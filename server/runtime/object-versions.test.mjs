@@ -71,3 +71,56 @@ test('restores a deleted configuration template from its whitelisted snapshot', 
     await conn.end()
   }
 })
+
+test('restoring a quote version increments its optimistic revision', async () => {
+  const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await conn.query(`CREATE TABLE quote_groups (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL
+    )`)
+    await conn.query(`CREATE TABLE quote_items (
+      id INTEGER PRIMARY KEY,
+      revision INTEGER NOT NULL DEFAULT 1,
+      group_id INTEGER NOT NULL,
+      value TEXT NOT NULL,
+      tags_json TEXT,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      weight REAL NOT NULL DEFAULT 1,
+      pinned INTEGER NOT NULL DEFAULT 0,
+      deleted_at TEXT,
+      deleted_by TEXT,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+    )`)
+    await conn.execute('INSERT INTO quote_groups (id, name) VALUES (1, ?)', ['版本库'])
+    await conn.execute(
+      'INSERT INTO quote_items (id, revision, group_id, value, tags_json) VALUES (9, 5, 1, ?, ?)',
+      ['当前内容', '[]'],
+    )
+
+    const restored = await restoreObjectVersionSnapshot(conn, {
+      target_type: 'quote_item',
+      target_id: 9,
+      target_key: '9',
+    }, {
+      id: 9,
+      groupId: 1,
+      value: '历史内容',
+      tags: ['旧标签'],
+      enabled: true,
+      weight: 2,
+      pinned: false,
+      deletedAt: null,
+    }, {
+      normalizeTags: (value) => value,
+      normalizedWeight: (value) => value,
+      syncItemTags: async () => undefined,
+    })
+
+    assert.equal(restored.after.value, '历史内容')
+    assert.equal(restored.after.revision, 6)
+  } finally {
+    await conn.end()
+  }
+})

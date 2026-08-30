@@ -9,6 +9,8 @@ const packageJson = JSON.parse(await readFile(path.join(projectRoot, 'package.js
 const projectSpec = await readFile(path.join(projectRoot, 'apple-client', 'project.yml'), 'utf8')
 const releaseScript = await readFile(path.join(projectRoot, 'scripts', 'build-apple-release.sh'), 'utf8')
 const runtimeConfig = JSON.parse(await readFile(path.join(projectRoot, 'apple-client', 'Configuration', 'node-runtime.json'), 'utf8'))
+const macEntitlements = await readFile(path.join(projectRoot, 'apple-client', 'Configuration', 'ShicaiMac.entitlements'), 'utf8')
+const nodeEntitlements = await readFile(path.join(projectRoot, 'apple-client', 'Configuration', 'ShicaiNode.entitlements'), 'utf8')
 const releaseWorkflow = await readFile(path.join(projectRoot, '.github', 'workflows', 'apple-native-release.yml'), 'utf8')
 const releaseManifestWriter = await readFile(path.join(projectRoot, 'scripts', 'write-apple-release-manifest.mjs'), 'utf8')
 
@@ -28,6 +30,12 @@ for (const required of [
 for (const required of ['notarytool', 'stapler', 'codesign', 'xcodebuild', 'xcodegen', 'APPLE_REQUIRE_PIXEL_BASELINES=1', 'run-apple-watch-tests.mjs', 'verify-apple-archive.mjs', 'CURRENT_PROJECT_VERSION="$APPLE_BUILD_NUMBER"', 'IPA_VERIFY_ROOT', 'EXPORTED_MOBILE_APP/PrivacyInfo.xcprivacy', 'AppleNativeTestEvidence.tar.gz', 'apple-pixel-approval-manifest.json', 'APPLE_TEST_EVIDENCE_ROOT', 'APPLE_PIXEL_BASELINE_ROOT']) {
   if (!releaseScript.includes(required)) throw new Error(`Apple 发布脚本缺少：${required}`)
 }
+if (releaseScript.includes('APPLE_RELEASE_UI_VARIANTS')) {
+  throw new Error('Apple 正式发布的视觉测试矩阵不得通过环境变量缩减')
+}
+if (!releaseScript.includes('RELEASE_UI_VARIANTS="standard,dark,high-contrast,reduced-transparency,reduced-motion,large-text"')) {
+  throw new Error('Apple 正式发布必须固定执行完整视觉测试矩阵')
+}
 for (const architecture of ['arm64', 'x64']) {
   const artifact = runtimeConfig.artifacts?.[architecture]
   if (!/^[a-f0-9]{64}$/.test(`${artifact?.sha256 ?? ''}`)) throw new Error(`Apple Node runtime 缺少有效的 ${architecture} SHA-256`)
@@ -37,6 +45,12 @@ for (const architecture of ['arm64', 'x64']) {
 }
 for (const required of ['prepare-apple-node-runtime.mjs', 'lipo "$NODE_RUNTIME" -verify_arch arm64 x86_64', '--output-format json', '--entitlements Configuration/ShicaiMac.entitlements', '--entitlements Configuration/ShicaiNode.entitlements']) {
   if (!releaseScript.includes(required)) throw new Error(`Apple 发布链缺少可验证步骤：${required}`)
+}
+for (const required of ['ONNX_NATIVE_ROOT=', "-name '*.node'", "-name '*.dylib'", '-print0', '--sign "$APPLE_MAC_SIGNING_IDENTITY" "$native_code"', 'codesign --verify --strict --verbose=2 "$native_code"', 'ONNX_NATIVE_COUNT']) {
+  if (!releaseScript.includes(required)) throw new Error(`Apple ONNX 原生代码签名链缺少：${required}`)
+}
+if (`${macEntitlements}\n${nodeEntitlements}`.includes('com.apple.security.cs.disable-library-validation')) {
+  throw new Error('macOS 发布不得通过关闭 Library Validation 绕过原生代码签名')
 }
 for (const secret of [
   'APPLE_DEVELOPMENT_TEAM',

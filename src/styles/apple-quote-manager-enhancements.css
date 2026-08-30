@@ -51,6 +51,39 @@
   color: var(--apple-text-secondary);
 }
 
+.quote-page-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--apple-space-2);
+}
+
+/* 固定行高必须和虚拟列表的 112px（104px 行 + 8px 间距）一致，长文本只在列表中折叠。 */
+.quote-item-list.virtualized .quote-item-row {
+  height: 104px;
+  min-height: 104px;
+  overflow: hidden;
+}
+
+.quote-item-list.virtualized .quote-item-content strong {
+  display: -webkit-box;
+  max-height: 2.8em;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.quote-item-list.virtualized .quote-item-content > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quote-item-list.virtualized .quote-edit-value {
+  max-height: var(--apple-control-height);
+  resize: none;
+}
+
 /* 标题下的剩余高度必须交给编辑区，再由列表吃掉尾部空间。
    叠层时如果外层 overflow:auto、编辑区 overflow:hidden，录入区会把列表裁成 0 高。 */
 .quote-manager > .quote-manager-body {
@@ -101,6 +134,6 @@
 
   .quote-add-content .button-row {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

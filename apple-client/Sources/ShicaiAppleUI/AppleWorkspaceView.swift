@@ -411,7 +411,7 @@ private struct GeneratorView: View {
             .frame(maxWidth: 900, alignment: .topLeading)
         }
         .sheet(isPresented: $showingSavePreset) { SavePresetSheet() }
-        .fullScreenCover(isPresented: $showingPresentation) { ResultPresentationView() }
+        .platformFullScreenCover(isPresented: $showingPresentation) { ResultPresentationView() }
         .onChange(of: store.generationSourceKind) { kind in
             if kind == "custom", store.selectedMixedGroupIDs.isEmpty, let selectedGroupID = store.selectedGroupID {
                 store.selectedMixedGroupIDs.insert(selectedGroupID)
@@ -1164,6 +1164,8 @@ private struct QuotesView: View {
     @State private var editorQuote: QuoteItem?
     @State private var managedGroup: QuoteGroup?
     @State private var spotlightDetail: QuoteItem?
+    @State private var pendingDeleteQuote: QuoteItem?
+    @State private var quoteSearchTask: Task<Void, Never>?
 
     private var selectedQuoteGroup: QuoteGroup? {
         store.snapshot.quoteGroups.first { $0.id == store.selectedQuoteGroupID }
@@ -1188,44 +1190,134 @@ private struct QuotesView: View {
             }
             .pickerStyle(.menu)
             .padding()
+            .accessibilityIdentifier("quotes.group-picker")
+            .disabled(store.snapshot.quoteGroups.isEmpty)
+            HStack {
+                Text("已载入 \(store.filteredQuotes.count) / \(store.snapshot.quoteTotal) 条")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                Spacer()
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 8)
             Divider()
-            if store.filteredQuotes.isEmpty {
-                EmptyState(title: "没有语录", systemImage: "quote.bubble", detail: "新建语录库，或向当前语录库添加内容。")
+            if store.isLoadingQuotes {
+                ProgressView("正在加载语录…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if store.filteredQuotes.isEmpty {
+                EmptyState(
+                    title: store.quoteSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "没有语录" : "没有匹配的语录",
+                    systemImage: "quote.bubble",
+                    detail: store.quoteSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? "新建语录库，或向当前语录库添加内容。"
+                        : "尝试其他关键词或清空搜索。"
+                )
             } else {
-                List(store.filteredQuotes) { quote in
-                    Button { editorQuote = quote } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                if quote.pinned { Image(systemName: "pin.fill").foregroundStyle(.orange) }
-                                Text(quote.value).lineLimit(3)
-                                Spacer()
+                List {
+                    ForEach(store.filteredQuotes) { quote in
+                        Button { editorQuote = quote } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    if quote.pinned {
+                                        Image(systemName: "pin.fill").foregroundStyle(.orange).accessibilityHidden(true)
+                                    }
+                                    if !quote.enabled {
+                                        Image(systemName: "pause.circle").foregroundStyle(.secondary).accessibilityHidden(true)
+                                    }
+                                    Text(quote.value).lineLimit(3)
+                                    Spacer()
+                                }
+                                Text("权重 \(quote.weight.formatted()) · 点击 \(quote.clickCount)")
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
-                            Text("权重 \(quote.weight.formatted()) · 点击 \(quote.clickCount)")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }.contentShape(Rectangle())
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(quote.value)
+                        .accessibilityValue(quoteAccessibilityValue(quote))
+                        .accessibilityHint("打开编辑")
+                        .accessibilityIdentifier("quotes.item.\(quote.id)")
+                        .contextMenu {
+                            Button("编辑", systemImage: "pencil") { editorQuote = quote }
+                            Button("移到回收站", systemImage: "trash", role: .destructive) { pendingDeleteQuote = quote }
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button("移到回收站", systemImage: "trash", role: .destructive) { pendingDeleteQuote = quote }
+                            Button("编辑", systemImage: "pencil") { editorQuote = quote }
+                                .tint(.accentColor)
+                        }
+                        .task { await store.loadMoreQuotesIfNeeded(after: quote) }
                     }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button("编辑", systemImage: "pencil") { editorQuote = quote }
-                        Button("移到回收站", systemImage: "trash", role: .destructive) { Task { await store.deleteQuote(quote) } }
+                    if store.isLoadingMoreQuotes {
+                        HStack {
+                            Spacer()
+                            ProgressView().controlSize(.small).accessibilityLabel("正在加载更多语录")
+                            Spacer()
+                        }
+                    } else if store.snapshot.quoteHasMore {
+                        HStack {
+                            Spacer()
+                            Button("载入更多", systemImage: "arrow.down.circle") {
+                                guard let lastQuote = store.filteredQuotes.last else { return }
+                                Task { await store.loadMoreQuotesIfNeeded(after: lastQuote) }
+                            }
+                            Spacer()
+                        }
                     }
-                    .task { await store.loadMoreQuotesIfNeeded(after: quote) }
                 }
             }
         }
-        .isolatedSearchable(text: $store.quoteSearch, prompt: "搜索语录")
-        .onSubmit(of: .search) { Task { await store.loadQuotes(reset: true) } }
-        .onChange(of: store.quoteSearch) { query in
-            if query.isEmpty { Task { await store.loadQuotes(reset: true) } }
+        .isolatedSearchable(text: $store.quoteSearch, prompt: "搜索语录") { _ in
+            reloadQuotes()
         }
+        .onChange(of: store.quoteStatusFilter) { _ in reloadQuotes() }
+        .onChange(of: store.quoteTagFilter) { _ in reloadQuotes() }
+        .onChange(of: store.quoteSortMode) { _ in reloadQuotes() }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                #if os(iOS)
+                Menu("更多语录操作", systemImage: "ellipsis.circle") {
+                    Button("语录聚焦", systemImage: "quote.bubble") { showingSpotlightSettings = true }
+                    Button("新建语录库", systemImage: "folder.badge.plus") { showingAddGroup = true }
+                    Button("管理语录库", systemImage: "folder") { managedGroup = selectedQuoteGroup }
+                        .disabled(selectedQuoteGroup == nil)
+                }
+                #else
                 Button("语录聚焦", systemImage: "quote.bubble") { showingSpotlightSettings = true }
                 Button("新建语录库", systemImage: "folder.badge.plus") { showingAddGroup = true }
                 Button("管理语录库", systemImage: "folder") { managedGroup = selectedQuoteGroup }
                     .disabled(selectedQuoteGroup == nil)
+                #endif
+                Menu("筛选与排序", systemImage: "line.3.horizontal.decrease.circle") {
+                    Picker("状态", selection: $store.quoteStatusFilter) {
+                        Text("全部状态").tag("all")
+                        Text("已启用").tag("enabled")
+                        Text("已停用").tag("disabled")
+                        Text("已置顶").tag("pinned")
+                    }
+                    Picker("标签", selection: $store.quoteTagFilter) {
+                        Text("全部标签").tag("")
+                        if !store.quoteTagFilter.isEmpty,
+                           !store.quoteAvailableTags.contains(store.quoteTagFilter) {
+                            Text("#\(store.quoteTagFilter)").tag(store.quoteTagFilter)
+                        }
+                        ForEach(store.quoteAvailableTags, id: \.self) { tag in
+                            Text("#\(tag)").tag(tag)
+                        }
+                    }
+                    Picker("排序", selection: $store.quoteSortMode) {
+                        Text("最近更新").tag("updated_desc")
+                        Text("置顶优先").tag("pinned_first")
+                        Text("权重从高到低").tag("weight_desc")
+                        Text("权重从低到高").tag("weight_asc")
+                        Text("最近创建").tag("created_desc")
+                    }
+                }
+                .disabled(store.selectedQuoteGroupID == nil)
                 Button("添加语录", systemImage: "plus") { showingAddQuotes = true }
                     .disabled(store.selectedQuoteGroupID == nil)
+                    .accessibilityIdentifier("quotes.add")
             }
         }
         .sheet(item: $editorQuote) { quote in QuoteEditor(quote: quote) }
@@ -1234,10 +1326,40 @@ private struct QuotesView: View {
         .sheet(isPresented: $showingSpotlightSettings) { QuoteSpotlightSettingsSheet() }
         .sheet(item: $managedGroup) { group in QuoteGroupManagementSheet(group: group) }
         .sheet(item: $spotlightDetail) { quote in QuoteSpotlightDetailSheet(quote: quote) }
+        .confirmationDialog("将语录移到回收站？", isPresented: Binding(
+            get: { pendingDeleteQuote != nil },
+            set: { if !$0 { pendingDeleteQuote = nil } }
+        ), titleVisibility: .visible) {
+            Button("移到回收站", role: .destructive) {
+                guard let quote = pendingDeleteQuote else { return }
+                pendingDeleteQuote = nil
+                Task { await store.deleteQuote(quote) }
+            }
+            Button("取消", role: .cancel) { pendingDeleteQuote = nil }
+        } message: {
+            Text("删除后可在数据治理中恢复。")
+        }
         .task(id: store.selectedQuoteGroupID) {
             await store.loadQuotes(reset: true)
             await store.loadQuoteSpotlight()
         }
+        .onDisappear {
+            quoteSearchTask?.cancel()
+            quoteSearchTask = nil
+        }
+    }
+
+    private func quoteAccessibilityValue(_ quote: QuoteItem) -> String {
+        var values = [quote.enabled ? "已启用" : "已停用"]
+        if quote.pinned { values.append("已置顶") }
+        values.append("权重 \(quote.weight.formatted())")
+        values.append("点击 \(quote.clickCount) 次")
+        return values.joined(separator: "，")
+    }
+
+    private func reloadQuotes() {
+        quoteSearchTask?.cancel()
+        quoteSearchTask = Task { await store.loadQuotes(reset: true) }
     }
 }
 
@@ -1245,6 +1367,7 @@ private struct QuoteSpotlightCard: View {
     @EnvironmentObject private var store: WorkspaceStore
     let showSettings: () -> Void
     let showDetail: (QuoteItem) -> Void
+    @State private var isRefreshing = false
 
     private var visibility: String {
         store.snapshot.settings.string("quoteSpotlightVisibility", default: "auto")
@@ -1284,14 +1407,20 @@ private struct QuoteSpotlightCard: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    HStack {
-                        Button("换一条", systemImage: "arrow.triangle.2.circlepath") {
-                            Task { await store.loadQuoteSpotlight() }
+                    ViewThatFits(in: .horizontal) {
+                        HStack {
+                            spotlightRefreshButton
+                            ShareLink(item: quote.value) { Label("共享", systemImage: "square.and.arrow.up") }
+                            Spacer()
+                            Button("设置", systemImage: "slider.horizontal.3", action: showSettings)
                         }
-                        .disabled(store.snapshot.settings.string("quoteSpotlightMode", default: "daily") != "random")
-                        ShareLink(item: quote.value) { Label("共享", systemImage: "square.and.arrow.up") }
-                        Spacer()
-                        Button("设置", systemImage: "slider.horizontal.3", action: showSettings)
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                spotlightRefreshButton
+                                ShareLink(item: quote.value) { Label("共享", systemImage: "square.and.arrow.up") }
+                            }
+                            Button("设置", systemImage: "slider.horizontal.3", action: showSettings)
+                        }
                     }
                     .labelStyle(.titleAndIcon)
                     .controlSize(.small)
@@ -1309,6 +1438,18 @@ private struct QuoteSpotlightCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("quotes.spotlight")
     }
+
+    private var spotlightRefreshButton: some View {
+        Button("换一条", systemImage: "arrow.triangle.2.circlepath") {
+            guard !isRefreshing else { return }
+            isRefreshing = true
+            Task {
+                await store.loadQuoteSpotlight()
+                isRefreshing = false
+            }
+        }
+        .disabled(store.snapshot.settings.string("quoteSpotlightMode", default: "daily") != "random" || isRefreshing)
+    }
 }
 
 private struct QuoteSpotlightSettingsSheet: View {
@@ -1319,6 +1460,7 @@ private struct QuoteSpotlightSettingsSheet: View {
     @State private var groupID: Int?
     @State private var fixedQuoteID: Int?
     @State private var initialized = false
+    @State private var saving = false
 
     private var canSave: Bool {
         visibility == "hidden" || (groupID != nil && (mode != "fixed" || fixedQuoteID != nil))
@@ -1347,7 +1489,9 @@ private struct QuoteSpotlightSettingsSheet: View {
                         }
                     }
                     if mode == "fixed" {
-                        if store.quoteSpotlightCandidates.isEmpty {
+                        if store.isLoadingQuoteCandidates {
+                            ProgressView("正在加载可选语录…")
+                        } else if store.quoteSpotlightCandidates.isEmpty {
                             Text("该语录库没有已启用的语录。").foregroundStyle(.secondary)
                         } else {
                             Picker("固定语录", selection: $fixedQuoteID) {
@@ -1371,16 +1515,18 @@ private struct QuoteSpotlightSettingsSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("存储") {
                         Task {
-                            await store.saveQuoteSpotlightPreference(
+                            saving = true
+                            defer { saving = false }
+                            let succeeded = await store.saveQuoteSpotlightPreference(
                                 mode: mode,
                                 visibility: visibility,
                                 groupID: groupID,
                                 fixedQuoteID: mode == "fixed" ? fixedQuoteID : nil
                             )
-                            if store.errorMessage.isEmpty { dismiss() }
+                            if succeeded { dismiss() }
                         }
                     }
-                    .disabled(!canSave)
+                    .disabled(!canSave || saving || store.isLoadingQuoteCandidates)
                 }
             }
             .task {
@@ -1404,6 +1550,7 @@ private struct QuoteSpotlightSettingsSheet: View {
             }
         }
         .platformSheetFrame(minWidth: 480, minHeight: 420)
+        .interactiveDismissDisabled(saving)
     }
 }
 
@@ -1412,19 +1559,25 @@ private struct QuoteSpotlightDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
     let quote: QuoteItem
 
+    private var currentQuote: QuoteItem {
+        store.snapshot.quoteItems.first(where: { $0.id == quote.id })
+            ?? (store.quoteSpotlight?.id == quote.id ? store.quoteSpotlight : nil)
+            ?? quote
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     Image(systemName: "quote.opening").font(.largeTitle).foregroundStyle(.secondary)
-                    Text(quote.value).font(.title2).textSelection(.enabled)
-                    if !quote.tags.isEmpty {
-                        Text(quote.tags.map { "#\($0)" }.joined(separator: "  "))
+                    Text(currentQuote.value).font(.title2).textSelection(.enabled)
+                    if !currentQuote.tags.isEmpty {
+                        Text(currentQuote.tags.map { "#\($0)" }.joined(separator: "  "))
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     Divider()
-                    LabeledContent("所属语录库", value: store.snapshot.quoteGroups.first(where: { $0.id == quote.groupID })?.name ?? "未知")
-                    LabeledContent("点击次数", value: quote.clickCount.formatted())
+                    LabeledContent("所属语录库", value: store.snapshot.quoteGroups.first(where: { $0.id == currentQuote.groupID })?.name ?? "未知")
+                    LabeledContent("点击次数", value: currentQuote.clickCount.formatted())
                 }
                 .frame(maxWidth: 680, alignment: .leading)
                 .padding(28)
@@ -1432,7 +1585,7 @@ private struct QuoteSpotlightDetailSheet: View {
             .navigationTitle("语录详情")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { ShareLink(item: quote.value) }
+                ToolbarItem(placement: .confirmationAction) { ShareLink(item: currentQuote.value) }
             }
             .task(id: quote.id) { await store.recordQuoteClick(quote) }
         }
@@ -1448,6 +1601,7 @@ private struct QuoteEditor: View {
     @State private var enabled: Bool
     @State private var pinned: Bool
     @State private var weight: Double
+    @State private var submitting = false
 
     init(quote: QuoteItem) {
         self.quote = quote
@@ -1460,21 +1614,45 @@ private struct QuoteEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextEditor(text: $value).frame(minHeight: 160)
-                Toggle("启用", isOn: $enabled)
-                Toggle("置顶", isOn: $pinned)
-                HStack { Text("权重"); Slider(value: $weight, in: 0...100); Text(weight.formatted(.number.precision(.fractionLength(1)))) }
+                Section("内容") {
+                    TextEditor(text: $value)
+                        .frame(minHeight: 160)
+                        .accessibilityLabel("语录内容")
+                }
+                Section("状态") {
+                    Toggle("启用", isOn: $enabled)
+                    Toggle("置顶", isOn: $pinned)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("权重")
+                            Spacer()
+                            Text(weight.formatted(.number.precision(.fractionLength(1)))).monospacedDigit()
+                        }
+                        Slider(value: $weight, in: 0...100)
+                            .accessibilityValue(weight.formatted(.number.precision(.fractionLength(1))))
+                    }
+                }
             }
             .formStyle(.grouped)
             .navigationTitle("编辑语录")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("保存") { Task { await store.updateQuote(quote, value: value, enabled: enabled, pinned: pinned, weight: weight); dismiss() } }
-                        .disabled(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("保存") {
+                        Task {
+                            submitting = true
+                            defer { submitting = false }
+                            if await store.updateQuote(quote, value: value, enabled: enabled, pinned: pinned, weight: weight) {
+                                dismiss()
+                            }
+                        }
+                    }
+                    .disabled(submitting || value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
-        }.platformSheetFrame(minWidth: 440, minHeight: 340)
+        }
+        .platformSheetFrame(minWidth: 440, minHeight: 340)
+        .interactiveDismissDisabled(submitting)
     }
 }
 
@@ -1482,19 +1660,35 @@ private struct AddQuotesSheet: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
+    @State private var submitting = false
 
     var body: some View {
         NavigationStack {
-            Form { Section("每行保存为一条语录") { TextEditor(text: $text).frame(minHeight: 220) } }
+            Form {
+                if let group = store.snapshot.quoteGroups.first(where: { $0.id == store.selectedQuoteGroupID }) {
+                    LabeledContent("目标语录库", value: group.name)
+                }
+                Section("每行保存为一条语录") {
+                    TextEditor(text: $text).frame(minHeight: 220).accessibilityLabel("待添加语录")
+                }
+            }
                 .formStyle(.grouped).navigationTitle("添加语录")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("添加") { Task { await store.addQuotes(text); dismiss() } }
-                            .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Button("添加") {
+                            Task {
+                                submitting = true
+                                defer { submitting = false }
+                                if await store.addQuotes(text) { dismiss() }
+                            }
+                        }
+                        .disabled(submitting || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
-        }.platformSheetFrame(minWidth: 480, minHeight: 380)
+        }
+        .platformSheetFrame(minWidth: 480, minHeight: 380)
+        .interactiveDismissDisabled(submitting)
     }
 }
 
@@ -1502,6 +1696,7 @@ private struct AddQuoteGroupSheet: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+    @State private var submitting = false
 
     var body: some View {
         NavigationStack {
@@ -1510,11 +1705,19 @@ private struct AddQuoteGroupSheet: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("创建") { Task { await store.createQuoteGroup(name: name); dismiss() } }
-                            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        Button("创建") {
+                            Task {
+                                submitting = true
+                                defer { submitting = false }
+                                if await store.createQuoteGroup(name: name) { dismiss() }
+                            }
+                        }
+                        .disabled(submitting || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
-        }.platformSheetFrame(minWidth: 380, minHeight: 180)
+        }
+        .platformSheetFrame(minWidth: 380, minHeight: 180)
+        .interactiveDismissDisabled(submitting)
     }
 }
 
@@ -2615,7 +2818,7 @@ private struct GovernanceView: View {
                                 Text(session.scope == "feedback-watch" ? "仅允许反馈同步，可随时撤销" : "权限范围：\(session.scope)")
                                     .font(.caption).foregroundStyle(.secondary)
                                 if session.scope == "feedback-watch" {
-                                    Text("\(session.deviceName) · \(session.lastTransport.isEmpty ? "尚未同步" : session.lastTransport) · 成功请求 \(session.syncCount) · 待同步 \(session.pendingCount) · 重试 \(session.retryCount)")
+                                    Text(watchSessionSummary(session))
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Text("最近活动 \(session.lastSeenAt) · 到期 \(session.expiresAt)")
@@ -2725,6 +2928,11 @@ private struct GovernanceView: View {
         .frame(minWidth: 720, minHeight: 560)
         #endif
     }
+
+    private func watchSessionSummary(_ session: AccessSession) -> String {
+        let transport = session.lastTransport.isEmpty ? "尚未同步" : session.lastTransport
+        return "\(session.deviceName) · \(transport) · 成功请求 \(session.syncCount) · 待同步 \(session.pendingCount) · 重试 \(session.retryCount)"
+    }
 }
 
 private struct DiagnosticBundleDocument: FileDocument {
@@ -2757,7 +2965,7 @@ private struct BackupArchiveDocument: FileDocument {
     }
 }
 
-private struct EmptyState: View {
+struct EmptyState: View {
     let title: String
     let systemImage: String
     let detail: String
@@ -2790,6 +2998,18 @@ private struct NativeTestAccessibilityEnvironment: ViewModifier {
 }
 
 private extension View {
+    @ViewBuilder
+    func platformFullScreenCover<Content: View>(
+        isPresented: Binding<Bool>,
+        @ViewBuilder content: @escaping () -> Content
+    ) -> some View {
+        #if os(macOS)
+        sheet(isPresented: isPresented, content: content)
+        #else
+        fullScreenCover(isPresented: isPresented, content: content)
+        #endif
+    }
+
     @ViewBuilder
     func platformSheetFrame(minWidth: CGFloat, minHeight: CGFloat) -> some View {
         #if os(macOS)

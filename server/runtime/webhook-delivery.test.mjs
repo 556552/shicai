@@ -11,6 +11,7 @@ import {
   sendOpenWebhookDelivery,
 } from './open-capabilities.mjs'
 import {
+  enqueueOpenWebhookAfterCommit,
   webhookDeliveryFailurePolicy,
   webhookRetryDelayMs,
   runWebhookDeliveryOnce,
@@ -76,6 +77,30 @@ test('webhook retry policy uses bounded exponential backoff', () => {
     maxAttempts: 3,
     response: { status: 503 },
   }).deadLetter, true)
+})
+
+test('a committed command stays successful when webhook enqueue fails', async () => {
+  const audits = []
+  const reportedErrors = []
+  const result = await (async () => {
+    const commandResult = { id: 42, message: 'saved' }
+    audits.push({ command: 'add_items', status: 'ok' })
+    const queued = await enqueueOpenWebhookAfterCommit('add_items', {
+      command: 'add_items',
+      requestId: 'request-after-commit',
+    }, {
+      enqueue: async () => { throw new Error('queue unavailable') },
+      onError: async (error) => { reportedErrors.push(error) },
+    })
+    assert.deepEqual(queued, { ok: false, queued: false, error: 'queue unavailable' })
+    return commandResult
+  })()
+
+  assert.deepEqual(result, { id: 42, message: 'saved' })
+  assert.deepEqual(audits, [{ command: 'add_items', status: 'ok' }])
+  assert.equal(reportedErrors.length, 1)
+  assert.equal(reportedErrors[0].code, 'WEBHOOK_ENQUEUE_FAILED')
+  assert.match(reportedErrors[0].message, /add_items.*queue unavailable/)
 })
 
 test('webhook delivery commands validate log filters and event ids', () => {

@@ -5,11 +5,13 @@ import { BufferedSearchField, DialogPortal, NativeButton, NativeEmptyState, Nati
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import '../styles/apple-quote-manager-enhancements.css'
 import {
+  errorMessage,
   normalizedWeight,
   quoteTags,
   timeValue,
   uniqueTags,
   type QuoteGroup,
+  type QuoteExportFormat,
   type QuoteItem,
   type QuotePage,
   type QuotePageQuery,
@@ -19,6 +21,13 @@ import {
 import { IMPORT_REPORT_OVERSCAN, QUOTE_VIRTUAL_ROW_HEIGHT, QUOTE_VIRTUAL_THRESHOLD } from './appRuntimeConstants'
 import { VirtualFixedList } from './VirtualFixedList'
 import { useMobileTabBarLayout } from './useAppEnvironment'
+import {
+  applyOfflineQuotePatches,
+  offlineQuotePatches,
+  quotePageProgresses,
+  validQuotePage,
+} from './quoteManagerPagination'
+import type { OfflineEditQueueEntry } from './offlineEditQueue'
 
 const QUOTE_MANAGER_PAGE_SIZE = 120
 
@@ -35,6 +44,7 @@ export type QuoteManagerDialogProps = {
   groups: QuoteGroup[]
   loadQuotePage: (query: QuotePageQuery, options?: BackendRequestOptions) => Promise<QuotePage>
   newGroupName: string
+  offlineQuoteEdits: readonly OfflineEditQueueEntry[]
   quoteInput: string
   quoteInputRef: RefObject<HTMLTextAreaElement | null>
   quoteItemsForGroup: QuoteItem[]
@@ -54,7 +64,7 @@ export type QuoteManagerDialogProps = {
   onCreateGroup: () => void | Promise<void>
   onEditingQuoteValueChange: (value: string) => void
   onEditingQuoteWeightChange: (value: number) => void
-  onExportGroup: () => void | Promise<void>
+  onExportGroup: (format?: QuoteExportFormat) => void | Promise<void>
   onImportQuotes: () => void | Promise<void>
   onNewGroupNameChange: (value: string) => void
   onQuoteInputChange: (value: string) => void
@@ -72,21 +82,18 @@ export type QuoteManagerDialogProps = {
   onStartRenameGroup: (group: QuoteGroup) => void
   onStatusFilterChange: (value: QuoteStatusFilter) => void
   onTagFilterChange: (value: string) => void
-  onUpdateQuote: (quote: QuoteItem, partial: Partial<QuoteItem>) => void | Promise<void>
+  onUpdateQuote: (quote: QuoteItem, partial: Partial<QuoteItem>) => void | Promise<unknown>
 }
 
 type QuoteManagerPageOptions = Pick<QuoteManagerDialogProps,
-  'loadQuotePage' | 'quoteItemsForGroup' | 'quoteSearchTerm' | 'quoteSortMode' | 'quoteStatusFilter' | 'quoteTagFilter' | 'selectedGroupId'
+  'loadQuotePage' | 'offlineQuoteEdits' | 'quoteItemsForGroup' | 'quoteSearchTerm' | 'quoteSortMode' | 'quoteStatusFilter' | 'quoteTagFilter' | 'selectedGroupId'
 >
-
-function validQuotePage(page: QuotePage) {
-  return Array.isArray(page?.items) && Number.isFinite(page.total)
-}
 
 /** 管理器打开后才读取、筛选和汇总大库，避免增加首屏计算与传输。 */
 function useQuoteManagerPage(options: QuoteManagerPageOptions) {
   const {
     loadQuotePage,
+    offlineQuoteEdits,
     quoteItemsForGroup,
     quoteSearchTerm,
     quoteSortMode,
@@ -94,8 +101,15 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
     quoteTagFilter,
     selectedGroupId,
   } = options
-  const [pageState, setPageState] = useState<{ key: string; page: QuotePage } | null>(null)
+  const [pageState, setPageState] = useState<{
+    key: string
+    page: QuotePage
+    seenCursors: Set<string>
+    lastOffset: number
+  } | null>(null)
   const [loading, setLoading] = useState(false)
+  const [pageErrorState, setPageErrorState] = useState<{ key: string; message: string } | null>(null)
+  const [retryVersion, setRetryVersion] = useState(0)
   const [fallbackPage, setFallbackPage] = useState({ key: '', limit: QUOTE_MANAGER_PAGE_SIZE })
   const requestVersionRef = useRef(0)
   const requestControllerRef = useRef<AbortController | null>(null)
@@ -144,13 +158,23 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
     requestControllerRef.current = controller
     const timer = window.setTimeout(() => {
       setLoading(true)
+      setPageErrorState((current) => current?.key === queryKey ? null : current)
       void loadQuotePage({ ...query, limit: QUOTE_MANAGER_PAGE_SIZE, offset: 0 }, { signal: controller.signal })
         .then((page) => {
-          if (!validQuotePage(page)) throw new Error('语录分页响应无效')
-          if (requestVersionRef.current === version) setPageState({ key: queryKey, page })
+          if (!validQuotePage(page, query.groupId)) throw new Error('语录分页响应无效')
+          if (requestVersionRef.current === version) {
+            setPageState({
+              key: queryKey,
+              page,
+              seenCursors: new Set(page.nextCursor ? [page.nextCursor] : []),
+              lastOffset: page.offset,
+            })
+          }
         })
         .catch((error) => {
-          if (!isBackendAbortError(error)) return undefined
+          if (!isBackendAbortError(error) && requestVersionRef.current === version) {
+            setPageErrorState({ key: queryKey, message: errorMessage(error) })
+          }
         })
         .finally(() => {
           if (requestVersionRef.current === version) setLoading(false)
@@ -160,9 +184,14 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [loadQuotePage, query, queryKey, quoteItemsForGroup, quoteSearchTerm])
+  }, [loadQuotePage, query, queryKey, quoteItemsForGroup, quoteSearchTerm, retryVersion])
 
   const page = pageState?.key === queryKey ? pageState.page : null
+  const lastOffset = pageState?.key === queryKey ? pageState.lastOffset : 0
+  const seenCursors = useMemo(
+    () => pageState?.key === queryKey ? pageState.seenCursors : new Set<string>(),
+    [pageState, queryKey],
+  )
   const loadMore = useCallback(() => {
     if (!page?.hasMore || !query) {
       setFallbackPage((current) => ({
@@ -176,6 +205,7 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
     const controller = new AbortController()
     requestControllerRef.current = controller
     setLoading(true)
+    setPageErrorState((current) => current?.key === queryKey ? null : current)
     void loadQuotePage({
       ...query,
       limit: QUOTE_MANAGER_PAGE_SIZE,
@@ -183,11 +213,16 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
       ...(page.nextCursor ? { cursor: page.nextCursor } : {}),
     }, { signal: controller.signal })
       .then((nextPage) => {
-        if (!validQuotePage(nextPage)) throw new Error('语录分页响应无效')
+        if (!validQuotePage(nextPage, query.groupId)) throw new Error('语录分页响应无效')
+        if (!quotePageProgresses({ ...page, offset: lastOffset }, nextPage, seenCursors)) {
+          throw new Error('语录分页没有继续前进')
+        }
         if (requestVersionRef.current !== version) return
         const items = [...page.items, ...nextPage.items]
         setPageState({
           key: queryKey,
+          seenCursors: new Set([...seenCursors, ...(nextPage.nextCursor ? [nextPage.nextCursor] : [])]),
+          lastOffset: nextPage.offset,
           page: {
             ...page,
             items,
@@ -199,23 +234,30 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
         })
       })
       .catch((error) => {
-        if (!isBackendAbortError(error)) return undefined
+        if (!isBackendAbortError(error) && requestVersionRef.current === version) {
+          setPageErrorState({ key: queryKey, message: errorMessage(error) })
+        }
       })
       .finally(() => {
         if (requestVersionRef.current === version) setLoading(false)
       })
-  }, [loadQuotePage, page, query, queryKey])
+  }, [lastOffset, loadQuotePage, page, query, queryKey, seenCursors])
 
   useEffect(() => () => requestControllerRef.current?.abort(), [])
 
   const fallbackLimit = fallbackPage.key === queryKey ? fallbackPage.limit : QUOTE_MANAGER_PAGE_SIZE
+  const pageError = pageErrorState?.key === queryKey ? pageErrorState.message : ''
+  const pendingQuotePatches = useMemo(() => offlineQuotePatches(offlineQuoteEdits), [offlineQuoteEdits])
+  const visibleItems = page?.items ?? localItems.slice(0, fallbackLimit)
   return {
     enabledCount: page?.enabledCount ?? localSummary.enabledCount,
-    filteredItems: page?.items ?? localItems.slice(0, fallbackLimit),
+    filteredItems: applyOfflineQuotePatches(visibleItems, pendingQuotePatches),
     filteredTotal: page?.total ?? localItems.length,
     loadMore,
     loading,
+    pageError,
     pageReady: Boolean(page),
+    retry: () => setRetryVersion((current) => current + 1),
     tags: page?.tags ?? localSummary.tags,
     weightSummary: page ? { pinnedCount: page.pinnedCount, totalWeight: page.totalWeight } : localSummary,
   }
@@ -230,6 +272,7 @@ export function QuoteManagerDialog({
   groups,
   loadQuotePage,
   newGroupName,
+  offlineQuoteEdits,
   quoteInput,
   quoteInputRef,
   quoteItemsForGroup,
@@ -272,6 +315,7 @@ export function QuoteManagerDialog({
   const [addOpen, setAddOpen] = useState(() => !quoteLibraryHasItems(selectedGroup, quoteItemsForGroup))
   const [addOpenGroupId, setAddOpenGroupId] = useState(selectedGroupId)
   const [contextMenu, setContextMenu] = useState<{ quote: QuoteItem; x: number; y: number } | null>(null)
+  const [exportFormat, setExportFormat] = useState<QuoteExportFormat>('text')
   const leaveWorkspaceChrome = useMobileTabBarLayout()
   // 只在切换语录库时重判默认展开；条目分页返回后不要把用户已展开/收起的录入区弹回去。
   if (addOpenGroupId !== selectedGroupId) {
@@ -280,6 +324,7 @@ export function QuoteManagerDialog({
   }
   const managerPage = useQuoteManagerPage({
     loadQuotePage,
+    offlineQuoteEdits,
     quoteItemsForGroup,
     quoteSearchTerm,
     quoteSortMode,
@@ -293,12 +338,16 @@ export function QuoteManagerDialog({
     filteredTotal: filteredQuoteTotal,
     loadMore: onLoadMore,
     loading,
+    pageError,
     pageReady,
+    retry: retryPage,
     tags: quoteTagOptions,
     weightSummary: quoteWeightSummary,
   } = managerPage
   // 中文注释：目录条数先到、分页还没回来时不能画成空库；loading 要等 timeout 才翻开，首帧也要挡住。
-  const awaitingQuoteItems = catalogLoading || loading || Boolean(selectedGroup?.itemCount && !pageReady && !filteredQuoteItems.length)
+  const awaitingQuoteItems = !pageError && (
+    catalogLoading || loading || Boolean(selectedGroup?.itemCount && !pageReady && !filteredQuoteItems.length)
+  )
 
   const openContextMenu = (quote: QuoteItem, x: number, y: number, trigger: HTMLElement) => {
     trigger.focus({ preventScroll: true })
@@ -310,7 +359,7 @@ export function QuoteManagerDialog({
     openContextMenu(quote, event.clientX, event.clientY, event.currentTarget)
   }
 
-  const runContextAction = (action: (quote: QuoteItem) => void | Promise<void>) => {
+  const runContextAction = (action: (quote: QuoteItem) => void | Promise<unknown>) => {
     if (!contextMenu) return
     const quote = contextMenu.quote
     setContextMenu(null)
@@ -448,7 +497,17 @@ export function QuoteManagerDialog({
                       <NativeButton className="native-action-button" onClick={() => void onImportQuotes()} disabled={busy || !selectedGroup}>
                         <Upload size={17} /><span>导入</span>
                       </NativeButton>
-                      <NativeButton className="native-action-button" onClick={() => void onExportGroup()} disabled={busy || !selectedGroup?.itemCount}>
+                      <NativeMenu
+                        className="filter-select quote-export-format"
+                        value={exportFormat}
+                        onChange={(event) => setExportFormat(event.target.value as QuoteExportFormat)}
+                        title="导出格式"
+                        disabled={busy || !selectedGroup?.itemCount}
+                      >
+                        <option value="text">TXT 仅内容</option>
+                        <option value="json">JSON 内容与设置</option>
+                      </NativeMenu>
+                      <NativeButton className="native-action-button" onClick={() => void onExportGroup(exportFormat)} disabled={busy || !selectedGroup?.itemCount}>
                         <Download size={17} /><span>导出</span>
                       </NativeButton>
                       <NativeButton className="native-action-button primary" onClick={() => void onAddQuotes()} disabled={busy || !selectedGroup || !quoteInput.trim()}>
@@ -496,10 +555,18 @@ export function QuoteManagerDialog({
                 </NativeButton>
               </div>
 
+              {pageError && filteredQuoteItems.length ? (
+                <div className="notice compact quote-page-error" role="alert">
+                  <span>语录分页载入失败：{pageError}</span>
+                  <NativeButton className="native-action-button" type="button" onClick={retryPage} disabled={loading}>
+                    <RefreshCw size={16} /><span>重试</span>
+                  </NativeButton>
+                </div>
+              ) : null}
+
               <VirtualFixedList
                 items={filteredQuoteItems}
                 threshold={QUOTE_VIRTUAL_THRESHOLD}
-                virtualizationEnabled={!editingQuoteId}
                 rowHeight={QUOTE_VIRTUAL_ROW_HEIGHT}
                 overscan={IMPORT_REPORT_OVERSCAN}
                 className="quote-item-list"
@@ -579,7 +646,15 @@ export function QuoteManagerDialog({
                     </div>
                   </article>
                 )}
-                emptyState={awaitingQuoteItems ? (
+                emptyState={pageError ? (
+                  <NativeEmptyState
+                    className="native-empty-state"
+                    icon={<RefreshCw size={22} />}
+                    title="语录载入失败"
+                    description={pageError}
+                    action={<NativeButton className="native-action-button" type="button" onClick={retryPage} disabled={loading}><RefreshCw size={16} /><span>重试</span></NativeButton>}
+                  />
+                ) : awaitingQuoteItems ? (
                   <NativeEmptyState
                     className="native-empty-state"
                     icon={<RefreshCw size={22} />}

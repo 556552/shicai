@@ -179,7 +179,7 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
             return
         }
 
-        actions.forEach { FeedbackWatchStorage.markTransferAttempt($0.id) }
+        FeedbackWatchStorage.markTransferAttempts(actions.map(\.id))
         if let configuration = FeedbackWatchRemoteCredentialStore.load(), configuration.isUsable {
             syncPhase = .waitingForServer
             status = "正在通过网络同步"

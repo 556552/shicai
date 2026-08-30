@@ -54,6 +54,7 @@ export function useQuoteDomainController({
     currentQuoteId: state.currentQuoteId,
     appSettings: data?.settings ?? null,
     enabledQuoteItems: view.enabledQuoteItems,
+    selectableQuoteItems: view.selectableQuoteItems,
     onNotice: runtime.setNotice,
     pickQuote: backend.quote.pickSpotlightQuote,
     preference,

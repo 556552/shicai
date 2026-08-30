@@ -218,13 +218,13 @@ async function loadMemoryAccuracy(conn, rangeDays, todayKey) {
   return { trend, overall }
 }
 
-async function loadQuoteClicks(conn, rangeDays) {
+export async function loadQuoteClicks(conn, rangeDays) {
   const start = rangeStartSql(rangeDays)
   const [rows] = await conn.query(
     `SELECT q.id, q.group_id, g.name AS group_name, q.value, q.click_count,
        DATE_FORMAT(q.last_clicked_at, '%Y-%m-%d %H:%i:%s') AS last_clicked_at
      FROM quote_items q
-     LEFT JOIN quote_groups g ON g.id = q.group_id AND g.deleted_at IS NULL
+     INNER JOIN quote_groups g ON g.id = q.group_id AND g.deleted_at IS NULL
      WHERE q.deleted_at IS NULL AND q.click_count > 0 AND q.last_clicked_at >= ${start}
      ORDER BY q.click_count DESC, q.last_clicked_at DESC, q.id DESC
      LIMIT ${MAX_RANKING_ROWS}`,

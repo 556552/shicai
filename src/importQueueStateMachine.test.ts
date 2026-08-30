@@ -53,14 +53,14 @@ describe('import queue state machine', () => {
     })
   })
 
-  it('limits a commit batch by staged bytes and always admits one oversized item', () => {
+  it('limits a commit batch by all resident bytes and rejects one oversized item', () => {
     const rows = [
-      { client_item_id: 'first', compressed_size: 20, asset_bytes: 10 },
-      { client_item_id: 'second', compressed_size: 30, asset_bytes: 90 },
-      { client_item_id: 'third', compressed_size: 10, asset_bytes: 10 },
+      { client_item_id: 'first', payload_bytes: 30, compressed_size: 20, asset_bytes: 10 },
+      { client_item_id: 'second', payload_bytes: 10, compressed_size: 30, asset_bytes: 90 },
+      { client_item_id: 'third', payload_bytes: 10, compressed_size: 10, asset_bytes: 10 },
     ]
     expect(importBatchClientIds(rows, 100)).toEqual(['first'])
-    expect(importBatchClientIds([rows[1]], 50)).toEqual(['second'])
+    expect(() => importBatchClientIds([rows[1]], 99)).toThrow('超过单批字节预算')
   })
 
   it('automatically requeues the known old dependency failure only through an audited repair', async () => {
@@ -171,7 +171,7 @@ describe('import queue state machine', () => {
   })
 
   it('locks preparation state before retrying item or asset writes', () => {
-    expect(browserImportsRepository.match(/SELECT status FROM import_sessions WHERE id = \? FOR UPDATE/g)?.length).toBeGreaterThanOrEqual(5)
+    expect(browserImportsRepository.match(/SELECT status(?:, deleted_at)? FROM import_sessions WHERE id = \? FOR UPDATE/g)?.length).toBeGreaterThanOrEqual(5)
     expect(browserImportsRepository).toContain('导入任务已经进入队列')
   })
 
@@ -201,10 +201,15 @@ describe('import queue state machine', () => {
   })
 
   it('claims terminal cleanup before deleting retryable staging files', () => {
-    expect(browserImportsRepository).toContain('AND deleted_at IS NULL')
-    expect(browserImportsRepository).toContain("AND status IN (${statuses.map(() => '?').join(',')})")
-    expect(browserImportsRepository.indexOf('if (includeStaging) await removeImportSessionStaging')).toBeGreaterThan(
-      browserImportsRepository.indexOf('deletedSessionIds = []'),
+    const cleanupSection = browserImportsRepository.slice(
+      browserImportsRepository.indexOf('async cleanup_import_sessions'),
+      browserImportsRepository.indexOf('async enqueue_import_session'),
+    )
+    expect(cleanupSection).toContain('FOR UPDATE')
+    expect(cleanupSection).toContain('deletedSessionIds.push(...deletedRows')
+    expect(cleanupSection).toContain('DELETE FROM import_item_assets')
+    expect(cleanupSection.indexOf('await removeImportStagingFiles(batchResult.stagingPaths)')).toBeGreaterThan(
+      cleanupSection.indexOf('await conn.commit()'),
     )
   })
 })

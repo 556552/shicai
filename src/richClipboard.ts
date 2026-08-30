@@ -28,6 +28,14 @@ export const MAX_RICH_HTML_BYTES = Math.max(
 
 const HTML_YIELD_CHARS = 32 * 1024
 
+export function truncateUtf8ToBytes(value: string, maxBytes: number) {
+  const limit = Number.isFinite(maxBytes) ? Math.max(0, Math.trunc(maxBytes)) : 0
+  if (!value || !limit) return ''
+  const buffer = new Uint8Array(limit)
+  const { read } = new TextEncoder().encodeInto(value, buffer)
+  return value.slice(0, read)
+}
+
 export async function htmlToMarkdownAsync(html: string) {
   if (String(html ?? '').length >= HTML_YIELD_CHARS) await yieldToMainThread()
   const converted = htmlToMarkdown(html)
@@ -53,7 +61,7 @@ export async function richClipboardResultAsync(
   if (new Blob([html]).size > Math.max(0, maxHtmlBytes)) {
     if (maxHtmlBytes >= 64 * 1024) {
       try {
-        const conversion = await htmlToMarkdownAsync(html.slice(0, maxHtmlBytes))
+        const conversion = await htmlToMarkdownAsync(truncateUtf8ToBytes(html, maxHtmlBytes))
         if (conversion.text.trim()) {
           const chosen = chooseConvertedClipboardText(conversion.text, plainText, conversion.mathCount, { htmlAlreadyFinalized: true })
           return {
@@ -109,7 +117,7 @@ export function richClipboardResult(
     // 过小的上限（测试/极端配置）截取后 DOM 会“补全”残缺标签，反而丢掉更干净的纯文本。
     if (maxHtmlBytes >= 64 * 1024) {
       try {
-        const conversion = htmlToMarkdown(html.slice(0, maxHtmlBytes))
+        const conversion = htmlToMarkdown(truncateUtf8ToBytes(html, maxHtmlBytes))
         if (conversion.text.trim()) {
           const chosen = chooseConvertedClipboardText(conversion.text, plainText, conversion.mathCount, { htmlAlreadyFinalized: true })
           return {

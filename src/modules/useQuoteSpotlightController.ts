@@ -14,6 +14,7 @@ type QuoteSpotlightControllerOptions = {
   currentQuote: QuoteItem | null
   currentQuoteId: number | null
   appSettings: AppSettings | null
+  /** 启用条目可用于固定展示，权重为 0 时仍然有效。 */
   enabledQuoteItems: QuoteItem[]
   onNotice: (message: string) => void
   pickQuote: (payload: {
@@ -25,6 +26,8 @@ type QuoteSpotlightControllerOptions = {
   }) => Promise<QuoteItem | null>
   preference: QuoteSpotlightPreference
   savePreference: (preference: QuoteSpotlightPreference) => Promise<QuoteSpotlightPreference>
+  /** 随机与每日模式只从正权重条目中抽取。 */
+  selectableQuoteItems: QuoteItem[]
   selectedGroupId: number | null
   setAppData: Dispatch<SetStateAction<AppData | null>>
   setCurrentQuoteId: Dispatch<SetStateAction<number | null>>
@@ -42,6 +45,7 @@ export function useQuoteSpotlightController({
   pickQuote,
   preference,
   savePreference,
+  selectableQuoteItems,
   selectedGroupId,
   setAppData,
   setCurrentQuoteId,
@@ -75,8 +79,8 @@ export function useQuoteSpotlightController({
       queueMicrotask(() => setCurrentQuoteId(fixedQuote.id))
       return
     }
-    if (preference.mode === 'random' && enabledQuoteItems.some((item) => item.id === currentQuoteId)) return
-    if (preference.mode === 'daily' && enabledQuoteItems.some((item) => item.id === currentQuoteId)) return
+    if (preference.mode === 'random' && selectableQuoteItems.some((item) => item.id === currentQuoteId)) return
+    if (preference.mode === 'daily' && selectableQuoteItems.some((item) => item.id === currentQuoteId)) return
     if (!selectedGroupId) {
       queueMicrotask(() => setCurrentQuoteId(null))
       return
@@ -90,18 +94,20 @@ export function useQuoteSpotlightController({
       preference.mode === 'daily' ? new Date().toLocaleDateString('en-CA') : '',
       recentQuoteIdsRef.current,
       enabledQuoteItems.map((item) => item.id),
+      selectableQuoteItems.map((item) => item.id),
     ])
     // React 严格模式会重放 Effect；相同选择上下文复用同一请求，避免重复抽取并保持结果一致。
     if (automaticSelectionRef.current?.key !== selectionKey) {
       automaticSelectionRef.current = {
         key: selectionKey,
         promise: loadQuoteSpotlightSelection().then(({ resolve }) => resolve({
-          enabledItems: enabledQuoteItems,
+          fixedItems: enabledQuoteItems,
           fixedQuoteId: preference.fixedQuoteId,
           groupId: selectedGroupId,
           mode: preference.mode,
           pickQuote,
           recentIds: recentQuoteIdsRef.current,
+          selectableItems: selectableQuoteItems,
         })),
       }
     }
@@ -120,10 +126,10 @@ export function useQuoteSpotlightController({
         setCurrentQuoteId(quote?.id ?? null)
       }
     }).catch(() => {
-      if (!cancelled) setCurrentQuoteId(enabledQuoteItems[0]?.id ?? null)
+      if (!cancelled) setCurrentQuoteId(selectableQuoteItems[0]?.id ?? null)
     })
     return () => { cancelled = true }
-  }, [cacheQuote, currentQuoteId, enabledQuoteItems, pickQuote, preference.fixedQuoteId, preference.mode, selectedGroupId, setCurrentQuoteId, setPreference, setSelectedGroupId, updatePreference])
+  }, [cacheQuote, currentQuoteId, enabledQuoteItems, pickQuote, preference.fixedQuoteId, preference.mode, selectableQuoteItems, selectedGroupId, setCurrentQuoteId, setPreference, setSelectedGroupId, updatePreference])
 
   useEffect(() => {
     writeQuoteSpotlightPreference({ ...preference, selectedGroupId })
@@ -171,12 +177,13 @@ export function useQuoteSpotlightController({
       recentQuoteIdsRef.current = [...recentQuoteIdsRef.current, currentQuoteId].slice(-QUOTE_RECENT_LIMIT)
     }
     const { quote: nextQuote } = await loadQuoteSpotlightSelection().then(({ resolve }) => resolve({
-      enabledItems: enabledQuoteItems,
+      fixedItems: enabledQuoteItems,
       fixedQuoteId: null,
       groupId: selectedGroupId,
       mode: 'random',
       pickQuote,
       recentIds: recentQuoteIdsRef.current,
+      selectableItems: selectableQuoteItems,
     }))
     if (nextQuote) cacheQuote(nextQuote)
     if (!nextQuote) {
@@ -197,7 +204,7 @@ export function useQuoteSpotlightController({
 
   function changeMode(mode: QuoteSpotlightMode) {
     if (mode === 'fixed') {
-      if (!currentQuote) return
+      if (!currentQuote?.enabled) return
       updatePreference({ fixedQuoteId: currentQuote.id, mode })
       return
     }

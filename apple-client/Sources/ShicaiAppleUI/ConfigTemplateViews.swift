@@ -59,9 +59,9 @@ struct ConfigTemplateCenterSheet: View {
         .task { await store.loadConfigTemplates() }
         .sheet(isPresented: $showingSave) { SaveConfigTemplateSheet(initialType: selectedType) }
         .sheet(item: $applyingTemplate) { template in
-            ApplyDisplayTemplateSheet(template: template) {
+            ApplyDisplayTemplateSheet(template: template) { targetGroupID in
                 Task {
-                    await store.applyConfigTemplate(template, targetGroupID: $0)
+                    await store.applyConfigTemplate(template, targetGroupID: targetGroupID)
                     dismiss()
                 }
             }

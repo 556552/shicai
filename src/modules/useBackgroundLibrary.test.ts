@@ -8,6 +8,7 @@ import {
   mergeBackgroundAssetPage,
   patchBackgroundQuery,
   releaseFailedBackgroundSeed,
+  validateBackgroundUploadFiles,
 } from './useBackgroundLibrary'
 
 function backgroundAsset(id: number, title = `背景 ${id}`): BackgroundAsset {
@@ -102,5 +103,49 @@ describe('background library state helpers', () => {
     expect(releaseFailedBackgroundSeed('result-b', 'result-a', 'failed')).toBe('result-b')
     expect(releaseFailedBackgroundSeed('result-a', 'result-a', 'stale')).toBe('result-a')
     expect(releaseFailedBackgroundSeed('result-a', 'result-a', 'applied')).toBe('result-a')
+  })
+
+  it('bounds background batches and reuses material image validation', () => {
+    const files = [
+      { name: 'first.png', size: 100, type: 'image/png' },
+      { name: 'too-large.png', size: 11 * 1024 * 1024, type: 'image/png' },
+      { name: 'third.webp', size: 100, type: 'image/webp' },
+    ] as File[]
+
+    expect(validateBackgroundUploadFiles(files, 2)).toEqual({
+      accepted: [files[0], files[2]],
+      warning: '已跳过：too-large.png（超过 10MB）',
+    })
+  })
+
+  it('counts valid overflow without letting rejected files consume the quota', () => {
+    const files = [
+      { name: 'bad.txt', size: 100, type: 'text/plain' },
+      { name: 'first.png', size: 100, type: 'image/png' },
+      { name: 'second.webp', size: 100, type: 'image/webp' },
+      { name: 'third.jpg', size: 100, type: 'image/jpeg' },
+    ] as File[]
+
+    expect(validateBackgroundUploadFiles(files, 2)).toEqual({
+      accepted: [files[1], files[2]],
+      warning: '已跳过：bad.txt（格式不支持）；单次最多导入 2 张，已跳过其余 1 张有效图片',
+    })
+  })
+
+  it('distinguishes bounded uninspected files from valid overflow', () => {
+    const files = [
+      ...Array.from({ length: 4 }, (_, index) => ({
+        name: `bad-${index}.txt`,
+        size: 100,
+        type: 'text/plain',
+      })),
+      { name: 'not-inspected.png', size: 100, type: 'image/png' },
+    ] as File[]
+
+    const result = validateBackgroundUploadFiles(files, 1)
+
+    expect(result.accepted).toEqual([])
+    expect(result.warning).toContain('另有 1 张未检查')
+    expect(result.warning).not.toContain('最多导入 1 张')
   })
 })

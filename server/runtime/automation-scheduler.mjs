@@ -845,7 +845,7 @@ function directoryImportMessage(value) {
   }
 }
 
-async function resolveDirectoryImportTarget(basePath, configuredPath, fallbackName, allowedRoots) {
+export async function resolveDirectoryImportTarget(basePath, configuredPath, fallbackName, allowedRoots) {
   const target = path.resolve(configuredPath
     ? path.isAbsolute(configuredPath) ? configuredPath : path.join(basePath, configuredPath)
     : path.join(basePath, fallbackName))
@@ -853,7 +853,12 @@ async function resolveDirectoryImportTarget(basePath, configuredPath, fallbackNa
     throw new Error(`目录自动导入的归档或错误目录不在允许范围内：${target}`)
   }
   await mkdir(target, { recursive: true })
-  return realpath(target)
+  const resolvedTarget = await realpath(target)
+  // 中文注释：目录本身可能是符号链接；创建后必须再次按真实路径校验，避免移动文件越出允许根目录。
+  if (!allowedRoots.some((root) => isPathInside(root, resolvedTarget))) {
+    throw new Error(`目录自动导入的归档或错误目录不在允许范围内：${resolvedTarget}`)
+  }
+  return resolvedTarget
 }
 
 async function moveDirectoryImportFile(filePath, targetDirectory) {

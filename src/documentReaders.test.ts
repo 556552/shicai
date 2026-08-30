@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
+import { decodeMarkupText } from './documentArchive'
 import {
   documentSnapshotMetadata,
   readDocxDocument,
@@ -11,6 +12,11 @@ import {
 } from './documentReaders'
 
 describe('readable document imports', () => {
+  it('replaces invalid numeric XML entities without aborting the document', () => {
+    expect(decodeMarkupText(`A&#x110000;B&#${55_296};C`)).toBe('A\uFFFDB\uFFFDC')
+    expect(decodeMarkupText('&#x10ffff;')).toBe(String.fromCodePoint(0x10FFFF))
+  })
+
   it('extracts DOCX headings, tables, links and core metadata', async () => {
     const archive = zipSync({
       'word/document.xml': strToU8(`
@@ -112,6 +118,39 @@ describe('readable document imports', () => {
       .rejects.toThrow('JSON 文件格式无效')
   })
 
+  it('rejects oversized DOCX and text files before reading browser bytes', async () => {
+    const docxArrayBuffer = vi.fn(() => Promise.resolve(new ArrayBuffer(0)))
+    const text = vi.fn(() => Promise.resolve('content'))
+
+    await expect(readImportDocument({
+      arrayBuffer: docxArrayBuffer,
+      lastModified: 0,
+      name: 'large.docx',
+      size: 1025,
+      type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    } as unknown as File, { maxArchiveBytes: 1024 })).rejects.toThrow('DOCX 压缩文件过大')
+    await expect(readImportDocument({
+      lastModified: 0,
+      name: 'large.json',
+      size: 1025,
+      text,
+      type: 'application/json',
+    } as unknown as File, { maxTextBytes: 1024 })).rejects.toThrow('文本文件过大')
+    expect(docxArrayBuffer).not.toHaveBeenCalled()
+    expect(text).not.toHaveBeenCalled()
+  })
+
+  it('bounds structured rows and converted HTML before expensive parsing', async () => {
+    await expect(readImportDocument(new File([
+      JSON.stringify([{ value: 'first' }, { value: 'second' }]),
+    ], 'rows.json', { type: 'application/json' }), { maxStructuredRows: 1 }))
+      .rejects.toThrow('JSON 条目数量过多')
+    expect(() => readHtmlDocument('<p>正文内容</p>', {
+      fileName: 'large.html',
+      sourceType: 'html',
+    }, { maxTextBytes: 4 })).toThrow('HTML 内容过大')
+  })
+
   it('turns a Netscape bookmark export into one preview block per bookmark', () => {
     const document = readHtmlDocument(`
       <!DOCTYPE NETSCAPE-Bookmark-file-1>
@@ -126,8 +165,8 @@ describe('readable document imports', () => {
     expect(document.content.split('\n---\n')).toHaveLength(2)
   })
 
-  it('imports ChatGPT clipboard Markdown as one readable document', () => {
-    const document = readableDocumentFromClipboardText(
+  it('imports ChatGPT clipboard Markdown as one readable document', async () => {
+    const document = await readableDocumentFromClipboardText(
       '<p>普通扁平正文</p>',
       '# 一、总体要求\n\n坚持通用实现。\n\n$$\\frac{1}{2}$$',
     )

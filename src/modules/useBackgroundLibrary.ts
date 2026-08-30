@@ -27,9 +27,11 @@ import {
   defaultBackgroundQuery,
 } from './appStateHelpers'
 import {
+  MAX_COMPLEX_IMAGE_BATCH_ITEMS,
   errorMessage,
   optimizedImageUpload,
   randomId,
+  validateMaterialImages,
   type ConfirmAction,
 } from './appSupport'
 import {
@@ -51,6 +53,7 @@ type UseBackgroundLibraryOptions = {
   personalizationActive: boolean
   groupName?: string | null
   isResultFullscreen: boolean
+  maxBackgroundUploadFiles?: number
   onNotice: (message: string) => void
   requestConfirm: (action: ConfirmAction) => Promise<boolean>
   resultCount: number
@@ -95,6 +98,25 @@ export function releaseFailedBackgroundSeed(
   return outcome === 'failed' && currentSeed === requestedSeed ? '' : currentSeed
 }
 
+export function validateBackgroundUploadFiles(files: File[], maxFiles = MAX_COMPLEX_IMAGE_BATCH_ITEMS) {
+  const configuredMax = Math.trunc(Number(maxFiles))
+  const safeMaxFiles = Math.min(1_000, Number.isSafeInteger(configuredMax) && configuredMax > 0 ? configuredMax : 1)
+  // 允许前部坏文件被过滤后继续补足有效配额，同时限制一次选择对校验和告警内存的占用。
+  const inspectionLimit = Math.min(files.length, Math.max(safeMaxFiles, Math.min(1_000, safeMaxFiles * 4)))
+  const result = validateMaterialImages(files.slice(0, inspectionLimit))
+  const accepted = result.accepted.slice(0, safeMaxFiles)
+  const validOverflow = result.accepted.length - accepted.length
+  const uninspected = files.length - inspectionLimit
+  return {
+    accepted,
+    warning: [
+      result.warning,
+      validOverflow > 0 ? `单次最多导入 ${safeMaxFiles} 张，已跳过其余 ${validOverflow} 张有效图片` : '',
+      uninspected > 0 ? `为控制校验开销，另有 ${uninspected} 张未检查` : '',
+    ].filter(Boolean).join('；'),
+  }
+}
+
 export function mergeBackgroundAssetList(current: BackgroundAsset[], asset: BackgroundAsset) {
   return current.some((item) => item.id === asset.id)
     ? current.map((item) => (item.id === asset.id ? asset : item))
@@ -136,6 +158,7 @@ export function useBackgroundLibrary({
   personalizationActive,
   groupName,
   isResultFullscreen,
+  maxBackgroundUploadFiles = MAX_COMPLEX_IMAGE_BATCH_ITEMS,
   onNotice,
   requestConfirm,
   resultCount,
@@ -280,7 +303,8 @@ export function useBackgroundLibrary({
   }, [loadAssets, loading, page])
 
   const uploadFiles = useCallback(async (files: File[]) => {
-    const imageFiles = files.filter((file) => file.type.startsWith('image/'))
+    const { accepted: imageFiles, warning } = validateBackgroundUploadFiles(files, maxBackgroundUploadFiles)
+    if (warning) onNotice(warning)
     if (!imageFiles.length || uploadInFlightRef.current) return
     // 原生粘贴事件可能连续触发；同步 ref 用来封闭 loading 状态更新前的间隙。
     uploadInFlightRef.current = true
@@ -309,7 +333,7 @@ export function useBackgroundLibrary({
       uploadInFlightRef.current = false
       setUploading(false)
     }
-  }, [backgroundBackend, fullscreenBackground, loadAssets, mergeAsset, onNotice])
+  }, [backgroundBackend, fullscreenBackground, loadAssets, maxBackgroundUploadFiles, mergeAsset, onNotice])
 
   const updateAsset = useCallback(async (asset: BackgroundAsset, patch: BackgroundAssetPatch) => {
     try {

@@ -46,10 +46,12 @@ import type {
   OperationJournalEntry,
   PagedResult,
   QuoteClickResult,
+  QuoteExportFormat,
   QuoteGroupExport,
   QuoteItem,
   QuotePage,
   QuotePageQuery,
+  QuoteWriteItem,
   RandomStatsMutationResult,
   RandomStatsRow,
   RecycleEntry,
@@ -981,18 +983,41 @@ export function useMemoryBackend() {
   }), [])
 }
 
+function addQuotesRequest(
+  groupId: number,
+  content: { rawText: string } | { items: QuoteWriteItem[] },
+  autoDeduplicate: boolean,
+  materialGroupId: number | null,
+  requestId?: string,
+) {
+  return callBackend<MutationResult>('add_quotes', {
+    groupId,
+    ...content,
+    autoDeduplicate,
+    materialGroupId,
+    ...(requestId ? { requestId } : {}),
+  })
+}
+
 export function useQuoteBackend() {
   return useMemo(() => ({
     addQuotes: (groupId: number, rawText: string, autoDeduplicate: boolean, materialGroupId: number | null, requestId?: string) =>
-      callBackend<MutationResult>('add_quotes', { groupId, rawText, autoDeduplicate, materialGroupId, ...(requestId ? { requestId } : {}) }),
+      addQuotesRequest(groupId, { rawText }, autoDeduplicate, materialGroupId, requestId),
+    addQuoteItems: (groupId: number, items: QuoteWriteItem[], autoDeduplicate: boolean, materialGroupId: number | null, requestId?: string) =>
+      addQuotesRequest(groupId, { items }, autoDeduplicate, materialGroupId, requestId),
     createQuoteGroup: (name: string, materialGroupId: number | null) =>
       callBackend<MutationResult>('create_quote_group', { name, materialGroupId }),
-    deleteQuote: (id: number, materialGroupId: number | null) =>
-      callBackend<InvalidationMutationResult>('delete_quote', { id, materialGroupId }),
+    deleteQuote: (id: number, materialGroupId: number | null, expectedRevision?: number) =>
+      callBackend<InvalidationMutationResult>('delete_quote', {
+        id,
+        materialGroupId,
+        ...(expectedRevision ? { expectedRevision } : {}),
+        requestId: randomId(),
+      }),
     deleteQuoteGroup: (id: number, materialGroupId: number | null) =>
       callBackend<InvalidationMutationResult>('delete_quote_group', { id, materialGroupId }),
-    exportQuoteGroup: (groupId: number) =>
-      callBackend<QuoteGroupExport>('export_quote_group', { groupId }),
+    exportQuoteGroup: (groupId: number, format: QuoteExportFormat = 'text') =>
+      callBackend<QuoteGroupExport>('export_quote_group', { groupId, format }),
     loadQuotePage: (query: QuotePageQuery, options?: BackendRequestOptions) =>
       callBackend<QuotePage>('load_quote_page', query, options),
     pickSpotlightQuote: (payload: {
@@ -1017,12 +1042,14 @@ export function useQuoteBackend() {
       materialGroupId: number | null,
       expectedRevision?: number,
       requestId?: string,
+      tags?: string[],
     ) => callBackend<InvalidationMutationResult>('update_quote', {
       id,
       value,
       enabled,
       weight,
       pinned,
+      ...(tags ? { tags } : {}),
       materialGroupId,
       ...(expectedRevision ? { expectedRevision } : {}),
       ...(requestId ? { requestId } : {}),

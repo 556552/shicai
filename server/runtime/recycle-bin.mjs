@@ -1,6 +1,7 @@
 import { optionalLabel } from '../utils/names.mjs'
 import { boundedPositiveInteger } from '../utils/numbers.mjs'
 import { uniquePositiveIds } from './material-helpers.mjs'
+import { syncQuoteGroupTags, syncQuoteItemsTags } from './tags.mjs'
 
 export async function softDeleteRows(conn, table, ids, actor, extraWhere = '', extraParams = []) {
   const rowIds = uniquePositiveIds(ids)
@@ -15,14 +16,14 @@ export async function softDeleteRows(conn, table, ids, actor, extraWhere = '', e
   return Number(result.affectedRows ?? 0)
 }
 
-export async function restoreRows(conn, table, ids) {
+export async function restoreRows(conn, table, ids, options = {}) {
   const rowIds = uniquePositiveIds(ids)
   if (!rowIds.length) return 0
   const [result] = await conn.query(
     `UPDATE ${table}
-     SET deleted_at = NULL, deleted_by = NULL
+     SET deleted_at = NULL, deleted_by = NULL${options.incrementRevision ? ', revision = revision + 1' : ''}
      WHERE id IN (${rowIds.map(
-       () => '?').join(',')})`,
+       () => '?').join(',')}) AND deleted_at IS NOT NULL`,
     rowIds,
   )
   return Number(result.affectedRows ?? 0)
@@ -128,11 +129,21 @@ export async function restoreRecycleEntry(conn, targetType, targetId) {
     if (rows[0]?.group_id) await restoreRows(conn, 'material_groups', [Number(rows[0].group_id)])
     return restoreRows(conn, 'material_items', [id])
   }
-  if (targetType === 'quote_group') return restoreRows(conn, 'quote_groups', [id])
+  if (targetType === 'quote_group') {
+    const restoredCount = await restoreRows(conn, 'quote_groups', [id])
+    if (restoredCount) await syncQuoteGroupTags(conn, id)
+    return restoredCount
+  }
   if (targetType === 'quote_item') {
     const [rows] = await conn.execute('SELECT group_id FROM quote_items WHERE id = ?', [id])
-    if (rows[0]?.group_id) await restoreRows(conn, 'quote_groups', [Number(rows[0].group_id)])
-    return restoreRows(conn, 'quote_items', [id])
+    const groupId = Number(rows[0]?.group_id)
+    const restoredGroupCount = groupId ? await restoreRows(conn, 'quote_groups', [groupId]) : 0
+    const restoredCount = await restoreRows(conn, 'quote_items', [id], { incrementRevision: true })
+    if (restoredCount) {
+      if (restoredGroupCount) await syncQuoteGroupTags(conn, groupId)
+      else await syncQuoteItemsTags(conn, [id])
+    }
+    return restoredCount
   }
   if (targetType === 'history') return restoreRows(conn, 'generation_history', [id])
   if (targetType === 'background_asset') return restoreRows(conn, 'background_assets', [id])

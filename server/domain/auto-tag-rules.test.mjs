@@ -208,6 +208,51 @@ test('source type keeps quote-only rules away from material rows', async () => {
   }
 })
 
+test('auto tag writes skip concurrently revised quotes and only sync successful rows', async () => {
+  const tagAssignments = []
+  const { connection, repository } = await openRepository(tagAssignments)
+  try {
+    const [quoteGroup] = await connection.execute('INSERT INTO quote_groups (name) VALUES (?)', ['并发语录'])
+    const [quote] = await connection.execute(
+      'INSERT INTO quote_items (group_id, value, tags_json) VALUES (?, ?, ?)',
+      [Number(quoteGroup.insertId), '需要自动标签', '[]'],
+    )
+    const quoteId = Number(quote.insertId)
+    await addRule(repository, { name: '并发规则', sourceType: 'quote', pattern: '自动', targetTags: ['auto'] })
+
+    const originalExecute = connection.execute.bind(connection)
+    let concurrentWriteInjected = false
+    connection.execute = async (sql, params) => {
+      if (!concurrentWriteInjected && `${sql}`.includes('UPDATE quote_items') && `${sql}`.includes('CASE id')) {
+        concurrentWriteInjected = true
+        await originalExecute(
+          'UPDATE quote_items SET tags_json = ?, revision = revision + 1 WHERE id = ?',
+          [JSON.stringify(['manual']), quoteId],
+        )
+      }
+      return originalExecute(sql, params)
+    }
+    const conflicted = await repository.apply_auto_tag_rules({}, {})
+    connection.execute = originalExecute
+
+    assert.equal(concurrentWriteInjected, true)
+    assert.match(conflicted.message, /自动打标签已应用到 0 条内容/)
+    let [rows] = await connection.execute('SELECT revision, tags_json FROM quote_items WHERE id = ?', [quoteId])
+    assert.equal(Number(rows[0].revision), 2)
+    assert.deepEqual(JSON.parse(rows[0].tags_json), ['manual'])
+    assert.deepEqual(tagAssignments, [])
+
+    const retried = await repository.apply_auto_tag_rules({}, {})
+    assert.match(retried.message, /自动打标签已应用到 1 条内容/)
+    ;[rows] = await connection.execute('SELECT revision, tags_json FROM quote_items WHERE id = ?', [quoteId])
+    assert.equal(Number(rows[0].revision), 3)
+    assert.deepEqual(JSON.parse(rows[0].tags_json), ['manual', 'auto'])
+    assert.deepEqual(tagAssignments.map((assignment) => assignment.itemId), [quoteId])
+  } finally {
+    await connection.end()
+  }
+})
+
 test('auto tag scanning reads in bounded batches instead of one full-table query', async () => {
   const { connection, repository } = await openRepository([])
   try {

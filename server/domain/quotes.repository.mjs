@@ -5,6 +5,8 @@ import {
 } from '../runtime/idempotency.mjs'
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 import { decodePageCursor, encodePageCursor, pageCursorSeek } from '../runtime/page-cursor.mjs'
+import { SQL_BATCH_SIZE, chunk, loadAutoIncrementStep } from '../utils/sql-batch.mjs'
+import { assertQuoteValueFits, quoteValueHex } from '../utils/quote-values.mjs'
 
 const QUOTE_ORDER_BY = {
   created_desc: 'q.created_at DESC, q.id DESC',
@@ -30,42 +32,71 @@ function quoteCursorColumns(sortMode, row = {}) {
 
 async function pickWeightedQuote(conn, groupId, payload) {
   const recentIds = payload.mode === 'random' ? (payload.recentIds ?? []) : []
-  const exclusions = recentIds.length ? ` AND q.id NOT IN (${recentIds.map(() => '?').join(',')})` : ''
-  const params = [groupId, ...recentIds]
-  let [totalRows] = await conn.query(
-    `SELECT COALESCE(SUM(q.weight), 0) AS total_weight
-     FROM quote_items q
-     WHERE q.group_id = ? AND q.enabled = 1 AND q.weight > 0 AND q.deleted_at IS NULL${exclusions}`,
-    params,
-  )
-  if (Number(totalRows[0]?.total_weight ?? 0) <= 0 && recentIds.length) {
-    params.splice(1)
-    ;[totalRows] = await conn.query(
-      `SELECT COALESCE(SUM(q.weight), 0) AS total_weight
-       FROM quote_items q
-       WHERE q.group_id = ? AND q.enabled = 1 AND q.weight > 0 AND q.deleted_at IS NULL`,
-      params,
-    )
-  }
-  const totalWeight = Number(totalRows[0]?.total_weight ?? 0)
-  if (totalWeight <= 0) return null
-  const threshold = (payload.mode === 'daily'
+  const fraction = payload.mode === 'daily'
     ? stableFraction(`${payload.dayKey}:${groupId}`)
-    : Math.random()) * totalWeight
-  const activeExclusions = params.length > 1 ? exclusions : ''
-  const [rows] = await conn.query(
-    `SELECT ranked.* FROM (
-       SELECT ${quoteSelect}, SUM(q.weight) OVER (ORDER BY q.id ASC) AS cumulative_weight
+    : Math.random()
+  const selectCandidate = async (excludedIds) => {
+    const exclusions = excludedIds.length ? ` AND q.id NOT IN (${excludedIds.map(() => '?').join(',')})` : ''
+    const [rows] = await conn.query(
+      `SELECT ranked.* FROM (
+         SELECT ${quoteSelect},
+           SUM(q.weight) OVER (ORDER BY q.id ASC) AS cumulative_weight,
+           SUM(q.weight) OVER () AS total_weight
+         FROM quote_items q
+         INNER JOIN quote_groups g ON g.id = q.group_id
+         WHERE q.group_id = ? AND q.enabled = 1 AND q.weight > 0
+           AND q.deleted_at IS NULL AND g.deleted_at IS NULL${exclusions}
+       ) ranked
+       WHERE ranked.cumulative_weight > ranked.total_weight * ?
+       ORDER BY ranked.id ASC LIMIT 1`,
+      [groupId, ...excludedIds, fraction],
+    )
+    return rows[0] ? quoteRow(rows[0]) : null
+  }
+  return await selectCandidate(recentIds) ?? (recentIds.length ? selectCandidate([]) : null)
+}
+
+function uniqueQuoteValues(values) {
+  return [...new Set(values)]
+}
+
+async function excludeExistingQuoteValues(conn, groupId, values) {
+  const existingHexValues = new Set()
+  for (const batch of chunk(values, SQL_BATCH_SIZE)) {
+    const valueHexes = batch.map(quoteValueHex)
+    const [rows] = await conn.execute(
+      `SELECT DISTINCT HEX(q.value) AS value_hex
        FROM quote_items q
-       INNER JOIN quote_groups g ON g.id = q.group_id
-       WHERE q.group_id = ? AND q.enabled = 1 AND q.weight > 0
-         AND q.deleted_at IS NULL AND g.deleted_at IS NULL${activeExclusions}
-     ) ranked
-     WHERE ranked.cumulative_weight > ?
-     ORDER BY ranked.id ASC LIMIT 1`,
-    [...params, threshold],
-  )
-  return rows[0] ? quoteRow(rows[0]) : null
+       WHERE q.group_id = ? AND q.deleted_at IS NULL
+         AND HEX(q.value) IN (${valueHexes.map(() => '?').join(',')})`,
+      [groupId, ...valueHexes],
+    )
+    for (const row of rows) existingHexValues.add(`${row.value_hex ?? ''}`.toUpperCase())
+  }
+  return values.filter((value) => !existingHexValues.has(quoteValueHex(value)))
+}
+
+async function insertQuoteEntries(conn, groupId, entries) {
+  const insertedIds = []
+  const autoIncrementStep = entries.length > 1 ? await loadAutoIncrementStep(conn) : 1
+  for (const batch of chunk(entries, SQL_BATCH_SIZE)) {
+    const [result] = await conn.query(
+      'INSERT INTO quote_items (group_id, value, tags_json, enabled, weight, pinned) VALUES ?',
+      [batch.map((entry) => [
+        groupId,
+        entry.value,
+        JSON.stringify(entry.tags),
+        entry.enabled,
+        entry.weight,
+        entry.pinned,
+      ])],
+    )
+    const firstId = Number(result.insertId ?? 0)
+    const affectedRows = Number(result.affectedRows ?? 0)
+    if (!firstId || affectedRows !== batch.length) throw new Error('无法确认新增语录的写入结果')
+    insertedIds.push(...Array.from({ length: affectedRows }, (_item, index) => firstId + index * autoIncrementStep))
+  }
+  return insertedIds
 }
 
 function quoteRow(row) {
@@ -142,14 +173,65 @@ export function createQuotesRepository(ctx) {
     ])
   }
 
+  const quoteEntriesFromPayload = (payload) => {
+    const structuredItems = Array.isArray(payload.items) ? payload.items : []
+    if (structuredItems.length) {
+      return structuredItems.map((item) => {
+        const value = `${item.value ?? ''}`
+        if (!value.trim()) throw new Error('语录内容不能为空')
+        return {
+          value,
+          tags: normalizeTags([...(item.tags ?? []), ...extractTags(value)]),
+          enabled: item.enabled === false ? 0 : 1,
+          weight: normalizedWeight(item.weight ?? 1),
+          pinned: item.pinned ? 1 : 0,
+        }
+      })
+    }
+    return parseLines(payload.rawText).map((value) => ({
+      value,
+      tags: extractTags(value),
+      enabled: 1,
+      weight: 1,
+      pinned: 0,
+    }))
+  }
+
   const quoteCommands = {
     async export_quote_group(payload) {
       const groupId = Number(payload.groupId)
       return withReadConn(async (conn) => {
+        if (payload.format === 'json') {
+          const [rows] = await conn.query(
+            `SELECT g.id AS export_group_id, g.name AS export_group_name, ${quoteSelect}
+             FROM quote_groups g
+             LEFT JOIN quote_items q ON q.group_id = g.id AND q.deleted_at IS NULL
+             WHERE g.id = ? AND g.deleted_at IS NULL
+             ORDER BY q.created_at ASC, q.id ASC`,
+            [groupId],
+          )
+          if (!rows.length) throw new Error('语录库不存在')
+          const items = rows.filter((row) => row.id !== null && row.id !== undefined).map(quoteRow)
+          return {
+            content: JSON.stringify({
+              version: 1,
+              format: 'shicai.quote-library',
+              exportedAt: new Date().toISOString(),
+              group: {
+                id: Number(rows[0].export_group_id),
+                name: rows[0].export_group_name,
+                itemCount: items.length,
+              },
+              items,
+            }, null, 2),
+            total: items.length,
+          }
+        }
         if (!(await quoteGroupExists(conn, groupId))) throw new Error('语录库不存在')
         const [rows] = await conn.query(
           `SELECT q.value FROM quote_items q
-           WHERE q.group_id = ? AND q.deleted_at IS NULL
+           INNER JOIN quote_groups g ON g.id = q.group_id
+           WHERE q.group_id = ? AND q.deleted_at IS NULL AND g.deleted_at IS NULL
            ORDER BY q.created_at ASC, q.id ASC`,
           [groupId],
         )
@@ -212,13 +294,16 @@ export function createQuotesRepository(ctx) {
                     COALESCE(SUM(CASE WHEN q.enabled = 1 THEN 1 ELSE 0 END), 0) AS enabled_count,
                     COALESCE(SUM(CASE WHEN q.enabled = 1 THEN q.weight ELSE 0 END), 0) AS total_weight,
                     COALESCE(SUM(CASE WHEN q.pinned = 1 THEN 1 ELSE 0 END), 0) AS pinned_count
-             FROM quote_items q WHERE q.group_id = ? AND q.deleted_at IS NULL`,
+             FROM quote_items q
+             INNER JOIN quote_groups g ON g.id = q.group_id
+             WHERE q.group_id = ? AND q.deleted_at IS NULL AND g.deleted_at IS NULL`,
             [groupId],
           )
           const [tagRows] = await conn.query(
             `SELECT DISTINCT t.name FROM item_tags it
              INNER JOIN tags t ON t.id = it.tag_id
              INNER JOIN quote_items q ON q.id = it.item_id AND q.deleted_at IS NULL
+             INNER JOIN quote_groups g ON g.id = q.group_id AND g.deleted_at IS NULL
              WHERE it.target_type = 'quote' AND q.group_id = ?
              ORDER BY t.name ASC`,
             [groupId],
@@ -263,12 +348,13 @@ export function createQuotesRepository(ctx) {
           const [fixedRows] = await conn.query(
             `SELECT ${quoteSelect} FROM quote_items q
              INNER JOIN quote_groups g ON g.id = q.group_id
-             WHERE q.id = ? AND q.group_id = ? AND q.enabled = 1 AND q.weight > 0
+             WHERE q.id = ? AND q.group_id = ? AND q.enabled = 1
                AND q.deleted_at IS NULL AND g.deleted_at IS NULL LIMIT 1`,
             [payload.fixedQuoteId, groupId],
           )
-          if (fixedRows[0]) return quoteRow(fixedRows[0])
+          return fixedRows[0] ? quoteRow(fixedRows[0]) : null
         }
+        if (payload.mode === 'fixed') return null
         const selected = await pickWeightedQuote(conn, groupId, payload)
         if (selected) return selected
         // 中文注释：当前语录库没有可用条目时回退到任一有启用语录的库，避免顶栏长期停在空占位。
@@ -358,17 +444,19 @@ export function createQuotesRepository(ctx) {
 
     async add_quotes(payload, req) {
       const groupId = Number(payload.groupId)
-      const lines = parseLines(payload.rawText)
+      const entries = quoteEntriesFromPayload(payload)
       const requestId = normalizeClientRequestId(payload.requestId)
       const requestHash = requestId
-        ? sha256(JSON.stringify({ groupId, autoDeduplicate: Boolean(payload.autoDeduplicate), lines }))
+        ? sha256(JSON.stringify({ groupId, autoDeduplicate: Boolean(payload.autoDeduplicate), entries }))
         : ''
-      if (!lines.length) throw new Error('没有可保存的语录')
+      if (!entries.length) throw new Error('没有可保存的语录')
+      for (const entry of entries) assertQuoteValueFits(entry.value)
 
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         let message
         let insertedIds
+        let insertedValues
         await conn.beginTransaction()
         try {
           const [groupRows] = await conn.execute(
@@ -378,38 +466,44 @@ export function createQuotesRepository(ctx) {
           if (!groupRows.length) throw new Error('语录库不存在')
           if (await mutationRequestAlreadyApplied(conn, { requestId, commandName: 'add_quotes', requestHash })) {
             await conn.commit()
-            return { message: '保存请求已处理', data: await appData(payload.materialGroupId ?? null) }
+            return {
+              message: '保存请求已处理',
+              insertedIds: [],
+              insertedValues: [],
+              data: await appData(payload.materialGroupId ?? null),
+            }
           }
 
-          let values = lines
+          let savedEntries = entries
           if (payload.autoDeduplicate) {
-            const [existingRows] = await conn.execute(
-              'SELECT value FROM quote_items WHERE group_id = ? AND deleted_at IS NULL',
-              [groupId],
-            )
-            const seen = new Set(existingRows.map((row) => row.value))
-            values = lines.filter((line) => {
-              if (seen.has(line)) return false
-              seen.add(line)
+            const seen = new Set()
+            const uniqueEntries = entries.filter((entry) => {
+              if (seen.has(entry.value)) return false
+              seen.add(entry.value)
               return true
             })
+            const values = await excludeExistingQuoteValues(conn, groupId, uniqueQuoteValues(
+              uniqueEntries.map((entry) => entry.value),
+            ))
+            const valuesToInsert = new Set(values)
+            savedEntries = uniqueEntries.filter((entry) => valuesToInsert.has(entry.value))
           }
-          if (!values.length) {
+          if (!savedEntries.length) {
             await conn.commit()
-            return { message: '没有新增语录，重复内容已跳过', data: await appData(payload.materialGroupId ?? null) }
+            return {
+              message: '没有新增语录，重复内容已跳过',
+              insertedIds: [],
+              insertedValues: [],
+              data: await appData(payload.materialGroupId ?? null),
+            }
           }
 
-          const [result] = await conn.query('INSERT INTO quote_items (group_id, value, tags_json) VALUES ?', [
-            values.map((value) => [groupId, value, JSON.stringify(extractTags(value))]),
-          ])
-          const firstId = Number(result.insertId ?? 0)
-          insertedIds = firstId
-            ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
-            : []
+          insertedIds = await insertQuoteEntries(conn, groupId, savedEntries)
+          insertedValues = savedEntries.map((entry) => entry.value)
           await syncItemTagsBatch(conn, insertedIds.map((itemId, index) => ({
             targetType: 'quote',
             itemId,
-            tags: extractTags(values[index]),
+            tags: savedEntries[index].tags,
           })))
           const insertedQuotes = await loadQuoteSnapshots(conn, insertedIds)
           const versionEntries = insertedQuotes.map((quote) => ({
@@ -431,12 +525,12 @@ export function createQuotesRepository(ctx) {
             action: 'add_quotes',
             targetType: 'quote_item',
             actorLabel: actor,
-            summary: `新增 ${values.length} 条语录`,
+            summary: `新增 ${savedEntries.length} 条语录`,
             payload: { groupId },
             after: { itemIds: insertedIds },
           })
           await conn.commit()
-          message = `已新增 ${values.length} 条语录`
+          message = `已新增 ${savedEntries.length} 条语录`
         } catch (error) {
           await conn.rollback()
           throw error
@@ -444,6 +538,8 @@ export function createQuotesRepository(ctx) {
 
         return {
           message,
+          insertedIds,
+          insertedValues,
           data: await appData(payload.materialGroupId ?? null),
         }
       })
@@ -451,21 +547,36 @@ export function createQuotesRepository(ctx) {
 
     async update_quote(payload, req) {
       const id = Number(payload.id)
-      const value = nonEmptyName(payload.value, '语录内容')
+      const hasExplicitTags = payload.tags !== undefined
+      const rawValue = `${payload.value ?? ''}`
+      const value = hasExplicitTags ? rawValue : nonEmptyName(rawValue, '语录内容')
+      if (!value.trim()) throw new Error('语录内容不能为空')
+      assertQuoteValueFits(value)
       const enabled = payload.enabled ? 1 : 0
       const weight = normalizedWeight(payload.weight ?? 1)
       const pinned = payload.pinned ? 1 : 0
+      const explicitTags = !hasExplicitTags
+        ? undefined
+        : normalizeTags([...(Array.isArray(payload.tags) ? payload.tags : []), ...extractTags(value)])
       const revision = expectedRevision(payload.expectedRevision)
       const requestId = normalizeClientRequestId(payload.requestId)
       const requestHash = requestId
-        ? mutationRequestHash({ id, value, enabled, weight, pinned, revision })
+        ? mutationRequestHash({
+            id,
+            value,
+            enabled,
+            weight,
+            pinned,
+            revision,
+            ...(explicitTags === undefined ? {} : { tags: explicitTags }),
+          })
         : ''
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
-        await quoteGroupId(conn, id)
-        const before = await loadQuoteSnapshots(conn, [id])
         await conn.beginTransaction()
         try {
+          await quoteGroupId(conn, id, { forUpdate: true })
+          const before = await loadQuoteSnapshots(conn, [id])
           if (await mutationRequestAlreadyApplied(conn, {
             requestId,
             commandName: 'update_quote',
@@ -478,7 +589,7 @@ export function createQuotesRepository(ctx) {
               data: await appData(payload.materialGroupId ?? null),
             }
           }
-          const nextTags = updatedQuoteTags(before[0], value)
+          const nextTags = explicitTags ?? updatedQuoteTags(before[0], value)
           const [result] = await conn.execute(
             `UPDATE quote_items
              SET value = ?, tags_json = ?, enabled = ?, weight = ?, pinned = ?, revision = revision + 1
@@ -518,43 +629,79 @@ export function createQuotesRepository(ctx) {
       if (!Number.isSafeInteger(id) || id <= 0) throw new Error('语录不存在')
 
       return withConfiguredConn(async (conn) => {
-        await quoteGroupId(conn, id)
-        await conn.execute(
-          `UPDATE quote_items
-           SET click_count = click_count + 1,
-               last_clicked_at = CURRENT_TIMESTAMP
-           WHERE id = ? AND deleted_at IS NULL`,
-          [id],
-        )
-        const [rows] = await conn.execute(
-          `SELECT
-             id,
-             click_count,
-             DATE_FORMAT(last_clicked_at, '%Y-%m-%d %H:%i:%s') AS last_clicked_at
-           FROM quote_items
-           WHERE id = ? AND deleted_at IS NULL`,
-          [id],
-        )
-        const row = rows[0]
-        if (!row) throw new Error('语录不存在')
-        return {
-          id: Number(row.id),
-          clickCount: Number(row.click_count ?? 0),
-          lastClickedAt: row.last_clicked_at ?? null,
+        await conn.beginTransaction()
+        try {
+          await quoteGroupId(conn, id, { forUpdate: true })
+          const [result] = await conn.execute(
+            `UPDATE quote_items
+             SET click_count = click_count + 1,
+                 last_clicked_at = CURRENT_TIMESTAMP
+             WHERE id = ? AND deleted_at IS NULL`,
+            [id],
+          )
+          if (!Number(result.affectedRows ?? 0)) throw new Error('语录不存在')
+          const [rows] = await conn.execute(
+            `SELECT
+               id,
+               click_count,
+               DATE_FORMAT(last_clicked_at, '%Y-%m-%d %H:%i:%s') AS last_clicked_at
+             FROM quote_items
+             WHERE id = ? AND deleted_at IS NULL`,
+            [id],
+          )
+          const row = rows[0]
+          if (!row) throw new Error('语录不存在')
+          await conn.commit()
+          return {
+            id: Number(row.id),
+            clickCount: Number(row.click_count ?? 0),
+            lastClickedAt: row.last_clicked_at ?? null,
+          }
+        } catch (error) {
+          await conn.rollback()
+          throw error
         }
       })
     },
 
     async delete_quote(payload, req) {
       const id = Number(payload.id)
+      const revision = expectedRevision(payload.expectedRevision)
+      const requestId = normalizeClientRequestId(payload.requestId)
+      const requestHash = requestId ? mutationRequestHash({ id, revision }) : ''
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
-        await quoteGroupId(conn, id)
-        const before = await loadQuoteSnapshots(conn, [id])
         await conn.beginTransaction()
         try {
-          const count = await softDeleteRows(conn, 'quote_items', [id], actor)
-          if (!count) throw new Error('语录不存在')
+          if (await mutationRequestAlreadyApplied(conn, {
+            requestId,
+            commandName: 'delete_quote',
+            requestHash,
+          })) {
+            await conn.commit()
+            return {
+              message: '语录删除请求已处理',
+              data: await appData(payload.materialGroupId ?? null),
+            }
+          }
+          await quoteGroupId(conn, id, { forUpdate: true })
+          const before = await loadQuoteSnapshots(conn, [id])
+          const count = await softDeleteRows(
+            conn,
+            'quote_items',
+            [id],
+            actor,
+            revision ? 'AND revision = ?' : '',
+            revision ? [revision] : [],
+          )
+          if (!count) {
+            const [currentRows] = await conn.execute(
+              'SELECT revision FROM quote_items WHERE id = ? AND deleted_at IS NULL',
+              [id],
+            )
+            if (!currentRows.length) throw new Error('语录不存在')
+            throw revisionConflict('语录', currentRows[0].revision)
+          }
           await writeDataVersion(conn, 'quote_item', id, 'delete_quote', before[0] ?? null, { deleted: true }, null, actor, {
             sourceDevice: sourceDeviceLabel(req, payload),
             targetKey: id,

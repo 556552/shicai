@@ -6,7 +6,55 @@ BACKUP_DIR="${BACKUP_DIR:-/opt/random-token-studio/backups}"
 RESTORE_DRILL_LOG="${RESTORE_DRILL_LOG:-${BACKUP_DIR}/restore-drills.log}"
 RESTORE_DRILL_DB="${RESTORE_DRILL_DB:-random_token_studio_restore_drill}"
 KEEP_RESTORE_DRILL_DB="${KEEP_RESTORE_DRILL_DB:-0}"
+RESTORE_DRILL_STARTUP_RETRIES="${RESTORE_DRILL_STARTUP_RETRIES:-60}"
 ARCHIVE_PATH="${1:-}"
+
+production_db_name="${DB_NAME:-}"
+if [[ -z "${production_db_name}" && -f "${APP_DIR}/.env" ]]; then
+  production_db_name="$(
+    set -a
+    # 生产 .env 的路径由 APP_DIR 决定。
+    # shellcheck disable=SC1090,SC1091
+    . "${APP_DIR}/.env"
+    printf '%s' "${DB_NAME:-random_token_studio}"
+  )"
+fi
+production_db_name="${production_db_name:-random_token_studio}"
+
+restore_drill_mysql_image="${RESTORE_DRILL_MYSQL_IMAGE:-${MYSQL_IMAGE:-}}"
+if [[ -z "${restore_drill_mysql_image}" && -f "${APP_DIR}/.env" ]]; then
+  restore_drill_mysql_image="$(
+    set -a
+    # 这里只从 APP_DIR 指定的生产 .env 读取 MySQL 镜像名。
+    # shellcheck disable=SC1090,SC1091
+    . "${APP_DIR}/.env"
+    printf '%s' "${MYSQL_IMAGE:-mysql:8.0}"
+  )"
+fi
+restore_drill_mysql_image="${restore_drill_mysql_image:-mysql:8.0}"
+
+if [[ ! "${RESTORE_DRILL_DB}" =~ ^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$ ]]; then
+  echo "RESTORE_DRILL_DB 只能包含字母、数字、下划线和连字符，且长度不超过 64" >&2
+  exit 1
+fi
+
+normalized_drill_db="$(printf '%s' "${RESTORE_DRILL_DB}" | tr '[:upper:]' '[:lower:]')"
+normalized_production_db="$(printf '%s' "${production_db_name}" | tr '[:upper:]' '[:lower:]')"
+case "${normalized_drill_db}" in
+  "${normalized_production_db}"|mysql|information_schema|performance_schema|sys)
+    echo "拒绝恢复演练：演练库 ${RESTORE_DRILL_DB} 与生产库或 MySQL 系统库冲突" >&2
+    exit 1
+    ;;
+esac
+
+if [[ "${KEEP_RESTORE_DRILL_DB}" != "0" && "${KEEP_RESTORE_DRILL_DB}" != "1" ]]; then
+  echo "KEEP_RESTORE_DRILL_DB 只能是 0 或 1" >&2
+  exit 1
+fi
+if [[ ! "${RESTORE_DRILL_STARTUP_RETRIES}" =~ ^[1-9][0-9]*$ ]]; then
+  echo "RESTORE_DRILL_STARTUP_RETRIES 必须是正整数" >&2
+  exit 1
+fi
 
 if [[ -z "${ARCHIVE_PATH}" ]]; then
   ARCHIVE_PATH="$(find "${BACKUP_DIR}" -maxdepth 1 -name 'random_token_studio_full-*.tar.gz' -print 2>/dev/null | sort | tail -1 || true)"
@@ -17,55 +65,73 @@ if [[ -z "${ARCHIVE_PATH}" || ! -f "${ARCHIVE_PATH}" ]]; then
   exit 1
 fi
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-"${SCRIPT_DIR}/cloud-restore-precheck.sh" "${ARCHIVE_PATH}"
-
-compose() {
-  if command -v docker-compose >/dev/null 2>&1; then
-    docker-compose "$@"
-  else
-    docker compose "$@"
-  fi
-}
-
-sql_escape() {
-  printf '%s' "$1" | sed "s/\`/\`\`/g"
-}
-
 TMP_DIR="$(mktemp -d)"
+DRILL_CONTAINER=""
 cleanup() {
+  if [[ -n "${DRILL_CONTAINER}" && "${KEEP_RESTORE_DRILL_DB}" != "1" ]]; then
+    docker rm -f "${DRILL_CONTAINER}" >/dev/null 2>&1 || true
+  fi
   rm -rf "${TMP_DIR}"
 }
 trap cleanup EXIT
+EXTRACTED_DIR="${TMP_DIR}/payload"
 
-cd "${APP_DIR}"
-tar -xzf "${ARCHIVE_PATH}" -C "${TMP_DIR}"
-test -s "${TMP_DIR}/random_token_studio.sql.gz"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+"${SCRIPT_DIR}/cloud-restore-precheck.sh" "${ARCHIVE_PATH}" "${EXTRACTED_DIR}"
+test -s "${EXTRACTED_DIR}/random_token_studio.sql.gz"
 
-DB_CONTAINER="$(compose ps -q db)"
-if [[ -z "${DB_CONTAINER}" ]]; then
-  echo "未找到 MySQL 容器"
+if ! command -v docker >/dev/null 2>&1; then
+  echo "恢复演练需要 Docker"
+  exit 1
+fi
+if [[ "${restore_drill_mysql_image}" == -* ]]; then
+  echo "RESTORE_DRILL_MYSQL_IMAGE 不能以连字符开头" >&2
   exit 1
 fi
 
-escaped_db="$(sql_escape "${RESTORE_DRILL_DB}")"
-docker exec "${DB_CONTAINER}" sh -lc \
-  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "DROP DATABASE IF EXISTS `'"${escaped_db}"'`; CREATE DATABASE `'"${escaped_db}"'` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"'
+DRILL_CONTAINER="random-token-studio-restore-drill-$$-${RANDOM}"
+drill_root_password="$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')"
 
-gunzip -c "${TMP_DIR}/random_token_studio.sql.gz" | docker exec -i "${DB_CONTAINER}" sh -lc \
-  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$1"' sh "${RESTORE_DRILL_DB}"
+# 中文注释：旧 SQL 可能包含 USE、全限定库名甚至 DROP DATABASE；演练只能在无网络、无宿主挂载的临时实例中执行。
+docker run -d --rm \
+  --name "${DRILL_CONTAINER}" \
+  --network none \
+  --label com.random-token-studio.restore-drill=true \
+  -e "MYSQL_ROOT_PASSWORD=${drill_root_password}" \
+  -e "MYSQL_DATABASE=${RESTORE_DRILL_DB}" \
+  -- "${restore_drill_mysql_image}" \
+  --character-set-server=utf8mb4 \
+  --collation-server=utf8mb4_unicode_ci >/dev/null
 
-counts="$(docker exec "${DB_CONTAINER}" sh -lc \
-  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -N -uroot "$1" -e "SELECT (SELECT COUNT(*) FROM material_groups), (SELECT COUNT(*) FROM material_items), (SELECT COUNT(*) FROM generation_history), (SELECT COUNT(*) FROM quote_groups), (SELECT COUNT(*) FROM quote_items);"' \
-  sh "${RESTORE_DRILL_DB}")"
-
-if [[ "${KEEP_RESTORE_DRILL_DB}" != "1" ]]; then
-  docker exec "${DB_CONTAINER}" sh -lc \
-    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "DROP DATABASE IF EXISTS `'"${escaped_db}"'`;"'
+drill_ready=0
+for ((attempt = 1; attempt <= RESTORE_DRILL_STARTUP_RETRIES; attempt++)); do
+  if docker exec "${DRILL_CONTAINER}" sh -lc \
+    'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqladmin ping -uroot --silent' >/dev/null 2>&1; then
+    drill_ready=1
+    break
+  fi
+  if ((attempt < RESTORE_DRILL_STARTUP_RETRIES)); then
+    sleep 2
+  fi
+done
+if [[ "${drill_ready}" != "1" ]]; then
+  docker logs "${DRILL_CONTAINER}" 2>&1 | tail -80 >&2 || true
+  echo "隔离 MySQL 实例未在规定时间内就绪" >&2
+  exit 1
 fi
 
+gunzip -c "${EXTRACTED_DIR}/random_token_studio.sql.gz" | docker exec -i "${DRILL_CONTAINER}" sh -lc \
+  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -uroot "$1"' sh "${RESTORE_DRILL_DB}"
+
+counts="$(docker exec "${DRILL_CONTAINER}" sh -lc \
+  'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql -N -uroot "$1" -e "SELECT (SELECT COUNT(*) FROM material_groups), (SELECT COUNT(*) FROM material_items), (SELECT COUNT(*) FROM generation_history), (SELECT COUNT(*) FROM quote_groups), (SELECT COUNT(*) FROM quote_items);"' \
+  sh "${RESTORE_DRILL_DB}")"
+
 mkdir -p "$(dirname "${RESTORE_DRILL_LOG}")"
-printf '%s restore_ok archive=%s db=%s counts="%s"\n' \
+printf '%s restore_ok archive=%s db=%s isolation=container counts="%s"\n' \
   "$(date -Is)" "${ARCHIVE_PATH}" "${RESTORE_DRILL_DB}" "${counts}" >> "${RESTORE_DRILL_LOG}"
 
 echo "恢复演练通过：${ARCHIVE_PATH}"
+if [[ "${KEEP_RESTORE_DRILL_DB}" == "1" ]]; then
+  echo "已保留隔离演练容器：${DRILL_CONTAINER}"
+fi

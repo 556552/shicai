@@ -1,5 +1,5 @@
 const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
-const OFFLINE_DATABASE_VERSION = 4
+const OFFLINE_DATABASE_VERSION = 5
 const SNAPSHOT_STORE = 'snapshots'
 const QUEUE_STORE = 'queue'
 const OFFLINE_SCOPE_STORAGE_KEY = 'random-token-studio:offline-snapshot-scope'
@@ -188,11 +188,12 @@ export async function clearOfflineSnapshots() {
   await transactionDone(transaction)
 }
 
-export async function readOfflineQueueRecords<T>() {
+export async function readOfflineQueueRecords<T>(scope?: string) {
   if (!offlineDatabaseSupported()) return [] as T[]
   const db = await openOfflineDatabase()
   const transaction = db.transaction(QUEUE_STORE, 'readonly')
-  const records = await requestResult<T[]>(transaction.objectStore(QUEUE_STORE).getAll())
+  const store = transaction.objectStore(QUEUE_STORE)
+  const records = await requestResult<T[]>(scope ? store.index('scope').getAll(scope) : store.getAll())
   await transactionDone(transaction)
   return records
 }
@@ -201,6 +202,7 @@ export async function appendOfflineQueueRecord<T extends {
   id: string
   compactKey?: string | null
   createdAt: string
+  scope?: string
 }>(
   record: T,
   maxEntries: number,
@@ -211,6 +213,10 @@ export async function appendOfflineQueueRecord<T extends {
   const store = transaction.objectStore(QUEUE_STORE)
   const repeated = await requestResult<T | undefined>(store.get(record.id))
   if (repeated) {
+    if (record.scope && repeated.scope !== record.scope) {
+      transaction.abort()
+      throw new Error('离线操作标识已属于其他登录或数据集，本次内容未暂存')
+    }
     await transactionDone(transaction)
     return { entry: repeated, compacted: false }
   }
@@ -223,7 +229,9 @@ export async function appendOfflineQueueRecord<T extends {
     await transactionDone(transaction)
     return { entry: merged, compacted: true }
   }
-  const count = await requestResult<number>(store.count())
+  const count = await requestResult<number>(record.scope
+    ? store.index('scope').count(record.scope)
+    : store.count())
   if (count >= maxEntries) {
     transaction.abort()
     throw new Error(`离线队列已满（${maxEntries} 项），本次内容未暂存；请联网同步或清理失败项后重试`)
@@ -252,6 +260,43 @@ export function compactOfflineQueueRecord<T extends {
   }
 }
 
+export function prepareOfflineQueueRecordForSync<T extends {
+  id: string
+  scope?: string
+  compactKey?: string | null
+}>(record: T, update: (current: T) => T): T {
+  const updated = update(record)
+  return {
+    ...updated,
+    id: record.id,
+    scope: record.scope,
+    // 中文注释：发送中的记录不再参与合并；后续编辑必须保留自己的 requestId。
+    compactKey: null,
+  }
+}
+
+export async function claimOfflineQueueRecord<T extends {
+  id: string
+  scope?: string
+  compactKey?: string | null
+}>(
+  id: string,
+  scope: string,
+  update: (current: T) => T,
+) {
+  if (!offlineDatabaseSupported()) return null
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(QUEUE_STORE, 'readwrite')
+  const store = transaction.objectStore(QUEUE_STORE)
+  const record = await requestResult<T | undefined>(store.get(id))
+  const claimed = record?.scope === scope
+    ? prepareOfflineQueueRecordForSync(record, update)
+    : null
+  if (claimed) store.put(claimed)
+  await transactionDone(transaction)
+  return claimed
+}
+
 function mergeQueuePayload(previous: unknown, next: unknown) {
   if (
     previous && typeof previous === 'object' && !Array.isArray(previous)
@@ -265,22 +310,25 @@ function mergeQueuePayload(previous: unknown, next: unknown) {
 export async function updateOfflineQueueRecord<T extends { id: string }>(
   id: string,
   patch: Partial<T>,
+  scope?: string,
 ) {
   if (!offlineDatabaseSupported()) return
   const db = await openOfflineDatabase()
   const transaction = db.transaction(QUEUE_STORE, 'readwrite')
   const store = transaction.objectStore(QUEUE_STORE)
   const record = await requestResult<T | undefined>(store.get(id))
-  if (record) store.put({ ...record, ...patch })
+  if (record && (!scope || (record as { scope?: unknown }).scope === scope)) store.put({ ...record, ...patch })
   await transactionDone(transaction)
 }
 
 export async function updateOfflineQueueEntityRevision<T extends {
   id: string
   entityKey?: string | null
+  scope?: string
 }>(
   entityKey: string,
   revision: number,
+  scope?: string,
 ) {
   if (!offlineDatabaseSupported()) return
   const db = await openOfflineDatabase()
@@ -288,42 +336,54 @@ export async function updateOfflineQueueEntityRevision<T extends {
   const store = transaction.objectStore(QUEUE_STORE)
   const records = await requestResult<T[]>(store.index('entityKey').getAll(entityKey))
   records
-    .filter((record) => record.entityKey === entityKey)
+    .filter((record) => record.entityKey === entityKey && (!scope || record.scope === scope))
     .forEach((record) => store.put({ ...record, expectedRevision: revision }))
   await transactionDone(transaction)
 }
 
-export async function deleteOfflineQueueRecord(id: string) {
+export async function deleteOfflineQueueRecord(id: string, scope?: string) {
   if (!offlineDatabaseSupported()) return
   const db = await openOfflineDatabase()
   const transaction = db.transaction(QUEUE_STORE, 'readwrite')
-  transaction.objectStore(QUEUE_STORE).delete(id)
+  const store = transaction.objectStore(QUEUE_STORE)
+  const record = scope ? await requestResult<{ scope?: unknown } | undefined>(store.get(id)) : undefined
+  if (!scope || record?.scope === scope) store.delete(id)
   await transactionDone(transaction)
 }
 
-export async function deleteOfflineQueueRecords<T>(ids: string[]) {
+export async function deleteOfflineQueueRecords<T>(ids: string[], scope?: string) {
   if (!offlineDatabaseSupported()) return [] as T[]
   const targets = new Set(ids.filter(Boolean))
-  if (!targets.size) return readOfflineQueueRecords<T>()
+  if (!targets.size) return readOfflineQueueRecords<T>(scope)
   const db = await openOfflineDatabase()
   const transaction = db.transaction(QUEUE_STORE, 'readwrite')
   const store = transaction.objectStore(QUEUE_STORE)
-  targets.forEach((id) => store.delete(id))
+  if (scope) {
+    const records = await requestResult<Array<T & { id?: unknown; scope?: unknown }>>(store.getAll())
+    records.forEach((record) => {
+      if (record.scope === scope && typeof record.id === 'string' && targets.has(record.id)) store.delete(record.id)
+    })
+  } else {
+    targets.forEach((id) => store.delete(id))
+  }
   const records = await requestResult<T[]>(store.getAll())
   await transactionDone(transaction)
   return sortQueueRecords(records.filter((record) => {
     const id = (record as { id?: unknown }).id
-    return typeof id !== 'string' || !targets.has(id)
+    const recordScope = (record as { scope?: unknown }).scope
+    return (!scope || recordScope === scope) && (typeof id !== 'string' || !targets.has(id))
   }))
 }
 
 export async function importOfflineQueueRecords<T extends { id: string }>(records: T[]) {
-  if (!records.length || !offlineDatabaseSupported()) return
+  if (!records.length) return true
+  if (!offlineDatabaseSupported()) return false
   const db = await openOfflineDatabase()
   const transaction = db.transaction(QUEUE_STORE, 'readwrite')
   const store = transaction.objectStore(QUEUE_STORE)
   records.forEach((record) => store.put(record))
   await transactionDone(transaction)
+  return true
 }
 
 function offlineDatabaseSupported() {
@@ -351,11 +411,13 @@ function openOfflineDatabase() {
         queue.createIndex('createdAt', 'createdAt')
         queue.createIndex('entityKey', 'entityKey')
         queue.createIndex('compactKey', 'compactKey')
+        queue.createIndex('scope', 'scope')
       } else {
         const queue = request.transaction?.objectStore(QUEUE_STORE)
         if (queue && !queue.indexNames.contains('createdAt')) queue.createIndex('createdAt', 'createdAt')
         if (queue && !queue.indexNames.contains('entityKey')) queue.createIndex('entityKey', 'entityKey')
         if (queue && !queue.indexNames.contains('compactKey')) queue.createIndex('compactKey', 'compactKey')
+        if (queue && !queue.indexNames.contains('scope')) queue.createIndex('scope', 'scope')
       }
     }
     request.onsuccess = () => {

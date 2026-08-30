@@ -1,18 +1,33 @@
 import { describe, expect, it } from 'vitest'
 import serviceWorkerSource from '../public/sw.js?raw'
 import accessGateSource from './AccessGate.tsx?raw'
+import offlineQueueHookSource from './modules/useOfflineEditQueue.ts?raw'
 import {
   OfflineEditQueueCapacityError,
+  OfflineEditQueueScopeChangedError,
+  assertOfflineEditQueueScope,
+  classifyOfflineEditQueueRecords,
   isOfflineConflictError,
   isOfflineQueueableError,
   offlineConflictRevision,
+  offlineEditQueueScopeForRequest,
   offlineEditQueueStats,
+  quarantineLegacyOfflineEditQueueRecords,
+  runIfOfflineEditScopeCurrent,
+  runScopedOfflineFallback,
   type OfflineEditQueueEntry,
 } from './modules/offlineEditQueue'
+import {
+  configureOfflineQueueIdentity,
+  configureOfflineQueueDatasetIdentity,
+  createOfflineQueueScope,
+  isOfflineDatasetReplacementCommand,
+} from './modules/offlineQueueScope'
 import {
   compactOfflineQueueRecord,
   isOfflineSnapshotCommand,
   offlineSnapshotKey,
+  prepareOfflineQueueRecordForSync,
   resetOfflineSnapshotScope,
 } from './modules/offlineDatabase'
 
@@ -21,6 +36,7 @@ function queueEntry(
 ): OfflineEditQueueEntry {
   return {
     id: 'request-0001',
+    scope: 'current-scope',
     compactKey: 'update_item:material:1',
     target: 'material',
     command: 'update_item',
@@ -56,6 +72,7 @@ describe('offline edit queue', () => {
       material: 1,
       quote: 1,
       history: 1,
+      isolated: 0,
     })
   })
 
@@ -115,6 +132,159 @@ describe('offline edit queue', () => {
       pinned: true,
     })
   })
+
+  it('isolates records from another token, backend, or dataset', () => {
+    const currentScope = createOfflineQueueScope({
+      apiBase: 'https://example.test/api',
+      authenticationId: 'auth-a',
+      datasetIdentity: 'mysql:primary',
+      datasetGeneration: 'dataset-a',
+    })
+    const authenticationScope = createOfflineQueueScope({
+      apiBase: 'https://example.test/api',
+      authenticationId: 'auth-b',
+      datasetIdentity: 'mysql:primary',
+      datasetGeneration: 'dataset-a',
+    })
+    const backendScope = createOfflineQueueScope({
+      apiBase: 'https://other.test/api',
+      authenticationId: 'auth-a',
+      datasetIdentity: 'mysql:primary',
+      datasetGeneration: 'dataset-a',
+    })
+    const datasetScope = createOfflineQueueScope({
+      apiBase: 'https://example.test/api',
+      authenticationId: 'auth-a',
+      datasetIdentity: 'mysql:primary',
+      datasetGeneration: 'dataset-b',
+    })
+
+    expect(createOfflineQueueScope({
+      apiBase: 'https://example.test/api/',
+      authenticationId: 'auth-a',
+      datasetIdentity: 'mysql:primary',
+      datasetGeneration: 'dataset-a',
+    })).toBe(currentScope)
+    expect(new Set([currentScope, authenticationScope, backendScope, datasetScope]).size).toBe(4)
+    const firstTokenScope = configureOfflineQueueIdentity('https://example.test/api', 'token-a')
+    const rotatedTokenScope = configureOfflineQueueIdentity('https://example.test/api', 'token-b')
+    expect(rotatedTokenScope).not.toBe(firstTokenScope)
+    expect(rotatedTokenScope).not.toContain('token-b')
+    const firstDatabaseScope = configureOfflineQueueDatasetIdentity({
+      driver: 'mysql', host: 'db-a', port: 3306, database: 'materials', password: 'secret-a',
+    })
+    const rotatedDatabaseScope = configureOfflineQueueDatasetIdentity({
+      driver: 'mysql', host: 'db-b', port: 3306, database: 'materials', password: 'secret-b',
+    })
+    expect(rotatedDatabaseScope).not.toBe(firstDatabaseScope)
+    expect(rotatedDatabaseScope).not.toContain('secret-b')
+
+    const state = classifyOfflineEditQueueRecords([
+      queueEntry({ id: 'current', scope: currentScope }),
+      queueEntry({ id: 'other-token', scope: authenticationScope }),
+      queueEntry({ id: 'other-backend', scope: backendScope }),
+      queueEntry({ id: 'other-dataset', scope: datasetScope }),
+    ], currentScope)
+    expect(state.entries.map((entry) => entry.id)).toEqual(['current'])
+    expect(state.isolatedCount).toBe(3)
+  })
+
+  it('quarantines legacy records without deleting their mutation payload', () => {
+    const legacy = { ...queueEntry(), scope: undefined, compactKey: 'update_item:material:1' }
+    const [quarantined] = quarantineLegacyOfflineEditQueueRecords([legacy])
+
+    expect(quarantined).toMatchObject({
+      id: legacy.id,
+      payload: legacy.payload,
+      scope: 'offline-queue-legacy-unscoped-v1',
+      status: 'pending',
+    })
+    expect(classifyOfflineEditQueueRecords([legacy], 'current-scope')).toMatchObject({
+      entries: [],
+      isolatedCount: 1,
+    })
+  })
+
+  it('treats local and remote database replacement commands as scope boundaries', () => {
+    expect(isOfflineDatasetReplacementCommand('initialize_database')).toBe(true)
+    expect(isOfflineDatasetReplacementCommand('restore_backup')).toBe(true)
+    expect(isOfflineDatasetReplacementCommand('restore_backup_zip')).toBe(true)
+    expect(isOfflineDatasetReplacementCommand('restore_managed_backup')).toBe(true)
+    expect(isOfflineDatasetReplacementCommand('restore_recycle_entry')).toBe(false)
+    expect(offlineQueueHookSource).not.toContain("event.reason !== 'restart'")
+    expect(offlineQueueHookSource).toContain('if (!isOfflineDatasetReplacementCommand(event.command)) return')
+  })
+
+  it('rejects a completed append when its original scope is no longer current', () => {
+    expect(() => assertOfflineEditQueueScope('old-scope', 'new-scope'))
+      .toThrow(OfflineEditQueueScopeChangedError)
+    expect(() => assertOfflineEditQueueScope('same-scope', 'same-scope')).not.toThrow()
+  })
+
+  it('keeps the request scope fixed while a delayed fallback crosses a scope change', async () => {
+    let currentScope = 'scope-a'
+    let releasePersist: () => void = () => undefined
+    let optimisticApplications = 0
+    let persistedScope = ''
+    const persistGate = new Promise<void>((resolve) => { releasePersist = resolve })
+    const pending = runScopedOfflineFallback(
+      'request-delayed-fallback',
+      'scope-a',
+      async () => {
+        await persistGate
+        persistedScope = offlineEditQueueScopeForRequest('request-delayed-fallback', currentScope)
+        return 'stored'
+      },
+      () => { optimisticApplications += 1 },
+      () => currentScope,
+    )
+
+    currentScope = 'scope-b'
+    releasePersist()
+    await expect(pending).resolves.toEqual({ current: false, result: 'stored' })
+    expect(persistedScope).toBe('scope-a')
+    expect(optimisticApplications).toBe(0)
+    expect(offlineEditQueueScopeForRequest('request-delayed-fallback', currentScope)).toBe('scope-b')
+  })
+
+  it('does not mark a newer scope offline for an older request failure', () => {
+    let offlineUpdates = 0
+    expect(runIfOfflineEditScopeCurrent('scope-a', () => { offlineUpdates += 1 }, 'scope-b')).toBe(false)
+    expect(offlineUpdates).toBe(0)
+    expect(runIfOfflineEditScopeCurrent('scope-a', () => { offlineUpdates += 1 }, 'scope-a')).toBe(true)
+    expect(offlineUpdates).toBe(1)
+  })
+
+  it('keeps a newer compact-key edit after the older in-flight response succeeds', async () => {
+    const original = queueEntry({ compactKey: 'scope-a|update_item:material:1', scope: 'scope-a' })
+    let records = [original]
+    let releaseResponse: () => void = () => undefined
+    const responseGate = new Promise<void>((resolve) => { releaseResponse = resolve })
+    const syncing = (async () => {
+      const claimed = prepareOfflineQueueRecordForSync(records[0], (entry) => ({
+        ...entry,
+        attemptCount: entry.attemptCount + 1,
+      }))
+      records = [claimed]
+      await responseGate
+      records = records.filter((entry) => entry.id !== claimed.id)
+    })()
+
+    await Promise.resolve()
+    const newer = queueEntry({
+      id: 'request-0002',
+      scope: 'scope-a',
+      compactKey: original.compactKey,
+      payload: { id: 1, value: '响应期间的新编辑', enabled: true, weight: 1 },
+    })
+    expect(records.find((entry) => entry.compactKey === newer.compactKey)).toBeUndefined()
+    records.push(newer)
+    releaseResponse()
+    await syncing
+
+    expect(records).toEqual([newer])
+    expect(records[0]?.id).not.toBe(original.id)
+  })
 })
 
 describe('offline snapshots', () => {
@@ -133,9 +303,10 @@ describe('offline snapshots', () => {
 
   it('lets the Service Worker handle whitelisted API reads through IndexedDB', () => {
     expect(serviceWorkerSource).toContain("const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'")
-    expect(serviceWorkerSource).toContain('const OFFLINE_DATABASE_VERSION = 4')
+    expect(serviceWorkerSource).toContain('const OFFLINE_DATABASE_VERSION = 5')
     expect(serviceWorkerSource).toContain("queue.createIndex('entityKey', 'entityKey')")
     expect(serviceWorkerSource).toContain("queue.createIndex('compactKey', 'compactKey')")
+    expect(serviceWorkerSource).toContain("queue.createIndex('scope', 'scope')")
     expect(serviceWorkerSource).toContain("request.method === 'POST' && API_SNAPSHOT_COMMANDS.has(command)")
     expect(serviceWorkerSource).toContain('networkFirstApiSnapshot(request, command)')
     expect(serviceWorkerSource).toContain("'load_config_templates'")

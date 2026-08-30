@@ -48,12 +48,16 @@ export async function createBackupBackgroundAssets(backgroundAssetRows, backupAs
 export function createBackupSettings(settings, rows, {
   categoryBackupIdById,
   groupBackupIdById,
+  quoteGroupIdToBackupId = new Map(),
+  quoteItemIdToBackupId = new Map(),
 }) {
   const smartViewBackupIdById = new Map(
     rows.smartViewRows.map((view) => [Number(view.id), `smart-view-${view.id}`]),
   )
   const backupSettings = {
     ...settings,
+    quoteSpotlightGroupBackupId: quoteGroupIdToBackupId.get(Number(settings.quoteSpotlightGroupId)) ?? null,
+    quoteSpotlightFixedQuoteBackupId: quoteItemIdToBackupId.get(Number(settings.quoteSpotlightFixedQuoteId)) ?? null,
     generationSourceScope: backupGenerationSourceScope(
       settings.generationSourceScope,
       categoryBackupIdById,

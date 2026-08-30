@@ -40,4 +40,4 @@
 - 任何人员或 Agent 接手生产部署前必须阅读根目录 `DEPLOYMENT.md`。
 - 密码、SSH 私钥和生产 `.env` 不得提交到 Git；按部署手册通过受控凭据完成授权。
 - 标准发布由维护机本地构建 `linux/amd64` 镜像，服务器只加载和切换；正常部署不按部署次数创建完整备份。
-- 每次发布前必须先完成本机生产编译（`npm run deploy:preflight` / `npm run build`）。门禁失败就停，不要先打镜像再发现样式预算、Worker 体积或产物超标。发布脚本默认强制这一步；不要设 `DEPLOY_PREFLIGHT=0` 硬闯。
+- 每次发布前必须先完成本机生产编译（`npm run deploy:preflight` / `npm run build`）。门禁失败就停，不要先打镜像再发现样式预算、Worker 体积或产物超标。发布脚本固定强制执行完整构建，不提供环境变量跳过或替换入口。

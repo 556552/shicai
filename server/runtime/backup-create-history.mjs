@@ -39,6 +39,7 @@ export async function loadBackupQuoteMemoryRows(conn) {
   )
   const [quoteItemRows] = await conn.query(
     `SELECT
+       q.id,
        q.group_id,
        q.value,
        q.tags_json,
@@ -110,11 +111,18 @@ export async function createBackupHistoryQuoteMemory(historyRows, quoteMemoryRow
   itemIdToBackupId,
   warnings,
 }) {
+  const quoteGroupIdToBackupId = new Map(
+    quoteMemoryRows.quoteGroupRows.map((group) => [Number(group.id), `quote-group-${group.id}`]),
+  )
+  const quoteItemIdToBackupId = new Map(
+    quoteMemoryRows.quoteItemRows.map((item) => [Number(item.id), `quote-${item.id}`]),
+  )
   const quoteItemsByGroupId = new Map()
   for (const item of quoteMemoryRows.quoteItemRows) {
     const groupId = Number(item.group_id)
     const current = quoteItemsByGroupId.get(groupId) ?? []
     current.push({
+      backupId: quoteItemIdToBackupId.get(Number(item.id)),
       value: item.value,
       tags: parseJsonStringArray(item.tags_json),
       enabled: Number(item.enabled) !== 0,
@@ -126,6 +134,7 @@ export async function createBackupHistoryQuoteMemory(historyRows, quoteMemoryRow
     quoteItemsByGroupId.set(groupId, current)
   }
   const quoteGroups = quoteMemoryRows.quoteGroupRows.map((group) => ({
+    backupId: quoteGroupIdToBackupId.get(Number(group.id)),
     name: group.name,
     items: quoteItemsByGroupId.get(Number(group.id)) ?? [],
   }))
@@ -304,6 +313,8 @@ export async function createBackupHistoryQuoteMemory(historyRows, quoteMemoryRow
     .filter((log) => log.planBackupId && log.historyBackupId)
   return {
     quoteGroups,
+    quoteGroupIdToBackupId,
+    quoteItemIdToBackupId,
     history,
     historyIdToBackupId,
     memoryCards,

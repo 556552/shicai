@@ -230,8 +230,8 @@ function positiveSettingsId(value) {
   return Number.isSafeInteger(id) && id > 0 ? id : null
 }
 
-export async function loadSettings(conn) {
-  const [rows] = await conn.query('SELECT setting_key, setting_value FROM app_settings')
+export async function loadSettings(conn, options = {}) {
+  const [rows] = await conn.query(`SELECT setting_key, setting_value FROM app_settings${options.forUpdate ? ' FOR UPDATE' : ''}`)
   const values = new Map(rows.map((row) => [row.setting_key, row.setting_value]))
   const settings = { ...DEFAULT_SETTINGS }
 

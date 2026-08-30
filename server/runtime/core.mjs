@@ -39,6 +39,7 @@ import { clearMediaRuntimeCaches } from '../media/cache.mjs'
 import {
   HASHED_ASSET_PATH_PATTERN,
   HOST,
+  IMPORT_CLEANUP_BATCH_SIZE,
   MAX_JSON_BODY_BYTES,
   MAX_ZIP_RESTORE_BYTES,
   PORT,
@@ -170,6 +171,7 @@ import {
   syncItemTagsBatch,
   syncMaterialGroupTags,
   syncQuoteGroupTags,
+  syncQuoteItemsTags,
 } from './tags.mjs'
 import {
   adaptiveMemoryOutcome,
@@ -203,8 +205,8 @@ const MAX_COMPLEX_MATERIAL_ITEMS = 2500
 const MAX_IMAGES_PER_MATERIAL = 2000
 const MAX_IMAGE_UPLOADS_PER_REQUEST = 120
 
-async function undoOperation(conn, operationId, actor) {
-  return undoJournalOperation(conn, operationId, actor, restoreBackupData)
+async function undoOperation(conn, operationId, actor, restore = restoreBackupData, services = {}) {
+  return undoJournalOperation(conn, operationId, actor, restore, services)
 }
 
 // ZIP 容器逻辑放在独立模块，数据装配仍复用当前备份实现，避免和业务 helper 形成循环依赖。
@@ -226,6 +228,7 @@ export function createServerCommandContext() {
   MAX_GENERATION_COUNT,
   MAX_IMAGES_PER_MATERIAL,
   MAX_IMAGE_UPLOADS_PER_REQUEST,
+  importCleanupBatchSize: IMPORT_CLEANUP_BATCH_SIZE,
   MAX_MYSQL_UNSIGNED_INT,
   MEMORY_ALGORITHM_VERSION,
   get accessConfig() {
@@ -378,6 +381,7 @@ export function createServerCommandContext() {
   syncItemTagsBatch,
   syncMaterialGroupTags,
   syncQuoteGroupTags,
+  syncQuoteItemsTags,
   syncRandomItemStats,
   testMysqlConnection,
   undoOperation,

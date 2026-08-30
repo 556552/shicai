@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import linkifySource from './displayLinkify.ts?raw'
 import {
   DISPLAY_LINKIFY_MAX_CHARS,
   findDisplayLinks,
@@ -96,5 +97,11 @@ describe('displayLinkify', () => {
     const matches = findDisplayLinks(source)
     expect(matches.map((match) => match.href)).toEqual(['https://kept.example/'])
     expect(joinedText(source)).toBe(source)
+  })
+
+  it('tracks math delimiters incrementally instead of rescanning every match prefix', () => {
+    expect(linkifySource).toContain('let mathScanOffset = 0')
+    expect(linkifySource).toContain('while (mathScanOffset < index)')
+    expect(linkifySource).not.toContain('source.slice(0, index)')
   })
 })

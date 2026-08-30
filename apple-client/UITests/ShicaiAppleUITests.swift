@@ -48,6 +48,11 @@ final class ShicaiAppleUITests: XCTestCase {
 
     func testQuoteAndMemoryManagementAreReachable() {
         launch(section: "quotes")
+        #if os(iOS)
+        let more = app.descendants(matching: .any)["更多语录操作"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        #endif
         XCTAssertTrue(app.descendants(matching: .any)["管理语录库"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["语录聚焦"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["quotes.spotlight"].exists)

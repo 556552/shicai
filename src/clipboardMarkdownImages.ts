@@ -3,6 +3,7 @@ const MAX_CLIPBOARD_INLINE_IMAGE_BYTES = 2 * 1024 * 1024
 const MAX_CLIPBOARD_INLINE_IMAGES = 12
 const MAX_CLIPBOARD_INLINE_TOTAL_BYTES = 8 * 1024 * 1024
 const INLINE_FETCH_TIMEOUT_MS = 4000
+const INLINE_TOTAL_TIMEOUT_MS = 8000
 
 export type ClipboardImageFetch = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -12,15 +13,29 @@ export async function inlineClipboardMarkdownImages(
   fetchImpl: ClipboardImageFetch = fetch,
 ) {
   const source = String(markdown ?? '')
-  const matches = [...source.matchAll(REMOTE_IMAGE_PATTERN)]
-  if (!matches.length) return { text: source, inlined: 0 }
   let text = source
   let inlined = 0
   let totalBytes = 0
-  for (const match of matches) {
+  let attempts = 0
+  const deadline = Date.now() + INLINE_TOTAL_TIMEOUT_MS
+  const fetched = new Map<string, Awaited<ReturnType<typeof fetchClipboardImageAsDataUrl>>>()
+  for (const match of source.matchAll(REMOTE_IMAGE_PATTERN)) {
     if (inlined >= MAX_CLIPBOARD_INLINE_IMAGES || totalBytes >= MAX_CLIPBOARD_INLINE_TOTAL_BYTES) break
     const url = match[2] ?? ''
-    const persisted = await fetchClipboardImageAsDataUrl(url, fetchImpl)
+    let persisted = fetched.get(url) ?? null
+    if (!fetched.has(url)) {
+      if (attempts >= MAX_CLIPBOARD_INLINE_IMAGES || totalBytes >= MAX_CLIPBOARD_INLINE_TOTAL_BYTES) break
+      const remainingMs = deadline - Date.now()
+      if (remainingMs <= 0) break
+      attempts += 1
+      persisted = await fetchClipboardImageAsDataUrl(
+        url,
+        fetchImpl,
+        Math.min(INLINE_FETCH_TIMEOUT_MS, remainingMs),
+        Math.min(MAX_CLIPBOARD_INLINE_IMAGE_BYTES, MAX_CLIPBOARD_INLINE_TOTAL_BYTES - totalBytes),
+      )
+      fetched.set(url, persisted)
+    }
     if (!persisted) continue
     if (totalBytes + persisted.bytes > MAX_CLIPBOARD_INLINE_TOTAL_BYTES) continue
     text = text.replace(match[0], `![${match[1] ?? ''}](${persisted.dataUrl})`)
@@ -30,19 +45,36 @@ export async function inlineClipboardMarkdownImages(
   return { text, inlined }
 }
 
-async function fetchClipboardImageAsDataUrl(url: string, fetchImpl: ClipboardImageFetch) {
+async function fetchClipboardImageAsDataUrl(
+  url: string,
+  fetchImpl: ClipboardImageFetch,
+  timeoutMs: number,
+  maxBytes: number,
+) {
   if (!url || url.startsWith('data:')) return null
   const controller = typeof AbortController === 'undefined' ? null : new AbortController()
-  const timer = controller ? globalThis.setTimeout(() => controller.abort(), INLINE_FETCH_TIMEOUT_MS) : 0
+  let timer = 0
   try {
-    const response = await fetchImpl(url, {
-      signal: controller?.signal,
-      mode: 'cors',
-      credentials: 'omit',
-    })
-    if (!response.ok) return null
-    const blob = await response.blob()
-    if (!blob.type.startsWith('image/') || blob.size > MAX_CLIPBOARD_INLINE_IMAGE_BYTES) return null
+    const response = await Promise.race([
+      fetchImpl(url, {
+        signal: controller?.signal,
+        mode: 'cors',
+        credentials: 'omit',
+      }),
+      new Promise<null>((resolve) => {
+        timer = globalThis.setTimeout(() => {
+          controller?.abort()
+          resolve(null)
+        }, Math.max(1, timeoutMs))
+      }),
+    ])
+    if (!response) return null
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined)
+      return null
+    }
+    const blob = await readBoundedImageBlob(response, maxBytes)
+    if (!blob) return null
     const dataUrl = await blobToDataUrl(blob)
     return dataUrl ? { dataUrl, bytes: blob.size } : null
   } catch {
@@ -50,6 +82,44 @@ async function fetchClipboardImageAsDataUrl(url: string, fetchImpl: ClipboardIma
   } finally {
     if (timer) globalThis.clearTimeout(timer)
   }
+}
+
+async function readBoundedImageBlob(response: Response, maxBytes: number) {
+  const contentType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() ?? ''
+  if (!contentType.startsWith('image/') || maxBytes <= 0) {
+    await response.body?.cancel().catch(() => undefined)
+    return null
+  }
+  const contentLength = Number(response.headers.get('content-length'))
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    await response.body?.cancel().catch(() => undefined)
+    return null
+  }
+  if (!response.body) {
+    const blob = await response.blob()
+    return blob.size <= maxBytes && blob.type.startsWith('image/') ? blob : null
+  }
+
+  const reader = response.body.getReader()
+  const chunks: ArrayBuffer[] = []
+  let bytes = 0
+  try {
+    while (true) {
+      const result = await reader.read()
+      if (result.done) break
+      if (bytes + result.value.byteLength > maxBytes) {
+        await reader.cancel().catch(() => undefined)
+        return null
+      }
+      const chunk = new Uint8Array(result.value.byteLength)
+      chunk.set(result.value)
+      chunks.push(chunk.buffer)
+      bytes += result.value.byteLength
+    }
+  } finally {
+    reader.releaseLock()
+  }
+  return new Blob(chunks, { type: contentType })
 }
 
 function blobToDataUrl(blob: Blob) {

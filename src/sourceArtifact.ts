@@ -1,4 +1,24 @@
 export const SOURCE_ARTIFACT_SCHEMA_VERSION = 1
+export type SourceArtifactLimits = Partial<{
+  maxCanonicalBytes: number
+  maxFileHashBytes: number
+  maxFileHashTotalBytes: number
+  maxFiles: number
+  maxOriginalBytes: number
+  maxParts: number
+}>
+
+export const DEFAULT_SOURCE_ARTIFACT_LIMITS: Readonly<Required<SourceArtifactLimits>> = Object.freeze({
+  maxCanonicalBytes: 8 * 1024 * 1024,
+  maxFileHashBytes: 10 * 1024 * 1024,
+  maxFileHashTotalBytes: 16 * 1024 * 1024,
+  maxFiles: 120,
+  maxOriginalBytes: 8 * 1024 * 1024,
+  maxParts: 32,
+})
+
+// 只对同一个浏览器 File 实例复用已计算哈希，避免相同元数据的替换文件误继承旧内容摘要。
+const sourceArtifactFileHashes = new WeakMap<File, string>()
 
 export type SourceArtifactPart = {
   mimeType: string
@@ -33,11 +53,15 @@ type ClipboardStringSource = Pick<DataTransfer, 'getData'> & Partial<Pick<DataTr
 export async function captureClipboardSourceArtifact(
   clipboardData: ClipboardStringSource | null | undefined,
   files: File[] = [],
+  limits: SourceArtifactLimits = {},
 ): Promise<SourceArtifactDraft | null> {
   if (!clipboardData && !files.length) return null
+  const resolved = sourceArtifactLimits(limits)
   const types = clipboardStringTypes(clipboardData)
-  const pendingParts: SourceArtifactPart[] = []
+  const parts: SourceArtifactPart[] = []
+  let originalBytes = 0
   for (const mimeType of types) {
+    if (parts.length >= resolved.maxParts) break
     let value: string
     try {
       value = clipboardData?.getData(mimeType) ?? ''
@@ -45,28 +69,38 @@ export async function captureClipboardSourceArtifact(
       continue
     }
     if (!value && mimeType !== 'text/plain' && mimeType !== 'text/html') continue
-    pendingParts.push(sourceArtifactTextPartSync(mimeType, value, 'original'))
+    const byteLength = value.length * 2
+    if (originalBytes + byteLength > resolved.maxOriginalBytes) continue
+    const part = sourceArtifactTextPartSync(mimeType, value, 'original')
+    part.sha256 = await sha256Hex(base64ToBytes(part.dataBase64))
+    parts.push(part)
+    originalBytes += byteLength
   }
-  const parts = await Promise.all(pendingParts.map(async (part) => ({
-    ...part,
-    sha256: await sha256Hex(base64ToBytes(part.dataBase64)),
-  })))
-  const fileParts = await Promise.all(files.map(async (file, sortOrder) => {
-    let bytes = new Uint8Array()
-    try {
-      bytes = new Uint8Array(await file.arrayBuffer())
-    } catch {
-      // 文件字节仍由后续上传链路校验；读取受限时至少保留剪贴板提供的原始元数据。
+  const fileParts: SourceArtifactFile[] = []
+  let remainingHashBytes = resolved.maxFileHashTotalBytes
+  for (const [sortOrder, file] of files.slice(0, resolved.maxFiles).entries()) {
+    let sha256 = ''
+    if (file.size <= resolved.maxFileHashBytes && file.size <= remainingHashBytes) {
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        if (bytes.byteLength <= resolved.maxFileHashBytes && bytes.byteLength <= remainingHashBytes) {
+          sha256 = await sha256Hex(bytes)
+          remainingHashBytes -= bytes.byteLength
+          if (sha256) sourceArtifactFileHashes.set(file, sha256)
+        }
+      } catch {
+        // 文件字节仍由后续上传链路校验；读取受限时至少保留剪贴板提供的原始元数据。
+      }
     }
-    return {
+    fileParts.push({
       sortOrder,
       fileName: file.name,
       mimeType: file.type || 'application/octet-stream',
-      byteLength: bytes.byteLength,
+      byteLength: Math.max(0, file.size),
       lastModified: file.lastModified,
-      sha256: await sha256Hex(bytes),
-    }
-  }))
+      sha256,
+    })
+  }
   if (!parts.length && !fileParts.length) return null
   return {
     schemaVersion: SOURCE_ARTIFACT_SCHEMA_VERSION,
@@ -83,7 +117,9 @@ export function withCanonicalSourceText(
   artifact: SourceArtifactDraft | null | undefined,
   text: string,
   files?: File[],
+  limits: SourceArtifactLimits = {},
 ): SourceArtifactDraft | undefined {
+  const resolved = sourceArtifactLimits(limits)
   const base = artifact ?? {
     schemaVersion: SOURCE_ARTIFACT_SCHEMA_VERSION,
     sourceKind: 'manual-edit' as const,
@@ -93,39 +129,53 @@ export function withCanonicalSourceText(
     parts: [],
     files: [],
   }
-  const canonicalPart = sourceArtifactTextPartSync('text/markdown', text, 'canonical')
+  // 超大正文仍由素材 text 字段保存；省掉请求中的第二份 Base64，服务端会用 text 补建 canonical 工件。
+  const canonicalPart = resolved.maxParts > 0 && text.length * 2 <= resolved.maxCanonicalBytes
+    ? sourceArtifactTextPartSync('text/markdown', text, 'canonical')
+    : null
+  const originalParts = boundedSourceArtifactParts(
+    base.parts.filter((part) => part.role !== 'canonical'),
+    resolved.maxParts - (canonicalPart ? 1 : 0),
+    resolved.maxOriginalBytes,
+  )
   return {
     ...base,
     primaryMimeType: 'text/markdown',
-    parts: [canonicalPart, ...base.parts.filter((part) => part.role !== 'canonical')],
-    files: files ? files.map((file, sortOrder) => {
-      const previous = base.files.find((part) => part.sortOrder === sortOrder && part.byteLength === file.size)
+    parts: [...(canonicalPart ? [canonicalPart] : []), ...originalParts],
+    files: files ? files.slice(0, resolved.maxFiles).map((file, sortOrder) => {
       return {
         sortOrder,
         fileName: file.name,
         mimeType: file.type || 'application/octet-stream',
         byteLength: file.size,
         lastModified: file.lastModified,
-        sha256: previous?.sha256 ?? '',
+        sha256: sourceArtifactFileHashes.get(file) ?? '',
       }
-    }) : base.files,
+    }) : base.files.slice(0, resolved.maxFiles),
   }
 }
 
 export function mergeSourceArtifacts(
   current: SourceArtifactDraft | null | undefined,
   incoming: SourceArtifactDraft,
+  limits: SourceArtifactLimits = {},
 ) {
-  if (!current) return incoming
+  const resolved = sourceArtifactLimits(limits)
+  const canonicalParts = incoming.parts
+    .filter((part) => part.role === 'canonical' && sourceArtifactPartByteLength(part) <= resolved.maxCanonicalBytes)
+    .slice(0, 1)
+  const originals = boundedSourceArtifactParts([
+    ...(current?.parts ?? []).filter((part) => part.role === 'original'),
+    ...incoming.parts.filter((part) => part.role === 'original'),
+  ], resolved.maxParts - canonicalParts.length, resolved.maxOriginalBytes)
   return {
     ...incoming,
-    capturedAt: current.capturedAt || incoming.capturedAt,
-    parts: [
-      ...incoming.parts.filter((part) => part.role === 'canonical'),
-      ...current.parts.filter((part) => part.role === 'original'),
-      ...incoming.parts.filter((part) => part.role === 'original'),
-    ],
-    files: [...current.files, ...incoming.files].map((file, sortOrder) => ({ ...file, sortOrder })),
+    capturedAt: current?.capturedAt || incoming.capturedAt,
+    parts: [...canonicalParts, ...originals],
+    files: (resolved.maxFiles > 0
+      ? [...(current?.files ?? []), ...incoming.files].slice(-resolved.maxFiles)
+      : [])
+      .map((file, sortOrder) => ({ ...file, sortOrder })),
   }
 }
 
@@ -165,6 +215,42 @@ function clipboardStringTypes(clipboardData: ClipboardStringSource | null | unde
   }
   const types = advertised.length ? advertised : ['text/html', 'text/plain']
   return [...new Set(types)]
+}
+
+function sourceArtifactLimits(overrides: SourceArtifactLimits) {
+  const limit = (value: number | undefined, fallback: number) => Number.isFinite(value)
+    ? Math.max(0, Math.trunc(value ?? fallback))
+    : fallback
+  return {
+    maxCanonicalBytes: limit(overrides.maxCanonicalBytes, DEFAULT_SOURCE_ARTIFACT_LIMITS.maxCanonicalBytes),
+    maxFileHashBytes: limit(overrides.maxFileHashBytes, DEFAULT_SOURCE_ARTIFACT_LIMITS.maxFileHashBytes),
+    maxFileHashTotalBytes: limit(overrides.maxFileHashTotalBytes, DEFAULT_SOURCE_ARTIFACT_LIMITS.maxFileHashTotalBytes),
+    maxFiles: limit(overrides.maxFiles, DEFAULT_SOURCE_ARTIFACT_LIMITS.maxFiles),
+    maxOriginalBytes: limit(overrides.maxOriginalBytes, DEFAULT_SOURCE_ARTIFACT_LIMITS.maxOriginalBytes),
+    maxParts: limit(overrides.maxParts, DEFAULT_SOURCE_ARTIFACT_LIMITS.maxParts),
+  }
+}
+
+function boundedSourceArtifactParts(parts: SourceArtifactPart[], maxParts: number, maxBytes: number) {
+  const kept: SourceArtifactPart[] = []
+  let bytes = 0
+  // 优先保留最近一次粘贴的原始表示；返回时恢复原有时间顺序。
+  for (let index = parts.length - 1; index >= 0 && kept.length < maxParts; index -= 1) {
+    const part = parts[index]
+    const partBytes = sourceArtifactPartByteLength(part)
+    if (partBytes > maxBytes || bytes + partBytes > maxBytes) continue
+    kept.push(part)
+    bytes += partBytes
+  }
+  return kept.reverse()
+}
+
+function sourceArtifactPartByteLength(part: SourceArtifactPart) {
+  if (!Number.isSafeInteger(part.byteLength) || part.byteLength < 0) return Number.POSITIVE_INFINITY
+  // 元数据可能来自导入或旧版本，不能只信 byteLength；Base64 长度也必须落在同一预算内。
+  const padding = part.dataBase64.endsWith('==') ? 2 : part.dataBase64.endsWith('=') ? 1 : 0
+  const encodedBytes = Math.max(0, Math.floor(part.dataBase64.length / 4) * 3 - padding)
+  return Math.max(part.byteLength, encodedBytes)
 }
 
 function sourceArtifactTextPartSync(mimeType: string, value: string, role: SourceArtifactPart['role']): SourceArtifactPart {

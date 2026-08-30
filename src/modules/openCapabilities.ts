@@ -51,7 +51,7 @@ export function bookmarkletCode(apiBase: string, apiToken: string) {
   const base = normalizedApiBase(apiBase)
   const token = apiToken || '<API_TOKEN>'
   const endpoint = `${base}/api/bookmark_save`
-  const script = `const text=document.body&&document.body.innerText?document.body.innerText.slice(0,200000):"";const payload={title:document.title,url:location.href,selection:String(getSelection&&getSelection()||""),text};fetch("${endpoint}",{method:"POST",mode:"cors",headers:{"content-type":"text/plain","x-access-token":"${token.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"},body:JSON.stringify(payload)}).then(r=>alert(r.ok?"已保存网页文本":"保存失败 "+r.status)).catch(()=>alert("已发送保存请求，请回到应用查看"))`
+  const script = `const text=document.body&&document.body.innerText?document.body.innerText.slice(0,200000):"";const payload={title:document.title,url:location.href,selection:String(getSelection&&getSelection()||""),text};fetch(${JSON.stringify(endpoint)},{method:"POST",mode:"cors",headers:{"content-type":"text/plain","x-access-token":${JSON.stringify(token)}},body:JSON.stringify(payload)}).then(r=>alert(r.ok?"已保存网页文本":"保存失败 "+r.status)).catch(()=>alert("已发送保存请求，请回到应用查看"))`
   return `javascript:${encodeURIComponent(script)}`
 }
 
@@ -65,9 +65,15 @@ export function openCapabilityFileName(format: OpenExportFormat) {
 
 export function exportObsidianMarkdown(data: AppData) {
   const lines = ['---', 'source: random-token-studio', `groups: ${data.groups.length}`, `materials: ${data.items.length}`, '---', '', '# Random Token Studio Export']
+  const itemsByGroup = new Map<number, typeof data.items>()
+  for (const item of data.items) {
+    const items = itemsByGroup.get(item.groupId)
+    if (items) items.push(item)
+    else itemsByGroup.set(item.groupId, [item])
+  }
   for (const group of data.groups) {
     lines.push('', `## ${group.name}`)
-    for (const item of data.items.filter((entry) => entry.groupId === group.id)) {
+    for (const item of itemsByGroup.get(group.id) ?? []) {
       lines.push('', `### ${item.title || materialPreview(item.value)}`, '', item.value)
       if (item.tags?.length) lines.push('', `tags: ${item.tags.map((tag) => `#${tag}`).join(' ')}`)
     }
@@ -81,10 +87,12 @@ export function exportObsidianMarkdown(data: AppData) {
 
 export function exportNotionCsv(data: AppData) {
   const rows = [['type', 'group', 'title', 'content', 'tags', 'enabled', 'weight', 'updatedAt']]
+  const materialGroupNames = new Map(data.groups.map((group) => [group.id, group.name]))
+  const quoteGroupNames = new Map(data.quoteGroups.map((group) => [group.id, group.name]))
   for (const item of data.items) {
     rows.push([
       item.itemType,
-      data.groups.find((group) => group.id === item.groupId)?.name ?? '',
+      materialGroupNames.get(item.groupId) ?? '',
       item.title ?? '',
       item.value,
       item.tags?.join(', ') ?? '',
@@ -96,7 +104,7 @@ export function exportNotionCsv(data: AppData) {
   for (const quote of data.quoteItems) {
     rows.push([
       'quote',
-      data.quoteGroups.find((group) => group.id === quote.groupId)?.name ?? '',
+      quoteGroupNames.get(quote.groupId) ?? '',
       '',
       quote.value,
       quote.tags?.join(', ') ?? '',

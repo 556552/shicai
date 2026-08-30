@@ -139,15 +139,43 @@ async function syncQuoteGroupTags(conn, groupId) {
        AND item_id IN (SELECT id FROM quote_items WHERE group_id = ?)`,
     [groupId],
   )
-  const [rows] = await conn.execute(
-    'SELECT id, value, tags_json FROM quote_items WHERE group_id = ? AND deleted_at IS NULL',
-    [groupId],
-  )
-  await syncItemTagsBatch(conn, rows.map((row) => ({
-    targetType: 'quote',
-    itemId: Number(row.id),
-    tags: normalizeTags(parseJsonStringArray(row.tags_json), row.value),
-  })))
+  let lastId = 0
+  for (;;) {
+    const [rows] = await conn.execute(
+      `SELECT id, value, tags_json FROM quote_items
+       WHERE group_id = ? AND deleted_at IS NULL AND id > ?
+       ORDER BY id ASC LIMIT 1000`,
+      [groupId, lastId],
+    )
+    if (!rows.length) break
+    await syncItemTagsBatch(conn, rows.map((row) => ({
+      targetType: 'quote',
+      itemId: Number(row.id),
+      tags: normalizeTags(parseJsonStringArray(row.tags_json), row.value),
+    })))
+    lastId = Number(rows.at(-1).id)
+    if (rows.length < 1000) break
+  }
+}
+
+async function syncQuoteItemsTags(conn, ids) {
+  const itemIds = [...new Set(ids.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))]
+  for (let offset = 0; offset < itemIds.length; offset += TAG_WRITE_BATCH_SIZE) {
+    const batch = itemIds.slice(offset, offset + TAG_WRITE_BATCH_SIZE)
+    const [rows] = await conn.query(
+      `SELECT q.id, q.value, q.tags_json
+       FROM quote_items q
+       INNER JOIN quote_groups g ON g.id = q.group_id
+       WHERE q.id IN (${batch.map(() => '?').join(',')})
+         AND q.deleted_at IS NULL AND g.deleted_at IS NULL`,
+      batch,
+    )
+    await syncItemTagsBatch(conn, rows.map((row) => ({
+      targetType: 'quote',
+      itemId: Number(row.id),
+      tags: normalizeTags(parseJsonStringArray(row.tags_json), row.value),
+    })))
+  }
 }
 
 async function rebuildTagIndex(conn) {
@@ -223,5 +251,6 @@ export {
   syncItemTagsBatch,
   syncMaterialGroupTags,
   syncQuoteGroupTags,
+  syncQuoteItemsTags,
   tagsJsonFromBackup,
 }

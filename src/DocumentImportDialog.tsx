@@ -694,7 +694,7 @@ export function DocumentImportDialog({
     }
   }
 
-  function handleImportDialogPaste(event: ReactClipboardEvent<HTMLElement>) {
+  async function handleImportDialogPaste(event: ReactClipboardEvent<HTMLElement>) {
     const target = event.target
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return
     const html = event.clipboardData.getData('text/html')
@@ -709,7 +709,7 @@ export function DocumentImportDialog({
     resetImportState(false)
     const jobId = startDocumentJob()
     try {
-      const document = readableDocumentFromClipboardText(html, plain)
+      const document = await readableDocumentFromClipboardText(html, plain)
       if (!isCurrentDocumentJob(jobId)) return
       applyReadableDocument(document, new Blob([document.content]).size)
     } catch (error) {
@@ -2416,7 +2416,7 @@ export function DocumentImportDialog({
         aria-label="文档导入拆分"
         aria-busy={loading}
         data-dialog-busy={loading ? 'true' : undefined}
-        onPaste={handleImportDialogPaste}
+        onPaste={(event) => { void handleImportDialogPaste(event) }}
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) closeDialog()
         }}

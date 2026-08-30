@@ -23,7 +23,12 @@ export function failRunningImportSession(
   workerId?: string,
 ): Promise<ImportQueueFailurePolicy>
 export function importBatchClientIds(
-  rows: Array<{ asset_bytes?: number; client_item_id: string; compressed_size?: number }>,
+  rows: Array<{
+    asset_bytes?: number
+    client_item_id: string
+    compressed_size?: number
+    payload_bytes?: number
+  }>,
   maxBytes?: number,
 ): string[]
 export function importQueueFailurePolicy(error: unknown, retryCount: number): ImportQueueFailurePolicy

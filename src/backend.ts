@@ -14,6 +14,12 @@ import {
   readOfflineSnapshot,
   resetOfflineSnapshotScope,
 } from './modules/offlineDatabase'
+import {
+  configureOfflineQueueIdentity,
+  isOfflineDatasetReplacementCommand,
+  offlineQueueScope,
+  rotateOfflineQueueDatasetScope,
+} from './modules/offlineQueueScope'
 import { publishBackendInvalidation, type BackendInvalidationPayload } from './backendInvalidations'
 
 type Payload = Record<string, unknown>
@@ -26,6 +32,7 @@ function serviceWorkerOwnsOfflineSnapshots() {
 export type BackendRequestOptions = {
   keepalive?: boolean
   maxAttempts?: number
+  offlineQueueScope?: string
   signal?: AbortSignal
   timeoutMs?: number
 }
@@ -187,11 +194,29 @@ export function backendAnalyticsId() {
   return analyticsId
 }
 
-function parseDownloadFileName(disposition: string | null, fallback: string) {
+export function parseDownloadFileName(disposition: string | null, fallback: string) {
   const utf8Match = disposition?.match(/filename\*=UTF-8''([^;]+)/i)
-  if (utf8Match?.[1]) return decodeURIComponent(utf8Match[1])
   const asciiMatch = disposition?.match(/filename="?([^";]+)"?/i)
-  return asciiMatch?.[1] ? decodeURIComponent(asciiMatch[1]) : fallback
+  const encoded = utf8Match?.[1] ?? asciiMatch?.[1] ?? ''
+  const decoded = safeDecodeURIComponent(encoded.replace(/^"|"$/g, '').trim())
+  return safeDownloadFileName(decoded) || safeDownloadFileName(fallback) || 'download'
+}
+
+function safeDecodeURIComponent(value: string) {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
+  }
+}
+
+function safeDownloadFileName(value: string) {
+  const baseName = `${value ?? ''}`.split(/[\\/]/).pop() ?? ''
+  const safeName = Array.from(baseName, (character) => {
+    const code = character.charCodeAt(0)
+    return code <= 0x1F || code === 0x7F ? '' : character
+  }).join('').trim()
+  return safeName && safeName !== '.' && safeName !== '..' ? safeName.slice(0, 255) : ''
 }
 
 function requestId() {
@@ -368,18 +393,22 @@ export function backendResourceUrl(path: unknown) {
 export function savedAccessToken() {
   accessToken ||= window.__RTS_ACCESS_TOKEN__ ?? ''
   if (!accessToken && isBrowserRuntime()) accessToken = readSessionStorageItem(ACCESS_TOKEN_KEY)
+  configureOfflineQueueIdentity(runtimeApiBase(), accessToken)
   return accessToken
 }
 
 export function saveAccessToken(token: string) {
-  if (token !== savedAccessToken()) resetOfflineSnapshotScope()
+  const previousToken = savedAccessToken()
+  if (token !== previousToken) resetOfflineSnapshotScope()
   accessToken = token
   window.__RTS_ACCESS_TOKEN__ = token
   if (isBrowserRuntime()) writeSessionStorageItem(ACCESS_TOKEN_KEY, token)
   removeLocalStorageItem(ACCESS_TOKEN_KEY)
+  configureOfflineQueueIdentity(runtimeApiBase(), token)
 }
 
 export function clearAccessToken() {
+  configureOfflineQueueIdentity(runtimeApiBase(), '')
   accessToken = ''
   window.__RTS_ACCESS_TOKEN__ = ''
   writeSessionStorageItem(ACCESS_TOKEN_KEY, '')
@@ -388,8 +417,7 @@ export function clearAccessToken() {
 
 function rejectCurrentAccess() {
   clearAccessToken()
-  resetOfflineSnapshotScope()
-  void clearOfflineSnapshots().catch(() => undefined)
+  invalidateOfflineDatasetScope()
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     window.dispatchEvent(new Event(ACCESS_REJECTED_EVENT))
   }
@@ -405,6 +433,11 @@ function invalidateDesktopServiceConnection(generation = 0) {
 
 export async function callBackend<T>(command: BackendCommandName, payload: Payload = {}, options: BackendRequestOptions = {}) {
   const validatedPayload = validateCommandPayload(command, payload)
+  if (isBrowserRuntime()) savedAccessToken()
+  assertOfflineQueueRequestScope(options.offlineQueueScope)
+  // 覆盖式数据库操作即使超时也可能已在服务端完成，必须在发请求前隔离旧队列。
+  if (isOfflineDatasetReplacementCommand(command)) invalidateOfflineDatasetScope()
+  const requestScope = isBrowserRuntime() ? offlineQueueScope() : options.offlineQueueScope
   // 中文注释：请求发出时固定快照隔离 ID，避免旧会话的迟到响应写进重新登录后的新会话。
   const snapshotScope = isBrowserRuntime() && isOfflineSnapshotCommand(command) ? offlineSnapshotScope() : ''
   assertBackendRequestActive(options.signal)
@@ -418,6 +451,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
     && !navigator.onLine
   ) {
     const cached = await readOfflineSnapshot<T>(command, validatedPayload)
+    assertOfflineQueueRequestScope(requestScope)
     if (cached !== null) return validateCommandResponse<T>(command, cached, 'offline-snapshot')
   }
   const id = requestId()
@@ -439,6 +473,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
       // 中文注释：截止时间覆盖桌面 sidecar 握手，避免服务恢复流程卡住时请求永久停在 fetch 之前。
       const apiBase = await awaitWithRequestSignal(resolveApiBase(), timeout.signal)
       assertBackendRequestActive(options.signal)
+      assertOfflineQueueRequestScope(requestScope)
       response = await fetch(`${apiBase}/api/${command}`, {
         method: 'POST',
         headers: authorizedHeaders({
@@ -454,8 +489,10 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
       })
       // 中文注释：截止时间必须覆盖响应体读取；只限制 fetch 响应头会让半开连接永久卡住 JSON 解析。
       body = await readJsonBody(response)
+      assertOfflineQueueRequestScope(requestScope)
     } catch (error) {
       assertBackendRequestActive(options.signal)
+      assertOfflineQueueRequestScope(requestScope)
       if (isTauriRuntime()) invalidateDesktopServiceConnection()
       if (!retryable && timeout.timedOut()) {
         throw new Error(`等待服务器确认操作结果超时；操作可能已经完成，请先刷新数据后再决定是否重试（请求 ID：${id}）`, {
@@ -468,6 +505,7 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
       }
       if (isBrowserRuntime() && isOfflineSnapshotCommand(command)) {
         const cached = await readOfflineSnapshot<T>(command, validatedPayload).catch(() => null)
+        assertOfflineQueueRequestScope(requestScope)
         if (cached !== null) return validateCommandResponse<T>(command, cached, 'offline-snapshot')
       }
       const errorText = error instanceof Error ? `${error.name}: ${error.message}` : ''
@@ -508,9 +546,11 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
     const validated = validateCommandResponse<T>(command, body, response.headers.get('x-request-id') ?? id)
     const invalidation = responseInvalidation(body)
     if (invalidation) publishBackendInvalidation(invalidation)
+    assertOfflineQueueRequestScope(requestScope)
     // 已受 Service Worker 控制时由其缓存网络响应，避免同一 JSON 在主线程再次解析和写入。
     if (isBrowserRuntime() && isOfflineSnapshotCommand(command) && !serviceWorkerOwnsOfflineSnapshots()) {
       await cacheOfflineSnapshot(command, validatedPayload, validated, snapshotScope).catch(() => undefined)
+      assertOfflineQueueRequestScope(requestScope)
     }
     return validated
   }
@@ -518,11 +558,14 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
 }
 
 export async function stageImportItemAssetBinary<T>(payload: BinaryImportAssetRequest) {
+  const requestScope = captureBrowserRequestScope()
   const id = requestId()
   const thumbnailSize = payload.thumbnailBlob?.size ?? 0
   const timeout = requestTimeoutSignal(LARGE_TRANSFER_TIMEOUT_MS)
   try {
-    const response = await fetch(`${await resolveApiBase()}/api/stage_import_item_asset_binary`, {
+    const apiBase = await resolveApiBase()
+    assertOfflineQueueRequestScope(requestScope)
+    const response = await fetch(`${apiBase}/api/stage_import_item_asset_binary`, {
       method: 'POST',
       headers: authorizedHeaders({
         'content-type': 'application/octet-stream',
@@ -542,6 +585,7 @@ export async function stageImportItemAssetBinary<T>(payload: BinaryImportAssetRe
       signal: timeout.signal,
     })
     const body = await readJsonBody(response)
+    assertOfflineQueueRequestScope(requestScope)
     if (!response.ok) {
       if (response.status === 401) rejectCurrentAccess()
       const fields = errorResponseFields(body)
@@ -552,6 +596,7 @@ export async function stageImportItemAssetBinary<T>(payload: BinaryImportAssetRe
     }
     const invalidation = responseInvalidation(body)
     if (invalidation) publishBackendInvalidation(invalidation)
+    assertOfflineQueueRequestScope(requestScope)
     return body as T
   } finally {
     timeout.cleanup()
@@ -559,12 +604,15 @@ export async function stageImportItemAssetBinary<T>(payload: BinaryImportAssetRe
 }
 
 export async function downloadBackupZipFromBrowser() {
+  const requestScope = captureBrowserRequestScope()
   const id = requestId()
   const timeout = requestTimeoutSignal(LARGE_TRANSFER_TIMEOUT_MS)
   let response: Response
   let blob: Blob
   try {
-    response = await fetch(`${await resolveApiBase()}/api/download_backup_zip`, {
+    const apiBase = await resolveApiBase()
+    assertOfflineQueueRequestScope(requestScope)
+    response = await fetch(`${apiBase}/api/download_backup_zip`, {
       method: 'GET',
       headers: authorizedHeaders({ 'x-request-id': id }),
       credentials: 'include',
@@ -572,7 +620,9 @@ export async function downloadBackupZipFromBrowser() {
     })
     if (!response.ok) throw await responseError(response)
     blob = await response.blob()
+    assertOfflineQueueRequestScope(requestScope)
   } catch (error) {
+    assertOfflineQueueRequestScope(requestScope)
     if (timeout.timedOut()) {
       throw new Error(`备份下载超时，请检查网络后重试（请求 ID：${id}）`, {
         cause: error,
@@ -599,12 +649,17 @@ export async function downloadBackupZipFromBrowser() {
 }
 
 export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
+  // 上传失败或超时无法证明服务端没有完成恢复，先切断旧数据集的自动重放资格。
+  invalidateOfflineDatasetScope()
+  const requestScope = captureBrowserRequestScope()
   const id = requestId()
   const timeout = requestTimeoutSignal(LARGE_TRANSFER_TIMEOUT_MS)
   let response: Response
   let body: unknown
   try {
-    response = await fetch(`${await resolveApiBase()}/api/restore_backup_zip`, {
+    const apiBase = await resolveApiBase()
+    assertOfflineQueueRequestScope(requestScope)
+    response = await fetch(`${apiBase}/api/restore_backup_zip`, {
       method: 'POST',
       headers: authorizedHeaders({
         'content-type': 'application/zip',
@@ -615,7 +670,9 @@ export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
       signal: timeout.signal,
     })
     body = await readJsonBody(response)
+    assertOfflineQueueRequestScope(requestScope)
   } catch (error) {
+    assertOfflineQueueRequestScope(requestScope)
     if (timeout.timedOut()) {
       throw new Error(`等待备份恢复结果超时；恢复可能已经完成，请先刷新数据后再决定是否重试（请求 ID：${id}）`, {
         cause: error,
@@ -637,18 +694,22 @@ export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
 }
 
 export async function loadOpsStatusFromBrowser<T>() {
+  const requestScope = captureBrowserRequestScope()
   const id = requestId()
   const timeout = requestTimeoutSignal(RETRYABLE_REQUEST_TIMEOUT_MS)
   let response: Response
   let body: unknown
   try {
-    response = await fetch(`${await resolveApiBase()}/api/ops_status`, {
+    const apiBase = await resolveApiBase()
+    assertOfflineQueueRequestScope(requestScope)
+    response = await fetch(`${apiBase}/api/ops_status`, {
       method: 'GET',
       headers: authorizedHeaders({ 'x-request-id': id }),
       credentials: 'include',
       signal: timeout.signal,
     })
     body = await readJsonBody(response)
+    assertOfflineQueueRequestScope(requestScope)
   } finally {
     timeout.cleanup()
   }
@@ -685,6 +746,24 @@ function runtimeApiBase() {
   return desktopApiBase || API_BASE
 }
 
+function assertOfflineQueueRequestScope(expectedScope?: string) {
+  if (expectedScope && expectedScope !== offlineQueueScope()) {
+    throw new DOMException('离线队列作用域已变化，已停止旧队列同步', 'AbortError')
+  }
+}
+
+function captureBrowserRequestScope() {
+  if (!isBrowserRuntime()) return ''
+  savedAccessToken()
+  return offlineQueueScope()
+}
+
+function invalidateOfflineDatasetScope() {
+  resetOfflineSnapshotScope()
+  rotateOfflineQueueDatasetScope()
+  void clearOfflineSnapshots().catch(() => undefined)
+}
+
 async function resolveApiBase() {
   if (!isTauriRuntime()) return API_BASE
   if (!desktopServiceListenerPromise) {
@@ -705,6 +784,7 @@ async function loadDesktopService(connectionEpoch: number) {
     }
     accessToken = service.accessToken
     desktopApiBase = service.baseUrl
+    configureOfflineQueueIdentity(desktopApiBase, accessToken)
     desktopServiceGeneration = service.generation
     return service.baseUrl
   } catch (error) {
@@ -926,8 +1006,8 @@ function formatBrowserFileSize(size: number) {
   return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`
 }
 
-export function downloadTextFileFromBrowser(fileName: string, content: string) {
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
+export function downloadTextFileFromBrowser(fileName: string, content: string, mimeType = 'text/plain;charset=utf-8') {
+  const blob = new Blob([content], { type: mimeType })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

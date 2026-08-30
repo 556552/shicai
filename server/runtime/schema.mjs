@@ -2871,6 +2871,217 @@ async function createMaterialRelationGraphSchema(conn) {
   )
 }
 
+// 中文注释：已发布 v46 保留原实现；MySQL 在旧关系字段回填处拒绝 PRAGMA 后走此幂等兼容路径。
+async function createMaterialRelationGraphSchemaCompatibility(conn) {
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS material_relation_types (
+      type_key VARCHAR(64) NOT NULL,
+      forward_name VARCHAR(80) NOT NULL,
+      reverse_name VARCHAR(80) NOT NULL,
+      symmetric TINYINT(1) NOT NULL DEFAULT 0,
+      color VARCHAR(20) NULL,
+      enabled TINYINT(1) NOT NULL DEFAULT 1,
+      sort_order INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (type_key),
+      KEY idx_material_relation_types_order (enabled, sort_order, type_key)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS material_relations (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      source_item_id BIGINT UNSIGNED NOT NULL,
+      target_item_id BIGINT UNSIGNED NOT NULL,
+      type_key VARCHAR(64) NOT NULL,
+      context_text VARCHAR(1000) NULL,
+      metadata_json LONGTEXT NULL,
+      revision BIGINT UNSIGNED NOT NULL DEFAULT 1,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_material_relation (source_item_id, target_item_id, type_key),
+      KEY idx_material_relations_source (source_item_id, type_key, id),
+      KEY idx_material_relations_target (target_item_id, type_key, id),
+      KEY idx_material_relations_type (type_key, id),
+      CONSTRAINT fk_material_relations_source
+        FOREIGN KEY (source_item_id)
+        REFERENCES material_items(id)
+        ON DELETE CASCADE,
+      CONSTRAINT fk_material_relations_target
+        FOREIGN KEY (target_item_id)
+        REFERENCES material_items(id)
+        ON DELETE CASCADE,
+      CONSTRAINT fk_material_relations_type
+        FOREIGN KEY (type_key)
+        REFERENCES material_relation_types(type_key)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS graph_projection_outbox (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      event_type VARCHAR(40) NOT NULL,
+      entity_key VARCHAR(160) NOT NULL,
+      payload_json LONGTEXT NULL,
+      attempts INT UNSIGNED NOT NULL DEFAULT 0,
+      next_attempt_at TIMESTAMP NULL,
+      processed_at TIMESTAMP NULL,
+      last_error VARCHAR(1000) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_graph_outbox_pending (processed_at, next_attempt_at, id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  await conn.query(`
+    CREATE TABLE IF NOT EXISTS graph_projection_state (
+      id TINYINT UNSIGNED NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'idle',
+      last_outbox_id BIGINT UNSIGNED NULL,
+      last_success_at TIMESTAMP NULL,
+      last_rebuild_at TIMESTAMP NULL,
+      last_error VARCHAR(1000) NULL,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+
+  await conn.query(
+    `INSERT IGNORE INTO material_relation_types
+       (type_key, forward_name, reverse_name, symmetric, color, sort_order)
+     VALUES ?`,
+    [[
+      ['related', '相关', '相关', 1, '#6b7280', 10],
+      ['references', '引用', '被引用', 0, '#2563eb', 20],
+      ['supports', '支持', '被支持', 0, '#16a34a', 30],
+      ['contradicts', '矛盾', '矛盾', 1, '#dc2626', 40],
+      ['derived_from', '派生自', '产生', 0, '#9333ea', 50],
+    ]],
+  )
+  await conn.query("INSERT IGNORE INTO graph_projection_state (id, status) VALUES (1, 'idle')")
+
+  const writeRelationBatch = async (candidates) => {
+    if (!candidates.length) return
+    const targetIds = [...new Set(candidates.map((candidate) => candidate.targetId))]
+    const [targetRows] = await conn.query(
+      `SELECT id FROM material_items
+       WHERE deleted_at IS NULL AND id IN (${targetIds.map(() => '?').join(',')})`,
+      targetIds,
+    )
+    const activeTargetIds = new Set(targetRows.map((row) => Number(row.id)))
+    const valuesByKey = new Map()
+    for (const candidate of candidates) {
+      if (!activeTargetIds.has(candidate.targetId)) continue
+      const sourceId = Math.min(candidate.itemId, candidate.targetId)
+      const targetId = Math.max(candidate.itemId, candidate.targetId)
+      const key = `${sourceId}:${targetId}:related`
+      if (!valuesByKey.has(key)) {
+        valuesByKey.set(key, [sourceId, targetId, 'related', candidate.metadataJson])
+      }
+    }
+    if (!valuesByKey.size) return
+    await conn.query(
+      `INSERT IGNORE INTO material_relations
+         (source_item_id, target_item_id, type_key, metadata_json)
+       VALUES ?`,
+      [[...valuesByKey.values()]],
+    )
+  }
+
+  let cursor = 0
+  const relationFieldsByGroup = new Map()
+  while (true) {
+    const [itemRows] = await conn.query(
+      `SELECT i.id, i.group_id, i.custom_fields_json
+       FROM material_items i
+       WHERE i.id > ? AND i.deleted_at IS NULL AND i.custom_fields_json IS NOT NULL
+       ORDER BY i.id ASC
+       LIMIT 200`,
+      [cursor],
+    )
+    if (!itemRows.length) break
+    const missingGroupIds = [...new Set(itemRows
+      .map((item) => Number(item.group_id))
+      .filter((groupId) => Number.isSafeInteger(groupId) && groupId > 0 && !relationFieldsByGroup.has(groupId)))]
+    if (missingGroupIds.length) {
+      const [groupRows] = await conn.query(
+        `SELECT id, field_schema_json FROM material_groups
+         WHERE id IN (${missingGroupIds.map(() => '?').join(',')})`,
+        missingGroupIds,
+      )
+      const loadedGroupIds = new Set()
+      for (const group of groupRows) {
+        const groupId = Number(group.id)
+        const schemaText = typeof group.field_schema_json === 'string' ? group.field_schema_json : ''
+        if (Buffer.byteLength(schemaText, 'utf8') > 1024 * 1024) {
+          throw new Error(`v46 素材组 ${groupId} 的字段结构超过 1MB`)
+        }
+        let schema
+        try { schema = JSON.parse(schemaText || '{}') } catch { schema = {} }
+        const fields = Array.isArray(schema?.fields)
+          ? schema.fields.filter((field) => field?.type === 'relation' && field?.id)
+          : []
+        if (fields.length > 200) throw new Error(`v46 素材组 ${groupId} 的关系字段超过 200 个`)
+        relationFieldsByGroup.set(groupId, fields)
+        loadedGroupIds.add(groupId)
+      }
+      for (const groupId of missingGroupIds) {
+        if (!loadedGroupIds.has(groupId)) relationFieldsByGroup.set(groupId, [])
+      }
+    }
+    const candidates = []
+    for (const item of itemRows) {
+      const itemId = Number(item.id)
+      const valuesText = typeof item.custom_fields_json === 'string' ? item.custom_fields_json : ''
+      if (Buffer.byteLength(valuesText, 'utf8') > 4 * 1024 * 1024) {
+        throw new Error(`v46 素材 ${itemId} 的自定义字段超过 4MB`)
+      }
+      let values
+      try { values = JSON.parse(valuesText || '{}') } catch { values = {} }
+      const fields = relationFieldsByGroup.get(Number(item.group_id)) ?? []
+      let relationTargetCount = 0
+      for (const field of fields) {
+        const targets = Array.isArray(values?.[field.id]) ? values[field.id] : []
+        relationTargetCount += targets.length
+        if (relationTargetCount > 1_000) throw new Error(`v46 素材 ${itemId} 的关系目标超过 1000 个`)
+        for (const rawTargetId of targets) {
+          const targetId = Number(rawTargetId)
+          if (!Number.isSafeInteger(targetId) || targetId <= 0 || itemId === targetId) continue
+          candidates.push({
+            itemId,
+            targetId,
+            metadataJson: JSON.stringify({
+              migratedFrom: 'custom_field',
+              fieldId: `${field.id}`.slice(0, 64),
+              fieldName: `${field.name ?? ''}`.slice(0, 80),
+            }),
+          })
+          if (candidates.length === 250) {
+            await writeRelationBatch(candidates)
+            candidates.length = 0
+          }
+        }
+      }
+    }
+    await writeRelationBatch(candidates)
+    const nextCursor = Number(itemRows[itemRows.length - 1]?.id)
+    if (!Number.isSafeInteger(nextCursor) || nextCursor <= cursor) {
+      throw new Error('v46 关系迁移游标未前进')
+    }
+    cursor = nextCursor
+    if (itemRows.length < 200) break
+  }
+
+  await conn.query(
+    `INSERT INTO graph_projection_outbox (event_type, entity_key, payload_json)
+     SELECT 'rebuild', 'material-graph', '{}'
+     WHERE NOT EXISTS (
+       SELECT 1 FROM graph_projection_outbox
+       WHERE event_type = 'rebuild' AND entity_key = 'material-graph' AND processed_at IS NULL
+     )`,
+  )
+}
+
 // 中文注释：学习角色做成类型上的可配置项，避免学习闭环写死 references/supports 等 key。
 // 旧自定义字段回填改为按主键游标分批，兼容 MySQL，不再使用 SQLite 专用 PRAGMA。
 async function upgradeMaterialRelationLearningAndBackfill(conn) {
@@ -2935,6 +3146,152 @@ async function upgradeMaterialRelationLearningAndBackfill(conn) {
         }
       }
     }
+    if (itemRows.length < 200) break
+  }
+}
+
+// 中文注释：v71 已发布且旧实现可能吞掉部分回填错误；新迁移有界、幂等地修复现有库。
+async function repairMaterialRelationLearningBackfill(conn) {
+  const tableExists = async (tableName) => {
+    const [rows] = conn.driver === 'sqlite'
+      ? await conn.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1", [tableName])
+      : await conn.query(
+          'SELECT TABLE_NAME AS name FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1',
+          [tableName],
+        )
+    return rows.length > 0
+  }
+  // 中文注释：精简旧库夹具或异常半初始化库可能尚未具备关系图依赖表；修复迁移不能把可选投影当成核心数据表。
+  if (!await tableExists('material_relation_types') || !await tableExists('material_items') || !await tableExists('material_groups')) return
+
+  await conn.query(
+    "ALTER TABLE material_relation_types ADD COLUMN learning_role VARCHAR(20) NOT NULL DEFAULT 'none'",
+  ).catch((error) => {
+    if (error?.code !== 'ER_DUP_FIELDNAME' && !/duplicate column|existing column/i.test(`${error?.message ?? ''}`)) throw error
+  })
+  await conn.execute(
+    "UPDATE material_relation_types SET learning_role = 'path' WHERE type_key IN ('references', 'supports', 'derived_from') AND learning_role = 'none'",
+  )
+  await conn.execute(
+    "UPDATE material_relation_types SET learning_role = 'contradiction' WHERE type_key = 'contradicts' AND learning_role = 'none'",
+  )
+
+  const writeRelationBatch = async (candidates) => {
+    if (!candidates.length) return
+    const targetIds = [...new Set(candidates.map((candidate) => candidate.targetId))]
+    const typeKeys = [...new Set(candidates.map((candidate) => candidate.typeKey))]
+    const [targetRows] = await conn.query(
+      `SELECT id FROM material_items
+       WHERE deleted_at IS NULL AND id IN (${targetIds.map(() => '?').join(',')})`,
+      targetIds,
+    )
+    const [typeRows] = await conn.query(
+      `SELECT type_key FROM material_relation_types
+       WHERE type_key IN (${typeKeys.map(() => '?').join(',')})`,
+      typeKeys,
+    )
+    const activeTargetIds = new Set(targetRows.map((row) => Number(row.id)))
+    const existingTypeKeys = new Set(typeRows.map((row) => `${row.type_key}`))
+    const valuesByKey = new Map()
+    for (const candidate of candidates) {
+      // 旧自定义字段可能引用已删除素材或已删除关系类型；这些明确的脏引用不阻断整体升级。
+      if (!activeTargetIds.has(candidate.targetId) || !existingTypeKeys.has(candidate.typeKey)) continue
+      const sourceId = Math.min(candidate.itemId, candidate.targetId)
+      const targetId = Math.max(candidate.itemId, candidate.targetId)
+      const key = `${sourceId}:${targetId}:${candidate.typeKey}`
+      if (!valuesByKey.has(key)) {
+        valuesByKey.set(key, [sourceId, targetId, candidate.typeKey, candidate.metadataJson])
+      }
+    }
+    if (!valuesByKey.size) return
+    // 仅把唯一键冲突视为幂等命中；连接、死锁、权限和外键竞态错误必须中止迁移。
+    await conn.query(
+      `INSERT INTO material_relations
+         (source_item_id, target_item_id, type_key, metadata_json)
+       VALUES ?
+       ON DUPLICATE KEY UPDATE id = id`,
+      [[...valuesByKey.values()]],
+    )
+  }
+
+  let cursor = 0
+  while (true) {
+    const [itemRows] = await conn.query(
+      `SELECT id, group_id, custom_fields_json
+       FROM material_items
+       WHERE id > ? AND deleted_at IS NULL AND custom_fields_json IS NOT NULL
+       ORDER BY id ASC
+       LIMIT 200`,
+      [cursor],
+    )
+    if (!itemRows.length) break
+    const groupIds = [...new Set(itemRows.map((item) => Number(item.group_id))
+      .filter((groupId) => Number.isSafeInteger(groupId) && groupId > 0))]
+    const [groupRows] = groupIds.length
+      ? await conn.query(
+          `SELECT id, field_schema_json FROM material_groups
+           WHERE id IN (${groupIds.map(() => '?').join(',')})`,
+          groupIds,
+        )
+      : [[]]
+    const relationFieldsByGroup = new Map()
+    for (const group of groupRows) {
+      const groupId = Number(group.id)
+      const schemaText = typeof group.field_schema_json === 'string' ? group.field_schema_json : ''
+      if (Buffer.byteLength(schemaText, 'utf8') > 1024 * 1024) {
+        throw new Error(`v73 素材组 ${groupId} 的字段结构超过 1MB`)
+      }
+      let schema
+      try { schema = JSON.parse(schemaText || '{}') } catch { schema = {} }
+      const fields = Array.isArray(schema?.fields)
+        ? schema.fields.filter((field) => field?.type === 'relation' && field?.id)
+        : []
+      if (fields.length > 200) throw new Error(`v73 素材组 ${groupId} 的关系字段超过 200 个`)
+      if (fields.length) relationFieldsByGroup.set(groupId, fields)
+    }
+    const candidates = []
+    for (const item of itemRows) {
+      const itemId = Number(item.id)
+      const fields = relationFieldsByGroup.get(Number(item.group_id)) ?? []
+      if (!fields.length) continue
+      const valuesText = typeof item.custom_fields_json === 'string' ? item.custom_fields_json : ''
+      if (Buffer.byteLength(valuesText, 'utf8') > 4 * 1024 * 1024) {
+        throw new Error(`v73 素材 ${itemId} 的自定义字段超过 4MB`)
+      }
+      let values
+      try { values = JSON.parse(valuesText || '{}') } catch { values = {} }
+      let relationTargetCount = 0
+      for (const field of fields) {
+        const targets = Array.isArray(values?.[field.id]) ? values[field.id] : []
+        const typeKey = `${field.relationTypeKey ?? 'related'}`
+        relationTargetCount += targets.length
+        if (relationTargetCount > 1_000) throw new Error(`v73 素材 ${itemId} 的关系目标超过 1000 个`)
+        for (const rawTargetId of targets) {
+          const targetId = Number(rawTargetId)
+          if (!Number.isSafeInteger(targetId) || targetId <= 0 || itemId === targetId) continue
+          candidates.push({
+            itemId,
+            targetId,
+            typeKey: /^[a-z][a-z0-9_-]{0,63}$/.test(typeKey) ? typeKey : 'related',
+            metadataJson: JSON.stringify({
+              migratedFrom: 'custom_field',
+              fieldId: `${field.id}`.slice(0, 64),
+              fieldName: `${field.name ?? ''}`.slice(0, 80),
+            }),
+          })
+          if (candidates.length === 250) {
+            await writeRelationBatch(candidates)
+            candidates.length = 0
+          }
+        }
+      }
+    }
+    await writeRelationBatch(candidates)
+    const nextCursor = Number(itemRows[itemRows.length - 1]?.id)
+    if (!Number.isSafeInteger(nextCursor) || nextCursor <= cursor) {
+      throw new Error('v73 关系迁移游标未前进')
+    }
+    cursor = nextCursor
     if (itemRows.length < 200) break
   }
 }
@@ -3599,6 +3956,8 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v46-20260730-r1',
     implementationHash: '2ed95dc1eea4842bb68f459a7af3d47cd4104a4f88510c402e0865de912f01f0',
     up: createMaterialRelationGraphSchema,
+    compatibilityHash: '2fcc14993909b9a709123f4624b014d3c4fbb9a90bf997853c14b44d9d0b138a',
+    compatibilityUp: createMaterialRelationGraphSchemaCompatibility,
   },
   {
     version: 47,
@@ -3781,6 +4140,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v72-20260828-r1',
     implementationHash: '910eeb837354c85dc70b8a3921931cb95ca8a0f4c1dc68d8e29b21e205a9f668',
     up: optOutFeedbackPromptAfterGeneration,
+  },
+  {
+    version: 73,
+    name: 'repair_material_relation_learning_backfill',
+    fingerprint: 'schema-v73-20260830-r1',
+    implementationHash: 'c99901870715caa0d445d255e7045afb0ffa2c5854acf2b8a8cf01f193606949',
+    up: repairMaterialRelationLearningBackfill,
   },
 ].map((migration) => Object.freeze({
   ...migration,

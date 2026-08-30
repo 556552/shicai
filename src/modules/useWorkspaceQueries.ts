@@ -85,6 +85,7 @@ export function queryLocalMaterials(
   query: LocalMaterialQuery,
 ): MaterialItem[] {
   const keyword = query.keyword.trim().toLocaleLowerCase('zh-CN')
+  const tagKeyword = keyword.replace(/^#/, '')
   const sourceFilter = query.sourceFilter.trim().toLocaleLowerCase('zh-CN')
   return index
     .filter((entry) => {
@@ -97,7 +98,7 @@ export function queryLocalMaterials(
       if (sourceFilter && !entry.sourceLabel.includes(sourceFilter)) return false
       return !keyword
         || entry.searchText.includes(keyword)
-        || entry.tagSearchText.some((tag) => tag.includes(keyword.replace(/^#/, '')))
+        || entry.tagSearchText.some((tag) => tag.includes(tagKeyword))
     })
     .sort((left, right) => compareMaterialListOrder({
       createdAt: left.createdAt,

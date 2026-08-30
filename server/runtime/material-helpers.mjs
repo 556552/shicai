@@ -694,18 +694,21 @@ async function loadMaterialSnapshots(conn, ids) {
 async function loadQuoteSnapshots(conn, ids) {
   const quoteIds = uniquePositiveIds(ids)
   if (!quoteIds.length) return []
-  const [rows] = await conn.query(
-    `SELECT q.id, q.revision, q.group_id, g.name AS group_name, q.value, q.tags_json, q.enabled, q.weight, q.pinned,
-       ${deletedAtSelect('q')},
-       DATE_FORMAT(q.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-       DATE_FORMAT(q.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
-     FROM quote_items q
-     LEFT JOIN quote_groups g ON g.id = q.group_id
-     WHERE q.id IN (${quoteIds.map(
-       () => '?').join(',')})
-     ORDER BY q.id ASC`,
-    quoteIds,
-  )
+  const rows = []
+  for (const batch of chunk(quoteIds, SQL_BATCH_SIZE)) {
+    const [batchRows] = await conn.query(
+      `SELECT q.id, q.revision, q.group_id, g.name AS group_name, q.value, q.tags_json, q.enabled, q.weight, q.pinned,
+         ${deletedAtSelect('q')},
+         DATE_FORMAT(q.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+         DATE_FORMAT(q.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+       FROM quote_items q
+       LEFT JOIN quote_groups g ON g.id = q.group_id
+       WHERE q.id IN (${batch.map(() => '?').join(',')})
+       ORDER BY q.id ASC`,
+      batch,
+    )
+    rows.push(...batchRows)
+  }
   return rows.map((row) => ({
     id: Number(row.id),
     revision: Math.max(1, Number(row.revision) || 1),

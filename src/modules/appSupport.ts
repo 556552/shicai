@@ -369,6 +369,8 @@ export type QuoteItem = {
 }
 
 export type QuoteClickResult = Pick<QuoteItem, 'id' | 'clickCount' | 'lastClickedAt'>
+export type QuoteWriteItem = Pick<QuoteItem, 'value' | 'enabled' | 'weight' | 'pinned'> & { tags?: string[] }
+export type QuoteExportFormat = 'text' | 'json'
 export type QuoteGroupExport = { content: string; total: number }
 
 export type QuotePage = PagedResult<QuoteItem> & {

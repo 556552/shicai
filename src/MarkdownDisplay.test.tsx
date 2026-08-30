@@ -501,4 +501,11 @@ describe('markdown display preprocess stays off the full-document path', () => {
     expect(source).not.toContain('isMathHeavySegment')
     expect(source).not.toContain('unwrapHardWrappedMarkdown(normalizeNestedMarkdownFences(deferredSource))')
   })
+
+  it('keys asynchronous KaTeX HTML by the current formula', () => {
+    const source = readFileSync(new URL('./MarkdownDisplay.tsx', import.meta.url), 'utf8')
+
+    expect(source).toContain('asyncHtml?.key === renderKey ? asyncHtml.html : null')
+    expect(source).toContain('setAsyncHtml({ key: renderKey, html: result })')
+  })
 })

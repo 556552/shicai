@@ -79,6 +79,7 @@ function QuoteDetailContent({
 }: QuoteSpotlightDetailProps) {
   const tags = currentQuote ? quoteTags(currentQuote) : []
   const currentIsFixed = Boolean(currentQuote && fixedQuoteId === currentQuote.id && mode === 'fixed')
+  const selectedGroupHasItems = Boolean(groups.find((group) => group.id === selectedGroupId)?.itemCount)
 
   return (
     <div className="quote-detail-content">
@@ -101,13 +102,14 @@ function QuoteDetailContent({
             <NativeButton className="native-action-button" onClick={onCopy}>
               {copied ? <Check size={17} /> : <Copy size={17} />}<span>{copied ? '已复制' : '复制'}</span>
             </NativeButton>
-            <NativeButton className="native-action-button" onClick={onNext} disabled={!enabledQuoteCount}>
+            <NativeButton className="native-action-button" onClick={onNext} disabled={!(enabledQuoteCount || quotesPending || currentQuote || selectedGroupHasItems)}>
               <RefreshCw size={17} /><span>下一条</span>
             </NativeButton>
             <NativeButton
               className={currentIsFixed ? 'native-action-button primary' : 'native-action-button'}
               title={currentIsFixed ? '取消所有设备的固定展示' : '固定到所有设备的顶栏'}
               onClick={() => onFixedQuoteChange(currentIsFixed ? null : currentQuote.id)}
+              disabled={!currentQuote.enabled}
             >
               <Pin size={17} fill={currentIsFixed ? 'currentColor' : 'none'} /><span>{currentIsFixed ? '取消固定' : '固定'}</span>
             </NativeButton>
@@ -143,7 +145,7 @@ function QuoteDetailContent({
             onChange={onModeChange}
             options={QUOTE_SPOTLIGHT_MODE_OPTIONS.map((option) => ({
               ...option,
-              disabled: option.value === 'fixed' && !currentQuote,
+              disabled: option.value === 'fixed' && !currentQuote?.enabled,
             }))}
           />
         </div>

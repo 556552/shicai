@@ -49,10 +49,21 @@ function closeWorkerWhenIdle() {
       idleTimer = null
       return
     }
-    worker?.terminate()
-    worker = null
-    idleTimer = null
+    terminateWorker()
   }, WORKER_IDLE_MS)
+}
+
+function terminateWorker() {
+  if (idleTimer !== null) {
+    window.clearTimeout(idleTimer)
+    idleTimer = null
+  }
+  const currentWorker = worker
+  worker = null
+  if (!currentWorker) return
+  currentWorker.onmessage = null
+  currentWorker.onerror = null
+  currentWorker.terminate()
 }
 
 function failAllJobs(reason: string) {
@@ -61,8 +72,7 @@ function failAllJobs(reason: string) {
     job.reject(new Error(reason))
   }
   pendingJobs.clear()
-  worker?.terminate()
-  worker = null
+  terminateWorker()
 }
 
 function acquireWorker() {
@@ -94,17 +104,16 @@ function renderKatexViaWorker(tex: string, display: boolean) {
     nextJobId += 1
     const jobId = nextJobId
     const timer = window.setTimeout(() => {
-      pendingJobs.delete(jobId)
-      reject(new Error('katex worker timeout'))
+      if (!pendingJobs.has(jobId)) return
+      workerUnavailable = true
+      failAllJobs('katex worker timeout')
     }, WORKER_TIMEOUT_MS)
     pendingJobs.set(jobId, { resolve, reject, timer })
     try {
       acquireWorker().postMessage({ jobId, tex, display })
     } catch (error) {
-      pendingJobs.delete(jobId)
-      window.clearTimeout(timer)
       workerUnavailable = true
-      reject(error instanceof Error ? error : new Error('katex worker unavailable'))
+      failAllJobs(error instanceof Error ? error.message : 'katex worker unavailable')
     }
   })
 }

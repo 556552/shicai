@@ -363,7 +363,18 @@ async function nextQueuedImportBatch(sessionId, workerId, limit = 80) {
     const [rows] = await conn.execute(
       `SELECT ii.client_item_id,
               ii.compressed_size,
+              1024
+                + OCTET_LENGTH(COALESCE(ii.item_type, ''))
+                + OCTET_LENGTH(COALESCE(ii.title, ''))
+                + OCTET_LENGTH(COALESCE(ii.text_preview, ''))
+                + OCTET_LENGTH(COALESCE(ii.text_content, ''))
+                + OCTET_LENGTH(COALESCE(ii.tags_json, ''))
+                + OCTET_LENGTH(COALESCE(ii.source_meta_json, ''))
+                + OCTET_LENGTH(COALESCE(ii.source_artifact_json, ''))
+                + OCTET_LENGTH(COALESCE(ii.staging_file_path, ''))
+                + OCTET_LENGTH(COALESCE(ii.error_message, '')) AS payload_bytes,
               (SELECT COALESCE(SUM(ia.file_size), 0)
+                      + COALESCE(SUM(ia.thumbnail_size), 0)
                FROM import_item_assets ia
                WHERE ia.session_id = ii.session_id
                  AND ia.client_item_id = ii.client_item_id) AS asset_bytes
@@ -386,7 +397,13 @@ function importBatchClientIds(rows, maxBytes = IMPORT_QUEUE_BATCH_MAX_BYTES) {
   const clientItemIds = []
   let batchBytes = 0
   for (const row of rows) {
-    const itemBytes = Math.max(0, Number(row.compressed_size ?? 0), Number(row.asset_bytes ?? 0))
+    const itemBytes = Math.max(0, Number(row.payload_bytes ?? 0))
+      + Math.max(0, Number(row.compressed_size ?? 0), Number(row.asset_bytes ?? 0))
+    if (!Number.isSafeInteger(itemBytes) || itemBytes > maxBytes) {
+      const error = new Error(`导入条目 ${row.client_item_id ?? ''} 超过单批字节预算，请缩小正文、源工件或图片后重试`)
+      error.code = 'IMPORT_ITEM_BATCH_TOO_LARGE'
+      throw error
+    }
     if (clientItemIds.length && batchBytes + itemBytes > maxBytes) break
     clientItemIds.push(row.client_item_id)
     batchBytes += itemBytes

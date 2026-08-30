@@ -1,5 +1,6 @@
 import { normalizeClientRequestId } from '../runtime/idempotency.mjs'
 import { BINARY_IMPORT_FILES } from '../runtime/import-binary.mjs'
+import { IMPORT_CLEANUP_BATCH_SIZE } from '../runtime/config.mjs'
 import { reconcileImportSessionsForUnavailableGroups } from '../runtime/import-group-lifecycle.mjs'
 import { insertMaterialSourceArtifact, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
 
@@ -14,6 +15,7 @@ export function createImportsRepository(ctx) {
     errorMessage,
     groupExists,
     historyLikePattern,
+    importCleanupBatchSize: configuredImportCleanupBatchSize = IMPORT_CLEANUP_BATCH_SIZE,
     importItemFromRow,
     importSessionFromRow,
     importSourceTags,
@@ -57,6 +59,10 @@ export function createImportsRepository(ctx) {
   } = ctx
   const IMPORT_SESSION_LIST_ITEM_LIMIT = 24
   const IMPORT_ITEM_UPSERT_BATCH_SIZE = 40
+  const importCleanupBatchSize = Math.min(
+    1000,
+    Math.max(1, Math.trunc(Number(configuredImportCleanupBatchSize) || IMPORT_CLEANUP_BATCH_SIZE)),
+  )
   const IMPORT_ITEM_SUMMARY_COLUMNS = [
     'id', 'session_id', 'client_item_id', 'target_group_id', 'status', 'item_type', 'title',
     'text_preview', 'tags_json', 'source_meta_json', 'content_hash', 'perceptual_hash',
@@ -516,56 +522,106 @@ export function createImportsRepository(ctx) {
       const statuses = normalizeImportCleanupStatuses(payload.statuses)
       const olderThanDays = numberOrZero(payload.olderThanDays)
       const includeStaging = payload.includeStaging !== false
-      return withConfiguredConn(async (conn) => {
-        const params = [...statuses]
-        const where = [
-          'deleted_at IS NULL',
-          `status IN (${statuses.map(
-            () => '?').join(',')})`,
-        ]
-        if (olderThanDays) {
-          where.push('updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)')
-          params.push(olderThanDays)
-        }
-        const [rows] = await conn.query(
-          `SELECT id FROM import_sessions WHERE ${where.join(' AND ')} ORDER BY updated_at ASC, id ASC`,
-          params,
-        )
-        const sessionIds = rows.map((row) => Number(row.id)).filter(Boolean)
-        if (!sessionIds.length) {
-          return { deletedCount: 0, message: '没有可清理的导入任务' }
-        }
-        const deletedSessionIds = []
-        // 中文注释：软删一次 IN 批量完成；暂存清理与审计仍按任务做，避免漏删文件。
-        for (let start = 0; start < sessionIds.length; start += IMPORT_ITEM_UPSERT_BATCH_SIZE) {
-          const batch = sessionIds.slice(start, start + IMPORT_ITEM_UPSERT_BATCH_SIZE)
-          const [result] = await conn.query(
-            `UPDATE import_sessions
-             SET deleted_at = CURRENT_TIMESTAMP,
-                 locked_by = NULL,
-                 locked_at = NULL,
-                 heartbeat_at = NULL
-             WHERE id IN (${batch.map(() => '?').join(',')})
-               AND deleted_at IS NULL
-               AND status IN (${statuses.map(() => '?').join(',')})`,
-            [...batch, ...statuses],
-          )
-          if (!Number(result.affectedRows ?? 0)) continue
-          deletedSessionIds.push(...batch)
-        }
-        for (const sessionId of deletedSessionIds) {
-          if (includeStaging) await removeImportSessionStaging(conn, sessionId)
-          await writeImportAudit(conn, sessionId, 'cleanup_session', null, null, {
-            statuses,
-            olderThanDays,
-            includeStaging,
+      const statusSql = `status IN (${statuses.map(() => '?').join(',')})`
+      const ageSql = olderThanDays
+        ? ' AND updated_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)'
+        : ''
+      const filterParams = [...statuses, ...(olderThanDays ? [olderThanDays] : [])]
+      const withReadConn = withConfiguredReadConn ?? withConfiguredConn
+      const [upperRows] = await withReadConn((conn) => conn.query(
+        `SELECT COALESCE(MAX(id), 0) AS max_id
+         FROM import_sessions
+         WHERE deleted_at IS NULL AND ${statusSql}${ageSql}`,
+        filterParams,
+      ))
+      const upperBound = Number(upperRows[0]?.max_id ?? 0)
+      let cursor = 0
+      let deletedCount = 0
+
+      while (cursor < upperBound) {
+        const batchResult = await withConfiguredConn(async (conn) => {
+          await conn.beginTransaction()
+          try {
+            const [rows] = await conn.query(
+              `SELECT id FROM import_sessions
+               WHERE id > ? AND id <= ? AND deleted_at IS NULL
+                 AND ${statusSql}${ageSql}
+               ORDER BY id ASC
+               LIMIT ${importCleanupBatchSize}
+               FOR UPDATE`,
+              [cursor, upperBound, ...filterParams],
+            )
+            if (!rows.length) {
+              await conn.commit()
+              return { cursor: upperBound, deletedSessionIds: [], stagingPaths: [] }
+            }
+            const nextCursor = Number(rows.at(-1)?.id ?? cursor)
+            if (!Number.isSafeInteger(nextCursor) || nextCursor <= cursor) {
+              throw new Error('导入任务清理游标未前进')
+            }
+            const sessionIds = rows.map((row) => Number(row.id)).filter((id) => Number.isSafeInteger(id) && id > 0)
+            const [result] = await conn.query(
+              `UPDATE import_sessions
+               SET deleted_at = CURRENT_TIMESTAMP,
+                   locked_by = NULL,
+                   locked_at = NULL,
+                   heartbeat_at = NULL
+               WHERE id IN (${sessionIds.map(() => '?').join(',')})
+                 AND deleted_at IS NULL AND ${statusSql}${ageSql}`,
+              [...sessionIds, ...filterParams],
+            )
+            const deletedSessionIds = []
+            if (Number(result.affectedRows ?? 0)) {
+              // 中文注释：MySQL 批量 UPDATE 不返回逐行 ID；锁内回读只接纳本事务确实软删的任务。
+              const [deletedRows] = await conn.query(
+                `SELECT id FROM import_sessions
+                 WHERE id IN (${sessionIds.map(() => '?').join(',')}) AND deleted_at IS NOT NULL`,
+                sessionIds,
+              )
+              deletedSessionIds.push(...deletedRows.map((row) => Number(row.id)).filter(Boolean))
+            }
+            const stagingPaths = []
+            if (includeStaging && deletedSessionIds.length) {
+              const [assetRows] = await conn.query(
+                `SELECT staging_file_path, thumbnail_staging_file_path
+                 FROM import_item_assets
+                 WHERE session_id IN (${deletedSessionIds.map(() => '?').join(',')})`,
+                deletedSessionIds,
+              )
+              stagingPaths.push(...assetRows.flatMap((row) => [row.staging_file_path, row.thumbnail_staging_file_path]))
+              await conn.query(
+                `DELETE FROM import_item_assets
+                 WHERE session_id IN (${deletedSessionIds.map(() => '?').join(',')})`,
+                deletedSessionIds,
+              )
+            }
+            for (const sessionId of deletedSessionIds) {
+              await writeImportAudit(conn, sessionId, 'cleanup_session', null, null, {
+                statuses,
+                olderThanDays,
+                includeStaging,
+              })
+            }
+            await conn.commit()
+            return { cursor: nextCursor, deletedSessionIds, stagingPaths }
+          } catch (error) {
+            await conn.rollback().catch(() => undefined)
+            throw error
+          }
+        })
+        cursor = batchResult.cursor
+        deletedCount += batchResult.deletedSessionIds.length
+        // 中文注释：每批先提交数据库状态再删盘；失败只留下可回收孤儿，也不会扩大下一批的锁持有时间。
+        if (batchResult.stagingPaths.length) {
+          await removeImportStagingFiles(batchResult.stagingPaths).catch((error) => {
+            console.warn(`[import-cleanup] 暂存文件清理失败：${errorMessage?.(error) ?? error?.message ?? error}`)
           })
         }
-        return {
-          deletedCount: deletedSessionIds.length,
-          message: deletedSessionIds.length ? `已清理 ${deletedSessionIds.length} 个导入任务` : '没有可清理的导入任务',
-        }
-      })
+      }
+      return {
+        deletedCount,
+        message: deletedCount ? `已清理 ${deletedCount} 个导入任务` : '没有可清理的导入任务',
+      }
     },
 
     async enqueue_import_session(payload) {
@@ -574,8 +630,9 @@ export function createImportsRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
-          const [lockRows] = await conn.execute('SELECT status FROM import_sessions WHERE id = ? FOR UPDATE', [sessionId])
+          const [lockRows] = await conn.execute('SELECT status, deleted_at FROM import_sessions WHERE id = ? FOR UPDATE', [sessionId])
           if (!lockRows.length) throw new Error('导入任务不存在')
+          if (lockRows[0].deleted_at) throw new Error('导入任务已清理，无法重新入队')
           const current = await loadImportSession(conn, sessionId)
           if (['queued', 'running', 'completed'].includes(current.status)) {
             await conn.commit()
@@ -1325,43 +1382,71 @@ export function createImportsRepository(ctx) {
     async rollback_import_session(payload, req) {
       const sessionId = Number(payload.sessionId)
       if (!sessionId) throw new Error('导入任务不存在')
-      return withConfiguredConn(async (conn) => {
+      const stagingPaths = []
+      const rollbackResult = await withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
-        const session = await loadImportSession(conn, sessionId)
-        const [itemRows] = await conn.execute(
-          'SELECT material_item_id FROM import_items WHERE session_id = ? AND material_item_id IS NOT NULL',
-          [sessionId],
-        )
-        const ids = [...new Set(itemRows.map((row) => Number(row.material_item_id)).filter(Boolean))]
-        let deletedCount = 0
-        if (ids.length) {
-          const before = await loadMaterialSnapshots(conn, ids)
-          deletedCount = await softDeleteRows(conn, 'material_items', ids, actor)
-          await writeOperationJournal(conn, {
-            action: 'rollback_import_session',
-            targetType: 'material_item',
-            actorLabel: actor,
-            summary: `撤回导入 ${deletedCount} 条素材`,
-            payload: { sessionId, sessionKey: session.sessionKey },
-            before: { itemIds: ids, items: before },
-            after: { deletedAt: new Date().toISOString() },
-          })
-        }
-        await conn.execute(
-          "UPDATE import_items SET status = 'rolled_back' WHERE session_id = ? AND material_item_id IS NOT NULL",
-          [sessionId],
-        )
-        await conn.execute(
-          "UPDATE import_sessions SET status = 'rolled_back', completed_at = CURRENT_TIMESTAMP WHERE id = ?",
-          [sessionId],
-        )
-        await removeImportSessionStaging(conn, sessionId)
-        await writeImportAudit(conn, sessionId, 'rollback', session.status, 'rolled_back', { deletedCount })
-        return {
-          message: `已撤回 ${deletedCount} 条导入素材`,
-          data: await appData(session.targetGroupId ?? null),
+        await conn.beginTransaction()
+        try {
+          const [lockRows] = await conn.execute(
+            'SELECT id, deleted_at FROM import_sessions WHERE id = ? FOR UPDATE',
+            [sessionId],
+          )
+          if (!lockRows.length || lockRows[0].deleted_at) throw new Error('导入任务不存在')
+          const session = await loadImportSession(conn, sessionId)
+          const [itemRows] = await conn.execute(
+            'SELECT material_item_id FROM import_items WHERE session_id = ? AND material_item_id IS NOT NULL',
+            [sessionId],
+          )
+          const [assetRows] = await conn.execute(
+            'SELECT staging_file_path, thumbnail_staging_file_path FROM import_item_assets WHERE session_id = ?',
+            [sessionId],
+          )
+          const ids = [...new Set(itemRows.map((row) => Number(row.material_item_id)).filter(Boolean))]
+          let deletedCount = 0
+          if (ids.length) {
+            const before = await loadMaterialSnapshots(conn, ids)
+            deletedCount = await softDeleteRows(conn, 'material_items', ids, actor)
+            await writeOperationJournal(conn, {
+              action: 'rollback_import_session',
+              targetType: 'material_item',
+              actorLabel: actor,
+              summary: `撤回导入 ${deletedCount} 条素材`,
+              payload: { sessionId, sessionKey: session.sessionKey },
+              before: { itemIds: ids, items: before },
+              after: { deletedAt: new Date().toISOString() },
+            })
+          }
+          await conn.execute(
+            "UPDATE import_items SET status = 'rolled_back' WHERE session_id = ? AND material_item_id IS NOT NULL",
+            [sessionId],
+          )
+          await conn.execute(
+            "UPDATE import_sessions SET status = 'rolled_back', completed_at = CURRENT_TIMESTAMP WHERE id = ?",
+            [sessionId],
+          )
+          await conn.execute('DELETE FROM import_item_assets WHERE session_id = ?', [sessionId])
+          await writeImportAudit(conn, sessionId, 'rollback', session.status, 'rolled_back', { deletedCount })
+          await conn.commit()
+          stagingPaths.push(...assetRows.flatMap((row) => [row.staging_file_path, row.thumbnail_staging_file_path]))
+          return {
+            deletedCount,
+            targetGroupId: session.targetGroupId ?? null,
+          }
+        } catch (error) {
+          await conn.rollback().catch(() => undefined)
+          throw error
         }
       })
+      // 中文注释：提交后删除物理文件；若清理失败，过期暂存清扫仍可回收，不回滚已确认的业务事务。
+      if (stagingPaths.length) {
+        await removeImportStagingFiles(stagingPaths).catch((error) => {
+          console.warn(`[import-rollback] 暂存文件清理失败：${errorMessage?.(error) ?? error?.message ?? error}`)
+        })
+      }
+      return {
+        message: `已撤回 ${rollbackResult.deletedCount} 条导入素材`,
+        data: await appData(rollbackResult.targetGroupId),
+      }
     },
   }
 

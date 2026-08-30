@@ -49,6 +49,10 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var autoTagRules: [AutoTagRule] = []
     @Published public internal(set) var quoteSpotlight: QuoteItem?
     @Published public private(set) var quoteSpotlightCandidates: [QuoteItem] = []
+    @Published public private(set) var quoteAvailableTags: [String] = []
+    @Published public private(set) var isLoadingQuotes = false
+    @Published public private(set) var isLoadingMoreQuotes = false
+    @Published public private(set) var isLoadingQuoteCandidates = false
     @Published public private(set) var analyticsReport: AnalyticsReport?
     @Published public private(set) var randomStats: [RandomStatsRow] = []
     @Published public private(set) var configTemplates: [ConfigTemplate] = []
@@ -97,13 +101,30 @@ public final class WorkspaceStore: ObservableObject {
     @Published public var tagSearch = ""
     @Published public var tagSource = "all"
     @Published public var quoteSearch = ""
+    @Published public var quoteStatusFilter = "all"
+    @Published public var quoteTagFilter = ""
+    @Published public var quoteSortMode = "updated_desc"
     @Published public var selectedQuoteGroupID: Int?
 
     public let client: BackendClient
     private let desktopService: DesktopServiceController
     private var loadingMoreMaterials = false
     private var loadingMoreHistory = false
-    private var loadingMoreQuotes = false
+    private var materialPageGeneration = 0
+    private var materialPageContext: MaterialPageContext?
+    private var historyPageGeneration = 0
+    private var historyPageContext: HistoryPageContext?
+    private var quotePageGeneration = 0
+    private var quotePageContext: QuotePageContext?
+    private var quotePageCursor: String?
+    private var quotePageOffset = 0
+    private var quotePageSeenCursors: Set<String> = []
+    private var quoteSpotlightGeneration = 0
+    private var quoteCandidateGeneration = 0
+    private var connectionRevision: UInt64 = 0
+    private var groupSelectionRevision = 0
+    private var pendingDefaultGroupPersistence: DefaultGroupPersistenceRequest?
+    private var defaultGroupPersistenceTask: Task<Void, Never>?
     private var lastGenerationItemIDs: [Int] = []
     private var lastGenerationUniqueKeys: [String] = []
     private var recentQuoteSpotlightIDs: [Int] = []
@@ -119,6 +140,31 @@ public final class WorkspaceStore: ObservableObject {
     #if os(iOS)
     private let feedbackWatchBridge: FeedbackWatchBridge
     #endif
+
+    private struct QuotePageContext: Equatable {
+        let groupID: Int
+        let searchTerm: String
+        let statusFilter: String
+        let tagFilter: String
+        let sortMode: String
+    }
+
+    private struct MaterialPageContext: Equatable {
+        let groupID: Int?
+        let searchTerm: String
+    }
+
+    private struct HistoryPageContext: Equatable {
+        let groupID: Int?
+        let searchTerm: String
+        let favoriteOnly: Bool
+        let sortMode: String
+    }
+
+    private struct DefaultGroupPersistenceRequest {
+        let groupID: Int?
+        let selectionRevision: Int
+    }
 
     public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = .shared) {
         self.client = client
@@ -272,30 +318,48 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func connect(baseURL: String, password: String, remember: Bool = true) async {
-        await perform {
+        connectionRevision &+= 1
+        let revision = connectionRevision
+        await perform(ifCurrent: { self.connectionRevision == revision }) {
             let url = try BackendEndpointPolicy.validatedURL(baseURL)
             await self.client.configure(BackendEndpoint(baseURL: url))
+            try self.requireCurrentConnection(revision)
             if !password.isEmpty { try await self.client.authenticate(password: password) }
+            try self.requireCurrentConnection(revision)
             self.didInitializeGenerationSource = false
-            try await self.reload()
-            try await self.refreshFeedback()
+            try await self.reload(connectionRevision: revision)
+            try self.requireCurrentConnection(revision)
+            try await self.refreshFeedback(connectionRevision: revision)
+            try self.requireCurrentConnection(revision)
             if remember {
                 UserDefaults.standard.set(url.absoluteString, forKey: "apple.serviceURL")
                 try SecureCredentialStore.savePassword(password)
             }
         }
         #if os(iOS)
-        feedbackWatchBridge.activate()
-        feedbackWatchBridge.refreshProjection()
+        if connectionRevision == revision {
+            feedbackWatchBridge.activate()
+            feedbackWatchBridge.refreshProjection()
+        }
         #endif
     }
 
     public func reload(groupID: Int? = nil) async throws {
+        try await reload(groupID: groupID, selectionRevision: nil)
+    }
+
+    private func reload(
+        groupID: Int? = nil,
+        selectionRevision: Int? = nil,
+        connectionRevision: UInt64? = nil
+    ) async throws {
         let requestedGroupID = groupID ?? selectedGroupID
         var payload: [String: JSONValue] = [:]
         if let requestedGroupID { payload["groupId"] = .number(Double(requestedGroupID)) }
         let value = try await client.call(.load_app_data, payload: .object(payload))
         let snapshot = await parsedSnapshot(value)
+        if let connectionRevision { try requireCurrentConnection(connectionRevision) }
+        if let selectionRevision, selectionRevision != groupSelectionRevision { return }
         self.snapshot = snapshot
         selectedGroupID = snapshot.activeGroupID
         if !didInitializeGenerationSource {
@@ -306,11 +370,16 @@ public final class WorkspaceStore: ObservableObject {
             selectedQuoteGroupID = snapshot.quoteGroups.first?.id
         }
         serviceDescription = snapshot.statusMessage.isEmpty ? "已连接" : snapshot.statusMessage
+        if selectedSection == .quotes { await loadQuotes(reset: true) }
     }
 
     public func selectGroup(_ id: Int?) async {
         if id == selectedGroupID { return }
+        groupSelectionRevision += 1
+        let selectionRevision = groupSelectionRevision
         selectedGroupID = id
+        invalidateMaterialPage()
+        invalidateHistoryPage()
         var preview = snapshot
         preview.activeGroupID = id
         if let id {
@@ -321,30 +390,59 @@ public final class WorkspaceStore: ObservableObject {
         preview.materialTotal = 0
         preview.materialHasMore = false
         snapshot = preview
-        Task { await self.persistDefaultGroupID(id) }
+        enqueueDefaultGroupPersistence(groupID: id, selectionRevision: selectionRevision)
         do {
-            try await reloadSelectedMaterialPage(groupID: id)
+            try await reloadSelectedMaterialPage(groupID: id, selectionRevision: selectionRevision)
+            guard selectionRevision == groupSelectionRevision else { return }
             errorMessage = ""
         } catch {
-            errorMessage = error.localizedDescription
+            if selectionRevision == groupSelectionRevision { errorMessage = error.localizedDescription }
         }
     }
 
-    private func persistDefaultGroupID(_ id: Int?) async {
-        var settings = snapshot.settings
-        settings["defaultGroupId"] = id.map { .number(Double($0)) } ?? .null
+    private func enqueueDefaultGroupPersistence(groupID: Int?, selectionRevision: Int) {
+        // 中文注释：单一写队列串行提交并合并等待项，确保服务端最终落到最后一次选择。
+        pendingDefaultGroupPersistence = DefaultGroupPersistenceRequest(
+            groupID: groupID,
+            selectionRevision: selectionRevision
+        )
+        guard defaultGroupPersistenceTask == nil else { return }
+        defaultGroupPersistenceTask = Task { @MainActor [weak self] in
+            await self?.drainDefaultGroupPersistence()
+        }
+    }
+
+    private func drainDefaultGroupPersistence() async {
+        while let request = pendingDefaultGroupPersistence {
+            pendingDefaultGroupPersistence = nil
+            await persistDefaultGroup(request)
+        }
+        defaultGroupPersistenceTask = nil
+    }
+
+    private func persistDefaultGroup(_ request: DefaultGroupPersistenceRequest) async {
+        let defaultGroupID = request.groupID.map { JSONValue.number(Double($0)) } ?? .null
         do {
             _ = try await client.call(.save_app_settings, payload: .object([
-                "settings": .object(settings),
+                "settings": .object(["defaultGroupId": defaultGroupID]),
+                "partial": .bool(true),
                 "requestId": .string(UUID().uuidString.lowercased()),
             ]))
-            snapshot.settings["defaultGroupId"] = settings["defaultGroupId"] ?? .null
+            if request.selectionRevision == groupSelectionRevision {
+                snapshot.settings["defaultGroupId"] = defaultGroupID
+            }
         } catch {
-            if errorMessage.isEmpty { errorMessage = error.localizedDescription }
+            if request.selectionRevision == groupSelectionRevision, errorMessage.isEmpty {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
-    private func reloadSelectedMaterialPage(groupID: Int?) async throws {
+    func waitForDefaultGroupPersistence() async {
+        while let task = defaultGroupPersistenceTask { await task.value }
+    }
+
+    private func reloadSelectedMaterialPage(groupID: Int?, selectionRevision: Int) async throws {
         var payload: [String: JSONValue] = [
             "resources": .array([.string("materials")]),
             "groupId": groupID.map { .number(Double($0)) } ?? .null,
@@ -356,9 +454,10 @@ public final class WorkspaceStore: ObservableObject {
             payload["materialQuery"] = .object(["searchTerm": .string(searchTerm)])
         }
         let value = try await client.call(.load_app_resources, payload: .object(payload))
+        guard selectionRevision == groupSelectionRevision else { return }
         let materials = (value.objectValue ?? [:]).object("resources").object("materials")
         guard !materials.isEmpty else {
-            try await reload(groupID: groupID)
+            try await reload(groupID: groupID, selectionRevision: selectionRevision)
             return
         }
         var next = snapshot
@@ -425,9 +524,6 @@ public final class WorkspaceStore: ObservableObject {
         let quotes = resources.object("quotes")
         if !quotes.isEmpty {
             next.quoteGroups = quotes.array("quoteGroups").map(QuoteGroup.init)
-            next.quoteItems = quotes.array("quoteItems").map(QuoteItem.init)
-            next.quoteTotal = quotes.int("quoteItemsTotal", default: next.quoteItems.count)
-            next.quoteHasMore = quotes.bool("quoteItemsTruncated")
         }
         snapshot = next
         selectedGroupID = next.activeGroupID
@@ -435,7 +531,8 @@ public final class WorkspaceStore: ObservableObject {
 
     private func quoteRefreshResources(for command: BackendCommand) -> [String] {
         switch command {
-        case .delete_quote, .update_quote, .rename_quote_group:
+        case .create_quote_group, .delete_quote_group, .rename_quote_group,
+             .add_quotes, .delete_quote, .update_quote:
             return ["quotes"]
         default:
             return []
@@ -558,7 +655,7 @@ public final class WorkspaceStore: ObservableObject {
             if self.generationSourceKind == "group", let groupID = self.selectedGroupID { historyPayload["groupId"] = .number(Double(groupID)) }
             let saved = try await self.client.call(.save_generation_history, payload: .object(historyPayload))
             if let data = saved["data"] {
-                self.snapshot = await parsedSnapshot(data)
+                self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
         }
@@ -827,7 +924,7 @@ public final class WorkspaceStore: ObservableObject {
                 "favorite": .bool(favorite), "pinned": .bool(pinned),
             ]))
             if let data = result["data"] {
-                self.snapshot = await parsedSnapshot(data)
+                self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             } else {
                 try await self.reload(groupID: item.groupID)
@@ -913,19 +1010,46 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func reloadMaterialsForCurrentSearch() async {
-        await perform { try await self.reloadMaterialPage(reset: true) }
+        let context = currentMaterialPageContext
+        materialPageGeneration += 1
+        let generation = materialPageGeneration
+        materialPageContext = context
+        loadingMoreMaterials = false
+        await perform(ifCurrent: {
+            self.materialPageGeneration == generation && self.materialPageContext == context
+        }) {
+            try await self.reloadMaterialPage(reset: true, generation: generation, context: context)
+        }
     }
 
     public func loadMoreMaterialsIfNeeded(after item: MaterialItem) async {
         guard snapshot.materialHasMore, snapshot.materials.last?.id == item.id, !loadingMoreMaterials else { return }
+        let context = currentMaterialPageContext
+        if materialPageContext == nil {
+            materialPageGeneration += 1
+            materialPageContext = context
+        }
+        guard materialPageContext == context else { return }
+        let generation = materialPageGeneration
         loadingMoreMaterials = true
         defer { loadingMoreMaterials = false }
-        await perform { try await self.reloadMaterialPage(reset: false) }
+        await perform(ifCurrent: {
+            self.materialPageGeneration == generation && self.materialPageContext == context
+        }) {
+            try await self.reloadMaterialPage(reset: false, generation: generation, context: context)
+        }
     }
 
-    private func materialPagePayload(offset: Int) -> [String: JSONValue] {
+    private var currentMaterialPageContext: MaterialPageContext {
+        MaterialPageContext(
+            groupID: selectedGroupID,
+            searchTerm: materialSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+    }
+
+    private func materialPagePayload(context: MaterialPageContext, offset: Int) -> [String: JSONValue] {
         var payload: [String: JSONValue] = [
-            "searchTerm": .string(materialSearch.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "searchTerm": .string(context.searchTerm),
             "statusFilter": .string("all"),
             "typeFilter": .string("all"),
             "weightFilter": .string("all"),
@@ -935,13 +1059,24 @@ public final class WorkspaceStore: ObservableObject {
             "limit": .number(200),
             "offset": .number(Double(offset)),
         ]
-        if let groupID = selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
+        if let groupID = context.groupID { payload["groupId"] = .number(Double(groupID)) }
         return payload
     }
 
-    private func reloadMaterialPage(reset: Bool) async throws {
-        let page = try await client.call(.load_material_page, payload: .object(materialPagePayload(offset: reset ? 0 : snapshot.materials.count)))
+    private func reloadMaterialPage(
+        reset: Bool,
+        generation: Int,
+        context: MaterialPageContext
+    ) async throws {
+        let offset = reset ? 0 : snapshot.materials.count
+        let page = try await client.call(.load_material_page, payload: .object(
+            materialPagePayload(context: context, offset: offset)
+        ))
+        guard materialPageGeneration == generation, materialPageContext == context,
+              currentMaterialPageContext == context, !Task.isCancelled else { return }
         let items = await mappedValues(page["items"], MaterialItem.init)
+        guard materialPageGeneration == generation, materialPageContext == context,
+              currentMaterialPageContext == context, !Task.isCancelled else { return }
         if reset {
             snapshot.materials = items
         } else {
@@ -970,9 +1105,34 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func loadHistory(reset: Bool = true) async {
-        await perform {
-            let page = try await self.client.call(.load_history_page, payload: self.historyQuery(offset: reset ? 0 : self.snapshot.history.count))
+        let context = currentHistoryPageContext
+        let generation: Int
+        if reset {
+            historyPageGeneration += 1
+            generation = historyPageGeneration
+            historyPageContext = context
+            loadingMoreHistory = false
+        } else {
+            if historyPageContext == nil {
+                historyPageGeneration += 1
+                historyPageContext = context
+            }
+            guard historyPageContext == context else { return }
+            generation = historyPageGeneration
+        }
+        await perform(ifCurrent: {
+            self.historyPageGeneration == generation && self.historyPageContext == context
+        }) {
+            let offset = reset ? 0 : self.snapshot.history.count
+            let page = try await self.client.call(
+                .load_history_page,
+                payload: self.historyQuery(context: context, offset: offset)
+            )
+            guard self.historyPageGeneration == generation, self.historyPageContext == context,
+                  self.currentHistoryPageContext == context, !Task.isCancelled else { return }
             let items = await self.mappedValues(page["items"], GenerationHistory.init)
+            guard self.historyPageGeneration == generation, self.historyPageContext == context,
+                  self.currentHistoryPageContext == context, !Task.isCancelled else { return }
             if reset {
                 self.snapshot.history = items
             } else {
@@ -991,7 +1151,7 @@ public final class WorkspaceStore: ObservableObject {
             payload.removeValue(forKey: "offset")
             let result = try await self.client.call(.clear_history, payload: .object(payload))
             if let data = result["data"], data["settings"] != nil || data["groups"] != nil {
-                self.snapshot = await parsedSnapshot(data)
+                self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             } else {
                 try await self.reloadGroupResources(groupID: self.selectedGroupID)
@@ -1040,26 +1200,33 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public var filteredQuotes: [QuoteItem] {
-        let query = quoteSearch.trimmingCharacters(in: .whitespacesAndNewlines)
-        return snapshot.quoteItems.filter { item in
-            (selectedQuoteGroupID == nil || item.groupID == selectedQuoteGroupID)
-                && (query.isEmpty || item.value.localizedStandardContains(query) || item.tags.contains(where: { $0.localizedStandardContains(query) }))
-        }
+        // 搜索由服务端覆盖完整语录库；此处只做组隔离，不能再用本地页二次过滤。
+        snapshot.quoteItems.filter { selectedQuoteGroupID == nil || $0.groupID == selectedQuoteGroupID }
     }
 
-    public func createQuoteGroup(name: String) async {
+    @discardableResult
+    public func createQuoteGroup(name: String) async -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
+        let previousIDs = Set(snapshot.quoteGroups.map(\.id))
         var payload: [String: JSONValue] = ["name": .string(trimmed)]
         if let groupID = selectedGroupID { payload["materialGroupId"] = .number(Double(groupID)) }
-        await mutate(.create_quote_group, payload: .object(payload))
+        let succeeded = await mutate(.create_quote_group, payload: .object(payload))
+        guard succeeded else { return false }
+        let createdGroupID = snapshot.quoteGroups.first { !previousIDs.contains($0.id) }?.id
+        await refreshQuotePageAfterMutation(preferredGroupID: createdGroupID)
+        return true
     }
 
     public func selectQuoteGroup(_ id: Int?) {
+        guard selectedQuoteGroupID != id else { return }
         selectedQuoteGroupID = id
+        invalidateQuotePage()
     }
 
     public func loadQuoteSpotlight() async {
+        quoteSpotlightGeneration += 1
+        let generation = quoteSpotlightGeneration
         guard snapshot.settings.string("quoteSpotlightVisibility", default: "auto") != "hidden" else {
             quoteSpotlight = nil
             return
@@ -1072,14 +1239,17 @@ public final class WorkspaceStore: ObservableObject {
             quoteSpotlight = nil
             return
         }
-        await perform {
-            let mode = self.snapshot.settings.string("quoteSpotlightMode", default: "daily")
+        let mode = snapshot.settings.string("quoteSpotlightMode", default: "daily")
+        let recentIDs = recentQuoteSpotlightIDs
+        let fixedQuoteID = snapshot.settings["quoteSpotlightFixedQuoteId"] ?? .null
+        await perform(ifCurrent: { self.quoteSpotlightGeneration == generation }) {
             let result = try await self.client.call(.pick_quote_spotlight, payload: .object([
                 "groupId": .number(Double(groupID)), "mode": .string(mode),
                 "dayKey": .string(Self.currentDayKey),
-                "recentIds": .array(self.recentQuoteSpotlightIDs.map { .number(Double($0)) }),
-                "fixedQuoteId": self.snapshot.settings["quoteSpotlightFixedQuoteId"] ?? .null,
+                "recentIds": .array(recentIDs.map { .number(Double($0)) }),
+                "fixedQuoteId": fixedQuoteID,
             ]))
+            guard self.quoteSpotlightGeneration == generation, !Task.isCancelled else { return }
             guard result.objectValue != nil, result["id"]?.intValue != nil else {
                 self.quoteSpotlight = nil
                 return
@@ -1095,27 +1265,38 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func loadQuoteSpotlightCandidates(groupID: Int?) async {
+        quoteCandidateGeneration += 1
+        let generation = quoteCandidateGeneration
+        quoteSpotlightCandidates = []
         guard let groupID else {
-            quoteSpotlightCandidates = []
+            isLoadingQuoteCandidates = false
             return
         }
-        await perform {
-            let page = try await self.client.call(.load_quote_page, payload: .object([
-                "groupId": .number(Double(groupID)), "searchTerm": .string(""),
-                "statusFilter": .string("enabled"), "tagFilter": .string(""),
-                "sortMode": .string("pinned_first"), "limit": .number(2_000), "offset": .number(0),
-            ]))
-            self.quoteSpotlightCandidates = await self.mappedValues(page["items"], QuoteItem.init)
+        isLoadingQuoteCandidates = true
+        defer {
+            if quoteCandidateGeneration == generation { isLoadingQuoteCandidates = false }
+        }
+        await perform(ifCurrent: { self.quoteCandidateGeneration == generation }) {
+            let values = try await self.loadAllQuotePageValues(
+                groupID: groupID,
+                statusFilter: "enabled",
+                sortMode: "pinned_first",
+                ifCurrent: { self.quoteCandidateGeneration == generation }
+            )
+            let candidates = await self.mappedValues(.array(values), QuoteItem.init)
+            guard self.quoteCandidateGeneration == generation, !Task.isCancelled else { return }
+            self.quoteSpotlightCandidates = candidates
         }
     }
 
+    @discardableResult
     public func saveQuoteSpotlightPreference(
         mode: String,
         visibility: String,
         groupID: Int?,
         fixedQuoteID: Int?
-    ) async {
-        await perform {
+    ) async -> Bool {
+        let succeeded = await perform {
             let result = try await self.client.call(.save_quote_spotlight_preference, payload: .object([
                 "preference": .object([
                     "mode": .string(mode), "visibility": .string(visibility),
@@ -1131,33 +1312,49 @@ public final class WorkspaceStore: ObservableObject {
             self.snapshot.settings["quoteSpotlightFixedQuoteId"] = preference["fixedQuoteId"] ?? .null
             self.snapshot.settings["quoteSpotlightUpdatedAt"] = preference["updatedAt"] ?? .null
         }
+        guard succeeded else { return false }
         recentQuoteSpotlightIDs = []
         await loadQuoteSpotlight()
+        return true
     }
 
     public func recordQuoteClick(_ quote: QuoteItem) async {
         await perform {
-            _ = try await self.client.call(.record_quote_click, payload: .object([
+            let result = try await self.client.call(.record_quote_click, payload: .object([
                 "id": .number(Double(quote.id)),
             ]))
+            let count = result["clickCount"]?.intValue ?? quote.clickCount + 1
+            let timestamp = result["lastClickedAt"]?.stringValue ?? quote.lastClickedAt
+            self.snapshot.quoteItems = self.snapshot.quoteItems.map {
+                $0.id == quote.id ? $0.recordingClick(count: count, at: timestamp) : $0
+            }
+            if self.quoteSpotlight?.id == quote.id {
+                self.quoteSpotlight = self.quoteSpotlight?.recordingClick(count: count, at: timestamp)
+            }
         }
     }
 
-    public func renameQuoteGroup(_ group: QuoteGroup, name: String) async {
+    @discardableResult
+    public func renameQuoteGroup(_ group: QuoteGroup, name: String) async -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty else { return false }
         var payload: [String: JSONValue] = [
             "id": .number(Double(group.id)),
             "name": .string(trimmed),
         ]
         if let selectedGroupID { payload["materialGroupId"] = .number(Double(selectedGroupID)) }
-        await mutate(.rename_quote_group, payload: .object(payload))
+        let succeeded = await mutate(.rename_quote_group, payload: .object(payload))
+        if succeeded { await refreshQuotePageAfterMutation() }
+        return succeeded
     }
 
-    public func deleteQuoteGroup(_ group: QuoteGroup) async {
+    @discardableResult
+    public func deleteQuoteGroup(_ group: QuoteGroup) async -> Bool {
         var payload: [String: JSONValue] = ["id": .number(Double(group.id))]
         if let selectedGroupID { payload["materialGroupId"] = .number(Double(selectedGroupID)) }
-        await mutate(.delete_quote_group, payload: .object(payload))
+        let succeeded = await mutate(.delete_quote_group, payload: .object(payload))
+        if succeeded { await refreshQuotePageAfterMutation() }
+        return succeeded
     }
 
     public func exportQuoteGroup(_ group: QuoteGroup) async -> String? {
@@ -1169,42 +1366,208 @@ public final class WorkspaceStore: ObservableObject {
         return content
     }
 
-    public func loadQuotes(reset: Bool) async {
-        guard let groupID = selectedQuoteGroupID else { return }
-        if !reset && (loadingMoreQuotes || !snapshot.quoteHasMore) { return }
-        loadingMoreQuotes = true
-        defer { loadingMoreQuotes = false }
+    public func exportQuoteGroupArchive(_ group: QuoteGroup) async -> Data? {
+        var archiveData: Data?
         await perform {
-            let offset = reset ? 0 : self.snapshot.quoteItems.count
-            let page = try await self.client.call(.load_quote_page, payload: .object([
+            let items = try await self.loadAllQuotePageValues(
+                groupID: group.id,
+                statusFilter: "all",
+                sortMode: "created_desc"
+            )
+            let archive = JSONValue.object([
+                "format": .string("shicai.quote-library"),
+                "version": .number(1),
+                "exportedAt": .string(ISO8601DateFormatter().string(from: Date())),
+                "group": .object([
+                    "id": .number(Double(group.id)),
+                    "name": .string(group.name),
+                    "itemCount": .number(Double(items.count)),
+                ]),
+                "items": .array(items),
+            ])
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            archiveData = try encoder.encode(archive)
+        }
+        return archiveData
+    }
+
+    private func loadAllQuotePageValues(
+        groupID: Int,
+        statusFilter: String,
+        sortMode: String,
+        ifCurrent: @escaping @MainActor () -> Bool = { true }
+    ) async throws -> [JSONValue] {
+        var values: [JSONValue] = []
+        var knownIDs: Set<Int> = []
+        var cursor: String?
+        var seenCursors: Set<String> = []
+        var offset = 0
+        while true {
+            try Task.checkCancellation()
+            guard ifCurrent() else { throw CancellationError() }
+            var payload: [String: JSONValue] = [
+                "groupId": .number(Double(groupID)), "searchTerm": .string(""),
+                "statusFilter": .string(statusFilter), "tagFilter": .string(""),
+                "sortMode": .string(sortMode), "limit": .number(2_000),
+                "offset": .number(Double(offset)),
+            ]
+            if let cursor { payload["cursor"] = .string(cursor) }
+            let page = try await client.call(.load_quote_page, payload: .object(payload))
+            let pageValues = page["items"]?.arrayValue ?? []
+            guard ifCurrent(), !Task.isCancelled else { throw CancellationError() }
+            for value in pageValues {
+                guard let id = value["id"]?.intValue, id > 0 else {
+                    throw WorkspaceOperationError("语录分页响应缺少有效 ID")
+                }
+                guard value["groupId"]?.intValue == groupID else {
+                    throw WorkspaceOperationError("语录分页响应包含其他语录库的数据")
+                }
+                guard knownIDs.insert(id).inserted else {
+                    throw WorkspaceOperationError("语录分页响应包含重复记录，已停止加载")
+                }
+                values.append(value)
+            }
+            guard page["hasMore"]?.boolValue == true else { break }
+            guard !pageValues.isEmpty else {
+                throw WorkspaceOperationError("语录分页没有返回下一页数据，已停止加载")
+            }
+            let responseOffset = page["offset"]?.intValue ?? offset
+            let nextOffset = responseOffset + pageValues.count
+            if let nextCursor = page["nextCursor"]?.stringValue, !nextCursor.isEmpty {
+                guard seenCursors.insert(nextCursor).inserted else {
+                    throw WorkspaceOperationError("语录分页游标重复，已停止加载")
+                }
+                cursor = nextCursor
+                offset = nextOffset
+            } else {
+                guard nextOffset > offset else {
+                    throw WorkspaceOperationError("语录分页没有继续前进，已停止加载")
+                }
+                cursor = nil
+                offset = nextOffset
+            }
+        }
+        return values
+    }
+
+    public func loadQuotes(reset: Bool) async {
+        let searchTerm = quoteSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let groupID = selectedQuoteGroupID else {
+            if reset { invalidateQuotePage() }
+            return
+        }
+        let context = QuotePageContext(
+            groupID: groupID,
+            searchTerm: searchTerm,
+            statusFilter: quoteStatusFilter,
+            tagFilter: quoteTagFilter,
+            sortMode: quoteSortMode
+        )
+        let generation: Int
+        let offset: Int
+        let cursor: String?
+        if reset {
+            quotePageGeneration += 1
+            generation = quotePageGeneration
+            quotePageContext = context
+            quotePageCursor = nil
+            quotePageOffset = 0
+            quotePageSeenCursors = []
+            isLoadingQuotes = true
+            isLoadingMoreQuotes = false
+            snapshot.quoteItems = []
+            snapshot.quoteTotal = searchTerm.isEmpty
+                ? snapshot.quoteGroups.first(where: { $0.id == groupID })?.itemCount ?? 0
+                : 0
+            snapshot.quoteHasMore = false
+            offset = 0
+            cursor = nil
+        } else {
+            guard quotePageContext == context, snapshot.quoteHasMore,
+                  !isLoadingQuotes, !isLoadingMoreQuotes else { return }
+            generation = quotePageGeneration
+            offset = quotePageOffset
+            cursor = quotePageCursor
+            isLoadingMoreQuotes = true
+        }
+        defer {
+            if quotePageGeneration == generation {
+                if reset { isLoadingQuotes = false }
+                else { isLoadingMoreQuotes = false }
+            }
+        }
+        var payload: [String: JSONValue] = [
                 "groupId": .number(Double(groupID)),
-                "searchTerm": .string(self.quoteSearch),
-                "statusFilter": .string("all"),
-                "tagFilter": .string(""),
-                "sortMode": .string("updated_desc"),
+                "searchTerm": .string(searchTerm),
+                "statusFilter": .string(context.statusFilter),
+                "tagFilter": .string(context.tagFilter),
+                "sortMode": .string(context.sortMode),
                 "limit": .number(200),
                 "offset": .number(Double(offset)),
-            ]))
-            guard self.selectedQuoteGroupID == groupID else { return }
-            let items = await self.mappedValues(page["items"], QuoteItem.init)
+        ]
+        if let cursor { payload["cursor"] = .string(cursor) }
+        await perform(ifCurrent: {
+            self.quotePageGeneration == generation && self.quotePageContext == context
+        }) {
+            let page = try await self.client.call(.load_quote_page, payload: .object(payload))
+            guard self.quotePageGeneration == generation, self.quotePageContext == context,
+                  self.selectedQuoteGroupID == groupID, !Task.isCancelled else { return }
+            let pageValues = page["items"]?.arrayValue ?? []
+            var pageIDs: Set<Int> = []
+            for value in pageValues {
+                guard let id = value["id"]?.intValue, id > 0 else {
+                    throw self.stopQuotePagination("语录分页响应缺少有效 ID")
+                }
+                guard value["groupId"]?.intValue == groupID else {
+                    throw self.stopQuotePagination("语录分页响应包含其他语录库的数据")
+                }
+                guard pageIDs.insert(id).inserted else {
+                    throw self.stopQuotePagination("语录分页响应包含重复记录，已停止加载")
+                }
+            }
+            let responseOffset = page["offset"]?.intValue ?? offset
+            let nextOffset = responseOffset + pageValues.count
+            let hasMore = page["hasMore"]?.boolValue ?? false
+            let nextCursor = page["nextCursor"]?.stringValue
+            if hasMore {
+                guard !pageValues.isEmpty else {
+                    throw self.stopQuotePagination("语录分页没有返回下一页数据，已停止加载")
+                }
+                if let nextCursor, !nextCursor.isEmpty {
+                    guard nextCursor != cursor, self.quotePageSeenCursors.insert(nextCursor).inserted else {
+                        throw self.stopQuotePagination("语录分页游标重复，已停止加载")
+                    }
+                } else if nextOffset <= offset {
+                    throw self.stopQuotePagination("语录分页没有继续前进，已停止加载")
+                }
+            }
+            let items = await self.mappedValues(.array(pageValues), QuoteItem.init)
+            guard self.quotePageGeneration == generation, self.quotePageContext == context,
+                  self.selectedQuoteGroupID == groupID, !Task.isCancelled else { return }
             if reset {
                 self.snapshot.quoteItems = items
+                self.quoteAvailableTags = page["tags"]?.arrayValue?.compactMap(\.stringValue) ?? []
             } else {
                 let known = Set(self.snapshot.quoteItems.map(\.id))
                 self.snapshot.quoteItems.append(contentsOf: items.filter { !known.contains($0.id) })
             }
             self.snapshot.quoteTotal = page["total"]?.intValue ?? self.snapshot.quoteItems.count
-            self.snapshot.quoteHasMore = page["hasMore"]?.boolValue ?? false
+            self.snapshot.quoteHasMore = hasMore
+            self.quotePageCursor = nextCursor
+            self.quotePageOffset = nextOffset
         }
     }
 
     public func loadMoreQuotesIfNeeded(after quote: QuoteItem) async {
-        guard snapshot.quoteItems.last?.id == quote.id else { return }
+        guard filteredQuotes.last?.id == quote.id else { return }
         await loadQuotes(reset: false)
     }
 
-    public func addQuotes(_ text: String) async {
-        guard let quoteGroupID = selectedQuoteGroupID else { return }
+    @discardableResult
+    public func addQuotes(_ text: String) async -> Bool {
+        guard let quoteGroupID = selectedQuoteGroupID,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         var payload: [String: JSONValue] = [
             "groupId": .number(Double(quoteGroupID)),
             "rawText": .string(text),
@@ -1212,25 +1575,76 @@ public final class WorkspaceStore: ObservableObject {
             "requestId": .string(UUID().uuidString.lowercased()),
         ]
         if let groupID = selectedGroupID { payload["materialGroupId"] = .number(Double(groupID)) }
-        await mutate(.add_quotes, payload: .object(payload))
+        let succeeded = await mutate(.add_quotes, payload: .object(payload))
+        if succeeded { await refreshQuotePageAfterMutation(preferredGroupID: quoteGroupID) }
+        return succeeded
     }
 
-    public func updateQuote(_ quote: QuoteItem, value: String, enabled: Bool, pinned: Bool, weight: Double) async {
+    @discardableResult
+    public func updateQuote(_ quote: QuoteItem, value: String, enabled: Bool, pinned: Bool, weight: Double) async -> Bool {
+        guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         var payload: [String: JSONValue] = [
             "id": .number(Double(quote.id)),
             "value": .string(value),
             "enabled": .bool(enabled),
             "pinned": .bool(pinned),
             "weight": .number(weight),
+            "expectedRevision": .number(Double(quote.revision)),
+            "requestId": .string(UUID().uuidString.lowercased()),
         ]
         if let groupID = selectedGroupID { payload["materialGroupId"] = .number(Double(groupID)) }
-        await mutate(.update_quote, payload: .object(payload))
+        let succeeded = await mutate(.update_quote, payload: .object(payload))
+        if succeeded { await refreshQuotePageAfterMutation() }
+        return succeeded
     }
 
-    public func deleteQuote(_ quote: QuoteItem) async {
-        var payload: [String: JSONValue] = ["id": .number(Double(quote.id))]
+    @discardableResult
+    public func deleteQuote(_ quote: QuoteItem) async -> Bool {
+        var payload: [String: JSONValue] = [
+            "id": .number(Double(quote.id)),
+            "expectedRevision": .number(Double(quote.revision)),
+            "requestId": .string(UUID().uuidString.lowercased()),
+        ]
         if let groupID = selectedGroupID { payload["materialGroupId"] = .number(Double(groupID)) }
-        await mutate(.delete_quote, payload: .object(payload))
+        let succeeded = await mutate(.delete_quote, payload: .object(payload))
+        if succeeded { await refreshQuotePageAfterMutation() }
+        return succeeded
+    }
+
+    private func stopQuotePagination(_ message: String) -> WorkspaceOperationError {
+        snapshot.quoteHasMore = false
+        quotePageCursor = nil
+        return WorkspaceOperationError(message)
+    }
+
+    private func invalidateQuotePage() {
+        quotePageGeneration += 1
+        quotePageContext = nil
+        quotePageCursor = nil
+        quotePageOffset = 0
+        quotePageSeenCursors = []
+        quoteAvailableTags = []
+        isLoadingQuotes = false
+        isLoadingMoreQuotes = false
+        snapshot.quoteItems = []
+        snapshot.quoteTotal = 0
+        snapshot.quoteHasMore = false
+    }
+
+    private func refreshQuotePageAfterMutation(preferredGroupID: Int? = nil) async {
+        let availableIDs = Set(snapshot.quoteGroups.map(\.id))
+        let nextGroupID: Int?
+        if let preferredGroupID, availableIDs.contains(preferredGroupID) {
+            nextGroupID = preferredGroupID
+        } else if let selectedQuoteGroupID, availableIDs.contains(selectedQuoteGroupID) {
+            nextGroupID = selectedQuoteGroupID
+        } else {
+            nextGroupID = snapshot.quoteGroups.first?.id
+        }
+        if selectedQuoteGroupID != nextGroupID { selectQuoteGroup(nextGroupID) }
+        async let page: Void = loadQuotes(reset: true)
+        async let spotlight: Void = loadQuoteSpotlight()
+        _ = await (page, spotlight)
     }
 
     public func undoLastOperation() async {
@@ -1245,7 +1659,7 @@ public final class WorkspaceStore: ObservableObject {
             if let groupID = self.selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
             let result = try await self.client.call(.undo_operation, payload: .object(payload))
             if let data = result["data"] {
-                self.snapshot = await parsedSnapshot(data)
+                self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
                 if self.selectedQuoteGroupID == nil || !self.snapshot.quoteGroups.contains(where: { $0.id == self.selectedQuoteGroupID }) {
                     self.selectedQuoteGroupID = self.snapshot.quoteGroups.first?.id
@@ -1547,9 +1961,15 @@ public final class WorkspaceStore: ObservableObject {
                     settings = archive["settings"] ?? settings
                     exportedAt = archive["exportedAt"]?.stringValue ?? exportedAt
                 }
-                snapshotMaxId = Int(result["snapshotMaxId"]?.numberValue ?? 0)
-                snapshotTotalEventCount = Int(result["totalEventCount"]?.numberValue ?? 0)
-                cursor = Int(result["cursor"]?.numberValue ?? Double(cursor))
+                guard let nextSnapshotMaxId = result["snapshotMaxId"]?.intValue,
+                      let nextTotalEventCount = result["totalEventCount"]?.intValue,
+                      let nextCursor = result["cursor"]?.intValue,
+                      nextSnapshotMaxId >= 0, nextTotalEventCount >= 0, nextCursor >= 0 else {
+                    throw BackendClientError.invalidResponse
+                }
+                snapshotMaxId = nextSnapshotMaxId
+                snapshotTotalEventCount = nextTotalEventCount
+                cursor = nextCursor
                 hasMore = result["hasMore"]?.boolValue ?? false
                 if hasMore, cursor <= previousCursor { throw BackendClientError.invalidResponse }
             } while hasMore
@@ -1614,17 +2034,20 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
-    private func refreshFeedback() async throws {
+    private func refreshFeedback(connectionRevision: UInt64? = nil) async throws {
         let state = AppleFeedbackState(try await client.call(.load_feedback_state))
-        await applyFeedbackState(state)
+        if let connectionRevision { try requireCurrentConnection(connectionRevision) }
+        await applyFeedbackState(state, connectionRevision: connectionRevision)
     }
 
-    private func applyFeedbackState(_ state: AppleFeedbackState) async {
+    private func applyFeedbackState(_ state: AppleFeedbackState, connectionRevision: UInt64? = nil) async {
+        if let connectionRevision, connectionRevision != self.connectionRevision { return }
         feedbackState = state
         #if canImport(CoreSpotlight)
         FeedbackSpotlightIndexer.synchronize(state)
         #endif
         let reminderLease = await FeedbackNotificationScheduler.shared.synchronize(state)
+        if let connectionRevision, connectionRevision != self.connectionRevision { return }
         #if os(iOS)
         feedbackWatchBridge.publish(state, phoneReminderLeaseUntil: reminderLease)
         #endif
@@ -1683,7 +2106,7 @@ public final class WorkspaceStore: ObservableObject {
                 let batch = items[offset..<min(items.count, offset + 4)]
                 let batchData = await withTaskGroup(of: (Int, [Data]).self, returning: [Int: [Data]].self) { group in
                     for item in batch {
-                        group.addTask { [client] in
+                        group.addTask { [client = self.client] in
                             guard let result = try? await client.call(.get_material_detail, payload: .object([
                                 "id": .number(Double(item.id)),
                             ])) else { return (item.id, []) }
@@ -2162,7 +2585,7 @@ public final class WorkspaceStore: ObservableObject {
                     user: user, password: password, database: database
                 ),
             ]))
-            self.snapshot = await parsedSnapshot(result)
+            self.snapshot = await self.parsedSnapshot(result)
             self.selectedGroupID = self.snapshot.activeGroupID
             self.selectedQuoteGroupID = self.snapshot.quoteGroups.first?.id
             self.serviceDescription = self.snapshot.statusMessage.isEmpty ? "已连接" : self.snapshot.statusMessage
@@ -2177,7 +2600,8 @@ public final class WorkspaceStore: ObservableObject {
         settings[key] = value
         await perform {
             let result = try await self.client.call(.save_app_settings, payload: .object([
-                "settings": .object(settings),
+                "settings": .object([key: value]),
+                "partial": .bool(true),
                 "requestId": .string(UUID().uuidString.lowercased()),
             ]))
             await self.applySettingsSaveResponse(result, fallbackSettings: settings)
@@ -2198,7 +2622,8 @@ public final class WorkspaceStore: ObservableObject {
             let result = try await self.client.call(
                 .save_app_settings,
                 payload: .object([
-                    "settings": .object(settings),
+                    "settings": .object(["memoryAppleNotificationsEnabled": .bool(true)]),
+                    "partial": .bool(true),
                     "requestId": .string(UUID().uuidString.lowercased()),
                 ])
             )
@@ -2223,7 +2648,7 @@ public final class WorkspaceStore: ObservableObject {
         await perform {
             let result = try await self.client.restoreBackupArchive(data)
             guard let restored = result["data"] else { throw BackendClientError.invalidResponse }
-            self.snapshot = await parsedSnapshot(restored)
+            self.snapshot = await self.parsedSnapshot(restored)
             self.selectedGroupID = self.snapshot.activeGroupID
             self.selectedQuoteGroupID = self.snapshot.quoteGroups.first?.id
             self.importSessions = try await self.fetchImports()
@@ -2263,7 +2688,7 @@ public final class WorkspaceStore: ObservableObject {
             if let selectedGroupID = self.selectedGroupID { payload["groupId"] = .number(Double(selectedGroupID)) }
             let result = try await self.client.call(.undo_operation, payload: .object(payload))
             if let data = result["data"] {
-                self.snapshot = await parsedSnapshot(data)
+                self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
             try await self.refreshGovernanceCollections()
@@ -2504,7 +2929,7 @@ public final class WorkspaceStore: ObservableObject {
                 "groupId": self.selectedGroupID.map { .number(Double($0)) } ?? .null,
             ]))
             if let data = result["data"] {
-                self.snapshot = await parsedSnapshot(data)
+                self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
             switch template.templateType {
@@ -2538,7 +2963,7 @@ public final class WorkspaceStore: ObservableObject {
             if let groupID = self.selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
             let result = try await self.client.call(.restore_recycle_entry, payload: .object(payload))
             if let data = result["data"] {
-                self.snapshot = await parsedSnapshot(data)
+                self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
             try await self.refreshGovernanceCollections()
@@ -2612,11 +3037,16 @@ public final class WorkspaceStore: ObservableObject {
         snapshot.settings = fallbackSettings
     }
 
-    private func mutate(_ command: BackendCommand, payload: JSONValue) async {
+    @discardableResult
+    private func mutate(_ command: BackendCommand, payload: JSONValue) async -> Bool {
         await perform {
             let result = try await self.client.call(command, payload: payload)
+            if !self.quoteRefreshResources(for: command).isEmpty {
+                try await self.applyQuoteMutationResponse(result)
+                return
+            }
             if let data = result["data"], data["settings"] != nil || data["groups"] != nil {
-                self.snapshot = await parsedSnapshot(data)
+                self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             } else {
                 try await self.reloadGroupResources(
@@ -2627,12 +3057,27 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
+    private func applyQuoteMutationResponse(_ result: JSONValue) async throws {
+        let quoteGroups: [QuoteGroup]
+        if let data = result["data"], data["quoteGroups"] != nil {
+            quoteGroups = (data["quoteGroups"]?.arrayValue ?? []).map(QuoteGroup.init)
+        } else {
+            var payload: [String: JSONValue] = ["resources": .array([.string("quotes")])]
+            payload["groupId"] = selectedGroupID.map { .number(Double($0)) } ?? .null
+            let value = try await client.call(.load_app_resources, payload: .object(payload))
+            let quotes = (value.objectValue ?? [:]).object("resources").object("quotes")
+            guard !quotes.isEmpty else { throw WorkspaceOperationError("语录资源响应无效") }
+            quoteGroups = quotes.array("quoteGroups").map(QuoteGroup.init)
+        }
+        snapshot.quoteGroups = quoteGroups
+    }
+
     private func mutatePreservingSelectedGroup(_ command: BackendCommand, payload: JSONValue) async {
         let previousGroupID = selectedGroupID
         await perform {
             let result = try await self.client.call(command, payload: payload)
             if let data = result["data"], data["settings"] != nil || data["groups"] != nil {
-                self.snapshot = await parsedSnapshot(data)
+                self.snapshot = await self.parsedSnapshot(data)
                 if let previousGroupID, self.snapshot.groups.contains(where: { $0.id == previousGroupID }) {
                     try await self.reloadGroupResources(
                         groupID: previousGroupID,
@@ -2663,15 +3108,40 @@ public final class WorkspaceStore: ObservableObject {
         return (result.arrayValue ?? result["items"]?.arrayValue ?? []).map(ImportSession.init)
     }
 
+    private var currentHistoryPageContext: HistoryPageContext {
+        HistoryPageContext(
+            groupID: selectedGroupID,
+            searchTerm: historySearch.trimmingCharacters(in: .whitespacesAndNewlines),
+            favoriteOnly: historyFavoriteOnly,
+            sortMode: historySortMode
+        )
+    }
+
     private func historyQuery(offset: Int) -> JSONValue {
+        historyQuery(context: currentHistoryPageContext, offset: offset)
+    }
+
+    private func historyQuery(context: HistoryPageContext, offset: Int) -> JSONValue {
         var payload: [String: JSONValue] = [
-            "groupFilter": .string(selectedGroupID == nil ? "all" : "current"),
-            "searchTerm": .string(historySearch.trimmingCharacters(in: .whitespacesAndNewlines)),
-            "date": .string(""), "favoriteOnly": .bool(historyFavoriteOnly),
-            "sortMode": .string(historySortMode), "limit": .number(200), "offset": .number(Double(offset)),
+            "groupFilter": .string(context.groupID == nil ? "all" : "current"),
+            "searchTerm": .string(context.searchTerm),
+            "date": .string(""), "favoriteOnly": .bool(context.favoriteOnly),
+            "sortMode": .string(context.sortMode), "limit": .number(200), "offset": .number(Double(offset)),
         ]
-        if let selectedGroupID { payload["selectedGroupId"] = .number(Double(selectedGroupID)) }
+        if let groupID = context.groupID { payload["selectedGroupId"] = .number(Double(groupID)) }
         return .object(payload)
+    }
+
+    private func invalidateMaterialPage() {
+        materialPageGeneration += 1
+        materialPageContext = nil
+        loadingMoreMaterials = false
+    }
+
+    private func invalidateHistoryPage() {
+        historyPageGeneration += 1
+        historyPageContext = nil
+        loadingMoreHistory = false
     }
 
     private func currentRandomTemplateConfig() -> [String: JSONValue] {
@@ -2974,15 +3444,30 @@ public final class WorkspaceStore: ObservableObject {
         }.value
     }
 
-    private func perform(_ operation: @escaping @MainActor () async throws -> Void) async {
+    private func requireCurrentConnection(_ revision: UInt64) throws {
+        guard connectionRevision == revision, !Task.isCancelled else { throw CancellationError() }
+    }
+
+    @discardableResult
+    private func perform(
+        ifCurrent: @escaping @MainActor () -> Bool = { true },
+        _ operation: @escaping @MainActor () async throws -> Void
+    ) async -> Bool {
         isBusy = true
         defer { isBusy = false }
         do {
             try await operation()
+            guard ifCurrent() else { return false }
             errorMessage = ""
+            return true
         } catch {
+            let cancelled = Task.isCancelled
+                || error is CancellationError
+                || (error as? URLError)?.code == .cancelled
+            guard !cancelled, ifCurrent() else { return false }
             errorMessage = error.localizedDescription
             if serviceDescription == "正在连接…" { serviceDescription = "连接失败" }
+            return false
         }
     }
 }

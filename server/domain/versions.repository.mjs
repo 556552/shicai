@@ -67,16 +67,19 @@ export function createVersionsRepository(ctx) {
         const version = rows[0]
         if (!version) throw new Error('版本记录不存在')
         const snapshot = parseObjectVersionSnapshot(version.before_json)
-        const current = await loadObjectVersionSnapshot(
-          conn,
-          version.target_type,
-          version.target_id,
-          version.target_key,
-        )
         const actor = actorLabel(req, payload)
         let restored
         await conn.beginTransaction()
         try {
+          if (version.target_type === 'quote_item') {
+            await conn.execute('SELECT id FROM quote_items WHERE id = ? FOR UPDATE', [version.target_id])
+          }
+          const current = await loadObjectVersionSnapshot(
+            conn,
+            version.target_type,
+            version.target_id,
+            version.target_key,
+          )
           restored = await restoreObjectVersionSnapshot(conn, version, snapshot, {
             normalizeGroupDisplayConfig,
             normalizeTags,

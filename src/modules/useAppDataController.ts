@@ -17,6 +17,7 @@ import type { useAppBackend } from './backendHooks'
 import { useLibraryBootstrap } from './useLibraryBootstrap'
 import { useLatestSaveQueue } from './latestSaveQueue'
 import { scheduleOfflineAppDataSnapshot } from './offlineDatabase'
+import { configureOfflineQueueDatasetIdentity } from './offlineQueueScope'
 import { useBrowserConnectivity, useOfflineEditQueue } from './useOfflineEditQueue'
 import { useServerEventsEnabled } from './useServerChangeRefresh'
 import { useStableEvent } from './useAppEnvironment'
@@ -88,6 +89,7 @@ export function useAppDataController({
   const applyData = useStableEvent((next: AppData | null | undefined, loadRequestId?: number) => {
     if (!next) return false
     if (loadRequestId !== undefined && loadRequestId !== dataLoadRequestRef.current) return false
+    if (browserMode) configureOfflineQueueDatasetIdentity(next.dbConfig)
     if (loadRequestId === undefined) dataLoadRequestRef.current += 1
     const groupChanged = bulkInputGroupRef.current !== next.activeGroupId
     if (bulkInputReloadGroupRef.current === next.activeGroupId) bulkInputReloadGroupRef.current = null
@@ -202,6 +204,7 @@ export function useAppDataController({
   const offlineEdits = useOfflineEditQueue({
     accessUnlocked,
     browserMode,
+    datasetReady: hasData,
     clearUploadProgress: () => setters.core.setUploadProgress(null),
     isOnline: connectivity.isOnline,
     loadDataForGroup,

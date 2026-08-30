@@ -24,7 +24,7 @@ import {
   Upload,
   Waypoints,
 } from 'lucide-react'
-import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import '../styles/apple-feedback.css'
 import './feedbackPanelStyleLoader'
 import {
@@ -88,8 +88,8 @@ import {
 } from './feedbackPlatform'
 import { feedbackInterventionDecision } from './feedbackDecisionPolicy'
 import { feedbackCoachDecision } from './feedbackAICoach'
-import { feedbackArchivePasswordByteLength, isFeedbackArchivePasswordValid } from './feedbackArchiveCrypto'
-import { feedbackArtifactEvidenceReference } from './feedbackEvidence'
+import { assertFeedbackArchiveFileSize, feedbackArchivePasswordByteLength, isFeedbackArchivePasswordValid } from './feedbackArchiveCrypto'
+import { createFeedbackEvidenceRequestGate, feedbackArtifactEvidenceReference } from './feedbackEvidence'
 import { behaviorMechanismById, type BehaviorMechanismTrainingDraft } from './behaviorMechanisms'
 import {
   FEEDBACK_ALGORITHM_CARD,
@@ -391,6 +391,9 @@ export function FeedbackCenter({
   const [pendingArchiveFile, setPendingArchiveFile] = useState<File | null>(null)
   const importInputRef = useRef<HTMLInputElement>(null)
   const generationPendingRef = useRef<HTMLElement>(null)
+  const [evidenceHashGate] = useState(createFeedbackEvidenceRequestGate)
+
+  useEffect(() => () => evidenceHashGate.invalidate(), [evidenceHashGate])
 
   const capabilityEvents = view === 'capability' ? events : EMPTY_FEEDBACK_EVENTS
   const coachEvents = view === 'coach' ? events : EMPTY_FEEDBACK_EVENTS
@@ -484,6 +487,7 @@ export function FeedbackCenter({
   }), [now, pending])
 
   function resetTraining() {
+    evidenceHashGate.invalidate()
     setActiveTrainingId(null)
     setTrainingStep(0)
     setTitle('')
@@ -569,6 +573,8 @@ export function FeedbackCenter({
   }
 
   function resumeTraining(record: FeedbackTrainingRecord) {
+    evidenceHashGate.invalidate()
+    setEvidenceHashing(false)
     setActiveTrainingId(record.id)
     setTitle(record.title)
     setContext(record.context)
@@ -671,18 +677,23 @@ export function FeedbackCenter({
   }
 
   async function captureArtifactEvidence(file?: File) {
+    const requestId = evidenceHashGate.begin()
     if (!file) {
       setEvidenceReference(undefined)
+      setEvidenceHashing(false)
       return
     }
     setEvidenceHashing(true)
     try {
-      setEvidenceReference(await feedbackArtifactEvidenceReference(file))
-    } catch {
-      setEvidenceReference(undefined)
-      setReminderMessage('无法读取这份证据文件，请重新选择')
+      const reference = await feedbackArtifactEvidenceReference(file)
+      if (evidenceHashGate.isCurrent(requestId)) setEvidenceReference(reference)
+    } catch (error) {
+      if (evidenceHashGate.isCurrent(requestId)) {
+        setEvidenceReference(undefined)
+        setReminderMessage(error instanceof Error ? error.message : '无法读取这份证据文件，请重新选择')
+      }
     } finally {
-      setEvidenceHashing(false)
+      if (evidenceHashGate.isCurrent(requestId)) setEvidenceHashing(false)
     }
   }
 
@@ -690,6 +701,7 @@ export function FeedbackCenter({
     if (!pendingArchiveFile) return
     setArchiveImportBusy(true)
     try {
+      assertFeedbackArchiveFileSize(pendingArchiveFile)
       const result = await onImport(await pendingArchiveFile.text(), mode, archivePassword || undefined)
       setReminderMessage(mode === 'replace'
         ? `归档替换完成：当前 ${result.availableCount} 条有效记录`
@@ -969,7 +981,7 @@ export function FeedbackCenter({
                     <span><strong>实际发生了什么？</strong><small>记录可观察事实，不评价自己的人格。</small></span>
                     <NativeSegmentedControl label="是否达到预先标准" value={criterionResult} onChange={(value) => { setCriterionResult(value); setOutcome(value === 'met' ? 'achieved' : value === 'not-met' ? 'missed' : 'partial') }} options={[{ label: '达到', value: 'met' }, { label: '未达到', value: 'not-met' }, { label: '无法判定', value: 'unresolved' }]} />
                     <NativeSlider className="feedback-training-range" label={<span className="feedback-training-range-label"><span>完成程度（独立记录）</span><strong>{completionDegree}%</strong></span>} min={0} max={100} step={5} value={completionDegree} valueText={`${completionDegree}%`} onChange={(event) => setCompletionDegree(Number(event.target.value))} />
-                    <label><span>证据来源</span><NativeMenu value={evidenceSource} onChange={(event) => { const value = event.target.value as FeedbackTrainingEvidenceSource; setEvidenceSource(value); if (value !== 'artifact') setEvidenceReference(undefined) }}><option value="observation">可观察事实</option><option value="measurement">量化测量</option><option value="artifact">交付物或文件</option><option value="external">外部确认</option><option value="self-report">主观自述</option></NativeMenu></label>
+                    <label><span>证据来源</span><NativeMenu value={evidenceSource} onChange={(event) => { const value = event.target.value as FeedbackTrainingEvidenceSource; setEvidenceSource(value); if (value !== 'artifact') { evidenceHashGate.invalidate(); setEvidenceHashing(false); setEvidenceReference(undefined) } }}><option value="observation">可观察事实</option><option value="measurement">量化测量</option><option value="artifact">交付物或文件</option><option value="external">外部确认</option><option value="self-report">主观自述</option></NativeMenu></label>
                     {evidenceSource === 'artifact' ? <label><span>选择本机证据文件</span><NativeTextField aria-label="选择本机证据文件" type="file" disabled={evidenceHashing} onChange={(event) => void captureArtifactEvidence(event.target.files?.[0])} /><small>{evidenceHashing ? '正在本机计算摘要…' : evidenceReference ? evidenceReference.label : '只保存 SHA-256 摘要、文件类别和大小，不上传文件，不保存文件名。'}</small></label> : null}
                     <NativeTextArea aria-label="真实结果事实" maxLength={500} placeholder="例如：用了 42 分钟，提纲完成，下一步仍不够清晰" rows={3} value={result} onChange={(event) => setResult(event.target.value)} />
                     <label className="feedback-training-duration"><span>实际用时（分钟，可选）</span><NativeTextField inputMode="decimal" min={0} type="number" value={duration} onChange={(event) => setDuration(event.target.value)} /></label>
@@ -1358,7 +1370,12 @@ export function FeedbackCenter({
                     const file = event.target.files?.[0]
                     event.target.value = ''
                     if (!file) return
-                    setPendingArchiveFile(file)
+                    try {
+                      assertFeedbackArchiveFileSize(file)
+                      setPendingArchiveFile(file)
+                    } catch (error) {
+                      setReminderMessage(error instanceof Error ? error.message : '反馈归档文件过大')
+                    }
                   }}
                 />
                 <NativeButton className="native-action-button" disabled={!archivePasswordValid} type="button" onClick={() => importInputRef.current?.click()}><Upload size={16} /><span>导入反馈</span></NativeButton>

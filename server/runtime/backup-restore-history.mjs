@@ -8,6 +8,8 @@ import { optionalTitle } from './material-helpers.mjs'
 import { createHistoryMediaSnapshot, historyAssetInsertValues } from './history-helpers.mjs'
 import { tagsJsonFromBackup } from './tags.mjs'
 import { backfillMemoryPlans, memoryCardCandidatesFromHistory, memoryIntervalLabel } from './memory-helpers.mjs'
+import { SQL_BATCH_SIZE, chunk, loadAutoIncrementStep } from '../utils/sql-batch.mjs'
+import { assertQuoteValueFits } from '../utils/quote-values.mjs'
 
 export async function restoreBackupHistory(conn, backup, {
   groupNameToId,
@@ -18,6 +20,9 @@ export async function restoreBackupHistory(conn, backup, {
   writtenPaths,
 }) {
   const historyKeyToId = new Map()
+  const quoteGroupKeyToId = new Map()
+  const quoteItemKeyToId = new Map()
+  const quoteItemKeyToGroupId = new Map()
   const historyCandidatesByKey = new Map()
   const history = Array.isArray(backup.history) ? backup.history : []
   for (const [historyIndex, entry] of history.entries()) {
@@ -117,39 +122,66 @@ export async function restoreBackupHistory(conn, backup, {
     }))
   }
 
-  if (Array.isArray(backup.quoteGroups)) {
-    const quoteGroups = backup.quoteGroups.length
-      ? backup.quoteGroups
-      : [{ name: '默认语录库', items: [] }]
-    const quoteNames = new Set()
-    for (const group of quoteGroups) {
-      const name = uniqueGroupName(group.name, quoteNames)
-      const [groupResult] = await conn.execute('INSERT INTO quote_groups (name) VALUES (?)', [
-        name,
-      ])
-      const quoteGroupId = Number(groupResult.insertId)
-      for (const item of Array.isArray(group.items) ? group.items : []) {
-        const value = `${item.value ?? ''}`.trim()
-        if (!value) continue
-        const clickCount = Math.max(0, Math.floor(Number(item.clickCount ?? 0) || 0))
-        const lastClickedAt = normalizedBackupDateTime(item.lastClickedAt)
-        await conn.execute(
-          `INSERT INTO quote_items
-            (group_id, value, tags_json, enabled, weight, pinned, click_count, last_clicked_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            quoteGroupId,
-            value,
-            tagsJsonFromBackup(item.tags, value),
-            item.enabled === false ? 0 : 1,
-            normalizedWeight(item.weight ?? 1),
-            item.pinned ? 1 : 0,
-            clickCount,
-            lastClickedAt,
-          ],
-        )
-      }
+  const quoteGroups = Array.isArray(backup.quoteGroups) && backup.quoteGroups.length
+    ? backup.quoteGroups
+    : [{ name: '默认语录库', items: [] }]
+  const autoIncrementStep = await loadAutoIncrementStep(conn)
+  const quoteNames = new Set()
+  const preparedQuoteGroups = quoteGroups.map((group, index) => ({
+    backupKey: `${group.backupId ?? `quote-group-${index + 1}`}`.trim(),
+    name: uniqueGroupName(group.name || '默认语录库', quoteNames),
+    items: Array.isArray(group.items) ? group.items : [],
+    restoredId: null,
+  }))
+  for (const groupBatch of chunk(preparedQuoteGroups, SQL_BATCH_SIZE)) {
+    const [groupResult] = await conn.query('INSERT INTO quote_groups (name) VALUES ?', [
+      groupBatch.map((group) => [group.name]),
+    ])
+    const firstGroupId = Number(groupResult.insertId ?? 0)
+    const affectedGroups = Number(groupResult.affectedRows ?? 0)
+    if (!firstGroupId || affectedGroups !== groupBatch.length) throw new Error('无法确认备份语录库的恢复结果')
+    groupBatch.forEach((group, index) => {
+      group.restoredId = firstGroupId + index * autoIncrementStep
+      quoteGroupKeyToId.set(group.backupKey, group.restoredId)
+    })
+  }
+  const preparedQuoteItems = []
+  for (const group of preparedQuoteGroups) {
+    for (const [itemIndex, item] of group.items.entries()) {
+      const value = `${item.value ?? ''}`
+      if (!value.trim()) continue
+      assertQuoteValueFits(value)
+      preparedQuoteItems.push({
+        backupKey: `${item.backupId ?? `${group.backupKey}-item-${itemIndex + 1}`}`.trim(),
+        groupId: group.restoredId,
+        values: [
+          group.restoredId,
+          value,
+          tagsJsonFromBackup(item.tags, value),
+          item.enabled === false ? 0 : 1,
+          normalizedWeight(item.weight ?? 1),
+          item.pinned ? 1 : 0,
+          Math.max(0, Math.floor(Number(item.clickCount ?? 0) || 0)),
+          normalizedBackupDateTime(item.lastClickedAt),
+        ],
+      })
     }
+  }
+  for (const itemBatch of chunk(preparedQuoteItems, SQL_BATCH_SIZE)) {
+    const [itemResult] = await conn.query(
+      `INSERT INTO quote_items
+        (group_id, value, tags_json, enabled, weight, pinned, click_count, last_clicked_at)
+       VALUES ?`,
+      [itemBatch.map((item) => item.values)],
+    )
+    const firstItemId = Number(itemResult.insertId ?? 0)
+    const affectedItems = Number(itemResult.affectedRows ?? 0)
+    if (!firstItemId || affectedItems !== itemBatch.length) throw new Error('无法确认备份语录的恢复结果')
+    itemBatch.forEach((item, index) => {
+      const restoredId = firstItemId + index * autoIncrementStep
+      quoteItemKeyToId.set(item.backupKey, restoredId)
+      quoteItemKeyToGroupId.set(item.backupKey, item.groupId)
+    })
   }
 
   const memoryCards = Array.isArray(backup.memoryCards) ? backup.memoryCards : []
@@ -323,5 +355,5 @@ export async function restoreBackupHistory(conn, backup, {
   if (!memoryPlans.length && Number(backup.version ?? 1) < 3 && restoredSettings.memoryEnabled) {
     await backfillMemoryPlans(conn)
   }
-  return historyKeyToId
+  return { historyKeyToId, quoteGroupKeyToId, quoteItemKeyToId, quoteItemKeyToGroupId }
 }

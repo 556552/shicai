@@ -4,6 +4,28 @@ import FoundationNetworking
 #endif
 #if canImport(Security)
 import Security
+
+protocol FeedbackWatchCredentialStoreAdapter {
+    func copyMatching(_ query: [String: Any]) -> (status: OSStatus, data: Data?)
+    func update(_ query: [String: Any], attributes: [String: Any]) -> OSStatus
+    func add(_ attributes: [String: Any]) -> OSStatus
+}
+
+private struct SystemFeedbackWatchCredentialStoreAdapter: FeedbackWatchCredentialStoreAdapter {
+    func copyMatching(_ query: [String: Any]) -> (status: OSStatus, data: Data?) {
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        return (status, result as? Data)
+    }
+
+    func update(_ query: [String: Any], attributes: [String: Any]) -> OSStatus {
+        SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+    }
+
+    func add(_ attributes: [String: Any]) -> OSStatus {
+        SecItemAdd(attributes as CFDictionary, nil)
+    }
+}
 #endif
 
 public struct FeedbackWatchSyncResult: Sendable {
@@ -46,6 +68,14 @@ public enum FeedbackWatchRemoteCredentialStore {
 
     public static func load() -> FeedbackWatchRemoteConfiguration? {
         #if canImport(Security)
+        return load(adapter: SystemFeedbackWatchCredentialStoreAdapter())
+        #else
+        return nil
+        #endif
+    }
+
+    #if canImport(Security)
+    static func load(adapter: any FeedbackWatchCredentialStoreAdapter) -> FeedbackWatchRemoteConfiguration? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrAccount as String: account,
@@ -53,18 +83,26 @@ public enum FeedbackWatchRemoteCredentialStore {
             kSecMatchLimit as String: kSecMatchLimitOne,
             kSecReturnData as String: true,
         ]
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
+        let result = adapter.copyMatching(query)
+        guard result.status == errSecSuccess, let data = result.data else { return nil }
         return try? JSONDecoder().decode(FeedbackWatchRemoteConfiguration.self, from: data)
-        #else
-        return nil
-        #endif
     }
+    #endif
 
     @discardableResult
     public static func save(_ configuration: FeedbackWatchRemoteConfiguration) -> Bool {
         #if canImport(Security)
+        return save(configuration, adapter: SystemFeedbackWatchCredentialStoreAdapter())
+        #else
+        return false
+        #endif
+    }
+
+    #if canImport(Security)
+    static func save(
+        _ configuration: FeedbackWatchRemoteConfiguration,
+        adapter: any FeedbackWatchCredentialStoreAdapter
+    ) -> Bool {
         guard let data = try? JSONEncoder().encode(configuration) else { return false }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -75,14 +113,17 @@ public enum FeedbackWatchRemoteCredentialStore {
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
             kSecValueData as String: data,
         ]
-        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        let status = adapter.update(query, attributes: attributes)
         if status == errSecSuccess { return true }
         guard status == errSecItemNotFound else { return false }
-        return SecItemAdd(query.merging(attributes) { _, new in new } as CFDictionary, nil) == errSecSuccess
-        #else
-        return false
-        #endif
+        let addStatus = adapter.add(query.merging(attributes) { _, new in new })
+        if addStatus == errSecDuplicateItem {
+            // 中文注释：并发保存可能都先看到 not-found；输掉 add 竞态的一方改为覆盖最新值。
+            return adapter.update(query, attributes: attributes) == errSecSuccess
+        }
+        return addStatus == errSecSuccess
     }
+    #endif
 
     public static func clear() {
         #if canImport(Security)
@@ -181,7 +222,7 @@ public actor FeedbackWatchDirectOutboxSync {
         guard !actions.isEmpty,
               let configuration = FeedbackWatchRemoteCredentialStore.load(),
               configuration.isUsable else { return [] }
-        actions.forEach { FeedbackWatchStorage.markTransferAttempt($0.id) }
+        FeedbackWatchStorage.markTransferAttempts(actions.map(\.id))
         do {
             let result = try await client.sync(actions, configuration: configuration)
             let completed = Set(result.acknowledgedActionIDs + result.terminalActionIDs)

@@ -1,5 +1,6 @@
 import {
   appendOfflineQueueRecord,
+  claimOfflineQueueRecord,
   deleteOfflineQueueRecord,
   deleteOfflineQueueRecords,
   importOfflineQueueRecords,
@@ -7,6 +8,7 @@ import {
   updateOfflineQueueEntityRevision,
   updateOfflineQueueRecord,
 } from './offlineDatabase'
+import { offlineQueueScope } from './offlineQueueScope'
 
 export type OfflineEditTarget = 'material' | 'quote' | 'history' | 'settings' | 'tag'
 export type OfflineEditCommand =
@@ -50,6 +52,7 @@ export type OfflineEditStatus = 'pending' | 'failed' | 'conflict'
 
 export type OfflineEditQueueEntry = OfflineMutationPayload & {
   id: string
+  scope: string
   compactKey: string | null
   status: OfflineEditStatus
   createdAt: string
@@ -68,6 +71,12 @@ export type OfflineEditQueueStats = {
   material: number
   quote: number
   history: number
+  isolated: number
+}
+
+export type OfflineEditQueueState = {
+  entries: OfflineEditQueueEntry[]
+  isolatedCount: number
 }
 
 type OfflineEditQueuePatch = Partial<Pick<
@@ -77,11 +86,13 @@ type OfflineEditQueuePatch = Partial<Pick<
 
 const LEGACY_OFFLINE_EDIT_QUEUE_KEY = 'random-token-studio-offline-edit-queue-v1'
 const OFFLINE_SYNC_PAUSED_KEY = 'random-token-studio-offline-sync-paused-v1'
+export const LEGACY_OFFLINE_QUEUE_SCOPE = 'offline-queue-legacy-unscoped-v1'
 export const MAX_OFFLINE_EDIT_ENTRIES = Math.min(
   5000,
   Math.max(10, Math.trunc(Number(import.meta.env.VITE_OFFLINE_EDIT_QUEUE_LIMIT) || 200)),
 )
 let legacyMigrationPromise: Promise<void> | null = null
+const offlineEditRequestScopes = new Map<string, string>()
 
 export class OfflineEditQueueCapacityError extends Error {
   constructor(limit: number) {
@@ -90,28 +101,81 @@ export class OfflineEditQueueCapacityError extends Error {
   }
 }
 
-export async function readOfflineEditQueue(): Promise<OfflineEditQueueEntry[]> {
+export class OfflineEditQueueScopeChangedError extends Error {
+  override name = 'AbortError'
+
+  constructor() {
+    super('离线队列作用域已变化，本次修改已隔离保存，未应用到当前数据集')
+  }
+}
+
+export function assertOfflineEditQueueScope(expectedScope: string, currentScope = offlineQueueScope()) {
+  if (expectedScope !== currentScope) throw new OfflineEditQueueScopeChangedError()
+}
+
+export function runIfOfflineEditScopeCurrent(
+  expectedScope: string,
+  update: () => void,
+  currentScope = offlineQueueScope(),
+) {
+  if (expectedScope !== currentScope) return false
+  update()
+  return true
+}
+
+export function offlineEditQueueScopeForRequest(requestId?: string, fallbackScope?: string) {
+  return (requestId ? offlineEditRequestScopes.get(requestId) : undefined)
+    ?? fallbackScope
+    ?? offlineQueueScope()
+}
+
+export async function runScopedOfflineFallback<T>(
+  requestId: string | undefined,
+  scope: string,
+  persist: () => Promise<T>,
+  applyCurrentState?: () => void,
+  currentScope: () => string = offlineQueueScope,
+) {
+  const previousScope = requestId ? offlineEditRequestScopes.get(requestId) : undefined
+  if (requestId) offlineEditRequestScopes.set(requestId, scope)
+  try {
+    const result = await persist()
+    const current = currentScope() === scope
+    if (current) applyCurrentState?.()
+    return { current, result }
+  } finally {
+    if (requestId) {
+      if (previousScope === undefined) offlineEditRequestScopes.delete(requestId)
+      else offlineEditRequestScopes.set(requestId, previousScope)
+    }
+  }
+}
+
+export async function readOfflineEditQueue(scope = offlineQueueScope()): Promise<OfflineEditQueueEntry[]> {
+  return (await readOfflineEditQueueState(scope)).entries
+}
+
+export async function readOfflineEditQueueState(scope = offlineQueueScope()): Promise<OfflineEditQueueState> {
   await migrateLegacyOfflineEditQueue()
   const records = await readOfflineQueueRecords<unknown>()
-  return records
-    .map(normalizeOfflineEditEntry)
-    .filter((entry): entry is OfflineEditQueueEntry => Boolean(entry))
-    .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+  return classifyOfflineEditQueueRecords(records, scope)
 }
 
 export async function appendOfflineEditQueue(
   input: OfflineEditPayload,
   requestId = createOfflineEditRequestId(),
-  options: { maxEntries?: number } = {},
+  options: { maxEntries?: number; scope?: string } = {},
 ) {
   const payload = normalizeOfflineMutation(input)
   if (!payload) throw new Error('离线操作内容无效')
   const maxEntries = Math.max(1, Math.trunc(options.maxEntries ?? MAX_OFFLINE_EDIT_ENTRIES))
   const now = new Date().toISOString()
+  const scope = options.scope ?? offlineEditQueueScopeForRequest(requestId)
   const entry: OfflineEditQueueEntry = {
     ...payload,
     id: requestId,
-    compactKey: payload.entityKey ? `${payload.command}:${payload.entityKey}` : null,
+    scope,
+    compactKey: payload.entityKey ? `${scope}|${payload.command}:${payload.entityKey}` : null,
     status: 'pending',
     createdAt: now,
     updatedAt: now,
@@ -122,6 +186,8 @@ export async function appendOfflineEditQueue(
   }
   try {
     const result = await appendOfflineQueueRecord(entry, maxEntries)
+    // IndexedDB 写入期间可能发生退出登录或恢复数据库；旧记录保留，但不能再作用于新数据集。
+    assertOfflineEditQueueScope(scope)
     return {
       entry: result.entry,
       compacted: result.compacted,
@@ -134,28 +200,54 @@ export async function appendOfflineEditQueue(
   }
 }
 
-export async function removeOfflineEditQueueEntry(id: string) {
-  return deleteOfflineQueueRecord(id)
+export async function removeOfflineEditQueueEntry(id: string, scope = offlineQueueScope()) {
+  return deleteOfflineQueueRecord(id, scope)
 }
 
-export async function removeOfflineEditQueueEntries(ids: string[]) {
-  return deleteOfflineQueueRecords<OfflineEditQueueEntry>(ids)
+export async function removeOfflineEditQueueEntries(ids: string[], scope = offlineQueueScope()) {
+  return deleteOfflineQueueRecords<OfflineEditQueueEntry>(ids, scope)
 }
 
-export async function updateOfflineEditQueueEntry(id: string, patch: OfflineEditQueuePatch) {
+export async function updateOfflineEditQueueEntry(
+  id: string,
+  patch: OfflineEditQueuePatch,
+  scope = offlineQueueScope(),
+) {
   return updateOfflineQueueRecord<OfflineEditQueueEntry>(id, {
     ...patch,
     updatedAt: new Date().toISOString(),
-  })
+  }, scope)
 }
 
-export async function advanceOfflineEntityRevision(entityKey: string | null | undefined, revision: unknown) {
+export async function claimOfflineEditQueueEntry(
+  id: string,
+  scope: string,
+  expectedRevision: (entry: OfflineEditQueueEntry) => number | null | undefined,
+) {
+  const now = new Date().toISOString()
+  return claimOfflineQueueRecord<OfflineEditQueueEntry>(id, scope, (entry) => ({
+    ...entry,
+    status: 'pending',
+    expectedRevision: expectedRevision(entry),
+    attemptCount: entry.attemptCount + 1,
+    lastAttemptAt: now,
+    errorMessage: null,
+    serverRevision: null,
+    updatedAt: now,
+  }))
+}
+
+export async function advanceOfflineEntityRevision(
+  entityKey: string | null | undefined,
+  revision: unknown,
+  scope = offlineQueueScope(),
+) {
   const nextRevision = Math.trunc(Number(revision))
   if (!entityKey || !Number.isSafeInteger(nextRevision) || nextRevision <= 0) return
-  await updateOfflineQueueEntityRevision(entityKey, nextRevision)
+  await updateOfflineQueueEntityRevision(entityKey, nextRevision, scope)
 }
 
-export function offlineEditQueueStats(queue: OfflineEditQueueEntry[]): OfflineEditQueueStats {
+export function offlineEditQueueStats(queue: OfflineEditQueueEntry[], isolated = 0): OfflineEditQueueStats {
   return queue.reduce<OfflineEditQueueStats>((stats, entry) => {
     stats.total += 1
     if (entry.status === 'conflict') stats.conflict += 1
@@ -165,7 +257,32 @@ export function offlineEditQueueStats(queue: OfflineEditQueueEntry[]): OfflineEd
     if (entry.target === 'quote') stats.quote += 1
     if (entry.target === 'history') stats.history += 1
     return stats
-  }, { total: 0, pending: 0, failed: 0, conflict: 0, material: 0, quote: 0, history: 0 })
+  }, { total: 0, pending: 0, failed: 0, conflict: 0, material: 0, quote: 0, history: 0, isolated })
+}
+
+export function classifyOfflineEditQueueRecords(records: unknown[], scope: string): OfflineEditQueueState {
+  const normalized = records
+    .map((record) => normalizeOfflineEditEntry(record, LEGACY_OFFLINE_QUEUE_SCOPE))
+    .filter((entry): entry is OfflineEditQueueEntry => Boolean(entry))
+  return {
+    entries: normalized
+      .filter((entry) => entry.scope === scope)
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt)),
+    isolatedCount: normalized.filter((entry) => entry.scope !== scope).length,
+  }
+}
+
+export function quarantineLegacyOfflineEditQueueRecords(records: unknown[]) {
+  return records.flatMap((record) => {
+    if (
+      record
+      && typeof record === 'object'
+      && typeof (record as { scope?: unknown }).scope === 'string'
+      && Boolean((record as { scope: string }).scope)
+    ) return []
+    const entry = normalizeOfflineEditEntry(record, LEGACY_OFFLINE_QUEUE_SCOPE)
+    return entry ? [entry] : []
+  })
 }
 
 export function countOfflineEditLines(entry: Pick<OfflineEditQueueEntry, 'itemCount' | 'payload'>) {
@@ -269,7 +386,7 @@ function normalizeOfflineMutation(input: OfflineEditPayload): OfflineMutationPay
   }
 }
 
-function normalizeOfflineEditEntry(value: unknown): OfflineEditQueueEntry | null {
+function normalizeOfflineEditEntry(value: unknown, fallbackScope = ''): OfflineEditQueueEntry | null {
   if (!value || typeof value !== 'object') return null
   const source = value as Partial<OfflineEditQueueEntry> & Partial<OfflineLegacyEditPayload>
   const mutation = normalizeOfflineMutation(source as OfflineEditPayload)
@@ -278,12 +395,15 @@ function normalizeOfflineEditEntry(value: unknown): OfflineEditQueueEntry | null
   const status: OfflineEditStatus = source.status === 'conflict'
     ? 'conflict'
     : source.status === 'failed' ? 'failed' : 'pending'
+  const scope = typeof source.scope === 'string' && source.scope ? source.scope : fallbackScope
+  if (!scope) return null
   return {
     ...mutation,
     id: typeof source.id === 'string' && source.id ? source.id : createOfflineEditRequestId(),
-    compactKey: typeof source.compactKey === 'string'
+    scope,
+    compactKey: typeof source.compactKey === 'string' && source.compactKey.startsWith(`${scope}|`)
       ? source.compactKey
-      : mutation.entityKey ? `${mutation.command}:${mutation.entityKey}` : null,
+      : mutation.entityKey ? `${scope}|${mutation.command}:${mutation.entityKey}` : null,
     status,
     createdAt: typeof source.createdAt === 'string' ? source.createdAt : now,
     updatedAt: typeof source.updatedAt === 'string' ? source.updatedAt : now,
@@ -348,6 +468,15 @@ function plainRecord(value: unknown) {
 async function migrateLegacyOfflineEditQueue() {
   if (legacyMigrationPromise) return legacyMigrationPromise
   legacyMigrationPromise = (async () => {
+    const indexedRecords = await readOfflineQueueRecords<unknown>()
+    const existingIds = new Set(indexedRecords.flatMap((record) => {
+      if (!record || typeof record !== 'object') return []
+      const id = (record as { id?: unknown }).id
+      return typeof id === 'string' && id ? [id] : []
+    }))
+    const unscopedEntries = quarantineLegacyOfflineEditQueueRecords(indexedRecords)
+    if (unscopedEntries.length) await importOfflineQueueRecords(unscopedEntries)
+
     let raw: string
     try {
       raw = window.localStorage.getItem(LEGACY_OFFLINE_EDIT_QUEUE_KEY) ?? ''
@@ -363,9 +492,11 @@ async function migrateLegacyOfflineEditQueue() {
     }
     if (!Array.isArray(parsed)) return
     const entries = parsed
-      .map(normalizeOfflineEditEntry)
+      .map((entry) => normalizeOfflineEditEntry(entry, LEGACY_OFFLINE_QUEUE_SCOPE))
       .filter((entry): entry is OfflineEditQueueEntry => Boolean(entry))
-    await importOfflineQueueRecords(entries)
+      .map((entry) => existingIds.has(entry.id) ? { ...entry, id: createOfflineEditRequestId() } : entry)
+    const imported = await importOfflineQueueRecords(entries)
+    if (!imported) return
     try {
       window.localStorage.removeItem(LEGACY_OFFLINE_EDIT_QUEUE_KEY)
     } catch {

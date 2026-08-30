@@ -80,7 +80,11 @@ async function collectBackupData(conn, options = {}) {
     itemIdToBackupId: materials.itemIdToBackupId,
     warnings,
   })
-  const backupSettings = createBackupSettings(settings, settingsRows, materials)
+  const backupSettings = createBackupSettings(settings, settingsRows, {
+    ...materials,
+    quoteGroupIdToBackupId: historyMemory.quoteGroupIdToBackupId,
+    quoteItemIdToBackupId: historyMemory.quoteItemIdToBackupId,
+  })
   const learningFeedback = createBackupLearningAndFeedback(learningFeedbackRows, {
     historyIdToBackupId: historyMemory.historyIdToBackupId,
     itemIdToBackupId: materials.itemIdToBackupId,

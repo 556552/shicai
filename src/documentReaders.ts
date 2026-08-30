@@ -1,7 +1,10 @@
+import { unzip, type UnzipFileInfo } from 'fflate'
+import { configuredReaderLimit } from './configuredReaderLimit'
 import {
   archiveDirectory,
   archiveText,
   decodeMarkupText,
+  DOCUMENT_ARCHIVE_MAX_BYTES,
   fileBaseName,
   httpUrlOrNull,
   markdownStartsWithTitle,
@@ -21,7 +24,7 @@ import {
   type DocumentSplitMode,
 } from './documentImport'
 import { yieldToMainThread } from './modules/appRuntime'
-import { htmlToMarkdown, htmlToMarkdownAsync, richClipboardResult, richClipboardResultAsync } from './richClipboard'
+import { htmlToMarkdown, htmlToMarkdownAsync, richClipboardResultAsync } from './richClipboard'
 
 export type DocumentSourceMetadata = {
   sourceType: DocumentSourceType
@@ -51,6 +54,42 @@ export type FetchedWebDocument = {
   html: string
   fetchedAt: string
 }
+
+export type SpreadsheetReaderLimits = Partial<{
+  maxArchiveBytes: number
+  maxCells: number
+  maxEntries: number
+  maxExpandedXmlBytes: number
+  maxRows: number
+  maxTextChars: number
+}>
+
+export type DocumentReaderLimits = Partial<{
+  maxArchiveBytes: number
+  maxOutputChars: number
+  maxStructuredRows: number
+  maxTextBytes: number
+}>
+
+export const DEFAULT_DOCUMENT_READER_LIMITS: Readonly<Required<DocumentReaderLimits>> = Object.freeze({
+  maxArchiveBytes: DOCUMENT_ARCHIVE_MAX_BYTES,
+  maxOutputChars: 8 * 1024 * 1024,
+  maxStructuredRows: 100_000,
+  maxTextBytes: 16 * 1024 * 1024,
+})
+
+const DEFAULT_SPREADSHEET_LIMITS: Readonly<Required<SpreadsheetReaderLimits>> = Object.freeze({
+  maxArchiveBytes: 32 * 1024 * 1024,
+  maxCells: 1_000_000,
+  maxEntries: 10_000,
+  maxExpandedXmlBytes: 16 * 1024 * 1024,
+  maxRows: 50_000,
+  maxTextChars: 8 * 1024 * 1024,
+})
+const EPUB_MAX_CHAPTERS = configuredReaderLimit(import.meta.env.VITE_EPUB_MAX_CHAPTERS, 2_000)
+const EPUB_MAX_ARCHIVE_BYTES = configuredReaderLimit(import.meta.env.VITE_EPUB_MAX_ARCHIVE_BYTES, 32 * 1024 * 1024)
+const EPUB_MAX_EXPANDED_BYTES = configuredReaderLimit(import.meta.env.VITE_EPUB_MAX_EXPANDED_BYTES, 16 * 1024 * 1024)
+const EPUB_MAX_TEXT_CHARS = configuredReaderLimit(import.meta.env.VITE_EPUB_MAX_TEXT_CHARS, 8 * 1024 * 1024)
 
 export async function readClipboardImportDocument(
   clipboard: Pick<Clipboard, 'read' | 'readText'> = navigator.clipboard,
@@ -85,8 +124,8 @@ export async function readClipboardImportDocument(
   }
 }
 
-export function readableDocumentFromClipboardText(html: string, plain: string): ReadableImportDocument {
-  const rich = richClipboardResult({
+export async function readableDocumentFromClipboardText(html: string, plain: string): Promise<ReadableImportDocument> {
+  const rich = await richClipboardResultAsync({
     getData: (type) => type === 'text/html' ? html : type === 'text/plain' ? plain : '',
   })
   const content = normalizeDocumentText(rich.text || plain)
@@ -99,24 +138,38 @@ export function readableDocumentFromClipboardText(html: string, plain: string): 
   }
 }
 
-export async function readImportDocument(file: File): Promise<ReadableImportDocument> {
+export async function readImportDocument(
+  file: File,
+  overrides: DocumentReaderLimits = {},
+): Promise<ReadableImportDocument> {
   const sourceType = documentSourceType(file.name)
-  if (sourceType === 'docx') return readDocxDocument(new Uint8Array(await file.arrayBuffer()), file.name, file.lastModified)
-  if (sourceType === 'epub') return readEpubDocument(new Uint8Array(await file.arrayBuffer()), file.name, file.lastModified)
+  const limits = documentReaderLimits(overrides)
+  if (sourceType === 'docx') {
+    assertDocumentFileSize(file, limits.maxArchiveBytes, 'DOCX 压缩文件')
+    return readDocxDocument(new Uint8Array(await file.arrayBuffer()), file.name, file.lastModified, limits.maxArchiveBytes)
+  }
+  if (sourceType === 'epub') {
+    if (file.size > Math.min(EPUB_MAX_ARCHIVE_BYTES, limits.maxArchiveBytes)) {
+      throw new Error('EPUB 压缩文件过大，请拆分后导入')
+    }
+    return readEpubDocument(new Uint8Array(await file.arrayBuffer()), file.name, file.lastModified)
+  }
   if (/\.xlsx$/i.test(file.name)) return readSpreadsheetDocument(file)
   if (sourceType === 'html') {
+    assertDocumentFileSize(file, limits.maxTextBytes, 'HTML 文件')
     return readHtmlDocumentAsync(await file.text(), {
       fileName: file.name,
       sourceType,
       fileModifiedAt: fileDate(file.lastModified),
-    })
+    }, limits)
   }
+  assertDocumentFileSize(file, limits.maxTextBytes, '文本文件')
   const rawText = await file.text()
   const structured = /\.(?:json|csv|tsv)$/i.test(file.name)
   const structuredRows = /\.json$/i.test(file.name)
-    ? jsonDocumentRows(rawText)
+    ? jsonDocumentRows(rawText, limits)
     : /\.(?:csv|tsv)$/i.test(file.name)
-      ? delimitedDocumentRows(rawText, /\.tsv$/i.test(file.name) ? '\t' : ',')
+      ? delimitedDocumentRows(rawText, /\.tsv$/i.test(file.name) ? '\t' : ',', limits)
       : []
   const content = normalizeDocumentText(
     structured ? structuredRows.join('\n---\n') : rawText,
@@ -132,12 +185,31 @@ export async function readImportDocument(file: File): Promise<ReadableImportDocu
 }
 
 async function readSpreadsheetDocument(file: File): Promise<ReadableImportDocument> {
+  const limits = spreadsheetReaderLimits()
+  if (file.size > limits.maxArchiveBytes) throw new Error('XLSX 压缩文件过大，请拆分后导入')
+  const archiveBuffer = await file.arrayBuffer()
+  await assertSpreadsheetArchiveBudget(new Uint8Array(archiveBuffer), limits)
   const { default: readWorkbook } = await import('read-excel-file/browser')
-  const sheets = await readWorkbook(file)
-  const rows = sheets.flatMap(({ sheet, data }) => data
-    .map((row) => row.map(spreadsheetCellText).filter(Boolean).join('\t').trim())
-    .filter(Boolean)
-    .map((row) => sheets.length > 1 ? `[${sheet}]\t${row}` : row))
+  const sheets = await readWorkbook(archiveBuffer)
+  const rows: string[] = []
+  let cellCount = 0
+  let rowCount = 0
+  let textChars = 0
+  for (const { sheet, data } of sheets) {
+    for (const sourceRow of data) {
+      rowCount += 1
+      cellCount += sourceRow.length
+      if (rowCount > limits.maxRows || cellCount > limits.maxCells) {
+        throw new Error('XLSX 单元格数量过多，请拆分后导入')
+      }
+      const row = sourceRow.map(spreadsheetCellText).filter(Boolean).join('\t').trim()
+      if (!row) continue
+      const output = sheets.length > 1 ? `[${sheet}]\t${row}` : row
+      textChars += output.length + (rows.length ? 5 : 0)
+      if (textChars > limits.maxTextChars) throw new Error('XLSX 文本内容过大，请拆分后导入')
+      rows.push(output)
+    }
+  }
   if (!rows.length) throw new Error('XLSX 没有可导入的单元格内容')
   return {
     fileName: file.name,
@@ -152,7 +224,9 @@ export async function readDocxDocument(
   data: Uint8Array,
   fileName: string,
   lastModified = 0,
+  maxArchiveBytes = DEFAULT_DOCUMENT_READER_LIMITS.maxArchiveBytes,
 ): Promise<ReadableImportDocument> {
+  if (data.byteLength > maxArchiveBytes) throw new Error('DOCX 压缩文件过大，请拆分后导入')
   const parsed = await parseDocxDocument(data, fileName)
   return {
     fileName,
@@ -173,7 +247,8 @@ export async function readEpubDocument(
   fileName: string,
   lastModified = 0,
 ): Promise<ReadableImportDocument> {
-  const archive = await unzipTextArchive(data)
+  if (data.byteLength > EPUB_MAX_ARCHIVE_BYTES) throw new Error('EPUB 压缩文件过大，请拆分后导入')
+  const archive = await unzipTextArchive(data, EPUB_MAX_EXPANDED_BYTES)
   const containerXml = archiveText(archive, 'META-INF/container.xml')
   const packagePath = xmlAttributeFromTag(containerXml, 'rootfile', 'full-path') ||
     Object.keys(archive).find((path) => /\.opf$/i.test(path)) ||
@@ -190,17 +265,23 @@ export async function readEpubDocument(
   const spineIds = xmlTags(packageXml, 'itemref')
     .map((tag) => xmlAttribute(tag, 'idref'))
     .filter(Boolean)
-  const chapterPaths = (spineIds.length ? spineIds : [...manifest.keys()])
+  const chapterPaths = [...new Set((spineIds.length ? spineIds : [...manifest.keys()])
     .map((id) => manifest.get(id))
     .filter((href): href is string => Boolean(href))
-    .map((href) => resolveArchivePath(packageDir, href))
+    .map((href) => resolveArchivePath(packageDir, href)))]
+  if (chapterPaths.length > EPUB_MAX_CHAPTERS) throw new Error('EPUB 章节数量过多，请拆分后导入')
   const chapters: string[] = []
+  let chapterChars = 0
   for (const [index, path] of chapterPaths.entries()) {
     if (index > 0) await yieldToMainThread()
     const chapterHtml = archiveText(archive, path)
     if (!chapterHtml) continue
     const chapter = await htmlDocumentContentAsync(chapterHtml, path)
-    if (chapter.content) chapters.push(chapter.content)
+    if (chapter.content) {
+      chapterChars += chapter.content.length
+      if (chapterChars > EPUB_MAX_TEXT_CHARS) throw new Error('EPUB 正文内容过大，请拆分后导入')
+      chapters.push(chapter.content)
+    }
   }
   const content = normalizeDocumentText([
     chapters[0]?.replace(/^#\s+.+?(?:\n|$)/, '').trim() ? `# ${title}` : '',
@@ -221,7 +302,44 @@ export async function readEpubDocument(
   }
 }
 
-export async function readFetchedWebDocument(document: FetchedWebDocument): Promise<ReadableImportDocument> {
+export function assertSpreadsheetArchiveBudget(data: Uint8Array, overrides: SpreadsheetReaderLimits = {}) {
+  const limits = spreadsheetReaderLimits(overrides)
+  if (data.byteLength > limits.maxArchiveBytes) return Promise.reject(new Error('XLSX 压缩文件过大，请拆分后导入'))
+  let entries = 0
+  let expandedXmlBytes = 0
+  let exceeded = false
+  return new Promise<void>((resolve, reject) => {
+    unzip(data, {
+      filter: (file: UnzipFileInfo) => {
+        entries += 1
+        if (/\.xml$/i.test(file.name)) expandedXmlBytes += Math.max(0, file.originalSize)
+        if (entries > limits.maxEntries || expandedXmlBytes > limits.maxExpandedXmlBytes) exceeded = true
+        // 这里只读取 ZIP 元数据做预算，不解压文件内容。
+        return false
+      },
+    }, (error) => {
+      if (exceeded) reject(new Error('XLSX 解压后的工作表内容过大，请拆分后导入'))
+      else if (error) reject(new Error('XLSX 压缩包无法读取', { cause: error }))
+      else resolve()
+    })
+  })
+}
+
+function spreadsheetReaderLimits(overrides: SpreadsheetReaderLimits = {}) {
+  return {
+    maxArchiveBytes: configuredReaderLimit(overrides.maxArchiveBytes ?? import.meta.env.VITE_XLSX_MAX_ARCHIVE_BYTES, DEFAULT_SPREADSHEET_LIMITS.maxArchiveBytes),
+    maxCells: configuredReaderLimit(overrides.maxCells ?? import.meta.env.VITE_XLSX_MAX_CELLS, DEFAULT_SPREADSHEET_LIMITS.maxCells),
+    maxEntries: configuredReaderLimit(overrides.maxEntries ?? import.meta.env.VITE_XLSX_MAX_ENTRIES, DEFAULT_SPREADSHEET_LIMITS.maxEntries),
+    maxExpandedXmlBytes: configuredReaderLimit(overrides.maxExpandedXmlBytes ?? import.meta.env.VITE_XLSX_MAX_EXPANDED_XML_BYTES, DEFAULT_SPREADSHEET_LIMITS.maxExpandedXmlBytes),
+    maxRows: configuredReaderLimit(overrides.maxRows ?? import.meta.env.VITE_XLSX_MAX_ROWS, DEFAULT_SPREADSHEET_LIMITS.maxRows),
+    maxTextChars: configuredReaderLimit(overrides.maxTextChars ?? import.meta.env.VITE_XLSX_MAX_TEXT_CHARS, DEFAULT_SPREADSHEET_LIMITS.maxTextChars),
+  }
+}
+
+export async function readFetchedWebDocument(
+  document: FetchedWebDocument,
+  overrides: DocumentReaderLimits = {},
+): Promise<ReadableImportDocument> {
   const finalUrl = httpUrlOrNull(document.finalUrl) ?? httpUrlOrNull(document.url)
   if (!finalUrl) throw new Error('网页地址无效')
   return readHtmlDocumentAsync(document.html, {
@@ -230,7 +348,7 @@ export async function readFetchedWebDocument(document: FetchedWebDocument): Prom
     sourceUrl: finalUrl,
     requestedUrl: httpUrlOrNull(document.url),
     capturedAt: normalizedDate(document.fetchedAt) ?? new Date().toISOString(),
-  })
+  }, overrides)
 }
 
 type HtmlDocumentOptions = {
@@ -242,11 +360,21 @@ type HtmlDocumentOptions = {
   capturedAt?: string
 }
 
-export function readHtmlDocument(html: string, options: HtmlDocumentOptions): ReadableImportDocument {
+export function readHtmlDocument(
+  html: string,
+  options: HtmlDocumentOptions,
+  overrides: DocumentReaderLimits = {},
+): ReadableImportDocument {
+  assertDocumentTextBudget(html, documentReaderLimits(overrides).maxTextBytes, 'HTML 内容')
   return finishHtmlDocument(htmlDocumentContent(html, options.sourceUrl ?? ''), options)
 }
 
-export async function readHtmlDocumentAsync(html: string, options: HtmlDocumentOptions): Promise<ReadableImportDocument> {
+export async function readHtmlDocumentAsync(
+  html: string,
+  options: HtmlDocumentOptions,
+  overrides: DocumentReaderLimits = {},
+): Promise<ReadableImportDocument> {
+  assertDocumentTextBudget(html, documentReaderLimits(overrides).maxTextBytes, 'HTML 内容')
   return finishHtmlDocument(await htmlDocumentContentAsync(html, options.sourceUrl ?? ''), options)
 }
 
@@ -361,12 +489,28 @@ function browserBookmarkMarkdown(html: string) {
   })
 }
 
-function delimitedDocumentRows(content: string, delimiter: ',' | '\t') {
+function delimitedDocumentRows(
+  content: string,
+  delimiter: ',' | '\t',
+  limits: Required<DocumentReaderLimits>,
+) {
   const source = `${content ?? ''}`.replace(/^\uFEFF/, '')
-  const rows: string[][] = []
+  const rows: string[] = []
   let row: string[] = []
   let cell = ''
   let quoted = false
+  let outputChars = 0
+  const commitRow = () => {
+    row.push(cell)
+    const output = row.map((value) => value.trim()).filter(Boolean).join('\t')
+    row = []
+    cell = ''
+    if (!output) return
+    if (rows.length >= limits.maxStructuredRows) throw new Error('结构化文本行数过多，请拆分后导入')
+    outputChars += output.length + (rows.length ? 5 : 0)
+    if (outputChars > limits.maxOutputChars) throw new Error('结构化文本内容过大，请拆分后导入')
+    rows.push(output)
+  }
   for (let index = 0; index < source.length; index += 1) {
     const character = source[index]
     if (quoted) {
@@ -385,23 +529,17 @@ function delimitedDocumentRows(content: string, delimiter: ',' | '\t') {
       row.push(cell)
       cell = ''
     } else if (character === '\n' || character === '\r') {
-      row.push(cell)
-      rows.push(row)
-      row = []
-      cell = ''
+      commitRow()
       if (character === '\r' && source[index + 1] === '\n') index += 1
     } else {
       cell += character
     }
   }
-  row.push(cell)
-  rows.push(row)
+  commitRow()
   return rows
-    .map((columns) => columns.map((value) => value.trim()).filter(Boolean).join('\t'))
-    .filter(Boolean)
 }
 
-function jsonDocumentRows(content: string) {
+function jsonDocumentRows(content: string, limits: Required<DocumentReaderLimits>) {
   let parsed: unknown
   try {
     parsed = JSON.parse(`${content ?? ''}`.replace(/^\uFEFF/, ''))
@@ -409,19 +547,72 @@ function jsonDocumentRows(content: string) {
     throw new Error('JSON 文件格式无效')
   }
   const values = Array.isArray(parsed) ? parsed : [parsed]
-  return values.flatMap((value) => {
+  if (values.length > limits.maxStructuredRows) throw new Error('JSON 条目数量过多，请拆分后导入')
+  const rows: string[] = []
+  let outputChars = 0
+  for (const value of values) {
+    let output = ''
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
-      return [`${value}`.trim()]
+      output = `${value}`.trim()
+    } else if (value && typeof value === 'object') {
+      const record = value as Record<string, unknown>
+      const preferred = [record.title, record.name, record.value, record.text, record.content]
+        .filter((entry) => typeof entry === 'string' || typeof entry === 'number')
+        .map((entry) => `${entry}`.trim())
+        .filter(Boolean)
+      output = preferred.length ? preferred.join('\n\n') : JSON.stringify(record, null, 2) ?? ''
     }
-    if (!value || typeof value !== 'object') return []
-    const record = value as Record<string, unknown>
-    const preferred = [record.title, record.name, record.value, record.text, record.content]
-      .filter((entry) => typeof entry === 'string' || typeof entry === 'number')
-      .map((entry) => `${entry}`.trim())
-      .filter(Boolean)
-    if (preferred.length) return [preferred.join('\n\n')]
-    return [JSON.stringify(record, null, 2)]
-  }).filter(Boolean)
+    if (!output) continue
+    outputChars += output.length + (rows.length ? 5 : 0)
+    if (outputChars > limits.maxOutputChars) throw new Error('JSON 文本内容过大，请拆分后导入')
+    rows.push(output)
+  }
+  return rows
+}
+
+export function assertDocumentTextBudget(
+  value: string,
+  maxBytes = DEFAULT_DOCUMENT_READER_LIMITS.maxTextBytes,
+  label = '文档内容',
+) {
+  if (utf8ByteLengthAboveLimit(value, maxBytes)) throw new Error(`${label}过大，请拆分后导入`)
+}
+
+function assertDocumentFileSize(file: Pick<File, 'size'>, maxBytes: number, label: string) {
+  if (!Number.isFinite(file.size) || file.size < 0 || file.size > maxBytes) {
+    throw new Error(`${label}过大，请拆分后导入`)
+  }
+}
+
+function utf8ByteLengthAboveLimit(value: string, maxBytes: number) {
+  const limit = Number.isFinite(maxBytes)
+    ? Math.max(0, Math.trunc(maxBytes))
+    : DEFAULT_DOCUMENT_READER_LIMITS.maxTextBytes
+  if (value.length > limit) return true
+  let bytes = 0
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code <= 0x7F) bytes += 1
+    else if (code <= 0x7FF) bytes += 2
+    else if (code >= 0xD800 && code <= 0xDBFF && index + 1 < value.length) {
+      const low = value.charCodeAt(index + 1)
+      if (low >= 0xDC00 && low <= 0xDFFF) {
+        bytes += 4
+        index += 1
+      } else bytes += 3
+    } else bytes += 3
+    if (bytes > limit) return true
+  }
+  return false
+}
+
+function documentReaderLimits(overrides: DocumentReaderLimits = {}): Required<DocumentReaderLimits> {
+  return {
+    maxArchiveBytes: configuredReaderLimit(overrides.maxArchiveBytes ?? import.meta.env.VITE_DOCUMENT_READER_MAX_ARCHIVE_BYTES, DEFAULT_DOCUMENT_READER_LIMITS.maxArchiveBytes),
+    maxOutputChars: configuredReaderLimit(overrides.maxOutputChars ?? import.meta.env.VITE_DOCUMENT_READER_MAX_OUTPUT_CHARS, DEFAULT_DOCUMENT_READER_LIMITS.maxOutputChars),
+    maxStructuredRows: configuredReaderLimit(overrides.maxStructuredRows ?? import.meta.env.VITE_DOCUMENT_READER_MAX_STRUCTURED_ROWS, DEFAULT_DOCUMENT_READER_LIMITS.maxStructuredRows),
+    maxTextBytes: configuredReaderLimit(overrides.maxTextBytes ?? import.meta.env.VITE_DOCUMENT_READER_MAX_TEXT_BYTES, DEFAULT_DOCUMENT_READER_LIMITS.maxTextBytes),
+  }
 }
 
 function spreadsheetCellText(value: unknown) {

@@ -1,9 +1,22 @@
 import { parseJsonObject } from '../utils/json.mjs'
 import { optionalLabel } from '../utils/names.mjs'
 import { boundedPositiveInteger } from '../utils/numbers.mjs'
+import { SQL_BATCH_SIZE, chunk } from '../utils/sql-batch.mjs'
+import { uniquePositiveIds } from './material-helpers.mjs'
 import { writeOperationJournal } from './operation-journal.mjs'
 import { restoreRows, softDeleteRows } from './recycle-bin.mjs'
-
+async function quoteGroupIdsForItems(conn, itemIds) {
+  const groupIds = []
+  for (const batch of chunk(uniquePositiveIds(itemIds), SQL_BATCH_SIZE)) {
+    const [rows] = await conn.query(
+      `SELECT DISTINCT group_id FROM quote_items
+       WHERE id IN (${batch.map(() => '?').join(',')})`,
+      batch,
+    )
+    groupIds.push(...rows.map((row) => Number(row.group_id)))
+  }
+  return uniquePositiveIds(groupIds)
+}
 // 中文注释：操作日志支持后端筛选，避免日志较多时前端只能过滤当前页。
 export async function loadOperationJournal(conn, query = 30) {
   const options = typeof query === 'object' && query ? query : { limit: query }
@@ -68,8 +81,7 @@ export async function loadOperationJournal(conn, query = 30) {
     undoneAt: row.undone_at,
   }))
 }
-
-export async function undoOperation(conn, operationId, actor, restoreBackupData) {
+export async function undoOperation(conn, operationId, actor, restoreBackupData, services = {}) {
   const [rows] = await conn.execute('SELECT * FROM operation_journal WHERE id = ? LIMIT 1', [operationId])
   const operation = rows[0]
   if (!operation) throw new Error('操作记录不存在')
@@ -112,10 +124,21 @@ export async function undoOperation(conn, operationId, actor, restoreBackupData)
       const count = await restoreRows(conn, 'material_groups', before.groupIds ?? [])
       message = `已恢复素材库 ${count} 个`
     } else if (operation.action === 'delete_quote_group') {
-      const count = await restoreRows(conn, 'quote_groups', before.groupIds ?? [])
+      const groupIds = before.groupIds ?? []
+      const count = await restoreRows(conn, 'quote_groups', groupIds)
+      if (count && services.syncQuoteGroupTags) {
+        for (const groupId of groupIds) await services.syncQuoteGroupTags(conn, Number(groupId))
+      }
       message = `已恢复语录库 ${count} 个`
     } else if (operation.action === 'delete_quote') {
-      const count = await restoreRows(conn, 'quote_items', before.itemIds ?? [])
+      const itemIds = uniquePositiveIds(before.itemIds ?? [])
+      const groupIds = await quoteGroupIdsForItems(conn, itemIds)
+      const restoredGroupCount = await restoreRows(conn, 'quote_groups', groupIds)
+      if (restoredGroupCount && services.syncQuoteGroupTags) {
+        for (const groupId of groupIds) await services.syncQuoteGroupTags(conn, groupId)
+      }
+      const count = await restoreRows(conn, 'quote_items', itemIds, { incrementRevision: true })
+      if (count && services.syncQuoteItemsTags) await services.syncQuoteItemsTags(conn, itemIds)
       message = `已恢复语录 ${count} 条`
     } else if (['delete_history', 'clear_history'].includes(operation.action)) {
       const count = await restoreRows(conn, 'generation_history', before.historyIds ?? [])

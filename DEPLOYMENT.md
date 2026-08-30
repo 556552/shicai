@@ -147,7 +147,7 @@ git push origin main
 npm run validate:ops
 ```
 
-**开始 `npm run deploy:cloud` 之前，必须先完成本机生产编译。** 发布脚本默认会先跑 `npm run deploy:preflight`（即 `npm run build`）：样式预算、Worker 外壳、产物体积、`tsc` 和 Vite 失败都会停在这里，不会再去打镜像或上传。不要设 `DEPLOY_PREFLIGHT=0` 硬闯；确需跳过时必须同时写明 `DEPLOY_PREFLIGHT_SKIP_REASON`。
+**开始 `npm run deploy:cloud` 之前，必须先完成本机生产编译。** 发布脚本固定先跑 `npm run deploy:preflight`（即 `npm run build`）：样式预算、Worker 外壳、产物体积、`tsc` 和 Vite 失败都会停在这里，不会再去打镜像或上传。预检不接受环境变量跳过或替换。
 
 ```bash
 npm run deploy:preflight

@@ -139,14 +139,16 @@ export function useRandomGenerationRules({
     ? 'groupRatio'
     : randomWeightMode
   const randomQuotaRules = useMemo<RandomQuotaRule[]>(() => {
+    const activeGroupIds = new Set(activeMixedGroupIds)
+    const groupNames = new Map((data?.groups ?? []).map((group) => [group.id, group.name]))
     const groupRules = useMixedGroups
       ? positiveQuotaEntries(groupQuotas)
-          .filter(([groupId]) => activeMixedGroupIds.includes(groupId))
+          .filter(([groupId]) => activeGroupIds.has(groupId))
           .map(([groupId, count]) => ({
             scope: 'group' as const,
             value: groupId,
             count,
-            label: data?.groups.find((group) => group.id === groupId)?.name ?? `素材库 ${groupId}`,
+            label: groupNames.get(groupId) ?? `素材库 ${groupId}`,
           }))
       : []
     return [
@@ -206,7 +208,8 @@ export function useRandomGenerationRules({
     }
 
     if (useMixedGroups) {
-      const activeGroups = (data?.groups ?? []).filter((group) => activeMixedGroupIds.includes(group.id))
+      const activeGroupIds = new Set(activeMixedGroupIds)
+      const activeGroups = (data?.groups ?? []).filter((group) => activeGroupIds.has(group.id))
       const availableCount = activeGroups.reduce((sum, group) => sum + (group.enabledCount ?? 0), 0)
       if (!activeGroups.length) errors.push(
         generationSourceScope?.kind === 'category'

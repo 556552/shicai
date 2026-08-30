@@ -1,14 +1,24 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { backendClientId } from './backend'
-import { publishBackendInvalidation } from './backendInvalidations'
+import { publishBackendInvalidation, subscribeBackendInvalidations } from './backendInvalidations'
 import {
   applyServerInvalidation,
   createSseParser,
+  nextReconnectAttempt,
+  readEventStream,
+  SSE_MAX_EVENT_CHARS,
+  SSE_MAX_LINE_CHARS,
   subscribeServerChanges,
   type ParsedSseEvent,
 } from './serverEvents'
 
 describe('createSseParser', () => {
+  it('keeps exponential retry state for short-lived connections', () => {
+    expect(nextReconnectAttempt(0, 10)).toBe(1)
+    expect(nextReconnectAttempt(3, 10)).toBe(4)
+    expect(nextReconnectAttempt(3, 30_000)).toBe(1)
+  })
+
   it('parses chunked CRLF frames and multiline data', () => {
     const events: ParsedSseEvent[] = []
     const parser = createSseParser((event) => events.push(event))
@@ -33,6 +43,38 @@ describe('createSseParser', () => {
       ['9', 'first'],
       ['9', 'second'],
     ])
+  })
+
+  it('rejects an incomplete line above the client buffer limit', () => {
+    const parser = createSseParser(vi.fn())
+
+    expect(() => parser.feed('x'.repeat(SSE_MAX_LINE_CHARS + 1))).toThrow('SSE line exceeds the client limit')
+  })
+
+  it('rejects multiline event data above the client event limit', () => {
+    const parser = createSseParser(vi.fn())
+    const value = 'x'.repeat(SSE_MAX_LINE_CHARS - 8)
+    for (let index = 0; index < SSE_MAX_EVENT_CHARS / SSE_MAX_LINE_CHARS; index += 1) {
+      parser.feed(`data: ${value}\n`)
+    }
+
+    expect(() => parser.feed(`data: ${value}\n`)).toThrow('SSE event exceeds the client limit')
+  })
+
+  it('cancels the response body when parser limits reject the stream', async () => {
+    let cancelled = false
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('x'.repeat(SSE_MAX_LINE_CHARS + 1)))
+      },
+      cancel() {
+        cancelled = true
+      },
+    })
+
+    await expect(readEventStream(body, new AbortController().signal))
+      .rejects.toThrow('SSE line exceeds the client limit')
+    expect(cancelled).toBe(true)
   })
 })
 
@@ -100,5 +142,32 @@ describe('HTTP mutation invalidations', () => {
     unsubscribe()
 
     expect(events).toEqual([9101])
+  })
+
+  it('isolates failing stream and HTTP invalidation listeners', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const streamEvents: number[] = []
+    const httpEvents: number[] = []
+    const unsubscribeThrowingStream = subscribeServerChanges(['listener-isolation'], () => { throw new Error('stream listener failed') })
+    const unsubscribeStream = subscribeServerChanges(['listener-isolation'], (event) => streamEvents.push(event.eventId))
+    const unsubscribeThrowingHttp = subscribeBackendInvalidations(() => { throw new Error('http listener failed') })
+    const unsubscribeHttp = subscribeBackendInvalidations((payload) => httpEvents.push(Number(payload.eventId)))
+
+    try {
+      applyServerInvalidation({
+        eventId: 9201,
+        resources: [{ name: 'listener-isolation', version: 1 }],
+      })
+      publishBackendInvalidation({ eventId: 9202 })
+    } finally {
+      unsubscribeThrowingStream()
+      unsubscribeStream()
+      unsubscribeThrowingHttp()
+      unsubscribeHttp()
+      consoleError.mockRestore()
+    }
+
+    expect(streamEvents).toEqual([9201])
+    expect(httpEvents).toEqual([9202])
   })
 })

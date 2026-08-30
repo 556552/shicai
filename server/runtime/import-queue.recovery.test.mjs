@@ -3,12 +3,29 @@ import { DatabaseSync } from 'node:sqlite'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { SqliteConnection } from '../db/sqlite.mjs'
-import { recoverStaleImportSessions } from './import-queue.mjs'
+import { importBatchClientIds, recoverStaleImportSessions } from './import-queue.mjs'
 
 test('stale import recovery uses the same heartbeat fallback as ops alerts', async () => {
   const source = await readFile(new URL('./import-queue.mjs', import.meta.url), 'utf8')
   assert.match(source, /COALESCE\(heartbeat_at, locked_at, updated_at\) < DATE_SUB\(CURRENT_TIMESTAMP, INTERVAL \? SECOND\)/)
   assert.doesNotMatch(source, /heartbeat_at IS NULL AND locked_at IS NOT NULL AND locked_at </)
+})
+
+test('import queue budgets loaded text, metadata, source artifacts, and thumbnails', async () => {
+  const source = await readFile(new URL('./import-queue.mjs', import.meta.url), 'utf8')
+  assert.match(source, /OCTET_LENGTH\(COALESCE\(ii\.text_content, ''\)\)/)
+  assert.match(source, /OCTET_LENGTH\(COALESCE\(ii\.source_artifact_json, ''\)\)/)
+  assert.match(source, /SUM\(ia\.thumbnail_size\)/)
+  assert.deepEqual(importBatchClientIds([
+    { client_item_id: 'first', payload_bytes: 600, compressed_size: 100, asset_bytes: 0 },
+    { client_item_id: 'second', payload_bytes: 500, compressed_size: 100, asset_bytes: 0 },
+  ], 1000), ['first'])
+})
+
+test('import queue rejects a single item that exceeds the batch memory budget', () => {
+  assert.throws(() => importBatchClientIds([
+    { client_item_id: 'oversized', payload_bytes: 1001, compressed_size: 0, asset_bytes: 0 },
+  ], 1000), (error) => error?.code === 'IMPORT_ITEM_BATCH_TOO_LARGE')
 })
 
 test('stale import recovery stops retrying after the configured retry budget', async () => {

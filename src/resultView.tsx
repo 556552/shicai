@@ -454,8 +454,8 @@ function useDisplayItems(inputs: DisplayInput[]) {
 
   useEffect(() => {
     if (!workerEnabled) {
-      window.setTimeout(() => setWorkerItems(null), 0)
-      return
+      const resetTimer = window.setTimeout(() => setWorkerItems(null), 0)
+      return () => window.clearTimeout(resetTimer)
     }
 
     let cancelled = false

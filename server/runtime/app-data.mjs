@@ -630,6 +630,7 @@ async function loadQuoteItems(conn) {
   const [rows] = await conn.query(`
     SELECT
       q.id,
+      q.revision,
       q.group_id,
       q.value,
       q.tags_json,
@@ -651,6 +652,7 @@ async function loadQuoteItems(conn) {
     truncated: rows.length > MAX_APP_QUOTE_ITEMS,
     items: rows.slice(0, MAX_APP_QUOTE_ITEMS).map((row) => ({
     id: Number(row.id),
+    revision: Math.max(1, Number(row.revision) || 1),
     groupId: Number(row.group_id),
     value: row.value,
     tags: parseJsonStringArray(row.tags_json),
@@ -672,12 +674,12 @@ async function quoteGroupExists(conn, groupId) {
   return Number(rows[0]?.count ?? 0) > 0
 }
 
-async function quoteGroupId(conn, quoteId) {
+async function quoteGroupId(conn, quoteId, options = {}) {
   const [rows] = await conn.execute(
     `SELECT q.group_id
      FROM quote_items q
      INNER JOIN quote_groups g ON g.id = q.group_id
-     WHERE q.id = ? AND q.deleted_at IS NULL AND g.deleted_at IS NULL`,
+     WHERE q.id = ? AND q.deleted_at IS NULL AND g.deleted_at IS NULL${options.forUpdate ? ' FOR UPDATE' : ''}`,
     [quoteId],
   )
   if (!rows.length) throw new Error('语录不存在')

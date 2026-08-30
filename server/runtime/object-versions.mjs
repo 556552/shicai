@@ -1,4 +1,5 @@
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
+import { assertQuoteValueFits } from '../utils/quote-values.mjs'
 import { insertMaterialSourceArtifact } from './source-artifacts.mjs'
 
 export const OBJECT_VERSION_TARGET_TYPES = Object.freeze([
@@ -189,7 +190,7 @@ export async function loadObjectVersionSnapshot(conn, targetType, targetId, targ
   }
   if (targetType === 'quote_item') {
     const [rows] = await conn.execute(
-      `SELECT q.id, q.group_id, g.name AS group_name, q.value, q.tags_json, q.enabled, q.weight, q.pinned,
+      `SELECT q.id, q.revision, q.group_id, g.name AS group_name, q.value, q.tags_json, q.enabled, q.weight, q.pinned,
          DATE_FORMAT(q.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at,
          DATE_FORMAT(q.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
          DATE_FORMAT(q.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
@@ -202,6 +203,7 @@ export async function loadObjectVersionSnapshot(conn, targetType, targetId, targ
     const row = rows[0]
     return {
       id,
+      revision: Math.max(1, Number(row.revision) || 1),
       groupId: Number(row.group_id),
       groupName: row.group_name ?? null,
       value: `${row.value ?? ''}`,
@@ -461,11 +463,12 @@ export async function restoreObjectVersionSnapshot(conn, version, snapshot, serv
     )
   } else if (targetType === 'quote_item') {
     if (Number(snapshot.id) !== targetId) throw new Error('版本快照和当前语录不一致')
+    assertQuoteValueFits(`${snapshot.value ?? ''}`)
     const tags = services.normalizeTags(snapshot.tags ?? [])
     await conn.execute(
       `UPDATE quote_items
        SET group_id = ?, value = ?, tags_json = ?, enabled = ?, weight = ?, pinned = ?,
-           deleted_at = ?, deleted_by = NULL
+           deleted_at = ?, deleted_by = NULL, revision = revision + 1
        WHERE id = ?`,
       [
         Number(snapshot.groupId),

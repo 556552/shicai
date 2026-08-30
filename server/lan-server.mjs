@@ -105,7 +105,7 @@ import { runAutomationSchedulerOnce } from './runtime/automation-scheduler.mjs'
 import { refreshReleaseCenterIfDue } from './runtime/release-center.mjs'
 import { createChangeEventBroker, requestChangeClientId } from './runtime/change-events.mjs'
 import { createSharedChangeEventStore } from './runtime/shared-change-events.mjs'
-import { enqueueOpenWebhook, runWebhookDeliveryOnce } from './runtime/webhook-delivery.mjs'
+import { enqueueOpenWebhookAfterCommit, runWebhookDeliveryOnce } from './runtime/webhook-delivery.mjs'
 import { applyMemoryNotificationAction } from './runtime/memory-notifications.mjs'
 import { invalidateMemoryDataCache, migrateLegacyMemoryPlans } from './runtime/memory-helpers.mjs'
 import { recordProductAnalyticsCommand } from './runtime/product-analytics.mjs'
@@ -270,6 +270,9 @@ const server = http.createServer(async (req, res) => {
   res.requestAcceptEncoding = req.headers['accept-encoding']
   res.skipDynamicCompression = /^(?:::ffff:)?127\.|^::1$/.test(`${req.socket.remoteAddress ?? ''}`)
   logAccess(req, res, requestIdValue, startedAtMs)
+  const enqueueCommittedWebhook = (command, payload) => enqueueOpenWebhookAfterCommit(command, payload, {
+    onError: (error) => logError(error, req, requestIdValue),
+  })
 
   if (req.method === 'OPTIONS') {
     if (isBookmarkSave && req.headers.origin) {
@@ -378,7 +381,7 @@ const server = http.createServer(async (req, res) => {
             sourceClientId: requestChangeClientId(req),
             resources: ['backups'],
           })
-          await enqueueOpenWebhook('download_backup_zip', {
+          await enqueueCommittedWebhook('download_backup_zip', {
             actor: actorLabel(req),
             command: 'download_backup_zip',
             requestId: requestIdValue,
@@ -491,7 +494,7 @@ const server = http.createServer(async (req, res) => {
           () => notifyingCommands.stage_import_item_asset(payload, req),
         ))
         logAudit(req, 'stage_import_item_asset', requestIdValue)
-        await enqueueOpenWebhook('stage_import_item_asset', {
+        await enqueueCommittedWebhook('stage_import_item_asset', {
           actor: actorLabel(req, payload),
           command: 'stage_import_item_asset',
           requestId: requestIdValue,
@@ -532,7 +535,7 @@ const server = http.createServer(async (req, res) => {
           setAccessCookie(res, result.token, req)
         }
         logAudit(req, command, requestIdValue)
-        await enqueueOpenWebhook(command, {
+        await enqueueCommittedWebhook(command, {
           actor: actorLabel(req, payload),
           command,
           requestId: requestIdValue,

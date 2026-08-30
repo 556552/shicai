@@ -91,4 +91,10 @@ describe('workspace local query performance', () => {
     expect(querySource).toContain('[materialItems, materialPage, selectedGroupId]')
     expect(querySource).toContain('[materialQueryIndex, tagStats]')
   })
+
+  it('normalizes the tag keyword once before scanning indexed items', () => {
+    expect(querySource).toContain("const tagKeyword = keyword.replace(/^#/, '')")
+    expect(querySource).toContain('tag.includes(tagKeyword)')
+    expect(querySource).not.toContain("tag.includes(keyword.replace(/^#/, ''))")
+  })
 })

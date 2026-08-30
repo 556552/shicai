@@ -1087,8 +1087,19 @@ export function useFeedbackSystem() {
     enableFeedbackTrainingReminders,
     events: state.events,
     exportPayload: async (password?: string) => {
-      const { encryptFeedbackArchive, feedbackArchiveChecksum } = await import('./feedbackArchiveCrypto')
+      const {
+        assertFeedbackArchiveTextSize,
+        DEFAULT_FEEDBACK_ARCHIVE_MAX_BYTES,
+        DEFAULT_FEEDBACK_ARCHIVE_PLAINTEXT_MAX_BYTES,
+        encryptFeedbackArchive,
+        feedbackArchiveChecksum,
+        feedbackArchiveTextByteLength,
+      } = await import('./feedbackArchiveCrypto')
       const events: FeedbackEvent[] = []
+      const maxArchiveBytes = password
+        ? DEFAULT_FEEDBACK_ARCHIVE_PLAINTEXT_MAX_BYTES
+        : DEFAULT_FEEDBACK_ARCHIVE_MAX_BYTES
+      let accumulatedBytes = 64 * 1024
       let cursor = 0
       let hasMore: boolean
       let snapshotMaxId: number | undefined
@@ -1098,7 +1109,13 @@ export function useFeedbackSystem() {
       do {
         const previousCursor = cursor
         const page = await backend.exportArchive(cursor, 2_000, snapshotMaxId, snapshotTotalEventCount)
-        events.push(...page.archive.events)
+        for (const event of page.archive.events) {
+          accumulatedBytes += feedbackArchiveTextByteLength(JSON.stringify(event)) + 2
+          if (accumulatedBytes > maxArchiveBytes) {
+            throw new Error(`反馈归档内容超过 ${maxArchiveBytes} 字节，请先清理旧反馈再导出`)
+          }
+          events.push(event)
+        }
         if (snapshotMaxId === undefined) {
           settings = page.archive.settings ?? settings
           exportedAt = page.archive.exportedAt ?? exportedAt
@@ -1126,6 +1143,7 @@ export function useFeedbackSystem() {
           }),
         },
       }, null, 2)
+      assertFeedbackArchiveTextSize(plaintext, maxArchiveBytes)
       return password ? encryptFeedbackArchive(plaintext, password) : plaintext
     },
     insights,

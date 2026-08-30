@@ -205,7 +205,7 @@ export function ImportPreviewDialog({
   busy: boolean
   onCancel: () => void
   onStrategyChange: (strategy: ImportConflictStrategy) => void
-  onConfirm: () => void
+  onConfirm: () => void | Promise<unknown>
 }) {
   const counts = importPreviewCounts(preview.rows)
   const acceptedCount = importAcceptedCount(preview, counts)
@@ -265,7 +265,7 @@ export function ImportPreviewDialog({
             className="native-action-button primary"
             disabled={busy || acceptedCount === 0}
             leadingIcon={<Check size={17} />}
-            onClick={() => requestClose(onConfirm)}
+            onClick={() => void onConfirm()}
             variant="primary"
           >
             确认处理 {acceptedCount} 条

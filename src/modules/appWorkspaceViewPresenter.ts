@@ -126,7 +126,7 @@ export function createAppWorkspaceViewProps({
     quoteSpotlight: {
       busy,
       currentQuote: quoteView.currentQuote,
-      enabledQuoteCount: quoteView.enabledQuoteItems.length,
+      enabledQuoteCount: quoteView.selectableQuoteItems.length,
       fixedQuoteId: quotePreference.fixedQuoteId,
       groups: data?.quoteGroups ?? [],
       mode: quotePreference.mode,

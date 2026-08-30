@@ -4,6 +4,7 @@ import {
   importAcceptedCount,
   importPreviewCounts,
   mergeTaggedText,
+  parseQuoteLibraryArchive,
   type ImportPreviewState,
 } from './importPreview'
 import { IMPORT_PREVIEW_FIXTURES } from './importFixtures'
@@ -28,11 +29,17 @@ describe('import preview helpers', () => {
   it('matches existing rows by text identity while allowing new tags', () => {
     const rows = buildImportPreviewRows(
       ['甲 #新标签', '乙', '乙 #重复'],
-      [{ id: 7, value: '甲' }],
+      [{ id: 7, value: '甲', enabled: false, weight: 2.5, pinned: true, revision: 9 }],
     )
 
     expect(rows.map((row) => row.status)).toEqual(['existing', 'new', 'duplicate'])
-    expect(rows[0].existingId).toBe(7)
+    expect(rows[0]).toMatchObject({
+      existingId: 7,
+      existingEnabled: false,
+      existingWeight: 2.5,
+      existingPinned: true,
+      existingRevision: 9,
+    })
   })
 
   it('parses tab metadata for tags, weight and enabled state', () => {
@@ -47,6 +54,69 @@ describe('import preview helpers', () => {
       weight: 2.5,
       enabled: false,
     })
+  })
+
+  it('round-trips multiline quote archive metadata without flattening it into text lines', () => {
+    const archived = parseQuoteLibraryArchive(JSON.stringify({
+      format: 'shicai.quote-library',
+      version: 1,
+      items: [{
+        value: '第一行\n第二行',
+        tags: ['完整', 'export'],
+        enabled: false,
+        weight: 0,
+        pinned: true,
+        revision: 7,
+      }],
+    }), 'quotes.json')
+
+    expect(archived).toEqual([{
+      value: '第一行\n第二行',
+      tags: ['完整', 'export'],
+      enabled: false,
+      weight: 0,
+      pinned: true,
+    }])
+    expect(buildImportPreviewRows(archived ?? [], [{
+      id: 9,
+      value: '第一行\n第二行',
+      tags: ['旧'],
+      enabled: true,
+      weight: 2,
+      pinned: false,
+      revision: 4,
+    }])[0]).toMatchObject({
+      status: 'existing',
+      tags: ['完整', 'export'],
+      existingTags: ['旧'],
+      pinned: true,
+    })
+  })
+
+  it('rejects incompatible or malformed quote-library archives', () => {
+    expect(() => parseQuoteLibraryArchive(JSON.stringify({
+      format: 'shicai.quote-library', version: 2, items: [],
+    }), 'quotes.json')).toThrow('不支持')
+    expect(() => parseQuoteLibraryArchive(JSON.stringify({
+      format: 'shicai.quote-library', version: 1, items: [{ value: '甲', tags: ['bad tag'] }],
+    }), 'quotes.json')).toThrow('标签')
+    expect(parseQuoteLibraryArchive('{"items":[{"value":"普通 JSON"}]}', 'data.json')).toBeNull()
+  })
+
+  it('enforces archive entry, text and tag budgets before building a large preview', () => {
+    const archive = (items: unknown[]) => JSON.stringify({
+      format: 'shicai.quote-library', version: 1, items,
+    })
+
+    expect(() => parseQuoteLibraryArchive(archive([
+      { value: '甲' }, { value: '乙' },
+    ]), 'quotes.json', { maxEntries: 1 })).toThrow('条目超过上限')
+    expect(() => parseQuoteLibraryArchive(archive([
+      { value: '甲', tags: ['一', '二'] },
+    ]), 'quotes.json', { maxTagsPerItem: 1 })).toThrow('标签超过上限')
+    expect(() => parseQuoteLibraryArchive(archive([
+      { value: '四个汉字' },
+    ]), 'quotes.json', { maxTextBytes: 11 })).toThrow('超过上限')
   })
 
   it('merges only missing tags into current text', () => {

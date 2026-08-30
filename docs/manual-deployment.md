@@ -312,7 +312,8 @@ npm run deploy:cloud
 | RELEASE_CHANNEL | stable | 发布通道，可设为 `stable` 或 `beta` |
 | ADMIN_UPGRADE_NOT_BEFORE | 空 | 可选 ISO 时间；在维护窗口到达前拒绝执行部署 |
 | CLEANUP_DOCKER_IMAGES | 1 | 共享 Docker 主机上不希望清理 dangling 镜像时设为 0 |
-| ROLLBACK_IMAGE_KEEP | 2 | 保留 rollback 镜像数，必须为非负整数 |
+| ROLLBACK_IMAGE_KEEP | 2 | 保留最近的代码回滚目录及其 SHA 镜像数量，必须为非负整数 |
+| DEPLOY_STAGING_RETENTION_MINUTES | 1440 | 清理失败发布遗留 staging 的最短存活分钟数；本次成功 staging 会立即清理 |
 | DEPLOY_BUILD_MODE | local | 默认本机构建镜像并上传；只有兜底排障才设为 `remote` |
 | LOCAL_IMAGE_PLATFORM | linux/amd64 | 本机构建的目标平台，必须匹配服务器架构 |
 | REMOTE_DOCKER_BUILD | 0 | 远端构建保护开关；必须和 `DEPLOY_BUILD_MODE=remote` 同时设置为 `1` 才允许服务器构建 |
@@ -320,8 +321,7 @@ npm run deploy:cloud
 | NPM_REGISTRY | 空 | Docker 构建不能直连默认 npm registry 时设置为已验证源 |
 | BUILD_MEMORY | 空 | 远端兜底 legacy builder 的 Docker 构建内存上限，例如 `1g`；设置时必须保持 `DOCKER_BUILDKIT=0` |
 | NODE_BUILD_MAX_OLD_SPACE_SIZE | 空 | Node 构建堆上限，单位 MiB，例如 `768`；只影响镜像构建阶段 |
-| DEPLOY_PREFLIGHT | 1 | 发布前本机跑完整生产编译；设为 0 时必须同时设置 `DEPLOY_PREFLIGHT_SKIP_REASON` |
-| DEPLOY_PREFLIGHT_COMMAND | npm run build | 预检命令，应与镜像内生产编译门禁一致；其中 `check:mysql-sql` 按 MySQL 8 校验生产 SQL |
+| 部署预检 | 固定启用 | 发布前执行仓库版本化的 `npm run build`；不能通过环境变量跳过或替换，其中 `check:mysql-sql` 按 MySQL 8 校验生产 SQL |
 
 脚本顺序为：本机先跑完整生产编译、上传干净源码到 staging、沿用服务器 .env、在本机按 `linux/amd64` 构建带 release SHA 和生产 `VITE_*` 的 app 镜像、上传到服务器 `docker load`、保存代码快照、切换代码、重启 app 并最多检查约 60 秒、校验并重启 Caddy、输出状态和清理 Docker 残留。完整备份默认只由定时任务生成。
 
@@ -569,7 +569,7 @@ LATEST_BACKUP=$(find "$HOST_BACKUP_DIR" -maxdepth 1 -name 'random_token_studio_f
 
 若 .env 的 DB_NAME 不是默认值，应在本节开始时把 APP_DB_NAME 设为同一值。备份脚本依赖调用环境的 DB_NAME，不能假定 cron 或交互 shell 会自动读取 .env。
 
-备份脚本会使用 mysqldump --single-transaction --routines --triggers --events --no-tablespaces，然后打包 server-data。数据库导出和文件打包不是跨二者的原子快照；要求严格一致性时，先在维护窗口停写。
+备份脚本会记录 `app` 的运行态并用 Compose 停止全部该服务容器；容器完全停止后，才在同一个停写窗口内执行 `mysqldump --single-transaction --routines --triggers --events --no-tablespaces` 与 `server-data` 打包，抓取完成立即恢复原运行态，异常退出也会通过 trap 尝试恢复。由此数据库和媒体来自同一应用静止点，不再依赖运维人员口头约定停写；若另有不受该 Compose 服务管理的数据库写入方，必须先纳入 `BACKUP_QUIESCE_SERVICE` 所代表的维护边界，不能把本脚本当成跨集群快照。回收站媒体清理先用 realpath 和逐级 no-follow 筛选 `server-data/uploads/materials` 内的普通文件；最终 unlink 在仅挂载 `server-data`、无网络、只读根文件系统并按该目录 UID/GID 降权运行的临时容器内执行。这样把并发替换窗口限制在该挂载边界内；边界不确定时会保留文件。
 
 恢复前预检查只校验包和空间，不会恢复生产数据：
 
@@ -581,7 +581,7 @@ LATEST_BACKUP=$(find "$HOST_BACKUP_DIR" -maxdepth 1 -name 'random_token_studio_f
 )
 ~~~
 
-恢复演练将备份导入临时数据库、检查五张核心表记录数，默认再删除临时库。它不是生产恢复：
+恢复演练将备份导入全新的临时 MySQL 容器并检查五张核心表记录数。该容器使用 `--network none`，不发布端口、不挂载宿主目录或生产 volume，默认在成功或失败退出时删除。旧 SQL 中即使存在 `USE`、全限定库名或 `DROP DATABASE`，也只能影响隔离实例。它不是生产恢复；脚本会读取生产 `DB_NAME` 并拒绝同名演练库及 MySQL 系统库：
 
 ~~~bash
 (
@@ -593,7 +593,7 @@ LATEST_BACKUP=$(find "$HOST_BACKUP_DIR" -maxdepth 1 -name 'random_token_studio_f
 
 生产环境应定期执行并审阅恢复演练，而不是只验证备份文件存在。
 
-备份校验文件在生成时记录归档路径。将归档与 .sha256 文件移动到其他主机后，优先在原机完成校验；若必须异地校验，先确认校验文件中的文件名与当前路径匹配，不能把路径错误误判为归档损坏。
+备份校验文件只记录摘要和归档文件名，可以与归档一起移动到其他目录或主机。校验脚本以调用者传入的归档为准重新计算摘要，不会读取校验文件中的旧路径；缺少 `.sha256` 默认拒绝恢复，只有确认旧备份来源后才可临时设置 `ALLOW_UNVERIFIED_BACKUP=1`。任何解包前都会校验外层成员白名单和内层 `server-data/` 根目录，并拒绝绝对路径、`..`、重复成员、符号链接、硬链接及设备等特殊文件。`BACKUP_ARCHIVE_MAX_ENTRIES`、`BACKUP_ARCHIVE_MAX_ENTRY_BYTES`、`BACKUP_ARCHIVE_MAX_EXPANDED_BYTES` 默认限制为 200000 项、8 GiB 单项和 32 GiB 总展开量；SQL gzip、嵌套 TAR 与实际恢复写出使用同一预算，预检查按实际展开量计算磁盘需求。最终归档先在隐藏 staging 中完成并校验，最后一次 rename 才会出现在标准备份文件名下。
 
 ### 8.1 定时备份和异地备份
 
@@ -615,7 +615,7 @@ install -d -m 0750 "$HOST_BACKUP_DIR"
 crontab -l
 ~~~
 
-默认每日 03:17 备份、每周日 04:47 恢复演练。将 RESTORE_DRILL_CRON_SCHEDULE=disabled 可关闭演练，但不建议长期关闭。
+默认每日 03:30 检查备份周期、每周日 04:47 恢复演练。安装器会把停写服务、停止等待和三项归档预算固化到 cron；修改这些值后应重新运行安装器。默认 `BACKUP_QUIESCE_SERVICE=app`、`BACKUP_APP_STOP_TIMEOUT_SECONDS=135`，停止等待应大于应用的维护排空窗口。将 RESTORE_DRILL_CRON_SCHEDULE=disabled 可关闭演练，但不建议长期关闭。隔离容器镜像可通过 `RESTORE_DRILL_MYSQL_IMAGE` 固定；未设置时使用生产 `.env` 的 `MYSQL_IMAGE` 或 `mysql:8.0`。
 
 若启用异地 rsync 备份，目标端必须预先具备可写目录、rsync 和无交互 SSH 认证。安装 cron 时要显式传入目标，因为 cron 安装脚本不会自动读取生产 .env：
 

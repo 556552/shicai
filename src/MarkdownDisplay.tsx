@@ -463,18 +463,21 @@ function mathChildrenText(children: ReactNode): string {
 }
 
 function MarkdownKatex({ tex, display }: { tex: string; display: boolean }) {
-  const syncHtml = !canUseKatexWorker() || tex.length < 200
+  const workerEnabled = canUseKatexWorker()
+  const renderKey = useMemo(() => `${display ? 'display' : 'inline'}:${tex}`, [display, tex])
+  const syncHtml = useMemo(() => !workerEnabled || tex.length < 200
     ? renderKatexOnMainThread(tex, display)
-    : null
-  const [html, setHtml] = useState(syncHtml)
+    : null, [display, tex, workerEnabled])
+  const [asyncHtml, setAsyncHtml] = useState<{ key: string; html: string } | null>(null)
+  const html = syncHtml ?? (asyncHtml?.key === renderKey ? asyncHtml.html : null)
   useEffect(() => {
-    if (html) return
+    if (syncHtml !== null) return
     let cancelled = false
     void renderKatexSource(tex, display).then((result) => {
-      if (!cancelled) setHtml(result)
+      if (!cancelled) setAsyncHtml({ key: renderKey, html: result })
     })
     return () => { cancelled = true }
-  }, [display, html, tex])
+  }, [display, renderKey, syncHtml, tex])
   if (!html) {
     return display ? <div className="katex-display">{tex}</div> : <span>{tex}</span>
   }

@@ -317,6 +317,7 @@ public struct QuoteGroup: Identifiable, Hashable, Sendable {
 
 public struct QuoteItem: Identifiable, Hashable, Sendable {
     public let id: Int
+    public let revision: Int
     public let groupID: Int
     public let value: String
     public let tags: [String]
@@ -329,6 +330,7 @@ public struct QuoteItem: Identifiable, Hashable, Sendable {
     init(_ value: JSONValue) {
         let source = value.objectValue ?? [:]
         id = source.int("id")
+        revision = max(1, source.int("revision", default: 1))
         groupID = source.int("groupId")
         self.value = source.string("value")
         tags = source.array("tags").compactMap(\.stringValue)
@@ -337,6 +339,17 @@ public struct QuoteItem: Identifiable, Hashable, Sendable {
         weight = source.double("weight", default: 1)
         clickCount = source.int("clickCount")
         lastClickedAt = source.string("lastClickedAt")
+    }
+
+    func recordingClick(count: Int, at timestamp: String) -> QuoteItem {
+        let acceptedTimestamp = count >= clickCount ? timestamp : lastClickedAt
+        return QuoteItem(.object([
+            "id": .number(Double(id)), "revision": .number(Double(revision)),
+            "groupId": .number(Double(groupID)), "value": .string(value),
+            "tags": .array(tags.map(JSONValue.string)), "enabled": .bool(enabled),
+            "pinned": .bool(pinned), "weight": .number(weight),
+            "clickCount": .number(Double(max(clickCount, count))), "lastClickedAt": .string(acceptedTimestamp),
+        ]))
     }
 }
 
@@ -750,6 +763,11 @@ public struct AccessSession: Identifiable, Hashable, Sendable {
     public let ip: String
     public let userAgent: String
     public let scope: String
+    public let deviceName: String
+    public let lastTransport: String
+    public let pendingCount: Int
+    public let retryCount: Int
+    public let syncCount: Int
     public let lastSeenAt: String
     public let expiresAt: String
 
@@ -761,6 +779,11 @@ public struct AccessSession: Identifiable, Hashable, Sendable {
         ip = source.string("lastIp", default: source.string("ip"))
         userAgent = source.string("lastUserAgent", default: source.string("userAgent"))
         scope = source.string("scope", default: "session")
+        deviceName = source.string("deviceName", default: "Apple Watch")
+        lastTransport = source.string("lastTransport")
+        pendingCount = source.int("pendingCount")
+        retryCount = source.int("retryCount")
+        syncCount = source.int("syncCount")
         lastSeenAt = source.string("lastSeenAt")
         expiresAt = source.string("expiresAt")
     }

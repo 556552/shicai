@@ -598,8 +598,10 @@ export function MaterialDetailDialog({
     const body = bodyRef.current
     if (!body || !outlineVisible) return
     let frame = 0
+    let scrollPadding = 0
     const measureOutlinePositions = () => {
       const bodyRect = body.getBoundingClientRect()
+      scrollPadding = Number.parseFloat(window.getComputedStyle(body).scrollPaddingTop) || 0
       outlinePositionsRef.current = outlineEntries.flatMap((entry) => {
         const target = outlineTargetsRef.current.get(entry.id)
         if (!target) return []
@@ -609,7 +611,6 @@ export function MaterialDetailDialog({
     const updateActiveHeading = () => {
       frame = 0
       if (!outlinePositionsRef.current.length) measureOutlinePositions()
-      const scrollPadding = Number.parseFloat(window.getComputedStyle(body).scrollPaddingTop) || 0
       const positions = outlinePositionsRef.current
       const threshold = body.scrollTop + scrollPadding + 1
       let left = 0

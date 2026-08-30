@@ -2,9 +2,14 @@ import type { Dispatch, SetStateAction } from 'react'
 import { pickBinaryFileFromBrowser } from '../backend'
 import {
   buildImportPreviewRows,
+  createQuoteImportBudget,
   mergeTaggedText,
+  parseQuoteLibraryArchive,
+  resolveQuoteImportLimits,
+  type ImportIncomingEntry,
   type ImportPreviewState,
   type ImportTarget,
+  type QuoteImportLimits,
 } from '../importPreview'
 import {
   IMPORT_FILE_ACCEPT,
@@ -24,12 +29,13 @@ import type {
   useMaterialBackend,
   useQuoteBackend,
 } from './backendHooks'
+import { createOfflineEditRequestId } from './offlineEditQueue'
 import { runBoundedTasks } from './runBoundedTasks'
 
 type ImportPreviewAppBackend = Pick<ReturnType<typeof useAppBackend>, 'loadAppData'>
 type ImportPreviewFileBackend = Pick<ReturnType<typeof useFileBackend>, 'importTextFile'>
 type ImportPreviewMaterialBackend = Pick<ReturnType<typeof useMaterialBackend>, 'addItems' | 'updateItem'>
-type ImportPreviewQuoteBackend = Pick<ReturnType<typeof useQuoteBackend>, 'addQuotes' | 'updateQuote'>
+type ImportPreviewQuoteBackend = Pick<ReturnType<typeof useQuoteBackend>, 'addQuoteItems' | 'loadQuotePage' | 'updateQuote'>
 
 type CreateImportPreviewActionsOptions = {
   backend: {
@@ -68,10 +74,77 @@ const DEFAULT_UPDATE_CONCURRENCY = Math.min(
   8,
   Math.max(1, Math.trunc(Number(import.meta.env.VITE_IMPORT_PREVIEW_UPDATE_CONCURRENCY) || 4)),
 )
+const QUOTE_IMPORT_PAGE_SIZE = 2_000
+const QUOTE_IMPORT_WRITE_BATCH_SIZE = 1_000
 
 function updateConcurrency(value: number | undefined) {
   if (!Number.isFinite(value) || Number(value) <= 0) return DEFAULT_UPDATE_CONCURRENCY
   return Math.min(8, Math.max(1, Math.trunc(Number(value))))
+}
+
+/** 导入冲突预览必须覆盖完整语录库，不能把首屏 AppData 缓存当作全量数据。 */
+export async function loadQuoteImportEntries(
+  loadQuotePage: ImportPreviewQuoteBackend['loadQuotePage'],
+  groupId: number,
+  limitOverrides: Partial<QuoteImportLimits> = {},
+) {
+  const budget = createQuoteImportBudget(limitOverrides)
+  const entries: QuoteItem[] = []
+  const seenIds = new Set<number>()
+  const seenCursors = new Set<string>()
+  let cursor: string | undefined
+  let offset = 0
+
+  while (true) {
+    const page = await loadQuotePage({
+      groupId,
+      searchTerm: '',
+      statusFilter: 'all',
+      tagFilter: '',
+      sortMode: 'created_desc',
+      limit: QUOTE_IMPORT_PAGE_SIZE,
+      offset,
+      ...(cursor ? { cursor } : {}),
+    })
+    if (
+      !Array.isArray(page?.items)
+      || !Number.isSafeInteger(page.total)
+      || page.total < 0
+      || typeof page.hasMore !== 'boolean'
+    ) {
+      throw new Error('语录导入预览读取失败')
+    }
+    if (page.total > budget.limits.maxEntries || entries.length + page.items.length > budget.limits.maxEntries) {
+      throw new Error(`语录导入条目超过上限 ${budget.limits.maxEntries}`)
+    }
+    for (const item of page.items) {
+      if (
+        !Number.isSafeInteger(item.id)
+        || item.id <= 0
+        || !Number.isSafeInteger(item.revision)
+        || item.revision <= 0
+        || item.groupId !== groupId
+        || typeof item.value !== 'string'
+        || typeof item.enabled !== 'boolean'
+        || !Number.isFinite(item.weight)
+        || typeof item.pinned !== 'boolean'
+        || (item.tags !== undefined && (!Array.isArray(item.tags) || item.tags.some((tag) => typeof tag !== 'string')))
+        || seenIds.has(item.id)
+      ) {
+        throw new Error('语录导入预览分页响应无效')
+      }
+      budget.addEntry(item.value, item.tags ?? [], `语录 ${item.id}`)
+      seenIds.add(item.id)
+      entries.push(item)
+    }
+    if (!page.hasMore) return entries
+    if (!page.items.length) throw new Error('语录导入预览分页未前进')
+    offset += page.items.length
+    const nextCursor = typeof page.nextCursor === 'string' && page.nextCursor ? page.nextCursor : undefined
+    if (nextCursor && seenCursors.has(nextCursor)) throw new Error('语录导入预览分页游标重复')
+    if (nextCursor) seenCursors.add(nextCursor)
+    cursor = nextCursor
+  }
 }
 
 /** 编排轻量文本导入的文件读取、差异预览与并发更新。 */
@@ -85,21 +158,33 @@ export function createImportPreviewActions({
   state,
 }: CreateImportPreviewActionsOptions) {
   const concurrency = updateConcurrency(config?.updateConcurrency)
+  const quoteImportLimits = resolveQuoteImportLimits()
 
-  async function readImportFile() {
-    const imported = await pickBinaryFileFromBrowser(IMPORT_FILE_ACCEPT)
+  async function readImportFile(target: ImportTarget = 'materials') {
+    const imported = await pickBinaryFileFromBrowser(
+      IMPORT_FILE_ACCEPT,
+      target === 'quotes'
+        ? { maxBytes: quoteImportLimits.maxTextBytes, label: '语录导入文件' }
+        : {},
+    )
     if (!imported) {
       if (runtime.browserMode) return null
       const textImport = await backend.file.importTextFile()
       if (!textImport) return null
+      const archiveEntries = target === 'quotes'
+        ? parseQuoteLibraryArchive(textImport.content, textImport.fileName, quoteImportLimits)
+        : null
       return {
         fileName: textImport.fileName,
-        values: parseMaterialLines(normalizeImportedText(textImport.content, textImport.fileName)),
+        values: archiveEntries ?? parseMaterialLines(normalizeImportedText(textImport.content, textImport.fileName)),
       }
     }
+    const archiveEntries = target === 'quotes' && !/\.xlsx$/i.test(imported.fileName)
+      ? parseQuoteLibraryArchive(new TextDecoder('utf-8').decode(imported.content), imported.fileName, quoteImportLimits)
+      : null
     return {
       fileName: imported.fileName,
-      values: await importedValuesFromBinary(imported),
+      values: archiveEntries ?? await importedValuesFromBinary(imported),
     }
   }
 
@@ -113,13 +198,26 @@ export function createImportPreviewActions({
       return
     }
     await runtime.runAction(async () => {
-      const imported = await readImportFile()
+      const imported = await readImportFile(target)
       if (!imported) return
       const existingEntries = target === 'materials'
         ? selection.currentItems
             .filter((item) => item.itemType === 'text')
             .map((item) => ({ id: item.id, value: item.value }))
-        : selection.quoteItemsForGroup.map((item) => ({ id: item.id, value: item.value }))
+        : (await loadQuoteImportEntries(
+            backend.quote.loadQuotePage,
+            selection.selectedQuoteGroupId as number,
+            quoteImportLimits,
+          ))
+            .map((item) => ({
+              id: item.id,
+              value: item.value,
+              tags: item.tags,
+              enabled: item.enabled,
+              weight: item.weight,
+              pinned: item.pinned,
+              revision: item.revision,
+            }))
       const rows = buildImportPreviewRows(imported.values, existingEntries)
       if (!rows.length) {
         runtime.setNotice('导入文件中没有可用内容')
@@ -137,9 +235,9 @@ export function createImportPreviewActions({
   async function confirmImportPreview() {
     if (!state.preview) return
     const preview = state.preview
-    const values = preview.rows
+    const rowsToInsert = preview.rows
       .filter((row) => preview.strategy === 'keep' || row.status === 'new')
-      .map((row) => row.value)
+    const values = rowsToInsert.map((row) => row.value)
     const updates = preview.rows.filter((row) =>
       (preview.strategy === 'merge' || preview.strategy === 'replace')
       && row.status === 'existing'
@@ -191,45 +289,93 @@ export function createImportPreviewActions({
         runtime.setNotice(importResultMessage(preview, values.length, updatedCount, result.message))
       } else {
         if (quoteGroupId === null) throw new Error('请先选择语录库')
-        const quoteById = new Map(selection.quoteItemsForGroup.map((quote) => [quote.id, quote]))
-        const changed = (await runBoundedTasks(updates, concurrency, async (row) => {
-          const quote = row.existingId ? quoteById.get(row.existingId) : null
-          if (!quote) return null
-          const nextValue = preview.strategy === 'merge' ? mergeTaggedText(quote.value, row.value) : row.value
-          const nextEnabled = row.enabled ?? quote.enabled
-          const nextWeight = row.weight ?? quote.weight
-          if (
-            nextValue.trim() === quote.value.trim()
-            && nextEnabled === quote.enabled
-            && nextWeight === quote.weight
-          ) return null
-          return backend.quote.updateQuote(
-            quote.id,
-            nextValue,
-            nextEnabled,
-            nextWeight,
-            quote.pinned,
-            materialGroupId,
-          )
-        })).filter((value) => value !== null)
-        updatedCount += changed.length
-        if (changed.length) result = changed[changed.length - 1]
-        if (values.length) {
-          result = await backend.quote.addQuotes(
-            quoteGroupId,
-            values.join('\n'),
-            preview.strategy !== 'keep',
-            materialGroupId,
-          )
-        }
-        if (!result) {
-          result = {
-            message: '没有内容需要更新',
-            data: await backend.app.loadAppData(materialGroupId),
+        try {
+          const quoteById = new Map(selection.quoteItemsForGroup.map((quote) => [quote.id, quote]))
+          const changed = (await runBoundedTasks(updates, concurrency, async (row) => {
+            const quote = row.existingId ? quoteById.get(row.existingId) : null
+            const existingValue = quote?.value ?? row.existingValue
+            if (!row.existingId || !existingValue) return null
+            const existingEnabled = quote?.enabled ?? row.existingEnabled ?? true
+            const existingWeight = quote?.weight ?? row.existingWeight ?? 1
+            const existingPinned = quote?.pinned ?? row.existingPinned ?? false
+            const existingTags = quote?.tags ?? row.existingTags ?? []
+            const expectedRevision = quote?.revision ?? row.existingRevision
+            const nextValue = preview.strategy === 'merge' ? mergeTaggedText(existingValue, row.value) : row.value
+            const nextEnabled = row.enabled ?? existingEnabled
+            const nextWeight = row.weight ?? existingWeight
+            const nextPinned = row.pinned ?? existingPinned
+            const nextTags = row.tags === undefined
+              ? undefined
+              : preview.strategy === 'merge'
+                ? uniqueStrings([...existingTags, ...row.tags])
+                : row.tags
+            if (
+              nextValue.trim() === existingValue.trim()
+              && nextEnabled === existingEnabled
+              && nextWeight === existingWeight
+              && nextPinned === existingPinned
+              && (nextTags === undefined || sameStrings(nextTags, existingTags))
+            ) return null
+            return backend.quote.updateQuote(
+              row.existingId,
+              nextValue,
+              nextEnabled,
+              nextWeight,
+              nextPinned,
+              materialGroupId,
+              expectedRevision,
+              createOfflineEditRequestId(),
+              nextTags,
+            )
+          })).filter((value) => value !== null)
+          updatedCount += changed.length
+          if (changed.length) result = changed[changed.length - 1]
+
+          let insertedCount = 0
+          const quoteRows = rowsToInsert.map((row): ImportIncomingEntry & { enabled: boolean; weight: number; pinned: boolean } => ({
+            value: row.value,
+            ...(row.tags === undefined ? {} : { tags: row.tags }),
+            enabled: row.enabled ?? true,
+            weight: row.weight ?? 1,
+            pinned: row.pinned ?? false,
+          }))
+          // 单批保持在共享命令数组上限以内，也避免大归档一次占满请求体与数据库事务。
+          for (let offset = 0; offset < quoteRows.length; offset += QUOTE_IMPORT_WRITE_BATCH_SIZE) {
+            const batch = quoteRows.slice(offset, offset + QUOTE_IMPORT_WRITE_BATCH_SIZE)
+            result = await backend.quote.addQuoteItems(
+              quoteGroupId,
+              batch,
+              preview.strategy !== 'keep',
+              materialGroupId,
+              createOfflineEditRequestId(),
+            )
+            insertedCount += Array.isArray(result.insertedValues) ? result.insertedValues.length : batch.length
           }
+          if (!result) {
+            result = {
+              message: '没有内容需要更新',
+              data: await backend.app.loadAppData(materialGroupId),
+            }
+          }
+          // 多条更新并发返回的 AppData 快照没有完成顺序保证；更新场景统一回源读取最终状态。
+          const latestData = updates.length
+            ? await backend.app.loadAppData(materialGroupId)
+            : result.data ?? await backend.app.loadAppData(materialGroupId)
+          runtime.applyData(latestData)
+          const fallbackMessage = quoteRows.length > QUOTE_IMPORT_WRITE_BATCH_SIZE
+            ? `已新增 ${insertedCount} 条语录`
+            : result.message
+          runtime.setNotice(importResultMessage(preview, insertedCount, updatedCount, fallbackMessage))
+        } catch (error) {
+          // 部分请求可能已经落库；关闭带旧 revision 的预览，并尽力恢复服务器最终状态。
+          try {
+            runtime.applyData(await backend.app.loadAppData(materialGroupId))
+          } catch {
+            // 保留原始写入错误给 runAction 展示，后续常规资源刷新仍会再次回源。
+          }
+          setters.setPreview(null)
+          throw error
         }
-        runtime.applyData(result.data)
-        runtime.setNotice(importResultMessage(preview, values.length, updatedCount, result.message))
       }
       setters.setPreview(null)
     })
@@ -257,4 +403,14 @@ export function createImportPreviewActions({
       readImportFile,
     },
   }
+}
+
+function uniqueStrings(values: string[]) {
+  return [...new Set(values)]
+}
+
+function sameStrings(left: string[], right: string[]) {
+  if (left.length !== right.length) return false
+  const rightValues = new Set(right)
+  return left.every((value) => rightValues.has(value))
 }

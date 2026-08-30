@@ -38,6 +38,7 @@ type OfflineEditStats = {
   conflict: number
   failed: number
   history: number
+  isolated: number
   material: number
   pending: number
   quote: number
@@ -145,12 +146,12 @@ export function AppWorkspaceView({
         </div>
       ) : null}
 
-      {connection.browserMode && stats.total ? (
+      {connection.browserMode && (stats.total || stats.isolated) ? (
         <div className="connection-banner" role="status" aria-live="polite">
           <span>
             {offlineEdits.syncing
               ? `正在同步离线队列：待处理 ${stats.pending} 项`
-              : `${offlineEdits.paused ? '离线队列已暂停' : '离线队列'}：待同步 ${stats.pending} 项，冲突 ${stats.conflict} 项，失败 ${stats.failed} 项（素材 ${stats.material}，语录 ${stats.quote}，历史 ${stats.history}）`}
+              : `${offlineEdits.paused ? '离线队列已暂停' : '离线队列'}：待同步 ${stats.pending} 项，冲突 ${stats.conflict} 项，失败 ${stats.failed} 项（素材 ${stats.material}，语录 ${stats.quote}，历史 ${stats.history}）${stats.isolated ? `；另有 ${stats.isolated} 项属于其他登录或数据集，已隔离且不会自动同步` : ''}`}
           </span>
           {stats.pending ? (
             <NativeButton className="native-action-button" onClick={() => void offlineEdits.sync()} disabled={connection.busy || !connection.isOnline || offlineEdits.syncing}>

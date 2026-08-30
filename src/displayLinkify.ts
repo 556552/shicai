@@ -46,9 +46,19 @@ export function findDisplayLinks(text: string, options?: DisplayLinkifyOptions):
   const source = maxChars === text.length ? text : text.slice(0, maxChars)
   const matches: DisplayLinkMatch[] = []
   const starter = new RegExp(STARTER_PATTERN.source, STARTER_PATTERN.flags)
+  let mathScanOffset = 0
+  let insideMath = false
+  const isInsideMathAt = (index: number) => {
+    while (mathScanOffset < index) {
+      if (source[mathScanOffset] === '$' && source[mathScanOffset - 1] !== '\\') insideMath = !insideMath
+      mathScanOffset += 1
+    }
+    const previous = source[index - 1] ?? ''
+    return previous === '$' || previous === '\\' || insideMath
+  }
   let found = starter.exec(source)
   while (found && matches.length < maxMatches) {
-    const candidate = takeCandidate(source, found.index, found[0])
+    const candidate = takeCandidate(source, found.index, found[0], isInsideMathAt(found.index))
     if (candidate) {
       const href = resolveDisplayLinkHref(candidate)
       if (href) {
@@ -78,16 +88,16 @@ export function splitDisplayLinkSegments(text: string, options?: DisplayLinkifyO
   return segments
 }
 
-function takeCandidate(source: string, index: number, token: string): Omit<DisplayLinkMatch, 'href'> | null {
+function takeCandidate(source: string, index: number, token: string, insideMath: boolean): Omit<DisplayLinkMatch, 'href'> | null {
   if (token === '@') return takeEmailAround(source, index)
-  if (token[0] === '<') return takeAngleUrl(source, index)
+  if (token[0] === '<') return takeAngleUrl(source, index, insideMath)
   if (token.toLowerCase() === 'www.') return takeWww(source, index)
   if (token.toLowerCase() === 'mailto:') return takeMailto(source, index)
-  return takeHttpUrl(source, index, 'url')
+  return takeHttpUrl(source, index, 'url', insideMath)
 }
 
-function takeHttpUrl(source: string, start: number, kind: DisplayLinkKind): Omit<DisplayLinkMatch, 'href'> | null {
-  if (isInsideDisplayMath(source, start)) return null
+function takeHttpUrl(source: string, start: number, kind: DisplayLinkKind, insideMath: boolean): Omit<DisplayLinkMatch, 'href'> | null {
+  if (insideMath) return null
   let end = consumeUrlBody(source, start)
   end = trimTrailingPunctuation(source, start, end)
   if (end <= start) return null
@@ -95,16 +105,8 @@ function takeHttpUrl(source: string, start: number, kind: DisplayLinkKind): Omit
   return isAcceptableHttpText(text) ? { start, end, kind, text } : null
 }
 
-function isInsideDisplayMath(source: string, index: number) {
-  const previous = source[index - 1] ?? ''
-  if (previous === '$' || previous === '\\') return true
-  const before = source.slice(0, index)
-  const dollars = (before.match(/(?<!\\)\$/g) ?? []).length
-  return dollars % 2 === 1
-}
-
-function takeAngleUrl(source: string, start: number): Omit<DisplayLinkMatch, 'href'> | null {
-  const inner = takeHttpUrl(source, start + 1, 'angle')
+function takeAngleUrl(source: string, start: number, insideMath: boolean): Omit<DisplayLinkMatch, 'href'> | null {
+  const inner = takeHttpUrl(source, start + 1, 'angle', insideMath)
   if (!inner) return null
   return source[inner.end] === '>' ? { ...inner, kind: 'angle' } : inner
 }

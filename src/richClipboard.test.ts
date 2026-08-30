@@ -1,5 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { htmlToMarkdown, richClipboardResult } from './richClipboard'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { inlineClipboardMarkdownImages } from './clipboardMarkdownImages'
+import { htmlToMarkdown, richClipboardResult, truncateUtf8ToBytes } from './richClipboard'
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 describe('rich clipboard conversion', () => {
   it('recovers TeX annotations instead of flattening rendered fractions', () => {
@@ -114,5 +120,81 @@ describe('rich clipboard conversion', () => {
       mathCount: 0,
       htmlTooLarge: true,
     })
+  })
+
+  it('truncates rich HTML by UTF-8 bytes without splitting a multibyte character', () => {
+    const truncated = truncateUtf8ToBytes('你你你😀尾', 10)
+
+    expect(truncated).toBe('你你你')
+    expect(new Blob([truncated]).size).toBeLessThanOrEqual(10)
+  })
+
+  it('bounds remote image attempts and fetches duplicate URLs once', async () => {
+    const failedFetch = vi.fn(() => Promise.resolve(new Response(null, { status: 404 })))
+    const uniqueImages = Array.from({ length: 30 }, (_, index) => `![${index}](https://example.com/${index}.png)`).join('\n')
+
+    await inlineClipboardMarkdownImages(uniqueImages, failedFetch)
+    expect(failedFetch).toHaveBeenCalledTimes(12)
+
+    const duplicateFetch = vi.fn(() => Promise.resolve(new Response(null, { status: 404 })))
+    await inlineClipboardMarkdownImages([
+      '![a](https://example.com/shared.png)',
+      '![b](https://example.com/shared.png)',
+      '![c](https://example.com/shared.png)',
+    ].join('\n'), duplicateFetch)
+    expect(duplicateFetch).toHaveBeenCalledOnce()
+  })
+
+  it('stops remote image work at the shared time budget', async () => {
+    vi.useFakeTimers()
+    const stalledFetch = vi.fn((_input: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true })
+    }))
+    const images = Array.from({ length: 20 }, (_, index) => `![${index}](https://example.com/${index}.png)`).join('\n')
+
+    const result = inlineClipboardMarkdownImages(images, stalledFetch)
+    await vi.runAllTimersAsync()
+
+    await expect(result).resolves.toEqual({ text: images, inlined: 0 })
+    expect(stalledFetch).toHaveBeenCalledTimes(2)
+  })
+
+  it('cancels an image response before buffering bytes above the per-image limit', async () => {
+    const cancel = vi.fn()
+    const blob = vi.fn()
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(1024 * 1024))
+      },
+      cancel,
+    })
+    const response = {
+      ok: true,
+      headers: new Headers({ 'content-type': 'image/png' }),
+      body,
+      blob,
+    } as unknown as Response
+
+    await expect(inlineClipboardMarkdownImages(
+      '![large](https://example.com/large.png)',
+      () => Promise.resolve(response),
+    )).resolves.toEqual({ text: '![large](https://example.com/large.png)', inlined: 0 })
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(blob).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['non-success', 404, 'image/png'],
+    ['non-image', 200, 'text/plain'],
+  ])('cancels a %s response without consuming its stream', async (_label, status, contentType) => {
+    const cancel = vi.fn()
+    const body = new ReadableStream<Uint8Array>({ cancel })
+    const response = new Response(body, { status, headers: { 'content-type': contentType } })
+
+    await expect(inlineClipboardMarkdownImages(
+      '![remote](https://example.com/image.png)',
+      () => Promise.resolve(response),
+    )).resolves.toEqual({ text: '![remote](https://example.com/image.png)', inlined: 0 })
+    expect(cancel).toHaveBeenCalledOnce()
   })
 })

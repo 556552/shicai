@@ -10,6 +10,13 @@ export function chunk(values, size) {
   return batches
 }
 
+export async function loadAutoIncrementStep(conn) {
+  if (conn.driver !== 'mysql') return 1
+  const [rows] = await conn.query('SELECT @@auto_increment_increment AS value')
+  const value = Number(rows[0]?.value ?? 1)
+  return Number.isSafeInteger(value) && value > 0 ? value : 1
+}
+
 /**
  * 按主键批量写同一列。
  * @param entries [[id, value], ...]；重复 id 以最后一次出现为准，与逐条 UPDATE 的覆盖语义一致。

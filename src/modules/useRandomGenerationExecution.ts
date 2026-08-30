@@ -468,9 +468,10 @@ export function useRandomGenerationExecution({
 
   function formatGeneratedRows(rows: ResultDraftRow[], format: ExtendedOutputFormat, includeRowIndex: boolean, template: string) {
     if (format !== 'template') return formatResult(rows.map((row) => row.value), format, includeRowIndex, template)
+    const fieldSchemas = new Map((data?.groups ?? []).map((group) => [group.id, group.fieldSchema]))
     return rows.map((row, index) => {
       const item = row.selection.item
-      const fieldSchema = data?.groups.find((group) => group.id === item.groupId)?.fieldSchema
+      const fieldSchema = fieldSchemas.get(item.groupId)
       return renderMaterialFieldTemplate(template, item, fieldSchema, index)
     }).join('\n')
   }

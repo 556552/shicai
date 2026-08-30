@@ -68,15 +68,48 @@ describe('quote spotlight preferences', () => {
   it('keeps a server fallback quote when the selected group is empty', async () => {
     const fallback = { ...quotes[0], groupId: 9, value: '回退语录' }
     const result = await resolve({
-      enabledItems: [],
+      fixedItems: [],
       fixedQuoteId: null,
       groupId: 2,
       mode: 'random',
       pickQuote: () => Promise.resolve(fallback),
       recentIds: [],
+      selectableItems: [],
     })
     expect(result.quote?.id).toBe(1)
     expect(result.quote?.groupId).toBe(9)
     expect(result.fixedMissing).toBe(false)
+  })
+
+  it('keeps zero-weight enabled quotes fixed but excludes them from random selection', async () => {
+    const zeroWeight = { ...quotes[0], weight: 0 }
+    const fixed = await resolve({
+      fixedItems: [zeroWeight],
+      fixedQuoteId: zeroWeight.id,
+      groupId: 2,
+      mode: 'fixed',
+      pickQuote: () => Promise.reject(new Error('offline')),
+      recentIds: [],
+      selectableItems: [],
+    })
+    const random = nextWeightedQuote([zeroWeight], new Set(), () => 0)
+
+    expect(fixed.quote?.id).toBe(zeroWeight.id)
+    expect(fixed.fixedMissing).toBe(false)
+    expect(random).toBeNull()
+  })
+
+  it('does not clear an uncached fixed preference while the backend is unreachable', async () => {
+    const result = await resolve({
+      fixedItems: [],
+      fixedQuoteId: 999,
+      groupId: 2,
+      mode: 'fixed',
+      pickQuote: () => Promise.reject(new Error('offline')),
+      recentIds: [],
+      selectableItems: quotes,
+    })
+
+    expect(result).toEqual({ fixedMissing: false, quote: null })
   })
 })

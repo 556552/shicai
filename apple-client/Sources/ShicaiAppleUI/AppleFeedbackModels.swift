@@ -121,7 +121,7 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
     public var completedVerificationEvent: AppleFeedbackEvent? {
         guard let event = activeVerificationEvent,
               event.meta.bool("countsTowardRetention", default: true) else { return nil }
-        let horizonDays = event.meta.int("verificationHorizonDays") ?? 0
+        let horizonDays = event.meta.int("verificationHorizonDays")
         guard horizonDays > 0 else { return event }
         let scheduledDate = event.meta["scheduledFor"]?.stringValue.flatMap(feedbackDate)
             ?? adjustmentEvent.flatMap { adjustment in
@@ -369,9 +369,10 @@ enum AppleFeedbackEventFactory {
                 "watch": .bool(true),
             ]
             if let nextHorizon,
+               let actionDate = feedbackDate(action.occurredAt),
                let adjustmentDate = record.adjustmentEvent.flatMap({ feedbackDate($0.createdAt) }) {
                 let nextDate = max(
-                    action.occurredAt.addingTimeInterval(86_400),
+                    actionDate.addingTimeInterval(86_400),
                     adjustmentDate.addingTimeInterval(Double(nextHorizon) * 86_400)
                 )
                 meta["nextFollowUpAt"] = .string(isoDate(nextDate))

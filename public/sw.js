@@ -18,7 +18,7 @@ const CORE_ASSETS = [
 const INDEX_CACHE_PATH = scopePath('index.html')
 const API_PATHS = ['/api/', scopePath('api/')]
 const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
-const OFFLINE_DATABASE_VERSION = 4
+const OFFLINE_DATABASE_VERSION = 5
 const OFFLINE_SNAPSHOT_STORE = 'snapshots'
 const MAX_OFFLINE_SNAPSHOTS = Math.min(
   1000,
@@ -367,11 +367,13 @@ function openOfflineDatabase() {
         queue.createIndex('createdAt', 'createdAt')
         queue.createIndex('entityKey', 'entityKey')
         queue.createIndex('compactKey', 'compactKey')
+        queue.createIndex('scope', 'scope')
       } else {
         const queue = request.transaction?.objectStore('queue')
         if (queue && !queue.indexNames.contains('createdAt')) queue.createIndex('createdAt', 'createdAt')
         if (queue && !queue.indexNames.contains('entityKey')) queue.createIndex('entityKey', 'entityKey')
         if (queue && !queue.indexNames.contains('compactKey')) queue.createIndex('compactKey', 'compactKey')
+        if (queue && !queue.indexNames.contains('scope')) queue.createIndex('scope', 'scope')
       }
     }
     let settled = false

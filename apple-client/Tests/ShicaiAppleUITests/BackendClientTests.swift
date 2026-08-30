@@ -8,6 +8,7 @@ import XCTest
 final class BackendClientTests: XCTestCase {
     override func tearDown() {
         BackendURLProtocol.handler = nil
+        ConcurrentResourceURLProtocol.reset()
         super.tearDown()
     }
 
@@ -102,6 +103,46 @@ final class BackendClientTests: XCTestCase {
         XCTAssertEqual(refreshedRequestCount, 2)
     }
 
+    func testLateAuthenticationCannotRestoreSupersededEndpoint() async throws {
+        let oldAuthenticationStarted = expectation(description: "旧端点认证已开始")
+        let oldAuthenticationGate = DispatchSemaphore(value: 0)
+        defer { oldAuthenticationGate.signal() }
+        BackendURLProtocol.handler = { request in
+            if request.url?.lastPathComponent == "verify_access" {
+                if request.url?.host == "old.example.com" {
+                    oldAuthenticationStarted.fulfill()
+                    _ = oldAuthenticationGate.wait(timeout: .now() + 2)
+                    return .json(200, ["token": "old-token"])
+                }
+                return .json(200, ["token": "new-token"])
+            }
+            return .json(200, ["status": ["message": request.value(forHTTPHeaderField: "x-access-token") ?? ""]])
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BackendURLProtocol.self]
+        let client = BackendClient(
+            endpoint: BackendEndpoint(baseURL: URL(string: "https://old.example.com")!),
+            session: URLSession(configuration: configuration)
+        )
+
+        let oldAuthentication = Task { try await client.authenticate(password: "old-password") }
+        await fulfillment(of: [oldAuthenticationStarted], timeout: 1)
+        await client.configure(BackendEndpoint(baseURL: URL(string: "https://new.example.com")!))
+        try await client.authenticate(password: "new-password")
+        oldAuthenticationGate.signal()
+
+        do {
+            try await oldAuthentication.value
+            XCTFail("被替换端点的旧认证不应提交")
+        } catch is CancellationError {
+            // Expected: configure() invalidates an authentication suspended in URLSession.
+        }
+        let configuredHost = await client.configuredBaseURL()?.host
+        XCTAssertEqual(configuredHost, "new.example.com")
+        let result = try await client.call(.load_app_data)
+        XCTAssertEqual(result["status"]?["message"]?.stringValue, "new-token")
+    }
+
     func testAuthenticatedResourceRejectsCrossOriginURLBeforeSendingToken() async throws {
         let lock = NSLock()
         var resourceRequestCount = 0
@@ -123,6 +164,33 @@ final class BackendClientTests: XCTestCase {
         XCTAssertEqual(resourceRequestCount, 0)
     }
 
+    func testAuthenticatedResourcesHonorConfiguredConcurrencyLimit() async throws {
+        ConcurrentResourceURLProtocol.reset()
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ConcurrentResourceURLProtocol.self]
+        configuration.httpMaximumConnectionsPerHost = 20
+        let client = BackendClient(
+            endpoint: BackendEndpoint(baseURL: URL(string: "https://native.example.com")!),
+            session: URLSession(configuration: configuration),
+            maximumConcurrentResourceRequests: 3
+        )
+
+        let values = try await withThrowingTaskGroup(of: Data.self, returning: [Data].self) { group in
+            for index in 0..<12 {
+                group.addTask { try await client.resourceData(path: "/media/\(index).png") }
+            }
+            var result: [Data] = []
+            for try await value in group { result.append(value) }
+            return result
+        }
+
+        let metrics = ConcurrentResourceURLProtocol.metrics
+        XCTAssertEqual(values.count, 12)
+        XCTAssertEqual(metrics.requestCount, 12)
+        XCTAssertLessThanOrEqual(metrics.maximumActiveCount, 3)
+        XCTAssertEqual(metrics.activeCount, 0)
+    }
+
     private func makeClient() -> BackendClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [BackendURLProtocol.self]
@@ -130,6 +198,594 @@ final class BackendClientTests: XCTestCase {
             endpoint: BackendEndpoint(baseURL: URL(string: "https://native.example.com")!),
             session: URLSession(configuration: configuration)
         )
+    }
+}
+
+final class WorkspaceStoreConnectionTests: XCTestCase {
+    override func tearDown() {
+        BackendURLProtocol.handler = nil
+        super.tearDown()
+    }
+
+    @MainActor
+    func testNewestConnectionSnapshotWinsWhenRequestsFinishOutOfOrder() async {
+        let oldSnapshotStarted = expectation(description: "旧连接快照已开始")
+        let oldSnapshotGate = DispatchSemaphore(value: 0)
+        defer { oldSnapshotGate.signal() }
+        BackendURLProtocol.handler = { request in
+            switch request.url?.lastPathComponent {
+            case "load_app_data":
+                if request.url?.host == "old.example.com" {
+                    oldSnapshotStarted.fulfill()
+                    _ = oldSnapshotGate.wait(timeout: .now() + 2)
+                    return .json(200, ["status": ["message": "旧连接"], "settings": [:], "groups": []])
+                }
+                return .json(200, ["status": ["message": "新连接"], "settings": [:], "groups": []])
+            case "load_feedback_state":
+                return .json(200, ["settings": ["enabled": false]])
+            default:
+                return .json(404, ["error": "unexpected command"])
+            }
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BackendURLProtocol.self]
+        let client = BackendClient(session: URLSession(configuration: configuration))
+        let store = WorkspaceStore(client: client)
+
+        let oldConnection = Task {
+            await store.connect(baseURL: "https://old.example.com", password: "", remember: false)
+        }
+        await fulfillment(of: [oldSnapshotStarted], timeout: 1)
+        await store.connect(baseURL: "https://new.example.com", password: "", remember: false)
+        oldSnapshotGate.signal()
+        await oldConnection.value
+
+        let configuredHost = await client.configuredBaseURL()?.host
+        XCTAssertEqual(configuredHost, "new.example.com")
+        XCTAssertEqual(store.serviceDescription, "新连接")
+        XCTAssertTrue(store.errorMessage.isEmpty)
+    }
+
+    @MainActor
+    func testFeedbackExportRejectsOutOfRangePaginationIntegers() async {
+        BackendURLProtocol.handler = { request in
+            guard request.url?.lastPathComponent == "export_feedback_archive" else {
+                return .json(404, ["error": "unexpected command"])
+            }
+            return .json(200, [
+                "archive": ["events": []],
+                "cursor": 0,
+                "hasMore": false,
+                "snapshotMaxId": 1e100,
+                "totalEventCount": 0,
+            ])
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BackendURLProtocol.self]
+        let client = BackendClient(
+            endpoint: BackendEndpoint(baseURL: URL(string: "https://native.example.com")!),
+            session: URLSession(configuration: configuration)
+        )
+        let store = WorkspaceStore(client: client)
+
+        let archive = await store.exportFeedbackArchive()
+        XCTAssertNil(archive)
+        XCTAssertFalse(store.errorMessage.isEmpty)
+    }
+}
+
+final class WorkspaceStoreQuoteTests: XCTestCase {
+    override func tearDown() {
+        BackendURLProtocol.handler = nil
+        super.tearDown()
+    }
+
+    @MainActor
+    func testNewestSearchResponseWinsWhenRequestsFinishOutOfOrder() async {
+        let oldRequestStarted = expectation(description: "旧搜索请求已发出")
+        BackendURLProtocol.handler = { request in
+            let payload = Self.payload(request)
+            let searchTerm = payload["searchTerm"]?.stringValue ?? ""
+            if searchTerm == "旧" {
+                oldRequestStarted.fulfill()
+                Thread.sleep(forTimeInterval: 0.15)
+                return .json(200, Self.quotePage(items: [Self.quote(id: 1, value: "旧结果")]))
+            }
+            return .json(200, Self.quotePage(items: [Self.quote(id: 2, value: "新结果")]))
+        }
+        let store = makeQuoteStore()
+        store.quoteSearch = "旧"
+
+        let oldTask = Task { await store.loadQuotes(reset: true) }
+        await fulfillment(of: [oldRequestStarted], timeout: 1)
+        store.quoteSearch = "新"
+        let newTask = Task { await store.loadQuotes(reset: true) }
+        await newTask.value
+        await oldTask.value
+
+        XCTAssertEqual(store.snapshot.quoteItems.map(\.value), ["新结果"])
+        XCTAssertEqual(store.snapshot.quoteTotal, 1)
+        XCTAssertFalse(store.isLoadingQuotes)
+    }
+
+    @MainActor
+    func testNewestCandidateGroupWinsAndKeepsEnabledZeroWeightQuotes() async {
+        let firstRequestStarted = expectation(description: "第一个候选请求已发出")
+        BackendURLProtocol.handler = { request in
+            let groupID = Self.payload(request)["groupId"]?.intValue
+            if groupID == 1 {
+                firstRequestStarted.fulfill()
+                Thread.sleep(forTimeInterval: 0.15)
+                return .json(200, Self.quotePage(items: [Self.quote(id: 1, groupID: 1, value: "旧库候选")]))
+            }
+            return .json(200, Self.quotePage(items: [
+                Self.quote(id: 2, groupID: 2, value: "可用候选"),
+                Self.quote(id: 3, groupID: 2, value: "零权重候选", weight: 0),
+            ]))
+        }
+        let store = makeQuoteStore()
+
+        let firstTask = Task { await store.loadQuoteSpotlightCandidates(groupID: 1) }
+        await fulfillment(of: [firstRequestStarted], timeout: 1)
+        let secondTask = Task { await store.loadQuoteSpotlightCandidates(groupID: 2) }
+        await secondTask.value
+        await firstTask.value
+
+        XCTAssertEqual(store.quoteSpotlightCandidates.map(\.id), [2, 3])
+        XCTAssertFalse(store.isLoadingQuoteCandidates)
+    }
+
+    @MainActor
+    func testCandidateLoadingFollowsEveryCursorPage() async {
+        let lock = NSLock()
+        var cursors: [String?] = []
+        BackendURLProtocol.handler = { request in
+            let cursor = Self.payload(request)["cursor"]?.stringValue
+            lock.lock()
+            cursors.append(cursor)
+            lock.unlock()
+            if cursor == "candidate-cursor-1" {
+                return .json(200, Self.quotePage(
+                    items: [Self.quote(id: 2, value: "第二页零权重", weight: 0)],
+                    total: 2,
+                    offset: 1,
+                    hasMore: false
+                ))
+            }
+            return .json(200, Self.quotePage(
+                items: [Self.quote(id: 1, value: "第一页")],
+                total: 2,
+                offset: 0,
+                hasMore: true,
+                nextCursor: "candidate-cursor-1"
+            ))
+        }
+        let store = makeQuoteStore(itemCount: 2)
+
+        await store.loadQuoteSpotlightCandidates(groupID: 1)
+
+        XCTAssertEqual(cursors.compactMap { $0 }, ["candidate-cursor-1"])
+        XCTAssertEqual(cursors.count, 2)
+        XCTAssertEqual(store.quoteSpotlightCandidates.map(\.id), [1, 2])
+        XCTAssertTrue(store.errorMessage.isEmpty)
+    }
+
+    @MainActor
+    func testCandidateLoadingStopsWhenServerRepeatsCursor() async {
+        let lock = NSLock()
+        var requestCount = 0
+        BackendURLProtocol.handler = { _ in
+            lock.lock()
+            requestCount += 1
+            lock.unlock()
+            return .json(200, Self.quotePage(
+                items: [Self.quote(id: requestCount, value: "候选")],
+                total: 3,
+                offset: requestCount - 1,
+                hasMore: true,
+                nextCursor: "repeated-cursor"
+            ))
+        }
+        let store = makeQuoteStore(itemCount: 3)
+
+        await store.loadQuoteSpotlightCandidates(groupID: 1)
+
+        XCTAssertEqual(requestCount, 2)
+        XCTAssertTrue(store.quoteSpotlightCandidates.isEmpty)
+        XCTAssertTrue(store.errorMessage.contains("分页游标重复"))
+        XCTAssertFalse(store.isLoadingQuoteCandidates)
+    }
+
+    @MainActor
+    func testQuotePaginationUsesServerCursorAndAppendsWithoutDuplicates() async {
+        let lock = NSLock()
+        var payloads: [JSONValue] = []
+        BackendURLProtocol.handler = { request in
+            let payload = Self.payload(request)
+            lock.lock()
+            payloads.append(payload)
+            lock.unlock()
+            if payload["cursor"]?.stringValue == "quote-cursor-1" {
+                return .json(200, Self.quotePage(
+                    items: [Self.quote(id: 2, value: "第二条", revision: 4)],
+                    total: 2,
+                    offset: 1,
+                    hasMore: false
+                ))
+            }
+            return .json(200, Self.quotePage(
+                items: [Self.quote(id: 1, value: "第一条", revision: 3)],
+                total: 2,
+                offset: 0,
+                hasMore: true,
+                nextCursor: "quote-cursor-1"
+            ))
+        }
+        let store = makeQuoteStore(itemCount: 2)
+
+        await store.loadQuotes(reset: true)
+        let first = try! XCTUnwrap(store.snapshot.quoteItems.last)
+        await store.loadMoreQuotesIfNeeded(after: first)
+
+        let recordedPayloads = payloads
+        XCTAssertEqual(recordedPayloads.count, 2)
+        XCTAssertNil(recordedPayloads[0]["cursor"]?.stringValue)
+        XCTAssertEqual(recordedPayloads[1]["cursor"]?.stringValue, "quote-cursor-1")
+        XCTAssertEqual(recordedPayloads[1]["offset"]?.intValue, 1)
+        XCTAssertEqual(store.snapshot.quoteItems.map(\.id), [1, 2])
+        XCTAssertEqual(store.snapshot.quoteItems.map(\.revision), [3, 4])
+        XCTAssertFalse(store.snapshot.quoteHasMore)
+    }
+
+    @MainActor
+    func testQuotePaginationRejectsAStalledPage() async {
+        BackendURLProtocol.handler = { _ in
+            .json(200, Self.quotePage(items: [], total: 2, offset: 0, hasMore: true))
+        }
+        let store = makeQuoteStore(itemCount: 2)
+
+        await store.loadQuotes(reset: true)
+
+        XCTAssertTrue(store.snapshot.quoteItems.isEmpty)
+        XCTAssertFalse(store.snapshot.quoteHasMore)
+        XCTAssertTrue(store.errorMessage.contains("分页没有返回下一页数据"))
+        XCTAssertFalse(store.isLoadingQuotes)
+    }
+
+    @MainActor
+    func testQuotePaginationStopsRetryingAfterAStalledContinuation() async {
+        let lock = NSLock()
+        var requestCount = 0
+        BackendURLProtocol.handler = { _ in
+            lock.lock()
+            requestCount += 1
+            let currentRequest = requestCount
+            lock.unlock()
+            if currentRequest == 1 {
+                return .json(200, Self.quotePage(
+                    items: [Self.quote(id: 1, value: "第一页")],
+                    total: 2,
+                    hasMore: true,
+                    nextCursor: "quote-cursor-1"
+                ))
+            }
+            return .json(200, Self.quotePage(items: [], total: 2, offset: 1, hasMore: true))
+        }
+        let store = makeQuoteStore(itemCount: 2)
+
+        await store.loadQuotes(reset: true)
+        let lastQuote = try! XCTUnwrap(store.snapshot.quoteItems.last)
+        await store.loadMoreQuotesIfNeeded(after: lastQuote)
+        await store.loadMoreQuotesIfNeeded(after: lastQuote)
+
+        lock.lock()
+        let recordedRequestCount = requestCount
+        lock.unlock()
+        XCTAssertEqual(recordedRequestCount, 2)
+        XCTAssertFalse(store.snapshot.quoteHasMore)
+        XCTAssertTrue(store.errorMessage.contains("分页没有返回下一页数据"))
+        XCTAssertFalse(store.isLoadingMoreQuotes)
+    }
+
+    @MainActor
+    func testServerSearchResultsAreNotDiscardedByLocalPageFiltering() async {
+        BackendURLProtocol.handler = { _ in
+            .json(200, Self.quotePage(items: [Self.quote(id: 6, value: "服务端匹配结果")]))
+        }
+        let store = makeQuoteStore()
+        store.quoteSearch = "normalized-query"
+
+        await store.loadQuotes(reset: true)
+
+        XCTAssertEqual(store.filteredQuotes.map(\.id), [6])
+    }
+
+    @MainActor
+    func testQuotePageSendsServerFiltersAndPublishesGroupTags() async {
+        var receivedPayload: JSONValue?
+        BackendURLProtocol.handler = { request in
+            receivedPayload = Self.payload(request)
+            var page = Self.quotePage(items: [Self.quote(id: 7, value: "筛选结果")])
+            page["tags"] = ["产品", "设计"]
+            return .json(200, page)
+        }
+        let store = makeQuoteStore()
+        store.quoteSearch = "关键词"
+        store.quoteStatusFilter = "pinned"
+        store.quoteTagFilter = "产品"
+        store.quoteSortMode = "weight_desc"
+
+        await store.loadQuotes(reset: true)
+
+        XCTAssertEqual(receivedPayload?["searchTerm"]?.stringValue, "关键词")
+        XCTAssertEqual(receivedPayload?["statusFilter"]?.stringValue, "pinned")
+        XCTAssertEqual(receivedPayload?["tagFilter"]?.stringValue, "产品")
+        XCTAssertEqual(receivedPayload?["sortMode"]?.stringValue, "weight_desc")
+        XCTAssertEqual(store.quoteAvailableTags, ["产品", "设计"])
+    }
+
+    @MainActor
+    func testDeletingSelectedQuoteGroupSelectsAndLoadsRemainingGroup() async {
+        var loadedGroupID: Int?
+        BackendURLProtocol.handler = { request in
+            switch request.url?.lastPathComponent {
+            case "delete_quote_group":
+                return .json(200, [:])
+            case "load_app_resources":
+                return .json(200, Self.resourcesWithQuoteGroups([
+                    ["id": 2, "name": "保留库", "itemCount": 1],
+                ]))
+            case "load_quote_page":
+                loadedGroupID = Self.payload(request)["groupId"]?.intValue
+                return .json(200, Self.quotePage(items: [Self.quote(id: 22, groupID: 2, value: "保留内容")]))
+            default:
+                return .json(500, ["error": "unexpected command"])
+            }
+        }
+        let store = makeQuoteStore()
+        store.snapshot = WorkspaceSnapshot(.object([
+            "settings": .object(["quoteSpotlightVisibility": .string("hidden")]),
+            "quoteGroups": .array([
+                .object(["id": .number(1), "name": .string("待删除"), "itemCount": .number(1)]),
+                .object(["id": .number(2), "name": .string("保留库"), "itemCount": .number(1)]),
+            ]),
+        ]))
+        store.selectedQuoteGroupID = 1
+        let deletedGroup = store.snapshot.quoteGroups[0]
+
+        let succeeded = await store.deleteQuoteGroup(deletedGroup)
+
+        XCTAssertTrue(succeeded)
+        XCTAssertEqual(store.selectedQuoteGroupID, 2)
+        XCTAssertEqual(loadedGroupID, 2)
+        XCTAssertEqual(store.snapshot.quoteItems.map(\.id), [22])
+    }
+
+    @MainActor
+    func testJSONArchiveFollowsAllPagesAndPreservesMetadataWhileTextExportRemainsAvailable() async throws {
+        var commands: [String] = []
+        BackendURLProtocol.handler = { request in
+            let command = request.url?.lastPathComponent ?? ""
+            commands.append(command)
+            if command == "export_quote_group" {
+                return .json(200, ["content": "第一条\n第二条", "total": 2])
+            }
+            let cursor = Self.payload(request)["cursor"]?.stringValue
+            if cursor == "archive-cursor-1" {
+                return .json(200, Self.quotePage(
+                    items: [Self.quote(id: 2, value: "第二条", revision: 4, weight: 0)],
+                    total: 2,
+                    offset: 1
+                ))
+            }
+            var first = Self.quote(id: 1, value: "第一条", revision: 3, weight: 2.5)
+            first["tags"] = ["完整", "导出"]
+            first["pinned"] = true
+            return .json(200, Self.quotePage(
+                items: [first], total: 2, offset: 0, hasMore: true, nextCursor: "archive-cursor-1"
+            ))
+        }
+        let store = makeQuoteStore(itemCount: 2)
+        let group = try XCTUnwrap(store.snapshot.quoteGroups.first)
+
+        let text = await store.exportQuoteGroup(group)
+        let optionalArchiveData = await store.exportQuoteGroupArchive(group)
+        let archiveData = try XCTUnwrap(optionalArchiveData)
+        let archive = try JSONDecoder().decode(JSONValue.self, from: archiveData)
+        let archiveItems = try XCTUnwrap(archive["items"]?.arrayValue)
+        let firstArchivedQuote = try XCTUnwrap(archiveItems.first)
+        let lastArchivedQuote = try XCTUnwrap(archiveItems.last)
+
+        XCTAssertEqual(text, "第一条\n第二条")
+        XCTAssertTrue(commands.contains("export_quote_group"))
+        XCTAssertEqual(commands.filter { $0 == "load_quote_page" }.count, 2)
+        XCTAssertEqual(archive["format"]?.stringValue, "shicai.quote-library")
+        XCTAssertEqual(archive["version"]?.intValue, 1)
+        XCTAssertEqual(archiveItems.count, 2)
+        XCTAssertEqual(firstArchivedQuote["revision"]?.intValue, 3)
+        XCTAssertEqual(firstArchivedQuote["tags"]?.arrayValue?.compactMap(\.stringValue), ["完整", "导出"])
+        XCTAssertEqual(firstArchivedQuote["pinned"]?.boolValue, true)
+        XCTAssertEqual(lastArchivedQuote["weight"]?.doubleValue, 0)
+    }
+
+    @MainActor
+    func testFailedQuoteUpdateReturnsFalseAndSendsConflictMetadata() async {
+        let lock = NSLock()
+        var updatePayload: JSONValue?
+        BackendURLProtocol.handler = { request in
+            lock.lock()
+            updatePayload = Self.payload(request)
+            lock.unlock()
+            return .json(409, ["error": "语录已被其他设备修改", "requestId": "server-request"])
+        }
+        let store = makeQuoteStore(items: [Self.quote(id: 8, value: "原文", revision: 7)])
+        let quote = QuoteItem(Self.quote(id: 8, value: "原文", revision: 7))
+
+        let succeeded = await store.updateQuote(quote, value: "新文", enabled: true, pinned: false, weight: 2)
+
+        let payload = updatePayload
+        XCTAssertFalse(succeeded)
+        XCTAssertEqual(payload?["expectedRevision"]?.intValue, 7)
+        XCTAssertFalse(payload?["requestId"]?.stringValue?.isEmpty ?? true)
+        XCTAssertTrue(store.errorMessage.contains("语录已被其他设备修改"))
+    }
+
+    @MainActor
+    func testQuoteDeleteSendsConflictAndIdempotencyMetadata() async {
+        let lock = NSLock()
+        var deletePayload: JSONValue?
+        BackendURLProtocol.handler = { request in
+            lock.lock()
+            deletePayload = Self.payload(request)
+            lock.unlock()
+            return .json(200, ["data": ["quoteGroups": [] as [[String: Any]]]])
+        }
+        let store = makeQuoteStore(items: [Self.quote(id: 8, value: "待删除", revision: 7)])
+        let quote = QuoteItem(Self.quote(id: 8, value: "待删除", revision: 7))
+
+        let succeeded = await store.deleteQuote(quote)
+
+        lock.lock()
+        let payload = deletePayload
+        lock.unlock()
+        XCTAssertTrue(succeeded)
+        XCTAssertEqual(payload?["expectedRevision"]?.intValue, 7)
+        XCTAssertFalse(payload?["requestId"]?.stringValue?.isEmpty ?? true)
+    }
+
+    @MainActor
+    func testQuoteMutationResponseDoesNotReplaceTheSelectedMaterialGroup() async {
+        BackendURLProtocol.handler = { request in
+            if request.url?.lastPathComponent == "load_quote_page" {
+                return .json(200, Self.quotePage(items: [Self.quote(id: 8, value: "新文", revision: 8)]))
+            }
+            return .json(200, ["data": [
+                "settings": ["quoteSpotlightVisibility": "hidden"],
+                "groups": [["id": 1, "name": "旧素材库"]],
+                "activeGroupId": 1,
+                "quoteGroups": [["id": 1, "name": "测试语录库", "itemCount": 1]],
+            ]])
+        }
+        let store = makeQuoteStore(items: [Self.quote(id: 8, value: "原文", revision: 7)])
+        store.selectedGroupID = 2
+        let quote = QuoteItem(Self.quote(id: 8, value: "原文", revision: 7))
+
+        let succeeded = await store.updateQuote(quote, value: "新文", enabled: true, pinned: false, weight: 1)
+
+        XCTAssertTrue(succeeded)
+        XCTAssertEqual(store.selectedGroupID, 2)
+        XCTAssertEqual(store.snapshot.quoteGroups.first?.itemCount, 1)
+        XCTAssertEqual(store.snapshot.quoteItems.first?.value, "新文")
+    }
+
+    @MainActor
+    func testQuoteSettingSaveSendsOnlyTheChangedSetting() async {
+        var savedPayload: JSONValue?
+        BackendURLProtocol.handler = { request in
+            savedPayload = Self.payload(request)
+            return .json(200, ["message": "设置已保存"])
+        }
+        let store = makeQuoteStore()
+        store.snapshot.settings["unrelatedSetting"] = .string("保留")
+
+        await store.saveSetting(key: "quoteSpotlightVisibility", value: .string("compact"))
+
+        XCTAssertEqual(savedPayload?["partial"]?.boolValue, true)
+        XCTAssertEqual(savedPayload?["settings"]?.objectValue?.count, 1)
+        XCTAssertEqual(savedPayload?["settings"]?["quoteSpotlightVisibility"]?.stringValue, "compact")
+        XCTAssertEqual(store.snapshot.settings["unrelatedSetting"]?.stringValue, "保留")
+    }
+
+    @MainActor
+    func testRecordingClickUpdatesListAndSpotlightProjection() async {
+        BackendURLProtocol.handler = { _ in
+            .json(200, ["id": 5, "clickCount": 9, "lastClickedAt": "2026-08-30 12:00:00"])
+        }
+        let source = Self.quote(id: 5, value: "点击语录", clickCount: 8)
+        let store = makeQuoteStore(items: [source])
+        let quote = QuoteItem(source)
+        store.quoteSpotlight = quote
+
+        await store.recordQuoteClick(quote)
+
+        XCTAssertEqual(store.snapshot.quoteItems.first?.clickCount, 9)
+        XCTAssertEqual(store.snapshot.quoteItems.first?.lastClickedAt, "2026-08-30 12:00:00")
+        XCTAssertEqual(store.quoteSpotlight?.clickCount, 9)
+    }
+
+    @MainActor
+    private func makeQuoteStore(itemCount: Int = 1, items: [[String: Any]] = []) -> WorkspaceStore {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BackendURLProtocol.self]
+        let client = BackendClient(
+            endpoint: BackendEndpoint(baseURL: URL(string: "https://native.example.com")!),
+            session: URLSession(configuration: configuration)
+        )
+        let store = WorkspaceStore(client: client)
+        store.snapshot = WorkspaceSnapshot(.object([
+            "settings": .object(["quoteSpotlightVisibility": .string("hidden")]),
+            "quoteGroups": .array([
+                .object(["id": .number(1), "name": .string("测试语录库"), "itemCount": .number(Double(itemCount))]),
+            ]),
+            "quoteItems": Self.jsonValue(items),
+        ]))
+        store.selectedQuoteGroupID = 1
+        return store
+    }
+
+    private static func payload(_ request: URLRequest) -> JSONValue {
+        guard let data = request.httpBody else { return .emptyObject }
+        return (try? JSONDecoder().decode(JSONValue.self, from: data)) ?? .emptyObject
+    }
+
+    private static func quotePage(
+        items: [[String: Any]],
+        total: Int? = nil,
+        offset: Int = 0,
+        hasMore: Bool = false,
+        nextCursor: String? = nil
+    ) -> [String: Any] {
+        var result: [String: Any] = [
+            "items": items,
+            "total": total ?? items.count,
+            "offset": offset,
+            "hasMore": hasMore,
+        ]
+        if let nextCursor { result["nextCursor"] = nextCursor }
+        return result
+    }
+
+    private static func quote(
+        id: Int,
+        groupID: Int = 1,
+        value: String,
+        revision: Int = 1,
+        weight: Double = 1,
+        clickCount: Int = 0
+    ) -> [String: Any] {
+        [
+            "id": id, "revision": revision, "groupId": groupID, "value": value,
+            "tags": [], "enabled": true, "pinned": false, "weight": weight,
+            "clickCount": clickCount, "lastClickedAt": "",
+        ]
+    }
+
+    private static func jsonValue(_ value: Any) -> JSONValue {
+        let data = try! JSONSerialization.data(withJSONObject: value)
+        return try! JSONDecoder().decode(JSONValue.self, from: data)
+    }
+
+    private static func resourcesWithQuoteGroups(_ groups: [[String: Any]]) -> [String: Any] {
+        ["resources": [
+            "materials": [
+                "categories": [], "groups": [], "activeGroupId": NSNull(), "items": [],
+                "materialPage": ["total": 0, "hasMore": false],
+            ],
+            "history": ["history": [], "historyPage": ["total": 0, "hasMore": false]],
+            "settings": ["settings": ["quoteSpotlightVisibility": "hidden"], "presets": []],
+            "memory": ["memory": ["dueReviews": [], "upcomingReviews": [], "summary": ["dueCount": 0], "dayCounts": []]],
+            "quotes": ["quoteGroups": groups],
+        ]]
     }
 }
 
@@ -169,6 +825,51 @@ private final class BackendURLProtocol: URLProtocol {
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: result.data)
         client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}
+
+private final class ConcurrentResourceURLProtocol: URLProtocol {
+    private static let lock = NSLock()
+    private static var activeCount = 0
+    private static var maximumActiveCount = 0
+    private static var requestCount = 0
+
+    static var metrics: (activeCount: Int, maximumActiveCount: Int, requestCount: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (activeCount, maximumActiveCount, requestCount)
+    }
+
+    static func reset() {
+        lock.lock()
+        activeCount = 0
+        maximumActiveCount = 0
+        requestCount = 0
+        lock.unlock()
+    }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.lock.lock()
+        Self.activeCount += 1
+        Self.requestCount += 1
+        Self.maximumActiveCount = max(Self.maximumActiveCount, Self.activeCount)
+        Self.lock.unlock()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.04) {
+            let response = HTTPURLResponse(
+                url: self.request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil
+            )!
+            self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            self.client?.urlProtocol(self, didLoad: Data([1]))
+            Self.lock.lock()
+            Self.activeCount -= 1
+            Self.lock.unlock()
+            self.client?.urlProtocolDidFinishLoading(self)
+        }
     }
 
     override func stopLoading() {}

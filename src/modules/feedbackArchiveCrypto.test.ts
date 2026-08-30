@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  assertFeedbackArchiveFileSize,
+  assertFeedbackArchiveTextSize,
   decryptFeedbackArchive,
   encryptFeedbackArchive,
   feedbackArchiveChecksum,
@@ -21,6 +23,23 @@ describe('feedback archive protection', () => {
     await expect(feedbackArchiveChecksum({ events: [], version: 2 })).resolves.toMatch(/^[a-f0-9]{64}$/)
     expect(await feedbackArchiveChecksum({ version: 2, nested: { z: true, a: 1 }, events: [] }))
       .toBe(await feedbackArchiveChecksum({ events: [], nested: { a: 1, z: true }, version: 2 }))
+  })
+
+  it('rejects deeply nested or overpopulated canonical JSON without overflowing the stack', async () => {
+    let nested: unknown = 'leaf'
+    for (let depth = 0; depth < 20; depth += 1) nested = { nested }
+
+    await expect(feedbackArchiveChecksum(nested, 1024, { maxDepth: 8 }))
+      .rejects.toThrow('嵌套层级过深')
+    await expect(feedbackArchiveChecksum({ a: 1, b: 2, c: 3 }, 1024, { maxNodes: 3 }))
+      .rejects.toThrow('结构节点过多')
+  })
+
+  it('round-trips a payload large enough to require chunked Base64 conversion', async () => {
+    const plaintext = JSON.stringify({ value: '资料'.repeat(40_000) })
+    const encrypted = await encryptFeedbackArchive(plaintext, 'chunked-password')
+
+    await expect(decryptFeedbackArchive(encrypted, 'chunked-password')).resolves.toBe(plaintext)
   })
 
   it('decrypts the shared Web and Apple compatibility fixture', async () => {
@@ -57,5 +76,21 @@ describe('feedback archive protection', () => {
     expect(isFeedbackArchivePasswordValid('🔐🔐')).toBe(true)
     expect(isFeedbackArchivePasswordValid('密码')).toBe(false)
     expect(isFeedbackArchivePasswordValid('12345678')).toBe(true)
+  })
+
+  it('rejects oversized archive files before the browser reads their text', () => {
+    expect(() => assertFeedbackArchiveFileSize({ size: 1025 }, 1024)).toThrow('不能超过 1024 字节')
+    expect(() => assertFeedbackArchiveFileSize({ size: 1024 }, 1024)).not.toThrow()
+  })
+
+  it('bounds direct archive text, encryption, and decrypted plaintext APIs', async () => {
+    expect(() => assertFeedbackArchiveTextSize('你你', 5)).toThrow('不能超过 5 字节')
+    await expect(encryptFeedbackArchive('oversized', '12345678', 4)).rejects.toThrow('不能超过 4 字节')
+
+    const encrypted = await encryptFeedbackArchive('12345', '12345678', 5)
+    await expect(decryptFeedbackArchive(encrypted, '12345678', 1024, 4))
+      .rejects.toThrow('解密内容不能超过 4 字节')
+    await expect(decryptFeedbackArchive('{"value":"too large"}', undefined, 4))
+      .rejects.toThrow('不能超过 4 字节')
   })
 })

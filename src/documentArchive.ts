@@ -1,4 +1,5 @@
 import { strFromU8, unzip, type Unzipped, type UnzipFileInfo } from 'fflate'
+import { configuredReaderLimit } from './configuredReaderLimit'
 
 export type ParsedDocxDocument = {
   content: string
@@ -10,8 +11,18 @@ export type ParsedDocxDocument = {
   modified: string
 }
 
+const DEFAULT_MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
+const DEFAULT_MAX_ARCHIVE_ENTRIES = 10_000
 const DEFAULT_MAX_EXPANDED_BYTES = 64 * 1024 * 1024
-const MAX_EXPANDED_BYTES = configuredPositiveInteger(
+export const DOCUMENT_ARCHIVE_MAX_BYTES = configuredReaderLimit(
+  import.meta.env.VITE_DOCUMENT_READER_MAX_ARCHIVE_BYTES,
+  DEFAULT_MAX_ARCHIVE_BYTES,
+)
+export const DOCUMENT_ARCHIVE_MAX_ENTRIES = configuredReaderLimit(
+  import.meta.env.VITE_DOCUMENT_READER_MAX_ARCHIVE_ENTRIES,
+  DEFAULT_MAX_ARCHIVE_ENTRIES,
+)
+const MAX_EXPANDED_BYTES = configuredReaderLimit(
   import.meta.env.VITE_DOCUMENT_READER_MAX_EXPANDED_BYTES,
   DEFAULT_MAX_EXPANDED_BYTES,
 )
@@ -19,6 +30,7 @@ const ARCHIVE_TEXT_FILE_PATTERN = /\.(?:xml|rels|opf|ncx|xhtml|html|htm)$/i
 const archivePathIndexes = new WeakMap<object, Map<string, string>>()
 
 export async function parseDocxArchive(data: Uint8Array, fileName: string): Promise<ParsedDocxDocument> {
+  if (data.byteLength > DOCUMENT_ARCHIVE_MAX_BYTES) throw new Error('DOCX 压缩文件过大，请拆分后导入')
   const archive = await unzipTextArchive(data)
   const documentXml = archiveText(archive, 'word/document.xml')
   if (!documentXml) throw new Error('DOCX 缺少正文内容')
@@ -38,23 +50,40 @@ export async function parseDocxArchive(data: Uint8Array, fileName: string): Prom
   }
 }
 
-export function unzipTextArchive(data: Uint8Array) {
+export function unzipTextArchive(
+  data: Uint8Array,
+  maxExpandedBytes = MAX_EXPANDED_BYTES,
+  maxArchiveBytes = DOCUMENT_ARCHIVE_MAX_BYTES,
+  maxEntries = DOCUMENT_ARCHIVE_MAX_ENTRIES,
+) {
+  if (data.byteLength > maxArchiveBytes) {
+    return Promise.reject(new Error(`文档压缩文件超过 ${formatBytes(maxArchiveBytes)}，请拆分后导入`))
+  }
   let expandedBytes = 0
+  let entries = 0
   let exceeded = false
+  let tooManyEntries = false
   return new Promise<Unzipped>((resolve, reject) => {
     unzip(data, {
       filter: (file: UnzipFileInfo) => {
+        entries += 1
+        if (entries > maxEntries) {
+          tooManyEntries = true
+          return false
+        }
         if (!ARCHIVE_TEXT_FILE_PATTERN.test(file.name)) return false
         expandedBytes += Math.max(0, file.originalSize)
-        if (expandedBytes > MAX_EXPANDED_BYTES) {
+        if (expandedBytes > maxExpandedBytes) {
           exceeded = true
           return false
         }
         return true
       },
     }, (error, archive) => {
-      if (exceeded) {
-        reject(new Error(`文档解压后的文本内容超过 ${formatBytes(MAX_EXPANDED_BYTES)}，请拆分后导入`))
+      if (tooManyEntries) {
+        reject(new Error(`文档压缩包条目超过 ${maxEntries} 个，请拆分后导入`))
+      } else if (exceeded) {
+        reject(new Error(`文档解压后的文本内容超过 ${formatBytes(maxExpandedBytes)}，请拆分后导入`))
       } else if (error) {
         reject(new Error('文档压缩包无法读取', { cause: error }))
       } else {
@@ -105,14 +134,22 @@ export function xmlAttribute(tag: string, name: string) {
 export function decodeMarkupText(value: string) {
   return `${value ?? ''}`
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&#x([0-9a-f]+);/gi, (_match: string, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_match: string, decimal: string) => String.fromCodePoint(Number.parseInt(decimal, 10)))
+    .replace(/&#x([0-9a-f]+);/gi, (_match: string, hex: string) => numericEntityText(hex, 16))
+    .replace(/&#(\d+);/g, (_match: string, decimal: string) => numericEntityText(decimal, 10))
     .replace(/&nbsp;/gi, ' ')
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
     .replace(/&apos;/gi, "'")
     .replace(/&amp;/gi, '&')
+}
+
+function numericEntityText(value: string, radix: number) {
+  const codePoint = Number.parseInt(value, radix)
+  if (!Number.isSafeInteger(codePoint) || codePoint < 0 || codePoint > 0x10FFFF || (codePoint >= 0xD800 && codePoint <= 0xDFFF)) {
+    return '\uFFFD'
+  }
+  return String.fromCodePoint(codePoint)
 }
 
 export function resolveArchivePath(base: string, href: string) {
@@ -262,11 +299,6 @@ function normalizeArchiveText(content: string) {
     .replace(/\u00a0/g, ' ')
     .replace(/[ \t]+\n/g, '\n')
     .trim()
-}
-
-function configuredPositiveInteger(value: unknown, fallback: number) {
-  const parsed = Number(value)
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback
 }
 
 function formatBytes(value: number) {

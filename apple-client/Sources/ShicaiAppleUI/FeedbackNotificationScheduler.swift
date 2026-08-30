@@ -18,11 +18,23 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
     public static let shared = FeedbackNotificationScheduler()
     static let categoryIdentifier = "shicai.feedback-verification-actions"
 
-    private let center = UNUserNotificationCenter.current()
+    private let center: any NotificationSchedulingCenter
+    private let synchronization: NotificationSynchronizationCoordinator
     private let reminderIdentifier = "shicai.feedback-verification"
     private let snoozeIdentifier = "shicai.feedback-verification-snooze"
 
-    private init() {}
+    private init() {
+        center = SystemNotificationSchedulingCenter(UNUserNotificationCenter.current())
+        synchronization = NotificationSynchronizationCoordinator()
+    }
+
+    init(
+        center: any NotificationSchedulingCenter,
+        synchronization: NotificationSynchronizationCoordinator = NotificationSynchronizationCoordinator()
+    ) {
+        self.center = center
+        self.synchronization = synchronization
+    }
 
     static var notificationCategory: UNNotificationCategory {
         UNNotificationCategory(
@@ -48,13 +60,22 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
     }
 
     public func synchronize(_ state: AppleFeedbackState, now: Date = Date()) async -> Date? {
+        guard let generation = await synchronization.acquire() else { return nil }
+        let lease = await synchronize(state, now: now, generation: generation)
+        await synchronization.release()
+        return lease
+    }
+
+    private func synchronize(_ state: AppleFeedbackState, now: Date, generation: UInt64) async -> Date? {
+        guard await isCurrent(generation) else { return nil }
         guard state.settings.enabled, state.settings.adaptiveInterventionsEnabled, state.settings.trainingReminders else {
-            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+            await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
             return nil
         }
-        let authorization = await center.notificationSettings().authorizationStatus
-        guard [.authorized, .provisional, .ephemeral].contains(authorization) else {
-            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier])
+        let authorization = await center.authorizationStatus()
+        guard await isCurrent(generation) else { return nil }
+        guard notificationAuthorizationAllowsScheduling(authorization) else {
+            await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
             return nil
         }
         let candidates = state.records.compactMap { record -> (AppleFeedbackRecord, Date)? in
@@ -63,11 +84,13 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
             return (record, date)
         }.sorted { $0.1 < $1.1 }
         guard let (record, dueAt) = candidates.first else {
-            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+            guard await isCurrent(generation) else { return nil }
+            await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
             return nil
         }
         guard Self.adaptiveReminderAllowed(state, record: record, decisionDate: max(dueAt, now)) else {
-            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+            guard await isCurrent(generation) else { return nil }
+            await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
             return nil
         }
         let scheduled = quietAdjustedDate(
@@ -82,12 +105,18 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
             quietHoursEnd: state.settings.quietHoursEnd
         )
         do {
-            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier])
+            guard await isCurrent(generation) else { return nil }
+            await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+            guard await isCurrent(generation) else { return nil }
             try await center.add(UNNotificationRequest(
                 identifier: reminderIdentifier,
                 content: content,
                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, scheduled.timeIntervalSince(now)), repeats: false)
             ))
+            guard await isCurrent(generation) else {
+                await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+                return nil
+            }
             // The paired Watch delays its independent fallback while this phone-owned reminder lease is active.
             return scheduled.addingTimeInterval(6 * 60 * 60)
         } catch {
@@ -164,12 +193,10 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
                 startHour: response.notification.request.content.userInfo["quietHoursStart"] as? Int ?? 22,
                 endHour: response.notification.request.content.userInfo["quietHoursEnd"] as? Int ?? 8
             )
-            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
-            center.add(UNNotificationRequest(
-                identifier: snoozeIdentifier,
-                content: content,
-                trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(60, target.timeIntervalSinceNow), repeats: false)
-            )) { _ in completionHandler() }
+            Task {
+                await scheduleSnooze(content: content, target: target)
+                completionHandler()
+            }
             return
         }
         if response.actionIdentifier == "open-feedback"
@@ -177,6 +204,40 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
             NotificationCenter.default.post(name: .shicaiOpenFeedback, object: loopID)
         }
         completionHandler()
+    }
+
+    private func scheduleSnooze(content: UNMutableNotificationContent, target: Date) async {
+        guard let generation = await synchronization.acquire() else { return }
+        await scheduleSnooze(content: content, target: target, generation: generation)
+        await synchronization.release()
+    }
+
+    private func scheduleSnooze(
+        content: UNMutableNotificationContent,
+        target: Date,
+        generation: UInt64
+    ) async {
+        guard await isCurrent(generation) else { return }
+        await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+        guard await isCurrent(generation) else { return }
+        do {
+            try await center.add(UNNotificationRequest(
+                identifier: snoozeIdentifier,
+                content: content,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(60, target.timeIntervalSinceNow), repeats: false)
+            ))
+            guard await isCurrent(generation) else {
+                await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+                return
+            }
+        } catch {
+            // 稍后提醒失败时仍需完成系统通知回调，后续状态同步会再次尝试。
+        }
+    }
+
+    private func isCurrent(_ generation: UInt64) async -> Bool {
+        guard !Task.isCancelled else { return false }
+        return await synchronization.isCurrent(generation)
     }
 
     private func notificationContent(

@@ -11,6 +11,7 @@ const TAG_UPDATE_BATCH_SIZE = 200
 const AUTO_TAG_SCAN_BATCH_SIZE = 500
 
 async function updateTaggedItemsBatch(conn, assignments) {
+  const updatedAssignments = []
   for (const targetType of ['material', 'quote']) {
     const table = targetType === 'quote' ? 'quote_items' : 'material_items'
     const targetAssignments = assignments.filter((item) => item.targetType === targetType)
@@ -19,16 +20,32 @@ async function updateTaggedItemsBatch(conn, assignments) {
       const caseSql = batch.map(() => 'WHEN ? THEN ?').join(' ')
       const caseParams = batch.flatMap((item) => [item.itemId, JSON.stringify(item.tags)])
       const ids = batch.map((item) => item.itemId)
+      const revisionConditions = batch.map(() => '(id = ? AND revision = ?)').join(' OR ')
       // 中文注释：CASE 批量更新同时适用 MySQL/SQLite，并保留每条素材的独立标签结果与 revision 语义。
       await conn.execute(
         `UPDATE ${table}
          SET tags_json = CASE id ${caseSql} ELSE tags_json END,
              revision = revision + 1
-         WHERE id IN (${ids.map(() => '?').join(', ')})`,
-        [...caseParams, ...ids],
+         WHERE ${revisionConditions}`,
+        [...caseParams, ...batch.flatMap((item) => [item.itemId, item.revision])],
       )
+      // 中文注释：锁定回读使用当前读，排除扫描与写入之间已被其他请求更新的行，标签索引只同步实际成功项。
+      const [rows] = await conn.query(
+        `SELECT id, revision, tags_json FROM ${table}
+         WHERE id IN (${ids.map(() => '?').join(', ')}) FOR UPDATE`,
+        ids,
+      )
+      const assignmentById = new Map(batch.map((item) => [item.itemId, item]))
+      for (const row of rows) {
+        const assignment = assignmentById.get(Number(row.id))
+        if (!assignment) continue
+        if (Number(row.revision) !== Number(assignment.revision) + 1) continue
+        if (`${row.tags_json ?? ''}` !== JSON.stringify(assignment.tags)) continue
+        updatedAssignments.push(assignment)
+      }
     }
   }
+  return updatedAssignments
 }
 
 export function createTagsRepository(ctx) {
@@ -362,11 +379,18 @@ export function createTagsRepository(ctx) {
     const assignments = affectedItems.map((item) => ({
       targetType: item.targetType,
       itemId: item.itemId,
+      revision: item.revision,
       tags: transformTags(item.tags),
     }))
-    await updateTaggedItemsBatch(conn, assignments)
-    await syncItemTagsBatch(conn, assignments)
-    return assignments.length
+    const updatedAssignments = await updateTaggedItemsBatch(conn, assignments)
+    if (updatedAssignments.length !== assignments.length) {
+      const error = new Error('标签关联内容已在其他设备更新，请重试')
+      error.statusCode = 409
+      error.code = 'REVISION_CONFLICT'
+      throw error
+    }
+    await syncItemTagsBatch(conn, updatedAssignments)
+    return updatedAssignments.length
   }
 }
 
@@ -442,7 +466,7 @@ async function applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTags
     {
       targetType: 'material',
       sql: `
-        SELECT i.id, i.title, i.value, i.tags_json
+        SELECT i.id, i.revision, i.title, i.value, i.tags_json
         FROM material_items i
         INNER JOIN material_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
         WHERE i.deleted_at IS NULL AND i.id > ?
@@ -453,7 +477,7 @@ async function applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTags
     {
       targetType: 'quote',
       sql: `
-        SELECT i.id, NULL AS title, i.value, i.tags_json
+        SELECT i.id, i.revision, NULL AS title, i.value, i.tags_json
         FROM quote_items i
         INNER JOIN quote_groups g ON g.id = i.group_id AND g.deleted_at IS NULL
         WHERE i.deleted_at IS NULL AND i.id > ?
@@ -488,13 +512,19 @@ async function applyAutoTagRulesToItems(conn, rules, normalizeTags, syncItemTags
         if (!tagsToAdd.length) continue
         const nextTags = normalizeTags([...currentTags, ...tagsToAdd])
         if (sameTags(currentTags, nextTags)) continue
-        assignments.push({ targetType: target.targetType, itemId: Number(row.id), tags: nextTags })
-        changedItemCount += 1
-        addedTagCount += nextTags.length - currentTags.length
+        assignments.push({
+          targetType: target.targetType,
+          itemId: Number(row.id),
+          revision: Math.max(1, Number(row.revision) || 1),
+          tags: nextTags,
+          addedTagCount: nextTags.length - currentTags.length,
+        })
       }
       if (assignments.length) {
-        await updateTaggedItemsBatch(conn, assignments)
-        await syncItemTagsBatch(conn, assignments)
+        const updatedAssignments = await updateTaggedItemsBatch(conn, assignments)
+        await syncItemTagsBatch(conn, updatedAssignments)
+        changedItemCount += updatedAssignments.length
+        addedTagCount += updatedAssignments.reduce((total, item) => total + item.addedTagCount, 0)
       }
       if (rows.length < AUTO_TAG_SCAN_BATCH_SIZE) break
     }
@@ -682,7 +712,8 @@ async function loadAffectedTagItems(conn, tagNames, normalizeTags) {
   if (!tags.length) return []
   const placeholders = tags.map(() => '?').join(',')
   const [rows] = await conn.query(
-    `SELECT all_it.target_type, all_it.item_id, all_t.name
+    `SELECT all_it.target_type, all_it.item_id, all_t.name,
+       MAX(COALESCE(mi.revision, qi.revision)) AS revision
      FROM item_tags matched_it
      INNER JOIN tags matched_t ON matched_t.id = matched_it.tag_id AND matched_t.name IN (${placeholders})
      INNER JOIN item_tags all_it ON all_it.target_type = matched_it.target_type AND all_it.item_id = matched_it.item_id
@@ -702,6 +733,7 @@ async function loadAffectedTagItems(conn, tagNames, normalizeTags) {
     const key = `${row.target_type}:${row.item_id}`
     const item = byItem.get(key) ?? {
       itemId: Number(row.item_id),
+      revision: Math.max(1, Number(row.revision) || 1),
       tags: [],
       targetType: row.target_type,
     }

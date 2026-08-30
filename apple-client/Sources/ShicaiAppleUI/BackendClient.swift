@@ -30,19 +30,54 @@ public enum BackendClientError: LocalizedError {
     }
 }
 
+private actor ResourceRequestGate {
+    private let limit: Int
+    private var activeCount = 0
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    init(limit: Int) {
+        self.limit = max(1, limit)
+    }
+
+    func acquire() async {
+        if activeCount < limit {
+            activeCount += 1
+            return
+        }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func release() {
+        if waiters.isEmpty {
+            activeCount = max(0, activeCount - 1)
+        } else {
+            // 中文注释：直接把当前名额交给队首等待者，保持稳定上限与先进先出顺序。
+            waiters.removeFirst().resume()
+        }
+    }
+}
+
 public actor BackendClient {
     private var endpoint: BackendEndpoint?
     private var accessPassword = ""
+    private var configurationRevision: UInt64 = 0
     private let session: URLSession
+    private let resourceRequestGate: ResourceRequestGate
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
-    public init(endpoint: BackendEndpoint? = nil, session: URLSession = .shared) {
+    public init(
+        endpoint: BackendEndpoint? = nil,
+        session: URLSession = .shared,
+        maximumConcurrentResourceRequests: Int = 4
+    ) {
         self.endpoint = endpoint
         self.session = session
+        resourceRequestGate = ResourceRequestGate(limit: maximumConcurrentResourceRequests)
     }
 
     public func configure(_ endpoint: BackendEndpoint) {
+        configurationRevision &+= 1
         if self.endpoint?.baseURL != endpoint.baseURL { accessPassword = "" }
         self.endpoint = endpoint
     }
@@ -53,9 +88,14 @@ public actor BackendClient {
 
     public func authenticate(password: String) async throws {
         guard let endpoint else { throw BackendClientError.unconfigured }
+        let revision = configurationRevision
         let value = try await request(.verify_access, payload: .object(["password": .string(password)]), endpoint: endpoint)
         guard let token = value["token"]?.stringValue, !token.isEmpty else {
             throw BackendClientError.invalidResponse
+        }
+        // Actor methods are reentrant across URLSession awaits; an older login must not restore a replaced endpoint.
+        guard configurationRevision == revision, self.endpoint?.baseURL == endpoint.baseURL else {
+            throw CancellationError()
         }
         accessPassword = password
         self.endpoint = BackendEndpoint(baseURL: endpoint.baseURL, accessToken: token)
@@ -100,8 +140,17 @@ public actor BackendClient {
     }
 
     public func resourceData(path: String) async throws -> Data {
-        try await withAuthenticationRefresh { endpoint in
-            try await self.resourceData(path: path, endpoint: endpoint)
+        await resourceRequestGate.acquire()
+        do {
+            try Task.checkCancellation()
+            let data = try await withAuthenticationRefresh { endpoint in
+                try await self.resourceData(path: path, endpoint: endpoint)
+            }
+            await resourceRequestGate.release()
+            return data
+        } catch {
+            await resourceRequestGate.release()
+            throw error
         }
     }
 

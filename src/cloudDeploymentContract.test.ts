@@ -14,6 +14,8 @@ import scheduledBackupScript from '../scripts/cloud-scheduled-backup.sh?raw'
 import rollbackScript from '../scripts/cloud-rollback.sh?raw'
 import dockerfile from '../Dockerfile?raw'
 import preflightScript from '../scripts/cloud-deploy-preflight.sh?raw'
+import restoreDrillScript from '../scripts/cloud-restore-drill.sh?raw'
+import verifyBackupScript from '../scripts/cloud-verify-backup.sh?raw'
 
 describe('cloud deployment contract', () => {
   it('keeps the Caddy site address versioned and injected by Compose', () => {
@@ -22,13 +24,13 @@ describe('cloud deployment contract', () => {
   })
 
   it('compiles the release on the maintainer machine before any image build', () => {
-    expect(deployScript).toContain('DEPLOY_PREFLIGHT="${DEPLOY_PREFLIGHT:-1}"')
-    expect(deployScript).toContain('DEPLOY_PREFLIGHT_COMMAND="${DEPLOY_PREFLIGHT_COMMAND:-npm run build}"')
-    expect(deployScript).toContain('DEPLOY_PREFLIGHT_SKIP_REASON="${DEPLOY_PREFLIGHT_SKIP_REASON:-}"')
-    expect(deployScript).toContain('跳过部署前编译验证必须同时设置 DEPLOY_PREFLIGHT_SKIP_REASON')
+    expect(deployScript).not.toContain('DEPLOY_PREFLIGHT=')
+    expect(deployScript).not.toContain('DEPLOY_PREFLIGHT_COMMAND')
+    expect(deployScript).not.toContain('DEPLOY_PREFLIGHT_SKIP_REASON')
     expect(deployScript).toContain('cloud-deploy-preflight.sh')
     expect(deployScript).toContain('开始部署前编译验证，避免镜像构建阶段才发现门禁失败')
-    expect(preflightScript).toContain('DEPLOY_PREFLIGHT_COMMAND="${DEPLOY_PREFLIGHT_COMMAND:-npm run build}"')
+    expect(preflightScript).not.toContain('DEPLOY_PREFLIGHT_COMMAND')
+    expect(preflightScript).toContain('npm run build')
     expect(preflightScript).toContain('部署前编译验证需要本机 Node.js')
     expect(deployScript.indexOf('cloud-deploy-preflight.sh')).toBeLessThan(deployScript.indexOf('docker build "${LOCAL_DOCKER_BUILD_ARGS[@]}"'))
     expect(deployScript.indexOf('cloud-deploy-preflight.sh')).toBeLessThan(deployScript.indexOf('创建 staging'))
@@ -58,6 +60,31 @@ describe('cloud deployment contract', () => {
     expect(backupCronScript).toContain('BACKUP_INTERVAL_DAYS=$(quote "${BACKUP_INTERVAL_DAYS}")')
     expect(backupCronScript).toContain('bash scripts/cloud-scheduled-backup.sh')
     expect(backupCronScript).toContain("grep -vF 'scripts/cloud-full-backup.sh'")
+    expect(backupCronScript).toContain('DB_NAME=$(quote "${DB_NAME}") RESTORE_DRILL_DB=$(quote "${RESTORE_DRILL_DB}")')
+  })
+
+  it('binds restore drills and checksum verification to the intended database and archive', () => {
+    expect(restoreDrillScript).toContain('production_db_name="${DB_NAME:-}"')
+    expect(restoreDrillScript).toContain('演练库 ${RESTORE_DRILL_DB} 与生产库或 MySQL 系统库冲突')
+    expect(restoreDrillScript).toContain('docker run -d --rm')
+    expect(restoreDrillScript).toContain('--network none')
+    expect(restoreDrillScript).toContain('docker exec -i "${DRILL_CONTAINER}"')
+    expect(restoreDrillScript).toContain('docker rm -f "${DRILL_CONTAINER}"')
+    expect(restoreDrillScript).not.toContain('DB_CONTAINER')
+    expect(restoreDrillScript).not.toContain('compose ps -q db')
+    expect(restoreDrillScript.indexOf('normalized_production_db')).toBeLessThan(restoreDrillScript.indexOf('docker run -d --rm'))
+    expect(restoreDrillScript).toContain('"${SCRIPT_DIR}/cloud-restore-precheck.sh" "${ARCHIVE_PATH}" "${EXTRACTED_DIR}"')
+    expect(restoreDrillScript).not.toContain('tar -xzf')
+    expect(backupScript).toContain('"$(basename "${ARCHIVE_PATH}")" > "${STAGED_CHECKSUM_PATH}"')
+    expect(backupScript).toContain('mv -f "${STAGED_ARCHIVE_PATH}" "${ARCHIVE_PATH}"')
+    expect(verifyBackupScript).toContain('cp "${ARCHIVE_PATH}" "${VERIFIED_ARCHIVE_PATH}"')
+    expect(verifyBackupScript).toContain('actual_sha256="$(sha256_digest "${VERIFIED_ARCHIVE_PATH}")"')
+    expect(verifyBackupScript).toContain('备份缺少 SHA256 校验文件')
+    expect(verifyBackupScript).toContain('ALLOW_UNVERIFIED_BACKUP=1')
+    expect(verifyBackupScript).toContain('inspect-cloud-backup.mjs')
+    expect(verifyBackupScript.indexOf('actual_sha256=')).toBeLessThan(verifyBackupScript.indexOf('inspect-cloud-backup.mjs'))
+    expect(verifyBackupScript).not.toContain('tar -xzf')
+    expect(verifyBackupScript).not.toContain('sha256sum -c')
   })
 
   it('keeps optional container memory limits off the default compose file', () => {
@@ -113,6 +140,16 @@ describe('cloud deployment contract', () => {
     expect(composeFile).toContain('APP_RELEASE_SHA: ${APP_RELEASE_SHA:-}')
   })
 
+  it('retains only release-referenced rollback directories and immutable images', () => {
+    expect(deployScript).toContain('remember_release_image "${APP_DIR}/.release.env"')
+    expect(deployScript).toContain("-name 'app.prev-*' -printf '%T@ %p\\n'")
+    expect(deployScript).toContain('rm -rf -- "${STAGING_DIR}"')
+    expect(deployScript).toContain("-name 'deploy-*'")
+    expect(deployScript).toContain('-mmin "+${STAGING_RETENTION_MINUTES}"')
+    expect(deployScript).toContain('^${APP_REPOSITORY}:(sha-|rollback-)')
+    expect(deployScript).toContain('if (( index < RELEASE_KEEP ))')
+  })
+
   it('keeps a manual rollback path with preflight and automatic undo', () => {
     expect(rollbackScript).toContain('ROLLBACK_RELEASE="${ROLLBACK_RELEASE:-}"')
     expect(rollbackScript).toContain("docker image inspect")
@@ -144,5 +181,56 @@ describe('cloud deployment contract', () => {
     expect(composeFile).toContain('VITE_PERFORMANCE_REPORT_URL: ${VITE_PERFORMANCE_REPORT_URL:-./api/performance_metrics}')
     expect(composeFile).toContain('VITE_PERFORMANCE_SAMPLE_RATE: ${VITE_PERFORMANCE_SAMPLE_RATE:-0.1}')
     expect(dockerfile).toContain('ENV VITE_APP_RELEASE=${APP_RELEASE_SHA}')
+  })
+
+  it('forwards every production Vite runtime setting into local image builds', () => {
+    const buildSettings = [
+      'VITE_OFFLINE_SNAPSHOT_LIMIT',
+      'VITE_PERFORMANCE_REPORT_URL',
+      'VITE_PERFORMANCE_SAMPLE_RATE',
+      'VITE_CHANGE_EVENTS_ENABLED',
+      'VITE_CHANGE_EVENTS_FALLBACK_POLL_MS',
+      'VITE_BACKGROUND_REMOTE_IMAGE_MAX_BYTES',
+      'VITE_BACKGROUND_REMOTE_IMAGE_TIMEOUT_MS',
+      'VITE_FEEDBACK_ARCHIVE_MAX_DEPTH',
+      'VITE_FEEDBACK_ARCHIVE_MAX_NODES',
+      'VITE_IMPORT_ASSET_STAGE_CONCURRENCY',
+      'VITE_MAX_JSON_BODY_BYTES',
+      'VITE_MAX_ZIP_RESTORE_BYTES',
+      'VITE_DOCUMENT_READER_MAX_ARCHIVE_BYTES',
+      'VITE_DOCUMENT_READER_MAX_ARCHIVE_ENTRIES',
+      'VITE_DOCUMENT_READER_MAX_EXPANDED_BYTES',
+      'VITE_DOCUMENT_READER_MAX_OUTPUT_CHARS',
+      'VITE_DOCUMENT_READER_MAX_STRUCTURED_ROWS',
+      'VITE_DOCUMENT_READER_MAX_TEXT_BYTES',
+      'VITE_XLSX_MAX_ARCHIVE_BYTES',
+      'VITE_XLSX_MAX_CELLS',
+      'VITE_XLSX_MAX_ENTRIES',
+      'VITE_XLSX_MAX_EXPANDED_XML_BYTES',
+      'VITE_XLSX_MAX_ROWS',
+      'VITE_XLSX_MAX_TEXT_CHARS',
+      'VITE_EPUB_MAX_CHAPTERS',
+      'VITE_EPUB_MAX_ARCHIVE_BYTES',
+      'VITE_EPUB_MAX_EXPANDED_BYTES',
+      'VITE_EPUB_MAX_TEXT_CHARS',
+    ]
+    for (const setting of buildSettings) {
+      expect(deployScript.split(setting).length - 1).toBeGreaterThanOrEqual(3)
+      expect(composeFile).toContain(`${setting}:`)
+      expect(dockerfile).toContain(`ARG ${setting}=`)
+      expect(dockerfile).toContain(`ENV ${setting}=\${${setting}}`)
+    }
+    expect(deployScript).toContain(': "${VITE_OFFLINE_SNAPSHOT_LIMIT:=120}"')
+    expect(deployScript).toContain(': "${VITE_PERFORMANCE_REPORT_URL:=./api/performance_metrics}"')
+    expect(deployScript).toContain(': "${VITE_CHANGE_EVENTS_FALLBACK_POLL_MS:=300000}"')
+    expect(deployScript).toContain(': "${VITE_BACKGROUND_REMOTE_IMAGE_MAX_BYTES:=16777216}"')
+    expect(deployScript).toContain(': "${VITE_BACKGROUND_REMOTE_IMAGE_TIMEOUT_MS:=15000}"')
+    expect(deployScript).toContain(': "${VITE_MAX_JSON_BODY_BYTES:=${MAX_JSON_BODY_BYTES}}"')
+    expect(deployScript).toContain(': "${VITE_MAX_ZIP_RESTORE_BYTES:=${MAX_ZIP_RESTORE_BYTES}}"')
+    expect(composeFile).toContain('VITE_BACKGROUND_REMOTE_IMAGE_MAX_BYTES: ${VITE_BACKGROUND_REMOTE_IMAGE_MAX_BYTES:-16777216}')
+    expect(composeFile).toContain('VITE_BACKGROUND_REMOTE_IMAGE_TIMEOUT_MS: ${VITE_BACKGROUND_REMOTE_IMAGE_TIMEOUT_MS:-15000}')
+    expect(composeFile).toContain('RTS_MAINTENANCE_DRAIN_TIMEOUT_MS: ${RTS_MAINTENANCE_DRAIN_TIMEOUT_MS:-120000}')
+    expect(dockerfile).toContain('ENV VITE_BACKGROUND_REMOTE_IMAGE_MAX_BYTES=${VITE_BACKGROUND_REMOTE_IMAGE_MAX_BYTES}')
+    expect(dockerfile).toContain('ENV VITE_BACKGROUND_REMOTE_IMAGE_TIMEOUT_MS=${VITE_BACKGROUND_REMOTE_IMAGE_TIMEOUT_MS}')
   })
 })

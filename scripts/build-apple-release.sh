@@ -22,7 +22,8 @@ mkdir -p "$ARCHIVE_ROOT" "$EXPORT_ROOT" "$DERIVED_DATA"
 TEST_EVIDENCE_ROOT="$(mktemp -d "$BUILD_ROOT/apple-test-results.XXXXXX")"
 node scripts/prepare-apple-node-runtime.mjs "$UNIVERSAL_NODE_RUNTIME"
 export APPLE_NODE_RUNTIME_UNIVERSAL="$UNIVERSAL_NODE_RUNTIME"
-RELEASE_UI_VARIANTS="${APPLE_RELEASE_UI_VARIANTS:-standard,dark,high-contrast,reduced-transparency,reduced-motion,large-text}"
+# 正式发布固定跑完整视觉矩阵，不能通过环境变量缩减为单一变体绕过预检。
+RELEASE_UI_VARIANTS="standard,dark,high-contrast,reduced-transparency,reduced-motion,large-text"
 
 cd "$APPLE_ROOT"
 xcodegen generate
@@ -49,7 +50,17 @@ xcodebuild archive \
 MAC_APP="$ARCHIVE_ROOT/ShicaiMac.xcarchive/Products/Applications/蓍蔡.app"
 APPLE_BUILD_NUMBER="$APPLE_BUILD_NUMBER" node "$PROJECT_ROOT/scripts/verify-apple-archive.mjs" macos "$ARCHIVE_ROOT/ShicaiMac.xcarchive"
 NODE_RUNTIME="$MAC_APP/Contents/Resources/node-runtime"
+ONNX_NATIVE_ROOT="$MAC_APP/Contents/Resources/node_modules/onnxruntime-node"
 lipo "$NODE_RUNTIME" -verify_arch arm64 x86_64
+test -d "$ONNX_NATIVE_ROOT" || { echo "macOS App 缺少 ONNX 原生运行时" >&2; exit 1; }
+# Library Validation 要求嵌套原生代码与宿主同团队签名，必须先签叶子代码再封装外层 App。
+ONNX_NATIVE_COUNT=0
+while IFS= read -r -d '' native_code; do
+  codesign --force --timestamp --options runtime --sign "$APPLE_MAC_SIGNING_IDENTITY" "$native_code"
+  codesign --verify --strict --verbose=2 "$native_code"
+  ONNX_NATIVE_COUNT=$((ONNX_NATIVE_COUNT + 1))
+done < <(find "$ONNX_NATIVE_ROOT" -type f \( -name '*.node' -o -name '*.dylib' \) -print0)
+test "$ONNX_NATIVE_COUNT" -gt 0 || { echo "macOS App 的 ONNX 运行时缺少可签名原生代码" >&2; exit 1; }
 codesign --force --timestamp --options runtime --entitlements Configuration/ShicaiNode.entitlements --sign "$APPLE_MAC_SIGNING_IDENTITY" "$NODE_RUNTIME"
 codesign --force --timestamp --options runtime --entitlements Configuration/ShicaiMac.entitlements --sign "$APPLE_MAC_SIGNING_IDENTITY" "$MAC_APP"
 codesign --verify --deep --strict --verbose=2 "$MAC_APP"

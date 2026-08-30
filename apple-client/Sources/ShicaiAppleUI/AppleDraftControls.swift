@@ -105,11 +105,12 @@ struct IsolatedTextField: View {
 }
 
 struct IndexedText: Identifiable {
-    let id: String
     let index: Int
     let value: String
+
+    var id: Int { index }
 }
 
 func indexedTexts(_ values: [String]) -> [IndexedText] {
-    values.enumerated().map { IndexedText(id: "\($0.offset)\u{1e}\($0.element)", index: $0.offset, value: $0.element) }
+    values.enumerated().map { IndexedText(index: $0.offset, value: $0.element) }
 }

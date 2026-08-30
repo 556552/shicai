@@ -32,6 +32,33 @@ class FakeDisplayWorker {
   }
 }
 
+class FakeTaskWorker {
+  static instances: FakeTaskWorker[] = []
+  static throwOnPost = false
+
+  onmessage: ((event: MessageEvent<unknown>) => void) | null = null
+  onerror: (() => void) | null = null
+  posts: unknown[] = []
+  terminated = false
+
+  constructor() {
+    FakeTaskWorker.instances.push(this)
+  }
+
+  postMessage(message: unknown) {
+    if (FakeTaskWorker.throwOnPost) throw new Error('post failed')
+    this.posts.push(message)
+  }
+
+  terminate() {
+    this.terminated = true
+  }
+
+  emit(message: unknown) {
+    this.onmessage?.({ data: message } as MessageEvent<unknown>)
+  }
+}
+
 describe('display worker client sharing', () => {
   beforeEach(() => {
     vi.resetModules()
@@ -93,5 +120,89 @@ describe('display worker client sharing', () => {
       { jobId: first.jobId, inputs: [], batchSize: 80 },
       { type: 'cancel', jobId: first.jobId },
     ])
+  })
+})
+
+describe('isolated worker client timeouts', () => {
+  beforeEach(() => {
+    vi.resetModules()
+    vi.useFakeTimers()
+    FakeTaskWorker.instances = []
+    FakeTaskWorker.throwOnPost = false
+    vi.stubGlobal('window', globalThis)
+    vi.stubGlobal('Worker', FakeTaskWorker)
+  })
+
+  afterEach(() => {
+    vi.clearAllTimers()
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.doUnmock('./documentArchive')
+    vi.doUnmock('./codeHighlightEngine')
+  })
+
+  it('terminates a timed-out DOCX worker, falls back concurrent jobs, and ignores late messages', async () => {
+    const fallback = { content: 'fallback', title: '', identifier: '', creator: '', lastModifiedBy: '', created: '', modified: '' }
+    const parseOnMainThread = vi.fn(() => Promise.resolve(fallback))
+    vi.doMock('./documentArchive', () => ({ parseDocxArchive: parseOnMainThread }))
+    const { parseDocxDocument } = await import('./documentDocxWorkerClient')
+
+    const first = parseDocxDocument(new Uint8Array(), 'first.docx')
+    const concurrent = parseDocxDocument(new Uint8Array(), 'concurrent.docx')
+    const firstWorker = FakeTaskWorker.instances[0]
+    const lateHandler = firstWorker.onmessage
+    await vi.advanceTimersByTimeAsync(30_000)
+    await expect(first).resolves.toBe(fallback)
+    await expect(concurrent).resolves.toBe(fallback)
+    expect(firstWorker.terminated).toBe(true)
+    expect(firstWorker.onmessage).toBeNull()
+
+    lateHandler?.({ data: { jobId: 1, parsed: { ...fallback, content: 'late' } } } as MessageEvent<unknown>)
+    const second = parseDocxDocument(new Uint8Array(), 'second.docx')
+    await expect(second).resolves.toBe(fallback)
+    expect(FakeTaskWorker.instances).toHaveLength(1)
+    expect(parseOnMainThread).toHaveBeenCalledTimes(3)
+  })
+
+  it('does not retry a timed-out highlight worker on later requests', async () => {
+    const highlightOnMainThread = vi.fn(() => Promise.resolve('fallback'))
+    vi.doMock('./codeHighlightEngine', () => ({ highlightWithShiki: highlightOnMainThread }))
+    const { highlightCodeSource } = await import('./codeHighlightClient')
+
+    const first = highlightCodeSource('const first = 1', 'js', 'light')
+    const firstWorker = FakeTaskWorker.instances[0]
+    await vi.advanceTimersByTimeAsync(8_000)
+    await expect(first).resolves.toBe('fallback')
+    expect(firstWorker.terminated).toBe(true)
+
+    const second = highlightCodeSource('const second = 2', 'js', 'light')
+    await expect(second).resolves.toBe('fallback')
+    expect(FakeTaskWorker.instances).toHaveLength(1)
+    expect(highlightOnMainThread).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not retry a timed-out KaTeX worker on later requests', async () => {
+    const { renderKatexSource } = await import('./katexRenderClient')
+
+    const first = renderKatexSource('x', false)
+    const firstWorker = FakeTaskWorker.instances[0]
+    await vi.advanceTimersByTimeAsync(8_000)
+    await expect(first).resolves.toContain('katex')
+    expect(firstWorker.terminated).toBe(true)
+
+    const second = renderKatexSource('y', false)
+    await expect(second).resolves.toContain('katex')
+    expect(FakeTaskWorker.instances).toHaveLength(1)
+  })
+
+  it('terminates the KaTeX worker when postMessage fails and keeps fallback available', async () => {
+    FakeTaskWorker.throwOnPost = true
+    const { renderKatexSource } = await import('./katexRenderClient')
+
+    await expect(renderKatexSource('x', false)).resolves.toContain('katex')
+    expect(FakeTaskWorker.instances[0].terminated).toBe(true)
+    expect(FakeTaskWorker.instances[0].onmessage).toBeNull()
+    await expect(renderKatexSource('y', true)).resolves.toContain('katex')
+    expect(FakeTaskWorker.instances).toHaveLength(1)
   })
 })

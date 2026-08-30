@@ -6,8 +6,6 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "${PROJECT_DIR}"
 
-DEPLOY_PREFLIGHT_COMMAND="${DEPLOY_PREFLIGHT_COMMAND:-npm run build}"
-
 if ! command -v node >/dev/null 2>&1; then
   echo "部署前编译验证需要本机 Node.js" >&2
   exit 1
@@ -17,13 +15,7 @@ if ! command -v npm >/dev/null 2>&1; then
   exit 1
 fi
 
-# 只接受空格分隔的命令与参数，避免对任意 shell 字符串做 eval。
-read -r -a preflight_cmd <<< "${DEPLOY_PREFLIGHT_COMMAND}"
-if [[ ${#preflight_cmd[@]} -eq 0 ]]; then
-  echo "DEPLOY_PREFLIGHT_COMMAND 不能为空" >&2
-  exit 1
-fi
-
-echo "部署前编译验证：${preflight_cmd[*]}"
-"${preflight_cmd[@]}"
+echo "部署前编译验证：npm run build"
+# 中文注释：生产发布门禁固定为仓库版本化的完整构建，不接受环境变量替换或跳过。
+npm run build
 echo "部署前编译验证通过"

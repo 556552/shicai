@@ -78,7 +78,7 @@ async function runSchemaMigrationsUnlocked(conn, migrations = []) {
     try {
       await migration.up(conn)
     } catch (error) {
-      if (typeof migration.compatibilityUp !== 'function') throw error
+      if (typeof migration.compatibilityUp !== 'function' || !isSchemaCompatibilityError(error)) throw error
       // 已发布迁移保持原实现；仅在旧数据库方言拒绝原 SQL 时执行等价兼容路径。
       await migration.compatibilityUp(conn)
     }
@@ -87,6 +87,20 @@ async function runSchemaMigrationsUnlocked(conn, migrations = []) {
       [migration.version, migration.name, migration.fingerprint],
     )
   }
+}
+
+export function isSchemaCompatibilityError(error) {
+  const code = `${error?.code ?? ''}`
+  if (new Set([
+    'ER_BAD_FIELD_ERROR',
+    'ER_DUP_FIELDNAME',
+    'ER_DUP_KEYNAME',
+    'ER_NO_SUCH_TABLE',
+    'ER_PARSE_ERROR',
+    'ER_SYNTAX_ERROR',
+  ]).has(code)) return true
+  return /syntax error|duplicate column|duplicate key|already exists|no such table|no such column|doesn't exist|unknown column/i
+    .test(`${error?.message ?? ''}`)
 }
 
 export function validateSchemaMigrationPlan(migrations = []) {

@@ -61,7 +61,8 @@ public extension JSONValue {
 
     var intValue: Int? {
         guard case .number(let value) = self else { return nil }
-        return Int(value)
+        guard value.isFinite else { return nil }
+        return Int(exactly: value)
     }
 
     var doubleValue: Double? {

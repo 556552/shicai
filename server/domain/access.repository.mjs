@@ -150,9 +150,9 @@ export function createAccessRepository(ctx) {
     },
 
     async revoke_access_sessions(payload, req) {
-      const memoryResult = revokeAccessSessions(req, payload)
-      try {
-        return await withConfiguredConn(async (conn) => {
+      // 没有数据库适配器的嵌入式场景仍可管理纯浏览器会话；已配置数据库时，Watch 撤销失败必须显式返回错误。
+      if (typeof withConfiguredConn !== 'function') return revokeAccessSessions(req, payload)
+      const databaseRevokedCount = await withConfiguredConn(async (conn) => {
         const [result] = payload.mode === 'session'
           ? await conn.execute(
               `UPDATE feedback_watch_devices SET revoked_at = CURRENT_TIMESTAMP(3)
@@ -163,14 +163,13 @@ export function createAccessRepository(ctx) {
               `UPDATE feedback_watch_devices SET revoked_at = CURRENT_TIMESTAMP(3)
                WHERE revoked_at IS NULL`,
             )
-        const revokedCount = Number(memoryResult.revokedCount ?? 0) + Number(result.affectedRows ?? 0)
-          return {
-            revokedCount,
-            message: revokedCount ? `已登出 ${revokedCount} 个会话` : '没有需要登出的会话',
-          }
-        })
-      } catch {
-        return memoryResult
+        return Number(result.affectedRows ?? 0)
+      })
+      const memoryResult = revokeAccessSessions(req, payload)
+      const revokedCount = Number(memoryResult.revokedCount ?? 0) + databaseRevokedCount
+      return {
+        revokedCount,
+        message: revokedCount ? `已登出 ${revokedCount} 个会话` : '没有需要登出的会话',
       }
     },
 
@@ -489,23 +488,30 @@ export function createAccessRepository(ctx) {
     },
 
     async save_app_settings(payload) {
-      const settings = { ...DEFAULT_SETTINGS, ...payload.settings }
+      const incomingSettings = payload.settings
+      const partial = payload.partial === true
+      let settings = { ...DEFAULT_SETTINGS, ...incomingSettings }
       // 中文注释：可选 requestId 让超时重试不会把同一份设置写两遍；无编号时保持原写入语义。
       const requestId = normalizeClientRequestId(payload.requestId)
-      const requestHash = requestId ? mutationRequestHash(settings) : ''
+      const requestHash = requestId ? mutationRequestHash({ partial, settings: incomingSettings }) : ''
       let memorySettingsChanged = false
       const data = await withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
+          const previous = await loadSettings(conn, { forUpdate: partial })
+          const nextSettings = partial
+            ? { ...previous, ...incomingSettings }
+            : { ...DEFAULT_SETTINGS, ...incomingSettings }
           if (await mutationRequestAlreadyApplied(conn, {
             requestId,
             commandName: 'save_app_settings',
             requestHash,
           })) {
+            settings = previous
             await conn.commit()
             return appData(settings.defaultGroupId)
           }
-          const previous = await loadSettings(conn)
+          settings = nextSettings
           await saveSettingsToDb(conn, settings)
           // 中文注释：只改默认登录库时不要全表改记忆计划；retention / 算法变了才写。
           if (settingsAffectMemoryPlans(previous, settings)) {

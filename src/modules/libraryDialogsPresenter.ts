@@ -267,6 +267,7 @@ export function createLibraryDialogsProps({
       groups: common.data?.quoteGroups ?? [],
       loadQuotePage: quotes.loadPage,
       newGroupName: quoteState.newQuoteGroupName,
+      offlineQuoteEdits: quoteController.workspace.offlineQuoteEdits,
       quoteInput: quoteState.quoteInput,
       quoteInputRef: quotes.inputRef,
       quoteItemsForGroup: quoteController.view.quoteItemsForGroup,

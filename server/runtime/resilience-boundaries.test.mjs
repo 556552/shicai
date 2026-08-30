@@ -61,6 +61,23 @@ test('maintenance barrier drains active work and rejects new work during restore
   assert.deepEqual(barrier.status(), { activeShared: 0, exclusiveActive: false, exclusivePending: false })
 })
 
+test('maintenance barrier restores shared access after an exclusive drain timeout', async () => {
+  const barrier = createMaintenanceBarrier({ drainTimeoutMs: 10 })
+  let releaseShared
+  const shared = barrier.runShared(() => new Promise((resolve) => { releaseShared = resolve }))
+  await Promise.resolve()
+
+  await assert.rejects(barrier.runExclusive(async () => undefined), (error) => (
+    error?.statusCode === 503 && error?.code === 'MAINTENANCE_DRAIN_TIMEOUT'
+  ))
+  assert.deepEqual(barrier.status(), { activeShared: 1, exclusiveActive: false, exclusivePending: false })
+  await barrier.runShared(async () => undefined)
+
+  releaseShared()
+  await shared
+  assert.deepEqual(barrier.status(), { activeShared: 0, exclusiveActive: false, exclusivePending: false })
+})
+
 test('infrastructure errors are safe and retryable while validation errors remain 4xx', () => {
   const transient = new Error('connect ECONNREFUSED 127.0.0.1:3306')
   transient.code = 'ECONNREFUSED'

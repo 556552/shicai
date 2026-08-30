@@ -109,12 +109,15 @@ npm run check:structure
 - `MAX_APP_QUOTE_ITEMS`：单次应用数据响应最多携带的语录数量，默认 500；可按部署容量在 100–10000 范围内调整。
 - `DOCUMENT_IMPORT_MAX_FILE_BYTES` / `DOCUMENT_IMPORT_MAX_TOTAL_BYTES` / `DOCUMENT_IMPORT_MAX_PREVIEW_ITEMS` / `DOCUMENT_IMPORT_MAX_PREVIEW_IMAGE_BYTES` / `DOCUMENT_IMPORT_MAX_DIRECT_SAVE_IMAGE_BYTES`：可选的文档导入运行时上限，全部默认不限制；仅在受控部署确有配额需求时设置，修改后重启服务即生效，无需重新构建前端。
 - `DOCUMENT_IMPORT_RANGE_CHUNK_BYTES`：PDF 按需分段读取块大小，默认 1 MiB，有效范围 64 KiB–16 MiB；可按部署环境主动调整。
-- `RTS_IMPORT_QUEUE_BATCH_LIMIT` / `RTS_IMPORT_QUEUE_BATCH_MAX_BYTES`：后台导入单批条数与暂存图片字节上限，默认 80 条 / 48 MiB，任一上限达到即提交当前批次。
+- `RTS_IMPORT_QUEUE_BATCH_LIMIT` / `RTS_IMPORT_QUEUE_BATCH_MAX_BYTES`：后台导入单批条数与正文、元数据、源工件、暂存文件及缩略图的总驻留字节上限，默认 80 条 / 48 MiB。批次累计达到上限时提交当前批次；单个条目自身超限时明确失败，避免绕过内存预算。
+- `RTS_IMPORT_CLEANUP_BATCH_SIZE`：批量清理历史导入任务时每个短事务锁定的任务数，默认 200、最大 1000；每批提交后再清理对应暂存文件，避免一次锁住全部历史任务。
 - `RTS_IMPORT_QUEUE_HEARTBEAT_MS` / `RTS_IMPORT_QUEUE_MAX_RETRIES` / `RTS_IMPORT_QUEUE_RETRY_BASE_MS` / `RTS_IMPORT_QUEUE_RETRY_MAX_MS`：导入任务心跳与瞬时故障指数退避参数，默认 10 秒、5 次、5 秒、10 分钟；心跳超时或执行进程中断时会计入同一重试预算，达到上限后明确转为失败，避免无限重新排队。
 - `RTS_CHANGE_EVENTS_ENABLED`：是否启用 `/api/events` SSE 资源变更通知，默认开启。
 - `RTS_CHANGE_EVENTS_HEARTBEAT_MS` / `RTS_CHANGE_EVENTS_REPLAY_LIMIT` / `RTS_CHANGE_EVENTS_MAX_CLIENTS`：SSE 心跳、内存重放事件数和单进程连接上限，默认 20 秒、200 条、200 个连接。
 - `RTS_CHANGE_EVENTS_SHARED_ENABLED` / `RTS_CHANGE_EVENTS_SHARED_POLL_MS` / `RTS_CHANGE_EVENTS_SHARED_IDLE_MAX_POLL_MS` / `RTS_CHANGE_EVENTS_SHARED_RETENTION_DAYS`：多实例共享变更表开关、活跃/空闲轮询和保留期，服务部署默认开启、750 毫秒 / 5 秒 / 7 天；本实例写入会恢复活跃轮询，短暂数据库写入失败会保留队首并自动重试，积压达到上限时合并失效范围以保持内存有界。
 - `VITE_CHANGE_EVENTS_ENABLED` / `VITE_CHANGE_EVENTS_FALLBACK_POLL_MS`：构建期前端 SSE 开关和全局一致性兜底刷新间隔，默认开启、5 分钟。修改后需重新构建前端。
+- `VITE_BACKGROUND_REMOTE_IMAGE_MAX_BYTES` / `VITE_BACKGROUND_REMOTE_IMAGE_TIMEOUT_MS`：远程动态背景的构建期单图流式读取预算与总请求时限，默认 16 MiB / 15 秒；超限或超时会取消读取并降级背景。修改后需重新构建前端。
+- `RTS_MAINTENANCE_DRAIN_TIMEOUT_MS`：数据恢复等待在途请求结束的上限，默认 2 分钟；超时会取消本次独占操作并恢复共享请求，避免服务长期停在维护状态。
 - `VITE_TIMER_READ_TIMEOUT_MS` / `VITE_TIMER_ACTION_TIMEOUT_MS`：计时器读取与写操作的构建期端到端超时，默认 18 秒 / 15 秒，有效范围分别为 2–25 秒 / 5–60 秒。读取超时须盖过数据库连接池等待（默认 15 秒），避免冷启动时浏览器先于拿连接放弃；单次请求失败后由界面退避重试，并可由 SSE、联网和窗口聚焦事件恢复。
 - `RTS_AUTOMATION_POLL_MS` / `RTS_AUTOMATION_IDLE_MAX_POLL_MS` / `RTS_AUTOMATION_STALE_MS`：持久化自动化调度器的活跃轮询、空闲最大轮询和执行租约超时，默认 5 秒 / 60 秒 / 15 分钟；执行中的长任务会持续续租，避免超过 15 分钟后被另一实例重复认领，相关资源变化会立即唤醒。
 - `WEB_PUSH_VAPID_PUBLIC_KEY` / `WEB_PUSH_VAPID_PRIVATE_KEY` / `WEB_PUSH_VAPID_SUBJECT`：Web Push 的 VAPID 身份。单实例留空时会在 `server-data/web-push.json` 自动生成稳定密钥；多实例部署必须为所有实例配置同一对密钥。
@@ -162,8 +165,11 @@ npm run check:structure
 - `RECYCLE_BIN_RETENTION_DAYS`：完整备份成功后清理超过多少天的回收站内容，默认跟随 `RETENTION_DAYS`；设置为 `disabled` 可关闭清理。
 - `MYSQL_INNODB_BUFFER_POOL_SIZE` / `MYSQL_MAX_CONNECTIONS`：MySQL 缓冲池和最大连接数，Compose 默认 256M / 80。发布时 host-guard 会先用 `MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB`（默认 384MiB）给性能统计、连接、临时表和日志缓冲留空间，再按 `MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB`（默认 128MiB）向下对齐，避免 MySQL 向上取整或非缓冲池开销挤满容器。小规格主机默认按 DB/App/Caddy=53%/37%/10% 分配容器上限，可通过同名份额变量覆盖。
 - `MYSQL_PERFORMANCE_SCHEMA_DIGESTS_SIZE` / `MYSQL_PERFORMANCE_SCHEMA_ERROR_SIZE` / `MYSQL_PERFORMANCE_SCHEMA_HISTORY_LONG_SIZE` / `MYSQL_PERFORMANCE_SCHEMA_MAX_DIGEST_LENGTH` / `MYSQL_PERFORMANCE_SCHEMA_MAX_SQL_TEXT_LENGTH`：Performance Schema 的有界内存参数，默认分别为 1024、0、1024、256、512；默认关闭错误摘要但保留 MySQL 错误日志，长历史与语句文本仍可按部署需要放大。
+- `BACKUP_QUIESCE_SERVICE` / `BACKUP_APP_STOP_TIMEOUT_SECONDS`：完整备份建立一致时间点时停止的 Compose 写服务及等待秒数，默认 `app` / 135 秒；等待时间应大于 `RTS_MAINTENANCE_DRAIN_TIMEOUT_MS`。脚本只会恢复备份前确实在运行的服务。
+- `BACKUP_ARCHIVE_MAX_ENTRIES` / `BACKUP_ARCHIVE_MAX_ENTRY_BYTES` / `BACKUP_ARCHIVE_MAX_EXPANDED_BYTES`：服务器完整备份校验、预检查与演练共用的成员数、单项和恢复后总字节预算，默认 200000 项 / 8 GiB / 32 GiB；调整后须重新安装定时任务，旧 cron 才会继承新值。
 - `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_PASSWORD_FILE` / `DB_NAME`：应用容器默认 MySQL 连接配置；Docker 默认使用仅有当前业务库权限的 `random_token_studio_app`。`DB_PASSWORD` 留空时初始化容器会生成独立密码文件，业务容器不会获得 root 凭据。
 - `NODE_IMAGE` / `MYSQL_IMAGE` / `CADDY_IMAGE`：可选 Docker 镜像覆盖项，默认使用官方镜像；私有镜像源或加速源建议通过这些变量配置。
+- `RESTORE_DRILL_MYSQL_IMAGE`：恢复演练的隔离 MySQL 镜像；未设置时依次使用 `MYSQL_IMAGE` 和 `mysql:8.0`。定时演练应使用已验证的 MySQL 8 镜像。
 - `SITE_ADDRESS`：Caddy 服务入口，默认 `:80` 时提供 HTTP/IP 访问；设置为已验证的真实域名时，Caddy 自动申请证书并将 HTTP 重定向到 HTTPS。该变量由 Compose 注入 Caddy，不会传入 app。
 Caddyfile 必须受版本控制。不要在服务器上留下仅本机存在的域名 TLS 配置，否则下次标准发布会覆盖它。
 
@@ -175,7 +181,9 @@ Caddyfile 必须受版本控制。不要在服务器上留下仅本机存在的�
 bash scripts/cloud-full-backup.sh
 ```
 
-默认备份目录是 `/opt/random-token-studio/backups`。定时任务每天 `03:30` 只检查一次周期，距离最近成功备份满 `BACKUP_INTERVAL_DAYS`（默认 14 天）时才生成完整备份；跨月也保持准确的 14 天间隔。脚本默认保留 14 天内最近 14 份，会同时生成 `.sha256` 校验文件，并在备份包内写入 `manifest.txt`。新备份完成校验和可选异地上传后，脚本才会按 `RETENTION_DAYS` 和 `BACKUP_KEEP_COUNT` 清理旧备份，再清理超过 `RECYCLE_BIN_RETENTION_DAYS` 的回收站数据和不再被引用的素材媒体文件；该值默认跟随 `RETENTION_DAYS`。应用内 JSON/ZIP 备份会保留素材标签、语录标签、历史收藏和历史规则快照。恢复前建议先停写，确认服务器完整备份包中包含：
+默认备份目录是 `/opt/random-token-studio/backups`。定时任务每天 `03:30` 只检查一次周期，距离最近成功备份满 `BACKUP_INTERVAL_DAYS`（默认 14 天）时才生成完整备份；跨月也保持准确的 14 天间隔。完整备份会先停止 Compose `app` 写服务，在同一静止窗口内导出 MySQL 并打包 `server-data`，随后立即恢复原运行态；失败退出也会尝试恢复，因此备份期间会有一个明确的短维护窗口。数据库与媒体抓取完成后，归档只写入备份目录下的隐藏 staging，校验成功才先发布 `.sha256`、最后以同文件系统 rename 暴露最终归档，失败的半包不会匹配备份发现规则。脚本默认保留 14 天内最近 14 份，并在包内写入 `manifest.txt`。新备份完成本地校验和可选异地上传后，才会清理旧备份与超过 `RECYCLE_BIN_RETENTION_DAYS` 的回收站内容。应用内 JSON/ZIP 备份会保留素材标签、语录标签、历史收藏和历史规则快照。服务器完整备份包包含：
+
+媒体文件清理先用 realpath 和逐级 no-follow 筛选，只接受 `server-data/uploads/materials` 真实路径内的普通文件；目录边界、任一父路径或文件本身是符号链接，以及真实路径越界时都会跳过。最终 unlink 会在仅挂载 `server-data`、无网络、只读根文件系统并降权到该目录 UID/GID 的临时容器内再次校验后执行；并发替换窗口因此被限制在 `server-data` 挂载边界内，而不是依赖一次 realpath 宣称完全消除竞态。跳过文件不影响数据库回收站清理结果。
 
 宿主机备份脚本会原子替换 `server-data` 内的状态文件，并继承该目录的 UID/GID、使用 `0600` 权限，确保非 root 应用容器仍可持续读写状态。
 
@@ -188,13 +196,15 @@ bash scripts/cloud-full-backup.sh
 bash scripts/cloud-verify-backup.sh /opt/random-token-studio/backups/random_token_studio_full-YYYYmmdd-HHMMSS.tar.gz
 ```
 
+校验会在解包前检查外层成员白名单和内层 `server-data/` 根目录；绝对路径、`..`、重复成员、符号链接、硬链接及设备等特殊文件都会被拒绝。TAR 与 SQL gzip 均按流读取，并在写出任何恢复成员前执行 `BACKUP_ARCHIVE_MAX_ENTRIES`、`BACKUP_ARCHIVE_MAX_ENTRY_BYTES` 和 `BACKUP_ARCHIVE_MAX_EXPANDED_BYTES` 预算；预检查按实际展开量而不是压缩包倍数估算恢复空间。
+
 恢复前预检查会校验备份包、检查磁盘空间，并写入恢复演练记录：
 
 ```bash
 bash scripts/cloud-restore-precheck.sh /opt/random-token-studio/backups/random_token_studio_full-YYYYmmdd-HHMMSS.tar.gz
 ```
 
-恢复演练会把最近备份恢复到临时 MySQL 库并做基础表计数校验，校验后默认删除临时库：
+恢复演练会启动一个全新的临时 MySQL 容器并做基础表计数校验。容器使用 `--network none`，不发布端口、不挂载宿主目录或生产 volume；因此旧 SQL 即使包含 `USE`、全限定库名或 `DROP DATABASE`，root 权限也只作用于隔离实例。成功、导入失败和校验失败时默认都会删除容器；仅排障时可显式设置 `KEEP_RESTORE_DRILL_DB=1` 暂时保留。脚本仍会从显式 `DB_NAME` 或生产 `.env` 读取真实业务库名，并拒绝与 `RESTORE_DRILL_DB` 或 MySQL 系统库重名：
 
 ```bash
 bash scripts/cloud-restore-drill.sh /opt/random-token-studio/backups/random_token_studio_full-YYYYmmdd-HHMMSS.tar.gz
@@ -207,7 +217,7 @@ BACKUP_CRON_SCHEDULE="30 3 * * *" BACKUP_INTERVAL_DAYS=14 bash scripts/cloud-ins
 ```
 
 安装脚本会同时安装每周恢复演练，默认 `RESTORE_DRILL_CRON_SCHEDULE="47 4 * * 0"`；如需关闭可设置 `RESTORE_DRILL_CRON_SCHEDULE=disabled`。
-定时备份会把 `RECYCLE_BIN_RETENTION_DAYS` 一并写入 cron；例如 `RECYCLE_BIN_RETENTION_DAYS=30` 表示完整备份成功后只清理 30 天前进入回收站的内容。
+定时备份会把 `RECYCLE_BIN_RETENTION_DAYS`、停写窗口和三项归档预算一并写入 cron；例如 `RECYCLE_BIN_RETENTION_DAYS=30` 表示完整备份成功后只清理 30 天前进入回收站的内容。
 
 如需异地备份，配置 `BACKUP_REMOTE_DEST`，例如：
 
@@ -237,16 +247,15 @@ npm run deploy:cloud
 - `AUTO_ROLLBACK=1`：默认在发布健康检查失败后恢复上一代码和镜像回滚点。
 - `ADMIN_UPGRADE_NOT_BEFORE=<ISO 时间>`：在管理员维护窗口到达前阻止部署。
 - `CLEANUP_DOCKER_IMAGES=0`：跳过发布成功后的 Docker 镜像清理。
-- `ROLLBACK_IMAGE_KEEP`：发布成功后保留的 `app_app:rollback-*` 镜像数量，默认 `2`。
+- `ROLLBACK_IMAGE_KEEP`：发布成功后保留的代码回滚目录及其 `app_app:sha-*` 镜像数量，默认 `2`。
 - `DEPLOY_BUILD_MODE`：默认 `local`，必须在本机构建发布镜像并上传到服务器。
 - `LOCAL_IMAGE_PLATFORM`：默认 `linux/amd64`，确保 Apple Silicon 等本机也构建服务器可运行镜像。
 - `REMOTE_DOCKER_BUILD=1`：仅和 `DEPLOY_BUILD_MODE=remote` 同时设置时允许服务器兜底构建；日常发布不要使用。
 - `DOCKER_BUILDKIT`：远端兜底构建开关，默认 `0`，避免缺少 buildx 时 Compose v2 的 BuildKit 构建异常变慢。
 - `NPM_REGISTRY`：Docker 构建时传给 `npm ci` 的 registry，可在网络较慢时设置为内网或镜像源。
-- `DEPLOY_PREFLIGHT`：默认 `1`，发布前在维护机本机跑完整生产编译；设为 `0` 时必须同时写明 `DEPLOY_PREFLIGHT_SKIP_REASON`。
-- `DEPLOY_PREFLIGHT_COMMAND`：预检命令，默认 `npm run build`，与镜像内生产编译门禁一致。
+- 部署预检固定执行仓库版本化的 `npm run build`，不接受环境变量跳过或替换；门禁失败必须先修复再发布。
 
-部署流程固定为：本机先跑完整生产编译、上传干净源码到 staging、优先复制生产 `.env`、在本机按 `linux/amd64` 构建带 release SHA 和备案 `VITE_*` 的镜像、上传镜像并在服务器 `docker load`、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy，最后清理项目停止容器、dangling images、无用构建缓存并只保留最近的 rollback 镜像。完整备份默认只由定时任务生成；新备份校验成功后按 `RETENTION_DAYS` 和 `BACKUP_KEEP_COUNT` 清理旧备份。脚本会优先使用 `docker compose` v2，缺失时才回退到 `docker-compose` v1。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
+部署流程固定为：本机先跑完整生产编译、上传干净源码到 staging、优先复制生产 `.env`、在本机按 `linux/amd64` 构建带 release SHA 和完整生产 `VITE_*` 的镜像、上传镜像并在服务器 `docker load`、保存代码回滚点、切换正式目录、重启 `app` 并健康检查、校验并重启 Caddy，最后清理项目停止容器、dangling images、无用构建缓存、本次 staging 及过期 staging，并只保留最近的代码回滚目录及其 SHA 镜像。完整备份默认只由定时任务生成；新备份校验成功后按 `RETENTION_DAYS` 和 `BACKUP_KEEP_COUNT` 清理旧备份。脚本会优先使用 `docker compose` v2，缺失时才回退到 `docker-compose` v1。若切换后失败，脚本会把正式目录回滚到本次发布前的代码快照。
 
 ### 镜像构建与清理方案
 
@@ -256,7 +265,7 @@ npm run deploy:cloud
 docker image prune -f
 ```
 
-并按 `ROLLBACK_IMAGE_KEEP` 删除更旧的 `app_app:rollback-*` 镜像。清理不会删除运行中的容器镜像，也不会删除数据库 volume。
+并按 `ROLLBACK_IMAGE_KEEP` 保留最近的 `app.prev-*` 目录及其 `.release.env` 引用的 `app_app:sha-*` 镜像，删除更旧的回滚目录、SHA 镜像、本次 staging 和超过 `DEPLOY_STAGING_RETENTION_MINUTES`（默认 1440 分钟）的 staging 残留。近期的其他 staging 可能属于并发发布，清理流程不会触碰。清理还会把所有运行中容器使用的镜像加入保护集合，不会删除数据库 volume。
 
 若发布频率继续提高，可以改为 CI 构建镜像、服务器只拉取镜像。推荐流程是：CI 拉取 main、运行测试、构建并推送 `registry/app:<git-sha>`，服务器部署脚本只更新 `.env` 中的镜像 tag 后执行 `docker compose pull app && docker compose up -d app caddy`。这个方案能进一步减少本机依赖和上传时间，但需要维护镜像仓库、镜像 tag 回滚策略和 registry 登录凭据。
 
@@ -336,6 +345,7 @@ docker image prune -f
 - `70 background_effect_bindings`：为背景图片增加点击特效的拍号与分镜绑定字段及取拍索引；绑定跟随资产，图片进回收站即自然失效。旧库缺 `background_assets` 时跳过，由建表路径带上这两列。
 - `71 material_relation_learning_backfill`：为关系类型增加可配置的学习角色，并用主键游标把旧关系型自定义字段安全回填为通用边，兼容 MySQL。
 - `72 feedback_prompt_after_generation_opt_in`：把已有安装的抽签后价值问卷改为选择加入，默认关闭；用户仍可在反馈中心打开。
+- `73 repair_material_relation_learning_backfill`：在不改写已发布 v71 的前提下，对已有数据库重新执行有界、幂等的关系学习角色与关系边回填，并传播真实连接或权限错误。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应只在 `server/runtime/schema.mjs` 追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。Node 会校验已有记录的版本、名称、指纹和实现哈希，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会同时校验迁移实现与文档登记。
 

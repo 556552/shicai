@@ -78,4 +78,4 @@
 
 ## 生产部署
 
-日常改动仍用最小代价验证。但每次生产发布前必须先跑完整生产编译（`npm run deploy:preflight` / `npm run build`），再执行 `npm run deploy:cloud`。门禁失败就停，不要先打镜像。发布脚本默认强制这一步；不要设 `DEPLOY_PREFLIGHT=0` 硬闯。详情见 `DEPLOYMENT.md`。
+日常改动仍用最小代价验证。但每次生产发布前必须先跑完整生产编译（`npm run deploy:preflight` / `npm run build`），再执行 `npm run deploy:cloud`。门禁失败就停，不要先打镜像。发布脚本固定强制执行完整构建，不提供环境变量跳过或替换入口。详情见 `DEPLOYMENT.md`。

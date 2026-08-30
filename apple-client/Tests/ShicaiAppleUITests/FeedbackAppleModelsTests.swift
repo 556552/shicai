@@ -1,4 +1,5 @@
 import ShicaiFeedbackWatchCore
+import UserNotifications
 import XCTest
 @testable import ShicaiAppleUI
 
@@ -73,6 +74,7 @@ final class FeedbackAppleModelsTests: XCTestCase {
         XCTAssertEqual(event["meta"]?["scheduledFor"]?.stringValue, "2026-08-08T09:00:00.000Z")
         XCTAssertEqual(event["meta"]?["verificationHorizonDays"]?.intValue, 7)
         XCTAssertEqual(event["meta"]?["nextVerificationHorizonDays"]?.intValue, 30)
+        XCTAssertEqual(event["meta"]?["nextFollowUpAt"]?.stringValue, "2026-08-31T09:00:00.000Z")
     }
 
     func testHistoricalEarlyVerificationRemainsVisibleButDoesNotBecomeCompletedEvidence() throws {
@@ -161,6 +163,231 @@ final class FeedbackAppleModelsTests: XCTestCase {
         XCTAssertEqual(completedRecord.experimentCondition, "intervention")
         XCTAssertEqual(completedRecord.metricName, "用时分钟")
         XCTAssertEqual(completedRecord.metricValue, 18)
+    }
+}
+
+final class NotificationSchedulerTests: XCTestCase {
+    func testNotificationCoordinatorKeepsOnlyTheLatestWaitingOperation() async throws {
+        let synchronization = NotificationSynchronizationCoordinator()
+        let acquiredFirst = await synchronization.acquire()
+        let first = try XCTUnwrap(acquiredFirst)
+        XCTAssertEqual(first, 1)
+
+        let secondTask = Task { await synchronization.acquire() }
+        let reachedSecond = await waitForGeneration(2, in: synchronization)
+        XCTAssertTrue(reachedSecond)
+        let thirdTask = Task { await synchronization.acquire() }
+        let reachedThird = await waitForGeneration(3, in: synchronization)
+        XCTAssertTrue(reachedThird)
+
+        let second = await secondTask.value
+        XCTAssertNil(second)
+        await synchronization.release()
+        let third = await thirdTask.value
+        XCTAssertEqual(third, 3)
+        await synchronization.release()
+    }
+
+    func testMemoryDisableWinsWhenAnOlderAuthorizationQueryFinishesLater() async throws {
+        let authorizationStarted = expectation(description: "旧复习提醒开始查询授权")
+        let center = SuspendedNotificationSchedulingCenter(
+            suspension: .authorization,
+            operationStarted: authorizationStarted
+        )
+        let synchronization = NotificationSynchronizationCoordinator()
+        let suiteName = "NotificationSchedulerTests.memory.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let scheduler = MemoryNotificationScheduler(
+            center: center,
+            defaults: defaults,
+            synchronization: synchronization
+        )
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let enabled = memorySnapshot(notificationsEnabled: true)
+        let disabled = memorySnapshot(notificationsEnabled: false)
+
+        let olderTask = Task { await scheduler.synchronize(enabled, now: now) }
+        await fulfillment(of: [authorizationStarted], timeout: 1)
+        let newerTaskStarted = expectation(description: "禁用同步已调用")
+        let newerTask = Task {
+            newerTaskStarted.fulfill()
+            await scheduler.synchronize(disabled, now: now)
+        }
+        await fulfillment(of: [newerTaskStarted], timeout: 1)
+        let wasSuperseded = await waitForGeneration(2, in: synchronization)
+        XCTAssertTrue(wasSuperseded)
+        await center.resumeOperation()
+        await olderTask.value
+        await newerTask.value
+
+        let pendingIdentifiers = await center.pendingIdentifiers()
+        let addedIdentifiers = await center.addedIdentifiers()
+        XCTAssertTrue(addedIdentifiers.isEmpty)
+        XCTAssertTrue(pendingIdentifiers.isEmpty)
+        XCTAssertNil(defaults.string(forKey: "apple.memoryNotificationScheduledKey"))
+    }
+
+    func testFeedbackDisableWinsWhenAnOlderReminderAddFinishesLater() async {
+        let addStarted = expectation(description: "旧反馈提醒开始登记")
+        let center = SuspendedNotificationSchedulingCenter(suspension: .add, operationStarted: addStarted)
+        let synchronization = NotificationSynchronizationCoordinator()
+        let scheduler = FeedbackNotificationScheduler(center: center, synchronization: synchronization)
+        let now = Date(timeIntervalSince1970: 1_775_203_200)
+        var enabled = scheduledVerificationState()
+        enabled.settings.enabled = true
+        enabled.settings.adaptiveInterventionsEnabled = true
+        enabled.settings.trainingReminders = true
+        var disabled = enabled
+        disabled.settings.trainingReminders = false
+
+        let olderTask = Task { await scheduler.synchronize(enabled, now: now) }
+        await fulfillment(of: [addStarted], timeout: 1)
+        let newerTaskStarted = expectation(description: "反馈禁用同步已调用")
+        let newerTask = Task {
+            newerTaskStarted.fulfill()
+            return await scheduler.synchronize(disabled, now: now)
+        }
+        await fulfillment(of: [newerTaskStarted], timeout: 1)
+        let wasSuperseded = await waitForGeneration(2, in: synchronization)
+        XCTAssertTrue(wasSuperseded)
+        await center.resumeOperation()
+        let olderLease = await olderTask.value
+        _ = await newerTask.value
+
+        let pendingIdentifiers = await center.pendingIdentifiers()
+        let addedIdentifiers = await center.addedIdentifiers()
+        XCTAssertEqual(addedIdentifiers, ["shicai.feedback-verification"])
+        XCTAssertTrue(pendingIdentifiers.isEmpty)
+        XCTAssertNil(olderLease)
+    }
+
+    func testMemoryEnableRebuildsReminderAfterOlderRemovalFinishesLater() async throws {
+        let removalStarted = expectation(description: "旧复习提醒开始删除")
+        let center = SuspendedNotificationSchedulingCenter(
+            suspension: .remove,
+            operationStarted: removalStarted
+        )
+        let synchronization = NotificationSynchronizationCoordinator()
+        let suiteName = "NotificationSchedulerTests.memory-removal.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let scheduler = MemoryNotificationScheduler(
+            center: center,
+            defaults: defaults,
+            synchronization: synchronization
+        )
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        defaults.set("daily:\(localDayKey(now))", forKey: "apple.memoryNotificationScheduledKey")
+
+        let olderTask = Task { await scheduler.synchronize(memorySnapshot(notificationsEnabled: false), now: now) }
+        await fulfillment(of: [removalStarted], timeout: 1)
+        let newerTask = Task { await scheduler.synchronize(memorySnapshot(notificationsEnabled: true), now: now) }
+        let wasSuperseded = await waitForGeneration(2, in: synchronization)
+        XCTAssertTrue(wasSuperseded)
+        await center.resumeOperation()
+        await olderTask.value
+        await newerTask.value
+
+        let pendingIdentifiers = await center.pendingIdentifiers()
+        let addedIdentifiers = await center.addedIdentifiers()
+        XCTAssertEqual(addedIdentifiers, ["shicai.memory-reminder"])
+        XCTAssertEqual(pendingIdentifiers, Set(["shicai.memory-reminder"]))
+        XCTAssertNotNil(defaults.string(forKey: "apple.memoryNotificationScheduledKey"))
+    }
+
+    private func memorySnapshot(notificationsEnabled: Bool) -> WorkspaceSnapshot {
+        WorkspaceSnapshot(.object([
+            "settings": .object([
+                "memoryAppleNotificationsEnabled": .bool(notificationsEnabled),
+                "memoryEnabled": .bool(true),
+            ]),
+            "memory": .object([
+                "summary": .object(["dueCount": .number(1)]),
+            ]),
+        ]))
+    }
+
+    private func waitForGeneration(
+        _ generation: UInt64,
+        in synchronization: NotificationSynchronizationCoordinator
+    ) async -> Bool {
+        for _ in 0..<10_000 {
+            if await synchronization.currentGeneration() >= generation { return true }
+            await Task.yield()
+        }
+        return false
+    }
+
+    private func localDayKey(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = .current
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+}
+
+private enum NotificationSchedulingSuspension: Equatable {
+    case authorization
+    case add
+    case remove
+}
+
+private actor SuspendedNotificationSchedulingCenter: NotificationSchedulingCenter {
+    private let suspension: NotificationSchedulingSuspension
+    private let operationStarted: XCTestExpectation
+    private var operationContinuation: CheckedContinuation<Void, Never>?
+    private var didSuspend = false
+    private var added: [String] = []
+    private var pending: Set<String> = []
+
+    init(suspension: NotificationSchedulingSuspension, operationStarted: XCTestExpectation) {
+        self.suspension = suspension
+        self.operationStarted = operationStarted
+    }
+
+    func authorizationStatus() async -> UNAuthorizationStatus {
+        if suspension == .authorization, !didSuspend { await suspendOperation() }
+        return .authorized
+    }
+
+    func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
+        true
+    }
+
+    func removePendingNotificationRequests(withIdentifiers identifiers: [String]) async {
+        if suspension == .remove, !didSuspend { await suspendOperation() }
+        pending.subtract(identifiers)
+    }
+
+    func add(_ request: UNNotificationRequest) async throws {
+        if suspension == .add, !didSuspend { await suspendOperation() }
+        added.append(request.identifier)
+        pending.insert(request.identifier)
+    }
+
+    func resumeOperation() {
+        let continuation = operationContinuation
+        operationContinuation = nil
+        continuation?.resume()
+    }
+
+    private func suspendOperation() async {
+        didSuspend = true
+        await withCheckedContinuation { continuation in
+            operationContinuation = continuation
+            operationStarted.fulfill()
+        }
+    }
+
+    func pendingIdentifiers() -> Set<String> {
+        pending
+    }
+
+    func addedIdentifiers() -> [String] {
+        added
     }
 }
 

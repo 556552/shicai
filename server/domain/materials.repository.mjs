@@ -72,6 +72,7 @@ export function createMaterialsRepository(ctx) {
     parseLines,
     removeMaterialFiles,
     removeUnreferencedMaterialFiles,
+    restoreBackupData,
     restoreRecycleEntry,
     runMediaConsistencyCheck,
     saveMaterialAsset,
@@ -82,6 +83,8 @@ export function createMaterialsRepository(ctx) {
     syncItemTags,
     syncItemTagsBatch,
     syncMaterialGroupTags,
+    syncQuoteGroupTags,
+    syncQuoteItemsTags,
     undoOperation,
     uniquePositiveIds,
     withAssetSourceMeta,
@@ -352,7 +355,10 @@ export function createMaterialsRepository(ctx) {
       const operationId = Number(payload.operationId)
       if (!operationId) throw new Error('操作记录不存在')
       return withConfiguredConn(async (conn) => {
-        const result = await undoOperation(conn, operationId, actorLabel(req, payload))
+        const result = await undoOperation(conn, operationId, actorLabel(req, payload), restoreBackupData, {
+          syncQuoteGroupTags,
+          syncQuoteItemsTags,
+        })
         return {
           message: result.message,
           data: await appData(payload.groupId ?? result.defaultGroupId ?? null),

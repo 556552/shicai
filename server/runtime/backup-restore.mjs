@@ -1,4 +1,5 @@
 import { errorMessage } from '../utils/errors.mjs'
+import { saveSettingsToDb } from '../db/settings.mjs'
 import { resetMaterialRelationBackupData } from './material-relation-backup.mjs'
 import {
   removeMaterialFiles,
@@ -14,6 +15,7 @@ import { restoreBackupTimers } from './backup-timers.mjs'
 import { restoreBackupActionCounters } from './backup-action-counters.mjs'
 import { restoreBackupLocalAutomation } from './backup-local-automation.mjs'
 import { prepareBackupRestoreAssets } from './backup-restore-assets.mjs'
+import { remapRestoredQuoteSpotlightSettings } from './quote-spotlight-backup.mjs'
 
 export async function restoreBackupData(conn, backup, options = {}) {
   if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !Array.isArray(backup.groups)) {
@@ -90,7 +92,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
       requireBackupAssetBuffer,
       writtenPaths,
     })
-    const historyKeyToId = await restoreBackupHistory(conn, backup, {
+    const restoredHistory = await restoreBackupHistory(conn, backup, {
       groupNameToId,
       itemKeyToId,
       requireBackupAssetBuffer,
@@ -98,6 +100,9 @@ export async function restoreBackupData(conn, backup, options = {}) {
       restoredSettings,
       writtenPaths,
     })
+    Object.assign(restoredSettings, remapRestoredQuoteSpotlightSettings(restoredSettings, backup.settings, restoredHistory))
+    await saveSettingsToDb(conn, restoredSettings)
+    const { historyKeyToId } = restoredHistory
     await restoreBackupLearningAndFeedback(conn, backup, { historyKeyToId, itemKeyToId })
     await restoreBackupTimers(conn, backup)
     await restoreBackupActionCounters(conn, backup)

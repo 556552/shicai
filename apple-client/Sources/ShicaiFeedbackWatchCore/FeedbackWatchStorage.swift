@@ -123,20 +123,34 @@ public enum FeedbackWatchStorage {
         at date: Date = Date(),
         defaults: UserDefaults = sharedDefaults
     ) {
+        markTransferAttempts([actionID], at: date, defaults: defaults)
+    }
+
+    public static func markTransferAttempts(
+        _ actionIDs: some Sequence<String>,
+        at date: Date = Date(),
+        defaults: UserDefaults = sharedDefaults
+    ) {
+        let ids = Set(actionIDs)
+        guard !ids.isEmpty else { return }
         if defaults === sharedDefaults {
             _ = updateSharedOutbox { state in
-                state.attempts[actionID] = TransferAttempt(
-                    count: min(100, (state.attempts[actionID]?.count ?? 0) + 1),
-                    lastAttemptAt: date.timeIntervalSince1970
-                )
+                for actionID in ids {
+                    state.attempts[actionID] = TransferAttempt(
+                        count: min(100, (state.attempts[actionID]?.count ?? 0) + 1),
+                        lastAttemptAt: date.timeIntervalSince1970
+                    )
+                }
             }
             return
         }
         var attempts = transferAttempts(defaults: defaults)
-        attempts[actionID] = TransferAttempt(
-            count: min(100, (attempts[actionID]?.count ?? 0) + 1),
-            lastAttemptAt: date.timeIntervalSince1970
-        )
+        for actionID in ids {
+            attempts[actionID] = TransferAttempt(
+                count: min(100, (attempts[actionID]?.count ?? 0) + 1),
+                lastAttemptAt: date.timeIntervalSince1970
+            )
+        }
         saveTransferAttempts(attempts, defaults: defaults)
     }
 

@@ -1,5 +1,8 @@
 import XCTest
 @testable import ShicaiFeedbackWatchCore
+#if canImport(Security)
+import Security
+#endif
 
 final class FeedbackWatchCoreTests: XCTestCase {
     private var defaults: UserDefaults!
@@ -98,6 +101,28 @@ final class FeedbackWatchCoreTests: XCTestCase {
         )
     }
 
+    func testBatchTransferAttemptUpdatesAllSelectedActionsTogether() {
+        let actions = (0..<3).map { index in
+            FeedbackWatchAction(
+                id: "attempt-\(index)",
+                kind: .signal,
+                loopID: "attempt-loop-\(index)",
+                context: .work,
+                value: FeedbackWatchSignalType.deviation.rawValue
+            )
+        }
+        actions.forEach { XCTAssertEqual(FeedbackWatchStorage.tryEnqueue($0, defaults: defaults), .accepted) }
+        let attemptedAt = Date(timeIntervalSince1970: 1_700_000_000)
+
+        FeedbackWatchStorage.markTransferAttempts(actions.prefix(2).map(\.id), at: attemptedAt, defaults: defaults)
+
+        XCTAssertEqual(
+            FeedbackWatchStorage.actionsReadyForTransfer(now: attemptedAt.addingTimeInterval(1), defaults: defaults),
+            [actions[2]]
+        )
+        XCTAssertEqual(FeedbackWatchStorage.diagnostics(defaults: defaults).retryCount, 2)
+    }
+
     func testRemoteConfigurationRequiresUnexpiredHTTPSCredential() {
         let future = ISO8601DateFormatter().string(from: Date().addingTimeInterval(3_600))
         XCTAssertTrue(FeedbackWatchRemoteConfiguration(
@@ -111,6 +136,36 @@ final class FeedbackWatchCoreTests: XCTestCase {
             expiresAt: future
         ).isUsable)
     }
+
+    #if canImport(Security)
+    func testConcurrentCredentialAddConflictRetriesLatestUpdate() {
+        let adapter = FeedbackWatchCredentialAdapterStub(
+            updateStatuses: [errSecItemNotFound, errSecSuccess],
+            addStatus: errSecDuplicateItem
+        )
+        let configuration = FeedbackWatchRemoteConfiguration(
+            baseURL: "https://feedback.example.com",
+            token: "latest-token",
+            expiresAt: ISO8601DateFormatter().string(from: Date().addingTimeInterval(3_600))
+        )
+
+        XCTAssertTrue(FeedbackWatchRemoteCredentialStore.save(configuration, adapter: adapter))
+        XCTAssertEqual(adapter.calls, [.update, .add, .update])
+        XCTAssertEqual(adapter.savedConfiguration?.token, "latest-token")
+    }
+
+    func testCredentialUpdateFailureDoesNotAttemptDestructiveReplacement() {
+        let adapter = FeedbackWatchCredentialAdapterStub(updateStatuses: [errSecInteractionNotAllowed])
+        let configuration = FeedbackWatchRemoteConfiguration(
+            baseURL: "https://feedback.example.com",
+            token: "preserved-token",
+            expiresAt: ISO8601DateFormatter().string(from: Date().addingTimeInterval(3_600))
+        )
+
+        XCTAssertFalse(FeedbackWatchRemoteCredentialStore.save(configuration, adapter: adapter))
+        XCTAssertEqual(adapter.calls, [.update])
+    }
+    #endif
 
     func testOutboxDiagnosticsAndManualRetryPreservePendingAction() {
         let action = FeedbackWatchAction(
@@ -171,3 +226,41 @@ final class FeedbackWatchCoreTests: XCTestCase {
         ))
     }
 }
+
+#if canImport(Security)
+private final class FeedbackWatchCredentialAdapterStub: FeedbackWatchCredentialStoreAdapter {
+    enum Call: Equatable { case copy, update, add }
+
+    private var updateStatuses: [OSStatus]
+    private let addStatus: OSStatus
+    private(set) var calls: [Call] = []
+    private(set) var savedConfiguration: FeedbackWatchRemoteConfiguration?
+
+    init(updateStatuses: [OSStatus], addStatus: OSStatus = errSecSuccess) {
+        self.updateStatuses = updateStatuses
+        self.addStatus = addStatus
+    }
+
+    func copyMatching(_ query: [String: Any]) -> (status: OSStatus, data: Data?) {
+        calls.append(.copy)
+        return (errSecItemNotFound, nil)
+    }
+
+    func update(_ query: [String: Any], attributes: [String: Any]) -> OSStatus {
+        calls.append(.update)
+        capture(attributes)
+        return updateStatuses.count > 1 ? updateStatuses.removeFirst() : updateStatuses[0]
+    }
+
+    func add(_ attributes: [String: Any]) -> OSStatus {
+        calls.append(.add)
+        capture(attributes)
+        return addStatus
+    }
+
+    private func capture(_ attributes: [String: Any]) {
+        guard let data = attributes[kSecValueData as String] as? Data else { return }
+        savedConfiguration = try? JSONDecoder().decode(FeedbackWatchRemoteConfiguration.self, from: data)
+    }
+}
+#endif

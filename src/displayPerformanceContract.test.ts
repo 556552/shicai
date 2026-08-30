@@ -71,6 +71,17 @@ describe('material outline sorting reads layout once per heading', () => {
       'candidates.sort((left, right) => materialOutlineTargetRect(left.target).top',
     )
   })
+
+  it('reads scroll padding only while measuring, not on every scroll frame', () => {
+    const effectStart = materialDetailSource.indexOf('let scrollPadding = 0')
+    const measureStart = materialDetailSource.indexOf('const measureOutlinePositions = () => {', effectStart)
+    const updateStart = materialDetailSource.indexOf('const updateActiveHeading = () => {', measureStart)
+    const scheduleStart = materialDetailSource.indexOf('const scheduleUpdate = () => {', updateStart)
+
+    expect(effectStart).toBeGreaterThan(-1)
+    expect(materialDetailSource.slice(measureStart, updateStart)).toContain('window.getComputedStyle(body).scrollPaddingTop')
+    expect(materialDetailSource.slice(updateStart, scheduleStart)).not.toContain('window.getComputedStyle')
+  })
 })
 
 describe('material outline follows the body without scrolling ancestor panes', () => {
@@ -130,7 +141,7 @@ describe('virtualized material rows skip offscreen layout', () => {
     expect(panelStyles).toContain('.memory-review-list.virtualized')
     expect(panelStyles).toContain('max-height: min(72vh, 920px)')
     expect(quoteManagerSource).toContain('VirtualFixedList')
-    expect(quoteManagerSource).toContain('virtualizationEnabled={!editingQuoteId}')
+    expect(quoteManagerSource).not.toContain('virtualizationEnabled={!editingQuoteId}')
     expect(memoryPanelsSource).toContain('MEMORY_VIRTUAL_THRESHOLD')
     expect(memoryPanelsSource).toContain('MEMORY_UPCOMING_VIRTUAL_THRESHOLD')
     expect(memoryPanelsSource).toContain('<VirtualFixedList')

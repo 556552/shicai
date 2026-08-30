@@ -70,12 +70,13 @@ function usableQuote(value: QuoteItem | null) {
 
 /** 后端覆盖超大库；离线或旧服务端自动回退到已载入候选。 */
 export async function resolve(options: {
-  enabledItems: QuoteItem[]
+  fixedItems: QuoteItem[]
   fixedQuoteId: number | null
   groupId: number
   mode: QuoteSpotlightMode
   pickQuote: SpotlightPicker
   recentIds: number[]
+  selectableItems: QuoteItem[]
 }) {
   const dayKey = localQuoteDayKey()
   try {
@@ -89,9 +90,12 @@ export async function resolve(options: {
     if (quote && !usableQuote(quote)) throw new Error('语录响应无效')
     return { fixedMissing: !quote && options.mode === 'fixed', quote }
   } catch {
-    const quote = options.mode === 'random'
-      ? nextWeightedQuote(options.enabledItems, new Set(options.recentIds))
-      : dailyWeightedQuote(options.enabledItems, dayKey, options.groupId)
+    const quote = options.mode === 'fixed'
+      ? options.fixedItems.find((item) => item.id === options.fixedQuoteId) ?? null
+      : options.mode === 'random'
+        ? nextWeightedQuote(options.selectableItems, new Set(options.recentIds))
+        : dailyWeightedQuote(options.selectableItems, dayKey, options.groupId)
+    // 后端不可达时，本地缓存不完整，不能据此清掉跨设备固定偏好。
     return { fixedMissing: false, quote }
   }
 }

@@ -2,18 +2,27 @@
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-/opt/random-token-studio/app}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BACKUP_DIR="${BACKUP_DIR:-/opt/random-token-studio/backups}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 BACKUP_KEEP_COUNT="${BACKUP_KEEP_COUNT:-14}"
 RECYCLE_BIN_RETENTION_DAYS="${RECYCLE_BIN_RETENTION_DAYS:-${RETENTION_DAYS}}"
 DB_NAME="${DB_NAME:-random_token_studio}"
 BACKUP_REMOTE_DEST="${BACKUP_REMOTE_DEST:-}"
+BACKUP_QUIESCE_SERVICE="${BACKUP_QUIESCE_SERVICE:-app}"
+BACKUP_APP_STOP_TIMEOUT_SECONDS="${BACKUP_APP_STOP_TIMEOUT_SECONDS:-135}"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
-WORK_DIR="${BACKUP_DIR}/full-${TIMESTAMP}"
 ARCHIVE_PATH="${BACKUP_DIR}/random_token_studio_full-${TIMESTAMP}.tar.gz"
-PURGE_CANDIDATE_PATHS="${WORK_DIR}/recycle-bin-candidate-paths.txt"
-ACTIVE_MEDIA_PATHS="${WORK_DIR}/active-media-paths.txt"
-PURGE_MEDIA_PATHS="${WORK_DIR}/recycle-bin-purge-paths.txt"
+WORK_DIR=""
+PURGE_CANDIDATE_PATHS=""
+ACTIVE_MEDIA_PATHS=""
+PURGE_MEDIA_PATHS=""
+STAGED_ARCHIVE_PATH=""
+STAGED_CHECKSUM_PATH=""
+APP_WAS_RUNNING=0
+APP_RESTART_REQUIRED=0
+ARCHIVE_PUBLISHED=0
+CHECKSUM_PUBLISHED=0
 
 compose() {
   if command -v docker-compose >/dev/null 2>&1; then
@@ -31,11 +40,11 @@ file_size() {
   fi
 }
 
-sha256_file() {
+sha256_digest() {
   if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1"
+    sha256sum "$1" | awk '{print $1}'
   else
-    shasum -a 256 "$1"
+    shasum -a 256 "$1" | awk '{print $1}'
   fi
 }
 
@@ -90,11 +99,60 @@ mysql_exec() {
   docker exec -i "${DB_CONTAINER}" sh -lc 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$1"' sh "${DB_NAME}"
 }
 
+resume_application() {
+  if [[ "${APP_RESTART_REQUIRED}" != "1" ]]; then return; fi
+  compose up -d "${BACKUP_QUIESCE_SERVICE}" >/dev/null
+  APP_RESTART_REQUIRED=0
+  echo "备份停写窗口已结束，应用服务已恢复"
+}
+
 cleanup() {
-  rm -rf "${WORK_DIR}"
+  local exit_code=$?
+  if [[ "${APP_RESTART_REQUIRED}" == "1" ]]; then
+    if ! resume_application; then
+      echo "严重错误：备份退出后未能恢复应用服务 ${BACKUP_QUIESCE_SERVICE}" >&2
+      exit_code=1
+    fi
+  fi
+  if [[ "${ARCHIVE_PUBLISHED}" != "1" && "${CHECKSUM_PUBLISHED}" == "1" && -f "${ARCHIVE_PATH}.sha256" ]]; then
+    rm -f -- "${ARCHIVE_PATH}.sha256"
+  fi
+  if [[ -n "${WORK_DIR}" ]]; then rm -rf "${WORK_DIR}"; fi
+  exit "${exit_code}"
 }
 
 trap cleanup EXIT
+
+quiesce_application() {
+  local container_id
+  local running=0
+  local -a containers
+  containers=()
+  while IFS= read -r container_id; do
+    if [[ -n "${container_id}" ]]; then containers[${#containers[@]}]="${container_id}"; fi
+  done < <(compose ps -q "${BACKUP_QUIESCE_SERVICE}")
+  for container_id in "${containers[@]}"; do
+    if [[ "$(docker inspect --format '{{.State.Running}}' "${container_id}")" == "true" ]]; then
+      running=1
+      break
+    fi
+  done
+  if [[ "${running}" != "1" ]]; then
+    echo "应用服务当前未运行，备份将在既有停写状态下抓取"
+    return
+  fi
+
+  APP_WAS_RUNNING=1
+  APP_RESTART_REQUIRED=1
+  compose stop -t "${BACKUP_APP_STOP_TIMEOUT_SECONDS}" "${BACKUP_QUIESCE_SERVICE}" >/dev/null
+  for container_id in "${containers[@]}"; do
+    if [[ "$(docker inspect --format '{{.State.Running}}' "${container_id}")" == "true" ]]; then
+      echo "无法建立备份停写屏障：应用容器仍在运行" >&2
+      return 1
+    fi
+  done
+  echo "备份停写屏障已建立：数据库与 server-data 将在同一静止窗口抓取"
+}
 
 cleanup_old_backups() {
   local archive
@@ -104,7 +162,10 @@ cleanup_old_backups() {
     rm -f -- "${archive}" "${archive}.sha256"
   done < <(find "${BACKUP_DIR}" -maxdepth 1 -type f -name 'random_token_studio_full-*.tar.gz' -mtime "+${RETENTION_DAYS}" -print)
 
-  mapfile -t archives < <(find "${BACKUP_DIR}" -maxdepth 1 -type f -name 'random_token_studio_full-*.tar.gz' -print | sort -r)
+  archives=()
+  while IFS= read -r archive; do
+    if [[ -n "${archive}" ]]; then archives[${#archives[@]}]="${archive}"; fi
+  done < <(find "${BACKUP_DIR}" -maxdepth 1 -type f -name 'random_token_studio_full-*.tar.gz' -print | sort -r)
   for ((index = BACKUP_KEEP_COUNT; index < ${#archives[@]}; index++)); do
     rm -f -- "${archives[index]}" "${archives[index]}.sha256"
   done
@@ -118,6 +179,16 @@ fi
 
 if [[ ! "${BACKUP_KEEP_COUNT}" =~ ^[1-9][0-9]*$ ]]; then
   echo "BACKUP_KEEP_COUNT 必须是正整数"
+  exit 1
+fi
+
+if [[ ! "${BACKUP_QUIESCE_SERVICE}" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$ ]]; then
+  echo "BACKUP_QUIESCE_SERVICE 不是有效的 Compose 服务名" >&2
+  exit 1
+fi
+if [[ ! "${BACKUP_APP_STOP_TIMEOUT_SECONDS}" =~ ^[1-9][0-9]*$ ]] \
+  || ((BACKUP_APP_STOP_TIMEOUT_SECONDS < 5 || BACKUP_APP_STOP_TIMEOUT_SECONDS > 1800)); then
+  echo "BACKUP_APP_STOP_TIMEOUT_SECONDS 必须是 5–1800 秒的整数" >&2
   exit 1
 fi
 
@@ -203,25 +274,30 @@ WHERE file_path IS NOT NULL AND file_path <> '';
 SQL
 
   comm -23 "${PURGE_CANDIDATE_PATHS}" "${ACTIVE_MEDIA_PATHS}" > "${PURGE_MEDIA_PATHS}"
-  local removed_files=0
-  while IFS= read -r file_path; do
-    [[ -z "${file_path}" ]] && continue
-    case "${file_path}" in
-      uploads/materials/*) ;;
-      *) echo "跳过非素材媒体路径：${file_path}"; continue ;;
-    esac
-    case "${file_path}" in
-      *../*|../*|*/..|..) echo "跳过不安全媒体路径：${file_path}"; continue ;;
-    esac
-    if [[ -f "server-data/${file_path}" ]]; then
-      rm -f -- "server-data/${file_path}"
-      removed_files=$((removed_files + 1))
-    fi
-  done < "${PURGE_MEDIA_PATHS}"
+  local removed_files
+  local app_container
+  local cleanup_image
+  app_container="$(compose ps -q app)"
+  cleanup_image=""
+  if [[ -n "${app_container}" ]]; then
+    cleanup_image="$(docker inspect --format '{{.Image}}' "${app_container}" 2>/dev/null || true)"
+  fi
+  if [[ -z "${cleanup_image}" ]]; then
+    echo "跳过媒体文件清理：无法确定当前 app 容器镜像" >&2
+    removed_files=0
+  else
+    removed_files="$(bash "${SCRIPT_DIR}/cloud-safe-delete-media.sh" server-data "${PURGE_MEDIA_PATHS}" "${cleanup_image}")"
+  fi
   echo "回收站已清理：超过 ${RECYCLE_BIN_RETENTION_DAYS} 天；媒体文件 ${removed_files} 个"
 }
 
-mkdir -p "${WORK_DIR}" "${BACKUP_DIR}"
+mkdir -p "${BACKUP_DIR}"
+WORK_DIR="$(mktemp -d "${BACKUP_DIR}/.full-${TIMESTAMP}.XXXXXX")"
+PURGE_CANDIDATE_PATHS="${WORK_DIR}/recycle-bin-candidate-paths.txt"
+ACTIVE_MEDIA_PATHS="${WORK_DIR}/active-media-paths.txt"
+PURGE_MEDIA_PATHS="${WORK_DIR}/recycle-bin-purge-paths.txt"
+STAGED_ARCHIVE_PATH="${WORK_DIR}/$(basename "${ARCHIVE_PATH}")"
+STAGED_CHECKSUM_PATH="${STAGED_ARCHIVE_PATH}.sha256"
 cd "${APP_DIR}"
 
 DB_CONTAINER="$(compose ps -q db)"
@@ -230,23 +306,36 @@ if [[ -z "${DB_CONTAINER}" ]]; then
   exit 1
 fi
 
+quiesce_application
 docker exec "${DB_CONTAINER}" sh -lc \
   'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --single-transaction --routines --triggers --events --no-tablespaces "$1"' \
   sh "${DB_NAME}" \
   | gzip > "${WORK_DIR}/random_token_studio.sql.gz"
 
-tar -czf "${WORK_DIR}/server-data.tgz" server-data
+COPYFILE_DISABLE=1 tar -czf "${WORK_DIR}/server-data.tgz" server-data
 cat > "${WORK_DIR}/manifest.txt" <<EOF
 created_at=${TIMESTAMP}
 app_dir=${APP_DIR}
 db_name=${DB_NAME}
 host=$(hostname)
+consistency=application-stop-barrier
+quiesce_service=${BACKUP_QUIESCE_SERVICE}
+app_was_running=${APP_WAS_RUNNING}
 sql_gzip_bytes=$(file_size "${WORK_DIR}/random_token_studio.sql.gz")
 server_data_tgz_bytes=$(file_size "${WORK_DIR}/server-data.tgz")
 EOF
-tar -czf "${ARCHIVE_PATH}" -C "${WORK_DIR}" .
-tar -tzf "${ARCHIVE_PATH}" >/dev/null
-sha256_file "${ARCHIVE_PATH}" > "${ARCHIVE_PATH}.sha256"
+resume_application
+
+COPYFILE_DISABLE=1 tar -czf "${STAGED_ARCHIVE_PATH}" -C "${WORK_DIR}" \
+  random_token_studio.sql.gz server-data.tgz manifest.txt
+printf '%s  %s\n' "$(sha256_digest "${STAGED_ARCHIVE_PATH}")" "$(basename "${ARCHIVE_PATH}")" > "${STAGED_CHECKSUM_PATH}"
+bash "${SCRIPT_DIR}/cloud-verify-backup.sh" "${STAGED_ARCHIVE_PATH}"
+
+# 中文注释：先发布校验文件，最后用同文件系统 rename 暴露归档；消费者不会看到仍在写入的最终文件。
+mv -f "${STAGED_CHECKSUM_PATH}" "${ARCHIVE_PATH}.sha256"
+CHECKSUM_PUBLISHED=1
+mv -f "${STAGED_ARCHIVE_PATH}" "${ARCHIVE_PATH}"
+ARCHIVE_PUBLISHED=1
 
 if [[ -n "${BACKUP_REMOTE_DEST}" ]]; then
   if ! command -v rsync >/dev/null 2>&1; then
@@ -254,7 +343,7 @@ if [[ -n "${BACKUP_REMOTE_DEST}" ]]; then
     write_remote_backup_status false "BACKUP_REMOTE_DEST 已配置，但 rsync 未安装"
     exit 1
   fi
-  if rsync -az "${ARCHIVE_PATH}" "${ARCHIVE_PATH}.sha256" "${BACKUP_REMOTE_DEST%/}/"; then
+  if rsync -az --delay-updates "${ARCHIVE_PATH}.sha256" "${ARCHIVE_PATH}" "${BACKUP_REMOTE_DEST%/}/"; then
     write_remote_backup_status true "异地备份上传成功" "$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   else
     write_remote_backup_status false "异地备份上传失败"

@@ -62,6 +62,9 @@ const configuredFallbackPollMs = Number(import.meta.env.VITE_CHANGE_EVENTS_FALLB
 export const CHANGE_EVENTS_FALLBACK_POLL_MS = Number.isFinite(configuredFallbackPollMs) && configuredFallbackPollMs > 0
   ? Math.max(60_000, Math.min(24 * 60 * 60_000, configuredFallbackPollMs))
   : 5 * 60_000
+export const SSE_MAX_LINE_CHARS = 64 * 1024
+export const SSE_MAX_EVENT_CHARS = 256 * 1024
+export const SSE_STABLE_CONNECTION_MS = 30_000
 
 const listeners = new Set<ChangeListener>()
 const invalidationResponseCommands = new Set<string>(INVALIDATION_RESPONSE_BACKEND_COMMAND_NAMES)
@@ -146,14 +149,19 @@ function normalizeResources(resources: unknown): ServerResourceChange[] {
 }
 
 function dispatch(event: ServerInvalidation) {
-  for (const listener of listeners) {
+  for (const listener of [...listeners]) {
     if (
       event.resources.some((resource) =>
         resource.name === '*'
         || listener.resources.has('*')
         || listener.resources.has(resource.name))
     ) {
-      listener.callback(event)
+      try {
+        listener.callback(event)
+      } catch (error) {
+        // 一个页面订阅者出错不能让其他资源停止刷新，也不能打断 SSE 读取循环。
+        console.error('[server-events] change listener failed', error)
+      }
     }
   }
 }
@@ -247,6 +255,7 @@ export function createSseParser(onEvent: (event: ParsedSseEvent) => void) {
   let eventId = ''
   let retry: number | undefined
   let dataLines: string[] = []
+  let dataChars = 0
 
   const dispatchEvent = () => {
     if (dataLines.length) {
@@ -260,6 +269,7 @@ export function createSseParser(onEvent: (event: ParsedSseEvent) => void) {
     eventName = ''
     retry = undefined
     dataLines = []
+    dataChars = 0
   }
 
   const processLine = (rawLine: string) => {
@@ -273,19 +283,31 @@ export function createSseParser(onEvent: (event: ParsedSseEvent) => void) {
     const field = separator < 0 ? line : line.slice(0, separator)
     const value = separator < 0 ? '' : line.slice(separator + 1).replace(/^ /, '')
     if (field === 'event') eventName = value
-    else if (field === 'data') dataLines.push(value)
+    else if (field === 'data') {
+      const nextDataChars = dataChars + value.length + (dataLines.length ? 1 : 0)
+      if (nextDataChars > SSE_MAX_EVENT_CHARS) throw new Error('SSE event exceeds the client limit')
+      dataChars = nextDataChars
+      dataLines.push(value)
+    }
     else if (field === 'id' && !value.includes('\0')) eventId = value
     else if (field === 'retry' && /^\d+$/.test(value)) retry = Number(value)
   }
 
   return {
     feed(chunk: string) {
-      buffer += chunk
-      let lineBreak = buffer.indexOf('\n')
-      while (lineBreak >= 0) {
-        processLine(buffer.slice(0, lineBreak))
-        buffer = buffer.slice(lineBreak + 1)
-        lineBreak = buffer.indexOf('\n')
+      let chunkOffset = 0
+      while (chunkOffset < chunk.length) {
+        const lineBreak = chunk.indexOf('\n', chunkOffset)
+        const chunkEnd = lineBreak < 0 ? chunk.length : lineBreak
+        const linePart = chunk.slice(chunkOffset, chunkEnd)
+        if (buffer.length + linePart.length > SSE_MAX_LINE_CHARS) {
+          throw new Error('SSE line exceeds the client limit')
+        }
+        buffer += linePart
+        if (lineBreak < 0) return
+        processLine(buffer)
+        buffer = ''
+        chunkOffset = lineBreak + 1
       }
     },
     finish() {
@@ -296,7 +318,7 @@ export function createSseParser(onEvent: (event: ParsedSseEvent) => void) {
   }
 }
 
-async function readEventStream(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
+export async function readEventStream(body: ReadableStream<Uint8Array>, signal: AbortSignal) {
   const reader = body.getReader()
   const decoder = new TextDecoder()
   const parser = createSseParser(handleParsedEvent)
@@ -308,6 +330,10 @@ async function readEventStream(body: ReadableStream<Uint8Array>, signal: AbortSi
     }
     parser.feed(decoder.decode())
     parser.finish()
+  } catch (error) {
+    // 解析预算超限时主动取消响应体，确保旧 HTTP 连接先关闭再进入退避重连。
+    await reader.cancel(error).catch(() => undefined)
+    throw error
   } finally {
     reader.releaseLock()
   }
@@ -315,6 +341,10 @@ async function readEventStream(body: ReadableStream<Uint8Array>, signal: AbortSi
 
 function reconnectDelay(attempt: number) {
   return Math.min(30_000, 1000 * (2 ** Math.min(5, Math.max(0, attempt))))
+}
+
+export function nextReconnectAttempt(attempt: number, connectedMs: number) {
+  return connectedMs >= SSE_STABLE_CONNECTION_MS ? 1 : Math.max(0, attempt) + 1
 }
 
 function waitForReconnect(ms: number, generation: number) {
@@ -332,16 +362,17 @@ async function runEventStream(generation: number) {
   while (enabled && generation === streamGeneration) {
     const controller = new AbortController()
     streamController = controller
+    let connectedAt = 0
     try {
       const body = await openServerEventStream(controller.signal, lastEventId)
-      attempt = 0
+      connectedAt = Date.now()
       await readEventStream(body, controller.signal)
     } catch {
       if (controller.signal.aborted || !enabled || generation !== streamGeneration) return
     } finally {
       if (streamController === controller) streamController = null
     }
-    attempt += 1
+    attempt = nextReconnectAttempt(attempt, connectedAt ? Date.now() - connectedAt : 0)
     await waitForReconnect(reconnectDelay(attempt), generation)
   }
 }

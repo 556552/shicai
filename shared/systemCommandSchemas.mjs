@@ -58,6 +58,7 @@ function validateAppSettingsPayload(payload) {
   return {
     ...source,
     settings: objectOrEmpty(source.settings, '应用设置'),
+    partial: booleanValue(source.partial, '局部设置更新', false),
   }
 }
 

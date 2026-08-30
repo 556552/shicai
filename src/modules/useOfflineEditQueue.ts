@@ -5,22 +5,39 @@ import { errorMessage } from './appSupport'
 import {
   advanceOfflineEntityRevision,
   appendOfflineEditQueue,
+  claimOfflineEditQueueEntry,
   countOfflineEditLines,
   createOfflineEditRequestId,
   isOfflineConflictError,
   isOfflineQueueableError,
+  OfflineEditQueueScopeChangedError,
   offlineConflictRevision,
+  offlineEditQueueScopeForRequest,
   offlineEditQueueStats,
   readOfflineSyncPaused,
   readOfflineEditQueue,
+  readOfflineEditQueueState,
   removeOfflineEditQueueEntry,
   removeOfflineEditQueueEntries,
+  runIfOfflineEditScopeCurrent,
+  runScopedOfflineFallback,
   updateOfflineEditQueueEntry,
   writeOfflineSyncPaused,
   type OfflineEditPayload,
   type OfflineEditQueueEntry,
   type OfflineMutationPayload,
 } from './offlineEditQueue'
+import {
+  clearOfflineSnapshots,
+  resetOfflineSnapshotScope,
+} from './offlineDatabase'
+import {
+  OFFLINE_QUEUE_SCOPE_CHANGED_EVENT,
+  isOfflineDatasetReplacementCommand,
+  offlineQueueScope,
+  rotateOfflineQueueDatasetScope,
+} from './offlineQueueScope'
+import { subscribeServerChanges } from '../serverEvents'
 
 export type UseBrowserConnectivityOptions = {
   browserMode: boolean
@@ -88,6 +105,7 @@ export function useBrowserConnectivity({
 export type UseOfflineEditQueueOptions = {
   accessUnlocked: boolean
   browserMode: boolean
+  datasetReady: boolean
   isOnline: boolean
   selectedGroupId: number | null
   clearUploadProgress: () => void
@@ -100,6 +118,7 @@ export type UseOfflineEditQueueOptions = {
 export function useOfflineEditQueue({
   accessUnlocked,
   browserMode,
+  datasetReady,
   isOnline,
   selectedGroupId,
   clearUploadProgress,
@@ -109,21 +128,46 @@ export function useOfflineEditQueue({
   setNotice,
 }: UseOfflineEditQueueOptions) {
   const [queue, setQueue] = useState<OfflineEditQueueEntry[]>([])
+  const [isolatedCount, setIsolatedCount] = useState(0)
   const [syncing, setSyncing] = useState(false)
   const [paused, setPausedState] = useState(readOfflineSyncPaused)
   const syncingRef = useRef(false)
-  const stats = useMemo(() => offlineEditQueueStats(queue), [queue])
+  const syncAbortControllerRef = useRef<AbortController | null>(null)
+  const stats = useMemo(() => offlineEditQueueStats(queue, isolatedCount), [isolatedCount, queue])
 
   const refresh = useCallback(async () => {
-    const nextQueue = await readOfflineEditQueue().catch(() => [])
-    setQueue(nextQueue)
-    return nextQueue
+    const scope = offlineQueueScope()
+    const state = await readOfflineEditQueueState(scope).catch(() => ({ entries: [], isolatedCount: 0 }))
+    if (offlineQueueScope() !== scope) return []
+    setQueue(state.entries)
+    setIsolatedCount(state.isolatedCount)
+    return state.entries
   }, [])
 
   useEffect(() => {
     if (!browserMode) return
     const timer = window.setTimeout(() => void refresh(), 0)
     return () => window.clearTimeout(timer)
+  }, [browserMode, refresh])
+
+  useEffect(() => {
+    if (!browserMode) return
+    return subscribeServerChanges(['*'], (event) => {
+      if (!isOfflineDatasetReplacementCommand(event.command)) return
+      resetOfflineSnapshotScope()
+      rotateOfflineQueueDatasetScope()
+      void clearOfflineSnapshots().catch(() => undefined)
+    })
+  }, [browserMode])
+
+  useEffect(() => {
+    if (!browserMode) return
+    const handleScopeChanged = () => {
+      syncAbortControllerRef.current?.abort()
+      void refresh()
+    }
+    window.addEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, handleScopeChanged)
+    return () => window.removeEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, handleScopeChanged)
   }, [browserMode, refresh])
 
   useEffect(() => {
@@ -153,16 +197,26 @@ export function useOfflineEditQueue({
     payload: OfflineEditPayload,
     requestId?: string,
     notice?: string,
+    requestedScope?: string,
   ) => {
-    const { entry, compacted } = await appendOfflineEditQueue(payload, requestId)
+    let appended
+    try {
+      const scope = requestedScope ?? offlineEditQueueScopeForRequest(requestId)
+      appended = await appendOfflineEditQueue(payload, requestId, { scope })
+    } catch (error) {
+      if (error instanceof OfflineEditQueueScopeChangedError) void refresh()
+      throw error
+    }
+    const { entry, compacted } = appended
     // IndexedDB 已按主键/合并键定位，本地状态只替换对应项，避免每次写入再克隆整个队列。
     setQueue((current) => {
-      const index = current.findIndex((item) => item.id === entry.id || (
+      const scopedCurrent = current.filter((item) => item.scope === entry.scope)
+      const index = scopedCurrent.findIndex((item) => item.id === entry.id || (
         entry.compactKey && item.compactKey === entry.compactKey
       ))
-      if (index < 0) return [...current, entry]
-      if (current[index] === entry) return current
-      const next = [...current]
+      if (index < 0) return [...scopedCurrent, entry]
+      if (scopedCurrent[index] === entry) return scopedCurrent
+      const next = [...scopedCurrent]
       next[index] = entry
       return next
     })
@@ -170,7 +224,7 @@ export function useOfflineEditQueue({
     const description = operation?.description
       ?? (payload.target === 'material' ? '新增素材' : '新增语录')
     setNotice(notice ?? `${description}已离线暂存${compacted ? '并合并同类修改' : ''}，联网后自动同步`)
-  }, [setNotice])
+  }, [refresh, setNotice])
 
   const enqueue = useCallback(async (
     payload: OfflineEditPayload,
@@ -188,11 +242,21 @@ export function useOfflineEditQueue({
     queueFallback: (requestId?: string) => Promise<void> | void,
   ) => {
     const requestId = browserMode ? createOfflineEditRequestId() : undefined
+    const operationScope = offlineQueueScope()
     const persistOfflineFallback = async () => {
       try {
-        await queueFallback(requestId)
-        return true
+        const persisted = await runScopedOfflineFallback(
+          requestId,
+          operationScope,
+          () => Promise.resolve(queueFallback(requestId)),
+        )
+        if (!persisted.current) await refresh()
+        return persisted.current
       } catch (error) {
+        if (error instanceof OfflineEditQueueScopeChangedError || offlineQueueScope() !== operationScope) {
+          await refresh()
+          return false
+        }
         setNotice(errorMessage(error))
         return false
       }
@@ -204,7 +268,7 @@ export function useOfflineEditQueue({
       return true
     } catch (error) {
       if (browserMode && isOfflineQueueableError(error)) {
-        setIsOnline(false)
+        runIfOfflineEditScopeCurrent(operationScope, () => setIsOnline(false))
         return persistOfflineFallback()
       }
       setNotice(errorMessage(error))
@@ -213,7 +277,7 @@ export function useOfflineEditQueue({
       clearUploadProgress()
       setBusy(false)
     }
-  }, [browserMode, clearUploadProgress, isOnline, setBusy, setIsOnline, setNotice])
+  }, [browserMode, clearUploadProgress, isOnline, refresh, setBusy, setIsOnline, setNotice])
 
   const runMutation = useCallback(async (
     mutation: OfflineMutationPayload,
@@ -221,12 +285,22 @@ export function useOfflineEditQueue({
     applyOptimistic: () => void,
   ) => {
     const requestId = browserMode ? createOfflineEditRequestId() : undefined
+    const operationScope = offlineQueueScope()
     const persistOfflineFallback = async () => {
       try {
-        await enqueueMutation(mutation, requestId)
-        applyOptimistic()
-        return true
+        const persisted = await runScopedOfflineFallback(
+          requestId,
+          operationScope,
+          () => enqueueMutation(mutation, requestId, undefined, operationScope),
+          applyOptimistic,
+        )
+        if (!persisted.current) await refresh()
+        return persisted.current
       } catch (error) {
+        if (error instanceof OfflineEditQueueScopeChangedError || offlineQueueScope() !== operationScope) {
+          await refresh()
+          return false
+        }
         setNotice(errorMessage(error))
         return false
       }
@@ -238,7 +312,7 @@ export function useOfflineEditQueue({
       return true
     } catch (error) {
       if (browserMode && isOfflineQueueableError(error)) {
-        setIsOnline(false)
+        runIfOfflineEditScopeCurrent(operationScope, () => setIsOnline(false))
         return persistOfflineFallback()
       }
       setNotice(errorMessage(error))
@@ -252,6 +326,7 @@ export function useOfflineEditQueue({
     clearUploadProgress,
     enqueueMutation,
     isOnline,
+    refresh,
     setBusy,
     setIsOnline,
     setNotice,
@@ -270,9 +345,11 @@ export function useOfflineEditQueue({
     rebaseConflicts?: boolean
     revisions?: Record<string, number>
   } = {}) => {
-    if (!browserMode || !isOnline || !accessUnlocked || syncingRef.current) return
+    if (!browserMode || !datasetReady || !isOnline || !accessUnlocked || syncingRef.current) return
+    const processingScope = offlineQueueScope()
+    const syncController = new AbortController()
     const selectedIds = ids?.length ? new Set(ids) : null
-    const candidates = (await readOfflineEditQueue()).filter((entry) =>
+    const candidates = (await readOfflineEditQueue(processingScope)).filter((entry) =>
       (!selectedIds || selectedIds.has(entry.id))
       && (
         entry.status === 'pending'
@@ -285,6 +362,7 @@ export function useOfflineEditQueue({
       return
     }
     syncingRef.current = true
+    syncAbortControllerRef.current = syncController
     setSyncing(true)
     let syncedEntries = 0
     let syncedLines = 0
@@ -293,44 +371,48 @@ export function useOfflineEditQueue({
     const entityRevisions = new Map<string, number>()
     try {
       for (const entry of candidates) {
-        const previousRevision = entry.entityKey ? entityRevisions.get(entry.entityKey) : undefined
-        const expectedRevision = previousRevision
-          ?? revisions[entry.id]
-          ?? (entry.status === 'conflict' && rebaseConflicts
-            ? entry.serverRevision
-            : entry.expectedRevision)
-        await updateOfflineEditQueueEntry(entry.id, {
-          status: 'pending',
-          expectedRevision,
-          attemptCount: entry.attemptCount + 1,
-          lastAttemptAt: new Date().toISOString(),
-          errorMessage: null,
-          serverRevision: null,
-        })
+        if (syncController.signal.aborted || offlineQueueScope() !== processingScope) break
+        const claimedEntry = await claimOfflineEditQueueEntry(
+          entry.id,
+          processingScope,
+          (currentEntry) => {
+            const previousRevision = currentEntry.entityKey
+              ? entityRevisions.get(currentEntry.entityKey)
+              : undefined
+            return previousRevision
+              ?? revisions[currentEntry.id]
+              ?? (currentEntry.status === 'conflict' && rebaseConflicts
+                ? currentEntry.serverRevision
+                : currentEntry.expectedRevision)
+          },
+        )
+        if (!claimedEntry) continue
+        const expectedRevision = claimedEntry.expectedRevision
         try {
-          const result = await dispatchOfflineMutationCommandBackend(entry.command, {
-            ...(payloads[entry.id] ?? entry.payload),
-            requestId: entry.id,
+          const result = await dispatchOfflineMutationCommandBackend(claimedEntry.command, {
+            ...(payloads[claimedEntry.id] ?? claimedEntry.payload),
+            requestId: claimedEntry.id,
             ...(expectedRevision ? { expectedRevision } : {}),
-          })
+          }, { signal: syncController.signal, offlineQueueScope: processingScope })
           syncedEntries += 1
-          syncedLines += countOfflineEditLines(entry)
-          await removeOfflineEditQueueEntry(entry.id)
-          await advanceOfflineEntityRevision(entry.entityKey, result.revision)
-          if (entry.entityKey && result.revision) entityRevisions.set(entry.entityKey, result.revision)
+          syncedLines += countOfflineEditLines(claimedEntry)
+          await removeOfflineEditQueueEntry(claimedEntry.id, processingScope)
+          await advanceOfflineEntityRevision(claimedEntry.entityKey, result.revision, processingScope)
+          if (claimedEntry.entityKey && result.revision) entityRevisions.set(claimedEntry.entityKey, result.revision)
         } catch (error) {
+          if (syncController.signal.aborted || offlineQueueScope() !== processingScope) break
           if (isOfflineConflictError(error)) {
-            await updateOfflineEditQueueEntry(entry.id, {
+            await updateOfflineEditQueueEntry(claimedEntry.id, {
               status: 'conflict',
               errorMessage: errorMessage(error),
               serverRevision: offlineConflictRevision(error),
-            })
+            }, processingScope)
             conflictEntries += 1
           } else {
-            await updateOfflineEditQueueEntry(entry.id, {
+            await updateOfflineEditQueueEntry(claimedEntry.id, {
               status: isOfflineQueueableError(error) ? 'pending' : 'failed',
               errorMessage: errorMessage(error),
-            })
+            }, processingScope)
             if (isOfflineQueueableError(error)) {
               setIsOnline(false)
               break
@@ -339,7 +421,10 @@ export function useOfflineEditQueue({
           }
         }
       }
-      if (syncedEntries) {
+      const scopeChanged = syncController.signal.aborted || offlineQueueScope() !== processingScope
+      if (scopeChanged) {
+        // Token、后端或数据集已变化；旧作用域结果只留在隔离队列，不刷新或提示为当前数据集的同步结果。
+      } else if (syncedEntries) {
         await loadDataForGroup(selectedGroupId)
         const suffix = conflictEntries ? `，另有 ${conflictEntries} 项发生版本冲突` : ''
         setNotice(`离线队列已同步 ${syncedEntries} 项，共 ${syncedLines} 条${suffix}`)
@@ -349,6 +434,7 @@ export function useOfflineEditQueue({
         setNotice(`离线队列有 ${failedEntries} 项同步失败，请检查后重试`)
       }
     } finally {
+      if (syncAbortControllerRef.current === syncController) syncAbortControllerRef.current = null
       syncingRef.current = false
       setSyncing(false)
       await refresh()
@@ -356,6 +442,7 @@ export function useOfflineEditQueue({
   }, [
     accessUnlocked,
     browserMode,
+    datasetReady,
     isOnline,
     loadDataForGroup,
     refresh,
@@ -383,11 +470,16 @@ export function useOfflineEditQueue({
 
   const discardEntries = useCallback(async (ids: string[]) => {
     if (!ids.length || syncingRef.current) return
-    const nextQueue = await removeOfflineEditQueueEntries(ids)
+    const scope = offlineQueueScope()
+    const nextQueue = await removeOfflineEditQueueEntries(ids, scope)
+    if (offlineQueueScope() !== scope) {
+      await refresh()
+      return
+    }
     setQueue(nextQueue)
     if (isOnline && accessUnlocked) await loadDataForGroup(selectedGroupId)
     setNotice(`已放弃 ${ids.length} 项本机离线修改，保留服务器版本`)
-  }, [accessUnlocked, isOnline, loadDataForGroup, selectedGroupId, setNotice])
+  }, [accessUnlocked, isOnline, loadDataForGroup, refresh, selectedGroupId, setNotice])
 
   const setPaused = useCallback((nextPaused: boolean) => {
     setPausedState(nextPaused)
@@ -396,12 +488,12 @@ export function useOfflineEditQueue({
   }, [setNotice])
 
   useEffect(() => {
-    if (!browserMode || !isOnline || !accessUnlocked || paused || !stats.pending) return
+    if (!browserMode || !datasetReady || !isOnline || !accessUnlocked || paused || !stats.pending) return
     const syncTimer = window.setTimeout(() => {
       void sync()
     })
     return () => window.clearTimeout(syncTimer)
-  }, [accessUnlocked, browserMode, isOnline, paused, stats.pending, sync])
+  }, [accessUnlocked, browserMode, datasetReady, isOnline, paused, stats.pending, sync])
 
   return useMemo(() => ({
     discardEntries,

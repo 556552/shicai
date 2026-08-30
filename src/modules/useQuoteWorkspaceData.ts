@@ -21,10 +21,14 @@ export function useQuoteWorkspaceData(options: QuoteWorkspaceOptions) {
     () => quoteItemsForGroup.filter((item) => item.enabled && item.value.trim()),
     [quoteItemsForGroup],
   )
+  const selectableQuoteItems = useMemo(
+    () => enabledQuoteItems.filter((item) => Number.isFinite(item.weight) && item.weight > 0),
+    [enabledQuoteItems],
+  )
   const currentQuote = useMemo(
     () => options.data?.quoteItems.find((item) => item.id === options.currentQuoteId) ?? null,
     [options.currentQuoteId, options.data?.quoteItems],
   )
 
-  return { currentQuote, enabledQuoteItems, quoteItemsForGroup, selectedQuoteGroup }
+  return { currentQuote, enabledQuoteItems, quoteItemsForGroup, selectableQuoteItems, selectedQuoteGroup }
 }

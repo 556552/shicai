@@ -12,8 +12,10 @@ export async function assertBackupSourceBudget(conn, assetMode) {
     `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(COALESCE(source_label, '')) + OCTET_LENGTH(COALESCE(result_name, ''))
       + OCTET_LENGTH(COALESCE(result, '')) + OCTET_LENGTH(COALESCE(result_payload, ''))
       + OCTET_LENGTH(COALESCE(rule_snapshot, ''))), 0) AS bytes FROM generation_history WHERE deleted_at IS NULL`,
-    `SELECT COUNT(*) * 384 + COALESCE(SUM(OCTET_LENGTH(COALESCE(value, '')) + OCTET_LENGTH(COALESCE(tags_json, ''))), 0) AS bytes
-     FROM quote_items WHERE deleted_at IS NULL`,
+    `SELECT COUNT(*) * 384 + COALESCE(SUM(OCTET_LENGTH(COALESCE(q.value, '')) + OCTET_LENGTH(COALESCE(q.tags_json, ''))), 0) AS bytes
+     FROM quote_items q
+     INNER JOIN quote_groups g ON g.id = q.group_id
+     WHERE q.deleted_at IS NULL AND g.deleted_at IS NULL`,
     `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(COALESCE(front, '')) + OCTET_LENGTH(COALESCE(answer, ''))
       + OCTET_LENGTH(COALESCE(hint, '')) + OCTET_LENGTH(COALESCE(explanation, ''))
       + OCTET_LENGTH(COALESCE(snapshot_json, ''))), 0) AS bytes FROM memory_cards`,

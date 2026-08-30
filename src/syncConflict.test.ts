@@ -11,6 +11,7 @@ import {
 function conflictEntry(overrides: Partial<OfflineEditQueueEntry> = {}): OfflineEditQueueEntry {
   return {
     id: 'conflict-1',
+    scope: 'current-scope',
     compactKey: 'update_item:material:7',
     target: 'material',
     command: 'update_item',

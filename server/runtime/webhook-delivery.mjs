@@ -88,6 +88,24 @@ export async function enqueueOpenWebhook(command, payload) {
   return { ok: true, queued: true, eventId: delivery.eventId }
 }
 
+export async function enqueueOpenWebhookAfterCommit(command, payload, options = {}) {
+  const enqueue = options.enqueue ?? enqueueOpenWebhook
+  try {
+    return await enqueue(command, payload)
+  } catch (error) {
+    const message = limitedError(error)
+    const enqueueError = new Error(`Webhook 事件入队失败（${command}）：${message}`, { cause: error })
+    enqueueError.code = 'WEBHOOK_ENQUEUE_FAILED'
+    try {
+      if (typeof options.onError === 'function') await options.onError(enqueueError)
+      else console.error(`[webhook-enqueue] command=${command} requestId=${payload?.requestId ?? ''} error=${message}`)
+    } catch (reportError) {
+      console.error(`[webhook-enqueue] 失败日志写入异常：${limitedError(reportError)}；原始错误：${message}`)
+    }
+    return { ok: false, queued: false, error: message }
+  }
+}
+
 async function recoverStaleWebhookDeliveries(conn) {
   const staleSeconds = Math.max(1, Math.ceil(WEBHOOK_DELIVERY_STALE_MS / 1000))
   await conn.execute(

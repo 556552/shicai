@@ -28,6 +28,7 @@ const runtimeSwiftSource = (await Promise.all(swiftFiles
 const workspaceStoreSource = await readFile(path.join(appleRoot, 'Sources', 'ShicaiAppleUI', 'WorkspaceStore.swift'), 'utf8')
 const macAppSource = await readFile(path.join(appleRoot, 'Sources', 'ShicaiMac', 'ShicaiMacApp.swift'), 'utf8')
 const mobileAppSource = await readFile(path.join(appleRoot, 'Sources', 'ShicaiMobile', 'ShicaiMobileApp.swift'), 'utf8')
+const nativeWorkflow = await readFile(path.join(projectRoot, '.github', 'workflows', 'apple-native.yml'), 'utf8')
 await validateAppleCommandCoverage(runtimeSwiftSource)
 for (const forbidden of ['WKWebView', 'WebView(', 'SFSafariViewController']) {
   if (swiftSource.includes(forbidden)) throw new Error(`Apple 原生客户端不得以内嵌网页替代原生界面：${forbidden}`)
@@ -65,10 +66,10 @@ for (const command of ['list_background_assets', 'upload_background_asset', 'upd
 for (const required of ['QuoteSpotlightSettingsSheet', 'QuoteSpotlightDetailSheet', 'BackgroundEditorSheet', 'BackgroundUploadSheet', 'BackgroundPreviewSheet']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 语录聚焦或背景管理体验缺少：${required}`)
 }
-for (const command of ['check_import_capacity', 'load_import_session_detail', 'update_import_session_priority', 'retry_import_item', 'stage_import_item_asset', 'get_import_item_asset', 'cleanup_import_session_staging', 'cleanup_import_sessions']) {
+for (const command of ['check_import_capacity', 'load_import_session_detail', 'update_import_session_priority', 'retry_import_item', 'get_import_item_asset', 'cleanup_import_session_staging', 'cleanup_import_sessions']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 导入任务管理缺少后端能力：${command}`)
 }
-for (const required of ['ImageImportReviewSheet', 'ImportStagedAssetPreview', 'combinesAsGallery', 'apple-native-images']) {
+for (const required of ['ImageImportReviewSheet', 'ImportStagedAssetPreview', 'client.stageImportAsset(', 'combinesAsGallery', 'apple-native-images']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 图片导入流水线缺少：${required}`)
 }
 for (const required of ['restoreBackupArchive', 'api/restore_backup_zip', 'prepareDiagnosticBundle', '.export_diagnostic_bundle']) {
@@ -125,6 +126,14 @@ if (swiftSource.includes('standardOutput = Pipe()') || swiftSource.includes('sta
   throw new Error('Apple sidecar 不得把日志写入无人消费的 Pipe')
 }
 if (!swiftSource.includes('local-service.log')) throw new Error('Apple sidecar 缺少可轮转诊断日志')
+for (const required of ['DesktopServiceRestartPolicy', 'DesktopServiceClientRegistry', 'ReconnectResult', 'clientRegistry.register(client)', 'clientRegistry.reconnectAll', 'result.successfulCount > 0', 'requiredClientError', 'terminationHandler', 'scheduleRestart']) {
+  if (!swiftSource.includes(required)) throw new Error(`Apple sidecar 退出监督缺少：${required}`)
+}
+for (const input of ['server/**', 'shared/**', 'package*.json', 'scripts/bundle-local-service.mjs', 'scripts/sidecar-stubs/**']) {
+  if (nativeWorkflow.split(`- ${input}`).length - 1 < 2) {
+    throw new Error(`Apple 原生 CI 的 pull_request/push 路径均须覆盖 sidecar 输入：${input}`)
+  }
+}
 
 const projectSpec = await readFile(path.join(appleRoot, 'project.yml'), 'utf8')
 for (const required of ['ShicaiMac:', 'ShicaiMobile:', 'ShicaiWatch:', 'ShicaiWatchWidget:', 'TARGETED_DEVICE_FAMILY: 1,2', 'TARGETED_DEVICE_FAMILY: 4', 'UIApplicationSupportsMultipleScenes: true', 'NSAllowsLocalNetworking: true', 'ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon']) {
@@ -168,6 +177,18 @@ for (const variant of ['standard', 'dark', 'high-contrast', 'reduced-transparenc
 }
 const uiTestSource = (await Promise.all((await sourceFiles(path.join(appleRoot, 'UITests'), '.swift')).map((file) => readFile(file, 'utf8')))).join('\n')
 const unitTestSource = (await Promise.all((await sourceFiles(path.join(appleRoot, 'Tests'), '.swift')).map((file) => readFile(file, 'utf8')))).join('\n')
+for (const required of [
+  'testDesktopServiceRestartPolicyIsBoundedAndBacksOff',
+  'testDesktopServiceReconnectsAllLiveClientsAcrossEndpointGenerations',
+  'testDesktopServiceReconnectFailureDoesNotBlockLaterClient',
+  'testRapidGroupSelectionCoalescesPersistenceAndRejectsOldPage',
+  'testNewestMaterialSearchPageWinsWhenResponsesFinishOutOfOrder',
+  'testNewestHistoryPageWinsWhenResponsesFinishOutOfOrder',
+  'testAuthenticatedResourcesHonorConfiguredConcurrencyLimit',
+  'testConcurrentCredentialAddConflictRetriesLatestUpdate',
+]) {
+  if (!unitTestSource.includes(required)) throw new Error(`Apple 可靠性回归测试缺少：${required}`)
+}
 for (const required of ['withAuthenticationRefresh', 'status == 401', 'testExpiredSessionReauthenticatesOnceBeforeReplayingCommand', 'testExpiredSessionRefreshAlsoCoversAuthenticatedResources', 'testConcurrentExpiredRequestsReuseOneRefreshedSession']) {
   if (!`${swiftSource}\n${unitTestSource}`.includes(required)) throw new Error(`Apple 认证过期恢复缺少：${required}`)
 }
@@ -187,6 +208,10 @@ for (const required of ['review-manifest.json', 'approval-manifest.json', '--rev
 }
 const releaseScript = await readFile(path.join(projectRoot, 'scripts', 'build-apple-release.sh'), 'utf8')
 if (!releaseScript.includes('APPLE_REQUIRE_PIXEL_BASELINES=1')) throw new Error('Apple 正式发布没有强制批准像素基线')
+if (releaseScript.includes('APPLE_RELEASE_UI_VARIANTS')) throw new Error('Apple 正式发布视觉矩阵不得由环境变量缩减')
+if (!releaseScript.includes('RELEASE_UI_VARIANTS="standard,dark,high-contrast,reduced-transparency,reduced-motion,large-text"')) {
+  throw new Error('Apple 正式发布没有固定执行完整视觉测试矩阵')
+}
 
 let hasXcodeGen = true
 try { execFileSync('xcodegen', ['--version'], { stdio: 'ignore' }) } catch { hasXcodeGen = false }

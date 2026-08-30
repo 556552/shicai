@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, realpath, rm, symlink } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 import { validateCommandPayload } from '../../shared/commandSchemas.mjs'
 import {
   automationRetryDelayMs,
   normalizeAutomationTaskConfig,
+  resolveDirectoryImportTarget,
   runAutomationSchedulerOnce,
   withAutomationHeartbeat,
 } from './automation-scheduler.mjs'
@@ -99,6 +103,25 @@ test('backup policy keeps media and restore preview switches on the server task'
   assert.equal(task.backupRetentionCount, 6)
   assert.equal(task.backupIncludeMedia, false)
   assert.equal(task.backupPreviewBeforeRestore, false)
+})
+
+test('directory import targets are checked again after resolving symbolic links', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'rts-directory-target-'))
+  const allowedDirectory = path.join(directory, 'allowed')
+  const outsideDirectory = path.join(directory, 'outside')
+  try {
+    await mkdir(allowedDirectory)
+    await mkdir(outsideDirectory)
+    await symlink(outsideDirectory, path.join(allowedDirectory, 'archive'))
+    const allowedRoot = await realpath(allowedDirectory)
+
+    await assert.rejects(
+      resolveDirectoryImportTarget(allowedDirectory, 'archive', '.archive', [allowedRoot]),
+      /不在允许范围内/,
+    )
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
 })
 
 test('automation command schemas reject unsupported kinds and normalize patches', () => {

@@ -26,7 +26,7 @@ CLOUD_HOST=<服务器IP或域名> CLOUD_SSH_KEY=<SSH key 路径> npm run deploy:
 npm run deploy:cloud
 ```
 
-脚本默认先在本机跑完整生产编译（`npm run deploy:preflight`），通过后才构建 `linux/amd64` 发布镜像并上传到服务器执行 `docker load`，然后完成发布前备份、健康检查、Caddy 校验和失败回滚。脚本会自动兼容 `docker-compose` 和 `docker compose`。不要手动在生产目录直接覆盖文件，除非是明确的紧急修复。不要设 `DEPLOY_PREFLIGHT=0` 硬闯。生产只采用 MySQL 8；`npm run build` 会跑 `check:mysql-sql`，SQLite 内存单测不能当生产 SQL 依据。
+脚本固定先在本机跑完整生产编译（`npm run deploy:preflight`），通过后才构建 `linux/amd64` 发布镜像并上传到服务器执行 `docker load`，然后完成发布前备份、健康检查、Caddy 校验和失败回滚。脚本会自动兼容 `docker-compose` 和 `docker compose`。不要手动在生产目录直接覆盖文件，除非是明确的紧急修复。预检不能通过环境变量跳过或替换。生产只采用 MySQL 8；`npm run build` 会跑 `check:mysql-sql`，SQLite 内存单测不能当生产 SQL 依据。
 
 域名切换时先在服务器 `/opt/random-token-studio/app/.env` 设置 `SITE_ADDRESS=<真实域名>`，再执行发布。该文件会被后续发布保留；Caddyfile 本身必须受版本控制。
 
@@ -107,7 +107,7 @@ bash scripts/cloud-verify-backup.sh /opt/random-token-studio/backups/random_toke
 bash scripts/cloud-restore-precheck.sh /opt/random-token-studio/backups/random_token_studio_full-YYYYmmdd-HHMMSS.tar.gz
 ```
 
-恢复演练会恢复到临时库并做表计数校验：
+恢复演练会在全新的临时 MySQL 容器中导入并做表计数校验，并拒绝演练库与生产 `DB_NAME` 或 MySQL 系统库重名。容器无网络、无宿主挂载、无生产 volume，默认在成功或失败退出时删除；旧 SQL 中的 `USE`、全限定库名和 `DROP DATABASE` 不会接触生产实例：
 
 ```bash
 bash scripts/cloud-restore-drill.sh /opt/random-token-studio/backups/random_token_studio_full-YYYYmmdd-HHMMSS.tar.gz
@@ -121,6 +121,7 @@ BACKUP_CRON_SCHEDULE="30 3 * * *" BACKUP_INTERVAL_DAYS=14 bash scripts/cloud-ins
 
 安装定时备份时会默认加一条每周恢复演练任务；用 `RESTORE_DRILL_CRON_SCHEDULE=disabled` 可关闭。完整备份默认每隔 14 天在 `03:30` 生成，日常检查未到周期时会立即退出。
 完整备份成功后会按 `RETENTION_DAYS` 和 `BACKUP_KEEP_COUNT` 清理旧备份，再按 `RECYCLE_BIN_RETENTION_DAYS` 清理回收站。默认保留 14 天内最近 14 份完整备份；回收站清理设置为 `disabled` 可关闭。
+备份校验会在解包前拒绝绝对路径、`..`、非预期成员和链接/特殊文件。媒体清理也会拒绝 `server-data/uploads/materials` 边界或任一父路径中的符号链接；实际 unlink 在仅挂载 `server-data`、无网络并按该目录 UID/GID 降权运行的临时容器中执行，将并发替换风险限制在该挂载边界内。
 
 如需异地备份，设置 `BACKUP_REMOTE_DEST` 后再运行完整备份脚本。脚本会写入 `server-data/remote-backup-status.json`，应用内运维面板会读取异地备份状态、`BACKUP_DIR` 下最近 20 个完整备份包和 `restore-drills.log` 最近记录。
 

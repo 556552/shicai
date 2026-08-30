@@ -21,6 +21,7 @@ const [
   brandTitle,
   packageSource,
   opsValidate,
+  preflight,
 ] = await Promise.all([
   read('.github/workflows/immutable-release.yml'),
   read('Dockerfile'),
@@ -40,6 +41,7 @@ const [
   read('src/modules/BrandTitle.tsx'),
   read('package.json'),
   read('scripts/validate-ops.sh'),
+  read('scripts/cloud-deploy-preflight.sh'),
 ])
 
 for (const secret of ['APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD', 'APPLE_SIGNING_IDENTITY', 'APPLE_ID', 'APPLE_PASSWORD', 'APPLE_TEAM_ID']) {
@@ -62,7 +64,9 @@ assert.match(deploy, /:sha-\$\{GIT_SHA\}/)
 assert.match(packageSource, /"deploy:preflight"/)
 assert.match(packageSource, /"check:mysql-sql"/)
 assert.match(packageSource, /check:perf-guardrails && npm run check:mysql-sql &&/)
-assert.match(deploy, /DEPLOY_PREFLIGHT="\$\{DEPLOY_PREFLIGHT:-1\}"/)
+assert.doesNotMatch(deploy, /DEPLOY_PREFLIGHT(?:_COMMAND|_SKIP_REASON)?=/)
+assert.doesNotMatch(preflight, /DEPLOY_PREFLIGHT_COMMAND/)
+assert.match(preflight, /npm run build/)
 assert.match(deploy, /cloud-deploy-preflight\.sh/)
 assert.match(opsValidate, /check:mysql-sql/)
 assert.match(deploy, /DEPLOY_BUILD_MODE="\$\{DEPLOY_BUILD_MODE:-local\}"/)

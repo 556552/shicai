@@ -11,6 +11,7 @@ COMPOSE_PROJECT="${COMPOSE_PROJECT:-app}"
 HEALTH_RETRIES="${HEALTH_RETRIES:-30}"
 CLEANUP_DOCKER_IMAGES="${CLEANUP_DOCKER_IMAGES:-1}"
 ROLLBACK_IMAGE_KEEP="${ROLLBACK_IMAGE_KEEP:-2}"
+DEPLOY_STAGING_RETENTION_MINUTES="${DEPLOY_STAGING_RETENTION_MINUTES:-1440}"
 BACKUP_BEFORE_DEPLOY="${BACKUP_BEFORE_DEPLOY:-1}"
 AUTO_ROLLBACK="${AUTO_ROLLBACK:-1}"
 RELEASE_CHANNEL="${RELEASE_CHANNEL:-stable}"
@@ -22,9 +23,6 @@ DOCKER_BUILDKIT="${DOCKER_BUILDKIT:-0}"
 NPM_REGISTRY="${NPM_REGISTRY:-}"
 BUILD_MEMORY="${BUILD_MEMORY:-}"
 NODE_BUILD_MAX_OLD_SPACE_SIZE="${NODE_BUILD_MAX_OLD_SPACE_SIZE:-}"
-DEPLOY_PREFLIGHT="${DEPLOY_PREFLIGHT:-1}"
-DEPLOY_PREFLIGHT_COMMAND="${DEPLOY_PREFLIGHT_COMMAND:-npm run build}"
-DEPLOY_PREFLIGHT_SKIP_REASON="${DEPLOY_PREFLIGHT_SKIP_REASON:-}"
 HOST_GUARD_APPLY_LIMITS="${HOST_GUARD_APPLY_LIMITS:-1}"
 DEPLOY_REF="${DEPLOY_REF:-HEAD}"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
@@ -45,6 +43,34 @@ LOCAL_OVERRIDE_BUILD_ARG_KEYS=(
   NPM_REGISTRY
   NODE_BUILD_MAX_OLD_SPACE_SIZE
   VITE_OFFLINE_EDIT_QUEUE_LIMIT
+  VITE_OFFLINE_SNAPSHOT_LIMIT
+  VITE_PERFORMANCE_REPORT_URL
+  VITE_PERFORMANCE_SAMPLE_RATE
+  VITE_CHANGE_EVENTS_ENABLED
+  VITE_CHANGE_EVENTS_FALLBACK_POLL_MS
+  VITE_BACKGROUND_REMOTE_IMAGE_MAX_BYTES
+  VITE_BACKGROUND_REMOTE_IMAGE_TIMEOUT_MS
+  VITE_FEEDBACK_ARCHIVE_MAX_DEPTH
+  VITE_FEEDBACK_ARCHIVE_MAX_NODES
+  VITE_IMPORT_ASSET_STAGE_CONCURRENCY
+  VITE_MAX_JSON_BODY_BYTES
+  VITE_MAX_ZIP_RESTORE_BYTES
+  VITE_DOCUMENT_READER_MAX_ARCHIVE_BYTES
+  VITE_DOCUMENT_READER_MAX_ARCHIVE_ENTRIES
+  VITE_DOCUMENT_READER_MAX_EXPANDED_BYTES
+  VITE_DOCUMENT_READER_MAX_OUTPUT_CHARS
+  VITE_DOCUMENT_READER_MAX_STRUCTURED_ROWS
+  VITE_DOCUMENT_READER_MAX_TEXT_BYTES
+  VITE_XLSX_MAX_ARCHIVE_BYTES
+  VITE_XLSX_MAX_CELLS
+  VITE_XLSX_MAX_ENTRIES
+  VITE_XLSX_MAX_EXPANDED_XML_BYTES
+  VITE_XLSX_MAX_ROWS
+  VITE_XLSX_MAX_TEXT_CHARS
+  VITE_EPUB_MAX_CHAPTERS
+  VITE_EPUB_MAX_ARCHIVE_BYTES
+  VITE_EPUB_MAX_EXPANDED_BYTES
+  VITE_EPUB_MAX_TEXT_CHARS
   VITE_TIMER_READ_TIMEOUT_MS
   VITE_TIMER_ACTION_TIMEOUT_MS
   VITE_ICP_RECORD_NUMBER
@@ -57,6 +83,11 @@ LOCAL_OVERRIDE_BUILD_ARG_KEYS=(
 
 if [[ "${CLEANUP_DOCKER_IMAGES}" == "1" && ! "${ROLLBACK_IMAGE_KEEP}" =~ ^[0-9]+$ ]]; then
   echo "ROLLBACK_IMAGE_KEEP 必须是非负整数" >&2
+  exit 1
+fi
+
+if [[ "${CLEANUP_DOCKER_IMAGES}" == "1" && ! "${DEPLOY_STAGING_RETENTION_MINUTES}" =~ ^[0-9]+$ ]]; then
+  echo "DEPLOY_STAGING_RETENTION_MINUTES 必须是非负整数" >&2
   exit 1
 fi
 
@@ -129,32 +160,18 @@ if [[ "${HOST_GUARD_APPLY_LIMITS}" != "0" && "${HOST_GUARD_APPLY_LIMITS}" != "1"
   exit 1
 fi
 
-if [[ "${DEPLOY_PREFLIGHT}" != "0" && "${DEPLOY_PREFLIGHT}" != "1" ]]; then
-  echo "DEPLOY_PREFLIGHT 只能是 0 或 1" >&2
-  exit 1
-fi
-
 if ! git -C "${PROJECT_DIR}" diff --quiet || ! git -C "${PROJECT_DIR}" diff --cached --quiet || [[ -n "$(git -C "${PROJECT_DIR}" ls-files --others --exclude-standard)" ]]; then
   echo "工作区存在未提交修改；发布已停止，避免线上代码与提交记录不一致" >&2
   exit 1
 fi
 
-# 中文注释：先在本机跑完整生产编译。上次发布曾在镜像构建阶段才撞上样式预算和 Worker 体积，
-# 上传前才失败会浪费数十分钟。跳过必须写明原因，不能只关开关。
-if [[ "${DEPLOY_PREFLIGHT}" == "0" ]]; then
-  if [[ -z "${DEPLOY_PREFLIGHT_SKIP_REASON}" ]]; then
-    echo "跳过部署前编译验证必须同时设置 DEPLOY_PREFLIGHT_SKIP_REASON，并写明为何本机无法跑生产编译" >&2
-    exit 1
-  fi
-  echo "警告：已跳过部署前编译验证：${DEPLOY_PREFLIGHT_SKIP_REASON}" >&2
-else
-  if [[ "$(git -C "${PROJECT_DIR}" rev-parse HEAD)" != "${GIT_SHA}" ]]; then
-    echo "部署前编译验证要求 HEAD 等于目标提交 ${GIT_SHA}" >&2
-    exit 1
-  fi
-  echo "开始部署前编译验证，避免镜像构建阶段才发现门禁失败"
-  bash "${PROJECT_DIR}/scripts/cloud-deploy-preflight.sh"
+# 中文注释：生产发布必须在目标提交上执行仓库版本化的完整构建门禁，禁止环境变量替换或跳过。
+if [[ "$(git -C "${PROJECT_DIR}" rev-parse HEAD)" != "${GIT_SHA}" ]]; then
+  echo "部署前编译验证要求 HEAD 等于目标提交 ${GIT_SHA}" >&2
+  exit 1
 fi
+echo "开始部署前编译验证，避免镜像构建阶段才发现门禁失败"
+bash "${PROJECT_DIR}/scripts/cloud-deploy-preflight.sh"
 
 CLOUD_KNOWN_HOSTS_FILE="${CLOUD_KNOWN_HOSTS_FILE:-${HOME}/.ssh/known_hosts}"
 CLOUD_STRICT_HOST_KEY_CHECKING="${CLOUD_STRICT_HOST_KEY_CHECKING:-yes}"
@@ -185,9 +202,70 @@ cleanup_remote_images() {
     return
   fi
 
-  echo "清理 Docker 镜像残留"
-  if ! remote "set -e; docker ps -aq --filter status=exited --filter label=org.opencontainers.image.source=random-token-studio | xargs -r docker rm; docker image prune -f; docker builder prune -f; docker images '${APP_REPOSITORY}' --format '{{.Repository}}:{{.Tag}}' | grep '^${APP_REPOSITORY}:rollback-' | sort -r | tail -n +$((ROLLBACK_IMAGE_KEEP + 1)) | xargs -r docker rmi"; then
-    echo "Docker 镜像清理失败，已跳过" >&2
+  echo "清理旧发布目录和 Docker 镜像"
+  if ! remote "REMOTE_ROOT='${REMOTE_ROOT}' APP_DIR='${APP_DIR}' STAGING_DIR='${STAGING_DIR}' APP_REPOSITORY='${APP_REPOSITORY}' RELEASE_KEEP='${ROLLBACK_IMAGE_KEEP}' STAGING_RETENTION_MINUTES='${DEPLOY_STAGING_RETENTION_MINUTES}' bash -s" <<'REMOTE'
+set -euo pipefail
+
+protected_images=()
+remember_image() {
+  local image="${1:-}"
+  [[ -n "${image}" ]] || return
+  protected_images+=("${image}")
+}
+
+remember_release_image() {
+  local release_env="$1"
+  [[ -f "${release_env}" ]] || return
+  remember_image "$(sed -n 's/^APP_IMAGE=//p' "${release_env}" | head -n 1)"
+}
+
+remember_release_image "${APP_DIR}/.release.env"
+mapfile -t rollback_dirs < <(
+  find "${REMOTE_ROOT}" -mindepth 1 -maxdepth 1 -type d -name 'app.prev-*' -printf '%T@ %p\n' \
+    | sort -nr \
+    | cut -d' ' -f2-
+)
+for index in "${!rollback_dirs[@]}"; do
+  directory="${rollback_dirs[$index]}"
+  if (( index < RELEASE_KEEP )); then
+    remember_release_image "${directory}/.release.env"
+  else
+    rm -rf -- "${directory}"
+  fi
+done
+
+# 本次 staging 已完整复制到 APP_DIR；其他近期目录可能属于并发发布，只清理明确过期的残留。
+rm -rf -- "${STAGING_DIR}"
+find "${REMOTE_ROOT}" -mindepth 1 -maxdepth 1 -type d -name 'deploy-*' \
+  -mmin "+${STAGING_RETENTION_MINUTES}" -exec rm -rf -- {} +
+while IFS= read -r image; do
+  remember_image "${image}"
+done < <(docker ps --format '{{.Image}}')
+
+while IFS= read -r image; do
+  [[ -n "${image}" ]] || continue
+  keep=0
+  for protected in "${protected_images[@]}"; do
+    if [[ "${image}" == "${protected}" ]]; then
+      keep=1
+      break
+    fi
+  done
+  if [[ "${keep}" == "0" ]]; then
+    docker rmi "${image}" >/dev/null 2>&1 || true
+  fi
+done < <(
+  docker images "${APP_REPOSITORY}" --format '{{.Repository}}:{{.Tag}}' \
+    | grep -E "^${APP_REPOSITORY}:(sha-|rollback-)" \
+    || true
+)
+
+docker ps -aq --filter status=exited --filter label=org.opencontainers.image.source=random-token-studio | xargs -r docker rm
+docker image prune -f
+docker builder prune -f
+REMOTE
+  then
+    echo "旧发布目录或 Docker 镜像清理失败，已跳过" >&2
   fi
 }
 
@@ -225,10 +303,69 @@ set -euo pipefail
 set -a
 . "${STAGING_DIR}/.env"
 set +a
+: "${VITE_OFFLINE_EDIT_QUEUE_LIMIT:=200}"
+: "${VITE_OFFLINE_SNAPSHOT_LIMIT:=120}"
+: "${VITE_PERFORMANCE_REPORT_URL:=./api/performance_metrics}"
+: "${VITE_PERFORMANCE_SAMPLE_RATE:=0.1}"
+: "${VITE_CHANGE_EVENTS_ENABLED:=1}"
+: "${VITE_CHANGE_EVENTS_FALLBACK_POLL_MS:=300000}"
+: "${VITE_BACKGROUND_REMOTE_IMAGE_MAX_BYTES:=16777216}"
+: "${VITE_BACKGROUND_REMOTE_IMAGE_TIMEOUT_MS:=15000}"
+: "${VITE_FEEDBACK_ARCHIVE_MAX_DEPTH:=64}"
+: "${VITE_FEEDBACK_ARCHIVE_MAX_NODES:=2000000}"
+: "${VITE_IMPORT_ASSET_STAGE_CONCURRENCY:=3}"
+: "${MAX_JSON_BODY_BYTES:=25165824}"
+: "${MAX_ZIP_RESTORE_BYTES:=167772160}"
+: "${VITE_MAX_JSON_BODY_BYTES:=${MAX_JSON_BODY_BYTES}}"
+: "${VITE_MAX_ZIP_RESTORE_BYTES:=${MAX_ZIP_RESTORE_BYTES}}"
+: "${VITE_DOCUMENT_READER_MAX_ARCHIVE_BYTES:=33554432}"
+: "${VITE_DOCUMENT_READER_MAX_ARCHIVE_ENTRIES:=10000}"
+: "${VITE_DOCUMENT_READER_MAX_EXPANDED_BYTES:=67108864}"
+: "${VITE_DOCUMENT_READER_MAX_OUTPUT_CHARS:=8388608}"
+: "${VITE_DOCUMENT_READER_MAX_STRUCTURED_ROWS:=100000}"
+: "${VITE_DOCUMENT_READER_MAX_TEXT_BYTES:=16777216}"
+: "${VITE_XLSX_MAX_ARCHIVE_BYTES:=33554432}"
+: "${VITE_XLSX_MAX_CELLS:=1000000}"
+: "${VITE_XLSX_MAX_ENTRIES:=10000}"
+: "${VITE_XLSX_MAX_EXPANDED_XML_BYTES:=16777216}"
+: "${VITE_XLSX_MAX_ROWS:=50000}"
+: "${VITE_XLSX_MAX_TEXT_CHARS:=8388608}"
+: "${VITE_EPUB_MAX_CHAPTERS:=2000}"
+: "${VITE_EPUB_MAX_ARCHIVE_BYTES:=33554432}"
+: "${VITE_EPUB_MAX_EXPANDED_BYTES:=16777216}"
+: "${VITE_EPUB_MAX_TEXT_CHARS:=8388608}"
 keys=(
   NODE_IMAGE
   NPM_REGISTRY
   VITE_OFFLINE_EDIT_QUEUE_LIMIT
+  VITE_OFFLINE_SNAPSHOT_LIMIT
+  VITE_PERFORMANCE_REPORT_URL
+  VITE_PERFORMANCE_SAMPLE_RATE
+  VITE_CHANGE_EVENTS_ENABLED
+  VITE_CHANGE_EVENTS_FALLBACK_POLL_MS
+  VITE_BACKGROUND_REMOTE_IMAGE_MAX_BYTES
+  VITE_BACKGROUND_REMOTE_IMAGE_TIMEOUT_MS
+  VITE_FEEDBACK_ARCHIVE_MAX_DEPTH
+  VITE_FEEDBACK_ARCHIVE_MAX_NODES
+  VITE_IMPORT_ASSET_STAGE_CONCURRENCY
+  VITE_MAX_JSON_BODY_BYTES
+  VITE_MAX_ZIP_RESTORE_BYTES
+  VITE_DOCUMENT_READER_MAX_ARCHIVE_BYTES
+  VITE_DOCUMENT_READER_MAX_ARCHIVE_ENTRIES
+  VITE_DOCUMENT_READER_MAX_EXPANDED_BYTES
+  VITE_DOCUMENT_READER_MAX_OUTPUT_CHARS
+  VITE_DOCUMENT_READER_MAX_STRUCTURED_ROWS
+  VITE_DOCUMENT_READER_MAX_TEXT_BYTES
+  VITE_XLSX_MAX_ARCHIVE_BYTES
+  VITE_XLSX_MAX_CELLS
+  VITE_XLSX_MAX_ENTRIES
+  VITE_XLSX_MAX_EXPANDED_XML_BYTES
+  VITE_XLSX_MAX_ROWS
+  VITE_XLSX_MAX_TEXT_CHARS
+  VITE_EPUB_MAX_CHAPTERS
+  VITE_EPUB_MAX_ARCHIVE_BYTES
+  VITE_EPUB_MAX_EXPANDED_BYTES
+  VITE_EPUB_MAX_TEXT_CHARS
   VITE_TIMER_READ_TIMEOUT_MS
   VITE_TIMER_ACTION_TIMEOUT_MS
   VITE_ICP_RECORD_NUMBER
@@ -269,7 +406,6 @@ build_local_image() {
   git -C "${PROJECT_DIR}" archive --format=tar "${GIT_SHA}" | tar -xf - -C "${LOCAL_CONTEXT_DIR}"
 
   LOCAL_DOCKER_BUILD_ARGS=(--platform "${LOCAL_IMAGE_PLATFORM}")
-  add_build_arg VITE_OFFLINE_EDIT_QUEUE_LIMIT "200"
 
   while IFS=$'\t' read -r key encoded; do
     if [[ -n "${key}" && -n "${encoded}" ]]; then

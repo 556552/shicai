@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { buildDisplayItem, displayCopyText } from './displayEngine'
 import { DisplayCardErrorFallback } from './resultView'
+import resultViewSource from './resultView.tsx?raw'
 
 describe('result view fallback', () => {
   it('keeps the complete source and wires the copy action after a renderer failure', () => {
@@ -19,6 +20,9 @@ describe('result view fallback', () => {
     expect(hasClickHandler(fallback, onCopy)).toBe(true)
   })
 
+  it('cleans up the deferred worker result reset when the mode changes', () => {
+    expect(resultViewSource).toContain('return () => window.clearTimeout(resetTimer)')
+  })
 })
 
 function hasClickHandler(node: ReactNode, callback: () => void): boolean {

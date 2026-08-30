@@ -13,6 +13,16 @@ final class JSONValueTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(JSONValue.self, from: data), original)
     }
 
+    func testIntegerProjectionRequiresFiniteExactValue() {
+        XCTAssertEqual(JSONValue.number(42).intValue, 42)
+        XCTAssertEqual(JSONValue.number(Double(Int.min)).intValue, Int.min)
+        XCTAssertNil(JSONValue.number(Double(Int.max)).intValue)
+        XCTAssertNil(JSONValue.number(1.5).intValue)
+        XCTAssertNil(JSONValue.number(1e100).intValue)
+        XCTAssertNil(JSONValue.number(.infinity).intValue)
+        XCTAssertNil(JSONValue.number(.nan).intValue)
+    }
+
     func testGeneratedContractContainsCoreCommands() {
         XCTAssertTrue(BackendCommand.allCases.contains(.load_app_data))
         XCTAssertTrue(BackendCommand.generate_random_selection.isRetryable)
@@ -152,13 +162,20 @@ final class JSONValueTests: XCTestCase {
             "access": .object(["required": .bool(true), "readOnly": .bool(true), "writable": .bool(true)]),
             "sessions": .array([.object([
                 "id": .string("current"), "current": .bool(true), "lastIp": .string("127.0.0.1"),
-                "lastUserAgent": .string("ShicaiMac"),
+                "lastUserAgent": .string("ShicaiMac"), "deviceName": .string("测试手表"),
+                "lastTransport": .string("direct"), "pendingCount": .number(2),
+                "retryCount": .number(1), "syncCount": .number(8),
             ])]),
             "failures": .array([]), "lockedSources": .array([.object(["key": .string("ip:blocked")])]),
         ]))
         XCTAssertTrue(audit.required)
         XCTAssertTrue(audit.readOnly)
         XCTAssertEqual(audit.sessions.first?.ip, "127.0.0.1")
+        XCTAssertEqual(audit.sessions.first?.deviceName, "测试手表")
+        XCTAssertEqual(audit.sessions.first?.lastTransport, "direct")
+        XCTAssertEqual(audit.sessions.first?.pendingCount, 2)
+        XCTAssertEqual(audit.sessions.first?.retryCount, 1)
+        XCTAssertEqual(audit.sessions.first?.syncCount, 8)
         XCTAssertEqual(audit.lockedSourceCount, 1)
     }
 
@@ -249,13 +266,17 @@ final class JSONValueTests: XCTestCase {
 
     func testQuoteSpotlightAndBackgroundProjection() {
         let quote = QuoteItem(.object([
-            "id": .number(12), "groupId": .number(4), "value": .string("原生体验从细节开始。"),
+            "id": .number(12), "revision": .number(5), "groupId": .number(4), "value": .string("原生体验从细节开始。"),
             "tags": .array([.string("产品"), .string("设计")]), "enabled": .bool(true),
             "weight": .number(2.5), "clickCount": .number(9), "lastClickedAt": .string("2026-07-22 22:00:00"),
         ]))
         XCTAssertEqual(quote.groupID, 4)
+        XCTAssertEqual(quote.revision, 5)
         XCTAssertEqual(quote.tags, ["产品", "设计"])
         XCTAssertEqual(quote.lastClickedAt, "2026-07-22 22:00:00")
+        let staleClickResponse = quote.recordingClick(count: 8, at: "2026-07-22 21:00:00")
+        XCTAssertEqual(staleClickResponse.clickCount, 9)
+        XCTAssertEqual(staleClickResponse.lastClickedAt, "2026-07-22 22:00:00")
 
         let background = BackgroundAsset(.object([
             "id": .number(8), "title": .string("湖光"), "fileName": .string("lake.webp"),

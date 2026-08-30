@@ -38,8 +38,10 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
     busy,
     currentQuote,
     enabledQuoteCount,
+    groups,
     mode,
     quotesPending,
+    selectedGroupId,
     selectedGroupName,
     visibility,
     onCopy,
@@ -51,7 +53,8 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
   const detailRootRef = useRef<HTMLSpanElement | null>(null)
   const copyResetTimerRef = useRef<number | null>(null)
   const groupLabel = selectedGroupName || '语录库'
-  const quoteEmpty = !currentQuote && !quotesPending && !enabledQuoteCount
+  const selectedGroupHasItems = Boolean(groups.find((group) => group.id === selectedGroupId)?.itemCount)
+  const quoteEmpty = !currentQuote && !quotesPending && !enabledQuoteCount && !selectedGroupHasItems
 
   useEffect(() => () => {
     if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current)
@@ -150,7 +153,7 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
         title="下一条语录"
         aria-label="下一条语录"
         onClick={onNext}
-        disabled={busy || !(enabledQuoteCount || quotesPending || currentQuote)}
+        disabled={busy || !(enabledQuoteCount || quotesPending || currentQuote || selectedGroupHasItems)}
       >
         <RefreshCw size={17} />
       </NativeButton>

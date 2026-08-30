@@ -5,11 +5,96 @@ extension Notification.Name {
     static let shicaiOpenMemory = Notification.Name("shicai.open-memory")
 }
 
+protocol NotificationSchedulingCenter: Sendable {
+    func authorizationStatus() async -> UNAuthorizationStatus
+    func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool
+    func removePendingNotificationRequests(withIdentifiers identifiers: [String]) async
+    func add(_ request: UNNotificationRequest) async throws
+}
+
+final class SystemNotificationSchedulingCenter: NotificationSchedulingCenter, @unchecked Sendable {
+    private let center: UNUserNotificationCenter
+
+    init(_ center: UNUserNotificationCenter) {
+        self.center = center
+    }
+
+    func authorizationStatus() async -> UNAuthorizationStatus {
+        await center.notificationSettings().authorizationStatus
+    }
+
+    func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool {
+        try await center.requestAuthorization(options: options)
+    }
+
+    func removePendingNotificationRequests(withIdentifiers identifiers: [String]) async {
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+
+    func add(_ request: UNNotificationRequest) async throws {
+        try await center.add(request)
+    }
+}
+
+func notificationAuthorizationAllowsScheduling(_ status: UNAuthorizationStatus) -> Bool {
+    switch status {
+    case .authorized, .provisional:
+        return true
+    #if os(iOS)
+    case .ephemeral:
+        return true
+    #endif
+    default:
+        return false
+    }
+}
+
+/// Serializes notification mutations while allowing a newly queued operation to invalidate one suspended in an await.
+actor NotificationSynchronizationCoordinator {
+    private var generation: UInt64 = 0
+    private var isLocked = false
+    private var pending: (generation: UInt64, continuation: CheckedContinuation<UInt64?, Never>)?
+
+    func acquire() async -> UInt64? {
+        generation &+= 1
+        let acquiredGeneration = generation
+        if !isLocked {
+            isLocked = true
+            return acquiredGeneration
+        }
+        return await withCheckedContinuation { continuation in
+            // 只保留最新操作；被覆盖的等待者尚未持锁，可以直接结束而不进入副作用区。
+            pending?.continuation.resume(returning: nil)
+            pending = (acquiredGeneration, continuation)
+        }
+    }
+
+    func isCurrent(_ candidate: UInt64) -> Bool {
+        candidate == generation
+    }
+
+    func currentGeneration() -> UInt64 {
+        generation
+    }
+
+    func release() {
+        guard let next = pending else {
+            isLocked = false
+            return
+        }
+        pending = nil
+        next.continuation.resume(returning: next.generation)
+    }
+}
+
 /// Persists the next review reminder with the operating system so it can fire after the app exits.
 public final class MemoryNotificationScheduler: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     public static let shared = MemoryNotificationScheduler()
 
-    private let center = UNUserNotificationCenter.current()
+    private let center: any NotificationSchedulingCenter
+    private let systemCenter: UNUserNotificationCenter?
+    private let defaults: UserDefaults
+    private let synchronization: NotificationSynchronizationCoordinator
     private let reminderIdentifier = "shicai.memory-reminder"
     private let snoozeIdentifier = "shicai.memory-reminder-snooze"
     private let categoryIdentifier = "shicai.memory-review-actions"
@@ -17,12 +102,30 @@ public final class MemoryNotificationScheduler: NSObject, UNUserNotificationCent
     private let localSnoozeDefaultsKey = "apple.memoryNotificationLocalSnoozedUntil"
 
     private override init() {
+        let systemCenter = UNUserNotificationCenter.current()
+        center = SystemNotificationSchedulingCenter(systemCenter)
+        self.systemCenter = systemCenter
+        defaults = .standard
+        synchronization = NotificationSynchronizationCoordinator()
+        super.init()
+    }
+
+    init(
+        center: any NotificationSchedulingCenter,
+        defaults: UserDefaults,
+        synchronization: NotificationSynchronizationCoordinator = NotificationSynchronizationCoordinator()
+    ) {
+        self.center = center
+        systemCenter = nil
+        self.defaults = defaults
+        self.synchronization = synchronization
         super.init()
     }
 
     public func configure() {
-        center.delegate = self
-        center.setNotificationCategories([
+        guard let systemCenter else { return }
+        systemCenter.delegate = self
+        systemCenter.setNotificationCategories([
             memoryNotificationCategory,
             FeedbackNotificationScheduler.notificationCategory,
         ])
@@ -37,23 +140,38 @@ public final class MemoryNotificationScheduler: NSObject, UNUserNotificationCent
     }
 
     public func synchronize(_ snapshot: WorkspaceSnapshot, now: Date = Date()) async {
+        guard let generation = await synchronization.acquire() else { return }
+        await synchronize(snapshot, now: now, generation: generation)
+        await synchronization.release()
+    }
+
+    private func synchronize(_ snapshot: WorkspaceSnapshot, now: Date, generation: UInt64) async {
+        guard await isCurrent(generation) else { return }
         guard snapshot.settings.bool("memoryEnabled", default: true),
               snapshot.settings.bool("memoryAppleNotificationsEnabled") else {
-            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
-            UserDefaults.standard.removeObject(forKey: scheduledKeyDefaultsKey)
+            await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+            defaults.removeObject(forKey: scheduledKeyDefaultsKey)
             return
         }
-        let authorization = await center.notificationSettings().authorizationStatus
-        guard [.authorized, .provisional, .ephemeral].contains(authorization) else {
-            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier])
+        let authorization = await center.authorizationStatus()
+        guard await isCurrent(generation) else { return }
+        guard notificationAuthorizationAllowsScheduling(authorization) else {
+            await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+            defaults.removeObject(forKey: scheduledKeyDefaultsKey)
             return
         }
-        guard let plan = nextPlan(snapshot, now: now) else {
-            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
-            UserDefaults.standard.removeObject(forKey: scheduledKeyDefaultsKey)
+        guard await isCurrent(generation) else { return }
+        let localSnooze = localSnoozedUntil()
+        if localSnooze.map({ $0 > now && snapshot.memoryDueCount > 0 }) != true {
+            guard await isCurrent(generation) else { return }
+            defaults.removeObject(forKey: localSnoozeDefaultsKey)
+        }
+        guard let plan = nextPlan(snapshot, now: now, localSnooze: localSnooze) else {
+            await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+            defaults.removeObject(forKey: scheduledKeyDefaultsKey)
             return
         }
-        let previousKey = UserDefaults.standard.string(forKey: scheduledKeyDefaultsKey)
+        let previousKey = defaults.string(forKey: scheduledKeyDefaultsKey)
         if previousKey == plan.key, plan.date <= now.addingTimeInterval(5) {
             return
         }
@@ -73,15 +191,29 @@ public final class MemoryNotificationScheduler: NSObject, UNUserNotificationCent
             )
         )
         do {
-            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier])
+            guard await isCurrent(generation) else { return }
+            await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+            defaults.removeObject(forKey: scheduledKeyDefaultsKey)
+            guard await isCurrent(generation) else { return }
             try await center.add(request)
-            UserDefaults.standard.set(plan.key, forKey: scheduledKeyDefaultsKey)
+            guard await isCurrent(generation) else {
+                await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+                return
+            }
+            defaults.set(plan.key, forKey: scheduledKeyDefaultsKey)
         } catch {
             // 系统拒绝登记时保留应用功能，下一次数据同步会再次尝试。
         }
     }
 
     public func snooze(minutes: Int, settings: [String: JSONValue], now: Date = Date()) async {
+        guard let generation = await synchronization.acquire() else { return }
+        await snooze(minutes: minutes, settings: settings, now: now, generation: generation)
+        await synchronization.release()
+    }
+
+    private func snooze(minutes: Int, settings: [String: JSONValue], now: Date, generation: UInt64) async {
+        guard await isCurrent(generation) else { return }
         let safeMinutes = min(1_440, max(5, minutes))
         let quietEnabled = settings.bool("memoryQuietHoursEnabled")
         let quietStart = settings.string("memoryQuietStart", default: "22:00")
@@ -92,7 +224,6 @@ public final class MemoryNotificationScheduler: NSObject, UNUserNotificationCent
             start: quietStart,
             end: quietEnd
         )
-        UserDefaults.standard.set(date.timeIntervalSince1970, forKey: localSnoozeDefaultsKey)
         let content = notificationContent(
             count: 0,
             snoozeMinutes: safeMinutes,
@@ -102,7 +233,11 @@ public final class MemoryNotificationScheduler: NSObject, UNUserNotificationCent
         )
         content.body = "稍后提醒时间已到，可以继续今天的复习"
         do {
-            center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+            guard await isCurrent(generation) else { return }
+            await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+            defaults.removeObject(forKey: scheduledKeyDefaultsKey)
+            defaults.removeObject(forKey: localSnoozeDefaultsKey)
+            guard await isCurrent(generation) else { return }
             try await center.add(UNNotificationRequest(
                 identifier: snoozeIdentifier,
                 content: content,
@@ -111,8 +246,16 @@ public final class MemoryNotificationScheduler: NSObject, UNUserNotificationCent
                     repeats: false
                 )
             ))
-            UserDefaults.standard.set("local-snooze:\(date.timeIntervalSince1970)", forKey: scheduledKeyDefaultsKey)
+            guard await isCurrent(generation) else {
+                await center.removePendingNotificationRequests(withIdentifiers: [reminderIdentifier, snoozeIdentifier])
+                return
+            }
+            defaults.set(date.timeIntervalSince1970, forKey: localSnoozeDefaultsKey)
+            defaults.set("local-snooze:\(date.timeIntervalSince1970)", forKey: scheduledKeyDefaultsKey)
         } catch {
+            if await isCurrent(generation) {
+                defaults.set(date.timeIntervalSince1970, forKey: localSnoozeDefaultsKey)
+            }
             // 稍后提醒失败不影响用户继续在应用内复习。
         }
     }
@@ -167,15 +310,18 @@ public final class MemoryNotificationScheduler: NSObject, UNUserNotificationCent
         )
     }
 
-    private func nextPlan(_ snapshot: WorkspaceSnapshot, now: Date) -> (date: Date, count: Int, key: String)? {
+    private func nextPlan(
+        _ snapshot: WorkspaceSnapshot,
+        now: Date,
+        localSnooze: Date?
+    ) -> (date: Date, count: Int, key: String)? {
         let settings = snapshot.settings
         let quietEnabled = settings.bool("memoryQuietHoursEnabled")
         let quietStart = settings.string("memoryQuietStart", default: "22:00")
         let quietEnd = settings.string("memoryQuietEnd", default: "08:00")
-        if let localSnooze = localSnoozedUntil(), localSnooze > now, snapshot.memoryDueCount > 0 {
+        if let localSnooze, localSnooze > now, snapshot.memoryDueCount > 0 {
             return (localSnooze, snapshot.memoryDueCount, "local-snooze:\(localSnooze.timeIntervalSince1970)")
         }
-        UserDefaults.standard.removeObject(forKey: localSnoozeDefaultsKey)
         if let snoozedUntil = isoDate(settings.string("memoryReminderSnoozedUntil")),
            snoozedUntil > now, snapshot.memoryDueCount > 0 {
             let date = quietAdjustedDate(snoozedUntil, enabled: quietEnabled, start: quietStart, end: quietEnd)
@@ -222,8 +368,13 @@ public final class MemoryNotificationScheduler: NSObject, UNUserNotificationCent
     }
 
     private func localSnoozedUntil() -> Date? {
-        let value = UserDefaults.standard.double(forKey: localSnoozeDefaultsKey)
+        let value = defaults.double(forKey: localSnoozeDefaultsKey)
         return value > 0 ? Date(timeIntervalSince1970: value) : nil
+    }
+
+    private func isCurrent(_ generation: UInt64) async -> Bool {
+        guard !Task.isCancelled else { return false }
+        return await synchronization.isCurrent(generation)
     }
 
     private func quietAdjustedDate(

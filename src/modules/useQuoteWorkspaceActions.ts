@@ -8,6 +8,7 @@ import {
   type AppData,
   type ConfirmAction,
   type QuoteClickResult,
+  type QuoteExportFormat,
   type QuoteGroup,
   type QuoteItem,
 } from './appSupport'
@@ -20,6 +21,7 @@ type QuoteWorkspaceBackend = Pick<ReturnType<typeof useQuoteBackend>,
   | 'createQuoteGroup'
   | 'deleteQuote'
   | 'deleteQuoteGroup'
+  | 'exportQuoteGroup'
   | 'recordQuoteClick'
   | 'renameQuoteGroup'
   | 'updateQuote'
@@ -27,6 +29,7 @@ type QuoteWorkspaceBackend = Pick<ReturnType<typeof useQuoteBackend>,
 
 type QuoteWorkspaceOfflineEdits = Pick<ReturnType<typeof useOfflineEditQueue>,
   | 'enqueue'
+  | 'queue'
   | 'runMutation'
   | 'runQueueableSave'
 >
@@ -221,7 +224,7 @@ export function useQuoteWorkspaceActions({
     void requestConfirm({
       eyebrow: '删除语录库',
       title: group.name,
-      description: `确认删除这个语录库？其中 ${group.itemCount} 条语录会一起删除，此操作不可撤销。`,
+      description: `确认删除这个语录库？其中 ${group.itemCount} 条语录会一起移入最近删除，可在回收站恢复。`,
       confirmText: '确认删除',
       danger: true,
       onConfirm: () => deleteQuoteGroup(group),
@@ -261,11 +264,17 @@ export function useQuoteWorkspaceActions({
       return
     }
 
-    await offlineEdits.runQueueableSave(async (requestId) => {
+    const saved = await offlineEdits.runQueueableSave(async (requestId) => {
       const result = await backend.addQuotes(selectedQuoteGroupId, valuesToSave.join('\n'), true, selectedMaterialGroupId, requestId)
-      setQuoteInput('')
       applyData(result.data)
-      setNotice(formatQuoteSaveNotice(valuesToSave.length, duplicateValues))
+      if (Array.isArray(result.insertedValues) && result.message !== '保存请求已处理') {
+        const insertedValues = new Set(result.insertedValues)
+        const serverDuplicates = valuesToSave.filter((value) => !insertedValues.has(value))
+        setNotice(formatQuoteSaveNotice(result.insertedValues.length, [...duplicateValues, ...serverDuplicates]))
+      } else {
+        const localDuplicateNotice = duplicateValues.length ? formatQuoteSaveNotice(0, duplicateValues) : ''
+        setNotice([result.message, localDuplicateNotice].filter(Boolean).join('；'))
+      }
     }, async (requestId) => {
       await offlineEdits.enqueue({
         target: 'quote',
@@ -274,8 +283,8 @@ export function useQuoteWorkspaceActions({
         autoDeduplicate: true,
         materialGroupId: selectedMaterialGroupId,
       }, valuesToSave.length, duplicateValues, requestId)
-      setQuoteInput('')
     })
+    if (saved) setQuoteInput('')
   }
 
   async function importQuotes() {
@@ -289,7 +298,7 @@ export function useQuoteWorkspaceActions({
       weight: partial.weight ?? quote.weight,
       pinned: partial.pinned ?? quote.pinned,
     }
-    await offlineEdits.runMutation({
+    return offlineEdits.runMutation({
       target: 'quote',
       command: 'update_quote',
       payload: {
@@ -327,10 +336,11 @@ export function useQuoteWorkspaceActions({
 
   async function saveEditingQuote(quote: QuoteItem) {
     if (!editingQuoteValue.trim()) return
-    await updateQuoteItem(quote, {
+    const saved = await updateQuoteItem(quote, {
       value: editingQuoteValue,
       weight: editingQuoteWeight,
     })
+    if (!saved) return
     setEditingQuoteId(null)
     setEditingQuoteValue('')
     setEditingQuoteWeight(1)
@@ -338,7 +348,7 @@ export function useQuoteWorkspaceActions({
 
   async function deleteQuoteItem(quote: QuoteItem) {
     await runAction(async () => {
-      const result = await backend.deleteQuote(quote.id, selectedMaterialGroupId)
+      const result = await backend.deleteQuote(quote.id, selectedMaterialGroupId, quote.revision)
       if (currentQuoteId === quote.id) {
         setCurrentQuoteId(null)
       }
@@ -358,26 +368,32 @@ export function useQuoteWorkspaceActions({
     })
   }
 
-  async function exportQuoteGroup() {
-    if (!selectedQuoteGroup || !quoteItemsForGroup.length) {
+  async function exportQuoteGroup(format: QuoteExportFormat = 'text') {
+    if (!selectedQuoteGroup) {
       setNotice('当前语录库没有可导出的语录')
       return
     }
-    const content = quoteItemsForGroup
-      .slice()
-      .reverse()
-      .map((item) => item.value)
-      .join('\n')
-    const fileName = `quotes-${selectedQuoteGroup.name}-${dateStamp()}.txt`
-    if (browserMode) {
-      const exportedName = downloadTextFileFromBrowser(fileName, content)
-      setNotice(`已下载语录：${exportedName}`)
-      return
-    }
     await runAction(async () => {
-      const exportedPath = await exportTextFile(fileName, content)
+      // AppData 只缓存有限条目，导出必须由后端读取完整语录库。
+      const exported = await backend.exportQuoteGroup(selectedQuoteGroup.id, format)
+      if (!exported.total) {
+        setNotice('当前语录库没有可导出的语录')
+        return
+      }
+      const extension = format === 'json' ? 'json' : 'txt'
+      const fileName = quoteExportFileName(selectedQuoteGroup.name, dateStamp(), extension)
+      if (browserMode) {
+        const exportedName = downloadTextFileFromBrowser(
+          fileName,
+          exported.content,
+          format === 'json' ? 'application/json;charset=utf-8' : 'text/plain;charset=utf-8',
+        )
+        setNotice(`已下载 ${exported.total} 条语录：${exportedName}`)
+        return
+      }
+      const exportedPath = await exportTextFile(fileName, exported.content)
       if (exportedPath) {
-        setNotice(`已导出语录：${exportedPath}`)
+        setNotice(`已导出 ${exported.total} 条语录：${exportedPath}`)
       }
     })
   }
@@ -388,6 +404,7 @@ export function useQuoteWorkspaceActions({
     createQuoteGroup,
     exportQuoteGroup,
     importQuotes,
+    offlineQuoteEdits: offlineEdits.queue,
     recordCurrentQuoteClick,
     renameQuoteGroup,
     requestDeleteQuoteGroup,
@@ -396,4 +413,14 @@ export function useQuoteWorkspaceActions({
     startEditQuote,
     updateQuoteItem,
   }
+}
+
+export function quoteExportFileName(groupName: string, stamp: string, extension: 'txt' | 'json') {
+  const safeGroupName = groupName
+    .replace(/[<>:"/\\|?*]/g, '-')
+    .replace(/\p{Cc}/gu, '-')
+    .replace(/[. ]+$/g, '')
+    .trim()
+    .slice(0, 80) || 'quote-library'
+  return `quotes-${safeGroupName}-${stamp}.${extension}`
 }

@@ -11,6 +11,42 @@
       ]
     },
     {
+      "command": "agent_claim_local_automation_job",
+      "classification": "server-internal",
+      "reason": "该命令属于独立本地自动化 Agent 的设备认证与租约协议，Apple 用户界面不持有 Agent token，也不应代替无头执行器领取任务。",
+      "evidence": [
+        { "file": "shared/localAutomationCommandSchemas.mjs", "contains": "agent_claim_local_automation_job: (payload)" },
+        { "file": "server/domain/localautomation.repository.mjs", "contains": "async agent_claim_local_automation_job(payload)" }
+      ]
+    },
+    {
+      "command": "agent_heartbeat_local_automation_device",
+      "classification": "server-internal",
+      "reason": "该命令由独立本地自动化 Agent 维持设备租约和运行状态，Apple 客户端不模拟无头执行器心跳。",
+      "evidence": [
+        { "file": "shared/localAutomationCommandSchemas.mjs", "contains": "agent_heartbeat_local_automation_device: (payload)" },
+        { "file": "server/domain/localautomation.repository.mjs", "contains": "async agent_heartbeat_local_automation_device(payload)" }
+      ]
+    },
+    {
+      "command": "agent_report_local_automation_job",
+      "classification": "server-internal",
+      "reason": "该命令只接受独立本地自动化 Agent 回报受租约保护的执行结果，Apple 用户界面不具备对应执行身份。",
+      "evidence": [
+        { "file": "shared/localAutomationCommandSchemas.mjs", "contains": "agent_report_local_automation_job: (payload)" },
+        { "file": "server/domain/localautomation.repository.mjs", "contains": "async agent_report_local_automation_job(payload)" }
+      ]
+    },
+    {
+      "command": "claim_local_automation_pairing",
+      "classification": "server-internal",
+      "reason": "该命令由独立本地自动化 Agent 使用一次性配对码领取设备身份和 Agent token，Apple 工作区不能冒充执行器调用。",
+      "evidence": [
+        { "file": "shared/localAutomationCommandSchemas.mjs", "contains": "claim_local_automation_pairing: (payload)" },
+        { "file": "server/domain/localautomation.repository.mjs", "contains": "async claim_local_automation_pairing(payload)" }
+      ]
+    },
+    {
       "command": "bookmark_save",
       "classification": "http-equivalent",
       "reason": "该能力的消费者是用户安装到浏览器的书签脚本；原生开放能力页签发最小权限 token，并生成直接调用同一 HTTP 命令的脚本。",
@@ -683,6 +719,200 @@
       "evidence": [
         { "file": "src/modules/backendHooks.ts", "contains": "'undo_workflow_install'" },
         { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "public func deleteGroup(" }
+      ]
+    },
+    {
+      "command": "approve_local_automation_plan",
+      "classification": "desktop-runtime",
+      "reason": "本机自动化审批由 Web/Desktop 自动化中心编排；Apple 原生端当前未实现设备代理管理界面。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'approve_local_automation_plan'" }
+      ]
+    },
+    {
+      "command": "cancel_local_automation_run",
+      "classification": "desktop-runtime",
+      "reason": "本机自动化运行管理由 Web/Desktop 自动化中心编排；Apple 原生端当前未实现设备代理管理界面。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'cancel_local_automation_run'" }
+      ]
+    },
+    {
+      "command": "create_local_automation_pairing",
+      "classification": "desktop-runtime",
+      "reason": "本机自动化设备配对由 Web/Desktop 自动化中心编排；Apple 原生端当前未实现设备代理管理界面。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'create_local_automation_pairing'" }
+      ]
+    },
+    {
+      "command": "create_local_automation_plan",
+      "classification": "desktop-runtime",
+      "reason": "本机自动化计划由 Web/Desktop 自动化中心编排；Apple 原生端当前未实现设备代理管理界面。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'create_local_automation_plan'" }
+      ]
+    },
+    {
+      "command": "create_local_automation_recipe",
+      "classification": "desktop-runtime",
+      "reason": "本机自动化配方由 Web/Desktop 自动化中心编排；Apple 原生端当前未实现设备代理管理界面。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'create_local_automation_recipe'" }
+      ]
+    },
+    {
+      "command": "delete_local_automation_recipe",
+      "classification": "desktop-runtime",
+      "reason": "本机自动化配方由 Web/Desktop 自动化中心编排；Apple 原生端当前未实现设备代理管理界面。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'delete_local_automation_recipe'" }
+      ]
+    },
+    {
+      "command": "load_local_automation_state",
+      "classification": "desktop-runtime",
+      "reason": "本机自动化设备与运行状态由 Web/Desktop 自动化中心呈现；Apple 原生端当前未实现设备代理管理界面。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_local_automation_state'" }
+      ]
+    },
+    {
+      "command": "revoke_local_automation_device",
+      "classification": "desktop-runtime",
+      "reason": "本机自动化设备撤销由 Web/Desktop 自动化中心编排；Apple 原生端当前未实现设备代理管理界面。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'revoke_local_automation_device'" }
+      ]
+    },
+    {
+      "command": "update_local_automation_recipe",
+      "classification": "desktop-runtime",
+      "reason": "本机自动化配方由 Web/Desktop 自动化中心编排；Apple 原生端当前未实现设备代理管理界面。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'update_local_automation_recipe'" }
+      ]
+    },
+    {
+      "command": "delete_timer_record",
+      "classification": "desktop-runtime",
+      "reason": "顶部计时器及记录管理是 Web/Desktop 工作区工具；Apple 原生端当前未呈现该工具。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'delete_timer_record'" }
+      ]
+    },
+    {
+      "command": "discard_timer",
+      "classification": "desktop-runtime",
+      "reason": "顶部计时器及记录管理是 Web/Desktop 工作区工具；Apple 原生端当前未呈现该工具。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'discard_timer'" }
+      ]
+    },
+    {
+      "command": "finish_timer",
+      "classification": "desktop-runtime",
+      "reason": "顶部计时器及记录管理是 Web/Desktop 工作区工具；Apple 原生端当前未呈现该工具。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'finish_timer'" }
+      ]
+    },
+    {
+      "command": "list_timer_records",
+      "classification": "desktop-runtime",
+      "reason": "顶部计时器及记录管理是 Web/Desktop 工作区工具；Apple 原生端当前未呈现该工具。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'list_timer_records'" }
+      ]
+    },
+    {
+      "command": "load_timer_state",
+      "classification": "desktop-runtime",
+      "reason": "顶部计时器及记录管理是 Web/Desktop 工作区工具；Apple 原生端当前未呈现该工具。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_timer_state'" }
+      ]
+    },
+    {
+      "command": "pause_timer",
+      "classification": "desktop-runtime",
+      "reason": "顶部计时器及记录管理是 Web/Desktop 工作区工具；Apple 原生端当前未呈现该工具。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'pause_timer'" }
+      ]
+    },
+    {
+      "command": "resume_timer",
+      "classification": "desktop-runtime",
+      "reason": "顶部计时器及记录管理是 Web/Desktop 工作区工具；Apple 原生端当前未呈现该工具。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'resume_timer'" }
+      ]
+    },
+    {
+      "command": "save_timer_preferences",
+      "classification": "desktop-runtime",
+      "reason": "顶部计时器偏好是 Web/Desktop 工作区工具配置；Apple 原生端当前未呈现该工具。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'save_timer_preferences'" }
+      ]
+    },
+    {
+      "command": "start_timer",
+      "classification": "desktop-runtime",
+      "reason": "顶部计时器及记录管理是 Web/Desktop 工作区工具；Apple 原生端当前未呈现该工具。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'start_timer'" }
+      ]
+    },
+    {
+      "command": "update_timer_record",
+      "classification": "desktop-runtime",
+      "reason": "顶部计时器及记录管理是 Web/Desktop 工作区工具；Apple 原生端当前未呈现该工具。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'update_timer_record'" }
+      ]
+    },
+    {
+      "command": "increment_action_counter",
+      "classification": "desktop-runtime",
+      "reason": "展示区行动计数器是 Web/Desktop 交互工具；Apple 原生展示页当前未挂载该计数器。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'increment_action_counter'" }
+      ]
+    },
+    {
+      "command": "load_action_counter",
+      "classification": "desktop-runtime",
+      "reason": "展示区行动计数器是 Web/Desktop 交互工具；Apple 原生展示页当前未挂载该计数器。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'load_action_counter'" }
+      ]
+    },
+    {
+      "command": "reset_action_counter",
+      "classification": "desktop-runtime",
+      "reason": "展示区行动计数器是 Web/Desktop 交互工具；Apple 原生展示页当前未挂载该计数器。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'reset_action_counter'" }
+      ]
+    },
+    {
+      "command": "save_action_counter_config",
+      "classification": "desktop-runtime",
+      "reason": "展示区行动计数器是 Web/Desktop 交互工具；Apple 原生展示页当前未挂载该计数器。",
+      "evidence": [
+        { "file": "src/modules/backendHooks.ts", "contains": "'save_action_counter_config'" }
+      ]
+    },
+    {
+      "command": "stage_import_item_asset",
+      "classification": "http-equivalent",
+      "reason": "Apple 图片导入使用同一服务端的二进制暂存入口，避免把大体积 Base64 数据放入通用 JSON 命令。",
+      "evidence": [
+        { "file": "server/lan-server.mjs", "contains": "/api/stage_import_item_asset_binary" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/BackendClient.swift", "contains": "api/stage_import_item_asset_binary" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "client.stageImportAsset(" }
       ]
     }
   ]
