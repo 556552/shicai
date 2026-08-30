@@ -11,6 +11,7 @@ HOST_MEMORY_RESERVE_MIB="${HOST_MEMORY_RESERVE_MIB:-512}"
 DB_MEMORY_SHARE="${DB_MEMORY_SHARE:-45}"
 APP_MEMORY_SHARE="${APP_MEMORY_SHARE:-45}"
 CADDY_MEMORY_SHARE="${CADDY_MEMORY_SHARE:-10}"
+MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB="${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB:-}"
 HOST_MEMORY_MAX_USED_PERCENT="${HOST_MEMORY_MAX_USED_PERCENT:-85}"
 HOST_DISK_MAX_USED_PERCENT="${HOST_DISK_MAX_USED_PERCENT:-90}"
 HOST_GUARD_ALERT_MIN_INTERVAL_MS="${HOST_GUARD_ALERT_MIN_INTERVAL_MS:-3600000}"
@@ -51,6 +52,11 @@ read_env_value() {
   fi
   printf '%s' "${line}"
 }
+
+if [[ -z "${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB}" ]]; then
+  MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB="$(read_env_value "${APP_DIR}/.env" MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB)"
+fi
+MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB="${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB:-128}"
 
 upsert_env() {
   local file="$1" key="$2" value="$3"
@@ -107,7 +113,7 @@ bytes_to_mib() {
 }
 
 recommend_limits() {
-  local total_bytes total_mib remaining db_mib app_mib caddy_mib leftover innodb_mib
+  local total_bytes total_mib remaining db_mib app_mib caddy_mib leftover innodb_mib innodb_target_mib innodb_cap_mib
   total_bytes="$(host_total_bytes)"
   total_mib="$(bytes_to_mib "${total_bytes}")"
   for share in "${HOST_MEMORY_RESERVE_MIB}" "${DB_MEMORY_SHARE}" "${APP_MEMORY_SHARE}" "${CADDY_MEMORY_SHARE}"; do
@@ -118,6 +124,10 @@ recommend_limits() {
   done
   if (( DB_MEMORY_SHARE + APP_MEMORY_SHARE + CADDY_MEMORY_SHARE != 100 )); then
     echo "DB_MEMORY_SHARE + APP_MEMORY_SHARE + CADDY_MEMORY_SHARE 必须等于 100" >&2
+    return 1
+  fi
+  if [[ ! "${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB 必须是正整数" >&2
     return 1
   fi
   if (( total_mib <= HOST_MEMORY_RESERVE_MIB + 512 )); then
@@ -134,18 +144,25 @@ recommend_limits() {
     echo "按当前份额分配后容器上限过小（db=${db_mib}m app=${app_mib}m caddy=${caddy_mib}m）" >&2
     return 1
   fi
-  # InnoDB 约占数据库容器上限的 60%，其余留给连接、临时表和操作系统页。
-  innodb_mib=$((db_mib * 60 / 100))
-  if (( innodb_mib < 128 )); then
-    innodb_mib=128
+  # MySQL 会把非整块的缓冲池向上取整；先向下对齐，才能真正留出连接、临时表和引擎开销。
+  innodb_target_mib=$((db_mib * 60 / 100))
+  innodb_cap_mib=$((db_mib - 128))
+  if (( innodb_target_mib > innodb_cap_mib )); then
+    innodb_target_mib="${innodb_cap_mib}"
   fi
-  if (( innodb_mib > db_mib - 128 )); then
-    innodb_mib=$((db_mib - 128))
+  innodb_mib=$((innodb_target_mib / MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB * MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB))
+  if (( innodb_mib < MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB )); then
+    innodb_mib="${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB}"
+  fi
+  if (( innodb_mib > innodb_cap_mib )); then
+    echo "数据库容器 ${db_mib}MiB 无法在缓冲池对齐后保留 128MiB 引擎余量" >&2
+    return 1
   fi
   printf '# 主机 %sMiB，预留 %sMiB 给系统/SSH\n' "${total_mib}" "${HOST_MEMORY_RESERVE_MIB}"
   printf 'DB_MEMORY_LIMIT=%sm\n' "${db_mib}"
   printf 'APP_MEMORY_LIMIT=%sm\n' "${app_mib}"
   printf 'CADDY_MEMORY_LIMIT=%sm\n' "${caddy_mib}"
+  printf 'MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB=%s\n' "${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB}"
   printf 'MYSQL_INNODB_BUFFER_POOL_SIZE=%sM\n' "${innodb_mib}"
   printf 'MYSQL_MAX_CONNECTIONS=80\n'
 }
@@ -301,12 +318,13 @@ run_check() {
 }
 
 apply_limits() {
-  local rec db_limit app_limit caddy_limit innodb_size max_conn env_file current_compose next_compose
+  local rec db_limit app_limit caddy_limit innodb_alignment innodb_size max_conn env_file current_compose next_compose
   rec="$(recommend_limits)"
   echo "${rec}"
   db_limit="$(printf '%s\n' "${rec}" | awk -F= '/^DB_MEMORY_LIMIT=/ { print $2 }')"
   app_limit="$(printf '%s\n' "${rec}" | awk -F= '/^APP_MEMORY_LIMIT=/ { print $2 }')"
   caddy_limit="$(printf '%s\n' "${rec}" | awk -F= '/^CADDY_MEMORY_LIMIT=/ { print $2 }')"
+  innodb_alignment="$(printf '%s\n' "${rec}" | awk -F= '/^MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB=/ { print $2 }')"
   innodb_size="$(printf '%s\n' "${rec}" | awk -F= '/^MYSQL_INNODB_BUFFER_POOL_SIZE=/ { print $2 }')"
   max_conn="$(printf '%s\n' "${rec}" | awk -F= '/^MYSQL_MAX_CONNECTIONS=/ { print $2 }')"
   env_file="${APP_DIR}/.env"
@@ -324,6 +342,7 @@ apply_limits() {
   upsert_env "${env_file}" DB_MEMORY_LIMIT "${db_limit}"
   upsert_env "${env_file}" APP_MEMORY_LIMIT "${app_limit}"
   upsert_env "${env_file}" CADDY_MEMORY_LIMIT "${caddy_limit}"
+  upsert_env "${env_file}" MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB "${innodb_alignment}"
   upsert_env "${env_file}" MYSQL_INNODB_BUFFER_POOL_SIZE "${innodb_size}"
   upsert_env "${env_file}" MYSQL_MAX_CONNECTIONS "${max_conn}"
   upsert_env "${env_file}" DB_SERVER_MAX_CONNECTIONS "${max_conn}"

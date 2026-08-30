@@ -49,7 +49,7 @@ curl -fsS http://<服务器IP或域名>/api/health
 
 如需主动告警，可配置 `OPS_ALERT_WEBHOOK_URL`。服务健康检查发现异常时会按 `OPS_ALERT_MIN_INTERVAL_MS` 做频控后发送 JSON 告警，请求超时可通过 `OPS_ALERT_TIMEOUT_MS` 配置（默认 5 秒）。
 
-2GiB 单机升不了配时，发布默认会按主机内存给 MySQL/应用/Caddy 加上限（预留 512MiB 给系统和 SSH），把 InnoDB 限制在数据库容器约 60%，并加固 sshd（OOM 免杀）、Docker 日志上限和 5 分钟巡检。可用 `HOST_GUARD_APPLY_LIMITS=0` 退出。这不能把 2G 变成 8G，但能避免 MySQL 把 SSH 一起拖死。
+2GiB 单机升不了配时，发布默认会按主机内存给 MySQL/应用/Caddy 加上限（预留 512MiB 给系统和 SSH），把 InnoDB 目标限制在数据库容器约 60%，再按 MySQL 分配块向下对齐，并加固 sshd（OOM 免杀）、Docker 日志上限和 5 分钟巡检。可用 `HOST_GUARD_APPLY_LIMITS=0` 退出。这不能把 2G 变成 8G，但能避免 MySQL 把 SSH 一起拖死。
 
 整机假死时服务器 cron 不会跑。维护机另装外网拨测：
 
