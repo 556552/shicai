@@ -70,6 +70,7 @@ describe('cloud deployment contract', () => {
     expect(memoryComposeFile).toContain('mem_limit: ${CADDY_MEMORY_LIMIT}')
     expect(hostGuardScript).toContain('MYSQL_INNODB_BUFFER_POOL_SIZE')
     expect(hostGuardScript).toContain('MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB')
+    expect(hostGuardScript).toContain('MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB')
     expect(hostGuardScript).toContain('apply-limits')
     expect(hostGuardScript).not.toContain('compose down')
     expect(hostGuardCronScript).toContain('cloud-host-guard.sh check --repair')

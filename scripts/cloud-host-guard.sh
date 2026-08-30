@@ -12,6 +12,7 @@ DB_MEMORY_SHARE="${DB_MEMORY_SHARE:-45}"
 APP_MEMORY_SHARE="${APP_MEMORY_SHARE:-45}"
 CADDY_MEMORY_SHARE="${CADDY_MEMORY_SHARE:-10}"
 MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB="${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB:-}"
+MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB="${MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB:-}"
 HOST_MEMORY_MAX_USED_PERCENT="${HOST_MEMORY_MAX_USED_PERCENT:-85}"
 HOST_DISK_MAX_USED_PERCENT="${HOST_DISK_MAX_USED_PERCENT:-90}"
 HOST_GUARD_ALERT_MIN_INTERVAL_MS="${HOST_GUARD_ALERT_MIN_INTERVAL_MS:-3600000}"
@@ -57,6 +58,10 @@ if [[ -z "${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB}" ]]; then
   MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB="$(read_env_value "${APP_DIR}/.env" MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB)"
 fi
 MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB="${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB:-128}"
+if [[ -z "${MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB}" ]]; then
+  MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB="$(read_env_value "${APP_DIR}/.env" MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB)"
+fi
+MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB="${MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB:-256}"
 
 upsert_env() {
   local file="$1" key="$2" value="$3"
@@ -130,6 +135,10 @@ recommend_limits() {
     echo "MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB 必须是正整数" >&2
     return 1
   fi
+  if [[ ! "${MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB 必须是正整数" >&2
+    return 1
+  fi
   if (( total_mib <= HOST_MEMORY_RESERVE_MIB + 512 )); then
     echo "主机内存 ${total_mib}MiB，预留 ${HOST_MEMORY_RESERVE_MIB}MiB 后不足以安全运行 MySQL 和应用" >&2
     return 1
@@ -144,9 +153,9 @@ recommend_limits() {
     echo "按当前份额分配后容器上限过小（db=${db_mib}m app=${app_mib}m caddy=${caddy_mib}m）" >&2
     return 1
   fi
-  # MySQL 会把非整块的缓冲池向上取整；先向下对齐，才能真正留出连接、临时表和引擎开销。
+  # MySQL 会把非整块的缓冲池向上取整；先预留性能统计、连接和临时表内存，再向下对齐。
   innodb_target_mib=$((db_mib * 60 / 100))
-  innodb_cap_mib=$((db_mib - 128))
+  innodb_cap_mib=$((db_mib - MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB))
   if (( innodb_target_mib > innodb_cap_mib )); then
     innodb_target_mib="${innodb_cap_mib}"
   fi
@@ -155,7 +164,7 @@ recommend_limits() {
     innodb_mib="${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB}"
   fi
   if (( innodb_mib > innodb_cap_mib )); then
-    echo "数据库容器 ${db_mib}MiB 无法在缓冲池对齐后保留 128MiB 引擎余量" >&2
+    echo "数据库容器 ${db_mib}MiB 无法在缓冲池对齐后保留 ${MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB}MiB 非缓冲池余量" >&2
     return 1
   fi
   printf '# 主机 %sMiB，预留 %sMiB 给系统/SSH\n' "${total_mib}" "${HOST_MEMORY_RESERVE_MIB}"
@@ -163,6 +172,7 @@ recommend_limits() {
   printf 'APP_MEMORY_LIMIT=%sm\n' "${app_mib}"
   printf 'CADDY_MEMORY_LIMIT=%sm\n' "${caddy_mib}"
   printf 'MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB=%s\n' "${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB}"
+  printf 'MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB=%s\n' "${MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB}"
   printf 'MYSQL_INNODB_BUFFER_POOL_SIZE=%sM\n' "${innodb_mib}"
   printf 'MYSQL_MAX_CONNECTIONS=80\n'
 }
