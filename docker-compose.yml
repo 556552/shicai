@@ -8,6 +8,17 @@ services:
       - --collation-server=utf8mb4_unicode_ci
       - --innodb-buffer-pool-size=${MYSQL_INNODB_BUFFER_POOL_SIZE:-256M}
       - --max-connections=${MYSQL_MAX_CONNECTIONS:-80}
+      # Performance Schema defaults are sized for much larger hosts. Keep the
+      # diagnostic data bounded on small single-node deployments while leaving
+      # every limit configurable for installations that need longer history.
+      - --performance-schema-digests-size=${MYSQL_PERFORMANCE_SCHEMA_DIGESTS_SIZE:-1024}
+      - --performance-schema-error-size=${MYSQL_PERFORMANCE_SCHEMA_ERROR_SIZE:-0}
+      - --performance-schema-events-stages-history-long-size=${MYSQL_PERFORMANCE_SCHEMA_HISTORY_LONG_SIZE:-1024}
+      - --performance-schema-events-statements-history-long-size=${MYSQL_PERFORMANCE_SCHEMA_HISTORY_LONG_SIZE:-1024}
+      - --performance-schema-events-transactions-history-long-size=${MYSQL_PERFORMANCE_SCHEMA_HISTORY_LONG_SIZE:-1024}
+      - --performance-schema-events-waits-history-long-size=${MYSQL_PERFORMANCE_SCHEMA_HISTORY_LONG_SIZE:-1024}
+      - --performance-schema-max-digest-length=${MYSQL_PERFORMANCE_SCHEMA_MAX_DIGEST_LENGTH:-256}
+      - --performance-schema-max-sql-text-length=${MYSQL_PERFORMANCE_SCHEMA_MAX_SQL_TEXT_LENGTH:-512}
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请设置 MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: ${DB_NAME:-random_token_studio}

@@ -5,18 +5,22 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GUARD="${ROOT}/scripts/cloud-host-guard.sh"
 
 out="$(HOST_MEMORY_TOTAL_BYTES=2147483648 HOST_MEMORY_RESERVE_MIB=512 bash "${GUARD}" recommend)"
-echo "${out}" | grep -q '^DB_MEMORY_LIMIT=691m$'
-echo "${out}" | grep -q '^APP_MEMORY_LIMIT=692m$'
+echo "${out}" | grep -q '^DB_MEMORY_LIMIT=814m$'
+echo "${out}" | grep -q '^APP_MEMORY_LIMIT=569m$'
 echo "${out}" | grep -q '^CADDY_MEMORY_LIMIT=153m$'
+echo "${out}" | grep -q '^DB_MEMORY_SHARE=53$'
+echo "${out}" | grep -q '^APP_MEMORY_SHARE=37$'
+echo "${out}" | grep -q '^CADDY_MEMORY_SHARE=10$'
 echo "${out}" | grep -q '^MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB=128$'
-echo "${out}" | grep -q '^MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB=256$'
+echo "${out}" | grep -q '^MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB=384$'
 echo "${out}" | grep -q '^MYSQL_INNODB_BUFFER_POOL_SIZE=384M$'
 echo "${out}" | grep -q '^MYSQL_MAX_CONNECTIONS=80$'
 
 # 1.6GiB 小规格主机还要给性能统计、连接和临时表留足空间，缓冲池只能使用一个 128MiB 块。
 small_out="$(HOST_MEMORY_TOTAL_BYTES=$((1608 * 1024 * 1024)) HOST_MEMORY_RESERVE_MIB=512 bash "${GUARD}" recommend)"
-echo "${small_out}" | grep -q '^DB_MEMORY_LIMIT=493m$'
-echo "${small_out}" | grep -q '^MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB=256$'
+echo "${small_out}" | grep -q '^DB_MEMORY_LIMIT=580m$'
+echo "${small_out}" | grep -q '^APP_MEMORY_LIMIT=407m$'
+echo "${small_out}" | grep -q '^MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB=384$'
 echo "${small_out}" | grep -q '^MYSQL_INNODB_BUFFER_POOL_SIZE=128M$'
 
 small_custom_reserve_out="$(HOST_MEMORY_TOTAL_BYTES=$((1608 * 1024 * 1024)) MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB=128 bash "${GUARD}" recommend)"
@@ -25,6 +29,14 @@ echo "${small_custom_reserve_out}" | grep -q '^MYSQL_INNODB_BUFFER_POOL_SIZE=256
 wide_alignment_out="$(HOST_MEMORY_TOTAL_BYTES=2147483648 MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB=256 bash "${GUARD}" recommend)"
 echo "${wide_alignment_out}" | grep -q '^MYSQL_INNODB_BUFFER_POOL_SIZE=256M$'
 
+config_dir="$(mktemp -d)"
+trap 'rm -rf "${config_dir}"' EXIT
+printf '%s\n' 'DB_MEMORY_SHARE=60' 'APP_MEMORY_SHARE=30' 'CADDY_MEMORY_SHARE=10' 'MYSQL_MAX_CONNECTIONS=40' > "${config_dir}/.env"
+config_out="$(APP_DIR="${config_dir}" HOST_MEMORY_TOTAL_BYTES=2147483648 bash "${GUARD}" recommend)"
+echo "${config_out}" | grep -q '^DB_MEMORY_LIMIT=921m$'
+echo "${config_out}" | grep -q '^APP_MEMORY_LIMIT=462m$'
+echo "${config_out}" | grep -q '^MYSQL_MAX_CONNECTIONS=40$'
+
 if HOST_MEMORY_TOTAL_BYTES=2147483648 MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB=0 bash "${GUARD}" recommend >/dev/null 2>&1; then
   echo "缓冲池对齐单位必须是正整数" >&2
   exit 1
@@ -32,6 +44,11 @@ fi
 
 if HOST_MEMORY_TOTAL_BYTES=2147483648 MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB=0 bash "${GUARD}" recommend >/dev/null 2>&1; then
   echo "非缓冲池内存预留必须是正整数" >&2
+  exit 1
+fi
+
+if HOST_MEMORY_TOTAL_BYTES=2147483648 MYSQL_MAX_CONNECTIONS=0 bash "${GUARD}" recommend >/dev/null 2>&1; then
+  echo "MYSQL_MAX_CONNECTIONS 必须拒绝 0" >&2
   exit 1
 fi
 

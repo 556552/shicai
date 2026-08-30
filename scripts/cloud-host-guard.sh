@@ -7,12 +7,13 @@ set -euo pipefail
 
 APP_DIR="${APP_DIR:-/opt/random-token-studio/app}"
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-app}"
-HOST_MEMORY_RESERVE_MIB="${HOST_MEMORY_RESERVE_MIB:-512}"
-DB_MEMORY_SHARE="${DB_MEMORY_SHARE:-45}"
-APP_MEMORY_SHARE="${APP_MEMORY_SHARE:-45}"
-CADDY_MEMORY_SHARE="${CADDY_MEMORY_SHARE:-10}"
+HOST_MEMORY_RESERVE_MIB="${HOST_MEMORY_RESERVE_MIB:-}"
+DB_MEMORY_SHARE="${DB_MEMORY_SHARE:-}"
+APP_MEMORY_SHARE="${APP_MEMORY_SHARE:-}"
+CADDY_MEMORY_SHARE="${CADDY_MEMORY_SHARE:-}"
 MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB="${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB:-}"
 MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB="${MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB:-}"
+MYSQL_MAX_CONNECTIONS="${MYSQL_MAX_CONNECTIONS:-}"
 HOST_MEMORY_MAX_USED_PERCENT="${HOST_MEMORY_MAX_USED_PERCENT:-85}"
 HOST_DISK_MAX_USED_PERCENT="${HOST_DISK_MAX_USED_PERCENT:-90}"
 HOST_GUARD_ALERT_MIN_INTERVAL_MS="${HOST_GUARD_ALERT_MIN_INTERVAL_MS:-3600000}"
@@ -54,14 +55,33 @@ read_env_value() {
   printf '%s' "${line}"
 }
 
-if [[ -z "${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB}" ]]; then
-  MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB="$(read_env_value "${APP_DIR}/.env" MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB)"
-fi
-MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB="${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB:-128}"
-if [[ -z "${MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB}" ]]; then
-  MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB="$(read_env_value "${APP_DIR}/.env" MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB)"
-fi
-MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB="${MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB:-256}"
+load_env_overrides() {
+  local key value
+  for key in \
+    HOST_MEMORY_RESERVE_MIB \
+    DB_MEMORY_SHARE \
+    APP_MEMORY_SHARE \
+    CADDY_MEMORY_SHARE \
+    MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB \
+    MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB \
+    MYSQL_MAX_CONNECTIONS; do
+    if [[ -z "${!key:-}" ]]; then
+      value="$(read_env_value "${APP_DIR}/.env" "${key}")"
+      if [[ -n "${value}" ]]; then
+        printf -v "${key}" '%s' "${value}"
+      fi
+    fi
+  done
+  HOST_MEMORY_RESERVE_MIB="${HOST_MEMORY_RESERVE_MIB:-512}"
+  DB_MEMORY_SHARE="${DB_MEMORY_SHARE:-53}"
+  APP_MEMORY_SHARE="${APP_MEMORY_SHARE:-37}"
+  CADDY_MEMORY_SHARE="${CADDY_MEMORY_SHARE:-10}"
+  MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB="${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB:-128}"
+  MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB="${MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB:-384}"
+  MYSQL_MAX_CONNECTIONS="${MYSQL_MAX_CONNECTIONS:-80}"
+}
+
+load_env_overrides
 
 upsert_env() {
   local file="$1" key="$2" value="$3"
@@ -139,6 +159,10 @@ recommend_limits() {
     echo "MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB 必须是正整数" >&2
     return 1
   fi
+  if [[ ! "${MYSQL_MAX_CONNECTIONS}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "MYSQL_MAX_CONNECTIONS 必须是正整数" >&2
+    return 1
+  fi
   if (( total_mib <= HOST_MEMORY_RESERVE_MIB + 512 )); then
     echo "主机内存 ${total_mib}MiB，预留 ${HOST_MEMORY_RESERVE_MIB}MiB 后不足以安全运行 MySQL 和应用" >&2
     return 1
@@ -167,14 +191,18 @@ recommend_limits() {
     echo "数据库容器 ${db_mib}MiB 无法在缓冲池对齐后保留 ${MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB}MiB 非缓冲池余量" >&2
     return 1
   fi
-  printf '# 主机 %sMiB，预留 %sMiB 给系统/SSH\n' "${total_mib}" "${HOST_MEMORY_RESERVE_MIB}"
+  printf '# 主机 %sMiB，预留 %sMiB 给系统/SSH；内存份额 DB=%s%% App=%s%% Caddy=%s%%\n' \
+    "${total_mib}" "${HOST_MEMORY_RESERVE_MIB}" "${DB_MEMORY_SHARE}" "${APP_MEMORY_SHARE}" "${CADDY_MEMORY_SHARE}"
+  printf 'DB_MEMORY_SHARE=%s\n' "${DB_MEMORY_SHARE}"
+  printf 'APP_MEMORY_SHARE=%s\n' "${APP_MEMORY_SHARE}"
+  printf 'CADDY_MEMORY_SHARE=%s\n' "${CADDY_MEMORY_SHARE}"
   printf 'DB_MEMORY_LIMIT=%sm\n' "${db_mib}"
   printf 'APP_MEMORY_LIMIT=%sm\n' "${app_mib}"
   printf 'CADDY_MEMORY_LIMIT=%sm\n' "${caddy_mib}"
   printf 'MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB=%s\n' "${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB}"
   printf 'MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB=%s\n' "${MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB}"
   printf 'MYSQL_INNODB_BUFFER_POOL_SIZE=%sM\n' "${innodb_mib}"
-  printf 'MYSQL_MAX_CONNECTIONS=80\n'
+  printf 'MYSQL_MAX_CONNECTIONS=%s\n' "${MYSQL_MAX_CONNECTIONS}"
 }
 
 ensure_compose_file_includes_memory() {
@@ -328,13 +356,17 @@ run_check() {
 }
 
 apply_limits() {
-  local rec db_limit app_limit caddy_limit innodb_alignment innodb_size max_conn env_file current_compose next_compose
+  local rec db_limit app_limit caddy_limit db_share app_share caddy_share innodb_alignment non_buffer_reserve innodb_size max_conn env_file current_compose next_compose
   rec="$(recommend_limits)"
   echo "${rec}"
   db_limit="$(printf '%s\n' "${rec}" | awk -F= '/^DB_MEMORY_LIMIT=/ { print $2 }')"
   app_limit="$(printf '%s\n' "${rec}" | awk -F= '/^APP_MEMORY_LIMIT=/ { print $2 }')"
   caddy_limit="$(printf '%s\n' "${rec}" | awk -F= '/^CADDY_MEMORY_LIMIT=/ { print $2 }')"
+  db_share="$(printf '%s\n' "${rec}" | awk -F= '/^DB_MEMORY_SHARE=/ { print $2 }')"
+  app_share="$(printf '%s\n' "${rec}" | awk -F= '/^APP_MEMORY_SHARE=/ { print $2 }')"
+  caddy_share="$(printf '%s\n' "${rec}" | awk -F= '/^CADDY_MEMORY_SHARE=/ { print $2 }')"
   innodb_alignment="$(printf '%s\n' "${rec}" | awk -F= '/^MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB=/ { print $2 }')"
+  non_buffer_reserve="$(printf '%s\n' "${rec}" | awk -F= '/^MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB=/ { print $2 }')"
   innodb_size="$(printf '%s\n' "${rec}" | awk -F= '/^MYSQL_INNODB_BUFFER_POOL_SIZE=/ { print $2 }')"
   max_conn="$(printf '%s\n' "${rec}" | awk -F= '/^MYSQL_MAX_CONNECTIONS=/ { print $2 }')"
   env_file="${APP_DIR}/.env"
@@ -349,10 +381,14 @@ apply_limits() {
   current_compose="$(read_env_value "${env_file}" COMPOSE_FILE)"
   next_compose="$(ensure_compose_file_includes_memory "${current_compose}")"
   upsert_env "${env_file}" HOST_MEMORY_RESERVE_MIB "${HOST_MEMORY_RESERVE_MIB}"
+  upsert_env "${env_file}" DB_MEMORY_SHARE "${db_share}"
+  upsert_env "${env_file}" APP_MEMORY_SHARE "${app_share}"
+  upsert_env "${env_file}" CADDY_MEMORY_SHARE "${caddy_share}"
   upsert_env "${env_file}" DB_MEMORY_LIMIT "${db_limit}"
   upsert_env "${env_file}" APP_MEMORY_LIMIT "${app_limit}"
   upsert_env "${env_file}" CADDY_MEMORY_LIMIT "${caddy_limit}"
   upsert_env "${env_file}" MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB "${innodb_alignment}"
+  upsert_env "${env_file}" MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB "${non_buffer_reserve}"
   upsert_env "${env_file}" MYSQL_INNODB_BUFFER_POOL_SIZE "${innodb_size}"
   upsert_env "${env_file}" MYSQL_MAX_CONNECTIONS "${max_conn}"
   upsert_env "${env_file}" DB_SERVER_MAX_CONNECTIONS "${max_conn}"
