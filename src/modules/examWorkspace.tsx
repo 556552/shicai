@@ -12,7 +12,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   BufferedSearchField,
   DialogPortal,
@@ -120,12 +120,11 @@ function splitKnowledgeList(value: string) {
   return value.split(/[、,，\n]/).map((item) => item.trim()).filter(Boolean)
 }
 
-function ExamKnowledgeEditor({ item, onClose, onDeleted, onSaved, resolveRestoreFocusTarget }: {
+function ExamKnowledgeEditor({ item, onClose, onDeleted, onSaved }: {
   item?: CustomExamKnowledge
   onClose: () => void
   onDeleted: (itemId: string) => void
   onSaved: (item: CustomExamKnowledge) => void
-  resolveRestoreFocusTarget: () => HTMLElement | null | undefined
 }) {
   const [form, setForm] = useState(() => knowledgeForm(item))
   const [error, setError] = useState('')
@@ -177,7 +176,6 @@ function ExamKnowledgeEditor({ item, onClose, onDeleted, onSaved, resolveRestore
         title={item ? '编辑知识条目' : '添加知识条目'}
         description="新增内容会保存在当前设备，并进入知识库的搜索、分类、筛选和收藏。"
         onClose={onClose}
-        resolveRestoreFocusTarget={resolveRestoreFocusTarget}
       >
         <form className="exam-knowledge-form" onSubmit={submit}>
           <label className="exam-knowledge-field exam-knowledge-field-wide">
@@ -486,8 +484,6 @@ export function ExamWorkspace() {
   const [editorOpen, setEditorOpen] = useState(false)
   const [editingItem, setEditingItem] = useState<CustomExamKnowledge>()
   const articleTitleRef = useRef<HTMLHeadingElement>(null)
-  const editorRestoreFocusRef = useRef<HTMLElement | null>(null)
-  const resolveEditorRestoreFocusTarget = useCallback(() => editorRestoreFocusRef.current, [])
   useEffect(() => {
     const syncBookmarks = (event: StorageEvent) => {
       if (event.key === BOOKMARK_STORAGE_KEY) setBookmarks(readBookmarks())
@@ -546,14 +542,7 @@ export function ExamWorkspace() {
   }
 
   function openNewKnowledge() {
-    editorRestoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setEditingItem(undefined)
-    setEditorOpen(true)
-  }
-
-  function openKnowledgeEditor(item: CustomExamKnowledge) {
-    editorRestoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setEditingItem(item)
     setEditorOpen(true)
   }
 
@@ -630,7 +619,7 @@ export function ExamWorkspace() {
           </aside>
           {selectedStrategy ? (
             <>
-              <StrategyArticle item={selectedStrategy} bookmarked={bookmarks.has(selectedStrategy.id)} onEdit={isCustomExamKnowledge(selectedStrategy) ? () => openKnowledgeEditor(selectedStrategy) : undefined} onToggleBookmark={() => toggleBookmark(selectedStrategy)} titleRef={articleTitleRef} />
+              <StrategyArticle item={selectedStrategy} bookmarked={bookmarks.has(selectedStrategy.id)} onEdit={isCustomExamKnowledge(selectedStrategy) ? () => { setEditingItem(selectedStrategy); setEditorOpen(true) } : undefined} onToggleBookmark={() => toggleBookmark(selectedStrategy)} titleRef={articleTitleRef} />
               <EvidenceRail item={selectedStrategy} />
             </>
           ) : (
@@ -642,7 +631,7 @@ export function ExamWorkspace() {
       {view === 'papers' ? <PaperLibrary publications={visiblePublications} query={query} /> : null}
       {view === 'protocol' ? <ProtocolPage /> : null}
       <div className="exam-module-signature" aria-hidden="true"><Network size={13} /> Evidence Atlas · {EXAM_KNOWLEDGE_RELEASE.version}</div>
-      {editorOpen ? <ExamKnowledgeEditor item={editingItem} onClose={() => setEditorOpen(false)} onDeleted={handleKnowledgeDeleted} onSaved={handleKnowledgeSaved} resolveRestoreFocusTarget={resolveEditorRestoreFocusTarget} /> : null}
+      {editorOpen ? <ExamKnowledgeEditor item={editingItem} onClose={() => setEditorOpen(false)} onDeleted={handleKnowledgeDeleted} onSaved={handleKnowledgeSaved} /> : null}
     </section>
   )
 }

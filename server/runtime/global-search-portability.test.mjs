@@ -5,14 +5,12 @@ import { historyLikePattern } from './history-helpers.mjs'
 
 test('browser MySQL search keeps fulltext indexes while SQLite uses its portable path', async () => {
   const statements = []
-  const recordStatement = async (sql) => {
-    statements.push(sql)
-    return [[], []]
-  }
   const connection = {
     driver: 'mysql',
-    execute: recordStatement,
-    query: recordStatement,
+    async query(sql) {
+      statements.push(sql)
+      return [[], []]
+    },
   }
   const repository = createAccessRepository({
     historyLikePattern,
@@ -29,14 +27,12 @@ test('browser MySQL search keeps fulltext indexes while SQLite uses its portable
 
 test('SQLite search routes large text entities through FTS5 row ids', async () => {
   const statements = []
-  const recordStatement = async (sql) => {
-    statements.push(sql)
-    return [[], []]
-  }
   const connection = {
     driver: 'sqlite',
-    execute: recordStatement,
-    query: recordStatement,
+    async query(sql) {
+      statements.push(sql)
+      return [[], []]
+    },
   }
   const repository = createAccessRepository({
     historyLikePattern,

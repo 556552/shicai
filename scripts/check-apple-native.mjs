@@ -65,12 +65,8 @@ for (const command of ['list_background_assets', 'upload_background_asset', 'upd
 for (const required of ['QuoteSpotlightSettingsSheet', 'QuoteSpotlightDetailSheet', 'BackgroundEditorSheet', 'BackgroundUploadSheet', 'BackgroundPreviewSheet']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 语录聚焦或背景管理体验缺少：${required}`)
 }
-for (const command of ['check_import_capacity', 'load_import_session_detail', 'update_import_session_priority', 'retry_import_item', 'get_import_item_asset', 'cleanup_import_session_staging', 'cleanup_import_sessions']) {
+for (const command of ['check_import_capacity', 'load_import_session_detail', 'update_import_session_priority', 'retry_import_item', 'stage_import_item_asset', 'get_import_item_asset', 'cleanup_import_session_staging', 'cleanup_import_sessions']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 导入任务管理缺少后端能力：${command}`)
-}
-// 二进制暂存与 JSON 命令语义相同，但不会把大图片膨胀为 Base64 请求体；定义和实际调用缺一不可。
-if (!workspaceStoreSource.includes('client.stageImportAsset(') || !swiftSource.includes('api/stage_import_item_asset_binary')) {
-  throw new Error('Apple 图片导入流水线缺少二进制素材暂存调用')
 }
 for (const required of ['ImageImportReviewSheet', 'ImportStagedAssetPreview', 'combinesAsGallery', 'apple-native-images']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple 图片导入流水线缺少：${required}`)

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { materialCategoryPath } from '../materialLibraryCategories'
+import { materialCategoryChildren, materialCategoryPath } from '../materialLibraryCategories'
 import type { DbConfig, MaterialCategory } from './appSupport'
 import {
   materialCategoryOutlineEntry,
@@ -37,19 +37,31 @@ export function useMaterialCategoryOutlinePreference(
   }, [storageKey])
 
   const collapsedCategoryIds = useMemo(() => {
-    // 空数组既是首次默认值，也是“全部展开”的有效偏好；不能再把两者解释成全部折叠。
-    return resolveCollapsedMaterialCategoryIds(preference, categories)
+    const resolved = resolveCollapsedMaterialCategoryIds(preference, categories)
+    if (preference.collapsed.length > 0) return resolved
+    const children = materialCategoryChildren(categories)
+    return new Set(
+      categories
+        .filter((category) => (children.get(category.id) ?? []).length > 0)
+        .map((category) => category.id),
+    )
   }, [categories, preference])
 
   const toggleCategory = useCallback((category: MaterialCategory) => {
     const entry = materialCategoryOutlineEntry(categories, category.id)
     commit((current) => {
-      const collapsed = current.collapsed.some((candidate) => candidate.id === entry.id || candidate.path === entry.path)
+      const children = materialCategoryChildren(categories)
+      const baseline = current.collapsed.length > 0
+        ? current.collapsed
+        : categories
+          .filter((item) => (children.get(item.id) ?? []).length > 0)
+          .map((item) => materialCategoryOutlineEntry(categories, item.id))
+      const collapsed = baseline.some((candidate) => candidate.id === entry.id || candidate.path === entry.path)
       return {
         ...current,
         collapsed: collapsed
-          ? current.collapsed.filter((candidate) => candidate.id !== entry.id && candidate.path !== entry.path)
-          : [...current.collapsed, entry],
+          ? baseline.filter((candidate) => candidate.id !== entry.id && candidate.path !== entry.path)
+          : [...baseline, entry],
       }
     })
   }, [categories, commit])

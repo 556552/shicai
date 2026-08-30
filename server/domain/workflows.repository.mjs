@@ -1,5 +1,4 @@
 import { insertInitialMaterialSourceArtifacts } from '../runtime/source-artifacts.mjs'
-import { insertedAutoIncrementIds, loadAutoIncrementStep } from '../utils/sql-batch.mjs'
 
 const WORKFLOW_SETTING_KEYS = [
   'defaultGroupId',
@@ -294,7 +293,9 @@ export function createWorkflowsRepository(ctx) {
           const instanceId = Number(instanceResult.insertId)
           const installedItemIds = []
           const installedItemFingerprints = []
-          const autoIncrementStep = await loadAutoIncrementStep(conn)
+          const autoIncrementStep = conn.driver === 'mysql'
+            ? Number((await conn.query('SELECT @@auto_increment_increment AS value'))[0][0]?.value ?? 1) || 1
+            : 1
           const preparedItems = payload.items.map((item, index) => {
             const contentHash = sha256(JSON.stringify({ text: item.text, images: [] }))
             const sourceMeta = {
@@ -319,10 +320,10 @@ export function createWorkflowsRepository(ctx) {
                 groupId, 'text', item.title, item.text, tagsJson, 1, 1, contentHash, sourceMetaJson, '{}',
               ])],
             )
-            const insertedIds = insertedAutoIncrementIds(itemResult, batch.length, autoIncrementStep)
-            if (insertedIds.length !== batch.length) throw new Error('工作流素材写入后无法确定记录编号')
+            const firstId = Number(itemResult.insertId)
+            if (!firstId) throw new Error('工作流素材写入后无法确定记录编号')
             batch.forEach(({ contentHash, item, sourceMetaJson, tagsJson }, index) => {
-              const itemId = insertedIds[index]
+              const itemId = firstId + index * autoIncrementStep
               installedItemIds.push(itemId)
               installedItemFingerprints.push({
                 id: itemId,

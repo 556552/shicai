@@ -749,7 +749,6 @@ export function LearningWorkspace({
                 type="button"
                 onClick={startSession}
                 disabled={busy || !source.sourceTitle.trim()}
-                aria-label="开始学习"
                 title={!source.sourceTitle.trim() ? '请先填写本次要学习的内容' : undefined}
               >
                 <Play size={17} fill="currentColor" />

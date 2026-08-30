@@ -284,7 +284,7 @@ test('imports and queues a 391 MB PDF through range reads', async ({ page, brows
       'check_import_capacity',
       'create_import_session',
       'upsert_import_items',
-      'stage_import_item_asset_binary',
+      'stage_import_item_asset',
       'enqueue_import_session',
     ]))
   } finally {

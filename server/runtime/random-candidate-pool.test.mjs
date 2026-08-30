@@ -30,65 +30,6 @@ test('ephemeral candidate pools use server random without opening the database',
   assert.equal('values' in result, false)
 })
 
-test('database-backed random generation uses the configured read lease', async () => {
-  let readLeases = 0
-  const conn = {
-    async query(sql) {
-      if (/FROM data_versions/.test(sql)) {
-        return [[{
-          data_version: 1,
-          material_updated_at: '2026-08-29 00:00:00',
-          material_id: 1,
-          group_updated_at: '2026-08-29 00:00:00',
-        }], []]
-      }
-      if (/field_schema_json/.test(sql)) return [[{ id: 1, field_schema_json: '{}' }], []]
-      throw new Error(`unexpected query: ${sql}`)
-    },
-  }
-  const context = {
-    generateRandomSelection: () => ({ itemIds: [1], selections: [], meta: {}, diagnostics: {} }),
-    loadItems: async () => [{ id: 1, groupId: 1, value: '读池素材', enabled: true, weight: 1, tags: [] }],
-    loadItemsByIds: async () => [],
-    loadRandomItemStats: async () => ({}),
-    loadSettings: async () => ({ defaultGroupId: 1 }),
-    materialRandomCandidates: (items) => items.map((item) => ({ ...item, uniqueKey: `${item.id}` })),
-    normalizeRandomPreviousPayload: (value) => value ?? {},
-    normalizeRandomRulePayload: (value) => value ?? {},
-  }
-  const commands = createRandomRepository({
-    ...context,
-    withConfiguredConn: () => {
-      throw new Error('read-only generation must not acquire the writer lease')
-    },
-    withConfiguredReadConn: async (handler) => {
-      readLeases += 1
-      return handler(conn)
-    },
-  })
-
-  const result = await commands.generate_random_selection({
-    groupId: 1,
-    compact: true,
-    rule: { count: 1, allowRepeat: false },
-    previous: {},
-  })
-
-  assert.deepEqual(result.itemIds, [1])
-  assert.equal(readLeases, 1)
-
-  let fallbackLeases = 0
-  const fallbackCommands = createRandomRepository({
-    ...context,
-    withConfiguredConn: async (handler) => {
-      fallbackLeases += 1
-      return handler(conn)
-    },
-  })
-  await fallbackCommands.generate_random_selection({ groupId: 1, compact: true, rule: { count: 1 }, previous: {} })
-  assert.equal(fallbackLeases, 1)
-})
-
 test('server random filters ephemeral candidates by custom field values', () => {
   const result = generateRandomSelection({
     count: 1,

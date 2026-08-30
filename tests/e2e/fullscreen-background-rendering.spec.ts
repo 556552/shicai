@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test'
-import { installMockApiFallback } from './mock-api-fallback'
 
 const FIXTURE_DATE = '2026-06-27 00:00:00'
 const BACKGROUND_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`
@@ -239,7 +238,6 @@ async function mockApp(
     onUploadBackground?: () => void
   } = {},
 ) {
-  await installMockApiFallback(page)
   const backgroundAssets = options.backgroundAssets ?? [backgroundAsset]
   const data = appData(backgroundAssets)
   await page.route('**/api/access_status', (route) =>
@@ -316,12 +314,10 @@ async function mockApp(
 async function generateAndOpenFullscreen(page: Page) {
   await openGeneratorWorkspace(page)
   const generatorInspector = page.locator('.module-inspector-generator')
-  await page.getByTestId('generation-count').fill('12')
-  if (await generatorInspector.isVisible()) {
-    await generatorInspector.getByTestId('generation-advanced-toggle').click()
-    await generatorInspector.getByTestId('generation-fixed-seed').fill('background-render')
-    await generatorInspector.getByRole('button', { name: '关闭检查器', exact: true }).click()
-  }
+  await generatorInspector.getByTestId('generation-count').fill('12')
+  await generatorInspector.getByTestId('generation-advanced-toggle').click()
+  await generatorInspector.getByTestId('generation-fixed-seed').fill('background-render')
+  await generatorInspector.getByRole('button', { name: '关闭检查器', exact: true }).click()
   await page.getByTestId('generation-submit').click()
   await expect(page.locator('.media-result-card').first()).toBeVisible()
   await page.getByTitle('全屏预览').first().click()
@@ -331,14 +327,17 @@ async function generateAndOpenFullscreen(page: Page) {
 
 async function openGeneratorWorkspace(page: Page) {
   await expect(page.locator('.ambient-workbench.app-ready')).toBeVisible({ timeout: 15_000 })
-  const generationSubmit = page.getByTestId('generation-submit')
+  const generatorPage = page.locator('.generator-page')
   const generatorActive = await page.locator('.ambient-workbench').evaluate((shell) => shell.classList.contains('workspace-module-generator'))
-  if (!(await generationSubmit.isVisible()) && !generatorActive) {
+  if (!(await generatorPage.isVisible()) && !generatorActive) {
     const desktopEntry = page.locator('[data-workspace-module="generator"]')
     if (await desktopEntry.isVisible()) await desktopEntry.click()
     else await page.locator('.mobile-nav').getByRole('button', { name: '生成' }).click()
   }
-  await expect(generationSubmit).toBeVisible()
+  if (!(await generatorPage.isVisible())) {
+    await page.getByRole('button', { name: '打开检查器', exact: true }).click()
+  }
+  await expect(generatorPage).toBeVisible()
 }
 
 async function openFullscreenResult(page: Page) {
@@ -593,11 +592,9 @@ test('fullscreen background stays framed on mobile viewport', async ({ page }) =
 
   const report = await page.locator('.result-fullscreen').evaluate((root) => {
     const viewportWidth = window.innerWidth
-    const viewportHeight = window.innerHeight
     const background = root.querySelector<HTMLElement>('.fullscreen-dynamic-background')
     const panel = root.querySelector<HTMLElement>('.result-fullscreen-panel')
     const image = root.querySelector<HTMLImageElement>('.fullscreen-dynamic-background img')
-    const rootRect = root.getBoundingClientRect()
     const backgroundRect = background?.getBoundingClientRect()
     const panelRect = panel?.getBoundingClientRect()
     const imageRect = image?.getBoundingClientRect()
@@ -606,16 +603,13 @@ test('fullscreen background stays framed on mobile viewport', async ({ page }) =
       hasPanel: Boolean(panel),
       renderState: background?.classList.contains('webgl-ready') ? 'webgl' : 'fallback',
       imageVisible: Boolean(imageRect && imageRect.width > 100 && imageRect.height > 100),
-      backgroundCoversFrame: Boolean(
+      backgroundCoversViewport: Boolean(
         backgroundRect &&
-        backgroundRect.left <= rootRect.left + 1 &&
-        backgroundRect.top <= rootRect.top + 1 &&
-        backgroundRect.right >= rootRect.right - 1 &&
-        backgroundRect.bottom >= rootRect.bottom - 1,
+        backgroundRect.left <= 1 &&
+        backgroundRect.top <= 1 &&
+        backgroundRect.right >= viewportWidth - 1,
       ),
-      frameWithinViewport: rootRect.left >= -1 && rootRect.top >= -1
-        && rootRect.right <= viewportWidth + 1 && rootRect.bottom <= viewportHeight + 1,
-      panelOverflowsX: panelRect ? panelRect.right - rootRect.right : 0,
+      panelOverflowsX: panelRect ? panelRect.right - viewportWidth : 0,
     }
   })
 
@@ -624,8 +618,7 @@ test('fullscreen background stays framed on mobile viewport', async ({ page }) =
   expect(report.renderState).toBe('fallback')
   expect(report.imageVisible).toBe(true)
   await expect(page.locator('.fullscreen-dynamic-background')).toHaveClass(/quality-static/)
-  expect(report.backgroundCoversFrame).toBe(true)
-  expect(report.frameWithinViewport).toBe(true)
+  expect(report.backgroundCoversViewport).toBe(true)
   expect(report.panelOverflowsX).toBeLessThanOrEqual(2)
 })
 

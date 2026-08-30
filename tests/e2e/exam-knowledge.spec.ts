@@ -98,11 +98,10 @@ test.beforeEach(async ({ context, page }) => {
 test('built-in knowledge, evidence map and paper library are independently browsable', async ({ page }) => {
   await openExamKnowledge(page)
   await page.waitForTimeout(600)
-  await expect(page.getByRole('dialog', { name: '您想做什么？' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: '开始工作流' })).toHaveCount(0)
 
   await expect(page.getByText(/\d+ 个知识域 · \d+ 项内置知识/)).toBeVisible()
-  // 虚拟列表只渲染视口附近的行；总数由页面摘要验证，这里只验证目录可浏览。
-  expect(await page.locator('.exam-strategy-row').count()).toBeGreaterThan(0)
+  expect(await page.locator('.exam-strategy-row').count()).toBeGreaterThanOrEqual(107)
   await commitSearch(page, '卡题止损')
   const stopLoss = page.locator('.exam-strategy-row').filter({ hasText: '卡题止损规则' })
   await expect(stopLoss).toHaveCount(1)
@@ -127,7 +126,7 @@ test('personal knowledge supports cross-tab create, persistence, search, edit, b
   await openExamKnowledge(secondPage)
 
   await page.getByRole('button', { name: '添加知识' }).click()
-  const editor = page.getByRole('dialog', { name: '添加知识条目' })
+  const editor = page.getByRole('dialog', { name: '添加应试知识' })
   await expect(editor).toBeVisible()
   await editor.getByRole('textbox', { name: /标题/ }).fill('我的考场证件检查表')
   await editor.getByLabel('知识分类').selectOption('simulation')
@@ -155,7 +154,7 @@ test('personal knowledge supports cross-tab create, persistence, search, edit, b
   await expect(page.getByRole('heading', { name: '我的考场证件检查表' })).toBeVisible()
 
   await page.getByRole('button', { name: '编辑' }).click()
-  const editDialog = page.getByRole('dialog', { name: '编辑知识条目' })
+  const editDialog = page.getByRole('dialog', { name: '编辑应试知识' })
   const title = editDialog.getByRole('textbox', { name: /标题/ })
   await title.fill('我的考场入场检查表')
   await editDialog.getByRole('button', { name: '保存修改' }).click()
@@ -164,7 +163,7 @@ test('personal knowledge supports cross-tab create, persistence, search, edit, b
   const storedCount = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{"items":[]}').items.length, CUSTOM_KNOWLEDGE_STORAGE_KEY)
   expect(storedCount).toBe(1)
   await page.getByRole('button', { name: '编辑' }).click()
-  const deleteDialog = page.getByRole('dialog', { name: '编辑知识条目' })
+  const deleteDialog = page.getByRole('dialog', { name: '编辑应试知识' })
   await deleteDialog.getByRole('button', { name: '删除', exact: true }).click()
   await deleteDialog.getByRole('button', { name: '再次确认删除' }).click()
   await expect(page.getByRole('heading', { name: '我的考场入场检查表' })).toHaveCount(0)
@@ -178,7 +177,7 @@ test('knowledge editor remains contained and free of serious accessibility viola
   await expect(addKnowledge).toBeVisible()
   await expect(page.getByRole('button', { name: '收藏 0' })).toBeVisible()
   await addKnowledge.click()
-  const editor = page.getByRole('dialog', { name: '添加知识条目' })
+  const editor = page.getByRole('dialog', { name: '添加应试知识' })
   await expect(editor).toBeVisible()
 
   const geometry = await page.evaluate(() => ({

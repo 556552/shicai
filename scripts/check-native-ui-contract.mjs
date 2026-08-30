@@ -186,7 +186,7 @@ const STYLE_SYSTEM_BUDGET = {
   // 中文注释：预算按声明数与字节计量，两者都不受压缩格式影响。早先按物理行计量会把压缩成单行的
   // 样式表算作一行，等于奖励不可读的压缩、惩罚格式化良好的样式，无法反映设计系统的真实成本。
   // 19061：去掉 apple-dialogs 里与 apple-mobile 重复的压缩全屏查询后，
-  // 仍含历史 Markdown 预览、开关可点区域多出的声明，并为令牌化迁移留出少量余量。
+  // 仍含历史 Markdown 预览、登录页备案条和开关可点区域多出的声明。
   maxDeclarations: 19_061,
   // 体量按产物的 gzip 字节计，不按源码字节：源码口径会惩罚令牌化——把 10px 写成
   // var(--apple-space-2-5) 是更好的代码，字节却多了三倍，而重复出现的变量名压缩后几乎不占体积。
@@ -593,8 +593,7 @@ function scanCssFileGovernance(file, source) {
   scanReadingTypographySingleSource(file, source)
   scanBodyLinkColor(file, source)
   scanImmersiveTokensInSystemDarkQuery(file, source)
-  // 门禁样式在认证前独立加载，不进入 apple-system.css；它由首屏兜底规则单独约束，不能挤占主设计系统预算。
-  if (file.startsWith('src/styles/apple-') && !BOOT_CRITICAL_STYLES.has(file)) {
+  if (file.startsWith('src/styles/apple-')) {
     appleStyleDeclarations += (source.match(CSS_DECLARATION_PATTERN) ?? []).length
     // 逐文件压缩、拼起来再 gzip，与 vite 产出的单张样式表口径一致。
     appleStyleMinified.push(transform({ filename: file, code: Buffer.from(source), minify: true }).code)

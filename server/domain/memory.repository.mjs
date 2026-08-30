@@ -1,5 +1,3 @@
-import { insertedAutoIncrementIds, loadAutoIncrementStep } from '../utils/sql-batch.mjs'
-
 export function createMemoryRepository(ctx) {
   const {
     MAX_MYSQL_UNSIGNED_INT,
@@ -238,11 +236,8 @@ export function createMemoryRepository(ctx) {
                   asset.sort_order,
                 ])],
               )
-              assetIds = insertedAutoIncrementIds(
-                insertResult,
-                assetRows.length,
-                await loadAutoIncrementStep(conn),
-              )
+              const firstId = Number(insertResult.insertId ?? 0)
+              assetIds = firstId ? assetRows.map((_, index) => firstId + index) : []
             }
             const itemType = row.item_type || 'text'
             const title = `${row.title ?? ''}`.trim()

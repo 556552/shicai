@@ -378,7 +378,6 @@
     height: auto;
     min-height: 0;
     max-height: calc(100dvh - max(12px, var(--apple-safe-area-top)));
-    margin-block: 0;
     border: 1px solid color-mix(in srgb, var(--workflow-accent) 20%, var(--apple-separator));
     border-bottom: 0;
     border-radius: var(--apple-radius-overlay) var(--apple-radius-overlay) 0 0;

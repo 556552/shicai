@@ -2,23 +2,6 @@
 // CASE ... WHEN 语法在 MySQL 与 SQLite 上行为一致；批次外的行走 ELSE 保留原值，不会被批量语句误伤。
 export const SQL_BATCH_SIZE = 200
 
-// MySQL 在集群/复制配置下自增步长可以大于 1，批量 INSERT 的后续关联不能默认 ID 连续。
-export async function loadAutoIncrementStep(conn) {
-  if (conn.driver !== 'mysql') return 1
-  const [[row]] = await conn.query('SELECT @@auto_increment_increment AS value')
-  const step = Math.trunc(Number(row?.value))
-  return Number.isSafeInteger(step) && step > 0 ? step : 1
-}
-
-export function insertedAutoIncrementIds(result, expectedCount, step = 1) {
-  const firstId = Number(result?.insertId ?? 0)
-  const count = Math.trunc(Number(result?.affectedRows ?? expectedCount))
-  const increment = Math.trunc(Number(step))
-  if (!firstId || !Number.isSafeInteger(count) || count <= 0) return []
-  const safeIncrement = Number.isSafeInteger(increment) && increment > 0 ? increment : 1
-  return Array.from({ length: count }, (_entry, index) => firstId + index * safeIncrement)
-}
-
 export function chunk(values, size) {
   const batches = []
   for (let offset = 0; offset < values.length; offset += size) {

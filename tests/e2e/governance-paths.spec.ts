@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test'
-import { installMockApiFallback } from './mock-api-fallback'
 
 const FIXTURE_DATE = '2026-06-25 00:00:00'
 
@@ -83,7 +82,6 @@ function baseAppData() {
 }
 
 async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) {
-  await installMockApiFallback(page)
   let data = baseAppData()
   let addItemsAttempts = 0
 
@@ -256,7 +254,7 @@ test('backup restore confirms overwrite and refreshes app data', async ({ page }
 
   if (testInfo.project.name.startsWith('webkit-mobile')) {
     await page.locator('.mobile-nav').getByRole('button', { name: '更多', exact: true }).click()
-    await page.getByRole('dialog', { name: '更多', exact: true }).getByRole('button', { name: /^设置/ }).click()
+    await page.getByRole('dialog', { name: '更多工作区' }).getByRole('button', { name: /设置/ }).click()
   } else {
     await page.getByLabel('打开设置').click()
   }

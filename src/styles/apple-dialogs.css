@@ -353,12 +353,7 @@
 
 .material-detail-header-copy > strong {
   min-width: 0;
-  /* 详情标题保留两行识别信息，超长标题不再把操作栏和正文推离首屏。 */
-  display: -webkit-box;
   overflow-wrap: anywhere;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
 }
 
 .material-detail-header-copy > small {

@@ -16,8 +16,6 @@ export type NativeSheetProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   overlayClassName?: string
   /** 默认贴底；目录、反馈中心这类桌面大面板传 center，避免上边距明显大于下边距。 */
   placement?: NativeSheetPlacement
-  /** 触控打开不会可靠聚焦触发按钮；调用方可显式提供关闭后的焦点回落目标。 */
-  resolveRestoreFocusTarget?: () => HTMLElement | null | undefined
   title?: ReactNode
   titleId?: string
 }
@@ -31,7 +29,6 @@ export function NativeSheet({
   onClose,
   overlayClassName,
   placement = 'end',
-  resolveRestoreFocusTarget,
   title,
   titleId,
   ...props
@@ -49,7 +46,6 @@ export function NativeSheet({
     activeKey: `sheet:${headingId}:${closing ? 'closing' : 'open'}`,
     constrainToRef: overlayRef,
     onEscape: onClose ? requestClose : undefined,
-    resolveRestoreFocusTarget,
   })
 
   return (

@@ -22,7 +22,7 @@ import {
 } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import { formatDisplayDateTime, type DisplayClockDriver } from './displayDateTime'
-import { WorkspaceIcon, WorkspaceModuleLoading, WorkspacePageOverview } from './workspaceIdentity'
+import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
 const LazyMarkdownDisplay = lazy(() =>
   import('../MarkdownDisplay').then((module) => ({ default: module.MarkdownDisplay })),

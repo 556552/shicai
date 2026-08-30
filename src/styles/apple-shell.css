@@ -3294,8 +3294,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-summary small {
   min-width: 0;
   overflow: hidden;
-  /* 11px 状态标签需要 secondary 档，tertiary 压在 muted summary 上达不到 AA。 */
-  color: var(--apple-text-secondary);
+  color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-medium);
   text-overflow: ellipsis;

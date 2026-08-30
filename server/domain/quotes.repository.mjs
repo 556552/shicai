@@ -5,7 +5,6 @@ import {
 } from '../runtime/idempotency.mjs'
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 import { decodePageCursor, encodePageCursor, pageCursorSeek } from '../runtime/page-cursor.mjs'
-import { insertedAutoIncrementIds, loadAutoIncrementStep } from '../utils/sql-batch.mjs'
 
 const QUOTE_ORDER_BY = {
   created_desc: 'q.created_at DESC, q.id DESC',
@@ -403,7 +402,10 @@ export function createQuotesRepository(ctx) {
           const [result] = await conn.query('INSERT INTO quote_items (group_id, value, tags_json) VALUES ?', [
             values.map((value) => [groupId, value, JSON.stringify(extractTags(value))]),
           ])
-          insertedIds = insertedAutoIncrementIds(result, values.length, await loadAutoIncrementStep(conn))
+          const firstId = Number(result.insertId ?? 0)
+          insertedIds = firstId
+            ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
+            : []
           await syncItemTagsBatch(conn, insertedIds.map((itemId, index) => ({
             targetType: 'quote',
             itemId,

@@ -17,10 +17,7 @@ export function createRandomRepository(ctx) {
     normalizeRandomPreviousPayload,
     normalizeRandomRulePayload,
     withConfiguredConn,
-    withConfiguredReadConn,
   } = ctx
-  // 中文注释：随机生成只读取候选与历史；SQLite 走独立读池，避免后台索引占用 writer 时阻塞核心生成。
-  const withReadConn = withConfiguredReadConn ?? withConfiguredConn
 
   const randomCommands = {
     async generate_random_selection(payload = {}) {
@@ -35,7 +32,7 @@ export function createRandomRepository(ctx) {
         return payload.compact ? compactRandomSelectionResult(result) : result
       }
 
-      return withReadConn(async (conn) => {
+      return withConfiguredConn(async (conn) => {
         const requestedSource = await resolveRequestedSource(conn, payload)
         const requestedGroupIds = requestedSource.groupIds
         const requestedGroupId = requestedSource.groupId

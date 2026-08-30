@@ -56,17 +56,6 @@ type GenerationProgress = {
   total: number
 }
 
-type PendingHistorySave = {
-  autoName: string
-  currentFeedbackLoopId: string
-  drawn: { selections: RandomSelection<MaterialItem>[]; meta: ResultPayloadMeta }
-  resultItemIds: number[]
-  rows: ResultDraftRow[]
-  ruleSnapshot: GenerationRuleSnapshot
-  sourceName: string
-  text: string
-}
-
 type GenerationExecutionBackend = {
   generateServerRandomSelection: ReturnType<typeof useRandomSelectionBackend>['generateServerRandomSelection']
   getMaterialDetail: ReturnType<typeof useMaterialBackend>['getMaterialDetail']
@@ -501,8 +490,16 @@ export function useRandomGenerationExecution({
     refs.abortController.current = generationController
     let feedbackLoopId: string | null = null
     let feedbackOutcomeRecorded = false
-    // 中文注释：回调内写入容器，避免异步边界后的控制流把待保存结果错误收窄成 null。
-    const pendingHistorySave: MutableValue<PendingHistorySave | null> = { current: null }
+    let pendingHistorySave: {
+      autoName: string
+      currentFeedbackLoopId: string
+      drawn: Awaited<ReturnType<typeof drawRandomSelections>>
+      resultItemIds: number[]
+      rows: ResultDraftRow[]
+      ruleSnapshot: ReturnType<typeof randomRuleSnapshot>
+      sourceName: string
+      text: string
+    } | null = null
     setGenerationProgress({
       current: 1,
       detail: `候选 ${randomPoolRisk.availableCount} 条 · 目标 ${count} 条`,
@@ -573,7 +570,7 @@ export function useRandomGenerationExecution({
       setResultDisplayIncludeIndex(includeIndex)
       setResultRuleSnapshot(ruleSnapshot)
       setResultSetName(autoName)
-      pendingHistorySave.current = {
+      pendingHistorySave = {
         autoName,
         currentFeedbackLoopId,
         drawn,
@@ -588,8 +585,8 @@ export function useRandomGenerationExecution({
         feedback.recordGenerationOutcome(feedbackLoopId, 'cancelled', { failed: true })
       }
       // 中文注释：结果已经上屏后，历史保存不再占用整页 busy，取消按钮也保持可点。
-      if (actionCompleted && pendingHistorySave.current && statusOk && !refs.cancelRequested.current) {
-        const pending = pendingHistorySave.current
+      if (actionCompleted && pendingHistorySave && statusOk && !refs.cancelRequested.current) {
+        const pending = pendingHistorySave
         setGenerationProgress({ current: 4, detail: `${pending.rows.length} 条结果`, label: '正在保存历史记录', total: 4 })
         try {
           const saved = await backend.saveGenerationHistory({
