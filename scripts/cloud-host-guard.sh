@@ -7,6 +7,7 @@ set -euo pipefail
 
 APP_DIR="${APP_DIR:-/opt/random-token-studio/app}"
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-app}"
+APP_IMAGE="${APP_IMAGE:-}"
 HOST_MEMORY_RESERVE_MIB="${HOST_MEMORY_RESERVE_MIB:-}"
 DB_MEMORY_SHARE="${DB_MEMORY_SHARE:-}"
 APP_MEMORY_SHARE="${APP_MEMORY_SHARE:-}"
@@ -72,6 +73,14 @@ load_env_overrides() {
       fi
     fi
   done
+  # 资源修复也可能由定时任务或人工直接执行；沿用当前发布镜像，避免
+  # Compose 在没有导出 .release.env 时退回默认 app_app 并尝试拉取镜像。
+  if [[ -z "${APP_IMAGE}" ]]; then
+    APP_IMAGE="$(read_env_value "${APP_DIR}/.release.env" APP_IMAGE)"
+  fi
+  if [[ -n "${APP_IMAGE}" ]]; then
+    export APP_IMAGE
+  fi
   HOST_MEMORY_RESERVE_MIB="${HOST_MEMORY_RESERVE_MIB:-512}"
   DB_MEMORY_SHARE="${DB_MEMORY_SHARE:-53}"
   APP_MEMORY_SHARE="${APP_MEMORY_SHARE:-37}"

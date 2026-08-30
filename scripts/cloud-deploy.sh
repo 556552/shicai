@@ -505,7 +505,7 @@ SWITCHED=1
 
 if [[ "${HOST_GUARD_APPLY_LIMITS}" == "1" ]]; then
   echo "按主机内存写入容器与 MySQL 上限"
-  remote "set -e; cd '${APP_DIR}'; APP_DIR='${APP_DIR}' bash scripts/cloud-host-guard.sh apply-limits"
+  remote "set -e; cd '${APP_DIR}'; set -a; if [ -f .release.env ]; then . ./.release.env; fi; if [ -f .env ]; then . ./.env; fi; set +a; APP_DIR='${APP_DIR}' bash scripts/cloud-host-guard.sh apply-limits"
 fi
 
 remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; set -a; . ./.release.env; . ./.env; set +a; compose -p '${COMPOSE_PROJECT}' config >/dev/null"
