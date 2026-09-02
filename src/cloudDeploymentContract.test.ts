@@ -126,6 +126,7 @@ describe('cloud deployment contract', () => {
     expect(probeScript).toContain('umask 077')
     expect(probeScript).toContain('OPS_ALERT_WEBHOOK_URL_FILE')
     expect(probeScript).toContain('probe_recovered')
+    expect(probeScript).toContain('ssh-keyscan -T "${CONNECT_TIMEOUT_SECONDS}"')
     expect(probeScript).not.toContain('shicai.tech')
     expect(probeCronScript).toContain('cloud-probe-health.sh')
     expect(probeCronScript).toContain('OPS_ALERT_WEBHOOK_URL_FILE=$(quote "${OPS_ALERT_WEBHOOK_URL_FILE}")')

@@ -85,13 +85,19 @@ else
 fi
 
 if [[ -n "${SSH_HOST}" ]]; then
-  banner=""
-  if command -v nc >/dev/null 2>&1; then
+  ssh_probe_ok=0
+  if command -v ssh-keyscan >/dev/null 2>&1; then
+    if ssh-keyscan -T "${CONNECT_TIMEOUT_SECONDS}" -p "${SSH_PORT}" "${SSH_HOST}" 2>/dev/null | grep -qv '^#'; then
+      ssh_probe_ok=1
+    fi
+  elif command -v nc >/dev/null 2>&1; then
+    banner=""
     set +e
     banner="$(nc -w "${CONNECT_TIMEOUT_SECONDS}" "${SSH_HOST}" "${SSH_PORT}" </dev/null 2>/dev/null | head -c 8)"
     set -e
+    if [[ "${banner}" == SSH* ]]; then ssh_probe_ok=1; fi
   fi
-  if [[ "${banner}" != SSH* ]]; then
+  if [[ "${ssh_probe_ok}" != "1" ]]; then
     alerts+=("ssh_banner_timeout:${SSH_HOST}:${SSH_PORT} 未返回 SSH banner")
   fi
 fi
