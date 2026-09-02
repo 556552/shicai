@@ -58,6 +58,7 @@ HEALTH_URL=https://<域名>/api/health SSH_HOST=<服务器IP> npm run ops:probe:
 ```
 
 告警地址不要直接写入 crontab；将地址单独保存为仅运维用户可读的 `0600` 文件，再通过 `OPS_ALERT_WEBHOOK_URL_FILE=/绝对路径/webhook-url` 安装。拨测从失败恢复时会发送一次 `probe_recovered` 通知。
+macOS 若不允许 cron 读取桌面目录，可把拨测脚本复制到用户 Library 目录，并通过 `PROBE_SCRIPT_PATH=/绝对路径/cloud-probe-health.sh` 安装，无需给 cron 开放整个桌面。
 
 控制台仍需安装云助手，并打开实例状态检查失败自动重启、站点监控 `/api/health`。`SSH_HOST` 只读 banner、不登录。
 

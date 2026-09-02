@@ -129,6 +129,8 @@ describe('cloud deployment contract', () => {
     expect(probeScript).toContain('ssh-keyscan -T "${CONNECT_TIMEOUT_SECONDS}"')
     expect(probeScript).not.toContain('shicai.tech')
     expect(probeCronScript).toContain('cloud-probe-health.sh')
+    expect(probeCronScript).toContain('PROBE_SCRIPT_PATH="${PROBE_SCRIPT_PATH:-')
+    expect(probeCronScript).toContain('bash $(quote "${PROBE_SCRIPT_PATH}")')
     expect(probeCronScript).toContain('OPS_ALERT_WEBHOOK_URL_FILE=$(quote "${OPS_ALERT_WEBHOOK_URL_FILE}")')
     expect(probeCronScript).not.toContain('shicai.tech')
     expect(deployScript).toContain('HOST_GUARD_APPLY_LIMITS="${HOST_GUARD_APPLY_LIMITS:-1}"')
