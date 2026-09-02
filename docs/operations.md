@@ -164,6 +164,7 @@ npm run check:structure
 - `BACKUP_DIR`：运维面板读取服务器完整备份和恢复演练记录的目录，默认项目根目录下 `backups`；云服务器脚本默认使用 `/opt/random-token-studio/backups`。
 - `RECYCLE_BIN_RETENTION_DAYS`：完整备份成功后清理超过多少天的回收站内容，默认跟随 `RETENTION_DAYS`；设置为 `disabled` 可关闭清理。
 - `MYSQL_INNODB_BUFFER_POOL_SIZE` / `MYSQL_MAX_CONNECTIONS`：MySQL 缓冲池和最大连接数，Compose 默认 256M / 80。发布时 host-guard 会先用 `MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB`（默认 384MiB）给性能统计、连接、临时表和日志缓冲留空间，再按 `MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB`（默认 128MiB）向下对齐，避免 MySQL 向上取整或非缓冲池开销挤满容器。小规格主机默认按 DB/App/Caddy=53%/37%/10% 分配容器上限，可通过同名份额变量覆盖。
+- `HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT`：容器达到自身内存上限的告警阈值，默认 90%；只告警，不重启仍健康的容器。
 - `MYSQL_PERFORMANCE_SCHEMA_DIGESTS_SIZE` / `MYSQL_PERFORMANCE_SCHEMA_ERROR_SIZE` / `MYSQL_PERFORMANCE_SCHEMA_HISTORY_LONG_SIZE` / `MYSQL_PERFORMANCE_SCHEMA_MAX_DIGEST_LENGTH` / `MYSQL_PERFORMANCE_SCHEMA_MAX_SQL_TEXT_LENGTH`：Performance Schema 的有界内存参数，默认分别为 1024、0、1024、256、512；默认关闭错误摘要但保留 MySQL 错误日志，长历史与语句文本仍可按部署需要放大。
 - `BACKUP_QUIESCE_SERVICE` / `BACKUP_APP_STOP_TIMEOUT_SECONDS`：完整备份建立一致时间点时停止的 Compose 写服务及等待秒数，默认 `app` / 135 秒；等待时间应大于 `RTS_MAINTENANCE_DRAIN_TIMEOUT_MS`。脚本只会恢复备份前确实在运行的服务。
 - `BACKUP_ARCHIVE_MAX_ENTRIES` / `BACKUP_ARCHIVE_MAX_ENTRY_BYTES` / `BACKUP_ARCHIVE_MAX_EXPANDED_BYTES`：服务器完整备份校验、预检查与演练共用的成员数、单项和恢复后总字节预算，默认 200000 项 / 8 GiB / 32 GiB；调整后须重新安装定时任务，旧 cron 才会继承新值。
@@ -181,7 +182,7 @@ Caddyfile 必须受版本控制。不要在服务器上留下仅本机存在的�
 bash scripts/cloud-full-backup.sh
 ```
 
-默认备份目录是 `/opt/random-token-studio/backups`。定时任务每天 `03:30` 只检查一次周期，距离最近成功备份满 `BACKUP_INTERVAL_DAYS`（默认 14 天）时才生成完整备份；跨月也保持准确的 14 天间隔。完整备份会先停止 Compose `app` 写服务，在同一静止窗口内导出 MySQL 并打包 `server-data`，随后立即恢复原运行态；失败退出也会尝试恢复，因此备份期间会有一个明确的短维护窗口。数据库与媒体抓取完成后，归档只写入备份目录下的隐藏 staging，校验成功才先发布 `.sha256`、最后以同文件系统 rename 暴露最终归档，失败的半包不会匹配备份发现规则。脚本默认保留 14 天内最近 14 份，并在包内写入 `manifest.txt`。新备份完成本地校验和可选异地上传后，才会清理旧备份与超过 `RECYCLE_BIN_RETENTION_DAYS` 的回收站内容。应用内 JSON/ZIP 备份会保留素材标签、语录标签、历史收藏和历史规则快照。服务器完整备份包包含：
+默认备份目录是 `/opt/random-token-studio/backups`。定时任务每天 `03:30` 只检查一次周期，距离最近成功备份满 `BACKUP_INTERVAL_DAYS`（默认 14 天）时才生成完整备份；跨月也保持准确的 14 天间隔。完整备份会先停止 Compose `app` 写服务，在同一静止窗口内导出 MySQL 并打包 `server-data`，随后立即恢复原运行态；失败退出也会尝试恢复，因此备份期间会有一个明确的短维护窗口。数据库与媒体抓取完成后，归档只写入备份目录下的隐藏 staging，校验成功才先发布 `.sha256`、最后以同文件系统 rename 暴露最终归档，归档与校验文件固定为 `0600`，失败的半包不会匹配备份发现规则。脚本默认保留 14 天内最近 14 份，并在包内写入 `manifest.txt`。新备份完成本地校验和可选异地上传后，才会清理旧备份与超过 `RECYCLE_BIN_RETENTION_DAYS` 的回收站内容。应用内 JSON/ZIP 备份会保留素材标签、语录标签、历史收藏和历史规则快照。服务器完整备份包包含：
 
 媒体文件清理先用 realpath 和逐级 no-follow 筛选，只接受 `server-data/uploads/materials` 真实路径内的普通文件；目录边界、任一父路径或文件本身是符号链接，以及真实路径越界时都会跳过。最终 unlink 会在仅挂载 `server-data`、无网络、只读根文件系统并降权到该目录 UID/GID 的临时容器内再次校验后执行；并发替换窗口因此被限制在 `server-data` 挂载边界内，而不是依赖一次 realpath 宣称完全消除竞态。跳过文件不影响数据库回收站清理结果。
 
@@ -225,7 +226,7 @@ BACKUP_CRON_SCHEDULE="30 3 * * *" BACKUP_INTERVAL_DAYS=14 bash scripts/cloud-ins
 BACKUP_REMOTE_DEST="backup@example.com:/data/random-token-studio" bash scripts/cloud-full-backup.sh
 ```
 
-脚本会在远端上传成功或失败后写入 `server-data/remote-backup-status.json`，运维面板据此显示异地备份状态和滞后时间。
+需要独立 SSH 密钥时设置 `BACKUP_RSYNC_RSH='ssh -i /绝对路径/backup_key -o IdentitiesOnly=yes'`。脚本上传后会按内容再次比较远端归档和校验文件，并在成功或失败后写入 `server-data/remote-backup-status.json`，运维面板据此显示异地备份状态和滞后时间。
 
 ## 自动化部署
 

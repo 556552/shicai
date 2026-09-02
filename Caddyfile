@@ -1,3 +1,11 @@
+{
+	log default {
+		format filter {
+			request>headers>X-Access-Token replace REDACTED
+		}
+	}
+}
+
 {$SITE_ADDRESS} {
 	# :80 keeps HTTP/IP access; a verified domain enables automatic HTTPS.
 	# 应用已经写入同类安全头，这里只补浏览器要求由入口层发出的 HSTS。

@@ -23,6 +23,14 @@ echo "${small_out}" | grep -q '^APP_MEMORY_LIMIT=407m$'
 echo "${small_out}" | grep -q '^MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB=384$'
 echo "${small_out}" | grep -q '^MYSQL_INNODB_BUFFER_POOL_SIZE=128M$'
 
+# 无法升配时的方案 B：保持系统预留，把更多容器预算给 MySQL，并收紧连接数。
+small_plan_b_out="$(HOST_MEMORY_TOTAL_BYTES=$((1608 * 1024 * 1024)) DB_MEMORY_SHARE=58 APP_MEMORY_SHARE=32 CADDY_MEMORY_SHARE=10 MYSQL_MAX_CONNECTIONS=60 bash "${GUARD}" recommend)"
+echo "${small_plan_b_out}" | grep -q '^DB_MEMORY_LIMIT=635m$'
+echo "${small_plan_b_out}" | grep -q '^APP_MEMORY_LIMIT=352m$'
+echo "${small_plan_b_out}" | grep -q '^CADDY_MEMORY_LIMIT=109m$'
+echo "${small_plan_b_out}" | grep -q '^MYSQL_INNODB_BUFFER_POOL_SIZE=128M$'
+echo "${small_plan_b_out}" | grep -q '^MYSQL_MAX_CONNECTIONS=60$'
+
 small_custom_reserve_out="$(HOST_MEMORY_TOTAL_BYTES=$((1608 * 1024 * 1024)) MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB=128 bash "${GUARD}" recommend)"
 echo "${small_custom_reserve_out}" | grep -q '^MYSQL_INNODB_BUFFER_POOL_SIZE=256M$'
 
@@ -49,6 +57,11 @@ fi
 
 if HOST_MEMORY_TOTAL_BYTES=2147483648 MYSQL_MAX_CONNECTIONS=0 bash "${GUARD}" recommend >/dev/null 2>&1; then
   echo "MYSQL_MAX_CONNECTIONS 必须拒绝 0" >&2
+  exit 1
+fi
+
+if HOST_MEMORY_TOTAL_BYTES=2147483648 HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT=101 bash "${GUARD}" recommend >/dev/null 2>&1; then
+  echo "容器内存告警阈值必须拒绝超过 100" >&2
   exit 1
 fi
 

@@ -624,9 +624,12 @@ crontab -l
   cd "$APP_DIR"
   APP_DIR="$APP_DIR" BACKUP_DIR="$HOST_BACKUP_DIR" DB_NAME="$APP_DB_NAME" \
     BACKUP_REMOTE_DEST='backup@example.com:/data/random-token-studio' \
+    BACKUP_RSYNC_RSH='ssh -i /absolute/path/to/backup_key -o IdentitiesOnly=yes' \
     bash scripts/cloud-install-backup-cron.sh
 )
 ~~~
+
+最终归档和 `.sha256` 文件权限为 `0600`；异地上传完成后脚本会按内容再次比较远端文件，校验不一致不会记录成功。
 
 观察定时任务和演练日志：
 
@@ -816,11 +819,13 @@ docker compose -p app logs --tail=200 app
 curl -fsS http://127.0.0.1/api/health
 ~~~
 
-小规格主机（含升不了配的 2GiB）恢复后，发带 host-guard 的版本即可自动加上限与巡检。控制台打开宕机自启和站点监控；维护机拨测：
+小规格主机（含升不了配的 2GiB）恢复后，发带 host-guard 的版本即可自动加上限与巡检。MySQL 压力较高时可用 DB/App/Caddy=58%/32%/10%、`MYSQL_MAX_CONNECTIONS=60` 的方案，并保持 512MiB 宿主机预留。控制台打开宕机自启和站点监控；维护机拨测：
 
 ~~~bash
 HEALTH_URL=https://<域名>/api/health SSH_HOST=<服务器IP> bash scripts/cloud-probe-health.sh
 ~~~
+
+定时拨测通过 `OPS_ALERT_WEBHOOK_URL_FILE` 读取仅运维用户可读的 Webhook 地址，避免把凭据写入 crontab；故障恢复后会发送一次恢复通知。
 
 如果中断发生在 staging build、正式目录同步之前，现网代码通常尚未切换；仍应检查容器状态和健康接口，而不是假设发布成功或失败后自动恢复。
 

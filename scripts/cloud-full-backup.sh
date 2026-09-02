@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 APP_DIR="${APP_DIR:-/opt/random-token-studio/app}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -9,6 +10,7 @@ BACKUP_KEEP_COUNT="${BACKUP_KEEP_COUNT:-14}"
 RECYCLE_BIN_RETENTION_DAYS="${RECYCLE_BIN_RETENTION_DAYS:-${RETENTION_DAYS}}"
 DB_NAME="${DB_NAME:-random_token_studio}"
 BACKUP_REMOTE_DEST="${BACKUP_REMOTE_DEST:-}"
+BACKUP_RSYNC_RSH="${BACKUP_RSYNC_RSH:-}"
 BACKUP_QUIESCE_SERVICE="${BACKUP_QUIESCE_SERVICE:-app}"
 BACKUP_APP_STOP_TIMEOUT_SECONDS="${BACKUP_APP_STOP_TIMEOUT_SECONDS:-135}"
 TIMESTAMP="$(date +%Y%m%d-%H%M%S)"
@@ -29,6 +31,14 @@ compose() {
     docker-compose "$@"
   else
     docker compose "$@"
+  fi
+}
+
+run_remote_rsync() {
+  if [[ -n "${BACKUP_RSYNC_RSH}" ]]; then
+    RSYNC_RSH="${BACKUP_RSYNC_RSH}" rsync "$@"
+  else
+    rsync "$@"
   fi
 }
 
@@ -336,6 +346,7 @@ mv -f "${STAGED_CHECKSUM_PATH}" "${ARCHIVE_PATH}.sha256"
 CHECKSUM_PUBLISHED=1
 mv -f "${STAGED_ARCHIVE_PATH}" "${ARCHIVE_PATH}"
 ARCHIVE_PUBLISHED=1
+chmod 600 "${ARCHIVE_PATH}.sha256" "${ARCHIVE_PATH}"
 
 if [[ -n "${BACKUP_REMOTE_DEST}" ]]; then
   if ! command -v rsync >/dev/null 2>&1; then
@@ -343,10 +354,11 @@ if [[ -n "${BACKUP_REMOTE_DEST}" ]]; then
     write_remote_backup_status false "BACKUP_REMOTE_DEST 已配置，但 rsync 未安装"
     exit 1
   fi
-  if rsync -az --delay-updates "${ARCHIVE_PATH}.sha256" "${ARCHIVE_PATH}" "${BACKUP_REMOTE_DEST%/}/"; then
-    write_remote_backup_status true "异地备份上传成功" "$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+  if run_remote_rsync -az --delay-updates "${ARCHIVE_PATH}.sha256" "${ARCHIVE_PATH}" "${BACKUP_REMOTE_DEST%/}/" \
+    && [[ -z "$(run_remote_rsync -rcni --out-format='%n' "${ARCHIVE_PATH}.sha256" "${ARCHIVE_PATH}" "${BACKUP_REMOTE_DEST%/}/")" ]]; then
+    write_remote_backup_status true "异地备份上传并校验成功" "$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
   else
-    write_remote_backup_status false "异地备份上传失败"
+    write_remote_backup_status false "异地备份上传或校验失败"
     exit 1
   fi
 fi

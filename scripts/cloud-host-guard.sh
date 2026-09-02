@@ -15,6 +15,7 @@ CADDY_MEMORY_SHARE="${CADDY_MEMORY_SHARE:-}"
 MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB="${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB:-}"
 MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB="${MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB:-}"
 MYSQL_MAX_CONNECTIONS="${MYSQL_MAX_CONNECTIONS:-}"
+HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT="${HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT:-}"
 HOST_MEMORY_MAX_USED_PERCENT="${HOST_MEMORY_MAX_USED_PERCENT:-85}"
 HOST_DISK_MAX_USED_PERCENT="${HOST_DISK_MAX_USED_PERCENT:-90}"
 HOST_GUARD_ALERT_MIN_INTERVAL_MS="${HOST_GUARD_ALERT_MIN_INTERVAL_MS:-3600000}"
@@ -65,7 +66,8 @@ load_env_overrides() {
     CADDY_MEMORY_SHARE \
     MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB \
     MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB \
-    MYSQL_MAX_CONNECTIONS; do
+    MYSQL_MAX_CONNECTIONS \
+    HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT; do
     if [[ -z "${!key:-}" ]]; then
       value="$(read_env_value "${APP_DIR}/.env" "${key}")"
       if [[ -n "${value}" ]]; then
@@ -93,6 +95,7 @@ load_env_overrides() {
   MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB="${MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB:-128}"
   MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB="${MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB:-384}"
   MYSQL_MAX_CONNECTIONS="${MYSQL_MAX_CONNECTIONS:-80}"
+  HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT="${HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT:-90}"
 }
 
 load_env_overrides
@@ -175,6 +178,11 @@ recommend_limits() {
   fi
   if [[ ! "${MYSQL_MAX_CONNECTIONS}" =~ ^[1-9][0-9]*$ ]]; then
     echo "MYSQL_MAX_CONNECTIONS 必须是正整数" >&2
+    return 1
+  fi
+  if [[ ! "${HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT}" =~ ^[1-9][0-9]*$ ]] \
+    || (( HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT > 100 )); then
+    echo "HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT 必须是 1–100 的整数" >&2
     return 1
   fi
   if (( total_mib <= HOST_MEMORY_RESERVE_MIB + 512 )); then
@@ -303,6 +311,29 @@ container_health_alerts() {
   done
 }
 
+container_memory_alerts() {
+  local service container_id memory_limit memory_percent memory_percent_integer
+  [[ -d "${APP_DIR}" ]] || return 0
+  command -v docker >/dev/null 2>&1 || return 0
+  (
+    cd "${APP_DIR}"
+    while IFS= read -r service; do
+      [[ -n "${service}" ]] || continue
+      container_id="$(compose -p "${COMPOSE_PROJECT}" ps -q "${service}" | head -1)"
+      [[ -n "${container_id}" ]] || continue
+      memory_limit="$(docker inspect --format '{{.HostConfig.Memory}}' "${container_id}" 2>/dev/null || true)"
+      [[ "${memory_limit}" =~ ^[1-9][0-9]*$ ]] || continue
+      memory_percent="$(docker stats --no-stream --format '{{.MemPerc}}' "${container_id}" 2>/dev/null | head -1)"
+      memory_percent="${memory_percent%\%}"
+      memory_percent_integer="${memory_percent%%.*}"
+      if [[ "${memory_percent_integer}" =~ ^[0-9]+$ ]] \
+        && (( memory_percent_integer >= HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT )); then
+        echo "container_memory_high:${service} 容器内存已用 ${memory_percent}%，阈值 ${HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT}%"
+      fi
+    done < <(compose -p "${COMPOSE_PROJECT}" ps --services --status running 2>/dev/null || true)
+  )
+}
+
 repair_unhealthy() {
   local service
   cd "${APP_DIR}"
@@ -335,7 +366,7 @@ run_check() {
         alerts+=("${line}")
         ;;
     esac
-  done < <(collect_alerts; container_health_alerts)
+  done < <(collect_alerts; container_health_alerts; container_memory_alerts)
   if (( DO_REPAIR )); then
     repair_unhealthy
     alerts=()
@@ -345,7 +376,7 @@ run_check() {
           alerts+=("${line}")
           ;;
       esac
-    done < <(collect_alerts; container_health_alerts)
+    done < <(collect_alerts; container_health_alerts; container_memory_alerts)
   fi
   if ((${#alerts[@]} == 0)); then
     echo "host-guard-ok"
@@ -406,6 +437,7 @@ apply_limits() {
   upsert_env "${env_file}" MYSQL_INNODB_BUFFER_POOL_SIZE "${innodb_size}"
   upsert_env "${env_file}" MYSQL_MAX_CONNECTIONS "${max_conn}"
   upsert_env "${env_file}" DB_SERVER_MAX_CONNECTIONS "${max_conn}"
+  upsert_env "${env_file}" HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT "${HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT}"
   upsert_env "${env_file}" COMPOSE_FILE "${next_compose}"
   echo "已写入容器内存上限到 ${env_file}"
   if (( DO_RESTART )); then

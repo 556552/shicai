@@ -10,13 +10,28 @@ SSH_HOST="${SSH_HOST:-}"
 SSH_PORT="${SSH_PORT:-22}"
 PROBE_CRON_SCHEDULE="${PROBE_CRON_SCHEDULE:-* * * * *}"
 PROBE_CRON_LOG="${PROBE_CRON_LOG:-${PROJECT_DIR}/.probe-cron.log}"
+PROBE_ALERT_MIN_INTERVAL_MS="${PROBE_ALERT_MIN_INTERVAL_MS:-3600000}"
+PROBE_STATE_FILE="${PROBE_STATE_FILE:-${TMPDIR:-/tmp}/random-token-studio-probe-alert-state.json}"
+OPS_ALERT_WEBHOOK_URL_FILE="${OPS_ALERT_WEBHOOK_URL_FILE:-}"
 MARKER="# random-token-studio-probe"
+
+if [[ -n "${OPS_ALERT_WEBHOOK_URL_FILE}" && ! -r "${OPS_ALERT_WEBHOOK_URL_FILE}" ]]; then
+  echo "运维告警 Webhook 文件不可读：${OPS_ALERT_WEBHOOK_URL_FILE}" >&2
+  exit 1
+fi
+if [[ -n "${OPS_ALERT_WEBHOOK_URL_FILE}" ]]; then
+  webhook_file_mode="$(stat -f '%Lp' "${OPS_ALERT_WEBHOOK_URL_FILE}" 2>/dev/null || stat -c '%a' "${OPS_ALERT_WEBHOOK_URL_FILE}" 2>/dev/null || true)"
+  if [[ ! "${webhook_file_mode}" =~ ^[0-7]+$ ]] || (( 8#${webhook_file_mode} & 077 )); then
+    echo "运维告警 Webhook 文件权限必须为 0600：${OPS_ALERT_WEBHOOK_URL_FILE}" >&2
+    exit 1
+  fi
+fi
 
 quote() {
   printf '%q' "$1"
 }
 
-job="${PROBE_CRON_SCHEDULE} cd $(quote "${PROJECT_DIR}") && HEALTH_URL=$(quote "${HEALTH_URL}") SSH_HOST=$(quote "${SSH_HOST}") SSH_PORT=$(quote "${SSH_PORT}") bash scripts/cloud-probe-health.sh >> $(quote "${PROBE_CRON_LOG}") 2>&1 ${MARKER}"
+job="${PROBE_CRON_SCHEDULE} cd $(quote "${PROJECT_DIR}") && HEALTH_URL=$(quote "${HEALTH_URL}") SSH_HOST=$(quote "${SSH_HOST}") SSH_PORT=$(quote "${SSH_PORT}") PROBE_ALERT_MIN_INTERVAL_MS=$(quote "${PROBE_ALERT_MIN_INTERVAL_MS}") PROBE_STATE_FILE=$(quote "${PROBE_STATE_FILE}") OPS_ALERT_WEBHOOK_URL_FILE=$(quote "${OPS_ALERT_WEBHOOK_URL_FILE}") bash scripts/cloud-probe-health.sh >> $(quote "${PROBE_CRON_LOG}") 2>&1 ${MARKER}"
 tmp_file="$(mktemp)"
 trap 'rm -f "${tmp_file}"' EXIT
 

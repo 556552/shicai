@@ -49,13 +49,15 @@ curl -fsS http://<服务器IP或域名>/api/health
 
 如需主动告警，可配置 `OPS_ALERT_WEBHOOK_URL`。服务健康检查发现异常时会按 `OPS_ALERT_MIN_INTERVAL_MS` 做频控后发送 JSON 告警，请求超时可通过 `OPS_ALERT_TIMEOUT_MS` 配置（默认 5 秒）。
 
-2GiB 单机升不了配时，发布默认会按主机内存给 MySQL/应用/Caddy 加上限（预留 512MiB 给系统和 SSH），把 InnoDB 目标限制在数据库容器约 60%，再按 MySQL 分配块向下对齐，并加固 sshd（OOM 免杀）、Docker 日志上限和 5 分钟巡检。可用 `HOST_GUARD_APPLY_LIMITS=0` 退出。这不能把 2G 变成 8G，但能避免 MySQL 把 SSH 一起拖死。
+2GiB 单机升不了配时，发布会按主机内存给 MySQL/应用/Caddy 加上限（预留 512MiB 给系统和 SSH），把 InnoDB 目标限制在数据库容器约 60%，再按 MySQL 分配块向下对齐，并加固 sshd（OOM 免杀）、Docker 日志上限和 5 分钟巡检。MySQL 压力明显高于应用时，可配置 `DB_MEMORY_SHARE=58`、`APP_MEMORY_SHARE=32`、`CADDY_MEMORY_SHARE=10`、`MYSQL_MAX_CONNECTIONS=60`；`HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT` 默认在容器达到自身上限 90% 时告警，但不会重启仍健康的容器。可用 `HOST_GUARD_APPLY_LIMITS=0` 退出。
 
 整机假死时服务器 cron 不会跑。维护机另装外网拨测：
 
 ```bash
 HEALTH_URL=https://<域名>/api/health SSH_HOST=<服务器IP> npm run ops:probe:cron
 ```
+
+告警地址不要直接写入 crontab；将地址单独保存为仅运维用户可读的 `0600` 文件，再通过 `OPS_ALERT_WEBHOOK_URL_FILE=/绝对路径/webhook-url` 安装。拨测从失败恢复时会发送一次 `probe_recovered` 通知。
 
 控制台仍需安装云助手，并打开实例状态检查失败自动重启、站点监控 `/api/health`。`SSH_HOST` 只读 banner、不登录。
 
@@ -123,7 +125,7 @@ BACKUP_CRON_SCHEDULE="30 3 * * *" BACKUP_INTERVAL_DAYS=14 bash scripts/cloud-ins
 完整备份成功后会按 `RETENTION_DAYS` 和 `BACKUP_KEEP_COUNT` 清理旧备份，再按 `RECYCLE_BIN_RETENTION_DAYS` 清理回收站。默认保留 14 天内最近 14 份完整备份；回收站清理设置为 `disabled` 可关闭。
 备份校验会在解包前拒绝绝对路径、`..`、非预期成员和链接/特殊文件。媒体清理也会拒绝 `server-data/uploads/materials` 边界或任一父路径中的符号链接；实际 unlink 在仅挂载 `server-data`、无网络并按该目录 UID/GID 降权运行的临时容器中执行，将并发替换风险限制在该挂载边界内。
 
-如需异地备份，设置 `BACKUP_REMOTE_DEST` 后再运行完整备份脚本。脚本会写入 `server-data/remote-backup-status.json`，应用内运维面板会读取异地备份状态、`BACKUP_DIR` 下最近 20 个完整备份包和 `restore-drills.log` 最近记录。
+如需异地备份，设置 `BACKUP_REMOTE_DEST` 后再运行完整备份脚本；独立密钥可通过 `BACKUP_RSYNC_RSH` 配置。归档和校验文件固定为 `0600`，上传后会再按内容校验远端文件。脚本会写入 `server-data/remote-backup-status.json`，应用内运维面板会读取异地备份状态、`BACKUP_DIR` 下最近 20 个完整备份包和 `restore-drills.log` 最近记录。
 
 ## 回滚
 
