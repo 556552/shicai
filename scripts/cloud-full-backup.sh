@@ -310,6 +310,13 @@ STAGED_ARCHIVE_PATH="${WORK_DIR}/$(basename "${ARCHIVE_PATH}")"
 STAGED_CHECKSUM_PATH="${STAGED_ARCHIVE_PATH}.sha256"
 cd "${APP_DIR}"
 
+# 定时任务和人工备份不一定预先导出发布环境；恢复停写服务时必须复用当前不可变镜像。
+if [[ -f .release.env ]]; then
+  set -a
+  . ./.release.env
+  set +a
+fi
+
 DB_CONTAINER="$(compose ps -q db)"
 if [[ -z "${DB_CONTAINER}" ]]; then
   echo "未找到 MySQL 容器"
