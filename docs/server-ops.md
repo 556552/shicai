@@ -126,7 +126,7 @@ BACKUP_CRON_SCHEDULE="30 3 * * *" BACKUP_INTERVAL_DAYS=14 bash scripts/cloud-ins
 
 安装定时备份时会默认加一条每周恢复演练任务；用 `RESTORE_DRILL_CRON_SCHEDULE=disabled` 可关闭。完整备份默认每隔 14 天在 `03:30` 生成，日常检查未到周期时会立即退出。
 完整备份成功后会按 `RETENTION_DAYS` 和 `BACKUP_KEEP_COUNT` 清理旧备份，再按 `RECYCLE_BIN_RETENTION_DAYS` 清理回收站。默认保留 14 天内最近 14 份完整备份；回收站清理设置为 `disabled` 可关闭。
-备份校验会在解包前拒绝绝对路径、`..`、非预期成员和链接/特殊文件。媒体清理也会拒绝 `server-data/uploads/materials` 边界或任一父路径中的符号链接；实际 unlink 在仅挂载 `server-data`、无网络并按该目录 UID/GID 降权运行的临时容器中执行，将并发替换风险限制在该挂载边界内。
+备份校验会在解包前拒绝绝对路径、`..`、非预期成员和链接/特殊文件。宿主机没有 Node 时会自动复用当前 `APP_IMAGE`，也可用 `BACKUP_NODE_IMAGE` 指定一个已下载的 Node 镜像；校验容器禁用网络且只有临时目录可写。媒体清理也会拒绝 `server-data/uploads/materials` 边界或任一父路径中的符号链接；实际 unlink 在仅挂载 `server-data`、无网络并按该目录 UID/GID 降权运行的临时容器中执行，将并发替换风险限制在该挂载边界内。
 
 如需异地备份，设置 `BACKUP_REMOTE_DEST` 后再运行完整备份脚本；独立密钥可通过 `BACKUP_RSYNC_RSH` 配置。归档和校验文件固定为 `0600`，上传后会再按内容校验远端文件。脚本会写入 `server-data/remote-backup-status.json`，应用内运维面板会读取异地备份状态、`BACKUP_DIR` 下最近 20 个完整备份包和 `restore-drills.log` 最近记录。
 
