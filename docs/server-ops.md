@@ -51,6 +51,8 @@ curl -fsS http://<服务器IP或域名>/api/health
 
 2GiB 单机升不了配时，发布会按主机内存给 MySQL/应用/Caddy 加上限（预留 512MiB 给系统和 SSH），把 InnoDB 目标限制在数据库容器约 60%，再按 MySQL 分配块向下对齐，并加固 sshd（OOM 免杀）、Docker 日志上限和 5 分钟巡检。MySQL 压力明显高于应用时，可配置 `DB_MEMORY_SHARE=58`、`APP_MEMORY_SHARE=32`、`CADDY_MEMORY_SHARE=10`、`MYSQL_MAX_CONNECTIONS=60`；`HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT` 默认在容器达到自身上限 90% 时告警，但不会重启仍健康的容器。可用 `HOST_GUARD_APPLY_LIMITS=0` 退出。
 
+若 2GiB 主机的 Performance Schema 已长期占用明显内存，并持续让数据库触及容器上限，可设置 `MYSQL_PERFORMANCE_SCHEMA_ENABLED=OFF` 后重建数据库容器。此项会关闭低层 SQL 性能统计，但不影响应用读写、备份以及 `SHOW STATUS` / `SHOW VARIABLES` 基础检查；内存充足的环境继续保持默认 `ON`。
+
 整机假死时服务器 cron 不会跑。维护机另装外网拨测：
 
 ```bash
