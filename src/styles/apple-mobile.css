@@ -107,7 +107,6 @@
     gap: var(--apple-space-1-5);
     /* 简写 padding 会冲掉 1024 档补的 padding-top。四边在这里一次写完，变量给 e2e 覆盖，env 给真机。 */
     padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), env(safe-area-inset-top, 0px)));
-    padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), constant(safe-area-inset-top, 0px), env(safe-area-inset-top, 0px)));
     padding-right: calc(var(--apple-space-2-5) + max(var(--apple-safe-area-right), env(safe-area-inset-right, 0px)));
     padding-bottom: var(--apple-space-2);
     padding-left: calc(var(--apple-space-2-5) + max(var(--apple-safe-area-left), env(safe-area-inset-left, 0px)));
@@ -1983,7 +1982,6 @@
     align-items: stretch;
     gap: var(--apple-space-1-5);
     padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), env(safe-area-inset-top, 0px)));
-    padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), constant(safe-area-inset-top, 0px), env(safe-area-inset-top, 0px)));
     padding-right: calc(var(--apple-space-2-5) + max(var(--apple-safe-area-right), env(safe-area-inset-right, 0px)));
     padding-bottom: var(--apple-space-2);
     padding-left: calc(var(--apple-space-2-5) + max(var(--apple-safe-area-left), env(safe-area-inset-left, 0px)));
@@ -2114,8 +2112,14 @@
   }
 
   .quote-editor-panel {
-    flex: 1 1 auto;
+    /* 外层负责纵向滚动，编辑区不能把列表挤成只有内边距的高度。 */
+    flex: 0 0 auto;
     min-height: 0;
+  }
+
+  .quote-editor-panel .quote-item-list {
+    flex: 0 0 auto;
+    max-height: 60dvh;
   }
 
   html, body, #root {
@@ -2135,7 +2139,6 @@
 
   body .topbar {
     padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), env(safe-area-inset-top, 0px)));
-    padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), constant(safe-area-inset-top, 0px), env(safe-area-inset-top, 0px)));
   }
 
   body .material-detail-overlay,

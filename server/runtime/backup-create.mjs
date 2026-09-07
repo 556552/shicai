@@ -1,3 +1,4 @@
+import { loadBackupUserConfig } from './backup-user-config.mjs'
 import { loadSettings } from '../db/settings.mjs'
 import {
   createBackupAssetWriter,
@@ -67,6 +68,8 @@ async function collectBackupData(conn, options = {}) {
   const localAutomationRecipes = await loadBackupLocalAutomationRecipes(conn)
   const preparedMaterials = await prepareBackupMaterials(conn, materialRows, { assetMode, settings, zipFiles })
 
+  const userConfig = await loadBackupUserConfig(conn, preparedMaterials, settingsRows.smartViewRows)
+
   // 中文注释：所有数据库行已装入内存后立即释放一致性快照，媒体文件 I/O 不再长期占用事务和 undo 历史。
   await options.releaseSnapshot?.()
   const warnings = []
@@ -114,6 +117,7 @@ async function collectBackupData(conn, options = {}) {
     materialRelationTypes: materials.materialRelationTypes,
     materialRelations: materials.materialRelations,
     actionCounters,
+    ...userConfig,
     localAutomationRecipes,
     ...timerRows,
   }

@@ -87,7 +87,8 @@ fi
 if [[ -n "${SSH_HOST}" ]]; then
   ssh_probe_ok=0
   if command -v ssh-keyscan >/dev/null 2>&1; then
-    if ssh-keyscan -T "${CONNECT_TIMEOUT_SECONDS}" -p "${SSH_PORT}" "${SSH_HOST}" 2>/dev/null | grep -qv '^#'; then
+    # 消费全部主机密钥，避免 grep 提前退出触发 pipefail 下的 SIGPIPE 误报。
+    if ssh-keyscan -T "${CONNECT_TIMEOUT_SECONDS}" -p "${SSH_PORT}" "${SSH_HOST}" 2>/dev/null | grep -v '^#' >/dev/null; then
       ssh_probe_ok=1
     fi
   elif command -v nc >/dev/null 2>&1; then

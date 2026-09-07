@@ -230,7 +230,7 @@ export function useAppShellFoundation({
       },
       result: { closeFullscreen: () => generation.result.setFullscreen(false) },
       separator: { closePreview: () => material.composer.setSmartSeparatorPreview(null) },
-      settings: { close: closeSettings },
+      settings: { close: closeSettings, getTrigger: () => systemSettingsTriggerRef.current },
     },
     confirmation: {
       action: overlays.confirmation.action,

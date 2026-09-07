@@ -92,7 +92,7 @@ export const MAX_OFFLINE_EDIT_ENTRIES = Math.min(
   Math.max(10, Math.trunc(Number(import.meta.env.VITE_OFFLINE_EDIT_QUEUE_LIMIT) || 200)),
 )
 let legacyMigrationPromise: Promise<void> | null = null
-const offlineEditRequestScopes = new Map<string, string>()
+const offlineEditRequestScopes = new Map<string, { scope: string; attempted: boolean }>()
 
 export class OfflineEditQueueCapacityError extends Error {
   constructor(limit: number) {
@@ -124,7 +124,7 @@ export function runIfOfflineEditScopeCurrent(
 }
 
 export function offlineEditQueueScopeForRequest(requestId?: string, fallbackScope?: string) {
-  return (requestId ? offlineEditRequestScopes.get(requestId) : undefined)
+  return (requestId ? offlineEditRequestScopes.get(requestId)?.scope : undefined)
     ?? fallbackScope
     ?? offlineQueueScope()
 }
@@ -135,9 +135,10 @@ export async function runScopedOfflineFallback<T>(
   persist: () => Promise<T>,
   applyCurrentState?: () => void,
   currentScope: () => string = offlineQueueScope,
+  attempted = false,
 ) {
   const previousScope = requestId ? offlineEditRequestScopes.get(requestId) : undefined
-  if (requestId) offlineEditRequestScopes.set(requestId, scope)
+  if (requestId) offlineEditRequestScopes.set(requestId, { scope, attempted })
   try {
     const result = await persist()
     const current = currentScope() === scope
@@ -164,23 +165,25 @@ export async function readOfflineEditQueueState(scope = offlineQueueScope()): Pr
 export async function appendOfflineEditQueue(
   input: OfflineEditPayload,
   requestId = createOfflineEditRequestId(),
-  options: { maxEntries?: number; scope?: string } = {},
+  options: { maxEntries?: number; scope?: string; attempted?: boolean } = {},
 ) {
   const payload = normalizeOfflineMutation(input)
   if (!payload) throw new Error('离线操作内容无效')
   const maxEntries = Math.max(1, Math.trunc(options.maxEntries ?? MAX_OFFLINE_EDIT_ENTRIES))
   const now = new Date().toISOString()
   const scope = options.scope ?? offlineEditQueueScopeForRequest(requestId)
+  const attempted = options.attempted ?? offlineEditRequestScopes.get(requestId)?.attempted ?? false
   const entry: OfflineEditQueueEntry = {
     ...payload,
     id: requestId,
     scope,
-    compactKey: payload.entityKey ? `${scope}|${payload.command}:${payload.entityKey}` : null,
+    compactKey: !attempted && payload.entityKey ? `${scope}|${payload.command}:${payload.entityKey}` : null,
     status: 'pending',
     createdAt: now,
     updatedAt: now,
-    attemptCount: 0,
-    lastAttemptAt: null,
+    // 已发出但响应丢失的请求必须保留原始内容，不能再与后续编辑合并。
+    attemptCount: attempted ? 1 : 0,
+    lastAttemptAt: attempted ? now : null,
     errorMessage: null,
     serverRevision: null,
   }
@@ -223,12 +226,14 @@ export async function claimOfflineEditQueueEntry(
   id: string,
   scope: string,
   expectedRevision: (entry: OfflineEditQueueEntry) => number | null | undefined,
+  payload?: Record<string, unknown>,
 ) {
   const now = new Date().toISOString()
   return claimOfflineQueueRecord<OfflineEditQueueEntry>(id, scope, (entry) => ({
     ...entry,
     status: 'pending',
     expectedRevision: expectedRevision(entry),
+    payload: payload ?? entry.payload,
     attemptCount: entry.attemptCount + 1,
     lastAttemptAt: now,
     errorMessage: null,

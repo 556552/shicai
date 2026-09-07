@@ -292,22 +292,33 @@ public actor BackendClient {
         _ operation: (BackendEndpoint) async throws -> Value
     ) async throws -> Value {
         guard let endpoint else { throw BackendClientError.unconfigured }
+        let revision = configurationRevision
         do {
-            return try await operation(endpoint)
+            let result = try await operation(endpoint)
+            guard configurationRevision == revision else { throw CancellationError() }
+            return result
         } catch {
+            // 中文注释：切换配置后，旧请求不得借用新端点的凭据重放或提交结果。
+            guard configurationRevision == revision else { throw CancellationError() }
             guard let clientError = error as? BackendClientError,
                   case .rejected(let status, _, _) = clientError,
                   status == 401 else { throw error }
             if let currentEndpoint = self.endpoint,
                currentEndpoint.baseURL == endpoint.baseURL,
                currentEndpoint.accessToken != endpoint.accessToken {
-                return try await operation(currentEndpoint)
+                let result = try await operation(currentEndpoint)
+                guard configurationRevision == revision else { throw CancellationError() }
+                return result
             }
             guard !accessPassword.isEmpty else { throw error }
             let password = accessPassword
             try await authenticate(password: password)
-            guard let refreshedEndpoint = self.endpoint else { throw BackendClientError.unconfigured }
-            return try await operation(refreshedEndpoint)
+            guard configurationRevision == revision,
+                  let refreshedEndpoint = self.endpoint,
+                  refreshedEndpoint.baseURL == endpoint.baseURL else { throw CancellationError() }
+            let result = try await operation(refreshedEndpoint)
+            guard configurationRevision == revision else { throw CancellationError() }
+            return result
         }
     }
 

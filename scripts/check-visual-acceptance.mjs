@@ -543,7 +543,7 @@ check(
   ]),
 )
 check('busy 弹层不关闭', sources.dialogA11y.includes("root.dataset.dialogBusy === 'true'"))
-check('关闭后焦点恢复', sources.dialogA11y.includes('previousActive.focus'))
+check('关闭后焦点恢复', includesAll(sources.dialogA11y, ['previousActive', 'canRestoreFocus(target)', 'target.focus({ preventScroll: true })']))
 check('背景 inert 隔离', includesAll(sources.dialogA11y, ["setAttribute('inert'", "setAttribute('aria-hidden'"]))
 
 // 退场动画曾经只有 CSS 关键帧、没有切换 .closing 的一侧，弹层全部瞬间消失。两侧都要守住，

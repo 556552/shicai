@@ -377,11 +377,14 @@ test('arbitrary-depth category outlines remain navigable and selectable', async 
     await deepest.click()
   } else {
     const tree = page.getByRole('tree', { name: '自定义素材分类' })
-    await expect(tree.getByRole('treeitem')).toHaveCount(12)
+    await expect(tree.getByRole('treeitem')).toHaveCount(1)
     await expect(tree.locator('button:disabled')).toHaveCount(0)
     const first = tree.getByRole('treeitem').first()
     await first.focus()
     for (let level = 2; level <= 12; level += 1) {
+      // 第一次向右展开当前分支，第二次向右进入第一个子节点。
+      await page.keyboard.press('ArrowRight')
+      await expect(tree.getByRole('treeitem')).toHaveCount(level)
       await page.keyboard.press('ArrowRight')
       await expect(tree.getByRole('treeitem', { name: new RegExp(`层级 ${String(level).padStart(2, '0')}`) })).toBeFocused()
     }
@@ -422,6 +425,7 @@ test('material category outline remembers collapsed branches and sidebar width',
   await page.locator('.workspace-module-nav').getByRole('button', { name: /素材/ }).click()
 
   const tree = page.getByRole('tree', { name: '自定义素材分类' })
+  await tree.getByRole('button', { name: '展开 核心素材' }).click()
   await expect(tree.getByRole('treeitem')).toHaveCount(2)
   await tree.getByRole('button', { name: '折叠 核心素材' }).click()
   await expect(tree.getByRole('treeitem')).toHaveCount(1)
@@ -567,7 +571,7 @@ test('deferred command and quote tools remain keyboard accessible', async ({ pag
   await page.keyboard.press('Escape')
   await expect(commandDialog).toBeHidden()
 
-  await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
+  await page.locator('.topbar-more-anchor').getByRole('button', { name: /^更多(?:操作)?$/, exact: true }).click()
   await page.locator('.topbar-more-menu').getByRole('button', { name: '语录管理', exact: true }).click()
   const quoteDialog = page.getByRole('dialog', { name: '随机语录管理' })
   await expect(quoteDialog).toBeVisible()
@@ -601,7 +605,7 @@ test('quick theme action always changes the resolved system appearance', async (
   await expect(page.locator('html')).not.toHaveAttribute('data-theme')
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
 
-  await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
+  await page.locator('.topbar-more-anchor').getByRole('button', { name: /^更多(?:操作)?$/, exact: true }).click()
   const themeAction = page.getByRole('button', { name: '切换到浅色模式', exact: true })
   await expect(themeAction).toBeVisible()
   await themeAction.click()
@@ -610,6 +614,10 @@ test('quick theme action always changes the resolved system appearance', async (
 })
 
 test('stored dark theme is on the document before the app shell paints', async ({ page }) => {
+  const data = appData()
+  data.settings.theme = 'dark'
+  await page.unroute('**/api/*')
+  await mockApp(page, data)
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio:theme-mode:v1', JSON.stringify('dark'))
   })
@@ -625,9 +633,10 @@ test('learning onboarding creates a clear path into a focused session', async ({
     ? page.locator('.mobile-nav')
     : page.locator('.workspace-module-nav')
   await navigation.getByRole('button', { name: /学习/ }).click()
-  await page.getByRole('button', { name: '开始 15 分钟' }).click()
+  await page.getByRole('button', { name: '去练习', exact: true }).click()
   await expect(page.getByRole('textbox', { name: '本次学习内容' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '开始学习', exact: true })).toBeVisible()
+  await page.getByRole('textbox', { name: '本次学习内容' }).fill('复习今天的学习笔记')
+  await expect(page.getByRole('button', { name: '开始学习', exact: true })).toBeEnabled()
 })
 
 test('learning method editor creates an executable personal method', async ({ page }, testInfo) => {
@@ -742,7 +751,7 @@ test('system settings reports the active database driver truthfully', async ({ p
   const settingsButton = testInfo.project.name.startsWith('webkit-mobile')
     ? page.locator('.topbar-more-menu').getByRole('button', { name: '设置', exact: true })
     : page.locator('.sidebar-system-button')
-  if (testInfo.project.name.startsWith('webkit-mobile')) await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
+  if (testInfo.project.name.startsWith('webkit-mobile')) await page.locator('.topbar-more-anchor').getByRole('button', { name: /^更多(?:操作)?$/, exact: true }).click()
   await settingsButton.click()
   const dialog = page.getByRole('dialog', { name: '系统设置', exact: true })
   await expect(dialog).toBeVisible()
@@ -770,6 +779,10 @@ test('performance telemetry stays opt-in and module CSS loads on demand', async 
     expect(await performanceMetricCount()).toBe(0)
   }
 
+  const calendarRequests: string[] = []
+  page.on('request', (request) => {
+    if (/\/(?:calendar\/solver|assets\/solver-)/.test(request.url())) calendarRequests.push(request.url())
+  })
   const hasBaziStyles = () => page.evaluate(() => [...document.styleSheets].some((sheet) => {
     try {
       return [...sheet.cssRules].some((rule) => rule.cssText.includes('.bazi-workbench'))
@@ -782,8 +795,8 @@ test('performance telemetry stays opt-in and module CSS loads on demand', async 
   await expect(page.locator('.bazi-page')).toBeVisible()
   await expect.poll(hasBaziStyles).toBe(true)
 
-  const calendarEngineRequests = () => page.evaluate(() => performance.getEntriesByType('resource')
-    .filter((entry) => /\/(?:calendar\/solver|assets\/solver-)/.test(entry.name)).length)
+  // Dev 模块数量可能超过 Resource Timing 默认缓冲区，直接观察请求以免漏计。
+  const calendarEngineRequests = () => calendarRequests.length
   expect(await calendarEngineRequests()).toBe(0)
   await page.locator('.bazi-page input[type="date"]').fill('1990-01-01')
   await page.locator('.bazi-submit-row button[type="submit"]').click()

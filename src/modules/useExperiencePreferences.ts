@@ -19,7 +19,7 @@ import {
 import type { WorkspaceModule } from './workspaceRegistry'
 
 type ViewTransitionDocument = Document & {
-  startViewTransition?: (callback: () => void) => unknown
+  startViewTransition?: (callback: () => void) => Pick<ViewTransition, 'ready' | 'finished'>
 }
 
 /**
@@ -28,14 +28,19 @@ type ViewTransitionDocument = Document & {
  * 只有一层动画，动画曲线与时长写在 apple-motion.css 里。
  * 不支持该 API 或用户降低了动态效果时直接切换——主题必须切得成，转场只是锦上添花。
  */
-function startThemeViewTransition(applyTheme: () => void) {
+export function startThemeViewTransition(applyTheme: () => void) {
   const viewTransitionDocument = document as ViewTransitionDocument
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
   if (reduceMotion || typeof viewTransitionDocument.startViewTransition !== 'function') {
     applyTheme()
     return
   }
-  viewTransitionDocument.startViewTransition(applyTheme)
+  const transition = viewTransitionDocument.startViewTransition(applyTheme)
+  // 快速连续切换会跳过旧动画，ready 拒绝并不代表主题更新失败。
+  void transition.ready.catch(() => undefined)
+  void transition.finished.catch((error: unknown) => {
+    console.error('主题切换失败', error)
+  })
 }
 
 export type UseExperiencePreferencesOptions = {

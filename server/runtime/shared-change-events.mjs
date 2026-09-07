@@ -21,6 +21,8 @@ export function createSharedChangeEventStore(options) {
   const onEvent = options.onEvent
   let closed = false
   let initialized = false
+  let suspended = false
+  let generation = 0
   let lastEventId = 0
   let pollTimer = null
   const pendingEvents = []
@@ -36,15 +38,17 @@ export function createSharedChangeEventStore(options) {
 
   async function initialize() {
     if (initialized) return
+    const revision = generation
     const [rows] = await (options.withReadConnection ?? withConnection)((conn) => conn.query(
       'SELECT COALESCE(MAX(id), 0) AS max_id FROM resource_change_events',
     ))
+    if (revision !== generation || suspended || closed) return
     lastEventId = positiveInteger(rows[0]?.max_id)
     initialized = true
   }
 
   function schedulePoll(delay = pollMs) {
-    if (closed || pollTimer) return
+    if (closed || suspended || pollTimer) return
     pollTimer = setTimeout(() => {
       pollTimer = null
       void poll()
@@ -53,9 +57,11 @@ export function createSharedChangeEventStore(options) {
   }
 
   async function poll() {
-    if (closed) return
+    if (closed || suspended) return
+    const revision = generation
     try {
       await initialize()
+      if (revision !== generation || suspended || closed) return
       const [rows] = await (options.withReadConnection ?? withConnection)((conn) => conn.execute(
         `SELECT id, instance_id, command_name, resources_json, source_client_id
          FROM resource_change_events
@@ -64,6 +70,7 @@ export function createSharedChangeEventStore(options) {
          LIMIT 200`,
         [lastEventId],
       ))
+      if (revision !== generation || suspended || closed) return
       for (const row of rows) {
         lastEventId = Math.max(lastEventId, positiveInteger(row.id))
         if (`${row.instance_id}` === instanceId) continue
@@ -84,7 +91,7 @@ export function createSharedChangeEventStore(options) {
   }
 
   function persist(event) {
-    if (closed) return Promise.resolve()
+    if (closed || suspended) return Promise.resolve()
     const normalizedEvent = {
       command: `${event.command ?? ''}`.slice(0, 100),
       resources: Array.isArray(event.resources) ? event.resources : [],
@@ -113,7 +120,7 @@ export function createSharedChangeEventStore(options) {
   }
 
   function scheduleWriteRetry() {
-    if (closed || writeRetryTimer) return
+    if (closed || suspended || writeRetryTimer) return
     writeRetryTimer = setTimeout(() => {
       writeRetryTimer = null
       if (pendingEvents.length) startWriteDrain(true)
@@ -124,7 +131,7 @@ export function createSharedChangeEventStore(options) {
   async function drainWrites() {
     try {
       await initialize()
-      while (!closed && pendingEvents.length) {
+      while (!closed && !suspended && pendingEvents.length) {
         const event = pendingEvents[0]
         idleDelay = pollMs
         await withConnection((conn) => conn.execute(
@@ -153,6 +160,23 @@ export function createSharedChangeEventStore(options) {
   }
 
   return {
+    async suspend() {
+      // 换库前停止旧轮询并排空在途写入，游标和重试队列不得进入新库。
+      suspended = true
+      generation += 1
+      if (pollTimer) clearTimeout(pollTimer)
+      if (writeRetryTimer) clearTimeout(writeRetryTimer)
+      pollTimer = null
+      writeRetryTimer = null
+      await writeQueue?.catch(() => undefined)
+      pendingEvents.length = 0
+      initialized = false
+      lastEventId = 0
+      return () => {
+        suspended = false
+        schedulePoll(0)
+      }
+    },
     close() {
       closed = true
       if (pollTimer) clearTimeout(pollTimer)

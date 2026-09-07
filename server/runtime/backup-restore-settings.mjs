@@ -1,3 +1,4 @@
+import { restoreBackupUserConfig } from './backup-user-config.mjs'
 import { DEFAULT_SETTINGS, saveSettingsToDb } from '../db/settings.mjs'
 import { jsonText } from '../utils/json.mjs'
 import { uniqueGroupName } from '../utils/names.mjs'
@@ -44,6 +45,8 @@ export async function restoreBackupSettings(conn, backup, {
     const smartViewId = Number(result.insertId)
     smartViewKeyToId.set(`${view.backupId ?? `smart-view-${index + 1}`}`.trim(), smartViewId)
   }
+
+  await restoreBackupUserConfig(conn, backup, { categoryKeyToId, groupNameToId, smartViewKeyToId })
 
   const firstGroupId = [...groupNameToId.values()][0] ?? null
   const restoredSettings = {

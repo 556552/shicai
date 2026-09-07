@@ -51,6 +51,7 @@ test('search, directory switching and detail navigation keep one coherent view',
 })
 
 test('custom knowledge remains accessible, editable and safely removable', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await openKnowledgeWorkspace(page)
   await page.locator('.module-page-header').getByRole('button', { name: '添加知识' }).click()
   const editor = page.getByRole('dialog', { name: '添加知识' })
@@ -76,7 +77,7 @@ test('custom knowledge remains accessible, editable and safely removable', async
   await expect(page.getByRole('heading', { name: '知识库端到端验收条目（已编辑）' })).toBeVisible()
 
   await page.getByRole('button', { name: '删除', exact: true }).click()
-  const deleteDialog = page.getByRole('dialog', { name: '删除知识' })
+  const deleteDialog = page.getByRole('dialog', { name: '删除这条知识？' })
   await expect(deleteDialog.getByText('内置知识不会受到影响。')).toBeVisible()
   await deleteDialog.getByRole('button', { name: '删除知识' }).click()
   await expect(page.getByText('170 条知识 · 34 个分类 · 支持自定义扩展')).toBeVisible()

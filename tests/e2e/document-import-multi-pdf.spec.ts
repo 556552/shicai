@@ -216,7 +216,7 @@ async function mockApp(page: Page, commandLog?: string[]) {
       importSession = { ...importSession, ...route.request().postDataJSON(), id: 1, items: [] }
       return respond(importSession)
     }
-    if (command === 'upsert_import_items' || command === 'stage_import_item_asset') return respond({ ok: true })
+    if (command === 'upsert_import_items' || command === 'stage_import_item_asset_binary') return respond({ ok: true })
     if (command === 'enqueue_import_session') {
       importSession = { ...importSession, status: 'queued' }
       return respond(importSession)
@@ -284,7 +284,7 @@ test('imports and queues a 391 MB PDF through range reads', async ({ page, brows
       'check_import_capacity',
       'create_import_session',
       'upsert_import_items',
-      'stage_import_item_asset',
+      'stage_import_item_asset_binary',
       'enqueue_import_session',
     ]))
   } finally {

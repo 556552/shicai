@@ -870,7 +870,8 @@ async function loadImportSearchRows(conn, parsed, limit, withText, historyLikePa
      LIMIT ${limit}`,
     params,
   )
-  return rows
+  // SQL 已验证每个词可命中任意导入条目；首条预览不代表整个批次，不能再次据此过滤。
+  return rows.map((row) => ({ ...row, searchTermsMatched: withText && parsed.terms.length > 0 }))
 }
 
 async function loadTagSearchRows(conn, parsed, limit, withText, historyLikePattern) {
@@ -1123,7 +1124,8 @@ function rankGlobalSearchRows(rows, parsed, textForRow, limit) {
     .map((row, index) => ({
       row,
       index,
-      score: globalSearchScore(textForRow(row), parsed.terms),
+      score: Math.max(globalSearchScore(textForRow(row), parsed.terms),
+        row.searchTermsMatched ? globalSearchScore(parsed.terms.join(' '), parsed.terms) : 0),
     }))
     .filter((item) => !parsed.terms.length || item.score > 0)
     .sort((left, right) => right.score - left.score || left.index - right.index)

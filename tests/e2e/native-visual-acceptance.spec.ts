@@ -362,6 +362,16 @@ async function mockApp(page: Page, data = appData()) {
         }],
       })
     }
+    if (command === 'load_quote_page') {
+      const { searchTerm = '', offset = 0, limit = 100 } = route.request().postDataJSON()
+      const quotes = data.quoteItems.filter((quote) => quote.value.includes(searchTerm))
+      return respond({ items: quotes.slice(offset, offset + limit), total: quotes.length, offset, limit,
+        hasMore: offset + limit < quotes.length, groupTotal: data.quoteItems.length,
+        enabledCount: data.quoteItems.filter((quote) => quote.enabled).length,
+        totalWeight: data.quoteItems.reduce((total, quote) => total + quote.weight, 0),
+        pinnedCount: data.quoteItems.filter((quote) => quote.pinned).length, tags: [],
+      })
+    }
     if (command === 'pick_background_asset') return respond(null)
     return respond({ ok: true, message: 'fixture', data })
   })
@@ -400,7 +410,7 @@ test.describe('native visual acceptance', () => {
 
     await detailTrigger.click()
     await expect(page.locator('.action-click-effect-layer')).toHaveCount(0)
-    const detail = quote.getByRole('dialog', { name: '语录详情' })
+    const detail = page.getByRole('group', { name: '语录详情' })
     await expect(detail).toBeVisible()
     await expect(detail.getByText('先模仿系统，再抽象成产品自己的语言。', { exact: true })).toBeVisible()
     await detail.getByRole('button', { name: '关闭语录详情' }).click()
@@ -576,10 +586,11 @@ test.describe('native visual acceptance', () => {
     expect(issues).toEqual([])
 
     await dialog.getByTitle('关闭').click()
+    await expect(dialog).toBeHidden()
     // 中文注释：文档导入关闭后 Sheet 仍在栈顶，需先关掉才能回到页面层交互。
     await page.keyboard.press('Escape')
     await expect(page.locator('.import-tasks-sheet')).toBeHidden()
-    await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
+    await page.locator('.topbar-more-anchor').getByRole('button', { name: /^更多(?:操作)?$/ }).click()
     await page.locator('.topbar-more-menu').getByRole('button', { name: '语录管理', exact: true }).click()
     const quoteDialog = page.getByRole('dialog', { name: '随机语录管理' })
     await expect(quoteDialog).toBeVisible()
@@ -587,7 +598,7 @@ test.describe('native visual acceptance', () => {
       const panel = root.querySelector<HTMLElement>('.quote-manager')
       const header = root.querySelector<HTMLElement>('.quote-manager-header')
       const body = root.querySelector<HTMLElement>('.quote-manager-body')
-      const close = root.querySelector<HTMLElement>('.quote-manager-header [aria-label="关闭"]')
+      const close = root.querySelector<HTMLElement>('.quote-manager-header [aria-label="关闭语录管理"]')
       const issues: string[] = []
       if (!panel || !header || !body || !close) return ['landscape quote regions missing']
       const panelRect = panel.getBoundingClientRect()
@@ -641,7 +652,7 @@ test.describe('native visual acceptance', () => {
       if (!workspace || workspace.display !== 'grid') issues.push('workspace is not grid')
       if (!topbar || topbar.display !== 'flex') issues.push('topbar is not flex')
       if (!topbarActionsMaterial?.backdropFilter.includes('blur') || !topbarActionsMaterial.backdropFilter.includes('saturate')) issues.push('topbar functional layer missing blur/saturate')
-      if (!quoteWidgetMaterial?.backdropFilter.includes('blur') || !quoteWidgetMaterial.backdropFilter.includes('saturate')) issues.push('quote display material missing blur/saturate')
+      if (quoteWidgetMaterial?.backdropFilter !== 'none') issues.push('opaque quote display should not pay for backdrop blur')
       if (!body.fontFamily.includes('Apple') && !body.fontFamily.includes('PingFang')) issues.push(`unexpected font: ${body.fontFamily}`)
       if (button && Number.parseFloat(button.minHeight) < 34) issues.push(`native button too small: ${button.minHeight}`)
       if (document.querySelector('.group-panel .group-list')) issues.push('legacy material group list is visible in sidebar')
@@ -714,7 +725,7 @@ test.describe('native visual acceptance', () => {
     await expect(inspector).toHaveCSS('position', 'fixed')
   })
 
-  test('brand, action, selection and destructive colors keep separate semantics', async ({ page }) => {
+  test('identity shares its seal color while actions and destructive controls remain distinct', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 820 })
     await openApp(page)
 
@@ -730,15 +741,15 @@ test.describe('native visual acceptance', () => {
         action,
         selected,
         destructive,
-        distinct: new Set([brand, action, selected, destructive]).size === 4,
+        distinct: brand === selected && new Set([action, selected, destructive]).size === 3,
         focus: value('--semantic-focus-ring'),
       }
     })
 
     expect(report.distinct).toBe(true)
-    expect(report.action).toContain('#006dcc')
-    expect(report.destructive).toContain('#c7001a')
-    expect(report.focus).toContain('#006dcc')
+    expect(report.action).toContain('#1d5286')
+    expect(report.destructive).toContain('#c00d24')
+    expect(report.focus).toContain('#1d5286')
   })
 
   test('workspace modules meet page-level native visual budgets', async ({ page }) => {
@@ -1368,7 +1379,7 @@ test.describe('native visual acceptance', () => {
 
     const moreTrigger = mobileNav.getByRole('button', { name: '更多' })
     await moreTrigger.click()
-    const moreSheet = page.getByRole('dialog', { name: '更多工作区' })
+    const moreSheet = page.getByRole('dialog', { name: '更多', exact: true })
     await expect(moreSheet).toBeVisible()
     const moreSheetIssues = await moreSheet.evaluate((overlay) => {
       const issues: string[] = []
@@ -1498,7 +1509,7 @@ test.describe('native visual acceptance', () => {
     expect(report.horizontalOverflow).toBeLessThanOrEqual(1)
     expect(report.undersizedTargets).toBe(0)
     await nav.getByRole('button', { name: '更多' }).click()
-    await expect(page.getByRole('dialog', { name: '更多工作区' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: '更多', exact: true })).toBeVisible()
   })
 
   test('mobile workflow launcher keeps sheet geometry and touch targets', async ({ page }) => {
@@ -1508,7 +1519,7 @@ test.describe('native visual acceptance', () => {
     await page.addStyleTag({ content: ':root { --apple-safe-area-top: 59px; --apple-safe-area-bottom: 34px; }' })
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('random-token-studio:open-workflow-launcher')))
 
-    const dialog = page.getByRole('dialog', { name: '开始工作流' })
+    const dialog = page.locator('.workflow-launcher-dialog')
     await expect(dialog).toBeVisible()
     const sheetReport = await dialog.evaluate((root) => {
       const close = root.querySelector<HTMLElement>('button[aria-label="关闭"]')
@@ -1521,14 +1532,16 @@ test.describe('native visual acceptance', () => {
         headerDirection: getComputedStyle(root.querySelector('.native-dialog-header') as HTMLElement).flexDirection,
         radius: getComputedStyle(root).borderTopLeftRadius,
         top: rootRect.top,
+        headerTop: closeRect?.top ?? 0,
       }
     })
     expect(sheetReport.bottomOffset).toBeLessThanOrEqual(1)
     expect(sheetReport.closeHeight).toBeGreaterThanOrEqual(43.5)
     expect(sheetReport.closeWidth).toBeGreaterThanOrEqual(43.5)
     expect(sheetReport.headerDirection).toBe('row')
-    expect(sheetReport.radius).toBe('18px')
-    expect(sheetReport.top).toBeGreaterThanOrEqual(58)
+    expect(sheetReport.radius).toBe('0px')
+    expect(sheetReport.top).toBeGreaterThanOrEqual(0)
+    expect(sheetReport.headerTop).toBeGreaterThanOrEqual(59)
 
     await dialog.getByRole('button', { name: /抽签/ }).click()
     const advanced = dialog.locator('.workflow-advanced-preview summary')

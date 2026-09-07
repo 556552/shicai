@@ -81,6 +81,7 @@ type AppDialogClosers = {
   }
   settings: {
     close: () => void
+    getTrigger: () => HTMLElement | null
   }
 }
 
@@ -157,6 +158,11 @@ export function useAppDialogController({
   })
 
   const resolveDialogRestoreFocusTarget = useStableEvent((root: HTMLElement) => {
+    if (root.classList.contains('system-settings-overlay')) {
+      const trigger = closers.settings.getTrigger()
+      if (trigger?.isConnected && trigger.getClientRects().length) return trigger
+      return document.querySelector<HTMLElement>('.topbar-more-anchor button, [data-app-focus-root]')
+    }
     if (root.classList.contains('background-library-backdrop')) {
       const trigger = closers.background.getLibraryTrigger()
       if (trigger?.isConnected && !trigger.matches(':disabled') && trigger.getClientRects().length) return trigger

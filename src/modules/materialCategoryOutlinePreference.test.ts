@@ -51,6 +51,14 @@ describe('material category outline preference', () => {
     })
   })
 
+  it('distinguishes the initial collapsed outline from an explicitly expanded outline', () => {
+    const storage = new MemoryStorage()
+    const initial = readMaterialCategoryOutlinePreference('outline', storage)
+    expect([...resolveCollapsedMaterialCategoryIds(initial, categories)]).toEqual([1])
+    writeMaterialCategoryOutlinePreference('outline', { ...initial, collapsed: [] }, storage)
+    expect([...resolveCollapsedMaterialCategoryIds(readMaterialCategoryOutlinePreference('outline', storage), categories)]).toEqual([])
+  })
+
   it('restores collapsed nodes by id and falls back to a unique path', () => {
     const storage = new MemoryStorage()
     const preference = writeMaterialCategoryOutlinePreference('outline', {

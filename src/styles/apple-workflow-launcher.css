@@ -388,7 +388,8 @@
   .workflow-launcher-dialog > .native-dialog-header {
     flex-direction: row;
     align-items: flex-start;
-    padding: var(--apple-space-4) var(--apple-space-4) var(--apple-space-3-5);
+    /* 移动端面板铺满屏幕时，标题和关闭按钮也必须避开系统安全区。 */
+    padding: calc(var(--apple-space-4) + var(--apple-safe-area-top)) var(--apple-space-4) var(--apple-space-3-5);
   }
   .workflow-launcher-dialog > .native-dialog-header .native-icon-button {
     width: var(--apple-touch-height);

@@ -43,7 +43,7 @@ export function NativeDialog({
   useOverlayPresence(`dialog:${headingId}`, true)
   useDialogA11y({
     active: true,
-    activeKey: `dialog:${headingId}:${closing ? 'closing' : 'open'}`,
+    activeKey: `dialog:${headingId}`,
     constrainToRef: overlayRef,
     onEscape: onClose ? requestClose : undefined,
   })

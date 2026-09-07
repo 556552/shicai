@@ -99,7 +99,7 @@
     "lunar-javascript": "^1.7.7",
     "mermaid": "^11.16.0",
     "moment-timezone": "^0.6.2",
-    "mysql2": "^3.22.5",
+    "mysql2": "^3.24.3",
     "neo4j-driver": "^6.2.0",
     "pdfjs-dist": "^6.0.227",
     "qrcode-generator": "^1.5.2",

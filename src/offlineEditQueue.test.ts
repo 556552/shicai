@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import * as offlineDatabase from './modules/offlineDatabase'
+import { offlineQueueScope } from './modules/offlineQueueScope'
 import serviceWorkerSource from '../public/sw.js?raw'
 import accessGateSource from './AccessGate.tsx?raw'
 import offlineQueueHookSource from './modules/useOfflineEditQueue.ts?raw'
 import {
+  appendOfflineEditQueue,
   OfflineEditQueueCapacityError,
   OfflineEditQueueScopeChangedError,
   assertOfflineEditQueueScope,
@@ -131,6 +134,47 @@ describe('offline edit queue', () => {
       favorite: true,
       pinned: true,
     })
+  })
+
+  it('marks an online fallback as already sent so later edits cannot compact into its request id', async () => {
+    const append = vi.spyOn(offlineDatabase, 'appendOfflineQueueRecord').mockImplementation((entry) => Promise.resolve({ entry, compacted: false }))
+    try {
+      const scope = offlineQueueScope()
+      const stored = await runScopedOfflineFallback('sent-request', scope,
+        () => appendOfflineEditQueue(queueEntry(), 'sent-request'), undefined, undefined, true)
+      expect(stored.result.entry).toMatchObject({ id: 'sent-request', compactKey: null, attemptCount: 1 })
+      const next = await appendOfflineEditQueue(queueEntry(), 'unsent-request')
+      expect(next.entry.compactKey).not.toBeNull()
+      expect(next.entry.attemptCount).toBe(0)
+    } finally {
+      append.mockRestore()
+    }
+  })
+
+  it('preserves the exact request after a response is lost, including conflict resolution payloads', () => {
+    const sent = queueEntry({ attemptCount: 1, compactKey: null })
+    const replay = prepareOfflineQueueRecordForSync(sent, (entry) => ({
+      ...entry,
+      expectedRevision: 9,
+      payload: { id: 1, value: '后续修改' },
+      attemptCount: entry.attemptCount + 1,
+    }))
+    expect(replay.expectedRevision).toBe(sent.expectedRevision)
+    expect(replay.payload).toEqual(sent.payload)
+    expect(replay.compactKey).toBeNull()
+    expect(replay.attemptCount).toBe(2)
+
+    const conflict: OfflineEditQueueEntry = { ...sent, status: 'conflict' }
+    const resolved = prepareOfflineQueueRecordForSync(conflict, (entry) => ({
+      ...entry,
+      status: 'pending' as const,
+      expectedRevision: 9,
+      payload: { id: 1, value: '用户合并后的内容' },
+    }))
+    expect(resolved.expectedRevision).toBe(9)
+    const retried = prepareOfflineQueueRecordForSync(resolved, () => sent)
+    expect(retried.payload).toEqual(resolved.payload)
+    expect(retried.expectedRevision).toBe(9)
   })
 
   it('isolates records from another token, backend, or dataset', () => {

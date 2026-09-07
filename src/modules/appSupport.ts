@@ -1110,6 +1110,8 @@ export type BackupData = {
     backupId?: string
     name: string
     parentBackupId?: string | null
+    createdAt?: string | null
+    updatedAt?: string | null
     sortOrder?: number
   }>
   groups: Array<{
@@ -1117,7 +1119,11 @@ export type BackupData = {
     name: string
     categoryBackupId?: string | null
     categoryName?: string | null
+    createdAt?: string | null
+    updatedAt?: string | null
     sortOrder?: number
+    archived?: boolean
+    archivedAt?: string | null
     displayConfig?: MaterialGroupDisplayConfig
     fieldSchema?: MaterialFieldSchema
     items: Array<{
@@ -1127,6 +1133,8 @@ export type BackupData = {
       value?: string
       enabled?: boolean
       weight?: number
+      createdAt?: string | null
+      updatedAt?: string | null
       contentHash?: string | null
       sourceMeta?: Record<string, unknown> | null
       sourceArtifacts?: MaterialSourceArtifact[]
@@ -1167,6 +1175,9 @@ export type BackupData = {
     } | null
     createdAt: string
   }>
+  configTemplates?: Array<Record<string, unknown>>
+  autoTagRules?: Array<Record<string, unknown>>
+  tags?: Array<Record<string, unknown>>
   presets?: GenerationPreset[]
   smartViews?: Array<{
     backupId?: string

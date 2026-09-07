@@ -147,10 +147,9 @@ export function MaterialLibraryWorkspace({
     ? newCategoryParentId
     : null
   const allCategoryRows = useMemo(
-    () => categoryIndex.visibleRows(
-      new Set(categories.filter((category) => !outlinePreference.collapsedCategoryIds.has(category.id)).map((category) => category.id)),
-    ),
-    [categories, categoryIndex, outlinePreference.collapsedCategoryIds],
+    // 分类组件自行折叠桌面树；移动端逐层下钻必须保留全部节点。
+    () => categoryIndex.visibleRows(new Set(categories.map((category) => category.id))),
+    [categories, categoryIndex],
   )
   const movingCategoryParentCandidates = useMemo(
     () => movingCategoryId === null

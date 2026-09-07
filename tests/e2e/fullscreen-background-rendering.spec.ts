@@ -314,7 +314,7 @@ async function mockApp(
 async function generateAndOpenFullscreen(page: Page) {
   await openGeneratorWorkspace(page)
   const generatorInspector = page.locator('.module-inspector-generator')
-  await generatorInspector.getByTestId('generation-count').fill('12')
+  await page.getByTestId('generation-count').fill('12')
   await generatorInspector.getByTestId('generation-advanced-toggle').click()
   await generatorInspector.getByTestId('generation-fixed-seed').fill('background-render')
   await generatorInspector.getByRole('button', { name: '关闭检查器', exact: true }).click()
@@ -335,7 +335,12 @@ async function openGeneratorWorkspace(page: Page) {
     else await page.locator('.mobile-nav').getByRole('button', { name: '生成' }).click()
   }
   if (!(await generatorPage.isVisible())) {
-    await page.getByRole('button', { name: '打开检查器', exact: true }).click()
+    const inspector = page.getByRole('button', { name: '打开检查器', exact: true })
+    if (await inspector.isVisible()) await inspector.click()
+    else {
+      await page.getByRole('button', { name: '更多操作', exact: true }).click()
+      await page.getByRole('dialog', { name: '更多操作', exact: true }).getByRole('button', { name: '检查器', exact: true }).click()
+    }
   }
   await expect(generatorPage).toBeVisible()
 }
@@ -592,6 +597,7 @@ test('fullscreen background stays framed on mobile viewport', async ({ page }) =
 
   const report = await page.locator('.result-fullscreen').evaluate((root) => {
     const viewportWidth = window.innerWidth
+    const rootRect = root.getBoundingClientRect()
     const background = root.querySelector<HTMLElement>('.fullscreen-dynamic-background')
     const panel = root.querySelector<HTMLElement>('.result-fullscreen-panel')
     const image = root.querySelector<HTMLImageElement>('.fullscreen-dynamic-background img')
@@ -603,10 +609,11 @@ test('fullscreen background stays framed on mobile viewport', async ({ page }) =
       hasPanel: Boolean(panel),
       renderState: background?.classList.contains('webgl-ready') ? 'webgl' : 'fallback',
       imageVisible: Boolean(imageRect && imageRect.width > 100 && imageRect.height > 100),
-      backgroundCoversViewport: Boolean(
+      backgroundCoversPreview: Boolean(
         backgroundRect &&
         backgroundRect.left <= 1 &&
-        backgroundRect.top <= 1 &&
+        backgroundRect.top <= rootRect.top + 1 &&
+        backgroundRect.bottom >= rootRect.bottom - 1 &&
         backgroundRect.right >= viewportWidth - 1,
       ),
       panelOverflowsX: panelRect ? panelRect.right - viewportWidth : 0,
@@ -618,7 +625,7 @@ test('fullscreen background stays framed on mobile viewport', async ({ page }) =
   expect(report.renderState).toBe('fallback')
   expect(report.imageVisible).toBe(true)
   await expect(page.locator('.fullscreen-dynamic-background')).toHaveClass(/quality-static/)
-  expect(report.backgroundCoversViewport).toBe(true)
+  expect(report.backgroundCoversPreview).toBe(true)
   expect(report.panelOverflowsX).toBeLessThanOrEqual(2)
 })
 

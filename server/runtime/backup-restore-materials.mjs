@@ -16,6 +16,7 @@ export async function restoreBackupMaterials(conn, backup, {
   requireBackupAssetBuffer,
   writtenPaths,
 }) {
+  const fallback = new Date().toISOString().slice(0, 19).replace('T', ' ')
   const usedNames = new Set()
   const categoryKeyToId = new Map()
   const groupNameToId = new Map()
@@ -29,8 +30,9 @@ export async function restoreBackupMaterials(conn, backup, {
   for (const category of categories) {
     const categoryName = `${category.name ?? ''}`.trim() || '未命名分类'
     const [result] = await conn.execute(
-      'INSERT INTO material_categories (name, parent_id, sort_order) VALUES (?, NULL, ?)',
-      [categoryName, Math.max(0, Math.floor(Number(category.sortOrder ?? 0)))],
+      'INSERT INTO material_categories (name, parent_id, sort_order, created_at, updated_at) VALUES (?, NULL, ?, ?, ?)',
+      [categoryName, Math.max(0, Math.floor(Number(category.sortOrder ?? 0))),
+        normalizedBackupDateTime(category.createdAt) ?? fallback, normalizedBackupDateTime(category.updatedAt) ?? fallback],
     )
     const categoryId = Number(result.insertId)
     if (!categoryKeyToId.has(categoryName)) categoryKeyToId.set(categoryName, categoryId)
@@ -55,7 +57,7 @@ export async function restoreBackupMaterials(conn, backup, {
   }
   for (const [categoryId, parentId] of requestedCategoryParents) {
     if (parentId !== null) {
-      await conn.execute('UPDATE material_categories SET parent_id = ? WHERE id = ?', [parentId, categoryId])
+      await conn.execute('UPDATE material_categories SET parent_id = ?, updated_at = updated_at WHERE id = ?', [parentId, categoryId])
     }
   }
 
@@ -65,13 +67,17 @@ export async function restoreBackupMaterials(conn, backup, {
     const fieldSchema = normalizeMaterialFieldSchema(group.fieldSchema)
     const categoryId = categoryKeyToId.get(`${group.categoryBackupId ?? group.categoryName ?? ''}`.trim()) ?? null
     const [result] = await conn.execute(
-      'INSERT INTO material_groups (name, category_id, sort_order, display_config_json, field_schema_json) VALUES (?, ?, ?, ?, ?)',
+      'INSERT INTO material_groups (name, category_id, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         groupName,
         categoryId,
         Math.max(0, Math.floor(Number(group.sortOrder ?? 0))),
         JSON.stringify(displayConfig),
         JSON.stringify(fieldSchema),
+        group.archived ? 1 : 0,
+        group.archived ? normalizedBackupDateTime(group.archivedAt) : null,
+        normalizedBackupDateTime(group.createdAt) ?? fallback,
+        normalizedBackupDateTime(group.updatedAt) ?? fallback,
       ],
     )
     const groupId = Number(result.insertId)
@@ -90,8 +96,8 @@ export async function restoreBackupMaterials(conn, backup, {
       const [itemResult] = await conn.execute(
         `INSERT INTO material_items
           (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
-           note, favorite, pinned, source_meta_json, custom_fields_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           note, favorite, pinned, source_meta_json, custom_fields_json, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           groupId,
           itemType,
@@ -106,6 +112,8 @@ export async function restoreBackupMaterials(conn, backup, {
           item.pinned ? 1 : 0,
           jsonText(item.sourceMeta),
           JSON.stringify(normalizeCustomFieldValues(fieldSchema, item.customFields)),
+          normalizedBackupDateTime(item.createdAt) ?? fallback,
+          normalizedBackupDateTime(item.updatedAt) ?? fallback,
         ],
       )
       const itemId = Number(itemResult.insertId)
@@ -189,11 +197,11 @@ export async function restoreBackupMaterials(conn, backup, {
   for (const pending of pendingGroupFieldSchemas) {
     const restored = restoreFieldSchemaFromBackup(pending.fieldSchema, groupNameToId)
     restoredFieldSchemas.set(pending.groupId, restored)
-    await conn.execute('UPDATE material_groups SET field_schema_json = ? WHERE id = ?', [JSON.stringify(restored), pending.groupId])
+    await conn.execute('UPDATE material_groups SET field_schema_json = ?, updated_at = updated_at WHERE id = ?', [JSON.stringify(restored), pending.groupId])
   }
   for (const pending of pendingItemCustomFields) {
     const schema = restoredFieldSchemas.get(pending.groupId) ?? normalizeMaterialFieldSchema({})
-    await conn.execute('UPDATE material_items SET custom_fields_json = ? WHERE id = ?', [
+    await conn.execute('UPDATE material_items SET custom_fields_json = ?, updated_at = updated_at WHERE id = ?', [
       JSON.stringify(restoreCustomFieldValuesFromBackup(pending.customFields, schema, itemKeyToId)),
       pending.itemId,
     ])
@@ -206,7 +214,7 @@ export async function restoreBackupMaterials(conn, backup, {
   })
 
   await conn.query(
-    "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256) WHERE item_type = 'text' AND (content_hash IS NULL OR content_hash = '')",
+    "UPDATE material_items SET content_hash = SHA2(CONCAT('text:', value), 256), updated_at = updated_at WHERE item_type = 'text' AND (content_hash IS NULL OR content_hash = '')",
   )
   return { categoryKeyToId, groupNameToId, itemKeyToId }
 }

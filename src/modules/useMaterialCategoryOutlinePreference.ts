@@ -41,24 +41,19 @@ export function useMaterialCategoryOutlinePreference(
     })
   }, [storageKey])
 
-  const collapsedCategoryIds = useMemo(() => {
-    const resolved = resolveCollapsedMaterialCategoryIds(preference, categories, resolvedCategoryIndex)
-    if (preference.collapsed.length > 0) return resolved
-    return new Set(
-      categories
-        .filter((category) => resolvedCategoryIndex.hasChildren(category.id))
-        .map((category) => category.id),
-    )
-  }, [categories, preference, resolvedCategoryIndex])
+  const collapsedCategoryIds = useMemo(
+    () => resolveCollapsedMaterialCategoryIds(preference, categories, resolvedCategoryIndex),
+    [categories, preference, resolvedCategoryIndex],
+  )
+  const defaultCollapsed = useMemo(() => categories
+    .filter((category) => resolvedCategoryIndex.hasChildren(category.id))
+    .map((category) => materialCategoryOutlineEntry(categories, category.id, resolvedCategoryIndex)),
+  [categories, resolvedCategoryIndex])
 
   const toggleCategory = useCallback((category: MaterialCategory) => {
     const entry = materialCategoryOutlineEntry(categories, category.id, resolvedCategoryIndex)
     commit((current) => {
-      const baseline = current.collapsed.length > 0
-        ? current.collapsed
-        : categories
-          .filter((item) => resolvedCategoryIndex.hasChildren(item.id))
-          .map((item) => materialCategoryOutlineEntry(categories, item.id, resolvedCategoryIndex))
+      const baseline = current.collapsed ?? defaultCollapsed
       const collapsed = baseline.some((candidate) => candidate.id === entry.id || candidate.path === entry.path)
       return {
         ...current,
@@ -67,7 +62,7 @@ export function useMaterialCategoryOutlinePreference(
           : [...baseline, entry],
       }
     })
-  }, [categories, commit, resolvedCategoryIndex])
+  }, [categories, commit, defaultCollapsed, resolvedCategoryIndex])
 
   const revealCategory = useCallback((categoryId: number | null | undefined) => {
     if (categoryId == null) return
@@ -82,9 +77,9 @@ export function useMaterialCategoryOutlinePreference(
     const ancestorPaths = new Set([...ancestorIds].map((id) => resolvedCategoryIndex.path(id)))
     commit((preference) => ({
       ...preference,
-      collapsed: preference.collapsed.filter((entry) => !ancestorIds.has(entry.id) && !ancestorPaths.has(entry.path)),
+      collapsed: (preference.collapsed ?? defaultCollapsed).filter((entry) => !ancestorIds.has(entry.id) && !ancestorPaths.has(entry.path)),
     }))
-  }, [categories, commit, resolvedCategoryIndex])
+  }, [categories, commit, defaultCollapsed, resolvedCategoryIndex])
 
   const setSidebarWidth = useCallback((sidebarWidth: number) => {
     commit((current) => ({ ...current, sidebarWidth }))

@@ -94,3 +94,55 @@ test('shared resource event is retained and retried after a transient database f
     store.close()
   }
 })
+
+
+test('switching databases discards the old cursor, failed writes and late poll results', async () => {
+  let rows = [{ id: 500, instance_id: 'other', command_name: 'old', resources_json: '[{"name":"materials"}]' }]
+  let holdPoll = false
+  let releasePoll
+  let captured
+  const received = []
+  const persisted = []
+  const store = createSharedChangeEventStore({
+    instanceId: 'test', pollMs: 60000, writeRetryMs: 60000, onEvent: (event) => received.push(event.command),
+    withConnection: (fn) => fn({
+      query: async () => [[{ max_id: rows.at(-1)?.id ?? 0 }]],
+      execute: async (sql, params) => {
+        if (/INSERT/.test(sql)) {
+          if (rows[0]?.command_name === 'old') throw new Error('old database offline')
+          persisted.push(params[1])
+          return [{ affectedRows: 1 }]
+        }
+        const result = rows.filter((row) => row.id > params[0])
+        if (holdPoll) {
+          captured = true
+          await new Promise((resolve) => { releasePoll = resolve })
+        }
+        return [result]
+      },
+    }),
+  })
+  try {
+    await store.syncNow()
+    await assert.rejects(store.persist({ command: 'old-write', resources: [{ name: 'materials' }] }), /offline/)
+    rows.push({ ...rows[0], id: 501 })
+    holdPoll = true
+    const oldPoll = store.syncNow()
+    await waitFor(() => captured)
+    const resume = await store.suspend()
+    rows = []
+    holdPoll = false
+    resume()
+    await store.syncNow()
+    releasePoll()
+    await oldPoll
+    rows.push({ id: 1, instance_id: 'other', command_name: 'new', resources_json: '[{"name":"quotes"}]' })
+    await store.syncNow()
+    await store.persist({ command: 'new-write', resources: [{ name: 'quotes' }] })
+    assert.deepEqual(received, ['new'])
+    assert.deepEqual(persisted, ['new-write'])
+  } finally {
+    releasePoll?.()
+    store.close()
+  }
+})

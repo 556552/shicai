@@ -243,12 +243,16 @@ export function useOfflineEditQueue({
   ) => {
     const requestId = browserMode ? createOfflineEditRequestId() : undefined
     const operationScope = offlineQueueScope()
+    let attempted = false
     const persistOfflineFallback = async () => {
       try {
         const persisted = await runScopedOfflineFallback(
           requestId,
           operationScope,
           () => Promise.resolve(queueFallback(requestId)),
+          undefined,
+          undefined,
+          attempted,
         )
         if (!persisted.current) await refresh()
         return persisted.current
@@ -264,6 +268,7 @@ export function useOfflineEditQueue({
     if (browserMode && !isOnline) return persistOfflineFallback()
     setBusy(true)
     try {
+      attempted = true
       await action(requestId)
       return true
     } catch (error) {
@@ -286,6 +291,7 @@ export function useOfflineEditQueue({
   ) => {
     const requestId = browserMode ? createOfflineEditRequestId() : undefined
     const operationScope = offlineQueueScope()
+    let attempted = false
     const persistOfflineFallback = async () => {
       try {
         const persisted = await runScopedOfflineFallback(
@@ -293,6 +299,8 @@ export function useOfflineEditQueue({
           operationScope,
           () => enqueueMutation(mutation, requestId, undefined, operationScope),
           applyOptimistic,
+          undefined,
+          attempted,
         )
         if (!persisted.current) await refresh()
         return persisted.current
@@ -308,6 +316,7 @@ export function useOfflineEditQueue({
     if (browserMode && !isOnline) return persistOfflineFallback()
     setBusy(true)
     try {
+      attempted = true
       await action(requestId)
       return true
     } catch (error) {
@@ -385,12 +394,13 @@ export function useOfflineEditQueue({
                 ? currentEntry.serverRevision
                 : currentEntry.expectedRevision)
           },
+          payloads[entry.id],
         )
         if (!claimedEntry) continue
         const expectedRevision = claimedEntry.expectedRevision
         try {
           const result = await dispatchOfflineMutationCommandBackend(claimedEntry.command, {
-            ...(payloads[claimedEntry.id] ?? claimedEntry.payload),
+            ...claimedEntry.payload,
             requestId: claimedEntry.id,
             ...(expectedRevision ? { expectedRevision } : {}),
           }, { signal: syncController.signal, offlineQueueScope: processingScope })

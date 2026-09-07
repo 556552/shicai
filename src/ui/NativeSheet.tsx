@@ -43,7 +43,7 @@ export function NativeSheet({
   useOverlayPresence(`sheet:${headingId}`, true)
   useDialogA11y({
     active: true,
-    activeKey: `sheet:${headingId}:${closing ? 'closing' : 'open'}`,
+    activeKey: `sheet:${headingId}`,
     constrainToRef: overlayRef,
     onEscape: onClose ? requestClose : undefined,
   })

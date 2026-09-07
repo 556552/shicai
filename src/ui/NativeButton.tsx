@@ -39,6 +39,8 @@ export const NativeButton = forwardRef<HTMLButtonElement, NativeButtonProps>(fun
 
   const handleClick = onClick
       ? (event: MouseEvent<HTMLButtonElement>) => {
+        // Safari 点击按钮默认不落焦点；打开弹窗前统一记录可返回的操作入口。
+        event.currentTarget.focus({ preventScroll: true })
         runUiAction(() => onClick(event))
       }
     : undefined

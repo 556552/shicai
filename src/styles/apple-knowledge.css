@@ -640,7 +640,7 @@
 }
 
 .knowledge-editor-form label > span i {
-  color: var(--apple-text-tertiary);
+  color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
   font-style: normal;
   font-weight: var(--apple-weight-regular);

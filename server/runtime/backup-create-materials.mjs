@@ -55,11 +55,11 @@ export async function loadBackupMaterialRows(conn, assetMode) {
   if (assetMode !== 'omit' && estimatedAssetBytes > assetByteLimit) {
     throw new Error(`图片数据超过 ${formatBytes(assetByteLimit)}，请分批导出素材或先清理不需要的图片`)
   }
-  const [categoryRows] = await conn.query('SELECT id, name, parent_id, sort_order FROM material_categories ORDER BY sort_order ASC, id ASC')
-  const [groupRows] = await conn.query('SELECT id, name, category_id, sort_order, display_config_json, field_schema_json FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC')
+  const [categoryRows] = await conn.query('SELECT id, name, parent_id, sort_order, created_at, updated_at FROM material_categories ORDER BY sort_order ASC, id ASC')
+  const [groupRows] = await conn.query('SELECT id, name, category_id, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC')
   const [itemRows] = await conn.query(
     `SELECT i.id, i.group_id, i.item_type, i.title, i.value, i.tags_json, i.enabled, i.weight, i.content_hash,
-       i.note, i.favorite, i.pinned, i.source_meta_json, i.custom_fields_json
+       i.note, i.favorite, i.pinned, i.source_meta_json, i.custom_fields_json, i.created_at, i.updated_at
      FROM material_items i
      INNER JOIN material_groups g ON g.id = i.group_id
      WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
@@ -109,6 +109,8 @@ export async function prepareBackupMaterials(conn, rows, { assetMode, settings, 
       ? null
       : categoryBackupIdById.get(Number(category.parent_id)) ?? null,
     sortOrder: Number(category.sort_order ?? 0),
+    createdAt: category.created_at,
+    updatedAt: category.updated_at,
   }))
   const groupBackupIdById = new Map(
     rows.groupRows.map((group) => [Number(group.id), `group-${group.id}`]),
@@ -124,6 +126,10 @@ export async function prepareBackupMaterials(conn, rows, { assetMode, settings, 
           ? null
           : categoryBackupIdById.get(Number(group.category_id)) ?? null,
         sortOrder: Number(group.sort_order ?? 0),
+        archived: Number(group.archived ?? 0) !== 0,
+        archivedAt: group.archived_at,
+        createdAt: group.created_at,
+        updatedAt: group.updated_at,
         displayConfig: normalizeGroupDisplayConfig(parseJsonObject(group.display_config_json)),
         fieldSchema: customFieldBackup.schemaForGroup(group.id),
         items: [],
@@ -238,6 +244,8 @@ export async function populateBackupMaterials(prepared, backupAsset) {
       enabled: Number(item.enabled) !== 0,
       weight: Number(item.weight ?? 1),
       contentHash: item.content_hash,
+      createdAt: item.created_at,
+      updatedAt: item.updated_at,
       note: item.note ?? null,
       favorite: Number(item.favorite ?? 0) !== 0,
       pinned: Number(item.pinned ?? 0) !== 0,

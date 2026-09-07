@@ -3,6 +3,9 @@ import { MAX_BACKUP_SOURCE_BYTES } from './config.mjs'
 
 export async function assertBackupSourceBudget(conn, assetMode) {
   const sources = [
+    `SELECT COUNT(*) * 1024 + COALESCE(SUM(OCTET_LENGTH(config_json)), 0) AS bytes FROM config_templates`,
+    `SELECT COUNT(*) * 1024 + COALESCE(SUM(OCTET_LENGTH(COALESCE(target_tags_json, ''))), 0) AS bytes FROM auto_tag_rules`,
+    `SELECT COUNT(*) * 1024 AS bytes FROM tags`,
     `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(COALESCE(title, '')) + OCTET_LENGTH(COALESCE(value, ''))
       + OCTET_LENGTH(COALESCE(tags_json, '')) + OCTET_LENGTH(COALESCE(note, ''))
       + OCTET_LENGTH(COALESCE(source_meta_json, '')) + OCTET_LENGTH(COALESCE(custom_fields_json, ''))), 0) AS bytes

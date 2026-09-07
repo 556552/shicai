@@ -15,7 +15,8 @@ export type MaterialCategoryOutlineEntry = {
 }
 
 export type MaterialCategoryOutlinePreference = {
-  collapsed: MaterialCategoryOutlineEntry[]
+  /** null 表示尚未设置；空数组表示用户已经展开全部分类。 */
+  collapsed: MaterialCategoryOutlineEntry[] | null
   sidebarWidth: number
 }
 
@@ -57,7 +58,7 @@ function normalizePreference(value: unknown): MaterialCategoryOutlinePreference 
     return [{ id: candidate.id, path: candidate.path.trim().slice(0, 4000) }]
   }).slice(0, 2000)
   return {
-    collapsed,
+    collapsed: Array.isArray(source.collapsed) ? collapsed : null,
     sidebarWidth: clampMaterialCategorySidebarWidth(Number(source.sidebarWidth)),
   }
 }
@@ -94,6 +95,9 @@ export function resolveCollapsedMaterialCategoryIds(
   categories: MaterialCategory[],
   categoryIndex = createMaterialCategoryIndex(categories),
 ) {
+  if (preference.collapsed === null) {
+    return new Set(categories.filter((category) => categoryIndex.hasChildren(category.id)).map((category) => category.id))
+  }
   const categoryIds = new Set(categories.map((category) => category.id))
   const idsByPath = new Map<string, number[]>()
   for (const category of categories) {

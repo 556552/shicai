@@ -2,6 +2,7 @@ import { lookup } from 'node:dns/promises'
 import { request as requestHttp } from 'node:http'
 import { request as requestHttps } from 'node:https'
 import net from 'node:net'
+import { addAbortSignal } from 'node:stream'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import {
   WEB_DOCUMENT_FETCH_TIMEOUT_MS,
@@ -18,24 +19,43 @@ export async function fetchWebDocument(sourceUrl, options = {}) {
   const maxBytes = positiveInteger(options.maxBytes, WEB_DOCUMENT_MAX_BYTES)
   const timeoutMs = positiveInteger(options.timeoutMs, WEB_DOCUMENT_FETCH_TIMEOUT_MS)
   const maxRedirects = positiveInteger(options.maxRedirects, WEB_DOCUMENT_MAX_REDIRECTS, true)
-  let currentUrl = requestedUrl
-
-  for (let redirectCount = 0; redirectCount <= maxRedirects; redirectCount += 1) {
-    const response = await requestWebDocument(currentUrl, { maxBytes, timeoutMs })
-    if (response.redirectUrl) {
-      if (redirectCount >= maxRedirects) throw webDocumentError('网页重定向次数过多', 502)
-      currentUrl = normalizeWebDocumentUrl(new URL(response.redirectUrl, currentUrl).href)
-      continue
+  const controller = new AbortController()
+  const timeoutError = webDocumentError('网页读取超时', 504)
+  let rejectTimeout
+  const deadline = new Promise((_, reject) => { rejectTimeout = reject })
+  // DNS、所有跳转和解压后的正文共享一个总时限，持续少量发包不能无限延长请求。
+  const timer = setTimeout(() => {
+    controller.abort(timeoutError)
+    rejectTimeout(timeoutError)
+  }, timeoutMs)
+  timer.unref?.()
+  const fetch = async () => {
+    let currentUrl = requestedUrl
+    for (let redirectCount = 0; redirectCount <= maxRedirects; redirectCount += 1) {
+      const response = await requestWebDocument(currentUrl, {
+        maxBytes, signal: controller.signal, lookupHost: options.lookupHost ?? lookup,
+        request: options.request,
+      })
+      if (response.redirectUrl) {
+        if (redirectCount >= maxRedirects) throw webDocumentError('网页重定向次数过多', 502)
+        currentUrl = normalizeWebDocumentUrl(new URL(response.redirectUrl, currentUrl).href)
+        continue
+      }
+      return {
+        url: requestedUrl.href, finalUrl: currentUrl.href,
+        contentType: response.contentType, html: response.text, fetchedAt: new Date().toISOString(),
+      }
     }
-    return {
-      url: requestedUrl.href,
-      finalUrl: currentUrl.href,
-      contentType: response.contentType,
-      html: response.text,
-      fetchedAt: new Date().toISOString(),
-    }
+    throw webDocumentError('网页重定向次数过多', 502)
   }
-  throw webDocumentError('网页重定向次数过多', 502)
+  try {
+    return await Promise.race([fetch(), deadline])
+  } catch (error) {
+    if (controller.signal.aborted) throw timeoutError
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export function normalizeWebDocumentUrl(value) {
@@ -99,9 +119,11 @@ export function isPrivateNetworkAddress(value) {
   return false
 }
 
-async function requestWebDocument(url, { maxBytes, timeoutMs }) {
-  const addresses = await publicHostAddresses(url.hostname)
-  const request = url.protocol === 'https:' ? requestHttps : requestHttp
+async function requestWebDocument(url, { maxBytes, signal, lookupHost, request: customRequest }) {
+  signal.throwIfAborted()
+  const addresses = await publicHostAddresses(url.hostname, lookupHost)
+  signal.throwIfAborted()
+  const request = customRequest ?? (url.protocol === 'https:' ? requestHttps : requestHttp)
   return new Promise((resolve, reject) => {
     const requestHandle = request(url, {
       headers: {
@@ -110,26 +132,26 @@ async function requestWebDocument(url, { maxBytes, timeoutMs }) {
         'user-agent': 'ShicaiDocumentReader/1.0',
       },
       lookup: pinnedLookup(addresses),
-      timeout: timeoutMs,
+      signal,
     }, async (response) => {
       try {
         const statusCode = Number(response.statusCode ?? 0)
         const redirectUrl = headerValue(response.headers.location)
         if (statusCode >= 300 && statusCode < 400 && redirectUrl) {
-          response.resume()
+          response.destroy()
           resolve({ redirectUrl })
           return
         }
         if (statusCode < 200 || statusCode >= 300) {
-          response.resume()
+          response.destroy()
           throw webDocumentError(`网页读取失败（HTTP ${statusCode || '未知'}）`, 502)
         }
         const contentType = headerValue(response.headers['content-type']).trim().toLowerCase()
         if (contentType && !WEB_CONTENT_TYPE_PATTERN.test(contentType)) {
-          response.resume()
+          response.destroy()
           throw webDocumentError(`网址返回的不是可阅读网页（${contentType.split(';')[0]}）`, 415)
         }
-        const stream = decodedResponseStream(response, headerValue(response.headers['content-encoding']))
+        const stream = addAbortSignal(signal, decodedResponseStream(response, headerValue(response.headers['content-encoding'])))
         const buffer = await readLimitedStream(stream, maxBytes)
         resolve({
           redirectUrl: '',
@@ -137,16 +159,17 @@ async function requestWebDocument(url, { maxBytes, timeoutMs }) {
           text: decodeWebText(buffer, contentType),
         })
       } catch (error) {
+        response.destroy()
+        requestHandle.destroy()
         reject(error)
       }
     })
-    requestHandle.once('timeout', () => requestHandle.destroy(webDocumentError('网页读取超时', 504)))
     requestHandle.once('error', reject)
     requestHandle.end()
   })
 }
 
-async function publicHostAddresses(hostname) {
+async function publicHostAddresses(hostname, lookupHost) {
   const normalized = `${hostname ?? ''}`.trim().toLowerCase().replace(/\.$/, '')
   if (!normalized || BLOCKED_HOST_NAMES.has(normalized) || normalized.endsWith('.localhost')) {
     throw webDocumentError('不能读取本机或内网网页')
@@ -154,7 +177,7 @@ async function publicHostAddresses(hostname) {
   const literalVersion = net.isIP(normalized)
   const addresses = literalVersion
     ? [{ address: normalized, family: literalVersion }]
-    : await lookup(normalized, { all: true, verbatim: true })
+    : await lookupHost(normalized, { all: true, verbatim: true })
   const unique = [...new Map(addresses.map((entry) => [`${entry.family}:${entry.address}`, entry])).values()]
   if (!unique.length || unique.some((entry) => isPrivateNetworkAddress(entry.address))) {
     throw webDocumentError('不能读取本机或内网网页')
@@ -176,10 +199,13 @@ function pinnedLookup(addresses) {
 
 function decodedResponseStream(response, encoding) {
   const normalized = `${encoding ?? ''}`.trim().toLowerCase()
-  if (normalized === 'gzip' || normalized === 'x-gzip') return response.pipe(createGunzip())
-  if (normalized === 'deflate') return response.pipe(createInflate())
-  if (normalized === 'br') return response.pipe(createBrotliDecompress())
-  return response
+  const decoder = normalized === 'gzip' || normalized === 'x-gzip' ? createGunzip()
+    : normalized === 'deflate' ? createInflate()
+      : normalized === 'br' ? createBrotliDecompress() : null
+  if (!decoder) return response
+  // pipe 不会自动传递源流错误，断线时也必须结束解压和正文读取。
+  response.once('error', (error) => decoder.destroy(error))
+  return response.pipe(decoder)
 }
 
 async function readLimitedStream(stream, maxBytes) {

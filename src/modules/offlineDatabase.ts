@@ -264,10 +264,18 @@ export function prepareOfflineQueueRecordForSync<T extends {
   id: string
   scope?: string
   compactKey?: string | null
+  attemptCount?: number
+  status?: string
+  expectedRevision?: unknown
+  payload?: unknown
 }>(record: T, update: (current: T) => T): T {
   const updated = update(record)
   return {
     ...updated,
+    // 响应未知时重放完全相同的请求；只有明确的 revision 冲突允许用户重新合并。
+    ...((record.attemptCount ?? 0) > 0 && record.status !== 'conflict'
+      ? { expectedRevision: record.expectedRevision, payload: record.payload }
+      : {}),
     id: record.id,
     scope: record.scope,
     // 中文注释：发送中的记录不再参与合并；后续编辑必须保留自己的 requestId。
@@ -325,6 +333,7 @@ export async function updateOfflineQueueEntityRevision<T extends {
   id: string
   entityKey?: string | null
   scope?: string
+  attemptCount?: number
 }>(
   entityKey: string,
   revision: number,
@@ -336,7 +345,7 @@ export async function updateOfflineQueueEntityRevision<T extends {
   const store = transaction.objectStore(QUEUE_STORE)
   const records = await requestResult<T[]>(store.index('entityKey').getAll(entityKey))
   records
-    .filter((record) => record.entityKey === entityKey && (!scope || record.scope === scope))
+    .filter((record) => record.entityKey === entityKey && (!scope || record.scope === scope) && !record.attemptCount)
     .forEach((record) => store.put({ ...record, expectedRevision: revision }))
   await transactionDone(transaction)
 }

@@ -401,49 +401,63 @@ export async function withAutomationHeartbeat(job, task, options = {}) {
   const withConnection = options.withConfiguredConn ?? withConfiguredConn
   const heartbeatMs = Math.max(1, Number(options.heartbeatMs) || AUTOMATION_HEARTBEAT_MS)
   const workerId = `${job.workerId ?? AUTOMATION_WORKER_ID}`
-  let heartbeatRunning = false
+  let pendingBeat = null
   let stopped = false
-  let warningShown = false
-  const beat = async () => {
-    if (heartbeatRunning || stopped) return
-    heartbeatRunning = true
-    try {
-      const renewed = await withConnection(async (conn) => {
-        const [result] = await conn.execute(
-          `UPDATE automation_tasks
-           SET locked_at = CURRENT_TIMESTAMP
-           WHERE kind = ? AND last_status = 'running' AND locked_by = ?`,
-          [job.kind, workerId],
-        )
-        if (Number(result.affectedRows ?? 0) > 0) return true
-        const [rows] = await conn.execute(
-          "SELECT kind FROM automation_tasks WHERE kind = ? AND last_status = 'running' AND locked_by = ? LIMIT 1",
-          [job.kind, workerId],
-        )
-        return rows.length > 0
-      })
-      if (!renewed && !warningShown) {
-        warningShown = true
-        console.warn(`[automation] 任务 ${job.kind} 的执行租约已变化`)
-      }
-    } catch (error) {
-      if (!warningShown) {
-        warningShown = true
-        console.warn(`[automation] 任务 ${job.kind} 心跳更新失败：${errorMessage(error)}`)
-      }
-    } finally {
-      heartbeatRunning = false
+  const controller = new AbortController()
+  const check = async () => {
+    controller.signal.throwIfAborted()
+    if (stopped) return
+    if (!pendingBeat) {
+      pendingBeat = (async () => {
+        try {
+          const renewed = await withConnection(async (conn) => {
+            const [result] = await conn.execute(
+              `UPDATE automation_tasks
+               SET locked_at = CURRENT_TIMESTAMP
+               WHERE kind = ? AND last_status = 'running' AND locked_by = ?`,
+              [job.kind, workerId],
+            )
+            if (Number(result.affectedRows ?? 0) > 0) return true
+            const [rows] = await conn.execute(
+              "SELECT kind FROM automation_tasks WHERE kind = ? AND last_status = 'running' AND locked_by = ? LIMIT 1",
+              [job.kind, workerId],
+            )
+            return rows.length > 0
+          })
+          if (!renewed) throw new Error(`任务 ${job.kind} 的执行租约已变化`)
+        } catch (error) {
+          // 无法确认租约时立即停止后续副作用，交给持有租约的实例处理。
+          controller.abort(Object.assign(new Error(`任务 ${job.kind} 无法继续确认执行租约：${errorMessage(error)}`, { cause: error }), { code: 'AUTOMATION_LEASE_LOST' }))
+        }
+      })().finally(() => { pendingBeat = null })
     }
+    await pendingBeat
+    controller.signal.throwIfAborted()
   }
-  await beat()
-  const timer = setInterval(() => void beat(), heartbeatMs)
+  await check()
+  const timer = setInterval(() => { void check().catch(() => undefined) }, heartbeatMs)
   timer.unref?.()
   try {
-    return await task()
+    const result = await task({ signal: controller.signal, check })
+    controller.signal.throwIfAborted()
+    return result
   } finally {
     stopped = true
     clearInterval(timer)
+    await pendingBeat
   }
+}
+
+// 每个命令或服务阶段开始前核对租约；已开始的阶段结束后也不得继续执行后续写入。
+function guardAutomationServices(services, lease) {
+  return Object.fromEntries(Object.entries(services).map(([key, value]) => [key,
+    typeof value !== 'function' ? value : async (...args) => {
+      await lease.check()
+      const result = await value(...args)
+      lease.signal.throwIfAborted()
+      return result
+    },
+  ]))
 }
 
 async function queueCompletedImportEvent() {
@@ -658,7 +672,8 @@ async function finishAutomationTask(job, result, failure) {
         const retryCount = Number(task.retry_count ?? 0) + 1
         const stillEnabled = Boolean(task.enabled)
         const manualDisabledTask = job.triggerSource === 'manual' && !job.enabledAtClaim
-        const retryable = retryCount <= Number(task.max_retries ?? 0) && (stillEnabled || manualDisabledTask)
+        // 租约丢失时旧执行结果可能未知，不能用立即重试重复其副作用。
+        const retryable = failure.code !== 'AUTOMATION_LEASE_LOST' && retryCount <= Number(task.max_retries ?? 0) && (stillEnabled || manualDisabledTask)
         if (retryable) {
           const retrySeconds = Math.max(1, Math.ceil(automationRetryDelayMs(retryCount) / 1000))
           await conn.execute(
@@ -1134,7 +1149,9 @@ export async function runAutomationSchedulerOnce(commands, services) {
     const job = await claimAutomationTask()
     if (!job) return false
     try {
-      const result = await withAutomationHeartbeat(job, () => executeAutomationTask(job, commands, services), services)
+      const result = await withAutomationHeartbeat(job, (lease) => executeAutomationTask(
+        job, guardAutomationServices(commands, lease), guardAutomationServices(services, lease),
+      ), services)
       await finishAutomationTask(job, result, null)
     } catch (error) {
       await finishAutomationTask(job, null, error)

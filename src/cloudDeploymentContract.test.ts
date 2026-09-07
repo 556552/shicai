@@ -88,7 +88,7 @@ describe('cloud deployment contract', () => {
     expect(verifyBackupScript).toContain('备份缺少 SHA256 校验文件')
     expect(verifyBackupScript).toContain('ALLOW_UNVERIFIED_BACKUP=1')
     expect(verifyBackupScript).toContain('inspect-cloud-backup.mjs')
-    expect(verifyBackupScript.indexOf('actual_sha256=')).toBeLessThan(verifyBackupScript.indexOf('inspect-cloud-backup.mjs'))
+    expect(verifyBackupScript.indexOf('actual_sha256=')).toBeLessThan(verifyBackupScript.indexOf('\nrun_backup_inspector >'))
     expect(verifyBackupScript).not.toContain('tar -xzf')
     expect(verifyBackupScript).not.toContain('sha256sum -c')
   })

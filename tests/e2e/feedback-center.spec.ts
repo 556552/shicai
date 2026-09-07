@@ -44,7 +44,7 @@ test('feedback archive choices, UTF-8 password and cross-tab clearing work witho
     mimeType: 'application/json',
     name: 'feedback.json',
   })
-  const importChoice = page.getByRole('dialog', { name: '选择反馈归档导入方式' })
+  const importChoice = page.getByRole('dialog', { name: '如何导入这份反馈归档？' })
   await expect(importChoice).toBeVisible()
   await importChoice.getByRole('button', { name: '安全合并' }).click()
   await expect(feedback.getByText(/归档合并完成：新增 1 条，当前 2 条有效记录/)).toBeVisible()
@@ -117,7 +117,7 @@ test('first-run workflow prompt waits for the deep-linked feedback center to clo
   const workflowStateLoaded = page.waitForResponse((response) => response.url().endsWith('/api/load_workflow_launcher_state'))
   await page.goto('/?feedback=1')
   const feedback = page.getByRole('dialog', { name: '反馈训练' })
-  const workflow = page.getByRole('dialog', { name: '开始工作流' })
+  const workflow = page.locator('.workflow-launcher-dialog')
   await expect(feedback).toBeVisible({ timeout: 15_000 })
   await workflowStateLoaded
   await page.waitForTimeout(100)

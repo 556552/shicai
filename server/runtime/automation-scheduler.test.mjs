@@ -158,3 +158,22 @@ test('automation command schemas reject unsupported kinds and normalize patches'
     },
   )
 })
+
+
+test('automation refuses work after ownership is lost, including between task stages', async () => {
+  let owned = false
+  let effects = 0
+  const options = { heartbeatMs: 5, withConfiguredConn: (fn) => fn({
+    execute: async (sql) => /SELECT/.test(sql) ? [[]] : [{ affectedRows: owned ? 1 : 0 }],
+  }) }
+  await assert.rejects(withAutomationHeartbeat({ kind: 'generate' }, async () => { effects += 1 }, options), /租约已变化/)
+  assert.equal(effects, 0)
+  owned = true
+  await assert.rejects(withAutomationHeartbeat({ kind: 'generate' }, async (lease) => {
+    effects += 1
+    owned = false
+    await lease.check()
+    effects += 1
+  }, options), /租约已变化/)
+  assert.equal(effects, 1)
+})

@@ -658,7 +658,7 @@ test('material detail shows the complete outline and jumps within the existing s
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(outline).toBeHidden()
   await dialog.getByRole('button', { name: '目录 4' }).click()
-  const sheet = page.getByRole('dialog', { name: '正文目录' })
+  const sheet = page.getByRole('dialog', { name: /^目录 · \d+ 项$/ })
   await expect(sheet).toBeVisible()
   await sheet.getByRole('button', { name: '二、保障措施' }).click()
   await expect(sheet).toBeHidden()
@@ -737,7 +737,7 @@ test('material detail splits major headings and generates selected sections inli
 
   const results = panel.getByRole('region', { name: '正文随机结果' })
   await expect(results).toBeVisible()
-  await expect(results.locator('.media-result-card')).toHaveCount(2)
+  await expect(results.locator('.text-result-preview article')).toHaveCount(2)
   await expect(results).toContainText('2 条')
   await expect.poll(api.historyRequestCount).toBe(1)
   expect(api.lastHistoryRequest()).toMatchObject({

@@ -3315,7 +3315,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-summary small {
   min-width: 0;
   overflow: hidden;
-  color: var(--apple-text-tertiary);
+  color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-medium);
   text-overflow: ellipsis;

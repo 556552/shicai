@@ -1,3 +1,4 @@
+import { restoreBackupMaterialTimestamps } from './backup-material-timestamps.mjs'
 import { errorMessage } from '../utils/errors.mjs'
 import { saveSettingsToDb } from '../db/settings.mjs'
 import { resetMaterialRelationBackupData } from './material-relation-backup.mjs'
@@ -24,7 +25,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
   const collectionFields = [
     'actionCounters', 'backgroundAssets', 'categories', 'feedbackEvents', 'groups', 'history', 'learningAttempts',
     'learningSessions', 'memoryCards', 'memoryPlans', 'memoryReviewLogs', 'memoryReviews', 'presets',
-    'quoteGroups', 'smartViews', 'timerSessions',
+    'quoteGroups', 'smartViews', 'timerSessions', 'configTemplates', 'autoTagRules', 'tags',
   ]
   for (const field of collectionFields) {
     if (backup[field] !== undefined && !Array.isArray(backup[field])) {
@@ -66,6 +67,10 @@ export async function restoreBackupData(conn, backup, options = {}) {
   await conn.beginTransaction()
   try {
     await conn.query('DELETE FROM item_tags')
+    // 完整恢复不得混入目标库的旧模板、规则或标签样式；旧版备份缺失字段时恢复为空。
+    await conn.query('DELETE FROM tags')
+    await conn.query('DELETE FROM config_templates')
+    await conn.query('DELETE FROM auto_tag_rules')
     await resetMaterialRelationBackupData(conn)
     await conn.query('DELETE FROM generation_history')
     await conn.query('DELETE FROM material_items')
@@ -110,6 +115,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
     await restoreBackupLocalAutomation(conn, backup)
 
     await rebuildTagIndex(conn)
+    await restoreBackupMaterialTimestamps(conn, backup, { categoryKeyToId, groupNameToId, itemKeyToId })
     await options.afterRestore?.({ backup, defaultGroupId: restoredSettings.defaultGroupId })
     await conn.commit()
     committed = true

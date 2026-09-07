@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useStableEvent } from './useAppEnvironment'
 import { focusableElements } from './appSupport'
 
 export const DEFAULT_DIALOG_ROOT_SELECTORS = [
@@ -44,7 +45,13 @@ export function useDialogA11y({
   skipManagedNative = false,
   constrainToRef,
 }: DialogA11yOptions) {
+  const restoreTargets = useRef(new WeakMap<HTMLElement, HTMLElement | null>())
   const selectorsKey = rootSelectors.join(',')
+  const handleEscape = useStableEvent((root: HTMLElement) => onEscape?.(root))
+  const resolveFocus = useStableEvent((root: HTMLElement, previous: HTMLElement | null) => resolveRestoreFocusTarget?.(root, previous))
+  // 原生弹窗在子控件 autoFocus 提交前记录入口，重渲染和退场动画都保留这个入口。
+  const [opener] = useState(() => constrainToRef && typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+    ? document.activeElement : null)
 
   useEffect(() => {
     if (!active) return
@@ -54,19 +61,21 @@ export function useDialogA11y({
     if (constrainToRef && root !== constrainToRef.current) return
 
     const restoreSiblings = isolateDialogBackground(root)
-    const previousOverflow = document.body.style.overflow
+    const restoreScroll = lockDialogScroll()
     const previousTabIndex = root.getAttribute('tabindex')
     const hadTabIndex = root.hasAttribute('tabindex')
-    const previousActive = document.activeElement instanceof HTMLElement && !root.contains(document.activeElement)
-      ? document.activeElement
-      : null
+    // 同一弹层内容刷新时保留入口，嵌套层各自记录，避免刷新后把入口改成 null。
+    if (!restoreTargets.current.has(root)) {
+      restoreTargets.current.set(root, opener && !root.contains(opener) ? opener
+        : document.activeElement instanceof HTMLElement && !root.contains(document.activeElement) ? document.activeElement : null)
+    }
+    const previousActive = restoreTargets.current.get(root) ?? null
 
     root.setAttribute('tabindex', previousTabIndex ?? '-1')
-    document.body.style.overflow = 'hidden'
 
-    window.setTimeout(() => {
-      if (!document.contains(root)) return
-      if (document.querySelector('.native-context-menu')) return
+    const focusTimer = window.setTimeout(() => {
+      if (!document.contains(root) || findTopDialogRoot(rootSelectors) !== root) return
+      if (document.querySelector('.native-context-menu:not(.closing)')) return
       // 中文注释：焦点已在弹层内（嵌套弹层关闭回落、内容重挂载）时不抢占，避免把用户拽回首个控件。
       if (root.contains(document.activeElement)) return
       const focusables = focusableElements(root)
@@ -79,13 +88,13 @@ export function useDialogA11y({
       // 中文注释：局部全屏等嵌套弹层出现后，宿主弹层不再处理 Escape 与 Tab。
       if (findTopDialogRoot(rootSelectors, skipManagedNative) !== root) return
       // A nested menu is a temporary focus scope and handles Escape/Tab itself.
-      if (document.querySelector('.native-context-menu')) return
+      if (document.querySelector('.native-context-menu:not(.closing)')) return
 
       if (event.key === 'Escape' && !event.isComposing) {
         if (root.dataset.dialogBusy === 'true') return
         event.preventDefault()
         event.stopPropagation()
-        onEscape?.(root)
+        handleEscape(root)
         return
       }
 
@@ -115,24 +124,21 @@ export function useDialogA11y({
 
     return () => {
       document.removeEventListener('keydown', handleDialogKeyDown, true)
-      document.body.style.overflow = previousOverflow
+      window.clearTimeout(focusTimer)
+      restoreScroll()
       if (hadTabIndex) root.setAttribute('tabindex', previousTabIndex ?? '')
       else root.removeAttribute('tabindex')
       restoreSiblings()
-      const customRestoreFocusTarget = resolveRestoreFocusTarget?.(root, previousActive)
-      if (customRestoreFocusTarget === undefined) {
-        if (canRestoreFocus(previousActive)) previousActive.focus({ preventScroll: true })
-        return
-      }
       window.requestAnimationFrame(() => {
-        const restoreFocusTarget = resolveRestoreFocusTarget?.(root, previousActive) ?? customRestoreFocusTarget
-        // 中文注释：仍有弹层在栈顶时，只要恢复目标就在该弹层内（宿主弹层里的触发按钮）就照常回落。
-        const topRoot = findTopDialogRoot(rootSelectors, skipManagedNative)
-        if ((topRoot && !topRoot.contains(restoreFocusTarget)) || !canRestoreFocus(restoreFocusTarget)) return
-        restoreFocusTarget.focus({ preventScroll: true })
+        const restoreFocusTarget = resolveFocus(root, previousActive)
+        const target = restoreFocusTarget === undefined ? previousActive : restoreFocusTarget
+        // 仅向当前弹层或已恢复的工作区还焦点，避免嵌套弹层切换时抢焦点。
+        const topRoot = findTopDialogRoot(rootSelectors)
+        if (!canRestoreFocus(target) || (topRoot && !topRoot.contains(target))) return
+        target.focus({ preventScroll: true })
       })
     }
-  }, [active, activeKey, constrainToRef, onEscape, resolveRestoreFocusTarget, rootSelectors, selectorsKey, skipManagedNative])
+  }, [active, activeKey, constrainToRef, handleEscape, opener, resolveFocus, rootSelectors, selectorsKey, skipManagedNative])
 }
 
 /**
@@ -170,14 +176,16 @@ function findTopDialogRoot(rootSelectors: string[], skipManagedNative = false) {
   const roots = rootSelectors.flatMap((selector) =>
     Array.from(document.querySelectorAll<HTMLElement>(selector)),
   ).filter((element, index, list) => list.indexOf(element) === index)
-    .filter((element) => !skipManagedNative || !isManagedNativeRoot(element))
-  return roots.map((element) => ({
+    .filter((element) => !element.classList.contains('native-dialog') || !element.parentElement?.closest('[data-managed-native="true"]'))
+  const top = roots.map((element) => ({
     element,
     zIndex: Number(window.getComputedStyle(element).zIndex) || 0,
   })).sort((left, right) => {
     if (left.zIndex !== right.zIndex) return left.zIndex - right.zIndex
     return left.element.compareDocumentPosition(right.element) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1
   }).at(-1)?.element ?? null
+  // 全局控制器遇到自管弹窗应让出整层，不能退回父层并把新弹窗设为 inert。
+  return top && skipManagedNative && isManagedNativeRoot(top) ? null : top
 }
 
 function isolateDialogBackground(root: HTMLElement) {
@@ -197,23 +205,38 @@ function isolateDialogBackground(root: HTMLElement) {
   const siblings = Array.from(parent.children).filter(
     (element): element is HTMLElement => element instanceof HTMLElement && element !== root,
   )
-  const records = siblings.map((element) => ({
-    ariaHidden: element.getAttribute('aria-hidden'),
-    element,
-    hadAriaHidden: element.hasAttribute('aria-hidden'),
-    hadInert: element.hasAttribute('inert'),
-  }))
-
-  for (const { element } of records) {
+  for (const element of siblings) {
+    const existing = isolatedElements.get(element)
+    if (existing) existing.count += 1
+    else isolatedElements.set(element, {
+      count: 1,
+      ariaHidden: element.getAttribute('aria-hidden'),
+      hadInert: element.hasAttribute('inert'),
+    })
     element.setAttribute('aria-hidden', 'true')
     element.setAttribute('inert', '')
   }
 
   return () => {
-    for (const record of records) {
-      if (record.hadAriaHidden) record.element.setAttribute('aria-hidden', record.ariaHidden ?? '')
-      else record.element.removeAttribute('aria-hidden')
-      if (!record.hadInert) record.element.removeAttribute('inert')
+    for (const element of siblings) {
+      const record = isolatedElements.get(element)
+      if (!record || --record.count > 0) continue
+      if (record.ariaHidden !== null) element.setAttribute('aria-hidden', record.ariaHidden)
+      else element.removeAttribute('aria-hidden')
+      if (!record.hadInert) element.removeAttribute('inert')
+      isolatedElements.delete(element)
     }
+  }
+}
+
+// 嵌套弹窗共享背景隔离和滚动锁；最后一层释放时才恢复原始属性。
+const isolatedElements = new WeakMap<HTMLElement, { count: number; ariaHidden: string | null; hadInert: boolean }>()
+let scrollLocks = 0
+let originalOverflow = ''
+function lockDialogScroll() {
+  if (scrollLocks++ === 0) originalOverflow = document.body.style.overflow
+  document.body.style.overflow = 'hidden'
+  return () => {
+    if (--scrollLocks === 0) document.body.style.overflow = originalOverflow
   }
 }

@@ -143,6 +143,42 @@ final class BackendClientTests: XCTestCase {
         XCTAssertEqual(result["status"]?["message"]?.stringValue, "new-token")
     }
 
+    func testLateUnauthorizedMutationCannotReplayOnNewEndpoint() async throws {
+        let mutationStarted = expectation(description: "旧端点修改已发出")
+        let mutationGate = DispatchSemaphore(value: 0)
+        defer { mutationGate.signal() }
+        let lock = NSLock()
+        var mutationHosts: [String] = []
+        BackendURLProtocol.handler = { request in
+            if request.url?.lastPathComponent == "verify_access" {
+                return .json(200, ["token": "token-\(request.url?.host ?? "")"])
+            }
+            lock.lock()
+            mutationHosts.append(request.url?.host ?? "")
+            lock.unlock()
+            if request.url?.host == "native.example.com" {
+                mutationStarted.fulfill()
+                _ = mutationGate.wait(timeout: .now() + 2)
+                return .json(401, ["error": "旧会话已过期"])
+            }
+            return .json(200, [:])
+        }
+        let client = makeClient()
+        try await client.authenticate(password: "old-password")
+        let mutation = Task { try await client.call(.update_item, payload: .object(["id": .number(1)])) }
+        await fulfillment(of: [mutationStarted], timeout: 1)
+        await client.configure(BackendEndpoint(baseURL: URL(string: "https://new.example.com")!))
+        try await client.authenticate(password: "new-password")
+        mutationGate.signal()
+        do {
+            _ = try await mutation.value
+            XCTFail("旧请求不能在切换端点后重放")
+        } catch is CancellationError {
+            // Expected: the request remains bound to its original configuration.
+        }
+        XCTAssertEqual(mutationHosts, ["native.example.com"])
+    }
+
     func testAuthenticatedResourceRejectsCrossOriginURLBeforeSendingToken() async throws {
         let lock = NSLock()
         var resourceRequestCount = 0

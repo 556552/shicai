@@ -147,7 +147,13 @@ function withChangeNotifications(commandTable, changeEvents) {
     async (payload, req) => {
       const startedAt = Date.now()
       try {
-        const result = await handler(payload, req)
+        const resumeSharedEvents = name === 'initialize_database' ? await sharedChangeEvents?.suspend() : null
+        let result
+        try {
+          result = await handler(payload, req)
+        } finally {
+          resumeSharedEvents?.()
+        }
         if (shouldInvalidateMemoryDataCache(name, result)) invalidateMemoryDataCache()
         // 中文注释：后台导入按批次提交，但资源只在整个队列轮次结束后广播一次，避免客户端重复重载同一份首屏数据。
         const queueImportCommit = name === 'commit_import_session' && Boolean(payload?._queueWorkerId)

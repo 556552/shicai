@@ -210,13 +210,20 @@ async function openGenerator(page: Page) {
     await page.locator('.mobile-nav').getByRole('button', { name: '生成' }).click()
   }
   const inspector = page.locator('.module-inspector-generator')
-  if (!(await inspector.isVisible())) await page.getByRole('button', { name: '打开检查器', exact: true }).click()
+  if (!(await inspector.isVisible())) {
+    const trigger = page.getByRole('button', { name: '打开检查器', exact: true })
+    if (await trigger.isVisible()) await trigger.click()
+    else {
+      await page.getByRole('button', { name: '更多操作', exact: true }).click()
+      await page.locator('.topbar-more-menu').getByRole('button', { name: '检查器', exact: true }).click()
+    }
+  }
   await expect(page.locator('.module-inspector-generator')).toBeVisible()
 }
 
 async function configureDeterministicGeneration(page: Page) {
   const generatorInspector = page.locator('.module-inspector-generator')
-  await generatorInspector.getByTestId('generation-count').fill('1000')
+  await page.getByTestId('generation-count').fill('1000')
   await generatorInspector.getByTestId('generation-advanced-toggle').click()
   await generatorInspector.getByTestId('generation-fixed-seed').fill('visual-regression')
   await generatorInspector.getByRole('button', { name: '关闭检查器', exact: true }).click()
@@ -341,7 +348,7 @@ test('cancelling during history save keeps results and stops downstream requests
   })
 
   const inspector = page.locator('.module-inspector-generator')
-  await inspector.getByTestId('generation-count').fill('12')
+  await page.getByTestId('generation-count').fill('12')
   await inspector.getByRole('button', { name: '关闭检查器', exact: true }).click()
   await submitGeneration(page)
   await saveStarted
