@@ -321,5 +321,6 @@ export async function createBackupHistoryQuoteMemory(historyRows, quoteMemoryRow
     memoryPlans,
     memoryReviews,
     memoryReviewLogs,
+    cardIdToBackupId,
   }
 }

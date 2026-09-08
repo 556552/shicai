@@ -26,6 +26,24 @@ export const MAX_RICH_HTML_BYTES = Math.max(
   Number(import.meta.env.VITE_RICH_PASTE_MAX_HTML_BYTES) || DEFAULT_MAX_RICH_HTML_BYTES,
 )
 
+export function clipboardTextExceedsBudget(value: string, maxBytes = MAX_RICH_HTML_BYTES) {
+  const limit = Math.max(0, maxBytes)
+  if (!value || !limit) return false
+  // 长度已超过字节上限时 UTF-8 必然超限，避免先为超大字符串分配 Blob。
+  if (value.length > limit) return true
+  return new Blob([value]).size > limit
+}
+
+function oversizedPlaintextResult(): RichClipboardResult {
+  return {
+    text: '',
+    usedHtml: false,
+    structured: false,
+    mathCount: 0,
+    htmlTooLarge: true,
+  }
+}
+
 const HTML_YIELD_CHARS = 32 * 1024
 
 export function truncateUtf8ToBytes(value: string, maxBytes: number) {
@@ -49,6 +67,8 @@ export async function richClipboardResultAsync(
 ): Promise<RichClipboardResult> {
   const plainText = clipboardData?.getData('text/plain') ?? ''
   const html = clipboardData?.getData('text/html') ?? ''
+  // 纯文本按 8MiB 量级拦截，不跟测试里刻意压低的 HTML 上限绑死。
+  if (clipboardTextExceedsBudget(plainText)) return oversizedPlaintextResult()
   if (!html.trim()) {
     const text = finalizePastedMarkdown(plainText)
     return {
@@ -58,7 +78,7 @@ export async function richClipboardResultAsync(
       mathCount: countMathSpans(text),
     }
   }
-  if (new Blob([html]).size > Math.max(0, maxHtmlBytes)) {
+  if (clipboardTextExceedsBudget(html, maxHtmlBytes)) {
     if (maxHtmlBytes >= 64 * 1024) {
       try {
         const conversion = await htmlToMarkdownAsync(truncateUtf8ToBytes(html, maxHtmlBytes))
@@ -104,6 +124,8 @@ export function richClipboardResult(
 ): RichClipboardResult {
   const plainText = clipboardData?.getData('text/plain') ?? ''
   const html = clipboardData?.getData('text/html') ?? ''
+  // 纯文本按 8MiB 量级拦截，不跟测试里刻意压低的 HTML 上限绑死。
+  if (clipboardTextExceedsBudget(plainText)) return oversizedPlaintextResult()
   if (!html.trim()) {
     const text = finalizePastedMarkdown(plainText)
     return {
@@ -113,7 +135,7 @@ export function richClipboardResult(
       mathCount: countMathSpans(text),
     }
   }
-  if (new Blob([html]).size > Math.max(0, maxHtmlBytes)) {
+  if (clipboardTextExceedsBudget(html, maxHtmlBytes)) {
     // 过小的上限（测试/极端配置）截取后 DOM 会“补全”残缺标签，反而丢掉更干净的纯文本。
     if (maxHtmlBytes >= 64 * 1024) {
       try {

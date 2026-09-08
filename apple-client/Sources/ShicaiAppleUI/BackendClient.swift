@@ -61,6 +61,7 @@ public actor BackendClient {
     private var endpoint: BackendEndpoint?
     private var accessPassword = ""
     private var configurationRevision: UInt64 = 0
+    private var authenticationTask: (revision: UInt64, task: Task<Void, Error>)?
     private let session: URLSession
     private let resourceRequestGate: ResourceRequestGate
     private let encoder = JSONEncoder()
@@ -245,7 +246,7 @@ public actor BackendClient {
             let responseID = http.value(forHTTPHeaderField: "x-request-id") ?? decoded?["requestId"]?.stringValue ?? requestID
             throw BackendClientError.rejected(status: http.statusCode, message: message, requestID: responseID)
         }
-        return decoded ?? .null
+        return try decodeSuccessJSON(decoded)
     }
 
     private func restoreBackupArchive(_ data: Data, endpoint: BackendEndpoint) async throws -> JSONValue {
@@ -284,7 +285,7 @@ public actor BackendClient {
             let responseID = http.value(forHTTPHeaderField: "x-request-id") ?? decoded?["requestId"]?.stringValue ?? requestID
             throw BackendClientError.rejected(status: http.statusCode, message: message, requestID: responseID)
         }
-        return decoded ?? .null
+        return try decodeSuccessJSON(decoded)
     }
 
     /// A 401 is rejected before command execution, so one credential refresh and replay cannot duplicate a mutation.
@@ -312,13 +313,32 @@ public actor BackendClient {
             }
             guard !accessPassword.isEmpty else { throw error }
             let password = accessPassword
-            try await authenticate(password: password)
+            try await sharedAuthenticate(password: password, revision: revision)
             guard configurationRevision == revision,
                   let refreshedEndpoint = self.endpoint,
                   refreshedEndpoint.baseURL == endpoint.baseURL else { throw CancellationError() }
             let result = try await operation(refreshedEndpoint)
             guard configurationRevision == revision else { throw CancellationError() }
             return result
+        }
+    }
+
+    /// 同一 configurationRevision 上的并发 401 共用一次刷新，避免每人各打一次 authenticate。
+    private func sharedAuthenticate(password: String, revision: UInt64) async throws {
+        if let current = authenticationTask, current.revision == revision {
+            try await current.task.value
+            return
+        }
+        let task = Task {
+            try await self.authenticate(password: password)
+        }
+        authenticationTask = (revision, task)
+        do {
+            try await task.value
+            if authenticationTask?.revision == revision { authenticationTask = nil }
+        } catch {
+            if authenticationTask?.revision == revision { authenticationTask = nil }
+            throw error
         }
     }
 
@@ -345,7 +365,12 @@ public actor BackendClient {
             let responseID = http.value(forHTTPHeaderField: "x-request-id") ?? decoded?["requestId"]?.stringValue ?? requestID
             throw BackendClientError.rejected(status: http.statusCode, message: message, requestID: responseID)
         }
-        return decoded ?? .null
+        return try decodeSuccessJSON(decoded)
+    }
+
+    private func decodeSuccessJSON(_ decoded: JSONValue?) throws -> JSONValue {
+        guard let decoded else { throw BackendClientError.invalidResponse }
+        return decoded
     }
 }
 

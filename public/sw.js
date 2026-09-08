@@ -40,17 +40,15 @@ const API_SNAPSHOT_COMMANDS = new Set([
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(SHELL_CACHE_NAME)
-      .then((cache) =>
-        Promise.all(
-          [INDEX_CACHE_PATH, ...CORE_ASSETS].map((asset) =>
-            cache.add(asset).catch(() => undefined),
-          ),
-        ),
-      ),
+    caches.open(SHELL_CACHE_NAME).then(async (cache) => {
+      // 离线壳入口必须成功；图标等可选资源失败不能挡住安装。
+      await cache.add(INDEX_CACHE_PATH)
+      await Promise.all(
+        CORE_ASSETS.map((asset) => cache.add(asset).catch(() => undefined)),
+      )
+      await self.skipWaiting()
+    }),
   )
-  self.skipWaiting()
 })
 
 self.addEventListener('activate', (event) => {
@@ -171,7 +169,13 @@ async function networkFirstShell(request) {
   const timeout = setTimeout(() => controller.abort(), 3000)
   try {
     const response = await fetch(request, { cache: 'no-store', signal: controller.signal })
-    if (response.ok) await (await caches.open(SHELL_CACHE_NAME)).put(INDEX_CACHE_PATH, response.clone())
+    if (response.ok) {
+      try {
+        await (await caches.open(SHELL_CACHE_NAME)).put(INDEX_CACHE_PATH, response.clone())
+      } catch {
+        // 配额满时仍返回网络页，不能把已经成功的 200 变成 error。
+      }
+    }
     return response
   } catch {
     return await caches.match(INDEX_CACHE_PATH) ?? Response.error()

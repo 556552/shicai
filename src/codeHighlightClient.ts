@@ -8,7 +8,7 @@ import { measureDisplayTask } from './displayTelemetry'
  */
 
 const WORKER_IDLE_MS = 60_000
-// 单次高亮的等待上限。超时就地回退主线程，不让代码块无限停在纯文本状态。
+// 单次高亮的等待上限。超时只结束这一条并关掉该 Worker，保留纯文本，避免整批打进主线程。
 const WORKER_TIMEOUT_MS = 8_000
 
 type PendingJob = {
@@ -89,14 +89,19 @@ function highlightViaWorker(source: string, language: string, theme: string) {
   return new Promise<string | null>((resolve, reject) => {
     nextJobId += 1
     const jobId = nextJobId
+    let assignedWorker: Worker | null = null
     const timer = window.setTimeout(() => {
-      if (!pendingJobs.has(jobId)) return
-      workerUnavailable = true
-      failAllJobs('code highlight worker timeout')
+      const job = pendingJobs.get(jobId)
+      if (!job) return
+      pendingJobs.delete(jobId)
+      // 超时只结束当前任务；不设 workerUnavailable，也不把同批等待者打进主线程 Shiki。
+      job.resolve(null)
+      if (assignedWorker && worker === assignedWorker) terminateWorker()
     }, WORKER_TIMEOUT_MS)
     pendingJobs.set(jobId, { resolve, reject, timer })
     try {
-      acquireWorker().postMessage({ jobId, source, language, theme })
+      assignedWorker = acquireWorker()
+      assignedWorker.postMessage({ jobId, source, language, theme })
     } catch (error) {
       workerUnavailable = true
       failAllJobs(error instanceof Error ? error.message : 'code highlight worker unavailable')
@@ -121,7 +126,7 @@ export function highlightCodeSource(source: string, language: string, theme: str
       try {
         return await highlightViaWorker(source, language, theme)
       } catch {
-        // 超时或出错都落回主线程：慢一点也比停在纯文本好。
+        // Worker 硬失败才回退主线程；超时已经 resolve(null)，不会走进这里。
       }
     }
     return highlightOnMainThread(source, language, theme)

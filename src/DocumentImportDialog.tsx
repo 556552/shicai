@@ -35,6 +35,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { pickBrowserFiles } from './backend'
 import {
   codeRepositoryImportStatus,
@@ -130,6 +131,7 @@ import {
   numberOrEmpty,
   padNumber,
   pageNumberRange,
+  PREVIEW_TARGET_GROUP_PAGE_SIZE,
   randomId,
   renderImportTitle,
   resolveTargetGroupId,
@@ -145,6 +147,7 @@ import {
   summarizeSelectedTargets,
   uniqueSourceLabels,
   useVirtualPreviewWindow,
+  visiblePreviewTargetGroups,
   withImageExtension,
   withSourceTags,
   writeImportReport,
@@ -209,6 +212,63 @@ const DEFAULT_PDF_VIEW_SCALE = 0.2
 const PDF_MIN_VIEW_SCALE = PDF_VIEW_SCALE_PRESETS[0]
 const PDF_MAX_VIEW_SCALE = 2.5
 const PDF_VIEW_SCALE_STEP = 0.05
+
+// 预览行只在打开时挂目标库 options，避免行数×库数预先展开 NativeMenu。
+function PreviewTargetGroupMenu({
+  value,
+  defaultLabel,
+  groups,
+  disabled,
+  onChange,
+}: {
+  value: number | ''
+  defaultLabel: string
+  groups: DocumentTargetGroup[]
+  disabled?: boolean
+  onChange: (next: number | '') => void
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const [query, setQuery] = useState('')
+  const selected = typeof value === 'number' ? groups.find((group) => group.id === value) : undefined
+  const visibleGroups = expanded
+    ? visiblePreviewTargetGroups(groups, value, query, PREVIEW_TARGET_GROUP_PAGE_SIZE).groups
+    : selected ? [selected] : []
+  const showSearch = expanded && groups.length > PREVIEW_TARGET_GROUP_PAGE_SIZE
+
+  function expand() {
+    if (!expanded) flushSync(() => setExpanded(true))
+  }
+
+  return (
+    <div className="document-preview-target-wrap">
+      {showSearch ? (
+        <NativeTextField
+          className="document-preview-target-search"
+          value={query}
+          placeholder="搜索素材库"
+          aria-label="搜索目标素材库"
+          onChange={(event) => setQuery(event.target.value)}
+          onPointerDown={(event) => event.stopPropagation()}
+        />
+      ) : null}
+      <NativeMenu
+        className="document-preview-target"
+        title="目标素材库"
+        value={value === '' ? '' : String(value)}
+        onChange={(event) => onChange(selectNumberValue(event.target.value))}
+        disabled={disabled}
+        onPointerDown={expand}
+        onFocus={expand}
+        onBlur={() => setExpanded(false)}
+      >
+        <option value="">默认：{defaultLabel}</option>
+        {visibleGroups.map((group) => (
+          <option key={group.id} value={group.id}>{group.name}</option>
+        ))}
+      </NativeMenu>
+    </div>
+  )
+}
 
 export function DocumentImportDialog({
   disabled,
@@ -2707,20 +2767,13 @@ export function DocumentImportDialog({
 	                      </small>
 	                    </div>
 	                    <div className="document-preview-actions">
-                      <NativeMenu
-                        className="document-preview-target"
-                        title="目标素材库"
+                      <PreviewTargetGroupMenu
                         value={item.targetGroupId ?? ''}
-                        onChange={
-                          (event) => updateItemTarget(item.id, selectNumberValue(event.target.value))}
+                        defaultLabel={resolvedDefaultTargetGroupId ? targetGroupNames.get(resolvedDefaultTargetGroupId) ?? `素材库 ${resolvedDefaultTargetGroupId}` : '未指定'}
+                        groups={targetGroups}
                         disabled={loading || !targetGroups.length}
-                      >
-                        <option value="">默认：{resolvedDefaultTargetGroupId ? targetGroupNames.get(resolvedDefaultTargetGroupId) ?? `素材库 ${resolvedDefaultTargetGroupId}` : '未指定'}</option>
-                        {targetGroups.map(
-                          (group) => (
-                          <option key={group.id} value={group.id}>{group.name}</option>
-                        ))}
-                      </NativeMenu>
+                        onChange={(next) => updateItemTarget(item.id, next)}
+                      />
                       {item.images.length ? (
                         <NativeButton
                           className={item.id === pdfGalleryTarget?.id ? 'native-icon-action compact primary' : 'native-icon-action compact'}

@@ -355,5 +355,5 @@ export async function restoreBackupHistory(conn, backup, {
   if (!memoryPlans.length && Number(backup.version ?? 1) < 3 && restoredSettings.memoryEnabled) {
     await backfillMemoryPlans(conn)
   }
-  return { historyKeyToId, quoteGroupKeyToId, quoteItemKeyToId, quoteItemKeyToGroupId }
+  return { historyKeyToId, quoteGroupKeyToId, quoteItemKeyToId, quoteItemKeyToGroupId, cardKeyToId }
 }

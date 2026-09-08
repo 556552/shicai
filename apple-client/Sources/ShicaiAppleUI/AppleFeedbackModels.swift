@@ -63,6 +63,7 @@ public struct AppleFeedbackEvent: Identifiable, Equatable, Sendable {
     public let id: String
     public let context: FeedbackWatchContext
     public let createdAt: String
+    public let createdAtTimestamp: TimeInterval
     public let label: String
     public let loopID: String?
     public let meta: [String: JSONValue]
@@ -74,10 +75,11 @@ public struct AppleFeedbackEvent: Identifiable, Equatable, Sendable {
         let source = value.objectValue ?? [:]
         let id = source.string("id")
         let createdAt = source.string("createdAt")
-        guard !id.isEmpty, feedbackDate(createdAt) != nil else { return nil }
+        guard !id.isEmpty, let parsedDate = feedbackDate(createdAt) else { return nil }
         self.id = id
         context = FeedbackWatchContext(rawValue: source.string("context")) ?? .work
         self.createdAt = createdAt
+        createdAtTimestamp = parsedDate.timeIntervalSince1970
         label = source.string("label")
         loopID = source["loopId"]?.stringValue
         meta = source.object("meta")
@@ -93,6 +95,7 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
     public let id: String
     public let context: FeedbackWatchContext
     public let createdAt: String
+    public let createdAtTimestamp: TimeInterval?
     public let title: String
     public let events: [AppleFeedbackEvent]
     public let signalEvent: AppleFeedbackEvent?
@@ -115,7 +118,7 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
     public var activeVerificationEvent: AppleFeedbackEvent? {
         guard let verificationEvent else { return nil }
         guard let adjustmentEvent else { return verificationEvent }
-        guard feedbackTimestamp(verificationEvent.createdAt) >= feedbackTimestamp(adjustmentEvent.createdAt) else { return nil }
+        guard verificationEvent.createdAtTimestamp >= adjustmentEvent.createdAtTimestamp else { return nil }
         return verificationEvent
     }
     public var completedVerificationEvent: AppleFeedbackEvent? {
@@ -195,7 +198,7 @@ public struct AppleFeedbackState: Equatable, Sendable {
             $0.meta.bool("training") && $0.loopID?.isEmpty == false
         }, by: { $0.loopID ?? "" })
         records = grouped.compactMap { loopID, rawEvents in
-            let sorted = rawEvents.sorted { feedbackTimestamp($0.createdAt) < feedbackTimestamp($1.createdAt) }
+            let sorted = rawEvents.sorted { $0.createdAtTimestamp < $1.createdAtTimestamp }
             let signal = sorted.last(where: { $0.stage == "signal" })
             let predictions = sorted.filter { $0.stage == "prediction" }
             guard signal != nil || !predictions.isEmpty else { return nil }
@@ -208,10 +211,12 @@ public struct AppleFeedbackState: Equatable, Sendable {
                 signal?.meta.string("goal"),
             ].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .first(where: { !$0.isEmpty }) ?? "待续接的反馈信号"
+            let createdAt = signal?.createdAt ?? firstPrediction?.createdAt ?? sorted[0].createdAt
             return AppleFeedbackRecord(
                 id: loopID,
                 context: context,
-                createdAt: signal?.createdAt ?? firstPrediction?.createdAt ?? sorted[0].createdAt,
+                createdAt: createdAt,
+                createdAtTimestamp: signal?.createdAtTimestamp ?? firstPrediction?.createdAtTimestamp ?? sorted[0].createdAtTimestamp,
                 title: title,
                 events: sorted,
                 signalEvent: signal,
@@ -222,7 +227,7 @@ public struct AppleFeedbackState: Equatable, Sendable {
                 adjustmentEvent: sorted.last(where: { $0.stage == "adjustment" }),
                 verificationEvent: sorted.last(where: { $0.stage == "verification" })
             )
-        }.sorted { feedbackTimestamp($0.createdAt) > feedbackTimestamp($1.createdAt) }
+        }.sorted(by: sortByPrecomputedTimestampDesc)
     }
 
     private init(
@@ -236,11 +241,10 @@ public struct AppleFeedbackState: Equatable, Sendable {
     }
 
     public func watchProjection(now: Date = Date(), phoneReminderLeaseUntil: Date? = nil) -> FeedbackWatchProjection {
-        let pendingVerification = records.filter {
-            $0.adjustmentEvent != nil && !$0.hasCompletedFollowUp
-        }.sorted {
-            feedbackTimestamp($0.followUpAt ?? "") < feedbackTimestamp($1.followUpAt ?? "")
-        }
+        let pendingVerification = records.compactMap { record -> (AppleFeedbackRecord, TimeInterval?)? in
+            guard record.adjustmentEvent != nil, !record.hasCompletedFollowUp else { return nil }
+            return (record, record.followUpAt.flatMap(feedbackDate)?.timeIntervalSince1970)
+        }.sorted { sortByOptionalTimestamp($0.1, $1.1) }.map(\.0)
         let verificationPrompts = pendingVerification.filter { $0.isDue(now: now) }.map { record in
             FeedbackWatchPrompt(
                 id: record.id,
@@ -253,8 +257,8 @@ public struct AppleFeedbackState: Equatable, Sendable {
         }
         let outcomePrompts = records.filter {
             $0.predictionEvent != nil && $0.resultEvent == nil && $0.outcomeMarkerEvent == nil
-        }.sorted {
-            feedbackTimestamp($0.createdAt) < feedbackTimestamp($1.createdAt)
+        }.sorted { lhs, rhs in
+            sortByOptionalTimestamp(lhs.createdAtTimestamp, rhs.createdAtTimestamp)
         }.map { record in
             FeedbackWatchPrompt(
                 id: record.id,
@@ -577,8 +581,22 @@ func feedbackDate(_ value: String) -> Date? {
     return formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
 }
 
-private func feedbackTimestamp(_ value: String) -> TimeInterval {
-    feedbackDate(value)?.timeIntervalSince1970 ?? 0
+private func sortByPrecomputedTimestampDesc(_ lhs: AppleFeedbackRecord, _ rhs: AppleFeedbackRecord) -> Bool {
+    switch (lhs.createdAtTimestamp, rhs.createdAtTimestamp) {
+    case let (left?, right?): return left > right
+    case (.some, nil): return true
+    case (nil, .some): return false
+    case (nil, nil): return false
+    }
+}
+
+private func sortByOptionalTimestamp(_ lhs: TimeInterval?, _ rhs: TimeInterval?) -> Bool {
+    switch (lhs, rhs) {
+    case let (left?, right?): return left < right
+    case (.some, nil): return true
+    case (nil, .some): return false
+    case (nil, nil): return false
+    }
 }
 
 private func isoDate(_ date: Date) -> String {

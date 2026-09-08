@@ -16,6 +16,8 @@ import dockerfile from '../Dockerfile?raw'
 import preflightScript from '../scripts/cloud-deploy-preflight.sh?raw'
 import restoreDrillScript from '../scripts/cloud-restore-drill.sh?raw'
 import verifyBackupScript from '../scripts/cloud-verify-backup.sh?raw'
+import opsLockScript from '../scripts/cloud-ops-lock.sh?raw'
+import lanServerSource from '../server/lan-server.mjs?raw'
 
 describe('cloud deployment contract', () => {
   it('keeps the Caddy site address versioned and injected by Compose', () => {
@@ -50,7 +52,7 @@ describe('cloud deployment contract', () => {
   })
 
   it('keeps full backups scheduled and bounded by default', () => {
-    expect(deployScript).toContain('BACKUP_BEFORE_DEPLOY="${BACKUP_BEFORE_DEPLOY:-1}"')
+    expect(deployScript).toContain('BACKUP_BEFORE_DEPLOY="${BACKUP_BEFORE_DEPLOY:-0}"')
     expect(deployScript).toContain('if [[ "${BACKUP_BEFORE_DEPLOY}" == "1"')
     expect(deployScript).toContain('AUTO_ROLLBACK="${AUTO_ROLLBACK:-1}"')
     expect(deployScript).toContain('ADMIN_UPGRADE_NOT_BEFORE="${ADMIN_UPGRADE_NOT_BEFORE:-}"')
@@ -61,6 +63,25 @@ describe('cloud deployment contract', () => {
     expect(backupScript).toContain('cleanup_old_backups')
     expect(scheduledBackupScript).toContain('BACKUP_INTERVAL_DAYS="${BACKUP_INTERVAL_DAYS:-14}"')
     expect(scheduledBackupScript).toContain('elapsed_days < BACKUP_INTERVAL_DAYS')
+    expect(scheduledBackupScript).toContain('remote-backup-status.json')
+    expect(scheduledBackupScript).toContain('successfulAt')
+    expect(opsLockScript).toContain('.ops.lock')
+    expect(backupScript).toContain('cloud-ops-lock.sh')
+    expect(backupScript).toContain('acquire_ops_lock')
+    expect(backupScript).toContain('run_inline_node')
+    expect(backupScript).toContain('BACKUP_NODE_IMAGE')
+    expect(deployScript).toContain('.ops.lock')
+    expect(rollbackScript).toContain('.ops.lock')
+    expect(scheduledBackupScript).toContain('acquire_ops_lock')
+    expect(deployScript).toContain('req.setTimeout')
+    expect(deployScript).toContain('req.destroy()')
+    expect(rollbackScript).toContain('req.setTimeout')
+    expect(lanServerSource).toContain('restoreStagingDir')
+    expect(lanServerSource).toContain('zipRestoreInFlight')
+    expect(lanServerSource).not.toContain("os.tmpdir(), 'random-token-restore-'")
+    expect(deployScript.indexOf('SWITCHED=1')).toBeLessThan(
+      deployScript.indexOf("rsync -a --delete --exclude '.env' --exclude 'server-data/' '${STAGING_DIR}/' '${APP_DIR}/'"),
+    )
     expect(backupCronScript).toContain('BACKUP_KEEP_COUNT=$(quote "${BACKUP_KEEP_COUNT}")')
     expect(backupCronScript).toContain('BACKUP_INTERVAL_DAYS=$(quote "${BACKUP_INTERVAL_DAYS}")')
     expect(backupCronScript).toContain('BACKUP_RSYNC_RSH=$(quote "${BACKUP_RSYNC_RSH}")')

@@ -12,6 +12,7 @@ import { restoreBackupMaterials } from './backup-restore-materials.mjs'
 import { restoreBackupSettings } from './backup-restore-settings.mjs'
 import { restoreBackupHistory } from './backup-restore-history.mjs'
 import { restoreBackupLearningAndFeedback } from './backup-restore-learning-feedback.mjs'
+import { restoreBackupWorkflowInstances } from './backup-restore-workflows.mjs'
 import { restoreBackupTimers } from './backup-timers.mjs'
 import { restoreBackupActionCounters } from './backup-action-counters.mjs'
 import { restoreBackupLocalAutomation } from './backup-local-automation.mjs'
@@ -25,6 +26,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
   const collectionFields = [
     'actionCounters', 'backgroundAssets', 'categories', 'feedbackEvents', 'groups', 'history', 'learningAttempts',
     'learningSessions', 'memoryCards', 'memoryPlans', 'memoryReviewLogs', 'memoryReviews', 'presets',
+    'workflowInstances',
     'quoteGroups', 'smartViews', 'timerSessions', 'configTemplates', 'autoTagRules', 'tags',
   ]
   for (const field of collectionFields) {
@@ -107,8 +109,16 @@ export async function restoreBackupData(conn, backup, options = {}) {
     })
     Object.assign(restoredSettings, remapRestoredQuoteSpotlightSettings(restoredSettings, backup.settings, restoredHistory))
     await saveSettingsToDb(conn, restoredSettings)
-    const { historyKeyToId } = restoredHistory
-    await restoreBackupLearningAndFeedback(conn, backup, { historyKeyToId, itemKeyToId })
+    const { historyKeyToId, cardKeyToId } = restoredHistory
+    await restoreBackupLearningAndFeedback(conn, backup, {
+      historyKeyToId,
+      itemKeyToId,
+      memoryCardKeyToId: cardKeyToId,
+    })
+    await restoreBackupWorkflowInstances(conn, backup, {
+      groupKeyToId: groupNameToId,
+      itemKeyToId,
+    })
     await restoreBackupTimers(conn, backup)
     await restoreBackupActionCounters(conn, backup)
     // 恢复会连同设备与配对一起清空：旧库遗留的代理令牌不得在换库后继续可用。

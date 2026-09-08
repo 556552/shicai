@@ -347,6 +347,7 @@ docker image prune -f
 - `71 material_relation_learning_backfill`：为关系类型增加可配置的学习角色，并用主键游标把旧关系型自定义字段安全回填为通用边，兼容 MySQL。
 - `72 feedback_prompt_after_generation_opt_in`：把已有安装的抽签后价值问卷改为选择加入，默认关闭；用户仍可在反馈中心打开。
 - `73 repair_material_relation_learning_backfill`：在不改写已发布 v71 的前提下，对已有数据库重新执行有界、幂等的关系学习角色与关系边回填，并传播真实连接或权限错误。
+- `74 category_sibling_unique_and_graph_lease`：MySQL 用 `parent_key` 生成列约束同级分类重名，并给图投影 outbox 增加 `owner_token` / `claim_revision`；已有同级重名时跳过唯一约束以免迁移失败。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应只在 `server/runtime/schema.mjs` 追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。Node 会校验已有记录的版本、名称、指纹和实现哈希，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会同时校验迁移实现与文档登记。
 

@@ -85,7 +85,7 @@ type OfflineEditQueuePatch = Partial<Pick<
 >>
 
 const LEGACY_OFFLINE_EDIT_QUEUE_KEY = 'random-token-studio-offline-edit-queue-v1'
-const OFFLINE_SYNC_PAUSED_KEY = 'random-token-studio-offline-sync-paused-v1'
+export const OFFLINE_SYNC_PAUSED_KEY = 'random-token-studio-offline-sync-paused-v1'
 export const LEGACY_OFFLINE_QUEUE_SCOPE = 'offline-queue-legacy-unscoped-v1'
 export const MAX_OFFLINE_EDIT_ENTRIES = Math.min(
   5000,

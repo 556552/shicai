@@ -2,24 +2,42 @@ import Foundation
 import ShicaiFeedbackWatchCore
 import UserNotifications
 
-/// Keeps one Watch-native reminder so due feedback still arrives while the paired iPhone is unavailable.
+/// 复用 iPhone 的 NotificationSynchronizationCoordinator：await 后 isCurrent 才落提醒。
+/// 真机待办：手表独立提醒在 iPhone 不可达、勿扰与后台刷新下的实际投递仍需真机确认。
 actor FeedbackWatchLocalReminderScheduler {
     static let shared = FeedbackWatchLocalReminderScheduler()
     private let center = UNUserNotificationCenter.current()
     private let identifier = "shicai.feedback-watch-local-verification"
+    private let synchronization = NotificationSynchronizationCoordinator()
 
     func synchronize(_ projection: FeedbackWatchProjection, phoneReachable: Bool, now: Date = Date()) async {
+        guard let generation = await synchronization.acquire() else { return }
+        await synchronize(projection, phoneReachable: phoneReachable, now: now, generation: generation)
+        await synchronization.release()
+    }
+
+    private func synchronize(
+        _ projection: FeedbackWatchProjection,
+        phoneReachable: Bool,
+        now: Date,
+        generation: UInt64
+    ) async {
+        guard await isCurrent(generation) else { return }
         guard !phoneReachable,
               let prompt = projection.reminderPrompt,
               let dueAt = prompt.dueAt.flatMap(Self.date) else {
+            guard await isCurrent(generation) else { return }
             center.removePendingNotificationRequests(withIdentifiers: [identifier])
             return
         }
         var status = await center.notificationSettings().authorizationStatus
+        guard await isCurrent(generation) else { return }
         if status == .notDetermined {
             _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            guard await isCurrent(generation) else { return }
             status = await center.notificationSettings().authorizationStatus
         }
+        guard await isCurrent(generation) else { return }
         guard [.authorized, .provisional, .ephemeral].contains(status) else { return }
         let phoneLease = projection.phoneReminderLeaseUntil.flatMap(Self.date)
         let fallbackDate = phoneLease.map { max(dueAt, $0) } ?? dueAt
@@ -40,15 +58,30 @@ actor FeedbackWatchLocalReminderScheduler {
             "quietHoursEnd": projection.quietHoursEnd,
             "quietHoursStart": projection.quietHoursStart,
         ]
+        guard await isCurrent(generation) else { return }
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
-        try? await center.add(UNNotificationRequest(
-            identifier: identifier,
-            content: content,
-            trigger: UNTimeIntervalNotificationTrigger(
-                timeInterval: max(1, target.timeIntervalSince(now)),
-                repeats: false
-            )
-        ))
+        guard await isCurrent(generation) else { return }
+        do {
+            try await center.add(UNNotificationRequest(
+                identifier: identifier,
+                content: content,
+                trigger: UNTimeIntervalNotificationTrigger(
+                    timeInterval: max(1, target.timeIntervalSince(now)),
+                    repeats: false
+                )
+            ))
+            guard await isCurrent(generation) else {
+                center.removePendingNotificationRequests(withIdentifiers: [identifier])
+                return
+            }
+        } catch {
+            // 系统拒绝登记时不阻断训练，下一次投影刷新会再次同步。
+        }
+    }
+
+    private func isCurrent(_ generation: UInt64) async -> Bool {
+        guard !Task.isCancelled else { return false }
+        return await synchronization.isCurrent(generation)
     }
 
     private static func date(_ value: String) -> Date? {

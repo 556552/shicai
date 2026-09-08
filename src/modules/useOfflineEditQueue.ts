@@ -14,6 +14,7 @@ import {
   offlineConflictRevision,
   offlineEditQueueScopeForRequest,
   offlineEditQueueStats,
+  OFFLINE_SYNC_PAUSED_KEY,
   readOfflineSyncPaused,
   readOfflineEditQueue,
   readOfflineEditQueueState,
@@ -148,6 +149,29 @@ export function useOfflineEditQueue({
     if (!browserMode) return
     const timer = window.setTimeout(() => void refresh(), 0)
     return () => window.clearTimeout(timer)
+  }, [browserMode, refresh])
+
+  useEffect(() => {
+    if (!browserMode) return
+    const handleStorage = (event: StorageEvent) => {
+      // 与 examKnowledgeStore 相同：只同步其他标签页写入的暂停键。
+      if (event.key !== OFFLINE_SYNC_PAUSED_KEY) return
+      setPausedState(event.newValue === 'true')
+    }
+    const refreshFromDisk = () => {
+      void refresh()
+    }
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') refreshFromDisk()
+    }
+    window.addEventListener('storage', handleStorage)
+    window.addEventListener('online', refreshFromDisk)
+    document.addEventListener('visibilitychange', handleVisibility)
+    return () => {
+      window.removeEventListener('storage', handleStorage)
+      window.removeEventListener('online', refreshFromDisk)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
   }, [browserMode, refresh])
 
   useEffect(() => {

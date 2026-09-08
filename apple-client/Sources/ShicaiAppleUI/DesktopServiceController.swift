@@ -1,5 +1,4 @@
 import Foundation
-import Network
 
 public enum DesktopServiceError: LocalizedError {
     case unsupported
@@ -124,6 +123,7 @@ public final class DesktopServiceController {
     #if os(macOS)
     private var process: Process?
     private var serviceLogHandle: FileHandle?
+    private var serviceLogURL: URL?
     private var activeEndpoint: BackendEndpoint?
     private var activePassword = ""
     private let clientRegistry = DesktopServiceClientRegistry()
@@ -179,22 +179,10 @@ public final class DesktopServiceController {
         }
         let environment = ProcessInfo.processInfo.environment
         let resources = try resolveResources(environment: environment)
-        let port = try await availablePort()
-        if let process, process.isRunning, let activeEndpoint, !activePassword.isEmpty {
-            let requiredClientError = try await connectRegisteredClients(
-                process: process,
-                endpoint: activeEndpoint,
-                password: activePassword,
-                generation: launchGeneration,
-                requiredClient: requiredClient
-            )
-            if let requiredClientError { throw requiredClientError }
-            return
-        }
         let password = randomPassword()
-        let endpoint = BackendEndpoint(baseURL: URL(string: "http://127.0.0.1:\(port)")!)
         let directories = try applicationDirectories(environment: environment)
         try? serviceLogHandle?.close()
+        let serviceLogURL = directories.logs.appendingPathComponent("local-service.log")
         let serviceLogHandle = try openServiceLog(in: directories.logs)
         let process = Process()
         process.executableURL = resources.executable
@@ -203,7 +191,7 @@ public final class DesktopServiceController {
             "LOCAL_DESKTOP": "1",
             "DESKTOP_ACCESS_PASSWORD": password,
             "MOBILE_HOST": "127.0.0.1",
-            "MOBILE_PORT": String(port),
+            "MOBILE_PORT": "0",
             "APP_DATA_DIR": directories.data.path,
             "BACKUP_DIR": directories.backups.path,
             "ACCESS_CONTROL_ALLOW_ORIGIN": "",
@@ -215,7 +203,8 @@ public final class DesktopServiceController {
         let generation = launchGeneration
         self.process = process
         self.serviceLogHandle = serviceLogHandle
-        self.activeEndpoint = endpoint
+        self.serviceLogURL = serviceLogURL
+        self.activeEndpoint = nil
         self.activePassword = password
         process.terminationHandler = { [weak self] terminatedProcess in
             Task { @MainActor [weak self] in
@@ -235,6 +224,9 @@ public final class DesktopServiceController {
         }
         let requiredClientError: Error?
         do {
+            let port = try await waitForDesktopReadyPort(logURL: serviceLogURL, process: process)
+            let endpoint = BackendEndpoint(baseURL: URL(string: "http://127.0.0.1:\(port)")!)
+            self.activeEndpoint = endpoint
             requiredClientError = try await connectRegisteredClients(
                 process: process,
                 endpoint: endpoint,
@@ -280,6 +272,7 @@ public final class DesktopServiceController {
                 handleTermination(of: process, generation: generation)
                 throw latestRequiredClientError ?? DesktopServiceError.startupTimedOut
             }
+            rotateServiceLogIfNeeded()
             if attempt < 60 {
                 try await Task.sleep(nanoseconds: UInt64(min(500, 80 + attempt * 15)) * 1_000_000)
             }
@@ -307,6 +300,7 @@ public final class DesktopServiceController {
         process = nil
         try? serviceLogHandle?.close()
         serviceLogHandle = nil
+        serviceLogURL = nil
         activeEndpoint = nil
         activePassword = ""
     }
@@ -408,29 +402,50 @@ public final class DesktopServiceController {
         (0..<32).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max)) }.joined()
     }
 
-    private func availablePort() async throws -> UInt16 {
-        try await withCheckedThrowingContinuation { continuation in
-            do {
-                let listener = try NWListener(using: .tcp, on: .any)
-                listener.stateUpdateHandler = { state in
-                    switch state {
-                    case .ready:
-                        let port = listener.port?.rawValue
-                        listener.cancel()
-                        if let port { continuation.resume(returning: port) }
-                        else { continuation.resume(throwing: DesktopServiceError.startupTimedOut) }
-                    case .failed(let error):
-                        listener.cancel()
-                        continuation.resume(throwing: error)
-                    default:
-                        break
-                    }
-                }
-                listener.start(queue: DispatchQueue(label: "com.lishihe.shicai.port-allocation"))
-            } catch {
-                continuation.resume(throwing: error)
+    private func waitForDesktopReadyPort(logURL: URL, process: Process) async throws -> UInt16 {
+        for attempt in 1...80 {
+            rotateServiceLogIfNeeded()
+            if !process.isRunning || self.process !== process {
+                throw DesktopServiceError.startupTimedOut
+            }
+            if let contents = try? String(contentsOf: logURL, encoding: .utf8),
+               let port = parseDesktopReadyPort(from: contents) {
+                return port
+            }
+            if attempt < 80 {
+                try await Task.sleep(nanoseconds: UInt64(min(400, 60 + attempt * 12)) * 1_000_000)
             }
         }
+        throw DesktopServiceError.startupTimedOut
+    }
+
+    private func parseDesktopReadyPort(from log: String) -> UInt16? {
+        let prefix = "SHICAI_DESKTOP_READY "
+        for line in log.split(whereSeparator: \.isNewline).reversed() {
+            let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let range = text.range(of: prefix) else { continue }
+            let payload = String(text[range.upperBound...])
+            guard let data = payload.data(using: .utf8),
+                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let port = (object["port"] as? NSNumber)?.intValue,
+                  (1...65535).contains(port) else {
+                continue
+            }
+            return UInt16(port)
+        }
+        return nil
+    }
+
+    /// 运行中按文件体积轮转；用 FileManager 读 size，避免 seekToEnd 打乱 sidecar 写入偏移。
+    private func rotateServiceLogIfNeeded() {
+        guard let handle = serviceLogHandle, let logURL = serviceLogURL else { return }
+        let fileManager = FileManager.default
+        let size = ((try? fileManager.attributesOfItem(atPath: logURL.path))?[.size] as? NSNumber)?.int64Value ?? 0
+        guard size > 5 * 1_024 * 1_024 else { return }
+        let previous = logURL.deletingLastPathComponent().appendingPathComponent("local-service.previous.log")
+        if fileManager.fileExists(atPath: previous.path) { try? fileManager.removeItem(at: previous) }
+        try? fileManager.copyItem(at: logURL, to: previous)
+        try? handle.truncate(atOffset: 0)
     }
     #endif
 }

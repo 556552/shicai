@@ -13,6 +13,8 @@ export const distDir = path.resolve(process.env.APP_STATIC_DIR || path.join(proj
 export const dataDir = path.resolve(process.env.APP_DATA_DIR || path.join(projectRoot, 'server-data'))
 export const accessPath = path.join(dataDir, 'access.json')
 export const importStagingDir = path.join(dataDir, 'uploads', 'import-staging')
+// ZIP 恢复写到已挂卷的 server-data，避免容器只读根文件系统上的 /tmp tmpfs。
+export const restoreStagingDir = path.join(dataDir, 'tmp', 'restore')
 export const automationBackupDir = path.resolve(process.env.AUTOMATION_BACKUP_DIR || path.join(dataDir, 'automation-backups'))
 export const automationImportRoots = (process.env.AUTOMATION_IMPORT_ALLOWED_ROOTS ?? path.join(dataDir, 'automation-inbox'))
   .split(',')

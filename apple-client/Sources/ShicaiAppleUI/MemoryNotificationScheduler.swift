@@ -1,4 +1,5 @@
 import Foundation
+import ShicaiFeedbackWatchCore
 import UserNotifications
 
 extension Notification.Name {
@@ -46,44 +47,6 @@ func notificationAuthorizationAllowsScheduling(_ status: UNAuthorizationStatus) 
     #endif
     default:
         return false
-    }
-}
-
-/// Serializes notification mutations while allowing a newly queued operation to invalidate one suspended in an await.
-actor NotificationSynchronizationCoordinator {
-    private var generation: UInt64 = 0
-    private var isLocked = false
-    private var pending: (generation: UInt64, continuation: CheckedContinuation<UInt64?, Never>)?
-
-    func acquire() async -> UInt64? {
-        generation &+= 1
-        let acquiredGeneration = generation
-        if !isLocked {
-            isLocked = true
-            return acquiredGeneration
-        }
-        return await withCheckedContinuation { continuation in
-            // 只保留最新操作；被覆盖的等待者尚未持锁，可以直接结束而不进入副作用区。
-            pending?.continuation.resume(returning: nil)
-            pending = (acquiredGeneration, continuation)
-        }
-    }
-
-    func isCurrent(_ candidate: UInt64) -> Bool {
-        candidate == generation
-    }
-
-    func currentGeneration() -> UInt64 {
-        generation
-    }
-
-    func release() {
-        guard let next = pending else {
-            isLocked = false
-            return
-        }
-        pending = nil
-        next.continuation.resume(returning: next.generation)
     }
 }
 

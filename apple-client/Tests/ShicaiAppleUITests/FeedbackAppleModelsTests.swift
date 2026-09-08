@@ -164,6 +164,37 @@ final class FeedbackAppleModelsTests: XCTestCase {
         XCTAssertEqual(completedRecord.metricName, "用时分钟")
         XCTAssertEqual(completedRecord.metricValue, 18)
     }
+
+    func testFeedbackStateConstructionMicrobenchmarkIsNotAnAppFrameBudget() {
+        // 微基准仅用于回归观察，不是发布 App 帧预算。
+        let events = (0..<80).map { index -> JSONValue in
+            .object([
+                "context": .string("work"),
+                "createdAt": .string("2026-08-01T08:00:00.000Z"),
+                "id": .string("bench-\(index)"),
+                "label": .string("基准"),
+                "loopId": .string("loop-\(index / 4)"),
+                "meta": .object(["training": .bool(true), "trainingStage": .string("prediction"), "goal": .string("目标")]),
+                "phase": .string("intent"),
+                "value": .string("predicted"),
+            ])
+        }
+        measure {
+            _ = AppleFeedbackState(.object(["events": .array(events)]))
+        }
+    }
+
+    func testNotificationVerificationOutboxIsIdempotentByActionID() {
+        let suite = "feedback-notification-outbox-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let action = FeedbackNotificationVerificationAction(actionID: "iphone-notification-a-loop-effective", loopID: "loop", value: "effective")
+        FeedbackNotificationScheduler.persistPendingVerification(action, defaults: defaults)
+        FeedbackNotificationScheduler.persistPendingVerification(action, defaults: defaults)
+        XCTAssertEqual(FeedbackNotificationScheduler.pendingVerificationActions(defaults: defaults).map(\.actionID), [action.actionID])
+        FeedbackNotificationScheduler.acknowledgePendingVerification(actionID: action.actionID, defaults: defaults)
+        XCTAssertTrue(FeedbackNotificationScheduler.pendingVerificationActions(defaults: defaults).isEmpty)
+    }
 }
 
 final class NotificationSchedulerTests: XCTestCase {

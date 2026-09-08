@@ -42,9 +42,36 @@ export type ImportReport = {
 export type PreviewFilter = 'all' | 'selected' | 'unselected' | 'text' | 'image' | 'duplicate' | 'warning'
 
 const IMPORT_REPORTS_KEY = 'random-token-studio-import-reports'
-const VIRTUAL_PREVIEW_THRESHOLD = 350
+// 预览行含目标库菜单，比导入报告行更重；阈值单独配置，不与报告行高合并。
+const VIRTUAL_PREVIEW_THRESHOLD = Math.min(
+  2000,
+  Math.max(40, Number(import.meta.env.VITE_DOCUMENT_PREVIEW_VIRTUAL_THRESHOLD) || 220),
+)
 const VIRTUAL_PREVIEW_ROW_HEIGHT = 74
 const VIRTUAL_PREVIEW_OVERSCAN = 8
+// 预览行菜单打开后再搜/分页，避免一次挂上全部素材库 option。
+export const PREVIEW_TARGET_GROUP_PAGE_SIZE = Math.min(
+  500,
+  Math.max(20, Number(import.meta.env.VITE_DOCUMENT_PREVIEW_TARGET_PAGE_SIZE) || 80),
+)
+
+export function visiblePreviewTargetGroups(
+  groups: DocumentTargetGroup[],
+  selectedId: number | '',
+  query = '',
+  limit = PREVIEW_TARGET_GROUP_PAGE_SIZE,
+) {
+  const keyword = query.trim().toLowerCase()
+  const matched = keyword
+    ? groups.filter((group) => group.name.toLowerCase().includes(keyword) || String(group.id) === keyword)
+    : groups
+  const page = matched.slice(0, Math.max(1, limit))
+  if (typeof selectedId === 'number') {
+    const selected = groups.find((group) => group.id === selectedId)
+    if (selected && !page.some((group) => group.id === selected.id)) page.unshift(selected)
+  }
+  return { groups: page, truncated: matched.length > page.length, total: matched.length }
+}
 
 export function yieldToBrowser() {
   return new Promise<void>((resolve) => window.setTimeout(resolve, 0))

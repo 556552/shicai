@@ -911,6 +911,20 @@ private func readMaterialImages(_ urls: [URL]) async -> MaterialImageImportResul
     }.value
 }
 
+func readScopedFileData(_ url: URL, maximumBytes: Int) async -> Data? {
+    await Task.detached(priority: .userInitiated) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        if let values = try? url.resourceValues(forKeys: [.fileSizeKey]),
+           let fileSize = values.fileSize,
+           fileSize > maximumBytes {
+            return nil
+        }
+        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), !data.isEmpty else { return nil }
+        return data.count <= maximumBytes ? data : nil
+    }.value
+}
+
 private struct MaterialDocumentImportResult: Sendable {
     let data: Data
     let message: String
@@ -1461,6 +1475,8 @@ private struct QuoteSpotlightSettingsSheet: View {
     @State private var fixedQuoteID: Int?
     @State private var initialized = false
     @State private var saving = false
+    @State private var candidateSearch = ""
+    @State private var candidateSearchTask: Task<Void, Never>?
 
     private var canSave: Bool {
         visibility == "hidden" || (groupID != nil && (mode != "fixed" || fixedQuoteID != nil))
@@ -1489,16 +1505,39 @@ private struct QuoteSpotlightSettingsSheet: View {
                         }
                     }
                     if mode == "fixed" {
+                        TextField("搜索语录", text: $candidateSearch)
+                        if let fixedQuoteID {
+                            Text("已选：\(store.quoteSpotlightCandidates.first(where: { $0.id == fixedQuoteID })?.value ?? "#\(fixedQuoteID)")")
+                                .lineLimit(2)
+                                .foregroundStyle(.secondary)
+                        }
                         if store.isLoadingQuoteCandidates {
                             ProgressView("正在加载可选语录…")
                         } else if store.quoteSpotlightCandidates.isEmpty {
-                            Text("该语录库没有已启用的语录。").foregroundStyle(.secondary)
+                            Text(candidateSearch.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                 ? "该语录库没有已启用的语录。"
+                                 : "没有匹配的语录。")
+                                .foregroundStyle(.secondary)
                         } else {
-                            Picker("固定语录", selection: $fixedQuoteID) {
-                                Text("请选择").tag(nil as Int?)
-                                ForEach(store.quoteSpotlightCandidates) { quote in
-                                    Text(quote.value).lineLimit(1).tag(Optional(quote.id))
+                            ForEach(store.quoteSpotlightCandidates) { quote in
+                                Button {
+                                    fixedQuoteID = quote.id
+                                } label: {
+                                    HStack {
+                                        Text(quote.value).lineLimit(2)
+                                        Spacer()
+                                        if quote.id == fixedQuoteID {
+                                            Image(systemName: "checkmark")
+                                        }
+                                    }
                                 }
+                                .buttonStyle(.plain)
+                                .onAppear {
+                                    Task { await store.loadMoreQuoteSpotlightCandidatesIfNeeded(after: quote) }
+                                }
+                            }
+                            if store.isLoadingMoreQuoteCandidates {
+                                ProgressView().controlSize(.small)
                             }
                         }
                     }
@@ -1538,15 +1577,31 @@ private struct QuoteSpotlightSettingsSheet: View {
                     ?? store.snapshot.quoteGroups.first?.id
                 fixedQuoteID = store.snapshot.settings["quoteSpotlightFixedQuoteId"]?.intValue
                 initialized = true
-                await store.loadQuoteSpotlightCandidates(groupID: groupID)
-                if let fixedQuoteID, !store.quoteSpotlightCandidates.contains(where: { $0.id == fixedQuoteID }) {
-                    self.fixedQuoteID = nil
+                if mode == "fixed" {
+                    await store.loadQuoteSpotlightCandidates(groupID: groupID, searchTerm: candidateSearch)
                 }
             }
+            .onChange(of: mode) { value in
+                guard initialized, value == "fixed" else { return }
+                Task { await store.loadQuoteSpotlightCandidates(groupID: groupID, searchTerm: candidateSearch) }
+            }
             .onChange(of: groupID) { value in
-                guard initialized else { return }
+                guard initialized, mode == "fixed" else { return }
                 fixedQuoteID = nil
-                Task { await store.loadQuoteSpotlightCandidates(groupID: value) }
+                Task { await store.loadQuoteSpotlightCandidates(groupID: value, searchTerm: candidateSearch) }
+            }
+            .onChange(of: candidateSearch) { value in
+                guard initialized, mode == "fixed" else { return }
+                candidateSearchTask?.cancel()
+                candidateSearchTask = Task {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    guard !Task.isCancelled else { return }
+                    await store.loadQuoteSpotlightCandidates(groupID: groupID, searchTerm: value)
+                }
+            }
+            .onDisappear {
+                candidateSearchTask?.cancel()
+                candidateSearchTask = nil
             }
         }
         .platformSheetFrame(minWidth: 480, minHeight: 420)
@@ -2679,15 +2734,21 @@ private struct SettingsView: View {
         ) { _ in backupDocument = nil }
         .fileImporter(isPresented: $showingBackupImporter, allowedContentTypes: [.zip], allowsMultipleSelection: false) { result in
             guard case .success(let urls) = result, let url = urls.first else { return }
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), !data.isEmpty else {
-                backupImportError = "\(url.lastPathComponent)：备份为空或无法读取"
-                return
+            Task {
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let maximumBytes = min(
+                    4 * 1_024 * 1_024 * 1_024,
+                    Int(ProcessInfo.processInfo.environment["SHICAI_BACKUP_IMPORT_MAX_BYTES"] ?? "") ?? 512 * 1_024 * 1_024
+                )
+                guard let data = await readScopedFileData(url, maximumBytes: max(64 * 1_024 * 1_024, maximumBytes)) else {
+                    backupImportError = "\(url.lastPathComponent)：备份为空或无法读取"
+                    return
+                }
+                pendingBackupData = data
+                pendingBackupName = url.lastPathComponent
+                confirmingBackupRestore = true
             }
-            pendingBackupData = data
-            pendingBackupName = url.lastPathComponent
-            confirmingBackupRestore = true
         }
         .confirmationDialog("恢复“\(pendingBackupName)”？", isPresented: $confirmingBackupRestore, titleVisibility: .visible) {
             Button("恢复并替换现有数据", role: .destructive) {

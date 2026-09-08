@@ -1,4 +1,5 @@
 import Foundation
+import ShicaiFeedbackWatchCore
 import UserNotifications
 
 extension Notification.Name {
@@ -7,7 +8,7 @@ extension Notification.Name {
     static let shicaiFeedbackVerificationAction = Notification.Name("shicai.feedback-verification-action")
 }
 
-struct FeedbackNotificationVerificationAction: Sendable {
+struct FeedbackNotificationVerificationAction: Codable, Sendable {
     let actionID: String
     let loopID: String
     let value: String
@@ -22,6 +23,7 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
     private let synchronization: NotificationSynchronizationCoordinator
     private let reminderIdentifier = "shicai.feedback-verification"
     private let snoozeIdentifier = "shicai.feedback-verification-snooze"
+    private static let pendingActionsKey = "feedback.notification.pending-actions.v1"
 
     private init() {
         center = SystemNotificationSchedulingCenter(UNUserNotificationCenter.current())
@@ -172,14 +174,15 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
             "verify-feedback-ineffective": "ineffective",
         ]
         if let loopID, let value = verificationValues[response.actionIdentifier] {
-            NotificationCenter.default.post(
-                name: .shicaiFeedbackVerificationAction,
-                object: FeedbackNotificationVerificationAction(
-                    actionID: "iphone-notification-\(response.notification.request.identifier)-\(loopID)-\(value)",
-                    loopID: loopID,
-                    value: value
-                )
+            let action = FeedbackNotificationVerificationAction(
+                actionID: "iphone-notification-\(response.notification.request.identifier)-\(loopID)-\(value)",
+                loopID: loopID,
+                value: value
             )
+            // 先落入持久 outbox（actionID 幂等）再网络；失败可重放。
+            // 真机待办：冷启动与后台唤醒时，系统通知回调需确认仍先落 outbox 再回放。
+            Self.persistPendingVerification(action)
+            NotificationCenter.default.post(name: .shicaiFeedbackVerificationAction, object: action)
             completionHandler()
             return
         }
@@ -278,6 +281,44 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
         var adjusted = Calendar.current.date(from: components) ?? date
         if start > end && hour >= start { adjusted = Calendar.current.date(byAdding: .day, value: 1, to: adjusted) ?? adjusted }
         return adjusted
+    }
+
+    static func persistPendingVerification(
+        _ action: FeedbackNotificationVerificationAction,
+        defaults: UserDefaults = UserDefaults(suiteName: FeedbackWatchStorage.suiteName) ?? .standard
+    ) {
+        var pending = pendingVerificationActions(defaults: defaults)
+        pending.removeAll { $0.actionID == action.actionID }
+        pending.append(action)
+        savePendingVerifications(pending, defaults: defaults)
+    }
+
+    static func acknowledgePendingVerification(
+        actionID: String,
+        defaults: UserDefaults = UserDefaults(suiteName: FeedbackWatchStorage.suiteName) ?? .standard
+    ) {
+        savePendingVerifications(
+            pendingVerificationActions(defaults: defaults).filter { $0.actionID != actionID },
+            defaults: defaults
+        )
+    }
+
+    static func pendingVerificationActions(
+        defaults: UserDefaults = UserDefaults(suiteName: FeedbackWatchStorage.suiteName) ?? .standard
+    ) -> [FeedbackNotificationVerificationAction] {
+        guard let data = defaults.data(forKey: pendingActionsKey),
+              let actions = try? JSONDecoder().decode([FeedbackNotificationVerificationAction].self, from: data) else {
+            return []
+        }
+        return actions
+    }
+
+    private static func savePendingVerifications(_ actions: [FeedbackNotificationVerificationAction], defaults: UserDefaults) {
+        if actions.isEmpty {
+            defaults.removeObject(forKey: pendingActionsKey)
+            return
+        }
+        defaults.set(try? JSONEncoder().encode(actions), forKey: pendingActionsKey)
     }
 
     private func nextEvening(from now: Date = Date()) -> Date {

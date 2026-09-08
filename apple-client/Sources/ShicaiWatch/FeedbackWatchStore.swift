@@ -175,6 +175,9 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
             if pendingCount == 0 {
                 syncPhase = .synced
                 status = syncPhase.label
+            } else if let readyAt = FeedbackWatchStorage.nextTransferEligibleAt() {
+                // 全部仍在冷却时继续调度，不要结束前台链。
+                scheduleRetry(at: readyAt)
             }
             return
         }
@@ -199,7 +202,7 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
         guard let session, session.activationState == .activated else {
             syncPhase = .savedOnWatch
             status = "已离线保存"
-            scheduleRetry()
+            scheduleRetry(at: FeedbackWatchStorage.nextTransferEligibleAt())
             return
         }
         let message: [String: Any] = [
@@ -215,7 +218,7 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
         session.transferUserInfo(message)
         syncPhase = .waitingForServer
         status = "iPhone 收到后将自动同步"
-        scheduleRetry()
+        scheduleRetry(at: FeedbackWatchStorage.nextTransferEligibleAt())
     }
 
     private func send(_ message: [String: Any], through session: WCSession) async -> [String: Any]? {
@@ -249,7 +252,7 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
         if message[FeedbackWatchMessage.typeKey] as? String == "feedback-error" {
             syncPhase = .savedOnWatch
             status = message["message"] as? String ?? "同步失败，稍后重试"
-            scheduleRetry()
+            scheduleRetry(at: FeedbackWatchStorage.nextTransferEligibleAt())
             return
         }
         guard message[FeedbackWatchMessage.typeKey] as? String == FeedbackWatchMessage.acknowledgement else { return }
@@ -284,7 +287,7 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
             status = pendingCount == 0 ? "已安全同步" : "还有 \(pendingCount) 条等待同步"
         }
         syncPhase = pendingCount == 0 ? .synced : .savedOnWatch
-        if pendingCount > 0 { scheduleRetry() }
+        if pendingCount > 0 { scheduleRetry(at: FeedbackWatchStorage.nextTransferEligibleAt()) }
     }
 
     private func refreshPendingCount() {
@@ -292,17 +295,19 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
         diagnostics = FeedbackWatchStorage.diagnostics()
     }
 
-    private func scheduleRetry() {
+    private func scheduleRetry(at date: Date? = nil) {
         guard pendingCount > 0, retryTask == nil else { return }
+        let target = date ?? Date().addingTimeInterval(30)
+        let delay = max(1, target.timeIntervalSinceNow)
         WKExtension.shared().scheduleBackgroundRefresh(
-            withPreferredDate: Date().addingTimeInterval(15 * 60),
+            withPreferredDate: max(target, Date().addingTimeInterval(1)),
             userInfo: nil,
             scheduledCompletion: { error in
                 FeedbackWatchStorage.recordBackgroundScheduleResult(error: error)
             }
         )
         retryTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 30_000_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
             guard !Task.isCancelled else { return }
             self?.retryTask = nil
             self?.flush()

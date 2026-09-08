@@ -94,11 +94,22 @@ if (!rootElement) throw new Error('应用根节点不存在')
 
 clearLegacyRuntimeCaches()
 
+let preloadReload = false
+
 window.addEventListener('vite:preloadError', (event) => {
-  event.preventDefault()
   const reloadKey = `random-token-studio-preload-reload:${appBuildId}`
-  if (window.sessionStorage.getItem(reloadKey)) return
-  window.sessionStorage.setItem(reloadKey, '1')
+  try {
+    if (preloadReload || window.sessionStorage.getItem(reloadKey)) {
+      event.preventDefault()
+      return
+    }
+    window.sessionStorage.setItem(reloadKey, '1')
+  } catch {
+    // 隐私模式等会拒绝 sessionStorage；此时不压制错误，也不盲目刷新。
+    return
+  }
+  event.preventDefault()
+  preloadReload = true
   window.location.reload()
 })
 

@@ -1041,6 +1041,7 @@ async function notifyOpsAlerts(status) {
     response = undefined
   } finally {
     clearTimeout(timeoutId)
+    await response?.body?.cancel?.().catch(() => undefined)
   }
   await mkdir(dataDir, { recursive: true })
   await appendJsonLog(path.join(logsDir, 'ops-alert-history.log'), {

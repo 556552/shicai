@@ -87,6 +87,14 @@ describe('document import dialog contract', () => {
     expect(dialogSource).toContain('<option value="file">按文件</option>')
   })
 
+  it('defers preview target-group options until the row menu opens', () => {
+    expect(dialogSource).toContain('PreviewTargetGroupMenu')
+    expect(dialogSource).toContain('flushSync')
+    expect(dialogSource).toContain('visiblePreviewTargetGroups')
+    expect(dialogSource).toContain('PREVIEW_TARGET_GROUP_PAGE_SIZE')
+    expect(dialogSource).not.toMatch(/className="document-preview-target"[\s\S]{0,240}targetGroups\.map/)
+  })
+
   it('buffers preview search while keeping clear and explicit commits immediate', () => {
     expect(dialogSource).toContain('<BufferedSearchField')
     expect(dialogSource).toContain('commitDelayMs={DOCUMENT_PREVIEW_SEARCH_DEBOUNCE_MS}')

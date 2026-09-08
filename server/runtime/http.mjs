@@ -257,7 +257,13 @@ async function readRawBodyPartsToFiles(req, parts, limitBytes) {
   if (Number.isFinite(contentLength) && contentLength > 0 && contentLength !== expectedSize) {
     throw httpError('二进制导入长度不一致', 400)
   }
-  const handles = await Promise.all(parts.map((part) => open(part.filePath, 'w', 0o600)))
+  const handles = []
+  try {
+    for (const part of parts) handles.push(await open(part.filePath, 'w', 0o600))
+  } catch (error) {
+    await Promise.allSettled(handles.map((handle) => handle.close()))
+    throw error
+  }
   let partIndex = 0
   let partOffset = 0
   let received = 0

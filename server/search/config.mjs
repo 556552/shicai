@@ -60,6 +60,7 @@ export const SEARCH_CONFIG = Object.freeze({
   vectorWeight: numberEnv('SEARCH_VECTOR_WEIGHT', 1, 0, 10),
   rerankTimeoutMs: integerEnv('SEARCH_RERANK_TIMEOUT_MS', 2_500, 100, 30_000),
   modelRequestTimeoutMs: integerEnv('SEARCH_MODEL_REQUEST_TIMEOUT_MS', 30_000, 1_000, 180_000),
+  modelMaxResponseBytes: integerEnv('SEARCH_MODEL_MAX_RESPONSE_BYTES', 2 * 1024 * 1024, 4 * 1024, 16 * 1024 * 1024),
 })
 
 export function effectiveExactVectorLimit(config = SEARCH_CONFIG) {

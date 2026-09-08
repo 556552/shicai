@@ -175,4 +175,10 @@ describe('readable document imports', () => {
     expect(document.content).toContain('# 一、总体要求')
     expect(document.content).toContain('\\frac{1}{2}')
   })
+
+  it('rejects oversized clipboard plaintext before normalizing', async () => {
+    const { MAX_RICH_HTML_BYTES } = await import('./richClipboard')
+    await expect(readableDocumentFromClipboardText('', 'x'.repeat(MAX_RICH_HTML_BYTES + 1)))
+      .rejects.toThrow('剪贴板内容过大')
+  })
 })

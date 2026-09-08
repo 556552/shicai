@@ -313,13 +313,13 @@ export function createAccessRepository(ctx) {
       const parsed = parseGlobalSearchQuery(payload.query)
       const limit = Math.min(12, Math.max(3, Math.floor(Number(payload.limit) || 8)))
       if (!parsed.query) return emptyGlobalSearch(parsed)
-      return withReadConn((conn) => runHybridGlobalSearch({
-        conn,
+      return runHybridGlobalSearch({
+        withReadConn,
         parsed,
         limit,
         mode: payload.mode,
-        loadLexical: (candidateLimit) => loadGlobalSearchResults(conn, parsed, candidateLimit, historyLikePattern),
-      }))
+        loadLexical: (candidateLimit) => withReadConn((conn) => loadGlobalSearchResults(conn, parsed, candidateLimit, historyLikePattern)),
+      })
     },
 
     async load_search_index_status() {

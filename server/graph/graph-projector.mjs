@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import {
   GRAPH_PROJECTION_BATCH_SIZE,
   GRAPH_SPACE,
@@ -25,7 +26,9 @@ async function projectRelation(payload) {
      MERGE (source:RTSMaterial {space: $space, itemId: $sourceItemId})
      MERGE (target:RTSMaterial {space: $space, itemId: $targetItemId})
      MERGE (source)-[edge:RTS_LINK {space: $space, relationId: $relationId}]->(target)
-     SET edge.typeKey = $typeKey, edge.revision = $revision, edge.updatedAt = $updatedAt`,
+     SET edge.typeKey = CASE WHEN coalesce(edge.revision, 0) <= $revision THEN $typeKey ELSE edge.typeKey END,
+         edge.revision = CASE WHEN coalesce(edge.revision, 0) <= $revision THEN $revision ELSE edge.revision END,
+         edge.updatedAt = CASE WHEN coalesce(edge.revision, 0) <= $revision THEN $updatedAt ELSE edge.updatedAt END`,
     {
       space: GRAPH_SPACE,
       relationId: Number(payload.relationId),
@@ -168,15 +171,17 @@ export async function runGraphProjectionOnce() {
         const dueRows = rows.slice(0, firstDeferred < 0 ? rows.length : firstDeferred)
         if (!dueRows.length) return []
         const ids = dueRows.map((event) => Number(event.id))
+        const ownerToken = randomBytes(16).toString('hex')
         // 先领取再释放 SQL 连接，Bolt 网络期间不占用写连接。
         await conn.execute(
           `UPDATE graph_projection_outbox
-           SET next_attempt_at = DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 5 MINUTE)
+           SET next_attempt_at = DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 5 MINUTE),
+               owner_token = ?
            WHERE id IN (${ids.map(() => '?').join(',')}) AND processed_at IS NULL`,
-          ids,
+          [ownerToken, ...ids],
         )
         await conn.query("UPDATE graph_projection_state SET status = 'syncing', last_error = NULL WHERE id = 1")
-        return dueRows
+        return dueRows.map((event) => ({ ...event, ownerToken }))
       } finally {
         await conn.query("SELECT RELEASE_LOCK('rts-graph-projection') AS released").catch(() => undefined)
       }
@@ -186,10 +191,13 @@ export async function runGraphProjectionOnce() {
       try {
         await projectEvent(event)
         await withConfiguredConn(async (conn) => {
-          await conn.execute(
-            'UPDATE graph_projection_outbox SET processed_at = CURRENT_TIMESTAMP, last_error = NULL WHERE id = ?',
-            [Number(event.id)],
+          const [confirm] = await conn.execute(
+            `UPDATE graph_projection_outbox
+             SET processed_at = CURRENT_TIMESTAMP, last_error = NULL, owner_token = NULL
+             WHERE id = ? AND owner_token = ? AND processed_at IS NULL`,
+            [Number(event.id), event.ownerToken],
           )
+          if (!Number(confirm.affectedRows ?? 0)) return
           await conn.execute(
             `UPDATE graph_projection_state
              SET status = 'ready', last_outbox_id = ?, last_success_at = CURRENT_TIMESTAMP,

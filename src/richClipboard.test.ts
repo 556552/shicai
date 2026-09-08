@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { inlineClipboardMarkdownImages } from './clipboardMarkdownImages'
-import { htmlToMarkdown, richClipboardResult, truncateUtf8ToBytes } from './richClipboard'
+import { htmlToMarkdown, MAX_RICH_HTML_BYTES, richClipboardResult, truncateUtf8ToBytes } from './richClipboard'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -115,6 +115,20 @@ describe('rich clipboard conversion', () => {
 
     expect(result).toEqual({
       text: '安全纯文本',
+      usedHtml: false,
+      structured: false,
+      mathCount: 0,
+      htmlTooLarge: true,
+    })
+  })
+
+  it('rejects oversized plaintext before synchronous normalize', () => {
+    const result = richClipboardResult({
+      getData: (type) => type === 'text/plain' ? 'x'.repeat(MAX_RICH_HTML_BYTES + 1) : '',
+    })
+
+    expect(result).toEqual({
+      text: '',
       usedHtml: false,
       structured: false,
       mathCount: 0,

@@ -14,6 +14,7 @@ import {
   renderImportTitle,
   resolveTargetGroupId,
   smartSplitSignature,
+  visiblePreviewTargetGroups,
   type DocumentPreviewItem,
 } from './documentImportPreviewSupport'
 
@@ -70,6 +71,18 @@ describe('document import preview support', () => {
     expect(matchesPreviewFilter(first, 'duplicate', '标题', keys)).toBe(true)
     expect(matchesPreviewFilter(second, 'selected', '', keys)).toBe(false)
     expect(matchesPreviewFilter(first, 'all', '不存在', keys)).toBe(false)
+  })
+
+  it('pages and searches target groups only after the preview menu opens', () => {
+    const groups = Array.from({ length: 120 }, (_, index) => ({
+      id: index + 1,
+      name: index === 99 ? '专项档案库' : `素材库 ${index + 1}`,
+    }))
+    const firstPage = visiblePreviewTargetGroups(groups, '', '', 80)
+    expect(firstPage.groups).toHaveLength(80)
+    expect(firstPage.truncated).toBe(true)
+    const searched = visiblePreviewTargetGroups(groups, 5, '专项', 80)
+    expect(searched.groups.map((group) => group.name)).toEqual(['素材库 5', '专项档案库'])
   })
 
   it('includes UTF-8 text and request structure in import size estimates', () => {

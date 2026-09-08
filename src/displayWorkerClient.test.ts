@@ -164,21 +164,23 @@ describe('isolated worker client timeouts', () => {
     expect(parseOnMainThread).toHaveBeenCalledTimes(3)
   })
 
-  it('does not retry a timed-out highlight worker on later requests', async () => {
+  it('keeps timed-out highlights as text without a fallback storm and recovers on the next request', async () => {
     const highlightOnMainThread = vi.fn(() => Promise.resolve('fallback'))
     vi.doMock('./codeHighlightEngine', () => ({ highlightWithShiki: highlightOnMainThread }))
     const { highlightCodeSource } = await import('./codeHighlightClient')
 
-    const first = highlightCodeSource('const first = 1', 'js', 'light')
+    const first = Array.from({ length: 20 }, (_, index) => highlightCodeSource(`const first = ${index}`, 'js', 'light'))
     const firstWorker = FakeTaskWorker.instances[0]
     await vi.advanceTimersByTimeAsync(8_000)
-    await expect(first).resolves.toBe('fallback')
+    await expect(Promise.all(first)).resolves.toEqual(Array(20).fill(null))
     expect(firstWorker.terminated).toBe(true)
 
     const second = highlightCodeSource('const second = 2', 'js', 'light')
-    await expect(second).resolves.toBe('fallback')
-    expect(FakeTaskWorker.instances).toHaveLength(1)
-    expect(highlightOnMainThread).toHaveBeenCalledTimes(2)
+    const secondWorker = FakeTaskWorker.instances[1]
+    expect(secondWorker).toBeDefined()
+    secondWorker.emit({ jobId: (secondWorker.posts[0] as { jobId: number }).jobId, html: 'worker result' })
+    await expect(second).resolves.toBe('worker result')
+    expect(highlightOnMainThread).not.toHaveBeenCalled()
   })
 
   it('does not retry a timed-out KaTeX worker on later requests', async () => {

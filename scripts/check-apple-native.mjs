@@ -125,6 +125,10 @@ for (const required of ['import Charts', 'AnalyticsDashboardSheet', 'RandomFairn
 if (swiftSource.includes('standardOutput = Pipe()') || swiftSource.includes('standardError = Pipe()')) {
   throw new Error('Apple sidecar 不得把日志写入无人消费的 Pipe')
 }
+if (swiftSource.includes('NWListener')) throw new Error('Apple sidecar 不得用 NWListener 预占端口')
+if (!swiftSource.includes('"MOBILE_PORT": "0"')) throw new Error('Apple sidecar 必须把端口交给 Node listen(0)')
+if (!swiftSource.includes('SHICAI_DESKTOP_READY')) throw new Error('Apple sidecar 缺少桌面启动握手解析')
+if (!swiftSource.includes('rotateServiceLogIfNeeded')) throw new Error('Apple sidecar 缺少运行期日志轮转')
 if (!swiftSource.includes('local-service.log')) throw new Error('Apple sidecar 缺少可轮转诊断日志')
 for (const required of ['DesktopServiceRestartPolicy', 'DesktopServiceClientRegistry', 'ReconnectResult', 'clientRegistry.register(client)', 'clientRegistry.reconnectAll', 'result.successfulCount > 0', 'requiredClientError', 'terminationHandler', 'scheduleRestart']) {
   if (!swiftSource.includes(required)) throw new Error(`Apple sidecar 退出监督缺少：${required}`)
@@ -186,6 +190,10 @@ for (const required of [
   'testNewestHistoryPageWinsWhenResponsesFinishOutOfOrder',
   'testAuthenticatedResourcesHonorConfiguredConcurrencyLimit',
   'testConcurrentCredentialAddConflictRetriesLatestUpdate',
+  'testSuccessfulJSONResponseRejectsHTMLBody',
+  'testFourConcurrentExpiredRequestsShareOneAuthenticationRefresh',
+  'testOutboxEnvelopeChecksumStaysStableAcrossRoundTrips',
+  'testCorruptPrimaryAndBackupOutboxDoesNotResetQueue',
 ]) {
   if (!unitTestSource.includes(required)) throw new Error(`Apple 可靠性回归测试缺少：${required}`)
 }

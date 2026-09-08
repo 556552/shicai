@@ -176,6 +176,7 @@ function lexicalOnlyResponse(lexical, limit, retrieval) {
 
 export async function runHybridGlobalSearch({
   conn,
+  withReadConn,
   parsed,
   limit,
   mode,
@@ -183,13 +184,14 @@ export async function runHybridGlobalSearch({
   config = SEARCH_CONFIG,
   providers = {},
 }) {
+  const useReadConn = (handler) => (withReadConn ? withReadConn(handler) : handler(conn))
   const startedAt = performance.now()
   const requestedMode = normalizedSearchMode(mode, config)
   const lexicalLimit = requestedMode === 'lexical' ? limit : Math.max(limit, config.lexicalCandidates)
   const lexicalStartedAt = performance.now()
   const lexical = await loadLexical(lexicalLimit)
   const lexicalMs = Math.round((performance.now() - lexicalStartedAt) * 10) / 10
-  const indexStatus = await loadSearchIndexStatus(conn, config)
+  const indexStatus = await useReadConn((readConn) => loadSearchIndexStatus(readConn, config))
   const reasons = []
   if (indexStatus.pendingCount > 0) reasons.push(`向量索引仍有 ${indexStatus.pendingCount} 个分块待处理`)
   if (indexStatus.status === 'error' && indexStatus.lastError) reasons.push(indexStatus.lastError)
@@ -212,7 +214,7 @@ export async function runHybridGlobalSearch({
   let vectorTruncated = false
   const vectorStartedAt = performance.now()
   try {
-    if (!await hasSearchVectors(conn, config)) {
+    if (!await useReadConn((readConn) => hasSearchVectors(readConn, config))) {
       reasons.push('向量索引尚未就绪')
     } else {
       const embeddingProvider = providers.embedding ?? createEmbeddingProvider(config)
@@ -220,7 +222,7 @@ export async function runHybridGlobalSearch({
       const [queryVector] = await embeddingProvider.embed([parsed.terms.join(' ')], { inputType: 'query' })
       const vectorResult = providers.vectorSearch
         ? await providers.vectorSearch(queryVector, parsed, config)
-        : await searchExactVectors(conn, queryVector, parsed, config)
+        : await useReadConn((readConn) => searchExactVectors(readConn, queryVector, parsed, config))
       vectorRows = vectorResult.results ?? []
       vectorTruncated = Boolean(vectorResult.truncated)
       if (vectorTruncated) reasons.push('向量数量超过精确检索上限')

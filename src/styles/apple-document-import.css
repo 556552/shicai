@@ -332,7 +332,15 @@
   gap: var(--apple-space-1-5);
 }
 
-.document-preview-actions .document-preview-target {
+.document-preview-actions .document-preview-target-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--apple-space-1);
+  min-width: 0;
+}
+
+.document-preview-actions .document-preview-target,
+.document-preview-actions .document-preview-target-search {
   width: 100%;
   min-width: 0;
 }

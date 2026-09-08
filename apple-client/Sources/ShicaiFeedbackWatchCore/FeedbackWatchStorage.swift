@@ -3,6 +3,7 @@ import Foundation
 
 public struct FeedbackWatchOutboxDiagnostics: Equatable, Sendable {
     public let backgroundScheduleFailureCount: Int
+    public let decodeFailureCount: Int
     public let lastAttemptAt: String?
     public let lastSuccessfulSyncAt: String?
     public let oldestPendingAt: String?
@@ -14,6 +15,7 @@ public struct FeedbackWatchOutboxDiagnostics: Equatable, Sendable {
 public enum FeedbackWatchStorage {
     public static let suiteName = "group.com.lishihe.random-token-studio.mobile.watch"
     public static let maximumTransferBatchSize = 200
+    public static let decodeFailureCountKey = "feedback.watch.outbox-decode-failures.v1"
     private static let actionsKey = "feedback.watch.pending-actions.v1"
     private static let attemptsKey = "feedback.watch.transfer-attempts.v1"
     private static let contextKey = "feedback.watch.context.v1"
@@ -43,13 +45,29 @@ public enum FeedbackWatchStorage {
         var attempts: [String: TransferAttempt]
     }
 
+    /// v2：checksum 只对写入时的 statePayload 字节计算，读时不再二次 encode。
     private struct OutboxEnvelope: Codable {
         let checksum: String
+        let statePayload: Data
+        let version: Int
+    }
+
+    /// v1 旧信封把 state 嵌在 JSON 里；校验失败仍可接受可读的 state。
+    private struct LegacyOutboxEnvelope: Codable {
+        let checksum: String
+        let payload: Data?
         let state: OutboxState
         let version: Int
     }
 
+    private enum OutboxLoadResult {
+        case decoded(OutboxState)
+        case unreadable
+    }
+
     public static let sharedDefaults = UserDefaults(suiteName: suiteName) ?? .standard
+    /// 测试可指向临时目录；生产保持 App Group。
+    public static var outboxDirectoryOverride: URL?
 
     public static func currentContext(defaults: UserDefaults = sharedDefaults) -> FeedbackWatchContext {
         FeedbackWatchContext(rawValue: defaults.string(forKey: contextKey) ?? "") ?? .work
@@ -93,7 +111,13 @@ public enum FeedbackWatchStorage {
     }
 
     public static func pendingActions(defaults: UserDefaults = sharedDefaults) -> [FeedbackWatchAction] {
-        if defaults === sharedDefaults, let state = readSharedOutbox() { return state.actions }
+        if defaults === sharedDefaults {
+            switch readSharedOutbox() {
+            case .decoded(let state): return state.actions
+            case .unreadable: return []
+            case .none: break
+            }
+        }
         guard let data = defaults.data(forKey: actionsKey),
               let actions = try? JSONDecoder().decode([FeedbackWatchAction].self, from: data) else { return [] }
         return actions
@@ -106,16 +130,46 @@ public enum FeedbackWatchStorage {
         maximumCount: Int = maximumTransferBatchSize,
         defaults: UserDefaults = sharedDefaults
     ) -> [FeedbackWatchAction] {
-        let state = defaults === sharedDefaults ? readSharedOutbox() : nil
-        let attempts = state?.attempts ?? transferAttempts(defaults: defaults)
-        let actions = state?.actions ?? pendingActions(defaults: defaults)
-        let ready = actions.filter { action in
-            guard let previous = attempts[action.id] else { return true }
-            let exponent = min(6, max(0, previous.count - 1))
-            let cooldown = min(maximumCooldown, minimumCooldown * pow(2, Double(exponent)))
-            return now.timeIntervalSince1970 - previous.lastAttemptAt >= cooldown
+        let snapshot = transferSnapshot(defaults: defaults)
+        let ready = snapshot.actions.filter { action in
+            isTransferEligible(action, attempts: snapshot.attempts, now: now, minimumCooldown: minimumCooldown, maximumCooldown: maximumCooldown)
         }
         return Array(ready.prefix(min(maximumTransferBatchSize, max(1, maximumCount))))
+    }
+
+    /// 最早一条仍在冷却中的动作可再次发送的时刻；已有可发送项时返回 now。
+    public static func nextTransferReadyDate(
+        now: Date = Date(),
+        minimumCooldown: TimeInterval = 15,
+        maximumCooldown: TimeInterval = 15 * 60,
+        defaults: UserDefaults = sharedDefaults
+    ) -> Date? {
+        nextTransferEligibleAt(now: now, minimumCooldown: minimumCooldown, maximumCooldown: maximumCooldown, defaults: defaults)
+    }
+
+    public static func nextTransferEligibleAt(
+        now: Date = Date(),
+        minimumCooldown: TimeInterval = 15,
+        maximumCooldown: TimeInterval = 15 * 60,
+        defaults: UserDefaults = sharedDefaults
+    ) -> Date? {
+        let snapshot = transferSnapshot(defaults: defaults)
+        guard !snapshot.actions.isEmpty else { return nil }
+        if snapshot.actions.contains(where: {
+            isTransferEligible($0, attempts: snapshot.attempts, now: now, minimumCooldown: minimumCooldown, maximumCooldown: maximumCooldown)
+        }) {
+            return now
+        }
+        let timestamps = snapshot.actions.compactMap { action -> TimeInterval? in
+            guard let previous = snapshot.attempts[action.id] else { return now.timeIntervalSince1970 }
+            return previous.lastAttemptAt + transferCooldown(
+                attemptCount: previous.count,
+                minimumCooldown: minimumCooldown,
+                maximumCooldown: maximumCooldown
+            )
+        }
+        guard let earliest = timestamps.min() else { return now }
+        return Date(timeIntervalSince1970: earliest)
     }
 
     public static func markTransferAttempt(
@@ -215,21 +269,47 @@ public enum FeedbackWatchStorage {
     }
 
     public static func diagnostics(defaults: UserDefaults = sharedDefaults) -> FeedbackWatchOutboxDiagnostics {
-        let state = defaults === sharedDefaults ? readSharedOutbox() : nil
-        let actions = state?.actions ?? pendingActions(defaults: defaults)
-        let attempts = state?.attempts ?? transferAttempts(defaults: defaults)
+        let snapshot = transferSnapshot(defaults: defaults)
         let iso = ISO8601DateFormatter()
-        let lastAttempt = attempts.values.map(\.lastAttemptAt).max().map { iso.string(from: Date(timeIntervalSince1970: $0)) }
+        let lastAttempt = snapshot.attempts.values.map(\.lastAttemptAt).max().map { iso.string(from: Date(timeIntervalSince1970: $0)) }
         let lastSuccess = defaults.double(forKey: lastSuccessfulSyncKey)
         return FeedbackWatchOutboxDiagnostics(
             backgroundScheduleFailureCount: defaults.integer(forKey: backgroundScheduleFailureCountKey),
+            decodeFailureCount: defaults.integer(forKey: decodeFailureCountKey),
             lastAttemptAt: lastAttempt,
             lastSuccessfulSyncAt: lastSuccess > 0 ? iso.string(from: Date(timeIntervalSince1970: lastSuccess)) : nil,
-            oldestPendingAt: actions.min(by: { $0.occurredAt < $1.occurredAt })?.occurredAt,
-            pendingCount: actions.count,
+            oldestPendingAt: snapshot.actions.min(by: { $0.occurredAt < $1.occurredAt })?.occurredAt,
+            pendingCount: snapshot.actions.count,
             recoveryCount: defaults.integer(forKey: recoveryCountKey),
-            retryCount: attempts.values.reduce(0) { $0 + $1.count }
+            retryCount: snapshot.attempts.values.reduce(0) { $0 + $1.count }
         )
+    }
+
+    /// 可测的信封往返：对同一份 payload 字节做 checksum，不触及真实 App Group。
+    public static func encodeOutboxEnvelopeForTesting(_ actions: [FeedbackWatchAction]) throws -> Data {
+        let state = OutboxState(actions: actions, attempts: [:])
+        guard let data = encodedEnvelope(state) else {
+            throw NSError(domain: "FeedbackWatchStorage", code: 1, userInfo: [NSLocalizedDescriptionKey: "无法编码离线队列信封"])
+        }
+        return data
+    }
+
+    public static func decodeOutboxEnvelopeForTesting(_ data: Data) -> [FeedbackWatchAction]? {
+        decodedState(from: data)?.state.actions
+    }
+
+    /// 双文件都无法解码时返回 nil，并增加显式错误计数；不会当成空队列。
+    public static func resolveOutboxSourcesForTesting(
+        primary: Data?,
+        backup: Data?,
+        defaults: UserDefaults
+    ) -> [FeedbackWatchAction]? {
+        switch resolveOutbox(primary: primary, backup: backup, defaults: defaults) {
+        case .decoded(let state):
+            return state.actions
+        case .unreadable:
+            return nil
+        }
     }
 
     @discardableResult
@@ -255,21 +335,55 @@ public enum FeedbackWatchStorage {
         defaults.set(data, forKey: attemptsKey)
     }
 
+    private static func transferSnapshot(defaults: UserDefaults) -> OutboxState {
+        if defaults === sharedDefaults {
+            if case .decoded(let state) = readSharedOutbox() { return state }
+            return OutboxState(actions: [], attempts: [:])
+        }
+        return OutboxState(actions: pendingActions(defaults: defaults), attempts: transferAttempts(defaults: defaults))
+    }
+
+    private static func transferCooldown(
+        attemptCount: Int,
+        minimumCooldown: TimeInterval,
+        maximumCooldown: TimeInterval
+    ) -> TimeInterval {
+        let exponent = min(6, max(0, attemptCount - 1))
+        return min(maximumCooldown, minimumCooldown * pow(2, Double(exponent)))
+    }
+
+    private static func isTransferEligible(
+        _ action: FeedbackWatchAction,
+        attempts: [String: TransferAttempt],
+        now: Date,
+        minimumCooldown: TimeInterval,
+        maximumCooldown: TimeInterval
+    ) -> Bool {
+        guard let previous = attempts[action.id] else { return true }
+        return now.timeIntervalSince1970 - previous.lastAttemptAt
+            >= transferCooldown(attemptCount: previous.count, minimumCooldown: minimumCooldown, maximumCooldown: maximumCooldown)
+    }
+
     /// App Group 文件配合 NSFileCoordinator，使 Watch App、组件和 App Intent 的读改写成为一个原子操作。
+    private static var sharedOutboxDirectory: URL? {
+        if let outboxDirectoryOverride { return outboxDirectoryOverride }
+        return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suiteName)
+    }
+
     private static var sharedOutboxURL: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suiteName)?
-            .appendingPathComponent(outboxFileName, isDirectory: false)
+        sharedOutboxDirectory?.appendingPathComponent(outboxFileName, isDirectory: false)
     }
 
     private static var sharedOutboxBackupURL: URL? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suiteName)?
-            .appendingPathComponent(outboxBackupFileName, isDirectory: false)
+        sharedOutboxDirectory?.appendingPathComponent(outboxBackupFileName, isDirectory: false)
     }
 
-    private static func legacyOutbox() -> OutboxState {
+    private static func legacyOutbox() -> OutboxState? {
         let actions = sharedDefaults.data(forKey: actionsKey)
             .flatMap { try? JSONDecoder().decode([FeedbackWatchAction].self, from: $0) } ?? []
-        return OutboxState(actions: actions, attempts: transferAttempts(defaults: sharedDefaults))
+        let attempts = transferAttempts(defaults: sharedDefaults)
+        if actions.isEmpty && attempts.isEmpty { return nil }
+        return OutboxState(actions: actions, attempts: attempts)
     }
 
     private static func checksum(_ data: Data) -> String {
@@ -277,46 +391,97 @@ public enum FeedbackWatchStorage {
     }
 
     private static func encodedEnvelope(_ state: OutboxState) -> Data? {
-        guard let stateData = try? JSONEncoder().encode(state) else { return nil }
+        guard let statePayload = try? JSONEncoder().encode(state) else { return nil }
         return try? JSONEncoder().encode(OutboxEnvelope(
-            checksum: checksum(stateData),
-            state: state,
-            version: 1
+            checksum: checksum(statePayload),
+            statePayload: statePayload,
+            version: 2
         ))
     }
 
-    private static func decodedState(at url: URL) -> OutboxState? {
+    private static func decodedState(from data: Data) -> (state: OutboxState, needsRewrite: Bool)? {
+        if let envelope = try? JSONDecoder().decode(OutboxEnvelope.self, from: data), envelope.version >= 2 {
+            guard checksum(envelope.statePayload) == envelope.checksum,
+                  let state = try? JSONDecoder().decode(OutboxState.self, from: envelope.statePayload) else {
+                return nil
+            }
+            return (state, false)
+        }
+        if let envelope = try? JSONDecoder().decode(LegacyOutboxEnvelope.self, from: data) {
+            if let payload = envelope.payload, checksum(payload) == envelope.checksum,
+               let state = try? JSONDecoder().decode(OutboxState.self, from: payload) {
+                return (state, true)
+            }
+            // v1 校验失败仍接受可读的 state，读成功后按 v2 回写。
+            return (envelope.state, true)
+        }
+        if let state = try? JSONDecoder().decode(OutboxState.self, from: data) {
+            return (state, true)
+        }
+        return nil
+    }
+
+    private static func decodedState(at url: URL) -> (state: OutboxState, needsRewrite: Bool)? {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        if let envelope = try? JSONDecoder().decode(OutboxEnvelope.self, from: data),
-           envelope.version == 1,
-           let stateData = try? JSONEncoder().encode(envelope.state),
-           checksum(stateData) == envelope.checksum {
-            return envelope.state
-        }
-        // Compatibility with the first atomic-file release.
-        return try? JSONDecoder().decode(OutboxState.self, from: data)
+        return decodedState(from: data)
     }
 
-    private static func decodeOutbox(at url: URL) -> OutboxState {
-        if let state = decodedState(at: url) { return state }
-        if let backupURL = sharedOutboxBackupURL,
-           let recovered = decodedState(at: backupURL) {
+    private static func fileExists(_ url: URL?) -> Bool {
+        guard let url else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    private static func resolveOutbox(primary: Data?, backup: Data?, defaults: UserDefaults) -> OutboxLoadResult {
+        if let primary, let decoded = decodedState(from: primary) {
+            return .decoded(decoded.state)
+        }
+        if let backup, let recovered = decodedState(from: backup) {
+            defaults.set(defaults.integer(forKey: recoveryCountKey) + 1, forKey: recoveryCountKey)
+            return .decoded(recovered.state)
+        }
+        if primary != nil || backup != nil {
+            defaults.set(min(1_000_000, defaults.integer(forKey: decodeFailureCountKey) + 1), forKey: decodeFailureCountKey)
+            return .unreadable
+        }
+        return .decoded(OutboxState(actions: [], attempts: [:]))
+    }
+
+    private static func decodeOutbox(at url: URL) -> OutboxLoadResult {
+        let primaryData = try? Data(contentsOf: url)
+        let backupData = sharedOutboxBackupURL.flatMap { try? Data(contentsOf: $0) }
+        let primaryPresent = fileExists(url) || primaryData != nil
+        let backupPresent = fileExists(sharedOutboxBackupURL) || backupData != nil
+        if let primaryData, let decoded = decodedState(from: primaryData) {
+            if decoded.needsRewrite, let rewritten = encodedEnvelope(decoded.state) {
+                try? rewritten.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            }
+            return .decoded(decoded.state)
+        }
+        if let backupData, let recovered = decodedState(from: backupData) {
             sharedDefaults.set(sharedDefaults.integer(forKey: recoveryCountKey) + 1, forKey: recoveryCountKey)
-            return recovered
+            if let rewritten = encodedEnvelope(recovered.state) {
+                try? rewritten.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            }
+            return .decoded(recovered.state)
         }
-        return legacyOutbox()
+        if primaryPresent || backupPresent {
+            sharedDefaults.set(min(1_000_000, sharedDefaults.integer(forKey: decodeFailureCountKey) + 1), forKey: decodeFailureCountKey)
+            return .unreadable
+        }
+        if let migrated = legacyOutbox() { return .decoded(migrated) }
+        return .decoded(OutboxState(actions: [], attempts: [:]))
     }
 
-    private static func readSharedOutbox() -> OutboxState? {
+    private static func readSharedOutbox() -> OutboxLoadResult? {
         guard let url = sharedOutboxURL else { return nil }
         processLock.lock()
         defer { processLock.unlock() }
-        var state: OutboxState?
+        var result: OutboxLoadResult?
         var error: NSError?
         NSFileCoordinator().coordinate(readingItemAt: url.deletingLastPathComponent(), options: [], error: &error) { directory in
-            state = decodeOutbox(at: directory.appendingPathComponent(outboxFileName, isDirectory: false))
+            result = decodeOutbox(at: directory.appendingPathComponent(outboxFileName, isDirectory: false))
         }
-        return error == nil ? state : nil
+        return error == nil ? result : nil
     }
 
     private static func updateSharedOutbox<Result>(
@@ -330,26 +495,31 @@ public enum FeedbackWatchStorage {
         var error: NSError?
         NSFileCoordinator().coordinate(writingItemAt: url.deletingLastPathComponent(), options: .forMerging, error: &error) { directory in
             let coordinatedURL = directory.appendingPathComponent(outboxFileName, isDirectory: false)
-            let previousState = decodeOutbox(at: coordinatedURL)
-            let previousData = encodedEnvelope(previousState)
-            var state = previousState
-            result = update(&state)
-            guard let data = encodedEnvelope(state) else { return }
-            do {
-                try FileManager.default.createDirectory(
-                    at: coordinatedURL.deletingLastPathComponent(),
-                    withIntermediateDirectories: true
-                )
-                if let backupURL = sharedOutboxBackupURL, let previousData {
-                    // Preserve the last committed primary state; a crash before primary replacement must not win with newer backup data.
-                    try previousData.write(to: backupURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            switch decodeOutbox(at: coordinatedURL) {
+            case .unreadable:
+                // 双文件都读不出时保留原文件，禁止用空队列覆盖未读出的动作。
+                return
+            case .decoded(let previousState):
+                let previousData = encodedEnvelope(previousState)
+                var state = previousState
+                result = update(&state)
+                guard let data = encodedEnvelope(state) else { return }
+                do {
+                    try FileManager.default.createDirectory(
+                        at: coordinatedURL.deletingLastPathComponent(),
+                        withIntermediateDirectories: true
+                    )
+                    if let backupURL = sharedOutboxBackupURL, let previousData {
+                        // Preserve the last committed primary state; a crash before primary replacement must not win with newer backup data.
+                        try previousData.write(to: backupURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                    }
+                    try data.write(to: coordinatedURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                    sharedDefaults.removeObject(forKey: actionsKey)
+                    sharedDefaults.removeObject(forKey: attemptsKey)
+                    writeSucceeded = true
+                } catch {
+                    writeSucceeded = false
                 }
-                try data.write(to: coordinatedURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-                sharedDefaults.removeObject(forKey: actionsKey)
-                sharedDefaults.removeObject(forKey: attemptsKey)
-                writeSucceeded = true
-            } catch {
-                writeSucceeded = false
             }
         }
         return error == nil && writeSucceeded ? result : nil

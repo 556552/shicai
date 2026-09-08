@@ -15,6 +15,7 @@ final class FeedbackWatchCoreTests: XCTestCase {
     }
 
     override func tearDown() {
+        FeedbackWatchStorage.outboxDirectoryOverride = nil
         defaults.removePersistentDomain(forName: suiteName)
         defaults = nil
         suiteName = ""
@@ -210,6 +211,69 @@ final class FeedbackWatchCoreTests: XCTestCase {
         XCTAssertEqual(decoded.quietHoursEnd, 7)
     }
 
+    func testOutboxEnvelopeRoundTripKeepsActionsAcrossOneHundredReencodes() throws {
+        var actions = [
+            FeedbackWatchAction(
+                id: "round-trip-1",
+                kind: .signal,
+                loopID: "round-trip-loop",
+                context: .work,
+                value: FeedbackWatchSignalType.blocked.rawValue,
+                note: "校验字节而不是再编码",
+                occurredAt: Date(timeIntervalSince1970: 1_700_000_000)
+            ),
+            FeedbackWatchAction.signal(.surprise, context: .life),
+        ]
+        var data = try FeedbackWatchStorage.encodeOutboxEnvelopeForTesting(actions)
+        for _ in 0..<100 {
+            let decoded = try XCTUnwrap(FeedbackWatchStorage.decodeOutboxEnvelopeForTesting(data))
+            XCTAssertEqual(decoded, actions)
+            data = try FeedbackWatchStorage.encodeOutboxEnvelopeForTesting(decoded)
+            actions = decoded
+        }
+        XCTAssertEqual(try XCTUnwrap(FeedbackWatchStorage.decodeOutboxEnvelopeForTesting(data)), actions)
+    }
+
+    func testCorruptPrimaryAndBackupDoNotClearOutbox() {
+        let primary = Data("not-json-primary".utf8)
+        let backup = Data("<html>broken</html>".utf8)
+        XCTAssertNil(FeedbackWatchStorage.resolveOutboxSourcesForTesting(primary: primary, backup: backup, defaults: defaults))
+        XCTAssertEqual(defaults.integer(forKey: FeedbackWatchStorage.decodeFailureCountKey), 1)
+        XCTAssertNil(FeedbackWatchStorage.resolveOutboxSourcesForTesting(primary: primary, backup: backup, defaults: defaults))
+        XCTAssertEqual(defaults.integer(forKey: FeedbackWatchStorage.decodeFailureCountKey), 2)
+        XCTAssertTrue(FeedbackWatchStorage.pendingActions(defaults: defaults).isEmpty)
+    }
+
+    func testNextTransferEligibleAtUsesEarliestCooldown() {
+        let first = FeedbackWatchAction(
+            id: "cooldown-1",
+            kind: .signal,
+            loopID: "cooldown-loop-1",
+            context: .work,
+            value: FeedbackWatchSignalType.blocked.rawValue
+        )
+        let second = FeedbackWatchAction(
+            id: "cooldown-2",
+            kind: .signal,
+            loopID: "cooldown-loop-2",
+            context: .work,
+            value: FeedbackWatchSignalType.deviation.rawValue
+        )
+        XCTAssertEqual(FeedbackWatchStorage.tryEnqueue(first, defaults: defaults), .accepted)
+        XCTAssertEqual(FeedbackWatchStorage.tryEnqueue(second, defaults: defaults), .accepted)
+        let attemptedAt = Date(timeIntervalSince1970: 1_700_000_000)
+        FeedbackWatchStorage.markTransferAttempt(first.id, at: attemptedAt, defaults: defaults)
+        let eligible = FeedbackWatchStorage.nextTransferEligibleAt(now: attemptedAt.addingTimeInterval(1), defaults: defaults)
+        XCTAssertEqual(eligible, attemptedAt.addingTimeInterval(1))
+        FeedbackWatchStorage.markTransferAttempt(second.id, at: attemptedAt, defaults: defaults)
+        let waiting = FeedbackWatchStorage.nextTransferEligibleAt(
+            now: attemptedAt.addingTimeInterval(1),
+            minimumCooldown: 15,
+            defaults: defaults
+        )
+        XCTAssertEqual(waiting, attemptedAt.addingTimeInterval(15))
+    }
+
     func testDirectSyncRedirectPolicyRejectsTokenExfiltration() throws {
         let origin = try XCTUnwrap(URL(string: "https://feedback.example.com"))
         XCTAssertTrue(FeedbackWatchSameOriginRedirectDelegate.sameOrigin(
@@ -224,6 +288,58 @@ final class FeedbackWatchCoreTests: XCTestCase {
             try XCTUnwrap(URL(string: "http://feedback.example.com/api/next")),
             origin
         ))
+    }
+
+    func testOutboxEnvelopeChecksumStaysStableAcrossRoundTrips() throws {
+        var actions = [
+            FeedbackWatchAction(
+                id: "checksum-stable-1",
+                kind: .signal,
+                loopID: "checksum-loop",
+                context: .work,
+                value: FeedbackWatchSignalType.blocked.rawValue,
+                note: "校验已写入的 payload 字节",
+                occurredAt: Date(timeIntervalSince1970: 1_700_000_000)
+            ),
+            FeedbackWatchAction.signal(.surprise, context: .life),
+        ]
+        var data = try FeedbackWatchStorage.encodeOutboxEnvelopeForTesting(actions)
+        for _ in 0..<50 {
+            let decoded = try XCTUnwrap(FeedbackWatchStorage.decodeOutboxEnvelopeForTesting(data))
+            XCTAssertEqual(decoded, actions)
+            data = try FeedbackWatchStorage.encodeOutboxEnvelopeForTesting(decoded)
+            actions = decoded
+        }
+        XCTAssertEqual(try XCTUnwrap(FeedbackWatchStorage.decodeOutboxEnvelopeForTesting(data)), actions)
+    }
+
+    func testCorruptPrimaryAndBackupOutboxDoesNotResetQueue() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("watch-outbox-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        FeedbackWatchStorage.outboxDirectoryOverride = directory
+        defer {
+            FeedbackWatchStorage.outboxDirectoryOverride = nil
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let garbage = Data("not-json-primary".utf8)
+        let primary = directory.appendingPathComponent("feedback-watch-outbox-v2.json")
+        let backup = directory.appendingPathComponent("feedback-watch-outbox-v2.backup.json")
+        try garbage.write(to: primary)
+        try Data("<html>broken</html>".utf8).write(to: backup)
+        XCTAssertNil(FeedbackWatchStorage.resolveOutboxSourcesForTesting(
+            primary: garbage,
+            backup: Data("<html>broken</html>".utf8),
+            defaults: defaults
+        ))
+        XCTAssertGreaterThan(FeedbackWatchStorage.diagnostics(defaults: defaults).decodeFailureCount, 0)
+        let action = FeedbackWatchAction.signal(.blocked, context: .work)
+        XCTAssertEqual(
+            FeedbackWatchStorage.tryEnqueue(action, defaults: FeedbackWatchStorage.sharedDefaults),
+            .storageUnavailable
+        )
+        XCTAssertEqual(try Data(contentsOf: primary), garbage)
+        XCTAssertEqual(try Data(contentsOf: backup), Data("<html>broken</html>".utf8))
+        XCTAssertTrue(FeedbackWatchStorage.pendingActions(defaults: defaults).isEmpty)
     }
 }
 

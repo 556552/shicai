@@ -24,7 +24,7 @@ import {
   type DocumentSplitMode,
 } from './documentImport'
 import { yieldToMainThread } from './modules/appRuntime'
-import { htmlToMarkdown, htmlToMarkdownAsync, richClipboardResultAsync } from './richClipboard'
+import { clipboardTextExceedsBudget, htmlToMarkdown, htmlToMarkdownAsync, MAX_RICH_HTML_BYTES, richClipboardResultAsync } from './richClipboard'
 
 export type DocumentSourceMetadata = {
   sourceType: DocumentSourceType
@@ -91,6 +91,13 @@ const EPUB_MAX_ARCHIVE_BYTES = configuredReaderLimit(import.meta.env.VITE_EPUB_M
 const EPUB_MAX_EXPANDED_BYTES = configuredReaderLimit(import.meta.env.VITE_EPUB_MAX_EXPANDED_BYTES, 16 * 1024 * 1024)
 const EPUB_MAX_TEXT_CHARS = configuredReaderLimit(import.meta.env.VITE_EPUB_MAX_TEXT_CHARS, 8 * 1024 * 1024)
 
+function assertClipboardImportBudget(html: string, plain: string) {
+  // 超大纯文本不能进同步 normalize；与富文本共用 8MiB 量级预算。
+  if (clipboardTextExceedsBudget(html, MAX_RICH_HTML_BYTES) || clipboardTextExceedsBudget(plain, MAX_RICH_HTML_BYTES)) {
+    throw new Error('剪贴板内容过大，请缩小后再导入')
+  }
+}
+
 export async function readClipboardImportDocument(
   clipboard: Pick<Clipboard, 'read' | 'readText'> = navigator.clipboard,
 ): Promise<ReadableImportDocument> {
@@ -110,11 +117,12 @@ export async function readClipboardImportDocument(
   if (!plain.trim() && typeof clipboard.readText === 'function') {
     plain = await clipboard.readText()
   }
+  assertClipboardImportBudget(html, plain)
   await yieldToMainThread()
   const rich = await richClipboardResultAsync({
     getData: (type) => type === 'text/html' ? html : type === 'text/plain' ? plain : '',
   })
-  const content = normalizeDocumentText(rich.text || plain)
+  const content = normalizeDocumentText(rich.text || (rich.htmlTooLarge ? '' : plain))
   if (!content) throw new Error('剪贴板没有可导入的文本内容')
   return {
     fileName: '剪贴板.md',
@@ -125,10 +133,11 @@ export async function readClipboardImportDocument(
 }
 
 export async function readableDocumentFromClipboardText(html: string, plain: string): Promise<ReadableImportDocument> {
+  assertClipboardImportBudget(html, plain)
   const rich = await richClipboardResultAsync({
     getData: (type) => type === 'text/html' ? html : type === 'text/plain' ? plain : '',
   })
-  const content = normalizeDocumentText(rich.text || plain)
+  const content = normalizeDocumentText(rich.text || (rich.htmlTooLarge ? '' : plain))
   if (!content) throw new Error('剪贴板没有可导入的文本内容')
   return {
     fileName: '剪贴板.md',

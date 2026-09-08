@@ -4,6 +4,8 @@ umask 077
 
 APP_DIR="${APP_DIR:-/opt/random-token-studio/app}"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=cloud-ops-lock.sh
+. "${SCRIPT_DIR}/cloud-ops-lock.sh"
 BACKUP_DIR="${BACKUP_DIR:-/opt/random-token-studio/backups}"
 RETENTION_DAYS="${RETENTION_DAYS:-14}"
 BACKUP_KEEP_COUNT="${BACKUP_KEEP_COUNT:-14}"
@@ -70,6 +72,49 @@ align_server_data_file() {
   fi
 }
 
+resolve_backup_node_image() {
+  local runtime_image="${BACKUP_NODE_IMAGE:-${APP_IMAGE:-}}"
+  local app_container=""
+  if [[ -z "${runtime_image}" ]] && command -v docker >/dev/null 2>&1; then
+    app_container="$(docker ps \
+      --filter "label=com.docker.compose.project=${COMPOSE_PROJECT:-app}" \
+      --filter 'label=com.docker.compose.service=app' \
+      --format '{{.ID}}' | head -1)"
+    if [[ -n "${app_container}" ]]; then
+      runtime_image="$(docker inspect --format '{{.Image}}' "${app_container}")"
+    fi
+  fi
+  if [[ -n "${runtime_image}" ]]; then
+    printf '%s' "${runtime_image}"
+    return 0
+  fi
+  return 1
+}
+
+run_inline_node() {
+  if command -v node >/dev/null 2>&1; then
+    node --input-type=module
+    return
+  fi
+  local runtime_image=""
+  runtime_image="$(resolve_backup_node_image)" || true
+  if ! command -v docker >/dev/null 2>&1 || [[ -z "${runtime_image}" ]]; then
+    echo "写入异地备份状态需要 Node，或 Docker 中可用的 BACKUP_NODE_IMAGE/APP_IMAGE" >&2
+    return 1
+  fi
+  local status_dir status_name
+  status_dir="$(cd server-data && pwd)"
+  status_name="$(basename "${REMOTE_STATUS_PATH}")"
+  # 中文注释：纯 Docker 生产机复用当前应用镜像写状态，与备份校验脚本 fallback 一致。
+  docker run --rm -i --network none --read-only --cap-drop ALL \
+    --security-opt no-new-privileges --user 0:0 --entrypoint node \
+    --mount "type=bind,src=${status_dir},dst=/status-data" \
+    --env REMOTE_STATUS_OK --env REMOTE_STATUS_MESSAGE \
+    --env REMOTE_STATUS_SUCCESSFUL_AT --env REMOTE_STATUS_DESTINATION \
+    --env "REMOTE_STATUS_PATH=/status-data/${status_name}" \
+    "${runtime_image}" --input-type=module
+}
+
 write_remote_backup_status() {
   local ok="$1"
   local message="$2"
@@ -82,7 +127,7 @@ write_remote_backup_status() {
   REMOTE_STATUS_SUCCESSFUL_AT="${successful_at}" \
   REMOTE_STATUS_DESTINATION="${BACKUP_REMOTE_DEST}" \
   REMOTE_STATUS_PATH="${status_temp}" \
-  node --input-type=module <<'NODE'
+  run_inline_node <<'NODE'
 import { writeFileSync } from 'node:fs'
 
 const destination = process.env.REMOTE_STATUS_DESTINATION || ''
@@ -99,6 +144,21 @@ writeFileSync(process.env.REMOTE_STATUS_PATH, `${JSON.stringify(payload, null, 2
 NODE
   align_server_data_file "${status_temp}"
   mv -f "${status_temp}" server-data/remote-backup-status.json
+}
+
+ensure_remote_backup_runtime() {
+  if [[ -z "${BACKUP_REMOTE_DEST}" ]]; then
+    return 0
+  fi
+  if ! command -v node >/dev/null 2>&1 && ! resolve_backup_node_image >/dev/null; then
+    echo "写入异地备份状态需要 Node，或 Docker 中可用的 BACKUP_NODE_IMAGE/APP_IMAGE" >&2
+    exit 1
+  fi
+  if ! command -v rsync >/dev/null 2>&1; then
+    echo "BACKUP_REMOTE_DEST 已配置，但 rsync 未安装" >&2
+    write_remote_backup_status false "BACKUP_REMOTE_DEST 已配置，但 rsync 未安装"
+    exit 1
+  fi
 }
 
 mysql_batch() {
@@ -118,6 +178,7 @@ resume_application() {
 
 cleanup() {
   local exit_code=$?
+  release_ops_lock
   if [[ "${APP_RESTART_REQUIRED}" == "1" ]]; then
     if ! resume_application; then
       echo "严重错误：备份退出后未能恢复应用服务 ${BACKUP_QUIESCE_SERVICE}" >&2
@@ -316,6 +377,9 @@ if [[ -f .release.env ]]; then
   . ./.release.env
   set +a
 fi
+
+acquire_ops_lock
+ensure_remote_backup_runtime
 
 DB_CONTAINER="$(compose ps -q db)"
 if [[ -z "${DB_CONTAINER}" ]]; then

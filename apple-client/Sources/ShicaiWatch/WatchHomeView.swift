@@ -39,6 +39,9 @@ struct WatchHomeView: View {
                     if store.diagnostics.recoveryCount > 0 {
                         LabeledContent("队列恢复", value: store.diagnostics.recoveryCount.formatted())
                     }
+                    if store.diagnostics.decodeFailureCount > 0 {
+                        LabeledContent("队列读失败", value: store.diagnostics.decodeFailureCount.formatted())
+                    }
                     if store.diagnostics.backgroundScheduleFailureCount > 0 {
                         LabeledContent("后台登记失败", value: store.diagnostics.backgroundScheduleFailureCount.formatted())
                     }

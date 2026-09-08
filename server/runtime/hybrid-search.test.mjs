@@ -388,15 +388,29 @@ test('增量索引、模型向量、混合召回和 Cross-Encoder 重排形成�
         ...['quote', 'history', 'import', 'tag'].map((kind) => ({ kind, label: kind, count: 0, items: [] })),
       ],
     }
+    let connectionHeld = false
+    const withReadConn = async (handler) => {
+      connectionHeld = true
+      try {
+        return await handler(conn)
+      } finally {
+        connectionHeld = false
+      }
+    }
     const result = await runHybridGlobalSearch({
-      conn,
+      withReadConn,
       parsed,
       limit: 8,
       mode: 'hybrid',
       loadLexical: async () => lexical,
       config: TEST_SEARCH_CONFIG,
       providers: {
-        embedding: embeddingProvider,
+        embedding: {
+          async embed(texts, options) {
+            assert.equal(connectionHeld, false, 'embedding must not hold a database connection')
+            return embeddingProvider.embed(texts, options)
+          },
+        },
         rerank: {
           async rerank(_query, documents) {
             return documents.map((document) => document.includes('汽车') ? 0.95 : 0.1)

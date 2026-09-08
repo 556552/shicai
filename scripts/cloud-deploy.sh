@@ -9,10 +9,12 @@ REMOTE_ROOT="${REMOTE_ROOT:-/opt/random-token-studio}"
 APP_DIR="${APP_DIR:-${REMOTE_ROOT}/app}"
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-app}"
 HEALTH_RETRIES="${HEALTH_RETRIES:-30}"
+HEALTH_REQUEST_TIMEOUT_MS="${HEALTH_REQUEST_TIMEOUT_MS:-8000}"
+HEALTH_CHECK_MAX_SECONDS="${HEALTH_CHECK_MAX_SECONDS:-90}"
 CLEANUP_DOCKER_IMAGES="${CLEANUP_DOCKER_IMAGES:-1}"
 ROLLBACK_IMAGE_KEEP="${ROLLBACK_IMAGE_KEEP:-2}"
 DEPLOY_STAGING_RETENTION_MINUTES="${DEPLOY_STAGING_RETENTION_MINUTES:-1440}"
-BACKUP_BEFORE_DEPLOY="${BACKUP_BEFORE_DEPLOY:-1}"
+BACKUP_BEFORE_DEPLOY="${BACKUP_BEFORE_DEPLOY:-0}"
 AUTO_ROLLBACK="${AUTO_ROLLBACK:-1}"
 RELEASE_CHANNEL="${RELEASE_CHANNEL:-stable}"
 ADMIN_UPGRADE_NOT_BEFORE="${ADMIN_UPGRADE_NOT_BEFORE:-}"
@@ -190,7 +192,43 @@ remote() {
   "${SSH_BASE[@]}" "${CLOUD_USER}@${CLOUD_HOST}" "$@"
 }
 
+REMOTE_OPS_LOCK_PID=""
+REMOTE_OPS_LOCK_LOG=""
+
+acquire_remote_ops_lock() {
+  REMOTE_OPS_LOCK_LOG="$(mktemp)"
+  "${SSH_BASE[@]}" "${CLOUD_USER}@${CLOUD_HOST}" \
+    "mkdir -p '${APP_DIR}'; exec 200>'${APP_DIR}/.ops.lock'; flock -n 200 || { echo '已有部署、回滚或备份占用运维锁' >&2; exit 75; }; echo LOCKED; exec sleep 86400" \
+    >"${REMOTE_OPS_LOCK_LOG}" 2>&1 &
+  REMOTE_OPS_LOCK_PID=$!
+  local i
+  for i in $(seq 1 80); do
+    if grep -q '^LOCKED$' "${REMOTE_OPS_LOCK_LOG}" 2>/dev/null; then
+      return 0
+    fi
+    if ! kill -0 "${REMOTE_OPS_LOCK_PID}" 2>/dev/null; then
+      wait "${REMOTE_OPS_LOCK_PID}" || true
+      cat "${REMOTE_OPS_LOCK_LOG}" >&2 || true
+      echo "无法获取运维锁 ${APP_DIR}/.ops.lock" >&2
+      exit 1
+    fi
+    sleep 0.1
+  done
+  echo "获取运维锁超时" >&2
+  exit 1
+}
+
+release_remote_ops_lock() {
+  if [[ -n "${REMOTE_OPS_LOCK_PID:-}" ]]; then
+    kill "${REMOTE_OPS_LOCK_PID}" 2>/dev/null || true
+    wait "${REMOTE_OPS_LOCK_PID}" 2>/dev/null || true
+    REMOTE_OPS_LOCK_PID=""
+  fi
+  rm -f "${REMOTE_OPS_LOCK_LOG:-}"
+}
+
 cleanup_local() {
+  release_remote_ops_lock
   if [[ -n "${LOCAL_CONTEXT_DIR}" && -d "${LOCAL_CONTEXT_DIR}" && "${KEEP_LOCAL_BUILD_CONTEXT:-0}" != "1" ]]; then
     rm -rf "${LOCAL_CONTEXT_DIR}"
   fi
@@ -492,6 +530,8 @@ else
   echo "部署不生成完整备份；由定时备份任务负责"
 fi
 
+acquire_remote_ops_lock
+
 echo "保存代码回滚点：${ROLLBACK_DIR}"
 if [[ "${APP_EXISTS}" == "1" ]]; then
   remote "set -e; ${REMOTE_COMPOSE} rm -rf '${ROLLBACK_DIR}'; mkdir -p '${ROLLBACK_DIR}'; rsync -a --delete --exclude 'server-data/' '${APP_DIR}/' '${ROLLBACK_DIR}/'; if [ ! -f '${ROLLBACK_DIR}/.release.env' ]; then cd '${APP_DIR}'; current_container=\$(compose -p '${COMPOSE_PROJECT}' ps -q app); current_image=\$(docker inspect --format '{{.Config.Image}}' \"\${current_container}\" 2>/dev/null || true); if [ -n \"\${current_image}\" ]; then printf 'APP_IMAGE=%s\nAPP_RELEASE_SHA=\nAPP_RELEASE_ID=legacy\n' \"\${current_image}\" > '${ROLLBACK_DIR}/.release.env'; fi; fi"
@@ -499,9 +539,13 @@ else
   remote "set -e; rm -rf '${ROLLBACK_DIR}'; mkdir -p '${ROLLBACK_DIR}'"
 fi
 
-echo "切换正式目录"
-remote "set -e; ${REMOTE_COMPOSE} mkdir -p '${APP_DIR}'; rsync -a --delete --exclude '.env' --exclude 'server-data/' '${STAGING_DIR}/' '${APP_DIR}/'; if [ ! -f '${APP_DIR}/.env' ]; then cp '${STAGING_DIR}/.env' '${APP_DIR}/.env'; fi; cd '${APP_DIR}'; set -a; . ./.release.env; . ./.env; set +a; app_uid=\${APP_UID:-1000}; app_gid=\${APP_GID:-1000}; case \"\${app_uid}\" in ''|0*|*[!0-9]*) echo 'APP_UID 必须是正整数' >&2; exit 1;; esac; case \"\${app_gid}\" in ''|0*|*[!0-9]*) echo 'APP_GID 必须是正整数' >&2; exit 1;; esac; install -d -m 0750 server-data; chown -R \"\${app_uid}:\${app_gid}\" server-data"
+echo "准备正式目录权限"
+remote "set -e; mkdir -p '${APP_DIR}'; if [ ! -f '${APP_DIR}/.env' ]; then cp '${STAGING_DIR}/.env' '${APP_DIR}/.env'; fi; set -a; . '${APP_DIR}/.env'; set +a; app_uid=\${APP_UID:-1000}; app_gid=\${APP_GID:-1000}; case \"\${app_uid}\" in ''|0*|*[!0-9]*) echo 'APP_UID 必须是正整数' >&2; exit 1;; esac; case \"\${app_gid}\" in ''|0*|*[!0-9]*) echo 'APP_GID 必须是正整数' >&2; exit 1;; esac; install -d -m 0750 '${APP_DIR}/server-data'; chown -R \"\${app_uid}:\${app_gid}\" '${APP_DIR}/server-data'"
+
+# 回滚点已备好：正式目录 rsync --delete 开始前必须能从 ROLLBACK_DIR 恢复。
 SWITCHED=1
+echo "切换正式目录"
+remote "set -e; ${REMOTE_COMPOSE} rsync -a --delete --exclude '.env' --exclude 'server-data/' '${STAGING_DIR}/' '${APP_DIR}/'"
 
 if [[ "${HOST_GUARD_APPLY_LIMITS}" == "1" ]]; then
   echo "按主机内存写入容器与 MySQL 上限"
@@ -511,7 +555,7 @@ fi
 remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; set -a; . ./.release.env; . ./.env; set +a; compose -p '${COMPOSE_PROJECT}' config >/dev/null"
 
 echo "启动 db/app 并健康检查"
-remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; set -a; . ./.release.env; . ./.env; set +a; if ! compose -p '${COMPOSE_PROJECT}' up -d --no-build db app; then compose -p '${COMPOSE_PROJECT}' rm -sf app; compose -p '${COMPOSE_PROJECT}' up -d --no-build db app; fi; for i in \$(seq 1 '${HEALTH_RETRIES}'); do if compose -p '${COMPOSE_PROJECT}' exec -T app node -e 'require(\"http\").get(\"http://127.0.0.1:4174/api/health\", r => { let b=\"\"; r.on(\"data\", c => b += c); r.on(\"end\", () => { try { const h=JSON.parse(b); process.exit(r.statusCode === 200 && h.ok === true && h.release?.sha === \"${GIT_SHA}\" ? 0 : 1) } catch { process.exit(1) } }) }).on(\"error\", () => process.exit(1))'; then echo app-health-ok; exit 0; fi; sleep 2; done; echo app health check failed; exit 1"
+remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; set -a; . ./.release.env; . ./.env; set +a; if ! compose -p '${COMPOSE_PROJECT}' up -d --no-build db app; then compose -p '${COMPOSE_PROJECT}' rm -sf app; compose -p '${COMPOSE_PROJECT}' up -d --no-build db app; fi; SECONDS=0; for i in \$(seq 1 '${HEALTH_RETRIES}'); do if [ \"\$SECONDS\" -ge '${HEALTH_CHECK_MAX_SECONDS}' ]; then echo app health check timed out; exit 1; fi; if compose -p '${COMPOSE_PROJECT}' exec -T app node -e 'const req=require(\"http\").get(\"http://127.0.0.1:4174/api/health\", r => { let b=\"\"; r.on(\"data\", c => b += c); r.on(\"end\", () => { try { const h=JSON.parse(b); process.exit(r.statusCode === 200 && h.ok === true && h.release?.sha === \"${GIT_SHA}\" ? 0 : 1) } catch { process.exit(1) } }) }); req.setTimeout(${HEALTH_REQUEST_TIMEOUT_MS}, () => { req.destroy(); process.exit(1) }); req.on(\"error\", () => process.exit(1))'; then echo app-health-ok; exit 0; fi; sleep 2; done; echo app health check failed; exit 1"
 
 echo "校验并重启 Caddy"
 remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; set -a; . ./.release.env; . ./.env; set +a; compose -p '${COMPOSE_PROJECT}' run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile >/dev/null; compose -p '${COMPOSE_PROJECT}' rm -sf caddy; compose -p '${COMPOSE_PROJECT}' up -d --no-build caddy"
@@ -520,7 +564,7 @@ echo "加固宿主机并安装巡检"
 remote "set -e; cd '${APP_DIR}'; APP_DIR='${APP_DIR}' bash scripts/cloud-harden-host.sh"
 
 echo "加固后复查健康"
-remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; set -a; . ./.release.env; . ./.env; set +a; for i in \$(seq 1 '${HEALTH_RETRIES}'); do if compose -p '${COMPOSE_PROJECT}' exec -T app node -e 'require(\"http\").get(\"http://127.0.0.1:4174/api/health\", r => { let b=\"\"; r.on(\"data\", c => b += c); r.on(\"end\", () => { try { const h=JSON.parse(b); process.exit(r.statusCode === 200 && h.ok === true && h.release?.sha === \"${GIT_SHA}\" ? 0 : 1) } catch { process.exit(1) } }) }).on(\"error\", () => process.exit(1))'; then echo app-health-ok; exit 0; fi; sleep 2; done; echo app health check failed after host harden; exit 1"
+remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; set -a; . ./.release.env; . ./.env; set +a; SECONDS=0; for i in \$(seq 1 '${HEALTH_RETRIES}'); do if [ \"\$SECONDS\" -ge '${HEALTH_CHECK_MAX_SECONDS}' ]; then echo app health check timed out after host harden; exit 1; fi; if compose -p '${COMPOSE_PROJECT}' exec -T app node -e 'const req=require(\"http\").get(\"http://127.0.0.1:4174/api/health\", r => { let b=\"\"; r.on(\"data\", c => b += c); r.on(\"end\", () => { try { const h=JSON.parse(b); process.exit(r.statusCode === 200 && h.ok === true && h.release?.sha === \"${GIT_SHA}\" ? 0 : 1) } catch { process.exit(1) } }) }); req.setTimeout(${HEALTH_REQUEST_TIMEOUT_MS}, () => { req.destroy(); process.exit(1) }); req.on(\"error\", () => process.exit(1))'; then echo app-health-ok; exit 0; fi; sleep 2; done; echo app health check failed after host harden; exit 1"
 
 echo "最终状态"
 remote "set -e; ${REMOTE_COMPOSE} cd '${APP_DIR}'; set -a; . ./.release.env; . ./.env; set +a; compose -p '${COMPOSE_PROJECT}' ps; printf '%s\t%s\t%s\t%s\t%s\n' '${RELEASE_ID}' '${GIT_SHA}' '${APP_IMAGE}' '${ROLLBACK_DIR}' '${RELEASE_CHANNEL}' >> '${REMOTE_ROOT}/release-history.log'"

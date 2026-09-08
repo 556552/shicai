@@ -53,8 +53,36 @@ async function fetchJson(url, init, timeoutMs) {
   timer.unref?.()
   try {
     const response = await fetch(url, { ...init, signal: controller.signal })
-    if (!response.ok) throw new Error(`模型服务返回 HTTP ${response.status}`)
-    return response.json()
+    if (!response.ok) {
+      await response.body?.cancel?.().catch(() => undefined)
+      throw new Error(`模型服务返回 HTTP ${response.status}`)
+    }
+    const maxBytes = Number(SEARCH_CONFIG.modelMaxResponseBytes) || 2 * 1024 * 1024
+    const reader = response.body?.getReader?.()
+    if (!reader) {
+      const text = await response.text()
+      if (Buffer.byteLength(text) > maxBytes) throw new Error('模型响应超过字节预算')
+      return JSON.parse(text)
+    }
+    const chunks = []
+    let received = 0
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      received += value.byteLength
+      if (received > maxBytes) {
+        await reader.cancel()
+        throw new Error('模型响应超过字节预算')
+      }
+      chunks.push(value)
+    }
+    const bytes = new Uint8Array(received)
+    let offset = 0
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    return JSON.parse(new TextDecoder().decode(bytes))
   } finally {
     clearTimeout(timer)
   }

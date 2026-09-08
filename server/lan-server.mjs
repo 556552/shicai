@@ -1,7 +1,7 @@
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { MAX_IMAGE_BYTES, MAX_THUMBNAIL_BYTES, serveMediaAsset } from './media/assets.mjs'
 import { validateCommandPayload } from '../shared/commandSchemas.mjs'
 import { createAccessCommands } from './domain/access.mjs'
@@ -58,6 +58,7 @@ import {
   WEBHOOK_DELIVERY_IDLE_MAX_POLL_MS,
   distDir,
   projectRoot,
+  restoreStagingDir,
 } from './runtime/config.mjs'
 import {
   PUBLIC_COMMANDS,
@@ -124,6 +125,7 @@ import { resetSearchIndexConnection, runSearchIndexOnce } from './search/indexer
 import { closeSearchModels } from './search/model-providers.mjs'
 
 const EXCLUSIVE_COMMANDS = new Set(['initialize_database', 'restore_backup', 'restore_managed_backup'])
+let zipRestoreInFlight = false
 
 function shouldInvalidateMemoryDataCache(name, result) {
   if (name === 'save_app_settings') return result?.memorySettingsChanged === true
@@ -415,9 +417,16 @@ const server = http.createServer(async (req, res) => {
         return
       }
       auditedCommand = 'restore_backup_zip'
-      const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'random-token-restore-'))
-      const archivePath = path.join(temporaryDirectory, 'restore.zip')
+      if (zipRestoreInFlight) {
+        sendJson(res, 409, { error: '已有备份恢复正在进行，请稍后重试' })
+        return
+      }
+      zipRestoreInFlight = true
+      let temporaryDirectory = ''
       try {
+        await mkdir(restoreStagingDir, { recursive: true })
+        temporaryDirectory = await mkdtemp(path.join(restoreStagingDir, 'restore-'))
+        const archivePath = path.join(temporaryDirectory, 'restore.zip')
         await readRawBodyToFile(req, MAX_ZIP_RESTORE_BYTES, archivePath)
         // 中文注释：先在维护窗口外逐项完成 ZIP、CRC、大小和 manifest 校验，不把整包复制进内存。
         await inspectBackupZipFile(archivePath)
@@ -446,7 +455,8 @@ const server = http.createServer(async (req, res) => {
         })
         sendJson(res, 200, result)
       } finally {
-        await rm(temporaryDirectory, { recursive: true, force: true })
+        zipRestoreInFlight = false
+        if (temporaryDirectory) await rm(temporaryDirectory, { recursive: true, force: true })
       }
       return
     }

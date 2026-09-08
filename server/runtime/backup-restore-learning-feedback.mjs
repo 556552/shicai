@@ -3,6 +3,7 @@ import { normalizedBackupDateTime } from '../utils/validation.mjs'
 export async function restoreBackupLearningAndFeedback(conn, backup, {
   historyKeyToId,
   itemKeyToId,
+  memoryCardKeyToId,
 }) {
   const learningSessionKeyToId = new Map()
   const learningSessions = Array.isArray(backup.learningSessions) ? backup.learningSessions : []
@@ -12,7 +13,10 @@ export async function restoreBackupLearningAndFeedback(conn, backup, {
     if (sourceType === 'material' || sourceType === 'reading') {
       return itemKeyToId.get(`${sourceBackupId}`.trim()) ?? null
     }
-    if (sourceType === 'history' || sourceType === 'memory') {
+    if (sourceType === 'memory') {
+      return memoryCardKeyToId?.get(`${sourceBackupId}`.trim()) ?? null
+    }
+    if (sourceType === 'history') {
       return historyKeyToId.get(`${sourceBackupId}`.trim()) ?? null
     }
     return null

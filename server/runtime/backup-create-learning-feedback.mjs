@@ -39,14 +39,15 @@ export async function loadBackupLearningFeedbackRows(conn) {
   return { learningSessionRows, learningAttemptRows, feedbackPreferenceRows, feedbackEventRows }
 }
 
-export function createBackupLearningAndFeedback(rows, { historyIdToBackupId, itemIdToBackupId }) {
+export function createBackupLearningAndFeedback(rows, { historyIdToBackupId, itemIdToBackupId, memoryCardIdToBackupId }) {
   const learningSessionBackupIdById = new Map(
     rows.learningSessionRows.map((session) => [Number(session.id), `learning-session-${session.id}`]),
   )
   const sourceBackupId = (sourceType, sourceId) => {
     if (sourceId === null || sourceId === undefined) return null
     if (sourceType === 'material' || sourceType === 'reading') return itemIdToBackupId.get(Number(sourceId)) ?? null
-    if (sourceType === 'history' || sourceType === 'memory') return historyIdToBackupId.get(Number(sourceId)) ?? null
+    if (sourceType === 'memory') return memoryCardIdToBackupId?.get(Number(sourceId)) ?? null
+    if (sourceType === 'history') return historyIdToBackupId.get(Number(sourceId)) ?? null
     return null
   }
   const learningSessions = rows.learningSessionRows.map((session) => ({

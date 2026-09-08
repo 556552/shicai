@@ -8,6 +8,19 @@ export function httpError(message, statusCode = 400) {
   return error
 }
 
+const TRANSACTION_INVALIDATING_CODES = new Set([
+  'ER_LOCK_DEADLOCK',
+  'ER_LOCK_WAIT_TIMEOUT',
+  'PROTOCOL_CONNECTION_LOST',
+  'PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR',
+  'PROTOCOL_PACKETS_OUT_OF_ORDER',
+  'PROTOCOL_SEQUENCE_TIMEOUT',
+])
+
+export function isTransactionInvalidatingError(error) {
+  return TRANSACTION_INVALIDATING_CODES.has(`${error?.code ?? ''}`)
+}
+
 const TRANSIENT_INFRASTRUCTURE_CODES = new Set([
   'DB_CONNECTION_ACQUIRE_TIMEOUT',
   'DB_CONNECTION_QUEUE_FULL',

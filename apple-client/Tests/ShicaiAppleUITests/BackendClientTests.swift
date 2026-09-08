@@ -103,6 +103,70 @@ final class BackendClientTests: XCTestCase {
         XCTAssertEqual(refreshedRequestCount, 2)
     }
 
+    func testSuccessfulJSONResponseRejectsHTMLBody() async throws {
+        BackendURLProtocol.handler = { request in
+            if request.url?.path == "/api/load_app_data" {
+                return BackendStubResponse(
+                    status: 200,
+                    headers: ["content-type": "text/html"],
+                    data: Data("<html>ok</html>".utf8)
+                )
+            }
+            return .json(404, ["error": "unknown"])
+        }
+        let client = makeClient()
+        do {
+            _ = try await client.call(.load_app_data)
+            XCTFail("2xx HTML 不应被当成成功 JSON")
+        } catch BackendClientError.invalidResponse {
+            // Expected: 2xx 必须是可解码 JSON。
+        }
+    }
+
+    func testFourConcurrentExpiredRequestsShareOneAuthenticationRefresh() async throws {
+        let lock = NSLock()
+        var verificationCount = 0
+        let refreshStarted = expectation(description: "刷新认证已开始")
+        let refreshGate = DispatchSemaphore(value: 0)
+        defer { refreshGate.signal() }
+        BackendURLProtocol.handler = { request in
+            if request.url?.path == "/api/verify_access" {
+                lock.lock()
+                verificationCount += 1
+                let count = verificationCount
+                lock.unlock()
+                if count == 2 {
+                    refreshStarted.fulfill()
+                    _ = refreshGate.wait(timeout: .now() + 2)
+                }
+                return .json(200, ["token": "token-\(count)"])
+            }
+            if request.url?.path == "/api/load_app_data" {
+                let token = request.value(forHTTPHeaderField: "x-access-token") ?? ""
+                return token == "token-1"
+                    ? .json(401, ["error": "访问会话已过期"])
+                    : .json(200, ["status": ["message": "已恢复"]])
+            }
+            return .json(404, ["error": "unknown"])
+        }
+
+        let client = makeClient()
+        try await client.authenticate(password: "secret")
+        async let first = client.call(.load_app_data)
+        async let second = client.call(.load_app_data)
+        async let third = client.call(.load_app_data)
+        async let fourth = client.call(.load_app_data)
+        await fulfillment(of: [refreshStarted], timeout: 1)
+        refreshGate.signal()
+        let results = try await [first, second, third, fourth]
+
+        XCTAssertEqual(results.compactMap { $0["status"]?["message"]?.stringValue }, ["已恢复", "已恢复", "已恢复", "已恢复"])
+        lock.lock()
+        let recordedVerificationCount = verificationCount
+        lock.unlock()
+        XCTAssertEqual(recordedVerificationCount, 2)
+    }
+
     func testLateAuthenticationCannotRestoreSupersededEndpoint() async throws {
         let oldAuthenticationStarted = expectation(description: "旧端点认证已开始")
         let oldAuthenticationGate = DispatchSemaphore(value: 0)
@@ -399,6 +463,9 @@ final class WorkspaceStoreQuoteTests: XCTestCase {
         let store = makeQuoteStore(itemCount: 2)
 
         await store.loadQuoteSpotlightCandidates(groupID: 1)
+        XCTAssertEqual(store.quoteSpotlightCandidates.map(\.id), [1])
+        XCTAssertTrue(store.quoteSpotlightCandidateHasMore)
+        await store.loadMoreQuoteSpotlightCandidates()
 
         XCTAssertEqual(cursors.compactMap { $0 }, ["candidate-cursor-1"])
         XCTAssertEqual(cursors.count, 2)
@@ -425,10 +492,12 @@ final class WorkspaceStoreQuoteTests: XCTestCase {
         let store = makeQuoteStore(itemCount: 3)
 
         await store.loadQuoteSpotlightCandidates(groupID: 1)
+        await store.loadMoreQuoteSpotlightCandidates()
 
         XCTAssertEqual(requestCount, 2)
-        XCTAssertTrue(store.quoteSpotlightCandidates.isEmpty)
+        XCTAssertEqual(store.quoteSpotlightCandidates.map(\.id), [1])
         XCTAssertTrue(store.errorMessage.contains("分页游标重复"))
+        XCTAssertFalse(store.quoteSpotlightCandidateHasMore)
         XCTAssertFalse(store.isLoadingQuoteCandidates)
     }
 

@@ -1967,6 +1967,42 @@ async function addMaterialCategoryHierarchySchema(conn) {
   })
 }
 
+async function addMaterialCategorySiblingUniqueAndGraphLease(conn) {
+  const ignore = (codes) => (error) => {
+    if (!codes.includes(error?.code) && !/duplicate column|duplicate key/i.test(`${error?.message ?? ''}`)) throw error
+  }
+  if (conn.driver === 'mysql') {
+    await conn.query(`
+      ALTER TABLE material_categories
+      ADD COLUMN parent_key BIGINT UNSIGNED GENERATED ALWAYS AS (IFNULL(parent_id, 0)) STORED
+    `).catch(ignore(['ER_DUP_FIELDNAME']))
+    const [duplicates] = await conn.query(`
+      SELECT 1 AS found
+      FROM material_categories
+      GROUP BY IFNULL(parent_id, 0), name
+      HAVING COUNT(*) > 1
+      LIMIT 1
+    `)
+    if (!duplicates.length) {
+      await conn.query(`
+        ALTER TABLE material_categories
+        ADD UNIQUE KEY uniq_material_category_sibling (parent_key, name)
+      `).catch(ignore(['ER_DUP_KEYNAME']))
+    } else {
+      console.warn('[schema] 同级分类存在重名，跳过唯一约束')
+    }
+    await conn.query('ALTER TABLE graph_projection_outbox ADD COLUMN owner_token VARCHAR(80) NULL').catch(ignore(['ER_DUP_FIELDNAME']))
+    await conn.query('ALTER TABLE graph_projection_outbox ADD COLUMN claim_revision BIGINT UNSIGNED NULL').catch(ignore(['ER_DUP_FIELDNAME']))
+    return
+  }
+  await conn.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS uniq_material_category_sibling
+    ON material_categories (IFNULL(parent_id, 0), name)
+  `).catch((error) => {
+    console.warn(`[schema] 无法为桌面库补齐同级分类唯一索引：${error?.message ?? error}`)
+  })
+}
+
 // 每个已发布版本独立冻结依赖；追加新迁移不得改变旧版本的依赖集合与实现哈希。
 const EMPTY_MIGRATION_DEPENDENCIES = Object.freeze([])
 const BASELINE_MIGRATION_DEPENDENCIES = Object.freeze([
@@ -4147,6 +4183,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v73-20260830-r1',
     implementationHash: 'c99901870715caa0d445d255e7045afb0ffa2c5854acf2b8a8cf01f193606949',
     up: repairMaterialRelationLearningBackfill,
+  },
+  {
+    version: 74,
+    name: 'category_sibling_unique_and_graph_lease',
+    fingerprint: 'schema-v74-20260908-r1',
+    implementationHash: '4eec3e35408fc5e3f840baad54cc562b533e8b5f0433cd92e9391b92fa136ba6',
+    up: addMaterialCategorySiblingUniqueAndGraphLease,
   },
 ].map((migration) => Object.freeze({
   ...migration,

@@ -251,12 +251,40 @@ async function fetchManifest(fetchImpl = fetch) {
     if (process.env.NODE_ENV === 'production' && new URL(response.url || url).protocol !== 'https:') {
       throw new Error('生产环境更新清单重定向后必须保持 HTTPS')
     }
-    if (!response.ok) throw new Error(`更新清单请求失败（HTTP ${response.status}）`)
+    if (!response.ok) {
+      await response.body?.cancel?.().catch(() => undefined)
+      throw new Error(`更新清单请求失败（HTTP ${response.status}）`)
+    }
     const declaredBytes = Number(response.headers.get('content-length') ?? 0)
-    if (declaredBytes > MAX_MANIFEST_BYTES) throw new Error('更新清单超过 1 MiB')
-    const text = await response.text()
-    if (Buffer.byteLength(text) > MAX_MANIFEST_BYTES) throw new Error('更新清单超过 1 MiB')
-    return normalizeReleaseManifest(JSON.parse(text))
+    if (declaredBytes > MAX_MANIFEST_BYTES) {
+      await response.body?.cancel?.().catch(() => undefined)
+      throw new Error('更新清单超过 1 MiB')
+    }
+    const reader = response.body?.getReader?.()
+    if (!reader) {
+      const text = await response.text()
+      if (Buffer.byteLength(text) > MAX_MANIFEST_BYTES) throw new Error('更新清单超过 1 MiB')
+      return normalizeReleaseManifest(JSON.parse(text))
+    }
+    const chunks = []
+    let received = 0
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      received += value.byteLength
+      if (received > MAX_MANIFEST_BYTES) {
+        await reader.cancel()
+        throw new Error('更新清单超过 1 MiB')
+      }
+      chunks.push(value)
+    }
+    const bytes = new Uint8Array(received)
+    let offset = 0
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset)
+      offset += chunk.byteLength
+    }
+    return normalizeReleaseManifest(JSON.parse(new TextDecoder().decode(bytes)))
   } finally {
     clearTimeout(timeout)
   }

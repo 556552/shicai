@@ -98,9 +98,7 @@ struct FeedbackAppleView: View {
         .fileImporter(isPresented: $importingArchive, allowedContentTypes: [.json]) { result in
             guard case .success(let url) = result else { return }
             Task {
-                let access = url.startAccessingSecurityScopedResource()
-                defer { if access { url.stopAccessingSecurityScopedResource() } }
-                guard let data = try? Data(contentsOf: url) else { return }
+                guard let data = await readScopedFileData(url, maximumBytes: 64 * 1_024 * 1_024) else { return }
                 await store.importFeedbackArchive(data, replace: replaceOnImport, password: archivePassword.isEmpty ? nil : archivePassword)
             }
         }

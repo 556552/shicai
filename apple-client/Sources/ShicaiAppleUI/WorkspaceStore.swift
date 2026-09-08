@@ -49,10 +49,12 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var autoTagRules: [AutoTagRule] = []
     @Published public internal(set) var quoteSpotlight: QuoteItem?
     @Published public private(set) var quoteSpotlightCandidates: [QuoteItem] = []
+    @Published public private(set) var quoteSpotlightCandidateHasMore = false
     @Published public private(set) var quoteAvailableTags: [String] = []
     @Published public private(set) var isLoadingQuotes = false
     @Published public private(set) var isLoadingMoreQuotes = false
     @Published public private(set) var isLoadingQuoteCandidates = false
+    @Published public private(set) var isLoadingMoreQuoteCandidates = false
     @Published public private(set) var analyticsReport: AnalyticsReport?
     @Published public private(set) var randomStats: [RandomStatsRow] = []
     @Published public private(set) var configTemplates: [ConfigTemplate] = []
@@ -121,8 +123,14 @@ public final class WorkspaceStore: ObservableObject {
     private var quotePageSeenCursors: Set<String> = []
     private var quoteSpotlightGeneration = 0
     private var quoteCandidateGeneration = 0
+    private var quoteCandidateGroupID: Int?
+    private var quoteCandidateSearch = ""
+    private var quoteCandidateCursor: String?
+    private var quoteCandidateOffset = 0
+    private var quoteCandidateSeenCursors: Set<String> = []
     private var connectionRevision: UInt64 = 0
     private var groupSelectionRevision = 0
+    private var performCount = 0
     private var pendingDefaultGroupPersistence: DefaultGroupPersistenceRequest?
     private var defaultGroupPersistenceTask: Task<Void, Never>?
     private var lastGenerationItemIDs: [Int] = []
@@ -229,28 +237,42 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public var formattedGenerationResult: String {
-        if generationOutputFormat == "table" {
-            let rows = generationValues.enumerated().map { "| \($0.offset + 1) | \($0.element.replacingOccurrences(of: "|", with: "\\|")) |" }
+        Self.formattedGenerationResult(
+            values: generationValues,
+            outputFormat: generationOutputFormat,
+            includeIndex: generationIncludeIndex,
+            outputTemplate: generationOutputTemplate
+        )
+    }
+
+    private static func formattedGenerationResult(
+        values: [String],
+        outputFormat: String,
+        includeIndex: Bool,
+        outputTemplate: String
+    ) -> String {
+        if outputFormat == "table" {
+            let rows = values.enumerated().map { "| \($0.offset + 1) | \($0.element.replacingOccurrences(of: "|", with: "\\|")) |" }
             return (["| 序号 | 内容 |", "| ---: | --- |"] + rows).joined(separator: "\n")
         }
-        if generationOutputFormat == "template" {
-            return generationValues.enumerated().map { index, value in
-                generationOutputTemplate
+        if outputFormat == "template" {
+            return values.enumerated().map { index, value in
+                outputTemplate
                     .replacingOccurrences(of: "{序号}", with: "\(index + 1)")
                     .replacingOccurrences(of: "{内容}", with: value)
             }.joined(separator: "\n")
         }
-        let values = generationIncludeIndex
-            ? generationValues.enumerated().map { "\($0.offset + 1). \($0.element)" }
-            : generationValues
+        let formatted = includeIndex
+            ? values.enumerated().map { "\($0.offset + 1). \($0.element)" }
+            : values
         let separator: String
-        switch generationOutputFormat {
+        switch outputFormat {
         case "comma": separator = "，"
         case "space": separator = " "
         case "tab": separator = "\t"
         default: separator = "\n"
         }
-        return values.joined(separator: separator)
+        return formatted.joined(separator: separator)
     }
 
     public func categoryDescendantIDs(_ categoryID: Int) -> Set<Int> {
@@ -345,7 +367,7 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func reload(groupID: Int? = nil) async throws {
-        try await reload(groupID: groupID, selectionRevision: nil)
+        try await reload(groupID: groupID, selectionRevision: groupSelectionRevision)
     }
 
     private func reload(
@@ -353,13 +375,14 @@ public final class WorkspaceStore: ObservableObject {
         selectionRevision: Int? = nil,
         connectionRevision: UInt64? = nil
     ) async throws {
+        let capturedSelectionRevision = selectionRevision ?? groupSelectionRevision
         let requestedGroupID = groupID ?? selectedGroupID
         var payload: [String: JSONValue] = [:]
         if let requestedGroupID { payload["groupId"] = .number(Double(requestedGroupID)) }
         let value = try await client.call(.load_app_data, payload: .object(payload))
         let snapshot = await parsedSnapshot(value)
         if let connectionRevision { try requireCurrentConnection(connectionRevision) }
-        if let selectionRevision, selectionRevision != groupSelectionRevision { return }
+        if capturedSelectionRevision != groupSelectionRevision { return }
         self.snapshot = snapshot
         selectedGroupID = snapshot.activeGroupID
         if !didInitializeGenerationSource {
@@ -477,6 +500,7 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     private func reloadGroupResources(groupID: Int?, extraResources: [String] = []) async throws {
+        let capturedSelectionRevision = groupSelectionRevision
         var names = ["materials", "history", "settings", "memory"]
         for extra in extraResources where !names.contains(extra) {
             names.append(extra)
@@ -494,7 +518,7 @@ public final class WorkspaceStore: ObservableObject {
         let materials = resources.object("materials")
         let history = resources.object("history")
         guard !materials.isEmpty, !history.isEmpty else {
-            try await reload(groupID: groupID)
+            try await reload(groupID: groupID, selectionRevision: capturedSelectionRevision)
             return
         }
         var next = snapshot
@@ -525,6 +549,7 @@ public final class WorkspaceStore: ObservableObject {
         if !quotes.isEmpty {
             next.quoteGroups = quotes.array("quoteGroups").map(QuoteGroup.init)
         }
+        if capturedSelectionRevision != groupSelectionRevision { return }
         snapshot = next
         selectedGroupID = next.activeGroupID
     }
@@ -540,64 +565,93 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func generate() async {
+        guard !isBusy else { return }
+        // 开始时冻结写入历史所需参数，避免等待期间界面改动污染本次记录。
+        let generationSourceKind = self.generationSourceKind
+        let selectedGenerationCategoryID = self.selectedGenerationCategoryID
+        let selectedMixedGroupIDs = self.selectedMixedGroupIDs
+        let selectedGroupID = self.selectedGroupID
+        let generationCount = self.generationCount
+        let allowRepeat = self.allowRepeat
+        let randomSeed = self.randomSeed
+        let randomWeightMode = self.randomWeightMode
+        let randomTagFilter = self.randomTagFilter
+        let randomTypeFilter = self.randomTypeFilter
+        let excludePreviousResult = self.excludePreviousResult
+        let recentHistoryExcludeCount = self.recentHistoryExcludeCount
+        let randomExcludeScope = self.randomExcludeScope
+        let randomFairnessMode = self.randomFairnessMode
+        let randomCooldownRounds = self.randomCooldownRounds
+        let randomRecentPenalty = self.randomRecentPenalty
+        let randomPityAfterMisses = self.randomPityAfterMisses
+        let randomLongMissedBoost = self.randomLongMissedBoost
+        let randomMaxBoost = self.randomMaxBoost
+        let randomGroupRatios = self.randomGroupRatios
+        let lastGenerationItemIDs = self.lastGenerationItemIDs
+        let lastGenerationUniqueKeys = self.lastGenerationUniqueKeys
+        let generationOutputFormat = self.generationOutputFormat
+        let generationIncludeIndex = self.generationIncludeIndex
+        let generationOutputTemplate = self.generationOutputTemplate
+        let frozenCategoryPath = categoryPath(selectedGenerationCategoryID)
+        let frozenGroupName = snapshot.groups.first(where: { $0.id == selectedGroupID })?.name ?? "全部素材库"
         await perform {
             let activeGroupIDs: [Int]
-            switch self.generationSourceKind {
-            case "category": activeGroupIDs = self.groupIDs(in: self.selectedGenerationCategoryID).sorted()
-            case "custom": activeGroupIDs = self.selectedMixedGroupIDs.sorted()
-            default: activeGroupIDs = self.selectedGroupID.map { [$0] } ?? []
+            switch generationSourceKind {
+            case "category": activeGroupIDs = self.groupIDs(in: selectedGenerationCategoryID).sorted()
+            case "custom": activeGroupIDs = selectedMixedGroupIDs.sorted()
+            default: activeGroupIDs = selectedGroupID.map { [$0] } ?? []
             }
-            self.useMixedGroups = self.generationSourceKind == "custom"
-            let tags = self.randomTagFilter.components(separatedBy: CharacterSet(charactersIn: ",，;； \n\t"))
+            self.useMixedGroups = generationSourceKind == "custom"
+            let tags = randomTagFilter.components(separatedBy: CharacterSet(charactersIn: ",，;； \n\t"))
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "#", with: "") }
                 .filter { !$0.isEmpty }
             var rule: [String: JSONValue] = [
-                    "count": .number(Double(self.generationCount)),
-                    "allowRepeat": .bool(self.allowRepeat),
-                    "seed": .string(self.randomSeed),
-                    "weightMode": .string(self.randomWeightMode),
+                    "count": .number(Double(generationCount)),
+                    "allowRepeat": .bool(allowRepeat),
+                    "seed": .string(randomSeed),
+                    "weightMode": .string(randomWeightMode),
                     "filters": .object([
                         "tags": .array(tags.map { .string($0) }),
-                        "itemTypes": self.randomTypeFilter.isEmpty ? .array([]) : .array([.string(self.randomTypeFilter)]),
+                        "itemTypes": randomTypeFilter.isEmpty ? .array([]) : .array([.string(randomTypeFilter)]),
                         "groupIds": .array(activeGroupIDs.map { .number(Double($0)) }),
                         "tagMatch": .string("all"),
                     ]),
                     // 服务端会把最近历史并入 previous；启用近期排除时必须同时开启排除开关。
-                    "excludePrevious": .bool(self.excludePreviousResult || self.recentHistoryExcludeCount > 0),
-                    "excludeScope": .string(self.randomExcludeScope),
+                    "excludePrevious": .bool(excludePreviousResult || recentHistoryExcludeCount > 0),
+                    "excludeScope": .string(randomExcludeScope),
                     "fairness": .object([
-                        "enabled": .bool(self.randomFairnessMode != "off"),
-                        "mode": .string(self.randomFairnessMode),
-                        "cooldownRounds": .number(Double(self.randomCooldownRounds)),
-                        "recentPenalty": .number(self.randomRecentPenalty),
-                        "pityAfterMisses": .number(Double(self.randomPityAfterMisses)),
-                        "longMissedBoost": .number(self.randomLongMissedBoost),
-                        "maxBoost": .number(self.randomMaxBoost),
+                        "enabled": .bool(randomFairnessMode != "off"),
+                        "mode": .string(randomFairnessMode),
+                        "cooldownRounds": .number(Double(randomCooldownRounds)),
+                        "recentPenalty": .number(randomRecentPenalty),
+                        "pityAfterMisses": .number(Double(randomPityAfterMisses)),
+                        "longMissedBoost": .number(randomLongMissedBoost),
+                        "maxBoost": .number(randomMaxBoost),
                     ]),
             ]
-            if self.randomWeightMode == "groupRatio" {
+            if randomWeightMode == "groupRatio" {
                 rule["groupRatios"] = .object(Dictionary(uniqueKeysWithValues: activeGroupIDs.map {
-                    (String($0), .number(self.randomGroupRatios[$0] ?? 1))
+                    (String($0), .number(randomGroupRatios[$0] ?? 1))
                 }))
             }
             var payload: [String: JSONValue] = [
                 "rule": .object(rule),
                 "previous": .object([
-                    "selectedItemIds": self.excludePreviousResult ? .array(self.lastGenerationItemIDs.map { .number(Double($0)) }) : .array([]),
-                    "selectedUniqueKeys": self.excludePreviousResult ? .array(self.lastGenerationUniqueKeys.map { .string($0) }) : .array([]),
+                    "selectedItemIds": excludePreviousResult ? .array(lastGenerationItemIDs.map { .number(Double($0)) }) : .array([]),
+                    "selectedUniqueKeys": excludePreviousResult ? .array(lastGenerationUniqueKeys.map { .string($0) }) : .array([]),
                 ]),
-                "recentHistoryLimit": .number(Double(self.recentHistoryExcludeCount)),
+                "recentHistoryLimit": .number(Double(recentHistoryExcludeCount)),
             ]
-            if self.generationSourceKind == "custom" {
+            if generationSourceKind == "custom" {
                 payload["source"] = .object([
                     "kind": .string("custom"), "groupIds": .array(activeGroupIDs.map { .number(Double($0)) }),
                 ])
-            } else if self.generationSourceKind == "category" {
+            } else if generationSourceKind == "category" {
                 payload["source"] = .object([
                     "kind": .string("category"),
-                    "categoryId": self.selectedGenerationCategoryID.map { .number(Double($0)) } ?? .null,
+                    "categoryId": selectedGenerationCategoryID.map { .number(Double($0)) } ?? .null,
                 ])
-            } else if let groupID = self.selectedGroupID {
+            } else if let groupID = selectedGroupID {
                 payload["source"] = .object(["kind": .string("group"), "groupId": .number(Double(groupID))])
             }
             let result = try await self.client.call(.generate_random_selection, payload: .object(payload))
@@ -615,44 +669,50 @@ public final class WorkspaceStore: ObservableObject {
             self.lastGenerationUniqueKeys = result["selections"]?.arrayValue?.compactMap { $0["uniqueKey"]?.stringValue } ?? []
             guard !self.generationValues.isEmpty else { return }
             let groupName: String
-            switch self.generationSourceKind {
-            case "category": groupName = "\(self.categoryPath(self.selectedGenerationCategoryID)) · 整个分类"
+            switch generationSourceKind {
+            case "category": groupName = "\(frozenCategoryPath) · 整个分类"
             case "custom": groupName = "自定义组合 · \(activeGroupIDs.count) 个素材库"
-            default: groupName = self.snapshot.groups.first(where: { $0.id == self.selectedGroupID })?.name ?? "全部素材库"
+            default: groupName = frozenGroupName
             }
+            let formattedResult = Self.formattedGenerationResult(
+                values: self.generationValues,
+                outputFormat: generationOutputFormat,
+                includeIndex: generationIncludeIndex,
+                outputTemplate: generationOutputTemplate
+            )
             var historyPayload: [String: JSONValue] = [
                 "sourceLabel": .string(groupName),
-                "countRequested": .number(Double(self.generationCount)),
-                "allowRepeat": .bool(self.allowRepeat),
-                "outputFormat": .string(self.generationOutputFormat),
-                "includeIndex": .bool(self.generationIncludeIndex),
-                "result": .string(self.formattedGenerationResult),
+                "countRequested": .number(Double(generationCount)),
+                "allowRepeat": .bool(allowRepeat),
+                "outputFormat": .string(generationOutputFormat),
+                "includeIndex": .bool(generationIncludeIndex),
+                "result": .string(formattedResult),
                 "resultItemIds": .array(result["itemIds"]?.arrayValue ?? []),
                 "favorite": .bool(false),
                 "resultMeta": result["meta"] ?? .object([:]),
                 "ruleSnapshot": .object([
-                    "countRequested": .number(Double(self.generationCount)),
-                    "allowRepeat": .bool(self.allowRepeat),
-                    "includeIndex": .bool(self.generationIncludeIndex),
-                    "outputFormat": .string(self.generationOutputFormat),
-                    "outputTemplate": .string(self.generationOutputTemplate),
-                    "useMixedGroups": .bool(self.generationSourceKind == "custom"),
+                    "countRequested": .number(Double(generationCount)),
+                    "allowRepeat": .bool(allowRepeat),
+                    "includeIndex": .bool(generationIncludeIndex),
+                    "outputFormat": .string(generationOutputFormat),
+                    "outputTemplate": .string(generationOutputTemplate),
+                    "useMixedGroups": .bool(generationSourceKind == "custom"),
                     "activeMixedGroupIds": .array(activeGroupIDs.map { .number(Double($0)) }),
                     "groupRatios": rule["groupRatios"] ?? .object([:]),
-                    "randomSeed": .string(self.randomSeed),
-                    "randomWeightMode": .string(self.randomWeightMode),
-                    "randomFairnessMode": .string(self.randomFairnessMode),
+                    "randomSeed": .string(randomSeed),
+                    "randomWeightMode": .string(randomWeightMode),
+                    "randomFairnessMode": .string(randomFairnessMode),
                     "randomFairnessConfig": rule["fairness"] ?? .object([:]),
-                    "randomTagFilter": .string(self.randomTagFilter),
-                    "randomTypeFilter": .string(self.randomTypeFilter),
-                    "recentHistoryExcludeCount": .number(Double(self.recentHistoryExcludeCount)),
-                    "excludePreviousResult": .bool(self.excludePreviousResult),
-                    "randomExcludeScope": .string(self.randomExcludeScope),
+                    "randomTagFilter": .string(randomTagFilter),
+                    "randomTypeFilter": .string(randomTypeFilter),
+                    "recentHistoryExcludeCount": .number(Double(recentHistoryExcludeCount)),
+                    "excludePreviousResult": .bool(excludePreviousResult),
+                    "randomExcludeScope": .string(randomExcludeScope),
                     "label": .string("Apple 原生生成"),
-                    "summary": .string("\(self.generationCount) 项"),
+                    "summary": .string("\(generationCount) 项"),
                 ]),
             ]
-            if self.generationSourceKind == "group", let groupID = self.selectedGroupID { historyPayload["groupId"] = .number(Double(groupID)) }
+            if generationSourceKind == "group", let groupID = selectedGroupID { historyPayload["groupId"] = .number(Double(groupID)) }
             let saved = try await self.client.call(.save_generation_history, payload: .object(historyPayload))
             if let data = saved["data"] {
                 self.snapshot = await self.parsedSnapshot(data)
@@ -1264,28 +1324,100 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
-    public func loadQuoteSpotlightCandidates(groupID: Int?) async {
-        quoteCandidateGeneration += 1
+    public func loadQuoteSpotlightCandidates(groupID: Int?, searchTerm: String = "") async {
+        await loadQuoteSpotlightCandidatePage(groupID: groupID, searchTerm: searchTerm, reset: true)
+    }
+
+    public func loadMoreQuoteSpotlightCandidates() async {
+        guard quoteSpotlightCandidateHasMore else { return }
+        await loadQuoteSpotlightCandidatePage(groupID: quoteCandidateGroupID, searchTerm: quoteCandidateSearch, reset: false)
+    }
+
+    public func loadMoreQuoteSpotlightCandidatesIfNeeded(after quote: QuoteItem) async {
+        guard quoteSpotlightCandidates.last?.id == quote.id else { return }
+        await loadMoreQuoteSpotlightCandidates()
+    }
+
+    private func loadQuoteSpotlightCandidatePage(groupID: Int?, searchTerm: String, reset: Bool) async {
+        let trimmedSearch = searchTerm.trimmingCharacters(in: .whitespacesAndNewlines)
+        if reset {
+            quoteCandidateGeneration += 1
+            quoteSpotlightCandidates = []
+            quoteSpotlightCandidateHasMore = false
+            quoteCandidateCursor = nil
+            quoteCandidateOffset = 0
+            quoteCandidateSeenCursors = []
+            quoteCandidateGroupID = groupID
+            quoteCandidateSearch = trimmedSearch
+        }
         let generation = quoteCandidateGeneration
-        quoteSpotlightCandidates = []
         guard let groupID else {
             isLoadingQuoteCandidates = false
+            isLoadingMoreQuoteCandidates = false
             return
         }
-        isLoadingQuoteCandidates = true
+        if reset { isLoadingQuoteCandidates = true } else { isLoadingMoreQuoteCandidates = true }
         defer {
-            if quoteCandidateGeneration == generation { isLoadingQuoteCandidates = false }
+            if quoteCandidateGeneration == generation {
+                if reset { isLoadingQuoteCandidates = false } else { isLoadingMoreQuoteCandidates = false }
+            }
         }
+        let offset = quoteCandidateOffset
+        let cursor = quoteCandidateCursor
         await perform(ifCurrent: { self.quoteCandidateGeneration == generation }) {
-            let values = try await self.loadAllQuotePageValues(
-                groupID: groupID,
-                statusFilter: "enabled",
-                sortMode: "pinned_first",
-                ifCurrent: { self.quoteCandidateGeneration == generation }
-            )
-            let candidates = await self.mappedValues(.array(values), QuoteItem.init)
+            var payload: [String: JSONValue] = [
+                "groupId": .number(Double(groupID)),
+                "searchTerm": .string(trimmedSearch),
+                "statusFilter": .string("enabled"),
+                "tagFilter": .string(""),
+                "sortMode": .string("pinned_first"),
+                "limit": .number(40),
+                "offset": .number(Double(offset)),
+            ]
+            if let cursor { payload["cursor"] = .string(cursor) }
+            let page = try await self.client.call(.load_quote_page, payload: .object(payload))
             guard self.quoteCandidateGeneration == generation, !Task.isCancelled else { return }
-            self.quoteSpotlightCandidates = candidates
+            let pageValues = page["items"]?.arrayValue ?? []
+            var pageIDs: Set<Int> = []
+            for value in pageValues {
+                guard let id = value["id"]?.intValue, id > 0 else {
+                    throw WorkspaceOperationError("语录分页响应缺少有效 ID")
+                }
+                guard value["groupId"]?.intValue == groupID else {
+                    throw WorkspaceOperationError("语录分页响应包含其他语录库的数据")
+                }
+                guard pageIDs.insert(id).inserted else {
+                    throw WorkspaceOperationError("语录分页响应包含重复记录，已停止加载")
+                }
+            }
+            let hasMore = page["hasMore"]?.boolValue ?? false
+            let nextCursor = page["nextCursor"]?.stringValue
+            let responseOffset = page["offset"]?.intValue ?? offset
+            let nextOffset = responseOffset + pageValues.count
+            if hasMore {
+                guard !pageValues.isEmpty else {
+                    throw WorkspaceOperationError("语录分页没有返回下一页数据，已停止加载")
+                }
+                if let nextCursor, !nextCursor.isEmpty {
+                    guard nextCursor != cursor, self.quoteCandidateSeenCursors.insert(nextCursor).inserted else {
+                        self.quoteSpotlightCandidateHasMore = false
+                        throw WorkspaceOperationError("语录分页游标重复，已停止加载")
+                    }
+                } else if nextOffset <= offset {
+                    throw WorkspaceOperationError("语录分页没有继续前进，已停止加载")
+                }
+            }
+            let candidates = await self.mappedValues(.array(pageValues), QuoteItem.init)
+            guard self.quoteCandidateGeneration == generation, !Task.isCancelled else { return }
+            if reset {
+                self.quoteSpotlightCandidates = candidates
+            } else {
+                let known = Set(self.quoteSpotlightCandidates.map(\.id))
+                self.quoteSpotlightCandidates.append(contentsOf: candidates.filter { !known.contains($0.id) })
+            }
+            self.quoteSpotlightCandidateHasMore = hasMore
+            self.quoteCandidateCursor = nextCursor
+            self.quoteCandidateOffset = nextOffset
         }
     }
 
@@ -1872,6 +2004,7 @@ public final class WorkspaceStore: ObservableObject {
 
     private func recordFeedbackVerification(_ action: FeedbackNotificationVerificationAction) async {
         guard ["effective", "ineffective", "partial"].contains(action.value) else { return }
+        FeedbackNotificationScheduler.persistPendingVerification(action)
         let record = feedbackState.records.first(where: { $0.id == action.loopID })
         let context = record?.context ?? .work
         await syncFeedbackAction(FeedbackWatchAction(
@@ -1881,6 +2014,15 @@ public final class WorkspaceStore: ObservableObject {
             context: context,
             value: action.value
         ))
+        if errorMessage.isEmpty {
+            FeedbackNotificationScheduler.acknowledgePendingVerification(actionID: action.actionID)
+        }
+    }
+
+    private func replayPendingNotificationVerifications() async {
+        for action in FeedbackNotificationScheduler.pendingVerificationActions() {
+            await recordFeedbackVerification(action)
+        }
     }
 
     private func syncFeedbackAction(_ action: FeedbackWatchAction) async {
@@ -1934,8 +2076,12 @@ public final class WorkspaceStore: ObservableObject {
 
     public func exportFeedbackArchive(password: String? = nil) async -> Data? {
         guard !isBusy else { return nil }
+        performCount += 1
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            performCount -= 1
+            if performCount == 0 { isBusy = false }
+        }
         do {
             var cursor = 0
             var events: [JSONValue] = []
@@ -1991,8 +2137,12 @@ public final class WorkspaceStore: ObservableObject {
 
     public func importFeedbackArchive(_ data: Data, replace: Bool, password: String? = nil) async {
         guard !isBusy else { return }
+        performCount += 1
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            performCount -= 1
+            if performCount == 0 { isBusy = false }
+        }
         do {
             let decoded = try await Task.detached(priority: .userInitiated) {
                 try FeedbackArchiveProtection.decode(data, password: password)
@@ -2035,9 +2185,14 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     private func refreshFeedback(connectionRevision: UInt64? = nil) async throws {
-        let state = AppleFeedbackState(try await client.call(.load_feedback_state))
+        let payload = try await client.call(.load_feedback_state)
+        if let connectionRevision { try requireCurrentConnection(connectionRevision) }
+        let state = await Task.detached(priority: .userInitiated) {
+            AppleFeedbackState(payload)
+        }.value
         if let connectionRevision { try requireCurrentConnection(connectionRevision) }
         await applyFeedbackState(state, connectionRevision: connectionRevision)
+        await replayPendingNotificationVerifications()
     }
 
     private func applyFeedbackState(_ state: AppleFeedbackState, connectionRevision: UInt64? = nil) async {
@@ -2596,15 +2751,13 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func saveSetting(key: String, value: JSONValue) async {
-        var settings = snapshot.settings
-        settings[key] = value
         await perform {
             let result = try await self.client.call(.save_app_settings, payload: .object([
                 "settings": .object([key: value]),
                 "partial": .bool(true),
                 "requestId": .string(UUID().uuidString.lowercased()),
             ]))
-            await self.applySettingsSaveResponse(result, fallbackSettings: settings)
+            await self.applySettingsSaveResponse(result, changedSettings: [key: value])
         }
     }
 
@@ -2617,8 +2770,6 @@ public final class WorkspaceStore: ObservableObject {
             guard await MemoryNotificationScheduler.shared.requestAuthorization() else {
                 throw WorkspaceOperationError("系统通知未授权，请在系统设置中允许蓍蔡发送通知")
             }
-            var settings = self.snapshot.settings
-            settings["memoryAppleNotificationsEnabled"] = .bool(true)
             let result = try await self.client.call(
                 .save_app_settings,
                 payload: .object([
@@ -2627,7 +2778,7 @@ public final class WorkspaceStore: ObservableObject {
                     "requestId": .string(UUID().uuidString.lowercased()),
                 ])
             )
-            await self.applySettingsSaveResponse(result, fallbackSettings: settings)
+            await self.applySettingsSaveResponse(result, changedSettings: ["memoryAppleNotificationsEnabled": .bool(true)])
         }
     }
 
@@ -3023,18 +3174,12 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
-    private func applySettingsSaveResponse(_ result: JSONValue, fallbackSettings: [String: JSONValue]) async {
-        if let data = result["data"], data["settings"] != nil {
-            snapshot = await parsedSnapshot(data)
-            selectedGroupID = snapshot.activeGroupID
-            return
+    private func applySettingsSaveResponse(_ result: JSONValue, changedSettings: [String: JSONValue]) async {
+        // 只合并本次写入的 key，不用请求前的完整字典回填，避免并发保存互相覆盖。
+        let serverSettings = result["data"]?["settings"]?.objectValue ?? result["settings"]?.objectValue
+        for (key, value) in changedSettings {
+            snapshot.settings[key] = serverSettings?[key] ?? value
         }
-        if result["settings"] != nil, result["groups"] != nil {
-            snapshot = await parsedSnapshot(result)
-            selectedGroupID = snapshot.activeGroupID
-            return
-        }
-        snapshot.settings = fallbackSettings
     }
 
     @discardableResult
@@ -3453,8 +3598,12 @@ public final class WorkspaceStore: ObservableObject {
         ifCurrent: @escaping @MainActor () -> Bool = { true },
         _ operation: @escaping @MainActor () async throws -> Void
     ) async -> Bool {
+        performCount += 1
         isBusy = true
-        defer { isBusy = false }
+        defer {
+            performCount -= 1
+            if performCount == 0 { isBusy = false }
+        }
         do {
             try await operation()
             guard ifCurrent() else { return false }

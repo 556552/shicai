@@ -21,6 +21,10 @@ import {
   createBackupLearningAndFeedback,
   loadBackupLearningFeedbackRows,
 } from './backup-create-learning-feedback.mjs'
+import {
+  createBackupWorkflowInstances,
+  loadBackupWorkflowRows,
+} from './backup-create-workflows.mjs'
 import { loadBackupTimers } from './backup-timers.mjs'
 import { loadBackupActionCounters } from './backup-action-counters.mjs'
 import { loadBackupLocalAutomationRecipes } from './backup-local-automation.mjs'
@@ -61,6 +65,7 @@ async function collectBackupData(conn, options = {}) {
   const backgroundRows = await loadBackupBackgroundRows(conn)
   const quoteMemoryRows = await loadBackupQuoteMemoryRows(conn)
   const learningFeedbackRows = await loadBackupLearningFeedbackRows(conn)
+  const workflowRows = await loadBackupWorkflowRows(conn)
   const settingsRows = await loadBackupSettingsRows(conn)
   const timerRows = await loadBackupTimers(conn)
   const actionCounters = await loadBackupActionCounters(conn)
@@ -91,34 +96,23 @@ async function collectBackupData(conn, options = {}) {
   const learningFeedback = createBackupLearningAndFeedback(learningFeedbackRows, {
     historyIdToBackupId: historyMemory.historyIdToBackupId,
     itemIdToBackupId: materials.itemIdToBackupId,
+    memoryCardIdToBackupId: historyMemory.cardIdToBackupId,
   })
   return {
     version: assetMode === 'path' ? 13 : 11,
     exportedAt: new Date().toISOString(), includesMedia: assetMode !== 'omit',
-    assetBytes: assetWriter.getAssetBytes(),
-    warnings,
-    defaultGroupName: materials.defaultGroupName,
-    settings: backupSettings.settings,
-    categories: materials.categories,
-    groups: materials.groups,
-    quoteGroups: historyMemory.quoteGroups,
-    backgroundAssets,
-    presets: backupSettings.presets,
-    smartViews: backupSettings.smartViews,
-    history: historyMemory.history,
-    memoryCards: historyMemory.memoryCards,
-    memoryPlans: historyMemory.memoryPlans,
-    memoryReviews: historyMemory.memoryReviews,
-    memoryReviewLogs: historyMemory.memoryReviewLogs,
-    learningSessions: learningFeedback.learningSessions,
-    learningAttempts: learningFeedback.learningAttempts,
-    feedbackPreferences: learningFeedback.feedbackPreferences,
-    feedbackEvents: learningFeedback.feedbackEvents,
-    materialRelationTypes: materials.materialRelationTypes,
-    materialRelations: materials.materialRelations,
-    actionCounters,
-    ...userConfig,
-    localAutomationRecipes,
-    ...timerRows,
+    assetBytes: assetWriter.getAssetBytes(), warnings, defaultGroupName: materials.defaultGroupName,
+    settings: backupSettings.settings, categories: materials.categories, groups: materials.groups,
+    quoteGroups: historyMemory.quoteGroups, backgroundAssets, presets: backupSettings.presets,
+    smartViews: backupSettings.smartViews, history: historyMemory.history,
+    memoryCards: historyMemory.memoryCards, memoryPlans: historyMemory.memoryPlans,
+    memoryReviews: historyMemory.memoryReviews, memoryReviewLogs: historyMemory.memoryReviewLogs,
+    workflowInstances: createBackupWorkflowInstances(workflowRows, {
+      groupIdToBackupId: materials.groupBackupIdById,
+      itemIdToBackupId: materials.itemIdToBackupId,
+    }),
+    ...learningFeedback, materialRelationTypes: materials.materialRelationTypes,
+    materialRelations: materials.materialRelations, actionCounters, ...userConfig,
+    localAutomationRecipes, ...timerRows,
   }
 }

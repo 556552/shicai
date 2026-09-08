@@ -3,6 +3,7 @@ import { BINARY_IMPORT_FILES } from '../runtime/import-binary.mjs'
 import { IMPORT_CLEANUP_BATCH_SIZE } from '../runtime/config.mjs'
 import { reconcileImportSessionsForUnavailableGroups } from '../runtime/import-group-lifecycle.mjs'
 import { insertMaterialSourceArtifact, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
+import { isTransactionInvalidatingError } from '../utils/errors.mjs'
 
 export function createImportsRepository(ctx) {
   const {
@@ -1073,6 +1074,13 @@ export function createImportsRepository(ctx) {
               seenByGroup.set(targetGroupId, seen)
               savedItems.push({ clientItemId: item.clientItemId, materialItemId: itemId, status: 'saved', targetGroupId })
             } catch (error) {
+              if (isTransactionInvalidatingError(error)) {
+                savedItems.length = 0
+                skippedItems.length = 0
+                failedItems.length = 0
+                pendingTagAssignments.length = 0
+                throw error
+              }
               const message = errorMessage(error)
               if (itemId && createdMaterialItem) {
                 await conn.execute('DELETE FROM material_items WHERE id = ?', [itemId])

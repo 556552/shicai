@@ -12,6 +12,7 @@ import { afterEach, describe, it } from 'node:test'
 const execFileAsync = promisify(execFile)
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const fullBackupScript = path.join(projectRoot, 'scripts', 'cloud-full-backup.sh')
+const scheduledBackupScript = path.join(projectRoot, 'scripts', 'cloud-scheduled-backup.sh')
 const safeDeleteMediaScript = path.join(projectRoot, 'scripts', 'cloud-safe-delete-media.sh')
 const verifyScript = path.join(projectRoot, 'scripts', 'cloud-verify-backup.sh')
 const restoreDrillScript = path.join(projectRoot, 'scripts', 'cloud-restore-drill.sh')
@@ -589,6 +590,55 @@ describe('cloud backup shell scripts', () => {
     assert.match(fullBackupSource, /cloud-safe-delete-media\.sh/)
     assert.match(fullBackupSource, /cloud-verify-backup\.sh/)
     assert.doesNotMatch(fullBackupSource, /rm -f "server-data\/\$\{file_path\}"/)
+  })
+
+  it('skips scheduled backups only after confirmed remote success', async () => {
+    const root = await temporaryRoot()
+    const appDirectory = path.join(root, 'app')
+    const backupDirectory = path.join(root, 'backups')
+    const serverData = path.join(appDirectory, 'server-data')
+    await mkdir(serverData, { recursive: true })
+    await mkdir(backupDirectory, { recursive: true })
+    const today = new Date().toISOString().slice(0, 10).replaceAll('-', '')
+    await writeFile(path.join(backupDirectory, `random_token_studio_full-${today}-120000.tar.gz`), 'local-only\n')
+    await writeFile(path.join(serverData, 'remote-backup-status.json'), `${JSON.stringify({
+      enabled: true,
+      ok: false,
+      successfulAt: null,
+      message: '异地备份上传或校验失败',
+    }, null, 2)}\n`)
+
+    await assert.rejects(
+      execFileAsync('bash', [scheduledBackupScript], {
+        env: {
+          ...process.env,
+          APP_DIR: appDirectory,
+          BACKUP_DIR: backupDirectory,
+          BACKUP_INTERVAL_DAYS: '14',
+          PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+        },
+      }),
+      (error) => {
+        assert.doesNotMatch(`${error.stdout ?? ''}${error.stderr ?? ''}`, /未到备份周期/)
+        return true
+      },
+    )
+
+    await writeFile(path.join(serverData, 'remote-backup-status.json'), `${JSON.stringify({
+      enabled: true,
+      ok: true,
+      successfulAt: new Date().toISOString(),
+      message: '异地备份上传并校验成功',
+    }, null, 2)}\n`)
+    const skipped = await execFileAsync('bash', [scheduledBackupScript], {
+      env: {
+        ...process.env,
+        APP_DIR: appDirectory,
+        BACKUP_DIR: backupDirectory,
+        BACKUP_INTERVAL_DAYS: '14',
+      },
+    })
+    assert.match(skipped.stdout, /未到备份周期：最近异地成功/)
   })
 
   it('captures database and media under a real app stop barrier before atomic publication', async () => {

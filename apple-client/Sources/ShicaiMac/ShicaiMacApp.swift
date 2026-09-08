@@ -47,7 +47,7 @@ private struct ShicaiMacCommands: Commands {
         CommandMenu("生成") {
             Button("生成结果") { Task { await store?.generate() } }
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled(store == nil)
+                .disabled(store == nil || store?.isBusy == true)
         }
     }
 }
