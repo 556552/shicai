@@ -20,6 +20,7 @@ export async function loadAutoIncrementStep(conn) {
 /**
  * 按主键批量写同一列。
  * @param entries [[id, value], ...]；重复 id 以最后一次出现为准，与逐条 UPDATE 的覆盖语义一致。
+ * @param preserveUpdatedAt 备份恢复时保留原更新时间，阻止 MySQL 的 ON UPDATE 自动重写。
  * @param scopeColumn 可选的附加约束列（如 item_id），用于保留原逐条语句里的归属校验。
  */
 export async function updateColumnById(conn, {
@@ -30,6 +31,7 @@ export async function updateColumnById(conn, {
   scopeColumn = '',
   scopeValue,
   batchSize = SQL_BATCH_SIZE,
+  preserveUpdatedAt = false,
 }) {
   const deduped = [...new Map(entries.map(([id, value]) => [Number(id), value])).entries()]
     .filter(([id]) => Number.isFinite(id))
@@ -40,7 +42,7 @@ export async function updateColumnById(conn, {
     const caseParams = batch.flatMap(([id, value]) => [id, value])
     const ids = batch.map(([id]) => id)
     await conn.execute(
-      `UPDATE ${table} SET ${column} = CASE ${idColumn} ${cases} ELSE ${column} END
+      `UPDATE ${table} SET ${column} = CASE ${idColumn} ${cases} ELSE ${column} END${preserveUpdatedAt ? ', updated_at = updated_at' : ''}
        WHERE ${idColumn} IN (${ids.map(() => '?').join(',')})${scopeSql}`,
       scopeColumn ? [...caseParams, ...ids, scopeValue] : [...caseParams, ...ids],
     )

@@ -288,8 +288,9 @@ function appData(itemCount = 4, showOutline = false, outlineMode?: 'auto' | 'alw
   }
 }
 
-async function mockApp(page: Page, options: { delayFirstDetail?: boolean; delayFirstVersions?: boolean; failFirstDetail?: boolean; invalidSourceArtifact?: boolean; itemCount?: number; outlineMode?: 'auto' | 'always' | 'off'; showOutline?: boolean } = {}) {
+async function mockApp(page: Page, options: { delayFirstDetail?: boolean; delayFirstVersions?: boolean; failFirstDetail?: boolean; invalidSourceArtifact?: boolean; itemCount?: number; outlineMode?: 'auto' | 'always' | 'off'; showOutline?: boolean; theme?: 'light' | 'dark' | 'system' } = {}) {
   const data = appData(options.itemCount, options.showOutline, options.outlineMode)
+  if (options.theme) data.settings.theme = options.theme
   let detailRequests = 0
   let versionRequests = 0
   let delayedFirstDetail = false
@@ -1197,11 +1198,10 @@ test.describe('Mermaid visual snapshot regression', () => {
     test(`${variant.name} matches the Apple-style baseline`, async ({ page }, testInfo) => {
       test.skip(process.env.DISPLAY_SCREENSHOT !== '1' || testInfo.project.name !== 'chromium', 'set DISPLAY_SCREENSHOT=1 and use Chromium')
       await page.setViewportSize(variant.viewport)
-      await mockApp(page)
+      await mockApp(page, { theme: variant.theme })
       await page.goto('/')
-      await page.evaluate((theme) => {
-        document.documentElement.dataset.theme = theme
-      }, variant.theme)
+      // 中文注释：由应用设置驱动主题，避免启动 effect 覆盖手工修改的深色截图状态。
+      await expect(page.locator('html')).toHaveAttribute('data-theme', variant.theme)
       await page.addStyleTag({ content: `
         .system-status-notice { display: none !important; }
         .material-detail-overlay { align-items: flex-start !important; overflow: auto !important; }
@@ -1213,6 +1213,7 @@ test.describe('Mermaid visual snapshot regression', () => {
 
       const diagram = page.locator('.material-detail-dialog .display-mermaid')
       await expect(diagram).toHaveClass(/rendered/)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', variant.theme)
       await diagram.evaluate((element) => element.scrollIntoView({ block: 'start', inline: 'nearest' }))
       await expect(diagram).toHaveScreenshot(`mermaid-${variant.name}.png`, {
         animations: 'disabled',

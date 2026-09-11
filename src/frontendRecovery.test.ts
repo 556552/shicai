@@ -1,6 +1,14 @@
-import { readFileSync } from 'node:fs'
-import { runInNewContext } from 'node:vm'
 import { describe, expect, it, vi } from 'vitest'
+
+// Node 工具仅用于测试，不向应用的浏览器类型环境引入全局 Node 声明。
+const nodeFsSpecifier = 'node:fs'
+const nodeVmSpecifier = 'node:vm'
+const { readFileSync } = await import(/* @vite-ignore */ nodeFsSpecifier) as {
+  readFileSync: (path: URL, encoding: 'utf8') => string
+}
+const { runInNewContext } = await import(/* @vite-ignore */ nodeVmSpecifier) as {
+  runInNewContext: (source: string, context: Record<string, unknown>) => unknown
+}
 
 const workerSource = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8')
 

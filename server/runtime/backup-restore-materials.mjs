@@ -5,7 +5,8 @@ import { normalizeCustomFieldValues, normalizeMaterialFieldSchema } from '../../
 import { restoreCustomFieldValuesFromBackup, restoreFieldSchemaFromBackup } from './custom-field-backup.mjs'
 import { restoreMaterialRelationBackup } from './material-relation-backup.mjs'
 import { assetStoredPaths, saveMaterialAsset } from '../media/assets.mjs'
-import { losslessBackupMaterialValue, restoreMaterialSourceArtifactBackup } from './source-artifacts.mjs'
+import { losslessBackupMaterialValue, restoreMaterialSourceArtifactBackups } from './source-artifacts.mjs'
+import { updateColumnById } from '../utils/sql-batch.mjs'
 import { normalizedWeight } from './backup-data-helpers.mjs'
 import { normalizeGroupDisplayConfig } from './app-data.mjs'
 import { materialAssetInsertValues, optionalTitle } from './material-helpers.mjs'
@@ -23,6 +24,7 @@ export async function restoreBackupMaterials(conn, backup, {
   const itemKeyToId = new Map()
   const pendingGroupFieldSchemas = []
   const pendingItemCustomFields = []
+  const pendingSourceArtifacts = []
   const groups = backup.groups.length ? backup.groups : [{ name: '默认素材库', items: [] }]
 
   const categories = Array.isArray(backup.categories) ? backup.categories : []
@@ -189,9 +191,11 @@ export async function restoreBackupMaterials(conn, backup, {
           materialAssetInsertValues(savedAsset),
         )
       }
-      await restoreMaterialSourceArtifactBackup(conn, itemId, item.sourceArtifacts, value, { readArtifactJson: readSourceArtifactJson })
+      pendingSourceArtifacts.push({ itemId, sourceArtifacts: item.sourceArtifacts, canonicalText: value })
     }
   }
+
+  await restoreMaterialSourceArtifactBackups(conn, pendingSourceArtifacts, { readArtifactJson: readSourceArtifactJson })
 
   const restoredFieldSchemas = new Map()
   for (const pending of pendingGroupFieldSchemas) {
@@ -199,13 +203,16 @@ export async function restoreBackupMaterials(conn, backup, {
     restoredFieldSchemas.set(pending.groupId, restored)
     await conn.execute('UPDATE material_groups SET field_schema_json = ?, updated_at = updated_at WHERE id = ?', [JSON.stringify(restored), pending.groupId])
   }
-  for (const pending of pendingItemCustomFields) {
-    const schema = restoredFieldSchemas.get(pending.groupId) ?? normalizeMaterialFieldSchema({})
-    await conn.execute('UPDATE material_items SET custom_fields_json = ?, updated_at = updated_at WHERE id = ?', [
-      JSON.stringify(restoreCustomFieldValuesFromBackup(pending.customFields, schema, itemKeyToId)),
-      pending.itemId,
-    ])
-  }
+  // 全部素材 ID 就绪后一次映射跨库关系字段，按批写回并保留备份时间戳。
+  await updateColumnById(conn, {
+    table: 'material_items',
+    column: 'custom_fields_json',
+    preserveUpdatedAt: true,
+    entries: pendingItemCustomFields.map((pending) => {
+      const schema = restoredFieldSchemas.get(pending.groupId) ?? normalizeMaterialFieldSchema({})
+      return [pending.itemId, JSON.stringify(restoreCustomFieldValuesFromBackup(pending.customFields, schema, itemKeyToId))]
+    }),
+  })
 
   await restoreMaterialRelationBackup(conn, backup, {
     itemKeyToId,

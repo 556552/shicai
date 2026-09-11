@@ -92,7 +92,7 @@ export function NativeContextMenu({ children, label, onClose, open, x, y }: Nati
   const style = { '--native-context-x': `${position.x}px`, '--native-context-y': `${position.y}px` } as CSSProperties
   return (
     <DialogPortal>
-      <div className={`native-context-menu${closing ? ' closing' : ''}`} ref={rootRef} role="menu" aria-label={label} style={style}>
+      <div className={`native-context-menu${closing ? ' closing' : ''}`} ref={rootRef} role="menu" aria-label={label} aria-hidden={closing || undefined} inert={closing || undefined} style={style}>
         {children}
       </div>
     </DialogPortal>

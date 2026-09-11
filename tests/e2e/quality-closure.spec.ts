@@ -304,6 +304,33 @@ test.beforeEach(async ({ page }, testInfo) => {
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
 })
 
+test('generation quick controls keep fields aligned and options separated', async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name.startsWith('webkit-mobile')
+  const navigation = page.locator(mobile ? '.mobile-nav' : '.workspace-module-nav')
+  await navigation.getByRole('button', { name: /生成/ }).click()
+  const controls = page.locator('.generator-quick-controls')
+  await expect(controls).toBeVisible()
+  // 中文注释：检查实际尺寸，防止复用表单移出检查器后失去网格和选项间距。
+  const layout = await controls.evaluate((element) => {
+    const bounds = (selector: string) => Array.from(element.querySelectorAll(selector), (node) => {
+      const { left, right, top, bottom } = node.getBoundingClientRect()
+      return { left, right, top, bottom }
+    })
+    return {
+      fields: bounds('.form-grid > label'),
+      options: bounds('.option-grid > label'),
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+    }
+  })
+  const [first, second] = layout.options
+  expect(second.left - first.right >= 8 || second.top - first.bottom >= 8).toBe(true)
+  expect(layout.overflow).toBeLessThanOrEqual(1)
+  if (!mobile) {
+    expect(Math.abs(layout.fields[0].top - layout.fields[1].top)).toBeLessThanOrEqual(1)
+    expect(layout.fields[1].left - layout.fields[0].right).toBeGreaterThanOrEqual(8)
+  }
+})
+
 test('generation source picker supports whole categories across desktop and mobile', async ({ page }, testInfo) => {
   const data = appData()
   await page.unroute('**/api/*')

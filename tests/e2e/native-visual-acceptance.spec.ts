@@ -613,6 +613,24 @@ test.describe('native visual acceptance', () => {
       return issues
     })
     expect(quoteIssues).toEqual([])
+    // 中文注释：固定采样整个入场过程，防止弹簧越界只在某一帧偶发命中。
+    const quoteMotionIssues = await quoteDialog.evaluate((root) => {
+      const panel = root.querySelector<HTMLElement>('.quote-manager')!
+      const issues: string[] = []
+      for (const animation of panel.getAnimations()) {
+        const duration = Number(animation.effect?.getComputedTiming().activeDuration)
+        if (!Number.isFinite(duration) || duration <= 0) continue
+        animation.pause()
+        for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+          animation.currentTime = duration * progress
+          const rect = panel.getBoundingClientRect()
+          if (rect.top < -1 || rect.bottom > window.innerHeight + 1) issues.push(`quote entry overflows at ${progress}: ${rect.top}-${rect.bottom}`)
+        }
+        animation.finish()
+      }
+      return issues
+    })
+    expect(quoteMotionIssues).toEqual([])
   })
 
   test('workspace navigation stays unique with and without recent entries', async ({ page }) => {
@@ -1252,6 +1270,11 @@ test.describe('native visual acceptance', () => {
     await expect(backgroundMenuTrigger).toBeFocused()
     await page.keyboard.press('Tab')
     await expect.poll(async () => backgroundDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
+    if (testInfo.project.name.startsWith('webkit-mobile')) {
+      await expect(backgroundCard.getByTitle('绑定为点击特效素材')).toBeFocused()
+      await page.keyboard.press('Shift+Tab')
+      await expect(backgroundMenuTrigger).toBeFocused()
+    }
     await page.keyboard.press('Escape')
     await expect(backgroundDialog).toBeHidden()
     await expect(backgroundTrigger).toBeFocused()
@@ -1303,6 +1326,14 @@ test.describe('native visual acceptance', () => {
       return issues
     })
     expect(materialLayoutIssues).toEqual([])
+
+    // 中文注释：行菜单与库工具都按焦点离开关闭；Safari 按下操作按钮时不能提前关闭浮层。
+    await materialDialog.getByRole('button', { name: '更多素材操作', exact: true }).first().click()
+    await materialDialog.getByRole('group', { name: '素材操作', exact: true }).getByRole('button', { name: '删除', exact: true }).click()
+    const rowDeleteConfirm = page.locator('.confirm-overlay')
+    await expect(rowDeleteConfirm).toBeVisible()
+    await rowDeleteConfirm.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(rowDeleteConfirm).toBeHidden()
 
     await materialDialog.getByRole('button', { name: '筛选与库操作', exact: true }).click()
     await materialDialog.getByRole('button', { name: '全选' }).click()

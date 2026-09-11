@@ -449,7 +449,7 @@ export async function withAutomationHeartbeat(job, task, options = {}) {
 }
 
 // 每个命令或服务阶段开始前核对租约；已开始的阶段结束后也不得继续执行后续写入。
-function guardAutomationServices(services, lease) {
+export function guardAutomationServices(services, lease) {
   return Object.fromEntries(Object.entries(services).map(([key, value]) => [key,
     typeof value !== 'function' ? value : async (...args) => {
       await lease.check()
@@ -860,13 +860,14 @@ function directoryImportMessage(value) {
   }
 }
 
-export async function resolveDirectoryImportTarget(basePath, configuredPath, fallbackName, allowedRoots) {
+export async function resolveDirectoryImportTarget(basePath, configuredPath, fallbackName, allowedRoots, lease) {
   const target = path.resolve(configuredPath
     ? path.isAbsolute(configuredPath) ? configuredPath : path.join(basePath, configuredPath)
     : path.join(basePath, fallbackName))
   if (!allowedRoots.some((root) => isPathInside(root, target))) {
     throw new Error(`目录自动导入的归档或错误目录不在允许范围内：${target}`)
   }
+  await lease?.check()
   await mkdir(target, { recursive: true })
   const resolvedTarget = await realpath(target)
   // 中文注释：目录本身可能是符号链接；创建后必须再次按真实路径校验，避免移动文件越出允许根目录。
@@ -876,7 +877,7 @@ export async function resolveDirectoryImportTarget(basePath, configuredPath, fal
   return resolvedTarget
 }
 
-async function moveDirectoryImportFile(filePath, targetDirectory) {
+async function moveDirectoryImportFile(filePath, targetDirectory, lease) {
   const fileName = path.basename(filePath)
   let targetPath = path.join(targetDirectory, fileName)
   try {
@@ -886,11 +887,13 @@ async function moveDirectoryImportFile(filePath, targetDirectory) {
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error
   }
+  // 文件移动也是副作用：无论归档还是错误隔离，均须在落盘前确认仍持有租约。
+  await lease.check()
   await rename(filePath, targetPath)
   return targetPath
 }
 
-async function reconcileDirectoryImportFiles(services, archiveDirectory, errorDirectory) {
+async function reconcileDirectoryImportFiles(services, archiveDirectory, errorDirectory, lease) {
   const rows = await services.withConfiguredConn(async (conn) => {
     const [values] = await conn.query(
       "SELECT file_key, file_path, file_size, modified_at, message FROM automation_import_files WHERE task_kind = 'directory_import' AND status = 'queued' ORDER BY updated_at ASC LIMIT 100",
@@ -910,7 +913,7 @@ async function reconcileDirectoryImportFiles(services, archiveDirectory, errorDi
     const targetDirectory = status.status === 'completed' ? archiveDirectory : errorDirectory
     let nextPath = row.file_path
     try {
-      nextPath = await moveDirectoryImportFile(row.file_path, targetDirectory)
+      nextPath = await moveDirectoryImportFile(row.file_path, targetDirectory, lease)
     } catch (error) {
       if (error?.code !== 'ENOENT') throw error
     }
@@ -1000,7 +1003,7 @@ async function enqueueDirectoryImportFile(file, parsed, targetGroupId, rules, co
   return session
 }
 
-async function executeDirectoryImportTask(job, commands, services) {
+export async function executeDirectoryImportTask(job, commands, services, lease) {
   if (!job.config.directoryPath) throw new Error('尚未配置自动导入目录')
   const directoryPath = await realpath(job.config.directoryPath)
   const allowedRoots = await Promise.all(automationImportRoots.map(async (root) => realpath(root).catch(() => path.resolve(root))))
@@ -1014,14 +1017,16 @@ async function executeDirectoryImportTask(job, commands, services) {
     job.config.directoryArchivePath,
     '.archive',
     allowedRoots,
+    lease,
   )
   const errorDirectory = await resolveDirectoryImportTarget(
     directoryPath,
     job.config.directoryErrorPath,
     '.error',
     allowedRoots,
+    lease,
   )
-  const reconciled = await reconcileDirectoryImportFiles(services, archiveDirectory, errorDirectory)
+  const reconciled = await reconcileDirectoryImportFiles(services, archiveDirectory, errorDirectory, lease)
   const settings = await services.withConfiguredConn((conn) => loadSettings(conn))
   const targetGroupId = job.config.directoryTargetGroupId ?? positiveId(settings.defaultGroupId)
   if (!targetGroupId) throw new Error('自动导入缺少目标素材库')
@@ -1048,7 +1053,7 @@ async function executeDirectoryImportTask(job, commands, services) {
     const file = { key: fileKey, path: filePath, size: fileStat.size, modifiedAt: fileStat.mtime.toISOString() }
     if (fileStat.size > AUTOMATION_IMPORT_MAX_FILE_BYTES) {
       const message = `自动导入文件超过 ${AUTOMATION_IMPORT_MAX_FILE_BYTES} 字节：${entry.name}`
-      const errorPath = await moveDirectoryImportFile(filePath, errorDirectory)
+      const errorPath = await moveDirectoryImportFile(filePath, errorDirectory, lease)
       await recordImportFile({ ...file, path: errorPath }, 'error', message, services)
       failedCount += 1
       continue
@@ -1070,7 +1075,12 @@ async function executeDirectoryImportTask(job, commands, services) {
       await recordImportFile(file, 'queued', JSON.stringify({ sessionId: session.id }), services)
       importedCount += 1
     } catch (error) {
-      const errorPath = await moveDirectoryImportFile(filePath, errorDirectory).catch(() => filePath)
+      // 租约变化不属于文件解析失败，保留源文件和处理中记录供当前持有者接续。
+      if (error?.code === 'AUTOMATION_LEASE_LOST') throw error
+      const errorPath = await moveDirectoryImportFile(filePath, errorDirectory, lease).catch((moveError) => {
+        if (moveError?.code === 'AUTOMATION_LEASE_LOST') throw moveError
+        return filePath
+      })
       await recordImportFile({ ...file, path: errorPath }, 'error', errorMessage(error), services)
       failedCount += 1
     }
@@ -1089,7 +1099,7 @@ async function executeDirectoryImportTask(job, commands, services) {
   }
 }
 
-async function executeAutomationTask(job, commands, services) {
+async function executeAutomationTask(job, commands, services, lease) {
   if (job.kind === 'generate') return executeGenerateTask(job, commands)
   if (job.kind === 'backup') return executeBackupTask(job, services)
   if (job.kind === 'history_cleanup') {
@@ -1113,7 +1123,7 @@ async function executeAutomationTask(job, commands, services) {
   }
   if (job.kind === 'memory_reminder') return executeMemoryReminderTask(services)
   if (job.kind === 'feedback_reminder') return executeFeedbackReminderTask(services)
-  if (job.kind === 'directory_import') return executeDirectoryImportTask(job, commands, services)
+  if (job.kind === 'directory_import') return executeDirectoryImportTask(job, commands, services, lease)
   if (job.kind === EVENT_TASK_KIND) {
     const result = await commands.apply_auto_tag_rules({ groupId: null })
     return { message: result.message || '已在服务端执行导入后自动规则' }
@@ -1150,7 +1160,7 @@ export async function runAutomationSchedulerOnce(commands, services) {
     if (!job) return false
     try {
       const result = await withAutomationHeartbeat(job, (lease) => executeAutomationTask(
-        job, guardAutomationServices(commands, lease), guardAutomationServices(services, lease),
+        job, guardAutomationServices(commands, lease), guardAutomationServices(services, lease), lease,
       ), services)
       await finishAutomationTask(job, result, null)
     } catch (error) {

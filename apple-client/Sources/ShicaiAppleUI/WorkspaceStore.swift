@@ -23,8 +23,13 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
     @Published public internal(set) var generationValues: [String] = []
-    @Published public internal(set) var generationItems: [MaterialItem] = []
-    @Published public private(set) var generationAssetData: [Int: [Data]] = [:]
+    @Published public internal(set) var generationItems: [MaterialItem] = [] {
+        didSet {
+            generationPresentationMedia.invalidate()
+            generationPresentationRevision &+= 1
+        }
+    }
+    @Published public private(set) var generationPresentationRevision: UInt64 = 0
     @Published public internal(set) var importSessions: [ImportSession] = []
     @Published public private(set) var importDetail: ImportSession?
     @Published public internal(set) var backgrounds: [BackgroundAsset] = []
@@ -109,6 +114,7 @@ public final class WorkspaceStore: ObservableObject {
     @Published public var selectedQuoteGroupID: Int?
 
     public let client: BackendClient
+    let generationPresentationMedia: GenerationPresentationMedia
     private let desktopService: DesktopServiceController
     private var loadingMoreMaterials = false
     private var loadingMoreHistory = false
@@ -176,6 +182,7 @@ public final class WorkspaceStore: ObservableObject {
 
     public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = .shared) {
         self.client = client
+        generationPresentationMedia = GenerationPresentationMedia(client: client)
         self.desktopService = desktopService
         #if os(iOS)
         feedbackWatchBridge = FeedbackWatchBridge(client: client)
@@ -341,6 +348,8 @@ public final class WorkspaceStore: ObservableObject {
 
     public func connect(baseURL: String, password: String, remember: Bool = true) async {
         connectionRevision &+= 1
+        generationItems = []
+        generationValues = []
         let revision = connectionRevision
         await perform(ifCurrent: { self.connectionRevision == revision }) {
             let url = try BackendEndpointPolicy.validatedURL(baseURL)
@@ -664,7 +673,6 @@ public final class WorkspaceStore: ObservableObject {
                     "itemType": .string("text"),
                 ]))
             }
-            self.generationAssetData = [:]
             self.lastGenerationItemIDs = result["itemIds"]?.arrayValue?.compactMap(\.intValue) ?? []
             self.lastGenerationUniqueKeys = result["selections"]?.arrayValue?.compactMap { $0["uniqueKey"]?.stringValue } ?? []
             guard !self.generationValues.isEmpty else { return }
@@ -2241,47 +2249,6 @@ public final class WorkspaceStore: ObservableObject {
     public func loadBackgrounds() async {
         await perform {
             try await self.refreshBackgrounds()
-        }
-    }
-
-    public func prepareGenerationPresentation() async {
-        var seen: Set<Int> = []
-        let mediaItems = generationItems.filter { item in
-            item.type != "text" && item.assetCount > 0 && seen.insert(item.id).inserted
-        }.prefix(12)
-        guard !mediaItems.isEmpty else {
-            generationAssetData = [:]
-            return
-        }
-        await perform {
-            let items = Array(mediaItems)
-            var loaded: [Int: [Data]] = [:]
-            // 中文注释：演示首屏只取少量媒体项，并以 4 个一批限制详情/缩略图并发。
-            for offset in stride(from: 0, to: items.count, by: 4) {
-                let batch = items[offset..<min(items.count, offset + 4)]
-                let batchData = await withTaskGroup(of: (Int, [Data]).self, returning: [Int: [Data]].self) { group in
-                    for item in batch {
-                        group.addTask { [client = self.client] in
-                            guard let result = try? await client.call(.get_material_detail, payload: .object([
-                                "id": .number(Double(item.id)),
-                            ])) else { return (item.id, []) }
-                            var data: [Data] = []
-                            for asset in MaterialDetail(result).assets.prefix(4) {
-                                let path = asset.thumbnailPath.isEmpty ? asset.imagePath : asset.thumbnailPath
-                                if !path.isEmpty, let value = try? await client.resourceData(path: path) {
-                                    data.append(value)
-                                }
-                            }
-                            return (item.id, data)
-                        }
-                    }
-                    var result: [Int: [Data]] = [:]
-                    for await (id, data) in group where !data.isEmpty { result[id] = data }
-                    return result
-                }
-                loaded.merge(batchData) { _, new in new }
-            }
-            self.generationAssetData = loaded
         }
     }
 

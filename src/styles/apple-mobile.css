@@ -1954,7 +1954,7 @@
   }
 }
 
-/* 低高度窗口中的面板已接近满屏，位移动画会让操作区短暂越界。 */
+/* 低高度窗口中的面板已接近满屏，入场使用无超调曲线，避免回弹越过视口顶边。 */
 @media (max-width: 920px) and (max-height: 520px) and (prefers-reduced-motion: no-preference) {
   .document-import-overlay > .document-import-dialog,
   .import-report-overlay > .import-report-dialog,
@@ -1963,6 +1963,7 @@
   .quote-manager-overlay > .quote-manager,
   .memory-study-overlay > .memory-study-panel {
     animation-name: apple-sheet-enter;
+    animation-timing-function: var(--apple-spring-smooth);
   }
 }
 

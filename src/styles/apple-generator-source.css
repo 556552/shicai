@@ -455,5 +455,8 @@
 
 .generator-quick-controls .form-grid,
 .generator-quick-controls .option-grid {
+  /* 复用表单离开检查器后也保持响应式列与触控选项间距。 */
+  display: grid;
+  gap: var(--apple-space-3);
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
 }

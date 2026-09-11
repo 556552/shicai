@@ -110,6 +110,12 @@ describeMysql('mysql import deadlock does not keep rolled-back items as saved', 
     const [categories] = await isolated.conn.query('SELECT id FROM material_categories ORDER BY id')
     const leftId = Number(categories[0].id)
     const rightId = Number(categories[1].id)
+    // InnoDB 优先回滚撤销量较小的事务；阻塞方只有行锁时会成为受害者，导入反而正常提交。
+    // 独立测试表增加阻塞事务的撤销量，使此用例实际覆盖导入事务被数据库整体回滚的分支。
+    await isolated.conn.query('CREATE TABLE import_deadlock_weight (id INT PRIMARY KEY, weight INT NOT NULL) ENGINE=InnoDB')
+    await isolated.conn.query('INSERT INTO import_deadlock_weight (id, weight) VALUES ?', [
+      Array.from({ length: 100 }, (_, index) => [index, 0]),
+    ])
     let inserts = 0
     const conn = {
       driver: 'mysql',
@@ -121,13 +127,15 @@ describeMysql('mysql import deadlock does not keep rolled-back items as saved', 
         if (/INSERT INTO material_items\s/.test(sql) && ++inserts === 2) {
           await isolated.conn.query('SELECT id FROM material_categories WHERE id = ? FOR UPDATE', [leftId])
           await blocker.beginTransaction()
+          await blocker.query('UPDATE import_deadlock_weight SET weight = weight + 1')
           await blocker.query('SELECT id FROM material_categories WHERE id = ? FOR UPDATE', [rightId])
           const wait = isolated.conn.query('SELECT id FROM material_categories WHERE id = ? FOR UPDATE', [rightId])
+            .then(() => null, (error) => error)
           await new Promise((resolve) => setTimeout(resolve, 40))
-          await blocker.query('SELECT id FROM material_categories WHERE id = ? FOR UPDATE', [leftId]).catch((error) => {
-            if (error?.code !== 'ER_LOCK_DEADLOCK') throw error
-          })
-          await wait
+          await blocker.query('SELECT id FROM material_categories WHERE id = ? FOR UPDATE', [leftId])
+          const deadlock = await wait
+          assert.equal(deadlock?.code, 'ER_LOCK_DEADLOCK', '故障注入必须使导入事务成为死锁受害者')
+          throw deadlock
         }
         return isolated.conn.execute(sql, params)
       },

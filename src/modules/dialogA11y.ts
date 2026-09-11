@@ -106,18 +106,12 @@ export function useDialogA11y({
         return
       }
 
-      const first = currentFocusables[0]
-      const last = currentFocusables[currentFocusables.length - 1]
-      if (!root.contains(document.activeElement)) {
-        event.preventDefault()
-        first.focus({ preventScroll: true })
-      } else if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus({ preventScroll: true })
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus({ preventScroll: true })
-      }
+      // WebKit 可能按系统设置跳过按钮；显式推进弹层焦点，避免中间控件直接 Tab 到浏览器工具栏。
+      event.preventDefault()
+      const currentIndex = currentFocusables.indexOf(document.activeElement as HTMLElement)
+      const nextIndex = currentIndex < 0 ? (event.shiftKey ? currentFocusables.length - 1 : 0)
+        : (currentIndex + (event.shiftKey ? -1 : 1) + currentFocusables.length) % currentFocusables.length
+      currentFocusables[nextIndex].focus({ preventScroll: true })
     }
 
     document.addEventListener('keydown', handleDialogKeyDown, true)
@@ -203,7 +197,9 @@ function isolateDialogBackground(root: HTMLElement) {
   if (!parent) return () => undefined
 
   const siblings = Array.from(parent.children).filter(
-    (element): element is HTMLElement => element instanceof HTMLElement && element !== root,
+    // 活动菜单通过 Portal 挂在 body，仍属于当前弹层的临时焦点作用域。
+    (element): element is HTMLElement => element instanceof HTMLElement && element !== root
+      && !element.matches('.native-context-menu:not(.closing)'),
   )
   for (const element of siblings) {
     const existing = isolatedElements.get(element)

@@ -64,10 +64,10 @@ struct ResultPresentationView: View {
 
     var body: some View {
         ZStack {
-            presentationBackground
+            presentationBackground.ignoresSafeArea()
             VStack(spacing: 0) {
                 controlBar
-                presentationContent
+                presentationContent.id(store.generationPresentationRevision)
                 HStack {
                     Text("\(store.generationValues.count) 项 · \(effectiveModeLabel)")
                     Spacer()
@@ -77,11 +77,9 @@ struct ResultPresentationView: View {
                 .padding(.horizontal, 24).padding(.bottom, 12)
             }
         }
-        .ignoresSafeArea()
         .accessibilityIdentifier("result.presentation")
         .task {
             installPreferences()
-            async let presentation: Void = store.prepareGenerationPresentation()
             #if DEBUG
             if ProcessInfo.processInfo.environment["SHICAI_UI_TEST_FIXTURE"] != "1" {
                 await prepareBackground()
@@ -89,7 +87,6 @@ struct ResultPresentationView: View {
             #else
             await prepareBackground()
             #endif
-            await presentation
             await store.recordDisplayObservation(eventType: "expand", preferredMode: effectiveMode)
         }
         .task(id: store.backgroundSpotlight?.id) { await loadBackground() }
@@ -265,9 +262,7 @@ struct ResultPresentationView: View {
                         index: item.index,
                         value: item.value,
                         item: store.generationItems.indices.contains(item.index) ? store.generationItems[item.index] : nil,
-                        images: store.generationItems.indices.contains(item.index)
-                            ? store.generationAssetData[store.generationItems[item.index].id] ?? []
-                            : [],
+                        media: store.generationPresentationMedia,
                         density: density
                     )
                 }
@@ -330,7 +325,9 @@ struct ResultPresentationView: View {
         guard let asset = store.backgroundSpotlight else { return }
         let path = asset.imagePath.isEmpty ? asset.thumbnailPath : asset.imagePath
         guard !path.isEmpty else { return }
-        backgroundData = try? await store.client.resourceData(path: path)
+        let loaded = try? await store.client.resourceData(path: path)
+        guard !Task.isCancelled, store.backgroundSpotlight?.id == asset.id else { return }
+        backgroundData = loaded
         guard !reduceMotion, asset.motionPreset != "still" else { return }
         animatesBackground = false
         await Task.yield()
@@ -342,8 +339,11 @@ private struct PresentationResultCard: View {
     let index: Int
     let value: String
     let item: MaterialItem?
-    let images: [Data]
+    let media: GenerationPresentationMedia
     let density: AppleResultDensity
+    @State private var assets: [MaterialAsset] = []
+    @State private var loadFailed = false
+    @State private var retry = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: density == .compact ? 9 : 14) {
@@ -358,18 +358,25 @@ private struct PresentationResultCard: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            if !images.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 8) {
-                        ForEach(Array(images.enumerated()), id: \.offset) { index, data in
-                            if let image = platformImage(data: data) {
-                                image.resizable().scaledToFill()
-                                    .frame(width: images.count == 1 ? nil : 180, height: density == .compact ? 120 : 190)
-                                    .frame(maxWidth: images.count == 1 ? .infinity : nil)
-                                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            if let item, item.type != "text", item.assetCount > 0 {
+                if loadFailed {
+                    Button { retry += 1 } label: { Label("重新加载图片", systemImage: "arrow.clockwise") }
+                } else if assets.isEmpty {
+                    ProgressView("加载图片…")
+                        .frame(maxWidth: .infinity).frame(height: imageHeight)
+                } else {
+                    GeometryReader { proxy in
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(spacing: 8) {
+                                ForEach(assets) { asset in
+                                    PresentationResultImage(asset: asset, media: media)
+                                        .frame(width: assets.count == 1 ? proxy.size.width : 180, height: imageHeight)
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                }
                             }
                         }
                     }
+                    .frame(height: imageHeight)
                 }
             }
             if !value.isEmpty {
@@ -388,6 +395,59 @@ private struct PresentationResultCard: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("第 \(index + 1) 项")
+        // 外层/横向 Lazy 容器分别驱动详情和图片请求，离屏时释放视图持有的大块数据。
+        .task(id: "\(item?.id ?? 0):\(item?.updatedAt ?? ""):\(retry)") {
+            guard let item else { return }
+            assets = []
+            loadFailed = false
+            do {
+                let loaded = try await media.assets(for: item)
+                try Task.checkCancellation()
+                assets = loaded
+                loadFailed = item.assetCount > 0 && loaded.isEmpty
+            } catch {
+                if !Task.isCancelled, !(error is CancellationError) { loadFailed = true }
+            }
+        }
+        .onDisappear { assets = [] }
+    }
+
+    private var imageHeight: CGFloat { density == .compact ? 120 : 190 }
+}
+
+private struct PresentationResultImage: View {
+    let asset: MaterialAsset
+    let media: GenerationPresentationMedia
+    @State private var data: Data?
+    @State private var loadFailed = false
+    @State private var retry = 0
+
+    var body: some View {
+        ZStack {
+            Color.secondary.opacity(0.08)
+            if let data, let image = platformImage(data: data) {
+                image.resizable().scaledToFill()
+            } else if loadFailed {
+                Button { retry += 1 } label: { Label("重新加载图片", systemImage: "arrow.clockwise") }
+            } else {
+                ProgressView()
+            }
+        }
+        .clipped()
+        .accessibilityLabel(asset.fileName)
+        .task(id: "\(asset.id):\(retry)") {
+            data = nil
+            loadFailed = false
+            do {
+                let loaded = try await media.data(for: asset, reload: retry > 0)
+                try Task.checkCancellation()
+                data = loaded
+                loadFailed = platformImage(data: loaded) == nil
+            } catch {
+                if !Task.isCancelled, !(error is CancellationError) { loadFailed = true }
+            }
+        }
+        .onDisappear { data = nil }
     }
 }
 

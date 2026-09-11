@@ -3,9 +3,57 @@ import { MAX_BACKUP_SOURCE_BYTES } from './config.mjs'
 
 export async function assertBackupSourceBudget(conn, assetMode) {
   const sources = [
-    `SELECT COUNT(*) * 1024 + COALESCE(SUM(OCTET_LENGTH(config_json)), 0) AS bytes FROM config_templates`,
-    `SELECT COUNT(*) * 1024 + COALESCE(SUM(OCTET_LENGTH(COALESCE(target_tags_json, ''))), 0) AS bytes FROM auto_tag_rules`,
+    // 预算覆盖装配时读取的每个集合，媒体二进制另由 MAX_BACKUP_ASSET_BYTES 限制。
+    `SELECT COUNT(*) * 256 + COALESCE(SUM(OCTET_LENGTH(setting_key) + OCTET_LENGTH(COALESCE(setting_value, ''))), 0) AS bytes FROM app_settings`,
+    `SELECT COUNT(*) * 1024 + COALESCE(SUM(OCTET_LENGTH(config_json) + OCTET_LENGTH(COALESCE(name, ''))
+      + OCTET_LENGTH(COALESCE(description, ''))), 0) AS bytes FROM config_templates`,
+    `SELECT COUNT(*) * 1024 + COALESCE(SUM(OCTET_LENGTH(COALESCE(target_tags_json, '')) + OCTET_LENGTH(COALESCE(pattern, '')) + OCTET_LENGTH(COALESCE(name, ''))), 0) AS bytes FROM auto_tag_rules`,
     `SELECT COUNT(*) * 1024 AS bytes FROM tags`,
+    `SELECT COUNT(*) * 256 + COALESCE(SUM(OCTET_LENGTH(name)), 0) AS bytes FROM material_categories`,
+    `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(COALESCE(s.position_label, '')) + OCTET_LENGTH(COALESCE(s.summary, ''))
+      + OCTET_LENGTH(COALESCE(s.review_questions_json, ''))), 0) AS bytes
+     FROM material_reading_states s
+     INNER JOIN material_items i ON i.id = s.item_id
+     INNER JOIN material_groups g ON g.id = i.group_id
+     WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL`,
+    `SELECT COUNT(*) * 384 + COALESCE(SUM(OCTET_LENGTH(COALESCE(a.excerpt, '')) + OCTET_LENGTH(COALESCE(a.note, ''))), 0) AS bytes
+     FROM material_reading_annotations a
+     INNER JOIN material_items i ON i.id = a.item_id
+     INNER JOIN material_groups g ON g.id = i.group_id
+     WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL`,
+    `SELECT COUNT(*) * 384 + COALESCE(SUM(OCTET_LENGTH(forward_name) + OCTET_LENGTH(reverse_name)), 0) AS bytes FROM material_relation_types`,
+    `SELECT COUNT(*) * 384 + COALESCE(SUM(OCTET_LENGTH(COALESCE(r.context_text, '')) + OCTET_LENGTH(COALESCE(r.metadata_json, ''))), 0) AS bytes
+     FROM material_relations r
+     INNER JOIN material_items source ON source.id = r.source_item_id AND source.deleted_at IS NULL
+     INNER JOIN material_items target ON target.id = r.target_item_id AND target.deleted_at IS NULL`,
+    `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(COALESCE(a.file_name, '')) + OCTET_LENGTH(COALESCE(a.file_path, ''))
+      + OCTET_LENGTH(COALESCE(a.thumbnail_path, ''))), 0) AS bytes
+     FROM material_assets a
+     INNER JOIN material_items i ON i.id = a.item_id
+     INNER JOIN material_groups g ON g.id = i.group_id
+     WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL`,
+    `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(COALESCE(a.file_name, '')) + OCTET_LENGTH(COALESCE(a.file_path, ''))
+      + OCTET_LENGTH(COALESCE(a.thumbnail_path, ''))), 0) AS bytes
+     FROM generation_history_assets a
+     INNER JOIN generation_history h ON h.id = a.history_id WHERE h.deleted_at IS NULL`,
+    `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(COALESCE(title, '')) + OCTET_LENGTH(COALESCE(file_name, ''))
+      + OCTET_LENGTH(COALESCE(file_path, '')) + OCTET_LENGTH(COALESCE(thumbnail_path, ''))
+      + OCTET_LENGTH(COALESCE(palette_json, '')) + OCTET_LENGTH(COALESCE(tags_json, ''))), 0) AS bytes
+     FROM background_assets WHERE deleted_at IS NULL`,
+    `SELECT COUNT(*) * 256 + COALESCE(SUM(OCTET_LENGTH(name)), 0) AS bytes FROM quote_groups WHERE deleted_at IS NULL`,
+    `SELECT COUNT(*) * 768 AS bytes FROM memory_plans p
+     INNER JOIN generation_history h ON h.id = p.history_id WHERE h.deleted_at IS NULL`,
+    `SELECT COUNT(*) * 512 AS bytes FROM memory_reviews r
+     INNER JOIN generation_history h ON h.id = r.history_id WHERE h.deleted_at IS NULL`,
+    `SELECT COUNT(*) * 1024 AS bytes FROM memory_review_logs l
+     INNER JOIN generation_history h ON h.id = l.history_id WHERE h.deleted_at IS NULL`,
+    `SELECT COUNT(*) * 1024 AS bytes FROM feedback_preferences WHERE id = 1`,
+    `SELECT COUNT(*) * 128 AS bytes FROM timer_runtime WHERE id = 1`,
+    `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(COALESCE(name, '')) + OCTET_LENGTH(COALESCE(installed_item_ids_json, ''))
+      + OCTET_LENGTH(COALESCE(setup_json, '')) + OCTET_LENGTH(COALESCE(effective_config_json, ''))
+      + OCTET_LENGTH(COALESCE(definition_snapshot_json, ''))), 0) AS bytes FROM workflow_instances`,
+    `SELECT COUNT(*) * 384 + COALESCE(SUM(OCTET_LENGTH(name) + OCTET_LENGTH(definition_json)), 0) AS bytes
+     FROM local_automation_recipes WHERE deleted_at_ms IS NULL AND enabled <> 0`,
     `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(COALESCE(title, '')) + OCTET_LENGTH(COALESCE(value, ''))
       + OCTET_LENGTH(COALESCE(tags_json, '')) + OCTET_LENGTH(COALESCE(note, ''))
       + OCTET_LENGTH(COALESCE(source_meta_json, '')) + OCTET_LENGTH(COALESCE(custom_fields_json, ''))), 0) AS bytes
@@ -46,6 +94,8 @@ export async function assertBackupSourceBudget(conn, assetMode) {
          WHERE newer.item_id = a.item_id AND newer.revision > a.revision
        )`
     : `SELECT COALESCE(SUM(OCTET_LENGTH(COALESCE(artifact_json, ''))), 0) AS bytes FROM material_source_artifacts`)
+  // ZIP 仍为全部历史修订保留路径、哈希等引用清单，只有正文驻留量按最新修订计算。
+  sources.push('SELECT COUNT(*) * 384 AS bytes FROM material_source_artifacts')
   const [rows] = await conn.query(`SELECT COALESCE(SUM(bytes), 0) AS estimated_bytes FROM (${sources.join(' UNION ALL ')}) backup_sources`)
   const estimatedBytes = Number(rows[0]?.estimated_bytes ?? 0)
   if (estimatedBytes > MAX_BACKUP_SOURCE_BYTES) {

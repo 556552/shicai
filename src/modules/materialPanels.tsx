@@ -1,5 +1,5 @@
 import { Archive, Braces, Check, Copy, Download, FolderPlus, GitMerge, Layers, MoreHorizontal, Pencil, Pin, Plus, Replace, SlidersHorizontal, Star, Trash2, X } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import type {
   MaterialGroup,
   MaterialItem,
@@ -34,6 +34,11 @@ function useMobileMaterialToolsLayout() {
     return () => query.removeEventListener('change', update)
   }, [])
   return mobile
+}
+
+// Safari 按下按钮时会先把焦点交给外层弹窗，提前触发 blur 并吞掉操作；点击时由 NativeButton 落焦点。
+function preservePopoverButtonFocus(event: MouseEvent<HTMLElement>) {
+  if (event.target instanceof Element && event.target.closest('button')) event.preventDefault()
 }
 
 const materialStatusOptions: NativeSelectOption<MaterialStatusFilter>[] = [
@@ -161,7 +166,7 @@ export function MaterialRowActions({
   }
 
   return (
-    <span className="material-row-menu-anchor" onBlur={(event) => {
+    <span className="material-row-menu-anchor" onMouseDownCapture={preservePopoverButtonFocus} onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
     }}>
       <NativePopover
@@ -499,7 +504,7 @@ export function MaterialToolsPanel({
             ) : null}
           </>
         ) : (
-          <span className="material-tools-anchor" onBlur={(event) => {
+          <span className="material-tools-anchor" onMouseDownCapture={preservePopoverButtonFocus} onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget)) setToolsOpen(false)
           }}>
             <NativePopover

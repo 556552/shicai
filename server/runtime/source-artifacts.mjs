@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { chunk, SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
 
 const SOURCE_ARTIFACT_SCHEMA_VERSION = 1
 const MAX_SOURCE_PARTS = 512
@@ -209,28 +210,57 @@ export function losslessBackupMaterialValue(value, assets = [], sourceArtifacts 
 }
 
 export async function restoreMaterialSourceArtifactBackup(conn, itemId, sourceArtifacts, canonicalText, options = {}) {
-  const [assets] = await conn.execute(
-    `SELECT file_name, mime_type, file_size, content_hash, sort_order
-     FROM material_assets WHERE item_id = ? ORDER BY sort_order ASC, id ASC`,
-    [itemId],
-  )
-  const artifacts = Array.isArray(sourceArtifacts) ? sourceArtifacts : []
-  if (!artifacts.length) {
-    await insertMaterialSourceArtifact(conn, itemId, null, canonicalText, assets)
-    return
-  }
-  for (const sourceArtifact of artifacts) {
-    let artifact = sourceArtifact
-    if (sourceArtifact?.artifactPath) {
-      if (typeof options.readArtifactJson !== 'function') throw new Error('备份缺少原始来源快照读取器')
-      const artifactJson = await options.readArtifactJson(sourceArtifact)
-      if (sourceArtifact.manifestSha256 && sha256(artifactJson) !== sourceArtifact.manifestSha256) {
-        throw new Error(`素材 ${itemId} 的原始来源备份完整性校验失败`)
-      }
-      artifact = parseSourceArtifactJson(artifactJson)
-      if (!artifact) throw new Error(`素材 ${itemId} 的原始来源备份无法解析`)
+  await restoreMaterialSourceArtifactBackups(conn, [{ itemId, sourceArtifacts, canonicalText }], options)
+}
+
+// 恢复已有 ID 的素材时批量读取附件并追加工件；每批限制大小，保留每个素材的修订顺序和完整性校验。
+export async function restoreMaterialSourceArtifactBackups(conn, entries, options = {}) {
+  for (const batch of chunk(entries, SQL_BATCH_SIZE)) {
+    const itemIds = [...new Set(batch.map((entry) => entry.itemId))]
+    const [assets] = await conn.query(
+      `SELECT item_id, file_name, mime_type, file_size, content_hash, sort_order
+       FROM material_assets WHERE item_id IN (${itemIds.map(() => '?').join(',')})
+       ORDER BY item_id ASC, sort_order ASC, id ASC`,
+      itemIds,
+    )
+    const assetsByItemId = new Map()
+    for (const asset of assets) {
+      const current = assetsByItemId.get(Number(asset.item_id)) ?? []
+      current.push(asset)
+      assetsByItemId.set(Number(asset.item_id), current)
     }
-    await insertMaterialSourceArtifact(conn, itemId, artifact, sourceArtifactCanonicalText(artifact), assets)
+    let pending = []
+    let pendingReadBytes = 0
+    const flush = async () => {
+      await insertMaterialSourceArtifacts(conn, pending)
+      pending = []
+      pendingReadBytes = 0
+    }
+    for (const entry of batch) {
+      const hasArtifacts = Array.isArray(entry.sourceArtifacts) && entry.sourceArtifacts.length > 0
+      const artifacts = hasArtifacts ? entry.sourceArtifacts : [null]
+      for (const sourceArtifact of artifacts) {
+        let artifact = sourceArtifact
+        if (sourceArtifact?.artifactPath) {
+          if (typeof options.readArtifactJson !== 'function') throw new Error('备份缺少原始来源快照读取器')
+          const artifactJson = await options.readArtifactJson(sourceArtifact)
+          pendingReadBytes += Buffer.byteLength(artifactJson)
+          if (sourceArtifact.manifestSha256 && sha256(artifactJson) !== sourceArtifact.manifestSha256) {
+            throw new Error(`素材 ${entry.itemId} 的原始来源备份完整性校验失败`)
+          }
+          artifact = parseSourceArtifactJson(artifactJson)
+          if (!artifact) throw new Error(`素材 ${entry.itemId} 的原始来源备份无法解析`)
+        }
+        pending.push({
+          itemId: entry.itemId,
+          source: artifact,
+          canonicalText: hasArtifacts ? sourceArtifactCanonicalText(artifact) : entry.canonicalText,
+          assets: assetsByItemId.get(Number(entry.itemId)) ?? [],
+        })
+        if (pending.length >= 100 || pendingReadBytes >= 4 * 1024 * 1024) await flush()
+      }
+    }
+    await flush()
   }
 }
 
