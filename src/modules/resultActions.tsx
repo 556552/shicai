@@ -12,7 +12,7 @@ type ResultActionsProps = {
   exportAs?: { onHtml: () => void; onMarkdown: () => void; onPdf: () => void } | null
   /** 正文内查找。能力不可用时传 null，按钮整个不出现。 */
   find?: { active: boolean; onToggle: () => void } | null
-  onCopy: () => void | Promise<void>
+  onCopy: () => boolean | Promise<boolean>
   onCreateLibrary: () => void | Promise<void>
   onEdit: () => void
   onExport: () => void | Promise<void>
@@ -27,8 +27,10 @@ export function ResultActions({ canPersist, copyRich, exportAs, find, onCopy, on
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const copyResetTimerRef = useRef<number | null>(null)
+  const copyAttemptRef = useRef(0)
 
   useEffect(() => () => {
+    copyAttemptRef.current += 1
     if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current)
   }, [])
 
@@ -37,12 +39,14 @@ export function ResultActions({ canPersist, copyRich, exportAs, find, onCopy, on
     void action()
   }
 
-  function copyPlain() {
-    void Promise.resolve(onCopy()).then(() => {
-      setCopied(true)
-      if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current)
-      copyResetTimerRef.current = window.setTimeout(() => setCopied(false), 1200)
-    })
+  async function copyPlain() {
+    const attempt = ++copyAttemptRef.current
+    if (copyResetTimerRef.current) window.clearTimeout(copyResetTimerRef.current)
+    setCopied(false)
+    // 只回显最新一次实际复制成功；失败或晚到的旧请求不能沿用成功状态。
+    if (!await onCopy() || attempt !== copyAttemptRef.current) return
+    setCopied(true)
+    copyResetTimerRef.current = window.setTimeout(() => setCopied(false), 1200)
   }
 
   return (

@@ -509,3 +509,69 @@ test.describe('display screenshot regression', () => {
     })
   }
 })
+
+test.describe('mobile result interaction regression', () => {
+  test.use({ hasTouch: true })
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 })
+    await openGenerator(page)
+    await page.getByTestId('generation-count').fill('5')
+    await page.getByRole('button', { name: '关闭检查器', exact: true }).click()
+    await submitGeneration(page)
+    await expect(page.getByTestId('generation-results').locator('.media-result-box')).toBeVisible()
+  })
+
+  test('touch result menu opens the editor before focus dismissal', async ({ page }) => {
+    const results = page.getByTestId('generation-results')
+    await results.getByRole('button', { name: '更多结果操作', exact: true }).tap()
+    await results.getByRole('button', { name: '编辑结果', exact: true }).tap()
+    await expect(page.locator('.result-row-editor')).toBeVisible()
+  })
+
+  test('touch fullscreen menu opens the background library', async ({ page }) => {
+    // 背景库响应保持最小真实结构，避免无关接口错误遮住触摸入口。
+    await page.route('**/api/list_background_assets', (route) => route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [], total: 0, limit: 80, offset: 0, hasMore: false, summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 } }),
+    }))
+    await openFullscreenResults(page)
+    const preview = page.getByRole('dialog', { name: '结果预览', exact: true })
+    await preview.getByRole('button', { name: '更多结果操作', exact: true }).tap()
+    await preview.getByRole('button', { name: '背景库', exact: true }).tap()
+    await expect(page.locator('.background-library-backdrop')).toBeVisible()
+  })
+
+  async function configureClipboard(page: Page, writeSucceeds: boolean, fallbackSucceeds = false) {
+    await page.evaluate(({ writeSucceeds, fallbackSucceeds }) => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: () => writeSucceeds ? Promise.resolve() : Promise.reject(new DOMException('Permission denied', 'NotAllowedError')) },
+      })
+      document.execCommand = () => fallbackSucceeds
+    }, { writeSucceeds, fallbackSucceeds })
+  }
+
+  test('copy denial never announces button success', async ({ page }) => {
+    await configureClipboard(page, false)
+    const results = page.getByTestId('generation-results')
+    await results.getByRole('button', { name: '复制', exact: true }).tap()
+    await expect(page.getByText('剪贴板拒绝了复制请求', { exact: true })).toBeVisible()
+    // 立即检查，不能等待旧版 1.2 秒成功计时器消退后才通过。
+    expect(await results.getByRole('button', { name: '已复制', exact: true }).count()).toBe(0)
+  })
+
+  test('copy success is cleared immediately when a new attempt fails and fallback success is preserved', async ({ page }) => {
+    const results = page.getByTestId('generation-results')
+    await configureClipboard(page, true)
+    await results.getByRole('button', { name: '复制', exact: true }).tap()
+    await expect(results.getByRole('button', { name: '已复制', exact: true })).toBeVisible()
+    await configureClipboard(page, false)
+    await results.getByRole('button', { name: '已复制', exact: true }).tap()
+    await expect(page.getByText('剪贴板拒绝了复制请求', { exact: true })).toBeVisible()
+    expect(await results.getByRole('button', { name: '已复制', exact: true }).count()).toBe(0)
+    await configureClipboard(page, false, true)
+    await results.getByRole('button', { name: '复制', exact: true }).tap()
+    await expect(results.getByRole('button', { name: '已复制', exact: true })).toBeVisible()
+  })
+})

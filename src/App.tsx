@@ -553,7 +553,7 @@ function App() {
     navigation: workspaceNavigationActions,
     runtime: {
       busy,
-      copyResult: () => copyGeneratedResult(),
+      copyResult: async () => { await copyGeneratedResult() },
       generate: () => generate(),
     },
     state: appWorkspaceState.domains,

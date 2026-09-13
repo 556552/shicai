@@ -1614,6 +1614,11 @@
     flex-direction: column;
   }
 
+  /* 标题改为纵向排列后，横向 basis 不应再占据正文高度。 */
+  .material-detail-header-copy {
+    flex: 0 1 auto;
+  }
+
   .material-detail-header .button-row {
     width: 100%;
     justify-content: flex-start;

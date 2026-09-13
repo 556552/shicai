@@ -297,8 +297,9 @@ export function useResultWorkflowActions({
   }
 
   async function copyGeneratedResult(text = resultText, historyId = resultSource?.historyId) {
-    if (!await runtime.copyResult(visibleMarkdownCopyText(text))) return
+    if (!await runtime.copyResult(visibleMarkdownCopyText(text))) return false
     trackProductEvent('generation_copied', { correlationId: historyId })
+    return true
   }
 
   async function shareGeneratedResult() {

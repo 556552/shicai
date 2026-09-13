@@ -73,7 +73,6 @@
   place-items: center;
   overflow: hidden;
   padding: var(--image-viewer-top-safe) var(--image-viewer-inline-safe) var(--image-viewer-bottom-safe);
-  touch-action: none;
 }
 
 .image-viewer-overlay.toolbar-hidden {
@@ -1224,6 +1223,8 @@
 }
 
 .image-viewer-stage {
+  /* 仅图片区接管拖动，工具行与缩略图保留原生触摸滚动。 */
+  touch-action: none;
   position: fixed;
   inset: var(--image-viewer-top-safe) var(--image-viewer-inline-safe) var(--image-viewer-bottom-safe);
   z-index: 1;
@@ -1280,6 +1281,11 @@
 .image-viewer-group-info {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.image-viewer-toolbar button {
+  flex-shrink: 0;
   white-space: nowrap;
 }
 
@@ -1475,6 +1481,25 @@
 
   .image-viewer-strip {
     bottom: max(var(--apple-space-3), env(safe-area-inset-bottom));
+  }
+}
+
+/* 短视口为图片保留主体区域，信息与横向工具行并排，避免沿用竖屏留白。 */
+@media (max-height: 500px) {
+  .image-viewer-overlay {
+    --image-viewer-top-safe: min(136px, 36dvh);
+    --image-viewer-bottom-safe: max(80px, calc(68px + env(safe-area-inset-bottom)));
+  }
+
+  .image-viewer-toolbar {
+    flex-direction: row;
+    align-items: center;
+    max-height: calc(var(--image-viewer-top-safe) - 24px);
+    overflow: auto;
+  }
+
+  .image-viewer-toolbar .button-row {
+    max-width: 60%;
   }
 }
 
@@ -2005,6 +2030,8 @@
   backdrop-filter: var(--apple-material-thick);
 }
 
+.image-viewer-toolbar,
+.image-viewer-toolbar button,
 .image-viewer-toolbar strong,
 .image-viewer-toolbar small,
 .image-viewer-group-info,

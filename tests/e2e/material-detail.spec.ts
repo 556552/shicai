@@ -288,7 +288,7 @@ function appData(itemCount = 4, showOutline = false, outlineMode?: 'auto' | 'alw
   }
 }
 
-async function mockApp(page: Page, options: { delayFirstDetail?: boolean; delayFirstVersions?: boolean; failFirstDetail?: boolean; invalidSourceArtifact?: boolean; itemCount?: number; outlineMode?: 'auto' | 'always' | 'off'; showOutline?: boolean; theme?: 'light' | 'dark' | 'system' } = {}) {
+async function mockApp(page: Page, options: { imageDataUrl?: string; delayFirstDetail?: boolean; delayFirstVersions?: boolean; failFirstDetail?: boolean; invalidSourceArtifact?: boolean; itemCount?: number; outlineMode?: 'auto' | 'always' | 'off'; showOutline?: boolean; theme?: 'light' | 'dark' | 'system' } = {}) {
   const data = appData(options.itemCount, options.showOutline, options.outlineMode)
   if (options.theme) data.settings.theme = options.theme
   let detailRequests = 0
@@ -429,7 +429,7 @@ async function mockApp(page: Page, options: { delayFirstDetail?: boolean; delayF
             mimeType: 'image/png',
             fileSize: 68,
             sortOrder: 0,
-            dataUrl: TINY_PNG,
+            dataUrl: options.imageDataUrl ?? TINY_PNG,
           }, {
             id: 2,
             itemId: item.id,
@@ -437,7 +437,7 @@ async function mockApp(page: Page, options: { delayFirstDetail?: boolean; delayF
             mimeType: 'image/png',
             fileSize: 68,
             sortOrder: 1,
-            dataUrl: TINY_PNG,
+            dataUrl: options.imageDataUrl ?? TINY_PNG,
           }]
             : [],
           sourceArtifact: options.invalidSourceArtifact ? {
@@ -1221,4 +1221,117 @@ test.describe('Mermaid visual snapshot regression', () => {
       })
     })
   }
+})
+
+
+test('mobile detail keeps reading space and restores Mermaid scroll after fullscreen', async ({ page, hasTouch }) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  await mockApp(page)
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').filter({ hasText: 'Mermaid 图型样式验收' }).click()
+  const dialog = page.locator('.material-detail-dialog')
+  const body = dialog.locator('.material-detail-body')
+  await expect(dialog.locator('.display-mermaid.rendered')).toHaveCount(5, { timeout: 20_000 })
+  const layout = await dialog.evaluate((element) => ({
+    title: element.querySelector('.material-detail-header-copy')!.getBoundingClientRect().height,
+    body: element.querySelector('.material-detail-body')!.getBoundingClientRect().height,
+  }))
+  expect(layout.title).toBeLessThan(100)
+  expect(layout.body).toBeGreaterThan(667 / 2)
+
+  const trigger = dialog.locator('[data-mermaid-kind="sequence"]').getByRole('button', { name: '全屏查看时序图' })
+  await trigger.scrollIntoViewIfNeeded()
+  const before = await body.evaluate((element) => element.scrollTop)
+  if (hasTouch) await trigger.tap()
+  else await trigger.click()
+  const fullscreen = page.locator('[data-mermaid-fullscreen]')
+  await expect(fullscreen).toBeVisible()
+  const close = fullscreen.getByRole('button', { name: '退出时序图全屏' })
+  if (hasTouch) await close.tap()
+  else await close.click()
+  await expect(fullscreen).toHaveCount(0)
+  await expect.poll(async () => Math.abs(await body.evaluate((element) => element.scrollTop) - before)).toBeLessThanOrEqual(1)
+})
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`mobile image viewer keeps images and readable controls in ${theme} theme`, async ({ page, hasTouch }) => {
+    await page.setViewportSize({ width: 375, height: 667 })
+    // 使用真实尺寸图片，避免 1px fixture 掩盖可用图片区被挤成零的问题。
+    const imageDataUrl = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#c1dae1"/></svg>')}`
+    await mockApp(page, { theme, imageDataUrl })
+    await page.goto('/')
+    await openFixtureLibrary(page)
+    await page.locator('.material-display-button').nth(1).click()
+    await page.locator('.material-detail-dialog .media-result-image-button[title="detail.png"]').click()
+    const viewer = page.locator('.image-viewer-overlay')
+    await expect(viewer).toBeVisible()
+    await viewer.getByRole('button', { name: '显示工具栏', exact: true }).click()
+
+    for (const viewport of [{ width: 375, height: 667 }, { width: 667, height: 375 }, { width: 568, height: 320 }, { width: 844, height: 390 }]) {
+      await page.setViewportSize(viewport)
+      await expect.poll(async () => viewer.locator('.image-viewer-stage > img').evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThan(100)
+      const layout = await viewer.evaluate((element) => {
+        const toolbar = element.querySelector<HTMLElement>('.image-viewer-toolbar')!
+        const stage = element.querySelector('.image-viewer-stage')!.getBoundingClientRect()
+        const strip = element.querySelector('.image-viewer-strip')!.getBoundingClientRect()
+        return {
+          toolbarEnd: toolbar.getBoundingClientRect().bottom,
+          stageStart: stage.top,
+          stageEnd: stage.bottom,
+          stripStart: strip.top,
+          labelWrap: Array.from(toolbar.querySelectorAll('button')).some((button) => getComputedStyle(button).whiteSpace !== 'nowrap'),
+        }
+      })
+      expect(layout.toolbarEnd).toBeLessThanOrEqual(layout.stageStart)
+      expect(layout.stageEnd).toBeLessThanOrEqual(layout.stripStart)
+      expect(layout.labelWrap).toBe(false)
+    }
+
+    const nativeScroll = await viewer.locator('.image-viewer-toolbar .button-row').evaluate((row) => {
+      for (let element: Element | null = row; element; element = element.parentElement) {
+        if (getComputedStyle(element).touchAction === 'none') return false
+      }
+      return row.scrollWidth > row.clientWidth
+    })
+    expect(nativeScroll).toBe(true)
+
+    const contrasts = await viewer.locator('.image-viewer-toolbar').evaluate((toolbar) => {
+      const rgb = (color: string) => color.match(/[\d.]+/g)!.map(Number)
+      const luminance = (color: number[]) => color.slice(0, 3).map((value) => {
+        const channel = value / 255
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+      }).reduce((total, value, index) => total + value * [0.2126, 0.7152, 0.0722][index], 0)
+      const surface = rgb(getComputedStyle(toolbar).backgroundColor)
+      // 半透明工具栏按白色底图合成，覆盖对比度最不利的浅色背景。
+      const background = surface.slice(0, 3).map((value) => value * (surface[3] ?? 1) + 255 * (1 - (surface[3] ?? 1)))
+      return Array.from(toolbar.querySelectorAll<HTMLElement>('strong, em, span, button:not(:disabled)')).filter((element) => !element.closest('button:disabled')).map((element) => {
+        const style = getComputedStyle(element)
+        const color = rgb(style.color)
+        const alpha = (color[3] ?? 1) * Number(style.opacity)
+        const foreground = color.slice(0, 3).map((value, index) => value * alpha + background[index] * (1 - alpha))
+        return (luminance(foreground) + 0.05) / (luminance(background) + 0.05)
+      })
+    })
+    expect(Math.min(...contrasts)).toBeGreaterThanOrEqual(4.5)
+    // 最右侧按钮通过工具行自身滚动可触达，避免窄屏有图片却无法退出。
+    const close = viewer.getByRole('button', { name: '关闭图片预览', exact: true })
+    await close.scrollIntoViewIfNeeded()
+    if (hasTouch) await close.tap()
+    else await close.click()
+    await expect(viewer).toHaveCount(0)
+  })
+}
+
+test('material detail export menu delivers Markdown on touch', async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, '触摸事件顺序由移动浏览器验证。')
+  await mockApp(page)
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').first().tap()
+  const anchor = page.locator('.material-detail-dialog .material-text-export-anchor')
+  await anchor.getByRole('button', { name: '导出', exact: true }).tap()
+  const download = page.waitForEvent('download')
+  await anchor.getByRole('button', { name: 'Markdown', exact: true }).tap()
+  expect((await download).suggestedFilename()).toMatch(/\.md$/)
 })
