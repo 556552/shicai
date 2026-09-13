@@ -31,6 +31,7 @@ import {
   KNOWLEDGE_VIRTUAL_THRESHOLD,
 } from './appRuntimeConstants'
 import { VirtualFixedList } from './VirtualFixedList'
+import { MOBILE_TAB_BAR_QUERY } from './useAppEnvironment'
 import {
   AI_KNOWLEDGE_PACK,
   KNOWLEDGE_TOPIC_BY_ID,
@@ -344,12 +345,19 @@ export function KnowledgeWorkspace() {
     return sourceFilter === 'all' || entry.kind === sourceFilter
   }), query), [categoryFilter, entries, query, sourceFilter])
   useEffect(() => () => window.cancelAnimationFrame(scrollFrameRef.current), [])
+  function scrollContainer() {
+    const page = pageRef.current
+    // 手机由外层工作区滚动；详情切换和返回必须使用同一个实际滚动容器。
+    return page && window.matchMedia(MOBILE_TAB_BAR_QUERY).matches
+      ? page.closest<HTMLElement>('.workspace') ?? page
+      : page
+  }
   function scrollPageTo(top: number) {
     window.cancelAnimationFrame(scrollFrameRef.current)
-    scrollFrameRef.current = window.requestAnimationFrame(() => pageRef.current?.scrollTo({ left: 0, top }))
+    scrollFrameRef.current = window.requestAnimationFrame(() => scrollContainer()?.scrollTo({ left: 0, top }))
   }
   function openEntry(entry: KnowledgeEntry) {
-    if (view !== 'entry') mainScrollTopRef.current = pageRef.current?.scrollTop ?? 0
+    if (view !== 'entry') mainScrollTopRef.current = scrollContainer()?.scrollTop ?? 0
     selectKnowledgeEntry(entry.id)
     setView('entry')
     scrollPageTo(0)

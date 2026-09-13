@@ -47,7 +47,7 @@ async function localRerankPipeline(config) {
   return rerankPipelines.get(key)
 }
 
-async function fetchJson(url, init, timeoutMs) {
+async function fetchJson(url, init, timeoutMs, responseMaxBytes = SEARCH_CONFIG.modelMaxResponseBytes) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   timer.unref?.()
@@ -57,7 +57,7 @@ async function fetchJson(url, init, timeoutMs) {
       await response.body?.cancel?.().catch(() => undefined)
       throw new Error(`模型服务返回 HTTP ${response.status}`)
     }
-    const maxBytes = Number(SEARCH_CONFIG.modelMaxResponseBytes) || 2 * 1024 * 1024
+    const maxBytes = Number(responseMaxBytes) || 2 * 1024 * 1024
     const reader = response.body?.getReader?.()
     if (!reader) {
       const text = await response.text()
@@ -88,14 +88,27 @@ async function fetchJson(url, init, timeoutMs) {
   }
 }
 
-function normalizedVectors(tensor, expectedCount) {
+function normalizedVectors(tensor, expectedCount, expectedDimensions) {
   const dimensions = Number(tensor?.dims?.at(-1) ?? 0)
   const data = tensor?.data
-  if (!dimensions || !data || data.length !== expectedCount * dimensions) {
+  if (dimensions !== expectedDimensions || !data || data.length !== expectedCount * dimensions) {
     throw new Error('Embedding 模型返回的向量维度无效')
   }
   return Array.from({ length: expectedCount }, (_, index) =>
-    Float32Array.from(data.slice(index * dimensions, (index + 1) * dimensions)))
+    validatedVector(data.slice(index * dimensions, (index + 1) * dimensions), dimensions))
+}
+
+function validatedVector(value, dimensions) {
+  if ((!Array.isArray(value) && !ArrayBuffer.isView(value)) || !dimensions || value.length !== dimensions) {
+    throw new Error('Embedding 模型返回的向量维度无效')
+  }
+  // 中文注释：转换前后都验证，避免 null/字符串被隐式转换，或有限 double 溢出 Float32 后污染索引。
+  if (!value.every(Number.isFinite)) throw new Error('Embedding 模型返回的向量数值无效')
+  const vector = Float32Array.from(value)
+  if (!vector.every(Number.isFinite) || !vector.some((number) => number !== 0)) {
+    throw new Error('Embedding 模型返回的向量数值无效')
+  }
+  return vector
 }
 
 export function createEmbeddingProvider(config = SEARCH_CONFIG) {
@@ -114,10 +127,18 @@ export function createEmbeddingProvider(config = SEARCH_CONFIG) {
             ...(config.embeddingApiKey ? { authorization: `Bearer ${config.embeddingApiKey}` } : {}),
           },
           body: JSON.stringify({ model: config.embeddingModel, input: texts.map((text) => `${prefix}${text}`) }),
-        }, config.modelRequestTimeoutMs)
-        const rows = Array.isArray(payload?.data) ? [...payload.data].sort((a, b) => Number(a.index) - Number(b.index)) : []
+        }, config.modelRequestTimeoutMs, config.modelMaxResponseBytes)
+        const rows = Array.isArray(payload?.data) ? payload.data : []
         if (rows.length !== texts.length) throw new Error('Embedding 服务返回数量不匹配')
-        return rows.map((row) => Float32Array.from(row.embedding ?? []))
+        const vectors = new Array(texts.length)
+        for (const row of rows) {
+          const index = row?.index
+          if (!Number.isInteger(index) || index < 0 || index >= vectors.length || vectors[index]) {
+            throw new Error('Embedding 服务返回的文档索引无效')
+          }
+          vectors[index] = validatedVector(row.embedding, config.embeddingDimensions)
+        }
+        return vectors
       },
     }
   }
@@ -128,7 +149,7 @@ export function createEmbeddingProvider(config = SEARCH_CONFIG) {
       const prefix = inputType === 'query' ? config.embeddingQueryPrefix : config.embeddingDocumentPrefix
       const extractor = await localEmbeddingPipeline(config)
       const tensor = await extractor(texts.map((text) => `${prefix}${text}`), { pooling: 'mean', normalize: true })
-      return normalizedVectors(tensor, texts.length)
+      return normalizedVectors(tensor, texts.length, config.embeddingDimensions)
     },
   }
 }
@@ -146,13 +167,19 @@ export function createRerankProvider(config = SEARCH_CONFIG) {
             ...(config.rerankApiKey ? { authorization: `Bearer ${config.rerankApiKey}` } : {}),
           },
           body: JSON.stringify({ model: config.rerankModel, query, documents, top_n: documents.length }),
-        }, config.modelRequestTimeoutMs)
-        const scores = new Array(documents.length).fill(0)
-        for (const row of payload?.results ?? []) {
-          const index = Number(row.index)
-          if (Number.isInteger(index) && index >= 0 && index < scores.length) {
-            scores[index] = Number(row.relevance_score ?? row.score ?? 0)
+        }, config.modelRequestTimeoutMs, config.modelMaxResponseBytes)
+        if (!Array.isArray(payload?.results) || payload.results.length !== documents.length) {
+          throw new Error('模型重排返回数量不匹配')
+        }
+        const scores = new Array(documents.length)
+        for (const row of payload.results) {
+          const index = row?.index
+          const score = row?.relevance_score ?? row?.score
+          if (!Number.isInteger(index) || index < 0 || index >= scores.length || scores[index] !== undefined
+            || !Number.isFinite(score)) {
+            throw new Error('模型重排返回的索引或分值无效')
           }
+          scores[index] = score
         }
         return scores
       },

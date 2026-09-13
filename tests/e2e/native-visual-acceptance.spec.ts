@@ -1253,10 +1253,10 @@ test.describe('native visual acceptance', () => {
     })
     expect(backgroundScrollIssues).toEqual([])
     const backgroundCard = backgroundDialog.locator('[data-background-asset-id]').first()
-    const backgroundMenuTrigger = testInfo.project.name.startsWith('webkit-mobile')
+    const backgroundMenuTrigger = testInfo.project.use.isMobile
       ? backgroundCard.getByTitle('更多背景操作')
       : backgroundCard
-    if (testInfo.project.name.startsWith('webkit-mobile')) {
+    if (testInfo.project.use.isMobile) {
       await backgroundMenuTrigger.click()
     } else {
       await backgroundMenuTrigger.focus()
@@ -1270,7 +1270,7 @@ test.describe('native visual acceptance', () => {
     await expect(backgroundMenuTrigger).toBeFocused()
     await page.keyboard.press('Tab')
     await expect.poll(async () => backgroundDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
-    if (testInfo.project.name.startsWith('webkit-mobile')) {
+    if (testInfo.project.use.isMobile) {
       await expect(backgroundCard.getByTitle('绑定为点击特效素材')).toBeFocused()
       await page.keyboard.press('Shift+Tab')
       await expect(backgroundMenuTrigger).toBeFocused()

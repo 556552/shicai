@@ -178,6 +178,7 @@ async function claimQueuedImportSession() {
       `SELECT id, session_key, target_group_id
        FROM import_sessions
        WHERE status = 'queued'
+         AND deleted_at IS NULL
          AND pause_requested = 0
          AND cancel_requested = 0
          AND (next_retry_at IS NULL OR next_retry_at <= CURRENT_TIMESTAMP)
@@ -193,7 +194,9 @@ async function claimQueuedImportSession() {
            locked_at = CURRENT_TIMESTAMP,
            heartbeat_at = CURRENT_TIMESTAMP,
            started_at = COALESCE(started_at, CURRENT_TIMESTAMP)
-       WHERE id = ? AND status = 'queued'`,
+       WHERE id = ? AND status = 'queued' AND deleted_at IS NULL
+         AND pause_requested = 0 AND cancel_requested = 0
+         AND (next_retry_at IS NULL OR next_retry_at <= CURRENT_TIMESTAMP)`,
       [workerId, row.id],
     )
     if (!Number(result.affectedRows ?? 0)) return null
@@ -335,17 +338,21 @@ async function nextQueuedImportBatch(sessionId, workerId, limit = 80) {
       [sessionId],
     )
     const controls = controlRows[0] ?? {}
+    // SELECT 之后其他实例可能已接管或撤销控制请求，状态写入必须再次核对租约与控制位。
     if (Number(controls.cancel_requested ?? 0)) {
       await conn.execute(
-        "UPDATE import_sessions SET status = 'cancelled', locked_by = NULL, locked_at = NULL, completed_at = CURRENT_TIMESTAMP WHERE id = ?",
-        [sessionId],
+        `UPDATE import_sessions SET status = 'cancelled', locked_by = NULL, locked_at = NULL,
+           heartbeat_at = NULL, completed_at = CURRENT_TIMESTAMP
+         WHERE id = ? AND status = 'running' AND locked_by = ? AND cancel_requested <> 0`,
+        [sessionId, workerId],
       )
       return null
     }
     if (Number(controls.pause_requested ?? 0)) {
       await conn.execute(
-        "UPDATE import_sessions SET status = 'paused', locked_by = NULL, locked_at = NULL WHERE id = ?",
-        [sessionId],
+        `UPDATE import_sessions SET status = 'paused', locked_by = NULL, locked_at = NULL, heartbeat_at = NULL
+         WHERE id = ? AND status = 'running' AND locked_by = ? AND pause_requested <> 0 AND cancel_requested = 0`,
+        [sessionId, workerId],
       )
       return null
     }

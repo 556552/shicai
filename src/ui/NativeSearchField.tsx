@@ -81,6 +81,8 @@ export const NativeSearchField = forwardRef<HTMLInputElement, NativeSearchFieldP
             type="button"
             className="native-search-clear"
             aria-label="清除搜索"
+            // 保留输入焦点，避免失焦先提交缓冲旧值、随后覆盖本次清空。
+            onMouseDown={(event) => event.preventDefault()}
             onClick={handleClear}
             tabIndex={-1}
           >

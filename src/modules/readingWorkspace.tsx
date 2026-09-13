@@ -48,8 +48,12 @@ type SelectedTextRange = {
   excerpt: string
 }
 
-const DEFAULT_HIGHLIGHT_COLOR = 'var(--apple-highlight-color)'
 const PROGRESS_SAVE_DELAY_MS = 650
+
+function defaultHighlightColor() {
+  // 原生颜色输入和保存接口都需要实际颜色值，不能传 CSS var() 表达式。
+  return getComputedStyle(document.documentElement).getPropertyValue('--apple-highlight-color').trim()
+}
 
 export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, onOpenRelatedMaterial }: ReadingWorkspacePanelProps) {
   const backend = useReadingBackend()
@@ -57,6 +61,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   const [related, setRelated] = useState<MaterialRelation[]>([])
   const tts = useReadingTts()
   const readerRef = useRef<HTMLDivElement | null>(null)
+  const noteEditorRef = useRef<HTMLTextAreaElement | null>(null)
   const progressTimerRef = useRef<number | null>(null)
   const progressFrameRef = useRef(0)
   const latestProgressRef = useRef({ progress: 0, positionOffset: 0, positionLabel: '' })
@@ -70,7 +75,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   const [selection, setSelection] = useState<SelectedTextRange | null>(null)
   const [zenMode, setZenMode] = useState(false)
   const [noteDraft, setNoteDraft] = useState('')
-  const [highlightColor, setHighlightColor] = useState(DEFAULT_HIGHLIGHT_COLOR)
+  const [highlightColor, setHighlightColor] = useState(defaultHighlightColor)
   const [editingAnnotation, setEditingAnnotation] = useState<ReadingAnnotation | null>(null)
   const [targetGroupId, setTargetGroupId] = useState(item.groupId)
   const [speechRate, setSpeechRate] = useState(tts.rate)
@@ -287,15 +292,21 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     })
   }
 
-  function captureSelection() {
+  const captureSelection = useCallback(() => {
     const reader = readerRef.current
     const next = reader ? selectedTextRange(reader) : null
-    if (next) {
+    if (next && (next.startOffset !== selection?.startOffset || next.endOffset !== selection?.endOffset)) {
       setSelection(next)
       setEditingAnnotation(null)
       setNoteDraft('')
     }
-  }
+  }, [selection?.endOffset, selection?.startOffset])
+
+  // 移动浏览器通过原生选区手柄调整范围，不一定派发 mouseup 或 keyup。
+  useEffect(() => {
+    document.addEventListener('selectionchange', captureSelection)
+    return () => document.removeEventListener('selectionchange', captureSelection)
+  }, [captureSelection])
 
   function saveSelection(annotationType: ReadingAnnotationType) {
     if (!selection) {
@@ -304,6 +315,8 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     }
     if (annotationType === 'note' && !noteDraft.trim()) {
       setError('请输入批注内容')
+      setZenMode(false)
+      window.requestAnimationFrame(() => noteEditorRef.current?.focus())
       return
     }
     runAction(async () => {
@@ -597,10 +610,17 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
             <span><MessageSquareText size={16} /><strong>{editingAnnotation ? '编辑标注' : selection ? '新批注' : '书签备注'}</strong></span>
           </div>
           <NativeTextArea
+            aria-label="批注与书签备注"
+            ref={noteEditorRef}
             value={noteDraft}
             placeholder={selection || editingAnnotation ? '写下理解、疑问或关联…' : '可先填写备注，再保存当前位置书签'}
             onChange={(event) => setNoteDraft(event.target.value)}
           />
+          {selection && !editingAnnotation ? (
+            <NativeButton className="native-action-button primary" type="button" disabled={working || !noteDraft.trim()} onClick={() => saveSelection('note')}>
+              <MessageSquareText size={15} /><span>保存批注</span>
+            </NativeButton>
+          ) : null}
           {editingAnnotation ? (
             <div className="button-row">
               <NativeButton className="native-action-button primary" type="button" onClick={updateAnnotation}>保存修改</NativeButton>
@@ -634,9 +654,12 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
                 </NativeButton>
                 <div className="reading-annotation-actions">
                   <NativeButton className="native-action-button" type="button" onClick={() => {
+                    // 编辑已有标注时结束临时选区；再次选中相同文字应开始一条新批注。
+                    window.getSelection()?.removeAllRanges()
+                    setSelection(null)
                     setEditingAnnotation(annotation)
                     setNoteDraft(annotation.note)
-                    setHighlightColor(annotation.color || DEFAULT_HIGHLIGHT_COLOR)
+                    setHighlightColor(annotation.color || defaultHighlightColor())
                   }}>编辑</NativeButton>
                   {annotation.excerpt || annotation.note ? (
                     <>

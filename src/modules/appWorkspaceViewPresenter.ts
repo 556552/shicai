@@ -295,6 +295,7 @@ export function createAppWorkspaceViewProps({
     } : null,
     mobileNavigation: viewportWidthBucket < 1024 ? {
       activeModule: activeWorkspaceModule,
+      permissions: experience.workspacePermissions,
       mobileView: overlays.navigation.mobileView,
       metrics: {
         history: data?.historyPage?.total ?? selectedHistory.length,

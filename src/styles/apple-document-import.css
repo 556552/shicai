@@ -865,10 +865,6 @@
   gap: var(--apple-space-1);
 }
 
-.pdf-fullscreen-dialog .pdf-range-row .pdf-zoom-presets {
-  flex-wrap: nowrap;
-}
-
 .pdf-fullscreen-dialog .pdf-range-row .pdf-zoom-presets .native-action-button.compact {
   min-height: 28px;
   padding-inline: var(--apple-space-2);
@@ -1095,9 +1091,6 @@
     flex: 1 1 190px;
   }
 
-  .pdf-fullscreen-dialog .pdf-dual-editor {
-    padding-bottom: var(--apple-space-14);
-  }
 }
 
 .document-preview-thumb-button {
@@ -1487,6 +1480,12 @@
 
 /* 懒加载样式位于移动端基础样式之后，需在此重申窄屏页脚布局，避免操作区挤掉工作台。 */
 @media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+  .document-import-dialog:not(.pdf-fullscreen-dialog) {
+    /* 小屏自动行高可能耗尽正文空间，保留工作区后由弹窗承接溢出的工具栏与页脚。 */
+    grid-template-rows: auto auto auto minmax(min(320px, 45dvh), 1fr) auto;
+    overflow-y: auto;
+  }
+
   .pdf-fullscreen-dialog .document-import-body {
     width: 100%;
     min-width: 0;
@@ -1531,26 +1530,85 @@
   }
 
   .pdf-fullscreen-dialog .pdf-dual-editor {
-    grid-template-columns: minmax(0, 1fr);
     overflow-x: hidden;
     overflow-y: auto;
+    padding-bottom: calc(var(--apple-touch-height) + var(--apple-space-4));
   }
 
   .document-import-dialog:not(.pdf-fullscreen-dialog) .pdf-source-pane {
     min-height: 480px;
   }
 
-  .pdf-fullscreen-dialog .pdf-source-pane {
-    /* 窄屏双来源改为纵向滚动，每个来源仍保留足够的可操作裁切画布。 */
-    min-height: 420px;
+  .pdf-fullscreen-dialog .document-pdf-workbench .pdf-crop-stage {
+    /* 缩略图和操作行不占画布配额，长屏也能保留足够的裁切高度。 */
+    min-height: max(260px, 45dvh);
+  }
+
+  .document-import-dialog.pdf-fullscreen-dialog .document-pdf-workbench :is(.native-action-button.compact, .native-action-button, .native-icon-action.compact, .native-button) {
+    min-height: var(--apple-touch-height);
+  }
+
+  .document-import-dialog.pdf-fullscreen-dialog .native-icon-action,
+  .pdf-fullscreen-dialog .pdf-zoom-presets .native-action-button.compact {
+    min-width: var(--apple-touch-height);
+  }
+
+  .pdf-fullscreen-dialog .pdf-source-tabs,
+  .pdf-fullscreen-dialog .pdf-source-tab {
+    height: auto;
+  }
+
+  .pdf-fullscreen-dialog .pdf-compare-select {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .pdf-fullscreen-dialog .pdf-zoom-presets {
+    flex-shrink: 0;
   }
 
   .pdf-fullscreen-dialog .document-pdf-workbench > .pdf-slice-actions {
     max-width: calc(100% - 16px);
+    max-height: none;
   }
 
   .document-import-footer {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 横屏把四组工具排成两行，保留退出、来源和所有命令，同时让画布占据主要高度。 */
+@media (max-width: 920px) and (max-height: 520px) {
+  .pdf-fullscreen-dialog .document-pdf-workbench {
+    grid-template-areas: "heading sources" "range gallery" "editor editor";
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .pdf-fullscreen-dialog .document-import-section-head {
+    grid-area: heading;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+  }
+
+  .pdf-fullscreen-dialog .document-import-section-head .button-row {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .pdf-fullscreen-dialog .pdf-source-tabs {
+    grid-area: sources;
+  }
+
+  .pdf-fullscreen-dialog .pdf-range-row {
+    grid-area: range;
+  }
+
+  .pdf-fullscreen-dialog .pdf-gallery-session {
+    grid-area: gallery;
+  }
+
+  .pdf-fullscreen-dialog .pdf-dual-editor {
+    grid-area: editor;
   }
 }
 

@@ -1,4 +1,7 @@
 import Foundation
+#if os(macOS)
+import Darwin
+#endif
 
 public enum DesktopServiceError: LocalizedError {
     case unsupported
@@ -117,6 +120,119 @@ final class DesktopServiceClientRegistry {
 }
 
 @MainActor
+final class DesktopServiceLaunchCoordinator {
+    private var task: Task<Void, Error>?
+
+    func run(_ operation: @escaping @MainActor () async throws -> Void) async throws {
+        // 中文注释：MainActor 在等待握手时可重入；后到窗口必须等待启动完成再复用同一进程。
+        while let current = task {
+            _ = try? await current.value
+            try Task.checkCancellation()
+        }
+        let pending = Task { @MainActor in
+            defer { self.task = nil }
+            try await operation()
+        }
+        task = pending
+        try await pending.value
+        try Task.checkCancellation()
+    }
+}
+
+actor DesktopServiceReadyLogReader {
+    private let logURL: URL
+    private var offset: UInt64
+    private var line = Data()
+    private var discardingLongLine = false
+
+    init(logURL: URL, offset: UInt64) {
+        self.logURL = logURL
+        self.offset = offset
+    }
+
+    func nextPort() throws -> UInt16? {
+        let handle = try FileHandle(forReadingFrom: logURL)
+        defer { try? handle.close() }
+        if try handle.seekToEnd() < offset {
+            offset = 0
+            line.removeAll(keepingCapacity: true)
+            discardingLongLine = false
+        }
+        try handle.seek(toOffset: offset)
+        // 中文注释：只读本次进程新增的有界日志；旧 READY 和超长诊断行不能影响启动握手。
+        let data = try handle.read(upToCount: 64 * 1_024) ?? Data()
+        offset += UInt64(data.count)
+        for byte in data {
+            if byte == 10 {
+                let text = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                line.removeAll(keepingCapacity: true)
+                let discarded = discardingLongLine
+                discardingLongLine = false
+                let prefix = "SHICAI_DESKTOP_READY "
+                guard !discarded, text.hasPrefix(prefix),
+                      let payload = String(text.dropFirst(prefix.count)).data(using: .utf8),
+                      let value = try? JSONDecoder().decode(JSONValue.self, from: payload),
+                      let port = value["port"]?.intValue, (1...65535).contains(port) else { continue }
+                return UInt16(port)
+            }
+            if !discardingLongLine {
+                if line.count < 4 * 1_024 {
+                    line.append(byte)
+                } else {
+                    line.removeAll(keepingCapacity: true)
+                    discardingLongLine = true
+                }
+            }
+        }
+        return nil
+    }
+}
+
+#if os(macOS)
+final class DesktopServiceLogMaintenance {
+    static let maximumBytes: UInt64 = 5 * 1_024 * 1_024
+    private let task: Task<Void, Never>
+
+    init(logURL: URL, maximumBytes: UInt64 = maximumBytes, intervalNanoseconds: UInt64 = 30_000_000_000) {
+        task = Task.detached(priority: .utility) {
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: max(1_000_000, intervalNanoseconds)) } catch { return }
+                guard !Task.isCancelled else { return }
+                try? Self.rotateServiceLogIfNeeded(logURL: logURL, maximumBytes: maximumBytes)
+            }
+        }
+    }
+
+    deinit { task.cancel() }
+
+    static func openForAppending(_ url: URL) throws -> FileHandle {
+        let handle = try FileHandle(forWritingTo: url)
+        let flags = fcntl(handle.fileDescriptor, F_GETFL)
+        // 中文注释：sidecar 继承 O_APPEND，轮转截断后下一次写入不会从旧偏移制造稀疏大文件。
+        guard flags >= 0, fcntl(handle.fileDescriptor, F_SETFL, flags | O_APPEND) >= 0 else {
+            let error = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            try? handle.close()
+            throw error
+        }
+        try handle.seekToEnd()
+        return handle
+    }
+
+    static func rotateServiceLogIfNeeded(logURL: URL, maximumBytes: UInt64 = maximumBytes) throws {
+        let fileManager = FileManager.default
+        let attributes = try fileManager.attributesOfItem(atPath: logURL.path)
+        guard (attributes[.size] as? NSNumber)?.uint64Value ?? 0 > maximumBytes else { return }
+        let previous = logURL.deletingLastPathComponent().appendingPathComponent("local-service.previous.log")
+        if fileManager.fileExists(atPath: previous.path) { try fileManager.removeItem(at: previous) }
+        try fileManager.copyItem(at: logURL, to: previous)
+        let handle = try FileHandle(forWritingTo: logURL)
+        defer { try? handle.close() }
+        try handle.truncate(atOffset: 0)
+    }
+}
+#endif
+
+@MainActor
 public final class DesktopServiceController {
     public static let shared = DesktopServiceController()
 
@@ -124,9 +240,11 @@ public final class DesktopServiceController {
     private var process: Process?
     private var serviceLogHandle: FileHandle?
     private var serviceLogURL: URL?
+    private var logMaintenance: DesktopServiceLogMaintenance?
     private var activeEndpoint: BackendEndpoint?
     private var activePassword = ""
     private let clientRegistry = DesktopServiceClientRegistry()
+    private let launchCoordinator = DesktopServiceLaunchCoordinator()
     private let restartPolicy = DesktopServiceRestartPolicy.standard
     private var restartTask: Task<Void, Never>?
     private var stabilityTask: Task<Void, Never>?
@@ -153,7 +271,7 @@ public final class DesktopServiceController {
         restartTask?.cancel()
         restartTask = nil
         restartAttempt = 0
-        try await launchProcess(requiredClient: client)
+        try await launchCoordinator.run { try await self.launchProcess(requiredClient: client) }
         #else
         throw DesktopServiceError.unsupported
         #endif
@@ -184,6 +302,7 @@ public final class DesktopServiceController {
         try? serviceLogHandle?.close()
         let serviceLogURL = directories.logs.appendingPathComponent("local-service.log")
         let serviceLogHandle = try openServiceLog(in: directories.logs)
+        let serviceLogOffset = try serviceLogHandle.offset()
         let process = Process()
         process.executableURL = resources.executable
         process.arguments = resources.arguments + [resources.service.path]
@@ -204,6 +323,7 @@ public final class DesktopServiceController {
         self.process = process
         self.serviceLogHandle = serviceLogHandle
         self.serviceLogURL = serviceLogURL
+        self.logMaintenance = DesktopServiceLogMaintenance(logURL: serviceLogURL)
         self.activeEndpoint = nil
         self.activePassword = password
         process.terminationHandler = { [weak self] terminatedProcess in
@@ -224,7 +344,7 @@ public final class DesktopServiceController {
         }
         let requiredClientError: Error?
         do {
-            let port = try await waitForDesktopReadyPort(logURL: serviceLogURL, process: process)
+            let port = try await waitForDesktopReadyPort(logURL: serviceLogURL, offset: serviceLogOffset, process: process)
             let endpoint = BackendEndpoint(baseURL: URL(string: "http://127.0.0.1:\(port)")!)
             self.activeEndpoint = endpoint
             requiredClientError = try await connectRegisteredClients(
@@ -272,7 +392,6 @@ public final class DesktopServiceController {
                 handleTermination(of: process, generation: generation)
                 throw latestRequiredClientError ?? DesktopServiceError.startupTimedOut
             }
-            rotateServiceLogIfNeeded()
             if attempt < 60 {
                 try await Task.sleep(nanoseconds: UInt64(min(500, 80 + attempt * 15)) * 1_000_000)
             }
@@ -301,6 +420,7 @@ public final class DesktopServiceController {
         try? serviceLogHandle?.close()
         serviceLogHandle = nil
         serviceLogURL = nil
+        logMaintenance = nil
         activeEndpoint = nil
         activePassword = ""
     }
@@ -321,7 +441,7 @@ public final class DesktopServiceController {
             guard self.clientRegistry.hasActiveClients else { return }
             guard self.process?.isRunning != true else { return }
             do {
-                try await self.launchProcess(requiredClient: nil)
+                try await self.launchCoordinator.run { try await self.launchProcess(requiredClient: nil) }
             } catch {
                 guard !Task.isCancelled else { return }
                 self.scheduleRestart()
@@ -388,28 +508,25 @@ public final class DesktopServiceController {
         let previous = directory.appendingPathComponent("local-service.previous.log")
         let attributes = try? fileManager.attributesOfItem(atPath: log.path)
         let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
-        if size > 5 * 1_024 * 1_024 {
+        if size > Int64(DesktopServiceLogMaintenance.maximumBytes) {
             if fileManager.fileExists(atPath: previous.path) { try fileManager.removeItem(at: previous) }
             try fileManager.moveItem(at: log, to: previous)
         }
         if !fileManager.fileExists(atPath: log.path) { _ = fileManager.createFile(atPath: log.path, contents: nil) }
-        let handle = try FileHandle(forWritingTo: log)
-        _ = try handle.seekToEnd()
-        return handle
+        return try DesktopServiceLogMaintenance.openForAppending(log)
     }
 
     private func randomPassword() -> String {
         (0..<32).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max)) }.joined()
     }
 
-    private func waitForDesktopReadyPort(logURL: URL, process: Process) async throws -> UInt16 {
+    private func waitForDesktopReadyPort(logURL: URL, offset: UInt64, process: Process) async throws -> UInt16 {
+        let reader = DesktopServiceReadyLogReader(logURL: logURL, offset: offset)
         for attempt in 1...80 {
-            rotateServiceLogIfNeeded()
             if !process.isRunning || self.process !== process {
                 throw DesktopServiceError.startupTimedOut
             }
-            if let contents = try? String(contentsOf: logURL, encoding: .utf8),
-               let port = parseDesktopReadyPort(from: contents) {
+            if let port = try await reader.nextPort() {
                 return port
             }
             if attempt < 80 {
@@ -419,33 +536,5 @@ public final class DesktopServiceController {
         throw DesktopServiceError.startupTimedOut
     }
 
-    private func parseDesktopReadyPort(from log: String) -> UInt16? {
-        let prefix = "SHICAI_DESKTOP_READY "
-        for line in log.split(whereSeparator: \.isNewline).reversed() {
-            let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let range = text.range(of: prefix) else { continue }
-            let payload = String(text[range.upperBound...])
-            guard let data = payload.data(using: .utf8),
-                  let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let port = (object["port"] as? NSNumber)?.intValue,
-                  (1...65535).contains(port) else {
-                continue
-            }
-            return UInt16(port)
-        }
-        return nil
-    }
-
-    /// 运行中按文件体积轮转；用 FileManager 读 size，避免 seekToEnd 打乱 sidecar 写入偏移。
-    private func rotateServiceLogIfNeeded() {
-        guard let handle = serviceLogHandle, let logURL = serviceLogURL else { return }
-        let fileManager = FileManager.default
-        let size = ((try? fileManager.attributesOfItem(atPath: logURL.path))?[.size] as? NSNumber)?.int64Value ?? 0
-        guard size > 5 * 1_024 * 1_024 else { return }
-        let previous = logURL.deletingLastPathComponent().appendingPathComponent("local-service.previous.log")
-        if fileManager.fileExists(atPath: previous.path) { try? fileManager.removeItem(at: previous) }
-        try? fileManager.copyItem(at: logURL, to: previous)
-        try? handle.truncate(atOffset: 0)
-    }
     #endif
 }

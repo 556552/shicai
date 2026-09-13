@@ -30,6 +30,9 @@ function supported() {
 function removeSlot(slot: WorkerSlot) {
   if (slot.taskTimer !== null) window.clearTimeout(slot.taskTimer)
   if (slot.idleTimer !== null) window.clearTimeout(slot.idleTimer)
+  slot.worker.onmessage = null
+  slot.worker.onerror = null
+  slot.worker.onmessageerror = null
   slot.worker.terminate()
   const index = slots.indexOf(slot)
   if (index >= 0) slots.splice(index, 1)
@@ -63,13 +66,24 @@ function createSlot() {
     slot,
     event.error instanceof Error ? event.error : new Error(event.message || '图片 Worker 执行失败'),
   )
+  worker.onmessageerror = () => failSlot(slot, new Error('图片 Worker 响应无法读取'))
   slots.push(slot)
   return slot
 }
 
 function dispatch() {
   while (queue.length) {
-    const slot = slots.find((entry) => !entry.task) ?? (slots.length < MAX_WORKERS ? createSlot() : null)
+    let slot: WorkerSlot | null
+    try {
+      slot = slots.find((entry) => !entry.task) ?? (slots.length < MAX_WORKERS ? createSlot() : null)
+    } catch (error) {
+      // CSP 或运行环境可能拒绝创建 Worker；释放排队载荷，让调用方立即回退。
+      for (const task of queue.splice(0)) {
+        window.clearTimeout(task.queueTimer)
+        task.reject(error instanceof Error ? error : new Error('图片 Worker 创建失败'))
+      }
+      return
+    }
     if (!slot) return
     const task = queue.shift()
     if (!task) return

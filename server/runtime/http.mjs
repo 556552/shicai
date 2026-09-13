@@ -78,6 +78,10 @@ function sendJson(res, statusCode, body) {
     // 中文注释：动态大 JSON 用流式 gzip，不再同时保留完整原文和压缩结果 Buffer。
     res.writeHead(statusCode, { ...headers, 'content-encoding': 'gzip', vary: 'Accept-Encoding' })
     const compressor = createGzip({ level: 6 })
+    // 客户端断开后停止压缩，释放背压下仍持有的 JSON Buffer 与 zlib 资源。
+    const closeCompressor = () => compressor.destroy()
+    res.once('close', closeCompressor)
+    compressor.once('close', () => res.off('close', closeCompressor))
     compressor.on('error', (error) => {
       if (!res.destroyed) res.destroy(error)
     })

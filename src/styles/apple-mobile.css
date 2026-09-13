@@ -37,12 +37,6 @@
 }
 
 @media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
-  .topbar-context .system-status,
-  .topbar-context > .status,
-  .topbar-context > .system-status-slot {
-    display: none;
-  }
-
   .topbar-context-copy strong {
     font-size: var(--apple-type-subheadline);
   }
@@ -93,59 +87,8 @@
     height: 100dvh;
     max-width: 100vw;
     overflow-x: hidden;
-    padding-bottom: calc(var(--mobile-nav-height) + var(--apple-safe-area-bottom));
-  }
-
-  .topbar {
-    position: sticky;
-    top: 0;
-    z-index: 820;
-    min-height: auto;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, max-content);
-    align-items: stretch;
-    gap: var(--apple-space-1-5);
-    /* 简写 padding 会冲掉 1024 档补的 padding-top。四边在这里一次写完，变量给 e2e 覆盖，env 给真机。 */
-    padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), env(safe-area-inset-top, 0px)));
-    padding-right: calc(var(--apple-space-2-5) + max(var(--apple-safe-area-right), env(safe-area-inset-right, 0px)));
-    padding-bottom: var(--apple-space-2);
-    padding-left: calc(var(--apple-space-2-5) + max(var(--apple-safe-area-left), env(safe-area-inset-left, 0px)));
-    border-bottom: 1px solid var(--apple-separator);
-    background: var(--apple-surface-solid);
-  }
-
-  .topbar > .topbar-context {
-    grid-column: 1 / 2;
-    grid-row: 1;
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: var(--apple-space-2);
-  }
-
-  .topbar-context .workspace-identity-icon {
-    width: 30px;
-    height: 30px;
-  }
-
-  /* 窄屏只留一个标题，避免「工作区」+「学习」两行把第一行顶进状态栏。 */
-  .topbar-context-copy small {
-    display: none;
-  }
-
-  /* The page header owns the selected library; mobile chrome only names the workspace. */
-  .workspace-module-generator .topbar-context-copy strong,
-  .workspace-module-materials .topbar-context-copy strong {
-    display: none;
-  }
-
-  .workspace-module-generator .topbar-context-copy small,
-  .workspace-module-materials .topbar-context-copy small {
-    display: block;
-    color: var(--apple-text);
-    font-size: var(--apple-type-title-3);
-    font-weight: var(--apple-weight-semibold);
-    letter-spacing: 0;
+    /* 底栏空间只由外壳消费一次，内容和备案区共享剩余可视高度。 */
+    padding-bottom: calc(var(--mobile-nav-height) + max(var(--apple-space-2), var(--apple-safe-area-bottom)));
   }
 
   /* 窄屏内容按自然高度滚动，避免登录卡片被 flex 收缩后裁切。 */
@@ -173,62 +116,14 @@
     display: none;
   }
 
-  .topbar .quote-widget {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    width: 100%;
-    flex-basis: auto;
-    min-width: 0;
-    max-width: none;
-    min-height: var(--apple-touch-height);
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) repeat(3, var(--apple-touch-height));
-    gap: var(--apple-space-1);
-    padding: var(--apple-space-1);
-    overflow: visible;
-  }
-
   /* 搜索视图由侧栏承载；收起语录行可保证搜索框始终位于吸顶栏下方。 */
   .ambient-workbench.mobile-view-groups .topbar .quote-widget {
-    display: none;
-  }
-
-  .topbar .quote-widget-icon {
-    display: none;
-  }
-
-  .topbar .quote-widget-body {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-
-  .topbar-actions {
-    grid-column: 3 / 4;
-    grid-row: 1;
-    width: auto;
-    align-self: stretch;
-    justify-content: flex-end;
-    flex-wrap: nowrap;
-    gap: var(--apple-space-1);
-    min-width: 0;
-    margin-left: 0;
-  }
-
-  .topbar-actions [data-mobile-secondary-action] {
     display: none;
   }
 
   .topbar-actions .native-action-button {
     flex: 0 0 var(--apple-touch-height);
     min-width: 0;
-  }
-
-  .topbar-actions .native-icon-action,
-  .topbar .quote-widget .native-icon-action {
-    width: var(--apple-touch-height);
-    min-width: var(--apple-touch-height);
-    min-height: var(--apple-touch-height);
-    flex: 0 0 var(--apple-touch-height);
   }
 
   .topbar-actions .native-action-button {
@@ -331,19 +226,13 @@
     padding:
       var(--apple-space-2-5)
       calc(var(--apple-space-2-5) + env(safe-area-inset-right))
-      calc(var(--mobile-nav-height) + var(--apple-space-4-5) + env(safe-area-inset-bottom))
+      var(--apple-space-4-5)
       calc(var(--apple-space-2-5) + env(safe-area-inset-left));
     overscroll-behavior: contain;
-    scroll-padding-bottom: calc(var(--mobile-nav-height) + 18px + env(safe-area-inset-bottom));
+    scroll-padding-bottom: var(--apple-space-4-5);
   }
 
   .ambient-workbench .site-compliance-footer {
-    position: fixed;
-    right: 0;
-    bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
-    left: 0;
-    z-index: 40;
-    pointer-events: none;
     min-height: 28px;
     padding:
       var(--apple-space-1)
@@ -351,15 +240,6 @@
       var(--apple-space-1)
       calc(var(--apple-space-2-5) + env(safe-area-inset-left));
     font-size: var(--apple-type-caption-2);
-  }
-
-  .ambient-workbench .site-compliance-footer a {
-    pointer-events: auto;
-  }
-
-  .ambient-workbench .workspace {
-    padding-bottom: calc(var(--mobile-nav-height) + var(--apple-space-14) + env(safe-area-inset-bottom));
-    scroll-padding-bottom: calc(var(--mobile-nav-height) + 54px + env(safe-area-inset-bottom));
   }
 
   .ambient-workbench .group-panel,
@@ -1200,7 +1080,7 @@
   .ambient-workbench .history-list,
   .ambient-workbench .import-task-list,
   .ambient-workbench .memory-review-list {
-    padding-bottom: calc(var(--mobile-nav-height) + var(--apple-space-2-5) + env(safe-area-inset-bottom));
+    padding-bottom: var(--apple-space-2-5);
   }
 
   .ambient-workbench .memory-rule-panel,
@@ -1864,10 +1744,18 @@
 
   .material-library-dialog .complex-split-row,
   .material-library-dialog .complex-document-import,
-  .material-library-dialog .image-drop-zone,
+  .material-library-dialog .image-drop-zone {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 开关与序号共用首行，正文和操作分别通栏，保持虚拟行的既定高度。 */
   .material-library-dialog .material-row,
   .material-library-dialog .material-row.editing {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+
+  .material-library-dialog .material-row > :not(.select-box):not(.native-switch-control):not(.material-sequence) {
+    grid-column: 1 / -1;
   }
 
   .material-library-dialog .material-list.virtualized .material-row {
@@ -1912,6 +1800,10 @@
     grid-template-columns: auto auto auto minmax(0, 1fr) minmax(76px, 90px) auto;
   }
 
+  .material-library-dialog .material-row > :not(.select-box):not(.native-switch-control):not(.material-sequence) {
+    grid-column: auto;
+  }
+
   .material-library-dialog .material-list.virtualized .material-row {
     height: 210px;
     min-height: 210px;
@@ -1929,17 +1821,6 @@
 
   .material-library-dialog .row-actions {
     justify-self: end;
-  }
-}
-
-@media (max-width: 480px) {
-  .topbar .quote-widget {
-    grid-template-columns: minmax(0, 1fr) var(--apple-touch-height);
-  }
-
-  .quote-widget-copy,
-  .quote-widget-more {
-    display: none;
   }
 }
 
@@ -1972,9 +1853,8 @@
   }
 }
 
-/* 781–1023：与 780 档共用同一套顶栏 Grid，消灭桌面单行挤兑。
-   底栏仍只在 780 / 横屏查询里 display:flex，不把导航扩到 1024。 */
-@media (min-width: 781px) and (max-width: 1023px) {
+/* 窄屏与平板共用顶栏 Grid；底栏和工作区仍遵守各自的 780 / 横屏断点。 */
+@media (max-width: 1023px) {
   .topbar-context .system-status,
   .topbar-context > .status,
   .topbar-context > .system-status-slot {
@@ -2080,6 +1960,24 @@
     min-width: var(--apple-touch-height);
     min-height: var(--apple-touch-height);
     flex: 0 0 var(--apple-touch-height);
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar .quote-widget {
+    grid-template-columns: minmax(0, 1fr) var(--apple-touch-height);
+  }
+
+  .quote-widget-copy,
+  .quote-widget-more {
+    display: none;
+  }
+}
+
+/* 横屏的主操作区域需要优先保留高度，语录仍可从更多菜单管理。 */
+@media (max-width: 920px) and (max-height: 520px) {
+  .topbar .quote-widget {
+    display: none;
   }
 }
 

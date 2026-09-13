@@ -8,6 +8,7 @@ mod desktop_menu;
 mod desktop_service;
 mod desktop_service_support;
 mod file_commands;
+mod file_io;
 
 pub(crate) type AppResult<T> = Result<T, String>;
 

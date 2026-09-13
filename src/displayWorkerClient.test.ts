@@ -121,6 +121,39 @@ describe('display worker client sharing', () => {
       { type: 'cancel', jobId: first.jobId },
     ])
   })
+
+  it('does not let stale cleanup remove a replacement job after a worker error', async () => {
+    const { subscribeDisplayWorker } = await import('./displayWorkerClient')
+    const first = subscribeDisplayWorker('shared', [], 80, { onMessage: vi.fn(), onError: vi.fn() })
+    FakeDisplayWorker.instances[0].onerror?.()
+
+    const replacementMessages = vi.fn()
+    const replacement = subscribeDisplayWorker('shared', [], 80, { onMessage: replacementMessages, onError: vi.fn() })
+    first.cancel()
+    const lateMessages = vi.fn()
+    const late = subscribeDisplayWorker('shared', [], 80, { onMessage: lateMessages, onError: vi.fn() })
+    expect(late.jobId).toBe(replacement.jobId)
+
+    const done = { jobId: replacement.jobId, start: 0, items: [], done: true } satisfies WorkerMessage
+    FakeDisplayWorker.instances[1].emit(done)
+    expect(replacementMessages).toHaveBeenCalledWith(done)
+    expect(lateMessages).toHaveBeenCalledWith(done)
+  })
+
+  it('keeps a replacement subscribed from a terminal callback available for sharing', async () => {
+    const { subscribeDisplayWorker } = await import('./displayWorkerClient')
+    let replacementId = 0
+    const first = subscribeDisplayWorker('shared', [], 80, {
+      onMessage: () => {
+        first.cancel()
+        replacementId = subscribeDisplayWorker('shared', [], 80, { onMessage: vi.fn(), onError: vi.fn() }).jobId
+      },
+      onError: vi.fn(),
+    })
+    FakeDisplayWorker.instances[0].emit({ jobId: first.jobId, start: 0, items: [], done: true })
+    const late = subscribeDisplayWorker('shared', [], 80, { onMessage: vi.fn(), onError: vi.fn() })
+    expect(late.jobId).toBe(replacementId)
+  })
 })
 
 describe('isolated worker client timeouts', () => {

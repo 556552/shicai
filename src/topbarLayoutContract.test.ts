@@ -38,8 +38,8 @@ function selectorBlock(source: string, selector: string) {
   return end < 0 ? '' : source.slice(bodyStart, end)
 }
 
-function mediaBlock(source: string, query: string) {
-  const start = source.indexOf(`@media ${query}`)
+function mediaBlock(source: string, query: string, last = false) {
+  const start = last ? source.lastIndexOf(`@media ${query}`) : source.indexOf(`@media ${query}`)
   if (start < 0) return ''
   const bodyStart = source.indexOf('{', start) + 1
   let depth = 1
@@ -111,7 +111,8 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(mobileStyles).toMatch(/\.topbar-context \.workspace-identity-icon\s*\{[^{}]*width:\s*30px/)
     expect(mobileStyles).not.toMatch(/\.topbar-context \.workspace-identity-icon\s*\{[^{}]*46px/)
     expect(mobileStyles).toMatch(/\.topbar-context-copy small\s*\{[^{}]*display:\s*none/)
-    expect(topbarSource).toMatch(/data-mobile-secondary-action\s+ref=\{inspectorTriggerRef\}/)
+    expect(topbarSource).toContain('ref={mobile ? inspectorTriggerRef : undefined}')
+    expect(topbarSource).toContain('ref={mobile ? undefined : inspectorTriggerRef}')
     expect(topbarSource).toContain('<span>检查器</span>')
     expect(topbarSource).toContain('<span>命令面板</span>')
     expect(topbarSource).toContain('className="topbar-more-sheet"')
@@ -159,10 +160,10 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(mobileStyles).toContain(':not(.mobile-more-sheet-overlay):not(.topbar-more-sheet-overlay)')
 
     expect(mobileStyles).toMatch(
-      /@media \(max-width: 780px\), \(max-width: 920px\) and \(max-height: 520px\)[\s\S]*\.topbar \{[\s\S]*display:\s*grid[\s\S]*\.mobile-nav \{[\s\S]*display:\s*flex/,
+      /@media \(max-width: 780px\), \(max-width: 920px\) and \(max-height: 520px\)[\s\S]*\.mobile-nav \{[\s\S]*display:\s*flex/,
     )
 
-    const tabletTopbar = mediaBlock(mobileStyles, '(min-width: 781px) and (max-width: 1023px)')
+    const tabletTopbar = mediaBlock(mobileStyles, '(max-width: 1023px)')
     expect(tabletTopbar).toMatch(/\.topbar\s*\{[\s\S]*display:\s*grid/)
     expect(tabletTopbar).toMatch(/\.topbar \.quote-widget\s*\{[\s\S]*grid-row:\s*2/)
     expect(tabletTopbar).toMatch(/\.topbar-context \.workspace-identity-icon\s*\{[\s\S]*width:\s*30px/)
@@ -177,7 +178,7 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(mobileStyles).toMatch(
       /body \.material-library-dialog-overlay,\s*body \.result-fullscreen,\s*body \.quote-manager-overlay,\s*body \.system-settings-overlay,\s*body \.command-palette-overlay,\s*body \.native-dialog-overlay\.command-palette-overlay,\s*body \[data-leave-workspace-chrome\]\s*\{[\s\S]*bottom:\s*calc\(var\(--mobile-nav-height\) \+ max\(var\(--apple-space-2\)/,
     )
-    const chromeSheet = mediaBlock(mobileStyles, '(max-width: 1023px)')
+    const chromeSheet = mediaBlock(mobileStyles, '(max-width: 1023px)', true)
     expect(chromeSheet).toContain('.topbar-more-sheet')
     expect(chromeSheet).not.toContain('.mobile-nav')
     expect(mediaBlock(shellStyles, '(min-width: 1024px)')).toMatch(/\[aria-label='全局搜索'\]\s*\{[\s\S]*display:\s*none/)

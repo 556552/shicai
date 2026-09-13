@@ -145,6 +145,12 @@ async function mockApp(
       body = data
     }
     if (command === 'list_import_sessions') body = []
+    if (command === 'global_search') body = {
+      query: route.request().postDataJSON().query,
+      total: 0,
+      groups: [],
+      syntax: { terms: [], tags: [], kinds: [], typeFilter: null, weight: null },
+    }
     if (command === 'list_background_assets') {
       body = { items: [], total: 0, limit: 80, offset: 0, hasMore: false, summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 } }
     }
@@ -229,7 +235,7 @@ test('a completely empty library offers a working creation path', async ({ page 
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
 
-  const navigation = testInfo.project.name.startsWith('webkit-mobile')
+  const navigation = testInfo.project.use.isMobile
     ? page.locator('.mobile-nav')
     : page.locator('.workspace-module-nav')
   await navigation.getByRole('button', { name: /素材/ }).click()
@@ -281,7 +287,7 @@ const pages = [
 
 // 中文注释：历史/历法收进「更多」——学习作为每日目标常驻主导航。
 async function openMoreWorkspaceModule(page: Page, testInfo: TestInfo, module: 'history' | 'bazi') {
-  if (testInfo.project.name.startsWith('webkit-mobile')) {
+  if (testInfo.project.use.isMobile) {
     await page.locator('.mobile-nav').getByRole('button', { name: '更多' }).click()
     await page.locator(`[data-mobile-more-module="${module}"]`).click()
   } else {
@@ -304,8 +310,111 @@ test.beforeEach(async ({ page }, testInfo) => {
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
 })
 
+// 中文注释：页面禁止横向滚动时，scrollWidth 不能识别被裁掉的按钮；同时检查实际控件边界。
+async function expectMobileContentFits(page: Page, selector: string) {
+  const issues = await page.locator(selector).evaluate((root) => {
+    const problems: string[] = []
+    for (const element of root.querySelectorAll<HTMLElement>('button, input:not([type="hidden"]), select, textarea')) {
+      const rect = element.getBoundingClientRect()
+      if (!rect.width || !rect.height || getComputedStyle(element).visibility === 'hidden') continue
+      let horizontallyScrollable = false
+      for (let parent = element.parentElement; parent && parent !== root; parent = parent.parentElement) {
+        if (/auto|scroll/.test(getComputedStyle(parent).overflowX) && parent.scrollWidth > parent.clientWidth + 1) {
+          horizontallyScrollable = true
+          break
+        }
+      }
+      if (!horizontallyScrollable && (rect.left < -1 || rect.right > window.innerWidth + 1)) {
+        problems.push(`${element.getAttribute('aria-label') || element.textContent || element.className}: ${Math.round(rect.left)}..${Math.round(rect.right)}`)
+      }
+    }
+    if (document.documentElement.scrollWidth > window.innerWidth + 1) problems.push('page overflows horizontally')
+    return problems
+  })
+  expect(issues, selector).toEqual([])
+}
+
+for (const viewport of [
+  { width: 320, height: 568 },
+  { width: 390, height: 844 },
+  { width: 667, height: 375 },
+  { width: 844, height: 390 },
+  { width: 768, height: 1024 },
+  { width: 820, height: 1180 },
+  { width: 1024, height: 768 },
+]) {
+  test(`mobile viewport ${viewport.width}x${viewport.height} keeps workspaces and material actions reachable`, async ({ page }, testInfo) => {
+    test.skip(!testInfo.project.use.isMobile, 'touch viewport regression')
+    await page.setViewportSize(viewport)
+    const openModule = async (module: string) => {
+      if (await page.locator('.mobile-nav').isVisible()) {
+        const primary = page.locator(`[data-mobile-tab-value="${module}"]`)
+        if (await primary.count()) await primary.click()
+        else {
+          await page.locator('[data-mobile-tab-value="more"]').click()
+          await page.locator(`[data-mobile-more-module="${module}"]`).click()
+        }
+      } else {
+        const button = page.locator(`[data-workspace-module="${module}"]`)
+        if (!(await button.count())) await page.locator('.module-nav-more-toggle').click()
+        await button.click()
+      }
+    }
+    for (const module of ['generator', 'materials', 'memory', 'history', 'exam', 'bazi']) {
+      await openModule(module)
+      await expect(page.locator('.workspace h1')).toHaveCount(1)
+      if (module === 'generator') await expect(page.locator('.generator-quick-controls')).toBeVisible()
+      await expectMobileContentFits(page, '.app-shell')
+      await page.screenshot({ path: testInfo.outputPath(`${module}.png`), animations: 'disabled' })
+    }
+    await openModule('materials')
+    await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+    const dialog = page.getByRole('dialog', { name: '素材库内容' })
+    await expect(dialog).toBeVisible()
+    await expectMobileContentFits(page, '.material-library-dialog')
+    await dialog.getByText('添加素材', { exact: true }).click()
+    await dialog.getByRole('textbox', { name: '按行添加素材，每行一条' }).fill('移动端操作验证')
+    await dialog.getByRole('button', { name: '保存素材', exact: true }).click({ trial: true })
+    await expectMobileContentFits(page, '.material-library-dialog')
+    if (viewport.width <= 780) {
+      const row = dialog.locator('.material-row').first()
+      const controls = await row.evaluate((element) => Array.from(element.querySelectorAll(':scope > .select-box, :scope > .native-switch-control, :scope > .material-sequence'), (control) => control.getBoundingClientRect().top))
+      expect(Math.max(...controls) - Math.min(...controls)).toBeLessThanOrEqual(1)
+    }
+    await page.screenshot({ path: testInfo.outputPath('material-editor.png'), animations: 'disabled' })
+    await dialog.getByRole('button', { name: '关闭素材库内容', exact: true }).click()
+    await expect(dialog).toBeHidden()
+  })
+}
+
+test('mobile more navigation advances focus once and search tools retain touch targets', async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.use.isMobile, 'mobile navigation regression')
+  await page.setViewportSize({ width: 320, height: 568 })
+  const trigger = page.locator('[data-mobile-tab-value="more"]')
+  await trigger.click()
+  const sheet = page.locator('.mobile-more-sheet')
+  await sheet.getByRole('button', { name: '关闭', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(sheet.locator('[data-mobile-more-module]').first()).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await page.getByRole('button', { name: '全局搜索', exact: true }).click()
+  await page.getByRole('searchbox', { name: '全局搜索', exact: true }).fill('触摸查询')
+  const search = page.locator('.global-search-panel')
+  for (const selector of ['.global-search-rebuild-button', '.native-search-clear']) {
+    const control = search.locator(selector)
+    await expect(control).toBeVisible()
+    const rect = await control.boundingBox()
+    expect(rect!.width).toBeGreaterThanOrEqual(44)
+    expect(rect!.height).toBeGreaterThanOrEqual(44)
+  }
+  await search.locator('.native-search-clear').click()
+  await expect(page.getByRole('searchbox', { name: '全局搜索', exact: true })).toHaveValue('')
+})
+
 test('generation quick controls keep fields aligned and options separated', async ({ page }, testInfo) => {
-  const mobile = testInfo.project.name.startsWith('webkit-mobile')
+  const mobile = testInfo.project.use.isMobile
   const navigation = page.locator(mobile ? '.mobile-nav' : '.workspace-module-nav')
   await navigation.getByRole('button', { name: /生成/ }).click()
   const controls = page.locator('.generator-quick-controls')
@@ -337,7 +446,7 @@ test('generation source picker supports whole categories across desktop and mobi
   await mockApp(page, data)
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
-  const navigation = testInfo.project.name.startsWith('webkit-mobile')
+  const navigation = testInfo.project.use.isMobile
     ? page.locator('.mobile-nav')
     : page.locator('.workspace-module-nav')
   await navigation.getByRole('button', { name: /生成/ }).click()
@@ -365,7 +474,7 @@ test('generation source picker supports whole categories across desktop and mobi
     categoryId: 1,
   })
 
-  if (testInfo.project.name.startsWith('webkit-mobile')) {
+  if (testInfo.project.use.isMobile) {
     await sourceTrigger.click()
     const bounds = await dialog.evaluate((element) => {
       const rect = element.getBoundingClientRect()
@@ -392,7 +501,7 @@ test('arbitrary-depth category outlines remain navigable and selectable', async 
   await mockApp(page, data)
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
-  const mobile = testInfo.project.name.startsWith('webkit-mobile')
+  const mobile = testInfo.project.use.isMobile
   const navigation = mobile ? page.locator('.mobile-nav') : page.locator('.workspace-module-nav')
   await navigation.getByRole('button', { name: /素材/ }).click()
 
@@ -436,7 +545,7 @@ test('arbitrary-depth category outlines remain navigable and selectable', async 
 })
 
 test('material category outline remembers collapsed branches and sidebar width', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name.startsWith('webkit-mobile'), 'desktop outline width behavior')
+  test.skip(testInfo.project.use.isMobile, 'desktop outline width behavior')
   const data = appData()
   data.categories.push({
     ...data.categories[0],
@@ -474,7 +583,7 @@ test('material category outline remembers collapsed branches and sidebar width',
 })
 
 test('material cards expose a keyboard-accessible context menu', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name.startsWith('webkit-mobile'), 'desktop context menu behavior')
+  test.skip(testInfo.project.use.isMobile, 'desktop context menu behavior')
   await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()
   const card = page.locator('[data-material-group-id]').first()
   const trigger = card.locator('.material-library-card-main')
@@ -496,10 +605,10 @@ for (const pageCase of pages) {
     if (pageCase.id === 'history') {
       await openMoreWorkspaceModule(page, testInfo, 'history')
     } else {
-      const navigation = testInfo.project.name.startsWith('webkit-mobile')
+      const navigation = testInfo.project.use.isMobile
         ? page.locator('.mobile-nav')
         : page.locator('.workspace-module-nav')
-      const navigationName = testInfo.project.name.startsWith('webkit-mobile') && pageCase.id === 'materials'
+      const navigationName = testInfo.project.use.isMobile && pageCase.id === 'materials'
         ? /素材/
         : pageCase.nav
       await navigation.getByRole('button', { name: navigationName }).click()
@@ -509,7 +618,7 @@ for (const pageCase of pages) {
     if (pageCase.id === 'generator') await expect(page.locator(pageCase.selector).locator('h1')).toHaveText('随机生成')
 
     if (pageCase.id === 'materials') {
-      const categoryEntry = testInfo.project.name.startsWith('webkit-mobile')
+      const categoryEntry = testInfo.project.use.isMobile
         ? page.locator('.material-category-outline .category-outline-mobile-select').filter({ hasText: '核心素材' })
         : page.getByRole('treeitem', { name: /核心素材 1/ })
       await expect(categoryEntry).toBeVisible()
@@ -529,7 +638,7 @@ for (const pageCase of pages) {
       await expect(page.locator('.material-category-create')).toHaveCount(0)
       await expect(page.getByRole('button', { name: '新建大类', exact: true })).toBeFocused()
       await expect(page.locator('.material-library-card-actions')).toHaveCount(0)
-      if (testInfo.project.name.startsWith('webkit-mobile')) {
+      if (testInfo.project.use.isMobile) {
         const categorySidebarHeight = await page.locator('.material-category-sidebar').evaluate((element) => element.getBoundingClientRect().height)
         expect(categorySidebarHeight).toBeLessThan(240)
       }
@@ -561,8 +670,14 @@ for (const pageCase of pages) {
 }
 
 test('secondary surfaces keep native semantics and WCAG 2.2 AA', async ({ page }, testInfo) => {
-  const mobile = testInfo.project.name.startsWith('webkit-mobile')
+  const mobile = testInfo.project.use.isMobile
   const auditAccessibility = async (label: string) => {
+    // 弹层淡入会临时降低按钮对比度，等待有限动画结束后检查最终可读性。
+    await expect.poll(() => page.getByRole('dialog').evaluateAll((dialogs) => dialogs.every((dialog) =>
+      dialog.getAnimations({ subtree: true }).every((animation) =>
+        animation.effect?.getComputedTiming().iterations === Infinity || animation.playState === 'finished' || animation.playState === 'idle',
+      ),
+    ))).toBe(true)
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
     expect(results.violations, `${label}: ${JSON.stringify(results.violations, null, 2)}`).toEqual([])
   }
@@ -610,7 +725,7 @@ test('deferred command and quote tools remain keyboard accessible', async ({ pag
   const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()
   expect(accessibility.violations, JSON.stringify(accessibility.violations, null, 2)).toEqual([])
 
-  if (testInfo.project.name.startsWith('webkit-mobile')) {
+  if (testInfo.project.use.isMobile) {
     const overflow = await quoteDialog.evaluate((root) => {
       const panel = root.querySelector<HTMLElement>('.quote-manager')
       return !panel || panel.scrollWidth > panel.clientWidth + 2 || document.documentElement.scrollWidth > window.innerWidth + 1
@@ -656,7 +771,7 @@ test('stored dark theme is on the document before the app shell paints', async (
 })
 
 test('learning onboarding creates a clear path into a focused session', async ({ page }, testInfo) => {
-  const navigation = testInfo.project.name.startsWith('webkit-mobile')
+  const navigation = testInfo.project.use.isMobile
     ? page.locator('.mobile-nav')
     : page.locator('.workspace-module-nav')
   await navigation.getByRole('button', { name: /学习/ }).click()
@@ -667,7 +782,7 @@ test('learning onboarding creates a clear path into a focused session', async ({
 })
 
 test('learning method editor creates an executable personal method', async ({ page }, testInfo) => {
-  const navigation = testInfo.project.name.startsWith('webkit-mobile')
+  const navigation = testInfo.project.use.isMobile
     ? page.locator('.mobile-nav')
     : page.locator('.workspace-module-nav')
   await navigation.getByRole('button', { name: /学习/ }).click()
@@ -684,7 +799,7 @@ test('learning method editor creates an executable personal method', async ({ pa
 })
 
 test('learning method catalog makes specialized methods searchable', async ({ page }, testInfo) => {
-  const navigation = testInfo.project.name.startsWith('webkit-mobile')
+  const navigation = testInfo.project.use.isMobile
     ? page.locator('.mobile-nav')
     : page.locator('.workspace-module-nav')
   await navigation.getByRole('button', { name: /学习/ }).click()
@@ -740,7 +855,7 @@ test('learning session reveals its source on demand and records hint usage', asy
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
 
-  const navigation = testInfo.project.name.startsWith('webkit-mobile')
+  const navigation = testInfo.project.use.isMobile
     ? page.locator('.mobile-nav')
     : page.locator('.workspace-module-nav')
   await navigation.getByRole('button', { name: /学习/ }).click()
@@ -753,7 +868,7 @@ test('learning session reveals its source on demand and records hint usage', asy
 })
 
 test('history onboarding creates a clear path into generation', async ({ page }, testInfo) => {
-  if (testInfo.project.name.startsWith('webkit-mobile')) await openMoreWorkspaceModule(page, testInfo, 'history')
+  if (testInfo.project.use.isMobile) await openMoreWorkspaceModule(page, testInfo, 'history')
   else await page.locator('.workspace-module-nav').getByRole('button', { name: /历史/ }).click()
   await expect(page.getByText('生成第一条可回放记录', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: '去生成第一批内容' }).click()
@@ -762,7 +877,7 @@ test('history onboarding creates a clear path into generation', async ({ page },
 
 test('import tasks sheet presents one clear primary action', async ({ page }, testInfo) => {
   // 中文注释：IA 减法后导入任务由素材库工具栏 pill 汇总，Sheet 内保持唯一主操作与空态引导。
-  if (testInfo.project.name.startsWith('webkit-mobile')) {
+  if (testInfo.project.use.isMobile) {
     await page.locator('.mobile-nav').getByRole('button', { name: '素材' }).click()
   } else {
     await page.locator('[data-workspace-module="materials"]').click()
@@ -775,10 +890,10 @@ test('import tasks sheet presents one clear primary action', async ({ page }, te
 })
 
 test('system settings reports the active database driver truthfully', async ({ page }, testInfo) => {
-  const settingsButton = testInfo.project.name.startsWith('webkit-mobile')
+  const settingsButton = testInfo.project.use.isMobile
     ? page.locator('.topbar-more-menu').getByRole('button', { name: '设置', exact: true })
     : page.locator('.sidebar-system-button')
-  if (testInfo.project.name.startsWith('webkit-mobile')) await page.locator('.topbar-more-anchor').getByRole('button', { name: /^更多(?:操作)?$/, exact: true }).click()
+  if (testInfo.project.use.isMobile) await page.locator('.topbar-more-anchor').getByRole('button', { name: /^更多(?:操作)?$/, exact: true }).click()
   await settingsButton.click()
   const dialog = page.getByRole('dialog', { name: '系统设置', exact: true })
   await expect(dialog).toBeVisible()

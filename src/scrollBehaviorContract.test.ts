@@ -47,6 +47,8 @@ describe('scroll behavior contract', () => {
       'apple-exam.css: .exam-article, .exam-evidence-rail',
       'apple-mobile.css: .ambient-workbench .workspace',
       'apple-motion.css: .workspace, .native-panel, .document-import-body, .quote-manager-body, .material-detail-body, .memory-study-body, .native-dialog-body, .native-sheet-body',
+      'apple-primitives.css: .native-context-menu',
+      'apple-primitives.css: .native-popover-anchor .native-popover[popover]',
       'apple-results.css: .result-ambient-panel > .ambient-content',
     ])
   })

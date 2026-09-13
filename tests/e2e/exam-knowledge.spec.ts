@@ -146,7 +146,9 @@ test('personal knowledge supports cross-tab create, persistence, search, edit, b
   await expect(page.getByRole('heading', { name: '我的考场证件检查表' })).toBeVisible()
   await expect(page.getByRole('article').getByText('个人扩展')).toBeVisible()
   await expect(page.getByText('学校 2026 年考务通知')).toBeVisible()
-  await expect(secondPage.getByText(/1 项个人扩展/)).toBeVisible()
+  // 手机隐藏页头统计，跨标签同步应验证实际可搜索和可打开的条目。
+  await commitSearch(secondPage, '证件 checklist')
+  await expect(secondPage.locator('.exam-strategy-row').filter({ hasText: '我的考场证件检查表' })).toBeVisible()
 
   await page.getByRole('button', { name: '收藏知识' }).click()
   await expect(page.getByRole('button', { name: /收藏 1/ })).toBeVisible()
@@ -162,6 +164,7 @@ test('personal knowledge supports cross-tab create, persistence, search, edit, b
   await title.fill('我的考场入场检查表')
   await editDialog.getByRole('button', { name: '保存修改' }).click()
   await expect(page.getByRole('heading', { name: '我的考场入场检查表' })).toBeVisible()
+  await expect(secondPage.locator('.exam-strategy-row').filter({ hasText: '我的考场入场检查表' })).toBeVisible()
 
   const storedCount = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{"items":[]}').items.length, CUSTOM_KNOWLEDGE_STORAGE_KEY)
   expect(storedCount).toBe(1)
@@ -170,7 +173,7 @@ test('personal knowledge supports cross-tab create, persistence, search, edit, b
   await deleteDialog.getByRole('button', { name: '删除', exact: true }).click()
   await deleteDialog.getByRole('button', { name: '再次确认删除' }).click()
   await expect(page.getByRole('heading', { name: '我的考场入场检查表' })).toHaveCount(0)
-  await expect(secondPage.getByText(/1 项个人扩展/)).toHaveCount(0)
+  await expect(secondPage.locator('.exam-strategy-row').filter({ hasText: '我的考场入场检查表' })).toHaveCount(0)
 })
 
 test('knowledge editor remains contained and free of serious accessibility violations', async ({ page }) => {

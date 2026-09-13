@@ -12,7 +12,7 @@ const { runInNewContext } = await import(/* @vite-ignore */ nodeVmSpecifier) as 
 
 const workerSource = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8')
 
-function serviceWorker(cache: { add?: unknown; put?: unknown }, fetch = vi.fn(async () => new Response('new page'))) {
+function serviceWorker(cache: Record<string, unknown>, fetch = vi.fn(async () => new Response('new page'))) {
   const events: Record<string, (event: unknown) => void> = {}
   const skipWaiting = vi.fn()
   const context = {
@@ -35,6 +35,52 @@ describe('browser recovery without optional storage', () => {
     const response = await runInNewContext('networkFirstShell("https://example.com/")', context) as Response
     expect(response.status).toBe(200)
     expect(await response.text()).toBe('new page')
+  })
+
+  it('keeps successful revalidation responses when optional cache writes fail', async () => {
+    const { context } = serviceWorker({
+      match: () => Promise.resolve(undefined),
+      put: () => Promise.reject(new Error('QuotaExceededError')),
+    })
+    const strategy = runInNewContext('staleWhileRevalidate("https://example.com/icon.png", "runtime", 80, 1000)', context) as {
+      response: Promise<Response>; background: Promise<void>
+    }
+    const response = await strategy.response
+    await strategy.background
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('new page')
+  })
+
+  it('settles failed optional background tasks without leaking rejected promises', async () => {
+    const { context } = serviceWorker({})
+    const strategy = runInNewContext('backgroundStrategy(async (run) => { await run(Promise.reject(new Error("quota"))); return "ready" })', context) as {
+      response: Promise<string>; background: Promise<void>
+    }
+    await expect(strategy.response).resolves.toBe('ready')
+    await expect(strategy.background).resolves.toBeUndefined()
+  })
+
+  it.each(['cacheFirst', 'staleWhileRevalidate'])('allows %s network responses when CacheStorage is disabled', async (strategyName) => {
+    const { context } = serviceWorker({})
+    context.caches.open = () => Promise.reject(new Error('SecurityError'))
+    const strategy = runInNewContext(`${strategyName}("https://example.com/icon.png", "runtime", 80, 1000)`, context) as {
+      response: Promise<Response>; background: Promise<void>
+    }
+    const response = await strategy.response
+    await strategy.background
+    expect(response.status).toBe(200)
+  })
+
+  it('subtracts entry-limit evictions before enforcing the cache byte limit', async () => {
+    const remove = vi.fn<(key: string) => Promise<boolean>>(() => Promise.resolve(true))
+    const cache = {
+      keys: () => Promise.resolve(['one', 'two', 'three']),
+      match: () => Promise.resolve(new Response('data', { headers: { 'content-length': '4' } })),
+      delete: remove,
+    }
+    const { context } = serviceWorker(cache)
+    await runInNewContext('caches.open("runtime").then((cache) => trimCache(cache, 2, 8))', context)
+    expect(remove.mock.calls.map((call) => call[0])).toEqual(['one'])
   })
 
   it('does not activate a new worker without the required offline entry', async () => {

@@ -47,6 +47,7 @@ import {
 import { isTauriRuntime } from '../backend'
 import { useFeedbackBackend, type FeedbackArchive } from './backendHooks'
 import { FEEDBACK_PERSIST_THROTTLE_MS } from './appRuntimeConstants'
+import { readLocalStorageItem, writeLocalStorageItem } from './appRuntime'
 
 function feedbackEventSyncEligible(event: FeedbackEvent) {
   return !event.envelope || (event.envelope.storageScope === 'account' && event.envelope.retentionPolicy === 'account-setting')
@@ -61,6 +62,8 @@ export type BeginGenerationFeedbackInput = {
 const FEEDBACK_SYNC_STORAGE_KEY = 'random-token-studio:feedback-sync:v1'
 const FEEDBACK_DECISION_STORAGE_KEY = 'random-token-studio:feedback-decision:last'
 export const FEEDBACK_CLEAR_STORAGE_KEY = 'random-token-studio:feedback-cleared:v1'
+// localStorage 属性访问本身也可能抛出 SecurityError，统一经过安全入口。
+const feedbackStorage = { getItem: readLocalStorageItem, setItem: writeLocalStorageItem }
 
 type FeedbackSyncMetadata = {
   cursor: number
@@ -100,7 +103,7 @@ function writeFeedbackSyncMetadata(metadata: FeedbackSyncMetadata) {
 export function useFeedbackSystem() {
   const backend = useFeedbackBackend()
   const [state, setState] = useState(() =>
-    readFeedbackState(typeof window === 'undefined' ? undefined : window.localStorage),
+    readFeedbackState(feedbackStorage),
   )
   const [summaryNow, setSummaryNow] = useState(() => new Date())
   const [remoteReady, setRemoteReady] = useState(false)
@@ -110,6 +113,7 @@ export function useFeedbackSystem() {
     offlineTimer: null as number | null,
   })
   const lastFeedbackDecisionRef = useRef('')
+  const lastFeedbackNoticeRef = useRef('')
   const [initialSync] = useState(() => {
     const metadata = readFeedbackSyncMetadata()
     return {
@@ -144,7 +148,7 @@ export function useFeedbackSystem() {
     }
     if (typeof window === 'undefined') return
     const next = persistStateRef.current
-    writeFeedbackState(next, window.localStorage)
+    writeFeedbackState(next, feedbackStorage)
     if (!remoteReadyRef.current) return
     syncMetadataRef.current.pendingIds = next.events
       .filter(feedbackEventSyncEligible)
@@ -393,16 +397,17 @@ export function useFeedbackSystem() {
         value: decision.chosenAction,
       })))
     }
-    if (window.localStorage.getItem(FEEDBACK_DECISION_STORAGE_KEY) !== decisionKey) {
-      window.localStorage.setItem(FEEDBACK_DECISION_STORAGE_KEY, decisionKey)
+    if (readLocalStorageItem(FEEDBACK_DECISION_STORAGE_KEY) !== decisionKey) {
+      writeLocalStorageItem(FEEDBACK_DECISION_STORAGE_KEY, decisionKey)
       // 中文注释：安静、留出和证据不足同样进入账本，才能审计每个决策时刻的全部候选。
       logDecision()
     }
     if (decision.chosenAction === 'none') return
     if (!next) return
     const noticeKey = `random-token-studio:feedback-reminder:${localDay}:${next.loopId}`
-    if (window.localStorage.getItem(noticeKey)) return
-    window.localStorage.setItem(noticeKey, 'shown')
+    if (lastFeedbackNoticeRef.current === noticeKey || readLocalStorageItem(noticeKey)) return
+    lastFeedbackNoticeRef.current = noticeKey
+    writeLocalStorageItem(noticeKey, 'shown')
     void showSystemNotification(
       '蓍蔡反馈训练',
       next.stage === 'verification' ? '一个调整已经可以验证' : '一条反馈闭环等待补充真实结果',
@@ -995,7 +1000,7 @@ export function useFeedbackSystem() {
       syncMetadataRef.current = { cursor: 0, initialized: false, pendingIds: [] }
       writeFeedbackSyncMetadata(syncMetadataRef.current)
       setState((current) => ({ ...current, events: [] }))
-      window.localStorage.setItem(FEEDBACK_CLEAR_STORAGE_KEY, result.clearedAt)
+      writeLocalStorageItem(FEEDBACK_CLEAR_STORAGE_KEY, result.clearedAt)
     })
     syncQueueRef.current = operation.catch(() => undefined)
     await operation

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
+import { SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
 import { maintenanceBarrier } from '../runtime/maintenance-barrier.mjs'
 import { withConfiguredConn, withConfiguredReadConn } from '../runtime/schema.mjs'
 import { chunkSearchDocument } from './chunking.mjs'
@@ -185,27 +186,42 @@ async function replaceDocumentProjection(conn, document, config) {
     const documentId = Number(row.id)
     await conn.execute('DELETE FROM search_chunks WHERE document_id = ?', [documentId])
     const chunks = chunkSearchDocument(document, config)
-    for (const chunk of chunks) {
-      const contentHash = sha256(chunk.embeddingText)
-      await conn.execute(
+    let values = []
+    let batchBytes = 0
+    const maximumBatchBytes = Number(config.indexWriteBatchMaxBytes) || SEARCH_CONFIG.indexWriteBatchMaxBytes
+    const flush = async () => {
+      if (!values.length) return
+      await conn.query(
         `INSERT INTO search_chunks
           (document_id, chunk_key, ordinal, heading, chunk_text, embedding_text,
            start_offset, end_offset, token_count, content_hash)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          documentId,
-          `${document.documentKey}:${chunk.ordinal}:${contentHash.slice(0, 16)}`,
-          chunk.ordinal,
-          chunk.heading || null,
-          chunk.text,
-          chunk.embeddingText,
-          chunk.startOffset,
-          chunk.endOffset,
-          chunk.tokenCount,
-          contentHash,
-        ],
+         VALUES ?`,
+        [values],
       )
+      values = []
+      batchBytes = 0
     }
+    for (const chunk of chunks) {
+      const contentHash = sha256(chunk.embeddingText)
+      const row = [
+        documentId,
+        `${document.documentKey}:${chunk.ordinal}:${contentHash.slice(0, 16)}`,
+        chunk.ordinal,
+        chunk.heading || null,
+        chunk.text,
+        chunk.embeddingText,
+        chunk.startOffset,
+        chunk.endOffset,
+        chunk.tokenCount,
+        contentHash,
+      ]
+      // 中文注释：按条数与转义字节估计控制聚合；单行超预算时独立写入以保留兼容，并非 SQL 包硬上限。
+      const rowBytes = row.reduce((total, value) => total + (typeof value === 'string' ? Buffer.byteLength(value) * 2 : 16), 64)
+      if (values.length && (values.length >= SQL_BATCH_SIZE || batchBytes + rowBytes > maximumBatchBytes)) await flush()
+      values.push(row)
+      batchBytes += rowBytes
+    }
+    await flush()
     await conn.commit()
     return true
   } catch (error) {

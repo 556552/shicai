@@ -35,14 +35,21 @@ function closeWorkerWhenIdle() {
 }
 
 function failAllJobs() {
-  for (const job of jobsById.values()) {
-    for (const subscriber of job.subscribers) subscriber.onError()
-    job.messages.length = 0
-  }
+  const failedJobs = [...jobsById.values()]
   jobsById.clear()
   jobsByKey.clear()
+  if (worker) {
+    worker.onmessage = null
+    worker.onerror = null
+  }
   worker?.terminate()
   worker = null
+  // 先释放旧任务，再通知订阅者；错误回调可能立即启动替代任务。
+  for (const job of failedJobs) {
+    job.messages.length = 0
+    for (const subscriber of job.subscribers) subscriber.onError()
+    job.subscribers.clear()
+  }
   closeWorkerWhenIdle()
 }
 
@@ -57,12 +64,14 @@ function displayWorker() {
     const message = event.data
     const job = jobsById.get(message.jobId)
     if (!job) return
-    job.messages.push(message)
-    for (const subscriber of job.subscribers) subscriber.onMessage(message)
     if (message.done) {
       job.messages.length = 0
       jobsById.delete(job.jobId)
       jobsByKey.delete(job.inputKey)
+    } else job.messages.push(message)
+    for (const subscriber of job.subscribers) subscriber.onMessage(message)
+    if (message.done) {
+      job.subscribers.clear()
       closeWorkerWhenIdle()
     }
   }
@@ -106,6 +115,8 @@ export function subscribeDisplayWorker(
       job?.subscribers.delete(subscriber)
       if (job?.subscribers.size) return
       job.messages.length = 0
+      // 完成或失败后的清理不得删除同一 inputKey 的新一代任务。
+      if (jobsById.get(job.jobId) !== job) return
       jobsByKey.delete(inputKey)
       jobsById.delete(job.jobId)
       worker?.postMessage({ type: 'cancel', jobId: job.jobId })

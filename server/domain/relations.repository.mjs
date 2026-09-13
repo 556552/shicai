@@ -338,12 +338,15 @@ export function createRelationsRepository(ctx) {
           }
           let relationId = Number(payload.id ?? 0)
           let revision = 1
+          const affectedItemIds = [sourceItemId, targetItemId]
           if (relationId > 0) {
             const [rows] = await conn.execute(
-              'SELECT revision FROM material_relations WHERE id = ?',
+              'SELECT revision, source_item_id, target_item_id FROM material_relations WHERE id = ? FOR UPDATE',
               [relationId],
             )
             if (!rows.length) throw new Error('关系不存在')
+            // 中文注释：端点变更还要刷新旧素材，版本检查的行锁保持到提交以避免并发覆盖。
+            affectedItemIds.push(Number(rows[0].source_item_id), Number(rows[0].target_item_id))
             const currentRevision = Number(rows[0].revision ?? 1)
             const requestedRevision = expectedRevision(payload.expectedRevision)
             if (requestedRevision !== null && requestedRevision !== currentRevision) {
@@ -387,7 +390,7 @@ export function createRelationsRepository(ctx) {
             summary: payload.id ? '已更新素材关系' : '已建立素材关系',
             payload: { relationId, sourceItemId, targetItemId, typeKey: payload.typeKey },
           })
-          await refreshRelationFieldValues(conn, [sourceItemId, targetItemId])
+          await refreshRelationFieldValues(conn, affectedItemIds)
           await conn.commit()
           return { id: relationId, revision, message: '关系已保存' }
         } catch (error) {
@@ -402,7 +405,7 @@ export function createRelationsRepository(ctx) {
         await conn.beginTransaction()
         try {
           const [rows] = await conn.execute(
-            'SELECT id, revision, source_item_id, target_item_id, type_key FROM material_relations WHERE id = ?',
+            'SELECT id, revision, source_item_id, target_item_id, type_key FROM material_relations WHERE id = ? FOR UPDATE',
             [payload.id],
           )
           if (!rows.length) {

@@ -202,6 +202,7 @@ assertSameSet(
     'desktop_service.rs',
     'desktop_service_support.rs',
     'file_commands.rs',
+    'file_io.rs',
     'lib.rs',
     'main.rs',
   ]),

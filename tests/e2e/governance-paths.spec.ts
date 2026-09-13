@@ -252,7 +252,7 @@ test('backup restore confirms overwrite and refreshes app data', async ({ page }
   await mockApp(page)
   await openGovernanceApp(page)
 
-  if (testInfo.project.name.startsWith('webkit-mobile')) {
+  if (testInfo.project.use.isMobile) {
     await page.locator('.mobile-nav').getByRole('button', { name: '更多', exact: true }).click()
     await page.getByRole('dialog', { name: '更多', exact: true }).getByRole('button', { name: /设置/ }).click()
   } else {
@@ -277,7 +277,7 @@ test('backup restore confirms overwrite and refreshes app data', async ({ page }
   await restoreResponse
 
   await page.getByRole('button', { name: '关闭系统设置' }).click()
-  if (testInfo.project.name.startsWith('webkit-mobile')) {
+  if (testInfo.project.use.isMobile) {
     await page.locator('.mobile-nav').getByRole('button', { name: '素材', exact: true }).click()
   } else {
     await page.locator('.workspace-module-nav').getByRole('button', { name: /素材库/ }).click()

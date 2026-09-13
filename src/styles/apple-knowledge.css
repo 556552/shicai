@@ -822,10 +822,14 @@
     grid-template-columns: 40px minmax(0, 1fr) auto;
   }
 
-  .knowledge-directory-grid article > .native-button { min-width: 0; max-width: 100%; white-space: normal; }
+  /* 分类名称与操作分行，窄屏仍保留浏览和添加两个入口。 */
+  .knowledge-directory-grid article > div { grid-column: 2 / -1; }
+
+  .knowledge-directory-grid article > .native-button { min-width: 0; min-height: var(--apple-touch-height); max-width: 100%; white-space: normal; }
 
   .knowledge-directory-grid article .native-button:first-of-type {
-    display: none;
+    grid-column: 2;
+    justify-self: start;
   }
 
   .knowledge-reader > section {

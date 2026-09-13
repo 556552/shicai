@@ -192,6 +192,7 @@ async function trimCache(cache, maxEntries, maxBytes) {
   }))
   let totalBytes = sizes.reduce((total, size) => total + size, 0)
   let removeCount = Math.max(0, keys.length - maxEntries)
+  for (let index = 0; index < removeCount; index += 1) totalBytes -= sizes[index]
   while (removeCount < keys.length && totalBytes > maxBytes) {
     totalBytes -= sizes[removeCount]
     removeCount += 1
@@ -202,7 +203,8 @@ async function trimCache(cache, maxEntries, maxBytes) {
 function backgroundStrategy(operation) {
   let finish
   const background = new Promise((resolve) => { finish = resolve })
-  const response = operation((task) => Promise.resolve(task).finally(finish)).catch((error) => {
+  // 缓存是可选副作用；后台失败既不能污染网络响应，也不能留下未处理的拒绝。
+  const response = operation((task) => Promise.resolve(task).catch(() => undefined).finally(finish)).catch((error) => {
     finish()
     throw error
   })
@@ -211,8 +213,12 @@ function backgroundStrategy(operation) {
 
 function cacheFirst(request, cacheName, maxEntries, maxBytes) {
   return backgroundStrategy(async (runInBackground) => {
-    const cache = await caches.open(cacheName)
-    const cached = await cache.match(request)
+    const cache = await caches.open(cacheName).catch(() => null)
+    if (!cache) {
+      runInBackground()
+      return fetch(request)
+    }
+    const cached = await cache.match(request).catch(() => null)
     if (cached) {
       // 命中后重插入到队尾，使清理顺序等价于 LRU，而不是永远 FIFO。
       const lruCopy = cached.clone()
@@ -229,16 +235,19 @@ function cacheFirst(request, cacheName, maxEntries, maxBytes) {
 
 function staleWhileRevalidate(request, cacheName, maxEntries, maxBytes) {
   return backgroundStrategy(async (runInBackground) => {
-    const cache = await caches.open(cacheName)
-    const cached = await cache.match(request)
-    const update = fetch(request).then(async (response) => {
-      if (response.ok && response.type !== 'opaque') {
+    const cache = await caches.open(cacheName).catch(() => null)
+    if (!cache) {
+      runInBackground()
+      return fetch(request)
+    }
+    const cached = await cache.match(request).catch(() => null)
+    const update = fetch(request).catch(() => null)
+    runInBackground(update.then(async (response) => {
+      if (response?.ok && response.type !== 'opaque') {
         await cache.put(request, response.clone())
         await trimCache(cache, maxEntries, maxBytes)
       }
-      return response
-    }).catch(() => null)
-    runInBackground(update)
+    }))
     return cached ?? await update ?? Response.error()
   })
 }

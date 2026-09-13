@@ -69,6 +69,7 @@ export async function snapshotCodeRepository(input = {}) {
   const workspace = path.join(temporaryRoot, `code-repository-${process.pid}-${randomBytes(6).toString('hex')}`)
   await mkdir(sourceDirectory, { recursive: true })
   await mkdir(workspace, { recursive: true })
+  let pendingSnapshotDirectory = ''
 
   try {
     const repositoryPath = resolvedSource.kind === 'remote'
@@ -87,6 +88,7 @@ export async function snapshotCodeRepository(input = {}) {
       : null
     const stagingDirectory = path.join(sourceDirectory, `.snapshot-${snapshotId}-${randomBytes(4).toString('hex')}`)
     await mkdir(stagingDirectory, { recursive: false })
+    pendingSnapshotDirectory = stagingDirectory
     const archivePath = path.join(stagingDirectory, 'repository.tar.gz')
     await createRepositoryArchive(repositoryPath, commitSha, archivePath, limits)
     await chmod(archivePath, PRIVATE_FILE_MODE)
@@ -198,7 +200,11 @@ export async function snapshotCodeRepository(input = {}) {
     )
     return result
   } finally {
-    await rm(workspace, { recursive: true, force: true })
+    // 失败的归档、解析或写盘不能累积半成品；已原子发布的快照目录不在清理范围。
+    await Promise.all([
+      rm(workspace, { recursive: true, force: true }),
+      ...(pendingSnapshotDirectory ? [rm(pendingSnapshotDirectory, { recursive: true, force: true })] : []),
+    ])
   }
 }
 
@@ -360,23 +366,26 @@ async function createRepositoryArchive(repositoryPath, commitSha, archivePath, l
   const errors = []
   child.stderr.on('data', (chunk) => errors.push(chunk))
   let archiveBytes = 0
+  let limitError = null
   const sizeLimiter = new Transform({
     transform(chunk, _encoding, callback) {
       archiveBytes += chunk.length
       if (archiveBytes > limits.maxArchiveBytes) {
-        callback(new Error(`代码仓库快照超过 ${formatBytes(limits.maxArchiveBytes)}，请缩小仓库或提高快照限制`))
+        limitError = new Error(`代码仓库快照超过 ${formatBytes(limits.maxArchiveBytes)}，请缩小仓库或提高快照限制`)
+        callback(limitError)
         return
       }
       callback(null, chunk)
     },
   })
   const exit = waitForChild(child, limits.gitTimeoutMs)
+  const archive = pipeline(child.stdout, sizeLimiter, createWriteStream(archivePath, {
+    flags: 'wx',
+    mode: PRIVATE_FILE_MODE,
+  }))
   try {
     await Promise.all([
-      pipeline(child.stdout, sizeLimiter, createWriteStream(archivePath, {
-        flags: 'wx',
-        mode: PRIVATE_FILE_MODE,
-      })),
+      archive,
       exit.then((exitCode) => {
         if (exitCode !== 0) {
           throw new Error(`创建 Git 快照失败：${Buffer.concat(errors).toString('utf8').trim() || `退出码 ${exitCode}`}`)
@@ -385,8 +394,10 @@ async function createRepositoryArchive(repositoryPath, commitSha, archivePath, l
     ])
   } catch (error) {
     child.kill('SIGKILL')
+    // 限流会触发 Git 提前退出；等待写流关闭再清理，并保留更具体的容量错误。
+    await Promise.allSettled([archive, exit])
     await rm(archivePath, { force: true })
-    throw error
+    throw limitError ?? error
   }
 }
 

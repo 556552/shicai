@@ -29,6 +29,90 @@ final class AppleReliabilityTests: XCTestCase {
         XCTAssertEqual(policy.stableRunNanoseconds, 60_000_000_000)
     }
 
+    func testDesktopReadyLogIgnoresPreviousLaunchAndReadsPartialHandshake() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("service.log")
+        let previous = Data("SHICAI_DESKTOP_READY {\"port\":12345}\n".utf8)
+        try previous.write(to: url)
+        let reader = DesktopServiceReadyLogReader(logURL: url, offset: UInt64(previous.count))
+        let previousPort = try await reader.nextPort()
+        XCTAssertNil(previousPort)
+        let writer = try FileHandle(forWritingTo: url)
+        defer { try? writer.close() }
+        try writer.seekToEnd()
+        try writer.write(contentsOf: Data("SHICAI_DESKTOP_READY {\"port\":".utf8))
+        let incompletePort = try await reader.nextPort()
+        XCTAssertNil(incompletePort)
+        try writer.write(contentsOf: Data("43210}\n".utf8))
+        let currentPort = try await reader.nextPort()
+        XCTAssertEqual(currentPort, 43210)
+    }
+
+    @MainActor
+    func testDesktopLaunchCoordinatorSerializesWindowsAndRecoversAfterFailure() async throws {
+        let coordinator = DesktopServiceLaunchCoordinator()
+        let firstStarted = expectation(description: "first window is starting")
+        var events: [String] = []
+        let first = Task {
+            try await coordinator.run {
+                events.append("first-start")
+                firstStarted.fulfill()
+                try await Task.sleep(nanoseconds: 80_000_000)
+                events.append("first-failed")
+                throw DesktopServiceError.startupTimedOut
+            }
+        }
+        await fulfillment(of: [firstStarted], timeout: 1)
+        let second = Task { try await coordinator.run { events.append("second-start") } }
+        _ = try? await first.value
+        try await second.value
+        XCTAssertEqual(events, ["first-start", "first-failed", "second-start"])
+        try await coordinator.run { events.append("third-start") }
+        XCTAssertEqual(events.last, "third-start")
+    }
+
+    func testDesktopReadyLogRejectsMalformedPortsAndHandlesTruncation() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("service.log")
+        let invalid = String(repeating: "x", count: 5_000) + "SHICAI_DESKTOP_READY {\"port\":11111}\n"
+            + "SHICAI_DESKTOP_READY {\"port\":true}\nSHICAI_DESKTOP_READY {\"port\":42.5}\n"
+        try Data(invalid.utf8).write(to: url)
+        let reader = DesktopServiceReadyLogReader(logURL: url, offset: 0)
+        let invalidPort = try await reader.nextPort()
+        XCTAssertNil(invalidPort)
+        try Data("SHICAI_DESKTOP_READY {\"port\":43210}\n".utf8).write(to: url)
+        let validPort = try await reader.nextPort()
+        XCTAssertEqual(validPort, 43210)
+    }
+
+    #if os(macOS)
+    func testDesktopLogRotationPreservesAppendPositionAndRunsAfterStartup() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("local-service.log")
+        try Data("previous log".utf8).write(to: url)
+        let writer = try DesktopServiceLogMaintenance.openForAppending(url)
+        defer { try? writer.close() }
+        try DesktopServiceLogMaintenance.rotateServiceLogIfNeeded(logURL: url, maximumBytes: 4)
+        try writer.write(contentsOf: Data("next".utf8))
+        XCTAssertEqual(try Data(contentsOf: url), Data("next".utf8))
+
+        let maintenance = DesktopServiceLogMaintenance(logURL: url, maximumBytes: 4, intervalNanoseconds: 1_000_000)
+        try writer.write(contentsOf: Data(" runtime log".utf8))
+        for _ in 0..<50 {
+            if try Data(contentsOf: url).isEmpty { break }
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertTrue(try Data(contentsOf: url).isEmpty)
+        withExtendedLifetime(maintenance) {}
+    }
+    #endif
+
     @MainActor
     func testDesktopServiceReconnectsAllLiveClientsAcrossEndpointGenerations() async throws {
         let lock = NSLock()

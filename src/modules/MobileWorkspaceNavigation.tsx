@@ -1,43 +1,40 @@
 import { MoreHorizontal, Settings } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { MobileView } from './appSupport'
-import { useDialogA11y } from './dialogA11y'
 import {
   preloadWorkspaceModule,
   registeredMobileWorkspaceModules,
   type WorkspaceModule,
   type WorkspaceModuleMetrics,
+  workspaceModuleAllowed,
   workspaceRegistration,
 } from './workspaceRegistry'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { DialogPortal, MobileTabBar, NativeButton, NativeSheet } from '../ui/native'
 import '../styles/apple-mobile.css'
 
-const MOBILE_SHEET_ROOT_SELECTORS = ['.native-sheet-overlay']
-
 // 中文注释：移动端无 hover，onPointerEnter 与点击同一时刻触发等于无预取，首点工作区仍要现场下载 chunk。
 // 这里按审计结论在挂载后空闲预取高频模块 generator/materials/history/exam；明确排除 bazi（约 1.1MB 低频大包），避免浪费流量。
 const MOBILE_IDLE_PREFETCH_MODULES: readonly WorkspaceModule[] = ['generator', 'materials', 'history', 'exam']
-
-function mobileMoreTrigger() {
-  return document.querySelector<HTMLElement>('[data-mobile-tab-value="more"]')
-}
 
 export function MobileWorkspaceNavigation({
   activeModule,
   mobileView,
   metrics,
+  permissions,
   onOpenSettings,
   onOpenWorkspace,
 }: {
   activeModule: WorkspaceModule
   mobileView: MobileView
   metrics: WorkspaceModuleMetrics
+  permissions?: ReadonlySet<string>
   onOpenSettings: () => void
   onOpenWorkspace: (module: WorkspaceModule) => void
 }) {
   const [moreOpen, setMoreOpen] = useState(false)
   const primaryModules = registeredMobileWorkspaceModules('primary')
+    .filter((module) => workspaceModuleAllowed(module, permissions))
   // 全局搜索占用 mobileView=groups，不能把底栏误亮成「素材」。
   const activeValue = mobileView === 'groups'
     ? (primaryModules.includes(activeModule) ? activeModule : 'more')
@@ -72,19 +69,17 @@ export function MobileWorkspaceNavigation({
     }
   }, [])
 
-  useDialogA11y({
-    active: moreOpen,
-    activeKey: String(moreOpen),
-    onEscape: closeMore,
-    resolveRestoreFocusTarget: mobileMoreTrigger,
-    rootSelectors: MOBILE_SHEET_ROOT_SELECTORS,
-  })
-
+  // NativeSheet 自管焦点与恢复入口，外层重复拦截会让每次 Tab 跳过一个按钮。
   return (
     <>
       <MobileTabBar<WorkspaceModule | 'more'>
         activeValue={activeValue}
-        onChange={(view) => view === 'more' ? setMoreOpen(true) : onOpenWorkspace(view)}
+        onChange={(view) => {
+          if (view !== 'more') return onOpenWorkspace(view)
+          // Safari 触摸按钮不会自动聚焦，先确定入口再让 Sheet 记录恢复目标。
+          document.querySelector<HTMLButtonElement>('[data-mobile-tab-value="more"]')?.focus({ preventScroll: true })
+          setMoreOpen(true)
+        }}
         items={[
           ...primaryModules.map((module) => ({
             value: module,
@@ -106,7 +101,7 @@ export function MobileWorkspaceNavigation({
             onClose={closeMore}
           >
             <div className="mobile-more-grid">
-              {registeredMobileWorkspaceModules('more').map((module) => (
+              {registeredMobileWorkspaceModules('more').filter((module) => workspaceModuleAllowed(module, permissions)).map((module) => (
                 <NativeButton
                   key={module}
                   data-mobile-more-module={module}

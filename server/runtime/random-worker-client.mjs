@@ -26,7 +26,7 @@ export function generateRandomSelectionAsync(rule, candidates, previous) {
       if (!pending.size) void resetWorker(currentWorker)
     }, WORKER_TIMEOUT_MS)
     timeout.unref?.()
-    pending.set(id, { reject, resolve, timeout })
+    pending.set(id, { reject, resolve, timeout, worker: currentWorker })
     try {
       currentWorker.postMessage({ id, rule, candidates, previous })
     } catch (error) {
@@ -44,7 +44,7 @@ function ensureWorker() {
   currentWorker.unref()
   currentWorker.on('message', ({ id, result, error }) => {
     const request = pending.get(id)
-    if (!request) return
+    if (!request || request.worker !== currentWorker) return
     pending.delete(id)
     clearTimeout(request.timeout)
     if (error) request.reject(new Error(error))
@@ -53,8 +53,7 @@ function ensureWorker() {
   })
   currentWorker.on('error', (error) => rejectWorkerRequests(currentWorker, error))
   currentWorker.on('exit', (code) => {
-    if (worker === currentWorker) worker = null
-    if (code !== 0) rejectWorkerRequests(currentWorker, new Error(`随机计算工作线程已退出（${code}）`))
+    rejectWorkerRequests(currentWorker, new Error(`随机计算工作线程已退出（${code}）`))
   })
   worker = currentWorker
   return currentWorker
@@ -63,6 +62,8 @@ function ensureWorker() {
 function rejectWorkerRequests(currentWorker, error) {
   if (worker === currentWorker) worker = null
   for (const [id, request] of pending) {
+    // 旧线程的 exit 可能晚于替代线程启动，只结束属于该线程的请求。
+    if (request.worker !== currentWorker) continue
     pending.delete(id)
     clearTimeout(request.timeout)
     request.reject(error)

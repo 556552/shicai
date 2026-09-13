@@ -4,6 +4,7 @@ import { open, stat, unlink } from 'node:fs/promises'
 import { crc32 as nativeCrc32, deflateRaw, inflateRaw } from 'node:zlib'
 import { imageExtension, sha256 } from '../media/assets.mjs'
 import { safeZipPath } from '../utils/paths.mjs'
+import { assertZipDirectoryEnd, checkedZipDirectoryBytes, zipDirectoryMetadata } from './backup-zip-directory.mjs'
 import {
   MAX_ZIP_ENTRY_BYTES,
   MAX_ZIP_MANIFEST_BYTES,
@@ -38,13 +39,16 @@ function checkedBackupEntryTotal(currentTotal, name, contentLength) {
 
 class BoundedBackupEntries extends Map {
   totalUncompressed = 0
+  directoryBytes = 0
 
   set(rawName, rawContent) {
     const name = safeZipPath(rawName)
     if (this.has(name)) return this
     if (this.size >= MAX_BACKUP_ZIP_ENTRY_COUNT) throw new Error('备份 ZIP 文件数量过多，请分批导出')
+    const directoryBytes = checkedZipDirectoryBytes(this.directoryBytes + 46 + Buffer.byteLength(name))
     const content = Buffer.isBuffer(rawContent) ? rawContent : Buffer.from(rawContent)
     this.totalUncompressed = checkedBackupEntryTotal(this.totalUncompressed, name, content.length)
+    this.directoryBytes = directoryBytes
     return super.set(name, content)
   }
 }
@@ -70,12 +74,14 @@ async function createZipArchive(entries) {
   const centralParts = []
   let offset = 0
   let totalUncompressed = 0
+  let directoryBytes = 0
   const { time, day } = zipDateTime()
 
   for (const [rawName, rawContent] of entries) {
     const name = safeZipPath(rawName)
     const content = Buffer.isBuffer(rawContent) ? rawContent : Buffer.from(rawContent)
     const nameBuffer = Buffer.from(name)
+    directoryBytes = checkedZipDirectoryBytes(directoryBytes + 46 + nameBuffer.length)
     totalUncompressed = checkedBackupEntryTotal(totalUncompressed, name, content.length)
     if (content.length > MAX_ZIP_UINT32 || offset > MAX_ZIP_UINT32) {
       throw new Error('备份 ZIP 超过普通 ZIP 格式上限，请分批导出')
@@ -147,6 +153,7 @@ async function createZipFileWriter(filePath) {
   const names = new Set()
   let offset = 0
   let totalUncompressed = 0
+  let directoryBytes = 0
   let closed = false
 
   const write = async (buffer) => {
@@ -166,6 +173,7 @@ async function createZipFileWriter(filePath) {
       if (entries.length >= MAX_BACKUP_ZIP_ENTRY_COUNT) throw new Error(`备份 ZIP 文件数量超过 ${MAX_BACKUP_ZIP_ENTRY_COUNT}，请分批导出`)
       const content = Buffer.isBuffer(rawContent) ? rawContent : Buffer.from(rawContent)
       const nameBuffer = Buffer.from(name)
+      directoryBytes = checkedZipDirectoryBytes(directoryBytes + 46 + nameBuffer.length)
       totalUncompressed = checkedBackupEntryTotal(totalUncompressed, name, content.length)
       if (content.length > MAX_ZIP_UINT32 || offset > MAX_ZIP_UINT32) {
         throw new Error('备份 ZIP 超过普通 ZIP 格式上限，请分批导出')
@@ -254,23 +262,14 @@ function assertZipRange(buffer, offset, length, message) {
 }
 
 function indexZipArchive(buffer) {
-  let eocdOffset = -1
-  for (let offset = buffer.length - 22; offset >= 0; offset -= 1) {
-    if (buffer.readUInt32LE(offset) === 0x06054b50) {
-      eocdOffset = offset
-      break
-    }
-  }
-  if (eocdOffset < 0) throw new Error('备份 ZIP 格式不正确')
-
-  const entryCount = buffer.readUInt16LE(eocdOffset + 10)
-  if (entryCount > MAX_ZIP_RESTORE_ENTRIES) throw new Error('备份 ZIP 文件数量过多')
-  const centralOffset = buffer.readUInt32LE(eocdOffset + 16)
+  const { entryCount, centralOffset, centralLength } = zipDirectoryMetadata(buffer)
+  const centralEnd = centralOffset + centralLength
   const entries = new Map()
   let offset = centralOffset
   let totalUncompressed = 0
 
   for (let index = 0; index < entryCount; index += 1) {
+    if (offset + 46 > centralEnd) throw new Error('备份 ZIP 目录损坏')
     assertZipRange(buffer, offset, 46, '备份 ZIP 目录损坏')
     if (buffer.readUInt32LE(offset) !== 0x02014b50) throw new Error('备份 ZIP 目录损坏')
     const method = buffer.readUInt16LE(offset + 10)
@@ -284,6 +283,7 @@ function indexZipArchive(buffer) {
     assertZipRange(buffer, offset + 46, nameLength + extraLength + commentLength, '备份 ZIP 目录损坏')
     const name = safeZipPath(buffer.subarray(offset + 46, offset + 46 + nameLength).toString())
     offset += 46 + nameLength + extraLength + commentLength
+    if (offset > centralEnd) throw new Error('备份 ZIP 目录损坏')
     if (name.endsWith('/')) continue
     if (entries.has(name)) throw new Error(`备份 ZIP 包含重复文件：${name}`)
     totalUncompressed += uncompressedSize
@@ -301,6 +301,7 @@ function indexZipArchive(buffer) {
     })
   }
 
+  assertZipDirectoryEnd(buffer, offset, centralEnd)
   return { entries, totalUncompressed }
 }
 
@@ -389,18 +390,7 @@ async function openZipFileArchive(filePath) {
   try {
     const tailLength = Math.min(fileStat.size, 65_557)
     const tail = await readAt(fileStat.size - tailLength, tailLength, '备份 ZIP 格式不正确')
-    let eocdOffset = -1
-    for (let offset = tail.length - 22; offset >= 0; offset -= 1) {
-      if (tail.readUInt32LE(offset) === 0x06054b50) {
-        eocdOffset = offset
-        break
-      }
-    }
-    if (eocdOffset < 0) throw new Error('备份 ZIP 格式不正确')
-    const entryCount = tail.readUInt16LE(eocdOffset + 10)
-    if (entryCount > MAX_ZIP_RESTORE_ENTRIES) throw new Error('备份 ZIP 文件数量过多')
-    const centralLength = tail.readUInt32LE(eocdOffset + 12)
-    const centralOffset = tail.readUInt32LE(eocdOffset + 16)
+    const { entryCount, centralLength, centralOffset } = zipDirectoryMetadata(tail, fileStat.size)
     const central = await readAt(centralOffset, centralLength, '备份 ZIP 目录损坏')
     const entries = new Map()
     let offset = 0
@@ -428,6 +418,7 @@ async function openZipFileArchive(filePath) {
       }
       entries.set(name, { name, method, expectedChecksum, compressedSize, uncompressedSize, localOffset })
     }
+    assertZipDirectoryEnd(central, offset, centralLength)
 
     return {
       entries,

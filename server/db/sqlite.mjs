@@ -481,6 +481,9 @@ export function createSqlitePool(config, options = {}) {
         waiter.timeoutId = setTimeout(() => {
           if (!waiter.active) return
           waiter.active = false
+          // 中文注释：租约长期占用时也必须回收超时请求，避免失效队列绕过 queueLimit 无限增长。
+          const index = waiters.indexOf(waiter)
+          if (index >= 0) waiters.splice(index, 1)
           const error = new Error(`SQLite 连接池等待超过 ${acquireTimeoutMs}ms`)
           error.code = 'DB_CONNECTION_ACQUIRE_TIMEOUT'
           reject(error)
@@ -531,6 +534,15 @@ export function createSqlitePool(config, options = {}) {
     getReadConnection: acquireRead,
     async end() {
       closing = true
+      // 中文注释：关闭后只等待已发出的租约，排队请求不能在 release 时继续取得连接。
+      for (const group of groups) {
+        for (const waiter of group.waiters.splice(0)) {
+          if (!waiter.active) continue
+          waiter.active = false
+          clearTimeout(waiter.timeoutId)
+          waiter.reject(new Error('SQLite 连接池已关闭'))
+        }
+      }
       if (groups.some((group) => group.states.some((state) => state.leased))) {
         await new Promise((resolve) => closeWaiters.push(resolve))
       }

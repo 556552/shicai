@@ -260,9 +260,14 @@
   .reading-toolbar { align-items: stretch; justify-content: flex-start; }
   .reading-toolbar > .native-segmented, .reading-toolbar > .native-action-button { flex: 1 1 180px; min-width: 0; }
   .reading-toolbar > .native-action-button { justify-content: center; }
-  .reading-selection-tools { align-items: stretch; }
+  .reading-selection-tools { align-items: stretch; flex-wrap: wrap; }
   .reading-selection-tools > span { flex: 1 1 100%; width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .reading-selection-tools > .native-action-button { flex: 1 1 120px; justify-content: center; }
+  .reading-highlight-color { flex: 0 0 var(--apple-touch-height); width: var(--apple-touch-height); min-height: var(--apple-touch-height); }
+  .reading-tts-settings { flex-wrap: wrap; }
+  .reading-tts-settings > * { flex: 1 1 120px; }
+  .reading-tts-settings > .native-action-button { flex-basis: 100%; justify-content: center; }
+  .reading-annotation-actions .native-action-button { min-height: var(--apple-touch-height); }
   .reading-error > .native-action-button { margin-left: auto; }
 }
 

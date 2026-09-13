@@ -44,6 +44,7 @@ export const SEARCH_CONFIG = Object.freeze({
   modelRemoteHost: `${process.env.SEARCH_MODEL_REMOTE_HOST || process.env.HF_ENDPOINT || ''}`.trim(),
   indexHistory: booleanEnv('SEARCH_INDEX_HISTORY', false),
   indexBatchSize: integerEnv('SEARCH_INDEX_BATCH_SIZE', 8, 1, 100),
+  indexWriteBatchMaxBytes: integerEnv('SEARCH_INDEX_WRITE_BATCH_MAX_BYTES', 4 * 1024 * 1024, 64 * 1024, 16 * 1024 * 1024),
   embeddingBatchSize: integerEnv('SEARCH_EMBEDDING_BATCH_SIZE', 12, 1, 64),
   pollMs: integerEnv('SEARCH_INDEX_POLL_MS', 2_000, 500, 60_000),
   idleMaxPollMs: integerEnv('SEARCH_INDEX_IDLE_MAX_POLL_MS', 30_000, 500, 300_000),

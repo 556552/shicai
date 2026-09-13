@@ -83,3 +83,43 @@ test('custom knowledge remains accessible, editable and safely removable', async
   await expect(page.getByText('170 条知识 · 34 个分类 · 支持自定义扩展')).toBeVisible()
   await expect(page.getByRole('heading', { name: '知识库端到端验收条目（已编辑）' })).toHaveCount(0)
 })
+
+test('narrow mobile category rows retain both browsing and adding actions', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await openKnowledgeWorkspace(page)
+  await page.getByRole('radio', { name: '分类', exact: true }).click()
+  const row = page.locator('.knowledge-directory-grid article').first()
+  const category = await row.locator('strong').textContent()
+  await expect(row.getByRole('button', { name: '查看', exact: true })).toBeVisible()
+  await expect(row.getByRole('button', { name: '添加', exact: true })).toBeVisible()
+  const layout = await row.evaluate((element) => {
+    const bounds = element.getBoundingClientRect()
+    return [...element.querySelectorAll('button')].map((button) => {
+      const box = button.getBoundingClientRect()
+      return { contained: box.left >= bounds.left && box.right <= bounds.right, height: box.height }
+    })
+  })
+  expect(layout.every((button) => button.contained && button.height >= 44)).toBe(true)
+  await row.getByRole('button', { name: '查看', exact: true }).click()
+  await expect(page.locator('.knowledge-entry-row').first()).toBeVisible()
+  await expect(page.locator('.knowledge-active-filters')).toContainText(category ?? '')
+  await page.getByRole('radio', { name: '分类', exact: true }).click()
+  await row.getByRole('button', { name: '添加', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '添加知识' }).getByRole('textbox', { name: '分类 必填' })).toHaveValue(category ?? '')
+})
+
+test('mobile knowledge navigation scrolls the workspace and restores the list position', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openKnowledgeWorkspace(page)
+  const workspace = page.locator('.workspace')
+  const entry = page.locator('.knowledge-feature-card').nth(1)
+  await entry.scrollIntoViewIfNeeded()
+  const previousTop = await workspace.evaluate((element) => element.scrollTop)
+  expect(previousTop).toBeGreaterThan(100)
+  await entry.click()
+  await expect(page.locator('.knowledge-reader')).toBeVisible()
+  await expect.poll(() => workspace.evaluate((element) => element.scrollTop)).toBeLessThan(2)
+  await page.getByRole('button', { name: '返回知识库' }).click()
+  await expect(page.locator('.knowledge-reader')).toHaveCount(0)
+  await expect.poll(async () => Math.abs(await workspace.evaluate((element) => element.scrollTop) - previousTop)).toBeLessThan(2)
+})

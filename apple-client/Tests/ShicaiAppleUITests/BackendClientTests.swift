@@ -291,6 +291,117 @@ final class BackendClientTests: XCTestCase {
         XCTAssertEqual(metrics.activeCount, 0)
     }
 
+    func testPermanentReadFailuresAreNotRetried() async throws {
+        for status in [400, 403, 404, 409, 422] {
+            let lock = NSLock()
+            var requestCount = 0
+            BackendURLProtocol.handler = { _ in
+                lock.lock()
+                requestCount += 1
+                lock.unlock()
+                return .json(status, ["error": "permanent failure"])
+            }
+            do {
+                _ = try await makeClient().call(.load_app_data)
+                XCTFail("Permanent failures must remain failures")
+            } catch BackendClientError.rejected(let receivedStatus, _, _) {
+                XCTAssertEqual(receivedStatus, status)
+            }
+            XCTAssertEqual(requestCount, 1, "HTTP \(status) cannot recover by replaying the same request")
+        }
+    }
+
+    func testTransientReadFailureStillRetries() async throws {
+        let lock = NSLock()
+        var requestCount = 0
+        BackendURLProtocol.handler = { _ in
+            lock.lock()
+            defer { lock.unlock() }
+            requestCount += 1
+            return requestCount == 1 ? .json(503, ["error": "temporarily unavailable"]) : .json(200, ["ok": true])
+        }
+        let value = try await makeClient().call(.load_app_data)
+        XCTAssertEqual(value["ok"]?.boolValue, true)
+        XCTAssertEqual(requestCount, 2)
+    }
+
+    func testCancelledQueuedResourceFinishesBeforeAnActiveDownload() async throws {
+        let activeStarted = expectation(description: "active download started")
+        let cancelledFinished = expectation(description: "queued download cancelled")
+        let activeGate = DispatchSemaphore(value: 0)
+        defer { activeGate.signal() }
+        BackendURLProtocol.handler = { _ in
+            activeStarted.fulfill()
+            _ = activeGate.wait(timeout: .now() + 3)
+            return .json(200, [:])
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BackendURLProtocol.self]
+        let client = BackendClient(
+            endpoint: BackendEndpoint(baseURL: URL(string: "https://native.example.com")!),
+            session: URLSession(configuration: configuration),
+            maximumConcurrentResourceRequests: 1
+        )
+        let active = Task { try await client.resourceData(path: "/media/active") }
+        await fulfillment(of: [activeStarted], timeout: 1)
+        let queued = Task {
+            do {
+                _ = try await client.resourceData(path: "/media/cancelled")
+                XCTFail("Cancelled resource must not start a request")
+            } catch is CancellationError {
+                cancelledFinished.fulfill()
+            } catch {
+                XCTFail("Unexpected cancellation error: \(error)")
+            }
+        }
+        // Allow the request to enter the occupied gate before cancellation.
+        try await Task.sleep(nanoseconds: 30_000_000)
+        queued.cancel()
+        await fulfillment(of: [cancelledFinished], timeout: 0.3)
+        activeGate.signal()
+        _ = try await active.value
+        await queued.value
+    }
+
+    func testQueuedResourceCannotMoveToAReconfiguredEndpoint() async throws {
+        let activeStarted = expectation(description: "original resource started")
+        let activeGate = DispatchSemaphore(value: 0)
+        defer { activeGate.signal() }
+        let lock = NSLock()
+        var requestedHosts: [String] = []
+        BackendURLProtocol.handler = { request in
+            lock.lock()
+            requestedHosts.append(request.url?.host ?? "")
+            lock.unlock()
+            if request.url?.path == "/media/active" {
+                activeStarted.fulfill()
+                _ = activeGate.wait(timeout: .now() + 3)
+            }
+            return .json(200, [:])
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BackendURLProtocol.self]
+        let client = BackendClient(
+            endpoint: BackendEndpoint(baseURL: URL(string: "https://old.example.com")!),
+            session: URLSession(configuration: configuration),
+            maximumConcurrentResourceRequests: 1
+        )
+        let active = Task { try await client.resourceData(path: "/media/active") }
+        await fulfillment(of: [activeStarted], timeout: 1)
+        let queued = Task { try await client.resourceData(path: "/media/queued") }
+        try await Task.sleep(nanoseconds: 30_000_000)
+        await client.configure(BackendEndpoint(baseURL: URL(string: "https://new.example.com")!))
+        activeGate.signal()
+        _ = try? await active.value
+        do {
+            _ = try await queued.value
+            XCTFail("Queued resources belong to the original configuration")
+        } catch is CancellationError {
+            // No request using the old resource path should reach the new endpoint.
+        }
+        XCTAssertEqual(requestedHosts, ["old.example.com"])
+    }
+
     private func makeClient() -> BackendClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [BackendURLProtocol.self]

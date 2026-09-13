@@ -480,7 +480,7 @@ test.describe('display screenshot regression', () => {
     { name: 'mobile', width: 390, height: 844 },
   ]) {
     test(`${viewport.name} result area matches baseline`, async ({ page, browserName }, testInfo) => {
-      test.skip(process.env.DISPLAY_SCREENSHOT !== '1' || !['chromium', 'webkit'].includes(browserName) || testInfo.project.name === 'webkit-mobile', 'set DISPLAY_SCREENSHOT=1 and use Chromium or desktop WebKit')
+      test.skip(process.env.DISPLAY_SCREENSHOT !== '1' || !['chromium', 'webkit'].includes(browserName) || testInfo.project.use.isMobile, 'set DISPLAY_SCREENSHOT=1 and use Chromium or desktop WebKit')
       await page.setViewportSize(viewport)
       await generateLargeResult(page)
       await page.addStyleTag({

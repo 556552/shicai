@@ -1,10 +1,31 @@
 import assert from 'node:assert/strict'
+import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { Readable, Writable } from 'node:stream'
-import { readRawBodyPartsToFiles, sendFile } from './http.mjs'
+import { readRawBodyPartsToFiles, sendFile, sendJson } from './http.mjs'
+
+test('sendJson releases its compressor when the client disconnects mid-response', async () => {
+  let compressor
+  const response = new Writable({
+    write(_chunk, _encoding, callback) { callback(); this.destroy() },
+  })
+  response.writeHead = () => response
+  response.requestAcceptEncoding = 'gzip'
+  response.on('pipe', (stream) => { compressor = stream })
+  const closed = once(response, 'close')
+  try {
+    sendJson(response, 200, { data: randomBytes(256 * 1024).toString('base64') })
+    await closed
+    assert.ok(compressor, 'the response must exercise dynamic compression')
+    assert.equal(compressor.destroyed, true)
+  } finally {
+    compressor?.destroy()
+  }
+})
 
 test('sendFile stops reading when the client closes the response', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'random-token-http-stream-'))

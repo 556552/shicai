@@ -97,6 +97,8 @@ export const WEB_DOCUMENT_ALLOWED_PORTS = new Set(
     .filter((value) => Number.isInteger(value) && value > 0 && value <= 65535),
 )
 export const MAX_ZIP_RESTORE_ENTRIES = readNumberEnv('MAX_ZIP_RESTORE_ENTRIES', 10000, { integer: true, min: 1, max: 100000 })
+// ZIP 目录在解压前读取，必须独立限制，不能仅依赖正文/解压后的字节预算。
+export const MAX_ZIP_DIRECTORY_BYTES = readNumberEnv('MAX_ZIP_DIRECTORY_BYTES', 16 * 1024 * 1024, { integer: true, min: 64 * 1024 })
 export const MAX_ZIP_ENTRY_BYTES = readNumberEnv('MAX_ZIP_ENTRY_BYTES', MAX_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
 export const MAX_ZIP_MANIFEST_BYTES = readNumberEnv('MAX_ZIP_MANIFEST_BYTES', MAX_JSON_BODY_BYTES, { integer: true, min: 1024 * 1024 })
 // 备份装配仍需要业务对象映射，先用源数据预算给这一阶段设置明确上限。

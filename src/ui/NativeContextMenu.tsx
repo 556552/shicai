@@ -26,19 +26,38 @@ export function NativeContextMenu({ children, label, onClose, open, x, y }: Nati
 
   useLayoutEffect(() => {
     if (!open || !rootRef.current) return
-    const rect = rootRef.current.getBoundingClientRect()
-    setPosition({
-      x: Math.max(MENU_MARGIN, Math.min(x, window.innerWidth - rect.width - MENU_MARGIN)),
-      y: Math.max(MENU_MARGIN, Math.min(y, window.innerHeight - rect.height - MENU_MARGIN)),
-    })
+    const root = rootRef.current
+    const sync = () => {
+      const viewport = window.visualViewport
+      const left = (viewport?.offsetLeft ?? 0) + MENU_MARGIN
+      const top = (viewport?.offsetTop ?? 0) + MENU_MARGIN
+      const width = (viewport?.width ?? window.innerWidth) - MENU_MARGIN * 2
+      const height = (viewport?.height ?? window.innerHeight) - MENU_MARGIN * 2
+      // 软键盘和横屏都会缩小可用高度，长菜单保留内部滚动，末尾操作仍可到达。
+      root.style.maxHeight = `${Math.max(1, height)}px`
+      root.style.maxWidth = `${Math.max(1, Math.min(320, width))}px`
+      root.style.minWidth = `${Math.max(1, Math.min(180, width))}px`
+      const rect = root.getBoundingClientRect()
+      setPosition({
+        x: Math.max(left, Math.min(x, left + width - rect.width)),
+        y: Math.max(top, Math.min(y, top + height - rect.height)),
+      })
+    }
+    sync()
+    window.visualViewport?.addEventListener('resize', sync)
+    window.visualViewport?.addEventListener('scroll', sync)
+    return () => {
+      window.visualViewport?.removeEventListener('resize', sync)
+      window.visualViewport?.removeEventListener('scroll', sync)
+    }
   }, [open, x, y])
 
   useLayoutEffect(() => {
     if (!open) return
     if (!rootRef.current?.contains(document.activeElement)) {
       restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      menuItems(rootRef.current)[0]?.focus({ preventScroll: true })
     }
-    menuItems(rootRef.current)[0]?.focus({ preventScroll: true })
   }, [open, position.x, position.y])
 
   useEffect(() => {

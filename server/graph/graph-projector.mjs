@@ -74,15 +74,18 @@ async function projectRelationBatch(rows) {
   )
 }
 
-async function rebuildProjection() {
+async function rebuildProjection(assertLease) {
+  await assertLease()
   await executeGraphQuery(
     `CREATE CONSTRAINT rts_material_space_item IF NOT EXISTS
      FOR (node:RTSMaterial) REQUIRE (node.space, node.itemId) IS UNIQUE`,
   )
+  await assertLease()
   await executeGraphQuery(
     `CREATE INDEX rts_link_space_relation IF NOT EXISTS
      FOR ()-[edge:RTS_LINK]-() ON (edge.space, edge.relationId)`,
   )
+  await assertLease()
   await executeGraphQuery(
     'MATCH (node:RTSMaterial {space: $space}) DETACH DELETE node',
     { space: GRAPH_SPACE },
@@ -101,15 +104,16 @@ async function rebuildProjection() {
       return batch
     })
     if (!rows.length) break
+    await assertLease()
     await projectRelationBatch(rows)
     cursor = Number(rows.at(-1).id)
   }
 }
 
-async function projectEvent(event) {
+async function projectEvent(event, assertLease) {
   let payload
   try { payload = JSON.parse(event.payload_json || '{}') } catch { payload = {} }
-  if (event.event_type === 'rebuild') return rebuildProjection()
+  if (event.event_type === 'rebuild') return rebuildProjection(assertLease)
   if (event.event_type === 'relation_upsert') return projectRelation(payload)
   if (event.event_type === 'relation_delete') return deleteRelation(payload)
   throw new Error(`未知图投影事件：${event.event_type}`)
@@ -189,15 +193,26 @@ export async function runGraphProjectionOnce() {
     if (!events.length) return false
     for (const event of events) {
       try {
-        await projectEvent(event)
-        await withConfiguredConn(async (conn) => {
+        // 中文注释：批次可能超过初始租期；每个事件及重建分批前续租，失去所有权后停止旧执行者。
+        const assertLease = async () => {
+          const [renewed] = await withConfiguredConn((conn) => conn.execute(
+            `UPDATE graph_projection_outbox
+             SET next_attempt_at = DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 5 MINUTE)
+             WHERE id = ? AND owner_token = ? AND processed_at IS NULL`,
+            [Number(event.id), event.ownerToken],
+          ))
+          if (!Number(renewed.affectedRows ?? 0)) throw new Error('图投影租约已失效')
+        }
+        await assertLease()
+        await projectEvent(event, assertLease)
+        const confirmed = await withConfiguredConn(async (conn) => {
           const [confirm] = await conn.execute(
             `UPDATE graph_projection_outbox
              SET processed_at = CURRENT_TIMESTAMP, last_error = NULL, owner_token = NULL
              WHERE id = ? AND owner_token = ? AND processed_at IS NULL`,
             [Number(event.id), event.ownerToken],
           )
-          if (!Number(confirm.affectedRows ?? 0)) return
+          if (!Number(confirm.affectedRows ?? 0)) return false
           await conn.execute(
             `UPDATE graph_projection_state
              SET status = 'ready', last_outbox_id = ?, last_success_at = CURRENT_TIMESTAMP,
@@ -205,17 +220,23 @@ export async function runGraphProjectionOnce() {
              WHERE id = 1`,
             [Number(event.id), event.event_type],
           )
+          return true
         })
+        if (!confirmed) return false
       } catch (error) {
         const attempts = Number(event.attempts ?? 0) + 1
         const message = errorMessage(error)
-        await withConfiguredConn(async (conn) => {
-          await conn.execute(
-            `UPDATE graph_projection_outbox SET attempts = ?, next_attempt_at = ?, last_error = ? WHERE id = ?`,
-            [attempts, nextRetryAt(attempts), message, Number(event.id)],
+        const recorded = await withConfiguredConn(async (conn) => {
+          const [failure] = await conn.execute(
+            `UPDATE graph_projection_outbox SET attempts = ?, next_attempt_at = ?, last_error = ?
+             WHERE id = ? AND owner_token = ? AND processed_at IS NULL`,
+            [attempts, nextRetryAt(attempts), message, Number(event.id), event.ownerToken],
           )
+          if (!Number(failure.affectedRows ?? 0)) return false
           await conn.execute("UPDATE graph_projection_state SET status = 'error', last_error = ? WHERE id = 1", [message])
+          return true
         })
+        if (!recorded) return false
         throw error
       }
     }

@@ -62,6 +62,7 @@ export function useDialogA11y({
 
     const restoreSiblings = isolateDialogBackground(root)
     const restoreScroll = lockDialogScroll()
+    const restoreViewport = fitDialogViewport(root)
     const previousTabIndex = root.getAttribute('tabindex')
     const hadTabIndex = root.hasAttribute('tabindex')
     // 同一弹层内容刷新时保留入口，嵌套层各自记录，避免刷新后把入口改成 null。
@@ -120,6 +121,7 @@ export function useDialogA11y({
       document.removeEventListener('keydown', handleDialogKeyDown, true)
       window.clearTimeout(focusTimer)
       restoreScroll()
+      restoreViewport()
       if (hadTabIndex) root.setAttribute('tabindex', previousTabIndex ?? '')
       else root.removeAttribute('tabindex')
       restoreSiblings()
@@ -164,6 +166,56 @@ function canRestoreFocus(element: HTMLElement | null): element is HTMLElement {
 
 function isManagedNativeRoot(element: HTMLElement) {
   return element.dataset.managedNative === 'true'
+}
+
+function fitDialogViewport(root: HTMLElement) {
+  const viewport = window.visualViewport
+  if (!viewport || root.hasAttribute('data-leave-workspace-chrome')) return () => undefined
+  let frame = 0
+  const originals = new Map<HTMLElement, Map<string, [string, string]>>()
+  const setStyle = (element: HTMLElement, property: string, value: string) => {
+    let properties = originals.get(element)
+    if (!properties) originals.set(element, properties = new Map())
+    if (!properties.has(property)) properties.set(property, [element.style.getPropertyValue(property), element.style.getPropertyPriority(property)])
+    element.style.setProperty(property, value)
+  }
+  const clear = () => {
+    // 保留可调整弹层原来的行内尺寸；键盘关闭或弹层卸载时逐项还原。
+    for (const [element, properties] of originals) {
+      for (const [property, [value, priority]] of properties) {
+        if (value) element.style.setProperty(property, value, priority)
+        else element.style.removeProperty(property)
+      }
+    }
+    originals.clear()
+  }
+  const sync = () => {
+    frame = 0
+    // 移动键盘缩小 visualViewport，100dvh 仍可能保持布局视口高度；捏合缩放保留浏览器原生平移。
+    if (viewport.scale !== 1 || viewport.height >= window.innerHeight - 1) {
+      clear()
+      return
+    }
+    setStyle(root, 'top', `${viewport.offsetTop}px`)
+    setStyle(root, 'bottom', 'auto')
+    setStyle(root, 'height', `${viewport.height}px`)
+    for (const panel of root.querySelectorAll<HTMLElement>(':scope > :is(.native-dialog, .native-sheet, .material-detail-dialog, .material-editor-dialog, .document-import-dialog, .import-report-dialog, .quote-manager, .memory-study-panel, .material-library-dialog, .confirm-dialog, .system-settings-dialog, .background-library-panel, .result-fullscreen-panel)')) {
+      setStyle(panel, 'min-height', '0')
+      setStyle(panel, 'max-height', '100%')
+    }
+  }
+  const schedule = () => { if (!frame) frame = window.requestAnimationFrame(sync) }
+  sync()
+  viewport.addEventListener('resize', schedule)
+  viewport.addEventListener('scroll', schedule)
+  window.addEventListener('resize', schedule)
+  return () => {
+    window.cancelAnimationFrame(frame)
+    viewport.removeEventListener('resize', schedule)
+    viewport.removeEventListener('scroll', schedule)
+    window.removeEventListener('resize', schedule)
+    clear()
+  }
 }
 
 function findTopDialogRoot(rootSelectors: string[], skipManagedNative = false) {

@@ -1,11 +1,11 @@
 use std::fs::{self, File};
-use std::io::Write;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
 use tauri::AppHandle;
 
 use crate::{AppResult, ImportResult};
+use crate::file_io::{read_bounded, write_file_atomically};
 
 const TEXT_IMPORT_MAX_BYTES: u64 = 8 * 1024 * 1024;
 
@@ -45,7 +45,8 @@ pub(crate) async fn import_text_file(app: AppHandle) -> AppResult<Option<ImportR
         if metadata.len() > TEXT_IMPORT_MAX_BYTES {
             return Err("文本文件超过 8MB，请拆分后导入".to_string());
         }
-        let bytes = fs::read(&path).map_err(|err| format!("无法读取文件：{err}"))?;
+        let file = File::open(&path).map_err(|err| format!("无法读取文件：{err}"))?;
+        let bytes = read_bounded(file, TEXT_IMPORT_MAX_BYTES).map_err(|err| format!("无法读取文件：{err}"))?;
         // 中文注释：明确区分编码问题与 IO 问题，GBK 等非 UTF-8 文件给出可操作的提示。
         let content = String::from_utf8(bytes)
             .map_err(|_| "文件不是 UTF-8 编码，请先在编辑器中另存为 UTF-8 后再导入".to_string())?;
@@ -76,23 +77,7 @@ pub(crate) async fn export_text_file(
         return Ok(None);
     };
     tauri::async_runtime::spawn_blocking(move || {
-        let file_name = path
-            .file_name()
-            .and_then(|value| value.to_str())
-            .unwrap_or("export.txt");
-        let tmp = path.with_file_name(format!(".{}.tmp-{}", file_name, std::process::id()));
-        if let Err(err) = (|| {
-            let mut file = File::create(&tmp)?;
-            file.write_all(content.as_bytes())?;
-            file.sync_all()
-        })() {
-            let _ = fs::remove_file(&tmp);
-            return Err(format!("无法导出文件：{err}"));
-        }
-        if let Err(err) = fs::rename(&tmp, &path) {
-            let _ = fs::remove_file(&tmp);
-            return Err(format!("无法导出文件：{err}"));
-        }
+        write_file_atomically(&path, content.as_bytes()).map_err(|err| format!("无法导出文件：{err}"))?;
         Ok(Some(path.display().to_string()))
     })
     .await

@@ -892,6 +892,31 @@ html[data-desktop-platform='macos'] .app-toolbar {
   pointer-events: auto;
 }
 
+/* 搜索与置顶操作同样需要完整触控区域；列宽同步扩展，触屏无需先 hover 才能取消置顶。 */
+@media (pointer: coarse) {
+  .global-search-control-row,
+  .global-search-saved-chip,
+  .pinned-open-row {
+    grid-template-columns: minmax(0, 1fr) var(--apple-touch-height);
+  }
+
+  .global-search-icon-button,
+  .global-search-rebuild-button,
+  .global-search-chip-remove,
+  .pinned-open-unpin {
+    width: var(--apple-touch-height);
+    min-width: var(--apple-touch-height);
+    height: var(--apple-touch-height);
+    min-height: var(--apple-touch-height);
+    flex-shrink: 0;
+  }
+
+  .pinned-open-unpin {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
 .global-search-status {
   padding: var(--apple-space-1-5) var(--apple-space-2-5);
   color: var(--apple-text-secondary);

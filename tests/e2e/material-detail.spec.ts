@@ -703,11 +703,13 @@ test('material detail outline list follows the body scroll position', async ({ p
   await expect.poll(activeOutlineVisible).toBe(true)
 })
 
-test('material detail automatically shows a useful outline and honors the off mode', async ({ page }) => {
+test('material detail automatically shows a useful outline and honors the off mode', async ({ page }, testInfo) => {
   await mockApp(page, { outlineMode: 'auto' })
   await page.goto('/')
   await openFixtureLibrary(page)
   await page.locator('.material-display-button').first().click()
+  const outlineTrigger = page.locator('.material-detail-dialog').getByRole('button', { name: /^目录 \d+/ })
+  if (testInfo.project.use.isMobile) await outlineTrigger.click()
   await expect(page.getByRole('navigation', { name: '正文目录' })).toBeVisible()
 
   await page.unrouteAll({ behavior: 'wait' })
@@ -1147,7 +1149,8 @@ test('material detail renders major Mermaid types and keeps large diagrams reada
   expect(mobileCanvas).toEqual({ actionHeight: 44, canvasOverflow: 'auto', diagramOverflow: 0 })
 })
 
-test('material detail can maximize to the viewport without leftover size caps', async ({ page }) => {
+test('material detail can maximize to the viewport without leftover size caps', async ({ page, hasTouch }) => {
+  test.skip(hasTouch, '弹层拖拽和最大化只在精细指针设备启用。')
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockApp(page)
   await page.goto('/')
@@ -1334,4 +1337,70 @@ test('material detail export menu delivers Markdown on touch', async ({ page, ha
   const download = page.waitForEvent('download')
   await anchor.getByRole('button', { name: 'Markdown', exact: true }).tap()
   expect((await download).suggestedFilename()).toMatch(/\.md$/)
+})
+
+test('mobile reading responds to native selection changes and saves notes beside the editor', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await mockApp(page)
+  const state = { status: 'unread', progress: 0, positionOffset: 0, positionLabel: '', summary: '', reviewQuestions: [], insightsHash: null, lastReadAt: null, completedAt: null, updatedAt: null }
+  await page.route('**/api/get_reading_workspace', (route) => route.fulfill({
+    json: { itemId: 1, textLength: SECTIONED_DETAIL.length, insightsStale: false, state, annotations: [] },
+  }))
+  await page.route('**/api/load_material_relations', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/save_reading_progress', (route) => route.fulfill({ json: { state } }))
+  let saved: Record<string, unknown> | undefined
+  let annotationId = 0
+  await page.route('**/api/save_reading_annotation', async (route) => {
+    saved = route.request().postDataJSON() as Record<string, unknown>
+    await route.fulfill({ json: { annotation: { ...saved, id: ++annotationId, excerpt: SECTIONED_DETAIL.slice(0, 8), createdMaterialItemId: null, createdHistoryId: null, createdAt: FIXTURE_DATE, updatedAt: FIXTURE_DATE } } })
+  })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').first().click()
+  const dialog = page.locator('.material-detail-dialog')
+  await dialog.getByRole('radio', { name: '阅读', exact: true }).click()
+  const reader = dialog.locator('.reading-document')
+  await expect(reader).toBeVisible()
+  async function selectOpeningText() {
+    // 原生手机选区手柄只触发 selectionchange；不派发鼠标或键盘事件。
+    await reader.evaluate((element) => {
+      const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode()!
+      const range = document.createRange()
+      range.setStart(text, 0)
+      range.setEnd(text, 8)
+      const selection = window.getSelection()!
+      selection.removeAllRanges()
+      selection.addRange(range)
+      document.dispatchEvent(new Event('selectionchange'))
+    })
+  }
+  await selectOpeningText()
+  const tools = dialog.getByRole('toolbar', { name: '选中文本操作' })
+  await expect(tools).toBeVisible()
+  const overflow = await tools.evaluate((element) => element.scrollWidth - element.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(1)
+  await expect(tools.getByRole('button', { name: '高亮', exact: true })).toBeVisible()
+  const notes = dialog.locator('.reading-inspector-card').filter({ has: page.getByRole('textbox', { name: '批注与书签备注' }) })
+  await notes.getByRole('textbox', { name: '批注与书签备注' }).fill('移动阅读批注')
+  await notes.getByRole('button', { name: '保存批注', exact: true }).click()
+  await expect.poll(() => saved?.note).toBe('移动阅读批注')
+  expect(saved).toMatchObject({ annotationType: 'note', startOffset: 0, endOffset: 8 })
+  expect(saved?.color).toMatch(/^#[0-9a-f]{6}$/i)
+  await expect(dialog.locator('.reading-annotation-row').first()).toContainText('移动阅读批注')
+
+  await selectOpeningText()
+  await expect(tools).toBeVisible()
+  await dialog.locator('.reading-annotation-row').first().getByRole('button', { name: '编辑', exact: true }).click()
+  await expect(notes.getByRole('button', { name: '保存修改', exact: true })).toBeVisible()
+  await expect(tools).toBeHidden()
+  await selectOpeningText()
+  await expect(tools).toBeVisible()
+  await expect(notes.getByRole('button', { name: '保存修改', exact: true })).toHaveCount(0)
+  await expect(notes.getByRole('textbox', { name: '批注与书签备注' })).toHaveValue('')
+  await notes.getByRole('textbox', { name: '批注与书签备注' }).fill('重新选区的新批注')
+  await notes.getByRole('button', { name: '保存批注', exact: true }).click()
+  await expect.poll(() => saved?.note).toBe('重新选区的新批注')
+  expect(saved?.id ?? null).toBeNull()
+  await expect(dialog.locator('.reading-annotation-row')).toHaveCount(2)
+  await expect(dialog.locator('.reading-annotation-row').first()).toContainText('移动阅读批注')
 })

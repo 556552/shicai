@@ -331,6 +331,9 @@ kbd,
   top: var(--native-context-y);
   min-width: 180px;
   max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
   display: grid;
   gap: var(--apple-space-0-5);
   padding: var(--apple-space-1-5);
@@ -380,6 +383,20 @@ kbd,
 .native-popover-anchor[data-placement='bottom-end'] .native-popover,
 .native-popover-anchor[data-placement='top-end'] .native-popover {
   right: 0;
+}
+
+/* 顶层浮层以视口定位，业务后代选择器和原有事件冒泡保持有效。 */
+.native-popover-anchor .native-popover[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* 顶层浮层仍归原背景管理；模态隔离期间隐藏，返回背景后恢复。 */
+[inert] .native-popover[popover] {
+  visibility: hidden;
 }
 
 .native-list {
@@ -788,6 +805,8 @@ kbd,
 /* Dialog surfaces are opaque, so they carry no backdrop-filter — blur behind an opaque fill is pure GPU waste. */
 .native-dialog,
 .native-sheet {
+  min-width: 0;
+  min-height: 0;
   width: min(520px, 100%);
   max-height: min(760px, calc(100dvh - 40px));
   display: flex;
@@ -823,6 +842,8 @@ kbd,
 .native-sheet-header,
 .native-dialog-footer,
 .native-sheet-footer {
+  min-width: 0;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -838,7 +859,18 @@ kbd,
 
 .native-dialog-footer,
 .native-sheet-footer {
+  flex-wrap: wrap;
   border-top: 1px solid var(--apple-separator);
+}
+
+/* 长标题可以换行，关闭按钮仍保留完整触控区域。 */
+:is(.native-dialog-header, .native-sheet-header) > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+:is(.native-dialog-header, .native-sheet-header) > .native-icon-button {
+  flex: 0 0 auto;
 }
 
 .native-dialog-header strong,
@@ -859,7 +891,9 @@ kbd,
 
 .native-dialog-body,
 .native-sheet-body {
+  min-width: 0;
   min-height: 0;
+  flex: 1 1 auto;
   overflow: auto;
   padding: var(--apple-space-3-5);
 }
@@ -929,6 +963,7 @@ kbd,
 @media (pointer: coarse) {
   .native-button,
   .native-icon-button,
+  .native-search-clear,
   .native-checkbox,
   .native-segmented-option,
   .native-select-field label,
@@ -937,8 +972,19 @@ kbd,
     min-height: var(--apple-touch-height);
   }
 
-  .native-icon-button {
+  .native-icon-button,
+  .native-search-clear {
     width: var(--apple-touch-height);
+    flex-shrink: 0;
+  }
+
+  .native-icon-button::before {
+    inset: 0;
+  }
+
+  .native-checkbox,
+  .native-switch-control {
+    min-width: var(--apple-touch-height);
   }
 }
 

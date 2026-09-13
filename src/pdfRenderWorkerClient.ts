@@ -50,8 +50,10 @@ function scheduleWorkerTermination() {
 
 function pdfWorker() {
   if (worker) return worker
-  worker = new Worker(new URL('./pdfRenderWorker.ts', import.meta.url), { type: 'module' })
-  worker.addEventListener('message', (event: MessageEvent<PdfRenderWorkerResponse>) => {
+  const currentWorker = new Worker(new URL('./pdfRenderWorker.ts', import.meta.url), { type: 'module' })
+  worker = currentWorker
+  currentWorker.addEventListener('message', (event: MessageEvent<PdfRenderWorkerResponse>) => {
+    if (worker !== currentWorker) return
     const response = event.data
     const request = pending.get(response.requestId)
     if (!request) return
@@ -66,8 +68,14 @@ function pdfWorker() {
     else request.resolve(response.pages)
     scheduleWorkerTermination()
   })
-  worker.addEventListener('error', () => clearWorker(new Error('PDF 渲染 Worker 异常退出')))
-  return worker
+  // 终止不能撤回已排队的事件，旧实例不得清理恢复后创建的新 Worker。
+  currentWorker.addEventListener('error', () => {
+    if (worker === currentWorker) clearWorker(new Error('PDF 渲染 Worker 异常退出'))
+  })
+  currentWorker.addEventListener('messageerror', () => {
+    if (worker === currentWorker) clearWorker(new Error('PDF 渲染 Worker 响应无法读取'))
+  })
+  return currentWorker
 }
 
 function callWorker<Result>(
@@ -80,11 +88,9 @@ function callWorker<Result>(
   return new Promise<Result>((resolve, reject) => {
     const currentRequestId = requestId
     const timer = window.setTimeout(() => {
-      const current = pending.get(currentRequestId)
-      if (!current) return
-      pending.delete(currentRequestId)
-      current.reject(new Error('PDF 渲染 Worker 请求超时'))
-      scheduleWorkerTermination()
+      if (!pending.has(currentRequestId)) return
+      // 超时后 Worker 可能仍阻塞在 PDF 解析；注册源会阻止空闲回收，必须主动终止。
+      clearWorker(new Error('PDF 渲染 Worker 请求超时'))
     }, PDF_WORKER_REQUEST_TIMEOUT_MS)
     pending.set(currentRequestId, {
       onProgress,

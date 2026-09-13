@@ -292,6 +292,60 @@ test('imports and queues a 391 MB PDF through range reads', async ({ page, brows
   }
 })
 
+for (const viewport of [
+  { width: 320, height: 568 },
+  { width: 412, height: 839 },
+  { width: 667, height: 375 },
+]) {
+  test(`mobile PDF viewport ${viewport.width}x${viewport.height} keeps the canvas and tools reachable`, async ({ page }, testInfo) => {
+    test.skip(!testInfo.project.use.isMobile, 'touch PDF workspace regression')
+    await page.setViewportSize(viewport)
+    await mockApp(page)
+    await page.addInitScript(() => window.localStorage.setItem('random-token-studio-workspace-module', 'materials'))
+    await page.goto('/')
+    await page.locator('[data-import-tasks-trigger]').click()
+    await page.locator('.import-tasks-sheet').getByRole('button', { name: /导入文档|新建导入/ }).click()
+    const dialog = page.getByRole('dialog', { name: /文档导入拆分/ })
+    const chooser = page.waitForEvent('filechooser')
+    await dialog.getByRole('button', { name: /选择文档/ }).first().click()
+    await (await chooser).setFiles([
+      { name: 'layout-main.pdf', mimeType: 'application/pdf', buffer: tinyPdfBuffer('Layout main', 2) },
+      { name: 'layout-reference.pdf', mimeType: 'application/pdf', buffer: tinyPdfBuffer('Layout reference') },
+    ])
+
+    // 真实点击正文里的延迟页码，能发现工具栏和页脚挤空正文后截获点击的问题。
+    await dialog.getByRole('button', { name: '加载并选择第 2 页', exact: true }).click()
+    await expect(dialog.getByRole('button', { name: '选择第 2 页', exact: true })).toBeVisible()
+    await dialog.getByRole('button', { name: '全屏编辑', exact: true }).click()
+    const fullscreen = dialog.locator('.pdf-fullscreen-dialog')
+    await expect(fullscreen).toBeVisible()
+    const layout = await fullscreen.evaluate((root) => {
+      const crop = root.querySelector<HTMLElement>('.pdf-crop-stage')!
+      const tools = root.querySelector<HTMLElement>('.pdf-slice-actions')!
+      return {
+        cropRatio: crop.getBoundingClientRect().height / root.getBoundingClientRect().height,
+        toolHeight: tools.clientHeight,
+        tallestControl: Math.max(...Array.from(tools.querySelectorAll('button, input'), (control) => control.getBoundingClientRect().height)),
+      }
+    })
+    expect(layout.cropRatio).toBeGreaterThan(0.4)
+    expect(layout.toolHeight).toBeGreaterThanOrEqual(layout.tallestControl)
+
+    const frame = fullscreen.locator('.pdf-source-pane.active .pdf-crop-frame')
+    const initialWidth = (await frame.boundingBox())!.width
+    // 适宽曾被收缩后的缩放预设覆盖；检查真实缩放结果，不能只判断按钮存在。
+    await fullscreen.getByRole('button', { name: '适宽', exact: true }).click()
+    await expect.poll(async () => (await frame.boundingBox())!.width).toBeGreaterThan(initialWidth * 2)
+    await expectImageHasVisibleInk(frame.locator('img'))
+    await frame.click({ trial: true })
+    await fullscreen.getByRole('button', { name: '全部PDF来源', exact: true }).click({ trial: true })
+    await page.screenshot({ path: testInfo.outputPath('pdf-fullscreen.png'), animations: 'disabled' })
+    await fullscreen.getByRole('button', { name: '退出全屏', exact: true }).click()
+    await expect(fullscreen).toBeHidden()
+    await expect(dialog.locator('.document-import-preview')).toBeVisible()
+  })
+}
+
 test('can collect crops from two selected PDFs into one previewable multi-image material', async ({ page }) => {
   await mockApp(page)
   await page.addInitScript(() => {

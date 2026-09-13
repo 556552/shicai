@@ -33,18 +33,32 @@ public enum BackendClientError: LocalizedError {
 private actor ResourceRequestGate {
     private let limit: Int
     private var activeCount = 0
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var waiters: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
 
     init(limit: Int) {
         self.limit = max(1, limit)
     }
 
-    func acquire() async {
+    func acquire() async throws {
+        try Task.checkCancellation()
         if activeCount < limit {
             activeCount += 1
             return
         }
-        await withCheckedContinuation { waiters.append($0) }
+        let id = UUID()
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                waiters.append((id, continuation))
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id) }
+        }
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        guard let index = waiters.firstIndex(where: { $0.id == id }) else { return }
+        // 中文注释：取消排队请求无需等待在途下载，且不释放仍由其他请求持有的名额。
+        waiters.remove(at: index).continuation.resume(throwing: CancellationError())
     }
 
     func release() {
@@ -52,7 +66,7 @@ private actor ResourceRequestGate {
             activeCount = max(0, activeCount - 1)
         } else {
             // 中文注释：直接把当前名额交给队首等待者，保持稳定上限与先进先出顺序。
-            waiters.removeFirst().resume()
+            waiters.removeFirst().continuation.resume()
         }
     }
 }
@@ -115,11 +129,12 @@ public actor BackendClient {
             do {
                 return try await request(command, payload: payload, endpoint: endpoint)
             } catch {
+                try Task.checkCancellation()
                 if let clientError = error as? BackendClientError,
-                   case .rejected(let status, _, _) = clientError,
-                   status == 401 {
+                   !Self.isTransient(clientError) {
                     throw clientError
                 }
+                if error is CancellationError || (error as? URLError)?.code == .cancelled { throw error }
                 latestError = error
                 if attempt < attempts {
                     try await Task.sleep(nanoseconds: UInt64(attempt) * 350_000_000)
@@ -127,6 +142,12 @@ public actor BackendClient {
             }
         }
         throw latestError ?? BackendClientError.invalidResponse
+    }
+
+    private static func isTransient(_ error: BackendClientError) -> Bool {
+        guard case .rejected(let status, _, _) = error else { return false }
+        // 中文注释：认证由外层单独刷新；参数、权限与冲突错误重复发送同一请求不会恢复。
+        return [408, 429, 500, 502, 503, 504].contains(status)
     }
 
     public func health() async throws {
@@ -141,9 +162,11 @@ public actor BackendClient {
     }
 
     public func resourceData(path: String) async throws -> Data {
-        await resourceRequestGate.acquire()
+        let revision = configurationRevision
+        try await resourceRequestGate.acquire()
         do {
             try Task.checkCancellation()
+            guard configurationRevision == revision else { throw CancellationError() }
             let data = try await withAuthenticationRefresh { endpoint in
                 try await self.resourceData(path: path, endpoint: endpoint)
             }

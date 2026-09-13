@@ -151,11 +151,17 @@ export function WorkspaceTopbar({
   const moreTrigger = (
     <NativeButton
       className="native-icon-action"
+      // 窄屏检查器入口位于更多菜单，关闭后应回到可见的更多按钮。
+      ref={mobile ? inspectorTriggerRef : undefined}
       data-topbar-primary-action
       title={mobile ? '更多操作' : '更多'}
       aria-label={mobile ? '更多操作' : '更多'}
       aria-expanded={moreOpen}
-      onClick={() => setMoreOpen((open) => !open)}
+      onClick={(event) => {
+        // 与底栏更多一致，触摸 Safari 也能在关闭弹层后回到入口。
+        event.currentTarget.focus({ preventScroll: true })
+        setMoreOpen((open) => !open)
+      }}
     >
       <MoreHorizontal size={18} />
     </NativeButton>
@@ -251,7 +257,7 @@ export function WorkspaceTopbar({
             className="native-icon-action"
             data-topbar-primary-action
             data-mobile-secondary-action
-            ref={inspectorTriggerRef}
+            ref={mobile ? undefined : inspectorTriggerRef}
             title="打开或关闭检查器（⌘⌥I）"
             aria-label={inspectorVisible ? '关闭检查器' : '打开检查器'}
             aria-expanded={inspectorVisible}

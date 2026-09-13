@@ -529,7 +529,7 @@ async function readScreenshotMotionReport(page: Page, firstScreenshot: Buffer, s
 }
 
 test('fullscreen dynamic background renders nonblank WebGL canvas and material profile', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name.startsWith('webkit-mobile'), 'touch devices use the separately verified static background fallback')
+  test.skip(testInfo.project.use.isMobile, 'touch devices use the separately verified static background fallback')
   await page.setViewportSize({ width: 1280, height: 800 })
   await openFullscreenResult(page)
 
@@ -653,7 +653,7 @@ test('fullscreen keeps the selected background until switch background is clicke
   await page.keyboard.press('Escape')
   await expect(page.locator('.system-settings-overlay')).toBeHidden()
 
-  if (testInfo.project.name.startsWith('webkit-mobile')) {
+  if (testInfo.project.use.isMobile) {
     await page.locator('.mobile-nav').getByRole('button', { name: '生成', exact: true }).click()
   } else {
     await page.locator('[data-workspace-module="generator"]').click()
