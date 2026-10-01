@@ -1404,3 +1404,57 @@ test('mobile reading responds to native selection changes and saves notes beside
   await expect(dialog.locator('.reading-annotation-row')).toHaveCount(2)
   await expect(dialog.locator('.reading-annotation-row').first()).toContainText('移动阅读批注')
 })
+
+test('mobile focus reading keeps long selections and the final text inside the viewport', async ({ page, hasTouch }) => {
+  test.skip(!hasTouch, '手机选区与退出操作需要触控布局。')
+  await mockApp(page)
+  const state = { status: 'unread', progress: 0, positionOffset: 0, positionLabel: '', summary: '', reviewQuestions: [], insightsHash: null, lastReadAt: null, completedAt: null, updatedAt: null }
+  await page.route('**/api/get_reading_workspace', (route) => route.fulfill({
+    json: { itemId: 1, textLength: SECTIONED_DETAIL.length, insightsStale: false, state, annotations: [] },
+  }))
+  await page.route('**/api/load_material_relations', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/save_reading_progress', (route) => route.fulfill({ json: { state } }))
+
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 667, height: 375 }]) {
+    await page.setViewportSize(viewport)
+    await page.goto('/')
+    await openFixtureLibrary(page)
+    await page.locator('.material-display-button').first().tap()
+    const dialog = page.locator('.material-detail-dialog')
+    await dialog.getByRole('radio', { name: '阅读', exact: true }).tap()
+    const reader = dialog.locator('.reading-document')
+    await expect(reader).toBeVisible()
+    await dialog.getByTitle('只留正文，其余界面退场').tap()
+    // 长选区预览会占用多行，验证原生 selectionchange 后正文仍有可阅读高度。
+    await reader.evaluate((element) => {
+      const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT).nextNode()!
+      const range = document.createRange()
+      range.setStart(text, 0)
+      range.setEnd(text, 200)
+      const selection = window.getSelection()!
+      selection.removeAllRanges()
+      selection.addRange(range)
+      document.dispatchEvent(new Event('selectionchange'))
+    })
+    await expect(dialog.getByRole('toolbar', { name: '选中文本操作' })).toBeVisible()
+    await expect.poll(() => reader.evaluate((element) => {
+      const rect = element.getBoundingClientRect()
+      return { readable: rect.height >= 120, inside: rect.top >= 0 && rect.bottom <= innerHeight + 1 && rect.left >= 0 && rect.right <= innerWidth + 1 }
+    }), { message: `${viewport.width}×${viewport.height} 专注正文应完整留在视口内` }).toEqual({ readable: true, inside: true })
+    // 不能仅检查容器尺寸：滚动到末尾后，最后一行也必须出现在正文可视区。
+    await reader.evaluate((element) => { element.scrollTop = element.scrollHeight })
+    await expect.poll(() => reader.evaluate((element) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      let last = walker.nextNode()!
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) last = node
+      const range = document.createRange()
+      range.setStart(last, last.textContent!.length - 1)
+      range.setEnd(last, last.textContent!.length)
+      const text = range.getBoundingClientRect()
+      const reader = element.getBoundingClientRect()
+      return element.scrollTop > 0 && text.top >= reader.top - 1 && text.bottom <= reader.bottom + 1 && text.bottom <= innerHeight + 1
+    })).toBe(true)
+    await dialog.getByTitle('退出专注阅读（Esc）').tap()
+    await expect(dialog.locator('.zen-focus-mode')).toHaveCount(0)
+  }
+})

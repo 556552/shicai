@@ -1,0 +1,410 @@
+[
+  {
+    "name": "webkit",
+    "stage": "initial",
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "width": 843.984375,
+      "height": 390,
+      "top": 0,
+      "right": 843.984375,
+      "bottom": 390,
+      "left": 0
+    },
+    "scrollTop": 0,
+    "scrollHeight": 431,
+    "clientHeight": 390,
+    "overflow": "hidden auto",
+    "body": {
+      "x": 0,
+      "y": 190,
+      "width": 843.984375,
+      "height": 175.5,
+      "top": 190,
+      "right": 843.984375,
+      "bottom": 365.5,
+      "left": 0
+    },
+    "footer": {
+      "x": 0,
+      "y": 365.5,
+      "width": 843.984375,
+      "height": 65,
+      "top": 365.5,
+      "right": 843.984375,
+      "bottom": 430.5,
+      "left": 0
+    },
+    "buttons": [
+      {
+        "text": "取消",
+        "bbox": {
+          "x": 293.328125,
+          "y": 374.5,
+          "width": 128.65625,
+          "height": 44,
+          "top": 374.5,
+          "right": 421.984375,
+          "bottom": 418.5,
+          "left": 293.328125
+        },
+        "hit": false,
+        "disabled": false
+      },
+      {
+        "text": "删除选中",
+        "bbox": {
+          "x": 429.984375,
+          "y": 374.5,
+          "width": 128.671875,
+          "height": 44,
+          "top": 374.5,
+          "right": 558.65625,
+          "bottom": 418.5,
+          "left": 429.984375
+        },
+        "hit": false,
+        "disabled": true
+      },
+      {
+        "text": "加入待保存",
+        "bbox": {
+          "x": 566.65625,
+          "y": 374.5,
+          "width": 128.65625,
+          "height": 44,
+          "top": 374.5,
+          "right": 695.3125,
+          "bottom": 418.5,
+          "left": 566.65625
+        },
+        "hit": false,
+        "disabled": true
+      },
+      {
+        "text": "直接保存",
+        "bbox": {
+          "x": 703.3125,
+          "y": 374.5,
+          "width": 128.671875,
+          "height": 44,
+          "top": 374.5,
+          "right": 831.984375,
+          "bottom": 418.5,
+          "left": 703.3125
+        },
+        "hit": false,
+        "disabled": true
+      }
+    ]
+  },
+  {
+    "name": "webkit",
+    "stage": "scrolled",
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "width": 843.984375,
+      "height": 390,
+      "top": 0,
+      "right": 843.984375,
+      "bottom": 390,
+      "left": 0
+    },
+    "scrollTop": 41,
+    "scrollHeight": 431,
+    "clientHeight": 390,
+    "overflow": "hidden auto",
+    "body": {
+      "x": 0,
+      "y": 149,
+      "width": 843.984375,
+      "height": 175.5,
+      "top": 149,
+      "right": 843.984375,
+      "bottom": 324.5,
+      "left": 0
+    },
+    "footer": {
+      "x": 0,
+      "y": 324.5,
+      "width": 843.984375,
+      "height": 65,
+      "top": 324.5,
+      "right": 843.984375,
+      "bottom": 389.5,
+      "left": 0
+    },
+    "buttons": [
+      {
+        "text": "取消",
+        "bbox": {
+          "x": 293.328125,
+          "y": 333.5,
+          "width": 128.65625,
+          "height": 44,
+          "top": 333.5,
+          "right": 421.984375,
+          "bottom": 377.5,
+          "left": 293.328125
+        },
+        "hit": true,
+        "disabled": false
+      },
+      {
+        "text": "删除选中",
+        "bbox": {
+          "x": 429.984375,
+          "y": 333.5,
+          "width": 128.671875,
+          "height": 44,
+          "top": 333.5,
+          "right": 558.65625,
+          "bottom": 377.5,
+          "left": 429.984375
+        },
+        "hit": true,
+        "disabled": true
+      },
+      {
+        "text": "加入待保存",
+        "bbox": {
+          "x": 566.65625,
+          "y": 333.5,
+          "width": 128.65625,
+          "height": 44,
+          "top": 333.5,
+          "right": 695.3125,
+          "bottom": 377.5,
+          "left": 566.65625
+        },
+        "hit": true,
+        "disabled": true
+      },
+      {
+        "text": "直接保存",
+        "bbox": {
+          "x": 703.3125,
+          "y": 333.5,
+          "width": 128.671875,
+          "height": 44,
+          "top": 333.5,
+          "right": 831.984375,
+          "bottom": 377.5,
+          "left": 703.3125
+        },
+        "hit": true,
+        "disabled": true
+      }
+    ]
+  },
+  {
+    "name": "webkit",
+    "cancelClicked": true
+  },
+  {
+    "name": "chromium",
+    "stage": "initial",
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "width": 844,
+      "height": 390,
+      "top": 0,
+      "right": 844,
+      "bottom": 390,
+      "left": 0
+    },
+    "scrollTop": 0,
+    "scrollHeight": 431,
+    "clientHeight": 390,
+    "overflow": "hidden auto",
+    "body": {
+      "x": 0,
+      "y": 190,
+      "width": 844,
+      "height": 175.5,
+      "top": 190,
+      "right": 844,
+      "bottom": 365.5,
+      "left": 0
+    },
+    "footer": {
+      "x": 0,
+      "y": 365.5,
+      "width": 844,
+      "height": 65,
+      "top": 365.5,
+      "right": 844,
+      "bottom": 430.5,
+      "left": 0
+    },
+    "buttons": [
+      {
+        "text": "取消",
+        "bbox": {
+          "x": 293.328125,
+          "y": 374.5,
+          "width": 128.65625,
+          "height": 44,
+          "top": 374.5,
+          "right": 421.984375,
+          "bottom": 418.5,
+          "left": 293.328125
+        },
+        "hit": false,
+        "disabled": false
+      },
+      {
+        "text": "删除选中",
+        "bbox": {
+          "x": 429.984375,
+          "y": 374.5,
+          "width": 128.671875,
+          "height": 44,
+          "top": 374.5,
+          "right": 558.65625,
+          "bottom": 418.5,
+          "left": 429.984375
+        },
+        "hit": false,
+        "disabled": true
+      },
+      {
+        "text": "加入待保存",
+        "bbox": {
+          "x": 566.65625,
+          "y": 374.5,
+          "width": 128.671875,
+          "height": 44,
+          "top": 374.5,
+          "right": 695.328125,
+          "bottom": 418.5,
+          "left": 566.65625
+        },
+        "hit": false,
+        "disabled": true
+      },
+      {
+        "text": "直接保存",
+        "bbox": {
+          "x": 703.328125,
+          "y": 374.5,
+          "width": 128.671875,
+          "height": 44,
+          "top": 374.5,
+          "right": 832,
+          "bottom": 418.5,
+          "left": 703.328125
+        },
+        "hit": false,
+        "disabled": true
+      }
+    ]
+  },
+  {
+    "name": "chromium",
+    "stage": "scrolled",
+    "panel": {
+      "x": 0,
+      "y": 0,
+      "width": 844,
+      "height": 390,
+      "top": 0,
+      "right": 844,
+      "bottom": 390,
+      "left": 0
+    },
+    "scrollTop": 41,
+    "scrollHeight": 431,
+    "clientHeight": 390,
+    "overflow": "hidden auto",
+    "body": {
+      "x": 0,
+      "y": 149,
+      "width": 844,
+      "height": 175.5,
+      "top": 149,
+      "right": 844,
+      "bottom": 324.5,
+      "left": 0
+    },
+    "footer": {
+      "x": 0,
+      "y": 324.5,
+      "width": 844,
+      "height": 65,
+      "top": 324.5,
+      "right": 844,
+      "bottom": 389.5,
+      "left": 0
+    },
+    "buttons": [
+      {
+        "text": "取消",
+        "bbox": {
+          "x": 293.328125,
+          "y": 333.5,
+          "width": 128.65625,
+          "height": 44,
+          "top": 333.5,
+          "right": 421.984375,
+          "bottom": 377.5,
+          "left": 293.328125
+        },
+        "hit": true,
+        "disabled": false
+      },
+      {
+        "text": "删除选中",
+        "bbox": {
+          "x": 429.984375,
+          "y": 333.5,
+          "width": 128.671875,
+          "height": 44,
+          "top": 333.5,
+          "right": 558.65625,
+          "bottom": 377.5,
+          "left": 429.984375
+        },
+        "hit": true,
+        "disabled": true
+      },
+      {
+        "text": "加入待保存",
+        "bbox": {
+          "x": 566.65625,
+          "y": 333.5,
+          "width": 128.671875,
+          "height": 44,
+          "top": 333.5,
+          "right": 695.328125,
+          "bottom": 377.5,
+          "left": 566.65625
+        },
+        "hit": true,
+        "disabled": true
+      },
+      {
+        "text": "直接保存",
+        "bbox": {
+          "x": 703.328125,
+          "y": 333.5,
+          "width": 128.671875,
+          "height": 44,
+          "top": 333.5,
+          "right": 832,
+          "bottom": 377.5,
+          "left": 703.328125
+        },
+        "hit": true,
+        "disabled": true
+      }
+    ]
+  },
+  {
+    "name": "chromium",
+    "cancelClicked": true
+  }
+]

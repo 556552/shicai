@@ -1,0 +1,34 @@
+[
+  {
+    "label": "生成设置层级",
+    "style": "--segment-thumb-x: 0px; --segment-thumb-width: 0px;",
+    "thumbTransform": "none",
+    "thumbWidth": 0,
+    "activeWidth": 0,
+    "scaleWithPxSupported": false
+  },
+  {
+    "label": "结果密度",
+    "style": "--segment-thumb-x: 0px; --segment-thumb-width: 0px;",
+    "thumbTransform": "none",
+    "thumbWidth": 0,
+    "activeWidth": 0,
+    "scaleWithPxSupported": false
+  },
+  {
+    "label": "设置层级",
+    "style": "--segment-thumb-x: 4px; --segment-thumb-width: 89px;",
+    "thumbTransform": "none",
+    "thumbWidth": 1,
+    "activeWidth": 89.046875,
+    "scaleWithPxSupported": false
+  },
+  {
+    "label": "主题模式",
+    "style": "--segment-thumb-x: 209px; --segment-thumb-width: 85px;",
+    "thumbTransform": "none",
+    "thumbWidth": 1,
+    "activeWidth": 85.40625,
+    "scaleWithPxSupported": false
+  }
+]

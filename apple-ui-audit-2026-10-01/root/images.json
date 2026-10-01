@@ -1,0 +1,210 @@
+[
+  {
+    "theme": "light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "naturalWidth": 1600,
+    "naturalHeight": 1000,
+    "rect": {
+      "x": 115.203125,
+      "y": 27,
+      "width": 1209.59375,
+      "height": 756,
+      "top": 27,
+      "right": 1324.796875,
+      "bottom": 783,
+      "left": 115.203125
+    },
+    "filter": "none",
+    "buttons": [
+      {
+        "label": "显示工具栏",
+        "color": "rgb(245, 245, 247)",
+        "background": "rgba(92, 78, 60, 0.09)",
+        "rect": {
+          "x": 1269.421875,
+          "y": 16,
+          "width": 112.578125,
+          "height": 34,
+          "top": 16,
+          "right": 1382,
+          "bottom": 50,
+          "left": 1269.421875
+        }
+      },
+      {
+        "label": "关闭图片预览",
+        "color": "rgb(245, 245, 247)",
+        "background": "rgba(255, 255, 255, 0.14)",
+        "rect": {
+          "x": 1390,
+          "y": 16,
+          "width": 34,
+          "height": 34,
+          "top": 16,
+          "right": 1424,
+          "bottom": 50,
+          "left": 1390
+        }
+      }
+    ]
+  },
+  {
+    "theme": "light",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "naturalWidth": 1600,
+    "naturalHeight": 1000,
+    "rect": {
+      "x": 14,
+      "y": 14,
+      "width": 362,
+      "height": 226.25,
+      "top": 14,
+      "right": 376,
+      "bottom": 240.25,
+      "left": 14
+    },
+    "filter": "none",
+    "buttons": [
+      {
+        "label": "显示工具栏",
+        "color": "rgb(245, 245, 247)",
+        "background": "rgba(92, 78, 60, 0.09)",
+        "rect": {
+          "x": 209.421875,
+          "y": 16,
+          "width": 112.578125,
+          "height": 44,
+          "top": 16,
+          "right": 322,
+          "bottom": 60,
+          "left": 209.421875
+        }
+      },
+      {
+        "label": "关闭图片预览",
+        "color": "rgb(245, 245, 247)",
+        "background": "rgba(255, 255, 255, 0.14)",
+        "rect": {
+          "x": 330,
+          "y": 16,
+          "width": 44,
+          "height": 44,
+          "top": 16,
+          "right": 374,
+          "bottom": 60,
+          "left": 330
+        }
+      }
+    ]
+  },
+  {
+    "theme": "dark",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "naturalWidth": 1600,
+    "naturalHeight": 1000,
+    "rect": {
+      "x": 115.203125,
+      "y": 27,
+      "width": 1209.59375,
+      "height": 756,
+      "top": 27,
+      "right": 1324.796875,
+      "bottom": 783,
+      "left": 115.203125
+    },
+    "filter": "none",
+    "buttons": [
+      {
+        "label": "显示工具栏",
+        "color": "rgb(245, 245, 247)",
+        "background": "rgba(240, 232, 220, 0.1)",
+        "rect": {
+          "x": 1269.421875,
+          "y": 16,
+          "width": 112.578125,
+          "height": 34,
+          "top": 16,
+          "right": 1382,
+          "bottom": 50,
+          "left": 1269.421875
+        }
+      },
+      {
+        "label": "关闭图片预览",
+        "color": "rgb(245, 245, 247)",
+        "background": "rgba(255, 255, 255, 0.14)",
+        "rect": {
+          "x": 1390,
+          "y": 16,
+          "width": 34,
+          "height": 34,
+          "top": 16,
+          "right": 1424,
+          "bottom": 50,
+          "left": 1390
+        }
+      }
+    ]
+  },
+  {
+    "theme": "dark",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "naturalWidth": 1600,
+    "naturalHeight": 1000,
+    "rect": {
+      "x": 14,
+      "y": 14,
+      "width": 362,
+      "height": 226.25,
+      "top": 14,
+      "right": 376,
+      "bottom": 240.25,
+      "left": 14
+    },
+    "filter": "none",
+    "buttons": [
+      {
+        "label": "显示工具栏",
+        "color": "rgb(245, 245, 247)",
+        "background": "rgba(240, 232, 220, 0.1)",
+        "rect": {
+          "x": 209.421875,
+          "y": 16,
+          "width": 112.578125,
+          "height": 44,
+          "top": 16,
+          "right": 322,
+          "bottom": 60,
+          "left": 209.421875
+        }
+      },
+      {
+        "label": "关闭图片预览",
+        "color": "rgb(245, 245, 247)",
+        "background": "rgba(255, 255, 255, 0.14)",
+        "rect": {
+          "x": 330,
+          "y": 16,
+          "width": 44,
+          "height": 44,
+          "top": 16,
+          "right": 374,
+          "bottom": 60,
+          "left": 330
+        }
+      }
+    ]
+  }
+]

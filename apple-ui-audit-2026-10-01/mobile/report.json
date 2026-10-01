@@ -1,0 +1,3903 @@
+[
+  {
+    "name": "small-light-generator",
+    "viewport": {
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "scroll": 320
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-menu",
+        "text": "逐行逗号空格制表符表格模板",
+        "w": 268,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "small-light-more",
+    "viewport": {
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "scroll": 320
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "native-sheet-overlay mobile-more-sheet-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      }
+    ],
+    "tinyControls": []
+  },
+  {
+    "name": "small-light-materials",
+    "viewport": {
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "scroll": 320
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "material-category-button active",
+        "text": "全部素材库3",
+        "w": 141.5,
+        "h": 34
+      },
+      {
+        "cl": "material-category-button",
+        "text": "未分类3",
+        "w": 141.5,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "small-light-library",
+    "viewport": {
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "scroll": 320
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      },
+      {
+        "cl": "material-library-dialog-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "list-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "material-category-button active",
+        "text": "全部素材库3",
+        "w": 141.5,
+        "h": 34
+      },
+      {
+        "cl": "material-category-button",
+        "text": "未分类3",
+        "w": 141.5,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "small-light-add",
+    "viewport": {
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "scroll": 320
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      },
+      {
+        "cl": "material-library-dialog-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "list-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "material-category-button active",
+        "text": "全部素材库3",
+        "w": 141.5,
+        "h": 34
+      },
+      {
+        "cl": "material-category-button",
+        "text": "未分类3",
+        "w": 141.5,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "small-light-complex",
+    "viewport": {
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "scroll": 320
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      },
+      {
+        "cl": "material-library-dialog-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "list-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "material-category-button active",
+        "text": "全部素材库3",
+        "w": 141.5,
+        "h": 34
+      },
+      {
+        "cl": "material-category-button",
+        "text": "未分类3",
+        "w": 141.5,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "small-light-history",
+    "viewport": {
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "scroll": 320
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      },
+      {
+        "cl": "history-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-menu filter-select",
+        "text": "全部来源当前素材库混合素材库默认素材库高频考点核心方法",
+        "w": 113,
+        "h": 34
+      },
+      {
+        "cl": "native-menu filter-select",
+        "text": "最新优先最早优先数量最多内容最长",
+        "w": 97,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "small-light-memory",
+    "viewport": {
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "scroll": 320
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      }
+    ],
+    "tinyControls": []
+  },
+  {
+    "name": "small-light-import-tasks",
+    "viewport": {
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "scroll": 320
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "native-sheet-overlay import-tasks-sheet-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "import-task-panel-head",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-menu filter-select import-cleanup-select",
+        "text": "已结束失败任务全部非活动",
+        "w": 166,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "批量清理任务",
+        "w": 44,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "刷新任务",
+        "w": 44,
+        "h": 34
+      },
+      {
+        "cl": "native-menu filter-select import-priority-select",
+        "text": "普通高紧急",
+        "w": 218.578125,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "small-light-import",
+    "viewport": {
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "scroll": 320
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "document-import-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "document-import-toolbar",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "document-import-footer",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-menu",
+        "text": "全部已选未选文本图片重复需检查",
+        "w": 143.5,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "small-light-pdf",
+    "viewport": {
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "scroll": 320
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "document-import-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "document-import-toolbar",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-menu",
+        "text": "全部已选未选文本图片重复需检查",
+        "w": 143.5,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "small-light-pdf-fullscreen",
+    "viewport": {
+      "w": 320,
+      "h": 568,
+      "dpr": 2,
+      "scroll": 320
+    },
+    "smallText": [],
+    "outside": [
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "整页入当前",
+        "left": 309.609375,
+        "right": 401.609375
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-icon",
+        "text": "",
+        "left": 320.109375,
+        "right": 337.109375
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 320.109375,
+        "right": 337.109375
+      },
+      {
+        "tag": "path",
+        "cl": "svg",
+        "text": "",
+        "left": 322.234375,
+        "right": 334.984375
+      },
+      {
+        "tag": "path",
+        "cl": "svg",
+        "text": "",
+        "left": 324.359375,
+        "right": 334.984375
+      },
+      {
+        "tag": "circle",
+        "cl": "svg",
+        "text": "",
+        "left": 325.0677185058594,
+        "right": 327.9010314941406
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "整页入当前",
+        "left": 345.109375,
+        "right": 391.109375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "渲染页码",
+        "left": 236,
+        "right": 329.6875
+      },
+      {
+        "tag": "DIV",
+        "cl": "pdf-zoom-controls",
+        "text": "20%1%5%10%14%20%30%40%50%适宽",
+        "left": 335.6875,
+        "right": 639.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-icon-action compact",
+        "text": "",
+        "left": 335.6875,
+        "right": 379.6875
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 350.1875,
+        "right": 365.1875
+      },
+      {
+        "tag": "circle",
+        "cl": "svg",
+        "text": "",
+        "left": 352.0625,
+        "right": 362.0625
+      },
+      {
+        "tag": "line",
+        "cl": "svg",
+        "text": "",
+        "left": 360.59375,
+        "right": 363.3125
+      },
+      {
+        "tag": "SPAN",
+        "cl": "",
+        "text": "20%",
+        "left": 383.6875,
+        "right": 431.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-icon-action compact",
+        "text": "",
+        "left": 435.6875,
+        "right": 479.6875
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 450.1875,
+        "right": 465.1875
+      },
+      {
+        "tag": "circle",
+        "cl": "svg",
+        "text": "",
+        "left": 452.0625,
+        "right": 462.0625
+      },
+      {
+        "tag": "line",
+        "cl": "svg",
+        "text": "",
+        "left": 460.59375,
+        "right": 463.3125
+      },
+      {
+        "tag": "DIV",
+        "cl": "pdf-zoom-presets",
+        "text": "1%5%10%14%20%30%40%50%",
+        "left": 483.6875,
+        "right": 863.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "1%",
+        "left": 483.6875,
+        "right": 527.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "5%",
+        "left": 531.6875,
+        "right": 575.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "10%",
+        "left": 579.6875,
+        "right": 623.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "14%",
+        "left": 627.6875,
+        "right": 671.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact active",
+        "text": "20%",
+        "left": 675.6875,
+        "right": 719.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "30%",
+        "left": 723.6875,
+        "right": 767.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "40%",
+        "left": 771.6875,
+        "right": 815.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "50%",
+        "left": 819.6875,
+        "right": 863.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "适宽",
+        "left": 867.6875,
+        "right": 959.6875
+      },
+      {
+        "tag": "DIV",
+        "cl": "button-row",
+        "text": "预览当前素材已渲染页入当前页码入当前新建下一条素材",
+        "left": 14,
+        "right": 451.4375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "页码入当前",
+        "left": 254.1875,
+        "right": 349.875
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "页码入当前",
+        "left": 286.6875,
+        "right": 341.375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "新建下一条素材",
+        "left": 357.875,
+        "right": 451.4375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "全部来源",
+        "left": 282.25,
+        "right": 368
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "全部来源",
+        "left": 315.75,
+        "right": 359.5
+      },
+      {
+        "tag": "LABEL",
+        "cl": "",
+        "text": "切片高度",
+        "left": 372,
+        "right": 478
+      },
+      {
+        "tag": "SPAN",
+        "cl": "",
+        "text": "切片高度",
+        "left": 372,
+        "right": 415.75
+      },
+      {
+        "tag": "INPUT",
+        "cl": "native-text-field",
+        "text": "",
+        "left": 421.75,
+        "right": 478
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "切当前页",
+        "left": 482,
+        "right": 567.75
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-icon",
+        "text": "",
+        "left": 490.5,
+        "right": 507.5
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 490.5,
+        "right": 507.5
+      }
+    ],
+    "blurs": [
+      {
+        "cl": "document-import-overlay pdf-fullscreen-open",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "pdf-slice-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": []
+  },
+  {
+    "name": "phone-dark-generator",
+    "viewport": {
+      "w": 390,
+      "h": 844,
+      "dpr": 3,
+      "scroll": 390
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      },
+      {
+        "cl": "result-header",
+        "filter": "none",
+        "backdrop": "blur(12px) saturate(1.25)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "quote-widget-body quote-click-target",
+        "text": "查看完整语录",
+        "w": 312,
+        "h": 41.390625
+      },
+      {
+        "cl": "native-menu",
+        "text": "逐行逗号空格制表符表格模板",
+        "w": 338,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "phone-dark-more",
+    "viewport": {
+      "w": 390,
+      "h": 844,
+      "dpr": 3,
+      "scroll": 390
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "native-sheet-overlay mobile-more-sheet-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      }
+    ],
+    "tinyControls": []
+  },
+  {
+    "name": "phone-dark-materials",
+    "viewport": {
+      "w": 390,
+      "h": 844,
+      "dpr": 3,
+      "scroll": 390
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "quote-widget-body quote-click-target",
+        "text": "查看完整语录",
+        "w": 312,
+        "h": 41.390625
+      },
+      {
+        "cl": "material-category-button active",
+        "text": "全部素材库3",
+        "w": 176.5,
+        "h": 34
+      },
+      {
+        "cl": "material-category-button",
+        "text": "未分类3",
+        "w": 176.5,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "phone-dark-library",
+    "viewport": {
+      "w": 390,
+      "h": 844,
+      "dpr": 3,
+      "scroll": 390
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      },
+      {
+        "cl": "material-library-dialog-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "list-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "quote-widget-body quote-click-target",
+        "text": "查看完整语录",
+        "w": 312,
+        "h": 41.390625
+      },
+      {
+        "cl": "material-category-button active",
+        "text": "全部素材库3",
+        "w": 176.5,
+        "h": 34
+      },
+      {
+        "cl": "material-category-button",
+        "text": "未分类3",
+        "w": 176.5,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "phone-dark-add",
+    "viewport": {
+      "w": 390,
+      "h": 844,
+      "dpr": 3,
+      "scroll": 390
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      },
+      {
+        "cl": "material-library-dialog-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "list-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "quote-widget-body quote-click-target",
+        "text": "查看完整语录",
+        "w": 312,
+        "h": 41.390625
+      },
+      {
+        "cl": "material-category-button active",
+        "text": "全部素材库3",
+        "w": 176.5,
+        "h": 34
+      },
+      {
+        "cl": "material-category-button",
+        "text": "未分类3",
+        "w": 176.5,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "phone-dark-complex",
+    "viewport": {
+      "w": 390,
+      "h": 844,
+      "dpr": 3,
+      "scroll": 390
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      },
+      {
+        "cl": "material-library-dialog-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "list-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "quote-widget-body quote-click-target",
+        "text": "查看完整语录",
+        "w": 312,
+        "h": 41.390625
+      },
+      {
+        "cl": "material-category-button active",
+        "text": "全部素材库3",
+        "w": 176.5,
+        "h": 34
+      },
+      {
+        "cl": "material-category-button",
+        "text": "未分类3",
+        "w": 176.5,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "phone-dark-history",
+    "viewport": {
+      "w": 390,
+      "h": 844,
+      "dpr": 3,
+      "scroll": 390
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      },
+      {
+        "cl": "history-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "quote-widget-body quote-click-target",
+        "text": "查看完整语录",
+        "w": 312,
+        "h": 41.390625
+      },
+      {
+        "cl": "native-menu filter-select",
+        "text": "全部来源当前素材库混合素材库默认素材库高频考点核心方法",
+        "w": 112.65625,
+        "h": 34
+      },
+      {
+        "cl": "native-menu filter-select",
+        "text": "最新优先最早优先数量最多内容最长",
+        "w": 96.65625,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "phone-dark-memory",
+    "viewport": {
+      "w": 390,
+      "h": 844,
+      "dpr": 3,
+      "scroll": 390
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "quote-widget-body quote-click-target",
+        "text": "查看完整语录",
+        "w": 312,
+        "h": 41.390625
+      }
+    ]
+  },
+  {
+    "name": "phone-dark-import-tasks",
+    "viewport": {
+      "w": 390,
+      "h": 844,
+      "dpr": 3,
+      "scroll": 390
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "native-sheet-overlay import-tasks-sheet-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "import-task-panel-head",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-menu filter-select import-cleanup-select",
+        "text": "已结束失败任务全部非活动",
+        "w": 236,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "批量清理任务",
+        "w": 44,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "刷新任务",
+        "w": 44,
+        "h": 34
+      },
+      {
+        "cl": "native-menu filter-select import-priority-select",
+        "text": "普通高紧急",
+        "w": 218.578125,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "phone-dark-import",
+    "viewport": {
+      "w": 390,
+      "h": 844,
+      "dpr": 3,
+      "scroll": 390
+    },
+    "smallText": [],
+    "outside": [
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "10%",
+        "left": 358,
+        "right": 450
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "14%",
+        "left": 454,
+        "right": 546
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact active",
+        "text": "20%",
+        "left": 550,
+        "right": 642
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "30%",
+        "left": 646,
+        "right": 738
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "40%",
+        "left": 742,
+        "right": 834
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "50%",
+        "left": 838,
+        "right": 930
+      }
+    ],
+    "blurs": [
+      {
+        "cl": "document-import-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "document-import-toolbar",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "document-import-footer",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-menu",
+        "text": "全部已选未选文本图片重复需检查",
+        "w": 178.5,
+        "h": 34
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "1%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "5%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "10%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "14%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact active",
+        "text": "20%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "30%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "40%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "50%",
+        "w": 92,
+        "h": 28
+      }
+    ]
+  },
+  {
+    "name": "phone-dark-pdf",
+    "viewport": {
+      "w": 390,
+      "h": 844,
+      "dpr": 3,
+      "scroll": 390
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "document-import-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "document-import-toolbar",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "document-import-footer",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-menu",
+        "text": "全部已选未选文本图片重复需检查",
+        "w": 178.5,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "phone-dark-pdf-fullscreen",
+    "viewport": {
+      "w": 390,
+      "h": 844,
+      "dpr": 3,
+      "scroll": 390
+    },
+    "smallText": [],
+    "outside": [
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "整页入当前",
+        "left": 336.203125,
+        "right": 428.203125
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "整页入当前",
+        "left": 371.53125,
+        "right": 417.875
+      },
+      {
+        "tag": "DIV",
+        "cl": "pdf-zoom-controls",
+        "text": "20%1%5%10%14%20%30%40%50%适宽",
+        "left": 335.34375,
+        "right": 709.34375
+      },
+      {
+        "tag": "SPAN",
+        "cl": "",
+        "text": "20%",
+        "left": 383.34375,
+        "right": 431.34375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-icon-action compact",
+        "text": "",
+        "left": 435.34375,
+        "right": 479.34375
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 449.84375,
+        "right": 464.84375
+      },
+      {
+        "tag": "circle",
+        "cl": "svg",
+        "text": "",
+        "left": 451.71875,
+        "right": 461.71875
+      },
+      {
+        "tag": "line",
+        "cl": "svg",
+        "text": "",
+        "left": 460.25,
+        "right": 462.96875
+      },
+      {
+        "tag": "DIV",
+        "cl": "pdf-zoom-presets",
+        "text": "1%5%10%14%20%30%40%50%",
+        "left": 483.34375,
+        "right": 863.34375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "1%",
+        "left": 483.34375,
+        "right": 527.34375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "5%",
+        "left": 531.34375,
+        "right": 575.34375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "10%",
+        "left": 579.34375,
+        "right": 623.34375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "14%",
+        "left": 627.34375,
+        "right": 671.34375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact active",
+        "text": "20%",
+        "left": 675.34375,
+        "right": 719.34375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "30%",
+        "left": 723.34375,
+        "right": 767.34375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "40%",
+        "left": 771.34375,
+        "right": 815.34375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "50%",
+        "left": 819.34375,
+        "right": 863.34375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "适宽",
+        "left": 867.34375,
+        "right": 959.34375
+      },
+      {
+        "tag": "DIV",
+        "cl": "button-row",
+        "text": "预览当前素材已渲染页入当前页码入当前新建下一条素材",
+        "left": 14,
+        "right": 450.0625
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "新建下一条素材",
+        "left": 356.84375,
+        "right": 450.0625
+      },
+      {
+        "tag": "LABEL",
+        "cl": "",
+        "text": "切片高度",
+        "left": 370.625,
+        "right": 476.625
+      },
+      {
+        "tag": "SPAN",
+        "cl": "",
+        "text": "切片高度",
+        "left": 370.625,
+        "right": 414.375
+      },
+      {
+        "tag": "INPUT",
+        "cl": "native-text-field",
+        "text": "",
+        "left": 420.375,
+        "right": 476.625
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "切当前页",
+        "left": 480.625,
+        "right": 566.03125
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-icon",
+        "text": "",
+        "left": 488.953125,
+        "right": 505.953125
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 488.953125,
+        "right": 505.953125
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "切当前页",
+        "left": 513.953125,
+        "right": 557.703125
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "切已渲染页",
+        "left": 570.03125,
+        "right": 666.375
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-icon",
+        "text": "",
+        "left": 578.359375,
+        "right": 595.359375
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 578.359375,
+        "right": 595.359375
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "切已渲染页",
+        "left": 603.359375,
+        "right": 658.046875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "智能当前页",
+        "left": 670.375,
+        "right": 766.71875
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-icon",
+        "text": "",
+        "left": 678.703125,
+        "right": 695.703125
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 678.703125,
+        "right": 695.703125
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "智能当前页",
+        "left": 703.703125,
+        "right": 758.390625
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "智能已渲染页",
+        "left": 770.71875,
+        "right": 878
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-icon",
+        "text": "",
+        "left": 779.046875,
+        "right": 796.046875
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 779.046875,
+        "right": 796.046875
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "智能已渲染页",
+        "left": 804.046875,
+        "right": 869.671875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "当前PDF全部页",
+        "left": 882,
+        "right": 1000.421875
+      }
+    ],
+    "blurs": [
+      {
+        "cl": "document-import-overlay pdf-fullscreen-open",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "pdf-slice-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": []
+  },
+  {
+    "name": "landscape-light-generator",
+    "viewport": {
+      "w": 667,
+      "h": 375,
+      "dpr": 2,
+      "scroll": 667
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-menu",
+        "text": "逐行逗号空格制表符表格模板",
+        "w": 301.5,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "landscape-light-more",
+    "viewport": {
+      "w": 667,
+      "h": 375,
+      "dpr": 2,
+      "scroll": 667
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "native-sheet-overlay mobile-more-sheet-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      }
+    ],
+    "tinyControls": []
+  },
+  {
+    "name": "landscape-light-materials",
+    "viewport": {
+      "w": 667,
+      "h": 375,
+      "dpr": 2,
+      "scroll": 667
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "material-category-button active",
+        "text": "全部素材库3",
+        "w": 315,
+        "h": 34
+      },
+      {
+        "cl": "material-category-button",
+        "text": "未分类3",
+        "w": 315,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "landscape-light-library",
+    "viewport": {
+      "w": 667,
+      "h": 375,
+      "dpr": 2,
+      "scroll": 667
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      },
+      {
+        "cl": "material-library-dialog-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "list-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "material-category-button active",
+        "text": "全部素材库3",
+        "w": 315,
+        "h": 34
+      },
+      {
+        "cl": "material-category-button",
+        "text": "未分类3",
+        "w": 315,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "landscape-light-add",
+    "viewport": {
+      "w": 667,
+      "h": 375,
+      "dpr": 2,
+      "scroll": 667
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      },
+      {
+        "cl": "material-library-dialog-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "list-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "material-category-button active",
+        "text": "全部素材库3",
+        "w": 315,
+        "h": 34
+      },
+      {
+        "cl": "material-category-button",
+        "text": "未分类3",
+        "w": 315,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "landscape-light-complex",
+    "viewport": {
+      "w": 667,
+      "h": 375,
+      "dpr": 2,
+      "scroll": 667
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      },
+      {
+        "cl": "material-library-dialog-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "list-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "material-category-button active",
+        "text": "全部素材库3",
+        "w": 315,
+        "h": 34
+      },
+      {
+        "cl": "material-category-button",
+        "text": "未分类3",
+        "w": 315,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "landscape-light-history",
+    "viewport": {
+      "w": 667,
+      "h": 375,
+      "dpr": 2,
+      "scroll": 667
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      },
+      {
+        "cl": "history-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-menu filter-select",
+        "text": "全部来源当前素材库混合素材库默认素材库高频考点核心方法",
+        "w": 113,
+        "h": 34
+      },
+      {
+        "cl": "native-menu filter-select",
+        "text": "最新优先最早优先数量最多内容最长",
+        "w": 97,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "landscape-light-memory",
+    "viewport": {
+      "w": 667,
+      "h": 375,
+      "dpr": 2,
+      "scroll": 667
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "mobile-nav mobile-tab-bar",
+        "filter": "none",
+        "backdrop": "blur(26px) saturate(1.7)"
+      }
+    ],
+    "tinyControls": []
+  },
+  {
+    "name": "landscape-light-import-tasks",
+    "viewport": {
+      "w": 667,
+      "h": 375,
+      "dpr": 2,
+      "scroll": 667
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "native-sheet-overlay import-tasks-sheet-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "import-task-panel-head",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-menu filter-select import-cleanup-select",
+        "text": "已结束失败任务全部非活动",
+        "w": 513,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "批量清理任务",
+        "w": 44,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "刷新任务",
+        "w": 44,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "landscape-light-import",
+    "viewport": {
+      "w": 667,
+      "h": 375,
+      "dpr": 2,
+      "scroll": 667
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "document-import-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "document-import-toolbar",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": []
+  },
+  {
+    "name": "landscape-light-pdf",
+    "viewport": {
+      "w": 667,
+      "h": 375,
+      "dpr": 2,
+      "scroll": 667
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "document-import-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "document-import-toolbar",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": []
+  },
+  {
+    "name": "landscape-light-pdf-fullscreen",
+    "viewport": {
+      "w": 667,
+      "h": 375,
+      "dpr": 2,
+      "scroll": 667
+    },
+    "smallText": [],
+    "outside": [
+      {
+        "tag": "DIV",
+        "cl": "pdf-zoom-presets",
+        "text": "1%5%10%14%20%30%40%50%",
+        "left": 483.6875,
+        "right": 863.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "14%",
+        "left": 627.6875,
+        "right": 671.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact active",
+        "text": "20%",
+        "left": 675.6875,
+        "right": 719.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "30%",
+        "left": 723.6875,
+        "right": 767.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "40%",
+        "left": 771.6875,
+        "right": 815.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "50%",
+        "left": 819.6875,
+        "right": 863.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "适宽",
+        "left": 867.6875,
+        "right": 959.6875
+      },
+      {
+        "tag": "DIV",
+        "cl": "button-row",
+        "text": "预览当前素材已渲染页入当前页码入当前新建下一条素材",
+        "left": 347.5,
+        "right": 784.9375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "页码入当前",
+        "left": 587.6875,
+        "right": 683.375
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "页码入当前",
+        "left": 620.1875,
+        "right": 674.875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "新建下一条素材",
+        "left": 691.375,
+        "right": 784.9375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "切已渲染页",
+        "left": 571.75,
+        "right": 668.4375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "智能当前页",
+        "left": 672.4375,
+        "right": 769.125
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-icon",
+        "text": "",
+        "left": 680.9375,
+        "right": 697.9375
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 680.9375,
+        "right": 697.9375
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "智能当前页",
+        "left": 705.9375,
+        "right": 760.625
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "智能已渲染页",
+        "left": 773.125,
+        "right": 880.75
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-icon",
+        "text": "",
+        "left": 781.625,
+        "right": 798.625
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 781.625,
+        "right": 798.625
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "智能已渲染页",
+        "left": 806.625,
+        "right": 872.25
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "当前PDF全部页",
+        "left": 884.75,
+        "right": 1003.515625
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-icon",
+        "text": "",
+        "left": 893.25,
+        "right": 910.25
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 893.25,
+        "right": 910.25
+      },
+      {
+        "tag": "path",
+        "cl": "svg",
+        "text": "",
+        "left": 895.375,
+        "right": 908.125
+      },
+      {
+        "tag": "path",
+        "cl": "svg",
+        "text": "",
+        "left": 897.5,
+        "right": 908.125
+      },
+      {
+        "tag": "circle",
+        "cl": "svg",
+        "text": "",
+        "left": 898.2083129882812,
+        "right": 901.0416870117188
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "当前PDF全部页",
+        "left": 918.25,
+        "right": 995.015625
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "全部PDF来源",
+        "left": 1007.515625,
+        "right": 1115.359375
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-icon",
+        "text": "",
+        "left": 1016.015625,
+        "right": 1033.015625
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 1016.015625,
+        "right": 1033.015625
+      },
+      {
+        "tag": "path",
+        "cl": "svg",
+        "text": "",
+        "left": 1018.140625,
+        "right": 1030.890625
+      },
+      {
+        "tag": "path",
+        "cl": "svg",
+        "text": "",
+        "left": 1020.265625,
+        "right": 1030.890625
+      },
+      {
+        "tag": "circle",
+        "cl": "svg",
+        "text": "",
+        "left": 1020.9739379882812,
+        "right": 1023.8073120117188
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "全部PDF来源",
+        "left": 1041.015625,
+        "right": 1106.859375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "合并选中",
+        "left": 1119.359375,
+        "right": 1205.109375
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-icon",
+        "text": "",
+        "left": 1127.859375,
+        "right": 1144.859375
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 1127.859375,
+        "right": 1144.859375
+      },
+      {
+        "tag": "path",
+        "cl": "svg",
+        "text": "",
+        "left": 1129.984375,
+        "right": 1142.734375
+      },
+      {
+        "tag": "path",
+        "cl": "svg",
+        "text": "",
+        "left": 1132.109375,
+        "right": 1142.734375
+      },
+      {
+        "tag": "circle",
+        "cl": "svg",
+        "text": "",
+        "left": 1132.8177490234375,
+        "right": 1135.6510009765625
+      }
+    ],
+    "blurs": [
+      {
+        "cl": "document-import-overlay pdf-fullscreen-open",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "pdf-slice-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": []
+  },
+  {
+    "name": "ipad-dark-generator",
+    "viewport": {
+      "w": 820,
+      "h": 1180,
+      "dpr": 2,
+      "scroll": 820
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "result-header",
+        "filter": "none",
+        "backdrop": "blur(12px) saturate(1.25)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "quote-widget-body quote-click-target",
+        "text": "查看完整语录",
+        "w": 646,
+        "h": 41.390625
+      },
+      {
+        "cl": "native-input native-search-input",
+        "text": "全局搜索",
+        "w": 224,
+        "h": 34
+      },
+      {
+        "cl": "native-menu global-search-mode-control",
+        "text": "检索模式",
+        "w": 209,
+        "h": 34
+      },
+      {
+        "cl": "module-nav-more-toggle",
+        "text": "展开更多工作区",
+        "w": 259,
+        "h": 26
+      },
+      {
+        "cl": "native-text-field",
+        "text": "生成数量",
+        "w": 238,
+        "h": 34
+      },
+      {
+        "cl": "native-menu",
+        "text": "逐行逗号空格制表符表格模板",
+        "w": 238,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "ipad-dark-materials",
+    "viewport": {
+      "w": 820,
+      "h": 1180,
+      "dpr": 2,
+      "scroll": 820
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "quote-widget-body quote-click-target",
+        "text": "查看完整语录",
+        "w": 646,
+        "h": 41.390625
+      },
+      {
+        "cl": "native-input native-search-input",
+        "text": "全局搜索",
+        "w": 224,
+        "h": 34
+      },
+      {
+        "cl": "native-menu global-search-mode-control",
+        "text": "检索模式",
+        "w": 209,
+        "h": 34
+      },
+      {
+        "cl": "module-nav-more-toggle",
+        "text": "展开更多工作区",
+        "w": 259,
+        "h": 26
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "新建大类",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "material-category-button active",
+        "text": "全部素材库3",
+        "w": 247,
+        "h": 34
+      },
+      {
+        "cl": "material-category-button",
+        "text": "未分类3",
+        "w": 247,
+        "h": 34
+      },
+      {
+        "cl": "material-library-card-main",
+        "text": "默认素材库当前0 可用 / 6 条素材 · 未分类",
+        "w": 220,
+        "h": 38.4375
+      },
+      {
+        "cl": "material-library-card-main",
+        "text": "高频考点0 可用 / 6 条素材 · 未分类",
+        "w": 220,
+        "h": 38.4375
+      },
+      {
+        "cl": "material-library-card-main",
+        "text": "核心方法0 可用 / 6 条素材 · 未分类",
+        "w": 220,
+        "h": 38.4375
+      }
+    ]
+  },
+  {
+    "name": "ipad-dark-library",
+    "viewport": {
+      "w": 820,
+      "h": 1180,
+      "dpr": 2,
+      "scroll": 820
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "material-library-dialog-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "list-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-icon-action",
+        "text": "关闭素材库内容",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-input native-search-input",
+        "text": "",
+        "w": 578.640625,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "ipad-dark-add",
+    "viewport": {
+      "w": 820,
+      "h": 1180,
+      "dpr": 2,
+      "scroll": 820
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "material-library-dialog-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "list-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-icon-action",
+        "text": "关闭素材库内容",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-input native-search-input",
+        "text": "",
+        "w": 578.640625,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "ipad-dark-complex",
+    "viewport": {
+      "w": 820,
+      "h": 1180,
+      "dpr": 2,
+      "scroll": 820
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "material-library-dialog-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "list-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-icon-action",
+        "text": "关闭素材库内容",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-text-field",
+        "text": "",
+        "w": 758,
+        "h": 34
+      },
+      {
+        "cl": "native-text-field",
+        "text": "",
+        "w": 148.390625,
+        "h": 34
+      },
+      {
+        "cl": "native-input native-search-input",
+        "text": "",
+        "w": 578.640625,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "更多素材操作",
+        "w": 34,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "ipad-dark-history",
+    "viewport": {
+      "w": 820,
+      "h": 1180,
+      "dpr": 2,
+      "scroll": 820
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      },
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "6 条素材",
+        "font": "10px"
+      },
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "工作区",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "history-tools",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "quote-widget-body quote-click-target",
+        "text": "查看完整语录",
+        "w": 646,
+        "h": 41.390625
+      },
+      {
+        "cl": "native-input native-search-input",
+        "text": "全局搜索",
+        "w": 224,
+        "h": 34
+      },
+      {
+        "cl": "native-menu global-search-mode-control",
+        "text": "检索模式",
+        "w": 209,
+        "h": 34
+      },
+      {
+        "cl": "recent-open-row",
+        "text": "最近打开：默认素材库",
+        "w": 259,
+        "h": 42.6875
+      },
+      {
+        "cl": "recent-open-row",
+        "text": "最近打开：素材库",
+        "w": 259,
+        "h": 42.6875
+      },
+      {
+        "cl": "module-nav-more-toggle",
+        "text": "展开更多工作区",
+        "w": 259,
+        "h": 26
+      },
+      {
+        "cl": "native-icon-action danger",
+        "text": "清理历史",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-input native-search-input",
+        "text": "",
+        "w": 232.15625,
+        "h": 34
+      },
+      {
+        "cl": "native-menu filter-select",
+        "text": "全部来源当前素材库混合素材库默认素材库高频考点核心方法",
+        "w": 112,
+        "h": 34
+      },
+      {
+        "cl": "native-input filter-select",
+        "text": "按日期筛选",
+        "w": 113,
+        "h": 34
+      },
+      {
+        "cl": "native-menu filter-select",
+        "text": "最新优先最早优先数量最多内容最长",
+        "w": 112,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action primary",
+        "text": "取消收藏",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-icon-action",
+        "text": "查看详情",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-icon-action",
+        "text": "更多历史操作",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-icon-action",
+        "text": "收藏历史",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-icon-action",
+        "text": "查看详情",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-icon-action",
+        "text": "更多历史操作",
+        "w": 34,
+        "h": 44
+      }
+    ]
+  },
+  {
+    "name": "ipad-dark-memory",
+    "viewport": {
+      "w": 820,
+      "h": 1180,
+      "dpr": 2,
+      "scroll": 820
+    },
+    "smallText": [
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "默认语录库",
+        "font": "10px"
+      },
+      {
+        "tag": "EM",
+        "cl": "",
+        "text": "今日语录",
+        "font": "10px"
+      },
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "工作区",
+        "font": "10px"
+      },
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "6 条素材",
+        "font": "10px"
+      },
+      {
+        "tag": "SMALL",
+        "cl": "",
+        "text": "工作区",
+        "font": "10px"
+      }
+    ],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "topbar-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "quote-widget-body quote-click-target",
+        "text": "查看完整语录",
+        "w": 646,
+        "h": 41.390625
+      },
+      {
+        "cl": "native-input native-search-input",
+        "text": "全局搜索",
+        "w": 224,
+        "h": 34
+      },
+      {
+        "cl": "native-menu global-search-mode-control",
+        "text": "检索模式",
+        "w": 209,
+        "h": 34
+      },
+      {
+        "cl": "recent-open-row",
+        "text": "最近打开：历史",
+        "w": 259,
+        "h": 42.6875
+      },
+      {
+        "cl": "recent-open-row",
+        "text": "最近打开：默认素材库",
+        "w": 259,
+        "h": 42.6875
+      },
+      {
+        "cl": "recent-open-row",
+        "text": "最近打开：素材库",
+        "w": 259,
+        "h": 42.6875
+      },
+      {
+        "cl": "module-nav-more-toggle",
+        "text": "展开更多工作区",
+        "w": 259,
+        "h": 26
+      },
+      {
+        "cl": "native-icon-action",
+        "text": "刷新",
+        "w": 34,
+        "h": 44
+      }
+    ]
+  },
+  {
+    "name": "ipad-dark-import-tasks",
+    "viewport": {
+      "w": 820,
+      "h": 1180,
+      "dpr": 2,
+      "scroll": 820
+    },
+    "smallText": [],
+    "outside": [],
+    "blurs": [
+      {
+        "cl": "native-sheet-overlay import-tasks-sheet-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "import-task-panel-head",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-input native-search-input",
+        "text": "",
+        "w": 359.234375,
+        "h": 34
+      },
+      {
+        "cl": "native-menu filter-select import-cleanup-select",
+        "text": "已结束失败任务全部非活动",
+        "w": 112,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "批量清理任务",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "刷新任务",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-menu filter-select import-priority-select",
+        "text": "普通高紧急",
+        "w": 112,
+        "h": 34
+      }
+    ]
+  },
+  {
+    "name": "ipad-dark-import",
+    "viewport": {
+      "w": 820,
+      "h": 1180,
+      "dpr": 2,
+      "scroll": 820
+    },
+    "smallText": [],
+    "outside": [
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "50%",
+        "left": 818,
+        "right": 910
+      }
+    ],
+    "blurs": [
+      {
+        "cl": "document-import-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "document-import-toolbar",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "document-import-footer",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-icon-action",
+        "text": "关闭",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-input document-url-field",
+        "text": "网页地址",
+        "w": 220,
+        "h": 34
+      },
+      {
+        "cl": "native-input native-search-input",
+        "text": "搜索导入预览",
+        "w": 358.5,
+        "h": 34
+      },
+      {
+        "cl": "native-menu",
+        "text": "全部已选未选文本图片重复需检查",
+        "w": 393.5,
+        "h": 34
+      },
+      {
+        "cl": "native-text-field",
+        "text": "",
+        "w": 393.5,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action",
+        "text": "一键打乱",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-icon-action",
+        "text": "刷新重排",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-text-field",
+        "text": "",
+        "w": 333.203125,
+        "h": 34
+      },
+      {
+        "cl": "native-text-field",
+        "text": "",
+        "w": 333.21875,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "缩小 PDF",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "放大 PDF",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "1%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "5%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "10%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "14%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact active",
+        "text": "20%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "30%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "40%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "50%",
+        "w": 92,
+        "h": 28
+      }
+    ]
+  },
+  {
+    "name": "ipad-dark-pdf",
+    "viewport": {
+      "w": 820,
+      "h": 1180,
+      "dpr": 2,
+      "scroll": 820
+    },
+    "smallText": [],
+    "outside": [
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "50%",
+        "left": 818,
+        "right": 910
+      }
+    ],
+    "blurs": [
+      {
+        "cl": "document-import-overlay",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "document-import-toolbar",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      },
+      {
+        "cl": "document-import-footer",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-icon-action",
+        "text": "关闭",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-input document-url-field",
+        "text": "网页地址",
+        "w": 220,
+        "h": 34
+      },
+      {
+        "cl": "native-input native-search-input",
+        "text": "搜索导入预览",
+        "w": 358.5,
+        "h": 34
+      },
+      {
+        "cl": "native-menu",
+        "text": "全部已选未选文本图片重复需检查",
+        "w": 393.5,
+        "h": 34
+      },
+      {
+        "cl": "native-text-field",
+        "text": "",
+        "w": 393.5,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action",
+        "text": "一键打乱",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-icon-action",
+        "text": "刷新重排",
+        "w": 34,
+        "h": 44
+      },
+      {
+        "cl": "native-icon-action compact danger",
+        "text": "移除 PDF 来源",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-text-field",
+        "text": "",
+        "w": 333.203125,
+        "h": 34
+      },
+      {
+        "cl": "native-text-field",
+        "text": "",
+        "w": 333.21875,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "缩小 PDF",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "放大 PDF",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "1%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "5%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "10%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "14%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact active",
+        "text": "20%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "30%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "40%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "50%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "加入 mobile-visual.pdf 第 1 页到当前素材",
+        "w": 178.03125,
+        "h": 32
+      }
+    ]
+  },
+  {
+    "name": "ipad-dark-pdf-fullscreen",
+    "viewport": {
+      "w": 820,
+      "h": 1180,
+      "dpr": 2,
+      "scroll": 820
+    },
+    "smallText": [],
+    "outside": [
+      {
+        "tag": "DIV",
+        "cl": "pdf-zoom-controls",
+        "text": "20%1%5%10%14%20%30%40%50%适宽",
+        "left": 335.6875,
+        "right": 1139.6875
+      },
+      {
+        "tag": "DIV",
+        "cl": "pdf-zoom-presets",
+        "text": "1%5%10%14%20%30%40%50%",
+        "left": 463.6875,
+        "right": 1043.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "14%",
+        "left": 751.6875,
+        "right": 843.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact active",
+        "text": "20%",
+        "left": 847.6875,
+        "right": 939.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "30%",
+        "left": 943.6875,
+        "right": 1035.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "40%",
+        "left": 1039.6875,
+        "right": 1131.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button compact",
+        "text": "50%",
+        "left": 1135.6875,
+        "right": 1227.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "适宽",
+        "left": 1047.6875,
+        "right": 1139.6875
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "智能已渲染页",
+        "left": 773.125,
+        "right": 880.75
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "智能已渲染页",
+        "left": 806.625,
+        "right": 872.25
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "当前PDF全部页",
+        "left": 884.75,
+        "right": 1003.515625
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-icon",
+        "text": "",
+        "left": 893.25,
+        "right": 910.25
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 893.25,
+        "right": 910.25
+      },
+      {
+        "tag": "path",
+        "cl": "svg",
+        "text": "",
+        "left": 895.375,
+        "right": 908.125
+      },
+      {
+        "tag": "path",
+        "cl": "svg",
+        "text": "",
+        "left": 897.5,
+        "right": 908.125
+      },
+      {
+        "tag": "circle",
+        "cl": "svg",
+        "text": "",
+        "left": 898.2083129882812,
+        "right": 901.0416870117188
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "当前PDF全部页",
+        "left": 918.25,
+        "right": 995.015625
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "全部PDF来源",
+        "left": 1007.515625,
+        "right": 1115.359375
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-icon",
+        "text": "",
+        "left": 1016.015625,
+        "right": 1033.015625
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 1016.015625,
+        "right": 1033.015625
+      },
+      {
+        "tag": "path",
+        "cl": "svg",
+        "text": "",
+        "left": 1018.140625,
+        "right": 1030.890625
+      },
+      {
+        "tag": "path",
+        "cl": "svg",
+        "text": "",
+        "left": 1020.265625,
+        "right": 1030.890625
+      },
+      {
+        "tag": "circle",
+        "cl": "svg",
+        "text": "",
+        "left": 1020.9739379882812,
+        "right": 1023.8073120117188
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "全部PDF来源",
+        "left": 1041.015625,
+        "right": 1106.859375
+      },
+      {
+        "tag": "BUTTON",
+        "cl": "native-action-button",
+        "text": "合并选中",
+        "left": 1119.359375,
+        "right": 1205.109375
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-icon",
+        "text": "",
+        "left": 1127.859375,
+        "right": 1144.859375
+      },
+      {
+        "tag": "svg",
+        "cl": "svg",
+        "text": "",
+        "left": 1127.859375,
+        "right": 1144.859375
+      },
+      {
+        "tag": "path",
+        "cl": "svg",
+        "text": "",
+        "left": 1129.984375,
+        "right": 1142.734375
+      },
+      {
+        "tag": "path",
+        "cl": "svg",
+        "text": "",
+        "left": 1132.109375,
+        "right": 1142.734375
+      },
+      {
+        "tag": "circle",
+        "cl": "svg",
+        "text": "",
+        "left": 1132.8177490234375,
+        "right": 1135.6510009765625
+      },
+      {
+        "tag": "SPAN",
+        "cl": "native-button-label",
+        "text": "合并选中",
+        "left": 1152.859375,
+        "right": 1196.609375
+      }
+    ],
+    "blurs": [
+      {
+        "cl": "document-import-overlay pdf-fullscreen-open",
+        "filter": "none",
+        "backdrop": "blur(18px) saturate(1.5)"
+      },
+      {
+        "cl": "pdf-slice-actions",
+        "filter": "none",
+        "backdrop": "blur(22px) saturate(1.6)"
+      }
+    ],
+    "tinyControls": [
+      {
+        "cl": "native-action-button active",
+        "text": "退出全屏",
+        "w": 93.6875,
+        "h": 34
+      },
+      {
+        "cl": "native-action-button",
+        "text": "整页加入",
+        "w": 93.6875,
+        "h": 34
+      },
+      {
+        "cl": "native-action-button",
+        "text": "整页入当前",
+        "w": 105.59375,
+        "h": 34
+      },
+      {
+        "cl": "native-button native-button-plain",
+        "text": "mobile-visual.pdf2 页 · 已渲染 1",
+        "w": 172,
+        "h": 26
+      },
+      {
+        "cl": "native-icon-action compact danger",
+        "text": "移除 PDF 来源",
+        "w": 28,
+        "h": 28
+      },
+      {
+        "cl": "native-text-field",
+        "text": "",
+        "w": 71.1875,
+        "h": 34
+      },
+      {
+        "cl": "native-text-field",
+        "text": "",
+        "w": 71.1875,
+        "h": 34
+      },
+      {
+        "cl": "native-action-button",
+        "text": "渲染页码",
+        "w": 93.6875,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "缩小 PDF",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-icon-action compact",
+        "text": "放大 PDF",
+        "w": 34,
+        "h": 34
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "1%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "5%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "10%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "14%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact active",
+        "text": "20%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "30%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "40%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button compact",
+        "text": "50%",
+        "w": 92,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "预览当前素材",
+        "w": 106.625,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "已渲染页入当前",
+        "w": 117.5625,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "页码入当前",
+        "w": 95.6875,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "新建下一条素材",
+        "w": 93.5625,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "加入 mobile-visual.pdf 第 1 页到当前素材",
+        "w": 139.4375,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "创建素材",
+        "w": 85.75,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "追加选中",
+        "w": 85.75,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "多页加入",
+        "w": 85.75,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "全部来源",
+        "w": 85.75,
+        "h": 28
+      },
+      {
+        "cl": "native-text-field",
+        "text": "",
+        "w": 56.25,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "切当前页",
+        "w": 85.75,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "切已渲染页",
+        "w": 96.6875,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "智能当前页",
+        "w": 96.6875,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "智能已渲染页",
+        "w": 107.625,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "当前PDF全部页",
+        "w": 118.765625,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "全部PDF来源",
+        "w": 107.84375,
+        "h": 28
+      },
+      {
+        "cl": "native-action-button",
+        "text": "合并选中",
+        "w": 85.75,
+        "h": 28
+      }
+    ]
+  }
+]

@@ -1,0 +1,218 @@
+[
+  {
+    "viewport": 1440,
+    "header": {
+      "x": 890,
+      "y": 524.65625,
+      "width": 364,
+      "height": 80.25,
+      "top": 524.65625,
+      "right": 1254,
+      "bottom": 604.90625,
+      "left": 890
+    },
+    "copy": {
+      "x": 890,
+      "y": 524.65625,
+      "width": 48.71875,
+      "height": 80.25,
+      "top": 524.65625,
+      "right": 938.71875,
+      "bottom": 604.90625,
+      "left": 890
+    },
+    "actions": {
+      "x": 948.71875,
+      "y": 524.65625,
+      "width": 305.28125,
+      "height": 34,
+      "top": 524.65625,
+      "right": 1254,
+      "bottom": 558.65625,
+      "left": 948.71875
+    },
+    "buttons": [
+      {
+        "text": "刷新服务器状态",
+        "rect": {
+          "x": 878,
+          "y": 524.65625,
+          "width": 34,
+          "height": 34,
+          "top": 524.65625,
+          "right": 912,
+          "bottom": 558.65625,
+          "left": 878
+        },
+        "overlapWithCopy": 748
+      },
+      {
+        "text": "刷新治理",
+        "rect": {
+          "x": 920,
+          "y": 524.65625,
+          "width": 92,
+          "height": 34,
+          "top": 524.65625,
+          "right": 1012,
+          "bottom": 558.65625,
+          "left": 920
+        },
+        "overlapWithCopy": 636.4375
+      },
+      {
+        "text": "数据体检",
+        "rect": {
+          "x": 1020,
+          "y": 524.65625,
+          "width": 92,
+          "height": 34,
+          "top": 524.65625,
+          "right": 1112,
+          "bottom": 558.65625,
+          "left": 1020
+        },
+        "overlapWithCopy": 0
+      },
+      {
+        "text": "导出诊断包",
+        "rect": {
+          "x": 1120,
+          "y": 524.65625,
+          "width": 34,
+          "height": 34,
+          "top": 524.65625,
+          "right": 1154,
+          "bottom": 558.65625,
+          "left": 1120
+        },
+        "overlapWithCopy": 0
+      },
+      {
+        "text": "媒体巡检",
+        "rect": {
+          "x": 1162,
+          "y": 524.65625,
+          "width": 92,
+          "height": 34,
+          "top": 524.65625,
+          "right": 1254,
+          "bottom": 558.65625,
+          "left": 1162
+        },
+        "overlapWithCopy": 0
+      }
+    ],
+    "gridDisplay": "block",
+    "gridColumns": "repeat(2, minmax(0px, 1fr))",
+    "em": "italic"
+  },
+  {
+    "viewport": 1280,
+    "header": {
+      "x": 810,
+      "y": 524.171875,
+      "width": 364,
+      "height": 80.25,
+      "top": 524.171875,
+      "right": 1174,
+      "bottom": 604.421875,
+      "left": 810
+    },
+    "copy": {
+      "x": 810,
+      "y": 524.171875,
+      "width": 48.71875,
+      "height": 80.25,
+      "top": 524.171875,
+      "right": 858.71875,
+      "bottom": 604.421875,
+      "left": 810
+    },
+    "actions": {
+      "x": 868.71875,
+      "y": 524.171875,
+      "width": 305.28125,
+      "height": 34,
+      "top": 524.171875,
+      "right": 1174,
+      "bottom": 558.171875,
+      "left": 868.71875
+    },
+    "buttons": [
+      {
+        "text": "刷新服务器状态",
+        "rect": {
+          "x": 798,
+          "y": 524.171875,
+          "width": 34,
+          "height": 34,
+          "top": 524.171875,
+          "right": 832,
+          "bottom": 558.171875,
+          "left": 798
+        },
+        "overlapWithCopy": 748
+      },
+      {
+        "text": "刷新治理",
+        "rect": {
+          "x": 840,
+          "y": 524.171875,
+          "width": 92,
+          "height": 34,
+          "top": 524.171875,
+          "right": 932,
+          "bottom": 558.171875,
+          "left": 840
+        },
+        "overlapWithCopy": 636.4375
+      },
+      {
+        "text": "数据体检",
+        "rect": {
+          "x": 940,
+          "y": 524.171875,
+          "width": 92,
+          "height": 34,
+          "top": 524.171875,
+          "right": 1032,
+          "bottom": 558.171875,
+          "left": 940
+        },
+        "overlapWithCopy": 0
+      },
+      {
+        "text": "导出诊断包",
+        "rect": {
+          "x": 1040,
+          "y": 524.171875,
+          "width": 34,
+          "height": 34,
+          "top": 524.171875,
+          "right": 1074,
+          "bottom": 558.171875,
+          "left": 1040
+        },
+        "overlapWithCopy": 0
+      },
+      {
+        "text": "媒体巡检",
+        "rect": {
+          "x": 1082,
+          "y": 524.171875,
+          "width": 92,
+          "height": 34,
+          "top": 524.171875,
+          "right": 1174,
+          "bottom": 558.171875,
+          "left": 1082
+        },
+        "overlapWithCopy": 0
+      }
+    ],
+    "gridDisplay": "block",
+    "gridColumns": "repeat(2, minmax(0px, 1fr))",
+    "em": "italic"
+  }
+]

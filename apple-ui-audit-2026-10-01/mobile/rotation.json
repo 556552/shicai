@@ -1,0 +1,1832 @@
+[
+  {
+    "name": "phone-large-reader-preference",
+    "data": {
+      "w": 390,
+      "h": 844,
+      "docWidth": 390,
+      "dialogs": [],
+      "fields": [
+        {
+          "name": "生成数量",
+          "value": "1",
+          "box": {
+            "x": 26,
+            "y": 425.53125,
+            "width": 338,
+            "height": 44,
+            "top": 425.53125,
+            "right": 364,
+            "bottom": 469.53125,
+            "left": 26
+          }
+        },
+        {
+          "name": null,
+          "value": "lines",
+          "box": {
+            "x": 26,
+            "y": 504.78125,
+            "width": 338,
+            "height": 34,
+            "top": 504.78125,
+            "right": 364,
+            "bottom": 538.78125,
+            "left": 26
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 26,
+            "y": 564.78125,
+            "width": 21,
+            "height": 16,
+            "top": 564.78125,
+            "right": 47,
+            "bottom": 580.78125,
+            "left": 26
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 26,
+            "y": 620.78125,
+            "width": 21,
+            "height": 16,
+            "top": 620.78125,
+            "right": 47,
+            "bottom": 636.78125,
+            "left": 26
+          }
+        },
+        {
+          "name": null,
+          "value": "",
+          "box": {
+            "x": 23,
+            "y": 475.65625,
+            "width": 344,
+            "height": 34,
+            "top": 475.65625,
+            "right": 367,
+            "bottom": 509.65625,
+            "left": 23
+          }
+        },
+        {
+          "name": "例如：常用 100 条",
+          "value": "",
+          "box": {
+            "x": 23,
+            "y": 532.90625,
+            "width": 344,
+            "height": 44,
+            "top": 532.90625,
+            "right": 367,
+            "bottom": 576.90625,
+            "left": 23
+          }
+        },
+        {
+          "name": "留空则每次随机",
+          "value": "",
+          "box": {
+            "x": 23,
+            "y": 656.15625,
+            "width": 344,
+            "height": 44,
+            "top": 656.15625,
+            "right": 367,
+            "bottom": 700.15625,
+            "left": 23
+          }
+        },
+        {
+          "name": null,
+          "value": "item",
+          "box": {
+            "x": 23,
+            "y": 723.40625,
+            "width": 344,
+            "height": 34,
+            "top": 723.40625,
+            "right": 367,
+            "bottom": 757.40625,
+            "left": 23
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 23,
+            "y": 771.40625,
+            "width": 21,
+            "height": 16,
+            "top": 771.40625,
+            "right": 44,
+            "bottom": 787.40625,
+            "left": 23
+          }
+        },
+        {
+          "name": null,
+          "value": "itemId",
+          "box": {
+            "x": 23,
+            "y": 801.40625,
+            "width": 344,
+            "height": 34,
+            "top": 801.40625,
+            "right": 367,
+            "bottom": 835.40625,
+            "left": 23
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "phone-large-reader-preference-landscape",
+    "data": {
+      "w": 844,
+      "h": 390,
+      "docWidth": 844,
+      "dialogs": [],
+      "fields": [
+        {
+          "name": "生成数量",
+          "value": "1",
+          "box": {
+            "x": 26,
+            "y": 368.984375,
+            "width": 389.984375,
+            "height": 44,
+            "top": 368.984375,
+            "right": 415.984375,
+            "bottom": 412.984375,
+            "left": 26
+          }
+        },
+        {
+          "name": null,
+          "value": "lines",
+          "box": {
+            "x": 427.984375,
+            "y": 368.984375,
+            "width": 390,
+            "height": 34,
+            "top": 368.984375,
+            "right": 817.984375,
+            "bottom": 402.984375,
+            "left": 427.984375
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "phone-rotated-more",
+    "data": {
+      "w": 844,
+      "h": 390,
+      "docWidth": 844,
+      "dialogs": [
+        {
+          "label": null,
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 843.984375,
+            "height": 390,
+            "top": 0,
+            "right": 843.984375,
+            "bottom": 390,
+            "left": 0
+          }
+        }
+      ],
+      "fields": []
+    }
+  },
+  {
+    "name": "phone-rotated-settings",
+    "data": {
+      "w": 844,
+      "h": 390,
+      "docWidth": 844,
+      "dialogs": [
+        {
+          "label": "系统设置",
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 843.984375,
+            "height": 314,
+            "top": 0,
+            "right": 843.984375,
+            "bottom": 314,
+            "left": 0
+          }
+        }
+      ],
+      "fields": [
+        {
+          "name": "生成数量",
+          "value": "1",
+          "box": {
+            "x": 26,
+            "y": 368.984375,
+            "width": 389.984375,
+            "height": 44,
+            "top": 368.984375,
+            "right": 415.984375,
+            "bottom": 412.984375,
+            "left": 26
+          }
+        },
+        {
+          "name": null,
+          "value": "lines",
+          "box": {
+            "x": 427.984375,
+            "y": 368.984375,
+            "width": 390,
+            "height": 34,
+            "top": 368.984375,
+            "right": 817.984375,
+            "bottom": 402.984375,
+            "left": 427.984375
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "phone-rotated-settings-back",
+    "data": {
+      "w": 390,
+      "h": 844,
+      "docWidth": 390,
+      "dialogs": [
+        {
+          "label": "系统设置",
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 768,
+            "top": 0,
+            "right": 390,
+            "bottom": 768,
+            "left": 0
+          }
+        }
+      ],
+      "fields": [
+        {
+          "name": "生成数量",
+          "value": "1",
+          "box": {
+            "x": 26,
+            "y": 425.53125,
+            "width": 338,
+            "height": 44,
+            "top": 425.53125,
+            "right": 364,
+            "bottom": 469.53125,
+            "left": 26
+          }
+        },
+        {
+          "name": null,
+          "value": "lines",
+          "box": {
+            "x": 26,
+            "y": 504.78125,
+            "width": 338,
+            "height": 34,
+            "top": 504.78125,
+            "right": 364,
+            "bottom": 538.78125,
+            "left": 26
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 26,
+            "y": 564.78125,
+            "width": 21,
+            "height": 16,
+            "top": 564.78125,
+            "right": 47,
+            "bottom": 580.78125,
+            "left": 26
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 26,
+            "y": 620.78125,
+            "width": 21,
+            "height": 16,
+            "top": 620.78125,
+            "right": 47,
+            "bottom": 636.78125,
+            "left": 26
+          }
+        },
+        {
+          "name": "搜索标签",
+          "value": "",
+          "box": {
+            "x": 45,
+            "y": 468.9375,
+            "width": 334,
+            "height": 44,
+            "top": 468.9375,
+            "right": 379,
+            "bottom": 512.9375,
+            "left": 45
+          }
+        },
+        {
+          "name": null,
+          "value": "all",
+          "box": {
+            "x": 46.5,
+            "y": 523.9375,
+            "width": 70.34375,
+            "height": 44,
+            "top": 523.9375,
+            "right": 116.84375,
+            "bottom": 567.9375,
+            "left": 46.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "phone-rotated-complex",
+    "data": {
+      "w": 844,
+      "h": 390,
+      "docWidth": 844,
+      "dialogs": [
+        {
+          "label": "素材库内容",
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 843.984375,
+            "height": 314,
+            "top": 0,
+            "right": 843.984375,
+            "bottom": 314,
+            "left": 0
+          }
+        }
+      ],
+      "fields": [
+        {
+          "name": "素材标题，可不填",
+          "value": "横竖屏切换中仍应保留的复杂素材标题",
+          "box": {
+            "x": 12,
+            "y": 211.625,
+            "width": 819.984375,
+            "height": 44,
+            "top": 211.625,
+            "right": 831.984375,
+            "bottom": 255.625,
+            "left": 12
+          }
+        },
+        {
+          "name": "输入任意格式、多行文本；这里的内容可以作为一条完整素材",
+          "value": "横竖屏切换之后，素材的标题、正文、光标内容和可滚动编辑区域应保留。横竖屏切换之后，素材的标题、正文、光标内容和可滚动编辑区域应保留。横竖屏切换之后，素材的标题、正文、光标内容和可滚动编辑区域应保留。横",
+          "box": {
+            "x": 12,
+            "y": 288.875,
+            "width": 819.984375,
+            "height": 64.1875,
+            "top": 288.875,
+            "right": 831.984375,
+            "bottom": 353.0625,
+            "left": 12
+          }
+        },
+        {
+          "name": "分隔符",
+          "value": "---",
+          "box": {
+            "x": 12,
+            "y": 369.015625,
+            "width": 819.984375,
+            "height": 44,
+            "top": 369.015625,
+            "right": 831.984375,
+            "bottom": 413.015625,
+            "left": 12
+          }
+        },
+        {
+          "name": "搜索素材",
+          "value": "",
+          "box": {
+            "x": 46.5,
+            "y": 327.015625,
+            "width": 784.984375,
+            "height": 44,
+            "top": 327.015625,
+            "right": 831.484375,
+            "bottom": 371.015625,
+            "left": 46.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "phone-rotated-complex-back",
+    "data": {
+      "w": 390,
+      "h": 844,
+      "docWidth": 390,
+      "dialogs": [
+        {
+          "label": "素材库内容",
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 390,
+            "height": 768,
+            "top": 0,
+            "right": 390,
+            "bottom": 768,
+            "left": 0
+          }
+        }
+      ],
+      "fields": [
+        {
+          "name": "素材标题，可不填",
+          "value": "横竖屏切换中仍应保留的复杂素材标题",
+          "box": {
+            "x": 12,
+            "y": 209.90625,
+            "width": 366,
+            "height": 44,
+            "top": 209.90625,
+            "right": 378,
+            "bottom": 253.90625,
+            "left": 12
+          }
+        },
+        {
+          "name": "输入任意格式、多行文本；这里的内容可以作为一条完整素材",
+          "value": "横竖屏切换之后，素材的标题、正文、光标内容和可滚动编辑区域应保留。横竖屏切换之后，素材的标题、正文、光标内容和可滚动编辑区域应保留。横竖屏切换之后，素材的标题、正文、光标内容和可滚动编辑区域应保留。横",
+          "box": {
+            "x": 12,
+            "y": 287.15625,
+            "width": 366,
+            "height": 64.1875,
+            "top": 287.15625,
+            "right": 378,
+            "bottom": 351.34375,
+            "left": 12
+          }
+        },
+        {
+          "name": "分隔符",
+          "value": "---",
+          "box": {
+            "x": 12,
+            "y": 367.296875,
+            "width": 366,
+            "height": 44,
+            "top": 367.296875,
+            "right": 378,
+            "bottom": 411.296875,
+            "left": 12
+          }
+        },
+        {
+          "name": null,
+          "value": "",
+          "box": {
+            "x": 24,
+            "y": 715.625,
+            "width": 1,
+            "height": 1,
+            "top": 715.625,
+            "right": 25,
+            "bottom": 716.625,
+            "left": 24
+          }
+        },
+        {
+          "name": "搜索素材",
+          "value": "",
+          "box": {
+            "x": 46.5,
+            "y": 534.140625,
+            "width": 331,
+            "height": 44,
+            "top": 534.140625,
+            "right": 377.5,
+            "bottom": 578.140625,
+            "left": 46.5
+          }
+        },
+        {
+          "name": "选择素材",
+          "value": "on",
+          "box": {
+            "x": 21,
+            "y": 682.640625,
+            "width": 21,
+            "height": 16,
+            "top": 682.640625,
+            "right": 42,
+            "bottom": 698.640625,
+            "left": 21
+          }
+        },
+        {
+          "name": "是否参与随机",
+          "value": "on",
+          "box": {
+            "x": 75,
+            "y": 668.640625,
+            "width": 44,
+            "height": 44,
+            "top": 668.640625,
+            "right": 119,
+            "bottom": 712.640625,
+            "left": 75
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "phone",
+    "allActionsReachable": true
+  },
+  {
+    "name": "ipad-large-reader-preference",
+    "data": {
+      "w": 820,
+      "h": 1180,
+      "docWidth": 820,
+      "dialogs": [],
+      "fields": [
+        {
+          "name": "搜索素材、历史、标签",
+          "value": "",
+          "box": {
+            "x": 35,
+            "y": 132.15625,
+            "width": 224,
+            "height": 34,
+            "top": 132.15625,
+            "right": 259,
+            "bottom": 166.15625,
+            "left": 35
+          }
+        },
+        {
+          "name": "检索模式",
+          "value": "auto",
+          "box": {
+            "x": 0.5,
+            "y": 179.65625,
+            "width": 209,
+            "height": 34,
+            "top": 179.65625,
+            "right": 209.5,
+            "bottom": 213.65625,
+            "left": 0.5
+          }
+        },
+        {
+          "name": "生成数量",
+          "value": "1",
+          "box": {
+            "x": 296,
+            "y": 362.921875,
+            "width": 238,
+            "height": 34,
+            "top": 362.921875,
+            "right": 534,
+            "bottom": 396.921875,
+            "left": 296
+          }
+        },
+        {
+          "name": null,
+          "value": "lines",
+          "box": {
+            "x": 546,
+            "y": 362.921875,
+            "width": 238,
+            "height": 34,
+            "top": 362.921875,
+            "right": 784,
+            "bottom": 396.921875,
+            "left": 546
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 296,
+            "y": 422.921875,
+            "width": 21,
+            "height": 16,
+            "top": 422.921875,
+            "right": 317,
+            "bottom": 438.921875,
+            "left": 296
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 546,
+            "y": 422.921875,
+            "width": 21,
+            "height": 16,
+            "top": 422.921875,
+            "right": 567,
+            "bottom": 438.921875,
+            "left": 546
+          }
+        },
+        {
+          "name": null,
+          "value": "",
+          "box": {
+            "x": 427.5,
+            "y": 542.5625,
+            "width": 353,
+            "height": 34,
+            "top": 542.5625,
+            "right": 780.5,
+            "bottom": 576.5625,
+            "left": 427.5
+          }
+        },
+        {
+          "name": "例如：常用 100 条",
+          "value": "",
+          "box": {
+            "x": 427.5,
+            "y": 599.8125,
+            "width": 353,
+            "height": 34,
+            "top": 599.8125,
+            "right": 780.5,
+            "bottom": 633.8125,
+            "left": 427.5
+          }
+        },
+        {
+          "name": "留空则每次随机",
+          "value": "",
+          "box": {
+            "x": 427.5,
+            "y": 713.0625,
+            "width": 353,
+            "height": 34,
+            "top": 713.0625,
+            "right": 780.5,
+            "bottom": 747.0625,
+            "left": 427.5
+          }
+        },
+        {
+          "name": null,
+          "value": "item",
+          "box": {
+            "x": 427.5,
+            "y": 770.3125,
+            "width": 353,
+            "height": 34,
+            "top": 770.3125,
+            "right": 780.5,
+            "bottom": 804.3125,
+            "left": 427.5
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 427.5,
+            "y": 818.3125,
+            "width": 21,
+            "height": 16,
+            "top": 818.3125,
+            "right": 448.5,
+            "bottom": 834.3125,
+            "left": 427.5
+          }
+        },
+        {
+          "name": null,
+          "value": "itemId",
+          "box": {
+            "x": 427.5,
+            "y": 848.3125,
+            "width": 353,
+            "height": 34,
+            "top": 848.3125,
+            "right": 780.5,
+            "bottom": 882.3125,
+            "left": 427.5
+          }
+        },
+        {
+          "name": null,
+          "value": "off",
+          "box": {
+            "x": 427.5,
+            "y": 905.5625,
+            "width": 353,
+            "height": 34,
+            "top": 905.5625,
+            "right": 780.5,
+            "bottom": 939.5625,
+            "left": 427.5
+          }
+        },
+        {
+          "name": null,
+          "value": "",
+          "box": {
+            "x": 427.5,
+            "y": 962.8125,
+            "width": 353,
+            "height": 34,
+            "top": 962.8125,
+            "right": 780.5,
+            "bottom": 996.8125,
+            "left": 427.5
+          }
+        },
+        {
+          "name": null,
+          "value": "",
+          "box": {
+            "x": 427.5,
+            "y": 1020.0625,
+            "width": 353,
+            "height": 34,
+            "top": 1020.0625,
+            "right": 780.5,
+            "bottom": 1054.0625,
+            "left": 427.5
+          }
+        },
+        {
+          "name": "难度=困难, 耗时<=30",
+          "value": "",
+          "box": {
+            "x": 427.5,
+            "y": 1077.3125,
+            "width": 353,
+            "height": 34,
+            "top": 1077.3125,
+            "right": 780.5,
+            "bottom": 1111.3125,
+            "left": 427.5
+          }
+        },
+        {
+          "name": "重点=2, 示例=1",
+          "value": "",
+          "box": {
+            "x": 427.5,
+            "y": 1134.5625,
+            "width": 353,
+            "height": 34,
+            "top": 1134.5625,
+            "right": 780.5,
+            "bottom": 1168.5625,
+            "left": 427.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ipad-large-reader-preference-landscape",
+    "data": {
+      "w": 1180,
+      "h": 820,
+      "docWidth": 1180,
+      "dialogs": [],
+      "fields": [
+        {
+          "name": "搜索素材、历史、标签",
+          "value": "",
+          "box": {
+            "x": 35,
+            "y": 75,
+            "width": 236,
+            "height": 34,
+            "top": 75,
+            "right": 271,
+            "bottom": 109,
+            "left": 35
+          }
+        },
+        {
+          "name": "检索模式",
+          "value": "auto",
+          "box": {
+            "x": 0.5,
+            "y": 122.5,
+            "width": 221,
+            "height": 34,
+            "top": 122.5,
+            "right": 221.5,
+            "bottom": 156.5,
+            "left": 0.5
+          }
+        },
+        {
+          "name": "生成数量",
+          "value": "1",
+          "box": {
+            "x": 308,
+            "y": 308.890625,
+            "width": 412,
+            "height": 34,
+            "top": 308.890625,
+            "right": 720,
+            "bottom": 342.890625,
+            "left": 308
+          }
+        },
+        {
+          "name": null,
+          "value": "lines",
+          "box": {
+            "x": 732,
+            "y": 308.890625,
+            "width": 412,
+            "height": 34,
+            "top": 308.890625,
+            "right": 1144,
+            "bottom": 342.890625,
+            "left": 732
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 308,
+            "y": 368.890625,
+            "width": 21,
+            "height": 16,
+            "top": 368.890625,
+            "right": 329,
+            "bottom": 384.890625,
+            "left": 308
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 732,
+            "y": 368.890625,
+            "width": 21,
+            "height": 16,
+            "top": 368.890625,
+            "right": 753,
+            "bottom": 384.890625,
+            "left": 732
+          }
+        },
+        {
+          "name": null,
+          "value": "",
+          "box": {
+            "x": 787.5,
+            "y": 542.5625,
+            "width": 353,
+            "height": 34,
+            "top": 542.5625,
+            "right": 1140.5,
+            "bottom": 576.5625,
+            "left": 787.5
+          }
+        },
+        {
+          "name": "例如：常用 100 条",
+          "value": "",
+          "box": {
+            "x": 787.5,
+            "y": 599.8125,
+            "width": 353,
+            "height": 34,
+            "top": 599.8125,
+            "right": 1140.5,
+            "bottom": 633.8125,
+            "left": 787.5
+          }
+        },
+        {
+          "name": "留空则每次随机",
+          "value": "",
+          "box": {
+            "x": 787.5,
+            "y": 713.0625,
+            "width": 353,
+            "height": 34,
+            "top": 713.0625,
+            "right": 1140.5,
+            "bottom": 747.0625,
+            "left": 787.5
+          }
+        },
+        {
+          "name": null,
+          "value": "item",
+          "box": {
+            "x": 787.5,
+            "y": 770.3125,
+            "width": 353,
+            "height": 34,
+            "top": 770.3125,
+            "right": 1140.5,
+            "bottom": 804.3125,
+            "left": 787.5
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 787.5,
+            "y": 818.3125,
+            "width": 21,
+            "height": 16,
+            "top": 818.3125,
+            "right": 808.5,
+            "bottom": 834.3125,
+            "left": 787.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ipad-rotated-settings",
+    "data": {
+      "w": 1180,
+      "h": 820,
+      "docWidth": 1180,
+      "dialogs": [
+        {
+          "label": "系统设置",
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 1180,
+            "height": 820,
+            "top": 0,
+            "right": 1180,
+            "bottom": 820,
+            "left": 0
+          }
+        }
+      ],
+      "fields": [
+        {
+          "name": "搜索标签",
+          "value": "",
+          "box": {
+            "x": 82.390625,
+            "y": 347.28125,
+            "width": 512,
+            "height": 34,
+            "top": 347.28125,
+            "right": 594.390625,
+            "bottom": 381.28125,
+            "left": 82.390625
+          }
+        },
+        {
+          "name": null,
+          "value": "all",
+          "box": {
+            "x": 647.234375,
+            "y": 342.78125,
+            "width": 48,
+            "height": 34,
+            "top": 342.78125,
+            "right": 695.234375,
+            "bottom": 376.78125,
+            "left": 647.234375
+          }
+        },
+        {
+          "name": "规则名称",
+          "value": "",
+          "box": {
+            "x": 47.890625,
+            "y": 713,
+            "width": 140,
+            "height": 34,
+            "top": 713,
+            "right": 187.890625,
+            "bottom": 747,
+            "left": 47.890625
+          }
+        },
+        {
+          "name": null,
+          "value": "all",
+          "box": {
+            "x": 238.234375,
+            "y": 708,
+            "width": 24,
+            "height": 34,
+            "top": 708,
+            "right": 262.234375,
+            "bottom": 742,
+            "left": 238.234375
+          }
+        },
+        {
+          "name": null,
+          "value": "contains",
+          "box": {
+            "x": 358.234375,
+            "y": 708,
+            "width": 36,
+            "height": 34,
+            "top": 708,
+            "right": 394.234375,
+            "bottom": 742,
+            "left": 358.234375
+          }
+        },
+        {
+          "name": "匹配内容",
+          "value": "",
+          "box": {
+            "x": 435.890625,
+            "y": 713,
+            "width": 150,
+            "height": 34,
+            "top": 713,
+            "right": 585.890625,
+            "bottom": 747,
+            "left": 435.890625
+          }
+        },
+        {
+          "name": "目标标签",
+          "value": "",
+          "box": {
+            "x": 593.890625,
+            "y": 713,
+            "width": 150,
+            "height": 34,
+            "top": 713,
+            "right": 743.890625,
+            "bottom": 747,
+            "left": 593.890625
+          }
+        },
+        {
+          "name": "优先级",
+          "value": "100",
+          "box": {
+            "x": 751.890625,
+            "y": 713,
+            "width": 96,
+            "height": 34,
+            "top": 713,
+            "right": 847.890625,
+            "bottom": 747,
+            "left": 751.890625
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 855.890625,
+            "y": 717,
+            "width": 21,
+            "height": 16,
+            "top": 717,
+            "right": 876.890625,
+            "bottom": 733,
+            "left": 855.890625
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 761.890625,
+            "y": 465.53125,
+            "width": 21,
+            "height": 16,
+            "top": 465.53125,
+            "right": 782.890625,
+            "bottom": 481.53125,
+            "left": 761.890625
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 947.890625,
+            "y": 465.53125,
+            "width": 21,
+            "height": 16,
+            "top": 465.53125,
+            "right": 968.890625,
+            "bottom": 481.53125,
+            "left": 947.890625
+          }
+        },
+        {
+          "name": null,
+          "value": "24",
+          "box": {
+            "x": 761.890625,
+            "y": 538.78125,
+            "width": 178,
+            "height": 34,
+            "top": 538.78125,
+            "right": 939.890625,
+            "bottom": 572.78125,
+            "left": 761.890625
+          }
+        },
+        {
+          "name": null,
+          "value": "10",
+          "box": {
+            "x": 947.890625,
+            "y": 538.78125,
+            "width": 178,
+            "height": 34,
+            "top": 538.78125,
+            "right": 1125.890625,
+            "bottom": 572.78125,
+            "left": 947.890625
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 761.890625,
+            "y": 582.125,
+            "width": 21,
+            "height": 16,
+            "top": 582.125,
+            "right": 782.890625,
+            "bottom": 598.125,
+            "left": 761.890625
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ipad-rotated-settings-back",
+    "data": {
+      "w": 820,
+      "h": 1180,
+      "docWidth": 820,
+      "dialogs": [
+        {
+          "label": "系统设置",
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 820,
+            "height": 1180,
+            "top": 0,
+            "right": 820,
+            "bottom": 1180,
+            "left": 0
+          }
+        }
+      ],
+      "fields": [
+        {
+          "name": "搜索标签",
+          "value": "",
+          "box": {
+            "x": 79,
+            "y": 510.1875,
+            "width": 152,
+            "height": 34,
+            "top": 510.1875,
+            "right": 231,
+            "bottom": 544.1875,
+            "left": 79
+          }
+        },
+        {
+          "name": null,
+          "value": "all",
+          "box": {
+            "x": 283.84375,
+            "y": 505.6875,
+            "width": 48,
+            "height": 34,
+            "top": 505.6875,
+            "right": 331.84375,
+            "bottom": 539.6875,
+            "left": 283.84375
+          }
+        },
+        {
+          "name": "规则名称",
+          "value": "",
+          "box": {
+            "x": 44.5,
+            "y": 875.90625,
+            "width": 140,
+            "height": 34,
+            "top": 875.90625,
+            "right": 184.5,
+            "bottom": 909.90625,
+            "left": 44.5
+          }
+        },
+        {
+          "name": null,
+          "value": "all",
+          "box": {
+            "x": 234.84375,
+            "y": 870.90625,
+            "width": 24,
+            "height": 34,
+            "top": 870.90625,
+            "right": 258.84375,
+            "bottom": 904.90625,
+            "left": 234.84375
+          }
+        },
+        {
+          "name": null,
+          "value": "contains",
+          "box": {
+            "x": 354.84375,
+            "y": 870.90625,
+            "width": 36,
+            "height": 34,
+            "top": 870.90625,
+            "right": 390.84375,
+            "bottom": 904.90625,
+            "left": 354.84375
+          }
+        },
+        {
+          "name": "匹配内容",
+          "value": "",
+          "box": {
+            "x": 432.5,
+            "y": 875.90625,
+            "width": 150,
+            "height": 34,
+            "top": 875.90625,
+            "right": 582.5,
+            "bottom": 909.90625,
+            "left": 432.5
+          }
+        },
+        {
+          "name": "目标标签",
+          "value": "",
+          "box": {
+            "x": 590.5,
+            "y": 875.90625,
+            "width": 150,
+            "height": 34,
+            "top": 875.90625,
+            "right": 740.5,
+            "bottom": 909.90625,
+            "left": 590.5
+          }
+        },
+        {
+          "name": "优先级",
+          "value": "100",
+          "box": {
+            "x": 748.5,
+            "y": 875.90625,
+            "width": 96,
+            "height": 34,
+            "top": 875.90625,
+            "right": 844.5,
+            "bottom": 909.90625,
+            "left": 748.5
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 852.5,
+            "y": 879.90625,
+            "width": 21,
+            "height": 16,
+            "top": 879.90625,
+            "right": 873.5,
+            "bottom": 895.90625,
+            "left": 852.5
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 398.5,
+            "y": 628.4375,
+            "width": 21,
+            "height": 16,
+            "top": 628.4375,
+            "right": 419.5,
+            "bottom": 644.4375,
+            "left": 398.5
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 584.5,
+            "y": 628.4375,
+            "width": 21,
+            "height": 16,
+            "top": 628.4375,
+            "right": 605.5,
+            "bottom": 644.4375,
+            "left": 584.5
+          }
+        },
+        {
+          "name": null,
+          "value": "24",
+          "box": {
+            "x": 398.5,
+            "y": 701.6875,
+            "width": 178,
+            "height": 34,
+            "top": 701.6875,
+            "right": 576.5,
+            "bottom": 735.6875,
+            "left": 398.5
+          }
+        },
+        {
+          "name": null,
+          "value": "10",
+          "box": {
+            "x": 584.5,
+            "y": 701.6875,
+            "width": 178,
+            "height": 34,
+            "top": 701.6875,
+            "right": 762.5,
+            "bottom": 735.6875,
+            "left": 584.5
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 398.5,
+            "y": 745.03125,
+            "width": 21,
+            "height": 16,
+            "top": 745.03125,
+            "right": 419.5,
+            "bottom": 761.03125,
+            "left": 398.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ipad-rotated-complex",
+    "data": {
+      "w": 1180,
+      "h": 820,
+      "docWidth": 1180,
+      "dialogs": [
+        {
+          "label": "素材库内容",
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 1180,
+            "height": 820,
+            "top": 0,
+            "right": 1180,
+            "bottom": 820,
+            "left": 0
+          }
+        }
+      ],
+      "fields": [
+        {
+          "name": "素材标题，可不填",
+          "value": "横竖屏切换中仍应保留的复杂素材标题",
+          "box": {
+            "x": 31,
+            "y": 235.90625,
+            "width": 1118,
+            "height": 34,
+            "top": 235.90625,
+            "right": 1149,
+            "bottom": 269.90625,
+            "left": 31
+          }
+        },
+        {
+          "name": "输入任意格式、多行文本；这里的内容可以作为一条完整素材",
+          "value": "横竖屏切换之后，素材的标题、正文、光标内容和可滚动编辑区域应保留。横竖屏切换之后，素材的标题、正文、光标内容和可滚动编辑区域应保留。横竖屏切换之后，素材的标题、正文、光标内容和可滚动编辑区域应保留。横",
+          "box": {
+            "x": 31,
+            "y": 303.15625,
+            "width": 1118,
+            "height": 61.5,
+            "top": 303.15625,
+            "right": 1149,
+            "bottom": 364.65625,
+            "left": 31
+          }
+        },
+        {
+          "name": "分隔符",
+          "value": "---",
+          "box": {
+            "x": 31,
+            "y": 380.609375,
+            "width": 220.390625,
+            "height": 34,
+            "top": 380.609375,
+            "right": 251.390625,
+            "bottom": 414.609375,
+            "left": 31
+          }
+        },
+        {
+          "name": null,
+          "value": "",
+          "box": {
+            "x": 43,
+            "y": 540.109375,
+            "width": 1,
+            "height": 1,
+            "top": 540.109375,
+            "right": 44,
+            "bottom": 541.109375,
+            "left": 43
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 31,
+            "y": 658.609375,
+            "width": 21,
+            "height": 16,
+            "top": 658.609375,
+            "right": 52,
+            "bottom": 674.609375,
+            "left": 31
+          }
+        },
+        {
+          "name": "搜索素材",
+          "value": "",
+          "box": {
+            "x": 65.5,
+            "y": 553.59375,
+            "width": 938.640625,
+            "height": 34,
+            "top": 553.59375,
+            "right": 1004.140625,
+            "bottom": 587.59375,
+            "left": 65.5
+          }
+        },
+        {
+          "name": "选择素材",
+          "value": "on",
+          "box": {
+            "x": 40,
+            "y": 644.59375,
+            "width": 21,
+            "height": 16,
+            "top": 644.59375,
+            "right": 61,
+            "bottom": 660.59375,
+            "left": 40
+          }
+        },
+        {
+          "name": "是否参与随机",
+          "value": "on",
+          "box": {
+            "x": 94,
+            "y": 630.59375,
+            "width": 44,
+            "height": 44,
+            "top": 630.59375,
+            "right": 138,
+            "bottom": 674.59375,
+            "left": 94
+          }
+        },
+        {
+          "name": "选择素材",
+          "value": "on",
+          "box": {
+            "x": 40,
+            "y": 755.984375,
+            "width": 21,
+            "height": 16,
+            "top": 755.984375,
+            "right": 61,
+            "bottom": 771.984375,
+            "left": 40
+          }
+        },
+        {
+          "name": "是否参与随机",
+          "value": "on",
+          "box": {
+            "x": 94,
+            "y": 741.984375,
+            "width": 44,
+            "height": 44,
+            "top": 741.984375,
+            "right": 138,
+            "bottom": 785.984375,
+            "left": 94
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ipad-rotated-complex-back",
+    "data": {
+      "w": 820,
+      "h": 1180,
+      "docWidth": 820,
+      "dialogs": [
+        {
+          "label": "素材库内容",
+          "box": {
+            "x": 0,
+            "y": 0,
+            "width": 820,
+            "height": 1180,
+            "top": 0,
+            "right": 820,
+            "bottom": 1180,
+            "left": 0
+          }
+        }
+      ],
+      "fields": [
+        {
+          "name": "素材标题，可不填",
+          "value": "横竖屏切换中仍应保留的复杂素材标题",
+          "box": {
+            "x": 31,
+            "y": 372.53125,
+            "width": 758,
+            "height": 34,
+            "top": 372.53125,
+            "right": 789,
+            "bottom": 406.53125,
+            "left": 31
+          }
+        },
+        {
+          "name": "输入任意格式、多行文本；这里的内容可以作为一条完整素材",
+          "value": "横竖屏切换之后，素材的标题、正文、光标内容和可滚动编辑区域应保留。横竖屏切换之后，素材的标题、正文、光标内容和可滚动编辑区域应保留。横竖屏切换之后，素材的标题、正文、光标内容和可滚动编辑区域应保留。横",
+          "box": {
+            "x": 31,
+            "y": 439.78125,
+            "width": 758,
+            "height": 61.5,
+            "top": 439.78125,
+            "right": 789,
+            "bottom": 501.28125,
+            "left": 31
+          }
+        },
+        {
+          "name": "分隔符",
+          "value": "---",
+          "box": {
+            "x": 31,
+            "y": 517.234375,
+            "width": 148.390625,
+            "height": 34,
+            "top": 517.234375,
+            "right": 179.390625,
+            "bottom": 551.234375,
+            "left": 31
+          }
+        },
+        {
+          "name": null,
+          "value": "",
+          "box": {
+            "x": 43,
+            "y": 676.734375,
+            "width": 1,
+            "height": 1,
+            "top": 676.734375,
+            "right": 44,
+            "bottom": 677.734375,
+            "left": 43
+          }
+        },
+        {
+          "name": null,
+          "value": "on",
+          "box": {
+            "x": 31,
+            "y": 795.234375,
+            "width": 21,
+            "height": 16,
+            "top": 795.234375,
+            "right": 52,
+            "bottom": 811.234375,
+            "left": 31
+          }
+        },
+        {
+          "name": "搜索素材",
+          "value": "",
+          "box": {
+            "x": 65.5,
+            "y": 733.03125,
+            "width": 578.640625,
+            "height": 34,
+            "top": 733.03125,
+            "right": 644.140625,
+            "bottom": 767.03125,
+            "left": 65.5
+          }
+        },
+        {
+          "name": "选择素材",
+          "value": "on",
+          "box": {
+            "x": 40,
+            "y": 824.03125,
+            "width": 21,
+            "height": 16,
+            "top": 824.03125,
+            "right": 61,
+            "bottom": 840.03125,
+            "left": 40
+          }
+        },
+        {
+          "name": "是否参与随机",
+          "value": "on",
+          "box": {
+            "x": 94,
+            "y": 810.03125,
+            "width": 44,
+            "height": 44,
+            "top": 810.03125,
+            "right": 138,
+            "bottom": 854.03125,
+            "left": 94
+          }
+        },
+        {
+          "name": "选择素材",
+          "value": "on",
+          "box": {
+            "x": 40,
+            "y": 935.421875,
+            "width": 21,
+            "height": 16,
+            "top": 935.421875,
+            "right": 61,
+            "bottom": 951.421875,
+            "left": 40
+          }
+        },
+        {
+          "name": "是否参与随机",
+          "value": "on",
+          "box": {
+            "x": 94,
+            "y": 921.421875,
+            "width": 44,
+            "height": 44,
+            "top": 921.421875,
+            "right": 138,
+            "bottom": 965.421875,
+            "left": 94
+          }
+        },
+        {
+          "name": "选择素材",
+          "value": "on",
+          "box": {
+            "x": 40,
+            "y": 1046.8125,
+            "width": 21,
+            "height": 16,
+            "top": 1046.8125,
+            "right": 61,
+            "bottom": 1062.8125,
+            "left": 40
+          }
+        },
+        {
+          "name": "是否参与随机",
+          "value": "on",
+          "box": {
+            "x": 94,
+            "y": 1032.8125,
+            "width": 44,
+            "height": 44,
+            "top": 1032.8125,
+            "right": 138,
+            "bottom": 1076.8125,
+            "left": 94
+          }
+        },
+        {
+          "name": "选择素材",
+          "value": "on",
+          "box": {
+            "x": 40,
+            "y": 1158.203125,
+            "width": 21,
+            "height": 16,
+            "top": 1158.203125,
+            "right": 61,
+            "bottom": 1174.203125,
+            "left": 40
+          }
+        },
+        {
+          "name": "是否参与随机",
+          "value": "on",
+          "box": {
+            "x": 94,
+            "y": 1144.203125,
+            "width": 44,
+            "height": 44,
+            "top": 1144.203125,
+            "right": 138,
+            "bottom": 1188.203125,
+            "left": 94
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "ipad",
+    "allActionsReachable": true
+  }
+]

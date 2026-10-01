@@ -1,0 +1,386 @@
+[
+  {
+    "engine": "chromium",
+    "theme": "light",
+    "segment": {
+      "style": "--segment-thumb-x: 4px; --segment-thumb-width: 101px;",
+      "transform": "none",
+      "thumbWidth": 1,
+      "activeWidth": 101
+    }
+  },
+  {
+    "engine": "chromium",
+    "theme": "light",
+    "editor": {
+      ".material-editor-options": {
+        "text": "参与随机权重",
+        "display": "block",
+        "padding": "0px",
+        "gap": "normal",
+        "rect": {
+          "x": 175,
+          "y": 448.125,
+          "width": 610.84375,
+          "height": 59.09375,
+          "top": 448.125,
+          "right": 785.84375,
+          "bottom": 507.21875,
+          "left": 175
+        }
+      },
+      ".material-editor-options > label": {
+        "text": "参与随机",
+        "display": "inline-flex",
+        "padding": "0px",
+        "gap": "8px",
+        "rect": {
+          "x": 175,
+          "y": 448.125,
+          "width": 86,
+          "height": 21.6875,
+          "top": 448.125,
+          "right": 261,
+          "bottom": 469.8125,
+          "left": 175
+        }
+      },
+      ".image-drop-zone": {
+        "text": "添加图片拖拽图片、粘贴截图，或从电脑/手机相册选择。选择图片",
+        "display": "block",
+        "padding": "0px",
+        "gap": "normal",
+        "rect": {
+          "x": 813.84375,
+          "y": 575.734375,
+          "width": 451.140625,
+          "height": 85.5,
+          "top": 575.734375,
+          "right": 1264.984375,
+          "bottom": 661.234375,
+          "left": 813.84375
+        }
+      },
+      ".image-drop-copy": {
+        "text": "添加图片拖拽图片、粘贴截图，或从电脑/手机相册选择。",
+        "display": "block",
+        "padding": "0px",
+        "gap": "normal",
+        "rect": {
+          "x": 813.84375,
+          "y": 603.984375,
+          "width": 451.140625,
+          "height": 23.25,
+          "top": 603.984375,
+          "right": 1264.984375,
+          "bottom": 627.234375,
+          "left": 813.84375
+        }
+      },
+      ".material-editor-footer": {
+        "text": "删除图片、追加图片等修改仅在保存后生效取消保存修改",
+        "display": "flex",
+        "padding": "0px",
+        "gap": "12px",
+        "rect": {
+          "x": 161,
+          "y": 675.234375,
+          "width": 1118,
+          "height": 35,
+          "top": 675.234375,
+          "right": 1279,
+          "bottom": 710.234375,
+          "left": 161
+        }
+      }
+    }
+  },
+  {
+    "engine": "chromium",
+    "theme": "dark",
+    "segment": {
+      "style": "--segment-thumb-x: 4px; --segment-thumb-width: 101px;",
+      "transform": "none",
+      "thumbWidth": 1,
+      "activeWidth": 101
+    }
+  },
+  {
+    "engine": "chromium",
+    "theme": "dark",
+    "editor": {
+      ".material-editor-options": {
+        "text": "参与随机权重",
+        "display": "block",
+        "padding": "0px",
+        "gap": "normal",
+        "rect": {
+          "x": 175,
+          "y": 448.125,
+          "width": 610.84375,
+          "height": 59.09375,
+          "top": 448.125,
+          "right": 785.84375,
+          "bottom": 507.21875,
+          "left": 175
+        }
+      },
+      ".material-editor-options > label": {
+        "text": "参与随机",
+        "display": "inline-flex",
+        "padding": "0px",
+        "gap": "8px",
+        "rect": {
+          "x": 175,
+          "y": 448.125,
+          "width": 86,
+          "height": 21.6875,
+          "top": 448.125,
+          "right": 261,
+          "bottom": 469.8125,
+          "left": 175
+        }
+      },
+      ".image-drop-zone": {
+        "text": "添加图片拖拽图片、粘贴截图，或从电脑/手机相册选择。选择图片",
+        "display": "block",
+        "padding": "0px",
+        "gap": "normal",
+        "rect": {
+          "x": 813.84375,
+          "y": 575.734375,
+          "width": 451.140625,
+          "height": 85.5,
+          "top": 575.734375,
+          "right": 1264.984375,
+          "bottom": 661.234375,
+          "left": 813.84375
+        }
+      },
+      ".image-drop-copy": {
+        "text": "添加图片拖拽图片、粘贴截图，或从电脑/手机相册选择。",
+        "display": "block",
+        "padding": "0px",
+        "gap": "normal",
+        "rect": {
+          "x": 813.84375,
+          "y": 603.984375,
+          "width": 451.140625,
+          "height": 23.25,
+          "top": 603.984375,
+          "right": 1264.984375,
+          "bottom": 627.234375,
+          "left": 813.84375
+        }
+      },
+      ".material-editor-footer": {
+        "text": "删除图片、追加图片等修改仅在保存后生效取消保存修改",
+        "display": "flex",
+        "padding": "0px",
+        "gap": "12px",
+        "rect": {
+          "x": 161,
+          "y": 675.234375,
+          "width": 1118,
+          "height": 35,
+          "top": 675.234375,
+          "right": 1279,
+          "bottom": 710.234375,
+          "left": 161
+        }
+      }
+    }
+  },
+  {
+    "engine": "webkit",
+    "theme": "light",
+    "segment": {
+      "style": "--segment-thumb-x: 4px; --segment-thumb-width: 101px;",
+      "transform": "none",
+      "thumbWidth": 1,
+      "activeWidth": 101.25
+    }
+  },
+  {
+    "engine": "webkit",
+    "theme": "light",
+    "editor": {
+      ".material-editor-options": {
+        "text": "参与随机权重",
+        "display": "block",
+        "padding": "0px",
+        "gap": "normal",
+        "rect": {
+          "x": 174.5,
+          "y": 446.984375,
+          "width": 611.421875,
+          "height": 58.796875,
+          "top": 446.984375,
+          "right": 785.921875,
+          "bottom": 505.78125,
+          "left": 174.5
+        }
+      },
+      ".material-editor-options > label": {
+        "text": "参与随机",
+        "display": "inline-flex",
+        "padding": "0px",
+        "gap": "8px",
+        "rect": {
+          "x": 174.5,
+          "y": 446.984375,
+          "width": 84.578125,
+          "height": 21.6875,
+          "top": 446.984375,
+          "right": 259.078125,
+          "bottom": 468.671875,
+          "left": 174.5
+        }
+      },
+      ".image-drop-zone": {
+        "text": "添加图片拖拽图片、粘贴截图，或从电脑/手机相册选择。选择图片",
+        "display": "block",
+        "padding": "0px",
+        "gap": "normal",
+        "rect": {
+          "x": 813.921875,
+          "y": 575.890625,
+          "width": 451.578125,
+          "height": 85.203125,
+          "top": 575.890625,
+          "right": 1265.5,
+          "bottom": 661.09375,
+          "left": 813.921875
+        }
+      },
+      ".image-drop-copy": {
+        "text": "添加图片拖拽图片、粘贴截图，或从电脑/手机相册选择。",
+        "display": "block",
+        "padding": "0px",
+        "gap": "normal",
+        "rect": {
+          "x": 813.921875,
+          "y": 603.84375,
+          "width": 451.578125,
+          "height": 23.25,
+          "top": 603.84375,
+          "right": 1265.5,
+          "bottom": 627.09375,
+          "left": 813.921875
+        }
+      },
+      ".material-editor-footer": {
+        "text": "删除图片、追加图片等修改仅在保存后生效取消保存修改",
+        "display": "flex",
+        "padding": "0px",
+        "gap": "12px",
+        "rect": {
+          "x": 160.5,
+          "y": 675.09375,
+          "width": 1119,
+          "height": 35,
+          "top": 675.09375,
+          "right": 1279.5,
+          "bottom": 710.09375,
+          "left": 160.5
+        }
+      }
+    }
+  },
+  {
+    "engine": "webkit",
+    "theme": "dark",
+    "segment": {
+      "style": "--segment-thumb-x: 4px; --segment-thumb-width: 101px;",
+      "transform": "none",
+      "thumbWidth": 1,
+      "activeWidth": 101.25
+    }
+  },
+  {
+    "engine": "webkit",
+    "theme": "dark",
+    "editor": {
+      ".material-editor-options": {
+        "text": "参与随机权重",
+        "display": "block",
+        "padding": "0px",
+        "gap": "normal",
+        "rect": {
+          "x": 174.5,
+          "y": 446.984375,
+          "width": 611.421875,
+          "height": 58.796875,
+          "top": 446.984375,
+          "right": 785.921875,
+          "bottom": 505.78125,
+          "left": 174.5
+        }
+      },
+      ".material-editor-options > label": {
+        "text": "参与随机",
+        "display": "inline-flex",
+        "padding": "0px",
+        "gap": "8px",
+        "rect": {
+          "x": 174.5,
+          "y": 446.984375,
+          "width": 84.578125,
+          "height": 21.6875,
+          "top": 446.984375,
+          "right": 259.078125,
+          "bottom": 468.671875,
+          "left": 174.5
+        }
+      },
+      ".image-drop-zone": {
+        "text": "添加图片拖拽图片、粘贴截图，或从电脑/手机相册选择。选择图片",
+        "display": "block",
+        "padding": "0px",
+        "gap": "normal",
+        "rect": {
+          "x": 813.921875,
+          "y": 575.890625,
+          "width": 451.578125,
+          "height": 85.203125,
+          "top": 575.890625,
+          "right": 1265.5,
+          "bottom": 661.09375,
+          "left": 813.921875
+        }
+      },
+      ".image-drop-copy": {
+        "text": "添加图片拖拽图片、粘贴截图，或从电脑/手机相册选择。",
+        "display": "block",
+        "padding": "0px",
+        "gap": "normal",
+        "rect": {
+          "x": 813.921875,
+          "y": 603.84375,
+          "width": 451.578125,
+          "height": 23.25,
+          "top": 603.84375,
+          "right": 1265.5,
+          "bottom": 627.09375,
+          "left": 813.921875
+        }
+      },
+      ".material-editor-footer": {
+        "text": "删除图片、追加图片等修改仅在保存后生效取消保存修改",
+        "display": "flex",
+        "padding": "0px",
+        "gap": "12px",
+        "rect": {
+          "x": 160.5,
+          "y": 675.09375,
+          "width": 1119,
+          "height": 35,
+          "top": 675.09375,
+          "right": 1279.5,
+          "bottom": 710.09375,
+          "left": 160.5
+        }
+      }
+    }
+  }
+]

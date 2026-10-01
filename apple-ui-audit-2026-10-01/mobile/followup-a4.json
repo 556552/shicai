@@ -1,0 +1,440 @@
+[
+  {
+    "variant": "ipad-a4",
+    "stage": "pdf-default",
+    "innerHeight": 1180,
+    "innerWidth": 820,
+    "dpr": 2,
+    "boxes": {
+      ".document-import-dialog": {
+        "box": {
+          "x": 0,
+          "y": 0,
+          "width": 820,
+          "height": 1180,
+          "top": 0,
+          "right": 820,
+          "bottom": 1180,
+          "left": 0
+        },
+        "grid": "1180px",
+        "height": "1180px",
+        "overflow": "hidden",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".document-import-body": {
+        "box": {
+          "x": 0,
+          "y": 0,
+          "width": 820,
+          "height": 1180,
+          "top": 0,
+          "right": 820,
+          "bottom": 1180,
+          "left": 0
+        },
+        "grid": "557.46875px 622.53125px 0px",
+        "height": "1180px",
+        "overflow": "auto",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".document-pdf-workbench": {
+        "box": {
+          "x": 0,
+          "y": 0,
+          "width": 820,
+          "height": 557.46875,
+          "top": 0,
+          "right": 820,
+          "bottom": 557.46875,
+          "left": 0
+        },
+        "grid": "43px 40px 52px 44px 377.46875px",
+        "height": "557.46875px",
+        "overflow": "hidden",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".pdf-dual-editor": {
+        "box": {
+          "x": 0,
+          "y": 179,
+          "width": 820,
+          "height": 377.46875,
+          "top": 179,
+          "right": 820,
+          "bottom": 556.46875,
+          "left": 0
+        },
+        "grid": "315.46875px",
+        "height": "377.46875px",
+        "overflow": "hidden",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".pdf-source-pane": {
+        "box": {
+          "x": 8,
+          "y": 185,
+          "width": 804,
+          "height": 315.46875,
+          "top": 185,
+          "right": 812,
+          "bottom": 500.46875,
+          "left": 8
+        },
+        "grid": "58px 34px 205.46875px",
+        "height": "315.46875px",
+        "overflow": "visible",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".pdf-crop-stage": {
+        "box": {
+          "x": 13,
+          "y": 290,
+          "width": 794,
+          "height": 205.46875,
+          "top": 290,
+          "right": 807,
+          "bottom": 495.46875,
+          "left": 13
+        },
+        "grid": "none",
+        "height": "205.46875px",
+        "overflow": "auto",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".pdf-crop-frame": {
+        "box": {
+          "x": 330.59375,
+          "y": 290,
+          "width": 158.796875,
+          "height": 205.46875,
+          "top": 290,
+          "right": 489.390625,
+          "bottom": 495.46875,
+          "left": 330.59375
+        },
+        "grid": "none",
+        "height": "205.46875px",
+        "overflow": "hidden",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".pdf-crop-frame img": {
+        "box": {
+          "x": 330.59375,
+          "y": 290,
+          "width": 158.796875,
+          "height": 205.46875,
+          "top": 290,
+          "right": 489.390625,
+          "bottom": 495.46875,
+          "left": 330.59375
+        },
+        "grid": "none",
+        "height": "205.46875px",
+        "overflow": "visible",
+        "natural": [
+          949,
+          1228
+        ],
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".pdf-source-tab .native-icon-action": {
+        "box": {
+          "x": 187,
+          "y": 49.5,
+          "width": 28,
+          "height": 28,
+          "top": 49.5,
+          "right": 215,
+          "bottom": 77.5,
+          "left": 187
+        },
+        "grid": "none",
+        "height": "28px",
+        "overflow": "visible",
+        "pseudoBefore": {
+          "content": "\"\"",
+          "inset": "-5px"
+        }
+      },
+      ".pdf-zoom-presets .native-action-button": {
+        "box": {
+          "x": 463.6875,
+          "y": 95,
+          "width": 92,
+          "height": 28,
+          "top": 95,
+          "right": 555.6875,
+          "bottom": 123,
+          "left": 463.6875
+        },
+        "grid": "none",
+        "height": "28px",
+        "overflow": "visible",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      }
+    },
+    "hits": [
+      {
+        "s": ".pdf-source-tab .native-icon-action",
+        "firstHit": -5,
+        "lastHit": 32,
+        "actualHitHeight": 38,
+        "boxHeight": 28
+      },
+      {
+        "s": ".pdf-zoom-presets .native-action-button",
+        "firstHit": 0,
+        "lastHit": 27,
+        "actualHitHeight": 28,
+        "boxHeight": 28
+      }
+    ]
+  },
+  {
+    "variant": "ipad-a4",
+    "stage": "pdf-fit",
+    "innerHeight": 1180,
+    "innerWidth": 820,
+    "dpr": 2,
+    "boxes": {
+      ".document-import-dialog": {
+        "box": {
+          "x": 0,
+          "y": 0,
+          "width": 820,
+          "height": 1180,
+          "top": 0,
+          "right": 820,
+          "bottom": 1180,
+          "left": 0
+        },
+        "grid": "1180px",
+        "height": "1180px",
+        "overflow": "hidden",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".document-import-body": {
+        "box": {
+          "x": 0,
+          "y": 0,
+          "width": 820,
+          "height": 1180,
+          "top": 0,
+          "right": 820,
+          "bottom": 1180,
+          "left": 0
+        },
+        "grid": "760px 420px 0px",
+        "height": "1180px",
+        "overflow": "auto",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".document-pdf-workbench": {
+        "box": {
+          "x": 0,
+          "y": 0,
+          "width": 820,
+          "height": 760,
+          "top": 0,
+          "right": 820,
+          "bottom": 760,
+          "left": 0
+        },
+        "grid": "43px 40px 52px 44px 580px",
+        "height": "760px",
+        "overflow": "hidden",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".pdf-dual-editor": {
+        "box": {
+          "x": 0,
+          "y": 179,
+          "width": 820,
+          "height": 580,
+          "top": 179,
+          "right": 820,
+          "bottom": 759,
+          "left": 0
+        },
+        "grid": "518px",
+        "height": "580px",
+        "overflow": "hidden",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".pdf-source-pane": {
+        "box": {
+          "x": 8,
+          "y": 185,
+          "width": 804,
+          "height": 518,
+          "top": 185,
+          "right": 812,
+          "bottom": 703,
+          "left": 8
+        },
+        "grid": "58px 34px 408px",
+        "height": "518px",
+        "overflow": "visible",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".pdf-crop-stage": {
+        "box": {
+          "x": 13,
+          "y": 290,
+          "width": 794,
+          "height": 408,
+          "top": 290,
+          "right": 807,
+          "bottom": 698,
+          "left": 13
+        },
+        "grid": "none",
+        "height": "408px",
+        "overflow": "auto",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".pdf-crop-frame": {
+        "box": {
+          "x": 13,
+          "y": 290,
+          "width": 794,
+          "height": 1027.421875,
+          "top": 290,
+          "right": 807,
+          "bottom": 1317.421875,
+          "left": 13
+        },
+        "grid": "none",
+        "height": "1027.421875px",
+        "overflow": "hidden",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".pdf-crop-frame img": {
+        "box": {
+          "x": 13,
+          "y": 290,
+          "width": 794,
+          "height": 1027.421875,
+          "top": 290,
+          "right": 807,
+          "bottom": 1317.421875,
+          "left": 13
+        },
+        "grid": "none",
+        "height": "1027.421875px",
+        "overflow": "visible",
+        "natural": [
+          949,
+          1228
+        ],
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      },
+      ".pdf-source-tab .native-icon-action": {
+        "box": {
+          "x": 187,
+          "y": 49.5,
+          "width": 28,
+          "height": 28,
+          "top": 49.5,
+          "right": 215,
+          "bottom": 77.5,
+          "left": 187
+        },
+        "grid": "none",
+        "height": "28px",
+        "overflow": "visible",
+        "pseudoBefore": {
+          "content": "\"\"",
+          "inset": "-5px"
+        }
+      },
+      ".pdf-zoom-presets .native-action-button": {
+        "box": {
+          "x": 135.6875,
+          "y": 95,
+          "width": 92,
+          "height": 28,
+          "top": 95,
+          "right": 227.6875,
+          "bottom": 123,
+          "left": 135.6875
+        },
+        "grid": "none",
+        "height": "28px",
+        "overflow": "visible",
+        "pseudoBefore": {
+          "content": "none",
+          "inset": "auto"
+        }
+      }
+    },
+    "hits": [
+      {
+        "s": ".pdf-source-tab .native-icon-action",
+        "firstHit": -5,
+        "lastHit": 32,
+        "actualHitHeight": 38,
+        "boxHeight": 28
+      },
+      {
+        "s": ".pdf-zoom-presets .native-action-button",
+        "firstHit": 0,
+        "lastHit": 24,
+        "actualHitHeight": 25,
+        "boxHeight": 28
+      }
+    ]
+  }
+]

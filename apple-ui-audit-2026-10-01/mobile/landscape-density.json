@@ -1,0 +1,49 @@
+{
+  ".topbar": {
+    "rect": {
+      "x": 0,
+      "y": 0,
+      "width": 667,
+      "height": 71,
+      "top": 0,
+      "right": 667,
+      "bottom": 71,
+      "left": 0
+    },
+    "scroll": 70,
+    "overflow": "visible"
+  },
+  ".workspace": {
+    "rect": {
+      "x": 0,
+      "y": 71,
+      "width": 667,
+      "height": 228,
+      "top": 71,
+      "right": 667,
+      "bottom": 299,
+      "left": 0
+    },
+    "scroll": 228,
+    "overflow": "hidden auto"
+  },
+  ".history-page": null,
+  ".workspace-page-header": null,
+  ".history-tools": null,
+  ".history-list": null,
+  ".history-card": null,
+  ".mobile-nav": {
+    "rect": {
+      "x": 73.5,
+      "y": 305,
+      "width": 520,
+      "height": 62,
+      "top": 305,
+      "right": 593.5,
+      "bottom": 367,
+      "left": 73.5
+    },
+    "scroll": 60,
+    "overflow": "hidden"
+  }
+}

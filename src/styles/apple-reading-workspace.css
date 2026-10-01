@@ -298,14 +298,33 @@
   flex: 0 0 auto;
 }
 
+/* 长选区只作单行预览，触控操作同排，避免占满专注阅读的可用高度。 */
+.zen-focus-mode .reading-selection-tools > span {
+  white-space: nowrap;
+}
+
+.zen-focus-mode .reading-selection-tools > .native-action-button {
+  flex-basis: auto;
+}
+
 .zen-focus-mode .reading-document {
   max-width: 820px;
   width: 100%;
   min-height: 0;
   flex: 1 1 auto;
+  /* 视口留白不能充当 flex 子项的最小高度；末尾沿用正文间距即可。 */
+  padding-bottom: var(--apple-gutter-page);
   border: 0;
   box-shadow: none;
   background: transparent;
+}
+
+@media (max-height: 500px) {
+  .zen-focus-mode {
+    padding-top: max(var(--apple-space-3), env(safe-area-inset-top));
+    padding-bottom: max(var(--apple-space-3), env(safe-area-inset-bottom));
+    gap: var(--apple-space-2);
+  }
 }
 
 /* 专注时检查器（朗读、批注、书签）整块退场：正文已经全屏盖住它，留着只会被读屏念到。 */
