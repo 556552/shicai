@@ -1029,8 +1029,7 @@
   color: var(--apple-text-secondary);
 }
 
-.memory-card-fields,
-.material-editor-options {
+.memory-card-fields {
   grid-column: 1 / -1;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1038,8 +1037,7 @@
   margin-top: var(--apple-space-3);
 }
 
-.memory-card-fields label,
-.material-editor-options > label {
+.memory-card-fields label {
   min-width: 0;
   display: grid;
   gap: var(--apple-space-1-5);
@@ -1316,10 +1314,9 @@
   gap: var(--apple-space-2);
 }
 
-.image-viewer-collapsed-actions .native-icon-action,
-.image-viewer-collapsed-actions .image-viewer-group-button {
+.image-viewer-collapsed-actions .native-icon-action {
   color: var(--apple-immersive-text);
-  background: var(--apple-immersive-surface-strong);
+  background: var(--apple-immersive-fill-vivid);
   -webkit-backdrop-filter: var(--apple-material-thin);
   backdrop-filter: var(--apple-material-thin);
 }
@@ -1703,8 +1700,7 @@
   line-height: var(--apple-leading-compact);
 }
 
-.material-library-dialog .image-drop-zone,
-.material-editor-gallery .image-drop-zone {
+.material-library-dialog .image-drop-zone {
   min-height: 64px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) max-content;
@@ -1717,8 +1713,7 @@
   color: var(--apple-accent);
 }
 
-.material-library-dialog .image-drop-copy,
-.material-editor-gallery .image-drop-copy {
+.material-library-dialog .image-drop-copy {
   min-width: 0;
   display: grid;
   gap: var(--apple-space-1);
@@ -1726,8 +1721,7 @@
   font-family: var(--apple-font);
 }
 
-.material-library-dialog .image-drop-copy strong,
-.material-editor-gallery .image-drop-copy strong {
+.material-library-dialog .image-drop-copy strong {
   overflow: hidden;
   font-size: var(--apple-type-subheadline);
   font-weight: var(--apple-weight-semibold);
@@ -1736,16 +1730,14 @@
   white-space: nowrap;
 }
 
-.material-library-dialog .image-drop-copy span,
-.material-editor-gallery .image-drop-copy span {
+.material-library-dialog .image-drop-copy span {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
   line-height: var(--apple-leading-ui);
   overflow-wrap: anywhere;
 }
 
-.material-library-dialog .image-drop-action,
-.material-editor-gallery .image-drop-action {
+.material-library-dialog .image-drop-action {
   min-width: 96px;
   white-space: nowrap;
 }

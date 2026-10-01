@@ -276,7 +276,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   gap: var(--apple-space-1-5);
   margin-bottom: var(--apple-space-px);
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption-2);
+  font-size: var(--apple-type-micro);
   line-height: var(--apple-leading-title);
 }
 
@@ -859,7 +859,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .recent-open-row small {
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption-2);
+  font-size: var(--apple-type-micro);
   font-weight: var(--apple-weight-medium);
 }
 
@@ -3395,7 +3395,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .system-settings-governance .memory-section-head {
   align-items: flex-start;
-  flex-wrap: wrap;
 }
 
 .system-settings-governance .memory-section-head > .button-row {

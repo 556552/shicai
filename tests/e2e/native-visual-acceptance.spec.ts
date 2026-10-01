@@ -572,8 +572,6 @@ test.describe('native visual acceptance', () => {
       if (!panel || !body || !workbench || !footer || !buttons.length) return ['landscape import regions missing']
       const panelRect = panel.getBoundingClientRect()
       const bodyRect = body.getBoundingClientRect()
-      // 横屏导入面板允许正文外层滚动；先把页脚滚到可视区，再验证真正的可达性。
-      if (footer.getBoundingClientRect().bottom > panelRect.bottom + 1) panel.scrollTop = panel.scrollHeight
       const footerRect = footer.getBoundingClientRect()
       if (bodyRect.height < 80) issues.push(`landscape import workbench collapsed: ${Math.round(bodyRect.height)}`)
       if (getComputedStyle(workbench).overscrollBehaviorY !== 'auto') issues.push('landscape import workbench blocks outer scrolling')
@@ -768,7 +766,7 @@ test.describe('native visual acceptance', () => {
 
     expect(report.distinct).toBe(true)
     expect(report.action).toContain('#1d5286')
-    expect(report.destructive).toContain('#9c1c17')
+    expect(report.destructive).toContain('#c00d24')
     expect(report.focus).toContain('#1d5286')
   })
 

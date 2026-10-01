@@ -351,7 +351,7 @@
 
 .feedback-advanced-navigation-item[aria-pressed='true'] {
   border-color: var(--semantic-action-primary);
-  color: var(--semantic-action-on-soft);
+  color: var(--semantic-action-primary);
 }
 
 .feedback-advanced-navigation-item small {
@@ -525,7 +525,7 @@
   width: fit-content;
   padding: var(--apple-space-1) var(--apple-space-2);
   border-radius: var(--apple-radius-pill);
-  color: var(--semantic-action-on-soft);
+  color: var(--semantic-action-primary);
   background: var(--semantic-action-soft);
   font-size: var(--apple-type-caption-2);
   white-space: nowrap;
@@ -839,7 +839,7 @@
   border-radius: var(--apple-radius-pill);
   color: var(--semantic-text-secondary);
   background: var(--semantic-control);
-  font-size: var(--apple-type-caption-2);
+  font-size: var(--apple-type-micro);
   font-style: normal;
   white-space: nowrap;
 }

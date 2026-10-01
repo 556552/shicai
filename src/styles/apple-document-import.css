@@ -37,7 +37,8 @@
 }
 
 .pdf-fullscreen-dialog .document-import-body {
-  grid-template: "workbench" minmax(0, 1fr) / minmax(0, 1fr);
+  grid-template-areas: "workbench";
+  grid-template-columns: minmax(0, 1fr);
   border-top: 0;
 }
 
@@ -816,8 +817,8 @@
 
 .pdf-fullscreen-dialog .pdf-source-tab .native-icon-action {
   width: 28px;
-  min-width: var(--apple-touch-height);
-  min-height: var(--apple-touch-height);
+  min-width: 28px;
+  min-height: 28px;
 }
 
 .pdf-fullscreen-dialog .pdf-range-row {
@@ -865,7 +866,7 @@
 }
 
 .pdf-fullscreen-dialog .pdf-range-row .pdf-zoom-presets .native-action-button.compact {
-  min-height: var(--apple-touch-height);
+  min-height: 28px;
   padding-inline: var(--apple-space-2);
   font-size: var(--apple-type-caption-2);
 }
@@ -1419,8 +1420,7 @@
   white-space: nowrap;
 }
 
-.document-import-footer,
-.material-editor-footer {
+.document-import-footer {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1429,22 +1429,20 @@
   padding: var(--apple-space-2-5) var(--apple-space-3-5);
 }
 
-.document-import-footer > span,
-.material-editor-footer > span {
+.document-import-footer > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.document-import-footer > .button-row,
-.material-editor-footer > .button-row {
+.document-import-footer > .button-row {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
 
 @media (max-width: 1120px) {
-  .document-import-body:not(.pdf-fullscreen-dialog) {
+  .document-import-body {
     grid-template-areas:
       "preview"
       "workbench"

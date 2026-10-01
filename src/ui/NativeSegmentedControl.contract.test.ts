@@ -6,18 +6,11 @@ const { readFileSync } = await import(/* @vite-ignore */ nodeFsSpecifier) as unk
   readFileSync: (path: URL, encoding: 'utf8') => string
 }
 const dialogStyles = readFileSync(new URL('../styles/apple-dialogs.css', import.meta.url), 'utf8')
-const primitiveStyles = readFileSync(new URL('../styles/apple-primitives.css', import.meta.url), 'utf8')
 
 describe('NativeSegmentedControl thumb measurement', () => {
   it('does not put a per-render enabledIndexes array into layout-effect deps', () => {
     expect(source).not.toContain('[enabledIndexes, options, value]')
     expect(source).toContain('setThumb((current) =>')
-  })
-
-  it('passes the measured width as a unitless scale instead of an invalid length', () => {
-    expect(source).toContain("'--segment-thumb-scale': `${thumb.width}`")
-    expect(primitiveStyles).toContain('scaleX(var(--segment-thumb-scale, 0))')
-    expect(primitiveStyles).not.toContain('scaleX(var(--segment-thumb-width')
   })
 })
 

@@ -41,7 +41,7 @@
   --semantic-input: light-dark(var(--semantic-surface), var(--semantic-surface-muted));
   /* 朱砂是"印"，不是按钮底色。它只出现在品牌标记、当前选中项、模块身份和关键数值上；填充按钮的红
      只留给危险操作，两者因此不会撞含义。 */
-  --semantic-brand: light-dark(#a8342a, #f59689);
+  --semantic-brand: light-dark(#a8342a, #e8705f);
   --semantic-brand-soft: light-dark(rgba(168, 52, 42, 0.1), rgba(232, 112, 95, 0.16));
   /* 动作色从系统蓝换成墨蓝：同样是蓝，压在暖纸上不刺眼，也不再是随处可见的 SaaS 蓝。 */
   --semantic-action-primary: light-dark(#1d5286, #3573b0);
@@ -51,11 +51,10 @@
   --semantic-action-soft: light-dark(rgba(29, 82, 134, 0.1), rgba(53, 115, 176, 0.2));
   --semantic-focus-ring: light-dark(#1d5286, #7fb4e8);
   /* 选中态交给朱砂：整套界面里"当前在哪"是唯一需要一眼命中的信息，用印色标它最省力。 */
-  /* 深色选中底是朱砂的低透明度混合色，正文色需单独留出对比度余量，避免小字号在底板上发糊。 */
-  --semantic-selected: light-dark(#a8342a, #f59689);
+  --semantic-selected: light-dark(#a8342a, #e8705f);
   --semantic-selected-bg: light-dark(rgba(168, 52, 42, 0.1), rgba(232, 112, 95, 0.18));
   --semantic-reading-accent: light-dark(#5d4a8c, #c2a6e0);
-  --semantic-destructive: light-dark(#9c1c17, #ffb4ad);
+  --semantic-destructive: light-dark(#c00d24, #ff6b63);
   --semantic-status-info: light-dark(#1a4d7f, #8cbdea);
   --semantic-status-info-visual: light-dark(#2c6ba3, #5c9ed6);
   --semantic-status-info-bg: light-dark(#ecf2f8, rgba(92, 158, 214, 0.16));
