@@ -33,6 +33,35 @@ final class GenerationPresentationMediaTests: XCTestCase {
         XCTAssertEqual(imageRequests.count, 1)
     }
 
+    func testPresentationImagesPreferOriginalAndFallBackToThumbnail() async throws {
+        var imageRequests: [String] = []
+        let media = GenerationPresentationMedia(
+            loadAssets: { _ in [] },
+            loadResource: { path in
+                imageRequests.append(path)
+                if path == "/image/1/1.png" { return Data(path.utf8) }
+                throw BackendClientError.invalidResponse
+            }
+        )
+
+        let source = asset(itemID: 1, index: 1)
+        let original = try await media.data(for: source, variant: .presentation)
+        XCTAssertEqual(original, Data("/image/1/1.png".utf8))
+        XCTAssertEqual(imageRequests, ["/image/1/1.png"])
+
+        let fallbackMedia = GenerationPresentationMedia(
+            loadAssets: { _ in [] },
+            loadResource: { path in
+                imageRequests.append(path)
+                if path == "/thumb/1/1.png" { return Data(path.utf8) }
+                throw BackendClientError.invalidResponse
+            }
+        )
+        let fallback = try await fallbackMedia.data(for: source, variant: .presentation)
+        XCTAssertEqual(fallback, Data("/thumb/1/1.png".utf8))
+        XCTAssertEqual(imageRequests, ["/image/1/1.png", "/image/1/1.png", "/thumb/1/1.png"])
+    }
+
     func testCacheLimitsEvictOlderEntriesWithoutHidingTheirContent() async throws {
         var detailRequests: [Int] = []
         var imageRequests: [String] = []

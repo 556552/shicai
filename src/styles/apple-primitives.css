@@ -537,7 +537,7 @@ kbd,
   box-shadow: var(--apple-segment-thumb-shadow);
   opacity: 0;
   pointer-events: none;
-  transform: translateX(var(--segment-thumb-x, 0px)) scaleX(var(--segment-thumb-width, 0));
+  transform: translateX(var(--segment-thumb-x, 0px)) scaleX(var(--segment-thumb-scale, 0));
   transform-origin: left center;
 }
 

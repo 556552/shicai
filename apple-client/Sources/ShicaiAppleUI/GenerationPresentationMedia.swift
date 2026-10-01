@@ -1,5 +1,10 @@
 import Foundation
 
+enum PresentationMediaImageVariant {
+    case thumbnail
+    case presentation
+}
+
 // 演示按可见卡片/图片取数，缓存只负责复用，不限制用户能够浏览的素材和附件数量。
 @MainActor
 final class GenerationPresentationMedia {
@@ -50,10 +55,40 @@ final class GenerationPresentationMedia {
         return loaded
     }
 
-    func data(for asset: MaterialAsset, reload: Bool = false) async throws -> Data {
+    func data(
+        for asset: MaterialAsset,
+        reload: Bool = false,
+        variant: PresentationMediaImageVariant = .thumbnail
+    ) async throws -> Data {
         try Task.checkCancellation()
-        let path = asset.thumbnailPath.isEmpty ? asset.imagePath : asset.thumbnailPath
-        guard !path.isEmpty else { throw BackendClientError.invalidResponse }
+        let paths: [String]
+        switch variant {
+        case .thumbnail:
+            paths = [asset.thumbnailPath, asset.imagePath]
+        case .presentation:
+            // 结果卡片在 Retina 屏幕上通常超过缩略图的物理像素预算，优先取原图；
+            // 缺少原图或原图暂时不可用时仍回退到缩略图，保证图片不会因接口差异消失。
+            paths = [asset.imagePath, asset.thumbnailPath]
+        }
+        let candidates = paths.filter { !$0.isEmpty }.reduce(into: [String]()) { result, path in
+            if !result.contains(path) { result.append(path) }
+        }
+        guard !candidates.isEmpty else { throw BackendClientError.invalidResponse }
+
+        var lastError: Error?
+        for path in candidates {
+            do {
+                return try await data(forPath: path, reload: reload)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError ?? BackendClientError.invalidResponse
+    }
+
+    private func data(forPath path: String, reload: Bool) async throws -> Data {
         if !reload, let cached = images.value(for: path) { return cached }
         let revision = revision
         // BackendClient 已统一限制资源请求并发；此处不另起不受视图取消管理的下载任务。

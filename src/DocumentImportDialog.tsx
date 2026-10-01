@@ -163,6 +163,7 @@ import { ImagePreviewViewer } from './resultView'
 import type { ImageViewerState, PreviewImage } from './resultTypes'
 import { trackProductEvent } from './modules/backendHooks'
 import { preparePdfRenderSource, releasePdfRenderSource, renderPdfPagesWithWorker } from './pdfRenderWorkerClient'
+import { constrainedPdfRenderSize } from './pdfRenderProtocol'
 
 type DocumentImportDialogProps = {
   disabled: boolean
@@ -197,6 +198,8 @@ type SmartDocumentSplitPreview = {
 }
 
 const PDF_RENDER_SCALE = 1.55
+// 适宽在 Retina 平板上会把 A4 位图放大到约 800 CSS px；稳定后用接近 2× 的源像素替换，避免放大旧图。
+const PDF_DISPLAY_RENDER_SCALE = 2.6
 const PDF_INITIAL_RENDER_LIMIT = 1
 const DEFAULT_AUTO_SLICE_HEIGHT = 720
 const SMART_SLICE_BAND_HEIGHT = 18
@@ -309,6 +312,7 @@ export function DocumentImportDialog({
   const [previewSearch, setPreviewSearch] = useState('')
   const [previewFilter, setPreviewFilter] = useState<PreviewFilter>('all')
   const [renderScale, setRenderScale] = useState(PDF_RENDER_SCALE)
+  const [pdfDisplayHighResolution, setPdfDisplayHighResolution] = useState(false)
   const [imageOutputFormat, setImageOutputFormat] = useState<ImageOutputFormat>('image/webp')
   const [imageQuality, setImageQuality] = useState(0.9)
   const [skipBlankSlices, setSkipBlankSlices] = useState(true)
@@ -938,6 +942,7 @@ export function DocumentImportDialog({
       return
     }
     if (replaceExisting) {
+      setPdfDisplayHighResolution(false)
       setFileName(name)
       setFileSize(pdfFileSize)
       setDocumentMetadata({
@@ -1559,7 +1564,44 @@ export function DocumentImportDialog({
   }
 
   function updatePdfViewScale(nextScale: number) {
-    setPdfViewScale(clampNumber(Number(nextScale.toFixed(2)), PDF_MIN_VIEW_SCALE, PDF_MAX_VIEW_SCALE))
+    const normalized = clampNumber(Number(nextScale.toFixed(2)), PDF_MIN_VIEW_SCALE, PDF_MAX_VIEW_SCALE)
+    setPdfViewScale(normalized)
+    if (normalized >= 1 && !pdfDisplayHighResolution) {
+      setPdfDisplayHighResolution(true)
+      void rerenderActivePdfForDisplay()
+    }
+  }
+
+  async function rerenderActivePdfForDisplay() {
+    const source = activePdfSource
+    if (!source?.pages.length || loading) return
+    const pdf = pdfDocumentsRef.current.get(source.id)
+    if (!pdf && !pdfWorkerSourcesRef.current.has(source.id)) return
+    const jobId = startDocumentJob()
+    const pageNumbers = source.pages.map((page) => page.pageNumber)
+    setLoading(true)
+    try {
+      const pages = await renderPdfPageNumbers(
+        pdf,
+        source.id,
+        source.fileName,
+        pageNumbers,
+        () => isCurrentDocumentJob(jobId),
+        undefined,
+        Math.max(renderScale, PDF_DISPLAY_RENDER_SCALE),
+      )
+      if (!isCurrentDocumentJob(jobId)) {
+        revokePdfPages(pages)
+        return
+      }
+      replacePdfPages(pages, source.id)
+      setStatusText(`${source.fileName} 已替换为清晰预览`)
+    } catch (error) {
+      setStatusText(errorMessage(error))
+      onNotice(errorMessage(error))
+    } finally {
+      if (isCurrentDocumentJob(jobId)) setLoading(false)
+    }
   }
 
   function mergeSelectedImages() {
@@ -3620,6 +3662,7 @@ export function DocumentImportDialog({
     pageNumbers: number[],
     shouldContinue: () => boolean = () => true,
     onProgress?: (pageNumber: number) => void,
+    renderScaleOverride = pdfDisplayHighResolution ? Math.max(renderScale, PDF_DISPLAY_RENDER_SCALE) : renderScale,
   ) {
     const pages: PdfPageImage[] = []
     try {
@@ -3628,7 +3671,7 @@ export function DocumentImportDialog({
           const renderedPages = await renderPdfPagesWithWorker({
             background: PDF_RENDER_BACKGROUND,
             pageNumbers,
-            scale: renderScale,
+            scale: renderScaleOverride,
             sourceId,
           }, onProgress)
           if (!shouldContinue()) return []
@@ -3650,7 +3693,7 @@ export function DocumentImportDialog({
       for (const pageNumber of pageNumbers) {
         if (!shouldContinue()) break
         onProgress?.(pageNumber)
-        const page = await renderPdfPageImage(fallbackPdf, sourceId, name, pageNumber)
+        const page = await renderPdfPageImage(fallbackPdf, sourceId, name, pageNumber, renderScaleOverride)
         pages.push(page)
         await yieldToBrowser()
       }
@@ -3671,13 +3714,23 @@ export function DocumentImportDialog({
     return pdf
   }
 
-  async function renderPdfPageImage(pdf: PdfDocumentLike, sourceId: string, name: string, pageNumber: number) {
+  async function renderPdfPageImage(
+    pdf: PdfDocumentLike,
+    sourceId: string,
+    name: string,
+    pageNumber: number,
+    renderScaleOverride = pdfDisplayHighResolution ? Math.max(renderScale, PDF_DISPLAY_RENDER_SCALE) : renderScale,
+  ) {
     const page = await pdf.getPage(pageNumber)
     try {
-      const viewport = page.getViewport({ scale: renderScale })
+      const requestedViewport = page.getViewport({ scale: renderScaleOverride })
+      const constrained = constrainedPdfRenderSize(requestedViewport.width, requestedViewport.height)
+      const viewport = constrained.scaleFactor < 1
+        ? page.getViewport({ scale: renderScaleOverride * constrained.scaleFactor })
+        : requestedViewport
       const canvas = document.createElement('canvas')
-      canvas.width = Math.ceil(viewport.width)
-      canvas.height = Math.ceil(viewport.height)
+      canvas.width = constrained.width
+      canvas.height = constrained.height
       const context = canvas.getContext('2d')
       if (!context) throw new Error('无法创建 PDF 渲染画布')
       context.fillStyle = PDF_RENDER_BACKGROUND

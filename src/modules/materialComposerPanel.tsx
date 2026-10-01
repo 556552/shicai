@@ -183,7 +183,7 @@ export function MaterialComposerPanel({
             <div className="code-input-shell">
               <div className="code-input-header">
                 <span>文本内容</span>
-                <em>{complexTextSummary}</em>
+                <span>{complexTextSummary}</span>
               </div>
               <BufferedTextArea
                 ref={complexTextAreaRef}

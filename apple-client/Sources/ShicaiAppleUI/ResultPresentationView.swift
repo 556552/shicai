@@ -53,6 +53,9 @@ struct ResultPresentationView: View {
     @State private var backgroundData: Data?
     @State private var animatesBackground = false
     @State private var copied = false
+    @ScaledMetric(relativeTo: .body) private var rawCompactFontSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .body) private var rawStandardFontSize: CGFloat = 18
+    @ScaledMetric(relativeTo: .body) private var rawPresentationFontSize: CGFloat = 24
 
     private var effectiveMode: String {
         guard mode == .auto else { return mode.rawValue }
@@ -291,9 +294,9 @@ struct ResultPresentationView: View {
 
     private var rawFontSize: CGFloat {
         switch density {
-        case .compact: return 14
-        case .presentation: return 24
-        default: return 18
+        case .compact: return rawCompactFontSize
+        case .presentation: return rawPresentationFontSize
+        default: return rawStandardFontSize
         }
     }
 
@@ -439,7 +442,7 @@ private struct PresentationResultImage: View {
             data = nil
             loadFailed = false
             do {
-                let loaded = try await media.data(for: asset, reload: retry > 0)
+                let loaded = try await media.data(for: asset, reload: retry > 0, variant: .presentation)
                 try Task.checkCancellation()
                 data = loaded
                 loadFailed = platformImage(data: loaded) == nil

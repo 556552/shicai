@@ -93,7 +93,8 @@ export function NativeSegmentedControl<T extends string>({
   const fallbackTabIndex = enabledIndexes[0]
   const thumbStyle = {
     '--segment-thumb-x': `${thumb.x}px`,
-    '--segment-thumb-width': `${thumb.width}px`,
+    // 中文注释：scaleX 只接受无单位数；宽度单独传数字，避免带 px 的值让整个 transform 失效。
+    '--segment-thumb-scale': `${thumb.width}`,
   } as CSSProperties
 
   return (
