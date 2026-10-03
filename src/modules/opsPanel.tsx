@@ -869,62 +869,62 @@ export function OpsGovernancePanel({
               <div>
                 <span>数据库</span>
                 <strong>{databaseStatus?.ok ? '正常' : databaseStatus ? '异常' : '未读取'}</strong>
-                <em>{databaseStatus?.ok ? `${databaseStatus.latencyMs ?? 0} ms` : databaseStatus?.message ?? '等待服务器状态'}</em>
+                <span>{databaseStatus?.ok ? `${databaseStatus.latencyMs ?? 0} ms` : databaseStatus?.message ?? '等待服务器状态'}</span>
               </div>
               <div>
                 <span>磁盘</span>
                 <strong>{diskStatus?.ok ? '正常' : diskStatus ? '空间不足' : '未读取'}</strong>
-                <em>剩余 {formatFileSize(diskStatus?.freeBytes ?? 0)} · 已用 {diskStatus?.usedPercent ?? 0}%</em>
+                <span>剩余 {formatFileSize(diskStatus?.freeBytes ?? 0)} · 已用 {diskStatus?.usedPercent ?? 0}%</span>
               </div>
               <div>
                 <span>内存</span>
                 <strong>{memoryStatus?.ok ? '正常' : memoryStatus ? '余量不足' : '未读取'}</strong>
-                <em>剩余 {formatFileSize(memoryStatus?.freeBytes ?? 0)} · 已用 {memoryStatus?.usedPercent ?? 0}%</em>
+                <span>剩余 {formatFileSize(memoryStatus?.freeBytes ?? 0)} · 已用 {memoryStatus?.usedPercent ?? 0}%</span>
               </div>
               <div>
                 <span>最近备份</span>
                 <strong>{backupStatus?.successfulAt ?? '暂无记录'}</strong>
-                <em>{backupStatus ? `${backupStatus.kind} · 图片 ${formatFileSize(backupStatus.assetBytes ?? 0)}` : '请先执行一次备份'}</em>
+                <span>{backupStatus ? `${backupStatus.kind} · 图片 ${formatFileSize(backupStatus.assetBytes ?? 0)}` : '请先执行一次备份'}</span>
               </div>
               <div>
                 <span>异地备份</span>
                 <strong>{remoteBackupStatus?.enabled ? (remoteBackupStatus.ok ? '正常' : '待检查') : '未配置'}</strong>
-                <em>{remoteBackupStatus?.enabled ? `${remoteBackupStatus.destination || '远端'} · ${remoteBackupStatus.successfulAt?.slice(0, 16) ?? '未成功'}` : remoteBackupStatus?.message ?? '可通过 BACKUP_REMOTE_DEST 配置'}</em>
+                <span>{remoteBackupStatus?.enabled ? `${remoteBackupStatus.destination || '远端'} · ${remoteBackupStatus.successfulAt?.slice(0, 16) ?? '未成功'}` : remoteBackupStatus?.message ?? '可通过 BACKUP_REMOTE_DEST 配置'}</span>
               </div>
               <div>
                 <span>版本升级</span>
                 <strong>{versionStatus?.upgradeAvailable ? `可升级 ${versionStatus.latestKnown}` : versionStatus?.current ?? '未知'}</strong>
-                <em>{versionStatus?.upgradeAvailable ? '请按维护窗口升级' : versionStatus?.message ?? '未配置升级源'}</em>
+                <span>{versionStatus?.upgradeAvailable ? '请按维护窗口升级' : versionStatus?.message ?? '未配置升级源'}</span>
               </div>
               <div>
                 <span>数据库迁移</span>
                 <strong>{migrationStatus?.ok ? `v${migrationStatus.currentVersion}` : '待处理'}</strong>
-                <em>{migrationStatus ? `已应用 ${migrationStatus.appliedCount} · 待处理 ${migrationStatus.pendingCount}` : '未读取迁移状态'}</em>
+                <span>{migrationStatus ? `已应用 ${migrationStatus.appliedCount} · 待处理 ${migrationStatus.pendingCount}` : '未读取迁移状态'}</span>
               </div>
               <div>
                 <span>导入队列</span>
                 <strong>{importQueue?.ok ? '正常' : importQueue ? '待处理' : '未读取'}</strong>
-                <em>排队 {importQueue?.queued ?? 0} · 运行 {importQueue?.running ?? 0} · 失败 {importQueue?.failed ?? 0} · 超时 {importQueue?.stale ?? 0}</em>
+                <span>排队 {importQueue?.queued ?? 0} · 运行 {importQueue?.running ?? 0} · 失败 {importQueue?.failed ?? 0} · 超时 {importQueue?.stale ?? 0}</span>
               </div>
               <div>
                 <span>图片存储</span>
                 <strong>{formatFileSize(opsStatus.imageStorage?.totalBytes ?? 0)}</strong>
-                <em>{opsStatus.imageStorage?.ok ? `${opsStatus.imageStorage.fileCount} 个去重文件` : opsStatus.imageStorage?.message ?? '未读取'}</em>
+                <span>{opsStatus.imageStorage?.ok ? `${opsStatus.imageStorage.fileCount} 个去重文件` : opsStatus.imageStorage?.message ?? '未读取'}</span>
               </div>
               <div>
                 <span>媒体巡检</span>
                 <strong>{opsStatus.mediaConsistency?.status === 'pending' ? '未执行' : opsStatus.mediaConsistency?.ok ? '一致' : '异常'}</strong>
-                <em>缺失 {opsStatus.mediaConsistency?.missingCount ?? 0} · 孤儿 {opsStatus.mediaConsistency?.orphanCount ?? 0}</em>
+                <span>缺失 {opsStatus.mediaConsistency?.missingCount ?? 0} · 孤儿 {opsStatus.mediaConsistency?.orphanCount ?? 0}</span>
               </div>
               <div>
                 <span>展示质量</span>
                 <strong>{displayObservations?.averageScore ?? 0} 分</strong>
-                <em>{displayObservations?.ok ? `7 天 ${displayObservations.totalCount} 次 · 反馈 ${displayObservations.feedbackCount} 次` : displayObservations?.message ?? '暂无数据'}</em>
+                <span>{displayObservations?.ok ? `7 天 ${displayObservations.totalCount} 次 · 反馈 ${displayObservations.feedbackCount} 次` : displayObservations?.message ?? '暂无数据'}</span>
               </div>
               <div>
                 <span>真实性能</span>
                 <strong>{performance?.sampleCount ? `${performance.sampleCount} 次采样` : performance?.enabled ? '等待数据' : '未启用'}</strong>
-                <em>{performance?.sampleCount ? ['LCP', 'INP', 'CLS', 'FRAME_DROP'].map((name) => performanceMetricLabel(name, performance.metrics[name])).join(' · ') : performance?.message ?? '未读取'}</em>
+                <span>{performance?.sampleCount ? ['LCP', 'INP', 'CLS', 'FRAME_DROP'].map((name) => performanceMetricLabel(name, performance.metrics[name])).join(' · ') : performance?.message ?? '未读取'}</span>
               </div>
             </div>
 

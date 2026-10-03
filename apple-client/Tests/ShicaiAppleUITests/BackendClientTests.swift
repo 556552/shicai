@@ -322,6 +322,44 @@ final class BackendClientTests: XCTestCase {
         XCTAssertEqual(data, Data([1, 2, 3, 4]), "超限取消必须释放并发名额；等于预算的资源仍可读取")
     }
 
+    func testBackupBudgetIsIndependentFromMediaAndRemainsConfigurable() async throws {
+        BackendURLProtocol.handler = { _ in
+            BackendStubResponse(status: 200, headers: ["Content-Length": "8"], data: Data(repeating: 1, count: 8))
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BackendURLProtocol.self]
+        let session = URLSession(configuration: configuration)
+        let client = BackendClient(
+            endpoint: BackendEndpoint(baseURL: URL(string: "https://native.example.com")!), session: session,
+            maximumConcurrentResourceRequests: 1, maximumResourceBytes: 4, maximumBackupArchiveBytes: 8
+        )
+        let backup = try await client.backupArchiveData()
+        XCTAssertEqual(backup.count, 8)
+        do {
+            _ = try await client.resourceData(path: "/media/image.png")
+            XCTFail("备份预算不能放宽图片预算")
+        } catch BackendClientError.resourceTooLarge(let maximumBytes) { XCTAssertEqual(maximumBytes, 4) }
+        BackendURLProtocol.handler = { _ in
+            BackendStubResponse(status: 200, headers: [:], data: Data(repeating: 1, count: 9))
+        }
+        do {
+            _ = try await client.backupArchiveData()
+            XCTFail("无 Content-Length 的 ZIP 也必须受独立预算保护")
+        } catch BackendClientError.resourceTooLarge(let maximumBytes) { XCTAssertEqual(maximumBytes, 8) }
+        BackendURLProtocol.handler = { _ in BackendStubResponse(status: 200, headers: [:], data: Data([1])) }
+        let recovered = try await client.backupArchiveData()
+        XCTAssertEqual(recovered, Data([1]), "备份超限也必须释放下载名额")
+    }
+
+    func testDefaultBackupBudgetAcceptsArchiveAboveImageBudget() async throws {
+        // 只模拟声明长度，不分配大文件；此例验证错误发生在预算选择，而非 ZIP 解析。
+        BackendURLProtocol.handler = { _ in
+            BackendStubResponse(status: 200, headers: ["Content-Length": String(32 * 1_024 * 1_024 + 1)], data: Data([80, 75]))
+        }
+        let backup = try await makeClient().backupArchiveData()
+        XCTAssertEqual(backup, Data([80, 75]))
+    }
+
     func testPermanentReadFailuresAreNotRetried() async throws {
         for status in [400, 403, 404, 409, 422] {
             let lock = NSLock()
@@ -513,6 +551,85 @@ final class WorkspaceStoreConnectionTests: XCTestCase {
         let archive = await store.exportFeedbackArchive()
         XCTAssertNil(archive)
         XCTAssertFalse(store.errorMessage.isEmpty)
+    }
+}
+
+final class WorkspaceStoreResourceTests: XCTestCase {
+    override func tearDown() {
+        BackendURLProtocol.handler = nil
+        super.tearDown()
+    }
+
+    @MainActor
+    func testClosedTokenPageRejectsLateIssueResponse() async {
+        let started = expectation(description: "token 请求已开始")
+        BackendURLProtocol.handler = { _ in
+            started.fulfill()
+            Thread.sleep(forTimeInterval: 0.08)
+            return .json(200, ["token": "test-only-token", "bookmarkToken": "test-only-bookmark"])
+        }
+        let store = makeStore()
+        let pending = Task { await store.issueAPIToken() }
+        await fulfillment(of: [started], timeout: 1)
+        store.clearIssuedAPIToken()
+        await pending.value
+        XCTAssertNil(store.issuedAPIToken)
+        XCTAssertTrue(store.errorMessage.isEmpty)
+    }
+
+    @MainActor
+    func testFailedBackupCannotExportPreviousArchive() async {
+        var requests = 0
+        BackendURLProtocol.handler = { _ in
+            requests += 1
+            return requests == 1
+                ? BackendStubResponse(status: 200, headers: [:], data: Data([80, 75]))
+                : .json(403, ["error": "备份被拒绝"])
+        }
+        let store = makeStore()
+        let first = await store.prepareBackupArchive()
+        let failed = await store.prepareBackupArchive()
+        XCTAssertEqual(first, Data([80, 75]))
+        XCTAssertNil(failed)
+        XCTAssertNil(store.backupArchiveData)
+    }
+
+    @MainActor
+    func testBackgroundPagingReachesAssetsBeyondFirstTwoHundredWithoutImagePrefetch() async {
+        var offsets: [Int] = []
+        BackendURLProtocol.handler = { request in
+            guard request.url?.lastPathComponent == "list_background_assets" else {
+                XCTFail("分页列表不得预下载固定前缀图片")
+                return .json(404, [:])
+            }
+            let body = request.httpBody ?? request.httpBodyStream.map { stream in
+                stream.open(); defer { stream.close() }
+                var result = Data(); var buffer = [UInt8](repeating: 0, count: 4_096)
+                while stream.hasBytesAvailable { let count = stream.read(&buffer, maxLength: buffer.count); if count <= 0 { break }; result.append(buffer, count: count) }
+                return result
+            } ?? Data()
+            let payload = (try? JSONDecoder().decode(JSONValue.self, from: body)) ?? .emptyObject
+            let offset = payload["offset"]?.intValue ?? 0
+            offsets.append(offset)
+            let end = min(220, offset + 60)
+            return .json(200, [
+                "items": (offset..<end).map { ["id": $0 + 1, "title": "背景", "url": "/media/\($0 + 1).png"] },
+                "hasMore": end < 220, "nextCursor": end < 220 ? "page-\(end)" : NSNull(),
+            ])
+        }
+        let store = makeStore()
+        await store.loadBackgrounds()
+        for _ in 0..<4 where store.backgroundHasMore { await store.loadMoreBackgrounds() }
+        XCTAssertFalse(store.backgroundHasMore, "分页必须在预计页数内结束，回归时也不允许测试无限等待")
+        XCTAssertEqual(store.backgrounds.map(\.id), Array(1...220))
+        XCTAssertEqual(offsets, [0, 60, 120, 180])
+    }
+
+    @MainActor
+    private func makeStore() -> WorkspaceStore {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BackendURLProtocol.self]
+        return WorkspaceStore(client: BackendClient(endpoint: BackendEndpoint(baseURL: URL(string: "https://native.example.com")!), session: URLSession(configuration: configuration)))
     }
 }
 

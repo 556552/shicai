@@ -359,11 +359,11 @@ function responseInvalidation(body: unknown): BackendInvalidationPayload | null 
   return change
 }
 
-async function responseError(response: Response) {
-  const fields = errorResponseFields(await readJsonBody(response))
-  if (response.status === 401) {
-    rejectCurrentAccess()
-  }
+async function responseError(response: Response, assertActive: () => void, signal: AbortSignal) {
+  assertActive()
+  const fields = errorResponseFields(await awaitWithRequestSignal(readJsonBody(response), signal))
+  // 错误响应体也可能迟到；确认请求身份后才允许调用方处理登录失效。
+  assertActive()
   const id = response.headers.get('x-request-id') ?? fields.requestId
   return new BackendResponseError(
     friendlyErrorMessage(fields.message, response.status, id),
@@ -558,13 +558,13 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
 }
 
 export async function stageImportItemAssetBinary<T>(payload: BinaryImportAssetRequest) {
-  const requestScope = captureBrowserRequestScope()
+  const assertActive = captureDirectRequestGuard()
   const id = requestId()
   const thumbnailSize = payload.thumbnailBlob?.size ?? 0
   const timeout = requestTimeoutSignal(LARGE_TRANSFER_TIMEOUT_MS)
   try {
-    const apiBase = await resolveApiBase()
-    assertOfflineQueueRequestScope(requestScope)
+    const apiBase = await awaitWithRequestSignal(resolveApiBase(), timeout.signal)
+    assertActive()
     const response = await fetch(`${apiBase}/api/stage_import_item_asset_binary`, {
       method: 'POST',
       headers: authorizedHeaders({
@@ -584,10 +584,11 @@ export async function stageImportItemAssetBinary<T>(payload: BinaryImportAssetRe
       body: new Blob([payload.blob, ...(payload.thumbnailBlob ? [payload.thumbnailBlob] : [])]),
       signal: timeout.signal,
     })
-    const body = await readJsonBody(response)
-    assertOfflineQueueRequestScope(requestScope)
+    assertActive()
+    const body = await awaitWithRequestSignal(readJsonBody(response), timeout.signal)
+    assertActive()
     if (!response.ok) {
-      if (response.status === 401) rejectCurrentAccess()
+      if (response.status === 401) rejectDirectRequestAccess()
       const fields = errorResponseFields(body)
       throw new BackendResponseError(
         friendlyErrorMessage(fields.message, response.status, response.headers.get('x-request-id') ?? id),
@@ -596,33 +597,44 @@ export async function stageImportItemAssetBinary<T>(payload: BinaryImportAssetRe
     }
     const invalidation = responseInvalidation(body)
     if (invalidation) publishBackendInvalidation(invalidation)
-    assertOfflineQueueRequestScope(requestScope)
+    assertActive()
     return body as T
+  } catch (error) {
+    if (error instanceof BackendResponseError) throw error
+    assertActive()
+    if (isTauriRuntime()) invalidateDesktopServiceConnection()
+    if (timeout.timedOut()) {
+      throw new Error(`等待导入素材结果超时；操作可能已经完成，请先刷新数据后再决定是否重试（请求 ID：${id}）`, { cause: error })
+    }
+    throw error
   } finally {
     timeout.cleanup()
   }
 }
 
 export async function downloadBackupZipFromBrowser() {
-  const requestScope = captureBrowserRequestScope()
+  const assertActive = captureDirectRequestGuard()
   const id = requestId()
   const timeout = requestTimeoutSignal(LARGE_TRANSFER_TIMEOUT_MS)
   let response: Response
-  let blob: Blob
+  let blob: Blob | undefined
+  let failure: BackendResponseError | undefined
   try {
-    const apiBase = await resolveApiBase()
-    assertOfflineQueueRequestScope(requestScope)
+    const apiBase = await awaitWithRequestSignal(resolveApiBase(), timeout.signal)
+    assertActive()
     response = await fetch(`${apiBase}/api/download_backup_zip`, {
       method: 'GET',
       headers: authorizedHeaders({ 'x-request-id': id }),
       credentials: 'include',
       signal: timeout.signal,
     })
-    if (!response.ok) throw await responseError(response)
-    blob = await response.blob()
-    assertOfflineQueueRequestScope(requestScope)
+    assertActive()
+    if (!response.ok) failure = await responseError(response, assertActive, timeout.signal)
+    else blob = await awaitWithRequestSignal(response.blob(), timeout.signal)
+    assertActive()
   } catch (error) {
-    assertOfflineQueueRequestScope(requestScope)
+    assertActive()
+    if (isTauriRuntime()) invalidateDesktopServiceConnection()
     if (timeout.timedOut()) {
       throw new Error(`备份下载超时，请检查网络后重试（请求 ID：${id}）`, {
         cause: error,
@@ -632,6 +644,11 @@ export async function downloadBackupZipFromBrowser() {
   } finally {
     timeout.cleanup()
   }
+  if (failure) {
+    if (response.status === 401) rejectDirectRequestAccess()
+    throw failure
+  }
+  if (!blob) throw new Error('服务器未返回备份文件')
   const fileName = parseDownloadFileName(response.headers.get('content-disposition'), 'random-token-backup.zip')
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
@@ -651,14 +668,14 @@ export async function downloadBackupZipFromBrowser() {
 export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
   // 上传失败或超时无法证明服务端没有完成恢复，先切断旧数据集的自动重放资格。
   invalidateOfflineDatasetScope()
-  const requestScope = captureBrowserRequestScope()
+  const assertActive = captureDirectRequestGuard()
   const id = requestId()
   const timeout = requestTimeoutSignal(LARGE_TRANSFER_TIMEOUT_MS)
   let response: Response
   let body: unknown
   try {
-    const apiBase = await resolveApiBase()
-    assertOfflineQueueRequestScope(requestScope)
+    const apiBase = await awaitWithRequestSignal(resolveApiBase(), timeout.signal)
+    assertActive()
     response = await fetch(`${apiBase}/api/restore_backup_zip`, {
       method: 'POST',
       headers: authorizedHeaders({
@@ -669,10 +686,12 @@ export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
       body: content,
       signal: timeout.signal,
     })
-    body = await readJsonBody(response)
-    assertOfflineQueueRequestScope(requestScope)
+    assertActive()
+    body = await awaitWithRequestSignal(readJsonBody(response), timeout.signal)
+    assertActive()
   } catch (error) {
-    assertOfflineQueueRequestScope(requestScope)
+    assertActive()
+    if (isTauriRuntime()) invalidateDesktopServiceConnection()
     if (timeout.timedOut()) {
       throw new Error(`等待备份恢复结果超时；恢复可能已经完成，请先刷新数据后再决定是否重试（请求 ID：${id}）`, {
         cause: error,
@@ -684,7 +703,7 @@ export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
   }
   if (!response.ok) {
     if (response.status === 401) {
-      rejectCurrentAccess()
+      rejectDirectRequestAccess()
     }
     const fields = errorResponseFields(body)
     const responseId = (response.headers.get('x-request-id') ?? fields.requestId) || id
@@ -694,28 +713,33 @@ export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
 }
 
 export async function loadOpsStatusFromBrowser<T>() {
-  const requestScope = captureBrowserRequestScope()
+  const assertActive = captureDirectRequestGuard()
   const id = requestId()
   const timeout = requestTimeoutSignal(RETRYABLE_REQUEST_TIMEOUT_MS)
   let response: Response
   let body: unknown
   try {
-    const apiBase = await resolveApiBase()
-    assertOfflineQueueRequestScope(requestScope)
+    const apiBase = await awaitWithRequestSignal(resolveApiBase(), timeout.signal)
+    assertActive()
     response = await fetch(`${apiBase}/api/ops_status`, {
       method: 'GET',
       headers: authorizedHeaders({ 'x-request-id': id }),
       credentials: 'include',
       signal: timeout.signal,
     })
-    body = await readJsonBody(response)
-    assertOfflineQueueRequestScope(requestScope)
+    assertActive()
+    body = await awaitWithRequestSignal(readJsonBody(response), timeout.signal)
+    assertActive()
+  } catch (error) {
+    assertActive()
+    if (isTauriRuntime()) invalidateDesktopServiceConnection()
+    throw error
   } finally {
     timeout.cleanup()
   }
   if (!response.ok) {
     if (response.status === 401) {
-      rejectCurrentAccess()
+      rejectDirectRequestAccess()
     }
     const fields = errorResponseFields(body)
     const responseId = (response.headers.get('x-request-id') ?? fields.requestId) || id
@@ -725,7 +749,11 @@ export async function loadOpsStatusFromBrowser<T>() {
 }
 
 export async function openServerEventStream(signal: AbortSignal, lastEventId = 0) {
-  const response = await fetch(`${await resolveApiBase()}/api/events`, {
+  const assertActive = captureDirectRequestGuard(signal)
+  assertActive()
+  const apiBase = await awaitWithRequestSignal(resolveApiBase(), signal)
+  assertActive()
+  const response = await fetch(`${apiBase}/api/events`, {
     method: 'GET',
     headers: authorizedHeaders({
       accept: 'text/event-stream',
@@ -735,11 +763,22 @@ export async function openServerEventStream(signal: AbortSignal, lastEventId = 0
     cache: 'no-store',
     signal,
   })
-  if (!response.ok) throw await responseError(response)
-  if (!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
-    throw new Error('服务器未返回有效的实时变更流')
+  try {
+    assertActive()
+    if (!response.ok) {
+      const error = await responseError(response, assertActive, signal)
+      if (response.status === 401) rejectDirectRequestAccess()
+      throw error
+    }
+    if (!response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+      throw new Error('服务器未返回有效的实时变更流')
+    }
+    return response.body
+  } catch (error) {
+    // 不把旧会话或已取消请求的响应流交给订阅者，并及时释放连接。
+    void response.body?.cancel().catch(() => undefined)
+    throw error
   }
-  return response.body
 }
 
 function runtimeApiBase() {
@@ -756,6 +795,25 @@ function captureBrowserRequestScope() {
   if (!isBrowserRuntime()) return ''
   savedAccessToken()
   return offlineQueueScope()
+}
+
+// 直接传输与事件流复用同一身份保护，覆盖响应头、响应体及桌面服务换代。
+function captureDirectRequestGuard(signal?: AbortSignal) {
+  const requestScope = captureBrowserRequestScope()
+  const connectionEpoch = desktopConnectionEpoch
+  const desktop = isTauriRuntime()
+  return () => {
+    assertBackendRequestActive(signal)
+    assertOfflineQueueRequestScope(requestScope)
+    if (desktop && connectionEpoch !== desktopConnectionEpoch) {
+      throw new DOMException('桌面服务连接已更新', 'AbortError')
+    }
+  }
+}
+
+function rejectDirectRequestAccess() {
+  rejectCurrentAccess()
+  if (isTauriRuntime()) invalidateDesktopServiceConnection()
 }
 
 function invalidateOfflineDatasetScope() {

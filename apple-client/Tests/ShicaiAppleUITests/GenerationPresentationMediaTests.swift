@@ -293,6 +293,37 @@ final class GenerationPresentationMediaTests: XCTestCase {
         XCTAssertEqual(imageRequests, 2)
     }
 
+    func testGenericPreviewCandidatesFallBackOnDecodeFailureAndRetryBothFailures() async throws {
+        let png = try imageData(width: 24, height: 12)
+        var requests: [String] = []
+        var repaired = false
+        let media = GenerationPresentationMedia(loadAssets: { _ in [] }, loadResource: { path in
+            requests.append(path)
+            if path == "/thumb.png", repaired { return png }
+            return Data("invalid image".utf8)
+        })
+        do {
+            _ = try await media.image(paths: ["/original.png", "/thumb.png"], pixelSize: CGSize(width: 24, height: 12))
+            XCTFail("两个候选均损坏时应返回失败供视图重试")
+        } catch BackendClientError.invalidResponse { }
+        repaired = true
+        let recovered = try await media.image(paths: ["/original.png", "/thumb.png"], pixelSize: CGSize(width: 24, height: 12), reload: true)
+        XCTAssertEqual(recovered.width, 24)
+        XCTAssertEqual(requests, ["/original.png", "/thumb.png", "/original.png", "/thumb.png"])
+    }
+
+    func testGenericThumbnailLoadsSeventeenthVisibleCardOnlyOnDemand() async throws {
+        let png = try imageData(width: 24, height: 12)
+        var requests: [String] = []
+        let media = GenerationPresentationMedia(loadAssets: { _ in [] }, loadResource: { path in
+            requests.append(path)
+            return png
+        })
+        XCTAssertTrue(requests.isEmpty)
+        _ = try await media.image(paths: ["/thumb/17.png", "/original/17.png"], pixelSize: CGSize(width: 24, height: 12))
+        XCTAssertEqual(requests, ["/thumb/17.png"], "任意可见卡片可加载缩略图，无固定前 16 张截断，也不下载原图")
+    }
+
     private func imageData(width: Int, height: Int) throws -> Data {
         let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1))

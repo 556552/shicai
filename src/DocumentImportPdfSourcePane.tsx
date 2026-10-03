@@ -39,7 +39,7 @@ type DocumentImportPdfSourcePaneProps = {
   cropOverlayStyleFor: (page: PdfSourcePanePage, rect: PdfSourcePaneCropRect | null) => CSSProperties | null
   loading: boolean
   displayRevision: number
-  onLoadDisplayPreview: (page: PdfSourcePanePage, pixelWidth: number) => Promise<PdfSourcePanePage | null>
+  onLoadDisplayPreview: (page: PdfSourcePanePage, pixelWidth: number, signal: AbortSignal) => Promise<PdfSourcePanePage | null>
   onReleaseDisplayPreview: (page: PdfSourcePanePage) => void
   onCropPointerDown: (event: ReactPointerEvent<HTMLDivElement>, page: PdfSourcePanePage) => void
   onCropPointerMove: (event: ReactPointerEvent<HTMLDivElement>, page: PdfSourcePanePage) => void
@@ -80,6 +80,7 @@ function PdfDisplayImage({
     const image = imageRef.current
     if (!image || loading) return
     let cancelled = false
+    const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const targetWidth = () => Math.min(PDF_RENDER_MAX_DIMENSION, Math.ceil(image.getBoundingClientRect().width * (window.devicePixelRatio || 1)))
     const schedule = () => {
@@ -92,7 +93,7 @@ function PdfDisplayImage({
       if (cancelled || pendingRef.current || width <= renderedWidthRef.current) return
       pendingRef.current = true
       try {
-        const preview = await callbacksRef.current.load(page, width)
+        const preview = await callbacksRef.current.load(page, width, controller.signal)
         if (!preview) return
         if (cancelled) {
           callbacksRef.current.release(preview)
@@ -119,6 +120,7 @@ function PdfDisplayImage({
     schedule()
     return () => {
       cancelled = true
+      controller.abort()
       if (scheduleRef.current === schedule) scheduleRef.current = null
       clearTimeout(timer)
       observer.disconnect()

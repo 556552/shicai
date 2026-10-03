@@ -37,7 +37,8 @@ select {
     box-shadow var(--apple-motion-fast) var(--apple-ease);
 }
 
-input,
+/* 复选框保留自身尺寸，不继承文本输入的横向内边距。 */
+input:where(:not([type='checkbox'])),
 select {
   height: var(--apple-control-height);
   padding: 0 var(--apple-space-2-5);

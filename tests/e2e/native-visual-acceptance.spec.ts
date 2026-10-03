@@ -433,45 +433,82 @@ test.describe('native visual acceptance', () => {
     }
   })
 
-  test('complex editor opened before document import has its own padded footer and horizontal checkbox', async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.setViewportSize({ width: 820, height: 1180 })
-    const data = appData()
-    data.items[0].itemType = 'mixed'
-    await openApp(page, data)
-    await workspaceModuleButton(page, 'materials').click()
-    await page.locator('[data-material-group-id] .material-library-card-main').first().click()
-    const library = page.locator('.material-library-dialog')
-    await library.getByRole('button', { name: '更多素材操作', exact: true }).first().click()
-    await library.getByRole('group', { name: '素材操作', exact: true }).getByRole('button', { name: '编辑', exact: true }).click()
-    const editor = page.getByRole('dialog', { name: '编辑复杂素材', exact: true })
-    await expect(editor).toBeVisible()
-    await expect(editor.getByLabel('素材标题', { exact: true })).toBeEnabled()
-    await expect(page.getByRole('dialog', { name: /文档导入拆分/ })).toHaveCount(0)
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 820, height: 1180 }, { width: 1280, height: 900 }]) {
+    test(`complex editor opened before document import keeps readable fields, padded actions and square controls at ${viewport.width}px`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.setViewportSize(viewport)
+      const data = appData()
+      data.items[0].itemType = 'mixed'
+      await mockApp(page, data)
+      await page.addInitScript(() => window.localStorage.setItem('random-token-studio-workspace-module', 'materials'))
+      await page.goto('/')
+      await page.locator('[data-material-group-id] .material-library-card-main').first().click()
+      const library = page.locator('.material-library-dialog')
+      await library.getByRole('button', { name: '更多素材操作', exact: true }).first().click()
+      await library.getByRole('group', { name: '素材操作', exact: true }).getByRole('button', { name: '编辑', exact: true }).click()
+      const editor = page.getByRole('dialog', { name: '编辑复杂素材', exact: true })
+      await expect(editor).toBeVisible()
+      await expect(editor.getByLabel('素材标题', { exact: true })).toBeEnabled()
+      await expect(page.getByRole('dialog', { name: /文档导入拆分/ })).toHaveCount(0)
 
-    const layout = await editor.evaluate((root) => {
-      const footer = root.querySelector<HTMLElement>('.material-editor-footer')!
-      const checkbox = root.querySelector<HTMLInputElement>('.material-editor-options input[type="checkbox"]')!
-      const label = checkbox.closest('label')!.querySelector<HTMLElement>('span')!
-      const footerStyle = getComputedStyle(footer)
-      const inputBox = checkbox.getBoundingClientRect()
-      const labelBox = label.getBoundingClientRect()
-      const footerBox = footer.getBoundingClientRect()
-      const saveBox = footer.querySelector<HTMLElement>('.primary')!.getBoundingClientRect()
-      return {
-        padding: [footerStyle.paddingTop, footerStyle.paddingRight, footerStyle.paddingBottom, footerStyle.paddingLeft].map(Number.parseFloat),
-        checkboxCenterDelta: Math.abs(inputBox.top + inputBox.height / 2 - labelBox.top - labelBox.height / 2),
-        labelGap: labelBox.left - inputBox.right,
-        saveRightInset: footerBox.right - saveBox.right,
+      const layout = await editor.evaluate((root) => {
+        const footer = root.querySelector<HTMLElement>('.material-editor-footer')!
+        const checkbox = root.querySelector<HTMLInputElement>('.material-editor-options input[type="checkbox"]')!
+        const label = checkbox.closest('label')!.querySelector<HTMLElement>('span')!
+        const footerStyle = getComputedStyle(footer)
+        const inputBox = checkbox.getBoundingClientRect()
+        const labelBox = label.getBoundingClientRect()
+        const footerBox = footer.getBoundingClientRect()
+        const saveBox = footer.querySelector<HTMLElement>('.primary')!.getBoundingClientRect()
+        const body = root.querySelector<HTMLElement>('.material-editor-body')!
+        const title = root.querySelector<HTMLInputElement>('.material-editor-fields input')!
+        const textarea = root.querySelector<HTMLTextAreaElement>('.material-editor-fields textarea')!
+        const summary = root.querySelector<HTMLElement>('.field-title-row')!.lastElementChild!
+        const dropZone = root.querySelector<HTMLElement>('.material-editor-gallery .image-drop-zone')!
+        const checkLabelBox = checkbox.closest('label')!.getBoundingClientRect()
+        return {
+          padding: [footerStyle.paddingTop, footerStyle.paddingRight, footerStyle.paddingBottom, footerStyle.paddingLeft].map(Number.parseFloat),
+          checkboxCenterDelta: Math.abs(inputBox.top + inputBox.height / 2 - labelBox.top - labelBox.height / 2),
+          labelGap: labelBox.left - inputBox.right,
+          saveRightInset: footerBox.right - saveBox.right,
+          checkboxWidth: inputBox.width,
+          checkboxHeight: inputBox.height,
+          titleWidth: title.getBoundingClientRect().width,
+          textWidth: textarea.getBoundingClientRect().width,
+          bodyRows: getComputedStyle(body).gridTemplateColumns.trim().split(/\s+/).length,
+          summaryStyle: getComputedStyle(summary).fontStyle,
+          labelWidth: checkLabelBox.width,
+          labelHeight: checkLabelBox.height,
+          coarse: matchMedia('(pointer: coarse)').matches,
+          dropHeight: dropZone.clientHeight,
+          dropScrollHeight: dropZone.scrollHeight,
+        }
+      })
+      expect(layout.titleWidth).toBeGreaterThanOrEqual(240)
+      expect(layout.textWidth).toBeGreaterThanOrEqual(240)
+      expect(layout.bodyRows).toBe(viewport.width <= 780 ? 1 : 2)
+      expect(layout.checkboxWidth).toBe(16)
+      expect(layout.checkboxHeight).toBe(16)
+      expect(layout.summaryStyle).toBe('normal')
+      expect(layout.dropScrollHeight).toBeLessThanOrEqual(layout.dropHeight + 1)
+      if (layout.coarse) {
+        expect(layout.labelWidth).toBeGreaterThanOrEqual(44)
+        expect(layout.labelHeight).toBeGreaterThanOrEqual(44)
       }
+      expect(Math.min(...layout.padding)).toBeGreaterThanOrEqual(12)
+      expect(layout.checkboxCenterDelta).toBeLessThanOrEqual(2)
+      expect(layout.labelGap).toBeGreaterThanOrEqual(4)
+      expect(Math.round(layout.saveRightInset)).toBeGreaterThanOrEqual(12)
+      await editor.getByText('参与随机', { exact: true }).click()
+      await expect(editor.getByRole('checkbox', { name: '参与随机', exact: true })).not.toBeChecked()
+      const body = editor.locator('.material-editor-body')
+      await body.evaluate((element) => element.scrollTo({ top: element.scrollHeight }))
+      await editor.locator('.image-drop-zone').getByRole('button', { name: '选择图片', exact: true }).click({ trial: true })
+      await editor.getByRole('button', { name: '保存修改', exact: true }).click({ trial: true })
+      await editor.getByRole('button', { name: '取消', exact: true }).click()
+      await expect(editor).toBeHidden()
     })
-    expect(Math.min(...layout.padding)).toBeGreaterThanOrEqual(12)
-    expect(layout.checkboxCenterDelta).toBeLessThanOrEqual(2)
-    expect(layout.labelGap).toBeGreaterThanOrEqual(4)
-    expect(Math.round(layout.saveRightInset)).toBeGreaterThanOrEqual(12)
-    await editor.getByRole('button', { name: '取消', exact: true }).click()
-    await expect(editor).toBeHidden()
-  })
+  }
 
   test('topbar Spider-Verse controls and quote workflows stay isolated', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -1089,6 +1126,11 @@ test.describe('native visual acceptance', () => {
       if (!summary || summaryStyle?.display !== 'grid') issues.push('system summary is not structured grid')
       if (cards.length < 2) issues.push('system settings cards are missing')
       if (!governance || !governanceRect || governanceRect.width < 320) issues.push('system governance inspector is too narrow')
+      const operationMetadata = governance?.querySelectorAll('.ops-grid > div > :last-child') ?? []
+      if (!operationMetadata.length) issues.push('operations metadata is missing')
+      for (const metadata of operationMetadata) {
+        if (getComputedStyle(metadata).fontStyle !== 'normal') issues.push('Chinese operations metadata uses synthetic italic')
+      }
       if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('system dialog creates horizontal overflow')
 
       const controls = [...document.querySelectorAll<HTMLElement>('.system-settings-drawer .native-action-button, .system-settings-drawer .native-icon-action')]

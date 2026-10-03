@@ -3388,7 +3388,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .system-settings-governance .backup-panel span,
 .system-settings-governance .ops-grid span,
-.system-settings-governance .ops-grid em,
 .system-settings-governance .ops-list span {
   color: var(--apple-text-secondary);
 }
@@ -3422,7 +3421,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .system-settings-governance .ops-grid strong,
-.system-settings-governance .ops-grid em {
+.system-settings-governance .ops-grid > div > span:last-child {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

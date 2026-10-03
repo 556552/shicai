@@ -111,6 +111,26 @@ if (workspaceStoreSource.includes('prepareGenerationPresentation()') || workspac
 for (const required of ['media.assets(for: item)', 'media.image(for: asset, pixelSize: pixelSize, reload: retry > 0)', '.onDisappear { assets = [] }', '.onDisappear { image = nil }', 'presentationContent.id(store.generationPresentationRevision)']) {
   if (!presentationSource.includes(required)) throw new Error(`Apple 演示按需加载或失效清理缺少：${required}`)
 }
+// 中文注释：列表分页、候选解码和秘密代际是用户可见行为，防止回到固定前缀预下载或旧状态导出。
+const workspaceViewSource = await readFile(path.join(appleRoot, 'Sources', 'ShicaiAppleUI', 'AppleWorkspaceView.swift'), 'utf8')
+const remoteImageSource = await readFile(path.join(appleRoot, 'Sources', 'ShicaiAppleUI', 'RemoteAssetImage.swift'), 'utf8')
+const capabilitiesSource = await readFile(path.join(appleRoot, 'Sources', 'ShicaiAppleUI', 'OpenCapabilitiesView.swift'), 'utf8')
+if (workspaceStoreSource.includes('assets.prefix(16)') || !workspaceViewSource.includes('await store.loadMoreBackgrounds()')) {
+  throw new Error('Apple 背景必须按可见卡片取图并允许继续分页，不能截断前 16 张或首 200 项')
+}
+for (const required of ['media.image(paths: paths, pixelSize: pixelSize, reload: retry > 0)', '.onDisappear { image = nil }', 'loadFailed = true', 'retry += 1']) {
+  if (!remoteImageSource.includes(required)) throw new Error(`Apple 共用图片加载缺少取消、解码回退或失败重试：${required}`)
+}
+if (!workspaceViewSource.includes('if let data = await store.prepareBackupArchive()')
+  || !workspaceStoreSource.includes('backupArchiveData = nil')
+  || !workspaceStoreSource.includes('backupArchiveRevision == revision')) {
+  throw new Error('Apple 备份只能导出本次成功且未失效的结果')
+}
+if (!capabilitiesSource.includes('issueTokenTask?.cancel()')
+  || !workspaceStoreSource.includes('issuedAPITokenRevision &+= 1')
+  || !workspaceStoreSource.includes('issuedAPITokenRevision == revision')) {
+  throw new Error('Apple token 页面关闭必须取消请求并拒绝迟到响应')
+}
 for (const command of ['load_config_templates', 'save_config_template', 'copy_config_template', 'delete_config_template', 'apply_config_template']) {
   if (!workspaceStoreSource.includes(`.${command}`)) throw new Error(`Apple 配置模板缺少后端能力：${command}`)
 }
@@ -216,7 +236,7 @@ for (const required of ['PixelBaseline.verify', 'SHICAI_REQUIRE_PIXEL_BASELINES'
 for (const required of ['comparedPixels', 'anchorDistance', 'testOnePixelAnchorShiftComparesOverlappingPixels']) {
   if (!uiTestSource.includes(required)) throw new Error(`Apple 像素锚点验收缺少：${required}`)
 }
-for (const required of ['XCTApplicationLaunchMetric', 'XCTMemoryMetric', 'SHICAI_UI_INTERACTIVE_MAX_SECONDS', 'SHICAI_WORKSPACE_SNAPSHOT_MAX_SECONDS', 'testMacKeyboardShortcutOpensGlobalSearch', 'withTaskGroup']) {
+for (const required of ['XCTApplicationLaunchMetric', 'XCTMemoryMetric', 'SHICAI_UI_INTERACTIVE_MAX_SECONDS', 'SHICAI_WORKSPACE_SNAPSHOT_MAX_SECONDS', 'testMacKeyboardShortcutOpensGlobalSearch', 'ResourceRequestGate']) {
   if (!`${swiftSource}\n${uiTestSource}\n${unitTestSource}`.includes(required)) throw new Error(`Apple 性能验收缺少：${required}`)
 }
 await validatePixelBaselineApprovals()

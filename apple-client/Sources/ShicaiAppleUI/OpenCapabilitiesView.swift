@@ -16,6 +16,7 @@ struct OpenCapabilitiesView: View {
     @State private var revealsToken = false
     @State private var initialized = false
     @State private var copiedLabel = ""
+    @State private var issueTokenTask: Task<Void, Never>?
 
     private var parsedEvents: [String] {
         webhookEvents.components(separatedBy: CharacterSet(charactersIn: ",，\n"))
@@ -56,7 +57,11 @@ struct OpenCapabilitiesView: View {
                 }
             }
             .task { await load() }
-            .onDisappear { store.clearIssuedAPIToken() }
+            .onDisappear {
+                issueTokenTask?.cancel()
+                issueTokenTask = nil
+                store.clearIssuedAPIToken()
+            }
         }
         #if os(macOS)
         .frame(minWidth: 680, minHeight: 680)
@@ -68,7 +73,9 @@ struct OpenCapabilitiesView: View {
         Section("HTTP API") {
             LabeledContent("命令地址", value: "\(baseURL)/api/{command}")
             Button("签发新 token", systemImage: "key") {
-                Task { await store.issueAPIToken(); revealsToken = false }
+                issueTokenTask?.cancel()
+                revealsToken = false
+                issueTokenTask = Task { await store.issueAPIToken() }
             }
             if let token = store.issuedAPIToken {
                 HStack(alignment: .firstTextBaseline) {

@@ -51,6 +51,11 @@ export type PdfRenderWorkerRequest =
       type: 'render'
     }
   | {
+      requestId: number
+      sourceId: string
+      type: 'cancel'
+    }
+  | {
       sourceId: string
       type: 'release'
     }

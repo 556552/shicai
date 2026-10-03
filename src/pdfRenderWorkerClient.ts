@@ -6,6 +6,7 @@ import type {
 
 type PendingRequest = {
   onProgress?: (pageNumber: number) => void
+  removeAbortListener?: () => void
   reject: (error: Error) => void
   resolve: (value: unknown) => void
   sourceId: string
@@ -13,7 +14,7 @@ type PendingRequest = {
 }
 
 type RequestWithoutId<Request> = Request extends { requestId: number } ? Omit<Request, 'requestId'> : never
-type WorkerCallRequest = RequestWithoutId<PdfRenderWorkerRequest>
+type WorkerCallRequest = RequestWithoutId<Exclude<PdfRenderWorkerRequest, { type: 'cancel' }>>
 
 let worker: Worker | null = null
 let requestId = 0
@@ -34,6 +35,7 @@ function clearWorker(error: Error) {
   registeredSources.clear()
   for (const request of pending.values()) {
     window.clearTimeout(request.timer)
+    request.removeAbortListener?.()
     request.reject(error)
   }
   pending.clear()
@@ -63,6 +65,7 @@ function pdfWorker() {
     }
     pending.delete(response.requestId)
     window.clearTimeout(request.timer)
+    request.removeAbortListener?.()
     if (response.type === 'error') request.reject(new Error(response.error))
     else if (response.type === 'registered') request.resolve(response.pageCount)
     else request.resolve(response.pages)
@@ -81,7 +84,9 @@ function pdfWorker() {
 function callWorker<Result>(
   request: WorkerCallRequest,
   onProgress?: (pageNumber: number) => void,
+  signal?: AbortSignal,
 ) {
+  if (signal?.aborted) return Promise.reject(new DOMException('PDF 渲染已取消', 'AbortError'))
   if (idleTimer !== null) window.clearTimeout(idleTimer)
   requestId += 1
   const message = { ...request, requestId } as PdfRenderWorkerRequest
@@ -100,9 +105,30 @@ function callWorker<Result>(
       timer,
     })
     try {
-      pdfWorker().postMessage(message)
+      const currentWorker = pdfWorker()
+      const abort = () => {
+        const request = pending.get(currentRequestId)
+        if (!request) return
+        pending.delete(currentRequestId)
+        window.clearTimeout(request.timer)
+        request.removeAbortListener?.()
+        // 只取消这一份显示预览，保存任务和同来源的其它请求继续执行。
+        try {
+          currentWorker.postMessage({ requestId: currentRequestId, sourceId: message.sourceId, type: 'cancel' } satisfies PdfRenderWorkerRequest)
+        } catch {
+          // Worker 已停止时无需再发取消包，但调用者仍必须立即收到取消结果。
+        }
+        request.reject(new DOMException('PDF 渲染已取消', 'AbortError'))
+        scheduleWorkerTermination()
+      }
+      if (signal) {
+        signal.addEventListener('abort', abort, { once: true })
+        pending.get(currentRequestId)!.removeAbortListener = () => signal.removeEventListener('abort', abort)
+      }
+      currentWorker.postMessage(message)
     } catch (error) {
       window.clearTimeout(timer)
+      pending.get(currentRequestId)?.removeAbortListener?.()
       pending.delete(currentRequestId)
       reject(error instanceof Error ? error : new Error('PDF 渲染 Worker 请求失败'))
     }
@@ -135,6 +161,7 @@ export function renderPdfPagesWithWorker(
     sourceId: string
   },
   onProgress?: (pageNumber: number) => void,
+  signal?: AbortSignal,
 ) {
   if (!registeredSources.has(options.sourceId)) {
     return Promise.reject(new Error('PDF 渲染源尚未准备'))
@@ -147,7 +174,7 @@ export function renderPdfPagesWithWorker(
     scale: options.scale,
     sourceId: options.sourceId,
     type: 'render',
-  }, onProgress)
+  }, onProgress, signal)
 }
 
 export function releasePdfRenderSource(sourceId: string) {
@@ -155,6 +182,7 @@ export function releasePdfRenderSource(sourceId: string) {
   for (const [id, request] of pending) {
     if (request.sourceId !== sourceId) continue
     window.clearTimeout(request.timer)
+    request.removeAbortListener?.()
     request.reject(new Error('PDF 渲染源已释放'))
     pending.delete(id)
   }

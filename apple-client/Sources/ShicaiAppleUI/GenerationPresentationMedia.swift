@@ -73,9 +73,14 @@ final class GenerationPresentationMedia {
     }
 
     func image(for asset: MaterialAsset, pixelSize: CGSize, reload: Bool = false) async throws -> CGImage {
+        try await image(paths: [asset.imagePath, asset.thumbnailPath], pixelSize: pixelSize, reload: reload)
+    }
+
+    // 中文注释：素材、历史与背景共用原图/缩略图候选链，只有可解码的图片才算加载成功。
+    func image(paths: [String], pixelSize: CGSize, reload: Bool = false) async throws -> CGImage {
         try Task.checkCancellation()
         let revision = revision
-        let candidates = [asset.imagePath, asset.thumbnailPath].filter { !$0.isEmpty }.reduce(into: [String]()) { result, path in
+        let candidates = paths.filter { !$0.isEmpty }.reduce(into: [String]()) { result, path in
             if !result.contains(path) { result.append(path) }
         }
         guard !candidates.isEmpty else { throw BackendClientError.invalidResponse }

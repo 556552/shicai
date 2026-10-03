@@ -142,7 +142,7 @@ export function ComplexMaterialEditorDialog({
             <label className="material-editor-text-field">
               <div className="field-title-row">
                 <span>文本内容</span>
-                <em>{complexEditorTextSummary}</em>
+                <span>{complexEditorTextSummary}</span>
               </div>
               <div className="code-input-shell">
                 <NativeTextArea

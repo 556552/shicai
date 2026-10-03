@@ -113,7 +113,7 @@ import {
   clampNumber,
   clampPage,
   downloadJson,
-  duplicatePreviewKeys,
+  DocumentPreviewMetricsCache,
   errorMessage,
   estimateImportItems,
   formatTextStats,
@@ -359,14 +359,15 @@ export function DocumentImportDialog({
   const selectedImageItems = selectedItems.filter((item) => item.images.length > 0)
   const activePdfGalleryItem = items.find((item) => item.id === activePdfGalleryItemId && item.images.length > 0) ?? null
   const pdfGalleryTarget = activePdfGalleryItem
-  const duplicateKeys = useMemo(() => duplicatePreviewKeys(items), [items])
-  const importEstimate = useMemo(() => estimateImportItems(selectedItems), [selectedItems])
+  const [previewMetricsCache] = useState(() => new DocumentPreviewMetricsCache())
+  const previewMetrics = useMemo(() => previewMetricsCache.summarize(items), [items, previewMetricsCache])
+  const { duplicateKeys, estimate: importEstimate } = previewMetrics
   const importWorkflowStage = disabled && items.length ? 3 : loading ? (fileName ? 1 : 0) : items.length ? 2 : 0
   const filteredItems = useMemo(
     () => items
       .map((item, index) => ({ item, index }))
-      .filter(({ item }) => matchesPreviewFilter(item, previewFilter, previewSearch, duplicateKeys)),
-    [duplicateKeys, items, previewFilter, previewSearch],
+      .filter(({ item }) => matchesPreviewFilter(item, previewFilter, previewSearch, duplicateKeys, previewMetrics.keysById.get(item.id))),
+    [duplicateKeys, items, previewFilter, previewMetrics, previewSearch],
   )
   const { containerRef: virtualPreviewContainerRef, ...virtualPreview } = useVirtualPreviewWindow(filteredItems.length)
   const visibleFilteredItems = filteredItems.slice(virtualPreview.start, virtualPreview.end)
@@ -1566,7 +1567,7 @@ export function DocumentImportDialog({
     setPdfDisplayRevision((current) => current + 1)
   }
 
-  async function loadPdfDisplayPreview(page: PdfPageImage, pixelWidth: number) {
+  async function loadPdfDisplayPreview(page: PdfPageImage, pixelWidth: number, signal: AbortSignal) {
     if (pixelWidth <= page.width) return null
     const jobId = documentJobRef.current
     const scale = (page.renderScale ?? PDF_RENDER_SCALE) * pixelWidth / page.width
@@ -1578,6 +1579,7 @@ export function DocumentImportDialog({
       () => isCurrentDocumentJob(jobId),
       undefined,
       scale,
+      signal,
     )
     if (!isCurrentDocumentJob(jobId)) {
       revokePdfPages(pages)
@@ -3649,7 +3651,9 @@ export function DocumentImportDialog({
     shouldContinue: () => boolean = () => true,
     onProgress?: (pageNumber: number) => void,
     renderScaleOverride = renderScale,
+    signal?: AbortSignal,
   ) {
+    signal?.throwIfAborted()
     const pages: PdfPageImage[] = []
     try {
       if (pdfWorkerSourcesRef.current.has(sourceId) && shouldContinue()) {
@@ -3659,7 +3663,8 @@ export function DocumentImportDialog({
             pageNumbers,
             scale: renderScaleOverride,
             sourceId,
-          }, onProgress)
+          }, onProgress, signal)
+          signal?.throwIfAborted()
           if (!shouldContinue()) return []
           return renderedPages.map((rendered) => pdfPageImageFromBlob(
             rendered.blob,
@@ -3670,17 +3675,21 @@ export function DocumentImportDialog({
             rendered.pageNumber,
             rendered.scale,
           ))
-        } catch {
+        } catch (error) {
+          // 用户切页的取消不应误判成 Worker 故障，更不能再启动主线程渲染。
+          if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) throw error
           // Worker 不支持特殊 PDF 时只对该来源降级，保留主线程兼容路径。
           pdfWorkerSourcesRef.current.delete(sourceId)
           releasePdfRenderSource(sourceId)
         }
       }
       const fallbackPdf = pdf ?? await ensureMainThreadPdfDocument(sourceId)
+      signal?.throwIfAborted()
       for (const pageNumber of pageNumbers) {
+        signal?.throwIfAborted()
         if (!shouldContinue()) break
         onProgress?.(pageNumber)
-        const page = await renderPdfPageImage(fallbackPdf, sourceId, name, pageNumber, renderScaleOverride)
+        const page = await renderPdfPageImage(fallbackPdf, sourceId, name, pageNumber, renderScaleOverride, signal)
         pages.push(page)
         await yieldToBrowser()
       }
@@ -3707,25 +3716,41 @@ export function DocumentImportDialog({
     name: string,
     pageNumber: number,
     renderScaleOverride = renderScale,
+    signal?: AbortSignal,
   ) {
     const page = await pdf.getPage(pageNumber)
+    let canvas: HTMLCanvasElement | null = null
     try {
+      signal?.throwIfAborted()
       const requestedViewport = page.getViewport({ scale: renderScaleOverride })
       const constrained = constrainedPdfRenderSize(requestedViewport.width, requestedViewport.height)
       const viewport = constrained.scaleFactor < 1
         ? page.getViewport({ scale: renderScaleOverride * constrained.scaleFactor })
         : requestedViewport
-      const canvas = document.createElement('canvas')
+      canvas = document.createElement('canvas')
       canvas.width = constrained.width
       canvas.height = constrained.height
       const context = canvas.getContext('2d')
       if (!context) throw new Error('无法创建 PDF 渲染画布')
       context.fillStyle = PDF_RENDER_BACKGROUND
       context.fillRect(0, 0, canvas.width, canvas.height)
-      await page.render({ background: PDF_RENDER_BACKGROUND, canvas, canvasContext: context, viewport }).promise
-      const blob = await canvasToImageBlob(canvas, 'image/webp', 0.9)
-      return pdfPageImageFromBlob(blob, canvas.width, canvas.height, sourceId, name, pageNumber, renderScaleOverride * constrained.scaleFactor)
+      const renderTask = page.render({ background: PDF_RENDER_BACKGROUND, canvas, canvasContext: context, viewport })
+      const cancel = () => renderTask.cancel?.()
+      signal?.addEventListener('abort', cancel, { once: true })
+      try {
+        await renderTask.promise
+        signal?.throwIfAborted()
+        const blob = await canvasToImageBlob(canvas, 'image/webp', 0.9)
+        signal?.throwIfAborted()
+        return pdfPageImageFromBlob(blob, canvas.width, canvas.height, sourceId, name, pageNumber, renderScaleOverride * constrained.scaleFactor)
+      } finally {
+        signal?.removeEventListener('abort', cancel)
+      }
     } finally {
+      if (canvas) {
+        canvas.width = 0
+        canvas.height = 0
+      }
       page.cleanup?.()
     }
   }

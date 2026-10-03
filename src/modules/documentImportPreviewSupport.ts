@@ -184,11 +184,71 @@ function compactNormalizedTextKey(value: string) {
   return `text:${normalizedLength}:${(firstHash >>> 0).toString(36)}:${(secondHash >>> 0).toString(36)}`
 }
 
+type PreviewMetrics = {
+  title: string
+  text: string
+  sourceLabel: string
+  images: File[]
+  duplicateKey: string
+  imageBytes: number
+  imageCount: number
+  textBytes: number
+}
+
+/** 正文不变时复用哈希与 UTF-8 成本；只保留当前预览，删除/切换文件后释放引用。 */
+export class DocumentPreviewMetricsCache {
+  private records = new Map<string, PreviewMetrics>()
+
+  summarize(items: DocumentPreviewItem[]) {
+    const currentIds = new Set<string>()
+    const keysById = new Map<string, string>()
+    const counts = new Map<string, number>()
+    let imageBytes = 0
+    let imageCount = 0
+    let imageItemCount = 0
+    let textBytes = 0
+    let selectedCount = 0
+    for (const item of items) {
+      currentIds.add(item.id)
+      let metrics = this.records.get(item.id)
+      if (!metrics || metrics.title !== item.title || metrics.text !== item.text
+        || metrics.sourceLabel !== item.sourceLabel || metrics.images !== item.images) {
+        const estimate = estimateImportItems([item])
+        metrics = {
+          title: item.title, text: item.text, sourceLabel: item.sourceLabel, images: item.images,
+          duplicateKey: previewDuplicateKey(item), imageBytes: estimate.imageBytes,
+          imageCount: estimate.imageCount, textBytes: estimate.textBytes,
+        }
+        this.records.set(item.id, metrics)
+      }
+      keysById.set(item.id, metrics.duplicateKey)
+      if (metrics.duplicateKey) counts.set(metrics.duplicateKey, (counts.get(metrics.duplicateKey) ?? 0) + 1)
+      if (!item.selected) continue
+      selectedCount += 1
+      imageBytes += metrics.imageBytes
+      imageCount += metrics.imageCount
+      imageItemCount += metrics.imageCount > 0 ? 1 : 0
+      textBytes += metrics.textBytes
+    }
+    for (const id of this.records.keys()) if (!currentIds.has(id)) this.records.delete(id)
+    const estimatedRequestBytes = Math.round(imageBytes * 1.35) + textBytes + selectedCount * 256
+    return {
+      keysById,
+      duplicateKeys: new Set([...counts].filter(([, count]) => count > 1).map(([key]) => key)),
+      estimate: {
+        imageBytes, imageCount, imageItemCount, textBytes, textCount: selectedCount - imageItemCount,
+        estimatedRequestBytes, estimatedBatches: Math.max(1, Math.ceil(estimatedRequestBytes / (48 * 1024 * 1024))),
+      },
+    }
+  }
+}
+
 export function matchesPreviewFilter(
   item: DocumentPreviewItem,
   filter: PreviewFilter,
   keyword: string,
   duplicateKeys: Set<string>,
+  duplicateKey?: string,
 ) {
   const normalizedKeyword = keyword.trim().toLowerCase()
   if (normalizedKeyword) {
@@ -199,7 +259,7 @@ export function matchesPreviewFilter(
   if (filter === 'unselected') return !item.selected
   if (filter === 'text') return item.kind === 'text'
   if (filter === 'image') return item.images.length > 0
-  if (filter === 'duplicate') return duplicateKeys.has(previewDuplicateKey(item))
+  if (filter === 'duplicate') return duplicateKeys.has(duplicateKey ?? previewDuplicateKey(item))
   if (filter === 'warning') {
     return item.images.some((file) => file.size > 2 * 1024 * 1024) || item.text.length > 4000
   }

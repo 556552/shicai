@@ -81,6 +81,7 @@ public actor BackendClient {
     private let session: URLSession
     private let resourceRequestGate: ResourceRequestGate
     private let maximumResourceBytes: Int
+    private let maximumBackupArchiveBytes: Int
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
@@ -88,12 +89,14 @@ public actor BackendClient {
         endpoint: BackendEndpoint? = nil,
         session: URLSession = .shared,
         maximumConcurrentResourceRequests: Int = 4,
-        maximumResourceBytes: Int = 32 * 1_024 * 1_024
+        maximumResourceBytes: Int = 32 * 1_024 * 1_024,
+        maximumBackupArchiveBytes: Int = 160 * 1_024 * 1_024
     ) {
         self.endpoint = endpoint
         self.session = session
         resourceRequestGate = ResourceRequestGate(limit: maximumConcurrentResourceRequests)
         self.maximumResourceBytes = max(1, maximumResourceBytes)
+        self.maximumBackupArchiveBytes = max(1, maximumBackupArchiveBytes)
     }
 
     public func configure(_ endpoint: BackendEndpoint) {
@@ -167,13 +170,22 @@ public actor BackendClient {
     }
 
     public func resourceData(path: String) async throws -> Data {
+        try await resourceData(path: path, maximumBytes: maximumResourceBytes)
+    }
+
+    // 中文注释：ZIP 与图片使用独立可配置预算，备份不会被单张媒体的上限误拒绝。
+    public func backupArchiveData() async throws -> Data {
+        try await resourceData(path: "/api/download_backup_zip", maximumBytes: maximumBackupArchiveBytes)
+    }
+
+    private func resourceData(path: String, maximumBytes: Int) async throws -> Data {
         let revision = configurationRevision
         try await resourceRequestGate.acquire()
         do {
             try Task.checkCancellation()
             guard configurationRevision == revision else { throw CancellationError() }
             let data = try await withAuthenticationRefresh { endpoint in
-                try await self.resourceData(path: path, endpoint: endpoint)
+                try await self.resourceData(path: path, endpoint: endpoint, maximumBytes: maximumBytes)
             }
             try Task.checkCancellation()
             guard configurationRevision == revision else { throw CancellationError() }
@@ -185,7 +197,7 @@ public actor BackendClient {
         }
     }
 
-    private func resourceData(path: String, endpoint: BackendEndpoint) async throws -> Data {
+    private func resourceData(path: String, endpoint: BackendEndpoint, maximumBytes: Int) async throws -> Data {
         let url: URL
         if let absolute = URL(string: path), absolute.scheme != nil {
             guard sameOrigin(absolute, endpoint.baseURL) else {
@@ -201,7 +213,7 @@ public actor BackendClient {
             request.setValue(token, forHTTPHeaderField: "x-access-token")
         }
         // 中文注释：按网络分块累计并及时取消超限资源，避免完整原图下载后才检查大小。
-        let delegate = BoundedResourceDataDelegate(endpoint.baseURL, maximumBytes: maximumResourceBytes)
+        let delegate = BoundedResourceDataDelegate(endpoint.baseURL, maximumBytes: maximumBytes)
         let task = session.dataTask(with: request)
         task.delegate = delegate
         let (data, response) = try await withTaskCancellationHandler {

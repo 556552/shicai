@@ -50,7 +50,6 @@ struct ResultPresentationView: View {
     @State private var mode: AppleResultDisplayMode = .auto
     @State private var density: AppleResultDensity = .standard
     @State private var configured = false
-    @State private var backgroundData: Data?
     @State private var animatesBackground = false
     @State private var copied = false
     @ScaledMetric(relativeTo: .body) private var rawCompactFontSize: CGFloat = 14
@@ -115,10 +114,8 @@ struct ResultPresentationView: View {
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
-                if let backgroundData, let image = platformImage(data: backgroundData) {
-                    image
-                        .resizable()
-                        .scaledToFill()
+                if let asset = store.backgroundSpotlight {
+                    RemoteAssetImage(media: store.assetMedia, paths: [asset.imagePath, asset.thumbnailPath], revision: store.assetMediaRevision, contentMode: .fill)
                         .frame(width: proxy.size.width, height: proxy.size.height)
                         .scaleEffect(animatesBackground ? 1.07 : 1)
                         .animation(backgroundAnimation, value: animatesBackground)
@@ -318,20 +315,11 @@ struct ResultPresentationView: View {
 
     private func prepareBackground() async {
         await store.loadBackgrounds()
-        if store.backgrounds.contains(where: \.enabled) {
-            await store.pickBackground(previousID: store.backgroundSpotlight?.id)
-        }
+        await store.pickBackground(previousID: store.backgroundSpotlight?.id)
     }
 
     private func loadBackground() async {
-        backgroundData = nil
-        guard let asset = store.backgroundSpotlight else { return }
-        let path = asset.imagePath.isEmpty ? asset.thumbnailPath : asset.imagePath
-        guard !path.isEmpty else { return }
-        let loaded = try? await store.client.resourceData(path: path)
-        guard !Task.isCancelled, store.backgroundSpotlight?.id == asset.id else { return }
-        backgroundData = loaded
-        guard !reduceMotion, asset.motionPreset != "still" else { return }
+        guard let asset = store.backgroundSpotlight, !reduceMotion, asset.motionPreset != "still" else { return }
         animatesBackground = false
         await Task.yield()
         animatesBackground = true

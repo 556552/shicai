@@ -2067,6 +2067,11 @@
 .apple-widget-preview-overlay{z-index:1550}.apple-widget-preview-dialog{width:min(880px,94vw)}.apple-widget-preview-body{display:grid;gap:var(--apple-space-4);padding:var(--apple-space-4)}.apple-widget-preview-toolbar{display:flex;align-items:center;justify-content:space-between;gap:var(--apple-space-3);flex-wrap:wrap}.apple-widget-preview-label{display:flex;align-items:center;gap:var(--apple-space-1-5);font-size: var(--apple-type-subheadline);font-weight:var(--apple-weight-semibold);color:var(--apple-text)}.apple-widget-display-canvas{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--apple-space-4);align-items:start}.apple-widget-stage{display:flex;justify-content:center;align-items:center;min-width:340px;min-height:340px;padding:var(--apple-space-6);border:1px dashed var(--apple-functional-glass-border);border-radius:var(--apple-radius-sheet);background:var(--apple-surface-secondary)}@media(max-width:768px){.apple-widget-display-canvas{grid-template-columns:1fr}}
 
 @media (max-width: 780px) {
+  /* 窄屏按正文、图片的自然高度滚动，不压缩字段和图片说明。 */
+  .material-editor-body {
+    grid: auto-flow max-content / minmax(0, 1fr);
+  }
+
   .import-report-header {
     align-items: stretch;
     flex-direction: column;

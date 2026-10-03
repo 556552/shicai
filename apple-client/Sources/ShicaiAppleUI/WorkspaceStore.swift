@@ -33,6 +33,9 @@ public final class WorkspaceStore: ObservableObject {
     @Published public internal(set) var importSessions: [ImportSession] = []
     @Published public private(set) var importDetail: ImportSession?
     @Published public internal(set) var backgrounds: [BackgroundAsset] = []
+    @Published public private(set) var backgroundHasMore = false
+    @Published public private(set) var isLoadingMoreBackgrounds = false
+    @Published public private(set) var assetMediaRevision: UInt64 = 0
     @Published public internal(set) var backgroundImageData: [Int: Data] = [:]
     @Published public private(set) var backgroundSpotlight: BackgroundAsset?
     @Published public private(set) var openCapabilities: OpenCapabilitiesState?
@@ -115,11 +118,20 @@ public final class WorkspaceStore: ObservableObject {
 
     public let client: BackendClient
     let generationPresentationMedia: GenerationPresentationMedia
+    let assetMedia: GenerationPresentationMedia
+    private let backgroundPageSize: Int
+    private var backgroundPageRevision: UInt64 = 0
+    private var backgroundPageCursor: String?
+    private var backgroundPageOffset = 0
+    private var backgroundSeenCursors: Set<String> = []
+    private var backupArchiveRevision: UInt64 = 0
+    private var issuedAPITokenRevision: UInt64 = 0
     private let desktopService: DesktopServiceController
     private var loadingMoreMaterials = false
     private var loadingMoreHistory = false
     private var materialPageGeneration = 0
     private var materialPageContext: MaterialPageContext?
+    private var historyDetailRevision: UInt64 = 0
     private var historyPageGeneration = 0
     private var historyPageContext: HistoryPageContext?
     private var quotePageGeneration = 0
@@ -180,9 +192,11 @@ public final class WorkspaceStore: ObservableObject {
         let selectionRevision: Int
     }
 
-    public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = .shared) {
+    public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = .shared, backgroundPageSize: Int = 60) {
         self.client = client
         generationPresentationMedia = GenerationPresentationMedia(client: client)
+        assetMedia = GenerationPresentationMedia(client: client)
+        self.backgroundPageSize = min(240, max(1, backgroundPageSize))
         self.desktopService = desktopService
         #if os(iOS)
         feedbackWatchBridge = FeedbackWatchBridge(client: client)
@@ -348,6 +362,16 @@ public final class WorkspaceStore: ObservableObject {
 
     public func connect(baseURL: String, password: String, remember: Bool = true) async {
         connectionRevision &+= 1
+        backupArchiveRevision &+= 1
+        backupArchiveData = nil
+        clearIssuedAPIToken()
+        reloadAssetImages()
+        backgroundPageRevision &+= 1
+        backgrounds = []
+        backgroundImageData = [:]
+        backgroundSpotlight = nil
+        backgroundHasMore = false
+        isLoadingMoreBackgrounds = false
         generationItems = []
         generationValues = []
         let revision = connectionRevision
@@ -392,6 +416,7 @@ public final class WorkspaceStore: ObservableObject {
         let snapshot = await parsedSnapshot(value)
         if let connectionRevision { try requireCurrentConnection(connectionRevision) }
         if capturedSelectionRevision != groupSelectionRevision { return }
+        reloadAssetImages()
         self.snapshot = snapshot
         selectedGroupID = snapshot.activeGroupID
         if !didInitializeGenerationSource {
@@ -559,6 +584,7 @@ public final class WorkspaceStore: ObservableObject {
             next.quoteGroups = quotes.array("quoteGroups").map(QuoteGroup.init)
         }
         if capturedSelectionRevision != groupSelectionRevision { return }
+        reloadAssetImages()
         snapshot = next
         selectedGroupID = next.activeGroupID
     }
@@ -723,6 +749,7 @@ public final class WorkspaceStore: ObservableObject {
             if generationSourceKind == "group", let groupID = selectedGroupID { historyPayload["groupId"] = .number(Double(groupID)) }
             let saved = try await self.client.call(.save_generation_history, payload: .object(historyPayload))
             if let data = saved["data"] {
+                self.reloadAssetImages()
                 self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
@@ -943,6 +970,7 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func loadMaterialDetail(_ item: MaterialItem) async {
+        reloadAssetImages()
         materialDetail = nil
         materialAssetData = [:]
         materialAssetOriginalData = [:]
@@ -952,6 +980,11 @@ public final class WorkspaceStore: ObservableObject {
             ]))
             self.materialDetail = MaterialDetail(result)
         }
+    }
+
+    public func reloadAssetImages() {
+        assetMedia.invalidate()
+        assetMediaRevision &+= 1
     }
 
     public func loadMaterialAsset(_ asset: MaterialAsset, original: Bool = false) async {
@@ -992,6 +1025,7 @@ public final class WorkspaceStore: ObservableObject {
                 "favorite": .bool(favorite), "pinned": .bool(pinned),
             ]))
             if let data = result["data"] {
+                self.reloadAssetImages()
                 self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             } else {
@@ -1219,6 +1253,7 @@ public final class WorkspaceStore: ObservableObject {
             payload.removeValue(forKey: "offset")
             let result = try await self.client.call(.clear_history, payload: .object(payload))
             if let data = result["data"], data["settings"] != nil || data["groups"] != nil {
+                self.reloadAssetImages()
                 self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             } else {
@@ -1232,26 +1267,20 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func loadHistoryDetail(_ history: GenerationHistory) async {
+        historyDetailRevision &+= 1
+        let revision = historyDetailRevision
+        let connection = connectionRevision
         historyDetail = nil
         historyAssetData = [:]
-        await perform {
+        reloadAssetImages()
+        await perform(ifCurrent: { self.historyDetailRevision == revision && self.connectionRevision == connection }) {
             let result = try await self.client.call(.load_history_detail, payload: .object([
                 "id": .number(Double(history.id)),
             ]))
-            let detail = HistoryDetail(result)
-            self.historyDetail = detail
-            self.historyAssetData = await withTaskGroup(of: (Int, Data?).self) { group in
-                for asset in detail.assets {
-                    let path = asset.thumbnailPath.isEmpty ? asset.imagePath : asset.thumbnailPath
-                    guard !path.isEmpty else { continue }
-                    group.addTask { (asset.id, try? await self.client.resourceData(path: path)) }
-                }
-                var values: [Int: Data] = [:]
-                for await (id, data) in group {
-                    if let data { values[id] = data }
-                }
-                return values
-            }
+            try self.requireCurrentConnection(connection)
+            guard self.historyDetailRevision == revision else { throw CancellationError() }
+            // 中文注释：附件缩略图由 Lazy 卡片按需取图，不将整份历史图片驻留 Store。
+            self.historyDetail = HistoryDetail(result)
         }
     }
 
@@ -1799,6 +1828,7 @@ public final class WorkspaceStore: ObservableObject {
             if let groupID = self.selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
             let result = try await self.client.call(.undo_operation, payload: .object(payload))
             if let data = result["data"] {
+                self.reloadAssetImages()
                 self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
                 if self.selectedQuoteGroupID == nil || !self.snapshot.quoteGroups.contains(where: { $0.id == self.selectedQuoteGroupID }) {
@@ -2634,9 +2664,13 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func issueAPIToken() async {
-        issuedAPIToken = nil
-        await perform {
+        clearIssuedAPIToken()
+        let revision = issuedAPITokenRevision
+        let connection = connectionRevision
+        await perform(ifCurrent: { self.issuedAPITokenRevision == revision && self.connectionRevision == connection }) {
             let result = try await self.client.call(.issue_api_token)
+            try self.requireCurrentConnection(connection)
+            guard self.issuedAPITokenRevision == revision else { throw CancellationError() }
             let token = IssuedAPIToken(result)
             guard !token.token.isEmpty else { throw BackendClientError.invalidResponse }
             self.issuedAPIToken = token
@@ -2666,6 +2700,8 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func clearIssuedAPIToken() {
+        // 中文注释：关页时同步失效代际，即使网络未及时响应取消也不能重新写入秘密。
+        issuedAPITokenRevision &+= 1
         issuedAPIToken = nil
     }
 
@@ -2756,10 +2792,23 @@ public final class WorkspaceStore: ObservableObject {
 
     public func dismissError() { errorMessage = "" }
 
-    public func prepareBackupArchive() async {
-        await perform {
-            self.backupArchiveData = try await self.client.resourceData(path: "/api/download_backup_zip")
+    @discardableResult
+    public func prepareBackupArchive() async -> Data? {
+        backupArchiveRevision &+= 1
+        backupArchiveData = nil
+        let revision = backupArchiveRevision
+        let connection = connectionRevision
+        var archive: Data?
+        let succeeded = await perform(ifCurrent: { self.backupArchiveRevision == revision && self.connectionRevision == connection }) {
+            let data = try await self.client.backupArchiveData()
+            try self.requireCurrentConnection(connection)
+            guard self.backupArchiveRevision == revision else { throw CancellationError() }
+            // Data 按写时复制共享，导出文档无需再物化一份完整 ZIP。
+            self.backupArchiveData = data
+            archive = data
         }
+        guard succeeded, backupArchiveRevision == revision, connectionRevision == connection else { return nil }
+        return archive
     }
 
     public func restoreBackupArchive(_ data: Data) async {
@@ -2806,6 +2855,7 @@ public final class WorkspaceStore: ObservableObject {
             if let selectedGroupID = self.selectedGroupID { payload["groupId"] = .number(Double(selectedGroupID)) }
             let result = try await self.client.call(.undo_operation, payload: .object(payload))
             if let data = result["data"] {
+                self.reloadAssetImages()
                 self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
@@ -3047,6 +3097,7 @@ public final class WorkspaceStore: ObservableObject {
                 "groupId": self.selectedGroupID.map { .number(Double($0)) } ?? .null,
             ]))
             if let data = result["data"] {
+                self.reloadAssetImages()
                 self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
@@ -3081,6 +3132,7 @@ public final class WorkspaceStore: ObservableObject {
             if let groupID = self.selectedGroupID { payload["groupId"] = .number(Double(groupID)) }
             let result = try await self.client.call(.restore_recycle_entry, payload: .object(payload))
             if let data = result["data"] {
+                self.reloadAssetImages()
                 self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             }
@@ -3158,6 +3210,7 @@ public final class WorkspaceStore: ObservableObject {
                 return
             }
             if let data = result["data"], data["settings"] != nil || data["groups"] != nil {
+                self.reloadAssetImages()
                 self.snapshot = await self.parsedSnapshot(data)
                 self.selectedGroupID = self.snapshot.activeGroupID
             } else {
@@ -3474,39 +3527,66 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     private func refreshBackgrounds() async throws {
-        let result = try await client.call(.list_background_assets, payload: .object([
-            "searchTerm": .string(""),
-            "statusFilter": .string("all"),
-            "motionFilter": .string("all"),
-            "sortMode": .string("updated_desc"),
-            "limit": .number(200),
-            "offset": .number(0),
-        ]))
-        let assets = (result["items"]?.arrayValue ?? []).map(BackgroundAsset.init)
-        backgrounds = assets
-        var loaded: [Int: Data] = [:]
-        let visibleAssets = Array(assets.prefix(16))
-        // 中文注释：背景库首屏保留 16 张，但按 4 张一批下载，避免 Apple 客户端瞬时占满连接池。
-        for offset in stride(from: 0, to: visibleAssets.count, by: 4) {
-            let batch = visibleAssets[offset..<min(visibleAssets.count, offset + 4)]
-            let images = await withTaskGroup(of: (Int, Data?).self, returning: [Int: Data].self) { group in
-                for asset in batch {
-                    let path = asset.thumbnailPath.isEmpty ? asset.imagePath : asset.thumbnailPath
-                    guard !path.isEmpty else { continue }
-                    group.addTask { [client] in
-                        guard !Task.isCancelled else { return (asset.id, nil) }
-                        return (asset.id, try? await client.resourceData(path: path))
-                    }
-                }
-                var result: [Int: Data] = [:]
-                for await (id, data) in group {
-                    if let data { result[id] = data }
-                }
-                return result
-            }
-            loaded.merge(images) { _, new in new }
+        backgroundPageRevision &+= 1
+        let revision = backgroundPageRevision
+        let connection = connectionRevision
+        backgroundPageCursor = nil
+        backgroundPageOffset = 0
+        backgroundSeenCursors = []
+        backgroundHasMore = false
+        isLoadingMoreBackgrounds = false
+        let result = try await fetchBackgroundPage(offset: 0, cursor: nil)
+        try requireCurrentConnection(connection)
+        guard backgroundPageRevision == revision else { throw CancellationError() }
+        try installBackgroundPage(result, appending: false)
+        reloadAssetImages()
+        // 中文注释：不预下载固定前缀；Lazy 卡片和编辑/预览视图各自加载可见图片。
+        backgroundImageData = [:]
+    }
+
+    public func loadMoreBackgrounds() async {
+        guard backgroundHasMore, !isLoadingMoreBackgrounds else { return }
+        let revision = backgroundPageRevision
+        let connection = connectionRevision
+        isLoadingMoreBackgrounds = true
+        defer { if backgroundPageRevision == revision { isLoadingMoreBackgrounds = false } }
+        await perform(ifCurrent: { self.backgroundPageRevision == revision && self.connectionRevision == connection }) {
+            let result = try await self.fetchBackgroundPage(offset: self.backgroundPageOffset, cursor: self.backgroundPageCursor)
+            try self.requireCurrentConnection(connection)
+            guard self.backgroundPageRevision == revision else { throw CancellationError() }
+            try self.installBackgroundPage(result, appending: true)
         }
-        backgroundImageData = loaded
+    }
+
+    private func fetchBackgroundPage(offset: Int, cursor: String?) async throws -> JSONValue {
+        var payload: [String: JSONValue] = [
+            "searchTerm": .string(""), "statusFilter": .string("all"),
+            "motionFilter": .string("all"), "sortMode": .string("updated_desc"),
+            "limit": .number(Double(backgroundPageSize)), "offset": .number(Double(offset)),
+        ]
+        if let cursor, !cursor.isEmpty { payload["cursor"] = .string(cursor) }
+        return try await client.call(.list_background_assets, payload: .object(payload))
+    }
+
+    private func installBackgroundPage(_ result: JSONValue, appending: Bool) throws {
+        let assets = (result["items"]?.arrayValue ?? []).map(BackgroundAsset.init)
+        let hasMore = result["hasMore"]?.boolValue ?? false
+        let cursor = result["nextCursor"]?.stringValue
+        if hasMore {
+            guard !assets.isEmpty else { throw BackendClientError.invalidResponse }
+            if let cursor, !cursor.isEmpty {
+                guard !backgroundSeenCursors.contains(cursor) else { throw BackendClientError.invalidResponse }
+            }
+        }
+        let existing = appending ? Set(backgrounds.map(\.id)) : []
+        let added = assets.filter { !existing.contains($0.id) }
+        if appending, hasMore, added.isEmpty { throw BackendClientError.invalidResponse }
+        // 中文注释：全部验证通过后才消费游标，失败后的重试仍使用原分页状态。
+        if hasMore, let cursor, !cursor.isEmpty { backgroundSeenCursors.insert(cursor) }
+        backgrounds = appending ? backgrounds + added : assets
+        backgroundPageOffset += assets.count
+        backgroundPageCursor = cursor
+        backgroundHasMore = hasMore
     }
 
     private static var currentDayKey: String {

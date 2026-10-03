@@ -808,17 +808,10 @@ private struct MaterialAssetThumbnail: View {
     let asset: MaterialAsset
 
     var body: some View {
-        Group {
-            if let data = store.materialAssetData[asset.id], let image = platformImage(data: data) {
-                image.resizable().scaledToFill()
-            } else {
-                ProgressView().controlSize(.small)
-            }
-        }
-        .frame(width: 54, height: 54)
-        .background(Color.secondary.opacity(0.08))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .task(id: asset.id) { await store.loadMaterialAsset(asset) }
+        RemoteAssetImage(media: store.assetMedia, paths: [asset.thumbnailPath, asset.imagePath], revision: store.assetMediaRevision, contentMode: .fill, showsFailureMessage: false)
+            .frame(width: 54, height: 54)
+            .background(Color.secondary.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 
@@ -843,18 +836,11 @@ private struct MaterialAssetPreview: View {
 
     var body: some View {
         NavigationStack {
-            Group {
-                let data = store.materialAssetOriginalData[asset.id] ?? store.materialAssetData[asset.id]
-                if let data, let image = platformImage(data: data) {
-                    image.resizable().scaledToFit().padding()
-                } else {
-                    ProgressView("正在读取原图…")
-                }
-            }
+            RemoteAssetImage(media: store.assetMedia, paths: [asset.imagePath, asset.thumbnailPath], revision: store.assetMediaRevision)
+                .padding()
             .navigationTitle(asset.fileName)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
         }
-        .task { await store.loadMaterialAsset(asset, original: true) }
         .platformSheetFrame(minWidth: 720, minHeight: 600)
     }
 }
@@ -1110,17 +1096,16 @@ private struct HistoryDetailSheet: View {
                                     ForEach(detail.assets) { asset in
                                         Button { selectedAsset = asset } label: {
                                             VStack(alignment: .leading, spacing: 6) {
-                                                ZStack {
-                                                    RoundedRectangle(cornerRadius: 10).fill(.quaternary).aspectRatio(4 / 3, contentMode: .fit)
-                                                    if let data = store.historyAssetData[asset.id], let image = platformImage(data: data) {
-                                                        image.resizable().scaledToFill().clipShape(RoundedRectangle(cornerRadius: 10))
-                                                    } else {
-                                                        Image(systemName: "photo").font(.title).foregroundStyle(.secondary)
-                                                    }
-                                                }
+                                                RemoteAssetImage(media: store.assetMedia, paths: [asset.thumbnailPath, asset.imagePath], revision: store.assetMediaRevision, contentMode: .fill, allowsRetry: false, showsFailureMessage: false)
+                                                    .aspectRatio(4 / 3, contentMode: .fit)
+                                                    .background(.quaternary)
+                                                    .clipShape(RoundedRectangle(cornerRadius: 10))
                                                 Text(asset.fileName).font(.caption).lineLimit(1)
                                             }
                                         }.buttonStyle(.plain)
+                                        .contextMenu {
+                                            Button("重新加载图片", systemImage: "arrow.clockwise") { store.reloadAssetImages() }
+                                        }
                                     }
                                 }
                             }
@@ -1149,23 +1134,12 @@ private struct HistoryAssetPreview: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.dismiss) private var dismiss
     let asset: HistoryAsset
-    @State private var data: Data?
-
     var body: some View {
         NavigationStack {
-            Group {
-                if let data, let image = platformImage(data: data) {
-                    image.resizable().scaledToFit().padding()
-                } else {
-                    ProgressView("载入原图…")
-                }
-            }
+            RemoteAssetImage(media: store.assetMedia, paths: [asset.imagePath, asset.thumbnailPath], revision: store.assetMediaRevision)
+                .padding()
             .navigationTitle(asset.fileName)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
-            .task(id: asset.id) {
-                let path = asset.imagePath.isEmpty ? asset.thumbnailPath : asset.imagePath
-                data = try? await store.client.resourceData(path: path)
-            }
         }.platformSheetFrame(minWidth: 620, minHeight: 520)
     }
 }
@@ -2197,14 +2171,10 @@ private struct BackgroundsView: View {
                         ForEach(store.backgrounds) { asset in
                             Button { editorAsset = asset } label: {
                                 GroupBox {
-                                    ZStack {
-                                        RoundedRectangle(cornerRadius: 10).fill(.quaternary).aspectRatio(16 / 10, contentMode: .fit)
-                                        if let data = store.backgroundImageData[asset.id], let image = platformImage(data: data) {
-                                            image.resizable().scaledToFill().clipShape(RoundedRectangle(cornerRadius: 10))
-                                        } else {
-                                            Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
-                                        }
-                                    }
+                                    RemoteAssetImage(media: store.assetMedia, paths: [asset.thumbnailPath, asset.imagePath], revision: store.assetMediaRevision, contentMode: .fill, allowsRetry: false, showsFailureMessage: false)
+                                        .aspectRatio(16 / 10, contentMode: .fit)
+                                        .background(.quaternary)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
                                     Text(asset.title).font(.headline).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                                     HStack {
                                         Text(backgroundMotionLabel(asset.motionPreset))
@@ -2224,6 +2194,7 @@ private struct BackgroundsView: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel("\(asset.title)，\(asset.enabled ? "已启用" : "已停用")")
                             .contextMenu {
+                                Button("重新加载图片", systemImage: "arrow.clockwise") { store.reloadAssetImages() }
                                 Button("编辑", systemImage: "pencil") { editorAsset = asset }
                                 Button("预览", systemImage: "eye") { previewAsset = asset }
                                 Button(asset.enabled ? "停用" : "启用", systemImage: asset.enabled ? "pause.circle" : "play.circle") {
@@ -2233,6 +2204,14 @@ private struct BackgroundsView: View {
                             }
                         }
                     }.padding()
+                    if store.backgroundHasMore {
+                        Button { Task { await store.loadMoreBackgrounds() } } label: {
+                            if store.isLoadingMoreBackgrounds { ProgressView() }
+                            else { Text("加载更多背景") }
+                        }
+                        .disabled(store.isLoadingMoreBackgrounds)
+                        .padding(.bottom)
+                    }
                 }
             }
         }
@@ -2244,7 +2223,7 @@ private struct BackgroundsView: View {
                         previewAsset = store.backgroundSpotlight
                     }
                 }
-                .disabled(!store.backgrounds.contains(where: \.enabled))
+                .disabled(store.isBusy)
                 Button("添加背景", systemImage: "photo.badge.plus") { showingImporter = true }
             }
         }
@@ -2292,7 +2271,8 @@ private struct BackgroundEditorSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                BackgroundImagePreview(data: store.backgroundImageData[asset.id])
+                RemoteAssetImage(media: store.assetMedia, paths: [asset.thumbnailPath, asset.imagePath], revision: store.assetMediaRevision)
+                    .frame(height: 180)
                 Section("基本信息") {
                     TextField("标题", text: $title)
                     Toggle("启用", isOn: $enabled)
@@ -2401,18 +2381,14 @@ private struct BackgroundPreviewSheet: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.dismiss) private var dismiss
     let asset: BackgroundAsset
-    @State private var originalData: Data?
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 ZStack {
                     Rectangle().fill(.black)
-                    if let data = originalData ?? store.backgroundImageData[asset.id], let image = platformImage(data: data) {
-                        image.resizable().scaledToFit()
-                    } else {
-                        ProgressView("载入原图…").tint(.white).foregroundStyle(.white)
-                    }
+                    RemoteAssetImage(media: store.assetMedia, paths: [asset.imagePath, asset.thumbnailPath], revision: store.assetMediaRevision)
+                        .tint(.white).foregroundStyle(.white)
                 }
                 HStack(spacing: 16) {
                     Label(backgroundMotionLabel(asset.motionPreset), systemImage: "sparkles")
@@ -2427,10 +2403,6 @@ private struct BackgroundPreviewSheet: View {
             }
             .navigationTitle(asset.title)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
-            .task(id: asset.id) {
-                let path = asset.imagePath.isEmpty ? asset.thumbnailPath : asset.imagePath
-                originalData = try? await store.client.resourceData(path: path)
-            }
         }
         .platformSheetFrame(minWidth: 760, minHeight: 620)
     }
@@ -2690,8 +2662,7 @@ private struct SettingsView: View {
                 Button("开放能力", systemImage: "network") { showingOpenCapabilities = true }
                 Button("导出 ZIP 备份", systemImage: "externaldrive.badge.timemachine") {
                     Task {
-                        await store.prepareBackupArchive()
-                        if let data = store.backupArchiveData {
+                        if let data = await store.prepareBackupArchive() {
                             backupDocument = BackupArchiveDocument(data: data)
                             exportingBackup = true
                         }

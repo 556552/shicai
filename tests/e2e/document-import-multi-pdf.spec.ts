@@ -338,6 +338,58 @@ type PdfRenderTestControls = {
   release: () => void
 }
 
+// 中文注释：Worker 本体取消在单元测试覆盖；这里固定渲染响应，专门验证 Dialog 不将取消误作降级。
+async function installCancellablePdfWorker(page: Page) {
+  await page.addInitScript(() => {
+    type Request = { type: string; requestId: number; sourceId: string; file?: File; scale?: number; pageNumbers?: number[] }
+    const controls = { holdNext: false, heldIds: [] as number[], cancelledIds: [] as number[], releasedSources: [] as string[], fallbackWorkers: 0 }
+    Object.assign(window, { __pdfCancellationControls: controls })
+    const BrowserWorker = window.Worker
+    class PdfWorker extends EventTarget {
+      postMessage(request: Request) {
+        const respond = (data: unknown) => this.dispatchEvent(new MessageEvent('message', { data }))
+        if (request.type === 'register') {
+          void request.file!.text().then((content) => respond({ type: 'registered', requestId: request.requestId, pageCount: Number(/\/Count (\d+)/.exec(content)?.[1] ?? 1) }))
+        } else if (request.type === 'cancel') {
+          controls.cancelledIds.push(request.requestId)
+          controls.heldIds = controls.heldIds.filter((id) => id !== request.requestId)
+          queueMicrotask(() => respond({ type: 'error', requestId: request.requestId, error: 'RenderingCancelledException' }))
+        } else if (request.type === 'release') controls.releasedSources.push(request.sourceId)
+        else if (controls.holdNext) {
+          controls.holdNext = false
+          controls.heldIds.push(request.requestId)
+        } else {
+          void Promise.all(request.pageNumbers!.map(async (pageNumber) => {
+            const canvas = document.createElement('canvas')
+            canvas.width = Math.ceil(320 * request.scale!)
+            canvas.height = Math.ceil(240 * request.scale!)
+            const context = canvas.getContext('2d')!
+            context.fillStyle = 'white'
+            context.fillRect(0, 0, canvas.width, canvas.height)
+            context.fillStyle = 'black'
+            context.fillRect(canvas.width * 0.2, canvas.height * 0.2, canvas.width * 0.6, canvas.height * 0.2)
+            const blob = await new Promise<Blob>((resolve) => canvas.toBlob((value) => resolve(value!), 'image/png'))
+            const result = { blob, width: canvas.width, height: canvas.height, pageNumber, scale: request.scale }
+            canvas.width = 0
+            canvas.height = 0
+            return result
+          })).then((pages) => respond({ type: 'rendered', requestId: request.requestId, pages }))
+        }
+      }
+      terminate() {}
+    }
+    window.Worker = new Proxy(BrowserWorker, {
+      construct(Target, args: ConstructorParameters<typeof Worker>) {
+        if (String(args[0]).includes('pdfRenderWorker')) return new PdfWorker()
+        if (String(args[0]).includes('pdf.worker')) controls.fallbackWorkers += 1
+        return new Target(...args)
+      },
+    })
+  })
+}
+
+type PdfCancellationControls = { holdNext: boolean; heldIds: number[]; cancelledIds: number[]; releasedSources: string[]; fallbackWorkers: number }
+
 test('imports and queues a 391 MB PDF through range reads', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', '大文件回归在 Chromium 单次验证，避免重复传输大型 fixture')
   test.setTimeout(60_000)
@@ -493,6 +545,69 @@ test('PDF fit width preserves the selected page and crop while each source stays
   await firstPane.getByRole('button', { name: '加入 retina-a.pdf 第 3 页到当前素材', exact: true }).click()
   const outputImage = dialog.locator('.pdf-gallery-session-thumb img').first()
   await expect.poll(() => outputImage.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBe(256)
+})
+
+test('PDF preview cancellation preserves crop and output scale without releasing sources or falling back', async ({ page, browserName }, testInfo) => {
+  test.skip(browserName !== 'chromium' || !testInfo.project.use.isMobile, 'controlled cancellation integration')
+  await installCancellablePdfWorker(page)
+  await page.setViewportSize({ width: 820, height: 1180 })
+  const dialog = await openPdfImport(page, [
+    { name: 'cancel-a.pdf', buffer: tinyPdfBuffer('Cancel A', 3) },
+    { name: 'cancel-b.pdf', buffer: tinyPdfBuffer('Cancel B') },
+  ])
+  await dialog.getByLabel('渲染倍率', { exact: true }).fill('0.8')
+  await dialog.getByLabel('结束页', { exact: true }).fill('3')
+  await dialog.getByRole('button', { name: '渲染页码', exact: true }).click()
+  const firstPane = dialog.locator('.pdf-source-pane').filter({ hasText: 'cancel-a.pdf' })
+  await expect(firstPane.getByRole('button', { name: '选择第 3 页', exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '全屏编辑', exact: true }).click()
+  const frame = firstPane.locator('.pdf-crop-frame')
+  await frame.scrollIntoViewIfNeeded()
+  const box = await frame.boundingBox()
+  if (!box) throw new Error('PDF crop frame is not visible')
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.7, { steps: 4 })
+  await page.mouse.up()
+  const crop = frame.locator('.pdf-crop-rect')
+  await expect(crop).toBeVisible()
+  const originalCrop = await crop.getAttribute('style')
+  const originalThumbnail = await firstPane.getByRole('button', { name: '选择第 1 页', exact: true }).locator('img').getAttribute('src')
+  await page.evaluate(() => { (window as unknown as { __pdfCancellationControls: PdfCancellationControls }).__pdfCancellationControls.holdNext = true })
+  const fit = dialog.getByRole('button', { name: '适宽', exact: true })
+  await fit.click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __pdfCancellationControls: PdfCancellationControls }).__pdfCancellationControls.heldIds.length)).toBe(1)
+  const heldId = await page.evaluate(() => (window as unknown as { __pdfCancellationControls: PdfCancellationControls }).__pdfCancellationControls.heldIds[0])
+  await fit.click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __pdfCancellationControls: PdfCancellationControls }).__pdfCancellationControls.cancelledIds)).toContain(heldId)
+  await expectRetinaPdfPreview(frame.locator('img'))
+  await expect(crop).toHaveAttribute('style', originalCrop!)
+  await expect(firstPane.getByRole('button', { name: '选择第 1 页', exact: true }).locator('img')).toHaveAttribute('src', originalThumbnail!)
+  // 旧页高清渲染未完成时切换到已加载页，取消只影响显示副本。
+  await page.evaluate(() => { (window as unknown as { __pdfCancellationControls: PdfCancellationControls }).__pdfCancellationControls.holdNext = true })
+  await dialog.getByTitle('放大 PDF', { exact: true }).click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __pdfCancellationControls: PdfCancellationControls }).__pdfCancellationControls.heldIds.length)).toBe(1)
+  await firstPane.getByRole('button', { name: '选择第 2 页', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __pdfCancellationControls: PdfCancellationControls }).__pdfCancellationControls.heldIds.length)).toBe(0)
+  await expectRetinaPdfPreview(frame.locator('img'))
+  await expect(firstPane.getByRole('button', { name: '选择第 2 页', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await firstPane.getByRole('button', { name: '加入 cancel-a.pdf 第 2 页到当前素材', exact: true }).click()
+  await expect.poll(() => dialog.locator('.pdf-gallery-session-thumb img').first().evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBe(256)
+  const secondPane = dialog.locator('.pdf-source-pane').filter({ hasText: 'cancel-b.pdf' })
+  await dialog.locator('.pdf-source-tab').filter({ hasText: 'cancel-b.pdf' }).getByRole('button').first().click()
+  await fit.click()
+  await expectRetinaPdfPreview(secondPane.locator('.pdf-crop-frame img'))
+  await secondPane.getByRole('button', { name: '加入 cancel-b.pdf 第 1 页到当前素材', exact: true }).click()
+  await expect(dialog.locator('.pdf-gallery-session-thumb-wrap')).toHaveCount(2)
+  await expect(dialog.locator('.pdf-gallery-session.active')).toContainText('2/2000 张')
+  const controls = await page.evaluate(() => (window as unknown as { __pdfCancellationControls: PdfCancellationControls }).__pdfCancellationControls)
+  expect(controls.releasedSources).toEqual([])
+  expect(controls.fallbackWorkers).toBe(0)
+  await dialog.getByRole('button', { name: '退出全屏', exact: true }).click()
+  await expect(dialog.getByLabel('渲染倍率', { exact: true })).toHaveValue('0.8')
+  await dialog.getByRole('button', { name: '直接保存', exact: true }).click()
+  await expect(page.getByText('已从文档直接保存 1 条素材')).toBeVisible()
+  await expect(dialog).toBeHidden()
 })
 
 test('PDF fit width requested during an output render upgrades after the busy operation completes', async ({ page, browserName }, testInfo) => {

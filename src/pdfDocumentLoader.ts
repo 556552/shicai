@@ -15,7 +15,7 @@ export type PdfPageLike = {
     canvas: HTMLCanvasElement
     canvasContext: CanvasRenderingContext2D
     viewport: PdfViewportLike
-  }) => { promise: Promise<void> }
+  }) => { promise: Promise<void>; cancel?: () => void }
 }
 
 export type PdfDocumentLike = {

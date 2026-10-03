@@ -69,7 +69,7 @@
       "classification": "http-equivalent",
       "reason": "原生客户端导出包含媒体资产的完整 ZIP，而不是只返回数据库 JSON 的兼容命令。",
       "evidence": [
-        { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "/api/download_backup_zip" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/BackendClient.swift", "contains": "/api/download_backup_zip" },
         { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": "contentType: .zip" }
       ]
     },
