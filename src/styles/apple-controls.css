@@ -59,7 +59,7 @@ select:focus,
 .code-input-shell:focus-within,
 .image-drop-zone:focus-visible,
 .material-display-button:focus-visible {
-  border-color: var(--semantic-action-primary);
+  border-color: var(--semantic-focus-ring);
   box-shadow: var(--apple-focus-ring);
   outline: none;
 }
@@ -194,7 +194,7 @@ select:focus,
 }
 
 .native-action-button.active {
-  color: var(--semantic-action-on-soft);
+  color: var(--apple-selected);
   background: var(--apple-selection-soft);
 }
 
@@ -213,8 +213,10 @@ select:focus,
   box-shadow: none;
 }
 
-.generate-button:hover:not(:disabled) {
-  box-shadow: none;
+.native-action-button.primary:active:not(:disabled),
+.native-icon-action.primary:active:not(:disabled),
+.generate-button:active:not(:disabled) {
+  background: var(--apple-accent-pressed);
 }
 
 /* A disabled primary action must not look tappable or compete with the recovery path. */
@@ -403,7 +405,7 @@ progress {
   padding: 0;
   border: 0;
   border-radius: 0;
-  color: var(--apple-accent);
+  color: var(--apple-link);
   background: var(--apple-surface);
   transition:
     background var(--apple-motion-fast) var(--apple-ease),

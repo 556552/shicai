@@ -60,7 +60,7 @@
 }
 
 .feedback-center-section > header > span > svg {
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 
 .feedback-center-section > header > small {
@@ -107,7 +107,7 @@
 .feedback-check-in-response > svg {
   flex: 0 0 auto;
   margin-top: var(--apple-space-px);
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 
 .feedback-check-in-response[data-tone='positive'] > svg {
@@ -135,6 +135,7 @@
   line-height: var(--apple-leading-compact);
 }
 
+/* 正文操作色与填充按钮色分离，浅深主题均保持小字号可读。 */
 .feedback-inline-action {
   width: fit-content;
   min-height: var(--apple-control-height);
@@ -143,7 +144,7 @@
   gap: var(--apple-space-1);
   margin-top: var(--apple-space-1);
   padding: var(--apple-space-1) 0;
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
   background: transparent;
   font-size: var(--apple-type-caption);
 }
@@ -294,7 +295,7 @@
   display: inline-grid;
   place-items: center;
   border-radius: var(--apple-radius-pill);
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
   background: var(--semantic-action-soft);
   font-style: normal;
 }
@@ -350,8 +351,8 @@
 }
 
 .feedback-advanced-navigation-item[aria-pressed='true'] {
-  border-color: var(--semantic-action-primary);
-  color: var(--semantic-action-on-soft);
+  border-color: var(--apple-selected);
+  color: var(--apple-selected);
 }
 
 .feedback-advanced-navigation-item small {
@@ -574,9 +575,9 @@
 }
 
 .feedback-training-step[aria-current='step'] {
-  border-color: var(--semantic-action-primary);
-  color: var(--semantic-action-on-soft);
-  background: var(--semantic-action-soft);
+  border-color: var(--apple-selected);
+  color: var(--apple-selected);
+  background: var(--apple-selection-soft);
 }
 
 .feedback-training-step[aria-current='step'] > span {
@@ -661,7 +662,7 @@
 
 .feedback-training-current-target > svg {
   flex: 0 0 auto;
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 
 .feedback-training-current-target > span {
@@ -716,7 +717,7 @@
 
 .feedback-training-principles > span > svg {
   flex: 0 0 auto;
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 
 .feedback-training-principles > span > span {
@@ -754,7 +755,7 @@
   gap: var(--apple-space-1-5);
   margin: 0;
   padding: var(--apple-space-2) var(--apple-space-2-5);
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
   font-size: var(--apple-type-caption);
 }
 
@@ -1053,7 +1054,7 @@
 
 .feedback-capability-explanation > svg {
   flex: 0 0 auto;
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 
 .feedback-capability-explanation > span {
@@ -1090,7 +1091,7 @@
 }
 
 .behavior-mechanism-intro > span > svg {
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 
 .behavior-mechanism-intro > span > span {
@@ -1127,7 +1128,7 @@
 }
 
 .behavior-mechanism-planner > header > span > svg {
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 
 .behavior-mechanism-planner > header > small,
@@ -1190,8 +1191,8 @@
 }
 
 .behavior-mechanism-card[aria-pressed='true'] {
-  border-color: var(--semantic-action-primary);
-  background: var(--semantic-action-soft);
+  border-color: var(--apple-selected);
+  background: var(--apple-selection-soft);
 }
 
 .behavior-mechanism-detail {
@@ -1243,7 +1244,7 @@
 
 .behavior-mechanism-safety > svg {
   flex: 0 0 auto;
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 
 .behavior-mechanism-safety > span {
@@ -1317,7 +1318,7 @@
 .feedback-version-editor > header > span > svg,
 .feedback-calibration-trend > header svg {
   flex: 0 0 auto;
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 
 .feedback-version-editor > header > span > span,
@@ -1357,7 +1358,7 @@
   min-width: 28px;
   padding: var(--apple-space-1) var(--apple-space-1-5);
   border-radius: var(--apple-radius-pill);
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
   background: var(--semantic-action-soft);
   font-size: var(--apple-type-micro);
   font-style: normal;
@@ -1405,7 +1406,7 @@
   place-items: center;
   flex: 0 0 auto;
   border-radius: var(--apple-radius-control);
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
   background: var(--semantic-surface);
 }
 
@@ -1447,8 +1448,8 @@
 }
 
 .feedback-curriculum > article[data-status='current'] {
-  border-color: var(--semantic-action-primary);
-  background: var(--semantic-action-soft);
+  border-color: var(--apple-selected);
+  background: var(--apple-selection-soft);
 }
 
 .feedback-curriculum > article[data-status='completed'] > span > i {
@@ -1606,7 +1607,7 @@
 
 .feedback-strategy-list > article > header > svg {
   flex: 0 0 auto;
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 
 .feedback-strategy-list dl {
@@ -1719,7 +1720,7 @@
 }
 
 .feedback-settings-message {
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
   font-size: var(--apple-type-caption-2);
 }
 

@@ -19,7 +19,7 @@ struct LibraryOrganizerSheet: View {
                             Button { editingCategory = category } label: {
                                 HStack {
                                     Image(systemName: category.childCount > 0 ? "folder.fill" : "folder")
-                                        .foregroundStyle(category.childCount > 0 ? Color.accentColor : Color.secondary)
+                                        .foregroundStyle(category.childCount > 0 ? AppleSemanticColor.actionText : Color.secondary)
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(category.name).font(.headline)
                                         Text("\(category.groupCount) 个素材库 · \(category.itemCount) 条素材 · 层级 \(category.depth + 1)")
@@ -338,7 +338,7 @@ struct TagCenterSheet: View {
                                 Text(rule.name).font(.headline)
                                 Spacer()
                                 Text(rule.enabled ? "已启用" : "已停用")
-                                    .foregroundStyle(rule.enabled ? Color.green : Color.secondary)
+                                    .foregroundStyle(rule.enabled ? AppleSemanticColor.success : Color.secondary)
                             }
                             Text(rule.matchMode == "tagless" ? "匹配无标签内容" : "\(ruleMatchLabel(rule.matchMode))“\(rule.pattern)”")
                                 .foregroundStyle(.secondary)

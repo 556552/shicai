@@ -111,7 +111,7 @@ struct OpenCapabilitiesView: View {
                     }
                 }
                 if !copiedLabel.isEmpty {
-                    Label("已复制 \(copiedLabel)", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    Label("已复制 \(copiedLabel)", systemImage: "checkmark.circle.fill").foregroundStyle(AppleSemanticColor.success)
                 }
             } else {
                 Text("签发后请立即安全保存；服务端不会再次返回同一 token。")
@@ -163,7 +163,7 @@ struct OpenCapabilitiesView: View {
             }
             if let result = store.openWebhookTestResult {
                 Label(result.message, systemImage: result.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                    .foregroundStyle(result.ok ? Color.green : Color.red)
+                    .foregroundStyle(result.ok ? AppleSemanticColor.success : AppleSemanticColor.danger)
                 if let status = result.status { LabeledContent("HTTP 状态", value: status.formatted()) }
             }
         }

@@ -41,6 +41,10 @@
   background: var(--apple-accent-hover);
 }
 
+.native-button-primary:active:not(:disabled) {
+  background: var(--apple-accent-pressed);
+}
+
 .native-button-secondary {
   border-color: var(--apple-separator);
   background: var(--apple-surface-secondary);
@@ -119,7 +123,7 @@
 
 .native-field-shell:focus-within,
 .native-search-field:focus-within {
-  border-color: var(--semantic-action-primary);
+  border-color: var(--semantic-focus-ring);
   box-shadow: var(--apple-focus-ring);
 }
 

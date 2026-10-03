@@ -389,6 +389,116 @@ async function openApp(page: Page, data = appData()) {
 }
 
 test.describe('native visual acceptance', () => {
+  test('color contrast remains readable in light and dark with increased contrast', async ({ page }) => {
+    await openApp(page)
+
+    for (const colorScheme of ['light', 'dark'] as const) {
+      for (const contrast of ['no-preference', 'more'] as const) {
+        await page.emulateMedia({ colorScheme, contrast, reducedMotion: 'reduce' })
+        await page.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), colorScheme)
+        const report = await page.evaluate(() => {
+          // 用浏览器解析 light-dark/color-mix；透明文字与底板逐层合成，不能直接比较 token 字面量。
+          const context = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+          context.canvas.width = context.canvas.height = 1
+          const rgba = (color: string) => {
+            context.clearRect(0, 0, 1, 1)
+            context.fillStyle = color
+            context.fillRect(0, 0, 1, 1)
+            return [...context.getImageData(0, 0, 1, 1).data].map((channel) => channel / 255)
+          }
+          const composite = (foreground: number[], background: number[]) => foreground.slice(0, 3)
+            .map((channel, index) => channel * foreground[3] + background[index] * (1 - foreground[3])).concat(1)
+          const luminance = (color: number[]) => color.slice(0, 3)
+            .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+            .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0)
+          const ratio = (foreground: number[], background: number[]) => {
+            const first = luminance(composite(foreground, background))
+            const second = luminance(background)
+            return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
+          }
+          const probe = document.createElement('div')
+          probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none'
+          probe.style.setProperty('transition', 'none', 'important')
+          document.body.append(probe)
+          const token = (name: string) => {
+            probe.style.color = `var(--semantic-${name})`
+            return rgba(getComputedStyle(probe).color)
+          }
+          const surface = token('surface')
+          const checks: Array<{ label: string; ratio: number; minimum: number }> = []
+          const check = (label: string, foreground: number[], background: number[], minimum = 4.5) => {
+            checks.push({ label, ratio: ratio(foreground, background), minimum })
+          }
+          for (const background of ['canvas', 'surface', 'surface-muted']) {
+            const resolved = token(background)
+            for (const foreground of ['text-primary', 'text-secondary', 'text-tertiary', 'action-on-soft', 'status-info', 'status-success', 'status-warning', 'destructive']) {
+              check(`${foreground} on ${background}`, token(foreground), resolved)
+            }
+            check(`focus on ${background}`, token('focus-ring'), resolved, 3)
+          }
+          for (const state of ['primary', 'hover', 'pressed']) {
+            check(`primary action ${state}`, token('text-on-action'), token(`action-${state}`))
+          }
+          for (const state of ['info', 'success', 'warning', 'danger']) {
+            check(`${state} status on tinted surface`, token(`status-${state}`), composite(token(`status-${state}-bg`), surface))
+          }
+          check('selected segment text', token('text-primary'), token('segment-thumb'))
+          const photoGlass = composite(token('immersive-surface'), [1, 1, 1, 1])
+          for (const foreground of ['immersive-text', 'immersive-text-secondary', 'immersive-text-tertiary', 'immersive-text-quaternary']) {
+            check(`${foreground} over a bright photo`, token(foreground), photoGlass)
+          }
+          // 真实组件选择器：展开原文链接与完成步骤曾把按钮填充色/白字套到另一种背景上。
+          probe.innerHTML = '<button class="result-expand-button">查看原文</button><ol class="document-import-stages"><li data-state="complete"><span>3</span></li></ol><input class="native-input" />'
+          const link = getComputedStyle(probe.querySelector('button')!)
+          const complete = getComputedStyle(probe.querySelector('li > span')!)
+          check('result expand link', rgba(link.color), surface)
+          check('completed import step', rgba(complete.color), composite(rgba(complete.backgroundColor), surface))
+          const input = probe.querySelector('input')!
+          input.style.setProperty('transition', 'none', 'important')
+          probe.style.visibility = 'visible'
+          input.focus({ preventScroll: true })
+          const focusColor = getComputedStyle(input).boxShadow.match(/(?:rgba?\([^)]*\)|color\([^)]*\))/)?.[0]
+          if (focusColor) check('visible input focus ring', rgba(focusColor), surface, 3)
+          else checks.push({ label: 'visible input focus ring', ratio: 0, minimum: 3 })
+          probe.remove()
+          return checks
+        })
+        for (const check of report) {
+          expect.soft(check.ratio, `${colorScheme}/${contrast}: ${check.label}`).toBeGreaterThanOrEqual(check.minimum)
+        }
+      }
+    }
+  })
+
+  test('forced colors preserve checked controls and keyboard focus', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'WebKit 不模拟 forced-colors 系统调色板。')
+    await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+    await openApp(page)
+    const report = await page.evaluate(() => {
+      const fixture = document.createElement('div')
+      fixture.style.cssText = 'position:fixed;left:0;top:0;pointer-events:none'
+      fixture.innerHTML = '<input class="native-input" /><input class="native-checkbox-input" type="checkbox" checked /><label class="native-switch-control"><input class="native-switch-input" type="checkbox" checked /><span class="native-switch-track"></span></label><span data-canvas style="background:Canvas"></span>'
+      document.body.append(fixture)
+      const focus = [...fixture.querySelectorAll('input')].map((input) => {
+        input.focus({ preventScroll: true })
+        const indicator = input.classList.contains('native-switch-input') ? input.nextElementSibling! : input
+        const style = getComputedStyle(indicator)
+        return { control: input.className, outline: style.outlineStyle, width: Number.parseFloat(style.outlineWidth) }
+      })
+      const checkbox = getComputedStyle(fixture.querySelector('.native-checkbox-input')!)
+      const canvas = getComputedStyle(fixture.querySelector('[data-canvas]')!).backgroundColor
+      const checkedShapeVisible = checkbox.appearance !== 'none'
+        || (checkbox.forcedColorAdjust === 'none' && checkbox.backgroundColor !== canvas)
+      fixture.remove()
+      return { focus, checkedShapeVisible }
+    })
+    for (const control of report.focus) {
+      expect.soft(control.outline, control.control).not.toBe('none')
+      expect.soft(control.width, control.control).toBeGreaterThanOrEqual(2)
+    }
+    expect(report.checkedShapeVisible).toBe(true)
+  })
+
   test('personalization background cards reflow inside narrow desktop settings columns', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 600 })
     await openApp(page)

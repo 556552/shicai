@@ -303,7 +303,7 @@ select:focus-visible {
 }
 
 .document-import-stages li[data-state='active'] {
-  color: var(--apple-selected);
+  color: var(--apple-link);
 }
 
 .document-import-stages li[data-state='active'] > span {
@@ -316,7 +316,7 @@ select:focus-visible {
 }
 
 .document-import-stages li[data-state='complete'] > span {
-  color: var(--apple-text-on-accent);
+  color: var(--semantic-text-inverse);
   background: var(--semantic-status-success-visual);
 }
 
@@ -381,6 +381,11 @@ select:focus-visible {
     --semantic-surface-sidebar: var(--semantic-surface-solid);
     --semantic-surface-toolbar: var(--semantic-surface-solid);
     --semantic-functional-glass: var(--semantic-surface-solid);
+    --semantic-surface-popover: var(--semantic-surface-solid);
+    --semantic-immersive-surface-soft: var(--semantic-immersive-well-raised);
+    --semantic-immersive-surface: var(--semantic-immersive-well-raised);
+    --semantic-immersive-surface-strong: var(--semantic-immersive-well-raised);
+    --semantic-immersive-surface-solid: var(--semantic-immersive-well-raised);
   }
 
   *,
@@ -392,20 +397,19 @@ select:focus-visible {
 }
 
 @media (prefers-contrast: more) {
-  :root {
-    --semantic-border: currentColor;
-    --semantic-border-strong: currentColor;
-  }
-
   button,
   input,
   select,
   textarea {
-    border-color: currentColor;
+    border-color: var(--apple-separator-strong);
   }
 }
 
 @media (forced-colors: active) {
+  .native-checkbox-input:focus-visible,
+  .select-box input[type='checkbox']:focus-visible,
+  .native-toggle input[type='checkbox']:focus-visible,
+  .check-option input[type='checkbox']:focus-visible,
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,
@@ -414,6 +418,36 @@ select:focus-visible {
   [tabindex]:focus-visible,
   .native-switch-input:focus-visible + .native-switch-track,
   .native-switch input:focus-visible + span {
-    outline-color: Highlight;
+    /* 强制颜色会移除 box-shadow，必须恢复真正的键盘焦点线。 */
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  input[type='checkbox']:not(.native-switch-input):not(.native-switch input) {
+    appearance: auto;
+    background-image: none;
+    accent-color: auto;
+  }
+
+  .native-switch-track,
+  .native-switch input + span {
+    forced-color-adjust: none;
+    border: 1px solid ButtonText;
+    background: Canvas;
+  }
+
+  .native-switch-input:checked + .native-switch-track,
+  .native-switch input:checked + span {
+    background: Highlight;
+  }
+
+  .native-switch-track::before,
+  .native-switch input + span::before {
+    background: ButtonText;
+  }
+
+  .native-switch-input:checked + .native-switch-track::before,
+  .native-switch input:checked + span::before {
+    background: HighlightText;
   }
 }

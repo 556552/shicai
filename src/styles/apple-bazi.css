@@ -348,8 +348,8 @@
   height: 20px;
   place-items: center;
   border-radius: 50%;
-  /* 中文注释：步骤序号是操作引导而非图标，按单强调色纪律用全局 accent。 */
-  color: var(--apple-accent);
+  /* 中文注释：步骤序号是操作引导而非图标，使用适合柔和底板的操作文字色。 */
+  color: var(--apple-link);
   background: var(--apple-action-soft);
   font-size: var(--apple-type-caption-2);
 }
@@ -402,10 +402,10 @@
 
 .bazi-timeline button.active {
   /* 中文注释：选中态是全局选中语义（同侧栏/分段控件），不用模块色相。 */
-  border-color: color-mix(in srgb, var(--apple-accent) 64%, var(--apple-separator));
+  border-color: color-mix(in srgb, var(--apple-selected) 64%, var(--apple-separator));
   color: var(--apple-text);
   background: var(--apple-selection-soft);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--apple-accent) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--apple-selected) 18%, transparent);
 }
 
 .bazi-timeline button span {
@@ -423,7 +423,7 @@
 }
 
 .bazi-timeline button i {
-  color: var(--apple-accent);
+  color: var(--apple-link);
   font-weight: var(--apple-weight-semibold);
 }
 
@@ -448,7 +448,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--apple-space-1-5);
-  color: var(--apple-accent);
+  color: var(--apple-link);
   font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-bold);
 }
@@ -570,7 +570,7 @@
 }
 
 .bazi-interval-list p small {
-  color: var(--apple-accent);
+  color: var(--apple-link);
   font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
 }

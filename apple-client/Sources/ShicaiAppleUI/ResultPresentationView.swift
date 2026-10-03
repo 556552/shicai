@@ -74,10 +74,11 @@ struct ResultPresentationView: View {
                 HStack {
                     Text("\(store.generationValues.count) 项 · \(effectiveModeLabel)")
                     Spacer()
-                    if copied { Label("已复制", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                    if copied { Label("已复制", systemImage: "checkmark.circle.fill").foregroundStyle(AppleSemanticColor.success) }
                 }
-                .font(.caption).foregroundStyle(.white.opacity(0.82))
+                .font(.caption).foregroundStyle(.secondary)
                 .padding(.horizontal, 24).padding(.bottom, 12)
+                .background(AppleSemanticColor.surface)
             }
         }
         .accessibilityIdentifier("result.presentation")
@@ -110,11 +111,8 @@ struct ResultPresentationView: View {
     private var presentationBackground: some View {
         GeometryReader { proxy in
             ZStack {
-                LinearGradient(
-                    colors: [Color(red: 0.08, green: 0.1, blue: 0.18), Color(red: 0.18, green: 0.12, blue: 0.25)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                // 无照片时跟随系统外观；照片只作为用户选择的背景，不参与正文颜色。
+                AppleSemanticColor.canvas
                 if let asset = store.backgroundSpotlight {
                     RemoteAssetImage(media: store.assetMedia, paths: [asset.imagePath, asset.thumbnailPath], revision: store.assetMediaRevision, contentMode: .fill)
                         .frame(width: proxy.size.width, height: proxy.size.height)
@@ -122,11 +120,6 @@ struct ResultPresentationView: View {
                         .animation(backgroundAnimation, value: animatesBackground)
                         .clipped()
                 }
-                LinearGradient(
-                    colors: [.black.opacity(0.58), .black.opacity(0.26), .black.opacity(0.6)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
             }
         }
     }
@@ -167,7 +160,9 @@ struct ResultPresentationView: View {
             }
             .buttonStyle(.borderless)
             .padding(.horizontal, 16).padding(.vertical, 10)
-            .background(.ultraThinMaterial, in: Capsule())
+            // 系统材质叠亮图时会偏灰，语义底层稳住字色对比，保留轻微背景透色。
+            .background(AppleSemanticColor.surface.opacity(0.85), in: Capsule())
+            .background(.regularMaterial, in: Capsule())
             .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 10)
         }
         .foregroundStyle(.primary)
@@ -191,7 +186,7 @@ struct ResultPresentationView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: 1100, alignment: .leading)
                 .padding(horizontalSizeClass == .compact ? 20 : 32)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .background(AppleSemanticColor.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                 .padding(contentInset)
         }
         .foregroundStyle(.primary)
@@ -205,7 +200,7 @@ struct ResultPresentationView: View {
                 .textSelection(.enabled)
                 .frame(maxWidth: 860, alignment: .leading)
                 .padding(horizontalSizeClass == .compact ? 20 : (density == .compact ? 24 : 44))
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .background(AppleSemanticColor.surface, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                 .padding(contentInset)
         }
         .foregroundStyle(.primary)
@@ -231,7 +226,7 @@ struct ResultPresentationView: View {
                     .font(contentFont).padding(12)
                 }
             }
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(AppleSemanticColor.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .frame(maxWidth: 1100).padding(contentInset)
         }
         .foregroundStyle(.primary)
@@ -247,7 +242,7 @@ struct ResultPresentationView: View {
                         Text(item.value).font(contentFont).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.horizontal, 18).padding(.vertical, density == .compact ? 8 : 13)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(AppleSemanticColor.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
             }
             .frame(maxWidth: 1000).padding(contentInset)
@@ -387,7 +382,7 @@ private struct PresentationResultCard: View {
             }
         }
         .padding(density == .compact ? 14 : 20)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(AppleSemanticColor.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("第 \(index + 1) 项")
         // 外层/横向 Lazy 容器分别驱动详情和图片请求，离屏时释放视图持有的大块数据。

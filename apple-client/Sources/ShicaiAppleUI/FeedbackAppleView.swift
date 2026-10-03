@@ -603,7 +603,7 @@ private struct FeedbackRecordCard: View {
                 verificationButton("无效", value: "ineffective")
             }
         } else {
-            Label(verificationLabel, systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+            Label(verificationLabel, systemImage: verificationSymbol).foregroundStyle(verificationColor)
             if !record.verification.isEmpty { Text(record.verification).foregroundStyle(.secondary) }
         }
     }
@@ -633,7 +633,24 @@ private struct FeedbackRecordCard: View {
         }
     }
 
+    private var verificationSymbol: String {
+        switch record.verificationValue {
+        case "effective": return "checkmark.seal.fill"
+        case "partial": return "minus.circle.fill"
+        default: return "xmark.circle.fill"
+        }
+    }
+
+    private var verificationColor: Color {
+        // 完成验证不代表有效；结果同时由文字和符号表达，不只依赖颜色。
+        switch record.verificationValue {
+        case "effective": return AppleSemanticColor.success
+        case "partial": return AppleSemanticColor.warning
+        default: return .secondary
+        }
+    }
+
     private var statusColor: Color {
-        record.hasCompletedFollowUp ? .green : record.isDue() ? .orange : .secondary
+        record.hasCompletedFollowUp ? verificationColor : record.isDue() ? AppleSemanticColor.warning : .secondary
     }
 }

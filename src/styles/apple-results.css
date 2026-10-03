@@ -451,7 +451,7 @@
   min-height: 28px;
   padding-inline: var(--apple-space-0-5);
   border: 0;
-  color: var(--apple-accent);
+  color: var(--apple-link);
   background: transparent;
   font-weight: var(--apple-weight-medium);
 }
@@ -503,7 +503,7 @@
 .media-result-image-frame:hover,
 .pdf-page-strip button.active,
 .image-viewer-thumb.active {
-  border-color: var(--apple-accent);
+  border-color: var(--semantic-focus-ring);
   box-shadow: var(--apple-focus-ring);
 }
 
@@ -717,7 +717,7 @@
 
 ::highlight(display-find-active) {
   background-color: var(--apple-accent);
-  color: white;
+  color: var(--semantic-text-on-action);
 }
 
 .display-find-bar {

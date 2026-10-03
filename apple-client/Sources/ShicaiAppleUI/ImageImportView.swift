@@ -54,7 +54,7 @@ struct ImageImportReviewSheet: View {
                 }
                 if !validationMessage.isEmpty {
                     Section("未加入的文件") {
-                        Text(validationMessage).foregroundStyle(.orange).textSelection(.enabled)
+                        Text(validationMessage).foregroundStyle(AppleSemanticColor.warning).textSelection(.enabled)
                     }
                 }
                 Section {

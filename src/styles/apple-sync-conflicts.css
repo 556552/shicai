@@ -7,7 +7,7 @@
 .sync-conflict-layout{min-height:0;display:grid;grid-template-columns:minmax(230px,280px) minmax(0,1fr);flex:1}
 .sync-conflict-list{min-height:0;overflow:auto;padding:var(--apple-space-2);border-right:1px solid var(--apple-separator);background:var(--apple-surface-secondary)}
 .sync-conflict-list article{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:var(--apple-space-2);margin-bottom:var(--apple-space-1-5);padding:var(--apple-space-2);border:1px solid transparent;border-radius:var(--apple-radius-control)}
-.sync-conflict-list article.active{border-color:color-mix(in srgb,var(--apple-accent) 38%,var(--apple-separator));background:var(--apple-selection-soft)}
+.sync-conflict-list article.active{border-color:color-mix(in srgb,var(--apple-selected) 38%,var(--apple-separator));background:var(--apple-selection-soft)}
 .sync-conflict-list article>button{min-width:0;padding:0;border:0;color:inherit;background:transparent;text-align:left;cursor:pointer}
 .sync-conflict-list article>button>span{display:flex;align-items:center;justify-content:space-between;gap:var(--apple-space-2)}
 .sync-conflict-list article strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size: var(--apple-type-subheadline)}
@@ -34,7 +34,7 @@
 .sync-conflict-field.conflict>span small{color:var(--semantic-status-warning)}
 .sync-conflict-field>button{min-height:52px;padding:var(--apple-space-2-5) var(--apple-space-2-5);overflow:hidden;border:0;border-left:1px solid var(--apple-separator);color:var(--apple-text);background:var(--apple-surface);text-align:left;text-overflow:ellipsis;cursor:pointer}
 .sync-conflict-field>button:hover{background:var(--apple-fill-tertiary)}
-.sync-conflict-field>button.selected{box-shadow:inset 0 0 0 2px var(--apple-accent);background:var(--apple-selection-soft)}
+.sync-conflict-field>button.selected{box-shadow:inset 0 0 0 2px var(--apple-selected);background:var(--apple-selection-soft)}
 .sync-asset-warning{display:flex;gap:var(--apple-space-2-5);margin-top:var(--apple-space-3);padding:var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface-secondary)}
 .sync-asset-warning.changed{border-color:var(--semantic-status-warning-border);background:var(--semantic-status-warning-bg)}
 .sync-asset-warning svg{flex:0 0 auto;color:var(--semantic-status-warning)}

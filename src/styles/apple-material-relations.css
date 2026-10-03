@@ -10,7 +10,7 @@
 .material-relation-targets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--apple-space-2);max-height:210px;overflow:auto}
 .material-relation-target,.material-relation-card,.material-relation-open{display:flex;min-width:0;text-align:left}
 .material-relation-target{display:grid;gap:var(--apple-space-1);padding:var(--apple-space-2-5) var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text)}
-.material-relation-target.selected{border-color:var(--apple-accent)}
+.material-relation-target.selected{border-color:var(--apple-selected);background:var(--apple-selection-soft)}
 .material-relation-target small,.material-relation-card small{color:var(--apple-text-secondary)}
 .material-relation-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--apple-space-3-5)}
 .material-relation-list{display:grid;align-content:start;gap:var(--apple-space-2);min-width:0}

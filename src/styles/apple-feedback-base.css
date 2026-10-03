@@ -23,7 +23,7 @@
 .feedback-panel-copy > svg,
 .feedback-check-in-title > svg {
   flex: 0 0 auto;
-  color: var(--apple-accent);
+  color: var(--apple-link);
 }
 
 .feedback-panel-copy > span,
@@ -73,9 +73,9 @@
 
 .feedback-option.active,
 .feedback-reason.active {
-  border-color: var(--semantic-action-primary);
-  color: var(--semantic-action-on-soft);
-  background: var(--semantic-action-soft);
+  border-color: var(--apple-selected);
+  color: var(--apple-selected);
+  background: var(--apple-selection-soft);
 }
 
 .feedback-option[data-tone='positive'].active {
@@ -171,7 +171,7 @@
   align-items: center;
   gap: var(--apple-space-1-5);
   padding: var(--apple-space-1) 0;
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
   background: transparent;
   font-size: var(--apple-type-caption);
 }

@@ -52,7 +52,7 @@
 .behavior-mechanism-evidence-note > svg,
 .behavior-mechanism-global-boundary > svg {
   flex: 0 0 auto;
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 .behavior-mechanism-definition > span,
 .behavior-mechanism-evidence-note > span,
@@ -117,7 +117,7 @@
   text-decoration: none;
 }
 .behavior-mechanism-reference-list > a:hover {
-  border-color: var(--semantic-action-primary);
+  border-color: var(--semantic-focus-ring);
 }
 .behavior-mechanism-reference-list small,
 .behavior-mechanism-reference-list p {
@@ -194,7 +194,7 @@
 }
 .behavior-mechanism-related > button > svg {
   flex: 0 0 auto;
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 .behavior-mechanism-application {
   display: grid;
@@ -210,7 +210,7 @@
   gap: var(--apple-space-2-5);
 }
 .behavior-mechanism-application > header > span > svg {
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 .behavior-mechanism-application > header > span > span {
   display: grid;
@@ -253,7 +253,7 @@
   gap: var(--apple-space-1);
 }
 .behavior-alignment-provenance > header svg {
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 .behavior-alignment-provenance .behavior-mechanism-reference-list > a {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -268,7 +268,7 @@
   align-items: end;
 }
 .behavior-alignment-results article > header small {
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 .behavior-alignment-results article code {
   max-width: 42%;
@@ -304,12 +304,12 @@
   display: inline-flex;
   align-items: center;
   gap: var(--apple-space-1);
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
   font-size: var(--apple-type-caption-2);
   text-decoration: none;
 }
 .behavior-alignment-theory-graph > button {
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
   font-size: var(--apple-type-caption-2);
 }
 .behavior-alignment-theory-graph > ol {
@@ -340,7 +340,7 @@
   gap: var(--apple-space-2);
 }
 .behavior-discipline-directory > section > header svg {
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
 }
 .behavior-discipline-directory > section > header small {
   color: var(--semantic-text-secondary);
@@ -384,7 +384,7 @@
   padding: var(--apple-space-1) var(--apple-space-2);
   border-radius: var(--apple-radius-pill);
   background: var(--semantic-action-soft);
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
   font-size: var(--apple-type-caption-2);
 }
 .behavior-mechanism-distinction-list {

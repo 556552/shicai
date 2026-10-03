@@ -169,7 +169,7 @@ private struct GlobalSearchView: View {
                             Text(indexStatusLabel(index)).font(.subheadline).fontWeight(.semibold)
                             Text(index.pendingCount > 0 ? "\(index.pendingCount) 个分块待处理" : "\(index.documentCount) 篇文档 · \(index.embeddingCount) 个模型向量")
                                 .font(.caption).foregroundStyle(.secondary)
-                            if !index.lastError.isEmpty { Text(index.lastError).font(.caption).foregroundStyle(.red).lineLimit(2) }
+                            if !index.lastError.isEmpty { Text(index.lastError).font(.caption).foregroundStyle(AppleSemanticColor.danger).lineLimit(2) }
                         }
                         Spacer()
                         Button {
@@ -482,13 +482,13 @@ private struct MaterialsView: View {
                         HStack(spacing: 12) {
                             if isSelecting {
                                 Image(systemName: selectedItemIDs.contains(item.id) ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(selectedItemIDs.contains(item.id) ? Color.accentColor : Color.secondary)
+                                    .foregroundStyle(selectedItemIDs.contains(item.id) ? AppleSemanticColor.actionText : Color.secondary)
                                     .accessibilityHidden(true)
                             }
                             VStack(alignment: .leading, spacing: 5) {
                             HStack {
-                                if item.pinned { Image(systemName: "pin.fill").foregroundStyle(.orange) }
-                                if item.favorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
+                                if item.pinned { Image(systemName: "pin.fill").foregroundStyle(AppleSemanticColor.warning) }
+                                if item.favorite { Image(systemName: "star.fill").foregroundStyle(AppleSemanticColor.warning) }
                                 Text(item.title.isEmpty ? item.value : item.title).lineLimit(2)
                                 Spacer()
                                 Text(item.type).foregroundStyle(.secondary).font(.caption)
@@ -1021,7 +1021,7 @@ private struct HistoryView: View {
                                     .font(.headline)
                                 Spacer()
                                 if history.hasMedia { Image(systemName: "photo.on.rectangle") }
-                                if history.favorite { Image(systemName: "star.fill").foregroundStyle(.yellow) }
+                                if history.favorite { Image(systemName: "star.fill").foregroundStyle(AppleSemanticColor.warning) }
                             }
                             Text(history.preview).lineLimit(3)
                             HStack {
@@ -1208,7 +1208,7 @@ private struct QuotesView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 HStack {
                                     if quote.pinned {
-                                        Image(systemName: "pin.fill").foregroundStyle(.orange).accessibilityHidden(true)
+                                        Image(systemName: "pin.fill").foregroundStyle(AppleSemanticColor.warning).accessibilityHidden(true)
                                     }
                                     if !quote.enabled {
                                         Image(systemName: "pause.circle").foregroundStyle(.secondary).accessibilityHidden(true)
@@ -1976,7 +1976,7 @@ private struct ImportSessionRow: View {
                 Text(session.fileName).font(.headline).lineLimit(1)
                 Spacer()
                 Text(importStatusLabel(session.status))
-                    .font(.caption).foregroundStyle(session.status == "failed" ? Color.red : Color.secondary)
+                    .font(.caption).foregroundStyle(session.status == "failed" ? AppleSemanticColor.danger : Color.secondary)
             }
             ProgressView(value: Double(session.savedCount + session.skippedCount), total: Double(max(1, session.totalCount)))
             HStack {
@@ -2020,7 +2020,7 @@ private struct ImportDetailView: View {
                         .font(.caption).foregroundStyle(.secondary)
                     if !current.errorMessage.isEmpty {
                         Label(current.errorMessage, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red).textSelection(.enabled)
+                            .foregroundStyle(AppleSemanticColor.danger).textSelection(.enabled)
                     }
                 }
                 if !["completed", "rolled_back"].contains(current.status) {
@@ -2095,13 +2095,13 @@ private struct ImportItemRow: View {
             HStack {
                 Text(title).font(.headline).lineLimit(1)
                 Spacer()
-                Text(importStatusLabel(item.status)).font(.caption).foregroundStyle(item.status == "failed" ? Color.red : Color.secondary)
+                Text(importStatusLabel(item.status)).font(.caption).foregroundStyle(item.status == "failed" ? AppleSemanticColor.danger : Color.secondary)
             }
             if !item.textPreview.isEmpty, item.textPreview != item.title {
                 Text(item.textPreview).lineLimit(2).foregroundStyle(.secondary)
             }
             if !item.errorMessage.isEmpty {
-                Text(item.errorMessage).font(.caption).foregroundStyle(.red).textSelection(.enabled)
+                Text(item.errorMessage).font(.caption).foregroundStyle(AppleSemanticColor.danger).textSelection(.enabled)
             }
             HStack {
                 if let materialItemID = item.materialItemID { Text("素材 #\(materialItemID)") }
@@ -2181,7 +2181,7 @@ private struct BackgroundsView: View {
                                         Text("权重 \(asset.weight.formatted(.number.precision(.fractionLength(1))))")
                                         Spacer()
                                         Image(systemName: asset.enabled ? "checkmark.circle.fill" : "circle")
-                                            .foregroundStyle(asset.enabled ? Color.green : Color.secondary)
+                                            .foregroundStyle(asset.enabled ? AppleSemanticColor.success : Color.secondary)
                                     }
                                     .font(.caption).foregroundStyle(.secondary)
                                     if !asset.tags.isEmpty {
@@ -2467,7 +2467,7 @@ private struct BaziView: View {
                     .buttonStyle(.borderedProminent)
             }
             if !errorMessage.isEmpty {
-                Section { Text(errorMessage).foregroundStyle(.red) }
+                Section { Text(errorMessage).foregroundStyle(AppleSemanticColor.danger) }
             }
             if candidates.isEmpty {
                 Section {
@@ -2816,7 +2816,7 @@ private struct GovernanceView: View {
                         LabeledContent("活动会话", value: audit.sessions.count.formatted())
                         if !audit.failures.isEmpty || audit.lockedSourceCount > 0 {
                             Label("失败记录 \(audit.failures.count)，锁定来源 \(audit.lockedSourceCount)", systemImage: "exclamationmark.shield")
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(AppleSemanticColor.warning)
                         }
                         if !audit.failures.isEmpty {
                             DisclosureGroup("查看访问失败记录") {
@@ -2826,7 +2826,7 @@ private struct GovernanceView: View {
                                             Text(failure.ip.isEmpty ? "未知来源" : failure.ip).font(.headline)
                                             Spacer()
                                             Text("\(failure.count) 次")
-                                            if failure.locked { Text("已锁定").foregroundStyle(.red) }
+                                            if failure.locked { Text("已锁定").foregroundStyle(AppleSemanticColor.danger) }
                                         }
                                         Text("\(failure.reason) · \(failure.createdAt)")
                                             .font(.caption).foregroundStyle(.secondary)

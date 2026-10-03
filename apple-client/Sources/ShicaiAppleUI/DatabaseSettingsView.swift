@@ -71,7 +71,7 @@ struct DatabaseSettingsView: View {
                     .disabled(!canSubmit || store.isBusy)
                     if let result = store.databaseConnectionResult {
                         Label(result.message, systemImage: result.ok ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundStyle(result.ok ? Color.green : Color.red)
+                            .foregroundStyle(result.ok ? AppleSemanticColor.success : AppleSemanticColor.danger)
                             .textSelection(.enabled)
                     }
                 }

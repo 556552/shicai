@@ -14,11 +14,13 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { readerTypographyClassNames, type DisplayReaderConfig } from '../displayEngine'
 import { NativeButton, NativeMenu, NativeSegmentedControl, NativeTextArea, NativeTextField } from '../ui/native'
 import type { MaterialGroup, MaterialItem } from './appSupport'
 import { DisplayLinkifiedText } from '../DisplayLinkifiedText'
+import { subscribeResolvedColorScheme } from '../colorScheme'
+import { highlightTextTone } from './highlightContrast'
 import { useMaterialRelationBackend, useReadingBackend } from './backendHooks'
 import { nodeLabel } from './materialRelationErrors'
 import type { MaterialRelation } from './materialRelations'
@@ -76,12 +78,27 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   const [zenMode, setZenMode] = useState(false)
   const [noteDraft, setNoteDraft] = useState('')
   const [highlightColor, setHighlightColor] = useState(defaultHighlightColor)
+  const [highlightBackdrop, setHighlightBackdrop] = useState('')
   const [editingAnnotation, setEditingAnnotation] = useState<ReadingAnnotation | null>(null)
   const [targetGroupId, setTargetGroupId] = useState(item.groupId)
   const [speechRate, setSpeechRate] = useState(tts.rate)
   const [voiceUri, setVoiceUri] = useState(tts.voiceUri)
   const [voices, setVoices] = useState(() => readingSpeechVoices())
   const [showAllVoices, setShowAllVoices] = useState(false)
+
+  useLayoutEffect(() => {
+    // 每次主题变化只解析一次阅读底色；专注模式的正文透明，仍压在同一个 surface 上。
+    const updateBackdrop = () => {
+      const probe = document.createElement('span')
+      probe.style.display = 'none'
+      probe.style.color = 'var(--apple-surface)'
+      document.documentElement.append(probe)
+      setHighlightBackdrop(getComputedStyle(probe).color)
+      probe.remove()
+    }
+    updateBackdrop()
+    return subscribeResolvedColorScheme(updateBackdrop)
+  }, [])
 
   // 专注模式不做焦点陷阱：读者要能自由选中文字、滚动正文，只需要 Esc 能退出。
   useEffect(() => {
@@ -546,7 +563,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
           {textSegments.map((segment) => segment.annotation ? (
             <mark
               className={`reading-mark reading-mark-${segment.annotation.annotationType}`}
-              style={safeHighlightStyle(segment.annotation.color)}
+              style={safeHighlightStyle(segment.annotation.color, highlightBackdrop)}
               key={segment.key}
               title={segment.annotation.note || readingAnnotationLabel(segment.annotation.annotationType)}
             >
@@ -774,8 +791,12 @@ function annotationPriority(annotation: ReadingAnnotation) {
   return annotation.annotationType === 'note' ? 2 : 1
 }
 
-function safeHighlightStyle(color: string) {
-  return /^#[0-9a-f]{3,8}$/i.test(color) ? { backgroundColor: color } : undefined
+function safeHighlightStyle(color: string, backdrop: string) {
+  const tone = highlightTextTone(color, backdrop)
+  return tone ? {
+    backgroundColor: color,
+    color: tone === 'dark' ? 'var(--apple-contrast-ink)' : 'var(--apple-paper)',
+  } : undefined
 }
 
 function annotationOrder(left: ReadingAnnotation, right: ReadingAnnotation) {

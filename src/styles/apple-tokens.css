@@ -6,46 +6,47 @@
    字面量——需要颜色值的地方（如 mermaid 主题）要用隐藏探针解析，见 MarkdownDisplay.tsx。 */
 :root {
   color-scheme: light dark;
-  /* 中性基底走宣纸系暖灰，不再用冷灰。两个理由：一是产品的核心场景是中文长文阅读与记忆，暖底比冷底
-     久看不累；二是原先画布 #f4f4f6 与纸面 #ffffff 只差 4% 亮度，"一张纸放在桌面上"的层级根本浮不起来，
-     现在拉到约 6%，面与底第一眼就分得开。 */
-  --semantic-canvas: light-dark(#f2eee7, #1a1917);
-  --semantic-canvas-raised: light-dark(#f8f6f1, #221f1c);
-  --semantic-canvas-immersive: #0b0a09;
-  --semantic-surface: light-dark(#fffefc, #26231f);
+  /* 中性灰阶承载系统界面，品牌与模块色只负责身份和状态；浅深两侧都按画布、内容面、控件分层。
+     暖色保留给用户的阅读高亮和内容，避免整片导航与弹层呈现黄褐色偏色。 */
+  --semantic-canvas: light-dark(#f5f5f7, #141416);
+  --semantic-canvas-raised: light-dark(#fafafb, #1c1c1e);
+  --semantic-canvas-immersive: #0b0b0d;
+  --semantic-surface: light-dark(#ffffff, #242426);
   --semantic-surface-solid: var(--semantic-surface);
-  --semantic-surface-muted: light-dark(#eae5db, #302c27);
-  --semantic-surface-sidebar: light-dark(rgba(247, 244, 238, 0.94), rgba(36, 33, 29, 0.94));
-  --semantic-surface-toolbar: light-dark(rgba(250, 248, 244, 0.94), rgba(38, 35, 31, 0.94));
-  --semantic-surface-overlay: light-dark(rgba(26, 22, 18, 0.38), rgba(0, 0, 0, 0.62));
-  --semantic-functional-glass: light-dark(rgba(250, 248, 244, 0.78), rgba(38, 35, 31, 0.76));
-  --semantic-functional-glass-border: light-dark(rgba(78, 66, 52, 0.18), rgba(240, 232, 220, 0.16));
-  --semantic-functional-glass-shadow: 0 8px 26px rgba(48, 38, 26, 0.09);
-  --semantic-border: light-dark(rgba(78, 66, 52, 0.2), rgba(240, 232, 220, 0.18));
-  --semantic-border-strong: light-dark(rgba(78, 66, 52, 0.34), rgba(240, 232, 220, 0.32));
-  --semantic-text-primary: light-dark(#221f1b, #f3eee6);
-  --semantic-text-secondary: light-dark(#565049, #cec7bc);
-  --semantic-text-tertiary: light-dark(#6b6459, #a9a196);
+  --semantic-surface-muted: light-dark(#f0f0f2, #2e2e31);
+  --semantic-surface-sidebar: light-dark(rgba(246, 246, 248, 0.94), rgba(28, 28, 30, 0.94));
+  --semantic-surface-toolbar: light-dark(rgba(250, 250, 252, 0.94), rgba(36, 36, 38, 0.94));
+  --semantic-surface-overlay: light-dark(rgba(18, 18, 20, 0.38), rgba(0, 0, 0, 0.62));
+  --semantic-functional-glass: light-dark(rgba(250, 250, 252, 0.88), rgba(36, 36, 38, 0.88));
+  --semantic-functional-glass-border: light-dark(rgba(60, 60, 67, 0.18), rgba(235, 235, 245, 0.16));
+  --semantic-functional-glass-shadow: 0 8px 26px light-dark(rgba(0, 0, 0, 0.09), rgba(0, 0, 0, 0.32));
+  --semantic-border: light-dark(rgba(60, 60, 67, 0.18), rgba(235, 235, 245, 0.18));
+  --semantic-border-strong: light-dark(rgba(60, 60, 67, 0.42), rgba(235, 235, 245, 0.36));
+  --semantic-text-primary: light-dark(#1d1d1f, #f5f5f7);
+  --semantic-text-secondary: light-dark(#515154, #d1d1d6);
+  --semantic-text-tertiary: light-dark(#66666c, #adaeb5);
   /* inverse 压的是明暗随主题翻转的状态色底，所以它自己也翻转。 */
-  --semantic-text-inverse: light-dark(#fffefc, #221f1b);
-  /* 填充按钮不能用 inverse：墨蓝两档都是中深色、不翻转，深档反成近黑只剩 3.3:1。纸白对两档是 8.0 与 5.0。 */
-  --semantic-text-on-action: #fffefc;
+  --semantic-text-inverse: light-dark(#ffffff, #1d1d1f);
+  /* 填充按钮不能用 inverse：墨蓝两档都是中深色、不翻转，深档反成近黑会失去对比度。白字对默认、悬停与按下三档均保留 4.5:1 余量。 */
+  --semantic-text-on-action: #ffffff;
   --semantic-on-accent: var(--semantic-text-on-action);
   /* 纸张白。PDF 页面、二维码这类内容自带白底：PDF 是印刷品的像，二维码要靠黑白反差被识别，
      两者都不能跟着主题变深，否则一个失真、一个扫不出来。 */
   --semantic-paper: #ffffff;
+  /* 用户高亮前景与二维码的固定墨色，独立于界面的明暗主题。 */
+  --semantic-contrast-ink: #000000;
   --semantic-text-selection: light-dark(rgba(168, 52, 42, 0.18), rgba(232, 112, 95, 0.26));
-  --semantic-control: light-dark(rgba(92, 78, 60, 0.09), rgba(240, 232, 220, 0.1));
-  --semantic-control-hover: light-dark(rgba(92, 78, 60, 0.15), rgba(240, 232, 220, 0.16));
-  --semantic-control-active: light-dark(rgba(92, 78, 60, 0.21), rgba(240, 232, 220, 0.22));
+  --semantic-control: light-dark(rgba(60, 60, 67, 0.07), rgba(235, 235, 245, 0.10));
+  --semantic-control-hover: light-dark(rgba(60, 60, 67, 0.12), rgba(235, 235, 245, 0.15));
+  --semantic-control-active: light-dark(rgba(60, 60, 67, 0.17), rgba(235, 235, 245, 0.20));
   --semantic-input: light-dark(var(--semantic-surface), var(--semantic-surface-muted));
   /* 朱砂是"印"，不是按钮底色。它只出现在品牌标记、当前选中项、模块身份和关键数值上；填充按钮的红
      只留给危险操作，两者因此不会撞含义。 */
   --semantic-brand: light-dark(#a8342a, #f59689);
   --semantic-brand-soft: light-dark(rgba(168, 52, 42, 0.1), rgba(232, 112, 95, 0.16));
-  /* 动作色从系统蓝换成墨蓝：同样是蓝，压在暖纸上不刺眼，也不再是随处可见的 SaaS 蓝。 */
+  /* 动作色从系统蓝换成墨蓝：饱和度克制，填充按钮与可读文字各有独立角色。 */
   --semantic-action-primary: light-dark(#1d5286, #3573b0);
-  --semantic-action-hover: light-dark(#24608f, #3f81c2);
+  --semantic-action-hover: light-dark(#24608f, #3978b5);
   --semantic-action-pressed: light-dark(#194873, #2c6299);
   --semantic-action-on-soft: light-dark(#1a4d7f, #8cbdea);
   --semantic-action-soft: light-dark(rgba(29, 82, 134, 0.1), rgba(53, 115, 176, 0.2));
@@ -89,10 +90,10 @@
   --semantic-module-bazi-soft: light-dark(rgba(147, 73, 58, 0.11), rgba(224, 160, 142, 0.17));
   /* 层次阶梯。原先普通面板一律不投影，结果所有层都压在同一个平面上；这里补的不是 2016 年的大投影，
      而是 0.5px 描边为主、极淡投影为辅的四档——描边负责"有边界"，投影只负责"离底多远"。 */
-  --semantic-shadow-raised: 0 0 0 0.5px rgba(78, 66, 52, 0.1), 0 1px 2px rgba(48, 38, 26, 0.05);
-  --semantic-shadow-card: 0 0 0 0.5px rgba(78, 66, 52, 0.09), 0 2px 6px rgba(48, 38, 26, 0.07);
-  --semantic-shadow-overlay: 0 6px 20px rgba(48, 38, 26, 0.1);
-  --semantic-shadow-floating: 0 14px 40px rgba(48, 38, 26, 0.14);
+  --semantic-shadow-raised: 0 0 0 0.5px light-dark(rgba(60, 60, 67, 0.1), rgba(235, 235, 245, 0.08)), 0 1px 2px light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.3));
+  --semantic-shadow-card: 0 0 0 0.5px light-dark(rgba(60, 60, 67, 0.09), rgba(235, 235, 245, 0.07)), 0 2px 6px light-dark(rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.34));
+  --semantic-shadow-overlay: 0 6px 20px light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.42));
+  --semantic-shadow-floating: 0 14px 40px light-dark(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.5));
   /*
    * 沉浸式色板：全屏结果视图、图片查看器这类压在用户照片上的界面。它不进 light-dark()——照片背景
    * 由用户配，浅色照片上也必须用深色浮层压住，否则文字会糊在图上，所以两侧同一套深色值。
@@ -100,13 +101,14 @@
    * 相邻两块面板的层级差全靠手感，改一处不会带动其他。这里按角色收成四档文字、四档描边、三档
    * 白色填充、四档深色面，档与档之间的差别要足够大到单独看也能分辨。
    */
+  /* 小字号不用透明白叠照片：明亮照片也应保留可读的四档灰阶。 */
   --semantic-immersive-text: #f5f5f7;
-  --semantic-immersive-text-secondary: rgba(245, 245, 247, 0.72);
-  --semantic-immersive-text-tertiary: rgba(245, 245, 247, 0.5);
-  --semantic-immersive-text-quaternary: rgba(245, 245, 247, 0.45);
+  --semantic-immersive-text-secondary: #dedee3;
+  --semantic-immersive-text-tertiary: #c0c0c8;
+  --semantic-immersive-text-quaternary: #bcbcc4;
   /* 面的四档：soft 是压在照片上的标题条，surface 是常规面板，strong 是高对比档，solid 给菜单——
      菜单必须几乎不透光，否则照片纹理会穿过菜单项干扰阅读。 */
-  --semantic-immersive-surface-soft: rgba(18, 18, 22, 0.54);
+  --semantic-immersive-surface-soft: rgba(18, 18, 22, 0.78);
   --semantic-immersive-surface: rgba(18, 18, 22, 0.86);
   --semantic-immersive-surface-strong: rgba(18, 18, 22, 0.92);
   --semantic-immersive-surface-solid: rgba(28, 28, 30, 0.98);
@@ -129,8 +131,8 @@
      stage 给整块舞台与大图，card 给舞台内的卡片与工具条。 */
   --semantic-immersive-shadow-stage: 0 30px 110px rgba(0, 0, 0, 0.46);
   --semantic-immersive-shadow-card: 0 12px 36px rgba(0, 0, 0, 0.16);
-  /* 焦点环在照片上不能用蓝色系统环：照片本身可能是蓝的。用白环靠明度取胜。 */
-  --semantic-immersive-focus-ring: 0 0 0 3px rgba(255, 255, 255, 0.16);
+  /* 焦点环压在深色功能面上，用不透明白环保持 3:1；低透明度白光晕无法清楚指出键盘焦点。 */
+  --semantic-immersive-focus-ring: 0 0 0 3px #f5f5f7;
   --apple-bg: var(--semantic-canvas);
   --apple-bg-elevated: var(--semantic-canvas-raised);
   --apple-canvas-immersive: var(--semantic-canvas-immersive);
@@ -174,6 +176,7 @@
   --apple-text-selection: var(--semantic-text-selection);
   --apple-text-on-accent: var(--semantic-on-accent);
   --apple-paper: var(--semantic-paper);
+  --apple-contrast-ink: var(--semantic-contrast-ink);
   --apple-shadow-hairline: var(--semantic-shadow-hairline);
   --apple-shadow-bottom-bar: var(--semantic-shadow-bottom-bar);
   --apple-control: var(--semantic-control);
@@ -184,7 +187,7 @@
   --apple-accent-hover: var(--semantic-action-hover);
   --apple-accent-pressed: var(--semantic-action-pressed);
   /* 正文链接不能复用 accent：accent 还要当按钮底色，深色档 #0a84ff 压在卡片面上只有 4.14:1，达不到
-     WCAG AA 的 4.5:1。on-soft 档本就是「柔和背景上的动作色」，浅深两侧分别是 6.2:1 和 6.3:1。 */
+     WCAG AA 的 4.5:1。on-soft 档本就是「柔和背景上的动作色」，浅深两侧都按普通文字的 4.5:1 下限校验。 */
   --apple-link: var(--semantic-action-on-soft);
   --apple-brand: var(--semantic-brand);
   --apple-brand-soft: var(--semantic-brand-soft);
@@ -238,7 +241,7 @@
   --apple-shadow-overlay: var(--semantic-shadow-overlay);
   --apple-shadow-strong: var(--semantic-shadow-floating);
   /* macOS 焦点是干净的 3px 色环，不再叠 8px 光晕。 */
-  --apple-focus-ring: 0 0 0 3px color-mix(in srgb, var(--semantic-focus-ring) 55%, transparent);
+  --apple-focus-ring: 0 0 0 3px var(--semantic-focus-ring);
   /* 0.45 叠到浅色画布只有约 2.7:1，禁用态虽豁免对比度，仍应能辨认控件本身。 */
   --apple-disabled-opacity: 0.55;
   --apple-checkbox-size: 16px;
@@ -319,7 +322,7 @@
   --apple-button-shadow-primary: none;
   --apple-button-shadow-hover: none;
   --apple-button-shadow-generate: none;
-  --apple-kbd-shadow: 0 0 0 0.5px var(--semantic-border), 0 1px 0 rgba(48, 38, 26, 0.12);
+  --apple-kbd-shadow: 0 0 0 0.5px var(--semantic-border), 0 1px 0 rgba(0, 0, 0, 0.12);
   /*
    * Spacing scale - 4pt base on an 8pt rhythm. Single source for page padding, panel gaps and insets.
    * 半档（-0-5 结尾）是 2px 分辨率的补充：这套界面是桌面密度，chip、角标、工具条内边距普遍落在
@@ -395,13 +398,13 @@
   /* 固定底栏向上的投影：内容从它下面滚过去，需要一点向上的暗色让底栏浮住。 */
   --semantic-shadow-bottom-bar: 0 -14px 38px rgba(0, 0, 0, 0.16);
   /* Segmented controls — macOS thumb-on-track recipe: neutral track, raised thumb, hairline + soft shadow. */
-  --semantic-segment-thumb: light-dark(#ffffff, #66666d);
-  --semantic-segment-thumb-shadow: 0 1px 2.5px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.05);
+  --semantic-segment-thumb: light-dark(#ffffff, #48484d);
+  --semantic-segment-thumb-shadow: 0 1px 2.5px light-dark(rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.42)), 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.06));
   --apple-segment-thumb: var(--semantic-segment-thumb);
   --apple-segment-thumb-shadow: var(--semantic-segment-thumb-shadow);
   /* Switch knob — stays white in both themes, exactly like the system control. */
   --semantic-switch-knob: #ffffff;
-  --semantic-switch-knob-shadow: 0 1px 3px rgba(0, 0, 0, 0.3), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+  --semantic-switch-knob-shadow: 0 1px 3px light-dark(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.5)), 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.04), rgba(0, 0, 0, 0.08));
   --apple-switch-knob: var(--semantic-switch-knob);
   --apple-switch-knob-shadow: var(--semantic-switch-knob-shadow);
   /* Vibrant overlay chrome (popover / context menu) — translucent on purpose so backdrop blur is real, not painted. */
@@ -430,25 +433,11 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --semantic-functional-glass-shadow: 0 12px 38px rgba(0, 0, 0, 0.32);
-    --semantic-shadow-raised: 0 0 0 0.5px rgba(240, 232, 220, 0.08), 0 1px 2px rgba(0, 0, 0, 0.3);
-    --semantic-shadow-card: 0 0 0 0.5px rgba(240, 232, 220, 0.07), 0 2px 8px rgba(0, 0, 0, 0.34);
-    --semantic-shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.42);
-    --semantic-shadow-floating: 0 16px 46px rgba(0, 0, 0, 0.5);
-    --semantic-segment-thumb-shadow: 0 1px 3px rgba(0, 0, 0, 0.42), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
-    --semantic-switch-knob-shadow: 0 1px 4px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --semantic-functional-glass-shadow: 0 12px 38px rgba(0, 0, 0, 0.32);
-  --semantic-shadow-raised: 0 0 0 0.5px rgba(240, 232, 220, 0.08), 0 1px 2px rgba(0, 0, 0, 0.3);
-  --semantic-shadow-card: 0 0 0 0.5px rgba(240, 232, 220, 0.07), 0 2px 8px rgba(0, 0, 0, 0.34);
-  --semantic-shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.42);
-  --semantic-shadow-floating: 0 16px 46px rgba(0, 0, 0, 0.5);
-  --semantic-segment-thumb-shadow: 0 1px 3px rgba(0, 0, 0, 0.42), 0 0 0 0.5px rgba(255, 255, 255, 0.06);
-  --semantic-switch-knob-shadow: 0 1px 4px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
 }
 
 /*
@@ -480,5 +469,31 @@
     --semantic-immersive-fill-vivid: #363639;
     --semantic-immersive-fill-bright: #4e4e51;
     --semantic-immersive-scrim: rgba(0, 0, 0, 0.58);
+  }
+}
+
+
+/* 增强对比度仍保留色彩角色；统一提高文字/边界对比，并关闭透色而不逐组件覆盖。 */
+@media (prefers-contrast: more) {
+  :root {
+    --semantic-text-primary: light-dark(#111113, #ffffff);
+    --semantic-text-secondary: light-dark(#333336, #e5e5ea);
+    --semantic-text-tertiary: light-dark(#48484d, #d1d1d6);
+    --semantic-border: light-dark(#8a8a90, #85858c);
+    --semantic-border-strong: light-dark(#66666c, #a4a4ac);
+    --semantic-surface-sidebar: var(--semantic-surface-solid);
+    --semantic-surface-toolbar: var(--semantic-surface-solid);
+    --semantic-surface-popover: var(--semantic-surface-solid);
+    --semantic-functional-glass: var(--semantic-surface-solid);
+    --semantic-action-on-soft: light-dark(#123c65, #bedcff);
+    --semantic-selected: light-dark(#86281f, #ffc4bb);
+    --semantic-focus-ring: light-dark(#123c65, #bedcff);
+    --semantic-status-info: light-dark(#123c65, #bedcff);
+    --semantic-status-success: light-dark(#205431, #b8e8c4);
+    --semantic-status-warning: light-dark(#624008, #ffe0a6);
+    --semantic-destructive: light-dark(#801510, #ffd1cc);
+    --semantic-immersive-text-secondary: #eeeeef;
+    --semantic-immersive-text-tertiary: #dedee3;
+    --semantic-immersive-text-quaternary: #d1d1d6;
   }
 }

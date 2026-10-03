@@ -40,7 +40,7 @@
 
 .action-counter-trigger > svg {
   flex: 0 0 auto;
-  color: var(--apple-accent);
+  color: var(--apple-link);
 }
 
 .action-counter-trigger-copy {

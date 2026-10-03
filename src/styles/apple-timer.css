@@ -62,6 +62,7 @@
 
 .timer-trigger.target-reached .timer-running-dot {
   background: var(--apple-success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--apple-success) 16%, transparent);
 }
 
 .timer-widget .native-popover {
@@ -104,9 +105,9 @@
 }
 
 .timer-presets button.is-selected {
-  color: var(--apple-accent);
-  border-color: color-mix(in srgb, var(--apple-accent) 45%, var(--apple-separator));
-  background: color-mix(in srgb, var(--apple-accent) 9%, transparent);
+  color: var(--apple-selected);
+  border-color: color-mix(in srgb, var(--apple-selected) 45%, var(--apple-separator));
+  background: var(--apple-selection-soft);
 }
 
 .timer-panel-head {
@@ -198,8 +199,8 @@
   margin: 0;
   padding: var(--apple-space-2) var(--apple-space-2-5);
   border-radius: var(--apple-radius-small);
-  color: var(--apple-danger);
-  background: color-mix(in srgb, var(--apple-danger) 9%, transparent);
+  color: var(--semantic-status-danger);
+  background: var(--semantic-status-danger-bg);
   font-size: var(--apple-type-caption);
 }
 

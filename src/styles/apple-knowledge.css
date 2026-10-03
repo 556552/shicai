@@ -44,10 +44,10 @@
 .knowledge-active-filters .native-button {
   min-height: 30px;
   padding: 0 var(--apple-space-2);
-  color: var(--semantic-module-knowledge);
+  color: var(--apple-selected);
   border: 0;
   border-radius: var(--apple-radius-pill);
-  background: var(--semantic-module-knowledge-soft);
+  background: var(--apple-selection-soft);
   font-size: var(--apple-type-caption);
 }
 
@@ -55,9 +55,7 @@
   padding: var(--apple-gutter-page);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
-  background:
-    radial-gradient(circle at 90% 10%, var(--semantic-module-knowledge-soft), transparent 34%),
-    var(--apple-surface);
+  background: var(--apple-surface);
 }
 
 .knowledge-welcome h2,
@@ -297,7 +295,7 @@
 }
 
 .knowledge-entry-symbol[data-kind='custom'] {
-  color: var(--apple-accent);
+  color: var(--apple-link);
   background: var(--apple-action-soft);
 }
 

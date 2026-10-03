@@ -231,7 +231,7 @@
 }
 
 .material-text-outline-list button.active {
-  color: var(--apple-accent);
+  color: var(--apple-selected);
   background: var(--apple-selection-soft);
   font-weight: var(--apple-weight-semibold);
 }
@@ -574,7 +574,7 @@
 }
 
 .material-section-random-list article.selected {
-  border-color: color-mix(in srgb, var(--apple-accent) 45%, var(--apple-separator));
+  border-color: color-mix(in srgb, var(--apple-selected) 45%, var(--apple-separator));
 }
 
 .material-section-random-list .native-checkbox {
@@ -761,7 +761,7 @@
 }
 
 .material-version-row.active {
-  border-color: color-mix(in srgb, var(--apple-accent), transparent 42%);
+  border-color: color-mix(in srgb, var(--apple-selected), transparent 42%);
   background: var(--apple-selection-soft);
 }
 
@@ -1004,7 +1004,7 @@
 }
 
 .memory-card-editor.selected {
-  border-color: var(--apple-accent);
+  border-color: var(--apple-selected);
 }
 
 .memory-card-select {
@@ -1095,7 +1095,7 @@
 }
 
 .quote-group-row.active .quote-group-main {
-  color: var(--semantic-action-on-soft);
+  color: var(--apple-selected);
 }
 
 .quote-editor-panel {
@@ -1715,7 +1715,7 @@
 }
 
 .material-library-dialog .image-drop-zone > svg {
-  color: var(--apple-accent);
+  color: var(--apple-link);
 }
 
 .material-library-dialog .image-drop-copy,

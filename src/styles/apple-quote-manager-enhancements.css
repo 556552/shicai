@@ -24,7 +24,7 @@
 }
 
 .quote-add-disclosure > summary > svg {
-  color: var(--apple-accent);
+  color: var(--apple-link);
 }
 
 .quote-add-disclosure > summary small {

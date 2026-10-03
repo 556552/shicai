@@ -8,7 +8,7 @@
   justify-self: start;
   min-height: var(--apple-control-height);
   padding: 0 var(--apple-space-2);
-  color: var(--semantic-action-primary);
+  color: var(--semantic-action-on-soft);
   background: transparent;
   font-size: var(--apple-type-caption);
 }
@@ -34,7 +34,7 @@
 }
 
 .generator-source-trigger:focus-visible {
-  border-color: var(--semantic-action-primary);
+  border-color: var(--semantic-focus-ring);
   box-shadow: 0 0 0 3px var(--semantic-focus-ring);
   outline: 0;
 }
@@ -135,7 +135,7 @@
 }
 
 .generator-source-search:focus-within {
-  border-color: var(--semantic-action-primary);
+  border-color: var(--semantic-focus-ring);
   box-shadow: 0 0 0 3px var(--semantic-focus-ring);
 }
 
@@ -223,9 +223,9 @@
 .generator-source-category-scope.active,
 .generator-source-group.selected,
 .generator-category-scope.selected {
-  color: var(--semantic-action-primary);
-  border-color: color-mix(in srgb, var(--semantic-action-primary) 28%, transparent);
-  background: color-mix(in srgb, var(--semantic-action-primary) 11%, transparent);
+  color: var(--apple-selected);
+  border-color: color-mix(in srgb, var(--apple-selected) 28%, transparent);
+  background: var(--apple-selection-soft);
 }
 
 .generator-source-group:disabled,
@@ -363,8 +363,8 @@
 }
 
 .smart-view-row.selected {
-  border-color: color-mix(in srgb, var(--apple-accent) 48%, var(--apple-separator));
-  background: color-mix(in srgb, var(--apple-accent) 9%, var(--apple-fill-quaternary));
+  border-color: color-mix(in srgb, var(--apple-selected) 48%, var(--apple-separator));
+  background: var(--apple-selection-soft);
 }
 
 .smart-view-select {
@@ -408,8 +408,8 @@
 }
 
 .smart-view-scope-chip.selected {
-  color: var(--apple-accent);
-  background: color-mix(in srgb, var(--apple-accent) 12%, var(--apple-fill-tertiary));
+  color: var(--apple-selected);
+  background: var(--apple-selection-soft);
 }
 
 .smart-view-preview,

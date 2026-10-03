@@ -526,7 +526,7 @@
   box-sizing: content-box;
   padding: var(--apple-space-1-5);
   border-radius: var(--apple-radius-control);
-  color: var(--apple-accent);
+  color: var(--apple-link);
   background: var(--apple-action-soft);
 }
 

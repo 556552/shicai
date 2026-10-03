@@ -106,16 +106,16 @@ private struct ConfigTemplateRow: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: typeSymbol(template.templateType))
                 .font(.title3)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(AppleSemanticColor.actionText)
                 .frame(width: 28, height: 28)
                 .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 7) {
                     Text(template.name).font(.headline)
                     if isActiveImport {
-                        Text("使用中").font(.caption2).foregroundStyle(.green)
+                        Text("使用中").font(.caption2).foregroundStyle(AppleSemanticColor.success)
                             .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(.green.opacity(0.12), in: Capsule())
+                            .background(AppleSemanticColor.success.opacity(0.12), in: Capsule())
                     }
                 }
                 if !template.description.isEmpty {
@@ -176,7 +176,7 @@ private struct SaveConfigTemplateSheet: View {
                         if let group = store.snapshot.groups.first(where: { $0.id == store.selectedGroupID }) {
                             LabeledContent("来源素材库", value: group.name)
                         } else {
-                            Label("请先选择素材库", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                            Label("请先选择素材库", systemImage: "exclamationmark.triangle").foregroundStyle(AppleSemanticColor.warning)
                         }
                     }
                 } else {

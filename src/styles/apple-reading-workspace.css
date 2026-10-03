@@ -101,21 +101,27 @@
 }
 
 .reading-document:focus-visible {
-  outline: 2px solid var(--apple-accent);
+  outline: 2px solid var(--semantic-focus-ring);
   outline-offset: -2px;
 }
 
 .reading-mark {
   padding: 0;
   border-radius: var(--apple-radius-control);
-  color: inherit;
+  /* 默认浅黄与用户高亮独立于主题；用户自定义前景由 highlightTextTone 按亮度覆盖。 */
+  color: var(--apple-contrast-ink);
   background: var(--apple-highlight-color);
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
 
+.reading-mark .display-autolink {
+  /* 链接仍以原有下划线辨识，字色必须服从当前高亮底的对比度。 */
+  color: inherit;
+}
+
 .reading-mark-note {
-  text-decoration: underline 2px color-mix(in srgb, var(--apple-accent) 65%, transparent);
+  text-decoration: underline 2px currentColor;
   text-underline-offset: 3px;
 }
 
@@ -223,8 +229,8 @@
 }
 
 .reading-notice {
-  color: var(--apple-success);
-  background: color-mix(in srgb, var(--apple-success) 9%, transparent);
+  color: var(--semantic-status-success);
+  background: var(--semantic-status-success-bg);
 }
 
 .reading-error {
@@ -234,8 +240,8 @@
   gap: var(--apple-space-2);
   min-width: 0;
   flex-wrap: wrap;
-  color: var(--apple-danger);
-  background: color-mix(in srgb, var(--apple-danger) 9%, transparent);
+  color: var(--semantic-status-danger);
+  background: var(--semantic-status-danger-bg);
 }
 
 .reading-workspace-loading {

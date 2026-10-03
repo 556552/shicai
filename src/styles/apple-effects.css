@@ -839,11 +839,11 @@
 }
 
 .background-library-dropzone svg {
-  color: var(--apple-accent);
+  color: var(--apple-link);
 }
 
 .background-library-dropzone.dragging {
-  color: var(--apple-accent);
+  color: var(--apple-link);
   border-color: color-mix(in srgb, var(--apple-accent), var(--apple-separator) 26%);
   background: var(--apple-action-soft);
 }
@@ -1106,7 +1106,7 @@
 }
 
 .background-library-effect-toggle.is-bound {
-  color: var(--apple-accent);
+  color: var(--apple-link);
 }
 
 .background-library-effect-fields {

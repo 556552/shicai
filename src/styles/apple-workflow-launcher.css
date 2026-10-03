@@ -2,9 +2,7 @@
   --workflow-accent: var(--apple-accent);
   align-items: flex-start;
   overflow-y: auto;
-  background: color-mix(in srgb, var(--apple-bg) 58%, transparent);
-  -webkit-backdrop-filter: var(--apple-material-thin);
-  backdrop-filter: var(--apple-material-thin);
+  /* 遮罩与材质直接复用 native-dialog-overlay 的统一配方。 */
   padding: var(--apple-gutter-overlay);
 }
 
@@ -13,11 +11,7 @@
   /* 目录比通用 760 上限高一截；按视口收，避免底下两张卡被 overflow:hidden 裁掉。 */
   max-height: calc(100dvh - 2 * var(--apple-gutter-overlay));
   margin-block: auto;
-  border-color: color-mix(in srgb, var(--workflow-accent) 20%, var(--apple-separator));
-  background:
-    radial-gradient(circle at 15% 0%, color-mix(in srgb, var(--workflow-accent) 10%, transparent), transparent 36%),
-    color-mix(in srgb, var(--apple-surface) 96%, transparent);
-  box-shadow: var(--apple-shadow-strong);
+  /* 面色、描边与投影直接复用 native-dialog，避免整面染上操作色。 */
 }
 
 .workflow-launcher-dialog > .native-dialog-header {
@@ -105,7 +99,7 @@
 }
 
 .workflow-card:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--workflow-accent) 36%, transparent);
+  outline: 3px solid var(--semantic-focus-ring);
   outline-offset: 2px;
 }
 
@@ -132,8 +126,8 @@
   width: 46px;
   height: 46px;
   border-radius: var(--apple-radius-panel);
-  color: var(--workflow-accent);
-  background: color-mix(in srgb, var(--workflow-accent) 12%, transparent);
+  color: var(--apple-link);
+  background: var(--apple-action-soft);
 }
 
 .workflow-recents {
@@ -173,9 +167,9 @@
 }
 
 .workflow-mode-option.selected {
-  border-color: color-mix(in srgb, var(--workflow-accent) 60%, var(--apple-separator));
-  background: color-mix(in srgb, var(--workflow-accent) 10%, var(--apple-surface-secondary));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--workflow-accent) 12%, transparent);
+  border-color: var(--apple-selected);
+  background: var(--apple-selection-soft);
+  box-shadow: inset 0 0 0 1px var(--apple-selected);
 }
 
 .workflow-mode-option > span {
@@ -232,7 +226,7 @@
   border: 1px dashed color-mix(in srgb, var(--workflow-accent) 38%, var(--apple-separator));
   border-radius: var(--apple-radius-overlay);
   padding: var(--apple-space-4-5);
-  color: var(--workflow-accent);
+  color: var(--apple-link);
   background: color-mix(in srgb, var(--workflow-accent) 6%, transparent);
 }
 
@@ -272,16 +266,21 @@
 }
 
 .workflow-advanced-preview svg {
-  color: var(--apple-green);
+  color: var(--semantic-status-success);
 }
 
 .workflow-notice {
   margin: 0;
   border-radius: var(--apple-radius-control);
   padding: var(--apple-space-2-5) var(--apple-space-3);
-  color: var(--apple-text);
-  background: color-mix(in srgb, var(--apple-orange) 13%, transparent);
+  color: var(--semantic-status-info);
+  background: var(--semantic-status-info-bg);
   font-size: var(--apple-type-caption);
+}
+
+.workflow-notice[role='alert'] {
+  color: var(--semantic-status-danger);
+  background: var(--semantic-status-danger-bg);
 }
 
 .workflow-setup-actions,
@@ -368,7 +367,7 @@
   body .native-dialog-overlay.workflow-launcher-overlay {
     align-items: flex-end;
     padding: 0;
-    background: color-mix(in srgb, var(--apple-bg) 58%, transparent);
+    background: var(--apple-overlay);
     -webkit-backdrop-filter: var(--apple-material-thin);
     backdrop-filter: var(--apple-material-thin);
   }
@@ -378,12 +377,10 @@
     height: auto;
     min-height: 0;
     max-height: calc(100dvh - max(12px, var(--apple-safe-area-top)));
-    border: 1px solid color-mix(in srgb, var(--workflow-accent) 20%, var(--apple-separator));
+    border: 1px solid var(--apple-separator);
     border-bottom: 0;
     border-radius: var(--apple-radius-overlay) var(--apple-radius-overlay) 0 0;
-    background:
-      radial-gradient(circle at 15% 0%, color-mix(in srgb, var(--workflow-accent) 10%, transparent), transparent 36%),
-      color-mix(in srgb, var(--apple-surface) 96%, transparent);
+    background: var(--apple-surface);
   }
   .workflow-launcher-dialog > .native-dialog-header {
     flex-direction: row;

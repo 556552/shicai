@@ -103,9 +103,9 @@ private struct AnalyticsHistoryChart: View {
             #if canImport(Charts)
             Chart(Array(points.suffix(60))) { point in
                 LineMark(x: .value("日期", point.date), y: .value("生成", point.count))
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(AppleSemanticColor.actionText)
                 PointMark(x: .value("日期", point.date), y: .value("生成", point.count))
-                    .foregroundStyle(.blue)
+                    .foregroundStyle(AppleSemanticColor.actionText)
             }.frame(height: 190)
             #else
             Text("当前系统不支持图表框架").foregroundStyle(.secondary)
@@ -122,7 +122,7 @@ private struct AnalyticsMemoryChart: View {
             #if canImport(Charts)
             Chart(Array(points.suffix(60))) { point in
                 LineMark(x: .value("日期", point.date), y: .value("正确率", point.accuracy))
-                    .foregroundStyle(.green)
+                    .foregroundStyle(AppleSemanticColor.success)
             }
             .chartYScale(domain: 0.0...1.0)
             .frame(height: 190)

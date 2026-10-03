@@ -78,6 +78,9 @@ const ALLOWED_CSS_IMPORTS = new Map([
 const VISUAL_ALGORITHM_FILES = new Set([
   'src/modules/visualIdentity.ts',
   'src/modules/backgroundColorPipeline.ts',
+  // 用户提供的任意高亮色需要颜色运算；这里没有固定产品界面色。
+  'src/modules/highlightContrast.ts',
+  'src/modules/highlightContrast.test.ts',
   'src/modules/FullscreenDynamicBackground.tsx',
 ])
 const CORE_PRODUCT_COPY_FILES = new Set([
@@ -185,9 +188,9 @@ const HARDCODED_TYPE_SCALE_RATCHET = {
 const STYLE_SYSTEM_BUDGET = {
   // 中文注释：预算按声明数与字节计量，两者都不受压缩格式影响。早先按物理行计量会把压缩成单行的
   // 样式表算作一行，等于奖励不可读的压缩、惩罚格式化良好的样式，无法反映设计系统的真实成本。
-  // 19061：去掉 apple-dialogs 里与 apple-mobile 重复的压缩全屏查询后，
-  // 仍含历史 Markdown 预览、登录页备案条和开关可点区域多出的声明。
-  maxDeclarations: 19_061,
+  // 19080：包含增强对比度、减少透明度与强制颜色控件降级；阴影浅深配方已合并为同一套几何。
+  // 只为系统辅助外观增加声明，gzip 与首屏资源预算维持原上限。
+  maxDeclarations: 19_080,
   // 体量按产物的 gzip 字节计，不按源码字节：源码口径会惩罚令牌化——把 10px 写成
   // var(--apple-space-2-5) 是更好的代码，字节却多了三倍，而重复出现的变量名压缩后几乎不占体积。
   maxGzipBytes: 118_000,
