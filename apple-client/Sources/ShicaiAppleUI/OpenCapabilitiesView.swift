@@ -129,7 +129,7 @@ struct OpenCapabilitiesView: View {
                 .textContentType(.URL)
                 #endif
                 .autocorrectionDisabled()
-            SecureField(webhookSecretConfigured ? "已设置，输入新密钥可替换" : "签名密钥（可选）", text: $webhookSecret)
+            AppleLabeledTextField(webhookSecretConfigured ? "已设置，输入新密钥可替换" : "签名密钥（可选）", text: $webhookSecret, isSecure: true)
             TextField("* 或 add_items, save_generation_history", text: $webhookEvents)
                 .autocorrectionDisabled()
             Text("事件过滤支持 *、完整命令名，以及类似 add:* 的命令前缀。")

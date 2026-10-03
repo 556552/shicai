@@ -106,34 +106,41 @@ struct AppleLabeledValue: View {
 
 /// 纯 Binding 输入：字段名始终可见，不把业务提交时机与输入排版绑定在一起。
 struct AppleLabeledTextField: View {
-    private let label: Text
+    @Environment(\.locale) private var locale
+    private let content: AppleTextContent
+    private var title: String { content.resolved(in: locale) }
+    private var label: Text { Text(verbatim: title) }
     @Binding private var text: String
     let axis: Axis
+    let isSecure: Bool
+    let inputIdentifier: String
 
-    init(_ title: LocalizedStringKey, text: Binding<String>, axis: Axis = .horizontal) {
-        self.label = Text(title)
+    init(_ title: String.LocalizationValue, text: Binding<String>, axis: Axis = .horizontal, isSecure: Bool = false, inputIdentifier: String = "") {
+        self.content = .localized(title)
         self._text = text
         self.axis = axis
+        self.isSecure = isSecure
+        self.inputIdentifier = inputIdentifier
     }
 
     // 用户配置的字段名称按原文呈现；界面内的固定名称走系统本地化。
-    init(verbatim title: String, text: Binding<String>, axis: Axis = .horizontal) {
-        self.label = Text(verbatim: title)
+    init(verbatim title: String, text: Binding<String>, axis: Axis = .horizontal, isSecure: Bool = false, inputIdentifier: String = "") {
+        self.content = .verbatim(title)
         self._text = text
         self.axis = axis
+        self.isSecure = isSecure
+        self.inputIdentifier = inputIdentifier
     }
 
     var body: some View {
         #if os(iOS)
         VStack(alignment: .leading, spacing: 6) {
-            label.font(.subheadline).foregroundStyle(Color.primary)
-                // 明确最少一行，避免多行输入的行数范围给标签额外留出空白。
-                .lineLimit(1...)
-                .fixedSize(horizontal: false, vertical: true)
+            // 标签独立自然测量，不继承输入正文的行数范围；名称由原生输入统一朗读。
+            AppleReadableText(verbatim: title)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 2)
+                .padding(.vertical, 4)
                 .accessibilityHidden(true)
-            TextField(text: $text, prompt: Text(""), axis: axis) { label }
+            nativeInput
                 .textFieldStyle(.plain)
                 .font(.body)
                 .fixedSize(horizontal: false, vertical: true)
@@ -145,9 +152,28 @@ struct AppleLabeledTextField: View {
                 .accessibilityLabel(label)
         }
         #else
-        TextField(text: $text, prompt: label.foregroundColor(AppleSemanticColor.secondaryText), axis: axis) { label }
+        if isSecure {
+            SecureField(text: $text, prompt: label.foregroundColor(AppleSemanticColor.secondaryText)) { label }
+                .accessibilityIdentifier(inputIdentifier)
+        } else {
+            TextField(text: $text, prompt: label.foregroundColor(AppleSemanticColor.secondaryText), axis: axis) { label }
+        }
         #endif
     }
+
+    #if os(iOS)
+    @ViewBuilder
+    private var nativeInput: some View {
+        // 保密输入沿用原生 SecureField 单行与遮蔽规则，名称由上方常驻标签提供。
+        if isSecure {
+            SecureField(text: $text, prompt: Text("")) { EmptyView() }
+                // 标识直接挂到输入，常驻字段名不并入控件的点击范围。
+                .accessibilityIdentifier(inputIdentifier)
+        } else {
+            TextField(text: $text, prompt: Text(""), axis: axis) { EmptyView() }
+        }
+    }
+    #endif
 }
 
 /// 拖动手势先写本地 State，松手后再回写 store，避免 Slider 每帧触发 objectWillChange。

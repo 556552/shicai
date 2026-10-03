@@ -53,7 +53,7 @@ struct DatabaseSettingsView: View {
                             .autocorrectionDisabled()
                         TextField("端口", value: $port, format: .number).monospacedDigit()
                         TextField("用户", text: $user).textContentType(.username).autocorrectionDisabled()
-                        SecureField("密码（留空保留服务端已存密码）", text: $password)
+                        AppleLabeledTextField("密码（留空保留服务端已存密码）", text: $password, isSecure: true)
                             .textContentType(.password)
                         TextField("数据库", text: $database).autocorrectionDisabled()
                     }

@@ -134,29 +134,29 @@ struct FeedbackAppleView: View {
     private var preferences: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 12) {
-                Toggle("到期时提醒验证", isOn: $reminders)
-                Toggle("私密模式（通知、手表和新记录隐藏正文）", isOn: $sensitiveMode)
-                Toggle("最小必要自适应反馈", isOn: $adaptiveInterventions)
-                Toggle("能力稳定后主动减少反馈", isOn: $fadeOut)
+                AppleReadableToggle("到期时提醒验证", isOn: $reminders)
+                AppleReadableToggle("私密模式（通知、手表和新记录隐藏正文）", isOn: $sensitiveMode)
+                AppleReadableToggle("最小必要自适应反馈", isOn: $adaptiveInterventions)
+                AppleReadableToggle("能力稳定后主动减少反馈", isOn: $fadeOut)
                     .disabled(!adaptiveInterventions)
-                Toggle("研究模式（个人实验随机分配）", isOn: $researchMode)
+                AppleReadableToggle("研究模式（个人实验随机分配）", isOn: $researchMode)
                 Picker("自适应决策研究", selection: $researchDesign) {
                     Text("关闭").tag("off")
                     Text("Shadow（只记录）").tag("shadow")
                     Text("A/A（同策略双臂）").tag("aa")
                     Text("MRT（逐时刻随机）").tag("micro-randomized")
                 }
-                Toggle("明确同意实验性反馈介入", isOn: $allowExperimentalInterventions)
+                AppleReadableToggle("明确同意实验性反馈介入", isOn: $allowExperimentalInterventions)
                     .disabled(!["aa", "micro-randomized"].contains(researchDesign))
-                Toggle("导入时替换现有反馈（默认安全合并）", isOn: $replaceOnImport)
-                SecureField("归档密码（可选，至少 8 位）", text: $archivePassword)
+                AppleReadableToggle("导入时替换现有反馈（默认安全合并）", isOn: $replaceOnImport)
+                AppleLabeledTextField("归档密码（可选，至少 8 位）", text: $archivePassword, isSecure: true,
+                                      inputIdentifier: "feedback.archive-password")
                 AppleAdaptiveRow {
-                    Text("提醒会遵守反馈设置中的免打扰时段。")
-                        .font(.caption)
-                        .foregroundStyle(AppleSemanticColor.secondaryText)
+                    AppleReadableText("提醒会遵守反馈设置中的免打扰时段。",
+                                      style: .caption, color: AppleSemanticColor.secondaryText)
                     Spacer()
-                    Button("导入归档") { importingArchive = true }
-                    Button("导出归档") {
+                    AppleReadableButton("导入归档") { importingArchive = true }
+                    AppleReadableButton("导出归档") {
                         Task {
                             guard let data = await store.exportFeedbackArchive(password: archivePassword.isEmpty ? nil : archivePassword) else { return }
                             archiveDocument = FeedbackArchiveDocument(data: data)
@@ -164,7 +164,7 @@ struct FeedbackAppleView: View {
                         }
                     }
                     .disabled(store.feedbackState.records.isEmpty || store.isBusy || (!archivePassword.isEmpty && archivePassword.count < 8))
-                    Button("保存设置") {
+                    AppleReadableButton("保存设置") {
                         Task { await store.saveFeedbackPreferences(trainingReminders: reminders, sensitiveMode: sensitiveMode, adaptiveInterventions: adaptiveInterventions, fadeOut: fadeOut, researchMode: researchMode, researchDesign: researchDesign, allowExperimentalInterventions: allowExperimentalInterventions) }
                     }
                     .disabled(store.isBusy)
@@ -172,7 +172,7 @@ struct FeedbackAppleView: View {
             }
             .padding(.top, 6)
         } label: {
-            Text("提醒与隐私").font(.headline).accessibleLineLimit(2)
+            AppleReadableText("提醒与隐私", style: .headline, lineLimit: 2)
         }
     }
 

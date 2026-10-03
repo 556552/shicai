@@ -70,6 +70,7 @@ public struct AppleWorkspaceView: View {
         .sheet(isPresented: $showingGlobalSearch) { GlobalSearchView() }
         .tint(AppleSemanticColor.actionText)
         .toggleStyle(AppleToggleStyle())
+        .labeledContentStyle(AppleLabeledContentStyle())
         .preferredColorScheme(preferredColorScheme)
         .accessibilityIdentifier("workspace.root")
         .modifier(NativeTestAccessibilityEnvironment())
@@ -145,6 +146,7 @@ public struct AppleSettingsSceneView: View {
         }
         .tint(AppleSemanticColor.actionText)
         .toggleStyle(AppleToggleStyle())
+        .labeledContentStyle(AppleLabeledContentStyle())
         .preferredColorScheme(preferredColorScheme)
         .modifier(NativeTestAccessibilityEnvironment())
         .task { await store.start() }
@@ -1029,10 +1031,9 @@ private struct HistoryView: View {
                             }
                             Text(history.preview).accessibleLineLimit(3)
                             AppleAdaptiveRow {
-                                Text("\(history.count) 项")
+                                // 数量与格式属于同一组元数据，大字号时日期独占下一行。
+                                Text("\(history.count) 项 · \(history.outputFormat)")
                                 Text(history.createdAt)
-                                Spacer()
-                                Text(history.outputFormat)
                             }.font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                         }.contentShape(Rectangle())
                     }
@@ -1189,10 +1190,8 @@ private struct QuotesView: View {
             .accessibilityIdentifier("quotes.group-picker")
             .disabled(store.snapshot.quoteGroups.isEmpty)
             HStack {
-                Text("已载入 \(store.filteredQuotes.count) / \(store.snapshot.quoteTotal) 条")
-                    .font(.caption)
-                    .foregroundStyle(AppleSemanticColor.secondaryText)
-                    .monospacedDigit()
+                AppleReadableText("已载入 \(store.filteredQuotes.count) / \(store.snapshot.quoteTotal) 条",
+                                  style: .caption, color: AppleSemanticColor.secondaryText)
                 Spacer()
             }
             if store.isLoadingQuotes {
@@ -1390,18 +1389,11 @@ private struct QuoteSpotlightCard: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    ViewThatFits(in: .horizontal) {
-                        HStack {
-                            spotlightRefreshButton
-                            ShareLink(item: quote.value) { spotlightActionLabel("共享", systemImage: "square.and.arrow.up") }
-                            Spacer()
-                            spotlightSettingsButton
-                        }
-                        VStack(alignment: .leading, spacing: 8) {
-                            spotlightRefreshButton
-                            ShareLink(item: quote.value) { spotlightActionLabel("共享", systemImage: "square.and.arrow.up") }
-                            spotlightSettingsButton
-                        }
+                    // 调整布局而不重新创建操作节点，字号变化时保持焦点和控件身份。
+                    AppleAdaptiveRow(spacing: 8) {
+                        spotlightRefreshButton
+                        ShareLink(item: quote.value) { spotlightActionLabel("共享", systemImage: "square.and.arrow.up") }
+                        spotlightSettingsButton
                     }
                     .labelStyle(.titleAndIcon)
                 }
@@ -1420,19 +1412,13 @@ private struct QuoteSpotlightCard: View {
 
     private func spotlightHeader(for quote: QuoteItem) -> some View {
         let groupName = store.snapshot.quoteGroups.first(where: { $0.id == quote.groupID })?.name
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) {
-                Label(modeLabel, systemImage: "quote.opening")
-                if let groupName { Text("· \(groupName)").foregroundStyle(AppleSemanticColor.secondaryText) }
-            }
-            .fixedSize(horizontal: true, vertical: true)
-            VStack(alignment: .leading, spacing: 6) {
-                Label(modeLabel, systemImage: "quote.opening")
-                if let groupName { Text(groupName).foregroundStyle(AppleSemanticColor.secondaryText) }
-            }
-            .fixedSize(horizontal: false, vertical: true)
+        return AppleAdaptiveRow(spacing: 6) {
+            Label(modeLabel, systemImage: "quote.opening")
+            if let groupName { Text("· \(groupName)").foregroundStyle(AppleSemanticColor.secondaryText) }
         }
-        .font(.caption.weight(.semibold))
+        .font(.caption)
+        .fontWeight(.semibold)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func spotlightActionLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
@@ -2195,13 +2181,17 @@ private func importStatusLabel(_ status: String) -> String {
 
 private struct BackgroundsView: View {
     @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showingImporter = false
     @State private var editorAsset: BackgroundAsset?
     @State private var pendingUpload: MaterialImageUpload?
     @State private var previewAsset: BackgroundAsset?
     @State private var imageImportError = ""
 
-    private let columns = [GridItem(.adaptive(minimum: 180), spacing: 16)]
+    // 辅助字号为卡片保留整行宽度，元数据纵排后仍能完整阅读。
+    private var columns: [GridItem] {
+        typeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 180), spacing: 16)]
+    }
 
     var body: some View {
         Group {
@@ -2218,17 +2208,19 @@ private struct BackgroundsView: View {
                                         .background(.quaternary)
                                         .clipShape(RoundedRectangle(cornerRadius: 10))
                                     Text(asset.title).font(.headline).accessibleLineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                                    HStack {
-                                        Text(backgroundMotionLabel(asset.motionPreset))
-                                        Text("权重 \(asset.weight.formatted(.number.precision(.fractionLength(1))))")
-                                        Spacer()
+                                    AppleAdaptiveRow {
+                                        AppleReadableText(verbatim: backgroundMotionLabel(asset.motionPreset),
+                                                          style: .caption, color: AppleSemanticColor.secondaryText)
+                                        AppleReadableText("权重 \(asset.weight.formatted(.number.precision(.fractionLength(1))))",
+                                                          style: .caption, color: AppleSemanticColor.secondaryText)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
                                         Image(systemName: asset.enabled ? "checkmark.circle.fill" : "circle")
                                             .foregroundStyle(asset.enabled ? AppleSemanticColor.success : Color.secondary)
                                     }
                                     .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                                     if !asset.tags.isEmpty {
-                                        Text(asset.tags.prefix(3).map { "#\($0)" }.joined(separator: "  "))
-                                            .font(.caption2).foregroundStyle(AppleSemanticColor.secondaryText).accessibleLineLimit(1)
+                                        AppleReadableText(verbatim: asset.tags.prefix(3).map { "#\($0)" }.joined(separator: "  "),
+                                                          style: .caption, color: AppleSemanticColor.secondaryText, lineLimit: 1)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                     }
                                 }
@@ -2516,9 +2508,8 @@ private struct BaziView: View {
             }
             if candidates.isEmpty {
                 Section {
-                    Text("使用与 Web 端相同的 1900–2100 年冻结节气事实和四柱规则；时辰未知时会列出所有不重复候选。")
-                        .font(.body).foregroundStyle(AppleSemanticColor.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
+                    AppleReadableText("使用与 Web 端相同的 1900–2100 年冻结节气事实和四柱规则；时辰未知时会列出所有不重复候选。",
+                                      color: AppleSemanticColor.secondaryText)
                 }
             } else {
                 Section(candidates.count == 1 ? "四柱" : "候选四柱（\(candidates.count)）") {
@@ -2595,6 +2586,7 @@ private struct BaziView: View {
 private struct SettingsView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.locale) private var locale
     @AppStorage("apple.serviceURL") private var serviceURL = ""
     @State private var servicePassword = ""
     @State private var showingGovernance = false
@@ -2635,8 +2627,7 @@ private struct SettingsView: View {
                 LabeledContent("素材库", value: store.snapshot.groups.count.formatted())
                 LabeledContent("当前素材", value: store.snapshot.materials.count.formatted())
             } header: {
-                Text("状态").font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.primary).fixedSize(horizontal: false, vertical: true)
+                AppleReadableText("状态", style: .headline)
             }
             Section {
                 Toggle("启用记忆计划", isOn: memoryEnabled)
@@ -2652,27 +2643,17 @@ private struct SettingsView: View {
                     get: { store.snapshot.settings.int("memoryMaxDailyReviews", default: 50) },
                     set: { value in Task { await store.saveSetting(key: "memoryMaxDailyReviews", value: .number(Double(value))) } }
                 ), in: 1...500)
-                if typeSize.isAccessibilitySize {
-                    // 大字号把滑块放在独立行，保留字段名和值的完整阅读空间。
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("目标记忆率").fixedSize(horizontal: false, vertical: true)
-                            Spacer()
-                            Text(desiredRetention, format: .percent.precision(.fractionLength(0)))
-                                .foregroundStyle(AppleSemanticColor.secondaryText)
-                        }
-                        retentionSlider
-                    }
-                    .font(.body)
-                } else {
-                    LabeledContent("目标记忆率") {
-                        Text(desiredRetention, format: .percent.precision(.fractionLength(0)))
-                        retentionSlider
-                    }
+                // 单份标签与值随布局纵排，字号切换不会替换辅助功能节点。
+                AppleAdaptiveRow(spacing: 12) {
+                    AppleReadableText("目标记忆率")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    AppleReadableText(verbatim: desiredRetention.formatted(.percent.precision(.fractionLength(0)).locale(locale)),
+                                      color: AppleSemanticColor.secondaryText)
+                    retentionSlider
                 }
+                .font(.body)
             } header: {
-                Text("生成与记忆").font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.primary).fixedSize(horizontal: false, vertical: true)
+                AppleReadableText("生成与记忆", style: .headline)
             }
             Section {
                 Toggle("Apple 本地通知", isOn: Binding(
@@ -2715,12 +2696,10 @@ private struct SettingsView: View {
                     Task { await store.snoozeMemoryReminder() }
                 }
                 .disabled(!store.snapshot.settings.bool("memoryAppleNotificationsEnabled"))
-                Text("本地提醒登记到系统后，即使退出应用也会按时出现；安静时段内的提醒会顺延到结束时间。")
-                    .font(.caption)
-                    .foregroundStyle(AppleSemanticColor.secondaryText)
+                AppleReadableText("本地提醒登记到系统后，即使退出应用也会按时出现；安静时段内的提醒会顺延到结束时间。",
+                                  style: .caption, color: AppleSemanticColor.secondaryText)
             } header: {
-                Text("复习提醒").font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.primary).fixedSize(horizontal: false, vertical: true)
+                AppleReadableText("复习提醒", style: .headline)
             }
             Section("外观") {
                 Picker("主题", selection: Binding(
@@ -2761,7 +2740,7 @@ private struct SettingsView: View {
             #if os(iOS)
             Section("服务连接") {
                 TextField("https://example.com", text: $serviceURL).textContentType(.URL).autocorrectionDisabled()
-                SecureField("访问密码", text: $servicePassword)
+                AppleLabeledTextField("访问密码", text: $servicePassword, isSecure: true)
                 Button("连接") { Task { await store.connect(baseURL: serviceURL, password: servicePassword) } }
                 Text("公网地址必须使用 HTTPS；HTTP 仅允许 localhost、.local 与私有局域网地址。")
                     .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
@@ -3111,7 +3090,8 @@ struct EmptyState: View {
 private struct NativeTestAccessibilityEnvironment: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
-        #if DEBUG
+        // iOS 使用真实系统字号，审计才能在运行中切换大小；macOS 预览保留环境覆盖。
+        #if DEBUG && os(macOS)
         if ProcessInfo.processInfo.environment["SHICAI_UI_TEST_VARIANT"] == "largest-text" {
             content.dynamicTypeSize(.accessibility5)
         } else if ProcessInfo.processInfo.environment["SHICAI_UI_TEST_VARIANT"] == "large-text" {

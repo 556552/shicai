@@ -30,6 +30,13 @@ final class ShicaiAppleUITests: XCTestCase {
             XCTAssertTrue(screen.waitForExistence(timeout: 10), section.1)
             let name = String(format: "%02d-%@", index + 1, section.0)
             PixelBaseline.verify(screen.screenshot(), named: name, in: self)
+            if ["materials", "quotes", "history"].contains(section.0) {
+                // 系统搜索位于内容区域之外，另存整屏以核对提示和导航的真实颜色。
+                let attachment = XCTAttachment(screenshot: app.screenshot())
+                attachment.name = "native-full-screen__\(name)"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+            }
         }
     }
 
@@ -50,8 +57,13 @@ final class ShicaiAppleUITests: XCTestCase {
         XCTAssertTrue(allowRepeat.waitForExistence(timeout: 10))
         let previousValue = allowRepeat.value as? String
         #if os(iOS)
-        // SwiftUI 将整行暴露为 Switch，点实际开关端，避免落在标签和旋钮之间的空白处。
-        allowRepeat.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        // SwiftUI 同时暴露标签行与原生开关，让系统计算真实控件的可点击位置。
+        let rowFrame = allowRepeat.frame
+        let nativeControl = app.switches.allElementsBoundByIndex.first { candidate in
+            let frame = candidate.frame
+            return frame.width < rowFrame.width && rowFrame.contains(CGPoint(x: frame.midX, y: frame.midY))
+        }
+        (nativeControl ?? allowRepeat).tap()
         #else
         allowRepeat.tap()
         #endif
@@ -64,6 +76,53 @@ final class ShicaiAppleUITests: XCTestCase {
         seed.tap()
         seed.typeText("2026")
         XCTAssertEqual(seed.value as? String, "2026")
+    }
+
+    func testNativeSearchPreservesFiltering() {
+        launch(section: "materials")
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("1")
+        XCTAssertEqual(search.value as? String, "1")
+        // 真实输入经过既有防抖与筛选，颜色配置不接管搜索状态或业务调用。
+        let filtered = NSPredicate { _, _ in
+            self.app.staticTexts["验收素材 1"].exists && !self.app.staticTexts["验收素材 2"].exists && !self.app.staticTexts["验收素材 3"].exists
+        }
+        expectation(for: filtered, evaluatedWith: app)
+        waitForExpectations(timeout: 3)
+    }
+
+    func testNativeSecureInputPreservesPrivacy() {
+        launch(section: "feedback")
+        let password = app.secureTextFields["feedback.archive-password"].firstMatch
+        XCTAssertTrue(reveal(password))
+        XCTAssertFalse(password.label.isEmpty)
+        attachSecureEntryEvidence()
+        password.tap()
+        password.typeText("Test2026")
+        let value = password.value as? String ?? ""
+        XCTAssertEqual(value.count, 8)
+        XCTAssertNotEqual(value, "Test2026", "原生密码输入不得暴露明文")
+    }
+
+    func testSecureInputAccessibilityAudit() throws {
+        launch(section: "feedback")
+        let password = app.secureTextFields["feedback.archive-password"].firstMatch
+        XCTAssertTrue(reveal(password))
+        attachSecureEntryEvidence()
+        if #available(macOS 14.0, iOS 17.0, *) {
+            // 实际滚动至空密码输入后审计，不用首屏结果替代离屏字段验证。
+            try app.performAccessibilityAudit()
+        }
+    }
+
+    private func attachSecureEntryEvidence() {
+        let screen = app.descendants(matching: .any)["workspace.screen.feedback"].firstMatch
+        let attachment = XCTAttachment(screenshot: screen.screenshot())
+        attachment.name = "native-secure-entry"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     func testMaterialManagementIsNativeAndReachable() {
@@ -128,8 +187,12 @@ final class ShicaiAppleUITests: XCTestCase {
         defer { continueAfterFailure = false }
         if #available(macOS 14.0, iOS 17.0, *) {
             for section in sections {
-                launch(section: section.0)
-                try app.performAccessibilityAudit()
+                try XCTContext.runActivity(named: "Accessibility · \(section.0)") { _ in
+                    launch(section: section.0)
+                    let screen = app.descendants(matching: .any)["workspace.screen.\(section.0)"].firstMatch
+                    XCTAssertTrue(screen.waitForExistence(timeout: 10), section.1)
+                    try app.performAccessibilityAudit()
+                }
             }
         }
     }
@@ -230,15 +293,12 @@ final class ShicaiAppleUITests: XCTestCase {
         if variant == "reduced-motion" {
             app.launchArguments += ["-UIAccessibilityReduceMotionEnabled", "YES", "-AppleReduceMotion", "YES"]
         }
+        #if os(macOS)
         if variant == "large-text" {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         }
-        #if os(iOS)
-        if variant == "largest-text" {
-            // 使用 SDK 发布的最大字号原始值，避免猜测 UIKit 的内部 category 标签。
-            app.launchArguments += ["-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityExtraExtraExtraLarge.rawValue]
-        }
         #endif
+        // iOS 的字号由模拟器系统设置提供，避免启动参数把审计需要切换的字号固定。
         app.launch()
     }
 }
