@@ -1625,6 +1625,10 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func loadQuotes(reset: Bool) async {
+        #if DEBUG
+        // 只读截图数据不能被分页重置清空，实际服务的读写路径仍由单元测试覆盖。
+        if ProcessInfo.processInfo.environment["SHICAI_UI_TEST_FIXTURE"] == "1" { return }
+        #endif
         let searchTerm = quoteSearch.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let groupID = selectedQuoteGroupID else {
             if reset { invalidateQuotePage() }
@@ -3682,6 +3686,10 @@ public final class WorkspaceStore: ObservableObject {
         ifCurrent: @escaping @MainActor () -> Bool = { true },
         _ operation: @escaping @MainActor () async throws -> Void
     ) async -> Bool {
+        #if DEBUG
+        // 像素验收使用已安装的只读数据；页面 task 不应再请求未配置的真实服务或弹出网络错误。
+        if ProcessInfo.processInfo.environment["SHICAI_UI_TEST_FIXTURE"] == "1" { return false }
+        #endif
         performCount += 1
         isBusy = true
         defer {

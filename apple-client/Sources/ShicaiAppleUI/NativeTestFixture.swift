@@ -17,7 +17,7 @@ extension WorkspaceStore {
                 "quoteSpotlightMode": .string("daily"),
                 "quoteSpotlightVisibility": .string("auto"),
                 "quoteSpotlightGroupId": .number(1),
-                "theme": .string(testVariant == "dark" ? "dark" : "light"),
+                "theme": .string(testVariant.hasPrefix("dark") ? "dark" : "light"),
             ]),
             "groups": .array([
                 .object(["id": .number(1), "name": .string("默认素材库"), "itemCount": .number(3), "enabledCount": .number(3)]),

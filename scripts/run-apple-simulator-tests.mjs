@@ -15,11 +15,26 @@ const targets = [
 ]
 
 for (const { family, runtime, device, wasBooted } of targets) {
+  const originalUI = new Map()
   try {
     if (!wasBooted) {
       try { execFileSync('xcrun', ['simctl', 'boot', device.udid], { stdio: 'ignore' }) } catch { /* bootstatus reports the actionable failure */ }
     }
     execFileSync('xcrun', ['simctl', 'bootstatus', device.udid, '-b'], { stdio: 'inherit' })
+    // 读取可恢复的系统状态；旧 runtime 不支持的选项明确报告，避免把启动参数当作已生效证据。
+    for (const option of ['appearance', 'increase_contrast', 'content_size']) {
+      try {
+        const value = execFileSync('xcrun', ['simctl', 'ui', device.udid, option], { encoding: 'utf8' }).trim()
+        if (!value || ['unsupported', 'unknown'].includes(value)) throw new Error(value || '未返回状态')
+        originalUI.set(option, value)
+      } catch (error) {
+        const message = `${family} 模拟器无法读取 ${option}，该系统外观未验证：${error.message}`
+        if (process.env.APPLE_REQUIRE_PIXEL_BASELINES === '1' || process.env.SHICAI_REQUIRE_PIXEL_BASELINES === '1') {
+          throw new Error(message)
+        }
+        console.warn(message)
+      }
+    }
     try {
       execFileSync('xcrun', [
         'simctl', 'status_bar', device.udid, 'override',
@@ -34,6 +49,16 @@ for (const { family, runtime, device, wasBooted } of targets) {
       : ['ipad-regular-landscape', 'ipad-compact-landscape']
     for (const [layoutIndex, layout] of layouts.entries()) {
       for (const [variantIndex, variant] of variants.entries()) {
+        for (const [option, value] of [
+          ['appearance', variant.startsWith('dark') ? 'dark' : 'light'],
+          ['increase_contrast', variant.endsWith('high-contrast') ? 'enabled' : 'disabled'],
+          // 大字号与最大字号分别对应 fixture 的 SwiftUI .accessibility2 / .accessibility5。
+          ['content_size', variant === 'largest-text' ? 'accessibility-extra-extra-extra-large' : variant === 'large-text' ? 'accessibility-large' : 'large'],
+        ]) {
+          if (originalUI.has(option) && !setUIOption(device.udid, option, value)) {
+            throw new Error(`无法验证 ${family} ${layout} ${variant} 的系统外观，停止生成该变体证据`)
+          }
+        }
         runXcodeTest({
           scheme: 'ShicaiMobile',
           destination: `platform=iOS Simulator,id=${device.udid}`,
@@ -48,10 +73,23 @@ for (const { family, runtime, device, wasBooted } of targets) {
       }
     }
   } finally {
+    for (const [option, value] of originalUI) setUIOption(device.udid, option, value)
     try { execFileSync('xcrun', ['simctl', 'status_bar', device.udid, 'clear'], { stdio: 'ignore' }) } catch { /* unsupported on older runtimes */ }
     if (!wasBooted) {
       try { execFileSync('xcrun', ['simctl', 'shutdown', device.udid], { stdio: 'ignore' }) } catch { /* simulator is already stopped */ }
     }
+  }
+}
+
+function setUIOption(deviceID, option, value) {
+  try {
+    execFileSync('xcrun', ['simctl', 'ui', deviceID, option, value], { stdio: 'ignore' })
+    const actual = execFileSync('xcrun', ['simctl', 'ui', deviceID, option], { encoding: 'utf8' }).trim()
+    if (actual !== value) throw new Error(`期望 ${value}，实际 ${actual}`)
+    return true
+  } catch (error) {
+    console.warn(`模拟器 ${deviceID} 未确认 ${option}=${value} 生效：${error.message}`)
+    return false
   }
 }
 

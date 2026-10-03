@@ -16,6 +16,13 @@ enum AppleSemanticColor {
     static let surface = Color(uiColor: .secondarySystemGroupedBackground)
     #endif
 
+    // tint 用于可读操作文字；实心按钮与开关另用 actionFill，避免暗色白字/旋钮失去对比。
+    static let actionFill = adaptive(light: 0x1d5286, dark: 0x3573b0, increasedLight: 0x12395e, increasedDark: 0x2f659a)
+    // 输入边界独立于文字，保持可辨识度且不把内容面描成沉重的外框。
+    static let controlBorder = adaptive(light: 0x86868b, dark: 0x85858a, increasedLight: 0x606064, increasedDark: 0xaeaeb2)
+    // 浅色灰为细笔画的实际抗锯齿留出余量；小字号仍清楚，动态外观统一在这里维护。
+    static let secondaryText = adaptive(light: 0x515154, dark: 0xb3b3b8, increasedLight: 0x3a3a3c, increasedDark: 0xd1d1d6)
+    static let neutralAction = adaptive(light: 0x515154, dark: 0xd1d1d6, increasedLight: 0x1d1d1f, increasedDark: 0xf5f5f7)
     static let actionText = adaptive(light: 0x1a4d7f, dark: 0x8cbdea, increasedLight: 0x12395e, increasedDark: 0xb8d8f5)
     static let success = adaptive(light: 0x2c6b40, dark: 0x8fce9f, increasedLight: 0x1f5630, increasedDark: 0xb4e4c0)
     static let warning = adaptive(light: 0x7a5210, dark: 0xf0c579, increasedLight: 0x5c3c08, increasedDark: 0xffdb99)
@@ -73,5 +80,29 @@ enum AppleSemanticColor {
 
     private static func components(_ value: UInt32) -> (red: CGFloat, green: CGFloat, blue: CGFloat) {
         (CGFloat((value >> 16) & 0xff) / 255, CGFloat((value >> 8) & 0xff) / 255, CGFloat(value & 0xff) / 255)
+    }
+}
+
+/// 保留系统按钮的点击、键盘、禁用与按压行为，只集中配置实心动作的颜色角色。
+struct ApplePrimaryButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button(configuration)
+            .buttonStyle(.borderedProminent)
+            .tint(AppleSemanticColor.actionFill)
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(.white)
+    }
+}
+
+/// 显式绑定平台原生开关/复选框，保留系统触控与辅助功能行为，旋钮与底色保持足够对比。
+struct AppleToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(isOn: configuration.$isOn) { configuration.label }
+            #if os(macOS)
+            .toggleStyle(.checkbox)
+            #else
+            .toggleStyle(.switch)
+            #endif
+            .tint(AppleSemanticColor.actionFill)
     }
 }

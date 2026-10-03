@@ -49,16 +49,16 @@ struct MemoryReviewDetailSheet: View {
                 }
                 Section("计划时间线") {
                     if store.memoryTimeline.isEmpty {
-                        Text(store.isBusy ? "正在加载…" : "没有其他复习节点").foregroundStyle(.secondary)
+                        Text(store.isBusy ? "正在加载…" : "没有其他复习节点").foregroundStyle(AppleSemanticColor.secondaryText)
                     } else {
                         ForEach(store.memoryTimeline) { entry in
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
                                     Text(entry.status).font(.headline)
                                     Spacer()
-                                    Text(entry.effectiveDueAt).font(.caption).foregroundStyle(.secondary)
+                                    Text(entry.effectiveDueAt).font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                                 }
-                                Text("阶段 \(entry.state) · \(entry.intervalLabel)").foregroundStyle(.secondary)
+                                Text("阶段 \(entry.state) · \(entry.intervalLabel)").foregroundStyle(AppleSemanticColor.secondaryText)
                                 if !entry.rating.isEmpty { Text("反馈：\(entry.rating)").font(.caption) }
                             }.padding(.vertical, 3)
                         }

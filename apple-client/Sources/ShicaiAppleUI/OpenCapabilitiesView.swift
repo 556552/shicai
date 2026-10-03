@@ -40,7 +40,7 @@ struct OpenCapabilitiesView: View {
                         Section("安全说明") {
                             Label("API token 和书签工具 token 仅在签发时显示，关闭本页后会从客户端内存中清除。", systemImage: "lock.shield")
                             Text("Webhook 签名使用 HMAC SHA-256。服务端默认拒绝本机和内网回调地址，以降低 SSRF 风险。")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(AppleSemanticColor.secondaryText)
                         }
                     }
                     .formStyle(.grouped)
@@ -83,7 +83,7 @@ struct OpenCapabilitiesView: View {
                         .font(.system(.body, design: .monospaced))
                         .textSelection(.enabled)
                         .privacySensitive()
-                        .lineLimit(2)
+                        .accessibleLineLimit(2)
                     Spacer()
                     Button(revealsToken ? "隐藏" : "显示", systemImage: revealsToken ? "eye.slash" : "eye") {
                         revealsToken.toggle()
@@ -101,7 +101,7 @@ struct OpenCapabilitiesView: View {
                 if !token.bookmarkToken.isEmpty {
                     DisclosureGroup("浏览器书签工具") {
                         Text("该 token 只允许调用 bookmark_save，权限和有效期都独立于通用 API token。")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                         CapabilityCodeBlock(text: bookmarklet(token: token.bookmarkToken)) {
                             copy(bookmarklet(token: token.bookmarkToken), label: "书签工具")
                         }
@@ -115,7 +115,7 @@ struct OpenCapabilitiesView: View {
                 }
             } else {
                 Text("签发后请立即安全保存；服务端不会再次返回同一 token。")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
             }
         }
     }
@@ -133,7 +133,7 @@ struct OpenCapabilitiesView: View {
             TextField("* 或 add_items, save_generation_history", text: $webhookEvents)
                 .autocorrectionDisabled()
             Text("事件过滤支持 *、完整命令名，以及类似 add:* 的命令前缀。")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
             HStack {
                 Button("保存设置", systemImage: "square.and.arrow.down") {
                     Task {

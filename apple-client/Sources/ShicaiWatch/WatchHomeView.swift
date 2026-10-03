@@ -33,27 +33,31 @@ struct WatchHomeView: View {
                 Label(store.status, systemImage: syncImage)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-                DisclosureGroup("同步诊断") {
-                    LabeledContent("待同步", value: store.diagnostics.pendingCount.formatted())
-                    LabeledContent("重试次数", value: store.diagnostics.retryCount.formatted())
-                    if store.diagnostics.recoveryCount > 0 {
-                        LabeledContent("队列恢复", value: store.diagnostics.recoveryCount.formatted())
+                // watchOS 用原生导航承载诊断列表，避免依赖不可用的 DisclosureGroup。
+                NavigationLink("同步诊断") {
+                    List {
+                        LabeledContent("待同步", value: store.diagnostics.pendingCount.formatted())
+                        LabeledContent("重试次数", value: store.diagnostics.retryCount.formatted())
+                        if store.diagnostics.recoveryCount > 0 {
+                            LabeledContent("队列恢复", value: store.diagnostics.recoveryCount.formatted())
+                        }
+                        if store.diagnostics.decodeFailureCount > 0 {
+                            LabeledContent("队列读失败", value: store.diagnostics.decodeFailureCount.formatted())
+                        }
+                        if store.diagnostics.backgroundScheduleFailureCount > 0 {
+                            LabeledContent("后台登记失败", value: store.diagnostics.backgroundScheduleFailureCount.formatted())
+                        }
+                        if let value = store.diagnostics.oldestPendingAt {
+                            Text("最早记录 \(value)").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        if let value = store.diagnostics.lastSuccessfulSyncAt {
+                            Text("最近成功 \(value)").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Button("立即重试") { store.retryNow() }
+                            .disabled(store.pendingCount == 0)
+                        Button("撤销独立连接", role: .destructive) { store.clearDirectConnection() }
                     }
-                    if store.diagnostics.decodeFailureCount > 0 {
-                        LabeledContent("队列读失败", value: store.diagnostics.decodeFailureCount.formatted())
-                    }
-                    if store.diagnostics.backgroundScheduleFailureCount > 0 {
-                        LabeledContent("后台登记失败", value: store.diagnostics.backgroundScheduleFailureCount.formatted())
-                    }
-                    if let value = store.diagnostics.oldestPendingAt {
-                        Text("最早记录 \(value)").font(.caption2).foregroundStyle(.secondary)
-                    }
-                    if let value = store.diagnostics.lastSuccessfulSyncAt {
-                        Text("最近成功 \(value)").font(.caption2).foregroundStyle(.secondary)
-                    }
-                    Button("立即重试") { store.retryNow() }
-                        .disabled(store.pendingCount == 0)
-                    Button("撤销独立连接", role: .destructive) { store.clearDirectConnection() }
+                    .navigationTitle("同步诊断")
                 }
             }
             .navigationTitle("反馈")

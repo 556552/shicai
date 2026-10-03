@@ -56,7 +56,7 @@ struct FeedbackAppleView: View {
                             detail: "先记录一次预测，或在 Apple Watch 上捕捉一个反馈信号。"
                         )
                     } else {
-                        Text("训练历史").font(.title2.bold())
+                        Text("训练历史").font(.title2.bold()).accessibilityIdentifier("feedback.history")
                         ForEach(orderedRecords) { record in
                             FeedbackRecordCard(record: record)
                                 .id(record.id)
@@ -110,7 +110,7 @@ struct FeedbackAppleView: View {
         let decisive = verified.filter { ["effective", "ineffective"].contains($0.verificationValue) }
         let effective = decisive.filter { $0.verificationValue == "effective" }
         return GroupBox {
-            HStack(spacing: 24) {
+            AppleAdaptiveRow(spacing: 24) {
                 FeedbackMetric(value: "\(records.count)", label: "全部闭环")
                 FeedbackMetric(value: "\(records.filter { !$0.hasCompletedFollowUp }.count)", label: "进行中")
                 FeedbackMetric(
@@ -126,13 +126,13 @@ struct FeedbackAppleView: View {
                     .help("Apple Watch 与这里共享同一份反馈历史")
             }
         } label: {
-            Label("反馈闭环", systemImage: "arrow.triangle.2.circlepath")
+            Label("反馈闭环", systemImage: "arrow.triangle.2.circlepath").accessibleLineLimit(2)
         }
         .accessibilityIdentifier("feedback.overview")
     }
 
     private var preferences: some View {
-        GroupBox("提醒与隐私") {
+        GroupBox {
             VStack(alignment: .leading, spacing: 12) {
                 Toggle("到期时提醒验证", isOn: $reminders)
                 Toggle("私密模式（通知、手表和新记录隐藏正文）", isOn: $sensitiveMode)
@@ -150,10 +150,10 @@ struct FeedbackAppleView: View {
                     .disabled(!["aa", "micro-randomized"].contains(researchDesign))
                 Toggle("导入时替换现有反馈（默认安全合并）", isOn: $replaceOnImport)
                 SecureField("归档密码（可选，至少 8 位）", text: $archivePassword)
-                HStack {
+                AppleAdaptiveRow {
                     Text("提醒会遵守反馈设置中的免打扰时段。")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppleSemanticColor.secondaryText)
                     Spacer()
                     Button("导入归档") { importingArchive = true }
                     Button("导出归档") {
@@ -171,6 +171,8 @@ struct FeedbackAppleView: View {
                 }
             }
             .padding(.top, 6)
+        } label: {
+            Text("提醒与隐私").font(.headline).accessibleLineLimit(2)
         }
     }
 
@@ -186,7 +188,7 @@ struct FeedbackAppleView: View {
         let experiments = Dictionary(grouping: store.feedbackState.records.filter {
             $0.experimentID != nil && $0.resultEvent != nil
         }, by: { $0.experimentID ?? "" })
-        return GroupBox("个人基线与对照实验") {
+        return GroupBox {
             VStack(alignment: .leading, spacing: 8) {
                 Text(interval.count > 0 && interval.high - interval.low <= 0.3
                     ? "明确调整效果 \(Int((interval.value * 100).rounded()))%，95% 区间 \(Int((interval.low * 100).rounded()))%–\(Int((interval.high * 100).rounded()))%；部分有效 \(partialCount) 次未折算"
@@ -230,31 +232,34 @@ struct FeedbackAppleView: View {
                 }
             }
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppleSemanticColor.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, 6)
+        } label: {
+            Text("个人基线与对照实验").font(.headline).accessibleLineLimit(2)
         }
     }
 
     private var experienceFeedback: some View {
-        GroupBox("训练系统也接受反馈") {
+        GroupBox {
             VStack(alignment: .leading, spacing: 12) {
                 Text("这些评价会进入同一份可追踪历史，用来改进提醒时机与教练复杂度。")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppleSemanticColor.secondaryText)
                 VStack(alignment: .leading, spacing: 6) {
                     Text("最近的验证提醒")
-                    HStack {
+                    AppleAdaptiveRow {
                         experienceButton("有帮助", target: "reminder", value: "helpful", reason: "on-time")
                         experienceButton("内容对，时机不对", target: "reminder", value: "partial", reason: "right-content-wrong-time")
                     }
-                    HStack {
+                    AppleAdaptiveRow {
                         experienceButton("太频繁", target: "reminder", value: "unhelpful", reason: "too-frequent")
                         experienceButton("不相关", target: "reminder", value: "unhelpful", reason: "not-relevant")
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("最近的教练建议")
-                    HStack {
+                    AppleAdaptiveRow {
                         experienceButton("有帮助", target: "coach", value: "helpful", reason: "actionable")
                         experienceButton("太复杂", target: "coach", value: "partial", reason: "too-complex")
                         experienceButton("没帮助", target: "coach", value: "unhelpful", reason: "not-relevant")
@@ -263,10 +268,12 @@ struct FeedbackAppleView: View {
                 if let latest = store.feedbackState.experiences.last {
                     Text("已记录最近评价：\(latest.label) · \(latest.value)")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppleSemanticColor.secondaryText)
                 }
             }
             .padding(.top, 6)
+        } label: {
+            Text("训练系统也接受反馈").font(.headline).accessibleLineLimit(2)
         }
     }
 
@@ -291,7 +298,7 @@ private struct FeedbackMetric: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(value).font(.title2.bold()).monospacedDigit()
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(label).font(.caption).foregroundStyle(AppleSemanticColor.secondaryText).accessibleLineLimit(2)
         }
     }
 }
@@ -372,17 +379,17 @@ private struct NewFeedbackTrainingCard: View {
                     ForEach(FeedbackWatchContext.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                TextField("我要观察什么？", text: $title)
-                TextField("行动前，我预测会发生什么？", text: $prediction, axis: .vertical)
+                AppleLabeledTextField("我要观察什么？", text: $title)
+                AppleLabeledTextField("行动前，我预测会发生什么？", text: $prediction, axis: .vertical)
                     .lineLimit(2...4)
-                TextField("怎样才算达到标准？", text: $successCriterion, axis: .vertical)
+                AppleLabeledTextField("怎样才算达到标准？", text: $successCriterion, axis: .vertical)
                     .lineLimit(2...3)
-                HStack {
+                AppleAdaptiveRow {
                     Slider(value: Binding(
                         get: { Double(confidence) },
                         set: { confidence = Int($0.rounded()) }
                     ), in: 0...100, step: 5)
-                    Text("信心 \(confidence)%").font(.caption).monospacedDigit().frame(width: 74)
+                    Text("信心 \(confidence)%").font(.caption).monospacedDigit().accessibleLineLimit(1).frame(minWidth: 74, alignment: .leading)
                     Button("开始训练") {
                         Task {
                             await store.recordFeedbackPrediction(
@@ -411,18 +418,18 @@ private struct NewFeedbackTrainingCard: View {
                             }
                         }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(ApplePrimaryButtonStyle())
                     .disabled(store.isBusy || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prediction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || successCriterion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                DisclosureGroup("个人 N-of-1 对照实验（可选）") {
-                    TextField("实验名称", text: $experimentID)
+                DisclosureGroup {
+                    AppleLabeledTextField("实验名称", text: $experimentID)
                     Toggle("由系统等概率随机分配", isOn: $experimentRandomized)
                         .disabled(!store.feedbackState.settings.researchModeEnabled)
                     Picker("本轮条件", selection: $experimentCondition) {
                         Text("A · 原方法").tag("baseline")
                         Text("B · 新调整").tag("intervention")
                     }.pickerStyle(.segmented).disabled(experimentRandomized && store.feedbackState.settings.researchModeEnabled)
-                    TextField("量化指标，例如用时分钟", text: $metricName)
+                    AppleLabeledTextField("量化指标，例如用时分钟", text: $metricName)
                     Picker("更好方向", selection: $metricDirection) {
                         Text("越低越好").tag("lower")
                         Text("越高越好").tag("higher")
@@ -439,7 +446,12 @@ private struct NewFeedbackTrainingCard: View {
                     Stepper("预计缺失率：\(expectedMissingRate, specifier: "%.0f")%", value: Binding(get: { expectedMissingRate * 100 }, set: { expectedMissingRate = $0 / 100 }), in: 0...50, step: 5)
                     Stepper("观察窗口：\(observationWindowHours) 小时", value: $observationWindowHours, in: 1...8_760)
                     Stepper("洗脱间隔：\(washoutHours) 小时", value: $washoutHours, in: 0...720)
-                    TextField("中止条件", text: $stopCondition, axis: .vertical).lineLimit(2...3)
+                    AppleLabeledTextField("中止条件", text: $stopCondition, axis: .vertical).lineLimit(2...3)
+                } label: {
+                    // 展开标题使用操作文字色，避免系统分组样式再次淡化；大字号可以完整换行。
+                    Text("个人 N-of-1 对照实验（可选）")
+                        .foregroundStyle(AppleSemanticColor.actionText)
+                        .accessibleLineLimit(2)
                 }
             }
             .padding(.top, 6)
@@ -479,30 +491,30 @@ private struct FeedbackRecordCard: View {
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 14) {
-                HStack {
+                AppleAdaptiveRow {
                     Label(record.context.label, systemImage: "circle.fill").font(.caption)
                     Text(record.status).font(.caption.bold()).foregroundStyle(statusColor)
                     Spacer()
                     Text(feedbackDate(record.createdAt)?.formatted(date: .abbreviated, time: .shortened) ?? record.createdAt)
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                 }
                 if !record.signal.isEmpty {
-                    LabeledContent("捕捉信号", value: record.signal)
+                    AppleLabeledValue("捕捉信号", value: record.signal)
                 }
                 if let predictionEvent = record.predictionEvent {
-                    LabeledContent("行动前预测", value: predictionEvent.note ?? "私密内容")
-                    if record.hasSuccessCriterion { LabeledContent("成功标准", value: record.successCriterion ?? "私密内容未保存") }
-                    LabeledContent("预测信心", value: "\(record.confidence)%")
+                    AppleLabeledValue("行动前预测", value: predictionEvent.note ?? "私密内容")
+                    if record.hasSuccessCriterion { AppleLabeledValue("成功标准", value: record.successCriterion ?? "私密内容未保存") }
+                    AppleLabeledValue("预测信心", value: "\(record.confidence)%")
                     if let experimentID = record.experimentID {
-                        LabeledContent("个人对照实验", value: "\(experimentID) · \(record.experimentCondition == "intervention" ? "B 新调整" : "A 原方法")")
+                        AppleLabeledValue("个人对照实验", value: "\(experimentID) · \(record.experimentCondition == "intervention" ? "B 新调整" : "A 原方法")")
                     }
                 }
                 if record.hasQuickOutcomeMarker {
-                    LabeledContent("手表结果标记", value: quickOutcomeLabel)
+                    AppleLabeledValue("手表结果标记", value: quickOutcomeLabel)
                 }
-                if !record.result.isEmpty { LabeledContent("真实结果", value: record.result) }
-                if !record.calibration.isEmpty { LabeledContent("校准发现", value: record.calibration) }
-                if !record.adjustment.isEmpty { LabeledContent("下一次调整", value: record.adjustment) }
+                if !record.result.isEmpty { AppleLabeledValue("真实结果", value: record.result) }
+                if !record.calibration.isEmpty { AppleLabeledValue("校准发现", value: record.calibration) }
+                if !record.adjustment.isEmpty { AppleLabeledValue("下一次调整", value: record.adjustment) }
                 Divider()
                 nextStep
             }
@@ -516,21 +528,21 @@ private struct FeedbackRecordCard: View {
     private var nextStep: some View {
         if record.predictionEvent == nil {
             Text("在 iPhone 上补充复杂内容").font(.headline)
-            TextField("训练主题", text: $title)
-            TextField("怎样才算达到标准？", text: $successCriterion, axis: .vertical).lineLimit(2...3)
-            TextField("接下来会发生什么？", text: $prediction, axis: .vertical).lineLimit(2...4)
+            AppleLabeledTextField("训练主题", text: $title)
+            AppleLabeledTextField("怎样才算达到标准？", text: $successCriterion, axis: .vertical).lineLimit(2...3)
+            AppleLabeledTextField("接下来会发生什么？", text: $prediction, axis: .vertical).lineLimit(2...4)
             Slider(value: Binding(get: { Double(confidence) }, set: { confidence = Int($0.rounded()) }), in: 0...100, step: 5)
             Button("保存预测 · 信心 \(confidence)%") {
                 Task { await store.recordFeedbackPrediction(for: record, context: record.context, title: title, prediction: prediction, confidence: confidence, successCriterion: successCriterion) }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(ApplePrimaryButtonStyle())
             .disabled(store.isBusy || prediction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || successCriterion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } else if record.resultEvent == nil {
             Text("记录真实结果").font(.headline)
             if record.hasQuickOutcomeMarker {
                 Label("手表已标记“\(quickOutcomeLabel)”，请补充可观察事实后再进入校准。", systemImage: "applewatch")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppleSemanticColor.secondaryText)
             }
             Picker("是否达到标准", selection: $criterionResult) {
                 Text("达到").tag("met")
@@ -545,18 +557,18 @@ private struct FeedbackRecordCard: View {
                 Text("外部确认").tag("external")
                 Text("主观自述").tag("self-report")
             }
-            TextField("实际发生了什么？", text: $result, axis: .vertical).lineLimit(2...4)
+            AppleLabeledTextField("实际发生了什么？", text: $result, axis: .vertical).lineLimit(2...4)
             if record.experimentID != nil {
                 Toggle("本轮指标缺失", isOn: $experimentMetricMissing)
                 if experimentMetricMissing {
-                    TextField("缺失原因", text: $experimentMissingReason)
+                    AppleLabeledTextField("缺失原因", text: $experimentMissingReason)
                 } else {
-                    TextField(record.metricName ?? "实验指标实测值", text: $metricValue)
+                    AppleLabeledTextField(verbatim: record.metricName ?? "实验指标实测值", text: $metricValue)
                 }
                 Toggle("本轮按预先设定的方法执行", isOn: $experimentAdhered)
                 Toggle("曾提前查看累计结果", isOn: $experimentViewedEarly)
-                TextField("混杂因素（可选）", text: $experimentConfounders)
-                TextField("提前停止原因（可选）", text: $experimentStoppedReason)
+                AppleLabeledTextField("混杂因素（可选）", text: $experimentConfounders)
+                AppleLabeledTextField("提前停止原因（可选）", text: $experimentStoppedReason)
             }
             Button("保存结果") {
                 Task {
@@ -576,35 +588,35 @@ private struct FeedbackRecordCard: View {
                     )
                 }
             }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(ApplePrimaryButtonStyle())
                 .disabled(store.isBusy
                     || (!store.feedbackState.settings.sensitiveMode && result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     || (record.experimentID != nil && ((!experimentMetricMissing && Double(metricValue) == nil) || (experimentMetricMissing && experimentMissingReason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))))
         } else if record.calibrationEvent == nil {
             Text("校准预测").font(.headline)
-            TextField("预测与现实之间，最重要的偏差是什么？", text: $calibration, axis: .vertical).lineLimit(2...4)
+            AppleLabeledTextField("预测与现实之间，最重要的偏差是什么？", text: $calibration, axis: .vertical).lineLimit(2...4)
             Button("保存校准") { Task { await store.recordFeedbackCalibration(record, note: calibration) } }
-                .buttonStyle(.borderedProminent).disabled(store.isBusy || calibration.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .buttonStyle(ApplePrimaryButtonStyle()).disabled(store.isBusy || calibration.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } else if record.adjustmentEvent == nil {
             Text("迁移到下一次").font(.headline)
-            TextField("下一次只改变哪一件事？", text: $adjustment, axis: .vertical).lineLimit(2...4)
+            AppleLabeledTextField("下一次只改变哪一件事？", text: $adjustment, axis: .vertical).lineLimit(2...4)
             Stepper("\(delayDays) 天后验证", value: $delayDays, in: 1...30)
             Button("保存调整") { Task { await store.recordFeedbackAdjustment(record, note: adjustment, delayDays: delayDays) } }
-                .buttonStyle(.borderedProminent).disabled(store.isBusy || adjustment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .buttonStyle(ApplePrimaryButtonStyle()).disabled(store.isBusy || adjustment.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         } else if !record.hasCompletedFollowUp {
             Text(record.isDue() ? "这个调整仍然有效吗？" : "等待长期验证").font(.headline)
             if let followUpAt = record.followUpAt, let date = feedbackDate(followUpAt) {
-                Text("计划验证：\(date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary)
+                Text("计划验证：\(date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
             }
-            TextField("补充一句（可选）", text: $verificationNote)
-            HStack {
+            AppleLabeledTextField("补充一句（可选）", text: $verificationNote)
+            AppleAdaptiveRow {
                 verificationButton("有效", value: "effective")
                 verificationButton("部分有效", value: "partial")
                 verificationButton("无效", value: "ineffective")
             }
         } else {
             Label(verificationLabel, systemImage: verificationSymbol).foregroundStyle(verificationColor)
-            if !record.verification.isEmpty { Text(record.verification).foregroundStyle(.secondary) }
+            if !record.verification.isEmpty { Text(record.verification).foregroundStyle(AppleSemanticColor.secondaryText) }
         }
     }
 
@@ -613,7 +625,7 @@ private struct FeedbackRecordCard: View {
             Task { await store.recordFeedbackVerification(record, value: value, note: verificationNote) }
         }
         .buttonStyle(.bordered)
-        .tint(value == "effective" ? .accentColor : .gray)
+        .tint(verificationColor(for: value))
         .disabled(store.isBusy)
     }
 
@@ -641,16 +653,18 @@ private struct FeedbackRecordCard: View {
         }
     }
 
-    private var verificationColor: Color {
+    private var verificationColor: Color { verificationColor(for: record.verificationValue) }
+
+    private func verificationColor(for value: String) -> Color {
         // 完成验证不代表有效；结果同时由文字和符号表达，不只依赖颜色。
-        switch record.verificationValue {
+        switch value {
         case "effective": return AppleSemanticColor.success
         case "partial": return AppleSemanticColor.warning
-        default: return .secondary
+        default: return AppleSemanticColor.neutralAction
         }
     }
 
     private var statusColor: Color {
-        record.hasCompletedFollowUp ? verificationColor : record.isDue() ? AppleSemanticColor.warning : .secondary
+        record.hasCompletedFollowUp ? verificationColor : record.isDue() ? AppleSemanticColor.warning : AppleSemanticColor.secondaryText
     }
 }

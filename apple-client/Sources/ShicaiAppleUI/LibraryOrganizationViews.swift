@@ -13,7 +13,7 @@ struct LibraryOrganizerSheet: View {
             List {
                 Section("分类") {
                     if store.snapshot.categories.isEmpty {
-                        Text("还没有分类").foregroundStyle(.secondary)
+                        Text("还没有分类").foregroundStyle(AppleSemanticColor.secondaryText)
                     } else {
                         ForEach(store.snapshot.categories) { category in
                             Button { editingCategory = category } label: {
@@ -23,7 +23,7 @@ struct LibraryOrganizerSheet: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(category.name).font(.headline)
                                         Text("\(category.groupCount) 个素材库 · \(category.itemCount) 条素材 · 层级 \(category.depth + 1)")
-                                            .font(.caption).foregroundStyle(.secondary)
+                                            .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.right").foregroundStyle(.tertiary)
@@ -50,7 +50,7 @@ struct LibraryOrganizerSheet: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(group.name).font(.headline)
-                                Text("\(group.itemCount) 条素材").font(.caption).foregroundStyle(.secondary)
+                                Text("\(group.itemCount) 条素材").font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                             }
                             Spacer()
                             Menu(categoryName(for: group.categoryID)) {
@@ -144,7 +144,7 @@ private struct CategoryEditorSheet: View {
                     if category == nil {
                         Text("保存成功后保留这个目录，可继续输入下一个同级分类。")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppleSemanticColor.secondaryText)
                     }
                 }
             }
@@ -301,10 +301,10 @@ struct TagCenterSheet: View {
                                     Text("素材 \(tag.materialCount)")
                                     Text("语录 \(tag.quoteCount)")
                                     if !tag.groupName.isEmpty { Text(tag.groupName) }
-                                }.font(.caption).foregroundStyle(.secondary)
+                                }.font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                             }
                             Spacer()
-                            Text(tag.totalCount.formatted()).foregroundStyle(.secondary)
+                            Text(tag.totalCount.formatted()).foregroundStyle(AppleSemanticColor.secondaryText)
                         }.contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -341,9 +341,9 @@ struct TagCenterSheet: View {
                                     .foregroundStyle(rule.enabled ? AppleSemanticColor.success : Color.secondary)
                             }
                             Text(rule.matchMode == "tagless" ? "匹配无标签内容" : "\(ruleMatchLabel(rule.matchMode))“\(rule.pattern)”")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(AppleSemanticColor.secondaryText)
                             Text("添加：\(rule.targetTags.map { "#\($0)" }.joined(separator: "  ")) · 优先级 \(rule.priority)")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                         }.contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -414,7 +414,7 @@ private struct TagMergeSheet: View {
                     .accessibilityLabel("目标标签建议")
                 }
                 Text("目标标签不存在时会自动创建；源标签的内容和自动规则目标都会迁移。")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
             }
             .task(id: targetName) {
                 try? await Task.sleep(nanoseconds: 250_000_000)

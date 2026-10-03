@@ -51,7 +51,7 @@ struct AnalyticsDashboardSheet: View {
                     AnalyticsMemoryChart(points: report.memoryTrend)
                     AnalyticsRankings(report: report)
                     Text("生成于 \(report.generatedAt) · 最近 \(report.rangeDays) 天")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                 }
                 .padding()
                 .frame(maxWidth: 1100, alignment: .topLeading)
@@ -70,9 +70,9 @@ private struct AnalyticsMetricCard: View {
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 7) {
-                Text(title).font(.caption).foregroundStyle(.secondary)
+                Text(title).font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                 Text(value).font(.title2).fontWeight(.semibold).monospacedDigit()
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+                Text(detail).font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -86,10 +86,10 @@ private struct AnalyticsGrowthChart: View {
             #if canImport(Charts)
             Chart(Array(points.suffix(60))) { point in
                 BarMark(x: .value("日期", point.date), y: .value("新增", point.count))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(AppleSemanticColor.actionText)
             }.frame(height: 190)
             #else
-            Text("当前系统不支持图表框架").foregroundStyle(.secondary)
+            Text("当前系统不支持图表框架").foregroundStyle(AppleSemanticColor.secondaryText)
             #endif
         }
     }
@@ -108,7 +108,7 @@ private struct AnalyticsHistoryChart: View {
                     .foregroundStyle(AppleSemanticColor.actionText)
             }.frame(height: 190)
             #else
-            Text("当前系统不支持图表框架").foregroundStyle(.secondary)
+            Text("当前系统不支持图表框架").foregroundStyle(AppleSemanticColor.secondaryText)
             #endif
         }
     }
@@ -127,7 +127,7 @@ private struct AnalyticsMemoryChart: View {
             .chartYScale(domain: 0.0...1.0)
             .frame(height: 190)
             #else
-            Text("当前系统不支持图表框架").foregroundStyle(.secondary)
+            Text("当前系统不支持图表框架").foregroundStyle(AppleSemanticColor.secondaryText)
             #endif
         }
     }
@@ -164,7 +164,7 @@ private struct AnalyticsRankings: View {
     private func rankingBox<Content: View>(title: String, empty: Bool, @ViewBuilder content: () -> Content) -> some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
-                if empty { Text("暂无数据").foregroundStyle(.secondary) }
+                if empty { Text("暂无数据").foregroundStyle(AppleSemanticColor.secondaryText) }
                 else { content() }
             }.frame(maxWidth: .infinity, alignment: .leading)
         } label: { Text(title) }
@@ -173,11 +173,11 @@ private struct AnalyticsRankings: View {
     private func rankingRow(_ title: String, detail: String, value: String) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title.isEmpty ? "未命名" : title).lineLimit(1)
-                if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                Text(title.isEmpty ? "未命名" : title).accessibleLineLimit(1)
+                if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(AppleSemanticColor.secondaryText).accessibleLineLimit(1) }
             }
             Spacer()
-            Text(value).monospacedDigit().foregroundStyle(.secondary)
+            Text(value).monospacedDigit().foregroundStyle(AppleSemanticColor.secondaryText)
         }
     }
 }
@@ -211,23 +211,23 @@ private struct RandomFairnessView: View {
                     Image(systemName: "scale.3d").font(.largeTitle).foregroundStyle(.secondary)
                     Text(search.isEmpty ? "还没有随机统计" : "没有匹配素材").font(.headline)
                     Text("完成生成并保存历史后，会记录命中和连续未命中轮次。")
-                        .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .foregroundStyle(AppleSemanticColor.secondaryText).multilineTextAlignment(.center)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity).padding()
             } else {
                 List(rows) { row in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text(row.title.isEmpty ? row.value : row.title).font(.headline).lineLimit(1)
+                            Text(row.title.isEmpty ? row.value : row.title).font(.headline).accessibleLineLimit(1)
                             Spacer()
-                            Text(row.enabled ? "权重 \(row.weight.formatted())" : "已停用").foregroundStyle(.secondary)
+                            Text(row.enabled ? "权重 \(row.weight.formatted())" : "已停用").foregroundStyle(AppleSemanticColor.secondaryText)
                         }
-                        if !row.title.isEmpty { Text(row.value).lineLimit(2).foregroundStyle(.secondary) }
+                        if !row.title.isEmpty { Text(row.value).accessibleLineLimit(2).foregroundStyle(AppleSemanticColor.secondaryText) }
                         HStack {
                             Label("命中 \(row.hitCount)", systemImage: "target")
                             Label("连续未中 \(row.missRounds)", systemImage: "clock.arrow.circlepath")
                             Spacer()
                             Text(row.lastHitAt.isEmpty ? "从未命中" : "最近 \(row.lastHitAt)")
-                        }.font(.caption).foregroundStyle(.secondary)
+                        }.font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                     }.padding(.vertical, 3)
                 }
             }

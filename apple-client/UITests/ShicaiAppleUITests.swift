@@ -1,4 +1,7 @@
 import XCTest
+#if os(iOS)
+import UIKit
+#endif
 
 final class ShicaiAppleUITests: XCTestCase {
     private var app: XCUIApplication!
@@ -12,6 +15,7 @@ final class ShicaiAppleUITests: XCTestCase {
         ("backgrounds", "背景"),
         ("bazi", "八字"),
         ("settings", "设置"),
+        ("feedback", "训练"),
     ]
 
     override func setUpWithError() throws {
@@ -22,7 +26,7 @@ final class ShicaiAppleUITests: XCTestCase {
     func testCoreWorkspaceScreensProduceNativeEvidence() throws {
         for (index, section) in sections.enumerated() {
             launch(section: section.0)
-            let screen = app.descendants(matching: .any)["workspace.screen.\(section.0)"]
+            let screen = app.descendants(matching: .any)["workspace.screen.\(section.0)"].firstMatch
             XCTAssertTrue(screen.waitForExistence(timeout: 10), section.1)
             let name = String(format: "%02d-%@", index + 1, section.0)
             PixelBaseline.verify(screen.screenshot(), named: name, in: self)
@@ -36,9 +40,35 @@ final class ShicaiAppleUITests: XCTestCase {
         XCTAssertTrue(app.buttons["全局搜索"].exists)
     }
 
+    func testNativeActionStylesPreserveSystemControls() {
+        launch(section: "generator")
+        #if os(iOS)
+        let allowRepeat = app.switches["允许重复"]
+        #else
+        let allowRepeat = app.checkBoxes["允许重复"]
+        #endif
+        XCTAssertTrue(allowRepeat.waitForExistence(timeout: 10))
+        let previousValue = allowRepeat.value as? String
+        #if os(iOS)
+        // SwiftUI 将整行暴露为 Switch，点实际开关端，避免落在标签和旋钮之间的空白处。
+        allowRepeat.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        #else
+        allowRepeat.tap()
+        #endif
+        let changed = NSPredicate { _, _ in (allowRepeat.value as? String) != previousValue }
+        expectation(for: changed, evaluatedWith: allowRepeat)
+        waitForExpectations(timeout: 3)
+        XCTAssertTrue(app.buttons["生成"].isEnabled)
+        let seed = app.textFields["随机种子（可选）"]
+        XCTAssertTrue(seed.exists)
+        seed.tap()
+        seed.typeText("2026")
+        XCTAssertEqual(seed.value as? String, "2026")
+    }
+
     func testMaterialManagementIsNativeAndReachable() {
         launch(section: "materials")
-        let management = app.descendants(matching: .any)["素材库与选择"]
+        let management = app.buttons["素材库与选择"].firstMatch
         XCTAssertTrue(management.waitForExistence(timeout: 10))
         management.tap()
         XCTAssertTrue(app.descendants(matching: .any)["选择素材"].waitForExistence(timeout: 3))
@@ -49,7 +79,7 @@ final class ShicaiAppleUITests: XCTestCase {
     func testQuoteAndMemoryManagementAreReachable() {
         launch(section: "quotes")
         #if os(iOS)
-        let more = app.descendants(matching: .any)["更多语录操作"]
+        let more = app.buttons["更多语录操作"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 10))
         more.tap()
         #endif
@@ -64,7 +94,7 @@ final class ShicaiAppleUITests: XCTestCase {
         launch(section: "feedback")
         XCTAssertTrue(app.descendants(matching: .any)["feedback.overview"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any)["feedback.new-training"].exists)
-        XCTAssertTrue(app.staticTexts["训练历史"].exists)
+        XCTAssertTrue(reveal(app.staticTexts["feedback.history"].firstMatch))
     }
 
     func testImportMediaWorkflowIsReachable() {
@@ -74,7 +104,7 @@ final class ShicaiAppleUITests: XCTestCase {
 
     func testNativeResultPresentationIsReachable() {
         launch(section: "generator", presentationFixture: true)
-        let presentation = app.descendants(matching: .any)["展示"]
+        let presentation = app.buttons["展示"].firstMatch
         XCTAssertTrue(presentation.waitForExistence(timeout: 10))
         presentation.tap()
         XCTAssertTrue(app.descendants(matching: .any)["result.presentation"].waitForExistence(timeout: 3))
@@ -84,20 +114,53 @@ final class ShicaiAppleUITests: XCTestCase {
         launch(section: "history")
         XCTAssertTrue(app.descendants(matching: .any)["历史筛选"].waitForExistence(timeout: 10))
         launch(section: "settings")
-        XCTAssertTrue(app.descendants(matching: .any)["分析与公平性"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["配置模板"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["数据库连接"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["开放能力"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["恢复 ZIP 备份"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["诊断与回收站"].exists)
+        XCTAssertTrue(reveal(app.buttons["分析与公平性"].firstMatch))
+        XCTAssertTrue(reveal(app.buttons["配置模板"].firstMatch))
+        XCTAssertTrue(reveal(app.buttons["数据库连接"].firstMatch))
+        XCTAssertTrue(reveal(app.buttons["开放能力"].firstMatch))
+        XCTAssertTrue(reveal(app.buttons["恢复 ZIP 备份"].firstMatch))
+        XCTAssertTrue(reveal(app.buttons["诊断与回收站"].firstMatch))
     }
 
     func testSystemAccessibilityAudit() throws {
+        // 一次收集所有页面的问题，仍按原始审计规则失败，减少逐页重跑的定位开销。
+        continueAfterFailure = true
+        defer { continueAfterFailure = false }
         if #available(macOS 14.0, iOS 17.0, *) {
             for section in sections {
                 launch(section: section.0)
                 try app.performAccessibilityAudit()
             }
+        }
+    }
+
+    func testAccessibilityContentAfterScrollingProducesEvidence() throws {
+        let variant = ProcessInfo.processInfo.environment["SHICAI_PIXEL_BASELINE_VARIANT"] ?? "standard"
+        guard ["large-text", "largest-text"].contains(variant) else {
+            throw XCTSkip("辅助功能字号下检查滚动后的内容")
+        }
+        for section in ["generator", "quotes", "history", "memory", "imports", "backgrounds", "bazi", "feedback", "settings"] {
+            launch(section: section)
+            let screen = app.descendants(matching: .any)["workspace.screen.\(section)"].firstMatch
+            XCTAssertTrue(screen.waitForExistence(timeout: 10))
+            var historyStep: Int?
+            let scrollCount = section == "feedback" ? 24 : section == "bazi" ? 6 : 2
+            for step in 1...scrollCount {
+                // 从详情内容内部滑动，iPad 不触碰侧边栏；保存中部与后续内容供实际字号复核。
+                screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                    .press(forDuration: 0.05, thenDragTo: screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
+                let history = app.staticTexts["feedback.history"].firstMatch
+                let reachedHistory = section == "feedback" && history.exists && history.isHittable
+                if step <= 2 || step.isMultiple(of: 4) || reachedHistory || section == "bazi" || (section == "feedback" && historyStep != nil) {
+                    let attachment = XCTAttachment(screenshot: screen.screenshot())
+                    attachment.name = "accessibility-scroll__\(section)__\(variant)__\(step)"
+                    attachment.lifetime = .keepAlways
+                    add(attachment)
+                }
+                if reachedHistory && historyStep == nil { historyStep = step }
+                if let historyStep, step >= historyStep + 4 { break }
+            }
+            if section == "feedback" { XCTAssertNotNil(historyStep, "滚动后应能到达训练历史") }
         }
     }
 
@@ -128,6 +191,15 @@ final class ShicaiAppleUITests: XCTestCase {
         #endif
     }
 
+    private func reveal(_ element: XCUIElement) -> Bool {
+        // List/LazyVStack 的离屏内容尚未进入辅助功能树，实际滚动后再验证入口。
+        for _ in 0..<18 {
+            if element.exists && element.isHittable { return true }
+            app.swipeUp()
+        }
+        return element.exists && element.isHittable
+    }
+
     private func launch(section: String, presentationFixture: Bool = false) {
         if app.state != .notRunning { app.terminate() }
         let layout = ProcessInfo.processInfo.environment["SHICAI_PIXEL_BASELINE_LAYOUT"] ?? "default"
@@ -144,13 +216,12 @@ final class ShicaiAppleUITests: XCTestCase {
         app.launchEnvironment["SHICAI_UI_TEST_VARIANT"] = variant
         app.launchArguments = [
             "-ApplePersistenceIgnoreState", "YES",
-            "-UIAnimationDragCoefficient", "100",
             "-apple.serviceURL", "https://native.example.com",
         ]
-        if variant == "dark" {
+        if variant.hasPrefix("dark") {
             app.launchArguments += ["-AppleInterfaceStyle", "Dark"]
         }
-        if variant == "high-contrast" {
+        if variant.hasSuffix("high-contrast") {
             app.launchArguments += ["-UIAccessibilityDarkerSystemColorsEnabled", "YES", "-AppleIncreaseContrast", "YES"]
         }
         if variant == "reduced-transparency" {
@@ -160,8 +231,14 @@ final class ShicaiAppleUITests: XCTestCase {
             app.launchArguments += ["-UIAccessibilityReduceMotionEnabled", "YES", "-AppleReduceMotion", "YES"]
         }
         if variant == "large-text" {
-            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXL"]
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         }
+        #if os(iOS)
+        if variant == "largest-text" {
+            // 使用 SDK 发布的最大字号原始值，避免猜测 UIKit 的内部 category 标签。
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", UIContentSizeCategory.accessibilityExtraExtraExtraLarge.rawValue]
+        }
+        #endif
         app.launch()
     }
 }

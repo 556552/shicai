@@ -76,7 +76,7 @@ struct ResultPresentationView: View {
                     Spacer()
                     if copied { Label("已复制", systemImage: "checkmark.circle.fill").foregroundStyle(AppleSemanticColor.success) }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                 .padding(.horizontal, 24).padding(.bottom, 12)
                 .background(AppleSemanticColor.surface)
             }
@@ -218,7 +218,7 @@ struct ResultPresentationView: View {
                 ForEach(indexedTexts(store.generationValues)) { item in
                     Divider()
                     HStack(alignment: .top) {
-                        Text((item.index + 1).formatted()).monospacedDigit().foregroundStyle(.secondary)
+                        Text((item.index + 1).formatted()).monospacedDigit().foregroundStyle(AppleSemanticColor.secondaryText)
                             .frame(width: 70, alignment: .trailing)
                         Divider()
                         Text(item.value).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
@@ -237,7 +237,7 @@ struct ResultPresentationView: View {
             LazyVStack(spacing: density == .compact ? 5 : 10) {
                 ForEach(indexedTexts(store.generationValues)) { item in
                     HStack(alignment: .firstTextBaseline, spacing: 14) {
-                        Text((item.index + 1).formatted()).monospacedDigit().foregroundStyle(.secondary)
+                        Text((item.index + 1).formatted()).monospacedDigit().foregroundStyle(AppleSemanticColor.secondaryText)
                             .frame(minWidth: 34, alignment: .trailing)
                         Text(item.value).font(contentFont).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -338,9 +338,9 @@ private struct PresentationResultCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: density == .compact ? 9 : 14) {
             HStack(alignment: .firstTextBaseline) {
-                Text((index + 1).formatted()).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                Text((index + 1).formatted()).font(.caption).monospacedDigit().foregroundStyle(AppleSemanticColor.secondaryText)
                 if let title = item?.title, !title.isEmpty, title != value {
-                    Text(title).font(.headline).lineLimit(2)
+                    Text(title).font(.headline).accessibleLineLimit(2)
                 }
                 Spacer()
                 if let type = item?.type, type != "text" {
@@ -378,7 +378,7 @@ private struct PresentationResultCard: View {
             }
             if let tags = item?.tags, !tags.isEmpty {
                 Text(tags.prefix(5).map { "#\($0)" }.joined(separator: "  "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText).accessibleLineLimit(1)
             }
         }
         .padding(density == .compact ? 14 : 20)

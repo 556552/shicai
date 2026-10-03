@@ -11,7 +11,7 @@ export const variants = `${process.env.APPLE_UI_TEST_VARIANTS ?? 'standard,dark'
   .filter((value, index, values) => value && values.indexOf(value) === index)
 
 for (const variant of variants) {
-  if (!['standard', 'dark', 'high-contrast', 'reduced-transparency', 'reduced-motion', 'large-text'].includes(variant)) {
+  if (!['standard', 'dark', 'dark-high-contrast', 'high-contrast', 'reduced-transparency', 'reduced-motion', 'large-text', 'largest-text'].includes(variant)) {
     throw new Error(`不支持的 Apple UI 变体：${variant}`)
   }
 }
@@ -36,17 +36,24 @@ export function runXcodeTest({ scheme, destination, label, deviceKey, layout = '
   ]
   if (onlyTesting) argumentsList.push(`-only-testing:${onlyTesting}`)
   argumentsList.push('test')
+  const testEnvironment = {
+    ...process.env,
+    SHICAI_PIXEL_BASELINE_DEVICE: slug(deviceKey),
+    SHICAI_PIXEL_BASELINE_LAYOUT: slug(layout),
+    SHICAI_PIXEL_BASELINE_VARIANT: variant,
+    SHICAI_REQUIRE_PIXEL_BASELINES: process.env.APPLE_REQUIRE_PIXEL_BASELINES === '1' || process.env.SHICAI_REQUIRE_PIXEL_BASELINES === '1' ? '1' : '0',
+    SHICAI_RECORD_PIXEL_BASELINES: process.env.APPLE_RECORD_PIXEL_BASELINES === '1' || process.env.SHICAI_RECORD_PIXEL_BASELINES === '1' ? '1' : '0',
+  }
   console.log(`运行 Apple 原生测试：${label}`)
   execFileSync('xcodebuild', argumentsList, {
     cwd: appleRoot,
     stdio: 'inherit',
     env: {
-      ...process.env,
-      SHICAI_PIXEL_BASELINE_DEVICE: slug(deviceKey),
-      SHICAI_PIXEL_BASELINE_LAYOUT: slug(layout),
-      SHICAI_PIXEL_BASELINE_VARIANT: variant,
-      SHICAI_REQUIRE_PIXEL_BASELINES: process.env.APPLE_REQUIRE_PIXEL_BASELINES === '1' ? '1' : '0',
-      SHICAI_RECORD_PIXEL_BASELINES: process.env.APPLE_RECORD_PIXEL_BASELINES === '1' ? '1' : '0',
+      ...testEnvironment,
+      // xcodebuild 仅将 TEST_RUNNER_ 前缀变量传入 runner，测试进程读取时前缀会被移除。
+      ...Object.fromEntries(Object.entries(testEnvironment)
+        .filter(([name]) => name.startsWith('SHICAI_'))
+        .map(([name, value]) => [`TEST_RUNNER_${name}`, value])),
     },
   })
 }

@@ -60,7 +60,7 @@ struct QuoteGroupManagementSheet: View {
                     .disabled(operationInFlight)
                     Text("纯文本仅包含正文；JSON 还会保留标签、状态、权重和置顶等设置。")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppleSemanticColor.secondaryText)
                     Button("移到回收站", systemImage: "trash", role: .destructive) { confirmingDelete = true }
                         .disabled(operationInFlight || store.snapshot.quoteGroups.count <= 1)
                 }

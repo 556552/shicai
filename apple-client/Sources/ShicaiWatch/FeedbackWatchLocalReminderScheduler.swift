@@ -38,7 +38,8 @@ actor FeedbackWatchLocalReminderScheduler {
             status = await center.notificationSettings().authorizationStatus
         }
         guard await isCurrent(generation) else { return }
-        guard [.authorized, .provisional, .ephemeral].contains(status) else { return }
+        // App Clip 的临时授权不适用于 watchOS，保留正式与静默通知授权。
+        guard [.authorized, .provisional].contains(status) else { return }
         let phoneLease = projection.phoneReminderLeaseUntil.flatMap(Self.date)
         let fallbackDate = phoneLease.map { max(dueAt, $0) } ?? dueAt
         let target = quietAdjustedDate(

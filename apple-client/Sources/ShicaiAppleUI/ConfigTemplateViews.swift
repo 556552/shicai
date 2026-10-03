@@ -29,9 +29,9 @@ struct ConfigTemplateCenterSheet: View {
                         Image(systemName: typeSymbol(selectedType)).font(.largeTitle).foregroundStyle(.secondary)
                         Text("还没有\(typeTitle(selectedType))模板").font(.headline)
                         Text("保存当前配置后，可在其他素材库或设备会话中快速复用。")
-                            .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            .foregroundStyle(AppleSemanticColor.secondaryText).multilineTextAlignment(.center)
                         Button("保存当前配置", systemImage: "plus") { showingSave = true }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(ApplePrimaryButtonStyle())
                     }
                     .padding()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -119,15 +119,15 @@ private struct ConfigTemplateRow: View {
                     }
                 }
                 if !template.description.isEmpty {
-                    Text(template.description).foregroundStyle(.secondary).lineLimit(2)
+                    Text(template.description).foregroundStyle(AppleSemanticColor.secondaryText).accessibleLineLimit(2)
                 }
-                Text(templateSummary(template)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(templateSummary(template)).font(.caption).foregroundStyle(AppleSemanticColor.secondaryText).accessibleLineLimit(2)
                 if !template.updatedAt.isEmpty {
-                    Text("更新于 \(template.updatedAt)").font(.caption2).foregroundStyle(.tertiary)
+                    Text("更新于 \(template.updatedAt)").font(.caption2).foregroundStyle(AppleSemanticColor.secondaryText)
                 }
             }
             Spacer(minLength: 12)
-            Button("应用", action: apply).buttonStyle(.borderedProminent)
+            Button("应用", action: apply).buttonStyle(ApplePrimaryButtonStyle())
             Menu("更多", systemImage: "ellipsis.circle") {
                 Button("创建副本", systemImage: "plus.square.on.square", action: copy)
                 Button("删除模板", systemImage: "trash", role: .destructive, action: delete)
@@ -197,7 +197,7 @@ private struct SaveConfigTemplateSheet: View {
                     }
                     Section {
                         Text("应用后，下一次从原生文件选择器导入文本、Markdown 或 PDF 时会使用这些规则。")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                     }
                 }
             }

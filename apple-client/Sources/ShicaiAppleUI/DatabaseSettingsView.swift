@@ -35,14 +35,14 @@ struct DatabaseSettingsView: View {
                     Text(driver == "sqlite"
                          ? "SQLite 零配置、单文件，适合本机默认使用。"
                          : "MySQL 适合服务器部署、多设备和多连接访问。")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                 }
                 if driver == "sqlite" {
                     Section("SQLite") {
                         TextField("数据文件路径", text: $sqlitePath)
                             .autocorrectionDisabled()
                         Text("相对路径由当前数据服务解析；macOS 内置服务默认位于应用支持目录。")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                     }
                 } else {
                     Section("MySQL") {
@@ -66,7 +66,7 @@ struct DatabaseSettingsView: View {
                         Button("保存并初始化", systemImage: "cylinder.split.1x2") {
                             confirmingInitialization = true
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(ApplePrimaryButtonStyle())
                     }
                     .disabled(!canSubmit || store.isBusy)
                     if let result = store.databaseConnectionResult {
@@ -78,7 +78,7 @@ struct DatabaseSettingsView: View {
                 Section("安全与切换说明") {
                     Label("密码只会发送给当前已验证的数据服务，Apple 客户端不会保存数据库密码。", systemImage: "lock.shield")
                     Text("切换连接不会删除原数据库，但应用将立即改用新数据源。建议切换前导出 ZIP 备份。")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppleSemanticColor.secondaryText)
                 }
             }
             .formStyle(.grouped)

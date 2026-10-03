@@ -113,7 +113,7 @@ private struct MergeGroupsSheet: View {
                         )) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(group.name)
-                                Text("\(group.itemCount) 条素材").font(.caption).foregroundStyle(.secondary)
+                                Text("\(group.itemCount) 条素材").font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                             }
                         }
                     }
@@ -198,7 +198,7 @@ private struct GroupDisplayConfigSheet: View {
                 }
                 Section {
                     Text("配置会保存在素材库上，并随备份、复制和配置模板传递。")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                 }
             }
             .formStyle(.grouped)
@@ -366,11 +366,11 @@ struct MaterialVersionsSheet: View {
                                 Label(actionTitle(version.action), systemImage: "clock.arrow.circlepath")
                                     .font(.headline)
                                 Spacer()
-                                Text(version.createdAt).font(.caption).foregroundStyle(.secondary)
+                                Text(version.createdAt).font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                             }
-                            Text(version.preview).lineLimit(3).foregroundStyle(.secondary)
+                            Text(version.preview).accessibleLineLimit(3).foregroundStyle(AppleSemanticColor.secondaryText)
                             HStack {
-                                Text(version.actorLabel).font(.caption).foregroundStyle(.secondary)
+                                Text(version.actorLabel).font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                                 Spacer()
                                 if version.canRestore {
                                     Button("恢复此版本") { pendingRestore = version }

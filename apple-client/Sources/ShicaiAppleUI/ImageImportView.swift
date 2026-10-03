@@ -41,7 +41,7 @@ struct ImageImportReviewSheet: View {
                                         }
                                     }
                                     .frame(width: 128, height: 92)
-                                    Text(image.fileName).font(.caption).lineLimit(1).frame(width: 128, alignment: .leading)
+                                    Text(image.fileName).font(.caption).accessibleLineLimit(1).frame(width: 128, alignment: .leading)
                                 }
                             }
                         }
@@ -49,7 +49,7 @@ struct ImageImportReviewSheet: View {
                     }
                     if images.count > 40 {
                         Text("已显示前 40 张，导入时会处理全部 \(images.count) 张。")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                     }
                 }
                 if !validationMessage.isEmpty {
@@ -59,7 +59,7 @@ struct ImageImportReviewSheet: View {
                 }
                 Section {
                     Text("图片先分项暂存，再交给后台队列原子写入素材库；失败项可在导入任务中单独重试。")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
                 }
             }
             .formStyle(.grouped)
@@ -106,10 +106,10 @@ struct ImportStagedAssetPreview: View {
                                 Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary).frame(minHeight: 140)
                             }
                             HStack {
-                                Text(asset.fileName).lineLimit(1)
+                                Text(asset.fileName).accessibleLineLimit(1)
                                 Spacer()
                                 Text(ByteCountFormatter.string(fromByteCount: Int64(asset.fileSize), countStyle: .file))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(AppleSemanticColor.secondaryText)
                             }
                             .font(.caption)
                         }
