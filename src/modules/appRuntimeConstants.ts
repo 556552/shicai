@@ -30,6 +30,7 @@ export const SMART_SEPARATOR_PREVIEW_DEBOUNCE_MS = 250
 export const FIND_IN_PAGE_DEBOUNCE_MS = 200
 // 导入预览搜索需要扫描所有标题、正文与来源，输入停顿后再提交筛选。
 export const DOCUMENT_PREVIEW_SEARCH_DEBOUNCE_MS = 180
+export const PDF_DISPLAY_PREVIEW_DEBOUNCE_MS = 180
 // 反馈状态 JSON.stringify + localStorage.setItem 是同步写；连续记录时用节流合并落盘，
 // 崩溃丢失窗口恒定。不要改成防抖，否则连点会被无限推迟。
 export const FEEDBACK_PERSIST_THROTTLE_MS = 200

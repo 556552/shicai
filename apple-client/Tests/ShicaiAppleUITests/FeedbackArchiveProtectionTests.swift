@@ -7,7 +7,7 @@ final class FeedbackArchiveProtectionTests: XCTestCase {
         let encrypted = #"{"ciphertext":"FODFy2pJFtX3WgN+YwJBPRj4/UWx95GdYIB55tQbpI1DFeIZjmYXjz7QFw94QZzj8sA3Zi9pux8w","format":"shicai-feedback-encrypted-v1","iterations":210000,"iv":"EBESExQVFhcYGRob","kdf":"PBKDF2-SHA-256","salt":"AAECAwQFBgcICQoLDA0ODw=="}"#
         let archive = try FeedbackArchiveProtection.decode(Data(encrypted.utf8), password: "🔐🔐")
 
-        XCTAssertEqual(archive.objectValue?["version"]?.numberValue, 1)
+        XCTAssertEqual(archive.objectValue?["version"]?.intValue, 1)
         XCTAssertEqual(archive.objectValue?["events"]?.arrayValue, [])
     }
 
@@ -19,6 +19,6 @@ final class FeedbackArchiveProtectionTests: XCTestCase {
         ])
 
         let encrypted = try FeedbackArchiveProtection.encode(archive, password: "🔐🔐")
-        XCTAssertEqual(try FeedbackArchiveProtection.decode(encrypted, password: "🔐🔐")["version"]?.numberValue, 1)
+        XCTAssertEqual(try FeedbackArchiveProtection.decode(encrypted, password: "🔐🔐")["version"]?.intValue, 1)
     }
 }

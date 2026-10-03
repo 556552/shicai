@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import XCTest
 @testable import ShicaiAppleUI
 
@@ -31,6 +32,106 @@ final class GenerationPresentationMediaTests: XCTestCase {
         let fifthAgain = try await media.data(for: lastAssets[4])
         XCTAssertEqual(fifthAgain, fifth)
         XCTAssertEqual(imageRequests.count, 1)
+    }
+
+    func testPresentationImagesPreferOriginalAndFallBackToThumbnail() async throws {
+        var imageRequests: [String] = []
+        let png = try imageData(width: 32, height: 16)
+        let media = GenerationPresentationMedia(
+            loadAssets: { _ in [] },
+            loadResource: { path in
+                imageRequests.append(path)
+                if path == "/image/1/1.png" { return png }
+                throw BackendClientError.invalidResponse
+            }
+        )
+
+        let source = asset(itemID: 1, index: 1)
+        let original = try await media.image(for: source, pixelSize: CGSize(width: 32, height: 16))
+        XCTAssertEqual(original.width, 32)
+        XCTAssertEqual(original.height, 16)
+        XCTAssertEqual(imageRequests, ["/image/1/1.png"])
+
+        let fallbackMedia = GenerationPresentationMedia(
+            loadAssets: { _ in [] },
+            loadResource: { path in
+                imageRequests.append(path)
+                if path == "/thumb/1/1.png" { return png }
+                throw BackendClientError.invalidResponse
+            }
+        )
+        let fallback = try await fallbackMedia.image(for: source, pixelSize: CGSize(width: 32, height: 16))
+        XCTAssertEqual(fallback.width, 32)
+        XCTAssertEqual(imageRequests, ["/image/1/1.png", "/image/1/1.png", "/thumb/1/1.png"])
+    }
+
+    func testUndecodableOriginalFallsBackToValidThumbnail() async throws {
+        var requests: [String] = []
+        let png = try imageData(width: 24, height: 12)
+        let media = GenerationPresentationMedia(loadAssets: { _ in [] }, loadResource: { path in
+            requests.append(path)
+            return path.hasPrefix("/image/") ? Data("not an image".utf8) : png
+        })
+        let image = try await media.image(for: asset(itemID: 1, index: 1), pixelSize: CGSize(width: 24, height: 12))
+        XCTAssertEqual(image.width, 24)
+        XCTAssertEqual(image.height, 12)
+        XCTAssertEqual(requests, ["/image/1/1.png", "/thumb/1/1.png"])
+    }
+
+    func testPreparedImageHonorsDisplayPixelsAndDecodedBudget() async throws {
+        let png = try imageData(width: 400, height: 200)
+        let media = GenerationPresentationMedia(loadAssets: { _ in [] }, loadResource: { _ in png })
+        let image = try await media.image(for: asset(itemID: 1, index: 1), pixelSize: CGSize(width: 80, height: 40))
+        XCTAssertEqual(image.width, 80)
+        XCTAssertEqual(image.height, 40)
+        let bounded = GenerationPresentationMedia(maximumDecodedImagePixels: 2_000, maximumDecodedImageDimension: 48, loadAssets: { _ in [] }, loadResource: { _ in png })
+        let boundedImage = try await bounded.image(for: asset(itemID: 1, index: 1), pixelSize: CGSize(width: 800, height: 400))
+        XCTAssertLessThanOrEqual(boundedImage.width * boundedImage.height, 2_000)
+        XCTAssertLessThanOrEqual(max(boundedImage.width, boundedImage.height), 48)
+    }
+
+    func testImageInvalidationRejectsPreparedLateResponse() async throws {
+        let started = expectation(description: "图片准备已开始")
+        let png = try imageData(width: 24, height: 12)
+        let media = GenerationPresentationMedia(
+            prepareImage: { data, size, sourcePixels, pixels, dimension in
+                started.fulfill()
+                try await Task.sleep(nanoseconds: 80_000_000)
+                return try await GenerationPresentationMedia.downsampleImage(data, pixelSize: size, maximumSourcePixels: sourcePixels, maximumPixels: pixels, maximumDimension: dimension)
+            },
+            loadAssets: { _ in [] }, loadResource: { _ in png }
+        )
+        let pending = Task { try await media.image(for: asset(itemID: 1, index: 1), pixelSize: CGSize(width: 24, height: 12)) }
+        await fulfillment(of: [started], timeout: 1)
+        media.invalidate()
+        do {
+            _ = try await pending.value
+            XCTFail("图片准备期间结果变化不能返回旧图")
+        } catch is CancellationError { }
+    }
+
+    func testSourcePixelBudgetFallsBackBeforeDecodingOversizedOriginal() async throws {
+        let original = try imageData(width: 400, height: 200)
+        let thumbnail = try imageData(width: 40, height: 20)
+        let media = GenerationPresentationMedia(maximumSourceImagePixels: 10_000, loadAssets: { _ in [] }, loadResource: { path in
+            path.hasPrefix("/image/") ? original : thumbnail
+        })
+        let image = try await media.image(for: asset(itemID: 1, index: 1), pixelSize: CGSize(width: 80, height: 40))
+        XCTAssertEqual(image.width, 40)
+        XCTAssertEqual(image.height, 20)
+    }
+
+    func testCancelledResourceDoesNotRequestThumbnail() async throws {
+        var requests: [String] = []
+        let media = GenerationPresentationMedia(loadAssets: { _ in [] }, loadResource: { path in
+            requests.append(path)
+            throw URLError(.cancelled)
+        })
+        do {
+            _ = try await media.image(for: asset(itemID: 1, index: 1), pixelSize: CGSize(width: 24, height: 12))
+            XCTFail("已取消的原图请求不能继续缩略图请求")
+        } catch is CancellationError { }
+        XCTAssertEqual(requests, ["/image/1/1.png"])
     }
 
     func testCacheLimitsEvictOlderEntriesWithoutHidingTheirContent() async throws {
@@ -190,6 +291,18 @@ final class GenerationPresentationMediaTests: XCTestCase {
         XCTAssertEqual(reloaded, Data([2]))
         XCTAssertEqual(cached, reloaded)
         XCTAssertEqual(imageRequests, 2)
+    }
+
+    private func imageData(width: Int, height: Int) throws -> Data {
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let image = try XCTUnwrap(context.makeImage())
+        let data = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+        return data as Data
     }
 
     private func item(_ id: Int) -> MaterialItem {

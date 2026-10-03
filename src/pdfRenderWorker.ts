@@ -1,5 +1,5 @@
 import { ensurePdfRuntimeCompatibility } from './pdfRuntimeCompat'
-import type { PdfRenderWorkerPage, PdfRenderWorkerRequest, PdfRenderWorkerResponse } from './pdfRenderProtocol'
+import { constrainedPdfRenderSize, type PdfRenderWorkerPage, type PdfRenderWorkerRequest, type PdfRenderWorkerResponse } from './pdfRenderProtocol'
 
 type PdfDocument = Awaited<ReturnType<typeof loadPdfDocument>>
 
@@ -59,9 +59,15 @@ async function handleRequest(request: PdfRenderWorkerRequest) {
       workerScope.postMessage({ pageNumber, requestId: request.requestId, type: 'progress' })
       const page = await document.proxy.getPage(pageNumber)
       try {
-        const viewport = page.getViewport({ scale: request.scale })
-        const width = Math.max(1, Math.ceil(viewport.width))
-        const height = Math.max(1, Math.ceil(viewport.height))
+        const requestedViewport = page.getViewport({ scale: request.scale })
+        const constrained = constrainedPdfRenderSize(requestedViewport.width, requestedViewport.height)
+        // Recreate the viewport at the constrained scale so PDF.js also renders
+        // into the bounded canvas instead of merely clipping an oversized one.
+        const viewport = constrained.scaleFactor < 1
+          ? page.getViewport({ scale: request.scale * constrained.scaleFactor })
+          : requestedViewport
+        const width = constrained.width
+        const height = constrained.height
         const canvas = new OffscreenCanvas(width, height)
         const context = canvas.getContext('2d')
         if (!context) throw new Error('无法创建 PDF 离屏画布')
@@ -84,6 +90,7 @@ async function handleRequest(request: PdfRenderWorkerRequest) {
           blob: await canvasBlob(canvas, request.mimeType, request.quality),
           height,
           pageNumber,
+          scale: request.scale * constrained.scaleFactor,
           width,
         })
       } finally {

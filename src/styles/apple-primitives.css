@@ -530,15 +530,14 @@ kbd,
   top: var(--apple-space-1);
   left: 0;
   z-index: 0;
-  width: 1px;
+  width: var(--segment-thumb-width, 0px);
   height: calc(100% - (var(--apple-space-1) * 2));
   border-radius: var(--apple-radius-control);
   background: var(--apple-segment-thumb);
   box-shadow: var(--apple-segment-thumb-shadow);
   opacity: 0;
   pointer-events: none;
-  transform: translateX(var(--segment-thumb-x, 0px)) scaleX(var(--segment-thumb-width, 0));
-  transform-origin: left center;
+  transform: translateX(var(--segment-thumb-x, 0px));
 }
 
 .native-segmented.has-thumb .native-segmented-thumb {
@@ -841,7 +840,8 @@ kbd,
 .native-dialog-header,
 .native-sheet-header,
 .native-dialog-footer,
-.native-sheet-footer {
+.native-sheet-footer,
+.material-editor-footer {
   min-width: 0;
   flex: 0 0 auto;
   display: flex;
@@ -858,7 +858,8 @@ kbd,
 }
 
 .native-dialog-footer,
-.native-sheet-footer {
+.native-sheet-footer,
+.material-editor-footer {
   flex-wrap: wrap;
   border-top: 1px solid var(--apple-separator);
 }

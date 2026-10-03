@@ -253,6 +253,91 @@ async function expectImageHasVisibleInk(imageLocator: Locator) {
   expect(inkRatio).toBeGreaterThan(0.0005)
 }
 
+async function openPdfImport(page: Page, files: Array<{ name: string; buffer: Buffer }>) {
+  await mockApp(page)
+  await page.addInitScript(() => window.localStorage.setItem('random-token-studio-workspace-module', 'materials'))
+  await page.goto('/')
+  await page.locator('[data-import-tasks-trigger]').click()
+  await page.locator('.import-tasks-sheet').getByRole('button', { name: /导入文档|新建导入/ }).click()
+  const dialog = page.getByRole('dialog', { name: /文档导入拆分/ })
+  const chooser = page.waitForEvent('filechooser')
+  await dialog.getByRole('button', { name: /选择文档/ }).first().click()
+  await (await chooser).setFiles(files.map((file) => ({ ...file, mimeType: 'application/pdf' })))
+  await expect(dialog.locator('.pdf-source-tab')).toHaveCount(files.length, { timeout: 20_000 })
+  await expect(dialog.getByRole('button', { name: '渲染页码', exact: true })).toBeEnabled()
+  return dialog
+}
+
+async function expectRetinaPdfPreview(image: Locator) {
+  // 检查浏览器实际解码的像素与显示尺寸，防止仅设置高清状态却继续拉伸旧位图。
+  await expect.poll(() => image.evaluate((element) => {
+    const value = element as HTMLImageElement
+    return value.naturalWidth / Math.max(1, value.getBoundingClientRect().width)
+  })).toBeGreaterThan(1.8)
+  await expectImageHasVisibleInk(image)
+}
+
+async function installPdfRenderControls(page: Page) {
+  await page.addInitScript(() => {
+    const controls = {
+      failNextRender: false,
+      failNextCanvas: false,
+      failCanvasCalls: 0,
+      holdNextRender: false,
+      renderStarts: 0,
+      pending: [] as Array<() => void>,
+      release() { controls.pending.splice(0).forEach((send) => send()) },
+    }
+    Object.assign(window, { __pdfRenderTestControls: controls })
+    const BrowserWorker = window.Worker
+    class ControlledWorker extends BrowserWorker {
+      postMessage(message: unknown, options?: Transferable[] | StructuredSerializeOptions) {
+        const request = message as { type?: string; requestId?: number }
+        const send = () => super.postMessage(message, options ?? [])
+        if (request.type === 'render') controls.renderStarts += 1
+        if (request.type === 'render' && controls.holdNextRender) {
+          controls.holdNextRender = false
+          controls.pending.push(send)
+        } else if (request.type === 'render' && controls.failNextRender) {
+          controls.failNextRender = false
+          controls.failNextCanvas = true
+          controls.failCanvasCalls = 2
+          queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', {
+            data: { type: 'error', requestId: request.requestId, error: 'fixture preview render failed' },
+          })))
+        } else send()
+      }
+    }
+    window.Worker = ControlledWorker
+    const originalToBlob = HTMLCanvasElement.prototype.toBlob
+    HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
+      controls.renderStarts += 1
+      if (controls.failNextRender) {
+        controls.failNextRender = false
+        controls.failNextCanvas = true
+        controls.failCanvasCalls = 2
+      }
+      if (controls.failNextCanvas) {
+        controls.failCanvasCalls -= 1
+        controls.failNextCanvas = controls.failCanvasCalls > 0
+        queueMicrotask(() => callback(null))
+      } else if (controls.holdNextRender) {
+        controls.holdNextRender = false
+        controls.pending.push(() => originalToBlob.call(this, callback, type, quality))
+      } else originalToBlob.call(this, callback, type, quality)
+    }
+  })
+}
+
+type PdfRenderTestControls = {
+  failNextRender: boolean
+  failNextCanvas: boolean
+  holdNextRender: boolean
+  renderStarts: number
+  pending: Array<() => void>
+  release: () => void
+}
+
 test('imports and queues a 391 MB PDF through range reads', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', '大文件回归在 Chromium 单次验证，避免重复传输大型 fixture')
   test.setTimeout(60_000)
@@ -296,6 +381,7 @@ for (const viewport of [
   { width: 320, height: 568 },
   { width: 412, height: 839 },
   { width: 667, height: 375 },
+  { width: 820, height: 1180 },
 ]) {
   test(`mobile PDF viewport ${viewport.width}x${viewport.height} keeps the canvas and tools reachable`, async ({ page }, testInfo) => {
     test.skip(!testInfo.project.use.isMobile, 'touch PDF workspace regression')
@@ -322,14 +408,32 @@ for (const viewport of [
     const layout = await fullscreen.evaluate((root) => {
       const crop = root.querySelector<HTMLElement>('.pdf-crop-stage')!
       const tools = root.querySelector<HTMLElement>('.pdf-slice-actions')!
+      const body = root.querySelector<HTMLElement>('.document-import-body')!
+      const workbench = root.querySelector<HTMLElement>('.document-pdf-workbench')!
+      const editor = root.querySelector<HTMLElement>('.pdf-dual-editor')!
       return {
         cropRatio: crop.getBoundingClientRect().height / root.getBoundingClientRect().height,
+        combinedCropRatio: Array.from(root.querySelectorAll<HTMLElement>('.pdf-crop-stage'))
+          .reduce((height, stage) => height + stage.getBoundingClientRect().height, 0) / root.getBoundingClientRect().height,
+        cropHeight: crop.getBoundingClientRect().height,
+        bodyHeight: body.getBoundingClientRect().height,
+        workbenchHeight: workbench.getBoundingClientRect().height,
+        editorHeight: editor.getBoundingClientRect().height,
+        gridRows: getComputedStyle(body).gridTemplateRows,
+        gridAreas: getComputedStyle(body).gridTemplateAreas,
         toolHeight: tools.clientHeight,
         tallestControl: Math.max(...Array.from(tools.querySelectorAll('button, input'), (control) => control.getBoundingClientRect().height)),
+        bodyRows: getComputedStyle(body).gridTemplateRows.trim().split(/\s+/).length,
       }
     })
-    expect(layout.cropRatio).toBeGreaterThan(0.4)
+    if (viewport.width === 820) {
+      // 平板竖屏将两份 PDF 纵向排列；两画布共享同一工作区轨道，不应要求各自占满一半屏幕。
+      expect(layout.combinedCropRatio, JSON.stringify(layout)).toBeGreaterThan(0.55)
+      expect(layout.workbenchHeight).toBeGreaterThanOrEqual(layout.bodyHeight - 1)
+      expect(layout.editorHeight).toBeGreaterThan(layout.bodyHeight * 0.8)
+    } else expect(layout.cropRatio, JSON.stringify(layout)).toBeGreaterThan(0.4)
     expect(layout.toolHeight).toBeGreaterThanOrEqual(layout.tallestControl)
+    expect(layout.bodyRows).toBe(1)
 
     const frame = fullscreen.locator('.pdf-source-pane.active .pdf-crop-frame')
     const initialWidth = (await frame.boundingBox())!.width
@@ -345,6 +449,139 @@ for (const viewport of [
     await expect(dialog.locator('.document-import-preview')).toBeVisible()
   })
 }
+
+test('PDF fit width preserves the selected page and crop while each source stays sharp and output keeps its configured scale', async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.use.isMobile, 'Retina display and output scale regression')
+  await page.setViewportSize({ width: 820, height: 1180 })
+  const dialog = await openPdfImport(page, [
+    { name: 'retina-a.pdf', buffer: tinyPdfBuffer('Retina A', 3) },
+    { name: 'retina-b.pdf', buffer: tinyPdfBuffer('Retina B') },
+  ])
+  await dialog.getByLabel('渲染倍率', { exact: true }).fill('0.8')
+  await dialog.getByLabel('结束页', { exact: true }).fill('3')
+  await dialog.getByRole('button', { name: '渲染页码', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '选择第 3 页', exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '选择第 3 页', exact: true }).click()
+  await dialog.getByRole('button', { name: '全屏编辑', exact: true }).click()
+
+  const firstPane = dialog.locator('.pdf-source-pane').filter({ hasText: 'retina-a.pdf' })
+  const frame = firstPane.locator('.pdf-crop-frame')
+  await frame.scrollIntoViewIfNeeded()
+  const box = await frame.boundingBox()
+  if (!box) throw new Error('PDF crop frame is not visible')
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height * 0.7, { steps: 4 })
+  await page.mouse.up()
+  const crop = frame.locator('.pdf-crop-rect')
+  await expect(crop).toBeVisible()
+  const originalCrop = await crop.getAttribute('style')
+  const originalThumbnail = await firstPane.getByRole('button', { name: '选择第 3 页', exact: true }).locator('img').getAttribute('src')
+
+  await dialog.getByRole('button', { name: '适宽', exact: true }).click()
+  await expectRetinaPdfPreview(frame.locator('img'))
+  await expect(firstPane.getByRole('button', { name: '选择第 3 页', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(crop).toHaveAttribute('style', originalCrop!)
+  await expect(firstPane.getByRole('button', { name: '选择第 3 页', exact: true }).locator('img')).toHaveAttribute('src', originalThumbnail!)
+
+  const secondPane = dialog.locator('.pdf-source-pane').filter({ hasText: 'retina-b.pdf' })
+  await dialog.locator('.pdf-source-tab').filter({ hasText: 'retina-b.pdf' }).getByRole('button').first().click()
+  await dialog.getByRole('button', { name: '适宽', exact: true }).click()
+  await expectRetinaPdfPreview(secondPane.locator('.pdf-crop-frame img'))
+  await dialog.getByRole('button', { name: '退出全屏', exact: true }).click()
+  await expect(dialog.getByLabel('渲染倍率', { exact: true })).toHaveValue('0.8')
+  await firstPane.getByRole('button', { name: '加入 retina-a.pdf 第 3 页到当前素材', exact: true }).click()
+  const outputImage = dialog.locator('.pdf-gallery-session-thumb img').first()
+  await expect.poll(() => outputImage.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBe(256)
+})
+
+test('PDF fit width requested during an output render upgrades after the busy operation completes', async ({ page, browserName }, testInfo) => {
+  test.skip(browserName !== 'chromium' || !testInfo.project.use.isMobile, 'controlled Worker regression')
+  await installPdfRenderControls(page)
+  await page.setViewportSize({ width: 820, height: 1180 })
+  const dialog = await openPdfImport(page, [{ name: 'busy-preview.pdf', buffer: tinyPdfBuffer('Busy preview') }])
+  await dialog.getByLabel('渲染倍率', { exact: true }).fill('0.8')
+  await page.evaluate(() => {
+    (window as unknown as { __pdfRenderTestControls: PdfRenderTestControls }).__pdfRenderTestControls.holdNextRender = true
+  })
+  await dialog.getByRole('button', { name: '渲染页码', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => (
+    window as unknown as { __pdfRenderTestControls: PdfRenderTestControls }
+  ).__pdfRenderTestControls.pending.length)).toBe(1)
+  await dialog.getByRole('button', { name: '适宽', exact: true }).click()
+  await page.evaluate(() => {
+    (window as unknown as { __pdfRenderTestControls: PdfRenderTestControls }).__pdfRenderTestControls.release()
+  })
+  await expect(dialog.getByRole('button', { name: '渲染页码', exact: true })).toBeEnabled()
+  await expectRetinaPdfPreview(dialog.locator('.pdf-crop-frame img'))
+  await expect(dialog.getByLabel('渲染倍率', { exact: true })).toHaveValue('0.8')
+})
+
+test('PDF fit width retries after a preview render failure', async ({ page, browserName }, testInfo) => {
+  test.skip(browserName !== 'chromium' || !testInfo.project.use.isMobile, 'controlled Worker recovery regression')
+  await installPdfRenderControls(page)
+  await page.setViewportSize({ width: 820, height: 1180 })
+  const dialog = await openPdfImport(page, [{ name: 'retry-preview.pdf', buffer: tinyPdfBuffer('Retry preview') }])
+  const image = dialog.locator('.pdf-crop-frame img')
+  const initialPixels = await image.evaluate(async (element) => {
+    const img = element as HTMLImageElement
+    await img.decode()
+    return img.naturalWidth
+  })
+  await page.evaluate(() => {
+    (window as unknown as { __pdfRenderTestControls: PdfRenderTestControls }).__pdfRenderTestControls.failNextRender = true
+  })
+  await dialog.getByRole('button', { name: '适宽', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => {
+    const controls = (window as unknown as { __pdfRenderTestControls: PdfRenderTestControls }).__pdfRenderTestControls
+    return !controls.failNextRender && !controls.failNextCanvas
+  })).toBe(true)
+  await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBe(initialPixels)
+  await dialog.getByRole('button', { name: '适宽', exact: true }).click()
+  await expectRetinaPdfPreview(image)
+})
+
+test('PDF fit width keeps one render in flight across repeated requests and completes the latest preview', async ({ page, browserName }, testInfo) => {
+  test.skip(browserName !== 'chromium' || !testInfo.project.use.isMobile, 'controlled render concurrency regression')
+  await installPdfRenderControls(page)
+  await page.setViewportSize({ width: 820, height: 1180 })
+  const dialog = await openPdfImport(page, [{ name: 'single-flight.pdf', buffer: tinyPdfBuffer('Single flight') }])
+  const image = dialog.locator('.pdf-crop-frame img')
+  const initialPixels = await image.evaluate(async (element) => {
+    const img = element as HTMLImageElement
+    await img.decode()
+    return img.naturalWidth
+  })
+  await page.evaluate(() => {
+    const controls = (window as unknown as { __pdfRenderTestControls: PdfRenderTestControls }).__pdfRenderTestControls
+    controls.renderStarts = 0
+    controls.holdNextRender = true
+  })
+  const fit = dialog.getByRole('button', { name: '适宽', exact: true })
+  await fit.click()
+  await expect.poll(() => page.evaluate(() => (
+    window as unknown as { __pdfRenderTestControls: PdfRenderTestControls }
+  ).__pdfRenderTestControls.pending.length)).toBe(1)
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await fit.click()
+    // 有意越过 180 ms 防抖窗口：重复点击必须跨越 effect 生命周期，才会暴露并发渲染。
+    await page.waitForTimeout(240)
+  }
+  const pending = await page.evaluate(() => {
+    const controls = (window as unknown as { __pdfRenderTestControls: PdfRenderTestControls }).__pdfRenderTestControls
+    return { pending: controls.pending.length, started: controls.renderStarts }
+  })
+  expect(pending).toEqual({ pending: 1, started: 1 })
+  expect(await image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBe(initialPixels)
+  await page.evaluate(() => {
+    (window as unknown as { __pdfRenderTestControls: PdfRenderTestControls }).__pdfRenderTestControls.release()
+  })
+  await expectRetinaPdfPreview(image)
+  // 旧请求在多次适宽后失效，释放它之后只补一次最新请求，不重放所有点击。
+  await expect.poll(() => page.evaluate(() => (
+    window as unknown as { __pdfRenderTestControls: PdfRenderTestControls }
+  ).__pdfRenderTestControls.renderStarts)).toBe(2)
+})
 
 test('can collect crops from two selected PDFs into one previewable multi-image material', async ({ page }) => {
   await mockApp(page)

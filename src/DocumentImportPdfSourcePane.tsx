@@ -1,6 +1,8 @@
-import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type CSSProperties, useMemo } from 'react'
+import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { ImagePlus } from 'lucide-react'
 import { NativeButton, NativeTooltip } from './ui/native'
+import { PDF_RENDER_MAX_DIMENSION } from './pdfRenderProtocol'
+import { PDF_DISPLAY_PREVIEW_DEBOUNCE_MS } from './modules/appRuntimeConstants'
 
 const MAX_VISIBLE_PAGE_THUMBNAILS = 80
 
@@ -11,6 +13,7 @@ export type PdfSourcePanePage = {
   file: File
   pageNumber: number
   previewUrl: string
+  renderScale?: number
   width: number
   height: number
 }
@@ -35,6 +38,9 @@ type DocumentImportPdfSourcePaneProps = {
   active: boolean
   cropOverlayStyleFor: (page: PdfSourcePanePage, rect: PdfSourcePaneCropRect | null) => CSSProperties | null
   loading: boolean
+  displayRevision: number
+  onLoadDisplayPreview: (page: PdfSourcePanePage, pixelWidth: number) => Promise<PdfSourcePanePage | null>
+  onReleaseDisplayPreview: (page: PdfSourcePanePage) => void
   onCropPointerDown: (event: ReactPointerEvent<HTMLDivElement>, page: PdfSourcePanePage) => void
   onCropPointerMove: (event: ReactPointerEvent<HTMLDivElement>, page: PdfSourcePanePage) => void
   onCropPointerUp: () => void
@@ -45,6 +51,84 @@ type DocumentImportPdfSourcePaneProps = {
   viewScale: number
 }
 
+// 高清副本只覆盖屏幕上的图片，不替换用于保存/裁剪的页数据；可见页退场时释放。
+function PdfDisplayImage({
+  page,
+  loading,
+  viewScale,
+  displayRevision,
+  onLoadDisplayPreview,
+  onReleaseDisplayPreview,
+}: Pick<DocumentImportPdfSourcePaneProps, 'loading' | 'viewScale' | 'displayRevision' | 'onLoadDisplayPreview' | 'onReleaseDisplayPreview'> & { page: PdfSourcePanePage }) {
+  const imageRef = useRef<HTMLImageElement>(null)
+  const previewRef = useRef<PdfSourcePanePage | null>(null)
+  const renderedWidthRef = useRef(page.width)
+  const pendingRef = useRef(false)
+  const scheduleRef = useRef<(() => void) | null>(null)
+  const callbacksRef = useRef({ load: onLoadDisplayPreview, release: onReleaseDisplayPreview })
+  const [previewUrl, setPreviewUrl] = useState(page.previewUrl)
+
+  useEffect(() => {
+    callbacksRef.current = { load: onLoadDisplayPreview, release: onReleaseDisplayPreview }
+  }, [onLoadDisplayPreview, onReleaseDisplayPreview])
+
+  useEffect(() => () => {
+    if (previewRef.current) callbacksRef.current.release(previewRef.current)
+  }, [])
+
+  useEffect(() => {
+    const image = imageRef.current
+    if (!image || loading) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const targetWidth = () => Math.min(PDF_RENDER_MAX_DIMENSION, Math.ceil(image.getBoundingClientRect().width * (window.devicePixelRatio || 1)))
+    const schedule = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => { void refresh() }, PDF_DISPLAY_PREVIEW_DEBOUNCE_MS)
+    }
+    scheduleRef.current = schedule
+    async function refresh() {
+      const width = targetWidth()
+      if (cancelled || pendingRef.current || width <= renderedWidthRef.current) return
+      pendingRef.current = true
+      try {
+        const preview = await callbacksRef.current.load(page, width)
+        if (!preview) return
+        if (cancelled) {
+          callbacksRef.current.release(preview)
+          return
+        }
+        const previous = previewRef.current
+        previewRef.current = preview
+        // 即使极端长页受到像素上限约束，也不为同一目标尺寸反复分配画布。
+        renderedWidthRef.current = width
+        setPreviewUrl(preview.previewUrl)
+        if (previous) callbacksRef.current.release(previous)
+        if (targetWidth() > width) schedule()
+      } catch {
+        // 保留原预览；再次点适宽或尺寸变化会重试，不提前标记为成功。
+      } finally {
+        pendingRef.current = false
+        // 适宽/忙碌状态变更只保留最新请求；旧任务完成后再调度，避免同页并行渲染和队列积压。
+        if (cancelled) scheduleRef.current?.()
+      }
+    }
+    const observer = new ResizeObserver(schedule)
+    observer.observe(image)
+    window.addEventListener('resize', schedule)
+    schedule()
+    return () => {
+      cancelled = true
+      if (scheduleRef.current === schedule) scheduleRef.current = null
+      clearTimeout(timer)
+      observer.disconnect()
+      window.removeEventListener('resize', schedule)
+    }
+  }, [page, loading, viewScale, displayRevision])
+
+  return <img ref={imageRef} src={previewUrl} alt={`${page.sourceFileName} 第 ${page.pageNumber} 页`} draggable={false} />
+}
+
 function currentPageForPdfSource(source: PdfSourcePaneSource) {
   return source.pages.find((page) => page.id === source.activePageId) ?? source.pages[0] ?? null
 }
@@ -53,6 +137,9 @@ export function DocumentImportPdfSourcePane({
   active,
   cropOverlayStyleFor,
   loading,
+  displayRevision,
+  onLoadDisplayPreview,
+  onReleaseDisplayPreview,
   onCropPointerDown,
   onCropPointerMove,
   onCropPointerUp,
@@ -137,7 +224,15 @@ export function DocumentImportPdfSourcePane({
               onPointerUp={onCropPointerUp}
               onPointerCancel={onCropPointerUp}
             >
-              <img src={sourcePage.previewUrl} alt={`${source.fileName} 第 ${sourcePage.pageNumber} 页`} draggable={false} />
+              <PdfDisplayImage
+                key={sourcePage.id}
+                page={sourcePage}
+                loading={loading}
+                viewScale={viewScale}
+                displayRevision={displayRevision}
+                onLoadDisplayPreview={onLoadDisplayPreview}
+                onReleaseDisplayPreview={onReleaseDisplayPreview}
+              />
               {cropOverlayStyleFor(sourcePage, source.cropRect) ? (
                 <span className="pdf-crop-rect" style={cropOverlayStyleFor(sourcePage, source.cropRect) ?? undefined} />
               ) : null}

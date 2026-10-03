@@ -291,6 +291,37 @@ final class BackendClientTests: XCTestCase {
         XCTAssertEqual(metrics.activeCount, 0)
     }
 
+    func testResourceDownloadBudgetRejectsDeclaredAndActualOversizeAndReleasesGate() async throws {
+        BackendURLProtocol.handler = { request in
+            switch request.url?.lastPathComponent {
+            case "declared":
+                return BackendStubResponse(status: 200, headers: ["Content-Length": "100"], data: Data([1]))
+            case "actual":
+                return BackendStubResponse(status: 200, headers: [:], data: Data([1, 2, 3, 4, 5]))
+            default:
+                return BackendStubResponse(status: 200, headers: [:], data: Data([1, 2, 3, 4]))
+            }
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BackendURLProtocol.self]
+        let client = BackendClient(
+            endpoint: BackendEndpoint(baseURL: URL(string: "https://native.example.com")!),
+            session: URLSession(configuration: configuration),
+            maximumConcurrentResourceRequests: 1,
+            maximumResourceBytes: 4
+        )
+        for path in ["/media/declared", "/media/actual"] {
+            do {
+                _ = try await client.resourceData(path: path)
+                XCTFail("声明大小和实际数据都必须遵守下载预算")
+            } catch BackendClientError.resourceTooLarge(let maximumBytes) {
+                XCTAssertEqual(maximumBytes, 4)
+            }
+        }
+        let data = try await client.resourceData(path: "/media/within-budget")
+        XCTAssertEqual(data, Data([1, 2, 3, 4]), "超限取消必须释放并发名额；等于预算的资源仍可读取")
+    }
+
     func testPermanentReadFailuresAreNotRetried() async throws {
         for status in [400, 403, 404, 409, 422] {
             let lock = NSLock()
@@ -835,7 +866,7 @@ final class WorkspaceStoreQuoteTests: XCTestCase {
             return .json(409, ["error": "语录已被其他设备修改", "requestId": "server-request"])
         }
         let store = makeQuoteStore(items: [Self.quote(id: 8, value: "原文", revision: 7)])
-        let quote = QuoteItem(Self.quote(id: 8, value: "原文", revision: 7))
+        let quote = QuoteItem(Self.jsonValue(Self.quote(id: 8, value: "原文", revision: 7)))
 
         let succeeded = await store.updateQuote(quote, value: "新文", enabled: true, pinned: false, weight: 2)
 
@@ -857,7 +888,7 @@ final class WorkspaceStoreQuoteTests: XCTestCase {
             return .json(200, ["data": ["quoteGroups": [] as [[String: Any]]]])
         }
         let store = makeQuoteStore(items: [Self.quote(id: 8, value: "待删除", revision: 7)])
-        let quote = QuoteItem(Self.quote(id: 8, value: "待删除", revision: 7))
+        let quote = QuoteItem(Self.jsonValue(Self.quote(id: 8, value: "待删除", revision: 7)))
 
         let succeeded = await store.deleteQuote(quote)
 
@@ -884,7 +915,7 @@ final class WorkspaceStoreQuoteTests: XCTestCase {
         }
         let store = makeQuoteStore(items: [Self.quote(id: 8, value: "原文", revision: 7)])
         store.selectedGroupID = 2
-        let quote = QuoteItem(Self.quote(id: 8, value: "原文", revision: 7))
+        let quote = QuoteItem(Self.jsonValue(Self.quote(id: 8, value: "原文", revision: 7)))
 
         let succeeded = await store.updateQuote(quote, value: "新文", enabled: true, pinned: false, weight: 1)
 
@@ -919,7 +950,7 @@ final class WorkspaceStoreQuoteTests: XCTestCase {
         }
         let source = Self.quote(id: 5, value: "点击语录", clickCount: 8)
         let store = makeQuoteStore(items: [source])
-        let quote = QuoteItem(source)
+        let quote = QuoteItem(Self.jsonValue(source))
         store.quoteSpotlight = quote
 
         await store.recordQuoteClick(quote)

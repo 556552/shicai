@@ -36,23 +36,42 @@ export function NativeSegmentedControl<T extends string>({
     return indexes
   }, [])
 
-  // 中文注释：滑块位置只在选中项或几何变化时更新。enabledIndexes 每轮渲染都是新数组，
-  // 放进依赖会导致 layout effect 反复 setState，登录后整页落入错误兜底。
+  const selectedIndex = options.findIndex((option) => option.value === value && !option.disabled)
+  const thumbIndex = selectedIndex >= 0 ? selectedIndex : enabledIndexes[0]
+  const optionCount = options.length
+  const optionKey = JSON.stringify(options.map((option) => option.value))
+
+  // 中文注释：宽度独立绘制，圆角和阴影不随横向缩放变形；容器、标签及字体变化后重新对齐。
+  // observer 只依赖选中位置与按钮键，避免调用方新建 options 数组时反复拆装监听。
   useLayoutEffect(() => {
     const root = rootRef.current
-    if (!root) return
-    const firstEnabled = options.findIndex((option) => !option.disabled)
-    const selected = buttonsRef.current.find((button, index) => button && options[index]?.value === value && !options[index]?.disabled)
-      ?? buttonsRef.current[firstEnabled]
-    if (!selected) return
-    const x = selected.offsetLeft
-    const width = selected.offsetWidth
-    setThumb((current) => (
-      current.ready && current.x === x && current.width === width
-        ? current
-        : { x, width, ready: true }
-    ))
-  }, [options, value])
+    const selected = thumbIndex === undefined ? null : buttonsRef.current[thumbIndex]
+    if (!root || !selected) {
+      setThumb((current) => current.ready ? { x: 0, width: 0, ready: false } : current)
+      return
+    }
+    function measure() {
+      if (!selected) return
+      const x = selected.offsetLeft
+      const width = selected.offsetWidth
+      setThumb((current) => (
+        current.ready && current.x === x && current.width === width
+          ? current
+          : { x, width, ready: width > 0 }
+      ))
+    }
+    measure()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    observer?.observe(root)
+    for (const button of buttonsRef.current.slice(0, optionCount)) {
+      if (button) observer?.observe(button)
+    }
+    if (!observer) window.addEventListener('resize', measure)
+    return () => {
+      observer?.disconnect()
+      if (!observer) window.removeEventListener('resize', measure)
+    }
+  }, [thumbIndex, optionCount, optionKey])
 
   function selectIndex(index: number | undefined) {
     if (index === undefined) return

@@ -53,6 +53,9 @@ struct ResultPresentationView: View {
     @State private var backgroundData: Data?
     @State private var animatesBackground = false
     @State private var copied = false
+    @ScaledMetric(relativeTo: .body) private var rawCompactFontSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .body) private var rawStandardFontSize: CGFloat = 18
+    @ScaledMetric(relativeTo: .body) private var rawPresentationFontSize: CGFloat = 24
 
     private var effectiveMode: String {
         guard mode == .auto else { return mode.rawValue }
@@ -291,9 +294,9 @@ struct ResultPresentationView: View {
 
     private var rawFontSize: CGFloat {
         switch density {
-        case .compact: return 14
-        case .presentation: return 24
-        default: return 18
+        case .compact: return rawCompactFontSize
+        case .presentation: return rawPresentationFontSize
+        default: return rawStandardFontSize
         }
     }
 
@@ -418,36 +421,39 @@ private struct PresentationResultCard: View {
 private struct PresentationResultImage: View {
     let asset: MaterialAsset
     let media: GenerationPresentationMedia
-    @State private var data: Data?
+    @Environment(\.displayScale) private var displayScale
+    @State private var image: CGImage?
     @State private var loadFailed = false
     @State private var retry = 0
 
     var body: some View {
-        ZStack {
-            Color.secondary.opacity(0.08)
-            if let data, let image = platformImage(data: data) {
-                image.resizable().scaledToFill()
-            } else if loadFailed {
-                Button { retry += 1 } label: { Label("重新加载图片", systemImage: "arrow.clockwise") }
-            } else {
-                ProgressView()
+        GeometryReader { proxy in
+            let pixelSize = CGSize(width: max(1, (proxy.size.width * displayScale).rounded(.up)), height: max(1, (proxy.size.height * displayScale).rounded(.up)))
+            ZStack {
+                Color.secondary.opacity(0.08)
+                if let image {
+                    Image(decorative: image, scale: displayScale).resizable().scaledToFill()
+                } else if loadFailed {
+                    Button { retry += 1 } label: { Label("重新加载图片", systemImage: "arrow.clockwise") }
+                } else {
+                    ProgressView()
+                }
             }
-        }
-        .clipped()
-        .accessibilityLabel(asset.fileName)
-        .task(id: "\(asset.id):\(retry)") {
-            data = nil
-            loadFailed = false
-            do {
-                let loaded = try await media.data(for: asset, reload: retry > 0)
-                try Task.checkCancellation()
-                data = loaded
-                loadFailed = platformImage(data: loaded) == nil
-            } catch {
-                if !Task.isCancelled, !(error is CancellationError) { loadFailed = true }
+            .clipped()
+            .accessibilityLabel(asset.fileName)
+            .task(id: "\(asset.id):\(retry):\(pixelSize.width):\(pixelSize.height)") {
+                image = nil
+                loadFailed = false
+                do {
+                    let loaded = try await media.image(for: asset, pixelSize: pixelSize, reload: retry > 0)
+                    try Task.checkCancellation()
+                    image = loaded
+                } catch {
+                    if !Task.isCancelled, !(error is CancellationError) { loadFailed = true }
+                }
             }
+            .onDisappear { image = nil }
         }
-        .onDisappear { data = nil }
     }
 }
 

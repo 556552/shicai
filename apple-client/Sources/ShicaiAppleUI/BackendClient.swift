@@ -17,6 +17,7 @@ public enum BackendClientError: LocalizedError {
     case unconfigured
     case invalidResponse
     case untrustedResourceURL
+    case resourceTooLarge(maximumBytes: Int)
     case rejected(status: Int, message: String, requestID: String)
 
     public var errorDescription: String? {
@@ -24,6 +25,7 @@ public enum BackendClientError: LocalizedError {
         case .unconfigured: return "尚未配置数据服务"
         case .invalidResponse: return "数据服务返回了无法识别的响应"
         case .untrustedResourceURL: return "资源地址不属于当前数据服务"
+        case .resourceTooLarge(let maximumBytes): return "资源超过下载预算（\(maximumBytes / 1_024 / 1_024) MiB）"
         case .rejected(_, let message, let requestID):
             return requestID.isEmpty ? message : "\(message)（请求 ID：\(requestID)）"
         }
@@ -78,17 +80,20 @@ public actor BackendClient {
     private var authenticationTask: (revision: UInt64, task: Task<Void, Error>)?
     private let session: URLSession
     private let resourceRequestGate: ResourceRequestGate
+    private let maximumResourceBytes: Int
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
     public init(
         endpoint: BackendEndpoint? = nil,
         session: URLSession = .shared,
-        maximumConcurrentResourceRequests: Int = 4
+        maximumConcurrentResourceRequests: Int = 4,
+        maximumResourceBytes: Int = 32 * 1_024 * 1_024
     ) {
         self.endpoint = endpoint
         self.session = session
         resourceRequestGate = ResourceRequestGate(limit: maximumConcurrentResourceRequests)
+        self.maximumResourceBytes = max(1, maximumResourceBytes)
     }
 
     public func configure(_ endpoint: BackendEndpoint) {
@@ -170,6 +175,8 @@ public actor BackendClient {
             let data = try await withAuthenticationRefresh { endpoint in
                 try await self.resourceData(path: path, endpoint: endpoint)
             }
+            try Task.checkCancellation()
+            guard configurationRevision == revision else { throw CancellationError() }
             await resourceRequestGate.release()
             return data
         } catch {
@@ -193,7 +200,18 @@ public actor BackendClient {
         if let token = endpoint.accessToken, !token.isEmpty {
             request.setValue(token, forHTTPHeaderField: "x-access-token")
         }
-        let (data, response) = try await session.data(for: request, delegate: SameOriginRedirectDelegate(endpoint.baseURL))
+        // 中文注释：按网络分块累计并及时取消超限资源，避免完整原图下载后才检查大小。
+        let delegate = BoundedResourceDataDelegate(endpoint.baseURL, maximumBytes: maximumResourceBytes)
+        let task = session.dataTask(with: request)
+        task.delegate = delegate
+        let (data, response) = try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                delegate.continuation = continuation
+                task.resume()
+            }
+        } onCancel: {
+            task.cancel()
+        }
         guard let http = response as? HTTPURLResponse else { throw BackendClientError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
             let decoded = try? decoder.decode(JSONValue.self, from: data)
@@ -415,7 +433,7 @@ private func sameOrigin(_ candidate: URL, _ expected: URL) -> Bool {
         && candidate.password == nil
 }
 
-private final class SameOriginRedirectDelegate: NSObject, URLSessionTaskDelegate {
+private class SameOriginRedirectDelegate: NSObject, URLSessionTaskDelegate {
     private let origin: URL
 
     init(_ origin: URL) {
@@ -430,5 +448,54 @@ private final class SameOriginRedirectDelegate: NSObject, URLSessionTaskDelegate
         completionHandler: @escaping (URLRequest?) -> Void
     ) {
         completionHandler(request.url.map { sameOrigin($0, origin) } == true ? request : nil)
+    }
+}
+
+private final class BoundedResourceDataDelegate: SameOriginRedirectDelegate, URLSessionDataDelegate {
+    var continuation: CheckedContinuation<(Data, URLResponse), Error>?
+    private let maximumBytes: Int
+    private var data = Data()
+    private var response: URLResponse?
+    private var budgetError: Error?
+
+    init(_ origin: URL, maximumBytes: Int) {
+        self.maximumBytes = maximumBytes
+        super.init(origin)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        self.response = response
+        if response.expectedContentLength > Int64(maximumBytes) {
+            budgetError = BackendClientError.resourceTooLarge(maximumBytes: maximumBytes)
+            completionHandler(.cancel)
+        } else {
+            completionHandler(.allow)
+        }
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
+        guard budgetError == nil else { return }
+        guard chunk.count <= maximumBytes - data.count else {
+            budgetError = BackendClientError.resourceTooLarge(maximumBytes: maximumBytes)
+            dataTask.cancel()
+            return
+        }
+        data.append(chunk)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        defer { continuation = nil }
+        if let error = budgetError ?? error {
+            continuation?.resume(throwing: error)
+        } else if let response {
+            continuation?.resume(returning: (data, response))
+        } else {
+            continuation?.resume(throwing: BackendClientError.invalidResponse)
+        }
     }
 }

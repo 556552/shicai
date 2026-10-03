@@ -8,6 +8,7 @@ export type PdfPageImage = {
   file: File
   pageNumber: number
   previewUrl: string
+  renderScale?: number
   width: number
   height: number
 }

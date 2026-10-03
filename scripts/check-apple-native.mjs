@@ -108,7 +108,7 @@ if (!presentationSource.includes('presentationBackground.ignoresSafeArea()') || 
 if (workspaceStoreSource.includes('prepareGenerationPresentation()') || workspaceStoreSource.includes('generationAssetData')) {
   throw new Error('Apple 演示不得截断预加载列表；详情和附件应由可见视图按需加载')
 }
-for (const required of ['media.assets(for: item)', 'media.data(for: asset, reload: retry > 0)', '.onDisappear { assets = [] }', '.onDisappear { data = nil }', 'presentationContent.id(store.generationPresentationRevision)']) {
+for (const required of ['media.assets(for: item)', 'media.image(for: asset, pixelSize: pixelSize, reload: retry > 0)', '.onDisappear { assets = [] }', '.onDisappear { image = nil }', 'presentationContent.id(store.generationPresentationRevision)']) {
   if (!presentationSource.includes(required)) throw new Error(`Apple 演示按需加载或失效清理缺少：${required}`)
 }
 for (const command of ['load_config_templates', 'save_config_template', 'copy_config_template', 'delete_config_template', 'apply_config_template']) {

@@ -37,8 +37,7 @@
 }
 
 .pdf-fullscreen-dialog .document-import-body {
-  grid-template-areas: "workbench";
-  grid-template-columns: minmax(0, 1fr);
+  grid-template: "workbench" minmax(0, 1fr) / minmax(0, 1fr);
   border-top: 0;
 }
 
@@ -817,8 +816,8 @@
 
 .pdf-fullscreen-dialog .pdf-source-tab .native-icon-action {
   width: 28px;
-  min-width: 28px;
-  min-height: 28px;
+  min-width: var(--apple-touch-height);
+  min-height: var(--apple-touch-height);
 }
 
 .pdf-fullscreen-dialog .pdf-range-row {
@@ -866,7 +865,7 @@
 }
 
 .pdf-fullscreen-dialog .pdf-range-row .pdf-zoom-presets .native-action-button.compact {
-  min-height: 28px;
+  min-height: var(--apple-touch-height);
   padding-inline: var(--apple-space-2);
   font-size: var(--apple-type-caption-2);
 }
@@ -1442,7 +1441,7 @@
 }
 
 @media (max-width: 1120px) {
-  .document-import-body {
+  .document-import-dialog:not(.pdf-fullscreen-dialog) .document-import-body {
     grid-template-areas:
       "preview"
       "workbench"

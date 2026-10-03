@@ -118,7 +118,9 @@ struct OpenCapabilitiesView: View {
         Section("Webhook 回调") {
             Toggle("启用命令成功回调", isOn: $webhookEnabled)
             TextField("https://example.com/webhook", text: $webhookURL)
+                #if os(iOS)
                 .textContentType(.URL)
+                #endif
                 .autocorrectionDisabled()
             SecureField(webhookSecretConfigured ? "已设置，输入新密钥可替换" : "签名密钥（可选）", text: $webhookSecret)
             TextField("* 或 add_items, save_generation_history", text: $webhookEvents)

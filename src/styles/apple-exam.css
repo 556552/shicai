@@ -40,7 +40,7 @@
 
 .exam-page .workspace-page-header-copy .eyebrow {
   color: var(--apple-text-tertiary);
-  font-size: var(--apple-type-micro);
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
   letter-spacing: 0;
 }
@@ -241,7 +241,7 @@
 
 .exam-index > header > small {
   color: var(--apple-text-tertiary);
-  font-size: var(--apple-type-micro);
+  font-size: var(--apple-type-caption-2);
   line-height: var(--apple-leading-compact);
 }
 
@@ -299,7 +299,7 @@
 
 .exam-strategy-row small {
   color: var(--apple-text-tertiary);
-  font-size: var(--apple-type-micro);
+  font-size: var(--apple-type-caption-2);
 }
 
 .exam-evidence-badge {
@@ -310,7 +310,7 @@
   border-radius: var(--apple-radius-pill);
   color: var(--semantic-status-info);
   background: var(--semantic-status-info-bg);
-  font-size: var(--apple-type-micro);
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
   white-space: nowrap;
 }
@@ -339,7 +339,7 @@
   color: var(--apple-selected);
   background: var(--apple-selection-soft);
   font-family: var(--apple-font);
-  font-size: var(--apple-type-micro);
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
   white-space: nowrap;
 }
@@ -496,7 +496,7 @@
   border-radius: var(--apple-radius-pill);
   color: var(--apple-text-tertiary);
   background: var(--apple-control);
-  font-size: var(--apple-type-micro);
+  font-size: var(--apple-type-caption-2);
 }
 
 .exam-evidence-rail {
@@ -513,7 +513,7 @@
 
 .exam-evidence-rail > header > span {
   color: var(--apple-text-tertiary);
-  font-size: var(--apple-type-micro);
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
   letter-spacing: 0;
   text-transform: uppercase;
@@ -532,7 +532,7 @@
 .exam-custom-source small,
 .exam-custom-source span {
   color: var(--apple-text-tertiary);
-  font-size: var(--apple-type-micro);
+  font-size: var(--apple-type-caption-2);
 }
 
 .exam-custom-source p {
@@ -578,7 +578,7 @@
 
 .exam-knowledge-field small {
   color: var(--apple-text-tertiary);
-  font-size: var(--apple-type-micro);
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-regular);
 }
 
@@ -625,7 +625,7 @@
 
 .exam-evidence-rail > header > small {
   color: var(--apple-text-tertiary);
-  font-size: var(--apple-type-micro);
+  font-size: var(--apple-type-caption-2);
   line-height: var(--apple-leading-compact);
 }
 
@@ -666,7 +666,7 @@
 .exam-evidence-card small,
 .exam-evidence-card p {
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-micro);
+  font-size: var(--apple-type-caption-2);
   line-height: var(--apple-leading-body);
 }
 
@@ -687,7 +687,7 @@
 
 .exam-evidence-card summary {
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-micro);
+  font-size: var(--apple-type-caption-2);
   cursor: pointer;
 }
 
@@ -702,8 +702,8 @@
   align-items: center;
   gap: var(--apple-space-1);
   width: fit-content;
-  color: var(--apple-accent);
-  font-size: var(--apple-type-micro);
+  color: var(--apple-link);
+  font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
   text-decoration: none;
 }
@@ -798,7 +798,7 @@
 
 .exam-map-copy small {
   color: var(--apple-text-tertiary);
-  font-size: var(--apple-type-micro);
+  font-size: var(--apple-type-caption-2);
 }
 
 .exam-map-count {

@@ -46,7 +46,11 @@ struct DatabaseSettingsView: View {
                     }
                 } else {
                     Section("MySQL") {
-                        TextField("主机", text: $host).textContentType(.URL).autocorrectionDisabled()
+                        TextField("主机", text: $host)
+                            #if os(iOS)
+                            .textContentType(.URL)
+                            #endif
+                            .autocorrectionDisabled()
                         TextField("端口", value: $port, format: .number).monospacedDigit()
                         TextField("用户", text: $user).textContentType(.username).autocorrectionDisabled()
                         SecureField("密码（留空保留服务端已存密码）", text: $password)

@@ -163,6 +163,7 @@ import { ImagePreviewViewer } from './resultView'
 import type { ImageViewerState, PreviewImage } from './resultTypes'
 import { trackProductEvent } from './modules/backendHooks'
 import { preparePdfRenderSource, releasePdfRenderSource, renderPdfPagesWithWorker } from './pdfRenderWorkerClient'
+import { constrainedPdfRenderSize } from './pdfRenderProtocol'
 
 type DocumentImportDialogProps = {
   disabled: boolean
@@ -309,6 +310,7 @@ export function DocumentImportDialog({
   const [previewSearch, setPreviewSearch] = useState('')
   const [previewFilter, setPreviewFilter] = useState<PreviewFilter>('all')
   const [renderScale, setRenderScale] = useState(PDF_RENDER_SCALE)
+  const [pdfDisplayRevision, setPdfDisplayRevision] = useState(0)
   const [imageOutputFormat, setImageOutputFormat] = useState<ImageOutputFormat>('image/webp')
   const [imageQuality, setImageQuality] = useState(0.9)
   const [skipBlankSlices, setSkipBlankSlices] = useState(true)
@@ -1560,6 +1562,29 @@ export function DocumentImportDialog({
 
   function updatePdfViewScale(nextScale: number) {
     setPdfViewScale(clampNumber(Number(nextScale.toFixed(2)), PDF_MIN_VIEW_SCALE, PDF_MAX_VIEW_SCALE))
+    // 再次点适宽也允许重试失败的显示预览，不改动当前页、裁剪坐标和输出倍率。
+    setPdfDisplayRevision((current) => current + 1)
+  }
+
+  async function loadPdfDisplayPreview(page: PdfPageImage, pixelWidth: number) {
+    if (pixelWidth <= page.width) return null
+    const jobId = documentJobRef.current
+    const scale = (page.renderScale ?? PDF_RENDER_SCALE) * pixelWidth / page.width
+    const pages = await renderPdfPageNumbers(
+      pdfDocumentsRef.current.get(page.sourceId),
+      page.sourceId,
+      page.sourceFileName,
+      [page.pageNumber],
+      () => isCurrentDocumentJob(jobId),
+      undefined,
+      scale,
+    )
+    if (!isCurrentDocumentJob(jobId)) {
+      revokePdfPages(pages)
+      return null
+    }
+    // 显示副本只由可见图片持有；原页面继续负责输出和裁剪，避免覆盖用户配置。
+    return pages[0] ?? null
   }
 
   function mergeSelectedImages() {
@@ -2449,6 +2474,9 @@ export function DocumentImportDialog({
         active={source.id === activePdfSource?.id}
         cropOverlayStyleFor={cropOverlayStyleFor}
         loading={loading}
+        displayRevision={pdfDisplayRevision}
+        onLoadDisplayPreview={loadPdfDisplayPreview}
+        onReleaseDisplayPreview={(page) => revokePdfPages([page])}
         onCropPointerDown={handleCropPointerDown}
         onCropPointerMove={handleCropPointerMove}
         onCropPointerUp={handleCropPointerUp}
@@ -3620,6 +3648,7 @@ export function DocumentImportDialog({
     pageNumbers: number[],
     shouldContinue: () => boolean = () => true,
     onProgress?: (pageNumber: number) => void,
+    renderScaleOverride = renderScale,
   ) {
     const pages: PdfPageImage[] = []
     try {
@@ -3628,7 +3657,7 @@ export function DocumentImportDialog({
           const renderedPages = await renderPdfPagesWithWorker({
             background: PDF_RENDER_BACKGROUND,
             pageNumbers,
-            scale: renderScale,
+            scale: renderScaleOverride,
             sourceId,
           }, onProgress)
           if (!shouldContinue()) return []
@@ -3639,6 +3668,7 @@ export function DocumentImportDialog({
             sourceId,
             name,
             rendered.pageNumber,
+            rendered.scale,
           ))
         } catch {
           // Worker 不支持特殊 PDF 时只对该来源降级，保留主线程兼容路径。
@@ -3650,7 +3680,7 @@ export function DocumentImportDialog({
       for (const pageNumber of pageNumbers) {
         if (!shouldContinue()) break
         onProgress?.(pageNumber)
-        const page = await renderPdfPageImage(fallbackPdf, sourceId, name, pageNumber)
+        const page = await renderPdfPageImage(fallbackPdf, sourceId, name, pageNumber, renderScaleOverride)
         pages.push(page)
         await yieldToBrowser()
       }
@@ -3671,20 +3701,30 @@ export function DocumentImportDialog({
     return pdf
   }
 
-  async function renderPdfPageImage(pdf: PdfDocumentLike, sourceId: string, name: string, pageNumber: number) {
+  async function renderPdfPageImage(
+    pdf: PdfDocumentLike,
+    sourceId: string,
+    name: string,
+    pageNumber: number,
+    renderScaleOverride = renderScale,
+  ) {
     const page = await pdf.getPage(pageNumber)
     try {
-      const viewport = page.getViewport({ scale: renderScale })
+      const requestedViewport = page.getViewport({ scale: renderScaleOverride })
+      const constrained = constrainedPdfRenderSize(requestedViewport.width, requestedViewport.height)
+      const viewport = constrained.scaleFactor < 1
+        ? page.getViewport({ scale: renderScaleOverride * constrained.scaleFactor })
+        : requestedViewport
       const canvas = document.createElement('canvas')
-      canvas.width = Math.ceil(viewport.width)
-      canvas.height = Math.ceil(viewport.height)
+      canvas.width = constrained.width
+      canvas.height = constrained.height
       const context = canvas.getContext('2d')
       if (!context) throw new Error('无法创建 PDF 渲染画布')
       context.fillStyle = PDF_RENDER_BACKGROUND
       context.fillRect(0, 0, canvas.width, canvas.height)
       await page.render({ background: PDF_RENDER_BACKGROUND, canvas, canvasContext: context, viewport }).promise
       const blob = await canvasToImageBlob(canvas, 'image/webp', 0.9)
-      return pdfPageImageFromBlob(blob, canvas.width, canvas.height, sourceId, name, pageNumber)
+      return pdfPageImageFromBlob(blob, canvas.width, canvas.height, sourceId, name, pageNumber, renderScaleOverride * constrained.scaleFactor)
     } finally {
       page.cleanup?.()
     }
@@ -3697,6 +3737,7 @@ export function DocumentImportDialog({
     sourceId: string,
     name: string,
     pageNumber: number,
+    actualRenderScale: number,
   ): PdfPageImage {
     const file = new File([blob], withImageExtension(`${safeBaseName(name)}-p${padNumber(pageNumber)}`, blob.type), {
       type: blob.type,
@@ -3708,6 +3749,7 @@ export function DocumentImportDialog({
       file,
       pageNumber,
       previewUrl: trackPageUrl(URL.createObjectURL(file)),
+      renderScale: actualRenderScale,
       width,
       height,
     }

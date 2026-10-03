@@ -389,6 +389,90 @@ async function openApp(page: Page, data = appData()) {
 }
 
 test.describe('native visual acceptance', () => {
+  test('segmented selection preserves its real width and corners while switching and resizing', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openApp(page)
+    await page.getByLabel('打开设置').click()
+    const group = page.getByRole('radiogroup', { name: '设置层级', exact: true })
+    const thumb = group.locator('.native-segmented-thumb')
+
+    async function expectThumbAligned() {
+      await expect.poll(() => group.evaluate((root) => {
+        const selected = root.querySelector<HTMLElement>('[aria-checked="true"]')!
+        const thumb = root.querySelector<HTMLElement>('.native-segmented-thumb')!
+        const selectedBox = selected.getBoundingClientRect()
+        const thumbBox = thumb.getBoundingClientRect()
+        return Math.max(Math.abs(selectedBox.left - thumbBox.left), Math.abs(selectedBox.width - thumbBox.width))
+      })).toBeLessThanOrEqual(1)
+      const appearance = await thumb.evaluate((element) => {
+        const style = getComputedStyle(element)
+        const matrix = new DOMMatrixReadOnly(style.transform)
+        return {
+          horizontalScale: matrix.a,
+          verticalScale: matrix.d,
+          radius: Number.parseFloat(style.borderTopLeftRadius),
+          height: element.getBoundingClientRect().height,
+          hasShadow: style.boxShadow !== 'none',
+        }
+      })
+      expect(appearance.horizontalScale).toBe(1)
+      expect(appearance.verticalScale).toBe(1)
+      expect(appearance.radius).toBeGreaterThan(0)
+      expect(appearance.radius).toBeLessThanOrEqual(appearance.height / 2)
+      expect(appearance.hasShadow).toBe(true)
+    }
+
+    await expectThumbAligned()
+    await group.getByRole('radio', { name: '高级', exact: true }).click()
+    await expectThumbAligned()
+    await group.getByRole('radio', { name: '基础', exact: true }).click()
+    for (const viewport of [{ width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport)
+      await expectThumbAligned()
+    }
+  })
+
+  test('complex editor opened before document import has its own padded footer and horizontal checkbox', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 820, height: 1180 })
+    const data = appData()
+    data.items[0].itemType = 'mixed'
+    await openApp(page, data)
+    await workspaceModuleButton(page, 'materials').click()
+    await page.locator('[data-material-group-id] .material-library-card-main').first().click()
+    const library = page.locator('.material-library-dialog')
+    await library.getByRole('button', { name: '更多素材操作', exact: true }).first().click()
+    await library.getByRole('group', { name: '素材操作', exact: true }).getByRole('button', { name: '编辑', exact: true }).click()
+    const editor = page.getByRole('dialog', { name: '编辑复杂素材', exact: true })
+    await expect(editor).toBeVisible()
+    await expect(editor.getByLabel('素材标题', { exact: true })).toBeEnabled()
+    await expect(page.getByRole('dialog', { name: /文档导入拆分/ })).toHaveCount(0)
+
+    const layout = await editor.evaluate((root) => {
+      const footer = root.querySelector<HTMLElement>('.material-editor-footer')!
+      const checkbox = root.querySelector<HTMLInputElement>('.material-editor-options input[type="checkbox"]')!
+      const label = checkbox.closest('label')!.querySelector<HTMLElement>('span')!
+      const footerStyle = getComputedStyle(footer)
+      const inputBox = checkbox.getBoundingClientRect()
+      const labelBox = label.getBoundingClientRect()
+      const footerBox = footer.getBoundingClientRect()
+      const saveBox = footer.querySelector<HTMLElement>('.primary')!.getBoundingClientRect()
+      return {
+        padding: [footerStyle.paddingTop, footerStyle.paddingRight, footerStyle.paddingBottom, footerStyle.paddingLeft].map(Number.parseFloat),
+        checkboxCenterDelta: Math.abs(inputBox.top + inputBox.height / 2 - labelBox.top - labelBox.height / 2),
+        labelGap: labelBox.left - inputBox.right,
+        saveRightInset: footerBox.right - saveBox.right,
+      }
+    })
+    expect(Math.min(...layout.padding)).toBeGreaterThanOrEqual(12)
+    expect(layout.checkboxCenterDelta).toBeLessThanOrEqual(2)
+    expect(layout.labelGap).toBeGreaterThanOrEqual(4)
+    expect(Math.round(layout.saveRightInset)).toBeGreaterThanOrEqual(12)
+    await editor.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(editor).toBeHidden()
+  })
+
   test('topbar Spider-Verse controls and quote workflows stay isolated', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openApp(page)
@@ -572,6 +656,8 @@ test.describe('native visual acceptance', () => {
       if (!panel || !body || !workbench || !footer || !buttons.length) return ['landscape import regions missing']
       const panelRect = panel.getBoundingClientRect()
       const bodyRect = body.getBoundingClientRect()
+      // 横屏导入面板允许正文外层滚动；先把页脚滚到可视区，再验证真正的可达性。
+      if (footer.getBoundingClientRect().bottom > panelRect.bottom + 1) panel.scrollTop = panel.scrollHeight
       const footerRect = footer.getBoundingClientRect()
       if (bodyRect.height < 80) issues.push(`landscape import workbench collapsed: ${Math.round(bodyRect.height)}`)
       if (getComputedStyle(workbench).overscrollBehaviorY !== 'auto') issues.push('landscape import workbench blocks outer scrolling')
@@ -766,7 +852,7 @@ test.describe('native visual acceptance', () => {
 
     expect(report.distinct).toBe(true)
     expect(report.action).toContain('#1d5286')
-    expect(report.destructive).toContain('#c00d24')
+    expect(report.destructive).toContain('#9c1c17')
     expect(report.focus).toContain('#1d5286')
   })
 
