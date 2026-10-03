@@ -544,6 +544,7 @@
 }
 
 .display-mermaid-toolbar {
+  box-sizing: border-box;
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -563,6 +564,11 @@
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-secondary);
   background: transparent;
+}
+
+/* 控件已经达到触控尺寸时，不再叠加桌面用的扩大命中区域，避免全屏工具栏产生横向溢出。 */
+@media (max-width: 600px), (pointer: coarse) {
+  .display-mermaid-action.native-icon-action::before { inset: 0; }
 }
 
 /* 粗指针设备（触屏笔记本、平板桌面模式）进不了移动断点，同样需要 44pt 的触控目标。 */
@@ -802,7 +808,10 @@
 }
 
 @media (max-width: 600px) {
+  /* 全屏图被 Portal 移出正文容器，窄屏也要复用分行布局，不能只依赖 container 查询。 */
   .display-mermaid-header {
+    flex-wrap: wrap;
+    gap: var(--apple-space-1-5);
     min-height: 48px;
     padding: var(--apple-space-1-5) var(--apple-space-2) var(--apple-space-1-5) var(--apple-space-2-5);
   }
@@ -815,7 +824,14 @@
     min-width: 42px;
   }
 
+  .display-mermaid-caption,
   .display-mermaid-toolbar {
+    flex: 1 1 100%;
+  }
+
+  .display-mermaid-toolbar {
+    width: 100%;
+    justify-content: space-between;
     gap: 0;
   }
 

@@ -26,7 +26,44 @@ if (!checkOnly) {
 
 for (const image of images) await validateImage(image)
 await validatePrivacyManifest()
-console.log(checkOnly ? 'Apple 原生图标与隐私资源检查通过。' : 'Apple 原生图标已生成并验证。')
+await validateSemanticColors()
+console.log(checkOnly ? 'Apple 原生图标、语义色与隐私资源检查通过。' : 'Apple 原生图标已生成，语义色与隐私资源已验证。')
+
+async function validateSemanticColors() {
+  // 复用当前原生色源，只核对跨端角色，避免另建一套生成色表导致 App 与 Swift 包行为分叉。
+  const [tokens, source, accent] = await Promise.all([
+    readFile(path.join(projectRoot, 'src/styles/apple-tokens.css'), 'utf8'),
+    readFile(path.join(projectRoot, 'apple-client/Sources/ShicaiAppleUI/AppleSemanticColor.swift'), 'utf8'),
+    readFile(path.join(projectRoot, 'apple-client/Resources/Assets.xcassets/AccentColor.colorset/Contents.json'), 'utf8').then(JSON.parse),
+  ])
+  const pair = (token) => {
+    const match = tokens.match(new RegExp(`--semantic-${token}:\\s*light-dark\\((#[0-9a-f]{6}),\\s*(#[0-9a-f]{6})\\);`, 'i'))
+    if (!match) throw new Error(`Apple 语义色缺少 Web 角色：${token}`)
+    return match.slice(1).map((hex) => hex.slice(1).toLowerCase())
+  }
+  const componentByte = (value) => {
+    const number = typeof value === 'string' && /^0x[0-9a-f]{2}$/i.test(value) ? Number.parseInt(value.slice(2), 16) : Math.round(Number(value) * 255)
+    if (!Number.isInteger(number) || number < 0 || number > 255) throw new Error('Apple AccentColor 分量无效')
+    return number.toString(16).padStart(2, '0')
+  }
+  const variants = accent.colors.map((entry) => {
+    const dark = entry.appearances?.some((appearance) => appearance.appearance === 'luminosity' && appearance.value === 'dark') ?? false
+    const high = entry.appearances?.some((appearance) => appearance.appearance === 'contrast' && appearance.value === 'high') ?? false
+    const components = entry.color?.components ?? {}
+    if (entry.color?.['color-space'] !== 'srgb' || Number(components.alpha) !== 1) throw new Error('Apple AccentColor 必须为不透明 sRGB')
+    return { dark, high, hex: ['red', 'green', 'blue'].map((key) => componentByte(components[key])).join('') }
+  })
+  const expectedActions = pair('action-primary')
+  for (const dark of [false, true]) {
+    const normal = variants.filter((variant) => variant.dark === dark && !variant.high)
+    if (normal.length !== 1 || normal[0].hex !== expectedActions[dark ? 1 : 0]) throw new Error('Apple 普通操作色必须与 Web semantic-action-primary 对齐')
+    if (variants.filter((variant) => variant.dark === dark && variant.high).length !== 1) throw new Error('Apple AccentColor 缺少提高对比度外观')
+  }
+  for (const [property, token] of [['actionText', 'action-on-soft'], ['success', 'status-success'], ['warning', 'status-warning'], ['danger', 'destructive']]) {
+    const match = source.match(new RegExp(`static let ${property} = adaptive\\(light: 0x([0-9a-f]{6}), dark: 0x([0-9a-f]{6}), increasedLight: 0x[0-9a-f]{6}, increasedDark: 0x[0-9a-f]{6}\\)`, 'i'))
+    if (!match || match.slice(1).some((hex, index) => hex.toLowerCase() !== pair(token)[index])) throw new Error(`Apple ${property} 必须与 Web ${token} 普通双色对齐并保留提高对比度外观`)
+  }
+}
 
 async function createOpaqueIOSSource(temporaryRoot) {
   const brandSource = path.join(projectRoot, 'public', 'brand-mark.svg')

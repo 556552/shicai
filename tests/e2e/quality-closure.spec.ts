@@ -875,9 +875,9 @@ test('history onboarding creates a clear path into generation', async ({ page },
   await expect(page.locator('.generator-workspace-page')).toBeVisible()
 })
 
-test('import tasks sheet presents one clear primary action', async ({ page }, testInfo) => {
+test('import tasks sheet presents one clear primary action', async ({ page }) => {
   // 中文注释：IA 减法后导入任务由素材库工具栏 pill 汇总，Sheet 内保持唯一主操作与空态引导。
-  if (testInfo.project.use.isMobile) {
+  if (await page.locator('.mobile-nav').isVisible()) {
     await page.locator('.mobile-nav').getByRole('button', { name: '素材' }).click()
   } else {
     await page.locator('[data-workspace-module="materials"]').click()
@@ -886,6 +886,11 @@ test('import tasks sheet presents one clear primary action', async ({ page }, te
   const sheet = page.locator('.import-tasks-sheet')
   await expect(sheet).toBeVisible()
   await expect(sheet.getByRole('button', { name: '新建导入', exact: true })).toHaveCount(1)
+  await expect(sheet.locator('.native-sheet-header')).toContainText('导入任务')
+  await expect(sheet.locator('.native-sheet-header').getByRole('button', { name: '新建导入', exact: true })).toBeVisible()
+  const header = await sheet.locator('.native-sheet-header').boundingBox()
+  const action = await sheet.getByRole('button', { name: '新建导入', exact: true }).boundingBox()
+  expect(action && header && action.y >= header.y && action.y + action.height <= header.y + header.height + 1).toBeTruthy()
   await expect(sheet.getByText('还没有导入任务', { exact: true })).toBeVisible()
 })
 

@@ -170,13 +170,12 @@ final class AppleReliabilityTests: XCTestCase {
         let secondBaseURL = await secondClient.configuredBaseURL()
         XCTAssertEqual(firstBaseURL, secondEndpoint.baseURL)
         XCTAssertEqual(secondBaseURL, secondEndpoint.baseURL)
-        lock.lock()
-        let recordedHosts = authenticationHosts
-        lock.unlock()
+        let recordedHosts = lock.withLock { authenticationHosts }
         XCTAssertEqual(recordedHosts.filter { $0 == "sidecar-a.example" }.count, 2)
         XCTAssertEqual(recordedHosts.filter { $0 == "sidecar-b.example" }.count, 2)
 
-        weak var releasedClient = firstClient
+        weak var releasedClient: BackendClient?
+        releasedClient = firstClient
         firstClient = nil
         XCTAssertNil(releasedClient)
         XCTAssertEqual(registry.activeClientCount, 1)
@@ -219,9 +218,7 @@ final class AppleReliabilityTests: XCTestCase {
         XCTAssertEqual((result.failure(for: failingClient) as? URLError)?.code, URLError.Code.cannotConnectToHost)
         XCTAssertTrue(result.reconnected(healthyClient))
         XCTAssertNil(result.failure(for: healthyClient))
-        lock.lock()
-        let recordedHealthyAuthenticationCount = healthyAuthenticationCount
-        lock.unlock()
+        let recordedHealthyAuthenticationCount = lock.withLock { healthyAuthenticationCount }
         let healthyBaseURL = await healthyClient.configuredBaseURL()
         XCTAssertEqual(recordedHealthyAuthenticationCount, 1)
         XCTAssertEqual(healthyBaseURL, endpoint.baseURL)
@@ -281,7 +278,7 @@ final class AppleReliabilityTests: XCTestCase {
             endpoint: BackendEndpoint(baseURL: URL(string: "https://native.example.com")!),
             session: URLSession(configuration: configuration)
         )
-        let store = WorkspaceStore(client: client)
+        let store = WorkspaceStore(client: client, notifications: .disabled)
         store.snapshot = WorkspaceSnapshot(Self.snapshot())
 
         let firstSelection = Task { await store.selectGroup(1) }
@@ -293,13 +290,10 @@ final class AppleReliabilityTests: XCTestCase {
         await firstSelection.value
         await store.waitForDefaultGroupPersistence()
 
-        lock.lock()
-        let recordedGroupIDs = savedGroupIDs
-        let recordedSettingCounts = savedSettingCounts
-        let recordedPartialFlags = savedPartialFlags
-        let recordedMaximumActive = maximumActiveSaveCount
-        let recordedServerDefault = serverDefaultGroupID
-        lock.unlock()
+        // 同步锁闭包只读取记录，不在 async 函数中直接锁定，兼容 Swift 严格并发检查。
+        let (recordedGroupIDs, recordedSettingCounts, recordedPartialFlags, recordedMaximumActive, recordedServerDefault) = lock.withLock {
+            (savedGroupIDs, savedSettingCounts, savedPartialFlags, maximumActiveSaveCount, serverDefaultGroupID)
+        }
         XCTAssertEqual(recordedGroupIDs, [1, 3])
         XCTAssertEqual(recordedSettingCounts, [1, 1])
         XCTAssertEqual(recordedPartialFlags, [true, true])
@@ -376,13 +370,13 @@ final class AppleReliabilityTests: XCTestCase {
             endpoint: BackendEndpoint(baseURL: URL(string: "https://native.example.com")!),
             session: URLSession(configuration: configuration)
         )
-        let store = WorkspaceStore(client: client)
+        let store = WorkspaceStore(client: client, notifications: .disabled)
         store.snapshot = WorkspaceSnapshot(Self.snapshot())
         return store
     }
 
     private static func payload(_ request: URLRequest) -> JSONValue {
-        guard let data = request.httpBody else { return .emptyObject }
+        let data = requestBodyData(request)
         return (try? JSONDecoder().decode(JSONValue.self, from: data)) ?? .emptyObject
     }
 
@@ -438,6 +432,8 @@ private struct ReliabilityStubResponse {
 
 private final class ReliabilityURLProtocol: URLProtocol {
     static var handler: ((URLRequest) -> ReliabilityStubResponse)?
+    private let lock = NSLock()
+    private var stopped = false
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -447,19 +443,23 @@ private final class ReliabilityURLProtocol: URLProtocol {
             client?.urlProtocol(self, didFailWithError: BackendClientError.invalidResponse)
             return
         }
-        let result = handler(request)
-        let response = HTTPURLResponse(
-            url: url,
-            statusCode: result.status,
-            httpVersion: "HTTP/1.1",
-            headerFields: ["content-type": "application/json"]
-        )!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: result.data)
-        client?.urlProtocolDidFinishLoading(self)
+        // 让并发请求分别完成；阻塞 URLProtocol 回调队列会把乱序响应测试错误地串行化。
+        DispatchQueue.global().async { [self] in
+            let result = handler(request)
+            guard !lock.withLock({ stopped }) else { return }
+            let response = HTTPURLResponse(
+                url: url,
+                statusCode: result.status,
+                httpVersion: "HTTP/1.1",
+                headerFields: ["content-type": "application/json"]
+            )!
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: result.data)
+            client?.urlProtocolDidFinishLoading(self)
+        }
     }
 
-    override func stopLoading() {}
+    override func stopLoading() { lock.withLock { stopped = true } }
 }
 
 private final class FailingReliabilityURLProtocol: URLProtocol {

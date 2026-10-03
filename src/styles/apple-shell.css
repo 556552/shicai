@@ -3024,11 +3024,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   padding: 0 var(--apple-space-6);
 }
 
-.workspace-module-history .history-page,
-.workspace-module-memory .memory-page {
-  padding: 0;
-}
-
 .workspace-module-memory .memory-page {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(280px, 0.78fr);
@@ -3042,7 +3037,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   grid-column: 1 / -1;
 }
 
-.workspace-module-memory .memory-onboarding {
+.workspace-module-memory .memory-onboarding,
+.workspace-module-history .history-onboarding {
   grid-column: 1 / -1;
   min-height: 460px;
   display: grid;
@@ -3053,7 +3049,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   background: transparent;
 }
 
-.workspace-module-memory .memory-onboarding .native-empty-state {
+.workspace-module-memory .memory-onboarding .native-empty-state,
+.workspace-module-history .history-onboarding .native-empty-state {
   width: min(100%, 620px);
   min-height: 360px;
   border: 0;
@@ -3247,23 +3244,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .workspace-module-history .history-tools strong {
   margin-right: auto;
-}
-
-.workspace-module-history .history-onboarding {
-  min-height: 460px;
-  display: grid;
-  place-items: center;
-  padding: var(--apple-space-6);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.workspace-module-history .history-onboarding .native-empty-state {
-  width: min(100%, 620px);
-  min-height: 360px;
-  border: 0;
-  background: transparent;
 }
 
 .workspace-module-history .history-list:not(.virtualized) {
@@ -3626,12 +3606,14 @@ html[data-desktop-platform='macos'] .app-toolbar {
   background: var(--apple-destructive-soft);
 }
 
-.governance-issue-type.orphan {
+.governance-issue-type.orphan,
+.governance-issue-type.warning {
   color: var(--semantic-status-warning);
   background: var(--apple-yellow-soft);
 }
 
-.governance-issue-type.size {
+.governance-issue-type.size,
+.governance-issue-type.info {
   color: var(--semantic-status-info);
   background: var(--apple-blue-soft);
 }
@@ -3639,16 +3621,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .governance-issue-type.critical {
   color: var(--apple-destructive);
   background: var(--apple-destructive-soft);
-}
-
-.governance-issue-type.warning {
-  color: var(--semantic-status-warning);
-  background: var(--apple-yellow-soft);
-}
-
-.governance-issue-type.info {
-  color: var(--semantic-status-info);
-  background: var(--apple-blue-soft);
 }
 
 .governance-list.compact {

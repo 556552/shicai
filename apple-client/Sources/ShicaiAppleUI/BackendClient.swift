@@ -82,6 +82,8 @@ public actor BackendClient {
     private let resourceRequestGate: ResourceRequestGate
     private let maximumResourceBytes: Int
     private let maximumBackupArchiveBytes: Int
+    private let backupTemporaryDirectory: URL
+    private var backupDownloadTasks: [UUID: URLSessionTask] = [:]
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
 
@@ -90,17 +92,20 @@ public actor BackendClient {
         session: URLSession = .shared,
         maximumConcurrentResourceRequests: Int = 4,
         maximumResourceBytes: Int = 32 * 1_024 * 1_024,
-        maximumBackupArchiveBytes: Int = 160 * 1_024 * 1_024
+        maximumBackupArchiveBytes: Int = 160 * 1_024 * 1_024,
+        backupTemporaryDirectory: URL = FileManager.default.temporaryDirectory
     ) {
         self.endpoint = endpoint
         self.session = session
         resourceRequestGate = ResourceRequestGate(limit: maximumConcurrentResourceRequests)
         self.maximumResourceBytes = max(1, maximumResourceBytes)
         self.maximumBackupArchiveBytes = max(1, maximumBackupArchiveBytes)
+        self.backupTemporaryDirectory = backupTemporaryDirectory
     }
 
     public func configure(_ endpoint: BackendEndpoint) {
         configurationRevision &+= 1
+        backupDownloadTasks.values.forEach { $0.cancel() }
         if self.endpoint?.baseURL != endpoint.baseURL { accessPassword = "" }
         self.endpoint = endpoint
     }
@@ -175,7 +180,73 @@ public actor BackendClient {
 
     // 中文注释：ZIP 与图片使用独立可配置预算，备份不会被单张媒体的上限误拒绝。
     public func backupArchiveData() async throws -> Data {
-        try await resourceData(path: "/api/download_backup_zip", maximumBytes: maximumBackupArchiveBytes)
+        let archive = try await backupArchiveFile()
+        defer { archive.remove() }
+        return try Data(contentsOf: archive.url, options: .mappedIfSafe)
+    }
+
+    /// 中文注释：按网络分块写入磁盘，备份预算与媒体预算独立，切换服务会立即取消旧下载。
+    public func backupArchiveFile() async throws -> TemporaryBackupArchive {
+        let revision = configurationRevision
+        try await resourceRequestGate.acquire()
+        do {
+            try Task.checkCancellation()
+            guard configurationRevision == revision else { throw CancellationError() }
+            let archive = try await withAuthenticationRefresh { endpoint in
+                try await self.downloadBackupArchive(endpoint: endpoint)
+            }
+            do {
+                try Task.checkCancellation()
+                guard configurationRevision == revision else { throw CancellationError() }
+            } catch {
+                archive.remove()
+                throw error
+            }
+            await resourceRequestGate.release()
+            return archive
+        } catch {
+            await resourceRequestGate.release()
+            throw error
+        }
+    }
+
+    private func downloadBackupArchive(endpoint: BackendEndpoint) async throws -> TemporaryBackupArchive {
+        try Task.checkCancellation()
+        let archive = try TemporaryBackupArchive(temporaryDirectory: backupTemporaryDirectory)
+        do {
+            var request = URLRequest(url: endpoint.baseURL.appendingPathComponent("api/download_backup_zip"))
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.timeoutInterval = 30
+            if let token = endpoint.accessToken, !token.isEmpty {
+                request.setValue(token, forHTTPHeaderField: "x-access-token")
+            }
+            let delegate = try BoundedBackupFileDelegate(endpoint.baseURL, archive: archive, maximumBytes: maximumBackupArchiveBytes)
+            let task = session.dataTask(with: request)
+            task.delegate = delegate
+            let id = UUID()
+            backupDownloadTasks[id] = task
+            defer { backupDownloadTasks[id] = nil }
+            let (errorData, response) = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    delegate.continuation = continuation
+                    task.resume()
+                }
+            } onCancel: {
+                task.cancel()
+            }
+            try Task.checkCancellation()
+            guard let http = response as? HTTPURLResponse else { throw BackendClientError.invalidResponse }
+            guard (200..<300).contains(http.statusCode) else {
+                let decoded = try? decoder.decode(JSONValue.self, from: errorData)
+                let message = decoded?["error"]?.stringValue ?? HTTPURLResponse.localizedString(forStatusCode: http.statusCode)
+                let requestID = http.value(forHTTPHeaderField: "x-request-id") ?? decoded?["requestId"]?.stringValue ?? ""
+                throw BackendClientError.rejected(status: http.statusCode, message: message, requestID: requestID)
+            }
+            return archive
+        } catch {
+            archive.remove()
+            throw error
+        }
     }
 
     private func resourceData(path: String, maximumBytes: Int) async throws -> Data {
@@ -506,6 +577,76 @@ private final class BoundedResourceDataDelegate: SameOriginRedirectDelegate, URL
             continuation?.resume(throwing: error)
         } else if let response {
             continuation?.resume(returning: (data, response))
+        } else {
+            continuation?.resume(throwing: BackendClientError.invalidResponse)
+        }
+    }
+}
+
+
+private final class BoundedBackupFileDelegate: SameOriginRedirectDelegate, URLSessionDataDelegate {
+    var continuation: CheckedContinuation<(Data, URLResponse), Error>?
+    private let maximumBytes: Int
+    private let handle: FileHandle
+    private var receivedBytes = 0
+    private var response: URLResponse?
+    private var failure: Error?
+    private var errorData = Data()
+
+    init(_ origin: URL, archive: TemporaryBackupArchive, maximumBytes: Int) throws {
+        self.maximumBytes = maximumBytes
+        guard FileManager.default.createFile(atPath: archive.url.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        handle = try FileHandle(forWritingTo: archive.url)
+        super.init(origin)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        self.response = response
+        if response.expectedContentLength > Int64(maximumBytes) {
+            failure = BackendClientError.resourceTooLarge(maximumBytes: maximumBytes)
+            completionHandler(.cancel)
+        } else {
+            completionHandler(.allow)
+        }
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
+        guard failure == nil else { return }
+        guard chunk.count <= maximumBytes - receivedBytes else {
+            failure = BackendClientError.resourceTooLarge(maximumBytes: maximumBytes)
+            dataTask.cancel()
+            return
+        }
+        receivedBytes += chunk.count
+        do {
+            if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
+                try handle.write(contentsOf: chunk)
+            } else {
+                // 中文注释：失败响应仅保留短诊断，恶意错误正文也不会物化为整包内存。
+                errorData.append(chunk.prefix(max(0, 64 * 1_024 - errorData.count)))
+            }
+        } catch {
+            failure = error
+            dataTask.cancel()
+        }
+    }
+
+    // 中文注释：归档已落盘，禁止 URLCache 再缓存一份完整正文。
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, willCacheResponse proposedResponse: CachedURLResponse,
+                    completionHandler: @escaping (CachedURLResponse?) -> Void) {
+        completionHandler(nil)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        do { try handle.close() } catch { if failure == nil { failure = error } }
+        defer { continuation = nil }
+        if let error = failure ?? error {
+            continuation?.resume(throwing: error)
+        } else if let response {
+            continuation?.resume(returning: (errorData, response))
         } else {
             continuation?.resume(throwing: BackendClientError.invalidResponse)
         }

@@ -11,6 +11,7 @@ public final class WorkspaceStore: ObservableObject {
     @Published public internal(set) var snapshot = WorkspaceSnapshot(.emptyObject) {
         didSet {
             materialsFilterRevision += 1
+            guard notifications == .system else { return }
             let current = snapshot
             let notificationKey = Self.memoryNotificationKey(current)
             guard notificationKey != memoryNotificationKey else { return }
@@ -73,6 +74,7 @@ public final class WorkspaceStore: ObservableObject {
     @Published public private(set) var historyDetail: HistoryDetail?
     @Published public private(set) var historyAssetData: [Int: Data] = [:]
     @Published public private(set) var backupArchiveData: Data?
+    @Published public private(set) var backupArchiveFile: TemporaryBackupArchive?
     @Published public private(set) var materialVersions: [MaterialVersion] = []
     @Published public private(set) var memoryTimeline: [MemoryReview] = []
     @Published public internal(set) var feedbackState = AppleFeedbackState.empty
@@ -125,6 +127,8 @@ public final class WorkspaceStore: ObservableObject {
     private var backgroundPageOffset = 0
     private var backgroundSeenCursors: Set<String> = []
     private var backupArchiveRevision: UInt64 = 0
+    private var backupArchiveTask: Task<TemporaryBackupArchive, Error>?
+    private let notifications: WorkspaceNotificationPolicy
     private var issuedAPITokenRevision: UInt64 = 0
     private let desktopService: DesktopServiceController
     private var loadingMoreMaterials = false
@@ -192,16 +196,17 @@ public final class WorkspaceStore: ObservableObject {
         let selectionRevision: Int
     }
 
-    public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController = .shared, backgroundPageSize: Int = 60) {
+    public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController? = nil, backgroundPageSize: Int = 60, notifications: WorkspaceNotificationPolicy = .system) {
         self.client = client
         generationPresentationMedia = GenerationPresentationMedia(client: client)
         assetMedia = GenerationPresentationMedia(client: client)
         self.backgroundPageSize = min(240, max(1, backgroundPageSize))
-        self.desktopService = desktopService
+        self.desktopService = desktopService ?? .shared
+        self.notifications = notifications
         #if os(iOS)
         feedbackWatchBridge = FeedbackWatchBridge(client: client)
         #endif
-        MemoryNotificationScheduler.shared.configure()
+        if notifications == .system { MemoryNotificationScheduler.shared.configure() }
         NotificationCenter.default.publisher(for: .shicaiOpenMemory)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.selectedSection = .memory }
@@ -362,8 +367,7 @@ public final class WorkspaceStore: ObservableObject {
 
     public func connect(baseURL: String, password: String, remember: Bool = true) async {
         connectionRevision &+= 1
-        backupArchiveRevision &+= 1
-        backupArchiveData = nil
+        cancelBackupArchiveExport()
         clearIssuedAPIToken()
         reloadAssetImages()
         backgroundPageRevision &+= 1
@@ -1176,7 +1180,7 @@ public final class WorkspaceStore: ObservableObject {
         ))
         guard materialPageGeneration == generation, materialPageContext == context,
               currentMaterialPageContext == context, !Task.isCancelled else { return }
-        let items = await mappedValues(page["items"], MaterialItem.init)
+        let items = await mappedValues(page["items"], { MaterialItem($0) })
         guard materialPageGeneration == generation, materialPageContext == context,
               currentMaterialPageContext == context, !Task.isCancelled else { return }
         if reset {
@@ -1232,7 +1236,7 @@ public final class WorkspaceStore: ObservableObject {
             )
             guard self.historyPageGeneration == generation, self.historyPageContext == context,
                   self.currentHistoryPageContext == context, !Task.isCancelled else { return }
-            let items = await self.mappedValues(page["items"], GenerationHistory.init)
+            let items = await self.mappedValues(page["items"], { GenerationHistory($0) })
             guard self.historyPageGeneration == generation, self.historyPageContext == context,
                   self.currentHistoryPageContext == context, !Task.isCancelled else { return }
             if reset {
@@ -1260,7 +1264,7 @@ public final class WorkspaceStore: ObservableObject {
                 try await self.reloadGroupResources(groupID: self.selectedGroupID)
             }
             let page = try await self.client.call(.load_history_page, payload: self.historyQuery(offset: 0))
-            self.snapshot.history = await self.mappedValues(page["items"], GenerationHistory.init)
+            self.snapshot.history = await self.mappedValues(page["items"], { GenerationHistory($0) })
             self.snapshot.historyTotal = page["total"]?.intValue ?? self.snapshot.history.count
             self.snapshot.historyHasMore = page["hasMore"]?.boolValue ?? false
         }
@@ -1444,7 +1448,7 @@ public final class WorkspaceStore: ObservableObject {
                     throw WorkspaceOperationError("语录分页没有继续前进，已停止加载")
                 }
             }
-            let candidates = await self.mappedValues(.array(pageValues), QuoteItem.init)
+            let candidates = await self.mappedValues(.array(pageValues), { QuoteItem($0) })
             guard self.quoteCandidateGeneration == generation, !Task.isCancelled else { return }
             if reset {
                 self.quoteSpotlightCandidates = candidates
@@ -1711,7 +1715,7 @@ public final class WorkspaceStore: ObservableObject {
                     throw self.stopQuotePagination("语录分页没有继续前进，已停止加载")
                 }
             }
-            let items = await self.mappedValues(.array(pageValues), QuoteItem.init)
+            let items = await self.mappedValues(.array(pageValues), { QuoteItem($0) })
             guard self.quotePageGeneration == generation, self.quotePageContext == context,
                   self.selectedQuoteGroupID == groupID, !Task.isCancelled else { return }
             if reset {
@@ -1881,7 +1885,7 @@ public final class WorkspaceStore: ObservableObject {
             let result = try await self.client.call(.load_memory_timeline, payload: .object([
                 "historyId": .number(Double(review.historyID)),
             ]))
-            self.memoryTimeline = await self.mappedValues(result, MemoryReview.init)
+            self.memoryTimeline = await self.mappedValues(result, { MemoryReview($0) })
         }
     }
 
@@ -2082,7 +2086,7 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func saveFeedbackPreferences(trainingReminders: Bool, sensitiveMode: Bool, adaptiveInterventions: Bool, fadeOut: Bool, researchMode: Bool, researchDesign: String, allowExperimentalInterventions: Bool) async {
-        if trainingReminders, !feedbackState.settings.trainingReminders {
+        if notifications == .system, trainingReminders, !feedbackState.settings.trainingReminders {
             guard await FeedbackNotificationScheduler.shared.requestAuthorization() else {
                 errorMessage = "请在系统设置中允许蓍蔡发送通知"
                 return
@@ -2239,7 +2243,7 @@ public final class WorkspaceStore: ObservableObject {
         #if canImport(CoreSpotlight)
         FeedbackSpotlightIndexer.synchronize(state)
         #endif
-        let reminderLease = await FeedbackNotificationScheduler.shared.synchronize(state)
+        let reminderLease = notifications == .system ? await FeedbackNotificationScheduler.shared.synchronize(state) : nil
         if let connectionRevision, connectionRevision != self.connectionRevision { return }
         #if os(iOS)
         feedbackWatchBridge.publish(state, phoneReminderLeaseUntil: reminderLease)
@@ -2770,8 +2774,10 @@ public final class WorkspaceStore: ObservableObject {
             return
         }
         await perform {
-            guard await MemoryNotificationScheduler.shared.requestAuthorization() else {
-                throw WorkspaceOperationError("系统通知未授权，请在系统设置中允许蓍蔡发送通知")
+            if self.notifications == .system {
+                guard await MemoryNotificationScheduler.shared.requestAuthorization() else {
+                    throw WorkspaceOperationError("系统通知未授权，请在系统设置中允许蓍蔡发送通知")
+                }
             }
             let result = try await self.client.call(
                 .save_app_settings,
@@ -2786,29 +2792,60 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func snoozeMemoryReminder() async {
+        guard notifications == .system else { return }
         let minutes = snapshot.settings.int("memorySnoozeMinutes", default: 120)
         await MemoryNotificationScheduler.shared.snooze(minutes: minutes, settings: snapshot.settings)
     }
 
     public func dismissError() { errorMessage = "" }
 
-    @discardableResult
-    public func prepareBackupArchive() async -> Data? {
+    public func cancelBackupArchiveExport() {
         backupArchiveRevision &+= 1
+        backupArchiveTask?.cancel()
+        backupArchiveTask = nil
+        backupArchiveFile?.remove()
+        backupArchiveFile = nil
         backupArchiveData = nil
+    }
+
+    @discardableResult
+    public func prepareBackupArchiveFile() async -> TemporaryBackupArchive? {
+        cancelBackupArchiveExport()
         let revision = backupArchiveRevision
         let connection = connectionRevision
-        var archive: Data?
+        let task = Task { try await client.backupArchiveFile() }
+        backupArchiveTask = task
+        var archive: TemporaryBackupArchive?
         let succeeded = await perform(ifCurrent: { self.backupArchiveRevision == revision && self.connectionRevision == connection }) {
-            let data = try await self.client.backupArchiveData()
-            try self.requireCurrentConnection(connection)
-            guard self.backupArchiveRevision == revision else { throw CancellationError() }
-            // Data 按写时复制共享，导出文档无需再物化一份完整 ZIP。
-            self.backupArchiveData = data
-            archive = data
+            let file = try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
+            do {
+                try self.requireCurrentConnection(connection)
+                guard self.backupArchiveRevision == revision else { throw CancellationError() }
+            } catch {
+                file.remove()
+                throw error
+            }
+            self.backupArchiveFile = file
+            archive = file
         }
+        if backupArchiveRevision == revision { backupArchiveTask = nil }
         guard succeeded, backupArchiveRevision == revision, connectionRevision == connection else { return nil }
         return archive
+    }
+
+    /// 兼容旧调用方；界面导出使用文件接口，不再在 Store 中长期持有完整 ZIP。
+    @discardableResult
+    public func prepareBackupArchive() async -> Data? {
+        guard let archive = await prepareBackupArchiveFile() else { return nil }
+        defer { archive.remove() }
+        let data = try? Data(contentsOf: archive.url, options: .mappedIfSafe)
+        backupArchiveFile = nil
+        backupArchiveData = data
+        return data
     }
 
     public func restoreBackupArchive(_ data: Data) async {

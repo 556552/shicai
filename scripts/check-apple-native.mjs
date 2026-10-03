@@ -121,10 +121,15 @@ if (workspaceStoreSource.includes('assets.prefix(16)') || !workspaceViewSource.i
 for (const required of ['media.image(paths: paths, pixelSize: pixelSize, reload: retry > 0)', '.onDisappear { image = nil }', 'loadFailed = true', 'retry += 1']) {
   if (!remoteImageSource.includes(required)) throw new Error(`Apple 共用图片加载缺少取消、解码回退或失败重试：${required}`)
 }
-if (!workspaceViewSource.includes('if let data = await store.prepareBackupArchive()')
-  || !workspaceStoreSource.includes('backupArchiveData = nil')
+if (!workspaceViewSource.includes('await store.prepareBackupArchiveFile()')
+  || !workspaceViewSource.includes('FileWrapper(url: archive.url')
+  || !workspaceStoreSource.includes('cancelBackupArchiveExport()')
+  || !workspaceStoreSource.includes('backupArchiveFile = nil')
   || !workspaceStoreSource.includes('backupArchiveRevision == revision')) {
-  throw new Error('Apple 备份只能导出本次成功且未失效的结果')
+  throw new Error('Apple 备份必须以本次成功的临时文件导出，取消与过期请求须清理')
+}
+for (const required of ['class TemporaryBackupArchive', 'handle.write(contentsOf: chunk)', 'maximumBackupArchiveBytes', 'completionHandler(nil)']) {
+  if (!swiftSource.includes(required)) throw new Error(`Apple 备份分块落盘与预算保护缺少：${required}`)
 }
 if (!capabilitiesSource.includes('issueTokenTask?.cancel()')
   || !workspaceStoreSource.includes('issuedAPITokenRevision &+= 1')

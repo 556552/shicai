@@ -1484,22 +1484,23 @@
     gap: var(--apple-space-2);
   }
 
-  .material-detail-header {
+  /* 中文注释：详情样式按需加载，窄屏覆盖用宿主选择器稳定优先级，避免加载顺序恢复桌面横排。 */
+  body .material-detail-header {
     align-items: stretch;
     flex-direction: column;
   }
 
   /* 标题改为纵向排列后，横向 basis 不应再占据正文高度。 */
-  .material-detail-header-copy {
+  body .material-detail-header-copy {
     flex: 0 1 auto;
   }
 
-  .material-detail-header .button-row {
+  body .material-detail-header .button-row {
     width: 100%;
     justify-content: flex-start;
   }
 
-  .material-detail-mode-toggle {
+  body .material-detail-mode-toggle {
     flex: 1 1 100%;
     width: 100%;
   }

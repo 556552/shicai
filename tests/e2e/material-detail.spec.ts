@@ -952,7 +952,7 @@ test('material detail renders indented Mermaid without header overlap on desktop
       verticalScrollChaining: viewportStyle?.overscrollBehaviorY,
     }
   })
-  const expectedControlHeight = (page.viewportSize()?.width ?? 0) <= 600 ? 44 : 34
+  const expectedControlHeight = await page.evaluate(() => matchMedia('(max-width: 600px), (pointer: coarse)').matches ? 44 : 34)
   expect(appleAppearance).toEqual({
     actionHeight: expectedControlHeight,
     canvasHasGrid: true,
@@ -980,6 +980,16 @@ test('material detail renders indented Mermaid without header overlap on desktop
     const node = element.querySelector<SVGGraphicsElement>('.node rect')
     return node ? getComputedStyle(node).fill : ''
   })).toBe(lightNodeFill)
+  await diagram.getByRole('button', { name: '按原始字号阅读流程图' }).click()
+  await expect(diagram.locator('.display-mermaid-scale')).toHaveText('100%')
+  await expect(diagram.getByRole('button', { name: '按原始字号阅读流程图' })).toHaveAttribute('aria-pressed', 'true')
+  const canvas = diagram.locator('.display-mermaid-viewport')
+  await canvas.focus()
+  await canvas.press('0')
+  await expect(diagram.getByRole('button', { name: '使流程图适应宽度' })).toHaveAttribute('aria-pressed', 'true')
+  await canvas.press('1')
+  await expect(diagram.locator('.display-mermaid-scale')).toHaveText('100%')
+  await diagram.getByRole('button', { name: '使流程图适应宽度' }).click()
   const initialScale = Number.parseInt((await diagram.locator('.display-mermaid-scale').textContent()) ?? '', 10)
   await diagram.getByRole('button', { name: '放大流程图' }).click()
   await expect.poll(async () => Number.parseInt((await diagram.locator('.display-mermaid-scale').textContent()) ?? '', 10)).toBeGreaterThan(initialScale)
@@ -1008,6 +1018,7 @@ test('material detail renders indented Mermaid without header overlap on desktop
   expect(desktopLayout.titleFitsTwoLines).toBe(true)
 
   await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(() => dialog.locator('.material-detail-header').evaluate((element) => getComputedStyle(element).flexDirection)).toBe('column')
   const mobileLayout = await dialog.evaluate((element) => {
     const header = element.querySelector('.material-detail-header') as HTMLElement
     const body = element.querySelector('.material-detail-body') as HTMLElement

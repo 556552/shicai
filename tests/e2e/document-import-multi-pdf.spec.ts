@@ -279,6 +279,8 @@ async function expectRetinaPdfPreview(image: Locator) {
 
 async function installPdfRenderControls(page: Page) {
   await page.addInitScript(() => {
+    // 故障注入从用户记忆的总览倍率开始，让适宽确实产生新的高清渲染请求。
+    window.localStorage.setItem('random-token-studio-pdf-view-scale', '0.2')
     const controls = {
       failNextRender: false,
       failNextCanvas: false,
@@ -341,6 +343,8 @@ type PdfRenderTestControls = {
 // 中文注释：Worker 本体取消在单元测试覆盖；这里固定渲染响应，专门验证 Dialog 不将取消误作降级。
 async function installCancellablePdfWorker(page: Page) {
   await page.addInitScript(() => {
+    // 故障注入从用户记忆的总览倍率开始，让适宽确实产生新的高清渲染请求。
+    window.localStorage.setItem('random-token-studio-pdf-view-scale', '0.2')
     type Request = { type: string; requestId: number; sourceId: string; file?: File; scale?: number; pageNumbers?: number[] }
     const controls = { holdNext: false, heldIds: [] as number[], cancelledIds: [] as number[], releasedSources: [] as string[], fallbackWorkers: 0 }
     Object.assign(window, { __pdfCancellationControls: controls })
@@ -738,8 +742,8 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   await expect(sourcePanes.nth(1).locator('.pdf-page-strip')).toHaveAttribute('aria-label', /multi-b\.pdf/)
   await expect(sourcePanes.nth(1)).toHaveClass(/active/)
   await expect(dialog.locator('.pdf-source-tab.active')).toContainText('multi-a.pdf')
-  await expect(dialog.locator('.pdf-zoom-controls > span')).toHaveText('20%')
-  await expect(dialog.locator('.pdf-crop-zoom-shell').first()).toHaveAttribute('style', /width: 20%/)
+  await expect(dialog.locator('.pdf-zoom-controls > span')).toHaveText('100%')
+  await expect(dialog.locator('.pdf-crop-zoom-shell').first()).toHaveAttribute('style', /width: 100%/)
   await expect(dialog.getByRole('button', { name: /全屏编辑/ })).toBeVisible()
   await dialog.getByRole('button', { name: /全屏编辑/ }).click()
   await expect(dialog.locator('.pdf-fullscreen-dialog')).toBeVisible()
@@ -882,4 +886,27 @@ test('can add each PDF source current full page into the active multi-image mate
   await expect(dialog.getByText('待保存 1 条')).toBeVisible()
   await dialog.getByRole('button', { name: '直接保存', exact: true }).click()
   await expect(page.getByText('已从文档直接保存 1 条素材')).toBeVisible()
+})
+
+test('PDF starts at fit width and remembers manual zoom across document reloads', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  let dialog = await openPdfImport(page, [{ name: 'fit-first.pdf', buffer: tinyPdfBuffer('First view') }])
+  await expect(dialog.locator('.pdf-zoom-controls > span')).toHaveText('100%')
+  const shell = dialog.locator('.pdf-crop-zoom-shell').first()
+  // 中文注释：测实际画布宽度，防止状态写成适宽但手机仍显示邮票大小的页面。
+  await expect.poll(() => shell.evaluate((element) => element.getBoundingClientRect().width / element.parentElement!.clientWidth)).toBeGreaterThan(0.85)
+  await dialog.getByRole('button', { name: '50%', exact: true }).click()
+  await expect(dialog.locator('.pdf-zoom-controls > span')).toHaveText('50%')
+  dialog = await openPdfImport(page, [{ name: 'fit-next.pdf', buffer: tinyPdfBuffer('Next view') }])
+  await expect(dialog.locator('.pdf-zoom-controls > span')).toHaveText('50%')
+  await expect(dialog.locator('.pdf-crop-zoom-shell').first()).toHaveAttribute('style', /width: 50%/)
+  // 适宽入口在预设前，窄屏无需横滚到末尾；关闭后重新打开也保留用户选择。
+  await dialog.getByRole('button', { name: '适宽', exact: true }).click()
+  await expect(dialog.locator('.pdf-zoom-controls > span')).toHaveText('100%')
+  const fit = dialog.getByRole('button', { name: '适宽', exact: true })
+  await expect.poll(() => fit.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    const controls = element.closest('.pdf-zoom-controls')!.getBoundingClientRect()
+    return rect.left >= controls.left - 1 && rect.right <= controls.right + 1
+  })).toBe(true)
 })

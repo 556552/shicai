@@ -11,6 +11,8 @@ export type NativeSheetPlacement = 'end' | 'center'
 export type NativeSheetProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   description?: ReactNode
   footer?: ReactNode
+  /** 中文注释：主操作与关闭按钮共享页头，避免业务 Sheet 再占一行工具栏。 */
+  headerActions?: ReactNode
   label: string
   onClose?: () => void
   overlayClassName?: string
@@ -25,6 +27,7 @@ export function NativeSheet({
   className,
   description,
   footer,
+  headerActions,
   label,
   onClose,
   overlayClassName,
@@ -70,13 +73,18 @@ export function NativeSheet({
         className={nativeClassNames('native-sheet', className, closing && 'closing')}
         {...props}
       >
-        {title || description || onClose ? (
+        {title || description || headerActions || onClose ? (
           <header className="native-sheet-header">
             <div>
               {title ? <h2 className="native-sheet-title" id={headingId}>{title}</h2> : null}
               {description ? <p id={descriptionId}>{description}</p> : null}
             </div>
-            {onClose ? <NativeIconButton icon={<X size={18} />} label="关闭" onClick={requestClose} /> : null}
+            {headerActions ? (
+              <div className="button-row">
+                {headerActions}
+                {onClose ? <NativeIconButton icon={<X size={18} />} label="关闭" onClick={requestClose} /> : null}
+              </div>
+            ) : onClose ? <NativeIconButton icon={<X size={18} />} label="关闭" onClick={requestClose} /> : null}
           </header>
         ) : null}
         <div className="native-sheet-body">{children}</div>

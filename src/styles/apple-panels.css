@@ -216,6 +216,7 @@
 .result-header,
 .display-config-head,
 .random-diagnostic-head,
+.random-pool-status-head,
 .memory-section-head,
 .field-title-row,
 .code-input-header,
@@ -758,13 +759,6 @@
   border-color: color-mix(in srgb, var(--apple-accent-pressed), transparent 45%);
 }
 
-.random-pool-status-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--apple-space-2-5);
-}
-
 .random-pool-status-head strong,
 .random-pool-status-head small,
 .random-risk {
@@ -1068,12 +1062,6 @@
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
   box-shadow: var(--apple-shadow);
-}
-
-.import-tasks-sheet-actions {
-  display: flex;
-  gap: var(--apple-space-2-5);
-  margin-bottom: var(--apple-space-3);
 }
 
 .import-tasks-sheet .import-task-panel {
@@ -1508,13 +1496,6 @@
   font-size: var(--apple-type-title-3);
   font-style: normal;
   font-weight: var(--apple-weight-bold);
-}
-
-.memory-section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--apple-space-2-5);
 }
 
 .memory-section-head > div {

@@ -1300,6 +1300,7 @@ test.describe('native visual acceptance', () => {
 
       if (!row || (rowStyle?.display !== 'flex' && rowStyle?.display !== 'grid')) issues.push('history row is not a vertical card')
       if (!page || pageStyle?.overflowY !== 'auto') issues.push(`history page is not the scroll container: ${pageStyle?.overflowY ?? 'missing'}`)
+      if (pageStyle && Number.parseFloat(pageStyle.paddingLeft) < 12) issues.push('history page lost its content gutter')
       if (!list || list.classList.contains('virtualized')) issues.push('history fixture should use standard list')
       if (listStyle && ['auto', 'scroll'].includes(listStyle.overflowY)) issues.push(`standard history list steals scroll: ${listStyle.overflowY}`)
       if (!rowMain || rowMainStyle?.display !== 'grid') issues.push('history row main is not grid')
@@ -1337,6 +1338,7 @@ test.describe('native visual acceptance', () => {
       const upcomingStyle = upcoming ? getComputedStyle(upcoming) : null
 
       if (!page || pageStyle?.display !== 'grid') issues.push('memory page is not grid')
+      if (pageStyle && Number.parseFloat(pageStyle.paddingLeft) < 12) issues.push('memory page lost its content gutter')
       if (!settings || settingsStyle?.display !== 'grid') issues.push('memory settings is not grid')
       if (!dueList || dueListStyle?.maxHeight !== 'none') issues.push(`memory due list is height constrained: ${dueListStyle?.maxHeight ?? 'missing'}`)
       if (dueListStyle && ['auto', 'scroll'].includes(dueListStyle.overflowY)) issues.push(`memory due list steals page scroll: ${dueListStyle.overflowY}`)

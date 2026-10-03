@@ -24,9 +24,9 @@ export function ImportTasksSheet({ statusOk, tasks, onClose, onOpenDocumentImpor
         className="import-tasks-sheet"
         overlayClassName="import-tasks-sheet-overlay"
         label="导入任务"
+        title="导入任务"
         onClose={onClose}
-      >
-        <div className="import-tasks-sheet-actions">
+        headerActions={(
           <NativeButton
             className="native-action-button primary"
             data-document-import-trigger
@@ -37,7 +37,8 @@ export function ImportTasksSheet({ statusOk, tasks, onClose, onOpenDocumentImpor
             <FileText size={16} />
             <span>新建导入</span>
           </NativeButton>
-        </div>
+        )}
+      >
         {empty ? (
           <NativeEmptyState
             className="native-empty-state"

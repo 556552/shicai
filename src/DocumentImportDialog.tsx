@@ -164,6 +164,7 @@ import type { ImageViewerState, PreviewImage } from './resultTypes'
 import { trackProductEvent } from './modules/backendHooks'
 import { preparePdfRenderSource, releasePdfRenderSource, renderPdfPagesWithWorker } from './pdfRenderWorkerClient'
 import { constrainedPdfRenderSize } from './pdfRenderProtocol'
+import { PDF_VIEW_SCALE_PRESETS, PDF_MIN_VIEW_SCALE, PDF_MAX_VIEW_SCALE, PDF_VIEW_SCALE_STEP, readPdfViewScale, writePdfViewScale } from './modules/documentPdfViewPreferences'
 
 type DocumentImportDialogProps = {
   disabled: boolean
@@ -208,11 +209,6 @@ const SMART_SLICE_PADDING = 18
 const PDF_RENDER_BACKGROUND = 'white'
 const MAX_RENDER_PAGES_DESKTOP = 12
 const MAX_RENDER_PAGES_MOBILE = 4
-const PDF_VIEW_SCALE_PRESETS = [0.01, 0.05, 0.1, 0.14, 0.2, 0.3, 0.4, 0.5]
-const DEFAULT_PDF_VIEW_SCALE = 0.2
-const PDF_MIN_VIEW_SCALE = PDF_VIEW_SCALE_PRESETS[0]
-const PDF_MAX_VIEW_SCALE = 2.5
-const PDF_VIEW_SCALE_STEP = 0.05
 
 // 预览行只在打开时挂目标库 options，避免行数×库数预先展开 NativeMenu。
 function PreviewTargetGroupMenu({
@@ -332,7 +328,7 @@ export function DocumentImportDialog({
   const [smartSplitPreview, setSmartSplitPreview] = useState<SmartDocumentSplitPreview | null>(null)
   const [imageViewer, setImageViewer] = useState<ImageViewerState | null>(null)
   const [pdfFullscreen, setPdfFullscreen] = useState(false)
-  const [pdfViewScale, setPdfViewScale] = useState(DEFAULT_PDF_VIEW_SCALE)
+  const [pdfViewScale, setPdfViewScale] = useState(readPdfViewScale)
   const pdfDocumentsRef = useRef<Map<string, PdfDocumentLike>>(new Map())
   const pdfFilesRef = useRef<Map<string, File>>(new Map())
   const pdfWorkerSourcesRef = useRef<Set<string>>(new Set())
@@ -658,7 +654,7 @@ export function DocumentImportDialog({
     setDraggedItemImage(null)
     setActivePdfGalleryItemId('')
     setPdfFullscreen(false)
-    setPdfViewScale(DEFAULT_PDF_VIEW_SCALE)
+    setPdfViewScale(readPdfViewScale())
     setStatusText('请选择文本、DOCX、EPUB、HTML、PDF、图片或输入网址')
   }
 
@@ -1562,7 +1558,9 @@ export function DocumentImportDialog({
   }
 
   function updatePdfViewScale(nextScale: number) {
-    setPdfViewScale(clampNumber(Number(nextScale.toFixed(2)), PDF_MIN_VIEW_SCALE, PDF_MAX_VIEW_SCALE))
+    const scale = clampNumber(Number(nextScale.toFixed(2)), PDF_MIN_VIEW_SCALE, PDF_MAX_VIEW_SCALE)
+    setPdfViewScale(scale)
+    writePdfViewScale(scale)
     // 再次点适宽也允许重试失败的显示预览，不改动当前页、裁剪坐标和输出倍率。
     setPdfDisplayRevision((current) => current + 1)
   }
@@ -3009,6 +3007,10 @@ export function DocumentImportDialog({
                   () => updatePdfViewScale(pdfViewScale + PDF_VIEW_SCALE_STEP)}>
                   <ZoomIn size={15} />
                 </NativeButton>
+                <NativeButton className="native-action-button" aria-pressed={pdfViewScale === 1} disabled={!pdfPages.length} onClick={
+                  () => updatePdfViewScale(1)}>
+                  适宽
+                </NativeButton>
                 <div className="pdf-zoom-presets" aria-label="PDF 缩放预设">
                   {PDF_VIEW_SCALE_PRESETS.map(
                     (scale) => (
@@ -3024,10 +3026,6 @@ export function DocumentImportDialog({
                     </NativeButton>
                   ))}
                 </div>
-                <NativeButton className="native-action-button" disabled={!pdfPages.length} onClick={
-                  () => updatePdfViewScale(1)}>
-                  适宽
-                </NativeButton>
               </div>
             </div>
 

@@ -2553,6 +2553,7 @@ private struct SettingsView: View {
     @State private var showingGovernance = false
     @State private var exportingBackup = false
     @State private var backupDocument: BackupArchiveDocument?
+    @State private var backupExportTask: Task<Void, Never>?
     @State private var showingBackupImporter = false
     @State private var confirmingBackupRestore = false
     @State private var pendingBackupData: Data?
@@ -2661,9 +2662,10 @@ private struct SettingsView: View {
                 Button("数据库连接", systemImage: "cylinder.split.1x2") { showingDatabaseSettings = true }
                 Button("开放能力", systemImage: "network") { showingOpenCapabilities = true }
                 Button("导出 ZIP 备份", systemImage: "externaldrive.badge.timemachine") {
-                    Task {
-                        if let data = await store.prepareBackupArchive() {
-                            backupDocument = BackupArchiveDocument(data: data)
+                    backupExportTask?.cancel()
+                    backupExportTask = Task {
+                        if let archive = await store.prepareBackupArchiveFile(), !Task.isCancelled {
+                            backupDocument = BackupArchiveDocument(archive: archive)
                             exportingBackup = true
                         }
                     }
@@ -2702,7 +2704,19 @@ private struct SettingsView: View {
             document: backupDocument,
             contentType: .zip,
             defaultFilename: "shicai-backup"
-        ) { _ in backupDocument = nil }
+        ) { _ in
+            backupDocument = nil
+            store.cancelBackupArchiveExport()
+        }
+        .onChange(of: store.backupArchiveFile?.url) { url in
+            if url == nil { exportingBackup = false; backupDocument = nil }
+        }
+        .onDisappear {
+            backupExportTask?.cancel()
+            backupExportTask = nil
+            backupDocument = nil
+            store.cancelBackupArchiveExport()
+        }
         .fileImporter(isPresented: $showingBackupImporter, allowedContentTypes: [.zip], allowsMultipleSelection: false) { result in
             guard case .success(let urls) = result, let url = urls.first else { return }
             Task {
@@ -2984,16 +2998,18 @@ private struct DiagnosticBundleDocument: FileDocument {
 
 private struct BackupArchiveDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.zip] }
-    let data: Data
+    let archive: TemporaryBackupArchive
 
-    init(data: Data) { self.data = data }
+    init(archive: TemporaryBackupArchive) { self.archive = archive }
 
     init(configuration: ReadConfiguration) throws {
-        data = configuration.file.regularFileContents ?? Data()
+        // 中文注释：此文档仅用于导出，恢复仍走既有受预算约束的导入路径。
+        throw CocoaError(.fileReadUnsupportedScheme)
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        FileWrapper(regularFileWithContents: data)
+        // 中文注释：延迟从文件读取，应用不再同时持有 Store、Document 两份完整 ZIP。
+        try FileWrapper(url: archive.url, options: [])
     }
 }
 

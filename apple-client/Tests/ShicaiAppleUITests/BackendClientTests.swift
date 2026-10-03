@@ -161,9 +161,7 @@ final class BackendClientTests: XCTestCase {
         let results = try await [first, second, third, fourth]
 
         XCTAssertEqual(results.compactMap { $0["status"]?["message"]?.stringValue }, ["已恢复", "已恢复", "已恢复", "已恢复"])
-        lock.lock()
-        let recordedVerificationCount = verificationCount
-        lock.unlock()
+        let recordedVerificationCount = lock.withLock { verificationCount }
         XCTAssertEqual(recordedVerificationCount, 2)
     }
 
@@ -510,7 +508,7 @@ final class WorkspaceStoreConnectionTests: XCTestCase {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [BackendURLProtocol.self]
         let client = BackendClient(session: URLSession(configuration: configuration))
-        let store = WorkspaceStore(client: client)
+        let store = WorkspaceStore(client: client, notifications: .disabled)
 
         let oldConnection = Task {
             await store.connect(baseURL: "https://old.example.com", password: "", remember: false)
@@ -546,7 +544,7 @@ final class WorkspaceStoreConnectionTests: XCTestCase {
             endpoint: BackendEndpoint(baseURL: URL(string: "https://native.example.com")!),
             session: URLSession(configuration: configuration)
         )
-        let store = WorkspaceStore(client: client)
+        let store = WorkspaceStore(client: client, notifications: .disabled)
 
         let archive = await store.exportFeedbackArchive()
         XCTAssertNil(archive)
@@ -602,12 +600,7 @@ final class WorkspaceStoreResourceTests: XCTestCase {
                 XCTFail("分页列表不得预下载固定前缀图片")
                 return .json(404, [:])
             }
-            let body = request.httpBody ?? request.httpBodyStream.map { stream in
-                stream.open(); defer { stream.close() }
-                var result = Data(); var buffer = [UInt8](repeating: 0, count: 4_096)
-                while stream.hasBytesAvailable { let count = stream.read(&buffer, maxLength: buffer.count); if count <= 0 { break }; result.append(buffer, count: count) }
-                return result
-            } ?? Data()
+            let body = requestBodyData(request)
             let payload = (try? JSONDecoder().decode(JSONValue.self, from: body)) ?? .emptyObject
             let offset = payload["offset"]?.intValue ?? 0
             offsets.append(offset)
@@ -629,7 +622,7 @@ final class WorkspaceStoreResourceTests: XCTestCase {
     private func makeStore() -> WorkspaceStore {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [BackendURLProtocol.self]
-        return WorkspaceStore(client: BackendClient(endpoint: BackendEndpoint(baseURL: URL(string: "https://native.example.com")!), session: URLSession(configuration: configuration)))
+        return WorkspaceStore(client: BackendClient(endpoint: BackendEndpoint(baseURL: URL(string: "https://native.example.com")!), session: URLSession(configuration: configuration)), notifications: .disabled)
     }
 }
 
@@ -842,9 +835,7 @@ final class WorkspaceStoreQuoteTests: XCTestCase {
         await store.loadMoreQuotesIfNeeded(after: lastQuote)
         await store.loadMoreQuotesIfNeeded(after: lastQuote)
 
-        lock.lock()
-        let recordedRequestCount = requestCount
-        lock.unlock()
+        let recordedRequestCount = lock.withLock { requestCount }
         XCTAssertEqual(recordedRequestCount, 2)
         XCTAssertFalse(store.snapshot.quoteHasMore)
         XCTAssertTrue(store.errorMessage.contains("分页没有返回下一页数据"))
@@ -1009,9 +1000,7 @@ final class WorkspaceStoreQuoteTests: XCTestCase {
 
         let succeeded = await store.deleteQuote(quote)
 
-        lock.lock()
-        let payload = deletePayload
-        lock.unlock()
+        let payload = lock.withLock { deletePayload }
         XCTAssertTrue(succeeded)
         XCTAssertEqual(payload?["expectedRevision"]?.intValue, 7)
         XCTAssertFalse(payload?["requestId"]?.stringValue?.isEmpty ?? true)
@@ -1085,7 +1074,7 @@ final class WorkspaceStoreQuoteTests: XCTestCase {
             endpoint: BackendEndpoint(baseURL: URL(string: "https://native.example.com")!),
             session: URLSession(configuration: configuration)
         )
-        let store = WorkspaceStore(client: client)
+        let store = WorkspaceStore(client: client, notifications: .disabled)
         store.snapshot = WorkspaceSnapshot(.object([
             "settings": .object(["quoteSpotlightVisibility": .string("hidden")]),
             "quoteGroups": .array([
@@ -1098,7 +1087,7 @@ final class WorkspaceStoreQuoteTests: XCTestCase {
     }
 
     private static func payload(_ request: URLRequest) -> JSONValue {
-        guard let data = request.httpBody else { return .emptyObject }
+        let data = requestBodyData(request)
         return (try? JSONDecoder().decode(JSONValue.self, from: data)) ?? .emptyObject
     }
 

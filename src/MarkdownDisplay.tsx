@@ -72,7 +72,6 @@ const MERMAID_RENDER_CONFIG = {
   gantt: { useMaxWidth: false },
 }
 const MERMAID_ZOOM_MIN = 0.35
-const MERMAID_AUTO_FIT_MIN = 0.15
 const MERMAID_ZOOM_MAX = 2
 const MERMAID_ZOOM_STEP = 0.15
 const MERMAID_VIEWPORT_PADDING = 48
@@ -701,6 +700,12 @@ function MermaidDiagramReader({
       setScale(fitMermaidScale(viewportRef.current.clientWidth, dimensions.width))
     }
   }
+  // 中文注释：总览可以缩小超宽图；原始字号停止自动适宽，调整窗口后仍可滚动逐节点阅读。
+  const readOriginalDiagram = () => {
+    setAutoFit(false)
+    setScale(1)
+  }
+  const scalePercent = scale < 0.1 ? Math.round(scale * 10_000) / 100 : Math.round(scale * 100)
   const handleViewportKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === '+' || event.key === '=') {
       event.preventDefault()
@@ -711,6 +716,9 @@ function MermaidDiagramReader({
     } else if (event.key === '0') {
       event.preventDefault()
       fitDiagram()
+    } else if (event.key === '1') {
+      event.preventDefault()
+      readOriginalDiagram()
     }
   }
   const stageStyle = dimensions
@@ -725,7 +733,7 @@ function MermaidDiagramReader({
         <Network size={16} aria-hidden="true" />
         <span>{diagramMeta.label}</span>
         {activeState.status === 'rendered' ? (
-          <span className="display-mermaid-scale" aria-label={`当前缩放 ${Math.round(scale * 100)}%`} aria-live="polite">{Math.round(scale * 100)}%</span>
+          <span className="display-mermaid-scale" aria-label={`当前缩放 ${scalePercent}%`} aria-live="polite">{scalePercent}%</span>
         ) : null}
       </figcaption>
       {activeState.status === 'rendered' ? (
@@ -758,6 +766,17 @@ function MermaidDiagramReader({
               onClick={() => updateScale(MERMAID_ZOOM_STEP)}
             >
               <Plus size={15} aria-hidden="true" />
+            </NativeButton>
+          </NativeTooltip>
+          <NativeTooltip label="原始字号（快捷键 1）">
+            <NativeButton
+              className="native-icon-action compact display-mermaid-action"
+              aria-label={`按原始字号阅读${diagramMeta.label}`}
+              aria-pressed={!autoFit && scale === 1}
+              disabled={showSource}
+              onClick={readOriginalDiagram}
+            >
+              1:1
             </NativeButton>
           </NativeTooltip>
           <NativeTooltip label="适应宽度（快捷键 0）">
@@ -834,7 +853,7 @@ function MermaidDiagramReader({
             className="display-mermaid-viewport"
             hidden={showSource}
             tabIndex={0}
-            aria-label={`${diagramMeta.label}画布，可滚动浏览，使用加号、减号和数字 0 调整缩放`}
+            aria-label={`${diagramMeta.label}画布，可滚动浏览，加号和减号调整缩放，数字 0 查看总览，数字 1 恢复原始字号`}
             onKeyDown={handleViewportKeyDown}
           >
             <div className="display-mermaid-scroll-content">
@@ -1162,7 +1181,7 @@ function measureMermaidSvg(svg: SVGSVGElement): MermaidDimensions {
 
 function fitMermaidScale(viewportWidth: number, diagramWidth: number) {
   const availableWidth = Math.max(viewportWidth - MERMAID_VIEWPORT_PADDING, 1)
-  return Number(Math.max(MERMAID_AUTO_FIT_MIN, Math.min(availableWidth / Math.max(diagramWidth, 1), 1)).toFixed(2))
+  return Math.min(availableWidth / Math.max(diagramWidth, 1), 1)
 }
 
 function clampMermaidScale(scale: number) {
