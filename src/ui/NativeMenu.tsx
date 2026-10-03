@@ -7,5 +7,6 @@ export const NativeMenu = forwardRef<HTMLSelectElement, NativeMenuProps>(functio
   className,
   ...props
 }, ref) {
-  return <select className={nativeClassNames(!className ? 'native-menu' : 'native-menu', className)} ref={ref} {...props} />
+  // 共用选择框箭头不拦截点击；实际选择、键盘和辅助功能仍由原生 select 处理。
+  return <span className="native-menu-field"><select className={nativeClassNames('native-menu', className)} ref={ref} {...props} /></span>
 })

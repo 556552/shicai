@@ -47,6 +47,7 @@ struct ResultPresentationView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var mode: AppleResultDisplayMode = .auto
     @State private var density: AppleResultDensity = .standard
     @State private var configured = false
@@ -153,7 +154,7 @@ struct ResultPresentationView: View {
                 Button("更换背景", systemImage: "shuffle") {
                     Task { await store.pickBackground(previousID: store.backgroundSpotlight?.id) }
                 }
-                .disabled(!store.backgrounds.contains(where: \.enabled))
+                .disabled(store.isBusy)
                 Button("复制", systemImage: "doc.on.doc") {
                     copyPresentationText(store.formattedGenerationResult)
                     copied = true
@@ -189,9 +190,9 @@ struct ResultPresentationView: View {
                 .font(.system(size: rawFontSize, design: .monospaced))
                 .textSelection(.enabled)
                 .frame(maxWidth: 1100, alignment: .leading)
-                .padding(32)
+                .padding(horizontalSizeClass == .compact ? 20 : 32)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                .padding(24)
+                .padding(contentInset)
         }
         .foregroundStyle(.primary)
     }
@@ -203,9 +204,9 @@ struct ResultPresentationView: View {
                 .lineSpacing(density == .compact ? 3 : 8)
                 .textSelection(.enabled)
                 .frame(maxWidth: 860, alignment: .leading)
-                .padding(density == .compact ? 24 : 44)
+                .padding(horizontalSizeClass == .compact ? 20 : (density == .compact ? 24 : 44))
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .padding(24)
+                .padding(contentInset)
         }
         .foregroundStyle(.primary)
     }
@@ -231,7 +232,7 @@ struct ResultPresentationView: View {
                 }
             }
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .frame(maxWidth: 1100).padding(24)
+            .frame(maxWidth: 1100).padding(contentInset)
         }
         .foregroundStyle(.primary)
     }
@@ -249,7 +250,7 @@ struct ResultPresentationView: View {
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
             }
-            .frame(maxWidth: 1000).padding(24)
+            .frame(maxWidth: 1000).padding(contentInset)
         }
         .foregroundStyle(.primary)
     }
@@ -267,7 +268,7 @@ struct ResultPresentationView: View {
                     )
                 }
             }
-            .padding(24)
+            .padding(contentInset)
         }
         .foregroundStyle(.primary)
     }
@@ -276,6 +277,9 @@ struct ResultPresentationView: View {
         if effectiveMode == "reader" { return "阅读" }
         return AppleResultDisplayMode(rawValue: effectiveMode)?.title ?? effectiveMode
     }
+
+    // 中文注释：窄列减少外层与阅读卡片叠加的留白，保留大字体和 regular 宽度的阅读节奏。
+    private var contentInset: CGFloat { horizontalSizeClass == .compact ? 16 : 24 }
 
     private var contentFont: Font {
         switch density {

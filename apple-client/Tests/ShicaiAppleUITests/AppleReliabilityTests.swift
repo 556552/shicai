@@ -11,6 +11,21 @@ final class AppleReliabilityTests: XCTestCase {
         super.tearDown()
     }
 
+    func testPresentationKeepsCompactReadingWidthAndBackgroundPagingAction() throws {
+        // 这是源码契约而非像素验收；真实 compact / 大字体布局另用 NSHostingView fixture 截图对照。
+        let appleRoot = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: appleRoot.appendingPathComponent("Sources/ShicaiAppleUI/ResultPresentationView.swift"), encoding: .utf8)
+        XCTAssertTrue(source.contains("@Environment(\\.horizontalSizeClass)"))
+        XCTAssertTrue(source.contains("horizontalSizeClass == .compact ? 16 : 24"), "compact 外边距应避免与阅读卡片留白重复挤占正文")
+        XCTAssertTrue(source.contains("horizontalSizeClass == .compact ? 20 : (density == .compact ? 24 : 44)"))
+        XCTAssertFalse(source.contains(".disabled(!store.backgrounds.contains(where:"), "当前背景分页不能决定服务端是否有可选背景")
+        XCTAssertTrue(source.contains(".disabled(store.isBusy)"))
+        let remoteSource = try String(contentsOf: appleRoot.appendingPathComponent("Sources/ShicaiAppleUI/RemoteAssetImage.swift"), encoding: .utf8)
+        XCTAssertTrue(remoteSource.contains("minimumRetryTargetSize: CGFloat = 44"))
+        XCTAssertTrue(remoteSource.contains(".frame(minWidth: minimumRetryTargetSize, minHeight: minimumRetryTargetSize)"))
+        XCTAssertTrue(remoteSource.contains(".contentShape(Rectangle())"), "图标周围扩大的区域也必须参与点击检测")
+    }
+
     func testDesktopServiceRestartPolicyIsBoundedAndBacksOff() {
         let policy = DesktopServiceRestartPolicy.standard
 

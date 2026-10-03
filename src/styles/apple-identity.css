@@ -355,8 +355,10 @@
   display: none;
 }
 
+/* 历史来源允许完整换行，元信息继承同一断行规则。 */
 .history-row-heading {
   min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: flex-start;
   gap: var(--apple-space-2-5);

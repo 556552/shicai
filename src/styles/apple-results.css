@@ -436,7 +436,7 @@
 .display-card-tools button {
   min-height: 26px;
   border: 0;
-  border-radius: calc(var(--apple-radius-control) - var(--apple-radius-pill));
+  border-radius: var(--apple-radius-inner);
   color: var(--apple-text-secondary);
   background: transparent;
 }
@@ -840,7 +840,7 @@
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
-  border-radius: calc(var(--apple-radius-control) - var(--apple-radius-pill));
+  border-radius: var(--apple-radius-inner);
   color: var(--apple-text-secondary);
   background: transparent;
   cursor: pointer;
@@ -862,11 +862,6 @@
 .display-code-copy[aria-pressed='true'] {
   color: var(--semantic-action-on-soft);
   background: var(--apple-action-soft);
-}
-
-/* 自动换行：长行不再横向滚动。此时行号列已由组件隐藏，因为折行后两列无法逐行对齐。 */
-.display-code-block.soft-wrap .display-code-body {
-  overflow-x: hidden;
 }
 
 .display-code-block.soft-wrap :is(.display-code-html, .display-code-plain) {
@@ -984,13 +979,20 @@
   grid-template-columns: minmax(max-content, 1fr);
 }
 
+/* 自动换行：长行不再横向滚动。此时行号列已由组件隐藏，因为折行后两列无法逐行对齐。 */
+.display-code-block.soft-wrap.without-lines .display-code-body {
+  /* 换行列允许缩到容器宽度，max-content 下限会把长行裁在滚动区之外。 */
+  grid-template-columns: minmax(0, 1fr);
+  overflow-x: hidden;
+}
+
 /* 行号与代码正文用同一个 em 比例和同一个行高 token：字号跟随阅读档缩放，两列始终逐行对齐。 */
 .display-code-lines {
   position: sticky;
   left: 0;
   z-index: 1;
   margin: 0;
-  padding: var(--apple-space-2-5) var(--apple-space-2);
+  padding: var(--apple-space-3-5) var(--apple-space-2);
   border-right: 1px solid var(--apple-separator);
   background: var(--apple-bg-elevated);
   color: var(--apple-text-tertiary);
@@ -1002,7 +1004,9 @@
   user-select: none;
 }
 
-.display-code-lines li {
+.display-code-block .display-code-lines li {
+  /* 行号不继承正文列表间距，顶内边距与代码正文共用同一 token。 */
+  margin: 0;
   min-width: 2ch;
   height: calc(1em * var(--apple-leading-code));
 }

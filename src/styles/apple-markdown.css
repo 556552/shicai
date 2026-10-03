@@ -783,16 +783,31 @@
   font: 0.86em/1.58 var(--apple-mono);
 }
 
+/* 图表也会嵌在桌面详情窄栏中，工具栏随正文容器换行，避免覆盖标题与缩放读数。 */
+@container markdown (max-width: 600px) {
+  .display-mermaid-header {
+    flex-wrap: wrap;
+    gap: var(--apple-space-1-5);
+  }
+
+  .display-mermaid-caption,
+  .display-mermaid-toolbar {
+    flex: 1 1 100%;
+  }
+
+  .display-mermaid-toolbar {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
 @media (max-width: 600px) {
   .display-mermaid-header {
     min-height: 48px;
-    flex-wrap: wrap;
-    gap: var(--apple-space-1-5);
     padding: var(--apple-space-1-5) var(--apple-space-2) var(--apple-space-1-5) var(--apple-space-2-5);
   }
 
   .display-mermaid-caption {
-    flex: 1 1 100%;
     gap: var(--apple-space-1-5);
   }
 
@@ -801,8 +816,6 @@
   }
 
   .display-mermaid-toolbar {
-    width: 100%;
-    flex: 1 1 100%;
     gap: 0;
   }
 

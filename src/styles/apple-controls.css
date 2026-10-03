@@ -26,7 +26,6 @@ select {
   min-width: 0;
   box-sizing: border-box;
   border: 0.5px solid var(--apple-separator-strong);
-  border-color: var(--apple-separator-strong);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
   background: var(--apple-input);
@@ -65,7 +64,8 @@ select:focus,
   outline: none;
 }
 
-.native-icon-action {
+.native-icon-action,
+.native-menu-field {
   position: relative;
 }
 
@@ -139,12 +139,8 @@ select:focus,
 .native-icon-action {
   width: var(--apple-control-height);
   flex: 0 0 var(--apple-control-height);
-}
-
-.native-icon-action.compact {
-  width: var(--apple-control-height);
-  min-height: var(--apple-control-height);
-  flex-basis: var(--apple-control-height);
+  /* 消除浏览器按钮默认的不对称内边距，让图标按控件中心对齐。 */
+  padding: 0;
 }
 
 .native-icon-action.quiet {
@@ -173,14 +169,6 @@ select:focus,
 .result-density-toggle button:hover,
 .memory-show-more:hover {
   background: var(--apple-control-hover);
-}
-
-.native-action-button:active:not(:disabled),
-.native-icon-action:active:not(:disabled),
-.generate-button:active:not(:disabled),
-.tab:active,
-.load-more-button:active {
-  transform: var(--apple-active-scale);
 }
 
 .native-action-button.primary,

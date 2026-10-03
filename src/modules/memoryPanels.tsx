@@ -682,7 +682,7 @@ export function MemoryLeechPanel({
       <MemoryCompactReviewList
         reviews={reviews}
         onLoadTimeline={onLoadTimeline}
-        renderTrailing={(review) => <em>忘记 {review.lapseCount} 次</em>}
+        renderTrailing={(review) => <span>忘记 {review.lapseCount} 次</span>}
         emptyState={(
           <NativeEmptyState
             className="native-empty-state"
@@ -938,7 +938,7 @@ export function MemoryUpcomingPanel({ className, reviews, onLoadTimeline }: Memo
       <MemoryCompactReviewList
         reviews={reviews}
         onLoadTimeline={onLoadTimeline}
-        renderTrailing={(review) => <em>预计记忆 {Math.round(review.retrievability)}%</em>}
+        renderTrailing={(review) => <span>预计记忆 {Math.round(review.retrievability)}%</span>}
         emptyState={(
           <NativeEmptyState
             className="native-empty-state"

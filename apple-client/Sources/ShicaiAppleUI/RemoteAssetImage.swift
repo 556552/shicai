@@ -8,6 +8,7 @@ struct RemoteAssetImage: View {
     var contentMode: ContentMode = .fit
     var allowsRetry = true
     var showsFailureMessage = true
+    var minimumRetryTargetSize: CGFloat = 44
     @Environment(\.displayScale) private var displayScale
     @State private var image: CGImage?
     @State private var loadFailed = false
@@ -27,8 +28,13 @@ struct RemoteAssetImage: View {
                         if showsFailureMessage { Text("图片载入失败").font(.callout).foregroundStyle(.secondary) }
                         if allowsRetry {
                             Button { retry += 1 } label: {
-                                if showsFailureMessage { Label("重新加载", systemImage: "arrow.clockwise") }
-                                else { Image(systemName: "arrow.clockwise") }
+                                Group {
+                                    if showsFailureMessage { Label("重新加载", systemImage: "arrow.clockwise") }
+                                    else { Image(systemName: "arrow.clockwise") }
+                                }
+                                // 中文注释：保持小图标视觉，但让缩略图失败时的重试也具有完整点击/触控区域。
+                                .frame(minWidth: minimumRetryTargetSize, minHeight: minimumRetryTargetSize)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("图片载入失败，重新加载")

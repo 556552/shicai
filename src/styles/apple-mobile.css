@@ -278,13 +278,6 @@
     min-height: var(--apple-touch-height);
   }
 
-  .ambient-workbench .native-icon-action,
-  .notice .native-icon-action {
-    width: var(--apple-touch-height);
-    min-width: var(--apple-touch-height);
-    flex-basis: var(--apple-touch-height);
-  }
-
   .ambient-workbench .native-segmented-option {
     min-width: var(--apple-touch-height);
   }
@@ -300,6 +293,8 @@
     min-height: var(--apple-touch-height);
   }
 
+  .ambient-workbench .native-icon-action,
+  .notice .native-icon-action,
   .native-icon-action {
     width: var(--apple-touch-height);
     min-width: var(--apple-touch-height);

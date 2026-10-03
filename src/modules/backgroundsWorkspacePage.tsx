@@ -80,7 +80,7 @@ export function BackgroundsWorkspacePage({
               </NativeButton>
             ) : <ImagePlus size={32} />}
           </div>
-          <div>
+          <div className="system-settings-card-head">
             <span className="eyebrow">当前全屏背景</span>
             <strong>{currentName}</strong>
             <small>{current ? '进入全屏结果页时会作为当前背景候选。' : '打开背景库后可选择一张图片作为当前背景。'}</small>

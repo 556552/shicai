@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { useImageResolutionUpgrade } from './modules/useImageResolutionUpgrade'
 import {
   buildPendingDisplayItem,
   forcedMarkdownDisplayConfig,
@@ -1181,14 +1182,22 @@ function ResultImageThumb({
   src: string
   onOpenImage?: (images: PreviewImage[], index: number) => void
 }) {
+  const fullSrc = materialAssetImageSrc(asset, 'full')
+  const imageRef = useRef<HTMLImageElement>(null)
+  const [requestedFullSrc, setRequestedFullSrc] = useState('')
   const [failedSrc, setFailedSrc] = useState(() => (failedImageSrcCache.has(src) ? src : ''))
+  const thumbnailFailed = failedSrc === src || failedImageSrcCache.has(src)
+  const fullFailed = failedSrc === fullSrc || failedImageSrcCache.has(fullSrc)
+  const displaySrc = fullSrc && !fullFailed && (requestedFullSrc === fullSrc || thumbnailFailed) ? fullSrc : src
+
+  useImageResolutionUpgrade({ imageRef, src, fullSrc, enabled: displaySrc === src && !fullFailed, onUpgrade: setRequestedFullSrc })
 
   useEffect(() => {
     const timer = window.setTimeout(() => setFailedSrc(failedImageSrcCache.has(src) ? src : ''), 0)
     return () => window.clearTimeout(timer)
   }, [src])
 
-  if (failedSrc === src) {
+  if (thumbnailFailed && displaySrc === src) {
     return (
       <div className="material-image-missing" title={asset.fileName}>
         图片文件缺失
@@ -1216,14 +1225,16 @@ function ResultImageThumb({
         disabled={imageIndex < 0}
       >
         <img
-          src={src}
+          ref={imageRef}
+          src={displaySrc}
           alt={asset.fileName}
           loading="lazy"
           decoding="async"
           onError={
             () => {
-            rememberFailedImageSrc(src)
-            setFailedSrc(src)
+            // 原图失效时仍保留可用缩略图，不把整个图片误报成缺失。
+            rememberFailedImageSrc(displaySrc)
+            setFailedSrc(displaySrc)
           }}
         />
         <span>{asset.fileName}</span>

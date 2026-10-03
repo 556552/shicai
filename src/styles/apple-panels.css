@@ -1051,7 +1051,6 @@
   min-width: 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
-  overflow-wrap: anywhere;
 }
 
 .history-row .button-row {
@@ -1153,8 +1152,10 @@
   background: var(--apple-blue);
 }
 
+/* 来源标题与正文一同换行，保留长编号和未分词标题。 */
 .memory-review-main {
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .memory-review-main span,
@@ -1177,7 +1178,6 @@
   font-size: var(--apple-type-subheadline);
   line-height: var(--apple-leading-compact);
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .memory-review-main pre {
@@ -1362,8 +1362,7 @@
 }
 
 .memory-stat span,
-.memory-upcoming-row span,
-.memory-upcoming-row em {
+.memory-upcoming-row span {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
 }

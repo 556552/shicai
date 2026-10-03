@@ -207,8 +207,16 @@ kbd,
   color: var(--apple-text-secondary);
 }
 
+/* WebKit 原生 menulist 会忽略指定高度，共用箭头保持可配置主题与原生选择行为。 */
 .native-menu {
-  appearance: auto;
+  appearance: none;
+  padding-right: var(--apple-space-8);
+}
+
+@media (pointer: coarse) {
+  select.native-menu {
+    font-size: var(--apple-type-form-mobile);
+  }
 }
 
 .native-checkbox,
@@ -599,7 +607,8 @@ kbd,
   background: var(--apple-segment-thumb);
 }
 
-.native-select-field {
+.native-select-field,
+.native-menu-field {
   min-width: 0;
   display: inline-flex;
 }
@@ -622,7 +631,9 @@ kbd,
 
 /* macOS popup buttons signal "choose one" with stacked up/down chevrons, not a single caret. */
 .native-select-field label::before,
-.native-select-field label::after {
+.native-select-field label::after,
+.native-menu-field::before,
+.native-menu-field::after {
   content: '';
   position: absolute;
   right: var(--apple-space-3);
@@ -634,12 +645,14 @@ kbd,
   opacity: 0.68;
 }
 
-.native-select-field label::before {
+.native-select-field label::before,
+.native-menu-field::before {
   top: calc(50% - calc(var(--apple-space-1-5) + var(--apple-space-px)));
   transform: rotate(-135deg);
 }
 
-.native-select-field label::after {
+.native-select-field label::after,
+.native-menu-field::after {
   top: calc(50% + var(--apple-space-px));
   transform: rotate(45deg);
 }
@@ -962,6 +975,7 @@ kbd,
 }
 
 @media (pointer: coarse) {
+  select.native-menu,
   .native-button,
   .native-icon-button,
   .native-search-clear,

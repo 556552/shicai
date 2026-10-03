@@ -2847,7 +2847,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .background-workspace-card.featured {
-  grid-template-columns: minmax(180px, 0.8fr) minmax(0, 1fr);
+  /* 卡片所在的设置列也会收窄；按卡片可用宽度折行，避免说明文字被图片挤成竖排。 */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   align-items: center;
 }
 
@@ -3101,8 +3102,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
   gap: var(--apple-space-3);
 }
 
+/* 字段随容器宽度换列，长算法名称不挤出窄屏。 */
 .workspace-module-memory .memory-setting-grid {
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
 
 .workspace-module-memory .memory-settings > .button-row {

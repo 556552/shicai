@@ -389,6 +389,164 @@ async function openApp(page: Page, data = appData()) {
 }
 
 test.describe('native visual acceptance', () => {
+  test('personalization background cards reflow inside narrow desktop settings columns', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 600 })
+    await openApp(page)
+    await page.getByLabel('打开设置').click()
+    await page.getByRole('radio', { name: '个性化', exact: true }).click()
+    const card = page.locator('.background-workspace-card.featured')
+    await expect(card).toBeVisible()
+    const geometry = await card.evaluate((element) => {
+      const preview = element.firstElementChild!.getBoundingClientRect()
+      const copy = element.lastElementChild!.getBoundingClientRect()
+      const title = element.lastElementChild!.querySelector('strong')!.getBoundingClientRect()
+      const description = element.lastElementChild!.querySelector('small')!.getBoundingClientRect()
+      return { copyWidth: copy.width, inside: element.scrollWidth <= element.clientWidth + 1, stacked: copy.top >= preview.bottom, separated: description.top >= title.bottom }
+    })
+    expect(geometry.copyWidth).toBeGreaterThanOrEqual(180)
+    expect(geometry.inside).toBe(true)
+    expect(geometry.stacked).toBe(true)
+    expect(geometry.separated).toBe(true)
+  })
+
+  test('Markdown code wraps long lines and keeps numbered baselines aligned', async ({ page }, testInfo) => {
+    await page.setViewportSize(testInfo.project.use.isMobile ? { width: 390, height: 844 } : { width: 1280, height: 900 })
+    const data = appData()
+    data.items[0].value = ['# 代码展示', '```typescript', ...Array.from({ length: 8 }, (_, index) => `const value${index} = "${'long_token_'.repeat(14)}";`), '```'].join('\n')
+    // 通过实际素材详情配置启用行号，检验正文列表样式是否污染代码行号。
+    const configured = { ...data, groups: data.groups.map((group, index) => index ? group : { ...group, displayConfig: { markdown: { showLineNumbers: true, showCodeHeader: true } } }) }
+    await mockApp(page, configured as typeof data)
+    await page.addInitScript(() => localStorage.setItem('random-token-studio-workspace-module', 'materials'))
+    await page.goto('/')
+    await page.locator('[data-material-group-id] .material-library-card-main').first().click()
+    await page.locator('.material-library-dialog .material-display-button').first().click()
+    const detail = page.locator('.material-detail-dialog')
+    await detail.getByRole('radio', { name: 'Markdown', exact: true }).click()
+    const code = detail.locator('.display-code-block').first()
+    await expect(code.locator('.display-code-lines li')).toHaveCount(8)
+    const offsets = await code.evaluate((element) => {
+      const pre = element.querySelector('pre')!
+      const firstY = pre.getBoundingClientRect().y + Number.parseFloat(getComputedStyle(pre).paddingTop)
+      const lineHeight = Number.parseFloat(getComputedStyle(pre).lineHeight)
+      return [...element.querySelectorAll('.display-code-lines li')].map((line, index) => Math.abs(line.getBoundingClientRect().y - firstY - index * lineHeight))
+    })
+    expect(Math.max(...offsets)).toBeLessThanOrEqual(0.5)
+    const wrap = code.getByRole('button', { name: '自动换行', exact: true })
+    await wrap.click()
+    await expect.poll(() => code.locator('.display-code-body').evaluate((element) => element.querySelector('pre')!.getBoundingClientRect().width <= element.clientWidth + 1 && element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+    expect(await code.getByRole('button', { name: '关闭自动换行', exact: true }).evaluate((element) => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius))).toBeGreaterThan(0)
+  })
+
+  for (const fullAvailable of [true, false]) {
+    test(`visible result images request Retina resolution and preserve the thumbnail when full image is ${fullAvailable ? 'available' : 'missing'}`, async ({ page }, testInfo) => {
+      await page.setViewportSize(testInfo.project.use.isMobile ? { width: 390, height: 844 } : { width: 1280, height: 900 })
+      const data = appData()
+      data.items[0].itemType = 'image'
+      data.items[0].assetCount = 1
+      data.items[0].title = '清晰度测试'
+      await mockApp(page, data)
+      let fullRequests = 0
+      const asset = { id: 501, itemId: data.items[0].id, fileName: 'retina.png', mimeType: 'image/png', fileSize: 1024, sortOrder: 0, sourceMeta: null, dataUrl: null, url: '/pixel-full', thumbnailUrl: '/pixel-thumbnail' }
+      const image = (width: number) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${width * 0.75}"><rect width="100%" height="100%" fill="white"/><text x="20" y="40" fill="black">Retina image</text></svg>`
+      await page.route('**/pixel-thumbnail', (route) => route.fulfill({ contentType: 'image/svg+xml', body: image(360) }))
+      await page.route('**/pixel-full', (route) => {
+        fullRequests += 1
+        return route.fulfill({ status: fullAvailable ? 200 : 404, contentType: 'image/svg+xml', body: fullAvailable ? image(1600) : '' })
+      })
+      await page.route('**/api/get_material_detail', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ item: data.items[0], assets: [asset] }) }))
+      await page.addInitScript(() => localStorage.setItem('random-token-studio-workspace-module', 'materials'))
+      await page.goto('/')
+      await page.locator('[data-material-group-id] .material-library-card-main').first().click()
+      await page.locator('.material-library-dialog .material-display-button').first().click()
+      const preview = page.locator('.material-detail-dialog .media-result-image-button img')
+      await preview.scrollIntoViewIfNeeded()
+      await expect.poll(() => fullRequests).toBe(1)
+      await expect.poll(() => preview.evaluate((element: HTMLImageElement) => element.complete ? element.naturalWidth : 0)).toBe(fullAvailable ? 1600 : 360)
+      await expect(preview).toHaveAttribute('src', fullAvailable ? '/pixel-full' : '/pixel-thumbnail')
+      await expect(page.locator('.material-detail-dialog .material-image-missing')).toHaveCount(0)
+    })
+  }
+
+  for (const viewport of [
+    { width: 320, height: 568, theme: 'light' },
+    { width: 390, height: 844, theme: 'dark' },
+    { width: 820, height: 1180, theme: 'light' },
+    { width: 844, height: 390, theme: 'dark' },
+  ] as const) {
+    test(`learning fields keep their selected text inside the grid at ${viewport.width}px`, async ({ page }, testInfo) => {
+      test.skip(!testInfo.project.use.isMobile, 'touch layout regression')
+      await page.setViewportSize(viewport)
+      await page.emulateMedia({ colorScheme: viewport.theme, reducedMotion: 'reduce' })
+      const data = appData()
+      data.settings.theme = viewport.theme
+      await openApp(page, data)
+      const navigation = await page.locator('.mobile-nav').isVisible()
+        ? page.locator('.mobile-nav') : page.locator('.workspace-module-nav')
+      await navigation.getByRole('button', { name: /学习/ }).click()
+      await page.getByRole('radio', { name: '进展', exact: true }).click()
+      const fields = page.locator('.learning-progress:not(.learning-progress-contract) .memory-setting-grid')
+      await fields.scrollIntoViewIfNeeded()
+      // 按实际容器宽度验证自然换列，避免只检查页面被 overflow 隐藏后的边界。
+      await expect.poll(() => fields.evaluate((grid) => {
+        const select = grid.querySelector<HTMLSelectElement>('select')!
+        return select.getBoundingClientRect().width >= Math.min(240, grid.clientWidth) - 1
+          && grid.scrollWidth <= grid.clientWidth + 1
+      })).toBe(true)
+      const menu = fields.locator('select').first()
+      const menuAppearance = await menu.evaluate((element) => ({
+        height: element.getBoundingClientRect().height,
+        fontSize: Number.parseFloat(getComputedStyle(element).fontSize),
+        arrow: getComputedStyle(element.parentElement!, '::after').content,
+      }))
+      expect(menuAppearance.height).toBeGreaterThanOrEqual(44)
+      expect(menuAppearance.fontSize).toBeGreaterThanOrEqual(16)
+      // 原生弹出选择行为保留，移动端箭头随主题绘制。
+      expect(menuAppearance.arrow).toBe('""')
+      const metadata = page.locator('.learning-progress:not(.learning-progress-contract) .memory-upcoming-row > :last-child').first()
+      await metadata.scrollIntoViewIfNeeded()
+      expect(await metadata.evaluate((element) => getComputedStyle(element).fontStyle)).toBe('normal')
+      await page.locator('.memory-settings').getByRole('button', { name: '导出复习结果', exact: true }).click({ trial: true })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+    })
+
+    test(`long history and review source titles remain readable at ${viewport.width}px`, async ({ page }, testInfo) => {
+      test.skip(!testInfo.project.use.isMobile, 'touch layout regression')
+      await page.setViewportSize(viewport)
+      await page.emulateMedia({ colorScheme: viewport.theme, reducedMotion: 'reduce' })
+      const data = appData()
+      data.settings.theme = viewport.theme
+      const source = '来源LongTitleWithoutSeparators012345678901234567890123456789'
+      data.history[0].sourceLabel = source
+      data.memory.dueReviews[0].sourceLabel = source
+      await openApp(page, data)
+      const navigation = await page.locator('.mobile-nav').isVisible()
+        ? page.locator('.mobile-nav') : page.locator('.workspace-module-nav')
+      await navigation.getByRole('button', { name: /学习/ }).click()
+      const reviewTitle = page.locator('.memory-review-main > strong').first()
+      await expect(reviewTitle).toContainText(source)
+      await reviewTitle.scrollIntoViewIfNeeded()
+      const titleFits = async (selector: string) => page.locator(selector).first().evaluate((title) => {
+        const range = document.createRange()
+        range.selectNodeContents(title)
+        const parent = title.parentElement!.getBoundingClientRect()
+        return [...range.getClientRects()].every((rect) => rect.left >= parent.left - 1 && rect.right <= parent.right + 1)
+      })
+      await expect.poll(() => titleFits('.memory-review-main > strong')).toBe(true)
+      if (await page.locator('.mobile-nav').isVisible()) {
+        await navigation.getByRole('button', { name: '更多', exact: true }).click()
+        await page.locator('[data-mobile-more-module="history"]').click()
+      } else await openWorkspaceModule(page, 'history')
+      const historyTitle = page.locator('.history-row-heading strong').first()
+      await expect(historyTitle).toContainText(source)
+      await historyTitle.scrollIntoViewIfNeeded()
+      await expect.poll(() => titleFits('.history-row-heading strong')).toBe(true)
+      // 正文预览继续保留原来的截断边界，标题断行不能解开整条长正文。
+      const preview = page.locator('.history-formatted-preview').first()
+      expect(await preview.evaluate((element) => getComputedStyle(element).overflowY)).toBe('hidden')
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+    })
+  }
+
   test('segmented selection preserves its real width and corners while switching and resizing', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -424,6 +582,27 @@ test.describe('native visual acceptance', () => {
     }
 
     await expectThumbAligned()
+    await group.getByRole('radio', { name: '基础', exact: true }).focus()
+    await page.keyboard.press('ArrowRight')
+    const focusRing = await group.evaluate((root) => {
+      const selected = root.querySelector<HTMLElement>('[aria-checked="true"]')!
+      const style = getComputedStyle(selected)
+      const selectedBox = selected.getBoundingClientRect()
+      const rootBox = root.getBoundingClientRect()
+      const expansion = Number.parseFloat(style.outlineWidth) + Number.parseFloat(style.outlineOffset)
+      return {
+        visible: selected.matches(':focus-visible') && Number.parseFloat(style.outlineWidth) > 0,
+        inside: selectedBox.left - expansion >= rootBox.left && selectedBox.right + expansion <= rootBox.right
+          && selectedBox.top - expansion >= rootBox.top && selectedBox.bottom + expansion <= rootBox.bottom,
+      }
+    })
+    expect(focusRing).toEqual({ visible: true, inside: true })
+    const iconOffset = await page.locator('.system-settings-drawer .native-icon-action').first().evaluate((button) => {
+      const rect = button.getBoundingClientRect()
+      const icon = button.querySelector('svg')!.getBoundingClientRect()
+      return Math.abs(icon.y + icon.height / 2 - rect.y - rect.height / 2)
+    })
+    expect(iconOffset).toBeLessThanOrEqual(0.25)
     await group.getByRole('radio', { name: '高级', exact: true }).click()
     await expectThumbAligned()
     await group.getByRole('radio', { name: '基础', exact: true }).click()

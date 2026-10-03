@@ -607,7 +607,9 @@
 
 .feedback-training-field-row {
   min-width: 0;
-  display: flex;
+  /* 实验字段按可用宽度换列，避免被单行 flex 压成无法阅读的窄格。 */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   align-items: end;
   gap: var(--apple-space-2);
 }
@@ -664,6 +666,7 @@
 
 .feedback-training-current-target > span {
   min-width: 0;
+  overflow-wrap: anywhere;
   display: grid;
   gap: var(--apple-space-1);
 }

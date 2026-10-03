@@ -5,6 +5,11 @@ a:focus-visible,
   outline-offset: 2px;
 }
 
+/* 分段控件裁切滑块，焦点环收在按钮内，避免 WebKit 半像素边框切掉外环。 */
+.native-segmented-option:focus-visible {
+  outline-offset: -3px;
+}
+
 /* 输入框已有 --apple-focus-ring，再叠 outline 会变成双环。 */
 input:focus-visible,
 textarea:focus-visible,

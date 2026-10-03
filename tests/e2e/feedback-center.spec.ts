@@ -128,3 +128,31 @@ test('first-run workflow prompt waits for the deep-linked feedback center to clo
   await expect(workflow).toBeVisible()
   await expect(page.getByRole('dialog')).toHaveCount(1)
 })
+
+
+for (const width of [320, 390, 1280]) {
+  test(`feedback prediction preserves long content and usable experiment fields at ${width}px`, async ({ context, page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await mockFeedbackApp(context)
+    await page.goto('/?feedback=1')
+    const feedback = page.getByRole('dialog', { name: '反馈训练' })
+    await expect(feedback).toBeVisible()
+    await feedback.getByRole('radio', { name: '训练', exact: true }).click()
+    const source = 'LongTitleWithoutSeparators012345678901234567890123456789'
+    await feedback.getByLabel('这次行动', { exact: true }).fill(source)
+    await feedback.getByLabel('捕捉到的信号', { exact: true }).fill(source.repeat(2))
+    await feedback.getByRole('button', { name: '继续写下预测', exact: true }).click()
+    const target = feedback.locator('.feedback-training-current-target')
+    await expect(target).toContainText(source)
+    expect(await target.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+    await feedback.getByText('个人 N-of-1 对照实验（可选）', { exact: true }).click()
+    const fields = feedback.locator('details[open] .feedback-training-field-row')
+    await expect(fields).toBeVisible()
+    const geometry = await fields.evaluate((element) => ({
+      fits: element.scrollWidth <= element.clientWidth + 1,
+      widths: [...element.querySelectorAll('input:not([type="checkbox"]),select')].map((field) => field.getBoundingClientRect().width),
+    }))
+    expect(geometry.fits).toBe(true)
+    expect(geometry.widths.every((fieldWidth) => fieldWidth >= 150)).toBe(true)
+  })
+}
