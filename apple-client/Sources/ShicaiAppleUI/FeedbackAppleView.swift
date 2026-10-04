@@ -368,6 +368,14 @@ private struct NewFeedbackTrainingCard: View {
     @State private var observationWindowHours = 24
     @State private var stopCondition = "出现明确不利效果、负担不可接受或安全风险时停止"
 
+    // 共用原有校验条件，让自然标题与原生禁用状态使用同一颜色语义。
+    private var canStartTraining: Bool {
+        !store.isBusy
+            && !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !prediction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !successCriterion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     private var recommendedTarget: Int {
         feedbackRecommendedSampleSize(effect: minimumMeaningfulDifference, deviation: expectedStandardDeviation, power: desiredPower, correlation: autocorrelation, missingRate: expectedMissingRate)
     }
@@ -390,7 +398,7 @@ private struct NewFeedbackTrainingCard: View {
                         set: { confidence = Int($0.rounded()) }
                     ), in: 0...100, step: 5)
                     Text("信心 \(confidence)%").font(.caption).monospacedDigit().accessibleLineLimit(1).frame(minWidth: 74, alignment: .leading)
-                    Button("开始训练") {
+                    AppleReadableButton("开始训练", color: canStartTraining ? .white : AppleSemanticColor.neutralAction) {
                         Task {
                             await store.recordFeedbackPrediction(
                                 context: context,
@@ -419,7 +427,7 @@ private struct NewFeedbackTrainingCard: View {
                         }
                     }
                     .buttonStyle(ApplePrimaryButtonStyle())
-                    .disabled(store.isBusy || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prediction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || successCriterion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(!canStartTraining)
                 }
                 DisclosureGroup {
                     AppleLabeledTextField("实验名称", text: $experimentID)
@@ -449,9 +457,9 @@ private struct NewFeedbackTrainingCard: View {
                     AppleLabeledTextField("中止条件", text: $stopCondition, axis: .vertical).lineLimit(2...3)
                 } label: {
                     // 展开标题使用操作文字色，避免系统分组样式再次淡化；大字号可以完整换行。
-                    Text("个人 N-of-1 对照实验（可选）")
-                        .foregroundStyle(AppleSemanticColor.actionText)
-                        .accessibleLineLimit(2)
+                    AppleReadableText("个人 N-of-1 对照实验（可选）", color: AppleSemanticColor.actionText, lineLimit: 2)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
             }
             .padding(.top, 6)

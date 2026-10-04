@@ -72,8 +72,15 @@ struct AppleReadableButton: View {
 
     var body: some View {
         let title = content.resolved(in: locale)
-        Button(action: action) { AppleReadableText(verbatim: title, color: color) }
-            .accessibilityLabel(Text(verbatim: title))
+        Button(action: action) {
+            // UIKit 自然文本显式提供 SwiftUI 点击形状，原生按钮沿用原操作与禁用规则。
+            AppleReadableText(verbatim: title, color: color)
+                #if os(iOS)
+                .frame(minHeight: 44)
+                #endif
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(Text(verbatim: title))
     }
 }
 

@@ -27,10 +27,14 @@ public struct AppleWorkspaceView: View {
     public var body: some View {
         NavigationSplitView {
             List(WorkspaceSection.allCases, selection: $store.selectedSection) { section in
-                Label(section.title, systemImage: section.systemImage)
+                sidebarLabel(section)
                     .tag(section)
                     .accessibilityIdentifier("workspace.section.\(section.rawValue)")
             }
+            // 原生选择与操作继续由 List 管理，选中内容面在标签内统一绘制。
+            #if os(iOS)
+            .tint(AppleSemanticColor.actionFill)
+            #endif
             .navigationTitle("蓍蔡")
             #if os(macOS)
             .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
@@ -74,6 +78,29 @@ public struct AppleWorkspaceView: View {
         .preferredColorScheme(preferredColorScheme)
         .accessibilityIdentifier("workspace.root")
         .modifier(NativeTestAccessibilityEnvironment())
+    }
+
+    @ViewBuilder
+    private func sidebarLabel(_ section: WorkspaceSection) -> some View {
+        #if os(iOS)
+        // 自然测量标题只覆盖真实字形区域；List 保留原生选择、导航和辅助功能状态。
+        let selected = store.selectedSection == section
+        Label {
+            AppleReadableText(verbatim: section.title, color: selected ? .white : .primary)
+        } icon: {
+            Image(systemName: section.systemImage)
+                .foregroundStyle(selected ? .white : AppleSemanticColor.actionText)
+        }
+        // 原生侧栏失焦时选中面可能变灰，文字与实心面必须使用同一个选择状态。
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .background(selected ? AppleSemanticColor.actionFill : .clear, in: RoundedRectangle(cornerRadius: 10))
+        .contentShape(Rectangle())
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        #else
+        Label(section.title, systemImage: section.systemImage)
+        #endif
     }
 
     @ViewBuilder
@@ -193,7 +220,7 @@ private struct GlobalSearchView: View {
                     Divider()
                 }
                 Group {
-                    if store.globalSearchGroups.flatMap(\.items).isEmpty {
+                    if query.isEmpty || store.globalSearchGroups.flatMap(\.items).isEmpty {
                         EmptyState(title: query.isEmpty ? "搜索整个工作区" : "没有匹配结果", systemImage: "magnifyingglass", detail: "支持素材、语录、历史、导入任务和标签。")
                     } else {
                         List {
@@ -216,8 +243,11 @@ private struct GlobalSearchView: View {
                     }
                 }
             }
-            .searchable(text: $query, placement: .toolbar, prompt: "搜索内容或输入筛选语法")
-            .onSubmit(of: .search) { Task { await store.globalSearch(query) } }
+            .appleSearchable(text: $query, placement: .toolbar, prompt: "搜索内容或输入筛选语法")
+            .onSubmit(of: [.text, .search]) { Task { await store.globalSearch(query) } }
+            .onChange(of: query) { value in
+                if value.isEmpty { Task { await store.globalSearch("") } }
+            }
             .navigationTitle("全局搜索")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
         }
@@ -524,9 +554,9 @@ private struct MaterialsView: View {
                 }
             }
         }
-        .isolatedSearchable(text: $materialSearchDraft, prompt: "搜索素材") { query in
+        .isolatedSearchable(text: $materialSearchDraft, prompt: "搜索素材", onDebounced: { query in
             store.materialSearch = query
-        }
+        })
         .onAppear { materialSearchDraft = store.materialSearch }
         .onChange(of: store.materialSearch) { query in
             if query != materialSearchDraft { materialSearchDraft = query }
@@ -1049,8 +1079,9 @@ private struct HistoryView: View {
                 }
             }
         }
-        .isolatedSearchable(text: $store.historySearch, prompt: "搜索结果、名称或格式")
-        .onSubmit(of: .search) { Task { await store.loadHistory() } }
+        .isolatedSearchable(text: $store.historySearch, prompt: "搜索结果、名称或格式", onSearch: {
+            Task { await store.loadHistory() }
+        })
         .onChange(of: store.historySearch) { query in
             if query.isEmpty { Task { await store.loadHistory() } }
         }
@@ -1178,13 +1209,15 @@ private struct QuotesView: View {
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
-            Picker("语录库", selection: Binding(
+            Picker(selection: Binding(
                 get: { store.selectedQuoteGroupID },
                 set: { store.selectQuoteGroup($0) }
             )) {
                 ForEach(store.snapshot.quoteGroups) { group in
                     Text("\(group.name)（\(group.itemCount)）").tag(Optional(group.id))
                 }
+            } label: {
+                AppleReadableText("语录库")
             }
             .pickerStyle(.menu)
             .accessibilityIdentifier("quotes.group-picker")
@@ -1258,9 +1291,9 @@ private struct QuotesView: View {
                 }
             }
         }
-        .isolatedSearchable(text: $store.quoteSearch, prompt: "搜索语录") { _ in
+        .isolatedSearchable(text: $store.quoteSearch, prompt: "搜索语录", onDebounced: { _ in
             reloadQuotes()
-        }
+        })
         .onChange(of: store.quoteStatusFilter) { _ in reloadQuotes() }
         .onChange(of: store.quoteTagFilter) { _ in reloadQuotes() }
         .onChange(of: store.quoteSortMode) { _ in reloadQuotes() }
@@ -2001,8 +2034,9 @@ private struct ImportSessionRow: View {
             AppleAdaptiveRow {
                 Text(session.fileName).font(.headline).accessibleLineLimit(1)
                 Spacer()
-                Text(importStatusLabel(session.status))
-                    .font(.caption).foregroundStyle(session.status == "failed" ? AppleSemanticColor.danger : AppleSemanticColor.secondaryText)
+                // 小状态文字使用真实 caption 度量，保持原有状态语义色与自然高度。
+                AppleReadableText(verbatim: importStatusLabel(session.status), style: .caption,
+                                  color: session.status == "failed" ? AppleSemanticColor.danger : AppleSemanticColor.secondaryText)
                     .fixedSize(horizontal: true, vertical: true)
             }
             ProgressView(value: Double(session.savedCount + session.skippedCount), total: Double(max(1, session.totalCount)))

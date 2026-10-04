@@ -316,8 +316,9 @@ struct TagCenterSheet: View {
                 }
             }
         }
-        .isolatedSearchable(text: $store.tagSearch, prompt: "搜索标签")
-        .onSubmit(of: .search) { Task { await store.loadTagCenter() } }
+        .isolatedSearchable(text: $store.tagSearch, prompt: "搜索标签", onSearch: {
+            Task { await store.loadTagCenter() }
+        })
         .onChange(of: store.tagSearch) { query in
             if query.isEmpty { Task { await store.loadTagCenter() } }
         }

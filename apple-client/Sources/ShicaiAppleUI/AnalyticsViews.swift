@@ -232,7 +232,7 @@ private struct RandomFairnessView: View {
                 }
             }
         }
-        .searchable(text: $search, prompt: "搜索公平性统计")
+        .appleSearchable(text: $search, prompt: "搜索公平性统计")
         .task {
             if store.selectedGroupID == nil { currentGroupOnly = false }
             await store.loadRandomStats(currentGroupOnly: currentGroupOnly)

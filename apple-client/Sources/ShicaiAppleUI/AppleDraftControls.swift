@@ -197,10 +197,80 @@ struct IsolatedSlider: View {
     }
 }
 
+/// iOS 搜索名称常驻并自然换行，避免系统占位文字淡化及大字号省略；输入仍由原生控件管理。
+private struct AppleSearchableModifier: ViewModifier {
+    @Environment(\.locale) private var locale
+    @Binding var text: String
+    let prompt: String.LocalizationValue
+    let placement: SearchFieldPlacement
+    @FocusState private var isFocused: Bool
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .top, spacing: 8) {
+                        AppleReadableText(prompt, style: .subheadline, color: AppleSemanticColor.secondaryText)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityHidden(true)
+                        if isFocused {
+                            Button { text = ""; isFocused = false } label: {
+                                // 原生文本标签显式定义按钮命中范围，留白也可以结束搜索。
+                                AppleReadableText("取消", color: AppleSemanticColor.actionText)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("取消")
+                            .accessibilityIdentifier("workspace.search-cancel")
+                        }
+                    }
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundStyle(AppleSemanticColor.secondaryText)
+                            .accessibilityHidden(true)
+                        TextField(text: $text, prompt: Text("")) { EmptyView() }
+                            .textFieldStyle(.plain)
+                            .font(.body)
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .submitLabel(.search)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .focused($isFocused)
+                            .accessibilityLabel(Text(verbatim: AppleTextContent.localized(prompt).resolved(in: locale)))
+                            .accessibilityIdentifier("workspace.search-input")
+                        if !text.isEmpty {
+                            Button { text = "" } label: {
+                                Image(systemName: "xmark.circle.fill").frame(minWidth: 44, minHeight: 44)
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(AppleSemanticColor.secondaryText)
+                            .accessibilityLabel("清除搜索")
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(AppleSemanticColor.surface, in: RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(AppleSemanticColor.controlBorder, lineWidth: 1))
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .background(AppleSemanticColor.canvas)
+            }
+            .onSubmit(of: [.text, .search]) { isFocused = false }
+        #else
+        content.searchable(text: $text, placement: placement, prompt: Text(verbatim: AppleTextContent.localized(prompt).resolved(in: locale)))
+        #endif
+    }
+}
+
 /// 搜索框跟手用本地草稿；停键后再写回 Binding，挡住逐字符全应用广播。
 struct IsolatedSearchableModifier: ViewModifier {
     @Binding var text: String
-    var prompt: String
+    var prompt: String.LocalizationValue
+    var onSearch: (() -> Void)?
     var onDebounced: ((String) -> Void)?
 
     @State private var draft = ""
@@ -208,7 +278,7 @@ struct IsolatedSearchableModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .searchable(text: $draft, prompt: prompt)
+            .appleSearchable(text: $draft, prompt: prompt)
             .onAppear { draft = text }
             .onChange(of: draft) { newValue in
                 scheduleCommit(newValue)
@@ -216,9 +286,11 @@ struct IsolatedSearchableModifier: ViewModifier {
             .onChange(of: text) { newValue in
                 if newValue != draft { draft = newValue }
             }
-            .onSubmit {
+            .onSubmit(of: [.text, .search]) {
                 debounceTask?.cancel()
+                // 先回写最新输入再发业务请求，避免外层提交处理读到防抖前的旧查询。
                 commit(draft)
+                onSearch?()
             }
     }
 
@@ -254,8 +326,12 @@ extension View {
         modifier(AccessibleLineLimitModifier(lines: lines))
     }
 
-    func isolatedSearchable(text: Binding<String>, prompt: String, onDebounced: ((String) -> Void)? = nil) -> some View {
-        modifier(IsolatedSearchableModifier(text: text, prompt: prompt, onDebounced: onDebounced))
+    func appleSearchable(text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: String.LocalizationValue) -> some View {
+        modifier(AppleSearchableModifier(text: text, prompt: prompt, placement: placement))
+    }
+
+    func isolatedSearchable(text: Binding<String>, prompt: String.LocalizationValue, onSearch: (() -> Void)? = nil, onDebounced: ((String) -> Void)? = nil) -> some View {
+        modifier(IsolatedSearchableModifier(text: text, prompt: prompt, onSearch: onSearch, onDebounced: onDebounced))
     }
 }
 

@@ -80,8 +80,16 @@ final class ShicaiAppleUITests: XCTestCase {
 
     func testNativeSearchPreservesFiltering() {
         launch(section: "materials")
+        #if os(iOS)
+        let search = app.textFields["workspace.search-input"].firstMatch
+        #else
         let search = app.searchFields.firstMatch
+        #endif
         XCTAssertTrue(search.waitForExistence(timeout: 10))
+        #if os(iOS)
+        // 先确认原列表末项可达，避免辅助字号的懒加载离屏项让排除断言空验证。
+        XCTAssertTrue(reveal(app.staticTexts["验收素材 3"].firstMatch))
+        #endif
         search.tap()
         search.typeText("1")
         XCTAssertEqual(search.value as? String, "1")
@@ -90,6 +98,122 @@ final class ShicaiAppleUITests: XCTestCase {
             self.app.staticTexts["验收素材 1"].exists && !self.app.staticTexts["验收素材 2"].exists && !self.app.staticTexts["验收素材 3"].exists
         }
         expectation(for: filtered, evaluatedWith: app)
+        waitForExpectations(timeout: 3)
+        #if os(iOS)
+        // 清除沿用同一 Binding 与防抖，必须恢复原列表而非只擦除输入外观。
+        app.buttons["清除搜索"].tap()
+        XCTAssertEqual(search.value as? String, "")
+        let restored = NSPredicate { _, _ in
+            self.app.staticTexts["验收素材 1"].exists && self.app.staticTexts["验收素材 2"].exists
+        }
+        expectation(for: restored, evaluatedWith: app)
+        waitForExpectations(timeout: 3)
+        // 第三项在辅助字号下可能尚未实例化，真实滚动验证恢复后的完整列表。
+        XCTAssertTrue(reveal(app.staticTexts["验收素材 3"].firstMatch))
+        search.tap()
+        search.typeText("2")
+        let secondFiltered = NSPredicate { _, _ in
+            self.app.staticTexts["验收素材 2"].exists && !self.app.staticTexts["验收素材 1"].exists && !self.app.staticTexts["验收素材 3"].exists
+        }
+        expectation(for: secondFiltered, evaluatedWith: app)
+        waitForExpectations(timeout: 3)
+        app.buttons["workspace.search-cancel"].tap()
+        XCTAssertEqual(search.value as? String, "")
+        expectation(for: restored, evaluatedWith: app)
+        waitForExpectations(timeout: 3)
+        XCTAssertFalse(app.buttons["workspace.search-cancel"].exists)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(reveal(app.staticTexts["验收素材 3"].firstMatch))
+        #endif
+    }
+
+    func testSidebarNavigationPreservesSelection() {
+        launch(section: "generator")
+        #if os(iOS)
+        let showSidebar = app.buttons["Show Sidebar"].firstMatch
+        let back = app.navigationBars.buttons["蓍蔡"].firstMatch
+        if showSidebar.exists { showSidebar.tap() }
+        else if back.exists { back.tap() }
+        let materials = app.descendants(matching: .any)["workspace.section.materials"].firstMatch
+        XCTAssertTrue(materials.waitForExistence(timeout: 3))
+        let before = XCTAttachment(screenshot: app.screenshot())
+        before.name = "native-sidebar-before-selection"
+        before.lifetime = .keepAlways
+        add(before)
+        materials.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["workspace.screen.materials"].firstMatch.waitForExistence(timeout: 3))
+        let after = XCTAttachment(screenshot: app.screenshot())
+        after.name = "native-sidebar-after-selection"
+        after.lifetime = .keepAlways
+        add(after)
+        #endif
+    }
+
+    func testFocusedWorkspaceAccessibilityAudit() throws {
+        // 定向复现也使用默认完整审计；页面由测试环境选择，不修改产品规则。
+        let section = ProcessInfo.processInfo.environment["SHICAI_FOCUSED_AUDIT_SECTION"] ?? "imports"
+        launch(section: section)
+        let screen = app.descendants(matching: .any)["workspace.screen.\(section)"].firstMatch
+        XCTAssertTrue(screen.waitForExistence(timeout: 10))
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "native-focused-audit-\(section)"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = "focused-accessibility-tree-\(section)"
+        tree.lifetime = .keepAlways
+        add(tree)
+        if #available(macOS 14.0, iOS 17.0, *) {
+            try app.performAccessibilityAudit()
+        }
+    }
+
+    func testFeedbackTrainingButtonAccessibilityAudit() throws {
+        launch(section: "feedback")
+        let button = app.buttons.matching(NSPredicate(format: "label IN %@", ["开始训练", "Start Training"])).firstMatch
+        XCTAssertTrue(reveal(button))
+        // 完整滚入内容视口，不以屏幕底边的圆角代替真实按钮文字。
+        let viewport = app.windows.firstMatch.frame.insetBy(dx: 0, dy: 16)
+        if !viewport.contains(button.frame) { app.swipeUp() }
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "native-training-button-visible-disabled"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = "training-button-accessibility-tree"
+        tree.lifetime = .keepAlways
+        add(tree)
+        XCTAssertTrue(viewport.contains(button.frame))
+        XCTAssertFalse(button.isEnabled, "空白训练表单保留原生禁用规则")
+        if #available(macOS 14.0, iOS 17.0, *) {
+            try app.performAccessibilityAudit()
+        }
+    }
+
+    func testArchiveImportButtonOpensNativePicker() {
+        launch(section: "feedback")
+        let importer = app.buttons.matching(NSPredicate(format: "label IN %@", ["导入归档", "Import Archive"])).firstMatch
+        XCTAssertTrue(reveal(importer))
+        importer.tap()
+        // 只验证原生选文件动作能打开和取消，不导入或覆盖用户数据。
+        #if os(iOS)
+        let picker = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "DOC.browsingRoot")).firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 10))
+        #endif
+        let cancel = app.buttons.matching(NSPredicate(format: "label IN %@", ["取消", "Cancel"])).firstMatch
+        // 等真实可点击按钮，不能把宿主中同名的一点宽 UIView 当成取消操作。
+        let ready = NSPredicate { _, _ in cancel.exists && cancel.isHittable }
+        expectation(for: ready, evaluatedWith: app)
+        waitForExpectations(timeout: 10)
+        cancel.tap()
+        let closed = NSPredicate { _, _ in
+            #if os(iOS)
+            return !picker.exists && importer.isHittable
+            #else
+            return importer.isHittable
+            #endif
+        }
+        expectation(for: closed, evaluatedWith: app)
         waitForExpectations(timeout: 3)
     }
 
@@ -191,6 +315,15 @@ final class ShicaiAppleUITests: XCTestCase {
                     launch(section: section.0)
                     let screen = app.descendants(matching: .any)["workspace.screen.\(section.0)"].firstMatch
                     XCTAssertTrue(screen.waitForExistence(timeout: 10), section.1)
+                    // 根节点出现后保存真实渲染与控件树，让每次默认审计的正常或异常现场都可复核。
+                    let screenshot = XCTAttachment(screenshot: app.screenshot())
+                    screenshot.name = "native-audit-before-\(section.0)"
+                    screenshot.lifetime = .keepAlways
+                    add(screenshot)
+                    let tree = XCTAttachment(string: app.debugDescription)
+                    tree.name = "native-audit-tree-\(section.0)"
+                    tree.lifetime = .keepAlways
+                    add(tree)
                     try app.performAccessibilityAudit()
                 }
             }

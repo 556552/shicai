@@ -150,6 +150,7 @@ public final class WorkspaceStore: ObservableObject {
     private var quoteCandidateCursor: String?
     private var quoteCandidateOffset = 0
     private var quoteCandidateSeenCursors: Set<String> = []
+    private var globalSearchRevision: UInt64 = 0
     private var connectionRevision: UInt64 = 0
     private var groupSelectionRevision = 0
     private var performCount = 0
@@ -3185,15 +3186,19 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func globalSearch(_ query: String) async {
+        // 清除或新查询都使在途旧结果失效，避免迟到响应覆盖当前搜索状态。
+        globalSearchRevision &+= 1
+        let revision = globalSearchRevision
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             globalSearchGroups = []
             return
         }
-        await perform {
+        await perform(ifCurrent: { self.globalSearchRevision == revision }) {
             let result = try await self.client.call(.global_search, payload: .object([
                 "query": .string(trimmed), "limit": .number(12),
             ]))
+            guard self.globalSearchRevision == revision else { return }
             self.globalSearchGroups = (result["groups"]?.arrayValue ?? []).map(GlobalSearchGroup.init)
         }
     }

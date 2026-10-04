@@ -363,6 +363,62 @@ final class AppleReliabilityTests: XCTestCase {
     }
 
     @MainActor
+    func testClearingGlobalSearchRejectsInFlightResponse() async {
+        let oldRequestStarted = expectation(description: "旧全局搜索已开始")
+        let oldRequestGate = DispatchSemaphore(value: 0)
+        defer { oldRequestGate.signal() }
+        ReliabilityURLProtocol.handler = { request in
+            let query = Self.payload(request)["query"]?.stringValue ?? ""
+            if query == "old" {
+                oldRequestStarted.fulfill()
+                _ = oldRequestGate.wait(timeout: .now() + 2)
+            }
+            return .json(200, Self.globalSearchResult(query))
+        }
+        let store = makeStore()
+        await store.globalSearch("existing")
+        XCTAssertEqual(store.globalSearchGroups.flatMap(\.items).map(\.title), ["existing"])
+
+        let oldTask = Task { await store.globalSearch("old") }
+        await fulfillment(of: [oldRequestStarted], timeout: 1)
+        await store.globalSearch("")
+        XCTAssertTrue(store.globalSearchGroups.isEmpty)
+        oldRequestGate.signal()
+        await oldTask.value
+
+        XCTAssertTrue(store.globalSearchGroups.isEmpty, "清除后旧响应不能重新填入结果")
+        XCTAssertFalse(store.isBusy)
+        XCTAssertTrue(store.errorMessage.isEmpty)
+    }
+
+    @MainActor
+    func testNewestGlobalSearchWinsWhenResponsesFinishOutOfOrder() async {
+        let oldRequestStarted = expectation(description: "旧全局搜索已开始")
+        let oldRequestGate = DispatchSemaphore(value: 0)
+        defer { oldRequestGate.signal() }
+        ReliabilityURLProtocol.handler = { request in
+            let query = Self.payload(request)["query"]?.stringValue ?? ""
+            if query == "old" {
+                oldRequestStarted.fulfill()
+                _ = oldRequestGate.wait(timeout: .now() + 2)
+            }
+            return .json(200, Self.globalSearchResult(query))
+        }
+        let store = makeStore()
+
+        let oldTask = Task { await store.globalSearch("old") }
+        await fulfillment(of: [oldRequestStarted], timeout: 1)
+        await store.globalSearch("new")
+        XCTAssertEqual(store.globalSearchGroups.flatMap(\.items).map(\.title), ["new"])
+        oldRequestGate.signal()
+        await oldTask.value
+
+        XCTAssertEqual(store.globalSearchGroups.flatMap(\.items).map(\.title), ["new"])
+        XCTAssertFalse(store.isBusy)
+        XCTAssertTrue(store.errorMessage.isEmpty)
+    }
+
+    @MainActor
     private func makeStore() -> WorkspaceStore {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ReliabilityURLProtocol.self]
@@ -407,6 +463,12 @@ final class AppleReliabilityTests: XCTestCase {
             "total": 1,
             "hasMore": false,
         ]
+    }
+
+    private static func globalSearchResult(_ title: String) -> [String: Any] {
+        ["groups": [["kind": "material", "label": "Materials", "items": [
+            ["id": title, "kind": "material", "title": title],
+        ]]]]
     }
 
     private static func historyPage(id: Int, preview: String) -> [String: Any] {
