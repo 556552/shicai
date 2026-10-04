@@ -232,32 +232,33 @@ export function MemoryStudyDialog({
                 </label>
                 {studyError ? <em role="alert">{studyError}</em> : null}
               </div>
+              {/* 评级按钮显式复用动作底座与主按钮状态，避免自定义类退回浏览器默认外观。 */}
               <div className="memory-rating-buttons">
-                <NativeButton className="memory-rating again" onClick={
+                <NativeButton className="native-action-button memory-rating again" onClick={
                   () => void onRate('again')} disabled={busy}>
                   <X size={17} />
                   <span>忘记</span>
                   <em>10 分钟</em>
                 </NativeButton>
-                <NativeButton className="memory-rating hard" onClick={
+                <NativeButton className="native-action-button memory-rating hard" onClick={
                   () => void onRate('hard')} disabled={busy}>
                   <Clock3 size={17} />
                   <span>困难</span>
                   <em>较快再练</em>
                 </NativeButton>
-                <NativeButton className="memory-rating good" onClick={
+                <NativeButton className="native-action-button primary memory-rating good" onClick={
                   () => void onRate('good')} disabled={busy}>
                   <Check size={17} />
                   <span>记得</span>
                   <em>正常间隔</em>
                 </NativeButton>
-                <NativeButton className="memory-rating easy" onClick={
+                <NativeButton className="native-action-button primary memory-rating easy" onClick={
                   () => void onRate('easy')} disabled={busy}>
                   <Brain size={17} />
                   <span>熟练</span>
                   <em>延长间隔</em>
                 </NativeButton>
-                <NativeButton className="memory-rating mastered" onClick={() => void onMaster()} disabled={busy}>
+                <NativeButton className="native-action-button memory-rating mastered" onClick={() => void onMaster()} disabled={busy}>
                   <Check size={17} />
                   <span>已掌握</span>
                   <em>移出计划</em>

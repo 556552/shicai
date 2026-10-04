@@ -2,15 +2,19 @@
    因此每个 var() 都带上与令牌等值的兜底，令牌仍是唯一真相源，令牌未到位时首屏也不会塌成裸样式。 */
 :root {
   color-scheme: light dark;
-  --gate-canvas: light-dark(#f2eee7, #1a1917);
-  --gate-surface: light-dark(#fffefc, #26231f);
-  --gate-text: light-dark(#221f1b, #f3eee6);
-  --gate-text-secondary: light-dark(#565049, #cec7bc);
-  --gate-separator: light-dark(rgba(78, 66, 52, 0.2), rgba(240, 232, 220, 0.18));
+  --gate-canvas: light-dark(#f5f5f7, #141416);
+  --gate-surface: light-dark(#ffffff, #242426);
+  --gate-text: light-dark(#1d1d1f, #f5f5f7);
+  --gate-text-secondary: light-dark(#515154, #d1d1d6);
+  --gate-text-tertiary: light-dark(#66666c, #adaeb5);
+  --gate-separator: light-dark(rgba(60, 60, 67, 0.18), rgba(235, 235, 245, 0.18));
+  --gate-separator-strong: light-dark(rgba(60, 60, 67, 0.42), rgba(235, 235, 245, 0.36));
   --gate-accent: light-dark(#1d5286, #3573b0);
+  --gate-focus: light-dark(#1d5286, #7fb4e8);
+  --gate-danger: light-dark(#9c1c17, #ffb4ad);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
-  color: var(--apple-text, var(--gate-text, #221f1b));
-  background: var(--apple-bg, var(--gate-canvas, #f2eee7));
+  color: var(--apple-text, var(--gate-text, CanvasText));
+  background: var(--apple-bg, var(--gate-canvas, Canvas));
 }
 
 :root[data-theme="dark"] {
@@ -32,8 +36,8 @@ button, input { font: inherit; }
   align-items: center;
   justify-content: center;
   padding: max(var(--apple-space-4-5, 18px), env(safe-area-inset-top, 0px)) max(var(--apple-space-4-5, 18px), env(safe-area-inset-right, 0px)) max(var(--apple-space-4-5, 18px), env(safe-area-inset-bottom, 0px)) max(var(--apple-space-4-5, 18px), env(safe-area-inset-left, 0px));
-  color: var(--apple-text, var(--gate-text, #221f1b));
-  background: var(--apple-bg, var(--gate-canvas, #f2eee7));
+  color: var(--apple-text, var(--gate-text, CanvasText));
+  background: var(--apple-bg, var(--gate-canvas, Canvas));
 }
 
 .access-gate-shell {
@@ -45,33 +49,35 @@ button, input { font: inherit; }
 .access-gate-card,
 .app-error-card {
   width: min(760px, 100%);
-  border: 1px solid var(--apple-separator, var(--gate-separator, rgba(78, 66, 52, 0.2)));
+  border: 1px solid var(--apple-separator, var(--gate-separator, GrayText));
   border-radius: var(--apple-radius-sheet, 22px);
-  background: var(--apple-surface, var(--gate-surface, #fffefc));
-  box-shadow: 0 14px 42px color-mix(in srgb, var(--gate-text, #221f1b) 8%, transparent);
+  background: var(--apple-surface, var(--gate-surface, Canvas));
+  box-shadow: var(--apple-shadow-strong, 0 14px 40px light-dark(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.5)));
 }
 
 .access-gate-poem { display: grid; gap: var(--apple-space-1-5, 6px); padding: var(--apple-space-6, 24px) var(--apple-space-5-5, 22px); text-align: center; }
 .access-gate-poem p, .access-gate-poem strong { margin: 0; line-height: var(--apple-leading-body, 1.55); text-wrap: balance; }
 .access-gate-poem p { font-size: var(--apple-type-title-2, clamp(1.0625rem, calc(1rem + 0.25vw), 1.25rem)); font-weight: var(--apple-weight-medium, 500); }
 .access-gate-poem strong { font-size: var(--apple-type-display, clamp(1.5625rem, calc(1.375rem + 1.4vw), 2.75rem)); line-height: var(--apple-leading-compact, 1.45); }
-.access-gate-poem span { width: min(260px, 44%); height: 1px; margin: var(--apple-space-2, 8px) auto var(--apple-space-1-5, 6px); background: var(--apple-separator-strong, GrayText); }
+.access-gate-poem span { width: min(260px, 44%); height: 1px; margin: var(--apple-space-2, 8px) auto var(--apple-space-1-5, 6px); background: var(--apple-separator-strong, var(--gate-separator-strong, GrayText)); }
 
 .access-gate-card { width: min(420px, 100%); display: grid; gap: var(--apple-space-3-5, 14px); padding: var(--apple-space-5-5, 22px); }
-.access-gate-card small { color: var(--apple-text-secondary, GrayText); font-weight: var(--apple-weight-medium, 500); }
+.access-gate-card small { color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); font-weight: var(--apple-weight-medium, 500); }
 .access-gate-card h1 { margin: 0; font-size: var(--apple-type-large-title, clamp(1.75rem, calc(1.5rem + 0.8vw), 2.25rem)); }
-.access-gate-card p, .access-gate-card em { margin: 0; color: var(--apple-text-secondary, var(--gate-text-secondary, #565049)); font-style: normal; line-height: var(--apple-leading-compact, 1.45); text-wrap: pretty; }
+.access-gate-card p, .access-gate-card em { margin: 0; color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); font-style: normal; line-height: var(--apple-leading-compact, 1.45); text-wrap: pretty; }
 .access-gate-card em { font-size: var(--apple-type-caption, clamp(0.75rem, 0.75rem, 0.8125rem)); }
-.access-gate-input { width: 100%; min-height: 44px; padding: var(--apple-space-2-5, 10px) var(--apple-space-3, 12px); border: 1px solid var(--apple-separator-strong, GrayText); border-radius: var(--apple-radius-card, 12px); background: var(--apple-input, Field); color: var(--apple-text, FieldText); }
+.access-gate-input { width: 100%; min-height: 44px; padding: var(--apple-space-2-5, 10px) var(--apple-space-3, 12px); border: 1px solid var(--apple-separator-strong, var(--gate-separator-strong, GrayText)); border-radius: var(--apple-radius-card, 12px); background: var(--apple-input, light-dark(#ffffff, #2e2e31)); color: var(--apple-text, var(--gate-text, FieldText)); }
 .access-gate-submit,
-.app-error-button { min-height: 44px; border: 0; border-radius: var(--apple-radius-card, 12px); color: #f7f3ea; background: #1c3557; cursor: pointer; }
-.access-gate-submit:disabled { cursor: default; color: light-dark(color-mix(in srgb, #f7f3ea 72%, #1c3557), color-mix(in srgb, #f3eee6 82%, #1a1917)); background: light-dark(color-mix(in srgb, #1c3557 42%, #f4efe6), color-mix(in srgb, #3573b0 46%, #1a1917)); opacity: 1; }
-.access-gate-checking { min-height: 44px; display: grid; place-items: center; border-radius: var(--apple-radius-card, 12px); color: var(--apple-text-secondary, GrayText); background: var(--apple-surface-secondary, color-mix(in srgb, CanvasText 6%, Canvas)); }
-.access-gate-notice { padding: var(--apple-space-2-5, 10px) var(--apple-space-3, 12px); border-radius: var(--apple-radius-card, 12px); color: var(--apple-destructive, #8b2e2e); background: color-mix(in srgb, #8b2e2e 10%, var(--apple-surface, Canvas)); font-size: var(--apple-type-caption, 0.8125rem); }
+.app-error-button { min-height: 44px; border: 0; border-radius: var(--apple-radius-card, 12px); color: var(--semantic-text-on-action, white); background: var(--apple-accent, var(--gate-accent, Highlight)); cursor: pointer; }
+.access-gate-submit:hover:not(:disabled), .app-error-button:hover:not(:disabled) { background: var(--apple-accent-hover, light-dark(#24608f, #3978b5)); }
+.access-gate-submit:active:not(:disabled), .app-error-button:active:not(:disabled) { background: var(--apple-accent-pressed, light-dark(#194873, #2c6299)); }
+.access-gate-submit:disabled, .app-error-button:disabled { cursor: default; color: var(--apple-text-tertiary, var(--gate-text-tertiary, GrayText)); background: var(--apple-control, light-dark(rgba(60, 60, 67, 0.07), rgba(235, 235, 245, 0.10))); opacity: 1; }
+.access-gate-checking { min-height: 44px; display: grid; place-items: center; border-radius: var(--apple-radius-card, 12px); color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); background: var(--apple-surface-secondary, light-dark(#f0f0f2, #2e2e31)); }
+.access-gate-notice { padding: var(--apple-space-2-5, 10px) var(--apple-space-3, 12px); border-radius: var(--apple-radius-card, 12px); color: var(--apple-destructive, var(--gate-danger, MarkText)); background: var(--semantic-status-danger-bg, light-dark(#fbeeec, rgba(255, 107, 99, 0.16))); font-size: var(--apple-type-caption, 0.8125rem); }
 
 .app-error-card { width: min(420px, 100%); display: grid; gap: var(--apple-space-3, 12px); padding: var(--apple-space-5, 20px); }
 .app-error-card strong { font-size: var(--apple-type-title-2, clamp(1.0625rem, calc(1rem + 0.25vw), 1.25rem)); }
-.app-error-card span { color: var(--apple-text-secondary, GrayText); line-height: var(--apple-leading-body, 1.55); }
+.app-error-card span { color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); line-height: var(--apple-leading-body, 1.55); }
 
 .access-gate-compliance {
   display: flex;
@@ -83,7 +89,7 @@ button, input { font: inherit; }
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--apple-text-tertiary, GrayText);
+  color: var(--apple-text-tertiary, var(--gate-text-tertiary, GrayText));
   font-size: var(--apple-type-caption, clamp(0.75rem, 0.75rem, 0.8125rem));
   line-height: var(--apple-leading-ui, 1.35);
   text-align: center;
@@ -99,6 +105,34 @@ button, input { font: inherit; }
   width: 1em;
   height: 1em;
   object-fit: contain;
+}
+
+/* 首屏独立提供可读占位符与单层焦点环；解锁后的控件样式到位也不会叠成双环。 */
+.access-gate-input::placeholder { color: var(--apple-text-tertiary, var(--gate-text-tertiary, GrayText)); opacity: 1; }
+:is(.access-gate-input, .access-gate-submit, .app-error-button, .access-gate-compliance a):focus-visible {
+  outline: 3px solid var(--semantic-focus-ring, var(--gate-focus, Highlight));
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* 和完整色板使用同一增强对比档；认证前尚未加载 apple-tokens.css。 */
+@media (prefers-contrast: more) {
+  :root {
+    --gate-text: light-dark(#111113, #ffffff);
+    --gate-text-secondary: light-dark(#333336, #e5e5ea);
+    --gate-text-tertiary: light-dark(#48484d, #d1d1d6);
+    --gate-separator: light-dark(#8a8a90, #85858c);
+    --gate-separator-strong: light-dark(#66666c, #a4a4ac);
+    --gate-focus: light-dark(#123c65, #bedcff);
+    --gate-danger: light-dark(#801510, #ffd1cc);
+  }
+}
+
+@media (forced-colors: active) {
+  .access-gate-input { border-color: FieldText; }
+  .access-gate-submit, .app-error-button { border: 1px solid ButtonText; }
+  .access-gate-submit:disabled, .app-error-button:disabled { color: GrayText; border-color: GrayText; }
+  :is(.access-gate-input, .access-gate-submit, .app-error-button, .access-gate-compliance a):focus-visible { outline-color: Highlight; }
 }
 
 @media (max-width: 640px) {

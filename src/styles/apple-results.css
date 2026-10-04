@@ -504,7 +504,8 @@
 .pdf-page-strip button.active,
 .image-viewer-thumb.active {
   border-color: var(--semantic-focus-ring);
-  box-shadow: var(--apple-focus-ring);
+  /* 在当前内容层解析焦点色：图片查看器拥有固定深色底，不能继承根节点已解析的浅色光环。 */
+  box-shadow: 0 0 0 3px var(--semantic-focus-ring);
 }
 
 .result-fullscreen {

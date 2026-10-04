@@ -264,8 +264,9 @@
   width: min(960px, 100%);
   max-height: min(820px, calc(100dvh - 36px));
   min-height: 520px;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  /* 纵向复用公共面板布局，警告与解析按内容顺序排，超出的评级区随面板滚动。 */
+  display: flex;
+  overflow: auto;
 }
 
 .confirm-dialog,
@@ -312,8 +313,7 @@
 .material-editor-footer,
 .quote-manager-header,
 .quote-editor-head,
-.memory-study-header,
-.memory-rating-bar {
+.memory-study-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -899,8 +899,13 @@
 .memory-recall-prompt,
 .memory-answer-grid,
 .memory-answer-media {
-  min-height: 0;
+  flex: 1;
   overflow: auto;
+}
+
+/* 只为媒体答案保留半屏阅读区并按间距尺度封顶，避免首帧仅显示卡头。 */
+.memory-answer-media:not(.memory-card-answer) {
+  min-height: min(50dvh, calc(var(--apple-space-10) * 8));
 }
 
 .memory-recall-prompt {
@@ -960,6 +965,11 @@
 .memory-card-answer > span,
 .memory-card-explanation > span {
   color: var(--apple-text-secondary);
+}
+
+/* 文字答案按内容保留高度，长文随面板滚动，短屏评级区不会将正文挤掉。 */
+.memory-card-answer {
+  min-height: min-content;
 }
 
 .memory-card-answer,
@@ -1418,7 +1428,7 @@
 }
 
 .image-viewer-nav:focus-visible {
-  outline: 3px solid var(--apple-blue);
+  outline: 3px solid var(--semantic-focus-ring);
   outline-offset: 3px;
 }
 
@@ -1507,15 +1517,32 @@
   }
 }
 
+/* 说明文字在叶子上解析同一语义色，避免 WebKit 切换外观时延迟传播继承色。 */
+.memory-rating-bar,
+.memory-rating-bar > div:first-child > :is(span, strong) {
+  color: var(--apple-text);
+}
+
 .memory-rating-bar {
-  position: static;
+  display: grid;
+  gap: var(--apple-space-3);
   padding: var(--apple-space-3);
 }
 
+.memory-rating-bar > div:first-child {
+  display: grid;
+}
+
+/* 按容器宽度容纳两至五项，短屏仍可滚到完整评级操作。 */
 .memory-rating-buttons {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--apple-space-10) * 3)), 1fr));
   gap: var(--apple-space-2);
+}
+
+.memory-rating em {
+  font-size: var(--apple-type-caption);
+  font-style: normal;
 }
 
 .material-library-dialog-body {
@@ -2026,13 +2053,15 @@
 
 }
 
+/* 看图层始终是深色，内部键盘焦点与选中缩略图共用沉浸式亮环。 */
 .image-viewer-overlay {
+  --semantic-focus-ring: var(--apple-immersive-text);
   background: var(--apple-immersive-scrim-strong);
 }
 
+/* 图片工具条采用固定沉浸色板；主动回忆底栏随常规主题，保留备注和评级控件的对比度。 */
 .image-viewer-toolbar,
-.image-viewer-strip,
-.memory-rating-bar {
+.image-viewer-strip {
   border-color: var(--apple-immersive-separator);
   background: var(--apple-immersive-surface);
   -webkit-backdrop-filter: var(--apple-material-thick);
@@ -2044,8 +2073,7 @@
 .image-viewer-toolbar strong,
 .image-viewer-toolbar small,
 .image-viewer-group-info,
-.image-viewer-group-button,
-.memory-rating-bar {
+.image-viewer-group-button {
   color: var(--apple-immersive-text);
 }
 

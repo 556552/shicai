@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { registeredMobileWorkspaceModules } from '../../src/modules/workspaceRegistry'
 
@@ -331,9 +333,10 @@ async function mockApp(page: Page, data = appData()) {
       return respond({ resources, versions })
     }
     if (command === 'ops_status') return respond({ ok: true, service: 'fixture', startedAt: createdAt, time: createdAt, uptimeSeconds: 1, database: { ok: true }, disk: { ok: true }, backup: { ok: true } })
-    if (command === 'load_history_detail') {
+    if (command === 'load_history_detail' || command === 'load_memory_card_detail') {
       return respond({
         text: data.history[0].resultPreview,
+        cardId: 1, front: '请回忆图片内容', answer: 'Memory', hint: '', explanation: '',
         payload: {
           version: 2,
           sequence: [1],
@@ -344,7 +347,7 @@ async function mockApp(page: Page, data = appData()) {
               itemType: 'image',
               title: '默认素材库',
               text: '',
-              assetIds: [1],
+              assetIds: command === 'load_memory_card_detail' ? [1, 2] : [1],
             },
           },
         },
@@ -359,7 +362,9 @@ async function mockApp(page: Page, data = appData()) {
           dataUrl: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 320 180%22%3E%3Crect width=%22320%22 height=%22180%22 fill=%22%230b5ea8%22/%3E%3Ctext x=%2218%22 y=%2240%22 fill=%22white%22 font-size=%2220%22%3EMemory%3C/text%3E%3C/svg%3E',
           url: null,
           thumbnailUrl: null,
-        }],
+        }].flatMap((asset) => command === 'load_memory_card_detail'
+          ? [asset, { ...asset, id: 2, fileName: 'memory-2.webp' }]
+          : [asset]),
       })
     }
     if (command === 'load_quote_page') {
@@ -389,6 +394,119 @@ async function openApp(page: Page, data = appData()) {
 }
 
 test.describe('native visual acceptance', () => {
+  test('access gate keeps semantic colors and visible focus before the full theme loads', async ({ page, browserName }) => {
+    await page.route('**/api/access_status', (route) => route.fulfill({
+      contentType: 'application/json', body: JSON.stringify({ required: true, authenticated: false }),
+    }))
+    await page.route('**/api/verify_access', (route) => route.fulfill({
+      status: 401, contentType: 'application/json', body: JSON.stringify({ error: '访问密码不正确' }),
+    }))
+    const tokens = readFileSync(new URL('../../src/styles/apple-tokens.css', import.meta.url), 'utf8')
+    const colors = () => page.evaluate(() => {
+      const sample = (selector: string, pseudo?: string) => {
+        const style = getComputedStyle(document.querySelector(selector)!, pseudo)
+        return { color: style.color, background: style.backgroundColor, border: style.borderColor }
+      }
+      return {
+        canvas: sample('.access-gate-shell'), card: sample('.access-gate-card'),
+        label: sample('.access-gate-card small'), hint: sample('.access-gate-card em'),
+        input: sample('.access-gate-input'), placeholder: sample('.access-gate-input', '::placeholder'),
+        action: sample('.access-gate-submit'), notice: sample('.access-gate-notice'),
+      }
+    })
+    // 首屏不加载完整主题；对照其延迟到达前后的实际像素颜色，防止兜底色板再次漂移。
+    for (const theme of ['light', 'dark'] as const) {
+      for (const contrast of ['no-preference', 'more'] as const) {
+        await page.emulateMedia({ colorScheme: theme === 'light' ? 'dark' : 'light', contrast, reducedMotion: 'reduce' })
+        await page.goto('/')
+        const input = page.locator('.access-gate-input')
+        const action = page.locator('.access-gate-submit')
+        await expect(input).toBeVisible()
+        await page.evaluate((value) => document.documentElement.dataset.theme = value, theme)
+        await input.fill('incorrect-password')
+        await action.click()
+        await expect(page.locator('.access-gate-notice')).toHaveText('访问密码不正确')
+        await expect(input).toHaveValue('incorrect-password')
+        await input.fill('')
+        await expect(action).toBeDisabled()
+        const disabledBefore = await action.evaluate((element) => {
+          const style = getComputedStyle(element)
+          return { color: style.color, background: style.backgroundColor, opacity: style.opacity }
+        })
+        await input.fill('incorrect-password')
+        await input.focus()
+        await expect(input).toHaveCSS('outline-style', 'solid')
+        await expect(input).toHaveCSS('box-shadow', 'none')
+        const before = await colors()
+        await page.addStyleTag({ content: tokens })
+        expect(await colors(), `${theme}/${contrast}: delayed theme must preserve colors`).toEqual(before)
+        await input.fill('')
+        expect(await action.evaluate((element) => {
+          const style = getComputedStyle(element)
+          return { color: style.color, background: style.backgroundColor, opacity: style.opacity }
+        })).toEqual(disabledBefore)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+      }
+    }
+    if (browserName === 'chromium') {
+      await page.emulateMedia({ forcedColors: 'active' })
+      await page.locator('.access-gate-input').fill('password')
+      await page.locator('.access-gate-input').focus()
+      await page.keyboard.press('Tab')
+      await expect(page.locator('.access-gate-submit')).toBeFocused()
+      await expect(page.locator('.access-gate-submit')).toHaveCSS('outline-style', 'solid')
+      await expect(page.locator('.access-gate-submit')).toHaveCSS('border-top-width', '1px')
+    }
+  })
+
+  test('mobile current navigation and background focus use their shared semantic roles', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await openApp(page)
+    for (const theme of ['light', 'dark'] as const) {
+      for (const contrast of ['no-preference', 'more'] as const) {
+        await page.emulateMedia({ colorScheme: theme, contrast, reducedMotion: 'reduce' })
+        await page.evaluate((value) => document.documentElement.dataset.theme = value, theme)
+        const current = page.locator('.mobile-tab-bar .mobile-nav-item[aria-current="page"]')
+        await expect(current).toBeVisible()
+        const colors = await current.evaluate((element) => {
+          const probe = document.createElement('span')
+          probe.style.color = 'var(--apple-selected)'
+          probe.style.background = 'var(--apple-selection-soft)'
+          element.append(probe)
+          const actual = getComputedStyle(element)
+          const expected = getComputedStyle(probe)
+          const result = { actual: [actual.color, actual.backgroundColor], expected: [expected.color, expected.backgroundColor] }
+          probe.remove()
+          return result
+        })
+        await expect(current).toHaveCSS('color', colors.expected[0])
+        await expect(current).toHaveCSS('background-color', colors.expected[1])
+      }
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.getByLabel('打开设置').click()
+    await page.getByRole('radio', { name: '个性化', exact: true }).click()
+    const preview = page.locator('.background-workspace-thumb-button').first()
+    await expect(preview).toBeVisible()
+    // 先用真实键盘进入导航，再聚焦预览；鼠标打开设置后 focus() 本身不会启用 :focus-visible。
+    await page.keyboard.press('Tab')
+    await preview.focus()
+    await expect(preview).toBeFocused()
+    expect(await preview.evaluate((element) => element.matches(':focus-visible'))).toBe(true)
+    const focus = await preview.evaluate((element) => {
+      const probe = document.createElement('span')
+      probe.style.color = 'var(--semantic-focus-ring)'
+      element.append(probe)
+      const style = getComputedStyle(element)
+      const result = { actual: style.outlineColor, expected: getComputedStyle(probe).color, width: style.outlineWidth }
+      probe.remove()
+      return result
+    })
+    // 背景样式按需到达，等待真实颜色与几何生效后验收。
+    await expect(preview).toHaveCSS('outline-color', focus.expected)
+    await expect(preview).toHaveCSS('outline-width', '2px')
+  })
+
   test('color contrast remains readable in light and dark with increased contrast', async ({ page }) => {
     await openApp(page)
 
@@ -497,6 +615,19 @@ test.describe('native visual acceptance', () => {
       expect.soft(control.width, control.control).toBeGreaterThanOrEqual(2)
     }
     expect(report.checkedShapeVisible).toBe(true)
+    // 按需加载的来源控件曾用 outline: 0 盖掉系统焦点，必须走真实组件交互验证。
+    await openInspector(page)
+    const source = page.locator('.generator-source-trigger')
+    await expect(source).toBeVisible()
+    await page.keyboard.press('Tab')
+    await source.focus()
+    await expect(source).toHaveCSS('outline-style', 'solid')
+    await expect(source).toHaveCSS('outline-width', '3px')
+    await source.press('Enter')
+    const search = page.locator('.generator-source-search input')
+    await expect(search).toBeFocused()
+    await expect(search).toHaveCSS('outline-style', 'solid')
+    await expect(search).toHaveCSS('outline-width', '3px')
   })
 
   test('personalization background cards reflow inside narrow desktop settings columns', async ({ page }) => {
@@ -1369,13 +1500,98 @@ test.describe('native visual acceptance', () => {
       const mediaRect = media?.getBoundingClientRect()
       const ratingRect = rating?.getBoundingClientRect()
 
-      if (!panel || panelStyle?.display !== 'grid') issues.push('memory study panel is not grid')
+      if (!panel || panelStyle?.display !== 'flex' || panelStyle.flexDirection !== 'column') issues.push('memory study panel is not a vertical stack')
       if (!media || mediaStyle?.overflowY !== 'auto') issues.push(`memory answer media is not the scroll container: ${mediaStyle?.overflowY ?? 'missing'}`)
       if (!rating || ratingStyle?.position !== 'static') issues.push(`memory rating bar overlays content: ${ratingStyle?.position ?? 'missing'}`)
       if (mediaRect && ratingRect && mediaRect.bottom > ratingRect.top + 1) issues.push('memory answer media overlaps rating bar')
       return issues
     })
     expect(studyIssues).toEqual([])
+    // 普通评级控件必须跟随主题内容面，不能复用固定深色的图片工具条。
+    for (const theme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      await page.evaluate((value) => document.documentElement.dataset.theme = value, theme)
+      // 以实际语义色确认切换完成，避免 WebKit 尚在刷新继承色时就测量对比度。
+      await expect.poll(() => page.locator('.memory-rating-bar').evaluate((element) => {
+        const probe = document.createElement('span')
+        probe.style.color = 'var(--apple-text)'
+        element.append(probe)
+        const expected = getComputedStyle(probe).color
+        const instructions = element.querySelectorAll(':scope > div:first-child > :is(span, strong)')
+        const settled = instructions.length > 0 && [...instructions].every((text) => getComputedStyle(text).color === expected)
+        probe.remove()
+        return settled
+      })).toBe(true)
+      const audit = await new AxeBuilder({ page }).include('.memory-rating-bar').withRules(['color-contrast']).analyze()
+      expect(audit.violations, `${theme}: recall footer contrast`).toEqual([])
+    }
+    // 短屏不能让评级区挤掉整块答案；正文和最后一个动作都应实际可达。
+    await page.setViewportSize({ width: 320, height: 568 })
+    // 首帧就应露出图片答案；仅测容器高度会漏掉卡头占满阅读区的问题。
+    await expect.poll(async () => page.locator('.memory-answer-media').evaluate((element) => {
+      const media = element.getBoundingClientRect()
+      const panel = element.closest('.memory-study-panel')!.getBoundingClientRect()
+      const image = element.querySelector('img')?.getBoundingClientRect()
+      return image ? Math.min(image.bottom, media.bottom, panel.bottom, innerHeight)
+        - Math.max(image.top, media.top, panel.top, 0) : 0
+    })).toBeGreaterThanOrEqual(44)
+    const lastRating = page.locator('.memory-rating.mastered')
+    await lastRating.scrollIntoViewIfNeeded()
+    await lastRating.click({ trial: true })
+    const ratingBounds = await lastRating.evaluate((element) => {
+      const panel = element.closest('.memory-study-panel')!.getBoundingClientRect()
+      const button = element.getBoundingClientRect()
+      return { inside: button.top >= panel.top && button.bottom <= panel.bottom + 1, height: button.height }
+    })
+    expect(ratingBounds.inside).toBe(true)
+    expect(ratingBounds.height).toBeGreaterThanOrEqual(44)
+    await page.locator('.memory-answer-media .media-result-image-button').first().click()
+    const viewer = page.locator('.image-viewer-overlay')
+    await expect(viewer).toBeVisible()
+    const thumb = viewer.locator('.image-viewer-thumb.active')
+    await expect(thumb).toBeVisible()
+    const selected = await thumb.evaluate((element) => {
+      const probe = document.createElement('span')
+      probe.style.color = 'var(--apple-immersive-text)'
+      element.append(probe)
+      const style = getComputedStyle(element)
+      const result = { expected: getComputedStyle(probe).color, border: style.borderColor, shadow: style.boxShadow }
+      probe.remove()
+      return result
+    })
+    expect(selected.border).toBe(selected.expected)
+    expect(selected.shadow).toContain(selected.expected)
+  })
+
+  test('short screens keep text answers readable and all ratings reachable', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+    await openApp(page)
+    let answer = ''
+    await page.route('**/api/load_memory_card_detail', (route) => route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ cardId: 1, front: '回忆文字答案', answer, explanation: '解析也应保留自然高度。', assets: [] }),
+    }))
+    await page.locator('.mobile-nav').getByRole('button', { name: '学习', exact: true }).click()
+    for (const text of ['第一行答案。\n第二行答案。', '长答案仍应按内容阅读，不能被评级区压成空白。'.repeat(50)]) {
+      answer = text
+      await page.getByRole('button', { name: '开始主动回忆' }).first().click()
+      const dialog = page.getByRole('dialog', { name: '主动回忆' })
+      await dialog.getByRole('button', { name: /显示内容/ }).click()
+      const content = dialog.locator('.memory-card-answer p')
+      await expect(content).toHaveText(text)
+      const visibleHeight = await content.evaluate((element) => {
+        const text = element.getBoundingClientRect()
+        const answer = element.closest('.memory-card-answer')!.getBoundingClientRect()
+        const panel = element.closest('.memory-study-panel')!.getBoundingClientRect()
+        return Math.min(text.bottom, answer.bottom, panel.bottom, innerHeight)
+          - Math.max(text.top, answer.top, panel.top, 0)
+      })
+      expect(visibleHeight).toBeGreaterThanOrEqual(44)
+      await dialog.locator('.memory-rating.mastered').click({ trial: true })
+      await dialog.getByRole('button', { name: '关闭复习', exact: true }).click()
+      await expect(dialog).toBeHidden()
+    }
   })
 
   test('system dialog keeps native accessibility behavior', async ({ page }) => {

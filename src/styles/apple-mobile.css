@@ -1298,13 +1298,14 @@
     white-space: nowrap;
   }
 
+  /* 当前工作区与桌面导航共用 selected 前景/淡底，操作蓝只用于可执行动作。 */
   .mobile-nav-item.active {
-    color: var(--semantic-action-on-soft);
+    color: var(--apple-selected);
     background: var(--apple-selection-soft);
   }
 
   .mobile-tab-bar .mobile-nav-item[aria-current='page'] {
-    color: var(--semantic-action-on-soft);
+    color: var(--apple-selected);
     background: var(--apple-selection-soft);
   }
 

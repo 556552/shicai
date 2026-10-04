@@ -755,8 +755,9 @@
   border: 1px solid var(--apple-separator);
 }
 
+/* 错误边界与错误文字共用危险色角色，避免被误读为普通操作提示。 */
 .random-pool-status.has-error {
-  border-color: color-mix(in srgb, var(--apple-accent-pressed), transparent 45%);
+  border-color: var(--semantic-status-danger-border);
 }
 
 .random-pool-status-head strong,
@@ -1566,18 +1567,6 @@
   min-width: 0;
   flex: 1 1 auto;
   overflow-wrap: anywhere;
-}
-
-.memory-rating-bar {
-  border-radius: var(--apple-radius-panel);
-  box-shadow: var(--apple-shadow-bottom-bar);
-  -webkit-backdrop-filter: var(--apple-material-thick);
-  backdrop-filter: var(--apple-material-thick);
-}
-
-.memory-rating {
-  border-color: var(--apple-separator);
-  background: var(--apple-control);
 }
 
 .code-input-header {

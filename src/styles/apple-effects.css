@@ -874,7 +874,6 @@
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface-secondary);
-  box-shadow: none;
 }
 
 .background-library-card:hover {
@@ -886,10 +885,11 @@
   min-width: 0;
 }
 
+/* 当前背景与其它选中项共用身份色，照片取色只影响内容。 */
 .background-library-card.selected {
-  border-color: color-mix(in srgb, var(--apple-accent), var(--apple-separator) 30%);
+  border-color: color-mix(in srgb, var(--apple-selected), var(--apple-separator) 30%);
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--apple-accent), transparent 52%),
+    inset 0 0 0 1px color-mix(in srgb, var(--apple-selected), transparent 52%),
     0 12px 34px color-mix(in srgb, var(--background-primary), transparent 78%);
 }
 
@@ -1172,7 +1172,7 @@
 
 .background-workspace-preview-button:focus-visible,
 .background-workspace-thumb-button:focus-visible {
-  outline: 2px solid var(--apple-accent);
+  outline: 2px solid var(--semantic-focus-ring);
   outline-offset: 2px;
 }
 

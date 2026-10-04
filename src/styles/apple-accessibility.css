@@ -406,19 +406,10 @@ select:focus-visible {
 }
 
 @media (forced-colors: active) {
-  .native-checkbox-input:focus-visible,
-  .select-box input[type='checkbox']:focus-visible,
-  .native-toggle input[type='checkbox']:focus-visible,
-  .check-option input[type='checkbox']:focus-visible,
-  button:focus-visible,
-  a:focus-visible,
-  input:focus-visible,
-  textarea:focus-visible,
-  select:focus-visible,
-  [tabindex]:focus-visible,
-  .native-switch-input:focus-visible + .native-switch-track,
-  .native-switch input:focus-visible + span {
-    /* 强制颜色会移除 box-shadow，必须恢复真正的键盘焦点线。 */
+  :root body :is(button, a, input, textarea, select, [tabindex]):focus-visible,
+  :root body .native-switch-input:focus-visible + .native-switch-track,
+  :root body .native-switch input:focus-visible + span {
+    /* 强制颜色移除 box-shadow；页面级选择器覆盖组件的 outline: 0，保留系统键盘焦点。 */
     outline: 3px solid Highlight;
     outline-offset: 2px;
   }
