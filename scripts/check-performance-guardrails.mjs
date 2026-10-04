@@ -187,7 +187,6 @@ const FIRST_SCREEN_STYLE_ALLOWLIST = [
   'apple-typography.css',
   'apple-motion.css',
   'apple-accessibility.css',
-  'apple-workflow-launcher.css',
   // apple-print.css / apple-action-counter.css / apple-feedback-base.css /
   // apple-behavior-mechanisms.css / apple-custom-fields.css 已刻意移出首屏：
   // 对应组件都是 lazy()，由 styleLoader 或组件自己 import。顶栏轨道、角标、

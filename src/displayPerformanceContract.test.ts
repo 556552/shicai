@@ -8,6 +8,7 @@ import readingWorkspaceSource from './modules/readingWorkspace.tsx?raw'
 import quoteManagerSource from './modules/quoteManagerDialog.tsx?raw'
 import memoryPanelsSource from './modules/memoryPanels.tsx?raw'
 import displayWorkerClientSource from './displayWorkerClient.ts?raw'
+import workflowLauncherSource from './modules/workflowLauncher.tsx?raw'
 
 // CSS 用 ?raw 导入在本仓库的 vitest 配置下会拿到空串，与既有 visualSystemContract.test.ts 一致，
 // 改为在测试期直接读文件；同时把 node:fs 的引用挡在应用构建的类型面之外。
@@ -27,6 +28,13 @@ const dialogStyles = readFileSync(
   new URL('./styles/apple-dialogs.css', import.meta.url),
   'utf8',
 )
+
+it('loads workflow dialog styles only when opened and before showing the dialog', () => {
+  const systemStyles = readFileSync(new URL('./styles/apple-system.css', import.meta.url), 'utf8')
+  expect(systemStyles).not.toContain('apple-workflow-launcher.css')
+  expect(workflowLauncherSource).toContain("lazy(() => import('./workflowLauncherStyles'))")
+  expect(workflowLauncherSource).toMatch(/\{open \? \(\s*<Suspense fallback=\{null\}>\s*<WorkflowLauncherStyles\s*\/>\s*<DialogPortal>/)
+})
 
 // 中文注释：这几处优化都发生在渲染/交互热路径上，行为本身需要客户端渲染与计时器推进才能断言，
 // 而仓库目前没有 jsdom / testing-library（现有 .test.tsx 用的是 renderToStaticMarkup）。

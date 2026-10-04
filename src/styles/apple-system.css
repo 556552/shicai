@@ -9,6 +9,5 @@
 @import './apple-typography.css';
 @import './apple-motion.css';
 @import './apple-accessibility.css';
-@import './apple-workflow-launcher.css';
 /* 打印、计数器、生成反馈面板、自定义字段对话框、机制库都不在这里聚合：对应组件已 lazy()，
    由各自 styleLoader / 组件 import 成独立 chunk。顶栏轨道、角标、素材行字段标签留在 shell/panels。 */

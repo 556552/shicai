@@ -48,6 +48,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/examWorkspace.tsx', new Set(["../styles/apple-exam.css"])],
   ['src/modules/feedbackCenter.tsx', new Set(["../styles/apple-feedback.css"])],
   ['src/modules/actionCounterStyleLoader.ts', new Set(["../styles/apple-action-counter.css"])],
+  ['src/modules/workflowLauncherStyles.tsx', new Set(["../styles/apple-workflow-launcher.css"])],
   ['src/modules/behaviorMechanismExplorer.tsx', new Set(["../styles/apple-behavior-mechanisms.css"])],
   ['src/modules/feedbackPanelStyleLoader.ts', new Set(["../styles/apple-feedback-base.css"])],
   ['src/modules/customFieldsDialog.tsx', new Set(["../styles/apple-custom-fields.css"])],

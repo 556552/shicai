@@ -14,7 +14,7 @@ import {
   Users,
   Utensils,
 } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { DialogPortal, NativeButton, NativeDialog, NativeTextArea, NativeTextField } from '../ui/native'
 import { trackProductEvent, useWorkflowBackend } from './backendHooks'
 import {
@@ -35,6 +35,8 @@ import type {
   WorkflowPurpose,
 } from './workflowTypes'
 
+// 弹窗打开时才加载专属样式，Suspense 保证首次展示不出现无样式内容。
+const WorkflowLauncherStyles = lazy(() => import('./workflowLauncherStyles'))
 const ONBOARDING_VERSION = 1
 const BLOCKING_DIALOG_SELECTOR = DEFAULT_DIALOG_ROOT_SELECTORS.join(',')
 const FEEDBACK_STARTUP_TARGET_SELECTOR = '.feedback-center-sheet'
@@ -259,6 +261,8 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
     <>
       {children}
       {open ? (
+        <Suspense fallback={null}>
+          <WorkflowLauncherStyles />
         <DialogPortal>
           <NativeDialog
             className="workflow-launcher-dialog"
@@ -305,6 +309,7 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
             )}
           </NativeDialog>
         </DialogPortal>
+        </Suspense>
       ) : null}
     </>
   )
