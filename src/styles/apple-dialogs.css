@@ -1283,8 +1283,12 @@
   display: none;
 }
 
-.image-viewer-toolbar > div:first-child {
+.image-viewer-toolbar > div:first-child,
+.image-viewer-secondary-tools {
   min-width: 0;
+}
+
+.image-viewer-toolbar > div:first-child {
   display: grid;
   gap: var(--apple-space-0-5);
 }
@@ -1307,15 +1311,23 @@
   opacity: 0.76;
 }
 
+/* 共享工具几何；横向滚动只由次要工具消费，两个退出入口不参与滚动。 */
+.image-viewer-toolbar .button-row,
+.image-viewer-secondary-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--apple-space-2);
+}
+
 .image-viewer-toolbar .button-row {
   max-width: min(560px, 50vw);
   flex: 0 0 auto;
-  display: flex;
   flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--apple-space-2);
-  overflow-x: auto;
   padding-bottom: var(--apple-space-0-5);
+}
+
+.image-viewer-secondary-tools {
+  overflow-x: auto;
 }
 
 .image-viewer-collapsed-actions {

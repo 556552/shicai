@@ -189,38 +189,41 @@ export function ImagePreviewViewer({
           ) : null}
         </div>
         <div className="button-row">
-          <NativeButton
-            className="image-viewer-group-button"
-            title="上一条素材"
-            onClick={
-              () => moveTo(previousResultImageIndex)}
-            disabled={previousResultImageIndex < 0}
-          >
-            <ChevronLeft size={16} />
-            <span>上一条素材</span>
-          </NativeButton>
-          <NativeButton
-            className="image-viewer-group-button"
-            title="下一条素材"
-            onClick={
-              () => moveTo(nextResultImageIndex)}
-            disabled={nextResultImageIndex < 0}
-          >
-            <span>下一条素材</span>
-            <ChevronRight size={16} />
-          </NativeButton>
-          <NativeButton className="native-icon-action" title="缩小" onClick={
-            () => updateScale(scale - 0.25)}>
-            -
-          </NativeButton>
-          <NativeButton className="native-icon-action" title="重置" onClick={
-            () => updateScale(1)}>
-            {Math.round(scale * 100)}%
-          </NativeButton>
-          <NativeButton className="native-icon-action" title="放大" onClick={
-            () => updateScale(scale + 0.25)}>
-            +
-          </NativeButton>
+          {/* 次要工具独立滚动，收起与关闭始终留在可见工具行。 */}
+          <div className="image-viewer-secondary-tools">
+            <NativeButton
+              className="image-viewer-group-button"
+              title="上一条素材"
+              onClick={
+                () => moveTo(previousResultImageIndex)}
+              disabled={previousResultImageIndex < 0}
+            >
+              <ChevronLeft size={16} />
+              <span>上一条素材</span>
+            </NativeButton>
+            <NativeButton
+              className="image-viewer-group-button"
+              title="下一条素材"
+              onClick={
+                () => moveTo(nextResultImageIndex)}
+              disabled={nextResultImageIndex < 0}
+            >
+              <span>下一条素材</span>
+              <ChevronRight size={16} />
+            </NativeButton>
+            <NativeButton className="native-icon-action" title="缩小" onClick={
+              () => updateScale(scale - 0.25)}>
+              -
+            </NativeButton>
+            <NativeButton className="native-icon-action" title="重置" onClick={
+              () => updateScale(1)}>
+              {Math.round(scale * 100)}%
+            </NativeButton>
+            <NativeButton className="native-icon-action" title="放大" onClick={
+              () => updateScale(scale + 0.25)}>
+              +
+            </NativeButton>
+          </div>
           <NativeButton
             className="native-action-button image-viewer-group-button"
             title="收起图片信息"
