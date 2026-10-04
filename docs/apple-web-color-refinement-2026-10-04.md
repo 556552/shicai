@@ -35,3 +35,9 @@ Apple 风格的精细度以颜色含义一致、浅深外观可读、内容与�
 完整截图、JSON、阶段源码 SHA 和复现脚本位于仓库同级 `apple-web-color-refinement-2026-10-04`。可查看 [浏览器审计记录](../../apple-web-color-refinement-2026-10-04/browser-audit.md) 与 [汇总数据](../../apple-web-color-refinement-2026-10-04/audit-summary.json)。
 
 本次未运行耗时完整构建，也未部署生产。证据来自 Vite 开发服务、隔离 API fixture 和 Chromium/WebKit；不是 iPhone 真机或所有用户内容组合的逐像素认证，不能据此承诺所有设备零差异。
+
+## 真机复核补充：顶栏对齐
+
+在 iPhone 15 Pro / iOS 27.0 的真实 Safari 中，顶栏活动轨道被工具组拉伸，计时器仍为 44px，计数器继承桌面桥接边框，造成底边不齐。触控顶栏改为居中对齐，桌面计数器桥接规则仅在既有桌面断点生效，手机和平板复用组件现有触控底座。没有增加 JS、样式请求或设备专属值。
+
+两份 CSS 的 Lightning CSS 预编译、结构和差异检查通过。原生 Mac Safari 桌面外观正常；已解锁实体 iPhone 的 1179×2556 原始截图确认活动按钮居中，双层边框消除。完整真机主题、键盘与回忆矩阵继续保存在同级 real-device 证据目录，未以这一张首屏代替全部真机验收。

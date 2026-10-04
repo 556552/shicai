@@ -1862,7 +1862,8 @@
     min-height: auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, max-content);
-    align-items: stretch;
+    /* 独立触控按钮居中对齐带内边距的工具组，避免轨道拉伸计数器、计时器仍留在顶边。 */
+    align-items: center;
     gap: var(--apple-space-1-5);
     padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), env(safe-area-inset-top, 0px)));
     padding-right: calc(var(--apple-space-2-5) + max(var(--apple-safe-area-right), env(safe-area-inset-right, 0px)));

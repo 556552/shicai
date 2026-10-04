@@ -536,18 +536,20 @@ html[data-desktop-platform='macos'] .app-toolbar {
   background: var(--apple-control);
 }
 
-/* 计数器 CSS 随 lazy chunk 到达；占位避免首屏轨道塌一块。 */
-.topbar-activity-rail .action-counter-widget {
-  min-width: var(--apple-control-height);
-  min-height: var(--apple-control-height);
-  border: 0.5px solid var(--apple-separator);
-  border-radius: var(--apple-radius-control);
-  background: var(--apple-control);
-}
+/* 桌面计数器保持首屏桥接外观；触控布局复用组件的 44px 底座，避免双层边框与高度覆盖。 */
+@media (min-width: 1024px) {
+  .topbar-activity-rail .action-counter-widget {
+    min-width: var(--apple-control-height);
+    min-height: var(--apple-control-height);
+    border: 0.5px solid var(--apple-separator);
+    border-radius: var(--apple-radius-control);
+    background: var(--apple-control);
+  }
 
-.topbar-activity-rail .action-counter-trigger {
-  min-width: var(--apple-control-height);
-  min-height: var(--apple-control-height);
+  .topbar-activity-rail .action-counter-trigger {
+    min-width: var(--apple-control-height);
+    min-height: var(--apple-control-height);
+  }
 }
 
 .topbar-menu-badge {
