@@ -69,6 +69,43 @@ export function MobileWorkspaceNavigation({
     }
   }, [])
 
+  // 可编辑控件聚焦且 visualViewport 缩小时让出底栏，关闭键盘后恢复既有导航与占位。
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport) return
+    const root = document.documentElement
+    let frame = 0
+    const sync = () => {
+      frame = 0
+      const focused = document.activeElement
+      const editable = focused instanceof HTMLElement && (
+        focused.isContentEditable ||
+        (focused instanceof HTMLTextAreaElement && !focused.disabled && !focused.readOnly) ||
+        (focused instanceof HTMLInputElement && !focused.disabled && !focused.readOnly &&
+          ['email', 'number', 'password', 'search', 'tel', 'text', 'url'].includes(focused.type))
+      )
+      root.toggleAttribute('data-mobile-editing-viewport',
+        editable && viewport.scale === 1 && viewport.height < window.innerHeight - 1)
+    }
+    // 焦点切换与视口动画合并到下一帧，focusout 后读取最终 activeElement。
+    const schedule = () => { if (!frame) frame = window.requestAnimationFrame(sync) }
+    sync()
+    document.addEventListener('focusin', schedule)
+    document.addEventListener('focusout', schedule)
+    viewport.addEventListener('resize', schedule)
+    viewport.addEventListener('scroll', schedule)
+    window.addEventListener('resize', schedule)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      document.removeEventListener('focusin', schedule)
+      document.removeEventListener('focusout', schedule)
+      viewport.removeEventListener('resize', schedule)
+      viewport.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      root.removeAttribute('data-mobile-editing-viewport')
+    }
+  }, [])
+
   // NativeSheet 自管焦点与恢复入口，外层重复拦截会让每次 Tab 跳过一个按钮。
   return (
     <>

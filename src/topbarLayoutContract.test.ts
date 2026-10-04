@@ -181,6 +181,10 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     const chromeSheet = mediaBlock(mobileStyles, '(max-width: 1023px)', true)
     expect(chromeSheet).toContain('.topbar-more-sheet')
     expect(chromeSheet).not.toContain('.mobile-nav')
-    expect(mediaBlock(shellStyles, '(min-width: 1024px)')).toMatch(/\[aria-label='全局搜索'\]\s*\{[\s\S]*display:\s*none/)
+    // 桌面桥接与搜索分属同一查询的不同段；桥接仍必须限定桌面，搜索读取已有末段。
+    const desktopBridge = mediaBlock(shellStyles, '(min-width: 1024px)')
+    expect(desktopBridge).toContain('.topbar-activity-rail .action-counter-widget')
+    expect(desktopBridge).toContain('.topbar-activity-rail .action-counter-trigger')
+    expect(mediaBlock(shellStyles, '(min-width: 1024px)', true)).toMatch(/\[aria-label='全局搜索'\]\s*\{[\s\S]*display:\s*none/)
   })
 })
