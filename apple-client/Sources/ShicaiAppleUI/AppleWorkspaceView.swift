@@ -2737,15 +2737,17 @@ private struct SettingsView: View {
                 LabeledContent("版本", value: appVersionDescription)
                 NavigationLink("隐私与数据") { PrivacyDisclosureView() }
             }
-            #if os(iOS)
             Section("服务连接") {
-                TextField("https://example.com", text: $serviceURL).textContentType(.URL).autocorrectionDisabled()
+                TextField("https://example.com", text: $serviceURL)
+                    #if os(iOS)
+                    .textContentType(.URL)
+                    #endif
+                    .autocorrectionDisabled()
                 AppleLabeledTextField("访问密码", text: $servicePassword, isSecure: true)
                 Button("连接") { Task { await store.connect(baseURL: serviceURL, password: servicePassword) } }
                 Text("公网地址必须使用 HTTPS；HTTP 仅允许 localhost、.local 与私有局域网地址。")
                     .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
             }
-            #endif
         }
         .formStyle(.grouped)
         .onAppear { desiredRetention = store.snapshot.settings.double("memoryDesiredRetention", default: 0.9) }

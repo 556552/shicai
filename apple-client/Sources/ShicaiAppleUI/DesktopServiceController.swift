@@ -82,6 +82,10 @@ final class DesktopServiceClientRegistry {
         activeClients().count
     }
 
+    func unregister(_ client: BackendClient) {
+        references.removeAll { $0.client == nil || $0.client === client }
+    }
+
     var hasActiveClients: Bool {
         !activeClients().isEmpty
     }
@@ -92,10 +96,13 @@ final class DesktopServiceClientRegistry {
         var successfulClientIDs: Set<ObjectIdentifier> = []
         var failures: [ObjectIdentifier: Error] = [:]
         for client in clients {
+            guard references.contains(where: { $0.client === client }) else { continue }
             let clientID = ObjectIdentifier(client)
             do {
                 await client.configure(endpoint)
                 try await client.health()
+                // 切换远端的窗口不再参与本地 sidecar 重连，也不使用本地密码认证远端。
+                guard references.contains(where: { $0.client === client }) else { continue }
                 try await client.authenticate(password: password)
                 successfulClientIDs.insert(clientID)
             } catch {
@@ -254,6 +261,12 @@ public final class DesktopServiceController {
     #endif
 
     public init() {}
+
+    public func detach(client: BackendClient) {
+        #if os(macOS)
+        clientRegistry.unregister(client)
+        #endif
+    }
 
     deinit {
         #if os(macOS)

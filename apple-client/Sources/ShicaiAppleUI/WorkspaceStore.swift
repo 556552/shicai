@@ -346,16 +346,17 @@ public final class WorkspaceStore: ObservableObject {
             return
         }
         #endif
-        #if os(iOS)
+        // 两端都优先恢复用户选择的服务；Mac 未配置时仍使用原有本地数据。
         let savedURL = UserDefaults.standard.string(forKey: "apple.serviceURL") ?? ""
-        if savedURL.isEmpty {
-            selectedSection = .settings
-            serviceDescription = "请配置数据服务"
+        if !savedURL.isEmpty {
+            await connect(baseURL: savedURL, password: SecureCredentialStore.loadPassword(), remember: false)
             return
         }
-        await connect(baseURL: savedURL, password: SecureCredentialStore.loadPassword(), remember: false)
+        #if os(iOS)
+        selectedSection = .settings
+        serviceDescription = "请配置数据服务"
         return
-        #endif
+        #else
         await perform {
             #if os(macOS)
             try await self.desktopService.start(client: self.client)
@@ -363,6 +364,7 @@ public final class WorkspaceStore: ObservableObject {
             try await self.reload()
             try await self.refreshFeedback()
         }
+        #endif
     }
 
     public func connect(baseURL: String, password: String, remember: Bool = true) async {
@@ -381,6 +383,7 @@ public final class WorkspaceStore: ObservableObject {
         let revision = connectionRevision
         await perform(ifCurrent: { self.connectionRevision == revision }) {
             let url = try BackendEndpointPolicy.validatedURL(baseURL)
+            self.desktopService.detach(client: self.client)
             await self.client.configure(BackendEndpoint(baseURL: url))
             try self.requireCurrentConnection(revision)
             if !password.isEmpty { try await self.client.authenticate(password: password) }
