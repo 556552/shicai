@@ -26,7 +26,8 @@
 }
 
 * { box-sizing: border-box; }
-body { min-width: 320px; min-height: 100vh; margin: 0; }
+/* 首屏门禁也用动态视口，避免 body 被浏览器大视口撑高。 */
+body { min-width: 320px; min-height: 100dvh; margin: 0; }
 button, input { font: inherit; }
 
 .access-gate-shell,

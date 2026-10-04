@@ -22,7 +22,8 @@ body,
 }
 
 body {
-  min-height: 100vh;
+  /* 与壳层统一动态视口，避免键盘关闭后外层残留滚动空间。 */
+  min-height: 100dvh;
 }
 
 .app-error-fallback {
