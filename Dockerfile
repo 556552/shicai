@@ -88,9 +88,15 @@ WORKDIR /app
 ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
 
 COPY package*.json ./
+# npm 可能静默跳过下载失败的可选原生包；实际加载构建工具后才缓存安装层。
 RUN npm_registry_arg=""; \
   if [ -n "$NPM_REGISTRY" ]; then npm_registry_arg="--registry=$NPM_REGISTRY"; fi; \
-  npm ci $npm_registry_arg --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
+  for attempt in 1 2 3; do \
+    if npm ci $npm_registry_arg --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000 && \
+      node --input-type=module -e "await import('vite'); const { transformSync } = await import('esbuild'); transformSync('let value = 1'); const { transform } = await import('lightningcss'); transform({ filename: 'check.css', code: Buffer.from('a{color:red}') });"; then break; fi; \
+    if [ "$attempt" -eq 3 ]; then echo "构建原生依赖安装不完整，停止发布" >&2; exit 1; fi; \
+    echo "构建依赖校验失败，重新安装（第 $attempt 次）" >&2; \
+  done
 
 COPY . .
 RUN if [ -n "$NODE_BUILD_MAX_OLD_SPACE_SIZE" ]; then NODE_OPTIONS="--max-old-space-size=$NODE_BUILD_MAX_OLD_SPACE_SIZE" npm run build; else npm run build; fi
