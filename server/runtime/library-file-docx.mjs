@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readLibraryText } from './library-file-text.mjs'
 import path from 'node:path'
 import { hierarchicalFileOutline } from './library-file-outline.mjs'
 import { LIBRARY_FILE_TEXT_MAX_BYTES } from './library-file-config.mjs'
@@ -21,9 +21,9 @@ export async function docxReadingPreview(extracted) {
   if (!document) throw new Error('DOCX 缺少 word/document.xml')
   if (document.size > LIBRARY_FILE_TEXT_MAX_BYTES) throw new Error('DOCX 正文超过阅读预览预算')
   const [xml, stylesXml, relationshipXml] = await Promise.all([
-    readFile(document.sourcePath, 'utf8'),
-    files.has('word/styles.xml') && files.get('word/styles.xml').size <= LIBRARY_FILE_TEXT_MAX_BYTES ? readFile(files.get('word/styles.xml').sourcePath, 'utf8') : '',
-    files.has('word/_rels/document.xml.rels') && files.get('word/_rels/document.xml.rels').size <= LIBRARY_FILE_TEXT_MAX_BYTES ? readFile(files.get('word/_rels/document.xml.rels').sourcePath, 'utf8') : '',
+    readLibraryText(document.sourcePath),
+    files.has('word/styles.xml') && files.get('word/styles.xml').size <= LIBRARY_FILE_TEXT_MAX_BYTES ? readLibraryText(files.get('word/styles.xml').sourcePath) : '',
+    files.has('word/_rels/document.xml.rels') && files.get('word/_rels/document.xml.rels').size <= LIBRARY_FILE_TEXT_MAX_BYTES ? readLibraryText(files.get('word/_rels/document.xml.rels').sourcePath) : '',
   ])
   const relationships = new Map()
   for (const match of relationshipXml.matchAll(/<Relationship\b[^>]*\/?\s*>/g)) {
@@ -63,29 +63,30 @@ export async function docxReadingPreview(extracted) {
     }
     const text = segments.join('')
     const prefix = level ? `${'#'.repeat(Math.min(6, level))} ` : /<w:numPr\b/.test(body) ? '- ' : ''
-    if (level && text.trim()) headings.push({ title: text.trim(), level, lineText: `${prefix}${text.split('\n')[0]}` })
+    if (level && text.trim()) headings.push({ title: text.trim(), level })
     return text.trim() ? `${prefix}${text}` : ''
   }
   const chunks = []
+  let nextLine = 1
+  const record = (body, line) => {
+    const before = headings.length
+    const content = paragraph(body)
+    for (let index = before; index < headings.length; index += 1) headings[index].target = `line:${line}`
+    return content
+  }
+  const append = (content) => { chunks.push(content); nextLine += content.split('\n').length + 1 }
   for (const token of xml.matchAll(/<w:tbl\b[^>]*>[\s\S]*?<\/w:tbl>|<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g)) {
-    if (!token[0].startsWith('<w:tbl')) { chunks.push(paragraph(token[1])); continue }
-    const rows = [...token[0].matchAll(/<w:tr\b[^>]*>([\s\S]*?)<\/w:tr>/g)].map((row) => [...row[1].matchAll(/<w:tc\b[^>]*>([\s\S]*?)<\/w:tc>/g)]
-      .map((cell) => [...cell[1].matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g)].map((p) => paragraph(p[1])).join('<br>').replace(/\|/g, '\\|')))
+    if (!token[0].startsWith('<w:tbl')) { append(record(token[1], nextLine)); continue }
+    // 同一 GFM 行的多个单元格/段落共享实际行位置，不能按标题文本搜索并跳过后续同名标题。
+    const rows = [...token[0].matchAll(/<w:tr\b[^>]*>([\s\S]*?)<\/w:tr>/g)].map((row, rowIndex) => [...row[1].matchAll(/<w:tc\b[^>]*>([\s\S]*?)<\/w:tc>/g)]
+      .map((cell) => [...cell[1].matchAll(/<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g)].map((p) => record(p[1], nextLine + rowIndex + (rowIndex ? 1 : 0))).join('<br>').replace(/\|/g, '\\|').replace(/\n/g, '<br>')))
     if (rows.length) {
       const columns = Math.max(...rows.map((row) => row.length))
       const renderRow = (row) => `| ${Array.from({ length: columns }, (_, index) => row[index] || '').join(' | ')} |`
-      chunks.push([renderRow(rows[0]), renderRow(Array(columns).fill('---')), ...rows.slice(1).map(renderRow)].join('\n'))
+      append([renderRow(rows[0]), renderRow(Array(columns).fill('---')), ...rows.slice(1).map(renderRow)].join('\n'))
     }
   }
   const content = chunks.join('\n\n')
-  const lines = content.split('\n')
-  let previousLine = 0
-  const outline = hierarchicalFileOutline(headings.map(({ lineText, ...heading }) => {
-    // 匹配实际序列化标题，避免正文同名文字或连续重复标题指向前一段。
-    const index = lines.findIndex((line, lineIndex) => lineIndex >= previousLine
-      && (line.startsWith(lineText) || line.includes(`| ${lineText}`) || line.includes(`<br>${lineText}`)))
-    if (index >= 0) previousLine = index + 1
-    return { ...heading, target: index >= 0 ? `line:${index + 1}` : `text:${heading.title}` }
-  }))
+  const outline = hierarchicalFileOutline(headings)
   return { content, outline, resourcePaths: [...new Set(relationships.values())].filter((value) => files.has(value) && value.startsWith('word/media/')) }
 }

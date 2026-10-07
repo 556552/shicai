@@ -37,6 +37,9 @@ type MarkdownDisplayProps = {
   resourceResolver?: (url: string, key: string) => string
   headingAnchorPrefix?: string
   headingTargetLine?: number
+  /** 文件查看器按原 AST 映射规范化后的标题位置，普通素材不解析额外 AST。 */
+  sourceLineMapping?: (source: string, prepared: string) => ReadonlyMap<number, number>
+  onResourceLink?: (url: string) => boolean
 }
 
 type MermaidState =
@@ -119,7 +122,7 @@ let mermaidRenderQueue = Promise.resolve()
 let initializedMermaidTheme: MermaidTheme | null = null
 const mermaidThemeVariableCache = new Map<MermaidTheme, ReturnType<typeof readMermaidThemeVariables>>()
 
-export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config, resourceResolver, headingAnchorPrefix, headingTargetLine }: MarkdownDisplayProps) {
+export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config, resourceResolver, headingAnchorPrefix, headingTargetLine, sourceLineMapping, onResourceLink }: MarkdownDisplayProps) {
   const deferredSource = useDeferredValue(source)
   const markdownConfig = useMemo(() => normalizeMarkdownConfig(config), [config])
   const markdownSource = useMemo(
@@ -142,7 +145,7 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config, r
           href={safeHref}
           target={samePageFragment ? undefined : '_blank'}
           rel={samePageFragment ? undefined : 'noreferrer'}
-          onClick={samePageFragment ? handleMarkdownFragmentClick : undefined}
+          onClick={(event) => { if (onResourceLink?.(safeHref)) event.preventDefault(); else if (samePageFragment) handleMarkdownFragmentClick(event) }}
         >
           {children}
         </a>
@@ -230,13 +233,13 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config, r
       }
       return <pre>{children}</pre>
     },
-  }), [markdownConfig.highlightCode, markdownConfig.maxHighlightChars, markdownConfig.renderMermaid, markdownConfig.showCodeHeader, markdownConfig.showLineNumbers])
+  }), [markdownConfig.highlightCode, markdownConfig.maxHighlightChars, markdownConfig.renderMermaid, markdownConfig.showCodeHeader, markdownConfig.showLineNumbers, onResourceLink])
   return (
     <div className="display-markdown">
-      <MarkdownSegments components={components} config={markdownConfig} source={markdownSource} resourceResolver={resourceResolver} headingAnchorPrefix={headingAnchorPrefix} headingTargetLine={headingTargetLine} />
+      <MarkdownSegments components={components} config={markdownConfig} source={markdownSource} resourceResolver={resourceResolver} headingAnchorPrefix={headingAnchorPrefix} headingTargetLine={headingTargetLine} sourceLineMapping={sourceLineMapping} />
     </div>
   )
-}, (previous, next) => previous.source === next.source && sameMarkdownConfig(previous.config, next.config) && previous.resourceResolver === next.resourceResolver && previous.headingAnchorPrefix === next.headingAnchorPrefix && previous.headingTargetLine === next.headingTargetLine)
+}, (previous, next) => previous.source === next.source && sameMarkdownConfig(previous.config, next.config) && previous.resourceResolver === next.resourceResolver && previous.headingAnchorPrefix === next.headingAnchorPrefix && previous.headingTargetLine === next.headingTargetLine && previous.sourceLineMapping === next.sourceLineMapping && previous.onResourceLink === next.onResourceLink)
 
 /**
  * 超长正文的渐进渲染。
@@ -255,6 +258,7 @@ function MarkdownSegments({
   resourceResolver,
   headingAnchorPrefix,
   headingTargetLine,
+  sourceLineMapping,
 }: {
   components: Components
   config: DisplayMarkdownConfig
@@ -262,6 +266,7 @@ function MarkdownSegments({
   resourceResolver?: MarkdownDisplayProps['resourceResolver']
   headingAnchorPrefix?: string
   headingTargetLine?: number
+  sourceLineMapping?: MarkdownDisplayProps['sourceLineMapping']
 }) {
   const segments = useMemo(() => segmentMarkdownSource(source), [source])
   const lineOffsets = useMemo(() => {
@@ -298,12 +303,12 @@ function MarkdownSegments({
   }, [pending, revision, segments.length])
 
   if (segments.length === 1) {
-    return <MarkdownSegment components={components} config={config} source={source} resourceResolver={resourceResolver} headingAnchorPrefix={headingAnchorPrefix} />
+    return <MarkdownSegment components={components} config={config} source={source} resourceResolver={resourceResolver} headingAnchorPrefix={headingAnchorPrefix} sourceLineMapping={sourceLineMapping} />
   }
   return (
     <>
       {segments.slice(0, visibleCount).map((segment, index) => (
-        <MarkdownSegment components={components} config={config} key={index} source={segment} resourceResolver={resourceResolver} headingAnchorPrefix={headingAnchorPrefix} sourceLineOffset={lineOffsets[index]} />
+        <MarkdownSegment components={components} config={config} key={index} source={segment} resourceResolver={resourceResolver} headingAnchorPrefix={headingAnchorPrefix} sourceLineOffset={lineOffsets[index]} sourceLineMapping={sourceLineMapping} />
       ))}
       {pending ? (
         <p className="display-markdown-pending" role="status" aria-live="polite">
@@ -445,6 +450,7 @@ const MarkdownSegment = memo(function MarkdownSegment({
   resourceResolver,
   headingAnchorPrefix,
   sourceLineOffset = 0,
+  sourceLineMapping,
 }: {
   components: Components
   config: DisplayMarkdownConfig
@@ -452,23 +458,30 @@ const MarkdownSegment = memo(function MarkdownSegment({
   resourceResolver?: MarkdownDisplayProps['resourceResolver']
   headingAnchorPrefix?: string
   sourceLineOffset?: number
+  sourceLineMapping?: MarkdownDisplayProps['sourceLineMapping']
 }) {
-  const anchoredComponents = useMemo(() => {
+  const preparedSource = useMemo(() => prepareMarkdownDisplaySource(source), [source])
+  const sourceLines = useMemo(() => headingAnchorPrefix ? sourceLineMapping?.(source, preparedSource) : undefined, [headingAnchorPrefix, sourceLineMapping, source, preparedSource])
+  const anchoredComponents = useMemo<Components>(() => {
     if (!headingAnchorPrefix) return components
     const headings: Components = {}
     for (const tag of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const) {
       headings[tag] = ({ node, children, ...props }) => {
         if (!node?.position?.start.line) return createElement(tag, props, children)
-        const line = node.position.start.line + sourceLineOffset
+        const line = (sourceLines?.get(node.position.start.line) ?? node.position.start.line) + sourceLineOffset
         return createElement(tag, { ...props, id: `${headingAnchorPrefix}-line-${line}`, 'data-source-line': line }, children)
       }
     }
-    return { ...components, ...headings }
-  }, [components, headingAnchorPrefix, sourceLineOffset])
+    const dataLine = (line?: number) => line ? { 'data-source-line': (sourceLines?.get(line) ?? line) + sourceLineOffset } : {}
+    return { ...components, ...headings,
+      p({ node, children, ...props }) { return <p {...props} {...dataLine(node?.position?.start.line)}>{children}</p> },
+      li({ node, children, ...props }) { return <li {...props} {...dataLine(node?.position?.start.line)}>{children}</li> },
+      tr({ node, children, ...props }) { return <tr {...props} {...dataLine(node?.position?.start.line)}>{children}</tr> },
+    }
+  }, [components, headingAnchorPrefix, sourceLineOffset, sourceLines])
   const transformUrl = useCallback((url: string, key: string, node: { tagName?: string }) =>
     safeMarkdownUrl(resourceResolver ? resourceResolver(url, key) : url, key, node), [resourceResolver])
-  // 文件目录锚点与原始行号一致；标准 Markdown 数学语法仍由 remark-math 处理。
-  const preparedSource = useMemo(() => headingAnchorPrefix ? source : prepareMarkdownDisplaySource(source), [source, headingAnchorPrefix])
+  // 标题行映射独立于展示归一化，文件与普通素材共用公式、代码围栏及硬换行规则。
   // 这是生产环境渲染耗时探针：Profiler 在标准生产构建中不回调，因此这里必须在 render/commit 两侧取样。
   const renderStartedAt = useRef(0)
   // eslint-disable-next-line react-hooks/refs, react-hooks/purity -- 仅写入遥测时间戳，不参与渲染结果或组件状态。

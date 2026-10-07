@@ -1,15 +1,19 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, stat, rm, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { libraryMimeForName, resolveLibraryFilePath, storeLibraryFileFromPath } from '../media/library-files.mjs'
 import {
   LIBRARY_FILE_ARCHIVE_EXTERNAL, LIBRARY_FILE_BUNDLE_MAX_BYTES, LIBRARY_FILE_MAX_RESOURCES,
-  LIBRARY_FILE_STAGING_ROOT, LIBRARY_FILE_TEXT_MAX_BYTES, LIBRARY_FILE_CONVERSION_TIMEOUT_MS,
+  LIBRARY_FILE_STAGING_ROOT, LIBRARY_FILE_TEXT_MAX_BYTES, LIBRARY_FILE_CONVERSION_TIMEOUT_MS, LIBRARY_FILE_EXTERNAL_TIMEOUT_MS,
 } from './library-file-config.mjs'
 import { extractLibraryArchive } from './library-file-archive.mjs'
 import { fetchLibraryExternalResource } from './library-file-external.mjs'
 import { convertLibraryOfficePdf } from './library-file-conversion.mjs'
 import { docxReadingPreview } from './library-file-docx.mjs'
+import { libraryMarkdownHtml } from './library-file-reading.mjs'
+import { libraryHtmlLinks, libraryCssLinks } from './library-file-html.mjs'
+import { libraryDirectories } from './library-file-directories.mjs'
+import { readLibraryText } from './library-file-text.mjs'
 import { htmlFileOutline, markdownFileOutline } from './library-file-outline.mjs'
 
 const OFFICE_EXTENSIONS = new Set(['.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.odt', '.ods', '.odp', '.rtf'])
@@ -17,33 +21,15 @@ const TEXT_EXTENSIONS = new Set(['.txt', '.csv', '.tsv', '.json', '.yaml', '.yml
 const digest = (value) => createHash('sha256').update(value).digest('hex')
 const ATTACHMENT_URL_PATTERN = /\.(?:pdf|docx?|xlsx?|pptx?|od[tsp]|rtf|epub|zip|7z|rar|tar|gz|png|jpe?g|gif|webp|avif|svg|bmp|ico|heic|mp[34]|m4a|wav|ogg|webm|mov|flac|csv|txt|md|markdown)(?:[?#]|$)/i
 
-export function libraryExternalLinks(source) {
-  const links = new Set()
-  const imageReferences = new Set([...source.matchAll(/!\[([^\]]*)\](?:\[([^\]]*)\])?/g)].map((match) => (match[2] || match[1]).trim().toLowerCase()))
-  for (const match of source.matchAll(/(!?)\[[^\]]*\]\(\s*<?(https?:\/\/[^\s)>]+)>?/g)) {
-    if (match[1] || ATTACHMENT_URL_PATTERN.test(match[2])) links.add(match[2])
-  }
-  for (const match of source.matchAll(/^\s{0,3}\[([^\]]+)\]:\s*<?(https?:\/\/[^\s>]+)>?/gm)) {
-    if (imageReferences.has(match[1].trim().toLowerCase()) || ATTACHMENT_URL_PATTERN.test(match[2])) links.add(match[2])
-  }
-  for (const match of source.matchAll(/<(?:img|link|source|video|audio|a)\b([^>]*)>/gi)) {
-    for (const attribute of match[1].matchAll(/\b(?:src|href|poster)\s*=\s*["'](https?:\/\/[^"']+)["']/gi)) {
-      if (!/^<a\b/i.test(match[0]) || ATTACHMENT_URL_PATTERN.test(attribute[1])) links.add(attribute[1])
-    }
-    for (const attribute of match[1].matchAll(/\bsrcset\s*=\s*["']([^"']+)["']/gi)) {
-      for (const candidate of attribute[1].split(',')) {
-        const value = candidate.trim().split(/\s+/)[0]
-        if (/^https?:\/\//i.test(value)) links.add(value)
-      }
-    }
-  }
-  for (const match of source.matchAll(/url\(\s*["']?(https?:\/\/[^)'"\s]+)|@import\s+["'](https?:\/\/[^"']+)/gi)) links.add(match[1] || match[2])
-  return [...links]
+export function libraryExternalLinks(source, html = false) {
+  // Markdown 先按真实语法转静态 HTML，避免把围栏/行内代码里的图片语法误当附件。
+  return libraryHtmlLinks(html ? source : libraryMarkdownHtml(source), (url) => ATTACHMENT_URL_PATTERN.test(url))
 }
 
 export function libraryPreviewKind(name, mimeType) {
   const extension = path.extname(name).toLowerCase()
   if (extension === '.md' || extension === '.markdown') return 'markdown'
+  if (mimeType === 'text/html') return 'html'
   if (mimeType === 'application/pdf') return 'pdf'
   if (/^image\/(?:jpeg|png|webp|gif|avif|bmp|x-icon)$/.test(mimeType)) return 'image'
   if (mimeType.startsWith('audio/')) return 'audio'
@@ -59,7 +45,7 @@ function resourceMetadata(stored, relativePath, role = 'resource', mimeType = li
     mime_type: mimeType, file_size: stored.size, content_hash: stored.sha256, file_path: stored.filePath }
 }
 
-export async function buildLibraryFilePreview(file, existingResources = []) {
+export async function buildLibraryFilePreview(file, existingResources = [], options = {}) {
   const metadata = JSON.parse(file.metadata_json || '{}')
   const snapshots = existingResources.filter((resource) => resource.role === 'snapshot' && ['application/pdf', 'text/html'].includes(resource.mime_type))
   const selectedSnapshot = snapshots.at(-1)
@@ -75,30 +61,51 @@ export async function buildLibraryFilePreview(file, existingResources = []) {
   const temporaryDirectory = await mkdtemp(path.join(LIBRARY_FILE_STAGING_ROOT, 'preview-'))
   const deadline = Date.now() + LIBRARY_FILE_CONVERSION_TIMEOUT_MS
   try {
+    const documents = new Map()
+    const resourceKey = (resource) => `${resource.role}:${resource.relative_path}`
+    const available = new Map(existingResources.map((resource) => [resourceKey(resource), resource]))
+    const byPath = new Map(existingResources.map((resource) => [resource.relative_path, resource]))
+    let availableBytes = [...available.values()].reduce((sum, resource) => sum + Number(resource.file_size), 0)
     let markdown = null
     let htmlSnapshot = null
     const add = async (sourcePath, relativePath, role = 'resource', mimeType, expectedHash) => {
       if (Date.now() > deadline) throw new Error('文件预览处理超时，原文件已保留')
-      const same = expectedHash ? existingResources.find((resource) => resource.role === role && resource.relative_path === relativePath && resource.content_hash === expectedHash) : null
-      if (same) return same
+      const candidate = available.get(`${role}:${relativePath}`)
+      const same = expectedHash && candidate?.content_hash === expectedHash ? candidate : null
+      if (same) {
+        const info = await stat(resolveLibraryFilePath(same.file_path)).catch(() => null)
+        if (info?.isFile() && info.size === Number(same.file_size)) return same
+      }
+      const key = `${role}:${relativePath}`
+      if (!available.has(key) && available.size >= LIBRARY_FILE_MAX_RESOURCES) throw new Error('资源数量超过文件库预算')
       const stored = await storeLibraryFileFromPath(sourcePath, { name: relativePath, maxBytes: LIBRARY_FILE_BUNDLE_MAX_BYTES })
       const resource = resourceMetadata(stored, relativePath, role, mimeType)
       result.resources.push(resource)
+      availableBytes += Number(resource.file_size) - Number(available.get(key)?.file_size || 0)
+      available.set(key, resource)
+      byPath.set(relativePath, resource)
       return resource
     }
     if (selectedSnapshot) {
       if (Number(selectedSnapshot.file_size) > LIBRARY_FILE_TEXT_MAX_BYTES) throw new Error('HTML 快照超过在线阅读预算')
-      htmlSnapshot = await readFile(resolveLibraryFilePath(selectedSnapshot.file_path), 'utf8')
+      htmlSnapshot = await readLibraryText(resolveLibraryFilePath(selectedSnapshot.file_path))
+      documents.set(selectedSnapshot.relative_path, { sourcePath: resolveLibraryFilePath(selectedSnapshot.file_path), html: true })
       result.previewPath = selectedSnapshot.file_path
       result.outline = htmlFileOutline(htmlSnapshot)
       metadata.primaryRelativePath = selectedSnapshot.relative_path
     } else if (kind === 'markdown' || kind === 'text') {
       if (Number(file.file_size) > LIBRARY_FILE_TEXT_MAX_BYTES) throw new Error('正文超过在线阅读预算，请下载原文件')
-      markdown = await readFile(originalPath, 'utf8')
+      markdown = await readLibraryText(originalPath)
+      if (kind === 'markdown') documents.set(file.relative_path, { sourcePath: originalPath, html: false })
       if (kind === 'markdown') { result.outline = markdownFileOutline(markdown); metadata.primaryRelativePath = file.relative_path }
+    } else if (kind === 'html') {
+      htmlSnapshot = await readLibraryText(originalPath)
+      documents.set(file.relative_path, { sourcePath: originalPath, html: true })
+      result.outline = htmlFileOutline(htmlSnapshot)
+      metadata.primaryRelativePath = file.relative_path
     } else if (kind === 'archive') {
       const extracted = await extractLibraryArchive(originalPath, path.join(temporaryDirectory, 'archive'))
-      metadata.directories = extracted.directories
+      metadata.directories = libraryDirectories([...(metadata.directories || []), ...extracted.directories], extracted.files.map((entry) => entry.relativePath))
       // 所有文件保留完整路径；优先 README/index Markdown，其余类型仍能在资源树中逐项下载/查看。
       const markdownFiles = extracted.files.filter((entry) => /\.(?:md|markdown)$/i.test(entry.relativePath))
         .sort((left, right) => (/^(?:readme|index)\.(?:md|markdown)$/i.test(path.posix.basename(left.relativePath)) ? 0 : 1)
@@ -107,7 +114,7 @@ export async function buildLibraryFilePreview(file, existingResources = []) {
       for (const entry of extracted.files) {
         const resource = await add(entry.sourcePath, entry.relativePath, 'resource', undefined, entry.sha256)
         if (entry === primary && entry.size <= LIBRARY_FILE_TEXT_MAX_BYTES) {
-          markdown = await readFile(entry.sourcePath, 'utf8')
+          markdown = await readLibraryText(entry.sourcePath)
           result.kind = 'markdown'; result.previewPath = resource.file_path
           metadata.primaryRelativePath = entry.relativePath
           result.outline = markdownFileOutline(markdown)
@@ -142,42 +149,59 @@ export async function buildLibraryFilePreview(file, existingResources = []) {
         result.error = `${error.message}。已提供 DOCX 阅读副本；复杂版式和分页可能与原文件不同。`
       } finally { if (officeOutput) await rm(officeOutput.temporaryDirectory, { recursive: true, force: true }) }
     }
+    // 不只处理主 README：已上传/解包的每份可阅读 MD、HTML 都归档其依赖，仍保持唯一主阅读入口。
+    for (const resource of available.values()) {
+      if (documents.has(resource.relative_path) || !['text/markdown', 'text/html'].includes(resource.mime_type)) continue
+      if (Number(resource.file_size) > LIBRARY_FILE_TEXT_MAX_BYTES) continue
+      if (Date.now() > deadline) throw new Error('文件预览处理超时，原文件已保留')
+      documents.set(resource.relative_path, { sourcePath: resolveLibraryFilePath(resource.file_path), html: resource.mime_type === 'text/html' })
+    }
     const archiveExternal = metadata.archiveExternal ?? LIBRARY_FILE_ARCHIVE_EXTERNAL
-    if ((markdown !== null || htmlSnapshot !== null) && archiveExternal) {
-      const source = markdown ?? htmlSnapshot
-      const links = libraryExternalLinks(source)
-      if (links.length + existingResources.length + result.resources.length > LIBRARY_FILE_MAX_RESOURCES) throw new Error('文档外链超过资源数量预算')
+    if (documents.size && archiveExternal) {
+      const links = [], queuedLinks = new Set()
       const resourceLinks = { ...(metadata.resourceLinks || {}) }
       const resourceSources = { ...(metadata.resourceSources || {}) }
       const warnings = []
-      let bytes = result.resources.reduce((sum, resource) => sum + resource.file_size, 0)
+      const queueLink = (link) => {
+        if (queuedLinks.has(link)) return
+        if (links.length >= LIBRARY_FILE_MAX_RESOURCES * 2) throw new Error('文档依赖发现数量超过处理预算')
+        queuedLinks.add(link); links.push(link)
+      }
+      for (const document of documents.values()) {
+        if (Date.now() > deadline) throw new Error('文件预览处理超时，原文件已保留')
+        for (const link of libraryExternalLinks(await readLibraryText(document.sourcePath), document.html)) queueLink(link)
+        // 有界文档逐份解析后让出事件循环，不把整个资源包 AST 同时驻留内存。
+        await new Promise((resolve) => setImmediate(resolve))
+      }
+      const findMapped = (link) => byPath.get(resourceLinks[link])
       for (let linkIndex = 0; linkIndex < links.length; linkIndex += 1) {
         const link = links[linkIndex]
-        if (resourceLinks[link] && [...existingResources, ...result.resources].some((resource) => resource.relative_path === resourceLinks[link])) continue
         try {
           const remaining = deadline - Date.now()
           if (remaining <= 0) throw new Error('外链归档处理超时')
-          const fetched = await fetchLibraryExternalResource(link, { timeoutMs: Math.min(remaining, 15_000) })
-          bytes += fetched.buffer.length
-          if (bytes > LIBRARY_FILE_BUNDLE_MAX_BYTES) throw new Error('外链归档超过资源包容量预算')
-          const remotePath = `_remote/${digest(link)}${path.extname(new URL(link).pathname).replace(/[^.a-zA-Z0-9]/g, '').slice(0, 12) || '.bin'}`
-          const localPath = path.join(temporaryDirectory, digest(link))
-          await writeFile(localPath, fetched.buffer, { mode: 0o600 })
-          await add(localPath, remotePath, 'resource', fetched.mimeType)
-          resourceLinks[link] = remotePath
-          resourceSources[remotePath] = fetched.finalUrl
-          if (fetched.mimeType === 'text/css') {
-            // 仅递归样式依赖，不把普通网页超链接变成爬站任务。
-            const css = fetched.buffer.toString('utf8')
-            for (const dependency of css.matchAll(/url\(\s*["']?([^)'"\s]+)|@import\s+["']([^"']+)/gi)) {
-              const value = dependency[1] || dependency[2]
-              if (/^(?:data:|#)/i.test(value)) continue
-              const resolved = new URL(value, fetched.finalUrl).href
-              if (!/^https?:/i.test(resolved) || links.includes(resolved)) continue
-              if (links.length + existingResources.length + result.resources.length >= LIBRARY_FILE_MAX_RESOURCES) throw new Error('样式依赖超过资源数量预算')
-              links.push(resolved)
-            }
+          let resource = findMapped(link)
+          let css
+          if (resource) {
+            const info = await stat(resolveLibraryFilePath(resource.file_path)).catch(() => null)
+            if (!info?.isFile() || info.size !== Number(resource.file_size)) resource = null
+            else if (resource.mime_type === 'text/css') css = await readLibraryText(resolveLibraryFilePath(resource.file_path))
           }
+          if (!resource) {
+            const remotePath = resourceLinks[link] || `_remote/${digest(link)}${path.extname(new URL(link).pathname).replace(/[^.a-zA-Z0-9]/g, '').slice(0, 12) || '.bin'}`
+            if (!available.has(`resource:${remotePath}`) && available.size >= LIBRARY_FILE_MAX_RESOURCES) throw new Error('文档外链超过资源数量预算')
+            const fetched = await (options.fetchExternal || fetchLibraryExternalResource)(link, { timeoutMs: Math.min(remaining, LIBRARY_FILE_EXTERNAL_TIMEOUT_MS) })
+            const replaced = available.get(`resource:${remotePath}`)
+            const bytes = availableBytes - Number(replaced?.file_size || 0) + fetched.buffer.length
+            if (bytes > LIBRARY_FILE_BUNDLE_MAX_BYTES) throw new Error('外链归档超过资源包容量预算')
+            const localPath = path.join(temporaryDirectory, digest(link))
+            await writeFile(localPath, fetched.buffer, { mode: 0o600 })
+            resource = await add(localPath, remotePath, 'resource', fetched.mimeType)
+            resourceLinks[link] = remotePath
+            resourceSources[remotePath] = fetched.finalUrl
+            if (fetched.mimeType === 'text/css') css = await readLibraryText(localPath)
+          }
+          // 缓存 CSS 也要重访依赖，首轮部分失败后重试不会误清空缺失资源警告。
+          if (css !== undefined) for (const dependency of libraryCssLinks(css, resourceSources[resource.relative_path] || link)) queueLink(dependency)
         } catch (error) { warnings.push(`${link}：${error.message}`) }
       }
       metadata.resourceLinks = resourceLinks
@@ -185,6 +209,7 @@ export async function buildLibraryFilePreview(file, existingResources = []) {
       metadata.archiveWarnings = warnings
       if (warnings.length) result.error = `${warnings.length} 个外链资源未完成归档，原链接与正文已保留；可重试。`
     }
+    metadata.directories = libraryDirectories(metadata.directories || [], [...available.values()].map((resource) => resource.relative_path))
     return result
   } catch (error) {
     // 已产生的派生物由调用方在 CAS 失败/异常时统一回收；原文件从不在转换失败分支删除。

@@ -74,13 +74,16 @@ export const AUTOMATION_IMPORT_MAX_ARCHIVE_ENTRIES = readNumberEnv('RTS_AUTOMATI
 export const MUTATION_REQUEST_TTL_DAYS = readNumberEnv('MUTATION_REQUEST_TTL_DAYS', 30, { integer: true, min: 1, max: 365 })
 export const DEFAULT_BACKUP_ASSET_BYTES = 128 * 1024 * 1024
 export const MAX_BACKUP_ASSET_BYTES = readNumberEnv('MAX_BACKUP_ASSET_BYTES', DEFAULT_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
-export const MAX_ZIP_RESTORE_BYTES = readNumberEnv('MAX_ZIP_RESTORE_BYTES', Math.max(MAX_BACKUP_ASSET_BYTES, 160 * 1024 * 1024), { integer: true, min: 1024 * 1024 })
+// 文件域使用独立的流式备份预算，保留既有图片预算与通用 JSON 上限。
+export const LIBRARY_FILE_BACKUP_MAX_BYTES = readNumberEnv('LIBRARY_FILE_BACKUP_MAX_BYTES', 1024 * 1024 * 1024, { integer: true, min: 1024 * 1024 })
 // 通用命令避免接受会在解析阶段形成多份副本的超大 JSON；大型备份/媒体使用流式专用入口。
 export const MAX_JSON_BODY_BYTES = readNumberEnv('MAX_JSON_BODY_BYTES', 32 * 1024 * 1024, {
   integer: true,
   min: 1024 * 1024,
   max: 128 * 1024 * 1024,
 })
+export const MAX_ZIP_RESTORE_BYTES = readNumberEnv('MAX_ZIP_RESTORE_BYTES',
+  MAX_BACKUP_ASSET_BYTES + LIBRARY_FILE_BACKUP_MAX_BYTES + MAX_JSON_BODY_BYTES, { integer: true, min: 1024 * 1024 })
 export const MAX_RANDOM_CANDIDATE_ITEMS = readNumberEnv('MAX_RANDOM_CANDIDATE_ITEMS', 50_000, {
   integer: true,
   min: 1000,
@@ -99,7 +102,7 @@ export const WEB_DOCUMENT_ALLOWED_PORTS = new Set(
 export const MAX_ZIP_RESTORE_ENTRIES = readNumberEnv('MAX_ZIP_RESTORE_ENTRIES', 10000, { integer: true, min: 1, max: 100000 })
 // ZIP 目录在解压前读取，必须独立限制，不能仅依赖正文/解压后的字节预算。
 export const MAX_ZIP_DIRECTORY_BYTES = readNumberEnv('MAX_ZIP_DIRECTORY_BYTES', 16 * 1024 * 1024, { integer: true, min: 64 * 1024 })
-export const MAX_ZIP_ENTRY_BYTES = readNumberEnv('MAX_ZIP_ENTRY_BYTES', MAX_BACKUP_ASSET_BYTES, { integer: true, min: 1024 * 1024 })
+export const MAX_ZIP_ENTRY_BYTES = readNumberEnv('MAX_ZIP_ENTRY_BYTES', Math.max(MAX_BACKUP_ASSET_BYTES, LIBRARY_FILE_BACKUP_MAX_BYTES), { integer: true, min: 1024 * 1024 })
 export const MAX_ZIP_MANIFEST_BYTES = readNumberEnv('MAX_ZIP_MANIFEST_BYTES', MAX_JSON_BODY_BYTES, { integer: true, min: 1024 * 1024 })
 // 备份装配仍需要业务对象映射，先用源数据预算给这一阶段设置明确上限。
 export const MAX_BACKUP_SOURCE_BYTES = readNumberEnv('MAX_BACKUP_SOURCE_BYTES', 24 * 1024 * 1024, {

@@ -1,7 +1,9 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
+  useState,
   type MouseEvent as ReactMouseEvent,
 } from 'react'
 import { useFocusAfterStateUpdate } from './appRuntime'
@@ -27,6 +29,7 @@ const DOCUMENT_IMPORT_FALLBACK_FOCUS_SELECTOR = [
  * 触发按钮可能随工作区切换被卸载，因此恢复时会按原区域重新查找后备元素。
  */
 export function useDocumentImportFocus({ open, setOpen }: DocumentImportFocusOptions) {
+  const [initialFile, setInitialFile] = useState<File | undefined>()
   const triggerRef = useRef<HTMLElement | null>(null)
   const restoreRef = useRef<HTMLElement | null>(null)
   const triggerRegionRef = useRef<DocumentImportTriggerRegion>(null)
@@ -39,6 +42,8 @@ export function useDocumentImportFocus({ open, setOpen }: DocumentImportFocusOpt
       : triggerRef.current?.closest('.workspace-module-page') ? 'main' : null
     setOpen(true)
   }, [setOpen])
+
+  const openFile = useCallback((file: File) => { setInitialFile(file); openDialog() }, [openDialog])
 
   const resolveRestoreTarget = useCallback(() => {
     const trigger = triggerRef.current
@@ -57,6 +62,7 @@ export function useDocumentImportFocus({ open, setOpen }: DocumentImportFocusOpt
   const closeDialog = useCallback(() => {
     restoreRef.current = triggerRef.current
     setOpen(false)
+    setInitialFile(undefined)
   }, [setOpen])
 
   useEffect(() => {
@@ -69,8 +75,10 @@ export function useDocumentImportFocus({ open, setOpen }: DocumentImportFocusOpt
   }, [focusAfterStateUpdate, open, resolveRestoreTarget])
 
   return {
+    initialFile,
     actions: {
       open: openDialog,
+      openFile,
       close: closeDialog,
     },
     focus: {
@@ -80,3 +88,15 @@ export function useDocumentImportFocus({ open, setOpen }: DocumentImportFocusOpt
 }
 
 export type DocumentImportFocus = ReturnType<typeof useDocumentImportFocus>
+
+
+/** 文件保存的显式解析复用已有导入流程；取消挂载时不启动迟到的读取。 */
+export function useInitialDocumentFile(file: File | undefined, onLoad: (file: File) => Promise<void>) {
+  const load = useEffectEvent(onLoad)
+  useEffect(() => {
+    if (!file) return
+    let cancelled = false
+    void Promise.resolve().then(() => { if (!cancelled) void load(file) })
+    return () => { cancelled = true }
+  }, [file])
+}

@@ -8,6 +8,8 @@ import { createLibraryFilesCommands } from './domain/library-files.mjs'
 import { BINARY_LIBRARY_UPLOAD } from './domain/libraryfiles.repository.mjs'
 import { validateLibraryUploadMetadata } from '../shared/libraryFileCommandSchemas.mjs'
 import { LIBRARY_FILE_MAX_BYTES, LIBRARY_FILE_STAGING_ROOT } from './runtime/library-file-config.mjs'
+import { libraryDirectories } from './runtime/library-file-directories.mjs'
+import { libraryReadSessionAllows } from './runtime/library-file-read-sessions.mjs'
 import { setLibraryFilePreviewChangeListener } from './runtime/library-file-jobs.mjs'
 import { validateCommandPayload } from '../shared/commandSchemas.mjs'
 import { createAccessCommands } from './domain/access.mjs'
@@ -321,7 +323,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/api/library-files/')) {
-      if (!libraryTicketAllowsRequest(url) && !requireScopedAccess(req, res, 'get_library_file')) return
+      if (!libraryTicketAllowsRequest(url) && !await libraryReadSessionAllows(url, withConfiguredConn) && !requireScopedAccess(req, res, 'get_library_file')) return
       if (await maintenanceBarrier.runShared(() => serveLibraryFile(req, res, url, {
         withConfiguredConn, sendJson, securityHeaders: SECURITY_HEADERS,
       }))) return
@@ -483,15 +485,23 @@ const server = http.createServer(async (req, res) => {
       assertCommandWritable('upload_library_file', req, requestAccessToken(req))
       auditedCommand = 'upload_library_file'
       const metadata = validateLibraryUploadMetadata(Object.fromEntries(url.searchParams))
+      const directoryHeader = req.headers['x-file-directories']
+      if (directoryHeader) {
+        if (directoryHeader.length > 4096 || /[^\x20-\x7e]/.test(directoryHeader)) throw new Error('目录头仅支持 4KiB ASCII 编码；请使用目录更新接口保存完整目录')
+        try { metadata.directories = JSON.parse(directoryHeader.startsWith('[') ? directoryHeader : decodeURIComponent(directoryHeader)) } catch { throw new Error('文件目录元数据无效') }
+      }
+      metadata.directories = libraryDirectories(metadata.directories || [], [metadata.relativePath])
       const declaredSize = url.searchParams.has('size') ? Number(url.searchParams.get('size'))
         : req.headers['content-length'] === undefined ? null : Number(req.headers['content-length'])
+      const bodyLength = req.headers['content-length'] === undefined ? null : Number(req.headers['content-length'])
+      if (declaredSize !== null && bodyLength !== null && declaredSize !== bodyLength) throw new Error('上传声明长度与请求长度不一致')
       const releaseCapacity = await reserveLibraryUpload(declaredSize === null ? LIBRARY_FILE_MAX_BYTES : declaredSize, withConfiguredConn)
       let directory
       try {
         await mkdir(LIBRARY_FILE_STAGING_ROOT, { recursive: true })
         directory = await mkdtemp(path.join(LIBRARY_FILE_STAGING_ROOT, 'upload-'))
         const temporaryPath = path.join(directory, 'original.bin')
-        const actualSize = await readRawBodyToFile(req, LIBRARY_FILE_MAX_BYTES, temporaryPath)
+        const actualSize = await readRawBodyToFile(req, declaredSize ?? LIBRARY_FILE_MAX_BYTES, temporaryPath)
         if (declaredSize !== null && actualSize !== declaredSize) throw new Error('上传文件长度不一致')
         const result = await maintenanceBarrier.runShared(() => notifyingCommands.upload_library_file({
           ...metadata, [BINARY_LIBRARY_UPLOAD]: temporaryPath,

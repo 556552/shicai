@@ -51,6 +51,8 @@ export type LibraryFileDetail = {
   originalUrl: string
   previewUrl?: string | null
   content?: string | null
+  readSession?: string
+  readSessionTtlMs?: number
   metadata?: { resourceLinks?: Record<string, string>; directories?: string[]; documentOutline?: LibraryFileOutlineEntry[]; primaryRelativePath?: string; archiveWarnings?: string[] }
   preview: {
     kind: LibraryFilePreviewKind
@@ -60,6 +62,9 @@ export type LibraryFileDetail = {
     mimeType?: string
     relativePath?: string
     resourcePath?: string
+    textReadable?: boolean
+    textMaxBytes?: number
+    textEncoding?: string
   }
 }
 
@@ -80,6 +85,13 @@ export type LibraryFileCapabilities = {
   maxFileBytes?: number
   maxBundleBytes?: number
   maxResources?: number
+  maxDirectories?: number
+  maxTextBytes?: number
+  textEncoding?: string
+  readSessionTtlMs?: number
+  maxZipRestoreBytes?: number
+  maxJsonRestoreBytes?: number
+  maxBackupFileBytes?: number
   uploadChunkBytes?: number
   supportedPreviewKinds?: LibraryFilePreviewKind[]
 }

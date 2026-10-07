@@ -90,7 +90,12 @@ final class BackupArchiveFileTests: XCTestCase {
     @MainActor
     func testStoreCancelClearsBothReadyAndInFlightExports() async throws {
         let store = WorkspaceStore(client: makeClient(), notifications: .disabled)
-        BackupStreamProtocol.handler = { _ in (200, [:], [Data([80, 75])], nil) }
+        BackupStreamProtocol.handler = { request in
+            if request.url?.path == "/api/load_library_file_capabilities" {
+                return (200, ["Content-Type": "application/json"], [Data("{\"maxZipRestoreBytes\":16}".utf8)], nil)
+            }
+            return (200, [:], [Data([80, 75])], nil)
+        }
         let prepared = await store.prepareBackupArchiveFile()
         let ready = try XCTUnwrap(prepared)
         XCTAssertNil(store.backupArchiveData, "新导出接口不能把 ZIP 重新缓存到 Store")
@@ -100,7 +105,13 @@ final class BackupArchiveFileTests: XCTestCase {
 
         let gate = DispatchSemaphore(value: 0)
         defer { gate.signal() }
-        BackupStreamProtocol.handler = { _ in (200, [:], [Data([80, 75]), Data([1, 2])], gate) }
+        BackupStreamProtocol.handler = { request in
+            // 能力请求不参与归档分块阻塞，仍验证导出过程中的取消与文件清理。
+            if request.url?.path == "/api/load_library_file_capabilities" {
+                return (200, ["Content-Type": "application/json"], [Data("{\"maxZipRestoreBytes\":16}".utf8)], nil)
+            }
+            return (200, [:], [Data([80, 75]), Data([1, 2])], gate)
+        }
         let task = Task { await store.prepareBackupArchiveFile() }
         _ = try await waitForPartialFile()
         store.cancelBackupArchiveExport()

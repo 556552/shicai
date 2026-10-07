@@ -1,40 +1,10 @@
 import type { LibraryFileDetail, LibraryFileOutlineEntry, LibraryFileResource } from '../libraryFileTypes'
+import { htmlFileOutline, libraryMarkdownTree, markdownFileOutline } from '../../shared/libraryFileOutline.mjs'
 import type { CategoryOutlineNode } from '../ui/categoryOutlineModel'
 
 /** 扫描整篇标题而非当前显示片段，避免长文渐进渲染时目录缺失。 */
 export function libraryMarkdownOutline(source: string): LibraryFileOutlineEntry[] {
-  const lines = source.replace(/\r\n?/g, '\n').split('\n')
-  const entries: LibraryFileOutlineEntry[] = []
-  let fence: { marker: string; length: number } | null = null
-  let htmlBlock = ''
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index]
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
-    if (marker) {
-      if (!fence) fence = { marker: marker[1][0], length: marker[1].length }
-      else if (marker[1][0] === fence.marker && marker[1].length >= fence.length && !marker[2].trim()) fence = null
-      continue
-    }
-    if (fence || /^(?: {4}|\t)/.test(line)) continue
-    if (htmlBlock) {
-      if (line.toLowerCase().includes(`</${htmlBlock}>`)) htmlBlock = ''
-      continue
-    }
-    const raw = /^\s*<(pre|script|style|textarea)\b/i.exec(line)
-    if (raw && !line.toLowerCase().includes(`</${raw[1].toLowerCase()}>`)) { htmlBlock = raw[1].toLowerCase(); continue }
-    const atx = /^ {0,3}(#{1,6})(?:[ \t]+(.*?)|[ \t]*)$/.exec(line)
-    const html = /^\s*<h([1-6])\b[^>]*>(.*?)<\/h\1>/i.exec(line)
-    const setext = !atx && !html && line.trim() && /^ {0,3}(=+|-+)\s*$/.exec(lines[index + 1] ?? '')
-    if (!atx && !html && !setext) continue
-    const level = atx ? atx[1].length : html ? Number(html[1]) : String(setext && setext[1])[0] === '=' ? 1 : 2
-    const title = (atx ? atx[2] ?? '' : html ? html[2] : line)
-      .replace(/[ \t]+#+[ \t]*$/, '').replace(/!?(?:\[([^\]]*)\])\([^)]*\)/g, '$1')
-      .replace(/<[^>]*>|[*_`~]/g, '').trim()
-    const lineNumber = index + 1
-    entries.push({ id: `line-${lineNumber}`, title: title || '无标题', level, target: `line:${lineNumber}` })
-    if (setext) index += 1
-  }
-  return entries
+  return markdownFileOutline(source)
 }
 
 /** 默认全部展开；缺级标题依然按原始顺序挂到最近的上级标题。 */
@@ -56,7 +26,7 @@ export function libraryOutlineNodes(entries: readonly LibraryFileOutlineEntry[],
   return nodes
 }
 
-export type LibraryResourceTreeNode = { path: string; name: string; resource?: LibraryFileResource; directory?: boolean; children: LibraryResourceTreeNode[] }
+export type LibraryResourceTreeNode = { path: string; name: string; resources?: LibraryFileResource[]; directory?: boolean; children: LibraryResourceTreeNode[] }
 export function libraryResourceTree(resources: readonly LibraryFileResource[], directories: readonly string[] = []) {
   const root: LibraryResourceTreeNode = { path: '', name: '', children: [] }
   const index = new Map<string, LibraryResourceTreeNode>([['', root]])
@@ -70,7 +40,7 @@ export function libraryResourceTree(resources: readonly LibraryFileResource[], d
       if (!node) { node = { path, name, children: [] }; index.set(path, node); parent.children.push(node) }
       parent = node
     }
-    if (parent !== root) { parent.resource = entry.resource; parent.directory = !entry.resource }
+    if (parent !== root) { if (entry.resource) (parent.resources ??= []).push(entry.resource); else parent.directory = true }
   }
   return root.children
 }
@@ -87,7 +57,8 @@ function normalizedLibraryPath(value: string) {
 
 /** 相对图片/链接按原目录解析，只向已保存资源映射，不读取客户端任意文件。 */
 export function createLibraryResourceResolver(resources: readonly LibraryFileResource[], basePath: string, resolveUrl: (path: string) => string, resourceLinks: Readonly<Record<string, string>> = {}) {
-  const resourceByPath = new Map(resources.map((resource) => [normalizedLibraryPath(resource.relativePath || resource.fileName), resource]))
+  const resourceByPath = new Map<string, LibraryFileResource>()
+  for (const resource of resources) { const path = normalizedLibraryPath(resource.relativePath || resource.fileName); if (!resourceByPath.has(path) || resource.role === 'resource') resourceByPath.set(path, resource) }
   const directory = basePath.includes('/') ? basePath.slice(0, basePath.lastIndexOf('/') + 1) : ''
   return (value: string) => {
     const archivedPath = resourceLinks[value] || resourceLinks[value.split('#')[0]]
@@ -98,7 +69,8 @@ export function createLibraryResourceResolver(resources: readonly LibraryFileRes
     if (!value || value.startsWith('#') || /^(?:https?:|data:|blob:|asset:|mailto:)/i.test(value)) return value
     if (/^[a-z][a-z\d+.-]*:/i.test(value) || value.startsWith('//')) return ''
     try {
-      const url = new URL(value, `https://library.invalid/${directory}`)
+      const encodedDirectory = directory.split('/').map(encodeURIComponent).join('/')
+      const url = new URL(value, `https://library.invalid/${encodedDirectory}`)
       const path = normalizedLibraryPath(decodeURIComponent(url.pathname))
       const resource = resourceByPath.get(path)
       return resource ? `${resolveUrl(resource.url)}${url.hash}` : ''
@@ -119,4 +91,40 @@ export function libraryReadingOutline(source: string, detail?: Pick<LibraryFileD
     if (detail?.outline.length) return detail.outline
   }
   return libraryMarkdownOutline(source)
+}
+
+/** 规范化只作用于展示片段；目录锚点用原 AST 的位置，不让公式/硬换行移动源行号。 */
+export function libraryMarkdownSourceLines(source: string, prepared: string): ReadonlyMap<number, number> {
+  if (source === prepared) return new Map()
+  const original = libraryMarkdownOutline(source)
+  const normalized = libraryMarkdownOutline(prepared)
+  const lines = new Map(normalized.map((heading, index) => [Number(heading.target.slice(5)), Number((original[index] ?? heading).target.slice(5))]))
+  type SourceNode = { type: string; value?: string; children?: SourceNode[]; position?: { start: { line: number } } }
+  const text = (node: SourceNode): string => node.value ?? node.children?.map(text).join('') ?? ''
+  const key = (node: SourceNode) => `${node.type}:${text(node).replace(/[\\\s()[\]$]/g, '')}`
+  const originals = new Map<string, number[]>()
+  const visit = (node: SourceNode, callback: (node: SourceNode) => void) => { if (['paragraph', 'tableRow', 'listItem'].includes(node.type) && node.position) callback(node); node.children?.forEach((child) => visit(child, callback)) }
+  visit(libraryMarkdownTree(source), (node) => { const value = key(node); const positions = originals.get(value) ?? []; positions.push(node.position!.start.line); originals.set(value, positions) })
+  visit(libraryMarkdownTree(prepared), (node) => { const line = originals.get(key(node))?.shift(); if (line) lines.set(node.position!.start.line, line) })
+  return lines
+}
+
+/** 在包内优先使用明确的原资源；相同路径的快照只用于用户显式选择。 */
+export function libraryResourceLink(resources: readonly LibraryFileResource[], url: string) {
+  const parsed = new URL(url, 'https://library.invalid')
+  const identity = libraryFileContentIdentity(parsed.href.split('#')[0])
+  const entry = resources.find((resource) => libraryFileContentIdentity(new URL(resource.url, parsed.origin).href) === identity)
+  return entry ? { resource: entry, fragment: new URL(url, 'https://library.invalid').hash } : null
+}
+
+export const libraryHtmlOutline = htmlFileOutline
+export function libraryFragmentTarget(outline: readonly LibraryFileOutlineEntry[], fragment: string) {
+  let requested: string
+  try { requested = decodeURIComponent(fragment.replace(/^#/, '')) } catch { return undefined }
+  const seen = new Map<string, number>()
+  return outline.find((entry) => {
+    const slug = entry.title.toLowerCase().trim().replace(/[^\p{L}\p{N}_ -]/gu, '').replace(/\s/g, '-')
+    const count = seen.get(slug) ?? 0; seen.set(slug, count + 1)
+    return requested === entry.id || entry.target === `#${requested}` || requested === (count ? `${slug}-${count}` : slug)
+  })
 }

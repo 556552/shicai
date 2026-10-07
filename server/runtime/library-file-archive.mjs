@@ -5,7 +5,8 @@ import path from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { crc32, createInflateRaw } from 'node:zlib'
-import { LIBRARY_FILE_BUNDLE_MAX_BYTES, LIBRARY_FILE_MAX_RESOURCES } from './library-file-config.mjs'
+import iconv from 'iconv-lite'
+import { LIBRARY_FILE_BUNDLE_MAX_BYTES, LIBRARY_FILE_MAX_RESOURCES, LIBRARY_FILE_ZIP_ENCODING } from './library-file-config.mjs'
 
 export function safeLibraryRelativePath(value, fallback = '') {
   const source = `${value || fallback}`.replace(/\\/g, '/')
@@ -14,8 +15,28 @@ export function safeLibraryRelativePath(value, fallback = '') {
     throw new Error('文件相对路径无效')
   }
   const segments = source.split('/')
-  if (segments.some((segment) => !segment || segment === '.' || segment === '..')) throw new Error('文件相对路径无效')
-  return segments.join('/')
+  if (segments.some((segment) => !segment || segment === '..')) throw new Error('文件相对路径无效')
+  const normalized = segments.filter((segment) => segment !== '.').join('/')
+  if (!normalized) throw new Error('文件相对路径无效')
+  return normalized
+}
+
+// ZIP 的 UTF-8 标记、Info-ZIP Unicode Path 和旧编码分别处理；解码后仍执行同一穿越防护。
+function archiveName(bytes, flags, extra, encoding) {
+  if (flags & 0x800) return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  for (let offset = 0; offset + 4 <= extra.length;) {
+    const id = extra.readUInt16LE(offset), length = extra.readUInt16LE(offset + 2)
+    offset += 4
+    if (offset + length > extra.length) throw new Error('ZIP 扩展字段被截断')
+    if (id === 0x7075 && length >= 5 && extra[offset] === 1 && extra.readUInt32LE(offset + 1) === crc32(bytes)) {
+      return new TextDecoder('utf-8', { fatal: true }).decode(extra.subarray(offset + 5, offset + length))
+    }
+    offset += length
+  }
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes) } catch {
+    if (!iconv.encodingExists(encoding)) throw new Error('ZIP 文件名编码配置无效')
+    return iconv.decode(bytes, encoding)
+  }
 }
 
 async function exactRead(handle, size, position) {
@@ -62,7 +83,9 @@ export async function extractLibraryArchive(archivePath, outputDir, options = {}
       const entryLength = 46 + nameLength + directory.readUInt16LE(cursor + 30) + directory.readUInt16LE(cursor + 32)
       if (cursor + entryLength > length || flags & 1 || ![0, 8].includes(method)
         || compressedSize === 0xffffffff || size === 0xffffffff) throw new Error('ZIP 加密、压缩方法或条目边界不支持')
-      const rawName = directory.subarray(cursor + 46, cursor + 46 + nameLength).toString('utf8')
+      const nameBytes = directory.subarray(cursor + 46, cursor + 46 + nameLength)
+      const extra = directory.subarray(cursor + 46 + nameLength, cursor + 46 + nameLength + directory.readUInt16LE(cursor + 30))
+      const rawName = archiveName(nameBytes, flags, extra, options.encoding ?? LIBRARY_FILE_ZIP_ENCODING)
       const isDirectory = rawName.endsWith('/')
       const relativePath = safeLibraryRelativePath(isDirectory ? rawName.slice(0, -1) : rawName)
       const unixMode = directory.readUInt32LE(cursor + 38) >>> 16
@@ -71,7 +94,7 @@ export async function extractLibraryArchive(archivePath, outputDir, options = {}
       usedPaths.add(relativePath)
       totalBytes += size
       if (totalBytes > maxBytes) throw new Error('ZIP 解包后超过资源包容量预算')
-      entries.push({ relativePath, size, compressedSize, method, flags, isDirectory,
+      entries.push({ relativePath, nameBytes, size, compressedSize, method, flags, isDirectory,
         checksum: directory.readUInt32LE(cursor + 16), localOffset: directory.readUInt32LE(cursor + 42) })
       cursor += entryLength
     }
@@ -87,8 +110,8 @@ export async function extractLibraryArchive(archivePath, outputDir, options = {}
         || header.readUInt16LE(6) & 1) throw new Error('ZIP 本地文件头无效')
       const nameLength = header.readUInt16LE(26)
       const dataOffset = entry.localOffset + 30 + nameLength + header.readUInt16LE(28)
-      const localName = (await exactRead(handle, nameLength, entry.localOffset + 30)).toString('utf8')
-      if (safeLibraryRelativePath(localName) !== entry.relativePath || dataOffset + entry.compressedSize > offset) {
+      const localName = await exactRead(handle, nameLength, entry.localOffset + 30)
+      if (!localName.equals(entry.nameBytes) || dataOffset + entry.compressedSize > offset) {
         throw new Error('ZIP 本地名称或数据范围不一致')
       }
       const filePath = path.join(outputDir, `${index}.bin`)

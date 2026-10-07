@@ -45,7 +45,7 @@ const FULL_INVALIDATION_RESOURCES = [
 // 中包含 item，模糊匹配会把一次暂存误判为标签和素材变化，触发整套首屏数据重算。
 const RESOURCE_COMMANDS = new Map(Object.entries({
   files: [
-    'upload_library_file', 'delete_library_file', 'restore_library_file', 'move_library_file',
+    'update_library_file_directories', 'upload_library_file', 'delete_library_file', 'restore_library_file', 'move_library_file',
     'clear_library_files', 'retry_library_file_preview', 'archive_library_file_resources',
     'copy_group', 'merge_groups', 'archive_group', 'delete_group', 'rename_group',
   ],

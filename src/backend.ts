@@ -399,8 +399,9 @@ export function listLibraryFiles(query: LibraryFileListQuery, options?: BackendR
   return callBackend<LibraryFileList>('list_library_files', { ...query }, options)
 }
 
-export function getLibraryFile(id: number, options?: BackendRequestOptions) {
-  return callBackend<LibraryFileDetail>('get_library_file', { id }, options)
+export function getLibraryFile(id: number, options?: BackendRequestOptions & { readSession?: string }) {
+  const { readSession, ...requestOptions } = options ?? {}
+  return callBackend<LibraryFileDetail>('get_library_file', { id, ...(readSession ? { readSession } : {}) }, requestOptions)
 }
 
 export function loadLibraryFileCapabilities(options?: BackendRequestOptions) {
@@ -417,6 +418,10 @@ export function restoreLibraryFile(id: number) {
 
 export function moveLibraryFile(id: number, groupId: number) {
   return callBackend<{ message: string }>('move_library_file', { id, groupId })
+}
+
+export function updateLibraryFileDirectories(id: number, directories: string[]) {
+  return callBackend<{ message: string }>('update_library_file_directories', { id, directories })
 }
 
 export function retryLibraryFilePreview(id: number) {
@@ -726,7 +731,7 @@ export async function downloadBackupZipFromBrowser() {
   }
 }
 
-export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer) {
+export async function restoreBackupZipFromBrowser<T>(content: ArrayBuffer | Blob) {
   // 上传失败或超时无法证明服务端没有完成恢复，先切断旧数据集的自动重放资格。
   invalidateOfflineDatasetScope()
   const assertActive = captureDirectRequestGuard()

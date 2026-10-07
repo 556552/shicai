@@ -1,3 +1,4 @@
+import { useInitialDocumentFile } from './modules/useDocumentImportFocus'
 // Apple native command contract evidence: 'fetch_web_document'
 import {
   ArrowDown,
@@ -172,6 +173,7 @@ type DocumentImportDialogProps = {
   groupName: string | null
   importPolicy: DocumentImportPolicy
   selectedGroupId: number | null
+  initialFile?: File
   onAddDrafts: (drafts: DocumentImportDraft[]) => boolean
   onClose: () => void
   onNotice: (message: string) => void
@@ -273,6 +275,7 @@ export function DocumentImportDialog({
   groupName,
   importPolicy,
   selectedGroupId,
+  initialFile,
   onAddDrafts,
   onClose,
   onNotice,
@@ -658,11 +661,12 @@ export function DocumentImportDialog({
     setStatusText('请选择文本、DOCX、EPUB、HTML、PDF、图片或输入网址')
   }
 
-  async function loadDocumentFile() {
+  async function loadDocumentFile(initial?: File) {
     setLoading(true)
     let jobId = 0
     try {
-      const importedFiles = await pickBrowserFiles(DOCUMENT_IMPORT_ACCEPT, {
+      if (initial && importPolicy.maxFileBytes && initial.size > importPolicy.maxFileBytes) throw new Error(`文档超过当前导入上限 ${formatFileSize(importPolicy.maxFileBytes)}`)
+      const importedFiles = initial ? [initial] : await pickBrowserFiles(DOCUMENT_IMPORT_ACCEPT, {
         maxBytes: importPolicy.maxFileBytes,
         maxTotalBytes: importPolicy.maxTotalBytes,
         label: '导入文档',
@@ -2495,6 +2499,8 @@ export function DocumentImportDialog({
     return `${source.fileName} · 来源 ${sameNameSources.findIndex((entry) => entry.id === source.id) + 1}`
   }
 
+  useInitialDocumentFile(initialFile, loadDocumentFile)
+
   return (
     <DialogPortal>
       <section
@@ -2533,7 +2539,7 @@ export function DocumentImportDialog({
 
         <div className="document-import-toolbar">
           <div className="document-toolbar-actions">
-            <NativeButton className="native-action-button primary" disabled={disabled || loading} leadingIcon={<Upload size={17} />} onClick={loadDocumentFile} variant="primary">
+            <NativeButton className="native-action-button primary" disabled={disabled || loading} leadingIcon={<Upload size={17} />} onClick={() => { void loadDocumentFile() }} variant="primary">
               选择文档
             </NativeButton>
             <NativeButton className="native-action-button" disabled={disabled || loading} leadingIcon={<ClipboardPaste size={17} />} onClick={() => { void loadClipboardDocument() }}>
@@ -2888,7 +2894,7 @@ export function DocumentImportDialog({
 	                      className="native-action-button primary"
 	                      disabled={disabled || loading}
 	                      leadingIcon={<Upload size={17} />}
-	                      onClick={loadDocumentFile}
+	                      onClick={() => { void loadDocumentFile() }}
 	                      variant="primary"
 	                    >
 	                      选择文档

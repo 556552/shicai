@@ -1,7 +1,9 @@
 import {
   BROWSER_BACKUP_RESTORE_MAX_BYTES,
+  BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES,
+  loadLibraryFileCapabilities,
   downloadBackupZipFromBrowser,
-  pickBinaryFileFromBrowser,
+  pickBrowserFiles,
   restoreBackupZipFromBrowser,
 } from '../backend'
 import {
@@ -75,22 +77,10 @@ export function useBackupActions({
     })
   }
 
-  async function restoreBrowserBackup(imported: NonNullable<Awaited<ReturnType<typeof pickBinaryFileFromBrowser>>>) {
+  async function restoreBrowserBackup(imported: File) {
     await runAction(async () => {
-      if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
-        const result = await restoreBackupZipFromBrowser<MutationResult>(imported.content)
-        applyData(result.data)
-        await background.refreshAfterRestore()
-        setNotice(result.message)
-        return
-      }
-      let backup: BackupData
-      try {
-        backup = JSON.parse(new TextDecoder().decode(imported.content)) as BackupData
-      } catch {
-        throw new Error('备份文件格式不正确')
-      }
-      const result = await opsBackend.restoreBackup(backup)
+      // 浏览器直接上传磁盘 File；即使服务端预算为 GiB，也不会先在 JS 构造整块 ArrayBuffer。
+      const result = await restoreBackupZipFromBrowser<MutationResult>(imported)
       applyData(result.data)
       await background.refreshAfterRestore()
       setNotice(result.message)
@@ -99,20 +89,27 @@ export function useBackupActions({
 
   async function restoreBackupFromFile() {
     if (browserMode) {
-      const imported = await pickBinaryFileFromBrowser(
+      const capabilities = await loadLibraryFileCapabilities()
+      const maxZipBytes = capabilities.maxZipRestoreBytes ?? BROWSER_BACKUP_RESTORE_MAX_BYTES
+      const maxJsonBytes = capabilities.maxJsonRestoreBytes ?? BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES
+      const [imported] = await pickBrowserFiles(
         '.zip,.json,application/zip,application/json,text/plain',
         {
-          maxBytes: BROWSER_BACKUP_RESTORE_MAX_BYTES,
+          maxBytes: Math.max(maxZipBytes, maxJsonBytes),
           label: '备份文件',
-          validateFiles: validateBrowserBackupRestoreFiles,
+          validateFiles: (files) => {
+            if (files.length > 1) throw new Error('一次只能恢复一个备份文件')
+            validateBrowserBackupRestoreFiles(files, maxJsonBytes)
+            if (files.some((file) => /\.zip$/i.test(file.name) && file.size > maxZipBytes)) throw new Error(`ZIP 备份超过服务端恢复上限 ${formatFileSize(maxZipBytes)}`)
+          },
         },
       )
       if (!imported) return
-      if (imported.fileName.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
+      if (imported.name.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
         void requestConfirm({
           eyebrow: '恢复预览',
           title: '确认恢复完整备份',
-          description: `${imported.fileName} 是完整 ZIP 备份，将覆盖当前素材库、素材、历史、语录、记忆、媒体文件和设置。`,
+          description: `${imported.name} 是完整 ZIP 备份，将覆盖当前素材库、素材、历史、语录、记忆、媒体文件和设置。`,
           confirmText: '确认覆盖恢复',
           danger: true,
           onConfirm: () => restoreBrowserBackup(imported),
@@ -121,7 +118,7 @@ export function useBackupActions({
       }
       let backup: BackupData
       try {
-        backup = JSON.parse(new TextDecoder().decode(imported.content)) as BackupData
+        backup = JSON.parse(await imported.text()) as BackupData
       } catch {
         setNotice('备份文件格式不正确')
         return
@@ -129,7 +126,7 @@ export function useBackupActions({
       void requestConfirm({
         eyebrow: '恢复预览',
         title: '确认恢复备份',
-        description: (await import('./backupPreview')).restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary: background.summary }),
+        description: (await import('./backupPreview')).restorePreviewDescription(backup, imported.name, { data, backgroundSummary: background.summary }),
         confirmText: '确认覆盖恢复',
         danger: true,
         onConfirm: () => restoreParsedBackup(backup),

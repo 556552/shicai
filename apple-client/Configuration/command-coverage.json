@@ -259,7 +259,7 @@
       "reason": "服务端自动恢复点校验留在运维中心；Apple 客户端恢复时由同一服务端 ZIP 恢复入口执行完整校验。",
       "evidence": [
         { "file": "apple-client/Sources/ShicaiAppleUI/BackendClient.swift", "contains": "api/restore_backup_zip" },
-        { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": "备份为空或无法读取" }
+        { "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift", "contains": "store.restoreBackupArchiveFile(url, maximumBytes: pendingBackupMaximumBytes)" }
       ]
     },
     {

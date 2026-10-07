@@ -1,19 +1,20 @@
 import { FilePlus2, FolderUp, RefreshCw, Trash2, Upload, X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
-import { deleteLibraryFile, listLibraryFiles, loadLibraryFileCapabilities, moveLibraryFile, restoreLibraryFile, retryLibraryFilePreview, uploadLibraryFile } from '../backend'
+import { deleteLibraryFile, listLibraryFiles, loadLibraryFileCapabilities, moveLibraryFile, restoreLibraryFile, retryLibraryFilePreview, updateLibraryFileDirectories, uploadLibraryFile } from '../backend'
 import type { LibraryFile, LibraryFileCapabilities, LibraryFileList, LibraryFileUploadResult } from '../libraryFileTypes'
 import { BufferedSearchField } from '../ui/BufferedSearchField'
 import { NativeButton } from '../ui/NativeButton'
 import { NativeTextField } from '../ui/NativeTextField'
 import { NativeSelectField } from '../ui/NativeSelectField'
 import { formatFileSize } from './appSupport'
+import { droppedLibraryFiles, emptyLibraryDirectoryArchive, libraryFileDirectories, pickLibraryDirectory } from './libraryFileDirectories'
 import { IMPORT_SESSION_POLL_MS } from './appRuntimeConstants'
 import '../styles/apple-library-files.css'
 
 const LibraryFileViewer = lazy(() => import('./libraryFileViewer').then((module) => ({ default: module.LibraryFileViewer })))
 const FILE_PAGE_SIZE = 40
-type UploadEntry = { id: string; file: File; relativePath: string; parentFileId?: number; role?: 'resource' | 'snapshot'; progress: number; status: 'waiting' | 'uploading' | 'done' | 'failed'; error?: string }
-type BundleDraft = { files: File[]; mainPath: string }
+type UploadEntry = { id: string; file: File; relativePath: string; directories?: string[]; parentFileId?: number; role?: 'resource' | 'snapshot'; progress: number; status: 'waiting' | 'uploading' | 'done' | 'failed'; error?: string }
+type BundleDraft = { files: File[]; mainPath: string; directories: string[] }
 const filePath = (file: File) => file.webkitRelativePath || file.name
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error)
 
@@ -23,10 +24,11 @@ export type LibraryFilesPanelProps = {
   disabled?: boolean
   onNotice?: (message: string) => void
   onExtract?: (file: File) => Promise<void>
+  maxExtractBytes?: number
 }
 
 /** 文件保存独立于随机素材的写入和状态，上传不占用应用的全局 busy。 */
-export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNotice, onExtract }: LibraryFilesPanelProps) {
+export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNotice, onExtract, maxExtractBytes }: LibraryFilesPanelProps) {
   const [page, setPage] = useState<LibraryFileList>({ items: [], total: 0, hasMore: false, limit: FILE_PAGE_SIZE, offset: 0 })
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<'active' | 'deleted'>('active')
@@ -36,7 +38,7 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
   const [uploads, setUploads] = useState<UploadEntry[]>([])
   const [uploading, setUploading] = useState(false)
   const [bundle, setBundle] = useState<BundleDraft | null>(null)
-  const [bundleRetry, setBundleRetry] = useState<UploadEntry[] | null>(null)
+  const [bundleRetry, setBundleRetry] = useState<{ entries: UploadEntry[]; directories: string[] } | null>(null)
   const [viewerId, setViewerId] = useState<number | null>(null)
   const [movingId, setMovingId] = useState<number | null>(null)
   const [moveTarget, setMoveTarget] = useState('')
@@ -49,12 +51,14 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
   const mounted = useRef(true)
   const currentGroup = useRef(groupId)
   const notice = useRef(onNotice)
+  const loadedCount = useRef(FILE_PAGE_SIZE)
+  function notify(message: string) { setError(message); notice.current?.(message) }
 
   useEffect(() => { currentGroup.current = groupId; notice.current = onNotice }, [groupId, onNotice])
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; loadRequest.current?.abort(); uploadRequest.current?.abort() } }, [])
   useEffect(() => { void loadLibraryFileCapabilities().then(setCapabilities).catch(() => {}) }, [])
 
-  const reload = useCallback(async (append = false, offset = 0) => {
+  const reload = useCallback(async (append = false, offset = 0, count = FILE_PAGE_SIZE) => {
     loadRequest.current?.abort()
     const controller = new AbortController()
     loadRequest.current = controller
@@ -62,8 +66,16 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
     setError('')
     try {
       const next = await listLibraryFiles({ groupId, query, status, limit: FILE_PAGE_SIZE, offset }, { signal: controller.signal })
+      // 后台刷新与操作只刷新已打开的分页窗口，不把用户退回第一页。
+      if (!append) {
+        while (next.hasMore && next.items.length < count && !controller.signal.aborted) {
+          const more = await listLibraryFiles({ groupId, query, status, limit: FILE_PAGE_SIZE, offset: offset + next.items.length }, { signal: controller.signal })
+          if (!more.items.length) break
+          next.items.push(...more.items); next.total = more.total; next.hasMore = more.hasMore
+        }
+      }
       if (controller.signal.aborted || !mounted.current) return
-      setPage((current) => append ? { ...next, items: [...current.items, ...next.items] } : next)
+      setPage((current) => { const page = append ? { ...next, items: [...current.items, ...next.items] } : next; loadedCount.current = page.items.length; return page })
     } catch (reason) {
       if (!controller.signal.aborted && mounted.current) setError(messageOf(reason))
     } finally { if (!controller.signal.aborted && mounted.current) setLoading(false) }
@@ -74,23 +86,26 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
     void Promise.resolve().then(() => { if (!cancelled) void reload() })
     return () => { cancelled = true; loadRequest.current?.abort() }
   }, [reload])
+  const refresh = useCallback(() => reload(false, 0, Math.max(FILE_PAGE_SIZE, loadedCount.current)), [reload])
   const processing = page.items.some((file) => file.previewStatus === 'pending' || file.previewStatus === 'processing')
   useEffect(() => {
     if (!processing || uploading) return
-    const timer = window.setTimeout(() => { void reload() }, IMPORT_SESSION_POLL_MS)
+    const timer = window.setTimeout(() => { void refresh() }, IMPORT_SESSION_POLL_MS)
     return () => window.clearTimeout(timer)
-  }, [processing, page, uploading, reload])
+  }, [processing, page, uploading, refresh])
 
-  async function transfer(entries: UploadEntry[], bundleMode = false) {
+  async function transfer(entries: UploadEntry[], bundleMode = false, directories: string[] = []) {
     if (uploadRequest.current || uploading || disabled || !entries.length) return
+    directories = directories.length ? directories : entries[0]?.directories ?? []
     const uploadGroup = groupId
     const maxBytes = capabilities.maxFileBytes
-    if (maxBytes && entries.some((entry) => entry.file.size > maxBytes)) { notice.current?.(`单文件超过当前保存上限 ${formatFileSize(maxBytes)}`); return }
-    if (bundleMode && capabilities.maxResources && entries.length > capabilities.maxResources + 1) { notice.current?.('文件包资源数量超过当前配置上限'); return }
+    if (maxBytes && entries.some((entry) => entry.file.size > maxBytes)) { notify(`单文件超过当前保存上限 ${formatFileSize(maxBytes)}`); return }
+    if (bundleMode && capabilities.maxResources && entries.length > capabilities.maxResources + 1) { notify('文件包资源数量超过当前配置上限'); return }
+    if (capabilities.maxDirectories && directories.length > capabilities.maxDirectories) { notify('目录数量超过当前保存上限'); return }
     const controller = new AbortController()
     uploadRequest.current = controller
     setUploading(true)
-    const queued = entries.map((entry, index) => bundleMode && index > 0 ? { ...entry, role: 'resource' as const } : entry)
+    const queued = entries.map((entry, index) => ({ ...entry, ...(index === 0 && directories.length ? { directories } : {}), ...(bundleMode && index > 0 ? { role: 'resource' as const } : {}) }))
     setUploads((current) => [...current.filter((entry) => !entries.some((next) => next.id === entry.id)), ...queued])
     if (bundleMode) setBundleRetry(null)
     let parentFileId: number | undefined
@@ -112,40 +127,46 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
           onProgress: (progress) => update({ progress }),
         })
         if (bundleMode && index === 0) parentFileId = result.file.id
+        if (index === 0 && directories.length) await updateLibraryFileDirectories(assignedParent ?? result.file.id, directories)
         update({ status: 'done', progress: 100 })
         saved += 1
       } catch (reason) { update({ status: 'failed', error: controller.signal.aborted ? '上传已取消，可重试' : messageOf(reason) }) }
     }
     if (!mounted.current) return
-    if (bundleMode && !parentFileId) setBundleRetry(entries.map((entry) => ({ ...entry, progress: 0, status: 'waiting' as const })))
+    if (bundleMode && !parentFileId) setBundleRetry({ entries: entries.map((entry) => ({ ...entry, progress: 0, status: 'waiting' as const })), directories })
     if (bundleMode && parentFileId) setUploads((current) => current.map((entry) => queued.some((item) => item.id === entry.id && item.role === 'resource') ? { ...entry, parentFileId } : entry))
     if (controller.signal.aborted) setUploads((current) => current.map((entry) => entries.some((next) => next.id === entry.id) && entry.status === 'waiting' ? { ...entry, status: 'failed', error: '尚未上传，可重试' } : entry))
     setUploading(false)
     uploadRequest.current = null
-    if (currentGroup.current === uploadGroup) await reload()
+    if (currentGroup.current === uploadGroup) await refresh()
     notice.current?.(`已保存 ${saved} 个文件${controller.signal.aborted ? '，其余可继续上传' : ''}`)
   }
 
   const entriesFor = (files: File[], parentFileId?: number, role?: 'resource' | 'snapshot'): UploadEntry[] => files.map((file) => ({ id: crypto.randomUUID(), file, relativePath: filePath(file), parentFileId, role, progress: 0, status: 'waiting' }))
-  function stageBundle(files: File[]) {
-    if (!files.length) return
+  function stageBundle(files: File[], directories = libraryFileDirectories(files)) {
+    if (!files.length) { if (directories.length) void emptyLibraryDirectoryArchive(directories).then((file) => transfer(entriesFor([file]))).catch((reason) => notify(messageOf(reason))); return }
     const candidates = [...files].sort((left, right) => /(?:^|\/)(?:readme|index)\.(?:md|markdown|html?)$/i.test(filePath(left)) ? -1 : /(?:^|\/)(?:readme|index)\.(?:md|markdown|html?)$/i.test(filePath(right)) ? 1 : 0)
     const main = candidates.find((file) => /\.(?:md|markdown|html?|docx?|pdf)$/i.test(file.name)) ?? candidates[0]
-    setBundle({ files, mainPath: filePath(main) })
+    setBundle({ files, mainPath: filePath(main), directories })
   }
   async function handleDrop(event: DragEvent) {
     event.preventDefault(); setDragging(false)
     if (uploading || disabled) return
     try {
-      const files = await droppedLibraryFiles(event.dataTransfer)
-      if (files.some((file) => file.webkitRelativePath)) stageBundle(files)
-      else await transfer(entriesFor(files))
-    } catch (reason) { notice.current?.(messageOf(reason)) }
+      const selection = await droppedLibraryFiles(event.dataTransfer, capabilities)
+      if (selection.directories.length || selection.files.some((file) => file.webkitRelativePath)) stageBundle(selection.files, selection.directories)
+      else await transfer(entriesFor(selection.files))
+    } catch (reason) { notify(messageOf(reason)) }
   }
+  async function selectDirectory() {
+    try { const selection = await pickLibraryDirectory(capabilities); if (selection) stageBundle(selection.files, selection.directories); else { notice.current?.('当前浏览器目录选择无法列出空目录；使用 ZIP 或拖放目录可完整保留。'); directoryInput.current?.click() } }
+    catch (reason) { if (!(reason instanceof DOMException && reason.name === 'AbortError')) notify(messageOf(reason)) }
+  }
+
   async function perform(file: LibraryFile, action: () => Promise<unknown>) {
     setActionId(file.id)
-    try { await action(); await reload(); setMovingId(null) }
-    catch (reason) { notice.current?.(messageOf(reason)) }
+    try { await action(); await refresh(); setMovingId(null) }
+    catch (reason) { notify(messageOf(reason)) }
     finally { setActionId(null) }
   }
 
@@ -156,20 +177,20 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
         <div><strong>保存原文件，随时查看与下载</strong><p>支持所有文件类型。Markdown 与图片资源可按原目录一起保存，ZIP 文件包保留原件与完整资源。</p></div>
         <div className="library-file-button-row">
           <NativeButton leadingIcon={<FilePlus2 size={16} />} onClick={() => fileInput.current?.click()} disabled={disabled || uploading}>选择文件</NativeButton>
-          <NativeButton leadingIcon={<FolderUp size={16} />} onClick={() => directoryInput.current?.click()} disabled={disabled || uploading}>文档与资源目录</NativeButton>
+          <NativeButton leadingIcon={<FolderUp size={16} />} onClick={() => { void selectDirectory() }} disabled={disabled || uploading}>文档与资源目录</NativeButton>
         </div>
         <NativeTextField ref={fileInput} type="file" multiple hidden onChange={(event) => { void transfer(entriesFor(Array.from(event.target.files ?? []))); event.target.value = '' }} />
         <NativeTextField ref={directoryInput} type="file" multiple hidden {...{ webkitdirectory: '' }} onChange={(event) => { stageBundle(Array.from(event.target.files ?? [])); event.target.value = '' }} />
       </div>
-      {bundle ? <div className="library-file-bundle"><NativeSelectField label="文件包主文档" value={bundle.mainPath} onChange={(value) => setBundle({ ...bundle, mainPath: value })} options={bundle.files.map((file) => ({ value: filePath(file), label: filePath(file) }))} /><small>{bundle.files.length} 个文件，主文档之外的文件按原路径作为关联资源保存。</small><NativeButton variant="primary" disabled={uploading || disabled} onClick={() => { const main = bundle.files.find((file) => filePath(file) === bundle.mainPath)!; void transfer(entriesFor([main, ...bundle.files.filter((file) => file !== main)]), true); setBundle(null) }}>保存完整文件包</NativeButton><NativeButton onClick={() => setBundle(null)}>取消</NativeButton></div> : null}
-      {bundleRetry ? <div className="library-file-preview-warning">主文档尚未完成保存，关联资源保留在上传队列中。<NativeButton disabled={uploading} onClick={() => { void transfer(bundleRetry, true) }}>重试完整文件包</NativeButton></div> : null}
+      {bundle ? <div className="library-file-bundle"><NativeSelectField label="文件包主文档" value={bundle.mainPath} onChange={(value) => setBundle({ ...bundle, mainPath: value })} options={bundle.files.map((file) => ({ value: filePath(file), label: filePath(file) }))} /><small>{bundle.files.length} 个文件 · {bundle.directories.length} 个目录，主文档之外的文件按原路径作为关联资源保存。</small><NativeButton variant="primary" disabled={uploading || disabled} onClick={() => { const main = bundle.files.find((file) => filePath(file) === bundle.mainPath)!; void transfer(entriesFor([main, ...bundle.files.filter((file) => file !== main)]), true, bundle.directories); setBundle(null) }}>保存完整文件包</NativeButton><NativeButton onClick={() => setBundle(null)}>取消</NativeButton></div> : null}
+      {bundleRetry ? <div className="library-file-preview-warning">主文档尚未完成保存，关联资源保留在上传队列中。<NativeButton disabled={uploading} onClick={() => { void transfer(bundleRetry.entries, true, bundleRetry.directories) }}>重试完整文件包</NativeButton></div> : null}
       {uploads.length ? <div className="library-file-uploads" aria-live="polite">
         <div className="library-file-button-row"><strong>上传记录</strong>{uploading ? <NativeButton onClick={() => uploadRequest.current?.abort()}>取消上传</NativeButton> : <NativeButton onClick={() => setUploads((current) => current.filter((entry) => entry.status !== 'done'))}>清除完成记录</NativeButton>}</div>
         {uploads.map((entry) => <div className="library-file-upload-row" key={entry.id}><span title={entry.relativePath}>{entry.relativePath}</span><progress value={entry.progress} max={100} aria-label={`${entry.file.name} 上传进度`} /><small>{entry.status === 'done' ? '已保存' : entry.status === 'uploading' ? `${Math.round(entry.progress)}%` : entry.status === 'waiting' ? '等待上传' : entry.error}</small>{entry.status === 'failed' && !(entry.role === 'resource' && !entry.parentFileId) ? <NativeButton disabled={uploading} onClick={() => { void transfer([{ ...entry, progress: 0, status: 'waiting' }]) }}>重试</NativeButton> : null}{!uploading ? <NativeButton title="移除上传记录" className="native-icon-action compact" onClick={() => setUploads((current) => current.filter((item) => item.id !== entry.id))}><X size={14} /></NativeButton> : null}</div>)}
       </div> : null}
-      <div className="library-file-toolbar"><BufferedSearchField value={query} onValueChange={setQuery} placeholder="搜索文件名称、路径与文档内容" aria-label="搜索文件" /><NativeButton onClick={() => setStatus((value) => value === 'active' ? 'deleted' : 'active')}>{status === 'active' ? '回收站' : '返回文件'}</NativeButton><NativeButton title="刷新文件列表" onClick={() => { void reload() }} disabled={loading}><RefreshCw size={16} /></NativeButton></div>
+      <div className="library-file-toolbar"><BufferedSearchField value={query} onValueChange={setQuery} placeholder="搜索文件名称与路径" aria-label="搜索文件" /><NativeButton onClick={() => setStatus((value) => value === 'active' ? 'deleted' : 'active')}>{status === 'active' ? '回收站' : '返回文件'}</NativeButton><NativeButton title="刷新文件列表" onClick={() => { void refresh() }} disabled={loading}><RefreshCw size={16} /></NativeButton></div>
       <p className="library-file-summary">{status === 'deleted' ? '回收站' : '文件'} · {page.total} 个{capabilities.maxFileBytes ? ` · 单文件上限 ${formatFileSize(capabilities.maxFileBytes)}` : ''}</p>
-      {error ? <p className="library-file-error" role="alert">{error}<NativeButton onClick={() => { void reload() }}>重试读取</NativeButton></p> : null}
+      {error ? <p className="library-file-error" role="alert">{error}<NativeButton onClick={() => { void refresh() }}>重试读取</NativeButton></p> : null}
       {!loading && !page.items.length && !error ? <div className="library-file-empty">{query ? '没有匹配的文件' : status === 'deleted' ? '回收站为空' : '选择或拖入文件，原件会保存在当前素材库。'}</div> : null}
       <div className="library-file-list" aria-busy={loading}>
         {page.items.map((file) => <article className="library-file-row" key={file.id}>
@@ -186,7 +207,7 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
       </div>
       {loading ? <p role="status">正在读取文件…</p> : null}
       {page.hasMore ? <NativeButton disabled={loading} onClick={() => { void reload(true, page.items.length) }}>继续加载文件</NativeButton> : null}
-      {viewerId !== null ? <Suspense fallback={<p role="status">正在打开文件查看器…</p>}><LibraryFileViewer key={viewerId} fileId={viewerId} onClose={() => setViewerId(null)} onNotice={onNotice} onChanged={() => { void reload() }} onExtract={onExtract} onAttach={(files, parentFileId, role) => transfer(entriesFor(files, parentFileId, role))} /></Suspense> : null}
+      {viewerId !== null ? <Suspense fallback={<p role="status">正在打开文件查看器…</p>}><LibraryFileViewer key={viewerId} fileId={viewerId} onClose={() => setViewerId(null)} onNotice={onNotice} onChanged={() => { void refresh() }} onExtract={onExtract} maxExtractBytes={maxExtractBytes} capabilities={capabilities} maxTextBytes={capabilities.maxTextBytes} textEncoding={capabilities.textEncoding} onAttach={async (files, parentFileId, role, directories) => { if (files.length) await transfer(entriesFor(files, parentFileId, role), false, directories); else if (directories?.length) await updateLibraryFileDirectories(parentFileId, directories) }} /></Suspense> : null}
     </section>
   )
 }
@@ -196,28 +217,4 @@ function previewLabel(file: LibraryFile) {
   if (file.previewStatus === 'failed') return '预览失败，原件已保存'
   if (file.previewStatus === 'unsupported') return '原件已保存，可添加查看快照'
   return '可查看'
-}
-
-/** 目录拖放按浏览器返回的原路径采集，循环读取目录页以保留全部子目录。 */
-async function droppedLibraryFiles(data: DataTransfer): Promise<File[]> {
-  const entries = Array.from(data.items).map((item) => item.webkitGetAsEntry?.()).filter((entry): entry is FileSystemEntry => Boolean(entry))
-  if (!entries.some((entry) => entry.isDirectory)) return Array.from(data.files)
-  const files: File[] = []
-  async function visit(entry: FileSystemEntry, parent: string) {
-    const path = parent ? `${parent}/${entry.name}` : entry.name
-    if (entry.isFile) {
-      const file = await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject))
-      Object.defineProperty(file, 'webkitRelativePath', { value: path })
-      files.push(file)
-      return
-    }
-    const reader = (entry as FileSystemDirectoryEntry).createReader()
-    while (true) {
-      const children = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject))
-      if (!children.length) break
-      for (const child of children) await visit(child, path)
-    }
-  }
-  for (const entry of entries) await visit(entry, '')
-  return files
 }

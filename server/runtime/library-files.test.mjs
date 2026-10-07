@@ -13,6 +13,7 @@ process.env.APP_DATA_DIR = directory
 process.env.LIBRARY_FILE_DISK_WATERMARK_BYTES = '0'
 process.env.LIBRARY_FILE_ARCHIVE_EXTERNAL = '0'
 const { SqliteConnection } = await import('../db/sqlite.mjs')
+const { createLibraryFileReadSessionsSchema } = await import('./library-file-read-sessions.mjs')
 const { createLibraryFilesSchema } = await import('./library-file-schema.mjs')
 const { createLibraryFilesRepository, BINARY_LIBRARY_UPLOAD } = await import('../domain/libraryfiles.repository.mjs')
 const { safeLibraryRelativePath, extractLibraryArchive } = await import('./library-file-archive.mjs')
@@ -120,6 +121,7 @@ test('original uploads, resources, stream Range/HEAD, soft deletion and recovery
   await conn.query('CREATE TABLE material_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, deleted_at TEXT)')
   await conn.execute('INSERT INTO material_groups (name) VALUES (?)', ['测试库'])
   await createLibraryFilesSchema(conn)
+  await createLibraryFileReadSessionsSchema(conn)
   let sequence = Promise.resolve()
   const withConnection = (handler) => { const job = sequence.then(() => handler(conn)); sequence = job.catch(() => undefined); return job }
   const commands = createLibraryFilesRepository({ withConfiguredConn: withConnection, actorLabel: () => 'test', writeOperationJournal: async () => undefined })
@@ -165,6 +167,7 @@ test('concurrent original retries and resource request replays preserve revision
   await conn.query('CREATE TABLE material_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, deleted_at TEXT)')
   await conn.execute('INSERT INTO material_groups (name) VALUES (?)', ['幂等测试库'])
   await createLibraryFilesSchema(conn)
+  await createLibraryFileReadSessionsSchema(conn)
   let sequence = Promise.resolve()
   let journalCount = 0
   const withConnection = (handler) => { const job = sequence.then(() => handler(conn)); sequence = job.catch(() => undefined); return job }
@@ -234,6 +237,7 @@ test('post-commit preview notification failure keeps published resources and exa
   await conn.query('CREATE TABLE material_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, deleted_at TEXT)')
   await conn.execute('INSERT INTO material_groups (name) VALUES (?)', ['发布保护测试库'])
   await createLibraryFilesSchema(conn)
+  await createLibraryFileReadSessionsSchema(conn)
   let sequence = Promise.resolve()
   let notified = false
   const withConnection = (handler) => { const job = sequence.then(() => handler(conn)); sequence = job.catch(() => undefined); return job }

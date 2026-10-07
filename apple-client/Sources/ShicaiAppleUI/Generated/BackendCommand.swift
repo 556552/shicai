@@ -242,6 +242,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case update_item
     case update_item_custom_fields
     case update_item_meta
+    case update_library_file_directories
     case update_local_automation_recipe
     case update_memory_plan_note
     case update_memory_review_status
@@ -330,6 +331,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .snapshot_code_repository,
         .stage_import_item_asset,
         .test_connection,
+        .update_library_file_directories,
         .upsert_import_items,
         .verify_managed_backup,
     ]
@@ -382,6 +384,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .update_item,
         .update_item_custom_fields,
         .update_item_meta,
+        .update_library_file_directories,
         .update_memory_plan_note,
         .update_memory_review_status,
         .update_quote,

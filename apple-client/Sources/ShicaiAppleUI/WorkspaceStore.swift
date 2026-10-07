@@ -2821,7 +2821,11 @@ public final class WorkspaceStore: ObservableObject {
         cancelBackupArchiveExport()
         let revision = backupArchiveRevision
         let connection = connectionRevision
-        let task = Task { try await client.backupArchiveFile() }
+        let task = Task {
+            let capabilities = try? await client.call(.load_library_file_capabilities)
+            try Task.checkCancellation()
+            return try await client.backupArchiveFile(maximumBytes: capabilities?["maxZipRestoreBytes"]?.intValue)
+        }
         backupArchiveTask = task
         var archive: TemporaryBackupArchive?
         let succeeded = await perform(ifCurrent: { self.backupArchiveRevision == revision && self.connectionRevision == connection }) {
@@ -2859,6 +2863,20 @@ public final class WorkspaceStore: ObservableObject {
     public func restoreBackupArchive(_ data: Data) async {
         await perform {
             let result = try await self.client.restoreBackupArchive(data)
+            guard let restored = result["data"] else { throw BackendClientError.invalidResponse }
+            self.snapshot = await self.parsedSnapshot(restored)
+            self.selectedGroupID = self.snapshot.activeGroupID
+            self.selectedQuoteGroupID = self.snapshot.quoteGroups.first?.id
+            self.importSessions = try await self.fetchImports()
+            try await self.refreshBackgrounds()
+        }
+    }
+
+    public func restoreBackupArchiveFile(_ url: URL, maximumBytes: Int) async {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        await perform {
+            let result = try await self.client.restoreBackupArchiveFile(url, maximumBytes: maximumBytes)
             guard let restored = result["data"] else { throw BackendClientError.invalidResponse }
             self.snapshot = await self.parsedSnapshot(restored)
             self.selectedGroupID = self.snapshot.activeGroupID

@@ -50,6 +50,7 @@ async function mockLibrary(context: BrowserContext) {
   const resources: LibraryFileResource[] = [{ id: 11, fileId: 1, role: 'resource', relativePath: '文档/assets/一级/二级/pixel.png', fileName: 'pixel.png', mimeType: 'image/png', fileSize: PNG.length, url: '/api/library-files/1/resources/11?ticket=fixture' }]
   resources.push({ id: 12, fileId: 4, role: 'preview', relativePath: 'reading.md', fileName: 'reading.md', mimeType: 'text/markdown', fileSize: WORD_SOURCE.length, url: '/api/library-files/4/resources/12?ticket=fixture' })
   const stats = { pdfReads: 0, details: new Map<number, number>() }
+  const directoryUpdates: Array<{ id: number; directories: string[] }> = []
   const uploads: Array<{ name: string; parent: string | null; role: string | null; bytes: Buffer }> = []
   const details = new Map<number, LibraryFileDetail>()
   function detailFor(file: LibraryFile): LibraryFileDetail {
@@ -96,7 +97,7 @@ async function mockLibrary(context: BrowserContext) {
     if (command === 'load_tag_center') body = { tags: [], total: 0 }
     if (command === 'load_open_capabilities') body = { settings: { webhook: { enabled: false, events: [], secret: '', url: '' } } }
     if (command === 'load_workflow_launcher_state') body = { completedAt: null, dismissedAt: null, eligibleForFirstRun: false, instances: [], mode: 'manual', onboardingVersion: 0 }
-    if (command === 'load_library_file_capabilities') body = { maxFileBytes: 128 * 1024 * 1024, maxResources: 1000 }
+    if (command === 'load_library_file_capabilities') body = { maxFileBytes: 128 * 1024 * 1024, maxResources: 1000, maxDirectories: 1000, maxTextBytes: 8 * 1024 * 1024 }
     if (command === 'list_library_files') {
       const filtered = files.filter((file) => file.groupId === Number(payload.groupId) && Boolean(file.deletedAt) === (payload.status === 'deleted') && file.fileName.includes(String(payload.query ?? '')))
       const offset = Number(payload.offset || 0), limit = Number(payload.limit || 40)
@@ -105,15 +106,17 @@ async function mockLibrary(context: BrowserContext) {
     if (command === 'get_library_file') {
       const id = Number(payload.id), version = (stats.details.get(id) ?? 0) + 1; stats.details.set(id, version)
       const detail = detailFor(files.find((file) => file.id === id)!)
-      body = { ...detail, originalUrl: detail.originalUrl.replace('ticket=fixture', `ticket=fixture-${version}`), preview: { ...detail.preview, url: detail.preview.url?.replace('ticket=fixture', `ticket=fixture-${version}`) }, resources: detail.resources.map((resource) => ({ ...resource, url: resource.url.replace('ticket=fixture', `ticket=fixture-${version}`) })) }
+      const session = String(payload.readSession || `${id}_${version}`.padEnd(43, 's'))
+      body = { ...detail, readSession: session, originalUrl: detail.originalUrl.replace('ticket=fixture', `ticket=session.${session}`), preview: { ...detail.preview, url: detail.preview.url?.replace('ticket=fixture', `ticket=session.${session}`) }, resources: detail.resources.map((resource) => ({ ...resource, url: resource.url.replace('ticket=fixture', `ticket=session.${session}`) })) }
     }
+    if (command === 'update_library_file_directories') { directoryUpdates.push(payload as { id: number; directories: string[] }); body = { message: '目录已保存' } }
     if (command === 'delete_library_file') { files.find((file) => file.id === Number(payload.id))!.deletedAt = DATE; body = { message: '已回收' } }
     if (command === 'restore_library_file') { files.find((file) => file.id === Number(payload.id))!.deletedAt = null; body = { message: '已恢复' } }
     if (command === 'move_library_file') { files.find((file) => file.id === Number(payload.id))!.groupId = Number(payload.groupId); body = { message: '已移动' } }
     if (command === 'retry_library_file_preview') body = { message: '已重试' }
     await route.fulfill({ json: body })
   })
-  return { files, uploads, stats }
+  return { files, uploads, stats, details, resources, directoryUpdates }
 }
 
 async function openFiles(page: Page) {
@@ -226,4 +229,170 @@ test('Word 九级完整源目录从无书签 PDF 导航到阅读副本，保持�
   await expect(viewer.locator('#library-file-4-line-17')).toBeVisible()
   await expect(viewer.locator('.library-file-sidebar [role="treeitem"]')).toHaveCount(9)
   await expect(viewer.locator('.library-selected-resource > h3')).toHaveText('reading.md')
+})
+
+test('失败的超预算 Markdown 不读取原件，超预算关联文本也不能全量预览', async ({ context, page }) => {
+  const state = await mockLibrary(context)
+  const file = state.files[0]
+  file.fileSize = 12 * 1024 * 1024; file.previewStatus = 'failed'
+  const resource: LibraryFileResource = { id: 30, fileId: 1, role: 'resource', relativePath: 'huge.md', fileName: 'huge.md', mimeType: 'text/markdown', fileSize: file.fileSize, url: '/api/library-files/1/resources/30?ticket=fixture' }
+  state.details.set(1, { file, resources: [resource], outline: [], originalUrl: '/api/library-files/1/original?ticket=fixture', preview: { kind: 'markdown', status: 'failed', error: '正文超过在线阅读预算，请下载原文件', textReadable: false, textMaxBytes: 8 * 1024 * 1024 } })
+  let reads = 0
+  await context.route('**/api/library-files/1/**', async (route) => { reads += 1; await route.fulfill({ body: '# 不该拉取的原文', contentType: 'text/markdown' }) })
+  await openFiles(page)
+  await page.locator('.library-file-open').filter({ hasText: '完整文档.md' }).click()
+  const viewer = page.getByRole('dialog', { name: '查看文件：完整文档.md' })
+  await expect(viewer).toContainText('正文超过在线阅读预算')
+  await expect(viewer.locator('.library-file-content')).not.toContainText('不该拉取')
+  await viewer.getByRole('button', { name: /huge.md/ }).click()
+  await expect(viewer.locator('.library-file-content')).toContainText('超过在线阅读预算')
+  expect(reads).toBe(0)
+})
+
+test('手动刷新保留 PDF 书签和已选资源 Markdown 目录', async ({ context, page }) => {
+  const state = await mockLibrary(context)
+  await openFiles(page)
+  await page.locator('.library-file-open').filter({ hasText: '目录文档.pdf' }).click()
+  const viewer = page.getByRole('dialog', { name: '查看文件：目录文档.pdf' })
+  await expect(viewer.getByRole('treeitem', { name: /Nested chapter/ })).toBeVisible()
+  await viewer.getByRole('treeitem', { name: /Nested chapter/ }).click()
+  await Promise.all([page.waitForResponse('**/api/get_library_file'), viewer.getByRole('button', { name: '刷新文件详情' }).click()])
+  await expect.poll(() => state.stats.details.get(3)).toBe(2)
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await expect(viewer.locator('.library-file-sidebar [role="treeitem"]')).toHaveCount(2)
+  await expect(viewer.getByRole('treeitem', { name: /Nested chapter/ })).toBeVisible()
+  await expect(viewer.getByLabel('PDF 页码')).toHaveValue('2')
+})
+
+test('处理状态轮询保留已加载的所有分页', async ({ context, page }) => {
+  await page.clock.install()
+  const state = await mockLibrary(context)
+  const base = state.files[0]
+  state.files.splice(0, state.files.length, ...Array.from({ length: 65 }, (_, index) => ({ ...base, id: index + 1, fileName: `文件${index + 1}.md`, previewStatus: index === 0 ? 'processing' as const : 'ready' as const })))
+  await openFiles(page)
+  await expect(page.locator('.library-file-row')).toHaveCount(40)
+  await page.getByRole('button', { name: '继续加载文件' }).click()
+  await expect(page.locator('.library-file-row')).toHaveCount(65)
+  await page.clock.fastForward(5001)
+  await expect(page.locator('.library-file-row')).toHaveCount(65)
+})
+
+test('同路径资源和快照按资源身份查看，正文 Markdown 链接在查看器内导航', async ({ context, page }) => {
+  const state = await mockLibrary(context)
+  const file = state.files[0]
+  const resources: LibraryFileResource[] = [
+    { id: 21, fileId: 1, role: 'resource', relativePath: '文档/page.html', fileName: 'page.html', mimeType: 'text/html', fileSize: 100, url: '/api/library-files/1/resources/21?ticket=fixture' },
+    { id: 22, fileId: 1, role: 'snapshot', relativePath: '文档/page.html', fileName: 'page.html', mimeType: 'text/html', fileSize: 100, url: '/api/library-files/1/resources/22?ticket=fixture' },
+    { id: 23, fileId: 1, role: 'resource', relativePath: '文档/chapter.md', fileName: 'chapter.md', mimeType: 'text/markdown', fileSize: 100, url: '/api/library-files/1/resources/23?ticket=fixture' },
+  ]
+  state.details.set(1, { file, resources, outline: [], originalUrl: '/api/library-files/1/original?ticket=fixture', content: '# 主文档\n\n[下一章](chapter.md#细节)', preview: { kind: 'markdown', status: 'ready', resourcePath: file.relativePath } })
+  await context.route('**/api/library-files/1/resources/23**', async (route) => route.fulfill({ body: '# 子文档\n\n## 细节\n\n子文档完整结尾', contentType: 'text/markdown' }))
+  await openFiles(page)
+  await page.locator('.library-file-open').filter({ hasText: '完整文档.md' }).click()
+  const viewer = page.getByRole('dialog', { name: '查看文件：完整文档.md' })
+  await viewer.getByRole('link', { name: '下一章' }).click()
+  await expect(viewer.locator('.library-selected-resource > h3')).toHaveText('chapter.md')
+  await expect(viewer.locator('.library-file-content')).toContainText('子文档完整结尾')
+  await viewer.getByRole('button', { name: '返回文档' }).click()
+  await viewer.getByRole('button', { name: /page.html.*查看快照/ }).click()
+  await expect(viewer.locator('iframe')).toHaveAttribute('src', /resources\/22/)
+  await viewer.getByRole('button', { name: /page.html.*原资源/ }).click()
+  await expect(viewer.locator('iframe')).toHaveAttribute('src', /resources\/21/)
+})
+
+test('生产入口明确显示超限错误，并能将保存文件送入现有文档导入预览', async ({ context, page }) => {
+  const state = await mockLibrary(context)
+  await context.route('**/api/load_library_file_capabilities', async (route) => route.fulfill({ json: { maxFileBytes: 1024, maxTextBytes: 8 * 1024 * 1024 } }))
+  await openFiles(page)
+  await page.locator('.library-file-drop-zone input[type="file"]').first().setInputFiles({ name: 'over.md', mimeType: 'text/markdown', buffer: Buffer.alloc(2048) })
+  await expect(page.getByText(/单文件超过当前保存上限/).first()).toBeVisible()
+  expect(state.uploads).toHaveLength(0)
+  await page.locator('.library-file-open').filter({ hasText: '完整文档.md' }).click()
+  const viewer = page.getByRole('dialog', { name: '查看文件：完整文档.md' })
+  await viewer.getByRole('button', { name: '解析为素材', exact: true }).click()
+  await expect(page.locator('.document-import-dialog')).toBeVisible()
+  await expect(page.locator('.document-import-dialog')).toContainText('完整文档.md')
+})
+
+test('HTML 和音频续期保留滚动与播放位置', async ({ context, page }) => {
+  await page.clock.install()
+  const state = await mockLibrary(context)
+  const file = state.files[1]
+  file.previewKind = 'html'; file.previewStatus = 'ready'
+  const html = '<!doctype html><h1>长篇快照</h1>' + '<p>需要长期阅读的段落</p>'.repeat(300)
+  state.details.set(2, { file, resources: [], outline: [], originalUrl: '/api/library-files/2/original?ticket=fixture', preview: { kind: 'html', status: 'ready', url: '/api/library-files/2/preview?ticket=fixture' } })
+  await context.route('**/api/library-files/2/preview**', async (route) => route.fulfill({ body: html, contentType: 'text/html' }))
+  await openFiles(page)
+  await page.locator('.library-file-open').filter({ hasText: '任意原件.bin' }).click()
+  const viewer = page.getByRole('dialog', { name: '查看文件：任意原件.bin' })
+  await expect(viewer.frameLocator('iframe').getByRole('heading', { name: '长篇快照' })).toBeVisible()
+  await viewer.locator('iframe').evaluate((frame: HTMLIFrameElement) => frame.contentWindow!.scrollTo(0, 900))
+  await page.clock.fastForward(10 * 60 * 1000)
+  await expect.poll(() => state.stats.details.get(2)).toBeGreaterThan(1)
+  await expect.poll(() => viewer.locator('iframe').evaluate((frame: HTMLIFrameElement) => frame.contentWindow!.scrollY)).toBe(900)
+  await viewer.getByRole('button', { name: '关闭文件查看器' }).click()
+  file.previewKind = 'audio'; file.fileName = 'audio.wav'; file.mimeType = 'audio/wav'
+  const audio = Buffer.alloc(44 + 8000 * 2 * 10)
+  audio.write('RIFF', 0); audio.writeUInt32LE(audio.length - 8, 4); audio.write('WAVEfmt ', 8); audio.writeUInt32LE(16, 16); audio.writeUInt16LE(1, 20); audio.writeUInt16LE(1, 22); audio.writeUInt32LE(8000, 24); audio.writeUInt32LE(16000, 28); audio.writeUInt16LE(2, 32); audio.writeUInt16LE(16, 34); audio.write('data', 36); audio.writeUInt32LE(audio.length - 44, 40)
+  state.details.set(2, { file, resources: [], outline: [], originalUrl: '/api/library-files/2/original?ticket=fixture', preview: { kind: 'audio', status: 'ready', url: '/api/library-files/2/preview?ticket=fixture' } })
+  await context.route('**/api/library-files/2/preview**', async (route) => {
+    const range = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range || '')
+    const start = Number(range?.[1] || 0), end = Math.min(audio.length - 1, Number(range?.[2] || audio.length - 1))
+    await route.fulfill({ status: range ? 206 : 200, body: audio.subarray(start, end + 1), contentType: 'audio/wav', headers: { 'accept-ranges': 'bytes', 'content-length': String(end - start + 1), ...(range ? { 'content-range': `bytes ${start}-${end}/${audio.length}` } : {}) } })
+  })
+  await page.getByRole('button', { name: '刷新文件列表' }).click()
+  await page.locator('.library-file-open').filter({ hasText: 'audio.wav' }).click()
+  const audioViewer = page.getByRole('dialog', { name: '查看文件：audio.wav' })
+  const media = audioViewer.locator('audio')
+  await expect.poll(() => media.evaluate((element: HTMLAudioElement) => element.readyState)).toBeGreaterThanOrEqual(1)
+  await media.evaluate((element: HTMLAudioElement) => { element.currentTime = 4 })
+  await expect.poll(() => media.evaluate((element: HTMLAudioElement) => element.currentTime)).toBe(4)
+  const version = state.stats.details.get(2)!
+  await page.clock.fastForward(10 * 60 * 1000)
+  await expect.poll(() => state.stats.details.get(2)).toBeGreaterThan(version)
+  await expect.poll(() => media.evaluate((element: HTMLAudioElement) => element.currentTime)).toBe(4)
+})
+
+test('普通目录选择保存空目录清单和多份 Markdown 的原始相对路径', async ({ context, page }) => {
+  const state = await mockLibrary(context)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', { value: async () => ({ kind: 'directory', name: '资料#1', async *values() {
+      yield { kind: 'directory', name: '空目录', async *values() {} }
+      yield { kind: 'file', name: 'readme.md', getFile: async () => new File(['# 根正文'], 'readme.md', { type: 'text/markdown' }) }
+      yield { kind: 'directory', name: '章节', async *values() { yield { kind: 'file', name: 'chapter.md', getFile: async () => new File(['# 子章节'], 'chapter.md', { type: 'text/markdown' }) } } }
+    } }) })
+  })
+  await openFiles(page)
+  await page.getByRole('button', { name: '文档与资源目录', exact: true }).click()
+  await expect(page.getByRole('button', { name: '保存完整文件包' })).toBeVisible()
+  await page.getByRole('button', { name: '保存完整文件包' }).click()
+  await expect.poll(() => state.uploads.length).toBe(2)
+  expect(state.directoryUpdates).toEqual([{ id: 5, directories: ['资料#1', '资料#1/空目录', '资料#1/章节'] }])
+  expect(state.uploads[0].name).toBe('readme.md')
+  expect(state.uploads[1].parent).toBe('5')
+})
+
+
+test('视频续期保持当前播放位置与暂停状态', async ({ context, page }) => {
+  await page.clock.install()
+  const state = await mockLibrary(context)
+  const file = state.files[1]
+  file.fileName = 'video.webm'; file.mimeType = 'video/webm'; file.previewKind = 'video'; file.previewStatus = 'ready'
+  state.details.set(2, { file, resources: [], outline: [], originalUrl: '/api/library-files/2/original?ticket=fixture', preview: { kind: 'video', status: 'ready', url: '/api/library-files/2/preview?ticket=fixture' } })
+  const bytes = Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwEAAAAAAAJSEU2bdLlNu4tTq4QVSalmU6yBbk27i1OrhBZUrmtTrIGTTbuLU6uEH0O2dVOsgcFNu4xTq4QcU7trU6yCAkDsrgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBEiYREetcKTYCGQ2hyb21lV0GGQ2hyb21lFlSua6mup9eBAXPFhwGUS+ftC1mDgQFV7oEBhoVWX1ZQOOCKsIEQuoEQU8CBAR9DtnUBAAAAAAABc+eBAKDOoaOBAAAAEAIAnQEqEAAQAAAHCIWFiJmEiAEkEABgawD+/6tQgHWhpqak7oEBpZ8QAgCdASoQABAAAAcIhYWImYSIASQQAGBrAP7/uoMAoLehloEAywDRAQAAEAkgAMAAwsF/oABAAAB1oZmml+6BAaWS0QEAABAJIADAAMLBf6AAQAAA+4EAoLehloEBjwDRAQAAEAkgAMAAwsF/oABAAAB1oZmml+6BAaWS0QEAABAJIADAAMLBf6AAQAAA+4HLoLihloECVwDRAQAAEAkgAMAAwsF/oABAAAB1oZmml+6BAaWS0QEAABAJIADAAMLBf6AAQAAA+4IBj6C4oZaBAx8A0QEAABAJIADAAMLBf6AAQAAAdaGZppfugQGlktEBAAAQCSAAwADCwX+gAEAAAPuCAleguKGWgQPrANEBAAAQCSAAwADCwX+gAEAAAHWhmaaX7oEBpZLRAQAAEAkgAMAAwsF/oABAAAD7ggMfHFO7a427i7OBALeG94EB8YHB', 'base64')
+  await context.route('**/api/library-files/2/preview**', async (route) => {
+    const range = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range || '')
+    const start = Number(range?.[1] || 0), end = Math.min(bytes.length - 1, Number(range?.[2] || bytes.length - 1))
+    await route.fulfill({ status: range ? 206 : 200, body: bytes.subarray(start, end + 1), contentType: 'video/webm', headers: { 'accept-ranges': 'bytes', 'content-length': String(end - start + 1), ...(range ? { 'content-range': `bytes ${start}-${end}/${bytes.length}` } : {}) } })
+  })
+  await openFiles(page)
+  await page.locator('.library-file-open').filter({ hasText: 'video.webm' }).click()
+  const media = page.getByRole('dialog', { name: '查看文件：video.webm' }).locator('video')
+  await expect.poll(() => media.evaluate((element: HTMLVideoElement) => element.readyState)).toBeGreaterThanOrEqual(1)
+  await media.evaluate((element: HTMLVideoElement) => { element.currentTime = 0.4 })
+  await expect.poll(() => media.evaluate((element: HTMLVideoElement) => element.currentTime)).toBe(0.4)
+  await page.clock.fastForward(10 * 60 * 1000)
+  await expect.poll(() => state.stats.details.get(2)).toBeGreaterThan(1)
+  await expect.poll(() => media.evaluate((element: HTMLVideoElement) => element.currentTime)).toBe(0.4)
+  expect(await media.evaluate((element: HTMLVideoElement) => element.paused)).toBe(true)
 })

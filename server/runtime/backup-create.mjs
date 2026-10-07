@@ -29,7 +29,7 @@ import { loadBackupTimers } from './backup-timers.mjs'
 import { loadBackupActionCounters } from './backup-action-counters.mjs'
 import { loadBackupLocalAutomationRecipes } from './backup-local-automation.mjs'
 import { assertBackupSourceBudget } from './backup-budget.mjs'
-import { MAX_BACKUP_ASSET_BYTES } from './config.mjs'
+import { MAX_BACKUP_ASSET_BYTES, MAX_JSON_BODY_BYTES } from './config.mjs'
 import { loadBackupLibraryFileRows, populateBackupLibraryFiles, withLibraryFileBackupLease } from './library-file-backup.mjs'
 
 export const createBackupData = (conn, options = {}) => withLibraryFileBackupLease(conn, () => collectBackupSnapshot(conn, options))
@@ -103,12 +103,12 @@ async function collectBackupData(conn, options = {}) {
     itemIdToBackupId: materials.itemIdToBackupId,
     memoryCardIdToBackupId: historyMemory.cardIdToBackupId,
   })
-  const assetBytes = assetWriter.getAssetBytes() + (libraryFiles.assetBytes ?? 0)
-  if (assetBytes > MAX_BACKUP_ASSET_BYTES) throw new Error('备份原件与媒体超过二进制容量限制')
+  if (assetWriter.getAssetBytes() > MAX_BACKUP_ASSET_BYTES) throw new Error('备份媒体超过二进制容量限制')
+  if (assetMode === 'base64' && assetWriter.getAssetBytes() + (libraryFiles.assetBytes ?? 0) > Math.floor(MAX_JSON_BODY_BYTES / 2)) throw new Error('JSON 备份原件与媒体超过容量，请使用 ZIP 备份')
   return {
     version: assetMode === 'path' ? 14 : 12,
     exportedAt: new Date().toISOString(), includesMedia: assetMode !== 'omit',
-    assetBytes, libraryFiles, warnings, defaultGroupName: materials.defaultGroupName,
+    assetBytes: assetWriter.getAssetBytes() + (libraryFiles.assetBytes ?? 0), libraryFiles, warnings, defaultGroupName: materials.defaultGroupName,
     settings: backupSettings.settings, categories: materials.categories, groups: materials.groups,
     quoteGroups: historyMemory.quoteGroups, backgroundAssets, presets: backupSettings.presets,
     smartViews: backupSettings.smartViews, history: historyMemory.history,

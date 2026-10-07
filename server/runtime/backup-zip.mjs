@@ -4,7 +4,7 @@ import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import { open, stat, unlink } from 'node:fs/promises'
 import { crc32 as nativeCrc32, createInflateRaw, deflateRaw, inflateRaw } from 'node:zlib'
-import { imageExtension, sha256 } from '../media/assets.mjs'
+import { imageExtension, MAX_IMAGE_BYTES, sha256 } from '../media/assets.mjs'
 import { safeZipPath } from '../utils/paths.mjs'
 import { assertZipDirectoryEnd, checkedZipDirectoryBytes, zipDirectoryMetadata } from './backup-zip-directory.mjs'
 import {
@@ -12,11 +12,19 @@ import {
   MAX_ZIP_MANIFEST_BYTES,
   MAX_ZIP_RESTORE_BYTES,
   MAX_ZIP_RESTORE_ENTRIES,
+  MAX_BACKUP_SOURCE_BYTES,
 } from './config.mjs'
 
 function backupAssetArchivePath(asset, content) {
   const hash = `${asset.content_hash ?? ''}`.trim() || sha256(content)
   return `assets/${hash}${imageExtension(asset.mime_type)}`
+}
+
+function backupBinaryReadBudget(asset, assetPath) {
+  // 扩展文件 ZIP 的流式容量，不扩宽旧图片的整块内存读取预算。
+  if (!assetPath.startsWith('library-files/')) return Math.min(MAX_IMAGE_BYTES, MAX_ZIP_ENTRY_BYTES)
+  const size = Number(asset.fileSize)
+  return Number.isSafeInteger(size) && size >= 0 ? Math.max(1, Math.min(size, MAX_ZIP_ENTRY_BYTES)) : MAX_ZIP_ENTRY_BYTES
 }
 
 const MAX_ZIP_ENTRY_COUNT = 0xffff
@@ -474,6 +482,7 @@ async function openZipFileArchive(filePath) {
       if (!entry) throw new Error(`备份 ZIP 缺少文件：${name}`)
       const maxBytes = Math.max(1, Number(options.maxBytes) || MAX_ZIP_ENTRY_BYTES)
       if (entry.uncompressedSize > maxBytes) throw new Error(`备份 ZIP 单个文件过大：${name}`)
+      if (options.sizeBytes !== undefined && entry.uncompressedSize !== Number(options.sizeBytes)) throw new Error(`备份文件大小不一致：${name}`)
       const header = await readAt(entry.localOffset, 30, '备份 ZIP 文件头损坏')
       if (header.readUInt32LE(0) !== 0x04034b50 || header.readUInt16LE(8) !== entry.method
         || header.readUInt32LE(14) !== entry.expectedChecksum
@@ -659,13 +668,13 @@ async function restoreBackupZip(conn, buffer, options = {}) {
   }
   const readAssetBuffer = async (asset) => {
     const assetPath = safeZipPath(asset.assetPath)
-    const content = await archive.readFileAsync(assetPath)
+    const content = await archive.readFileAsync(assetPath, { maxBytes: backupBinaryReadBudget(asset, assetPath) })
     if (!content) throw new Error('备份 ZIP 缺少图片文件：' + assetPath)
     return content
   }
   const readSourceArtifactJson = async (artifact) => {
     const artifactPath = safeZipPath(artifact.artifactPath)
-    const content = await archive.readFileAsync(artifactPath, { maxBytes: MAX_ZIP_ENTRY_BYTES })
+    const content = await archive.readFileAsync(artifactPath, { maxBytes: Math.min(MAX_ZIP_ENTRY_BYTES, MAX_BACKUP_SOURCE_BYTES) })
     if (!content) throw new Error('备份 ZIP 缺少原始来源快照：' + artifactPath)
     return content.toString('utf8')
   }
@@ -689,13 +698,13 @@ async function restoreBackupZipFile(conn, filePath, options = {}) {
     if (!backup || typeof backup !== 'object' || Array.isArray(backup)) throw new Error('备份 ZIP manifest.json 内容不正确')
     const readAssetBuffer = async (asset) => {
       const assetPath = safeZipPath(asset.assetPath)
-      const content = await archive.readFile(assetPath)
+      const content = await archive.readFile(assetPath, { maxBytes: backupBinaryReadBudget(asset, assetPath) })
       if (!content) throw new Error('备份 ZIP 缺少图片文件：' + assetPath)
       return content
     }
     const readSourceArtifactJson = async (artifact) => {
       const artifactPath = safeZipPath(artifact.artifactPath)
-      const content = await archive.readFile(artifactPath, { maxBytes: MAX_ZIP_ENTRY_BYTES })
+      const content = await archive.readFile(artifactPath, { maxBytes: Math.min(MAX_ZIP_ENTRY_BYTES, MAX_BACKUP_SOURCE_BYTES) })
       if (!content) throw new Error('备份 ZIP 缺少原始来源快照：' + artifactPath)
       return content.toString('utf8')
     }

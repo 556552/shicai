@@ -2635,7 +2635,8 @@ private struct SettingsView: View {
     @State private var backupExportTask: Task<Void, Never>?
     @State private var showingBackupImporter = false
     @State private var confirmingBackupRestore = false
-    @State private var pendingBackupData: Data?
+    @State private var pendingBackupURL: URL?
+    @State private var pendingBackupMaximumBytes = 512 * 1024 * 1024
     @State private var pendingBackupName = ""
     @State private var backupImportError = ""
     @State private var showingAnalytics = false
@@ -2819,26 +2820,27 @@ private struct SettingsView: View {
             Task {
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                let maximumBytes = min(
-                    4 * 1_024 * 1_024 * 1_024,
-                    Int(ProcessInfo.processInfo.environment["SHICAI_BACKUP_IMPORT_MAX_BYTES"] ?? "") ?? 512 * 1_024 * 1_024
-                )
-                guard let data = await readScopedFileData(url, maximumBytes: max(64 * 1_024 * 1_024, maximumBytes)) else {
-                    backupImportError = "\(url.lastPathComponent)：备份为空或无法读取"
+                let capabilities = try? await store.client.call(.load_library_file_capabilities)
+                let maximumBytes = min(4 * 1024 * 1024 * 1024,
+                    Int(ProcessInfo.processInfo.environment["SHICAI_BACKUP_IMPORT_MAX_BYTES"] ?? "")
+                        ?? capabilities?["maxZipRestoreBytes"]?.intValue ?? 512 * 1024 * 1024)
+                guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                      size > 0, size <= maximumBytes else {
+                    backupImportError = "\(url.lastPathComponent)：备份为空、无法读取或超过当前恢复上限"
                     return
                 }
-                pendingBackupData = data
+                pendingBackupURL = url; pendingBackupMaximumBytes = maximumBytes
                 pendingBackupName = url.lastPathComponent
                 confirmingBackupRestore = true
             }
         }
         .confirmationDialog("恢复“\(pendingBackupName)”？", isPresented: $confirmingBackupRestore, titleVisibility: .visible) {
             Button("恢复并替换现有数据", role: .destructive) {
-                guard let data = pendingBackupData else { return }
-                pendingBackupData = nil
-                Task { await store.restoreBackupArchive(data) }
+                guard let url = pendingBackupURL else { return }
+                pendingBackupURL = nil
+                Task { await store.restoreBackupArchiveFile(url, maximumBytes: pendingBackupMaximumBytes) }
             }
-            Button("取消", role: .cancel) { pendingBackupData = nil }
+            Button("取消", role: .cancel) { pendingBackupURL = nil }
         } message: {
             Text("恢复会替换当前素材、语录、历史、记忆计划、背景和设置。操作会记录在服务端操作日志中，可按服务端策略撤销。")
         }

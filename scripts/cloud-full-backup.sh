@@ -178,13 +178,13 @@ resume_application() {
 
 cleanup() {
   local exit_code=$?
-  release_ops_lock
   if [[ "${APP_RESTART_REQUIRED}" == "1" ]]; then
     if ! resume_application; then
       echo "严重错误：备份退出后未能恢复应用服务 ${BACKUP_QUIESCE_SERVICE}" >&2
       exit_code=1
     fi
   fi
+  release_ops_lock
   if [[ "${ARCHIVE_PUBLISHED}" != "1" && "${CHECKSUM_PUBLISHED}" == "1" && -f "${ARCHIVE_PATH}.sha256" ]]; then
     rm -f -- "${ARCHIVE_PATH}.sha256"
   fi
@@ -486,7 +486,14 @@ if [[ -n "${BACKUP_REMOTE_DEST}" ]]; then
   fi
 fi
 
-purge_recycle_bin
+if [[ "${RECYCLE_BIN_RETENTION_DAYS}" != "disabled" ]]; then
+  # 归档校验和异地上传完成后另建短停写窗口，禁止运行中复制/恢复与最终路径清理交错。
+  quiesce_application
+  purge_recycle_bin
+  resume_application
+else
+  purge_recycle_bin
+fi
 cleanup_old_backups
 
 mkdir -p server-data

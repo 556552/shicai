@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { copyFile, mkdir, readFile, rename, stat, statfs, unlink } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rename, stat, statfs, unlink, writeFile, link } from 'node:fs/promises'
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
@@ -8,11 +8,31 @@ import { httpError } from '../utils/errors.mjs'
 import { dataDir } from '../runtime/config.mjs'
 import {
   LIBRARY_FILE_ROOT, LIBRARY_FILE_MAX_BYTES, LIBRARY_FILE_QUOTA_BYTES,
-  LIBRARY_FILE_DISK_WATERMARK_BYTES, LIBRARY_FILE_TEXT_MAX_BYTES,
+  LIBRARY_FILE_DISK_WATERMARK_BYTES, LIBRARY_FILE_TEXT_MAX_BYTES, LIBRARY_FILE_TEXT_ENCODING,
 } from '../runtime/library-file-config.mjs'
+import { readLibraryText } from '../runtime/library-file-text.mjs'
+import { transformLibraryHtml, transformLibraryCss } from '../runtime/library-file-html.mjs'
+import { libraryMarkdownHtml, libraryNativeDocument, libraryReadingUrlResolver } from '../runtime/library-file-reading.mjs'
 import { safeLibraryRelativePath } from '../runtime/library-file-archive.mjs'
 
-const previewSecret = randomBytes(32)
+async function persistentPreviewSecret() {
+  const configured = process.env.LIBRARY_FILE_PREVIEW_SECRET
+  if (configured) {
+    if (configured.length < 32) throw new Error('文件预览签名密钥至少需要 32 个字符')
+    return createHash('sha256').update(configured).digest()
+  }
+  const secretPath = path.join(dataDir, 'library-file-preview-secret')
+  await mkdir(dataDir, { recursive: true })
+  const temporary = `${secretPath}.${randomUUID()}.pending`
+  await writeFile(temporary, randomBytes(32).toString('hex'), { flag: 'wx', mode: 0o600 })
+  try { await link(temporary, secretPath) }
+  catch (error) { if (error.code !== 'EEXIST') throw error }
+  finally { await unlink(temporary).catch(() => undefined) }
+  const secret = (await readFile(secretPath, 'utf8')).trim()
+  if (!/^[a-f0-9]{64}$/.test(secret)) throw new Error('文件预览签名密钥文件无效')
+  return Buffer.from(secret, 'hex')
+}
+const previewSecret = await persistentPreviewSecret()
 const previewTicketTtlMs = 15 * 60 * 1000
 let reservedUploadBytes = 0
 const FILE_MIME_TYPES = new Map(Object.entries({
@@ -53,17 +73,18 @@ export async function libraryStoredBytes(conn) {
   return Number(row.total_bytes) || 0
 }
 
-export async function reserveLibraryUpload(bytes, withConnection) {
+export async function reserveLibraryUpload(bytes) {
   if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > LIBRARY_FILE_MAX_BYTES) throw httpError('文件超过上传容量限制', 413)
   await mkdir(LIBRARY_FILE_ROOT, { recursive: true })
-  const [usage, disk] = await Promise.all([withConnection(libraryStoredBytes), statfs(LIBRARY_FILE_ROOT)])
-  if (Number(disk.bavail) * Number(disk.bsize) - reservedUploadBytes - bytes < LIBRARY_FILE_DISK_WATERMARK_BYTES) {
+  // 临时文件与不可变原件复制同时存在，物理预留按双份计算；最终逻辑配额由提交事务检查。
+  const physicalBytes = bytes * 2
+  const disk = await statfs(LIBRARY_FILE_ROOT)
+  if (Number(disk.bavail) * Number(disk.bsize) - reservedUploadBytes - physicalBytes < LIBRARY_FILE_DISK_WATERMARK_BYTES) {
     throw httpError('磁盘空间不足，请释放空间后重试', 507)
   }
-  if (LIBRARY_FILE_QUOTA_BYTES && usage + reservedUploadBytes + bytes > LIBRARY_FILE_QUOTA_BYTES) throw httpError('文件库容量配额不足', 413)
-  reservedUploadBytes += bytes
+  reservedUploadBytes += physicalBytes
   let released = false
-  return () => { if (!released) { released = true; reservedUploadBytes -= bytes } }
+  return () => { if (!released) { released = true; reservedUploadBytes -= physicalBytes } }
 }
 
 export async function assertLibraryQuota(conn, additionalBytes) {
@@ -142,82 +163,79 @@ export function parseLibraryRange(value, size) {
   return { start, end }
 }
 
-export function rewriteLibrarySnapshot(content, row, url, html = true) {
+export function rewriteLibrarySnapshot(content, row, url, html = true, local = false) {
   const ticket = url.searchParams.get('ticket') || libraryPreviewTicket(row.file_id)
-  const base = path.posix.dirname(row.relative_path)
-  const rewrite = (value) => {
-    if (row.resource_links?.[value]) return libraryResourceUrl(row.file_id, row.resource_links[value], ticket)
-    if (row.source_url) {
-      try {
-        const resolved = new URL(value, row.source_url).href
-        if (row.resource_links?.[resolved]) return libraryResourceUrl(row.file_id, row.resource_links[resolved], ticket)
-      } catch { return '' }
-    }
-    if (!value || /^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i.test(value)) return value
-    const [resource, fragment = ''] = value.split('#')
-    let decoded
-    try { decoded = decodeURIComponent(resource.split('?')[0]) } catch { return '' }
-    const resolved = path.posix.normalize(decoded.startsWith('/') ? decoded.slice(1) : path.posix.join(base, decoded))
-    try { return `${libraryResourceUrl(row.file_id, resolved, ticket)}${fragment ? `#${fragment}` : ''}` } catch { return '' }
-  }
-  // HTML 是独立沙箱快照；相对依赖保留层级并继承当前文件短期读取票据。
-  let transformed = content.replace(/url\(\s*(["']?)([^)'"\s]+)\1\s*\)/gi, (_match, quote, value) => `url(${quote}${rewrite(value)}${quote})`)
-    .replace(/@import\s+(["'])([^"']+)\1/gi, (_match, quote, value) => `@import ${quote}${rewrite(value)}${quote}`)
-  if (html) transformed = transformed.replace(/\b(src|href|poster)\s*=\s*(["'])(.*?)\2/gi, (_match, key, quote, value) => `${key}=${quote}${rewrite(value)}${quote}`)
-    .replace(/\bsrcset\s*=\s*(["'])(.*?)\1/gi, (_match, quote, value) => {
-      if (/^data:/i.test(value)) return `srcset=${quote}${value}${quote}`
-      const candidates = value.split(',').map((candidate) => {
-        const parts = candidate.trim().split(/\s+/)
-        return [rewrite(parts[0]), ...parts.slice(1)].join(' ')
-      })
-      return `srcset=${quote}${candidates.join(', ')}${quote}`
-    })
-  if (html) {
-    let headingIndex = 0
-    transformed = transformed.replace(/<h([1-6])\b([^>]*)>/gi, (match, level, attributes) => {
-      headingIndex += 1
-      return /\bid\s*=/i.test(attributes) ? match : `<h${level}${attributes} id="library-heading-${headingIndex}">`
-    })
-  }
-  return transformed
+  const resolve = libraryReadingUrlResolver(row, row.resources || [], ticket, local)
+  return html ? transformLibraryHtml(content, resolve) : transformLibraryCss(content, resolve)
 }
 
 export async function serveLibraryFile(req, res, url, { withConfiguredConn, sendJson, securityHeaders = {} }) {
-  const match = /^\/api\/library-files\/(\d+)\/(original|preview|resources\/(\d+)|package\/(.+))$/.exec(url.pathname)
+  const match = /^\/api\/library-files\/(\d+)\/(original|preview|reading|resources\/(\d+)|package\/(.+))$/.exec(url.pathname)
   if (!match) return false
   const id = Number(match[1])
+  const responseCors = res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin, 'access-control-allow-credentials': 'true' } : {}
+  const reading = match[2] === 'reading' ? url.searchParams.get('format') || 'native' : url.searchParams.get('reading')
+  const local = reading === 'local' || url.searchParams.get('local') === '1'
   const lookup = await withConfiguredConn(async (conn) => {
     const [[file]] = await conn.execute(`SELECT f.* FROM library_files f INNER JOIN material_groups g ON g.id = f.group_id
       WHERE f.id = ? AND f.deleted_at IS NULL AND g.deleted_at IS NULL LIMIT 1`, [id])
     if (!file) return null
-    if (match[2] === 'original') return { ...file, file_id: id, role: 'original' }
-    let rows
-    if (match[2] === 'preview' && file.preview_path) [rows] = await conn.execute('SELECT * FROM library_file_resources WHERE file_id = ? AND file_path = ? LIMIT 1', [id, file.preview_path])
-    else if (match[2] === 'preview') return { ...file, file_id: id, role: 'original' }
-    else if (match[3]) [rows] = await conn.execute('SELECT * FROM library_file_resources WHERE file_id = ? AND id = ? LIMIT 1', [id, Number(match[3])])
-    else {
-      let resourcePath
-      try { resourcePath = safeLibraryRelativePath(decodeURIComponent(match[4])) } catch { return null }
-      [rows] = await conn.execute(`SELECT * FROM library_file_resources WHERE file_id = ? AND path_hash = ?
-        ORDER BY CASE role WHEN 'snapshot' THEN 0 WHEN 'resource' THEN 1 ELSE 2 END LIMIT 1`, [id, createHash('sha256').update(resourcePath).digest('hex')])
-    }
-    const resource = rows?.[0]
-    if (!resource) return null
     let metadata
     try { metadata = JSON.parse(file.metadata_json || '{}') } catch { metadata = {} }
-    return { ...resource, resource_links: metadata.resourceLinks || {}, source_url: metadata.resourceSources?.[resource.relative_path] }
+    let resource
+    if (match[2] === 'original') resource = { ...file, file_id: id, role: 'original' }
+    else {
+      let rows
+      if (match[2] === 'reading' && reading === 'native' && metadata.readingRelativePath) [rows] = await conn.execute('SELECT * FROM library_file_resources WHERE file_id = ? AND relative_path = ? AND role = ? LIMIT 1', [id, metadata.readingRelativePath, 'preview'])
+      else if (['preview', 'reading'].includes(match[2]) && file.preview_path) [rows] = await conn.execute('SELECT * FROM library_file_resources WHERE file_id = ? AND file_path = ? LIMIT 1', [id, file.preview_path])
+      else if (['preview', 'reading'].includes(match[2])) resource = { ...file, file_id: id, role: 'original' }
+      else if (match[3]) [rows] = await conn.execute('SELECT * FROM library_file_resources WHERE file_id = ? AND id = ? LIMIT 1', [id, Number(match[3])])
+      else {
+        let resourcePath
+        try { resourcePath = safeLibraryRelativePath(decodeURIComponent(match[4])) } catch { return null }
+        [rows] = await conn.execute(`SELECT * FROM library_file_resources WHERE file_id = ? AND path_hash = ?
+          ORDER BY CASE role WHEN 'snapshot' THEN 0 WHEN 'resource' THEN 1 ELSE 2 END LIMIT 1`, [id, createHash('sha256').update(resourcePath).digest('hex')])
+      }
+      resource ||= rows?.[0]
+    }
+    if (!resource) return null
+    let resources = []
+    if (reading || local || ['text/html', 'text/css'].includes(resource.mime_type)) [resources] = await conn.query('SELECT id, role, relative_path FROM library_file_resources WHERE file_id = ? ORDER BY id ASC', [id])
+    return { ...resource, resources, metadata, resource_links: metadata.resourceLinks || {}, source_url: metadata.resourceSources?.[resource.relative_path] }
   })
   if (!lookup) { sendJson(res, 404, { error: '文件不存在或已删除' }); return true }
   const absolute = resolveLibraryFilePath(lookup.file_path)
   let info
   try { info = await stat(absolute); if (!info.isFile()) throw new Error('not a file') }
   catch { sendJson(res, 404, { error: '原文件或预览资源缺失' }); return true }
-  const inlineHtml = lookup.mime_type === 'text/html' && lookup.role !== 'original' && url.searchParams.get('download') !== '1'
-  const inlineCss = lookup.mime_type === 'text/css' && lookup.role !== 'original' && url.searchParams.get('download') !== '1'
+  if (reading && !['native', 'local', 'text', 'html'].includes(reading)) { sendJson(res, 400, { error: '阅读格式无效' }); return true }
+  if (reading && !/^(?:text\/|application\/(?:json|xml))/.test(lookup.mime_type)) { sendJson(res, 415, { error: '此格式没有文本阅读副本，请下载原件或添加快照' }); return true }
+  if (reading === 'text') {
+    try {
+      const text = Buffer.from(await readLibraryText(absolute))
+      res.writeHead(200, { ...securityHeaders, ...responseCors, 'content-type': 'text/plain; charset=utf-8', 'content-length': String(text.length), 'cache-control': 'private, no-store' })
+      res.end(req.method === 'HEAD' ? undefined : text)
+    } catch (error) { sendJson(res, error.statusCode || 500, { error: error.message }) }
+    return true
+  }
+  if (reading === 'native') {
+    try {
+      const source = await readLibraryText(absolute)
+      const ticket = url.searchParams.get('ticket') || libraryPreviewTicket(id)
+      const document = libraryNativeDocument(source, lookup.mime_type, libraryReadingUrlResolver(lookup, lookup.resources, ticket))
+      if (lookup.relative_path === lookup.metadata?.readingRelativePath && lookup.metadata.documentOutline) document.outline = lookup.metadata.documentOutline
+      const body = { ...document, resourcePath: lookup.relative_path, textEncoding: LIBRARY_FILE_TEXT_ENCODING, textMaxBytes: LIBRARY_FILE_TEXT_MAX_BYTES }
+      if (req.method === 'HEAD') { res.writeHead(200, { ...securityHeaders, ...responseCors, 'content-type': 'application/json', 'cache-control': 'private, no-store' }); res.end() }
+      else sendJson(res, 200, body)
+    } catch (error) { sendJson(res, error.statusCode || 500, { error: error.message }) }
+    return true
+  }
+  const inlineHtml = (lookup.mime_type === 'text/html' || reading === 'local' && lookup.mime_type === 'text/markdown') && (lookup.role !== 'original' || ['local', 'html'].includes(reading)) && url.searchParams.get('download') !== '1'
+  const inlineCss = lookup.mime_type === 'text/css' && (lookup.role !== 'original' || local) && url.searchParams.get('download') !== '1'
   const transformedSnapshot = inlineHtml || inlineCss
   const etag = `"${lookup.content_hash}-${transformedSnapshot ? 'sandbox' : info.size}"`
   const headers = { ...securityHeaders,
-    'content-type': lookup.mime_type, 'content-length': String(info.size), 'accept-ranges': 'bytes',
+    'content-type': inlineHtml ? 'text/html; charset=utf-8' : inlineCss ? 'text/css; charset=utf-8' : lookup.mime_type, 'content-length': String(info.size), 'accept-ranges': 'bytes',
     'cache-control': transformedSnapshot ? 'private, no-store' : 'private, max-age=300', etag,
     'last-modified': info.mtime.toUTCString(), 'x-content-type-options': 'nosniff',
     ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin, 'access-control-allow-credentials': 'true' } : {}),
@@ -230,7 +248,11 @@ export async function serveLibraryFile(req, res, url, { withConfiguredConn, send
   }
   if (transformedSnapshot) {
     if (info.size > LIBRARY_FILE_TEXT_MAX_BYTES) { sendJson(res, 413, { error: '快照超过预览文本预算，请下载原文件' }); return true }
-    const transformed = Buffer.from(rewriteLibrarySnapshot(await readFile(absolute, 'utf8'), lookup, url, inlineHtml))
+    let transformed
+    try {
+      const source = await readLibraryText(absolute)
+      transformed = Buffer.from(rewriteLibrarySnapshot(lookup.mime_type === 'text/markdown' ? libraryMarkdownHtml(source) : source, lookup, url, inlineHtml, local))
+    } catch (error) { sendJson(res, error.statusCode || 500, { error: error.message }); return true }
     headers['content-length'] = String(transformed.length)
     headers['content-security-policy'] = "sandbox allow-same-origin; default-src 'none'; img-src 'self' data:; media-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'none'; frame-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none'"
     res.writeHead(200, headers); res.end(req.method === 'HEAD' ? undefined : transformed); return true

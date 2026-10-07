@@ -1,10 +1,14 @@
+import { libraryDirectories } from './library-file-directories.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, rmdir, stat, statfs, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { resolveLibraryFilePath } from '../media/library-files.mjs'
-import { MAX_BACKUP_ASSET_BYTES, MAX_JSON_BODY_BYTES, MAX_ZIP_ENTRY_BYTES, MAX_ZIP_RESTORE_ENTRIES } from './config.mjs'
+import { LIBRARY_FILE_BACKUP_MAX_BYTES, MAX_JSON_BODY_BYTES, MAX_ZIP_ENTRY_BYTES, MAX_ZIP_RESTORE_ENTRIES } from './config.mjs'
+import { LIBRARY_FILE_ROOT, LIBRARY_FILE_MAX_BYTES, LIBRARY_FILE_BUNDLE_MAX_BYTES, LIBRARY_FILE_MAX_RESOURCES,
+  LIBRARY_FILE_QUOTA_BYTES, LIBRARY_FILE_DISK_WATERMARK_BYTES } from './library-file-config.mjs'
 import { normalizedBackupDateTime } from '../utils/validation.mjs'
+import { uniqueGroupName } from '../utils/names.mjs'
 import { deferLibraryFileGc, drainLibraryFileGc, startLibraryFileGcRetry } from './library-file-gc.mjs'
 
 const FILE_COLUMNS = ['group_id', 'file_name', 'relative_path', 'mime_type', 'file_size', 'content_hash', 'file_path',
@@ -76,10 +80,17 @@ export async function populateBackupLibraryFiles(rows, { assetMode, zipFiles }) 
     if (existing && (existing.content_hash !== row.content_hash || Number(existing.file_size) !== Number(row.file_size))) throw new Error('文件备份共享引用内容不一致')
     unique.set(row.file_path, row)
   }
-  if (rows.files.some((file) => file.preview_path && !unique.has(file.preview_path))) throw new Error('文件备份预览缺少资源记录')
+  const previewReferences = new Set(rows.resources.map((resource) => `${resource.file_id}:${resource.file_path}`))
+  if (rows.files.some((file) => file.preview_path && !previewReferences.has(`${file.id}:${file.preview_path}`))) throw new Error('文件备份预览缺少资源记录')
   const bytes = [...unique.values()].reduce((total, row) => total + Number(row.file_size), 0)
-  const limit = assetMode === 'path' ? MAX_BACKUP_ASSET_BYTES : Math.min(MAX_BACKUP_ASSET_BYTES, Math.floor(MAX_JSON_BODY_BYTES / 2))
+  const limit = assetMode === 'path' ? LIBRARY_FILE_BACKUP_MAX_BYTES : Math.min(LIBRARY_FILE_BACKUP_MAX_BYTES, Math.floor(MAX_JSON_BODY_BYTES / 2))
   if (!Number.isSafeInteger(bytes) || bytes > limit) throw new Error('文件备份超过二进制容量限制，请使用 ZIP 备份或调整备份容量')
+  if (assetMode === 'base64') {
+    // JSON 会在每个逻辑副本和预览引用重复序列化正文，预算不能只按物理去重后的字节计算。
+    const serializedBytes = allRows.reduce((total, row) => total + Math.ceil(Number(row.file_size) / 3) * 4, 0)
+      + rows.files.reduce((total, file) => total + (file.preview_path ? Math.ceil(Number(unique.get(file.preview_path)?.file_size || 0) / 3) * 4 : 0), 0)
+    if (!Number.isSafeInteger(serializedBytes) || serializedBytes > Math.floor(MAX_JSON_BODY_BYTES / 2)) throw new Error('文件副本超过 JSON 备份容量，请使用 ZIP 备份')
+  }
   const byStoredPath = new Map()
   for (const row of unique.values()) {
     const absolute = resolveLibraryFilePath(row.file_path)
@@ -154,10 +165,13 @@ export async function prepareLibraryFileRestore(backup, options = {}) {
     }
     entries += 1
     totalBytes += binary.fileSize
-    if (entries > MAX_ZIP_RESTORE_ENTRIES || totalBytes > MAX_BACKUP_ASSET_BYTES) throw new Error('文件备份超过恢复容量')
+    if (entries > MAX_ZIP_RESTORE_ENTRIES || totalBytes > LIBRARY_FILE_BACKUP_MAX_BYTES) throw new Error('文件备份超过恢复容量')
+    if (LIBRARY_FILE_QUOTA_BYTES && totalBytes > LIBRARY_FILE_QUOTA_BYTES) throw new Error('文件备份超过目标文件库容量配额')
     const filePath = `${directory}/${binary.contentHash}.bin`
     const absolute = resolveLibraryFilePath(filePath)
     await mkdir(path.dirname(absolute), { recursive: true, mode: 0o700 })
+    const disk = await statfs(LIBRARY_FILE_ROOT)
+    if (Number(disk.bavail) * Number(disk.bsize) - binary.fileSize < LIBRARY_FILE_DISK_WATERMARK_BYTES) throw new Error('文件恢复磁盘空间不足，请释放空间后重试')
     prepared.writtenPaths.push(filePath)
     if (binary.assetPath && options.readAssetToFile) {
       await options.readAssetToFile(binary, absolute, { maxBytes: MAX_ZIP_ENTRY_BYTES, sizeBytes: binary.fileSize, sha256: binary.contentHash })
@@ -173,25 +187,41 @@ export async function prepareLibraryFileRestore(backup, options = {}) {
     const groupKeys = new Set()
     for (const group of source.groups) {
       const key = `${group?.backupId ?? ''}`
-      if (!key || groupKeys.has(key) || typeof group?.name !== 'string' || !group.name.trim() || group.name.length > 80) throw new Error('文件备份素材库清单无效')
+      if (!key || groupKeys.has(key) || typeof group?.name !== 'string' || !group.name.trim() || group.name.length > 120) throw new Error('文件备份素材库清单无效')
       groupKeys.add(key)
     }
     for (const file of source.files) {
       if (!file || typeof file !== 'object' || !Array.isArray(file.resources) || !groupKeys.has(file.groupBackupId)
         || typeof file.file_name !== 'string' || !file.file_name || file.file_name.length > 255
         || typeof file.mime_type !== 'string' || !file.mime_type || file.mime_type.length > 120) throw new Error('文件备份归属或元数据无效')
+      if (file.resources.length > LIBRARY_FILE_MAX_RESOURCES) throw new Error('文件备份超过目标资源数量限制')
+      // 读取既有目录不截断；恢复/写入仍须符合目标部署的完整目录及资源预算。
+      let metadata
+      try { metadata = JSON.parse(file.metadata_json || '{}') } catch { throw new Error('文件备份目录元数据无效') }
+      if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) throw new Error('文件备份目录元数据无效')
+      metadata.directories = libraryDirectories(metadata.directories || [], [file.relative_path, ...file.resources.map((resource) => resource?.relative_path)])
+      const original = checkedBinary(file.binary)
+      if (original.fileSize > LIBRARY_FILE_MAX_BYTES) throw new Error('文件备份原件超过目标单文件容量限制')
+      const preview = file.previewBinary ? checkedBinary(file.previewBinary) : null
+      const previewMime = { pdf: 'application/pdf', html: 'text/html', markdown: 'text/markdown', text: 'text/plain' }[file.preview_kind]
+      if (preview && !file.resources.some((resource) => resource?.binary?.contentHash === preview.contentHash
+        && resource.binary.fileSize === preview.fileSize && resource.mime_type === previewMime)) throw new Error('文件备份预览缺少对应资源或类型不符')
       const resources = []
+      let resourceBytes = 0
       const seenPaths = new Set()
       for (const resource of file.resources) {
         if (!resource || typeof resource.file_name !== 'string' || !resource.file_name || resource.file_name.length > 255
           || typeof resource.mime_type !== 'string' || !resource.mime_type || resource.mime_type.length > 120) throw new Error('文件备份资源元数据无效')
+        resourceBytes += checkedBinary(resource.binary).fileSize
+        if (resourceBytes > LIBRARY_FILE_BUNDLE_MAX_BYTES) throw new Error('文件备份资源超过目标容量限制')
+        if (resource.role === 'snapshot' && !['application/pdf', 'text/html'].includes(resource.mime_type)) throw new Error('文件备份快照类型无效')
         const relativePath = checkedRelativePath(resource.relative_path)
         const key = `${resource.role}:${relativePath}`
         if (seenPaths.has(key) || !['resource', 'snapshot', 'preview'].includes(resource.role)) throw new Error('文件备份资源路径重复或类型无效')
         seenPaths.add(key)
         resources.push({ ...resource, relative_path: relativePath, path_hash: sha256(relativePath), file_path: await restoreBinary(resource.binary), file_size: resource.binary.fileSize, content_hash: resource.binary.contentHash })
       }
-      prepared.files.push({ ...file, relative_path: checkedRelativePath(file.relative_path),
+      prepared.files.push({ ...file, metadata_json: JSON.stringify(metadata), relative_path: checkedRelativePath(file.relative_path),
         file_size: file.binary.fileSize, content_hash: file.binary.contentHash, file_path: await restoreBinary(file.binary), preview_path: file.previewBinary ? await restoreBinary(file.previewBinary) : null, resources,
       })
     }
@@ -205,9 +235,14 @@ export async function prepareLibraryFileRestore(backup, options = {}) {
 export async function removeLibraryFilePaths(paths, options = {}) {
   for (const filePath of new Set(paths)) {
     // 保持独立的删除边界，不把任意文件路径交给既有图片清理器。
-    const removing = rm(resolveLibraryFilePath(filePath), { force: true })
+    const absolute = resolveLibraryFilePath(filePath)
+    const removing = rm(absolute, { force: true })
     if (options.strict) await removing
     else await removing.catch(() => undefined)
+    // 对象目录已为空时一并归还 inode；共享恢复目录仍有文件会自然保留。
+    await rmdir(path.dirname(absolute)).catch((error) => {
+      if (options.strict && !['ENOENT', 'ENOTEMPTY', 'EEXIST'].includes(error.code)) throw error
+    })
   }
 }
 
@@ -239,26 +274,36 @@ export async function removeUnreferencedLibraryFilePaths(conn, paths, options = 
 
 export async function restoreLibraryFileRows(conn, prepared, groupKeyToId) {
   const fallback = new Date().toISOString().slice(0, 19).replace('T', ' ')
+  const [restoredGroups] = await conn.query('SELECT id, name, deleted_at, archived FROM material_groups')
+  const groupsById = new Map(restoredGroups.map((group) => [Number(group.id), group]))
+  const groupsByName = new Map(restoredGroups.map((group) => [group.name, group]))
+  const usedNames = new Set(groupsByName.keys())
+  // 保留的目标文件与导入备份属于不同 ID 空间；只在名称及回收/归档状态一致时合并归属。
+  const libraryGroupIds = new Map()
   for (const group of prepared.groups) {
     const key = group.backupId ?? `group-${group.id}`
-    if (groupKeyToId.has(key)) continue
-    const existing = groupKeyToId.get(group.name)
-    if (existing) { groupKeyToId.set(key, existing); continue }
+    const candidate = prepared.preserveExisting ? groupsByName.get(group.name)
+      : groupsById.get(Number(groupKeyToId.get(key))) || groupsByName.get(group.name)
+    if (candidate && candidate.name === group.name && Boolean(candidate.deleted_at) === Boolean(group.deleted_at)
+      && Boolean(candidate.archived) === Boolean(group.archived)) {
+      libraryGroupIds.set(key, Number(candidate.id)); continue
+    }
+    if (!prepared.preserveExisting && groupKeyToId.has(key)) throw new Error('文件备份素材库归属与素材清单不一致')
+    const name = usedNames.has(group.name) ? uniqueGroupName(group.name.slice(0, 110), usedNames) : uniqueGroupName(group.name, usedNames)
     const [result] = await conn.execute(`INSERT INTO material_groups
       (name, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at, deleted_at, deleted_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [group.name, group.sort_order ?? 0, group.display_config_json ?? null,
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [name, group.sort_order ?? 0, group.display_config_json ?? null,
       group.field_schema_json ?? null, group.archived ? 1 : 0, dateTime(group.archived_at),
       dateTime(group.created_at) ?? fallback, dateTime(group.updated_at) ?? fallback,
       dateTime(group.deleted_at), group.deleted_by ?? null])
-    groupKeyToId.set(key, Number(result.insertId))
-    groupKeyToId.set(group.name, Number(result.insertId))
+    libraryGroupIds.set(key, Number(result.insertId))
   }
   for (const file of prepared.files) {
-    const groupId = groupKeyToId.get(file.groupBackupId ?? `group-${file.group_id}`)
+    const groupId = libraryGroupIds.get(file.groupBackupId ?? `group-${file.group_id}`)
     if (!groupId) throw new Error('文件备份素材库归属不存在')
     const values = { ...file, group_id: groupId, revision: Math.max(1, Number(file.revision) || 1),
       created_at: dateTime(file.created_at) ?? fallback, updated_at: dateTime(file.updated_at) ?? fallback,
-      deleted_at: dateTime(file.deleted_at),
+      deleted_at: dateTime(file.deleted_at), preview_status: file.preview_status === 'processing' ? 'pending' : file.preview_status,
     }
     const [result] = await conn.execute(`INSERT INTO library_files (${FILE_COLUMNS.join(', ')}) VALUES (${FILE_COLUMNS.map(() => '?').join(', ')})`,
       FILE_COLUMNS.map((column) => values[column] ?? null))
@@ -276,7 +321,7 @@ export function preservedLibraryFileRows(rows) {
     list.push(resource)
     resourcesByFile.set(Number(resource.file_id), list)
   }
-  return { groups: rows.groups.map((group) => ({ ...group, backupId: `group-${group.id}` })),
+  return { preserveExisting: true, groups: rows.groups.map((group) => ({ ...group, backupId: `group-${group.id}` })),
     files: rows.files.map((file) => ({ ...file, groupBackupId: `group-${file.group_id}`, resources: resourcesByFile.get(Number(file.id)) ?? [] })), writtenPaths: [] }
 }
 

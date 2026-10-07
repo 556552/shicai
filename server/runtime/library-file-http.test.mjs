@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, readdir } from 'node:fs/promises'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
@@ -35,7 +35,7 @@ async function stopService(service) {
   finally { await service.admin?.end(); await rm(service.root, { recursive: true, force: true }) }
 }
 
-async function startService() {
+async function startService(overrides = {}) {
   // 只建立临时数据库与目录；凭据必须由测试环境显式提供，不读取任何产品配置。
   const root = await mkdtemp(path.join(os.tmpdir(), 'shicai-file-http-'))
   const database = `shicai_file_http_${process.pid}_${Date.now()}`
@@ -56,7 +56,7 @@ async function startService() {
         DB_USER: config.user, DB_PASSWORD: config.password, DB_PASSWORD_FILE: '', APP_DATA_DIR: root,
         BACKUP_DIR: path.join(root, 'backups'), SEARCH_EMBEDDING_PROVIDER: 'disabled', SEARCH_RERANK_PROVIDER: 'disabled',
         LIBRARY_FILE_DISK_WATERMARK_BYTES: '0', LIBRARY_FILE_ARCHIVE_EXTERNAL: '0', LIBRARY_FILE_PREVIEW_POLL_MS: '250',
-        LIBRARY_FILE_OFFICE_EXECUTABLE: path.join(root, 'intentionally-unavailable-office'),
+        LIBRARY_FILE_OFFICE_EXECUTABLE: path.join(root, 'intentionally-unavailable-office'), ...overrides,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
@@ -65,13 +65,15 @@ async function startService() {
     let healthy = false
     for (let attempt = 0; attempt < 200; attempt += 1) {
       if (service.child.exitCode !== null) throw new Error(`测试服务提前退出：${service.output}`)
-      try { if ((await fetch(`${service.baseUrl}/api/health`)).ok) { healthy = true; break } } catch {
+      try { if ((await fetch(`${service.baseUrl}/api/health`, { signal: AbortSignal.timeout(1000) })).ok) { healthy = true; break } } catch {
         // 服务尚在建库或监听初始化阶段，等待下一次健康检查。
       }
       await sleep(100)
     }
     if (!healthy) throw new Error(`测试服务启动超时：${service.output}`)
-    service.request = (url, options = {}) => fetch(`${service.baseUrl}${url}`, options)
+    service.request = async (url, options = {}) => {
+      return fetch(`${service.baseUrl}${url}`, { signal: AbortSignal.timeout(20_000), ...options })
+    }
     service.call = async (command, payload = {}, status = 200, authenticated = true) => {
       const response = await service.request(`/api/${command}`, { method: 'POST',
         headers: { 'content-type': 'application/json', ...(authenticated ? service.headers : {}) }, body: JSON.stringify(payload) })
@@ -191,7 +193,7 @@ test('MySQL HTTP file library preserves originals and authorization through prev
     const bundle = await service.ready(saved.file.id)
     assert.deepEqual(await service.bytes(bundle.originalUrl), archive)
     assert.equal(bundle.preview.kind, 'markdown'); assert.equal(bundle.metadata.primaryRelativePath, '文档/第一层/说明.md')
-    assert.deepEqual(bundle.metadata.directories, ['空目录'])
+    assert.deepEqual(bundle.metadata.directories, ['空目录', '文档', '文档/第一层', '图片'].sort())
     assert.deepEqual(bundle.resources.map((entry) => entry.relativePath).sort(), ['图片/示例.bin', '文档/第一层/说明.md'].sort())
     for (const resource of bundle.resources) assert.deepEqual(await service.bytes(resource.url), resource.relativePath.endsWith('.md') ? packageMarkdown : dependency)
     assert.deepEqual(await service.bytes(bundle.previewUrl), packageMarkdown)
@@ -211,7 +213,7 @@ test('MySQL HTTP file library preserves originals and authorization through prev
     assert.match(response.headers.get('content-security-policy'), /script-src 'none'/)
     const transformed = await response.text()
     const image = /<img src="([^"]+)"/.exec(transformed)[1]
-    assert.match(image, /package\/.*\?ticket=/); assert.deepEqual(await service.bytes(image), dependency)
+    assert.match(image, /resources\/\d+\?ticket=/); assert.deepEqual(await service.bytes(image), dependency)
     const snapshot = detail.resources.find((entry) => entry.role === 'snapshot')
     assert.deepEqual(await service.bytes(`${snapshot.url}&download=1`), html)
     await service.upload({ groupId, name: 'wrong.bin', parentFileId: fileId, role: 'snapshot' }, dependency, 415)
@@ -251,4 +253,81 @@ test('MySQL HTTP file library preserves originals and authorization through prev
       previous: { selectedItemIds: [], selectedUniqueKeys: [] } })
     assert.deepEqual(generated.values, ['现有文本素材'])
   })
+})
+
+test('HTTP capacity validation rejects forged length before staging and permits idempotent writes at full quota', {
+  skip: !process.env.MYSQL_TEST_PORT && '需要显式 MYSQL_TEST_PORT；不会连接默认或产品数据库', timeout: 60_000,
+}, async (t) => {
+  const service = await startService({ LIBRARY_FILE_QUOTA_BYTES: '8' })
+  t.after(() => stopService(service))
+  const groupId = Number((await service.call('create_group', { name: '容量与幂等' })).data.activeGroupId)
+  const query = new URLSearchParams({ groupId: String(groupId), name: 'forged.bin', size: '0' })
+  const response = await service.request(`/api/library-files/upload?${query}`, { method: 'POST', headers: service.headers, body: Buffer.alloc(16_384) })
+  assert.equal(response.status, 400)
+  assert.match((await response.json()).error, /声明长度/)
+  const staged = await readdir(path.join(service.root, 'tmp', 'library-files')).catch((error) => { if (error.code === 'ENOENT') return []; throw error })
+  assert.deepEqual(staged, [])
+  const originalRequest = { groupId, name: 'original.bin', requestId: 'capacity-original-12345' }
+  const original = await service.upload(originalRequest, Buffer.from('orig'))
+  const resourceRequest = { groupId, name: 'resource.bin', parentFileId: original.file.id, role: 'resource', requestId: 'capacity-resource-12345' }
+  await service.upload(resourceRequest, Buffer.from('res1'))
+  const ready = await service.ready(original.file.id, 'unsupported')
+  assert.equal((await service.upload(originalRequest, Buffer.from('orig'))).file.id, original.file.id)
+  assert.equal((await service.upload(resourceRequest, Buffer.from('res1'))).file.revision, ready.file.revision)
+  await service.upload({ ...resourceRequest, requestId: 'capacity-replace-12345' }, Buffer.from('res2'))
+  await service.upload({ groupId, name: 'over-quota.bin' }, Buffer.from('x'), 413)
+  assert.deepEqual(await service.bytes(ready.originalUrl), Buffer.from('orig'))
+})
+
+test('HTTP native/local reading, decoded text, directory merge and authenticated session renewal share safe routes', {
+  skip: !process.env.MYSQL_TEST_PORT && '需要显式 MYSQL_TEST_PORT；不会连接默认或产品数据库', timeout: 60_000,
+}, async (t) => {
+  const service = await startService({ LIBRARY_FILE_TEXT_MAX_BYTES: '4096' })
+  t.after(() => stopService(service))
+  const groupId = Number((await service.call('create_group', { name: '原生安全阅读' })).data.activeGroupId)
+  const source = '# 原生标题\n\n| A | B |\n|---|---|\n| x | y |\n\n![Image](images/p.png)\n\n```js\nlet x=1\n```'
+  const bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(source, 'utf16le')])
+  const saved = await service.upload({ groupId, name: 'README.md' }, bytes)
+  await service.upload({ groupId, name: 'p.png', path: 'images/p.png', parentFileId: saved.file.id }, Buffer.from('image-bytes'))
+  let detail = await service.ready(saved.file.id)
+  assert.equal(detail.content, source); assert.deepEqual(await service.bytes(detail.originalUrl), bytes)
+  await service.call('update_library_file_directories', { id: saved.file.id, directories: ['空目录/深层', 'existing/empty'] })
+  detail = await service.call('get_library_file', { id: saved.file.id, readSession: detail.readSession })
+  assert.ok(detail.metadata.directories.includes('空目录/深层'))
+  const revision = detail.file.revision
+  await service.call('update_library_file_directories', { id: saved.file.id, directories: ['空目录/深层', 'existing/empty'] })
+  assert.equal((await service.call('get_library_file', { id: saved.file.id, readSession: detail.readSession })).file.revision, revision)
+  await service.call('update_library_file_directories', { id: saved.file.id, directories: ['../escape'] }, 400)
+  const ticket = new URL(detail.originalUrl, service.baseUrl).searchParams.get('ticket')
+  const readingUrl = `/api/library-files/${saved.file.id}/reading?format=native&ticket=${encodeURIComponent(ticket)}`
+  const document = await (await service.request(readingUrl)).json()
+  const nodes = []; const visit = (node) => { nodes.push(node); for (const child of node.children || []) visit(child) }; document.nodes.forEach(visit)
+  assert.ok(nodes.some((node) => node.type === 'table')); assert.ok(nodes.some((node) => node.type === 'code'))
+  assert.match(nodes.find((node) => node.type === 'image').url, /resources\/\d+\?ticket=session\./)
+  assert.deepEqual(document.outline.map((entry) => [entry.title, entry.target]), [['原生标题', 'line:1']])
+  assert.equal(await (await service.request(`${detail.originalUrl}&reading=text`)).text(), source)
+  const tokenHash = sha256(Buffer.from(detail.readSession))
+  await service.admin.execute(`UPDATE ${service.database}.library_file_read_sessions SET expires_at = '2000-01-01' WHERE token_hash = ?`, [tokenHash])
+  assert.equal((await service.request(readingUrl)).status, 401)
+  const renewed = await service.call('get_library_file', { id: saved.file.id, readSession: detail.readSession })
+  assert.equal(renewed.readSession, detail.readSession); assert.equal(renewed.originalUrl, detail.originalUrl)
+  assert.equal((await service.request(readingUrl)).status, 200)
+  await service.admin.execute(`DELETE FROM ${service.database}.library_file_read_sessions WHERE token_hash = ?`, [tokenHash])
+  const recreated = await service.call('get_library_file', { id: saved.file.id, readSession: detail.readSession })
+  assert.equal(recreated.readSession, detail.readSession); assert.equal(recreated.originalUrl, detail.originalUrl)
+  const html = Buffer.from('<html><head><link href=styles/main.css></head><body><h1 id=heading>HTML</h1><img src="images/a b.png" onerror=bad()><script>bad()</script></body></html>')
+  const layout = await service.upload({ groupId, name: 'index.html', path: 'site/index.html' }, html)
+  await service.upload({ groupId, name: 'main.css', path: 'site/styles/main.css', parentFileId: layout.file.id }, Buffer.from('p{background:url("../images/a b.png")}'))
+  await service.upload({ groupId, name: 'a b.png', path: 'site/images/a b.png', parentFileId: layout.file.id }, Buffer.from('image'))
+  const page = await service.ready(layout.file.id)
+  assert.equal(page.preview.kind, 'html'); assert.deepEqual(await service.bytes(page.originalUrl), html)
+  assert.match((await service.request(page.originalUrl)).headers.get('content-disposition'), /^attachment;/)
+  const local = await service.request(`${page.originalUrl}&reading=local`), localSource = await local.text()
+  assert.equal(local.status, 200); assert.match(localSource, /styles\/main.css/); assert.match(localSource, /images\/a%20b.png/); assert.doesNotMatch(localSource, /script|onerror|bad\(\)/)
+  const css = page.resources.find((resource) => resource.mimeType === 'text/css')
+  assert.match(await (await service.request(`${css.url}&local=1`)).text(), /\.\.\/images\/a%20b.png/)
+  const text = await service.upload({ groupId, name: 'large.txt' }, Buffer.alloc(4097, 65))
+  const oversized = await service.ready(text.file.id, 'failed')
+  assert.equal((await service.request(`${oversized.originalUrl}&reading=text`)).status, 413)
+  assert.deepEqual(await service.bytes(oversized.originalUrl), Buffer.alloc(4097, 65))
 })

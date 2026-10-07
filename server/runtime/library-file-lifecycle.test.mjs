@@ -21,6 +21,7 @@ const { restoreBackupData } = await import('./backup-restore.mjs')
 const { createBackupZipFile, restoreBackupZipFile } = await import('./backup-zip.mjs')
 const { storeLibraryFileFromPath, resolveLibraryFilePath } = await import('../media/library-files.mjs')
 const { copyLibraryFilesForGroup, moveLibraryFilesForGroups, removeUnreferencedLibraryFilePaths } = await import('./library-file-backup.mjs')
+const { renewLibraryReadSession, libraryReadSessionAllows } = await import('./library-file-read-sessions.mjs')
 after(() => rm(directory, { recursive: true, force: true }))
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 const execute = promisify(execFile)
@@ -134,6 +135,75 @@ test('legacy backups retain existing files and recycled owner groups; invalid fi
     assert.deepEqual(await readFile(resolveLibraryFilePath(file.file_path)), source.primaryContent)
     const [[resource]] = await conn.query('SELECT * FROM library_file_resources')
     assert.equal(resource.file_path, source.dependency.filePath)
+  } finally { await close() }
+})
+
+test('legacy group keys cannot reassign retained files or make recycled owner groups visible', async () => {
+  for (const recycled of [false, true]) {
+    const { conn, close } = await openDatabase()
+    try {
+      const source = await fixture(conn)
+      if (recycled) await conn.execute('UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ? WHERE id = ?', ['test', source.groupId])
+      await restoreBackupData(conn, { version: 11, groups: [{ backupId: `group-${source.groupId}`, name: '同编号但不同名称的旧库', items: [] }] })
+      const [[file]] = await conn.query('SELECT * FROM library_files')
+      const [[group]] = await conn.execute('SELECT * FROM material_groups WHERE id = ?', [file.group_id])
+      assert.equal(group.name, '文件和资源包')
+      assert.equal(Boolean(group.deleted_at), recycled)
+      assert.deepEqual(await readFile(resolveLibraryFilePath(file.file_path)), source.primaryContent)
+    } finally { await close() }
+  }
+})
+
+test('legacy same-name active groups cannot revive a retained recycled group', async () => {
+  const { conn, close } = await openDatabase()
+  try {
+    const source = await fixture(conn)
+    await conn.execute('UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ? WHERE id = ?', ['test', source.groupId])
+    await restoreBackupData(conn, { version: 11, groups: [{ name: '文件和资源包', items: [] }] })
+    const [[group]] = await conn.query('SELECT g.* FROM material_groups g INNER JOIN library_files f ON g.id = f.group_id')
+    assert.ok(group.deleted_at)
+    assert.match(group.name, /^文件和资源包/)
+    assert.notEqual(group.name, '文件和资源包')
+  } finally { await close() }
+})
+
+test('unrelated preview binaries are rejected before the restore transaction changes current data', async () => {
+  const { conn, close } = await openDatabase()
+  try {
+    const source = await fixture(conn)
+    const backup = await createBackupData(conn)
+    const preview = Buffer.from('# 未关联的预览')
+    backup.libraryFiles.files[0].previewBinary = { fileSize: preview.length, contentHash: sha256(preview), dataBase64: preview.toString('base64') }
+    backup.libraryFiles.files[0].preview_kind = 'markdown'
+    await assert.rejects(restoreBackupData(conn, backup), /预览.*资源/)
+    const [[file]] = await conn.query('SELECT * FROM library_files')
+    assert.equal(Number(file.id), source.fileId)
+    assert.equal(file.file_path, source.primary.filePath)
+    await createBackupData(conn)
+  } finally { await close() }
+})
+
+test('file read sessions stay out of backups and are revoked by restored or permanently deleted originals', async () => {
+  const { conn, close } = await openDatabase()
+  try {
+    const source = await fixture(conn)
+    const token = await renewLibraryReadSession(conn, source.fileId)
+    const url = new URL(`http://localhost/api/library-files/${source.fileId}/original?ticket=session.${token}`)
+    assert.equal(await libraryReadSessionAllows(url, (handler) => handler(conn)), true)
+    const backup = await createBackupData(conn)
+    const serialized = JSON.stringify(backup)
+    assert.equal(serialized.includes(token), false)
+    assert.equal(serialized.includes(sha256(token)), false)
+    assert.equal(serialized.includes('library_file_read_sessions'), false)
+    await restoreBackupData(conn, backup)
+    const [[sessions]] = await conn.query('SELECT COUNT(*) AS value FROM library_file_read_sessions')
+    assert.equal(Number(sessions.value), 0)
+    assert.equal(await libraryReadSessionAllows(url, (handler) => handler(conn)), false)
+    const [[restored]] = await conn.query('SELECT id FROM library_files')
+    const freshToken = await renewLibraryReadSession(conn, restored.id)
+    const freshUrl = new URL(`http://localhost/api/library-files/${restored.id}/original?ticket=session.${freshToken}`)
+    await conn.execute('DELETE FROM library_files WHERE id = ?', [restored.id])
+    assert.equal(await libraryReadSessionAllows(freshUrl, (handler) => handler(conn)), false)
   } finally { await close() }
 })
 

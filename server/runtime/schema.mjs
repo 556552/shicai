@@ -3,6 +3,7 @@ import { parseJsonStringArray } from '../utils/json.mjs'
 import { createAtomicMemoryCardSchema } from './atomic-memory-schema.mjs'
 import { insertMaterialSourceArtifact } from './source-artifacts.mjs'
 import { createLibraryFilesSchema } from './library-file-schema.mjs'
+import { createLibraryFileReadSessionsSchema } from './library-file-read-sessions.mjs'
 
 export const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 
@@ -4198,6 +4199,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v75-20261007-r1',
     implementationHash: 'cf0d5848639d208d2cf0f343bca6a976a1aef4492da65b6d1c185f3543052020',
     up: createLibraryFilesSchema,
+  },
+  {
+    version: 76,
+    name: 'renewable_library_file_read_sessions',
+    fingerprint: 'schema-v76-20261007-r1',
+    implementationHash: 'ae6940187c54cb0b07cf0fa879589a7ab355d27a4d9183f29b4333b403074fbe',
+    up: createLibraryFileReadSessionsSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

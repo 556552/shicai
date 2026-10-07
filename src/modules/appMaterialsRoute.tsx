@@ -33,6 +33,7 @@ export type AppMaterialLibraryDialogView = {
   dialog: Omit<ComponentProps<typeof MaterialLibraryDialog>, 'children'>
   list: AppMaterialListView
   tools: ComponentProps<typeof MaterialToolsPanel> | null
+  files?: { onNotice: (message: string) => void; onExtract: (file: File) => Promise<void>; maxExtractBytes?: number }
 }
 
 export type AppMaterialsRouteProps = {
@@ -69,7 +70,7 @@ function MaterialLibraryContents({ view, groups }: { view: AppMaterialLibraryDia
       <MaterialComposerPanel {...view.composer} filesOpen={filesOpen} onOpenFiles={() => setFilesOpen(true)} onOpenMaterials={() => setFilesOpen(false)} />
       {filesOpen && groupId !== null ? (
         <Suspense fallback={<div role="status">正在加载文件库…</div>}>
-          <LibraryFilesPanel groupId={groupId} groups={groups} disabled={view.composer.busy || !view.composer.statusOk} />
+          <LibraryFilesPanel groupId={groupId} groups={groups} disabled={view.composer.busy || !view.composer.statusOk} {...view.files} />
         </Suspense>
       ) : (
         <>

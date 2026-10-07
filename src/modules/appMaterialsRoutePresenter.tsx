@@ -58,6 +58,8 @@ export type AppMaterialsRoutePresenterOptions = {
     setAutoDeduplicate: (value: boolean) => void
   }
   imports: {
+    onNotice?: (message: string) => void
+    openLibraryFileImport?: (file: File) => void
     importText: MaterialsLibraryDialog['composer']['onImportText']
     openDocumentImport: (event?: MouseEvent<HTMLButtonElement>) => unknown
   }
@@ -186,6 +188,7 @@ export function createAppMaterialsRoutePresenter({
       pinnedGroupIds: data?.settings.pinnedMaterialGroupIds ?? [],
     },
     libraryDialog: library.dialogOpen ? {
+      files: imports.onNotice && imports.openLibraryFileImport ? { onNotice: imports.onNotice, onExtract: (file) => { imports.openLibraryFileImport?.(file); return Promise.resolve() }, maxExtractBytes: data?.importPolicy?.maxFileBytes ?? undefined } : undefined,
       dialog: {
         busy: runtime.busy,
         title: selectedGroup?.name ?? '未选择素材库',

@@ -31,6 +31,7 @@ export type ImportMemoryDialogsPresenterOptions = {
     feedback: Pick<FeedbackController, 'beginLearningReview'>
   }
   documentImport: {
+    initialFile?: DocumentImportProps['initialFile']
     onAddDrafts: DocumentImportProps['onAddDrafts']
     onClose: DocumentImportProps['onClose']
     onNotice: DocumentImportProps['onNotice']
@@ -102,6 +103,7 @@ export function createImportMemoryDialogsProps({
       groupName: common.selectedGroup?.name ?? null,
       importPolicy: common.data?.importPolicy ?? DEFAULT_DOCUMENT_IMPORT_POLICY,
       selectedGroupId: common.selectedGroupId,
+      initialFile: documentImport.initialFile,
       onAddDrafts: documentImport.onAddDrafts,
       onClose: documentImport.onClose,
       onNotice: documentImport.onNotice,

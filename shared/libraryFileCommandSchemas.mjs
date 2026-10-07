@@ -32,7 +32,17 @@ export const LIBRARY_FILE_COMMAND_PAYLOAD_SCHEMAS = {
       status: allowedValue(source.status, new Set(['active', 'deleted', 'all']), '文件状态', 'active'),
       ...validateLimitOffset(source, { defaultLimit: 50, maxLimit: 200, maxOffset: 100_000 }) }
   },
-  get_library_file: fileId,
+  get_library_file: (payload) => {
+    const source = plainObject(payload)
+    const readSession = optionalString(source.readSession, '文件阅读连接', 43)
+    if (readSession && !/^[A-Za-z0-9_-]{43}$/.test(readSession)) throw new Error('文件阅读连接无效')
+    return { ...fileId(source), ...(readSession ? { readSession } : {}) }
+  },
+  update_library_file_directories: (payload) => {
+    const source = plainObject(payload)
+    if (!Array.isArray(source.directories) || source.directories.length > 50_000 || source.directories.some((value) => typeof value !== 'string' || value.length > 1024)) throw new Error('文件目录元数据无效')
+    return { ...fileId(source), directories: source.directories }
+  },
   delete_library_file: fileId,
   restore_library_file: fileId,
   retry_library_file_preview: fileId,

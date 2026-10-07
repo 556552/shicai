@@ -186,14 +186,14 @@ public actor BackendClient {
     }
 
     /// 中文注释：按网络分块写入磁盘，备份预算与媒体预算独立，切换服务会立即取消旧下载。
-    public func backupArchiveFile() async throws -> TemporaryBackupArchive {
+    public func backupArchiveFile(maximumBytes: Int? = nil) async throws -> TemporaryBackupArchive {
         let revision = configurationRevision
         try await resourceRequestGate.acquire()
         do {
             try Task.checkCancellation()
             guard configurationRevision == revision else { throw CancellationError() }
             let archive = try await withAuthenticationRefresh { endpoint in
-                try await self.downloadBackupArchive(endpoint: endpoint)
+                try await self.downloadBackupArchive(endpoint: endpoint, maximumBytes: maximumBytes)
             }
             do {
                 try Task.checkCancellation()
@@ -210,7 +210,7 @@ public actor BackendClient {
         }
     }
 
-    private func downloadBackupArchive(endpoint: BackendEndpoint) async throws -> TemporaryBackupArchive {
+    private func downloadBackupArchive(endpoint: BackendEndpoint, maximumBytes: Int?) async throws -> TemporaryBackupArchive {
         try Task.checkCancellation()
         let archive = try TemporaryBackupArchive(temporaryDirectory: backupTemporaryDirectory)
         do {
@@ -220,7 +220,7 @@ public actor BackendClient {
             if let token = endpoint.accessToken, !token.isEmpty {
                 request.setValue(token, forHTTPHeaderField: "x-access-token")
             }
-            let delegate = try BoundedBackupFileDelegate(endpoint.baseURL, archive: archive, maximumBytes: maximumBackupArchiveBytes)
+            let delegate = try BoundedBackupFileDelegate(endpoint.baseURL, archive: archive, maximumBytes: max(1, maximumBytes ?? maximumBackupArchiveBytes))
             let task = session.dataTask(with: request)
             task.delegate = delegate
             let id = UUID()
@@ -306,7 +306,7 @@ public actor BackendClient {
     }
 
     /// 原文件以 URLSession 文件流上传，不经图片转码或整文件 Data 缓存。
-    public func uploadLibraryFile(_ file: URL, groupID: Int, parentFileID: Int? = nil, role: String? = nil, relativePath: String? = nil) async throws -> JSONValue {
+    public func uploadLibraryFile(_ file: URL, groupID: Int, parentFileID: Int? = nil, role: String? = nil, relativePath: String? = nil, directories: [String] = []) async throws -> JSONValue {
         let revision = configurationRevision
         let requestID = UUID().uuidString.lowercased()
         let result = try await withAuthenticationRefresh { endpoint in
@@ -331,6 +331,13 @@ public actor BackendClient {
             return try self.decodeSuccessJSON(value)
         }
         guard configurationRevision == revision else { throw CancellationError() }
+        if !directories.isEmpty, let id = parentFileID ?? result["file"]?["id"]?.intValue {
+            // 目录清单走有界 JSON 命令，避免完整层级超过 HTTP 请求头上限或损坏中文。
+            _ = try await call(.update_library_file_directories, payload: .object([
+                "id": .number(Double(id)), "directories": .array(directories.map(JSONValue.string)),
+            ]))
+            guard configurationRevision == revision else { throw CancellationError() }
+        }
         return result
     }
 
@@ -376,9 +383,38 @@ public actor BackendClient {
         } catch { await resourceRequestGate.release(); throw error }
     }
 
+    /// 文件阅读结构按需读取，使用与原件相同的同源、取消和逐块容量保护。
+    public func libraryFileDocument(path: String, maximumBytes: Int) async throws -> JSONValue {
+        let file = try await downloadLibraryFile(path: path, fileName: "reading.json", maximumBytes: maximumBytes)
+        defer { file.remove() }
+        try Task.checkCancellation()
+        return try decoder.decode(JSONValue.self, from: Data(contentsOf: file.url))
+    }
+
     public func restoreBackupArchive(_ data: Data) async throws -> JSONValue {
         try await withAuthenticationRefresh { endpoint in
             try await self.restoreBackupArchive(data, endpoint: endpoint)
+        }
+    }
+
+    /// 大型文件备份直接从原 URL 上传，避免先把整个 ZIP 复制为 Data。
+    public func restoreBackupArchiveFile(_ file: URL, maximumBytes: Int) async throws -> JSONValue {
+        let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size > 0, size <= maximumBytes else { throw BackendClientError.resourceTooLarge(maximumBytes: maximumBytes) }
+        let requestID = UUID().uuidString.lowercased()
+        return try await withAuthenticationRefresh { endpoint in
+            var request = URLRequest(url: endpoint.baseURL.appendingPathComponent("api/restore_backup_zip"))
+            request.httpMethod = "POST"; request.timeoutInterval = 600
+            request.setValue("application/zip", forHTTPHeaderField: "content-type")
+            request.setValue(requestID, forHTTPHeaderField: "x-request-id")
+            if let token = endpoint.accessToken { request.setValue(token, forHTTPHeaderField: "x-access-token") }
+            let (data, response) = try await self.session.upload(for: request, fromFile: file, delegate: SameOriginRedirectDelegate(endpoint.baseURL))
+            guard let http = response as? HTTPURLResponse else { throw BackendClientError.invalidResponse }
+            let value = try? self.decoder.decode(JSONValue.self, from: data)
+            guard (200..<300).contains(http.statusCode) else {
+                throw BackendClientError.rejected(status: http.statusCode, message: value?["error"]?.stringValue ?? "备份恢复失败", requestID: requestID)
+            }
+            return try self.decodeSuccessJSON(value)
         }
     }
 

@@ -1447,6 +1447,12 @@
       "invalidationResponse": true
     },
     {
+      "name": "update_library_file_directories",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": true
+    },
+    {
       "name": "update_local_automation_recipe",
       "public": false,
       "retryable": false,

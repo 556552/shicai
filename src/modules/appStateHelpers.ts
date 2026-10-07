@@ -630,13 +630,13 @@ function isJsonBackupFile(file: File) {
   return name.endsWith('.json') || file.type.includes('json') || file.type === 'text/plain'
 }
 
-export function validateBrowserBackupRestoreFiles(files: File[]) {
+export function validateBrowserBackupRestoreFiles(files: File[], maxJsonBytes = BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES) {
   const oversizedJson = files.find((file) =>
-    isJsonBackupFile(file) && file.size > BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES,
+    isJsonBackupFile(file) && file.size > maxJsonBytes,
   )
   if (oversizedJson) {
     throw new Error(
-      `JSON 备份文件过大：${oversizedJson.name} ${formatFileSize(oversizedJson.size)}，浏览器 JSON 恢复上限 ${formatFileSize(BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES)}。请使用 ZIP 完整备份恢复。`,
+      `JSON 备份文件过大：${oversizedJson.name} ${formatFileSize(oversizedJson.size)}，浏览器 JSON 恢复上限 ${formatFileSize(maxJsonBytes)}。请使用 ZIP 完整备份恢复。`,
     )
   }
 }

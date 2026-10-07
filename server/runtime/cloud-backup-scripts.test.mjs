@@ -212,7 +212,8 @@ async function createFakeFullBackupRuntime(root) {
     '    if [[ "$*" == *"mysqldump"* ]]; then',
     '      printf "CREATE TABLE example (id INT);\\n"',
     '    elif [[ " ${*} " == *" -i "* ]]; then',
-    '      cat >/dev/null',
+    '      sql="$(cat)"',
+    '      if [[ "${sql}" == *"START TRANSACTION;"* ]]; then printf "purge\\t%s\\n" "$(cat "${FAKE_BACKUP_APP_STATE}")" >> "${FAKE_BACKUP_OPERATIONS_LOG}"; fi',
     '    fi',
     '    ;;',
     'esac',
@@ -705,5 +706,26 @@ describe('cloud backup shell scripts', () => {
     const names = await readdir(backupDirectory)
     assert.equal(names.some((name) => /^random_token_studio_full-.*\.tar\.gz(?:\.sha256)?$/.test(name)), false)
     assert.equal(names.some((name) => name.startsWith('.full-')), false)
+  })
+
+  it('permanently purges only in a second verified stop window after backup publication', async () => {
+    const root = await temporaryRoot()
+    const appDirectory = path.join(root, 'app')
+    const backupDirectory = path.join(root, 'backups')
+    const operationsLog = path.join(root, 'purge-operations.log')
+    await mkdir(path.join(appDirectory, 'server-data'), { recursive: true })
+    const runtime = await createFakeFullBackupRuntime(root)
+    await execFileAsync('bash', [fullBackupScript], { env: { ...process.env, APP_DIR: appDirectory, BACKUP_DIR: backupDirectory,
+      FAKE_BACKUP_APP_STATE: runtime.appStatePath, FAKE_BACKUP_OPERATIONS_LOG: operationsLog,
+      PATH: `${runtime.binaryDirectory}:${process.env.PATH}`, RECYCLE_BIN_RETENTION_DAYS: '14' } })
+    const operations = (await readFile(operationsLog, 'utf8')).trim().split('\n')
+    const stops = operations.map((line, index) => line.startsWith('compose\tstop ') ? index : -1).filter((index) => index >= 0)
+    const purges = operations.map((line, index) => line.startsWith('purge\t') ? index : -1).filter((index) => index >= 0)
+    assert.equal(stops.length, 2)
+    assert.equal(purges.length, 1)
+    assert.equal(operations[purges[0]], 'purge\tstopped')
+    assert.ok(purges[0] > stops[1])
+    assert.ok(operations.slice(purges[0] + 1).some((line) => line.startsWith('compose\tup -d ')))
+    assert.equal((await readFile(runtime.appStatePath, 'utf8')).trim(), 'running')
   })
 })

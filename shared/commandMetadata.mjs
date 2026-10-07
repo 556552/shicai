@@ -76,6 +76,7 @@ export const READ_COMMAND_NAMES = [
 ]
 
 export const RETRYABLE_COMMAND_NAMES = [
+  'update_library_file_directories',
   'list_library_files',
   'get_library_file',
   'load_library_file_capabilities',
@@ -154,6 +155,7 @@ export const RETRYABLE_COMMAND_NAMES = [
 // 中文注释：这些写命令的调用方只消费消息和局部结果，完整 AppData 由资源失效后统一按当前视图重载。
 // 新命令必须先确认界面不依赖 data 中的新实体 ID，才能加入此表，避免为省流量破坏交互一致性。
 export const INVALIDATION_RESPONSE_COMMAND_NAMES = [
+  'update_library_file_directories',
   'apply_auto_tag_rules',
   'archive_group',
   'assign_groups_to_category',

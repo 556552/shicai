@@ -587,7 +587,7 @@ function App() {
       state: materialComposerState,
     },
     settings: { autoDeduplicate, persist: persistSettings, setAutoDeduplicate },
-    imports: { importText, openDocumentImport },
+    imports: { importText, openDocumentImport, onNotice: setNotice, openLibraryFileImport: documentImportFocus.actions.openFile },
     items: {
       actions: materialItemActions,
       batch: materialBatchState,
@@ -787,6 +787,7 @@ function App() {
       overlays: appWorkspaceState.domains.overlays,
     },
     documentImport: {
+      initialFile: documentImportFocus.initialFile,
       onAddDrafts: addDocumentDrafts,
       onClose: closeDocumentImport,
       onNotice: setNotice,

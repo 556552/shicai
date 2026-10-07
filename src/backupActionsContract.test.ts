@@ -9,6 +9,14 @@ describe('backup actions contract', () => {
     expect(systemFacadeSource).not.toContain('async function exportBackup')
   })
 
+  it('uses server restore budgets and uploads the original ZIP File without eager ArrayBuffer decoding', () => {
+    expect(backupActionsSource).toContain('loadLibraryFileCapabilities()')
+    expect(backupActionsSource).toContain('maxZipRestoreBytes')
+    expect(backupActionsSource).toContain('maxJsonRestoreBytes')
+    expect(backupActionsSource).not.toContain('pickBinaryFileFromBrowser')
+    expect(backupActionsSource).not.toContain('new TextDecoder().decode(imported.content)')
+  })
+
   it('keeps ZIP restore, data refresh, and media refresh in order', () => {
     const restoreIndex = backupActionsSource.indexOf('await restoreBackupZipFromBrowser<MutationResult>')
     const applyIndex = backupActionsSource.indexOf('applyData(result.data)', restoreIndex)

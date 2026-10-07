@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { MarkdownDisplay } from '../MarkdownDisplay'
 import type { LibraryFileResource } from '../libraryFileTypes'
-import { createLibraryResourceResolver, libraryFileContentIdentity, libraryMarkdownOutline, libraryReadingOutline, libraryOutlineNodes, libraryResourceTree } from './libraryFileOutline'
+import { createLibraryResourceResolver, libraryFileContentIdentity, libraryMarkdownOutline, libraryMarkdownSourceLines, libraryReadingOutline, libraryOutlineNodes, libraryResourceTree } from './libraryFileOutline'
 
 const resource = (path: string, id = 1): LibraryFileResource => ({ id, fileId: 1, role: 'resource', relativePath: path, fileName: path.split('/').at(-1)!, mimeType: 'image/png', fileSize: 10, url: `/resource/${id}` })
 describe('完整文件目录与关联资源', () => {
@@ -17,6 +17,30 @@ describe('完整文件目录与关联资源', () => {
     expect(nodes.every((node) => node.expanded)).toBe(true)
     expect(nodes[1].parentKey).toBe(nodes[0].key)
     expect(libraryOutlineNodes(entries, new Set([entries[0].id]))[0].expanded).toBe(false)
+  })
+  it('目录包括引用、列表及跨行 HTML 内的实际标题，使用原文行号', () => {
+    const source = '# 普通\n\n> ## 引用标题\n\n- ### 列表标题\n\n<h4>\nHTML 标题\n</h4>'
+    expect(libraryMarkdownOutline(source).map(({ level, target }) => ({ level, target }))).toEqual([
+      { level: 1, target: 'line:1' }, { level: 2, target: 'line:3' }, { level: 3, target: 'line:5' }, { level: 4, target: 'line:7' },
+    ])
+  })
+  it('Markdown 文件阅读保留公式规范化且目录锚点仍为源行号', () => {
+    const source = '# 公式\n\n行内：\\(x^2\\)。\n\n\\[y=z\\]\n\n## 末章'
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, { source, headingAnchorPrefix: 'formula', sourceLineMapping: libraryMarkdownSourceLines }))
+    expect(html).toContain('katex')
+    expect(html).toContain('id="formula-line-7"')
+  })
+  it('公式归一化后 Word 表格行锚点仍指向源位置', () => {
+    const source = '# 正文\n\n\\[y=z\\]\n\n| 列 |\n| -- |\n| 表格标题 |\n\n## 末章'
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, { source, headingAnchorPrefix: 'table-word', sourceLineMapping: libraryMarkdownSourceLines }))
+    expect(html).toContain('<tr data-source-line="7">')
+    expect(html).toContain('id="table-word-line-9"')
+  })
+  it('合法目录名的井号问号百分号不会变成 URL 语法', () => {
+    for (const name of ['资料#1', '资料?1', '资料%1', '资料%20']) {
+      const resolve = createLibraryResourceResolver([resource(`${name}/image.png`)], `${name}/readme.md`, (url) => url)
+      expect(resolve('image.png')).toBe('/resource/1')
+    }
   })
   it('Word 阅读副本保留源九级标题，普通 Markdown 继续使用六级解析', () => {
     const source = Array.from({ length: 9 }, (_, index) => `${'#'.repeat(Math.min(index + 1, 6))} 源标题 ${index + 1}`).join('\n')
@@ -38,7 +62,7 @@ describe('完整文件目录与关联资源', () => {
   it('保留所有资源目录层级，并按文档目录解析包含空格的相对链接', () => {
     const files = [resource('资料/正文/images/a b.png'), resource('资料/附件/深入/更多/图.png', 2)]
     const tree = libraryResourceTree(files)
-    expect(tree[0].children[1].children[0].children[0].children[0].resource?.id).toBe(2)
+    expect(tree[0].children[1].children[0].children[0].children[0].resources?.[0].id).toBe(2)
     const resolve = createLibraryResourceResolver(files, '资料/正文/index.md', (url) => `https://host.test${url}`)
     expect(resolve('./images/a%20b.png')).toBe('https://host.test/resource/1')
     expect(resolve('../附件/深入/更多/图.png')).toBe('https://host.test/resource/2')
