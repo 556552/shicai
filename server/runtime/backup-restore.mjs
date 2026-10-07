@@ -18,6 +18,7 @@ import { restoreBackupActionCounters } from './backup-action-counters.mjs'
 import { restoreBackupLocalAutomation } from './backup-local-automation.mjs'
 import { prepareBackupRestoreAssets } from './backup-restore-assets.mjs'
 import { remapRestoredQuoteSpotlightSettings } from './quote-spotlight-backup.mjs'
+import { loadBackupLibraryFileRows, prepareLibraryFileRestore, preservedLibraryFileRows, restoreLibraryFileRows, removeLibraryFilePaths, removeUnreferencedLibraryFilePaths } from './library-file-backup.mjs'
 
 export async function restoreBackupData(conn, backup, options = {}) {
   if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !Array.isArray(backup.groups)) {
@@ -48,6 +49,10 @@ export async function restoreBackupData(conn, backup, options = {}) {
 
   const writtenPaths = []
   const requireBackupAssetBuffer = await prepareBackupRestoreAssets(backup, options)
+  const oldLibraryRows = await loadBackupLibraryFileRows(conn)
+  // 旧版或不含原件的备份不拥有文件域：保留全部旧文件和软删除状态，再按库名重建外键。
+  const oldLibraryPaths = [...oldLibraryRows.files.flatMap((file) => [file.file_path, file.preview_path]),
+    ...oldLibraryRows.resources.map((resource) => resource.file_path)].filter(Boolean)
 
   // 中文注释：结构、图片格式、大小与哈希全部通过后才读取旧清单并开启破坏性事务。
   const [oldAssetRows] = await conn.query(`
@@ -64,10 +69,17 @@ export async function restoreBackupData(conn, backup, options = {}) {
     SELECT thumbnail_path AS file_path FROM background_assets WHERE thumbnail_path IS NOT NULL
   `)
   const oldFilePaths = oldAssetRows.map((row) => row.file_path)
+  const preparedLibraryFiles = await prepareLibraryFileRestore(backup, options)
+  const libraryFilesToRestore = preparedLibraryFiles ?? preservedLibraryFileRows(oldLibraryRows)
 
   let committed = false
-  await conn.beginTransaction()
+  try { await conn.beginTransaction() } catch (error) {
+    await removeLibraryFilePaths(preparedLibraryFiles?.writtenPaths ?? [])
+    throw error
+  }
   try {
+    await conn.query('DELETE FROM library_file_resources')
+    await conn.query('DELETE FROM library_files')
     await conn.query('DELETE FROM item_tags')
     // 完整恢复不得混入目标库的旧模板、规则或标签样式；旧版备份缺失字段时恢复为空。
     await conn.query('DELETE FROM tags')
@@ -93,6 +105,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
       requireBackupAssetBuffer,
       writtenPaths,
     })
+    await restoreLibraryFileRows(conn, libraryFilesToRestore, groupNameToId)
     const restoredSettings = await restoreBackupSettings(conn, backup, {
       categoryKeyToId,
       groupNameToId,
@@ -135,11 +148,17 @@ export async function restoreBackupData(conn, backup, options = {}) {
       // 数据库恢复已经提交，清理失败只保留冗余文件，不能把成功恢复误报为失败。
       console.warn(`[backup] 无法清理恢复前的未引用素材：${errorMessage(error)}`)
     })
+    await removeUnreferencedLibraryFilePaths(conn, oldLibraryPaths).catch((error) => {
+      console.warn(`[backup] 无法清理恢复前的文件原件：${errorMessage(error)}`)
+    })
     return restoredSettings.defaultGroupId
   } catch (error) {
     if (!committed) {
       const rolledBack = await conn.rollback().then(() => true, () => false)
-      if (rolledBack) await removeMaterialFiles(writtenPaths)
+      if (rolledBack) {
+        await removeMaterialFiles(writtenPaths)
+        await removeLibraryFilePaths(preparedLibraryFiles?.writtenPaths ?? [])
+      }
     }
     throw error
   }

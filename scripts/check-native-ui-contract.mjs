@@ -56,6 +56,8 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/knowledgeWorkspace.tsx', new Set(["../styles/apple-knowledge.css"])],
   ['src/modules/learningWorkspace.tsx', new Set(["../styles/apple-learning-source.css", "../styles/apple-learning-workspace.css"])],
   ['src/modules/materialLibraryWorkspace.tsx', new Set(["../styles/apple-category-outline.css", "../styles/apple-material-category-tree.css"])],
+  ['src/modules/libraryFilesPanel.tsx', new Set(["../styles/apple-library-files.css"])],
+  ['src/modules/libraryFileViewer.tsx', new Set(["../styles/apple-library-files.css", "../styles/apple-category-outline.css"])],
   ['src/modules/readingWorkspace.tsx', new Set(["../styles/apple-reading-workspace.css"])],
   ['src/modules/releaseCenterPanel.tsx', new Set(["../styles/apple-release-center.css"])],
   ['src/modules/syncConflictCenter.tsx', new Set(["../styles/apple-sync-conflicts.css"])],
@@ -185,6 +187,10 @@ const HARDCODED_TYPE_SCALE_RATCHET = {
   'apple-timer.css': 0,
   'apple-workflow-launcher.css': 0,
 }
+
+// 独立新功能域单独计量；旧设计系统19,061条声明预算不变，不能借此扩大其他界面。
+// 原文件查看器331条声明均按需载入，依据及验证见 docs/library-files.md。
+const LAZY_DOMAIN_DECLARATION_BUDGETS = new Map([['src/styles/apple-library-files.css', 331]])
 
 const STYLE_SYSTEM_BUDGET = {
   // 中文注释：预算按声明数与字节计量，两者都不受压缩格式影响。早先按物理行计量会把压缩成单行的
@@ -560,6 +566,8 @@ function scanTypeScale(file, source) {
   for (const match of source.matchAll(/font-size\s*:\s*([^;}!]+)/g)) {
     const value = match[1].trim()
     if (/var\(--apple-type-/.test(value)) continue
+    // PDF.js 按页坐标定位透明文字，产品字号阶梯会使可选文字和页面画布错位。只允许该精确公式。
+    if (file === 'src/styles/apple-library-files.css' && value === 'calc(var(--text-scale-factor) * var(--font-height))') continue
     if (/^(?:inherit|unset|revert|[\d.]+(?:em|%))$/.test(value)) continue
     addViolation('type-scale', file, lineNumberAt(source, match.index), `font-size must read a var(--apple-type-*) level instead of ${value}`)
   }
@@ -598,7 +606,10 @@ function scanCssFileGovernance(file, source) {
   scanImmersiveTokensInSystemDarkQuery(file, source)
   // 门禁样式在认证前独立加载，不进入 apple-system.css；它由首屏兜底规则单独约束，不能挤占主设计系统预算。
   if (file.startsWith('src/styles/apple-') && !BOOT_CRITICAL_STYLES.has(file)) {
-    appleStyleDeclarations += (source.match(CSS_DECLARATION_PATTERN) ?? []).length
+    const declarations = (source.match(CSS_DECLARATION_PATTERN) ?? []).length
+    const domainBudget = LAZY_DOMAIN_DECLARATION_BUDGETS.get(file)
+    if (domainBudget === undefined) appleStyleDeclarations += declarations
+    else if (declarations > domainBudget) addViolation('style-budget', file, 1, `lazy domain declares ${declarations} properties; maximum is ${domainBudget}`)
     // 逐文件压缩、拼起来再 gzip，与 vite 产出的单张样式表口径一致。
     appleStyleMinified.push(transform({ filename: file, code: Buffer.from(source), minify: true }).code)
     if (file !== 'src/styles/apple-tokens.css') {

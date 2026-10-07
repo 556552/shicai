@@ -37,7 +37,8 @@ pub(crate) fn run() {
             crate::desktop_service::local_service_status,
             crate::desktop_service::restart_local_service,
             crate::file_commands::import_text_file,
-            crate::file_commands::export_text_file
+            crate::file_commands::export_text_file,
+            crate::library_file_download::open_library_file_download
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,0 +1,74 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { MarkdownDisplay } from '../MarkdownDisplay'
+import type { LibraryFileResource } from '../libraryFileTypes'
+import { createLibraryResourceResolver, libraryFileContentIdentity, libraryMarkdownOutline, libraryReadingOutline, libraryOutlineNodes, libraryResourceTree } from './libraryFileOutline'
+
+const resource = (path: string, id = 1): LibraryFileResource => ({ id, fileId: 1, role: 'resource', relativePath: path, fileName: path.split('/').at(-1)!, mimeType: 'image/png', fileSize: 10, url: `/resource/${id}` })
+describe('完整文件目录与关联资源', () => {
+  it('保留全文 H1 到 H6、重复标题和 Setext，并跳过代码围栏', () => {
+    const source = '# 标题\n## 子标题\n### 子标题\n#### 四级\n##### 五级\n###### 六级\n```md\n# 代码示例\n```\n下一章\n===\n'
+    const entries = libraryMarkdownOutline(source)
+    expect(entries.map((entry) => entry.level)).toEqual([1, 2, 3, 4, 5, 6, 1])
+    expect(entries.at(-1)?.target).toBe('line:10')
+    const nodes = libraryOutlineNodes(entries, new Set())
+    expect(nodes[5].depth).toBe(5)
+    expect(nodes.every((node) => node.expanded)).toBe(true)
+    expect(nodes[1].parentKey).toBe(nodes[0].key)
+    expect(libraryOutlineNodes(entries, new Set([entries[0].id]))[0].expanded).toBe(false)
+  })
+  it('Word 阅读副本保留源九级标题，普通 Markdown 继续使用六级解析', () => {
+    const source = Array.from({ length: 9 }, (_, index) => `${'#'.repeat(Math.min(index + 1, 6))} 源标题 ${index + 1}`).join('\n')
+    const entries = Array.from({ length: 9 }, (_, index) => ({ id: `word-${index}`, title: `源标题 ${index + 1}`, level: index + 1, target: `line:${index + 1}`, parentId: index ? `word-${index - 1}` : null }))
+    const detail = { outline: [], metadata: { documentOutline: entries } }
+    expect(libraryReadingOutline(source, detail, 'reading.md')).toEqual(entries)
+    expect(libraryOutlineNodes(libraryReadingOutline(source, detail, 'reading.md'), new Set()).at(-1)?.depth).toBe(8)
+    expect(libraryReadingOutline(source, detail, 'ordinary.md').at(-1)?.level).toBe(6)
+  })
+  it('短期票据续期保持内容标识，实际版本路径改变仍可重新读取', () => {
+    expect(libraryFileContentIdentity('/api/library-files/1/original?ticket=old')).toBe(libraryFileContentIdentity('/api/library-files/1/original?ticket=new'))
+    expect(libraryFileContentIdentity('/api/library-files/1/resources/2?ticket=new')).not.toBe(libraryFileContentIdentity('/api/library-files/1/original?ticket=new'))
+  })
+  it('不截断两千条以后的目录', () => {
+    const entries = libraryMarkdownOutline(Array.from({ length: 2500 }, (_, index) => `## 标题 ${index}`).join('\n'))
+    expect(entries).toHaveLength(2500)
+    expect(entries.at(-1)?.target).toBe('line:2500')
+  })
+  it('保留所有资源目录层级，并按文档目录解析包含空格的相对链接', () => {
+    const files = [resource('资料/正文/images/a b.png'), resource('资料/附件/深入/更多/图.png', 2)]
+    const tree = libraryResourceTree(files)
+    expect(tree[0].children[1].children[0].children[0].children[0].resource?.id).toBe(2)
+    const resolve = createLibraryResourceResolver(files, '资料/正文/index.md', (url) => `https://host.test${url}`)
+    expect(resolve('./images/a%20b.png')).toBe('https://host.test/resource/1')
+    expect(resolve('../附件/深入/更多/图.png')).toBe('https://host.test/resource/2')
+    expect(resolve('https://example.test/image.png')).toBe('https://example.test/image.png')
+    expect(resolve('javascript:alert(1)')).toBe('')
+    expect(resolve('file:///etc/passwd')).toBe('')
+    expect(resolve('./missing.png')).toBe('')
+  })
+  it('外链归档映射优先读取永久资源，并保留 ZIP 空目录', () => {
+    const files = [resource('_remote/photo.png')]
+    const resolve = createLibraryResourceResolver(files, 'readme.md', (url) => `https://host.test${url}`, { 'https://expired.example/photo.png': '_remote/photo.png' })
+    expect(resolve('https://expired.example/photo.png')).toBe('https://host.test/resource/1')
+    const tree = libraryResourceTree(files, ['empty/inside/deeper/'])
+    expect(tree[0].name).toBe('empty')
+    expect(tree[0].children[0].children[0]).toMatchObject({ name: 'deeper', directory: true, children: [] })
+  })
+  it('完整 Markdown 标题使用原文行号锚点，资源映射不改变正文与默认素材渲染', () => {
+    const source = '# 文档\n\n![图片](images/a.png)\n\n## 下一章\n'
+    const resolve = createLibraryResourceResolver([resource('images/a.png')], 'readme.md', (url) => `https://host.test${url}`)
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, { source, headingAnchorPrefix: 'library-file-1', resourceResolver: resolve }))
+    expect(html).toContain('id="library-file-1-line-1"')
+    expect(html).toContain('id="library-file-1-line-5"')
+    expect(html).toContain('src="https://host.test/resource/1"')
+    const ordinary = renderToStaticMarkup(createElement(MarkdownDisplay, { source: '# 普通素材' }))
+    expect(ordinary).not.toContain('library-file-')
+  })
+  it('跳转到尚未渐进渲染的标题时保留全局行号', () => {
+    const source = `# 开始\n\n${'段落内容 '.repeat(18000)}\n\n## 末章\n`
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, { source, headingAnchorPrefix: 'library-file-9', headingTargetLine: 5 }))
+    expect(html).toContain('id="library-file-9-line-5"')
+    expect(html).toContain('末章')
+  })
+})

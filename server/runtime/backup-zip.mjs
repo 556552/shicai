@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto'
+import { createReadStream } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import { open, stat, unlink } from 'node:fs/promises'
-import { crc32 as nativeCrc32, deflateRaw, inflateRaw } from 'node:zlib'
+import { crc32 as nativeCrc32, createInflateRaw, deflateRaw, inflateRaw } from 'node:zlib'
 import { imageExtension, sha256 } from '../media/assets.mjs'
 import { safeZipPath } from '../utils/paths.mjs'
 import { assertZipDirectoryEnd, checkedZipDirectoryBytes, zipDirectoryMetadata } from './backup-zip-directory.mjs'
@@ -202,6 +204,52 @@ async function createZipFileWriter(filePath) {
       await write(stored)
       names.add(name)
       entries.push({ checksum, compressedLength: stored.length, contentLength: content.length, day, localOffset, method, nameBuffer, time })
+    },
+    // 原文件采用两遍有界流式读取：先校验内容并写标准 ZIP 头，再流式写入，不驻留整文件。
+    async addFile(rawName, sourcePath, options = {}) {
+      const name = safeZipPath(rawName)
+      if (names.has(name)) return
+      if (entries.length >= MAX_BACKUP_ZIP_ENTRY_COUNT) throw new Error('备份 ZIP 文件数量过多，请分批导出')
+      const info = await stat(sourcePath)
+      if (!info.isFile()) throw new Error(`备份文件不存在：${name}`)
+      const contentLength = info.size
+      if (options.sizeBytes !== undefined && contentLength !== Number(options.sizeBytes)) throw new Error(`备份文件大小不一致：${name}`)
+      const nameBuffer = Buffer.from(name)
+      directoryBytes = checkedZipDirectoryBytes(directoryBytes + 46 + nameBuffer.length)
+      totalUncompressed = checkedBackupEntryTotal(totalUncompressed, name, contentLength)
+      if (contentLength > MAX_ZIP_UINT32 || offset > MAX_ZIP_UINT32) throw new Error('备份 ZIP 超过普通 ZIP 格式上限，请分批导出')
+      let checksum = 0
+      const contentHash = createHash('sha256')
+      for await (const chunk of createReadStream(sourcePath)) {
+        checksum = nativeCrc32(chunk, checksum) >>> 0
+        contentHash.update(chunk)
+      }
+      const expectedHash = contentHash.digest('hex')
+      if (options.sha256 && expectedHash !== options.sha256) throw new Error(`备份文件校验失败：${name}`)
+      const { time, day } = zipDateTime()
+      const localOffset = offset
+      const header = Buffer.alloc(30)
+      header.writeUInt32LE(0x04034b50, 0)
+      header.writeUInt16LE(20, 4)
+      header.writeUInt16LE(time, 10)
+      header.writeUInt16LE(day, 12)
+      header.writeUInt32LE(checksum, 14)
+      header.writeUInt32LE(contentLength, 18)
+      header.writeUInt32LE(contentLength, 22)
+      header.writeUInt16LE(nameBuffer.length, 26)
+      await write(header)
+      await write(nameBuffer)
+      let copiedBytes = 0
+      const copiedHash = createHash('sha256')
+      for await (const chunk of createReadStream(sourcePath)) {
+        copiedBytes += chunk.length
+        if (copiedBytes > contentLength) throw new Error(`备份期间文件发生变化：${name}`)
+        copiedHash.update(chunk)
+        await write(chunk)
+      }
+      if (copiedBytes !== contentLength || copiedHash.digest('hex') !== expectedHash) throw new Error(`备份期间文件发生变化：${name}`)
+      names.add(name)
+      entries.push({ checksum, compressedLength: contentLength, contentLength, day, localOffset, method: 0, nameBuffer, time })
     },
     async finalize() {
       const centralOffset = offset
@@ -420,9 +468,60 @@ async function openZipFileArchive(filePath) {
     }
     assertZipDirectoryEnd(central, offset, centralLength)
 
+    // 文件 ZIP 恢复与校验共用流式路径，输出大小/CRC/SHA 都在写入过程中验证。
+    const streamFile = async (name, targetPath, options = {}) => {
+      const entry = entries.get(safeZipPath(name))
+      if (!entry) throw new Error(`备份 ZIP 缺少文件：${name}`)
+      const maxBytes = Math.max(1, Number(options.maxBytes) || MAX_ZIP_ENTRY_BYTES)
+      if (entry.uncompressedSize > maxBytes) throw new Error(`备份 ZIP 单个文件过大：${name}`)
+      const header = await readAt(entry.localOffset, 30, '备份 ZIP 文件头损坏')
+      if (header.readUInt32LE(0) !== 0x04034b50 || header.readUInt16LE(8) !== entry.method
+        || header.readUInt32LE(14) !== entry.expectedChecksum
+        || header.readUInt32LE(18) !== entry.compressedSize
+        || header.readUInt32LE(22) !== entry.uncompressedSize) throw new Error(`备份 ZIP 文件头不一致：${name}`)
+      const dataOffset = entry.localOffset + 30 + header.readUInt16LE(26) + header.readUInt16LE(28)
+      if (dataOffset + entry.compressedSize > centralOffset || ![0, 8].includes(entry.method)) throw new Error(`备份 ZIP 内容损坏：${name}`)
+      const output = targetPath ? await open(targetPath, 'wx', 0o600) : null
+      let length = 0
+      let checksum = 0
+      const hash = createHash('sha256')
+      try {
+        if (entry.compressedSize) {
+          await pipeline(
+            createReadStream(filePath, { start: dataOffset, end: dataOffset + entry.compressedSize - 1 }),
+            ...(entry.method === 8 ? [createInflateRaw()] : []),
+            async (source) => {
+              for await (const chunk of source) {
+                length += chunk.length
+                if (length > Math.min(maxBytes, entry.uncompressedSize)) throw new Error(`备份 ZIP 解压后文件过大：${name}`)
+                checksum = nativeCrc32(chunk, checksum) >>> 0
+                hash.update(chunk)
+                if (output) {
+                  let written = 0
+                  while (written < chunk.length) written += (await output.write(chunk, written, chunk.length - written)).bytesWritten
+                }
+              }
+            },
+          )
+        }
+        const contentHash = hash.digest('hex')
+        if (length !== entry.uncompressedSize || checksum !== entry.expectedChecksum
+          || (options.sha256 && contentHash !== options.sha256)) throw new Error(`备份 ZIP 文件校验失败：${name}`)
+        if (options.sizeBytes !== undefined && length !== Number(options.sizeBytes)) throw new Error(`备份文件大小不一致：${name}`)
+        await output?.sync()
+        return { sizeBytes: length, contentHash }
+      } catch (error) {
+        await output?.close().catch(() => undefined)
+        if (targetPath && output) await unlink(targetPath).catch(() => undefined)
+        throw error
+      } finally { await output?.close().catch(() => undefined) }
+    }
+
     return {
       entries,
       totalUncompressed,
+      readFileToPath: (name, targetPath, options) => streamFile(name, targetPath, options),
+      validateFile: (name, options) => streamFile(name, null, options),
       async readFile(name, options = {}) {
         const entry = entries.get(safeZipPath(name))
         if (!entry) return null
@@ -537,7 +636,7 @@ async function inspectBackupZipFile(filePath) {
     if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !Array.isArray(backup.groups)) {
       throw new Error('备份 ZIP manifest.json 内容不正确')
     }
-    for (const name of archive.entries.keys()) await archive.readFile(name)
+    for (const name of archive.entries.keys()) await archive.validateFile(name, { maxBytes: name === 'manifest.json' ? MAX_ZIP_MANIFEST_BYTES : MAX_ZIP_ENTRY_BYTES })
     return { backup, entryCount: archive.entries.size, totalUncompressedBytes: archive.totalUncompressed }
   } finally {
     await archive.close()
@@ -603,6 +702,7 @@ async function restoreBackupZipFile(conn, filePath, options = {}) {
     const defaultGroupId = await options.restoreBackupData(conn, backup, {
       afterRestore: options.afterRestore,
       readAssetBuffer,
+      readAssetToFile: (asset, targetPath, limits) => archive.readFileToPath(safeZipPath(asset.assetPath), targetPath, limits),
       readAssetBase64: async (asset) => (await readAssetBuffer(asset)).toString('base64'),
       readSourceArtifactJson,
     })

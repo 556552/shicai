@@ -22,6 +22,7 @@ const FULL_INVALIDATION_RESOURCES = [
   'config-templates',
   'history',
   'imports',
+  'files',
   'materials',
   'memory',
   'learning',
@@ -43,6 +44,11 @@ const FULL_INVALIDATION_RESOURCES = [
 // 中文注释：命令必须精确登记，禁止用子串推断资源。比如 stage 中包含 tag、import item
 // 中包含 item，模糊匹配会把一次暂存误判为标签和素材变化，触发整套首屏数据重算。
 const RESOURCE_COMMANDS = new Map(Object.entries({
+  files: [
+    'upload_library_file', 'delete_library_file', 'restore_library_file', 'move_library_file',
+    'clear_library_files', 'retry_library_file_preview', 'archive_library_file_resources',
+    'copy_group', 'merge_groups', 'archive_group', 'delete_group', 'rename_group',
+  ],
   'action-counter': ['increment_action_counter', 'reset_action_counter', 'save_action_counter_config'],
   access: [
     'issue_api_token', 'revoke_access_sessions', 'save_access_mode', 'save_open_capabilities',

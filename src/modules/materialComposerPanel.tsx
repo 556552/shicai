@@ -1,4 +1,4 @@
-import { Brain, ChevronDown, ChevronRight, FileText, ImagePlus, ListPlus, Plus, Save, Trash2, Undo2, Upload, X } from 'lucide-react'
+import { Brain, ChevronDown, ChevronRight, FileText, FolderOpen, ImagePlus, ListPlus, Plus, Save, Trash2, Undo2, Upload, X } from 'lucide-react'
 import type { ClipboardEvent, KeyboardEvent, MouseEventHandler, RefObject } from 'react'
 import { BufferedTextArea, NativeButton, NativeCheckbox, NativeTextField } from '../ui/native'
 import {
@@ -41,6 +41,9 @@ type MaterialComposerPanelProps = {
   model: ComposerModel
   selectedGroupId: number | null
   statusOk: boolean
+  filesOpen?: boolean
+  onOpenFiles?: () => void
+  onOpenMaterials?: () => void
   onAddComplexImages: (files: File[]) => unknown
   onAddCurrentComplexDraft: () => unknown
   onAddMaterials: () => unknown
@@ -76,6 +79,9 @@ export function MaterialComposerPanel({
   model,
   selectedGroupId,
   statusOk,
+  filesOpen = false,
+  onOpenFiles,
+  onOpenMaterials,
   onAddComplexImages,
   onAddCurrentComplexDraft,
   onAddMaterials,
@@ -107,24 +113,30 @@ export function MaterialComposerPanel({
       <div className="bulk-area">
         <div className="material-input-tabs" role="tablist" aria-label="素材添加方式">
           <NativeButton
-            className={model.materialInputMode === 'lines' ? 'active' : ''}
-            onClick={() => model.setMaterialInputMode('lines')}
+            className={!filesOpen && model.materialInputMode === 'lines' ? 'active' : ''}
+            onClick={() => { onOpenMaterials?.(); model.setMaterialInputMode('lines') }}
             type="button"
           >
             <ListPlus size={16} />
             <span>按行添加</span>
           </NativeButton>
           <NativeButton
-            className={model.materialInputMode === 'complex' ? 'active' : ''}
-            onClick={() => model.setMaterialInputMode('complex')}
+            className={!filesOpen && model.materialInputMode === 'complex' ? 'active' : ''}
+            onClick={() => { onOpenMaterials?.(); model.setMaterialInputMode('complex') }}
             type="button"
           >
             <ImagePlus size={16} />
             <span>复杂素材</span>
           </NativeButton>
+          {onOpenFiles ? (
+            <NativeButton className={filesOpen ? 'active' : ''} onClick={onOpenFiles} type="button" aria-pressed={filesOpen} disabled={!statusOk}>
+              <FolderOpen size={16} />
+              <span>文件保存</span>
+            </NativeButton>
+          ) : null}
         </div>
 
-        {model.materialInputMode === 'lines' ? (
+        {filesOpen ? null : model.materialInputMode === 'lines' ? (
           <>
             <BufferedTextArea
               ref={bulkTextareaRef}

@@ -480,6 +480,7 @@ private struct MaterialsView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @State private var editorItem: MaterialItem?
     @State private var showingAddItems = false
+    @State private var showingLibraryFiles = false
     @State private var showingAddGroup = false
     @State private var managedGroup: MaterialGroup?
     @State private var selectedItemIDs: Set<Int> = []
@@ -588,6 +589,8 @@ private struct MaterialsView: View {
                         Button("素材库分类", systemImage: "folder.badge.gearshape") { showingLibraryOrganizer = true }
                         Button("标签与自动规则", systemImage: "tag") { showingTagCenter = true }
                     }
+                    Button("文件保存", systemImage: "folder") { showingLibraryFiles = true }
+                        .disabled(store.selectedGroupID == nil)
                     Button("添加素材", systemImage: "plus") { showingAddItems = true }
                         .disabled(store.selectedGroupID == nil)
                 }
@@ -595,6 +598,9 @@ private struct MaterialsView: View {
         }
         .sheet(item: $editorItem) { item in MaterialEditor(item: item) }
         .sheet(isPresented: $showingAddItems) { AddMaterialsSheet() }
+        .sheet(isPresented: $showingLibraryFiles) {
+            if let groupID = store.selectedGroupID { LibraryFilesSheet(groupID: groupID) }
+        }
         .sheet(isPresented: $showingAddGroup) { AddGroupSheet() }
         .sheet(item: $managedGroup) { group in GroupManagementSheet(group: group) }
         .sheet(isPresented: $showingBatchMove) { BatchMoveSheet(ids: selectedItemIDs) }

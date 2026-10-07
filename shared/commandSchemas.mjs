@@ -11,6 +11,7 @@ import { GENERATION_COMMAND_PAYLOAD_SCHEMAS } from './generationCommandSchemas.m
 import { IMPORT_COMMAND_PAYLOAD_SCHEMAS } from './importCommandSchemas.mjs'
 import { LEARNING_COMMAND_PAYLOAD_SCHEMAS } from './learningCommandSchemas.mjs'
 import { LOCAL_AUTOMATION_COMMAND_PAYLOAD_SCHEMAS } from './localAutomationCommandSchemas.mjs'
+import { LIBRARY_FILE_COMMAND_PAYLOAD_SCHEMAS } from './libraryFileCommandSchemas.mjs'
 import { MATERIAL_CATEGORY_COMMAND_PAYLOAD_SCHEMAS } from './materialCategoryCommandSchemas.mjs'
 import { MATERIAL_COMMAND_PAYLOAD_SCHEMAS } from './materialCommandSchemas.mjs'
 import { MATERIAL_IMPORT_COMMAND_PAYLOAD_SCHEMAS } from './materialImportCommandSchemas.mjs'
@@ -44,6 +45,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   ...IMPORT_COMMAND_PAYLOAD_SCHEMAS,
   ...LEARNING_COMMAND_PAYLOAD_SCHEMAS,
   ...LOCAL_AUTOMATION_COMMAND_PAYLOAD_SCHEMAS,
+  ...LIBRARY_FILE_COMMAND_PAYLOAD_SCHEMAS,
   ...MATERIAL_CATEGORY_COMMAND_PAYLOAD_SCHEMAS,
   ...MATERIAL_COMMAND_PAYLOAD_SCHEMAS,
   ...MATERIAL_IMPORT_COMMAND_PAYLOAD_SCHEMAS,

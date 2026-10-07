@@ -3,6 +3,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { MAX_IMAGE_BYTES, MAX_THUMBNAIL_BYTES, serveMediaAsset } from './media/assets.mjs'
+import { libraryTicketAllowsRequest, reserveLibraryUpload, serveLibraryFile } from './media/library-files.mjs'
+import { createLibraryFilesCommands } from './domain/library-files.mjs'
+import { BINARY_LIBRARY_UPLOAD } from './domain/libraryfiles.repository.mjs'
+import { validateLibraryUploadMetadata } from '../shared/libraryFileCommandSchemas.mjs'
+import { LIBRARY_FILE_MAX_BYTES, LIBRARY_FILE_STAGING_ROOT } from './runtime/library-file-config.mjs'
+import { setLibraryFilePreviewChangeListener } from './runtime/library-file-jobs.mjs'
 import { validateCommandPayload } from '../shared/commandSchemas.mjs'
 import { createAccessCommands } from './domain/access.mjs'
 import { createImportsCommands } from './domain/imports.mjs'
@@ -228,6 +234,7 @@ sharedChangeEvents = CHANGE_EVENTS_SHARED_ENABLED
     })
   : null
 sharedChangeEvents?.start()
+setLibraryFilePreviewChangeListener((id) => changeEvents.publish({ command: 'library_file_preview_ready', resources: ['files'], fileId: id }))
 
 // Browser 后端按业务域组合命令，路由层仍只依赖扁平 commands 表。
 const commands = mergeCommandDomains({
@@ -235,6 +242,7 @@ const commands = mergeCommandDomains({
   access: createAccessCommands(commandContext),
   imports: createImportsCommands(commandContext),
   materials: createMaterialsCommands(commandContext),
+  files: createLibraryFilesCommands(commandContext),
   quotes: createQuotesCommands(commandContext),
   backgrounds: createBackgroundsCommands(commandContext),
   history: createHistoryCommands(commandContext),
@@ -309,6 +317,15 @@ const server = http.createServer(async (req, res) => {
     }
     if (!requestIpAllowed(req)) {
       sendJson(res, 403, { error: '访问 IP 不允许' })
+      return
+    }
+
+    if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/api/library-files/')) {
+      if (!libraryTicketAllowsRequest(url) && !requireScopedAccess(req, res, 'get_library_file')) return
+      if (await maintenanceBarrier.runShared(() => serveLibraryFile(req, res, url, {
+        withConfiguredConn, sendJson, securityHeaders: SECURITY_HEADERS,
+      }))) return
+      sendJson(res, 404, { error: '文件资源地址不存在' })
       return
     }
 
@@ -450,13 +467,41 @@ const server = http.createServer(async (req, res) => {
           resources: [
             'access', 'analytics', 'automation', 'backgrounds', 'backups', 'config-templates',
             'history', 'imports', 'materials', 'memory', 'operations', 'quotes', 'random-stats',
-            'settings', 'tags', 'notifications',
+            'settings', 'tags', 'notifications', 'files',
           ],
         })
         sendJson(res, 200, result)
       } finally {
         zipRestoreInFlight = false
         if (temporaryDirectory) await rm(temporaryDirectory, { recursive: true, force: true })
+      }
+      return
+    }
+
+    if (url.pathname === '/api/library-files/upload' && req.method === 'POST') {
+      if (!requireScopedAccess(req, res, 'upload_library_file')) return
+      assertCommandWritable('upload_library_file', req, requestAccessToken(req))
+      auditedCommand = 'upload_library_file'
+      const metadata = validateLibraryUploadMetadata(Object.fromEntries(url.searchParams))
+      const declaredSize = url.searchParams.has('size') ? Number(url.searchParams.get('size'))
+        : req.headers['content-length'] === undefined ? null : Number(req.headers['content-length'])
+      const releaseCapacity = await reserveLibraryUpload(declaredSize === null ? LIBRARY_FILE_MAX_BYTES : declaredSize, withConfiguredConn)
+      let directory
+      try {
+        await mkdir(LIBRARY_FILE_STAGING_ROOT, { recursive: true })
+        directory = await mkdtemp(path.join(LIBRARY_FILE_STAGING_ROOT, 'upload-'))
+        const temporaryPath = path.join(directory, 'original.bin')
+        const actualSize = await readRawBodyToFile(req, LIBRARY_FILE_MAX_BYTES, temporaryPath)
+        if (declaredSize !== null && actualSize !== declaredSize) throw new Error('上传文件长度不一致')
+        const result = await maintenanceBarrier.runShared(() => notifyingCommands.upload_library_file({
+          ...metadata, [BINARY_LIBRARY_UPLOAD]: temporaryPath,
+        }, req))
+        logAudit(req, 'upload_library_file', requestIdValue)
+        await enqueueCommittedWebhook('upload_library_file', { actor: actorLabel(req), command: 'upload_library_file', requestId: requestIdValue })
+        sendJson(res, 200, result)
+      } finally {
+        releaseCapacity()
+        if (directory) await rm(directory, { recursive: true, force: true })
       }
       return
     }

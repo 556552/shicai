@@ -80,6 +80,7 @@ describe('schema migration order', () => {
       { version: 72, name: 'feedback_prompt_after_generation_opt_in', fingerprint: 'schema-v72-20260828-r1' },
       { version: 73, name: 'repair_material_relation_learning_backfill', fingerprint: 'schema-v73-20260830-r1' },
       { version: 74, name: 'category_sibling_unique_and_graph_lease', fingerprint: 'schema-v74-20260908-r1' },
+      { version: 75, name: 'original_library_files_and_preview_resources', fingerprint: 'schema-v75-20261007-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -156,6 +157,7 @@ describe('schema migration order', () => {
       '910eeb837354c85dc70b8a3921931cb95ca8a0f4c1dc68d8e29b21e205a9f668',
       'c99901870715caa0d445d255e7045afb0ffa2c5854acf2b8a8cf01f193606949',
       '4eec3e35408fc5e3f840baad54cc562b533e8b5f0433cd92e9391b92fa136ba6',
+      'cf0d5848639d208d2cf0f343bca6a976a1aef4492da65b6d1c185f3543052020',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

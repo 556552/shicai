@@ -1,5 +1,8 @@
 // 中文注释：读写分类是审计、失效通知和客户端缓存的共同事实来源，禁止在各运行时重复维护。
 export const READ_COMMAND_NAMES = [
+  'list_library_files',
+  'get_library_file',
+  'load_library_file_capabilities',
   'access_status',
   'check_import_capacity',
   'export_diagnostic_bundle',
@@ -73,6 +76,9 @@ export const READ_COMMAND_NAMES = [
 ]
 
 export const RETRYABLE_COMMAND_NAMES = [
+  'list_library_files',
+  'get_library_file',
+  'load_library_file_capabilities',
   'access_status',
   'check_for_updates',
   'create_import_session',

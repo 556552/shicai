@@ -7,9 +7,10 @@ public final class TemporaryBackupArchive: @unchecked Sendable {
     private let lock = NSLock()
     private var removed = false
 
-    init(temporaryDirectory: URL = FileManager.default.temporaryDirectory) throws {
+    init(temporaryDirectory: URL = FileManager.default.temporaryDirectory, fileName: String = "backup.zip") throws {
         directory = temporaryDirectory.appendingPathComponent("shicai-backup-\(UUID().uuidString)", isDirectory: true)
-        url = directory.appendingPathComponent("backup.zip")
+        let safeName = (fileName as NSString).lastPathComponent
+        url = directory.appendingPathComponent(safeName.isEmpty || safeName == "." || safeName == ".." ? "file" : safeName)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     }
 

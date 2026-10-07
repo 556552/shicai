@@ -1,0 +1,102 @@
+import { BackendResponseError, isTauriRuntime, libraryFileRequestContext, openLibraryFileDownload } from './backend'
+import type { LibraryFileUploadResult } from './libraryFileTypes'
+
+function fileErrorFields(body: unknown) {
+  const fields = body && typeof body === 'object' ? body as Record<string, unknown> : {}
+  return { message: typeof fields.error === 'string' ? fields.error : '文件请求失败', code: fields.code, details: fields.details }
+}
+
+/** 原件直接发送 Blob；不走文本导入、图片压缩或 Base64，上传取消也不留下可见半文件。 */
+export async function uploadLibraryFile(file: File, options: {
+  groupId: number
+  relativePath?: string
+  requestId?: string
+  parentFileId?: number
+  role?: 'resource' | 'snapshot'
+  signal?: AbortSignal
+  onProgress?: (progress: number) => void
+}): Promise<LibraryFileUploadResult> {
+  const context = await libraryFileRequestContext(options.signal)
+  const { apiBase, assertActive, headers, formatError, rejectAccess } = context
+  const id = options.requestId ?? context.requestId
+  const query = new URLSearchParams({ groupId: String(options.groupId), name: file.name, requestId: id })
+  if (options.relativePath) query.set('path', options.relativePath)
+  if (options.parentFileId) query.set('parentFileId', String(options.parentFileId))
+  if (options.role) query.set('role', options.role)
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    const abort = () => request.abort()
+    const cleanup = () => options.signal?.removeEventListener('abort', abort)
+    request.open('POST', `${apiBase}/api/library-files/upload?${query}`)
+    request.withCredentials = true
+    request.timeout = context.timeoutMs
+    for (const [name, value] of Object.entries({ ...headers, 'content-type': file.type || 'application/octet-stream', 'x-request-id': id })) request.setRequestHeader(name, value)
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) options.onProgress?.(Math.round(event.loaded / event.total * 100))
+    }
+    request.onload = () => {
+      cleanup()
+      try {
+        assertActive()
+        const body: unknown = JSON.parse(request.responseText)
+        if (request.status < 200 || request.status >= 300) {
+          if (request.status === 401) rejectAccess()
+          const fields = fileErrorFields(body)
+          throw new BackendResponseError(formatError(fields.message, request.status, id), {
+            status: request.status, code: fields.code, details: fields.details,
+          })
+        }
+        const result = body as LibraryFileUploadResult
+        if (!result.file || !Number.isSafeInteger(result.file.id)) throw new Error('服务器未返回有效的文件保存结果')
+        options.onProgress?.(100)
+        resolve(result)
+      } catch (error) { reject(error instanceof Error ? error : new Error(String(error))) }
+    }
+    request.onerror = () => { cleanup(); reject(new Error('文件上传连接中断，请刷新文件列表确认保存结果后重试')) }
+    request.ontimeout = () => { cleanup(); reject(new Error(`等待文件保存结果超时，请刷新确认后重试（请求 ID：${id}）`)) }
+    request.onabort = () => { cleanup(); reject(new DOMException('已取消文件上传', 'AbortError')) }
+    options.signal?.addEventListener('abort', abort, { once: true })
+    if (options.signal?.aborted) { cleanup(); reject(new DOMException('已取消文件上传', 'AbortError')); return }
+    request.send(file)
+  })
+}
+
+/** 限定到当前服务的文件路由，避免把访问凭据发送到文件内容提供的外部地址。 */
+export async function fetchLibraryFileResource(path: string, signal?: AbortSignal) {
+  const { apiBase, assertActive, headers, rejectAccess } = await libraryFileRequestContext(signal)
+  const base = new URL(apiBase || window.location.origin)
+  const url = new URL(path, base)
+  if (url.origin !== base.origin || !url.pathname.startsWith('/api/library-files/')) {
+    throw new Error('文件资源地址不属于当前数据服务')
+  }
+  const response = await fetch(url, { headers, credentials: 'include', signal })
+  assertActive()
+  if (!response.ok) {
+    const fields = fileErrorFields(await response.json())
+    assertActive()
+    if (response.status === 401) rejectAccess()
+    throw new BackendResponseError(fields.message, { status: response.status, code: fields.code, details: fields.details })
+  }
+  return response
+}
+
+export async function downloadLibraryFileResource(path: string, fileName: string) {
+  const { apiBase, assertActive } = await libraryFileRequestContext()
+  const base = new URL(apiBase || window.location.origin)
+  const url = new URL(path, base)
+  if (url.origin !== base.origin || !url.pathname.startsWith('/api/library-files/') || !url.searchParams.has('ticket')) {
+    throw new Error('文件下载地址无效，请重新打开文件后重试')
+  }
+  assertActive()
+  // 短期文件票据由服务器签发，直接下载让浏览器流式落盘，避免大文件占用双份 Blob 内存。
+  url.searchParams.set('download', '1')
+  // WKWebView 对跨源附件下载支持不一致，交给系统浏览器流式保存，不把原件拉进 JS。
+  if (isTauriRuntime()) { await openLibraryFileDownload(url.href); return }
+  const link = document.createElement('a')
+  link.href = url.href
+  link.download = fileName
+  link.rel = 'noopener'
+  document.body.append(link)
+  link.click()
+  link.remove()
+}

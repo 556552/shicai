@@ -103,6 +103,13 @@ RUN if [ -n "$NODE_BUILD_MAX_OLD_SPACE_SIZE" ]; then NODE_OPTIONS="--max-old-spa
 
 FROM ${NODE_IMAGE}
 
+# Word 预览在独立进程转换；可关闭安装或配置外部转换器，不增加前端依赖。
+ARG LIBRARY_FILE_INSTALL_OFFICE=true
+RUN if [ "$LIBRARY_FILE_INSTALL_OFFICE" = "true" ]; then \
+      apt-get update && apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc libreoffice-impress fonts-liberation fonts-noto-cjk && \
+      rm -rf /var/lib/apt/lists/*; \
+    fi
+
 ARG NPM_REGISTRY=
 ARG APP_RELEASE_SHA=development
 LABEL org.opencontainers.image.revision=${APP_RELEASE_SHA}

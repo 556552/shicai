@@ -103,6 +103,12 @@
       "invalidationResponse": true
     },
     {
+      "name": "archive_library_file_resources",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
       "name": "assign_groups_to_category",
       "public": false,
       "retryable": false,
@@ -215,6 +221,12 @@
       "public": false,
       "retryable": false,
       "invalidationResponse": true
+    },
+    {
+      "name": "clear_library_files",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
     },
     {
       "name": "clear_product_analytics",
@@ -341,6 +353,12 @@
       "public": false,
       "retryable": false,
       "invalidationResponse": true
+    },
+    {
+      "name": "delete_library_file",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
     },
     {
       "name": "delete_local_automation_recipe",
@@ -493,6 +511,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "get_library_file",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
       "name": "get_material_detail",
       "public": false,
       "retryable": true,
@@ -580,6 +604,12 @@
       "name": "list_import_sessions",
       "public": false,
       "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "list_library_files",
+      "public": false,
+      "retryable": true,
       "invalidationResponse": false
     },
     {
@@ -704,6 +734,12 @@
     },
     {
       "name": "load_learning_source",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
+      "name": "load_library_file_capabilities",
       "public": false,
       "retryable": true,
       "invalidationResponse": false
@@ -895,10 +931,22 @@
       "invalidationResponse": false
     },
     {
+      "name": "move_library_file",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
       "name": "move_material_category",
       "public": false,
       "retryable": false,
       "invalidationResponse": true
+    },
+    {
+      "name": "open_library_file_download",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
     },
     {
       "name": "pause_import_session",
@@ -1033,6 +1081,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "restore_library_file",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
       "name": "restore_managed_backup",
       "public": false,
       "retryable": false,
@@ -1070,6 +1124,12 @@
     },
     {
       "name": "retry_import_item",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "retry_library_file_preview",
       "public": false,
       "retryable": false,
       "invalidationResponse": false
@@ -1424,6 +1484,12 @@
     },
     {
       "name": "upload_background_asset",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "upload_library_file",
       "public": false,
       "retryable": false,
       "invalidationResponse": false

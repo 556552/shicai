@@ -2,6 +2,7 @@ import { ensureDatabase as ensureDbSchema, withMigratedConnection, withMigratedR
 import { parseJsonStringArray } from '../utils/json.mjs'
 import { createAtomicMemoryCardSchema } from './atomic-memory-schema.mjs'
 import { insertMaterialSourceArtifact } from './source-artifacts.mjs'
+import { createLibraryFilesSchema } from './library-file-schema.mjs'
 
 export const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 
@@ -4190,6 +4191,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v74-20260908-r1',
     implementationHash: '4eec3e35408fc5e3f840baad54cc562b533e8b5f0433cd92e9391b92fa136ba6',
     up: addMaterialCategorySiblingUniqueAndGraphLease,
+  },
+  {
+    version: 75,
+    name: 'original_library_files_and_preview_resources',
+    fingerprint: 'schema-v75-20261007-r1',
+    implementationHash: 'cf0d5848639d208d2cf0f343bca6a976a1aef4492da65b6d1c185f3543052020',
+    up: createLibraryFilesSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

@@ -204,6 +204,7 @@ assertSameSet(
     'file_commands.rs',
     'file_io.rs',
     'lib.rs',
+    'library_file_download.rs',
     'main.rs',
   ]),
 )
@@ -221,6 +222,7 @@ const expectedNativeCommands = new Set([
   'import_text_file',
   'local_service_status',
   'restart_local_service',
+  'open_library_file_download',
 ])
 assertSameSet('Rust 原生能力白名单', nativeCommandSet, expectedNativeCommands)
 const collisions = [...nativeCommandSet].filter((command) => serverCommands.has(command))
@@ -298,7 +300,7 @@ const nativeFrontendSet = new Set(
 assertSameSet(
   'callBackend 原生命令路由',
   nativeFrontendSet,
-  new Set(['export_text_file', 'import_text_file']),
+  new Set(['export_text_file', 'import_text_file', 'open_library_file_download']),
 )
 
 const retryableBlock = commandMetadataSource.match(/RETRYABLE_COMMAND_NAMES\s*=\s*\[([\s\S]*?)\]/)?.[1]

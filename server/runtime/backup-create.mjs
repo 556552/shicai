@@ -29,8 +29,11 @@ import { loadBackupTimers } from './backup-timers.mjs'
 import { loadBackupActionCounters } from './backup-action-counters.mjs'
 import { loadBackupLocalAutomationRecipes } from './backup-local-automation.mjs'
 import { assertBackupSourceBudget } from './backup-budget.mjs'
+import { MAX_BACKUP_ASSET_BYTES } from './config.mjs'
+import { loadBackupLibraryFileRows, populateBackupLibraryFiles, withLibraryFileBackupLease } from './library-file-backup.mjs'
 
-export async function createBackupData(conn, options = {}) {
+export const createBackupData = (conn, options = {}) => withLibraryFileBackupLease(conn, () => collectBackupSnapshot(conn, options))
+async function collectBackupSnapshot(conn, options) {
   await conn.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
   await conn.query('START TRANSACTION WITH CONSISTENT SNAPSHOT')
   let snapshotActive = true
@@ -61,6 +64,7 @@ async function collectBackupData(conn, options = {}) {
   const settings = await loadSettings(conn)
   // 数据库读取顺序是备份一致性契约的一部分，各领域 loader 必须按此顺序执行。
   const materialRows = await loadBackupMaterialRows(conn, assetMode)
+  const libraryFileRows = await loadBackupLibraryFileRows(conn)
   const historyRows = await loadBackupHistoryRows(conn)
   const backgroundRows = await loadBackupBackgroundRows(conn)
   const quoteMemoryRows = await loadBackupQuoteMemoryRows(conn)
@@ -82,6 +86,7 @@ async function collectBackupData(conn, options = {}) {
   // 媒体读取顺序保持背景、素材、历史、记忆不变，确保告警与 ZIP 清单稳定。
   const backgroundAssets = await createBackupBackgroundAssets(backgroundRows, assetWriter.backupAsset)
   const materials = await populateBackupMaterials(preparedMaterials, assetWriter.backupAsset)
+  const libraryFiles = await populateBackupLibraryFiles(libraryFileRows, { assetMode, zipFiles })
   const historyMemory = await createBackupHistoryQuoteMemory(historyRows, quoteMemoryRows, {
     assetMode,
     backupAsset: assetWriter.backupAsset,
@@ -98,10 +103,12 @@ async function collectBackupData(conn, options = {}) {
     itemIdToBackupId: materials.itemIdToBackupId,
     memoryCardIdToBackupId: historyMemory.cardIdToBackupId,
   })
+  const assetBytes = assetWriter.getAssetBytes() + (libraryFiles.assetBytes ?? 0)
+  if (assetBytes > MAX_BACKUP_ASSET_BYTES) throw new Error('备份原件与媒体超过二进制容量限制')
   return {
-    version: assetMode === 'path' ? 13 : 11,
+    version: assetMode === 'path' ? 14 : 12,
     exportedAt: new Date().toISOString(), includesMedia: assetMode !== 'omit',
-    assetBytes: assetWriter.getAssetBytes(), warnings, defaultGroupName: materials.defaultGroupName,
+    assetBytes, libraryFiles, warnings, defaultGroupName: materials.defaultGroupName,
     settings: backupSettings.settings, categories: materials.categories, groups: materials.groups,
     quoteGroups: historyMemory.quoteGroups, backgroundAssets, presets: backupSettings.presets,
     smartViews: backupSettings.smartViews, history: historyMemory.history,

@@ -1,5 +1,5 @@
 import { Code2, Minimize2, Minus, Network, Plus, Scan, StretchHorizontal } from 'lucide-react'
-import { Children, isValidElement, memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type AudioHTMLAttributes, type CSSProperties, type ImgHTMLAttributes, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type VideoHTMLAttributes } from 'react'
+import { Children, createElement, isValidElement, memo, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type AudioHTMLAttributes, type CSSProperties, type ImgHTMLAttributes, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type VideoHTMLAttributes } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
@@ -33,6 +33,10 @@ import { NativeTooltip } from './ui/NativeTooltip'
 type MarkdownDisplayProps = {
   source: string
   config?: DisplayMarkdownConfig | null
+  /** 文件包使用受控资源映射；原始 Markdown 和普通素材的默认 URL 行为保持不变。 */
+  resourceResolver?: (url: string, key: string) => string
+  headingAnchorPrefix?: string
+  headingTargetLine?: number
 }
 
 type MermaidState =
@@ -115,7 +119,7 @@ let mermaidRenderQueue = Promise.resolve()
 let initializedMermaidTheme: MermaidTheme | null = null
 const mermaidThemeVariableCache = new Map<MermaidTheme, ReturnType<typeof readMermaidThemeVariables>>()
 
-export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }: MarkdownDisplayProps) {
+export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config, resourceResolver, headingAnchorPrefix, headingTargetLine }: MarkdownDisplayProps) {
   const deferredSource = useDeferredValue(source)
   const markdownConfig = useMemo(() => normalizeMarkdownConfig(config), [config])
   const markdownSource = useMemo(
@@ -229,10 +233,10 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config }:
   }), [markdownConfig.highlightCode, markdownConfig.maxHighlightChars, markdownConfig.renderMermaid, markdownConfig.showCodeHeader, markdownConfig.showLineNumbers])
   return (
     <div className="display-markdown">
-      <MarkdownSegments components={components} config={markdownConfig} source={markdownSource} />
+      <MarkdownSegments components={components} config={markdownConfig} source={markdownSource} resourceResolver={resourceResolver} headingAnchorPrefix={headingAnchorPrefix} headingTargetLine={headingTargetLine} />
     </div>
   )
-}, (previous, next) => previous.source === next.source && sameMarkdownConfig(previous.config, next.config))
+}, (previous, next) => previous.source === next.source && sameMarkdownConfig(previous.config, next.config) && previous.resourceResolver === next.resourceResolver && previous.headingAnchorPrefix === next.headingAnchorPrefix && previous.headingTargetLine === next.headingTargetLine)
 
 /**
  * 超长正文的渐进渲染。
@@ -248,16 +252,36 @@ function MarkdownSegments({
   components,
   config,
   source,
+  resourceResolver,
+  headingAnchorPrefix,
+  headingTargetLine,
 }: {
   components: Components
   config: DisplayMarkdownConfig
   source: string
+  resourceResolver?: MarkdownDisplayProps['resourceResolver']
+  headingAnchorPrefix?: string
+  headingTargetLine?: number
 }) {
   const segments = useMemo(() => segmentMarkdownSource(source), [source])
+  const lineOffsets = useMemo(() => {
+    if (!headingAnchorPrefix) return segments.map(() => 0)
+    let offset = 0
+    return segments.map((segment) => {
+      const start = offset
+      for (const character of segment) if (character === '\n') offset += 1
+      return start
+    })
+  }, [segments, headingAnchorPrefix])
   const revision = useMemo(() => Symbol(`markdown-source:${source.length}`), [source])
   const [progress, setProgress] = useState(() => createMarkdownSegmentProgress(revision))
   // 只在 state 里保留轻量版本，不让上一份超长正文因渐进进度而滞留内存。
-  const currentProgress = markdownSegmentProgressForRevision(progress, revision)
+  let currentProgress = markdownSegmentProgressForRevision(progress, revision)
+  // 目录可直接跳到尚未渐进排版的标题；只推进显示进度，不截断或改写原文。
+  if (headingTargetLine && currentProgress.visibleCount < segments.length) {
+    const targetIndex = lineOffsets.findLastIndex((offset) => offset < headingTargetLine)
+    if (targetIndex >= currentProgress.visibleCount) currentProgress = { revision, visibleCount: targetIndex + 1 }
+  }
   if (currentProgress !== progress) setProgress(currentProgress)
   const visibleCount = currentProgress.visibleCount
   const pending = visibleCount < segments.length
@@ -274,12 +298,12 @@ function MarkdownSegments({
   }, [pending, revision, segments.length])
 
   if (segments.length === 1) {
-    return <MarkdownSegment components={components} config={config} source={source} />
+    return <MarkdownSegment components={components} config={config} source={source} resourceResolver={resourceResolver} headingAnchorPrefix={headingAnchorPrefix} />
   }
   return (
     <>
       {segments.slice(0, visibleCount).map((segment, index) => (
-        <MarkdownSegment components={components} config={config} key={index} source={segment} />
+        <MarkdownSegment components={components} config={config} key={index} source={segment} resourceResolver={resourceResolver} headingAnchorPrefix={headingAnchorPrefix} sourceLineOffset={lineOffsets[index]} />
       ))}
       {pending ? (
         <p className="display-markdown-pending" role="status" aria-live="polite">
@@ -418,12 +442,33 @@ const MarkdownSegment = memo(function MarkdownSegment({
   components,
   config,
   source,
+  resourceResolver,
+  headingAnchorPrefix,
+  sourceLineOffset = 0,
 }: {
   components: Components
   config: DisplayMarkdownConfig
   source: string
+  resourceResolver?: MarkdownDisplayProps['resourceResolver']
+  headingAnchorPrefix?: string
+  sourceLineOffset?: number
 }) {
-  const preparedSource = useMemo(() => prepareMarkdownDisplaySource(source), [source])
+  const anchoredComponents = useMemo(() => {
+    if (!headingAnchorPrefix) return components
+    const headings: Components = {}
+    for (const tag of ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const) {
+      headings[tag] = ({ node, children, ...props }) => {
+        if (!node?.position?.start.line) return createElement(tag, props, children)
+        const line = node.position.start.line + sourceLineOffset
+        return createElement(tag, { ...props, id: `${headingAnchorPrefix}-line-${line}`, 'data-source-line': line }, children)
+      }
+    }
+    return { ...components, ...headings }
+  }, [components, headingAnchorPrefix, sourceLineOffset])
+  const transformUrl = useCallback((url: string, key: string, node: { tagName?: string }) =>
+    safeMarkdownUrl(resourceResolver ? resourceResolver(url, key) : url, key, node), [resourceResolver])
+  // 文件目录锚点与原始行号一致；标准 Markdown 数学语法仍由 remark-math 处理。
+  const preparedSource = useMemo(() => headingAnchorPrefix ? source : prepareMarkdownDisplaySource(source), [source, headingAnchorPrefix])
   // 这是生产环境渲染耗时探针：Profiler 在标准生产构建中不回调，因此这里必须在 render/commit 两侧取样。
   const renderStartedAt = useRef(0)
   // eslint-disable-next-line react-hooks/refs, react-hooks/purity -- 仅写入遥测时间戳，不参与渲染结果或组件状态。
@@ -433,7 +478,7 @@ const MarkdownSegment = memo(function MarkdownSegment({
   })
   return (
     <ReactMarkdown
-      components={components}
+      components={anchoredComponents}
       remarkPlugins={[
         [remarkGfm, { singleTilde: false }],
         remarkBreaks,
@@ -445,7 +490,7 @@ const MarkdownSegment = memo(function MarkdownSegment({
         rehypeRaw,
         [rehypeSanitize, MARKDOWN_SANITIZE_SCHEMA],
       ]}
-      urlTransform={safeMarkdownUrl}
+      urlTransform={transformUrl}
     >
       {preparedSource}
     </ReactMarkdown>

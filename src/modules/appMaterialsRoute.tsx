@@ -1,4 +1,4 @@
-import { Suspense, type ComponentProps, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ComponentProps, type ReactNode } from 'react'
 import { NativeButton } from '../ui/native'
 import { MaterialLibraryWorkspace } from './appLazyComponents'
 import { MATERIAL_PAGE_SIZE } from './appStateHelpers'
@@ -9,6 +9,8 @@ import { MaterialComposerPanel } from './materialComposerPanel'
 import { MaterialLibraryDialog, MaterialToolsPanel } from './materialPanels'
 import { VirtualFixedList } from './VirtualFixedList'
 import { WorkspaceModuleLoading } from './workspaceIdentity'
+
+const LibraryFilesPanel = lazy(() => import('./libraryFilesPanel').then((module) => ({ default: module.LibraryFilesPanel })))
 
 export type AppMaterialListPagination = {
   currentCount: number
@@ -42,8 +44,6 @@ export type AppMaterialsRouteProps = {
 /** Materials workspace route; behavior stays in controllers while list composition stays local. */
 export function AppMaterialsRoute({ active, libraryDialog, overview }: AppMaterialsRouteProps) {
   if (!active) return null
-
-  const pagination = libraryDialog?.list.pagination
   return (
     <>
       <Suspense fallback={<WorkspaceModuleLoading module="materials" />}>
@@ -52,19 +52,39 @@ export function AppMaterialsRoute({ active, libraryDialog, overview }: AppMateri
 
       {libraryDialog ? (
         <MaterialLibraryDialog {...libraryDialog.dialog}>
-          <MaterialComposerPanel {...libraryDialog.composer} />
-          {libraryDialog.tools ? <MaterialToolsPanel {...libraryDialog.tools} /> : null}
+          <MaterialLibraryContents key={libraryDialog.composer.selectedGroupId} view={libraryDialog} groups={overview.groups} />
+        </MaterialLibraryDialog>
+      ) : null}
+    </>
+  )
+}
+
+/** 文件视图单独挂载，旧素材分页、随机候选和列表状态不接收文件记录。 */
+function MaterialLibraryContents({ view, groups }: { view: AppMaterialLibraryDialogView; groups: AppMaterialsRouteProps['overview']['groups'] }) {
+  const [filesOpen, setFilesOpen] = useState(false)
+  const pagination = view.list.pagination
+  const groupId = view.composer.selectedGroupId
+  return (
+    <>
+      <MaterialComposerPanel {...view.composer} filesOpen={filesOpen} onOpenFiles={() => setFilesOpen(true)} onOpenMaterials={() => setFilesOpen(false)} />
+      {filesOpen && groupId !== null ? (
+        <Suspense fallback={<div role="status">正在加载文件库…</div>}>
+          <LibraryFilesPanel groupId={groupId} groups={groups} disabled={view.composer.busy || !view.composer.statusOk} />
+        </Suspense>
+      ) : (
+        <>
+          {view.tools ? <MaterialToolsPanel {...view.tools} /> : null}
 
           {/* 中文注释：虚拟列表继续自持滚动窗口 state，避免高频滚动传回 App 编排层。 */}
           <VirtualFixedList
-            items={libraryDialog.list.items}
+            items={view.list.items}
             threshold={MATERIAL_VIRTUAL_THRESHOLD}
-            virtualizationEnabled={libraryDialog.list.virtualizationEnabled}
-            rowHeight={libraryDialog.list.rowHeight}
+            virtualizationEnabled={view.list.virtualizationEnabled}
+            rowHeight={view.list.rowHeight}
             overscan={IMPORT_REPORT_OVERSCAN}
             className="material-list"
-            emptyState={<MaterialListEmptyState {...libraryDialog.list.emptyState} />}
-            renderRow={libraryDialog.list.renderRow}
+            emptyState={<MaterialListEmptyState {...view.list.emptyState} />}
+            renderRow={view.list.renderRow}
             footer={pagination ? (
               <NativeButton className="load-more-button" onClick={pagination.onLoadMore} disabled={pagination.loading}>
                 {pagination.loading
@@ -73,8 +93,8 @@ export function AppMaterialsRoute({ active, libraryDialog, overview }: AppMateri
               </NativeButton>
             ) : null}
           />
-        </MaterialLibraryDialog>
-      ) : null}
+        </>
+      )}
     </>
   )
 }

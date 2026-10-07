@@ -18,6 +18,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case apply_config_template
     case approve_local_automation_plan
     case archive_group
+    case archive_library_file_resources
     case assign_groups_to_category
     case backfill_memory_plans
     case batch_delete_items
@@ -37,6 +38,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case clear_feedback_events
     case clear_group_items
     case clear_history
+    case clear_library_files
     case clear_product_analytics
     case clear_random_stats
     case commit_import_session
@@ -58,6 +60,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case delete_group
     case delete_history
     case delete_item
+    case delete_library_file
     case delete_local_automation_recipe
     case delete_material_category
     case delete_material_relation
@@ -83,6 +86,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case generate_random_selection
     case generate_reading_insights
     case get_import_item_asset
+    case get_library_file
     case get_material_detail
     case get_reading_workspace
     case get_web_push_config
@@ -98,6 +102,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case list_auto_tag_rules
     case list_background_assets
     case list_import_sessions
+    case list_library_files
     case list_managed_backups
     case list_material_relation_types
     case list_smart_views
@@ -119,6 +124,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_items_for_groups
     case load_learning_overview
     case load_learning_source
+    case load_library_file_capabilities
     case load_local_automation_state
     case load_material_graph
     case load_material_group_graph
@@ -150,7 +156,9 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case merge_tags
     case move_items
     case move_items_to_new_group
+    case move_library_file
     case move_material_category
+    case open_library_file_download
     case pause_import_session
     case pause_timer
     case pick_background_asset
@@ -173,6 +181,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case resolve_memory_card_snapshot
     case restart_local_service
     case restore_backup
+    case restore_library_file
     case restore_managed_backup
     case restore_material_version
     case restore_object_version
@@ -180,6 +189,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case resume_timer
     case retry_failed_import_items
     case retry_import_item
+    case retry_library_file_preview
     case retry_webhook_delivery
     case revoke_access_sessions
     case revoke_local_automation_device
@@ -239,6 +249,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case update_tag_meta
     case update_timer_record
     case upload_background_asset
+    case upload_library_file
     case upsert_import_items
     case verify_access
     case verify_managed_backup
@@ -257,12 +268,14 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .fetch_web_document,
         .find_material_relation_path,
         .generate_random_selection,
+        .get_library_file,
         .get_material_detail,
         .get_reading_workspace,
         .global_search,
         .graph_projection_status,
         .list_auto_tag_rules,
         .list_background_assets,
+        .list_library_files,
         .list_managed_backups,
         .list_material_relation_types,
         .list_smart_views,
@@ -283,6 +296,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_items_for_groups,
         .load_learning_overview,
         .load_learning_source,
+        .load_library_file_capabilities,
         .load_material_graph,
         .load_material_group_graph,
         .load_material_page,

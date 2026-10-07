@@ -305,6 +305,77 @@ public actor BackendClient {
         return data
     }
 
+    /// 原文件以 URLSession 文件流上传，不经图片转码或整文件 Data 缓存。
+    public func uploadLibraryFile(_ file: URL, groupID: Int, parentFileID: Int? = nil, role: String? = nil, relativePath: String? = nil) async throws -> JSONValue {
+        let revision = configurationRevision
+        let requestID = UUID().uuidString.lowercased()
+        let result = try await withAuthenticationRefresh { endpoint in
+            var components = URLComponents(url: endpoint.baseURL.appendingPathComponent("api/library-files/upload"), resolvingAgainstBaseURL: false)!
+            components.queryItems = [URLQueryItem(name: "groupId", value: String(groupID)), URLQueryItem(name: "name", value: file.lastPathComponent), URLQueryItem(name: "requestId", value: requestID)]
+            if let parentFileID { components.queryItems?.append(URLQueryItem(name: "parentFileId", value: String(parentFileID))) }
+            if let role { components.queryItems?.append(URLQueryItem(name: "role", value: role)) }
+            if let relativePath { components.queryItems?.append(URLQueryItem(name: "path", value: relativePath)) }
+            guard let url = components.url else { throw BackendClientError.invalidResponse }
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 600
+            request.setValue("application/octet-stream", forHTTPHeaderField: "content-type")
+            request.setValue(requestID, forHTTPHeaderField: "x-request-id")
+            if let token = endpoint.accessToken { request.setValue(token, forHTTPHeaderField: "x-access-token") }
+            let (data, response) = try await self.session.upload(for: request, fromFile: file, delegate: SameOriginRedirectDelegate(endpoint.baseURL))
+            guard let http = response as? HTTPURLResponse else { throw BackendClientError.invalidResponse }
+            let value = try? self.decoder.decode(JSONValue.self, from: data)
+            guard (200..<300).contains(http.statusCode) else {
+                throw BackendClientError.rejected(status: http.statusCode, message: value?["error"]?.stringValue ?? "文件上传失败", requestID: requestID)
+            }
+            return try self.decodeSuccessJSON(value)
+        }
+        guard configurationRevision == revision else { throw CancellationError() }
+        return result
+    }
+
+    /// 原件和预览使用独立预算、同源检查与逐块落盘；关闭查看器即可释放临时副本。
+    public func downloadLibraryFile(path: String, fileName: String, maximumBytes: Int) async throws -> TemporaryBackupArchive {
+        let revision = configurationRevision
+        try await resourceRequestGate.acquire()
+        do {
+            let archive = try await withAuthenticationRefresh { endpoint in
+                guard let url = URL(string: path, relativeTo: endpoint.baseURL)?.absoluteURL,
+                      sameOrigin(url, endpoint.baseURL), url.path.hasPrefix("/api/library-files/") else {
+                    throw BackendClientError.untrustedResourceURL
+                }
+                let file = try TemporaryBackupArchive(temporaryDirectory: self.backupTemporaryDirectory, fileName: fileName)
+                do {
+                    var request = URLRequest(url: url)
+                    request.timeoutInterval = 600
+                    request.cachePolicy = .reloadIgnoringLocalCacheData
+                    if let token = endpoint.accessToken { request.setValue(token, forHTTPHeaderField: "x-access-token") }
+                    let delegate = try BoundedBackupFileDelegate(endpoint.baseURL, archive: file, maximumBytes: max(1, maximumBytes))
+                    let task = self.session.dataTask(with: request)
+                    task.delegate = delegate
+                    let id = UUID()
+                    self.backupDownloadTasks[id] = task
+                    defer { self.backupDownloadTasks[id] = nil }
+                    let (errorData, response) = try await withTaskCancellationHandler {
+                        try await withCheckedThrowingContinuation { continuation in
+                            delegate.continuation = continuation
+                            task.resume()
+                        }
+                    } onCancel: { task.cancel() }
+                    guard let http = response as? HTTPURLResponse else { throw BackendClientError.invalidResponse }
+                    guard (200..<300).contains(http.statusCode) else {
+                        let value = try? self.decoder.decode(JSONValue.self, from: errorData)
+                        throw BackendClientError.rejected(status: http.statusCode, message: value?["error"]?.stringValue ?? "文件下载失败", requestID: http.value(forHTTPHeaderField: "x-request-id") ?? "")
+                    }
+                    return file
+                } catch { file.remove(); throw error }
+            }
+            guard configurationRevision == revision, !Task.isCancelled else { archive.remove(); throw CancellationError() }
+            await resourceRequestGate.release()
+            return archive
+        } catch { await resourceRequestGate.release(); throw error }
+    }
+
     public func restoreBackupArchive(_ data: Data) async throws -> JSONValue {
         try await withAuthenticationRefresh { endpoint in
             try await self.restoreBackupArchive(data, endpoint: endpoint)

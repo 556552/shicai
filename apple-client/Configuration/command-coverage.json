@@ -101,6 +101,15 @@
       ]
     },
     {
+      "command": "open_library_file_download",
+      "classification": "native-system",
+      "reason": "Tauri 通过系统浏览器流式下载签名文件地址；Apple 原生客户端由同源认证下载器逐块落盘，并用系统分享与文件导出呈现原件，不调用桌面壳命令。",
+      "evidence": [
+        { "file": "apple-client/Sources/ShicaiAppleUI/BackendClient.swift", "contains": "public func downloadLibraryFile(path: String, fileName: String, maximumBytes: Int)" },
+        { "file": "apple-client/Sources/ShicaiAppleUI/LibraryFilesSheet.swift", "contains": "store.client.downloadLibraryFile(path: path, fileName: name, maximumBytes: maximumBytes)" }
+      ]
+    },
+    {
       "command": "import_text_file",
       "classification": "native-system",
       "reason": "Tauri 文件选择命令由 SwiftUI 系统文件导入器替代，并保留安全作用域资源访问。",
@@ -913,6 +922,21 @@
         { "file": "server/lan-server.mjs", "contains": "/api/stage_import_item_asset_binary" },
         { "file": "apple-client/Sources/ShicaiAppleUI/BackendClient.swift", "contains": "api/stage_import_item_asset_binary" },
         { "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift", "contains": "client.stageImportAsset(" }
+      ]
+    },
+    {
+      "command": "upload_library_file",
+      "classification": "http-equivalent",
+      "reason": "原生文件选择器通过 URLSession.upload(fromFile:) 流式上传原件，HTTP入口调用同一文件命令，避免在 JSON 请求中编码整个文件。",
+      "evidence": [
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/BackendClient.swift",
+          "contains": "appendingPathComponent(\"api/library-files/upload\")"
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/LibraryFilesSheet.swift",
+          "contains": "store.client.uploadLibraryFile(url, groupID: groupID"
+        }
       ]
     }
   ]

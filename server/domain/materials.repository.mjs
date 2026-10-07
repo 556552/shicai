@@ -21,6 +21,7 @@ import {
 } from '../runtime/relation-helpers.mjs'
 import { cancelImportSessionsForUnavailableGroup } from '../runtime/import-group-lifecycle.mjs'
 import { withNamedLock } from '../utils/named-lock.mjs'
+import { copyLibraryFilesForGroup, moveLibraryFilesForGroups } from '../runtime/library-file-backup.mjs'
 
 // 中文注释：素材库名唯一键冲突转成用户可读提示（sqlite 驱动已把唯一冲突规范为 ER_DUP_ENTRY），与桌面端 MySQL 1062 口径一致。
 function duplicateGroupNameError(error) {
@@ -918,6 +919,7 @@ export function createMaterialsRepository(ctx) {
               [artifactValues.slice(offset, offset + 100)],
             )
           }
+          const copiedFileCount = await copyLibraryFilesForGroup(conn, id, targetGroupId)
           await syncMaterialGroupTags(conn, targetGroupId)
           const copiedGroup = await loadObjectVersionSnapshot(conn, 'material_group', targetGroupId)
           await writeDataVersion(conn, 'material_group', targetGroupId, 'copy_group', null, copiedGroup, null, actor, {
@@ -931,7 +933,7 @@ export function createMaterialsRepository(ctx) {
             actorLabel: actor,
             summary: `复制素材库：${groupRows[0].name} -> ${name}`,
             before: { groupId: id },
-            after: { groupId: targetGroupId, itemIds: copiedIds },
+            after: { groupId: targetGroupId, itemIds: copiedIds, fileCount: copiedFileCount },
           })
           await conn.commit()
           return {
@@ -1031,6 +1033,7 @@ export function createMaterialsRepository(ctx) {
              WHERE group_id IN (${placeholders}) AND deleted_at IS NULL`,
             [targetGroupId, ...sourceGroupIds],
           )
+          const movedFileCount = await moveLibraryFilesForGroups(conn, sourceGroupIds, targetGroupId)
           if (payload.archiveSources !== false) {
             await conn.query(
               `UPDATE material_groups SET archived = 1, archived_at = CURRENT_TIMESTAMP WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
@@ -1045,11 +1048,11 @@ export function createMaterialsRepository(ctx) {
             reversible: false,
             summary: `合并 ${sourceGroupIds.length} 个素材库到 ${targetGroupId}`,
             payload: { sourceGroupIds, targetGroupId, archiveSources: payload.archiveSources !== false },
-            after: { movedCount: Number(result.affectedRows ?? 0) },
+            after: { movedCount: Number(result.affectedRows ?? 0), movedFileCount },
           })
           await conn.commit()
           return {
-            message: `已合并 ${Number(result.affectedRows ?? 0)} 条素材`,
+            message: `已合并 ${Number(result.affectedRows ?? 0)} 条素材${movedFileCount ? `、${movedFileCount} 个文件` : ''}`,
             data: await appData(targetGroupId),
           }
         } catch (error) {

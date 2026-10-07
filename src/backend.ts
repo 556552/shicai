@@ -21,6 +21,7 @@ import {
   rotateOfflineQueueDatasetScope,
 } from './modules/offlineQueueScope'
 import { publishBackendInvalidation, type BackendInvalidationPayload } from './backendInvalidations'
+import type { LibraryFileCapabilities, LibraryFileDetail, LibraryFileList, LibraryFileListQuery } from './libraryFileTypes'
 
 type Payload = Record<string, unknown>
 const ACCESS_REJECTED_EVENT = 'random-token-studio:access-rejected'
@@ -124,7 +125,7 @@ const CLIENT_ID_KEY = 'random-token-studio-client-id'
 const RETRYABLE_REQUEST_TIMEOUT_MS = 45_000
 const MUTATION_REQUEST_TIMEOUT_MS = 3 * 60_000
 const LARGE_TRANSFER_TIMEOUT_MS = 10 * 60_000
-const NATIVE_TAURI_COMMANDS = new Set<BackendCommandName>(['export_text_file', 'import_text_file'])
+const NATIVE_TAURI_COMMANDS = new Set<BackendCommandName>(['export_text_file', 'import_text_file', 'open_library_file_download'])
 let accessToken = ''
 let desktopApiBase = ''
 let desktopApiBasePromise: Promise<string> | null = null
@@ -388,6 +389,66 @@ export function backendResourceUrl(path: unknown) {
   if (/^(data:|blob:|https?:|file:)/i.test(path)) return path
   const normalized = path.startsWith('/') ? path : `/${path}`
   return `${runtimeApiBase()}${normalized}`
+}
+
+export function libraryFileResourceUrl(path: string) {
+  return backendResourceUrl(path)
+}
+
+export function listLibraryFiles(query: LibraryFileListQuery, options?: BackendRequestOptions) {
+  return callBackend<LibraryFileList>('list_library_files', { ...query }, options)
+}
+
+export function getLibraryFile(id: number, options?: BackendRequestOptions) {
+  return callBackend<LibraryFileDetail>('get_library_file', { id }, options)
+}
+
+export function loadLibraryFileCapabilities(options?: BackendRequestOptions) {
+  return callBackend<LibraryFileCapabilities>('load_library_file_capabilities', {}, options)
+}
+
+export function deleteLibraryFile(id: number) {
+  return callBackend<{ message: string }>('delete_library_file', { id })
+}
+
+export function restoreLibraryFile(id: number) {
+  return callBackend<{ message: string }>('restore_library_file', { id })
+}
+
+export function moveLibraryFile(id: number, groupId: number) {
+  return callBackend<{ message: string }>('move_library_file', { id, groupId })
+}
+
+export function retryLibraryFilePreview(id: number) {
+  return callBackend<{ message: string }>('retry_library_file_preview', { id })
+}
+
+/** 文件传输按需加载，避免把上传进度和大文件下载逻辑带入业务首屏。 */
+export async function uploadLibraryFile(file: File, options: Parameters<typeof import('./libraryFileTransport').uploadLibraryFile>[1]) {
+  return (await import('./libraryFileTransport')).uploadLibraryFile(file, options)
+}
+
+export async function fetchLibraryFileResource(path: string, signal?: AbortSignal) {
+  return (await import('./libraryFileTransport')).fetchLibraryFileResource(path, signal)
+}
+
+export async function downloadLibraryFileResource(path: string, fileName: string) {
+  return (await import('./libraryFileTransport')).downloadLibraryFileResource(path, fileName)
+}
+
+export async function openLibraryFileDownload(url: string): Promise<void> {
+  return callBackend<void>('open_library_file_download', { url })
+}
+
+export async function libraryFileRequestContext(signal?: AbortSignal) {
+  const assertActive = captureDirectRequestGuard(signal)
+  const apiBase = await resolveApiBase()
+  assertActive()
+  return {
+    apiBase, assertActive, headers: authorizedHeaders(), requestId: requestId(),
+    timeoutMs: LARGE_TRANSFER_TIMEOUT_MS, rejectAccess: rejectDirectRequestAccess,
+    formatError: friendlyErrorMessage,
+  }
 }
 
 export function savedAccessToken() {

@@ -273,9 +273,52 @@ purge_recycle_bin() {
     exit 1
   fi
 
+  # 旧版本尚未迁移文件表时仍能正常备份，不能让升级前备份被新表查询阻断。
+  local library_purge_sql=""
+  local library_active_sql=""
+  local library_delete_sql=""
+  local library_tables
+  library_tables="$(mysql_batch <<'SQL'
+SELECT COUNT(*) FROM information_schema.tables
+WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('library_files', 'library_file_resources');
+SQL
+)"
+  if [[ "${library_tables}" == "2" ]]; then
+    library_purge_sql="$(cat <<'SQL'
+  SELECT f.file_path
+  FROM library_files f LEFT JOIN material_groups g ON g.id = f.group_id
+  WHERE (f.deleted_at IS NOT NULL AND f.deleted_at < @recycle_bin_cutoff)
+     OR (g.deleted_at IS NOT NULL AND g.deleted_at < @recycle_bin_cutoff)
+  UNION ALL
+  SELECT f.preview_path AS file_path
+  FROM library_files f LEFT JOIN material_groups g ON g.id = f.group_id
+  WHERE f.preview_path IS NOT NULL AND ((f.deleted_at IS NOT NULL AND f.deleted_at < @recycle_bin_cutoff)
+     OR (g.deleted_at IS NOT NULL AND g.deleted_at < @recycle_bin_cutoff))
+  UNION ALL
+  SELECT r.file_path
+  FROM library_file_resources r INNER JOIN library_files f ON f.id = r.file_id
+  LEFT JOIN material_groups g ON g.id = f.group_id
+  WHERE (f.deleted_at IS NOT NULL AND f.deleted_at < @recycle_bin_cutoff)
+     OR (g.deleted_at IS NOT NULL AND g.deleted_at < @recycle_bin_cutoff)
+  UNION ALL
+SQL
+)"
+    library_active_sql="$(cat <<'SQL'
+  SELECT file_path FROM library_files
+  UNION ALL
+  SELECT preview_path AS file_path FROM library_files WHERE preview_path IS NOT NULL
+  UNION ALL
+  SELECT file_path FROM library_file_resources
+  UNION ALL
+SQL
+)"
+    library_delete_sql="DELETE FROM library_files WHERE deleted_at IS NOT NULL AND deleted_at < @recycle_bin_cutoff;"
+  fi
+
   mysql_batch <<SQL | sort -u > "${PURGE_CANDIDATE_PATHS}"
 SET @recycle_bin_cutoff = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ${RECYCLE_BIN_RETENTION_DAYS} DAY);
 SELECT file_path FROM (
+${library_purge_sql}
   SELECT a.file_path
   FROM material_assets a
   INNER JOIN material_items i ON i.id = a.item_id
@@ -321,14 +364,16 @@ WHERE it.target_type = 'quote'
     OR (g.deleted_at IS NOT NULL AND g.deleted_at < @recycle_bin_cutoff));
 DELETE FROM generation_history WHERE deleted_at IS NOT NULL AND deleted_at < @recycle_bin_cutoff;
 DELETE FROM material_items WHERE deleted_at IS NOT NULL AND deleted_at < @recycle_bin_cutoff;
+${library_delete_sql}
 DELETE FROM material_groups WHERE deleted_at IS NOT NULL AND deleted_at < @recycle_bin_cutoff;
 DELETE FROM quote_items WHERE deleted_at IS NOT NULL AND deleted_at < @recycle_bin_cutoff;
 DELETE FROM quote_groups WHERE deleted_at IS NOT NULL AND deleted_at < @recycle_bin_cutoff;
 COMMIT;
 SQL
 
-  mysql_batch <<'SQL' | sort -u > "${ACTIVE_MEDIA_PATHS}"
+  mysql_batch <<SQL | sort -u > "${ACTIVE_MEDIA_PATHS}"
 SELECT file_path FROM (
+${library_active_sql}
   SELECT file_path FROM material_assets
   UNION ALL
   SELECT thumbnail_path AS file_path FROM material_assets WHERE thumbnail_path IS NOT NULL
@@ -357,7 +402,14 @@ SQL
     echo "跳过媒体文件清理：无法确定当前 app 容器镜像" >&2
     removed_files=0
   else
-    removed_files="$(bash "${SCRIPT_DIR}/cloud-safe-delete-media.sh" server-data "${PURGE_MEDIA_PATHS}" "${cleanup_image}")"
+    local material_paths="${WORK_DIR}/recycle-material-paths.txt"
+    local library_paths="${WORK_DIR}/recycle-library-file-paths.txt"
+    awk '/^uploads\/materials\//' "${PURGE_MEDIA_PATHS}" > "${material_paths}"
+    awk '/^uploads\/library-files\//' "${PURGE_MEDIA_PATHS}" > "${library_paths}"
+    removed_files="$(bash "${SCRIPT_DIR}/cloud-safe-delete-media.sh" server-data "${material_paths}" "${cleanup_image}")"
+    local removed_library_files
+    removed_library_files="$(bash "${SCRIPT_DIR}/cloud-safe-delete-library-files.sh" server-data "${library_paths}" "${cleanup_image}")"
+    removed_files=$((removed_files + removed_library_files))
   fi
   echo "回收站已清理：超过 ${RECYCLE_BIN_RETENTION_DAYS} 天；媒体文件 ${removed_files} 个"
 }
