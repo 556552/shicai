@@ -349,6 +349,8 @@ function MarkdownImage({ alt, ...props }: ImgHTMLAttributes<HTMLImageElement>) {
   // 作者没写 alt 时给空串而不是漏掉这个属性：漏掉时读屏会把整串文件名念出来。
   const description = alt ?? ''
 
+  // 受控文件资源尚未上传或地址被拒绝时，不用空 src 请求整个页面；补充资源后自动恢复。
+  if (!props.src) return <MarkdownMediaFallback label="图片地址不可用" />
   if (failedRequest && failedRequest.src === props.src && failedRequest.retryKey === retryKey) {
     return <MarkdownMediaFallback label="图片加载失败" onRetry={() => setRetryKey((key) => key + 1)} />
   }
@@ -401,11 +403,11 @@ function MarkdownVideo(props: VideoHTMLAttributes<HTMLVideoElement>) {
   return <video {...props} key={retryKey} controls preload="metadata" playsInline onError={(event) => { props.onError?.(event); setFailedRequest({ src: props.src, retryKey }) }} />
 }
 
-function MarkdownMediaFallback({ label, onRetry }: { label: string; onRetry: () => void }) {
+function MarkdownMediaFallback({ label, onRetry }: { label: string; onRetry?: () => void }) {
   return (
     <span className="display-markdown-media-error" role="status">
       <span>{label}</span>
-      <NativeButton className="native-action-button compact" type="button" onClick={onRetry}>重试</NativeButton>
+      {onRetry ? <NativeButton className="native-action-button compact" type="button" onClick={onRetry}>重试</NativeButton> : null}
     </span>
   )
 }

@@ -319,9 +319,22 @@ export function normalizeMathDelimiters(text: string) {
     }
     // 已在 $$ 块内的行交给 remark-math，不再二次加壳，避免把 \frac 再包成 $...$。
     if (displayMath) return line
-    const withUnicode = recoverUnicodeMathLine(line)
-    return promoteStandaloneDisplayMath(wrapBareMath(normalizeInlineMathDelimiters(withUnicode)))
+    return normalizeMarkdownLineMath(line)
   }).join('\n')
+}
+
+/** 公式修复只处理可见文字；图片/链接地址、HTML 属性与代码保持原文，避免破坏百分号编码。 */
+function normalizeMarkdownLineMath(line: string) {
+  if (/^[ \t]{0,3}\[[^\]]+\]:[ \t]*/.test(line)) return line
+  const protectedParts = /`+[^`]*`+|\]\((?:\\.|[^\\()]|\((?:\\.|[^\\()])*\))*\)|\[[^\]]+\]:[ \t]*[^\r\n]*|<\/?[A-Za-z][^>]*>|https?:\/\/[^\s<>]+/g
+  const normalizeText = (text: string) => wrapBareMath(normalizeInlineMathDelimiters(recoverUnicodeMathLine(text)))
+  let result = ''
+  let offset = 0
+  for (const match of line.matchAll(protectedParts)) {
+    result += normalizeText(line.slice(offset, match.index)) + match[0]
+    offset = match.index + match[0].length
+  }
+  return promoteStandaloneDisplayMath(result + normalizeText(line.slice(offset)))
 }
 
 const DISPLAY_MATH_ENV_PATTERN = /\\begin\{(align\*?|aligned|cases|gather\*?|multline\*?|pmatrix|bmatrix|vmatrix|Vmatrix|matrix|smallmatrix|array)\}/

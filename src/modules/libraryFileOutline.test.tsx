@@ -1,12 +1,30 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { MarkdownDisplay } from '../MarkdownDisplay'
 import type { LibraryFileResource } from '../libraryFileTypes'
 import { createLibraryResourceResolver, libraryFileContentIdentity, libraryMarkdownOutline, libraryMarkdownSourceLines, libraryReadingOutline, libraryOutlineNodes, libraryResourceTree } from './libraryFileOutline'
 
 const resource = (path: string, id = 1): LibraryFileResource => ({ id, fileId: 1, role: 'resource', relativePath: path, fileName: path.split('/').at(-1)!, mimeType: 'image/png', fileSize: 10, url: `/resource/${id}` })
 describe('完整文件目录与关联资源', () => {
+  it('图片编码路径经过完整 Markdown 展示链仍映射到已保存资源', () => {
+    const resolve = createLibraryResourceResolver([resource('assets/中文 #?%/图.png')], 'readme.md', (url) => url)
+    const requested: string[] = []
+    const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+      source: '![中文图片](assets/中文%20%23%3F%25/图.png)',
+      resourceResolver: (url) => { requested.push(url); return resolve(url) },
+    }))
+    expect(html, JSON.stringify(requested)).toContain('src="/resource/1"')
+  })
+  it('尚未保存的图片显示占位，不生成空 src 或重新请求当前页面', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const html = renderToStaticMarkup(createElement(MarkdownDisplay, { source: '![未上传图片](missing.png)', resourceResolver: () => '' }))
+      expect(html).not.toContain('<img')
+      expect(html).toContain('图片地址不可用')
+      expect(error).not.toHaveBeenCalled()
+    } finally { error.mockRestore() }
+  })
   it('保留全文 H1 到 H6、重复标题和 Setext，并跳过代码围栏', () => {
     const source = '# 标题\n## 子标题\n### 子标题\n#### 四级\n##### 五级\n###### 六级\n```md\n# 代码示例\n```\n下一章\n===\n'
     const entries = libraryMarkdownOutline(source)

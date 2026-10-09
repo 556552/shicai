@@ -93,6 +93,9 @@ export function useDialogA11y({
 
       if (event.key === 'Escape' && !event.isComposing) {
         if (root.dataset.dialogBusy === 'true') return
+        // 搜索控件先处理 Escape 清空内容；空搜索再按 Escape 才关闭弹层。
+        if (event.target instanceof HTMLInputElement && root.contains(event.target)
+          && event.target.type === 'search' && event.target.value.length) return
         event.preventDefault()
         event.stopPropagation()
         handleEscape(root)

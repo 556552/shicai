@@ -95,3 +95,5 @@ npx tsc --noEmit -p tsconfig.app.json
 `library-file-http.test.mjs` 仅在显式设置 `MYSQL_TEST_PORT` 时启动专属 MySQL 服务测试环境（同样支持 `MYSQL_TEST_PASSWORD`），默认跳过。它验证真实 HTTP 鉴权、Origin、流式上传、并发请求幂等、MD 原始字节与目录、资源票据、Range/HEAD、中文 ZIP 与空目录、HTML 沙箱、Office 失败与 DOCX 阅读回退，以及回收恢复后原有素材生成保持一致。
 
 本轮修复对照与验收边界见 [2026-10-07 修复说明](library-file-repair-20261007.md)。
+
+完整前端点击检查、真实 MySQL 验收与后续阅读器修复见 [2026-10-10 点击验收记录](library-file-click-test-20261010.md)。

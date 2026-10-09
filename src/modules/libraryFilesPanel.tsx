@@ -94,14 +94,16 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
     return () => window.clearTimeout(timer)
   }, [processing, page, uploading, refresh])
 
-  async function transfer(entries: UploadEntry[], bundleMode = false, directories: string[] = []) {
-    if (uploadRequest.current || uploading || disabled || !entries.length) return
+  async function transfer(entries: UploadEntry[], bundleMode = false, directories: string[] = []): Promise<string | undefined> {
+    if (uploadRequest.current || uploading) return '正在上传文件，请完成或取消当前上传后再试'
+    if (disabled) return '当前素材库暂时不可写，请稍后重试'
+    if (!entries.length) return
     directories = directories.length ? directories : entries[0]?.directories ?? []
     const uploadGroup = groupId
     const maxBytes = capabilities.maxFileBytes
-    if (maxBytes && entries.some((entry) => entry.file.size > maxBytes)) { notify(`单文件超过当前保存上限 ${formatFileSize(maxBytes)}`); return }
-    if (bundleMode && capabilities.maxResources && entries.length > capabilities.maxResources + 1) { notify('文件包资源数量超过当前配置上限'); return }
-    if (capabilities.maxDirectories && directories.length > capabilities.maxDirectories) { notify('目录数量超过当前保存上限'); return }
+    if (maxBytes && entries.some((entry) => entry.file.size > maxBytes)) { const message = `单文件超过当前保存上限 ${formatFileSize(maxBytes)}`; notify(message); return message }
+    if (bundleMode && capabilities.maxResources && entries.length > capabilities.maxResources + 1) { const message = '文件包资源数量超过当前配置上限'; notify(message); return message }
+    if (capabilities.maxDirectories && directories.length > capabilities.maxDirectories) { const message = '目录数量超过当前保存上限'; notify(message); return message }
     const controller = new AbortController()
     uploadRequest.current = controller
     setUploading(true)
@@ -110,6 +112,7 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
     if (bundleMode) setBundleRetry(null)
     let parentFileId: number | undefined
     let saved = 0
+    let failureMessage = ''
     for (const [index, entry] of entries.entries()) {
       if (controller.signal.aborted) break
       const update = (patch: Partial<UploadEntry>) => { if (mounted.current) setUploads((current) => current.map((item) => item.id === entry.id ? { ...item, ...patch } : item)) }
@@ -130,7 +133,7 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
         if (index === 0 && directories.length) await updateLibraryFileDirectories(assignedParent ?? result.file.id, directories)
         update({ status: 'done', progress: 100 })
         saved += 1
-      } catch (reason) { update({ status: 'failed', error: controller.signal.aborted ? '上传已取消，可重试' : messageOf(reason) }) }
+      } catch (reason) { const error = controller.signal.aborted ? '上传已取消，可重试' : messageOf(reason); failureMessage ||= error; update({ status: 'failed', error }) }
     }
     if (!mounted.current) return
     if (bundleMode && !parentFileId) setBundleRetry({ entries: entries.map((entry) => ({ ...entry, progress: 0, status: 'waiting' as const })), directories })
@@ -139,7 +142,11 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
     setUploading(false)
     uploadRequest.current = null
     if (currentGroup.current === uploadGroup) await refresh()
-    notice.current?.(`已保存 ${saved} 个文件${controller.signal.aborted ? '，其余可继续上传' : ''}`)
+    // 直接上传只返回失败结果；查看器附件入口可据此在当前对话框显示错误，队列继续保留重试信息。
+    const failed = entries.length - saved
+    const message = failed ? `已保存 ${saved} 个文件，${failed} 个未完成：${failureMessage || '上传已取消'}。未完成文件已保留在上传记录，可重试。` : `已保存 ${saved} 个文件`
+    notice.current?.(message)
+    return failed ? message : undefined
   }
 
   const entriesFor = (files: File[], parentFileId?: number, role?: 'resource' | 'snapshot'): UploadEntry[] => files.map((file) => ({ id: crypto.randomUUID(), file, relativePath: filePath(file), parentFileId, role, progress: 0, status: 'waiting' }))
@@ -207,7 +214,7 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
       </div>
       {loading ? <p role="status">正在读取文件…</p> : null}
       {page.hasMore ? <NativeButton disabled={loading} onClick={() => { void reload(true, page.items.length) }}>继续加载文件</NativeButton> : null}
-      {viewerId !== null ? <Suspense fallback={<p role="status">正在打开文件查看器…</p>}><LibraryFileViewer key={viewerId} fileId={viewerId} onClose={() => setViewerId(null)} onNotice={onNotice} onChanged={() => { void refresh() }} onExtract={onExtract} maxExtractBytes={maxExtractBytes} capabilities={capabilities} maxTextBytes={capabilities.maxTextBytes} textEncoding={capabilities.textEncoding} onAttach={async (files, parentFileId, role, directories) => { if (files.length) await transfer(entriesFor(files, parentFileId, role), false, directories); else if (directories?.length) await updateLibraryFileDirectories(parentFileId, directories) }} /></Suspense> : null}
+      {viewerId !== null ? <Suspense fallback={<p role="status">正在打开文件查看器…</p>}><LibraryFileViewer key={viewerId} fileId={viewerId} onClose={() => setViewerId(null)} onNotice={onNotice} onChanged={() => { void refresh() }} onExtract={onExtract} maxExtractBytes={maxExtractBytes} capabilities={capabilities} maxTextBytes={capabilities.maxTextBytes} textEncoding={capabilities.textEncoding} onAttach={async (files, parentFileId, role, directories) => { if (files.length) { const failure = await transfer(entriesFor(files, parentFileId, role), false, directories); if (failure) throw new Error(failure) } else if (directories?.length) await updateLibraryFileDirectories(parentFileId, directories) }} /></Suspense> : null}
     </section>
   )
 }

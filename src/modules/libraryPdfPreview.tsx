@@ -133,7 +133,8 @@ export function LibraryPdfPreview({ url, targetPage, onOutline, onPageChange }: 
 
   function goTo(next: number) {
     const normalized = Math.max(1, Math.min(document?.numPages ?? 1, Math.floor(next) || 1))
-    setPageState({ page: normalized, draft: String(normalized), target: targetPage }); callbacks.current.page?.(normalized)
+    // 受控翻页记录父级即将同步的目标，避免旧 target 与后续书签碰撞；无回调仍可内部翻页。
+    setPageState({ page: normalized, draft: String(normalized), target: callbacks.current.page ? normalized : targetPage }); callbacks.current.page?.(normalized)
     viewportRef.current?.scrollTo({ top: 0, left: 0 })
   }
   return (

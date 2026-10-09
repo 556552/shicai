@@ -119,6 +119,21 @@ describe('normalize math delimiters for imported notes', () => {
     expect(normalizeMathDelimiters('对照 file_1 与 item_2，以及 build_value')).toBe('对照 file_1 与 item_2，以及 build_value')
   })
 
+  it('preserves Markdown destinations and HTML attributes while repairing adjacent math', () => {
+    const destinations = [
+      '![中文图片](assets/中文%20%23%3F%25/图.png)',
+      '[文件](assets/x²/file_a^2(副本).png "标题")',
+      '[资源]: assets/中文%20%23%3F%25/图.png',
+      '<img src="assets/x²/file_a^2.png">',
+      'https://example.test/x².png?q=20%23%3F%25',
+      '`assets/x².png`',
+    ]
+    for (const destination of destinations) {
+      expect(normalizeMathDelimiters(destination)).toBe(destination)
+      expect(normalizeMathDelimiters(`公式 \\(x^2\\) ${destination}`)).toBe(`公式 $x^2$ ${destination}`)
+    }
+  })
+
   it('wraps Chinese-labeled equations as a single formula', () => {
     expect(normalizeMathDelimiters('2021年=\\frac{15625}{1.25^2}=10000')).toBe(
       '$$\n2021年=\\frac{15625}{1.25^2}=10000\n$$',

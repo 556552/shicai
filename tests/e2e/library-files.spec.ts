@@ -1,4 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import type { LibraryFile, LibraryFileDetail, LibraryFileResource } from '../../src/libraryFileTypes'
 
 const DATE = '2026-10-07 10:00:00'
@@ -56,6 +58,40 @@ async function mockLibrary(context: BrowserContext) {
   function detailFor(file: LibraryFile): LibraryFileDetail {
     return details.get(file.id) ?? { file, resources: resources.filter((resource) => resource.fileId === file.id), outline: [], metadata: file.id === 4 ? { documentOutline: WORD_OUTLINE } : undefined, originalUrl: `/api/library-files/${file.id}/original?ticket=fixture`, content: file.id === 1 ? MARKDOWN : null, preview: { kind: file.previewKind, status: file.previewStatus, url: `/api/library-files/${file.id}/original?ticket=fixture`, resourcePath: file.relativePath } }
   }
+  function saveUpload(url: URL, contentType: string, bytes: Buffer) {
+    const name = url.searchParams.get('name')!
+    const parent = url.searchParams.get('parentFileId')
+    const role = url.searchParams.get('role')
+    uploads.push({ name, parent, role, bytes })
+    if (parent) {
+      const file = files.find((entry) => entry.id === Number(parent))!
+      const resource: LibraryFileResource = { id: 90 + uploads.length, fileId: file.id, role: role === 'snapshot' ? 'snapshot' : 'resource', relativePath: url.searchParams.get('path') || name, fileName: name, mimeType: contentType || 'application/octet-stream', fileSize: bytes.length, url: `/api/library-files/${file.id}/resources/${90 + uploads.length}?ticket=fixture` }
+      resources.push(resource)
+      if (role === 'snapshot') { file.previewKind = name.endsWith('.pdf') ? 'pdf' : 'html'; file.previewStatus = 'ready'; file.revision += 1; details.set(file.id, { ...detailFor(file), resources: resources.filter((entry) => entry.fileId === file.id), preview: { kind: file.previewKind, status: 'ready', url: resource.url, resourcePath: resource.relativePath } }) }
+      return { file, resource, message: '资源已保存' }
+    }
+    const file = rootFile(files.length + 1, name, contentType, name.endsWith('.md') ? 'markdown' : 'download')
+    file.fileSize = bytes.length; files.push(file)
+    return { file, message: '原文件已保存' }
+  }
+  // 中文注释：WebKit 不向拦截器暴露 File 流正文，改由真实本地接收器读取字节，避免伪造上传数据。
+  const uploadServer = createServer((request, response) => {
+    response.setHeader('access-control-allow-origin', String(request.headers.origin || '*'))
+    response.setHeader('access-control-allow-credentials', 'true')
+    response.setHeader('access-control-allow-methods', 'POST, OPTIONS')
+    response.setHeader('access-control-allow-headers', String(request.headers['access-control-request-headers'] || 'content-type'))
+    if (request.method === 'OPTIONS') { response.end(); return }
+    const chunks: Buffer[] = []
+    request.on('data', (chunk: Buffer) => chunks.push(chunk))
+    request.on('end', () => {
+      const body = saveUpload(new URL(request.url!, 'http://127.0.0.1'), String(request.headers['content-type'] || 'application/octet-stream'), Buffer.concat(chunks))
+      response.setHeader('content-type', 'application/json')
+      response.end(JSON.stringify(body))
+    })
+  })
+  await new Promise<void>((resolve) => uploadServer.listen(0, '127.0.0.1', resolve))
+  const uploadPort = (uploadServer.address() as AddressInfo).port
+  context.on('close', () => uploadServer.close())
   await context.route('**/api/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -63,20 +99,10 @@ async function mockLibrary(context: BrowserContext) {
     const payload = request.method() === 'POST' && !url.pathname.includes('/upload') ? request.postDataJSON() as Record<string, unknown> : {}
     if (url.pathname.includes('/library-files/')) {
       if (command === 'upload') {
-        const name = url.searchParams.get('name')!
-        const parent = url.searchParams.get('parentFileId')
-        const role = url.searchParams.get('role')
-        uploads.push({ name, parent, role, bytes: request.postDataBuffer()! })
-        if (parent) {
-          const file = files.find((entry) => entry.id === Number(parent))!
-          const resource: LibraryFileResource = { id: 90 + uploads.length, fileId: file.id, role: role === 'snapshot' ? 'snapshot' : 'resource', relativePath: url.searchParams.get('path') || name, fileName: name, mimeType: request.headers()['content-type'] || 'application/octet-stream', fileSize: request.postDataBuffer()!.length, url: `/api/library-files/${file.id}/resources/${90 + uploads.length}?ticket=fixture` }
-          resources.push(resource)
-          if (role === 'snapshot') { file.previewKind = name.endsWith('.pdf') ? 'pdf' : 'html'; file.previewStatus = 'ready'; file.revision += 1; details.set(file.id, { ...detailFor(file), resources: resources.filter((entry) => entry.fileId === file.id), preview: { kind: file.previewKind, status: 'ready', url: resource.url, resourcePath: resource.relativePath } }) }
-          await route.fulfill({ json: { file, resource, message: '资源已保存' } }); return
-        }
-        const file = rootFile(files.length + 1, name, request.headers()['content-type'], name.endsWith('.md') ? 'markdown' : 'download')
-        file.fileSize = request.postDataBuffer()!.length; files.push(file)
-        await route.fulfill({ json: { file, message: '原文件已保存' } }); return
+        const bytes = request.postDataBuffer()
+        if (bytes) await route.fulfill({ json: saveUpload(url, request.headers()['content-type'] || 'application/octet-stream', bytes) })
+        else await route.continue({ url: `http://127.0.0.1:${uploadPort}${url.pathname}${url.search}` })
+        return
       }
       if (url.pathname.includes('/resources/11')) { await route.fulfill({ body: PNG, contentType: 'image/png' }); return }
       if (url.pathname.includes('/3/original') || url.pathname.includes('/4/original')) { stats.pdfReads += 1; expect(url.searchParams.has('ticket')).toBe(false); const pdf = pdfFixture(url.pathname.includes('/3/original')); await route.fulfill({ body: pdf, contentType: 'application/pdf', headers: { 'accept-ranges': 'bytes', 'content-length': String(pdf.length) } }); return }
@@ -128,7 +154,22 @@ async function openFiles(page: Page) {
   await expect(page.getByRole('region', { name: '文件保存中转' })).toBeVisible()
 }
 
-test('原件上传保留字节，完整 Markdown 目录/资源可查看，原素材入口继续工作', async ({ context, page }) => {
+const browserDiagnostics = new WeakMap<Page, { pageErrors: string[]; console: Array<{ type: string; text: string }> }>()
+
+test.beforeEach(async ({ page }) => {
+  const diagnostics = { pageErrors: [] as string[], console: [] as Array<{ type: string; text: string }> }
+  browserDiagnostics.set(page, diagnostics)
+  page.on('pageerror', (error) => diagnostics.pageErrors.push(error.message))
+  page.on('console', (message) => { if (['warning', 'error'].includes(message.type())) diagnostics.console.push({ type: message.type(), text: message.text() }) })
+})
+
+test.afterEach(async ({ page }, testInfo) => {
+  const diagnostics = browserDiagnostics.get(page)!
+  await testInfo.attach('browser-diagnostics', { body: JSON.stringify(diagnostics, null, 2), contentType: 'application/json' })
+  expect(diagnostics.pageErrors, '文件点击过程中不应出现未捕获异常').toEqual([])
+})
+
+test('原件上传保留字节，完整 Markdown 目录/资源可查看，原素材入口继续工作', async ({ context, page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   const state = await mockLibrary(context)
   await openFiles(page)
@@ -145,7 +186,7 @@ test('原件上传保留字节，完整 Markdown 目录/资源可查看，原素
   await expect(viewer.locator('.library-file-sidebar [role="treeitem"]')).toHaveCount(1)
   await viewer.getByRole('button', { name: '全部展开' }).click()
   await expect(viewer.locator('.library-file-sidebar [role="treeitem"]')).toHaveCount(6)
-  await viewer.screenshot({ path: 'test-results/library-files-desktop.png' })
+  await viewer.screenshot({ path: testInfo.outputPath('library-files-desktop.png') })
   await viewer.getByRole('button', { name: '关闭文件查看器' }).click()
   const original = Buffer.from([0, 255, 9, 13, 10, 22])
   await page.locator('.library-file-drop-zone input[type="file"]').first().setInputFiles({ name: 'binary.dat', mimeType: 'application/octet-stream', buffer: original })
@@ -155,7 +196,7 @@ test('原件上传保留字节，完整 Markdown 目录/资源可查看，原素
   await expect(page.locator('.material-display-button').filter({ hasText: '原有随机素材功能保留' })).toBeVisible()
 })
 
-test('PDF 全层级书签与文字层翻页正确，长期续期保持当前页', async ({ context, page }) => {
+test('PDF 全层级书签与文字层翻页正确，长期续期保持当前页', async ({ context, page }, testInfo) => {
   await page.clock.install()
   const state = await mockLibrary(context)
   await openFiles(page)
@@ -173,7 +214,38 @@ test('PDF 全层级书签与文字层翻页正确，长期续期保持当前页'
   await expect(viewer.getByLabel('PDF 页码')).toHaveValue('2')
   await expect(viewer.locator('.library-pdf-text-layer')).toContainText('Selectable second page')
   expect(state.stats.pdfReads).toBe(reads)
-  await viewer.screenshot({ path: 'test-results/library-files-pdf.png' })
+  await viewer.screenshot({ path: testInfo.outputPath('library-files-pdf.png') })
+})
+
+test('PDF 手动前进返回后书签仍正确定位，直接页码与边界同步显示', async ({ context, page }) => {
+  await mockLibrary(context)
+  await openFiles(page)
+  await page.locator('.library-file-open').filter({ hasText: '目录文档.pdf' }).click()
+  const viewer = page.getByRole('dialog', { name: '查看文件：目录文档.pdf' })
+  const input = viewer.getByLabel('PDF 页码')
+  async function expectPage(number: number) {
+    await expect(input).toHaveValue(String(number))
+    await expect(viewer.locator('.library-pdf-text-layer')).toContainText(number === 1 ? 'Selectable first page' : 'Selectable second page')
+    await expect(viewer.locator('.library-pdf-text-layer')).not.toContainText(number === 1 ? 'Selectable second page' : 'Selectable first page')
+  }
+  await expect(viewer.locator('.library-pdf-text-layer')).toContainText('Selectable first page', { timeout: 15_000 })
+  await expect(viewer.getByRole('button', { name: '上一页', exact: true })).toBeDisabled()
+  await viewer.getByRole('button', { name: '下一页', exact: true }).click()
+  await expectPage(2)
+  await expect(viewer.getByRole('button', { name: '下一页', exact: true })).toBeDisabled()
+  await viewer.getByRole('button', { name: '上一页', exact: true }).click()
+  await expectPage(1)
+  // 历史内部 target 不能掩盖这次外部书签的第二页目标。
+  await viewer.getByRole('treeitem', { name: /Nested chapter/ }).click()
+  await expectPage(2)
+  await input.fill('1'); await input.press('Enter'); await expectPage(1)
+  await input.fill('999'); await input.press('Enter'); await expectPage(2)
+  await input.fill('-2'); await input.blur(); await expectPage(1)
+  await input.fill('2'); await input.press('Enter'); await expectPage(2)
+  await input.fill(''); await input.press('Enter'); await expectPage(1)
+  await viewer.getByRole('treeitem', { name: /Nested chapter/ }).click()
+  await expectPage(2)
+  await expect(viewer.locator('canvas')).toHaveCount(1)
 })
 
 test('未知原件可关联 HTML 完整快照，脚本隔离，支持回收恢复与移动', async ({ context, page }) => {
@@ -203,7 +275,7 @@ test('未知原件可关联 HTML 完整快照，脚本隔离，支持回收恢�
   expect(state.files.find((file) => file.id === 2)?.groupId).toBe(2)
 })
 
-test('窄屏文件查看器保留目录和资源且没有横向溢出', async ({ context, page }) => {
+test('窄屏文件查看器保留目录和资源且没有横向溢出', async ({ context, page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockLibrary(context)
   await openFiles(page)
@@ -215,7 +287,7 @@ test('窄屏文件查看器保留目录和资源且没有横向溢出', async ({
   const layout = await viewer.locator('.library-file-viewer').evaluate((element) => ({ width: element.getBoundingClientRect().width, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth }))
   expect(layout.width).toBeLessThanOrEqual(390)
   expect(layout.scrollWidth - layout.clientWidth).toBeLessThanOrEqual(1)
-  await viewer.screenshot({ path: 'test-results/library-files-mobile.png' })
+  await viewer.screenshot({ path: testInfo.outputPath('library-files-mobile.png') })
 })
 
 test('Word 九级完整源目录从无书签 PDF 导航到阅读副本，保持真实行号', async ({ context, page }) => {
