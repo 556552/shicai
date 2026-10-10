@@ -279,6 +279,29 @@ test('heartbeat throttles device-only writes and respects administrator readonly
   } finally { await h.conn.end() }
 })
 
+test('authenticated heartbeat refreshes installed version without clipboard revision or legacy downgrade', async () => {
+  let readOnly = false
+  const h = await harness({}, { accessReadOnly: () => readOnly })
+  try {
+    assert.deepEqual(validateCommandPayload('clipboard_collector_status', h.base), h.base)
+    assert.throws(() => validateCommandPayload('clipboard_collector_status', { ...h.base, agentVersion: 'x'.repeat(81) }), /助手版本/)
+    assert.throws(() => validateCommandPayload('clipboard_collector_status', { ...h.base, agentVersion: '' }), /助手版本/)
+    const upgraded = await h.call('clipboard_collector_status', { ...h.base, agentVersion: '2.0' }, h.auth.accessToken)
+    assert.equal(upgraded.device.agentVersion, '2.0')
+    assert.equal(upgraded.revision, 0)
+    assert.equal((await h.call('list_clipboard_collector_devices')).devices[0].agentVersion, '2.0')
+    const stable = upgraded.device.lastSeenAt
+    assert.equal((await h.call('clipboard_collector_status', { ...h.base, agentVersion: '2.0' }, h.auth.accessToken)).device.lastSeenAt, stable)
+    await h.conn.execute('UPDATE clipboard_collector_devices SET last_seen_at_ms = ? WHERE id = ?', [Date.now() - 120000, h.base.deviceId])
+    assert.equal((await h.call('clipboard_collector_status', h.base, h.auth.accessToken)).device.agentVersion, '2.0')
+    readOnly = true
+    assert.equal((await h.call('clipboard_collector_status', { ...h.base, agentVersion: '3.0' }, h.auth.accessToken)).device.agentVersion, '2.0')
+    await assert.rejects(h.call('clipboard_collector_status', { ...h.base, agentVersion: '4.0' }, 'invalid-token'), { code: 'CLIPBOARD_COLLECTOR_UNAUTHORIZED' })
+    assert.equal((await h.call('list_clipboard_collector_devices')).devices[0].agentVersion, '2.0')
+    assert.equal((await h.call('load_clipboard_state')).revision, 0)
+  } finally { await h.conn.end() }
+})
+
 test('ledger retention always exceeds upload lifetime, including unset or invalid environment defaults', async () => {
   const run = promisify(execFile)
   for (const receiptDays of ['', 'invalid', '90']) {

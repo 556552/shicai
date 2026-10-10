@@ -34,12 +34,15 @@ NSPasteboard 仅提供当下内容。本助手逐次检测 changeCount，默认 
 
 队列满不会静默删掉待上传记录。原始读取前无法预知 NSPasteboard 提供的数据大小；若系统返回的内容超过单条原始容量，显示拒绝并保留已有队列，此条未完成暂存，需要在原软件重新复制较小范围，或主动调整类型/限额后重读。已经暂存的原文可手动导出。每条待上传记录可明确删除，首条过期或批次过大时可先导出队列并删除该条，让后面继续。
 
-加密备份只能由同一 Mac 钥匙串密钥、同一设备/工作区恢复；合并不会覆盖现有事件；同事件但摘要/原文不一致时拒绝并保留两边文件，不自动恢复已经换身份的队列。可读原文/原始快照导出为未加密 JSON，包含敏感内容，保存前会说明。坏文件或钥匙串不可用会保留原文件并停用采集/上传，解锁钥匙串后可重新打开存储。没有原密钥不能解密旧队列。清除本机数据会清理登录启动、配置、本机队列及本助手钥匙串，然后退出；云端素材保留。把应用移到废纸篓可完成应用卸载，网页设备另行撤销。
+加密备份只能由同一 Mac 钥匙串密钥、同一设备/工作区恢复；合并不会覆盖现有事件；同事件但摘要/原文不一致时拒绝并保留两边文件，不自动恢复已经换身份的队列。可读原文/原始快照导出为未加密 JSON，包含敏感内容，保存前会说明。坏文件或钥匙串不可用会保留原文件并停用采集/上传，解锁钥匙串后可重新打开存储；主队列损坏时，有效原始快照仍可独立导出，不必覆盖或删除坏队列。没有原密钥不能解密旧队列。清除本机数据会清理登录启动、配置、本机队列及本助手钥匙串，然后退出；云端素材保留。把应用移到废纸篓可完成应用卸载，网页设备另行撤销。
 
 ## 轻量测试与打包
 
 ```bash
 swift test --package-path apple-client/clipboard-helper --scratch-path /tmp/shicai-clipboard-helper-tests
+node scripts/check-clipboard-helper-wire.mjs
+# 可选 MySQL 验证：只创建并清理本次随机命名的测试数据库，需要测试账号有建库权限。
+CLIPBOARD_HELPER_TEST_DRIVER=mysql MYSQL_TEST_HOST=127.0.0.1 MYSQL_TEST_PORT=3306 node scripts/check-clipboard-helper-wire.mjs
 bash scripts/build-clipboard-helper.sh --arch arm64
 # 同一独立目标的 Apple Silicon + Intel universal 构建：
 bash scripts/build-clipboard-helper.sh
@@ -57,6 +60,6 @@ bash scripts/build-clipboard-helper.sh \
 
 脚本完成 codesign 验证、notarytool 等待、stapler 与 Gatekeeper 检查后重打 ZIP。此工作区没有有效 Developer ID 签名身份，因此本地测试包不代表已完成可公开安装的签名/公证。凭据通过本机钥匙串配置，不写入仓库。
 
-更新为用户主动检查与下载，不会后台替换或执行程序。发布者可将生成的 `update-manifest.template.json` 中 downloadURL 改为已发布 ZIP 的 HTTPS 地址，连同清单发布；助手配置清单 HTTPS URL 后，可检查版本并下载 SHA-256 校验通过的 ZIP。清单和更新流在接收每个数据块、写盘前分别限制 32 KiB 和 128 MiB，不等到完整读入后才拒绝。下载不自动执行或安装；退出并手动解压替换 Applications 的应用，原队列与钥匙串保留。SHA-256 来自 HTTPS 清单，不能代替 Apple 的开发者签名、公证及 Gatekeeper。未配置发布地址时会明确提示，服务地址没有产品私有硬编码。
+更新为用户主动检查与下载，不会后台替换或执行程序。只提供严格按语义版本比较后的较新版本，旧版或相同版本不能触发下载；更换地址或检查失败会清除之前的下载清单。发布者可将生成的 `update-manifest.template.json` 中 downloadURL 改为已发布 ZIP 的 HTTPS 地址，连同清单发布；助手配置清单 HTTPS URL 后，可检查版本并下载 SHA-256 校验通过的 ZIP。清单和更新流在接收每个数据块、写盘前分别限制 32 KiB 和 128 MiB，不等到完整读入后才拒绝。下载不自动执行或安装；退出并手动解压替换 Applications 的应用，原队列与钥匙串保留。SHA-256 来自 HTTPS 清单，不能代替 Apple 的开发者签名、公证及 Gatekeeper。未配置发布地址时会明确提示，服务地址没有产品私有硬编码。
 
 本次完成实际 arm64/x86_64 Release 编译及合成架构验证；没有宣称在 Intel 真机、各版本 macOS、Word/微信真实复制、签名发行流程或高负载真实内存上全部实测通过。

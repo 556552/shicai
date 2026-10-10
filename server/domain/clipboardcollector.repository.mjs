@@ -153,10 +153,17 @@ export function createClipboardCollectorRepository(ctx) {
         return { protocolVersion: 1, scope: row.scope_uid, revision: Number(row.revision), pendingCount: Number(row.pending_count), device: deviceView(device), limits }
       })
       const now = Date.now()
-      // 心跳最多每分钟更新设备行；不锁历史、不修改修订号，只读模式完全不写。
-      if (!readOnly() && now - Date.parse(result.device.lastSeenAt) >= 60000) {
-        const [updated] = await withConn((conn) => conn.execute("UPDATE clipboard_collector_devices SET last_seen_at_ms = ? WHERE id = ? AND scope_uid = ? AND status = 'active' AND access_token_hash = ? AND access_expires_at_ms > ? AND last_seen_at_ms <= ?", [now, payload.deviceId, payload.scope, captureDigest(token), now, now - 60000]))
-        if (updated.affectedRows) result.device.lastSeenAt = iso(now)
+      const version = payload.agentVersion
+      const versionChanged = version !== undefined && version !== result.device.agentVersion
+      // 心跳最多每分钟更新设备行，升级版本可立即更新；旧助手不覆盖新版本，只读模式完全不写。
+      if (!readOnly() && (versionChanged || now - Date.parse(result.device.lastSeenAt) >= 60000)) {
+        const versionSet = version === undefined ? '' : ', agent_version = ?'
+        const versionCondition = version === undefined ? '' : ' OR agent_version <> ?'
+        const [updated] = await withConn((conn) => conn.execute(`UPDATE clipboard_collector_devices SET last_seen_at_ms = ?${versionSet} WHERE id = ? AND scope_uid = ? AND status = 'active' AND access_token_hash = ? AND access_expires_at_ms > ? AND (last_seen_at_ms <= ?${versionCondition})`, [now, ...(version === undefined ? [] : [version]), payload.deviceId, payload.scope, captureDigest(token), now, now - 60000, ...(version === undefined ? [] : [version])]))
+        if (updated.affectedRows) {
+          result.device.lastSeenAt = iso(now)
+          if (version !== undefined) result.device.agentVersion = version
+        }
       }
       return result
     },

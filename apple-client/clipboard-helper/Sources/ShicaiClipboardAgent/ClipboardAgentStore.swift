@@ -36,6 +36,8 @@ final class ClipboardAgentStore: ObservableObject {
     private var lastStatusCheck = Date.distantPast
     private let configurationKey = "clipboard-helper-configuration-v1"
     private let directory: URL
+    private var appVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0" }
+    private var stagedSnapshotURL: URL? { connection.map { directory.appendingPathComponent($0.storageIdentity + ".snapshot.sealed") } }
     private struct Configuration: Codable { var connection: HelperConnection?; var preferences: HelperPreferences; var deviceName: String }
 
     init() {
@@ -53,7 +55,7 @@ final class ClipboardAgentStore: ObservableObject {
                 guard credential != nil else { throw ClipboardHelperError.storage("连接凭据不存在，请重新配对；本机队列未删除") }
                 try openOutbox(connection)
                 if outbox?.hasStagedSnapshot == true { preferences.captureEnabled = false; notice = "发现尚未转换的原始快照，请恢复或导出后再启用采集。" }
-            } catch { self.error = error.localizedDescription; preferences.captureEnabled = false; preferences.uploadEnabled = false }
+            } catch { self.error = error.localizedDescription; preferences.captureEnabled = false; preferences.uploadEnabled = false; refreshQueue() }
         }
         // A baseline count is metadata only; neither launch nor enabling capture imports old content.
         if preferences.captureEnabled { lastChangeCount = NativePasteboardReader.baseline() }
@@ -111,11 +113,11 @@ final class ClipboardAgentStore: ObservableObject {
             let server = try normalizedHelperServer(serverInput).absoluteString
             let pendingAccount = "pending-claim:" + helperHash(Data(server.utf8))
             var pending: HelperCredential
-            if let saved = try HelperKeychain.read(pendingAccount), let existing = try? helperDecoder().decode(HelperCredential.self, from: saved), existing.claim.pairingId == pairingId, existing.claim.pairingCode == pairingCode {
+            if let saved = try HelperKeychain.read(pendingAccount), let existing = try? helperDecoder().decode(HelperCredential.self, from: saved), existing.claim.normalizedIdentityMatches(pairingId: pairingId, pairingCode: pairingCode) {
                 pending = existing
             } else {
                 let random = try HelperKeychain.randomData(32).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
-                pending = HelperCredential(server: server, claim: HelperPairClaim(pairingId: pairingId.trimmingCharacters(in: .whitespacesAndNewlines), pairingCode: pairingCode.trimmingCharacters(in: .whitespacesAndNewlines), deviceId: UUID().uuidString.lowercased(), refreshToken: random, agentVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0"))
+                pending = HelperCredential(server: server, claim: HelperPairClaim(pairingId: pairingId, pairingCode: pairingCode, deviceId: UUID().uuidString.lowercased(), refreshToken: random, agentVersion: appVersion))
                 // Persist the claimed identity/refresh secret BEFORE HTTP; lost replies can retry.
                 try HelperKeychain.write(pendingAccount, helperEncoder().encode(pending))
             }
@@ -181,7 +183,8 @@ final class ClipboardAgentStore: ObservableObject {
         refreshQueue()
     }
     func recoverStagedSnapshot() async {
-        guard !capturing, !busy, let connection, let outbox else { return }
+        guard !capturing, !busy, let connection else { return }
+        guard let outbox else { error = "本机队列尚未打开。可先导出原始快照，解决存储问题后重新打开存储并恢复。"; return }
         capturing = true; defer { capturing = false }
         do {
             guard let snapshot = try outbox.stagedSnapshot() else { return }
@@ -191,16 +194,24 @@ final class ClipboardAgentStore: ObservableObject {
         } catch { self.error = error.localizedDescription }
     }
     func exportStagedSnapshot() {
-        guard let outbox else { return }
+        guard let connection, let snapshotURL = stagedSnapshotURL else { error = "当前没有工作区连接，请使用导出旧工作区原文选择原始快照文件。"; return }
         let panel = NSSavePanel(); panel.nameFieldStringValue = "clipboard-raw-private.json"
         panel.message = "导出含原始剪贴板字节的未加密恢复文件。请保存到可信位置。"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do { try outbox.exportStagedSnapshot(to: url); notice = "原始快照已导出，原文件仍保留" }
+        do {
+            // A corrupt queue must not prevent recovery of its independently encrypted raw snapshot.
+            try EncryptedClipboardOutbox.exportStagedSnapshot(from: snapshotURL, identity: connection.storageIdentity, keyData: HelperKeychain.encryptionKey(), to: url)
+            notice = "原始快照已导出，原文件仍保留"
+        }
         catch { self.error = error.localizedDescription }
     }
     func discardStagedSnapshot() {
         guard !capturing, !uploading else { return }
-        do { try outbox?.discardStagedSnapshot(); refreshQueue(); error = "" }
+        do {
+            if let outbox { try outbox.discardStagedSnapshot() }
+            else if let file = stagedSnapshotURL, FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+            refreshQueue(); if outbox != nil { error = "" }
+        }
         catch { self.error = error.localizedDescription }
     }
     func reopenStorage() {
@@ -211,10 +222,14 @@ final class ClipboardAgentStore: ObservableObject {
     func revealStorage() { NSWorkspace.shared.open(directory) }
     func checkUpdate() async {
         guard !updateBusy else { return }
+        // A failed/new channel check must never leave an older downloadable manifest active.
+        update = nil; updateMessage = ""
         updateBusy = true; defer { updateBusy = false }
         do {
             let manifest = try await HelperUpdateService.check(preferences.updateManifestURL)
-            update = manifest; updateMessage = manifest.version == (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0") ? "当前已是该渠道版本" : "可下载版本 \(manifest.version)，下载后校验 SHA-256。"
+            if HelperUpdateService.isNewerVersion(manifest.version, than: appVersion) {
+                update = manifest; updateMessage = "可下载版本 \(manifest.version)，下载后校验 SHA-256。"
+            } else { updateMessage = "当前版本已是最新，无需下载渠道版本 \(manifest.version)。" }
         } catch { updateMessage = error.localizedDescription }
     }
     func downloadUpdate() async {
@@ -265,11 +280,11 @@ final class ClipboardAgentStore: ObservableObject {
             guard operation == generation && !stoppingUpload else { return }
             if queue.isEmpty {
                 let status: HelperDeviceStatus
-                do { status = try await transport.status(connection, accessToken: credentials.accessToken!) }
+                do { status = try await transport.status(connection, accessToken: credentials.accessToken!, agentVersion: appVersion) }
                 catch let failure as HelperHTTPError where failure.status == 401 {
                     credentials = try await freshCredential(credentials, transport: transport, force: true)
                     guard operation == generation && !stoppingUpload && preferences.uploadEnabled else { return }
-                    status = try await transport.status(connection, accessToken: credentials.accessToken!)
+                    status = try await transport.status(connection, accessToken: credentials.accessToken!, agentVersion: appVersion)
                 }
                 guard status.protocolVersion == 1, status.scope == connection.workspaceScope else { throw ClipboardHelperError.protocolMismatch("服务器工作区已更换，请重新配对") }
                 lastStatusCheck = Date(); error = ""; return
@@ -331,8 +346,13 @@ final class ClipboardAgentStore: ObservableObject {
         let save = NSSavePanel(); save.nameFieldStringValue = "clipboard-archived-private.json"; save.message = "该导出包含未加密原文，请保存到可信位置。"
         guard save.runModal() == .OK, let destination = save.url else { return }
         do {
-            let archive = try EncryptedClipboardOutbox(directory: file.deletingLastPathComponent(), identity: identity, keyData: HelperKeychain.encryptionKey())
-            if rawSnapshot { try archive.exportStagedSnapshot(to: destination) } else { try archive.exportJSON(to: destination) }; notice = "旧工作区队列已导出，未改写或上传旧内容"
+            let key = try HelperKeychain.encryptionKey()
+            if rawSnapshot { try EncryptedClipboardOutbox.exportStagedSnapshot(from: file, identity: identity, keyData: key, to: destination) }
+            else {
+                let archive = try EncryptedClipboardOutbox(directory: file.deletingLastPathComponent(), identity: identity, keyData: key)
+                try archive.exportJSON(to: destination)
+            }
+            notice = "旧工作区队列已导出，未改写或上传旧内容"
         } catch { self.error = error.localizedDescription }
     }
     func importQueue() {
@@ -357,7 +377,7 @@ final class ClipboardAgentStore: ObservableObject {
         } catch { self.error = error.localizedDescription }
     }
     private func openOutbox(_ connection: HelperConnection) throws { outbox = try EncryptedClipboardOutbox(directory: directory, identity: connection.storageIdentity, keyData: HelperKeychain.encryptionKey()); refreshQueue() }
-    private func refreshQueue() { queue = outbox?.state.records ?? []; lastSuccess = outbox?.state.lastSuccess; stagedSnapshotAvailable = outbox?.hasStagedSnapshot == true }
+    private func refreshQueue() { queue = outbox?.state.records ?? []; lastSuccess = outbox?.state.lastSuccess; stagedSnapshotAvailable = stagedSnapshotURL.map { FileManager.default.fileExists(atPath: $0.path) } == true }
     private func persistConfiguration() {
         do { UserDefaults.standard.set(try helperEncoder().encode(Configuration(connection: connection, preferences: preferences, deviceName: deviceName)), forKey: configurationKey) }
         catch { self.error = "配置保存失败：\(error.localizedDescription)" }

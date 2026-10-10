@@ -27,7 +27,7 @@ function capturedTime(value: string) {
 }
 
 function recordDraft(record: ClipboardRecord, drafts: ClipboardSaveDialogProps['state']['drafts']): ClipboardDraft {
-  return drafts[record.id] ?? { title: record.title, text: record.text, tags: [] }
+  return drafts[record.id] ?? { title: record.title, text: record.text, tags: [], saveStatus: record.status === 'saved' || record.status === 'duplicate' ? record.status : undefined }
 }
 
 type ClipboardContentBlockProps = {
@@ -76,6 +76,7 @@ const ClipboardContentBlock = memo(function ClipboardContentBlock({ record, draf
       ) : null}
       {draft.error ? <p className="clipboard-warning" role="alert">{draft.error}。正文仍保留，可再次保存。</p> : null}
       {record.warnings?.length ? <p className="clipboard-help">{record.warnings.join('；')}</p> : null}
+      {record.captureMode === 'native-clipboard' && record.normalizationVersion !== 1 && !record.warnings?.length ? <p className="clipboard-help">阅读格式尚未整理，原文已保留；可清理部分历史后重新打开重试。</p> : null}
       {schema.fields.length ? (
         <details className="clipboard-block-fields" open={missingFields.length > 0}>
           <summary>素材字段{missingFields.length ? ` · 请填写 ${missingFields.join('、')}` : ''}</summary>

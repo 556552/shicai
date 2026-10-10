@@ -108,10 +108,25 @@ public final class EncryptedClipboardOutbox {
     }
     public func stagedSnapshot() throws -> NativeClipboardSnapshot? {
         guard hasStagedSnapshot else { return nil }
-        let size = (try manager.attributesOfItem(atPath: stagingFile.path)[.size] as? NSNumber)?.intValue ?? 0
+        return try Self.readStagedSnapshot(from: stagingFile, identity: state.identity, key: key, manager: manager)
+    }
+    private static func readStagedSnapshot(from file: URL, identity: String, key: SymmetricKey, manager: FileManager) throws -> NativeClipboardSnapshot {
+        let size = (try manager.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue ?? 0
         guard size <= 32 * 1024 * 1024 else { throw ClipboardHelperError.storage("原始快照超过恢复上限，文件保留") }
-        let bytes = try AES.GCM.open(AES.GCM.SealedBox(combined: Data(contentsOf: stagingFile)), using: key, authenticating: Data(state.identity.utf8))
+        let encrypted = try Data(contentsOf: file)
+        guard encrypted.count <= 32 * 1024 * 1024 else { throw ClipboardHelperError.storage("原始快照超过恢复上限，文件保留") }
+        let bytes = try AES.GCM.open(AES.GCM.SealedBox(combined: encrypted), using: key, authenticating: Data(identity.utf8))
         return try helperDecoder().decode(NativeClipboardSnapshot.self, from: bytes)
+    }
+    public static func exportStagedSnapshot(from file: URL, identity: String, keyData: Data, to destination: URL) throws {
+        // A damaged primary queue must not block recovery of the independently sealed raw snapshot.
+        guard keyData.count == 32 else { throw ClipboardHelperError.storage("加密密钥长度不正确") }
+        let target = destination.standardizedFileURL.resolvingSymlinksInPath()
+        let queueFile = file.deletingLastPathComponent().appendingPathComponent(identity + ".sealed")
+        guard target != file.standardizedFileURL.resolvingSymlinksInPath(), target != queueFile.standardizedFileURL.resolvingSymlinksInPath() else { throw ClipboardHelperError.storage("原文导出不能覆盖原始快照或本机队列") }
+        let snapshot = try readStagedSnapshot(from: file, identity: identity, key: SymmetricKey(data: keyData), manager: .default)
+        try helperEncoder().encode(snapshot).write(to: destination, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
     }
     public func discardStagedSnapshot() throws { if hasStagedSnapshot { try manager.removeItem(at: stagingFile) } }
     public func finishStagedSnapshot(_ record: HelperCapture, snapshot: NativeClipboardSnapshot, connection: HelperConnection, preferences: HelperPreferences) throws {

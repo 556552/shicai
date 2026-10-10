@@ -17,7 +17,13 @@ public struct HelperPairClaim: Codable {
     public var refreshToken: String
     public var agentVersion: String
     public init(pairingId: String, pairingCode: String, deviceId: String, refreshToken: String, agentVersion: String) {
-        self.pairingId = pairingId.lowercased(); self.pairingCode = pairingCode; self.deviceId = deviceId.lowercased(); self.refreshToken = refreshToken; self.agentVersion = agentVersion
+        self.pairingId = pairingId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(); self.pairingCode = pairingCode.trimmingCharacters(in: .whitespacesAndNewlines); self.deviceId = deviceId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(); self.refreshToken = refreshToken; self.agentVersion = agentVersion
+    }
+    public func normalizedIdentityMatches(pairingId: String, pairingCode: String) -> Bool {
+        // Match the server's identity normalization before reusing a claim whose response was lost.
+        func id(_ value: String) -> String { value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+        func code(_ value: String) -> String { value.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "-", with: "").uppercased() }
+        return id(self.pairingId) == id(pairingId) && code(self.pairingCode) == code(pairingCode)
     }
 }
 public struct HelperTokenResponse: Codable {
@@ -89,8 +95,9 @@ public final class ClipboardHelperTransport {
     public func append(_ batch: ClipboardUploadBatch, accessToken: String) async throws -> ClipboardUploadAcknowledgement {
         try await post("append_clipboard_captures", payload: batch, accessToken: accessToken)
     }
-    public func status(_ connection: HelperConnection, accessToken: String) async throws -> HelperDeviceStatus {
-        let payload: [String: HelperJSON] = ["protocolVersion": .number(1), "deviceId": .string(connection.deviceId), "scope": .string(connection.workspaceScope)]
+    public func status(_ connection: HelperConnection, accessToken: String, agentVersion: String? = nil) async throws -> HelperDeviceStatus {
+        var payload: [String: HelperJSON] = ["protocolVersion": .number(1), "deviceId": .string(connection.deviceId), "scope": .string(connection.workspaceScope)]
+        if let agentVersion { payload["agentVersion"] = .string(agentVersion) }
         return try await post("clipboard_collector_status", payload: payload, accessToken: accessToken)
     }
     private func post<P: Encodable, R: Decodable>(_ command: String, payload: P, accessToken: String? = nil) async throws -> R {

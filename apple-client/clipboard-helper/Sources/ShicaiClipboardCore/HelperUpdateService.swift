@@ -60,6 +60,10 @@ final class BoundedUpdateTransfer: NSObject, URLSessionDataDelegate {
 }
 
 public enum HelperUpdateService {
+    public static func isNewerVersion(_ candidate: String, than current: String) -> Bool {
+        guard let candidate = HelperSemanticVersion(candidate), let current = HelperSemanticVersion(current) else { return false }
+        return candidate.compare(to: current) == .orderedDescending
+    }
     private static func secureURL(_ raw: String) throws -> URL {
         let url = try normalizedHelperServer(raw)
         guard url.scheme == "https" else { throw ClipboardHelperError.rejected("更新地址必须使用 HTTPS") }
@@ -71,7 +75,7 @@ public enum HelperUpdateService {
         defer { try? FileManager.default.removeItem(at: file) }
         let manifest = try helperDecoder().decode(HelperUpdateManifest.self, from: Data(contentsOf: file))
         _ = try secureURL(manifest.downloadURL)
-        guard manifest.version.count <= 80, manifest.version.range(of: "^[0-9]+\\.[0-9]+\\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$", options: .regularExpression) != nil, manifest.sha256.count == 64, manifest.sha256.allSatisfy({ $0.isHexDigit && $0.isASCII }) else { throw ClipboardHelperError.rejected("更新版本或摘要无效") }
+        guard manifest.version.count <= 80, HelperSemanticVersion(manifest.version) != nil, manifest.sha256.count == 64, manifest.sha256.allSatisfy({ $0.isHexDigit && $0.isASCII }) else { throw ClipboardHelperError.rejected("更新版本或摘要无效") }
         return manifest
     }
     public static func download(_ manifest: HelperUpdateManifest, to destination: URL) async throws {
@@ -83,5 +87,46 @@ public enum HelperUpdateService {
         guard digest.finalize().map({ String(format: "%02x", $0) }).joined() == manifest.sha256.lowercased() else { throw ClipboardHelperError.rejected("更新摘要校验失败，未保存该文件") }
         if FileManager.default.fileExists(atPath: destination.path) { _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary) }
         else { try FileManager.default.moveItem(at: temporary, to: destination) }
+    }
+}
+
+/** Numeric identifiers use their decimal strings, avoiding overflow from an untrusted manifest. */
+private struct HelperSemanticVersion {
+    private let core: [Substring]
+    private let prerelease: [Substring]?
+    init?(_ value: String) {
+        guard !value.isEmpty, value.count <= 80 else { return nil }
+        let build = value.split(separator: "+", omittingEmptySubsequences: false)
+        guard build.count <= 2, build.count == 1 || Self.validIdentifiers(build[1], prerelease: false) else { return nil }
+        let release = build[0].split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)
+        let numbers = release[0].split(separator: ".", omittingEmptySubsequences: false)
+        guard numbers.count == 3, numbers.allSatisfy({ Self.isNumber($0) && ($0.count == 1 || $0.first != "0") }), release.count == 1 || Self.validIdentifiers(release[1], prerelease: true) else { return nil }
+        core = numbers; prerelease = release.count == 2 ? release[1].split(separator: ".") : nil
+    }
+    private static func isNumber(_ value: Substring) -> Bool { !value.isEmpty && value.utf8.allSatisfy { (48...57).contains($0) } }
+    private static func validIdentifiers(_ value: Substring, prerelease: Bool) -> Bool {
+        value.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { identifier in
+            !identifier.isEmpty && identifier.utf8.allSatisfy { (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || $0 == 45 }
+                && (!prerelease || !Self.isNumber(identifier) || identifier.count == 1 || identifier.first != "0")
+        }
+    }
+    private static func numericCompare(_ left: Substring, _ right: Substring) -> ComparisonResult {
+        if left.count != right.count { return left.count < right.count ? .orderedAscending : .orderedDescending }
+        return left == right ? .orderedSame : left < right ? .orderedAscending : .orderedDescending
+    }
+    func compare(to other: Self) -> ComparisonResult {
+        for (left, right) in zip(core, other.core) {
+            let result = Self.numericCompare(left, right)
+            if result != .orderedSame { return result }
+        }
+        guard let left = prerelease else { return other.prerelease == nil ? .orderedSame : .orderedDescending }
+        guard let right = other.prerelease else { return .orderedAscending }
+        for (a, b) in zip(left, right) where a != b {
+            let aNumeric = Self.isNumber(a), bNumeric = Self.isNumber(b)
+            if aNumeric && bNumeric { return Self.numericCompare(a, b) }
+            if aNumeric != bNumeric { return aNumeric ? .orderedAscending : .orderedDescending }
+            return a < b ? .orderedAscending : .orderedDescending
+        }
+        return left.count == right.count ? .orderedSame : left.count < right.count ? .orderedAscending : .orderedDescending
     }
 }

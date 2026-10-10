@@ -161,9 +161,11 @@ public func helperParseDate(_ value: String) -> Date? {
 public func normalizedHelperServer(_ value: String) throws -> URL {
     guard var components = URLComponents(string: value.trimmingCharacters(in: .whitespacesAndNewlines)),
           let host = components.host, components.user == nil, components.password == nil,
-          components.query == nil, components.fragment == nil,
-          components.scheme == "https" || components.scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(host.lowercased())
+          components.query == nil, components.fragment == nil
     else { throw ClipboardHelperError.invalidServer }
+    // Foundation includes brackets in IPv6 hosts; compare the address without broadening HTTP access.
+    let address = host.hasPrefix("[") && host.hasSuffix("]") ? String(host.dropFirst().dropLast()) : host
+    guard components.scheme == "https" || components.scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(address.lowercased()) else { throw ClipboardHelperError.invalidServer }
     components.host = host.lowercased(); components.path = components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     if !components.path.isEmpty { components.path = "/" + components.path }
     guard let url = components.url else { throw ClipboardHelperError.invalidServer }; return url

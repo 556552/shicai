@@ -3,7 +3,7 @@ import type { ClipboardState } from '../../src/modules/clipboardTypes'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 
-async function clipboardFixture(context: BrowserContext, failFirstSave = false) {
+async function clipboardFixture(context: BrowserContext, failFirstSave = false, maxBytes = 12 * 1024 * 1024) {
   const date = '2026-10-10 12:00:00'
   const groups = [1, 2].map((id) => ({ id, name: `素材库 ${id}`, displayConfig: {}, archived: false, itemCount: 0, createdAt: date, updatedAt: date }))
   const data = {
@@ -17,7 +17,7 @@ async function clipboardFixture(context: BrowserContext, failFirstSave = false) 
   let state: ClipboardState = {
     schemaVersion: 1, records: [], drafts: {},
     session: { selectedIds: [], targetGroupId: null, commonTags: [], activeTab: 'preview', open: false },
-    preferences: { captureEnabled: false, recentGroupId: null, lockedGroupId: null, maxRecords: 100, retentionDays: 30, maxBytes: 12 * 1024 * 1024 },
+    preferences: { captureEnabled: false, recentGroupId: null, lockedGroupId: null, maxRecords: 100, retentionDays: 30, maxBytes },
   }
   let revision = 0
   let first = failFirstSave
@@ -26,6 +26,7 @@ async function clipboardFixture(context: BrowserContext, failFirstSave = false) 
   let saveHold: Promise<void> | null = null
   const deviceId = '01234567-0123-4123-8123-012345678901'
   const collectorDevices = [{ id: deviceId, label: '测试 Mac', platform: 'macos', agentVersion: '0.1.0', status: 'active', lastSeenAt: '2026-10-10T00:00:00.000Z' }]
+  const limits = { maxRecords: 100, retentionDays: 30, maxBytes, maxRecordBytes: 10 * 1024 * 1024 }
   const saves: Array<{ requestId: string; groupId: number; entries: Array<{ clientId: string; title: string; text: string; tags: string[]; images: Array<{ mimeType: string; dataBase64: string }> }> }> = []
   await context.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => '# 最新复制\n\n**保留加粗**\n\n```python\nx = 2 ** 3\n```' } })
@@ -50,11 +51,12 @@ async function clipboardFixture(context: BrowserContext, failFirstSave = false) 
     if (command === 'list_clipboard_collector_devices') body = { protocolVersion: 1, scope: 'fixture-clipboard', devices: collectorDevices }
     if (command === 'create_clipboard_collector_pairing') body = { protocolVersion: 1, pairing: { id: deviceId, scope: 'fixture-clipboard', expiresAt: new Date(Date.now() + 300000).toISOString() }, pairingCode: 'ABCD-1234-5678' }
     if (command === 'revoke_clipboard_collector_device') { collectorDevices[0].status = 'revoked'; body = { revoked: true, device: collectorDevices[0] } }
-    if (command === 'load_clipboard_state') body = payload?.summaryOnly ? { revision, scope: 'fixture-clipboard', captureEnabled: state.preferences.captureEnabled, pendingCount: state.records.filter((record) => record.status === 'pending').length } : { revision, scope: 'fixture-clipboard', state, conflict: false, limits: { maxRecords: 100, retentionDays: 30, maxBytes: 12 * 1024 * 1024, maxRecordBytes: 10 * 1024 * 1024 } }
+    if (command === 'load_clipboard_state') body = payload?.summaryOnly ? { revision, scope: 'fixture-clipboard', captureEnabled: state.preferences.captureEnabled, pendingCount: state.records.filter((record) => record.status === 'pending').length } : { revision, scope: 'fixture-clipboard', state, conflict: false, limits }
     if (command === 'save_clipboard_state') {
       const conflict = payload.expectedRevision !== revision || payload.expectedScope !== 'fixture-clipboard'
+      if (!conflict && Buffer.byteLength(JSON.stringify(payload.state)) > maxBytes) { await route.fulfill({ status: 413, json: { error: '剪贴板历史容量已达上限' } }); return }
       if (!conflict) { state = payload.state as ClipboardState; revision += 1 }
-      body = { revision, scope: 'fixture-clipboard', state, conflict, limits: { maxRecords: 100, retentionDays: 30, maxBytes: 12 * 1024 * 1024, maxRecordBytes: 10 * 1024 * 1024 } }
+      body = { revision, scope: 'fixture-clipboard', state, conflict, limits }
     }
     if (command === 'add_complex_items') {
       saves.push(payload)
@@ -66,6 +68,16 @@ async function clipboardFixture(context: BrowserContext, failFirstSave = false) 
     await route.fulfill({ json: body })
   })
   return { saves, state: () => state,
+    appendNativeText: (text: string, index: number, html?: string) => {
+      state = structuredClone(state)
+      const bytes = Buffer.from(html ?? text), eventId = `01234567-0123-4123-8123-${String(index).padStart(12, '0')}`
+      const capturedAt = new Date().toISOString()
+      const mimeType = html ? 'text/html' : 'text/plain'
+      const original = { mimeType, role: 'original' as const, encoding: 'binary' as const, byteLength: bytes.length, dataBase64: bytes.toString('base64'), sha256: createHash('sha256').update(bytes).digest('hex') }
+      state.records.unshift({ id: `native:${deviceId}:${eventId}`, contentHash: `native-text-${index}`, capturedAt, title: `大段 ${index}`, plainText: text, text, html, sourceLabel: 'Word', status: 'pending', materialId: null, images: [], captureMode: 'native-clipboard', normalizationVersion: 0,
+        captureMeta: { deviceId, eventId, captureHash: 'f'.repeat(64) }, sourceArtifact: { schemaVersion: 2, sourceKind: 'clipboard', captureMode: 'native-clipboard', capturedAt, primaryMimeType: mimeType, parts: html ? [original, { ...original, role: 'derived' }] : [original], files: [] } })
+      revision += 1
+    },
     appendNative: () => {
       state = structuredClone(state)
       const bytes = Buffer.from('{\\rtf1 原始 Word 内容}')
@@ -419,6 +431,52 @@ test('原生 Word 快照按既有富文本渲染并下载完整原始 RTF', asyn
   await dialog.getByRole('button', { name: '保存 1 条素材' }).click()
   await expect.poll(() => fixture.saves.length).toBe(1)
   expect(fixture.saves[0].entries[0].text).toContain('**保留加粗**')
+})
+
+test('接近历史容量的原生记录预览和保存不复制未编辑正文草稿', async ({ page, context }) => {
+  const fixture = await clipboardFixture(context, false, 65536)
+  for (const index of [1, 2]) fixture.appendNativeText(`# 大段 ${index}\n\n\`\`\`text\n${String(index).repeat(8500)}\n\`\`\``, index)
+  expect(Buffer.byteLength(JSON.stringify(fixture.state()))).toBeLessThan(65536)
+  await denyClipboard(context)
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible()
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+  await dialog.getByRole('button', { name: '选择剪贴板内容' }).click()
+  await dialog.getByRole('checkbox', { name: '选择 大段 1', exact: true }).check()
+  await dialog.getByRole('button', { name: '使用所选 2 条' }).click()
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(2)
+  await dialog.getByRole('button', { name: '保存 2 条素材', exact: true }).click()
+  await expect.poll(() => fixture.saves.length).toBe(1)
+  await expect.poll(() => fixture.state().records.every((record) => record.status === 'saved')).toBe(true)
+  expect(fixture.saves[0].entries.map((entry) => entry.text)).toHaveLength(2)
+  expect(fixture.state().drafts).toEqual({})
+  expect(Buffer.byteLength(JSON.stringify(fixture.state()))).toBeLessThan(65536)
+})
+
+test('HTML 原生内容超限后清理历史并重新打开会重试整理', async ({ page, context }) => {
+  const fixture = await clipboardFixture(context, false, 65536)
+  fixture.appendNativeText(`# 大段 1\n\n\`\`\`text\n${'f'.repeat(5000)}\n\`\`\``, 1)
+  fixture.appendNativeText('', 2, `<h2>恢复后的标题</h2><p>${'h'.repeat(12000)}</p>`)
+  expect(Buffer.byteLength(JSON.stringify(fixture.state()))).toBeLessThan(65536)
+  await denyClipboard(context)
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible()
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog.getByText(/整理后的格式超过历史容量/)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '保存 1 条素材', exact: true })).toBeDisabled()
+  await dialog.getByRole('button', { name: '选择剪贴板内容' }).click()
+  await dialog.getByRole('button', { name: '删除“大段 1”的记录及草稿', exact: true }).click()
+  await dialog.getByRole('button', { name: '确认删除', exact: true }).click()
+  await dialog.getByRole('button', { name: '使用所选 1 条', exact: true }).click()
+  await dialog.getByRole('button', { name: '稍后处理', exact: true }).click()
+  await page.getByRole('button', { name: '剪贴板待保存 1 条', exact: true }).click()
+  await expect(dialog.locator('.clipboard-block-preview h2')).toHaveText('恢复后的标题')
+  await dialog.getByRole('button', { name: '保存 1 条素材', exact: true }).click()
+  await expect.poll(() => fixture.saves.length).toBe(1)
+  expect(fixture.saves[0].entries[0].text).toContain('h'.repeat(12000))
 })
 
 test('助手配对和撤销保留网页自动检查、读取与主动粘贴', async ({ page, context }) => {

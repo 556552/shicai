@@ -42,7 +42,10 @@ export const CLIPBOARD_COLLECTOR_COMMAND_PAYLOAD_SCHEMAS = {
     const source = plainObject(payload)
     return { ...devicePayload(source), refreshToken: secret(source.refreshToken, '设备刷新令牌') }
   },
-  clipboard_collector_status: devicePayload,
+  clipboard_collector_status(payload) {
+    const source = plainObject(payload)
+    return { ...devicePayload(source), ...(source.agentVersion === undefined ? {} : { agentVersion: requiredString(source.agentVersion, '助手版本', 80) }) }
+  },
   append_clipboard_captures(payload) {
     const source = plainObject(payload)
     const ids = new Set()

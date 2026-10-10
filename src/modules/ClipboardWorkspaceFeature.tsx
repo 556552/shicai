@@ -49,6 +49,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
   const conflictRef = useRef(conflict)
   const baseline = useRef<ClipboardState | null>(null)
   const recordLimit = useRef<number | undefined>(undefined)
+  const historyLimit = useRef<number | undefined>(undefined)
   useLayoutEffect(() => { propsRef.current = props }, [props])
 
   function publish(next: ClipboardState, dirty = true) {
@@ -82,7 +83,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
   }
 
   async function prepareNativeState(next: ClipboardState) {
-    return mergeNativeClipboardDuplicates(await normalizeNativeClipboardRecords(next), new Set(current.current.records.map((record) => record.id)), recordLimit.current)
+    return mergeNativeClipboardDuplicates(await normalizeNativeClipboardRecords(next, { maxRecordBytes: recordLimit.current, maxBytes: historyLimit.current }), new Set(current.current.records.map((record) => record.id)), recordLimit.current)
   }
 
   function flushRefresh() {
@@ -122,6 +123,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
         const remote = await backend.load()
         if (runtime.current.epoch !== epoch) return false
         recordLimit.current = remote.limits.maxRecordBytes
+        historyLimit.current = remote.limits.maxBytes
         if (remote.state.records.length || remote.revision) {
           conflictRef.current = remote; setConflict(remote)
           setSyncStatus('首次离线草稿已保留，请选择如何与工作区记录合并')
@@ -132,6 +134,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       const response = await backend.save(r.revision, r.scope, snapshot)
       if (runtime.current.epoch !== epoch) return false
       recordLimit.current = response.limits.maxRecordBytes
+      historyLimit.current = response.limits.maxBytes
       if (response.conflict) {
         if (r.scope === response.scope) {
           const rebased = rebaseClipboardAppend(baseline.current, current.current, response.state)
@@ -190,6 +193,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
         const response = await backend.load()
         if (runtime.current.epoch !== epoch) return
         recordLimit.current = response.limits.maxRecordBytes
+        historyLimit.current = response.limits.maxBytes
         r.loaded = true
         const local = current.current
         const localDirty = r.dirty
@@ -290,6 +294,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
         const response = await backend.load()
         if (runtime.current.epoch !== epoch || runtime.current.generation !== generation) return
         recordLimit.current = response.limits.maxRecordBytes
+        historyLimit.current = response.limits.maxBytes
         const next = await prepareNativeState(response.state)
         if (runtime.current.epoch !== epoch || runtime.current.generation !== generation) return
         runtime.current.revision = response.revision; runtime.current.scope = response.scope; baseline.current = response.state
@@ -323,7 +328,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       void cacheLocal()
       runtime.current = { ...previous, loaded: false, dirty: false, revision: 0, scope: '', cacheKey: offlineQueueScope(), epoch: previous.epoch + 1, generation: 0, cacheGeneration: 0, syncing: false, saving: false, refreshing: false, refreshAgain: false, localSaved: -1 }
       fullLoad.current = null; syncInFlight.current = null; conflictRef.current = null; setConflict(null); setDatasetChanged(false); setExtraGroups([]); setLoading(false); setReading(false); setBusy(false); setSaveSummary(null); setNotice('')
-      baseline.current = null; recordLimit.current = undefined; damagedCache.current = false; recoveryExportRequested.current = false; setCacheError('')
+      baseline.current = null; recordLimit.current = undefined; historyLimit.current = undefined; damagedCache.current = false; recoveryExportRequested.current = false; setCacheError('')
       publish(emptyClipboardState(), false)
       propsRef.current.onOpenChange(false)
       void refresh()
@@ -354,7 +359,18 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
 
   const prepareOpen = useEffectEvent(() => {
     const epoch = runtime.current.epoch
-    void ensureLoaded().then(() => { if (runtime.current.epoch === epoch && propsRef.current.open) prepareSession() }).catch(() => undefined)
+    void ensureLoaded().then(async () => {
+      if (runtime.current.epoch !== epoch || !propsRef.current.open) return
+      if (!conflictRef.current) {
+        const snapshot = current.current
+        const generation = runtime.current.generation
+        const next = await prepareNativeState(snapshot)
+        // 清理容量后再次打开会重试格式整理；异步结果不能覆盖期间的新编辑或同步快照。
+        if (runtime.current.epoch !== epoch || !propsRef.current.open) return
+        if (current.current === snapshot && runtime.current.generation === generation && next !== snapshot) publish(next)
+      }
+      prepareSession()
+    }).catch(() => undefined)
   })
   useEffect(() => {
     if (props.open) prepareOpen()
@@ -420,7 +436,11 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       if (runtime.current.epoch !== epoch) return
       const request = snapshot.session.saveRequest?.signature === signature ? snapshot.session.saveRequest : { id: clipboardUniqueId(), signature }
       const hydratedDrafts = { ...current.current.drafts }
-      for (const entry of entries) hydratedDrafts[entry.clientId] = { ...clipboardDraft(current.current, entry.clientId)!, text: entry.text }
+      for (const entry of entries) {
+        const draft = clipboardDraft(current.current, entry.clientId)!
+        // 原生记录未编辑且图片无需替换时不复制一份正文，避免保存前突破历史容量。
+        if (hydratedDrafts[entry.clientId] || entry.text !== draft.text) hydratedDrafts[entry.clientId] = { ...draft, text: entry.text }
+      }
       const hydratedRecords = current.current.records.map((record) => warningsByRecord.get(record.id)?.length
         ? { ...record, warnings: [...new Set([...(record.warnings ?? []), ...warningsByRecord.get(record.id)!])] }
         : record)
@@ -441,7 +461,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
         if (!outcome) return record
         if (outcome.status === 'saved') saved += 1
         else duplicate += 1
-        drafts[record.id] = { ...clipboardDraft(next, record.id)!, saveStatus: outcome.status, error: undefined }
+        if (drafts[record.id]) drafts[record.id] = { ...drafts[record.id], saveStatus: outcome.status, error: undefined }
         return { ...record, status: outcome.status, materialId: outcome.itemId }
       })
       const failed = selected.length - saved - duplicate
@@ -454,7 +474,9 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       if (runtime.current.epoch !== epoch) return
       const next = current.current
       const drafts = { ...next.drafts }
-      for (const record of selected) drafts[record.id] = { ...clipboardDraft(next, record.id)!, saveStatus: 'failed', error: errorMessage(error) }
+      for (const record of selected) {
+        if (drafts[record.id]) drafts[record.id] = { ...drafts[record.id], saveStatus: 'failed', error: errorMessage(error) }
+      }
       publish({ ...next, drafts })
       setSaveSummary({ saved: 0, duplicate: 0, failed: selected.length, message: errorMessage(error) })
       setNotice(`保存未完成：${errorMessage(error)}；正文和重试编号已保留`)
