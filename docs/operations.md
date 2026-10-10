@@ -350,6 +350,11 @@ docker image prune -f
 - `74 category_sibling_unique_and_graph_lease`：MySQL 用 `parent_key` 生成列约束同级分类重名，并给图投影 outbox 增加 `owner_token` / `claim_revision`；已有同级重名时跳过唯一约束以免迁移失败。
 - `75 original_library_files_and_preview_resources`：独立原文件表、完整相对路径资源表与可过期的预览处理租约；原文件按字节保存，素材随机候选与既有图片资产语义不变。
 - `76 renewable_library_file_read_sessions`：数据库保存可续期的短期文件读取会话，资源地址保持稳定，HTML、音视频阅读不因票据续期重载；旧会话不进入备份，文件删除/恢复会清除旧授权。
+- `77 shared_clipboard_state_and_batch_receipts`：保存共享工作区的剪贴板记录、草稿、选中会话与锁定素材库偏好；版本号和数据集 UUID 防止其他设备覆盖草稿，素材批量回执保证失败重试返回相同逐条结果。
+
+剪贴板入口适用于 Windows、macOS 与 iPhone 浏览器，要求 HTTPS（localhost 除外）。点击右上角铃铛读取当前内容，受限浏览器可在窗口内主动粘贴；历史仅包含本软件收录的记录，Web 无法枚举操作系统历史或保证跨应用后台监听。前台自动检查默认关闭，仅在支持 `clipboardchange` 且读取权限已授权时启用。
+
+当前访问门禁对应单数据库共享工作区，记录、草稿和库偏好沿用该隔离边界；不同设备连接同一工作区即可同步。IndexedDB 暂存网络失败的草稿，冲突时保留本机与服务端版本，不静默覆盖。`CLIPBOARD_MAX_RECORDS`、`CLIPBOARD_RETENTION_DAYS`、`CLIPBOARD_MAX_BYTES`、`CLIPBOARD_MAX_RECORD_BYTES` 设置服务端上限，窗口内可设置更小的保留范围；待保存、失败及选中记录受保护，超过容量会提示清理。完整数据库恢复会轮换剪贴板 UUID 并清空旧待保存队列和批次回执，防止旧设备自动写入恢复后的数据集。
 
 后续新增表或字段时，不要直接把一次性升级逻辑散落在业务命令里，也不得改写已经发布的迁移；应只在 `server/runtime/schema.mjs` 追加新版本及稳定指纹，并保持迁移可重复执行或在失败后可安全重试。Node 会校验已有记录的版本、名称、指纹和实现哈希，未知或被改写的迁移会明确中止；`npm run check:backend-parity` 会同时校验迁移实现与文档登记。
 

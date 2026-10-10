@@ -269,6 +269,7 @@ export function createAppWorkspaceViewProps({
   }
 
   return {
+    clipboard: { groups: data?.groups ?? [], enabled: statusOk, onSaved: actions.refreshData },
     shell: {
       activeModule: activeWorkspaceModule,
       busy,

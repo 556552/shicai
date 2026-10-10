@@ -37,4 +37,20 @@ describe('clipboard markdown normalize', () => {
     expect(finalizePastedMarkdown('\\frac{1}{2}')).toContain('$$')
     expect(finalizePastedMarkdown('- ✅ 已核对\n- ☐ 待核对')).toContain('- [x] 已核对')
   })
+
+  it('keeps code whitespace and literal symbols while cleaning surrounding prose', () => {
+    const code = '```python\n*    values\n\n\ntext = "**粗\u200b体**"\nresult = price * quantity\n```'
+    const normalized = finalizePastedMarkdown(`正文 **粗\u200b体**\n\n${code}`)
+    expect(normalized).toContain('正文 **粗体**')
+    expect(normalized).toContain(code)
+  })
+
+  it('preserves inline code, longer fences and unclosed code blocks', () => {
+    expect(finalizePastedMarkdown('示例 `a\u200bb *  2` 与 **重点**')).toBe('示例 `a\u200bb *  2` 与 **重点**')
+    const code = '````text\n```\n*    unchanged\n\n\n\\* literal\n````'
+    expect(finalizePastedMarkdown(code)).toBe(code)
+    expect(finalizePastedMarkdown('```text\n*    unchanged\n\n\n')).toBe('```text\n*    unchanged\n\n\n')
+    const indented = '    result = price * quantity\n\n\n    text = "**粗\u200b体**"'
+    expect(finalizePastedMarkdown(indented)).toBe(indented)
+  })
 })

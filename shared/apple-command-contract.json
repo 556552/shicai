@@ -673,6 +673,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "load_clipboard_state",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
       "name": "load_config_templates",
       "public": false,
       "retryable": true,
@@ -1202,6 +1208,12 @@
     },
     {
       "name": "save_automation_state",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "save_clipboard_state",
       "public": false,
       "retryable": false,
       "invalidationResponse": false

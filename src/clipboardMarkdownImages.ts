@@ -1,3 +1,5 @@
+import { protectMarkdownCode } from './clipboardTextNormalize'
+
 const REMOTE_IMAGE_PATTERN = /!\[([^\]]*)\]\((https?:\/\/[^)\s]+|blob:[^)\s]+)\)/g
 const MAX_CLIPBOARD_INLINE_IMAGE_BYTES = 2 * 1024 * 1024
 const MAX_CLIPBOARD_INLINE_IMAGES = 12
@@ -12,7 +14,8 @@ export async function inlineClipboardMarkdownImages(
   markdown: string,
   fetchImpl: ClipboardImageFetch = fetch,
 ) {
-  const source = String(markdown ?? '')
+  const protectedCode = protectMarkdownCode(String(markdown ?? ''))
+  const source = protectedCode.text
   let text = source
   let inlined = 0
   let totalBytes = 0
@@ -42,7 +45,7 @@ export async function inlineClipboardMarkdownImages(
     totalBytes += persisted.bytes
     inlined += 1
   }
-  return { text, inlined }
+  return { text: protectedCode.restore(text), inlined }
 }
 
 async function fetchClipboardImageAsDataUrl(

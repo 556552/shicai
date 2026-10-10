@@ -1,5 +1,6 @@
 // 中文注释：读写分类是审计、失效通知和客户端缓存的共同事实来源，禁止在各运行时重复维护。
 export const READ_COMMAND_NAMES = [
+  'load_clipboard_state',
   'list_library_files',
   'get_library_file',
   'load_library_file_capabilities',
@@ -76,6 +77,7 @@ export const READ_COMMAND_NAMES = [
 ]
 
 export const RETRYABLE_COMMAND_NAMES = [
+  'load_clipboard_state',
   'update_library_file_directories',
   'list_library_files',
   'get_library_file',

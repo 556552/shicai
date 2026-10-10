@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Bell,
   Command as CommandIcon,
   Download,
   Moon,
@@ -73,6 +74,7 @@ function useIdleActionCounterStyles() {
 }
 
 export type WorkspaceTopbarProps = {
+  clipboard?: { pendingCount: number; onOpen: () => void }
   browserMode: boolean
   busy: boolean
   feedback: {
@@ -102,6 +104,7 @@ export type WorkspaceTopbarProps = {
 }
 
 export function WorkspaceTopbar({
+  clipboard,
   browserMode,
   busy,
   feedback,
@@ -239,6 +242,11 @@ export function WorkspaceTopbar({
         </Suspense>
       </div>
       <div className="topbar-actions" role="toolbar" aria-label="全局操作">
+        {clipboard ? (
+          <NativeButton className={clipboard.pendingCount ? 'native-icon-action active' : 'native-icon-action'} data-topbar-primary-action title={clipboard.pendingCount ? `剪贴板待保存 ${clipboard.pendingCount} 条` : '读取并保存剪贴板内容'} aria-label={clipboard.pendingCount ? `剪贴板待保存 ${clipboard.pendingCount} 条` : '读取并保存剪贴板内容'} onClick={clipboard.onOpen}>
+            <Bell size={18}>{clipboard.pendingCount ? <circle cx="18" cy="5" r="3" fill="var(--apple-danger)" stroke="var(--apple-surface)" strokeWidth="1" /> : null}</Bell>
+          </NativeButton>
+        ) : null}
         <NativeButton
           className={globalSearchOpen ? 'native-icon-action active' : 'native-icon-action'}
           data-topbar-primary-action

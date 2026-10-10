@@ -73,6 +73,41 @@ function materialsRepositoryHarness(connection, tagAssignments, overrides = {}) 
   })
 }
 
+test('clipboard client outcomes map same-batch and existing duplicates, and replay survives later changes', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['剪贴板批次'])
+    const groupId = Number(group.insertId)
+    const repository = materialsRepositoryHarness(connection, [], { materialTitle: (title, text) => title || text, materialValue: (text) => text, jsonText: (value) => JSON.stringify(value), mergedTagsJson: () => '[]', syncMaterialGroupTags: async () => undefined })
+    const first = await repository.add_complex_items({ groupId, autoDeduplicate: true, entries: [{ clientId: 'existing', title: '已存', text: '旧正文', images: [] }] }, {})
+    const oldId = first.outcomes[0].itemId
+    const [[clipboard]] = await connection.query('SELECT scope_uid FROM clipboard_states WHERE id = 1')
+    const payload = { groupId, clipboardScope: clipboard.scope_uid, autoDeduplicate: true, requestId: 'clipboard-batch-123', entries: [
+      { clientId: 'one', title: '一', text: '新正文', images: [] },
+      { clientId: 'two', title: '二', text: '新正文', images: [] },
+      { clientId: 'three', title: '三', text: '旧正文', images: [] },
+    ] }
+    const saved = await repository.add_complex_items(payload, {})
+    assert.deepEqual(saved.outcomes.map((item) => item.status), ['saved', 'duplicate', 'duplicate'])
+    assert.equal(saved.outcomes[0].itemId, saved.outcomes[1].itemId)
+    assert.equal(saved.outcomes[2].itemId, oldId)
+    // 超时重试必须返回原来的已保存状态，不能把此前成功的第一条改报成重复。
+    await connection.execute('UPDATE material_items SET value = ? WHERE id = ?', ['后续编辑', saved.outcomes[0].itemId])
+    const replayed = await repository.add_complex_items(payload, {})
+    assert.deepEqual(replayed.outcomes, saved.outcomes)
+    assert.deepEqual(replayed.insertedIds, saved.insertedIds)
+    const [[count]] = await connection.query('SELECT COUNT(*) AS total FROM material_items WHERE group_id = ?', [groupId])
+    assert.equal(Number(count.total), 2)
+    await assert.rejects(repository.add_complex_items({ ...payload, entries: [{ ...payload.entries[0], text: '另一个正文' }] }, {}), /不同内容使用/)
+    const duplicateOnly = { groupId, autoDeduplicate: true, requestId: 'clipboard-duplicates-123', entries: [{ clientId: 'last', text: '旧正文', images: [] }] }
+    const duplicateResult = await repository.add_complex_items(duplicateOnly, {})
+    assert.deepEqual((await repository.add_complex_items(duplicateOnly, {})).outcomes, duplicateResult.outcomes)
+    assert.equal(duplicateResult.outcomes[0].itemId, oldId)
+    await connection.execute('UPDATE clipboard_states SET scope_uid = ? WHERE id = 1', ['another-dataset'])
+    await assert.rejects(repository.add_complex_items(payload, {}), /工作区已更换/)
+  } finally { await connection.end() }
+})
+
 test('batch replacement gives every row its own value instead of the last one in the batch', async () => {
   const connection = await openMigratedConnection()
   try {

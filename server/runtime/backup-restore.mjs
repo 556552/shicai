@@ -1,4 +1,5 @@
 import { restoreBackupMaterialTimestamps } from './backup-material-timestamps.mjs'
+import { resetClipboardDataset } from './clipboard-schema.mjs'
 import { errorMessage } from '../utils/errors.mjs'
 import { saveSettingsToDb } from '../db/settings.mjs'
 import { resetMaterialRelationBackupData } from './material-relation-backup.mjs'
@@ -78,6 +79,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
     throw error
   }
   try {
+    await resetClipboardDataset(conn)
     await conn.query('DELETE FROM library_file_resources')
     await conn.query('DELETE FROM library_files')
     await conn.query('DELETE FROM item_tags')

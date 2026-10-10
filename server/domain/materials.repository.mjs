@@ -22,6 +22,7 @@ import {
 import { cancelImportSessionsForUnavailableGroup } from '../runtime/import-group-lifecycle.mjs'
 import { withNamedLock } from '../utils/named-lock.mjs'
 import { copyLibraryFilesForGroup, moveLibraryFilesForGroups } from '../runtime/library-file-backup.mjs'
+import { loadMaterialBatchReceipt, materialBatchOutcomes, saveMaterialBatchReceipt } from '../runtime/material-batch-receipts.mjs'
 
 // 中文注释：素材库名唯一键冲突转成用户可读提示（sqlite 驱动已把唯一冲突规范为 ER_DUP_ENTRY），与桌面端 MySQL 1062 口径一致。
 function duplicateGroupNameError(error) {
@@ -1427,6 +1428,8 @@ export function createMaterialsRepository(ctx) {
       const groupId = Number(payload.groupId)
       const entries = Array.isArray(payload.entries) ? payload.entries : []
       const requestId = normalizeClientRequestId(payload.requestId)
+      const clientIds = entries.map((entry) => `${entry?.clientId ?? ''}`.trim()).filter(Boolean)
+      if (new Set(clientIds).size !== clientIds.length) throw new Error('客户端条目编号重复')
       if (!entries.length) throw new Error('没有可保存的复杂素材')
       if (entries.length > MAX_COMPLEX_MATERIAL_ITEMS) {
         throw new Error(`一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材`)
@@ -1451,6 +1454,10 @@ export function createMaterialsRepository(ctx) {
           )
           if (!groupRows.length) throw new Error('素材库不存在')
           const fieldSchema = normalizeMaterialFieldSchema(parseJsonObject(groupRows[0].field_schema_json))
+          if (payload.clipboardScope) {
+            const [scopeRows] = await conn.execute('SELECT scope_uid FROM clipboard_states WHERE id = 1 FOR UPDATE')
+            if (scopeRows[0]?.scope_uid !== payload.clipboardScope) throw new Error('剪贴板工作区已更换，请重新读取同步状态；草稿仍保留')
+          }
           const seen = new Set()
           const candidateEntries = []
           const requestEntries = []
@@ -1459,7 +1466,10 @@ export function createMaterialsRepository(ctx) {
           for (const [requestIndex, entry] of entries.entries()) {
             const text = sourceArtifactPreferredCanonicalText(entry?.sourceArtifact, entry?.text ?? '')
             const images = Array.isArray(entry?.images) ? entry.images.map(decodeImageUpload) : []
-            if (!text && !images.length) continue
+            if (!text && !images.length) {
+              if (entry?.clientId) throw new Error('所选内容不能为空')
+              continue
+            }
             if (images.length > MAX_IMAGES_PER_MATERIAL) {
               throw new Error(`单条素材最多保存 ${MAX_IMAGES_PER_MATERIAL} 张图片`)
             }
@@ -1473,7 +1483,8 @@ export function createMaterialsRepository(ctx) {
             const contentHash = sha256(JSON.stringify({ text, imageHashes }))
             const tagsJson = mergedTagsJson(entry?.tags, title, value)
             const customFields = normalizeCustomFieldValues(fieldSchema, entry?.customFields, { requireRequired: true })
-            requestEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, imageHashes, sourceMeta, customFields })
+            const clientId = `${entry?.clientId ?? ''}`.trim()
+            requestEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, imageHashes, sourceMeta, customFields, ...(clientId ? { clientId } : {}) })
             if (payload.autoDeduplicate && seen.has(contentHash)) {
               duplicateTitles.push(title ?? value.slice(0, 40) ?? '复杂素材')
               continue
@@ -1482,18 +1493,23 @@ export function createMaterialsRepository(ctx) {
             candidateEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, sourceMeta, sourceArtifact: entry?.sourceArtifact, customFields, images })
           }
           let normalizedEntries = candidateEntries
+          const existingIdsByHash = new Map()
           if (payload.autoDeduplicate && candidateEntries.length) {
             const existingHashes = new Set()
             const hashes = candidateEntries.map((entry) => entry.contentHash)
             for (let offset = 0; offset < hashes.length; offset += 1000) {
               const batch = hashes.slice(offset, offset + 1000)
               const [rows] = await conn.query(
-                `SELECT content_hash FROM material_items
+                `SELECT id, content_hash FROM material_items
                  WHERE group_id = ? AND deleted_at IS NULL
                    AND content_hash IN (${batch.map(() => '?').join(',')})`,
                 [groupId, ...batch],
               )
-              rows.forEach((row) => existingHashes.add(row.content_hash))
+              rows.forEach((row) => {
+                existingHashes.add(row.content_hash)
+                const previous = existingIdsByHash.get(row.content_hash)
+                if (!previous || Number(row.id) < previous) existingIdsByHash.set(row.content_hash, Number(row.id))
+              })
             }
             normalizedEntries = candidateEntries.filter((entry) => {
               if (!existingHashes.has(entry.contentHash)) return true
@@ -1505,19 +1521,21 @@ export function createMaterialsRepository(ctx) {
           const requestHash = requestId
             ? sha256(JSON.stringify({ groupId, autoDeduplicate: Boolean(payload.autoDeduplicate), entries: requestEntries }))
             : ''
-          if (await mutationRequestAlreadyApplied(conn, { requestId, commandName: 'add_complex_items', requestHash })) {
-            await conn.commit()
-            committed = true
-            return { message: '保存请求已处理', mediaChanged: false, insertedIds: [], insertedValues: [] }
-          }
+          const alreadyApplied = await mutationRequestAlreadyApplied(conn, { requestId, commandName: 'add_complex_items', requestHash })
           if (requestId) {
+            const receipt = await loadMaterialBatchReceipt(conn, requestId, requestHash)
+            if (receipt) {
+              await conn.commit()
+              committed = true
+              return { ...receipt, mediaChanged: false }
+            }
             const [requestRows] = await conn.execute(
-              `SELECT id, value, client_request_hash FROM material_items
+              `SELECT id, value, content_hash, client_request_index, client_request_hash FROM material_items
                WHERE group_id = ? AND client_request_id = ?
                ORDER BY client_request_index ASC, id ASC`,
               [groupId, requestId],
             )
-            if (requestRows.length) {
+            if (requestRows.length || alreadyApplied) {
               if (requestRows.some((row) => row.client_request_hash !== requestHash)) {
                 throw new Error('保存请求编号已被不同内容使用')
               }
@@ -1528,18 +1546,19 @@ export function createMaterialsRepository(ctx) {
                 mediaChanged: false,
                 insertedIds: requestRows.map((row) => Number(row.id)).filter((id) => id > 0),
                 insertedValues: requestRows.map((row) => `${row.value ?? ''}`),
+                outcomes: materialBatchOutcomes(requestEntries, new Map(requestRows.map((row) => [Number(row.client_request_index), Number(row.id)])), existingIdsByHash),
               }
             }
           }
           if (!normalizedEntries.length) {
+            const result = {
+              message: duplicateTitles.length ? `没有新增素材，跳过重复 ${duplicateTitles.length} 条` : '没有可保存的素材',
+              insertedIds: [], insertedValues: [], outcomes: materialBatchOutcomes(requestEntries, new Map(), existingIdsByHash),
+            }
+            await saveMaterialBatchReceipt(conn, requestId, requestHash, result)
             await conn.commit()
             committed = true
-            return {
-              message: duplicateTitles.length ? `没有新增素材，跳过重复 ${duplicateTitles.length} 条` : '没有可保存的素材',
-              mediaChanged: false,
-              insertedIds: [],
-              insertedValues: [],
-            }
+            return { ...result, mediaChanged: false }
           }
 
           // 中文注释：条目一次 INSERT；图片落盘仍需 itemId，资产行与来源工件再分别批量写入。
@@ -1608,16 +1627,17 @@ export function createMaterialsRepository(ctx) {
             after: { itemIds: insertedIds },
           })
           await syncMaterialGroupTags(conn, groupId)
-          await conn.commit()
-          committed = true
-          return {
+          const result = {
             message: duplicateTitles.length
               ? `已新增 ${insertedIds.length} 条复杂素材，跳过重复 ${duplicateTitles.length} 条`
               : `已新增 ${insertedIds.length} 条复杂素材`,
-            mediaChanged: true,
-            insertedIds,
-            insertedValues: normalizedEntries.map((entry) => entry.value),
+            insertedIds, insertedValues: normalizedEntries.map((entry) => entry.value),
+            outcomes: materialBatchOutcomes(requestEntries, new Map(normalizedEntries.map((entry, index) => [entry.requestIndex, insertedIds[index]])), existingIdsByHash),
           }
+          await saveMaterialBatchReceipt(conn, requestId, requestHash, result)
+          await conn.commit()
+          committed = true
+          return { ...result, mediaChanged: true }
         } catch (error) {
           if (!committed) {
             const rolledBack = await conn.rollback().then(() => true, () => false)
@@ -1631,6 +1651,7 @@ export function createMaterialsRepository(ctx) {
         message: mutation.message,
         insertedIds: mutation.insertedIds ?? [],
         insertedValues: mutation.insertedValues ?? [],
+        outcomes: mutation.outcomes ?? [],
         data: await appData(groupId),
       }
     },

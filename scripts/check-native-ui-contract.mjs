@@ -57,6 +57,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/learningWorkspace.tsx', new Set(["../styles/apple-learning-source.css", "../styles/apple-learning-workspace.css"])],
   ['src/modules/materialLibraryWorkspace.tsx', new Set(["../styles/apple-category-outline.css", "../styles/apple-material-category-tree.css"])],
   ['src/modules/libraryFilesPanel.tsx', new Set(["../styles/apple-library-files.css"])],
+  ['src/modules/ClipboardSaveDialog.tsx', new Set(["../styles/apple-clipboard-save.css"])],
   ['src/modules/libraryFileViewer.tsx', new Set(["../styles/apple-library-files.css", "../styles/apple-category-outline.css"])],
   ['src/modules/readingWorkspace.tsx', new Set(["../styles/apple-reading-workspace.css"])],
   ['src/modules/releaseCenterPanel.tsx', new Set(["../styles/apple-release-center.css"])],
@@ -190,7 +191,12 @@ const HARDCODED_TYPE_SCALE_RATCHET = {
 
 // 独立新功能域单独计量；旧设计系统19,061条声明预算不变，不能借此扩大其他界面。
 // 原文件查看器331条声明均按需载入，依据及验证见 docs/library-files.md。
-const LAZY_DOMAIN_DECLARATION_BUDGETS = new Map([['src/styles/apple-library-files.css', 331]])
+const LAZY_DOMAIN_DECLARATION_BUDGETS = new Map([
+  ['src/styles/apple-library-files.css', 331],
+  ['src/styles/apple-clipboard-save.css', 303],
+])
+// 剪贴板是独立按需窗口，体积单独锁定；旧设计系统与首屏预算保持原值，依据见 docs/clipboard-save.md。
+const LAZY_DOMAIN_GZIP_BUDGETS = new Map([['src/styles/apple-clipboard-save.css', 2000]])
 
 const STYLE_SYSTEM_BUDGET = {
   // 中文注释：预算按声明数与字节计量，两者都不受压缩格式影响。早先按物理行计量会把压缩成单行的
@@ -611,7 +617,10 @@ function scanCssFileGovernance(file, source) {
     if (domainBudget === undefined) appleStyleDeclarations += declarations
     else if (declarations > domainBudget) addViolation('style-budget', file, 1, `lazy domain declares ${declarations} properties; maximum is ${domainBudget}`)
     // 逐文件压缩、拼起来再 gzip，与 vite 产出的单张样式表口径一致。
-    appleStyleMinified.push(transform({ filename: file, code: Buffer.from(source), minify: true }).code)
+    const minified = transform({ filename: file, code: Buffer.from(source), minify: true }).code
+    const gzipBudget = LAZY_DOMAIN_GZIP_BUDGETS.get(file)
+    if (gzipBudget === undefined) appleStyleMinified.push(minified)
+    else if (gzipSync(minified).length > gzipBudget) addViolation('style-budget', file, 1, `lazy domain gzip exceeds ${gzipBudget} bytes`)
     if (file !== 'src/styles/apple-tokens.css') {
       // alpha 由运行时变量给出的颜色不算债务：全屏材质的不透明度是用户可调项，只能在用到的地方
       // 现算，做不成静态 token。其余字面量都要收进色板。

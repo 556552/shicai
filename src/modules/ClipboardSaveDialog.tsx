@@ -1,0 +1,222 @@
+import { Check, ChevronDown, ClipboardList, Lock, Plus, RefreshCw, Save, Settings2, Trash2, Unlock, X } from 'lucide-react'
+import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { normalizeMaterialFieldSchema, type MaterialFieldSchema } from '../customFields'
+import { MarkdownDisplay } from '../MarkdownDisplay'
+import { richTextPreviewMarkdownConfig, type DisplayMarkdownConfig } from '../displayEngine'
+import { sourceArtifactOriginalText } from '../sourceArtifact'
+import { DialogPortal, NativeButton, NativeCheckbox, NativeDialog, NativeMenu, NativePopover, NativeTextArea, NativeTextField } from '../ui/native'
+import { CustomFieldValuesEditor } from './customFieldValuesEditor'
+import type { ClipboardDraft, ClipboardRecord, ClipboardSaveDialogProps, ClipboardTab } from './clipboardTypes'
+import { clipboardMissingFields } from './clipboardState'
+import '../styles/apple-clipboard-save.css'
+
+const TABS: Array<{ id: ClipboardTab; label: string }> = [
+  { id: 'preview', label: '保存效果' },
+  { id: 'original', label: '复制原文' },
+  { id: 'edit', label: '编辑正文' },
+]
+const RECORD_STATUS = { pending: '待保存', saved: '已保存', duplicate: '已有相同素材', ignored: '已忽略提醒' }
+const SAVE_STATUS = { draft: '', saving: '正在保存', saved: '已保存', duplicate: '已有相同素材', failed: '保存失败', queued: '已提交队列，等待保存' }
+
+function capturedTime(value: string) {
+  const time = new Date(value)
+  return Number.isNaN(time.getTime()) ? '复制时间未知' : time.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+function recordDraft(record: ClipboardRecord, drafts: ClipboardSaveDialogProps['state']['drafts']): ClipboardDraft {
+  return drafts[record.id] ?? { title: record.title, text: record.text, tags: [] }
+}
+
+type ClipboardContentBlockProps = {
+  record: ClipboardRecord
+  draft: ClipboardDraft
+  index: number
+  tab: ClipboardTab
+  previewConfig: DisplayMarkdownConfig
+  schema: MaterialFieldSchema
+  busy: boolean
+  onDraftChange: ClipboardSaveDialogProps['onDraftChange']
+  onRemove: ClipboardSaveDialogProps['onRemove']
+}
+
+/** 各块保持同一记录 key；输入直接更新草稿，切页/关闭不会遗失待提交的缓冲文字。 */
+const ClipboardContentBlock = memo(function ClipboardContentBlock({ record, draft, index, tab, previewConfig, schema, busy, onDraftChange, onRemove }: ClipboardContentBlockProps) {
+  const missingFields = clipboardMissingFields(schema, draft)
+  return (
+    <section className="clipboard-content-block" data-clipboard-record={record.id} aria-label={`第 ${index + 1} 条内容块`}>
+      <div className="clipboard-block-header">
+        <span className="clipboard-block-number">{index + 1}</span>
+        <NativeTextField value={draft.title} maxLength={200} placeholder="素材标题，可不填" aria-label={`第 ${index + 1} 条素材标题`} disabled={busy} onChange={(event) => onDraftChange(record.id, { title: event.target.value })} />
+        <NativeButton className="native-icon-action" title={`移除第 ${index + 1} 条，本次不保存，保留历史与草稿`} aria-label={`移除第 ${index + 1} 条内容`} disabled={busy} onClick={() => onRemove(record.id)}><X size={17} /></NativeButton>
+      </div>
+      <div className="clipboard-block-meta">
+        <span>{record.sourceLabel || '来源未确认'} · {capturedTime(record.capturedAt)}</span>
+        {draft.saveStatus && SAVE_STATUS[draft.saveStatus] ? <span className={draft.saveStatus === 'failed' ? 'clipboard-warning' : ''}>{SAVE_STATUS[draft.saveStatus]}</span> : null}
+      </div>
+      <div className={`clipboard-block-body clipboard-block-${tab}`} role="region" aria-label={`第 ${index + 1} 条正文，独立滚动`} tabIndex={tab === 'edit' ? undefined : 0}>
+        {tab === 'edit' ? (
+          <NativeTextArea className="clipboard-block-editor" value={draft.text} aria-label={`第 ${index + 1} 条素材正文`} spellCheck={false} disabled={busy} onChange={(event) => onDraftChange(record.id, { text: event.target.value })} />
+        ) : tab === 'original' ? (
+          <pre className="clipboard-original-text">{record.plainText || sourceArtifactOriginalText(record.sourceArtifact) || sourceArtifactOriginalText(record.sourceArtifact, 'text/html') || record.html || '这条内容没有文本原文。'}</pre>
+        ) : draft.text.trim() ? <MarkdownDisplay source={draft.text} config={previewConfig} /> : <p className="clipboard-help">{record.images.length ? '此条内容包含图片。' : '正文为空，请切换到“编辑正文”填写。'}</p>}
+      </div>
+      {record.images.length ? (
+        <div className="clipboard-block-images" aria-label={`第 ${index + 1} 条附带图片`}>
+          {record.images.map((image, imageIndex) => (
+            <figure key={`${imageIndex}:${image.fileName}`}>
+              {/^image\/(png|jpeg|webp|gif|avif)$/i.test(image.mimeType) ? <img src={`data:${image.mimeType};base64,${image.dataBase64}`} alt={image.fileName} loading="lazy" /> : null}
+              <figcaption>{image.fileName}</figcaption>
+            </figure>
+          ))}
+        </div>
+      ) : null}
+      {draft.error ? <p className="clipboard-warning" role="alert">{draft.error}。正文仍保留，可再次保存。</p> : null}
+      {record.warnings?.length ? <p className="clipboard-help">{record.warnings.join('；')}</p> : null}
+      {schema.fields.length ? (
+        <details className="clipboard-block-fields" open={missingFields.length > 0}>
+          <summary>素材字段{missingFields.length ? ` · 请填写 ${missingFields.join('、')}` : ''}</summary>
+          <fieldset disabled={busy}>
+            <CustomFieldValuesEditor schema={schema} item={{ id: 0, title: draft.title, value: draft.text, itemType: record.images.length ? draft.text.trim() ? 'mixed' : record.images.length > 1 ? 'gallery' : 'image' : 'text' }} values={draft.customFields ?? {}} onChange={(customFields) => onDraftChange(record.id, { customFields })} />
+          </fieldset>
+        </details>
+      ) : null}
+    </section>
+  )
+})
+
+export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
+  const { state, groups, busy, reading, loading = false, notice, syncStatus, saveSummary, conflict, latestRecordId } = props
+  const { session, preferences, records, drafts } = state
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [pickingIds, setPickingIds] = useState<string[]>(session.selectedIds)
+  const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
+  const [newGroupOpen, setNewGroupOpen] = useState(false)
+  const [newGroupName, setNewGroupName] = useState('')
+  const [pasteOpen, setPasteOpen] = useState(false)
+  const [tagsInput, setTagsInput] = useState(session.commonTags.join(', '))
+  const tagsFocused = useRef(false)
+  const panelId = useId()
+  const selectableGroups = useMemo(() => groups.filter((group) => !group.archived), [groups])
+  const selectedGroup = selectableGroups.find((group) => group.id === session.targetGroupId)
+  const schema = useMemo(() => normalizeMaterialFieldSchema(selectedGroup?.fieldSchema), [selectedGroup?.fieldSchema])
+  const previewConfig = useMemo(() => richTextPreviewMarkdownConfig(selectedGroup?.displayConfig.markdown), [selectedGroup?.displayConfig.markdown])
+  const selectedRecords = useMemo(() => {
+    const byId = new Map(records.map((record) => [record.id, record]))
+    return session.selectedIds.flatMap((id) => byId.has(id) ? [byId.get(id)!] : [])
+  }, [records, session.selectedIds])
+  const selectedCount = selectedRecords.length
+  const blocked = busy || loading
+  const emptyCount = selectedRecords.filter((record) => !recordDraft(record, drafts).text.trim() && !record.images.length).length
+  const missingCount = selectedRecords.filter((record) => clipboardMissingFields(schema, recordDraft(record, drafts)).length).length
+  const hasLatest = Boolean(latestRecordId && records.some((record) => record.id === latestRecordId) && !session.selectedIds.includes(latestRecordId))
+  const pickingCount = records.filter((record) => pickingIds.includes(record.id)).length
+  const processedRecords = records.filter((record) => record.status !== 'pending' && !session.selectedIds.includes(record.id))
+  const pickingProcessed = processedRecords.some((record) => pickingIds.includes(record.id))
+
+  useEffect(() => {
+    // 标签分隔符输入期间保留原始输入；正文仍由领域状态即时持有。
+    if (!tagsFocused.current) setTagsInput(session.commonTags.join(', '))
+  }, [session.commonTags])
+
+  function togglePicking(id: string) {
+    setPickingIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id])
+  }
+
+  async function createGroup() {
+    if (!newGroupName.trim()) return
+    const result = await props.onCreateGroup(newGroupName.trim())
+    if (result === false) return
+    setNewGroupOpen(false)
+    setNewGroupName('')
+  }
+
+  return (
+    <DialogPortal>
+      <NativeDialog className="clipboard-save-dialog" overlayClassName="clipboard-save-overlay" label="保存剪贴板内容" title="保存剪贴板内容" description={`已选 ${selectedCount} 条复制内容 · 每块保存为一条素材`} onClose={busy ? undefined : props.onClose} data-dialog-busy={busy ? 'true' : undefined} footer={(
+        <div className="clipboard-save-footer">
+          <NativeButton className="native-action-button quiet" disabled={blocked || !selectedCount} title="取消这些内容的提醒，保留剪贴板历史和编辑草稿" onClick={props.onIgnoreSelected}><Trash2 size={15} /><span>忽略本次所选 {selectedCount} 条</span></NativeButton>
+          <div className="clipboard-footer-actions">
+            <NativeButton className="native-action-button" disabled={busy} onClick={props.onClose}>稍后处理</NativeButton>
+            <NativeButton className="native-action-button primary" busy={busy} disabled={blocked || conflict || !selectedCount || !selectedGroup || Boolean(emptyCount || missingCount)} onClick={props.onSave}><Save size={17} /><span>{selectedRecords.some((record) => drafts[record.id]?.saveStatus === 'failed') ? '重试保存' : '保存'} {selectedCount} 条素材</span></NativeButton>
+          </div>
+        </div>
+      )}>
+        {conflict ? (
+          <div className="clipboard-conflict" role="alert">
+            {props.datasetChanged ? <p>当前数据集已更换。继续操作会将本机内容复制为独立记录，旧素材库锁定不会带入，请重新选择保存位置。</p> : null}
+            <p>另一个窗口更新了剪贴板草稿。请选择继续使用的版本；本机有差异的编辑会另存为待保存副本。</p>
+            <div className="clipboard-button-row"><NativeButton className="native-action-button" disabled={busy} onClick={props.onRestoreConflict}>使用同步版本</NativeButton><NativeButton className="native-action-button" disabled={busy} onClick={props.onKeepCurrentDraft}>以当前草稿继续</NativeButton></div>
+          </div>
+        ) : null}
+        {notice || syncStatus ? <p className="clipboard-notice" role="status" aria-live="polite">{notice}{notice && syncStatus ? ' · ' : ''}{syncStatus}</p> : null}
+        {saveSummary ? <p className="clipboard-save-summary" role="status">{saveSummary.message || `已保存 ${saveSummary.saved} 条${saveSummary.libraryName ? `到「${saveSummary.libraryName}」` : ''}；已有相同素材 ${saveSummary.duplicate} 条；失败 ${saveSummary.failed} 条${saveSummary.queued ? `；等待保存 ${saveSummary.queued} 条` : ''}`}</p> : null}
+        <div className="clipboard-save-layout">
+          <div className="clipboard-save-main">
+            <div className="clipboard-content-toolbar">
+              <div className="clipboard-view-tabs" role="tablist" aria-label="内容视图">
+                {TABS.map((tab, index) => <NativeButton key={tab.id} id={`${panelId}-${tab.id}`} role="tab" aria-controls={panelId} aria-selected={session.activeTab === tab.id} tabIndex={session.activeTab === tab.id ? 0 : -1} className={`native-action-button${session.activeTab === tab.id ? ' active' : ''}`} disabled={busy} onClick={() => props.onTabChange(tab.id)} onKeyDown={(event) => { if (event.nativeEvent.isComposing) return; const nextIndex = event.key === 'ArrowRight' ? (index + 1) % TABS.length : event.key === 'ArrowLeft' ? (index + TABS.length - 1) % TABS.length : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : null; if (nextIndex === null) return; event.preventDefault(); props.onTabChange(TABS[nextIndex].id); document.getElementById(`${panelId}-${TABS[nextIndex].id}`)?.focus() }}>{tab.label}</NativeButton>)}
+              </div>
+              <NativePopover className="clipboard-history-popover" open={historyOpen} placement="bottom-start" aria-label="选择剪贴板记录" anchor={(
+                <NativeButton className="native-action-button" aria-expanded={historyOpen} disabled={blocked} onClick={() => { if (!historyOpen) setPickingIds(session.selectedIds); setHistoryOpen((open) => !open) }}><ClipboardList size={17} /><span>选择剪贴板内容</span><ChevronDown size={16} /></NativeButton>
+              )}>
+                <div className="clipboard-history-picker" onKeyDown={(event) => { if (event.key === 'Escape' && !event.nativeEvent.isComposing) { event.preventDefault(); event.stopPropagation(); setHistoryOpen(false) } }}>
+                  <div className="clipboard-history-heading"><strong>已记录 {records.length} 条 · 可多选</strong><NativeButton className="native-icon-action" title="取消本次选择" onClick={() => setHistoryOpen(false)}><X size={16} /></NativeButton></div>
+                  <p className="clipboard-help">这里显示本软件已收录的复制内容。浏览器无法读取系统完整的剪贴板历史。</p>
+                  <div className="clipboard-history-list" role="region" aria-label="剪贴板历史记录" tabIndex={0}>
+                    {records.length ? records.map((record) => <div className={`clipboard-history-row${pickingIds.includes(record.id) ? ' selected' : ''}`} key={record.id}>
+                      <label className="clipboard-history-select">
+                        <NativeCheckbox bare checked={pickingIds.includes(record.id)} aria-label={`选择 ${record.title || '未命名内容'}`} onChange={() => togglePicking(record.id)} />
+                        <span><strong>{record.title || '未命名内容'}</strong><span className="clipboard-history-excerpt">{record.text.slice(0, 180).replace(/\s+/g, ' ') || `${record.images.length} 张图片`}</span><small>{capturedTime(record.capturedAt)} · {RECORD_STATUS[record.status]}{record.id === latestRecordId ? ' · 最新一条' : ''}</small></span>
+                      </label>
+                      <NativeButton className="native-icon-action" title={`删除“${record.title || '未命名内容'}”的记录及草稿`} disabled={blocked} onClick={() => setDeleteConfirmId((id) => id === record.id ? null : record.id)}><Trash2 size={15} /></NativeButton>
+                      {deleteConfirmId === record.id ? <div className="clipboard-history-delete"><span>删除这条复制记录及编辑草稿？已保存的素材不受影响。</span><NativeButton className="native-action-button" disabled={blocked} onClick={() => { props.onDeleteRecord(record.id); setPickingIds((ids) => ids.filter((id) => id !== record.id)); setDeleteConfirmId(null) }}>确认删除</NativeButton><NativeButton className="native-action-button quiet" onClick={() => setDeleteConfirmId(null)}>取消</NativeButton></div> : null}
+                    </div>) : <p className="clipboard-help">暂无记录，可以读取当前剪贴板或主动粘贴。</p>}
+                  </div>
+                  <div className="clipboard-history-cleanup"><NativeButton className="native-action-button quiet" disabled={blocked || !processedRecords.length || pickingProcessed} title={pickingProcessed ? '请先应用勾选内容或取消勾选，再清理已处理记录' : '删除本次保存之外的已保存、重复和已忽略记录及其草稿；已保存素材不受影响'} onClick={props.onClearProcessed}>清理已处理记录</NativeButton><small>保留本次保存所选内容</small></div>
+                  <div className="clipboard-history-footer"><NativeButton className="native-action-button" disabled={!records.length} onClick={() => setPickingIds(pickingCount === records.length ? [] : records.map((record) => record.id))}>{pickingCount === records.length && records.length ? '取消全选' : '全选'}</NativeButton><NativeButton className="native-action-button primary" disabled={!pickingCount} onClick={() => { props.onApplySelection(records.filter((record) => pickingIds.includes(record.id)).map((record) => record.id)); setHistoryOpen(false) }}>使用所选 {pickingCount} 条</NativeButton></div>
+                </div>
+              </NativePopover>
+            </div>
+            <div className="clipboard-capture-actions">
+              <NativeButton className="native-action-button" disabled={blocked || reading} busy={reading} onClick={props.onReadCurrent}><RefreshCw size={15} /><span>读取当前剪贴板</span></NativeButton>
+              <NativeButton className="native-action-button" aria-expanded={pasteOpen} disabled={blocked} onClick={() => setPasteOpen((open) => !open)}>主动粘贴</NativeButton>
+              {hasLatest ? <NativeButton className="native-action-button" disabled={blocked} onClick={props.onAddLatest}><Plus size={15} /><span>添加最新一条</span></NativeButton> : null}
+            </div>
+            {pasteOpen ? <label className="clipboard-paste-entry"><span>在此粘贴内容，加入剪贴板记录</span><NativeTextArea value="" placeholder="点击这里，然后按 ⌘V / Ctrl+V" aria-label="主动粘贴剪贴板内容" disabled={blocked || reading} onChange={() => undefined} onPaste={(event) => { event.preventDefault(); if (!blocked && !reading) void props.onPaste(event.clipboardData) }} /></label> : null}
+            <p className="clipboard-help">{session.activeTab === 'preview' ? '按保存后的阅读效果预览。' : session.activeTab === 'original' ? '保留复制时的原文，编辑正文不会改动原文。' : '各块标题和正文分别编辑，可切回“保存效果”检查。'} 内容块列表整体滚动，每块正文也可单独滚动。</p>
+            <div className="clipboard-block-list" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${session.activeTab}`} tabIndex={0} aria-label="所选内容块列表，整体滚动">
+              {loading ? <p className="clipboard-empty" role="status">正在读取剪贴板记录…</p> : selectedRecords.length ? selectedRecords.map((record, index) => <ClipboardContentBlock key={record.id} record={record} draft={recordDraft(record, drafts)} index={index} tab={session.activeTab} previewConfig={previewConfig} schema={schema} busy={busy} onDraftChange={props.onDraftChange} onRemove={props.onRemove} />) : <p className="clipboard-empty">请选择要保存的剪贴板内容，或读取当前剪贴板。</p>}
+            </div>
+          </div>
+          <aside className="clipboard-save-options" aria-label="保存选项">
+            <div className="clipboard-library-heading"><strong>保存到素材库</strong><NativeButton className="native-action-button quiet" disabled={blocked} aria-expanded={newGroupOpen} onClick={() => setNewGroupOpen((open) => !open)}>新建素材库</NativeButton></div>
+            <div className="clipboard-library-selector">
+              <NativeMenu value={session.targetGroupId ?? ''} aria-label="保存到素材库" aria-invalid={session.targetGroupId !== null && !selectedGroup} disabled={blocked} onChange={(event) => props.onTargetGroupChange(event.target.value ? Number(event.target.value) : null)}>
+                <option value="">请选择素材库</option>
+                {session.targetGroupId !== null && !selectedGroup ? <option value={session.targetGroupId}>目标素材库已不可用</option> : null}
+                {selectableGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+              </NativeMenu>
+              <NativeButton className={`native-icon-action${preferences.lockedGroupId !== null ? ' active' : ''}`} aria-pressed={preferences.lockedGroupId !== null} disabled={blocked || !selectedGroup} title={preferences.lockedGroupId !== null ? '解除素材库锁定' : '锁定此素材库，下次打开继续使用'} onClick={props.onToggleLock}>{preferences.lockedGroupId !== null ? <Lock size={17} /> : <Unlock size={17} />}</NativeButton>
+            </div>
+            <p className="clipboard-help">{preferences.lockedGroupId !== null ? '已锁定，下次打开继续使用。切换素材库会同时更改锁定目标。' : '未锁定时，默认使用最近成功保存过的素材库。'}</p>
+            {!selectedGroup ? <p className="clipboard-warning">{session.targetGroupId === null ? '请先选择素材库。' : '目标素材库不可用，请重新选择。内容仍保留。'}</p> : null}
+            {newGroupOpen ? <form className="clipboard-new-library" onSubmit={(event) => { event.preventDefault(); void createGroup() }}><NativeTextField value={newGroupName} placeholder="素材库名称" aria-label="新素材库名称" disabled={blocked} onChange={(event) => setNewGroupName(event.target.value)} /><NativeButton type="submit" className="native-action-button" disabled={blocked || !newGroupName.trim()}>创建并选择</NativeButton></form> : null}
+            <label className="clipboard-common-tags"><span>统一添加标签（可选）</span><NativeTextField value={tagsInput} placeholder="多个标签用逗号分隔" aria-label="统一添加标签" disabled={blocked} onFocus={() => { tagsFocused.current = true }} onBlur={() => { tagsFocused.current = false; setTagsInput(session.commonTags.join(', ')) }} onChange={(event) => { setTagsInput(event.target.value); props.onCommonTagsChange(event.target.value) }} /></label>
+            <p className="clipboard-help">素材库与统一标签应用于全部所选内容。每块保存为一条素材，标题、正文与素材字段分别编辑。</p>
+            {emptyCount || missingCount ? <p className="clipboard-warning" role="status">{emptyCount ? `${emptyCount} 条正文为空。` : ''}{missingCount ? `${missingCount} 条素材的必填字段尚未填写。` : ''}请在对应内容块中补充后保存。</p> : null}
+            <details className="clipboard-preferences">
+              <summary><Settings2 size={16} />剪贴板设置</summary>
+              <NativeCheckbox label="自动检查新复制内容" checked={preferences.captureEnabled} disabled={blocked} onChange={(event) => props.onPreferencesChange({ captureEnabled: event.target.checked })} />
+              <p className="clipboard-help">仅浏览器支持且已授权时，在前台检查新复制内容。只提示铃铛，不主动弹窗，也可手动读取或粘贴。</p>
+              <label><span>历史保留条数</span><NativeTextField type="number" min={1} step={1} value={preferences.maxRecords} disabled={blocked} onChange={(event) => { if (event.target.value) props.onPreferencesChange({ maxRecords: Math.max(1, Math.trunc(Number(event.target.value))) }) }} /></label>
+              <label><span>历史保留天数</span><NativeTextField type="number" min={1} step={1} value={preferences.retentionDays} disabled={blocked} onChange={(event) => { if (event.target.value) props.onPreferencesChange({ retentionDays: Math.max(1, Math.trunc(Number(event.target.value))) }) }} /></label>
+              <label><span>历史容量（MB）</span><NativeTextField type="number" min={1} step={1} value={Math.round(preferences.maxBytes / 1024 / 1024)} disabled={blocked} onChange={(event) => { if (event.target.value) props.onPreferencesChange({ maxBytes: Math.max(1, Number(event.target.value)) * 1024 * 1024 }) }} /></label>
+              <p className="clipboard-help">编辑中的内容保留为草稿；历史按保留策略清理。</p>
+            </details>
+            <div className="clipboard-save-note"><Check size={16} /><p>保存时保留标题、加粗、列表、表格与代码结构。</p></div>
+          </aside>
+        </div>
+      </NativeDialog>
+    </DialogPortal>
+  )
+}

@@ -159,6 +159,13 @@ describe('rich clipboard conversion', () => {
     expect(duplicateFetch).toHaveBeenCalledOnce()
   })
 
+  it('does not download or rewrite image syntax inside code examples', async () => {
+    const fetchImage = vi.fn()
+    const source = '```markdown\n![示例](https://example.com/fenced.png)\n\n\n```\n\n`![示例](https://example.com/inline.png)`'
+    expect(await inlineClipboardMarkdownImages(source, fetchImage)).toEqual({ text: source, inlined: 0 })
+    expect(fetchImage).not.toHaveBeenCalled()
+  })
+
   it('stops remote image work at the shared time budget', async () => {
     vi.useFakeTimers()
     const stalledFetch = vi.fn((_input: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {

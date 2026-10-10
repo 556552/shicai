@@ -113,6 +113,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_app_data
     case load_app_resources
     case load_automation_state
+    case load_clipboard_state
     case load_config_templates
     case load_data_diagnostics
     case load_feedback_state
@@ -202,6 +203,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case save_app_settings
     case save_auto_tag_rule
     case save_automation_state
+    case save_clipboard_state
     case save_config_template
     case save_feedback_settings
     case save_generation_history
@@ -286,6 +288,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_analytics_report,
         .load_app_data,
         .load_app_resources,
+        .load_clipboard_state,
         .load_config_templates,
         .load_data_diagnostics,
         .load_feedback_state,

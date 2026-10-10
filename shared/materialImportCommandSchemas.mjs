@@ -54,7 +54,7 @@ export function validateSourceArtifact(payload, label) {
   return {
     schemaVersion: boundedInteger(source.schemaVersion, `${label}版本`, 1, 1, 1),
     sourceKind: allowedValue(source.sourceKind, new Set(['clipboard', 'manual-edit', 'import']), `${label}类型`, 'clipboard'),
-    captureMode: allowedValue(source.captureMode, new Set(['paste-event', 'manual-edit', 'import']), `${label}采集方式`, 'paste-event'),
+    captureMode: allowedValue(source.captureMode, new Set(['paste-event', 'browser-read', 'manual-edit', 'import']), `${label}采集方式`, 'paste-event'),
     capturedAt: optionalString(source.capturedAt, `${label}采集时间`, 80) ?? '',
     primaryMimeType: optionalString(source.primaryMimeType, `${label}主 MIME`, 200) ?? '',
     parts,
@@ -66,6 +66,7 @@ function validateComplexMaterialEntry(payload, label) {
   const source = plainObject(payload, label)
   return {
     ...source,
+    clientId: optionalString(source.clientId, `${label}客户端条目编号`, 120),
     title: optionalText(source.title, `${label}标题`, 1000),
     text: optionalText(source.text, `${label}正文`) ?? '',
     tags: stringArray(source.tags ?? [], `${label}标签`, MAX_ARRAY_LENGTH).map((tag) => tag.slice(0, MAX_TAG_NAME_LENGTH)),
@@ -78,11 +79,14 @@ function validateComplexMaterialEntry(payload, label) {
 function validateAddComplexItems(payload) {
   const source = plainObject(payload)
   const entries = objectArray(source.entries, '复杂素材', MAX_COMPLEX_MATERIAL_ITEMS).map((entry, index) => validateComplexMaterialEntry(entry, `复杂素材 ${index + 1}`))
+  const clientIds = entries.map((entry) => entry.clientId).filter(Boolean)
+  if (new Set(clientIds).size !== clientIds.length) throw new Error('客户端条目编号重复')
   const imageCount = entries.reduce((count, entry) => count + entry.images.length, 0)
   if (imageCount > MAX_IMAGE_UPLOADS_PER_REQUEST) throw new Error(`单次最多上传 ${MAX_IMAGE_UPLOADS_PER_REQUEST} 张图片，请分批保存`)
   return {
     ...source,
     groupId: positiveInteger(source.groupId, '素材库 ID'),
+    clipboardScope: optionalString(source.clipboardScope, '剪贴板工作区标识', 120),
     entries,
     autoDeduplicate: booleanValue(source.autoDeduplicate, '自动去重', true),
   }

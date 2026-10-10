@@ -65,19 +65,55 @@ export function chooseConvertedClipboardText(
 }
 
 export function finalizePastedMarkdown(text: string) {
+  const protectedCode = protectMarkdownCode(String(text ?? ''))
   const cleaned = collapseLooseListMarkdown(
     unwrapHardWrappedMarkdown(
-      promoteMermaidFences(
-        convertTaskListEmoji(
-          wrapTikzAsCode(
-            stripInvisibleMarkdownNoise(String(text ?? '')),
-          ),
+      convertTaskListEmoji(
+        wrapTikzAsCode(
+          stripInvisibleMarkdownNoise(protectedCode.text),
         ),
       ),
     ),
   )
     .replace(/^(\s*[-+*])\s{2,}/gm, '$1 ')
-  return normalizeMathDelimiters(cleaned)
+  return promoteMermaidFences(protectedCode.restore(normalizeMathDelimiters(cleaned)))
+}
+
+/** 正文排版修复不触碰代码字节；保留围栏，让既有换行和公式识别继续认识代码边界。 */
+export function protectMarkdownCode(text: string) {
+  let prefix = '\uE000clipboard-code-'
+  while (text.includes(prefix)) prefix += '-'
+  const parts: string[] = []
+  const protect = (value: string) => `${prefix}${parts.push(value) - 1}\uE001`
+  const lines = text.split('\n')
+  const output: string[] = []
+  for (let index = 0; index < lines.length; index += 1) {
+    const indentation = /^(?: {4}|\t)/.exec(lines[index])?.[0]
+    if (indentation) {
+      let end = index + 1
+      while (end < lines.length && (/^(?: {4}|\t)/.test(lines[end]) || !lines[end].trim())) end += 1
+      output.push(`${indentation}${protect(lines.slice(index, end).join('\n').slice(indentation.length))}`)
+      index = end - 1
+      continue
+    }
+    const opening = /^[ \t]{0,3}(`{3,}|~{3,})(.*)$/.exec(lines[index])
+    if (!opening || (opening[1][0] === '`' && opening[2].includes('`'))) {
+      output.push(lines[index].replace(/(`+)(.*?)\1(?!`)/g, (_match, marker: string, content: string) => `${marker}${protect(content)}${marker}`))
+      continue
+    }
+    const marker = opening[1]
+    const closing = new RegExp(`^[ \\t]{0,3}${marker[0]}{${marker.length},}[ \\t]*\\r?$`)
+    let end = index + 1
+    while (end < lines.length && !closing.test(lines[end])) end += 1
+    output.push(lines[index])
+    if (end > index + 1) output.push(protect(lines.slice(index + 1, end).join('\n')))
+    if (end < lines.length) output.push(lines[end])
+    index = end
+  }
+  return {
+    text: output.join('\n'),
+    restore: (value: string) => value.replace(new RegExp(`${prefix}(\\d+)\uE001`, 'g'), (_match, index: string) => parts[Number(index)]),
+  }
 }
 
 export function collapseLooseListMarkdown(text: string) {

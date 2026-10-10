@@ -34,6 +34,9 @@ export const PDF_DISPLAY_PREVIEW_DEBOUNCE_MS = 180
 // 反馈状态 JSON.stringify + localStorage.setItem 是同步写；连续记录时用节流合并落盘，
 // 崩溃丢失窗口恒定。不要改成防抖，否则连点会被无限推迟。
 export const FEEDBACK_PERSIST_THROTTLE_MS = 200
+// 草稿持续编辑时周期同步，避免逐键请求或一直防抖而不落盘。
+export const CLIPBOARD_SYNC_THROTTLE_MS = 1000
+export const CLIPBOARD_REFRESH_MS = 30000
 
 export type PoolRiskState = {
   availableCount: number

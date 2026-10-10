@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { ClipboardState, ClipboardStateResponse } from './clipboardTypes'
 import { callBackend, stageImportItemAssetBinary, type BackendRequestOptions, type BinaryImportAssetRequest } from '../backend'
 import { settingsSaveAppData } from '../responseContracts'
 import type { ExtendedOutputFormat } from '../random'
@@ -578,8 +579,8 @@ export function useMaterialBackend() {
   return useMemo(() => ({
     addItems: (groupId: number, rawText: string, autoDeduplicate: boolean, requestId?: string) =>
       callBackend<MutationResult>('add_items', { groupId, rawText, autoDeduplicate, ...(requestId ? { requestId } : {}) }),
-    addComplexItems: (groupId: number, entries: ComplexMaterialPayload[], autoDeduplicate = true) =>
-      callBackend<MutationResult>('add_complex_items', { groupId, entries, autoDeduplicate }),
+    addComplexItems: (groupId: number, entries: ComplexMaterialPayload[], autoDeduplicate = true, requestId?: string, clipboardScope?: string) =>
+      callBackend<MutationResult>('add_complex_items', { groupId, entries, autoDeduplicate, ...(requestId ? { requestId } : {}), ...(clipboardScope ? { clipboardScope } : {}) }),
     addItemsWithFields: (groupId: number, entries: Array<{
       value: string
       title?: string | null
@@ -1201,5 +1202,15 @@ export function useActionCounterBackend() {
         expectedCounterEpoch: state.counterEpoch,
         requestId,
       }),
+  }), [])
+}
+
+
+export function useClipboardBackend() {
+  return useMemo(() => ({
+    load: <SummaryOnly extends boolean = false>(summaryOnly?: SummaryOnly) =>
+      callBackend<SummaryOnly extends true ? { revision: number; scope: string; pendingCount: number; captureEnabled: boolean } : ClipboardStateResponse>('load_clipboard_state', { summaryOnly: summaryOnly ?? false }),
+    save: (expectedRevision: number, expectedScope: string, state: ClipboardState) =>
+      callBackend<ClipboardStateResponse>('save_clipboard_state', { expectedRevision, expectedScope, state }),
   }), [])
 }

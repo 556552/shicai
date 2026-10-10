@@ -41,7 +41,7 @@ export type SourceArtifactFile = {
 export type SourceArtifactDraft = {
   schemaVersion: typeof SOURCE_ARTIFACT_SCHEMA_VERSION
   sourceKind: 'clipboard' | 'manual-edit' | 'import'
-  captureMode: 'paste-event' | 'manual-edit' | 'import'
+  captureMode: 'paste-event' | 'browser-read' | 'manual-edit' | 'import'
   capturedAt: string
   primaryMimeType: string
   parts: SourceArtifactPart[]

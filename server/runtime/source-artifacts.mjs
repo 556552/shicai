@@ -337,7 +337,7 @@ export function normalizeSourceArtifact(source, canonicalText, assets = []) {
   return {
     schemaVersion: SOURCE_ARTIFACT_SCHEMA_VERSION,
     sourceKind: ['clipboard', 'manual-edit', 'import'].includes(input.sourceKind) ? input.sourceKind : 'manual-edit',
-    captureMode: ['paste-event', 'manual-edit', 'import'].includes(input.captureMode) ? input.captureMode : 'manual-edit',
+    captureMode: ['paste-event', 'browser-read', 'manual-edit', 'import'].includes(input.captureMode) ? input.captureMode : 'manual-edit',
     capturedAt: validDateText(input.capturedAt) ?? new Date().toISOString(),
     primaryMimeType: 'text/markdown',
     parts: [canonicalPart, ...originalParts],

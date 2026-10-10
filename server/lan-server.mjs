@@ -13,6 +13,7 @@ import { libraryReadSessionAllows } from './runtime/library-file-read-sessions.m
 import { setLibraryFilePreviewChangeListener } from './runtime/library-file-jobs.mjs'
 import { validateCommandPayload } from '../shared/commandSchemas.mjs'
 import { createAccessCommands } from './domain/access.mjs'
+import { createClipboardCommands } from './domain/clipboard.mjs'
 import { createImportsCommands } from './domain/imports.mjs'
 import { createMaterialsCommands } from './domain/materials.mjs'
 import { createQuotesCommands } from './domain/quotes.mjs'
@@ -242,6 +243,7 @@ setLibraryFilePreviewChangeListener((id) => changeEvents.publish({ command: 'lib
 const commands = mergeCommandDomains({
   actionCounters: createActionCounterCommands(commandContext),
   access: createAccessCommands(commandContext),
+  clipboard: createClipboardCommands(commandContext),
   imports: createImportsCommands(commandContext),
   materials: createMaterialsCommands(commandContext),
   files: createLibraryFilesCommands(commandContext),

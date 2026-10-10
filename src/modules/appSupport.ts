@@ -868,6 +868,7 @@ export const DEFAULT_DOCUMENT_IMPORT_POLICY: DocumentImportPolicy = Object.freez
 })
 
 export type MutationResult = {
+  outcomes?: Array<{ clientId: string; status: 'saved' | 'duplicate'; itemId: number }>
   message: string
   createdCategoryId?: number
   insertedIds?: number[]
@@ -908,6 +909,7 @@ export type ComplexMaterialDraft = {
 export type ComplexSaveDraft = Pick<ComplexMaterialDraft, 'title' | 'text' | 'images' | 'tags' | 'sourceLabel' | 'pageNumber' | 'targetGroupId' | 'sourceMeta' | 'sourceArtifact'>
 
 export type ComplexMaterialPayload = {
+  clientId?: string
   title: string
   text: string
   tags?: string[]

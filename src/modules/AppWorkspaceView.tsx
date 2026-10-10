@@ -1,5 +1,5 @@
 import { ArrowRight, RefreshCw, X } from 'lucide-react'
-import { Suspense, type ComponentProps, type Ref } from 'react'
+import { lazy, Suspense, type ComponentProps, type Ref, useEffect, useRef, useState } from 'react'
 import {
   AppShell,
   ContentPane,
@@ -33,6 +33,9 @@ import {
   WorkspaceModuleLoading,
 } from './workspaceIdentity'
 import type { WorkspaceModule } from './workspaceRegistry'
+import type { ClipboardWorkspaceFeatureProps } from './ClipboardWorkspaceFeature'
+
+const ClipboardWorkspaceFeature = lazy(() => import('./ClipboardWorkspaceFeature').then((module) => ({ default: module.ClipboardWorkspaceFeature })))
 
 type OfflineEditStats = {
   conflict: number
@@ -89,6 +92,7 @@ type AppDialogsView = {
 }
 
 export type AppWorkspaceViewProps = {
+  clipboard: Pick<ClipboardWorkspaceFeatureProps, 'groups' | 'onSaved'> & { enabled: boolean }
   connection: ConnectionView
   dialogs: AppDialogsView
   loading: ComponentProps<typeof AppInitialLoading> | null
@@ -107,6 +111,7 @@ export type AppWorkspaceViewProps = {
 
 /** Pure application shell: runtime controllers supply stable, domain-sized prop bags. */
 export function AppWorkspaceView({
+  clipboard,
   connection,
   dialogs,
   loading,
@@ -120,6 +125,17 @@ export function AppWorkspaceView({
   const { activeModule, busy, hasData, mobileView } = shell
   const { offlineEdits, stats } = connection
   const { routes } = workspace
+  const [clipboardReady, setClipboardReady] = useState(false)
+  const [clipboardOpen, setClipboardOpen] = useState(false)
+  const [clipboardPendingCount, setClipboardPendingCount] = useState(0)
+  const openClipboard = useRef<((reader?: Pick<Clipboard, 'read' | 'readText'>) => void) | null>(null)
+  const pendingClipboardRead = useRef<Pick<Clipboard, 'read' | 'readText'> | null>(null)
+  useEffect(() => {
+    if (!clipboard.enabled) return
+    // 让首屏先完成；后台只读取待处理数，打开窗口后才取正文与图片。
+    const timer = window.setTimeout(() => setClipboardReady(true), 1200)
+    return () => window.clearTimeout(timer)
+  }, [clipboard.enabled])
 
   return (
     <AppShell
@@ -129,7 +145,28 @@ export function AppWorkspaceView({
       data-active-workspace={activeModule}
       tabIndex={-1}
     >
-      <WorkspaceTopbar {...topbar} />
+      <WorkspaceTopbar {...topbar} clipboard={clipboard.enabled ? { pendingCount: clipboardPendingCount, onOpen: () => {
+        if (openClipboard.current) openClipboard.current()
+        else {
+          // 首次点击也在用户手势内请求读取；异步加载完成后只转换已经取得的快照。
+          if (navigator.clipboard) {
+            if (typeof navigator.clipboard.read === 'function') {
+              const snapshot = navigator.clipboard.read()
+              void snapshot.catch(() => undefined)
+              pendingClipboardRead.current = { read: () => snapshot, readText: () => navigator.clipboard.readText() }
+            } else {
+              const snapshot = navigator.clipboard.readText()
+              void snapshot.catch(() => undefined)
+              pendingClipboardRead.current = { read: () => Promise.resolve([]), readText: () => snapshot }
+            }
+          }
+          setClipboardReady(true); setClipboardOpen(true)
+        }
+      } } : undefined} />
+      {clipboardReady && clipboard.enabled ? <Suspense fallback={null}><ClipboardWorkspaceFeature groups={clipboard.groups} onSaved={clipboard.onSaved} open={clipboardOpen} onOpenChange={setClipboardOpen} onPendingCountChange={setClipboardPendingCount} onReady={(action) => {
+        openClipboard.current = action
+        if (pendingClipboardRead.current) { const reader = pendingClipboardRead.current; pendingClipboardRead.current = null; action(reader) }
+      }} /></Suspense> : null}
 
       {loading ? <AppInitialLoading {...loading} /> : null}
 

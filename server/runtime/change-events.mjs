@@ -13,6 +13,7 @@ const FULL_INVALIDATION_COMMANDS = new Set([
 ])
 
 const FULL_INVALIDATION_RESOURCES = [
+  'clipboard',
   'access',
   'action-counter',
   'analytics',
@@ -44,6 +45,7 @@ const FULL_INVALIDATION_RESOURCES = [
 // 中文注释：命令必须精确登记，禁止用子串推断资源。比如 stage 中包含 tag、import item
 // 中包含 item，模糊匹配会把一次暂存误判为标签和素材变化，触发整套首屏数据重算。
 const RESOURCE_COMMANDS = new Map(Object.entries({
+  clipboard: ['save_clipboard_state'],
   files: [
     'update_library_file_directories', 'upload_library_file', 'delete_library_file', 'restore_library_file', 'move_library_file',
     'clear_library_files', 'retry_library_file_preview', 'archive_library_file_resources',
@@ -226,6 +228,7 @@ function affectedGroupIds(command, payload, result) {
 export function changeResourcesForCommand(command, payload = {}, result = undefined) {
   const name = `${command ?? ''}`
   if (!name) return []
+  if (name === 'save_clipboard_state' && result?.conflict) return []
   const resourceNames = new Set(FULL_INVALIDATION_COMMANDS.has(name) ? FULL_INVALIDATION_RESOURCES : [])
   for (const [resource, commands] of RESOURCE_COMMANDS) {
     if (commands.includes(name)) resourceNames.add(resource)
