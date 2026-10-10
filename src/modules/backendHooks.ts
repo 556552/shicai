@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import type { ClipboardState, ClipboardStateResponse } from './clipboardTypes'
+import type { ClipboardCollectorDevice, ClipboardCollectorPairing } from './clipboardCollectorTypes'
 import { callBackend, stageImportItemAssetBinary, type BackendRequestOptions, type BinaryImportAssetRequest } from '../backend'
 import { settingsSaveAppData } from '../responseContracts'
 import type { ExtendedOutputFormat } from '../random'
@@ -1211,6 +1212,15 @@ export function useClipboardBackend() {
     load: <SummaryOnly extends boolean = false>(summaryOnly?: SummaryOnly) =>
       callBackend<SummaryOnly extends true ? { revision: number; scope: string; pendingCount: number; captureEnabled: boolean } : ClipboardStateResponse>('load_clipboard_state', { summaryOnly: summaryOnly ?? false }),
     save: (expectedRevision: number, expectedScope: string, state: ClipboardState) =>
-      callBackend<ClipboardStateResponse>('save_clipboard_state', { expectedRevision, expectedScope, state }),
+      callBackend<ClipboardStateResponse>('save_clipboard_state', { clientProtocolVersion: 2, expectedRevision, expectedScope, state }),
+  }), [])
+}
+
+
+export function useClipboardCollectorBackend() {
+  return useMemo(() => ({
+    list: () => callBackend<{ devices: ClipboardCollectorDevice[] }>('list_clipboard_collector_devices'),
+    createPairing: (deviceLabel: string) => callBackend<ClipboardCollectorPairing>('create_clipboard_collector_pairing', { deviceLabel, platform: 'macos', expiresInMinutes: 5 }),
+    revoke: (deviceId: string) => callBackend('revoke_clipboard_collector_device', { deviceId }),
   }), [])
 }

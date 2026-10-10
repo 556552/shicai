@@ -1,0 +1,1 @@
+export { createClipboardCollectorRepository as createClipboardCollectorCommands } from './clipboardcollector.repository.mjs'

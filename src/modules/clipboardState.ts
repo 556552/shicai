@@ -1,7 +1,8 @@
 import type { ClipboardCapture } from './clipboardCapture'
-import type { ClipboardDraft, ClipboardState } from './clipboardTypes'
+import type { ClipboardDraft, ClipboardRecord, ClipboardState } from './clipboardTypes'
 import type { MutationResult } from './appSupport'
 import { normalizeCustomFieldValues, type MaterialFieldSchema } from '../customFields'
+import { mergeNativeClipboardDuplicates, sameClipboardContent } from './clipboardRecordMerge'
 
 /** 必填字段使用目标库默认值；false 和 0 都是有效输入。 */
 export function clipboardMissingFields(schema: MaterialFieldSchema, draft: ClipboardDraft) {
@@ -59,7 +60,7 @@ export function clipboardDraft(state: ClipboardState, id: string): ClipboardDraf
   return state.drafts[id] ?? (record ? { title: record.title, text: record.text, tags: [] } : undefined)
 }
 
-export function addClipboardCapture(state: ClipboardState, capture: ClipboardCapture): ClipboardState {
+export function addClipboardCapture(state: ClipboardState, capture: ClipboardCapture, maxRecordBytes?: number): ClipboardState {
   if (state.records.some((record) => record.contentHash === capture.contentHash)) return state
   const { originalText, ...captured } = capture
   const record = {
@@ -68,7 +69,33 @@ export function addClipboardCapture(state: ClipboardState, capture: ClipboardCap
     sourceArtifact: capture.sourceArtifact ? { ...capture.sourceArtifact, parts: capture.sourceArtifact.parts.filter((part) => part.role === 'original') } : undefined,
     status: 'pending' as const, materialId: null,
   }
-  return { ...state, records: [record, ...state.records], drafts: { ...state.drafts, [record.id]: { title: record.title, text: record.text, tags: [] } } }
+  return mergeNativeClipboardDuplicates({ ...state, records: [record, ...state.records], drafts: { ...state.drafts, [record.id]: { title: record.title, text: record.text, tags: [] } } }, new Set(state.records.map((entry) => entry.id)), maxRecordBytes)
+}
+
+export function clipboardCaptureRecord(state: ClipboardState, capture: ClipboardCapture) {
+  return state.records.find((record) => record.contentHash === capture.contentHash || record.captureMode === 'native-clipboard'
+    && sameClipboardContent(record, { ...capture, plainText: capture.originalText, sourceLabel: '', status: 'pending', materialId: null } as ClipboardRecord))
+}
+
+/** 助手只追加记录时以最近服务端快照为基线重放本机编辑；删除或同稿修改仍交由用户处理。 */
+export function rebaseClipboardAppend(baseline: ClipboardState | null | undefined, local: ClipboardState, remote: ClipboardState): ClipboardState | null {
+  if (!baseline || JSON.stringify(baseline.session) !== JSON.stringify(remote.session) || JSON.stringify(baseline.preferences) !== JSON.stringify(remote.preferences)) return null
+  const remoteById = new Map(remote.records.map((record) => [record.id, record]))
+  const baseIds = new Set(baseline.records.map((record) => record.id))
+  for (const record of baseline.records) {
+    if (JSON.stringify(record) !== JSON.stringify(remoteById.get(record.id))
+      || JSON.stringify(baseline.drafts[record.id]) !== JSON.stringify(remote.drafts[record.id])) return null
+  }
+  const localById = new Map(local.records.map((record) => [record.id, record]))
+  const additions = remote.records.filter((record) => !baseIds.has(record.id))
+  for (const record of additions) {
+    const existing = localById.get(record.id)
+    if (existing && existing.contentHash !== record.contentHash) return null
+  }
+  const records = [...additions.filter((record) => !localById.has(record.id)), ...local.records]
+  const drafts = { ...remote.drafts, ...local.drafts }
+  const retained = new Set(records.map((record) => record.id))
+  return { ...local, records, drafts: Object.fromEntries(Object.entries(drafts).filter(([id]) => retained.has(id))) }
 }
 
 export function selectClipboardRecords(state: ClipboardState, ids: string[]): ClipboardState {
@@ -77,7 +104,7 @@ export function selectClipboardRecords(state: ClipboardState, ids: string[]): Cl
 }
 
 /** 冲突不覆盖另一设备：本机不同的稿件作为独立副本保留，之后仍可选中保存。 */
-export function mergeClipboardConflict(remote: ClipboardState, local: ClipboardState, keepLocalSelection: boolean): ClipboardState {
+export function mergeClipboardConflict(remote: ClipboardState, local: ClipboardState, keepLocalSelection: boolean, baseline?: ClipboardState | null): ClipboardState {
   const records = [...remote.records]
   const drafts = { ...remote.drafts }
   const selectedIds: string[] = []
@@ -86,12 +113,18 @@ export function mergeClipboardConflict(remote: ClipboardState, local: ClipboardS
     const draft = clipboardDraft(local, record.id)!
     const remoteDraft = clipboardDraft(remote, record.id)
     const editable = (value: ClipboardDraft | undefined) => value ? JSON.stringify({ title: value.title, text: value.text, tags: value.tags, customFields: value.customFields ?? {} }) : ''
+    if (!existing && !keepLocalSelection) {
+      const original = baseline?.records.find((item) => item.id === record.id)
+      // 使用同步版本尊重已删除的旧记录；只有本机改过的草稿才另存副本。
+      if (original && JSON.stringify(original) === JSON.stringify(record)
+        && JSON.stringify(clipboardDraft(baseline!, record.id)) === JSON.stringify(draft)) continue
+    }
     if (existing && editable(draft) === editable(remoteDraft)) {
       if (local.session.selectedIds.includes(record.id)) selectedIds.push(record.id)
       continue
     }
-    const id = existing ? `${record.id.slice(0, 60)}-${clipboardUniqueId()}` : record.id
-    records.unshift({ ...record, id, status: 'pending', materialId: null })
+    const id = `copy:${clipboardUniqueId()}`
+    records.unshift({ ...record, id, captureMeta: undefined, status: 'pending', materialId: null })
     drafts[id] = { ...draft, saveStatus: 'draft', error: undefined }
     if (local.session.selectedIds.includes(record.id)) selectedIds.push(id)
   }
@@ -108,9 +141,9 @@ export function copyClipboardDraftsToDataset(remote: ClipboardState, local: Clip
   copies.preferences = remote.preferences
   const ids = new Map<string, string>()
   for (const record of local.records) {
-    const id = `${record.id.slice(0, 60)}-${clipboardUniqueId()}`
+    const id = `copy:${clipboardUniqueId()}`
     ids.set(record.id, id)
-    copies.records.push({ ...record, id, status: 'pending', materialId: null })
+    copies.records.push({ ...record, id, captureMeta: undefined, status: 'pending', materialId: null })
     copies.drafts[id] = { ...clipboardDraft(local, record.id)!, saveStatus: 'draft', error: undefined }
   }
   copies.session = { ...local.session, targetGroupId: null, saveRequest: undefined, selectedIds: local.session.selectedIds.flatMap((id) => ids.has(id) ? [ids.get(id)!] : []) }

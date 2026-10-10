@@ -13,6 +13,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case agent_claim_local_automation_job
     case agent_heartbeat_local_automation_device
     case agent_report_local_automation_job
+    case append_clipboard_captures
     case append_feedback_events
     case apply_auto_tag_rules
     case apply_config_template
@@ -31,6 +32,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case cancel_local_automation_run
     case check_for_updates
     case check_import_capacity
+    case claim_clipboard_collector_pairing
     case claim_local_automation_pairing
     case cleanup_import_session_staging
     case cleanup_import_sessions
@@ -41,10 +43,12 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case clear_library_files
     case clear_product_analytics
     case clear_random_stats
+    case clipboard_collector_status
     case commit_import_session
     case copy_config_template
     case copy_group
     case create_backup
+    case create_clipboard_collector_pairing
     case create_group
     case create_import_session
     case create_local_automation_pairing
@@ -101,6 +105,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case issue_feedback_watch_token
     case list_auto_tag_rules
     case list_background_assets
+    case list_clipboard_collector_devices
     case list_import_sessions
     case list_library_files
     case list_managed_backups
@@ -173,6 +178,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case record_display_observation
     case record_product_event
     case record_quote_click
+    case refresh_clipboard_collector_token
     case register_web_push_subscription
     case rename_group
     case rename_material_category
@@ -193,6 +199,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case retry_library_file_preview
     case retry_webhook_delivery
     case revoke_access_sessions
+    case revoke_clipboard_collector_device
     case revoke_local_automation_device
     case rollback_import_session
     case run_automation_task
@@ -263,7 +270,10 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
 
     private static let retryableCommands: Set<Self> = [
         .access_status,
+        .append_clipboard_captures,
         .check_for_updates,
+        .claim_clipboard_collector_pairing,
+        .clipboard_collector_status,
         .create_import_session,
         .enqueue_import_session,
         .export_diagnostic_bundle,
@@ -278,6 +288,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .graph_projection_status,
         .list_auto_tag_rules,
         .list_background_assets,
+        .list_clipboard_collector_devices,
         .list_library_files,
         .list_managed_backups,
         .list_material_relation_types,
@@ -329,6 +340,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .pick_background_asset,
         .preview_managed_backup,
         .preview_smart_view,
+        .refresh_clipboard_collector_token,
         .run_release_preflight,
         .search_material_relation_targets,
         .snapshot_code_repository,
@@ -396,6 +408,10 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
 
     private static let publicCommands: Set<Self> = [
         .access_status,
+        .append_clipboard_captures,
+        .claim_clipboard_collector_pairing,
+        .clipboard_collector_status,
+        .refresh_clipboard_collector_token,
         .verify_access,
     ]
 }

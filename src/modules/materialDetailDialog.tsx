@@ -33,6 +33,7 @@ const MaterialRelationsPanel = lazy(() => import('./materialRelationsPanel').the
 const MaterialRelationSummaryBar = lazy(() => import('./materialRelationSummary').then((m) => ({ default: m.MaterialRelationSummaryBar })))
 const MaterialGraphWorkbench = lazy(() => import('./materialGraphWorkbench').then((m) => ({ default: m.MaterialGraphWorkbench })))
 const MaterialSectionRandomPanel = lazy(() => import('./materialSectionRandomPanel').then((m) => ({ default: m.MaterialSectionRandomPanel })))
+const SourceArtifactDownloads = lazy(() => import('./SourceArtifactDownloads').then((m) => ({ default: m.SourceArtifactDownloads })))
 // 查找条只在按下 ⌘F 或点开按钮后才需要；整套检索逻辑不该压在详情弹层的首次打开上。
 const FindInPageBar = lazy(() => import('./FindInPageBar').then((m) => ({ default: m.FindInPageBar })))
 
@@ -1081,6 +1082,7 @@ function MaterialMetaPanel({
   onSaveNote,
   onCopyText,
 }: MaterialMetaPanelProps) {
+  const [sourceSnapshotOpen, setSourceSnapshotOpen] = useState(false)
   const details = materialSourceDetails(viewer.item)
   const primaryDetails = details.filter((entry) => !MATERIAL_SOURCE_TECHNICAL_KEYS.has(entry.key))
   const technicalDetails = details.filter((entry) => MATERIAL_SOURCE_TECHNICAL_KEYS.has(entry.key))
@@ -1142,7 +1144,7 @@ function MaterialMetaPanel({
         <small className="material-source-empty">暂无导入来源元数据</small>
       )}
       {viewer.sourceArtifact ? (
-        <details className="material-source-technical-details">
+        <details className="material-source-technical-details" onToggle={(event) => setSourceSnapshotOpen(event.currentTarget.open)}>
           <summary><ShieldCheck size={15} aria-hidden="true" /> {sourceArtifactVerified
             ? '无损来源快照已校验'
             : viewer.sourceArtifact.integrityVerified === false ? '来源快照校验异常' : '来源快照尚未校验'} · 修订 {viewer.sourceArtifact.revision}</summary>
@@ -1167,6 +1169,11 @@ function MaterialMetaPanel({
               </NativeButton>
             ) : null}
           </div>
+          {sourceSnapshotOpen && sourceArtifactVerified && viewer.sourceArtifact.schemaVersion === 2 ? (
+            <Suspense fallback={<small role="status">正在加载原文下载…</small>}>
+              <SourceArtifactDownloads artifact={viewer.sourceArtifact} />
+            </Suspense>
+          ) : null}
         </details>
       ) : null}
     </section>

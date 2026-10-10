@@ -281,7 +281,7 @@ export function parseSourceArtifactJson(value) {
 
 export function sourceArtifactCanonicalText(artifact) {
   const part = artifact?.parts?.find((entry) => entry?.role === 'canonical')
-  if (!part?.dataBase64) return ''
+  if (!part?.dataBase64 || part.encoding === 'binary') return ''
   const bytes = Buffer.from(`${part.dataBase64}`, 'base64')
   return bytes.byteLength % 2 ? '' : bytes.toString('utf16le')
 }
@@ -299,11 +299,16 @@ export function sourceArtifactPreferredCanonicalText(source, fallback = '') {
 
 export function normalizeSourceArtifact(source, canonicalText, assets = []) {
   const input = source && typeof source === 'object' && !Array.isArray(source) ? source : {}
+  const schemaVersion = input.schemaVersion ?? SOURCE_ARTIFACT_SCHEMA_VERSION
+  if (schemaVersion !== 1 && schemaVersion !== 2) throw new Error('原始来源版本不支持')
   const sourceParts = Array.isArray(input.parts) ? input.parts : []
   if (sourceParts.length > MAX_SOURCE_PARTS) throw new Error(`原始来源片段不能超过 ${MAX_SOURCE_PARTS} 个`)
   const originalParts = sourceParts
     .filter((part) => part?.role !== 'canonical')
-    .map((part) => normalizeTextPart(part, 'original'))
+    .map((part) => {
+      if (schemaVersion === 1 && (part?.encoding === 'binary' || part?.role === 'derived')) throw new Error('二进制原始来源需要版本 2')
+      return normalizeTextPart(part, part?.role === 'derived' ? 'derived' : 'original')
+    })
   const sourceCanonical = sourceParts.find((part) => part?.role === 'canonical')
   const canonicalPart = sourceCanonical
     ? normalizeTextPart(sourceCanonical, 'canonical')
@@ -340,9 +345,9 @@ export function normalizeSourceArtifact(source, canonicalText, assets = []) {
     }
   })
   return {
-    schemaVersion: SOURCE_ARTIFACT_SCHEMA_VERSION,
+    schemaVersion,
     sourceKind: ['clipboard', 'manual-edit', 'import'].includes(input.sourceKind) ? input.sourceKind : 'manual-edit',
-    captureMode: ['paste-event', 'browser-read', 'manual-edit', 'import'].includes(input.captureMode) ? input.captureMode : 'manual-edit',
+    captureMode: ['paste-event', 'browser-read', ...(schemaVersion === 2 ? ['native-clipboard'] : []), 'manual-edit', 'import'].includes(input.captureMode) ? input.captureMode : 'manual-edit',
     capturedAt: validDateText(input.capturedAt) ?? new Date().toISOString(),
     primaryMimeType: 'text/markdown',
     parts: [canonicalPart, ...originalParts],
@@ -359,7 +364,9 @@ function normalizeTextPart(part, role = 'original') {
     throw new Error(`原始来源片段编码不正确：${mimeType}`)
   }
   const bytes = Buffer.from(dataBase64, 'base64')
-  if (bytes.byteLength % 2) throw new Error(`原始来源片段长度不正确：${mimeType}`)
+  const encoding = part.encoding ?? 'utf-16le-code-units'
+  if (!['utf-16le-code-units', 'binary'].includes(encoding) || role === 'canonical' && encoding === 'binary') throw new Error(`原始来源片段编码不支持：${mimeType}`)
+  if (encoding !== 'binary' && bytes.byteLength % 2) throw new Error(`原始来源片段长度不正确：${mimeType}`)
   const digest = sha256(bytes)
   if (part.sha256 && normalizedHash(part.sha256) !== digest) throw new Error(`原始来源片段完整性校验失败：${mimeType}`)
   if (part.byteLength !== undefined && Number(part.byteLength) !== bytes.byteLength) {
@@ -368,11 +375,18 @@ function normalizeTextPart(part, role = 'original') {
   return {
     mimeType,
     role,
-    encoding: 'utf-16le-code-units',
+    encoding,
     dataBase64: bytes.toString('base64'),
     byteLength: bytes.byteLength,
     sha256: digest,
+    ...(part.itemIndex === undefined ? {} : { itemIndex: sourcePartItemIndex(part.itemIndex) }),
+    ...(part.nativeType === undefined ? {} : { nativeType: limitedText(part.nativeType, 200) }),
   }
+}
+
+function sourcePartItemIndex(value) {
+  if (!Number.isSafeInteger(value) || value < 0 || value > 2000) throw new Error('原始来源条目顺序不正确')
+  return value
 }
 
 function textPart(mimeType, value, role) {

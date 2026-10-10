@@ -5,6 +5,7 @@ import { APP_RESOURCE_COMMAND_PAYLOAD_SCHEMAS } from './appResourceCommandSchema
 import { BACKGROUND_COMMAND_PAYLOAD_SCHEMAS } from './backgroundCommandSchemas.mjs'
 import { BACKUP_COMMAND_PAYLOAD_SCHEMAS } from './backupCommandSchemas.mjs'
 import { CUSTOM_FIELD_COMMAND_PAYLOAD_SCHEMAS } from './customFieldCommandSchemas.mjs'
+import { CLIPBOARD_COLLECTOR_COMMAND_PAYLOAD_SCHEMAS } from './clipboardCollectorCommandSchemas.mjs'
 import { CLIPBOARD_COMMAND_PAYLOAD_SCHEMAS } from './clipboardCommandSchemas.mjs'
 import { DISPLAY_SEARCH_COMMAND_PAYLOAD_SCHEMAS } from './displaySearchCommandSchemas.mjs'
 import { FEEDBACK_COMMAND_PAYLOAD_SCHEMAS } from './feedbackCommandSchemas.mjs'
@@ -41,6 +42,7 @@ const COMMAND_PAYLOAD_SCHEMAS = {
   ...BACKUP_COMMAND_PAYLOAD_SCHEMAS,
   ...CUSTOM_FIELD_COMMAND_PAYLOAD_SCHEMAS,
   ...CLIPBOARD_COMMAND_PAYLOAD_SCHEMAS,
+  ...CLIPBOARD_COLLECTOR_COMMAND_PAYLOAD_SCHEMAS,
   ...DISPLAY_SEARCH_COMMAND_PAYLOAD_SCHEMAS,
   ...FEEDBACK_COMMAND_PAYLOAD_SCHEMAS,
   ...GENERATION_COMMAND_PAYLOAD_SCHEMAS,

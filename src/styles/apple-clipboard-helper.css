@@ -1,0 +1,15 @@
+.clipboard-collector-panel,.clipboard-source-downloads{display:grid;gap:var(--apple-space-3);min-width:0}
+.clipboard-helper-field{display:grid;gap:var(--apple-space-2)}
+.clipboard-pairing-package{padding:var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-inner);background:var(--apple-surface)}
+.clipboard-pairing-package dl{display:grid;gap:var(--apple-space-2);margin:var(--apple-space-3) 0}
+.clipboard-pairing-package dd{margin:0;overflow-wrap:anywhere;user-select:all}
+.clipboard-pairing-package dt{color:var(--apple-text-secondary)}
+.clipboard-helper-devices,.clipboard-source-parts{display:grid;gap:var(--apple-space-2)}
+.clipboard-helper-device{display:flex;flex-wrap:wrap;align-items:center;gap:var(--apple-space-3);padding:var(--apple-space-3) 0;border-top:1px solid var(--apple-separator)}
+.clipboard-helper-device>div:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
+.clipboard-helper-device small{display:block;color:var(--apple-text-secondary);margin-top:var(--apple-space-2)}
+.clipboard-helper-confirm{width:100%}
+.clipboard-source-parts .native-action-button{justify-content:flex-start;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.clipboard-source-downloads summary{cursor:pointer}
+.clipboard-source-downloads{padding:var(--apple-space-3)}
+.clipboard-source-downloads .clipboard-help{margin:0;color:var(--apple-text-secondary);font-size:var(--apple-type-caption);line-height:var(--apple-leading-body);overflow-wrap:anywhere}

@@ -14,6 +14,7 @@ import { setLibraryFilePreviewChangeListener } from './runtime/library-file-jobs
 import { validateCommandPayload } from '../shared/commandSchemas.mjs'
 import { createAccessCommands } from './domain/access.mjs'
 import { createClipboardCommands } from './domain/clipboard.mjs'
+import { createClipboardCollectorCommands } from './domain/clipboardcollector.mjs'
 import { createImportsCommands } from './domain/imports.mjs'
 import { createMaterialsCommands } from './domain/materials.mjs'
 import { createQuotesCommands } from './domain/quotes.mjs'
@@ -74,6 +75,7 @@ import {
   accessTokenAllowsCommand,
   accessTokenHasScope,
   accessReadOnly,
+  accessClientKey,
   assertCommandWritable,
   consumeGeneratedAccessPassword,
   desktopServiceProof,
@@ -125,6 +127,7 @@ import {
   withCommandResponseMode,
 } from './runtime/command-response-mode.mjs'
 import { publicHttpError } from './utils/errors.mjs'
+import { CLIPBOARD_COLLECTOR_PUBLIC_COMMANDS, assertClipboardCollectorCommandWritable, createClipboardCollectorRateLimiter } from './runtime/clipboard-collector.mjs'
 import { maintenanceBarrier } from './runtime/maintenance-barrier.mjs'
 import { inspectBackupZipFile } from './runtime/backup-zip.mjs'
 import { clearRandomCandidateCache } from './runtime/random-candidate-cache.mjs'
@@ -135,6 +138,7 @@ import { closeSearchModels } from './search/model-providers.mjs'
 
 const EXCLUSIVE_COMMANDS = new Set(['initialize_database', 'restore_backup', 'restore_managed_backup'])
 let zipRestoreInFlight = false
+const clipboardCollectorRateLimiter = createClipboardCollectorRateLimiter()
 
 function shouldInvalidateMemoryDataCache(name, result) {
   if (name === 'save_app_settings') return result?.memorySettingsChanged === true
@@ -244,6 +248,7 @@ const commands = mergeCommandDomains({
   actionCounters: createActionCounterCommands(commandContext),
   access: createAccessCommands(commandContext),
   clipboard: createClipboardCommands(commandContext),
+  clipboardCollector: createClipboardCollectorCommands(commandContext),
   imports: createImportsCommands(commandContext),
   materials: createMaterialsCommands(commandContext),
   files: createLibraryFilesCommands(commandContext),
@@ -587,6 +592,10 @@ const server = http.createServer(async (req, res) => {
         return
       }
       auditedCommand = command
+      if (CLIPBOARD_COLLECTOR_PUBLIC_COMMANDS.has(command)) {
+        clipboardCollectorRateLimiter.check(command, accessClientKey(req))
+        assertClipboardCollectorCommandWritable(command, accessReadOnly())
+      }
       const accessToken = bookmarkToken || requestAccessToken(req)
       if (
         getAccessConfig()?.required &&

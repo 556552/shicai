@@ -97,11 +97,13 @@ const isSourceArtifactPart: ResponseFieldCheck = (value) => {
   if (!isRecordValue(value)) return false
   const part = value as Record<string, unknown>
   return isStringValue(part.mimeType)
-    && (part.role === 'canonical' || part.role === 'original')
-    && part.encoding === 'utf-16le-code-units'
+    && (part.role === 'canonical' || part.role === 'original' || part.role === 'derived')
+    && (part.encoding === 'utf-16le-code-units' || part.role !== 'canonical' && part.encoding === 'binary')
     && isStringValue(part.dataBase64)
-    && isFiniteNumberValue(part.byteLength)
+    && Number.isSafeInteger(part.byteLength) && Number(part.byteLength) >= 0
     && isStringValue(part.sha256)
+    && (part.itemIndex === undefined || Number.isSafeInteger(part.itemIndex) && Number(part.itemIndex) >= 0 && Number(part.itemIndex) <= 2000)
+    && (part.nativeType === undefined || typeof part.nativeType === 'string' && part.nativeType.length <= 200)
 }
 
 const isSourceArtifactFile: ResponseFieldCheck = (value) => {
@@ -118,18 +120,36 @@ const isSourceArtifactFile: ResponseFieldCheck = (value) => {
 const isMaterialSourceArtifact: ResponseFieldCheck = (value) => {
   if (!isRecordValue(value)) return false
   const artifact = value as Record<string, unknown>
-  return artifact.schemaVersion === 1
+  return (artifact.schemaVersion === 1 || artifact.schemaVersion === 2)
     && isStringValue(artifact.sourceKind)
     && isStringValue(artifact.captureMode)
     && isStringValue(artifact.capturedAt)
     && isStringValue(artifact.primaryMimeType)
     && arrayOfValue(isSourceArtifactPart)(artifact.parts)
+    // 原生表示只能由 v2 响应携带，避免把二进制伪装成旧版文本。
+    && (artifact.schemaVersion === 2 || artifact.captureMode !== 'native-clipboard'
+      && (artifact.parts as Record<string, unknown>[]).every((part) => part.encoding !== 'binary' && part.role !== 'derived'))
     && arrayOfValue(isSourceArtifactFile)(artifact.files)
     && isFiniteNumberValue(artifact.revision)
     && isStringValue(artifact.manifestSha256)
     && isFiniteNumberValue(artifact.byteLength)
     && isStringValue(artifact.createdAt)
     && (artifact.integrityVerified === undefined || typeof artifact.integrityVerified === 'boolean')
+}
+
+const isCollectorDate: ResponseFieldCheck = (value) => typeof value === 'string' && Number.isFinite(Date.parse(value))
+const isCollectorDevice: ResponseFieldCheck = (value) => {
+  if (!isRecordValue(value)) return false
+  const device = value as Record<string, unknown>
+  return ['id', 'label', 'platform', 'agentVersion'].every((key) => typeof device[key] === 'string' && Boolean(device[key]))
+    && ['macos', 'windows', 'linux'].includes(String(device.platform))
+    && ['active', 'revoked'].includes(String(device.status)) && isCollectorDate(device.lastSeenAt)
+}
+const isCollectorPairing: ResponseFieldCheck = (value) => {
+  if (!isRecordValue(value)) return false
+  const pairing = value as Record<string, unknown>
+  return typeof pairing.id === 'string' && Boolean(pairing.id)
+    && typeof pairing.scope === 'string' && Boolean(pairing.scope) && isCollectorDate(pairing.expiresAt)
 }
 
 // 中文注释：AppData 是应用启动与多数写操作的共同返回体；
@@ -205,6 +225,15 @@ const TIMER_RECORD_PAGE_CONTRACT: ResponseContract = {
 
 // 中文注释：响应校验注册表。渐进接入：先覆盖返回 AppData 的核心命令，避免一次性给全部命令建模。
 const RESPONSE_CONTRACTS: Partial<Record<string, ResponseContract>> = {
+  list_clipboard_collector_devices: { label: 'ClipboardCollectorDevices', fields: {
+    protocolVersion: (value) => value === 1, scope: isStringValue, devices: arrayOfValue(isCollectorDevice),
+  } },
+  create_clipboard_collector_pairing: { label: 'ClipboardCollectorPairing', fields: {
+    protocolVersion: (value) => value === 1, pairing: isCollectorPairing, pairingCode: (value) => typeof value === 'string' && Boolean(value),
+  } },
+  revoke_clipboard_collector_device: { label: 'ClipboardCollectorRevocation', fields: {
+    revoked: (value) => value === true, device: isCollectorDevice,
+  } },
   increment_action_counter: ACTION_COUNTER_STATE_CONTRACT,
   load_app_data: APP_DATA_CONTRACT,
   load_action_counter: ACTION_COUNTER_STATE_CONTRACT,

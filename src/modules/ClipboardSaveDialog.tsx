@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ClipboardList, Lock, Plus, RefreshCw, Save, Settings2, Trash2, Unlock, X } from 'lucide-react'
-import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { normalizeMaterialFieldSchema, type MaterialFieldSchema } from '../customFields'
 import { MarkdownDisplay } from '../MarkdownDisplay'
 import { richTextPreviewMarkdownConfig, type DisplayMarkdownConfig } from '../displayEngine'
@@ -9,6 +9,9 @@ import { CustomFieldValuesEditor } from './customFieldValuesEditor'
 import type { ClipboardDraft, ClipboardRecord, ClipboardSaveDialogProps, ClipboardTab } from './clipboardTypes'
 import { clipboardMissingFields, clipboardProcessedRecordIds } from './clipboardState'
 import '../styles/apple-clipboard-save.css'
+
+const ClipboardCollectorPanel = lazy(() => import('./ClipboardCollectorPanel').then((module) => ({ default: module.ClipboardCollectorPanel })))
+const SourceArtifactDownloads = lazy(() => import('./SourceArtifactDownloads').then((module) => ({ default: module.SourceArtifactDownloads })))
 
 const TABS: Array<{ id: ClipboardTab; label: string }> = [
   { id: 'preview', label: '保存效果' },
@@ -60,6 +63,7 @@ const ClipboardContentBlock = memo(function ClipboardContentBlock({ record, draf
           <pre className="clipboard-original-text">{record.plainText || sourceArtifactOriginalText(record.sourceArtifact) || sourceArtifactOriginalText(record.sourceArtifact, 'text/html') || record.html || '这条内容没有文本原文。'}</pre>
         ) : draft.text.trim() ? <MarkdownDisplay source={draft.text} config={previewConfig} /> : <p className="clipboard-help">{record.images.length ? '此条内容包含图片。' : '正文为空，请切换到“编辑正文”填写。'}</p>}
       </div>
+      {tab === 'original' && record.sourceArtifact?.parts.length ? <Suspense fallback={<p className="clipboard-help">正在读取原始格式…</p>}><SourceArtifactDownloads artifact={record.sourceArtifact} /></Suspense> : null}
       {record.images.length ? (
         <div className="clipboard-block-images" aria-label={`第 ${index + 1} 条附带图片`}>
           {record.images.map((image, imageIndex) => (
@@ -95,6 +99,7 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
   const [creatingGroup, setCreatingGroup] = useState(false)
   const groupCreationPending = useRef(false)
   const [pasteOpen, setPasteOpen] = useState(false)
+  const [collectorOpen, setCollectorOpen] = useState(false)
   const [tagsInput, setTagsInput] = useState(session.commonTags.join(', '))
   const tagsFocused = useRef(false)
   const panelId = useId()
@@ -160,6 +165,7 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
           </div>
         ) : null}
         {notice || syncStatus ? <p className="clipboard-notice" role="status" aria-live="polite">{notice}{notice && syncStatus ? ' · ' : ''}{syncStatus}</p> : null}
+        {props.cacheError ? <div className="clipboard-conflict" role="alert"><p>{props.cacheError}。请保持页面打开，重试同步或下载草稿保存副本。</p><div className="clipboard-button-row"><NativeButton className="native-action-button" disabled={busy} onClick={props.onRetrySync}>重试同步与本机存储</NativeButton><NativeButton className="native-action-button" onClick={props.onExportDrafts}>下载剪贴板草稿</NativeButton></div></div> : null}
         {saveSummary ? <p className="clipboard-save-summary" role="status">{saveSummary.message || `已保存 ${saveSummary.saved} 条${saveSummary.libraryName ? `到「${saveSummary.libraryName}」` : ''}；已有相同素材 ${saveSummary.duplicate} 条；失败 ${saveSummary.failed} 条${saveSummary.queued ? `；等待保存 ${saveSummary.queued} 条` : ''}`}</p> : null}
         <div className="clipboard-save-layout">
           <div className="clipboard-save-main">
@@ -196,7 +202,7 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
             {pasteOpen ? <label className="clipboard-paste-entry"><span>在此粘贴内容，加入剪贴板记录</span><NativeTextArea value="" placeholder="点击这里，然后按 ⌘V / Ctrl+V" aria-label="主动粘贴剪贴板内容" disabled={blocked || reading} onChange={() => undefined} onPaste={(event) => { event.preventDefault(); if (!blocked && !reading) void props.onPaste(event.clipboardData) }} /></label> : null}
             <p className="clipboard-help">{session.activeTab === 'preview' ? '按保存后的阅读效果预览。' : session.activeTab === 'original' ? '保留复制时的原文，编辑正文不会改动原文。' : '各块标题和正文分别编辑，可切回“保存效果”检查。'} 内容块列表整体滚动，每块正文也可单独滚动。</p>
             <div className="clipboard-block-list" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${session.activeTab}`} tabIndex={0} aria-label="所选内容块列表，整体滚动">
-              {loading ? <p className="clipboard-empty" role="status">正在读取剪贴板记录…</p> : selectedRecords.length ? selectedRecords.map((record, index) => <ClipboardContentBlock key={record.id} record={record} draft={recordDraft(record, drafts)} index={index} tab={session.activeTab} previewConfig={previewConfig} schema={schema} busy={busy} onDraftChange={props.onDraftChange} onRemove={props.onRemove} />) : <p className="clipboard-empty">请选择要保存的剪贴板内容，或读取当前剪贴板。</p>}
+              {loading ? <p className="clipboard-empty" role="status">正在读取剪贴板记录…</p> : selectedRecords.length ? selectedRecords.map((record, index) => <ClipboardContentBlock key={record.id} record={record} draft={recordDraft(record, drafts)} index={index} tab={session.activeTab} previewConfig={previewConfig} schema={schema} busy={blocked} onDraftChange={props.onDraftChange} onRemove={props.onRemove} />) : <p className="clipboard-empty">请选择要保存的剪贴板内容，或读取当前剪贴板。</p>}
             </div>
           </div>
           <aside className="clipboard-save-options" aria-label="保存选项">
@@ -224,6 +230,8 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
               <label><span>历史容量（MB）</span><NativeTextField type="number" min={1} step={1} value={Math.round(preferences.maxBytes / 1024 / 1024)} disabled={blocked} onChange={(event) => { if (event.target.value) props.onPreferencesChange({ maxBytes: Math.max(1, Number(event.target.value)) * 1024 * 1024 }) }} /></label>
               <p className="clipboard-help">编辑中的内容保留为草稿；历史按保留策略清理。</p>
             </details>
+            <details className="clipboard-preferences" onToggle={(event) => setCollectorOpen(event.currentTarget.open)}><summary>Mac 采集助手（可选）</summary>{collectorOpen ? <Suspense fallback={<p className="clipboard-help">正在打开助手管理…</p>}><ClipboardCollectorPanel /></Suspense> : null}</details>
+            <NativeButton className="native-action-button quiet" onClick={props.onExportDrafts}>下载剪贴板草稿</NativeButton>
             <div className="clipboard-save-note"><Check size={16} /><p>保存时保留标题、加粗、列表、表格与代码结构。</p></div>
           </aside>
         </div>

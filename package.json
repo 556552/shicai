@@ -64,6 +64,8 @@
     "check:apple-real-device-evidence": "node scripts/check-apple-real-device-evidence.mjs",
     "check:apple-archive-verifier": "node scripts/verify-apple-archive.mjs --self-test",
     "test:apple-native:macos": "node scripts/run-apple-macos-tests.mjs",
+    "test:clipboard-helper": "swift test --package-path apple-client/clipboard-helper --scratch-path /tmp/shicai-clipboard-helper-tests && node scripts/check-clipboard-helper-wire.mjs",
+    "build:clipboard-helper": "bash scripts/build-clipboard-helper.sh",
     "test:apple-native:simulators": "node scripts/run-apple-simulator-tests.mjs",
     "test:apple-native:watch": "node scripts/run-apple-watch-tests.mjs",
     "review:apple-pixel-baselines": "node scripts/export-apple-pixel-baselines.mjs",

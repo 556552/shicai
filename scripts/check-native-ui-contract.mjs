@@ -58,6 +58,8 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/materialLibraryWorkspace.tsx', new Set(["../styles/apple-category-outline.css", "../styles/apple-material-category-tree.css"])],
   ['src/modules/libraryFilesPanel.tsx', new Set(["../styles/apple-library-files.css"])],
   ['src/modules/ClipboardSaveDialog.tsx', new Set(["../styles/apple-clipboard-save.css"])],
+  ['src/modules/ClipboardCollectorPanel.tsx', new Set(["../styles/apple-clipboard-helper.css"])],
+  ['src/modules/SourceArtifactDownloads.tsx', new Set(["../styles/apple-clipboard-helper.css"])],
   ['src/modules/libraryFileViewer.tsx', new Set(["../styles/apple-library-files.css", "../styles/apple-category-outline.css"])],
   ['src/modules/readingWorkspace.tsx', new Set(["../styles/apple-reading-workspace.css"])],
   ['src/modules/releaseCenterPanel.tsx', new Set(["../styles/apple-release-center.css"])],
@@ -194,9 +196,14 @@ const HARDCODED_TYPE_SCALE_RATCHET = {
 const LAZY_DOMAIN_DECLARATION_BUDGETS = new Map([
   ['src/styles/apple-library-files.css', 331],
   ['src/styles/apple-clipboard-save.css', 303],
+  ['src/styles/apple-clipboard-helper.css', 60],
 ])
 // 剪贴板是独立按需窗口，体积单独锁定；旧设计系统与首屏预算保持原值，依据见 docs/clipboard-save.md。
-const LAZY_DOMAIN_GZIP_BUDGETS = new Map([['src/styles/apple-clipboard-save.css', 2000]])
+const LAZY_DOMAIN_GZIP_BUDGETS = new Map([
+  ['src/styles/apple-clipboard-save.css', 2000],
+  // 可选设备管理与原文下载共用独立懒加载域，当前压缩约 0.5 KiB，详见助手文档。
+  ['src/styles/apple-clipboard-helper.css', 800],
+])
 
 const STYLE_SYSTEM_BUDGET = {
   // 中文注释：预算按声明数与字节计量，两者都不受压缩格式影响。早先按物理行计量会把压缩成单行的

@@ -35,13 +35,16 @@ export function validateSourceArtifact(payload, label) {
   const serialized = JSON.stringify(payload)
   if (serialized.length > MAX_SOURCE_ARTIFACT_JSON_LENGTH) throw new Error(`${label}过大`)
   const source = plainObject(payload, label)
+  const schemaVersion = boundedInteger(source.schemaVersion, `${label}版本`, 1, 2, 1)
   const parts = objectArray(source.parts ?? [], `${label}片段`, 512).map((part, index) => ({
     mimeType: requiredString(part.mimeType, `${label}片段 ${index + 1} MIME`, 200),
-    role: allowedValue(part.role, new Set(['canonical', 'original']), `${label}片段 ${index + 1}角色`, 'original'),
-    encoding: allowedValue(part.encoding, new Set(['utf-16le-code-units']), `${label}片段 ${index + 1}编码`, 'utf-16le-code-units'),
+    role: allowedValue(part.role, new Set(schemaVersion === 2 ? ['canonical', 'original', 'derived'] : ['canonical', 'original']), `${label}片段 ${index + 1}角色`, 'original'),
+    encoding: allowedValue(part.encoding, new Set(schemaVersion === 2 && part.role !== 'canonical' ? ['utf-16le-code-units', 'binary'] : ['utf-16le-code-units']), `${label}片段 ${index + 1}编码`, 'utf-16le-code-units'),
     dataBase64: optionalText(part.dataBase64, `${label}片段 ${index + 1}内容`, MAX_SOURCE_ARTIFACT_JSON_LENGTH) ?? '',
     byteLength: boundedInteger(part.byteLength, `${label}片段 ${index + 1}长度`, 0, Number.MAX_SAFE_INTEGER, 0),
     sha256: optionalString(part.sha256, `${label}片段 ${index + 1}哈希`, 64) ?? '',
+    ...(part.itemIndex === undefined ? {} : { itemIndex: boundedInteger(part.itemIndex, `${label}片段 ${index + 1}条目`, 0, 2000) }),
+    ...(part.nativeType === undefined ? {} : { nativeType: requiredString(part.nativeType, `${label}片段 ${index + 1}原生类型`, 200) }),
   }))
   const files = objectArray(source.files ?? [], `${label}文件`, MAX_IMAGES_PER_MATERIAL).map((file, index) => ({
     sortOrder: boundedInteger(file.sortOrder, `${label}文件 ${index + 1}顺序`, 0, Number.MAX_SAFE_INTEGER, index),
@@ -52,9 +55,9 @@ export function validateSourceArtifact(payload, label) {
     sha256: optionalString(file.sha256, `${label}文件 ${index + 1}哈希`, 64) ?? '',
   }))
   return {
-    schemaVersion: boundedInteger(source.schemaVersion, `${label}版本`, 1, 1, 1),
+    schemaVersion,
     sourceKind: allowedValue(source.sourceKind, new Set(['clipboard', 'manual-edit', 'import']), `${label}类型`, 'clipboard'),
-    captureMode: allowedValue(source.captureMode, new Set(['paste-event', 'browser-read', 'manual-edit', 'import']), `${label}采集方式`, 'paste-event'),
+    captureMode: allowedValue(source.captureMode, new Set(schemaVersion === 2 ? ['paste-event', 'browser-read', 'native-clipboard', 'manual-edit', 'import'] : ['paste-event', 'browser-read', 'manual-edit', 'import']), `${label}采集方式`, 'paste-event'),
     capturedAt: optionalString(source.capturedAt, `${label}采集时间`, 80) ?? '',
     primaryMimeType: optionalString(source.primaryMimeType, `${label}主 MIME`, 200) ?? '',
     parts,

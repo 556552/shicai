@@ -22,8 +22,10 @@ const sourceArtifactFileHashes = new WeakMap<File, string>()
 
 export type SourceArtifactPart = {
   mimeType: string
-  role: 'canonical' | 'original'
-  encoding: 'utf-16le-code-units'
+  role: 'canonical' | 'original' | 'derived'
+  encoding: 'utf-16le-code-units' | 'binary'
+  itemIndex?: number
+  nativeType?: string
   dataBase64: string
   byteLength: number
   sha256: string
@@ -39,9 +41,9 @@ export type SourceArtifactFile = {
 }
 
 export type SourceArtifactDraft = {
-  schemaVersion: typeof SOURCE_ARTIFACT_SCHEMA_VERSION
+  schemaVersion: 1 | 2
   sourceKind: 'clipboard' | 'manual-edit' | 'import'
-  captureMode: 'paste-event' | 'browser-read' | 'manual-edit' | 'import'
+  captureMode: 'paste-event' | 'browser-read' | 'native-clipboard' | 'manual-edit' | 'import'
   capturedAt: string
   primaryMimeType: string
   parts: SourceArtifactPart[]
@@ -130,13 +132,14 @@ export function withCanonicalSourceText(
     files: [],
   }
   // 超大正文仍由素材 text 字段保存；省掉请求中的第二份 Base64，服务端会用 text 补建 canonical 工件。
+  const immutableParts = base.parts.filter((part) => part.role !== 'canonical')
   const canonicalPart = resolved.maxParts > 0 && text.length * 2 <= resolved.maxCanonicalBytes
+    && (base.schemaVersion !== 2 || immutableParts.length < resolved.maxParts)
     ? sourceArtifactTextPartSync('text/markdown', text, 'canonical')
     : null
-  const originalParts = boundedSourceArtifactParts(
-    base.parts.filter((part) => part.role !== 'canonical'),
-    resolved.maxParts - (canonicalPart ? 1 : 0),
-    resolved.maxOriginalBytes,
+  // 原生快照已经过接收配额校验；编辑正文不能再次裁掉其二进制原件。
+  const originalParts = base.schemaVersion === 2 ? immutableParts : boundedSourceArtifactParts(
+    immutableParts, resolved.maxParts - (canonicalPart ? 1 : 0), resolved.maxOriginalBytes,
   )
   return {
     ...base,
@@ -159,17 +162,22 @@ export function mergeSourceArtifacts(
   current: SourceArtifactDraft | null | undefined,
   incoming: SourceArtifactDraft,
   limits: SourceArtifactLimits = {},
-) {
+): SourceArtifactDraft {
   const resolved = sourceArtifactLimits(limits)
   const canonicalParts = incoming.parts
-    .filter((part) => part.role === 'canonical' && sourceArtifactPartByteLength(part) <= resolved.maxCanonicalBytes)
+    .filter((part) => part.role === 'canonical' && part.encoding !== 'binary' && sourceArtifactPartByteLength(part) <= resolved.maxCanonicalBytes)
     .slice(0, 1)
-  const originals = boundedSourceArtifactParts([
-    ...(current?.parts ?? []).filter((part) => part.role === 'original'),
-    ...incoming.parts.filter((part) => part.role === 'original'),
-  ], resolved.maxParts - canonicalParts.length, resolved.maxOriginalBytes)
+  const schemaVersion = current?.schemaVersion === 2 || incoming.schemaVersion === 2 ? 2 : incoming.schemaVersion
+  const allOriginals = [
+    ...(current?.parts ?? []).filter((part) => part.role !== 'canonical'),
+    ...incoming.parts.filter((part) => part.role !== 'canonical'),
+  ]
+  const originals = schemaVersion === 2 ? allOriginals : boundedSourceArtifactParts(
+    allOriginals, resolved.maxParts - canonicalParts.length, resolved.maxOriginalBytes,
+  )
   return {
     ...incoming,
+    schemaVersion,
     capturedAt: current?.capturedAt || incoming.capturedAt,
     parts: [...canonicalParts, ...originals],
     files: (resolved.maxFiles > 0
@@ -180,12 +188,13 @@ export function mergeSourceArtifacts(
 }
 
 export function sourceArtifactCanonicalText(artifact: SourceArtifactDraft | null | undefined) {
-  const part = artifact?.parts.find((entry) => entry.role === 'canonical')
-    ?? artifact?.parts.find((entry) => entry.mimeType === artifact.primaryMimeType)
-    ?? artifact?.parts.find((entry) => entry.mimeType === 'text/plain')
-  if (!part) return ''
+  const readable = (entry: SourceArtifactPart) => entry.encoding !== 'binary'
+  const part = artifact?.parts.find((entry) => entry.role === 'canonical' && readable(entry))
+    ?? artifact?.parts.find((entry) => entry.mimeType === artifact.primaryMimeType && readable(entry))
+    ?? artifact?.parts.find((entry) => entry.mimeType === 'text/plain' && readable(entry))
+  if (!part || part.encoding === 'binary') return ''
   try {
-    return decodeUtf16CodeUnits(base64ToBytes(part.dataBase64))
+    return decodeUtf16CodeUnits(sourceArtifactPartBytes(part))
   } catch {
     return ''
   }
@@ -196,12 +205,24 @@ export function sourceArtifactOriginalText(
   mimeType = 'text/plain',
 ) {
   const part = artifact?.parts.find((entry) => entry.role === 'original' && entry.mimeType === mimeType)
-  if (!part) return ''
+  if (!part || part.encoding === 'binary') return ''
   try {
-    return decodeUtf16CodeUnits(base64ToBytes(part.dataBase64))
+    return decodeUtf16CodeUnits(sourceArtifactPartBytes(part))
   } catch {
     return ''
   }
+}
+
+/** 原生 RTF/图片只提供原始字节，不将其按 UTF-16 文本解码。 */
+export function sourceArtifactPartBytes(part: SourceArtifactPart): Uint8Array {
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(part.dataBase64)) {
+    throw new Error('原始来源片段编码不正确')
+  }
+  const bytes = base64ToBytes(part.dataBase64)
+  if (!Number.isSafeInteger(part.byteLength) || bytes.byteLength !== part.byteLength) {
+    throw new Error('原始来源片段长度不正确')
+  }
+  return bytes
 }
 
 function clipboardStringTypes(clipboardData: ClipboardStringSource | null | undefined) {

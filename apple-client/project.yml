@@ -9,12 +9,32 @@ options:
 packages:
   ShicaiApplePackage:
     path: .
+  ShicaiClipboardPackage:
+    path: clipboard-helper
 settings:
   base:
     MARKETING_VERSION: 0.1.0
     CURRENT_PROJECT_VERSION: 1
     SWIFT_VERSION: 5.0
 targets:
+  ShicaiClipboardHelper:
+    type: application
+    platform: macOS
+    sources:
+      - path: clipboard-helper/Sources/ShicaiClipboardAgent
+    dependencies:
+      - package: ShicaiClipboardPackage
+        product: ShicaiClipboardCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lishihe.random-token-studio.clipboard-helper
+        PRODUCT_NAME: ShicaiClipboardHelper
+        EXECUTABLE_NAME: ShicaiClipboardAgent
+        INFOPLIST_FILE: clipboard-helper/Configuration/Info.plist
+        CODE_SIGN_ENTITLEMENTS: clipboard-helper/Configuration/ClipboardHelper.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+        GENERATE_INFOPLIST_FILE: NO
+    scheme: {}
   ShicaiMac:
     type: application
     platform: macOS

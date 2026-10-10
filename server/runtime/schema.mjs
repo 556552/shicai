@@ -4,7 +4,7 @@ import { createAtomicMemoryCardSchema } from './atomic-memory-schema.mjs'
 import { insertMaterialSourceArtifact } from './source-artifacts.mjs'
 import { createLibraryFilesSchema } from './library-file-schema.mjs'
 import { createLibraryFileReadSessionsSchema } from './library-file-read-sessions.mjs'
-import { createClipboardSchema } from './clipboard-schema.mjs'
+import { createClipboardSchema, createClipboardCollectorSchema } from './clipboard-schema.mjs'
 
 export const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 
@@ -4214,6 +4214,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v77-20261010-r1',
     implementationHash: '9b127e4141af32540dcf202fd58fa1447547744ddd6c9aca0f01ec6c47ecd739',
     up: createClipboardSchema,
+  },
+  {
+    version: 78,
+    name: 'persistent_clipboard_collector_devices_and_receipts',
+    fingerprint: 'schema-v78-20261011-r1',
+    implementationHash: '2d1351a1a4ed660a03374c76eddae318684a17385327b06eab9a5ad9aa5998e5',
+    up: createClipboardCollectorSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

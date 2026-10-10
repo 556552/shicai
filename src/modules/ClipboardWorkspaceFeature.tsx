@@ -5,8 +5,11 @@ import { validateCommandPayload } from '../../shared/commandSchemas.mjs'
 import type { MaterialGroup } from './appSupport'
 import { CLIPBOARD_REFRESH_MS, CLIPBOARD_SYNC_THROTTLE_MS } from './appRuntimeConstants'
 import { capturePastedClipboard, clipboardContentHash, ensureCapturedImages, readCurrentClipboard, type ClipboardCapture } from './clipboardCapture'
-import { readClipboardCache, writeClipboardCache } from './clipboardLocalCache'
-import { addClipboardCapture, clipboardDraft, clipboardPendingCount, clipboardProcessedRecordIds, clipboardSaveOutcomes, clipboardUniqueId, copyClipboardDraftsToDataset, emptyClipboardState, mergeClipboardConflict, parseClipboardTags, selectClipboardRecords } from './clipboardState'
+import { readClipboardCache, readRawClipboardCache, writeClipboardCache } from './clipboardLocalCache'
+import { addClipboardCapture, clipboardCaptureRecord, clipboardDraft, clipboardPendingCount, clipboardProcessedRecordIds, clipboardSaveOutcomes, clipboardUniqueId, copyClipboardDraftsToDataset, emptyClipboardState, mergeClipboardConflict, parseClipboardTags, rebaseClipboardAppend, selectClipboardRecords } from './clipboardState'
+import { normalizeNativeClipboardRecords } from './clipboardNativeRecords'
+import { mergeNativeClipboardDuplicates } from './clipboardRecordMerge'
+import { subscribeServerChanges } from '../serverEvents'
 import type { ClipboardSaveDialogProps, ClipboardSaveSummary, ClipboardState, ClipboardStateResponse } from './clipboardTypes'
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
 
@@ -31,16 +34,21 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [syncStatus, setSyncStatus] = useState('')
+  const [cacheError, setCacheError] = useState('')
+  const damagedCache = useRef(false)
+  const recoveryExportRequested = useRef(false)
   const [conflict, setConflict] = useState<ClipboardStateResponse | null>(null)
   const [datasetChanged, setDatasetChanged] = useState(false)
   const [saveSummary, setSaveSummary] = useState<ClipboardSaveSummary | null>(null)
   const [extraGroups, setExtraGroups] = useState<MaterialGroup[]>([])
   const current = useRef(state)
-  const runtime = useRef({ loaded: false, dirty: false, revision: 0, scope: '', cacheKey: offlineQueueScope(), epoch: 0, generation: 0, syncing: false, saving: false, localSaved: -1 })
+  const runtime = useRef({ loaded: false, dirty: false, revision: 0, scope: '', cacheKey: offlineQueueScope(), epoch: 0, generation: 0, cacheGeneration: 0, syncing: false, saving: false, refreshing: false, refreshAgain: false, localSaved: -1 })
   const fullLoad = useRef<Promise<void> | null>(null)
   const syncInFlight = useRef<Promise<boolean | undefined> | null>(null)
   const propsRef = useRef(props)
   const conflictRef = useRef(conflict)
+  const baseline = useRef<ClipboardState | null>(null)
+  const recordLimit = useRef<number | undefined>(undefined)
   useLayoutEffect(() => { propsRef.current = props }, [props])
 
   function publish(next: ClipboardState, dirty = true) {
@@ -49,6 +57,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     propsRef.current.onPendingCountChange(clipboardPendingCount(next))
     // 远端的干净快照也需重新落盘，否则断网刷新会恢复成更旧的本机版本。
     runtime.current.localSaved = -1
+    runtime.current.cacheGeneration += 1
     if (dirty) {
       runtime.current.dirty = true
       runtime.current.generation += 1
@@ -58,25 +67,50 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
 
   async function cacheLocal() {
     const r = runtime.current
-    if (!r.loaded || r.localSaved === r.generation) return
-    const generation = r.generation
+    if (!r.loaded || r.localSaved === r.cacheGeneration || damagedCache.current) return
+    const generation = r.cacheGeneration
+    const cachedState = current.current
+    const cachedBaseline = baseline.current
+    const cachedRevision = r.revision
     try {
-      await writeClipboardCache(r.cacheKey, { revision: r.revision, scope: r.scope, state: current.current, dirty: r.dirty })
+      await writeClipboardCache(r.cacheKey, { revision: cachedRevision, scope: r.scope, state: cachedState, dirty: r.dirty, baseline: cachedBaseline ?? undefined })
+      if (runtime.current !== r || r.cacheGeneration !== generation || current.current !== cachedState
+        || baseline.current !== cachedBaseline || r.revision !== cachedRevision) return
       r.localSaved = generation
-    } catch { setSyncStatus('本机存储不可用，请保持页面打开直到同步完成') }
+      setCacheError('')
+    } catch (error) { if (runtime.current === r) setCacheError(`本机草稿存储失败：${errorMessage(error)}`) }
+  }
+
+  async function prepareNativeState(next: ClipboardState) {
+    return mergeNativeClipboardDuplicates(await normalizeNativeClipboardRecords(next), new Set(current.current.records.map((record) => record.id)), recordLimit.current)
+  }
+
+  function flushRefresh() {
+    const r = runtime.current
+    if (r.refreshAgain && !r.refreshing && !r.syncing && !r.saving && !fullLoad.current && !conflictRef.current) {
+      r.refreshAgain = false
+      void refresh()
+    }
   }
 
   async function synchronize() {
     // 等待者重新检查租约，避免定时落盘与保存同时开始时误判同步失败。
-    while (syncInFlight.current) await syncInFlight.current
-    const operation = synchronizeOnce()
-    syncInFlight.current = operation
-    try { return await operation } finally { if (syncInFlight.current === operation) syncInFlight.current = null }
+    // 助手只追加时可自动重放编辑，再尝试 CAS；持续并发时留到下一节流，不无限重试。
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      while (syncInFlight.current) await syncInFlight.current
+      const operation = synchronizeOnce()
+      syncInFlight.current = operation
+      let result: boolean | undefined
+      try { result = await operation } finally { if (syncInFlight.current === operation) syncInFlight.current = null }
+      if (result !== undefined) return result
+    }
+    return false
   }
 
   async function synchronizeOnce() {
     const r = runtime.current
     await cacheLocal()
+    if (runtime.current !== r) return false
     if (!r.dirty) return true
     if (!r.loaded || r.syncing || fullLoad.current || conflictRef.current || !navigator.onLine) return false
     const epoch = r.epoch
@@ -87,16 +121,31 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       if (!r.scope) {
         const remote = await backend.load()
         if (runtime.current.epoch !== epoch) return false
+        recordLimit.current = remote.limits.maxRecordBytes
         if (remote.state.records.length || remote.revision) {
           conflictRef.current = remote; setConflict(remote)
           setSyncStatus('首次离线草稿已保留，请选择如何与工作区记录合并')
           return false
         }
-        r.scope = remote.scope; r.revision = remote.revision
+        r.scope = remote.scope; r.revision = remote.revision; baseline.current = remote.state
       }
       const response = await backend.save(r.revision, r.scope, snapshot)
       if (runtime.current.epoch !== epoch) return false
+      recordLimit.current = response.limits.maxRecordBytes
       if (response.conflict) {
+        if (r.scope === response.scope) {
+          const rebased = rebaseClipboardAppend(baseline.current, current.current, response.state)
+          if (rebased) {
+            const rebaseGeneration = r.generation
+            const next = await prepareNativeState(rebased)
+            if (runtime.current.epoch !== epoch) return false
+            // 转换期间再发生的本机编辑也需重放，不能由异步转换结果覆盖。
+            if (r.generation !== rebaseGeneration) return undefined
+            r.revision = response.revision; baseline.current = response.state
+            publish(next); setSyncStatus('助手新增内容已合并，编辑稿正在同步')
+            return undefined
+          }
+        }
         setDatasetChanged(Boolean(r.scope && r.scope !== response.scope))
         conflictRef.current = response
         setConflict(response)
@@ -104,6 +153,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
         return false
       }
       r.revision = response.revision
+      baseline.current = response.state
       if (r.generation === generation) {
         r.dirty = false
         publish(response.state, false)
@@ -116,7 +166,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       if (runtime.current.epoch !== epoch) return false
       setSyncStatus(`同步未完成，草稿保留在本机：${errorMessage(error)}`)
       return false
-    } finally { r.syncing = false }
+    } finally { r.syncing = false; if (runtime.current === r) flushRefresh() }
   }
 
   async function ensureLoaded() {
@@ -126,24 +176,46 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     const epoch = runtime.current.epoch
     fullLoad.current = (async () => {
       const r = runtime.current
-      const cached = await readClipboardCache(r.cacheKey).catch(() => null)
+      const cached = await readClipboardCache(r.cacheKey).catch((error) => {
+        if (runtime.current.epoch === epoch) { damagedCache.current = /损坏/.test(errorMessage(error)); setCacheError(`本机草稿读取失败：${errorMessage(error)}`) }
+        return null
+      })
       if (runtime.current.epoch !== epoch) return
       if (cached) {
         r.loaded = true; r.revision = cached.revision; r.scope = cached.scope; r.dirty = cached.dirty
+        baseline.current = cached.baseline ?? (cached.dirty ? null : cached.state)
         publish(cached.state, false)
       }
       try {
         const response = await backend.load()
         if (runtime.current.epoch !== epoch) return
+        recordLimit.current = response.limits.maxRecordBytes
         r.loaded = true
-        if (cached?.dirty && (cached.scope !== response.scope || cached.revision !== response.revision)) {
-          setDatasetChanged(Boolean(cached.scope && cached.scope !== response.scope))
-          conflictRef.current = response; setConflict(response)
-          setSyncStatus('本机草稿与另一设备版本不同，请处理冲突')
+        const local = current.current
+        const localDirty = r.dirty
+        const generation = r.generation
+        if (localDirty && (r.scope !== response.scope || r.revision !== response.revision)
+          && (r.scope || response.state.records.length || response.revision)) {
+          const rebased = r.scope === response.scope ? rebaseClipboardAppend(baseline.current, local, response.state) : null
+          if (rebased) {
+            const next = await prepareNativeState(rebased)
+            if (runtime.current.epoch !== epoch) return
+            if (r.generation !== generation) { conflictRef.current = response; setConflict(response); setSyncStatus('加载期间的编辑已保留，请选择合并方式'); return }
+            r.revision = response.revision; baseline.current = response.state; publish(next)
+          } else {
+            setDatasetChanged(Boolean(r.scope && r.scope !== response.scope))
+            conflictRef.current = response; setConflict(response)
+            setSyncStatus('本机草稿与另一设备版本不同，请处理冲突')
+          }
         } else {
           r.revision = response.revision; r.scope = response.scope
-          if (!cached?.dirty) publish(response.state, false)
-          setSyncStatus(cached?.dirty ? '本机草稿待同步' : '已同步到当前工作区')
+          baseline.current = response.state
+          const original = localDirty ? local : response.state
+          const next = await prepareNativeState(original)
+          if (runtime.current.epoch !== epoch) return
+          if (r.generation !== generation) { setSyncStatus('加载期间的编辑已保留，正在同步'); return }
+          if (!localDirty || next !== original) publish(next, next !== original || localDirty)
+          setSyncStatus(localDirty ? '本机草稿待同步' : '已同步到当前工作区')
         }
       } catch (error) {
         if (runtime.current.epoch !== epoch) return
@@ -151,7 +223,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
         // 首次访问断网也可暂存主动粘贴内容；有网络后先读取版本，绝不盲写。
         r.loaded = true
       }
-    })().finally(() => { if (runtime.current.epoch === epoch) { fullLoad.current = null; setLoading(false) } })
+    })().finally(() => { if (runtime.current.epoch === epoch) { fullLoad.current = null; setLoading(false); flushRefresh() } })
     return fullLoad.current
   }
 
@@ -177,15 +249,16 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       if (runtime.current.epoch !== epoch) return
       if (!capture) { if (!silent) setNotice('剪贴板没有可保存的文字或图片'); return }
       const before = current.current
-      const next = addClipboardCapture(before, capture)
+      const next = addClipboardCapture(before, capture, recordLimit.current)
       if (next === before) {
         if (!silent) {
-          if (!before.session.selectedIds.length) publish(selectClipboardRecords(before, [before.records.find((record) => record.contentHash === capture.contentHash)!.id]))
+          const existing = clipboardCaptureRecord(before, capture)
+          if (!before.session.selectedIds.length && existing) publish(selectClipboardRecords(before, [existing.id]))
           setNotice('这条内容已在收录记录中')
         }
         return
       }
-      const selectedIds = before.session.selectedIds.length || silent ? before.session.selectedIds : [capture.id]
+      const selectedIds = before.session.selectedIds.length || silent ? before.session.selectedIds : [clipboardCaptureRecord(next, capture)?.id ?? capture.id]
       publish({ ...next, session: { ...next.session, selectedIds } })
       if (!silent) setNotice(capture.warnings.length ? capture.warnings.join('；') : '已收录当前内容，可继续读取或粘贴其他内容')
     } catch (error) { if (!silent && runtime.current.epoch === epoch) setNotice(`${errorMessage(error)}，也可以在窗口内主动粘贴`) }
@@ -193,12 +266,17 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
   }
 
   async function refresh() {
-    if (document.visibilityState !== 'visible' || runtime.current.syncing || runtime.current.saving || fullLoad.current || conflictRef.current) return
+    const r = runtime.current
+    if (r.refreshing) { r.refreshAgain = true; return }
+    if (document.visibilityState !== 'visible') return
+    if (r.syncing || r.saving || fullLoad.current || conflictRef.current) { r.refreshAgain = true; return }
+    r.refreshing = true
     const epoch = runtime.current.epoch
     try {
       if (!runtime.current.loaded) {
         const summary = await backend.load(true)
         if (runtime.current.epoch !== epoch) return
+        if (runtime.current.loaded) return
         if (typeof summary.captureEnabled === 'boolean' && current.current.preferences.captureEnabled !== summary.captureEnabled) {
           publish({ ...current.current, preferences: { ...current.current.preferences, captureEnabled: summary.captureEnabled } }, false)
         }
@@ -211,10 +289,17 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
         if (summary.scope === runtime.current.scope && summary.revision === runtime.current.revision) return
         const response = await backend.load()
         if (runtime.current.epoch !== epoch || runtime.current.generation !== generation) return
-        runtime.current.revision = response.revision; runtime.current.scope = response.scope
-        publish(response.state, false)
+        recordLimit.current = response.limits.maxRecordBytes
+        const next = await prepareNativeState(response.state)
+        if (runtime.current.epoch !== epoch || runtime.current.generation !== generation) return
+        runtime.current.revision = response.revision; runtime.current.scope = response.scope; baseline.current = response.state
+        publish(next, next !== response.state)
       }
     } catch { /* 断线不清空已收录记录，下一次可见或定时轮询会再试。 */ }
+    finally {
+      r.refreshing = false
+      if (r.refreshAgain && runtime.current === r) { r.refreshAgain = false; void refresh() }
+    }
   }
 
   const startRuntime = useEffectEvent(() => {
@@ -230,13 +315,15 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     }).catch(() => undefined)
     const timer = window.setInterval(() => { void synchronize() }, CLIPBOARD_SYNC_THROTTLE_MS)
     const poll = window.setInterval(() => { void refresh() }, CLIPBOARD_REFRESH_MS)
+    const unsubscribe = subscribeServerChanges(['clipboard'], () => { void refresh() })
     const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); else void cacheLocal() }
     const onPageHide = () => { void cacheLocal() }
     const onScope = () => {
       const previous = runtime.current
       void cacheLocal()
-      runtime.current = { ...previous, loaded: false, dirty: false, revision: 0, scope: '', cacheKey: offlineQueueScope(), epoch: previous.epoch + 1, generation: 0, syncing: false, saving: false, localSaved: -1 }
+      runtime.current = { ...previous, loaded: false, dirty: false, revision: 0, scope: '', cacheKey: offlineQueueScope(), epoch: previous.epoch + 1, generation: 0, cacheGeneration: 0, syncing: false, saving: false, refreshing: false, refreshAgain: false, localSaved: -1 }
       fullLoad.current = null; syncInFlight.current = null; conflictRef.current = null; setConflict(null); setDatasetChanged(false); setExtraGroups([]); setLoading(false); setReading(false); setBusy(false); setSaveSummary(null); setNotice('')
+      baseline.current = null; recordLimit.current = undefined; damagedCache.current = false; recoveryExportRequested.current = false; setCacheError('')
       publish(emptyClipboardState(), false)
       propsRef.current.onOpenChange(false)
       void refresh()
@@ -247,6 +334,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     window.addEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, onScope)
     return () => {
       window.clearInterval(timer); window.clearInterval(poll)
+      unsubscribe()
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('online', onVisible)
       window.removeEventListener('pagehide', onPageHide)
@@ -370,7 +458,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       publish({ ...next, drafts })
       setSaveSummary({ saved: 0, duplicate: 0, failed: selected.length, message: errorMessage(error) })
       setNotice(`保存未完成：${errorMessage(error)}；正文和重试编号已保留`)
-    } finally { if (runtime.current.epoch === epoch) { runtime.current.saving = false; setBusy(false) } }
+    } finally { if (runtime.current.epoch === epoch) { runtime.current.saving = false; setBusy(false); flushRefresh() } }
   }
 
   function resolveConflict(keepLocal: boolean) {
@@ -385,15 +473,30 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     } else {
       runtime.current.scope = remote.scope
       runtime.current.revision = remote.revision
-      publish(mergeClipboardConflict(remote.state, current.current, keepLocal))
+      publish(mergeClipboardConflict(remote.state, current.current, keepLocal, baseline.current))
       setNotice('已保留另一设备版本；本机有差异的编辑另存为待保存副本')
     }
+    baseline.current = remote.state
     conflictRef.current = null; setConflict(null); setDatasetChanged(false)
     void synchronize()
   }
 
   const dialogProps: ClipboardSaveDialogProps = {
-    state, groups: [...props.groups, ...extraGroups.filter((group) => !props.groups.some((item) => item.id === group.id))], busy, reading, loading, notice, syncStatus, saveSummary, conflict: Boolean(conflict), datasetChanged, latestRecordId: state.records[0]?.id ?? null,
+    state, groups: [...props.groups, ...extraGroups.filter((group) => !props.groups.some((item) => item.id === group.id))], busy, reading, loading, notice, syncStatus, cacheError, saveSummary, conflict: Boolean(conflict), datasetChanged, latestRecordId: state.records[0]?.id ?? null,
+    onRetrySync: async () => {
+      if (damagedCache.current && !recoveryExportRequested.current) { setNotice('请先下载原始缓存保存副本，下载成功后才能恢复本机写入'); return }
+      damagedCache.current = false; recoveryExportRequested.current = false
+      runtime.current.localSaved = -1; await synchronize(); await cacheLocal()
+    },
+    onExportDrafts: () => {
+      const epoch = runtime.current.epoch
+      void import('./sourceArtifactDownload').then(async ({ downloadClipboardBlob }) => {
+        const recovery = damagedCache.current ? await readRawClipboardCache(runtime.current.cacheKey) : undefined
+        if (runtime.current.epoch !== epoch) return
+        downloadClipboardBlob(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), scope: runtime.current.scope, state: current.current, rawCacheRecovery: recovery }, null, 2)], { type: 'application/json' }), 'clipboard-drafts.json')
+        if (damagedCache.current) { recoveryExportRequested.current = true; setNotice('已请求下载原始缓存副本。确认文件已保存后，点击“重试同步与本机存储”恢复写入并替换原缓存') }
+      }).catch((error) => setNotice(`草稿下载未完成：${errorMessage(error)}`))
+    },
     onApplySelection: (ids) => publish(selectClipboardRecords(current.current, ids)),
     onDraftChange: (id, patch) => { const s = current.current; publish({ ...s, drafts: { ...s.drafts, [id]: { ...clipboardDraft(s, id)!, ...patch, saveStatus: 'draft', error: undefined } }, session: { ...s.session, saveRequest: undefined } }) },
     onRemove: (id) => changeSession({ selectedIds: current.current.session.selectedIds.filter((item) => item !== id) }),

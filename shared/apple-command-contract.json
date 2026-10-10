@@ -73,6 +73,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "append_clipboard_captures",
+      "public": true,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
       "name": "append_feedback_events",
       "public": false,
       "retryable": false,
@@ -181,6 +187,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "claim_clipboard_collector_pairing",
+      "public": true,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
       "name": "claim_local_automation_pairing",
       "public": false,
       "retryable": false,
@@ -241,6 +253,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "clipboard_collector_status",
+      "public": true,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
       "name": "commit_import_session",
       "public": false,
       "retryable": false,
@@ -260,6 +278,12 @@
     },
     {
       "name": "create_backup",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "create_clipboard_collector_pairing",
       "public": false,
       "retryable": false,
       "invalidationResponse": false
@@ -596,6 +620,12 @@
     },
     {
       "name": "list_background_assets",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
+      "name": "list_clipboard_collector_devices",
       "public": false,
       "retryable": true,
       "invalidationResponse": false
@@ -1033,6 +1063,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "refresh_clipboard_collector_token",
+      "public": true,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
       "name": "register_web_push_subscription",
       "public": false,
       "retryable": false,
@@ -1148,6 +1184,12 @@
     },
     {
       "name": "revoke_access_sessions",
+      "public": false,
+      "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "revoke_clipboard_collector_device",
       "public": false,
       "retryable": false,
       "invalidationResponse": false

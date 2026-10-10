@@ -20,6 +20,10 @@ export type ClipboardRecord = {
   images: ComplexMaterialPayload['images']
   sourceArtifact?: SourceArtifactDraft
   warnings?: string[]
+  captureMode?: 'native-clipboard'
+  normalizationVersion?: 0 | 1
+  sourceApp?: string
+  captureMeta?: { deviceId: string; eventId: string; captureHash: string }
 }
 
 export type ClipboardDraft = {
@@ -70,6 +74,7 @@ export type ClipboardStateResponse = {
   state: ClipboardState
   conflict: boolean
   limits: ClipboardLimits
+  minWriteProtocolVersion?: number
 }
 
 export type ClipboardSaveSummary = {
@@ -93,6 +98,9 @@ export type ClipboardSaveDialogProps = {
   conflict: boolean
   datasetChanged?: boolean
   latestRecordId: string | null
+  cacheError?: string
+  onRetrySync?: () => void | Promise<unknown>
+  onExportDrafts?: () => void
   onApplySelection: (ids: string[]) => void
   onDraftChange: (id: string, patch: Partial<ClipboardDraft>) => void
   onRemove: (id: string) => void

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { SqliteConnection } from '../db/sqlite.mjs'
-import { createClipboardSchema, resetClipboardDataset } from './clipboard-schema.mjs'
+import { createClipboardSchema, createClipboardCollectorSchema, resetClipboardDataset } from './clipboard-schema.mjs'
 import { createClipboardRepository, emptyClipboardState, pruneClipboardHistory } from '../domain/clipboard.repository.mjs'
 import { validateCommandPayload } from '../../shared/commandSchemas.mjs'
 
@@ -14,6 +14,7 @@ function record(id, patch = {}) {
 async function harness() {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   await createClipboardSchema(conn)
+  await createClipboardCollectorSchema(conn)
   const repository = createClipboardRepository({ withConfiguredConn: (handler) => handler(conn), clipboardLimits: limits })
   return { conn, repository }
 }

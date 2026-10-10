@@ -2,6 +2,7 @@ import { booleanValue, boundedInteger, objectArray, objectOrEmpty, optionalStrin
 import { validateSourceArtifact } from './materialImportCommandSchemas.mjs'
 
 export const CLIPBOARD_STATE_MAX_BYTES = 24 * 1024 * 1024
+export const CLIPBOARD_WRITE_PROTOCOL_VERSION = 2
 const RECORD_LIMIT = 1000
 const TEXT_LIMIT = 8 * 1024 * 1024
 const nullableId = (value, label) => value === undefined || value === null ? null : positiveInteger(value, label)
@@ -42,6 +43,14 @@ export function validateClipboardState(payload) {
       materialId: nullableId(item.materialId, '已保存素材编号'),
       images: objectArray(item.images ?? [], '复制图片', 120).map((image, imageIndex) => imageUpload(image, `记录 ${index + 1} 图片 ${imageIndex + 1}`)),
       sourceArtifact: validateSourceArtifact(item.sourceArtifact, '复制原始来源'),
+      ...(item.captureMode === undefined ? {} : { captureMode: requiredString(item.captureMode, '采集方式', 80) }),
+      ...(item.normalizationVersion === undefined ? {} : { normalizationVersion: boundedInteger(item.normalizationVersion, '整理版本', 0, 1) }),
+      ...(item.sourceApp === undefined ? {} : { sourceApp: text(item.sourceApp, '来源应用', 240) }),
+      ...(item.captureMeta === undefined ? {} : { captureMeta: {
+        deviceId: requiredString(item.captureMeta.deviceId, '采集设备编号', 80),
+        eventId: requiredString(item.captureMeta.eventId, '采集事件编号', 80),
+        captureHash: requiredString(item.captureMeta.captureHash, '采集摘要', 64),
+      } }),
       warnings: stringArray(item.warnings ?? [], '格式提示', 30).map((warning) => warning.slice(0, 2000)),
     }
   })
@@ -86,6 +95,7 @@ export const CLIPBOARD_COMMAND_PAYLOAD_SCHEMAS = {
   save_clipboard_state(payload) {
     const source = plainObject(payload)
     return {
+      clientProtocolVersion: boundedInteger(source.clientProtocolVersion, '剪贴板写入协议版本', 1, CLIPBOARD_WRITE_PROTOCOL_VERSION, 1),
       expectedRevision: boundedInteger(source.expectedRevision, '剪贴板修订号', 0, Number.MAX_SAFE_INTEGER),
       expectedScope: requiredString(source.expectedScope, '剪贴板工作区标识', 120),
       state: validateClipboardState(source.state),

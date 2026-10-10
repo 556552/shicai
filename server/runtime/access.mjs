@@ -45,9 +45,11 @@ let logArchiveSequence = 0
 let activeAccessPasswordVerifications = 0
 let accessConfigWriteQueue = Promise.resolve()
 
-export const PUBLIC_COMMANDS = new Set(['access_status', 'verify_access'])
+export const PUBLIC_COMMANDS = new Set(['access_status', 'verify_access', 'claim_clipboard_collector_pairing', 'refresh_clipboard_collector_token', 'clipboard_collector_status', 'append_clipboard_captures'])
 const READ_COMMANDS = new Set([
   'access_status',
+  'load_clipboard_state',
+  'list_clipboard_collector_devices',
   'load_action_counter',
   'load_open_capabilities',
   'load_object_versions',
@@ -114,6 +116,8 @@ const READ_ONLY_AUDITED_COMMANDS = new Set([
   'export_memory_reviews',
   'global_search',
 ])
+// 独立设备凭据允许的写端点也留审计；日志仅存命令/来源，不存剪贴板或令牌。
+const DEVICE_AUDITED_COMMANDS = new Set(['claim_clipboard_collector_pairing', 'refresh_clipboard_collector_token', 'append_clipboard_captures'])
 const READ_ONLY_ELEVATED_COMMANDS = new Set([
   'issue_api_token',
   'revoke_access_sessions',
@@ -903,7 +907,8 @@ function logAudit(req, command, requestIdValue, outcome = undefined) {
   if (
     commandAllowedInReadOnly(command, req) &&
     !READ_ONLY_AUDITED_COMMANDS.has(name) &&
-    !READ_ONLY_ELEVATED_COMMANDS.has(name)
+    !READ_ONLY_ELEVATED_COMMANDS.has(name) &&
+    !DEVICE_AUDITED_COMMANDS.has(name)
   ) return
   const failed = outcome?.status === 'error'
   void appendJsonLog(auditLogPath, {
