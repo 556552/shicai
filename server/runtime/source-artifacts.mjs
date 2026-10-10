@@ -268,7 +268,12 @@ export function parseSourceArtifactJson(value) {
   if (!value) return null
   try {
     const parsed = typeof value === 'string' ? JSON.parse(value) : value
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    // 旧版 map 回调曾把片段索引存成 role；只适配读取，保留数据库中的原始快照与校验摘要。
+    if (Array.isArray(parsed.parts) && parsed.parts.some((part) => Number.isInteger(part?.role) && part.role >= 0)) {
+      return { ...parsed, parts: parsed.parts.map((part) => Number.isInteger(part?.role) && part.role >= 0 ? { ...part, role: 'original' } : part) }
+    }
+    return parsed
   } catch {
     return null
   }
@@ -298,7 +303,7 @@ export function normalizeSourceArtifact(source, canonicalText, assets = []) {
   if (sourceParts.length > MAX_SOURCE_PARTS) throw new Error(`原始来源片段不能超过 ${MAX_SOURCE_PARTS} 个`)
   const originalParts = sourceParts
     .filter((part) => part?.role !== 'canonical')
-    .map(normalizeTextPart)
+    .map((part) => normalizeTextPart(part, 'original'))
   const sourceCanonical = sourceParts.find((part) => part?.role === 'canonical')
   const canonicalPart = sourceCanonical
     ? normalizeTextPart(sourceCanonical, 'canonical')

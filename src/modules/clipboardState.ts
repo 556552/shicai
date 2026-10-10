@@ -1,5 +1,6 @@
 import type { ClipboardCapture } from './clipboardCapture'
 import type { ClipboardDraft, ClipboardState } from './clipboardTypes'
+import type { MutationResult } from './appSupport'
 import { normalizeCustomFieldValues, type MaterialFieldSchema } from '../customFields'
 
 /** 必填字段使用目标库默认值；false 和 0 都是有效输入。 */
@@ -22,6 +23,35 @@ export function emptyClipboardState(): ClipboardState {
 
 export function clipboardPendingCount(state: ClipboardState) {
   return state.records.filter((record) => record.status === 'pending').length
+}
+
+/** 请求和副本编号不用于鉴权，非 HTTPS 的主动粘贴入口也需要可用的唯一标识。 */
+export function clipboardUniqueId() {
+  return globalThis.crypto?.randomUUID?.() ?? `clipboard-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+}
+
+/** 已处理后重新编辑的草稿仍需保存；批量清理不能据原记录状态删除它。 */
+export function clipboardProcessedRecordIds(state: ClipboardState) {
+  const selected = new Set(state.session.selectedIds)
+  return state.records.filter((record) => record.status !== 'pending' && !selected.has(record.id)
+    && !['draft', 'saving', 'failed', 'queued'].includes(state.drafts[record.id]?.saveStatus ?? '')).map((record) => record.id)
+}
+
+/** 整批回执必须完整且一一对应，异常响应不能把部分内容显示成保存成功。 */
+export function clipboardSaveOutcomes(ids: string[], value: unknown) {
+  const expected = new Set(ids)
+  if (!Array.isArray(value) || value.length !== expected.size) throw new Error('服务端保存回执不完整，草稿已保留，请重试')
+  const outcomes = new Map<string, NonNullable<MutationResult['outcomes']>[number]>()
+  for (const candidate of value as unknown[]) {
+    const entry = candidate && typeof candidate === 'object' ? candidate as Record<string, unknown> : {}
+    const { clientId, status, itemId } = entry
+    if (typeof clientId !== 'string' || !expected.has(clientId) || outcomes.has(clientId)
+      || status !== 'saved' && status !== 'duplicate' || typeof itemId !== 'number' || !Number.isSafeInteger(itemId) || itemId <= 0) {
+      throw new Error('服务端保存回执无效，草稿已保留，请重试')
+    }
+    outcomes.set(clientId, { clientId, status, itemId })
+  }
+  return outcomes
 }
 
 export function clipboardDraft(state: ClipboardState, id: string): ClipboardDraft | undefined {
@@ -60,7 +90,7 @@ export function mergeClipboardConflict(remote: ClipboardState, local: ClipboardS
       if (local.session.selectedIds.includes(record.id)) selectedIds.push(record.id)
       continue
     }
-    const id = existing ? `${record.id.slice(0, 60)}-${crypto.randomUUID()}` : record.id
+    const id = existing ? `${record.id.slice(0, 60)}-${clipboardUniqueId()}` : record.id
     records.unshift({ ...record, id, status: 'pending', materialId: null })
     drafts[id] = { ...draft, saveStatus: 'draft', error: undefined }
     if (local.session.selectedIds.includes(record.id)) selectedIds.push(id)
@@ -78,7 +108,7 @@ export function copyClipboardDraftsToDataset(remote: ClipboardState, local: Clip
   copies.preferences = remote.preferences
   const ids = new Map<string, string>()
   for (const record of local.records) {
-    const id = `${record.id.slice(0, 60)}-${crypto.randomUUID()}`
+    const id = `${record.id.slice(0, 60)}-${clipboardUniqueId()}`
     ids.set(record.id, id)
     copies.records.push({ ...record, id, status: 'pending', materialId: null })
     copies.drafts[id] = { ...clipboardDraft(local, record.id)!, saveStatus: 'draft', error: undefined }

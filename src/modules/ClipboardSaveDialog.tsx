@@ -7,7 +7,7 @@ import { sourceArtifactOriginalText } from '../sourceArtifact'
 import { DialogPortal, NativeButton, NativeCheckbox, NativeDialog, NativeMenu, NativePopover, NativeTextArea, NativeTextField } from '../ui/native'
 import { CustomFieldValuesEditor } from './customFieldValuesEditor'
 import type { ClipboardDraft, ClipboardRecord, ClipboardSaveDialogProps, ClipboardTab } from './clipboardTypes'
-import { clipboardMissingFields } from './clipboardState'
+import { clipboardMissingFields, clipboardProcessedRecordIds } from './clipboardState'
 import '../styles/apple-clipboard-save.css'
 
 const TABS: Array<{ id: ClipboardTab; label: string }> = [
@@ -92,6 +92,8 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null)
   const [newGroupOpen, setNewGroupOpen] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
+  const [creatingGroup, setCreatingGroup] = useState(false)
+  const groupCreationPending = useRef(false)
   const [pasteOpen, setPasteOpen] = useState(false)
   const [tagsInput, setTagsInput] = useState(session.commonTags.join(', '))
   const tagsFocused = useRef(false)
@@ -105,12 +107,13 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
     return session.selectedIds.flatMap((id) => byId.has(id) ? [byId.get(id)!] : [])
   }, [records, session.selectedIds])
   const selectedCount = selectedRecords.length
-  const blocked = busy || loading
+  const blocked = busy || loading || creatingGroup
   const emptyCount = selectedRecords.filter((record) => !recordDraft(record, drafts).text.trim() && !record.images.length).length
   const missingCount = selectedRecords.filter((record) => clipboardMissingFields(schema, recordDraft(record, drafts)).length).length
   const hasLatest = Boolean(latestRecordId && records.some((record) => record.id === latestRecordId) && !session.selectedIds.includes(latestRecordId))
   const pickingCount = records.filter((record) => pickingIds.includes(record.id)).length
-  const processedRecords = records.filter((record) => record.status !== 'pending' && !session.selectedIds.includes(record.id))
+  const processedRecordIds = clipboardProcessedRecordIds(state)
+  const processedRecords = records.filter((record) => processedRecordIds.includes(record.id))
   const pickingProcessed = processedRecords.some((record) => pickingIds.includes(record.id))
 
   useEffect(() => {
@@ -123,11 +126,19 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
   }
 
   async function createGroup() {
-    if (!newGroupName.trim()) return
-    const result = await props.onCreateGroup(newGroupName.trim())
-    if (result === false) return
-    setNewGroupOpen(false)
-    setNewGroupName('')
+    if (!newGroupName.trim() || groupCreationPending.current) return
+    // Guard synchronously so repeated taps or Enter presses cannot create multiple libraries.
+    groupCreationPending.current = true
+    setCreatingGroup(true)
+    try {
+      const result = await props.onCreateGroup(newGroupName.trim())
+      if (result === false) return
+      setNewGroupOpen(false)
+      setNewGroupName('')
+    } finally {
+      groupCreationPending.current = false
+      setCreatingGroup(false)
+    }
   }
 
   return (
@@ -172,7 +183,7 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
                       {deleteConfirmId === record.id ? <div className="clipboard-history-delete"><span>删除这条复制记录及编辑草稿？已保存的素材不受影响。</span><NativeButton className="native-action-button" disabled={blocked} onClick={() => { props.onDeleteRecord(record.id); setPickingIds((ids) => ids.filter((id) => id !== record.id)); setDeleteConfirmId(null) }}>确认删除</NativeButton><NativeButton className="native-action-button quiet" onClick={() => setDeleteConfirmId(null)}>取消</NativeButton></div> : null}
                     </div>) : <p className="clipboard-help">暂无记录，可以读取当前剪贴板或主动粘贴。</p>}
                   </div>
-                  <div className="clipboard-history-cleanup"><NativeButton className="native-action-button quiet" disabled={blocked || !processedRecords.length || pickingProcessed} title={pickingProcessed ? '请先应用勾选内容或取消勾选，再清理已处理记录' : '删除本次保存之外的已保存、重复和已忽略记录及其草稿；已保存素材不受影响'} onClick={props.onClearProcessed}>清理已处理记录</NativeButton><small>保留本次保存所选内容</small></div>
+                  <div className="clipboard-history-cleanup"><NativeButton className="native-action-button quiet" disabled={blocked || !processedRecords.length || pickingProcessed} title={pickingProcessed ? '请先应用勾选内容或取消勾选，再清理已处理记录' : '清理无待保存改稿的已处理记录；已保存素材不受影响'} onClick={props.onClearProcessed}>清理已处理记录</NativeButton><small>保留所选内容与待保存改稿</small></div>
                   <div className="clipboard-history-footer"><NativeButton className="native-action-button" disabled={!records.length} onClick={() => setPickingIds(pickingCount === records.length ? [] : records.map((record) => record.id))}>{pickingCount === records.length && records.length ? '取消全选' : '全选'}</NativeButton><NativeButton className="native-action-button primary" disabled={!pickingCount} onClick={() => { props.onApplySelection(records.filter((record) => pickingIds.includes(record.id)).map((record) => record.id)); setHistoryOpen(false) }}>使用所选 {pickingCount} 条</NativeButton></div>
                 </div>
               </NativePopover>
@@ -200,7 +211,7 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
             </div>
             <p className="clipboard-help">{preferences.lockedGroupId !== null ? '已锁定，下次打开继续使用。切换素材库会同时更改锁定目标。' : '未锁定时，默认使用最近成功保存过的素材库。'}</p>
             {!selectedGroup ? <p className="clipboard-warning">{session.targetGroupId === null ? '请先选择素材库。' : '目标素材库不可用，请重新选择。内容仍保留。'}</p> : null}
-            {newGroupOpen ? <form className="clipboard-new-library" onSubmit={(event) => { event.preventDefault(); void createGroup() }}><NativeTextField value={newGroupName} placeholder="素材库名称" aria-label="新素材库名称" disabled={blocked} onChange={(event) => setNewGroupName(event.target.value)} /><NativeButton type="submit" className="native-action-button" disabled={blocked || !newGroupName.trim()}>创建并选择</NativeButton></form> : null}
+            {newGroupOpen ? <form className="clipboard-new-library" onSubmit={(event) => { event.preventDefault(); void createGroup() }}><NativeTextField value={newGroupName} placeholder="素材库名称" aria-label="新素材库名称" disabled={blocked || creatingGroup} onChange={(event) => setNewGroupName(event.target.value)} /><NativeButton type="submit" className="native-action-button" busy={creatingGroup} disabled={blocked || creatingGroup || !newGroupName.trim()}>创建并选择</NativeButton></form> : null}
             <label className="clipboard-common-tags"><span>统一添加标签（可选）</span><NativeTextField value={tagsInput} placeholder="多个标签用逗号分隔" aria-label="统一添加标签" disabled={blocked} onFocus={() => { tagsFocused.current = true }} onBlur={() => { tagsFocused.current = false; setTagsInput(session.commonTags.join(', ')) }} onChange={(event) => { setTagsInput(event.target.value); props.onCommonTagsChange(event.target.value) }} /></label>
             <p className="clipboard-help">素材库与统一标签应用于全部所选内容。每块保存为一条素材，标题、正文与素材字段分别编辑。</p>
             {emptyCount || missingCount ? <p className="clipboard-warning" role="status">{emptyCount ? `${emptyCount} 条正文为空。` : ''}{missingCount ? `${missingCount} 条素材的必填字段尚未填写。` : ''}请在对应内容块中补充后保存。</p> : null}

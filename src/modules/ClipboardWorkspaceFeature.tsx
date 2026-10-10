@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useClipboardBackend, useMaterialBackend } from './backendHooks'
 import { withCanonicalSourceText } from '../sourceArtifact'
+import { validateCommandPayload } from '../../shared/commandSchemas.mjs'
 import type { MaterialGroup } from './appSupport'
 import { CLIPBOARD_REFRESH_MS, CLIPBOARD_SYNC_THROTTLE_MS } from './appRuntimeConstants'
-import { capturePastedClipboard, ensureCapturedImages, readCurrentClipboard, type ClipboardCapture } from './clipboardCapture'
+import { capturePastedClipboard, clipboardContentHash, ensureCapturedImages, readCurrentClipboard, type ClipboardCapture } from './clipboardCapture'
 import { readClipboardCache, writeClipboardCache } from './clipboardLocalCache'
-import { addClipboardCapture, clipboardDraft, clipboardPendingCount, copyClipboardDraftsToDataset, emptyClipboardState, mergeClipboardConflict, parseClipboardTags, selectClipboardRecords } from './clipboardState'
+import { addClipboardCapture, clipboardDraft, clipboardPendingCount, clipboardProcessedRecordIds, clipboardSaveOutcomes, clipboardUniqueId, copyClipboardDraftsToDataset, emptyClipboardState, mergeClipboardConflict, parseClipboardTags, selectClipboardRecords } from './clipboardState'
 import type { ClipboardSaveDialogProps, ClipboardSaveSummary, ClipboardState, ClipboardStateResponse } from './clipboardTypes'
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
 
@@ -16,7 +17,7 @@ export type ClipboardWorkspaceFeatureProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onPendingCountChange: (count: number) => void
-  onReady: (openFromBell: (reader?: Pick<Clipboard, 'read' | 'readText'>) => void) => void
+  onReady: (openFromBell: ((reader?: Pick<Clipboard, 'read' | 'readText'>) => void) | null) => void
   onSaved: () => void | Promise<unknown>
 }
 
@@ -46,6 +47,8 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     current.current = next
     setState(next)
     propsRef.current.onPendingCountChange(clipboardPendingCount(next))
+    // 远端的干净快照也需重新落盘，否则断网刷新会恢复成更旧的本机版本。
+    runtime.current.localSaved = -1
     if (dirty) {
       runtime.current.dirty = true
       runtime.current.generation += 1
@@ -64,8 +67,8 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
   }
 
   async function synchronize() {
-    if (syncInFlight.current) await syncInFlight.current
-    if (!runtime.current.dirty) return true
+    // 等待者重新检查租约，避免定时落盘与保存同时开始时误判同步失败。
+    while (syncInFlight.current) await syncInFlight.current
     const operation = synchronizeOnce()
     syncInFlight.current = operation
     try { return await operation } finally { if (syncInFlight.current === operation) syncInFlight.current = null }
@@ -74,7 +77,8 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
   async function synchronizeOnce() {
     const r = runtime.current
     await cacheLocal()
-    if (!r.loaded || !r.dirty || r.syncing || fullLoad.current || conflictRef.current || !navigator.onLine) return false
+    if (!r.dirty) return true
+    if (!r.loaded || r.syncing || fullLoad.current || conflictRef.current || !navigator.onLine) return false
     const epoch = r.epoch
     const generation = r.generation
     const snapshot = current.current
@@ -226,7 +230,8 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     }).catch(() => undefined)
     const timer = window.setInterval(() => { void synchronize() }, CLIPBOARD_SYNC_THROTTLE_MS)
     const poll = window.setInterval(() => { void refresh() }, CLIPBOARD_REFRESH_MS)
-    const onVisible = () => { if (document.visibilityState === 'visible') void refresh() }
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); else void cacheLocal() }
+    const onPageHide = () => { void cacheLocal() }
     const onScope = () => {
       const previous = runtime.current
       void cacheLocal()
@@ -238,13 +243,17 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     }
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('online', onVisible)
+    window.addEventListener('pagehide', onPageHide)
     window.addEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, onScope)
     return () => {
       window.clearInterval(timer); window.clearInterval(poll)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('online', onVisible)
+      window.removeEventListener('pagehide', onPageHide)
       window.removeEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, onScope)
       void cacheLocal()
+      runtime.current.epoch += 1
+      propsRef.current.onReady(null)
     }
   })
   useEffect(() => {
@@ -265,9 +274,11 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
 
   const captureAutomatic = useEffectEvent(async () => {
     if (document.visibilityState !== 'visible' || !document.hasFocus() || !navigator.permissions) return
+    const epoch = runtime.current.epoch
     try {
       const permission = await navigator.permissions.query({ name: 'clipboard-read' as PermissionName })
-      if (permission.state === 'granted') void acceptCapture(readCurrentClipboard(undefined, { inlineRemoteImages: false }), true)
+      if (permission.state === 'granted' && runtime.current.epoch === epoch && current.current.preferences.captureEnabled
+        && document.visibilityState === 'visible' && document.hasFocus()) void acceptCapture(readCurrentClipboard(undefined, { inlineRemoteImages: false }), true)
     } catch { /* Safari/Firefox 不支持该权限查询，保留点击和主动粘贴入口。 */ }
   })
   useEffect(() => {
@@ -292,7 +303,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     if (runtime.current.saving || conflictRef.current) return
     const snapshot = current.current
     const group = [...propsRef.current.groups, ...extraGroups].find((item) => item.id === snapshot.session.targetGroupId)
-    if (!group) { setNotice('目标素材库不可用，请重新选择；草稿已保留'); return }
+    if (!group || group.archived) { setNotice('目标素材库不可用，请重新选择；草稿已保留'); return }
     const selected = snapshot.records.filter((record) => snapshot.session.selectedIds.includes(record.id))
     if (!selected.length) return
     runtime.current.saving = true; setBusy(true)
@@ -300,7 +311,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     try {
       const imageWarnings: string[] = []
       const warningsByRecord = new Map<string, string[]>()
-      const entries = await Promise.all(selected.map(async (record) => {
+      const preparedEntries = await Promise.all(selected.map(async (record) => {
         const draft = clipboardDraft(snapshot, record.id)!
         if (!draft.text.trim() && !record.images.length) throw new Error(`“${draft.title || '未命名内容'}”正文为空`)
         // 结果未知的同一批次冻结图片转换结果，避免重试时重新下载改变请求内容和编号。
@@ -308,16 +319,18 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
         imageWarnings.push(...hydrated.warnings.map((warning) => `${draft.title || '未命名内容'}：${warning}`))
         warningsByRecord.set(record.id, hydrated.warnings)
         return { clientId: record.id, title: draft.title, text: hydrated.text, images: record.images,
-          tags: [...new Set([...snapshot.session.commonTags, ...draft.tags])], customFields: draft.customFields,
+          tags: [...new Set([...snapshot.session.commonTags, ...draft.tags])], customFields: draft.customFields ?? {},
           sourceMeta: { kind: 'clipboard', clipboardRecordId: record.id, capturedAt: record.capturedAt },
           sourceArtifact: record.sourceArtifact ? withCanonicalSourceText(record.sourceArtifact, hydrated.text) : undefined,
         }
       }))
       if (runtime.current.epoch !== epoch) return
-      const signatureBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify({ groupId: group.id, entries })))
-      const signature = Array.from(new Uint8Array(signatureBytes), (byte) => byte.toString(16).padStart(2, '0')).join('')
+      // 摘要认实际传输的规范化内容，草稿同步补默认字段/限制标签长度不能更改重试编号。
+      const entries = validateCommandPayload('add_complex_items', { groupId: group.id, entries: preparedEntries, autoDeduplicate: true }).entries
+        .map((entry) => ({ ...entry, tags: [...new Set(entry.tags)] }))
+      const signature = await clipboardContentHash(JSON.stringify({ groupId: group.id, entries }))
       if (runtime.current.epoch !== epoch) return
-      const request = snapshot.session.saveRequest?.signature === signature ? snapshot.session.saveRequest : { id: crypto.randomUUID(), signature }
+      const request = snapshot.session.saveRequest?.signature === signature ? snapshot.session.saveRequest : { id: clipboardUniqueId(), signature }
       const hydratedDrafts = { ...current.current.drafts }
       for (const entry of entries) hydratedDrafts[entry.clientId] = { ...clipboardDraft(current.current, entry.clientId)!, text: entry.text }
       const hydratedRecords = current.current.records.map((record) => warningsByRecord.get(record.id)?.length
@@ -331,8 +344,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       if (!synced || conflictRef.current) throw new Error('请先完成草稿同步或处理版本冲突，再保存素材')
       const result = await materials.addComplexItems(group.id, entries, true, request.id, runtime.current.scope)
       if (runtime.current.epoch !== epoch) return
-      if (!Array.isArray(result.outcomes)) throw new Error('服务端未返回逐条结果，草稿已保留，请刷新后重试')
-      const outcomes = new Map(result.outcomes.map((entry) => [entry.clientId, entry]))
+      const outcomes = clipboardSaveOutcomes(selected.map((record) => record.id), result.outcomes)
       let saved = 0, duplicate = 0
       const next = current.current
       const drafts = { ...next.drafts }
@@ -414,7 +426,8 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     },
     onClearProcessed: () => {
       const s = current.current
-      const records = s.records.filter((record) => record.status === 'pending' || s.session.selectedIds.includes(record.id))
+      const removable = new Set(clipboardProcessedRecordIds(s))
+      const records = s.records.filter((record) => !removable.has(record.id))
       const retained = new Set(records.map((record) => record.id))
       publish({ ...s, records, drafts: Object.fromEntries(Object.entries(s.drafts).filter(([id]) => retained.has(id))) })
     },

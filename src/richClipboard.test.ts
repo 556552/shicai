@@ -166,6 +166,18 @@ describe('rich clipboard conversion', () => {
     expect(fetchImage).not.toHaveBeenCalled()
   })
 
+  it('keeps images inside nested fenced and multiline inline code as examples', async () => {
+    const fetchImage = vi.fn(() => Promise.resolve(new Response(null, { status: 404 })))
+    const examples = [
+      '> ```markdown\n> ![示例](https://example.com/quoted.png)\n> ```',
+      '- ```markdown\n  ![示例](https://example.com/listed.png)\n  ```',
+      '>\n>     ![示例](https://example.com/indented.png)',
+      '``示例\n![示例](https://example.com/multiline.png)``',
+    ]
+    for (const source of examples) expect(await inlineClipboardMarkdownImages(source, fetchImage)).toEqual({ text: source, inlined: 0 })
+    expect(fetchImage).not.toHaveBeenCalled()
+  })
+
   it('stops remote image work at the shared time budget', async () => {
     vi.useFakeTimers()
     const stalledFetch = vi.fn((_input: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {

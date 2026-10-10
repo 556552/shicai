@@ -165,7 +165,7 @@ export function AppWorkspaceView({
       } } : undefined} />
       {clipboardReady && clipboard.enabled ? <Suspense fallback={null}><ClipboardWorkspaceFeature groups={clipboard.groups} onSaved={clipboard.onSaved} open={clipboardOpen} onOpenChange={setClipboardOpen} onPendingCountChange={setClipboardPendingCount} onReady={(action) => {
         openClipboard.current = action
-        if (pendingClipboardRead.current) { const reader = pendingClipboardRead.current; pendingClipboardRead.current = null; action(reader) }
+        if (action && pendingClipboardRead.current) { const reader = pendingClipboardRead.current; pendingClipboardRead.current = null; action(reader) }
       }} /></Suspense> : null}
 
       {loading ? <AppInitialLoading {...loading} /> : null}

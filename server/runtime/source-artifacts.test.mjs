@@ -38,9 +38,32 @@ test('source artifacts preserve exact UTF-16 code units and verify original part
   }, original)
 
   assert.equal(sourceArtifactCanonicalText(artifact), original)
+  assert.deepEqual(artifact.parts.map((part) => part.role), ['canonical', 'original'])
   assert.equal(Buffer.from(artifact.parts[1].dataBase64, 'base64').toString('utf16le'), original)
   assert.equal(artifact.parts[1].byteLength, bytes.byteLength)
   assert.match(artifact.parts[1].sha256, /^[a-f0-9]{64}$/)
+})
+
+test('historical numeric original roles load without rewriting immutable source bytes or manifests', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['旧来源兼容'])
+    const [item] = await connection.execute('INSERT INTO material_items (group_id, value) VALUES (?, ?)', [Number(group.insertId), '整理正文'])
+    const bytes = Buffer.from('  原文\r\n**符号**  ', 'utf16le')
+    const artifact = normalizeSourceArtifact({ parts: [{ mimeType: 'text/plain', role: 'original', dataBase64: bytes.toString('base64'), byteLength: bytes.length }] }, '整理正文')
+    artifact.parts[1].role = 0
+    const json = JSON.stringify(artifact)
+    const manifest = createHash('sha256').update(json).digest('hex')
+    await connection.execute('INSERT INTO material_source_artifacts (item_id, revision, source_kind, primary_mime_type, manifest_sha256, artifact_json) VALUES (?, 1, ?, ?, ?, ?)', [Number(item.insertId), artifact.sourceKind, artifact.primaryMimeType, manifest, json])
+    const loaded = await loadLatestMaterialSourceArtifact(connection, Number(item.insertId))
+    assert.equal(loaded.integrityVerified, true)
+    assert.equal(loaded.parts[1].role, 'original')
+    assert.equal(loaded.parts[1].dataBase64, bytes.toString('base64'))
+    const [[stored]] = await connection.query('SELECT artifact_json, manifest_sha256 FROM material_source_artifacts WHERE item_id = ?', [Number(item.insertId)])
+    assert.equal(stored.artifact_json, json)
+    assert.equal(stored.manifest_sha256, manifest)
+  } finally { await connection.end() }
 })
 
 test('a verified canonical part remains authoritative across a lossy text-column fallback', () => {

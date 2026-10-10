@@ -1428,6 +1428,10 @@ export function createMaterialsRepository(ctx) {
       const groupId = Number(payload.groupId)
       const entries = Array.isArray(payload.entries) ? payload.entries : []
       const requestId = normalizeClientRequestId(payload.requestId)
+      // 剪贴板重试摘要只依赖原请求，避免素材库字段变更改变摘要；原文和图片元数据也参与校验。
+      const clipboardRequestHash = requestId && payload.clipboardScope
+        ? sha256(JSON.stringify({ groupId, autoDeduplicate: Boolean(payload.autoDeduplicate), entries }))
+        : ''
       const clientIds = entries.map((entry) => `${entry?.clientId ?? ''}`.trim()).filter(Boolean)
       if (new Set(clientIds).size !== clientIds.length) throw new Error('客户端条目编号重复')
       if (!entries.length) throw new Error('没有可保存的复杂素材')
@@ -1448,16 +1452,24 @@ export function createMaterialsRepository(ctx) {
         const writtenPaths = []
         let committed = false
         try {
+          if (payload.clipboardScope) {
+            // 与完整恢复保持相同锁顺序；已提交批次先返回回执，不受后续归档/删除或字段变化影响。
+            const [scopeRows] = await conn.execute('SELECT scope_uid FROM clipboard_states WHERE id = 1 FOR UPDATE')
+            if (scopeRows[0]?.scope_uid !== payload.clipboardScope) throw new Error('剪贴板工作区已更换，请重新读取同步状态；草稿仍保留')
+            const receipt = await loadMaterialBatchReceipt(conn, requestId, clipboardRequestHash)
+            if (receipt) {
+              await conn.commit()
+              committed = true
+              return { ...receipt, mediaChanged: false }
+            }
+          }
           const [groupRows] = await conn.execute(
-            'SELECT id, field_schema_json FROM material_groups WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
+            'SELECT id, field_schema_json, archived FROM material_groups WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
             [groupId],
           )
           if (!groupRows.length) throw new Error('素材库不存在')
+          if (payload.clipboardScope && groupRows[0].archived) throw new Error('素材库已归档，请选择其他素材库；草稿仍保留')
           const fieldSchema = normalizeMaterialFieldSchema(parseJsonObject(groupRows[0].field_schema_json))
-          if (payload.clipboardScope) {
-            const [scopeRows] = await conn.execute('SELECT scope_uid FROM clipboard_states WHERE id = 1 FOR UPDATE')
-            if (scopeRows[0]?.scope_uid !== payload.clipboardScope) throw new Error('剪贴板工作区已更换，请重新读取同步状态；草稿仍保留')
-          }
           const seen = new Set()
           const candidateEntries = []
           const requestEntries = []
@@ -1519,7 +1531,7 @@ export function createMaterialsRepository(ctx) {
           }
 
           const requestHash = requestId
-            ? sha256(JSON.stringify({ groupId, autoDeduplicate: Boolean(payload.autoDeduplicate), entries: requestEntries }))
+            ? clipboardRequestHash || sha256(JSON.stringify({ groupId, autoDeduplicate: Boolean(payload.autoDeduplicate), entries: requestEntries }))
             : ''
           const alreadyApplied = await mutationRequestAlreadyApplied(conn, { requestId, commandName: 'add_complex_items', requestHash })
           if (requestId) {

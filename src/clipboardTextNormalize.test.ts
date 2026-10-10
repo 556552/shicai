@@ -53,4 +53,16 @@ describe('clipboard markdown normalize', () => {
     const indented = '    result = price * quantity\n\n\n    text = "**粗\u200b体**"'
     expect(finalizePastedMarkdown(indented)).toBe(indented)
   })
+
+  it('preserves quoted and listed fences and multiline code spans', () => {
+    const examples = [
+      '> ```text\n> value = "a\u200bb"\n> *    literal\n> ```',
+      '- ```text\n  value = "a\u200bb"\n  *    literal\n  ```',
+      '> - ~~~~text\n>   *    literal\n>   ~~~~',
+      '>\n>     value = "a\u200bb"\n>\n>     *    literal',
+      '示例 ``value = "a\u200bb"\n*    literal`` 正文',
+      '示例 ``value = "a\u200bb"\n    *    literal\nend`` 正文',
+    ]
+    for (const source of examples) expect(finalizePastedMarkdown(source)).toBe(source)
+  })
 })

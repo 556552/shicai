@@ -108,6 +108,47 @@ test('clipboard client outcomes map same-batch and existing duplicates, and repl
   } finally { await connection.end() }
 })
 
+test('clipboard retries survive later library schema changes and deletion, while source changes are rejected', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['剪贴板重试'])
+    const groupId = Number(group.insertId)
+    const repository = materialsRepositoryHarness(connection, [], { materialTitle: (title, text) => title || text, materialValue: (text) => text, jsonText: (value) => JSON.stringify(value), mergedTagsJson: () => '[]', syncMaterialGroupTags: async () => undefined })
+    const [[clipboard]] = await connection.query('SELECT scope_uid FROM clipboard_states WHERE id = 1')
+    const originalBytes = Buffer.from('最初复制的 **内容**', 'utf16le')
+    const sourceArtifact = { schemaVersion: 1, sourceKind: 'clipboard', captureMode: 'browser-read', capturedAt: new Date().toISOString(), parts: [{ role: 'original', mimeType: 'text/plain', encoding: 'utf-16le-code-units', dataBase64: originalBytes.toString('base64'), byteLength: originalBytes.length }] }
+    const payload = { groupId, clipboardScope: clipboard.scope_uid, autoDeduplicate: true, requestId: 'clipboard-schema-retry', entries: [{ clientId: 'original', text: '整理后的内容', images: [], sourceArtifact }] }
+    const saved = await repository.add_complex_items(payload, {})
+    await connection.execute('UPDATE material_groups SET field_schema_json = ? WHERE id = ?', [JSON.stringify({ fields: [{ id: 'new', name: '新增必填', type: 'text', required: true }] }), groupId])
+    assert.deepEqual((await repository.add_complex_items(payload, {})).outcomes, saved.outcomes)
+    const artifact = await loadLatestMaterialSourceArtifact(connection, saved.outcomes[0].itemId)
+    assert.equal(artifact.parts.find((part) => part.role === 'original').dataBase64, originalBytes.toString('base64'))
+    await connection.execute('UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', [groupId])
+    assert.deepEqual((await repository.add_complex_items(payload, {})).outcomes, saved.outcomes)
+    const changedSource = structuredClone(payload)
+    changedSource.entries[0].sourceArtifact.parts[0].dataBase64 = Buffer.from('另一份原文', 'utf16le').toString('base64')
+    await assert.rejects(repository.add_complex_items(changedSource, {}), /不同内容使用/)
+    const [[count]] = await connection.query('SELECT COUNT(*) AS total FROM material_items WHERE group_id = ?', [groupId])
+    assert.equal(Number(count.total), 1)
+  } finally { await connection.end() }
+})
+
+test('clipboard saves reject a library archived after the client loaded it without affecting legacy callers', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name, archived) VALUES (?, ?)', ['已归档目标', 1])
+    const groupId = Number(group.insertId)
+    const repository = materialsRepositoryHarness(connection, [], { materialTitle: (title, text) => title || text, materialValue: (text) => text, jsonText: (value) => JSON.stringify(value), mergedTagsJson: () => '[]', syncMaterialGroupTags: async () => undefined })
+    const [[clipboard]] = await connection.query('SELECT scope_uid FROM clipboard_states WHERE id = 1')
+    const payload = { groupId, clipboardScope: clipboard.scope_uid, requestId: 'clipboard-archived-group', autoDeduplicate: true, entries: [{ clientId: 'one', text: '待保存内容', images: [] }] }
+    await assert.rejects(repository.add_complex_items(payload, {}), /素材库已归档/)
+    const [[count]] = await connection.query('SELECT COUNT(*) AS total FROM material_items WHERE group_id = ?', [groupId])
+    assert.equal(Number(count.total), 0)
+    const legacy = await repository.add_complex_items({ groupId, entries: [{ text: '原有调用', images: [] }] }, {})
+    assert.equal(legacy.insertedIds.length, 1)
+  } finally { await connection.end() }
+})
+
 test('batch replacement gives every row its own value instead of the last one in the batch', async () => {
   const connection = await openMigratedConnection()
   try {

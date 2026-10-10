@@ -158,7 +158,7 @@ export async function ensureCapturedImages(text: string): Promise<{ text: string
   } catch { return { text, warnings: ['图片链接未能落地，已保留正文与原始链接'] } }
 }
 
-async function clipboardContentHash(value: string) {
+export async function clipboardContentHash(value: string) {
   if (globalThis.crypto?.subtle) {
     try {
       const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))
