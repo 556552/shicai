@@ -12,6 +12,7 @@ import { mergeNativeClipboardDuplicates } from './clipboardRecordMerge'
 import { subscribeServerChanges } from '../serverEvents'
 import type { ClipboardSaveDialogProps, ClipboardSaveSummary, ClipboardState, ClipboardStateResponse } from './clipboardTypes'
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
+import { withClipboardReadBudget, type ClipboardReader } from './clipboardReadRequest'
 
 const ClipboardSaveDialog = lazy(() => import('./ClipboardSaveDialog').then((module) => ({ default: module.ClipboardSaveDialog })))
 
@@ -20,7 +21,7 @@ export type ClipboardWorkspaceFeatureProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onPendingCountChange: (count: number) => void
-  onReady: (openFromBell: ((reader?: Pick<Clipboard, 'read' | 'readText'>) => void) | null) => void
+  onReady: (openFromBell: ((reader?: ClipboardReader) => void) | null) => void
   onSaved: () => void | Promise<unknown>
 }
 
@@ -45,6 +46,13 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
   const runtime = useRef({ loaded: false, dirty: false, revision: 0, scope: '', cacheKey: offlineQueueScope(), epoch: 0, generation: 0, cacheGeneration: 0, syncing: false, saving: false, refreshing: false, refreshAgain: false, localSaved: -1 })
   const fullLoad = useRef<Promise<void> | null>(null)
   const syncInFlight = useRef<Promise<boolean | undefined> | null>(null)
+  const captureRequest = useRef<AbortController | null>(null)
+  const captureSilent = useRef(false)
+  const pasteRequests = useRef(new Set<AbortController>())
+  const pasteCompletion = useRef(Promise.resolve())
+  const automaticRequest = useRef<AbortController | null>(null)
+  const captureAgain = useRef(false)
+  const retryAutomaticCapture = useRef<(() => void) | null>(null)
   const propsRef = useRef(props)
   const conflictRef = useRef(conflict)
   const baseline = useRef<ClipboardState | null>(null)
@@ -242,15 +250,52 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     } })
   }
 
-  async function acceptCapture(capturePromise: Promise<ClipboardCapture | null>, silent = false) {
+  function stopCapture() {
+    captureRequest.current?.abort()
+    automaticRequest.current?.abort()
+    pasteRequests.current.forEach((controller) => controller.abort())
+    pasteRequests.current.clear(); pasteCompletion.current = Promise.resolve()
+    captureRequest.current = null
+    automaticRequest.current = null
+    captureAgain.current = false
+  }
+
+  function cancelCapture() { stopCapture(); setReading(false) }
+
+  function retryLatestCapture() {
+    if (captureRequest.current || automaticRequest.current || pasteRequests.current.size) return
+    const again = captureAgain.current
+    captureAgain.current = false
+    if (again && current.current.preferences.captureEnabled && document.visibilityState === 'visible' && document.hasFocus()) retryAutomaticCapture.current?.()
+  }
+
+  async function acceptCapture(captureOperation: (signal: AbortSignal) => Promise<ClipboardCapture | null>, silent = false, paste = false) {
+    // 自动事件只保留一个在途读取和最新检查标记；主动粘贴可替代等待中的权限请求。
+    if (silent && (captureRequest.current || pasteRequests.current.size)) { captureAgain.current = true; return }
+    if (!silent) { automaticRequest.current?.abort(); automaticRequest.current = null; captureAgain.current = false }
+    captureRequest.current?.abort()
+    const controller = new AbortController()
+    const previousPaste = pasteCompletion.current
+    let finishPaste: (() => void) | undefined
+    if (paste) {
+      captureRequest.current = null
+      pasteRequests.current.add(controller)
+      const completion = new Promise<void>((resolve) => { finishPaste = resolve })
+      pasteCompletion.current = previousPaste.then(() => completion)
+    } else { captureRequest.current = controller; captureSilent.current = silent }
     const epoch = runtime.current.epoch
+    const active = () => !controller.signal.aborted && runtime.current.epoch === epoch
+      && (paste ? pasteRequests.current.has(controller) : captureRequest.current === controller)
+      && (!silent || current.current.preferences.captureEnabled)
     if (!silent) setReading(true)
     try {
-      // 读取请求在点击时已开始；不可先等待网络再读取，Safari 会丢失用户激活。
-      const capture = await capturePromise
-      if (runtime.current.epoch !== epoch) return
+      // 工厂在点击调用栈内立即读取，不先等待网络，保持 Safari 用户激活。
+      const capture = await captureOperation(controller.signal)
+      // DataTransfer 已在点击/粘贴调用栈同步取出；并行转换仍按粘贴到达顺序入库。
+      if (paste) await previousPaste
+      if (!active()) return
       await ensureLoaded()
-      if (runtime.current.epoch !== epoch) return
+      if (!active()) return
       if (!capture) { if (!silent) setNotice('剪贴板没有可保存的文字或图片'); return }
       const before = current.current
       const next = addClipboardCapture(before, capture, recordLimit.current)
@@ -265,8 +310,16 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       const selectedIds = before.session.selectedIds.length || silent ? before.session.selectedIds : [clipboardCaptureRecord(next, capture)?.id ?? capture.id]
       publish({ ...next, session: { ...next.session, selectedIds } })
       if (!silent) setNotice(capture.warnings.length ? capture.warnings.join('；') : '已收录当前内容，可继续读取或粘贴其他内容')
-    } catch (error) { if (!silent && runtime.current.epoch === epoch) setNotice(`${errorMessage(error)}，也可以在窗口内主动粘贴`) }
-    finally { if (!silent && runtime.current.epoch === epoch) setReading(false) }
+    } catch (error) { if (!silent && active()) setNotice(`${errorMessage(error)}，也可以在窗口内主动粘贴`) }
+    finally {
+      const owned = paste ? pasteRequests.current.delete(controller) : captureRequest.current === controller
+      if (!paste && owned) captureRequest.current = null
+      finishPaste?.()
+      if (owned) {
+        if (!silent && runtime.current.epoch === epoch && !captureRequest.current && !pasteRequests.current.size) setReading(false)
+        retryLatestCapture()
+      }
+    }
   }
 
   async function refresh() {
@@ -309,9 +362,9 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
 
   const startRuntime = useEffectEvent(() => {
     propsRef.current.onReady((reader) => {
-      const promise = readCurrentClipboard(reader)
+      const capture = acceptCapture((signal) => readCurrentClipboard(reader, { signal }))
       propsRef.current.onOpenChange(true)
-      void acceptCapture(promise)
+      void capture
     })
     void refresh()
     const initialEpoch = runtime.current.epoch
@@ -324,6 +377,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); else void cacheLocal() }
     const onPageHide = () => { void cacheLocal() }
     const onScope = () => {
+      cancelCapture()
       const previous = runtime.current
       void cacheLocal()
       runtime.current = { ...previous, loaded: false, dirty: false, revision: 0, scope: '', cacheKey: offlineQueueScope(), epoch: previous.epoch + 1, generation: 0, cacheGeneration: 0, syncing: false, saving: false, refreshing: false, refreshAgain: false, localSaved: -1 }
@@ -338,6 +392,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     window.addEventListener('pagehide', onPageHide)
     window.addEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, onScope)
     return () => {
+      stopCapture()
       window.clearInterval(timer); window.clearInterval(poll)
       unsubscribe()
       document.removeEventListener('visibilitychange', onVisible)
@@ -374,23 +429,35 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
   })
   useEffect(() => {
     if (props.open) prepareOpen()
+    else {
+      stopCapture()
+      queueMicrotask(() => { if (!propsRef.current.open && !captureRequest.current && !pasteRequests.current.size) setReading(false) })
+    }
   }, [props.open])
 
   const captureAutomatic = useEffectEvent(async () => {
-    if (document.visibilityState !== 'visible' || !document.hasFocus() || !navigator.permissions) return
+    if (document.visibilityState !== 'visible' || !document.hasFocus() || !navigator.permissions || !current.current.preferences.captureEnabled) return
+    if (automaticRequest.current || captureRequest.current || pasteRequests.current.size) { captureAgain.current = true; return }
+    const controller = new AbortController()
+    automaticRequest.current = controller
     const epoch = runtime.current.epoch
+    const readStartedAt = Date.now()
     try {
-      const permission = await navigator.permissions.query({ name: 'clipboard-read' as PermissionName })
-      if (permission.state === 'granted' && runtime.current.epoch === epoch && current.current.preferences.captureEnabled
-        && document.visibilityState === 'visible' && document.hasFocus()) void acceptCapture(readCurrentClipboard(undefined, { inlineRemoteImages: false }), true)
+      // 查询授权和读取共享一次预算；事件爆发只合并一次最新检查，不累计权限请求。
+      const permission = await withClipboardReadBudget(() => navigator.permissions.query({ name: 'clipboard-read' as PermissionName }), { signal: controller.signal, readStartedAt })
+      if (!controller.signal.aborted && automaticRequest.current === controller && permission.state === 'granted'
+        && runtime.current.epoch === epoch && current.current.preferences.captureEnabled
+        && document.visibilityState === 'visible' && document.hasFocus()) await acceptCapture((signal) => readCurrentClipboard(undefined, { inlineRemoteImages: false, signal, readStartedAt }), true)
     } catch { /* Safari/Firefox 不支持该权限查询，保留点击和主动粘贴入口。 */ }
+    finally { if (automaticRequest.current === controller) { automaticRequest.current = null; retryLatestCapture() } }
   })
   useEffect(() => {
     // 仅支持该事件且用户已授权读取时增强前台检测，绝不轮询剪贴板或制造授权弹窗。
     if (!state.preferences.captureEnabled || !navigator.clipboard || !('onclipboardchange' in navigator.clipboard)) return
     const onChange = () => { void captureAutomatic() }
+    retryAutomaticCapture.current = onChange
     navigator.clipboard.addEventListener('clipboardchange', onChange)
-    return () => navigator.clipboard.removeEventListener('clipboardchange', onChange)
+    return () => { retryAutomaticCapture.current = null; navigator.clipboard.removeEventListener('clipboardchange', onChange) }
   }, [state.preferences.captureEnabled])
 
   function changeSession(patch: Partial<ClipboardState['session']>) {
@@ -539,12 +606,12 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     },
     onCommonTagsChange: (value) => changeSession({ commonTags: parseClipboardTags(value) }),
     onTabChange: (activeTab) => changeSession({ activeTab }),
-    onReadCurrent: () => acceptCapture(readCurrentClipboard()),
-    onPaste: (data) => acceptCapture(capturePastedClipboard(data)),
+    onReadCurrent: () => acceptCapture((signal) => readCurrentClipboard(undefined, { signal })),
+    onPaste: (data) => acceptCapture((signal) => capturePastedClipboard(data, { signal }), false, true),
     onAddLatest: () => { const s = current.current; if (s.records[0]) publish(selectClipboardRecords(s, [...s.session.selectedIds, s.records[0].id])) },
     onSave: save,
-    onClose: () => { void cacheLocal(); void synchronize(); props.onOpenChange(false) },
-    onIgnoreSelected: () => { const s = current.current; publish({ ...s, records: s.records.map((record) => s.session.selectedIds.includes(record.id) && record.status === 'pending' ? { ...record, status: 'ignored' } : record) }); props.onOpenChange(false) },
+    onClose: () => { cancelCapture(); void cacheLocal(); void synchronize(); props.onOpenChange(false) },
+    onIgnoreSelected: () => { cancelCapture(); const s = current.current; publish({ ...s, records: s.records.map((record) => s.session.selectedIds.includes(record.id) && record.status === 'pending' ? { ...record, status: 'ignored' } : record) }); props.onOpenChange(false) },
     onDeleteRecord: (id) => {
       const s = current.current
       const drafts = { ...s.drafts }; delete drafts[id]
@@ -557,10 +624,16 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       const retained = new Set(records.map((record) => record.id))
       publish({ ...s, records, drafts: Object.fromEntries(Object.entries(s.drafts).filter(([id]) => retained.has(id))) })
     },
-    onPreferencesChange: (patch) => { const s = current.current; publish({ ...s, preferences: { ...s.preferences, ...patch } }) },
+    onPreferencesChange: (patch) => {
+      if (patch.captureEnabled === false) {
+        automaticRequest.current?.abort(); automaticRequest.current = null; captureAgain.current = false
+        if (captureSilent.current) { captureRequest.current?.abort(); captureRequest.current = null }
+      }
+      const s = current.current; publish({ ...s, preferences: { ...s.preferences, ...patch } })
+    },
     onRestoreConflict: () => resolveConflict(false), onKeepCurrentDraft: () => resolveConflict(true),
   }
   return props.open ? <Suspense fallback={<div role="status">正在打开剪贴板整理窗口…</div>}><ClipboardSaveDialog {...dialogProps} /></Suspense> : null
 }
 
-function errorMessage(error: unknown) { return error instanceof Error ? error.message : '请检查网络连接后重试' }
+function errorMessage(error: unknown) { return error instanceof Error || error instanceof DOMException ? error.message : '请检查网络连接后重试' }

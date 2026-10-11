@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { capturePastedClipboard, ensureCapturedImages, readCurrentClipboard } from './clipboardCapture'
 import { sourceArtifactCanonicalText, sourceArtifactOriginalText } from '../sourceArtifact'
+import * as richClipboard from '../richClipboard'
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks() })
 
 function pasted(plain: string, html = '', files: File[] = []) {
   return { types: ['text/plain', 'text/html'], files, items: [], getData: (type: string) => type === 'text/plain' ? plain : type === 'text/html' ? html : '' } as unknown as DataTransfer
@@ -74,5 +75,79 @@ describe('clipboard capture', () => {
     expect(result.warnings.join('')).toContain('未能落地')
     const code = '`![示例](https://example.com/code.png)`'
     expect(await ensureCapturedImages(code)).toEqual({ text: code, warnings: [] })
+  })
+
+
+  it.each(['read', 'getType', 'readText', 'blobText'] as const)('bounds a never-settling %s within one reading budget', async (stage) => {
+    vi.useFakeTimers()
+    const pending = new Promise<never>(() => undefined)
+    const source = { read: vi.fn().mockResolvedValue([{ types: ['text/plain'], getType: vi.fn().mockResolvedValue(new Blob(['正文'])) }]), readText: vi.fn().mockResolvedValue('后备正文') }
+    if (stage === 'read') source.read.mockReturnValue(pending)
+    if (stage === 'getType') source.read.mockResolvedValue([{ types: ['text/plain'], getType: vi.fn().mockReturnValue(pending) }])
+    if (stage === 'readText') { source.read.mockResolvedValue([]); source.readText.mockReturnValue(pending) }
+    if (stage === 'blobText') { const blob = new Blob(['正文']); vi.spyOn(blob, 'text').mockReturnValue(pending); source.read.mockResolvedValue([{ types: ['text/plain'], getType: vi.fn().mockResolvedValue(blob) }]) }
+    let failure: unknown
+    void readCurrentClipboard(source, { readTimeoutMs: 20 }).catch((error) => { failure = error })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(failure).toMatchObject({ name: 'TimeoutError' })
+    expect((failure as DOMException).message).toContain('超时')
+    if (stage !== 'readText') expect(source.readText).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('shares the original budget with pure-text fallback instead of restarting the deadline', async () => {
+    vi.useFakeTimers()
+    const source = { read: vi.fn(() => new Promise<never>((_, reject) => setTimeout(() => reject(new Error('denied')), 8))), readText: vi.fn(() => new Promise<string>(() => undefined)) }
+    let failure: unknown
+    void readCurrentClipboard(source, { readTimeoutMs: 20 }).catch((error) => { failure = error })
+    await vi.advanceTimersByTimeAsync(8)
+    expect(source.readText).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(12)
+    expect(failure).toMatchObject({ name: 'TimeoutError' })
+  })
+
+  it('ignores a delayed native read after its budget has expired', async () => {
+    vi.useFakeTimers()
+    let resolve!: (value: ClipboardItem[]) => void
+    const getType = vi.fn().mockResolvedValue(new Blob(['迟到内容']))
+    const source = { read: vi.fn(() => new Promise<ClipboardItem[]>((settle) => { resolve = settle })), readText: vi.fn() }
+    let failure: unknown
+    void readCurrentClipboard(source, { readTimeoutMs: 20 }).catch((error) => { failure = error })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(failure).toMatchObject({ name: 'TimeoutError' })
+    resolve([{ types: ['text/plain'], getType } as unknown as ClipboardItem])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(getType).not.toHaveBeenCalled()
+    expect(source.readText).not.toHaveBeenCalled()
+  })
+
+  it('cancels pending reads and does not request native access for an already cancelled operation', async () => {
+    const controller = new AbortController()
+    const source = { read: vi.fn(() => new Promise<ClipboardItem[]>(() => undefined)), readText: vi.fn() }
+    const capture = readCurrentClipboard(source, { signal: controller.signal })
+    controller.abort()
+    await expect(capture).rejects.toMatchObject({ name: 'AbortError' })
+    expect(source.read).toHaveBeenCalledOnce()
+    await expect(readCurrentClipboard(source, { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
+    expect(source.read).toHaveBeenCalledOnce()
+    expect(source.readText).not.toHaveBeenCalled()
+  })
+
+
+  it('applies the same deadline to pasted source conversion and ignores a late digest', async () => {
+    vi.useFakeTimers()
+    let finish!: (digest: ArrayBuffer) => void
+    const digest = vi.fn().mockResolvedValue(new ArrayBuffer(32)).mockImplementationOnce(() => new Promise<ArrayBuffer>((resolve) => { finish = resolve }))
+    const convert = vi.spyOn(richClipboard, 'richClipboardResultAsync')
+    vi.stubGlobal('crypto', { subtle: { digest } })
+    let failure: unknown
+    void capturePastedClipboard(pasted('主动粘贴内容'), { readTimeoutMs: 20 }).catch((error) => { failure = error })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(digest).toHaveBeenCalled()
+    expect(failure).toMatchObject({ name: 'TimeoutError' })
+    finish(new ArrayBuffer(32))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(convert).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

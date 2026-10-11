@@ -34,6 +34,7 @@ import {
 } from './workspaceIdentity'
 import type { WorkspaceModule } from './workspaceRegistry'
 import type { ClipboardWorkspaceFeatureProps } from './ClipboardWorkspaceFeature'
+import { primeClipboardRead, type ClipboardReader } from './clipboardReadRequest'
 
 const ClipboardWorkspaceFeature = lazy(() => import('./ClipboardWorkspaceFeature').then((module) => ({ default: module.ClipboardWorkspaceFeature })))
 
@@ -128,13 +129,13 @@ export function AppWorkspaceView({
   const [clipboardReady, setClipboardReady] = useState(false)
   const [clipboardOpen, setClipboardOpen] = useState(false)
   const [clipboardPendingCount, setClipboardPendingCount] = useState(0)
-  const openClipboard = useRef<((reader?: Pick<Clipboard, 'read' | 'readText'>) => void) | null>(null)
-  const pendingClipboardRead = useRef<Pick<Clipboard, 'read' | 'readText'> | null>(null)
+  const openClipboard = useRef<((reader?: ClipboardReader) => void) | null>(null)
+  const pendingClipboardRead = useRef<ReturnType<typeof primeClipboardRead> | null>(null)
   useEffect(() => {
     if (!clipboard.enabled) return
     // 让首屏先完成；后台只读取待处理数，打开窗口后才取正文与图片。
     const timer = window.setTimeout(() => setClipboardReady(true), 1200)
-    return () => window.clearTimeout(timer)
+    return () => { window.clearTimeout(timer); pendingClipboardRead.current?.cancel(); pendingClipboardRead.current = null }
   }, [clipboard.enabled])
 
   return (
@@ -148,24 +149,15 @@ export function AppWorkspaceView({
       <WorkspaceTopbar {...topbar} clipboard={clipboard.enabled ? { pendingCount: clipboardPendingCount, onOpen: () => {
         if (openClipboard.current) openClipboard.current()
         else {
-          // 首次点击也在用户手势内请求读取；异步加载完成后只转换已经取得的快照。
-          if (navigator.clipboard) {
-            if (typeof navigator.clipboard.read === 'function') {
-              const snapshot = navigator.clipboard.read()
-              void snapshot.catch(() => undefined)
-              pendingClipboardRead.current = { read: () => snapshot, readText: () => navigator.clipboard.readText() }
-            } else {
-              const snapshot = navigator.clipboard.readText()
-              void snapshot.catch(() => undefined)
-              pendingClipboardRead.current = { read: () => Promise.resolve([]), readText: () => snapshot }
-            }
-          }
+          // 点击时同步调用原生读取；轻量租约覆盖懒加载等待，不把富文本模块带入首屏。
+          pendingClipboardRead.current?.cancel()
+          pendingClipboardRead.current = navigator.clipboard ? primeClipboardRead(navigator.clipboard) : null
           setClipboardReady(true); setClipboardOpen(true)
         }
       } } : undefined} />
-      {clipboardReady && clipboard.enabled ? <Suspense fallback={null}><ClipboardWorkspaceFeature groups={clipboard.groups} onSaved={clipboard.onSaved} open={clipboardOpen} onOpenChange={setClipboardOpen} onPendingCountChange={setClipboardPendingCount} onReady={(action) => {
+      {clipboardReady && clipboard.enabled ? <Suspense fallback={null}><ClipboardWorkspaceFeature groups={clipboard.groups} onSaved={clipboard.onSaved} open={clipboardOpen} onOpenChange={(open) => { if (!open) { pendingClipboardRead.current?.cancel(); pendingClipboardRead.current = null } setClipboardOpen(open) }} onPendingCountChange={setClipboardPendingCount} onReady={(action) => {
         openClipboard.current = action
-        if (action && pendingClipboardRead.current) { const reader = pendingClipboardRead.current; pendingClipboardRead.current = null; action(reader) }
+        if (action && pendingClipboardRead.current) { const reader = pendingClipboardRead.current; pendingClipboardRead.current = null; action(reader.reader) }
       }} /></Suspense> : null}
 
       {loading ? <AppInitialLoading {...loading} /> : null}
