@@ -6,7 +6,7 @@ describe('clipboard collector web response boundaries', () => {
   it('rejects malformed devices before rendering or revoking their identity', () => {
     const response = { protocolVersion: 1, scope: 'workspace', devices: [device] }
     expect(validateCommandResponse('list_clipboard_collector_devices', response)).toBe(response)
-    for (const invalid of [{ ...device, label: null }, { ...device, lastSeenAt: 'bad date' }, { ...device, status: 'unknown' }]) {
+    for (const invalid of [null, { ...device, label: null }, { ...device, lastSeenAt: 'bad date' }, { ...device, status: 'unknown' }]) {
       expect(() => validateCommandResponse('list_clipboard_collector_devices', { ...response, devices: [invalid] })).toThrow('devices')
     }
     expect(() => validateCommandResponse('list_clipboard_collector_devices', { ...response, protocolVersion: 2 })).toThrow('protocolVersion')
@@ -16,6 +16,7 @@ describe('clipboard collector web response boundaries', () => {
     expect(validateCommandResponse('create_clipboard_collector_pairing', response)).toBe(response)
     expect(() => validateCommandResponse('create_clipboard_collector_pairing', { ...response, pairing: { ...response.pairing, scope: '' } })).toThrow('pairing')
     expect(() => validateCommandResponse('create_clipboard_collector_pairing', { ...response, pairingCode: '' })).toThrow('pairingCode')
+    expect(() => validateCommandResponse('create_clipboard_collector_pairing', { ...response, pairingCode: {} })).toThrow('pairingCode')
   })
   it('requires explicit revocation confirmation from the server', () => {
     expect(validateCommandResponse('revoke_clipboard_collector_device', { revoked: true, device })).toEqual({ revoked: true, device })

@@ -8,6 +8,8 @@ import { sendJson } from './http.mjs'
 
 const MANIFEST_MAX_BYTES = 32 * 1024
 const ARCHIVE_MAX_BYTES = 128 * 1024 * 1024
+// O_NOFOLLOW 拒绝符号链接；O_NONBLOCK 防止 stat/open 竞态中替换出的 FIFO 阻塞 FS worker。
+const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
 const verifiedArchives = new Map()
 const fileStamp = (stat) => `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`
 const failure = (reason) => Object.assign(new Error(reason), { releaseReason: reason })
@@ -17,7 +19,7 @@ function normalizedServer(value) {
   if (typeof value !== 'string' || !value.trim()) throw failure('安装包尚未配置预填服务地址')
   let url
   try { url = new URL(value.trim()) } catch { throw failure('安装包预填服务地址无效') }
-  if (url.username || url.password || url.search || url.hash || !url.hostname
+  if (url.username || url.password || /[?#]/.test(value) || !url.hostname
     || url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) throw failure('安装包预填服务地址无效')
   const pathname = url.pathname.replace(/^\/+|\/+$/g, '')
   return `${url.origin}${pathname ? `/${pathname}` : ''}`
@@ -44,8 +46,10 @@ function releaseMetadata(source, serverURL) {
 async function readMetadata(filePath) {
   const stat = await lstat(filePath)
   if (!stat.isFile() || stat.size > MANIFEST_MAX_BYTES) throw failure('安装包发布信息校验未通过，请重新发布')
-  const handle = await open(filePath, constants.O_RDONLY | constants.O_NOFOLLOW)
+  const handle = await open(filePath, READ_FLAGS)
   try {
+    const opened = await handle.stat()
+    if (!opened.isFile() || fileStamp(opened) !== fileStamp(stat)) throw failure('安装包发布信息正在更新，请稍后重试')
     const chunks = []
     let bytes = 0
     for await (const chunk of handle.createReadStream({ autoClose: false })) {
@@ -58,7 +62,20 @@ async function readMetadata(filePath) {
   } finally { await handle.close() }
 }
 
-async function verifyArchive(filePath, release) {
+function waitForVerification(verificationPromise, signal) {
+  if (!signal) return verificationPromise
+  // 请求可以独立退出等待；共享的、有容量上限的 SHA 校验仍为其他请求完成，不污染缓存。
+  return new Promise((resolve, reject) => {
+    const finish = (settle, value) => { signal.removeEventListener('abort', abort); settle(value) }
+    const abort = () => finish(reject, signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    verificationPromise.then((stamp) => finish(resolve, stamp), (error) => finish(reject, error))
+    if (signal.aborted) abort()
+  })
+}
+
+async function verifyArchive(filePath, release, signal) {
+  signal?.throwIfAborted()
   const stat = await lstat(filePath)
   if (!stat.isFile() || stat.size !== release.byteLength || stat.size > ARCHIVE_MAX_BYTES) throw failure('安装包文件或长度校验未通过，请重新发布')
   const stamp = fileStamp(stat)
@@ -66,9 +83,10 @@ async function verifyArchive(filePath, release) {
   let verificationPromise = verifiedArchives.get(key)
   if (!verificationPromise) {
     verificationPromise = (async () => {
-      const handle = await open(filePath, constants.O_RDONLY | constants.O_NOFOLLOW)
+      const handle = await open(filePath, READ_FLAGS)
       try {
-        if (fileStamp(await handle.stat()) !== stamp) throw failure('安装包正在更新，请稍后重试')
+        const opened = await handle.stat()
+        if (!opened.isFile() || fileStamp(opened) !== stamp) throw failure('安装包正在更新，请稍后重试')
         const digest = createHash('sha256')
         let bytes = 0
         let prefix = Buffer.alloc(0)
@@ -86,17 +104,18 @@ async function verifyArchive(filePath, release) {
     // HTTP 重复状态查询复用流式校验；目录变更由 stat 指纹失效，不累计无限缓存。
     while (verifiedArchives.size > 16) verifiedArchives.delete(verifiedArchives.keys().next().value)
   }
-  await verificationPromise
+  await waitForVerification(verificationPromise, signal)
   return stamp
 }
 
 const unavailableStatus = (error) => ({ available: false, reason: error?.releaseReason ?? (error?.code === 'ENOENT' ? '尚未发布 Mac 助手安装包' : '安装包校验未通过，请联系维护者重新发布') })
-async function inspectRelease(directory, serverURL) {
+async function inspectRelease(directory, serverURL, signal) {
+  signal?.throwIfAborted()
   if (typeof directory !== 'string' || !directory) throw failure('尚未发布 Mac 助手安装包')
   const root = await realpath(path.resolve(directory))
   const release = releaseMetadata(await readMetadata(path.join(root, 'release-metadata.json')), serverURL)
   const archivePath = path.join(root, release.fileName)
-  const archiveStamp = await verifyArchive(archivePath, release)
+  const archiveStamp = await verifyArchive(archivePath, release, signal)
   return { status: { available: true, release }, archivePath, archiveStamp }
 }
 
@@ -106,17 +125,31 @@ export async function loadClipboardHelperRelease(directory, { serverURL = config
   catch (error) { return unavailableStatus(error) }
 }
 
+const responseHeaders = (res) => ({ ...SECURITY_HEADERS,
+  ...(res.corsOrigin ? { 'access-control-allow-origin': res.corsOrigin } : {}),
+  ...(res.corsOrigin && res.corsOrigin !== '*' ? { 'access-control-allow-credentials': 'true' } : {}),
+  'access-control-expose-headers': 'content-disposition, content-encoding, etag, x-request-id',
+  ...(res.requestId ? { 'x-request-id': res.requestId } : {}), ...(res.extraHeaders ?? {}) })
+const requestClosed = (req, res) => req.aborted || res.destroyed || res.writableEnded
+
 export function createClipboardHelperReleaseService({ directory = process.env.CLIPBOARD_HELPER_RELEASE_DIR || path.join(projectRoot, 'clipboard-helper-release'), serverURL = configuredServer() } = {}) {
   return {
     async serve(req, res, url, requireAccess) {
       if (!['GET', 'HEAD'].includes(req.method) || !['/api/clipboard-helper/release', '/api/clipboard-helper/download'].includes(url.pathname)) return false
       if (!requireAccess(req, res, 'list_clipboard_collector_devices')) return true
-      const inspected = await inspectRelease(directory, serverURL).catch((error) => ({ status: unavailableStatus(error) }))
+      if (requestClosed(req, res)) return true
+      const controller = new AbortController()
+      const abort = () => controller.abort()
+      req.once('aborted', abort); res.once('close', abort)
+      let inspected
+      try { inspected = await inspectRelease(directory, serverURL, controller.signal).catch((error) => ({ status: unavailableStatus(error) })) }
+      finally { req.off('aborted', abort); res.off('close', abort) }
+      if (controller.signal.aborted || requestClosed(req, res)) return true
       const status = inspected.status
       if (url.pathname.endsWith('/release')) {
         if (req.method === 'HEAD') {
           const body = JSON.stringify({ ...status, requestId: res.requestId })
-          res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': 'application/json;charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(body), ...(res.requestId ? { 'x-request-id': res.requestId } : {}), ...(res.extraHeaders ?? {}) })
+          res.writeHead(200, { ...responseHeaders(res), 'content-type': 'application/json;charset=utf-8', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(body) })
           res.end()
         } else sendJson(res, 200, status)
         return true
@@ -127,12 +160,14 @@ export function createClipboardHelperReleaseService({ directory = process.env.CL
       let handle
       try {
         // 校验后只打开真实目录中的同一文件，核对 inode/stat 并使用同一 FD 输出，避免路径替换竞态。
-        handle = await open(inspected.archivePath, constants.O_RDONLY | constants.O_NOFOLLOW)
+        handle = await open(inspected.archivePath, READ_FLAGS)
         const stat = await handle.stat()
         if (!stat.isFile() || fileStamp(stat) !== inspected.archiveStamp) throw failure('安装包正在更新，请稍后重试')
-        res.writeHead(200, { ...SECURITY_HEADERS, ...headers, 'content-length': release.byteLength, ...(res.requestId ? { 'x-request-id': res.requestId } : {}), ...(res.extraHeaders ?? {}) })
+        if (requestClosed(req, res)) return true
+        res.writeHead(200, { ...responseHeaders(res), ...headers, 'content-length': release.byteLength })
         if (req.method === 'HEAD') res.end()
-        else await pipeline(handle.createReadStream({ autoClose: false }), res)
+        // 文件若被原地追加，也只输出已核验的长度，避免额外字节破坏 HTTP 响应边界。
+        else await pipeline(handle.createReadStream({ autoClose: false, start: 0, end: release.byteLength - 1 }), res)
       } catch (error) {
         if (!res.headersSent) sendJson(res, 404, { error: unavailableStatus(error).reason })
         else if (!res.destroyed) res.destroy()

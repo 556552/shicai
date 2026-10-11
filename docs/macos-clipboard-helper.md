@@ -46,10 +46,12 @@
 
 ## 网页下载发布
 
-网页助手区域按需读取 `/api/clipboard-helper/release`，安装包经当前网页登录鉴权后通过 `/api/clipboard-helper/download` 下载，浏览器核对实际长度及 SHA-256 后才保存。包的预填地址必须与当前工作区一致；未发布、坏包或地址不符时显示明确原因，原有网页识别和配对文件下载继续可用。开发包明确显示尚未经过 Apple 公证。
+网页助手区域按需独立读取设备列表和 `/api/clipboard-helper/release`，一个请求慢或失败不会阻塞另一入口或生成配对。下载前重新确认最新清单，经当前网页登录鉴权后通过 `/api/clipboard-helper/download` 下载，逐块限制容量并核对实际长度及 SHA-256 后才保存；代理压缩响应按浏览器解压后的正文校验。支持刷新安装包、取消下载和重新下载；关闭窗口或切换身份会取消旧请求并清除配对展示，迟到响应不会保存文件。包的预填地址必须与当前工作区一致；未发布、坏包或地址不符时显示明确原因，原有网页识别和配对文件下载继续可用。开发包明确显示尚未经过 Apple 公证。
 
 默认服务目录为独立的 `clipboard-helper-release`，可由 `CLIPBOARD_HELPER_RELEASE_DIR` 覆盖。安装包不放进 `dist`，不占网页首屏资源预算。预填地址在 Apple 签名前写入 Bundle；公共包不携带配对码、访问令牌或网站密码，不自动连接、采集或上传，升级保留已有连接。
 
-正式发布先在 Mac 使用 `scripts/build-clipboard-helper.sh --server-url <网站完整服务地址> --output build/clipboard-helper-published --sign <Developer-ID> --notary-profile <钥匙串公证配置>` 构建。标准云端部署使用维护机 Python 3 只读核对包内 Info.plist，并校验 ZIP 与 `release-metadata.json` 的地址、版本及最低系统版本后，将其带入不可变镜像；也可用 `CLIPBOARD_HELPER_PACKAGE_DIR` 指定已验证发布目录。未提供安装包仍可发布网页，并显示助手尚未发布。显式指定的包缺失、未配置、地址错误或校验失败会停止发布。
+正式发布先在 Mac 使用 `scripts/build-clipboard-helper.sh --server-url <网站完整服务地址> --output build/clipboard-helper-published --sign <Developer-ID> --notary-profile <钥匙串公证配置>` 构建。构建使用独立暂存目录和输出锁，失败保留上一份有效发布，新应用不继承旧包的额外文件；发布日志支持中止回滚及下一次构建恢复，无法恢复时保留备份并停止。标准云端部署在 Mac 维护机使用 Python 3 核对全部 ZIP 成员的路径、类型、展开容量和 CRC，读取 Info.plist 与实际 Mach-O 架构，并校验地址、版本、最低系统版本、Developer ID 签名、公证票据及 Gatekeeper；不执行包内程序。只有全部校验通过才整体提交暂存目录，再带入不可变镜像；也可用 `CLIPBOARD_HELPER_PACKAGE_DIR` 指定发布目录。显式指定的包缺失、未配置、地址错误或校验失败会停止发布。
+
+首次没有安装包且线上也没有已发布助手时，网页可照常发布并显示助手尚未发布。线上已经提供助手时，维护机缺包会停止发布，需提供原有或新的有效包；获取运维锁后会再次确认，避免并发发布撤掉下载。明确下线助手下载时才设置 `CLIPBOARD_HELPER_REMOVE_DOWNLOAD=1`，不能同时指定发布包目录。
 
 只有开发验收可显式设置 `CLIPBOARD_HELPER_ALLOW_DEVELOPMENT=1` 带入未公证包；网页仍显示开发包状态。`CLIPBOARD_HELPER_SERVER_URL`（默认沿用 `PUBLIC_ORIGIN`）可限定服务端预期的完整服务地址，路径前缀需保留。生产部署仍执行原有完整预检，日常开发使用独立助手编译与定向测试，不跳过发布门禁。

@@ -6,14 +6,18 @@ function fileErrorFields(body: unknown) {
   return { message: typeof fields.error === 'string' ? fields.error : '文件请求失败', code: fields.code, details: fields.details }
 }
 
-async function resourceErrorFields(response: Response) {
+async function resourceErrorFields(response: Response, signal?: AbortSignal) {
   const reader = response.body?.getReader()
   if (!reader) return fileErrorFields(null)
+  const abort = () => { void reader.cancel().catch(() => undefined) }
+  signal?.addEventListener('abort', abort, { once: true })
   const chunks: Uint8Array[] = []
   let total = 0
   try {
     while (true) {
+      if (signal?.aborted) throw new DOMException('已取消资源读取', 'AbortError')
       const { done, value } = await reader.read()
+      if (signal?.aborted) throw new DOMException('已取消资源读取', 'AbortError')
       if (done) break
       total += value.byteLength
       // 错误页同样可能无限输出；不为解析错误信息消耗安装包/文件下载的容量。
@@ -24,7 +28,7 @@ async function resourceErrorFields(response: Response) {
     let offset = 0
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
     try { return fileErrorFields(JSON.parse(new TextDecoder().decode(bytes))) } catch { return fileErrorFields(null) }
-  } finally { await reader.cancel().catch(() => undefined); reader.releaseLock() }
+  } finally { signal?.removeEventListener('abort', abort); void reader.cancel().catch(() => undefined); reader.releaseLock() }
 }
 
 /** 原件直接发送 Blob；不走文本导入、图片压缩或 Base64，上传取消也不留下可见半文件。 */
@@ -94,16 +98,22 @@ export async function fetchBackendResource(path: string, signal?: AbortSignal) {
 
 async function fetchAuthenticatedResource(path: string, signal: AbortSignal | undefined, prefix: string) {
   const { apiBase, assertActive, headers, rejectAccess } = await libraryFileRequestContext(signal)
-  const base = new URL(apiBase || window.location.origin)
-  const url = new URL(path, base)
-  const resourcePrefix = base.pathname.replace(/\/$/, '') + prefix
-  if (url.origin !== base.origin || !url.pathname.startsWith(resourcePrefix)) {
+  const base = new URL(apiBase || window.location.origin, typeof window !== 'undefined' ? window.location.href : undefined)
+  const basePath = base.pathname.replace(/\/$/, '')
+  // /api 输入属于服务根；已含部署前缀的绝对地址不再重复补前缀。
+  const url = new URL(path.startsWith(prefix) ? basePath + path : path, base)
+  const resourcePrefix = basePath + prefix
+  if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password || base.search || base.hash
+    || url.username || url.password || url.origin !== base.origin || !url.pathname.startsWith(resourcePrefix)) {
     throw new Error('资源地址不属于当前数据服务')
   }
-  const response = await fetch(url, { headers, credentials: 'include', signal, redirect: 'error' })
+  if (signal?.aborted) throw new DOMException('已取消资源读取', 'AbortError')
   assertActive()
+  const response = await fetch(url, { headers, credentials: 'include', signal, redirect: 'error' })
+  try { assertActive(); if (signal?.aborted) throw new DOMException('已取消资源读取', 'AbortError') }
+  catch (error) { void response.body?.cancel().catch(() => undefined); throw error }
   if (!response.ok) {
-    const fields = await resourceErrorFields(response)
+    const fields = await resourceErrorFields(response, signal)
     assertActive()
     if (response.status === 401) rejectAccess()
     throw new BackendResponseError(fields.message, { status: response.status, code: fields.code, details: fields.details })

@@ -9,6 +9,21 @@ final class DeliveryBoundaryTests: XCTestCase {
             XCTAssertThrowsError(try normalizedHelperServer(raw), raw)
         }
     }
+    func testServerCanonicalizationMatchesBrowserReleaseAddresses() throws {
+        let fixtures = [
+            (" HTTPS://EXAMPLE.invalid:443/studio/./old/../ ", "https://example.invalid/studio"),
+            ("http://[0:0:0:0:0:0:0:1]:80/studio/", "http://[::1]/studio"),
+            ("https://example.invalid//a/%2E%2E/b/%2Fitem///", "https://example.invalid/b/%2Fitem"),
+            ("https://example.invalid/a//../b/", "https://example.invalid/a/b"),
+            ("https://example.invalid:0/", "https://example.invalid:0"),
+            ("https://[::ffff:192.0.2.1]/prefix", "https://[::ffff:c000:201]/prefix"),
+            ("https://example.invalid/a%5Eb/%5Bitem%5D", "https://example.invalid/a%5Eb/%5Bitem%5D"),
+        ]
+        for (raw, expected) in fixtures { XCTAssertEqual(try normalizedHelperServer(raw).absoluteString, expected, raw) }
+        for raw in ["https://", "https://:443", "https://example.invalid:65536", "https://example.invalid:-1", "https://example.invalid?", "https://example.invalid#", "https://0177.0.0.1", "https://127.1", "https://example.invalid/a\\b", "https://exa\tmple.invalid", "https://example.invalid/a^b", "https://example.invalid/a|b", "https://example.invalid/[item]"] {
+            XCTAssertThrowsError(try normalizedHelperServer(raw), raw)
+        }
+    }
     func testBundledServerDefaultIsValidatedOnlyWhenNoExistingAddress() throws {
         XCTAssertEqual(try helperInitialServer(existing: nil, bundledDefault: " https://EXAMPLE.invalid/studio/ "), "https://example.invalid/studio")
         XCTAssertEqual(try helperInitialServer(existing: "", bundledDefault: "http://[::1]:3000/prefix/"), "http://[::1]:3000/prefix")

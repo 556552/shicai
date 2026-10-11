@@ -38,14 +38,15 @@ final class ClipboardAgentStore: ObservableObject {
     private let directory: URL
     private var appVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0" }
     private var stagedSnapshotURL: URL? { connection.map { directory.appendingPathComponent($0.storageIdentity + ".snapshot.sealed") } }
-    private struct Configuration: Codable { var connection: HelperConnection?; var preferences: HelperPreferences; var deviceName: String }
+    // Optional draft address keeps older configurations readable and preserves a saved manual preset.
+    private struct Configuration: Codable { var connection: HelperConnection?; var preferences: HelperPreferences; var deviceName: String; var serverInput: String? }
 
     init() {
         directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!.appendingPathComponent("ShicaiClipboardHelper", isDirectory: true)
         if let bytes = UserDefaults.standard.data(forKey: configurationKey) {
             do {
                 let config = try helperDecoder().decode(Configuration.self, from: bytes)
-                connection = config.connection; preferences = config.preferences; deviceName = config.deviceName
+                connection = config.connection; preferences = config.preferences; deviceName = config.deviceName; serverInput = config.serverInput ?? ""
             } catch { self.error = "连接配置无法读取，原配置及加密队列保留。请导出旧队列或重新配对：\(error.localizedDescription)" }
         }
         preferences.clamp(); excludedAppsInput = preferences.excludedBundleIds.joined(separator: "\n")
@@ -381,7 +382,7 @@ final class ClipboardAgentStore: ObservableObject {
     private func openOutbox(_ connection: HelperConnection) throws { outbox = try EncryptedClipboardOutbox(directory: directory, identity: connection.storageIdentity, keyData: HelperKeychain.encryptionKey()); refreshQueue() }
     private func refreshQueue() { queue = outbox?.state.records ?? []; lastSuccess = outbox?.state.lastSuccess; stagedSnapshotAvailable = stagedSnapshotURL.map { FileManager.default.fileExists(atPath: $0.path) } == true }
     private func persistConfiguration() {
-        do { UserDefaults.standard.set(try helperEncoder().encode(Configuration(connection: connection, preferences: preferences, deviceName: deviceName)), forKey: configurationKey) }
+        do { UserDefaults.standard.set(try helperEncoder().encode(Configuration(connection: connection, preferences: preferences, deviceName: deviceName, serverInput: serverInput)), forKey: configurationKey) }
         catch { self.error = "配置保存失败：\(error.localizedDescription)" }
     }
 }

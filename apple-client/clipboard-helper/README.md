@@ -54,9 +54,11 @@ bash scripts/build-clipboard-helper.sh
 bash scripts/build-clipboard-helper.sh --server-url 'https://YOUR-SERVICE-HOST/prefix'
 ```
 
-`--server-url` 使用 Core 相同的地址校验规则，生产仅允许 HTTPS，开发可用 loopback HTTP；服务路径前缀保留，不能包含用户名、密码、查询或片段。配置写入 Info.plist 后再签名，不把配对码、网站登录密码或设备凭据放进 ZIP。首次未连接时预填该地址；已有工作区连接不会因升级改写，预填地址可手动调整，仍需用户主动配对和开启采集。配置 CLI 只校验地址，不启动菜单助手或读取剪贴板。
+`--server-url` 使用 Core 相同的地址校验规则，生产仅允许 HTTPS，开发可用 loopback HTTP；服务路径前缀保留，不能包含用户名、密码、查询或片段。配置写入 Info.plist 后再签名，不把配对码、网站登录密码或设备凭据放进 ZIP。首次未连接时预填该地址；已有工作区连接和已保存的手动地址不会因升级改写，预填地址可手动调整，仍需用户主动配对和开启采集。配置 CLI 只校验地址，不启动菜单助手或读取剪贴板。
 
 脚本同时输出 `release-metadata.json`，包含协议版本、实际 ZIP 文件名/长度/SHA-256、版本、架构、最低 macOS、归一服务地址和发行状态，供网页部署读取。未指定 `--server-url` 时 `serverURL` 为 null，网页不能将它显示为已配置地址的下载。只有 Developer ID 签名、公证 Accepted、staple 和 Gatekeeper 验证全部完成才标记 `notarized`；其余标记 `development`，不代表已经完成公开发行。元数据不包含证书标识或密钥。现有 `update-manifest.template.json` 保持兼容。
+
+构建先取得输出目录的 `.build.lock`，在独立目录生成全新的应用与安装包，所有步骤通过后发布清单；参数、地址、编译、签名、公证或架构检查失败会保留上一份发布。发布前在 `.previous.*/transaction.json` 记录旧文件与状态，中止时回滚；强制终止后，再次持锁构建会先恢复未完成的事务，已完成的新发布继续保留。无法识别或恢复的备份会保留并停止构建，不得直接删除 `.previous.*`。正常退出、失败或中止会清理暂存目录和锁；遭遇强制杀进程或掉电留下锁时，先确认没有构建仍在运行，再按错误提示清除锁重试。版本只接受无前导零的 `major.minor.patch`，缺少参数立即报错；实际架构与最低系统版本从程序及 Info.plist 读取。网页暂存另外检查全部 ZIP 成员、实际架构和公开发行签名，通过后以整目录提交，拒绝覆盖已有非空暂存目录。
 
 脚本输出 `build/clipboard-helper/ShicaiClipboardHelper.app` 和版本化 ZIP；不会运行 Node、完整 Apple 客户端构建或全部平台矩阵。`apple-client/project.yml` 也提供 `ShicaiClipboardHelper` 独立 Xcode target，只依赖此 Core 包。Core 测试使用命名测试剪贴板，不读取真实 general 剪贴板，不激活已安装监控。测试额外写出 `/tmp/shicai-helper-wire.json`（可通过 CLIPBOARD_HELPER_FIXTURE_PATH 配置）供实际 Swift 编码与服务端协议交叉校验。
 

@@ -1,4 +1,5 @@
 import CryptoKit
+import Darwin
 import Foundation
 
 public enum ClipboardHelperError: LocalizedError {
@@ -178,14 +179,52 @@ public func helperInitialServer(existing: String?, bundledDefault: String?) thro
 }
 
 public func normalizedHelperServer(_ value: String) throws -> URL {
-    guard var components = URLComponents(string: value.trimmingCharacters(in: .whitespacesAndNewlines)),
-          let host = components.host, components.user == nil, components.password == nil,
-          components.query == nil, components.fragment == nil
+    let raw = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !raw.contains("\\"), !raw.contains(where: { $0.isNewline || $0 == "\t" }),
+          var components = URLComponents(string: raw), let host = components.host, !host.isEmpty,
+          components.user == nil, components.password == nil, components.query == nil, components.fragment == nil,
+          components.port.map({ (0...65535).contains($0) }) ?? true
     else { throw ClipboardHelperError.invalidServer }
-    // Foundation includes brackets in IPv6 hosts; compare the address without broadening HTTP access.
-    let address = host.hasPrefix("[") && host.hasSuffix("]") ? String(host.dropFirst().dropLast()) : host
-    guard components.scheme == "https" || components.scheme == "http" && ["localhost", "127.0.0.1", "::1"].contains(address.lowercased()) else { throw ClipboardHelperError.invalidServer }
-    components.host = host.lowercased(); components.path = components.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-    if !components.path.isEmpty { components.path = "/" + components.path }
+    // Browsers retain these literal path characters while Foundation escapes them;
+    // require their percent-encoded form so a published preset has one stable identity.
+    if let authority = raw.range(of: "://"), let pathStart = raw[authority.upperBound...].firstIndex(of: "/"),
+       raw[pathStart...].rangeOfCharacter(from: CharacterSet(charactersIn: "^|[]")) != nil { throw ClipboardHelperError.invalidServer }
+    let scheme = components.scheme?.lowercased()
+    var address = host.lowercased()
+    if address.hasPrefix("[") && address.hasSuffix("]") {
+        // Canonical IPv6 text keeps the native URL and browser release identity aligned.
+        var bytes = in6_addr(); var text = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+        guard inet_pton(AF_INET6, String(address.dropFirst().dropLast()), &bytes) == 1,
+              inet_ntop(AF_INET6, &bytes, &text, socklen_t(text.count)) != nil else { throw ClipboardHelperError.invalidServer }
+        var canonical = String(cString: text)
+        if canonical.contains("."), let separator = canonical.lastIndex(of: ":") {
+            // inet_ntop uses dotted IPv4 for mapped IPv6; browser URLs use hexadecimal words.
+            let octets = canonical[canonical.index(after: separator)...].split(separator: ".").compactMap { UInt16($0) }
+            guard octets.count == 4 else { throw ClipboardHelperError.invalidServer }
+            canonical = String(canonical[..<separator]) + ":" + String(octets[0] * 256 + octets[1], radix: 16) + ":" + String(octets[2] * 256 + octets[3], radix: 16)
+        }
+        address = "[" + canonical + "]"
+    } else if let last = address.split(separator: ".", omittingEmptySubsequences: true).last,
+              last.allSatisfy({ $0.isNumber }) || last.lowercased().hasPrefix("0x") {
+        // Reject browser-specific shortened/octal/hex IPv4 spellings instead of guessing their host.
+        let parts = address.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count == 4, parts.allSatisfy({ part in
+            guard let number = UInt8(part) else { return false }; return String(number) == part
+        }) else { throw ClipboardHelperError.invalidServer }
+    }
+    guard scheme == "https" || scheme == "http" && ["localhost", "127.0.0.1", "[::1]"].contains(address) else { throw ClipboardHelperError.invalidServer }
+    components.scheme = scheme; components.host = address
+    let port = components.port
+    components.port = scheme == "https" && port == 443 || scheme == "http" && port == 80 ? nil : port
+    // Resolve literal/encoded dot segments without decoding %2F into another path level.
+    var segments = [String]()
+    for segment in components.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false) {
+        let dots = segment.replacingOccurrences(of: "%2e", with: ".", options: .caseInsensitive)
+        if dots == "." { continue }
+        if dots == ".." { if !segments.isEmpty { segments.removeLast() }; continue }
+        segments.append(String(segment))
+    }
+    let path = segments.joined(separator: "/").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    components.percentEncodedPath = path.isEmpty ? "" : "/" + path
     guard let url = components.url else { throw ClipboardHelperError.invalidServer }; return url
 }

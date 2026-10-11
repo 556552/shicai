@@ -21,11 +21,16 @@ async function helperRequest<T>(signal: AbortSignal | undefined, timeoutMs: numb
   const abort = () => controller.abort()
   signal?.addEventListener('abort', abort, { once: true })
   if (signal?.aborted) controller.abort()
+  if (controller.signal.aborted) { signal?.removeEventListener('abort', abort); throw new DOMException('已取消助手下载', 'AbortError') }
+  // 即使某个传输或浏览器实现没有及时响应 abort，也及时释放界面操作租约。
+  let rejectAbort!: () => void
+  const cancelled = new Promise<never>((_, reject) => { rejectAbort = () => reject(new DOMException('已取消助手下载', 'AbortError')) })
+  controller.signal.addEventListener('abort', rejectAbort, { once: true })
   let timedOut = false
   const timer = setTimeout(() => { timedOut = true; controller.abort() }, timeoutMs)
-  try { return await action(controller.signal) }
+  try { return await Promise.race([action(controller.signal), cancelled]) }
   catch (error) { if (timedOut) throw new Error('等待助手发布或下载超时，请检查连接后重试', { cause: error }); throw error }
-  finally { clearTimeout(timer); signal?.removeEventListener('abort', abort) }
+  finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); controller.signal.removeEventListener('abort', rejectAbort) }
 }
 
 export function validateClipboardHelperReleaseStatus(value: unknown): ClipboardHelperReleaseStatus {
@@ -39,14 +44,22 @@ export function validateClipboardHelperReleaseStatus(value: unknown): ClipboardH
     || typeof release.serverURL !== 'string' || !normalizedClipboardHelperServer(release.serverURL)
     || typeof release.minimumMacOS !== 'string' || !/^\d+\.\d+(?:\.\d+)?$/.test(release.minimumMacOS) || !Array.isArray(release.architectures) || release.architectures.length !== 2
     || !release.architectures.includes('arm64') || !release.architectures.includes('x86_64')
-    || !['notarized', 'development'].includes(String(release.distribution))) throw new Error('助手发布信息无效或版本不支持，请刷新后重试')
+    || typeof release.distribution !== 'string' || !['notarized', 'development'].includes(release.distribution)) throw new Error('助手发布信息无效或版本不支持，请刷新后重试')
   return { available: true, release: release as ClipboardHelperRelease }
 }
 
 async function boundedResponseBytes(response: Response, limit: number, signal?: AbortSignal, expectedBytes?: number) {
   const size = response.headers.get('content-length')
-  if (size !== null && (!/^\d+$/.test(size) || !Number.isSafeInteger(Number(size)) || Number(size) > limit || expectedBytes !== undefined && Number(size) !== expectedBytes)) {
-    await response.body?.cancel().catch(() => undefined)
+  const encoding = response.headers.get('content-encoding')
+  const encodings = encoding === null ? [] : encoding.toLowerCase().split(',').map((value) => value.trim())
+  if (encodings.some((value) => !/^[!#$%&'*+.^_`|~a-z\d-]+$/.test(value)) || encodings.includes('identity') && encodings.length > 1) {
+    void response.body?.cancel().catch(() => undefined)
+    throw new Error('助手响应编码无效，请刷新后重试')
+  }
+  // fetch 已透明解压 body，编码响应的 Content-Length 描述传输字节；实际正文仍逐块限制并核对 SHA。
+  const encoded = encodings.some((value) => value !== 'identity')
+  if (size !== null && (!/^\d+$/.test(size) || !Number.isSafeInteger(Number(size)) || Number(size) > limit || !encoded && expectedBytes !== undefined && Number(size) !== expectedBytes)) {
+    void response.body?.cancel().catch(() => undefined)
     throw new Error('助手下载长度与发布信息不一致或超过容量限制，请刷新后重试')
   }
   const reader = response.body?.getReader()
@@ -72,7 +85,7 @@ async function boundedResponseBytes(response: Response, limit: number, signal?: 
     return bytes
   } finally {
     signal?.removeEventListener('abort', abort)
-    await reader.cancel().catch(() => undefined)
+    void reader.cancel().catch(() => undefined)
     reader.releaseLock()
   }
 }

@@ -1227,8 +1227,8 @@ async function checkedClipboardResponse<T>(response: Promise<T>, summaryOnly = f
 
 export function useClipboardCollectorBackend() {
   return useMemo(() => ({
-    list: () => callBackend<{ devices: ClipboardCollectorDevice[] }>('list_clipboard_collector_devices'),
-    createPairing: (deviceLabel: string) => callBackend<ClipboardCollectorPairing>('create_clipboard_collector_pairing', { deviceLabel, platform: 'macos', expiresInMinutes: 5 }),
-    revoke: (deviceId: string) => callBackend('revoke_clipboard_collector_device', { deviceId }),
+    list: (options?: BackendRequestOptions) => callBackend<{ devices: ClipboardCollectorDevice[] }>('list_clipboard_collector_devices', {}, options),
+    createPairing: (deviceLabel: string, options?: BackendRequestOptions) => callBackend<ClipboardCollectorPairing>('create_clipboard_collector_pairing', { deviceLabel, platform: 'macos', expiresInMinutes: 5 }, options),
+    revoke: (deviceId: string, options?: BackendRequestOptions) => callBackend('revoke_clipboard_collector_device', { deviceId }, options),
   }), [])
 }

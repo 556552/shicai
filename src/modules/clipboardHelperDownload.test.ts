@@ -20,7 +20,7 @@ describe('已配置助手下载边界', () => {
   it('缺包和无效发布元数据不会进入下载', () => {
     expect(validateClipboardHelperReleaseStatus({ available: false, reason: '尚未发布' })).toEqual({ available: false, reason: '尚未发布' })
     expect(validateClipboardHelperReleaseStatus({ available: true, release: { ...release(), minimumMacOS: '14.0', version: '0.2.0+build.1' } }).available).toBe(true)
-    for (const patch of [{ protocolVersion: 2 }, { byteLength: CLIPBOARD_HELPER_MAX_DOWNLOAD_BYTES + 1 }, { fileName: '../helper.zip' }, { sha256: 'bad' }, { serverURL: 'http://external.test' }, { architectures: ['arm64', 'arm64'] }]) {
+    for (const patch of [{ protocolVersion: 2 }, { byteLength: CLIPBOARD_HELPER_MAX_DOWNLOAD_BYTES + 1 }, { fileName: '../helper.zip' }, { sha256: 'bad' }, { serverURL: 'http://external.test' }, { architectures: ['arm64', 'arm64'] }, { distribution: ['development'] }]) {
       expect(() => validateClipboardHelperReleaseStatus({ available: true, release: { ...release(), ...patch } })).toThrow(/发布信息/)
     }
   })
@@ -32,6 +32,31 @@ describe('已配置助手下载边界', () => {
     const blob = await verifiedClipboardHelperDownload(release(), 'https://materials.example.test/work/')
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes)
     expect(fetchBackendResource).toHaveBeenLastCalledWith('https://materials.example.test/work/api/clipboard-helper/download', expect.any(AbortSignal))
+  })
+  it('透明解压的响应按实际 ZIP 字节和 SHA 校验，不误用压缩传输长度', async () => {
+    for (const encoding of ['gzip', 'br', 'GZip, br']) {
+      vi.mocked(fetchBackendResource).mockResolvedValueOnce(new Response(bytes, { headers: { 'content-encoding': encoding, 'content-length': String(bytes.byteLength - 2) } }))
+      const blob = await verifiedClipboardHelperDownload(release(), release().serverURL)
+      expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes)
+    }
+  })
+  it('异常编码、identity 长度和编码响应超额仍提前拒绝并取消流', async () => {
+    const headers: Record<string, string>[] = [
+      ...['', 'gzip,', 'gzip,,br', 'gzip; q=1', 'identity, gzip', 'gzip br'].map((encoding) => ({ 'content-encoding': encoding })),
+      { 'content-encoding': 'identity', 'content-length': String(bytes.byteLength - 1) },
+      { 'content-encoding': 'gzip', 'content-length': String(CLIPBOARD_HELPER_MAX_DOWNLOAD_BYTES + 1) },
+      { 'content-encoding': 'gzip', 'content-length': 'invalid' },
+    ]
+    for (const header of headers) {
+      const cancel = vi.fn()
+      vi.mocked(fetchBackendResource).mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({ cancel }), { headers: header }))
+      await expect(verifiedClipboardHelperDownload(release(), release().serverURL)).rejects.toThrow(/编码无效|长度/)
+      expect(cancel).toHaveBeenCalledOnce()
+    }
+    for (const body of [bytes.slice(1), new Uint8Array(bytes.byteLength)]) {
+      vi.mocked(fetchBackendResource).mockResolvedValueOnce(new Response(body, { headers: { 'content-encoding': 'gzip', 'content-length': '1' } }))
+      await expect(verifiedClipboardHelperDownload(release(), release().serverURL)).rejects.toThrow(/不完整|完整性/)
+    }
   })
   it('服务器不匹配或浏览器不能校验时不发起文件请求', async () => {
     await expect(verifiedClipboardHelperDownload(release(), 'https://another.example.test')).rejects.toThrow(/不一致/)
@@ -69,6 +94,27 @@ describe('已配置助手下载边界', () => {
       await outcome
       expect(cancel).toHaveBeenCalledOnce()
     }
+  })
+  it('已取消的操作不发起请求，传输不响应 abort 时也会释放超时租约', async () => {
+    const controller = new AbortController(); controller.abort()
+    await expect(loadClipboardHelperRelease(controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(fetchBackendResource).not.toHaveBeenCalled()
+    vi.useFakeTimers()
+    vi.mocked(fetchBackendResource).mockReturnValueOnce(new Promise(() => undefined))
+    const result = expect(loadClipboardHelperRelease()).rejects.toThrow(/超时/)
+    await vi.advanceTimersByTimeAsync(15000)
+    await result
+    expect(vi.getTimerCount()).toBe(0)
+  })
+  it('流取消回调停滞也不会拖住用户取消操作', async () => {
+    const cancel = vi.fn(() => new Promise<void>(() => undefined))
+    vi.mocked(fetchBackendResource).mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({ cancel })))
+    const controller = new AbortController()
+    const result = verifiedClipboardHelperDownload(release(), release().serverURL, controller.signal)
+    await vi.waitFor(() => expect(fetchBackendResource).toHaveBeenCalledOnce())
+    controller.abort()
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    expect(cancel).toHaveBeenCalledOnce()
   })
   it('发布信息响应也有独立容量上限', async () => {
     vi.mocked(fetchBackendResource).mockResolvedValueOnce(new Response('x'.repeat(40 * 1024)))

@@ -125,19 +125,24 @@ async function helperReleaseFixture(context: BrowserContext, mode: 'valid' | 'da
   const bytes = Buffer.from('PK\u0003\u0004configured-mac-helper-fixture')
   let downloads = 0
   let authenticated = false
+  let currentBytes = bytes
+  let currentVersion = '0.1.0'
+  let currentName = 'ShicaiClipboardHelper-configured.zip'
+  let releases = 0
   await context.route('**/api/clipboard-helper/release', async (route) => {
+    releases += 1
     const serverURL = mode === 'mismatch' ? 'https://another.example.test' : new URL(route.request().url()).origin
     await route.fulfill({ json: mode === 'missing' ? { available: false, reason: '管理员尚未发布 Mac 助手安装包' } : { available: true, release: {
-      protocolVersion: 1, version: '0.1.0', fileName: 'ShicaiClipboardHelper-configured.zip', byteLength: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
+      protocolVersion: 1, version: currentVersion, fileName: currentName, byteLength: currentBytes.length, sha256: createHash('sha256').update(currentBytes).digest('hex'),
       serverURL, minimumMacOS: '13.0', architectures: ['arm64', 'x86_64'], distribution: 'development',
     } } })
   })
   await context.route('**/api/clipboard-helper/download', async (route) => {
     downloads += 1
     authenticated = route.request().headers()['x-access-token'] === 'fixture-helper-download-token'
-    await route.fulfill({ contentType: 'application/zip', headers: { 'content-length': String(bytes.length) }, body: mode === 'damaged' ? Buffer.alloc(bytes.length) : bytes })
+    await route.fulfill({ contentType: 'application/zip', headers: { 'content-length': String(currentBytes.length) }, body: mode === 'damaged' ? Buffer.alloc(currentBytes.length) : currentBytes })
   })
-  return { bytes, downloads: () => downloads, authenticated: () => authenticated }
+  return { bytes, downloads: () => downloads, releases: () => releases, authenticated: () => authenticated, update: (next: Buffer) => { currentBytes = next; currentVersion = '0.2.0'; currentName = 'ShicaiClipboardHelper-updated.zip' } }
 }
 
 async function openCollectorPanel(page: import('@playwright/test').Page) {
@@ -786,4 +791,117 @@ for (const mode of ['missing', 'mismatch'] as const) test(`助手${mode === 'mis
   await panel.getByRole('button', { name: '生成助手配对码', exact: true }).click()
   await expect(panel.getByText('ABCD-1234-5678', { exact: true })).toBeVisible()
   expect(fixture.downloads()).toBe(0)
+})
+
+for (const stalled of ['devices', 'release'] as const) test(`助手${stalled === 'devices' ? '设备' : '发布'}读取停滞不会阻塞另一入口或生成配对`, async ({ page, context }) => {
+  await clipboardFixture(context)
+  await helperReleaseFixture(context)
+  let release!: () => void
+  const hold = new Promise<void>((resolve) => { release = resolve })
+  await context.route(stalled === 'devices' ? '**/api/list_clipboard_collector_devices' : '**/api/clipboard-helper/release', async (route) => { await hold; await route.fallback() })
+  try {
+    const panel = await openCollectorPanel(page)
+    if (stalled === 'devices') await expect(panel.getByRole('button', { name: '下载已配置 Mac 助手', exact: true })).toBeEnabled({ timeout: 2000 })
+    else await expect(panel.getByText('测试 Mac', { exact: true })).toBeVisible({ timeout: 2000 })
+    await expect(panel.getByRole('button', { name: '生成助手配对码', exact: true })).toBeEnabled({ timeout: 2000 })
+    await panel.getByRole('button', { name: '生成助手配对码', exact: true }).click()
+    await expect(panel.getByText('ABCD-1234-5678', { exact: true })).toBeVisible()
+  } finally { release() }
+})
+
+test('助手下载前重新确认新发布文件，主动刷新发布状态不清空配对信息', async ({ page, context }) => {
+  await clipboardFixture(context)
+  const fixture = await helperReleaseFixture(context)
+  const panel = await openCollectorPanel(page)
+  await expect(panel.getByRole('button', { name: '下载已配置 Mac 助手', exact: true })).toBeEnabled()
+  await panel.getByRole('button', { name: '生成助手配对码', exact: true }).click()
+  await expect(panel.getByText('ABCD-1234-5678', { exact: true })).toBeVisible()
+  const next = Buffer.from('PK\u0003\u0004new-release-with-another-length')
+  fixture.update(next)
+  const pending = page.waitForEvent('download')
+  await panel.getByRole('button', { name: '下载已配置 Mac 助手', exact: true }).click()
+  const file = await pending
+  expect(await readFile((await file.path())!)).toEqual(next)
+  expect(file.suggestedFilename()).toBe('ShicaiClipboardHelper-updated.zip')
+  await expect(panel.getByText(/版本 0.2.0/)).toBeVisible()
+  expect(fixture.releases()).toBeGreaterThanOrEqual(2)
+  await panel.getByRole('button', { name: '刷新安装包', exact: true }).click()
+  await expect(panel.getByRole('button', { name: '刷新安装包', exact: true })).toBeEnabled()
+  await expect(panel.getByText('ABCD-1234-5678', { exact: true })).toBeVisible()
+})
+
+test('助手下载支持取消并重试，重复点击只发起一次且不阻塞配对', async ({ page, context }) => {
+  await clipboardFixture(context)
+  await helperReleaseFixture(context)
+  let release!: () => void
+  const hold = new Promise<void>((resolve) => { release = resolve })
+  let requests = 0
+  await context.route('**/api/clipboard-helper/download', async (route) => {
+    requests += 1
+    if (requests === 1) { await hold; await route.abort().catch(() => undefined) }
+    else await route.fallback()
+  })
+  try {
+    const panel = await openCollectorPanel(page)
+    const button = panel.getByRole('button', { name: '下载已配置 Mac 助手', exact: true })
+    await expect(button).toBeEnabled()
+    const files: string[] = []
+    page.on('download', (file) => files.push(file.suggestedFilename()))
+    await button.evaluate((element) => { (element as HTMLButtonElement).click(); (element as HTMLButtonElement).click() })
+    await expect.poll(() => requests).toBe(1)
+    await expect(panel.getByRole('button', { name: '生成助手配对码', exact: true })).toBeEnabled()
+    await panel.getByRole('button', { name: '生成助手配对码', exact: true }).click()
+    await expect(panel.getByText('ABCD-1234-5678', { exact: true })).toBeVisible()
+    await panel.getByRole('button', { name: '取消下载', exact: true }).click()
+    await expect(button).toBeEnabled()
+    await expect(panel.getByRole('alert')).toContainText('已取消助手下载')
+    expect(files).toEqual([])
+    const pending = page.waitForEvent('download')
+    await button.click()
+    await pending
+    expect(requests).toBe(2)
+    await expect(panel.getByText('ABCD-1234-5678', { exact: true })).toBeVisible()
+  } finally { release() }
+})
+
+for (const exit of ['close', 'identity'] as const) test(`助手下载${exit === 'close' ? '关闭再打开' : '切换身份'}时取消旧请求且不会误保存`, async ({ page, context }) => {
+  await clipboardFixture(context)
+  const fixture = await helperReleaseFixture(context)
+  let release!: () => void
+  const hold = new Promise<void>((resolve) => { release = resolve })
+  let requests = 0
+  await context.route('**/api/clipboard-helper/download', async (route) => {
+    requests += 1
+    if (requests === 1) { await hold; await route.fulfill({ body: fixture.bytes, contentType: 'application/zip' }).catch(() => undefined) }
+    else await route.fallback()
+  })
+  try {
+    const panel = await openCollectorPanel(page)
+    const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+    await expect(panel.getByRole('button', { name: '下载已配置 Mac 助手', exact: true })).toBeEnabled()
+    await panel.getByRole('button', { name: '生成助手配对码', exact: true }).click()
+    await expect(panel.getByText('ABCD-1234-5678', { exact: true })).toBeVisible()
+    const files: string[] = []
+    page.on('download', (file) => files.push(file.suggestedFilename()))
+    await panel.getByRole('button', { name: '下载已配置 Mac 助手', exact: true }).click()
+    await expect.poll(() => requests).toBe(1)
+    if (exit === 'identity') await page.evaluate(async () => { const modulePath = '/src/backend.ts'; const backend = await import(modulePath); backend.saveAccessToken('fixture-next-identity') })
+    else await dialog.getByText('Mac 采集助手（可选）', { exact: true }).click()
+    await expect(panel).not.toBeVisible()
+    if (exit === 'identity') {
+      await expect(dialog).not.toBeVisible()
+      await page.getByRole('button', { name: /读取并保存剪贴板内容|剪贴板待保存 \d+ 条/ }).click()
+    }
+    await dialog.getByText('Mac 采集助手（可选）', { exact: true }).click()
+    const reopened = dialog.getByRole('region', { name: 'Mac 采集助手管理', exact: true })
+    await expect(reopened.getByRole('button', { name: '下载已配置 Mac 助手', exact: true })).toBeEnabled()
+    await expect(reopened.getByText('ABCD-1234-5678', { exact: true })).not.toBeVisible()
+    release()
+    await expect(reopened.getByRole('button', { name: '取消下载', exact: true })).not.toBeVisible()
+    expect(files).toEqual([])
+    const pending = page.waitForEvent('download')
+    await reopened.getByRole('button', { name: '下载已配置 Mac 助手', exact: true }).click()
+    await pending
+    expect(requests).toBe(2)
+  } finally { release() }
 })

@@ -446,10 +446,27 @@ add_local_override_arg() {
 }
 
 # 助手包是可选的独立发布输入；先校验后暂存，不改签名，也不把开发包默认为公开发行包。
+assert_helper_download_preserved() {
+  local existing_release
+  existing_release="$(remote "if [ -f '${APP_DIR}/clipboard-helper-release/release-metadata.json' ]; then printf present; else printf absent; fi")" || return 1
+  if [[ "$existing_release" != absent ]]; then
+    echo "线上已有 Mac 助手；请提供原有或新的有效发布包以保留下载。明确下线时设置 CLIPBOARD_HELPER_REMOVE_DOWNLOAD=1" >&2
+    return 1
+  fi
+}
+
 prepare_helper_release() {
   local source="${CLIPBOARD_HELPER_PACKAGE_DIR:-${PROJECT_DIR}/build/clipboard-helper-published}"
+  local remove_download="${CLIPBOARD_HELPER_REMOVE_DOWNLOAD:-0}"
+  [[ "$remove_download" == 0 || "$remove_download" == 1 ]] || { echo "CLIPBOARD_HELPER_REMOVE_DOWNLOAD 必须为 0 或 1" >&2; return 1; }
+  if [[ "$remove_download" == 1 ]]; then
+    [[ -z "${CLIPBOARD_HELPER_PACKAGE_DIR:-}" ]] || { echo "下线助手下载时不能同时指定发布包目录" >&2; return 1; }
+    return 0
+  fi
   if [[ ! -f "${source}/release-metadata.json" ]]; then
     if [[ -n "${CLIPBOARD_HELPER_PACKAGE_DIR:-}" ]]; then echo "指定助手发布目录缺少 release-metadata.json" >&2; return 1; fi
+    # 缺少本机包不能让普通网页更新悄悄撤掉线上下载；网络错误也必须停止，而非当作未发布。
+    assert_helper_download_preserved || return 1
     return 0
   fi
   LOCAL_HELPER_DIR="$(mktemp -d "${TMPDIR:-/tmp}/shicai-helper-release.XXXXXX")"
@@ -573,6 +590,10 @@ else
 fi
 
 acquire_remote_ops_lock
+# 镜像构建期间其他维护者可能已发布助手；持锁后再次确认，防止旧判断撤掉新下载。
+if [[ -z "$LOCAL_HELPER_DIR" && "${CLIPBOARD_HELPER_REMOVE_DOWNLOAD:-0}" != 1 ]]; then
+  assert_helper_download_preserved
+fi
 
 echo "保存代码回滚点：${ROLLBACK_DIR}"
 if [[ "${APP_EXISTS}" == "1" ]]; then
