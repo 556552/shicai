@@ -325,3 +325,42 @@ test('collector writes invalidate clipboard while heartbeat and device reads sta
   for (const command of ['append_clipboard_captures', 'claim_clipboard_collector_pairing', 'create_clipboard_collector_pairing', 'revoke_clipboard_collector_device']) assert.deepEqual(changeResourcesForCommand(command).map((resource) => resource.name), ['clipboard', 'analytics'])
   for (const command of ['clipboard_collector_status', 'list_clipboard_collector_devices']) assert.deepEqual(changeResourcesForCommand(command), [])
 })
+
+test('known events acknowledge new batches after lowered quotas or upload lifetime without resurrecting history', async () => {
+  const h = await harness()
+  try {
+    const items = [capture(h.base), capture(h.base, { capturedAt: new Date(Date.now() - 2 * 86400000).toISOString() })]
+    await upload(h, items)
+    const before = await h.call('load_clipboard_state')
+    const collector = createClipboardCollectorCommands({ withConfiguredConn: (action) => action(h.conn), clipboardLimits: { ...limits, maxRecords: 1 }, clipboardCollectorLimits: { maxQueueAgeDays: 1 } })
+    const retry = (captures) => collector.append_clipboard_captures(validateCommandPayload('append_clipboard_captures', { ...h.base, batchId: randomUUID(), captures }), { headers: { 'x-clipboard-token': h.auth.accessToken } })
+    assert.equal((await retry([items[0]])).outcomes[0].status, 'duplicate')
+    assert.equal((await retry([items[1]])).outcomes[0].status, 'duplicate')
+    assert.equal((await h.call('load_clipboard_state')).revision, before.revision)
+    assert.equal((await h.call('load_clipboard_state')).state.records.length, 2)
+    await assert.rejects(retry([capture(h.base)]), { code: 'CLIPBOARD_WORKSPACE_FULL' })
+    await assert.rejects(retry([capture(h.base, { capturedAt: new Date(Date.now() - 2 * 86400000).toISOString() })]), { code: 'CLIPBOARD_CAPTURE_EXPIRED' })
+    await save(h, before, { ...before.state, records: [] })
+    assert.ok((await retry(items)).outcomes.every((outcome) => outcome.status === 'consumed'))
+    assert.equal((await h.call('load_clipboard_state')).state.records.length, 0)
+  } finally { await h.conn.end() }
+})
+
+test('durable receipts and known events survive smaller batch and record limits while new uploads remain bounded', async () => {
+  const h = await harness()
+  try {
+    const captures = [capture(h.base), capture(h.base)]
+    const batchId = randomUUID()
+    const accepted = await upload(h, captures, batchId)
+    const collector = createClipboardCollectorCommands({ withConfiguredConn: (action) => action(h.conn), clipboardLimits: { ...limits, maxRecordBytes: 1 }, clipboardCollectorLimits: { maxBatchRecords: 1, maxBatchBytes: 1 } })
+    const retry = (items, id = randomUUID()) => collector.append_clipboard_captures(validateCommandPayload('append_clipboard_captures', { ...h.base, batchId: id, captures: items }), { headers: { 'x-clipboard-token': h.auth.accessToken } })
+    assert.deepEqual(await retry(captures, batchId), accepted)
+    const duplicates = await retry(captures)
+    assert.ok(duplicates.outcomes.every((outcome) => outcome.status === 'duplicate'))
+    assert.equal(duplicates.revision, accepted.revision)
+    await assert.rejects(retry([capture(h.base)]), { code: 'CLIPBOARD_BATCH_TOO_LARGE' })
+    const corrupted = { ...captures[0], recordJsonBase64: Buffer.from('corrupt').toString('base64') }
+    await assert.rejects(retry([corrupted]), { code: 'CLIPBOARD_HASH_MISMATCH' })
+    assert.equal((await h.call('load_clipboard_state')).revision, accepted.revision)
+  } finally { await h.conn.end() }
+})

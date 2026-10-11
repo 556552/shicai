@@ -5,9 +5,15 @@ export const CLIPBOARD_STATE_MAX_BYTES = 24 * 1024 * 1024
 export const CLIPBOARD_WRITE_PROTOCOL_VERSION = 2
 const RECORD_LIMIT = 1000
 const TEXT_LIMIT = 8 * 1024 * 1024
+export const CLIPBOARD_PREFERENCE_LIMITS = Object.freeze({
+  maxRecords: Object.freeze({ min: 1, max: RECORD_LIMIT }),
+  retentionDays: Object.freeze({ min: 1, max: 3650 }),
+  maxBytes: Object.freeze({ min: 64 * 1024, max: CLIPBOARD_STATE_MAX_BYTES }),
+})
+export const CLIPBOARD_TAG_LIMITS = Object.freeze({ count: 80, length: 32 })
 const nullableId = (value, label) => value === undefined || value === null ? null : positiveInteger(value, label)
 const text = (value, label, limit = TEXT_LIMIT) => optionalText(value, label, limit) ?? ''
-const tags = (value, label) => stringArray(value ?? [], label, 80).map((tag) => tag.slice(0, 32))
+const tags = (value, label) => stringArray(value ?? [], label, CLIPBOARD_TAG_LIMITS.count).map((tag) => tag.slice(0, CLIPBOARD_TAG_LIMITS.length))
 
 function imageUpload(value, label) {
   const source = plainObject(value, label)
@@ -80,9 +86,9 @@ export function validateClipboardState(payload) {
     preferences: {
       captureEnabled: booleanValue(preferences.captureEnabled, '剪贴板识别开关', false),
       recentGroupId: nullableId(preferences.recentGroupId, '最近素材库编号'), lockedGroupId: nullableId(preferences.lockedGroupId, '锁定素材库编号'),
-      maxRecords: boundedInteger(preferences.maxRecords, '历史数量上限', 1, RECORD_LIMIT, 100),
-      retentionDays: boundedInteger(preferences.retentionDays, '历史保留天数', 1, 3650, 30),
-      maxBytes: boundedInteger(preferences.maxBytes, '历史容量上限', 64 * 1024, CLIPBOARD_STATE_MAX_BYTES, 12 * 1024 * 1024),
+      maxRecords: boundedInteger(preferences.maxRecords, '历史数量上限', CLIPBOARD_PREFERENCE_LIMITS.maxRecords.min, CLIPBOARD_PREFERENCE_LIMITS.maxRecords.max, 100),
+      retentionDays: boundedInteger(preferences.retentionDays, '历史保留天数', CLIPBOARD_PREFERENCE_LIMITS.retentionDays.min, CLIPBOARD_PREFERENCE_LIMITS.retentionDays.max, 30),
+      maxBytes: boundedInteger(preferences.maxBytes, '历史容量上限', CLIPBOARD_PREFERENCE_LIMITS.maxBytes.min, CLIPBOARD_PREFERENCE_LIMITS.maxBytes.max, 12 * 1024 * 1024),
     },
   }
 }

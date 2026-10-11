@@ -6,7 +6,7 @@ import {
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
 import { invalidateMaterialCustomFieldIndex, syncMaterialCustomFieldIndex } from '../runtime/custom-field-index.mjs'
-import { insertInitialMaterialSourceArtifacts, insertMaterialSourceArtifact, insertMaterialSourceArtifacts, loadLatestMaterialSourceArtifact, sourceArtifactCanonicalText, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
+import { appendMaterialOriginalSources, insertInitialMaterialSourceArtifacts, insertMaterialSourceArtifact, insertMaterialSourceArtifacts, loadLatestMaterialSourceArtifact, sourceArtifactCanonicalText, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
 import { SQL_BATCH_SIZE, updateColumnById, updateSortOrderById } from '../utils/sql-batch.mjs'
 import {
   mergeMaterialFieldSchemas,
@@ -1473,6 +1473,7 @@ export function createMaterialsRepository(ctx) {
           const seen = new Set()
           const candidateEntries = []
           const requestEntries = []
+          const clipboardSources = new Map()
           const duplicateTitles = []
 
           for (const [requestIndex, entry] of entries.entries()) {
@@ -1496,6 +1497,10 @@ export function createMaterialsRepository(ctx) {
             const tagsJson = mergedTagsJson(entry?.tags, title, value)
             const customFields = normalizeCustomFieldValues(fieldSchema, entry?.customFields, { requireRequired: true })
             const clientId = `${entry?.clientId ?? ''}`.trim()
+            if (payload.clipboardScope && entry?.sourceArtifact) clipboardSources.set(clientId, {
+              source: entry.sourceArtifact, canonicalText: value,
+              assets: images.map((image, sortOrder) => ({ sortOrder, fileName: image.fileName, mimeType: image.mimeType, fileSize: image.buffer?.length ?? 0, contentHash: image.hash })),
+            })
             requestEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, imageHashes, sourceMeta, customFields, ...(clientId ? { clientId } : {}) })
             if (payload.autoDeduplicate && seen.has(contentHash)) {
               duplicateTitles.push(title ?? value.slice(0, 40) ?? '复杂素材')
@@ -1504,6 +1509,11 @@ export function createMaterialsRepository(ctx) {
             seen.add(contentHash)
             candidateEntries.push({ requestIndex, itemType, title, value, tagsJson, contentHash, sourceMeta, sourceArtifact: entry?.sourceArtifact, customFields, images })
           }
+          // 已保存/重复逐条结果与原始来源一同提交；同一素材的新表示只追加一次修订。
+          const retainDuplicateSources = (result) => appendMaterialOriginalSources(conn, result.outcomes.flatMap((outcome) => {
+            const source = clipboardSources.get(outcome.clientId)
+            return outcome.status === 'duplicate' && source && outcome.itemId ? [{ itemId: outcome.itemId, ...source }] : []
+          }))
           let normalizedEntries = candidateEntries
           const existingIdsByHash = new Map()
           if (payload.autoDeduplicate && candidateEntries.length) {
@@ -1567,6 +1577,7 @@ export function createMaterialsRepository(ctx) {
               message: duplicateTitles.length ? `没有新增素材，跳过重复 ${duplicateTitles.length} 条` : '没有可保存的素材',
               insertedIds: [], insertedValues: [], outcomes: materialBatchOutcomes(requestEntries, new Map(), existingIdsByHash),
             }
+            await retainDuplicateSources(result)
             await saveMaterialBatchReceipt(conn, requestId, requestHash, result)
             await conn.commit()
             committed = true
@@ -1646,6 +1657,7 @@ export function createMaterialsRepository(ctx) {
             insertedIds, insertedValues: normalizedEntries.map((entry) => entry.value),
             outcomes: materialBatchOutcomes(requestEntries, new Map(normalizedEntries.map((entry, index) => [entry.requestIndex, insertedIds[index]])), existingIdsByHash),
           }
+          await retainDuplicateSources(result)
           await saveMaterialBatchReceipt(conn, requestId, requestHash, result)
           await conn.commit()
           committed = true

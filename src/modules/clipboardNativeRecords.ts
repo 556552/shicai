@@ -11,11 +11,11 @@ const conversionWarning = '富文本整理暂未完成，原始内容与编辑�
 export async function normalizeNativeClipboardRecords(state: ClipboardState, limits: Partial<ClipboardLimits> = {}): Promise<ClipboardState> {
   let changed = false
   const drafts = { ...state.drafts }
-  // 升级前缓存可能已有自动生成的正文镜像，仅移除与记录完全一致且无编辑状态的副本。
+  // 验证旧缓存会补 draft 状态；仅清理待保存原生记录的完整镜像，已处理后的改稿仍保留。
   for (const record of state.records) {
     const draft = drafts[record.id]
-    if (record.captureMode === 'native-clipboard' && draft && draft.title === record.title && draft.text === record.text
-      && !draft.tags.length && !Object.keys(draft.customFields ?? {}).length && !draft.saveStatus && !draft.error) {
+    if (record.captureMode === 'native-clipboard' && record.status === 'pending' && draft && draft.title === record.title && draft.text === record.text
+      && !draft.tags.length && !Object.keys(draft.customFields ?? {}).length && (!draft.saveStatus || draft.saveStatus === 'draft') && !draft.error) {
       delete drafts[record.id]; changed = true
     }
   }

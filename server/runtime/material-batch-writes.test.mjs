@@ -7,7 +7,7 @@ import { runSchemaMigrations } from '../db/migrations.mjs'
 import { SqliteConnection } from '../db/sqlite.mjs'
 import { SCHEMA_MIGRATIONS } from './schema.mjs'
 import { writeDataVersion, writeDataVersions } from './operation-journal.mjs'
-import { insertMaterialSourceArtifacts, loadLatestMaterialSourceArtifact, sourceArtifactCanonicalText } from './source-artifacts.mjs'
+import { appendMaterialOriginalSources, insertMaterialSourceArtifacts, loadLatestMaterialSourceArtifact, loadMaterialSourceArtifactBackup, restoreMaterialSourceArtifactBackup, sourceArtifactCanonicalText } from './source-artifacts.mjs'
 import { updateColumnById, updateSortOrderById } from '../utils/sql-batch.mjs'
 
 // 中文注释：素材写入路径已从「循环里逐条 UPDATE」改为按批次 CASE 写入，这里锁定批量与逐条的等价语义：
@@ -130,6 +130,87 @@ test('clipboard retries survive later library schema changes and deletion, while
     await assert.rejects(repository.add_complex_items(changedSource, {}), /不同内容使用/)
     const [[count]] = await connection.query('SELECT COUNT(*) AS total FROM material_items WHERE group_id = ?', [groupId])
     assert.equal(Number(count.total), 1)
+  } finally { await connection.end() }
+})
+
+test('clipboard deduplication retains new raw formats on the existing material and retry adds no revisions', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['重复原文保留'])
+    const groupId = Number(group.insertId)
+    const repository = materialsRepositoryHarness(connection, [], { materialTitle: (title, text) => title || text, materialValue: (text) => text, jsonText: (value) => JSON.stringify(value), mergedTagsJson: () => '[]', syncMaterialGroupTags: async () => undefined })
+    const [[clipboard]] = await connection.query('SELECT scope_uid FROM clipboard_states WHERE id = 1')
+    const source = (raw, mimeType) => {
+      const bytes = Buffer.from(raw)
+      return { schemaVersion: 2, sourceKind: 'clipboard', captureMode: 'native-clipboard', capturedAt: new Date().toISOString(), primaryMimeType: mimeType, files: [], parts: [{ role: 'original', encoding: 'binary', mimeType, dataBase64: bytes.toString('base64'), byteLength: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }] }
+    }
+    const initial = await repository.add_complex_items({ groupId, autoDeduplicate: true, entries: [{ clientId: 'original', title: '保留标题', text: '同一个正文', images: [] }] }, {})
+    const itemId = initial.outcomes[0].itemId
+    const payload = { groupId, clipboardScope: clipboard.scope_uid, autoDeduplicate: true, requestId: 'clipboard-original-formats', entries: [
+      { clientId: 'rtf', title: '不覆盖标题', text: '同一个正文', images: [], sourceArtifact: source('{\\rtf1 original}', 'text/rtf') },
+      { clientId: 'html', text: '同一个正文', images: [], sourceArtifact: source('<p>original</p>', 'text/html') },
+    ] }
+    const saved = await repository.add_complex_items(payload, {})
+    assert.ok(saved.outcomes.every((outcome) => outcome.status === 'duplicate' && outcome.itemId === itemId))
+    const retained = await loadLatestMaterialSourceArtifact(connection, itemId)
+    assert.equal(retained.schemaVersion, 2)
+    assert.deepEqual(retained.parts.filter((part) => part.role === 'original').map((part) => part.mimeType), ['text/rtf', 'text/html'])
+    assert.equal(sourceArtifactCanonicalText(retained), '同一个正文')
+    const [[item]] = await connection.query('SELECT title, value FROM material_items WHERE id = ?', [itemId])
+    assert.deepEqual(item, { title: '保留标题', value: '同一个正文' })
+    assert.deepEqual((await repository.add_complex_items(payload, {})).outcomes, saved.outcomes)
+    assert.equal((await loadLatestMaterialSourceArtifact(connection, itemId)).revision, retained.revision)
+    const malformed = { ...payload, requestId: 'clipboard-bad-original', entries: [{ ...payload.entries[0], sourceArtifact: source('malformed', 'text/rtf') }] }
+    malformed.entries[0].sourceArtifact.parts[0].sha256 = '0'.repeat(64)
+    await assert.rejects(repository.add_complex_items(malformed, {}), /完整性校验失败/)
+    assert.equal((await loadLatestMaterialSourceArtifact(connection, itemId)).revision, retained.revision)
+  } finally { await connection.end() }
+})
+
+test('same clipboard batch keeps raw formats from duplicates of newly inserted material', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['同批重复原文'])
+    const repository = materialsRepositoryHarness(connection, [], { materialTitle: (title, text) => title || text, materialValue: (text) => text, jsonText: (value) => JSON.stringify(value), mergedTagsJson: () => '[]', syncMaterialGroupTags: async () => undefined })
+    const [[clipboard]] = await connection.query('SELECT scope_uid FROM clipboard_states WHERE id = 1')
+    const entries = ['rtf', 'html'].map((format) => {
+      const bytes = Buffer.from(`original-${format}`)
+      return { clientId: format, text: '新正文', images: [], sourceArtifact: { schemaVersion: 2, sourceKind: 'clipboard', captureMode: 'native-clipboard', capturedAt: new Date().toISOString(), files: [], parts: [{ role: 'original', encoding: 'binary', mimeType: `text/${format}`, dataBase64: bytes.toString('base64'), byteLength: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') }] } }
+    })
+    const saved = await repository.add_complex_items({ groupId: Number(group.insertId), clipboardScope: clipboard.scope_uid, autoDeduplicate: true, requestId: 'same-batch-raw-sources', entries }, {})
+    assert.deepEqual(saved.outcomes.map((outcome) => outcome.status), ['saved', 'duplicate'])
+    const artifact = await loadLatestMaterialSourceArtifact(connection, saved.outcomes[0].itemId)
+    assert.deepEqual(artifact.parts.filter((part) => part.role === 'original').map((part) => part.mimeType), ['text/rtf', 'text/html'])
+    assert.equal(artifact.integrityVerified, true)
+  } finally { await connection.end() }
+})
+
+test('image duplicates retain original file aliases at their asset position through backup restoration', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['图片原名'])
+    const [item] = await connection.execute('INSERT INTO material_items (group_id, value) VALUES (?, ?)', [Number(group.insertId), '图片正文'])
+    const itemId = Number(item.insertId)
+    const sha256 = createHash('sha256').update('image-bytes').digest('hex')
+    const file = { sortOrder: 0, fileName: '原图.png', mimeType: 'image/png', byteLength: 11, sha256 }
+    const source = { schemaVersion: 1, sourceKind: 'clipboard', captureMode: 'paste-event', parts: [], files: [file] }
+    const assets = [{ sortOrder: 0, fileName: '原图.png', mimeType: 'image/png', fileSize: 11, contentHash: sha256 }]
+    await insertMaterialSourceArtifacts(connection, [{ itemId, source, canonicalText: '图片正文', assets }])
+    const duplicate = { ...source, files: [{ ...file, fileName: '重新复制.png', lastModified: 123 }] }
+    await appendMaterialOriginalSources(connection, [{ itemId, source: duplicate, canonicalText: '图片正文', assets }])
+    const retained = await loadLatestMaterialSourceArtifact(connection, itemId)
+    assert.deepEqual(retained.files.map((entry) => [entry.fileName, entry.sortOrder]), [['原图.png', 0], ['重新复制.png', 0]])
+    await appendMaterialOriginalSources(connection, [{ itemId, source: duplicate, canonicalText: '图片正文', assets }])
+    assert.equal((await loadLatestMaterialSourceArtifact(connection, itemId)).revision, retained.revision)
+    await assert.rejects(appendMaterialOriginalSources(connection, [{ itemId, source: { ...duplicate, files: [{ ...file, fileName: '超出容量.png' }] }, canonicalText: '图片正文', assets }], { maxBytes: Buffer.byteLength(JSON.stringify(retained)) }), /容量已达上限/)
+    assert.equal((await loadLatestMaterialSourceArtifact(connection, itemId)).revision, retained.revision)
+    const files = new Map()
+    const backup = await loadMaterialSourceArtifactBackup(connection, { addArtifact: async (name, data) => files.set(name, data) })
+    const [copy] = await connection.execute('INSERT INTO material_items (group_id, value) VALUES (?, ?)', [Number(group.insertId), '图片正文'])
+    const copyId = Number(copy.insertId)
+    await connection.execute('INSERT INTO material_assets (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [copyId, 'image', '原图.png', 'fixture.png', 'image/png', 11, sha256, 0])
+    await restoreMaterialSourceArtifactBackup(connection, copyId, backup.artifactsByItemId.get(itemId), '图片正文', { readArtifactJson: async (reference) => files.get(reference.artifactPath).toString('utf8') })
+    assert.deepEqual((await loadLatestMaterialSourceArtifact(connection, copyId)).files, retained.files)
   } finally { await connection.end() }
 })
 

@@ -290,9 +290,8 @@ final class ClipboardAgentStore: ObservableObject {
                 lastStatusCheck = Date(); error = ""; return
             }
             let limits = credentials.limits ?? HelperServerLimits()
-            if let days = limits.maxQueueAgeDays, let earliest = outbox.state.records.first, let captured = helperParseDate(earliest.capturedAt), captured < Date().addingTimeInterval(-Double(days) * 86400) {
-                throw ClipboardHelperError.rejected("队列首条超过服务器保留期限，不能自动重放。请导出或明确删除后继续。")
-            }
+            // Only the server knows whether an old event already has a receipt, including
+            // restored backups. It confirms prior captures while rejecting expired new content.
             guard let batch = try outbox.prepareBatch(connection: connection, maxRecords: limits.maxBatchRecords ?? 10, maxBytes: limits.maxBatchBytes ?? 8 * 1024 * 1024) else { return }
             let ack: ClipboardUploadAcknowledgement
             do { ack = try await transport.append(batch, accessToken: credentials.accessToken!) }
@@ -342,10 +341,11 @@ final class ClipboardAgentStore: ObservableObject {
         let baseName = file.deletingPathExtension().lastPathComponent
         let rawSnapshot = baseName.hasSuffix(".snapshot")
         let identity = rawSnapshot ? String(baseName.dropLast(".snapshot".count)) : baseName
-        guard identity.count == 64, identity.allSatisfy({ $0.isHexDigit }) else { error = "请选择存储目录中原始名称的完整队列文件"; return }
+        guard file.pathExtension.lowercased() == "sealed", identity.count == 64, identity.allSatisfy({ $0.isHexDigit && $0.isASCII }) else { error = "请选择存储目录中原始名称的完整队列文件"; return }
         let save = NSSavePanel(); save.nameFieldStringValue = "clipboard-archived-private.json"; save.message = "该导出包含未加密原文，请保存到可信位置。"
         guard save.runModal() == .OK, let destination = save.url else { return }
         do {
+            try EncryptedClipboardOutbox.validateExportDestination(destination, storageDirectories: [directory])
             let key = try HelperKeychain.encryptionKey()
             if rawSnapshot { try EncryptedClipboardOutbox.exportStagedSnapshot(from: file, identity: identity, keyData: key, to: destination) }
             else {

@@ -3,6 +3,7 @@ import type { ClipboardDraft, ClipboardRecord, ClipboardState } from './clipboar
 import type { MutationResult } from './appSupport'
 import { normalizeCustomFieldValues, type MaterialFieldSchema } from '../customFields'
 import { mergeNativeClipboardDuplicates, sameClipboardContent } from './clipboardRecordMerge'
+import { CLIPBOARD_STATE_MAX_BYTES, CLIPBOARD_TAG_LIMITS, validateClipboardState } from '../../shared/clipboardCommandSchemas.mjs'
 
 /** 必填字段使用目标库默认值；false 和 0 都是有效输入。 */
 export function clipboardMissingFields(schema: MaterialFieldSchema, draft: ClipboardDraft) {
@@ -69,7 +70,17 @@ export function addClipboardCapture(state: ClipboardState, capture: ClipboardCap
     sourceArtifact: capture.sourceArtifact ? { ...capture.sourceArtifact, parts: capture.sourceArtifact.parts.filter((part) => part.role === 'original') } : undefined,
     status: 'pending' as const, materialId: null,
   }
-  return mergeNativeClipboardDuplicates({ ...state, records: [record, ...state.records], drafts: { ...state.drafts, [record.id]: { title: record.title, text: record.text, tags: [] } } }, new Set(state.records.map((entry) => entry.id)), maxRecordBytes)
+  const next = mergeNativeClipboardDuplicates({ ...state, records: [record, ...state.records], drafts: { ...state.drafts, [record.id]: { title: record.title, text: record.text, tags: [] } } }, new Set(state.records.map((entry) => entry.id)), maxRecordBytes)
+  const previous = new Map(state.records.map((entry) => [entry.id, entry]))
+  const jsonBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).byteLength
+  // 原文、Base64 和编辑稿都占实际 JSON 容量；拒绝前不发布，已有历史与原剪贴板不变。
+  if (next.records.some((entry) => previous.get(entry.id) !== entry && jsonBytes(entry) > (maxRecordBytes ?? CLIPBOARD_STATE_MAX_BYTES))) {
+    throw new Error('单条剪贴板内容超过工作区容量，当前内容未收录；请缩小内容或图片后重新读取')
+  }
+  if (jsonBytes(next) > CLIPBOARD_STATE_MAX_BYTES) throw new Error('剪贴板历史已达浏览器缓存容量，当前内容未收录；请清理部分历史后重新读取')
+  // 工作区的较小总容量仍可暂存为离线草稿；协议不兼容的数据不能写成无法恢复的缓存。
+  validateClipboardState(next)
+  return next
 }
 
 export function clipboardCaptureRecord(state: ClipboardState, capture: ClipboardCapture) {
@@ -151,5 +162,11 @@ export function copyClipboardDraftsToDataset(remote: ClipboardState, local: Clip
 }
 
 export function parseClipboardTags(value: string) {
-  return [...new Set(value.split(/[,，、;；\n]/).map((tag) => tag.trim().replace(/^#/, '')).filter(Boolean))]
+  return [...new Set(value.split(/[,，、;；\n]/).map((tag) => tag.trim().replace(/^#/, '').slice(0, CLIPBOARD_TAG_LIMITS.length)).filter(Boolean))].slice(0, CLIPBOARD_TAG_LIMITS.count)
+}
+
+/** 在缩放前限制有限数，避免极大输入乘以 MB 后成为 Infinity，污染整份离线草稿。 */
+export function clipboardPreferenceNumber(value: string, range: Readonly<{ min: number; max: number }>, scale = 1) {
+  if (!value.trim() || !Number.isFinite(Number(value))) return undefined
+  return Math.trunc(Math.min(range.max / scale, Math.max(range.min / scale, Number(value))) * scale)
 }

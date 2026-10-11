@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { emptyClipboardState } from './clipboardState'
 import { normalizeNativeClipboardRecords } from './clipboardNativeRecords'
+import { validateClipboardState } from '../../shared/clipboardCommandSchemas.mjs'
 
 vi.mock('../richClipboard', () => ({ richClipboardResultAsync: vi.fn((source: { getData: (type: string) => string }) => {
   if (source.getData('text/html') === 'broken') throw new Error('conversion failure')
@@ -44,9 +45,25 @@ describe('原生富文本一次规范化', () => {
     const normalized = await normalizeNativeClipboardRecords(state)
     expect(normalized.drafts).toEqual({})
     expect(state.drafts.native).toBeDefined()
-    for (const patch of [{ tags: ['重点'] }, { saveStatus: 'draft' as const }, { customFields: { review: false } }]) {
+    for (const patch of [{ tags: ['重点'] }, { saveStatus: 'failed' as const }, { customFields: { review: false } }]) {
       const edited = { ...state, drafts: { native: { ...state.drafts.native, ...patch } } }
       expect(await normalizeNativeClipboardRecords(edited)).toBe(edited)
+    }
+  })
+  it('缓存验证补出的 draft 状态仍能释放待保存镜像，但已处理记录的显式改稿不清理', async () => {
+    const state = nativeState()
+    state.records[0].normalizationVersion = 1
+    state.drafts.native = { title: state.records[0].title, text: state.records[0].text, tags: [] }
+    const cached = validateClipboardState(state)
+    expect(cached.drafts.native.saveStatus).toBe('draft')
+    const compacted = await normalizeNativeClipboardRecords(cached)
+    expect(compacted.drafts).toEqual({})
+    expect(compacted.records[0]).toEqual(cached.records[0])
+    expect(cached.drafts.native).toBeDefined()
+    for (const status of ['saved', 'duplicate', 'ignored'] as const) {
+      const edited = { ...cached, records: [{ ...cached.records[0], status }] }
+      expect(await normalizeNativeClipboardRecords(edited)).toBe(edited)
+      expect(edited.drafts.native.saveStatus).toBe('draft')
     }
   })
   it('整理超出整库容量时保留原文与编辑稿，释放容量后可再转换', async () => {

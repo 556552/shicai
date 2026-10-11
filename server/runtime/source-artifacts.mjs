@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import { MAX_SOURCE_ARTIFACT_JSON_LENGTH } from '../../shared/commandSchemaUtils.mjs'
+import { MAX_JSON_BODY_BYTES } from './config.mjs'
 import { chunk, SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
 
 const SOURCE_ARTIFACT_SCHEMA_VERSION = 1
@@ -97,6 +99,57 @@ export async function insertMaterialSourceArtifacts(conn, entries) {
     nextRevisions.set(itemId, revision + 1)
     return revision
   })
+}
+
+/** 去重只合并素材正文；新复制的原始表示仍追加为可下载、可备份的来源修订。 */
+export async function appendMaterialOriginalSources(conn, entries, { maxBytes = MAX_JSON_BODY_BYTES } = {}) {
+  const sources = entries.filter((entry) => entry.source?.files?.length || entry.source?.parts?.some((part) => part.role !== 'canonical'))
+  if (!sources.length) return
+  const current = new Map()
+  const ids = [...new Set(sources.map((entry) => entry.itemId))]
+  for (const batch of chunk(ids, 500)) {
+    const [rows] = await conn.query(
+      `SELECT a.item_id, a.artifact_json, a.manifest_sha256 FROM material_source_artifacts a
+       INNER JOIN (SELECT item_id, MAX(revision) AS revision FROM material_source_artifacts
+         WHERE item_id IN (${batch.map(() => '?').join(',')}) GROUP BY item_id) latest
+         ON a.item_id = latest.item_id AND a.revision = latest.revision`, batch,
+    )
+    for (const row of rows) {
+      const json = typeof row.artifact_json === 'string' ? row.artifact_json : JSON.stringify(row.artifact_json)
+      if (sha256(json) !== row.manifest_sha256) throw new Error('已有素材来源校验失败，复制原文仍保留，请检查后重试')
+      const artifact = parseSourceArtifactJson(json)
+      if (!artifact) throw new Error('已有素材来源无法解析，复制原文仍保留')
+      current.set(Number(row.item_id), artifact)
+    }
+  }
+  const pending = new Map()
+  for (const entry of sources) {
+    const incoming = normalizeSourceArtifact(entry.source, entry.canonicalText, entry.assets)
+    const previous = current.get(entry.itemId)
+    const parts = previous?.parts?.filter((part) => part.role !== 'canonical') ?? []
+    const partKeys = new Set(parts.map((part) => JSON.stringify(part)))
+    const files = [...(previous?.files ?? [])]
+    const fileKey = (file) => JSON.stringify(file)
+    const fileKeys = new Set(files.map(fileKey))
+    let added = false
+    for (const part of incoming.parts.filter((part) => part.role !== 'canonical')) {
+      const key = JSON.stringify(part)
+      if (!partKeys.has(key)) { partKeys.add(key); parts.push(part); added = true }
+    }
+    for (const file of incoming.files) {
+      const key = fileKey(file)
+      if (!fileKeys.has(key)) { fileKeys.add(key); files.push(file); added = true }
+    }
+    if (!added) continue
+    if (parts.length + 1 > MAX_SOURCE_PARTS || files.length > 2000) throw new Error('素材原始来源表示已达上限，请保存到其他素材库；剪贴板原文仍保留')
+    const canonical = previous?.parts?.find((part) => part.role === 'canonical') ?? incoming.parts[0]
+    const source = { ...incoming, schemaVersion: Math.max(previous?.schemaVersion ?? 1, incoming.schemaVersion), parts: [canonical, ...parts], files }
+    // 沿用可配置请求预算，避免同正文的不同原始表示不断累积为不可读取的大快照。
+    if (Buffer.byteLength(JSON.stringify(source)) > Math.min(maxBytes, MAX_SOURCE_ARTIFACT_JSON_LENGTH)) throw new Error('素材原始来源容量已达上限，请保存到其他素材库；剪贴板原文仍保留')
+    current.set(entry.itemId, source)
+    pending.set(entry.itemId, { itemId: entry.itemId, source, canonicalText: entry.canonicalText })
+  }
+  await insertMaterialSourceArtifacts(conn, [...pending.values()])
 }
 
 function prepareMaterialSourceArtifact(source, canonicalText, assets = []) {

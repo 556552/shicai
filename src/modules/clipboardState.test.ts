@@ -1,10 +1,52 @@
 import { describe, expect, it } from 'vitest'
-import { addClipboardCapture, clipboardProcessedRecordIds, clipboardSaveOutcomes, copyClipboardDraftsToDataset, emptyClipboardState, mergeClipboardConflict, selectClipboardRecords } from './clipboardState'
+import { addClipboardCapture, clipboardPreferenceNumber, clipboardProcessedRecordIds, clipboardSaveOutcomes, copyClipboardDraftsToDataset, emptyClipboardState, mergeClipboardConflict, parseClipboardTags, selectClipboardRecords } from './clipboardState'
 import type { ClipboardCapture } from './clipboardCapture'
+import { CLIPBOARD_PREFERENCE_LIMITS, CLIPBOARD_STATE_MAX_BYTES, CLIPBOARD_TAG_LIMITS, validateClipboardState } from '../../shared/clipboardCommandSchemas.mjs'
 
 const capture = (id: string): ClipboardCapture => ({ id, contentHash: id, capturedAt: '2026-10-10T00:00:00.000Z', originalText: '**原文**', title: '标题', text: '**原文**', images: [], warnings: [] })
 
 describe('剪贴板草稿边界', () => {
+  it('偏好极值与未完成的数字输入不会产生非法缓存状态', () => {
+    const state = emptyClipboardState()
+    for (const key of ['maxRecords', 'retentionDays', 'maxBytes'] as const) {
+      const scale = key === 'maxBytes' ? 1024 * 1024 : 1
+      const range = CLIPBOARD_PREFERENCE_LIMITS[key]
+      expect(clipboardPreferenceNumber('1e308', range, scale)).toBe(range.max)
+      expect(clipboardPreferenceNumber('-10', range, scale)).toBe(range.min)
+      for (const input of ['', 'e', 'Infinity', '1e309']) expect(clipboardPreferenceNumber(input, range, scale)).toBeUndefined()
+      state.preferences[key] = clipboardPreferenceNumber('1e308', range, scale)!
+    }
+    expect(() => validateClipboardState(state)).not.toThrow()
+    expect(clipboardPreferenceNumber('0.0625', CLIPBOARD_PREFERENCE_LIMITS.maxBytes, 1024 * 1024)).toBe(65536)
+  })
+  it('标签在进入草稿前遵守同一协议范围，截断后重复标签合并', () => {
+    const prefix = 'a'.repeat(CLIPBOARD_TAG_LIMITS.length)
+    const tags = parseClipboardTags([`${prefix}甲`, `${prefix}乙`, ...Array.from({ length: 90 }, (_, index) => `标签${index}`)].join(','))
+    expect(tags).toHaveLength(CLIPBOARD_TAG_LIMITS.count)
+    expect(tags[0]).toBe(prefix)
+    const state = emptyClipboardState(); state.session.commonTags = tags
+    expect(() => validateClipboardState(state)).not.toThrow()
+  })
+  it('新收录按实际 JSON 单条容量检查，拒绝时既有记录、编辑和选择不变', () => {
+    const state = addClipboardCapture(emptyClipboardState(), capture('old'))
+    state.drafts.old.text = '已有编辑'; state.session.selectedIds = ['old']
+    const incoming = { ...capture('large'), originalText: '文'.repeat(500), text: '文'.repeat(500) }
+    const accepted = addClipboardCapture(state, incoming)
+    const bytes = new TextEncoder().encode(JSON.stringify(accepted.records[0])).byteLength
+    const baseline = JSON.stringify(state)
+    expect(() => addClipboardCapture(state, incoming, bytes - 1)).toThrow(/当前内容未收录/)
+    expect(JSON.stringify(state)).toBe(baseline)
+    expect(addClipboardCapture(state, incoming, bytes).records).toHaveLength(2)
+  })
+  it('超过协议缓存总容量的新增内容被拒绝，旧状态仍可验证恢复', () => {
+    const oldText = 'o'.repeat(7 * 1024 * 1024)
+    const state = addClipboardCapture(emptyClipboardState(), { ...capture('old'), originalText: oldText, text: oldText }, CLIPBOARD_STATE_MAX_BYTES)
+    const incomingText = 'n'.repeat(2 * 1024 * 1024)
+    expect(() => addClipboardCapture(state, { ...capture('new'), originalText: incomingText, text: incomingText }, CLIPBOARD_STATE_MAX_BYTES)).toThrow(/浏览器缓存容量/)
+    expect(state.records).toHaveLength(1)
+    expect(state.drafts.old.text).toBe(oldText)
+    expect(() => validateClipboardState(state)).not.toThrow()
+  })
   it('重复读取保持编辑稿、选择和原文', () => {
     const state = addClipboardCapture(emptyClipboardState(), capture('first'))
     state.drafts.first.text = '编辑后的内容'

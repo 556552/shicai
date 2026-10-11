@@ -465,7 +465,8 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
         return { ...record, status: outcome.status, materialId: outcome.itemId }
       })
       const failed = selected.length - saved - duplicate
-      publish({ ...next, records, drafts, session: { ...next.session, saveRequest: failed ? request : undefined }, preferences: { ...next.preferences, recentGroupId: saved ? group.id : next.preferences.recentGroupId } })
+      // 已有相同素材也确认了目标库，下次未锁定时仍应使用本次成功确认的位置。
+      publish({ ...next, records, drafts, session: { ...next.session, saveRequest: failed ? request : undefined }, preferences: { ...next.preferences, recentGroupId: saved + duplicate > 0 ? group.id : next.preferences.recentGroupId } })
       setSaveSummary({ saved, duplicate, failed, libraryName: group.name, message: result.message })
       setNotice((failed ? '未确认完成的内容已保留，可以重试' : '保存结果已确认，继续选择其他内容即可') + (imageWarnings.length ? `；部分图片未能保存：${imageWarnings.join('；')}` : ''))
       await synchronize()

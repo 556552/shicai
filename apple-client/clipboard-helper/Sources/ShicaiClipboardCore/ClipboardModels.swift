@@ -96,8 +96,9 @@ public struct HelperCapture: Codable, Equatable, Identifiable {
     public var warnings: [String]
     public init(id: String = UUID().uuidString.lowercased(), capturedAt: String, plainText: String, html: String?, sourceApp: String?, parts: [HelperSourcePart], images: [HelperImage], warnings: [String]) {
         self.id = id; self.capturedAt = capturedAt; self.plainText = plainText; self.html = html
-        text = plainText; title = String(plainText.split(separator: "\n").first.map(String.init)?.prefix(180) ?? "剪贴板图片")
-        sourceLabel = sourceApp ?? "macOS 剪贴板"; self.sourceApp = sourceApp; self.images = images; self.warnings = warnings
+        text = plainText; title = helperUTF16Prefix(plainText.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? "剪贴板图片", limit: 180)
+        if title.isEmpty { title = "剪贴板内容" }
+        sourceLabel = helperUTF16Prefix(sourceApp ?? "macOS 剪贴板", limit: 200); self.sourceApp = sourceApp.map { helperUTF16Prefix($0, limit: 240) }; self.images = images; self.warnings = warnings
         sourceArtifact = HelperSourceArtifact(capturedAt: capturedAt, primaryMimeType: html != nil ? "text/html" : !plainText.isEmpty ? "text/plain" : parts.first?.mimeType ?? "application/octet-stream", parts: parts)
         // The original byte hashes stay distinct from the derived image/display hash.
         contentHash = helperHash(Data(parts.map { "\($0.mimeType):\($0.sha256)" }.joined(separator: "\n").utf8))
@@ -150,6 +151,17 @@ public struct HelperPreferences: Codable {
         maxImagePixels = min(40_000_000, max(1_000_000, maxImagePixels))
         maxDerivedImageDimension = min(4096, max(256, maxDerivedImageDimension))
     }
+}
+
+// Web schema lengths count UTF-16 units. Clip display metadata at character boundaries;
+// the clipboard body and original bytes remain complete, even for combined emoji.
+private func helperUTF16Prefix(_ text: String, limit: Int) -> String {
+    var units = 0
+    return String(text.prefix { character in
+        let count = String(character).utf16.count
+        guard count <= limit - units else { return false }
+        units += count; return true
+    })
 }
 
 public func helperHash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }

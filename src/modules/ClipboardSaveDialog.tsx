@@ -7,7 +7,8 @@ import { sourceArtifactOriginalText } from '../sourceArtifact'
 import { DialogPortal, NativeButton, NativeCheckbox, NativeDialog, NativeMenu, NativePopover, NativeTextArea, NativeTextField } from '../ui/native'
 import { CustomFieldValuesEditor } from './customFieldValuesEditor'
 import type { ClipboardDraft, ClipboardRecord, ClipboardSaveDialogProps, ClipboardTab } from './clipboardTypes'
-import { clipboardMissingFields, clipboardProcessedRecordIds } from './clipboardState'
+import { clipboardMissingFields, clipboardPreferenceNumber, clipboardProcessedRecordIds } from './clipboardState'
+import { CLIPBOARD_PREFERENCE_LIMITS, CLIPBOARD_TAG_LIMITS } from '../../shared/clipboardCommandSchemas.mjs'
 import '../styles/apple-clipboard-save.css'
 
 const ClipboardCollectorPanel = lazy(() => import('./ClipboardCollectorPanel').then((module) => ({ default: module.ClipboardCollectorPanel })))
@@ -20,6 +21,7 @@ const TABS: Array<{ id: ClipboardTab; label: string }> = [
 ]
 const RECORD_STATUS = { pending: '待保存', saved: '已保存', duplicate: '已有相同素材', ignored: '已忽略提醒' }
 const SAVE_STATUS = { draft: '', saving: '正在保存', saved: '已保存', duplicate: '已有相同素材', failed: '保存失败', queued: '已提交队列，等待保存' }
+const MIB_BYTES = 1024 * 1024
 
 function capturedTime(value: string) {
   const time = new Date(value)
@@ -220,16 +222,16 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
             {!selectedGroup ? <p className="clipboard-warning">{session.targetGroupId === null ? '请先选择素材库。' : '目标素材库不可用，请重新选择。内容仍保留。'}</p> : null}
             {newGroupOpen ? <form className="clipboard-new-library" onSubmit={(event) => { event.preventDefault(); void createGroup() }}><NativeTextField value={newGroupName} placeholder="素材库名称" aria-label="新素材库名称" disabled={blocked || creatingGroup} onChange={(event) => setNewGroupName(event.target.value)} /><NativeButton type="submit" className="native-action-button" busy={creatingGroup} disabled={blocked || creatingGroup || !newGroupName.trim()}>创建并选择</NativeButton></form> : null}
             <label className="clipboard-common-tags"><span>统一添加标签（可选）</span><NativeTextField value={tagsInput} placeholder="多个标签用逗号分隔" aria-label="统一添加标签" disabled={blocked} onFocus={() => { tagsFocused.current = true }} onBlur={() => { tagsFocused.current = false; setTagsInput(session.commonTags.join(', ')) }} onChange={(event) => { setTagsInput(event.target.value); props.onCommonTagsChange(event.target.value) }} /></label>
-            <p className="clipboard-help">素材库与统一标签应用于全部所选内容。每块保存为一条素材，标题、正文与素材字段分别编辑。</p>
+            <p className="clipboard-help">素材库与统一标签应用于全部所选内容。每块保存为一条素材，标题、正文与素材字段分别编辑。标签最多 {CLIPBOARD_TAG_LIMITS.count} 个，每个保留前 {CLIPBOARD_TAG_LIMITS.length} 字。</p>
             {emptyCount || missingCount ? <p className="clipboard-warning" role="status">{emptyCount ? `${emptyCount} 条正文为空。` : ''}{missingCount ? `${missingCount} 条素材的必填字段尚未填写。` : ''}请在对应内容块中补充后保存。</p> : null}
             <details className="clipboard-preferences">
               <summary><Settings2 size={16} />剪贴板设置</summary>
               <NativeCheckbox label="自动检查新复制内容" checked={preferences.captureEnabled} disabled={blocked} onChange={(event) => props.onPreferencesChange({ captureEnabled: event.target.checked })} />
               <p className="clipboard-help">仅浏览器支持且已授权时，在前台检查新复制内容。只提示铃铛，不主动弹窗，也可手动读取或粘贴。</p>
-              <label><span>历史保留条数</span><NativeTextField type="number" min={1} step={1} value={preferences.maxRecords} disabled={blocked} onChange={(event) => { if (event.target.value) props.onPreferencesChange({ maxRecords: Math.max(1, Math.trunc(Number(event.target.value))) }) }} /></label>
-              <label><span>历史保留天数</span><NativeTextField type="number" min={1} step={1} value={preferences.retentionDays} disabled={blocked} onChange={(event) => { if (event.target.value) props.onPreferencesChange({ retentionDays: Math.max(1, Math.trunc(Number(event.target.value))) }) }} /></label>
-              <label><span>历史容量（MB）</span><NativeTextField type="number" min={1} step={1} value={Math.round(preferences.maxBytes / 1024 / 1024)} disabled={blocked} onChange={(event) => { if (event.target.value) props.onPreferencesChange({ maxBytes: Math.max(1, Number(event.target.value)) * 1024 * 1024 }) }} /></label>
-              <p className="clipboard-help">编辑中的内容保留为草稿；历史按保留策略清理。</p>
+              <label><span>历史保留条数</span><NativeTextField type="number" min={CLIPBOARD_PREFERENCE_LIMITS.maxRecords.min} max={CLIPBOARD_PREFERENCE_LIMITS.maxRecords.max} step={1} value={preferences.maxRecords} disabled={blocked} onChange={(event) => { const value = clipboardPreferenceNumber(event.target.value, CLIPBOARD_PREFERENCE_LIMITS.maxRecords); if (value !== undefined) props.onPreferencesChange({ maxRecords: value }) }} /></label>
+              <label><span>历史保留天数</span><NativeTextField type="number" min={CLIPBOARD_PREFERENCE_LIMITS.retentionDays.min} max={CLIPBOARD_PREFERENCE_LIMITS.retentionDays.max} step={1} value={preferences.retentionDays} disabled={blocked} onChange={(event) => { const value = clipboardPreferenceNumber(event.target.value, CLIPBOARD_PREFERENCE_LIMITS.retentionDays); if (value !== undefined) props.onPreferencesChange({ retentionDays: value }) }} /></label>
+              <label><span>历史容量（MB）</span><NativeTextField type="number" min={CLIPBOARD_PREFERENCE_LIMITS.maxBytes.min / MIB_BYTES} max={CLIPBOARD_PREFERENCE_LIMITS.maxBytes.max / MIB_BYTES} step="any" value={preferences.maxBytes / MIB_BYTES} disabled={blocked} onChange={(event) => { const value = clipboardPreferenceNumber(event.target.value, CLIPBOARD_PREFERENCE_LIMITS.maxBytes, MIB_BYTES); if (value !== undefined) props.onPreferencesChange({ maxBytes: value }) }} /></label>
+              <p className="clipboard-help">编辑中的内容保留为草稿；历史按保留策略清理。超出输入范围会调整到边界，实际保留上限受当前工作区配置约束。</p>
             </details>
             <details className="clipboard-preferences" onToggle={(event) => setCollectorOpen(event.currentTarget.open)}><summary>Mac 采集助手（可选）</summary>{collectorOpen ? <Suspense fallback={<p className="clipboard-help">正在打开助手管理…</p>}><ClipboardCollectorPanel /></Suspense> : null}</details>
             <NativeButton className="native-action-button quiet" onClick={props.onExportDrafts}>下载剪贴板草稿</NativeButton>

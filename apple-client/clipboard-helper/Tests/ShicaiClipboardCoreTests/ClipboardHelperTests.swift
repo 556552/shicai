@@ -81,6 +81,59 @@ final class ClipboardHelperTests: XCTestCase {
         XCTAssertThrowsError(try box.importEncrypted(from: backup, maxRecords: 1, maxBytes: 1024 * 1024))
         XCTAssertEqual(box.state.records.count, 2)
     }
+    func testExportsCannotReplaceLiveQueueOrRawSnapshot() throws {
+        let (box, directory) = try outbox(); defer { try? FileManager.default.removeItem(at: directory) }
+        try box.enqueue(record("preserved"), connection: connection(), preferences: HelperPreferences())
+        try box.stage(NativeClipboardSnapshot(changeCount: 1, items: [NativeClipboardItem(["public.utf8-plain-text": Data("raw".utf8)])]), maxBytes: 1024)
+        let queueFile = directory.appendingPathComponent(connection().storageIdentity + ".sealed")
+        let snapshotFile = directory.appendingPathComponent(connection().storageIdentity + ".snapshot.sealed")
+        let preservedQueue = try Data(contentsOf: queueFile), preservedSnapshot = try Data(contentsOf: snapshotFile)
+        let alias = directory.appendingPathComponent("queue-alias")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: queueFile)
+        for destination in [queueFile, snapshotFile, alias] {
+            XCTAssertThrowsError(try box.exportEncrypted(to: destination))
+            XCTAssertThrowsError(try box.exportJSON(to: destination))
+            XCTAssertThrowsError(try box.exportStagedSnapshot(to: destination))
+        }
+        XCTAssertEqual(try Data(contentsOf: queueFile), preservedQueue)
+        XCTAssertEqual(try Data(contentsOf: snapshotFile), preservedSnapshot)
+        XCTAssertEqual(box.state.records.count, 1)
+    }
+    func testExportsProtectOtherWorkspaceAndCaseInsensitiveStoragePaths() throws {
+        let (box, directory) = try outbox(); defer { try? FileManager.default.removeItem(at: directory) }
+        try box.enqueue(record("current"), connection: connection(), preferences: HelperPreferences())
+        let other = connection(scope: "archived")
+        let archive = try EncryptedClipboardOutbox(directory: directory, identity: other.storageIdentity, keyData: Data(repeating: 12, count: 32))
+        try archive.enqueue(record("archived"), connection: other, preferences: HelperPreferences())
+        let archivedFile = directory.appendingPathComponent(other.storageIdentity + ".sealed"), preserved = try Data(contentsOf: archivedFile)
+        XCTAssertThrowsError(try box.exportJSON(to: archivedFile)); XCTAssertThrowsError(try box.exportEncrypted(to: archivedFile))
+        XCTAssertEqual(try Data(contentsOf: archivedFile), preserved)
+        let current = directory.appendingPathComponent(connection().storageIdentity + ".sealed")
+        let uppercase = directory.appendingPathComponent(connection().storageIdentity.uppercased() + ".SEALED")
+        XCTAssertThrowsError(try box.exportJSON(to: uppercase))
+        // An archived file from outside the data folder must still protect the active store.
+        XCTAssertThrowsError(try EncryptedClipboardOutbox.validateExportDestination(current, storageDirectories: [directory]))
+    }
+    func testEncryptedBackupWithPendingBatchUsesDecodedQueueCapacity() throws {
+        let (box, directory) = try outbox(); defer { try? FileManager.default.removeItem(at: directory) }
+        var preferences = HelperPreferences(); preferences.maxBytes = 1024 * 1024; preferences.maxRecordBytes = preferences.maxBytes
+        try box.enqueue(record(String(repeating: "x", count: 250_000)), connection: connection(), preferences: preferences)
+        let batch = try XCTUnwrap(box.prepareBatch(connection: connection(), maxRecords: 10, maxBytes: 8 * 1024 * 1024))
+        let backup = directory.appendingPathComponent("backup.sealed"); try box.exportEncrypted(to: backup)
+        XCTAssertGreaterThan(try Data(contentsOf: backup).count, preferences.maxBytes * 2)
+        try box.importEncrypted(from: backup, maxRecords: 10, maxBytes: preferences.maxBytes)
+        XCTAssertEqual(box.state.records.count, 1); XCTAssertEqual(box.state.batch, batch)
+    }
+    func testDuplicateEventCannotPoisonDurableQueue() throws {
+        let (box, directory) = try outbox(); defer { try? FileManager.default.removeItem(at: directory) }
+        let event = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        try box.enqueue(record("first"), connection: connection(), preferences: HelperPreferences(), eventId: event)
+        XCTAssertThrowsError(try box.enqueue(record("different"), connection: connection(), preferences: HelperPreferences(), eventId: event.uppercased()))
+        XCTAssertEqual(box.state.records.count, 1)
+        let reopened = try EncryptedClipboardOutbox(directory: directory, identity: connection().storageIdentity, keyData: Data(repeating: 12, count: 32))
+        let batch = try XCTUnwrap(reopened.prepareBatch(connection: connection(), maxRecords: 10, maxBytes: 1024 * 1024))
+        try reopened.acknowledge(acknowledgement(batch)); XCTAssertTrue(reopened.state.records.isEmpty)
+    }
     func testImportConflictingSameEventKeepsExistingAndBackupIntact() throws {
         let (box, directory) = try outbox(); defer { try? FileManager.default.removeItem(at: directory) }
         let event = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -250,9 +303,26 @@ final class ClipboardHelperTests: XCTestCase {
         do { _ = try await transport.append(batch, accessToken: "token-fixture"); XCTFail("Should reject malformed ACK") }
         catch { XCTAssertTrue(error is ClipboardHelperError) }
     }
+    func testUnicodeTitleAndApplicationLabelsRespectWireBounds() throws {
+        let original = String(repeating: "👨‍👩‍👧‍👦", count: 180)
+        let capture = HelperCapture(capturedAt: helperISODate(), plainText: original, html: nil, sourceApp: String(repeating: "来源👨‍👩‍👧‍👦", count: 100), parts: [HelperSourcePart(mimeType: "text/plain", data: Data(original.utf8))], images: [], warnings: [])
+        XCTAssertLessThanOrEqual(capture.title.utf16.count, 180)
+        XCTAssertLessThanOrEqual(capture.sourceLabel.utf16.count, 200)
+        XCTAssertLessThanOrEqual(capture.sourceApp?.utf16.count ?? 0, 240)
+        XCTAssertFalse(capture.title.contains("\u{fffd}")); XCTAssertEqual(capture.plainText, original)
+        XCTAssertEqual(Data(base64Encoded: capture.sourceArtifact.parts[0].dataBase64), Data(original.utf8))
+        // A single oversized grapheme must not exceed a protocol label or erase its full body.
+        let combining = "a" + String(repeating: "\u{0301}", count: 1100)
+        let large = record(combining)
+        XCTAssertFalse(large.title.isEmpty); XCTAssertLessThanOrEqual(large.title.utf16.count, 180)
+        XCTAssertEqual(large.plainText, combining)
+    }
     func testExportSwiftProtocolFixture() throws {
         let (box, directory) = try outbox(); defer { try? FileManager.default.removeItem(at: directory) }
         try box.enqueue(record("Swift encoder fixture **format**"), connection: connection(), preferences: HelperPreferences())
+        let unicode = String(repeating: "👨‍👩‍👧‍👦", count: 180)
+        let labeled = HelperCapture(capturedAt: helperISODate(), plainText: unicode, html: nil, sourceApp: String(repeating: "来源👨‍👩‍👧‍👦", count: 100), parts: [HelperSourcePart(mimeType: "text/plain", data: Data(unicode.utf8))], images: [], warnings: [])
+        try box.enqueue(labeled, connection: connection(), preferences: HelperPreferences())
         let batch = try XCTUnwrap(box.prepareBatch(connection: connection(), maxRecords: 10, maxBytes: 1024 * 1024))
         let path = ProcessInfo.processInfo.environment["CLIPBOARD_HELPER_FIXTURE_PATH"] ?? "/tmp/shicai-helper-wire.json"
         try helperEncoder().encode(batch).write(to: URL(fileURLWithPath: path), options: .atomic)

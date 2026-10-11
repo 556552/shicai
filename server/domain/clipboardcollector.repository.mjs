@@ -43,10 +43,10 @@ function requestToken(req) {
   const header = req?.headers?.['x-clipboard-token']
   return Array.isArray(header) ? header[0] : header ?? ''
 }
-function checkedRecord(capture, payload, limits) {
+function checkedRecord(capture, payload, limits, enforceQuota = true) {
   const bytes = Buffer.from(capture.recordJsonBase64, 'base64')
   if (bytes.toString('base64') !== capture.recordJsonBase64 || captureDigest(bytes) !== capture.captureHash) throw collectorError('CLIPBOARD_HASH_MISMATCH', '采集数据校验失败，请保留本机原文并重试')
-  if (bytes.length > limits.maxRecordBytes) throw collectorError('CLIPBOARD_RECORD_TOO_LARGE', '单条剪贴板内容超过容量上限，请保留本机原文', 413)
+  if (enforceQuota && bytes.length > limits.maxRecordBytes) throw collectorError('CLIPBOARD_RECORD_TOO_LARGE', '单条剪贴板内容超过容量上限，请保留本机原文', 413)
   let input
   try { input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) } catch { throw collectorError('CLIPBOARD_CAPTURE_INVALID', '采集原始数据无法读取') }
   const id = `native:${payload.deviceId}:${capture.eventId}`
@@ -60,7 +60,7 @@ function checkedRecord(capture, payload, limits) {
   const [record] = validateClipboardState(temporary).records
   // 校验每个原始 part 的字节长度和 SHA；保留输入原文，不额外生成重复正文。
   if (record.sourceArtifact) normalizeSourceArtifact(record.sourceArtifact, record.text, [])
-  if (Buffer.byteLength(JSON.stringify(record)) > limits.maxRecordBytes) throw collectorError('CLIPBOARD_RECORD_TOO_LARGE', '单条剪贴板内容超过容量上限，请保留本机原文', 413)
+  if (enforceQuota && Buffer.byteLength(JSON.stringify(record)) > limits.maxRecordBytes) throw collectorError('CLIPBOARD_RECORD_TOO_LARGE', '单条剪贴板内容超过容量上限，请保留本机原文', 413)
   return record
 }
 
@@ -176,14 +176,24 @@ export function createClipboardCollectorRepository(ctx) {
         if (receipt && receipt.request_hash !== requestHash) throw collectorError('CLIPBOARD_BATCH_ID_CONFLICT', '上传批次编号对应不同内容，请保留本机原文', 409)
         return receipt
       }
-      const knownReceipt = await withRead(async (conn) => {
+      const eventIds = payload.captures.map((capture) => capture.eventId)
+      const placeholders = eventIds.map(() => '?').join(', ')
+      const readEvents = async (conn) => {
+        const [events] = await conn.execute(`SELECT event_id, capture_hash, record_id FROM clipboard_capture_events WHERE scope_uid = ? AND device_id = ? AND event_id IN (${placeholders})`, [payload.scope, payload.deviceId, ...eventIds])
+        return new Map(events.map((event) => [event.event_id, event]))
+      }
+      const preflight = await withRead(async (conn) => {
         await workspace(conn, payload.scope)
         await authenticate(conn, payload, token)
-        return readReceipt(conn)
+        const receipt = await readReceipt(conn)
+        return { receipt, events: receipt ? new Map() : await readEvents(conn) }
       })
-      if (payload.captures.length > nativeLimits.maxBatchRecords || Buffer.byteLength(JSON.stringify(payload)) > nativeLimits.maxBatchBytes) throw collectorError('CLIPBOARD_BATCH_TOO_LARGE', '上传批次超过容量上限，请拆分批次', 413)
+      const knownReceipt = preflight.receipt
+      const knownEvent = (capture) => preflight.events.get(capture.eventId)?.capture_hash === capture.captureHash
+      // 已持久化的批次/事件不能因管理员后来缩小额度而失去 ACK；事务内仍重新检查身份与墓碑。
+      if (!knownReceipt && !payload.captures.every(knownEvent) && (payload.captures.length > nativeLimits.maxBatchRecords || Buffer.byteLength(JSON.stringify(payload)) > nativeLimits.maxBatchBytes)) throw collectorError('CLIPBOARD_BATCH_TOO_LARGE', '上传批次超过容量上限，请拆分批次', 413)
       // Base64/JSON/原始工件的静态完整性校验放在写租约外；回执仍在锁内重读，防恢复竞争。
-      const parsed = knownReceipt ? null : payload.captures.map((capture) => checkedRecord(capture, payload, clipboardLimits))
+      const parsed = knownReceipt ? null : payload.captures.map((capture) => checkedRecord(capture, payload, clipboardLimits, !knownEvent(capture)))
       return withConn((conn) => transaction(conn, async () => {
         const row = await workspace(conn, payload.scope, true)
         await authenticate(conn, payload, token, false, true)
@@ -191,32 +201,31 @@ export function createClipboardCollectorRepository(ctx) {
         if (receipt) return JSON.parse(receipt.result_json)
         if (!parsed) throw collectorError('CLIPBOARD_RECEIPT_EXPIRED', '上传回执已过期，请手动确认本机原文', 409)
         const now = Date.now()
-        for (const record of parsed) checkCaptureTime(record, nativeLimits, now)
         const stored = storedClipboardState(JSON.parse(row.state_json), clipboardLimits)
         const state = pruneClipboardHistory(stored, clipboardLimits, now)
         const currentIds = new Set(state.records.map((record) => record.id))
-        const eventIds = payload.captures.map((capture) => capture.eventId)
-        const placeholders = eventIds.map(() => '?').join(', ')
-        const [events] = await conn.execute(`SELECT event_id, capture_hash, record_id FROM clipboard_capture_events WHERE scope_uid = ? AND device_id = ? AND event_id IN (${placeholders})`, [payload.scope, payload.deviceId, ...eventIds])
-        const byEvent = new Map(events.map((event) => [event.event_id, event]))
+        const byEvent = await readEvents(conn)
         const outcomes = payload.captures.map((capture, index) => {
           const event = byEvent.get(capture.eventId)
           if (event && event.capture_hash !== capture.captureHash) throw collectorError('CLIPBOARD_CAPTURE_ID_CONFLICT', '采集事件编号对应不同原文，请保留本机原文', 409)
           if (!event) {
+            if (knownEvent(capture)) throw collectorError('CLIPBOARD_RECEIPT_EXPIRED', '上传回执已过期，请手动确认本机原文', 409)
+            // 已持久化事件只返回回执；年龄限制用于拒绝未知旧内容，不阻塞 ACK 丢失后的重试。
+            checkCaptureTime(parsed[index], nativeLimits, now)
             if (currentIds.has(parsed[index].id)) throw collectorError('CLIPBOARD_CAPTURE_ID_CONFLICT', '采集记录编号已占用', 409)
             state.records.unshift(parsed[index])
           }
           return { eventId: capture.eventId, captureHash: capture.captureHash, recordId: event?.record_id ?? parsed[index].id, status: event ? currentIds.has(event.record_id) ? 'duplicate' : 'consumed' : 'accepted' }
         })
-        if (state.records.length > Math.min(state.preferences.maxRecords, clipboardLimits.maxRecords) || Buffer.byteLength(JSON.stringify(state)) > Math.min(state.preferences.maxBytes, clipboardLimits.maxBytes)) throw collectorError('CLIPBOARD_WORKSPACE_FULL', '剪贴板历史容量已满，请在网页清理；本机队列仍保留', 409)
-        // 回执和事件墓碑共用过期窗口；过期队列已被 checkedRecord 拒绝，清理后也不会复活历史。
+        const newEvents = payload.captures.filter((capture) => !byEvent.has(capture.eventId))
+        if (newEvents.length && (state.records.length > Math.min(state.preferences.maxRecords, clipboardLimits.maxRecords) || Buffer.byteLength(JSON.stringify(state)) > Math.min(state.preferences.maxBytes, clipboardLimits.maxBytes))) throw collectorError('CLIPBOARD_WORKSPACE_FULL', '剪贴板历史容量已满，请在网页清理；本机队列仍保留', 409)
+        // 回执和事件墓碑共用过期窗口；未知过期队列由 checkCaptureTime 拒绝，清理后也不会复活历史。
         const cutoff = now - nativeLimits.receiptRetentionDays * day
         await conn.execute('DELETE FROM clipboard_ingest_receipts WHERE created_at_ms < ? LIMIT 1000', [cutoff])
         await conn.execute('DELETE FROM clipboard_capture_events WHERE received_at_ms < ? LIMIT 1000', [cutoff])
         const [[receiptCount]] = await conn.execute('SELECT COUNT(*) AS total FROM clipboard_ingest_receipts WHERE scope_uid = ?', [payload.scope])
         if (Number(receiptCount.total) >= nativeLimits.maxLedgerEntries) throw collectorError('CLIPBOARD_LEDGER_FULL', '采集回执容量已满，请保留本机队列', 409)
         const [[ledger]] = await conn.execute('SELECT COUNT(*) AS total FROM clipboard_capture_events WHERE scope_uid = ?', [payload.scope])
-        const newEvents = payload.captures.filter((capture) => !byEvent.has(capture.eventId))
         if (Number(ledger.total) + newEvents.length > nativeLimits.maxLedgerEntries) throw collectorError('CLIPBOARD_LEDGER_FULL', '采集回执容量已满，请稍后重试并保留本机队列', 409)
         if (newEvents.length) {
           const values = newEvents.map(() => '(?, ?, ?, ?, ?, ?)').join(', ')

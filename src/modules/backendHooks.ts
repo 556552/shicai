@@ -1210,10 +1210,18 @@ export function useActionCounterBackend() {
 export function useClipboardBackend() {
   return useMemo(() => ({
     load: <SummaryOnly extends boolean = false>(summaryOnly?: SummaryOnly) =>
-      callBackend<SummaryOnly extends true ? { revision: number; scope: string; pendingCount: number; captureEnabled: boolean } : ClipboardStateResponse>('load_clipboard_state', { summaryOnly: summaryOnly ?? false }),
+      checkedClipboardResponse(callBackend<SummaryOnly extends true ? { revision: number; scope: string; pendingCount: number; captureEnabled: boolean } : ClipboardStateResponse>('load_clipboard_state', { summaryOnly: summaryOnly ?? false }), summaryOnly ?? false),
     save: (expectedRevision: number, expectedScope: string, state: ClipboardState) =>
-      callBackend<ClipboardStateResponse>('save_clipboard_state', { clientProtocolVersion: 2, expectedRevision, expectedScope, state }),
+      checkedClipboardResponse(callBackend<ClipboardStateResponse>('save_clipboard_state', { clientProtocolVersion: 2, expectedRevision, expectedScope, state })),
   }), [])
+}
+
+async function checkedClipboardResponse<T>(response: Promise<T>, summaryOnly = false): Promise<T> {
+  const value = await response
+  // 剪贴板校验按领域调用懒加载，不把完整历史/原始来源验证器放进首屏。
+  const { validateClipboardStateResponse } = await import('./clipboardStateResponse')
+  validateClipboardStateResponse(value, summaryOnly)
+  return value
 }
 
 

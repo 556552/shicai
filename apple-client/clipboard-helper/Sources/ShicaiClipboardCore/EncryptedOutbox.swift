@@ -76,6 +76,7 @@ public func helperDecoder() -> JSONDecoder { let decoder = JSONDecoder(); decode
 public final class EncryptedClipboardOutbox {
     public private(set) var state: ClipboardOutboxState
     private let file: URL
+    private static let maximumEncryptedBytes = 70 * 1024 * 1024
     private var stagingFile: URL { file.deletingPathExtension().appendingPathExtension("snapshot.sealed") }
     public var hasStagedSnapshot: Bool { manager.fileExists(atPath: stagingFile.path) }
     private let key: SymmetricKey
@@ -89,7 +90,7 @@ public final class EncryptedClipboardOutbox {
         if manager.fileExists(atPath: file.path) {
             do {
                 let size = (try manager.attributesOfItem(atPath: file.path)[.size] as? NSNumber)?.intValue ?? 0
-                guard size < 70 * 1024 * 1024 else { throw ClipboardHelperError.storage("队列文件超过安全读取上限") }
+                guard size <= Self.maximumEncryptedBytes else { throw ClipboardHelperError.storage("队列文件超过安全读取上限") }
                 let box = try AES.GCM.SealedBox(combined: Data(contentsOf: file))
                 let bytes = try AES.GCM.open(box, using: key, authenticating: Data(identity.utf8))
                 state = try helperDecoder().decode(ClipboardOutboxState.self, from: bytes)
@@ -121,9 +122,8 @@ public final class EncryptedClipboardOutbox {
     public static func exportStagedSnapshot(from file: URL, identity: String, keyData: Data, to destination: URL) throws {
         // A damaged primary queue must not block recovery of the independently sealed raw snapshot.
         guard keyData.count == 32 else { throw ClipboardHelperError.storage("加密密钥长度不正确") }
-        let target = destination.standardizedFileURL.resolvingSymlinksInPath()
         let queueFile = file.deletingLastPathComponent().appendingPathComponent(identity + ".sealed")
-        guard target != file.standardizedFileURL.resolvingSymlinksInPath(), target != queueFile.standardizedFileURL.resolvingSymlinksInPath() else { throw ClipboardHelperError.storage("原文导出不能覆盖原始快照或本机队列") }
+        try validateExportDestination(destination, protectedFiles: [file, queueFile])
         let snapshot = try readStagedSnapshot(from: file, identity: identity, key: SymmetricKey(data: keyData), manager: .default)
         try helperEncoder().encode(snapshot).write(to: destination, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
@@ -134,6 +134,7 @@ public final class EncryptedClipboardOutbox {
         try discardStagedSnapshot()
     }
     public func exportStagedSnapshot(to url: URL) throws {
+        try Self.validateExportDestination(url, protectedFiles: [file, stagingFile])
         guard let snapshot = try stagedSnapshot() else { throw ClipboardHelperError.rejected("没有待恢复快照") }
         try helperEncoder().encode(snapshot).write(to: url, options: .atomic)
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
@@ -141,6 +142,7 @@ public final class EncryptedClipboardOutbox {
     public func enqueue(_ record: HelperCapture, connection: HelperConnection, preferences: HelperPreferences, eventId: String = UUID().uuidString.lowercased(), committedStaging: Bool = false) throws {
         guard connection.storageIdentity == state.identity else { throw ClipboardHelperError.storage("队列工作区不匹配") }
         let capture = try QueuedClipboardCapture(record: record, deviceId: connection.deviceId, eventId: eventId)
+        guard !state.records.contains(where: { $0.eventId == capture.eventId }) else { throw ClipboardHelperError.storage("同一事件已在队列中，未覆盖或重复写入原文") }
         guard capture.byteCount <= preferences.maxRecordBytes else { throw ClipboardHelperError.rejected("这条内容超过本机单条容量，原队列未改动。请调整上限或明确选择其他类型。") }
         guard state.records.count < preferences.maxRecords, state.records.reduce(0, { $0 + $1.byteCount }) + capture.byteCount <= preferences.maxBytes else { throw ClipboardHelperError.capacity }
         var next = state; next.records.append(capture)
@@ -188,13 +190,34 @@ public final class EncryptedClipboardOutbox {
         var next = state; next.records.removeAll { $0.eventId == eventId }; next.batch = nil; next.lastError = nil; next.retryAfter = nil; try commit(next)
     }
     public func exportEncrypted(to url: URL) throws {
+        try Self.validateExportDestination(url, protectedFiles: [file, stagingFile])
         if !manager.fileExists(atPath: file.path) { try commit(state) }
         try Data(contentsOf: file).write(to: url, options: .atomic)
     }
-    public func exportJSON(to url: URL) throws { try helperEncoder().encode(state).write(to: url, options: .atomic); try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
+    public func exportJSON(to url: URL) throws { try Self.validateExportDestination(url, protectedFiles: [file, stagingFile]); try helperEncoder().encode(state).write(to: url, options: .atomic); try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
+    public static func validateExportDestination(_ url: URL, protectedFiles: [URL] = [], storageDirectories: [URL] = []) throws {
+        let destination = url.standardizedFileURL.resolvingSymlinksInPath()
+        let base = destination.deletingPathExtension().lastPathComponent.lowercased()
+        let identity = base.hasSuffix(".snapshot") ? String(base.dropLast(".snapshot".count)) : base
+        let storedName = destination.pathExtension.lowercased() == "sealed" && identity.count == 64 && identity.allSatisfy({ $0.isHexDigit && $0.isASCII })
+        // Old workspaces share this directory. Protect their namespace as well as active paths;
+        // ordinary backup filenames remain valid, and file IDs cover case-insensitive aliases.
+        let directories = storageDirectories + protectedFiles.map { $0.deletingLastPathComponent() }
+        guard !protectedFiles.contains(where: { sameFile($0, destination) }),
+              !storedName || !directories.contains(where: { sameFile($0, destination.deletingLastPathComponent()) })
+        else { throw ClipboardHelperError.storage("导出不能覆盖本机队列或原始快照") }
+    }
+    private static func sameFile(_ first: URL, _ second: URL) -> Bool {
+        if first.standardizedFileURL.resolvingSymlinksInPath() == second.standardizedFileURL.resolvingSymlinksInPath() { return true }
+        guard let firstID = try? first.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier as? NSObject,
+              let secondID = try? second.resourceValues(forKeys: [.fileResourceIdentifierKey]).fileResourceIdentifier as? NSObject else { return false }
+        return firstID.isEqual(secondID)
+    }
     public func importEncrypted(from url: URL, maxRecords: Int, maxBytes: Int) throws {
         let sourceSize = (try manager.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.intValue ?? 0
-        guard sourceSize <= maxBytes * 2 + 65536 else { throw ClipboardHelperError.capacity }
+        // A retry batch duplicates Base64 records in the snapshot; quota applies to decoded
+        // captures below, while this bound only limits encrypted file allocation.
+        guard sourceSize <= Self.maximumEncryptedBytes else { throw ClipboardHelperError.capacity }
         let box = try AES.GCM.SealedBox(combined: Data(contentsOf: url))
         let restored = try helperDecoder().decode(ClipboardOutboxState.self, from: AES.GCM.open(box, using: key, authenticating: Data(state.identity.utf8)))
         guard restored.identity == state.identity, restored.version == 1 else { throw ClipboardHelperError.storage("备份属于另一个设备或工作区") }
@@ -211,6 +234,7 @@ public final class EncryptedClipboardOutbox {
     }
     private func commit(_ next: ClipboardOutboxState) throws {
         let encrypted = try AES.GCM.seal(helperEncoder().encode(next), using: key, authenticating: Data(next.identity.utf8)).combined!
+        guard encrypted.count <= Self.maximumEncryptedBytes else { throw ClipboardHelperError.capacity }
         try writeDurably(encrypted, to: file)
         state = next
     }

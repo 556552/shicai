@@ -20,13 +20,13 @@
 
 ## 持久化与异常处理
 
-- 本机凭据和加密密钥存储在 Keychain，待上传队列使用 AES-GCM 加密原子持久化。工作区、服务器和设备共同决定队列身份。配置、凭据和队列的错误会明确显示，旧文件保留，不创建一个空队列掩盖恢复失败。
+- 本机凭据和加密密钥存储在 Keychain，待上传队列使用 AES-GCM 加密原子持久化。工作区、服务器和设备共同决定队列身份。配置、凭据和队列的错误会明确显示，旧文件保留，不创建一个空队列掩盖恢复失败。导出禁止覆盖队列和原始快照，包括符号链接目标；加密备份可恢复包含未完成批次的完整队列，同事件编号不会再次入队或覆盖已有原文。
 - 事件编号和原文摘要固定，上传批次编号在重试时沿用。服务端事务同时写入历史、事件账本和完整回执；助手确认工作区、设备、批次、条数、每条编号和摘要全部对应后才移除本机内容。响应丢失、断网、服务重启不会以新的事件重复上传。
 - 网页清理后的采集事件仍有账本标记。服务器拒绝过期未知事件，避免账本到期后旧队列重新产生记录。工作区恢复会轮换身份并撤销原设备，旧队列不能自动写入新工作区。
 - 助手只追加记录，不覆盖网页的草稿、选择、目标库和设置。网页按最近同步基线合并单纯新增；双方修改或删除同一内容时保留冲突供用户处理。网络缓存不可用时显示恢复/导出入口，不能宣称草稿已经安全落盘。未编辑原生记录直接使用记录正文，不额外生成一份草稿；阅读转换超过单条或整库容量时保留原文，清理历史后重新打开窗口可重试。
 - 队列满、单条过大、网页历史满额、服务只读、设备撤销或时间异常均保留现有队列并显示原因。临时网络错误有退避重试；需要用户处理的错误停止自动重试，提供重试、导出和明确删除操作。
 
-本机容量与服务端容量分别生效。服务器沿用现有 `CLIPBOARD_MAX_RECORDS`、`CLIPBOARD_RETENTION_DAYS`、`CLIPBOARD_MAX_BYTES`、`CLIPBOARD_MAX_RECORD_BYTES`，默认网页历史为 100 条、30 天、12 MiB，总容量不会因安装助手自动扩大。采集请求另外支持 `CLIPBOARD_COLLECTOR_BATCH_RECORDS`、`CLIPBOARD_COLLECTOR_BATCH_BYTES`、`CLIPBOARD_COLLECTOR_QUEUE_DAYS`、`CLIPBOARD_COLLECTOR_RECEIPT_DAYS`、`CLIPBOARD_COLLECTOR_MAX_DEVICES`、`CLIPBOARD_COLLECTOR_MAX_LEDGER` 和令牌有效期配置。队列自动上传期限默认 30 天，回执保留默认 90 天且必须长于队列期限。
+本机容量与服务端容量分别生效。服务器沿用现有 `CLIPBOARD_MAX_RECORDS`、`CLIPBOARD_RETENTION_DAYS`、`CLIPBOARD_MAX_BYTES`、`CLIPBOARD_MAX_RECORD_BYTES`，默认网页历史为 100 条、30 天、12 MiB，总容量不会因安装助手自动扩大。采集请求另外支持 `CLIPBOARD_COLLECTOR_BATCH_RECORDS`、`CLIPBOARD_COLLECTOR_BATCH_BYTES`、`CLIPBOARD_COLLECTOR_QUEUE_DAYS`、`CLIPBOARD_COLLECTOR_RECEIPT_DAYS`、`CLIPBOARD_COLLECTOR_MAX_DEVICES`、`CLIPBOARD_COLLECTOR_MAX_LEDGER` 和令牌有效期配置。服务器接收未知新事件的期限默认 30 天，回执保留默认 90 天且必须长于该期限。助手不会在本机提前挡住过期事件的重试；服务器对已知批次或事件仍可返回原回执或已消费状态，且不因后来调小配额而重新占用历史容量。未知过期事件仍拒绝并保留本机队列。
 
 ## 隐私与系统边界
 
