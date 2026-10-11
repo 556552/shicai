@@ -48,6 +48,16 @@ bash scripts/build-clipboard-helper.sh --arch arm64
 bash scripts/build-clipboard-helper.sh
 ```
 
+可为网页提供仅带公共服务地址的安装包：
+
+```bash
+bash scripts/build-clipboard-helper.sh --server-url 'https://YOUR-SERVICE-HOST/prefix'
+```
+
+`--server-url` 使用 Core 相同的地址校验规则，生产仅允许 HTTPS，开发可用 loopback HTTP；服务路径前缀保留，不能包含用户名、密码、查询或片段。配置写入 Info.plist 后再签名，不把配对码、网站登录密码或设备凭据放进 ZIP。首次未连接时预填该地址；已有工作区连接不会因升级改写，预填地址可手动调整，仍需用户主动配对和开启采集。配置 CLI 只校验地址，不启动菜单助手或读取剪贴板。
+
+脚本同时输出 `release-metadata.json`，包含协议版本、实际 ZIP 文件名/长度/SHA-256、版本、架构、最低 macOS、归一服务地址和发行状态，供网页部署读取。未指定 `--server-url` 时 `serverURL` 为 null，网页不能将它显示为已配置地址的下载。只有 Developer ID 签名、公证 Accepted、staple 和 Gatekeeper 验证全部完成才标记 `notarized`；其余标记 `development`，不代表已经完成公开发行。元数据不包含证书标识或密钥。现有 `update-manifest.template.json` 保持兼容。
+
 脚本输出 `build/clipboard-helper/ShicaiClipboardHelper.app` 和版本化 ZIP；不会运行 Node、完整 Apple 客户端构建或全部平台矩阵。`apple-client/project.yml` 也提供 `ShicaiClipboardHelper` 独立 Xcode target，只依赖此 Core 包。Core 测试使用命名测试剪贴板，不读取真实 general 剪贴板，不激活已安装监控。测试额外写出 `/tmp/shicai-helper-wire.json`（可通过 CLIPBOARD_HELPER_FIXTURE_PATH 配置）供实际 Swift 编码与服务端协议交叉校验。
 
 本地默认包采用 ad-hoc 签名，只作为开发测试产物。公开发行需真实 Developer ID、Hardened Runtime 和 Apple 公证成功：

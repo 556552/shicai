@@ -9,6 +9,18 @@ final class DeliveryBoundaryTests: XCTestCase {
             XCTAssertThrowsError(try normalizedHelperServer(raw), raw)
         }
     }
+    func testBundledServerDefaultIsValidatedOnlyWhenNoExistingAddress() throws {
+        XCTAssertEqual(try helperInitialServer(existing: nil, bundledDefault: " https://EXAMPLE.invalid/studio/ "), "https://example.invalid/studio")
+        XCTAssertEqual(try helperInitialServer(existing: "", bundledDefault: "http://[::1]:3000/prefix/"), "http://[::1]:3000/prefix")
+        for existing in ["https://existing.invalid/prefix", "https://manually-entered.invalid"] {
+            XCTAssertEqual(try helperInitialServer(existing: existing, bundledDefault: "http://unsafe.invalid"), existing)
+        }
+        for invalid in ["http://unsafe.invalid", "https://user:secret@example.invalid", "https://example.invalid?token=secret"] {
+            XCTAssertThrowsError(try helperInitialServer(existing: nil, bundledDefault: invalid))
+        }
+        XCTAssertEqual(try helperInitialServer(existing: nil, bundledDefault: nil), "")
+        XCTAssertEqual(try helperInitialServer(existing: "", bundledDefault: " "), "")
+    }
     func testOnlyNumericallyNewerVersionsAreUpdates() {
         XCTAssertFalse(HelperUpdateService.isNewerVersion("0.0.9", than: "0.1.0"))
         XCTAssertFalse(HelperUpdateService.isNewerVersion("0.1.0", than: "0.1.0"))

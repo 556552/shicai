@@ -34,10 +34,12 @@ RELEASE_ID="${TIMESTAMP}-${SHORT_SHA}"
 STAGING_DIR="${REMOTE_ROOT}/deploy-${RELEASE_ID}"
 ROLLBACK_DIR="${REMOTE_ROOT}/app.prev-${RELEASE_ID}"
 APP_REPOSITORY="${COMPOSE_PROJECT}_app"
-# 同一提交只对应同一个只读镜像标签，时间戳仅用于部署记录和回滚目录。
+# 源码与可选助手发布输入共同确定只读镜像，时间戳仅用于部署记录和回滚目录。
 APP_IMAGE="${APP_REPOSITORY}:sha-${GIT_SHA}"
 SWITCHED=0
 LOCAL_CONTEXT_DIR=""
+LOCAL_HELPER_DIR=""
+CLIPBOARD_HELPER_ARTIFACT_SHA=""
 REMOTE_COMPOSE='compose() { if docker compose version >/dev/null 2>&1; then docker compose "$@"; elif command -v docker-compose >/dev/null 2>&1; then docker-compose "$@"; else echo "缺少 Docker Compose" >&2; return 1; fi; };'
 
 LOCAL_OVERRIDE_BUILD_ARG_KEYS=(
@@ -229,6 +231,7 @@ release_remote_ops_lock() {
 }
 
 cleanup_local() {
+  if [[ -n "${LOCAL_HELPER_DIR}" && -d "${LOCAL_HELPER_DIR}" ]]; then rm -rf "${LOCAL_HELPER_DIR}"; fi
   release_remote_ops_lock
   if [[ -n "${LOCAL_CONTEXT_DIR}" && -d "${LOCAL_CONTEXT_DIR}" && "${KEEP_LOCAL_BUILD_CONTEXT:-0}" != "1" ]]; then
     rm -rf "${LOCAL_CONTEXT_DIR}"
@@ -442,10 +445,35 @@ add_local_override_arg() {
   fi
 }
 
+# 助手包是可选的独立发布输入；先校验后暂存，不改签名，也不把开发包默认为公开发行包。
+prepare_helper_release() {
+  local source="${CLIPBOARD_HELPER_PACKAGE_DIR:-${PROJECT_DIR}/build/clipboard-helper-published}"
+  if [[ ! -f "${source}/release-metadata.json" ]]; then
+    if [[ -n "${CLIPBOARD_HELPER_PACKAGE_DIR:-}" ]]; then echo "指定助手发布目录缺少 release-metadata.json" >&2; return 1; fi
+    return 0
+  fi
+  LOCAL_HELPER_DIR="$(mktemp -d "${TMPDIR:-/tmp}/shicai-helper-release.XXXXXX")"
+  # 仅取运行时使用的公开地址，不输出远端 .env 或任何凭据；本机覆盖值也必须通过校验。
+  local runtime_address_encoded runtime_address=""
+  runtime_address_encoded="$(remote "APP_DIR='${APP_DIR}' bash -s" <<'HELPER_REMOTE'
+set -euo pipefail
+if [ -f "${APP_DIR}/.env" ]; then set -a; . "${APP_DIR}/.env"; set +a; fi
+printf '%s' "${CLIPBOARD_HELPER_SERVER_URL:-${PUBLIC_ORIGIN:-}}" | base64 | tr -d '\n'
+HELPER_REMOTE
+)"
+  if [[ -n "${runtime_address_encoded}" ]]; then runtime_address="$(decode_base64_value "${runtime_address_encoded}")"; fi
+  CLIPBOARD_HELPER_ARTIFACT_SHA="$(node "${PROJECT_DIR}/scripts/stage-clipboard-helper-release.mjs" "${source}" "${LOCAL_HELPER_DIR}" "${CLIPBOARD_HELPER_SERVER_URL:-${PUBLIC_ORIGIN:-}}" "${runtime_address}")"
+  [[ "${CLIPBOARD_HELPER_ARTIFACT_SHA}" =~ ^[a-f0-9]{64}$ ]] || { echo "助手发布摘要不正确" >&2; return 1; }
+  # 同一源码可发布到不同网站，签名包及配置也必须参与不可变镜像身份。
+  # Docker 标签最多 128 字符；完整摘要仍由镜像标签校验，避免缩写碰撞被复用。
+  APP_IMAGE="${APP_IMAGE}-helper-${CLIPBOARD_HELPER_ARTIFACT_SHA:0:32}"
+}
+
 build_local_image() {
   echo "本机构建发布镜像：${APP_IMAGE}（${LOCAL_IMAGE_PLATFORM}）"
   LOCAL_CONTEXT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/random-token-studio-build.XXXXXX")"
   git -C "${PROJECT_DIR}" archive --format=tar "${GIT_SHA}" | tar -xf - -C "${LOCAL_CONTEXT_DIR}"
+  if [[ -n "${LOCAL_HELPER_DIR}" ]]; then cp "${LOCAL_HELPER_DIR}"/* "${LOCAL_CONTEXT_DIR}/clipboard-helper-release/"; fi
 
   LOCAL_DOCKER_BUILD_ARGS=(--platform "${LOCAL_IMAGE_PLATFORM}")
 
@@ -459,23 +487,27 @@ build_local_image() {
     add_local_override_arg "${key}"
   done
   add_build_arg APP_RELEASE_SHA "${GIT_SHA}"
+  add_build_arg CLIPBOARD_HELPER_ARTIFACT_SHA "${CLIPBOARD_HELPER_ARTIFACT_SHA}"
 
   docker build "${LOCAL_DOCKER_BUILD_ARGS[@]}" -t "${APP_IMAGE}" "${LOCAL_CONTEXT_DIR}"
-  local revision
+  local revision helper_digest
   revision="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "${APP_IMAGE}")"
-  if [[ "${revision}" != "${GIT_SHA}" ]]; then
-    echo "本地镜像 release SHA 不匹配：${revision}" >&2
+  helper_digest="$(docker image inspect --format '{{with index .Config.Labels "org.opencontainers.image.clipboard-helper-sha"}}{{.}}{{end}}' "${APP_IMAGE}")"
+  if [[ "${revision}" != "${GIT_SHA}" || "${helper_digest}" != "${CLIPBOARD_HELPER_ARTIFACT_SHA}" ]]; then
+    echo "本地镜像源码或助手发布摘要不匹配：${revision}" >&2
     exit 1
   fi
   docker image inspect "${APP_IMAGE}" --format '本地镜像：{{.Id}} {{.Os}}/{{.Architecture}}'
 
   echo "上传本机构建镜像到服务器"
-  if remote "docker image inspect '${APP_IMAGE}' >/dev/null 2>&1 && revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}'"; then
-    echo "复用服务器已有 SHA 镜像：${APP_IMAGE}"
+  local existing_image
+  existing_image="$(remote "if docker image inspect '${APP_IMAGE}' >/dev/null 2>&1; then revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); helper=\$(docker image inspect --format '{{with index .Config.Labels \"org.opencontainers.image.clipboard-helper-sha\"}}{{.}}{{end}}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}' && test \"\${helper}\" = '${CLIPBOARD_HELPER_ARTIFACT_SHA}' || { echo '同名镜像源码或助手身份不一致，拒绝覆盖' >&2; exit 1; }; echo verified; fi")"
+  if [[ "${existing_image}" == "verified" ]]; then
+    echo "复用服务器已有源码与助手匹配的镜像：${APP_IMAGE}"
     return
   fi
-  local image_archive="${LOCAL_CONTEXT_DIR}/app-image-${SHORT_SHA}.tar.gz"
-  local remote_archive="${REMOTE_ROOT}/deploy-cache/app-image-${SHORT_SHA}.tar.gz"
+  local image_archive="${LOCAL_CONTEXT_DIR}/app-image-${APP_IMAGE##*:}.tar.gz"
+  local remote_archive="${REMOTE_ROOT}/deploy-cache/app-image-${APP_IMAGE##*:}.tar.gz"
   local ssh_upload=(
     -e
     "${SSH_BASE[*]}"
@@ -495,7 +527,7 @@ build_local_image() {
     echo "镜像上传中断，10 秒后第 $((attempt + 1)) 次续传"
     sleep 10
   done
-  remote "set -e; gzip -dc '${remote_archive}' | docker load >/tmp/random-token-studio-load-${SHORT_SHA}.log; rm -f '${remote_archive}'; cat /tmp/random-token-studio-load-${SHORT_SHA}.log; revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}'"
+  remote "set -e; gzip -dc '${remote_archive}' | docker load >/tmp/random-token-studio-load-${SHORT_SHA}.log; rm -f '${remote_archive}'; cat /tmp/random-token-studio-load-${SHORT_SHA}.log; revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}'; helper=\$(docker image inspect --format '{{with index .Config.Labels \"org.opencontainers.image.clipboard-helper-sha\"}}{{.}}{{end}}' '${APP_IMAGE}'); test \"\${helper}\" = '${CLIPBOARD_HELPER_ARTIFACT_SHA}'"
 }
 
 build_remote_image() {
@@ -504,8 +536,10 @@ build_remote_image() {
   if [[ -n "${BUILD_MEMORY}" ]]; then
     build_memory_flag="--memory '${BUILD_MEMORY}'"
   fi
-  remote "set -e; ${REMOTE_COMPOSE} cd '${STAGING_DIR}'; set -a; . ./.release.env; set +a; export NPM_REGISTRY='${NPM_REGISTRY}'; export NODE_BUILD_MAX_OLD_SPACE_SIZE='${NODE_BUILD_MAX_OLD_SPACE_SIZE}'; export DOCKER_BUILDKIT='${DOCKER_BUILDKIT}'; if docker image inspect '${APP_IMAGE}' >/dev/null 2>&1; then revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}' || { echo '同名 SHA 镜像身份不一致，拒绝覆盖' >&2; exit 1; }; echo '复用不可变 SHA 镜像：${APP_IMAGE}'; else compose -p '${COMPOSE_PROJECT}' build ${build_memory_flag} app; fi"
+  remote "set -e; ${REMOTE_COMPOSE} cd '${STAGING_DIR}'; set -a; . ./.release.env; set +a; export NPM_REGISTRY='${NPM_REGISTRY}'; export NODE_BUILD_MAX_OLD_SPACE_SIZE='${NODE_BUILD_MAX_OLD_SPACE_SIZE}'; export DOCKER_BUILDKIT='${DOCKER_BUILDKIT}'; export CLIPBOARD_HELPER_ARTIFACT_SHA='${CLIPBOARD_HELPER_ARTIFACT_SHA}'; if docker image inspect '${APP_IMAGE}' >/dev/null 2>&1; then revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); helper=\$(docker image inspect --format '{{with index .Config.Labels \"org.opencontainers.image.clipboard-helper-sha\"}}{{.}}{{end}}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}' && test \"\${helper}\" = '${CLIPBOARD_HELPER_ARTIFACT_SHA}' || { echo '同名 SHA 镜像源码或助手身份不一致，拒绝覆盖' >&2; exit 1; }; echo '复用不可变 SHA 镜像：${APP_IMAGE}'; else compose -p '${COMPOSE_PROJECT}' build ${build_memory_flag} app; fi; revision=\$(docker image inspect --format '{{ index .Config.Labels \"org.opencontainers.image.revision\" }}' '${APP_IMAGE}'); helper=\$(docker image inspect --format '{{with index .Config.Labels \"org.opencontainers.image.clipboard-helper-sha\"}}{{.}}{{end}}' '${APP_IMAGE}'); test \"\${revision}\" = '${GIT_SHA}' && test \"\${helper}\" = '${CLIPBOARD_HELPER_ARTIFACT_SHA}'"
 }
+
+prepare_helper_release
 
 echo "创建 staging：${STAGING_DIR}"
 remote "set -e; rm -rf '${STAGING_DIR}'; mkdir -p '${STAGING_DIR}'"
@@ -514,7 +548,11 @@ echo "上传提交快照：${GIT_SHA}"
 COPYFILE_DISABLE=1 git -C "${PROJECT_DIR}" archive --format=tar "${GIT_SHA}" \
   | gzip -c \
   | remote "tar -xzf - -C '${STAGING_DIR}'"
-remote "set -e; printf '%s\n' 'APP_IMAGE=${APP_IMAGE}' 'APP_RELEASE_SHA=${GIT_SHA}' 'APP_RELEASE_ID=${RELEASE_ID}' 'APP_RELEASE_CHANNEL=${RELEASE_CHANNEL}' > '${STAGING_DIR}/.release.env'"
+remote "set -e; printf '%s\n' 'APP_IMAGE=${APP_IMAGE}' 'APP_RELEASE_SHA=${GIT_SHA}' 'APP_RELEASE_ID=${RELEASE_ID}' 'APP_RELEASE_CHANNEL=${RELEASE_CHANNEL}' 'CLIPBOARD_HELPER_ARTIFACT_SHA=${CLIPBOARD_HELPER_ARTIFACT_SHA}' > '${STAGING_DIR}/.release.env'"
+
+if [[ -n "${LOCAL_HELPER_DIR}" ]]; then
+  tar -czf - -C "${LOCAL_HELPER_DIR}" . | remote "tar -xzf - -C '${STAGING_DIR}/clipboard-helper-release'"
+fi
 
 echo "准备 staging 配置"
 remote "set -e; ${REMOTE_COMPOSE} if [ -f '${APP_DIR}/.env' ]; then cp '${APP_DIR}/.env' '${STAGING_DIR}/.env'; elif [ ! -f '${STAGING_DIR}/.env' ]; then echo '缺少 .env：首次部署请先在服务器 ${APP_DIR}/.env 放置生产配置' >&2; exit 1; fi; cd '${STAGING_DIR}'; set -a; . ./.release.env; set +a; compose -p '${COMPOSE_PROJECT}' config >/dev/null"

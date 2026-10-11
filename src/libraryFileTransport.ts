@@ -6,6 +6,27 @@ function fileErrorFields(body: unknown) {
   return { message: typeof fields.error === 'string' ? fields.error : '文件请求失败', code: fields.code, details: fields.details }
 }
 
+async function resourceErrorFields(response: Response) {
+  const reader = response.body?.getReader()
+  if (!reader) return fileErrorFields(null)
+  const chunks: Uint8Array[] = []
+  let total = 0
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      // 错误页同样可能无限输出；不为解析错误信息消耗安装包/文件下载的容量。
+      if (total > 64 * 1024) return fileErrorFields(null)
+      chunks.push(value)
+    }
+    const bytes = new Uint8Array(total)
+    let offset = 0
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
+    try { return fileErrorFields(JSON.parse(new TextDecoder().decode(bytes))) } catch { return fileErrorFields(null) }
+  } finally { await reader.cancel().catch(() => undefined); reader.releaseLock() }
+}
+
 /** 原件直接发送 Blob；不走文本导入、图片压缩或 Base64，上传取消也不留下可见半文件。 */
 export async function uploadLibraryFile(file: File, options: {
   groupId: number
@@ -63,16 +84,26 @@ export async function uploadLibraryFile(file: File, options: {
 
 /** 限定到当前服务的文件路由，避免把访问凭据发送到文件内容提供的外部地址。 */
 export async function fetchLibraryFileResource(path: string, signal?: AbortSignal) {
+  return fetchAuthenticatedResource(path, signal, '/api/library-files/')
+}
+
+/** 同服务资源共用现有身份租约和 Cookie；禁止重定向把凭据交给另一服务。 */
+export async function fetchBackendResource(path: string, signal?: AbortSignal) {
+  return fetchAuthenticatedResource(path, signal, '/api/')
+}
+
+async function fetchAuthenticatedResource(path: string, signal: AbortSignal | undefined, prefix: string) {
   const { apiBase, assertActive, headers, rejectAccess } = await libraryFileRequestContext(signal)
   const base = new URL(apiBase || window.location.origin)
   const url = new URL(path, base)
-  if (url.origin !== base.origin || !url.pathname.startsWith('/api/library-files/')) {
-    throw new Error('文件资源地址不属于当前数据服务')
+  const resourcePrefix = base.pathname.replace(/\/$/, '') + prefix
+  if (url.origin !== base.origin || !url.pathname.startsWith(resourcePrefix)) {
+    throw new Error('资源地址不属于当前数据服务')
   }
-  const response = await fetch(url, { headers, credentials: 'include', signal })
+  const response = await fetch(url, { headers, credentials: 'include', signal, redirect: 'error' })
   assertActive()
   if (!response.ok) {
-    const fields = fileErrorFields(await response.json())
+    const fields = await resourceErrorFields(response)
     assertActive()
     if (response.status === 401) rejectAccess()
     throw new BackendResponseError(fields.message, { status: response.status, code: fields.code, details: fields.details })

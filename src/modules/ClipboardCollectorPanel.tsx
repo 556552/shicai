@@ -2,7 +2,8 @@ import { RefreshCw, Download, Link2, Unplug } from 'lucide-react'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { backendResourceUrl } from '../backend'
 import { useClipboardCollectorBackend } from './backendHooks'
-import type { ClipboardCollectorDevice, ClipboardCollectorPairing } from './clipboardCollectorTypes'
+import type { ClipboardCollectorDevice, ClipboardCollectorPairing, ClipboardHelperReleaseStatus } from './clipboardCollectorTypes'
+import { loadClipboardHelperRelease, normalizedClipboardHelperServer, verifiedClipboardHelperDownload } from './clipboardHelperDownload'
 import { NativeButton, NativeTextField } from '../ui/native'
 import { downloadClipboardBlob } from './sourceArtifactDownload'
 import '../styles/apple-clipboard-helper.css'
@@ -16,12 +17,21 @@ export function ClipboardCollectorPanel() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState<string | null>(null)
+  const [releaseStatus, setReleaseStatus] = useState<ClipboardHelperReleaseStatus | null>(null)
+  const [downloading, setDownloading] = useState(false)
   const active = useRef(true)
   const operation = useRef(false)
+  const resourceRequest = useRef<AbortController | null>(null)
   async function load() {
-    const result = await backend.list()
-    if (!Array.isArray(result.devices)) throw new Error('设备列表响应不完整，请重试')
-    if (active.current) setDevices(result.devices)
+    const controller = new AbortController()
+    resourceRequest.current = controller
+    const [deviceResult, releaseResult] = await Promise.allSettled([backend.list(), loadClipboardHelperRelease(controller.signal)])
+    if (resourceRequest.current === controller) resourceRequest.current = null
+    if (!active.current) return
+    setReleaseStatus(releaseResult.status === 'fulfilled' ? releaseResult.value : { available: false, reason: releaseResult.reason instanceof Error ? releaseResult.reason.message : '暂时无法读取助手发布信息，请刷新后重试' })
+    if (deviceResult.status === 'rejected') throw deviceResult.reason
+    if (!Array.isArray(deviceResult.value.devices)) throw new Error('设备列表响应不完整，请重试')
+    setDevices(deviceResult.value.devices)
   }
   async function run(action: () => Promise<void>) {
     if (operation.current) return
@@ -30,12 +40,36 @@ export function ClipboardCollectorPanel() {
     finally { operation.current = false; if (active.current) setBusy(false) }
   }
   const start = useEffectEvent(() => { void run(load) })
-  useEffect(() => { active.current = true; start(); return () => { active.current = false } }, [])
+  useEffect(() => {
+    active.current = true
+    let cancelled = false
+    // StrictMode 的挂载检查先完成，再发起可取消请求，避免复挂载沿用首次已取消的操作。
+    queueMicrotask(() => { if (!cancelled) start() })
+    return () => { cancelled = true; active.current = false; resourceRequest.current?.abort() }
+  }, [])
   const configuredServer = new URL(backendResourceUrl('/') || '/', window.location.href).href.replace(/\/$/, '')
+  const release = releaseStatus?.available ? releaseStatus.release : undefined
+  const serverMatches = Boolean(release && normalizedClipboardHelperServer(release.serverURL) === normalizedClipboardHelperServer(configuredServer))
   const packageValue = pairing ? JSON.stringify({ protocolVersion: 1, serverURL: configuredServer, pairingId: pairing.pairing.id, pairingCode: pairing.pairingCode, expiresAt: pairing.pairing.expiresAt }, null, 2) : ''
   return <section className="clipboard-collector-panel" aria-label="Mac 采集助手管理">
     <p className="clipboard-help">可选安装 Mac 采集助手，持续收录 Word、微信等软件的复制内容。未安装时，网页读取、主动粘贴和前台自动检查照常使用。</p>
     <p className="clipboard-help">助手开启采集后会将符合类型与来源筛选的内容上传到当前工作区待保存历史；请在本机排除敏感应用或暂停采集。</p>
+    <div className="clipboard-pairing-package">
+      <NativeButton className="native-action-button" busy={downloading} disabled={busy || !serverMatches} onClick={() => void run(async () => {
+        if (!release) return
+        const controller = new AbortController()
+        resourceRequest.current = controller; setDownloading(true)
+        try {
+          const blob = await verifiedClipboardHelperDownload(release, configuredServer, controller.signal)
+          if (active.current) downloadClipboardBlob(blob, release.fileName)
+        } finally {
+          if (resourceRequest.current === controller) resourceRequest.current = null
+          if (active.current) setDownloading(false)
+        }
+      })}><Download size={15} /><span>下载已配置 Mac 助手</span></NativeButton>
+      {release ? <p className="clipboard-help">版本 {release.version} · macOS {release.minimumMacOS} 及以上 · Apple Silicon / Intel。{serverMatches ? '已预填当前服务器地址。安装后仍需配对并手动开启采集。' : '安装包预填的服务器与当前工作区不一致，请联系管理员重新发布。'}</p> : <p className="clipboard-help">{releaseStatus?.reason || '正在检查助手安装包…'}</p>}
+      {release?.distribution === 'development' ? <p className="clipboard-warning">此包为开发测试版，尚未完成 Apple 公证。</p> : null}
+    </div>
     <label className="clipboard-helper-field"><span>助手设备名称</span><NativeTextField value={label} maxLength={160} aria-label="助手设备名称" disabled={busy} onChange={(event) => setLabel(event.target.value)} /></label>
     <div className="clipboard-button-row"><NativeButton className="native-action-button" disabled={busy || !label.trim()} onClick={() => void run(async () => {
       const result = await backend.createPairing(label.trim())

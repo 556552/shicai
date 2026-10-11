@@ -437,6 +437,10 @@ export async function fetchLibraryFileResource(path: string, signal?: AbortSigna
   return (await import('./libraryFileTransport')).fetchLibraryFileResource(path, signal)
 }
 
+export async function fetchBackendResource(path: string, signal?: AbortSignal) {
+  return (await import('./libraryFileTransport')).fetchBackendResource(path, signal)
+}
+
 export async function downloadLibraryFileResource(path: string, fileName: string) {
   return (await import('./libraryFileTransport')).downloadLibraryFileResource(path, fileName)
 }

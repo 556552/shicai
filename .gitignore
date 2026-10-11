@@ -40,3 +40,6 @@ src-tauri/resources/node_modules/
 /.claude/launch.json
 /src/modules/learningMethodCatalog.tsv
 /.claude/*.tgz
+
+/clipboard-helper-release/*
+!/clipboard-helper-release/.gitkeep

@@ -15,6 +15,7 @@ import { validateCommandPayload } from '../shared/commandSchemas.mjs'
 import { createAccessCommands } from './domain/access.mjs'
 import { createClipboardCommands } from './domain/clipboard.mjs'
 import { createClipboardCollectorCommands } from './domain/clipboardcollector.mjs'
+import { createClipboardHelperReleaseService } from './runtime/clipboard-helper-release.mjs'
 import { createImportsCommands } from './domain/imports.mjs'
 import { createMaterialsCommands } from './domain/materials.mjs'
 import { createQuotesCommands } from './domain/quotes.mjs'
@@ -139,6 +140,7 @@ import { closeSearchModels } from './search/model-providers.mjs'
 const EXCLUSIVE_COMMANDS = new Set(['initialize_database', 'restore_backup', 'restore_managed_backup'])
 let zipRestoreInFlight = false
 const clipboardCollectorRateLimiter = createClipboardCollectorRateLimiter()
+const clipboardHelperRelease = createClipboardHelperReleaseService()
 
 function shouldInvalidateMemoryDataCache(name, result) {
   if (name === 'save_app_settings') return result?.memorySettingsChanged === true
@@ -328,6 +330,8 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 403, { error: '访问 IP 不允许' })
       return
     }
+
+    if (await clipboardHelperRelease.serve(req, res, url, requireScopedAccess)) return
 
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/api/library-files/')) {
       if (!libraryTicketAllowsRequest(url) && !await libraryReadSessionAllows(url, withConfiguredConn) && !requireScopedAccess(req, res, 'get_library_file')) return

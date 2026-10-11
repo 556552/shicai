@@ -196,6 +196,21 @@ env | grep -E '^(VITE_|NODE_IMAGE=|NPM_REGISTRY=|NODE_BUILD_MAX_OLD_SPACE_SIZE=)
 
 镜像上传受维护机上行带宽影响，数分钟无输出并不代表失败。只要部署进程仍在运行且没有错误，就继续等待；不要并发启动第二次部署。
 
+### 可选 Mac 助手下载
+
+需要网页提供“下载已配置助手”时，先在 Mac 构建并公证对应网站的通用包：
+
+```bash
+bash scripts/build-clipboard-helper.sh --server-url '<完整 HTTPS 服务地址>' \
+  --output build/clipboard-helper-published \
+  --sign 'Developer ID Application: <组织> (<TEAMID>)' \
+  --notary-profile '<本机钥匙串公证配置>'
+```
+
+部署脚本默认读取 `build/clipboard-helper-published`；也可设置 `CLIPBOARD_HELPER_PACKAGE_DIR` 指向已验证发布目录。包只预填公开地址，不包含配对码或网站密码；下载后的配对和开启采集仍由用户操作。运行时 `CLIPBOARD_HELPER_SERVER_URL` 默认沿用 `PUBLIC_ORIGIN`，可配置完整路径前缀。默认不公开发布未公证包；开发验收需显式设置 `CLIPBOARD_HELPER_ALLOW_DEVELOPMENT=1`，网页会标注开发状态。
+
+维护机需要 Python 3，暂存脚本只读包内 Info.plist 并限制读取大小，核对实际预填地址、版本和最低系统版本。安装包与其白名单清单经流式摘要校验后进入镜像的独立目录，安装包/配置摘要参与镜像标签，防止同一提交在不同网站复用错误配置的助手。发布前同时核对维护机要求的地址与远端实际运行配置，镜像构建、复用和加载均验证源码及助手摘要。正常代码回滚同时回滚助手下载版本；不改生产数据卷。无安装包时网页照常发布，助手区域显示尚未发布；显式指定错误包则停止。发布后还应在已登录网页核对下载包地址、版本及安装后的默认服务地址。
+
 ## 7. 发布后必须验证
 
 先确认公网 HTTPS、HTTP 跳转和健康接口：

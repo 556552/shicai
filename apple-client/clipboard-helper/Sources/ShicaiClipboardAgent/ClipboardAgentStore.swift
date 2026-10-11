@@ -48,7 +48,9 @@ final class ClipboardAgentStore: ObservableObject {
                 connection = config.connection; preferences = config.preferences; deviceName = config.deviceName
             } catch { self.error = "连接配置无法读取，原配置及加密队列保留。请导出旧队列或重新配对：\(error.localizedDescription)" }
         }
-        preferences.clamp(); serverInput = connection?.server ?? ""; excludedAppsInput = preferences.excludedBundleIds.joined(separator: "\n")
+        preferences.clamp(); excludedAppsInput = preferences.excludedBundleIds.joined(separator: "\n")
+        do { serverInput = try helperInitialServer(existing: connection?.server ?? serverInput, bundledDefault: Bundle.main.infoDictionary?["ShicaiClipboardServerURL"] as? String) }
+        catch { self.error = "安装包默认服务地址无效，请手动填写网页地址：\(error.localizedDescription)" }
         if let connection {
             do {
                 credential = try HelperKeychain.read("credentials:" + connection.storageIdentity).map { try helperDecoder().decode(HelperCredential.self, from: $0) }

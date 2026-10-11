@@ -170,6 +170,13 @@ public func helperParseDate(_ value: String) -> Date? {
     let formatter = ISO8601DateFormatter(); formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     return formatter.date(from: value) ?? ISO8601DateFormatter().date(from: value)
 }
+/** Release defaults never replace an existing connection or a manually entered address. */
+public func helperInitialServer(existing: String?, bundledDefault: String?) throws -> String {
+    if let existing, !existing.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return existing }
+    guard let bundledDefault, !bundledDefault.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "" }
+    return try normalizedHelperServer(bundledDefault).absoluteString
+}
+
 public func normalizedHelperServer(_ value: String) throws -> URL {
     guard var components = URLComponents(string: value.trimmingCharacters(in: .whitespacesAndNewlines)),
           let host = components.host, components.user == nil, components.password == nil,

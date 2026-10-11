@@ -121,6 +121,35 @@ async function pasteText(dialog: Locator, text: string) {
   }, text)
 }
 
+async function helperReleaseFixture(context: BrowserContext, mode: 'valid' | 'damaged' | 'missing' | 'mismatch' = 'valid') {
+  const bytes = Buffer.from('PK\u0003\u0004configured-mac-helper-fixture')
+  let downloads = 0
+  let authenticated = false
+  await context.route('**/api/clipboard-helper/release', async (route) => {
+    const serverURL = mode === 'mismatch' ? 'https://another.example.test' : new URL(route.request().url()).origin
+    await route.fulfill({ json: mode === 'missing' ? { available: false, reason: '管理员尚未发布 Mac 助手安装包' } : { available: true, release: {
+      protocolVersion: 1, version: '0.1.0', fileName: 'ShicaiClipboardHelper-configured.zip', byteLength: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
+      serverURL, minimumMacOS: '13.0', architectures: ['arm64', 'x86_64'], distribution: 'development',
+    } } })
+  })
+  await context.route('**/api/clipboard-helper/download', async (route) => {
+    downloads += 1
+    authenticated = route.request().headers()['x-access-token'] === 'fixture-helper-download-token'
+    await route.fulfill({ contentType: 'application/zip', headers: { 'content-length': String(bytes.length) }, body: mode === 'damaged' ? Buffer.alloc(bytes.length) : bytes })
+  })
+  return { bytes, downloads: () => downloads, authenticated: () => authenticated }
+}
+
+async function openCollectorPanel(page: import('@playwright/test').Page) {
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible()
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+  await dialog.getByText('Mac 采集助手（可选）', { exact: true }).click()
+  return dialog.getByRole('region', { name: 'Mac 采集助手管理', exact: true })
+}
+
 test('多选分块编辑、锁定素材库和跨会话恢复', async ({ page, context }, testInfo) => {
   const fixture = await clipboardFixture(context)
   await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
@@ -708,4 +737,53 @@ test('目标素材库全部已有相同内容，重新打开仍默认最近确�
   await dialog.getByRole('button', { name: '稍后处理', exact: true }).click()
   await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
   await expect(dialog.getByRole('combobox', { name: '保存到素材库', exact: true })).toHaveValue('2')
+})
+
+test('网页下载已配置助手并保留配对入口，文件完整校验且携带现有访问身份', async ({ page, context }) => {
+  await clipboardFixture(context)
+  const fixture = await helperReleaseFixture(context)
+  await context.addInitScript(() => { window.__RTS_ACCESS_TOKEN__ = 'fixture-helper-download-token' })
+  const panel = await openCollectorPanel(page)
+  await expect(panel.getByRole('button', { name: '下载已配置 Mac 助手', exact: true })).toBeEnabled()
+  await expect(panel.getByText(/已预填当前服务器地址/)).toBeVisible()
+  await expect(panel.getByText(/尚未完成 Apple 公证/)).toBeVisible()
+  const pending = page.waitForEvent('download')
+  await panel.getByRole('button', { name: '下载已配置 Mac 助手', exact: true }).click()
+  const downloaded = await pending
+  expect(downloaded.suggestedFilename()).toBe('ShicaiClipboardHelper-configured.zip')
+  expect(await readFile((await downloaded.path())!)).toEqual(fixture.bytes)
+  expect(fixture.authenticated()).toBe(true)
+  expect(fixture.downloads()).toBe(1)
+  await panel.getByRole('button', { name: '生成助手配对码', exact: true }).click()
+  await expect(panel.getByText('ABCD-1234-5678', { exact: true })).toBeVisible()
+  await expect(panel.getByRole('button', { name: '下载配对文件', exact: true })).toBeEnabled()
+})
+
+test('助手包校验失败时不保存文件，已生成的配对信息仍可使用', async ({ page, context }) => {
+  await clipboardFixture(context)
+  await helperReleaseFixture(context, 'damaged')
+  const panel = await openCollectorPanel(page)
+  await expect(panel.getByRole('button', { name: '生成助手配对码', exact: true })).toBeEnabled()
+  await panel.getByRole('button', { name: '生成助手配对码', exact: true }).click()
+  await expect(panel.getByText('ABCD-1234-5678', { exact: true })).toBeVisible()
+  const files: string[] = []
+  page.on('download', (download) => files.push(download.suggestedFilename()))
+  await panel.getByRole('button', { name: '下载已配置 Mac 助手', exact: true }).click()
+  await expect(panel.getByRole('alert')).toContainText('完整性校验失败')
+  expect(files).toEqual([])
+  await expect(panel.getByText('ABCD-1234-5678', { exact: true })).toBeVisible()
+  await expect(panel.getByRole('button', { name: '下载配对文件', exact: true })).toBeEnabled()
+  await expect(panel.getByRole('button', { name: '下载已配置 Mac 助手', exact: true })).toBeEnabled()
+})
+
+for (const mode of ['missing', 'mismatch'] as const) test(`助手${mode === 'missing' ? '尚未发布' : '服务器不匹配'}时禁止下载安装包但保留配对功能`, async ({ page, context }) => {
+  await clipboardFixture(context)
+  const fixture = await helperReleaseFixture(context, mode)
+  const panel = await openCollectorPanel(page)
+  await expect(panel.getByRole('button', { name: '生成助手配对码', exact: true })).toBeEnabled()
+  await expect(panel.getByRole('button', { name: '下载已配置 Mac 助手', exact: true })).toBeDisabled()
+  await expect(panel.getByText(mode === 'missing' ? /管理员尚未发布/ : /服务器与当前工作区不一致/)).toBeVisible()
+  await panel.getByRole('button', { name: '生成助手配对码', exact: true }).click()
+  await expect(panel.getByText('ABCD-1234-5678', { exact: true })).toBeVisible()
+  expect(fixture.downloads()).toBe(0)
 })

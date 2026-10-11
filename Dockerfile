@@ -112,6 +112,8 @@ RUN if [ "$LIBRARY_FILE_INSTALL_OFFICE" = "true" ]; then \
 
 ARG NPM_REGISTRY=
 ARG APP_RELEASE_SHA=development
+ARG CLIPBOARD_HELPER_ARTIFACT_SHA=
+LABEL org.opencontainers.image.clipboard-helper-sha=${CLIPBOARD_HELPER_ARTIFACT_SHA}
 LABEL org.opencontainers.image.revision=${APP_RELEASE_SHA}
 LABEL org.opencontainers.image.source="random-token-studio"
 
@@ -132,6 +134,8 @@ RUN if [ -d node_modules/onnxruntime-node/bin/napi-v3 ]; then \
 COPY --chown=node:node --from=build /app/dist ./dist
 COPY --chown=node:node --from=build /app/server ./server
 COPY --chown=node:node --from=build /app/shared ./shared
+# Native downloads are separate from dist and its first-screen/performance budgets.
+COPY --chown=node:node --from=build /app/clipboard-helper-release ./clipboard-helper-release
 
 RUN mkdir -p /app/server-data && chown node:node /app/server-data
 
