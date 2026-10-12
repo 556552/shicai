@@ -3,6 +3,8 @@ import { validateSourceArtifact } from './materialImportCommandSchemas.mjs'
 
 export const CLIPBOARD_STATE_MAX_BYTES = 24 * 1024 * 1024
 export const CLIPBOARD_WRITE_PROTOCOL_VERSION = 2
+export const CLIPBOARD_WARNING_LIMITS = Object.freeze({ count: 30, length: 120 })
+export const CLIPBOARD_IMAGE_NAME_LIMIT = 240
 const RECORD_LIMIT = 1000
 const TEXT_LIMIT = 8 * 1024 * 1024
 export const CLIPBOARD_PREFERENCE_LIMITS = Object.freeze({
@@ -22,7 +24,7 @@ function imageUpload(value, label) {
   const dataBase64 = requiredString(source.dataBase64, `${label}内容`, 14 * 1024 * 1024)
   if (!/^[A-Za-z0-9+/]*={0,2}$/.test(dataBase64) || dataBase64.length % 4 !== 0) throw new Error(`${label}内容不正确`)
   return {
-    fileName: requiredString(source.fileName, `${label}名称`, 240), mimeType, dataBase64,
+    fileName: requiredString(source.fileName, `${label}名称`, CLIPBOARD_IMAGE_NAME_LIMIT), mimeType, dataBase64,
     thumbnailMimeType: optionalString(source.thumbnailMimeType, `${label}缩略图类型`, 120),
     thumbnailDataBase64: optionalText(source.thumbnailDataBase64, `${label}缩略图`, 2 * 1024 * 1024),
   }
@@ -57,7 +59,7 @@ export function validateClipboardState(payload) {
         eventId: requiredString(item.captureMeta.eventId, '采集事件编号', 80),
         captureHash: requiredString(item.captureMeta.captureHash, '采集摘要', 64),
       } }),
-      warnings: stringArray(item.warnings ?? [], '格式提示', 30).map((warning) => warning.slice(0, 2000)),
+      warnings: stringArray(item.warnings ?? [], '格式提示', CLIPBOARD_WARNING_LIMITS.count).map((warning) => warning.slice(0, 2000)),
     }
   })
   const drafts = {}

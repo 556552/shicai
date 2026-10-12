@@ -113,4 +113,59 @@ describe('剪贴板草稿边界', () => {
     expect(restored.records[0].id).not.toBe('first')
     expect(restored.drafts[restored.session.selectedIds[0]].text).toBe('**原文**')
   })
+
+  it('同一原始内容再次读取只补齐缺失图片，保留编辑、字段、选择和记录身份', () => {
+    const firstImage = { fileName: 'first.png', mimeType: 'image/png', dataBase64: 'Zmlyc3Q=' }
+    const recoveredImage = { fileName: 'recovered.png', mimeType: 'image/png', dataBase64: 'b3RoZXI=' }
+    const state = addClipboardCapture(emptyClipboardState(), { ...capture('first'), images: [firstImage], warnings: ['图片「recovered.png」读取失败，未导入', '保留的来源提示'] })
+    state.drafts.first = { title: '编辑标题', text: '编辑正文', tags: ['自选标签'], customFields: { note: '保留字段' }, saveStatus: 'failed', error: '保留错误' }
+    state.session.selectedIds = ['first']; state.session.targetGroupId = 2
+    const originalRecord = state.records[0]
+    const incoming = { ...capture('another-id'), contentHash: 'first', title: '新标题不覆盖', text: '新正文不覆盖', originalText: '新原文不覆盖', images: [firstImage, recoveredImage, { ...recoveredImage, fileName: 'same-bytes.png' }] }
+    const next = addClipboardCapture(state, incoming)
+    expect(next.records).toHaveLength(1)
+    expect(next.records[0]).toEqual({ ...originalRecord, images: [firstImage, recoveredImage], warnings: ['保留的来源提示'] })
+    expect(next.drafts).toBe(state.drafts)
+    expect(next.session).toBe(state.session)
+    expect(next.preferences).toBe(state.preferences)
+    expect(state.records[0].images).toEqual([firstImage])
+    expect(addClipboardCapture(next, incoming)).toBe(next)
+    expect(() => validateClipboardState(next)).not.toThrow()
+  })
+
+  it('已处理或正在保存的同摘要记录不自动补齐媒体', () => {
+    const incoming = { ...capture('first'), images: [{ fileName: 'image.png', mimeType: 'image/png', dataBase64: 'aW1hZ2U=' }] }
+    for (const status of ['saved', 'duplicate', 'ignored'] as const) {
+      const state = addClipboardCapture(emptyClipboardState(), capture('first'))
+      state.records[0].status = status
+      expect(addClipboardCapture(state, incoming)).toBe(state)
+    }
+    for (const saveStatus of ['saving', 'queued'] as const) {
+      const state = addClipboardCapture(emptyClipboardState(), capture('first'))
+      state.drafts.first.saveStatus = saveStatus
+      expect(addClipboardCapture(state, incoming)).toBe(state)
+    }
+  })
+
+  it('重复捕获补图也检查单条容量，超限时保留完整旧状态', () => {
+    const state = addClipboardCapture(emptyClipboardState(), capture('first'))
+    const incoming = { ...capture('first'), images: [{ fileName: 'image.png', mimeType: 'image/png', dataBase64: 'aW1hZ2U=' }] }
+    const complete = addClipboardCapture(state, incoming)
+    const bytes = new TextEncoder().encode(JSON.stringify(complete.records[0])).byteLength
+    const baseline = JSON.stringify(state)
+    expect(() => addClipboardCapture(state, incoming, bytes - 1)).toThrow(/当前内容未收录/)
+    expect(JSON.stringify(state)).toBe(baseline)
+    expect(addClipboardCapture(state, incoming, bytes).records[0].images).toHaveLength(1)
+  })
+
+  it('重复捕获补图也检查缓存总容量，拒绝时不产生部分更新', () => {
+    const text = 'o'.repeat(7 * 1024 * 1024)
+    const state = addClipboardCapture(emptyClipboardState(), { ...capture('first'), originalText: text, text }, CLIPBOARD_STATE_MAX_BYTES)
+    const incoming = { ...capture('first'), images: [{ fileName: 'large.png', mimeType: 'image/png', dataBase64: 'A'.repeat(4 * 1024 * 1024) }] }
+    const baselineImages = state.records[0].images
+    expect(() => addClipboardCapture(state, incoming, CLIPBOARD_STATE_MAX_BYTES)).toThrow(/浏览器缓存容量/)
+    expect(state.records[0].images).toBe(baselineImages)
+    expect(state.drafts.first.text).toBe(text)
+  })
+
 })

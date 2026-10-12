@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { inlineClipboardMarkdownImages } from './clipboardMarkdownImages'
-import { htmlToMarkdown, MAX_RICH_HTML_BYTES, richClipboardResult, truncateUtf8ToBytes } from './richClipboard'
+import { htmlToMarkdown, MAX_RICH_HTML_BYTES, richClipboardResult, richClipboardResultAsync, truncateUtf8ToBytes } from './richClipboard'
 
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('rich clipboard conversion', () => {
@@ -86,7 +87,7 @@ describe('rich clipboard conversion', () => {
   it('strips ChatGPT code gutter line numbers and keeps the language fence', () => {
     const result = htmlToMarkdown(`
       <pre><code class="language-js">const value = 1</code></pre>
-      <table>
+      <table class="highlight">
         <tr><td>1</td><td>const a = 1</td></tr>
         <tr><td>2</td><td>const b = 2</td></tr>
       </table>
@@ -122,6 +123,20 @@ describe('rich clipboard conversion', () => {
     })
   })
 
+  it('keeps complete plaintext when oversized HTML could only produce a truncated conversion', async () => {
+    const html = '<h1>标题</h1>' + '<p><strong>x</strong></p>'.repeat(3500) + '<p>必须保留的尾部</p>'
+    const plain = '标题\n' + 'x'.repeat(3500) + '\n必须保留的尾部'
+    const source = { getData: (mime: string) => mime === 'text/html' ? html : plain }
+    for (const result of [richClipboardResult(source, 64 * 1024), await richClipboardResultAsync(source, 64 * 1024)]) {
+      expect(result.text).toContain('x'.repeat(3500))
+      expect(result.text).toContain('必须保留的尾部')
+      expect(result).toMatchObject({ usedHtml: false, htmlTooLarge: true })
+      expect(result.text).not.toContain('已截取前半部分')
+    }
+    const withoutPlain = richClipboardResult({ getData: (mime) => mime === 'text/html' ? html : '' }, 64 * 1024)
+    expect(withoutPlain).toMatchObject({ usedHtml: true, htmlTooLarge: true })
+    expect(withoutPlain.text).toContain('已截取前半部分')
+  })
   it('rejects oversized plaintext before synchronous normalize', () => {
     const result = richClipboardResult({
       getData: (type) => type === 'text/plain' ? 'x'.repeat(MAX_RICH_HTML_BYTES + 1) : '',
@@ -229,5 +244,63 @@ describe('rich clipboard conversion', () => {
       () => Promise.resolve(response),
     )).resolves.toEqual({ text: '![remote](https://example.com/image.png)', inlined: 0 })
     expect(cancel).toHaveBeenCalledOnce()
+  })
+})
+
+
+// 使用 Turndown 既有 DOM 依赖模拟浏览器解析；不安装新运行时或接触系统剪贴板。
+const parserPackage = '@mixmark-io/domino'
+const parserModule: unknown = await import(parserPackage)
+const { createDocument } = parserModule as { createDocument: (source: string) => Document }
+describe('browser clipboard HTML fidelity', () => {
+  beforeEach(() => vi.stubGlobal('DOMParser', class { parseFromString(value: string) { return createDocument(value) } }))
+
+  it('preserves adjacent DIV paragraph and PRE BR line boundaries', () => {
+    expect(htmlToMarkdown('<div>第一段</div><div>第二段</div>').text).toBe('第一段\n\n第二段')
+    expect(htmlToMarkdown('<pre><code>first<br>second</code></pre>').text).toBe('```\nfirst\nsecond\n```')
+  })
+  it('keeps numbered data tables and recognizes explicitly marked code gutters', () => {
+    const table = htmlToMarkdown('<table><tr><td>1</td><td>苹果</td></tr><tr><td>2</td><td>香蕉</td></tr></table>').text
+    expect(table).toContain('| 1 | 苹果 |')
+    expect(table).toContain('| 2 | 香蕉 |')
+    expect(table).not.toContain('```')
+    const code = htmlToMarkdown('<table class="highlight"><tr><td><span class="line-number">1</span></td><td><code>const a = 1</code></td></tr><tr><td><span class="line-number">2</span></td><td><code>const b = 2</code></td></tr></table>').text
+    expect(code).toContain('```\nconst a = 1\nconst b = 2\n```')
+  })
+  it('preserves code carried by line-number attributes instead of deleting the whole line', () => {
+    const text = htmlToMarkdown('<pre><code><span data-line-number="1">const x = 1;</span>\n<span data-line-number="2">const y = 2;</span></code></pre>').text
+    expect(text).toContain('const x = 1;\nconst y = 2;')
+  })
+  it('keeps cell line breaks, inline formatting, links and mathematical annotations', () => {
+    const text = htmlToMarkdown('<table><tr><th>项目</th></tr><tr><td>A<br>B <strong>重点</strong> <a href="https://example.test/source">来源</a> <span class="katex" data-tex="x^2"></span></td></tr></table>')
+    expect(text.text).toContain('A<br>B **重点** [来源](https://example.test/source) $x^2$')
+    expect(text.mathCount).toBe(1)
+  })
+  it('limits valid clipboard fragments without recovering math outside the selected range', () => {
+    const html = '<h1>未选中</h1><span class="katex" data-tex="outside"></span><!--StartFragment--><p>实际选中</p><!--EndFragment--><p>未选中尾部</p>'
+    expect(htmlToMarkdown(html).text).toBe('实际选中')
+    expect(htmlToMarkdown('<!--EndFragment--><p>完整保留</p><!--StartFragment-->').text).toBe('完整保留')
+    expect(htmlToMarkdown('<p data-note="<!--StartFragment-->">完整保留</p><p data-note="<!--EndFragment-->">尾部</p>').text).toBe('完整保留\n\n尾部')
+  })
+  it('coalesces equivalent bold nodes without producing visible Markdown stars', () => {
+    expect(htmlToMarkdown('<p><strong>A</strong><strong>B</strong></p>').text).toBe('**AB**')
+    expect(htmlToMarkdown('<p><strong><strong>重点</strong></strong></p>').text).toBe('**重点**')
+    expect(htmlToMarkdown('<p><strong>A</strong> 正文 <strong>B</strong> <code>a ** b</code></p>').text).toBe('**A** 正文 **B** `a ** b`')
+  })
+  it('preserves quotes and ordering in recovered mathematical sources', () => {
+    expect(htmlToMarkdown('<mjx-container data-tex="\\text{&quot;x&quot;}"></mjx-container>').text).toContain('\\text{"x"}')
+    const scripts = htmlToMarkdown('<script type="math/tex">x</script><script type="math/tex; mode=display">y</script>').text
+    expect(scripts.indexOf('$x$')).toBeLessThan(scripts.indexOf('$$\ny\n$$'))
+  })
+  it('keeps literal code characters even when copied spans carry mathematical metadata', () => {
+    expect(htmlToMarkdown('<pre><code><span class="katex" data-tex="x^2">x²</span> **literal**</code></pre>').text).toBe('```\nx² **literal**\n```')
+  })
+  it('drops non-body script content while keeping plaintext fallback and script TeX', async () => {
+    const source = { getData: (mime: string) => mime === 'text/plain' ? '必须保留的文字' : '<script>ignored()</script><style>.x{color:red}</style><iframe>伪正文</iframe>' }
+    expect(richClipboardResult(source).text).toBe('必须保留的文字')
+    expect((await richClipboardResultAsync(source)).text).toBe('必须保留的文字')
+    const result = htmlToMarkdown('<script type="math/tex; mode=display">\\frac{1}{2}</script>')
+    expect(result.text).toContain('$$\n\\frac{1}{2}\n$$')
+    expect(result.mathCount).toBe(1)
   })
 })

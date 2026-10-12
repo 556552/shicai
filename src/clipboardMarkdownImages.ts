@@ -1,4 +1,5 @@
 import { protectMarkdownCode } from './clipboardTextNormalize'
+import { withClipboardReadBudget } from './modules/clipboardReadRequest'
 
 const REMOTE_IMAGE_PATTERN = /!\[([^\]]*)\]\((https?:\/\/[^)\s]+|blob:[^)\s]+)\)/g
 const MAX_CLIPBOARD_INLINE_IMAGE_BYTES = 2 * 1024 * 1024
@@ -13,7 +14,9 @@ export type ClipboardImageFetch = (input: string, init?: RequestInit) => Promise
 export async function inlineClipboardMarkdownImages(
   markdown: string,
   fetchImpl: ClipboardImageFetch = fetch,
+  options: { signal?: AbortSignal } = {},
 ) {
+  options.signal?.throwIfAborted()
   const protectedCode = protectMarkdownCode(String(markdown ?? ''))
   const source = protectedCode.text
   let text = source
@@ -23,6 +26,7 @@ export async function inlineClipboardMarkdownImages(
   const deadline = Date.now() + INLINE_TOTAL_TIMEOUT_MS
   const fetched = new Map<string, Awaited<ReturnType<typeof fetchClipboardImageAsDataUrl>>>()
   for (const match of source.matchAll(REMOTE_IMAGE_PATTERN)) {
+    options.signal?.throwIfAborted()
     if (inlined >= MAX_CLIPBOARD_INLINE_IMAGES || totalBytes >= MAX_CLIPBOARD_INLINE_TOTAL_BYTES) break
     const url = match[2] ?? ''
     let persisted = fetched.get(url) ?? null
@@ -36,7 +40,9 @@ export async function inlineClipboardMarkdownImages(
         fetchImpl,
         Math.min(INLINE_FETCH_TIMEOUT_MS, remainingMs),
         Math.min(MAX_CLIPBOARD_INLINE_IMAGE_BYTES, MAX_CLIPBOARD_INLINE_TOTAL_BYTES - totalBytes),
+        options.signal,
       )
+      options.signal?.throwIfAborted()
       fetched.set(url, persisted)
     }
     if (!persisted) continue
@@ -53,65 +59,59 @@ async function fetchClipboardImageAsDataUrl(
   fetchImpl: ClipboardImageFetch,
   timeoutMs: number,
   maxBytes: number,
+  signal?: AbortSignal,
 ) {
   if (!url || url.startsWith('data:')) return null
-  const controller = typeof AbortController === 'undefined' ? null : new AbortController()
-  let timer = 0
   try {
-    const response = await Promise.race([
-      fetchImpl(url, {
-        signal: controller?.signal,
-        mode: 'cors',
-        credentials: 'omit',
-      }),
-      new Promise<null>((resolve) => {
-        timer = globalThis.setTimeout(() => {
-          controller?.abort()
-          resolve(null)
-        }, Math.max(1, timeoutMs))
-      }),
-    ])
-    if (!response) return null
-    if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined)
-      return null
-    }
-    const blob = await readBoundedImageBlob(response, maxBytes)
-    if (!blob) return null
-    const dataUrl = await blobToDataUrl(blob)
-    return dataUrl ? { dataUrl, bytes: blob.size } : null
+    // 响应头、流读取与 FileReader 共用一次预算；关闭采集时也停止底层下载和转换。
+    return await withClipboardReadBudget(async (requestSignal) => {
+      const response = await fetchImpl(url, { signal: requestSignal, mode: 'cors', credentials: 'omit' })
+      if (requestSignal.aborted || !response.ok) {
+        void response.body?.cancel().catch(() => undefined)
+        requestSignal.throwIfAborted()
+        return null
+      }
+      const blob = await readBoundedImageBlob(response, maxBytes, requestSignal)
+      if (!blob) return null
+      const dataUrl = await blobToDataUrl(blob, requestSignal)
+      return dataUrl ? { dataUrl, bytes: blob.size } : null
+    }, { signal, readTimeoutMs: timeoutMs })
   } catch {
+    signal?.throwIfAborted()
     return null
-  } finally {
-    if (timer) globalThis.clearTimeout(timer)
   }
 }
 
-async function readBoundedImageBlob(response: Response, maxBytes: number) {
+async function readBoundedImageBlob(response: Response, maxBytes: number, signal: AbortSignal) {
+  signal.throwIfAborted()
   const contentType = response.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() ?? ''
   if (!contentType.startsWith('image/') || maxBytes <= 0) {
-    await response.body?.cancel().catch(() => undefined)
+    void response.body?.cancel().catch(() => undefined)
     return null
   }
   const contentLength = Number(response.headers.get('content-length'))
   if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-    await response.body?.cancel().catch(() => undefined)
+    void response.body?.cancel().catch(() => undefined)
     return null
   }
   if (!response.body) {
     const blob = await response.blob()
-    return blob.size <= maxBytes && blob.type.startsWith('image/') ? blob : null
+    signal.throwIfAborted()
+    return blob.size > 0 && blob.size <= maxBytes && blob.type.startsWith('image/') ? blob : null
   }
 
   const reader = response.body.getReader()
+  const cancel = () => { void reader.cancel().catch(() => undefined) }
+  signal.addEventListener('abort', cancel, { once: true })
   const chunks: ArrayBuffer[] = []
   let bytes = 0
   try {
     while (true) {
       const result = await reader.read()
+      signal.throwIfAborted()
       if (result.done) break
       if (bytes + result.value.byteLength > maxBytes) {
-        await reader.cancel().catch(() => undefined)
+        cancel()
         return null
       }
       const chunk = new Uint8Array(result.value.byteLength)
@@ -120,16 +120,26 @@ async function readBoundedImageBlob(response: Response, maxBytes: number) {
       bytes += result.value.byteLength
     }
   } finally {
+    signal.removeEventListener('abort', cancel)
     reader.releaseLock()
   }
-  return new Blob(chunks, { type: contentType })
+  return bytes ? new Blob(chunks, { type: contentType }) : null
 }
 
-function blobToDataUrl(blob: Blob) {
+function blobToDataUrl(blob: Blob, signal: AbortSignal) {
   return new Promise<string | null>((resolve) => {
     const reader = new FileReader()
-    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
-    reader.onerror = () => resolve(null)
-    reader.readAsDataURL(blob)
+    const done = (value: string | null) => {
+      signal.removeEventListener('abort', cancel)
+      reader.onload = null; reader.onerror = null; reader.onabort = null
+      resolve(value)
+    }
+    const cancel = () => { try { reader.abort() } catch { /* 已结束或受限实现仍应释放等待。 */ } done(null) }
+    reader.onload = () => done(typeof reader.result === 'string' ? reader.result : null)
+    reader.onerror = () => done(null)
+    reader.onabort = () => done(null)
+    signal.addEventListener('abort', cancel, { once: true })
+    if (signal.aborted) cancel()
+    else { try { reader.readAsDataURL(blob) } catch { done(null) } }
   })
 }

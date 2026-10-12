@@ -1209,8 +1209,8 @@ export function useActionCounterBackend() {
 
 export function useClipboardBackend() {
   return useMemo(() => ({
-    load: <SummaryOnly extends boolean = false>(summaryOnly?: SummaryOnly) =>
-      checkedClipboardResponse(callBackend<SummaryOnly extends true ? { revision: number; scope: string; pendingCount: number; captureEnabled: boolean } : ClipboardStateResponse>('load_clipboard_state', { summaryOnly: summaryOnly ?? false }), summaryOnly ?? false),
+    load: <SummaryOnly extends boolean = false>(summaryOnly?: SummaryOnly, options?: BackendRequestOptions) =>
+      checkedClipboardResponse(callBackend<SummaryOnly extends true ? { revision: number; scope: string; pendingCount: number; captureEnabled: boolean } : ClipboardStateResponse>('load_clipboard_state', { summaryOnly: summaryOnly ?? false }, options), summaryOnly ?? false),
     save: (expectedRevision: number, expectedScope: string, state: ClipboardState) =>
       checkedClipboardResponse(callBackend<ClipboardStateResponse>('save_clipboard_state', { clientProtocolVersion: 2, expectedRevision, expectedScope, state })),
   }), [])

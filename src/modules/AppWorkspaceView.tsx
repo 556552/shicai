@@ -35,6 +35,7 @@ import {
 import type { WorkspaceModule } from './workspaceRegistry'
 import type { ClipboardWorkspaceFeatureProps } from './ClipboardWorkspaceFeature'
 import { primeClipboardRead, type ClipboardReader } from './clipboardReadRequest'
+import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
 
 const ClipboardWorkspaceFeature = lazy(() => import('./ClipboardWorkspaceFeature').then((module) => ({ default: module.ClipboardWorkspaceFeature })))
 
@@ -130,12 +131,21 @@ export function AppWorkspaceView({
   const [clipboardOpen, setClipboardOpen] = useState(false)
   const [clipboardPendingCount, setClipboardPendingCount] = useState(0)
   const openClipboard = useRef<((reader?: ClipboardReader) => void) | null>(null)
-  const pendingClipboardRead = useRef<ReturnType<typeof primeClipboardRead> | null>(null)
+  const pendingClipboardRead = useRef<(ReturnType<typeof primeClipboardRead> & { scope: string }) | null>(null)
   useEffect(() => {
     if (!clipboard.enabled) return
     // 让首屏先完成；后台只读取待处理数，打开窗口后才取正文与图片。
     const timer = window.setTimeout(() => setClipboardReady(true), 1200)
-    return () => { window.clearTimeout(timer); pendingClipboardRead.current?.cancel(); pendingClipboardRead.current = null }
+    const onScope = () => {
+      // 懒加载领域尚未注册身份监听时，壳层也必须废弃上一工作区的读取快照。
+      pendingClipboardRead.current?.cancel(); pendingClipboardRead.current = null
+      setClipboardOpen(false); setClipboardPendingCount(0)
+    }
+    window.addEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, onScope)
+    return () => {
+      window.clearTimeout(timer); pendingClipboardRead.current?.cancel(); pendingClipboardRead.current = null
+      window.removeEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, onScope)
+    }
   }, [clipboard.enabled])
 
   return (
@@ -151,13 +161,18 @@ export function AppWorkspaceView({
         else {
           // 点击时同步调用原生读取；轻量租约覆盖懒加载等待，不把富文本模块带入首屏。
           pendingClipboardRead.current?.cancel()
-          pendingClipboardRead.current = navigator.clipboard ? primeClipboardRead(navigator.clipboard) : null
+          const scope = offlineQueueScope()
+          pendingClipboardRead.current = navigator.clipboard ? { ...primeClipboardRead(navigator.clipboard), scope } : null
           setClipboardReady(true); setClipboardOpen(true)
         }
       } } : undefined} />
       {clipboardReady && clipboard.enabled ? <Suspense fallback={null}><ClipboardWorkspaceFeature groups={clipboard.groups} onSaved={clipboard.onSaved} open={clipboardOpen} onOpenChange={(open) => { if (!open) { pendingClipboardRead.current?.cancel(); pendingClipboardRead.current = null } setClipboardOpen(open) }} onPendingCountChange={setClipboardPendingCount} onReady={(action) => {
         openClipboard.current = action
-        if (action && pendingClipboardRead.current) { const reader = pendingClipboardRead.current; pendingClipboardRead.current = null; action(reader.reader) }
+        if (action && pendingClipboardRead.current) {
+          const reader = pendingClipboardRead.current; pendingClipboardRead.current = null
+          if (reader.scope === offlineQueueScope()) action(reader.reader)
+          else { reader.cancel(); setClipboardOpen(false) }
+        }
       }} /></Suspense> : null}
 
       {loading ? <AppInitialLoading {...loading} /> : null}

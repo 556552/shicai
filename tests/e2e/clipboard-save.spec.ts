@@ -308,6 +308,166 @@ test('自动复制事件合并最新检查且停用后拒绝在途结果', async
   await expect(dialog.getByRole('checkbox', { name: '选择 停用后的迟到内容' })).toHaveCount(0)
 })
 
+test('无复制事件支持时回到网页自动识别，仅已授权时读取并合并恢复事件', async ({ page, context }) => {
+  const fixture = await clipboardFixture(context)
+  await context.addInitScript(() => {
+    const clipboard = { reads: 0, text: '手动读取的初始正文', permission: 'prompt', visible: true,
+      readText() { this.reads += 1; return Promise.resolve(this.text) } }
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard })
+    Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: () => Promise.resolve({ state: clipboard.permission }) } })
+    Object.defineProperty(document, 'hasFocus', { configurable: true, value: () => clipboard.visible })
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => clipboard.visible ? 'visible' : 'hidden' })
+  })
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible()
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+  await dialog.getByText('剪贴板设置', { exact: true }).click()
+  const enabled = dialog.getByRole('checkbox', { name: '自动检查新复制内容', exact: true })
+  await enabled.check()
+  await expect.poll(() => fixture.state().preferences.captureEnabled).toBe(true)
+  await page.evaluate(() => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')) })
+  await page.waitForTimeout(250)
+  expect(await page.evaluate(() => (navigator.clipboard as Clipboard & { reads: number }).reads)).toBe(1)
+  await page.evaluate(() => {
+    const clipboard = navigator.clipboard as Clipboard & { permission: string; text: string }
+    clipboard.permission = 'granted'; clipboard.text = '回到网页后自动识别的内容'
+    window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('pageshow'))
+  })
+  await expect.poll(() => fixture.state().records.some((record) => record.text === '回到网页后自动识别的内容')).toBe(true)
+  expect(await page.evaluate(() => (navigator.clipboard as Clipboard & { reads: number }).reads)).toBe(2)
+  await page.evaluate(() => {
+    const clipboard = navigator.clipboard as Clipboard & { visible: boolean; text: string }
+    clipboard.visible = false; clipboard.text = '恢复显示后识别的内容'
+    window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange'))
+  })
+  await page.waitForTimeout(250)
+  expect(await page.evaluate(() => (navigator.clipboard as Clipboard & { reads: number }).reads)).toBe(2)
+  await page.evaluate(() => {
+    (navigator.clipboard as Clipboard & { visible: boolean }).visible = true
+    window.dispatchEvent(new Event('pageshow')); document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus'))
+  })
+  await expect.poll(() => fixture.state().records.some((record) => record.text === '恢复显示后识别的内容')).toBe(true)
+  expect(await page.evaluate(() => (navigator.clipboard as Clipboard & { reads: number }).reads)).toBe(3)
+  await page.evaluate(() => {
+    (navigator.clipboard as Clipboard & { permission: string }).permission = 'denied'
+    window.dispatchEvent(new Event('focus'))
+  })
+  await page.waitForTimeout(250)
+  expect(await page.evaluate(() => (navigator.clipboard as Clipboard & { reads: number }).reads)).toBe(3)
+  await enabled.uncheck()
+  await page.evaluate(() => {
+    (navigator.clipboard as Clipboard & { permission: string }).permission = 'granted'
+    window.dispatchEvent(new Event('focus')); window.dispatchEvent(new Event('pageshow'))
+  })
+  await page.waitForTimeout(250)
+  expect(await page.evaluate(() => (navigator.clipboard as Clipboard & { reads: number }).reads)).toBe(3)
+})
+
+test('本机缓存挂起后恢复主动粘贴和导出，未读取的旧缓存不被覆盖', async ({ page, context }) => {
+  const fixture = await clipboardFixture(context)
+  await context.addInitScript(() => {
+    const factory = indexedDB
+    const original = factory.open.bind(factory)
+    const counter = { opens: 0 }
+    ;(window as unknown as { clipboardCacheCounter: typeof counter }).clipboardCacheCounter = counter
+    const open = (name: string, version?: number) => {
+      if (name !== 'random-token-studio-clipboard') return original(name, version)
+      counter.opens += 1
+      return {} as IDBOpenDBRequest
+    }
+    // WebKit 的全局工厂不保证保留实例赋值；绑定真实方法并只替换剪贴板库的 open。
+    Object.defineProperty(window, 'indexedDB', { configurable: true, value: new Proxy(factory, { get(target, key) {
+      if (key === 'open') return open
+      const value: unknown = Reflect.get(target, key, target)
+      return typeof value === 'function' ? value.bind(target) : value
+    } }) })
+  })
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible()
+  await page.clock.install()
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog).toBeVisible()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { clipboardCacheCounter: { opens: number } }).clipboardCacheCounter.opens)).toBe(1)
+  await page.clock.fastForward(120001)
+  await expect(dialog.getByText(/本机草稿读取失败：.*超时/)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: '主动粘贴', exact: true })).toBeEnabled()
+  await pasteText(dialog, '缓存挂起后仍保留的新内容')
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+  await page.clock.fastForward(3000)
+  expect(await page.evaluate(() => (window as unknown as { clipboardCacheCounter: { opens: number } }).clipboardCacheCounter.opens)).toBe(1)
+  const downloaded = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: '下载剪贴板草稿', exact: true }).first().click()
+  await expect.poll(() => page.evaluate(() => (window as unknown as { clipboardCacheCounter: { opens: number } }).clipboardCacheCounter.opens)).toBe(2)
+  await page.clock.fastForward(120001)
+  const download = await downloaded
+  const exported = JSON.parse(await readFile((await download.path())!, 'utf8'))
+  expect(exported.state.records.some((record: { text: string }) => record.text === '缓存挂起后仍保留的新内容')).toBe(true)
+  expect(fixture.saves).toHaveLength(0)
+})
+
+test('剪贴板领域懒加载期间切换身份时丢弃旧读取快照', async ({ page, context }) => {
+  const fixture = await clipboardFixture(context)
+  let release!: () => void
+  const held = new Promise<void>((resolve) => { release = resolve })
+  await context.route('**/src/modules/ClipboardWorkspaceFeature.tsx*', async (route) => { await held; await route.fallback() })
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible()
+  await holdClipboardReads(page)
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  await expect.poll(() => page.evaluate(() => (navigator.clipboard as Clipboard & { heldReadCount: number }).heldReadCount)).toBe(1)
+  await page.evaluate(() => {
+    localStorage.setItem('random-token-studio:offline-queue-dataset-generation-v1', '01234567-0123-4123-8123-012345678999')
+    window.dispatchEvent(new Event('random-token-studio:offline-queue-scope-changed'))
+  })
+  release()
+  await settleHeldRead(page, 0, '旧身份的迟到剪贴板正文')
+  await expect(page.getByRole('dialog', { name: '保存剪贴板内容' })).toHaveCount(0)
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect.poll(() => page.evaluate(() => (navigator.clipboard as Clipboard & { heldReadCount: number }).heldReadCount)).toBe(2)
+  await settleHeldRead(page, 1, '新身份的当前内容')
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+  await expect(dialog.getByRole('textbox', { name: '第 1 条素材标题', exact: true })).toHaveValue('新身份的当前内容')
+  expect(fixture.state().records.some((record) => record.text === '旧身份的迟到剪贴板正文')).toBe(false)
+})
+
+test('AI 富文本识别保留段落代码表格和复制范围，不展示冗余星号', async ({ page, context }, testInfo) => {
+  const fixture = await clipboardFixture(context)
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible()
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+  await dialog.getByRole('button', { name: '主动粘贴', exact: true }).click()
+  const html = '<h1>范围外标题</h1><!--StartFragment--><h2>AI 复制示例</h2><div>第一段</div><div>第二段</div><p><strong>重点A</strong><strong>重点B</strong></p><pre><code class="language-python">first<br>second</code></pre><table><tr><th>序号</th><th>链接</th></tr><tr><td>1</td><td><a href="https://example.test/reference">参考资料</a><br>说明</td></tr><tr><td>2</td><td>第二条</td></tr></table><!--EndFragment--><p>范围外尾部</p>'
+  await dialog.getByRole('textbox', { name: '主动粘贴剪贴板内容' }).evaluate((element, value) => {
+    const data = new DataTransfer(); data.setData('text/html', value)
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  }, html)
+  await expect.poll(() => fixture.state().records.length).toBe(2)
+  await dialog.getByRole('button', { name: '添加最新一条', exact: true }).click()
+  const block = dialog.locator('.clipboard-content-block').last()
+  const body = block.getByRole('region', { name: '第 2 条正文，独立滚动', exact: true })
+  await expect(body.getByRole('heading', { name: 'AI 复制示例', exact: true })).toBeVisible()
+  await expect(body.getByText('第一段', { exact: true })).toBeVisible()
+  await expect(body.getByText('第二段', { exact: true })).toBeVisible()
+  await expect(body.getByText('重点A重点B', { exact: true })).toBeVisible()
+  await expect(body.getByRole('table').getByRole('cell', { name: '1', exact: true })).toBeAttached()
+  await expect(body.getByRole('table').getByRole('cell', { name: '2', exact: true })).toBeAttached()
+  await expect(body.getByRole('link', { name: '参考资料', exact: true })).toHaveAttribute('href', 'https://example.test/reference')
+  await expect(body.locator('td br')).toHaveCount(1)
+  expect(await body.locator('pre code').textContent()).toContain('first\nsecond')
+  expect(await body.textContent()).not.toContain('****')
+  expect(await body.textContent()).not.toContain('范围外')
+  await body.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: testInfo.outputPath('clipboard-format-recognition.png') })
+  await dialog.getByRole('tab', { name: '复制原文', exact: true }).click()
+  await expect(block.locator('pre')).toContainText('范围外标题')
+})
+
 test('素材库名称筛选保留当前目标和锁定，清空及重开恢复候选', async ({ page, context }, testInfo) => {
   const fixture = await clipboardFixture(context)
   fixture.groups[0].name = '资料分析笔记'

@@ -2,11 +2,25 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { capturePastedClipboard, ensureCapturedImages, readCurrentClipboard } from './clipboardCapture'
 import { sourceArtifactCanonicalText, sourceArtifactOriginalText } from '../sourceArtifact'
 import * as richClipboard from '../richClipboard'
+import { addClipboardCapture, emptyClipboardState } from './clipboardState'
+import { CLIPBOARD_IMAGE_NAME_LIMIT, CLIPBOARD_WARNING_LIMITS, validateClipboardState } from '../../shared/clipboardCommandSchemas.mjs'
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks() })
 
 function pasted(plain: string, html = '', files: File[] = []) {
   return { types: ['text/plain', 'text/html'], files, items: [], getData: (type: string) => type === 'text/plain' ? plain : type === 'text/html' ? html : '' } as unknown as DataTransfer
+}
+
+function readableImages() {
+  vi.stubGlobal('FileReader', class {
+    result = ''
+    onload?: () => void
+    readAsDataURL(blob: Blob) { void blob.arrayBuffer().then((bytes) => { this.result = `data:${blob.type};base64,${btoa(String.fromCharCode(...new Uint8Array(bytes)))}`; this.onload?.() }) }
+  })
+}
+
+function nativeItem(plain = '', html = '') {
+  return { types: ['text/plain', 'text/html'], getType: (type: string) => Promise.resolve(new Blob([type === 'text/plain' ? plain : html], { type })) } as unknown as ClipboardItem
 }
 
 describe('clipboard capture', () => {
@@ -150,4 +164,167 @@ describe('clipboard capture', () => {
     expect(convert).not.toHaveBeenCalled()
     expect(vi.getTimerCount()).toBe(0)
   })
+
+  it('keeps each mixed native clipboard item in order instead of choosing one MIME for the whole snapshot', async () => {
+    const source = { read: vi.fn().mockResolvedValue([
+      nativeItem('第一段纯文本'),
+      nativeItem('', '<h2>第二段富文本</h2><p>第二段正文</p>'),
+      nativeItem('## 第三段 Markdown\n\n**第三段重点**', '<p>第三段浏览器文字</p>'),
+    ]), readText: vi.fn() }
+    const result = await readCurrentClipboard(source, { inlineRemoteImages: false })
+    expect(result?.text).toContain('第一段纯文本')
+    expect(result?.text).toContain('## 第二段富文本')
+    expect(result?.text).toContain('**第三段重点**')
+    expect(result?.originalText).toContain('<h2>第二段富文本</h2>')
+    expect(result?.originalText).toContain('第三段 Markdown')
+    expect(result?.text.indexOf('第一段')).toBeLessThan(result!.text.indexOf('第二段'))
+    expect(result?.text.indexOf('第二段')).toBeLessThan(result!.text.indexOf('第三段'))
+    expect(sourceArtifactOriginalText(result?.sourceArtifact)).toContain('第三段 Markdown')
+    expect(sourceArtifactOriginalText(result?.sourceArtifact, 'text/html')).toContain('第三段浏览器文字')
+    expect(source.readText).not.toHaveBeenCalled()
+  })
+
+  it('retains successful native items before and after an inaccessible MIME list', async () => {
+    const broken = { get types(): string[] { throw new Error('unavailable MIME list') }, getType: vi.fn() }
+    const source = { read: vi.fn().mockResolvedValue([nativeItem('前一段'), broken, nativeItem('后一段')]), readText: vi.fn() }
+    const result = await readCurrentClipboard(source)
+    expect(result?.text).toBe('前一段\n\n后一段')
+    expect(result?.warnings.join('')).toContain('未能读取')
+    expect(source.readText).not.toHaveBeenCalled()
+  })
+
+  it('bounds aggregate native MIME bytes before reading another text blob and retains the earlier item', async () => {
+    const extra = new Blob(['efgh'])
+    const readExtra = vi.spyOn(extra, 'text')
+    const source = { read: vi.fn().mockResolvedValue([
+      nativeItem('abcd'),
+      { types: ['text/plain'], getType: () => Promise.resolve(extra) },
+    ]), readText: vi.fn() }
+    const result = await readCurrentClipboard(source, { maxTextBytes: 6 })
+    expect(result?.text).toBe('abcd')
+    expect(result?.warnings.join('')).toContain('容量限制')
+    expect(readExtra).not.toHaveBeenCalled()
+    expect(source.readText).not.toHaveBeenCalled()
+  })
+
+  it('preserves text and later pasted images when MIME enumeration or one file item throws', async () => {
+    readableImages()
+    const file = new File(['image-bytes'], 'good.png', { type: 'image/png' })
+    const data = { get types(): string[] { throw new Error('types unavailable') }, get files(): File[] { throw new Error('files unavailable') },
+      items: [
+        { kind: 'file', type: 'image/png', getAsFile: () => { throw new Error('first image unavailable') } },
+        { kind: 'file', type: 'image/png', getAsFile: () => file },
+      ], getData: (type: string) => type === 'text/plain' ? '有效正文' : '' } as unknown as DataTransfer
+    const result = await capturePastedClipboard(data)
+    expect(result?.text).toBe('有效正文')
+    expect(result?.images).toHaveLength(1)
+    expect(result?.images[0].fileName).toBe('good.png')
+    expect(result?.warnings.join('')).toContain('未能读取')
+  })
+
+  it('retains text and images when rich HTML contains no readable content and another MIME is unavailable', async () => {
+    readableImages()
+    const source = { read: vi.fn().mockResolvedValue([{ types: ['text/html', 'text/plain', 'image/png', 'image/jpeg'], getType: (type: string) => {
+      if (type === 'image/jpeg') return Promise.reject(new Error('unavailable image MIME'))
+      return Promise.resolve(new Blob([type === 'text/html' ? '<script>ignored()</script>' : type === 'text/plain' ? '仍然保留正文' : 'image-bytes'], { type }))
+    } }]), readText: vi.fn() }
+    const result = await readCurrentClipboard(source)
+    expect(result?.text).toBe('仍然保留正文')
+    expect(result?.images).toHaveLength(1)
+    expect(result?.warnings.join('')).toContain('image/jpeg')
+  })
+
+  it('treats a zero text capacity as disabled rather than unlimited', async () => {
+    await expect(capturePastedClipboard(pasted('正文'), { maxTextBytes: 0 })).rejects.toThrow('内容过大')
+  })
+
+  it('does not read an already cancelled paste event', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const data = pasted('正文')
+    const getData = vi.spyOn(data, 'getData')
+    await expect(capturePastedClipboard(data, { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
+    expect(getData).not.toHaveBeenCalled()
+  })
+
+  it('deduplicates by original image bytes even when their display encoding fails', async () => {
+    vi.stubGlobal('FileReader', class { onerror?: () => void; readAsDataURL() { this.onerror?.() } })
+    const firstFile = new File(['first-image'], 'same.png', { type: 'image/png' })
+    const secondFile = new File(['other-image'], 'same.png', { type: 'image/png' })
+    const first = await capturePastedClipboard(pasted('相同说明', '', [firstFile]))
+    const second = await capturePastedClipboard(pasted('相同说明', '', [secondFile]))
+    const repeat = await capturePastedClipboard(pasted('相同说明', '', [firstFile]))
+    expect(first?.images).toHaveLength(0)
+    expect(first?.warnings.join('')).toContain('读取失败')
+    expect(first?.id).not.toBe(second?.id)
+    expect(repeat?.id).toBe(first?.id)
+  })
+
+
+  it('keeps distinct original images in a restricted WebView without crypto or display encoding', async () => {
+    vi.stubGlobal('crypto', undefined)
+    vi.stubGlobal('FileReader', class { onerror?: () => void; readAsDataURL() { this.onerror?.() } })
+    const firstFile = new File(['first-image'], 'same.png', { type: 'image/png', lastModified: 1 })
+    const secondFile = new File(['other-image'], 'same.png', { type: 'image/png', lastModified: 1 })
+    const first = await capturePastedClipboard(pasted('相同说明', '', [firstFile]))
+    const second = await capturePastedClipboard(pasted('相同说明', '', [secondFile]))
+    const repeat = await capturePastedClipboard(pasted('相同说明', '', [firstFile]))
+    expect(first?.id).not.toBe(second?.id)
+    expect(repeat?.id).toBe(first?.id)
+  })
+
+
+  it('stops acquiring native image MIME blobs after the accepted image count is full', async () => {
+    readableImages()
+    const getImage = () => Promise.resolve(new Blob(['image'], { type: 'image/png' }))
+    const skippedImage = vi.fn(getImage)
+    const source = { read: vi.fn().mockResolvedValue([
+      { types: ['text/plain'], getType: () => Promise.resolve(new Blob(['说明'])) },
+      { types: ['image/png'], getType: vi.fn(getImage) },
+      { types: ['image/png'], getType: skippedImage },
+    ]), readText: vi.fn() }
+    const result = await readCurrentClipboard(source, { maxImages: 1 })
+    expect(result?.images).toHaveLength(1)
+    expect(result?.warnings.join('')).toContain('最多导入 1 张')
+    expect(skippedImage).not.toHaveBeenCalled()
+  })
+
+
+  it('keeps warning-heavy captures within the shared protocol while retaining the valid text', async () => {
+    const files = Array.from({ length: 35 }, (_, index) => new File(['unsupported'], `${'long'.repeat(40)}-${index}.tiff`, { type: 'image/tiff' }))
+    const result = await capturePastedClipboard(pasted('保留有效正文', '', files))
+    expect(result?.warnings.length).toBeLessThanOrEqual(CLIPBOARD_WARNING_LIMITS.count)
+    expect(result?.warnings.every((warning) => warning.length <= CLIPBOARD_WARNING_LIMITS.length)).toBe(true)
+    expect(result?.warnings.join('')).toContain('部分提示已简化')
+    expect(() => validateClipboardState(addClipboardCapture(emptyClipboardState(), result!))).not.toThrow()
+  })
+
+  it.each(['f'.repeat(251) + '.png', '', '  '])('retains pasted image bytes with a protocol-safe name for %s', async (name) => {
+    readableImages()
+    const result = await capturePastedClipboard(pasted('图片正文', '', [new File(['image-bytes'], name, { type: 'image/png' })]))
+    expect(result?.images[0].fileName).toMatch(/\.png$/)
+    expect(result?.images[0].fileName.length).toBeLessThanOrEqual(CLIPBOARD_IMAGE_NAME_LIMIT)
+    expect(result?.images[0].dataBase64).toBe('aW1hZ2UtYnl0ZXM=')
+    expect(result?.warnings.join('')).toContain('安全名称')
+    expect(() => validateClipboardState(addClipboardCapture(emptyClipboardState(), result!))).not.toThrow()
+  })
+
+
+  it('distinguishes reordered mixed native items while keeping single-item read and paste IDs compatible', async () => {
+    const html = '<h2>富文本片段</h2><p>富文本正文</p>'
+    const plain = '纯文本片段'
+    const source = { read: vi.fn().mockResolvedValue([nativeItem('', html), nativeItem(plain)]), readText: vi.fn() }
+    const first = await readCurrentClipboard(source, { inlineRemoteImages: false })
+    source.read.mockResolvedValue([nativeItem(plain), nativeItem('', html)])
+    const reordered = await readCurrentClipboard(source, { inlineRemoteImages: false })
+    expect(first?.text).not.toBe(reordered?.text)
+    expect(first?.id).not.toBe(reordered?.id)
+    expect(addClipboardCapture(addClipboardCapture(emptyClipboardState(), first!), reordered!).records).toHaveLength(2)
+    source.read.mockResolvedValue([nativeItem('', html), nativeItem(plain)])
+    expect((await readCurrentClipboard(source, { inlineRemoteImages: false }))?.id).toBe(first?.id)
+    source.read.mockResolvedValue([nativeItem(plain, html)])
+    const single = await readCurrentClipboard(source, { inlineRemoteImages: false })
+    expect(single?.id).toBe((await capturePastedClipboard(pasted(plain, html), { inlineRemoteImages: false }))?.id)
+  })
+
 })

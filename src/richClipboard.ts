@@ -79,6 +79,9 @@ export async function richClipboardResultAsync(
     }
   }
   if (clipboardTextExceedsBudget(html, maxHtmlBytes)) {
+    // 完整纯文本已经通过预算检查，优先降级保全内容，不用截断 HTML 替换它。
+    const plainFallback = finalizePastedMarkdown(plainText)
+    if (plainFallback.trim()) return { text: plainFallback, usedHtml: false, structured: looksLikeAuthoredMarkdown(plainFallback) || plainFallback.includes('\n'), mathCount: countMathSpans(plainFallback), htmlTooLarge: true }
     if (maxHtmlBytes >= 64 * 1024) {
       try {
         const conversion = await htmlToMarkdownAsync(truncateUtf8ToBytes(html, maxHtmlBytes))
@@ -136,6 +139,9 @@ export function richClipboardResult(
     }
   }
   if (clipboardTextExceedsBudget(html, maxHtmlBytes)) {
+    // 完整纯文本已经通过预算检查，优先降级保全内容，不用截断 HTML 替换它。
+    const plainFallback = finalizePastedMarkdown(plainText)
+    if (plainFallback.trim()) return { text: plainFallback, usedHtml: false, structured: looksLikeAuthoredMarkdown(plainFallback) || plainFallback.includes('\n'), mathCount: countMathSpans(plainFallback), htmlTooLarge: true }
     // 过小的上限（测试/极端配置）截取后 DOM 会“补全”残缺标签，反而丢掉更干净的纯文本。
     if (maxHtmlBytes >= 64 * 1024) {
       try {
@@ -187,6 +193,20 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
     strongDelimiter: '**',
   })
   service.use(gfm)
+  service.addRule('contiguous-bold', {
+    filter: ['strong', 'b'],
+    replacement: (content, node) => {
+      if (!content || node.parentElement?.closest('strong, b')) return content
+      const bold = (sibling: Node | null) => Boolean(sibling && ['STRONG', 'B'].includes(sibling.nodeName) && sibling.textContent?.trim())
+      return `${bold(node.previousSibling) ? '' : '**'}${content}${bold(node.nextSibling) ? '' : '**'}`
+    },
+  })
+  service.addRule('non-body-elements', { filter: ['script', 'style', 'iframe', 'object', 'embed', 'noscript'], replacement: () => '' })
+  const tableCells = new WeakMap<HTMLElement, string>()
+  service.addRule('table-cell-content', {
+    filter: ['th', 'td'],
+    replacement: (content, node) => { tableCells.set(node, content.trim().replace(/ *\n/g, '<br>').replace(/\|/g, '\\|')); return content },
+  })
   service.addRule('chatgpt-math', {
     filter: (node) => Boolean(mathTexFromNode(node)),
     replacement: (_content, node) => {
@@ -214,7 +234,7 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
   })
   service.addRule('markdown-table', {
     filter: (node) => node.nodeName === 'TABLE' && !node.querySelector('[colspan],[rowspan]') && !isLineNumberedCodeTable(node),
-    replacement: (_content, node) => tableToMarkdown(node),
+    replacement: (_content, node) => tableToMarkdown(node, tableCells),
   })
   service.addRule('ordered-list-start', {
     filter: (node) => node.nodeName === 'OL' && hasExplicitListStart(node),
@@ -238,7 +258,7 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
   })
   service.addRule('passthrough-div', {
     filter: (node) => node.nodeName === 'DIV' && !isCalloutNode(node) && !isLineNumberedCodeTable(node),
-    replacement: (content) => content,
+    replacement: (content) => content.trim() ? `\n\n${content}\n\n` : '',
   })
   service.addRule('semantic-inline-html', {
     filter: ['mark', 'sub', 'sup', 'u'],
@@ -254,7 +274,7 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
 
   const prepared = prepareClipboardHtml(html)
   const converted = service.turndown(prepared)
-  const recovered = recoverMissingHtmlMath(html, converted)
+  const recovered = recoverMissingHtmlMath(prepared, converted)
   mathCount += recovered.added
   const text = finalizePastedMarkdown(recovered.text)
   return {
@@ -264,10 +284,16 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
   }
 }
 
-function recoverMissingHtmlMath(html: string, markdown: string) {
-  const found = [...String(html).matchAll(/data-(?:tex|latex|formula)\s*=\s*(["'])([\s\S]*?)\1/gi)]
-    .map((match) => decodeHtmlAttribute(match[2] ?? '').replaceAll(String.fromCharCode(12), '\\f').trim())
-    .filter(Boolean)
+function recoverMissingHtmlMath(html: string | HTMLElement, markdown: string) {
+  const found = typeof html === 'string'
+    ? [...html.replace(/<(pre|code|script|style|iframe|object|embed)\b[^>]*>[\s\S]*?<\/\1>/gi, '').matchAll(/data-(?:tex|latex|formula)\s*=\s*(["'])([\s\S]*?)\1/gi)]
+      .map((match) => decodeHtmlAttribute(match[2] ?? ''))
+    : Array.from(html.querySelectorAll<HTMLElement>('[data-tex], [data-latex], [data-formula]'))
+      .filter((node) => !node.closest('pre, code')).map(mathAttributeTex)
+  for (let index = found.length - 1; index >= 0; index -= 1) {
+    found[index] = found[index].replaceAll(String.fromCharCode(12), '\\f').trim()
+    if (!found[index]) found.splice(index, 1)
+  }
   if (!found.length) return { text: markdown, added: 0 }
   const existing = extractMarkdownMathBodies(markdown)
   const missing: string[] = []
@@ -300,11 +326,37 @@ function prepareClipboardHtml(html: string) {
   const source = rewriteMathjaxContainers(html)
   if (typeof DOMParser === 'undefined') return source
   const document = new DOMParser().parseFromString(source, 'text/html')
-  normalizeMathContainers(document)
+  const fragment = retainClipboardFragment(document)
+  normalizeMathContainers(document, fragment)
+  Array.from(document.querySelectorAll('script, style, iframe, object, embed, noscript')).forEach((node) => node.remove())
+  normalizeBoldNodes(document)
   promoteTableHeaders(document)
   stripDuplicateMathLayers(document)
   stripCodeLineNumbers(document)
   return document.body
+}
+
+/** 只信任 DOM 中唯一且顺序正确的片段标记，属性或脚本中的同名字串不是边界。 */
+function retainClipboardFragment(document: Document) {
+  const walker = document.createTreeWalker(document.body, 128)
+  const markers: Comment[] = []
+  while (walker.nextNode()) if (/^(?:Start|End)Fragment$/i.test(walker.currentNode.nodeValue?.trim() ?? '')) markers.push(walker.currentNode as Comment)
+  if (markers.length !== 2 || !/^StartFragment$/i.test(markers[0].data.trim()) || !/^EndFragment$/i.test(markers[1].data.trim())) return false
+  const trim = (marker: Comment, side: 'previousSibling' | 'nextSibling') => {
+    for (let current: Node | null = marker; current && current !== document.body; current = current.parentNode) {
+      while (current[side]) current.parentNode?.removeChild(current[side])
+    }
+    marker.remove()
+  }
+  trim(markers[0], 'previousSibling'); trim(markers[1], 'nextSibling')
+  return true
+}
+
+/** 去掉重复加粗层级，避免改动用户字面星号、代码或段落标题判断。 */
+function normalizeBoldNodes(document: Document) {
+  Array.from(document.querySelectorAll('strong, b')).forEach((node) => {
+    if (node.parentElement?.closest('strong, b')) { while (node.firstChild) node.parentNode?.insertBefore(node.firstChild, node); node.remove(); return }
+  })
 }
 
 function rewriteMathjaxContainers(html: string) {
@@ -312,12 +364,16 @@ function rewriteMathjaxContainers(html: string) {
     const tex = /data-(?:tex|latex|formula)\s*=\s*(["'])([\s\S]*?)\1/i.exec(attrs)?.[2]
     if (!tex?.trim()) return match
     const display = /display\s*=\s*(["']?)(?:true|block)\1/i.test(attrs)
-    return `<span class="${display ? 'katex-display' : 'katex'}" data-tex="${escapeHtml(decodeHtmlAttribute(tex)).replace(/\\/g, '&#92;')}"></span>`
+    return `<span class="${display ? 'katex-display' : 'katex'}" data-tex="${escapeHtml(decodeHtmlAttribute(tex)).replace(/"/g, '&quot;').replace(/\\/g, '&#92;')}"></span>`
   })
 }
 
 function decodeHtmlAttribute(value: string) {
   return value
+    .replace(/&#(?:x([\da-f]+)|(\d+));/gi, (entity, hex: string | undefined, decimal: string | undefined) => {
+      const codePoint = Number.parseInt(hex ?? decimal ?? '', hex ? 16 : 10)
+      return codePoint > 0 && codePoint <= 0x10ffff && !(codePoint >= 0xd800 && codePoint <= 0xdfff) ? String.fromCodePoint(codePoint) : entity
+    })
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&lt;/g, '<')
@@ -325,24 +381,32 @@ function decodeHtmlAttribute(value: string) {
     .replace(/&amp;/g, '&')
 }
 
-function normalizeMathContainers(document: Document) {
-  document.querySelectorAll('mjx-container, .MathJax, .mathjax, .math-inline, .math-display').forEach((node) => {
+function normalizeMathContainers(document: Document, fragment = false) {
+  const root = fragment ? document.body : document
+  let headMath: HTMLElement | null = null
+  Array.from(root.querySelectorAll('mjx-container, .MathJax, .mathjax, .math-inline, .math-display, .katex, .katex-display, script[type]')).forEach((node) => {
     const element = node as HTMLElement
-    const tex = mathAttributeTex(element) || mathAnnotationFrom(element)
+    if (element.closest('pre, code')) return
+    const script = element.nodeName === 'SCRIPT'
+    const scriptType = element.getAttribute('type') ?? ''
+    if (script && !/^math\/tex(?:\s*;|$)/i.test(scriptType)) return
+    const tex = script ? element.textContent?.trim() ?? '' : mathAttributeTex(element) || mathAnnotationFrom(element)
     if (!tex) return
     const span = document.createElement('span')
     const display = element.getAttribute('display') === 'true' ||
       element.getAttribute('display') === 'block' ||
-      /math-display|MathJax_Display/i.test(elementClassName(element))
+      /math-display|MathJax_Display/i.test(elementClassName(element)) || /mode\s*=\s*display/i.test(scriptType)
     span.className = display ? 'katex-display' : 'katex'
     span.setAttribute('data-tex', tex)
-    element.replaceWith(span)
+    span.textContent = tex
+    if (element.parentElement?.nodeName === 'HEAD') { document.body.insertBefore(span, headMath ? headMath.nextSibling : document.body.firstChild); headMath = span; element.remove() }
+    else element.replaceWith(span)
   })
 }
 
-function tableToMarkdown(node: HTMLElement) {
+function tableToMarkdown(node: HTMLElement, cells: WeakMap<HTMLElement, string>) {
   const rows = Array.from(node.querySelectorAll('tr')).map((row) => (
-    Array.from(row.children).map((cell) => (cell.textContent ?? '').trim().replace(/\|/g, '\\|'))
+    Array.from(row.children).map((cell) => cells.get(cell as HTMLElement) ?? (cell.textContent ?? '').trim().replace(/\|/g, '\\|'))
   ))
   if (!rows.length) return ''
   const width = Math.max(...rows.map((row) => row.length))
@@ -365,11 +429,11 @@ function tableToMarkdown(node: HTMLElement) {
 }
 
 function promoteTableHeaders(document: Document) {
-  document.querySelectorAll('table').forEach((table) => {
-    if (table.querySelector('th')) return
+  Array.from(document.querySelectorAll('table')).forEach((table) => {
+    if (table.querySelector('th') || isLineNumberedCodeTable(table)) return
     const firstRow = table.querySelector('tr')
     if (!firstRow) return
-    firstRow.querySelectorAll('td').forEach((cell) => {
+    Array.from(firstRow.querySelectorAll('td')).forEach((cell) => {
       const header = document.createElement('th')
       header.innerHTML = cell.innerHTML
       const align = cell.getAttribute('align') || cell.style.textAlign
@@ -380,19 +444,22 @@ function promoteTableHeaders(document: Document) {
 }
 
 function stripDuplicateMathLayers(document: Document) {
-  document.querySelectorAll(MATH_ROOT_SELECTOR).forEach((root) => {
+  Array.from(document.querySelectorAll(MATH_ROOT_SELECTOR)).forEach((root) => {
+    if (root.closest('pre, code')) return
     if (!mathAnnotationFrom(root as HTMLElement)) return
-    root.querySelectorAll('.katex-html, .MathJax_SVG, .MathJax_CHTML').forEach((layer) => layer.remove())
+    Array.from(root.querySelectorAll('.katex-html, .MathJax_SVG, .MathJax_CHTML')).forEach((layer) => layer.remove())
   })
 }
 
 function stripCodeLineNumbers(document: Document) {
-  document.querySelectorAll('.line-number, .linenumber, [data-line-number], [class*="line-number"]').forEach((node) => {
-    node.remove()
+  Array.from(document.querySelectorAll('.line-number, .linenumber, [class*="line-number"]')).forEach((node) => {
+    // 行号属性也可能挂在整条代码上，只删除 PRE 内明确的纯数字行号节点。
+    if (node.closest('pre') && /^\d+$/.test(node.textContent?.trim() ?? '')) node.remove()
   })
 }
 
 function mathTexFromNode(node: HTMLElement) {
+  if (node.closest('pre, code')) return ''
   if (node.nodeName === 'SCRIPT' && /^math\/tex/i.test(node.getAttribute('type') ?? '')) {
     return node.textContent?.trim() ?? ''
   }
@@ -459,11 +526,17 @@ function codeBlockSource(node: HTMLElement) {
     return Array.from(node.querySelectorAll('tr')).map((row) => {
       const cells = Array.from(row.children)
       const codeCells = cells.length > 1 ? cells.slice(1) : cells
-      return codeCells.map((cell) => cell.textContent ?? '').join('')
+      return codeCells.map((cell) => codeNodeText(cell as HTMLElement)).join('')
     }).join('\n').replace(/\n$/, '')
   }
   const codeNode = node.querySelector('code')
-  return (codeNode?.textContent ?? node.textContent ?? '').replace(/\n$/, '')
+  return codeNodeText(codeNode ?? node).replace(/\n$/, '')
+}
+
+function codeNodeText(node: HTMLElement) {
+  const clone = node.cloneNode(true) as HTMLElement
+  Array.from(clone.querySelectorAll('br')).forEach((br) => br.replaceWith(node.ownerDocument.createTextNode('\n')))
+  return clone.textContent ?? ''
 }
 
 function codeBlockLanguage(node: HTMLElement, source: string) {
@@ -483,12 +556,16 @@ function codeBlockLanguage(node: HTMLElement, source: string) {
 
 function isLineNumberedCodeTable(node: HTMLElement) {
   if (node.nodeName !== 'TABLE') return false
+  // 普通数据表也常以 1/2 开头；只有代码容器或明确的行号列才允许去掉第一列。
+  const marked = /(?:^|[\s_-])(?:highlight|code|source)(?:[\s_-]|$)/i.test(elementClassName(node))
+    || Boolean(node.querySelector('.line-number, .linenumber, [class*="line-number"], [data-line-number], pre'))
+  if (!marked) return false
   const rows = Array.from(node.querySelectorAll('tr'))
   if (rows.length < 2) return false
-  return rows.every((row, index) => {
-    const first = (row.children[0]?.textContent ?? '').trim()
-    return first === String(index + 1) || first === String(index)
-  })
+  const first = (rows[0].children[0]?.textContent ?? '').trim()
+  const start = Number(first)
+  return /^\d+$/.test(first) && Number.isSafeInteger(start) && rows.every((row, index) => row.children.length > 1
+    && (row.children[0]?.textContent ?? '').trim() === String(start + index))
 }
 
 function isCalloutNode(node: HTMLElement) {
@@ -564,8 +641,8 @@ function isBoldOutlineParagraph(node: HTMLElement) {
 
 function safeTableHtml(node: HTMLElement) {
   const clone = node.cloneNode(true) as HTMLElement
-  clone.querySelectorAll('script, style, iframe, object, embed').forEach((entry) => entry.remove())
-  Array.from(clone.querySelectorAll('*')).forEach((entry) => {
+  Array.from(clone.querySelectorAll('script, style, iframe, object, embed')).forEach((entry) => entry.remove())
+  Array.from(Array.from(clone.querySelectorAll('*'))).forEach((entry) => {
     Array.from(entry.attributes).forEach((attribute) => {
       if (!/^(?:colspan|rowspan|align|scope)$/i.test(attribute.name) && !/^data-/i.test(attribute.name)) {
         entry.removeAttribute(attribute.name)

@@ -3,7 +3,7 @@ import type { ClipboardDraft, ClipboardRecord, ClipboardState } from './clipboar
 import type { MutationResult } from './appSupport'
 import { normalizeCustomFieldValues, type MaterialFieldSchema } from '../customFields'
 import { mergeNativeClipboardDuplicates, sameClipboardContent } from './clipboardRecordMerge'
-import { CLIPBOARD_STATE_MAX_BYTES, CLIPBOARD_TAG_LIMITS, validateClipboardState } from '../../shared/clipboardCommandSchemas.mjs'
+import { CLIPBOARD_STATE_MAX_BYTES, CLIPBOARD_TAG_LIMITS, CLIPBOARD_WARNING_LIMITS, validateClipboardState } from '../../shared/clipboardCommandSchemas.mjs'
 
 /** 必填字段使用目标库默认值；false 和 0 都是有效输入。 */
 export function clipboardMissingFields(schema: MaterialFieldSchema, draft: ClipboardDraft) {
@@ -62,15 +62,29 @@ export function clipboardDraft(state: ClipboardState, id: string): ClipboardDraf
 }
 
 export function addClipboardCapture(state: ClipboardState, capture: ClipboardCapture, maxRecordBytes?: number): ClipboardState {
-  if (state.records.some((record) => record.contentHash === capture.contentHash)) return state
-  const { originalText, ...captured } = capture
-  const record = {
-    ...captured, plainText: originalText, sourceLabel: '剪贴板',
-    // 历史只存不可变原始工件，编辑稿的 canonical 在实际保存时组装，避免大图片重复传输。
-    sourceArtifact: capture.sourceArtifact ? { ...capture.sourceArtifact, parts: capture.sourceArtifact.parts.filter((part) => part.role === 'original') } : undefined,
-    status: 'pending' as const, materialId: null,
+  const existing = state.records.find((record) => record.contentHash === capture.contentHash)
+  let next: ClipboardState
+  if (existing) {
+    if (existing.status !== 'pending' || ['saving', 'queued', 'saved', 'duplicate'].includes(state.drafts[existing.id]?.saveStatus ?? '')) return state
+    const images = [...existing.images]
+    for (const image of capture.images) {
+      if (!images.some((entry) => entry.mimeType === image.mimeType && entry.dataBase64 === image.dataBase64)) images.push(image)
+    }
+    if (images.length === existing.images.length) return state
+    // 同一原始快照再次读取可补齐暂时失败的媒体；已有正文、编辑与保存会话不被覆盖。
+    const recovered = images.slice(existing.images.length)
+    const warnings = [...new Set([...(existing.warnings ?? []).filter((warning) => !recovered.some((image) => warning === `图片「${image.fileName}」读取失败，未导入`)), ...capture.warnings])].slice(-CLIPBOARD_WARNING_LIMITS.count)
+    next = { ...state, records: state.records.map((record) => record === existing ? { ...record, images, warnings } : record) }
+  } else {
+    const { originalText, ...captured } = capture
+    const record = {
+      ...captured, plainText: originalText, sourceLabel: '剪贴板',
+      // 历史只存不可变原始工件，编辑稿的 canonical 在实际保存时组装，避免大图片重复传输。
+      sourceArtifact: capture.sourceArtifact ? { ...capture.sourceArtifact, parts: capture.sourceArtifact.parts.filter((part) => part.role === 'original') } : undefined,
+      status: 'pending' as const, materialId: null,
+    }
+    next = mergeNativeClipboardDuplicates({ ...state, records: [record, ...state.records], drafts: { ...state.drafts, [record.id]: { title: record.title, text: record.text, tags: [] } } }, new Set(state.records.map((entry) => entry.id)), maxRecordBytes)
   }
-  const next = mergeNativeClipboardDuplicates({ ...state, records: [record, ...state.records], drafts: { ...state.drafts, [record.id]: { title: record.title, text: record.text, tags: [] } } }, new Set(state.records.map((entry) => entry.id)), maxRecordBytes)
   const previous = new Map(state.records.map((entry) => [entry.id, entry]))
   const jsonBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).byteLength
   // 原文、Base64 和编辑稿都占实际 JSON 容量；拒绝前不发布，已有历史与原剪贴板不变。

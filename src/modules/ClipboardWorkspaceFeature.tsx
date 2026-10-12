@@ -15,6 +15,7 @@ import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQ
 import { withClipboardReadBudget, type ClipboardReader } from './clipboardReadRequest'
 
 const ClipboardSaveDialog = lazy(() => import('./ClipboardSaveDialog').then((module) => ({ default: module.ClipboardSaveDialog })))
+const CLIPBOARD_RESUME_DELAY_MS = 100
 
 export type ClipboardWorkspaceFeatureProps = {
   groups: MaterialGroup[]
@@ -180,25 +181,30 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     } finally { r.syncing = false; if (runtime.current === r) flushRefresh() }
   }
 
-  async function ensureLoaded() {
+  async function ensureLoaded(recoverCache = false) {
     if (fullLoad.current) return fullLoad.current
-    if (runtime.current.loaded) return
+    if (runtime.current.loaded && !recoverCache) return
     setLoading(true)
     const epoch = runtime.current.epoch
     fullLoad.current = (async () => {
       const r = runtime.current
+      let cacheReadFailed = false
       const cached = await readClipboardCache(r.cacheKey).catch((error) => {
-        if (runtime.current.epoch === epoch) { damagedCache.current = /损坏/.test(errorMessage(error)); setCacheError(`本机草稿读取失败：${errorMessage(error)}`) }
+        cacheReadFailed = true
+        // 任何未读出的旧缓存都不能盲覆盖；超时和权限故障也可能仍有完整草稿。
+        if (runtime.current.epoch === epoch) { damagedCache.current = true; setCacheError(`本机草稿读取失败：${errorMessage(error)}；原缓存保留，重试读取或导出后再恢复本机写入`) }
         return null
       })
       if (runtime.current.epoch !== epoch) return
+      if (!cacheReadFailed) { damagedCache.current = false; setCacheError('') }
       if (cached) {
-        r.loaded = true; r.revision = cached.revision; r.scope = cached.scope; r.dirty = cached.dirty
+        r.loaded = true; r.revision = cached.revision; r.scope = cached.scope; r.dirty = cached.dirty || recoverCache
         baseline.current = cached.baseline ?? (cached.dirty ? null : cached.state)
-        publish(cached.state, false)
+        // 重试存储时保留等待期间的新内容与编辑，旧缓存不同版本仍作为独立稿件保留。
+        publish(recoverCache ? mergeClipboardConflict(cached.state, current.current, true, cached.baseline) : cached.state, false)
       }
       try {
-        const response = await backend.load()
+        const response = await withClipboardReadBudget((signal) => backend.load(false, { signal, maxAttempts: 1 }))
         if (runtime.current.epoch !== epoch) return
         recordLimit.current = response.limits.maxRecordBytes
         historyLimit.current = response.limits.maxBytes
@@ -272,7 +278,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
   async function acceptCapture(captureOperation: (signal: AbortSignal) => Promise<ClipboardCapture | null>, silent = false, paste = false) {
     // 自动事件只保留一个在途读取和最新检查标记；主动粘贴可替代等待中的权限请求。
     if (silent && (captureRequest.current || pasteRequests.current.size)) { captureAgain.current = true; return }
-    if (!silent) { automaticRequest.current?.abort(); automaticRequest.current = null; captureAgain.current = false }
+    if (!silent) { automaticRequest.current?.abort(); automaticRequest.current = null; captureAgain.current = false; setNotice('') }
     captureRequest.current?.abort()
     const controller = new AbortController()
     const previousPaste = pasteCompletion.current
@@ -452,12 +458,32 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     finally { if (automaticRequest.current === controller) { automaticRequest.current = null; retryLatestCapture() } }
   })
   useEffect(() => {
-    // 仅支持该事件且用户已授权读取时增强前台检测，绝不轮询剪贴板或制造授权弹窗。
-    if (!state.preferences.captureEnabled || !navigator.clipboard || !('onclipboardchange' in navigator.clipboard)) return
-    const onChange = () => { void captureAutomatic() }
+    if (!state.preferences.captureEnabled || !navigator.clipboard || !navigator.permissions) return
+    const source = navigator.clipboard
+    let resumeTimer: number | undefined
+    const clearResume = () => { if (resumeTimer !== undefined) { window.clearTimeout(resumeTimer); resumeTimer = undefined } }
+    const onChange = () => { clearResume(); void captureAutomatic() }
+    const onResume = () => {
+      clearResume()
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return
+      // 焦点和可见状态常同时恢复；合并一次检查，避免同一轮恢复累计原生读取。
+      resumeTimer = window.setTimeout(() => { resumeTimer = undefined; void captureAutomatic() }, CLIPBOARD_RESUME_DELAY_MS)
+    }
     retryAutomaticCapture.current = onChange
-    navigator.clipboard.addEventListener('clipboardchange', onChange)
-    return () => { retryAutomaticCapture.current = null; navigator.clipboard.removeEventListener('clipboardchange', onChange) }
+    // 无 clipboardchange 的浏览器也能在回到页面后检查；每次仍只接受已 granted 的权限。
+    const hasChangeEvent = 'onclipboardchange' in source && typeof source.addEventListener === 'function'
+    if (hasChangeEvent) source.addEventListener('clipboardchange', onChange)
+    window.addEventListener('focus', onResume)
+    window.addEventListener('pageshow', onResume)
+    document.addEventListener('visibilitychange', onResume)
+    onResume()
+    return () => {
+      clearResume(); retryAutomaticCapture.current = null
+      if (hasChangeEvent) source.removeEventListener('clipboardchange', onChange)
+      window.removeEventListener('focus', onResume)
+      window.removeEventListener('pageshow', onResume)
+      document.removeEventListener('visibilitychange', onResume)
+    }
   }, [state.preferences.captureEnabled])
 
   function changeSession(patch: Partial<ClipboardState['session']>) {
@@ -574,17 +600,29 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
   const dialogProps: ClipboardSaveDialogProps = {
     state, groups: [...props.groups, ...extraGroups.filter((group) => !props.groups.some((item) => item.id === group.id))], busy, reading, loading, notice, syncStatus, cacheError, saveSummary, conflict: Boolean(conflict), datasetChanged, latestRecordId: state.records[0]?.id ?? null,
     onRetrySync: async () => {
-      if (damagedCache.current && !recoveryExportRequested.current) { setNotice('请先下载原始缓存保存副本，下载成功后才能恢复本机写入'); return }
+      const epoch = runtime.current.epoch
+      if (damagedCache.current && !recoveryExportRequested.current) {
+        await ensureLoaded(true)
+        if (runtime.current.epoch !== epoch) return
+        if (damagedCache.current) { setNotice('原缓存尚未完整读出，请先下载原始缓存保存副本，下载成功后才能恢复本机写入'); return }
+      }
       damagedCache.current = false; recoveryExportRequested.current = false
       runtime.current.localSaved = -1; await synchronize(); await cacheLocal()
     },
     onExportDrafts: () => {
       const epoch = runtime.current.epoch
       void import('./sourceArtifactDownload').then(async ({ downloadClipboardBlob }) => {
-        const recovery = damagedCache.current ? await readRawClipboardCache(runtime.current.cacheKey) : undefined
+        let recovery: unknown
+        let recoveryRead = !damagedCache.current
+        let recoveryError: string | undefined
+        if (damagedCache.current) {
+          try { recovery = await readRawClipboardCache(runtime.current.cacheKey); recoveryRead = true }
+          catch (error) { recoveryError = errorMessage(error) }
+        }
         if (runtime.current.epoch !== epoch) return
-        downloadClipboardBlob(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), scope: runtime.current.scope, state: current.current, rawCacheRecovery: recovery }, null, 2)], { type: 'application/json' }), 'clipboard-drafts.json')
-        if (damagedCache.current) { recoveryExportRequested.current = true; setNotice('已请求下载原始缓存副本。确认文件已保存后，点击“重试同步与本机存储”恢复写入并替换原缓存') }
+        downloadClipboardBlob(new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), scope: runtime.current.scope, state: current.current, rawCacheRecovery: recovery, rawCacheRecoveryError: recoveryError }, null, 2)], { type: 'application/json' }), 'clipboard-drafts.json')
+        if (damagedCache.current && recoveryRead) { recoveryExportRequested.current = true; setNotice('已请求下载原始缓存副本。确认文件已保存后，点击“重试同步与本机存储”恢复写入并替换原缓存') }
+        else if (damagedCache.current) setNotice('已请求下载当前草稿；原缓存仍未完整读出，继续保留写入保护，请重试读取')
       }).catch((error) => setNotice(`草稿下载未完成：${errorMessage(error)}`))
     },
     onApplySelection: (ids) => publish(selectClipboardRecords(current.current, ids)),
