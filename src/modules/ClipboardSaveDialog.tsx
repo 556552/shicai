@@ -4,7 +4,7 @@ import { normalizeMaterialFieldSchema, type MaterialFieldSchema } from '../custo
 import { MarkdownDisplay } from '../MarkdownDisplay'
 import { richTextPreviewMarkdownConfig, type DisplayMarkdownConfig } from '../displayEngine'
 import { sourceArtifactOriginalText } from '../sourceArtifact'
-import { DialogPortal, NativeButton, NativeCheckbox, NativeDialog, NativeMenu, NativePopover, NativeTextArea, NativeTextField } from '../ui/native'
+import { DialogPortal, NativeButton, NativeCheckbox, NativeDialog, NativeMenu, NativePopover, NativeSearchField, NativeTextArea, NativeTextField } from '../ui/native'
 import { CustomFieldValuesEditor } from './customFieldValuesEditor'
 import type { ClipboardDraft, ClipboardRecord, ClipboardSaveDialogProps, ClipboardTab } from './clipboardTypes'
 import { clipboardMissingFields, clipboardPreferenceNumber, clipboardProcessedRecordIds } from './clipboardState'
@@ -104,10 +104,15 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
   const [pasteOpen, setPasteOpen] = useState(false)
   const [collectorOpen, setCollectorOpen] = useState(false)
   const [tagsInput, setTagsInput] = useState(session.commonTags.join(', '))
+  const [libraryQuery, setLibraryQuery] = useState('')
   const tagsFocused = useRef(false)
   const panelId = useId()
   const selectableGroups = useMemo(() => groups.filter((group) => !group.archived), [groups])
   const selectedGroup = selectableGroups.find((group) => group.id === session.targetGroupId)
+  const libraryFilter = libraryQuery.trim().toLocaleLowerCase()
+  const matchingGroups = useMemo(() => selectableGroups.filter((group) => group.name.toLocaleLowerCase().includes(libraryFilter)), [selectableGroups, libraryFilter])
+  // 筛选只缩小候选列表；保留当前项，避免原生 select 在目标被过滤后显示其他素材库。
+  const keepSelectedGroup = selectedGroup && !matchingGroups.some((group) => group.id === selectedGroup.id)
   const schema = useMemo(() => normalizeMaterialFieldSchema(selectedGroup?.fieldSchema), [selectedGroup?.fieldSchema])
   const previewConfig = useMemo(() => richTextPreviewMarkdownConfig(selectedGroup?.displayConfig.markdown), [selectedGroup?.displayConfig.markdown])
   const selectedRecords = useMemo(() => {
@@ -210,11 +215,14 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
           </div>
           <aside className="clipboard-save-options" aria-label="保存选项">
             <div className="clipboard-library-heading"><strong>保存到素材库</strong><NativeButton className="native-action-button quiet" disabled={blocked} aria-expanded={newGroupOpen} onClick={() => setNewGroupOpen((open) => !open)}>新建素材库</NativeButton></div>
+            <NativeSearchField fieldClassName="clipboard-library-filter" value={libraryQuery} aria-label="筛选素材库" placeholder="输入素材库名称筛选" maxLength={200} disabled={blocked} onValueChange={setLibraryQuery} />
+            {libraryFilter ? <p className="clipboard-help" role="status">{matchingGroups.length ? `匹配 ${matchingGroups.length} 个素材库` : '没有匹配的素材库，请调整或清除筛选。'}{keepSelectedGroup ? ' 当前保存位置保持不变。' : ''}</p> : null}
             <div className="clipboard-library-selector">
               <NativeMenu value={session.targetGroupId ?? ''} aria-label="保存到素材库" aria-invalid={session.targetGroupId !== null && !selectedGroup} disabled={blocked} onChange={(event) => props.onTargetGroupChange(event.target.value ? Number(event.target.value) : null)}>
                 <option value="">请选择素材库</option>
                 {session.targetGroupId !== null && !selectedGroup ? <option value={session.targetGroupId}>目标素材库已不可用</option> : null}
-                {selectableGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+                {keepSelectedGroup ? <option value={selectedGroup.id}>{selectedGroup.name}（当前选择）</option> : null}
+                {matchingGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
               </NativeMenu>
               <NativeButton className={`native-icon-action${preferences.lockedGroupId !== null ? ' active' : ''}`} aria-pressed={preferences.lockedGroupId !== null} disabled={blocked || !selectedGroup} title={preferences.lockedGroupId !== null ? '解除素材库锁定' : '锁定此素材库，下次打开继续使用'} onClick={props.onToggleLock}>{preferences.lockedGroupId !== null ? <Lock size={17} /> : <Unlock size={17} />}</NativeButton>
             </div>

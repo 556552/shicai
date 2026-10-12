@@ -60,8 +60,8 @@ export const NativeSearchField = forwardRef<HTMLInputElement, NativeSearchFieldP
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    // macOS HIG: Escape clears the search field when it has content.
-    if (event.key === 'Escape' && hasValue) {
+    // macOS HIG: Escape clears the search field when it has content; let the IME handle composition first.
+    if (event.key === 'Escape' && hasValue && !event.nativeEvent.isComposing) {
       event.preventDefault()
       event.stopPropagation()
       handleClear()
