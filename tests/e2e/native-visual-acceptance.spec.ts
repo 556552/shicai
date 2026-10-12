@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
-import { registeredMobileWorkspaceModules } from '../../src/modules/workspaceRegistry'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { registeredMobileWorkspaceModules, WORKSPACE_MODULE_REGISTRY } from '../../src/modules/workspaceRegistry'
 import { APPEARANCE_PRESETS, createAppearanceTokens } from '../../src/modules/appearancePalette'
+import { DEFAULT_ICON_PREFERENCES, ICON_PREFERENCES_STORAGE_KEY } from '../../src/modules/iconPreferences'
 
 const createdAt = '2026-06-27 09:00:00'
 const mobileNavigationItemCount = registeredMobileWorkspaceModules('primary').length + 1
@@ -393,6 +394,327 @@ async function openApp(page: Page, data = appData()) {
   await expect(page.locator('.app-error-fallback')).toHaveCount(0)
   await expect(page.locator('.workspace')).toBeVisible()
 }
+
+async function openIconSettings(page: Page, mobile: boolean) {
+  if (mobile) {
+    await page.locator('[data-mobile-tab-value="more"]').click()
+    await page.getByRole('button', { name: /^设置/ }).click()
+  } else await page.getByLabel('打开设置').click()
+  const panel = page.getByRole('region', { name: '界面图标' })
+  await expect(panel).toBeVisible()
+  return panel
+}
+
+function navigationIcon(page: Page) {
+  return page.locator('[data-workspace-module="generator"] [data-workspace-icon="generator"]:visible, [data-mobile-tab-value="generator"] [data-workspace-icon="generator"]:visible').first()
+}
+
+function iconSample(icon: Locator) {
+  return icon.evaluate(async (element) => {
+    const read = () => {
+      const svg = element.querySelector('svg')!
+      const style = getComputedStyle(element)
+      const glyph = getComputedStyle(svg)
+      const rect = element.getBoundingClientRect()
+      const stroke = glyph.strokeWidth.replace(/^calc\(([\d.]+(?:px)?)\)$/, '$1')
+      return { symbol: element.getAttribute('data-icon-symbol'), tone: element.getAttribute('data-icon-tone'), badge: element.getAttribute('data-icon-badge'), stroke, color: glyph.color, background: style.backgroundColor, radius: style.borderRadius, width: rect.width, height: rect.height, svgClass: svg.getAttribute('class') }
+    }
+    // 先解析样式，等待实际存在的容器/SVG转场完成，再比较最终显示状态。
+    const initial = read()
+    const animations = [...element.getAnimations(), ...element.querySelector('svg')!.getAnimations()]
+    if (!animations.length) return initial
+    await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)))
+    return read()
+  })
+}
+
+async function attachIconStyleCheckpoint(name: string, icon: Locator) {
+  const checkpoint = await icon.evaluate((element) => {
+    const svg = element.querySelector('svg')!
+    const container = getComputedStyle(element)
+    const glyph = getComputedStyle(svg)
+    const animations = (target: Element) => target.getAnimations().map((animation) => ({ type: animation.constructor.name, playState: animation.playState, currentTime: String(animation.currentTime) }))
+    return { rootWeight: document.documentElement.dataset.iconWeight, rootStroke: document.documentElement.style.getPropertyValue('--user-icon-stroke'), previewStroke: (element as HTMLElement).style.getPropertyValue('--user-icon-stroke'), inheritedStroke: container.getPropertyValue('--user-icon-stroke'), actualStroke: glyph.strokeWidth, containerTransition: container.transitionProperty, containerDuration: container.transitionDuration, glyphTransition: glyph.transitionProperty, glyphDuration: glyph.transitionDuration, containerAnimations: animations(element), glyphAnimations: animations(svg) }
+  })
+  await test.info().attach(name, { body: JSON.stringify(checkpoint), contentType: 'application/json' })
+}
+
+async function expectReadableIconPreview(panel: Locator) {
+  const preview = panel.getByLabel('图标预览')
+  await expect(preview.locator('.workspace-order-row')).toHaveCount(WORKSPACE_MODULE_REGISTRY.length)
+  const measure = () => panel.evaluate(async (element) => {
+    const preview = element.querySelector('[aria-label="图标预览"]')!
+    const heading = preview.querySelector('.system-settings-card-head strong')!
+    const status = element.querySelector('[role="status"]')!
+    const rows = [...preview.querySelectorAll('.workspace-order-row')]
+    const text = [heading, status, ...rows.map((row) => row.querySelector('strong')!)]
+    await Promise.all([element, ...text].flatMap((target) => target.getAnimations()).map((animation) => animation.finished.catch(() => undefined)))
+    const probe = document.createElement('span')
+    probe.style.cssText = 'position:absolute;color:var(--apple-text)'
+    element.appendChild(probe)
+    const reference = getComputedStyle(probe).color
+    probe.remove()
+    return {
+      readable: text.every((target) => getComputedStyle(target).color === reference),
+      rows: rows.map((row) => {
+        const label = row.querySelector('strong')! as HTMLElement
+        const rowRect = row.getBoundingClientRect()
+        const labelRect = label.getBoundingClientRect()
+        const glyphRect = row.querySelector('[data-workspace-icon]')!.getBoundingClientRect()
+        const range = document.createRange()
+        range.selectNodeContents(label)
+        const lines = new Set([...range.getClientRects()].map((rect) => Math.round(rect.top)))
+        return row.scrollWidth <= row.clientWidth + 1 && label.scrollWidth <= label.clientWidth + 1 && labelRect.left >= glyphRect.right - 1 && labelRect.right <= rowRect.right + 1 && labelRect.top >= rowRect.top - 1 && labelRect.bottom <= rowRect.bottom + 1 && lines.size === 1
+      }),
+    }
+  })
+  await expect.poll(async () => (await measure()).readable).toBe(true)
+  expect((await measure()).rows.every(Boolean)).toBe(true)
+}
+
+async function expectTouchableIconFooter(panel: Locator) {
+  expect(await panel.locator('select,button').evaluateAll((elements) => elements.every((element) => element.getBoundingClientRect().height >= 44))).toBe(true)
+  const reset = panel.getByRole('button', { name: '恢复默认图标', exact: true })
+  await reset.scrollIntoViewIfNeeded()
+  const geometry = await reset.evaluate((element) => {
+    const rect = element.getBoundingClientRect()
+    const ancestors: Element[] = []
+    for (let current = element.parentElement; current; current = current.parentElement) ancestors.push(current)
+    // 批量读取所有裁剪边界后再计算交集，不能仅凭按钮位于viewport就判触达。
+    const clips = ancestors.map((ancestor) => ({ rect: ancestor.getBoundingClientRect(), style: getComputedStyle(ancestor) }))
+    const visible = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
+    for (const clip of clips) {
+      if (/auto|scroll|hidden|clip/.test(clip.style.overflowX)) { visible.left = Math.max(visible.left, clip.rect.left); visible.right = Math.min(visible.right, clip.rect.right) }
+      if (/auto|scroll|hidden|clip/.test(clip.style.overflowY)) { visible.top = Math.max(visible.top, clip.rect.top); visible.bottom = Math.min(visible.bottom, clip.rect.bottom) }
+    }
+    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+    return { complete: rect.left >= visible.left - 1 && rect.right <= visible.right + 1 && rect.top >= visible.top - 1 && rect.bottom <= visible.bottom + 1, hit: hit === element || element.contains(hit), overflow: document.documentElement.scrollWidth - innerWidth }
+  })
+  expect(geometry).toEqual({ complete: true, hit: true, overflow: 0 })
+}
+
+test('user icons preview actual symbols and styles, apply, reload and restore independently', async ({ page, browserName }) => {
+  const mobile = browserName === 'webkit'
+  await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1440, height: 900 })
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  const data = appData()
+  data.settings.theme = 'light'
+  await openApp(page, data)
+  await page.route('**/api/save_app_settings', async (route) => {
+    Object.assign(data.settings, route.request().postDataJSON().settings)
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) })
+  })
+  const panel = await openIconSettings(page, mobile)
+  const live = navigationIcon(page)
+  const preview = panel.getByLabel('图标预览').locator('[data-workspace-icon="generator"]')
+  const before = await iconSample(live)
+  const previewBefore = await iconSample(preview)
+  const close = page.getByRole('button', { name: '关闭系统设置', exact: true }).locator('svg')
+  const closeBefore = await close.evaluate((element) => ({ color: getComputedStyle(element).color, shape: element.innerHTML, stroke: getComputedStyle(element).strokeWidth }))
+  expect(await panel.locator('select').count()).toBe(WORKSPACE_MODULE_REGISTRY.length + 3)
+  await panel.getByLabel('图标线条', { exact: true }).selectOption('strong')
+  await panel.getByLabel('模块图标颜色', { exact: true }).selectOption('accent')
+  await panel.getByLabel('模块图标底形', { exact: true }).selectOption('circle')
+  await panel.getByLabel('生成模块图标', { exact: true }).selectOption('memory')
+  await expect(preview.locator('svg')).toHaveClass(/lucide-brain/)
+  await expect.poll(async () => Number.parseFloat((await iconSample(preview)).stroke)).toBeGreaterThan(Number.parseFloat(previewBefore.stroke))
+  await expect.poll(async () => (await iconSample(preview)).color).not.toBe(previewBefore.color)
+  expect(await iconSample(live)).toEqual(before)
+  await panel.getByRole('button', { name: '应用图标', exact: true }).click()
+  await expect(live.locator('svg')).toHaveClass(/lucide-brain/)
+  await expect(live).toHaveAttribute('data-icon-tone', 'accent')
+  await expect(live).toHaveAttribute('data-icon-badge', 'circle')
+  await expect.poll(async () => Number.parseFloat((await iconSample(live)).stroke)).toBe(Number.parseFloat((await iconSample(preview)).stroke))
+  expect(await close.evaluate((element) => ({ color: getComputedStyle(element).color, shape: element.innerHTML }))).toEqual({ color: closeBefore.color, shape: closeBefore.shape })
+  await expect.poll(() => close.evaluate((element) => Number.parseFloat(getComputedStyle(element).strokeWidth))).toBeGreaterThan(Number.parseFloat(closeBefore.stroke))
+
+  // 增强对比度下轻盈草稿与实际图标都保留可见线宽，预览不能绕过共享增强规则。
+  await page.emulateMedia({ contrast: 'more' })
+  await panel.getByLabel('图标线条', { exact: true }).selectOption('fine')
+  await attachIconStyleCheckpoint('icons-fine-preview-before-stable-read', preview)
+  await expect.poll(async () => Number.parseFloat((await iconSample(preview)).stroke)).toBe(2)
+  const fineContrast = Number.parseFloat((await iconSample(preview)).stroke)
+  await panel.getByRole('button', { name: '应用图标', exact: true }).click()
+  await expect.poll(async () => Number.parseFloat((await iconSample(live)).stroke)).toBe(fineContrast)
+  await page.emulateMedia({ contrast: 'no-preference' })
+  const circleSlot = await iconSample(live)
+  await panel.getByLabel('图标线条', { exact: true }).selectOption('strong')
+  await panel.getByLabel('模块图标底形', { exact: true }).selectOption('plain')
+  await panel.getByRole('button', { name: '应用图标', exact: true }).click()
+  await expect(live).toHaveAttribute('data-icon-badge', 'plain')
+  await expect.poll(async () => (await iconSample(live)).background).toBe('rgba(0, 0, 0, 0)')
+  const plainSlot = await iconSample(live)
+  expect({ width: plainSlot.width, height: plainSlot.height }).toEqual({ width: circleSlot.width, height: circleSlot.height })
+  expect(plainSlot.background).toBe('rgba(0, 0, 0, 0)')
+
+  const colors = page.getByRole('region', { name: '界面配色' })
+  await colors.getByLabel('配色方案', { exact: true }).selectOption('forest')
+  await colors.getByRole('button', { name: '应用配色', exact: true }).click()
+  await expect.poll(async () => (await iconSample(live)).color).not.toBe(plainSlot.color)
+  await preview.scrollIntoViewIfNeeded()
+  await expectReadableIconPreview(panel)
+  await page.screenshot({ path: test.info().outputPath('icons-custom-light.png') })
+  await page.getByRole('radio', { name: '深色', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(live.locator('svg')).toHaveClass(/lucide-brain/)
+  await preview.scrollIntoViewIfNeeded()
+  await expectReadableIconPreview(panel)
+  await page.screenshot({ path: test.info().outputPath('icons-custom-dark.png') })
+  const colorCache = await page.evaluate(() => localStorage.getItem('random-token-studio:appearance:v1'))
+  await page.reload()
+  await expect(page.locator('.workspace')).toBeVisible()
+  const restored = await openIconSettings(page, mobile)
+  await expect(restored.getByLabel('图标线条', { exact: true })).toHaveValue('strong')
+  await expect(restored.getByLabel('模块图标颜色', { exact: true })).toHaveValue('accent')
+  await expect(restored.getByLabel('模块图标底形', { exact: true })).toHaveValue('plain')
+  await expect(restored.getByLabel('生成模块图标', { exact: true })).toHaveValue('memory')
+  await expect(navigationIcon(page).locator('svg')).toHaveClass(/lucide-brain/)
+  if (mobile) await expectTouchableIconFooter(restored)
+  await restored.getByRole('button', { name: '恢复默认图标', exact: true }).click()
+  await expect(navigationIcon(page).locator('svg')).toHaveClass(/lucide-shuffle/)
+  await expect(navigationIcon(page)).toHaveAttribute('data-icon-badge', DEFAULT_ICON_PREFERENCES.badge)
+  await expect(restored.getByRole('button', { name: '恢复默认图标', exact: true })).toBeDisabled()
+  expect(await page.evaluate((key) => localStorage.getItem(key), ICON_PREFERENCES_STORAGE_KEY)).toBeNull()
+  expect(await page.evaluate(() => localStorage.getItem('random-token-studio:appearance:v1'))).toBe(colorCache)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await restored.getByLabel('图标预览').scrollIntoViewIfNeeded()
+  await expectReadableIconPreview(restored)
+  await page.screenshot({ path: test.info().outputPath('icons-restored.png') })
+})
+
+test('user icons follow other tabs while preserving pending choices and rapid reset', async ({ page, context, browserName }) => {
+  const mobile = browserName === 'webkit'
+  const other = await context.newPage()
+  for (const current of [page, other]) {
+    await current.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1440, height: 900 })
+    await current.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+    await openApp(current)
+    await openIconSettings(current, mobile)
+  }
+  const panel = (current: Page) => current.getByRole('region', { name: '界面图标' })
+  await panel(other).getByLabel('图标线条', { exact: true }).selectOption('strong')
+  await panel(other).getByLabel('生成模块图标', { exact: true }).selectOption('memory')
+  await panel(other).getByRole('button', { name: '应用图标', exact: true }).click()
+  await expect(panel(page).getByLabel('图标线条', { exact: true })).toHaveValue('strong')
+  await expect(panel(page).getByLabel('生成模块图标', { exact: true })).toHaveValue('memory')
+  await expect(panel(page).getByRole('button', { name: '恢复默认图标', exact: true })).toBeEnabled()
+  await panel(page).getByLabel('模块图标底形', { exact: true }).selectOption('circle')
+  await panel(other).getByLabel('图标线条', { exact: true }).selectOption('fine')
+  await panel(other).getByRole('button', { name: '应用图标', exact: true }).click()
+  await expect(panel(page).getByRole('status')).toContainText('草稿已保留')
+  await expect(panel(page).getByLabel('图标线条', { exact: true })).toHaveValue('strong')
+  await expect(panel(page).getByLabel('模块图标底形', { exact: true })).toHaveValue('circle')
+  await expect(navigationIcon(page)).toHaveAttribute('data-icon-badge', 'soft-square')
+  await panel(page).getByRole('button', { name: '应用图标', exact: true }).click()
+  await expect(panel(page).getByRole('status')).toContainText('图标已应用')
+  await expect(panel(page).getByRole('status')).not.toContainText('其他页面')
+  await expect(panel(other).getByLabel('模块图标底形', { exact: true })).toHaveValue('circle')
+  await expect(panel(other).getByLabel('图标线条', { exact: true })).toHaveValue('strong')
+  await panel(other).getByLabel('模块图标颜色', { exact: true }).selectOption('monochrome')
+  // 不等待另一页面读取中间值，最终必须跟随最后一次恢复默认。
+  await panel(other).getByRole('button', { name: '应用图标', exact: true }).click()
+  await panel(other).getByRole('button', { name: '恢复默认图标', exact: true }).click()
+  for (const current of [page, other]) {
+    await expect(panel(current).getByLabel('图标线条', { exact: true })).toHaveValue(DEFAULT_ICON_PREFERENCES.weight)
+    await expect(panel(current).getByLabel('生成模块图标', { exact: true })).toHaveValue('generator')
+    await expect(panel(current).getByRole('button', { name: '应用图标', exact: true })).toBeDisabled()
+    await expect(panel(current).getByRole('button', { name: '恢复默认图标', exact: true })).toBeDisabled()
+    await expect(navigationIcon(current).locator('svg')).toHaveClass(/lucide-shuffle/)
+  }
+  await other.close()
+})
+
+test('user icons keep applied preferences and editable choices when storage writes fail', async ({ page, browserName }) => {
+  const mobile = browserName === 'webkit'
+  await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1440, height: 900 })
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await openApp(page)
+  const panel = await openIconSettings(page, mobile)
+  await panel.getByLabel('图标线条', { exact: true }).selectOption('fine')
+  await panel.getByRole('button', { name: '应用图标', exact: true }).click()
+  await attachIconStyleCheckpoint('icons-fine-applied-before-baseline', navigationIcon(page))
+  await expect.poll(async () => Number.parseFloat((await iconSample(navigationIcon(page))).stroke)).toBe(1.6)
+  const before = await iconSample(navigationIcon(page))
+  const beforeCache = await page.evaluate((key) => localStorage.getItem(key), ICON_PREFERENCES_STORAGE_KEY)
+  await panel.getByLabel('图标线条', { exact: true }).selectOption('strong')
+  await panel.getByLabel('生成模块图标', { exact: true }).selectOption('memory')
+  await page.evaluate((iconKey) => {
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === iconKey && this.getItem('icon-test-full') === '1') throw new DOMException('Full', 'QuotaExceededError')
+      write.call(this, key, value)
+    }
+    localStorage.setItem('icon-test-full', '1')
+  }, ICON_PREFERENCES_STORAGE_KEY)
+  await panel.getByRole('button', { name: '应用图标', exact: true }).click()
+  await expect(panel.getByRole('status')).toContainText('未能保存图标')
+  await expect(panel.getByLabel('图标线条', { exact: true })).toHaveValue('strong')
+  await expect(panel.getByLabel('生成模块图标', { exact: true })).toHaveValue('memory')
+  await expect(panel.getByRole('button', { name: '应用图标', exact: true })).toBeEnabled()
+  expect(await iconSample(navigationIcon(page))).toEqual(before)
+  expect(await page.evaluate((key) => localStorage.getItem(key), ICON_PREFERENCES_STORAGE_KEY)).toBe(beforeCache)
+  await page.evaluate(() => localStorage.removeItem('icon-test-full'))
+  await panel.getByRole('button', { name: '应用图标', exact: true }).click()
+  await expect(panel.getByRole('status')).toContainText('图标已应用')
+  await expect(navigationIcon(page).locator('svg')).toHaveClass(/lucide-brain/)
+  await page.evaluate((iconKey) => {
+    const read = Storage.prototype.getItem
+    Storage.prototype.getItem = function (key) {
+      if (key === iconKey) throw new DOMException('Denied', 'SecurityError')
+      return read.call(this, key)
+    }
+  }, ICON_PREFERENCES_STORAGE_KEY)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(navigationIcon(page).locator('svg')).toHaveClass(/lucide-brain/)
+  await expect(panel.getByLabel('图标线条', { exact: true })).toHaveValue('strong')
+  await expect(panel.getByRole('button', { name: '应用图标', exact: true })).toBeDisabled()
+})
+
+test('user icons reject invalid stored records and cold-start safely when storage is denied', async ({ page, context, browserName }) => {
+  const mobile = browserName === 'webkit'
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1440, height: 900 })
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await openApp(page)
+  const panel = await openIconSettings(page, mobile)
+  await panel.getByLabel('图标线条', { exact: true }).selectOption('fine')
+  await panel.getByLabel('生成模块图标', { exact: true }).selectOption('memory')
+  await panel.getByRole('button', { name: '应用图标', exact: true }).click()
+  const valid = await page.evaluate((key) => localStorage.getItem(key), ICON_PREFERENCES_STORAGE_KEY)
+  const record = JSON.parse(valid!) as Record<string, unknown>
+  const other = await context.newPage()
+  await openApp(other)
+  const invalid = ['{bad-json', JSON.stringify({ ...record, version: 99 }), JSON.stringify({ ...record, weight: 'unsupported' }), JSON.stringify({ ...record, tone: 'url(invalid)' }), JSON.stringify({ ...record, symbols: { generator: 'unknown' } }), JSON.stringify({ ...record, symbols: { unknown: 'memory' } }), JSON.stringify({ ...record, symbols: [] }), JSON.stringify({ ...record, padding: 'x'.repeat(10000) })]
+  for (const cached of invalid) {
+    await other.evaluate(({ key, cached }) => localStorage.setItem(key, cached), { key: ICON_PREFERENCES_STORAGE_KEY, cached: valid! })
+    await expect(panel.getByLabel('图标线条', { exact: true })).toHaveValue('fine')
+    await expect(navigationIcon(page).locator('svg')).toHaveClass(/lucide-brain/)
+    await other.evaluate(({ key, cached }) => localStorage.setItem(key, cached), { key: ICON_PREFERENCES_STORAGE_KEY, cached })
+    await expect(panel.getByLabel('图标线条', { exact: true })).toHaveValue(DEFAULT_ICON_PREFERENCES.weight)
+    await expect(navigationIcon(page).locator('svg')).toHaveClass(/lucide-shuffle/)
+    await expect(panel.getByRole('button', { name: '恢复默认图标', exact: true })).toBeDisabled()
+  }
+  await page.reload()
+  await expect(page.locator('.workspace')).toBeVisible()
+  await expect(navigationIcon(page).locator('svg')).toHaveClass(/lucide-shuffle/)
+  await other.evaluate(({ key, cached }) => localStorage.setItem(key, cached), { key: ICON_PREFERENCES_STORAGE_KEY, cached: valid! })
+  await expect(navigationIcon(page).locator('svg')).toHaveClass(/lucide-brain/)
+  await page.addInitScript((iconKey) => {
+    const read = Storage.prototype.getItem
+    Storage.prototype.getItem = function (key) {
+      if (key === iconKey) throw new DOMException('Denied', 'SecurityError')
+      return read.call(this, key)
+    }
+  }, ICON_PREFERENCES_STORAGE_KEY)
+  await page.reload()
+  await expect(page.locator('.workspace')).toBeVisible()
+  const denied = await openIconSettings(page, mobile)
+  await expect(denied.getByLabel('图标线条', { exact: true })).toHaveValue(DEFAULT_ICON_PREFERENCES.weight)
+  await expect(navigationIcon(page).locator('svg')).toHaveClass(/lucide-shuffle/)
+  expect(errors).toEqual([])
+  await other.close()
+})
 
 test('user appearance reconciles a preference change before its mount subscription', async ({ page, browserName }) => {
   const mobile = browserName === 'webkit'

@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react'
+import { useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { NativeButton } from '../ui/NativeButton'
 import { workspaceRegistration, type WorkspaceModule } from './workspaceRegistry'
+import { DEFAULT_ICON_PREFERENCES, getIconPreferencesSnapshot, iconStrokeWidth, subscribeIconPreferences, type IconPreferences } from './iconPreferences'
 
 const WORKSPACE_ICON_SIZES = {
   compact: 15,
@@ -15,18 +16,24 @@ export type WorkspaceIconSize = keyof typeof WORKSPACE_ICON_SIZES
 export type WorkspaceIconProps = {
   className?: string
   module: WorkspaceModule
+  preferences?: IconPreferences
   size?: WorkspaceIconSize
 }
 
 /** Keeps workspace symbols visually consistent while their semantic color comes from CSS tokens. */
-export function WorkspaceIcon({ className = '', module, size = 'navigation' }: WorkspaceIconProps) {
-  const Icon = workspaceRegistration(module).icon
+export function WorkspaceIcon({ className = '', module, preferences, size = 'navigation' }: WorkspaceIconProps) {
+  // 全部身份图标共用稳定快照；设置预览只覆盖当前实例，不修改已应用的偏好。
+  const saved = useSyncExternalStore(subscribeIconPreferences, getIconPreferencesSnapshot, () => DEFAULT_ICON_PREFERENCES)
+  const effective = preferences ?? saved
+  const symbol = effective.symbols[module] ?? module
+  const Icon = workspaceRegistration(symbol).icon
   const classNames = ['workspace-identity-icon', `workspace-identity-${module}`, `workspace-identity-${size}`, className]
     .filter(Boolean)
     .join(' ')
 
   return (
-    <span className={classNames} aria-hidden="true">
+    <span className={classNames} aria-hidden="true" data-workspace-icon={module} data-icon-symbol={symbol} data-icon-tone={effective.tone} data-icon-badge={effective.badge}
+      style={preferences ? { '--user-icon-stroke': iconStrokeWidth(effective.weight) } as CSSProperties : undefined}>
       <Icon size={WORKSPACE_ICON_SIZES[size]} strokeWidth={1.9} />
     </span>
   )

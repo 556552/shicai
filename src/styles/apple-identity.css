@@ -1,43 +1,56 @@
 /* Workspace identity: one icon geometry, one semantic module accent, one page hierarchy. */
 .workspace-module-generator,
-.workspace-page-header-generator {
+.workspace-page-header-generator,
+.workspace-identity-generator {
   --workspace-accent: var(--semantic-module-generator);
   --workspace-accent-soft: var(--semantic-module-generator-soft);
 }
 
 .workspace-module-materials,
-.workspace-page-header-materials {
+.workspace-page-header-materials,
+.workspace-identity-materials {
   --workspace-accent: var(--semantic-module-materials);
   --workspace-accent-soft: var(--semantic-module-materials-soft);
 }
 
 .workspace-module-history,
-.workspace-page-header-history {
+.workspace-page-header-history,
+.workspace-identity-history {
   --workspace-accent: var(--semantic-module-history);
   --workspace-accent-soft: var(--semantic-module-history-soft);
 }
 
 .workspace-module-memory,
-.workspace-page-header-memory {
+.workspace-page-header-memory,
+.workspace-identity-memory {
   --workspace-accent: var(--semantic-module-memory);
   --workspace-accent-soft: var(--semantic-module-memory-soft);
 }
 
 .workspace-module-exam,
-.workspace-page-header-exam {
+.workspace-page-header-exam,
+.workspace-identity-exam {
   --workspace-accent: var(--semantic-module-exam);
   --workspace-accent-soft: var(--semantic-module-exam-soft);
 }
 
 .workspace-module-knowledge,
-.workspace-page-header-knowledge {
+.workspace-page-header-knowledge,
+.workspace-identity-knowledge {
   --workspace-accent: var(--semantic-module-knowledge);
   --workspace-accent-soft: var(--semantic-module-knowledge-soft);
 }
 
+.workspace-module-bazi,
+.workspace-page-header-bazi,
+.workspace-identity-bazi {
+  --workspace-accent: var(--semantic-module-bazi);
+  --workspace-accent-soft: var(--semantic-module-bazi-soft);
+}
+
 .workspace-identity-icon {
-  --identity-color: var(--apple-text-secondary);
-  --identity-soft: var(--apple-control);
+  --identity-color: var(--workspace-accent, var(--apple-text-secondary));
+  --identity-soft: var(--workspace-accent-soft, var(--apple-control));
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -46,36 +59,6 @@
   color: var(--identity-color);
   background: var(--identity-soft);
   line-height: 0;
-}
-
-.workspace-identity-generator {
-  --identity-color: var(--semantic-module-generator);
-  --identity-soft: var(--semantic-module-generator-soft);
-}
-
-.workspace-identity-materials {
-  --identity-color: var(--semantic-module-materials);
-  --identity-soft: var(--semantic-module-materials-soft);
-}
-
-.workspace-identity-history {
-  --identity-color: var(--semantic-module-history);
-  --identity-soft: var(--semantic-module-history-soft);
-}
-
-.workspace-identity-memory {
-  --identity-color: var(--semantic-module-memory);
-  --identity-soft: var(--semantic-module-memory-soft);
-}
-
-.workspace-identity-exam {
-  --identity-color: var(--semantic-module-exam);
-  --identity-soft: var(--semantic-module-exam-soft);
-}
-
-.workspace-identity-knowledge {
-  --identity-color: var(--semantic-module-knowledge);
-  --identity-soft: var(--semantic-module-knowledge-soft);
 }
 
 .workspace-identity-compact {
@@ -111,49 +94,56 @@
 
 /* 中文注释：选中态颜色由 apple-shell.css 的 .module-nav-row.active 单源定义（selected 语义色，保 WCAG 对比度），此处不再重复声明。 */
 
-.module-nav-generator {
-  --workspace-nav-color: var(--semantic-module-generator);
-  --workspace-nav-soft: var(--semantic-module-generator-soft);
-}
-
-.module-nav-materials {
-  --workspace-nav-color: var(--semantic-module-materials);
-  --workspace-nav-soft: var(--semantic-module-materials-soft);
-}
-
-.module-nav-history {
-  --workspace-nav-color: var(--semantic-module-history);
-  --workspace-nav-soft: var(--semantic-module-history-soft);
-}
-
-.module-nav-memory {
-  --workspace-nav-color: var(--semantic-module-memory);
-  --workspace-nav-soft: var(--semantic-module-memory-soft);
-}
-
-.module-nav-exam {
-  --workspace-nav-color: var(--semantic-module-exam);
-  --workspace-nav-soft: var(--semantic-module-exam-soft);
-}
-
-.module-nav-knowledge {
-  --workspace-nav-color: var(--semantic-module-knowledge);
-  --workspace-nav-soft: var(--semantic-module-knowledge-soft);
-}
-
-.module-nav-bazi {
-  --workspace-nav-color: var(--semantic-module-bazi);
-  --workspace-nav-soft: var(--semantic-module-bazi-soft);
-}
-
+/* 导航与页头复用图标自身的模块映射，不另维护一套相同的导航颜色变量。 */
 .module-nav-row.active .workspace-identity-icon {
-  color: var(--workspace-nav-color);
-  background: color-mix(in srgb, var(--workspace-nav-color), transparent 84%);
+  color: var(--identity-color);
+  background: color-mix(in srgb, var(--identity-color), transparent 84%);
 }
 
 .module-nav-row:not(.active) .workspace-identity-icon {
   color: var(--apple-text-secondary);
   background: var(--apple-control);
+}
+
+/* 默认保留 Lucide 的原线宽及特例；工作区的 1.9 也让局部预览独立于全局偏好。 */
+:root[data-icon-weight] svg.lucide {
+  stroke-width: var(--user-icon-stroke, 2);
+}
+
+.workspace-identity-icon > svg.lucide {
+  stroke-width: var(--user-icon-stroke, 1.9);
+}
+
+/* 仅显式选择的外观覆盖 active、页头与顶栏；module 默认仍由各场景保留身份色。 */
+:root body .workspace-identity-icon[data-icon-tone='accent'] {
+  color: var(--apple-link);
+  background: var(--apple-action-soft);
+}
+
+:root body .workspace-identity-icon[data-icon-tone='monochrome'] {
+  color: var(--apple-text-secondary);
+  background: var(--apple-control);
+}
+
+:root body .workspace-identity-icon[data-icon-badge='circle'] {
+  border-radius: 50%;
+}
+
+:root body .workspace-identity-icon[data-icon-badge='plain'] {
+  background: transparent;
+}
+
+@media (prefers-contrast: more) {
+  :root[data-icon-weight='fine'] svg.lucide,
+  :root body .workspace-identity-icon > svg.lucide {
+    stroke-width: max(var(--user-icon-stroke, 1.9), 2);
+  }
+}
+
+@media (forced-colors: active) {
+  :root body .workspace-identity-icon[data-icon-tone] {
+    color: CanvasText;
+  }
 }
 
 .workspace-page-header {
