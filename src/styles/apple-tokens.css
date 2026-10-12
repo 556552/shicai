@@ -3,21 +3,22 @@
    所以主题切换只需要翻转 :root 上的 color-scheme（跟随系统就是 light dark 两个值都给）。
    构建时 Lightning CSS 会把 light-dark() 降级成自定义属性开关，产物不要求浏览器原生支持。
    注意读取方：light-dark() 只在真正当成颜色用时才挑边，直接读自定义属性文本拿到的是未解析的
-   字面量——需要颜色值的地方（如 mermaid 主题）要用隐藏探针解析，见 MarkdownDisplay.tsx。 */
+   字面量——需要颜色值的地方（如 mermaid 主题）要用隐藏探针解析，见 MarkdownDisplay.tsx。
+   自定义配色仅注入当前主题的 user-appearance 输入；默认值与增强对比度覆盖继续由这份色板管理。 */
 :root {
   color-scheme: light dark;
   /* 中性灰阶承载系统界面，品牌与模块色只负责身份和状态；浅深两侧都按画布、内容面、控件分层。
      暖色保留给用户的阅读高亮和内容，避免整片导航与弹层呈现黄褐色偏色。 */
-  --semantic-canvas: light-dark(#f5f5f7, #141416);
-  --semantic-canvas-raised: light-dark(#fafafb, #1c1c1e);
+  --semantic-canvas: var(--user-appearance-canvas, light-dark(#f5f5f7, #141416));
+  --semantic-canvas-raised: var(--user-appearance-canvas-raised, light-dark(#fafafb, #1c1c1e));
   --semantic-canvas-immersive: #0b0b0d;
-  --semantic-surface: light-dark(#ffffff, #242426);
+  --semantic-surface: var(--user-appearance-surface, light-dark(#ffffff, #242426));
   --semantic-surface-solid: var(--semantic-surface);
-  --semantic-surface-muted: light-dark(#f0f0f2, #2e2e31);
-  --semantic-surface-sidebar: light-dark(rgba(246, 246, 248, 0.94), rgba(28, 28, 30, 0.94));
-  --semantic-surface-toolbar: light-dark(rgba(250, 250, 252, 0.94), rgba(36, 36, 38, 0.94));
+  --semantic-surface-muted: var(--user-appearance-surface-muted, light-dark(#f0f0f2, #2e2e31));
+  --semantic-surface-sidebar: var(--user-appearance-surface-sidebar, light-dark(rgba(246, 246, 248, 0.94), rgba(28, 28, 30, 0.94)));
+  --semantic-surface-toolbar: var(--user-appearance-surface-toolbar, light-dark(rgba(250, 250, 252, 0.94), rgba(36, 36, 38, 0.94)));
   --semantic-surface-overlay: light-dark(rgba(18, 18, 20, 0.38), rgba(0, 0, 0, 0.62));
-  --semantic-functional-glass: light-dark(rgba(250, 250, 252, 0.88), rgba(36, 36, 38, 0.88));
+  --semantic-functional-glass: var(--user-appearance-functional-glass, light-dark(rgba(250, 250, 252, 0.88), rgba(36, 36, 38, 0.88)));
   --semantic-functional-glass-border: light-dark(rgba(60, 60, 67, 0.18), rgba(235, 235, 245, 0.16));
   --semantic-functional-glass-shadow: 0 8px 26px light-dark(rgba(0, 0, 0, 0.09), rgba(0, 0, 0, 0.32));
   --semantic-border: light-dark(rgba(60, 60, 67, 0.18), rgba(235, 235, 245, 0.18));
@@ -35,26 +36,26 @@
   --semantic-paper: #ffffff;
   /* 用户高亮前景与二维码的固定墨色，独立于界面的明暗主题。 */
   --semantic-contrast-ink: #000000;
-  --semantic-text-selection: light-dark(rgba(168, 52, 42, 0.18), rgba(232, 112, 95, 0.26));
+  --semantic-text-selection: var(--user-appearance-text-selection, light-dark(rgba(168, 52, 42, 0.18), rgba(232, 112, 95, 0.26)));
   --semantic-control: light-dark(rgba(60, 60, 67, 0.07), rgba(235, 235, 245, 0.10));
   --semantic-control-hover: light-dark(rgba(60, 60, 67, 0.12), rgba(235, 235, 245, 0.15));
   --semantic-control-active: light-dark(rgba(60, 60, 67, 0.17), rgba(235, 235, 245, 0.20));
   --semantic-input: light-dark(var(--semantic-surface), var(--semantic-surface-muted));
   /* 朱砂是"印"，不是按钮底色。它只出现在品牌标记、当前选中项、模块身份和关键数值上；填充按钮的红
      只留给危险操作，两者因此不会撞含义。 */
-  --semantic-brand: light-dark(#a8342a, #f59689);
-  --semantic-brand-soft: light-dark(rgba(168, 52, 42, 0.1), rgba(232, 112, 95, 0.16));
+  --semantic-brand: var(--user-appearance-brand, light-dark(#a8342a, #f59689));
+  --semantic-brand-soft: var(--user-appearance-brand-soft, light-dark(rgba(168, 52, 42, 0.1), rgba(232, 112, 95, 0.16)));
   /* 动作色从系统蓝换成墨蓝：饱和度克制，填充按钮与可读文字各有独立角色。 */
-  --semantic-action-primary: light-dark(#1d5286, #3573b0);
-  --semantic-action-hover: light-dark(#24608f, #3978b5);
-  --semantic-action-pressed: light-dark(#194873, #2c6299);
-  --semantic-action-on-soft: light-dark(#1a4d7f, #8cbdea);
-  --semantic-action-soft: light-dark(rgba(29, 82, 134, 0.1), rgba(53, 115, 176, 0.2));
-  --semantic-focus-ring: light-dark(#1d5286, #7fb4e8);
+  --semantic-action-primary: var(--user-appearance-action-primary, light-dark(#1d5286, #3573b0));
+  --semantic-action-hover: var(--user-appearance-action-hover, light-dark(#24608f, #3978b5));
+  --semantic-action-pressed: var(--user-appearance-action-pressed, light-dark(#194873, #2c6299));
+  --semantic-action-on-soft: var(--user-appearance-action-on-soft, light-dark(#1a4d7f, #8cbdea));
+  --semantic-action-soft: var(--user-appearance-action-soft, light-dark(rgba(29, 82, 134, 0.1), rgba(53, 115, 176, 0.2)));
+  --semantic-focus-ring: var(--user-appearance-focus-ring, light-dark(#1d5286, #7fb4e8));
   /* 选中态交给朱砂：整套界面里"当前在哪"是唯一需要一眼命中的信息，用印色标它最省力。 */
   /* 深色选中底是朱砂的低透明度混合色，正文色需单独留出对比度余量，避免小字号在底板上发糊。 */
-  --semantic-selected: light-dark(#a8342a, #f59689);
-  --semantic-selected-bg: light-dark(rgba(168, 52, 42, 0.1), rgba(232, 112, 95, 0.18));
+  --semantic-selected: var(--user-appearance-selected, light-dark(#a8342a, #f59689));
+  --semantic-selected-bg: var(--user-appearance-selected-bg, light-dark(rgba(168, 52, 42, 0.1), rgba(232, 112, 95, 0.18)));
   --semantic-reading-accent: light-dark(#5d4a8c, #c2a6e0);
   --semantic-destructive: light-dark(#9c1c17, #ffb4ad);
   --semantic-status-info: light-dark(#1a4d7f, #8cbdea);
@@ -408,7 +409,7 @@
   --apple-switch-knob: var(--semantic-switch-knob);
   --apple-switch-knob-shadow: var(--semantic-switch-knob-shadow);
   /* Vibrant overlay chrome (popover / context menu) — translucent on purpose so backdrop blur is real, not painted. */
-  --semantic-surface-popover: light-dark(rgba(252, 252, 253, 0.86), rgba(46, 46, 50, 0.82));
+  --semantic-surface-popover: var(--user-appearance-surface-popover, light-dark(rgba(252, 252, 253, 0.86), rgba(46, 46, 50, 0.82)));
   --apple-surface-popover: var(--semantic-surface-popover);
   /* Fully-rounded pill for capsule controls and status chips. */
   --apple-radius-pill: 999px;

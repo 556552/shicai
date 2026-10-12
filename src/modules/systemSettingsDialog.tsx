@@ -36,6 +36,7 @@ import { THEME_OPTIONS, type UserThemeMode } from './userExperience'
 import type { BackgroundsWorkspacePageProps } from './backgroundsWorkspacePage'
 import { ReleaseCenterPanel } from './releaseCenterPanel'
 import { useMobileTabBarLayout } from './useAppEnvironment'
+import { AppearanceSettingsPanel } from './appearanceSettingsPanel'
 
 // 中文注释：背景库面板保持独立懒分包（check:lazy-chunks 契约），仅在进入「个性化」页签时载入。
 const BackgroundsPersonalizationPanel = lazy(async () => {
@@ -459,6 +460,7 @@ export function SystemSettingsDialog({
                 onChange={(mode) => runUiAction(() => onThemeModeChange(mode))}
               />
             </section>
+            <AppearanceSettingsPanel disabled={busy} />
 
             <section className="system-settings-card system-settings-connection-card">
               <div className="system-settings-card-head">

@@ -17,6 +17,7 @@ import {
   type UserThemeMode,
 } from './userExperience'
 import type { WorkspaceModule } from './workspaceRegistry'
+import { APPEARANCE_STORAGE_KEY, applyStoredAppearance } from './appearanceRuntime'
 
 type ViewTransitionDocument = Document & {
   startViewTransition?: (callback: () => void) => Pick<ViewTransition, 'ready' | 'finished'>
@@ -61,15 +62,25 @@ export function useExperiencePreferences({
   const resolvedThemeMode = resolveThemeMode(themeMode, systemPrefersDark)
   const themeAppliedRef = useRef(false)
   useEffect(() => {
+    applyStoredAppearance()
+    const sync = (event: StorageEvent) => {
+      if (event.key === APPEARANCE_STORAGE_KEY || event.key === null) applyStoredAppearance()
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [])
+  useEffect(() => {
     const root = document.documentElement
     // 镜像到本地，供 index.html 的首帧脚本下次冷启动时读取。
     writeStoredThemeMode(themeMode)
     const applyTheme = () => {
       if (themeMode === 'system') {
         root.removeAttribute('data-theme')
+        applyStoredAppearance()
         return
       }
       root.setAttribute('data-theme', themeMode)
+      applyStoredAppearance()
     }
     // 首次应用只是与首帧脚本已经画好的结果对齐，没有像素变化，不该走一次转场。
     if (!themeAppliedRef.current) {
@@ -83,7 +94,10 @@ export function useExperiencePreferences({
   useEffect(() => {
     const query = window.matchMedia?.('(prefers-color-scheme: dark)')
     if (!query) return
-    const syncSystemTheme = () => setSystemPrefersDark(query.matches)
+    const syncSystemTheme = () => {
+      setSystemPrefersDark(query.matches)
+      applyStoredAppearance()
+    }
     syncSystemTheme()
     query.addEventListener('change', syncSystemTheme)
     return () => query.removeEventListener('change', syncSystemTheme)

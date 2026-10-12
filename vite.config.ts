@@ -157,8 +157,8 @@ export default defineConfig({
             // 大型功能模块仍保持独立懒加载，不把 PDF、Markdown、设置中心等代码带回首屏。
             {
               name: 'app-shared',
-              // 中文注释：剪贴板与字段导入工具原已在首屏使用，新增懒加载调用方不应把它们拆成额外请求。
-              test: /src\/(?:modules\/(?:a11yStatus|appRuntimeConstants|clipboardReadRequest|backgroundColorPipeline|backgrounds|codeBlockUtils|customFieldImport|desktopNotifications|feedbackSystem|feedbackTraining|generationSource|materialSectionRandomPreferences|moduleInspectors|quoteSpotlightPreferences|sensoryFeedback|siteCompliance|userExperience|VirtualFixedList|workspaceIdentity|workspaceRegistry)|(?:VirtualFixedList|clipboardMarkdownImages|clipboardTextNormalize|customFieldImport|customFields|documentImportPresets|imageViewerNavigation|resultTypes|serverEvents|sourceArtifact|userExperience))\.(?:ts|tsx)$/,
+              // 中文注释：首屏工具与配色镜像复用 app-shared；颜色算法和设置编辑器仍保留懒加载边界。
+              test: /src\/(?:modules\/(?:a11yStatus|appRuntimeConstants|appearanceRuntime|clipboardReadRequest|backgroundColorPipeline|backgrounds|codeBlockUtils|customFieldImport|desktopNotifications|feedbackSystem|feedbackTraining|generationSource|materialSectionRandomPreferences|moduleInspectors|quoteSpotlightPreferences|sensoryFeedback|siteCompliance|userExperience|VirtualFixedList|workspaceIdentity|workspaceRegistry)|(?:VirtualFixedList|colorScheme|clipboardMarkdownImages|clipboardTextNormalize|customFieldImport|customFields|documentImportPresets|imageViewerNavigation|resultTypes|serverEvents|sourceArtifact|userExperience))\.(?:ts|tsx)$/,
             },
             { name: 'schemas', test: /shared\/commandSchemas/, tags: ['$initial'] },
             { name: 'initial-deps', tags: ['$initial'] },

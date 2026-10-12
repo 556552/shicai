@@ -562,8 +562,8 @@ function MermaidDiagram({ source }: { source: string }) {
   const reactId = useId()
   const diagramId = useMemo(() => `display-mermaid-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`, [reactId])
   const diagramMeta = useMemo(() => mermaidDiagramMeta(source), [source])
-  const theme = useMermaidTheme()
-  const renderKey = useMemo(() => [diagramId, theme, source].join('\u0000'), [diagramId, source, theme])
+  const { theme, revision } = useMermaidTheme()
+  const renderKey = useMemo(() => [diagramId, theme, revision, source].join('\u0000'), [diagramId, source, theme, revision])
   if (mermaidSourceExceedsLimit(source)) {
     return (
       <figure className="display-mermaid failed" data-mermaid-kind={diagramMeta.kind}>
@@ -1042,14 +1042,21 @@ function containsMermaidCode(parent: Parent): boolean {
   )
 }
 
-function useMermaidTheme(): MermaidTheme {
-  const [theme, setTheme] = useState<MermaidTheme>(resolvedColorSchemeSnapshot)
+function mermaidThemeSnapshot() {
+  return { theme: resolvedColorSchemeSnapshot(), revision: typeof document === 'undefined' ? '' : document.documentElement.dataset.appearanceRevision ?? '' }
+}
+
+function useMermaidTheme() {
+  const [theme, setTheme] = useState(mermaidThemeSnapshot)
 
   useEffect(() => {
     const updateTheme = () => {
       // 主题变了，上一套解析出来的具体颜色全部作废。
       mermaidThemeVariableCache.clear()
-      setTheme(resolvedColorSchemeSnapshot())
+      // 明暗不变时用户仍可更换配色：具体颜色、SVG 缓存与 Mermaid 初始化必须一起失效。
+      initializedMermaidTheme = null
+      const next = mermaidThemeSnapshot()
+      setTheme((current) => current.theme === next.theme && current.revision === next.revision ? current : next)
     }
     updateTheme()
     return subscribeResolvedColorScheme(updateTheme)

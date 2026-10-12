@@ -29,7 +29,8 @@ function selectorBlock(source: string, selector: string) {
 
 /** 色板是 light-dark(浅, 深) 的单一真相源，取哪一侧由参数决定；对比度仍要两侧分别校验。 */
 function themeHex(source: string, name: string, theme: 'light' | 'dark') {
-  const declaration = source.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1]?.trim() ?? ''
+  const declaration = (source.match(new RegExp(`--${name}:\\s*([^;]+);`))?.[1]?.trim() ?? '')
+    .replace(/^var\(--user-appearance-[\w-]+,\s*(light-dark\(.+\))\)$/, '$1')
   const pair = /^light-dark\(\s*(#[0-9a-fA-F]{6})\s*,\s*(#[0-9a-fA-F]{6})\s*\)$/.exec(declaration)
   if (pair) return theme === 'light' ? pair[1] : pair[2]
   return /^#[0-9a-fA-F]{6}$/.test(declaration) ? declaration : ''

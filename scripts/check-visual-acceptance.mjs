@@ -411,8 +411,8 @@ check(
     '--apple-surface: var(--semantic-surface);',
   ])
     // 画布与纸面只要求成对声明浅深两侧；锁死具体色值等于把色板焊死，换不了主题。
-    && /--semantic-canvas:\s*light-dark\([^)]+\);/.test(sources.tokens)
-    && /--semantic-surface:\s*light-dark\([^)]+\);/.test(sources.tokens),
+    && /--semantic-canvas:\s*(?:var\(--user-appearance-canvas,\s*)?light-dark\(#[\da-f]{6},\s*#[\da-f]{6}\)\)?;/i.test(sources.tokens)
+    && /--semantic-surface:\s*(?:var\(--user-appearance-surface,\s*)?light-dark\(#[\da-f]{6},\s*#[\da-f]{6}\)\)?;/i.test(sources.tokens),
   '层次必须来自四档阴影阶梯，画布与纸面必须成对声明 light-dark()',
 )
 // 阶梯之外的字面量阴影是存量债务，按现状封顶，只许还不许借。

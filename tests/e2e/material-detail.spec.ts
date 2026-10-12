@@ -909,6 +909,37 @@ test('material detail explains empty text and protects invalid source snapshots'
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('e2e-copied-text'))).toBe(SECTIONED_DETAIL)
 })
 
+test('user appearance redraws an already open Mermaid diagram without changing its dark theme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await mockApp(page, { theme: 'dark' })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').nth(2).click()
+  const diagram = page.locator('.material-detail-dialog .display-mermaid.rendered')
+  await expect(diagram).toBeVisible({ timeout: 20_000 })
+  const stroke = () => diagram.locator('path.flowchart-link').first().evaluate((element) => getComputedStyle(element).stroke)
+  const initial = await stroke()
+  await page.evaluate(async () => {
+    const modulePath = '/src/modules/appearancePreferences.ts'
+    const { saveAppearanceColors } = await import(/* @vite-ignore */ modulePath)
+    if (!saveAppearanceColors({ action: '#75519a', selection: '#905a82', tint: '#95869e' })) throw new Error('Fixture palette could not save')
+  })
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  const expected = await page.evaluate(() => {
+    const hex = document.documentElement.style.getPropertyValue('--user-appearance-action-primary')
+    return `rgb(${[1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16)).join(', ')})`
+  })
+  await expect.poll(stroke).toBe(expected)
+  expect(expected).not.toBe(initial)
+  await expect(diagram).toContainText('用户发起更换')
+  await page.evaluate(async () => {
+    const modulePath = '/src/modules/appearancePreferences.ts'
+    const { saveAppearanceColors } = await import(/* @vite-ignore */ modulePath)
+    saveAppearanceColors(null)
+  })
+  await expect.poll(stroke).toBe(initial)
+})
+
 test('material detail renders indented Mermaid without header overlap on desktop and mobile', async ({ page }) => {
   await mockApp(page)
   await page.goto('/')

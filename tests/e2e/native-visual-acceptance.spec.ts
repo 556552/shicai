@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { registeredMobileWorkspaceModules } from '../../src/modules/workspaceRegistry'
+import { createAppearanceTokens } from '../../src/modules/appearancePalette'
 
 const createdAt = '2026-06-27 09:00:00'
 const mobileNavigationItemCount = registeredMobileWorkspaceModules('primary').length + 1
@@ -392,6 +393,102 @@ async function openApp(page: Page, data = appData()) {
   await expect(page.locator('.app-error-fallback')).toHaveCount(0)
   await expect(page.locator('.workspace')).toBeVisible()
 }
+
+test('user appearance supports preview, custom colors, theme switching, reload and reset', async ({ page, browserName }) => {
+  const mobile = browserName === 'webkit'
+  await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1440, height: 900 })
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  const data = appData()
+  data.settings.theme = 'light'
+  await openApp(page, data)
+  // 此测试的主题设置需实际保存，不能让 fixture 返回旧设置掩盖手动与系统外观的冲突。
+  await page.route('**/api/save_app_settings', async (route) => {
+    Object.assign(data.settings, route.request().postDataJSON().settings)
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) })
+  })
+  const openSettings = async () => {
+    if (mobile) {
+      await page.locator('[data-mobile-tab-value="more"]').click()
+      await page.getByRole('button', { name: /^设置/ }).click()
+    } else await page.getByLabel('打开设置').click()
+    await expect(page.getByRole('dialog', { name: '系统设置' })).toBeVisible()
+  }
+  await openSettings()
+  const panel = page.getByRole('region', { name: '界面配色' })
+  await panel.getByLabel('配色方案', { exact: true }).selectOption('forest')
+  const action = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--user-appearance-action-primary'))
+  expect(await action()).toBe('')
+  const preview = panel.getByLabel('配色预览').locator('.primary')
+  await expect.poll(() => preview.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe('rgb(29, 82, 134)')
+  await panel.getByRole('button', { name: '应用配色', exact: true }).click()
+  await expect.poll(action).not.toBe('')
+  const light = await action()
+  const revision = await page.locator('html').getAttribute('data-appearance-revision')
+  await panel.getByLabel('主操作色十六进制').fill('#xyz')
+  await expect(panel.getByRole('button', { name: '应用配色', exact: true })).toBeDisabled()
+  await expect(panel.getByRole('status')).toContainText('#RGB')
+  expect(await action()).toBe(light)
+  await panel.getByLabel('主操作色十六进制').fill('#fff')
+  await panel.getByLabel('选中强调色十六进制').fill('#000')
+  await panel.getByRole('button', { name: '应用配色', exact: true }).click()
+  await expect.poll(() => page.locator('html').getAttribute('data-appearance-revision')).not.toBe(revision)
+  const customLight = await action()
+  await preview.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: test.info().outputPath('appearance-custom-light.png') })
+  await page.getByRole('radio', { name: '深色', exact: true }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect.poll(action).not.toBe(customLight)
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].map((meta) => meta.content).every((value) => value === document.documentElement.style.getPropertyValue('--user-appearance-canvas')))).toBe(true)
+  const dark = await action()
+  if (mobile) {
+    const sizes = await panel.locator('button,input,select').evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().height))
+    expect(sizes.every((height) => height >= 44)).toBe(true)
+  }
+  await preview.scrollIntoViewIfNeeded()
+  const appearanceAudit = await new AxeBuilder({ page }).include('[aria-label="界面配色"]').withRules(['color-contrast', 'label']).analyze()
+  expect(appearanceAudit.violations).toEqual([])
+  await page.screenshot({ path: test.info().outputPath('appearance-custom-dark.png') })
+  await page.reload()
+  await expect(page.locator('.workspace')).toBeVisible()
+  await expect.poll(action).toBe(dark)
+  await openSettings()
+  await expect(panel.getByLabel('配色方案', { exact: true })).toHaveValue('custom')
+  await expect(panel.getByLabel('主操作色十六进制')).toHaveValue('#ffffff')
+  await panel.getByRole('button', { name: '恢复默认配色', exact: true }).click()
+  await expect.poll(action).toBe('')
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('random-token-studio:appearance:v1'))).toBeNull()
+  await expect(panel.getByLabel('配色方案', { exact: true })).toHaveValue('default')
+  await panel.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: test.info().outputPath('appearance-restored.png') })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  if (mobile) {
+    const sizes = await panel.locator('button,input,select').evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().height))
+    expect(sizes.every((height) => height >= 44)).toBe(true)
+  }
+})
+
+test('user appearance restores the access gate before full tokens load without changing its colors afterward', async ({ page }) => {
+  const colors = { action: '#75519a', selection: '#905a82', tint: '#95869e' }
+  const cached = { version: 1, colors, tokens: createAppearanceTokens(colors) }
+  const themeTokens = readFileSync('src/styles/apple-tokens.css', 'utf8')
+  await page.route('**/api/access_status', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: true, authenticated: false }) }))
+  const sample = () => page.evaluate(() => Object.fromEntries(['.access-gate-shell', '.access-gate-card', '.access-gate-input', '.access-gate-submit'].map((selector) => {
+    const style = getComputedStyle(document.querySelector(selector)!)
+    return [selector, { color: style.color, background: style.backgroundColor, border: style.borderColor }]
+  })))
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme === 'light' ? 'dark' : 'light', reducedMotion: 'reduce' })
+    await page.addInitScript(({ cached, theme }) => {
+      localStorage.setItem('random-token-studio:appearance:v1', JSON.stringify(cached))
+      localStorage.setItem('random-token-studio:theme-mode:v1', JSON.stringify(theme))
+    }, { cached, theme })
+    await page.goto('/')
+    await page.locator('.access-gate-input').fill('fixture')
+    const before = await sample()
+    await page.addStyleTag({ content: themeTokens })
+    expect(await sample()).toEqual(before)
+  }
+})
 
 test.describe('native visual acceptance', () => {
   test('access gate keeps semantic colors and visible focus before the full theme loads', async ({ page, browserName }) => {

@@ -27,7 +27,7 @@ export function subscribeResolvedColorScheme(onChange: () => void) {
   const query = typeof window.matchMedia === 'function' ? window.matchMedia(DARK_SCHEME_QUERY) : null
   query?.addEventListener('change', onChange)
   const observer = typeof MutationObserver === 'function' ? new MutationObserver(onChange) : null
-  observer?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+  observer?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-appearance-revision'] })
   return () => {
     query?.removeEventListener('change', onChange)
     observer?.disconnect()

@@ -82,6 +82,10 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/resultView.tsx', new Set(["./styles/apple-media-result-images.css"])],
 ])
 const VISUAL_ALGORITHM_FILES = new Set([
+  // 用户自选配色的明度运算和首帧镜像使用有限色值，不是组件里散落的产品颜色。
+  'src/modules/appearancePalette.ts',
+  'src/modules/appearanceRuntime.ts',
+  'src/appearancePalette.test.ts',
   'src/modules/visualIdentity.ts',
   'src/modules/backgroundColorPipeline.ts',
   // 用户提供的任意高亮色需要颜色运算；这里没有固定产品界面色。
@@ -886,6 +890,10 @@ function scanDanglingCssVars() {
     for (const match of source.matchAll(/(--[a-z0-9-]+)\s*:/g)) defined.add(match[1])
   }
   const injected = new Set()
+  // 配色变量由经过校验的角色表生成，沿实际注入模块推导白名单，不能放行任意 user 前缀。
+  const appearanceRuntime = readFileSync(join(SRC_ROOT, 'modules/appearanceRuntime.ts'), 'utf8')
+  const appearanceRoles = appearanceRuntime.match(/export const APPEARANCE_ROLES = \[([\s\S]+?)\]/)?.[1] ?? ''
+  for (const role of appearanceRoles.matchAll(/'([a-z-]+)'/g)) injected.add(`--user-appearance-${role[1]}`)
   for (const absolute of listFiles(SRC_ROOT)) {
     if (!SCANNED_EXTENSIONS.has(extname(absolute))) continue
     const source = readFileSync(absolute, 'utf8')

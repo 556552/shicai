@@ -6,8 +6,8 @@
     <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
     <link rel="apple-touch-icon" href="%BASE_URL%pwa-256.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2eee7" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1a1917" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f5f7" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141416" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="蓍蔡" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -25,6 +25,29 @@
       } catch (error) {
         // 隐私模式下 localStorage 不可读，跟随系统即可，不该阻断启动。
       }
+      // 配色计算留在设置懒分包；首帧只恢复经过白名单验证的 38 个颜色输入。
+      var appearanceTokens = {}
+      try {
+        var appearance = JSON.parse(window.localStorage.getItem('random-token-studio:appearance:v1'))
+        var appearanceColor = /^#[\da-f]{6}$/i
+        var appearanceToken = /^--user-appearance-(canvas|canvas-raised|surface|surface-muted|surface-sidebar|surface-toolbar|functional-glass|surface-popover|action-primary|action-hover|action-pressed|action-on-soft|action-soft|focus-ring|brand|brand-soft|selected|selected-bg|text-selection)-(light|dark)$/
+        if (appearance && appearance.version === 1 && appearance.colors && appearance.tokens
+          && ['action', 'selection', 'tint'].every(function (role) { return appearanceColor.test(appearance.colors[role]) })
+          && Object.keys(appearance.tokens).length === 38
+          && Object.entries(appearance.tokens).every(function (entry) { return appearanceToken.test(entry[0]) && typeof entry[1] === 'string' && appearanceColor.test(entry[1]) })) {
+          appearanceTokens = appearance.tokens
+        }
+      } catch (error) {
+        // 无效或不可读取的缓存退回默认；不影响已恢复的明暗主题。
+      }
+      var explicitTheme = document.documentElement.getAttribute('data-theme')
+      var darkTheme = explicitTheme === 'dark' || (explicitTheme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+      var themeCanvas = appearanceTokens['--user-appearance-canvas-' + (darkTheme ? 'dark' : 'light')] || (darkTheme ? '#141416' : '#f5f5f7')
+      var appearanceSuffix = darkTheme ? '-dark' : '-light'
+      Object.entries(appearanceTokens).forEach(function (entry) {
+        if (entry[0].endsWith(appearanceSuffix)) document.documentElement.style.setProperty(entry[0].slice(0, -appearanceSuffix.length), entry[1])
+      })
+      document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) { meta.content = themeCanvas })
     </script>
   </head>
   <body>

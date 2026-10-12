@@ -1,0 +1,113 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { APPEARANCE_PRESETS, createAppearanceTokens, normalizeAppearanceColors } from './modules/appearancePalette'
+import { APPEARANCE_STORAGE_KEY, applyStoredAppearance, readStoredAppearance } from './modules/appearanceRuntime'
+import { saveAppearanceColors } from './modules/appearancePreferences'
+
+const fsModule = 'node:fs'
+const vmModule = 'node:vm'
+const { readFileSync } = await import(/* @vite-ignore */ fsModule) as { readFileSync: (url: URL, encoding: string) => string }
+const { runInNewContext } = await import(/* @vite-ignore */ vmModule) as { runInNewContext: (code: string, context: Record<string, unknown>) => void }
+const bootScript = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<script>([\s\S]*?)<\/script>/)![1]
+
+// 独立 WCAG 亮度 oracle；不以生产算法的结果验证生产算法本身。
+function contrast(first: string, second: string) {
+  const lum = (hex: string) => {
+    const rgb = hex.slice(1).match(/../g)!.map((part) => parseInt(part, 16) / 255)
+    const linear = rgb.map((value) => value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4))
+    return linear.reduce((value, channel, index) => value + channel * [0.2126, 0.7152, 0.0722][index], 0)
+  }
+  const values = [lum(first), lum(second)].sort((a, b) => a - b)
+  return (values[1] + 0.05) / (values[0] + 0.05)
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('user appearance palette', () => {
+  it('normalizes only hex colours and rejects injected CSS', () => {
+    expect(normalizeAppearanceColors({ action: ' #ABC ', selection: '#000000', tint: '#fff' })).toEqual({ action: '#aabbcc', selection: '#000000', tint: '#ffffff' })
+    for (const value of [null, [], {}, { action: '#ffffff; color:red', selection: '#000', tint: '#fff' }, { action: 'url(test)', selection: '#000', tint: '#fff' }]) expect(normalizeAppearanceColors(value)).toBeNull()
+  })
+
+  it('keeps extreme and sampled colours readable in both themes', () => {
+    expect(contrast('#000000', '#ffffff')).toBe(21)
+    const samples = new Set(['#000000', '#ffffff', '#777777', ...APPEARANCE_PRESETS.flatMap((preset) => preset.colors ? [preset.colors.action, preset.colors.selection, preset.colors.tint] : [])])
+    for (let red = 0; red < 256; red += 51) for (let green = 0; green < 256; green += 51) for (let blue = 0; blue < 256; blue += 51) samples.add(`#${[red, green, blue].map((part) => part.toString(16).padStart(2, '0')).join('')}`)
+    for (const seed of samples) {
+      const tokens = createAppearanceTokens({ action: seed, selection: seed, tint: seed })
+      expect(Object.keys(tokens)).toHaveLength(38)
+      for (const theme of ['light', 'dark']) {
+        const color = (role: string) => tokens[`--user-appearance-${role}-${theme}`]
+        for (const role of ['action-primary', 'action-hover', 'action-pressed']) expect(contrast('#ffffff', color(role)), `${seed}/${theme}/${role}`).toBeGreaterThanOrEqual(4.5)
+        for (const foreground of ['action-on-soft', 'selected', 'brand', 'focus-ring']) for (const background of ['canvas', 'canvas-raised', 'surface', 'surface-muted', 'action-soft', 'selected-bg']) expect(contrast(color(foreground), color(background)), `${seed}/${theme}/${foreground}/${background}`).toBeGreaterThanOrEqual(7)
+        if (theme === 'dark') expect(contrast(color('action-primary'), color('canvas'))).toBeGreaterThanOrEqual(3)
+      }
+    }
+  })
+
+  it('persists, changes theme, restores defaults and handles storage failures without changing the applied palette', () => {
+    const values = new Map<string, string>()
+    const properties = new Map<string, string>()
+    const root = { dataset: { theme: 'light', appearanceRevision: '' }, style: {
+      get length() { return properties.size },
+      [Symbol.iterator]: () => properties.keys(),
+      getPropertyValue: (key: string) => properties.get(key) ?? '',
+      setProperty: (key: string, value: string) => properties.set(key, value),
+      removeProperty: (key: string) => properties.delete(key),
+    } }
+    const meta = { content: '' }
+    const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value), removeItem: (key: string) => values.delete(key) }
+    vi.stubGlobal('window', { localStorage: storage, matchMedia: () => ({ matches: true }) })
+    vi.stubGlobal('document', { documentElement: root, querySelectorAll: () => [meta] })
+    const colors = APPEARANCE_PRESETS[2].colors!
+    expect(saveAppearanceColors(colors)).toBe(true)
+    expect(properties.size).toBe(19)
+    expect(meta.content).toBe(createAppearanceTokens(colors)['--user-appearance-canvas-light'])
+    const revision = root.dataset.appearanceRevision
+    applyStoredAppearance()
+    expect(root.dataset.appearanceRevision).toBe(revision)
+    root.dataset.theme = 'dark'
+    applyStoredAppearance()
+    expect(meta.content).toBe(createAppearanceTokens(colors)['--user-appearance-canvas-dark'])
+    const before = [...properties]
+    storage.setItem = () => { throw new DOMException('Full', 'QuotaExceededError') }
+    expect(saveAppearanceColors(APPEARANCE_PRESETS[3].colors)).toBe(false)
+    expect([...properties]).toEqual(before)
+    expect(saveAppearanceColors(null)).toBe(true)
+    expect(properties.size).toBe(0)
+    expect(meta.content).toBe('#141416')
+    for (const value of ['bad JSON', 'null', '[]', '{"version":2}', '{"version":1,"tokens":{"--bad":"red"}}']) {
+      values.set(APPEARANCE_STORAGE_KEY, value)
+      expect(readStoredAppearance()).toBeNull()
+    }
+    storage.getItem = () => { throw new DOMException('Denied', 'SecurityError') }
+    expect(readStoredAppearance()).toBeNull()
+    expect(() => applyStoredAppearance()).not.toThrow()
+  })
+
+  it('executes the real first-paint script and restores the same variables and browser chrome as runtime', () => {
+    const colors = APPEARANCE_PRESETS[1].colors!
+    const valid = { version: 1, colors, tokens: createAppearanceTokens(colors) }
+    const invalidTokens = { ...valid, tokens: { ...valid.tokens, '--user-appearance-canvas-light': 'url(https://invalid.test)' } }
+    for (const stored of [valid, invalidTokens, { ...valid, version: 2 }, null, []]) for (const mode of ['system', 'light', 'dark']) for (const systemDark of [false, true]) {
+      const properties = new Map<string, string>()
+      const root = { dataset: {} as Record<string, string>, getAttribute: () => root.dataset.theme ?? null,
+        setAttribute: (_key: string, value: string) => { root.dataset.theme = value },
+        style: { [Symbol.iterator]: () => properties.keys(), getPropertyValue: (key: string) => properties.get(key) ?? '',
+          setProperty: (key: string, value: string) => properties.set(key, value), removeProperty: (key: string) => properties.delete(key) } }
+      const metas = [{ content: '' }, { content: '' }]
+      const browser = { localStorage: { getItem: (key: string) => JSON.stringify(key === APPEARANCE_STORAGE_KEY ? stored : mode) }, matchMedia: () => ({ matches: systemDark }) }
+      const doc = { documentElement: root, querySelectorAll: () => metas }
+      runInNewContext(bootScript, { window: browser, document: doc })
+      const bootProperties = [...properties]
+      const bootMeta = metas.map((meta) => meta.content)
+      vi.stubGlobal('window', browser)
+      vi.stubGlobal('document', doc)
+      applyStoredAppearance()
+      expect([...properties]).toEqual(bootProperties)
+      expect(metas.map((meta) => meta.content)).toEqual(bootMeta)
+      expect(properties.size).toBe(stored === valid ? 19 : 0)
+      const dark = mode === 'dark' || (mode === 'system' && systemDark)
+      expect(bootMeta[0]).toBe(stored === valid ? valid.tokens[`--user-appearance-canvas-${dark ? 'dark' : 'light'}`] : dark ? '#141416' : '#f5f5f7')
+    }
+  })
+})
