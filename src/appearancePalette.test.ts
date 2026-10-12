@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { APPEARANCE_PRESETS, createAppearanceTokens, normalizeAppearanceColors } from './modules/appearancePalette'
-import { APPEARANCE_STORAGE_KEY, applyStoredAppearance, readStoredAppearance } from './modules/appearanceRuntime'
+import { APPEARANCE_STORAGE_KEY, applyStoredAppearance, readAppearanceStorage, readStoredAppearance, validateStoredAppearance } from './modules/appearanceRuntime'
 import { saveAppearanceColors } from './modules/appearancePreferences'
 
 const fsModule = 'node:fs'
@@ -109,5 +109,67 @@ describe('user appearance palette', () => {
       const dark = mode === 'dark' || (mode === 'system' && systemDark)
       expect(bootMeta[0]).toBe(stored === valid ? valid.tokens[`--user-appearance-canvas-${dark ? 'dark' : 'light'}`] : dark ? '#141416' : '#f5f5f7')
     }
+  })
+
+  it('rejects colour-shaped corrupted caches in runtime and the real first frame', () => {
+    const colors = APPEARANCE_PRESETS[1].colors!
+    const valid = { version: 1, colors, tokens: createAppearanceTokens(colors) }
+    const whiteTokens = Object.fromEntries(Object.keys(valid.tokens).map((key) => [key, '#ffffff']))
+    const cases = [
+      JSON.stringify({ ...valid, tokens: whiteTokens }),
+      JSON.stringify({ ...valid, colors: { ...colors, action: [colors.action] } }),
+      JSON.stringify({ ...valid, tokens: { ...valid.tokens, '--user-appearance-action-on-soft-light': '#ffffff' } }),
+      JSON.stringify({ ...valid, tokens: { ...valid.tokens, '--user-appearance-canvas-dark': '#ffffff' } }),
+      JSON.stringify({ ...valid, tokens: { ...valid.tokens, '--user-appearance-canvas-raised-light': valid.tokens['--user-appearance-canvas-light'] } }),
+      JSON.stringify(valid).padEnd(8193, ' '),
+    ]
+    for (const raw of cases) {
+      const properties = new Map<string, string>()
+      const root = { dataset: {} as Record<string, string>, getAttribute: () => null,
+        setAttribute: (_key: string, value: string) => { root.dataset.theme = value },
+        style: { setProperty: (key: string, value: string) => properties.set(key, value) } }
+      const browser = { localStorage: { getItem: (key: string) => key === APPEARANCE_STORAGE_KEY ? raw : '"light"' }, matchMedia: () => ({ matches: false }) }
+      vi.stubGlobal('window', browser)
+      expect(readStoredAppearance()).toBeNull()
+      runInNewContext(bootScript, { window: browser, document: { documentElement: root, querySelectorAll: () => [] } })
+      expect(properties.size).toBe(0)
+    }
+  })
+
+  it('retains readable v1 products from 512 independent extreme combinations and the 216-colour grid', () => {
+    const seeds = ['#000000', '#ffffff', '#ff0000', '#00ff00', '#0000ff', '#ffff00', '#00ffff', '#ff00ff']
+    const check = (colors: { action: string; selection: string; tint: string }) => {
+      const stored = { version: 1, colors, tokens: createAppearanceTokens(colors) }
+      expect(validateStoredAppearance(stored), JSON.stringify(colors)).toEqual(stored)
+    }
+    for (const action of seeds) for (const selection of seeds) for (const tint of seeds) check({ action, selection, tint })
+    for (let red = 0; red < 256; red += 51) for (let green = 0; green < 256; green += 51) for (let blue = 0; blue < 256; blue += 51) {
+      const seed = `#${[red, green, blue].map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
+      check({ action: seed, selection: seed, tint: seed })
+    }
+  })
+
+  it('normalizes cached hex case, distinguishes unavailable storage, and bounds parsing at 8192 characters', () => {
+    const colors = APPEARANCE_PRESETS[3].colors!
+    const valid = { version: 1, colors, tokens: createAppearanceTokens(colors) }
+    const uppercase = { ...valid, colors: Object.fromEntries(Object.entries(colors).map(([key, color]) => [key, color.toUpperCase()])),
+      tokens: Object.fromEntries(Object.entries(valid.tokens).map(([key, color]) => [key, color.toUpperCase()])) }
+    expect(validateStoredAppearance(uppercase)).toEqual(valid)
+    const properties = new Map<string, string>()
+    const root = { dataset: {} as Record<string, string>, getAttribute: () => 'light', setAttribute: () => undefined,
+      style: { setProperty: (key: string, value: string) => properties.set(key, value) } }
+    const browser = { localStorage: { getItem: () => JSON.stringify(uppercase) }, matchMedia: () => ({ matches: false }) }
+    runInNewContext(bootScript, { window: browser, document: { documentElement: root, querySelectorAll: () => [] } })
+    expect([...properties.values()]).toEqual(Object.entries(valid.tokens).filter(([key]) => key.endsWith('-light')).map(([, color]) => color))
+    const raw = JSON.stringify(valid).padEnd(8192, ' ')
+    vi.stubGlobal('window', { localStorage: { getItem: () => raw } })
+    expect(readAppearanceStorage()).toEqual({ value: valid, unavailable: false })
+    vi.stubGlobal('window', { localStorage: { getItem: () => `${raw} ` } })
+    expect(readAppearanceStorage()).toEqual({ value: null, unavailable: false })
+    vi.stubGlobal('window', { localStorage: { getItem: () => 'bad JSON' } })
+    expect(readAppearanceStorage()).toEqual({ value: null, unavailable: false })
+    vi.stubGlobal('window', { localStorage: { getItem: () => { throw new DOMException('Denied', 'SecurityError') } } })
+    expect(readAppearanceStorage()).toEqual({ value: null, unavailable: true })
+    expect(validateStoredAppearance({ get version() { throw new Error('Invalid record') } })).toBeNull()
   })
 })

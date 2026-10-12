@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { registeredMobileWorkspaceModules } from '../../src/modules/workspaceRegistry'
-import { createAppearanceTokens } from '../../src/modules/appearancePalette'
+import { APPEARANCE_PRESETS, createAppearanceTokens } from '../../src/modules/appearancePalette'
 
 const createdAt = '2026-06-27 09:00:00'
 const mobileNavigationItemCount = registeredMobileWorkspaceModules('primary').length + 1
@@ -393,6 +393,154 @@ async function openApp(page: Page, data = appData()) {
   await expect(page.locator('.app-error-fallback')).toHaveCount(0)
   await expect(page.locator('.workspace')).toBeVisible()
 }
+
+test('user appearance reconciles a preference change before its mount subscription', async ({ page, browserName }) => {
+  const mobile = browserName === 'webkit'
+  await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1440, height: 900 })
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await openApp(page)
+  const colors = APPEARANCE_PRESETS.find((preset) => preset.id === 'forest')!.colors!
+  const appearance = { version: 1, colors, tokens: createAppearanceTokens(colors) }
+  // 在面板已读取默认值、尚未注册监听时更新偏好；通知先发出，初始同步必须补回这个间隙。
+  await page.evaluate((stored) => {
+    const change = 'random-token-studio:appearance-change'
+    const key = 'random-token-studio:appearance:v1'
+    const register = window.addEventListener.bind(window)
+    let injected = false
+    let notifications = 0
+    register(change, () => { document.documentElement.dataset.testAppearanceMountNotifications = String(++notifications) })
+    Object.defineProperty(window, 'addEventListener', { configurable: true, value: (type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions) => {
+      if (type === change && !injected) {
+        injected = true
+        const serialized = JSON.stringify(stored)
+        localStorage.setItem(key, serialized)
+        window.dispatchEvent(new StorageEvent('storage', { key, newValue: serialized, storageArea: localStorage }))
+      }
+      register(type, listener, options)
+    } })
+  }, appearance)
+  if (mobile) {
+    await page.locator('[data-mobile-tab-value="more"]').click()
+    await page.getByRole('button', { name: /^设置/ }).click()
+  } else await page.getByLabel('打开设置').click()
+  const panel = page.getByRole('region', { name: '界面配色' })
+  await expect(page.locator('html')).toHaveAttribute('data-test-appearance-mount-notifications', '1')
+  await expect(panel.getByLabel('配色方案', { exact: true })).toHaveValue('forest')
+  await expect(panel.getByLabel('主操作色十六进制')).toHaveValue(colors.action)
+  await expect(panel.getByRole('button', { name: '应用配色', exact: true })).toBeDisabled()
+  await expect(panel.getByRole('button', { name: '恢复默认配色', exact: true })).toBeEnabled()
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--user-appearance-action-primary'))).toBe(appearance.tokens['--user-appearance-action-primary-light'])
+})
+
+test('user appearance follows other tabs without replacing pending or invalid drafts', async ({ page, context, browserName }) => {
+  const mobile = browserName === 'webkit'
+  const other = await context.newPage()
+  const panel = (current: Page) => current.getByRole('region', { name: '界面配色' })
+  const action = (current: Page) => current.evaluate(() => document.documentElement.style.getPropertyValue('--user-appearance-action-primary'))
+  const previewBackground = () => panel(other).getByLabel('配色预览').locator('.primary').evaluate(async (element) => {
+    const initial = getComputedStyle(element).backgroundColor
+    const animations = element.getAnimations()
+    if (!animations.length) return initial
+    await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)))
+    return getComputedStyle(element).backgroundColor
+  })
+  for (const current of [page, other]) {
+    await current.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1440, height: 900 })
+    await current.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+    await openApp(current)
+    if (mobile) {
+      await current.locator('[data-mobile-tab-value="more"]').click()
+      await current.getByRole('button', { name: /^设置/ }).click()
+    } else await current.getByLabel('打开设置').click()
+    await expect(panel(current)).toBeVisible()
+  }
+  await panel(other).getByLabel('配色方案', { exact: true }).selectOption('forest')
+  await panel(other).getByRole('button', { name: '应用配色', exact: true }).click()
+  await expect(panel(page).getByLabel('配色方案', { exact: true })).toHaveValue('forest')
+  await expect(panel(page).getByRole('button', { name: '恢复默认配色', exact: true })).toBeEnabled()
+  await expect(panel(page).getByRole('button', { name: '应用配色', exact: true })).toBeDisabled()
+  await expect.poll(() => action(page)).toBe(await action(other))
+
+  await panel(page).getByLabel('主操作色十六进制').fill('#ABC')
+  await panel(other).getByLabel('配色方案', { exact: true }).selectOption('plum')
+  await panel(other).getByRole('button', { name: '应用配色', exact: true }).click()
+  await expect(panel(page).getByRole('status')).toContainText('草稿已保留')
+  await expect(panel(page).getByLabel('主操作色十六进制')).toHaveValue('#ABC')
+  await expect(panel(page).getByLabel('配色方案', { exact: true })).toHaveValue('custom')
+  await expect(panel(page).getByRole('button', { name: '应用配色', exact: true })).toBeEnabled()
+  await panel(page).getByRole('button', { name: '应用配色', exact: true }).click()
+  await expect(panel(page).getByRole('status')).toContainText('配色已应用')
+  await expect(panel(other).getByLabel('主操作色十六进制')).toHaveValue('#aabbcc')
+  await expect(panel(other).getByLabel('配色方案', { exact: true })).toHaveValue('custom')
+
+  // 非法中间输入也属于未提交草稿；等待已有转场结束后确认预览不会退回默认色。
+  const previousPreview = await previewBackground()
+  await panel(other).getByLabel('主操作色十六进制').fill('#')
+  await expect(panel(other).getByRole('status')).toContainText('最近有效的预览')
+  await expect(panel(other).getByLabel('主操作色选色器')).toHaveValue('#aabbcc')
+  await expect.poll(previewBackground).toBe(previousPreview)
+  await panel(page).getByLabel('配色方案', { exact: true }).selectOption('ocean')
+  await panel(page).getByRole('button', { name: '应用配色', exact: true }).click()
+  await expect(panel(other).getByRole('status')).toContainText('草稿已保留')
+  await expect(panel(other).getByRole('status')).toContainText('#RGB')
+  await expect(panel(other).getByLabel('主操作色十六进制')).toHaveValue('#')
+  await expect(panel(other).getByRole('button', { name: '应用配色', exact: true })).toBeDisabled()
+  await expect.poll(previewBackground).toBe(previousPreview)
+
+  await panel(other).getByLabel('配色方案', { exact: true }).selectOption('ocean')
+  // 两次真实操作之间不等待另一页同步，检查最终状态仍跟随最后一次恢复。
+  await panel(page).getByLabel('配色方案', { exact: true }).selectOption('graphite')
+  await panel(page).getByRole('button', { name: '应用配色', exact: true }).click()
+  await panel(page).getByRole('button', { name: '恢复默认配色', exact: true }).click()
+  for (const current of [page, other]) {
+    await expect(panel(current).getByLabel('配色方案', { exact: true })).toHaveValue('default')
+    await expect(panel(current).getByRole('button', { name: '恢复默认配色', exact: true })).toBeDisabled()
+    await expect.poll(() => action(current)).toBe('')
+    expect(await current.evaluate(() => localStorage.getItem('random-token-studio:appearance:v1'))).toBeNull()
+  }
+  await other.close()
+})
+
+test('user appearance keeps applied colors and editable draft when browser storage is full', async ({ page, browserName }) => {
+  const mobile = browserName === 'webkit'
+  await page.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1440, height: 900 })
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await openApp(page)
+  if (mobile) {
+    await page.locator('[data-mobile-tab-value="more"]').click()
+    await page.getByRole('button', { name: /^设置/ }).click()
+  } else await page.getByLabel('打开设置').click()
+  const panel = page.getByRole('region', { name: '界面配色' })
+  await panel.getByLabel('配色方案', { exact: true }).selectOption('forest')
+  await panel.getByRole('button', { name: '应用配色', exact: true }).click()
+  const previous = await page.evaluate(() => ({
+    action: document.documentElement.style.getPropertyValue('--user-appearance-action-primary'),
+    stored: localStorage.getItem('random-token-studio:appearance:v1'),
+  }))
+  await panel.getByLabel('配色方案', { exact: true }).selectOption('plum')
+  // 只令本功能的真实 Storage 写入失败，页面其余偏好与 fixture 继续正常工作。
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'random-token-studio:appearance:v1' && this.getItem('appearance-test-full') === '1') throw new DOMException('Full', 'QuotaExceededError')
+      write.call(this, key, value)
+    }
+    localStorage.setItem('appearance-test-full', '1')
+  })
+  await panel.getByRole('button', { name: '应用配色', exact: true }).click()
+  await expect(panel.getByRole('status')).toContainText('未能保存配色')
+  await expect(panel.getByLabel('配色方案', { exact: true })).toHaveValue('plum')
+  await expect(panel.getByRole('button', { name: '应用配色', exact: true })).toBeEnabled()
+  expect(await page.evaluate(() => ({
+    action: document.documentElement.style.getPropertyValue('--user-appearance-action-primary'),
+    stored: localStorage.getItem('random-token-studio:appearance:v1'),
+  }))).toEqual(previous)
+  await page.evaluate(() => localStorage.removeItem('appearance-test-full'))
+  await panel.getByRole('button', { name: '应用配色', exact: true }).click()
+  await expect(panel.getByRole('status')).toContainText('配色已应用')
+  await expect(panel.getByRole('button', { name: '应用配色', exact: true })).toBeDisabled()
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue('--user-appearance-action-primary'))).not.toBe(previous.action)
+})
 
 test('user appearance supports preview, custom colors, theme switching, reload and reset', async ({ page, browserName }) => {
   const mobile = browserName === 'webkit'

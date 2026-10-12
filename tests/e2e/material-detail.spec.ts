@@ -940,6 +940,123 @@ test('user appearance redraws an already open Mermaid diagram without changing i
   await expect.poll(stroke).toBe(initial)
 })
 
+async function collectAppearanceRuntimeErrors(page: Page) {
+  const errors: string[] = []
+  const browserDiagnostics: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => { if (message.type() === 'error') browserDiagnostics.push(message.text()) })
+  await page.addInitScript(() => {
+    const target = window as Window & { appearanceDiagnostics: { errors: string[]; rejections: string[] } }
+    target.appearanceDiagnostics = { errors: [], rejections: [] }
+    const originalError = console.error
+    // 区分真实 JS 错误与浏览器自己的 viewport/HTTP 诊断；后者完整附档，不静默过滤。
+    console.error = (...args: unknown[]) => {
+      target.appearanceDiagnostics.errors.push(args.map((value) => String(value)).join(' '))
+      originalError.apply(console, args)
+    }
+    window.addEventListener('unhandledrejection', (event) => target.appearanceDiagnostics.rejections.push(String(event.reason)))
+  })
+  return async () => {
+    await test.info().attach('appearance-browser-diagnostics', { body: JSON.stringify(browserDiagnostics), contentType: 'application/json' })
+    expect(errors).toEqual([])
+    expect(await page.evaluate(() => (window as Window & { appearanceDiagnostics: { errors: string[]; rejections: string[] } }).appearanceDiagnostics)).toEqual({ errors: [], rejections: [] })
+  }
+}
+
+async function currentAppearanceAccent(page: Page) {
+  return page.evaluate(() => {
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--apple-accent)'
+    document.body.append(probe)
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return color
+  })
+}
+
+test('user appearance settles queued Mermaid diagrams after rapid saves and resets', async ({ page }) => {
+  const expectNoErrors = await collectAppearanceRuntimeErrors(page)
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await mockApp(page, { theme: 'dark' })
+  let releaseImport: () => void = () => undefined
+  const pendingImport = new Promise<void>((resolve) => { releaseImport = resolve })
+  let importHeld = false
+  // 暂缓真实动态依赖，确定第一项任务在途、后续图表仍排队；不替换 Mermaid 或 SVG 输出。
+  await page.route('**/mermaid.js*', async (route) => {
+    importHeld = true
+    await pendingImport
+    await route.continue()
+  })
+  try {
+    await page.goto('/')
+    await openFixtureLibrary(page)
+    await page.locator('.material-display-button').filter({ hasText: 'Mermaid 图型样式验收' }).click()
+    const diagrams = page.locator('.material-detail-dialog .display-mermaid')
+    await expect(diagrams).toHaveCount(5)
+    await expect.poll(() => importHeld).toBe(true)
+    await expect(page.locator('.material-detail-dialog .display-mermaid.rendered')).toHaveCount(0)
+    await page.evaluate(async () => {
+      const modulePath = '/src/modules/appearancePreferences.ts'
+      const { saveAppearanceColors } = await import(/* @vite-ignore */ modulePath)
+      const plum = { action: '#75519a', selection: '#905a82', tint: '#95869e' }
+      const forest = { action: '#28704c', selection: '#526d39', tint: '#789082' }
+      if (!saveAppearanceColors(plum)) throw new Error('First palette could not save')
+      // 让首次 revision 确实卸载旧 Reader，再在下一次队列执行前连续更新、重置并保存。
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      for (const colors of [forest, null, plum, null, forest]) {
+        if (!saveAppearanceColors(colors)) throw new Error('Rapid palette update failed')
+      }
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    })
+    await expect(page.locator('.material-detail-dialog .display-mermaid.rendered')).toHaveCount(0)
+    releaseImport()
+    await expect(page.locator('.material-detail-dialog .display-mermaid.rendered')).toHaveCount(5, { timeout: 20_000 })
+    await expect(page.locator('.material-detail-dialog .display-mermaid.failed')).toHaveCount(0)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    const accent = await currentAppearanceAccent(page)
+    for (const selector of ['path.flowchart-link', 'line.messageLine0']) {
+      await expect.poll(() => diagrams.locator(selector).first().evaluate((element) => getComputedStyle(element).stroke)).toBe(accent)
+    }
+    await expect(page.locator('.material-detail-dialog')).toContainText('返回处理结果')
+    await expectNoErrors()
+  } finally {
+    releaseImport()
+  }
+})
+
+test('user appearance follows system changes with current Mermaid colors and browser chrome', async ({ page }) => {
+  const expectNoErrors = await collectAppearanceRuntimeErrors(page)
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await mockApp(page, { theme: 'system' })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').nth(2).click()
+  const diagram = page.locator('.material-detail-dialog .display-mermaid.rendered')
+  await expect(diagram).toBeVisible({ timeout: 20_000 })
+  await page.evaluate(async () => {
+    const modulePath = '/src/modules/appearancePreferences.ts'
+    const { saveAppearanceColors } = await import(/* @vite-ignore */ modulePath)
+    if (!saveAppearanceColors({ action: '#75519a', selection: '#905a82', tint: '#95869e' })) throw new Error('System palette could not save')
+  })
+  const colors: string[] = []
+  for (const theme of ['light', 'dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+    await expect(page.locator('html')).not.toHaveAttribute('data-theme')
+    await expect.poll(() => page.evaluate((mode) => {
+      const saved = JSON.parse(localStorage.getItem('random-token-studio:appearance:v1')!).tokens as Record<string, string>
+      const root = document.documentElement
+      return root.style.getPropertyValue('--user-appearance-action-primary') === saved[`--user-appearance-action-primary-${mode}`]
+        && [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].every((meta) => meta.content === saved[`--user-appearance-canvas-${mode}`])
+    }, theme)).toBe(true)
+    const accent = await currentAppearanceAccent(page)
+    await expect.poll(() => diagram.locator('path.flowchart-link').first().evaluate((element) => getComputedStyle(element).stroke)).toBe(accent)
+    colors.push(accent)
+  }
+  expect(colors[1]).not.toBe(colors[0])
+  expect(colors[2]).toBe(colors[0])
+  await expectNoErrors()
+})
+
 test('material detail renders indented Mermaid without header overlap on desktop and mobile', async ({ page }) => {
   await mockApp(page)
   await page.goto('/')

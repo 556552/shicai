@@ -28,14 +28,44 @@
       // 配色计算留在设置懒分包；首帧只恢复经过白名单验证的 38 个颜色输入。
       var appearanceTokens = {}
       try {
-        var appearance = JSON.parse(window.localStorage.getItem('random-token-studio:appearance:v1'))
+        var appearanceRaw = window.localStorage.getItem('random-token-studio:appearance:v1')
+        var appearance = typeof appearanceRaw === 'string' && appearanceRaw.length <= 8192 ? JSON.parse(appearanceRaw) : null
         var appearanceColor = /^#[\da-f]{6}$/i
         var appearanceToken = /^--user-appearance-(canvas|canvas-raised|surface|surface-muted|surface-sidebar|surface-toolbar|functional-glass|surface-popover|action-primary|action-hover|action-pressed|action-on-soft|action-soft|focus-ring|brand|brand-soft|selected|selected-bg|text-selection)-(light|dark)$/
-        if (appearance && appearance.version === 1 && appearance.colors && appearance.tokens
-          && ['action', 'selection', 'tint'].every(function (role) { return appearanceColor.test(appearance.colors[role]) })
+        if (appearance && typeof appearance === 'object' && !Array.isArray(appearance) && appearance.version === 1
+          && appearance.colors && typeof appearance.colors === 'object' && !Array.isArray(appearance.colors)
+          && appearance.tokens && typeof appearance.tokens === 'object' && !Array.isArray(appearance.tokens)
+          && ['action', 'selection', 'tint'].every(function (role) { return typeof appearance.colors[role] === 'string' && appearanceColor.test(appearance.colors[role]) })
           && Object.keys(appearance.tokens).length === 38
           && Object.entries(appearance.tokens).every(function (entry) { return appearanceToken.test(entry[0]) && typeof entry[1] === 'string' && appearanceColor.test(entry[1]) })) {
-          appearanceTokens = appearance.tokens
+          // 与运行时校验一致：hex 外形合法不代表反差安全，损坏缓存不能把首帧变成白底白字。
+          var appearanceSurfaces = ['canvas', 'canvas-raised', 'surface', 'surface-muted', 'surface-sidebar', 'surface-toolbar', 'functional-glass', 'surface-popover']
+          var appearanceBackgrounds = appearanceSurfaces.concat(['action-soft', 'brand-soft', 'selected-bg', 'text-selection'])
+          var appearanceLuminance = function (hex) {
+            return [1, 3, 5].reduce(function (sum, offset, index) {
+              var channel = parseInt(hex.slice(offset, offset + 2), 16) / 255
+              return sum + (channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4)) * [0.2126, 0.7152, 0.0722][index]
+            }, 0)
+          }
+          var appearanceRatio = function (first, second) { return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05) }
+          var appearanceReadable = ['light', 'dark'].every(function (theme) {
+            var luma = {}
+            Object.entries(appearance.tokens).forEach(function (entry) {
+              if (entry[0].endsWith('-' + theme)) luma[entry[0].slice(18, -theme.length - 1)] = appearanceLuminance(entry[1])
+            })
+            var text = (theme === 'dark' ? ['#f5f5f7', '#d1d1d6', '#adaeb5'] : ['#1d1d1f', '#515154', '#66666c']).map(appearanceLuminance)
+            return ['action-primary', 'action-hover', 'action-pressed'].every(function (role) { return appearanceRatio(1, luma[role]) >= 4.5 })
+              && ['action-on-soft', 'selected', 'brand', 'focus-ring'].every(function (role) { return appearanceBackgrounds.every(function (background) { return appearanceRatio(luma[role], luma[background]) >= 7 }) })
+              && luma['canvas-raised'] > luma.canvas && luma.surface > luma['canvas-raised']
+              && (theme === 'dark' ? luma['surface-muted'] > luma.surface && appearanceRatio(luma['action-primary'], luma.canvas) >= 3 : luma['surface-muted'] < luma.canvas)
+              && text.every(function (color) { return appearanceSurfaces.every(function (role) { return appearanceRatio(color, luma[role]) >= 4.5 }) })
+              && appearanceBackgrounds.every(function (role) { return appearanceRatio(text[0], luma[role]) >= 4.5 })
+          })
+          if (appearanceReadable) {
+            appearanceTokens = Object.fromEntries(Object.entries(appearance.tokens).map(function (entry) { return [entry[0], entry[1].toLowerCase()] }))
+            // 首帧读取成功后，挂载期间即使存储临时拒绝读取，也可继续使用已验证的完整浅深色板。
+            window.__rtsAppearanceAtBoot = { version: 1, colors: appearance.colors, tokens: appearanceTokens }
+          }
         }
       } catch (error) {
         // 无效或不可读取的缓存退回默认；不影响已恢复的明暗主题。
