@@ -170,10 +170,11 @@ export function CategoryOutline({
   const mobileNodes = nodes.filter((node) => node.parentKey === mobileParentKey)
   return (
     <div className={nativeClassNames('category-outline', `category-outline-${density}`, className)}>
-      <div className="category-outline-tree" role="tree" aria-label={ariaLabel}>
+      {/* 空分类没有 treeitem，使用命名组保留上下文，避免声明一棵无节点的树。 */}
+      <div className="category-outline-tree" role={visibleNodes.length ? 'tree' : 'group'} aria-label={ariaLabel}>
         {visibleNodes.map(renderDesktopNode)}
       </div>
-      <div className="category-outline-mobile" aria-label={ariaLabel}>
+      <div className="category-outline-mobile" role="group" aria-label={ariaLabel}>
         <div className="category-outline-mobile-level">
           {mobileParent ? (
             <NativeButton

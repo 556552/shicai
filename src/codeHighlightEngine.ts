@@ -1,4 +1,5 @@
 import type { HighlighterCore, LanguageRegistration, ThemeRegistration } from 'shiki/core'
+import { readableForegroundColor } from './modules/appearancePalette'
 
 /*
  * Shiki 高亮引擎，不碰 DOM。
@@ -109,7 +110,19 @@ function ensureShikiTheme(highlighter: HighlighterCore, theme: string) {
   if (!loader) return Promise.reject(new Error(`Unknown shiki theme: ${theme}`))
   let load = shikiThemeLoads.get(theme)
   if (!load) {
-    load = highlighter.loadTheme(loader)
+    load = loader().then(({ default: registration }) => {
+      const background = registration.colors?.['editor.background'] ?? registration.bg
+      if (!background) return highlighter.loadTheme(registration)
+      // 复用配色的明度校准，保留语法色相；特殊 token 的自带底色也参与校验。
+      const tokenColors = registration.tokenColors?.map((token) => {
+        const foreground = token.settings.foreground
+        if (!foreground || !/^#[\da-f]{6}$/i.test(foreground)) return token
+        return { ...token, settings: { ...token.settings, foreground: readableForegroundColor(
+          foreground, token.settings.background ?? background,
+        ) } }
+      })
+      return highlighter.loadTheme({ ...registration, tokenColors })
+    })
     load.catch(() => shikiThemeLoads.delete(theme))
     shikiThemeLoads.set(theme, load)
   }

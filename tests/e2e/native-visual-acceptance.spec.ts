@@ -125,7 +125,7 @@ function appData() {
     historyPage: { total: history.length, limit: 60, offset: 0, hasMore: false },
     presets: [],
     quoteGroups: [{ id: 1, name: '默认语录库', createdAt, updatedAt: createdAt, itemCount: 1 }],
-    quoteItems: [{ id: 1, groupId: 1, value: '先模仿系统，再抽象成产品自己的语言。', tags: [], enabled: true, weight: 1, pinned: true, createdAt, updatedAt: createdAt }],
+    quoteItems: [{ id: 1, revision: 1, groupId: 1, value: '先模仿系统，再抽象成产品自己的语言。', tags: [], enabled: true, weight: 1, pinned: true, clickCount: 0, createdAt, updatedAt: createdAt }],
     tagStats: [],
     memory: {
       summary: {
@@ -1094,6 +1094,38 @@ test('user appearance restores the access gate before full tokens load without c
   }
 })
 
+test('desktop category counts stay readable in both themes, increased contrast and custom palettes', async ({ page }, testInfo) => {
+  test.skip(Boolean(testInfo.project.use.isMobile), 'desktop colour regression')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openApp(page)
+  await page.locator('[data-workspace-module="exam"]').click()
+  const counter = page.locator('.exam-category-strip > .active > small')
+  await expect(counter).toBeVisible()
+  const colors = [null, APPEARANCE_PRESETS.find((preset) => preset.id === 'forest')!.colors, { action: '#ffffff', selection: '#000000', tint: '#00ff00' }]
+  for (const palette of colors) {
+    await page.evaluate((record) => {
+      const key = 'random-token-studio:appearance:v1'
+      if (record) localStorage.setItem(key, JSON.stringify(record))
+      else localStorage.removeItem(key)
+      window.dispatchEvent(new StorageEvent('storage', { key, storageArea: localStorage }))
+    }, palette ? { version: 1, colors: palette, tokens: createAppearanceTokens(palette) } : null)
+    for (const colorScheme of ['dark', 'light'] as const) {
+      for (const contrast of ['no-preference', 'more'] as const) {
+        await page.emulateMedia({ colorScheme, contrast })
+        // 背景与前景完成真实转场后再做文字对比度检查，避免采到中间色。
+        await counter.evaluate(async (element) => {
+          void getComputedStyle(element).color
+          const animations = [element, element.parentElement!].flatMap((target) => target.getAnimations())
+          await Promise.all(animations.filter((animation) => animation.playState === 'running' && animation.effect?.getComputedTiming().iterations !== Infinity).map((animation) => animation.finished.catch(() => undefined)))
+        })
+        const result = await new AxeBuilder({ page }).include('.exam-category-strip').withRules(['color-contrast']).analyze()
+        expect(result.violations, `${colorScheme}/${contrast}/${JSON.stringify(palette)}`).toEqual([])
+      }
+    }
+  }
+})
+
 test.describe('native visual acceptance', () => {
   test('access gate keeps semantic colors and visible focus before the full theme loads', async ({ page, browserName }) => {
     await page.route('**/api/access_status', (route) => route.fulfill({
@@ -1377,6 +1409,43 @@ test.describe('native visual acceptance', () => {
     await wrap.click()
     await expect.poll(() => code.locator('.display-code-body').evaluate((element) => element.querySelector('pre')!.getBoundingClientRect().width <= element.clientWidth + 1 && element.scrollWidth <= element.clientWidth + 1)).toBe(true)
     expect(await code.getByRole('button', { name: '关闭自动换行', exact: true }).evaluate((element) => Number.parseFloat(getComputedStyle(element).borderTopLeftRadius))).toBeGreaterThan(0)
+  })
+
+  test('desktop code and tables remain readable and scroll from keyboard focus in both themes', async ({ page }, testInfo) => {
+    test.skip(Boolean(testInfo.project.use.isMobile), 'desktop keyboard regression')
+    await page.setViewportSize({ width: 1024, height: 768 })
+    for (const theme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+      const data = appData()
+      data.settings.theme = theme
+      const columns = Array.from({ length: 14 }, (_, index) => `字段 ${index + 1}`)
+      data.items[0].value = [`| ${columns.join(' | ')} |`, `| ${columns.map(() => '---').join(' | ')} |`, `| ${columns.map(() => 'LongUnbrokenToken').join(' | ')} |`, '', '```typescript', '// readable comment', ...Array.from({ length: 8 }, (_, index) => `const value${index} = "${'long_token_'.repeat(20)}";`), 'function validate(input: number) { return value0; }', '```'].join('\n')
+      const configured = { ...data, groups: data.groups.map((group, index) => index ? group : { ...group, displayConfig: { markdown: { showLineNumbers: true, showCodeHeader: true } } }) }
+      await mockApp(page, configured as typeof data)
+      await page.addInitScript(() => localStorage.setItem('random-token-studio-workspace-module', 'materials'))
+      await page.goto('/')
+      await page.locator('[data-material-group-id] .material-library-card-main').first().click()
+      await page.locator('.material-library-dialog .material-display-button').first().click()
+      const detail = page.locator('.material-detail-dialog')
+      await detail.getByRole('radio', { name: 'Markdown', exact: true }).click()
+      await expect(detail.locator('.display-code-block.highlighted')).toBeVisible()
+      const table = detail.getByRole('region', { name: '表格', exact: true })
+      await table.focus()
+      await page.keyboard.press('ArrowRight')
+      await expect.poll(() => table.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+      const code = detail.getByRole('region', { name: 'typescript 代码内容', exact: true })
+      await code.focus()
+      await expect(code).toBeFocused()
+      await page.keyboard.press('ArrowRight')
+      await expect.poll(() => code.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0)
+      await page.keyboard.press('ArrowLeft')
+      await expect.poll(() => code.evaluate((element) => element.scrollLeft)).toBe(0)
+      const audit = await new AxeBuilder({ page }).include('.display-code-block').withRules(['color-contrast', 'scrollable-region-focusable']).analyze()
+      expect(audit.violations).toEqual([])
+      expect(audit.incomplete).toEqual([])
+      await detail.getByRole('button', { name: '自动换行', exact: true }).click()
+      await expect.poll(() => code.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+    }
   })
 
   for (const fullAvailable of [true, false]) {
@@ -1924,7 +1993,9 @@ test.describe('native visual acceptance', () => {
       }
       const inspector = document.querySelector<HTMLElement>('.side-panel')
       if (inspector && getComputedStyle(inspector).display !== 'none') issues.push('inspector is visible before user request')
-      const topbarActions = document.querySelectorAll('[data-topbar-primary-action]')
+      // 常驻侧栏搜索可让顶栏入口隐藏；预算仍按真实可见主操作计量。
+      const topbarActions = [...document.querySelectorAll<HTMLElement>('[data-topbar-primary-action]')]
+        .filter((action) => action.getClientRects().length && getComputedStyle(action).visibility !== 'hidden')
       if (topbarActions.length > 4) issues.push(`too many default topbar actions: ${topbarActions.length}`)
       const quoteWidget = document.querySelector<HTMLElement>('.quote-widget')
       const topbarContext = document.querySelector<HTMLElement>('.topbar-context')

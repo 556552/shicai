@@ -966,8 +966,7 @@
   min-width: 0;
   display: grid;
   grid-template-columns: auto minmax(max-content, 1fr);
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: auto hidden;
   background: color-mix(in srgb, var(--apple-control), transparent 32%);
   scrollbar-gutter: stable;
 }
@@ -1012,11 +1011,6 @@
   height: calc(1em * var(--apple-leading-code));
 }
 
-.display-code-html,
-.display-code-plain {
-  min-width: max-content;
-}
-
 .display-markdown .display-code-html pre,
 .display-markdown .display-code-plain {
   margin: 0;
@@ -1024,7 +1018,8 @@
   padding: var(--apple-space-3-5) var(--apple-space-4);
   border: 0;
   border-radius: 0;
-  background: transparent !important;
+  /* 高亮主题的内联背景与语法色成套使用，纯文本仍采用透明背景。 */
+  background: transparent;
   color: var(--apple-text);
   font-family: var(--apple-mono);
   font-size: 0.85em;

@@ -922,7 +922,7 @@ export function BaziWorkspace() {
             <span className="bazi-empty-glyph" aria-hidden="true">甲</span>
             <h2 id="bazi-empty-title">先确认已知信息</h2>
             <p>不知道具体时辰也可以开始。系统会按真实边界完整保留所有可能命盘。</p>
-            <div className="bazi-empty-steps" aria-label="排盘步骤">
+            <div className="bazi-empty-steps" role="group" aria-label="排盘步骤">
               <span><b>1</b>填写日期与出生地</span>
               <span><b>2</b>选择时间知道程度</span>
               <span><b>3</b>查看候选时间轴</span>

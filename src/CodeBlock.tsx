@@ -12,6 +12,7 @@ import {
 import { highlightCodeSource } from './codeHighlightClient'
 import { NativeButton } from './ui/NativeButton'
 import { NativeTooltip } from './ui/NativeTooltip'
+import { scrollableKeyDown } from './ui/scrollableKeyboard'
 
 export type CodeBlockProps = {
   source: string
@@ -149,7 +150,8 @@ export function CodeBlock({
           </span>
         </figcaption>
       ) : null}
-      <div className="display-code-body" style={bodyStyle}>
+      {/* 可滚动代码区承接键盘焦点，行号、折叠和高亮共用同一滚动入口。 */}
+      <div className="display-code-body" style={bodyStyle} role="region" aria-label={`${displayLanguage || 'text'} 代码内容`} tabIndex={0} onKeyDown={scrollableKeyDown}>
         {showLineNumbers && !softWrap ? (
           <ol className="display-code-lines" aria-hidden="true">
             {lineNumbers.map(

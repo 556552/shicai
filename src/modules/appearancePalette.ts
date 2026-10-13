@@ -57,6 +57,15 @@ function readable(seed: string, backgrounds: string[], target: string, minimum: 
   return mix(seed, target, high)
 }
 
+/** 通用内容前景校准：支持主题包的三位色值，并选择对该背景更清晰的明度方向。 */
+export function readableForegroundColor(seed: string, background: string, minimum = 4.6) {
+  const expand = (color: string) => color.length === 4 ? `#${[...color.slice(1)].map((digit) => digit + digit).join('')}` : color
+  if (![seed, background].every((color) => /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(color))) return seed
+  const surface = expand(background)
+  const target = contrast('#ffffff', surface) > contrast('#000000', surface) ? '#ffffff' : '#000000'
+  return readable(expand(seed), [surface], target, minimum)
+}
+
 /** 用户输入是色彩意向；中性色调限于低比例混合，填充、文字和选中面分别生成，危险色保留原角色。 */
 export function createAppearanceTokens(colors: AppearanceColors): Record<string, string> {
   const tokens: Record<string, string> = {}

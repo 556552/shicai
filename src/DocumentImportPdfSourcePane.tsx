@@ -1,6 +1,7 @@
 import { type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { ImagePlus } from 'lucide-react'
 import { NativeButton, NativeTooltip } from './ui/native'
+import { scrollableKeyDown } from './ui/scrollableKeyboard'
 import { PDF_RENDER_MAX_DIMENSION } from './pdfRenderProtocol'
 import { PDF_DISPLAY_PREVIEW_DEBOUNCE_MS } from './modules/appRuntimeConstants'
 
@@ -216,7 +217,8 @@ export function DocumentImportPdfSourcePane({
         </NativeTooltip>
       </div>
 
-      <div className="pdf-crop-stage">
+      {/* 放大后的原页可用键盘浏览，裁切手势仍由内层画布处理。 */}
+      <div className="pdf-crop-stage" role="region" aria-label={`${sourceLabel} 页预览`} tabIndex={0} onKeyDown={scrollableKeyDown}>
         {sourcePage ? (
           <div className="pdf-crop-zoom-shell" style={{ width: sourceZoomWidth, minWidth: sourceZoomWidth }}>
             <div

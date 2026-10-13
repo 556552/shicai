@@ -48,7 +48,7 @@
 .library-resource-directory > div { margin-left: var(--apple-space-3); border-left: var(--apple-space-px) solid var(--apple-separator); padding-left: var(--apple-space-2); }
 .library-resource-link { display: flex; align-items: baseline; justify-content: space-between; gap: var(--apple-space-1-5); width: 100%; border: 0; border-radius: var(--apple-radius-inner); background: transparent; color: inherit; padding: var(--apple-space-2) var(--apple-space-1); text-align: left; font-size: var(--apple-type-caption); cursor: pointer; overflow-wrap: anywhere; }
 .library-resource-link small { flex-shrink: 0; font-size: var(--apple-type-micro); color: var(--apple-text-secondary); }
-.library-resource-link:hover, .library-resource-link.selected { background: var(--apple-control); color: var(--apple-accent); }
+.library-resource-link:hover, .library-resource-link.selected { background: var(--apple-control); color: var(--apple-link); }
 .library-resource-info { display: grid; gap: var(--apple-space-2); margin-top: var(--apple-space-3); padding: var(--apple-space-2-5); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); overflow-wrap: anywhere; }
 .library-resource-info small { color: var(--apple-text-secondary); }
 .library-resource-info img { max-width: 100%; border-radius: var(--apple-radius-inner); }

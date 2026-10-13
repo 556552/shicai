@@ -700,7 +700,7 @@ export function MaterialLibraryWorkspace({
             </div>
           ) : null}
 
-          <div className="material-library-grid" aria-label="素材库列表">
+          <div className="material-library-grid" role="group" aria-label="素材库列表">
             {listedGroups.length ? visibleGroups.map((group) => {
               const active = group.id === selectedGroupId
               const selected = validSelectedGroupIds.has(group.id)

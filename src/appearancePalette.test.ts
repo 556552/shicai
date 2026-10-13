@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { APPEARANCE_PRESETS, createAppearanceTokens, normalizeAppearanceColors } from './modules/appearancePalette'
+import { APPEARANCE_PRESETS, createAppearanceTokens, normalizeAppearanceColors, readableForegroundColor } from './modules/appearancePalette'
 import { APPEARANCE_STORAGE_KEY, applyStoredAppearance, readAppearanceStorage, readStoredAppearance, validateStoredAppearance } from './modules/appearanceRuntime'
 import { saveAppearanceColors } from './modules/appearancePreferences'
 
@@ -26,6 +26,17 @@ describe('user appearance palette', () => {
   it('normalizes only hex colours and rejects injected CSS', () => {
     expect(normalizeAppearanceColors({ action: ' #ABC ', selection: '#000000', tint: '#fff' })).toEqual({ action: '#aabbcc', selection: '#000000', tint: '#ffffff' })
     for (const value of [null, [], {}, { action: '#ffffff; color:red', selection: '#000', tint: '#fff' }, { action: 'url(test)', selection: '#000', tint: '#fff' }]) expect(normalizeAppearanceColors(value)).toBeNull()
+  })
+
+  it('calibrates content colours against short-hex and dark backgrounds without replacing readable colours', () => {
+    for (const background of ['#ffffff', '#24292e', '#f0f0f2']) {
+      for (const seed of ['#d73a49', '#e36209', '#6a737d', '#fff', '#000']) {
+        expect(contrast(readableForegroundColor(seed, background), background)).toBeGreaterThanOrEqual(4.6)
+      }
+    }
+    expect(readableForegroundColor('#d73a49', '#fff')).toBe(readableForegroundColor('#d73a49', '#ffffff'))
+    expect(readableForegroundColor('#1d1d1f', '#ffffff')).toBe('#1d1d1f')
+    expect(readableForegroundColor('var(--text)', '#ffffff')).toBe('var(--text)')
   })
 
   it('keeps extreme and sampled colours readable in both themes', () => {

@@ -98,7 +98,7 @@ export function WorkspaceMetricStrip({ ariaLabel, className = '', hidden = false
   if (hidden || !items.length) return null
 
   return (
-    <div className={classNames} aria-label={ariaLabel}>
+    <div className={classNames} role="group" aria-label={ariaLabel}>
       {items.map((item, index) => (
         <span data-tone={item.tone ?? 'neutral'} key={index}>
           <small>{item.label}</small>

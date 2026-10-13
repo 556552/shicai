@@ -231,7 +231,7 @@ export function WorkspaceTopbar({
       {quoteSpotlight.visibility !== 'hidden' ? (
         <QuoteSpotlight {...quoteSpotlight} />
       ) : null}
-      <div className="topbar-activity-rail" aria-label="顶栏活动">
+      <div className="topbar-activity-rail" role="group" aria-label="顶栏活动">
         <Suspense fallback={<span className="timer-widget timer-widget-placeholder" aria-hidden="true" />}>
           <TimerWidget
             contextLabel={selectedGroupName ?? workspaceRegistration(module).label}

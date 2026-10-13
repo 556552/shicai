@@ -586,6 +586,7 @@ export function QuoteManagerDialog({
                     }}
                   >
                     <NativeSwitch
+                      aria-label="启用语录"
                       checked={quote.enabled}
                       onChange={(event) => void onUpdateQuote(quote, { enabled: event.target.checked })}
                       disabled={busy}

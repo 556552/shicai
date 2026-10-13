@@ -12,7 +12,7 @@
 .custom-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--apple-space-2-5);padding:0 var(--apple-space-3-5) var(--apple-space-3)}
 .custom-field-grid label,.custom-field-template,.custom-field-values-editor>label,.custom-field-value-control{display:grid;gap:var(--apple-space-1-5);font-size: var(--apple-type-caption);color:var(--apple-text-secondary)}
 .custom-field-grid .wide{grid-column:1/-1}
-.custom-field-grid select,.custom-field-mapping select,.custom-field-values-editor select{min-height:var(--apple-control-height);padding:0 var(--apple-space-2-5);border:0.5px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-surface-secondary);color:var(--apple-text)}
+.custom-field-grid select,.custom-field-mapping select,.custom-field-values-editor select{min-height:var(--apple-control-height);padding:0 var(--apple-space-2-5);border:1px solid var(--apple-separator-strong);border-radius:var(--apple-radius-control);background:var(--apple-surface-secondary);color:var(--apple-text)}
 .custom-field-flags{display:flex;flex-wrap:wrap;align-items:center;gap:var(--apple-space-2-5);padding:var(--apple-space-2-5) var(--apple-space-3-5);border-top:1px solid var(--apple-separator)}
 .custom-field-flags label{display:inline-flex;align-items:center;gap:var(--apple-space-1-5);font-size: var(--apple-type-caption);color:var(--apple-text-secondary)}
 .custom-field-flags .danger-text{margin-left:auto}

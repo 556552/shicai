@@ -84,6 +84,19 @@ export function ImagePreviewViewer({
         requestClose()
         return
       }
+      // 放大且焦点在图片区时，四向键平移；工具栏仍保留左右翻页快捷键。
+      const stage = event.target instanceof HTMLElement && event.target.classList.contains('image-viewer-stage')
+      if (stage && scale > 1 && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
+        && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        event.preventDefault()
+        event.stopPropagation()
+        const step = Number.parseFloat(getComputedStyle(event.target).fontSize) * 3
+        setOffset((current) => ({
+          x: current.x + (event.key === 'ArrowLeft' ? step : event.key === 'ArrowRight' ? -step : 0),
+          y: current.y + (event.key === 'ArrowUp' ? step : event.key === 'ArrowDown' ? -step : 0),
+        }))
+        return
+      }
       if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         const target = event.target instanceof HTMLElement ? event.target : null
         if (event.altKey || event.ctrlKey || event.metaKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return
@@ -108,6 +121,7 @@ export function ImagePreviewViewer({
     moveTo,
     requestClose,
     previousResultImageIndex,
+    scale,
   ])
 
   if (!image) return null
@@ -269,6 +283,10 @@ export function ImagePreviewViewer({
       </NativeButton>
       <div
         className="image-viewer-stage"
+        role="region"
+        aria-label="图片预览内容"
+        aria-description="放大后使用方向键平移图片；工具栏的左右方向键切换图片。"
+        tabIndex={0}
         onClick={
           (event) => {
           if (event.target === event.currentTarget) requestClose()

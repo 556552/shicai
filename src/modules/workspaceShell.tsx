@@ -153,7 +153,7 @@ export function WorkspaceNavigation({
 
   return (
     <nav className="workspace-module-nav" aria-label="工作区模块">
-      <div className="global-search-panel" aria-label="全局搜索">
+      <div className="global-search-panel" role="group" aria-label="全局搜索">
         <div className="global-search-field-row">
           <BufferedSearchField
             aria-label="全局搜索"

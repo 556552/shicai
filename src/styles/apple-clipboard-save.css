@@ -7,7 +7,7 @@
 .clipboard-save-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: var(--apple-space-4); gap: var(--apple-space-3); }
 .clipboard-content-toolbar, .clipboard-view-tabs, .clipboard-capture-actions, .clipboard-button-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--apple-space-2); }
 .clipboard-content-toolbar { justify-content: space-between; }
-.clipboard-view-tabs .active { color: var(--apple-accent); background: var(--apple-control); }
+.clipboard-view-tabs .active { color: var(--apple-link); background: var(--apple-control); }
 .clipboard-help { margin: 0; color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-body); overflow-wrap: anywhere; }
 .clipboard-notice, .clipboard-save-summary { flex: 0 0 auto; margin: 0; padding: var(--apple-space-2) var(--apple-space-4); background: var(--apple-surface-secondary); font-size: var(--apple-type-callout); overflow-wrap: anywhere; }
 .clipboard-save-summary { color: var(--apple-text-secondary); }
@@ -41,7 +41,7 @@
 .clipboard-library-filter input::-webkit-search-cancel-button { -webkit-appearance: none; }
 .clipboard-library-selector { display: flex; align-items: center; gap: var(--apple-space-2); }
 .clipboard-library-selector > .native-menu-field { flex: 1; }
-.clipboard-library-selector > .active { color: var(--apple-accent); }
+.clipboard-library-selector > .active { color: var(--apple-link); }
 .clipboard-common-tags, .clipboard-preferences > label { display: grid; gap: var(--apple-space-1-5); min-width: 0; font-size: var(--apple-type-callout); }
 .clipboard-common-tags > input, .clipboard-library-selector .native-menu { width: 100%; min-width: 0; }
 .clipboard-new-library { display: grid; gap: var(--apple-space-2); }

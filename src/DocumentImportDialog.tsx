@@ -1,3 +1,4 @@
+import { scrollableKeyDown } from './ui/scrollableKeyboard'
 import { useInitialDocumentFile } from './modules/useDocumentImportFocus'
 // Apple native command contract evidence: 'fetch_web_document'
 import {
@@ -2516,7 +2517,8 @@ export function DocumentImportDialog({
         }}
       >
       <div className={`document-import-dialog${pdfFullscreen ? ' pdf-fullscreen-dialog' : ''}${closing ? ' closing' : ''}`}>
-        <header className="document-import-header">
+        {/* 复用公共弹层标题栏，长标题换行时关闭入口仍位于右侧。 */}
+        <header className="document-import-header native-dialog-header">
           <div>
             <span className="eyebrow">统一文档导入中心</span>
             <strong>{importDisplayName}</strong>
@@ -2653,6 +2655,7 @@ export function DocumentImportDialog({
 	                disabled={loading}
 	              />
 	              <NativeMenu
+	                aria-label="筛选导入预览"
 	                value={previewFilter}
 	                onChange={
 	                  (event) => setPreviewFilter(event.target.value as PreviewFilter)}
@@ -2906,7 +2909,8 @@ export function DocumentImportDialog({
 	            </div>
           </aside>
 
-          <section className="document-pdf-workbench">
+          {/* PDF 控件暂不可用时，仍让键盘访问可滚动的说明与工作区。 */}
+          <section className="document-pdf-workbench" aria-label="PDF 图片切片" tabIndex={!pdfState || loading ? 0 : undefined} onKeyDown={scrollableKeyDown}>
             <div className="document-import-section-head">
               <div>
                 <strong>PDF 图片切片</strong>
@@ -3003,7 +3007,7 @@ export function DocumentImportDialog({
               <NativeButton className="native-action-button" disabled={!pdfState || loading} leadingIcon={<RefreshCw size={17} />} onClick={renderCurrentPdfRange}>
                 渲染页码
               </NativeButton>
-              <div className="pdf-zoom-controls" aria-label="PDF 显示缩放">
+              <div className="pdf-zoom-controls" role="group" aria-label="PDF 显示缩放" tabIndex={!pdfPages.length ? 0 : undefined} onKeyDown={scrollableKeyDown}>
                 <NativeButton className="native-icon-action compact" disabled={!pdfPages.length || pdfViewScale <= PDF_MIN_VIEW_SCALE} title="缩小 PDF" onClick={
                   () => updatePdfViewScale(pdfViewScale - PDF_VIEW_SCALE_STEP)}>
                   <ZoomOut size={15} />

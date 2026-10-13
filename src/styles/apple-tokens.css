@@ -22,7 +22,8 @@
   --semantic-functional-glass-border: light-dark(rgba(60, 60, 67, 0.18), rgba(235, 235, 245, 0.16));
   --semantic-functional-glass-shadow: 0 8px 26px light-dark(rgba(0, 0, 0, 0.09), rgba(0, 0, 0, 0.32));
   --semantic-border: light-dark(rgba(60, 60, 67, 0.18), rgba(235, 235, 245, 0.18));
-  --semantic-border-strong: light-dark(rgba(60, 60, 67, 0.42), rgba(235, 235, 245, 0.36));
+  /* 可操作控件的边界独立于装饰分隔线，兼顾内外两侧的低饱和背景。 */
+  --semantic-border-strong: light-dark(rgba(60, 60, 67, 0.64), rgba(235, 235, 245, 0.42));
   --semantic-text-primary: light-dark(#1d1d1f, #f5f5f7);
   --semantic-text-secondary: light-dark(#515154, #d1d1d6);
   --semantic-text-tertiary: light-dark(#66666c, #adaeb5);

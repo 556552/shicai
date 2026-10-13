@@ -82,7 +82,8 @@ export function OpenCapabilitiesPanel({
             <strong>HTTP API token</strong>
           </div>
           <div className="open-capability-token">
-            <NativeTextField value={tokenLabel} readOnly />
+            {/* 只读示例也保留明确名称，便于读屏定位和复制。 */}
+            <NativeTextField aria-label="HTTP API token" value={tokenLabel} readOnly />
             <NativeButton
               className="native-icon-action"
               type="button"
@@ -170,7 +171,7 @@ export function OpenCapabilitiesPanel({
             <span>复制</span>
           </NativeButton>
         </div>
-        <NativeTextArea value={visibleCliText} readOnly rows={5} />
+        <NativeTextArea aria-label="CLI 命令示例" value={visibleCliText} readOnly rows={5} />
       </div>
 
       <div className="open-capability-block">
@@ -182,7 +183,7 @@ export function OpenCapabilitiesPanel({
             <span>复制</span>
           </NativeButton>
         </div>
-        <NativeTextArea value={visibleBookmarklet} readOnly rows={3} />
+        <NativeTextArea aria-label="浏览器书签工具代码" value={visibleBookmarklet} readOnly rows={3} />
       </div>
 
       <div className="open-capability-block">

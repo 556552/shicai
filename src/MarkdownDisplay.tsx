@@ -29,6 +29,7 @@ import { MarkdownImageViewer } from './modules/markdownImageViewer'
 import { DialogPortal } from './ui/DialogPortal'
 import { NativeButton } from './ui/NativeButton'
 import { NativeTooltip } from './ui/NativeTooltip'
+import { scrollableKeyDown } from './ui/scrollableKeyboard'
 
 type MarkdownDisplayProps = {
   source: string
@@ -159,7 +160,7 @@ export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config, r
       void node
       // 表格自己是一块可横向滚动的区域，给它 tabindex 与 role 才能被键盘滚动、被读屏当作区域宣告。
       return (
-        <div className="display-markdown-table" role="region" aria-label="表格" tabIndex={0}>
+        <div className="display-markdown-table" role="region" aria-label="表格" tabIndex={0} onKeyDown={scrollableKeyDown}>
           <table {...props}>{children}</table>
         </div>
       )
@@ -767,6 +768,8 @@ function MermaidDiagramReader({
   }
   const scalePercent = scale < 0.1 ? Math.round(scale * 10_000) / 100 : Math.round(scale * 100)
   const handleViewportKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || event.defaultPrevented || event.nativeEvent.isComposing
+      || event.altKey || event.ctrlKey || event.metaKey) return
     if (event.key === '+' || event.key === '=') {
       event.preventDefault()
       updateScale(MERMAID_ZOOM_STEP)
@@ -779,6 +782,8 @@ function MermaidDiagramReader({
     } else if (event.key === '1') {
       event.preventDefault()
       readOriginalDiagram()
+    } else {
+      scrollableKeyDown(event)
     }
   }
   const stageStyle = dimensions
@@ -793,7 +798,7 @@ function MermaidDiagramReader({
         <Network size={16} aria-hidden="true" />
         <span>{diagramMeta.label}</span>
         {activeState.status === 'rendered' ? (
-          <span className="display-mermaid-scale" aria-label={`当前缩放 ${scalePercent}%`} aria-live="polite">{scalePercent}%</span>
+          <span className="display-mermaid-scale" role="status" aria-label={`当前缩放 ${scalePercent}%`} aria-live="polite">{scalePercent}%</span>
         ) : null}
       </figcaption>
       {activeState.status === 'rendered' ? (
@@ -911,6 +916,7 @@ function MermaidDiagramReader({
           <div
             ref={viewportRef}
             className="display-mermaid-viewport"
+            role="region"
             hidden={showSource}
             tabIndex={0}
             aria-label={`${diagramMeta.label}画布，可滚动浏览，加号和减号调整缩放，数字 0 查看总览，数字 1 恢复原始字号`}

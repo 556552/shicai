@@ -5,8 +5,9 @@ a:focus-visible,
   outline-offset: 2px;
 }
 
-/* 分段控件裁切滑块，焦点环收在按钮内，避免 WebKit 半像素边框切掉外环。 */
-.native-segmented-option:focus-visible {
+/* 分段控件与代码区裁切内容，焦点环向内收，避免圆角容器切掉外环。 */
+.native-segmented-option:focus-visible,
+.display-code-body:focus-visible {
   outline-offset: -3px;
 }
 

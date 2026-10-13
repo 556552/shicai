@@ -360,7 +360,8 @@ function BackgroundPaletteSwatches({ palette }: { palette: AmbientPalette | null
     : [DEFAULT_AMBIENT_VISUAL.palette.primary, DEFAULT_AMBIENT_VISUAL.palette.secondary, DEFAULT_AMBIENT_VISUAL.palette.accent, DEFAULT_AMBIENT_VISUAL.palette.surface]
 
   return (
-    <div className="background-library-palette" aria-label="图片取色">
+    // 色块共同呈现一个只读色板，用整体图像语义描述其用途。
+    <div className="background-library-palette" role="img" aria-label="图片取色">
       {colors.map(
         (color, index) => (
         <span key={`${color}-${index}`} style={{ backgroundColor: color }} />

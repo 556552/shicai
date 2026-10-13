@@ -171,8 +171,9 @@
 }
 
 .exam-category-strip > button.active small {
-  color: var(--apple-selected);
-  background: var(--apple-selection-soft);
+  /* 计数沿用选中标签的可读前景，避免柔和底色二次叠加降低深色对比度。 */
+  color: inherit;
+  background: transparent;
 }
 
 .exam-filter-controls {

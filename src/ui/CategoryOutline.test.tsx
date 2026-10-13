@@ -22,6 +22,12 @@ describe('CategoryOutline', () => {
     expect(metadata.get('2')).toEqual({ position: 1, size: 1 })
   })
 
+  it('keeps an empty category named without advertising missing tree items', () => {
+    const html = renderToStaticMarkup(<CategoryOutline ariaLabel="空分类" nodes={[]} selectedKey={null} onSelect={() => undefined} onToggle={() => undefined} />)
+    expect(html).toContain('role="group" aria-label="空分类"')
+    expect(html).not.toContain('role="tree"')
+  })
+
   it('renders semantic tree items and no disabled leaf disclosure buttons', () => {
     const html = renderToStaticMarkup(
       <CategoryOutline

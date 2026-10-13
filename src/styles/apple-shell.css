@@ -2072,13 +2072,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   align-items: end;
 }
 
-.tag-center-rule-toggle {
+/* 复用 checkbox 的 flex 底座，并保留标签固有宽度，避免窄列把命中区压成零。 */
+.tag-center-rule-toggle.native-checkbox {
+  min-width: max-content;
   min-height: var(--apple-touch-height);
-  display: flex;
-  align-items: center;
-  gap: var(--apple-space-1-5);
-  color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
 }
 
 .tag-center-rule-list {

@@ -595,7 +595,7 @@ export function ExamWorkspace() {
         />
         <NativeSegmentedControl label="知识库视图" options={EXAM_VIEW_OPTIONS} value={view} onChange={setView} />
       </div>
-      <div className="exam-filterbar" aria-label="知识库筛选">
+      <div className="exam-filterbar" role="group" aria-label="知识库筛选">
         <nav className="exam-category-strip" aria-label="知识分类">
           <NativeButton className={categoryId === 'all' ? 'active' : ''} type="button" aria-pressed={categoryId === 'all'} onClick={() => setCategoryId('all')}>全部 <small>{allKnowledge.length}</small></NativeButton>
           {EXAM_CATEGORIES.map((category) => (

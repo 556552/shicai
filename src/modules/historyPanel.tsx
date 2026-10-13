@@ -335,7 +335,7 @@ export function HistoryPanel({
             rowHeight={HISTORY_VIRTUAL_ROW_HEIGHT}
             overscan={IMPORT_REPORT_OVERSCAN}
             className="history-list"
-            containerProps={{ tabIndex: 0, 'aria-label': '历史记录列表' }}
+            containerProps={{ role: 'region', tabIndex: 0, 'aria-label': '历史记录列表' }}
             renderRow={
               (entry) => (
               <HistoryListRow
