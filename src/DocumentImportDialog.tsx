@@ -89,7 +89,7 @@ import { BufferedSearchField } from './ui/BufferedSearchField'
 import { DocumentImportPdfSourcePane } from './DocumentImportPdfSourcePane'
 import { liveRegionRole } from './modules/a11yStatus'
 import { DOCUMENT_PREVIEW_SEARCH_DEBOUNCE_MS } from './modules/appRuntimeConstants'
-import { useSourceBackend } from './modules/backendHooks'
+import { trackProductEvent, useSourceBackend } from './modules/backendHooks'
 import { formatFileSize, MAX_IMAGES_PER_MATERIAL, type DocumentImportPolicy } from './modules/appSupport'
 import {
   cropOverlayStyleFor,
@@ -163,7 +163,6 @@ import {
 import { batchAnalyzeImageRectsWithWorker, batchSliceImageWithWorker } from './modules/importImageWorkerClient'
 import { ImagePreviewViewer } from './resultView'
 import type { ImageViewerState, PreviewImage } from './resultTypes'
-import { trackProductEvent } from './modules/backendHooks'
 import { preparePdfRenderSource, releasePdfRenderSource, renderPdfPagesWithWorker } from './pdfRenderWorkerClient'
 import { constrainedPdfRenderSize } from './pdfRenderProtocol'
 import { PDF_VIEW_SCALE_PRESETS, PDF_MIN_VIEW_SCALE, PDF_MAX_VIEW_SCALE, PDF_VIEW_SCALE_STEP, readPdfViewScale, writePdfViewScale } from './modules/documentPdfViewPreferences'
