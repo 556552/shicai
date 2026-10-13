@@ -144,6 +144,13 @@
   :root body .workspace-identity-icon[data-icon-tone] {
     color: CanvasText;
   }
+
+  /* 系统会抹平淡色选中底；内侧边界保留当前页标识，键盘焦点仍由独立外侧轮廓呈现。 */
+  .module-nav-row[aria-current='page'],
+  .mobile-nav-item[aria-current='page'] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 .workspace-page-header {

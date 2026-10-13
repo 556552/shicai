@@ -476,7 +476,11 @@ async function expectTouchableIconFooter(panel: Locator) {
   expect(await panel.locator('select,button').evaluateAll((elements) => elements.every((element) => element.getBoundingClientRect().height >= 44))).toBe(true)
   const reset = panel.getByRole('button', { name: '恢复默认图标', exact: true })
   await reset.scrollIntoViewIfNeeded()
-  const geometry = await reset.evaluate((element) => {
+  expect(await visibleControlGeometry(reset)).toEqual({ complete: true, hit: true, overflow: 0 })
+}
+
+function visibleControlGeometry(control: Locator) {
+  return control.evaluate((element) => {
     const rect = element.getBoundingClientRect()
     const ancestors: Element[] = []
     for (let current = element.parentElement; current; current = current.parentElement) ancestors.push(current)
@@ -490,7 +494,6 @@ async function expectTouchableIconFooter(panel: Locator) {
     const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
     return { complete: rect.left >= visible.left - 1 && rect.right <= visible.right + 1 && rect.top >= visible.top - 1 && rect.bottom <= visible.bottom + 1, hit: hit === element || element.contains(hit), overflow: document.documentElement.scrollWidth - innerWidth }
   })
-  expect(geometry).toEqual({ complete: true, hit: true, overflow: 0 })
 }
 
 test('user icons preview actual symbols and styles, apply, reload and restore independently', async ({ page, browserName }) => {
@@ -670,6 +673,107 @@ test('user icons keep applied preferences and editable choices when storage writ
   await expect(panel.getByRole('button', { name: '应用图标', exact: true })).toBeDisabled()
 })
 
+test('user icons retire converged drafts and stale save failures before following later tab changes', async ({ page, context, browserName }) => {
+  const mobile = browserName === 'webkit'
+  const other = await context.newPage()
+  for (const current of [page, other]) {
+    await current.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1440, height: 900 })
+    await current.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+    await openApp(current)
+    await openIconSettings(current, mobile)
+  }
+  const panel = (current: Page) => current.getByRole('region', { name: '界面图标' })
+  await panel(page).getByLabel('图标线条', { exact: true }).selectOption('fine')
+  await page.evaluate((iconKey) => {
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === iconKey) throw new DOMException('Full', 'QuotaExceededError')
+      write.call(this, key, value)
+    }
+  }, ICON_PREFERENCES_STORAGE_KEY)
+  await panel(page).getByRole('button', { name: '应用图标', exact: true }).click()
+  await expect(panel(page).getByRole('status')).toContainText('未能保存图标')
+  await panel(other).getByLabel('图标线条', { exact: true }).selectOption('fine')
+  await panel(other).getByRole('button', { name: '应用图标', exact: true }).click()
+  await expect(panel(page).getByRole('button', { name: '应用图标', exact: true })).toBeDisabled()
+  await panel(page).getByRole('status').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: test.info().outputPath('icons-converged-draft-status.png') })
+  await test.info().attach('icons-converged-draft-status', { body: JSON.stringify({ status: await panel(page).getByRole('status').textContent(), draft: await panel(page).getByLabel('图标线条', { exact: true }).inputValue(), applied: await page.locator('html').getAttribute('data-icon-weight'), persisted: await page.evaluate((key) => localStorage.getItem(key), ICON_PREFERENCES_STORAGE_KEY) }), contentType: 'application/json' })
+  // 另一页面已保存完全相同的草稿，旧错误与草稿身份都应结束，后续继续跟随共享偏好。
+  await expect(panel(page).getByRole('status')).not.toContainText(/未能保存|草稿/)
+  await panel(other).getByLabel('图标线条', { exact: true }).selectOption('strong')
+  await panel(other).getByRole('button', { name: '应用图标', exact: true }).click()
+  await expect(panel(page).getByLabel('图标线条', { exact: true })).toHaveValue('strong')
+  await expect(panel(page).getByRole('button', { name: '应用图标', exact: true })).toBeDisabled()
+
+  await panel(other).getByRole('button', { name: '恢复默认图标', exact: true }).click()
+  await expect(panel(page).getByLabel('图标线条', { exact: true })).toHaveValue(DEFAULT_ICON_PREFERENCES.weight)
+  await panel(page).getByLabel('图标线条', { exact: true }).selectOption('fine')
+  await panel(other).getByLabel('图标线条', { exact: true }).selectOption('fine')
+  await panel(other).getByRole('button', { name: '应用图标', exact: true }).click()
+  await expect(panel(page).getByRole('button', { name: '应用图标', exact: true })).toBeDisabled()
+  await expect(panel(page).getByRole('status')).not.toContainText(/未能保存|草稿/)
+  await panel(other).getByLabel('图标线条', { exact: true }).selectOption('strong')
+  await panel(other).getByRole('button', { name: '应用图标', exact: true }).click()
+  await expect(panel(page).getByLabel('图标线条', { exact: true })).toHaveValue('strong')
+  await expect(panel(page).getByRole('button', { name: '应用图标', exact: true })).toBeDisabled()
+  await other.close()
+})
+
+test('user icons keep forward and backward keyboard targets visible in short settings dialogs', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' })
+  for (const viewport of [{ width: 1024, height: 600 }, { width: 568, height: 320 }, { width: 320, height: 360 }]) {
+    const mobile = viewport.width < 781
+    await page.setViewportSize(viewport)
+    await openApp(page)
+    const panel = await openIconSettings(page, mobile)
+    await panel.getByLabel('图标线条', { exact: true }).selectOption('strong')
+    const controls = panel.locator('select,button')
+    const count = await controls.count()
+    if (mobile) await expectTouchableIconFooter(panel)
+    await controls.first().focus()
+    // 实际按 Tab / Shift+Tab 验证滚动；直接 scrollIntoView 会掩盖焦点推进的问题。
+    for (const direction of ['Tab', 'Shift+Tab']) {
+      for (let step = 0; step < count; step += 1) {
+        const index = direction === 'Tab' ? step : count - 1 - step
+        const control = controls.nth(index)
+        await expect(control).toBeFocused()
+        await expect.poll(() => visibleControlGeometry(control)).toEqual({ complete: true, hit: true, overflow: 0 })
+        if (step < count - 1) await page.keyboard.press(direction)
+      }
+    }
+    await page.screenshot({ path: test.info().outputPath(`icons-keyboard-${viewport.width}x${viewport.height}.png`) })
+    const close = page.getByRole('button', { name: '关闭系统设置', exact: true })
+    await close.focus()
+    await expect.poll(() => visibleControlGeometry(close)).toEqual({ complete: true, hit: true, overflow: 0 })
+    await close.press('Enter')
+    await expect(panel).toHaveCount(0)
+  }
+})
+
+test('user icons retain a distinct current page and keyboard focus in forced colors', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' })
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(viewport)
+    await page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ version: 1, weight: 'fine', tone: 'monochrome', badge: 'plain', symbols: {} })), ICON_PREFERENCES_STORAGE_KEY)
+    await openApp(page)
+    const navigation = viewport.width < 781 ? page.locator('.mobile-tab-bar') : page.getByRole('navigation', { name: '工作区模块', exact: true })
+    const selected = navigation.locator('[aria-current="page"]').first()
+    const idle = navigation.locator('.module-nav-row:not([aria-current]):visible, .mobile-nav-item:not([aria-current]):visible').first()
+    await page.locator('.content-pane').click({ position: { x: 5, y: 5 } })
+    await expect(selected).toHaveCSS('outline-style', 'solid')
+    await expect(selected).toHaveCSS('outline-width', '2px')
+    await expect(selected).toHaveCSS('outline-offset', '-2px')
+    await expect(idle).toHaveCSS('outline-style', 'none')
+    await page.screenshot({ path: test.info().outputPath(`icons-forced-current-page-${viewport.width}.png`) })
+    await page.keyboard.press('Tab')
+    await idle.focus()
+    await expect(idle).toHaveCSS('outline-width', '3px')
+    await expect(idle).toHaveCSS('outline-offset', '2px')
+    await expect(selected).toHaveCSS('outline-width', '2px')
+  }
+})
+
 test('user icons reject invalid stored records and cold-start safely when storage is denied', async ({ page, context, browserName }) => {
   const mobile = browserName === 'webkit'
   const errors: string[] = []
@@ -820,6 +924,36 @@ test('user appearance follows other tabs without replacing pending or invalid dr
     await expect.poll(() => action(current)).toBe('')
     expect(await current.evaluate(() => localStorage.getItem('random-token-studio:appearance:v1'))).toBeNull()
   }
+  await other.close()
+})
+
+test('user appearance retires same-value drafts and stale failures after another tab saves', async ({ page, context, browserName }) => {
+  const mobile = browserName === 'webkit'
+  const other = await context.newPage()
+  for (const current of [page, other]) {
+    await current.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1440, height: 900 })
+    await current.emulateMedia({ reducedMotion: 'reduce' })
+    await openApp(current)
+    await openIconSettings(current, mobile)
+  }
+  const panel = (current: Page) => current.getByRole('region', { name: '界面配色' })
+  await panel(page).getByLabel('配色方案', { exact: true }).selectOption('forest')
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'random-token-studio:appearance:v1') throw new DOMException('Full', 'QuotaExceededError')
+      write.call(this, key, value)
+    }
+  })
+  await panel(page).getByRole('button', { name: '应用配色', exact: true }).click()
+  await expect(panel(page).getByRole('status')).toContainText('未能保存配色')
+  await panel(other).getByLabel('配色方案', { exact: true }).selectOption('forest')
+  await panel(other).getByRole('button', { name: '应用配色', exact: true }).click()
+  await expect(panel(page).getByRole('button', { name: '应用配色', exact: true })).toBeDisabled()
+  await expect(panel(page).getByRole('status')).not.toContainText(/未能保存|草稿/)
+  await panel(other).getByLabel('配色方案', { exact: true }).selectOption('plum')
+  await panel(other).getByRole('button', { name: '应用配色', exact: true }).click()
+  await expect(panel(page).getByLabel('配色方案', { exact: true })).toHaveValue('plum')
   await other.close()
 })
 

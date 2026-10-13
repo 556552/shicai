@@ -34,7 +34,8 @@ export function AppearanceSettingsPanel({ disabled = false }: { disabled?: boole
     if (applying.current || sameColors(saved, colors)) return
     const edited = draft !== null && normalized === null || !sameColors(saved, normalized)
     setSaved(colors)
-    if (edited) { setMessage('其他页面已更新配色，当前草稿已保留。'); return }
+    // 同值外页保存也结束草稿；非法中间输入仍保留，不能与默认值 null 混为一谈。
+    if (edited && (!valid || !sameColors(normalized, colors))) { setMessage('其他页面已更新配色，当前草稿已保留。'); return }
     setDraft(colors)
     setPreviewColors(colors)
     setPreset(presetForColors(colors))

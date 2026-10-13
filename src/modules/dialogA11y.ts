@@ -115,7 +115,8 @@ export function useDialogA11y({
       const currentIndex = currentFocusables.indexOf(document.activeElement as HTMLElement)
       const nextIndex = currentIndex < 0 ? (event.shiftKey ? currentFocusables.length - 1 : 0)
         : (currentIndex + (event.shiftKey ? -1 : 1) + currentFocusables.length) % currentFocusables.length
-      currentFocusables[nextIndex].focus({ preventScroll: true })
+      // Tab 导航让浏览器滚入目标，避免长弹层中的焦点停在裁剪区外。
+      currentFocusables[nextIndex].focus()
     }
 
     document.addEventListener('keydown', handleDialogKeyDown, true)

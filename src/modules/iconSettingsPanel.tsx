@@ -16,6 +16,11 @@ export function IconSettingsPanel({ disabled = false }: { disabled?: boolean }) 
   const edited = !samePreferences(draftState.base, draftState.value)
   const draft = edited ? draftState.value : saved
   const dirty = !samePreferences(draft, saved)
+  // 外页保存与草稿收敛后重建基线，清除旧失败反馈，之后的外页变化继续自动跟随。
+  if (edited && !dirty) {
+    setDraftState({ base: saved, value: saved })
+    setMessage('已同步其他页面的图标设置。')
+  }
   const externalChange = edited && !samePreferences(draftState.base, saved)
   const currentMessage = edited || samePreferences(draftState.base, saved) ? message : ''
 

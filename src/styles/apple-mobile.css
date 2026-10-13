@@ -683,22 +683,12 @@
     min-height: var(--apple-touch-height);
   }
 
-  .system-settings-overlay {
-    padding:
-      calc(var(--apple-space-2-5) + env(safe-area-inset-top))
-      calc(var(--apple-space-2-5) + env(safe-area-inset-right))
-      calc(var(--apple-space-2-5) + env(safe-area-inset-bottom))
-      calc(var(--apple-space-2-5) + env(safe-area-inset-left));
-  }
-
   .system-settings-drawer {
     width: 100%;
     height: 100%;
-    max-height: 100%;
   }
 
   .system-settings-header {
-    min-height: var(--apple-touch-height);
     flex-wrap: wrap;
     padding: var(--apple-space-2-5) var(--apple-space-3);
   }
@@ -710,7 +700,6 @@
   .system-settings-level-switch {
     order: 3;
     width: 100%;
-    margin-left: 0;
   }
 
   .system-settings-summary {
@@ -719,11 +708,7 @@
   }
 
   .system-settings-body {
-    flex: 1 1 auto;
-    min-height: 0;
     display: block;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--apple-space-2-5);
     padding: var(--apple-space-2-5);
     overflow: auto;
     -webkit-overflow-scrolling: touch;
@@ -731,7 +716,6 @@
 
   .system-settings-primary,
   .system-settings-governance {
-    min-height: auto;
     overflow: visible;
   }
 
@@ -1819,6 +1803,18 @@
 
   .material-library-dialog .row-actions {
     justify-self: end;
+  }
+}
+
+/* 短屏让设置整体按自然高度滚动，避免标题和摘要把正文压成一条缝；关闭与层级可滚回并按 Tab 触达。 */
+@media (max-height: 520px) {
+  .system-settings-drawer {
+    overflow: auto;
+  }
+
+  .system-settings-body {
+    flex: none;
+    overflow: visible;
   }
 }
 
