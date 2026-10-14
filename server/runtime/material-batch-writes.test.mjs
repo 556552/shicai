@@ -672,3 +672,46 @@ test('line additions derive inserted IDs from the MySQL session auto-increment s
     assert.equal(stepQueries, 1)
   } finally { await connection.end() }
 })
+
+test('complex additions use the MySQL session step for source ownership, outcomes and receipt replay', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['复杂素材自增步长'])
+    let stepQueries = 0
+    // 用真实来源外键验证归属，仅模拟 MySQL 多主写入的非连续自增 ID。
+    const mysqlConnection = {
+      driver: 'mysql',
+      beginTransaction: connection.beginTransaction.bind(connection),
+      commit: connection.commit.bind(connection),
+      rollback: connection.rollback.bind(connection),
+      execute: connection.execute.bind(connection),
+      query: async (sql, params) => {
+        if (sql === 'SELECT @@auto_increment_increment AS value') {
+          stepQueries += 1
+          return [[{ value: 3 }], []]
+        }
+        if (/^\s*INSERT INTO material_items\s/.test(sql)) {
+          const rows = params[0].map((row, index) => [41 + index * 3, ...row])
+          await connection.query(sql.replace('(group_id,', '(id, group_id,'), [rows])
+          return [{ insertId: 41, affectedRows: rows.length }, []]
+        }
+        return connection.query(sql, params)
+      },
+    }
+    const repository = materialsRepositoryHarness(mysqlConnection, [], { materialTitle: (_title, text) => text, materialValue: (text) => text, jsonText: JSON.stringify, mergedTagsJson: () => '[]', syncMaterialGroupTags: async () => undefined })
+    const payload = { groupId: Number(group.insertId), autoDeduplicate: false, requestId: 'complex-step-123', entries: [{ clientId: 'one', text: 'A', images: [] }, { clientId: 'two', text: 'B', images: [] }] }
+    const saved = await repository.add_complex_items(payload, {})
+    assert.deepEqual(saved.insertedIds, [41, 44])
+    assert.deepEqual(saved.outcomes.map((outcome) => ({ clientId: outcome.clientId, status: outcome.status, itemId: outcome.itemId })), [
+      { clientId: 'one', status: 'saved', itemId: 41 },
+      { clientId: 'two', status: 'saved', itemId: 44 },
+    ])
+    assert.equal(sourceArtifactCanonicalText(await loadLatestMaterialSourceArtifact(connection, 41)), 'A')
+    assert.equal(sourceArtifactCanonicalText(await loadLatestMaterialSourceArtifact(connection, 44)), 'B')
+    await connection.execute('UPDATE material_items SET value = ? WHERE id = ?', ['后续编辑', 44])
+    assert.deepEqual(await repository.add_complex_items(payload, {}), saved)
+    assert.equal(stepQueries, 1)
+    const [[count]] = await connection.query('SELECT COUNT(*) AS total FROM material_items')
+    assert.equal(Number(count.total), 2)
+  } finally { await connection.end() }
+})

@@ -97,20 +97,24 @@ clearLegacyRuntimeCaches()
 let preloadReload = false
 
 window.addEventListener('vite:preloadError', (event) => {
-  const reloadKey = `random-token-studio-preload-reload:${appBuildId}`
-  try {
-    if (preloadReload || window.sessionStorage.getItem(reloadKey)) {
-      event.preventDefault()
+  // 先让局部异步加载器识别同一个异常并保留草稿；未被处理的版本失配仍走原来的刷新恢复。
+  window.setTimeout(() => {
+    if (event.defaultPrevented) return
+    const reloadKey = `random-token-studio-preload-reload:${appBuildId}`
+    try {
+      if (preloadReload || window.sessionStorage.getItem(reloadKey)) {
+        event.preventDefault()
+        return
+      }
+      window.sessionStorage.setItem(reloadKey, '1')
+    } catch {
+      // 隐私模式等会拒绝 sessionStorage；此时不压制错误，也不盲目刷新。
       return
     }
-    window.sessionStorage.setItem(reloadKey, '1')
-  } catch {
-    // 隐私模式等会拒绝 sessionStorage；此时不压制错误，也不盲目刷新。
-    return
-  }
-  event.preventDefault()
-  preloadReload = true
-  window.location.reload()
+    event.preventDefault()
+    preloadReload = true
+    window.location.reload()
+  }, 0)
 })
 
 if (developmentMode || performanceReportUrl) {

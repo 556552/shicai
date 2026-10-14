@@ -1,0 +1,13 @@
+// 固定备用查询由 Vite 按普通 TSX 模块编译，保持命名导出的组件类型。
+declare module '*MaterialSeriesDialog?retry' {
+  export const MaterialSeriesDialog: typeof import('./modules/MaterialSeriesDialog')['MaterialSeriesDialog']
+}
+declare module '*MaterialSeriesLauncher?retry' {
+  export const MaterialSeriesLauncher: typeof import('./modules/MaterialSeriesLauncher')['MaterialSeriesLauncher']
+}
+declare module '*materialComposerPanel?retry' {
+  export const MaterialComposerPanel: typeof import('./modules/materialComposerPanel')['MaterialComposerPanel']
+}
+declare module '*materialTextWriter?retry' {
+  export const saveMaterialText: typeof import('./modules/materialTextWriter')['saveMaterialText']
+}

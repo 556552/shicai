@@ -37,6 +37,8 @@ import { yieldToMainThread } from './appRuntime'
 import { SMART_SEPARATOR_PREVIEW_DEBOUNCE_MS } from './appRuntimeConstants'
 import { useComplexMaterialPaste } from './useComplexMaterialPaste'
 import type { useOfflineEditQueue } from './useOfflineEditQueue'
+import type { MaterialTextWriteAttempt } from './materialTextWriter'
+import { loadMaterialTextWriter } from './materialTextWriterLoader'
 
 type MaterialComposerBackend = Pick<ReturnType<typeof useMaterialBackend>, 'addComplexItems' | 'addItems' | 'batchDeleteItems'>
 type OfflineMaterialSaves = Pick<ReturnType<typeof useOfflineEditQueue>, 'enqueue' | 'runQueueableSave'>
@@ -134,6 +136,7 @@ export function useMaterialComposerActions({
   const smartSeparatorPreviewTimerRef = useRef(0)
   const pendingSmartSeparatorPreviewRef = useRef(false)
   const pendingTextSaveRef = useRef(false)
+  const textWriteAttemptRef = useRef<MaterialTextWriteAttempt | null>(null)
   useEffect(() => () => window.clearTimeout(smartSeparatorPreviewTimerRef.current), [])
   const maxImagesPerMaterial = positiveLimit(limits?.maxImagesPerMaterial, MAX_IMAGES_PER_MATERIAL)
 
@@ -191,9 +194,9 @@ export function useMaterialComposerActions({
     pendingTextSaveRef.current = true
     try {
       // 有界写入逻辑延迟到明确保存，首屏不加载去重与离线结果编排。
-      const { saveMaterialText } = await import('./materialTextWriter')
+      const { saveMaterialText } = await loadMaterialTextWriter()
       return await saveMaterialText(lines, activeGroupId, {
-        autoDeduplicate, library, backend, offline,
+        autoDeduplicate, library, backend, offline, attempt: textWriteAttemptRef,
         onSaved: (result, lastSave) => {
           if (lastSave) setters.setLastSave(lastSave)
           // 写入和撤回只刷新库内容，尚未提交的手工草稿继续保留。

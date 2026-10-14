@@ -114,6 +114,7 @@ describe('browser recovery without optional storage', () => {
         addEventListener: (_: string, callback: typeof handler) => { handler = callback },
         sessionStorage: { getItem: () => { throw new Error('SecurityError') } },
         location: { reload },
+        setTimeout: (callback: () => void) => callback(),
       },
     })
     const preventDefault = vi.fn()
@@ -121,5 +122,39 @@ describe('browser recovery without optional storage', () => {
     expect(() => handler({ preventDefault })).not.toThrow()
     expect(reload).not.toHaveBeenCalled()
     expect(preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('lets a local loader handle its error before reloading while retaining recovery for unhandled errors', async () => {
+    const source = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8')
+    const start = source.lastIndexOf('\nlet preloadReload', source.indexOf("window.addEventListener('vite:preloadError'"))
+    const end = source.indexOf('\n\nif (developmentMode', start)
+    let handler: (event: Event) => void = () => undefined
+    const timers: Array<() => void> = []
+    const reload = vi.fn()
+    const storage = new Map<string, string>()
+    runInNewContext(source.slice(start, end), {
+      appBuildId: 'test',
+      window: {
+        addEventListener: (_: string, callback: typeof handler) => { handler = callback },
+        sessionStorage: { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value) },
+        location: { reload },
+        setTimeout: (callback: () => void) => { timers.push(callback) },
+      },
+    })
+    const handled = new Event('vite:preloadError', { cancelable: true })
+    handler(handled)
+    expect(reload).not.toHaveBeenCalled()
+    // Promise catch 的微任务先确认同一异常；全局恢复不应在它之前丢弃草稿。
+    await Promise.resolve()
+    handled.preventDefault()
+    timers.splice(0).forEach((timer) => timer())
+    expect(reload).not.toHaveBeenCalled()
+    expect(storage.size).toBe(0)
+    handler(new Event('vite:preloadError', { cancelable: true }))
+    timers.splice(0).forEach((timer) => timer())
+    expect(reload).toHaveBeenCalledOnce()
+    handler(new Event('vite:preloadError', { cancelable: true }))
+    timers.splice(0).forEach((timer) => timer())
+    expect(reload).toHaveBeenCalledOnce()
   })
 })

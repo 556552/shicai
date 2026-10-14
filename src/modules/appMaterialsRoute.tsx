@@ -5,12 +5,20 @@ import { MATERIAL_PAGE_SIZE } from './appStateHelpers'
 import type { MaterialItem } from './appSupport'
 import { IMPORT_REPORT_OVERSCAN, MATERIAL_VIRTUAL_THRESHOLD } from './appRuntimeConstants'
 import { MaterialListEmptyState } from './generatorEmptyGuide'
-import { MaterialComposerPanel } from './materialComposerPanel'
+import { DeferredComponent } from '../ui/DeferredComponent'
 import { MaterialLibraryDialog, MaterialToolsPanel } from './materialPanels'
 import { VirtualFixedList } from './VirtualFixedList'
 import { WorkspaceModuleLoading } from './workspaceIdentity'
 
 const LibraryFilesPanel = lazy(() => import('./libraryFilesPanel').then((module) => ({ default: module.LibraryFilesPanel })))
+const loadMaterialComposer = (retry: boolean) => retry
+  ? import('./materialComposerPanel?retry').then((module) => module.MaterialComposerPanel)
+  : import('./materialComposerPanel').then((module) => module.MaterialComposerPanel)
+
+// 录入界面只在打开素材库内容时加载；模块失败局部重试，草稿继续由上层状态保留。
+function MaterialComposerPanel(props: ComponentProps<(typeof import('./materialComposerPanel'))['MaterialComposerPanel']>) {
+  return <DeferredComponent load={loadMaterialComposer} componentProps={props} label="素材录入" errorClassName="native-empty-state" />
+}
 
 export type AppMaterialListPagination = {
   currentCount: number

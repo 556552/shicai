@@ -56,6 +56,10 @@ function localDate() {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
+function listCount(value: string) {
+  return value.trim() ? value.trim().split(/\r\n|\r|\n/).length : 1
+}
+
 /** 参数预览只取首尾少量值；完整有界数组仅在用户明确生成时创建。 */
 export function MaterialSeriesDialog({ targetGroupId, targetGroupName, autoDeduplicate, busy, onClose, onFill, onSave, onUndo, canUndo = false, limits }: MaterialSeriesDialogProps) {
   const [target] = useState(() => ({ id: targetGroupId, name: targetGroupName }))
@@ -84,8 +88,18 @@ export function MaterialSeriesDialog({ targetGroupId, targetGroupName, autoDedup
 
   function changeType(type: MaterialSeriesType) {
     const start = type === 'letters' ? 'a' : type === 'date' ? localDate() : type === 'radix' ? '0' : '1'
-    const end = type === 'letters' ? 'z' : type === 'date' ? start : type === 'roman' ? '20' : '100'
-    edit({ type, start, end, count: type === 'letters' ? '26' : type === 'roman' ? '20' : '100', step: '1', direction: 'asc', padWidth: '0' })
+    const count = type === 'list' ? String(listCount(options.listValues)) : type === 'letters' ? '26' : type === 'roman' ? '20' : '100'
+    const end = type === 'list' ? count : type === 'letters' ? 'z' : type === 'date' ? start : type === 'roman' ? '20' : '100'
+    edit({ type, start, end, count, step: '1', direction: 'asc', padWidth: '0' })
+  }
+
+  function editList(listValues: string) {
+    // 默认全列表随内容增减；用户手动选择了子范围、方向或步长时保留其设置。
+    const previousCount = String(listCount(options.listValues))
+    const wholeList = options.start === '1' && options.direction === 'asc' && options.step === '1'
+      && (options.mode === 'range' ? options.end === previousCount : options.count === previousCount)
+    const count = String(listCount(listValues))
+    edit({ listValues, ...(wholeList ? { end: count, count } : {}) })
   }
 
   function generate(offset = '0') {
@@ -121,8 +135,10 @@ export function MaterialSeriesDialog({ targetGroupId, targetGroupName, autoDedup
     if (!onUndo || !canUndo || locked || submitting.current) return
     submitting.current = true
     setPending(true)
+    setMessage('')
     try {
       if (await onUndo()) { setResult(null); setMessage('已撤回最近一次保存，可重新保存当前预览。') }
+      else setMessage('未能完成撤回，请重试。当前预览仍保留。')
     } catch (error) { setMessage(messageFrom(error)) }
     finally { submitting.current = false; setPending(false) }
   }
@@ -177,7 +193,7 @@ export function MaterialSeriesDialog({ targetGroupId, targetGroupName, autoDedup
                   edit({ listValues: preset.values, mode: 'range', direction: 'asc', start: '1', end: count, count, step: '1' })
                 }
               }} />
-              <label><span>列表内容（每行一项）</span><NativeTextArea value={options.listValues} rows={4} disabled={locked} onChange={(event) => edit({ listValues: event.target.value })} /></label>
+              <label><span>列表内容（每行一项）</span><NativeTextArea value={options.listValues} rows={4} disabled={locked} onChange={(event) => editList(event.target.value)} /></label>
             </> : null}
             {options.type === 'roman' ? <small>起止输入十进制序号，支持 1 至 3999。</small> : null}
             {options.type === 'chinese' && options.chineseStyle === 'financial' ? <small>大写数字用于序号，不作金额格式。</small> : null}

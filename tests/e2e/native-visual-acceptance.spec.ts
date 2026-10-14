@@ -3268,3 +3268,87 @@ test('material series wraps exact thousand-digit totals inside the preview card'
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
   await testInfo.attach('wrapped-total', { body: await dialog.screenshot(), contentType: 'image/png' })
 })
+
+for (const failure of ['server error', 'missing receipt'] as const) {
+  test(`material series retries a committed batch after ${failure} without inserting it twice`, async ({ page }) => {
+    const data = appData()
+    data.settings.autoDeduplicate = false
+    const { draft } = await openMaterialSeriesComposer(page, data)
+    const requests: Array<{ requestId: string; rawText: string; autoDeduplicate: boolean }> = []
+    let saved: { insertedIds: number[]; insertedValues: string[] } | null = null
+    await page.route('**/api/add_items', async (route) => {
+      const payload = route.request().postDataJSON() as typeof requests[number]
+      requests.push(payload)
+      if (!saved) {
+        const values = payload.rawText.split('\n')
+        saved = { insertedIds: values.map((_, index) => 9901 + index * 3), insertedValues: values }
+        data.items.push(...values.map((value, index) => ({ ...data.items[0], id: saved!.insertedIds[index], groupId: 1, value })))
+      }
+      if (requests.length === 1) return route.fulfill({
+        status: failure === 'server error' ? 500 : 200,
+        contentType: 'application/json',
+        body: JSON.stringify(failure === 'server error' ? { error: '提交后的列表读取失败' } : { message: '已新增素材', data }),
+      })
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...saved, message: '原请求已确认', data }) })
+    })
+    await draft.fill('保留未保存草稿')
+    const dialog = await openMaterialSeriesDialog(page)
+    await dialog.getByLabel('起始数值', { exact: true }).fill('81')
+    await dialog.getByLabel('结束数值（范围界限）', { exact: true }).fill('82')
+    await dialog.getByRole('button', { name: '生成预览', exact: true }).click()
+    const save = dialog.getByRole('button', { name: '保存 2 条素材', exact: true })
+    await save.click()
+    await expect(dialog).toContainText(failure === 'server error' ? '提交后的列表读取失败' : '保存回执不完整')
+    await expect(save).toBeEnabled()
+    await expect(dialog.getByLabel('序列预览内容')).toHaveValue('81\n82')
+    await save.click()
+    await expect(dialog).toContainText('本次已保存 2 条')
+    expect(requests).toHaveLength(2)
+    expect(requests[0].requestId).toBeTruthy()
+    expect(requests[1]).toEqual(requests[0])
+    expect(data.items.filter((item) => item.value === '81' || item.value === '82')).toHaveLength(2)
+    await expect(draft).toHaveValue('保留未保存草稿')
+  })
+}
+
+test('material series uses the full custom list by default and respects an edited subrange', async ({ page }) => {
+  await openMaterialSeriesComposer(page)
+  const dialog = await openMaterialSeriesDialog(page)
+  await dialog.getByLabel('序列类型').selectOption('list')
+  const list = dialog.getByLabel('列表内容（每行一项）')
+  await list.fill('甲\n乙\n丙')
+  await expect(dialog.getByLabel('结束列表位置（范围界限）', { exact: true })).toHaveValue('3')
+  await dialog.getByRole('button', { name: '生成预览', exact: true }).click()
+  await expect(dialog.getByLabel('序列预览内容')).toHaveValue('甲\n乙\n丙')
+  await dialog.getByLabel('起始列表位置', { exact: true }).fill('2')
+  await list.fill('甲\n乙\n丙\n丁')
+  await expect(dialog.getByLabel('结束列表位置（范围界限）', { exact: true })).toHaveValue('3')
+  await dialog.getByRole('button', { name: '生成预览', exact: true }).click()
+  await expect(dialog.getByLabel('序列预览内容')).toHaveValue('乙\n丙')
+})
+
+test('material series entry keeps an inset recovery action after the composer module fails', async ({ page }, testInfo) => {
+  test.skip(process.env.E2E_DEV_SERVER !== '1', 'source module fault injection requires the Vite dev server')
+  await page.setViewportSize({ width: 1024, height: 820 })
+  await page.route(/\/src\/modules\/materialComposerPanel\.tsx(?:\?.*)?$/, (route) => {
+    if (!new URL(route.request().url()).searchParams.has('retry')) return route.abort()
+    return route.continue()
+  })
+  await openApp(page)
+  await openWorkspaceModule(page, 'materials')
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  const status = page.getByRole('status').filter({ hasText: '素材录入暂时无法加载' })
+  await expect(status).toBeVisible()
+  const inset = await status.evaluate((element) => {
+    const parent = element.parentElement!.getBoundingClientRect()
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    return [...range.getClientRects()].every((rect) => rect.left >= parent.left + 12 && rect.right <= parent.right - 12)
+  })
+  expect(inset).toBe(true)
+  await status.getByRole('button', { name: '重试加载素材录入' }).click({ trial: true })
+  await testInfo.attach('composer-recovery', { body: await page.locator('.material-library-dialog').screenshot(), contentType: 'image/png' })
+  await status.getByRole('button', { name: '重试加载素材录入' }).click()
+  await expect(page.locator('.material-add-disclosure')).toBeVisible()
+  await expect(page.getByText('页面遇到异常', { exact: true })).toHaveCount(0)
+})

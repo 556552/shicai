@@ -1,10 +1,14 @@
-import { lazy, Suspense, useEffect, useState, type RefObject } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import { ListPlus } from 'lucide-react'
 import { NativeButton } from '../ui/native'
+import { DeferredComponent } from '../ui/DeferredComponent'
 import type { MaterialTextSaveResult } from './materialSaveResult'
+import { loadMaterialTextWriter } from './materialTextWriterLoader'
 
 // 生成器及整数格式化算法仅在打开时加载，避免占用工作台首屏预算。
-const MaterialSeriesDialog = lazy(() => import('./MaterialSeriesDialog').then((module) => ({ default: module.MaterialSeriesDialog })))
+const loadMaterialSeriesDialog = (retry: boolean) => retry
+  ? import('./MaterialSeriesDialog?retry').then((module) => module.MaterialSeriesDialog)
+  : import('./MaterialSeriesDialog').then((module) => module.MaterialSeriesDialog)
 
 type MaterialSeriesLauncherProps = {
   groupId: number | null
@@ -23,7 +27,7 @@ type MaterialSeriesLauncherProps = {
 export function MaterialSeriesLauncher({ groupId, groupName, autoDeduplicate, busy, canUndo, draft, textareaRef, onFill, onSave, onUndo }: MaterialSeriesLauncherProps) {
   const [open, setOpen] = useState(false)
   // 录入界面打开后预热写入模块，随后断网也能把手工或生成内容存入离线队列。
-  useEffect(() => { void import('./materialTextWriter').catch(() => undefined) }, [])
+  useEffect(() => { void loadMaterialTextWriter().catch(() => undefined) }, [])
 
   function fill(text: string, mode: 'append' | 'replace') {
     // 缓冲输入框可能尚未提交 React 状态，追加以用户眼前的真实文本为准。
@@ -33,19 +37,10 @@ export function MaterialSeriesLauncher({ groupId, groupName, autoDeduplicate, bu
 
   return <>
     <NativeButton className="native-action-button" leadingIcon={<ListPlus size={17} />} disabled={busy || groupId === null} onClick={() => setOpen(true)}>生成序列…</NativeButton>
-    {open && groupId !== null ? <Suspense fallback={<span role="status">正在加载序列生成…</span>}>
-      <MaterialSeriesDialog
-        key={groupId}
-        targetGroupId={groupId}
-        targetGroupName={groupName}
-        autoDeduplicate={autoDeduplicate}
-        busy={busy}
-        onClose={() => setOpen(false)}
-        onFill={fill}
-        onSave={onSave}
-        onUndo={onUndo}
-        canUndo={canUndo}
-      />
-    </Suspense> : null}
+    {open && groupId !== null ? <DeferredComponent
+      key={groupId} load={loadMaterialSeriesDialog} label="序列生成" onCancel={() => setOpen(false)}
+      componentProps={{ targetGroupId: groupId, targetGroupName: groupName, autoDeduplicate, busy,
+        onClose: () => setOpen(false), onFill: fill, onSave, onUndo, canUndo }}
+    /> : null}
   </>
 }

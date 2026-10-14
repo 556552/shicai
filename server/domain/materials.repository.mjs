@@ -1599,6 +1599,7 @@ export function createMaterialsRepository(ctx) {
           }
 
           // 中文注释：条目一次 INSERT；图片落盘仍需 itemId，资产行与来源工件再分别批量写入。
+          const autoIncrementStep = await loadAutoIncrementStep(conn)
           const [insertResult] = await conn.query(
             `INSERT INTO material_items
               (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
@@ -1624,7 +1625,7 @@ export function createMaterialsRepository(ctx) {
           const insertedIds = firstId
             ? Array.from(
               { length: Number(insertResult.affectedRows ?? normalizedEntries.length) },
-              (_item, index) => firstId + index,
+              (_item, index) => firstId + index * autoIncrementStep,
             )
             : []
           const pendingAssets = []

@@ -1,0 +1,33 @@
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { NativeButton } from './NativeButton'
+import { loadDeferredModule } from './deferredModule'
+
+type DeferredComponentProps<Props extends object> = {
+  load: (retry: boolean) => Promise<ComponentType<Props>>
+  componentProps: Props
+  label: string
+  fallback?: ReactNode
+  errorClassName?: string
+  onCancel?: () => void
+}
+
+/** 动态请求失败留在当前入口；只尝试一个固定备用模块身份，不卸载外层手工草稿。 */
+export function DeferredComponent<Props extends object>({ load, componentProps, label, fallback, errorClassName, onCancel }: DeferredComponentProps<Props>) {
+  const [attempt, setAttempt] = useState(0)
+  const [state, setState] = useState<{ Component: ComponentType<Props> | null; failed: boolean }>({ Component: null, failed: false })
+  useEffect(() => {
+    let active = true
+    void loadDeferredModule(() => load(attempt > 0)).then(
+      (Component) => { if (active) setState({ Component, failed: false }) },
+      () => { if (active) setState({ Component: null, failed: true }) },
+    )
+    // import 不能中断；卸载只停止写状态，错误监听由本次 Promise settle 后清理。
+    return () => { active = false }
+  }, [load, attempt])
+  if (state.Component) {
+    const Component = state.Component
+    return <Component {...componentProps} />
+  }
+  if (!state.failed) return fallback ?? <span role="status">正在加载{label}…</span>
+  return <span role="status" className={errorClassName}>{label}{attempt ? '仍无法加载，当前页面会保留文本。刷新前请先复制需要保留的内容。' : '暂时无法加载，请重试。'} {!attempt ? <NativeButton className="native-action-button" onClick={() => { setState({ Component: null, failed: false }); setAttempt(1) }}>重试加载{label}</NativeButton> : null}{onCancel ? <NativeButton className="native-action-button" onClick={onCancel}>取消</NativeButton> : null}</span>
+}

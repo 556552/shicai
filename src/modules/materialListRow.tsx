@@ -98,7 +98,8 @@ export const MaterialListRow = memo(function MaterialListRow({
         checked={item.enabled}
         onChange={() => runUiAction(() => onToggle(item))}
       />
-      <span className="material-sequence" aria-label={hasSequence ? `录入次序 ${sequenceNumber}` : '录入次序未就绪'}>
+      <span className="material-sequence">
+        <span className="visually-hidden">{hasSequence ? '录入次序 ' : '录入次序未就绪'}</span>
         {hasSequence ? sequenceNumber : ''}
       </span>
 

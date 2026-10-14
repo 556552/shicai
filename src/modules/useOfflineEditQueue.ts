@@ -264,8 +264,9 @@ export function useOfflineEditQueue({
   const runQueueableSave = useCallback(async (
     action: (requestId?: string) => Promise<void>,
     queueFallback: (requestId?: string) => Promise<void> | void,
+    clientRequestId?: string,
   ) => {
-    const requestId = browserMode ? createOfflineEditRequestId() : undefined
+    const requestId = clientRequestId ?? (browserMode ? createOfflineEditRequestId() : undefined)
     const operationScope = offlineQueueScope()
     let attempted = false
     const persistOfflineFallback = async () => {

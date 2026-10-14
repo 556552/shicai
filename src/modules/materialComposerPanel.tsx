@@ -1,7 +1,7 @@
 import { Brain, ChevronDown, ChevronRight, FileText, FolderOpen, ImagePlus, ListPlus, Plus, Save, Trash2, Undo2, Upload, X } from 'lucide-react'
 import type { ClipboardEvent, KeyboardEvent, MouseEventHandler, RefObject } from 'react'
-import { lazy, Suspense } from 'react'
 import { BufferedTextArea, NativeButton, NativeCheckbox, NativeTextField } from '../ui/native'
+import { DeferredComponent } from '../ui/DeferredComponent'
 import {
   complexDraftTitle,
   complexDraftTooltip,
@@ -12,7 +12,9 @@ import {
 import type { useMaterialComposerState } from './appStateHelpers'
 import type { MaterialTextSaveResult } from './materialSaveResult'
 
-const MaterialSeriesLauncher = lazy(() => import('./MaterialSeriesLauncher').then((module) => ({ default: module.MaterialSeriesLauncher })))
+const loadMaterialSeriesLauncher = (retry: boolean) => retry
+  ? import('./MaterialSeriesLauncher?retry').then((module) => module.MaterialSeriesLauncher)
+  : import('./MaterialSeriesLauncher').then((module) => module.MaterialSeriesLauncher)
 
 type ComposerModel = Pick<ReturnType<typeof useMaterialComposerState>,
   | 'bulkInput'
@@ -119,7 +121,7 @@ export function MaterialComposerPanel({
         <small>按行、图文或文档导入</small>
       </summary>
       <div className="bulk-area">
-        <div className="material-input-tabs" role="tablist" aria-label="素材添加方式">
+        <div className="material-input-tabs" role="group" aria-label="素材添加方式">
           <NativeButton
             className={!filesOpen && model.materialInputMode === 'lines' ? 'active' : ''}
             onClick={() => { onOpenMaterials?.(); model.setMaterialInputMode('lines') }}
@@ -164,13 +166,13 @@ export function MaterialComposerPanel({
                   checked={autoDeduplicate}
                   onChange={(event) => { void onAutoDeduplicateChange(event.target.checked) }}
                 />
-                <Suspense fallback={<NativeButton className="native-action-button" leadingIcon={<ListPlus size={17} />} disabled>生成序列…</NativeButton>}>
-                  <MaterialSeriesLauncher
-                    groupId={selectedGroupId} groupName={selectedGroupName} autoDeduplicate={autoDeduplicate} busy={busy}
-                    draft={model.bulkInput} textareaRef={bulkTextareaRef} onFill={model.setBulkInput} onSave={onSaveSeries} onUndo={onUndoLastSave}
-                    canUndo={lastSave?.groupId === selectedGroupId && Boolean(lastSave.itemIds.length)}
-                  />
-                </Suspense>
+                <DeferredComponent
+                  load={loadMaterialSeriesLauncher} label="序列入口"
+                  fallback={<NativeButton className="native-action-button" leadingIcon={<ListPlus size={17} />} disabled>生成序列…</NativeButton>}
+                  componentProps={{ groupId: selectedGroupId, groupName: selectedGroupName, autoDeduplicate, busy,
+                    draft: model.bulkInput, textareaRef: bulkTextareaRef, onFill: model.setBulkInput, onSave: onSaveSeries, onUndo: onUndoLastSave,
+                    canUndo: lastSave?.groupId === selectedGroupId && Boolean(lastSave.itemIds.length) }}
+                />
               </div>
               <div className="button-row">
                 <NativeButton className="native-action-button" onClick={onImportText} disabled={!statusOk || busy}>
