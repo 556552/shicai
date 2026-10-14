@@ -270,7 +270,7 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
         refs.setBulkInputGroup(nextActiveGroupId)
         setters.setBulkInput((current) => {
           const nextDraft = nextMaterialComposerDraft(current, refs.bulkInputSnapshot.current, groupChanged)
-          refs.setBulkInputSnapshot(nextDraft)
+          refs.setBulkInputSnapshot('')
           return nextDraft
         })
       }

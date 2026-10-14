@@ -1,5 +1,12 @@
 import type { LastSave, MaterialItem } from './appSupport'
 
+export type MaterialTextSaveResult = {
+  status: 'saved' | 'queued' | 'empty' | 'failed'
+  savedCount: number
+  skippedCount: number
+  message: string
+}
+
 export type MaterialInsertResult = {
   insertedIds?: number[] | null
   insertedValues?: string[] | null
@@ -34,7 +41,9 @@ export function resolveInsertedMaterialSave(
   }
 }
 
-export function uniqueLinesForSave(lines: string[], existingValues: ReadonlySet<string> | null) {
+export function uniqueLinesForSave(lines: string[], existingValues: ReadonlySet<string> | null, autoDeduplicate = true) {
+  // 关闭去重时连同输入中的重复行一起保留，不能只把开关传给服务端。
+  if (!autoDeduplicate) return { duplicateValues: [] as string[], valuesToSave: lines.slice() }
   const seenInInput = new Set<string>()
   const duplicateValues: string[] = []
   const duplicateValueSet = new Set<string>()

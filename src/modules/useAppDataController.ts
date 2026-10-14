@@ -96,7 +96,8 @@ export function useAppDataController({
     bulkInputGroupRef.current = next.activeGroupId
     setters.material.setBulkInput((current) => {
       const nextDraft = nextMaterialComposerDraft(current, bulkInputSnapshotRef.current, groupChanged)
-      bulkInputSnapshotRef.current = nextDraft
+      // 快照仅表示刚保存的正文；读取时消费，不能把未保存草稿记成下一次刷新要清空的文本。
+      bulkInputSnapshotRef.current = ''
       return nextDraft
     })
     setters.core.setData(next)

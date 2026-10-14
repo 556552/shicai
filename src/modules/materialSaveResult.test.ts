@@ -29,4 +29,12 @@ describe('materialSaveResult', () => {
     const complete = uniqueLinesForSave(['晚霞', '春风'], new Set(['春风']))
     expect(complete).toEqual({ valuesToSave: ['晚霞'], duplicateValues: ['春风'] })
   })
+
+  it('preserves repeated input and existing values when deduplication is disabled', () => {
+    const lines = ['一', '一', '二']
+    const result = uniqueLinesForSave(lines, new Set(['一']), false)
+    expect(result).toEqual({ valuesToSave: lines, duplicateValues: [] })
+    expect(result.valuesToSave).not.toBe(lines)
+    expect(uniqueLinesForSave(lines, new Set(['一']), true)).toEqual({ valuesToSave: ['二'], duplicateValues: ['一'] })
+  })
 })

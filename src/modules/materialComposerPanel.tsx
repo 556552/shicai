@@ -1,5 +1,6 @@
 import { Brain, ChevronDown, ChevronRight, FileText, FolderOpen, ImagePlus, ListPlus, Plus, Save, Trash2, Undo2, Upload, X } from 'lucide-react'
 import type { ClipboardEvent, KeyboardEvent, MouseEventHandler, RefObject } from 'react'
+import { lazy, Suspense } from 'react'
 import { BufferedTextArea, NativeButton, NativeCheckbox, NativeTextField } from '../ui/native'
 import {
   complexDraftTitle,
@@ -9,6 +10,9 @@ import {
   type LastSave,
 } from './appSupport'
 import type { useMaterialComposerState } from './appStateHelpers'
+import type { MaterialTextSaveResult } from './materialSaveResult'
+
+const MaterialSeriesLauncher = lazy(() => import('./MaterialSeriesLauncher').then((module) => ({ default: module.MaterialSeriesLauncher })))
 
 type ComposerModel = Pick<ReturnType<typeof useMaterialComposerState>,
   | 'bulkInput'
@@ -40,6 +44,7 @@ type MaterialComposerPanelProps = {
   lastSave: LastSave | null
   model: ComposerModel
   selectedGroupId: number | null
+  selectedGroupName: string
   statusOk: boolean
   filesOpen?: boolean
   onOpenFiles?: () => void
@@ -59,10 +64,11 @@ type MaterialComposerPanelProps = {
   onOpenDocumentImport: MouseEventHandler<HTMLButtonElement>
   onRemoveComplexDraft: (draftId: string) => unknown
   onSaveComplexMaterials: () => unknown
+  onSaveSeries: (values: string[], groupId: number) => Promise<MaterialTextSaveResult>
   onSmartSeparateComplexText: () => unknown
   onSplitComplexTextIntoDrafts: () => unknown
   onToggleComplexDraftPreview: (draftId: string) => unknown
-  onUndoLastSave: () => unknown
+  onUndoLastSave: () => Promise<boolean>
   onUpdateComplexDraftTitle: (draftId: string, title: string) => unknown
 }
 
@@ -78,6 +84,7 @@ export function MaterialComposerPanel({
   lastSave,
   model,
   selectedGroupId,
+  selectedGroupName,
   statusOk,
   filesOpen = false,
   onOpenFiles,
@@ -97,6 +104,7 @@ export function MaterialComposerPanel({
   onOpenDocumentImport,
   onRemoveComplexDraft,
   onSaveComplexMaterials,
+  onSaveSeries,
   onSmartSeparateComplexText,
   onSplitComplexTextIntoDrafts,
   onToggleComplexDraftPreview,
@@ -149,12 +157,21 @@ export function MaterialComposerPanel({
               disabled={!statusOk || busy}
             />
             <div className="toolbar split">
-              <NativeCheckbox
-                rootClassName="native-toggle"
-                label="自动去重"
+              <div className="button-row">
+                <NativeCheckbox
+                  rootClassName="native-toggle"
+                  label="自动去重"
                   checked={autoDeduplicate}
                   onChange={(event) => { void onAutoDeduplicateChange(event.target.checked) }}
-              />
+                />
+                <Suspense fallback={<NativeButton className="native-action-button" leadingIcon={<ListPlus size={17} />} disabled>生成序列…</NativeButton>}>
+                  <MaterialSeriesLauncher
+                    groupId={selectedGroupId} groupName={selectedGroupName} autoDeduplicate={autoDeduplicate} busy={busy}
+                    draft={model.bulkInput} textareaRef={bulkTextareaRef} onFill={model.setBulkInput} onSave={onSaveSeries} onUndo={onUndoLastSave}
+                    canUndo={lastSave?.groupId === selectedGroupId && Boolean(lastSave.itemIds.length)}
+                  />
+                </Suspense>
+              </div>
               <div className="button-row">
                 <NativeButton className="native-action-button" onClick={onImportText} disabled={!statusOk || busy}>
                   <Upload size={17} />

@@ -3008,3 +3008,263 @@ test.describe('native visual acceptance', () => {
     await expect(page.locator('.generator-workspace-page h1')).toHaveCount(1)
   })
 })
+
+// 序列行为沿用真实 UI 与写入协议；回执 ID 故意不连续，避免从素材分页猜测撤回对象。
+async function openMaterialSeriesComposer(page: Page, data = appData()) {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openApp(page, data)
+  await openWorkspaceModule(page, 'materials')
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  const composer = page.locator('.material-library-dialog .material-add-disclosure')
+  if (!(await composer.getAttribute('open') === '')) await composer.locator('summary').click()
+  const draft = page.getByLabel('按行添加素材，每行一条')
+  await expect(draft).toBeVisible()
+  return { composer, draft }
+}
+
+async function openMaterialSeriesDialog(page: Page) {
+  await page.getByRole('button', { name: '生成序列…', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '生成序列', exact: true })
+  await expect(dialog).toBeVisible()
+  return dialog
+}
+
+async function mockMaterialSeriesWrites(page: Page, data: ReturnType<typeof appData>) {
+  type Write = { groupId: number; rawText: string; autoDeduplicate: boolean; requestId?: string }
+  const writes: Write[] = []
+  const deletes: number[][] = []
+  const receipts = new Map<string, { message: string; insertedIds: number[]; insertedValues: string[] }>()
+  let nextId = 9101
+  let version = 100
+  let resourceLoads = 0
+  let fullLoads = 0
+  const template = data.items[0]
+  const updatePage = () => { data.materialPage = { ...data.materialPage, total: data.items.length } }
+  const change = (command: string) => ({ mode: 'invalidation', change: { command, eventId: ++version, resources: [{ name: 'materials', version, scope: { groupIds: [1] } }] } })
+  await page.route('**/api/add_items', async (route) => {
+    const payload = route.request().postDataJSON() as Write
+    writes.push(payload)
+    let result = payload.requestId ? receipts.get(payload.requestId) : undefined
+    if (!result) {
+      const seen = new Set(data.items.filter((item) => item.groupId === payload.groupId).map((item) => item.value))
+      const insertedValues = payload.rawText.split(/\r\n|\r|\n/).filter((value) => {
+        if (payload.autoDeduplicate && seen.has(value)) return false
+        seen.add(value)
+        return true
+      })
+      const insertedIds = insertedValues.map(() => { const id = nextId; nextId += 3; return id })
+      data.items.push(...insertedValues.map((value, index) => ({ ...template, groupId: payload.groupId, id: insertedIds[index], value })))
+      updatePage()
+      result = { message: `已新增 ${insertedIds.length} 条素材`, insertedIds, insertedValues }
+      if (payload.requestId) receipts.set(payload.requestId, result)
+    }
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ...result, data, response: change('add_items') }) })
+  })
+  await page.route('**/api/batch_delete_items', async (route) => {
+    const { ids } = route.request().postDataJSON() as { ids: number[] }
+    deletes.push(ids)
+    data.items = data.items.filter((item) => !ids.includes(item.id))
+    updatePage()
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ message: '已撤回', data, response: change('batch_delete_items') }) })
+  })
+  await page.route('**/api/save_app_settings', async (route) => {
+    Object.assign(data.settings, route.request().postDataJSON().settings)
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) })
+  })
+  await page.route('**/api/load_app_data', async (route) => {
+    fullLoads += 1
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) })
+  })
+  await page.route('**/api/load_app_resources', async (route) => {
+    resourceLoads += 1
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+      resources: { materials: { activeGroupId: 1, groups: data.groups, items: data.items, materialPage: data.materialPage } },
+      versions: { materials: version },
+    }) })
+  })
+  return { writes, deletes, receipts, resourceLoads: () => resourceLoads, fullLoads: () => fullLoads }
+}
+
+test('material series preserves manual drafts across large-integer save, receipt undo and repeated refresh', async ({ page }) => {
+  const data = appData()
+  const { composer, draft } = await openMaterialSeriesComposer(page, data)
+  const api = await mockMaterialSeriesWrites(page, data)
+  const manual = '尚未提交的手工文本\n保留第二行'
+  await draft.fill(manual)
+  const dialog = await openMaterialSeriesDialog(page)
+  await dialog.getByLabel('起始数值', { exact: true }).fill('9007199254740993')
+  await dialog.getByLabel('结束数值（范围界限）', { exact: true }).fill('9007199254740995')
+  await dialog.getByRole('button', { name: '生成预览', exact: true }).click()
+  await expect(dialog.getByLabel('序列预览内容')).toHaveValue('9007199254740993\n9007199254740994\n9007199254740995')
+  await dialog.getByRole('button', { name: '保存 3 条素材', exact: true }).click()
+  await expect(dialog).toContainText('本次已保存 3 条')
+  expect(api.writes).toHaveLength(1)
+  expect(api.writes[0]).toMatchObject({ groupId: 1, rawText: '9007199254740993\n9007199254740994\n9007199254740995', autoDeduplicate: true })
+  expect(api.writes[0].requestId).toBeTruthy()
+  await expect.poll(api.resourceLoads).toBeGreaterThan(0)
+  await expect(draft).toHaveValue(manual)
+  const resourceBeforeUndo = api.resourceLoads()
+  await dialog.getByRole('button', { name: '撤回保存', exact: true }).click()
+  await expect(dialog).toContainText('已撤回最近一次保存')
+  expect(api.deletes).toEqual([[9101, 9104, 9107]])
+  await expect.poll(api.resourceLoads).toBeGreaterThan(resourceBeforeUndo)
+  await expect(draft).toHaveValue(manual)
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  for (let index = 0; index < 2; index += 1) {
+    const before = api.fullLoads()
+    await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    await expect.poll(api.fullLoads).toBeGreaterThan(before)
+    await expect(draft).toHaveValue(manual)
+  }
+  // 手工保存仍明确消费自己的草稿，后续读取不能重新恢复已保存文本。
+  await composer.getByRole('button', { name: '保存素材', exact: true }).click()
+  await expect(draft).toHaveValue('')
+  const before = api.fullLoads()
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect.poll(api.fullLoads).toBeGreaterThan(before)
+  await expect(draft).toHaveValue('')
+})
+
+test('material series follows the saved deduplication switch for repeated values', async ({ page }) => {
+  const data = appData()
+  data.items[0].value = '1'
+  data.items[1].groupId = 1
+  data.items[1].value = '2'
+  const { composer } = await openMaterialSeriesComposer(page, data)
+  const api = await mockMaterialSeriesWrites(page, data)
+  await composer.getByRole('checkbox', { name: '自动去重', exact: true }).uncheck()
+  await expect.poll(() => data.settings.autoDeduplicate).toBe(false)
+  const dialog = await openMaterialSeriesDialog(page)
+  await dialog.getByLabel('序列类型').selectOption('list')
+  await dialog.getByLabel('列表内容（每行一项）').fill('1\n1\n2')
+  await dialog.getByLabel('起始列表位置', { exact: true }).fill('1')
+  await dialog.getByLabel('结束列表位置（范围界限）', { exact: true }).fill('3')
+  await dialog.getByRole('button', { name: '生成预览', exact: true }).click()
+  await dialog.getByRole('button', { name: '保存 3 条素材', exact: true }).click()
+  await expect(dialog).toContainText('本次已保存 3 条，跳过 0 条')
+  expect(api.writes[0]).toMatchObject({ rawText: '1\n1\n2', autoDeduplicate: false })
+  expect(data.items.filter((item) => item.groupId === 1 && item.value === '1')).toHaveLength(3)
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await composer.getByRole('checkbox', { name: '自动去重', exact: true }).check()
+  await expect.poll(() => data.settings.autoDeduplicate).toBe(true)
+  await openMaterialSeriesDialog(page)
+  await dialog.getByRole('button', { name: '生成预览', exact: true }).click()
+  const countBefore = data.items.length
+  await dialog.getByRole('button', { name: '保存 3 条素材', exact: true }).click()
+  await expect(dialog).toContainText('本次已保存 0 条，跳过 3 条')
+  // 库存未完整加载时由服务端去重；请求内重复先收敛，已有值仍传入真实开关。
+  expect(api.writes).toHaveLength(2)
+  expect(api.writes[1]).toMatchObject({ rawText: '1\n2', autoDeduplicate: true })
+  expect(data.items).toHaveLength(countBefore)
+})
+
+test('material series continues the default 5000-item batch without repeating its boundary', async ({ page }) => {
+  const data = appData()
+  await openMaterialSeriesComposer(page, data)
+  const api = await mockMaterialSeriesWrites(page, data)
+  const dialog = await openMaterialSeriesDialog(page)
+  await dialog.getByLabel('起始数值', { exact: true }).fill('1')
+  await dialog.getByLabel('结束数值（范围界限）', { exact: true }).fill('5002')
+  await dialog.getByRole('button', { name: '生成预览', exact: true }).click()
+  await expect(dialog.getByLabel('序列预览内容')).toHaveValue(/\n5000$/)
+  await dialog.getByRole('button', { name: '保存 5,000 条素材', exact: true }).click()
+  await expect(dialog).toContainText('本次已保存 5,000 条')
+  const first = api.writes[0].rawText.split('\n')
+  expect(first).toHaveLength(5000)
+  expect(first[0]).toBe('1')
+  expect(first.at(-1)).toBe('5000')
+  await dialog.getByRole('button', { name: '继续生成下一批', exact: true }).click()
+  await expect(dialog.getByLabel('序列预览内容')).toHaveValue('5001\n5002')
+  await dialog.getByRole('button', { name: '保存 2 条素材', exact: true }).click()
+  await expect(dialog).toContainText('本次已保存 2 条')
+  expect(api.writes[1].rawText).toBe('5001\n5002')
+  expect(api.writes[1].requestId).not.toBe(api.writes[0].requestId)
+  await expect(dialog.getByRole('button', { name: '继续生成下一批', exact: true })).toHaveCount(0)
+})
+
+test('material series persists offline queue content and never reports it as saved', async ({ page, context }) => {
+  const data = appData()
+  const { draft } = await openMaterialSeriesComposer(page, data)
+  const api = await mockMaterialSeriesWrites(page, data)
+  await draft.fill('离线时保留的手工草稿')
+  const dialog = await openMaterialSeriesDialog(page)
+  await dialog.getByLabel('起始数值', { exact: true }).fill('7')
+  await dialog.getByLabel('结束数值（范围界限）', { exact: true }).fill('9')
+  await dialog.getByRole('button', { name: '生成预览', exact: true }).click()
+  await context.setOffline(true)
+  await dialog.getByRole('button', { name: '保存 3 条素材', exact: true }).click()
+  await expect(dialog).toContainText('本次待同步 3 条')
+  await expect(dialog).toContainText('本窗口不提供离线队列撤回')
+  await expect(dialog.getByRole('button', { name: '撤回保存', exact: true })).toHaveCount(0)
+  await expect(draft).toHaveValue('离线时保留的手工草稿')
+  expect(api.writes).toHaveLength(0)
+  const records = await page.evaluate(() => new Promise<Array<{ id: string; status: string; command: string; payload: Record<string, unknown> }>>((resolve, reject) => {
+    const request = indexedDB.open('random-token-studio-offline-v2')
+    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      const db = request.result
+      const read = db.transaction('queue', 'readonly').objectStore('queue').getAll()
+      read.onerror = () => { db.close(); reject(read.error) }
+      read.onsuccess = () => { db.close(); resolve(read.result) }
+    }
+  }))
+  expect(records).toHaveLength(1)
+  expect(records[0]).toMatchObject({ command: 'add_items', status: 'pending', payload: { groupId: 1, rawText: '7\n8\n9', autoDeduplicate: true } })
+  expect(records[0].id).toBeTruthy()
+})
+
+test('material series formats continuous letters and Roman values before explicit append or replace', async ({ page }) => {
+  const { draft } = await openMaterialSeriesComposer(page)
+  await draft.fill('手工原文')
+  const dialog = await openMaterialSeriesDialog(page)
+  await dialog.getByLabel('序列类型').selectOption('letters')
+  await dialog.getByLabel('字母编号').selectOption('continuous')
+  await dialog.getByLabel('起始字母或序号', { exact: true }).fill('z')
+  await dialog.getByLabel('结束字母或序号（范围界限）', { exact: true }).fill('ab')
+  await dialog.getByRole('button', { name: '生成预览', exact: true }).click()
+  await expect(dialog.getByLabel('序列预览内容')).toHaveValue('z\naa\nab')
+  await dialog.getByRole('button', { name: '追加至输入框', exact: true }).click()
+  await expect(draft).toHaveValue('手工原文\nz\naa\nab')
+  await openMaterialSeriesDialog(page)
+  await dialog.getByLabel('序列类型').selectOption('roman')
+  await dialog.getByLabel('起始数值', { exact: true }).fill('4')
+  await dialog.getByLabel('结束数值（范围界限）', { exact: true }).fill('6')
+  await dialog.getByRole('button', { name: '生成预览', exact: true }).click()
+  await expect(dialog.getByLabel('序列预览内容')).toHaveValue('iv\nv\nvi')
+  await dialog.getByLabel('填入文本方式').selectOption('replace')
+  await expect(draft).toHaveValue('手工原文\nz\naa\nab')
+  await dialog.getByRole('button', { name: '替换输入框文本', exact: true }).click()
+  await expect(draft).toHaveValue('iv\nv\nvi')
+})
+
+test('material series wraps exact thousand-digit totals inside the preview card', async ({ page }, testInfo) => {
+  const data = appData()
+  data.settings.theme = 'dark'
+  await openMaterialSeriesComposer(page, data)
+  await page.setViewportSize({ width: 1024, height: 820 })
+  const dialog = await openMaterialSeriesDialog(page)
+  const end = '9'.repeat(1000)
+  await dialog.getByLabel('起始数值', { exact: true }).fill('1')
+  await dialog.getByLabel('结束数值（范围界限）', { exact: true }).fill(end)
+  const summary = dialog.locator('.system-settings-card-head small')
+  await expect(summary).toContainText(end.replace(/\B(?=(\d{3})+(?!\d))/g, ','))
+  // 容器 overflow:hidden 会掩盖总数被裁切的问题，必须检查实际文本行的边界。
+  const textFits = () => summary.evaluate((element) => {
+    const parent = element.parentElement!.getBoundingClientRect()
+    const range = document.createRange()
+    range.selectNodeContents(element)
+    return [...range.getClientRects()].every((rect) => rect.left >= parent.left - 1 && rect.right <= parent.right + 1)
+  })
+  await expect.poll(textFits).toBe(true)
+  await dialog.locator('summary').click()
+  await dialog.getByLabel('前缀', { exact: true }).fill('第 ')
+  await dialog.getByLabel('后缀', { exact: true }).fill(' 号')
+  await dialog.getByLabel('补零位数（0 表示不补零）').fill('8')
+  await dialog.getByRole('button', { name: '生成预览', exact: true }).click()
+  await expect(dialog.getByLabel('序列预览内容')).toHaveValue(/^第 00000001 号[\s\S]*第 00005000 号$/)
+  await expect(summary).toContainText('本次 5,000 条，可继续生成下一批')
+  await expect.poll(textFits).toBe(true)
+  await dialog.getByRole('button', { name: '保存 5,000 条素材', exact: true }).click({ trial: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+  await testInfo.attach('wrapped-total', { body: await dialog.screenshot(), contentType: 'image/png' })
+})

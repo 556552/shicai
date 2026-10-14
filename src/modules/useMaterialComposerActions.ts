@@ -15,6 +15,7 @@ import { withCanonicalSourceText } from '../sourceArtifact'
 import { clipboardImageFiles } from './materialRichPaste'
 import {
   createSmartSeparatorPreview,
+  errorMessage,
   formatSaveNotice,
   MAX_COMPLEX_MATERIAL_ITEMS,
   MAX_IMAGES_PER_MATERIAL,
@@ -29,7 +30,7 @@ import {
   type LastSave,
   type MaterialItem,
 } from './appSupport'
-import { resolveInsertedMaterialSave, uniqueLinesForSave } from './materialSaveResult'
+import { resolveInsertedMaterialSave, type MaterialTextSaveResult } from './materialSaveResult'
 import type { useMaterialBackend } from './backendHooks'
 import type { MaterialComposerState } from './appStateHelpers'
 import { yieldToMainThread } from './appRuntime'
@@ -74,6 +75,7 @@ type SaveComplexDraftEntries = (
 ) => Promise<DocumentSaveResult>
 
 type UseMaterialComposerActionsOptions = {
+  autoDeduplicate: boolean
   backend: MaterialComposerBackend
   library: {
     busy: boolean
@@ -117,6 +119,7 @@ function positiveLimit(value: number | undefined, fallback: number) {
 
 /** 编排纯文本、图文、智能分隔和文档草稿的素材写入动作。 */
 export function useMaterialComposerActions({
+  autoDeduplicate,
   backend,
   library,
   limits,
@@ -130,6 +133,7 @@ export function useMaterialComposerActions({
   const maxComplexItems = positiveLimit(limits?.maxComplexItems, MAX_COMPLEX_MATERIAL_ITEMS)
   const smartSeparatorPreviewTimerRef = useRef(0)
   const pendingSmartSeparatorPreviewRef = useRef(false)
+  const pendingTextSaveRef = useRef(false)
   useEffect(() => () => window.clearTimeout(smartSeparatorPreviewTimerRef.current), [])
   const maxImagesPerMaterial = positiveLimit(limits?.maxImagesPerMaterial, MAX_IMAGES_PER_MATERIAL)
 
@@ -173,13 +177,40 @@ export function useMaterialComposerActions({
     focusComplex: () => window.requestAnimationFrame(() => ui.focusAfterStateUpdate(refs.complexTextarea.current)),
   })
 
+  function applyDataPreservingDraft(data: AppData | null | undefined) {
+    const draft = refs.bulkTextarea.current?.value ?? state.bulkInput
+    persistence.applyData(data)
+    setters.setBulkInput(() => { refs.bulkInputSnapshot.current = ''; return draft })
+  }
+
+  /** 手工输入与生成序列共用纯文本写入、离线排队及真实新增回执。 */
+  async function saveMaterialValues(lines: string[], activeGroupId: number): Promise<MaterialTextSaveResult> {
+    const failed = (message: string): MaterialTextSaveResult => ({ status: 'failed', savedCount: 0, skippedCount: 0, message })
+    if (pendingTextSaveRef.current || library.busy) return failed('正在保存，请稍候')
+    if (activeGroupId !== library.selectedGroupId) return failed('素材库已切换，请重新打开生成窗口')
+    pendingTextSaveRef.current = true
+    try {
+      // 有界写入逻辑延迟到明确保存，首屏不加载去重与离线结果编排。
+      const { saveMaterialText } = await import('./materialTextWriter')
+      return await saveMaterialText(lines, activeGroupId, {
+        autoDeduplicate, library, backend, offline,
+        onSaved: (result, lastSave) => {
+          if (lastSave) setters.setLastSave(lastSave)
+          // 写入和撤回只刷新库内容，尚未提交的手工草稿继续保留。
+          applyDataPreservingDraft(result.data)
+        },
+        onNotice: setters.setNotice,
+      })
+    } catch (error) { return failed(errorMessage(error)) }
+    finally { pendingTextSaveRef.current = false }
+  }
+
   async function addMaterials() {
     if (library.selectedGroupId === null) {
       setters.setNotice('请先选择素材库')
       ui.focusAfterStateUpdate(refs.bulkTextarea.current)
       return
     }
-
     const inputValue = refs.bulkTextarea.current?.value ?? state.bulkInput
     const lines = parseMaterialLines(inputValue)
     if (!lines.length) {
@@ -187,36 +218,12 @@ export function useMaterialComposerActions({
       ui.focusAfterStateUpdate(refs.bulkTextarea.current)
       return
     }
-    const existingValues = library.itemInventoryComplete === false
-      ? null
-      : new Set(library.currentItems.map((item) => item.value))
-    const { duplicateValues, valuesToSave } = uniqueLinesForSave(lines, existingValues)
-
-    if (!valuesToSave.length) {
-      setters.setNotice(formatSaveNotice(0, duplicateValues))
-      ui.focusAfterStateUpdate(refs.bulkTextarea.current)
-      return
-    }
-    const activeGroupId = library.selectedGroupId
-
-    await offline.runQueueableSave(async (requestId) => {
-      const result = await backend.addItems(activeGroupId, valuesToSave.join('\n'), true, requestId)
-      const lastSave = resolveInsertedMaterialSave(activeGroupId, valuesToSave, result)
-      if (lastSave) setters.setLastSave(lastSave)
-      refs.bulkInputSnapshot.current = inputValue
+    const result = await saveMaterialValues(lines, library.selectedGroupId)
+    if (result.status === 'saved' && (refs.bulkTextarea.current?.value ?? state.bulkInput) === inputValue) {
       setters.setBulkInput('')
-      persistence.applyData(result.data)
-      setters.setNotice(formatSaveNotice(lastSave?.itemIds.length ?? 0, duplicateValues))
-      ui.focusAfterStateUpdate(refs.bulkTextarea.current)
-    }, async (requestId) => {
-      await offline.enqueue({
-        target: 'material',
-        groupId: activeGroupId,
-        rawText: valuesToSave.join('\n'),
-        autoDeduplicate: true,
-      }, valuesToSave.length, duplicateValues, requestId)
-      ui.focusAfterStateUpdate(refs.bulkTextarea.current)
-    })
+    }
+    if (result.status === 'failed') setters.setNotice(result.message)
+    ui.focusAfterStateUpdate(refs.bulkTextarea.current)
   }
 
   function handleComplexPaste(event: ClipboardEvent) {
@@ -411,7 +418,7 @@ export function useMaterialComposerActions({
           sourceArtifact: draft.sourceArtifact,
           images: [],
         }))
-        const result = await backend.addComplexItems(activeGroupId, entries, true)
+        const result = await backend.addComplexItems(activeGroupId, entries, autoDeduplicate)
         const lastSave = resolveInsertedMaterialSave(activeGroupId, entries.map((entry) => entry.text), result)
         if (lastSave) setters.setLastSave(lastSave)
         persistence.applyData(result.data)
@@ -524,13 +531,12 @@ export function useMaterialComposerActions({
   }
 
   async function undoLastSave() {
-    if (!state.lastSave?.itemIds.length) return
+    if (!state.lastSave?.itemIds.length || library.busy || pendingTextSaveRef.current) return false
     const previousSave = state.lastSave
-    await persistence.runAction(async () => {
+    return persistence.runAction(async () => {
       const result = await backend.batchDeleteItems(previousSave.itemIds, previousSave.groupId)
       setters.setLastSave(null)
-      refs.bulkInputSnapshot.current = refs.bulkTextarea.current?.value ?? state.bulkInput
-      persistence.applyData(result.data)
+      applyDataPreservingDraft(result.data)
       setters.setNotice(`已撤回上次保存，删除 ${previousSave.itemIds.length} 条素材`)
     })
   }
@@ -551,6 +557,7 @@ export function useMaterialComposerActions({
       handleComplexTitleKeyDown,
       removeComplexDraft,
       saveComplexMaterials,
+      saveMaterialValues,
       saveDocumentDrafts,
       saveSmartSeparatorSettings,
       smartSeparateComplexText,

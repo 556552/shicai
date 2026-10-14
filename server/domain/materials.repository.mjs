@@ -7,7 +7,7 @@ import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
 import { invalidateMaterialCustomFieldIndex, syncMaterialCustomFieldIndex } from '../runtime/custom-field-index.mjs'
 import { appendMaterialOriginalSources, insertInitialMaterialSourceArtifacts, insertMaterialSourceArtifact, insertMaterialSourceArtifacts, loadLatestMaterialSourceArtifact, sourceArtifactCanonicalText, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
-import { SQL_BATCH_SIZE, updateColumnById, updateSortOrderById } from '../utils/sql-batch.mjs'
+import { SQL_BATCH_SIZE, loadAutoIncrementStep, updateColumnById, updateSortOrderById } from '../utils/sql-batch.mjs'
 import {
   mergeMaterialFieldSchemas,
   normalizeCustomFieldValues,
@@ -1258,15 +1258,18 @@ export function createMaterialsRepository(ctx) {
             [groupId],
           )
           if (!groupRows.length) throw new Error('素材库不存在')
-          if (await mutationRequestAlreadyApplied(conn, { requestId, commandName: 'add_items', requestHash })) {
-            message = '保存请求已处理'
+          const alreadyApplied = await mutationRequestAlreadyApplied(conn, { requestId, commandName: 'add_items', requestHash })
+          const receipt = await loadMaterialBatchReceipt(conn, requestId, requestHash)
+          if (receipt || alreadyApplied) {
+            // 重试重放原批次的新增 ID 与正文，不受后续编辑、删除或当前去重结果影响。
             await conn.commit()
-            return { message, insertedIds, insertedValues }
+            return receipt ?? { message: '保存请求已处理', insertedIds, insertedValues }
           }
 
           let values = lines
           if (payload.autoDeduplicate) {
-            const hashes = [...new Set(lines.map((value) => sha256(`text:${value}`)))]
+            // 按行与导入/复杂纯文本沿用两种哈希，兼容已有记录且查询始终有界。
+            const hashes = [...new Set(lines.flatMap((value) => [sha256(`text:${value}`), sha256(JSON.stringify({ text: value, imageHashes: [] }))]))]
             const seen = new Set()
             for (let offset = 0; offset < hashes.length; offset += 1000) {
               const batch = hashes.slice(offset, offset + 1000)
@@ -1285,18 +1288,20 @@ export function createMaterialsRepository(ctx) {
             })
           }
           if (!values.length) {
-            message = '没有新增素材，重复内容已跳过'
+            const result = { message: '没有新增素材，重复内容已跳过', insertedIds, insertedValues }
+            await saveMaterialBatchReceipt(conn, requestId, requestHash, result)
             await conn.commit()
-            return { message, insertedIds, insertedValues }
+            return result
           }
 
+          const autoIncrementStep = await loadAutoIncrementStep(conn)
           const [result] = await conn.query(
             "INSERT INTO material_items (group_id, item_type, title, value, tags_json, content_hash) VALUES ?",
             [values.map((value) => [groupId, 'text', null, value, JSON.stringify(extractTags(value)), sha256(`text:${value}`)])],
           )
           const firstId = Number(result.insertId ?? 0)
           insertedIds = firstId
-            ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index)
+            ? Array.from({ length: Number(result.affectedRows ?? values.length) }, (_item, index) => firstId + index * autoIncrementStep)
             : []
           insertedValues = values
           await insertInitialMaterialSourceArtifacts(conn, insertedIds.map((itemId, index) => ({
@@ -1315,8 +1320,10 @@ export function createMaterialsRepository(ctx) {
             payload: { groupId },
             after: { itemIds: insertedIds },
           })
-          await conn.commit()
           message = `已新增 ${values.length} 条素材`
+          // 回执与素材、来源及标签同事务提交；失败后同一个 requestId 可安全重试。
+          await saveMaterialBatchReceipt(conn, requestId, requestHash, { message, insertedIds, insertedValues })
+          await conn.commit()
         } catch (error) {
           await conn.rollback()
           throw error
@@ -1518,7 +1525,13 @@ export function createMaterialsRepository(ctx) {
           const existingIdsByHash = new Map()
           if (payload.autoDeduplicate && candidateEntries.length) {
             const existingHashes = new Set()
-            const hashes = candidateEntries.map((entry) => entry.contentHash)
+            // 纯文本兼容按行保存的旧哈希；映回候选哈希，让回执和重复原文仍定位同一素材。
+            const candidateHashByAlias = new Map()
+            for (const entry of candidateEntries) {
+              candidateHashByAlias.set(entry.contentHash, entry.contentHash)
+              if (entry.itemType === 'text' && !entry.images.length) candidateHashByAlias.set(sha256(`text:${entry.value}`), entry.contentHash)
+            }
+            const hashes = [...candidateHashByAlias.keys()]
             for (let offset = 0; offset < hashes.length; offset += 1000) {
               const batch = hashes.slice(offset, offset + 1000)
               const [rows] = await conn.query(
@@ -1528,9 +1541,10 @@ export function createMaterialsRepository(ctx) {
                 [groupId, ...batch],
               )
               rows.forEach((row) => {
-                existingHashes.add(row.content_hash)
-                const previous = existingIdsByHash.get(row.content_hash)
-                if (!previous || Number(row.id) < previous) existingIdsByHash.set(row.content_hash, Number(row.id))
+                const candidateHash = candidateHashByAlias.get(row.content_hash)
+                existingHashes.add(candidateHash)
+                const previous = existingIdsByHash.get(candidateHash)
+                if (!previous || Number(row.id) < previous) existingIdsByHash.set(candidateHash, Number(row.id))
               })
             }
             normalizedEntries = candidateEntries.filter((entry) => {

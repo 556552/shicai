@@ -113,7 +113,7 @@ export function useCompletedImportSync({
         setBulkInput((current) => {
           // 中文注释：导入完成后只保留未保存草稿，不把整库旧文灌进添加框。
           const nextDraft = nextMaterialComposerDraft(current, bulkInputSnapshot.current, groupChanged)
-          bulkInputSnapshot.current = nextDraft
+          bulkInputSnapshot.current = ''
           return nextDraft
         })
       }

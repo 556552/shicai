@@ -282,6 +282,7 @@ export function useAppMaterialDomainController({
   })
 
   const materialComposerActions = useMaterialComposerActions({
+    autoDeduplicate: generation.generation.core.autoDeduplicate,
     backend: backends.material,
     library: {
       busy: runtime.busy,

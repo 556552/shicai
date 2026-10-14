@@ -473,3 +473,202 @@ test('batched source artifacts keep an independent revision sequence per item', 
     await connection.end()
   }
 })
+
+test('line additions replay complete receipts after edits or deletion and reject changed requests', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['按行回执'])
+    const groupId = Number(group.insertId)
+    let journalWrites = 0
+    const repository = materialsRepositoryHarness(connection, [], { writeOperationJournal: async () => { journalWrites += 1 } })
+    const payload = { groupId, rawText: '1\n2\n2', autoDeduplicate: true, requestId: 'line-receipt-123' }
+    const saved = await repository.add_items(payload, {})
+    assert.equal(saved.insertedIds.length, 2)
+    assert.deepEqual(saved.insertedValues, ['1', '2'])
+    await connection.execute('UPDATE material_items SET value = ? WHERE id = ?', ['编辑后的内容', saved.insertedIds[0]])
+    await connection.execute('UPDATE material_items SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', [saved.insertedIds[1]])
+    assert.deepEqual(await repository.add_items(payload, {}), saved)
+    assert.equal(journalWrites, 1)
+    await assert.rejects(repository.add_items({ ...payload, rawText: '3' }, {}), /不同内容使用/)
+    await assert.rejects(repository.add_items({ ...payload, autoDeduplicate: false }, {}), /不同内容使用/)
+    const [[count]] = await connection.query('SELECT COUNT(*) AS total FROM material_items WHERE group_id = ?', [groupId])
+    assert.equal(Number(count.total), 2)
+    const [[receipt]] = await connection.query('SELECT result_json FROM material_batch_receipts WHERE request_id = ?', [payload.requestId])
+    assert.deepEqual(JSON.parse(receipt.result_json).insertedIds, saved.insertedIds)
+  } finally { await connection.end() }
+})
+
+test('line additions save duplicate-only receipts and honor disabled deduplication', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['按行去重开关'])
+    const groupId = Number(group.insertId)
+    const repository = materialsRepositoryHarness(connection, [])
+    const original = await repository.add_items({ groupId, rawText: 'A', autoDeduplicate: true }, {})
+    const duplicatePayload = { groupId, rawText: 'A\nA', autoDeduplicate: true, requestId: 'line-duplicate-123' }
+    const duplicate = await repository.add_items(duplicatePayload, {})
+    assert.deepEqual(duplicate.insertedIds, [])
+    await connection.execute('UPDATE material_items SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', [original.insertedIds[0]])
+    assert.deepEqual(await repository.add_items(duplicatePayload, {}), duplicate)
+    const repeated = { groupId, rawText: 'A\nA', autoDeduplicate: false, requestId: 'line-repeat-123' }
+    const saved = await repository.add_items(repeated, {})
+    assert.equal(saved.insertedIds.length, 2)
+    assert.deepEqual(saved.insertedValues, ['A', 'A'])
+    assert.deepEqual(await repository.add_items(repeated, {}), saved)
+    const again = await repository.add_items({ ...repeated, requestId: 'line-repeat-456' }, {})
+    assert.equal(again.insertedIds.length, 2)
+  } finally { await connection.end() }
+})
+
+test('complex pure text deduplicates line additions with correct clipboard outcomes, sources and retry receipts', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['反向跨入口去重'])
+    const groupId = Number(group.insertId)
+    const repository = materialsRepositoryHarness(connection, [], { materialTitle: (title, text) => title || text, materialValue: (text) => text, jsonText: JSON.stringify, mergedTagsJson: () => '[]', syncMaterialGroupTags: async () => undefined })
+    const original = await repository.add_items({ groupId, rawText: '1', autoDeduplicate: true }, {})
+    const itemId = original.insertedIds[0]
+    const [[clipboard]] = await connection.query('SELECT scope_uid FROM clipboard_states WHERE id = 1')
+    const raw = Buffer.from('{\\rtf1 1}')
+    const sourceArtifact = { schemaVersion: 2, sourceKind: 'clipboard', captureMode: 'native-clipboard', primaryMimeType: 'text/rtf', files: [], parts: [{ role: 'original', encoding: 'binary', mimeType: 'text/rtf', dataBase64: raw.toString('base64'), byteLength: raw.length, sha256: createHash('sha256').update(raw).digest('hex') }] }
+    const payload = { groupId, clipboardScope: clipboard.scope_uid, autoDeduplicate: true, requestId: 'reverse-complex-dedup-123', entries: [
+      { clientId: 'complex', title: '不覆盖原标题', text: '1', images: [] },
+      { clientId: 'clipboard', text: '1', images: [], sourceArtifact },
+    ] }
+    const saved = await repository.add_complex_items(payload, {})
+    assert.deepEqual(saved.insertedIds, [])
+    assert.deepEqual(saved.outcomes, [{ clientId: 'complex', status: 'duplicate', itemId }, { clientId: 'clipboard', status: 'duplicate', itemId }])
+    const retained = await loadLatestMaterialSourceArtifact(connection, itemId)
+    assert.equal(sourceArtifactCanonicalText(retained), '1')
+    assert.equal(retained.parts.find((part) => part.role === 'original').dataBase64, raw.toString('base64'))
+    assert.equal(retained.integrityVerified, true)
+    const [[originalItem]] = await connection.query('SELECT title, value FROM material_items WHERE id = ?', [itemId])
+    assert.deepEqual(originalItem, { title: null, value: '1' })
+    assert.deepEqual((await repository.add_complex_items(payload, {})).outcomes, saved.outcomes)
+    assert.equal((await loadLatestMaterialSourceArtifact(connection, itemId)).revision, retained.revision)
+
+    // 关闭去重仍保留已存在的内容和同一批的重复行，不借兼容哈希改变保存策略。
+    const repeated = { groupId, autoDeduplicate: false, requestId: 'reverse-complex-repeat-123', entries: [{ clientId: 'one', text: '1', images: [] }, { clientId: 'two', text: '1', images: [] }] }
+    const kept = await repository.add_complex_items(repeated, {})
+    assert.equal(kept.insertedIds.length, 2)
+    assert.deepEqual(kept.insertedValues, ['1', '1'])
+    assert.deepEqual(kept.outcomes.map((outcome) => outcome.status), ['saved', 'saved'])
+    assert.ok(kept.insertedIds.every((id) => id !== itemId))
+    assert.notEqual(kept.outcomes[0].itemId, kept.outcomes[1].itemId)
+    assert.deepEqual((await repository.add_complex_items(repeated, {})).outcomes, kept.outcomes)
+    // 原记录后续变化后，重复回执仍指向最初匹配的按行记录；重试不追加原文修订。
+    await connection.execute('UPDATE material_items SET value = ? WHERE id = ?', ['后续编辑', itemId])
+    assert.deepEqual((await repository.add_complex_items(payload, {})).outcomes, saved.outcomes)
+    assert.equal((await loadLatestMaterialSourceArtifact(connection, itemId)).revision, retained.revision)
+    const [[count]] = await connection.query('SELECT COUNT(*) AS total FROM material_items WHERE group_id = ?', [groupId])
+    assert.equal(Number(count.total), 3)
+  } finally { await connection.end() }
+})
+
+test('complex pure text aliases keep hash lookup batches bounded', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['反向去重查询上限'])
+    const repository = materialsRepositoryHarness(connection, [], { materialTitle: (_title, text) => text, materialValue: (text) => text, jsonText: JSON.stringify, mergedTagsJson: () => '[]', syncMaterialGroupTags: async () => undefined })
+    const counts = []
+    const query = connection.query.bind(connection)
+    connection.query = async (sql, params) => {
+      if (sql.includes('SELECT id, content_hash FROM material_items')) counts.push(params.length - 1)
+      return query(sql, params)
+    }
+    await repository.add_complex_items({ groupId: Number(group.insertId), autoDeduplicate: true, entries: Array.from({ length: 501 }, (_entry, index) => ({ text: String(index), images: [] })) }, {})
+    assert.deepEqual(counts, [1000, 2])
+  } finally { await connection.end() }
+})
+
+test('line additions deduplicate imported and complex pure text with bounded hash lookups', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['跨路径纯文本'])
+    const [otherGroup] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['其他库'])
+    const groupId = Number(group.insertId)
+    const repository = materialsRepositoryHarness(connection, [], { materialTitle: (_title, text) => text, materialValue: (text) => text, jsonText: JSON.stringify, mergedTagsJson: () => '[]', syncMaterialGroupTags: async () => undefined })
+    await repository.add_complex_items({ groupId, entries: [{ text: '复杂文本', images: [] }], autoDeduplicate: true }, {})
+    const hash = (text) => createHash('sha256').update(JSON.stringify({ text, imageHashes: [] })).digest('hex')
+    // 使用导入已有的纯文本记录形状，涵盖目标库、软删除和类型边界。
+    await connection.query('INSERT INTO material_items (group_id, item_type, value, content_hash, deleted_at) VALUES ?', [[
+      [groupId, 'text', '导入文本', hash('导入文本'), null],
+      [Number(otherGroup.insertId), 'text', '其他库文本', hash('其他库文本'), null],
+      [groupId, 'text', '已删除文本', hash('已删除文本'), '2026-01-01 00:00:00'],
+      [groupId, 'mixed', '混合文本', hash('混合文本'), null],
+    ]])
+    const counts = []
+    const query = connection.query.bind(connection)
+    connection.query = async (sql, params) => {
+      if (sql.includes('SELECT value FROM material_items')) counts.push(params.length - 1)
+      return query(sql, params)
+    }
+    const values = ['复杂文本', '导入文本', '其他库文本', '已删除文本', '混合文本', ...Array.from({ length: 1000 }, (_, index) => `新文本-${index}`)]
+    const saved = await repository.add_items({ groupId, rawText: values.join('\n'), autoDeduplicate: true }, {})
+    assert.deepEqual(saved.insertedValues, values.slice(2))
+    assert.equal(saved.insertedIds.length, 1003)
+    assert.ok(counts.length >= 3)
+    assert.ok(counts.every((count) => count <= 1000))
+  } finally { await connection.end() }
+})
+
+test('line additions roll back items, sources, request ledger and receipt together', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['回执事务失败'])
+    const groupId = Number(group.insertId)
+    const execute = connection.execute.bind(connection)
+    let failReceipt = true
+    connection.execute = async (sql, params) => {
+      if (failReceipt && sql.includes('INSERT INTO material_batch_receipts')) throw new Error('receipt unavailable')
+      return execute(sql, params)
+    }
+    const repository = materialsRepositoryHarness(connection, [])
+    const payload = { groupId, rawText: 'I\nII', autoDeduplicate: false, requestId: 'line-transaction-123' }
+    await assert.rejects(repository.add_items(payload, {}), /receipt unavailable/)
+    for (const table of ['material_items', 'material_source_artifacts', 'mutation_requests', 'material_batch_receipts']) {
+      const [[count]] = await connection.query(`SELECT COUNT(*) AS total FROM ${table}`)
+      assert.equal(Number(count.total), 0, `${table} must roll back`)
+    }
+    failReceipt = false
+    const saved = await repository.add_items(payload, {})
+    assert.deepEqual(saved.insertedValues, ['I', 'II'])
+    assert.deepEqual(await repository.add_items(payload, {}), saved)
+  } finally { await connection.end() }
+})
+
+test('line additions derive inserted IDs from the MySQL session auto-increment step', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['自增步长'])
+    const tagAssignments = []
+    let stepQueries = 0
+    // 数据库仍验证真实外键与来源归属；仅模拟 MySQL 多主写入时的自增间隔。
+    const mysqlConnection = {
+      driver: 'mysql',
+      beginTransaction: connection.beginTransaction.bind(connection),
+      commit: connection.commit.bind(connection),
+      rollback: connection.rollback.bind(connection),
+      execute: connection.execute.bind(connection),
+      query: async (sql, params) => {
+        if (sql === 'SELECT @@auto_increment_increment AS value') {
+          stepQueries += 1
+          return [[{ value: 3 }], []]
+        }
+        if (sql.startsWith('INSERT INTO material_items ')) {
+          const rows = params[0].map((row, index) => [41 + index * 3, ...row])
+          await connection.query(sql.replace('(group_id,', '(id, group_id,'), [rows])
+          return [{ insertId: 41, affectedRows: rows.length }, []]
+        }
+        return connection.query(sql, params)
+      },
+    }
+    const repository = materialsRepositoryHarness(mysqlConnection, tagAssignments)
+    const saved = await repository.add_items({ groupId: Number(group.insertId), rawText: 'X\nY', autoDeduplicate: false, requestId: 'line-step-123' }, {})
+    assert.deepEqual(saved.insertedIds, [41, 44])
+    assert.deepEqual(tagAssignments.map((item) => item.itemId), [41, 44])
+    assert.equal(sourceArtifactCanonicalText(await loadLatestMaterialSourceArtifact(connection, 41)), 'X')
+    assert.equal(sourceArtifactCanonicalText(await loadLatestMaterialSourceArtifact(connection, 44)), 'Y')
+    assert.equal(stepQueries, 1)
+  } finally { await connection.end() }
+})
