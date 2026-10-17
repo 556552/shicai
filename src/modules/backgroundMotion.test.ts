@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest'
+import { artworkFieldFromPixels, measureArtworkField, sampleArtworkLab, type ArtworkField } from './backgroundArtworkField'
+import { backgroundArtworkGains, backgroundMotionPhases, createBackgroundMesh, mirrorBackgroundCoordinate, sampleBackgroundMotion } from './backgroundMotion'
+
+function pattern(color: (x: number, y: number) => number[]) {
+  const data = new Uint8Array(64 * 64 * 4)
+  for (let y = 0; y < 64; y += 1) for (let x = 0; x < 64; x += 1) data.set([...color(x, y), 255], (y * 64 + x) * 4)
+  return artworkFieldFromPixels(data, 64, 64)!
+}
+
+// 从映射的空间、时间导数独立恢复屏幕输运，检查方向而不是只检查像素是否变化。
+function verticalVelocity(u: number, v: number, phase: number, aspect: number) {
+  const h = 1e-5
+  const sample = (x: number, y: number, t: number) => sampleBackgroundMotion(x, 1 - y, t, aspect)
+  const p = sample(u, v, phase), x = sample(u + h, v, phase), y = sample(u, v + h, phase), t = sample(u, v, phase + h)
+  const a = (x[0] - p[0]) / h, b = (y[0] - p[0]) / h
+  const c = (x[1] - p[1]) / h, d = (y[1] - p[1]) / h
+  return -(-c * (t[0] - p[0]) / h + a * (t[1] - p[1]) / h) / (a * d - b * c)
+}
+
+describe('background material transport', () => {
+  it('covers the viewport once with consistent triangle winding and no holes', () => {
+    const vertices = createBackgroundMesh()
+    let area = 0, triangles = 0
+    for (let i = 2; i < vertices.length / 2; i += 1) {
+      const a = (i - 2) * 2, b = (i - 1) * 2, c = i * 2
+      const signed = ((vertices[b] - vertices[a]) * (vertices[c + 1] - vertices[a + 1])
+        - (vertices[b + 1] - vertices[a + 1]) * (vertices[c] - vertices[a])) * (i % 2 ? -1 : 1)
+      if (Math.abs(signed) < 1e-8) continue
+      expect(signed).toBeLessThan(0)
+      area += Math.abs(signed) / 2; triangles += 1
+    }
+    expect(area).toBeCloseTo(4, 6)
+    expect(triangles).toBe(32 * 20 * 2)
+    for (const input of [Number.NaN, Infinity, -2]) expect(createBackgroundMesh(input, input).length).toBeGreaterThan(0)
+  })
+
+  it.each([0.4, 1, 1.633, 4])('keeps the geometric area and orientation at aspect %s throughout a long timeline', (aspect) => {
+    const h = 1e-5
+    for (const phase of [0, 10, 90, 240, 800, 86_400]) for (const u of [0.02, 0.2, 0.5, 0.8, 0.98]) for (const v of [0.02, 0.25, 0.7, 0.98]) {
+      const p = sampleBackgroundMotion(u, 1 - v, phase, aspect)
+      const x = sampleBackgroundMotion(u + h, 1 - v, phase, aspect)
+      const y = sampleBackgroundMotion(u, 1 - v - h, phase, aspect)
+      const determinant = ((x[0] - p[0]) * (y[1] - p[1]) - (x[1] - p[1]) * (y[0] - p[0])) / (h * h)
+      expect(determinant).toBeCloseTo(0.78 ** 2 * aspect, 5)
+    }
+  })
+
+  it('sustains opposite longitudinal transport without a short oscillation reversing its direction', () => {
+    for (const phase of [0, 20, 60, 120, 240, 360, 720]) {
+      const difference = verticalVelocity(0.75, 0.5, phase, 1.633) - verticalVelocity(0.25, 0.5, phase, 1.633)
+      expect(difference / (0.5 * 1.633)).toBeCloseTo(-0.019, 5)
+    }
+  })
+
+  it('retains frame-sized angular increments after a month and keeps wrap boundaries continuous', () => {
+    const phase = 30 * 24 * 3600
+    const first = backgroundMotionPhases(phase), next = backgroundMotionPhases(phase + 1 / 30)
+    const delta = Math.atan2(Math.sin(next[0] - first[0]), Math.cos(next[0] - first[0]))
+    expect(delta).toBeGreaterThan(0.0005)
+    expect(delta).toBeLessThan(0.0008)
+    const wrap = (2 * Math.PI - Math.PI / 4) / 0.019
+    const left = backgroundMotionPhases(wrap - 1e-4), right = backgroundMotionPhases(wrap + 1e-4)
+    expect(Math.abs(Math.sin(left[0]) - Math.sin(right[0]))).toBeLessThan(1e-5)
+    expect(Math.abs(Math.cos(left[0]) - Math.cos(right[0]))).toBeLessThan(1e-5)
+  })
+})
+
+describe('source-adaptive spatial color', () => {
+  it('retains coherent regions while rejecting high-frequency artwork with the same histogram', () => {
+    const broad = pattern((x) => x < 32 ? [0, 0, 0] : [255, 255, 255])
+    const fine = pattern((x, y) => (x + y) % 2 ? [0, 0, 0] : [255, 255, 255])
+    expect(broad.statistics!.rawLStd).toBeCloseTo(fine.statistics!.rawLStd, 6)
+    expect(broad.targetLStd!).toBeGreaterThan(fine.targetLStd! * 10)
+    expect(broad.targetLStd!).toBeGreaterThan(0.08)
+    expect(fine.targetLStd!).toBeLessThan(0.01)
+  })
+
+  it('keeps every grayscale source neutral without injecting a chromatic spatial profile', () => {
+    const field = pattern((x) => [x * 4, x * 4, x * 4])
+    expect(field.targetABStd).toBe(0)
+    const result = new Float64Array(3)
+    for (const u of [0, 0.1, 0.5, 0.9, 1]) {
+      expect(sampleArtworkLab(field, u, 0.25, result)).toBe(result)
+      expect(result[1]).toBe(0); expect(result[2]).toBe(0)
+    }
+    expect(backgroundArtworkGains(field, 1.6).every(Number.isFinite)).toBe(true)
+  })
+
+  it('measures source variance in space rather than mistaking a drifting mean for spatial contrast', () => {
+    const pixels = new Uint8Array(16 * 16 * 4)
+    for (let y = 0; y < 16; y += 1) for (let x = 0; x < 16; x += 1) pixels.set([x * 17, 128, 128, 255], (y * 16 + x) * 4)
+    const field: ArtworkField = { pixels, size: 16, colorSpace: 'srgb' }
+    const measured = measureArtworkField(field, undefined, 16, 16)
+    expect(measured.meanL).toBeCloseTo(0.5, 7)
+    expect(measured.varianceL).toBeCloseTo(17 / 180, 7)
+    expect(measureArtworkField(field, () => 0.3).lStd).toBeCloseTo(0, 7)
+    expect(measureArtworkField(field, () => 0.8).lStd).toBeCloseTo(0, 7)
+  })
+
+  it('extends arbitrary edge colors continuously through mirror seams', () => {
+    const field = pattern((x, y) => [x * 4, y * 4, (x + y) * 2])
+    const first = new Float64Array(3), second = new Float64Array(3)
+    for (const seam of [-2, -1, 0, 1, 2, 3]) {
+      sampleArtworkLab(field, mirrorBackgroundCoordinate(seam - 1e-6), 0.37, first)
+      sampleArtworkLab(field, mirrorBackgroundCoordinate(seam + 1e-6), 0.37, second)
+      first.forEach((value, channel) => expect(value).toBeCloseTo(second[channel], 7))
+    }
+  })
+})

@@ -144,6 +144,40 @@ describe('background engine performance governor', () => {
     expect(gl.drawArrays).toHaveBeenCalledTimes(draws)
   })
 
+  it('freezes zero-strength transport and resumes from its current phase without a jump', () => {
+    const { engine, gl, tick, timers, frames } = engineHarness()
+    for (let i = 0; i < 8; i += 1) tick(1000 / 30)
+    const time = () => gl.uniform1f.mock.calls.filter(([name]) => name === 'u_time').at(-1)![1] as number
+    const previous = time()
+    engine.updateProfile({ ...createBackgroundRenderProfile(null), dynamicStrength: 0 }, 'auto', false)
+    const draws = gl.drawArrays.mock.calls.length
+    for (let i = 0; i < 10; i += 1) tick(100)
+    expect(time()).toBe(previous)
+    expect(gl.drawArrays.mock.calls.length).toBe(draws)
+    expect(timers.size + frames.size).toBe(0)
+    engine.updateProfile({ ...createBackgroundRenderProfile(null), dynamicStrength: 0.1 }, 'auto', false)
+    tick(1000 / 30)
+    expect(time()).toBeCloseTo(previous, 6)
+    tick(1000 / 30)
+    expect(time() - previous).toBeCloseTo(0.1 / 30, 6)
+    engine.dispose()
+  })
+
+  it('keeps a rapid-transition gain snapshot when resize changes the viewport aspect', () => {
+    const { engine, gl, tick, canvas, browserWindow } = engineHarness('auto', artworkScene(artwork(20)))
+    const wide = artworkFieldFromPixels(new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255]), 2, 1)!
+    engine.updateScene(artworkScene(wide))
+    for (let i = 0; i < 24; i += 1) tick(1000 / 30)
+    const gain = () => gl.uniform2f.mock.calls.filter(([name]) => name === 'u_field_gain').at(-1)!.slice(1) as number[]
+    const snapshot = gain()
+    engine.updateScene(artworkScene(artwork(60, 120, 200)))
+    canvas.getBoundingClientRect.mockReturnValue({ width: 1200, height: 1200 })
+    browserWindow.dispatchEvent(new Event('resize'))
+    tick(1000 / 30)
+    gain().forEach((value, channel) => expect(value).toBeCloseTo(snapshot[channel], 2))
+    engine.dispose()
+  })
+
   it('uploads every spatial color to its named uniform', () => {
     const { engine, gl } = engineHarness()
     for (const [field, color] of [

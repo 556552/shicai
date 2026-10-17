@@ -5,6 +5,7 @@ import { APPLE_AMBIENT_FRAGMENT_SHADER, IMAGE_FRAGMENT_SHADER, VERTEX_SHADER } f
 import type { ArtworkField } from './backgroundArtworkField'
 import { convertArtworkField } from './backgroundArtworkField'
 import { rgbToLab } from './backgroundPerceptualColor'
+import { AMBIENT_VERTEX_SHADER, backgroundArtworkGains, backgroundMotionPhases, createBackgroundMesh } from './backgroundMotion'
 
 export type BackgroundEngineState = 'running' | 'paused' | 'lost' | 'static' | 'fallback'
 export type BackgroundEngineScene = {
@@ -28,7 +29,7 @@ const PALETTE_UNIFORMS = ['left_field', 'right_field', 'center_field', 'highligh
 const UNIFORMS = ['image', 'flow', 'previous_flow', 'resolution', 'image_resolution', 'time', 'transition', 'has_flow',
   'strength', 'scrim', 'exposure', 'saturation', 'contrast', 'gamma', 'tone_map', 'primary', 'secondary', 'accent',
   'left_field', 'right_field', 'center_field', 'highlight', 'shadow', 'average',
-  'artwork', 'previous_artwork', 'artwork_mix', 'destination_p3'] as const
+  'artwork', 'previous_artwork', 'artwork_mix', 'destination_p3', 'field_gain', 'motion_phase'] as const
 
 export const NEUTRAL_BACKGROUND_FLOW = new Uint8Array([128, 128, 0, 128])
 
@@ -56,6 +57,11 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     return result
   }
   let targetPalette = paletteFor(scene)
+  let previousGain: readonly number[] = [0.25, 0.5]
+  let targetGain: readonly number[] = [0.25, 0.5]
+  const blendedGain = new Float32Array([0.25, 0.5])
+  let gainAspect = 0
+  const vertices = perceptual ? createBackgroundMesh() : new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])
   let previous = targetPalette
   let blended = targetPalette
   let program: WebGLProgram | null = null
@@ -71,7 +77,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   let disposed = false
   let lost = false
   let degradedToStatic = false
-  let frozen = initial.quality === 'static' || initial.profile.reducedMotion
+  let frozen = initial.quality === 'static' || initial.profile.reducedMotion || (perceptual && initial.profile.dynamicStrength <= 0)
   let paused = document.visibilityState === 'hidden'
   let frame = 0
   let timer = 0
@@ -87,6 +93,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   let exhaustedWindows = 0
   let state: BackgroundEngineState | null = null
   const size = { width: 1, height: 1 }
+  const motionPhases = new Float32Array(2)
   const uniformColors = PALETTE_COLORS.map(() => new Float32Array(3))
 
   const notify = (next: BackgroundEngineState) => {
@@ -102,6 +109,13 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   }
   const frameMs = () => 1000 / (tier < 2 ? 30 : tier === 2 ? 24 : 20)
   const resize = () => {
+    const aspect = size.width / Math.max(1, size.height)
+    if (perceptual && Math.abs(gainAspect - aspect) > 0.05) {
+      targetGain = backgroundArtworkGains(scene.artwork, aspect)
+      // 快切快照没有原图统计，保留它当时已经显示的 gain，避免 resize 覆盖为默认值。
+      if (previousScene.artwork?.statistics || !previousScene.artwork) previousGain = backgroundArtworkGains(previousScene.artwork, aspect)
+      gainAspect = aspect
+    }
     const high = options.quality === 'high'
     const maxPixels = (high ? 1280 * 720 : 960 * 540) * [1, 0.7, 0.5, 0.35][tier]
     const scale = Math.min(1, (high ? 1280 : 960) / Math.max(size.width, size.height), Math.sqrt(maxPixels / Math.max(1, size.width * size.height)))
@@ -164,13 +178,13 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   const initialize = () => {
     try {
       configureColorSpace()
-      program = createProgram(gl, options.renderStyle === 'image' ? IMAGE_FRAGMENT_SHADER : APPLE_AMBIENT_FRAGMENT_SHADER)
+      program = createProgram(gl, options.renderStyle === 'image' ? IMAGE_FRAGMENT_SHADER : APPLE_AMBIENT_FRAGMENT_SHADER, perceptual ? AMBIENT_VERTEX_SHADER : VERTEX_SHADER)
       buffer = gl.createBuffer()
       if (!program || !buffer) throw new Error('background program unavailable')
       position = gl.getAttribLocation(program, 'a_position')
       uniforms = Object.fromEntries(UNIFORMS.map((name) => [name, gl.getUniformLocation(program!, `u_${name}`)]))
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
+      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
       flow = texture(scene.flow, scene.flowSize)
       oldFlow = texture(previousScene.flow, previousScene.flowSize)
       artwork = texture(scene.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, scene.artwork?.size ?? 1)
@@ -205,7 +219,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     if (!frozen) {
       const delta = Math.min(elapsed, 100) / 1000
       time += delta
-      phase += delta * (options.slow ? 0.6 : 1)
+      phase += delta * (options.slow ? 0.6 : 1) * (perceptual ? Math.max(0, options.profile.dynamicStrength) : 1)
     }
     resize()
     gl.useProgram(program)
@@ -225,11 +239,17 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     const progress = Math.min(1, Math.max(0, (time - transitionStart) / 1.6))
     const blend = progress * progress * (3 - 2 * progress)
     blended = blendPalette(previous, targetPalette, blend, perceptual)
+    for (let channel = 0; channel < 2; channel += 1) blendedGain[channel] = previousGain[channel] * (1 - blend) + targetGain[channel] * blend
     const profile = options.profile
     gl.uniform2f(uniforms.resolution, canvas.width, canvas.height)
     gl.uniform2f(uniforms.image_resolution, scene.image?.naturalWidth || 1, scene.image?.naturalHeight || 1)
     gl.uniform1f(uniforms.time, phase)
+    if (perceptual) {
+      backgroundMotionPhases(phase, motionPhases)
+      gl.uniform2f(uniforms.motion_phase, motionPhases[0], motionPhases[1])
+    }
     gl.uniform1f(uniforms.destination_p3, (gl as WebGLRenderingContext & {drawingBufferColorSpace?: string}).drawingBufferColorSpace === 'display-p3' ? 1 : 0)
+    gl.uniform2f(uniforms.field_gain, blendedGain[0], blendedGain[1])
     gl.uniform1f(uniforms.transition, blend)
     gl.uniform2f(uniforms.artwork_mix, previousScene.artworkWeight, scene.artwork ? 1 : 0)
     gl.uniform1f(uniforms.has_flow, scene.flowSize > 1 ? 1 : 0)
@@ -249,7 +269,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
       blended[key].forEach((channel, channelIndex) => { uniformColor[channelIndex] = perceptual ? channel : linearChannel(channel) })
       gl.uniform3fv(uniforms[PALETTE_UNIFORMS[index]], uniformColor)
     })
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, vertices.length / 2)
     notify(frozen ? 'static' : 'running')
     // 仅观察已存在的帧时间，不同步读取 GPU；持续超预算时逐级减轻背景负担。
     if (!sampleStart) sampleStart = now
@@ -319,7 +339,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   return {
     updateProfile(profile: BackgroundRenderProfile, quality: BackgroundRenderQuality, slow: boolean) {
       options = { ...options, profile, quality, slow }
-      const nextFrozen = degradedToStatic || quality === 'static' || profile.reducedMotion
+      const nextFrozen = degradedToStatic || quality === 'static' || profile.reducedMotion || (perceptual && profile.dynamicStrength <= 0)
       if (nextFrozen !== frozen) {
         frozen = nextFrozen
         cancel()
@@ -341,6 +361,8 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
         artworkWeight: artworkBlend.weight,
       }
       previous = perceptual ? blended : convertAppleAmbientPalette(blended, next.palette.colorSpace ?? 'srgb')
+      previousGain = [blendedGain[0], blendedGain[1]]
+      targetGain = backgroundArtworkGains(next.artwork, size.width / Math.max(1, size.height))
       previousScene = nextPrevious
       scene = next
       targetPalette = paletteFor(next)
@@ -432,11 +454,11 @@ function displayChannel(value: number) {
   return value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055
 }
 
-function createProgram(gl: WebGLRenderingContext, fragmentSource: string) {
+function createProgram(gl: WebGLRenderingContext, fragmentSource: string, vertexSource = VERTEX_SHADER) {
   const shaders: WebGLShader[] = []
   let program: WebGLProgram | null = null
   try {
-    for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX_SHADER], [gl.FRAGMENT_SHADER, fragmentSource]] as const) {
+    for (const [type, source] of [[gl.VERTEX_SHADER, vertexSource], [gl.FRAGMENT_SHADER, fragmentSource]] as const) {
       const shader = gl.createShader(type)
       if (!shader) throw new Error('background shader unavailable')
       shaders.push(shader)

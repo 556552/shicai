@@ -157,6 +157,7 @@ uniform float u_contrast;
 uniform float u_gamma;
 uniform float u_tone_map;
 uniform float u_destination_p3;
+uniform vec2 u_field_gain;
 // 六个色板与小纹理使用统一 D65 OKLab，不随屏幕色域切换而改变含义。
 uniform vec3 u_left_field;
 uniform vec3 u_right_field;
@@ -165,7 +166,9 @@ uniform vec3 u_highlight;
 uniform vec3 u_shadow;
 uniform vec3 u_average;
 varying vec2 v_uv;
+varying vec4 v_artwork_uv;
 vec2 artworkCoordinate(vec2 uv) {
+  uv = 1.0 - abs(mod(uv, 2.0) - 1.0);
   vec2 cell = clamp(uv, 0.0, 1.0) * 16.0 - 0.5;
   return (floor(cell) + smoothstep(0.0, 1.0, fract(cell)) + 0.5) / 16.0;
 }
@@ -217,15 +220,8 @@ vec3 fallbackField(vec2 uv, float clock) {
 void main() {
   vec2 uv = v_uv;
   float clock = u_time * 0.14;
-  // Composed low-frequency shears bend coherent color areas; no accumulated simulation state or feedback texture.
-  vec2 p = (vec2(uv.x, 1.0 - uv.y) - 0.5) * 0.76;
-  p.x += (sin(p.y * 5.2 + clock) * 0.14 + cos(p.y * 2.9 - clock * 0.618) * 0.07) * u_strength;
-  p.y += (sin(p.x * 4.4 - clock * 0.819 + 1.4) * 0.14 + sin(p.x * 2.7 + clock * 0.414) * 0.06) * u_strength;
-  p.x += sin(p.y * 3.1 + clock * 0.733 + 2.8) * 0.07 * u_strength;
-  vec2 q = vec2(-p.y, p.x) * 0.88;
-  q += vec2(sin(clock * 0.527 + 1.7), cos(clock * 0.707 - 0.8)) * 0.10 * u_strength;
-  vec2 firstUv = artworkCoordinate(p + 0.5);
-  vec2 secondUv = artworkCoordinate(q + 0.5);
+  vec2 firstUv = artworkCoordinate(v_artwork_uv.xy);
+  vec2 secondUv = artworkCoordinate(v_artwork_uv.zw);
   vec3 local;
   // The image path avoids evaluating redundant Gaussian fields once the real artwork is available.
   if (min(u_artwork_mix.x, u_artwork_mix.y) >= 1.0 || (u_transition >= 1.0 && u_artwork_mix.y >= 1.0)) {
@@ -239,8 +235,8 @@ void main() {
   }
   // 以来源中心与整体颜色锚定基调，局部变化独立叠加，避免混色向灰白或橙色漂移。
   vec3 anchor = mix(u_average, u_center_field, 0.75);
-  vec3 lab = anchor + (local - u_average) * vec3(0.5 * min(u_contrast, 1.1), 0.5, 0.5);
-  lab.x = (0.13 + lab.x * 0.5) * sqrt(max(u_exposure, 0.01) / 1.02);
+  vec3 lab = anchor + (local - u_average) * vec3(1.0, u_field_gain.y, u_field_gain.y);
+  lab.x = (0.14 + anchor.x * 0.49 + (local.x - u_average.x) * u_field_gain.x * min(u_contrast, 1.1)) * sqrt(max(u_exposure, 0.01) / 1.02);
   lab.x = pow(max(lab.x, 0.0), max(u_gamma / 0.96, 0.01));
   lab.yz *= 0.9 * clamp(u_saturation / 1.2, 0.75, 1.25);
   float edge = smoothstep(0.22, 0.88, length(uv - 0.5));

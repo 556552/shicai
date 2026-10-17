@@ -891,7 +891,8 @@ test('background engine preserves solid artwork tone and chroma through real ima
     const pair = WebGLRenderingContext.prototype.uniform2f
     WebGLRenderingContext.prototype.uniform2f = function (location, first, second) {
       if (location && names.get(location) === 'u_artwork_mix') state(this.canvas as HTMLCanvasElement).coverage = second
-      return pair.call(this, location, first, second)
+      // 顶点运动已从 u_time 拆为小角度，固定同一初始相位后再比较来源颜色。
+      return pair.call(this, location, location && names.get(location) === 'u_motion_phase' ? Math.PI / 4 : first, location && names.get(location) === 'u_motion_phase' ? 1.3 : second)
     }
     const draw = WebGLRenderingContext.prototype.drawArrays
     WebGLRenderingContext.prototype.drawArrays = function (...args) {
@@ -988,15 +989,21 @@ test('artwork field preserves vertical source colors instead of collapsing them 
       return getContext.call(this, type, type === 'webgl' ? { ...options, preserveDrawingBuffer: true } : options)
     } as typeof getContext
     const locations = new WeakSet<WebGLUniformLocation>()
+    const motionLocations = new WeakSet<WebGLUniformLocation>()
     const getUniform = WebGLRenderingContext.prototype.getUniformLocation
     WebGLRenderingContext.prototype.getUniformLocation = function (program, name) {
       const location = getUniform.call(this, program, name)
       if (location && name === 'u_time') locations.add(location)
+      if (location && name === 'u_motion_phase') motionLocations.add(location)
       return location
     }
     const uniform = WebGLRenderingContext.prototype.uniform1f
     WebGLRenderingContext.prototype.uniform1f = function (location, value) {
       return uniform.call(this, location, location && locations.has(location) ? 0 : value)
+    }
+    const pair = WebGLRenderingContext.prototype.uniform2f
+    WebGLRenderingContext.prototype.uniform2f = function (location, first, second) {
+      return pair.call(this, location, location && motionLocations.has(location) ? Math.PI / 4 : first, location && motionLocations.has(location) ? 1.3 : second)
     }
   })
   const band = (top: string, bottom: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><path fill="${top}" d="M0 0h128v64H0z"/><path fill="${bottom}" d="M0 64h128v64H0z"/></svg>`)}`

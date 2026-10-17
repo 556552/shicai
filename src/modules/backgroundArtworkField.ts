@@ -5,12 +5,24 @@ export const ARTWORK_FIELD_SIZE = 16
 const SAMPLE_SIZE = 64
 const BLUR_RADIUS = 6
 
+export type ArtworkFieldStatistics = {
+  rawLStd: number
+  softLStd: number
+  softCenterLStd: number
+  rawABStd: number
+  softABStd: number
+  softCenterABStd: number
+}
+
 export type ArtworkField = {
   pixels: Uint8Array
   size: typeof ARTWORK_FIELD_SIZE
   // 纹理与 palette 使用统一 OKLab；colorSpace 只记录来源，不改变纹理的解释。
   colorSpace: 'srgb' | 'p3'
   palette?: Pick<AppleAmbientPalette, 'average' | 'leftField' | 'rightField' | 'centerField' | 'highlight' | 'shadow'>
+  statistics?: ArtworkFieldStatistics
+  targetLStd?: number
+  targetABStd?: number
 }
 
 /** 感知场与输出色域无关，跨色域切图无需重复转换或提前裁切来源颜色。 */
@@ -52,6 +64,8 @@ export function artworkFieldFromPixels(
     || !Number.isSafeInteger(count) || data.length < count * 4) return null
   const samples = new Float32Array(SAMPLE_SIZE * SAMPLE_SIZE * 4)
   const average = [0, 0, 0, 0]
+  let rawSquaredL = 0
+  let rawSquaredAB = 0
   const fields = Array.from({ length: 6 }, () => [0, 0, 0, 0])
   for (let y = 0; y < SAMPLE_SIZE; y += 1) {
     const sourceY = Math.min(height - 1, Math.floor((y + 0.5) * height / SAMPLE_SIZE))
@@ -65,6 +79,8 @@ export function artworkFieldFromPixels(
       const offset = (y * SAMPLE_SIZE + x) * 4
       const weight = Math.min(1, alpha)
       const lab = rgbToLab(channels.map((channel) => clamp(channel / 255)) as RgbUnit, colorSpace)
+      rawSquaredL += lab[0] * lab[0] * weight
+      rawSquaredAB += (lab[1] * lab[1] + lab[2] * lab[2]) * weight
       const nx = (x + 0.5) / SAMPLE_SIZE
       const ny = (y + 0.5) / SAMPLE_SIZE
       const weights = [1, (1 - nx) ** 2, nx ** 2,
@@ -89,6 +105,41 @@ export function artworkFieldFromPixels(
     blurAxis(samples, scratch, true)
     blurAxis(scratch, samples, false)
   }
+  // 换图时统计大块明暗保留率；透明区按模糊后的覆盖率加权，不放大不可见边缘的颜色。
+  const softMoments = [0, 0, 0]
+  const centerMoments = [0, 0, 0]
+  const softABMoments = [0, 0, 0, 0]
+  const centerABMoments = [0, 0, 0, 0]
+  for (let y = 0; y < SAMPLE_SIZE; y += 1) {
+    const ny = (y + 0.5) / SAMPLE_SIZE
+    for (let x = 0; x < SAMPLE_SIZE; x += 1) {
+      const offset = (y * SAMPLE_SIZE + x) * 4
+      const alpha = samples[offset + 3]
+      if (!(alpha > 1e-6)) continue
+      const lightness = samples[offset] / alpha
+      const nx = (x + 0.5) / SAMPLE_SIZE
+      const centerWeight = 0.12 + (1 - Math.abs(nx - 0.5) * 2) * (1 - Math.abs(ny - 0.5) * 2)
+      addMoment(softMoments, lightness, alpha)
+      addMoment(centerMoments, lightness, alpha * centerWeight)
+      const a = samples[offset + 1] / alpha
+      const b = samples[offset + 2] / alpha
+      addABMoment(softABMoments, a, b, alpha)
+      addABMoment(centerABMoments, a, b, alpha * centerWeight)
+    }
+  }
+  const statistics = {
+    rawLStd: momentStd([average[0], rawSquaredL, average[3]]),
+    softLStd: momentStd(softMoments),
+    softCenterLStd: momentStd(centerMoments),
+    rawABStd: abMomentStd([average[1], average[2], rawSquaredAB, average[3]]),
+    softABStd: abMomentStd(softABMoments),
+    softCenterABStd: abMomentStd(centerABMoments),
+  }
+  // 相干的大色块贡献空间幅度；细碎文字/纹理的原始反差不会直接放大到背景。
+  const targetLStd = statistics.rawLStd > 1e-6
+    ? 0.44 * statistics.softCenterLStd * Math.min(1, statistics.softLStd / statistics.rawLStd) : 0
+  // 空间色度由同一标量控制 a/b 偏离均值的幅度，不注入色偏，也不改变颜色方向。
+  const targetABStd = statistics.rawABStd > 1e-6 ? 0.59 * statistics.softCenterABStd : 0
   const pixels = new Uint8Array(ARTWORK_FIELD_SIZE * ARTWORK_FIELD_SIZE * 4)
   const step = SAMPLE_SIZE / ARTWORK_FIELD_SIZE
   for (let y = 0; y < ARTWORK_FIELD_SIZE; y += 1) {
@@ -112,8 +163,95 @@ export function artworkFieldFromPixels(
   const colors = fields.map((field) => [0, 1, 2].map((channel) =>
     field[3] > 1e-8 ? field[channel] / field[3] : average[channel] / average[3]) as RgbUnit)
   const [mean, leftField, rightField, centerField, highlight, shadow] = colors
-  return { pixels, size: ARTWORK_FIELD_SIZE, colorSpace,
+  return { pixels, size: ARTWORK_FIELD_SIZE, colorSpace, statistics, targetLStd, targetABStd,
     palette: { average: mean, leftField, rightField, centerField, highlight, shadow } }
+}
+
+
+export type ArtworkFieldMeasurement = { meanL: number; varianceL: number; lStd: number; samples: number }
+
+/** 与 shader 的 16 格 smoothstep 坐标和线性采样一致，供换图时估算实际变形场的空间幅度。 */
+export function sampleArtworkL(field: ArtworkField, u: number, v: number): number {
+  return sampleArtwork(field, u, v)
+}
+
+/** 同一次坐标计算读取 canonical L/a/b；调用方复用 out，估算过程不逐点分配数组。 */
+export function sampleArtworkLab(field: ArtworkField, u: number, v: number, out: Float64Array | Float32Array) {
+  sampleArtwork(field, u, v, out)
+  return out
+}
+
+function sampleArtwork(field: ArtworkField, u: number, v: number, out?: Float64Array | Float32Array): number {
+  const size = field.size
+  if (!Number.isFinite(u) || !Number.isFinite(v) || field.pixels.length < size * size * 4) {
+    if (out) out[0] = out[1] = out[2] = 0
+    return 0
+  }
+  const x = clamp(u) * size - 0.5
+  const y = clamp(v) * size - 0.5
+  const ix = Math.floor(x)
+  const iy = Math.floor(y)
+  const fx = x - ix
+  const fy = y - iy
+  const sx = fx * fx * (3 - 2 * fx)
+  const sy = fy * fy * (3 - 2 * fy)
+  const x0 = Math.max(0, Math.min(size - 1, ix))
+  const x1 = Math.max(0, Math.min(size - 1, ix + 1))
+  const y0 = Math.max(0, Math.min(size - 1, iy)) * size
+  const y1 = Math.max(0, Math.min(size - 1, iy + 1)) * size
+  for (let channel = 0; channel < (out ? 3 : 1); channel += 1) {
+    const top = field.pixels[(y0 + x0) * 4 + channel] * (1 - sx) + field.pixels[(y0 + x1) * 4 + channel] * sx
+    const bottom = field.pixels[(y1 + x0) * 4 + channel] * (1 - sx) + field.pixels[(y1 + x1) * 4 + channel] * sx
+    const encoded = (top * (1 - sy) + bottom * sy) / 255
+    if (!out) return encoded
+    out[channel] = channel ? (encoded - 128 / 255) * 0.8 : encoded
+  }
+  return out?.[0] ?? 0
+}
+
+/**
+ * 每个相位单独测量后再汇总 lStd，不将各相位均值漂移误算为空间反差。
+ * project 可闭包复用最终运动公式，并在返回前完成两个来源坐标的混合，保留二者协方差。
+ */
+export function measureArtworkField(
+  field: ArtworkField,
+  project: (u: number, v: number, index: number) => number = (u, v) => sampleArtworkL(field, u, v),
+  columns = 16,
+  rows = 12,
+): ArtworkFieldMeasurement {
+  const width = Math.max(1, Math.min(64, Math.floor(Number.isFinite(columns) ? columns : 16)))
+  const height = Math.max(1, Math.min(64, Math.floor(Number.isFinite(rows) ? rows : 12)))
+  const moments = [0, 0, 0]
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const lightness = project((x + 0.5) / width, (y + 0.5) / height, y * width + x)
+      if (Number.isFinite(lightness)) addMoment(moments, lightness, 1)
+    }
+  }
+  const lStd = momentStd(moments)
+  return { meanL: moments[2] ? moments[0] / moments[2] : 0, varianceL: lStd * lStd, lStd, samples: moments[2] }
+}
+
+function addMoment(target: number[], value: number, weight: number) {
+  target[0] += value * weight
+  target[1] += value * value * weight
+  target[2] += weight
+}
+
+
+function addABMoment(target: number[], a: number, b: number, weight: number) {
+  target[0] += a * weight
+  target[1] += b * weight
+  target[2] += (a * a + b * b) * weight
+  target[3] += weight
+}
+
+function abMomentStd([sumA, sumB, squared, weight]: number[]) {
+  return weight > 0 ? Math.sqrt(Math.max(0, squared / weight - (sumA / weight) ** 2 - (sumB / weight) ** 2)) : 0
+}
+
+function momentStd([sum, squared, weight]: number[]) {
+  return weight > 0 ? Math.sqrt(Math.max(0, squared / weight - (sum / weight) ** 2)) : 0
 }
 
 function blurAxis(source: Float32Array, target: Float32Array, horizontal: boolean) {
