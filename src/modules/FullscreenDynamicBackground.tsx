@@ -402,7 +402,16 @@ export function FullscreenDynamicBackground({
     () => (src ? appleAmbientCacheKey(asset, src) : ''),
     [asset, src],
   )
-  const effectiveAppleAmbientPalette = src ? appleAmbientPalette : DEFAULT_APPLE_AMBIENT_PALETTE
+  // 无图时直接使用当前氛围配色，不让默认背景依赖图片分析才能流动。
+  const effectiveAppleAmbientPalette = useMemo(() => src ? appleAmbientPalette : {
+    ...DEFAULT_APPLE_AMBIENT_PALETTE,
+    leftField: renderProfile.primary,
+    rightField: renderProfile.secondary,
+    centerField: renderProfile.accent,
+    average: renderProfile.primary.map((value, index) =>
+      (value + renderProfile.secondary[index] + renderProfile.accent[index]) / 3,
+    ) as RgbUnit,
+  }, [appleAmbientPalette, renderProfile.accent, renderProfile.primary, renderProfile.secondary, src])
   const resolvedRenderStyle = renderStyle ?? renderProfile.renderStyle
   const style = useMemo(
     () => ({
@@ -466,7 +475,7 @@ export function FullscreenDynamicBackground({
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas || !src || !motionEnabled || !renderSettings.animate) {
+    if (!canvas || (!src && resolvedRenderStyle !== 'appleAmbient') || !motionEnabled || !renderSettings.animate) {
       setReady(false)
       return
     }
@@ -497,8 +506,10 @@ export function FullscreenDynamicBackground({
     canvas.addEventListener('webglcontextlost', handleContextLost)
 
     const run = async () => {
-      const image = await loadDynamicImage([src, thumbnailSrc].filter(Boolean), imageController.signal).catch(() => null)
-      if (!image || disposed) {
+      const image = src
+        ? await loadDynamicImage([src, thumbnailSrc].filter(Boolean), imageController.signal).catch(() => null)
+        : null
+      if ((src && !image) || disposed) {
         if (!disposed) setReady(false)
         return
       }
@@ -519,7 +530,7 @@ export function FullscreenDynamicBackground({
       let imageTexture: WebGLTexture | null = null
       let flow: { texture: WebGLTexture; hasFlow: boolean } | null = null
       try {
-        if (resolvedRenderStyle === 'image') {
+        if (resolvedRenderStyle === 'image' && image) {
           imageTexture = createImageTexture(gl, image)
         }
         if (resolvedRenderStyle === 'image' || resolvedRenderStyle === 'appleAmbient') {
@@ -631,7 +642,7 @@ export function FullscreenDynamicBackground({
           gl.uniform1i(uniforms.flow, 1)
         }
         gl.uniform2f(uniforms.resolution, width, height)
-        gl.uniform2f(uniforms.imageResolution, image.naturalWidth || 1, image.naturalHeight || 1)
+        gl.uniform2f(uniforms.imageResolution, image?.naturalWidth || 1, image?.naturalHeight || 1)
         gl.uniform1f(uniforms.time, animate ? time / 1000 : 0)
         gl.uniform1f(uniforms.hasFlow, flow?.hasFlow ? 1 : 0)
         gl.uniform1f(uniforms.strength, renderProfile.dynamicStrength * renderSettings.strengthScale)
@@ -1148,20 +1159,24 @@ type ManagedCanvasColorSpace = 'srgb' | 'display-p3'
 
 function createFlowTexture(
   gl: WebGLRenderingContext,
-  image: HTMLImageElement,
+  image: HTMLImageElement | null,
   flowSize: number,
   colorSpace: BackgroundRenderProfile['colorSpace'],
 ) {
   const texture = gl.createTexture()
   if (!texture) throw new Error('texture unavailable')
-  const flow = flowPixelsFromImage(image, flowSize, colorSpace)
+  // 程序化色场用单像素中性纹理启用着色器内的噪声流场，无需生成或下载占位图片。
+  const size = image ? flowSize : 1
+  const flow = image
+    ? flowPixelsFromImage(image, flowSize, colorSpace)
+    : { pixels: new Uint8Array([128, 128, 0, 128]), hasFlow: false }
   gl.bindTexture(gl.TEXTURE_2D, texture)
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, flowSize, flowSize, 0, gl.RGBA, gl.UNSIGNED_BYTE, flow.pixels)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, flow.pixels)
   return { texture, hasFlow: flow.hasFlow }
 }
 

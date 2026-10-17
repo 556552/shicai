@@ -204,9 +204,10 @@ export function useBackgroundLibrary({
     [resultAmbientVisual.key, resultCount, resultHistoryId],
   )
   const motionActive = isResultFullscreen && motionEnabled && !viewportFallback && !libraryOpen
+  const fullscreenPalette = fullscreenBackground?.palette ?? resultAmbientVisual.palette
   const renderProfile = useMemo(
-    () => createBackgroundRenderProfile(fullscreenBackground?.palette, renderEnvironment),
-    [fullscreenBackground?.palette, renderEnvironment],
+    () => createBackgroundRenderProfile(fullscreenPalette, renderEnvironment),
+    [fullscreenPalette, renderEnvironment],
   )
   const className = useMemo(
     () => `result-fullscreen ${backgroundRenderProfileClassName(renderProfile)}`,
@@ -214,10 +215,10 @@ export function useBackgroundLibrary({
   )
   const style = useMemo(
     () => ({
-      ...backgroundPaletteStyle(fullscreenBackground?.palette),
+      ...backgroundPaletteStyle(fullscreenPalette),
       ...backgroundRenderProfileStyle(renderProfile),
     }),
-    [fullscreenBackground?.palette, renderProfile],
+    [fullscreenPalette, renderProfile],
   )
   const quality = useMemo(
     () => resolveBackgroundRenderQuality(renderEnvironment, motionActive),

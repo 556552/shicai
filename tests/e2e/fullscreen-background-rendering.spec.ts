@@ -282,7 +282,7 @@ async function mockApp(
   )
   await page.route('**/api/pick_background_asset', (route) => {
     options.onPickBackground?.()
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify(options.pickAsset ?? backgroundAsset) })
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(options.pickAsset === undefined ? backgroundAsset : options.pickAsset) })
   })
   await page.route('**/api/upload_background_asset', (route) => {
     options.onUploadBackground?.()
@@ -345,8 +345,8 @@ async function openGeneratorWorkspace(page: Page) {
   await expect(generatorPage).toBeVisible()
 }
 
-async function openFullscreenResult(page: Page) {
-  await mockApp(page)
+async function openFullscreenResult(page: Page, options: Parameters<typeof mockApp>[1] = {}) {
+  await mockApp(page, options)
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio-workspace-module', 'generator')
   })
@@ -588,6 +588,53 @@ test('fullscreen dynamic background renders nonblank WebGL canvas and material p
   expect(Number(materialVars.shadow)).toBeGreaterThan(0.2)
   expect(Number(materialVars.contrast)).toBeGreaterThan(1)
   expect(Number(materialVars.toneMap)).toBeGreaterThan(0)
+})
+
+test('fullscreen background flows without an image and responds to the motion toggle', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.use.isMobile, 'touch devices retain the static background fallback')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  // 空背景库必须返回 null，避免默认图片掩盖程序化色场的缺失。
+  await openFullscreenResult(page, { backgroundAssets: [], pickAsset: null })
+
+  const background = page.locator('.fullscreen-dynamic-background')
+  await expect(background).toHaveClass(/fallback/)
+  await expect(background.locator('img')).toHaveCount(0)
+  await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
+  const firstFrame = await background.screenshot({ animations: 'allow' })
+  await page.waitForTimeout(1800)
+  const secondFrame = await background.screenshot({ animations: 'allow' })
+  const motionReport = await readScreenshotMotionReport(page, firstFrame, secondFrame)
+  expect(motionReport.reason, JSON.stringify(motionReport)).toBe('ok')
+  expect(motionReport.averageDelta, JSON.stringify(motionReport)).toBeGreaterThan(0.15)
+  expect(motionReport.changedPixels, JSON.stringify(motionReport)).toBeGreaterThan(24)
+
+  const fullscreen = page.locator('.result-fullscreen')
+  await fullscreen.getByTitle('更多结果操作').click()
+  const motionToggle = fullscreen.getByRole('button', { name: '动态背景', exact: true })
+  await expect(motionToggle).toHaveAttribute('aria-pressed', 'true')
+  await motionToggle.click()
+  await expect(motionToggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(background).toHaveClass(/motion-still/)
+  await expect(background).toHaveClass(/quality-static/)
+  await expect(background).toHaveClass(/webgl-fallback/)
+  await motionToggle.click()
+  await expect(motionToggle).toHaveAttribute('aria-pressed', 'true')
+  await expect(background).toHaveClass(/motion-dynamic/)
+  await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
+})
+
+test('fullscreen background without an image respects reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openFullscreenResult(page, { backgroundAssets: [], pickAsset: null })
+
+  const background = page.locator('.fullscreen-dynamic-background')
+  await expect(background.locator('img')).toHaveCount(0)
+  await expect(background).toHaveClass(/motion-still/)
+  await expect(background).toHaveClass(/quality-static/)
+  await expect(background).toHaveClass(/webgl-fallback/)
+  const flowAnimation = await background.locator('.fullscreen-background-flow').evaluate((node) => getComputedStyle(node).animationName)
+  expect(flowAnimation).toBe('none')
 })
 
 test('fullscreen background stays framed on mobile viewport', async ({ page }) => {
