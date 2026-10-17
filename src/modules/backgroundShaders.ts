@@ -225,12 +225,13 @@ void main() {
   vec3 middleTone = mix(u_average, u_center_field, 0.75);
   color = mix(middleTone, color, 0.42);
   float gray = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  color = mix(vec3(gray), color, clamp(u_saturation * 1.5, 0.0, 1.65));
+  color = mix(vec3(gray), color, clamp(u_saturation * 1.6, 0.0, 1.8));
   color = max(vec3(0.0), (color - 0.08) * min(u_contrast, 1.08) + 0.08);
-  color *= u_exposure * 0.76;
+  // 50 张不同封面的配色校准：压低整体曝光，以较柔和的响应曲线保留暗部层次。
+  color *= u_exposure * 0.44;
   color = mix(color, color / (color + vec3(1.0)), clamp(u_tone_map, 0.0, 1.0));
   color = displayColor(color);
-  color = pow(max(color, vec3(0.0)), vec3(max(u_gamma, 0.01)));
+  color = pow(max(color, vec3(0.0)), vec3(max(u_gamma * 0.9, 0.01)));
   float edge = smoothstep(0.18, 0.78, distance(uv, vec2(0.5)));
   color *= 1.0 - edge * 0.16 - u_scrim * 0.14;
   // 固定的亚像素抖动消除低饱和渐变色带，不制造闪烁的噪点。

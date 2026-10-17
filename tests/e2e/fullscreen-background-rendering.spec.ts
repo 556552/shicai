@@ -861,6 +861,107 @@ test('background engine keeps a grayscale image neutral through palette analysis
   expect(tone.meanChroma).toBeLessThan(6)
 })
 
+test('background engine preserves solid artwork tone and chroma through real image analysis', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.use.isMobile, 'touch devices retain the static fallback')
+  type ToneSample = { transition: number; coverage: number; started: boolean; rgb: number[]; brightness: number; chroma: number }
+  type ToneWindow = Window & { backgroundToneProbe: { read: () => ToneSample; reset: () => void } }
+  await page.addInitScript(() => {
+    const states = new WeakMap<HTMLCanvasElement, { transition: number; coverage: number; started: boolean }>()
+    const state = (canvas: HTMLCanvasElement) => {
+      if (!states.has(canvas)) states.set(canvas, { transition: 0, coverage: 0, started: false })
+      return states.get(canvas)!
+    }
+    const getContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (type: string, options?: object) {
+      return getContext.call(this, type, type === 'webgl' ? { ...options, preserveDrawingBuffer: true } : options)
+    } as typeof getContext
+    const names = new WeakMap<WebGLUniformLocation, string>()
+    const getUniform = WebGLRenderingContext.prototype.getUniformLocation
+    WebGLRenderingContext.prototype.getUniformLocation = function (program, name) {
+      const location = getUniform.call(this, program, name)
+      if (location) names.set(location, name)
+      return location
+    }
+    const scalar = WebGLRenderingContext.prototype.uniform1f
+    WebGLRenderingContext.prototype.uniform1f = function (location, value) {
+      const name = location ? names.get(location) : ''
+      if (name === 'u_transition') state(this.canvas as HTMLCanvasElement).transition = value
+      return scalar.call(this, location, name === 'u_time' ? 0 : value)
+    }
+    const pair = WebGLRenderingContext.prototype.uniform2f
+    WebGLRenderingContext.prototype.uniform2f = function (location, first, second) {
+      if (location && names.get(location) === 'u_artwork_mix') state(this.canvas as HTMLCanvasElement).coverage = second
+      return pair.call(this, location, first, second)
+    }
+    const draw = WebGLRenderingContext.prototype.drawArrays
+    WebGLRenderingContext.prototype.drawArrays = function (...args) {
+      const result = draw.apply(this, args)
+      const current = state(this.canvas as HTMLCanvasElement)
+      if (current.coverage === 1 && current.transition < 1) current.started = true
+      return result
+    }
+    // 只冻结着色器相位；必须等真实 CPU 切图完成再取样，避免读到前一张图。
+    ;(window as ToneWindow).backgroundToneProbe = {
+      reset: () => { const canvas = document.querySelector<HTMLCanvasElement>('.fullscreen-dynamic-background canvas'); if (canvas) state(canvas).started = false },
+      read: () => {
+        const canvas = document.querySelector<HTMLCanvasElement>('.fullscreen-dynamic-background canvas')!
+        const gl = canvas.getContext('webgl')!
+        const pixel = new Uint8Array(4)
+        const rgb = [0, 0, 0]
+        for (let row = 0; row < 5; row++) for (let column = 0; column < 5; column++) {
+          gl.readPixels(Math.floor(canvas.width * (0.3 + column * 0.1)), Math.floor(canvas.height * (0.3 + row * 0.1)), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+          for (let channel = 0; channel < 3; channel++) rgb[channel] += pixel[channel] / 25
+        }
+        return { ...state(canvas), rgb, brightness: rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722, chroma: Math.max(...rgb) - Math.min(...rgb) }
+      },
+    }
+  })
+  const colors = ['#404040', '#e0e0e0', '#b75a66', '#406ab0']
+  const assets = colors.map((color, index) => {
+    const url = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><path fill="${color}" d="M0 0h128v128H0z"/></svg>`)}`
+    return { ...backgroundAsset, id: 70 + index, title: `色调测试 ${color}`, contentHash: `solid-tone-${color.slice(1)}`, url, thumbnailUrl: url, palette: { primary: color, secondary: color, accent: color, primarySoft: color, secondarySoft: color, accentSoft: color, surface: 'rgb(22 24 30 / 0.72)', ink: 'rgb(245 245 247)' } }
+  })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openFullscreenResult(page, { backgroundAssets: assets, pickAssets: assets })
+  const background = page.locator('.fullscreen-dynamic-background')
+  const samples: Array<ToneSample & { color: string }> = []
+  for (let index = 0; index < assets.length; index++) {
+    if (index > 0) {
+      await page.evaluate(() => (window as ToneWindow).backgroundToneProbe.reset())
+      const fullscreen = page.locator('.result-fullscreen')
+      const changeBackground = fullscreen.getByRole('button', { name: /从随机池更换背景/ })
+      if (!(await changeBackground.isVisible())) await fullscreen.getByTitle('更多结果操作').click()
+      await changeBackground.click()
+    }
+    await expectFullscreenBackgroundSource(page, assets[index])
+    await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
+    await page.waitForTimeout(1800)
+    await expect.poll(() => page.evaluate(() => {
+      const sample = (window as ToneWindow).backgroundToneProbe.read()
+      return sample.started && sample.transition === 1 && sample.coverage === 1
+    }), { timeout: 8000 }).toBe(true)
+    const sample = await page.evaluate(() => (window as ToneWindow).backgroundToneProbe.read())
+    samples.push({ color: colors[index], ...sample })
+  }
+  await testInfo.attach('solid-artwork-tone.json', { body: JSON.stringify(samples), contentType: 'application/json' })
+  expect(samples[0].chroma).toBeLessThan(3)
+  expect(samples[1].chroma).toBeLessThan(3)
+  expect(samples[1].brightness - samples[0].brightness).toBeGreaterThan(30)
+  // 暗图保留深色基调、亮图压低高光；宽范围合同同时覆盖 Chromium 和 WebKit。
+  expect.soft(samples[0].brightness, '暗色素材不应被抬成浅灰').toBeLessThan(54)
+  expect.soft(samples[1].brightness, '亮色素材应压低背景高光').toBeLessThan(180)
+  expect(samples[2].chroma).toBeGreaterThan(70)
+  expect(samples[3].chroma).toBeGreaterThan(100)
+  for (const sample of samples) {
+    expect(sample.brightness).toBeGreaterThan(0)
+    expect(sample.brightness).toBeLessThan(255)
+  }
+  expect(samples[2].rgb[0]).toBeGreaterThan(samples[2].rgb[2])
+  expect(samples[2].rgb[2]).toBeGreaterThan(samples[2].rgb[1])
+  expect(samples[3].rgb[2]).toBeGreaterThan(samples[3].rgb[1])
+  expect(samples[3].rgb[1]).toBeGreaterThan(samples[3].rgb[0])
+})
+
 test('artwork field preserves vertical source colors instead of collapsing them into a shared palette', async ({ page }, testInfo) => {
   test.skip(testInfo.project.use.isMobile, 'touch devices retain the static fallback')
   await page.addInitScript(() => {
