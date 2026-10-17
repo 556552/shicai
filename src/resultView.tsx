@@ -223,10 +223,12 @@ export function MediaResultGrid({
       imageIndexes,
     }
   })
-  const resolvedMode = resolveResultDisplayMode(
+  const resolvedMode = resolveResultViewMode(
     displayMode,
     entryModels.map((model) => model.display),
     payload.sequence.length,
+    fullscreen,
+    density,
   )
   const [setColumnContainer, virtualColumns] = useResultGridColumns(fullscreen, resolvedMode, density)
   const virtualRowCount = Math.ceil(entryModels.length / virtualColumns)
@@ -363,7 +365,7 @@ export function TextResultPreview({
   const displayItems = useDisplayItems(displayInputs)
   const displayInputKey = useMemo(() => displayInputsRuntimeKey(displayInputs), [displayInputs])
   const markdownConfig = useMemo(() => normalizeDisplayConfig(displayConfig).markdown, [displayConfig])
-  const resolvedMode = resolveResultDisplayMode(displayMode, displayItems, items.length)
+  const resolvedMode = resolveResultViewMode(displayMode, displayItems, items.length, fullscreen, density)
   const [setColumnContainer, virtualColumns] = useResultGridColumns(fullscreen, resolvedMode, density)
   const virtualRowCount = Math.ceil(displayItems.length / virtualColumns)
   const [
@@ -690,6 +692,18 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
   ] as const
 }
 
+function resolveResultViewMode(
+  requestedMode: ResultDisplayMode,
+  items: DisplayItem[],
+  totalCount: number,
+  fullscreen: boolean,
+  density: ResultDensity,
+) {
+  const mode = resolveResultDisplayMode(requestedMode, items, totalCount)
+  // 紧凑全屏的自动展示优先铺开卡片，避免大批量短内容又被收回窄列表。
+  return fullscreen && density === 'compact' && requestedMode === 'auto' && mode === 'list' ? 'card' : mode
+}
+
 function useResultGridColumns(
   fullscreen: boolean,
   mode: Exclude<ResultDisplayMode, 'auto'>,
@@ -700,7 +714,7 @@ function useResultGridColumns(
     fullscreen,
     mode,
     density,
-    initialResultGridWidth(fullscreen),
+    initialResultGridWidth(fullscreen, density),
   ))
 
   useLayoutEffect(() => {
@@ -727,9 +741,10 @@ function useResultGridColumns(
   return [setContainer, columns] as const
 }
 
-function initialResultGridWidth(fullscreen: boolean) {
+function initialResultGridWidth(fullscreen: boolean, density: ResultDensity) {
   if (!fullscreen || typeof window === 'undefined') return 0
-  return Math.min(1480, Math.max(0, window.innerWidth - 96))
+  const width = Math.max(0, window.innerWidth - 96)
+  return density === 'compact' ? width : Math.min(1480, width)
 }
 
 function resultGridColumnCount(
@@ -741,7 +756,9 @@ function resultGridColumnCount(
   if (!fullscreen || mode !== 'card' || width <= 0) return 1
   const minWidth = density === 'compact' ? 320 : density === 'presentation' ? 720 : density === 'comfortable' ? 520 : 440
   const gap = density === 'compact' ? 8 : density === 'presentation' ? 22 : density === 'comfortable' ? 18 : 14
-  return Math.max(1, Math.min(4, Math.floor((width + gap) / (minWidth + gap))))
+  const columns = Math.max(1, Math.floor((width + gap) / (minWidth + gap)))
+  // 紧凑模式与 CSS 自适应网格共用列宽；虚拟行不能仍受四列上限限制。
+  return density === 'compact' ? columns : Math.min(4, columns)
 }
 
 function chunkResultRows<T>(items: T[], columns: number) {

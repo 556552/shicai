@@ -8,13 +8,13 @@ const fixtureValues = [
   '这是一段用于验证长文本展示的内容。它包含多个段落、中文标点、英文 token 和数字 12345，用来检查 reader 模式换行和按钮位置。'.repeat(8),
 ]
 
-function appData() {
+function appData(values = fixtureValues) {
   const items = Array.from({ length: 1200 }, (_, index) => ({
     id: index + 1,
     groupId: 1,
     itemType: 'text',
     title: null,
-    value: fixtureValues[index % fixtureValues.length],
+    value: values[index % values.length],
     tags: [],
     enabled: true,
     weight: 1,
@@ -94,8 +94,8 @@ function appData() {
   }
 }
 
-async function mockApp(page: Page) {
-  const data = appData()
+async function mockApp(page: Page, values = fixtureValues) {
+  const data = appData(values)
   const diagnostics = {
     inputCount: data.items.length,
     disabledCount: 0,
@@ -127,9 +127,10 @@ async function mockApp(page: Page) {
       route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
     )
   }
-  await page.route('**/api/save_app_settings', (route) =>
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
-  )
+  await page.route('**/api/save_app_settings', (route) => {
+    data.settings = { ...data.settings, ...route.request().postDataJSON().settings }
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) })
+  })
   await page.route('**/api/save_generation_history', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ historyId: 1, data }) }),
   )
@@ -199,8 +200,8 @@ async function mockApp(page: Page) {
   )
 }
 
-async function openGenerator(page: Page) {
-  await mockApp(page)
+async function openGenerator(page: Page, values = fixtureValues) {
+  await mockApp(page, values)
   await page.goto('/')
   await expect(page.locator('.app-shell.app-ready')).toBeVisible()
   const generatorNavButton = page.locator('[data-workspace-module="generator"]')
@@ -325,6 +326,95 @@ test('fullscreen keeps large result streams virtualized', async ({ page }) => {
   expect(Math.abs(settledGeometry.width - initialGeometry.width), geometryMessage).toBeLessThanOrEqual(1)
   expect(settledGeometry.scrollWidth).toBeLessThanOrEqual(settledGeometry.clientWidth + 1)
 })
+
+for (const count of [24, 120]) {
+  test(`compact fullscreen fills ultrawide screens with ${count} results`, async ({ page }) => {
+    await page.setViewportSize({ width: 5080, height: 980 })
+    await openGenerator(page, ['7'])
+    await page.getByTestId('generation-count').fill(String(count))
+    await page.locator('.module-inspector-generator').getByRole('button', { name: '关闭检查器', exact: true }).click()
+    await submitGeneration(page)
+    await waitForGeneratedResults(page)
+    await openFullscreenResults(page)
+
+    const fullscreen = page.locator('.result-fullscreen')
+    const more = fullscreen.getByRole('button', { name: '更多结果操作', exact: true })
+    await more.click()
+    await expect(fullscreen.getByRole('combobox', { name: '结果展示方式', exact: true })).toHaveValue('auto')
+    await fullscreen.getByRole('radio', { name: '紧凑', exact: true }).click()
+    await more.click()
+    const grid = fullscreen.locator('.media-result-grid')
+    const stream = fullscreen.locator('.result-fullscreen-stream')
+    await expect(grid).toHaveClass(/compact/)
+    await expect(grid).toHaveClass(/mode-card/)
+    if (count > 30) await expect(grid).toHaveClass(/virtualized/)
+    else await expect(grid).not.toHaveClass(/virtualized/)
+
+    const geometry = () => stream.evaluate((element) => {
+      const cards = [...element.querySelectorAll<HTMLElement>('.media-result-card')]
+      const first = cards[0]?.getBoundingClientRect()
+      const body = element.parentElement!
+      const style = getComputedStyle(body)
+      return {
+        width: element.getBoundingClientRect().width,
+        availableWidth: body.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+        columns: cards.filter((card) => Math.abs(card.getBoundingClientRect().top - (first?.top ?? 0)) < 1).length,
+        overflow: element.scrollWidth - element.clientWidth,
+      }
+    })
+    await expect.poll(async () => (await geometry()).width).toBeGreaterThan(5080 * 0.95)
+    await expect.poll(async () => (await geometry()).columns).toBeGreaterThan(4)
+    const wideColumns = (await geometry()).columns
+    expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+    const body = grid.locator('.compact-content pre').first()
+    await expect(body).toHaveCSS('margin-top', '0px')
+    await expect(body).toHaveCSS('margin-bottom', '0px')
+
+    await page.setViewportSize({ width: 2560, height: 980 })
+    await expect.poll(async () => (await geometry()).columns).toBeLessThan(wideColumns)
+    await expect.poll(async () => {
+      const { width, availableWidth } = await geometry()
+      return Math.abs(width - availableWidth)
+    }).toBeLessThanOrEqual(1)
+    expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+    await page.setViewportSize({ width: 5080, height: 980 })
+    await expect.poll(async () => (await geometry()).columns).toBe(wideColumns)
+
+    if (count > 30) {
+      // 超宽布局已验证；窄屏逐屏遍历降低浏览器合成成本，也覆盖跨断点重排行为。
+      await page.setViewportSize({ width: 1280, height: 800 })
+      await expect.poll(async () => (await geometry()).columns).toBeLessThan(wideColumns)
+      expect(await grid.locator('.media-result-card').count()).toBeLessThan(count)
+    }
+    // 逐屏收集序号，同时驱动自动加载，避免只验证最后一项而漏掉中间虚拟行。
+    const seen = await stream.evaluate(async (element, count) => {
+      const seen = new Set<number>()
+      const started = performance.now()
+      while (seen.size < count && performance.now() - started < 10_000) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+        element.querySelectorAll('.media-result-card-meta > span:first-child')
+          .forEach((node) => seen.add(Number(node.textContent)))
+        element.scrollTop += element.clientHeight * 0.6
+      }
+      return [...seen].sort((left, right) => left - right)
+    }, count)
+    expect(seen).toEqual(Array.from({ length: count }, (_, index) => index + 1))
+    await stream.evaluate((element) => { element.scrollTop = element.scrollHeight })
+    await expect(grid.locator('.media-result-card-meta > span:first-child').last()).toHaveText(String(count))
+    expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+    if (count > 30) {
+      await page.mouse.move(100, 100)
+      await more.click()
+      await fullscreen.getByRole('radio', { name: '标准', exact: true }).click()
+      await expect(fullscreen.getByRole('combobox', { name: '结果展示方式', exact: true })).toHaveValue('auto')
+      await more.click()
+      await expect(grid).toHaveClass(/standard/)
+      await expect(grid).toHaveClass(/mode-list/)
+      await page.setViewportSize({ width: 5080, height: 980 })
+      await expect.poll(async () => (await geometry()).width).toBeLessThanOrEqual(1480)
+    }
+  })
+}
 
 test('cancelling during history save keeps results and stops downstream requests', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })

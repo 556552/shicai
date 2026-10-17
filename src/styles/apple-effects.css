@@ -1433,6 +1433,16 @@
   background: var(--apple-canvas-immersive);
 }
 
+/* 紧凑展示使用全部可用宽度，让卡片随窗口自动增加列数。 */
+.result-fullscreen.compact {
+  --fullscreen-stage-width: 100%;
+}
+
+/* 短内容移除 pre 的默认段落留白，保留正文行距和操作按钮尺寸。 */
+.result-fullscreen.compact .compact-content pre {
+  margin-block: 0;
+}
+
 .result-fullscreen .result-fullscreen-panel {
   border: 0;
   border-radius: 0;
@@ -1577,11 +1587,12 @@
   padding: 0;
 }
 
-/* Virtualized results are grouped into measured rows; CSS columns would invalidate the row offsets. */
+/* Keep every inter-row gap inside the measured row so virtual offsets remain exact. */
 .result-fullscreen .media-result-grid.fullscreen.mode-card.virtualized,
 .result-fullscreen .text-result-preview.fullscreen.mode-card.virtualized .text-result-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  gap: 0;
   column-width: auto;
   column-gap: 0;
 }
@@ -1618,12 +1629,6 @@
 .result-fullscreen .text-result-preview.fullscreen.presentation .text-result-list {
   grid-template-columns: repeat(auto-fit, minmax(min(720px, 100%), 1fr));
   gap: var(--apple-space-5-5);
-}
-
-/* Keep every inter-row gap inside the measured row so virtual offsets remain exact. */
-.result-fullscreen .media-result-grid.fullscreen.mode-card.virtualized,
-.result-fullscreen .text-result-preview.fullscreen.mode-card.virtualized .text-result-list {
-  gap: 0;
 }
 
 .result-fullscreen .media-result-grid.fullscreen.mode-card.virtualized.compact,
@@ -1668,12 +1673,6 @@
 .result-fullscreen .text-result-preview.fullscreen.standard.mode-card .text-result-list {
   column-width: 440px;
   column-gap: var(--apple-space-3-5);
-}
-
-.result-fullscreen .media-result-grid.fullscreen.compact.mode-card,
-.result-fullscreen .text-result-preview.fullscreen.compact.mode-card .text-result-list {
-  column-width: 320px;
-  column-gap: var(--apple-space-2);
 }
 
 .result-fullscreen .media-result-grid.fullscreen.presentation.mode-card,

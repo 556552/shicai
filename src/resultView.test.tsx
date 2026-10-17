@@ -2,7 +2,7 @@ import { Children, isValidElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { buildDisplayItem, displayCopyText } from './displayEngine'
-import { DisplayCardErrorFallback } from './resultView'
+import { DisplayCardErrorFallback, TextResultPreview } from './resultView'
 import resultViewSource from './resultView.tsx?raw'
 
 describe('result view fallback', () => {
@@ -22,6 +22,25 @@ describe('result view fallback', () => {
 
   it('cleans up the deferred worker result reset when the mode changes', () => {
     expect(resultViewSource).toContain('return () => window.clearTimeout(resetTimer)')
+  })
+})
+
+describe('compact fullscreen text fallback', () => {
+  it.each([
+    [120, true, 'compact', 'auto', 'card'],
+    [1000, true, 'compact', 'auto', 'card'],
+    [120, false, 'compact', 'auto', 'list'],
+    [120, true, 'standard', 'auto', 'list'],
+    [120, true, 'compact', 'list', 'list'],
+  ] as const)('renders %i plain results (fullscreen=%s, density=%s, requested=%s) as %s', (count, fullscreen, density, displayMode, expectedMode) => {
+    // 仅渲染首条，仍按完整结果数选布局，覆盖分页后的纯文本回退。
+    const html = renderToStaticMarkup(<TextResultPreview items={Array(count).fill('7')} visibleLimit={1} fullscreen={fullscreen} density={density} displayMode={displayMode} />)
+    expect(html.match(/^<div class="([^"]+)"/)?.[1].split(' ')).toContain(`mode-${expectedMode}`)
+  })
+
+  it('preserves automatic document reading in compact fullscreen', () => {
+    const html = renderToStaticMarkup(<TextResultPreview items={['# 实施结果\n\n- 保留原文\n- 支持链接']} fullscreen density="compact" />)
+    expect(html.match(/^<div class="([^"]+)"/)?.[1].split(' ')).toContain('mode-document')
   })
 })
 

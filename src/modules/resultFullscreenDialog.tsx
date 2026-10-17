@@ -151,7 +151,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
   return (
     <DialogPortal>
       <section
-        className={`${props.backgroundClassName} ${controlsVisible || moreOpen ? 'controls-visible' : 'controls-hidden'}${closing ? ' closing' : ''}`}
+        className={`${props.backgroundClassName} ${props.density} ${controlsVisible || moreOpen ? 'controls-visible' : 'controls-hidden'}${closing ? ' closing' : ''}`}
         style={chromeInset.style ? { ...props.backgroundStyle, ...chromeInset.style } : props.backgroundStyle}
         role="dialog"
         aria-modal={!chromeInset.mobile}
