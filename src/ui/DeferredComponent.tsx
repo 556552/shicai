@@ -11,14 +11,20 @@ type DeferredComponentProps<Props extends object> = {
   onCancel?: () => void
 }
 
+// 仅按稳定加载函数缓存成功的组件定义；关闭重开复用已恢复模块，不保留用户状态或失败。
+const resolvedComponents = new WeakMap<object, unknown>()
+
 /** 动态请求失败留在当前入口；只尝试一个固定备用模块身份，不卸载外层手工草稿。 */
 export function DeferredComponent<Props extends object>({ load, componentProps, label, fallback, errorClassName, onCancel }: DeferredComponentProps<Props>) {
   const [attempt, setAttempt] = useState(0)
-  const [state, setState] = useState<{ Component: ComponentType<Props> | null; failed: boolean }>({ Component: null, failed: false })
+  const [state, setState] = useState<{ Component: ComponentType<Props> | null; failed: boolean }>(() => ({ Component: (resolvedComponents.get(load) as ComponentType<Props> | undefined) ?? null, failed: false }))
   useEffect(() => {
     let active = true
-    void loadDeferredModule(() => load(attempt > 0)).then(
-      (Component) => { if (active) setState({ Component, failed: false }) },
+    void loadDeferredModule(() => {
+      const Component = resolvedComponents.get(load) as ComponentType<Props> | undefined
+      return Component ? Promise.resolve(Component) : load(attempt > 0)
+    }).then(
+      (Component) => { resolvedComponents.set(load, Component); if (active) setState({ Component, failed: false }) },
       () => { if (active) setState({ Component: null, failed: true }) },
     )
     // import 不能中断；卸载只停止写状态，错误监听由本次 Promise settle 后清理。
