@@ -1,9 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createBackgroundRenderProfile, type BackgroundRenderQuality } from './backgroundColorPipeline'
-import { createBackgroundEngine, NEUTRAL_BACKGROUND_FLOW } from './backgroundEngine'
+import { createBackgroundEngine, NEUTRAL_BACKGROUND_FLOW, type BackgroundEngineScene } from './backgroundEngine'
+import { convertArtworkField, type ArtworkField } from './backgroundArtworkField'
 import { DEFAULT_APPLE_AMBIENT_PALETTE } from './backgroundScene'
 
-function engineHarness(quality: BackgroundRenderQuality = 'auto') {
+function artwork(red: number, green = red, blue = red, colorSpace: 'srgb' | 'p3' = 'srgb'): ArtworkField {
+  return { pixels: new Uint8Array(Array.from({ length: 16 * 16 }, () => [red, green, blue, 255]).flat()), size: 16, colorSpace }
+}
+
+function artworkScene(field: ArtworkField): BackgroundEngineScene {
+  return {
+    palette: { ...DEFAULT_APPLE_AMBIENT_PALETTE, colorSpace: field.colorSpace },
+    flow: NEUTRAL_BACKGROUND_FLOW, flowSize: 1, artwork: field,
+  }
+}
+
+function engineHarness(
+  quality: BackgroundRenderQuality = 'auto',
+  scene: BackgroundEngineScene = { palette: DEFAULT_APPLE_AMBIENT_PALETTE, flow: NEUTRAL_BACKGROUND_FLOW, flowSize: 1 },
+  renderStyle: 'appleAmbient' | 'image' = 'appleAmbient',
+) {
   let now = 100
   let sequence = 0
   const timers = new Map<number, () => void>()
@@ -11,7 +27,7 @@ function engineHarness(quality: BackgroundRenderQuality = 'auto') {
   const viewports: number[][] = []
   const gl = {
     createShader: vi.fn(() => ({})), createProgram: vi.fn(() => ({})),
-    createBuffer: vi.fn(() => ({})), createTexture: vi.fn(() => ({})),
+    createBuffer: vi.fn(() => ({})), createTexture: vi.fn(() => ({ id: ++sequence })),
     getShaderParameter: vi.fn(() => true), getProgramParameter: vi.fn(() => true),
     getAttribLocation: vi.fn(() => 0), getUniformLocation: vi.fn((_, name: string) => name),
     viewport: vi.fn((...dimensions: number[]) => viewports.push(dimensions)),
@@ -35,7 +51,10 @@ function engineHarness(quality: BackgroundRenderQuality = 'auto') {
     cancelAnimationFrame: vi.fn((id: number) => frames.delete(id)),
   })
   vi.stubGlobal('window', browserWindow)
-  vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }))
+  vi.stubGlobal('document', Object.assign(new EventTarget(), {
+    visibilityState: 'visible',
+    createElement: vi.fn(() => ({ width: 0, height: 0, getContext: () => ({ drawImage: vi.fn() }) })),
+  }))
   vi.stubGlobal('performance', { now: () => now })
   vi.stubGlobal('ResizeObserver', undefined)
   const onState = vi.fn()
@@ -43,8 +62,8 @@ function engineHarness(quality: BackgroundRenderQuality = 'auto') {
     quality,
     profile: createBackgroundRenderProfile(null),
     slow: false,
-    renderStyle: 'appleAmbient',
-    scene: { palette: DEFAULT_APPLE_AMBIENT_PALETTE, flow: NEUTRAL_BACKGROUND_FLOW, flowSize: 1 },
+    renderStyle,
+    scene,
     onState,
   })
   if (!engine) throw new Error('mock renderer did not initialize')
@@ -117,7 +136,7 @@ describe('background engine performance governor', () => {
     engine.dispose()
     expect(browserWindow.clearTimeout).toHaveBeenCalledOnce()
     expect(timers.size + frames.size).toBe(0)
-    expect(gl.deleteTexture).toHaveBeenCalledTimes(2)
+    expect(gl.deleteTexture).toHaveBeenCalledTimes(4)
     expect(gl.deleteBuffer).toHaveBeenCalledOnce()
     expect(gl.deleteProgram).toHaveBeenCalledOnce()
     tick(1000)
@@ -141,5 +160,98 @@ describe('background engine performance governor', () => {
       })
     }
     engine.dispose()
+  })
+
+  it('continues rapid image changes from the currently displayed linear-light artwork blend', () => {
+    const black = artwork(0)
+    const white = artwork(255)
+    const { engine, gl, tick } = engineHarness('auto', artworkScene(black))
+    engine.updateScene(artworkScene(white))
+    for (let frame = 0; frame < 24; frame += 1) tick(1000 / 30)
+    const transitions = gl.uniform1f.mock.calls.filter((call) => call[0] === 'u_transition')
+    expect(transitions.at(-1)?.[1]).toBeCloseTo(0.5, 6)
+    engine.updateScene(artworkScene(artwork(210, 60, 20)))
+    const previousPixels = gl.texImage2D.mock.calls.at(-1)?.[8] as Uint8Array
+    expect(previousPixels).toHaveLength(16 * 16 * 4)
+    for (let pixel = 0; pixel < previousPixels.length; pixel += 4) {
+      expect([...previousPixels.slice(pixel, pixel + 4)]).toEqual([188, 188, 188, 255])
+    }
+    // 场景小纹理只在切图时上传；常规动画帧不重新上传或读回像素。
+    const uploads = gl.texImage2D.mock.calls.length
+    for (let frame = 0; frame < 10; frame += 1) tick(1000 / 30)
+    expect(gl.texImage2D).toHaveBeenCalledTimes(uploads)
+    engine.dispose()
+    const created = gl.createTexture.mock.results.map(({ value }) => value as object)
+    const released = gl.deleteTexture.mock.calls.map(([value]) => value as object)
+    expect(created).toHaveLength(12)
+    expect(released).toHaveLength(created.length)
+    expect(new Set(released)).toEqual(new Set(created))
+  })
+
+  it('converts the previous artwork into the destination gamut before starting a cross-gamut transition', () => {
+    const red = artwork(255, 0, 0)
+    const { engine, gl, tick } = engineHarness('auto', artworkScene(red))
+    engine.updateScene(artworkScene(artwork(30, 80, 180, 'p3')))
+    const previousPixels = gl.texImage2D.mock.calls.at(-1)?.[8] as Uint8Array
+    expect([...previousPixels.slice(0, 4)]).toEqual([234, 51, 35, 255])
+    expect(previousPixels).toEqual(convertArtworkField(red, 'p3').pixels)
+    expect([...red.pixels.slice(0, 4)]).toEqual([255, 0, 0, 255])
+    tick(1000 / 30)
+    expect(gl.uniform2f).toHaveBeenCalledWith('u_artwork_mix', 1, 1)
+    engine.dispose()
+  })
+
+  it('preserves partial artwork coverage when interrupting a transition from a scene without an image', () => {
+    const { engine, gl, tick } = engineHarness()
+    engine.updateScene(artworkScene(artwork(255)))
+    for (let frame = 0; frame < 24; frame += 1) tick(1000 / 30)
+    expect(gl.uniform1f.mock.calls.filter(([name]) => name === 'u_transition').at(-1)?.[1]).toBeCloseTo(0.5, 6)
+    engine.updateScene(artworkScene(artwork(30, 80, 180)))
+    const previousPixels = gl.texImage2D.mock.calls.at(-1)?.[8] as Uint8Array
+    // 无图部分仍由动态色场提供；旧小纹理保持白色，单独保存其 50% 覆盖率。
+    for (let pixel = 0; pixel < previousPixels.length; pixel += 4) {
+      expect([...previousPixels.slice(pixel, pixel + 4)]).toEqual([255, 255, 255, 255])
+    }
+    const coverage: number[] = []
+    for (let frame = 0; frame < 49; frame += 1) {
+      tick(1000 / 30)
+      const mix = gl.uniform2f.mock.calls.filter(([name]) => name === 'u_artwork_mix').at(-1)!
+      const transition = gl.uniform1f.mock.calls.filter(([name]) => name === 'u_transition').at(-1)![1] as number
+      expect(mix[1]).toBeCloseTo(0.5, 6)
+      expect(mix[2]).toBe(1)
+      coverage.push((mix[1] as number) * (1 - transition) + (mix[2] as number) * transition)
+    }
+    expect(coverage[0]).toBeGreaterThan(0.5)
+    expect(coverage[0]).toBeLessThan(0.51)
+    expect(coverage[23]).toBeCloseTo(0.75, 6)
+    expect(coverage.at(-1)).toBe(1)
+    expect(coverage.every((value, index) => index === 0 || value >= coverage[index - 1])).toBe(true)
+    engine.dispose()
+    const created = gl.createTexture.mock.results.map(({ value }) => value as object)
+    const released = gl.deleteTexture.mock.calls.map(([value]) => value as object)
+    expect(created).toHaveLength(12)
+    expect(released).toHaveLength(created.length)
+    expect(new Set(released)).toEqual(new Set(created))
+  })
+
+  it('releases the decoded image texture when switching to a scene without an image', () => {
+    const readWidth = vi.fn(() => 2048)
+    const source = Object.defineProperties({}, {
+      naturalWidth: { get: readWidth }, naturalHeight: { value: 1024 },
+    }) as HTMLImageElement
+    const { engine, gl, tick } = engineHarness('auto', { ...artworkScene(artwork(90)), image: source }, 'image')
+    const imageTexture = gl.createTexture.mock.results.at(-1)?.value as object
+    expect(readWidth).toHaveBeenCalled()
+    readWidth.mockClear()
+    engine.updateScene({ palette: DEFAULT_APPLE_AMBIENT_PALETTE, flow: NEUTRAL_BACKGROUND_FLOW, flowSize: 1 })
+    expect(gl.deleteTexture).toHaveBeenCalledWith(imageTexture)
+    for (let frame = 0; frame < 5; frame += 1) tick(1000 / 30)
+    expect(readWidth).not.toHaveBeenCalled()
+    expect(gl.uniform2f.mock.calls.filter(([name]) => name === 'u_image_resolution').at(-1)).toEqual(['u_image_resolution', 1, 1])
+    engine.dispose()
+    const created = gl.createTexture.mock.results.map(({ value }) => value as object)
+    const released = gl.deleteTexture.mock.calls.map(([value]) => value as object)
+    expect(released).toHaveLength(created.length)
+    expect(new Set(released)).toEqual(new Set(created))
   })
 })

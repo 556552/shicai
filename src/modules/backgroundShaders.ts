@@ -143,6 +143,9 @@ precision mediump float;
 #endif
 uniform sampler2D u_flow;
 uniform sampler2D u_previous_flow;
+uniform sampler2D u_artwork;
+uniform sampler2D u_previous_artwork;
+uniform vec2 u_artwork_mix;
 uniform vec2 u_resolution;
 uniform float u_time;
 uniform float u_transition;
@@ -161,6 +164,16 @@ uniform vec3 u_shadow;
 uniform vec3 u_average;
 varying vec2 v_uv;
 
+vec3 artworkLinear(vec3 color) {
+  return mix(pow((color + 0.055) / 1.055, vec3(2.4)), color / 12.92, step(color, vec3(0.04045)));
+}
+vec2 artworkCoordinate(vec2 uv) {
+  vec2 cell = clamp(uv, 0.0, 1.0) * 16.0 - 0.5;
+  return (floor(cell) + smoothstep(0.0, 1.0, fract(cell)) + 0.5) / 16.0;
+}
+vec3 artworkSample(sampler2D image, vec2 firstUv, vec2 secondUv) {
+  return mix(artworkLinear(texture2D(image, firstUv).rgb), artworkLinear(texture2D(image, secondUv).rgb), 0.24);
+}
 vec3 displayColor(vec3 color) {
   return mix(1.055 * pow(max(color, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, color * 12.92, step(color, vec3(0.0031308)));
 }
@@ -191,8 +204,28 @@ void main() {
   vec3 color = (u_left_field * a + u_right_field * b
     + u_center_field * c + u_highlight * d
     + u_shadow * e + u_average * 0.12) / (a + b + c + d + e + 0.12);
+  // 低频原图场保留每张图片的局部明暗和色块，避免六个平均色将画面压成均匀渐变。
+  if (max(u_artwork_mix.x, u_artwork_mix.y) > 0.0) {
+    vec2 artworkUv = vec2(uv.x, 1.0 - uv.y);
+    vec2 drift = vec2(sin(t * 0.71), cos(t * 0.63)) * 0.11;
+    vec2 bend = vec2(sin(artworkUv.y * 4.2 + t), cos(artworkUv.x * 3.7 - t * 0.83)) * 0.13;
+    vec2 firstUv = artworkCoordinate((artworkUv - 0.5) * 0.8 + 0.5 + (drift + bend) * u_strength);
+    vec2 secondUv = artworkCoordinate(vec2(1.0 - artworkUv.y, artworkUv.x) * 0.8 + 0.1 - drift * u_strength);
+    vec3 nextColor = color;
+    vec3 previousColor = color;
+    if (u_artwork_mix.y > 0.0) {
+      nextColor = mix(color, artworkSample(u_artwork, firstUv, secondUv), u_artwork_mix.y);
+    }
+    if (u_transition < 1.0 && u_artwork_mix.x > 0.0) {
+      previousColor = mix(color, artworkSample(u_previous_artwork, firstUv, secondUv), u_artwork_mix.x);
+    }
+    color = mix(color, mix(previousColor, nextColor, u_transition), 0.68);
+  }
+  // 将封面高光压回来源中间调，避免白色封边、脸部或文字变成背景中央的刺眼灯斑。
+  vec3 middleTone = mix(u_average, u_center_field, 0.75);
+  color = mix(middleTone, color, 0.42);
   float gray = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  color = mix(vec3(gray), color, clamp(u_saturation * 0.78, 0.0, 1.0));
+  color = mix(vec3(gray), color, clamp(u_saturation * 1.5, 0.0, 1.65));
   color = max(vec3(0.0), (color - 0.08) * min(u_contrast, 1.08) + 0.08);
   color *= u_exposure * 0.76;
   color = mix(color, color / (color + vec3(1.0)), clamp(u_tone_map, 0.0, 1.0));

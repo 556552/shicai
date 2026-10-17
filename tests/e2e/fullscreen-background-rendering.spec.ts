@@ -861,6 +861,50 @@ test('background engine keeps a grayscale image neutral through palette analysis
   expect(tone.meanChroma).toBeLessThan(6)
 })
 
+test('artwork field preserves vertical source colors instead of collapsing them into a shared palette', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.use.isMobile, 'touch devices retain the static fallback')
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (type: string, options?: object) {
+      return getContext.call(this, type, type === 'webgl' ? { ...options, preserveDrawingBuffer: true } : options)
+    } as typeof getContext
+    const locations = new WeakSet<WebGLUniformLocation>()
+    const getUniform = WebGLRenderingContext.prototype.getUniformLocation
+    WebGLRenderingContext.prototype.getUniformLocation = function (program, name) {
+      const location = getUniform.call(this, program, name)
+      if (location && name === 'u_time') locations.add(location)
+      return location
+    }
+    const uniform = WebGLRenderingContext.prototype.uniform1f
+    WebGLRenderingContext.prototype.uniform1f = function (location, value) {
+      return uniform.call(this, location, location && locations.has(location) ? 0 : value)
+    }
+  })
+  const band = (top: string, bottom: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><path fill="${top}" d="M0 0h128v64H0z"/><path fill="${bottom}" d="M0 64h128v64H0z"/></svg>`)}`
+  const first = { ...backgroundAsset, url: band('#d15a32', '#315bb0'), thumbnailUrl: '', contentHash: 'vertical-warm-cool' }
+  const second = { ...alternateBackgroundAsset, palette: first.palette, url: band('#315bb0', '#d15a32'), thumbnailUrl: '', contentHash: 'vertical-cool-warm' }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openFullscreenResult(page, { backgroundAssets: [first, second], pickAssets: [first, second] })
+  const background = page.locator('.fullscreen-dynamic-background')
+  const spatialDifference = () => background.locator('canvas').evaluate((node) => {
+    const canvas = node as HTMLCanvasElement
+    const gl = canvas.getContext('webgl')!
+    const pixel = new Uint8Array(4)
+    const sample = (y: number) => {
+      gl.readPixels(Math.floor(canvas.width / 2), Math.floor(canvas.height * y), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
+      return pixel[0] - pixel[2]
+    }
+    return sample(0.85) - sample(0.15)
+  })
+  await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
+  await expect.poll(spatialDifference).toBeGreaterThan(15)
+  const fullscreen = page.locator('.result-fullscreen')
+  await fullscreen.getByTitle('更多结果操作').click()
+  await fullscreen.getByRole('button', { name: /从随机池更换背景/ }).click()
+  await expectFullscreenBackgroundSource(page, second)
+  await expect.poll(spatialDifference, { timeout: 8000 }).toBeLessThan(-15)
+})
+
 test('fullscreen background without an image respects reduced motion', async ({ page }) => {
   await installBackgroundRenderProbe(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })

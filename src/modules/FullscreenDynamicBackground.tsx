@@ -18,6 +18,7 @@ import {
   type BackgroundEngineState,
 } from './backgroundEngine'
 import { flowPixelsFromImage } from './backgroundFlow'
+import { createArtworkField } from './backgroundArtworkField'
 import { loadDynamicImage } from './backgroundImage'
 import {
   analyzeAppleAmbientPalette,
@@ -98,8 +99,10 @@ export function FullscreenDynamicBackground({
       const palette = getCachedAppleAmbientPalette(key) ?? analyzeAppleAmbientPalette(image, renderProfile.colorSpace)
       cacheAppleAmbientPalette(key, palette)
       const flow = flowPixelsFromImage(image, 64, palette.colorSpace ?? 'srgb')
+      const artwork = resolvedRenderStyle === 'appleAmbient' ? createArtworkField(image, palette.colorSpace ?? 'srgb') : null
       const next = {
         palette,
+        ...(artwork ? { artwork } : {}),
         flow: flow.hasFlow ? flow.pixels : NEUTRAL_BACKGROUND_FLOW,
         flowSize: flow.hasFlow ? 64 : 1,
         ...(resolvedRenderStyle === 'image' ? { image } : {}),

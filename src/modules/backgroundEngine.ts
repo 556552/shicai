@@ -2,12 +2,15 @@ import type { BackgroundRenderProfile, BackgroundRenderQuality, BackgroundRender
 import type { AppleAmbientPalette, RgbUnit } from './backgroundScene'
 import { convertAppleAmbientPalette } from './backgroundScene'
 import { APPLE_AMBIENT_FRAGMENT_SHADER, IMAGE_FRAGMENT_SHADER, VERTEX_SHADER } from './backgroundShaders'
+import type { ArtworkField } from './backgroundArtworkField'
+import { convertArtworkField } from './backgroundArtworkField'
 
 export type BackgroundEngineState = 'running' | 'paused' | 'lost' | 'static' | 'fallback'
 export type BackgroundEngineScene = {
   palette: AppleAmbientPalette
   flow: Uint8Array
   flowSize: number
+  artwork?: ArtworkField
   image?: HTMLImageElement
 }
 type EngineOptions = {
@@ -23,7 +26,8 @@ const PALETTE_COLORS = ['leftField', 'rightField', 'centerField', 'highlight', '
 const PALETTE_UNIFORMS = ['left_field', 'right_field', 'center_field', 'highlight', 'shadow', 'average'] as const
 const UNIFORMS = ['image', 'flow', 'previous_flow', 'resolution', 'image_resolution', 'time', 'transition', 'has_flow',
   'strength', 'scrim', 'exposure', 'saturation', 'contrast', 'gamma', 'tone_map', 'primary', 'secondary', 'accent',
-  'left_field', 'right_field', 'center_field', 'highlight', 'shadow', 'average'] as const
+  'left_field', 'right_field', 'center_field', 'highlight', 'shadow', 'average',
+  'artwork', 'previous_artwork', 'artwork_mix'] as const
 
 export const NEUTRAL_BACKGROUND_FLOW = new Uint8Array([128, 128, 0, 128])
 
@@ -49,6 +53,9 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   let buffer: WebGLBuffer | null = null
   let flow: WebGLTexture | null = null
   let oldFlow: WebGLTexture | null = null
+  let artwork: WebGLTexture | null = null
+  let oldArtwork: WebGLTexture | null = null
+  let previousScene = { flow: scene.flow, flowSize: scene.flowSize, artwork: scene.artwork, artworkWeight: scene.artwork ? 1 : 0 }
   let image: WebGLTexture | null = null
   let position = -1
   let uniforms: Record<string, WebGLUniformLocation | null> = {}
@@ -137,9 +144,11 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     if (flow) gl.deleteTexture(flow)
     if (oldFlow) gl.deleteTexture(oldFlow)
     if (image) gl.deleteTexture(image)
+    if (artwork) gl.deleteTexture(artwork)
+    if (oldArtwork) gl.deleteTexture(oldArtwork)
     if (buffer) gl.deleteBuffer(buffer)
     if (program) gl.deleteProgram(program)
-    flow = oldFlow = image = null
+    flow = oldFlow = image = artwork = oldArtwork = null
     buffer = null
     program = null
   }
@@ -154,7 +163,9 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
       flow = texture(scene.flow, scene.flowSize)
-      oldFlow = texture(scene.flow, scene.flowSize)
+      oldFlow = texture(previousScene.flow, previousScene.flowSize)
+      artwork = texture(scene.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, scene.artwork?.size ?? 1)
+      oldArtwork = texture(previousScene.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, previousScene.artwork?.size ?? 1)
       uploadImage()
       return true
     } catch {
@@ -200,6 +211,8 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     bind(0, image, 'image')
     bind(1, flow, 'flow')
     bind(2, oldFlow, 'previous_flow')
+    bind(3, artwork, 'artwork')
+    bind(4, oldArtwork, 'previous_artwork')
     const progress = Math.min(1, Math.max(0, (time - transitionStart) / 1.6))
     const blend = progress * progress * (3 - 2 * progress)
     blended = blendPalette(previous, scene.palette, blend)
@@ -208,6 +221,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     gl.uniform2f(uniforms.image_resolution, scene.image?.naturalWidth || 1, scene.image?.naturalHeight || 1)
     gl.uniform1f(uniforms.time, phase)
     gl.uniform1f(uniforms.transition, blend)
+    gl.uniform2f(uniforms.artwork_mix, previousScene.artworkWeight, scene.artwork ? 1 : 0)
     gl.uniform1f(uniforms.has_flow, scene.flowSize > 1 ? 1 : 0)
     gl.uniform1f(uniforms.strength, profile.dynamicStrength)
     gl.uniform1f(uniforms.scrim, profile.scrimOpacity)
@@ -306,15 +320,32 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     },
     updateScene(next: BackgroundEngineScene) {
       if (disposed) return
+      const progress = Math.min(1, Math.max(0, (time - transitionStart) / 1.6))
+      const blend = progress * progress * (3 - 2 * progress)
+      const flowSize = Math.max(previousScene.flowSize, scene.flowSize)
+      const artworkBlend = blendArtwork(previousScene.artwork, scene.artwork, previousScene.artworkWeight, blend, next.palette.colorSpace ?? 'srgb')
+      const nextPrevious = {
+        flow: blendPixels(previousScene.flow, previousScene.flowSize, scene.flow, scene.flowSize, flowSize, blend),
+        flowSize,
+        artwork: artworkBlend.artwork,
+        artworkWeight: artworkBlend.weight,
+      }
       previous = convertAppleAmbientPalette(blended, next.palette.colorSpace ?? 'srgb')
+      previousScene = nextPrevious
       scene = next
       transitionStart = frozen ? time - 2 : time
       if (lost || !program) return
       try {
         const nextFlow = texture(next.flow, next.flowSize)
         if (oldFlow) gl.deleteTexture(oldFlow)
-        oldFlow = flow
+        if (flow) gl.deleteTexture(flow)
         flow = nextFlow
+        oldFlow = texture(previousScene.flow, previousScene.flowSize)
+        const nextArtwork = texture(next.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, next.artwork?.size ?? 1)
+        if (oldArtwork) gl.deleteTexture(oldArtwork)
+        if (artwork) gl.deleteTexture(artwork)
+        artwork = nextArtwork
+        oldArtwork = texture(previousScene.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, previousScene.artwork?.size ?? 1)
         configureColorSpace()
         uploadImage()
         invalidate()
@@ -336,13 +367,48 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   }
 }
 
+// 只在用户换图时冻结当前小纹理；连续快速切换也从屏幕正在显示的混合场继续。
+function blendPixels(left: Uint8Array, leftSize: number, right: Uint8Array, rightSize: number, size: number, amount: number, linear = false) {
+  const result = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const a = (Math.floor(y * leftSize / size) * leftSize + Math.floor(x * leftSize / size)) * 4
+      const b = (Math.floor(y * rightSize / size) * rightSize + Math.floor(x * rightSize / size)) * 4
+      const offset = (y * size + x) * 4
+      for (let channel = 0; channel < 4; channel += 1) {
+        const first = left[a + channel] / 255
+        const second = right[b + channel] / 255
+        const value = linear && channel < 3
+          ? displayChannel(linearChannel(first) * (1 - amount) + linearChannel(second) * amount)
+          : first * (1 - amount) + second * amount
+        result[offset + channel] = Math.round(value * 255)
+      }
+    }
+  }
+  return result
+}
+
+function blendArtwork(left: ArtworkField | undefined, right: ArtworkField | undefined, leftWeight: number, amount: number, colorSpace: 'srgb' | 'p3'): { artwork?: ArtworkField; weight: number } {
+  const a = left ? leftWeight * (1 - amount) : 0
+  const b = right ? amount : 0
+  const weight = a + b
+  if (!weight) return { weight: 0 }
+  if (!a || !b) return { artwork: convertArtworkField((a ? left : right)!, colorSpace), weight }
+  const first = convertArtworkField(left!, colorSpace)
+  const second = convertArtworkField(right!, colorSpace)
+  return {
+    artwork: { pixels: blendPixels(first.pixels, first.size, second.pixels, second.size, 16, b / weight, true), size: 16, colorSpace },
+    weight,
+  }
+}
+
 function blendPalette(left: AppleAmbientPalette, right: AppleAmbientPalette, amount: number): AppleAmbientPalette {
   if (amount >= 1) return right
   const palette = { ...right }
   for (const key of PALETTE_COLORS) {
     palette[key] = left[key].map((channel, index) => {
       const value = linearChannel(channel) * (1 - amount) + linearChannel(right[key][index]) * amount
-      return value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055
+      return displayChannel(value)
     }) as RgbUnit
   }
   return palette
@@ -350,6 +416,10 @@ function blendPalette(left: AppleAmbientPalette, right: AppleAmbientPalette, amo
 
 function linearChannel(value: number) {
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+}
+
+function displayChannel(value: number) {
+  return value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055
 }
 
 function createProgram(gl: WebGLRenderingContext, fragmentSource: string) {
