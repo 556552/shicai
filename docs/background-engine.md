@@ -9,7 +9,8 @@
 - `FullscreenDynamicBackground.tsx`：React 适配、按需图片读取和场景缓存。
 - `backgroundEngine.ts`：单 WebGL 上下文、调度、过渡、生命周期和性能降级；可供其他展示场景复用。
 - `backgroundScene.ts`：64×64 有界图像分析、alpha 加权、空间配色和 sRGB／Display P3 转换。灰度图不注入固定暖色或蓝色。
-- `backgroundFlow.ts`／`backgroundShaders.ts`：小流场纹理和单次全屏绘制。大块色场使用连续形变，渐变在线性光空间混合。
+- `backgroundArtworkField.ts`／`backgroundPerceptualColor.ts`：统一 OKLab 空间中的有界小色场与颜色工具。
+- `backgroundFlow.ts`／`backgroundShaders.ts`：单次全屏绘制；氛围路径在感知空间混色并连续剪切形变，图片路径沿用局部流场。
 - `backgroundImage.ts`：请求去重、取消及认证图片读取。
 - `backgroundPreferences.ts`：仅存认证／数据集范围内的图片 ID 和内容指纹，恢复时通过 `get_background_asset` 重新读取已授权元数据；不把图片 URL 当作持久化凭据。
 - `backgroundLibraryActions.ts`：图片校验、优化、上传、更新和删除在用户操作时动态加载。
@@ -84,3 +85,11 @@ TypeScript 轻量预编译、配色／调度／选图及写入动作单测、服
 独立验证的配色分布偏差 D 由 5.331 降至 4.485（约 15.9%）；全部 50 首由 5.981 降至 4.294（约 28.2%），38 首改善、12 首仍有偏差增大。64 项相关单测、20 项桌面浏览器回归、轻量预编译及相关门禁通过；新色调测试已在隔离旧版两浏览器确认失败。原生参考没有覆盖完整运动周期，本次不认证逐帧像素等同，未部署。
 
 采样条件、完整 50 首记录、指标定义及验证范围见 [配色校准报告](background-color-calibration-2026-10-18.md)。
+
+## 2026-10-18 感知色场算法 v2
+
+本轮以统一 OKLab 小色场替换氛围动态路径的线性 RGB 混色，加入连续剪切坐标形变、实际输出色域映射和切图快照插值；图片风格继续原实现。上文的 RGB 小色场与跨色域转纹理描述是历史版本，当前氛围路径以本节链接的 v2 为准。
+
+开发 50 首配色分布偏差 D 从 4.294 降至 3.465；冻结源码后新增独立 12 首从 5.113 降至 3.837，9 首改善、3 首仍增大。另有三段共 123 张原生连续参考用于运动参数开发。M4 同条件短窗口 A/B 约 29.96→29.97 fps，内部画布仍为 960×540；未测量 GPU 能耗或认证逐帧像素等同。
+
+68 项单测、20 项 Chromium／WebKit 定向回归及轻量预编译通过，未运行完整构建、未部署。完整算法、数据边界、逐首结果及性能证据见 [动态背景算法引擎 v2 设计与验证](background-engine-v2-design-2026-10-18.md)。

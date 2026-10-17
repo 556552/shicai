@@ -98,13 +98,14 @@ export function FullscreenDynamicBackground({
       if (controller.signal.aborted) return
       const palette = getCachedAppleAmbientPalette(key) ?? analyzeAppleAmbientPalette(image, renderProfile.colorSpace)
       cacheAppleAmbientPalette(key, palette)
-      const flow = flowPixelsFromImage(image, 64, palette.colorSpace ?? 'srgb')
+      // 感知场直接驱动剪切形变；只有图片风格仍需要原图的局部流向纹理。
+      const flow = resolvedRenderStyle === 'image' ? flowPixelsFromImage(image, 64, palette.colorSpace ?? 'srgb') : null
       const artwork = resolvedRenderStyle === 'appleAmbient' ? createArtworkField(image, palette.colorSpace ?? 'srgb') : null
       const next = {
         palette,
         ...(artwork ? { artwork } : {}),
-        flow: flow.hasFlow ? flow.pixels : NEUTRAL_BACKGROUND_FLOW,
-        flowSize: flow.hasFlow ? 64 : 1,
+        flow: flow?.hasFlow ? flow.pixels : NEUTRAL_BACKGROUND_FLOW,
+        flowSize: flow?.hasFlow ? 64 : 1,
         ...(resolvedRenderStyle === 'image' ? { image } : {}),
       }
       if (resolvedRenderStyle !== 'image') {

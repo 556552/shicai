@@ -1,4 +1,5 @@
-import { convertAppleAmbientPalette, DEFAULT_APPLE_AMBIENT_PALETTE } from './backgroundScene'
+import type { AppleAmbientPalette, RgbUnit } from './backgroundScene'
+import { packLab, rgbToLab } from './backgroundPerceptualColor'
 
 export const ARTWORK_FIELD_SIZE = 16
 const SAMPLE_SIZE = 64
@@ -7,22 +8,14 @@ const BLUR_RADIUS = 6
 export type ArtworkField = {
   pixels: Uint8Array
   size: typeof ARTWORK_FIELD_SIZE
+  // 纹理与 palette 使用统一 OKLab；colorSpace 只记录来源，不改变纹理的解释。
   colorSpace: 'srgb' | 'p3'
+  palette?: Pick<AppleAmbientPalette, 'average' | 'leftField' | 'rightField' | 'centerField' | 'highlight' | 'shadow'>
 }
 
-/** 仅在跨色域切图时转换 256 个样点，旧场与新场在同一色域下参与过渡。 */
+/** 感知场与输出色域无关，跨色域切图无需重复转换或提前裁切来源颜色。 */
 export function convertArtworkField(field: ArtworkField, targetSpace: 'srgb' | 'p3'): ArtworkField {
-  if (field.colorSpace === targetSpace) return field
-  const pixels = new Uint8Array(field.pixels.length)
-  const sample = { ...DEFAULT_APPLE_AMBIENT_PALETTE, colorSpace: field.colorSpace }
-  for (let offset = 0; offset < pixels.length; offset += 4) {
-    sample.average = [field.pixels[offset] / 255, field.pixels[offset + 1] / 255, field.pixels[offset + 2] / 255]
-    // 与 palette 共用来源色域、传递函数及目标裁切，避免维护两套颜色矩阵。
-    const converted = convertAppleAmbientPalette(sample, targetSpace).average
-    for (let channel = 0; channel < 3; channel += 1) pixels[offset + channel] = Math.round(clamp(converted[channel]) * 255)
-    pixels[offset + 3] = field.pixels[offset + 3]
-  }
-  return { ...field, pixels, colorSpace: targetSpace }
+  return field.colorSpace === targetSpace ? field : { ...field, colorSpace: targetSpace }
 }
 
 /** 每张图只生成一次小色纹理；不保留原图或 Canvas，也不在动画循环里做模糊。 */
@@ -50,7 +43,7 @@ export function createArtworkField(image: HTMLImageElement, colorSpace: 'srgb' |
   }
 }
 
-/** 在线性光下预乘 alpha 后低通，避免白字硬边、透明像素脏 RGB 和暗边。 */
+/** 感知颜色预乘 alpha 后低通：保留大色块，消除文字细节和透明像素的脏 RGB。 */
 export function artworkFieldFromPixels(
   data: ArrayLike<number>, width: number, height: number, colorSpace: 'srgb' | 'p3' = 'srgb',
 ): ArtworkField | null {
@@ -59,6 +52,7 @@ export function artworkFieldFromPixels(
     || !Number.isSafeInteger(count) || data.length < count * 4) return null
   const samples = new Float32Array(SAMPLE_SIZE * SAMPLE_SIZE * 4)
   const average = [0, 0, 0, 0]
+  const fields = Array.from({ length: 6 }, () => [0, 0, 0, 0])
   for (let y = 0; y < SAMPLE_SIZE; y += 1) {
     const sourceY = Math.min(height - 1, Math.floor((y + 0.5) * height / SAMPLE_SIZE))
     for (let x = 0; x < SAMPLE_SIZE; x += 1) {
@@ -70,11 +64,19 @@ export function artworkFieldFromPixels(
       if (!channels.every(Number.isFinite)) continue
       const offset = (y * SAMPLE_SIZE + x) * 4
       const weight = Math.min(1, alpha)
+      const lab = rgbToLab(channels.map((channel) => clamp(channel / 255)) as RgbUnit, colorSpace)
+      const nx = (x + 0.5) / SAMPLE_SIZE
+      const ny = (y + 0.5) / SAMPLE_SIZE
+      const weights = [1, (1 - nx) ** 2, nx ** 2,
+        0.12 + (1 - Math.abs(nx - 0.5) * 2) * (1 - Math.abs(ny - 0.5) * 2), lab[0] ** 3, (1 - lab[0]) ** 3]
       for (let channel = 0; channel < 3; channel += 1) {
-        const encoded = clamp(channels[channel] / 255)
-        const linear = encoded <= 0.04045 ? encoded / 12.92 : ((encoded + 0.055) / 1.055) ** 2.4
-        samples[offset + channel] = linear * weight
-        average[channel] += linear * weight
+        samples[offset + channel] = lab[channel] * weight
+        average[channel] += lab[channel] * weight
+      }
+      for (let field = 0; field < fields.length; field += 1) {
+        const contribution = weight * weights[field]
+        for (let channel = 0; channel < 3; channel += 1) fields[field][channel] += lab[channel] * contribution
+        fields[field][3] += contribution
       }
       samples[offset + 3] = weight
       average[3] += weight
@@ -99,16 +101,19 @@ export function artworkFieldFromPixels(
         }
       }
       const target = (y * ARTWORK_FIELD_SIZE + x) * 4
-      for (let channel = 0; channel < 3; channel += 1) {
-        const linear = clamp(color[3] > 1e-6 ? color[channel] / color[3] : average[channel] / average[3])
-        // RGBA8 存来源色域的编码值，保留近黑精度；shader 采样后再解码为线性光。
-        const encoded = linear <= 0.0031308 ? linear * 12.92 : 1.055 * linear ** (1 / 2.4) - 0.055
-        pixels[target + channel] = Math.round(clamp(encoded) * 255)
-      }
+      const lab = [0, 1, 2].map((channel) => color[3] > 1e-6
+        ? color[channel] / color[3] : average[channel] / average[3]) as RgbUnit
+      // RGBA8 的中性 a/b 固定编码为 128，双线性采样后仍是精确灰阶。
+      const encoded = packLab(lab)
+      for (let channel = 0; channel < 3; channel += 1) pixels[target + channel] = Math.round(encoded[channel] * 255)
       pixels[target + 3] = 255
     }
   }
-  return { pixels, size: ARTWORK_FIELD_SIZE, colorSpace }
+  const colors = fields.map((field) => [0, 1, 2].map((channel) =>
+    field[3] > 1e-8 ? field[channel] / field[3] : average[channel] / average[3]) as RgbUnit)
+  const [mean, leftField, rightField, centerField, highlight, shadow] = colors
+  return { pixels, size: ARTWORK_FIELD_SIZE, colorSpace,
+    palette: { average: mean, leftField, rightField, centerField, highlight, shadow } }
 }
 
 function blurAxis(source: Float32Array, target: Float32Array, horizontal: boolean) {

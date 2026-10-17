@@ -863,7 +863,7 @@ test('background engine keeps a grayscale image neutral through palette analysis
 
 test('background engine preserves solid artwork tone and chroma through real image analysis', async ({ page }, testInfo) => {
   test.skip(testInfo.project.use.isMobile, 'touch devices retain the static fallback')
-  type ToneSample = { transition: number; coverage: number; started: boolean; rgb: number[]; brightness: number; chroma: number }
+  type ToneSample = { transition: number; coverage: number; started: boolean; rgb: number[]; brightness: number; chroma: number; lab: number[] }
   type ToneWindow = Window & { backgroundToneProbe: { read: () => ToneSample; reset: () => void } }
   await page.addInitScript(() => {
     const states = new WeakMap<HTMLCanvasElement, { transition: number; coverage: number; started: boolean }>()
@@ -912,7 +912,17 @@ test('background engine preserves solid artwork tone and chroma through real ima
           gl.readPixels(Math.floor(canvas.width * (0.3 + column * 0.1)), Math.floor(canvas.height * (0.3 + row * 0.1)), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel)
           for (let channel = 0; channel < 3; channel++) rgb[channel] += pixel[channel] / 25
         }
-        return { ...state(canvas), rgb, brightness: rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722, chroma: Math.max(...rgb) - Math.min(...rgb) }
+        let linear = rgb.map((channel) => { const value = channel / 255; return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4 })
+        if ((gl as WebGLRenderingContext & { drawingBufferColorSpace?: string }).drawingBufferColorSpace === 'display-p3') {
+          const [r, g, b] = linear
+          linear = [1.2249401763 * r - 0.2249401763 * g, -0.0420569547 * r + 1.0420569547 * g, -0.0196375546 * r - 0.0786360456 * g + 1.0982736001 * b]
+        }
+        const [r, g, b] = linear
+        const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+        const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+        const n = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+        const lab = [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * n, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * n, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * n]
+        return { ...state(canvas), rgb, lab, brightness: rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722, chroma: Math.max(...rgb) - Math.min(...rgb) }
       },
     }
   })
@@ -950,8 +960,16 @@ test('background engine preserves solid artwork tone and chroma through real ima
   // 暗图保留深色基调、亮图压低高光；宽范围合同同时覆盖 Chromium 和 WebKit。
   expect.soft(samples[0].brightness, '暗色素材不应被抬成浅灰').toBeLessThan(54)
   expect.soft(samples[1].brightness, '亮色素材应压低背景高光').toBeLessThan(180)
-  expect(samples[2].chroma).toBeGreaterThan(70)
-  expect(samples[3].chroma).toBeGreaterThan(100)
+  // 在统一感知空间检查颜色浓度，避免 P3 原始通道差值与 sRGB 不可比。
+  for (const sample of samples.slice(2)) {
+    expect(Math.hypot(sample.lab[1], sample.lab[2])).toBeGreaterThan(0.065)
+    expect(Math.hypot(sample.lab[1], sample.lab[2])).toBeLessThan(0.16)
+  }
+  const hue = (sample: ToneSample) => Math.atan2(sample.lab[2], sample.lab[1]) * 180 / Math.PI
+  expect(hue(samples[2])).toBeGreaterThan(5)
+  expect(hue(samples[2])).toBeLessThan(30)
+  expect(hue(samples[3])).toBeGreaterThan(-110)
+  expect(hue(samples[3])).toBeLessThan(-80)
   for (const sample of samples) {
     expect(sample.brightness).toBeGreaterThan(0)
     expect(sample.brightness).toBeLessThan(255)

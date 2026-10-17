@@ -134,7 +134,7 @@ void main() {
 }
 `
 
-// 单次绘制的连续色场：低频形变保留大块柔和颜色，避免全屏多层模糊和多 octave 噪声。
+// 单次绘制的感知色场：来源分析在换图时完成，连续剪切形变只推动有界小纹理。
 export const APPLE_AMBIENT_FRAGMENT_SHADER = `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -156,6 +156,8 @@ uniform float u_saturation;
 uniform float u_contrast;
 uniform float u_gamma;
 uniform float u_tone_map;
+uniform float u_destination_p3;
+// 六个色板与小纹理使用统一 D65 OKLab，不随屏幕色域切换而改变含义。
 uniform vec3 u_left_field;
 uniform vec3 u_right_field;
 uniform vec3 u_center_field;
@@ -163,16 +165,35 @@ uniform vec3 u_highlight;
 uniform vec3 u_shadow;
 uniform vec3 u_average;
 varying vec2 v_uv;
-
-vec3 artworkLinear(vec3 color) {
-  return mix(pow((color + 0.055) / 1.055, vec3(2.4)), color / 12.92, step(color, vec3(0.04045)));
-}
 vec2 artworkCoordinate(vec2 uv) {
   vec2 cell = clamp(uv, 0.0, 1.0) * 16.0 - 0.5;
   return (floor(cell) + smoothstep(0.0, 1.0, fract(cell)) + 0.5) / 16.0;
 }
 vec3 artworkSample(sampler2D image, vec2 firstUv, vec2 secondUv) {
-  return mix(artworkLinear(texture2D(image, firstUv).rgb), artworkLinear(texture2D(image, secondUv).rgb), 0.24);
+  vec3 encodedField = mix(texture2D(image, firstUv).rgb, texture2D(image, secondUv).rgb, 0.24);
+  // 128/255 is the exact representable neutral, so grayscale never acquires a green/magenta cast.
+  return vec3(encodedField.r, (encodedField.gb - vec2(128.0 / 255.0)) * 0.8);
+}
+vec3 destinationLinear(vec3 lab) {
+  vec3 lms = vec3(lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z,
+    lab.x - 0.1055613458 * lab.y - 0.0638541728 * lab.z,
+    lab.x - 0.0894841775 * lab.y - 1.2914855480 * lab.z);
+  lms = lms * lms * lms;
+  vec3 rgb = vec3(dot(lms, vec3(4.0767416621, -3.3077115913, 0.2309699292)),
+    dot(lms, vec3(-1.2684380046, 2.6097574011, -0.3413193965)),
+    dot(lms, vec3(-0.0041960863, -0.7034186147, 1.7076147010)));
+  if (u_destination_p3 > 0.5) {
+    rgb = vec3(dot(rgb, vec3(0.8224619687, 0.1775380313, 0.0)),
+      dot(rgb, vec3(0.0331941989, 0.9668058011, 0.0)),
+      dot(rgb, vec3(0.0170826307, 0.0723974407, 0.9105199286)));
+  }
+  // Continuous compression toward the same neutral luminance prevents per-channel hard clipping.
+  float neutral = lab.x * lab.x * lab.x;
+  vec3 delta = rgb - vec3(neutral);
+  float low = min(min(rgb.r, rgb.g), rgb.b);
+  float high = max(max(rgb.r, rgb.g), rgb.b);
+  float scale = min(1.0, min(neutral / max(neutral - low, 0.000001), (1.0 - neutral) / max(high - neutral, 0.000001)));
+  return vec3(neutral) + delta * scale;
 }
 vec3 displayColor(vec3 color) {
   return mix(1.055 * pow(max(color, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, color * 12.92, step(color, vec3(0.0031308)));
@@ -181,60 +202,51 @@ float field(vec2 point, vec2 center, vec2 radius) {
   vec2 delta = (point - center) / radius;
   return exp(-dot(delta, delta) * 1.8);
 }
-void main() {
-  // 宽屏仍让色场覆盖两侧；只轻度修正纵横比，不裁掉两端的来源配色。
+vec3 fallbackField(vec2 uv, float clock) {
   float aspect = clamp(u_resolution.x / max(u_resolution.y, 1.0), 0.65, 2.0);
-  vec2 uv = v_uv;
   vec2 point = vec2((uv.x - 0.5) * mix(1.0, aspect, 0.25) + 0.5, uv.y);
-  float t = u_time * 0.12;
-  vec4 flow = mix(texture2D(u_previous_flow, uv), texture2D(u_flow, uv), u_transition);
-  vec2 direction = (flow.rg * 2.0 - 1.0) * (0.015 + flow.b * 0.025);
-  vec2 wave = vec2(sin(point.y * 3.4 + t), cos(point.x * 3.1 - t * 0.81));
-  point += (wave * 0.075 + direction) * u_strength;
-  vec2 left = vec2(0.14, 0.43) + vec2(sin(t * 0.73), cos(t * 0.67)) * 0.18 * u_strength;
-  vec2 right = vec2(0.87, 0.54) + vec2(cos(t * 0.63), sin(t * 0.79)) * 0.18 * u_strength;
-  vec2 center = vec2(0.51, 0.60) + vec2(sin(t * 0.51 + 2.0), cos(t * 0.59)) * 0.16 * u_strength;
-  vec2 light = vec2(0.39, 0.29) + vec2(cos(t * 0.89), sin(t * 0.71)) * 0.22 * u_strength;
-  vec2 dark = vec2(0.65, 0.77) + vec2(sin(t * 0.61), cos(t * 0.47)) * 0.19 * u_strength;
+  point += vec2(sin(point.y * 3.4 + clock), cos(point.x * 3.1 - clock * 0.81)) * 0.075 * u_strength;
+  vec2 left = vec2(0.14, 0.43) + vec2(sin(clock * 0.73), cos(clock * 0.67)) * 0.18 * u_strength;
+  vec2 right = vec2(0.87, 0.54) + vec2(cos(clock * 0.63), sin(clock * 0.79)) * 0.18 * u_strength;
+  vec2 center = vec2(0.51, 0.60) + vec2(sin(clock * 0.51 + 2.0), cos(clock * 0.59)) * 0.16 * u_strength;
   float a = field(point, left, vec2(0.65, 0.78));
   float b = field(point, right, vec2(0.67, 0.72));
   float c = field(point, center, vec2(0.64, 0.65));
-  float d = field(point, light, vec2(0.59, 0.58)) * 0.64;
-  float e = field(point, dark, vec2(0.72, 0.69)) * 0.55;
-  vec3 color = (u_left_field * a + u_right_field * b
-    + u_center_field * c + u_highlight * d
-    + u_shadow * e + u_average * 0.12) / (a + b + c + d + e + 0.12);
-  // 低频原图场保留每张图片的局部明暗和色块，避免六个平均色将画面压成均匀渐变。
-  if (max(u_artwork_mix.x, u_artwork_mix.y) > 0.0) {
-    vec2 artworkUv = vec2(uv.x, 1.0 - uv.y);
-    vec2 drift = vec2(sin(t * 0.71), cos(t * 0.63)) * 0.11;
-    vec2 bend = vec2(sin(artworkUv.y * 4.2 + t), cos(artworkUv.x * 3.7 - t * 0.83)) * 0.13;
-    vec2 firstUv = artworkCoordinate((artworkUv - 0.5) * 0.8 + 0.5 + (drift + bend) * u_strength);
-    vec2 secondUv = artworkCoordinate(vec2(1.0 - artworkUv.y, artworkUv.x) * 0.8 + 0.1 - drift * u_strength);
-    vec3 nextColor = color;
-    vec3 previousColor = color;
-    if (u_artwork_mix.y > 0.0) {
-      nextColor = mix(color, artworkSample(u_artwork, firstUv, secondUv), u_artwork_mix.y);
-    }
-    if (u_transition < 1.0 && u_artwork_mix.x > 0.0) {
-      previousColor = mix(color, artworkSample(u_previous_artwork, firstUv, secondUv), u_artwork_mix.x);
-    }
-    color = mix(color, mix(previousColor, nextColor, u_transition), 0.68);
+  return (u_left_field * a + u_right_field * b + u_center_field * c + u_average * 0.18) / (a + b + c + 0.18);
+}
+void main() {
+  vec2 uv = v_uv;
+  float clock = u_time * 0.14;
+  // Composed low-frequency shears bend coherent color areas; no accumulated simulation state or feedback texture.
+  vec2 p = (vec2(uv.x, 1.0 - uv.y) - 0.5) * 0.76;
+  p.x += (sin(p.y * 5.2 + clock) * 0.14 + cos(p.y * 2.9 - clock * 0.618) * 0.07) * u_strength;
+  p.y += (sin(p.x * 4.4 - clock * 0.819 + 1.4) * 0.14 + sin(p.x * 2.7 + clock * 0.414) * 0.06) * u_strength;
+  p.x += sin(p.y * 3.1 + clock * 0.733 + 2.8) * 0.07 * u_strength;
+  vec2 q = vec2(-p.y, p.x) * 0.88;
+  q += vec2(sin(clock * 0.527 + 1.7), cos(clock * 0.707 - 0.8)) * 0.10 * u_strength;
+  vec2 firstUv = artworkCoordinate(p + 0.5);
+  vec2 secondUv = artworkCoordinate(q + 0.5);
+  vec3 local;
+  // The image path avoids evaluating redundant Gaussian fields once the real artwork is available.
+  if (min(u_artwork_mix.x, u_artwork_mix.y) >= 1.0 || (u_transition >= 1.0 && u_artwork_mix.y >= 1.0)) {
+    vec3 next = artworkSample(u_artwork, firstUv, secondUv);
+    local = u_transition < 1.0 ? mix(artworkSample(u_previous_artwork, firstUv, secondUv), next, u_transition) : next;
+  } else {
+    vec3 fallback = fallbackField(uv, clock);
+    vec3 previous = u_artwork_mix.x > 0.0 ? mix(fallback, artworkSample(u_previous_artwork, firstUv, secondUv), u_artwork_mix.x) : fallback;
+    vec3 next = u_artwork_mix.y > 0.0 ? mix(fallback, artworkSample(u_artwork, firstUv, secondUv), u_artwork_mix.y) : fallback;
+    local = mix(previous, next, u_transition);
   }
-  // 将封面高光压回来源中间调，避免白色封边、脸部或文字变成背景中央的刺眼灯斑。
-  vec3 middleTone = mix(u_average, u_center_field, 0.75);
-  color = mix(middleTone, color, 0.42);
-  float gray = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  color = mix(vec3(gray), color, clamp(u_saturation * 1.6, 0.0, 1.8));
-  color = max(vec3(0.0), (color - 0.08) * min(u_contrast, 1.08) + 0.08);
-  // 50 张不同封面的配色校准：压低整体曝光，以较柔和的响应曲线保留暗部层次。
-  color *= u_exposure * 0.44;
-  color = mix(color, color / (color + vec3(1.0)), clamp(u_tone_map, 0.0, 1.0));
-  color = displayColor(color);
-  color = pow(max(color, vec3(0.0)), vec3(max(u_gamma * 0.9, 0.01)));
-  float edge = smoothstep(0.18, 0.78, distance(uv, vec2(0.5)));
-  color *= 1.0 - edge * 0.16 - u_scrim * 0.14;
-  // 固定的亚像素抖动消除低饱和渐变色带，不制造闪烁的噪点。
+  // 以来源中心与整体颜色锚定基调，局部变化独立叠加，避免混色向灰白或橙色漂移。
+  vec3 anchor = mix(u_average, u_center_field, 0.75);
+  vec3 lab = anchor + (local - u_average) * vec3(0.5 * min(u_contrast, 1.1), 0.5, 0.5);
+  lab.x = (0.13 + lab.x * 0.5) * sqrt(max(u_exposure, 0.01) / 1.02);
+  lab.x = pow(max(lab.x, 0.0), max(u_gamma / 0.96, 0.01));
+  lab.yz *= 0.9 * clamp(u_saturation / 1.2, 0.75, 1.25);
+  float edge = smoothstep(0.22, 0.88, length(uv - 0.5));
+  lab.x = max(0.0, lab.x - edge * 0.015 - max(0.0, u_scrim - 0.26) * 0.32);
+  vec3 color = displayColor(destinationLinear(lab));
+  // Stationary subpixel dither reduces banding without animating a noisy layer.
   float grain = fract(sin(dot(mod(gl_FragCoord.xy, vec2(64.0)), vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
   gl_FragColor = vec4(clamp(color + grain / 255.0, 0.0, 1.0), 1.0);
 }

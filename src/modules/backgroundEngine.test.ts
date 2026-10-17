@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createBackgroundRenderProfile, type BackgroundRenderQuality } from './backgroundColorPipeline'
 import { createBackgroundEngine, NEUTRAL_BACKGROUND_FLOW, type BackgroundEngineScene } from './backgroundEngine'
-import { convertArtworkField, type ArtworkField } from './backgroundArtworkField'
+import { artworkFieldFromPixels, convertArtworkField, type ArtworkField } from './backgroundArtworkField'
+import { rgbToLab } from './backgroundPerceptualColor'
 import { DEFAULT_APPLE_AMBIENT_PALETTE } from './backgroundScene'
 
 function artwork(red: number, green = red, blue = red, colorSpace: 'srgb' | 'p3' = 'srgb'): ArtworkField {
-  return { pixels: new Uint8Array(Array.from({ length: 16 * 16 }, () => [red, green, blue, 255]).flat()), size: 16, colorSpace }
+  return artworkFieldFromPixels(new Uint8Array([red, green, blue, 255]), 1, 1, colorSpace)!
 }
 
 function artworkScene(field: ArtworkField): BackgroundEngineScene {
@@ -155,14 +156,14 @@ describe('background engine performance governor', () => {
     ] as const) {
       const call = gl.uniform3fv.mock.calls.find((entry) => entry[0] === `u_${field}`)
       expect(call).toBeDefined()
-      color.forEach((channel, index) => {
-        expect((call![1] as Float32Array)[index]).toBeCloseTo(channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4, 6)
+      rgbToLab(color).forEach((channel, index) => {
+        expect((call![1] as Float32Array)[index]).toBeCloseTo(channel, 6)
       })
     }
     engine.dispose()
   })
 
-  it('continues rapid image changes from the currently displayed linear-light artwork blend', () => {
+  it('continues rapid image changes from the currently displayed perceptual artwork and palette blend', () => {
     const black = artwork(0)
     const white = artwork(255)
     const { engine, gl, tick } = engineHarness('auto', artworkScene(black))
@@ -170,11 +171,15 @@ describe('background engine performance governor', () => {
     for (let frame = 0; frame < 24; frame += 1) tick(1000 / 30)
     const transitions = gl.uniform1f.mock.calls.filter((call) => call[0] === 'u_transition')
     expect(transitions.at(-1)?.[1]).toBeCloseTo(0.5, 6)
+    const current = gl.uniform3fv.mock.calls.filter(([name]) => name === 'u_average').at(-1)![1]
+    expect(current[0]).toBeCloseTo(0.5, 6)
     engine.updateScene(artworkScene(artwork(210, 60, 20)))
+    tick(1000 / 30)
+    expect(gl.uniform3fv.mock.calls.filter(([name]) => name === 'u_average').at(-1)![1][0]).toBeCloseTo(0.5, 2)
     const previousPixels = gl.texImage2D.mock.calls.at(-1)?.[8] as Uint8Array
     expect(previousPixels).toHaveLength(16 * 16 * 4)
     for (let pixel = 0; pixel < previousPixels.length; pixel += 4) {
-      expect([...previousPixels.slice(pixel, pixel + 4)]).toEqual([188, 188, 188, 255])
+      expect([...previousPixels.slice(pixel, pixel + 4)]).toEqual([128, 128, 128, 255])
     }
     // 场景小纹理只在切图时上传；常规动画帧不重新上传或读回像素。
     const uploads = gl.texImage2D.mock.calls.length
@@ -188,14 +193,14 @@ describe('background engine performance governor', () => {
     expect(new Set(released)).toEqual(new Set(created))
   })
 
-  it('converts the previous artwork into the destination gamut before starting a cross-gamut transition', () => {
+  it('retains canonical perceptual coordinates during a cross-gamut transition', () => {
     const red = artwork(255, 0, 0)
     const { engine, gl, tick } = engineHarness('auto', artworkScene(red))
     engine.updateScene(artworkScene(artwork(30, 80, 180, 'p3')))
     const previousPixels = gl.texImage2D.mock.calls.at(-1)?.[8] as Uint8Array
-    expect([...previousPixels.slice(0, 4)]).toEqual([234, 51, 35, 255])
+    expect(previousPixels).toEqual(red.pixels)
     expect(previousPixels).toEqual(convertArtworkField(red, 'p3').pixels)
-    expect([...red.pixels.slice(0, 4)]).toEqual([255, 0, 0, 255])
+    red.palette!.average.forEach((channel, index) => expect(channel).toBeCloseTo(rgbToLab([1, 0, 0])[index], 10))
     tick(1000 / 30)
     expect(gl.uniform2f).toHaveBeenCalledWith('u_artwork_mix', 1, 1)
     engine.dispose()
@@ -210,7 +215,7 @@ describe('background engine performance governor', () => {
     const previousPixels = gl.texImage2D.mock.calls.at(-1)?.[8] as Uint8Array
     // 无图部分仍由动态色场提供；旧小纹理保持白色，单独保存其 50% 覆盖率。
     for (let pixel = 0; pixel < previousPixels.length; pixel += 4) {
-      expect([...previousPixels.slice(pixel, pixel + 4)]).toEqual([255, 255, 255, 255])
+      expect([...previousPixels.slice(pixel, pixel + 4)]).toEqual([255, 128, 128, 255])
     }
     const coverage: number[] = []
     for (let frame = 0; frame < 49; frame += 1) {

@@ -4,6 +4,7 @@ import { convertAppleAmbientPalette } from './backgroundScene'
 import { APPLE_AMBIENT_FRAGMENT_SHADER, IMAGE_FRAGMENT_SHADER, VERTEX_SHADER } from './backgroundShaders'
 import type { ArtworkField } from './backgroundArtworkField'
 import { convertArtworkField } from './backgroundArtworkField'
+import { rgbToLab } from './backgroundPerceptualColor'
 
 export type BackgroundEngineState = 'running' | 'paused' | 'lost' | 'static' | 'fallback'
 export type BackgroundEngineScene = {
@@ -27,7 +28,7 @@ const PALETTE_UNIFORMS = ['left_field', 'right_field', 'center_field', 'highligh
 const UNIFORMS = ['image', 'flow', 'previous_flow', 'resolution', 'image_resolution', 'time', 'transition', 'has_flow',
   'strength', 'scrim', 'exposure', 'saturation', 'contrast', 'gamma', 'tone_map', 'primary', 'secondary', 'accent',
   'left_field', 'right_field', 'center_field', 'highlight', 'shadow', 'average',
-  'artwork', 'previous_artwork', 'artwork_mix'] as const
+  'artwork', 'previous_artwork', 'artwork_mix', 'destination_p3'] as const
 
 export const NEUTRAL_BACKGROUND_FLOW = new Uint8Array([128, 128, 0, 128])
 
@@ -47,8 +48,16 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     slow: initial.slow, onState: initial.onState,
   }
   let scene = initial.scene
-  let previous = scene.palette
-  let blended = scene.palette
+  const perceptual = initial.renderStyle === 'appleAmbient'
+  const paletteFor = (source: BackgroundEngineScene) => {
+    if (!perceptual) return source.palette
+    const result = { ...source.palette }
+    for (const key of PALETTE_COLORS) result[key] = source.artwork?.palette?.[key] ?? rgbToLab(source.palette[key], source.palette.colorSpace ?? 'srgb')
+    return result
+  }
+  let targetPalette = paletteFor(scene)
+  let previous = targetPalette
+  let blended = targetPalette
   let program: WebGLProgram | null = null
   let buffer: WebGLBuffer | null = null
   let flow: WebGLTexture | null = null
@@ -215,11 +224,12 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     bind(4, oldArtwork, 'previous_artwork')
     const progress = Math.min(1, Math.max(0, (time - transitionStart) / 1.6))
     const blend = progress * progress * (3 - 2 * progress)
-    blended = blendPalette(previous, scene.palette, blend)
+    blended = blendPalette(previous, targetPalette, blend, perceptual)
     const profile = options.profile
     gl.uniform2f(uniforms.resolution, canvas.width, canvas.height)
     gl.uniform2f(uniforms.image_resolution, scene.image?.naturalWidth || 1, scene.image?.naturalHeight || 1)
     gl.uniform1f(uniforms.time, phase)
+    gl.uniform1f(uniforms.destination_p3, (gl as WebGLRenderingContext & {drawingBufferColorSpace?: string}).drawingBufferColorSpace === 'display-p3' ? 1 : 0)
     gl.uniform1f(uniforms.transition, blend)
     gl.uniform2f(uniforms.artwork_mix, previousScene.artworkWeight, scene.artwork ? 1 : 0)
     gl.uniform1f(uniforms.has_flow, scene.flowSize > 1 ? 1 : 0)
@@ -233,10 +243,10 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     gl.uniform3fv(uniforms.primary, profile.primary)
     gl.uniform3fv(uniforms.secondary, profile.secondary)
     gl.uniform3fv(uniforms.accent, profile.accent)
-    // 六个色场的线性化每帧只计算 18 个通道，避免在每个像素着色器里重复求幂。
+    // 感知色板仅在换图时分析；逐帧只插值 18 个通道，不在每个像素重复解码来源颜色。
     PALETTE_COLORS.forEach((key, index) => {
       const uniformColor = uniformColors[index]
-      blended[key].forEach((channel, channelIndex) => { uniformColor[channelIndex] = linearChannel(channel) })
+      blended[key].forEach((channel, channelIndex) => { uniformColor[channelIndex] = perceptual ? channel : linearChannel(channel) })
       gl.uniform3fv(uniforms[PALETTE_UNIFORMS[index]], uniformColor)
     })
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
@@ -330,9 +340,10 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
         artwork: artworkBlend.artwork,
         artworkWeight: artworkBlend.weight,
       }
-      previous = convertAppleAmbientPalette(blended, next.palette.colorSpace ?? 'srgb')
+      previous = perceptual ? blended : convertAppleAmbientPalette(blended, next.palette.colorSpace ?? 'srgb')
       previousScene = nextPrevious
       scene = next
+      targetPalette = paletteFor(next)
       transitionStart = frozen ? time - 2 : time
       if (lost || !program) return
       try {
@@ -368,7 +379,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
 }
 
 // 只在用户换图时冻结当前小纹理；连续快速切换也从屏幕正在显示的混合场继续。
-function blendPixels(left: Uint8Array, leftSize: number, right: Uint8Array, rightSize: number, size: number, amount: number, linear = false) {
+function blendPixels(left: Uint8Array, leftSize: number, right: Uint8Array, rightSize: number, size: number, amount: number) {
   const result = new Uint8Array(size * size * 4)
   for (let y = 0; y < size; y += 1) {
     for (let x = 0; x < size; x += 1) {
@@ -378,9 +389,7 @@ function blendPixels(left: Uint8Array, leftSize: number, right: Uint8Array, righ
       for (let channel = 0; channel < 4; channel += 1) {
         const first = left[a + channel] / 255
         const second = right[b + channel] / 255
-        const value = linear && channel < 3
-          ? displayChannel(linearChannel(first) * (1 - amount) + linearChannel(second) * amount)
-          : first * (1 - amount) + second * amount
+        const value = first * (1 - amount) + second * amount
         result[offset + channel] = Math.round(value * 255)
       }
     }
@@ -397,16 +406,17 @@ function blendArtwork(left: ArtworkField | undefined, right: ArtworkField | unde
   const first = convertArtworkField(left!, colorSpace)
   const second = convertArtworkField(right!, colorSpace)
   return {
-    artwork: { pixels: blendPixels(first.pixels, first.size, second.pixels, second.size, 16, b / weight, true), size: 16, colorSpace },
+    artwork: { pixels: blendPixels(first.pixels, first.size, second.pixels, second.size, 16, b / weight), size: 16, colorSpace },
     weight,
   }
 }
 
-function blendPalette(left: AppleAmbientPalette, right: AppleAmbientPalette, amount: number): AppleAmbientPalette {
+function blendPalette(left: AppleAmbientPalette, right: AppleAmbientPalette, amount: number, perceptual = false): AppleAmbientPalette {
   if (amount >= 1) return right
   const palette = { ...right }
   for (const key of PALETTE_COLORS) {
     palette[key] = left[key].map((channel, index) => {
+      if (perceptual) return channel * (1 - amount) + right[key][index] * amount
       const value = linearChannel(channel) * (1 - amount) + linearChannel(right[key][index]) * amount
       return displayChannel(value)
     }) as RgbUnit

@@ -2122,3 +2122,9 @@
     will-change: auto;
   }
 }
+
+/* 动态氛围的明暗与边缘保护已在感知着色器中完成，避免固定双重遮罩压暗色场。 */
+.fullscreen-background.render-style-appleAmbient.webgl-ready .fullscreen-background-scrim,
+.fullscreen-background.render-style-appleAmbient.webgl-ready .fullscreen-background-vignette {
+  opacity: 0;
+}
