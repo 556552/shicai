@@ -410,7 +410,7 @@ export function BackgroundAssetDetailDialog({
     ['文件名', asset.fileName],
     ['格式', asset.mimeType || '未知'],
     ['大小', formatFileSize(asset.fileSize)],
-    ['状态', asset.enabled && asset.weight > 0 ? '参与随机' : '停用'],
+    ['状态', asset.enabled && asset.weight > 0 ? '参与随机' : '不参与随机'],
     ['权重', asset.weight.toFixed(1)],
     ['动态', backgroundMotionLabel(asset.motionPreset)],
     ['创建时间', asset.createdAt || '未记录'],
@@ -725,7 +725,7 @@ export function BackgroundLibraryPanel({
           >
             <option value="all">全部状态</option>
             <option value="enabled">仅可随机</option>
-            <option value="disabled">仅停用</option>
+            <option value="disabled">不参与随机</option>
           </NativeMenu>
           <NativeMenu
             value={query.motionFilter}
@@ -822,7 +822,7 @@ export function BackgroundLibraryPanel({
               </div>
               <div className="background-library-controls">
                 <label>
-                  <span>启用</span>
+                  <span>参与随机</span>
                   <NativeCheckbox
                     bare
                     checked={asset.enabled}

@@ -91,7 +91,10 @@ const VISUAL_ALGORITHM_FILES = new Set([
   // 用户提供的任意高亮色需要颜色运算；这里没有固定产品界面色。
   'src/modules/highlightContrast.ts',
   'src/modules/highlightContrast.test.ts',
-  'src/modules/FullscreenDynamicBackground.tsx',
+  // 自选图片的色彩分析与着色器由全屏组件抽出，色值仍只服务于图像算法。
+  'src/modules/backgroundScene.ts',
+  'src/modules/backgroundScene.test.ts',
+  'src/modules/backgroundShaders.ts',
 ])
 const CORE_PRODUCT_COPY_FILES = new Set([
   'src/modules/materialLibraryWorkspace.tsx',

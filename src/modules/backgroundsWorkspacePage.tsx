@@ -1,7 +1,7 @@
 import { ImagePlus, RefreshCw } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import '../styles/apple-effects.css'
-import { NativeButton } from '../ui/native'
+import { NativeButton, NativeCheckbox } from '../ui/native'
 import { backgroundAssetImageSrc, type BackgroundAsset, type BackgroundAssetSummary } from './backgrounds'
 import { WorkspaceMetricStrip } from './workspaceIdentity'
 
@@ -11,6 +11,10 @@ export type BackgroundsWorkspacePageProps = {
   current: BackgroundAsset | null
   enabledCount: number
   loading: boolean
+  motionEnabled: boolean
+  selectionMode: 'fixed' | 'random'
+  onMotionChange: (enabled: boolean) => void
+  onRandom: () => void
   onLoad: () => void
   onManage: (event: MouseEvent<HTMLButtonElement>) => void
   onSelectDetail: (asset: BackgroundAsset) => void
@@ -31,6 +35,10 @@ export function BackgroundsWorkspacePage({
   current,
   enabledCount,
   loading,
+  motionEnabled,
+  selectionMode,
+  onMotionChange,
+  onRandom,
   onLoad,
   onManage,
   onSelectDetail,
@@ -83,13 +91,19 @@ export function BackgroundsWorkspacePage({
           <div className="system-settings-card-head">
             <span className="eyebrow">当前全屏背景</span>
             <strong>{currentName}</strong>
-            <small>{current ? '进入全屏结果页时会作为当前背景候选。' : '打开背景库后可选择一张图片作为当前背景。'}</small>
+            <small>{selectionMode === 'fixed' ? '固定使用这张图片，刷新页面与再次进入全屏后仍会保留。' : '随机背景模式，可从背景库固定选择一张图片。'}</small>
+            <div className="button-row">
+              <NativeButton className="native-action-button" type="button" onClick={onRandom} disabled={!statusOk || loading || busy}>
+                <RefreshCw size={16} /><span>{selectionMode === 'fixed' ? '改为随机背景' : '随机换一张'}</span>
+              </NativeButton>
+              <label><NativeCheckbox bare checked={motionEnabled} onChange={(event) => onMotionChange(event.target.checked)} /> 动态流动</label>
+            </div>
           </div>
         </section>
         <section className="background-workspace-card">
           <span className="eyebrow">随机池</span>
           <strong>{enabledCount} / {totalCount} 张</strong>
-          <small>启用且权重大于 0 的图片会参与全屏结果页随机取色与背景展示。</small>
+          <small>启用且权重大于 0 的图片参与随机；设为当前会固定使用，不受随机资格影响。</small>
           <div className="background-workspace-stats">
             <span>总权重 {weightTotal.toFixed(1)}</span><span>停用 {summary.disabledCount} 张</span>
           </div>

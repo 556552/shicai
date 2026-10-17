@@ -68,6 +68,12 @@ function validateUpdateBackgroundAsset(payload) {
 
 export const BACKGROUND_COMMAND_PAYLOAD_SCHEMAS = {
   delete_background_asset: (payload) => validateIdPayload(payload, 'id', '背景图片 ID'),
+  get_background_asset: (payload) => {
+    const source = plainObject(payload)
+    const id = Number(source.id)
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error('背景图片 ID 必须是正整数')
+    return { ...source, id }
+  },
   list_background_assets: validateBackgroundPage,
   pick_background_asset: validatePickBackgroundAsset,
   update_background_asset: validateUpdateBackgroundAsset,

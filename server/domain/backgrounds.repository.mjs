@@ -45,6 +45,23 @@ export function createBackgroundsRepository(ctx) {
   const withReadConn = withConfiguredReadConn ?? withConfiguredConn
 
   const backgroundCommands = {
+    // 固定选图按主键恢复，不遍历随机池；停用随机不影响手动选用。
+    async get_background_asset(payload) {
+      return withReadConn(async (conn) => {
+        const [rows] = await conn.execute(`
+          SELECT id, title, file_name, file_path, mime_type, file_size, content_hash,
+            thumbnail_path, thumbnail_mime_type, thumbnail_size, palette_json, tags_json,
+            weight, enabled, motion_preset, effect_beat, effect_scene,
+            DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+            DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+          FROM background_assets
+          WHERE id = ? AND deleted_at IS NULL
+          LIMIT 1
+        `, [payload.id])
+        return rows[0] ? backgroundAssetFromRow(rows[0]) : null
+      })
+    },
+
     async list_background_assets(payload) {
       return withReadConn(async (conn) => {
         const where = backgroundWhereClause(payload)

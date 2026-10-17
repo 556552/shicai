@@ -203,7 +203,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                     </section>
                     <section>
                       <small>外观</small>
-                      <NativeButton onClick={props.onPickBackground} disabled={!props.statusOk || props.backgroundLoading}><RefreshCw size={17} /><span>换背景</span></NativeButton>
+                      <NativeButton title="从随机池更换背景，并取消固定选图" onClick={props.onPickBackground} disabled={!props.statusOk || props.backgroundLoading}><RefreshCw size={17} /><span>换背景</span></NativeButton>
                       <NativeButton onClick={() => closeMenuAndRun(props.onOpenBackgroundLibrary)}><ImagePlus size={17} /><span>背景库</span></NativeButton>
                       <NativeButton aria-pressed={props.backgroundMotionActive} onClick={props.onToggleMotion} disabled={props.backgroundViewportFallback}><Sparkles size={17} /><span>动态背景</span></NativeButton>
                     </section>

@@ -89,6 +89,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case finish_timer
     case generate_random_selection
     case generate_reading_insights
+    case get_background_asset
     case get_import_item_asset
     case get_library_file
     case get_material_detail
@@ -281,6 +282,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .fetch_web_document,
         .find_material_relation_path,
         .generate_random_selection,
+        .get_background_asset,
         .get_library_file,
         .get_material_detail,
         .get_reading_workspace,

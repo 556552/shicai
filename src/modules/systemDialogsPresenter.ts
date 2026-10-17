@@ -252,6 +252,10 @@ export function createSystemDialogsProps({
         current: background.fullscreenBackground,
         enabledCount: background.enabledCount,
         loading: background.loading,
+        motionEnabled: background.motionEnabled,
+        selectionMode: background.selectionMode,
+        onMotionChange: background.updateMotion,
+        onRandom: uiAction(() => background.pick(true)),
         statusOk: common.statusOk,
         summary: background.summary,
         totalCount: background.totalCount,
@@ -374,7 +378,7 @@ export function createSystemDialogsProps({
       onLoadMore: background.loadMore,
       onUpload: uiAction(background.uploadFiles),
       onSelect: (asset) => {
-        background.setFullscreenBackground(asset)
+        background.selectBackground(asset)
         background.setLibraryOpen(false)
       },
       onViewDetail: (asset) => background.setDetailAsset(asset),
@@ -386,7 +390,7 @@ export function createSystemDialogsProps({
       selected: background.fullscreenBackground?.id === background.detailAsset.id,
       onClose: () => background.setDetailAsset(null),
       onSelect: (asset) => {
-        background.setFullscreenBackground(asset)
+        background.selectBackground(asset)
         background.setDetailAsset(asset)
       },
     } : null,

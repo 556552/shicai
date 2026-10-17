@@ -29,9 +29,7 @@ import {
 import {
   MAX_COMPLEX_IMAGE_BATCH_ITEMS,
   errorMessage,
-  optimizedImageUpload,
   randomId,
-  validateMaterialImages,
   type ConfirmAction,
 } from './appSupport'
 import {
@@ -43,8 +41,16 @@ import {
   useFullscreenBackgroundRuntime,
   useLatestValueRef,
 } from './useAppEnvironment'
-import { buildResultAmbientVisual, resolveAmbientImagePalette } from './visualIdentity'
+import { buildResultAmbientVisual } from './visualIdentity'
 import { subscribeServerChanges } from '../serverEvents'
+import type { BackgroundLibraryActions } from './backgroundLibraryActions'
+import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
+import {
+  backgroundSelectionMatches,
+  readBackgroundSelection,
+  writeBackgroundSelection,
+  type BackgroundSelection,
+} from './backgroundPreferences'
 
 type BackgroundPageState = Pick<BackgroundAssetPage, 'total' | 'limit' | 'offset' | 'hasMore' | 'nextCursor'>
 
@@ -96,25 +102,6 @@ export function releaseFailedBackgroundSeed(
   outcome: BackgroundRequestOutcome,
 ) {
   return outcome === 'failed' && currentSeed === requestedSeed ? '' : currentSeed
-}
-
-export function validateBackgroundUploadFiles(files: File[], maxFiles = MAX_COMPLEX_IMAGE_BATCH_ITEMS) {
-  const configuredMax = Math.trunc(Number(maxFiles))
-  const safeMaxFiles = Math.min(1_000, Number.isSafeInteger(configuredMax) && configuredMax > 0 ? configuredMax : 1)
-  // 允许前部坏文件被过滤后继续补足有效配额，同时限制一次选择对校验和告警内存的占用。
-  const inspectionLimit = Math.min(files.length, Math.max(safeMaxFiles, Math.min(1_000, safeMaxFiles * 4)))
-  const result = validateMaterialImages(files.slice(0, inspectionLimit))
-  const accepted = result.accepted.slice(0, safeMaxFiles)
-  const validOverflow = result.accepted.length - accepted.length
-  const uninspected = files.length - inspectionLimit
-  return {
-    accepted,
-    warning: [
-      result.warning,
-      validOverflow > 0 ? `单次最多导入 ${safeMaxFiles} 张，已跳过其余 ${validOverflow} 张有效图片` : '',
-      uninspected > 0 ? `为控制校验开销，另有 ${uninspected} 张未检查` : '',
-    ].filter(Boolean).join('；'),
-  }
 }
 
 export function mergeBackgroundAssetList(current: BackgroundAsset[], asset: BackgroundAsset) {
@@ -180,6 +167,10 @@ export function useBackgroundLibrary({
   const [detailAsset, setDetailAsset] = useState<BackgroundAsset | null>(null)
   const [fullscreenBackground, setFullscreenBackground] = useState<BackgroundAsset | null>(null)
   const [motionEnabled, setMotionEnabled] = useState(readFullscreenBackgroundMotionPreference)
+  const [selection, setSelection] = useState(() => readBackgroundSelection(offlineQueueScope()))
+  const [picking, setPicking] = useState(false)
+  const scopeRef = useRef(offlineQueueScope())
+  const selectionRef = useLatestValueRef(selection)
   const [renderEnvironment, viewportFallback] = useFullscreenBackgroundRuntime()
   const libraryTriggerRef = useRef<HTMLElement | null>(null)
   const pickedSeedRef = useRef('')
@@ -234,6 +225,8 @@ export function useBackgroundLibrary({
   const loadAssets = useCallback(async (quiet = false, options: LoadBackgroundOptions = {}) => {
     if (!statusOk) return
     const requestId = loadRequestGate.begin()
+    const scope = scopeRef.current
+    const isCurrent = () => loadRequestGate.isCurrent(requestId) && scope === offlineQueueScope()
     const nextQuery = options.query ?? query
     const offset = options.offset ?? (options.append ? assetsLengthRef.current : 0)
     setLoading(true)
@@ -244,7 +237,7 @@ export function useBackgroundLibrary({
         offset,
         ...(options.cursor ? { cursor: options.cursor } : {}),
       })
-      if (!loadRequestGate.isCurrent(requestId)) return
+      if (!isCurrent()) return
       setAssets((current) => mergeBackgroundAssetPage(current, nextPage.items, options.append))
       setPage({
         total: nextPage.total,
@@ -261,31 +254,67 @@ export function useBackgroundLibrary({
         current ? nextPage.items.find((asset) => asset.id === current.id) ?? current : current
       ))
     } catch (error) {
-      if (loadRequestGate.isCurrent(requestId) && !quiet) onNotice(errorMessage(error))
+      if (isCurrent() && !quiet) onNotice(errorMessage(error))
     } finally {
-      if (loadRequestGate.isCurrent(requestId)) setLoading(false)
+      if (isCurrent()) setLoading(false)
     }
   }, [assetsLengthRef, backgroundBackend, loadRequestGate, onNotice, query, statusOk])
+
+  const saveSelection = useCallback((next: BackgroundSelection | null) => {
+    selectionRef.current = next
+    setSelection(next)
+    writeBackgroundSelection(scopeRef.current, next)
+  }, [selectionRef])
+
+  const selectBackground = useCallback((asset: BackgroundAsset) => {
+    if (!statusOk) return
+    // 手动选择与 enabled/weight 的随机池资格分离，且取消仍在途的自动随机响应。
+    pickRequestGate.invalidate()
+    pickedSeedRef.current = ''
+    saveSelection({ id: asset.id, contentHash: asset.contentHash })
+    setFullscreenBackground(asset)
+    setPicking(false)
+  }, [pickRequestGate, saveSelection, statusOk])
 
   const pick = useCallback(async (forceRandom = false): Promise<BackgroundRequestOutcome> => {
     if (!statusOk) return 'skipped'
     const requestId = pickRequestGate.begin()
+    const scope = scopeRef.current
+    const fixedSelection = forceRandom ? null : selectionRef.current
+    const isCurrent = () => pickRequestGate.isCurrent(requestId) && scope === offlineQueueScope()
+    setPicking(true)
     try {
-      const asset = await backgroundBackend.pickBackgroundAsset(
-        forceRandom ? `${fullscreenSeed}:${randomId()}` : fullscreenSeed,
-        fullscreenBackground?.id ?? null,
-      )
-      if (!pickRequestGate.isCurrent(requestId)) return 'stale'
+      const asset = fixedSelection
+        ? await backgroundBackend.getBackgroundAsset(fixedSelection.id)
+        : await backgroundBackend.pickBackgroundAsset(
+            forceRandom ? `${fullscreenSeed}:${randomId()}` : fullscreenSeed,
+            fullscreenBackground?.id ?? null,
+          )
+      if (!isCurrent()) return 'stale'
+      if (fixedSelection && !backgroundSelectionMatches(fixedSelection, asset)) {
+        // 删除、恢复备份后 ID 复用或内容失效时，不把另一张图片当成原先的固定选图。
+        saveSelection(null)
+        setFullscreenBackground(null)
+        pickedSeedRef.current = ''
+        onNotice('原选背景已失效，已恢复随机背景')
+        return 'applied'
+      }
+      if (forceRandom) {
+        saveSelection(null)
+        pickedSeedRef.current = fullscreenSeed
+      }
       setFullscreenBackground(asset)
       if (asset) mergeAsset(asset)
       return 'applied'
     } catch (error) {
-      if (!pickRequestGate.isCurrent(requestId)) return 'stale'
+      if (!isCurrent()) return 'stale'
       onNotice(errorMessage(error))
-      setFullscreenBackground(null)
+      // 暂时断网不清除固定选择；下次进入全屏或刷新可重试。
       return 'failed'
+    } finally {
+      if (isCurrent()) setPicking(false)
     }
-  }, [backgroundBackend, fullscreenBackground, fullscreenSeed, mergeAsset, onNotice, pickRequestGate, statusOk])
+  }, [backgroundBackend, fullscreenBackground, fullscreenSeed, mergeAsset, onNotice, pickRequestGate, saveSelection, selectionRef, statusOk])
 
   const openLibrary = useCallback((event?: ReactMouseEvent<HTMLElement>) => {
     libraryTriggerRef.current = event?.currentTarget
@@ -303,63 +332,56 @@ export function useBackgroundLibrary({
     void loadAssets(false, { append: true, offset: page.offset + page.limit, cursor: page.nextCursor ?? undefined })
   }, [loadAssets, loading, page])
 
+  const runLibraryAction = useCallback(async <Result,>(action: (actions: BackgroundLibraryActions) => Promise<Result>) => {
+    const scope = scopeRef.current
+    const isCurrent = () => scope === offlineQueueScope()
+    try {
+      // 导入、取色与素材写入只在背景库操作时加载，不增加业务首屏依赖。
+      const { createBackgroundLibraryActions } = await import('./backgroundLibraryActions')
+      if (!isCurrent()) return
+      return await action(createBackgroundLibraryActions({
+        backend: backgroundBackend,
+        isCurrent,
+        cancelPendingPick: () => { pickRequestGate.invalidate(); setPicking(false) },
+        maxUploadFiles: maxBackgroundUploadFiles,
+        mergeAsset,
+        onNotice,
+        refresh: () => loadAssets(true, { offset: 0 }),
+        pickedSeedRef,
+        saveSelection,
+        selectionRef,
+        setAssets,
+        setDetailAsset,
+        setFullscreenBackground,
+      }))
+    } catch (error) {
+      if (isCurrent()) onNotice(errorMessage(error))
+    }
+  }, [backgroundBackend, loadAssets, maxBackgroundUploadFiles, mergeAsset, onNotice, pickRequestGate, saveSelection, selectionRef])
+
   const uploadFiles = useCallback(async (files: File[]) => {
-    const { accepted: imageFiles, warning } = validateBackgroundUploadFiles(files, maxBackgroundUploadFiles)
-    if (warning) onNotice(warning)
-    if (!imageFiles.length || uploadInFlightRef.current) return
-    // 原生粘贴事件可能连续触发；同步 ref 用来封闭 loading 状态更新前的间隙。
+    if (!files.length || uploadInFlightRef.current) return
+    // 必须在 import 的第一次 await 前封闭连续粘贴间隙。
     uploadInFlightRef.current = true
+    const scope = scopeRef.current
     setUploading(true)
     try {
-      const uploaded: BackgroundAsset[] = []
-      for (const file of imageFiles) {
-        const image = await optimizedImageUpload(file)
-        const paletteSource = image.thumbnailDataBase64 || image.dataBase64
-        const palette = await resolveAmbientImagePalette(paletteSource).catch(() => null)
-        const asset = await backgroundBackend.uploadBackgroundAsset({
-          title: file.name.replace(/\.[^.]+$/, ''),
-          image,
-          palette,
-          motionPreset: 'soft',
-        })
-        uploaded.push(asset)
-        mergeAsset(asset)
-      }
-      if (!fullscreenBackground && uploaded[0]) setFullscreenBackground(uploaded[0])
-      await loadAssets(true, { offset: 0 })
-      onNotice(`已导入背景图 ${uploaded.length} 张`)
-    } catch (error) {
-      onNotice(errorMessage(error))
+      await runLibraryAction((actions) => actions.uploadFiles(files))
     } finally {
-      uploadInFlightRef.current = false
-      setUploading(false)
+      if (scope === offlineQueueScope()) {
+        uploadInFlightRef.current = false
+        setUploading(false)
+      }
     }
-  }, [backgroundBackend, fullscreenBackground, loadAssets, maxBackgroundUploadFiles, mergeAsset, onNotice])
+  }, [runLibraryAction])
 
-  const updateAsset = useCallback(async (asset: BackgroundAsset, patch: BackgroundAssetPatch) => {
-    try {
-      const updated = await backgroundBackend.updateBackgroundAsset(asset.id, patch)
-      mergeAsset(updated)
-      void loadAssets(true, { offset: 0 })
-    } catch (error) {
-      onNotice(errorMessage(error))
-    }
-  }, [backgroundBackend, loadAssets, mergeAsset, onNotice])
+  const updateAsset = useCallback((asset: BackgroundAsset, patch: BackgroundAssetPatch) => (
+    runLibraryAction((actions) => actions.updateAsset(asset, patch))
+  ), [runLibraryAction])
 
-  const deleteAsset = useCallback(async (asset: BackgroundAsset) => {
-    try {
-      const result = await backgroundBackend.deleteBackgroundAsset(asset.id)
-      setAssets((current) => current.filter((item) => item.id !== asset.id))
-      setFullscreenBackground((current) => (current?.id === asset.id ? null : current))
-      setDetailAsset((current) => (current?.id === asset.id ? null : current))
-      void loadAssets(true, { offset: 0 })
-      onNotice(result.message)
-      return true
-    } catch (error) {
-      onNotice(errorMessage(error))
-      return false
-    }
-  }, [backgroundBackend, loadAssets, onNotice])
+  const deleteAsset = useCallback(async (asset: BackgroundAsset) => (
+    Boolean(await runLibraryAction((actions) => actions.deleteAsset(asset)))
+  ), [runLibraryAction])
 
   const requestDelete = useCallback((asset: BackgroundAsset) => {
     void requestConfirm({
@@ -373,18 +395,47 @@ export function useBackgroundLibrary({
   }, [deleteAsset, requestConfirm])
 
   const refreshAfterRestore = useCallback(async () => {
+    pickRequestGate.invalidate()
+    pickedSeedRef.current = ''
+    saveSelection(null)
     setAssets([])
     setPage(null)
     setSummary(DEFAULT_BACKGROUND_ASSET_SUMMARY)
     setFullscreenBackground(null)
     setDetailAsset(null)
     await loadAssets(true, { offset: 0, query })
-  }, [loadAssets, query])
+  }, [loadAssets, pickRequestGate, query, saveSelection])
 
   const updateMotion = useCallback((enabled: boolean) => {
     setMotionEnabled(enabled)
     writeFullscreenBackgroundMotionPreference(enabled)
   }, [])
+
+  useEffect(() => {
+    const resetScope = () => {
+      const scope = offlineQueueScope()
+      if (scope === scopeRef.current) return
+      writeBackgroundSelection(scopeRef.current, null)
+      scopeRef.current = scope
+      loadRequestGate.invalidate()
+      pickRequestGate.invalidate()
+      pickedSeedRef.current = ''
+      uploadInFlightRef.current = false
+      selectionRef.current = readBackgroundSelection(scope)
+      setSelection(selectionRef.current)
+      setAssets([])
+      setPage(null)
+      setSummary(DEFAULT_BACKGROUND_ASSET_SUMMARY)
+      setFullscreenBackground(null)
+      setDetailAsset(null)
+      setLibraryOpen(false)
+      setLoading(false)
+      setPicking(false)
+      setUploading(false)
+    }
+    window.addEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, resetScope)
+    return () => window.removeEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, resetScope)
+  }, [loadRequestGate, pickRequestGate, selectionRef])
 
   useEffect(() => {
     if (statusOk) return
@@ -395,7 +446,9 @@ export function useBackgroundLibrary({
       setPage(null)
       setSummary(DEFAULT_BACKGROUND_ASSET_SUMMARY)
       setLoading(false)
+      setPicking(false)
       setFullscreenBackground(null)
+      setDetailAsset(null)
       pickedSeedRef.current = ''
     }, 0)
     return () => window.clearTimeout(timer)
@@ -417,31 +470,35 @@ export function useBackgroundLibrary({
   }, [personalizationActive, libraryOpen, loadAssets, query, statusOk])
 
   useEffect(() => {
-    if (!statusOk || (!personalizationActive && !libraryOpen)) return
+    if (!statusOk || (!personalizationActive && !libraryOpen && !isResultFullscreen)) return
     let refreshTimer = 0
     const unsubscribe = subscribeServerChanges(['backgrounds'], () => {
       window.clearTimeout(refreshTimer)
-      refreshTimer = window.setTimeout(() => void loadAssets(true, { offset: 0, query }), 100)
+      refreshTimer = window.setTimeout(() => {
+        if (personalizationActive || libraryOpen) void loadAssets(true, { offset: 0, query })
+        if (selectionRef.current) void pick()
+      }, 100)
     })
     return () => {
       unsubscribe()
       window.clearTimeout(refreshTimer)
     }
-  }, [libraryOpen, loadAssets, personalizationActive, query, statusOk])
+  }, [isResultFullscreen, libraryOpen, loadAssets, personalizationActive, pick, query, selectionRef, statusOk])
 
   useEffect(() => {
-    if (!isResultFullscreen || !statusOk || !resultText) return
-    if (fullscreenBackground) return
-    if (pickedSeedRef.current === fullscreenSeed) return
-    pickedSeedRef.current = fullscreenSeed
+    if (!statusOk || (!isResultFullscreen && !personalizationActive && !libraryOpen)) {
+      pickedSeedRef.current = ''
+      return
+    }
+    if (selection && backgroundSelectionMatches(selection, fullscreenBackground)) return
+    if (!selection && (!isResultFullscreen || !resultText)) return
+    const seed = selection ? `selected-background:${selection.id}:${selection.contentHash}` : fullscreenSeed
+    if (pickedSeedRef.current === seed) return
+    pickedSeedRef.current = seed
     void pick().then((outcome) => {
-      pickedSeedRef.current = releaseFailedBackgroundSeed(
-        pickedSeedRef.current,
-        fullscreenSeed,
-        outcome,
-      )
+      pickedSeedRef.current = releaseFailedBackgroundSeed(pickedSeedRef.current, seed, outcome)
     })
-  }, [fullscreenBackground, fullscreenSeed, isResultFullscreen, pick, resultText, statusOk])
+  }, [fullscreenBackground, fullscreenSeed, isResultFullscreen, libraryOpen, personalizationActive, pick, resultText, selection, statusOk])
 
   return {
     assets,
@@ -450,7 +507,7 @@ export function useBackgroundLibrary({
     enabledCount: summary.enabledCount,
     fullscreenBackground,
     libraryOpen,
-    loading,
+    loading: loading || picking,
     motionActive,
     motionEnabled,
     page,
@@ -458,6 +515,7 @@ export function useBackgroundLibrary({
     query,
     renderProfile,
     resultAmbientVisual,
+    selectionMode: selection ? 'fixed' as const : 'random' as const,
     style,
     summary,
     totalCount: summary.total || page?.total || assets.length,
@@ -472,7 +530,7 @@ export function useBackgroundLibrary({
     refreshAfterRestore,
     requestDelete,
     setDetailAsset,
-    setFullscreenBackground,
+    selectBackground,
     setLibraryOpen,
     updateAsset,
     updateMotion,

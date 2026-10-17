@@ -566,6 +566,8 @@ export function useBackgroundBackend() {
   return useMemo(() => ({
     deleteBackgroundAsset: (id: number) =>
       callBackend<{ deletedCount: number; message: string }>('delete_background_asset', { id }),
+    getBackgroundAsset: (id: number) =>
+      callBackend<BackgroundAsset | null>('get_background_asset', { id }),
     listBackgroundAssets: (query: BackgroundQueryPayload) =>
       callBackend<BackgroundAssetPage>('list_background_assets', query),
     pickBackgroundAsset: (seed: string, previousId: number | null) =>

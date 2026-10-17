@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BackgroundAsset, BackgroundQueryPayload } from './backgrounds'
 import { BACKGROUND_ASSET_PAGE_SIZE } from './appStateHelpers'
+import { validateBackgroundUploadFiles } from './backgroundLibraryActions'
 import {
   createLatestRequestGate,
   createFullscreenBackgroundSeed,
@@ -8,7 +9,6 @@ import {
   mergeBackgroundAssetPage,
   patchBackgroundQuery,
   releaseFailedBackgroundSeed,
-  validateBackgroundUploadFiles,
 } from './useBackgroundLibrary'
 
 function backgroundAsset(id: number, title = `背景 ${id}`): BackgroundAsset {

@@ -77,6 +77,7 @@ const READ_COMMANDS = new Set([
   'list_import_sessions',
   'list_managed_backups',
   'load_import_session_detail',
+  'get_background_asset',
   'list_background_assets',
   'pick_background_asset',
   'load_tag_center',

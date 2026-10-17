@@ -529,6 +529,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "get_background_asset",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
       "name": "get_import_item_asset",
       "public": false,
       "retryable": false,

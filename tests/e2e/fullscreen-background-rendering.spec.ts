@@ -93,6 +93,101 @@ const alternateBackgroundAsset = {
 
 type BackgroundFixtureAsset = typeof backgroundAsset
 
+type BackgroundProbeSample = { at: number; time: number; transition: number; leftField: number[]; width: number; height: number }
+type BackgroundProbeSnapshot = {
+  draws: BackgroundProbeSample[]
+  contextCount: number
+  liveResources: number
+}
+type BackgroundProbeWindow = Window & {
+  backgroundRenderProbe: {
+    read: () => BackgroundProbeSnapshot
+    reset: () => void
+    visibility: (state: DocumentVisibilityState) => void
+    lose: () => boolean
+    restore: () => void
+  }
+}
+
+// 仅在浏览器测试中观测原生 GL 调用，不为产品增加逐帧状态或调试界面。
+async function installBackgroundRenderProbe(page: Page) {
+  await page.addInitScript(() => {
+    const samples: BackgroundProbeSample[] = []
+    const contexts = new Set<WebGLRenderingContext | WebGL2RenderingContext>()
+    const resources = new Set<unknown>()
+    const uniformNames = new WeakMap<WebGLUniformLocation, string>()
+    const times = new WeakMap<WebGLRenderingContext | WebGL2RenderingContext, number>()
+    const transitions = new WeakMap<WebGLRenderingContext | WebGL2RenderingContext, number>()
+    const leftFields = new WeakMap<WebGLRenderingContext | WebGL2RenderingContext, number[]>()
+    let lossExtension: WEBGL_lose_context | null = null
+    const isBackground = (gl: WebGLRenderingContext | WebGL2RenderingContext) =>
+      gl.canvas instanceof HTMLCanvasElement && Boolean(gl.canvas.closest('.fullscreen-dynamic-background'))
+    const prototypes = [WebGLRenderingContext.prototype]
+    if (typeof WebGL2RenderingContext !== 'undefined') prototypes.push(WebGL2RenderingContext.prototype)
+    for (const prototype of prototypes) {
+      const methods = prototype as unknown as Record<string, (this: WebGLRenderingContext, ...args: unknown[]) => unknown>
+      for (const kind of ['Buffer', 'Texture', 'Program', 'Shader']) {
+        const create = methods[`create${kind}`]
+        const remove = methods[`delete${kind}`]
+        methods[`create${kind}`] = function (...args) {
+          const resource = create.apply(this, args)
+          if (resource && isBackground(this)) resources.add(resource)
+          return resource
+        }
+        methods[`delete${kind}`] = function (...args) {
+          resources.delete(args[0])
+          return remove.apply(this, args)
+        }
+      }
+      const getUniformLocation = methods.getUniformLocation
+      methods.getUniformLocation = function (...args) {
+        const location = getUniformLocation.apply(this, args) as WebGLUniformLocation | null
+        if (location) uniformNames.set(location, String(args[1]))
+        return location
+      }
+      const uniform1f = methods.uniform1f
+      methods.uniform1f = function (...args) {
+        if (uniformNames.get(args[0] as WebGLUniformLocation) === 'u_time') times.set(this, Number(args[1]))
+        if (uniformNames.get(args[0] as WebGLUniformLocation) === 'u_transition') transitions.set(this, Number(args[1]))
+        return uniform1f.apply(this, args)
+      }
+      const uniform3fv = methods.uniform3fv
+      methods.uniform3fv = function (...args) {
+        if (uniformNames.get(args[0] as WebGLUniformLocation) === 'u_left_field') leftFields.set(this, Array.from(args[1] as Iterable<number>))
+        return uniform3fv.apply(this, args)
+      }
+      const drawArrays = methods.drawArrays
+      methods.drawArrays = function (...args) {
+        if (isBackground(this)) {
+          contexts.add(this)
+          samples.push({ at: performance.now(), time: times.get(this) ?? 0, transition: transitions.get(this) ?? 1, leftField: leftFields.get(this) ?? [], width: this.drawingBufferWidth, height: this.drawingBufferHeight })
+          if (samples.length > 1800) samples.shift()
+        }
+        return drawArrays.apply(this, args)
+      }
+    }
+    ;(window as BackgroundProbeWindow).backgroundRenderProbe = {
+      read: () => ({ draws: samples.slice(), contextCount: contexts.size, liveResources: resources.size }),
+      reset: () => { samples.length = 0 },
+      visibility: (state) => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => state === 'hidden' })
+        document.dispatchEvent(new Event('visibilitychange'))
+      },
+      lose: () => {
+        lossExtension = [...contexts].at(-1)?.getExtension('WEBGL_lose_context') ?? null
+        lossExtension?.loseContext()
+        return Boolean(lossExtension)
+      },
+      restore: () => { lossExtension?.restoreContext() },
+    }
+  })
+}
+
+async function readBackgroundRenderProbe(page: Page) {
+  return page.evaluate(() => (window as BackgroundProbeWindow).backgroundRenderProbe.read())
+}
+
 function appData(backgroundAssets: BackgroundFixtureAsset[] = [backgroundAsset]) {
   const items = Array.from({ length: 40 }, (_, index) => ({
     id: index + 1,
@@ -234,11 +329,14 @@ async function mockApp(
   options: {
     backgroundAssets?: BackgroundFixtureAsset[]
     pickAsset?: BackgroundFixtureAsset | null
+    pickAssets?: Array<BackgroundFixtureAsset | null>
     onPickBackground?: () => void
+    onGetBackground?: (id: number | undefined) => void
     onUploadBackground?: () => void
   } = {},
 ) {
   const backgroundAssets = options.backgroundAssets ?? [backgroundAsset]
+  let pickIndex = 0
   const data = appData(backgroundAssets)
   await page.route('**/api/access_status', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) }),
@@ -282,7 +380,15 @@ async function mockApp(
   )
   await page.route('**/api/pick_background_asset', (route) => {
     options.onPickBackground?.()
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify(options.pickAsset === undefined ? backgroundAsset : options.pickAsset) })
+    const picked = options.pickAssets?.length
+      ? options.pickAssets[Math.min(pickIndex++, options.pickAssets.length - 1)]
+      : (options.pickAsset === undefined ? backgroundAsset : options.pickAsset)
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(picked) })
+  })
+  await page.route('**/api/get_background_asset', (route) => {
+    const payload = route.request().postDataJSON() as { id?: number }
+    options.onGetBackground?.(payload.id)
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify(backgroundAssets.find((asset) => asset.id === payload.id) ?? null) })
   })
   await page.route('**/api/upload_background_asset', (route) => {
     options.onUploadBackground?.()
@@ -551,7 +657,10 @@ test('fullscreen dynamic background renders nonblank WebGL canvas and material p
   await page.waitForTimeout(1800)
   const secondMotionScreenshot = await background.screenshot({ animations: 'allow' })
   const motionReport = await readScreenshotMotionReport(page, firstMotionScreenshot, secondMotionScreenshot)
-  const fullscreenScreenshot = await page.locator('.result-fullscreen').screenshot({ animations: 'disabled' })
+  const fullscreenScreenshot = await page.locator('.result-fullscreen').screenshot({
+    animations: 'disabled',
+    ...(process.env.BACKGROUND_VISUAL_DIR ? { path: `${process.env.BACKGROUND_VISUAL_DIR}/${testInfo.project.name}-color-fullscreen.png` } : {}),
+  })
   const screenshotReport = await readCompositedBackgroundReport(page, fullscreenScreenshot)
 
   await testInfo.attach('fullscreen-background.png', {
@@ -623,7 +732,137 @@ test('fullscreen background flows without an image and responds to the motion to
   await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
 })
 
+test('background engine bounds a 5K drawing buffer and caps rendering at 30 frames', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.use.isMobile, 'touch devices retain the static background fallback')
+  await installBackgroundRenderProbe(page)
+  await page.setViewportSize({ width: 5120, height: 2880 })
+  await openFullscreenResult(page)
+  await expect(page.locator('.fullscreen-dynamic-background')).toHaveClass(/webgl-ready/, { timeout: 8000 })
+  await page.waitForTimeout(700)
+  await page.evaluate(() => (window as BackgroundProbeWindow).backgroundRenderProbe.reset())
+  await page.waitForTimeout(1400)
+  const report = await readBackgroundRenderProbe(page)
+  await testInfo.attach('background-5k-render-sample.json', { body: JSON.stringify(report), contentType: 'application/json' })
+  expect(report.draws.length).toBeGreaterThan(0)
+  expect(report.draws.length).toBeLessThanOrEqual(45)
+  for (const sample of report.draws) {
+    expect(sample.width * sample.height).toBeLessThanOrEqual(1280 * 720)
+    expect(sample.width).toBeLessThanOrEqual(1280)
+    expect(sample.height).toBeLessThanOrEqual(720)
+  }
+})
+
+test('background engine freezes hidden time and reuses its context when switching images', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.use.isMobile, 'touch devices retain the static background fallback')
+  await installBackgroundRenderProbe(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openFullscreenResult(page, { backgroundAssets: [backgroundAsset, alternateBackgroundAsset], pickAssets: [backgroundAsset, alternateBackgroundAsset] })
+  const background = page.locator('.fullscreen-dynamic-background')
+  await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
+  await page.waitForTimeout(350)
+  await page.evaluate(() => (window as BackgroundProbeWindow).backgroundRenderProbe.visibility('hidden'))
+  const paused = await readBackgroundRenderProbe(page)
+  await page.waitForTimeout(1400)
+  expect((await readBackgroundRenderProbe(page)).draws.length).toBe(paused.draws.length)
+  await page.evaluate(() => (window as BackgroundProbeWindow).backgroundRenderProbe.visibility('visible'))
+  await expect.poll(async () => (await readBackgroundRenderProbe(page)).draws.length).toBeGreaterThan(paused.draws.length)
+  const resumed = await readBackgroundRenderProbe(page)
+  const lastVisibleTime = paused.draws.at(-1)?.time ?? 0
+  const firstResumedTime = resumed.draws[paused.draws.length]?.time ?? 0
+  expect(firstResumedTime - lastVisibleTime).toBeGreaterThanOrEqual(0)
+  expect(firstResumedTime - lastVisibleTime).toBeLessThan(0.2)
+
+  const contextCount = resumed.contextCount
+  await page.evaluate(() => (window as BackgroundProbeWindow).backgroundRenderProbe.reset())
+  const fullscreen = page.locator('.result-fullscreen')
+  await fullscreen.getByTitle('更多结果操作').click()
+  await fullscreen.getByRole('button', { name: /换背景|更换背景/ }).click()
+  await expectFullscreenBackgroundSource(page, alternateBackgroundAsset)
+  await expect.poll(async () => (await readBackgroundRenderProbe(page)).draws.filter((sample) => sample.transition > 0 && sample.transition < 1).length).toBeGreaterThan(2)
+  await expect.poll(async () => (await readBackgroundRenderProbe(page)).draws.at(-1)?.transition, { timeout: 8000 }).toBe(1)
+  await expect(background).toHaveClass(/webgl-ready/)
+  const switched = await readBackgroundRenderProbe(page)
+  expect(switched.contextCount).toBe(contextCount)
+  const intermediate = switched.draws.filter((sample) => sample.transition > 0 && sample.transition < 1)
+  expect(new Set(intermediate.map((sample) => sample.leftField.map((value) => value.toFixed(4)).join(','))).size).toBeGreaterThan(2)
+})
+
+test('background engine rebuilds after WebGL context restoration', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.use.isMobile, 'touch devices retain the static background fallback')
+  await installBackgroundRenderProbe(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openFullscreenResult(page)
+  const background = page.locator('.fullscreen-dynamic-background')
+  await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
+  const supported = await page.evaluate(() => (window as BackgroundProbeWindow).backgroundRenderProbe.lose())
+  test.skip(!supported, 'browser does not expose WEBGL_lose_context')
+  await expect(background).toHaveClass(/webgl-fallback/)
+  const lost = await readBackgroundRenderProbe(page)
+  await page.waitForTimeout(250)
+  expect((await readBackgroundRenderProbe(page)).draws.length).toBe(lost.draws.length)
+  await page.evaluate(() => (window as BackgroundProbeWindow).backgroundRenderProbe.restore())
+  await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
+  await expect.poll(async () => (await readBackgroundRenderProbe(page)).draws.length).toBeGreaterThan(lost.draws.length)
+})
+
+test('background engine releases GL resources and stops drawing after repeated close', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.use.isMobile, 'touch devices retain the static background fallback')
+  await installBackgroundRenderProbe(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openFullscreenResult(page)
+  for (let cycle = 0; cycle < 3; cycle += 1) {
+    await expect(page.locator('.fullscreen-dynamic-background')).toHaveClass(/webgl-ready/, { timeout: 8000 })
+    await page.getByRole('button', { name: '关闭全屏预览', exact: true }).click()
+    await expect(page.locator('.result-fullscreen')).toBeHidden()
+    await expect.poll(async () => (await readBackgroundRenderProbe(page)).liveResources).toBe(0)
+    const closed = await readBackgroundRenderProbe(page)
+    await page.waitForTimeout(200)
+    expect((await readBackgroundRenderProbe(page)).draws.length).toBe(closed.draws.length)
+    if (cycle < 2) await page.getByTitle('全屏预览').first().click()
+  }
+})
+
+test('background engine keeps a grayscale image neutral through palette analysis', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.use.isMobile, 'touch devices retain the static background fallback')
+  const neutralSvg = `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><defs><linearGradient id="gray"><stop stop-color="#282828"/><stop offset=".45" stop-color="#c4c4c4"/><stop offset="1" stop-color="#555555"/></linearGradient></defs><rect width="640" height="360" fill="url(#gray)"/></svg>')}`
+  const neutralAsset = { ...backgroundAsset, contentHash: 'neutral-image-engine-e2e', url: neutralSvg, thumbnailUrl: neutralSvg }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  // 保留彩色元数据以确认真正分析了所选图像，而非沿用默认的蓝/暖色种子。
+  await openFullscreenResult(page, { backgroundAssets: [neutralAsset], pickAsset: neutralAsset })
+  const background = page.locator('.fullscreen-dynamic-background')
+  await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
+  await page.waitForTimeout(1800)
+  const screenshot = await background.screenshot({
+    animations: 'allow',
+    ...(process.env.BACKGROUND_VISUAL_DIR ? { path: `${process.env.BACKGROUND_VISUAL_DIR}/${testInfo.project.name}-neutral-background.png` } : {}),
+  })
+  const tone = await page.evaluate(async (source) => {
+    const image = new Image()
+    image.src = source
+    await image.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = 32
+    canvas.height = 20
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (!context) throw new Error('missing image sampler')
+    context.drawImage(image, 0, 0, canvas.width, canvas.height)
+    const data = context.getImageData(0, 0, canvas.width, canvas.height).data
+    let chroma = 0
+    let brightness = 0
+    for (let index = 0; index < data.length; index += 4) {
+      chroma += Math.max(data[index], data[index + 1], data[index + 2]) - Math.min(data[index], data[index + 1], data[index + 2])
+      brightness += (data[index] + data[index + 1] + data[index + 2]) / 3
+    }
+    return { meanChroma: chroma / (data.length / 4), meanBrightness: brightness / (data.length / 4) }
+  }, `data:image/png;base64,${screenshot.toString('base64')}`)
+  await testInfo.attach('neutral-background.png', { body: screenshot, contentType: 'image/png' })
+  await testInfo.attach('neutral-background-tone.json', { body: JSON.stringify(tone), contentType: 'application/json' })
+  expect(tone.meanBrightness).toBeGreaterThan(10)
+  expect(tone.meanChroma).toBeLessThan(6)
+})
+
 test('fullscreen background without an image respects reduced motion', async ({ page }) => {
+  await installBackgroundRenderProbe(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1280, height: 800 })
   await openFullscreenResult(page, { backgroundAssets: [], pickAsset: null })
@@ -635,6 +874,23 @@ test('fullscreen background without an image respects reduced motion', async ({ 
   await expect(background).toHaveClass(/webgl-fallback/)
   const flowAnimation = await background.locator('.fullscreen-background-flow').evaluate((node) => getComputedStyle(node).animationName)
   expect(flowAnimation).toBe('none')
+  await page.waitForTimeout(250)
+  expect((await readBackgroundRenderProbe(page)).draws).toHaveLength(0)
+})
+
+test('background engine keeps an asset configured as still static', async ({ page }) => {
+  await installBackgroundRenderProbe(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const stillAsset = { ...backgroundAsset, motionPreset: 'still' }
+  await openFullscreenResult(page, { backgroundAssets: [stillAsset], pickAsset: stillAsset })
+  const background = page.locator('.fullscreen-dynamic-background')
+  await expect(background).toHaveClass(/motion-still/)
+  await expect(background).toHaveClass(/quality-static/)
+  await expect(background).toHaveAttribute('data-background-state', 'static')
+  await page.evaluate(() => (window as BackgroundProbeWindow).backgroundRenderProbe.reset())
+  await page.waitForTimeout(350)
+  expect((await readBackgroundRenderProbe(page)).draws).toHaveLength(0)
+  expect(await background.locator('.fullscreen-background-flow').evaluate((node) => getComputedStyle(node).animationName)).toBe('none')
 })
 
 test('fullscreen background stays framed on mobile viewport', async ({ page }) => {
@@ -678,12 +934,14 @@ test('fullscreen background stays framed on mobile viewport', async ({ page }) =
 
 test('fullscreen keeps the selected background until switch background is clicked', async ({ page }, testInfo) => {
   let pickCount = 0
+  const restoredIds: Array<number | undefined> = []
   await mockApp(page, {
     backgroundAssets: [backgroundAsset, alternateBackgroundAsset],
     pickAsset: alternateBackgroundAsset,
     onPickBackground: () => {
       pickCount += 1
     },
+    onGetBackground: (id) => { restoredIds.push(id) },
   })
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio-workspace-module', 'backgrounds')
@@ -700,12 +958,33 @@ test('fullscreen keeps the selected background until switch background is clicke
   await page.keyboard.press('Escape')
   await expect(page.locator('.system-settings-overlay')).toBeHidden()
 
+  // 固定选图需在刷新后经按 ID 授权的接口恢复，不能只依赖本次页面内存。
+  const preference = await page.evaluate(() => JSON.parse(window.localStorage.getItem('random-token-studio-background-selection-v1') ?? 'null') as {
+    scope: string
+    selection: { id: number; contentHash: string }
+  } | null)
+  expect(preference?.selection).toEqual({ id: backgroundAsset.id, contentHash: backgroundAsset.contentHash })
+  expect(preference).not.toHaveProperty('url')
+  await page.reload()
+  await page.keyboard.press('Escape')
+
   if (testInfo.project.use.isMobile) {
     await page.locator('.mobile-nav').getByRole('button', { name: '生成', exact: true }).click()
   } else {
     await page.locator('[data-workspace-module="generator"]').click()
   }
   await generateAndOpenFullscreen(page)
+  await expect.poll(() => restoredIds.includes(backgroundAsset.id)).toBe(true)
+  await expectFullscreenBackgroundSource(page, backgroundAsset)
+  expect(pickCount).toBe(0)
+
+  await page.getByRole('button', { name: '关闭全屏预览', exact: true }).click()
+  await expect(page.locator('.result-fullscreen')).toBeHidden()
+  // 沿用已经设好的生成参数，直接生成新结果，避免重复开合检查器干扰关闭动画。
+  await page.getByTestId('generation-submit').click()
+  await expect(page.locator('.media-result-card').first()).toBeVisible()
+  await page.getByTitle('全屏预览').first().click()
+  await expect(page.locator('.result-fullscreen')).toBeVisible()
   await expectFullscreenBackgroundSource(page, backgroundAsset)
   expect(pickCount).toBe(0)
 
@@ -719,9 +998,11 @@ test('fullscreen keeps the selected background until switch background is clicke
   await page.locator('.background-library-backdrop').getByTitle('关闭').click()
 
   await fullscreen.getByTitle('更多结果操作').click()
-  await fullscreen.getByRole('button', { name: '换背景', exact: true }).click()
+  await fullscreen.getByRole('button', { name: /换背景|更换背景/ }).click()
   await expectFullscreenBackgroundSource(page, alternateBackgroundAsset)
   expect(pickCount).toBe(1)
+  const selectionCleared = await page.evaluate(() => window.localStorage.getItem('random-token-studio-background-selection-v1'))
+  expect(selectionCleared).toBeNull()
 })
 
 test('background library keeps a dedicated scroll region and handles duplicate paste events once', async ({ page }) => {
@@ -895,6 +1176,7 @@ test('background thumbnails open detail without implicitly selecting the asset',
 })
 
 test('fullscreen background uses static fallback when reduced motion is requested', async ({ page }) => {
+  await installBackgroundRenderProbe(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1280, height: 800 })
   await openFullscreenResult(page)
@@ -928,4 +1210,6 @@ test('fullscreen background uses static fallback when reduced motion is requeste
   expect(staticFields.flowOpacity).toBeGreaterThan(0.1)
   expect(staticFields.flowOpacity).toBeLessThanOrEqual(0.3)
   expect(staticFields.flowAnimation).toBe('none')
+  await page.waitForTimeout(250)
+  expect((await readBackgroundRenderProbe(page)).draws).toHaveLength(0)
 })
