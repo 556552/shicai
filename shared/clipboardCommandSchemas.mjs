@@ -2,7 +2,8 @@ import { booleanValue, boundedInteger, objectArray, objectOrEmpty, optionalStrin
 import { validateSourceArtifact } from './materialImportCommandSchemas.mjs'
 
 export const CLIPBOARD_STATE_MAX_BYTES = 24 * 1024 * 1024
-export const CLIPBOARD_WRITE_PROTOCOL_VERSION = 2
+export const CLIPBOARD_WRITE_PROTOCOL_VERSION = 3
+export const CLIPBOARD_NORMALIZATION_VERSION = 2
 export const CLIPBOARD_WARNING_LIMITS = Object.freeze({ count: 30, length: 120 })
 export const CLIPBOARD_IMAGE_NAME_LIMIT = 240
 const RECORD_LIMIT = 1000
@@ -52,7 +53,7 @@ export function validateClipboardState(payload) {
       images: objectArray(item.images ?? [], '复制图片', 120).map((image, imageIndex) => imageUpload(image, `记录 ${index + 1} 图片 ${imageIndex + 1}`)),
       sourceArtifact: validateSourceArtifact(item.sourceArtifact, '复制原始来源'),
       ...(item.captureMode === undefined ? {} : { captureMode: requiredString(item.captureMode, '采集方式', 80) }),
-      ...(item.normalizationVersion === undefined ? {} : { normalizationVersion: boundedInteger(item.normalizationVersion, '整理版本', 0, 1) }),
+      ...(item.normalizationVersion === undefined ? {} : { normalizationVersion: boundedInteger(item.normalizationVersion, '整理版本', 0, CLIPBOARD_NORMALIZATION_VERSION) }),
       ...(item.sourceApp === undefined ? {} : { sourceApp: text(item.sourceApp, '来源应用', 240) }),
       ...(item.captureMeta === undefined ? {} : { captureMeta: {
         deviceId: requiredString(item.captureMeta.deviceId, '采集设备编号', 80),

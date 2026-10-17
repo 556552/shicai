@@ -1,9 +1,9 @@
+import { CLIPBOARD_IMAGE_WARNINGS } from '../clipboardImageWarnings'
 import type { ComplexMaterialPayload } from './appSupport'
 import { CLIPBOARD_IMAGE_NAME_LIMIT, CLIPBOARD_WARNING_LIMITS } from '../../shared/clipboardCommandSchemas.mjs'
 import { readableMarkdownTitle } from '../markdownUtils'
 import { clipboardTextExceedsBudget, MAX_RICH_HTML_BYTES, richClipboardResultAsync } from '../richClipboard'
-import { inlineClipboardMarkdownImages } from '../clipboardMarkdownImages'
-import { protectMarkdownCode } from '../clipboardTextNormalize'
+import { inlineClipboardMarkdownImages, type ClipboardImageReplacement } from '../clipboardMarkdownImages'
 import { withClipboardReadBudget, type ClipboardReadOptions, type ClipboardReader } from './clipboardReadRequest'
 import { captureClipboardSourceArtifact, DEFAULT_SOURCE_ARTIFACT_LIMITS, withCanonicalSourceText, type SourceArtifactDraft } from '../sourceArtifact'
 
@@ -14,6 +14,8 @@ export type ClipboardCapture = {
   originalText: string
   text: string
   title: string
+  sourceLabel?: string
+  imageReplacements?: ClipboardImageReplacement[]
   sourceArtifact?: SourceArtifactDraft
   images: ComplexMaterialPayload['images']
   warnings: string[]
@@ -30,6 +32,7 @@ export type ClipboardCaptureOptions = ClipboardReadOptions & {
 
 type ClipboardSnapshot = { strings: Record<string, string>; textItems?: Record<string, string>[]; files: File[]; warnings: string[] }
 const SUPPORTED_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+const IMAGE_REPRESENTATION_PREFERENCE = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 
 function captureWarnings(values: string[]) {
   const unique = [...new Set(values)]
@@ -75,10 +78,15 @@ async function readClipboardSnapshot(source: ClipboardReader, options: Clipboard
         let types: readonly string[]
         try { types = Array.from(item.types) }
         catch (error) { check(error); snapshot.warnings.push('未能读取部分剪贴板内容的格式信息'); continue }
+        // 一个 ClipboardItem 的多种图片 MIME 是同一内容的替代表示；只择优收取一次。
+        types = types.filter((type) => typeof type === 'string')
+        types = [...types.filter((type) => !type.startsWith('image/')), ...IMAGE_REPRESENTATION_PREFERENCE.filter((type) => types.includes(type)), ...types.filter((type) => type.startsWith('image/') && !SUPPORTED_IMAGE_TYPES.has(type))]
+        let hasImage = false
         for (const mimeType of types) {
           if (typeof mimeType !== 'string') continue
           if (mimeType !== 'text/plain' && mimeType !== 'text/html' && !mimeType.startsWith('image/')) continue
           if (mimeType.startsWith('image/')) {
+            if (hasImage) continue
             if (!SUPPORTED_IMAGE_TYPES.has(mimeType)) { snapshot.warnings.push(`剪贴板图片 ${mimeType} 格式暂不支持，未导入`); continue }
             if (snapshot.files.length >= maxImages) { snapshot.warnings.push(`一次最多导入 ${maxImages} 张剪贴板图片`); continue }
           }
@@ -89,6 +97,7 @@ async function readClipboardSnapshot(source: ClipboardReader, options: Clipboard
               if (!blob.size || blob.size > maxImageBytes || imageBytes + blob.size > maxImageTotalBytes) { snapshot.warnings.push(`剪贴板图片 ${mimeType} 超过容量限制或内容为空，未导入`); continue }
               snapshot.files.push(new File([blob], `clipboard-${snapshot.files.length + 1}.${mimeType.split('/')[1]}`, { type: mimeType }))
               imageBytes += blob.size
+              hasImage = true
             } else {
               const separatorBytes = snapshot.strings[mimeType] && blob.size ? 2 : 0
               // 按整个 MIME 快照累计预算，不能让多个合法小块拼成无界长文。
@@ -205,11 +214,13 @@ async function captureSnapshot(snapshot: ClipboardSnapshot, mode: SourceArtifact
     if (rich.htmlTooLarge) warnings.push(rich.usedHtml ? '富文本超过容量限制，已截取可识别部分；请核对正文完整性' : '富文本超过容量限制，已降级保留正文；部分排版未保留')
   }
   let text = textParts.join('\n\n')
+  let imageReplacements: ClipboardImageReplacement[] | undefined
   // 内容标识只认原始快照，不受图片下载成功与否影响，重复读取同一内容不会新建记录。
   if (options.inlineRemoteImages !== false && text) {
     const prepared = await ensureCapturedImages(text, options.signal)
     check()
     text = prepared.text
+    imageReplacements = prepared.replacements
     warnings.push(...prepared.warnings)
   }
   const images: ComplexMaterialPayload['images'] = []
@@ -252,21 +263,21 @@ async function captureSnapshot(snapshot: ClipboardSnapshot, mode: SourceArtifact
   const firstLine = text.split('\n').find((line) => line.trim() && !/^[ \t]{0,3}(?:`{3,}|~{3,})/.test(line)) ?? ''
   const title = readableMarkdownTitle(firstLine.slice(0, 400)).slice(0, 200) || (images.length ? '剪贴板图片' : '剪贴板内容')
   const originalText = snapshot.textItems?.length ? snapshot.textItems.map((strings) => strings['text/plain'] || strings['text/html'] || '').filter(Boolean).join('\n\n') : plain || html
-  return { id: contentHash, contentHash, capturedAt: artifact?.capturedAt ?? new Date().toISOString(), originalText, text, title, sourceArtifact: withCanonicalSourceText(artifact, text, files), images, warnings: captureWarnings(warnings) }
+  return { id: contentHash, contentHash, capturedAt: artifact?.capturedAt ?? new Date().toISOString(), originalText, text, title, sourceArtifact: withCanonicalSourceText(artifact, text, files), images, ...(imageReplacements ? { imageReplacements } : {}), warnings: captureWarnings(warnings) }
 }
 
 /** 自动采集只保留快照；选中保存时复用同一有界下载器，把会过期的图片链接落到正文。 */
-export async function ensureCapturedImages(text: string, signal?: AbortSignal): Promise<{ text: string; warnings: string[] }> {
+export async function ensureCapturedImages(text: string, signal?: AbortSignal): Promise<{ text: string; warnings: string[]; replacements?: ClipboardImageReplacement[] }> {
   try {
     signal?.throwIfAborted()
     const inlined = await inlineClipboardMarkdownImages(text, undefined, { signal })
     signal?.throwIfAborted()
-    return { text: inlined.text, warnings: /!\[[^\]]*\]\((?:https?:\/\/|blob:)/.test(protectMarkdownCode(inlined.text).text)
-      ? ['部分图片未能落地，仍保留原始链接；链接失效后可能无法显示'] : [] }
+    return { text: inlined.text, ...(inlined.replacements ? { replacements: inlined.replacements } : {}), warnings: inlined.incomplete ? [CLIPBOARD_IMAGE_WARNINGS.incomplete] : inlined.unresolvedRemoteImages
+      ? [CLIPBOARD_IMAGE_WARNINGS.unresolved] : [] }
   } catch (error) {
     signal?.throwIfAborted()
     if ((error instanceof Error || error instanceof DOMException) && ['AbortError', 'TimeoutError'].includes(error.name)) throw error
-    return { text, warnings: ['图片链接未能落地，已保留正文与原始链接'] }
+    return { text, warnings: [CLIPBOARD_IMAGE_WARNINGS.failed] }
   }
 }
 

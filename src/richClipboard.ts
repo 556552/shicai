@@ -4,6 +4,7 @@ import { chooseConvertedClipboardText, finalizePastedMarkdown, looksLikeAuthored
 import { yieldToMainThread } from './modules/appRuntime'
 import { isStandaloneMermaidSource } from './markdownUtils'
 import { unicodeMathToTex } from './unicodeMath'
+import { safeMarkdownUrl } from './markdownSecurity'
 
 export type RichClipboardResult = {
   text: string
@@ -430,7 +431,8 @@ function tableToMarkdown(node: HTMLElement, cells: WeakMap<HTMLElement, string>)
 
 function promoteTableHeaders(document: Document) {
   Array.from(document.querySelectorAll('table')).forEach((table) => {
-    if (table.querySelector('th') || isLineNumberedCodeTable(table)) return
+    // 合并格保留原始表结构；猜测表头会丢掉首行跨度并错误降级成 Markdown 表格。
+    if (table.querySelector('th,[colspan],[rowspan]') || isLineNumberedCodeTable(table)) return
     const firstRow = table.querySelector('tr')
     if (!firstRow) return
     Array.from(firstRow.querySelectorAll('td')).forEach((cell) => {
@@ -534,9 +536,21 @@ function codeBlockSource(node: HTMLElement) {
 }
 
 function codeNodeText(node: HTMLElement) {
-  const clone = node.cloneNode(true) as HTMLElement
-  Array.from(clone.querySelectorAll('br')).forEach((br) => br.replaceWith(node.ownerDocument.createTextNode('\n')))
-  return clone.textContent ?? ''
+  // 高亮器常把代码每行包在 DIV/P 中；块边界与 BR 都是换行，不能直接 textContent 拼接。
+  const read = (entry: Node): string => {
+    if (entry.nodeName === 'BR') return '\n'
+    let text = ''
+    let previousBlock = false
+    for (const child of entry.childNodes) {
+      const block = child.nodeName === 'DIV' || child.nodeName === 'P'
+      const value = child.nodeType === 3 ? child.textContent ?? '' : read(child)
+      if ((block || previousBlock) && text && !text.endsWith('\n') && !(child.nodeType === 3 && value.startsWith('\n'))) text += '\n'
+      text += block && !value ? '\n' : value
+      previousBlock = block
+    }
+    return text
+  }
+  return read(node)
 }
 
 function codeBlockLanguage(node: HTMLElement, source: string) {
@@ -642,11 +656,18 @@ function isBoldOutlineParagraph(node: HTMLElement) {
 function safeTableHtml(node: HTMLElement) {
   const clone = node.cloneNode(true) as HTMLElement
   Array.from(clone.querySelectorAll('script, style, iframe, object, embed')).forEach((entry) => entry.remove())
-  Array.from(Array.from(clone.querySelectorAll('*'))).forEach((entry) => {
+  const entries = [clone, ...clone.querySelectorAll('*')]
+  entries.forEach((entry) => {
     Array.from(entry.attributes).forEach((attribute) => {
-      if (!/^(?:colspan|rowspan|align|scope)$/i.test(attribute.name) && !/^data-/i.test(attribute.name)) {
-        entry.removeAttribute(attribute.name)
-      }
+      const tagName = entry.tagName.toLowerCase()
+      const name = attribute.name.toLowerCase()
+      const uri = tagName === 'img' && name === 'src' || tagName === 'a' && name === 'href'
+      if (uri) {
+        const safe = safeMarkdownUrl(attribute.value, name, { tagName })
+        if (safe) entry.setAttribute(name, safe)
+        else entry.removeAttribute(name)
+      } else if (!/^(?:colspan|rowspan|align|scope)$/i.test(name) && !/^data-/i.test(name)
+        && !(name === 'title' && ['a', 'img'].includes(tagName)) && !(name === 'alt' && tagName === 'img')) entry.removeAttribute(name)
     })
   })
   return clone.outerHTML

@@ -122,4 +122,50 @@ describe('clipboard save dialog', () => {
     expect(html).toContain('以当前草稿继续')
     expect(saveButton(html)).toContain('disabled')
   })
+
+  it('blocks saving while capture is still reading so late images cannot be marked saved', () => {
+    const props = propsFor()
+    props.reading = true
+    expect(saveButton(renderToStaticMarkup(<ClipboardSaveDialog {...props} />))).toContain('disabled')
+  })
+
+  it('separates current capture, historical latest and draft sync without adding old history after an empty read', () => {
+    const props = propsFor()
+    props.state.session.selectedIds = ['b']
+    props.notice = '本次读取：没有可保存的文字或图片'
+    props.syncStatus = '已同步到当前工作区'
+    Object.assign(props, { currentRecordId: null, autoCaptureStatus: '此浏览器需点击读取或主动粘贴' })
+    const html = renderToStaticMarkup(<ClipboardSaveDialog {...props} />)
+    expect(html).toContain('本次采集与操作结果')
+    expect(html).toContain('草稿同步：已同步到当前工作区')
+    expect(html).toContain('此浏览器需点击读取或主动粘贴')
+    expect(html).not.toContain('添加最新一条')
+    expect(html).not.toContain('添加本次识别内容')
+  })
+
+  it('offers the current capture explicitly without replacing an existing selected draft', () => {
+    const props = propsFor()
+    props.state.session.selectedIds = ['b']
+    Object.assign(props, { currentRecordId: 'a' })
+    const html = renderToStaticMarkup(<ClipboardSaveDialog {...props} />)
+    expect(html).toContain('本次识别：标题 a（尚未加入本次保存）')
+    expect(html).toContain('添加本次识别内容')
+    expect(html).toContain('第二条正文')
+    expect(html).not.toContain('编辑后的正文')
+  })
+
+
+  it('does not warn that successfully normalized native records still need conversion', () => {
+    const props = propsFor()
+    props.state.records[0].captureMode = 'native-clipboard'
+    props.state.records[0].normalizationVersion = 2
+    expect(renderToStaticMarkup(<ClipboardSaveDialog {...props} />)).not.toContain('阅读格式尚未整理')
+    props.state.records[0].status = 'saved'
+    props.state.records[0].normalizationVersion = 1
+    expect(renderToStaticMarkup(<ClipboardSaveDialog {...props} />)).not.toContain('阅读格式尚未整理')
+    props.state.records[0].status = 'pending'
+    props.state.records[0].normalizationVersion = 0
+    expect(renderToStaticMarkup(<ClipboardSaveDialog {...props} />)).toContain('阅读格式尚未整理')
+  })
+
 })

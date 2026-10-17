@@ -9,6 +9,23 @@ afterEach(() => {
 })
 
 describe('rich clipboard conversion', () => {
+  it('retains safe images and links in merged table cells while stripping unsafe attributes', () => {
+    const text = htmlToMarkdown('<table onclick="bad()"><tr><td colspan="2"><a href="https://example.test/a" title="来源" onclick="bad()">来源</a><img src="https://example.test/a.png" alt="图片" title="图注" onerror="bad()"><a href="javascript:bad()">坏链接</a><img src="javascript:bad()"></td></tr></table>').text
+    expect(text).toContain('href="https://example.test/a"')
+    expect(text).toContain('src="https://example.test/a.png"')
+    expect(text).toContain('alt="图片"')
+    expect(text).toContain('title="图注"')
+    expect(text).not.toMatch(/javascript:|onclick|onerror/)
+  })
+
+  it('preserves DIV/P code lines, empty lines and explicit trailing newlines without adding duplicates', () => {
+    for (const html of ['<div>first</div><div><br></div><div>second\n</div>', '<p>first<br></p><p><br></p><p>second\n</p>']) {
+      expect(htmlToMarkdown(`<pre><code>${html}</code></pre>`).text).toBe('```\nfirst\n\nsecond\n```')
+    }
+    expect(htmlToMarkdown('<pre><code><div>first</div>\n<div>second</div></code></pre>').text).toBe('```\nfirst\nsecond\n```')
+    expect(htmlToMarkdown('<pre><code><div>a ** b</div><div>x²<br>c</div><div></div><div>d</div></code></pre>').text).toBe('```\na ** b\nx²\nc\n\nd\n```')
+  })
+
   it('recovers TeX annotations instead of flattening rendered fractions', () => {
     const result = htmlToMarkdown(`
       <h2>第4题</h2>
@@ -203,7 +220,7 @@ describe('rich clipboard conversion', () => {
     const result = inlineClipboardMarkdownImages(images, stalledFetch)
     await vi.runAllTimersAsync()
 
-    await expect(result).resolves.toEqual({ text: images, inlined: 0 })
+    await expect(result).resolves.toEqual({ text: images, inlined: 0, unresolvedRemoteImages: 20 })
     expect(stalledFetch).toHaveBeenCalledTimes(2)
   })
 
@@ -226,7 +243,7 @@ describe('rich clipboard conversion', () => {
     await expect(inlineClipboardMarkdownImages(
       '![large](https://example.com/large.png)',
       () => Promise.resolve(response),
-    )).resolves.toEqual({ text: '![large](https://example.com/large.png)', inlined: 0 })
+    )).resolves.toEqual({ text: '![large](https://example.com/large.png)', inlined: 0, unresolvedRemoteImages: 1 })
     expect(cancel).toHaveBeenCalledOnce()
     expect(blob).not.toHaveBeenCalled()
   })
@@ -242,7 +259,7 @@ describe('rich clipboard conversion', () => {
     await expect(inlineClipboardMarkdownImages(
       '![remote](https://example.com/image.png)',
       () => Promise.resolve(response),
-    )).resolves.toEqual({ text: '![remote](https://example.com/image.png)', inlined: 0 })
+    )).resolves.toEqual({ text: '![remote](https://example.com/image.png)', inlined: 0, unresolvedRemoteImages: 1 })
     expect(cancel).toHaveBeenCalledOnce()
   })
 })
@@ -255,6 +272,12 @@ const { createDocument } = parserModule as { createDocument: (source: string) =>
 describe('browser clipboard HTML fidelity', () => {
   beforeEach(() => vi.stubGlobal('DOMParser', class { parseFromString(value: string) { return createDocument(value) } }))
 
+  it('keeps first-row merged cells during browser header normalization', () => {
+    const text = htmlToMarkdown('<table><tr><td colspan="2"><img src="https://example.test/a.png" alt="图"></td></tr></table>').text
+    expect(text).toContain('<table>')
+    expect(text).toContain('colspan="2"')
+    expect(text).toContain('src="https://example.test/a.png"')
+  })
   it('preserves adjacent DIV paragraph and PRE BR line boundaries', () => {
     expect(htmlToMarkdown('<div>第一段</div><div>第二段</div>').text).toBe('第一段\n\n第二段')
     expect(htmlToMarkdown('<pre><code>first<br>second</code></pre>').text).toBe('```\nfirst\nsecond\n```')

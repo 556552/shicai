@@ -246,7 +246,7 @@ test('future stored state and source versions cannot be downgraded by web save o
   try {
     await upload(h, [capture(h.base)])
     const known = await h.call('load_clipboard_state')
-    for (const change of [(state) => { state.schemaVersion = 2 }, (state) => { state.records[0].sourceArtifact.schemaVersion = 3 }]) {
+    for (const change of [(state) => { state.schemaVersion = 2 }, (state) => { state.records[0].sourceArtifact.schemaVersion = 3 }, (state) => { state.records[0].normalizationVersion = 3 }]) {
       const future = structuredClone(known.state)
       change(future)
       const json = JSON.stringify(future)
@@ -362,5 +362,55 @@ test('durable receipts and known events survive smaller batch and record limits 
     const corrupted = { ...captures[0], recordJsonBase64: Buffer.from('corrupt').toString('base64') }
     await assert.rejects(retry([corrupted]), { code: 'CLIPBOARD_HASH_MISMATCH' })
     assert.equal((await h.call('load_clipboard_state')).revision, accepted.revision)
+  } finally { await h.conn.end() }
+})
+
+test('native normalization v2 is readable, appendable and guarded from older web writers', async () => {
+  const h = await harness()
+  try {
+    await upload(h, [capture(h.base)])
+    const loaded = await h.call('load_clipboard_state')
+    const normalized = structuredClone(loaded.state)
+    normalized.records[0].normalizationVersion = 2
+    normalized.records[0].text = '完整的多项目正文'
+    const saved = await save(h, loaded, normalized, 3)
+    assert.equal(saved.minWriteProtocolVersion, 3)
+    const legacy = structuredClone(saved.state)
+    legacy.records[0].normalizationVersion = 1
+    await assert.rejects(save(h, saved, legacy, 2), { code: 'CLIPBOARD_CLIENT_UPGRADE_REQUIRED' })
+    await upload(h, [capture(h.base)])
+    const refreshed = await h.call('load_clipboard_state')
+    assert.equal(refreshed.state.records.find((record) => record.id === normalized.records[0].id).text, '完整的多项目正文')
+    assert.equal(refreshed.minWriteProtocolVersion, 3)
+  } finally { await h.conn.end() }
+})
+
+test('pending source records accept append-only recovered images without changing existing media', async () => {
+  const h = await harness()
+  try {
+    const image = (name, data) => ({ fileName: name, mimeType: 'image/png', dataBase64: Buffer.from(data).toString('base64') })
+    await upload(h, [capture(h.base, { images: [image('first.png', 'first')] })])
+    const loaded = await h.call('load_clipboard_state')
+    const recovered = structuredClone(loaded.state)
+    recovered.records[0].images.push(image('recovered.png', 'second'))
+    const saved = await save(h, loaded, recovered)
+    assert.equal(saved.state.records[0].images.length, 2)
+    for (const mutate of [
+      (record) => record.images.reverse(),
+      (record) => record.images.shift(),
+      (record) => { record.images[0].dataBase64 = Buffer.from('changed').toString('base64') },
+      (record) => { record.images[0].fileName = 'renamed.png' },
+      (record) => { record.status = 'saved'; record.images.push(image('late.png', 'late')) },
+    ]) {
+      const changed = structuredClone(saved.state)
+      mutate(changed.records[0])
+      await assert.rejects(save(h, saved, changed), { code: 'CLIPBOARD_ORIGINAL_IMMUTABLE' })
+    }
+    const marked = structuredClone(saved.state)
+    marked.records[0].status = 'saved'
+    const completed = await save(h, saved, marked)
+    const late = structuredClone(completed.state)
+    late.records[0].images.push(image('late.png', 'late'))
+    await assert.rejects(save(h, completed, late), { code: 'CLIPBOARD_ORIGINAL_IMMUTABLE' })
   } finally { await h.conn.end() }
 })

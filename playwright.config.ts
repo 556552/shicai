@@ -9,6 +9,7 @@ const serverTimeout = Number(process.env.E2E_SERVER_TIMEOUT ?? 45_000)
 const workers = Math.max(1, Math.floor(Number(process.env.E2E_WORKERS ?? 1)) || 1)
 const useViteDevServer = process.env.E2E_DEV_SERVER === '1'
 const extendedDevices = process.env.E2E_EXTENDED_DEVICES === '1'
+const extendedBrowsers = process.env.E2E_EXTENDED_BROWSERS === '1'
 
 function readPort(value: string | undefined, fallback: number) {
   const port = Number(value ?? fallback)
@@ -51,6 +52,7 @@ export default defineConfig({
     { name: 'chromium-mobile', use: { ...devices['Pixel 7'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     { name: 'webkit-mobile', use: { ...devices['iPhone 13'] } },
+    ...(extendedBrowsers ? [{ name: 'firefox', use: { ...devices['Desktop Firefox'] } }] : []),
     ...(extendedDevices ? [
       { name: 'webkit-mobile-small', use: { ...devices['iPhone SE (3rd gen)'] } },
       { name: 'webkit-mobile-landscape', use: { ...devices['iPhone SE (3rd gen) landscape'] } },

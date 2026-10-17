@@ -1,8 +1,10 @@
+import { isClipboardImageWarning } from '../clipboardImageWarnings'
 import type { ClipboardCapture } from './clipboardCapture'
 import type { ClipboardDraft, ClipboardRecord, ClipboardState } from './clipboardTypes'
 import type { MutationResult } from './appSupport'
+import { protectMarkdownCode } from '../clipboardTextNormalize'
 import { normalizeCustomFieldValues, type MaterialFieldSchema } from '../customFields'
-import { mergeNativeClipboardDuplicates, sameClipboardContent } from './clipboardRecordMerge'
+import { canMergeClipboardRecords, mergeNativeClipboardDuplicates, sameWeakClipboardOriginal } from './clipboardRecordMerge'
 import { CLIPBOARD_STATE_MAX_BYTES, CLIPBOARD_TAG_LIMITS, CLIPBOARD_WARNING_LIMITS, validateClipboardState } from '../../shared/clipboardCommandSchemas.mjs'
 
 /** 必填字段使用目标库默认值；false 和 0 都是有效输入。 */
@@ -61,8 +63,14 @@ export function clipboardDraft(state: ClipboardState, id: string): ClipboardDraf
   return state.drafts[id] ?? (record ? { title: record.title, text: record.text, tags: [] } : undefined)
 }
 
+const weakClipboardHash = (hash: string) => /^clipboard-[0-9a-f]+-\d+$/.test(hash)
+const captureRecord = (capture: ClipboardCapture): ClipboardRecord => ({ ...capture, plainText: capture.originalText, sourceLabel: capture.sourceLabel ?? '剪贴板', status: 'pending', materialId: null })
+function capturedOriginalMatches(record: ClipboardRecord, capture: ClipboardCapture) {
+  return record.contentHash === capture.contentHash && (!weakClipboardHash(capture.contentHash) || sameWeakClipboardOriginal(record, captureRecord(capture)))
+}
+
 export function addClipboardCapture(state: ClipboardState, capture: ClipboardCapture, maxRecordBytes?: number): ClipboardState {
-  const existing = state.records.find((record) => record.contentHash === capture.contentHash)
+  const existing = state.records.find((record) => capturedOriginalMatches(record, capture))
   let next: ClipboardState
   if (existing) {
     if (existing.status !== 'pending' || ['saving', 'queued', 'saved', 'duplicate'].includes(state.drafts[existing.id]?.saveStatus ?? '')) return state
@@ -70,21 +78,39 @@ export function addClipboardCapture(state: ClipboardState, capture: ClipboardCap
     for (const image of capture.images) {
       if (!images.some((entry) => entry.mimeType === image.mimeType && entry.dataBase64 === image.dataBase64)) images.push(image)
     }
-    if (images.length === existing.images.length) return state
-    // 同一原始快照再次读取可补齐暂时失败的媒体；已有正文、编辑与保存会话不被覆盖。
+    // 只接受下载器已验证的图片节点替换；代码与正文其余字符必须完全一致。
+    const draft = state.drafts[existing.id]
+    let text = existing.text
+    if ((!draft || draft.text === existing.text) && capture.imageReplacements?.length) {
+      const protectedCode = protectMarkdownCode(existing.text)
+      let restored = protectedCode.text
+      for (const replacement of capture.imageReplacements) restored = restored.replace(replacement.from, () => replacement.to)
+      const candidate = protectedCode.restore(restored)
+      if (candidate === capture.text) text = candidate
+    }
+    if (images.length === existing.images.length && text === existing.text) return state
     const recovered = images.slice(existing.images.length)
-    const warnings = [...new Set([...(existing.warnings ?? []).filter((warning) => !recovered.some((image) => warning === `图片「${image.fileName}」读取失败，未导入`)), ...capture.warnings])].slice(-CLIPBOARD_WARNING_LIMITS.count)
-    next = { ...state, records: state.records.map((record) => record === existing ? { ...record, images, warnings } : record) }
+    const warnings = [...new Set([...(existing.warnings ?? []).filter((warning) => !recovered.some((image) => warning === `图片「${image.fileName}」读取失败，未导入`)
+      && !(text !== existing.text && isClipboardImageWarning(warning) && !capture.warnings.some(isClipboardImageWarning))), ...capture.warnings])].slice(-CLIPBOARD_WARNING_LIMITS.count)
+    next = { ...state, records: state.records.map((record) => record === existing ? { ...record, images, text, warnings } : record),
+      drafts: text !== existing.text && draft ? { ...state.drafts, [existing.id]: { ...draft, text } } : state.drafts }
   } else {
     const { originalText, ...captured } = capture
+    // 落图替换证据只用于本次恢复，不能进入持久化历史或同步协议。
+    delete captured.imageReplacements
+    const collision = weakClipboardHash(capture.contentHash) && state.records.some((record) => record.contentHash === capture.contentHash)
     const record = {
-      ...captured, plainText: originalText, sourceLabel: '剪贴板',
+      ...captured, id: state.records.some((entry) => entry.id === capture.id) ? `copy:${clipboardUniqueId()}` : capture.id, plainText: originalText, sourceLabel: capture.sourceLabel ?? '剪贴板',
       // 历史只存不可变原始工件，编辑稿的 canonical 在实际保存时组装，避免大图片重复传输。
       sourceArtifact: capture.sourceArtifact ? { ...capture.sourceArtifact, parts: capture.sourceArtifact.parts.filter((part) => part.role === 'original') } : undefined,
       status: 'pending' as const, materialId: null,
     }
-    next = mergeNativeClipboardDuplicates({ ...state, records: [record, ...state.records], drafts: { ...state.drafts, [record.id]: { title: record.title, text: record.text, tags: [] } } }, new Set(state.records.map((entry) => entry.id)), maxRecordBytes)
+    next = { ...state, records: [record, ...state.records], drafts: { ...state.drafts, [record.id]: { title: record.title, text: record.text, tags: [] } } }
+    // 弱摘要碰撞或原件不完整时保留独立记录，不能又按等价预览吞回旧记录。
+    if (!collision) next = mergeNativeClipboardDuplicates(next, new Set(state.records.map((entry) => entry.id)), maxRecordBytes)
   }
+  // 相同跨格式原件已归并过时保持引用，避免恢复前台反复触发相同的同步写入。
+  if (next.records.length === state.records.length && next.records.every((record, index) => record === state.records[index])) return state
   const previous = new Map(state.records.map((entry) => [entry.id, entry]))
   const jsonBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).byteLength
   // 原文、Base64 和编辑稿都占实际 JSON 容量；拒绝前不发布，已有历史与原剪贴板不变。
@@ -97,9 +123,16 @@ export function addClipboardCapture(state: ClipboardState, capture: ClipboardCap
   return next
 }
 
-export function clipboardCaptureRecord(state: ClipboardState, capture: ClipboardCapture) {
-  return state.records.find((record) => record.contentHash === capture.contentHash || record.captureMode === 'native-clipboard'
-    && sameClipboardContent(record, { ...capture, plainText: capture.originalText, sourceLabel: '', status: 'pending', materialId: null } as ClipboardRecord))
+export function clipboardCaptureRecord(state: ClipboardState, capture: ClipboardCapture, before?: ClipboardState) {
+  if (before && before !== state) {
+    const previousIds = new Set(before.records.map((record) => record.id))
+    const added = state.records.filter((record) => !previousIds.has(record.id) && record.contentHash === capture.contentHash)
+    // 不完整原件也能准确定位本轮新增项；不依赖 capture.id，也不猜测第一个弱摘要候选。
+    if (added.length === 1) return added[0]
+  }
+  return state.records.find((record) => capturedOriginalMatches(record, capture))
+    ?? state.records.find((record) => record.contentHash !== capture.contentHash && canMergeClipboardRecords(record, captureRecord(capture))
+      && (!weakClipboardHash(capture.contentHash) || !record.warnings?.length && !capture.warnings.length))
 }
 
 /** 助手只追加记录时以最近服务端快照为基线重放本机编辑；删除或同稿修改仍交由用户处理。 */
@@ -115,7 +148,9 @@ export function rebaseClipboardAppend(baseline: ClipboardState | null | undefine
   const additions = remote.records.filter((record) => !baseIds.has(record.id))
   for (const record of additions) {
     const existing = localById.get(record.id)
-    if (existing && existing.contentHash !== record.contentHash) return null
+    // 同 ID 的新增项没有共享基线，任何记录或编辑差异都必须交由冲突恢复保留。
+    if (existing && (JSON.stringify(existing) !== JSON.stringify(record)
+      || JSON.stringify(clipboardDraft(local, record.id)) !== JSON.stringify(clipboardDraft(remote, record.id)))) return null
   }
   const records = [...additions.filter((record) => !localById.has(record.id)), ...local.records]
   const drafts = { ...remote.drafts, ...local.drafts }
@@ -144,7 +179,7 @@ export function mergeClipboardConflict(remote: ClipboardState, local: ClipboardS
       if (original && JSON.stringify(original) === JSON.stringify(record)
         && JSON.stringify(clipboardDraft(baseline!, record.id)) === JSON.stringify(draft)) continue
     }
-    if (existing && editable(draft) === editable(remoteDraft)) {
+    if (existing && JSON.stringify(existing) === JSON.stringify(record) && editable(draft) === editable(remoteDraft)) {
       if (local.session.selectedIds.includes(record.id)) selectedIds.push(record.id)
       continue
     }

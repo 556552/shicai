@@ -1,4 +1,4 @@
-import { validateClipboardState, CLIPBOARD_STATE_MAX_BYTES } from '../../shared/clipboardCommandSchemas.mjs'
+import { validateClipboardState, CLIPBOARD_STATE_MAX_BYTES, CLIPBOARD_NORMALIZATION_VERSION } from '../../shared/clipboardCommandSchemas.mjs'
 import { MAX_JSON_BODY_BYTES } from '../runtime/config.mjs'
 import { readNumberEnv } from '../utils/numbers.mjs'
 import { collectorError } from '../runtime/clipboard-collector.mjs'
@@ -23,11 +23,11 @@ export function emptyClipboardState(limits = CLIPBOARD_LIMITS) {
 export function clipboardRowResponse(row, limits, conflict = false) {
   const stored = JSON.parse(row.state_json)
   const state = pruneClipboardHistory(storedClipboardState(stored, limits), limits)
-  return { revision: Number(row.revision), scope: row.scope_uid, state, conflict, limits, minWriteProtocolVersion: state.records.some((record) => record.captureMeta || record.sourceArtifact?.schemaVersion === 2) ? 2 : 1 }
+  return { revision: Number(row.revision), scope: row.scope_uid, state, conflict, limits, minWriteProtocolVersion: clipboardMinWriteVersion(state) }
 }
 
 export function storedClipboardState(stored, limits = CLIPBOARD_LIMITS) {
-  if (stored.schemaVersion === 1 && !(stored.records ?? []).some((record) => record.sourceArtifact && ![1, 2].includes(record.sourceArtifact.schemaVersion) || (record.normalizationVersion ?? 0) > 1)) return stored
+  if (stored.schemaVersion === 1 && !(stored.records ?? []).some((record) => record.sourceArtifact && ![1, 2].includes(record.sourceArtifact.schemaVersion) || (record.normalizationVersion ?? 0) > CLIPBOARD_NORMALIZATION_VERSION)) return stored
   if (!Object.keys(stored).length) return emptyClipboardState(limits)
   throw collectorError('CLIPBOARD_STATE_UPGRADE_REQUIRED', '剪贴板状态版本较新，请升级服务后再写入', 409)
 }
@@ -66,11 +66,17 @@ export function pruneClipboardHistory(state, limits = CLIPBOARD_LIMITS, now = Da
   return { ...result, records: records.filter((record) => !removed.has(record.id)), drafts: Object.fromEntries(Object.entries(result.drafts).filter(([id]) => !removed.has(id))) }
 }
 
+// 多项目整理结果要求新版写入协议，旧页面不能再写回不完整的整理版本。
+function clipboardMinWriteVersion(state) {
+  if (state.records.some((record) => (record.normalizationVersion ?? 0) >= 2)) return 3
+  return state.records.some((record) => record.captureMeta || record.sourceArtifact?.schemaVersion === 2) ? 2 : 1
+}
+
 // 整理正文与状态可变，原始字节、采集身份和原始显示数据必须保持不变。
 function immutableClipboardRecord(record) {
   return {
     contentHash: record.contentHash, capturedAt: record.capturedAt, plainText: record.plainText,
-    html: record.html, images: record.images, captureMode: record.captureMode, sourceApp: record.sourceApp,
+    html: record.html, captureMode: record.captureMode, sourceApp: record.sourceApp,
     captureMeta: record.captureMeta, sourceLabel: record.sourceLabel,
     sourceKind: record.sourceArtifact?.sourceKind, sourceCaptureMode: record.sourceArtifact?.captureMode, sourceCapturedAt: record.sourceArtifact?.capturedAt, primaryMimeType: record.sourceArtifact?.primaryMimeType,
   }
@@ -82,6 +88,9 @@ function unchangedPrefix(previous = [], next = []) {
 }
 function originalClipboardChanged(previous, next) {
   return JSON.stringify(immutableClipboardRecord(previous)) !== JSON.stringify(immutableClipboardRecord(next))
+    // 已有媒体字节/顺序不可改，只允许待保存记录追加补读成功的媒体。
+    || !unchangedPrefix(previous.images, next.images)
+    || previous.images.length !== next.images.length && (previous.status !== 'pending' || next.status !== 'pending')
     || previous.sourceArtifact?.schemaVersion === 2 && next.sourceArtifact?.schemaVersion !== 2
     || !unchangedPrefix(previous.sourceArtifact?.parts?.filter((part) => part.role !== 'canonical'), next.sourceArtifact?.parts?.filter((part) => part.role !== 'canonical'))
     || !unchangedPrefix(previous.sourceArtifact?.files, next.sourceArtifact?.files)
@@ -126,7 +135,7 @@ export function createClipboardRepository(ctx) {
             return clipboardRowResponse(current, limits, true)
           }
           const previous = storedClipboardState(JSON.parse(current.state_json), limits)
-          if (previous.records?.some((record) => record.captureMeta || record.sourceArtifact?.schemaVersion === 2) && (payload.clientProtocolVersion ?? 1) < 2) {
+          if ((payload.clientProtocolVersion ?? 1) < clipboardMinWriteVersion(previous)) {
             throw collectorError('CLIPBOARD_CLIENT_UPGRADE_REQUIRED', '工作区包含新版原始来源，请刷新网页后再保存', 409)
           }
           const previousIds = new Set((previous.records ?? []).map((record) => record.id))
@@ -144,7 +153,7 @@ export function createClipboardRepository(ctx) {
           const pendingCount = state.records.filter((record) => record.status === 'pending').length
           await conn.execute('UPDATE clipboard_states SET revision = ?, pending_count = ?, capture_enabled = ?, state_json = ? WHERE id = 1', [revision, pendingCount, state.preferences.captureEnabled ? 1 : 0, json])
           await conn.commit()
-          return { revision, scope: current.scope_uid, state, conflict: false, limits, minWriteProtocolVersion: state.records.some((record) => record.captureMeta || record.sourceArtifact?.schemaVersion === 2) ? 2 : 1 }
+          return { revision, scope: current.scope_uid, state, conflict: false, limits, minWriteProtocolVersion: clipboardMinWriteVersion(state) }
         } catch (error) {
           await conn.rollback().catch(() => undefined)
           throw error

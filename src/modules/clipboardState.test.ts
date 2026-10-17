@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addClipboardCapture, clipboardPreferenceNumber, clipboardProcessedRecordIds, clipboardSaveOutcomes, copyClipboardDraftsToDataset, emptyClipboardState, mergeClipboardConflict, parseClipboardTags, selectClipboardRecords } from './clipboardState'
+import { addClipboardCapture, clipboardPreferenceNumber, clipboardProcessedRecordIds, clipboardSaveOutcomes, copyClipboardDraftsToDataset, emptyClipboardState, mergeClipboardConflict, parseClipboardTags, rebaseClipboardAppend, selectClipboardRecords } from './clipboardState'
 import type { ClipboardCapture } from './clipboardCapture'
 import { CLIPBOARD_PREFERENCE_LIMITS, CLIPBOARD_STATE_MAX_BYTES, CLIPBOARD_TAG_LIMITS, validateClipboardState } from '../../shared/clipboardCommandSchemas.mjs'
 
@@ -166,6 +166,98 @@ describe('剪贴板草稿边界', () => {
     expect(() => addClipboardCapture(state, incoming, CLIPBOARD_STATE_MAX_BYTES)).toThrow(/浏览器缓存容量/)
     expect(state.records[0].images).toBe(baselineImages)
     expect(state.drafts.first.text).toBe(text)
+  })
+
+  it('同一基线两端新增同 ID 时，远端新增稿编辑或记录变化必须形成冲突', () => {
+    const baseline = emptyClipboardState()
+    const local = addClipboardCapture(baseline, capture('shared'))
+    for (const mutate of [
+      (remote: typeof local) => { remote.drafts.shared.text = '另一设备已编辑' },
+      (remote: typeof local) => { remote.drafts.shared.tags = ['远端标签'] },
+      (remote: typeof local) => { remote.records[0].status = 'saved'; remote.records[0].materialId = 7 },
+      (remote: typeof local) => { remote.records[0].images = [{ fileName: 'x.png', mimeType: 'image/png', dataBase64: 'YWJj' }] },
+    ]) {
+      const remote = structuredClone(local); mutate(remote)
+      expect(rebaseClipboardAppend(baseline, local, remote)).toBeNull()
+      const merged = mergeClipboardConflict(remote, local, true, baseline)
+      expect(merged.records[0].id === 'shared' || merged.records[1]?.id === 'shared').toBe(true)
+      expect(merged.drafts.shared).toEqual(remote.drafts.shared)
+    }
+    const remote = structuredClone(local)
+    expect(rebaseClipboardAppend(baseline, local, remote)?.records).toHaveLength(1)
+  })
+
+  it('冲突恢复时正文相同但图片或原始工件不同，仍保留两份记录', () => {
+    const local = addClipboardCapture(emptyClipboardState(), capture('shared'))
+    local.records[0].images = [{ fileName: 'local.png', mimeType: 'image/png', dataBase64: 'YWJj' }]
+    const remote = addClipboardCapture(emptyClipboardState(), capture('shared'))
+    for (const keepLocalSelection of [true, false]) {
+      const merged = mergeClipboardConflict(remote, local, keepLocalSelection)
+      expect(merged.records).toHaveLength(2)
+      expect(merged.records.find((record) => record.id === 'shared')?.images).toEqual([])
+      expect(merged.records.find((record) => record.id !== 'shared')?.images).toEqual(local.records[0].images)
+      expect(local.records[0].id).toBe('shared')
+    }
+  })
+
+  it('同摘要重读把已验证图片替换补入未编辑正文，保留标题标签字段与原始字节', () => {
+    const from = '![图](https://example.test/temporary.png "说明")'
+    const to = '![图](data:image/png;base64,YWJj "说明")'
+    const state = addClipboardCapture(emptyClipboardState(), { ...capture('first'), text: `正文\n${from}`, warnings: ['部分图片未能落地，仍保留原始链接；链接失效后可能无法显示', '图片格式整理暂未完成，已保留正文与原始链接；可重试读取或主动粘贴', '保留来源提示'] })
+    state.drafts.first = { ...state.drafts.first, title: '自选标题', tags: ['保留标签'], customFields: { note: '保留字段' }, saveStatus: 'failed', error: '旧错误' }
+    state.session.selectedIds = ['first']
+    const incoming = { ...capture('next'), contentHash: 'first', text: `正文\n${to}`, imageReplacements: [{ from, to }] }
+    const next = addClipboardCapture(state, incoming)
+    expect(next.records[0]).toEqual({ ...state.records[0], text: incoming.text, warnings: ['保留来源提示'] })
+    expect(next.drafts.first).toEqual({ ...state.drafts.first, text: incoming.text })
+    expect(next.records[0].plainText).toBe('**原文**')
+    expect(next.session).toBe(state.session)
+    expect('imageReplacements' in next.records[0]).toBe(false)
+    expect(addClipboardCapture(next, incoming)).toBe(next)
+  })
+
+  it('首次收录不持久化瞬时替换证据，保留可选网页来源标签', () => {
+    const incoming = { ...capture('first'), sourceLabel: '本机网页 · 测试浏览器', imageReplacements: [{ from: '原链接', to: '已下载图片' }] }
+    const next = addClipboardCapture(emptyClipboardState(), incoming)
+    expect(next.records[0].sourceLabel).toBe(incoming.sourceLabel)
+    expect('imageReplacements' in next.records[0]).toBe(false)
+    expect(incoming.imageReplacements).toHaveLength(1)
+  })
+
+  it('补读不覆盖用户正文，非图片文本变化和代码中的相同串也不能冒充媒体恢复', () => {
+    const from = '![图](https://example.test/temporary.png)'
+    const to = '![图](data:image/png;base64,YWJj)'
+    const replacement = { from, to }
+    const original = { ...capture('first'), text: `正文\n${from}`, warnings: ['部分图片未能落地，仍保留原始链接；链接失效后可能无法显示'] }
+    const state = addClipboardCapture(emptyClipboardState(), original)
+    state.drafts.first.text = '我自己编辑的正文'
+    const incoming = { ...original, text: `正文\n${to}`, imageReplacements: [replacement], warnings: [] }
+    expect(addClipboardCapture(state, incoming)).toBe(state)
+    const untouched = addClipboardCapture(emptyClipboardState(), original)
+    expect(addClipboardCapture(untouched, { ...incoming, text: `其他正文\n${to}` })).toBe(untouched)
+    const code = addClipboardCapture(emptyClipboardState(), { ...original, text: ['```md', from, '```'].join('\n') })
+    expect(addClipboardCapture(code, { ...incoming, text: ['```md', to, '```'].join('\n') })).toBe(code)
+  })
+
+  it('部分内联恢复保留尚未解决的提示，冻结稿与容量拒绝保持旧状态', () => {
+    const from = '![图](https://example.test/temporary.png)'
+    const to = `![图](data:image/png;base64,${'YQ=='.repeat(100)})`
+    const warning = '部分图片未能落地，仍保留原始链接；链接失效后可能无法显示'
+    const original = { ...capture('first'), text: from, warnings: [warning] }
+    const incoming = { ...original, text: to, imageReplacements: [{ from, to }], warnings: [] }
+    for (const saveStatus of ['saving', 'queued', 'saved', 'duplicate'] as const) {
+      const frozen = addClipboardCapture(emptyClipboardState(), original)
+      frozen.drafts.first.saveStatus = saveStatus
+      expect(addClipboardCapture(frozen, incoming)).toBe(frozen)
+    }
+    const state = addClipboardCapture(emptyClipboardState(), original)
+    const recovered = addClipboardCapture(state, incoming)
+    const bytes = new TextEncoder().encode(JSON.stringify(recovered.records[0])).byteLength
+    expect(() => addClipboardCapture(state, incoming, bytes - 1)).toThrow(/当前内容未收录/)
+    expect(state.records[0].text).toBe(from)
+    const partial = addClipboardCapture(state, { ...incoming, warnings: [warning] })
+    expect(partial.records[0].text).toBe(to)
+    expect(partial.records[0].warnings).toEqual([warning])
   })
 
 })

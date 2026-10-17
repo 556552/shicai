@@ -48,20 +48,33 @@ public enum NativeClipboardConversion {
             if let rtfd = allowed["com.apple.flat-rtfd"] { attributed = try? NSAttributedString(data: rtfd, options: [.documentType: NSAttributedString.DocumentType.rtfd], documentAttributes: nil) }
             if attributed == nil, let rtf = allowed["public.rtf"] { attributed = try? NSAttributedString(data: rtf, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil) }
             if nativePlain == nil, let attributed { plain.append(attributed.string.replacingOccurrences(of: "\u{fffc}", with: "")) }
+            var itemHTML: String?
             if let bytes = allowed["public.html"], let text = String(data: bytes, encoding: .utf8) ?? String(data: bytes, encoding: .utf16) {
-                html.append(text)
+                itemHTML = text
                 if nativePlain == nil && attributed == nil {
                     // Importing arbitrary HTML through AppKit may fetch remote resources. The web
                     // normalizer renders this preserved HTML; the helper does not browse its URLs.
                     warnings.append("剪贴板未提供纯文本，原始 HTML 将由网页整理为正文。")
                 }
             } else if let attributed {
-                do { html.append(try richHTML(attributed, preferences: preferences)) }
+                do { itemHTML = try richHTML(attributed, preferences: preferences) }
                 catch { warnings.append("RTF/RTFD 的阅读格式转换未完成：\(error.localizedDescription)。二进制原文仍完整保留，可导出查看。") }
             } else if allowed["public.rtf"] != nil || allowed["com.apple.flat-rtfd"] != nil {
                 warnings.append("系统未能解析富文本。二进制原文已保留；当前预览可能仅有纯文本。")
             }
-            if let type = ["public.png", "public.jpeg", "com.compuserve.gif", "public.gif", "org.webmproject.webp", "public.webp", "public.tiff", "public.heic"].first(where: { allowed[$0] != nil }), let bytes = allowed[type] {
+            // Each derived preview keeps its item boundary so HTML-only, plain-only and RTF
+            // items can be normalized in order without treating aggregate MIME strings as peers.
+            if let itemHTML {
+                html.append(itemHTML)
+                originals.append(HelperSourcePart(mimeType: "text/html", data: Data(itemHTML.utf8), role: "derived", itemIndex: index))
+            } else if nativePlain == nil, let attributed {
+                let text = attributed.string.replacingOccurrences(of: "\u{fffc}", with: "")
+                originals.append(HelperSourcePart(mimeType: "text/plain", data: Data(text.utf8), role: "derived", itemIndex: index))
+            }
+            // Representations within one item describe one image; retry another format only
+            // when the preferred bytes cannot be read, and retain distinct subsequent items.
+            for type in ["public.png", "public.jpeg", "com.compuserve.gif", "public.gif", "org.webmproject.webp", "public.webp", "public.tiff", "public.heic"] {
+                guard let bytes = allowed[type] else { continue }
                 do {
                     try validateImage(bytes, preferences: preferences)
                     if ["public.png", "public.jpeg", "com.compuserve.gif", "public.gif", "org.webmproject.webp", "public.webp"].contains(type) {
@@ -70,6 +83,7 @@ public enum NativeClipboardConversion {
                         images.append(HelperImage(fileName: "clipboard-\(index + 1)-preview.png", mimeType: "image/png", data: try derivedPNG(bytes, preferences: preferences)))
                         warnings.append("\(type == "public.tiff" ? "TIFF" : "HEIC") 的 PNG 用于阅读预览，原始图片另以二进制原文完整保留。")
                     }
+                    break
                 } catch { warnings.append("图片预览未转换：\(error.localizedDescription)。原始图片仍保留在来源工件中。") }
             }
         }
@@ -78,7 +92,6 @@ public enum NativeClipboardConversion {
         let htmlText = html.isEmpty ? nil : html.joined(separator: "\n<hr>\n")
         // Pairing codes and our credentials must not re-enter the capture stream.
         if protectedSecrets.filter({ $0.count >= 8 }).contains(where: { originalPlain.contains($0) || htmlText?.contains($0) == true }) { return nil }
-        if let htmlText { originals.append(HelperSourcePart(mimeType: "text/html", data: Data(htmlText.utf8), role: "derived")) }
         guard originals.count <= 32 else { throw ClipboardHelperError.rejected("原始与派生格式数量超过上限，快照保留，可调整类型后恢复") }
         let record = HelperCapture(capturedAt: snapshot.capturedAt, plainText: originalPlain, html: htmlText, sourceApp: snapshot.sourceApp, parts: originals, images: images, warnings: Array(Set(warnings)).sorted())
         guard try helperEncoder().encode(record).count <= preferences.maxRecordBytes else { throw ClipboardHelperError.rejected("原文与预览转换后的总容量过大，本次未入队，旧记录仍保留。") }

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { CLIPBOARD_WRITE_PROTOCOL_VERSION } from '../../shared/clipboardCommandSchemas.mjs'
 import type { ClipboardState, ClipboardStateResponse } from './clipboardTypes'
 import type { ClipboardCollectorDevice, ClipboardCollectorPairing } from './clipboardCollectorTypes'
 import { callBackend, stageImportItemAssetBinary, type BackendRequestOptions, type BinaryImportAssetRequest } from '../backend'
@@ -1212,7 +1213,7 @@ export function useClipboardBackend() {
     load: <SummaryOnly extends boolean = false>(summaryOnly?: SummaryOnly, options?: BackendRequestOptions) =>
       checkedClipboardResponse(callBackend<SummaryOnly extends true ? { revision: number; scope: string; pendingCount: number; captureEnabled: boolean } : ClipboardStateResponse>('load_clipboard_state', { summaryOnly: summaryOnly ?? false }, options), summaryOnly ?? false),
     save: (expectedRevision: number, expectedScope: string, state: ClipboardState) =>
-      checkedClipboardResponse(callBackend<ClipboardStateResponse>('save_clipboard_state', { clientProtocolVersion: 2, expectedRevision, expectedScope, state })),
+      checkedClipboardResponse(callBackend<ClipboardStateResponse>('save_clipboard_state', { clientProtocolVersion: CLIPBOARD_WRITE_PROTOCOL_VERSION, expectedRevision, expectedScope, state })),
   }), [])
 }
 

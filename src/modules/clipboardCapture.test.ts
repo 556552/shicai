@@ -24,6 +24,25 @@ function nativeItem(plain = '', html = '') {
 }
 
 describe('clipboard capture', () => {
+  it('selects one readable image representation per item and falls back without dropping later items', async () => {
+    readableImages()
+    const source = { readText: vi.fn(), read: vi.fn().mockResolvedValue([
+      { types: ['image/jpeg', 'image/png'], getType: (type: string) => Promise.resolve(new Blob([type], { type })) },
+      { types: ['image/png', 'image/webp'], getType: (type: string) => type === 'image/png' ? Promise.reject(new Error('unreadable PNG')) : Promise.resolve(new Blob(['second'], { type })) },
+    ]) }
+    const result = await readCurrentClipboard(source, { inlineRemoteImages: false })
+    expect(result?.images).toHaveLength(2)
+    expect(result?.images.map((image) => image.mimeType)).toEqual(['image/png', 'image/webp'])
+    expect(result?.warnings.join('')).toContain('image/png')
+  })
+
+  it('reports unresolved titled and reference images using the same Markdown parser', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status: 404 })))
+    for (const text of ['![图](https://example.test/a.png "图注")', '![图][id]\n\n[id]: https://example.test/a.png "图注"']) {
+      expect((await ensureCapturedImages(text)).warnings.join('')).toContain('未能落地')
+    }
+  })
+
   it('retains original HTML and text separately from its current Markdown body', async () => {
     const plain = '# 标题\n\n**重点**\n\n```python\nprice * quantity\n\n\n```'
     const html = '<h1>标题</h1><p><strong>重点</strong></p>'
@@ -231,7 +250,7 @@ describe('clipboard capture', () => {
     const result = await readCurrentClipboard(source)
     expect(result?.text).toBe('仍然保留正文')
     expect(result?.images).toHaveLength(1)
-    expect(result?.warnings.join('')).toContain('image/jpeg')
+    expect(result?.warnings.join('')).not.toContain('image/jpeg')
   })
 
   it('treats a zero text capacity as disabled rather than unlimited', async () => {

@@ -21,7 +21,7 @@ export type ClipboardRecord = {
   sourceArtifact?: SourceArtifactDraft
   warnings?: string[]
   captureMode?: 'native-clipboard'
-  normalizationVersion?: 0 | 1
+  normalizationVersion?: 0 | 1 | 2
   sourceApp?: string
   captureMeta?: { deviceId: string; eventId: string; captureHash: string }
 }
@@ -94,6 +94,9 @@ export type ClipboardSaveDialogProps = {
   loading?: boolean
   notice: string
   syncStatus?: string
+  /** 本浏览器的读取状态不随远端历史/偏好同步。 */
+  autoCaptureStatus?: string
+  currentRecordId?: string | null
   saveSummary?: ClipboardSaveSummary | null
   conflict: boolean
   datasetChanged?: boolean

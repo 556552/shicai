@@ -215,6 +215,27 @@ final class ClipboardHelperTests: XCTestCase {
         XCTAssertEqual(Data(base64Encoded: converted.sourceArtifact.parts[0].dataBase64), rtf)
         XCTAssertEqual(converted.sourceArtifact.parts[0].sha256, helperHash(rtf))
     }
+    func testUnreadablePreferredImageFallsBackWithinSameItem() throws {
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1, pixelsHigh: 1, bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .calibratedRGB, bytesPerRow: 3, bitsPerPixel: 24))
+        bitmap.setColor(.red, atX: 0, y: 0)
+        let jpeg = try XCTUnwrap(bitmap.representation(using: .jpeg, properties: [:]))
+        let item = NativeClipboardItem(["public.png": Data("broken PNG".utf8), "public.jpeg": jpeg])
+        let converted = try XCTUnwrap(NativeClipboardConversion.convert(NativeClipboardSnapshot(changeCount: 1, items: [item, NativeClipboardItem(["public.jpeg": jpeg])]), preferences: HelperPreferences()))
+        XCTAssertEqual(converted.images.count, 2)
+        XCTAssertEqual(converted.images.map(\.mimeType), ["image/jpeg", "image/jpeg"])
+        XCTAssertEqual(converted.sourceArtifact.parts.filter { $0.role == "original" }.count, 3)
+    }
+    func testMixedNativeDerivedHTMLRetainsEachItemIndex() throws {
+        let rtf = Data("{\\rtf1\\ansi RTF second}".utf8)
+        let items = [NativeClipboardItem(["public.html": Data("<h1>HTML first</h1>".utf8)]), NativeClipboardItem(["public.utf8-plain-text": Data("plain middle".utf8)]), NativeClipboardItem(["public.rtf": rtf])]
+        let converted = try XCTUnwrap(NativeClipboardConversion.convert(NativeClipboardSnapshot(changeCount: 1, items: items), preferences: HelperPreferences()))
+        let derived = converted.sourceArtifact.parts.filter { $0.role == "derived" && $0.mimeType == "text/html" }
+        XCTAssertEqual(derived.map(\.itemIndex), [0, 2])
+        guard derived.count == 2 else { return }
+        XCTAssertTrue(String(data: try XCTUnwrap(Data(base64Encoded: derived[1].dataBase64)), encoding: .utf8)?.contains("RTF second") == true)
+        XCTAssertEqual(converted.plainText, "plain middle\n\nRTF second")
+        XCTAssertEqual(converted.sourceArtifact.parts.filter { $0.role == "original" }.map(\.itemIndex), [0, 1, 2])
+    }
     func testSourceItemOrderAndSecretFiltering() throws {
         let items = [NativeClipboardItem(["public.utf8-plain-text": Data("one".utf8)]), NativeClipboardItem(["public.utf8-plain-text": Data("two".utf8)])]
         let converted = try XCTUnwrap(NativeClipboardConversion.convert(NativeClipboardSnapshot(changeCount: 1, items: items), preferences: HelperPreferences()))
