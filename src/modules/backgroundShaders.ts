@@ -158,6 +158,7 @@ uniform float u_gamma;
 uniform float u_tone_map;
 uniform float u_destination_p3;
 uniform vec2 u_field_gain;
+uniform vec3 u_field_offset;
 // 六个色板与小纹理使用统一 D65 OKLab，不随屏幕色域切换而改变含义。
 uniform vec3 u_left_field;
 uniform vec3 u_right_field;
@@ -235,8 +236,10 @@ void main() {
   }
   // 以来源中心与整体颜色锚定基调，局部变化独立叠加，避免混色向灰白或橙色漂移。
   vec3 anchor = mix(u_average, u_center_field, 0.75);
-  vec3 lab = anchor + (local - u_average) * vec3(1.0, u_field_gain.y, u_field_gain.y);
-  lab.x = (0.14 + anchor.x * 0.49 + (local.x - u_average.x) * u_field_gain.x * min(u_contrast, 1.1)) * sqrt(max(u_exposure, 0.01) / 1.02);
+  // 相位池中心只在换图时求一次，局部动态不会被逐帧归一。
+  vec3 deviation = local - u_average - u_field_offset;
+  vec3 lab = anchor + deviation * vec3(1.0, u_field_gain.y, u_field_gain.y);
+  lab.x = (0.14 + anchor.x * 0.49 + deviation.x * u_field_gain.x * min(u_contrast, 1.1)) * sqrt(max(u_exposure, 0.01) / 1.02);
   lab.x = pow(max(lab.x, 0.0), max(u_gamma / 0.96, 0.01));
   lab.yz *= 0.9 * clamp(u_saturation / 1.2, 0.75, 1.25);
   float edge = smoothstep(0.22, 0.88, length(uv - 0.5));

@@ -39,6 +39,10 @@ export function sampleBackgroundMotion(u: number, v: number, phase: number, aspe
   const angle = (phase * ANGULAR_SPEED + INITIAL_ANGLE) % (Math.PI * 2)
   const cosine = Math.cos(angle), sine = Math.sin(angle)
   const shear = Math.sin(phase * SHEAR_SPEED + 1.3) * SHEAR_AMPLITUDE
+  return sampleMotionCoordinates(u, v, cosine, sine, shear, aspect, out)
+}
+
+function sampleMotionCoordinates(u: number, v: number, cosine: number, sine: number, shear: number, aspect: number, out: Float64Array) {
   let x = (u - 0.5) * Math.max(0.2, Math.min(5, aspect))
   const y = 0.5 - v
   x += shear * Math.sin(y * SHEAR_FREQUENCY) / SHEAR_FREQUENCY
@@ -55,23 +59,32 @@ export function mirrorBackgroundCoordinate(value: number) {
 }
 
 type ArtworkGain = readonly [number, number]
-const DEFAULT_ARTWORK_GAIN: ArtworkGain = [0.25, 0.5]
-const gainCache = new WeakMap<ArtworkField, Map<number, ArtworkGain>>()
-/** 换图/宽高比分档改变时分别校正 L 与 ab；每个相位独立测空间方差，不逐帧归一。 */
-export function backgroundArtworkGains(field: ArtworkField | undefined, aspect: number): ArtworkGain {
-  if (!field || !Number.isFinite(field.targetLStd)) return DEFAULT_ARTWORK_GAIN
+export type ArtworkProfile = { gain: ArtworkGain; offset: readonly [number, number, number] }
+const DEFAULT_ARTWORK_PROFILE: ArtworkProfile = { gain: [0.25, 0.5], offset: [0, 0, 0] }
+const profileCache = new WeakMap<ArtworkField, Map<number, ArtworkProfile>>()
+/** 换图/宽高比分档时一并校正空间幅度与相位池中心；保留每帧自然的均色变化。 */
+export function backgroundArtworkProfile(field: ArtworkField | undefined, aspect: number): ArtworkProfile {
+  if (!field || !Number.isFinite(field.targetLStd)) return DEFAULT_ARTWORK_PROFILE
   const bucket = Math.round(Math.max(0.2, Math.min(5, aspect)) * 20)
-  let gains = gainCache.get(field)
-  if (!gains) { gains = new Map(); gainCache.set(field, gains) }
-  const cached = gains.get(bucket)
+  let profiles = profileCache.get(field)
+  if (!profiles) { profiles = new Map(); profileCache.set(field, profiles) }
+  const cached = profiles.get(bucket)
   if (cached) return cached
   const coordinates = new Float64Array(4)
   const first = new Float64Array(3), second = new Float64Array(3)
   let lightnessStd = 0, colorStd = 0
-  for (let phase = 0; phase < 360; phase += 45) {
+  const pooledMean = [0, 0, 0]
+  // 统计积分覆盖旋转/剪切的联合分布，不把动画开始后的短时间段当成长期分布。
+  // 三个 Chebyshev 剪切节点交错八个角度，避免规则角网格在宽屏上产生方向混叠。
+  const angleCount = 8, shearCount = 3, phaseCount = angleCount * shearCount
+  for (let phase = 0; phase < phaseCount; phase += 1) {
+    const row = Math.floor(phase / angleCount)
+    const angle = INITIAL_ANGLE + (phase % angleCount + row / shearCount) * Math.PI * 2 / angleCount
+    const cosine = Math.cos(angle), sine = Math.sin(angle)
+    const shear = SHEAR_AMPLITUDE * Math.cos((row + 0.5) * Math.PI / shearCount)
     const sums = [0, 0, 0], squares = [0, 0, 0]
     for (let y = 0; y < 12; y += 1) for (let x = 0; x < 16; x += 1) {
-      sampleBackgroundMotion((x + 0.5) / 16, (y + 0.5) / 12, phase, bucket / 20, coordinates)
+      sampleMotionCoordinates((x + 0.5) / 16, (y + 0.5) / 12, cosine, sine, shear, bucket / 20, coordinates)
       sampleArtworkLab(field, mirrorBackgroundCoordinate(coordinates[0]), mirrorBackgroundCoordinate(coordinates[1]), first)
       sampleArtworkLab(field, mirrorBackgroundCoordinate(coordinates[2]), mirrorBackgroundCoordinate(coordinates[3]), second)
       for (let channel = 0; channel < 3; channel += 1) {
@@ -79,18 +92,29 @@ export function backgroundArtworkGains(field: ArtworkField | undefined, aspect: 
         sums[channel] += value; squares[channel] += value * value
       }
     }
+    // 延拓与视窗不保原图均值；复用已有 sums，避免 gain 再给锚点叠加 DC 偏移。
+    for (let channel = 0; channel < 3; channel += 1) pooledMean[channel] += sums[channel] / (192 * phaseCount)
     const variance = squares.map((sum, channel) => Math.max(0, sum / 192 - (sums[channel] / 192) ** 2))
-    lightnessStd += Math.sqrt(variance[0]) / 8
-    colorStd += Math.sqrt(variance[1] + variance[2]) / 8
+    lightnessStd += Math.sqrt(variance[0]) / phaseCount
+    colorStd += Math.sqrt(variance[1] + variance[2]) / phaseCount
   }
   const luminanceGain = lightnessStd > 1e-5 ? Math.max(0.08, Math.min(1.2, field.targetLStd! / lightnessStd)) : 0.25
   const chromaGain = colorStd > 1e-5 && Number.isFinite(field.targetABStd)
     ? Math.max(0.08, Math.min(1.8, field.targetABStd! / (colorStd * 0.9))) : 0.5
-  const result: ArtworkGain = [luminanceGain, chromaGain]
+  const average = field.palette?.average
+  const result: ArtworkProfile = {
+    gain: [luminanceGain, chromaGain],
+    offset: average ? [pooledMean[0] - average[0], pooledMean[1] - average[1], pooledMean[2] - average[2]] : [0, 0, 0],
+  }
   // 每个来源仅留最近四个宽高比分档，WeakMap 不延长小场景的生命周期。
-  if (gains.size >= 4) gains.delete(gains.keys().next().value!)
-  gains.set(bucket, result)
+  if (profiles.size >= 4) profiles.delete(profiles.keys().next().value!)
+  profiles.set(bucket, result)
   return result
+}
+
+/** 兼容只需要幅度的调用方；与完整 profile 共享同一次有界分析和缓存。 */
+export function backgroundArtworkGains(field: ArtworkField | undefined, aspect: number): ArtworkGain {
+  return backgroundArtworkProfile(field, aspect).gain
 }
 
 export const AMBIENT_VERTEX_SHADER = `

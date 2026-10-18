@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { artworkFieldFromPixels, measureArtworkField, sampleArtworkLab, type ArtworkField } from './backgroundArtworkField'
-import { backgroundArtworkGains, backgroundMotionPhases, createBackgroundMesh, mirrorBackgroundCoordinate, sampleBackgroundMotion } from './backgroundMotion'
+import { backgroundArtworkGains, backgroundArtworkProfile, backgroundMotionPhases, createBackgroundMesh, mirrorBackgroundCoordinate, sampleBackgroundMotion } from './backgroundMotion'
 
 function pattern(color: (x: number, y: number) => number[]) {
   const data = new Uint8Array(64 * 64 * 4)
@@ -66,6 +66,36 @@ describe('background material transport', () => {
   })
 })
 
+// 独立密集积分；不调用待测运动/分析函数，也不使用短时间采样近似联合相位。
+function referenceProfile(field: ArtworkField, aspect: number) {
+  const first = new Float64Array(3), second = new Float64Array(3)
+  const mean = [0, 0, 0]
+  let lightnessStd = 0, chromaStd = 0
+  const angleCount = 48, shearCount = 16, count = angleCount * shearCount
+  for (let row = 0; row < shearCount; row += 1) for (let angleIndex = 0; angleIndex < angleCount; angleIndex += 1) {
+    const angle = (angleIndex + 0.5) * Math.PI * 2 / angleCount
+    const cosine = Math.cos(angle), sine = Math.sin(angle)
+    const shear = 0.55 * Math.cos((row + 0.5) * Math.PI / shearCount)
+    const sums = [0, 0, 0], squares = [0, 0, 0]
+    for (let y = 0; y < 12; y += 1) for (let x = 0; x < 16; x += 1) {
+      const py = 0.5 - (y + 0.5) / 12
+      const px = ((x + 0.5) / 16 - 0.5) * aspect + shear * Math.sin(py * 2.3) / 2.3
+      const u = (cosine * px - sine * py) * 0.78, v = (sine * px + cosine * py) * 0.78
+      sampleArtworkLab(field, mirrorBackgroundCoordinate(u + 0.5), mirrorBackgroundCoordinate(v + 0.5), first)
+      sampleArtworkLab(field, mirrorBackgroundCoordinate(-v * 0.88 + 0.62), mirrorBackgroundCoordinate(u * 0.88 + 0.38), second)
+      for (let channel = 0; channel < 3; channel += 1) {
+        const value = first[channel] * 0.76 + second[channel] * 0.24
+        sums[channel] += value; squares[channel] += value * value
+      }
+    }
+    for (let channel = 0; channel < 3; channel += 1) mean[channel] += sums[channel] / (192 * count)
+    const variance = squares.map((square, channel) => Math.max(0, square / 192 - (sums[channel] / 192) ** 2))
+    lightnessStd += Math.sqrt(variance[0]) / count
+    chromaStd += Math.sqrt(variance[1] + variance[2]) / count
+  }
+  return { mean, lightnessStd, chromaStd }
+}
+
 describe('source-adaptive spatial color', () => {
   it('retains coherent regions while rejecting high-frequency artwork with the same histogram', () => {
     const broad = pattern((x) => x < 32 ? [0, 0, 0] : [255, 255, 255])
@@ -96,6 +126,29 @@ describe('source-adaptive spatial color', () => {
     expect(measured.varianceL).toBeCloseTo(17 / 180, 7)
     expect(measureArtworkField(field, () => 0.3).lStd).toBeCloseTo(0, 7)
     expect(measureArtworkField(field, () => 0.8).lStd).toBeCloseTo(0, 7)
+  })
+
+  it.each([0.65, 1.65, 3])('integrates the long-term source mean and spatial contrast at aspect %s', (aspect) => {
+    const field = pattern((x, y) => x < 23 && y < 39 ? [230, 180, 140] : [20, 65, 110])
+    const reference = referenceProfile(field, aspect)
+    const profile = backgroundArtworkProfile(field, aspect)
+    profile.offset.forEach((value, channel) => {
+      expect(Math.abs(value + field.palette!.average[channel] - reference.mean[channel])).toBeLessThan(0.0015)
+    })
+    expect(Math.abs(field.targetLStd! / profile.gain[0] / reference.lightnessStd - 1)).toBeLessThan(0.02)
+    expect(Math.abs(field.targetABStd! / (profile.gain[1] * 0.9) / reference.chromaStd - 1)).toBeLessThan(0.02)
+  })
+
+  it('reuses the bounded profile cache without coloring neutral sources', () => {
+    const field = pattern((x) => [x * 4, x * 4, x * 4])
+    const profile = backgroundArtworkProfile(field, 1.6)
+    expect(profile.offset[1]).toBeCloseTo(0, 6); expect(profile.offset[2]).toBeCloseTo(0, 6)
+    expect(profile.offset.every(Number.isFinite)).toBe(true)
+    expect(backgroundArtworkProfile(field, 1.61)).toBe(profile)
+    expect(backgroundArtworkGains(field, 1.6)).toBe(profile.gain)
+    for (const aspect of [1.7, 1.8, 1.9, 2]) backgroundArtworkProfile(field, aspect)
+    expect(backgroundArtworkProfile(field, 1.6)).not.toBe(profile)
+    expect(backgroundArtworkProfile(undefined, 1.6).offset).toEqual([0, 0, 0])
   })
 
   it('extends arbitrary edge colors continuously through mirror seams', () => {

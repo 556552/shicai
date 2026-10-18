@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { build } from 'esbuild'
+import { readFile } from 'node:fs/promises'
 
 // 测试端打包实际模块，浏览器无需 /src 路由，开发服和标准 dist E2E 服均可运行。
 const browserModules = build({
@@ -129,7 +130,7 @@ void main() { vec2 uv = mix(v_artwork_uv.xy, v_artwork_uv.zw, u_secondary); gl_F
 
 type Frame = { at: number; phase: number; angles: number[]; gain: number[]; transition: number; width: number; height: number; pixels: number[] }
 type EngineProbe = { frames: Frame[]; contexts: number; programs: number; state: string }
-type HarnessWindow = Window & { motionHarness: { read(): EngineProbe; strength(value: number, slow?: boolean): void; visibility(hidden: boolean): void; scene(index: number): void; resize(): void; dispose(): void } }
+type HarnessWindow = Window & { motionHarness: { read(): EngineProbe; strength(value: number, slow?: boolean): void; visibility(hidden: boolean): void; scene(index: number): void; resize(): void; empty(hidden: boolean): void; dispose(): void } }
 
 async function readEngine(page: Page) {
   return page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.read())
@@ -188,6 +189,7 @@ test('background engine freezes and resumes its real motion phase through hidden
       visibility: hidden => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => hidden ? 'hidden' : 'visible' }); document.dispatchEvent(new Event('visibilitychange')) },
       scene: index => engine.updateScene(scenes[index]),
       resize: () => { canvas.style.width = '360px'; canvas.style.height = '640px'; window.dispatchEvent(new Event('resize')) },
+      empty: hidden => { canvas.style.width = hidden ? '0px' : '360px'; canvas.style.height = hidden ? '0px' : '640px'; window.dispatchEvent(new Event('resize')) },
       dispose: () => engine.dispose(),
     }
   }, await browserModules)
@@ -232,8 +234,133 @@ test('background engine freezes and resumes its real motion phase through hidden
   expect(resized.contexts).toBe(1)
   expect(resized.programs).toBe(1)
   expect(resized.state).toBe('running')
+  await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.empty(true))
+  const empty = await readEngine(page)
+  await page.clock.runFor(5000)
+  expect((await readEngine(page)).frames).toEqual(empty.frames)
+  expect((await readEngine(page)).state).toBe('paused')
+  await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.empty(false))
+  await page.clock.runFor(50)
+  const nonempty = await readEngine(page)
+  expect(nonempty.frames[empty.frames.length].phase).toBe(empty.frames.at(-1)!.phase)
+  expect(nonempty.contexts).toBe(1)
+  expect(nonempty.programs).toBe(1)
+  expect(nonempty.state).toBe('running')
+  await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.scene(0))
+  await page.clock.runFor(650)
+  const halfway = (await readEngine(page)).frames.at(-1)!
+  expect(halfway.transition).toBeGreaterThan(0.1)
+  expect(halfway.transition).toBeLessThan(0.6)
+  await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.strength(0))
+  const settled = await readEngine(page), selected = settled.frames.at(-1)!
+  expect(selected.phase).toBe(halfway.phase)
+  expect(selected.angles).toEqual(halfway.angles)
+  expect(selected.transition).toBe(1)
+  expect(settled.state).toBe('static')
+  await page.clock.runFor(1000)
+  expect((await readEngine(page)).frames).toEqual(settled.frames)
+  // 静止后重申同一目标应是幂等的；这也验证冻结结果来自选定图，而非过渡混合帧。
+  await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.scene(0))
+  const repeated = await readEngine(page), repeatedFrame = repeated.frames.at(-1)!
+  repeatedFrame.pixels.forEach((value, channel) => expect(Math.abs(value - selected.pixels[channel])).toBeLessThanOrEqual(1))
+  expect(repeated.contexts).toBe(1)
+  expect(repeated.programs).toBe(1)
   await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.dispose())
   await page.clock.runFor(200)
-  expect((await readEngine(page)).frames).toEqual(resized.frames)
-  await testInfo.attach('engine-motion-lifecycle.json', { body: JSON.stringify({ frozen, resumed, hidden, visible, interrupted, rapid, resized }), contentType: 'application/json' })
+  expect((await readEngine(page)).frames).toEqual(repeated.frames)
+  await testInfo.attach('engine-motion-lifecycle.json', { body: JSON.stringify({ frozen, resumed, hidden, visible, interrupted, rapid, resized, empty, nonempty, halfway, settled, repeated }), contentType: 'application/json' })
 })
+
+test('image background keeps its compositing opacity when callers stop motion and lower quality together', async ({ page }, testInfo) => {
+  const bundled = await build({
+    stdin: { contents: `
+      import React from 'react'
+      import { createRoot } from 'react-dom/client'
+      import { flushSync } from 'react-dom'
+      import { FullscreenDynamicBackground } from './src/modules/FullscreenDynamicBackground'
+      import { createBackgroundRenderProfile } from './src/modules/backgroundColorPipeline'
+      const root = createRoot(document.querySelector('#mount'))
+      const colors = { primary: '#246830', secondary: '#81724b', accent: '#c6b58f' }
+      const profile = createBackgroundRenderProfile(colors, undefined, 'image')
+      const source = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><defs><linearGradient id="g"><stop stop-color="#154327"/><stop offset="1" stop-color="#dec891"/></linearGradient></defs><rect width="640" height="360" fill="url(#g)"/></svg>')
+      const asset = { id: 901, contentHash: 'image-static-compositing-e2e', palette: colors, url: source, thumbnailUrl: source, motionPreset: 'soft' }
+      window.renderImageBackground = (motionEnabled, quality) => {
+        const before = window.imageProbe.read()
+        flushSync(() => root.render(React.createElement(FullscreenDynamicBackground, { asset, profile, motionEnabled, quality, renderStyle: 'image' })))
+        return before
+      }
+      window.disposeImageBackground = () => root.unmount()
+    `, resolveDir: process.cwd(), loader: 'tsx' },
+    bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2023', jsx: 'automatic',
+    loader: { '.css': 'empty', '.tsv': 'text' }, define: { 'import.meta.env': '{}' },
+  })
+  await openHarness(page)
+  await page.setContent('<!doctype html><body style="margin:0"><div id="mount" style="position:fixed;inset:0"></div></body>')
+  // 此诊断只比较稳态合成值；完整页面用例另外验证真实的透明度交接。
+  await page.addStyleTag({ content: (await readFile('src/styles/apple-effects.css', 'utf8')) + '\n:root { --apple-motion-ambient: 0s; --apple-ease: linear; }' })
+  await installBackgroundRenderProbeForImage(page)
+  await page.addScriptTag({ type: 'module', content: bundled.outputFiles[0].text })
+  const background = page.locator('.fullscreen-dynamic-background')
+  const read = () => page.evaluate(() => (window as unknown as ImageProbeWindow).imageProbe.read())
+  const render = (motion: boolean, quality: 'balanced' | 'static') => page.evaluate(({ motion, quality }) => (window as unknown as ImageProbeWindow).renderImageBackground(motion, quality), { motion, quality })
+  const styles = () => background.evaluate(node => {
+    const opacity = (selector: string) => Number(getComputedStyle(node.querySelector(selector)!).opacity)
+    return { canvas: opacity('canvas'), image: opacity('img'), flow: opacity('.fullscreen-background-flow'), color: opacity('.fullscreen-background-color'), scrim: opacity('.fullscreen-background-scrim'), vignette: opacity('.fullscreen-background-vignette') }
+  })
+  await render(true, 'balanced')
+  await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
+  await expect.poll(async () => (await read()).frames.length).toBeGreaterThan(3)
+  const canvas = await background.locator('canvas').elementHandle(), initial = await styles(), results = []
+  expect(initial.canvas).toBe(0.86)
+  expect(initial.image).toBe(0)
+  expect(initial.flow).toBe(0)
+  for (const quality of ['balanced', 'static'] as const) {
+    const before = await render(false, quality)
+    await expect(background).toHaveAttribute('data-background-state', 'static')
+    await expect(background).toHaveClass(/webgl-ready/)
+    const stopped = await read(), stopStyles = await styles()
+    expect(stopStyles).toEqual(initial)
+    expect(await background.locator('canvas').evaluate((node, previous) => node === previous, canvas)).toBe(true)
+    expect(stopped.contexts).toBe(before.contexts)
+    expect(stopped.frames.at(-1)!.phase).toBe(before.frames.at(-1)!.phase)
+    stopped.frames.at(-1)!.pixels.forEach((value, channel) => expect(Math.abs(value - before.frames.at(-1)!.pixels[channel])).toBeLessThanOrEqual(2))
+    await page.waitForTimeout(250)
+    expect((await read()).frames.length).toBe(stopped.frames.length)
+    results.push({ quality, before, stopped, styles: stopStyles })
+    await render(true, 'balanced')
+    await expect(background).toHaveAttribute('data-background-state', 'running')
+  }
+  await page.evaluate(() => (window as unknown as ImageProbeWindow).disposeImageBackground())
+  const closed = await read()
+  await page.waitForTimeout(100)
+  expect((await read()).frames.length).toBe(closed.frames.length)
+  await testInfo.attach('image-static-compositing.json', { body: JSON.stringify(results), contentType: 'application/json' })
+})
+
+type ImageProbeWindow = Window & {
+  renderImageBackground(motion: boolean, quality: 'balanced' | 'static'): { contexts: number; frames: Array<{ phase: number; pixels: number[] }> }
+  disposeImageBackground(): void
+  imageProbe: { read(): { contexts: number; frames: Array<{ phase: number; pixels: number[] }> } }
+}
+
+async function installBackgroundRenderProbeForImage(page: Page) {
+  await page.evaluate(() => {
+    const names = new WeakMap<WebGLUniformLocation, string>(), phases = new WeakMap<WebGLRenderingContext, number>(), contexts = new Set<WebGLRenderingContext>()
+    const frames: Array<{ phase: number; pixels: number[] }> = []
+    const prototype = WebGLRenderingContext.prototype, locate = prototype.getUniformLocation, scalar = prototype.uniform1f, draw = prototype.drawArrays
+    prototype.getUniformLocation = function (program, name) { const location = locate.call(this, program, name); if (location) names.set(location, name); return location }
+    prototype.uniform1f = function (location, value) { if (location && names.get(location) === 'u_time') phases.set(this, value); scalar.call(this, location, value) }
+    prototype.drawArrays = function (...args) {
+      draw.apply(this, args)
+      if (!(this.canvas instanceof HTMLCanvasElement) || !this.canvas.closest('.fullscreen-dynamic-background')) return
+      contexts.add(this)
+      const pixels: number[] = [], pixel = new Uint8Array(4)
+      for (const [u, v] of [[0.2, 0.25], [0.5, 0.5], [0.8, 0.75]]) {
+        this.readPixels(Math.floor(u * this.drawingBufferWidth), Math.floor(v * this.drawingBufferHeight), 1, 1, this.RGBA, this.UNSIGNED_BYTE, pixel)
+        pixels.push(...pixel.slice(0, 3))
+      }
+      frames.push({ phase: phases.get(this) ?? 0, pixels })
+    }
+    ;(window as unknown as ImageProbeWindow).imageProbe = { read: () => ({ contexts: contexts.size, frames: frames.slice() }) }
+  })
+}

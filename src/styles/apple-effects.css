@@ -580,13 +580,9 @@
   opacity: 0.86;
 }
 
-.fullscreen-background.quality-static canvas,
-.fullscreen-background.render-motion-reduced canvas {
-  display: none;
-}
-
-.fullscreen-background.quality-static > img,
-.fullscreen-background.render-motion-reduced > img {
+/* 备用画布用既有 opacity 隐藏，保留布局尺寸供静态首帧初始化。 */
+.fullscreen-background.webgl-fallback.quality-static > img,
+.fullscreen-background.webgl-fallback.render-motion-reduced > img {
   opacity: 0.84;
 }
 
@@ -598,8 +594,8 @@
   background: rgba(0, 0, 0, calc(var(--fullscreen-scrim-opacity, 0.38) + 0.08));
 }
 
-.fullscreen-background.quality-static .fullscreen-background-flow,
-.fullscreen-background.render-motion-reduced .fullscreen-background-flow {
+.fullscreen-background.webgl-fallback.quality-static .fullscreen-background-flow,
+.fullscreen-background.webgl-fallback.render-motion-reduced .fullscreen-background-flow {
   opacity: 0.28;
 }
 
@@ -2112,6 +2108,8 @@
   background: radial-gradient(ellipse at 50% 44%, transparent 26%, rgba(0, 0, 0, 0.12) 70%, rgba(0, 0, 0, 0.3));
 }
 
+/* GPU 就绪后停止备用层动画，避免 opacity 关键帧重新显示本应隐藏的色层。 */
+.fullscreen-dynamic-background.webgl-ready,
 .fullscreen-dynamic-background[data-background-state="paused"],
 .fullscreen-dynamic-background[data-background-state="static"],
 .fullscreen-dynamic-background[data-background-state="lost"],

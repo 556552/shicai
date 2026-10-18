@@ -5,7 +5,7 @@ import { APPLE_AMBIENT_FRAGMENT_SHADER, IMAGE_FRAGMENT_SHADER, VERTEX_SHADER } f
 import type { ArtworkField } from './backgroundArtworkField'
 import { convertArtworkField } from './backgroundArtworkField'
 import { rgbToLab } from './backgroundPerceptualColor'
-import { AMBIENT_VERTEX_SHADER, backgroundArtworkGains, backgroundMotionPhases, createBackgroundMesh } from './backgroundMotion'
+import { AMBIENT_VERTEX_SHADER, backgroundArtworkProfile, backgroundMotionPhases, createBackgroundMesh } from './backgroundMotion'
 
 export type BackgroundEngineState = 'running' | 'paused' | 'lost' | 'static' | 'fallback'
 export type BackgroundEngineScene = {
@@ -29,7 +29,7 @@ const PALETTE_UNIFORMS = ['left_field', 'right_field', 'center_field', 'highligh
 const UNIFORMS = ['image', 'flow', 'previous_flow', 'resolution', 'image_resolution', 'time', 'transition', 'has_flow',
   'strength', 'scrim', 'exposure', 'saturation', 'contrast', 'gamma', 'tone_map', 'primary', 'secondary', 'accent',
   'left_field', 'right_field', 'center_field', 'highlight', 'shadow', 'average',
-  'artwork', 'previous_artwork', 'artwork_mix', 'destination_p3', 'field_gain', 'motion_phase'] as const
+  'artwork', 'previous_artwork', 'artwork_mix', 'destination_p3', 'field_gain', 'field_offset', 'motion_phase'] as const
 
 export const NEUTRAL_BACKGROUND_FLOW = new Uint8Array([128, 128, 0, 128])
 
@@ -60,6 +60,9 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   let previousGain: readonly number[] = [0.25, 0.5]
   let targetGain: readonly number[] = [0.25, 0.5]
   const blendedGain = new Float32Array([0.25, 0.5])
+  let previousOffset: readonly number[] = [0, 0, 0]
+  let targetOffset: readonly number[] = [0, 0, 0]
+  const blendedOffset = new Float32Array(3)
   let gainAspect = 0
   const vertices = perceptual ? createBackgroundMesh() : new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])
   let previous = targetPalette
@@ -107,13 +110,26 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     frame = 0
     timer = 0
   }
+  const suspendEmptySurface = () => {
+    if (size.width > 0 && size.height > 0) return false
+    cancel()
+    lastFrame = nextRender = sampleStart = 0
+    samples = slowSamples = 0
+    gainAspect = 0
+    notify('paused')
+    return true
+  }
   const frameMs = () => 1000 / (tier < 2 ? 30 : tier === 2 ? 24 : 20)
   const resize = () => {
-    const aspect = size.width / Math.max(1, size.height)
+    const aspect = Math.max(0.2, Math.min(5, size.width / Math.max(1, size.height)))
     if (perceptual && Math.abs(gainAspect - aspect) > 0.05) {
-      targetGain = backgroundArtworkGains(scene.artwork, aspect)
+      const targetProfile = backgroundArtworkProfile(scene.artwork, aspect)
+      targetGain = targetProfile.gain; targetOffset = targetProfile.offset
       // 快切快照没有原图统计，保留它当时已经显示的 gain，避免 resize 覆盖为默认值。
-      if (previousScene.artwork?.statistics || !previousScene.artwork) previousGain = backgroundArtworkGains(previousScene.artwork, aspect)
+      if (previousScene.artwork?.statistics || !previousScene.artwork) {
+        const previousProfile = backgroundArtworkProfile(previousScene.artwork, aspect)
+        previousGain = previousProfile.gain; previousOffset = previousProfile.offset
+      }
       gainAspect = aspect
     }
     const high = options.quality === 'high'
@@ -208,7 +224,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   }
   const draw = (now: number) => {
     frame = 0
-    if (disposed || lost || paused || !program) return
+    if (disposed || lost || paused || !program || suspendEmptySurface()) return
     const elapsed = lastFrame ? now - lastFrame : 0
     if (!frozen && nextRender && now < nextRender - 0.5) { schedule(); return }
     lastFrame = now
@@ -240,6 +256,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     const blend = progress * progress * (3 - 2 * progress)
     blended = blendPalette(previous, targetPalette, blend, perceptual)
     for (let channel = 0; channel < 2; channel += 1) blendedGain[channel] = previousGain[channel] * (1 - blend) + targetGain[channel] * blend
+    for (let channel = 0; channel < 3; channel += 1) blendedOffset[channel] = previousOffset[channel] * (1 - blend) + targetOffset[channel] * blend
     const profile = options.profile
     gl.uniform2f(uniforms.resolution, canvas.width, canvas.height)
     gl.uniform2f(uniforms.image_resolution, scene.image?.naturalWidth || 1, scene.image?.naturalHeight || 1)
@@ -250,6 +267,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     }
     gl.uniform1f(uniforms.destination_p3, (gl as WebGLRenderingContext & {drawingBufferColorSpace?: string}).drawingBufferColorSpace === 'display-p3' ? 1 : 0)
     gl.uniform2f(uniforms.field_gain, blendedGain[0], blendedGain[1])
+    gl.uniform3fv(uniforms.field_offset, blendedOffset)
     gl.uniform1f(uniforms.transition, blend)
     gl.uniform2f(uniforms.artwork_mix, previousScene.artworkWeight, scene.artwork ? 1 : 0)
     gl.uniform1f(uniforms.has_flow, scene.flowSize > 1 ? 1 : 0)
@@ -271,17 +289,24 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     })
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, vertices.length / 2)
     notify(frozen ? 'static' : 'running')
-    // 仅观察已存在的帧时间，不同步读取 GPU；持续超预算时逐级减轻背景负担。
-    if (!sampleStart) sampleStart = now
-    if (elapsed > 0) { samples += 1; if (elapsed > frameMs() * 1.55) slowSamples += 1 }
-    if (now - sampleStart > 3000 && samples > 15) {
-      const ratio = slowSamples / samples
-      if (ratio > 0.25 && tier < 3) tier += 1
-      else if (tier === 3 && ratio > 0.6) exhaustedWindows += 1
-      else exhaustedWindows = 0
-      if (exhaustedWindows >= 2) { degradedToStatic = true; frozen = true; notify('static') }
-      sampleStart = now
-      samples = slowSamples = 0
+    // 只统计连续动画帧；静态的按需重绘间隔不能当成动画慢帧。
+    if (!frozen) {
+      if (!sampleStart) sampleStart = now
+      if (elapsed > 0) { samples += 1; if (elapsed > frameMs() * 1.55) slowSamples += 1 }
+      if (now - sampleStart > 3000 && samples > 15) {
+        const ratio = slowSamples / samples
+        if (ratio > 0.25 && tier < 3) tier += 1
+        else if (tier === 3 && ratio > 0.6) exhaustedWindows += 1
+        else exhaustedWindows = 0
+        if (exhaustedWindows >= 2) {
+          degradedToStatic = true; frozen = true; transitionStart = time - 2
+          notify('static')
+          // 当前帧已上传混合进度；仅补一个目标场景末帧，之后完全停止调度。
+          if (progress < 1) frame = window.requestAnimationFrame(draw)
+        }
+        sampleStart = now
+        samples = slowSamples = 0
+      }
     }
     schedule()
   }
@@ -291,7 +316,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     size.height = rect.height
   }
   const invalidate = () => {
-    if (disposed || lost || paused || !program) return
+    if (disposed || lost || paused || !program || suspendEmptySurface()) return
     if (frozen) draw(performance.now())
     else schedule()
   }
@@ -342,9 +367,11 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
       const nextFrozen = degradedToStatic || quality === 'static' || profile.reducedMotion || (perceptual && profile.dynamicStrength <= 0)
       if (nextFrozen !== frozen) {
         frozen = nextFrozen
+        // 停止运动时静止在当前选定场景，避免把未完成切图永久停在两图混合态。
+        if (frozen) transitionStart = time - 2
         cancel()
-        lastFrame = 0
-        nextRender = 0
+        lastFrame = nextRender = sampleStart = 0
+        samples = slowSamples = exhaustedWindows = 0
       }
       invalidate()
     },
@@ -362,7 +389,9 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
       }
       previous = perceptual ? blended : convertAppleAmbientPalette(blended, next.palette.colorSpace ?? 'srgb')
       previousGain = [blendedGain[0], blendedGain[1]]
-      targetGain = backgroundArtworkGains(next.artwork, size.width / Math.max(1, size.height))
+      previousOffset = [blendedOffset[0], blendedOffset[1], blendedOffset[2]]
+      const targetProfile = backgroundArtworkProfile(next.artwork, size.width / Math.max(1, size.height))
+      targetGain = targetProfile.gain; targetOffset = targetProfile.offset
       previousScene = nextPrevious
       scene = next
       targetPalette = paletteFor(next)

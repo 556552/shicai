@@ -93,6 +93,33 @@ describe('background engine performance governor', () => {
     engine.dispose()
   })
 
+  it('ignores sparse static redraws when deciding whether animation is too slow', () => {
+    const { engine, canvas, onState, tick, timers, frames, browserWindow } = engineHarness('static')
+    for (let i = 0; i < 200; i += 1) {
+      tick(100)
+      browserWindow.dispatchEvent(new Event('resize'))
+    }
+    expect(canvas.width * canvas.height).toBe(960 * 540)
+    engine.updateProfile(createBackgroundRenderProfile(null), 'auto', false)
+    tick(1000 / 30)
+    expect(onState).toHaveBeenLastCalledWith('running')
+    expect(timers.size + frames.size).toBeGreaterThan(0)
+    engine.dispose()
+  })
+
+  it('starts a fresh load window after a deliberate static interval', () => {
+    const { engine, canvas, tick, viewports } = engineHarness()
+    for (let i = 0; i < 25; i += 1) tick(100)
+    expect(viewports).toHaveLength(1)
+    engine.updateProfile(createBackgroundRenderProfile(null), 'static', false)
+    tick(10_000)
+    engine.updateProfile(createBackgroundRenderProfile(null), 'auto', false)
+    for (let i = 0; i < 3; i += 1) tick(1000 / 30)
+    expect(canvas.width * canvas.height).toBe(960 * 540)
+    expect(viewports).toHaveLength(1)
+    engine.dispose()
+  })
+
   it('keeps the 30 fps target on a 100 Hz display instead of slipping to 25 fps', () => {
     const { engine, gl, tick } = engineHarness()
     const initialDraws = gl.drawArrays.mock.calls.length
@@ -163,6 +190,60 @@ describe('background engine performance governor', () => {
     engine.dispose()
   })
 
+  it('settles the selected artwork when motion stops halfway through a transition', () => {
+    const { engine, gl, tick, timers, frames } = engineHarness('auto', artworkScene(artwork(0)))
+    engine.updateScene(artworkScene(artwork(255)))
+    for (let i = 0; i < 24; i += 1) tick(1000 / 30)
+    const uniform = (name: string) => gl.uniform1f.mock.calls.filter(([key]) => key === name).at(-1)![1] as number
+    expect(uniform('u_transition')).toBeGreaterThan(0.3)
+    expect(uniform('u_transition')).toBeLessThan(0.7)
+    const phase = uniform('u_time')
+    engine.updateProfile({ ...createBackgroundRenderProfile(null), dynamicStrength: 0 }, 'auto', false)
+    expect(uniform('u_transition')).toBe(1)
+    expect(uniform('u_time')).toBe(phase)
+    const draws = gl.drawArrays.mock.calls.length
+    tick(10_000)
+    expect(gl.drawArrays).toHaveBeenCalledTimes(draws)
+    expect(timers.size + frames.size).toBe(0)
+    engine.dispose()
+  })
+
+  it('draws the selected target once when sustained load freezes an unfinished transition', () => {
+    const { engine, gl, onState, tick, timers, frames } = engineHarness('auto', artworkScene(artwork(0)))
+    for (let i = 0; i < 150; i += 1) tick(100)
+    engine.updateScene(artworkScene(artwork(255)))
+    for (let i = 0; i < 50; i += 1) tick(100)
+    expect(onState).toHaveBeenLastCalledWith('static')
+    expect(gl.uniform1f.mock.calls.filter(([name]) => name === 'u_transition').at(-1)![1]).toBe(1)
+    const phases = gl.uniform1f.mock.calls.filter(([name]) => name === 'u_time')
+    expect(phases.at(-1)![1]).toBe(phases.at(-2)![1])
+    expect(timers.size + frames.size).toBe(0)
+    const draws = gl.drawArrays.mock.calls.length
+    tick(10_000)
+    expect(gl.drawArrays).toHaveBeenCalledTimes(draws)
+    engine.dispose()
+  })
+
+  it('stops work for a collapsed surface and resumes from its current phase', () => {
+    const { engine, canvas, gl, onState, tick, timers, frames, browserWindow } = engineHarness()
+    for (let i = 0; i < 8; i += 1) tick(1000 / 30)
+    const phase = () => gl.uniform1f.mock.calls.filter(([name]) => name === 'u_time').at(-1)![1] as number
+    const stoppedPhase = phase()
+    canvas.getBoundingClientRect.mockReturnValue({ width: 0, height: 0 })
+    browserWindow.dispatchEvent(new Event('resize'))
+    const stoppedDraws = gl.drawArrays.mock.calls.length
+    tick(5000)
+    expect(gl.drawArrays).toHaveBeenCalledTimes(stoppedDraws)
+    expect(timers.size + frames.size).toBe(0)
+    expect(onState).toHaveBeenLastCalledWith('paused')
+    canvas.getBoundingClientRect.mockReturnValue({ width: 5120, height: 2880 })
+    browserWindow.dispatchEvent(new Event('resize'))
+    tick(1000 / 30)
+    expect(phase()).toBe(stoppedPhase)
+    expect(onState).toHaveBeenLastCalledWith('running')
+    engine.dispose()
+  })
+
   it('keeps a rapid-transition gain snapshot when resize changes the viewport aspect', () => {
     const { engine, gl, tick, canvas, browserWindow } = engineHarness('auto', artworkScene(artwork(20)))
     const wide = artworkFieldFromPixels(new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255]), 2, 1)!
@@ -175,6 +256,25 @@ describe('background engine performance governor', () => {
     browserWindow.dispatchEvent(new Event('resize'))
     tick(1000 / 30)
     gain().forEach((value, channel) => expect(value).toBeCloseTo(snapshot[channel], 2))
+    engine.dispose()
+  })
+
+  it('keeps the displayed color-center snapshot through rapid switching and an aspect change', () => {
+    const source = new Uint8Array(64 * 64 * 4)
+    for (let y = 0; y < 64; y += 1) for (let x = 0; x < 64; x += 1) {
+      source.set(x < 16 && y < 24 ? [240, 30, 10, 255] : [15 + x, 30 + y, 150, 255], (y * 64 + x) * 4)
+    }
+    const { engine, gl, tick, canvas, browserWindow } = engineHarness('auto', artworkScene(artwork(20)))
+    engine.updateScene(artworkScene(artworkFieldFromPixels(source, 64, 64)!))
+    for (let i = 0; i < 24; i += 1) tick(1000 / 30)
+    const offset = () => Array.from(gl.uniform3fv.mock.calls.filter(([name]) => name === 'u_field_offset').at(-1)![1])
+    const snapshot = offset()
+    expect(Math.hypot(...snapshot)).toBeGreaterThan(0.001)
+    engine.updateScene(artworkScene(artwork(160)))
+    canvas.getBoundingClientRect.mockReturnValue({ width: 900, height: 1400 })
+    browserWindow.dispatchEvent(new Event('resize'))
+    tick(1000 / 30)
+    offset().forEach((value, channel) => expect(Math.abs(value - snapshot[channel])).toBeLessThan(0.0001))
     engine.dispose()
   })
 

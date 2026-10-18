@@ -50,12 +50,17 @@ export function FullscreenDynamicBackground({
   const engineRef = useRef<ReturnType<typeof createBackgroundEngine>>(null)
   const [ready, setReady] = useState(false)
   const [state, setState] = useState<BackgroundEngineState | 'loading'>('loading')
+  // 调用方可能在关动态时同时传 static；保留原合成画质，避免图片风格透明度跳变。
+  const [compositingQuality, setCompositingQuality] = useState<BackgroundRenderQuality>(quality === 'static' ? 'auto' : quality)
+  if (quality !== 'static' && quality !== compositingQuality) setCompositingQuality(quality)
   const [imageScene, setImageScene] = useState<BackgroundEngineScene | null>(null)
   const src = backgroundAssetImageSrc(asset, 'full')
   const thumbnailSrc = backgroundAssetImageSrc(asset, 'thumbnail')
   const renderProfile = useMemo(() => profile ?? createBackgroundRenderProfile(asset?.palette), [asset?.palette, profile])
   const resolvedRenderStyle = renderStyle ?? renderProfile.renderStyle
   const animate = motionEnabled && quality !== 'static' && !renderProfile.reducedMotion && asset?.motionPreset !== 'still'
+  // 静态与动态共用同一色场；静态仅停排帧，不换成另一套 CSS 配色。
+  const engineQuality: BackgroundRenderQuality = animate ? quality : 'static'
   const slow = asset?.motionPreset === 'slow'
   const fallbackScene = useMemo<BackgroundEngineScene>(() => ({
     palette: src ? DEFAULT_APPLE_AMBIENT_PALETTE : {
@@ -74,8 +79,8 @@ export function FullscreenDynamicBackground({
   }), [src, renderProfile.primary, renderProfile.secondary, renderProfile.accent])
   const scene = src && imageScene ? imageScene : fallbackScene
   const sceneRef = useRef(scene)
-  const optionsRef = useRef({ renderProfile, quality, slow })
-  useEffect(() => { optionsRef.current = { renderProfile, quality, slow } }, [renderProfile, quality, slow])
+  const optionsRef = useRef({ renderProfile, quality: engineQuality, slow })
+  useEffect(() => { optionsRef.current = { renderProfile, quality: engineQuality, slow } }, [renderProfile, engineQuality, slow])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -126,7 +131,7 @@ export function FullscreenDynamicBackground({
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas || !animate) {
+    if (!canvas) {
       setReady(false)
       setState('static')
       return
@@ -147,18 +152,18 @@ export function FullscreenDynamicBackground({
     })
     engineRef.current = engine
     return () => { engineRef.current = null; engine?.dispose() }
-  }, [animate, resolvedRenderStyle])
+  }, [resolvedRenderStyle])
 
   useEffect(() => {
-    engineRef.current?.updateProfile(renderProfile, quality, slow)
-  }, [renderProfile, quality, slow])
+    engineRef.current?.updateProfile(renderProfile, engineQuality, slow)
+  }, [renderProfile, engineQuality, slow])
 
   const style = useMemo(() => ({
     ...backgroundPaletteStyle(asset?.palette),
     ...appleAmbientPaletteStyle(scene.palette),
     ...backgroundRenderProfileStyle(renderProfile),
   }), [asset?.palette, scene.palette, renderProfile])
-  const fallbackImageStyle: CSSProperties | undefined = !animate
+  const fallbackImageStyle: CSSProperties | undefined = !animate && !ready
     ? { opacity: resolvedRenderStyle === 'appleAmbient' ? 0.06 : 0.84 }
     : undefined
   const classes = [
@@ -166,13 +171,15 @@ export function FullscreenDynamicBackground({
     src ? 'has-image' : 'fallback',
     animate ? `motion-${slow ? 'slow' : 'soft'} motion-dynamic` : 'motion-still',
     `quality-${animate ? quality : 'static'}`,
+    // 保留用户画质的合成样式，关闭动态不应改变图片风格的画布不透明度。
+    !animate ? `quality-${compositingQuality}` : '',
     `render-style-${resolvedRenderStyle}`,
     backgroundRenderProfileClassName({ ...renderProfile, renderStyle: resolvedRenderStyle }),
     ready ? 'webgl-ready' : 'webgl-fallback',
   ].join(' ')
   return (
     <div className={classes} style={style} aria-hidden="true" data-background-state={state}>
-      <canvas key={`${animate}:${resolvedRenderStyle}`} ref={canvasRef} />
+      <canvas key={resolvedRenderStyle} ref={canvasRef} />
       {src || thumbnailSrc ? (
         <img className="fallback-blur" src={thumbnailSrc || src} alt="" draggable={false} style={fallbackImageStyle} />
       ) : null}
