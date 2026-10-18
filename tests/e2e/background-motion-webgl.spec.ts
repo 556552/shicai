@@ -182,7 +182,7 @@ test('background engine freezes and resumes its real motion phase through hidden
     const modules = await load(moduleUrl) as BrowserModules
     const { createBackgroundEngine, NEUTRAL_BACKGROUND_FLOW } = modules.engine
     const { DEFAULT_APPLE_AMBIENT_PALETTE } = modules.scene
-    const { artworkFieldFromPixels } = modules.field
+    const { artworkFieldFromPixels, DEFAULT_ARTWORK_ENCODING } = modules.field
     const canvas = document.querySelector('canvas')!, gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: false })!
     if (!gl) throw Error('Real WebGL context unavailable')
     const frames: Frame[] = [], names = new WeakMap<WebGLUniformLocation, string>(), values = new Map<string, number[]>()
@@ -205,6 +205,16 @@ test('background engine freezes and resumes its real motion phase through hidden
       for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) source.set(index === 0 ? [30 + x * 2, 30 + y * 2, 190, 255] : index === 1 ? [20 + x * 3, 210 - y * 2, 35, 255] : [220 - x * 2, 35, 20 + y * 3, 255], (y * 64 + x) * 4)
       return { palette: DEFAULT_APPLE_AMBIENT_PALETTE, flow: NEUTRAL_BACKGROUND_FLOW, flowSize: 1, artwork: artworkFieldFromPixels(source, 64, 64)! }
     })
+    // 相同 canonical Lab，以两套不同码域表示；验证真实 shader 的旧/新独立解码。
+    const legacy = new Uint8Array(16 * 16 * 4), adaptive = new Uint8Array(legacy.length)
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      legacy.set([64 + x * 8, 120 + x, 110 + y * 2, 255], (y * 16 + x) * 4)
+      adaptive.set([x * 17, x * 17, y * 17, 255], (y * 16 + x) * 4)
+    }
+    for (const artwork of [
+      { pixels: legacy, size: 16 as const, colorSpace: 'srgb' as const, encoding: DEFAULT_ARTWORK_ENCODING },
+      { pixels: adaptive, size: 16 as const, colorSpace: 'p3' as const, encoding: { scale: [120 / 255, 15 * 0.8 / 255, 30 * 0.8 / 255] as [number, number, number], offset: [64 / 255, -8 * 0.8 / 255, -18 * 0.8 / 255] as [number, number, number] } },
+    ]) scenes.push({ palette: DEFAULT_APPLE_AMBIENT_PALETTE, flow: NEUTRAL_BACKGROUND_FLOW, flowSize: 1, artwork })
     // 此处只测引擎调度，使用完整 profile 固定输入；产品 profile 分析由既有全屏 E2E 覆盖。
     const profile: import('../../src/modules/backgroundColorPipeline').BackgroundRenderProfile = {
       primary: [0.72, 0.62, 0.51], secondary: [0.27, 0.4, 0.24], accent: [0.69, 0.78, 0.75],
@@ -315,10 +325,28 @@ test('background engine freezes and resumes its real motion phase through hidden
   repeatedFrame.pixels.forEach((value, channel) => expect(Math.abs(value - selected.pixels[channel])).toBeLessThanOrEqual(1))
   expect(repeated.contexts).toBe(1)
   expect(repeated.programs).toBe(1)
+  await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.scene(3))
+  const canonical = (await readEngine(page)).frames.at(-1)!
+  await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.scene(4))
+  const adaptive = (await readEngine(page)).frames.at(-1)!
+  adaptive.pixels.forEach((value, channel) => expect(Math.abs(value - canonical.pixels[channel])).toBeLessThanOrEqual(1))
+  // 用极小正强度推进切图时钟，相位变化低于像素精度；验证两套码域半程及快切仍同色。
+  await page.evaluate(() => { (window as unknown as HarnessWindow).motionHarness.strength(1e-9); (window as unknown as HarnessWindow).motionHarness.scene(3) })
+  await page.clock.runFor(800)
+  const codecHalfway = (await readEngine(page)).frames.at(-1)!
+  expect(codecHalfway.transition).toBeGreaterThan(0.35)
+  expect(codecHalfway.transition).toBeLessThan(0.65)
+  codecHalfway.pixels.forEach((value, channel) => expect(Math.abs(value - canonical.pixels[channel])).toBeLessThanOrEqual(1))
+  await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.scene(4))
+  await page.clock.runFor(40)
+  const codecSnapshot = (await readEngine(page)).frames.at(-1)!
+  codecSnapshot.pixels.forEach((value, channel) => expect(Math.abs(value - canonical.pixels[channel])).toBeLessThanOrEqual(1))
+  await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.strength(0))
+  const codecStable = await readEngine(page)
   await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.dispose())
   await page.clock.runFor(200)
-  expect((await readEngine(page)).frames).toEqual(repeated.frames)
-  await testInfo.attach('engine-motion-lifecycle.json', { body: JSON.stringify({ frozen, resumed, hidden, visible, interrupted, rapid, resized, empty, nonempty, halfway, settled, repeated }), contentType: 'application/json' })
+  expect((await readEngine(page)).frames).toEqual(codecStable.frames)
+  await testInfo.attach('engine-motion-lifecycle.json', { body: JSON.stringify({ frozen, resumed, hidden, visible, interrupted, rapid, resized, empty, nonempty, halfway, settled, repeated, canonical, adaptive, codecHalfway, codecSnapshot }), contentType: 'application/json' })
 })
 
 test('image background keeps its compositing opacity when callers stop motion and lower quality together', async ({ page }, testInfo) => {

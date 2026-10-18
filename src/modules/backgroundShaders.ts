@@ -159,6 +159,10 @@ uniform float u_tone_map;
 uniform float u_destination_p3;
 uniform vec2 u_field_gain;
 uniform vec3 u_field_offset;
+uniform vec3 u_artwork_scale;
+uniform vec3 u_artwork_offset;
+uniform vec3 u_previous_artwork_scale;
+uniform vec3 u_previous_artwork_offset;
 // 六个色板与小纹理使用统一 D65 OKLab，不随屏幕色域切换而改变含义。
 uniform vec3 u_left_field;
 uniform vec3 u_right_field;
@@ -173,10 +177,10 @@ vec2 artworkCoordinate(vec2 uv) {
   vec2 cell = clamp(uv, 0.0, 1.0) * 16.0 - 0.5;
   return (floor(cell) + smoothstep(0.0, 1.0, fract(cell)) + 0.5) / 16.0;
 }
-vec3 artworkSample(sampler2D image, vec2 firstUv, vec2 secondUv) {
+vec3 artworkSample(sampler2D image, vec2 firstUv, vec2 secondUv, vec3 scale, vec3 offset) {
   vec3 encodedField = mix(texture2D(image, firstUv).rgb, texture2D(image, secondUv).rgb, 0.24);
-  // 128/255 is the exact representable neutral, so grayscale never acquires a green/magenta cast.
-  return vec3(encodedField.r, (encodedField.gb - vec2(128.0 / 255.0)) * 0.8);
+  // 每图范围仿射解码与线性采样可交换，保持两次纹理读取；常量中性色度精确为零。
+  return encodedField * scale + offset;
 }
 vec3 destinationLinear(vec3 lab) {
   vec3 lms = vec3(lab.x + 0.3963377774 * lab.y + 0.2158037573 * lab.z,
@@ -226,12 +230,12 @@ void main() {
   vec3 local;
   // The image path avoids evaluating redundant Gaussian fields once the real artwork is available.
   if (min(u_artwork_mix.x, u_artwork_mix.y) >= 1.0 || (u_transition >= 1.0 && u_artwork_mix.y >= 1.0)) {
-    vec3 next = artworkSample(u_artwork, firstUv, secondUv);
-    local = u_transition < 1.0 ? mix(artworkSample(u_previous_artwork, firstUv, secondUv), next, u_transition) : next;
+    vec3 next = artworkSample(u_artwork, firstUv, secondUv, u_artwork_scale, u_artwork_offset);
+    local = u_transition < 1.0 ? mix(artworkSample(u_previous_artwork, firstUv, secondUv, u_previous_artwork_scale, u_previous_artwork_offset), next, u_transition) : next;
   } else {
     vec3 fallback = fallbackField(uv, clock);
-    vec3 previous = u_artwork_mix.x > 0.0 ? mix(fallback, artworkSample(u_previous_artwork, firstUv, secondUv), u_artwork_mix.x) : fallback;
-    vec3 next = u_artwork_mix.y > 0.0 ? mix(fallback, artworkSample(u_artwork, firstUv, secondUv), u_artwork_mix.y) : fallback;
+    vec3 previous = u_artwork_mix.x > 0.0 ? mix(fallback, artworkSample(u_previous_artwork, firstUv, secondUv, u_previous_artwork_scale, u_previous_artwork_offset), u_artwork_mix.x) : fallback;
+    vec3 next = u_artwork_mix.y > 0.0 ? mix(fallback, artworkSample(u_artwork, firstUv, secondUv, u_artwork_scale, u_artwork_offset), u_artwork_mix.y) : fallback;
     local = mix(previous, next, u_transition);
   }
   // 以来源中心与整体颜色锚定基调，局部变化独立叠加，避免混色向灰白或橙色漂移。

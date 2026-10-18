@@ -3,7 +3,7 @@ import type { AppleAmbientPalette, RgbUnit } from './backgroundScene'
 import { convertAppleAmbientPalette } from './backgroundScene'
 import { APPLE_AMBIENT_FRAGMENT_SHADER, IMAGE_FRAGMENT_SHADER, VERTEX_SHADER } from './backgroundShaders'
 import type { ArtworkField } from './backgroundArtworkField'
-import { convertArtworkField } from './backgroundArtworkField'
+import { convertArtworkField, DEFAULT_ARTWORK_ENCODING, encodeArtworkField, sampleArtworkLab } from './backgroundArtworkField'
 import { rgbToLab } from './backgroundPerceptualColor'
 import { AMBIENT_VERTEX_SHADER, BACKGROUND_MESH_COLUMNS, BACKGROUND_MESH_ROWS, backgroundArtworkProfile, backgroundMotionPhases, createBackgroundMesh } from './backgroundMotion'
 
@@ -29,7 +29,8 @@ const PALETTE_UNIFORMS = ['left_field', 'right_field', 'center_field', 'highligh
 const UNIFORMS = ['image', 'flow', 'previous_flow', 'resolution', 'image_resolution', 'time', 'transition', 'has_flow',
   'strength', 'scrim', 'exposure', 'saturation', 'contrast', 'gamma', 'tone_map', 'primary', 'secondary', 'accent',
   'left_field', 'right_field', 'center_field', 'highlight', 'shadow', 'average',
-  'artwork', 'previous_artwork', 'artwork_mix', 'destination_p3', 'field_gain', 'field_offset', 'motion_phase'] as const
+  'artwork', 'previous_artwork', 'artwork_mix', 'destination_p3', 'field_gain', 'field_offset', 'motion_phase',
+  'artwork_scale', 'artwork_offset', 'previous_artwork_scale', 'previous_artwork_offset'] as const
 
 export const NEUTRAL_BACKGROUND_FLOW = new Uint8Array([128, 128, 0, 128])
 
@@ -190,6 +191,16 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, small)
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0)
   }
+  const uploadArtworkEncoding = () => {
+    // 解码参数仅随小纹理改变；普通动画帧不重复上传，旧图和新图各自使用自己的范围。
+    const current = scene.artwork?.encoding ?? DEFAULT_ARTWORK_ENCODING
+    const previous = previousScene.artwork?.encoding ?? DEFAULT_ARTWORK_ENCODING
+    gl.useProgram(program)
+    gl.uniform3fv(uniforms.artwork_scale, current.scale)
+    gl.uniform3fv(uniforms.artwork_offset, current.offset)
+    gl.uniform3fv(uniforms.previous_artwork_scale, previous.scale)
+    gl.uniform3fv(uniforms.previous_artwork_offset, previous.offset)
+  }
   const release = () => {
     if (flow) gl.deleteTexture(flow)
     if (oldFlow) gl.deleteTexture(oldFlow)
@@ -217,6 +228,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
       artwork = texture(scene.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, scene.artwork?.size ?? 1)
       oldArtwork = texture(previousScene.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, previousScene.artwork?.size ?? 1)
       uploadImage()
+      uploadArtworkEncoding()
       return true
     } catch {
       release()
@@ -421,6 +433,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
         oldArtwork = texture(previousScene.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, previousScene.artwork?.size ?? 1)
         configureColorSpace()
         uploadImage()
+        uploadArtworkEncoding()
         invalidate()
       } catch { cancel(); release(); notify('fallback') }
     },
@@ -467,10 +480,16 @@ function blendArtwork(left: ArtworkField | undefined, right: ArtworkField | unde
   if (!a || !b) return { artwork: convertArtworkField((a ? left : right)!, colorSpace), weight }
   const first = convertArtworkField(left!, colorSpace)
   const second = convertArtworkField(right!, colorSpace)
-  return {
-    artwork: { pixels: blendPixels(first.pixels, first.size, second.pixels, second.size, 16, b / weight), size: 16, colorSpace },
-    weight,
+  const values = new Float32Array(16 * 16 * 3)
+  const leftColor = new Float64Array(3), rightColor = new Float64Array(3)
+  const rightWeight = b / weight
+  // 两图的字节范围不同，必须先解码到同一 OKLab 再混合，不能直接混合编码值。
+  for (let y = 0; y < 16; y += 1) for (let x = 0; x < 16; x += 1) {
+    sampleArtworkLab(first, (x + 0.5) / 16, (y + 0.5) / 16, leftColor)
+    sampleArtworkLab(second, (x + 0.5) / 16, (y + 0.5) / 16, rightColor)
+    for (let channel = 0; channel < 3; channel += 1) values[(y * 16 + x) * 3 + channel] = leftColor[channel] * (1 - rightWeight) + rightColor[channel] * rightWeight
   }
+  return { artwork: encodeArtworkField(values, colorSpace), weight }
 }
 
 function blendPalette(left: AppleAmbientPalette, right: AppleAmbientPalette, amount: number, perceptual = false): AppleAmbientPalette {

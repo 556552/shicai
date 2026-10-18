@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createBackgroundRenderProfile, type BackgroundRenderQuality } from './backgroundColorPipeline'
 import { createBackgroundEngine, NEUTRAL_BACKGROUND_FLOW, type BackgroundEngineScene } from './backgroundEngine'
-import { artworkFieldFromPixels, convertArtworkField, type ArtworkField } from './backgroundArtworkField'
+import { artworkFieldFromPixels, convertArtworkField, encodeArtworkField, type ArtworkField } from './backgroundArtworkField'
 import { rgbToLab } from './backgroundPerceptualColor'
 import { DEFAULT_APPLE_AMBIENT_PALETTE } from './backgroundScene'
 import * as backgroundMotion from './backgroundMotion'
@@ -79,6 +79,13 @@ function engineHarness(
     pendingFrames.forEach(([, callback]) => callback(now))
   }
   return { engine, canvas, gl, onState, tick, timers, frames, viewports, browserWindow }
+}
+
+function previousArtworkColors(gl: ReturnType<typeof engineHarness>['gl']) {
+  const pixels = gl.texImage2D.mock.calls.at(-1)?.[8] as Uint8Array
+  const scale = gl.uniform3fv.mock.calls.filter(([name]) => name === 'u_previous_artwork_scale').at(-1)![1]
+  const offset = gl.uniform3fv.mock.calls.filter(([name]) => name === 'u_previous_artwork_offset').at(-1)![1]
+  return Array.from({ length: pixels.length / 4 }, (_, i) => [0, 1, 2].map(channel => pixels[i * 4 + channel] / 255 * scale[channel] + offset[channel]))
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -384,9 +391,10 @@ describe('background engine performance governor', () => {
     expect(gl.uniform3fv.mock.calls.filter(([name]) => name === 'u_average').at(-1)![1][0]).toBeCloseTo(0.5, 2)
     const previousPixels = gl.texImage2D.mock.calls.at(-1)?.[8] as Uint8Array
     expect(previousPixels).toHaveLength(16 * 16 * 4)
-    for (let pixel = 0; pixel < previousPixels.length; pixel += 4) {
-      expect([...previousPixels.slice(pixel, pixel + 4)]).toEqual([128, 128, 128, 255])
-    }
+    previousArtworkColors(gl).forEach(color => {
+      expect(color[0]).toBeCloseTo(0.5, 3)
+      expect(color[1]).toBeCloseTo(0, 6); expect(color[2]).toBeCloseTo(0, 6)
+    })
     // 场景小纹理只在切图时上传；常规动画帧不重新上传或读回像素。
     const uploads = gl.texImage2D.mock.calls.length
     for (let frame = 0; frame < 10; frame += 1) tick(1000 / 30)
@@ -397,6 +405,29 @@ describe('background engine performance governor', () => {
     expect(created).toHaveLength(12)
     expect(released).toHaveLength(created.length)
     expect(new Set(released)).toEqual(new Set(created))
+  })
+
+  it('decodes each source before snapshotting fields with different encoding ranges', () => {
+    const field = (low: number, high: number) => encodeArtworkField(new Float32Array(Array.from({ length: 256 }, (_, i) => [i % 16 < 8 ? low : high, 0, 0]).flat()))
+    const first = field(0.1, 0.2), second = field(0.7, 0.9)
+    const { engine, canvas, gl, tick } = engineHarness('auto', artworkScene(first))
+    const encodingUploads = () => gl.uniform3fv.mock.calls.filter(([name]) => /artwork_(scale|offset)$/.test(name)).length
+    engine.updateScene(artworkScene(second))
+    const uploads = encodingUploads()
+    for (let frame = 0; frame < 24; frame += 1) tick(1000 / 30)
+    expect(encodingUploads()).toBe(uploads)
+    engine.updateScene(artworkScene(artwork(90)))
+    previousArtworkColors(gl).forEach((color, i) => {
+      expect(color[0]).toBeCloseTo(i % 16 < 8 ? 0.4 : 0.55, 3)
+      expect(color[1]).toBeCloseTo(0, 6); expect(color[2]).toBeCloseTo(0, 6)
+    })
+    expect(encodingUploads()).toBe(uploads + 4)
+    // 恢复上下文需要重传当前两个小场的解码范围，普通帧不需要。
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
+    canvas.dispatchEvent(new Event('webglcontextrestored'))
+    tick(1000 / 30)
+    expect(encodingUploads()).toBe(uploads + 8)
+    engine.dispose()
   })
 
   it('retains canonical perceptual coordinates during a cross-gamut transition', () => {
@@ -420,9 +451,11 @@ describe('background engine performance governor', () => {
     engine.updateScene(artworkScene(artwork(30, 80, 180)))
     const previousPixels = gl.texImage2D.mock.calls.at(-1)?.[8] as Uint8Array
     // 无图部分仍由动态色场提供；旧小纹理保持白色，单独保存其 50% 覆盖率。
-    for (let pixel = 0; pixel < previousPixels.length; pixel += 4) {
-      expect([...previousPixels.slice(pixel, pixel + 4)]).toEqual([255, 128, 128, 255])
-    }
+    expect(previousPixels).toHaveLength(16 * 16 * 4)
+    previousArtworkColors(gl).forEach(color => {
+      expect(color[0]).toBeCloseTo(1, 6)
+      expect(color[1]).toBeCloseTo(0, 6); expect(color[2]).toBeCloseTo(0, 6)
+    })
     const coverage: number[] = []
     for (let frame = 0; frame < 49; frame += 1) {
       tick(1000 / 30)

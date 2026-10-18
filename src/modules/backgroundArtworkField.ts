@@ -1,5 +1,5 @@
 import type { AppleAmbientPalette, RgbUnit } from './backgroundScene'
-import { packLab, rgbToLab } from './backgroundPerceptualColor'
+import { rgbToLab } from './backgroundPerceptualColor'
 
 export const ARTWORK_FIELD_SIZE = 16
 const SAMPLE_SIZE = 64
@@ -14,11 +14,18 @@ export type ArtworkFieldStatistics = {
   softCenterABStd: number
 }
 
+export type ArtworkFieldEncoding = { scale: RgbUnit; offset: RgbUnit }
+// 兼容既有 canonical RGBA8 字段；新色场按每张图的实际范围量化。
+export const DEFAULT_ARTWORK_ENCODING: ArtworkFieldEncoding = {
+  scale: [1, 0.8, 0.8], offset: [0, -128 / 255 * 0.8, -128 / 255 * 0.8],
+}
+
 export type ArtworkField = {
   pixels: Uint8Array
   size: typeof ARTWORK_FIELD_SIZE
   // 纹理与 palette 使用统一 OKLab；colorSpace 只记录来源，不改变纹理的解释。
   colorSpace: 'srgb' | 'p3'
+  encoding?: ArtworkFieldEncoding
   palette?: Pick<AppleAmbientPalette, 'average' | 'leftField' | 'rightField' | 'centerField' | 'highlight' | 'shadow'>
   statistics?: ArtworkFieldStatistics
   targetLStd?: number
@@ -28,6 +35,39 @@ export type ArtworkField = {
 /** 感知场与输出色域无关，跨色域切图无需重复转换或提前裁切来源颜色。 */
 export function convertArtworkField(field: ArtworkField, targetSpace: 'srgb' | 'p3'): ArtworkField {
   return field.colorSpace === targetSpace ? field : { ...field, colorSpace: targetSpace }
+}
+
+/** 每图只量化一次 16² 浮点 Lab；固定纹理大小，同时保留低反差色块的精度。 */
+export function encodeArtworkField(samples: ArrayLike<number>, colorSpace: 'srgb' | 'p3' = 'srgb'): ArtworkField {
+  const count = ARTWORK_FIELD_SIZE * ARTWORK_FIELD_SIZE
+  if (samples.length < count * 3) throw new RangeError('Incomplete artwork Lab samples')
+  const offset: RgbUnit = [Infinity, Infinity, Infinity]
+  const maximum: RgbUnit = [-Infinity, -Infinity, -Infinity]
+  for (let index = 0; index < count * 3; index += 1) {
+    const value = samples[index]
+    if (!Number.isFinite(value)) throw new RangeError('Nonfinite artwork Lab sample')
+    const channel = index % 3
+    offset[channel] = Math.min(offset[channel], value)
+    maximum[channel] = Math.max(maximum[channel], value)
+  }
+  const scale = maximum.map((value, channel) => {
+    // RGB→Lab 矩阵会留下极小灰阶误差；保留精确中性，不将数值噪声铺满整个码域。
+    if (channel && Math.max(Math.abs(value), Math.abs(offset[channel])) < 1e-6) {
+      offset[channel] = 0
+      return 0
+    }
+    return Math.max(0, value - offset[channel])
+  }) as RgbUnit
+  const pixels = new Uint8Array(count * 4)
+  for (let index = 0; index < count; index += 1) {
+    for (let channel = 0; channel < 3; channel += 1) {
+      pixels[index * 4 + channel] = scale[channel] > 0
+        ? Math.round(clamp((samples[index * 3 + channel] - offset[channel]) / scale[channel]) * 255)
+        : channel ? 128 : 0
+    }
+    pixels[index * 4 + 3] = 255
+  }
+  return { pixels, size: ARTWORK_FIELD_SIZE, colorSpace, encoding: { scale, offset } }
 }
 
 /** 每张图只生成一次小色纹理；不保留原图或 Canvas，也不在动画循环里做模糊。 */
@@ -140,7 +180,7 @@ export function artworkFieldFromPixels(
     ? 0.44 * statistics.softCenterLStd * Math.min(1, statistics.softLStd / statistics.rawLStd) : 0
   // 空间色度由同一标量控制 a/b 偏离均值的幅度，不注入色偏，也不改变颜色方向。
   const targetABStd = statistics.rawABStd > 1e-6 ? 0.59 * statistics.softCenterABStd : 0
-  const pixels = new Uint8Array(ARTWORK_FIELD_SIZE * ARTWORK_FIELD_SIZE * 4)
+  const colorsToEncode = new Float64Array(ARTWORK_FIELD_SIZE * ARTWORK_FIELD_SIZE * 3)
   const step = SAMPLE_SIZE / ARTWORK_FIELD_SIZE
   for (let y = 0; y < ARTWORK_FIELD_SIZE; y += 1) {
     for (let x = 0; x < ARTWORK_FIELD_SIZE; x += 1) {
@@ -151,19 +191,16 @@ export function artworkFieldFromPixels(
           for (let channel = 0; channel < 4; channel += 1) color[channel] += samples[source + channel]
         }
       }
-      const target = (y * ARTWORK_FIELD_SIZE + x) * 4
+      const target = (y * ARTWORK_FIELD_SIZE + x) * 3
       const lab = [0, 1, 2].map((channel) => color[3] > 1e-6
         ? color[channel] / color[3] : average[channel] / average[3]) as RgbUnit
-      // RGBA8 的中性 a/b 固定编码为 128，双线性采样后仍是精确灰阶。
-      const encoded = packLab(lab)
-      for (let channel = 0; channel < 3; channel += 1) pixels[target + channel] = Math.round(encoded[channel] * 255)
-      pixels[target + 3] = 255
+      colorsToEncode.set(lab, target)
     }
   }
   const colors = fields.map((field) => [0, 1, 2].map((channel) =>
     field[3] > 1e-8 ? field[channel] / field[3] : average[channel] / average[3]) as RgbUnit)
   const [mean, leftField, rightField, centerField, highlight, shadow] = colors
-  return { pixels, size: ARTWORK_FIELD_SIZE, colorSpace, statistics, targetLStd, targetABStd,
+  return { ...encodeArtworkField(colorsToEncode, colorSpace), statistics, targetLStd, targetABStd,
     palette: { average: mean, leftField, rightField, centerField, highlight, shadow } }
 }
 
@@ -203,8 +240,10 @@ function sampleArtwork(field: ArtworkField, u: number, v: number, out?: Float64A
     const top = field.pixels[(y0 + x0) * 4 + channel] * (1 - sx) + field.pixels[(y0 + x1) * 4 + channel] * sx
     const bottom = field.pixels[(y1 + x0) * 4 + channel] * (1 - sx) + field.pixels[(y1 + x1) * 4 + channel] * sx
     const encoded = (top * (1 - sy) + bottom * sy) / 255
-    if (!out) return encoded
-    out[channel] = channel ? (encoded - 128 / 255) * 0.8 : encoded
+    const encoding = field.encoding ?? DEFAULT_ARTWORK_ENCODING
+    const value = encoded * encoding.scale[channel] + encoding.offset[channel]
+    if (!out) return value
+    out[channel] = value
   }
   return out?.[0] ?? 0
 }
