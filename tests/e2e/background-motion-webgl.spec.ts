@@ -163,9 +163,9 @@ void main() { vec2 uv = mix(v_artwork_uv.xy, v_artwork_uv.zw, u_secondary); gl_F
   }
 })
 
-type Frame = { at: number; phase: number; angles: number[]; gain: number[]; transition: number; width: number; height: number; pixels: number[] }
+type Frame = { at: number; phase: number; angles: number[]; calibration: number[]; transition: number; width: number; height: number; pixels: number[] }
 type EngineProbe = { frames: Frame[]; contexts: number; programs: number; state: string }
-type HarnessWindow = Window & { motionHarness: { read(): EngineProbe; strength(value: number, slow?: boolean): void; visibility(hidden: boolean): void; scene(index: number): void; resize(width?: number, height?: number): void; empty(hidden: boolean): void; dispose(): void } }
+type HarnessWindow = Window & { motionHarness: { read(): EngineProbe; strength(value: number, slow?: boolean): void; visibility(hidden: boolean): void; scene(index: number): void; resize(width?: number, height?: number): void; empty(hidden: boolean): void; pixelReference(): void; pixelDifference(): { maximum: number; mae: number; pixels: number }; dispose(): void } }
 
 async function readEngine(page: Page) {
   return page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.read())
@@ -186,19 +186,25 @@ test('background engine freezes and resumes its real motion phase through hidden
     const canvas = document.querySelector('canvas')!, gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: false })!
     if (!gl) throw Error('Real WebGL context unavailable')
     const frames: Frame[] = [], names = new WeakMap<WebGLUniformLocation, string>(), values = new Map<string, number[]>()
-    let contexts = 0, programs = 0, state = ''
+    let contexts = 0, programs = 0, state = '', raster = new Uint8Array(), reference = new Uint8Array()
     const getContext = canvas.getContext.bind(canvas)
     canvas.getContext = ((...args: Parameters<typeof canvas.getContext>) => { contexts++; return getContext(...args) }) as typeof canvas.getContext
-    const getUniform = gl.getUniformLocation.bind(gl), scalar = gl.uniform1f.bind(gl), pair = gl.uniform2f.bind(gl), draw = gl.drawArrays.bind(gl), createProgram = gl.createProgram.bind(gl)
+    const getUniform = gl.getUniformLocation.bind(gl), scalar = gl.uniform1f.bind(gl), pair = gl.uniform2f.bind(gl), triple = gl.uniform3fv.bind(gl), draw = gl.drawArrays.bind(gl), createProgram = gl.createProgram.bind(gl)
     gl.getUniformLocation = (program, name) => { const location = getUniform(program, name); if (location) names.set(location, name); return location }
     gl.uniform1f = (location, value) => { if (location) values.set(names.get(location)!, [value]); scalar(location, value) }
     gl.uniform2f = (location, first, second) => { if (location) values.set(names.get(location)!, [first, second]); pair(location, first, second) }
+    gl.uniform3fv = (location, value) => { if (location) values.set(names.get(location)!, Array.from(value)); triple(location, value) }
     gl.createProgram = () => { programs++; return createProgram() }
     gl.drawArrays = (...args) => {
       draw(...args)
+      // 小视口整幅读回，验证校准不同但外观等价的来源在整个过渡里保持同色。
+      if (canvas.width <= 160 && canvas.height <= 160) {
+        raster = new Uint8Array(canvas.width * canvas.height * 4)
+        gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, raster)
+      }
       const pixels: number[] = [], sample = new Uint8Array(4)
       for (const [u, v] of [[0.2, 0.25], [0.5, 0.5], [0.8, 0.75]]) { gl.readPixels(Math.floor(u * canvas.width), Math.floor(v * canvas.height), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, sample); pixels.push(...sample.slice(0, 3)) }
-      frames.push({ at: performance.now(), phase: values.get('u_time')?.[0] ?? 0, angles: values.get('u_motion_phase') ?? [], gain: values.get('u_field_gain') ?? [], transition: values.get('u_transition')?.[0] ?? 0, width: canvas.width, height: canvas.height, pixels })
+      frames.push({ at: performance.now(), phase: values.get('u_time')?.[0] ?? 0, angles: values.get('u_motion_phase') ?? [], calibration: [...values.get('u_artwork_scale') ?? [], ...values.get('u_artwork_offset') ?? [], ...values.get('u_field_bias') ?? [], ...values.get('u_field_anchor') ?? []], transition: values.get('u_transition')?.[0] ?? 0, width: canvas.width, height: canvas.height, pixels })
     }
     const scenes = [0, 1, 2].map(index => {
       const source = new Uint8Array(64 * 64 * 4)
@@ -215,6 +221,13 @@ test('background engine freezes and resumes its real motion phase through hidden
       { pixels: legacy, size: 16 as const, colorSpace: 'srgb' as const, encoding: DEFAULT_ARTWORK_ENCODING },
       { pixels: adaptive, size: 16 as const, colorSpace: 'p3' as const, encoding: { scale: [120 / 255, 15 * 0.8 / 255, 30 * 0.8 / 255] as [number, number, number], offset: [64 / 255, -8 * 0.8 / 255, -18 * 0.8 / 255] as [number, number, number] } },
     ]) scenes.push({ palette: DEFAULT_APPLE_AMBIENT_PALETTE, flow: NEUTRAL_BACKGROUND_FLOW, flowSize: 1, artwork })
+    // 两场偏差幅度相差两倍；独立积分算出的 gain 反比，校准后应逐像素等价。
+    const neutral = { average: [0.5, 0, 0], leftField: [0.5, 0, 0], rightField: [0.5, 0, 0], centerField: [0.5, 0, 0], highlight: [0.5, 0, 0], shadow: [0.5, 0, 0] } as const
+    for (const amplitude of [0.48, 0.24]) {
+      const samples = new Float64Array(16 * 16 * 3)
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) samples[(y * 16 + x) * 3] = 0.5 + amplitude * ((x + y) / 30 - 0.5)
+      scenes.push({ palette: DEFAULT_APPLE_AMBIENT_PALETTE, flow: NEUTRAL_BACKGROUND_FLOW, flowSize: 1, artwork: { ...modules.field.encodeArtworkField(samples), palette: neutral, targetLStd: 0.04, targetABStd: 0 } })
+    }
     // 此处只测引擎调度，使用完整 profile 固定输入；产品 profile 分析由既有全屏 E2E 覆盖。
     const profile: import('../../src/modules/backgroundColorPipeline').BackgroundRenderProfile = {
       primary: [0.72, 0.62, 0.51], secondary: [0.27, 0.4, 0.24], accent: [0.69, 0.78, 0.75],
@@ -235,6 +248,13 @@ test('background engine freezes and resumes its real motion phase through hidden
       scene: index => engine.updateScene(scenes[index]),
       resize: (width = 360, height = 640) => { canvas.style.width = `${width}px`; canvas.style.height = `${height}px`; window.dispatchEvent(new Event('resize')) },
       empty: hidden => { canvas.style.width = hidden ? '0px' : '360px'; canvas.style.height = hidden ? '0px' : '640px'; window.dispatchEvent(new Event('resize')) },
+      pixelReference: () => { reference = raster.slice() },
+      pixelDifference: () => {
+        if (!reference.length || reference.length !== raster.length) throw Error('Full raster dimensions differ')
+        let maximum = 0, total = 0
+        for (let index = 0; index < raster.length; index++) if (index % 4 !== 3) { const error = Math.abs(raster[index] - reference[index]); maximum = Math.max(maximum, error); total += error }
+        return { maximum, mae: total / (raster.length / 4 * 3), pixels: raster.length / 4 }
+      },
       dispose: () => engine.dispose(),
     }
   }, await browserModules)
@@ -255,7 +275,8 @@ test('background engine freezes and resumes its real motion phase through hidden
     return (await readEngine(page)).frames.at(-1)!
   }
   const fromNarrow = await resizePath(1.68), fromWide = await resizePath(1.76)
-  expect(fromNarrow.gain).toEqual(fromWide.gain)
+  expect(fromNarrow.calibration).toHaveLength(12)
+  expect(fromNarrow.calibration).toEqual(fromWide.calibration)
   expect(fromNarrow.pixels).toEqual(fromWide.pixels)
   expect(fromWide.phase).toBe(frozen.frames.at(-1)!.phase)
   expect(fromWide.angles).toEqual(frozen.frames.at(-1)!.angles)
@@ -290,7 +311,8 @@ test('background engine freezes and resumes its real motion phase through hidden
   await page.clock.runFor(40)
   const resized = await readEngine(page), last = resized.frames.at(-1)!
   expect(last.height).toBeGreaterThan(last.width)
-  last.gain.forEach((value, channel) => expect(Math.abs(value - snapshot.gain[channel])).toBeLessThan(0.02))
+  expect(last.calibration).toHaveLength(12)
+  expect(last.calibration.every(Number.isFinite)).toBe(true)
   expect(resized.contexts).toBe(1)
   expect(resized.programs).toBe(1)
   expect(resized.state).toBe('running')
@@ -342,11 +364,22 @@ test('background engine freezes and resumes its real motion phase through hidden
   const codecSnapshot = (await readEngine(page)).frames.at(-1)!
   codecSnapshot.pixels.forEach((value, channel) => expect(Math.abs(value - canonical.pixels[channel])).toBeLessThanOrEqual(1))
   await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.strength(0))
+  await page.evaluate(() => { const harness = (window as unknown as HarnessWindow).motionHarness; harness.resize(160, 96); harness.scene(5); harness.pixelReference(); harness.strength(1e-9); harness.scene(6) })
+  const calibratedPixels = []
+  for (const elapsed of [400, 400, 400, 500]) {
+    await page.clock.runFor(elapsed)
+    const difference = await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.pixelDifference())
+    expect(difference.pixels).toBe(160 * 96)
+    expect(difference.maximum).toBeLessThanOrEqual(1)
+    calibratedPixels.push(difference)
+    if (calibratedPixels.length === 2) await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.scene(5))
+  }
+  await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.strength(0))
   const codecStable = await readEngine(page)
   await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.dispose())
   await page.clock.runFor(200)
   expect((await readEngine(page)).frames).toEqual(codecStable.frames)
-  await testInfo.attach('engine-motion-lifecycle.json', { body: JSON.stringify({ frozen, resumed, hidden, visible, interrupted, rapid, resized, empty, nonempty, halfway, settled, repeated, canonical, adaptive, codecHalfway, codecSnapshot }), contentType: 'application/json' })
+  await testInfo.attach('engine-motion-lifecycle.json', { body: JSON.stringify({ frozen, resumed, hidden, visible, interrupted, rapid, resized, empty, nonempty, halfway, settled, repeated, canonical, adaptive, codecHalfway, codecSnapshot, calibratedPixels }), contentType: 'application/json' })
 })
 
 test('image background keeps its compositing opacity when callers stop motion and lower quality together', async ({ page }, testInfo) => {

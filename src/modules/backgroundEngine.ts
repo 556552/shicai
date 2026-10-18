@@ -1,9 +1,9 @@
 import type { BackgroundRenderProfile, BackgroundRenderQuality, BackgroundRenderStyle } from './backgroundColorPipeline'
-import type { AppleAmbientPalette, RgbUnit } from './backgroundScene'
-import { convertAppleAmbientPalette } from './backgroundScene'
+import type { AppleAmbientPalette } from './backgroundScene'
 import { APPLE_AMBIENT_FRAGMENT_SHADER, IMAGE_FRAGMENT_SHADER, VERTEX_SHADER } from './backgroundShaders'
 import type { ArtworkField } from './backgroundArtworkField'
-import { convertArtworkField, DEFAULT_ARTWORK_ENCODING, encodeArtworkField, sampleArtworkLab } from './backgroundArtworkField'
+import { DEFAULT_ARTWORK_ENCODING } from './backgroundArtworkField'
+import { createBackgroundField, mixBackgroundFields } from './backgroundField'
 import { rgbToLab } from './backgroundPerceptualColor'
 import { AMBIENT_VERTEX_SHADER, BACKGROUND_MESH_COLUMNS, BACKGROUND_MESH_ROWS, backgroundArtworkProfile, backgroundMotionPhases, createBackgroundMesh } from './backgroundMotion'
 
@@ -23,13 +23,14 @@ type EngineOptions = {
   scene: BackgroundEngineScene
   onState: (state: BackgroundEngineState) => void
 }
+type FieldSource = Pick<BackgroundEngineScene, 'palette' | 'artwork'>
 
 const PALETTE_COLORS = ['leftField', 'rightField', 'centerField', 'highlight', 'shadow', 'average'] as const
-const PALETTE_UNIFORMS = ['left_field', 'right_field', 'center_field', 'highlight', 'shadow', 'average'] as const
+const FALLBACK_UNIFORMS = ['left_field', 'right_field', 'center_field', 'average'] as const
 const UNIFORMS = ['image', 'flow', 'previous_flow', 'resolution', 'image_resolution', 'time', 'transition', 'has_flow',
   'strength', 'scrim', 'exposure', 'saturation', 'contrast', 'gamma', 'tone_map', 'primary', 'secondary', 'accent',
-  'left_field', 'right_field', 'center_field', 'highlight', 'shadow', 'average',
-  'artwork', 'previous_artwork', 'artwork_mix', 'destination_p3', 'field_gain', 'field_offset', 'motion_phase',
+  'left_field', 'right_field', 'center_field', 'average', 'field_anchor', 'field_bias', 'has_fallback',
+  'artwork', 'previous_artwork', 'artwork_mix', 'destination_p3', 'motion_phase',
   'artwork_scale', 'artwork_offset', 'previous_artwork_scale', 'previous_artwork_offset'] as const
 
 export const NEUTRAL_BACKGROUND_FLOW = new Uint8Array([128, 128, 0, 128])
@@ -51,31 +52,31 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   }
   let scene = initial.scene
   const perceptual = initial.renderStyle === 'appleAmbient'
-  const paletteFor = (source: BackgroundEngineScene) => {
+  // 校准只保留小色场元数据，不能因重算旧端点而长期引用已切走的原图。
+  const fieldSource = (source: FieldSource): FieldSource => ({ palette: source.palette, artwork: source.artwork })
+  const paletteFor = (source: FieldSource) => {
     if (!perceptual) return source.palette
     const result = { ...source.palette }
     for (const key of PALETTE_COLORS) result[key] = source.artwork?.palette?.[key] ?? rgbToLab(source.palette[key], source.palette.colorSpace ?? 'srgb')
     return result
   }
   let targetPalette = paletteFor(scene)
-  let previousGain: readonly number[] = [0.25, 0.5]
-  let targetGain: readonly number[] = [0.25, 0.5]
-  const blendedGain = new Float32Array([0.25, 0.5])
-  let previousOffset: readonly number[] = [0, 0, 0]
-  let targetOffset: readonly number[] = [0, 0, 0]
-  const blendedOffset = new Float32Array(3)
+  let targetField = createBackgroundField(scene.artwork, targetPalette, { gain: [0.25, 0.5], offset: [0, 0, 0] })
+  let previousField = targetField
+  let previousSource: FieldSource | undefined = fieldSource(scene)
+  let encodingDirty = true
+  const encodingColors = Array.from({ length: 4 }, () => new Float32Array(3))
+  const fieldAnchor = new Float32Array(3), fieldBias = new Float32Array(3)
   let gainAspect = 0
   let vertices = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])
   let meshColumns = 0
-  let previous = targetPalette
-  let blended = targetPalette
   let program: WebGLProgram | null = null
   let buffer: WebGLBuffer | null = null
   let flow: WebGLTexture | null = null
   let oldFlow: WebGLTexture | null = null
   let artwork: WebGLTexture | null = null
   let oldArtwork: WebGLTexture | null = null
-  let previousScene = { flow: scene.flow, flowSize: scene.flowSize, artwork: scene.artwork, artworkWeight: scene.artwork ? 1 : 0 }
+  let previousScene = { flow: scene.flow, flowSize: scene.flowSize }
   let image: WebGLTexture | null = null
   let position = -1
   let uniforms: Record<string, WebGLUniformLocation | null> = {}
@@ -99,7 +100,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   let state: BackgroundEngineState | null = null
   const size = { width: 1, height: 1 }
   const motionPhases = new Float32Array(2)
-  const uniformColors = PALETTE_COLORS.map(() => new Float32Array(3))
+  const uniformColors = FALLBACK_UNIFORMS.map(() => new Float32Array(3))
 
   const notify = (next: BackgroundEngineState) => {
     if (state === next || disposed) return
@@ -122,26 +123,25 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     return true
   }
   const frameMs = () => 1000 / (tier < 2 ? 30 : tier === 2 ? 24 : 20)
-  const resize = () => {
+  const calibrate = () => {
     const aspect = Math.max(0.2, Math.min(5, size.width / Math.max(1, size.height)))
-    // 只在比例变化时更新；距离阈值会让相同比例保留不同 resize 路径的旧校准值。
-    if (perceptual && gainAspect !== aspect) {
-      const targetProfile = backgroundArtworkProfile(scene.artwork, aspect)
-      targetGain = targetProfile.gain; targetOffset = targetProfile.offset
-      // 快切快照没有原图统计，保留它当时已经显示的 gain，避免 resize 覆盖为默认值。
-      if (previousScene.artwork?.statistics || !previousScene.artwork) {
-        const previousProfile = backgroundArtworkProfile(previousScene.artwork, aspect)
-        previousGain = previousProfile.gain; previousOffset = previousProfile.offset
-      }
-      gainAspect = aspect
-    }
+    if (!perceptual || gainAspect === aspect) return
+    targetField = createBackgroundField(scene.artwork, targetPalette, backgroundArtworkProfile(scene.artwork, aspect))
+    // 中断快照已是校准后的线性场；只有完整原始端点能在新比例重新分析。
+    if (previousSource) previousField = previousSource.artwork === scene.artwork && previousSource.palette === scene.palette ? targetField
+      : createBackgroundField(previousSource.artwork, paletteFor(previousSource), backgroundArtworkProfile(previousSource.artwork, aspect))
+    gainAspect = aspect
+    encodingDirty = true
+  }
+  const resize = () => {
+    calibrate()
     const high = options.quality === 'high'
     const maxPixels = (high ? 1280 * 720 : 960 * 540) * [1, 0.7, 0.5, 0.35][tier]
     const scale = Math.min(1, (high ? 1280 : 960) / Math.max(size.width, size.height), Math.sqrt(maxPixels / Math.max(1, size.width * size.height)))
     const width = Math.max(1, Math.floor(size.width * scale))
     const height = Math.max(1, Math.floor(size.height * scale))
     // 按物理横向步长分档；无图片不计算未使用的 UV 形变，只在换档/恢复上下文时上传。
-    const columns = perceptual && (scene.artwork || (previousScene.artwork && time - transitionStart < 1.6))
+    const columns = perceptual && (scene.artwork || (previousField.artwork && time - transitionStart < 1.6))
       ? Math.min(BACKGROUND_MESH_COLUMNS, Math.ceil(Math.max(0.2, Math.min(5, width / height)) / 5 * BACKGROUND_MESH_COLUMNS / 16) * 16) : 1
     if (buffer && columns !== meshColumns) {
       vertices = columns > 1 ? createBackgroundMesh(columns, BACKGROUND_MESH_ROWS) : createBackgroundMesh(1, 1)
@@ -192,14 +192,20 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0)
   }
   const uploadArtworkEncoding = () => {
-    // 解码参数仅随小纹理改变；普通动画帧不重复上传，旧图和新图各自使用自己的范围。
-    const current = scene.artwork?.encoding ?? DEFAULT_ARTWORK_ENCODING
-    const previous = previousScene.artwork?.encoding ?? DEFAULT_ARTWORK_ENCODING
+    // 将端点校准贡献折入各自码域，普通帧不重传；比例校准改变时才更新。
+    for (const [index, field] of [targetField, previousField].entries()) {
+      const encoding = field.artwork?.encoding ?? DEFAULT_ARTWORK_ENCODING
+      for (let channel = 0; channel < 3; channel += 1) {
+        encodingColors[index * 2][channel] = encoding.scale[channel] * field.scale[channel]
+        encodingColors[index * 2 + 1][channel] = encoding.offset[channel] * field.scale[channel]
+      }
+    }
     gl.useProgram(program)
-    gl.uniform3fv(uniforms.artwork_scale, current.scale)
-    gl.uniform3fv(uniforms.artwork_offset, current.offset)
-    gl.uniform3fv(uniforms.previous_artwork_scale, previous.scale)
-    gl.uniform3fv(uniforms.previous_artwork_offset, previous.offset)
+    gl.uniform3fv(uniforms.artwork_scale, encodingColors[0])
+    gl.uniform3fv(uniforms.artwork_offset, encodingColors[1])
+    gl.uniform3fv(uniforms.previous_artwork_scale, encodingColors[2])
+    gl.uniform3fv(uniforms.previous_artwork_offset, encodingColors[3])
+    encodingDirty = false
   }
   const release = () => {
     if (flow) gl.deleteTexture(flow)
@@ -226,7 +232,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
       flow = texture(scene.flow, scene.flowSize)
       oldFlow = texture(previousScene.flow, previousScene.flowSize)
       artwork = texture(scene.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, scene.artwork?.size ?? 1)
-      oldArtwork = texture(previousScene.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, previousScene.artwork?.size ?? 1)
+      oldArtwork = texture(previousField.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, previousField.artwork?.size ?? 1)
       uploadImage()
       uploadArtworkEncoding()
       return true
@@ -261,6 +267,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
       phase += delta * (options.slow ? 0.6 : 1) * (perceptual ? Math.max(0, options.profile.dynamicStrength) : 1)
     }
     resize()
+    if (encodingDirty) uploadArtworkEncoding()
     gl.useProgram(program)
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
     gl.enableVertexAttribArray(position)
@@ -277,9 +284,6 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     bind(4, oldArtwork, 'previous_artwork')
     const progress = Math.min(1, Math.max(0, (time - transitionStart) / 1.6))
     const blend = progress * progress * (3 - 2 * progress)
-    blended = blendPalette(previous, targetPalette, blend, perceptual)
-    for (let channel = 0; channel < 2; channel += 1) blendedGain[channel] = previousGain[channel] * (1 - blend) + targetGain[channel] * blend
-    for (let channel = 0; channel < 3; channel += 1) blendedOffset[channel] = previousOffset[channel] * (1 - blend) + targetOffset[channel] * blend
     const profile = options.profile
     gl.uniform2f(uniforms.resolution, canvas.width, canvas.height)
     gl.uniform2f(uniforms.image_resolution, scene.image?.naturalWidth || 1, scene.image?.naturalHeight || 1)
@@ -289,10 +293,9 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
       gl.uniform2f(uniforms.motion_phase, motionPhases[0], motionPhases[1])
     }
     gl.uniform1f(uniforms.destination_p3, (gl as WebGLRenderingContext & {drawingBufferColorSpace?: string}).drawingBufferColorSpace === 'display-p3' ? 1 : 0)
-    gl.uniform2f(uniforms.field_gain, blendedGain[0], blendedGain[1])
-    gl.uniform3fv(uniforms.field_offset, blendedOffset)
     gl.uniform1f(uniforms.transition, blend)
-    gl.uniform2f(uniforms.artwork_mix, previousScene.artworkWeight, scene.artwork ? 1 : 0)
+    gl.uniform2f(uniforms.artwork_mix, previousField.artwork ? 1 : 0, targetField.artwork ? 1 : 0)
+    gl.uniform1f(uniforms.has_fallback, (previousField.hasFallback && blend < 1) || (targetField.hasFallback && blend > 0) ? 1 : 0)
     gl.uniform1f(uniforms.has_flow, scene.flowSize > 1 ? 1 : 0)
     gl.uniform1f(uniforms.strength, profile.dynamicStrength)
     gl.uniform1f(uniforms.scrim, profile.scrimOpacity)
@@ -304,11 +307,17 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     gl.uniform3fv(uniforms.primary, profile.primary)
     gl.uniform3fv(uniforms.secondary, profile.secondary)
     gl.uniform3fv(uniforms.accent, profile.accent)
-    // 感知色板仅在换图时分析；逐帧只插值 18 个通道，不在每个像素重复解码来源颜色。
-    PALETTE_COLORS.forEach((key, index) => {
-      const uniformColor = uniformColors[index]
-      blended[key].forEach((channel, channelIndex) => { uniformColor[channelIndex] = perceptual ? channel : linearChannel(channel) })
-      gl.uniform3fv(uniforms[PALETTE_UNIFORMS[index]], uniformColor)
+    // 插值已校准的基函数、偏移与锚点，避免混合 gain 与原始场的交叉项。
+    for (let channel = 0; channel < 3; channel += 1) {
+      fieldAnchor[channel] = previousField.anchor[channel] * (1 - blend) + targetField.anchor[channel] * blend
+      fieldBias[channel] = previousField.bias[channel] * (1 - blend) + targetField.bias[channel] * blend
+    }
+    gl.uniform3fv(uniforms.field_anchor, fieldAnchor)
+    gl.uniform3fv(uniforms.field_bias, fieldBias)
+    FALLBACK_UNIFORMS.forEach((name, index) => {
+      const color = uniformColors[index]
+      for (let channel = 0; channel < 3; channel += 1) color[channel] = previousField.fallback[index][channel] * (1 - blend) + targetField.fallback[index][channel] * blend
+      gl.uniform3fv(uniforms[name], color)
     })
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, vertices.length / 2)
     notify(frozen ? 'static' : 'running')
@@ -400,24 +409,19 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     },
     updateScene(next: BackgroundEngineScene) {
       if (disposed) return
+      calibrate()
       const progress = Math.min(1, Math.max(0, (time - transitionStart) / 1.6))
       const blend = progress * progress * (3 - 2 * progress)
       const flowSize = Math.max(previousScene.flowSize, scene.flowSize)
-      const artworkBlend = blendArtwork(previousScene.artwork, scene.artwork, previousScene.artworkWeight, blend, next.palette.colorSpace ?? 'srgb')
-      const nextPrevious = {
-        flow: blendPixels(previousScene.flow, previousScene.flowSize, scene.flow, scene.flowSize, flowSize, blend),
-        flowSize,
-        artwork: artworkBlend.artwork,
-        artworkWeight: artworkBlend.weight,
+      previousField = mixBackgroundFields(previousField, targetField, blend)
+      previousSource = blend >= 1 ? fieldSource(scene) : blend <= 0 ? previousSource : undefined
+      previousScene = {
+        flow: blendPixels(previousScene.flow, previousScene.flowSize, scene.flow, scene.flowSize, flowSize, blend), flowSize,
       }
-      previous = perceptual ? blended : convertAppleAmbientPalette(blended, next.palette.colorSpace ?? 'srgb')
-      previousGain = [blendedGain[0], blendedGain[1]]
-      previousOffset = [blendedOffset[0], blendedOffset[1], blendedOffset[2]]
-      const targetProfile = backgroundArtworkProfile(next.artwork, size.width / Math.max(1, size.height))
-      targetGain = targetProfile.gain; targetOffset = targetProfile.offset
-      previousScene = nextPrevious
       scene = next
       targetPalette = paletteFor(next)
+      targetField = createBackgroundField(next.artwork, targetPalette, backgroundArtworkProfile(next.artwork, size.width / Math.max(1, size.height)))
+      encodingDirty = true
       transitionStart = frozen ? time - 2 : time
       if (lost || !program) return
       try {
@@ -430,7 +434,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
         if (oldArtwork) gl.deleteTexture(oldArtwork)
         if (artwork) gl.deleteTexture(artwork)
         artwork = nextArtwork
-        oldArtwork = texture(previousScene.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, previousScene.artwork?.size ?? 1)
+        oldArtwork = texture(previousField.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, previousField.artwork?.size ?? 1)
         configureColorSpace()
         uploadImage()
         uploadArtworkEncoding()
@@ -470,47 +474,6 @@ function blendPixels(left: Uint8Array, leftSize: number, right: Uint8Array, righ
     }
   }
   return result
-}
-
-function blendArtwork(left: ArtworkField | undefined, right: ArtworkField | undefined, leftWeight: number, amount: number, colorSpace: 'srgb' | 'p3'): { artwork?: ArtworkField; weight: number } {
-  const a = left ? leftWeight * (1 - amount) : 0
-  const b = right ? amount : 0
-  const weight = a + b
-  if (!weight) return { weight: 0 }
-  if (!a || !b) return { artwork: convertArtworkField((a ? left : right)!, colorSpace), weight }
-  const first = convertArtworkField(left!, colorSpace)
-  const second = convertArtworkField(right!, colorSpace)
-  const values = new Float32Array(16 * 16 * 3)
-  const leftColor = new Float64Array(3), rightColor = new Float64Array(3)
-  const rightWeight = b / weight
-  // 两图的字节范围不同，必须先解码到同一 OKLab 再混合，不能直接混合编码值。
-  for (let y = 0; y < 16; y += 1) for (let x = 0; x < 16; x += 1) {
-    sampleArtworkLab(first, (x + 0.5) / 16, (y + 0.5) / 16, leftColor)
-    sampleArtworkLab(second, (x + 0.5) / 16, (y + 0.5) / 16, rightColor)
-    for (let channel = 0; channel < 3; channel += 1) values[(y * 16 + x) * 3 + channel] = leftColor[channel] * (1 - rightWeight) + rightColor[channel] * rightWeight
-  }
-  return { artwork: encodeArtworkField(values, colorSpace), weight }
-}
-
-function blendPalette(left: AppleAmbientPalette, right: AppleAmbientPalette, amount: number, perceptual = false): AppleAmbientPalette {
-  if (amount >= 1) return right
-  const palette = { ...right }
-  for (const key of PALETTE_COLORS) {
-    palette[key] = left[key].map((channel, index) => {
-      if (perceptual) return channel * (1 - amount) + right[key][index] * amount
-      const value = linearChannel(channel) * (1 - amount) + linearChannel(right[key][index]) * amount
-      return displayChannel(value)
-    }) as RgbUnit
-  }
-  return palette
-}
-
-function linearChannel(value: number) {
-  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
-}
-
-function displayChannel(value: number) {
-  return value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055
 }
 
 function createProgram(gl: WebGLRenderingContext, fragmentSource: string, vertexSource = VERTEX_SHADER) {
