@@ -56,7 +56,8 @@ export function FullscreenDynamicBackground({
   const [imageScene, setImageScene] = useState<BackgroundEngineScene | null>(null)
   const src = backgroundAssetImageSrc(asset, 'full')
   const thumbnailSrc = backgroundAssetImageSrc(asset, 'thumbnail')
-  const renderProfile = useMemo(() => profile ?? createBackgroundRenderProfile(asset?.palette), [asset?.palette, profile])
+  // 自动 preset 跟随实际风格；显式 profile 的自定义调色数值保持调用方定义。
+  const renderProfile = useMemo(() => profile ?? createBackgroundRenderProfile(asset?.palette, undefined, renderStyle), [asset?.palette, profile, renderStyle])
   const resolvedRenderStyle = renderStyle ?? renderProfile.renderStyle
   const animate = motionEnabled && quality !== 'static' && !renderProfile.reducedMotion && asset?.motionPreset !== 'still'
   // 静态与动态共用同一色场；静态仅停排帧，不换成另一套 CSS 配色。

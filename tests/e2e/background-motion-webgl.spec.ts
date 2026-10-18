@@ -10,7 +10,8 @@ const browserModules = build({
     import * as field from './src/modules/backgroundArtworkField'
     import * as engine from './src/modules/backgroundEngine'
     import * as scene from './src/modules/backgroundScene'
-    export { motion, shaders, field, engine, scene }
+    import * as perceptual from './src/modules/backgroundPerceptualColor'
+    export { motion, shaders, field, engine, scene, perceptual }
   `, resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2023',
 }).then(result => `data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`)
@@ -21,6 +22,7 @@ type BrowserModules = {
   field: typeof import('../../src/modules/backgroundArtworkField')
   engine: typeof import('../../src/modules/backgroundEngine')
   scene: typeof import('../../src/modules/backgroundScene')
+  perceptual: typeof import('../../src/modules/backgroundPerceptualColor')
 }
 
 async function openHarness(page: Page) {
@@ -446,6 +448,78 @@ test('image background keeps its compositing opacity when callers stop motion an
   await page.waitForTimeout(100)
   expect((await read()).frames.length).toBe(closed.frames.length)
   await testInfo.attach('image-static-compositing.json', { body: JSON.stringify(results), contentType: 'application/json' })
+})
+
+// 同一 canonical 场的来源标签不改变目标；中性色换输出色域后仍保持相同明度。
+test('ambient destination follows the display profile and preserves canonical color across source tags', async ({ page }, testInfo) => {
+  await openHarness(page)
+  const report = await page.evaluate(async moduleUrl => {
+    const load = new Function('url', 'return import(url)') as (url: string) => Promise<unknown>
+    const { engine, field, scene, perceptual } = await load(moduleUrl) as BrowserModules
+    const canvas = document.querySelector('canvas')!
+    canvas.style.width = '160px'; canvas.style.height = '96px'
+    const gl = canvas.getContext('webgl', { antialias: false, preserveDrawingBuffer: true })!
+    if (!gl) throw Error('Real WebGL context unavailable')
+    const managed = gl as WebGLRenderingContext & { drawingBufferColorSpace?: string }
+    const profile: import('../../src/modules/backgroundColorPipeline').BackgroundRenderProfile = {
+      primary: [0.5, 0.5, 0.5], secondary: [0.5, 0.5, 0.5], accent: [0.5, 0.5, 0.5],
+      colorSpace: 'srgb', dynamicRange: 'standard', materialMode: 'glass', contrastMode: 'standard',
+      lumaMid: 0.25, chroma: 0, dynamicStrength: 0, scrimOpacity: 0.22,
+      materialOpacity: 0.58, surfaceTintOpacity: 0.18, materialOutlineOpacity: 0.14,
+      materialShadowOpacity: 0.48, materialSaturation: 1.36, backgroundBrightness: 0.9,
+      backgroundContrast: 1.02, backgroundBlurPx: 52, materialBlurPx: 33,
+      shaderExposure: 1.02, shaderSaturation: 1.12, shaderContrast: 1, shaderGamma: 0.96,
+      shaderToneMap: 0.06, vibrancy: 1.28, powerMode: 'standard', reducedMotion: false, renderStyle: 'appleAmbient',
+    }
+    const source = (tag: 'srgb' | 'p3', neutral: boolean) => {
+      const samples = new Float64Array(16 * 16 * 3)
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) samples.set([0.5 + (x + y) / 120, neutral ? 0 : 0.04, neutral ? 0 : 0.02], (y * 16 + x) * 3)
+      const color: [number, number, number] = [0.625, neutral ? 0 : 0.04, neutral ? 0 : 0.02]
+      const palette = { average: color, leftField: color, rightField: color, centerField: color, highlight: color, shadow: color }
+      return { palette: { ...scene.DEFAULT_APPLE_AMBIENT_PALETTE, colorSpace: tag }, flow: engine.NEUTRAL_BACKGROUND_FLOW, flowSize: 1,
+        artwork: { ...field.encodeArtworkField(samples, tag), palette } }
+    }
+    const instance = engine.createBackgroundEngine(canvas, { profile, quality: 'static', slow: false, renderStyle: 'appleAmbient', scene: source('srgb', false), onState: () => {} })
+    if (!instance) throw Error('Engine initialization failed')
+    const capture = () => {
+      const pixels = new Uint8Array(canvas.width * canvas.height * 4)
+      gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      return { pixels, space: managed.drawingBufferColorSpace ?? 'srgb' }
+    }
+    const first = capture()
+    instance.updateScene(source('p3', false))
+    const retagged = capture()
+    let sourceTagMaximum = 0
+    for (let i = 0; i < first.pixels.length; i++) sourceTagMaximum = Math.max(sourceTagMaximum, Math.abs(first.pixels[i] - retagged.pixels[i]))
+    instance.updateScene(source('p3', true))
+    const neutralSrgb = capture()
+    instance.updateProfile({ ...profile, colorSpace: 'p3' }, 'static', false)
+    const neutralP3 = capture()
+    let neutralMaximum = 0, perceptualMaximum = 0
+    for (let i = 0; i < neutralSrgb.pixels.length; i += 4) {
+      const rgb = (pixels: Uint8Array) => [pixels[i] / 255, pixels[i + 1] / 255, pixels[i + 2] / 255] as [number, number, number]
+      const a = perceptual.rgbToLab(rgb(neutralSrgb.pixels), neutralSrgb.space === 'display-p3' ? 'p3' : 'srgb')
+      const b = perceptual.rgbToLab(rgb(neutralP3.pixels), neutralP3.space === 'display-p3' ? 'p3' : 'srgb')
+      perceptualMaximum = Math.max(perceptualMaximum, Math.hypot(...a.map((value, channel) => value - b[channel])))
+      for (let channel = 0; channel < 3; channel++) neutralMaximum = Math.max(neutralMaximum, Math.abs(neutralSrgb.pixels[i + channel] - neutralP3.pixels[i + channel]))
+    }
+    instance.updateProfile(profile, 'static', false)
+    const restored = capture(), error = gl.getError()
+    instance.dispose()
+    return { firstSpace: first.space, retaggedSpace: retagged.space, neutralSrgbSpace: neutralSrgb.space, neutralP3Space: neutralP3.space,
+      restoredSpace: restored.space, sourceTagMaximum, neutralMaximum, perceptualMaximum, pixels: first.pixels.length / 4, error }
+  }, await browserModules)
+  await testInfo.attach('ambient-destination-color.json', { body: JSON.stringify(report), contentType: 'application/json' })
+  expect(report.error).toBe(0)
+  expect(report.pixels).toBe(160 * 96)
+  expect(report.firstSpace).toBe('srgb')
+  expect(report.retaggedSpace).toBe('srgb')
+  expect(report.neutralSrgbSpace).toBe('srgb')
+  expect(report.restoredSpace).toBe('srgb')
+  expect(['srgb', 'display-p3']).toContain(report.neutralP3Space)
+  expect(report.sourceTagMaximum).toBeLessThanOrEqual(1)
+  expect(report.neutralMaximum).toBeLessThanOrEqual(1)
+  expect(report.perceptualMaximum).toBeLessThan(0.004)
 })
 
 type ImageProbeWindow = Window & {

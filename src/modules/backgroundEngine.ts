@@ -158,7 +158,12 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   const configureColorSpace = () => {
     const managed = gl as WebGLRenderingContext & { drawingBufferColorSpace?: string }
     if ('drawingBufferColorSpace' in managed) {
-      try { managed.drawingBufferColorSpace = scene.palette.colorSpace === 'p3' ? 'display-p3' : 'srgb' } catch { /* 兼容旧 WebKit。 */ }
+      // 来源标签只解释输入；感知场的目标由显示 profile 决定，图片风格保留既有上传链路。
+      const destination = (perceptual ? options.profile.colorSpace : scene.palette.colorSpace) === 'p3' ? 'display-p3' : 'srgb'
+      try { managed.drawingBufferColorSpace = destination } catch {
+        // 不支持 P3 时显式回到 sRGB；shader 始终读取实际目标，不能只按请求值切矩阵。
+        if (destination !== 'srgb') { try { managed.drawingBufferColorSpace = 'srgb' } catch { /* 兼容只读旧实现。 */ } }
+      }
     }
   }
   const texture = (pixels: Uint8Array, width: number) => {
@@ -395,7 +400,10 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   }
   return {
     updateProfile(profile: BackgroundRenderProfile, quality: BackgroundRenderQuality, slow: boolean) {
+      const destinationChanged = perceptual && options.profile.colorSpace !== profile.colorSpace
       options = { ...options, profile, quality, slow }
+      // 目标切换是低频事件；丢失期间仅更新选项，恢复时统一配置，不在动画帧设置颜色空间。
+      if (destinationChanged && !disposed && !lost && program) configureColorSpace()
       const nextFrozen = degradedToStatic || quality === 'static' || profile.reducedMotion || (perceptual && profile.dynamicStrength <= 0)
       if (nextFrozen !== frozen) {
         frozen = nextFrozen
@@ -435,7 +443,7 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
         if (artwork) gl.deleteTexture(artwork)
         artwork = nextArtwork
         oldArtwork = texture(previousField.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, previousField.artwork?.size ?? 1)
-        configureColorSpace()
+        if (!perceptual) configureColorSpace()
         uploadImage()
         uploadArtworkEncoding()
         invalidate()

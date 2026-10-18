@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createBackgroundRenderProfile, type BackgroundRenderQuality } from './backgroundColorPipeline'
+import { createBackgroundRenderProfile, type BackgroundRenderProfile, type BackgroundRenderQuality } from './backgroundColorPipeline'
 import { createBackgroundEngine, NEUTRAL_BACKGROUND_FLOW, type BackgroundEngineScene } from './backgroundEngine'
 import { artworkFieldFromPixels, convertArtworkField, encodeArtworkField, sampleArtworkLab, type ArtworkField } from './backgroundArtworkField'
 import { rgbToLab } from './backgroundPerceptualColor'
@@ -21,6 +21,8 @@ function engineHarness(
   quality: BackgroundRenderQuality = 'auto',
   scene: BackgroundEngineScene = { palette: DEFAULT_APPLE_AMBIENT_PALETTE, flow: NEUTRAL_BACKGROUND_FLOW, flowSize: 1 },
   renderStyle: 'appleAmbient' | 'image' = 'appleAmbient',
+  profile: BackgroundRenderProfile = createBackgroundRenderProfile(null),
+  colorSpaceSupport: 'supported' | 'ignored' | 'throwing' | 'unavailable' = 'unavailable',
 ) {
   let now = 100
   let sequence = 0
@@ -41,6 +43,14 @@ function engineHarness(
     vertexAttribPointer: vi.fn(), activeTexture: vi.fn(), uniform1i: vi.fn(),
     uniform1f: vi.fn(), uniform2f: vi.fn(), uniform3fv: vi.fn<(name: string, value: Float32List) => void>(),
   }
+  let drawingBufferColorSpace = 'srgb'
+  const setColorSpace = vi.fn((value: string) => {
+    if (colorSpaceSupport === 'throwing' && value === 'display-p3') throw new Error('P3 unavailable')
+    if (colorSpaceSupport !== 'ignored') drawingBufferColorSpace = value
+  })
+  if (colorSpaceSupport !== 'unavailable') Object.defineProperty(gl, 'drawingBufferColorSpace', {
+    get: () => drawingBufferColorSpace, set: setColorSpace,
+  })
   const canvas = Object.assign(new EventTarget(), {
     width: 300, height: 150, isConnected: true,
     getContext: vi.fn(() => gl),
@@ -62,7 +72,7 @@ function engineHarness(
   const onState = vi.fn()
   const engine = createBackgroundEngine(canvas as unknown as HTMLCanvasElement, {
     quality,
-    profile: createBackgroundRenderProfile(null),
+    profile,
     slow: false,
     renderStyle,
     scene,
@@ -78,7 +88,7 @@ function engineHarness(
     frames.clear()
     pendingFrames.forEach(([, callback]) => callback(now))
   }
-  return { engine, canvas, gl, onState, tick, timers, frames, viewports, browserWindow }
+  return { engine, canvas, gl, onState, tick, timers, frames, viewports, browserWindow, setColorSpace }
 }
 
 function uniformColor(gl: ReturnType<typeof engineHarness>['gl'], name: string) {
@@ -163,6 +173,64 @@ function spatialArtwork(chroma: boolean) {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+describe('background engine destination color space', () => {
+  it.each(['srgb', 'p3'] as const)('uses the %s profile destination independently of the artwork source tag', (destination) => {
+    const source = destination === 'p3' ? 'srgb' : 'p3'
+    const profile = { ...createBackgroundRenderProfile(null), colorSpace: destination }
+    const { engine, gl, setColorSpace, tick } = engineHarness('auto', artworkScene(artwork(128, 128, 128, source)), 'appleAmbient', profile, 'supported')
+    expect(setColorSpace).toHaveBeenLastCalledWith(destination === 'p3' ? 'display-p3' : 'srgb')
+    expect(uniformValue(gl, 'u_destination_p3')).toBe(destination === 'p3' ? 1 : 0)
+    const anchor = uniformColor(gl, 'u_field_anchor')
+    engine.updateScene(artworkScene(artwork(128, 128, 128, destination)))
+    tick(1000 / 30)
+    expect(setColorSpace).toHaveBeenCalledOnce()
+    anchor.forEach((value, channel) => expect(uniformColor(gl, 'u_field_anchor')[channel]).toBeCloseTo(value, 6))
+    engine.dispose()
+  })
+
+  it('updates a no-image destination only on profile target changes and restores the latest lost-context choice', () => {
+    const profile = createBackgroundRenderProfile(null)
+    const { engine, canvas, gl, setColorSpace, tick } = engineHarness('auto', undefined, 'appleAmbient', profile, 'supported')
+    engine.updateProfile({ ...profile, colorSpace: 'p3' }, 'auto', false)
+    tick(1000 / 30)
+    expect(setColorSpace.mock.calls.map(([value]) => value)).toEqual(['srgb', 'display-p3'])
+    expect(uniformValue(gl, 'u_destination_p3')).toBe(1)
+    engine.updateProfile({ ...profile, colorSpace: 'p3', shaderExposure: 1.1 }, 'auto', false)
+    for (let i = 0; i < 30; i += 1) tick(1000 / 30)
+    expect(setColorSpace).toHaveBeenCalledTimes(2)
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
+    engine.updateProfile(profile, 'auto', false)
+    expect(setColorSpace).toHaveBeenCalledTimes(2)
+    canvas.dispatchEvent(new Event('webglcontextrestored'))
+    tick(1000 / 30)
+    expect(setColorSpace).toHaveBeenLastCalledWith('srgb')
+    expect(uniformValue(gl, 'u_destination_p3')).toBe(0)
+    engine.dispose()
+  })
+
+  it.each(['ignored', 'throwing', 'unavailable'] as const)('uses the actual sRGB destination when P3 is %s', (support) => {
+    const profile = { ...createBackgroundRenderProfile(null), colorSpace: 'p3' as const }
+    const { engine, gl, onState, setColorSpace } = engineHarness('static', undefined, 'appleAmbient', profile, support)
+    expect(uniformValue(gl, 'u_destination_p3')).toBe(0)
+    expect(onState).toHaveBeenLastCalledWith('static')
+    if (support === 'throwing') expect(setColorSpace.mock.calls.map(([value]) => value)).toEqual(['display-p3', 'srgb'])
+    if (support === 'unavailable') expect(setColorSpace).not.toHaveBeenCalled()
+    engine.dispose()
+  })
+
+  it('preserves the image renderer source-space destination when only its profile changes', () => {
+    const profile = createBackgroundRenderProfile(null, undefined, 'image')
+    const scene = artworkScene(artwork(128, 128, 128, 'p3'))
+    const { engine, gl, setColorSpace, tick } = engineHarness('static', scene, 'image', profile, 'supported')
+    expect(setColorSpace).toHaveBeenLastCalledWith('display-p3')
+    engine.updateProfile({ ...profile, colorSpace: 'p3' }, 'static', false)
+    tick(1000 / 30)
+    expect(setColorSpace).toHaveBeenCalledOnce()
+    expect(uniformValue(gl, 'u_destination_p3')).toBe(1)
+    engine.dispose()
+  })
+})
 
 describe('background engine performance governor', () => {
   it('uploads only the bounded mesh needed by the source and physical aspect bucket', () => {

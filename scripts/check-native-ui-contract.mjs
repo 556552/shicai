@@ -88,6 +88,8 @@ const VISUAL_ALGORITHM_FILES = new Set([
   'src/appearancePalette.test.ts',
   'src/modules/visualIdentity.ts',
   'src/modules/backgroundColorPipeline.ts',
+  // 色域/灰阶回归需要固定颜色输入，不是产品界面配色。
+  'src/modules/backgroundColorPipeline.test.ts',
   // 用户提供的任意高亮色需要颜色运算；这里没有固定产品界面色。
   'src/modules/highlightContrast.ts',
   'src/modules/highlightContrast.test.ts',

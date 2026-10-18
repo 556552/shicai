@@ -93,6 +93,8 @@ export function createBackgroundRenderProfile(
   const solidMaterial = materialMode === 'solid'
   const highContrast = safeEnvironment.contrastMode === 'high'
   const wideGamut = safeEnvironment.colorSpace === 'p3'
+  // 感知场只在输出矩阵区分色域；换屏不能改变同一 OKLab 场的明度与色度。
+  const imageWideGamut = wideGamut && safeRenderStyle === 'image'
   const highRange = safeEnvironment.dynamicRange === 'high'
   const constrainedPower = safeEnvironment.lowPower || safeEnvironment.coarsePointer || safeEnvironment.devicePixelRatio > 2.2
   const lowPowerScale = constrainedPower ? 0.82 : 1
@@ -124,9 +126,9 @@ export function createBackgroundRenderProfile(
     backgroundBlurPx: Math.round(clamp((52 + chroma * 20 + (brightBackground ? 8 : 0)) * (solidMaterial ? 0.78 : 1), 38, 78)),
     materialBlurPx: solidMaterial ? 0 : Math.round(clamp(30 + chroma * 12 + (brightBackground ? -2 : 3), 28, 46)),
     shaderExposure: clamp((brightBackground ? 1.08 : 1.02) + (highRange ? 0.04 : 0), 0.96, 1.16),
-    shaderSaturation: clamp(1.12 + chroma * 0.18 + (wideGamut ? -0.03 : 0) + (highContrast ? -0.08 : 0), 1, 1.32),
+    shaderSaturation: clamp(1.12 + chroma * 0.18 + (imageWideGamut ? -0.03 : 0) + (highContrast ? -0.08 : 0), 1, 1.32),
     shaderContrast: clamp(1 + chroma * 0.06 + (highContrast ? 0.12 : 0), 0.98, 1.2),
-    shaderGamma: clamp((wideGamut ? 0.99 : 0.96) + (brightBackground ? 0.02 : 0), 0.92, 1.04),
+    shaderGamma: clamp((imageWideGamut ? 0.99 : 0.96) + (brightBackground ? 0.02 : 0), 0.92, 1.04),
     shaderToneMap: toneMap,
     vibrancy: solidMaterial ? clamp(baseVibrancy - 0.18, 1, 1.36) : baseVibrancy,
     powerMode: constrainedPower ? 'constrained' : 'standard',

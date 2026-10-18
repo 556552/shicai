@@ -1,13 +1,33 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { FullscreenDynamicBackground } from './FullscreenDynamicBackground'
 import type { BackgroundAsset } from './backgrounds'
+import * as pipeline from './backgroundColorPipeline'
+
+afterEach(() => vi.restoreAllMocks())
 
 describe('fullscreen background rendering policy', () => {
   it('uses the explicit style without retaining a conflicting profile class', () => {
     const markup = renderToStaticMarkup(<FullscreenDynamicBackground asset={null} motionEnabled renderStyle="image" />)
     expect(markup).toContain('render-style-image')
     expect(markup).not.toContain('render-style-appleAmbient')
+  })
+
+  it('builds the automatic profile for the explicit rendering style', () => {
+    const createProfile = vi.spyOn(pipeline, 'createBackgroundRenderProfile')
+    renderToStaticMarkup(<FullscreenDynamicBackground asset={null} motionEnabled renderStyle="image" />)
+    expect(createProfile).toHaveBeenCalledWith(undefined, undefined, 'image')
+    expect(createProfile).toHaveReturnedWith(expect.objectContaining({ renderStyle: 'image' }))
+  })
+
+  it('preserves explicit custom tone values when the rendering style is overridden', () => {
+    const profile = { ...pipeline.createBackgroundRenderProfile(null), colorSpace: 'p3' as const, shaderGamma: 0.93, shaderSaturation: 1.31 }
+    const createProfile = vi.spyOn(pipeline, 'createBackgroundRenderProfile')
+    const markup = renderToStaticMarkup(<FullscreenDynamicBackground asset={null} motionEnabled renderStyle="image" profile={profile} />)
+    expect(createProfile).not.toHaveBeenCalled()
+    expect(markup).toContain('--fullscreen-shader-gamma:0.930')
+    expect(markup).toContain('--fullscreen-shader-saturation:1.310')
+    expect(markup).toContain('render-style-image')
   })
 
   it('respects an image static preset even when the global motion switch is on', () => {
