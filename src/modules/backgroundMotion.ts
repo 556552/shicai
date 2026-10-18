@@ -64,10 +64,21 @@ type ArtworkGain = readonly [number, number]
 export type ArtworkProfile = { gain: ArtworkGain; offset: readonly [number, number, number] }
 const DEFAULT_ARTWORK_PROFILE: ArtworkProfile = { gain: [0.25, 0.5], offset: [0, 0, 0] }
 const profileCache = new WeakMap<ArtworkField, Map<number, ArtworkProfile>>()
-/** 换图/宽高比分档时一并校正空间幅度与相位池中心；保留每帧自然的均色变化。 */
+/** 相邻比例节点间插值，缩放时连续校正幅度与相位池中心，不按每个像素重复积分。 */
 export function backgroundArtworkProfile(field: ArtworkField | undefined, aspect: number): ArtworkProfile {
   if (!field || !Number.isFinite(field.targetLStd)) return DEFAULT_ARTWORK_PROFILE
-  const bucket = Math.round(Math.max(0.2, Math.min(5, aspect)) * 20)
+  const position = Math.max(0.2, Math.min(5, aspect)) * 20
+  const lower = Math.floor(position), upper = Math.ceil(position)
+  const first = artworkProfileAt(field, lower)
+  if (lower === upper) return first
+  const second = artworkProfileAt(field, upper), amount = position - lower
+  return {
+    gain: [first.gain[0] * (1 - amount) + second.gain[0] * amount, first.gain[1] * (1 - amount) + second.gain[1] * amount],
+    offset: [0, 1, 2].map((channel) => first.offset[channel] * (1 - amount) + second.offset[channel] * amount) as [number, number, number],
+  }
+}
+
+function artworkProfileAt(field: ArtworkField, bucket: number): ArtworkProfile {
   let profiles = profileCache.get(field)
   if (!profiles) { profiles = new Map(); profileCache.set(field, profiles) }
   const cached = profiles.get(bucket)

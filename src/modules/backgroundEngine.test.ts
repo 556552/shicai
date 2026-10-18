@@ -4,6 +4,7 @@ import { createBackgroundEngine, NEUTRAL_BACKGROUND_FLOW, type BackgroundEngineS
 import { artworkFieldFromPixels, convertArtworkField, type ArtworkField } from './backgroundArtworkField'
 import { rgbToLab } from './backgroundPerceptualColor'
 import { DEFAULT_APPLE_AMBIENT_PALETTE } from './backgroundScene'
+import * as backgroundMotion from './backgroundMotion'
 
 function artwork(red: number, green = red, blue = red, colorSpace: 'srgb' | 'p3' = 'srgb'): ArtworkField {
   return artworkFieldFromPixels(new Uint8Array([red, green, blue, 255]), 1, 1, colorSpace)!
@@ -271,6 +272,48 @@ describe('background engine performance governor', () => {
     expect(phase()).toBe(stoppedPhase)
     expect(onState).toHaveBeenLastCalledWith('running')
     engine.dispose()
+  })
+
+  it('renders the same spatial gain and color center when reaching an aspect from either direction', () => {
+    const source = new Uint8Array(64 * 64 * 4)
+    for (let y = 0; y < 64; y += 1) for (let x = 0; x < 64; x += 1) {
+      source.set(x < 16 && y < 24 ? [240, 30, 10, 255] : [15 + x, 30 + y, 150, 255], (y * 64 + x) * 4)
+    }
+    const field = artworkFieldFromPixels(source, 64, 64)!
+    const arriveFrom = (start: number) => {
+      const { engine, canvas, gl, browserWindow } = engineHarness('static', artworkScene(field))
+      for (const aspect of [1, start, 1.72]) {
+        canvas.getBoundingClientRect.mockReturnValue({ width: aspect * 1000, height: 1000 })
+        browserWindow.dispatchEvent(new Event('resize'))
+      }
+      const gain = gl.uniform2f.mock.calls.filter(([name]) => name === 'u_field_gain').at(-1)!.slice(1)
+      const offset = Array.from(gl.uniform3fv.mock.calls.filter(([name]) => name === 'u_field_offset').at(-1)![1])
+      engine.dispose()
+      return { gain, offset }
+    }
+    // 同一窗口比例不应保留来自上一次 resize 方向的色场校准值。
+    expect(arriveFrom(1.68)).toEqual(arriveFrom(1.76))
+  })
+
+  it('only updates the spatial profile when the normalized viewport aspect changes', () => {
+    const profile = vi.spyOn(backgroundMotion, 'backgroundArtworkProfile')
+    const { engine, canvas, tick, browserWindow } = engineHarness('auto', artworkScene(artwork(80)))
+    try {
+      const initialCalls = profile.mock.calls.length
+      for (let frame = 0; frame < 30; frame += 1) tick(1000 / 30)
+      browserWindow.dispatchEvent(new Event('resize'))
+      tick(1000 / 30)
+      expect(profile).toHaveBeenCalledTimes(initialCalls)
+      canvas.getBoundingClientRect.mockReturnValue({ width: 1720, height: 1000 })
+      browserWindow.dispatchEvent(new Event('resize'))
+      tick(1000 / 30)
+      const resizedCalls = profile.mock.calls.length
+      expect(resizedCalls).toBeGreaterThan(initialCalls)
+      for (let frame = 0; frame < 30; frame += 1) tick(1000 / 30)
+      browserWindow.dispatchEvent(new Event('resize'))
+      tick(1000 / 30)
+      expect(profile).toHaveBeenCalledTimes(resizedCalls)
+    } finally { engine.dispose(); profile.mockRestore() }
   })
 
   it('keeps a rapid-transition gain snapshot when resize changes the viewport aspect', () => {

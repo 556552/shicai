@@ -123,7 +123,8 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   const frameMs = () => 1000 / (tier < 2 ? 30 : tier === 2 ? 24 : 20)
   const resize = () => {
     const aspect = Math.max(0.2, Math.min(5, size.width / Math.max(1, size.height)))
-    if (perceptual && Math.abs(gainAspect - aspect) > 0.05) {
+    // 只在比例变化时更新；距离阈值会让相同比例保留不同 resize 路径的旧校准值。
+    if (perceptual && gainAspect !== aspect) {
       const targetProfile = backgroundArtworkProfile(scene.artwork, aspect)
       targetGain = targetProfile.gain; targetOffset = targetProfile.offset
       // 快切快照没有原图统计，保留它当时已经显示的 gain，避免 resize 覆盖为默认值。

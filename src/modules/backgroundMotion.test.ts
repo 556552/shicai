@@ -166,12 +166,28 @@ describe('source-adaptive spatial color', () => {
     expect(Math.abs(field.targetABStd! / (profile.gain[1] * 0.9) / reference.chromaStd - 1)).toBeLessThan(0.02)
   })
 
+  it('interpolates neighboring cached profiles without a color jump at aspect boundaries', () => {
+    const field = pattern((x, y) => x < 23 && y < 39 ? [230, 180, 140] : [20, 65, 110])
+    const left = backgroundArtworkProfile(field, 1.6)
+    const right = backgroundArtworkProfile(field, 1.65)
+    const middle = backgroundArtworkProfile(field, 1.625)
+    middle.gain.forEach((value, channel) => expect(value).toBeCloseTo((left.gain[channel] + right.gain[channel]) / 2, 12))
+    middle.offset.forEach((value, channel) => expect(value).toBeCloseTo((left.offset[channel] + right.offset[channel]) / 2, 12))
+    // 包含旧取整边界与新节点边界，微小 resize 不应触发整个统计档位的跳变。
+    for (const aspect of [0.65, 0.675, 0.825, 1.625, 2.075, 4.975]) {
+      const before = backgroundArtworkProfile(field, aspect - 1e-6)
+      const after = backgroundArtworkProfile(field, aspect + 1e-6)
+      after.gain.forEach((value, channel) => expect(Math.abs(value / before.gain[channel] - 1)).toBeLessThan(0.0001))
+      after.offset.forEach((value, channel) => expect(Math.abs(value - before.offset[channel])).toBeLessThan(1e-6))
+    }
+  })
+
   it('reuses the bounded profile cache without coloring neutral sources', () => {
     const field = pattern((x) => [x * 4, x * 4, x * 4])
     const profile = backgroundArtworkProfile(field, 1.6)
     expect(profile.offset[1]).toBeCloseTo(0, 6); expect(profile.offset[2]).toBeCloseTo(0, 6)
     expect(profile.offset.every(Number.isFinite)).toBe(true)
-    expect(backgroundArtworkProfile(field, 1.61)).toBe(profile)
+    expect(backgroundArtworkProfile(field, 1.6)).toBe(profile)
     expect(backgroundArtworkGains(field, 1.6)).toBe(profile.gain)
     for (const aspect of [1.7, 1.8, 1.9, 2]) backgroundArtworkProfile(field, aspect)
     expect(backgroundArtworkProfile(field, 1.6)).not.toBe(profile)

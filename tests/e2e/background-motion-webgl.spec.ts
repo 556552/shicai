@@ -165,7 +165,7 @@ void main() { vec2 uv = mix(v_artwork_uv.xy, v_artwork_uv.zw, u_secondary); gl_F
 
 type Frame = { at: number; phase: number; angles: number[]; gain: number[]; transition: number; width: number; height: number; pixels: number[] }
 type EngineProbe = { frames: Frame[]; contexts: number; programs: number; state: string }
-type HarnessWindow = Window & { motionHarness: { read(): EngineProbe; strength(value: number, slow?: boolean): void; visibility(hidden: boolean): void; scene(index: number): void; resize(): void; empty(hidden: boolean): void; dispose(): void } }
+type HarnessWindow = Window & { motionHarness: { read(): EngineProbe; strength(value: number, slow?: boolean): void; visibility(hidden: boolean): void; scene(index: number): void; resize(width?: number, height?: number): void; empty(hidden: boolean): void; dispose(): void } }
 
 async function readEngine(page: Page) {
   return page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.read())
@@ -223,7 +223,7 @@ test('background engine freezes and resumes its real motion phase through hidden
       strength: (value, slow = false) => engine.updateProfile({ ...profile, dynamicStrength: value }, 'balanced', slow),
       visibility: hidden => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => hidden ? 'hidden' : 'visible' }); document.dispatchEvent(new Event('visibilitychange')) },
       scene: index => engine.updateScene(scenes[index]),
-      resize: () => { canvas.style.width = '360px'; canvas.style.height = '640px'; window.dispatchEvent(new Event('resize')) },
+      resize: (width = 360, height = 640) => { canvas.style.width = `${width}px`; canvas.style.height = `${height}px`; window.dispatchEvent(new Event('resize')) },
       empty: hidden => { canvas.style.width = hidden ? '0px' : '360px'; canvas.style.height = hidden ? '0px' : '640px'; window.dispatchEvent(new Event('resize')) },
       dispose: () => engine.dispose(),
     }
@@ -236,6 +236,21 @@ test('background engine freezes and resumes its real motion phase through hidden
   expect(still.frames.length, `Frozen phase ${frozen.frames.at(-1)?.phase}; observed phase ${still.frames.at(-1)?.phase}`).toBe(frozen.frames.length)
   expect(still.state).toBe('static')
   expect(still.frames).toEqual(frozen.frames)
+  // 固定相位与最终几何，仅改变到达方向；真实 GL 输出不能留下 resize 历史的色差。
+  const resizePath = async (start: number) => {
+    await page.evaluate(start => {
+      const harness = (window as unknown as HarnessWindow).motionHarness
+      for (const aspect of [1, start, 1.72]) harness.resize(aspect * 400, 400)
+    }, start)
+    return (await readEngine(page)).frames.at(-1)!
+  }
+  const fromNarrow = await resizePath(1.68), fromWide = await resizePath(1.76)
+  expect(fromNarrow.gain).toEqual(fromWide.gain)
+  expect(fromNarrow.pixels).toEqual(fromWide.pixels)
+  expect(fromWide.phase).toBe(frozen.frames.at(-1)!.phase)
+  expect(fromWide.angles).toEqual(frozen.frames.at(-1)!.angles)
+  // 后续生命周期断言从当前最后一帧继续。
+  frozen.frames = (await readEngine(page)).frames
   await page.evaluate(() => (window as unknown as HarnessWindow).motionHarness.strength(0.25, true))
   await page.clock.runFor(80)
   const resumed = await readEngine(page), previous = frozen.frames.at(-1)!, first = resumed.frames[frozen.frames.length], second = resumed.frames[frozen.frames.length + 1]
