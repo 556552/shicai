@@ -83,6 +83,35 @@ function engineHarness(
 afterEach(() => vi.unstubAllGlobals())
 
 describe('background engine performance governor', () => {
+  it('uploads only the bounded mesh needed by the source and physical aspect bucket', () => {
+    const { engine, canvas, gl, tick, browserWindow } = engineHarness()
+    expect(gl.drawArrays.mock.calls.at(-1)![2]).toBe(4)
+    expect(gl.bufferData).toHaveBeenCalledOnce()
+    engine.updateScene(artworkScene(artwork(80)))
+    tick(1000 / 30)
+    const ordinaryVertices = gl.drawArrays.mock.calls.at(-1)![2] as number
+    expect(ordinaryVertices).toBeGreaterThan(4)
+    expect(ordinaryVertices).toBeLessThan(12_000)
+    const uploads = gl.bufferData.mock.calls.length
+    for (let frame = 0; frame < 30; frame += 1) tick(1000 / 30)
+    browserWindow.dispatchEvent(new Event('resize'))
+    tick(1000 / 30)
+    expect(gl.bufferData).toHaveBeenCalledTimes(uploads)
+    canvas.getBoundingClientRect.mockReturnValue({ width: 5000, height: 1000 })
+    browserWindow.dispatchEvent(new Event('resize'))
+    tick(1000 / 30)
+    expect(gl.drawArrays.mock.calls.at(-1)![2]).toBe(24830)
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
+    canvas.dispatchEvent(new Event('webglcontextrestored'))
+    tick(1000 / 30)
+    expect(gl.bufferData).toHaveBeenCalledTimes(uploads + 2)
+    engine.updateScene({ palette: DEFAULT_APPLE_AMBIENT_PALETTE, flow: NEUTRAL_BACKGROUND_FLOW, flowSize: 1 })
+    for (let frame = 0; frame < 60; frame += 1) tick(1000 / 30)
+    // 切图完成后上一张图片不再参与显示，无图分支退回四顶点。
+    expect(gl.drawArrays.mock.calls.at(-1)![2]).toBe(4)
+    engine.dispose()
+  })
+
   it('renders a static scene once and leaves no pending animation work', () => {
     const { engine, gl, onState, timers, frames, tick } = engineHarness('static')
     expect(gl.drawArrays).toHaveBeenCalledOnce()

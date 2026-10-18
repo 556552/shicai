@@ -1,19 +1,20 @@
 import { sampleArtworkLab, type ArtworkField } from './backgroundArtworkField'
 
-// 物理坐标中的旋转与面积保持剪切。时间由引擎积分强度，改速度不改变当前相位。
+// 相继执行水平/垂直行波剪切，两个子映射均面积保持；引擎积分时间使调速不改变当前相位。
 const INITIAL_ANGLE = Math.PI / 4
 const ANGULAR_SPEED = 0.019
 const SHEAR_SPEED = 0.028
 const SHEAR_AMPLITUDE = 0.55
-const SHEAR_FREQUENCY = 2.3
+const SHEAR_FREQUENCY = 4.6
 const SOURCE_SCALE = 0.78
 const SECONDARY_SCALE = 0.88
 const SECONDARY_WEIGHT = 0.24
-export const BACKGROUND_MESH_COLUMNS = 32
-export const BACKGROUND_MESH_ROWS = 20
+// 固定网格覆盖 aspect≤5 的行波曲率，保留 UV 编码误差后的 .00045 精度；只初始化上传一次。
+export const BACKGROUND_MESH_COLUMNS = 192
+export const BACKGROUND_MESH_ROWS = 64
 
 export function createBackgroundMesh(columns = BACKGROUND_MESH_COLUMNS, rows = BACKGROUND_MESH_ROWS) {
-  const width = Math.max(1, Math.min(64, Math.floor(Number.isFinite(columns) ? columns : BACKGROUND_MESH_COLUMNS)))
+  const width = Math.max(1, Math.min(BACKGROUND_MESH_COLUMNS, Math.floor(Number.isFinite(columns) ? columns : BACKGROUND_MESH_COLUMNS)))
   const height = Math.max(1, Math.min(64, Math.floor(Number.isFinite(rows) ? rows : BACKGROUND_MESH_ROWS)))
   const data = new Float32Array((height * (width + 1) * 2 + (height - 1) * 2) * 2)
   let offset = 0
@@ -38,14 +39,15 @@ export function backgroundMotionPhases(phase: number, target = new Float32Array(
 export function sampleBackgroundMotion(u: number, v: number, phase: number, aspect: number, out = new Float64Array(4)) {
   const angle = (phase * ANGULAR_SPEED + INITIAL_ANGLE) % (Math.PI * 2)
   const cosine = Math.cos(angle), sine = Math.sin(angle)
-  const shear = Math.sin(phase * SHEAR_SPEED + 1.3) * SHEAR_AMPLITUDE
+  const shear = (phase * SHEAR_SPEED + 1.3) % (Math.PI * 2)
   return sampleMotionCoordinates(u, v, cosine, sine, shear, aspect, out)
 }
 
 function sampleMotionCoordinates(u: number, v: number, cosine: number, sine: number, shear: number, aspect: number, out: Float64Array) {
   let x = (u - 0.5) * Math.max(0.2, Math.min(5, aspect))
-  const y = 0.5 - v
-  x += shear * Math.sin(y * SHEAR_FREQUENCY) / SHEAR_FREQUENCY
+  let y = 0.5 - v
+  x += SHEAR_AMPLITUDE * Math.sin(y * SHEAR_FREQUENCY + shear) / SHEAR_FREQUENCY
+  y += SHEAR_AMPLITUDE * Math.sin(x * SHEAR_FREQUENCY - shear) / SHEAR_FREQUENCY
   const first = (cosine * x - sine * y) * SOURCE_SCALE
   const second = (sine * x + cosine * y) * SOURCE_SCALE
   out[0] = first + 0.5; out[1] = second + 0.5
@@ -74,14 +76,12 @@ export function backgroundArtworkProfile(field: ArtworkField | undefined, aspect
   const first = new Float64Array(3), second = new Float64Array(3)
   let lightnessStd = 0, colorStd = 0
   const pooledMean = [0, 0, 0]
-  // 统计积分覆盖旋转/剪切的联合分布，不把动画开始后的短时间段当成长期分布。
-  // 三个 Chebyshev 剪切节点交错八个角度，避免规则角网格在宽屏上产生方向混叠。
-  const angleCount = 8, shearCount = 3, phaseCount = angleCount * shearCount
+  // 24 点 rank-1 格点覆盖旋转/行波相位，避免只对剪切振幅积分而遗漏平移形变。
+  const phaseCount = 24
   for (let phase = 0; phase < phaseCount; phase += 1) {
-    const row = Math.floor(phase / angleCount)
-    const angle = INITIAL_ANGLE + (phase % angleCount + row / shearCount) * Math.PI * 2 / angleCount
+    const angle = INITIAL_ANGLE + (phase + 0.5) * Math.PI * 2 / phaseCount
     const cosine = Math.cos(angle), sine = Math.sin(angle)
-    const shear = SHEAR_AMPLITUDE * Math.cos((row + 0.5) * Math.PI / shearCount)
+    const shear = 1.3 + ((phase * 7) % phaseCount + 0.5) * Math.PI * 2 / phaseCount
     const sums = [0, 0, 0], squares = [0, 0, 0]
     for (let y = 0; y < 12; y += 1) for (let x = 0; x < 16; x += 1) {
       sampleMotionCoordinates((x + 0.5) / 16, (y + 0.5) / 12, cosine, sine, shear, bucket / 20, coordinates)
@@ -128,8 +128,9 @@ void main() {
   float aspect = clamp(u_resolution.x / max(u_resolution.y, 1.0), 0.2, 5.0);
   vec2 point = vec2((v_uv.x - 0.5) * aspect, 0.5 - v_uv.y);
   float angle = u_motion_phase.x;
-  float shear = sin(u_motion_phase.y) * ${SHEAR_AMPLITUDE};
-  point.x += shear * sin(point.y * ${SHEAR_FREQUENCY}) / ${SHEAR_FREQUENCY};
+  float phase = u_motion_phase.y;
+  point.x += ${SHEAR_AMPLITUDE} * sin(point.y * ${SHEAR_FREQUENCY} + phase) / ${SHEAR_FREQUENCY};
+  point.y += ${SHEAR_AMPLITUDE} * sin(point.x * ${SHEAR_FREQUENCY} - phase) / ${SHEAR_FREQUENCY};
   float c = cos(angle), s = sin(angle);
   vec2 rotated = vec2(c * point.x - s * point.y, s * point.x + c * point.y) * ${SOURCE_SCALE};
   v_artwork_uv = vec4(rotated + 0.5, vec2(-rotated.y, rotated.x) * ${SECONDARY_SCALE} + vec2(0.62, 0.38));

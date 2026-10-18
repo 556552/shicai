@@ -5,7 +5,7 @@ import { APPLE_AMBIENT_FRAGMENT_SHADER, IMAGE_FRAGMENT_SHADER, VERTEX_SHADER } f
 import type { ArtworkField } from './backgroundArtworkField'
 import { convertArtworkField } from './backgroundArtworkField'
 import { rgbToLab } from './backgroundPerceptualColor'
-import { AMBIENT_VERTEX_SHADER, backgroundArtworkProfile, backgroundMotionPhases, createBackgroundMesh } from './backgroundMotion'
+import { AMBIENT_VERTEX_SHADER, BACKGROUND_MESH_COLUMNS, BACKGROUND_MESH_ROWS, backgroundArtworkProfile, backgroundMotionPhases, createBackgroundMesh } from './backgroundMotion'
 
 export type BackgroundEngineState = 'running' | 'paused' | 'lost' | 'static' | 'fallback'
 export type BackgroundEngineScene = {
@@ -64,7 +64,8 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
   let targetOffset: readonly number[] = [0, 0, 0]
   const blendedOffset = new Float32Array(3)
   let gainAspect = 0
-  const vertices = perceptual ? createBackgroundMesh() : new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])
+  let vertices = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])
+  let meshColumns = 0
   let previous = targetPalette
   let blended = targetPalette
   let program: WebGLProgram | null = null
@@ -137,6 +138,15 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     const scale = Math.min(1, (high ? 1280 : 960) / Math.max(size.width, size.height), Math.sqrt(maxPixels / Math.max(1, size.width * size.height)))
     const width = Math.max(1, Math.floor(size.width * scale))
     const height = Math.max(1, Math.floor(size.height * scale))
+    // 按物理横向步长分档；无图片不计算未使用的 UV 形变，只在换档/恢复上下文时上传。
+    const columns = perceptual && (scene.artwork || (previousScene.artwork && time - transitionStart < 1.6))
+      ? Math.min(BACKGROUND_MESH_COLUMNS, Math.ceil(Math.max(0.2, Math.min(5, width / height)) / 5 * BACKGROUND_MESH_COLUMNS / 16) * 16) : 1
+    if (buffer && columns !== meshColumns) {
+      vertices = columns > 1 ? createBackgroundMesh(columns, BACKGROUND_MESH_ROWS) : createBackgroundMesh(1, 1)
+      meshColumns = columns
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
+    }
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width
       canvas.height = height
@@ -199,8 +209,8 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
       if (!program || !buffer) throw new Error('background program unavailable')
       position = gl.getAttribLocation(program, 'a_position')
       uniforms = Object.fromEntries(UNIFORMS.map((name) => [name, gl.getUniformLocation(program!, `u_${name}`)]))
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
+      meshColumns = 0
+      resize()
       flow = texture(scene.flow, scene.flowSize)
       oldFlow = texture(previousScene.flow, previousScene.flowSize)
       artwork = texture(scene.artwork?.pixels ?? NEUTRAL_BACKGROUND_FLOW, scene.artwork?.size ?? 1)

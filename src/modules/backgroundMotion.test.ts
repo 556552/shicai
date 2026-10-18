@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { artworkFieldFromPixels, measureArtworkField, sampleArtworkLab, type ArtworkField } from './backgroundArtworkField'
-import { backgroundArtworkGains, backgroundArtworkProfile, backgroundMotionPhases, createBackgroundMesh, mirrorBackgroundCoordinate, sampleBackgroundMotion } from './backgroundMotion'
+import { BACKGROUND_MESH_COLUMNS, BACKGROUND_MESH_ROWS, backgroundArtworkGains, backgroundArtworkProfile, backgroundMotionPhases, createBackgroundMesh, mirrorBackgroundCoordinate, sampleBackgroundMotion } from './backgroundMotion'
 
 function pattern(color: (x: number, y: number) => number[]) {
   const data = new Uint8Array(64 * 64 * 4)
@@ -31,25 +31,51 @@ describe('background material transport', () => {
       area += Math.abs(signed) / 2; triangles += 1
     }
     expect(area).toBeCloseTo(4, 6)
-    expect(triangles).toBe(32 * 20 * 2)
+    expect(triangles).toBe(BACKGROUND_MESH_COLUMNS * BACKGROUND_MESH_ROWS * 2)
+    expect(vertices.byteLength).toBeLessThanOrEqual(200_000)
+    expect(createBackgroundMesh(10_000, 10_000).byteLength).toBe(vertices.byteLength)
     for (const input of [Number.NaN, Infinity, -2]) expect(createBackgroundMesh(input, input).length).toBeGreaterThan(0)
   })
 
-  it.each([0.4, 1, 1.633, 4])('keeps the geometric area and orientation at aspect %s throughout a long timeline', (aspect) => {
+  it.each([0.2, 0.4, 1, 1.633, 4, 5])('keeps the geometric area and orientation at aspect %s throughout a long timeline', (aspect) => {
     const h = 1e-5
     for (const phase of [0, 10, 90, 240, 800, 86_400]) for (const u of [0.02, 0.2, 0.5, 0.8, 0.98]) for (const v of [0.02, 0.25, 0.7, 0.98]) {
-      const p = sampleBackgroundMotion(u, 1 - v, phase, aspect)
-      const x = sampleBackgroundMotion(u + h, 1 - v, phase, aspect)
-      const y = sampleBackgroundMotion(u, 1 - v - h, phase, aspect)
-      const determinant = ((x[0] - p[0]) * (y[1] - p[1]) - (x[1] - p[1]) * (y[0] - p[0])) / (h * h)
+      // 中央差分消去单边差分的一阶曲率误差，面积约束仍保持原精度。
+      const left = sampleBackgroundMotion(u - h, 1 - v, phase, aspect)
+      const right = sampleBackgroundMotion(u + h, 1 - v, phase, aspect)
+      const bottom = sampleBackgroundMotion(u, 1 - v + h, phase, aspect)
+      const top = sampleBackgroundMotion(u, 1 - v - h, phase, aspect)
+      const determinant = ((right[0] - left[0]) * (top[1] - bottom[1]) - (right[1] - left[1]) * (top[0] - bottom[0])) / (4 * h * h)
       expect(determinant).toBeCloseTo(0.78 ** 2 * aspect, 5)
     }
   })
 
-  it('sustains opposite longitudinal transport without a short oscillation reversing its direction', () => {
-    for (const phase of [0, 20, 60, 120, 240, 360, 720]) {
-      const difference = verticalVelocity(0.75, 0.5, phase, 1.633) - verticalVelocity(0.25, 0.5, phase, 1.633)
-      expect(difference / (0.5 * 1.633)).toBeCloseTo(-0.019, 5)
+  it('keeps opposite longitudinal transport while the local velocity gradient evolves', () => {
+    const gradients: number[] = []
+    for (let phase = 0; phase <= 720; phase += 20) {
+      const left = verticalVelocity(0.25, 0.5, phase, 1.633)
+      const right = verticalVelocity(0.75, 0.5, phase, 1.633)
+      expect(left).toBeGreaterThan(0)
+      expect(right).toBeLessThan(0)
+      gradients.push((right - left) / (0.5 * 1.633))
+    }
+    // 旧单向剪切的纵向速度梯度恒为 −.019；新形变必须随时间变化，而不是只旋转固定场。
+    expect(Math.max(...gradients) - Math.min(...gradients)).toBeGreaterThan(0.004)
+  })
+
+  it('inverts both unmirrored shears without a fold or accumulated integration error', () => {
+    for (const aspect of [0.2, 0.65, 1.65, 3, 5]) for (const phase of [0, 17, 90, 720, 30 * 86_400]) {
+      const angle = (phase * 0.019 + Math.PI / 4) % (Math.PI * 2), clock = (phase * 0.028 + 1.3) % (Math.PI * 2)
+      for (const u of [0.02, 0.3, 0.78, 0.98]) for (const v of [0.02, 0.4, 0.98]) {
+        const projected = sampleBackgroundMotion(u, v, phase, aspect)
+        const first = (projected[0] - 0.5) / 0.78, second = (projected[1] - 0.5) / 0.78
+        let x = Math.cos(angle) * first + Math.sin(angle) * second
+        // 旋转、纵剪切、横剪切按相反次序逐项撤销；不把镜像延拓误称为全域可逆。
+        const y = -Math.sin(angle) * first + Math.cos(angle) * second - 0.55 * Math.sin(4.6 * x - clock) / 4.6
+        x -= 0.55 * Math.sin(4.6 * y + clock) / 4.6
+        expect(x / aspect + 0.5).toBeCloseTo(u, 10)
+        expect(0.5 - y).toBeCloseTo(v, 10)
+      }
     }
   })
 
@@ -75,11 +101,12 @@ function referenceProfile(field: ArtworkField, aspect: number) {
   for (let row = 0; row < shearCount; row += 1) for (let angleIndex = 0; angleIndex < angleCount; angleIndex += 1) {
     const angle = (angleIndex + 0.5) * Math.PI * 2 / angleCount
     const cosine = Math.cos(angle), sine = Math.sin(angle)
-    const shear = 0.55 * Math.cos((row + 0.5) * Math.PI / shearCount)
+    const shear = 1.3 + (row + 0.5) * Math.PI * 2 / shearCount
     const sums = [0, 0, 0], squares = [0, 0, 0]
     for (let y = 0; y < 12; y += 1) for (let x = 0; x < 16; x += 1) {
-      const py = 0.5 - (y + 0.5) / 12
-      const px = ((x + 0.5) / 16 - 0.5) * aspect + shear * Math.sin(py * 2.3) / 2.3
+      let py = 0.5 - (y + 0.5) / 12
+      const px = ((x + 0.5) / 16 - 0.5) * aspect + 0.55 * Math.sin(py * 4.6 + shear) / 4.6
+      py += 0.55 * Math.sin(px * 4.6 - shear) / 4.6
       const u = (cosine * px - sine * py) * 0.78, v = (sine * px + cosine * py) * 0.78
       sampleArtworkLab(field, mirrorBackgroundCoordinate(u + 0.5), mirrorBackgroundCoordinate(v + 0.5), first)
       sampleArtworkLab(field, mirrorBackgroundCoordinate(-v * 0.88 + 0.62), mirrorBackgroundCoordinate(u * 0.88 + 0.38), second)

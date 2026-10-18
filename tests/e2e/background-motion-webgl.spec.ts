@@ -36,7 +36,7 @@ test('background vertex mesh matches CPU sampling across aspect ratios, mirror s
   await openHarness(page)
   const report = await page.evaluate(async moduleUrl => {
     const load = new Function('url', 'return import(url)') as (url: string) => Promise<unknown>
-    const { motion, shaders, field: fieldModule } = await load(moduleUrl) as BrowserModules
+    const { motion, shaders, field: fieldModule, engine, scene } = await load(moduleUrl) as BrowserModules
     const canvas = document.querySelector('canvas')!
     const gl = canvas.getContext('webgl', { antialias: false, preserveDrawingBuffer: true })!
     if (!gl) throw Error('Real WebGL context unavailable')
@@ -63,8 +63,7 @@ void main() { vec2 uv = mix(v_artwork_uv.xy, v_artwork_uv.zw, u_secondary); gl_F
     gl.useProgram(program)
     const buffer = gl.createBuffer()!
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
-    const mesh = motion.createBackgroundMesh()
-    gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.STATIC_DRAW)
+    const largestMesh = motion.createBackgroundMesh()
     const position = gl.getAttribLocation(program, 'a_position')
     gl.enableVertexAttribArray(position); gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0)
     const pixels = new Uint8Array(16 * 16 * 4)
@@ -78,9 +77,43 @@ void main() { vec2 uv = mix(v_artwork_uv.xy, v_artwork_uv.zw, u_secondary); gl_F
     gl.uniform1i(gl.getUniformLocation(program, 'u_artwork'), 0)
     const wrap = (2 * Math.PI - Math.PI / 4) / 0.019
     const phases = [0, 17, 90, wrap - 0.0001, wrap + 0.0001, 86_400, 30 * 86_400, 30 * 86_400 + 1 / 30]
+    // 诊断只比较实际网格与坐标映射，固定完整 profile，避免为默认配色打包整个应用。
+    const profile: import('../../src/modules/backgroundColorPipeline').BackgroundRenderProfile = {
+      primary: [0.72, 0.62, 0.51], secondary: [0.27, 0.4, 0.24], accent: [0.69, 0.78, 0.75],
+      colorSpace: 'srgb', dynamicRange: 'standard', materialMode: 'glass', contrastMode: 'standard',
+      lumaMid: 0.34, chroma: 0.16, dynamicStrength: 0.8, scrimOpacity: 0.22,
+      materialOpacity: 0.58, surfaceTintOpacity: 0.19, materialOutlineOpacity: 0.14,
+      materialShadowOpacity: 0.48, materialSaturation: 1.4, backgroundBrightness: 0.9,
+      backgroundContrast: 1.03, backgroundBlurPx: 55, materialBlurPx: 35,
+      shaderExposure: 1.02, shaderSaturation: 1.15, shaderContrast: 1.01, shaderGamma: 0.96,
+      shaderToneMap: 0.06, vibrancy: 1.34, powerMode: 'standard', reducedMotion: false, renderStyle: 'appleAmbient',
+    }
     const result = []
-    for (const [width, height] of [[256, 144], [144, 312], [384, 96]]) {
-      canvas.width = width; canvas.height = height; gl.viewport(0, 0, width, height)
+    for (const [width, height] of [[256, 144], [144, 312], [384, 96], [480, 96], [96, 480]]) {
+      canvas.style.width = `${width}px`; canvas.style.height = `${height}px`
+      // 捕获实际引擎按比例选档后的上传数据，不能只验证工厂默认最大网格。
+      let mesh = new Float32Array()
+      const upload = gl.bufferData.bind(gl)
+      gl.bufferData = ((target: number, data: AllowSharedBufferSource, usage: number) => {
+        if (data instanceof Float32Array) mesh = data.slice()
+        upload(target, data, usage)
+      }) as typeof gl.bufferData
+      const instance = engine.createBackgroundEngine(canvas, {
+        quality: 'static', slow: false, renderStyle: 'appleAmbient',
+        profile,
+        scene: { palette: scene.DEFAULT_APPLE_AMBIENT_PALETTE, flow: engine.NEUTRAL_BACKGROUND_FLOW, flowSize: 1, artwork: field },
+        onState: () => {},
+      })
+      if (!instance || !mesh.length) throw Error('Actual engine mesh unavailable')
+      instance.dispose()
+      gl.bufferData = upload
+      gl.useProgram(program)
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
+      gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.STATIC_DRAW)
+      gl.enableVertexAttribArray(position); gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0)
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texture)
+      gl.uniform1i(gl.getUniformLocation(program, 'u_artwork'), 0)
+      gl.viewport(0, 0, width, height)
       gl.uniform2f(gl.getUniformLocation(program, 'u_resolution'), width, height)
       const bytes = new Uint8Array(width * height * 4)
       for (const phase of phases) {
@@ -108,20 +141,22 @@ void main() { vec2 uv = mix(v_artwork_uv.xy, v_artwork_uv.zw, u_secondary); gl_F
             }
           }
         }
-        result.push({ width, height, phase, uvError, colorError, meanColorError: colorTotal / count, outside, seam })
+        result.push({ width, height, vertexCount: mesh.length / 2, phase, uvError, colorError, meanColorError: colorTotal / count, outside, seam })
       }
     }
     const error = gl.getError()
     gl.deleteTexture(texture); gl.deleteBuffer(buffer); gl.deleteProgram(program); gl.deleteShader(vertex); gl.deleteShader(pixel)
-    return { cases: result, vertexCount: mesh.length / 2, error }
+    return { cases: result, vertexCount: largestMesh.length / 2, error }
   }, await browserModules)
   await testInfo.attach('mesh-cpu-gpu.json', { body: JSON.stringify(report), contentType: 'application/json' })
   expect(report.error).toBe(0)
-  expect(report.vertexCount).toBe(1358)
+  expect(report.vertexCount).toBe(24830)
+  expect(report.cases.filter(row => row.width / row.height < 2).every(row => row.vertexCount < 12000)).toBe(true)
+  expect(report.cases.filter(row => row.width / row.height >= 5).every(row => row.vertexCount === 24830)).toBe(true)
   expect(report.cases.reduce((sum, row) => sum + row.outside, 0)).toBeGreaterThan(500)
   expect(report.cases.reduce((sum, row) => sum + row.seam, 0)).toBeGreaterThan(10)
   for (const row of report.cases) {
-    // 上限包含 32×20 网格插值误差和 RGBA8 两通道编码的 1/65535 量化误差。
+    // 保持原 UV 精度：覆盖更高行波曲率、极端宽高比与 RGBA8 双通道编码误差。
     expect(row.uvError, JSON.stringify(row)).toBeLessThan(0.00045)
     expect(row.colorError, JSON.stringify(row)).toBeLessThan(2)
     expect(row.meanColorError, JSON.stringify(row)).toBeLessThan(0.5)
