@@ -244,15 +244,37 @@ export function listenBackgroundRenderEnvironmentChange(listener: () => void) {
     window.matchMedia('(pointer: coarse)'),
     window.matchMedia('(max-width: 780px)'),
   ]
-  const cleanup = queries.map((query) => {
+  const listen = (query: MediaQueryList, callback: () => void) => {
     if (typeof query.addEventListener === 'function') {
-      query.addEventListener('change', listener)
-      return () => query.removeEventListener('change', listener)
+      query.addEventListener('change', callback)
+      return () => query.removeEventListener('change', callback)
     }
-    query.addListener(listener)
-    return () => query.removeListener(listener)
-  })
-  return () => cleanup.forEach((dispose) => dispose())
+    query.addListener(callback)
+    return () => query.removeListener(callback)
+  }
+  const cleanup = queries.map(query => listen(query, listener))
+  const readDpr = () => safeNumber(window.devicePixelRatio) ?? 1
+  let dpr = readDpr()
+  let disposed = false
+  let removeResolutionListener = () => {}
+  const onDprChange = () => {
+    const nextDpr = readDpr()
+    if (disposed || nextDpr === dpr) return
+    dpr = nextDpr
+    // resolution 查询需跟随当前 DPR 重挂，才能捕获连续换屏/缩放，旧订阅立即释放。
+    removeResolutionListener()
+    removeResolutionListener = listen(window.matchMedia(`(resolution: ${dpr}dppx)`), onDprChange)
+    listener()
+  }
+  removeResolutionListener = listen(window.matchMedia(`(resolution: ${dpr}dppx)`), onDprChange)
+  // 部分浏览器只发 resize；数值未变时不通知，避免拖动窗口逐事件刷新 React。
+  window.addEventListener('resize', onDprChange, { passive: true })
+  return () => {
+    disposed = true
+    cleanup.forEach(dispose => dispose())
+    removeResolutionListener()
+    window.removeEventListener('resize', onDprChange)
+  }
 }
 
 export function cssColorToRgbUnit(value: string | null | undefined, fallback: Rgb): Rgb {

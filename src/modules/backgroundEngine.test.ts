@@ -325,6 +325,39 @@ describe('background engine performance governor', () => {
     engine.dispose()
   })
 
+  it('starts a fresh load window after context loss instead of freezing on stale slow frames', () => {
+    const { engine, canvas, gl, onState, tick, timers, frames } = engineHarness()
+    // 已降至最低动态档，第二个慢帧窗口尚未完成时丢失上下文。
+    for (let i = 0; i < 148; i += 1) tick(100)
+    expect(onState).toHaveBeenLastCalledWith('running')
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
+    tick(60_000)
+    canvas.dispatchEvent(new Event('webglcontextrestored'))
+    tick(1000 / 30)
+    expect(onState).toHaveBeenLastCalledWith('running')
+    const draws = gl.drawArrays.mock.calls.length
+    for (let i = 0; i < 120; i += 1) tick(1000 / 30)
+    expect(gl.drawArrays.mock.calls.length).toBeGreaterThan(draws)
+    expect(onState).toHaveBeenLastCalledWith('running')
+    expect(timers.size + frames.size).toBe(1)
+    engine.dispose()
+  })
+
+  it('requires two new overloaded windows after restoration before freezing again', () => {
+    const { engine, canvas, onState, tick, timers, frames } = engineHarness()
+    for (let i = 0; i < 148; i += 1) tick(100)
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
+    tick(60_000)
+    canvas.dispatchEvent(new Event('webglcontextrestored'))
+    tick(1000 / 30)
+    for (let i = 0; i < 31; i += 1) tick(100)
+    expect(onState).toHaveBeenLastCalledWith('running')
+    for (let i = 0; i < 31; i += 1) tick(100)
+    expect(onState).toHaveBeenLastCalledWith('static')
+    expect(timers.size + frames.size).toBe(0)
+    engine.dispose()
+  })
+
   it.each(['auto', 'balanced', 'high'] as const)('keeps normal frames at the %s pixel ceiling without resolution creep', (quality) => {
     const { engine, canvas, onState, tick, timers, frames, viewports } = engineHarness(quality)
     const ceiling = quality === 'high' ? 1280 * 720 : 960 * 540

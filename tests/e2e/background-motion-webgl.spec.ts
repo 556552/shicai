@@ -461,6 +461,15 @@ test('ambient destination follows the display profile and preserves canonical co
     const gl = canvas.getContext('webgl', { antialias: false, preserveDrawingBuffer: true })!
     if (!gl) throw Error('Real WebGL context unavailable')
     const managed = gl as WebGLRenderingContext & { drawingBufferColorSpace?: string }
+    // 独立探测能力，支持 P3 的浏览器不能把引擎静默回退当成通过。
+    let p3Supported = false
+    if ('drawingBufferColorSpace' in gl) {
+      try {
+        managed.drawingBufferColorSpace = 'display-p3'
+        p3Supported = managed.drawingBufferColorSpace === 'display-p3'
+      } catch { p3Supported = false }
+      finally { managed.drawingBufferColorSpace = 'srgb' }
+    }
     const profile: import('../../src/modules/backgroundColorPipeline').BackgroundRenderProfile = {
       primary: [0.5, 0.5, 0.5], secondary: [0.5, 0.5, 0.5], accent: [0.5, 0.5, 0.5],
       colorSpace: 'srgb', dynamicRange: 'standard', materialMode: 'glass', contrastMode: 'standard',
@@ -506,7 +515,7 @@ test('ambient destination follows the display profile and preserves canonical co
     instance.updateProfile(profile, 'static', false)
     const restored = capture(), error = gl.getError()
     instance.dispose()
-    return { firstSpace: first.space, retaggedSpace: retagged.space, neutralSrgbSpace: neutralSrgb.space, neutralP3Space: neutralP3.space,
+    return { p3Supported, firstSpace: first.space, retaggedSpace: retagged.space, neutralSrgbSpace: neutralSrgb.space, neutralP3Space: neutralP3.space,
       restoredSpace: restored.space, sourceTagMaximum, neutralMaximum, perceptualMaximum, pixels: first.pixels.length / 4, error }
   }, await browserModules)
   await testInfo.attach('ambient-destination-color.json', { body: JSON.stringify(report), contentType: 'application/json' })
@@ -516,7 +525,8 @@ test('ambient destination follows the display profile and preserves canonical co
   expect(report.retaggedSpace).toBe('srgb')
   expect(report.neutralSrgbSpace).toBe('srgb')
   expect(report.restoredSpace).toBe('srgb')
-  expect(['srgb', 'display-p3']).toContain(report.neutralP3Space)
+  if (!report.p3Supported) testInfo.annotations.push({ type: 'p3-unsupported', description: '当前浏览器仅验证 sRGB 回退，未覆盖真实 P3 输出' })
+  expect(report.neutralP3Space).toBe(report.p3Supported ? 'display-p3' : 'srgb')
   expect(report.sourceTagMaximum).toBeLessThanOrEqual(1)
   expect(report.neutralMaximum).toBeLessThanOrEqual(1)
   expect(report.perceptualMaximum).toBeLessThan(0.004)

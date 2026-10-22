@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { createBackgroundRenderProfile, DEFAULT_BACKGROUND_RENDER_ENVIRONMENT } from './backgroundColorPipeline'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createBackgroundRenderProfile, DEFAULT_BACKGROUND_RENDER_ENVIRONMENT, listenBackgroundRenderEnvironmentChange, readBackgroundRenderEnvironment, resolveBackgroundRenderQuality } from './backgroundColorPipeline'
 import { rgbToLab } from './backgroundPerceptualColor'
 
 const environment = (colorSpace: 'srgb' | 'p3') => ({ ...DEFAULT_BACKGROUND_RENDER_ENVIRONMENT, colorSpace })
@@ -36,5 +36,95 @@ describe('background profile destination invariance', () => {
     expect(srgb.shaderGamma).toBe(0.96)
     expect(p3.shaderGamma).toBe(0.99)
     expect(p3.shaderSaturation).toBeCloseTo(srgb.shaderSaturation - 0.03, 12)
+  })
+})
+
+function environmentHarness(legacy: boolean) {
+  const queries: Array<{ media: string; listeners: Set<() => void>; fire: () => void }> = []
+  const browser = Object.assign(new EventTarget(), {
+    devicePixelRatio: 1,
+    matchMedia: vi.fn((media: string) => {
+      const listeners = new Set<() => void>()
+      const query = { media, listeners, fire: () => [...listeners].forEach(listener => listener()) }
+      queries.push(query)
+      const add = (listener: () => void) => { listeners.add(listener) }
+      const remove = (listener: () => void) => { listeners.delete(listener) }
+      return {
+        media, matches: media === '(color-gamut: p3)',
+        addEventListener: legacy ? undefined : (_type: string, listener: () => void) => add(listener),
+        removeEventListener: legacy ? undefined : (_type: string, listener: () => void) => remove(listener),
+        addListener: add, removeListener: remove,
+      }
+    }),
+  })
+  vi.stubGlobal('window', browser)
+  vi.stubGlobal('CSS', { supports: () => true })
+  return {
+    browser, queries,
+    resolutions: () => queries.filter(query => query.media.startsWith('(resolution:') && query.listeners.size > 0),
+  }
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe.each([false, true])('background environment changes (legacy MQL: %s)', legacy => {
+  it('updates the actual quality and strength through consecutive DPR-only changes', () => {
+    const harness = environmentHarness(legacy)
+    const snapshots = [readBackgroundRenderEnvironment()]
+    const listener = vi.fn(() => snapshots.push(readBackgroundRenderEnvironment()))
+    const dispose = listenBackgroundRenderEnvironmentChange(listener)
+    expect(resolveBackgroundRenderQuality(snapshots[0], true)).toBe('high')
+    harness.browser.devicePixelRatio = 3
+    harness.resolutions().forEach(query => query.fire())
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(snapshots[1].devicePixelRatio).toBe(3)
+    expect(resolveBackgroundRenderQuality(snapshots[1], true)).toBe('balanced')
+    expect(createBackgroundRenderProfile(null, snapshots[1]).dynamicStrength)
+      .toBeLessThan(createBackgroundRenderProfile(null, snapshots[0]).dynamicStrength)
+    harness.browser.devicePixelRatio = 1.5
+    harness.resolutions().forEach(query => query.fire())
+    expect(listener).toHaveBeenCalledTimes(2)
+    expect(snapshots[2].devicePixelRatio).toBe(1.5)
+    expect(resolveBackgroundRenderQuality(snapshots[2], true)).toBe('high')
+    expect(harness.resolutions()).toHaveLength(1)
+    expect(harness.resolutions()[0].media).toBe('(resolution: 1.5dppx)')
+    dispose()
+    expect(harness.queries.every(query => query.listeners.size === 0)).toBe(true)
+  })
+
+  it('ignores unchanged resizes, deduplicates DPR signals and releases every subscription', () => {
+    const harness = environmentHarness(legacy)
+    const listener = vi.fn()
+    const removeResize = vi.spyOn(harness.browser, 'removeEventListener')
+    const dispose = listenBackgroundRenderEnvironmentChange(listener)
+    for (let index = 0; index < 20; index++) harness.browser.dispatchEvent(new Event('resize'))
+    expect(listener).not.toHaveBeenCalled()
+    harness.browser.devicePixelRatio = 2.5
+    harness.browser.dispatchEvent(new Event('resize'))
+    expect(listener).toHaveBeenCalledTimes(1)
+    harness.resolutions().forEach(query => query.fire())
+    expect(listener).toHaveBeenCalledTimes(1)
+    const pending = [...harness.resolutions()[0].listeners][0]
+    dispose()
+    expect(harness.queries.every(query => query.listeners.size === 0)).toBe(true)
+    harness.browser.devicePixelRatio = 1
+    harness.browser.dispatchEvent(new Event('resize'))
+    pending()
+    expect(removeResize).toHaveBeenCalledWith('resize', expect.any(Function))
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(harness.resolutions()).toHaveLength(0)
+  })
+
+  it('preserves the existing environment media-query notifications and cleanup', () => {
+    const harness = environmentHarness(legacy)
+    const listener = vi.fn()
+    const dispose = listenBackgroundRenderEnvironmentChange(listener)
+    const contrast = harness.queries.find(query => query.media === '(prefers-contrast: more)')!
+    contrast.fire()
+    expect(listener).toHaveBeenCalledTimes(1)
+    dispose()
+    contrast.fire()
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(harness.queries.every(query => query.listeners.size === 0)).toBe(true)
   })
 })

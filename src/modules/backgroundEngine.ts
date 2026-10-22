@@ -379,6 +379,9 @@ export function createBackgroundEngine(canvas: HTMLCanvasElement, initial: Engin
     cancel()
     lastFrame = 0
     nextRender = 0
+    // 中断前的负载窗口不能参与恢复后的判断，也不应累计为连续过载。
+    sampleStart = 0
+    samples = slowSamples = exhaustedWindows = 0
     notify('lost')
   }
   const onRestored = () => {

@@ -1,5 +1,5 @@
 import { savedAccessToken } from '../backend'
-import { fetchBoundedDynamicImageBlob } from './dynamicImageFetch'
+import { DYNAMIC_IMAGE_TIMEOUT_MS, fetchBoundedDynamicImageBlob } from './dynamicImageFetch'
 
 type DynamicImageLoadEntry = {
   consumers: number
@@ -72,47 +72,53 @@ async function loadDynamicImageCandidates(sources: readonly string[], signal: Ab
 }
 
 async function loadDynamicImageSource(source: string, signal: AbortSignal) {
-  if (shouldFetchDynamicImage(source)) {
-    const headers: Record<string, string> = {}
-    const token = savedAccessToken()
-    if (token) headers['x-access-token'] = token
-    const blob = await fetchBoundedDynamicImageBlob(source, {
-      credentials: 'include',
-      headers,
-    }, fetch, { signal })
-    const objectUrl = URL.createObjectURL(blob)
-    try {
-      return await decodeDynamicImage(objectUrl, false, objectUrl, signal)
-    } catch (error) {
-      URL.revokeObjectURL(objectUrl)
-      throw error
+  const controller = new AbortController()
+  const handleAbort = () => controller.abort(signal.reason)
+  if (signal.aborted) handleAbort()
+  else signal.addEventListener('abort', handleAbort, { once: true })
+  // 每个候选共用下载与解码期限；同源 Image 悬挂也能继续尝试原图。
+  const timeout = globalThis.setTimeout(() => {
+    controller.abort(new DOMException('背景图读取超时', 'TimeoutError'))
+  }, DYNAMIC_IMAGE_TIMEOUT_MS)
+  let objectUrl: string | null = null
+  try {
+    if (shouldFetchDynamicImage(source)) {
+      const headers: Record<string, string> = {}
+      const token = savedAccessToken()
+      if (token) headers['x-access-token'] = token
+      const blob = await fetchBoundedDynamicImageBlob(source, {
+        credentials: 'include',
+        headers,
+      }, fetch, { signal: controller.signal })
+      objectUrl = URL.createObjectURL(blob)
     }
+    return await decodeDynamicImage(objectUrl ?? source, !objectUrl && shouldUseAnonymousImage(source), controller.signal)
+  } finally {
+    globalThis.clearTimeout(timeout)
+    signal.removeEventListener('abort', handleAbort)
+    // onload 后 Image 已持有解码数据，成功、失败和取消都不再保留 Blob URL。
+    if (objectUrl) URL.revokeObjectURL(objectUrl)
   }
-  return decodeDynamicImage(source, shouldUseAnonymousImage(source), null, signal)
 }
 
-function decodeDynamicImage(source: string, anonymous: boolean, objectUrl: string | null, signal: AbortSignal) {
+function decodeDynamicImage(source: string, anonymous: boolean, signal: AbortSignal) {
   return new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image()
-    const cleanup = () => signal.removeEventListener('abort', handleAbort)
-    const handleAbort = () => {
-      cleanup()
+    let finished = false
+    const finish = (error?: Error) => {
+      if (finished) return
+      finished = true
+      signal.removeEventListener('abort', handleAbort)
       image.onload = null
       image.onerror = null
-      image.src = ''
-      reject(abortError(signal))
+      if (error) { image.src = ''; reject(error) }
+      else resolve(image)
     }
+    const handleAbort = () => finish(abortError(signal))
     if (anonymous) image.crossOrigin = 'anonymous'
     image.decoding = 'async'
-    image.onload = () => {
-      cleanup()
-      if (objectUrl) window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0)
-      resolve(image)
-    }
-    image.onerror = () => {
-      cleanup()
-      reject(new Error('image decode failed'))
-    }
+    image.onload = () => finish()
+    image.onerror = () => finish(new Error('image decode failed'))
     if (signal.aborted) handleAbort()
     else {
       signal.addEventListener('abort', handleAbort, { once: true })
