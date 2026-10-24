@@ -4,6 +4,9 @@ import { MAX_BACKUP_SOURCE_BYTES } from './config.mjs'
 export async function assertBackupSourceBudget(conn, assetMode) {
   const sources = [
     // 预算覆盖装配时读取的每个集合，媒体二进制另由 MAX_BACKUP_ASSET_BYTES 限制。
+    `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(request_id) + OCTET_LENGTH(request_hash)
+      + OCTET_LENGTH(title) + OCTET_LENGTH(report_json)), 0) AS bytes
+     FROM competition_runs WHERE deleted_at_ms IS NULL`,
     `SELECT COUNT(*) * 768 + COALESCE(SUM(OCTET_LENGTH(file_name) + OCTET_LENGTH(relative_path)
       + OCTET_LENGTH(COALESCE(metadata_json, '')) + OCTET_LENGTH(COALESCE(outline_json, ''))
       + OCTET_LENGTH(file_path) + OCTET_LENGTH(COALESCE(preview_path, ''))

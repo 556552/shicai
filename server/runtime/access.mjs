@@ -47,6 +47,8 @@ let accessConfigWriteQueue = Promise.resolve()
 
 export const PUBLIC_COMMANDS = new Set(['access_status', 'verify_access', 'claim_clipboard_collector_pairing', 'refresh_clipboard_collector_token', 'clipboard_collector_status', 'append_clipboard_captures'])
 const READ_COMMANDS = new Set([
+  'list_competition_runs',
+  'get_competition_run',
   'access_status',
   'load_clipboard_state',
   'list_clipboard_collector_devices',

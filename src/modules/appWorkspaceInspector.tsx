@@ -55,6 +55,7 @@ export function AppWorkspaceInspector({
       {activeModule === 'history' ? <HistoryInspector {...history} /> : null}
       {activeModule === 'memory' ? <MemoryInspector {...memory} /> : null}
       {activeModule === 'knowledge' ? <AuxiliaryWorkspaceSurface surface="knowledge-inspector" /> : null}
+      {activeModule === 'competition' ? <AuxiliaryWorkspaceSurface surface="competition-inspector" /> : null}
     </InspectorPane>
   )
 }

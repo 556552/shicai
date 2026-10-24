@@ -1,0 +1,151 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { generateCompetition, type CompetitionInput, type CompetitionReport } from '../../shared/competition.mjs'
+
+const FIXTURE_DATE = '2026-10-24 10:00:00'
+type Run = { id: number; createdAt: string; report: CompetitionReport }
+
+function appData() {
+  const item = { assetCount: 0, contentHash: 'competition-e2e', createdAt: FIXTURE_DATE, enabled: true, groupId: 1, id: 1, itemType: 'text', tags: [], title: null, updatedAt: FIXTURE_DATE, value: '竞争模拟测试素材', weight: 1 }
+  return {
+    activeGroupId: 1,
+    categories: [{ createdAt: FIXTURE_DATE, groupCount: 1, id: 1, itemCount: 1, name: 'E2E', parentId: null, sortOrder: 0, updatedAt: FIXTURE_DATE }],
+    dbConfig: { database: 'fixture', driver: 'sqlite', host: '', password: '', path: '/tmp/competition-e2e.sqlite3', port: 0, user: '' },
+    groups: [{ categoryId: 1, createdAt: FIXTURE_DATE, displayConfig: null, enabledCount: 1, id: 1, itemCount: 1, name: 'E2E 素材库', sortOrder: 0, updatedAt: FIXTURE_DATE }],
+    history: [], historyPage: { hasMore: false, limit: 100, offset: 0, total: 0 }, items: [item],
+    materialPage: { hasMore: false, limit: 120, offset: 0, total: 1 },
+    memory: { dayCounts: [], dueReviews: [], upcomingReviews: [], summary: { completionRate: 0, dueCount: 0, leechCount: 0, notificationDate: '', notificationText: '', overdueCount: 0, pendingCount: 0, recallRate: 0, reviewedCount: 0, shouldNotify: false, todayDueCount: 0, totalPlans: 0, totalReviews: 0 } },
+    presets: [], quoteGroups: [{ createdAt: FIXTURE_DATE, id: 1, itemCount: 0, name: '默认语录库', updatedAt: FIXTURE_DATE }], quoteItems: [],
+    settings: { autoDeduplicate: true, defaultAllowRepeat: true, defaultGroupId: 1, defaultOutputFormat: 'lines', includeIndex: true, language: 'zh-CN', memoryAutoAddHistory: false, memoryDesiredRetention: 0.9, memoryEnabled: true, memoryMaxDailyReviews: 50, memoryNotifyTime: '19:00', resultDensity: 'standard', resultDisplayMode: 'auto', theme: 'light' },
+    status: { message: 'competition e2e fixture', ok: true }, tagStats: [],
+  }
+}
+
+async function mockCompetitionApp(context: BrowserContext) {
+  const data = appData()
+  const runs = new Map<number, Run>()
+  const receipts = new Map<string, number>()
+  let nextId = 1
+  await context.route('**/api/*', async (route) => {
+    const command = new URL(route.request().url()).pathname.split('/').pop()
+    let body: unknown = {}
+    if (command === 'access_status') body = { authenticated: true, required: false }
+    if (command === 'load_app_data' || command === 'save_app_settings') body = data
+    if (command === 'load_material_page') body = { ...data.materialPage, items: data.items }
+    if (command === 'load_items_for_groups') body = data.items
+    if (command === 'load_history_page') body = { ...data.historyPage, items: [] }
+    if (['list_import_sessions', 'load_config_templates', 'list_auto_tag_rules'].includes(command ?? '')) body = []
+    if (command === 'list_background_assets') body = { hasMore: false, items: [], limit: 80, offset: 0, summary: { disabledCount: 0, enabledCount: 0, total: 0, totalWeight: 0 }, total: 0 }
+    if (command === 'load_feedback_state') body = { clearedAt: null, cursor: 0, events: [], hasMore: false, reset: false, settings: {}, settingsConfigured: false, version: 1 }
+    if (command === 'load_learning_overview') body = { activeSession: null, dueReviews: [], recentSessions: [], skillStates: [], stats: { attemptCount: 0, averageScore: 0, completedSessions: 0, confidenceGap: 0, hintRate: 0, todayMinutes: 0, weakErrors: [] } }
+    if (command === 'load_tag_center') body = { tags: [], total: 0 }
+    if (command === 'load_open_capabilities') body = { settings: { webhook: { enabled: false, events: [], secret: '', url: '' } } }
+    if (command === 'load_workflow_launcher_state') body = { completedAt: null, dismissedAt: null, eligibleForFirstRun: false, instances: [], mode: 'first-run', onboardingVersion: 1 }
+    if (command === 'list_competition_runs') {
+      const payload = route.request().postDataJSON() as { limit?: number; beforeId?: number }
+      const sorted = [...runs.values()].filter((run) => !payload.beforeId || run.id < payload.beforeId).sort((left, right) => right.id - left.id)
+      body = { hasMore: sorted.length > (payload.limit ?? 20), items: sorted.slice(0, payload.limit ?? 20).map(({ id, createdAt, report }) => ({ id, createdAt, title: report.input.title, populationSize: report.populationSize, userTotal: report.userTotal, maxTotal: report.maxTotal, userRank: report.userRank, exact: report.exact })) }
+    }
+    if (command === 'create_competition_run') {
+      const payload = route.request().postDataJSON() as { input: CompetitionInput; requestId: string }
+      const previousId = receipts.get(payload.requestId)
+      if (previousId) body = runs.get(previousId)
+      else {
+        const run = { id: nextId++, createdAt: '2026-10-24T02:00:00.000Z', report: generateCompetition(payload.input) }
+        runs.set(run.id, run)
+        receipts.set(payload.requestId, run.id)
+        body = run
+      }
+    }
+    if (command === 'get_competition_run') body = runs.get((route.request().postDataJSON() as { id: number }).id)
+    if (command === 'delete_competition_run') body = { deleted: runs.delete((route.request().postDataJSON() as { id: number }).id) }
+    await route.fulfill({ body: JSON.stringify(body), contentType: 'application/json' })
+  })
+  return runs
+}
+
+async function openCompetition(page: Page) {
+  await page.goto('/?workspace=competition', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { name: '模拟排行榜', exact: true })).toBeVisible()
+}
+
+function performance(report: CompetitionReport) {
+  return [...report.opponents].sort((left, right) => left.id.localeCompare(right.id))
+    .map(({ id, total, sectionScores }) => ({ id, total, sectionScores }))
+}
+
+test('class competition generates profiles, compares fixed opponents and preserves history', async ({ context, page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const runs = await mockCompetitionApp(context)
+  await openCompetition(page)
+  await page.getByLabel('试卷或考试名称').fill('班级竞争测试')
+  await page.getByLabel('最小年龄', { exact: true }).fill('17')
+  await page.getByLabel('最大年龄', { exact: true }).fill('17')
+  await page.getByLabel('女性比例（%）', { exact: true }).fill('100')
+  await page.getByText('姓名库与固定种子', { exact: true }).click()
+  await page.getByLabel('固定种子', { exact: true }).fill('competition-browser-class')
+  await page.getByRole('button', { name: '生成排行榜并保存', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '班级竞争测试', exact: true })).toBeVisible()
+  await expect(page.locator('.competition-report')).toContainText('已完整生成 59 名对手')
+  await expect(page.getByRole('heading', { name: '分部表现与差距', exact: true })).toBeVisible()
+  await expect(page.locator('.competition-diagnostics article')).toHaveCount(3)
+  await expect(page.locator('.competition-table tbody tr')).toHaveCount(31)
+  await expect(page.locator('.competition-person').first()).toContainText('女 · 17 岁 · 学生')
+  await page.locator('.competition-person summary').first().click()
+  await expect(page.locator('.competition-person').first()).toContainText('对手')
+  const first = runs.get(1)!.report
+  expect(first.opponents).toHaveLength(59)
+  await page.getByRole('combobox', { name: '按得分排序', exact: true }).selectOption(first.input.sections[1].id)
+  const sectionRank = 1 + first.opponents.filter((opponent) => opponent.sectionScores[first.input.sections[1].id] > first.input.sections[1].score).length
+  await expect(page.locator('.competition-user-row td').first()).toHaveText(String(sectionRank))
+
+  await page.getByRole('button', { name: '复用这份配置比较成绩', exact: true }).click()
+  await page.getByLabel('试卷或考试名称').fill('班级竞争提分')
+  await page.locator('.competition-section-editor').nth(1).getByLabel('我的得分', { exact: true }).fill('25')
+  await page.getByRole('button', { name: '生成排行榜并保存', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '班级竞争提分', exact: true })).toBeVisible()
+  const improved = runs.get(2)!.report
+  expect(improved.userTotal).toBe(77)
+  expect(performance(improved)).toEqual(performance(first))
+  expect(improved.userRank).toBeLessThanOrEqual(first.userRank)
+
+  await page.getByRole('radio', { name: '模拟历史', exact: true }).click()
+  await expect(page.locator('.competition-history-list > li')).toHaveCount(2)
+  await page.locator('.competition-history-open').filter({ hasText: '班级竞争测试' }).click()
+  await expect(page.getByRole('heading', { name: '班级竞争测试', exact: true })).toBeVisible()
+  await page.getByRole('radio', { name: '模拟历史', exact: true }).click()
+  await page.getByRole('button', { name: '删除模拟记录：班级竞争测试', exact: true }).click()
+  await page.getByRole('button', { name: '确认删除', exact: true }).click()
+  await expect(page.locator('.competition-history-list > li')).toHaveCount(1)
+  expect(runs.has(1)).toBe(false)
+})
+
+test('mobile total-only nationwide report clearly labels representative estimates and reopens saved results', async ({ context, page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const runs = await mockCompetitionApp(context)
+  await openCompetition(page)
+  await page.getByLabel('试卷或考试名称').fill('全国总分模拟')
+  await page.getByRole('checkbox', { name: '只有总分，不生成分部诊断', exact: true }).check()
+  await expect(page.locator('.competition-section-editor')).toHaveCount(1)
+  await page.getByRole('combobox', { name: '榜单场景', exact: true }).selectOption('national')
+  await page.getByRole('button', { name: '生成排行榜并保存', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '全国总分模拟', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '代表对手样本', exact: true })).toBeVisible()
+  await expect(page.locator('.competition-report')).toContainText('本次只有总分，不生成分部强弱或知识点诊断')
+  await expect(page.locator('.competition-report')).toContainText('使用 4,000 名代表对手估算')
+  await expect(page.getByRole('columnheader', { name: '样本名次', exact: true })).toBeVisible()
+  await expect(page.locator('.competition-diagnostics')).toHaveCount(0)
+  expect(runs.get(1)!.report.exact).toBe(false)
+  expect(runs.get(1)!.report.populationSize).toBe(5_000_000)
+  const geometry = await page.evaluate(() => ({ width: window.innerWidth, scroll: document.documentElement.scrollWidth }))
+  expect(geometry.scroll).toBeLessThanOrEqual(geometry.width + 1)
+  await page.locator('.competition-report > .competition-card').first().screenshot({ path: testInfo.outputPath('competition-mobile-report.png') })
+
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('radio', { name: '模拟历史', exact: true }).click()
+  await expect(page.locator('.competition-history-list > li')).toHaveCount(1)
+  await page.locator('.competition-history-open').click()
+  await expect(page.getByRole('heading', { name: '全国总分模拟', exact: true })).toBeVisible()
+  expect(runs.size).toBe(1)
+})

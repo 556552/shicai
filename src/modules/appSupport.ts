@@ -1026,7 +1026,7 @@ export type ImportResult = {
 }
 
 export type RightTab = 'generator' | 'mysql' | 'history' | 'memory'
-export type MobileView = 'groups' | 'materials' | 'exam' | 'knowledge' | 'bazi' | RightTab
+export type MobileView = 'groups' | 'materials' | 'exam' | 'knowledge' | 'bazi' | 'competition' | RightTab
 export type AccessState = 'checking' | 'locked' | 'unlocked'
 
 export type ConfirmAction = {
@@ -1194,6 +1194,7 @@ export type BackupData = {
   memoryReviews?: Array<Record<string, unknown>>
   memoryReviewLogs?: Array<Record<string, unknown>>
   learningSessions?: Array<Record<string, unknown>>
+  competitionRuns?: Array<Record<string, unknown>>
   learningAttempts?: Array<Record<string, unknown>>
   actionCounters?: Array<Record<string, unknown>>
   timerSessions?: Array<Record<string, unknown>>

@@ -1,4 +1,6 @@
 import { useMemo } from 'react'
+import type { CompetitionInput } from '../../shared/competition.mjs'
+import type { CompetitionRun, CompetitionRunPage, CompetitionRunQuery } from './competitionBackend'
 import { CLIPBOARD_WRITE_PROTOCOL_VERSION } from '../../shared/clipboardCommandSchemas.mjs'
 import type { ClipboardState, ClipboardStateResponse } from './clipboardTypes'
 import type { ClipboardCollectorDevice, ClipboardCollectorPairing } from './clipboardCollectorTypes'
@@ -818,6 +820,22 @@ export function useLearningBackend() {
     abandonSession: (sessionId: number) =>
       callBackend<{ changed: boolean; overview: LearningOverview }>('abandon_learning_session', { sessionId }),
   }), [])
+}
+
+export function createCompetitionRun(input: CompetitionInput, requestId: string, options?: BackendRequestOptions) {
+  return callBackend<CompetitionRun>('create_competition_run', { input, requestId }, options)
+}
+
+export function listCompetitionRuns(query: CompetitionRunQuery = {}, options?: BackendRequestOptions) {
+  return callBackend<CompetitionRunPage>('list_competition_runs', { ...query }, options)
+}
+
+export function getCompetitionRun(id: number, options?: BackendRequestOptions) {
+  return callBackend<CompetitionRun>('get_competition_run', { id }, options)
+}
+
+export function deleteCompetitionRun(id: number, options?: BackendRequestOptions) {
+  return callBackend<{ deleted: boolean }>('delete_competition_run', { id }, options)
 }
 
 export type RemoteFeedbackState = FeedbackState & {

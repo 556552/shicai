@@ -45,6 +45,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/App.tsx', new Set(["./styles/apple-system.css"])],
   // Registered lazy workspaces may load only their matching design-system stylesheet.
   ['src/modules/baziWorkspace.tsx', new Set(["../styles/apple-bazi.css"])],
+  ['src/modules/competitionWorkspace.tsx', new Set(["../styles/apple-competition.css"])],
   ['src/modules/examWorkspace.tsx', new Set(["../styles/apple-exam.css"])],
   ['src/modules/feedbackCenter.tsx', new Set(["../styles/apple-feedback.css"])],
   ['src/modules/actionCounterStyleLoader.ts', new Set(["../styles/apple-action-counter.css"])],
@@ -203,12 +204,15 @@ const HARDCODED_TYPE_SCALE_RATCHET = {
 // 独立新功能域单独计量；旧设计系统19,061条声明预算不变，不能借此扩大其他界面。
 // 原文件查看器331条声明均按需载入，依据及验证见 docs/library-files.md。
 const LAZY_DOMAIN_DECLARATION_BUDGETS = new Map([
+  // 模拟竞争仅随工作区加载，实测210条声明；独立锁定新域，旧界面预算不变，见 docs/competition.md。
+  ['src/styles/apple-competition.css', 210],
   ['src/styles/apple-library-files.css', 331],
   ['src/styles/apple-clipboard-save.css', 303],
   ['src/styles/apple-clipboard-helper.css', 60],
 ])
 // 剪贴板是独立按需窗口，体积单独锁定；旧设计系统与首屏预算保持原值，依据见 docs/clipboard-save.md。
 const LAZY_DOMAIN_GZIP_BUDGETS = new Map([
+  ['src/styles/apple-competition.css', 1800],
   ['src/styles/apple-clipboard-save.css', 2000],
   // 可选设备管理与原文下载共用独立懒加载域，当前压缩约 0.5 KiB，详见助手文档。
   ['src/styles/apple-clipboard-helper.css', 800],

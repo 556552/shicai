@@ -27,35 +27,15 @@ import {
 } from './backup-create-workflows.mjs'
 import { loadBackupTimers } from './backup-timers.mjs'
 import { loadBackupActionCounters } from './backup-action-counters.mjs'
+import { loadBackupCompetitionRuns } from './competition-backup.mjs'
 import { loadBackupLocalAutomationRecipes } from './backup-local-automation.mjs'
 import { assertBackupSourceBudget } from './backup-budget.mjs'
+import { withConsistentBackupSnapshot } from './backup-snapshot.mjs'
 import { MAX_BACKUP_ASSET_BYTES, MAX_JSON_BODY_BYTES } from './config.mjs'
 import { loadBackupLibraryFileRows, populateBackupLibraryFiles, withLibraryFileBackupLease } from './library-file-backup.mjs'
 
-export const createBackupData = (conn, options = {}) => withLibraryFileBackupLease(conn, () => collectBackupSnapshot(conn, options))
-async function collectBackupSnapshot(conn, options) {
-  await conn.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
-  await conn.query('START TRANSACTION WITH CONSISTENT SNAPSHOT')
-  let snapshotActive = true
-  try {
-    const backup = await collectBackupData(conn, {
-      ...options,
-      releaseSnapshot: async () => {
-        if (!snapshotActive) return
-        await conn.commit()
-        snapshotActive = false
-      },
-    })
-    if (snapshotActive) {
-      await conn.commit()
-      snapshotActive = false
-    }
-    return backup
-  } catch (error) {
-    if (snapshotActive) await conn.rollback().catch(() => undefined)
-    throw error
-  }
-}
+export const createBackupData = (conn, options = {}) => withLibraryFileBackupLease(conn,
+  () => withConsistentBackupSnapshot(conn, (releaseSnapshot) => collectBackupData(conn, { ...options, releaseSnapshot })))
 
 async function collectBackupData(conn, options = {}) {
   const assetMode = options.assetMode ?? 'base64'
@@ -73,6 +53,7 @@ async function collectBackupData(conn, options = {}) {
   const settingsRows = await loadBackupSettingsRows(conn)
   const timerRows = await loadBackupTimers(conn)
   const actionCounters = await loadBackupActionCounters(conn)
+  const competitionRuns = await loadBackupCompetitionRuns(conn)
   // 只备份启用中的配方定义；设备、配对、计划与任务属于本机运行态，其中还含代理令牌与配对码摘要，不出库。
   const localAutomationRecipes = await loadBackupLocalAutomationRecipes(conn)
   const preparedMaterials = await prepareBackupMaterials(conn, materialRows, { assetMode, settings, zipFiles })
@@ -120,6 +101,6 @@ async function collectBackupData(conn, options = {}) {
     }),
     ...learningFeedback, materialRelationTypes: materials.materialRelationTypes,
     materialRelations: materials.materialRelations, actionCounters, ...userConfig,
-    localAutomationRecipes, ...timerRows,
+    localAutomationRecipes, competitionRuns, ...timerRows,
   }
 }

@@ -16,6 +16,7 @@ import { restoreBackupLearningAndFeedback } from './backup-restore-learning-feed
 import { restoreBackupWorkflowInstances } from './backup-restore-workflows.mjs'
 import { restoreBackupTimers } from './backup-timers.mjs'
 import { restoreBackupActionCounters } from './backup-action-counters.mjs'
+import { prepareCompetitionRestore, restoreBackupCompetitionRuns } from './competition-backup.mjs'
 import { restoreBackupLocalAutomation } from './backup-local-automation.mjs'
 import { prepareBackupRestoreAssets } from './backup-restore-assets.mjs'
 import { remapRestoredQuoteSpotlightSettings } from './quote-spotlight-backup.mjs'
@@ -46,6 +47,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
       throw new Error('备份语录库结构不正确')
     }
   }
+  const preparedCompetitionRuns = prepareCompetitionRestore(backup)
   const restoreFallbackDateTime = new Date().toISOString().slice(0, 19).replace('T', ' ')
 
   const writtenPaths = []
@@ -136,6 +138,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
     })
     await restoreBackupTimers(conn, backup)
     await restoreBackupActionCounters(conn, backup)
+    await restoreBackupCompetitionRuns(conn, preparedCompetitionRuns)
     // 恢复会连同设备与配对一起清空：旧库遗留的代理令牌不得在换库后继续可用。
     await restoreBackupLocalAutomation(conn, backup)
 

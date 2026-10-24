@@ -367,7 +367,7 @@ export function useWorkspaceNavigationActions({
     if (view === 'groups' || view === 'materials') {
       workspace.updateActiveModule('materials')
     }
-    if (view === 'generator' || view === 'history' || view === 'memory' || view === 'exam' || view === 'knowledge' || view === 'bazi') {
+    if (view === 'generator' || view === 'history' || view === 'memory' || view === 'exam' || view === 'knowledge' || view === 'bazi' || view === 'competition') {
       workspace.updateActiveModule(view)
     }
   }

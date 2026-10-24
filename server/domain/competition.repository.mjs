@@ -1,0 +1,97 @@
+import { createHash } from 'node:crypto'
+import { generateCompetition, normalizeCompetitionInput } from '../../shared/competition.mjs'
+import { COMPETITION_REPORT_MAX_BYTES, competitionRunFromRow } from '../runtime/competition-backup.mjs'
+
+const RUN_COLUMNS = 'id, request_id, request_hash, report_json, created_at_ms, deleted_at_ms'
+
+async function loadRequest(conn, requestId, hash) {
+  const [rows] = await conn.execute(`SELECT ${RUN_COLUMNS} FROM competition_runs WHERE request_id = ? LIMIT 1`, [requestId])
+  const row = rows[0]
+  if (!row) return null
+  if (row.request_hash !== hash) throw new Error('同一请求标识不能用于不同的模拟成绩或配置')
+  if (row.deleted_at_ms !== null) throw new Error('该模拟记录已删除，请使用新的请求标识')
+  return competitionRunFromRow(row)
+}
+
+export function createCompetitionRepository(ctx) {
+  const withReadConn = ctx.withConfiguredReadConn ?? ctx.withConfiguredConn
+  return {
+    async create_competition_run(payload) {
+      const requestId = `${payload.requestId ?? ''}`.trim()
+      if (!requestId || requestId.length > 120) throw new Error('模拟请求标识必须为 1-120 个字符')
+      const input = normalizeCompetitionInput({ ...payload.input, seed: payload.input?.seed ?? `competition:${requestId}` })
+      const hash = createHash('sha256').update(JSON.stringify(input)).digest('hex')
+      const previous = await withReadConn((conn) => loadRequest(conn, requestId, hash))
+      if (previous) return previous
+      // 中文注释：数值计算在数据库连接租约外完成，避免大榜生成阻塞其他读写。
+      const report = generateCompetition(input)
+      const reportJson = JSON.stringify(report)
+      if (Buffer.byteLength(reportJson, 'utf8') > COMPETITION_REPORT_MAX_BYTES) throw new Error('模拟结果超过保存容量，请减少分部或个人资料配置')
+      const createdAtMs = Date.now()
+      return ctx.withConfiguredConn(async (conn) => {
+        try {
+          const [result] = await conn.execute(
+            `INSERT INTO competition_runs
+             (request_id, request_hash, title, population_size, user_total, max_total, user_rank,
+              is_exact, report_json, created_at_ms)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [requestId, hash, input.title, report.populationSize, report.userTotal, report.maxTotal,
+              report.userRank, report.exact ? 1 : 0, reportJson, createdAtMs],
+          )
+          return competitionRunFromRow({ id: result.insertId, created_at_ms: createdAtMs, report_json: reportJson })
+        } catch (error) {
+          if (error?.code !== 'ER_DUP_ENTRY') throw error
+          // 同时到达的相同请求由唯一键仲裁；不同输入必须拒绝，不能覆盖旧快照。
+          const existing = await loadRequest(conn, requestId, hash)
+          if (!existing) throw error
+          return existing
+        }
+      })
+    },
+
+    async list_competition_runs(payload = {}) {
+      const limit = Number(payload.limit ?? 20)
+      const beforeId = payload.beforeId == null ? null : Number(payload.beforeId)
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error('模拟历史分页数量必须为 1-50')
+      if (beforeId !== null && (!Number.isSafeInteger(beforeId) || beforeId < 1)) throw new Error('模拟历史游标不正确')
+      return withReadConn(async (conn) => {
+        const [rows] = await conn.execute(
+          `SELECT id, title, population_size, user_total, max_total, user_rank, is_exact, created_at_ms
+           FROM competition_runs WHERE deleted_at_ms IS NULL${beforeId === null ? '' : ' AND id < ?'}
+           ORDER BY id DESC LIMIT ?`,
+          beforeId === null ? [limit + 1] : [beforeId, limit + 1],
+        )
+        return {
+          hasMore: rows.length > limit,
+          items: rows.slice(0, limit).map((row) => ({
+            id: Number(row.id), title: row.title, createdAt: new Date(Number(row.created_at_ms)).toISOString(),
+            populationSize: Number(row.population_size), userTotal: Number(row.user_total),
+            maxTotal: Number(row.max_total), userRank: Number(row.user_rank), exact: Number(row.is_exact) !== 0,
+          })),
+        }
+      })
+    },
+
+    async get_competition_run(payload) {
+      const id = Number(payload.id)
+      if (!Number.isSafeInteger(id) || id < 1) throw new Error('模拟记录 ID 不正确')
+      return withReadConn(async (conn) => {
+        const [rows] = await conn.execute(`SELECT ${RUN_COLUMNS} FROM competition_runs WHERE id = ? AND deleted_at_ms IS NULL LIMIT 1`, [id])
+        if (!rows[0]) throw new Error('模拟记录不存在或已删除')
+        return competitionRunFromRow(rows[0])
+      })
+    },
+
+    async delete_competition_run(payload) {
+      const id = Number(payload.id)
+      if (!Number.isSafeInteger(id) || id < 1) throw new Error('模拟记录 ID 不正确')
+      return ctx.withConfiguredConn(async (conn) => {
+        // 保留请求收据防止旧请求复活记录，同时清除成绩与个人资料快照，释放保存容量。
+        const [result] = await conn.execute(`UPDATE competition_runs SET deleted_at_ms = ?, report_json = '{}',
+          title = '', population_size = 0, user_total = 0, max_total = 0, user_rank = 0, is_exact = 0
+          WHERE id = ? AND deleted_at_ms IS NULL`, [Date.now(), id])
+        return { deleted: Number(result.affectedRows) > 0 }
+      })
+    },
+  }
+}

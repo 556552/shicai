@@ -71,5 +71,6 @@ export function restorePreviewDescription(
     `${fileName} 将覆盖当前数据${warnings}。`,
     `素材库 ${current.materialGroups} -> ${incoming.materialGroups}，素材 ${current.materialItems} -> ${incoming.materialItems}，图片 ${current.materialAssets} -> ${incoming.materialAssets}。`,
     `语录库 ${current.quoteGroups} -> ${incoming.quoteGroups}，语录 ${current.quoteItems} -> ${incoming.quoteItems}，历史 ${current.history} -> ${incoming.history}，记忆计划 ${current.memoryPlans} -> ${incoming.memoryPlans}。`,
+    `模拟竞争记录将按备份恢复，共 ${Array.isArray(backup.competitionRuns) ? backup.competitionRuns.length : 0} 条。`,
   ].join(' ')
 }

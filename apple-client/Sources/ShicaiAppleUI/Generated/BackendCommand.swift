@@ -49,6 +49,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case copy_group
     case create_backup
     case create_clipboard_collector_pairing
+    case create_competition_run
     case create_group
     case create_import_session
     case create_local_automation_pairing
@@ -60,6 +61,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case create_quote_group
     case delete_auto_tag_rule
     case delete_background_asset
+    case delete_competition_run
     case delete_config_template
     case delete_group
     case delete_history
@@ -90,6 +92,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case generate_random_selection
     case generate_reading_insights
     case get_background_asset
+    case get_competition_run
     case get_import_item_asset
     case get_library_file
     case get_material_detail
@@ -107,6 +110,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case list_auto_tag_rules
     case list_background_assets
     case list_clipboard_collector_devices
+    case list_competition_runs
     case list_import_sessions
     case list_library_files
     case list_managed_backups
@@ -275,7 +279,9 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .check_for_updates,
         .claim_clipboard_collector_pairing,
         .clipboard_collector_status,
+        .create_competition_run,
         .create_import_session,
+        .delete_competition_run,
         .enqueue_import_session,
         .export_diagnostic_bundle,
         .export_memory_reviews,
@@ -283,6 +289,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .find_material_relation_path,
         .generate_random_selection,
         .get_background_asset,
+        .get_competition_run,
         .get_library_file,
         .get_material_detail,
         .get_reading_workspace,
@@ -291,6 +298,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .list_auto_tag_rules,
         .list_background_assets,
         .list_clipboard_collector_devices,
+        .list_competition_runs,
         .list_library_files,
         .list_managed_backups,
         .list_material_relation_types,

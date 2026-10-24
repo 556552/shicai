@@ -35,6 +35,7 @@ import { createReleaseCommands } from './domain/releases.mjs'
 import { createReadingCommands } from './domain/reading.mjs'
 import { createSourcesCommands } from './domain/sources.mjs'
 import { createLearningCommands } from './domain/learning.mjs'
+import { createCompetitionCommands } from './domain/competition.mjs'
 import { createFeedbackCommands } from './domain/feedback.mjs'
 import { createRelationsCommands } from './domain/relations.mjs'
 import { createWorkflowsCommands } from './domain/workflows.mjs'
@@ -271,6 +272,7 @@ const commands = mergeCommandDomains({
   reading: createReadingCommands(commandContext),
   sources: createSourcesCommands(commandContext),
   learning: createLearningCommands(commandContext),
+  competition: createCompetitionCommands(commandContext),
   feedback: createFeedbackCommands(commandContext),
   relations: createRelationsCommands(commandContext),
   workflows: createWorkflowsCommands(commandContext),

@@ -2,6 +2,30 @@
   "version": 1,
   "replacements": [
     {
+      "command": "create_competition_run",
+      "classification": "desktop-runtime",
+      "reason": "模拟竞争由网页与 Tauri 桌面的独立工作区消费，SwiftUI 尚未增加成绩输入与竞争报告页面。",
+      "evidence": [{ "file": "src/modules/backendHooks.ts", "contains": "'create_competition_run'" }]
+    },
+    {
+      "command": "list_competition_runs",
+      "classification": "desktop-runtime",
+      "reason": "模拟竞争历史由网页与 Tauri 桌面工作区按需读取，SwiftUI 尚未暴露此模块。",
+      "evidence": [{ "file": "src/modules/backendHooks.ts", "contains": "'list_competition_runs'" }]
+    },
+    {
+      "command": "get_competition_run",
+      "classification": "desktop-runtime",
+      "reason": "模拟竞争快照由网页与 Tauri 桌面工作区读取，SwiftUI 尚未暴露此模块。",
+      "evidence": [{ "file": "src/modules/backendHooks.ts", "contains": "'get_competition_run'" }]
+    },
+    {
+      "command": "delete_competition_run",
+      "classification": "desktop-runtime",
+      "reason": "模拟竞争历史由网页与 Tauri 桌面工作区管理，SwiftUI 尚未暴露此模块。",
+      "evidence": [{ "file": "src/modules/backendHooks.ts", "contains": "'delete_competition_run'" }]
+    },
+    {
       "command": "access_status",
       "classification": "superseded",
       "reason": "Apple 客户端在连接时直接验证访问密码并取得会话 token，访问模式与会话治理由原生设置页的审计接口承担，不额外执行一次状态探测。",

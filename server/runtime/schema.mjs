@@ -5,6 +5,7 @@ import { insertMaterialSourceArtifact } from './source-artifacts.mjs'
 import { createLibraryFilesSchema } from './library-file-schema.mjs'
 import { createLibraryFileReadSessionsSchema } from './library-file-read-sessions.mjs'
 import { createClipboardSchema, createClipboardCollectorSchema } from './clipboard-schema.mjs'
+import { createCompetitionSchema } from './competition-schema.mjs'
 
 export const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 
@@ -4221,6 +4222,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v78-20261011-r1',
     implementationHash: '2d1351a1a4ed660a03374c76eddae318684a17385327b06eab9a5ad9aa5998e5',
     up: createClipboardCollectorSchema,
+  },
+  {
+    version: 79,
+    name: 'immutable_simulated_competition_runs',
+    fingerprint: 'schema-v79-20261024-r1',
+    implementationHash: '5d878a82684eb09bb408c62469d3cd75fd8abf9415987f71938bbe6e33f2b445',
+    up: createCompetitionSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

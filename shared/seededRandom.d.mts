@@ -1,0 +1,1 @@
+export function createSeededRandom(seed: string): () => number

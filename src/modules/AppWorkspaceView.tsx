@@ -274,6 +274,7 @@ export function AppWorkspaceView({
           ) : null}
           {activeModule === 'exam' ? <Suspense fallback={<WorkspaceModuleLoading module="exam" />}><ExamWorkspace /></Suspense> : null}
           {activeModule === 'knowledge' ? <AuxiliaryWorkspaceSurface surface="knowledge" /> : null}
+          {activeModule === 'competition' ? <AuxiliaryWorkspaceSurface surface="competition" /> : null}
         </ContentPane>
 
         <AppWorkspaceInspector {...workspace.inspector} />

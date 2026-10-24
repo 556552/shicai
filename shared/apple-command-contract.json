@@ -289,6 +289,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "create_competition_run",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
       "name": "create_group",
       "public": false,
       "retryable": false,
@@ -352,6 +358,12 @@
       "name": "delete_background_asset",
       "public": false,
       "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "delete_competition_run",
+      "public": false,
+      "retryable": true,
       "invalidationResponse": false
     },
     {
@@ -535,6 +547,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "get_competition_run",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
       "name": "get_import_item_asset",
       "public": false,
       "retryable": false,
@@ -632,6 +650,12 @@
     },
     {
       "name": "list_clipboard_collector_devices",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
+      "name": "list_competition_runs",
       "public": false,
       "retryable": true,
       "invalidationResponse": false

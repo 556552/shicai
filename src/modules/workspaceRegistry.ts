@@ -1,6 +1,6 @@
-import { BookOpenCheck, BookOpenText, Brain, CalendarRange, History, Layers, Shuffle, type LucideIcon } from 'lucide-react'
+import { BookOpenCheck, BookOpenText, Brain, CalendarRange, History, Layers, Shuffle, Trophy, type LucideIcon } from 'lucide-react'
 
-export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'exam' | 'knowledge' | 'bazi'
+export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'exam' | 'knowledge' | 'bazi' | 'competition'
 export type WorkspacePermission = `workspace.${WorkspaceModule}.view`
 
 export type WorkspaceModuleMetrics = Partial<Record<
@@ -129,6 +129,21 @@ const registrations = [
     icon: BookOpenText,
     describe: () => '应试知识与论文证据',
     load: () => import('./examWorkspace'),
+  },
+  {
+    id: 'competition',
+    label: '模拟排行榜',
+    commandTitle: '打开模拟排行榜',
+    section: '工作区',
+    keywords: ['competition', 'ranking', 'opponent', '模拟', '排行榜', '竞争', '对手'],
+    permission: 'workspace.competition.view',
+    primary: true,
+    mobile: true,
+    mobilePlacement: 'more',
+    sidebarPlacement: 'more',
+    icon: Trophy,
+    describe: () => '虚拟对手与分部差距',
+    load: () => import('./competitionWorkspace'),
   },
   {
     id: 'knowledge',
