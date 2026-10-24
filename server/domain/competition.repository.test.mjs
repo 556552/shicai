@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import { DEFAULT_COMPETITION_INPUT } from '../../shared/competition.mjs'
+import { DEFAULT_COMPETITION_INPUT, normalizeCompetitionInput } from '../../shared/competition.mjs'
 import { READ_COMMAND_NAMES, RETRYABLE_COMMAND_NAMES } from '../../shared/commandMetadata.mjs'
 import { SqliteConnection } from '../db/sqlite.mjs'
 import { createCompetitionSchema } from '../runtime/competition-schema.mjs'
-import { loadBackupCompetitionRuns, prepareCompetitionRestore, restoreBackupCompetitionRuns } from '../runtime/competition-backup.mjs'
+import { COMPETITION_REPORT_MAX_BYTES, loadBackupCompetitionRuns, prepareCompetitionRestore, restoreBackupCompetitionRuns } from '../runtime/competition-backup.mjs'
 import { changeResourcesForCommand } from '../runtime/change-events.mjs'
 import { createCompetitionRepository } from './competition.repository.mjs'
 
@@ -109,5 +110,72 @@ test('large competition estimates keep bounded snapshots through backup restore'
     const restored = (await commands.list_competition_runs()).items[0]
     assert.deepEqual((await commands.get_competition_run({ id: restored.id })).report, original.report)
     assert.equal(original.report.opponents.length, 4000)
+  } finally { await conn.end() }
+})
+
+function legacyCompetitionBackup() {
+  // 中文注释：手写 v1 存量快照，不能用当前引擎生成，否则无法验证旧阈值的兼容性。
+  const input = normalizeCompetitionInput({
+    title: '旧版 4001 人模拟', seed: 'legacy-competition-v1', totalOnly: false,
+    sections: [{ id: 'legacy-section', name: '总卷', score: 70, maxScore: 100, step: 1 }],
+    population: {
+      scope: 'custom', size: 4001, meanRate: 0.6, spread: 0, correlation: 0.6, volatility: 0,
+      ageMin: 17, ageMax: 17, femaleRatio: 0.5, occupations: ['学生'],
+      surnames: ['林', '周'], givenNames: ['予安', '明远'],
+    },
+  })
+  const report = {
+    input, modelVersion: 'competition-factor-v1', exact: false, rankBasis: 'sample', populationSize: 4001,
+    sampleSize: 4000, userTotal: 70, maxTotal: 100, userRank: 1, rankInterval: [1, 5], ties: 0,
+    percentile: 100, meanTotal: 60, medianTotal: 60,
+    opponents: Array.from({ length: 4000 }, (_, index) => ({
+      id: `opponent-${index + 1}`, name: index % 2 ? '林予安' : '周明远', gender: index % 2 ? '女' : '男',
+      age: 17, occupation: '学生', total: 60, rank: 2, sectionScores: { 'legacy-section': 60 },
+    })),
+    sections: [{
+      id: 'legacy-section', name: '总卷', score: 70, maxScore: 100, rank: 1, rankInterval: [1, 5],
+      mean: 60, median: 60, percentile: 100, peerMean: 60, gapToPeers: -10, recoverableScore: 0,
+      suggestion: '本次该部分高于相近总分对手均值。',
+    }],
+  }
+  return {
+    requestId: 'legacy-competition-request', requestHash: createHash('sha256').update(JSON.stringify(input)).digest('hex'),
+    createdAt: '2026-10-24T00:00:00.000Z', report,
+  }
+}
+
+test('v1 sampled reports restore at the legacy threshold without regeneration or unique name requirements', async () => {
+  const { conn, commands } = await fixture()
+  try {
+    const legacy = legacyCompetitionBackup()
+    const prepared = prepareCompetitionRestore({ competitionRuns: [legacy] })
+    await restoreBackupCompetitionRuns(conn, prepared)
+    const saved = (await commands.list_competition_runs()).items[0]
+    assert.deepEqual((await commands.get_competition_run({ id: saved.id })).report, legacy.report)
+    const unknownVersion = structuredClone(legacy)
+    unknownVersion.report.modelVersion = 'competition-factor-v999'
+    assert.throws(() => prepareCompetitionRestore({ competitionRuns: [unknownVersion] }), /模型版本不支持/)
+    const wrongThreshold = structuredClone(legacy)
+    wrongThreshold.report.modelVersion = 'competition-factor-v2'
+    assert.throws(() => prepareCompetitionRestore({ competitionRuns: [wrongThreshold] }), /快照结构/)
+  } finally { await conn.end() }
+})
+
+test('5001-person v2 competition preserves 5000 unique opponents within snapshot capacity', async () => {
+  const { conn, commands } = await fixture()
+  try {
+    const input = structuredClone(DEFAULT_COMPETITION_INPUT)
+    input.population.scope = 'custom'
+    input.population.size = 5001
+    const original = await commands.create_competition_run({ requestId: 'competition-5000-opponents', input })
+    assert.equal(original.report.modelVersion, 'competition-factor-v2')
+    assert.equal(original.report.exact, true)
+    assert.equal(original.report.opponents.length, 5000)
+    assert.equal(new Set(original.report.opponents.map((opponent) => opponent.name)).size, 5000)
+    assert.ok(Buffer.byteLength(JSON.stringify(original.report), 'utf8') < COMPETITION_REPORT_MAX_BYTES)
+    const competitionRuns = await loadBackupCompetitionRuns(conn)
+    await restoreBackupCompetitionRuns(conn, prepareCompetitionRestore({ competitionRuns }))
+    const restored = (await commands.list_competition_runs()).items[0]
+    assert.deepEqual((await commands.get_competition_run({ id: restored.id })).report, original.report)
   } finally { await conn.end() }
 })

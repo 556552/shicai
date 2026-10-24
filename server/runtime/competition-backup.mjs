@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto'
-import { COMPETITION_EXACT_LIMIT, COMPETITION_SAMPLE_LIMIT, normalizeCompetitionInput } from '../../shared/competition.mjs'
+import { normalizeCompetitionInput } from '../../shared/competition.mjs'
 
 export const COMPETITION_REPORT_MAX_BYTES = 4 * 1024 * 1024
+// 中文注释：历史报告按生成时的模型边界校验，不能随当前引擎上限变化而拒绝旧备份。
+const COMPETITION_MODEL_LIMITS = new Map([
+  ['competition-factor-v1', { exactLimit: 2000, sampleLimit: 4000 }],
+  ['competition-factor-v2', { exactLimit: 5001, sampleLimit: 4000 }],
+])
 
 export function competitionRunFromRow(row) {
   const report = JSON.parse(row.report_json)
@@ -40,21 +45,24 @@ function validateDiagnostics(report, input) {
 
 function validateReport(report) {
   if (!report || typeof report !== 'object' || Array.isArray(report)) throw new Error('备份模拟结果格式不正确')
+  const limits = COMPETITION_MODEL_LIMITS.get(report.modelVersion)
+  if (!limits) throw new Error('备份模拟模型版本不支持，请使用支持该版本的程序恢复')
+  const maxStoredOpponents = Math.max(limits.exactLimit - 1, limits.sampleLimit)
   const input = normalizeCompetitionInput(report.input)
   const total = input.sections.reduce((sum, section) => sum + section.score, 0)
   const maximum = input.sections.reduce((sum, section) => sum + section.maxScore, 0)
   if (Math.abs(report.userTotal - total) > 0.000001 || Math.abs(report.maxTotal - maximum) > 0.000001
     || report.populationSize !== input.population.size || typeof report.exact !== 'boolean'
     || typeof report.modelVersion !== 'string' || !report.modelVersion || report.modelVersion.length > 80
-    || report.exact !== (input.population.size <= COMPETITION_EXACT_LIMIT)
+    || report.exact !== (input.population.size <= limits.exactLimit)
     || report.rankBasis !== (report.exact ? 'population' : 'sample')
-    || !Array.isArray(report.opponents) || report.opponents.length > COMPETITION_SAMPLE_LIMIT
+    || !Array.isArray(report.opponents) || report.opponents.length > maxStoredOpponents
     || report.sampleSize !== report.opponents.length || report.sampleSize < 1
-    || report.sampleSize !== Math.min(report.populationSize - 1, report.exact ? COMPETITION_EXACT_LIMIT : COMPETITION_SAMPLE_LIMIT)) throw new Error('备份模拟快照结构不正确')
+    || report.sampleSize !== Math.min(report.populationSize - 1, report.exact ? limits.exactLimit - 1 : limits.sampleLimit)) throw new Error('备份模拟快照结构不正确')
   finiteNumber(report.userTotal, 0, maximum, '总分')
   finiteNumber(report.maxTotal, maximum, maximum, '满分')
   integerNumber(report.populationSize, 2, 100_000_000, '人群数量')
-  integerNumber(report.sampleSize, 1, COMPETITION_SAMPLE_LIMIT, '样本数量')
+  integerNumber(report.sampleSize, 1, maxStoredOpponents, '样本数量')
   integerNumber(report.userRank, 1, report.populationSize, '名次')
   integerNumber(report.ties, 0, report.populationSize - 1, '同分人数')
   finiteNumber(report.percentile, 0, 100, '超越比例')

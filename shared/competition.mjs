@@ -1,13 +1,13 @@
 import { createSeededRandom } from './seededRandom.mjs'
+import { COMPETITION_GIVEN_NAMES, COMPETITION_SURNAMES, competitionNamePool } from './competitionNames.mjs'
 
-export const COMPETITION_MODEL_VERSION = 'competition-factor-v1'
-export const COMPETITION_EXACT_LIMIT = 2_000
+export const COMPETITION_MODEL_VERSION = 'competition-factor-v2'
+// 人数包含用户本人，完整生成最多 5,000 名对手。
+export const COMPETITION_EXACT_LIMIT = 5_001
 export const COMPETITION_SAMPLE_LIMIT = 4_000
 
 const SCORE_SCALE = 1_000
 const SCOPES = new Set(['class', 'school', 'city', 'province', 'national', 'custom'])
-const DEFAULT_SURNAMES = ['陈', '林', '周', '李', '王', '张', '赵', '刘', '吴', '徐', '孙', '胡', '杨', '顾', '沈', '许']
-const DEFAULT_GIVEN_NAMES = ['予安', '明远', '思宁', '知行', '书言', '嘉禾', '清和', '星辰', '若溪', '景初', '以宁', '子墨', '云舒', '一诺', '沐阳', '亦然']
 
 // 中文注释：级别仅决定场景规模，默认人群中心保持一致，不假设全国考生一定比班级更强。
 export const COMPETITION_PRESETS = [
@@ -30,7 +30,7 @@ export const DEFAULT_COMPETITION_INPUT = {
   ],
   population: {
     ...COMPETITION_PRESETS[0], correlation: 0.6, volatility: 0.04, femaleRatio: 0.5,
-    surnames: DEFAULT_SURNAMES, givenNames: DEFAULT_GIVEN_NAMES,
+    surnames: COMPETITION_SURNAMES, givenNames: COMPETITION_GIVEN_NAMES,
   },
 }
 
@@ -118,8 +118,8 @@ export function normalizeCompetitionInput(raw = DEFAULT_COMPETITION_INPUT) {
       volatility: number(population.volatility, '考试波动', 0, 1, 0.04),
       ageMin, ageMax, femaleRatio: number(population.femaleRatio, '女性比例', 0, 1, 0.5),
       occupations: words(population.occupations, '职业列表', preset.occupations, 80),
-      surnames: words(population.surnames, '姓氏列表', DEFAULT_SURNAMES, 16),
-      givenNames: words(population.givenNames, '名字列表', DEFAULT_GIVEN_NAMES, 24),
+      surnames: words(population.surnames, '姓氏列表', COMPETITION_SURNAMES, 16),
+      givenNames: words(population.givenNames, '名字列表', COMPETITION_GIVEN_NAMES, 24),
     },
   }
 }
@@ -172,7 +172,7 @@ function rankSummary(values, score, populationSize, exact) {
   }
 }
 
-function createOpponent(input, index) {
+function createOpponent(input, index, name) {
   const { population, seed } = input
   const identity = (field) => createSeededRandom(`${seed}:identity:${index}:${field}`)
   const choose = (items, field) => items[Math.floor(identity(field)() * items.length)]
@@ -194,7 +194,7 @@ function createOpponent(input, index) {
     totalUnits += units
   }
   return {
-    id: `opponent-${index + 1}`, name: `${choose(population.surnames, 'surname')}${choose(population.givenNames, 'given-name')}`,
+    id: `opponent-${index + 1}`, name,
     gender: identity('gender')() < population.femaleRatio ? '女' : '男',
     age: population.ageMin + Math.floor(identity('age')() * (population.ageMax - population.ageMin + 1)),
     occupation: choose(population.occupations, 'occupation'), total: totalUnits / SCORE_SCALE,
@@ -206,7 +206,18 @@ export function generateCompetition(raw) {
   const input = normalizeCompetitionInput(raw)
   const exact = input.population.size <= COMPETITION_EXACT_LIMIT
   const sampleSize = exact ? input.population.size - 1 : Math.min(COMPETITION_SAMPLE_LIMIT, input.population.size - 1)
-  const opponents = Array.from({ length: sampleSize }, (_, index) => createOpponent(input, index))
+  const names = competitionNamePool(input.population)
+  const nameRandom = createSeededRandom(`${input.seed}:identity:names`)
+  const opponents = Array.from({ length: sampleSize }, (_, index) => {
+    // 中文注释：姓名池足够时使用部分洗牌无放回抽取，避免仅扩充词条仍随机撞名。
+    // 自定义姓名池耗尽后才复用；姓名随机流与成绩、性别、年龄和职业完全独立。
+    const offset = index % names.length
+    const selected = offset + Math.floor(nameRandom() * (names.length - offset))
+    const name = names[selected]
+    names[selected] = names[offset]
+    names[offset] = name
+    return createOpponent(input, index, name)
+  })
     .sort((left, right) => right.total - left.total || left.id.localeCompare(right.id, 'en'))
   const userTotal = input.sections.reduce((sum, section) => sum + Math.round(section.score * SCORE_SCALE), 0) / SCORE_SCALE
   const maxTotal = input.sections.reduce((sum, section) => sum + Math.round(section.maxScore * SCORE_SCALE), 0) / SCORE_SCALE

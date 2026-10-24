@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   COMPETITION_SAMPLE_LIMIT,
+  COMPETITION_EXACT_LIMIT,
   DEFAULT_COMPETITION_INPUT,
   generateCompetition,
   normalizeCompetitionInput,
 } from '../../shared/competition.mjs'
 import { createSeededRandom } from '../../shared/seededRandom.mjs'
+import { competitionNamePool } from '../../shared/competitionNames.mjs'
 
 function input(patch = {}) {
   const defaults = structuredClone(DEFAULT_COMPETITION_INPUT)
@@ -56,6 +58,36 @@ test('section streams survive reordering and adding identity fields', () => {
   assert.deepEqual(scores(baseline), scores(reordered))
   const changedSeed = generateCompetition(input({ seed: 'another-cohort' }))
   assert.notDeepEqual(scores(baseline), scores(changedSeed))
+})
+
+test('expanded default names support 5000 distinct opponents with deterministic names and complete ranks', () => {
+  const source = input({ seed: 'five-thousand-names', population: { size: 5_001 } })
+  assert.equal(competitionNamePool(source.population).length, 16_000)
+  const report = generateCompetition(source)
+  assert.equal(report.exact, true)
+  assert.equal(report.sampleSize, 5_000)
+  assert.equal(new Set(report.opponents.map((opponent) => opponent.name)).size, 5_000)
+  assert.deepEqual(report.rankInterval, [report.userRank, report.userRank])
+  assert.deepEqual(generateCompetition(source), report)
+  const small = generateCompetition({ ...source, population: { ...source.population, size: 60 } })
+  const people = new Map(report.opponents.map((opponent) => [opponent.id, opponent]))
+  for (const opponent of small.opponents) {
+    assert.equal(opponent.name, people.get(opponent.id).name)
+    assert.equal(opponent.total, people.get(opponent.id).total)
+  }
+  const larger = generateCompetition(input({ population: { size: COMPETITION_EXACT_LIMIT + 1 } }))
+  assert.equal(larger.exact, false)
+  assert.equal(larger.sampleSize, COMPETITION_SAMPLE_LIMIT)
+})
+
+test('custom composite names are deduplicated as full names and reused only after the pool is exhausted', () => {
+  const source = input({ population: { size: 4, surnames: ['欧', '欧阳'], givenNames: ['阳宁', '宁'] } })
+  assert.equal(competitionNamePool(source.population).length, 3)
+  const complete = generateCompetition(source)
+  assert.equal(new Set(complete.opponents.map((opponent) => opponent.name)).size, 3)
+  const exhausted = generateCompetition({ ...source, population: { ...source.population, size: 8 } })
+  assert.equal(exhausted.opponents.length, 7)
+  assert.equal(new Set(exhausted.opponents.map((opponent) => opponent.name)).size, 3)
 })
 
 test('quantized fractional scores sum as integer units and retain valid bounds', () => {

@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { COMPETITION_PRESETS, DEFAULT_COMPETITION_INPUT, type CompetitionInput, type CompetitionPopulation, type CompetitionSection } from '../../shared/competition.mjs'
+import { COMPETITION_GIVEN_NAMES, COMPETITION_SURNAMES, competitionNamePool } from '../../shared/competitionNames.mjs'
 import { NativeButton } from '../ui/NativeButton'
 import { NativeCheckbox } from '../ui/NativeCheckbox'
 import { NativeSelectField } from '../ui/NativeSelectField'
@@ -43,6 +44,7 @@ function ListField({ label, values, onChange }: { label: string; values: string[
 export function CompetitionInputPanel({ input, disabled, onChange }: InputPanelProps) {
   const previousSections = useRef<CompetitionSection[] | null>(null)
   const population = input.population
+  const nameCapacity = useMemo(() => competitionNamePool({ surnames: population.surnames, givenNames: population.givenNames }).length, [population.surnames, population.givenNames])
   const updatePopulation = (patch: Partial<CompetitionPopulation>) => onChange({ ...input, population: { ...population, ...patch } })
   const updateSection = (id: string, patch: Partial<CompetitionSection>) => onChange({ ...input, sections: input.sections.map((section) => section.id === id ? { ...section, ...patch } : section) })
   const total = input.sections.reduce((sum, section) => sum + section.score, 0)
@@ -102,6 +104,8 @@ export function CompetitionInputPanel({ input, disabled, onChange }: InputPanelP
       </div>
       <ListField label="职业词条（逗号、顿号或换行分隔，等概率抽取）" values={population.occupations} onChange={(occupations) => updatePopulation({ occupations })} />
       <details className="competition-advanced"><summary>姓名库与固定种子</summary>
+        <p>当前 {population.surnames.length} 个姓氏、{population.givenNames.length} 个名字，可组合 {nameCapacity.toLocaleString('zh-CN')} 个不同姓名。姓名池足够时本批不重名；自定义词条不足时才会复用。</p>
+        <NativeButton onClick={() => updatePopulation({ surnames: [...COMPETITION_SURNAMES], givenNames: [...COMPETITION_GIVEN_NAMES] })}>使用扩展姓名库</NativeButton>
         <ListField label="姓氏词条" values={population.surnames} onChange={(surnames) => updatePopulation({ surnames })} />
         <ListField label="名字词条" values={population.givenNames} onChange={(givenNames) => updatePopulation({ givenNames })} />
         <label className="competition-field"><span>固定种子</span><NativeTextField value={input.seed} maxLength={128} onChange={(event) => onChange({ ...input, seed: event.target.value })} /></label>

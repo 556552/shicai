@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Play, RefreshCw, Trash2 } from 'lucide-react'
-import { DEFAULT_COMPETITION_INPUT, normalizeCompetitionInput, type CompetitionInput } from '../../shared/competition.mjs'
+import { COMPETITION_EXACT_LIMIT, DEFAULT_COMPETITION_INPUT, normalizeCompetitionInput, type CompetitionInput } from '../../shared/competition.mjs'
 import { subscribeServerChanges } from '../serverEvents'
 import { NativeButton } from '../ui/NativeButton'
 import { NativeSegmentedControl } from '../ui/NativeSegmentedControl'
@@ -162,5 +162,5 @@ export function CompetitionWorkspace() {
 }
 
 export function CompetitionInspector() {
-  return <div className="competition-inspector"><h2>如何读懂模拟竞争</h2><p>您的输入成绩与独立生成的虚拟人群比较；提高自己的成绩不会抬高对手分数。</p><h3>保持同一批对手</h3><p>保留种子、分部结构和人群配置，只修改自己的得分，再生成报告即可比较进步。</p><h3>完整榜与估算榜</h3><p>不超过 2,000 人时完整生成；更大场景使用代表样本估算。样本中的第一名不是整个地区的第一名。</p><h3>分部差距</h3><p>重点看总分接近的对手在哪些部分更强，再用真实练习验证。一次分部成绩不能确定长期能力或具体知识缺口。</p><h3>个人资料</h3><p>姓名、性别、年龄、职业仅为虚拟展示。修改姓名库不会改变对手成绩。</p></div>
+  return <div className="competition-inspector"><h2>如何读懂模拟竞争</h2><p>您的输入成绩与独立生成的虚拟人群比较；提高自己的成绩不会抬高对手分数。</p><h3>保持同一批对手</h3><p>保留种子、分部结构和人群配置，只修改自己的得分，再生成报告即可比较进步。</p><h3>完整榜与估算榜</h3><p>最多完整生成 {number(COMPETITION_EXACT_LIMIT - 1)} 名对手；更大场景使用代表样本估算。样本中的第一名不是整个地区的第一名。</p><h3>分部差距</h3><p>重点看总分接近的对手在哪些部分更强，再用真实练习验证。一次分部成绩不能确定长期能力或具体知识缺口。</p><h3>个人资料</h3><p>姓名、性别、年龄、职业仅为虚拟展示。修改姓名库不会改变对手成绩。</p></div>
 }
