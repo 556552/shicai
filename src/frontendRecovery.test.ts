@@ -30,6 +30,35 @@ function serviceWorker(cache: Record<string, unknown>, fetch = vi.fn(async () =>
 }
 
 describe('browser recovery without optional storage', () => {
+  it.each([
+    { developmentMode: true, isDesktopRuntime: false },
+    { developmentMode: false, isDesktopRuntime: true },
+    { developmentMode: false, isDesktopRuntime: false },
+  ])('keeps offline workers out of development and desktop runtimes: %j', async (runtime) => {
+    const source = readFileSync(new URL('./main.tsx', import.meta.url), 'utf8')
+    const unregister = vi.fn(async () => true)
+    const update = vi.fn(async () => undefined)
+    const register = vi.fn(async () => ({ update }))
+    const listeners: Array<() => void> = []
+    runInNewContext(source.slice(source.indexOf("if ('serviceWorker' in navigator")), {
+      ...runtime, URL, appBuildId: 'test', basePath: '/', offlineSnapshotLimit: '120',
+      reportRuntimeError: vi.fn(),
+      navigator: { serviceWorker: { getRegistrations: async () => [{ unregister }], register } },
+      window: { isSecureContext: true, location: { href: 'https://example.com/' }, addEventListener: (_: string, listener: () => void) => listeners.push(listener) },
+    })
+    listeners.forEach((listener) => listener())
+    await Promise.resolve()
+    await Promise.resolve()
+    if (runtime.developmentMode || runtime.isDesktopRuntime) {
+      expect(unregister).toHaveBeenCalledOnce()
+      expect(register).not.toHaveBeenCalled()
+    } else {
+      expect(unregister).not.toHaveBeenCalled()
+      expect(register).toHaveBeenCalledOnce()
+      expect(update).toHaveBeenCalledOnce()
+    }
+  })
+
   it('returns a valid network page even when the shell cache is full', async () => {
     const { context } = serviceWorker({ put: async () => { throw new Error('QuotaExceededError') } })
     const response = await runInNewContext('networkFirstShell("https://example.com/")', context) as Response

@@ -138,7 +138,8 @@ createRoot(rootElement).render(
 )
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
-  if (isDesktopRuntime) {
+  // 开发服务器交给 Vite 热更新，避免离线缓存返回旧入口或旧组件。
+  if (isDesktopRuntime || developmentMode) {
     navigator.serviceWorker
       .getRegistrations()
       .then((registrations) => {
