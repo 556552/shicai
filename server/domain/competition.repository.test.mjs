@@ -6,6 +6,7 @@ import { DEFAULT_COMPETITION_INPUT, normalizeCompetitionInput } from '../../shar
 import { READ_COMMAND_NAMES, RETRYABLE_COMMAND_NAMES } from '../../shared/commandMetadata.mjs'
 import { SqliteConnection } from '../db/sqlite.mjs'
 import { createCompetitionSchema } from '../runtime/competition-schema.mjs'
+import { createCompetitionCohortSchema } from '../runtime/competition-cohort-schema.mjs'
 import { COMPETITION_REPORT_MAX_BYTES, loadBackupCompetitionRuns, prepareCompetitionRestore, restoreBackupCompetitionRuns } from '../runtime/competition-backup.mjs'
 import { changeResourcesForCommand } from '../runtime/change-events.mjs'
 import { createCompetitionRepository } from './competition.repository.mjs'
@@ -13,6 +14,7 @@ import { createCompetitionRepository } from './competition.repository.mjs'
 async function fixture() {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   await createCompetitionSchema(conn)
+  await createCompetitionCohortSchema(conn)
   const commands = createCompetitionRepository({ withConfiguredConn: (handler) => handler(conn) })
   return { conn, commands }
 }

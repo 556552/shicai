@@ -1,0 +1,61 @@
+import { useEffect, useId, type Dispatch, type SetStateAction } from 'react'
+import { CircleAlert, X } from 'lucide-react'
+import type { CompetitionOpponent, CompetitionReport } from '../../shared/competition.mjs'
+import { describeEvolutionEvent } from '../../shared/competitionEvolution.mjs'
+import { NativeButton } from '../ui/NativeButton'
+import { NativePopover } from '../ui/NativePopover'
+import '../styles/apple-competition-evolution.css'
+
+const format = (value: number) => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 3 }).format(value)
+const signed = (value: number) => `${value > 0 ? '+' : ''}${format(value)}`
+const rankChange = (value: number) => value > 0 ? `上升 ${format(value)} 名` : value < 0 ? `下降 ${format(-value)} 名` : '名次持平'
+
+export type CompetitionActiveReason = { id: string; pinned: boolean } | null
+
+export function CompetitionEvolutionSummary({ report }: { report: CompetitionReport }) {
+  const evolution = report.evolution
+  if (!evolution) return <p className="competition-assumption">首轮基线：暂无上一轮变化。录入下一轮成绩后，同一批对手会更新，并提供本轮模拟原因。</p>
+  return <section className="competition-card competition-evolution-summary"><header><div><h2>第 {evolution.round} 轮变化反馈</h2><p>距上一轮 {evolution.intervalDays} 个模拟日 · {evolution.config.mode === 'growth' ? '共同成长' : '稳定竞争'} · 身份与规则保持一致</p></div></header>
+    <p>我的成绩：{format(evolution.previousUserTotal)} → {format(report.userTotal)}（{signed(evolution.userDelta)} 分）；{report.exact ? '名次变化' : '估算名次变化'}：{rankChange(evolution.userRankDelta)}。</p>
+    <div className="competition-evolution-counts"><span>成绩提高 <strong>{format(evolution.summary.improved)}</strong></span><span>成绩下降 <strong>{format(evolution.summary.declined)}</strong></span><span>成绩持平 <strong>{format(evolution.summary.unchanged)}</strong></span><span>发生事件 <strong>{format(evolution.summary.events)}</strong></span><span>显著变化 <strong>{format(evolution.summary.significant)}</strong></span></div>
+    <p className="competition-muted">{report.exact ? '' : '以上为固定代表样本的变化统计。'}分数变化和名次变化分别计算；对手的分数也可能因其他人变化而对应不同名次。感叹号提供实际参与计算的模拟因素。</p>
+  </section>
+}
+
+/** 中文注释：父表只有一个活动原因；悬停/聚焦读取既有快照，点击固定浮层供触屏和键盘阅读。 */
+export function CompetitionEvolutionIndicator({ opponent, report, active, setActive }: {
+  opponent: CompetitionOpponent
+  report: CompetitionReport
+  active: CompetitionActiveReason
+  setActive: Dispatch<SetStateAction<CompetitionActiveReason>>
+}) {
+  const tooltipId = useId()
+  const evolution = opponent.evolution
+  const open = active?.id === opponent.id
+  useEffect(() => {
+    if (!open) return
+    const close = (event: PointerEvent) => { if (event.target instanceof Element && !event.target.closest('.competition-change-control')) setActive(null) }
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); setActive(null) } }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape) }
+  }, [open, setActive])
+  if (!evolution) return null
+  const direction = evolution.delta > 0 ? 'up' : evolution.delta < 0 ? 'down' : 'same'
+  const summary = `${opponent.name}：${evolution.delta === 0 ? '成绩持平' : `成绩${evolution.delta > 0 ? '提高' : '下降'} ${format(Math.abs(evolution.delta))} 分`}，${rankChange(evolution.rankDelta)}`
+  const show = () => setActive((current) => current?.id === opponent.id ? current : { id: opponent.id, pinned: false })
+  const hide = () => setActive((current) => current?.id === opponent.id && !current.pinned ? null : current)
+  return <span className="competition-change-control" onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) hide() }}>
+    <span className="competition-change-value" data-direction={direction}>{evolution.delta > 0 ? '↑ ' : evolution.delta < 0 ? '↓ ' : ''}{signed(evolution.delta)}</span>
+    <NativePopover className="competition-change-popover" open={open} placement="bottom-end" aria-label={`${opponent.name}的本轮变化详情`} anchor={<NativeButton className="native-icon-button competition-change-button" aria-label={`查看${opponent.name}的进退原因`} aria-expanded={open} aria-describedby={open ? tooltipId : undefined} data-significant={evolution.significant || evolution.events.length > 0} onClick={() => setActive((current) => current?.id === opponent.id && current.pinned ? null : { id: opponent.id, pinned: true })}><CircleAlert size={16} /></NativeButton>}>
+      <div className="competition-change-detail"><header><strong id={tooltipId}>{summary}</strong><NativeButton className="native-icon-button" aria-label="关闭变化详情" onClick={() => setActive(null)}><X size={16} /></NativeButton></header>
+        <p>上轮 {format(evolution.previousTotal)} → 本轮 {format(opponent.total)} 分</p><p>{report.exact ? '总分名次' : '代表样本内总分名次'}：{format(evolution.previousRank)} → {format(opponent.rank)}（{rankChange(evolution.rankDelta)}）</p>
+        <h3>本轮模拟影响因素</h3>
+        {evolution.events.length ? <ul>{evolution.events.map((event) => <li key={`${event.code}:${event.sectionId}`}>{report.input.sections.find((section) => section.id === event.sectionId)?.name}：{describeEvolutionEvent(event)}</li>)}</ul> : <p>没有特殊事件，本轮由状态延续、临时影响恢复及普通发挥共同决定。</p>}
+        <dl><div><dt>状态延续与恢复</dt><dd>{signed(evolution.components.carry)} 分</dd></div><div><dt>本轮事件实际影响</dt><dd>{signed(evolution.components.event)} 分</dd></div><div><dt>普通发挥与计分调整</dt><dd>{signed(evolution.components.noise)} 分</dd></div></dl>
+        <h3>各部分变化</h3><ul>{report.input.sections.map((section) => <li key={section.id}>{section.name}：{format(Number((opponent.sectionScores[section.id] - evolution.sectionDeltas[section.id]).toFixed(3)))} → {format(opponent.sectionScores[section.id])}（{signed(evolution.sectionDeltas[section.id])} 分）</li>)}</ul>
+        <small>原因是模型中的模拟设定。各项实际影响已包含限幅与计分取整，其总和对应本轮分差；名次同时受其他人表现影响。</small>
+      </div>
+    </NativePopover>
+  </span>
+}

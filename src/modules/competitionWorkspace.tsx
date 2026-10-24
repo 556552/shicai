@@ -5,9 +5,10 @@ import { subscribeServerChanges } from '../serverEvents'
 import { NativeButton } from '../ui/NativeButton'
 import { NativeSegmentedControl } from '../ui/NativeSegmentedControl'
 import { randomId } from './appSupport'
-import { createCompetitionRun, deleteCompetitionRun, getCompetitionRun, listCompetitionRuns, type CompetitionRun, type CompetitionRunPage } from './competitionBackend'
+import { advanceCompetitionRound, compareCompetitionRun, createCompetitionRun, deleteCompetitionRun, getCompetitionRun, listCompetitionRuns, loadCompetitionCohort, type CompetitionCohortState, type CompetitionRun, type CompetitionRunPage } from './competitionBackend'
 import { CompetitionInputPanel } from './competitionInputPanel'
 import { CompetitionReportPanel } from './competitionReportPanel'
+import { CompetitionRoundForm, type CompetitionRoundDraft } from './competitionRoundForm'
 import { useServerChangeRefresh } from './useServerChangeRefresh'
 import { WorkspacePageOverview } from './workspaceIdentity'
 import '../styles/apple-competition.css'
@@ -29,6 +30,10 @@ export function CompetitionWorkspace() {
   const [historyLoading, setHistoryLoading] = useState(true)
   const [historyError, setHistoryError] = useState('')
   const [deleteId, setDeleteId] = useState<number | null>(null)
+  const [roundAction, setRoundAction] = useState<'advance' | 'compare' | null>(null)
+  const [cohortState, setCohortState] = useState<{ runId: number; value: CompetitionCohortState } | null>(null)
+  const [cohortFailure, setCohortFailure] = useState<{ runId: number; message: string } | null>(null)
+  const cohortSequence = useRef(0)
   const mounted = useRef(false)
   const historySequence = useRef(0)
   const actionSequence = useRef(0)
@@ -62,9 +67,33 @@ export function CompetitionWorkspace() {
   }, [])
   useServerChangeRefresh({ enabled: true, resources: CHANGE_RESOURCES, onRefresh: () => loadHistory() })
   const selectedRunId = run?.id
+  const cohort = cohortState && cohortState.runId === selectedRunId ? cohortState.value : null
+  const staleRound = Boolean(cohort && cohort.latestRunId !== selectedRunId)
+  const cohortError = cohortFailure && cohortFailure.runId === selectedRunId ? cohortFailure.message : ''
+  const refreshCohort = useCallback(async () => {
+    if (!selectedRunId) return
+    const sequence = ++cohortSequence.current
+    try {
+      const value = await loadCompetitionCohort(selectedRunId)
+      if (mounted.current && sequence === cohortSequence.current) { setCohortState({ runId: selectedRunId, value }); setCohortFailure(null) }
+    } catch (cause) {
+      if (mounted.current && sequence === cohortSequence.current) setCohortFailure({ runId: selectedRunId, message: message(cause) })
+    }
+  }, [selectedRunId])
+  useEffect(() => {
+    if (!selectedRunId) return
+    const sequence = ++cohortSequence.current
+    void loadCompetitionCohort(selectedRunId).then((value) => {
+      if (mounted.current && sequence === cohortSequence.current) { setCohortState({ runId: selectedRunId, value }); setCohortFailure(null) }
+    }).catch((cause) => {
+      if (mounted.current && sequence === cohortSequence.current) setCohortFailure({ runId: selectedRunId, message: message(cause) })
+    })
+    return () => { cohortSequence.current += 1 }
+  }, [selectedRunId])
   useEffect(() => {
     if (!selectedRunId) return
     return subscribeServerChanges(CHANGE_RESOURCES, (event) => {
+      void refreshCohort()
       if (event.reason === 'event' && event.command !== 'delete_competition_run' && !event.command.startsWith('restore_')) return
       const sequence = actionSequence.current
       void getCompetitionRun(selectedRunId).then((result) => {
@@ -77,7 +106,7 @@ export function CompetitionWorkspace() {
         }
       })
     })
-  }, [selectedRunId])
+  }, [selectedRunId, refreshCohort])
 
   async function createRun() {
     const sequence = ++actionSequence.current
@@ -93,6 +122,7 @@ export function CompetitionWorkspace() {
       pendingRequest.current = null
       setInput(result.report.input)
       setRun(result)
+      setRoundAction(null)
       setTab('report')
       void loadHistory()
     } catch (cause) {
@@ -110,9 +140,35 @@ export function CompetitionWorkspace() {
       const result = await getCompetitionRun(id)
       if (!mounted.current || sequence !== actionSequence.current) return
       setRun(result)
+      setRoundAction(null)
       setTab('report')
     } catch (cause) {
       if (mounted.current && sequence === actionSequence.current) setError(message(cause))
+    } finally {
+      if (mounted.current && sequence === actionSequence.current) setBusy(false)
+    }
+  }
+
+  async function saveRound(draft: CompetitionRoundDraft) {
+    if (!run || !roundAction) return
+    const sequence = ++actionSequence.current
+    setBusy(true)
+    setError('')
+    try {
+      const normalized = normalizeCompetitionInput(draft.input)
+      const signature = JSON.stringify({ mode: roundAction, sourceId: run.id, ...draft, input: normalized })
+      if (pendingRequest.current?.signature !== signature) pendingRequest.current = { signature, id: randomId() }
+      const result = roundAction === 'advance'
+        ? await advanceCompetitionRound({ previousRunId: run.id, requestId: pendingRequest.current.id, input: normalized, intervalDays: draft.intervalDays, config: draft.config })
+        : await compareCompetitionRun({ sourceRunId: run.id, requestId: pendingRequest.current.id, input: normalized })
+      if (!mounted.current || sequence !== actionSequence.current) return
+      pendingRequest.current = null
+      setRun(result)
+      setRoundAction(null)
+      setTab('report')
+      void loadHistory()
+    } catch (cause) {
+      if (mounted.current && sequence === actionSequence.current) { setError(message(cause)); void refreshCohort() }
     } finally {
       if (mounted.current && sequence === actionSequence.current) setBusy(false)
     }
@@ -137,7 +193,7 @@ export function CompetitionWorkspace() {
 
   return <section className="competition-page" aria-busy={busy}>
     <WorkspacePageOverview module="competition" eyebrow="模拟竞争器" title="模拟排行榜" description="用独立人群分布模拟竞争，比较总分、各部分表现与下一步目标。" />
-    <div className="competition-toolbar"><NativeSegmentedControl label="模拟竞争视图" value={tab} options={TABS} onChange={setTab} />{tab === 'report' && run ? <NativeButton disabled={busy} onClick={() => { setInput(normalizeCompetitionInput(run.report.input)); pendingRequest.current = null; setTab('input') }}>复用这份配置比较成绩</NativeButton> : null}</div>
+    <div className="competition-toolbar"><NativeSegmentedControl label="模拟竞争视图" value={tab} options={TABS} onChange={setTab} />{tab === 'report' && run ? <NativeButton disabled={busy} onClick={() => { setInput(normalizeCompetitionInput(run.report.input)); pendingRequest.current = null; setRoundAction(null); setTab('input') }}>创建新的模拟</NativeButton> : null}</div>
     {error ? <div className="competition-error" role="alert">{error}</div> : null}
 
     {tab === 'input' ? <form onSubmit={(event) => { event.preventDefault(); void createRun() }}>
@@ -146,7 +202,17 @@ export function CompetitionWorkspace() {
       <p className="competition-assumption">所有个人资料均为虚构。班级、学校、市级、省级、全国是独立模拟场景；预设不是实际地区常模。姓名、性别、年龄、职业不参与成绩计算。</p>
     </form> : null}
 
-    {tab === 'report' ? run ? <CompetitionReportPanel key={run.id} run={run} /> : <div className="competition-empty"><h2>先生成一份竞争报告</h2><p>输入成绩并选择人群，或从历史打开已经保存的报告。</p><NativeButton onClick={() => setTab('input')}>录入成绩</NativeButton><NativeButton onClick={() => setTab('history')}>查看历史</NativeButton></div> : null}
+    {tab === 'report' ? run ? <>
+      <div className="competition-round-actions">
+        <NativeButton variant="primary" disabled={busy || !cohort || staleRound || Boolean(cohortError)} onClick={() => { setRoundAction('advance'); setError('') }}>录入下一轮成绩</NativeButton>
+        <NativeButton disabled={busy || !cohort || staleRound || Boolean(cohortError)} onClick={() => { setRoundAction('compare'); setError('') }}>固定对手重新比较</NativeButton>
+        <small>{run.report.evolution ? `正在查看第 ${run.report.evolution.round} 轮` : '首轮基线'}</small>
+      </div>
+      {staleRound && cohort ? <div className="competition-assumption competition-round-notice" role="status"><span>本群体已有第 {cohort.round} 轮最新记录，当前历史报告保持原样。</span><NativeButton disabled={busy} onClick={() => openRun(cohort.latestRunId)}>查看最新一轮</NativeButton></div> : null}
+      {cohortError ? <p className="competition-error" role="alert">{cohortError}<NativeButton disabled={busy} onClick={refreshCohort}>重试读取群体状态</NativeButton></p> : null}
+      {roundAction && cohort && !staleRound && !cohortError ? <CompetitionRoundForm key={`${run.id}:${roundAction}`} source={run} mode={roundAction} config={cohort.config ?? run.report.evolution?.config ?? null} busy={busy} onSave={saveRound} onCancel={() => { setRoundAction(null); setError('') }} /> : null}
+      <CompetitionReportPanel key={run.id} run={run} />
+    </> : <div className="competition-empty"><h2>先生成一份竞争报告</h2><p>输入成绩并选择人群，或从历史打开已经保存的报告。</p><NativeButton onClick={() => setTab('input')}>录入成绩</NativeButton><NativeButton onClick={() => setTab('history')}>查看历史</NativeButton></div> : null}
 
     {tab === 'history' ? <section className="competition-card"><header><div><h2>已保存的模拟</h2><p>历史保留当时的成绩、人群配置、种子和结果。</p></div><NativeButton busy={historyLoading} disabled={busy} leadingIcon={<RefreshCw size={15} />} onClick={() => { setHistoryLoading(true); return loadHistory() }}>刷新</NativeButton></header>
       {historyError ? <p role="alert" className="competition-error">{historyError}</p> : null}
@@ -162,5 +228,5 @@ export function CompetitionWorkspace() {
 }
 
 export function CompetitionInspector() {
-  return <div className="competition-inspector"><h2>如何读懂模拟竞争</h2><p>您的输入成绩与独立生成的虚拟人群比较；提高自己的成绩不会抬高对手分数。</p><h3>保持同一批对手</h3><p>保留种子、分部结构和人群配置，只修改自己的得分，再生成报告即可比较进步。</p><h3>完整榜与估算榜</h3><p>最多完整生成 {number(COMPETITION_EXACT_LIMIT - 1)} 名对手；更大场景使用代表样本估算。样本中的第一名不是整个地区的第一名。</p><h3>分部差距</h3><p>重点看总分接近的对手在哪些部分更强，再用真实练习验证。一次分部成绩不能确定长期能力或具体知识缺口。</p><h3>个人资料</h3><p>姓名、性别、年龄、职业仅为虚拟展示。修改姓名库不会改变对手成绩。</p></div>
+  return <div className="competition-inspector"><h2>如何读懂模拟竞争</h2><p>您的输入成绩与独立生成的虚拟人群比较；提高自己的成绩不会抬高对手分数。</p><h3>连续考试与成绩修正</h3><p>“录入下一轮成绩”推进同一批对手的状态并生成模拟事件；“固定对手重新比较”只修正自己的成绩，不推进轮次。刷新或悬停都不会重新抽取结果。</p><h3>完整榜与估算榜</h3><p>最多完整生成 {number(COMPETITION_EXACT_LIMIT - 1)} 名对手；更大场景使用代表样本估算。样本中的第一名不是整个地区的第一名。</p><h3>分部差距</h3><p>重点看总分接近的对手在哪些部分更强，再用真实练习验证。一次分部成绩不能确定长期能力或具体知识缺口。</p><h3>个人资料</h3><p>姓名、性别、年龄、职业仅为虚拟展示。修改姓名库不会改变对手成绩。</p></div>
 }

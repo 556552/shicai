@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { CompetitionInput } from '../../shared/competition.mjs'
-import type { CompetitionRun, CompetitionRunPage, CompetitionRunQuery } from './competitionBackend'
+import type { AdvanceCompetitionRoundPayload, CompareCompetitionRunPayload, CompetitionCohortState, CompetitionRun, CompetitionRunPage, CompetitionRunQuery } from './competitionBackend'
 import { CLIPBOARD_WRITE_PROTOCOL_VERSION } from '../../shared/clipboardCommandSchemas.mjs'
 import type { ClipboardState, ClipboardStateResponse } from './clipboardTypes'
 import type { ClipboardCollectorDevice, ClipboardCollectorPairing } from './clipboardCollectorTypes'
@@ -836,6 +836,18 @@ export function getCompetitionRun(id: number, options?: BackendRequestOptions) {
 
 export function deleteCompetitionRun(id: number, options?: BackendRequestOptions) {
   return callBackend<{ deleted: boolean }>('delete_competition_run', { id }, options)
+}
+
+export function advanceCompetitionRound(payload: AdvanceCompetitionRoundPayload, options?: BackendRequestOptions) {
+  return callBackend<CompetitionRun>('advance_competition_round', { ...payload }, options)
+}
+
+export function compareCompetitionRun(payload: CompareCompetitionRunPayload, options?: BackendRequestOptions) {
+  return callBackend<CompetitionRun>('compare_competition_run', { ...payload }, options)
+}
+
+export function loadCompetitionCohort(runId: number, options?: BackendRequestOptions) {
+  return callBackend<CompetitionCohortState>('load_competition_cohort', { runId }, options)
 }
 
 export type RemoteFeedbackState = FeedbackState & {

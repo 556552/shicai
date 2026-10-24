@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { generateCompetition, normalizeCompetitionInput } from '../../shared/competition.mjs'
 import { COMPETITION_REPORT_MAX_BYTES, competitionRunFromRow } from '../runtime/competition-backup.mjs'
+import { createCompetitionRoundOperations } from '../runtime/competition-rounds.mjs'
 
 const RUN_COLUMNS = 'id, request_id, request_hash, report_json, created_at_ms, deleted_at_ms'
 
@@ -15,7 +16,20 @@ async function loadRequest(conn, requestId, hash) {
 
 export function createCompetitionRepository(ctx) {
   const withReadConn = ctx.withConfiguredReadConn ?? ctx.withConfiguredConn
+  const rounds = createCompetitionRoundOperations(ctx)
   return {
+    async advance_competition_round(payload) {
+      return rounds.advance(payload)
+    },
+
+    async compare_competition_run(payload) {
+      return rounds.compare(payload)
+    },
+
+    async load_competition_cohort(payload) {
+      return rounds.load(payload)
+    },
+
     async create_competition_run(payload) {
       const requestId = `${payload.requestId ?? ''}`.trim()
       if (!requestId || requestId.length > 120) throw new Error('模拟请求标识必须为 1-120 个字符')
@@ -86,11 +100,19 @@ export function createCompetitionRepository(ctx) {
       const id = Number(payload.id)
       if (!Number.isSafeInteger(id) || id < 1) throw new Error('模拟记录 ID 不正确')
       return ctx.withConfiguredConn(async (conn) => {
-        // 保留请求收据防止旧请求复活记录，同时清除成绩与个人资料快照，释放保存容量。
-        const [result] = await conn.execute(`UPDATE competition_runs SET deleted_at_ms = ?, report_json = '{}',
-          title = '', population_size = 0, user_total = 0, max_total = 0, user_rank = 0, is_exact = 0
-          WHERE id = ? AND deleted_at_ms IS NULL`, [Date.now(), id])
-        return { deleted: Number(result.affectedRows) > 0 }
+        await conn.beginTransaction()
+        try {
+          // 保留请求收据；删除当前轮时关闭推进指针，不能悄悄退回上一轮。
+          const [result] = await conn.execute(`UPDATE competition_runs SET deleted_at_ms = ?, report_json = '{}',
+            title = '', population_size = 0, user_total = 0, max_total = 0, user_rank = 0, is_exact = 0
+            WHERE id = ? AND deleted_at_ms IS NULL`, [Date.now(), id])
+          if (Number(result.affectedRows)) await conn.execute('UPDATE competition_cohorts SET latest_run_id = NULL, revision = revision + 1 WHERE latest_run_id = ?', [id])
+          await conn.commit()
+          return { deleted: Number(result.affectedRows) > 0 }
+        } catch (error) {
+          await conn.rollback()
+          throw error
+        }
       })
     },
   }

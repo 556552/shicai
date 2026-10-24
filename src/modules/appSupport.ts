@@ -1195,6 +1195,7 @@ export type BackupData = {
   memoryReviewLogs?: Array<Record<string, unknown>>
   learningSessions?: Array<Record<string, unknown>>
   competitionRuns?: Array<Record<string, unknown>>
+  competitionCohorts?: Array<Record<string, unknown>>
   learningAttempts?: Array<Record<string, unknown>>
   actionCounters?: Array<Record<string, unknown>>
   timerSessions?: Array<Record<string, unknown>>

@@ -27,7 +27,7 @@ import {
 } from './backup-create-workflows.mjs'
 import { loadBackupTimers } from './backup-timers.mjs'
 import { loadBackupActionCounters } from './backup-action-counters.mjs'
-import { loadBackupCompetitionRuns } from './competition-backup.mjs'
+import { loadBackupCompetitionData } from './competition-cohort-backup.mjs'
 import { loadBackupLocalAutomationRecipes } from './backup-local-automation.mjs'
 import { assertBackupSourceBudget } from './backup-budget.mjs'
 import { withConsistentBackupSnapshot } from './backup-snapshot.mjs'
@@ -53,7 +53,7 @@ async function collectBackupData(conn, options = {}) {
   const settingsRows = await loadBackupSettingsRows(conn)
   const timerRows = await loadBackupTimers(conn)
   const actionCounters = await loadBackupActionCounters(conn)
-  const competitionRuns = await loadBackupCompetitionRuns(conn)
+  const competition = await loadBackupCompetitionData(conn)
   // 只备份启用中的配方定义；设备、配对、计划与任务属于本机运行态，其中还含代理令牌与配对码摘要，不出库。
   const localAutomationRecipes = await loadBackupLocalAutomationRecipes(conn)
   const preparedMaterials = await prepareBackupMaterials(conn, materialRows, { assetMode, settings, zipFiles })
@@ -101,6 +101,6 @@ async function collectBackupData(conn, options = {}) {
     }),
     ...learningFeedback, materialRelationTypes: materials.materialRelationTypes,
     materialRelations: materials.materialRelations, actionCounters, ...userConfig,
-    localAutomationRecipes, competitionRuns, ...timerRows,
+    localAutomationRecipes, ...competition, ...timerRows,
   }
 }

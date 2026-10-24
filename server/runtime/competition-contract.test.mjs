@@ -21,6 +21,26 @@ test('competition envelopes validate identifiers and preserve input for authorit
   }
 })
 
+test('round commands validate source, idempotency and time without loading the evolution engine into startup', () => {
+  const input = { title: '下一轮成绩' }
+  const requestId = 'round-request-123'
+  assert.deepEqual(validateCommandPayload('advance_competition_round', { previousRunId: 1, requestId, input }), {
+    previousRunId: 1, requestId, input, intervalDays: 7,
+  })
+  assert.deepEqual(validateCommandPayload('compare_competition_run', { sourceRunId: 2, requestId, input }), { sourceRunId: 2, requestId, input })
+  assert.deepEqual(validateCommandPayload('load_competition_cohort', { runId: 2 }), { runId: 2 })
+  for (const intervalDays of [0, 366, 1.5, null, [], false]) {
+    assert.throws(() => validateCommandPayload('advance_competition_round', { previousRunId: 1, requestId, input, intervalDays }))
+  }
+  for (const command of ['advance_competition_round', 'compare_competition_run']) {
+    assert.throws(() => validateCommandPayload(command, { previousRunId: 1, sourceRunId: 1, requestId: 'bad', input }))
+    assert.equal(READ_COMMAND_NAMES.includes(command), false)
+    assert.ok(changeResourcesForCommand(command).some((resource) => resource.name === 'competition'))
+    assert.equal(RETRYABLE_COMMAND_NAMES.includes(command), true)
+  }
+  assert.equal(READ_COMMAND_NAMES.includes('load_competition_cohort'), true)
+})
+
 test('competition history uses bounded keyset pagination without coercing malformed integers', () => {
   assert.deepEqual(validateCommandPayload('list_competition_runs', {}), { limit: 20 })
   assert.deepEqual(validateCommandPayload('list_competition_runs', { limit: 50, beforeId: 8 }), { limit: 50, beforeId: 8 })

@@ -1,3 +1,5 @@
+import type { CompetitionEvolution, CompetitionOpponentEvolution } from './competitionEvolution.mjs'
+
 export type CompetitionScope = 'class' | 'school' | 'city' | 'province' | 'national' | 'custom'
 
 export type CompetitionSection = {
@@ -44,6 +46,7 @@ export type CompetitionOpponent = {
   /** exact=false 时为样本名次，不能作为完整地区名次展示。 */
   rank: number
   sectionScores: Record<string, number>
+  evolution?: CompetitionOpponentEvolution
 }
 
 export type CompetitionSectionDiagnostic = {
@@ -82,6 +85,8 @@ export type CompetitionReport = {
   medianTotal: number
   opponents: CompetitionOpponent[]
   sections: CompetitionSectionDiagnostic[]
+  evolution?: CompetitionEvolution
+  comparison?: { sourceRequestId: string }
 }
 
 export type CompetitionPreset = Pick<CompetitionPopulation,
@@ -100,3 +105,4 @@ export const COMPETITION_PRESETS: readonly CompetitionPreset[]
 export const DEFAULT_COMPETITION_INPUT: CompetitionInput
 export function normalizeCompetitionInput(raw?: unknown): CompetitionInput
 export function generateCompetition(raw: unknown): CompetitionReport
+export function summarizeCompetition(raw: CompetitionInput, opponents: readonly CompetitionOpponent[], options?: { exact?: boolean; modelVersion?: string }): CompetitionReport

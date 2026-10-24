@@ -353,6 +353,7 @@ docker image prune -f
 - `77 shared_clipboard_state_and_batch_receipts`：保存共享工作区的剪贴板记录、草稿、选中会话与锁定素材库偏好；版本号和数据集 UUID 防止其他设备覆盖草稿，素材批量回执保证失败重试返回相同逐条结果。
 - `78 persistent_clipboard_collector_devices_and_receipts`：新增持久设备凭据、限时配对、采集事件账本和上传回执；令牌仅授权当前工作区的采集端点，原始字节校验、批次事务与过期队列隔离防止漏收和历史复活。已发布 v77 原样保留，完整恢复轮换工作区并撤销旧设备。
 - `79 immutable_simulated_competition_runs`：新增不可变模拟竞争快照、总分与排名摘要和唯一请求回执；完整备份保留有界对手样本与模型版本，恢复前校验结构与输入哈希。删除时清除成绩和对手资料，仅保留阻止旧请求复活的回执。
+- `80 continuous_competition_cohorts`：新增固定对手群体、最新轮次指针和演化配置；下一轮与本轮修正通过版本条件更新仲裁，报告和事件原子保存，备份按请求标识重建跨轮引用。
 
 剪贴板入口适用于 Windows、macOS 与 iPhone 浏览器，要求 HTTPS（localhost 除外）。点击右上角铃铛读取当前内容，受限浏览器可在窗口内主动粘贴；历史仅包含本软件收录的记录，Web 无法枚举操作系统历史或保证跨应用后台监听。前台自动检查默认关闭，仅在支持 `clipboardchange` 且读取权限已授权时启用。
 

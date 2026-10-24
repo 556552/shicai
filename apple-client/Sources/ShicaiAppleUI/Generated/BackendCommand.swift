@@ -9,6 +9,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case add_items_with_fields
     case add_quotes
     case adjust_memory_weights
+    case advance_competition_round
     case advance_learning_session
     case agent_claim_local_automation_job
     case agent_heartbeat_local_automation_device
@@ -45,6 +46,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case clear_random_stats
     case clipboard_collector_status
     case commit_import_session
+    case compare_competition_run
     case copy_config_template
     case copy_group
     case create_backup
@@ -124,6 +126,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_app_resources
     case load_automation_state
     case load_clipboard_state
+    case load_competition_cohort
     case load_config_templates
     case load_data_diagnostics
     case load_feedback_state
@@ -275,10 +278,12 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
 
     private static let retryableCommands: Set<Self> = [
         .access_status,
+        .advance_competition_round,
         .append_clipboard_captures,
         .check_for_updates,
         .claim_clipboard_collector_pairing,
         .clipboard_collector_status,
+        .compare_competition_run,
         .create_competition_run,
         .create_import_session,
         .delete_competition_run,
@@ -310,6 +315,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_app_data,
         .load_app_resources,
         .load_clipboard_state,
+        .load_competition_cohort,
         .load_config_templates,
         .load_data_diagnostics,
         .load_feedback_state,

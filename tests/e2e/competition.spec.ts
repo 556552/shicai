@@ -1,5 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
-import { generateCompetition, type CompetitionInput, type CompetitionReport } from '../../shared/competition.mjs'
+import { generateCompetition, summarizeCompetition, type CompetitionInput, type CompetitionReport } from '../../shared/competition.mjs'
+
+import { advanceCompetition, normalizeEvolutionConfig, type EvolutionConfig } from '../../shared/competitionEvolution.mjs'
 
 const FIXTURE_DATE = '2026-10-24 10:00:00'
 type Run = { id: number; createdAt: string; report: CompetitionReport }
@@ -24,6 +26,8 @@ async function mockCompetitionApp(context: BrowserContext) {
   const data = appData()
   const runs = new Map<number, Run>()
   const receipts = new Map<string, number>()
+  const cohortByRun = new Map<number, string>()
+  const cohorts = new Map<string, { cohortId: string; latestRunId: number; revision: number; round: number; config: EvolutionConfig }>()
   let nextId = 1
   await context.route('**/api/*', async (route) => {
     const command = new URL(route.request().url()).pathname.split('/').pop()
@@ -53,6 +57,43 @@ async function mockCompetitionApp(context: BrowserContext) {
         const run = { id: nextId++, createdAt: '2026-10-24T02:00:00.000Z', report: generateCompetition(payload.input) }
         runs.set(run.id, run)
         receipts.set(payload.requestId, run.id)
+        body = run
+      }
+    }
+    if (command === 'load_competition_cohort') {
+      const { runId } = route.request().postDataJSON() as { runId: number }
+      const cohortId = cohortByRun.get(runId)
+      body = cohortId ? cohorts.get(cohortId) : { cohortId: null, latestRunId: runId, revision: 1, round: 1, config: null }
+    }
+    if (command === 'advance_competition_round' || command === 'compare_competition_run') {
+      const payload = route.request().postDataJSON() as { previousRunId?: number; sourceRunId?: number; requestId: string; input: CompetitionInput; intervalDays: number; config: EvolutionConfig }
+      const sourceId = payload.previousRunId ?? payload.sourceRunId!
+      const source = runs.get(sourceId)!
+      const existing = receipts.get(payload.requestId)
+      if (existing) body = runs.get(existing)
+      else {
+        const previousCohortId = cohortByRun.get(sourceId)
+        const previousCohort = previousCohortId ? cohorts.get(previousCohortId) : undefined
+        const cohortId = previousCohortId ?? `browser-cohort-${sourceId}`
+        if (previousCohort && previousCohort.latestRunId !== sourceId) {
+          await route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: '本群体已有新一轮，请打开最新记录' }) })
+          return
+        }
+        const report = command === 'advance_competition_round'
+          ? advanceCompetition(source.report, payload.input, { cohortId, round: (source.report.evolution?.round ?? 1) + 1, intervalDays: payload.intervalDays, config: previousCohort?.config ?? payload.config })
+          : summarizeCompetition(payload.input, structuredClone(source.report.opponents), { exact: source.report.exact, modelVersion: source.report.modelVersion })
+        if (command === 'compare_competition_run' && source.report.evolution) {
+          report.evolution = { ...structuredClone(source.report.evolution), operation: 'compare', userDelta: Number((report.userTotal - source.report.evolution.previousUserTotal).toFixed(3)), userRankDelta: source.report.evolution.previousUserRank - report.userRank }
+          for (const opponent of report.opponents) if (opponent.evolution) opponent.evolution.rankDelta = opponent.evolution.previousRank - opponent.rank
+        }
+        const run = { id: nextId++, createdAt: '2026-10-24T02:00:00.000Z', report }
+        runs.set(run.id, run)
+        receipts.set(payload.requestId, run.id)
+        if (command === 'advance_competition_round' || previousCohort) {
+          cohorts.set(cohortId, { cohortId, latestRunId: run.id, revision: (previousCohort?.revision ?? 1) + 1, round: report.evolution?.round ?? 1, config: normalizeEvolutionConfig(report.evolution?.config ?? payload.config) })
+          cohortByRun.set(sourceId, cohortId)
+          cohortByRun.set(run.id, cohortId)
+        }
         body = run
       }
     }
@@ -99,10 +140,10 @@ test('class competition generates profiles, compares fixed opponents and preserv
   const sectionRank = 1 + first.opponents.filter((opponent) => opponent.sectionScores[first.input.sections[1].id] > first.input.sections[1].score).length
   await expect(page.locator('.competition-user-row td').first()).toHaveText(String(sectionRank))
 
-  await page.getByRole('button', { name: '复用这份配置比较成绩', exact: true }).click()
-  await page.getByLabel('试卷或考试名称').fill('班级竞争提分')
-  await page.locator('.competition-section-editor').nth(1).getByLabel('我的得分', { exact: true }).fill('25')
-  await page.getByRole('button', { name: '生成排行榜并保存', exact: true }).click()
+  await page.getByRole('button', { name: '固定对手重新比较', exact: true }).click()
+  await page.getByLabel('本轮考试名称').fill('班级竞争提分')
+  await page.getByLabel('第二部分得分（满分 30）', { exact: true }).fill('25')
+  await page.getByRole('button', { name: '保存本轮成绩修正', exact: true }).click()
   await expect(page.getByRole('heading', { name: '班级竞争提分', exact: true })).toBeVisible()
   const improved = runs.get(2)!.report
   expect(improved.userTotal).toBe(77)
@@ -148,4 +189,72 @@ test('mobile total-only nationwide report clearly labels representative estimate
   await page.locator('.competition-history-open').click()
   await expect(page.getByRole('heading', { name: '全国总分模拟', exact: true })).toBeVisible()
   expect(runs.size).toBe(1)
+})
+
+test('continuous rounds preserve opponents, explain actual changes, compare without advancing and keep old reports', async ({ context, page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const runs = await mockCompetitionApp(context)
+  await openCompetition(page)
+  await page.getByLabel('试卷或考试名称').fill('连续竞争第一轮')
+  await page.getByRole('button', { name: '生成排行榜并保存', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '连续竞争第一轮', exact: true })).toBeVisible()
+  const baseline = structuredClone(runs.get(1)!.report)
+  await page.getByRole('button', { name: '录入下一轮成绩', exact: true }).click()
+  await page.getByLabel('本轮考试名称').fill('连续竞争第二轮')
+  await page.getByLabel('第二部分得分（满分 30）', { exact: true }).fill('22')
+  await page.getByText('配置这批对手的演化规则', { exact: true }).click()
+  await page.getByLabel('特殊事件概率（%）', { exact: true }).fill('100')
+  await page.getByLabel('最小分部影响（%）', { exact: true }).fill('10')
+  await page.getByLabel('最大分部影响（%）', { exact: true }).fill('10')
+  await page.getByLabel('普通发挥波动（%）', { exact: true }).fill('0')
+  await page.getByRole('button', { name: '生成下一轮并保存', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '第 2 轮变化反馈', exact: true })).toBeVisible()
+  const second = structuredClone(runs.get(2)!.report)
+  expect(second.evolution?.round).toBe(2)
+  expect(second.opponents.map((person) => person.id).sort()).toEqual(baseline.opponents.map((person) => person.id).sort())
+  expect(runs.get(1)!.report).toEqual(baseline)
+  const button = page.getByRole('button', { name: /查看.+的进退原因/ }).first()
+  await button.hover()
+  const details = page.locator('.competition-change-detail')
+  await expect(details).toContainText('本轮模拟影响因素')
+  await expect(details).toContainText('本轮实际')
+  await expect(details).toContainText('状态延续与恢复')
+  await button.focus()
+  await page.keyboard.press('Escape')
+  await expect(details).toHaveCount(0)
+  await button.click()
+  await expect(details).toBeVisible()
+  await page.getByRole('heading', { name: '连续竞争第二轮', exact: true }).click()
+  await expect(details).toHaveCount(0)
+  await page.getByRole('combobox', { name: '查看变化', exact: true }).selectOption('events')
+  expect(second.opponents.every((person) => person.evolution?.events.length === 1)).toBe(true)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.getByRole('radio', { name: '模拟历史', exact: true }).click()
+  await page.locator('.competition-history-open').filter({ hasText: '连续竞争第二轮' }).click()
+  await page.getByRole('button', { name: /查看.+的进退原因/ }).first().click()
+  await expect(details).toBeVisible()
+  const rect = await details.boundingBox()
+  expect(rect).not.toBeNull()
+  expect(rect!.x).toBeGreaterThanOrEqual(0)
+  expect(rect!.x + rect!.width).toBeLessThanOrEqual(391)
+  const contentSize = await details.locator('..').evaluate((element) => ({ width: element.clientWidth, scrollWidth: element.scrollWidth }))
+  expect(contentSize.scrollWidth).toBeLessThanOrEqual(contentSize.width + 1)
+  await details.screenshot({ path: testInfo.outputPath('competition-evolution-mobile.png') })
+  await page.getByRole('button', { name: '关闭变化详情', exact: true }).click()
+  await page.getByRole('button', { name: '固定对手重新比较', exact: true }).click()
+  await page.getByLabel('本轮考试名称').fill('连续竞争第二轮修正')
+  await page.getByLabel('第二部分得分（满分 30）', { exact: true }).fill('23')
+  await page.getByRole('button', { name: '保存本轮成绩修正', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '连续竞争第二轮修正', exact: true })).toBeVisible()
+  expect(runs.get(3)!.report.evolution?.round).toBe(2)
+  expect(performance(runs.get(3)!.report)).toEqual(performance(second))
+  expect(runs.get(2)!.report).toEqual(second)
+  await page.getByRole('radio', { name: '模拟历史', exact: true }).click()
+  await page.locator('.competition-history-open').filter({ hasText: '连续竞争第一轮' }).click()
+  await expect(page.getByRole('button', { name: '录入下一轮成绩', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '查看最新一轮', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '查看最新一轮', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '连续竞争第二轮修正', exact: true })).toBeVisible()
 })

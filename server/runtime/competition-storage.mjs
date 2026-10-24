@@ -1,0 +1,46 @@
+import { createHash } from 'node:crypto'
+import { COMPETITION_REPORT_MAX_BYTES, competitionRunFromRow } from './competition-backup.mjs'
+
+export const COMPETITION_RUN_COLUMNS = 'id, request_id, request_hash, report_json, created_at_ms, deleted_at_ms'
+export const competitionHash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+
+export function competitionRequestId(value) {
+  const requestId = `${value ?? ''}`.trim()
+  if (!/^[A-Za-z0-9._:-]{8,120}$/.test(requestId)) throw new Error('模拟请求编号格式不正确')
+  return requestId
+}
+
+export async function loadCompetitionRequest(conn, requestId, hash) {
+  const [rows] = await conn.execute(`SELECT ${COMPETITION_RUN_COLUMNS} FROM competition_runs WHERE request_id = ? LIMIT 1`, [requestId])
+  const row = rows[0]
+  if (!row) return null
+  if (row.request_hash !== hash) throw new Error('同一请求标识不能用于不同的模拟成绩或配置')
+  if (row.deleted_at_ms !== null) throw new Error('该模拟记录已删除，请使用新的请求标识')
+  return competitionRunFromRow(row)
+}
+
+export async function loadCompetitionSource(conn, rawId, lock = false) {
+  const id = Number(rawId)
+  if (!Number.isSafeInteger(id) || id < 1) throw new Error('模拟记录 ID 不正确')
+  const [rows] = await conn.execute(`SELECT ${COMPETITION_RUN_COLUMNS} FROM competition_runs WHERE id = ? LIMIT 1${lock ? ' FOR UPDATE' : ''}`, [id])
+  if (!rows[0]) throw new Error('模拟记录不存在或已删除')
+  return rows[0]
+}
+
+export function prepareCompetitionRun(report) {
+  const reportJson = JSON.stringify(report)
+  if (Buffer.byteLength(reportJson, 'utf8') > COMPETITION_REPORT_MAX_BYTES) throw new Error('模拟结果超过保存容量，请减少分部或个人资料配置')
+  return { reportJson, createdAtMs: Date.now() }
+}
+
+export async function insertCompetitionRun(conn, requestId, hash, report, prepared = prepareCompetitionRun(report)) {
+  const { reportJson, createdAtMs } = prepared
+  const [result] = await conn.execute(
+    `INSERT INTO competition_runs
+     (request_id, request_hash, title, population_size, user_total, max_total, user_rank,
+      is_exact, report_json, created_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [requestId, hash, report.input.title, report.populationSize, report.userTotal, report.maxTotal,
+      report.userRank, report.exact ? 1 : 0, reportJson, createdAtMs],
+  )
+  return competitionRunFromRow({ id: result.insertId, created_at_ms: createdAtMs, report_json: reportJson })
+}

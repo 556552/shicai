@@ -62,7 +62,7 @@ test('backup budget covers every source table read by backup collection', async 
   await assertBackupSourceBudget({ query: async (sql) => { budgetSql = sql; return [[{ estimated_bytes: 0 }]] } }, 'path')
   const loaders = ['backup-create-materials.mjs', 'backup-create-history.mjs', 'backup-create-learning-feedback.mjs',
     'backup-create-settings.mjs', 'backup-create-workflows.mjs', 'backup-timers.mjs', 'backup-action-counters.mjs', 'backup-local-automation.mjs',
-    'backup-user-config.mjs', 'material-relation-backup.mjs', 'competition-backup.mjs']
+    'backup-user-config.mjs', 'material-relation-backup.mjs', 'competition-backup.mjs', 'competition-cohort-backup.mjs']
   const tables = new Set(['app_settings', 'generation_presets', 'material_source_artifacts'])
   for (const loader of loaders) {
     const source = await readFile(new URL(loader, import.meta.url), 'utf8')

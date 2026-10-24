@@ -218,7 +218,15 @@ export function generateCompetition(raw) {
     names[offset] = name
     return createOpponent(input, index, name)
   })
+  return summarizeCompetition(input, opponents)
+}
+
+// 中文注释：排名与诊断复用同一份纯计算，连续轮次只替换成绩，不重新生成人物。
+export function summarizeCompetition(raw, candidates, { exact = raw.population.size <= COMPETITION_EXACT_LIMIT, modelVersion = COMPETITION_MODEL_VERSION } = {}) {
+  const input = normalizeCompetitionInput(raw)
+  const opponents = candidates.map((opponent) => ({ ...opponent, sectionScores: { ...opponent.sectionScores } }))
     .sort((left, right) => right.total - left.total || left.id.localeCompare(right.id, 'en'))
+  const sampleSize = opponents.length
   const userTotal = input.sections.reduce((sum, section) => sum + Math.round(section.score * SCORE_SCALE), 0) / SCORE_SCALE
   const maxTotal = input.sections.reduce((sum, section) => sum + Math.round(section.maxScore * SCORE_SCALE), 0) / SCORE_SCALE
   let tiedRank = 1
@@ -249,7 +257,7 @@ export function generateCompetition(raw) {
     }
   })
   return {
-    input, modelVersion: COMPETITION_MODEL_VERSION, exact, rankBasis: exact ? 'population' : 'sample',
+    input, modelVersion, exact, rankBasis: exact ? 'population' : 'sample',
     populationSize: input.population.size, sampleSize, userTotal, maxTotal, userRank: summary.rank,
     rankInterval: summary.interval, ties: summary.ties, percentile: summary.percentile,
     meanTotal: round(mean(totals)), medianTotal: round(median(totals)), opponents, sections,

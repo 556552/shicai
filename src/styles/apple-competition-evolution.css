@@ -1,0 +1,22 @@
+.competition-evolution-counts { display: flex; flex-wrap: wrap; gap: var(--apple-space-3); margin: var(--apple-space-3) 0; }
+.competition-evolution-counts > span { padding: var(--apple-space-2); background: var(--apple-surface-secondary); border-radius: var(--apple-radius-control); }
+.competition-round-actions, .competition-round-notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--apple-space-2); margin-bottom: var(--apple-space-3); }
+.competition-change-control { display: inline-flex; align-items: center; gap: var(--apple-space-1); }
+.competition-change-value { display: inline-block; font-size: var(--apple-type-caption); font-variant-numeric: tabular-nums; }
+.competition-cell-change { display: block; color: var(--apple-text-secondary); }
+.competition-change-value[data-direction="up"] { color: var(--apple-selected); }
+.competition-change-value[data-direction="down"] { color: var(--apple-danger); }
+.competition-change-value[data-direction="same"] { color: var(--apple-text-secondary); }
+.competition-change-button { color: var(--apple-text-secondary); }
+.competition-change-button[data-significant="true"] { color: var(--apple-selected); }
+.competition-change-popover > .native-popover { width: min(390px, calc(100vw - 24px)); padding: var(--apple-space-4); overflow: auto; white-space: normal; text-align: left; color: var(--apple-text); }
+.competition-change-detail > header { display: flex; align-items: flex-start; gap: var(--apple-space-2); }
+.competition-change-detail > header strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.competition-change-detail > header .native-button { flex-shrink: 0; }
+.competition-change-detail h3 { margin: var(--apple-space-3) 0 var(--apple-space-2); font-size: var(--apple-type-body); }
+.competition-change-detail p, .competition-change-detail li, .competition-change-detail small { line-height: var(--apple-leading-reading); }
+.competition-change-detail ul { padding-left: var(--apple-space-5); }
+.competition-change-detail dl > div { display: flex; justify-content: space-between; gap: var(--apple-space-2); }
+.competition-change-detail dd { margin: 0; font-variant-numeric: tabular-nums; }
+.competition-change-detail small { display: block; white-space: normal; overflow-wrap: anywhere; color: var(--apple-text-secondary); }
+.competition-round-form legend { margin-bottom: var(--apple-space-2); }

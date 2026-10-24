@@ -6,6 +6,7 @@ import { createLibraryFilesSchema } from './library-file-schema.mjs'
 import { createLibraryFileReadSessionsSchema } from './library-file-read-sessions.mjs'
 import { createClipboardSchema, createClipboardCollectorSchema } from './clipboard-schema.mjs'
 import { createCompetitionSchema } from './competition-schema.mjs'
+import { createCompetitionCohortSchema } from './competition-cohort-schema.mjs'
 
 export const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 
@@ -4229,6 +4230,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v79-20261024-r1',
     implementationHash: '5d878a82684eb09bb408c62469d3cd75fd8abf9415987f71938bbe6e33f2b445',
     up: createCompetitionSchema,
+  },
+  {
+    version: 80,
+    name: 'continuous_competition_cohorts',
+    fingerprint: 'schema-v80-20261024-r1',
+    implementationHash: '989a90d7b5aa1331029f566fc0ff12a7abecfe527f9e782dfe4f3858ef015d0e',
+    up: createCompetitionCohortSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

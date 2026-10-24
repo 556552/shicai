@@ -49,6 +49,12 @@
       "invalidationResponse": true
     },
     {
+      "name": "advance_competition_round",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
       "name": "advance_learning_session",
       "public": false,
       "retryable": false,
@@ -262,6 +268,12 @@
       "name": "commit_import_session",
       "public": false,
       "retryable": false,
+      "invalidationResponse": false
+    },
+    {
+      "name": "compare_competition_run",
+      "public": false,
+      "retryable": true,
       "invalidationResponse": false
     },
     {
@@ -734,6 +746,12 @@
     },
     {
       "name": "load_clipboard_state",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
+      "name": "load_competition_cohort",
       "public": false,
       "retryable": true,
       "invalidationResponse": false

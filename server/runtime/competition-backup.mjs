@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto'
 import { normalizeCompetitionInput } from '../../shared/competition.mjs'
+import { competitionReference, validateCompetitionEvolution } from './competition-evolution-backup.mjs'
 
 export const COMPETITION_REPORT_MAX_BYTES = 4 * 1024 * 1024
 // 中文注释：历史报告按生成时的模型边界校验，不能随当前引擎上限变化而拒绝旧备份。
 const COMPETITION_MODEL_LIMITS = new Map([
   ['competition-factor-v1', { exactLimit: 2000, sampleLimit: 4000 }],
   ['competition-factor-v2', { exactLimit: 5001, sampleLimit: 4000 }],
+  ['competition-evolution-v1', { exactLimit: 5001, sampleLimit: 4000, inherited: true }],
 ])
 
 export function competitionRunFromRow(row) {
@@ -54,7 +56,8 @@ function validateReport(report) {
   if (Math.abs(report.userTotal - total) > 0.000001 || Math.abs(report.maxTotal - maximum) > 0.000001
     || report.populationSize !== input.population.size || typeof report.exact !== 'boolean'
     || typeof report.modelVersion !== 'string' || !report.modelVersion || report.modelVersion.length > 80
-    || report.exact !== (input.population.size <= limits.exactLimit)
+    || (!limits.inherited && report.exact !== (input.population.size <= limits.exactLimit))
+    || (report.exact && input.population.size > limits.exactLimit)
     || report.rankBasis !== (report.exact ? 'population' : 'sample')
     || !Array.isArray(report.opponents) || report.opponents.length > maxStoredOpponents
     || report.sampleSize !== report.opponents.length || report.sampleSize < 1
@@ -89,7 +92,20 @@ function validateReport(report) {
     finiteNumber(opponent.total, 0, maximum, '对手总分')
     if (Math.abs(opponent.total - sum) > 0.000001) throw new Error('备份模拟对手总分不一致')
   }
+  if (limits.inherited) validateCompetitionEvolution(report, input)
+  else if (report.evolution !== undefined) throw new Error('备份模拟静态报告不能包含演化状态')
+  if (report.comparison !== undefined && (!report.comparison || !competitionReference(report.comparison.sourceRequestId))) throw new Error('备份模拟比较来源不正确')
   return input
+}
+
+function receiptHash(report, input) {
+  let receipt = input
+  if (report.comparison) receipt = { operation: 'compare', sourceRequestId: report.comparison.sourceRequestId, input }
+  else if (report.evolution) receipt = {
+    operation: 'advance', previousRequestId: report.evolution.previousRequestId, input,
+    intervalDays: report.evolution.intervalDays, config: report.evolution.config,
+  }
+  return createHash('sha256').update(JSON.stringify(receipt)).digest('hex')
 }
 
 export async function loadBackupCompetitionRuns(conn) {
@@ -112,7 +128,7 @@ export function prepareCompetitionRestore(backup) {
     const rawReportJson = JSON.stringify(source.report)
     if (!rawReportJson || Buffer.byteLength(rawReportJson, 'utf8') > COMPETITION_REPORT_MAX_BYTES) throw new Error('备份模拟快照超过容量限制')
     const input = validateReport(source.report)
-    const hash = createHash('sha256').update(JSON.stringify(input)).digest('hex')
+    const hash = receiptHash(source.report, input)
     if (hash !== source.requestHash) throw new Error('备份模拟输入校验失败')
     const createdAtMs = typeof source.createdAt === 'string' ? Date.parse(source.createdAt) : NaN
     if (!Number.isFinite(createdAtMs) || createdAtMs < 0) throw new Error('备份模拟创建时间不正确')
