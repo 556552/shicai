@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createHash } from 'node:crypto'
 import { DEFAULT_COMPETITION_INPUT, generateCompetition } from '../../shared/competition.mjs'
 import {
   advanceCompetition, describeEvolutionEvent, normalizeEvolutionConfig, normalizeRoundInput,
@@ -126,6 +127,32 @@ test('new evolution preserves 5000 unique identities within the existing snapsho
   assert.equal(new Set(next.opponents.map((opponent) => opponent.name)).size, 5000)
   assert.ok(Buffer.byteLength(JSON.stringify(next)) < 4 * 1024 * 1024)
   assert.equal(Object.values(next.evolution.summary).slice(0, 3).reduce((sum, value) => sum + value, 0), 5000)
+})
+
+test('a full round can use 5000 distinct reasons even when all events share one category', () => {
+  const previous = baseline({ population: { size: 5001 } })
+  const next = advance(previous, { eventProbability: 1, positiveRatio: 1, longTermRatio: 1 })
+  const events = next.opponents.flatMap((opponent) => opponent.evolution.events)
+  assert.equal(next.evolution.eventCatalogVersion, 2)
+  assert.equal(events.length, 5000)
+  assert.ok(events.every((event) => event.code === 'practice'))
+  assert.equal(new Set(events.map((event) => event.reasonId)).size, 5000)
+  assert.equal(new Set(events.map((event) => describeEvolutionEvent(event, 2).split('（')[0])).size, 5000)
+  assert.deepEqual(next, advance(previous, { eventProbability: 1, positiveRatio: 1, longTermRatio: 1 }))
+  assert.ok(Buffer.byteLength(JSON.stringify(next)) < 4 * 1024 * 1024)
+})
+
+test('expanded reasons preserve the existing event and score random sequences', () => {
+  const previous = baseline({ seed: 'reason-score-regression' })
+  const next = advance(previous, undefined, { cohortId: 'reason-regression' })
+  const scores = next.opponents.map((person) => [person.id, person.total, person.sectionScores,
+    person.evolution.state, person.evolution.components, person.evolution.events.map((event) => ({
+      code: event.code, sectionId: event.sectionId, term: event.term, impact: event.impact,
+    }))])
+  // 中文注释：词库扩充前记录的同种子结果，文案随机抽取不能改变事件概率或计分。
+  assert.equal(createHash('sha256').update(JSON.stringify(scores)).digest('hex'), '00013937590e6ed5b5e80886ac9e2e44f7e8d382e616425584f03578332e8767')
+  const legacy = { code: 'focused', sectionId: 'a', term: 'temporary', impact: 0 }
+  assert.equal(describeEvolutionEvent(legacy, 1), '本轮注意力状态较好（本轮临时影响，本轮实际0 分）')
 })
 
 test('incompatible input, invalid state, changed rules and out-of-order rounds are rejected', () => {

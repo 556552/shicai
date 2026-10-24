@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 import { generateCompetition, summarizeCompetition, type CompetitionInput, type CompetitionReport } from '../../shared/competition.mjs'
 
 import { advanceCompetition, normalizeEvolutionConfig, type EvolutionConfig } from '../../shared/competitionEvolution.mjs'
@@ -211,6 +212,14 @@ test('continuous rounds preserve opponents, explain actual changes, compare with
   await expect(page.getByRole('heading', { name: '第 2 轮变化反馈', exact: true })).toBeVisible()
   const second = structuredClone(runs.get(2)!.report)
   expect(second.evolution?.round).toBe(2)
+  const downloadPromise = page.waitForEvent('download')
+  await page.getByRole('button', { name: '原因词库（5,000 组）', exact: true }).click()
+  const download = await downloadPromise
+  expect(download.suggestedFilename()).toBe('模拟竞争原因词库-v2.csv')
+  const catalogCsv = readFileSync((await download.path())!, 'utf8')
+  expect(catalogCsv.split('\r\n')).toHaveLength(5001)
+  expect(catalogCsv).toContain('持续练习（正向持续）')
+  expect(catalogCsv).toContain('作答过程中的细节衔接')
   expect(second.opponents.map((person) => person.id).sort()).toEqual(baseline.opponents.map((person) => person.id).sort())
   expect(runs.get(1)!.report).toEqual(baseline)
   const button = page.getByRole('button', { name: /查看.+的进退原因/ }).first()

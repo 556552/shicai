@@ -2,6 +2,7 @@ import { useEffect, useId, type Dispatch, type SetStateAction } from 'react'
 import { CircleAlert, X } from 'lucide-react'
 import type { CompetitionOpponent, CompetitionReport } from '../../shared/competition.mjs'
 import { describeEvolutionEvent } from '../../shared/competitionEvolution.mjs'
+import { COMPETITION_REASON_CATALOG_VERSION, COMPETITION_REASON_COUNT } from '../../shared/competitionReasonCatalog.mjs'
 import { NativeButton } from '../ui/NativeButton'
 import { NativePopover } from '../ui/NativePopover'
 import '../styles/apple-competition-evolution.css'
@@ -19,6 +20,7 @@ export function CompetitionEvolutionSummary({ report }: { report: CompetitionRep
     <p>我的成绩：{format(evolution.previousUserTotal)} → {format(report.userTotal)}（{signed(evolution.userDelta)} 分）；{report.exact ? '名次变化' : '估算名次变化'}：{rankChange(evolution.userRankDelta)}。</p>
     <div className="competition-evolution-counts"><span>成绩提高 <strong>{format(evolution.summary.improved)}</strong></span><span>成绩下降 <strong>{format(evolution.summary.declined)}</strong></span><span>成绩持平 <strong>{format(evolution.summary.unchanged)}</strong></span><span>发生事件 <strong>{format(evolution.summary.events)}</strong></span><span>显著变化 <strong>{format(evolution.summary.significant)}</strong></span></div>
     <p className="competition-muted">{report.exact ? '' : '以上为固定代表样本的变化统计。'}分数变化和名次变化分别计算；对手的分数也可能因其他人变化而对应不同名次。感叹号提供实际参与计算的模拟因素。</p>
+    {evolution.eventCatalogVersion === COMPETITION_REASON_CATALOG_VERSION ? <p className="competition-muted">内置 {format(COMPETITION_REASON_COUNT)} 组原因情境，同一轮无放回抽取；原因按正负方向和持续时间匹配，概率沿用群体规则。</p> : null}
   </section>
 }
 
@@ -51,7 +53,7 @@ export function CompetitionEvolutionIndicator({ opponent, report, active, setAct
       <div className="competition-change-detail"><header><strong id={tooltipId}>{summary}</strong><NativeButton className="native-icon-button" aria-label="关闭变化详情" onClick={() => setActive(null)}><X size={16} /></NativeButton></header>
         <p>上轮 {format(evolution.previousTotal)} → 本轮 {format(opponent.total)} 分</p><p>{report.exact ? '总分名次' : '代表样本内总分名次'}：{format(evolution.previousRank)} → {format(opponent.rank)}（{rankChange(evolution.rankDelta)}）</p>
         <h3>本轮模拟影响因素</h3>
-        {evolution.events.length ? <ul>{evolution.events.map((event) => <li key={`${event.code}:${event.sectionId}`}>{report.input.sections.find((section) => section.id === event.sectionId)?.name}：{describeEvolutionEvent(event)}</li>)}</ul> : <p>没有特殊事件，本轮由状态延续、临时影响恢复及普通发挥共同决定。</p>}
+        {evolution.events.length ? <ul>{evolution.events.map((event) => <li key={`${event.code}:${event.sectionId}`}>{report.input.sections.find((section) => section.id === event.sectionId)?.name}：{describeEvolutionEvent(event, report.evolution?.eventCatalogVersion)}</li>)}</ul> : <p>没有特殊事件，本轮由状态延续、临时影响恢复及普通发挥共同决定。</p>}
         <dl><div><dt>状态延续与恢复</dt><dd>{signed(evolution.components.carry)} 分</dd></div><div><dt>本轮事件实际影响</dt><dd>{signed(evolution.components.event)} 分</dd></div><div><dt>普通发挥与计分调整</dt><dd>{signed(evolution.components.noise)} 分</dd></div></dl>
         <h3>各部分变化</h3><ul>{report.input.sections.map((section) => <li key={section.id}>{section.name}：{format(Number((opponent.sectionScores[section.id] - evolution.sectionDeltas[section.id]).toFixed(3)))} → {format(opponent.sectionScores[section.id])}（{signed(evolution.sectionDeltas[section.id])} 分）</li>)}</ul>
         <small>原因是模型中的模拟设定。各项实际影响已包含限幅与计分取整，其总和对应本轮分差；名次同时受其他人表现影响。</small>

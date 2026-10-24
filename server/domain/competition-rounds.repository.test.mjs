@@ -114,6 +114,13 @@ test('evolution snapshots and cohort pointers survive backup ID remapping and re
       (report) => { report.opponents[0].evolution.state.growth[0] += 1 },
       (report) => { report.evolution.summary.improved += 1 },
       (report) => { report.evolution.previousRequestId = 'different-parent-request' },
+      (report) => { report.evolution.eventCatalogVersion = 99 },
+      (report) => { delete report.opponents.find((person) => person.evolution.events.length).evolution.events[0].reasonId },
+      (report) => { report.opponents.find((person) => person.evolution.events.length).evolution.events[0].reasonId = 5000 },
+      (report) => {
+        const events = report.opponents.flatMap((person) => person.evolution.events)
+        events[1].reasonId = events[0].reasonId
+      },
       (report) => {
         const event = report.opponents.find((person) => person.evolution.events.some((item) => item.impact !== 0)).evolution.events[0]
         event.code = event.impact > 0 ? (event.term === 'long' ? 'review_gap' : 'distracted') : (event.term === 'long' ? 'practice' : 'focused')
@@ -123,6 +130,11 @@ test('evolution snapshots and cohort pointers survive backup ID remapping and re
       mutate(malformed.competitionRuns.find((run) => run.report.evolution).report)
       assert.throws(() => prepareCompetitionRestore(malformed), /备份模拟/)
     }
+    const legacy = structuredClone(backup)
+    const legacyReport = legacy.competitionRuns.find((run) => run.report.evolution).report
+    legacyReport.evolution.eventCatalogVersion = 1
+    for (const person of legacyReport.opponents) for (const event of person.evolution.events) delete event.reasonId
+    assert.doesNotThrow(() => prepareCompetitionRestore(legacy))
     await roundtrip(conn)
     const page = await commands.list_competition_runs()
     const restored = await commands.get_competition_run({ id: page.items[0].id })

@@ -1,8 +1,9 @@
 import { normalizeCompetitionInput, summarizeCompetition } from './competition.mjs'
 import { createSeededRandom } from './seededRandom.mjs'
+import { COMPETITION_REASON_CATALOG_VERSION, COMPETITION_REASON_COUNT, getCompetitionReason } from './competitionReasonCatalog.mjs'
 
 export const COMPETITION_EVOLUTION_VERSION = 'competition-evolution-v1'
-export const EVOLUTION_EVENT_CATALOG_VERSION = 1
+export const EVOLUTION_EVENT_CATALOG_VERSION = COMPETITION_REASON_CATALOG_VERSION
 export const EVOLUTION_EVENT_CATALOG = Object.freeze({
   practice: '持续专项练习，形成较稳定的正向影响',
   review_gap: '复习间隔较长，部分掌握有所回落',
@@ -41,8 +42,9 @@ export function normalizeEvolutionConfig(raw = {}) {
   return result
 }
 
-export function describeEvolutionEvent(event) {
-  const label = EVOLUTION_EVENT_CATALOG[event.code] ?? '未识别的模拟事件'
+export function describeEvolutionEvent(event, catalogVersion = event.reasonId === undefined ? 1 : EVOLUTION_EVENT_CATALOG_VERSION) {
+  const label = (catalogVersion === 1 ? EVOLUTION_EVENT_CATALOG[event.code]
+    : catalogVersion === COMPETITION_REASON_CATALOG_VERSION ? getCompetitionReason(event.code, event.reasonId) : null) ?? '未识别的模拟事件'
   return `${label}（${event.term === 'long' ? '持续影响' : '本轮临时影响'}，本轮实际${event.impact > 0 ? '+' : ''}${event.impact} 分）`
 }
 
@@ -90,6 +92,9 @@ export function advanceCompetition(previousReport, raw, options) {
   if (previousEvolution && JSON.stringify(config) !== JSON.stringify(normalizeEvolutionConfig(previousEvolution.config))) throw new Error('连续群体的演化规则已固定，请新建群体后修改规则')
   const time = Math.min(4, intervalDays / 7)
   const noiseTime = Math.min(2, Math.sqrt(intervalDays / 7))
+  // 中文注释：原因文案独立抽签，不占用计分随机流；同轮最多 5,000 名对手无放回使用情境。
+  const reasonIds = Array.from({ length: COMPETITION_REASON_COUNT }, (_, index) => index)
+  const reasonRandom = createSeededRandom(`${input.seed}:cohort:${cohortId}:round:${round}:reasons:v${EVOLUTION_EVENT_CATALOG_VERSION}`)
   const opponents = previousReport.opponents.map((previous) => {
     const seed = `${input.seed}:cohort:${cohortId}:person:${previous.id}:round:${round}`
     const eventRandom = createSeededRandom(`${seed}:event`)
@@ -99,6 +104,14 @@ export function advanceCompetition(previousReport, raw, options) {
       sectionIndex: Math.floor(eventRandom() * input.sections.length),
       rate: config.minImpactRate + eventRandom() * (config.maxImpactRate - config.minImpactRate),
     } : null
+    let reasonId
+    if (event) {
+      if (!reasonIds.length) throw new Error('本轮模拟事件超过原因词库容量')
+      const index = Math.floor(reasonRandom() * reasonIds.length)
+      reasonId = reasonIds[index]
+      reasonIds[index] = reasonIds[reasonIds.length - 1]
+      reasonIds.pop()
+    }
     const previousState = previous.evolution?.state
     if (previous.evolution && !validState(previousState, input.sections)) throw new Error('上一轮人物演化状态不正确')
     const state = { baseline: [], growth: [], temporary: [] }
@@ -136,7 +149,7 @@ export function advanceCompetition(previousReport, raw, options) {
       componentsUnits.noise += final - afterEvent
       if (event?.sectionIndex === index) events.push({
         code: event.long ? event.positive ? 'practice' : 'review_gap' : event.positive ? 'focused' : 'distracted',
-        sectionId: section.id, term: event.long ? 'long' : 'temporary', impact: (afterEvent - afterCarry) / SCALE,
+        sectionId: section.id, term: event.long ? 'long' : 'temporary', impact: (afterEvent - afterCarry) / SCALE, reasonId,
       })
     }
     const total = sum(Object.values(sectionScores).map((score) => Math.round(score * SCALE))) / SCALE

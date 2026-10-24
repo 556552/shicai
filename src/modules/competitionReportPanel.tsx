@@ -8,6 +8,7 @@ import { CompetitionNumberField } from './competitionInputPanel'
 import type { CompetitionRun } from './competitionBackend'
 import { CompetitionEvolutionIndicator, CompetitionEvolutionSummary, type CompetitionActiveReason } from './competitionEvolutionPanel'
 import { describeEvolutionEvent } from '../../shared/competitionEvolution.mjs'
+import { COMPETITION_REASON_CATALOG_VERSION, COMPETITION_REASON_COUNT, getCompetitionReason } from '../../shared/competitionReasonCatalog.mjs'
 
 const PAGE_SIZE = 30
 const format = (value: number) => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 3 }).format(value)
@@ -30,8 +31,14 @@ function exportCsv(run: CompetitionRun) {
   const headers = ['类型', report.exact ? '名次' : '代表样本内名次', '姓名', '性别', '年龄', '职业', '总分', ...report.input.sections.map((section) => section.name), ...(report.evolution ? ['较上轮分差', '较上轮名次变化', '本轮模拟事件'] : [])]
   const userRank = 1 + report.opponents.filter((opponent) => opponent.total > report.userTotal).length
   const rows = [headers, ['用户输入', userRank, '我', '', '', '', report.userTotal, ...report.input.sections.map((section) => section.score), ...(report.evolution ? [report.evolution.userDelta, report.evolution.userRankDelta, '用户录入成绩'] : [])],
-    ...report.opponents.map((opponent) => ['虚拟对手', opponent.rank, opponent.name, opponent.gender, opponent.age, opponent.occupation, opponent.total, ...report.input.sections.map((section) => opponent.sectionScores[section.id]), ...(report.evolution ? [opponent.evolution?.delta ?? '', opponent.evolution?.rankDelta ?? '', opponent.evolution?.events.map(describeEvolutionEvent).join('；') ?? ''] : [])])]
+    ...report.opponents.map((opponent) => ['虚拟对手', opponent.rank, opponent.name, opponent.gender, opponent.age, opponent.occupation, opponent.total, ...report.input.sections.map((section) => opponent.sectionScores[section.id]), ...(report.evolution ? [opponent.evolution?.delta ?? '', opponent.evolution?.rankDelta ?? '', opponent.evolution?.events.map((event) => describeEvolutionEvent(event, report.evolution?.eventCatalogVersion)).join('；') ?? ''] : [])])]
   downloadTextFileFromBrowser(`模拟竞争-${run.id}.csv`, `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`, 'text/csv;charset=utf-8')
+}
+
+function exportReasonCatalog() {
+  const rows = [['情境编号', '持续练习（正向持续）', '复习间隔（负向持续）', '本轮专注（正向临时）', '本轮分心（负向临时）']]
+  for (let id = 0; id < COMPETITION_REASON_COUNT; id += 1) rows.push([String(id + 1), ...['practice', 'review_gap', 'focused', 'distracted'].map((code) => getCompetitionReason(code, id) ?? '')])
+  downloadTextFileFromBrowser(`模拟竞争原因词库-v${COMPETITION_REASON_CATALOG_VERSION}.csv`, `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`, 'text/csv;charset=utf-8')
 }
 
 function WhatIfPanel({ report }: { report: CompetitionReport }) {
@@ -81,6 +88,7 @@ export function CompetitionReportPanel({ run }: { run: CompetitionRun }) {
       <header><div><h2>{report.input.title}</h2><p>{report.exact ? '完整模拟' : '估算排名'} · {format(report.populationSize)} 人 · {run.createdAt} · 已保存</p></div><div className="competition-actions">
         <NativeButton leadingIcon={<Download size={15} />} onClick={() => exportCsv(run)}>CSV</NativeButton>
         <NativeButton onClick={() => downloadTextFileFromBrowser(`模拟竞争-${run.id}.json`, JSON.stringify(run, null, 2), 'application/json;charset=utf-8')}>完整报告 JSON</NativeButton>
+        {report.evolution?.eventCatalogVersion === COMPETITION_REASON_CATALOG_VERSION ? <NativeButton onClick={exportReasonCatalog}>原因词库（{format(COMPETITION_REASON_COUNT)} 组）</NativeButton> : null}
       </div></header>
       <div className="competition-metrics">
         <div><small>我的总分</small><strong>{format(report.userTotal)} <span>/ {format(report.maxTotal)}</span></strong></div>

@@ -1,4 +1,5 @@
 import { EVOLUTION_EVENT_CATALOG, EVOLUTION_EVENT_CATALOG_VERSION, normalizeEvolutionConfig } from '../../shared/competitionEvolution.mjs'
+import { isCompetitionReason } from '../../shared/competitionReasonCatalog.mjs'
 
 function invalid(label) { throw new Error(`备份模拟演化${label}不正确`) }
 function finite(value, min, max) { return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max }
@@ -11,7 +12,7 @@ export function validateCompetitionEvolution(report, input) {
   const rankLimit = report.exact ? report.populationSize : report.sampleSize + 1
   if (!evolution || typeof evolution !== 'object' || Array.isArray(evolution)
     || !competitionReference(evolution.cohortId) || !integer(evolution.round, 2, Number.MAX_SAFE_INTEGER)
-    || !integer(evolution.intervalDays, 1, 365) || evolution.eventCatalogVersion !== EVOLUTION_EVENT_CATALOG_VERSION
+    || !integer(evolution.intervalDays, 1, 365) || ![1, EVOLUTION_EVENT_CATALOG_VERSION].includes(evolution.eventCatalogVersion)
     || !competitionReference(evolution.previousRequestId) || !['advance', 'compare'].includes(evolution.operation)
     || !finite(evolution.previousUserTotal, 0, report.maxTotal)
     || !integer(evolution.previousUserRank, 1, report.populationSize)
@@ -20,6 +21,7 @@ export function validateCompetitionEvolution(report, input) {
   const config = normalizeEvolutionConfig(evolution.config)
   if (JSON.stringify(config) !== JSON.stringify(evolution.config)) invalid('配置')
   const summary = { improved: 0, declined: 0, unchanged: 0, events: 0, significant: 0 }
+  const reasonIds = new Set()
   for (const opponent of report.opponents) {
     const state = opponent.evolution
     if (!state || typeof state !== 'object' || Array.isArray(state)
@@ -57,6 +59,12 @@ export function validateCompetitionEvolution(report, input) {
       if (!event || !Object.hasOwn(EVOLUTION_EVENT_CATALOG, event.code) || !section || event.term !== term
         || !finite(event.impact, -section.maxScore, section.maxScore) || !close(event.impact, state.components.event)
         || (['practice', 'focused'].includes(event.code) ? event.impact < 0 : event.impact > 0)) invalid('事件')
+      if (evolution.eventCatalogVersion === 1) {
+        if (event.reasonId !== undefined) invalid('历史原因版本')
+      } else {
+        if (!isCompetitionReason(event.code, event.reasonId) || reasonIds.has(event.reasonId)) invalid('原因词库编号')
+        reasonIds.add(event.reasonId)
+      }
     }
     if (!state.events.length && state.components.event !== 0) invalid('无事件影响')
     if (state.significant !== (Math.abs(state.delta) >= report.maxTotal * config.significantRate && state.delta !== 0)) invalid('显著变化')

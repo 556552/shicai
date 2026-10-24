@@ -16,6 +16,8 @@ export type EvolutionEvent = {
   sectionId: string
   term: 'long' | 'temporary'
   impact: number
+  /** v2 原因情境编号，v1 历史事件不包含此字段。 */
+  reasonId?: number
 }
 export type CompetitionOpponentEvolution = {
   previousTotal: number
@@ -47,7 +49,7 @@ export const EVOLUTION_EVENT_CATALOG_VERSION: number
 export const EVOLUTION_EVENT_CATALOG: Readonly<Record<EvolutionEvent['code'], string>>
 export const DEFAULT_EVOLUTION_CONFIG: Readonly<EvolutionConfig>
 export function normalizeEvolutionConfig(raw?: unknown): EvolutionConfig
-export function describeEvolutionEvent(event: EvolutionEvent): string
+export function describeEvolutionEvent(event: EvolutionEvent, catalogVersion?: number): string
 export function normalizeRoundInput(previousReport: CompetitionReport, input: CompetitionInput): CompetitionInput
 export function advanceCompetition(previousReport: CompetitionReport, input: CompetitionInput, options: {
   cohortId: string; round: number; intervalDays?: number; config?: Partial<EvolutionConfig>
