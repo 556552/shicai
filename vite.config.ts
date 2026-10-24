@@ -157,8 +157,8 @@ export default defineConfig({
             // 大型功能模块仍保持独立懒加载，不把 PDF、Markdown、设置中心等代码带回首屏。
             {
               name: 'app-shared',
-              // 中文注释：首屏加载器与离线队列也复用 app-shared；实际写入、序列组件和背景引擎仍按需加载。
-              test: /src\/(?:ui\/DeferredComponent|modules\/(?:a11yStatus|appRuntimeConstants|appearanceRuntime|clipboardReadRequest|backgroundColorPipeline|backgrounds|codeBlockUtils|customFieldImport|desktopNotifications|feedbackSystem|feedbackTraining|generationSource|iconPreferences|materialSaveResult|materialSectionRandomPreferences|materialTextWriterLoader|moduleInspectors|offlineEditQueue|quoteSpotlightPreferences|sensoryFeedback|siteCompliance|userExperience|VirtualFixedList|workspaceIdentity|workspaceRegistry)|(?:VirtualFixedList|colorScheme|clipboardMarkdownImages|clipboardTextNormalize|customFieldImport|customFields|documentImportPresets|imageViewerNavigation|resultTypes|serverEvents|sourceArtifact|userExperience))\.(?:ts|tsx)$/,
+              // 中文注释：首屏刷新钩子、加载器与离线队列复用 app-shared；实际写入、序列组件和背景引擎仍按需加载。
+              test: /src\/(?:ui\/DeferredComponent|modules\/(?:a11yStatus|appRuntimeConstants|appearanceRuntime|clipboardReadRequest|backgroundColorPipeline|backgrounds|codeBlockUtils|customFieldImport|desktopNotifications|feedbackSystem|feedbackTraining|generationSource|iconPreferences|materialSaveResult|materialSectionRandomPreferences|materialTextWriterLoader|moduleInspectors|offlineEditQueue|quoteSpotlightPreferences|sensoryFeedback|siteCompliance|userExperience|useServerChangeRefresh|VirtualFixedList|workspaceIdentity|workspaceRegistry)|(?:VirtualFixedList|colorScheme|clipboardMarkdownImages|clipboardTextNormalize|customFieldImport|customFields|documentImportPresets|imageViewerNavigation|resultTypes|serverEvents|sourceArtifact|userExperience))\.(?:ts|tsx)$/,
             },
             { name: 'schemas', test: /shared\/commandSchemas/, tags: ['$initial'] },
             { name: 'initial-deps', tags: ['$initial'] },
