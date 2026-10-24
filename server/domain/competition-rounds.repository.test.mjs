@@ -6,6 +6,7 @@ import { DEFAULT_EVOLUTION_CONFIG } from '../../shared/competitionEvolution.mjs'
 import { SqliteConnection } from '../db/sqlite.mjs'
 import { createCompetitionSchema } from '../runtime/competition-schema.mjs'
 import { createCompetitionCohortSchema } from '../runtime/competition-cohort-schema.mjs'
+import { createCompetitionTrendSchema } from '../runtime/competition-trend-schema.mjs'
 import { loadBackupCompetitionData, prepareCompetitionCohorts, restoreBackupCompetitionCohorts } from '../runtime/competition-cohort-backup.mjs'
 import { COMPETITION_REPORT_MAX_BYTES, prepareCompetitionRestore, restoreBackupCompetitionRuns } from '../runtime/competition-backup.mjs'
 import { createCompetitionRepository } from './competition.repository.mjs'
@@ -14,6 +15,7 @@ async function fixture(size = 60) {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   await createCompetitionSchema(conn)
   await createCompetitionCohortSchema(conn)
+  await createCompetitionTrendSchema(conn)
   let queue = Promise.resolve()
   const lease = (handler) => {
     const result = queue.then(() => handler(conn))

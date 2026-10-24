@@ -7,6 +7,8 @@ import { createLibraryFileReadSessionsSchema } from './library-file-read-session
 import { createClipboardSchema, createClipboardCollectorSchema } from './clipboard-schema.mjs'
 import { createCompetitionSchema } from './competition-schema.mjs'
 import { createCompetitionCohortSchema } from './competition-cohort-schema.mjs'
+import { createCompetitionTrendSchema } from './competition-trend-schema.mjs'
+import { prepareCompetitionTrend, rebuildCompetitionTrends } from './competition-trend-storage.mjs'
 
 export const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 
@@ -2041,6 +2043,7 @@ const SCHEMA_MIGRATION_IMPLEMENTATION_DEPENDENCIES = Object.freeze({
   22: Object.freeze([createConfigTemplateSchema]),
   29: Object.freeze([REPAIR_DUPLICATE_MEMORY_REVIEWS_SQL]),
   59: Object.freeze([insertMaterialSourceArtifact]),
+  81: Object.freeze([prepareCompetitionTrend, rebuildCompetitionTrends]),
 })
 
 // 中文注释：SQLite 方言翻译此前把建表内联 KEY 全部剥除，桌面默认形态长期缺失这批索引
@@ -4237,6 +4240,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v80-20261024-r1',
     implementationHash: '989a90d7b5aa1331029f566fc0ff12a7abecfe527f9e782dfe4f3858ef015d0e',
     up: createCompetitionCohortSchema,
+  },
+  {
+    version: 81,
+    name: 'indexed_competition_trend_projections',
+    fingerprint: 'schema-v81-20261024-r1',
+    implementationHash: 'e10f68a3855e25f4ef645880504f895dd096a3a8ace4cf6a6f15a0248bec60d7',
+    up: createCompetitionTrendSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

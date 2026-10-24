@@ -47,6 +47,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/baziWorkspace.tsx', new Set(["../styles/apple-bazi.css"])],
   ['src/modules/competitionWorkspace.tsx', new Set(["../styles/apple-competition.css"])],
   ['src/modules/competitionEvolutionPanel.tsx', new Set(["../styles/apple-competition-evolution.css"])],
+  ['src/modules/competitionTrendPanel.tsx', new Set(["../styles/apple-competition-trend.css"])],
   ['src/modules/examWorkspace.tsx', new Set(["../styles/apple-exam.css"])],
   ['src/modules/feedbackCenter.tsx', new Set(["../styles/apple-feedback.css"])],
   ['src/modules/actionCounterStyleLoader.ts', new Set(["../styles/apple-action-counter.css"])],
@@ -208,6 +209,7 @@ const LAZY_DOMAIN_DECLARATION_BUDGETS = new Map([
   // 模拟竞争仅随工作区加载，实测210条声明；独立锁定新域，旧界面预算不变，见 docs/competition.md。
   ['src/styles/apple-competition.css', 210],
   ['src/styles/apple-competition-evolution.css', 52],
+  ['src/styles/apple-competition-trend.css', 50],
   ['src/styles/apple-library-files.css', 331],
   ['src/styles/apple-clipboard-save.css', 303],
   ['src/styles/apple-clipboard-helper.css', 60],
@@ -216,6 +218,7 @@ const LAZY_DOMAIN_DECLARATION_BUDGETS = new Map([
 const LAZY_DOMAIN_GZIP_BUDGETS = new Map([
   ['src/styles/apple-competition.css', 1800],
   ['src/styles/apple-competition-evolution.css', 650],
+  ['src/styles/apple-competition-trend.css', 700],
   ['src/styles/apple-clipboard-save.css', 2000],
   // 可选设备管理与原文下载共用独立懒加载域，当前压缩约 0.5 KiB，详见助手文档。
   ['src/styles/apple-clipboard-helper.css', 800],

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { generateCompetition, summarizeCompetition, type CompetitionInput, type CompetitionReport } from '../../shared/competition.mjs'
 
 import { advanceCompetition, normalizeEvolutionConfig, type EvolutionConfig } from '../../shared/competitionEvolution.mjs'
+import type { TrendRound } from '../../shared/competitionTrend.mjs'
 
 const FIXTURE_DATE = '2026-10-24 10:00:00'
 type Run = { id: number; createdAt: string; report: CompetitionReport }
@@ -23,7 +24,7 @@ function appData() {
   }
 }
 
-async function mockCompetitionApp(context: BrowserContext) {
+async function mockCompetitionApp(context: BrowserContext, trendPageSize = 30) {
   const data = appData()
   const runs = new Map<number, Run>()
   const receipts = new Map<string, number>()
@@ -65,6 +66,26 @@ async function mockCompetitionApp(context: BrowserContext) {
       const { runId } = route.request().postDataJSON() as { runId: number }
       const cohortId = cohortByRun.get(runId)
       body = cohortId ? cohorts.get(cohortId) : { cohortId: null, latestRunId: runId, revision: 1, round: 1, config: null }
+    }
+    if (command === 'load_competition_trend') {
+      const payload = route.request().postDataJSON() as { runId: number; opponentId?: string; beforeRound?: number; limit?: number }
+      const anchor = runs.get(payload.runId)!
+      const cohortId = cohortByRun.get(anchor.id)
+      const canonical = new Map<number, Run>()
+      for (const run of runs.values()) if (run.id <= anchor.id && (cohortId ? cohortByRun.get(run.id) === cohortId : run.id === anchor.id)) canonical.set(run.report.evolution?.round ?? 1, run)
+      const sorted = [...canonical.values()].sort((left, right) => (left.report.evolution?.round ?? 1) - (right.report.evolution?.round ?? 1))
+      const project = ({ id, createdAt, report }: Run): TrendRound => ({
+        runId: id, round: report.evolution?.round ?? 1, title: report.input.title, createdAt,
+        userTotal: report.userTotal, userRank: report.userRank, rankInterval: report.rankInterval,
+        maxTotal: report.maxTotal, exact: report.exact, populationSize: report.populationSize, sampleSize: report.sampleSize,
+        sections: report.input.sections.map(({ id, name, maxScore, score }) => ({ id, name, maxScore, score })),
+        ...(payload.opponentId ? { opponent: report.opponents.find((person) => person.id === payload.opponentId) } : {}),
+      })
+      const eligible = sorted.filter((run) => !payload.beforeRound || (run.report.evolution?.round ?? 1) < payload.beforeRound)
+      const chosen = eligible.slice(-Math.min(payload.limit ?? 30, trendPageSize))
+      body = { cohortId: cohortId ?? null, anchorRunId: anchor.id, latestRunId: cohortId ? cohorts.get(cohortId)?.latestRunId ?? null : anchor.id,
+        rounds: chosen.map(project), hasMore: eligible.length > chosen.length, nextBeforeRound: chosen[0]?.report.evolution?.round ?? 1,
+        totalRounds: sorted.length, baselineAvailable: !sorted[0]?.report.evolution, baseline: sorted[0] ? project(sorted[0]) : null }
     }
     if (command === 'advance_competition_round' || command === 'compare_competition_run') {
       const payload = route.request().postDataJSON() as { previousRunId?: number; sourceRunId?: number; requestId: string; input: CompetitionInput; intervalDays: number; config: EvolutionConfig }
@@ -190,6 +211,11 @@ test('mobile total-only nationwide report clearly labels representative estimate
   await page.locator('.competition-history-open').click()
   await expect(page.getByRole('heading', { name: '全国总分模拟', exact: true })).toBeVisible()
   expect(runs.size).toBe(1)
+  await page.getByRole('button', { name: '查看多轮趋势', exact: true }).click()
+  await page.getByRole('combobox', { name: '追踪固定对手', exact: true }).selectOption(runs.get(1)!.report.opponents[0].id)
+  await expect(page.getByRole('img', { name: '我的总分估算排名曲线', exact: true })).toBeVisible()
+  await expect(page.getByRole('img', { name: '固定对手样本内排名曲线', exact: true })).toBeVisible()
+  await expect(page.locator('.competition-trend')).toContainText('至少需要两轮')
 })
 
 test('continuous rounds preserve opponents, explain actual changes, compare without advancing and keep old reports', async ({ context, page }, testInfo) => {
@@ -266,4 +292,59 @@ test('continuous rounds preserve opponents, explain actual changes, compare with
   await expect(page.getByRole('button', { name: '查看最新一轮', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '查看最新一轮', exact: true }).click()
   await expect(page.getByRole('heading', { name: '连续竞争第二轮修正', exact: true })).toBeVisible()
+})
+
+test('multi-round trends deduplicate corrections and track the same opponent on desktop and mobile', async ({ context, page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const runs = await mockCompetitionApp(context, 2)
+  await openCompetition(page)
+  await page.getByLabel('试卷或考试名称').fill('趋势第一轮')
+  await page.getByRole('button', { name: '生成排行榜并保存', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '趋势第一轮', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '录入下一轮成绩', exact: true }).click()
+  await page.getByLabel('本轮考试名称').fill('趋势第二轮原始')
+  await page.getByLabel('第二部分得分（满分 30）', { exact: true }).fill('22')
+  await page.getByRole('button', { name: '生成下一轮并保存', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '趋势第二轮原始', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '固定对手重新比较', exact: true }).click()
+  await page.getByLabel('本轮考试名称').fill('趋势第二轮修正')
+  await page.getByLabel('第二部分得分（满分 30）', { exact: true }).fill('23')
+  await page.getByRole('button', { name: '保存本轮成绩修正', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '趋势第二轮修正', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '录入下一轮成绩', exact: true }).click()
+  await page.getByLabel('本轮考试名称').fill('趋势第三轮')
+  await page.getByLabel('第二部分得分（满分 30）', { exact: true }).fill('25')
+  await page.getByRole('button', { name: '生成下一轮并保存', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '趋势第三轮', exact: true })).toBeVisible()
+  const person = runs.get(4)!.report.opponents[0]
+  await page.locator('.competition-person summary').first().click()
+  await page.getByRole('button', { name: '追踪这位对手', exact: true }).first().click()
+  await expect(page.getByRole('heading', { name: '多轮趋势分析', exact: true })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: '追踪固定对手', exact: true })).toHaveValue(person.id)
+  await expect(page.getByRole('img', { name: '总分成绩曲线', exact: true })).toBeVisible()
+  await expect(page.getByRole('img', { name: '总分排名曲线', exact: true })).toBeVisible()
+  await expect(page.locator('.competition-trend-records tbody tr')).toHaveCount(2)
+  await expect(page.locator('.competition-trend-records')).toContainText('趋势第二轮修正')
+  await expect(page.locator('.competition-trend-records')).not.toContainText('趋势第二轮原始')
+  const mine = page.locator('.competition-trend-statistics').filter({ has: page.getByRole('heading', { name: '我的累计进步与稳定性', exact: true }) })
+  await expect(mine).toContainText('+7 分')
+  await page.getByRole('button', { name: '加载更早轮次', exact: true }).click()
+  await expect(page.locator('.competition-trend-records tbody tr')).toHaveCount(3)
+  await page.getByRole('combobox', { name: '趋势成绩部分', exact: true }).selectOption('section-2')
+  await expect(page.getByRole('img', { name: '第二部分成绩曲线', exact: true })).toBeVisible()
+  await expect(mine).toContainText('2.944 分')
+  await expect(page.getByRole('heading', { name: `${person.name}的累计进步与稳定性`, exact: true })).toBeVisible()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.getByRole('radio', { name: '模拟历史', exact: true }).click()
+  await page.locator('.competition-history-open').filter({ hasText: '趋势第三轮' }).click()
+  await page.getByRole('button', { name: '查看多轮趋势', exact: true }).click()
+  await expect(page.getByRole('img', { name: '总分成绩曲线', exact: true })).toBeVisible()
+  await page.getByRole('combobox', { name: '追踪固定对手', exact: true }).selectOption(person.id)
+  await expect(page.getByRole('heading', { name: `${person.name}的累计进步与稳定性`, exact: true })).toBeVisible()
+  const geometry = await page.evaluate(() => ({ width: window.innerWidth, scroll: document.documentElement.scrollWidth }))
+  expect(geometry.scroll).toBeLessThanOrEqual(geometry.width + 1)
+  await page.getByRole('img', { name: '总分排名曲线', exact: true }).scrollIntoViewIfNeeded()
+  await page.screenshot({ path: testInfo.outputPath('competition-trend-mobile.png') })
 })

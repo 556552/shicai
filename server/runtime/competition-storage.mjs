@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { COMPETITION_REPORT_MAX_BYTES, competitionRunFromRow } from './competition-backup.mjs'
+import { insertCompetitionTrend, prepareCompetitionTrend } from './competition-trend-storage.mjs'
 
 export const COMPETITION_RUN_COLUMNS = 'id, request_id, request_hash, report_json, created_at_ms, deleted_at_ms'
 export const competitionHash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex')
@@ -30,7 +31,7 @@ export async function loadCompetitionSource(conn, rawId, lock = false) {
 export function prepareCompetitionRun(report) {
   const reportJson = JSON.stringify(report)
   if (Buffer.byteLength(reportJson, 'utf8') > COMPETITION_REPORT_MAX_BYTES) throw new Error('模拟结果超过保存容量，请减少分部或个人资料配置')
-  return { reportJson, createdAtMs: Date.now() }
+  return { reportJson, createdAtMs: Date.now(), trend: prepareCompetitionTrend(report) }
 }
 
 export async function insertCompetitionRun(conn, requestId, hash, report, prepared = prepareCompetitionRun(report)) {
@@ -42,5 +43,6 @@ export async function insertCompetitionRun(conn, requestId, hash, report, prepar
     [requestId, hash, report.input.title, report.populationSize, report.userTotal, report.maxTotal,
       report.userRank, report.exact ? 1 : 0, reportJson, createdAtMs],
   )
+  await insertCompetitionTrend(conn, result.insertId, prepared.trend)
   return competitionRunFromRow({ id: result.insertId, created_at_ms: createdAtMs, report_json: reportJson })
 }

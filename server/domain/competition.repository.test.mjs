@@ -7,6 +7,7 @@ import { READ_COMMAND_NAMES, RETRYABLE_COMMAND_NAMES } from '../../shared/comman
 import { SqliteConnection } from '../db/sqlite.mjs'
 import { createCompetitionSchema } from '../runtime/competition-schema.mjs'
 import { createCompetitionCohortSchema } from '../runtime/competition-cohort-schema.mjs'
+import { createCompetitionTrendSchema } from '../runtime/competition-trend-schema.mjs'
 import { COMPETITION_REPORT_MAX_BYTES, loadBackupCompetitionRuns, prepareCompetitionRestore, restoreBackupCompetitionRuns } from '../runtime/competition-backup.mjs'
 import { changeResourcesForCommand } from '../runtime/change-events.mjs'
 import { createCompetitionRepository } from './competition.repository.mjs'
@@ -15,7 +16,10 @@ async function fixture() {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   await createCompetitionSchema(conn)
   await createCompetitionCohortSchema(conn)
-  const commands = createCompetitionRepository({ withConfiguredConn: (handler) => handler(conn) })
+  await createCompetitionTrendSchema(conn)
+  let queue = Promise.resolve()
+  const lease = (handler) => { const result = queue.then(() => handler(conn)); queue = result.catch(() => undefined); return result }
+  const commands = createCompetitionRepository({ withConfiguredConn: lease })
   return { conn, commands }
 }
 

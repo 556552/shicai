@@ -65,7 +65,8 @@ test('backup budget covers every source table read by backup collection', async 
     'backup-user-config.mjs', 'material-relation-backup.mjs', 'competition-backup.mjs', 'competition-cohort-backup.mjs']
   const tables = new Set(['app_settings', 'generation_presets', 'material_source_artifacts'])
   for (const loader of loaders) {
-    const source = await readFile(new URL(loader, import.meta.url), 'utf8')
+    // 导出与恢复共用文件时，DELETE 的目标不是备份装配读取源；保留其子查询中的实际读取。
+    const source = (await readFile(new URL(loader, import.meta.url), 'utf8')).replace(/\bDELETE\s+FROM\s+[a-z_]+/g, '')
     for (const match of source.matchAll(/(?:FROM|JOIN)\s+([a-z_]+)/g)) {
       if (!match[1].startsWith('graph_projection_')) tables.add(match[1])
     }

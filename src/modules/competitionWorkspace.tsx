@@ -9,13 +9,14 @@ import { advanceCompetitionRound, compareCompetitionRun, createCompetitionRun, d
 import { CompetitionInputPanel } from './competitionInputPanel'
 import { CompetitionReportPanel } from './competitionReportPanel'
 import { CompetitionRoundForm, type CompetitionRoundDraft } from './competitionRoundForm'
+import { CompetitionTrendPanel } from './competitionTrendPanel'
 import { useServerChangeRefresh } from './useServerChangeRefresh'
 import { WorkspacePageOverview } from './workspaceIdentity'
 import '../styles/apple-competition.css'
 
-type CompetitionTab = 'input' | 'report' | 'history'
+type CompetitionTab = 'input' | 'report' | 'trend' | 'history'
 const CHANGE_RESOURCES = ['competition'] as const
-const TABS = [{ value: 'input', label: '录入与配置' }, { value: 'report', label: '竞争报告' }, { value: 'history', label: '模拟历史' }] satisfies Array<{ value: CompetitionTab; label: string }>
+const TABS = [{ value: 'input', label: '录入与配置' }, { value: 'report', label: '竞争报告' }, { value: 'trend', label: '多轮趋势' }, { value: 'history', label: '模拟历史' }] satisfies Array<{ value: CompetitionTab; label: string }>
 const message = (error: unknown) => error instanceof Error ? error.message : '请求未完成，请稍后重试。'
 const number = (value: number) => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 3 }).format(value)
 
@@ -31,6 +32,7 @@ export function CompetitionWorkspace() {
   const [historyError, setHistoryError] = useState('')
   const [deleteId, setDeleteId] = useState<number | null>(null)
   const [roundAction, setRoundAction] = useState<'advance' | 'compare' | null>(null)
+  const [trackedOpponentId, setTrackedOpponentId] = useState<string | null>(null)
   const [cohortState, setCohortState] = useState<{ runId: number; value: CompetitionCohortState } | null>(null)
   const [cohortFailure, setCohortFailure] = useState<{ runId: number; message: string } | null>(null)
   const cohortSequence = useRef(0)
@@ -123,6 +125,7 @@ export function CompetitionWorkspace() {
       setInput(result.report.input)
       setRun(result)
       setRoundAction(null)
+      setTrackedOpponentId(null)
       setTab('report')
       void loadHistory()
     } catch (cause) {
@@ -141,6 +144,7 @@ export function CompetitionWorkspace() {
       if (!mounted.current || sequence !== actionSequence.current) return
       setRun(result)
       setRoundAction(null)
+      setTrackedOpponentId(null)
       setTab('report')
     } catch (cause) {
       if (mounted.current && sequence === actionSequence.current) setError(message(cause))
@@ -165,6 +169,7 @@ export function CompetitionWorkspace() {
       pendingRequest.current = null
       setRun(result)
       setRoundAction(null)
+      setTrackedOpponentId(null)
       setTab('report')
       void loadHistory()
     } catch (cause) {
@@ -206,13 +211,16 @@ export function CompetitionWorkspace() {
       <div className="competition-round-actions">
         <NativeButton variant="primary" disabled={busy || !cohort || staleRound || Boolean(cohortError)} onClick={() => { setRoundAction('advance'); setError('') }}>录入下一轮成绩</NativeButton>
         <NativeButton disabled={busy || !cohort || staleRound || Boolean(cohortError)} onClick={() => { setRoundAction('compare'); setError('') }}>固定对手重新比较</NativeButton>
+        <NativeButton disabled={busy} onClick={() => { setTrackedOpponentId(null); setTab('trend') }}>查看多轮趋势</NativeButton>
         <small>{run.report.evolution ? `正在查看第 ${run.report.evolution.round} 轮` : '首轮基线'}</small>
       </div>
       {staleRound && cohort ? <div className="competition-assumption competition-round-notice" role="status"><span>本群体已有第 {cohort.round} 轮最新记录，当前历史报告保持原样。</span><NativeButton disabled={busy} onClick={() => openRun(cohort.latestRunId)}>查看最新一轮</NativeButton></div> : null}
       {cohortError ? <p className="competition-error" role="alert">{cohortError}<NativeButton disabled={busy} onClick={refreshCohort}>重试读取群体状态</NativeButton></p> : null}
       {roundAction && cohort && !staleRound && !cohortError ? <CompetitionRoundForm key={`${run.id}:${roundAction}`} source={run} mode={roundAction} config={cohort.config ?? run.report.evolution?.config ?? null} busy={busy} onSave={saveRound} onCancel={() => { setRoundAction(null); setError('') }} /> : null}
-      <CompetitionReportPanel key={run.id} run={run} />
+      <CompetitionReportPanel key={run.id} run={run} onTrackOpponent={(id) => { setTrackedOpponentId(id); setTab('trend') }} />
     </> : <div className="competition-empty"><h2>先生成一份竞争报告</h2><p>输入成绩并选择人群，或从历史打开已经保存的报告。</p><NativeButton onClick={() => setTab('input')}>录入成绩</NativeButton><NativeButton onClick={() => setTab('history')}>查看历史</NativeButton></div> : null}
+
+    {tab === 'trend' ? run ? <CompetitionTrendPanel key={`${run.id}:${trackedOpponentId ?? ''}`} run={run} initialOpponentId={trackedOpponentId ?? undefined} onOpenRun={openRun} /> : <div className="competition-empty"><h2>先选择一份报告查看趋势</h2><p>从模拟历史打开同一群体的报告，或先录入首轮成绩。</p><NativeButton onClick={() => setTab('history')}>查看历史</NativeButton><NativeButton onClick={() => setTab('input')}>录入成绩</NativeButton></div> : null}
 
     {tab === 'history' ? <section className="competition-card"><header><div><h2>已保存的模拟</h2><p>历史保留当时的成绩、人群配置、种子和结果。</p></div><NativeButton busy={historyLoading} disabled={busy} leadingIcon={<RefreshCw size={15} />} onClick={() => { setHistoryLoading(true); return loadHistory() }}>刷新</NativeButton></header>
       {historyError ? <p role="alert" className="competition-error">{historyError}</p> : null}

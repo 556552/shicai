@@ -49,6 +49,18 @@ test('competition history uses bounded keyset pagination without coercing malfor
   }
 })
 
+test('competition trends are bounded read queries with validated opponent and round cursors', () => {
+  assert.deepEqual(validateCommandPayload('load_competition_trend', { runId: 2 }), { runId: 2, limit: 30 })
+  assert.deepEqual(validateCommandPayload('load_competition_trend', { runId: 2, opponentId: 'opponent-12', limit: 50, beforeRound: 4 }),
+    { runId: 2, opponentId: 'opponent-12', limit: 50, beforeRound: 4 })
+  for (const patch of [{ runId: false }, { limit: 51 }, { beforeRound: null }, { beforeRound: 0 }, { opponentId: '' }, { opponentId: 'path[0]' }]) {
+    assert.throws(() => validateCommandPayload('load_competition_trend', { runId: 2, ...patch }))
+  }
+  assert.equal(READ_COMMAND_NAMES.includes('load_competition_trend'), true)
+  assert.equal(RETRYABLE_COMMAND_NAMES.includes('load_competition_trend'), true)
+  assert.deepEqual(changeResourcesForCommand('load_competition_trend'), [])
+})
+
 test('competition writes invalidate their domain without refreshing unrelated learning data', () => {
   for (const command of ['create_competition_run', 'list_competition_runs', 'get_competition_run', 'delete_competition_run']) {
     assert.equal(commandHasSharedSchema(command), true)

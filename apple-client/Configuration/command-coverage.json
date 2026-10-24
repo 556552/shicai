@@ -2,6 +2,12 @@
   "version": 1,
   "replacements": [
     {
+      "command": "load_competition_trend",
+      "classification": "desktop-runtime",
+      "reason": "模拟竞争多轮趋势由网页与 Tauri 桌面工作区提供，SwiftUI 尚未新增模拟竞争趋势页面。",
+      "evidence": [{ "file": "src/modules/backendHooks.ts", "contains": "'load_competition_trend'" }]
+    },
+    {
       "command": "advance_competition_round",
       "classification": "desktop-runtime",
       "reason": "连续模拟竞争由网页与 Tauri 桌面工作区提供，SwiftUI 尚未新增轮次录入和原因报告页面。",

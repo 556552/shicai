@@ -127,6 +127,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
     case load_automation_state
     case load_clipboard_state
     case load_competition_cohort
+    case load_competition_trend
     case load_config_templates
     case load_data_diagnostics
     case load_feedback_state
@@ -316,6 +317,7 @@ public enum BackendCommand: String, CaseIterable, Codable, Sendable {
         .load_app_resources,
         .load_clipboard_state,
         .load_competition_cohort,
+        .load_competition_trend,
         .load_config_templates,
         .load_data_diagnostics,
         .load_feedback_state,

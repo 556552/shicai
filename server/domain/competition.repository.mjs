@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 import { generateCompetition, normalizeCompetitionInput } from '../../shared/competition.mjs'
 import { COMPETITION_REPORT_MAX_BYTES, competitionRunFromRow } from '../runtime/competition-backup.mjs'
 import { createCompetitionRoundOperations } from '../runtime/competition-rounds.mjs'
+import { createCompetitionTrendReader } from '../runtime/competition-trends.mjs'
+import { insertCompetitionTrend, prepareCompetitionTrend } from '../runtime/competition-trend-storage.mjs'
 
 const RUN_COLUMNS = 'id, request_id, request_hash, report_json, created_at_ms, deleted_at_ms'
 
@@ -17,7 +19,11 @@ async function loadRequest(conn, requestId, hash) {
 export function createCompetitionRepository(ctx) {
   const withReadConn = ctx.withConfiguredReadConn ?? ctx.withConfiguredConn
   const rounds = createCompetitionRoundOperations(ctx)
+  const loadTrend = createCompetitionTrendReader(ctx)
   return {
+    async load_competition_trend(payload) {
+      return loadTrend(payload)
+    },
     async advance_competition_round(payload) {
       return rounds.advance(payload)
     },
@@ -42,7 +48,9 @@ export function createCompetitionRepository(ctx) {
       const reportJson = JSON.stringify(report)
       if (Buffer.byteLength(reportJson, 'utf8') > COMPETITION_REPORT_MAX_BYTES) throw new Error('模拟结果超过保存容量，请减少分部或个人资料配置')
       const createdAtMs = Date.now()
+      const trend = prepareCompetitionTrend(report)
       return ctx.withConfiguredConn(async (conn) => {
+        await conn.beginTransaction()
         try {
           const [result] = await conn.execute(
             `INSERT INTO competition_runs
@@ -52,8 +60,11 @@ export function createCompetitionRepository(ctx) {
             [requestId, hash, input.title, report.populationSize, report.userTotal, report.maxTotal,
               report.userRank, report.exact ? 1 : 0, reportJson, createdAtMs],
           )
+          await insertCompetitionTrend(conn, result.insertId, trend)
+          await conn.commit()
           return competitionRunFromRow({ id: result.insertId, created_at_ms: createdAtMs, report_json: reportJson })
         } catch (error) {
+          await conn.rollback()
           if (error?.code !== 'ER_DUP_ENTRY') throw error
           // 同时到达的相同请求由唯一键仲裁；不同输入必须拒绝，不能覆盖旧快照。
           const existing = await loadRequest(conn, requestId, hash)
@@ -107,6 +118,7 @@ export function createCompetitionRepository(ctx) {
             title = '', population_size = 0, user_total = 0, max_total = 0, user_rank = 0, is_exact = 0
             WHERE id = ? AND deleted_at_ms IS NULL`, [Date.now(), id])
           if (Number(result.affectedRows)) await conn.execute('UPDATE competition_cohorts SET latest_run_id = NULL, revision = revision + 1 WHERE latest_run_id = ?', [id])
+          if (Number(result.affectedRows)) await conn.execute('DELETE FROM competition_trend_runs WHERE run_id = ?', [id])
           await conn.commit()
           return { deleted: Number(result.affectedRows) > 0 }
         } catch (error) {

@@ -78,6 +78,7 @@ export function createCompetitionRoundOperations(ctx) {
           await conn.execute(`INSERT INTO competition_cohorts
             (cohort_uid, root_run_id, latest_run_id, revision, config_json, created_at_ms) VALUES (?, ?, ?, ?, ?, ?)`,
           [uid, source.id, source.id, 1, JSON.stringify(config), Date.now()])
+          await conn.execute('UPDATE competition_trend_runs SET cohort_uid = ? WHERE run_id = ?', [uid, source.id])
         }
         if (cohort || operation === 'advance') {
           const [claimed] = await conn.execute(`UPDATE competition_cohorts SET revision = revision + 1

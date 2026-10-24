@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { normalizeCompetitionInput } from '../../shared/competition.mjs'
 import { competitionReference, validateCompetitionEvolution } from './competition-evolution-backup.mjs'
+import { rebuildCompetitionTrends } from './competition-trend-storage.mjs'
 
 export const COMPETITION_REPORT_MAX_BYTES = 4 * 1024 * 1024
 // 中文注释：历史报告按生成时的模型边界校验，不能随当前引擎上限变化而拒绝旧备份。
@@ -121,7 +122,7 @@ export async function loadBackupCompetitionRuns(conn) {
 export function prepareCompetitionRestore(backup) {
   if (backup.competitionRuns !== undefined && !Array.isArray(backup.competitionRuns)) throw new Error('备份模拟记录集合格式不正确')
   const seen = new Set()
-  return (backup.competitionRuns ?? []).map((source) => {
+  const prepared = (backup.competitionRuns ?? []).map((source) => {
     if (!source || typeof source.requestId !== 'string' || !source.requestId.trim() || source.requestId !== source.requestId.trim() || source.requestId.length > 120
       || seen.has(source.requestId) || !/^[a-f0-9]{64}$/.test(source.requestHash ?? '')) throw new Error('备份模拟请求标识不正确')
     seen.add(source.requestId)
@@ -138,10 +139,31 @@ export function prepareCompetitionRestore(backup) {
     return [source.requestId, hash, input.title, source.report.populationSize, source.report.userTotal,
       source.report.maxTotal, source.report.userRank, source.report.exact ? 1 : 0, reportJson, createdAtMs]
   })
+  return orderCompetitionRestoreRows(prepared)
+}
+
+function orderCompetitionRestoreRows(rows) {
+  const known = new Set(rows.map((row) => row[0]))
+  const blocked = new Set()
+  const children = new Map()
+  for (const row of rows) {
+    const report = JSON.parse(row[8])
+    const parent = report.comparison?.sourceRequestId ?? report.evolution?.previousRequestId
+    if (!known.has(parent)) continue
+    blocked.add(row[0])
+    if (!children.has(parent)) children.set(parent, [])
+    children.get(parent).push(row)
+  }
+  // 中文注释：即使备份数组重排，也先恢复已保存的来源，再恢复新轮次/修正；缺失的已删来源允许跳过。
+  const ordered = rows.filter((row) => !blocked.has(row[0]))
+  for (let index = 0; index < ordered.length; index += 1) ordered.push(...(children.get(ordered[index][0]) ?? []))
+  if (ordered.length !== rows.length) throw new Error('备份模拟来源存在循环引用')
+  return ordered
 }
 
 export async function restoreBackupCompetitionRuns(conn, preparedRows) {
   // 旧版备份缺失此集合时恢复为空，符合完整恢复替换目标数据集的既有语义。
+  await conn.query('DELETE FROM competition_trend_runs')
   await conn.query('DELETE FROM competition_runs')
   let batch = []
   let bytes = 0
@@ -160,4 +182,5 @@ export async function restoreBackupCompetitionRuns(conn, preparedRows) {
     bytes += size
   }
   await flush()
+  await rebuildCompetitionTrends(conn)
 }

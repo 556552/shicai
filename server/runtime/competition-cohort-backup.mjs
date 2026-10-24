@@ -1,6 +1,7 @@
 import { normalizeEvolutionConfig } from '../../shared/competitionEvolution.mjs'
 import { competitionReference } from './competition-evolution-backup.mjs'
 import { loadBackupCompetitionRuns } from './competition-backup.mjs'
+import { updateColumnById } from '../utils/sql-batch.mjs'
 
 export async function loadBackupCompetitionData(conn) {
   const competitionRuns = await loadBackupCompetitionRuns(conn)
@@ -63,4 +64,6 @@ export async function restoreBackupCompetitionCohorts(conn, prepared) {
     row.id, row.rootRequestId === null ? null : ids.get(row.rootRequestId), row.latestRequestId === null ? null : ids.get(row.latestRequestId),
     row.revision, JSON.stringify(row.config), row.createdAtMs,
   ])])
+  await updateColumnById(conn, { table: 'competition_trend_runs', column: 'cohort_uid', idColumn: 'run_id',
+    entries: prepared.filter((row) => row.rootRequestId !== null).map((row) => [ids.get(row.rootRequestId), row.id]) })
 }

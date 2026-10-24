@@ -22,6 +22,15 @@ function roundRequest(payload, parentKey) {
 
 // 中文注释：创建是持久化写操作；请求编号保证网络重试复用同一份不可变报告。
 export const COMPETITION_COMMAND_PAYLOAD_SCHEMAS = {
+  load_competition_trend(payload) {
+    const source = plainObject(payload)
+    const opponentId = source.opponentId === undefined ? undefined : requiredString(source.opponentId, '追踪对手编号', 120)
+    if (opponentId !== undefined && !/^[A-Za-z0-9._:-]{1,120}$/.test(opponentId)) throw new Error('追踪对手编号格式不正确')
+    return { runId: integer(source.runId, '来源报告编号', 1, Number.MAX_SAFE_INTEGER),
+      limit: integer(source.limit, '趋势轮次数量', 1, 50, 30),
+      ...(opponentId === undefined ? {} : { opponentId }),
+      ...(source.beforeRound === undefined ? {} : { beforeRound: integer(source.beforeRound, '趋势轮次游标', 1, Number.MAX_SAFE_INTEGER) }) }
+  },
   advance_competition_round(payload) {
     const source = plainObject(payload)
     return { ...roundRequest(source, 'previousRunId'), intervalDays: integer(source.intervalDays, '考试间隔天数', 1, 365, 7), ...(source.config === undefined ? {} : { config: plainObject(source.config, '演化规则') }) }

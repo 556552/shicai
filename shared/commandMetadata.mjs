@@ -1,5 +1,6 @@
 // 中文注释：读写分类是审计、失效通知和客户端缓存的共同事实来源，禁止在各运行时重复维护。
 export const READ_COMMAND_NAMES = [
+  'load_competition_trend',
   'load_competition_cohort',
   'list_competition_runs',
   'get_competition_run',
@@ -83,6 +84,7 @@ export const READ_COMMAND_NAMES = [
 ]
 
 export const RETRYABLE_COMMAND_NAMES = [
+  'load_competition_trend',
   'advance_competition_round',
   'compare_competition_run',
   'load_competition_cohort',

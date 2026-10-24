@@ -44,4 +44,5 @@ export type CompareCompetitionRunPayload = {
 }
 
 // 中文注释：统一后端入口负责校验、鉴权和重试，此处仅提供懒加载页面所需类型。
-export { advanceCompetitionRound, compareCompetitionRun, createCompetitionRun, deleteCompetitionRun, getCompetitionRun, listCompetitionRuns, loadCompetitionCohort } from './backendHooks'
+export { advanceCompetitionRound, compareCompetitionRun, createCompetitionRun, deleteCompetitionRun, getCompetitionRun, listCompetitionRuns, loadCompetitionCohort, loadCompetitionTrend } from './backendHooks'
+export type { CompetitionTrendPage, CompetitionTrendQuery, TrendRound } from '../../shared/competitionTrend.mjs'

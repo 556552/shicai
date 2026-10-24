@@ -757,6 +757,12 @@
       "invalidationResponse": false
     },
     {
+      "name": "load_competition_trend",
+      "public": false,
+      "retryable": true,
+      "invalidationResponse": false
+    },
+    {
       "name": "load_config_templates",
       "public": false,
       "retryable": true,
