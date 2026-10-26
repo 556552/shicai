@@ -9,24 +9,24 @@
   color-scheme: light dark;
   /* 中性灰阶承载系统界面，品牌与模块色只负责身份和状态；浅深两侧都按画布、内容面、控件分层。
      暖色保留给用户的阅读高亮和内容，避免整片导航与弹层呈现黄褐色偏色。 */
-  --semantic-canvas: var(--user-appearance-canvas, light-dark(#f5f5f7, #141416));
-  --semantic-canvas-raised: var(--user-appearance-canvas-raised, light-dark(#fafafb, #1c1c1e));
+  --semantic-canvas: var(--user-appearance-canvas, light-dark(#ffffff, #1f1f1f));
+  --semantic-canvas-raised: var(--user-appearance-canvas-raised, light-dark(#f5f5f7, #2c2c2e));
   --semantic-canvas-immersive: #0b0b0d;
-  --semantic-surface: var(--user-appearance-surface, light-dark(#ffffff, #242426));
+  --semantic-surface: var(--user-appearance-surface, light-dark(#ffffff, #282828));
   --semantic-surface-solid: var(--semantic-surface);
-  --semantic-surface-muted: var(--user-appearance-surface-muted, light-dark(#f0f0f2, #2e2e31));
-  --semantic-surface-sidebar: var(--user-appearance-surface-sidebar, light-dark(rgba(246, 246, 248, 0.94), rgba(28, 28, 30, 0.94)));
-  --semantic-surface-toolbar: var(--user-appearance-surface-toolbar, light-dark(rgba(250, 250, 252, 0.94), rgba(36, 36, 38, 0.94)));
+  --semantic-surface-muted: var(--user-appearance-surface-muted, light-dark(#efeff1, #39393b));
+  --semantic-surface-sidebar: var(--user-appearance-surface-sidebar, light-dark(#f9f9fa, #252526));
+  --semantic-surface-toolbar: var(--user-appearance-surface-toolbar, light-dark(#fafafc, #252526));
   --semantic-surface-overlay: light-dark(rgba(18, 18, 20, 0.38), rgba(0, 0, 0, 0.62));
   --semantic-functional-glass: var(--user-appearance-functional-glass, light-dark(rgba(250, 250, 252, 0.88), rgba(36, 36, 38, 0.88)));
   --semantic-functional-glass-border: light-dark(rgba(60, 60, 67, 0.18), rgba(235, 235, 245, 0.16));
   --semantic-functional-glass-shadow: 0 8px 26px light-dark(rgba(0, 0, 0, 0.09), rgba(0, 0, 0, 0.32));
-  --semantic-border: light-dark(rgba(60, 60, 67, 0.18), rgba(235, 235, 245, 0.18));
+  --semantic-border: light-dark(#dcdcdd, #424245);
   /* 可操作控件的边界独立于装饰分隔线，兼顾内外两侧的低饱和背景。 */
   --semantic-border-strong: light-dark(rgba(60, 60, 67, 0.64), rgba(235, 235, 245, 0.42));
   --semantic-text-primary: light-dark(#1d1d1f, #f5f5f7);
-  --semantic-text-secondary: light-dark(#515154, #d1d1d6);
-  --semantic-text-tertiary: light-dark(#66666c, #adaeb5);
+  --semantic-text-secondary: light-dark(#6e6e73, #a1a1a6);
+  --semantic-text-tertiary: light-dark(#6e6e73, #a1a1a6);
   /* inverse 压的是明暗随主题翻转的状态色底，所以它自己也翻转。 */
   --semantic-text-inverse: light-dark(#ffffff, #1d1d1f);
   /* 填充按钮不能用 inverse：墨蓝两档都是中深色、不翻转，深档反成近黑会失去对比度。白字对默认、悬停与按下三档均保留 4.5:1 余量。 */
@@ -37,26 +37,24 @@
   --semantic-paper: #ffffff;
   /* 用户高亮前景与二维码的固定墨色，独立于界面的明暗主题。 */
   --semantic-contrast-ink: #000000;
-  --semantic-text-selection: var(--user-appearance-text-selection, light-dark(rgba(168, 52, 42, 0.18), rgba(232, 112, 95, 0.26)));
-  --semantic-control: light-dark(rgba(60, 60, 67, 0.07), rgba(235, 235, 245, 0.10));
-  --semantic-control-hover: light-dark(rgba(60, 60, 67, 0.12), rgba(235, 235, 245, 0.15));
-  --semantic-control-active: light-dark(rgba(60, 60, 67, 0.17), rgba(235, 235, 245, 0.20));
-  --semantic-input: light-dark(var(--semantic-surface), var(--semantic-surface-muted));
-  /* 朱砂是"印"，不是按钮底色。它只出现在品牌标记、当前选中项、模块身份和关键数值上；填充按钮的红
-     只留给危险操作，两者因此不会撞含义。 */
-  --semantic-brand: var(--user-appearance-brand, light-dark(#a8342a, #f59689));
-  --semantic-brand-soft: var(--user-appearance-brand-soft, light-dark(rgba(168, 52, 42, 0.1), rgba(232, 112, 95, 0.16)));
-  /* 动作色从系统蓝换成墨蓝：饱和度克制，填充按钮与可读文字各有独立角色。 */
-  --semantic-action-primary: var(--user-appearance-action-primary, light-dark(#1d5286, #3573b0));
-  --semantic-action-hover: var(--user-appearance-action-hover, light-dark(#24608f, #3978b5));
-  --semantic-action-pressed: var(--user-appearance-action-pressed, light-dark(#194873, #2c6299));
-  --semantic-action-on-soft: var(--user-appearance-action-on-soft, light-dark(#1a4d7f, #8cbdea));
-  --semantic-action-soft: var(--user-appearance-action-soft, light-dark(rgba(29, 82, 134, 0.1), rgba(53, 115, 176, 0.2)));
-  --semantic-focus-ring: var(--user-appearance-focus-ring, light-dark(#1d5286, #7fb4e8));
-  /* 选中态交给朱砂：整套界面里"当前在哪"是唯一需要一眼命中的信息，用印色标它最省力。 */
-  /* 深色选中底是朱砂的低透明度混合色，正文色需单独留出对比度余量，避免小字号在底板上发糊。 */
-  --semantic-selected: var(--user-appearance-selected, light-dark(#a8342a, #f59689));
-  --semantic-selected-bg: var(--user-appearance-selected-bg, light-dark(rgba(168, 52, 42, 0.1), rgba(232, 112, 95, 0.18)));
+  --semantic-text-selection: var(--user-appearance-text-selection, light-dark(#fcebed, #3b2429));
+  --semantic-control: light-dark(#f2f2f4, #343436);
+  --semantic-control-hover: light-dark(#efeff1, #39393b);
+  --semantic-control-active: light-dark(#e5e5e7, #424245);
+  --semantic-input: var(--semantic-surface);
+  /* 品牌、主操作与当前位置共享色相；危险操作额外使用语义描边与确认步骤。 */
+  --semantic-brand: var(--user-appearance-brand, light-dark(#d60017, #fa586a));
+  --semantic-brand-soft: var(--user-appearance-brand-soft, light-dark(#fcebed, #3b2429));
+  /* Figma Web主题：填充红保持白字反差，深色链接独立提亮，用户配色仍由输入变量覆盖。 */
+  --semantic-action-primary: var(--user-appearance-action-primary, light-dark(#d60017, #d60017));
+  --semantic-action-hover: var(--user-appearance-action-hover, light-dark(#c60018, #c60018));
+  --semantic-action-pressed: var(--user-appearance-action-pressed, light-dark(#bb0014, #bb0014));
+  --semantic-action-on-soft: var(--user-appearance-action-on-soft, light-dark(#d60017, #ff8a9c));
+  --semantic-action-soft: var(--user-appearance-action-soft, light-dark(#fcebed, #3b2429));
+  --semantic-focus-ring: var(--user-appearance-focus-ring, light-dark(#d60017, #fa586a));
+  /* 当前位置使用中性底和品牌前景，与红色填充的主操作保持层次。 */
+  --semantic-selected: var(--user-appearance-selected, light-dark(#d60017, #fa586a));
+  --semantic-selected-bg: var(--user-appearance-selected-bg, light-dark(#f1f1f3, #303033));
   --semantic-reading-accent: light-dark(#5d4a8c, #c2a6e0);
   --semantic-destructive: light-dark(#9c1c17, #ffb4ad);
   --semantic-status-info: light-dark(#1a4d7f, #8cbdea);
@@ -75,21 +73,21 @@
   --semantic-status-danger-bg: light-dark(#fbeeec, rgba(255, 107, 99, 0.16));
   --semantic-status-danger-border: light-dark(#e3aca6, rgba(255, 139, 132, 0.46));
   /* 模块色收进同一族矿物颜料：彩度都压在中低档、明度对齐，六个模块因此像一套色卡而不是一道彩虹。 */
-  --semantic-module-generator: light-dark(#6b4a86, #c4a3d8);
-  --semantic-module-generator-soft: light-dark(rgba(107, 74, 134, 0.11), rgba(196, 163, 216, 0.17));
-  --semantic-module-materials: light-dark(#1f5c7d, #8fc4dd);
-  --semantic-module-materials-soft: light-dark(rgba(31, 92, 125, 0.1), rgba(143, 196, 221, 0.16));
-  --semantic-module-history: light-dark(#8a5a1f, #e0b070);
-  --semantic-module-history-soft: light-dark(rgba(138, 90, 31, 0.11), rgba(224, 176, 112, 0.17));
-  --semantic-module-memory: light-dark(#2f6b4a, #86c9a0);
-  --semantic-module-memory-soft: light-dark(rgba(47, 107, 74, 0.11), rgba(134, 201, 160, 0.16));
-  --semantic-module-exam: light-dark(#3f4f8c, #a3b2e8);
-  --semantic-module-exam-contrast: light-dark(#34437a, #bfc9f0);
-  --semantic-module-exam-soft: light-dark(rgba(63, 79, 140, 0.11), rgba(163, 178, 232, 0.17));
-  --semantic-module-knowledge: var(--semantic-reading-accent);
-  --semantic-module-knowledge-soft: light-dark(rgba(93, 74, 140, 0.11), rgba(194, 166, 224, 0.17));
-  --semantic-module-bazi: light-dark(#93493a, #e0a08e);
-  --semantic-module-bazi-soft: light-dark(rgba(147, 73, 58, 0.11), rgba(224, 160, 142, 0.17));
+  --semantic-module-generator: var(--semantic-brand);
+  --semantic-module-generator-soft: var(--semantic-brand-soft);
+  --semantic-module-materials: var(--semantic-brand);
+  --semantic-module-materials-soft: var(--semantic-brand-soft);
+  --semantic-module-history: var(--semantic-brand);
+  --semantic-module-history-soft: var(--semantic-brand-soft);
+  --semantic-module-memory: var(--semantic-brand);
+  --semantic-module-memory-soft: var(--semantic-brand-soft);
+  --semantic-module-exam: var(--semantic-brand);
+  --semantic-module-exam-contrast: var(--semantic-action-on-soft);
+  --semantic-module-exam-soft: var(--semantic-brand-soft);
+  --semantic-module-knowledge: var(--semantic-brand);
+  --semantic-module-knowledge-soft: var(--semantic-brand-soft);
+  --semantic-module-bazi: var(--semantic-brand);
+  --semantic-module-bazi-soft: var(--semantic-brand-soft);
   /* 层次阶梯。原先普通面板一律不投影，结果所有层都压在同一个平面上；这里补的不是 2016 年的大投影，
      而是 0.5px 描边为主、极淡投影为辅的四档——描边负责"有边界"，投影只负责"离底多远"。 */
   --semantic-shadow-raised: 0 0 0 0.5px light-dark(rgba(60, 60, 67, 0.1), rgba(235, 235, 245, 0.08)), 0 1px 2px light-dark(rgba(0, 0, 0, 0.05), rgba(0, 0, 0, 0.3));
@@ -115,6 +113,9 @@
   --semantic-immersive-surface-strong: rgba(18, 18, 22, 0.92);
   --semantic-immersive-surface-solid: rgba(28, 28, 30, 0.98);
   /* 图片的衬底：照片要压在比它更暗的面上才显得亮，well 是相框，well-raised 是相框里的说明条。 */
+  /* 全屏内容卡片与可读边界固定在沉浸色板，不随应用浅色模式翻转。 */
+  --semantic-immersive-content-surface: #282828;
+  --semantic-immersive-content-border: #38383a;
   --semantic-immersive-well: #0b0b0d;
   --semantic-immersive-well-raised: #111113;
   /* 白色填充的四档单调阶梯：任意相邻两档都能当「静止 → 悬停」用，控件不必各自挑透明度。 */
@@ -146,6 +147,8 @@
   --apple-immersive-surface: var(--semantic-immersive-surface);
   --apple-immersive-surface-strong: var(--semantic-immersive-surface-strong);
   --apple-immersive-surface-solid: var(--semantic-immersive-surface-solid);
+  --apple-immersive-content-surface: var(--semantic-immersive-content-surface);
+  --apple-immersive-content-border: var(--semantic-immersive-content-border);
   --apple-immersive-well: var(--semantic-immersive-well);
   --apple-immersive-well-raised: var(--semantic-immersive-well-raised);
   --apple-immersive-fill: var(--semantic-immersive-fill);
@@ -188,8 +191,7 @@
   --apple-accent: var(--semantic-action-primary);
   --apple-accent-hover: var(--semantic-action-hover);
   --apple-accent-pressed: var(--semantic-action-pressed);
-  /* 正文链接不能复用 accent：accent 还要当按钮底色，深色档 #0a84ff 压在卡片面上只有 4.14:1，达不到
-     WCAG AA 的 4.5:1。on-soft 档本就是「柔和背景上的动作色」，浅深两侧都按普通文字的 4.5:1 下限校验。 */
+  /* 正文动作色与按钮底色独立；柔和表面上的链接按普通文字的 4.5:1 对比度下限校验。 */
   --apple-link: var(--semantic-action-on-soft);
   --apple-brand: var(--semantic-brand);
   --apple-brand-soft: var(--semantic-brand-soft);
@@ -202,7 +204,7 @@
   --apple-yellow: var(--semantic-status-warning-visual);
   --apple-orange: var(--semantic-status-warning-visual);
   --apple-red: var(--semantic-destructive);
-  --apple-control-height: 34px;
+  --apple-control-height: 36px;
   --apple-touch-height: 44px;
   /* 安全区通过变量统一暴露，便于全屏层复用并在回归测试中模拟真实 iPhone。 */
   --apple-safe-area-top: env(safe-area-inset-top, 0px);
@@ -214,6 +216,7 @@
      里的小件（代码片、角标、缩略图），card 给列表里的卡片，sheet 给整块浮起来的大面。 */
   --apple-radius-inner: 4px;
   --apple-radius-control: 8px;
+  --apple-radius-chip: 10px;
   --apple-radius-card: 12px;
   --apple-radius-panel: 14px;
   --apple-radius-overlay: 18px;
@@ -243,7 +246,7 @@
   --apple-shadow-overlay: var(--semantic-shadow-overlay);
   --apple-shadow-strong: var(--semantic-shadow-floating);
   /* macOS 焦点是干净的 3px 色环，不再叠 8px 光晕。 */
-  --apple-focus-ring: 0 0 0 3px var(--semantic-focus-ring);
+  --apple-focus-ring: 0 0 0 2px var(--apple-surface), 0 0 0 4px var(--semantic-focus-ring);
   /* 0.45 叠到浅色画布只有约 2.7:1，禁用态虽豁免对比度，仍应能辨认控件本身。 */
   --apple-disabled-opacity: 0.55;
   --apple-checkbox-size: 16px;
@@ -258,20 +261,22 @@
   --apple-type-title-2: clamp(1.0625rem, calc(1rem + 0.25vw + var(--apple-type-adjustment)), 1.25rem);
   --apple-type-title-3: clamp(0.9375rem, calc(0.9375rem + var(--apple-type-adjustment)), 1.125rem);
   --apple-type-headline: clamp(0.875rem, calc(0.875rem + var(--apple-type-adjustment)), 1rem);
-  --apple-type-body: clamp(0.9375rem, calc(0.9375rem + var(--apple-type-adjustment)), 1.125rem);
+  --apple-type-body: clamp(0.875rem, calc(0.875rem + var(--apple-type-adjustment)), 1.125rem);
   /* 移动端表单控件的字号下限：iOS Safari 在聚焦一个小于 16px 的输入框时会自动放大整页，之后用户
      得手动缩回去。所以这不是排版偏好而是硬约束，单列一档，不要按视觉大小去并进别的档位。 */
   --apple-type-form-mobile: 1rem;
   /* 静态 17px：主行动按钮的标签与需要通读的题干。刻意不带 vw 项——按钮宽度会跟着标签变，题干在宽屏
      上再放大会超出舒适行宽，这两类都不该随窗口连续缩放，而 title-2 在桌面上会长到 19.6px。 */
+  --apple-type-metric: calc(2.25rem + var(--apple-type-adjustment));
+  --apple-type-metric-small: calc(1.5rem + var(--apple-type-adjustment));
   --apple-type-body-large: clamp(1.0625rem, calc(1.0625rem + var(--apple-type-adjustment)), 1.1875rem);
-  --apple-type-callout: clamp(0.8125rem, calc(0.875rem + var(--apple-type-adjustment)), 1rem);
+  --apple-type-callout: clamp(0.8125rem, calc(0.8125rem + var(--apple-type-adjustment)), 1rem);
   --apple-type-subheadline: clamp(0.8125rem, calc(0.8125rem + var(--apple-type-adjustment)), 0.9375rem);
   --apple-type-caption: clamp(0.75rem, calc(0.75rem + var(--apple-type-adjustment)), 0.8125rem);
   /* caption 以下原先没有档位，于是 11px、10px、9px 三种字号在各模块里手写了 165 处。补两档收口：
      caption-2 对应 Apple 的 11pt 说明文字；micro 只给等宽或全大写的计量标签（编号、角标、轴标），
      正文永远不该走到这一档——10px 的中文正文已经低于可读下限。 */
-  --apple-type-caption-2: clamp(0.6875rem, calc(0.6875rem + var(--apple-type-adjustment)), 0.75rem);
+  --apple-type-caption-2: clamp(0.75rem, calc(0.75rem + var(--apple-type-adjustment)), 0.8125rem);
   --apple-type-micro: clamp(0.625rem, calc(0.625rem + var(--apple-type-adjustment)), 0.6875rem);
   /* 大号数字（计时器、抽取结果、考试倒计时）比 large-title 还要大一档，而且必须跟着视口连续变化，
      否则窄屏上会撑破一行。原先各模块自己写 clamp，7 处 7 种区间。 */
@@ -284,6 +289,11 @@
   --apple-weight-bold: 700;
   /* 计量数字（计数连击、大号读秒）才用这一档，正文与标题不要到 900。 */
   --apple-weight-black: 900;
+  --apple-leading-caption: 18px;
+  --apple-leading-form: 22px;
+  --apple-leading-section: 28px;
+  --apple-leading-score: 40px;
+  --apple-leading-metric: 44px;
   --apple-leading-display: 1.12;
   --apple-leading-title: 1.24;
   --apple-leading-ui: 1.35;

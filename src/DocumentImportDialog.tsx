@@ -2531,7 +2531,7 @@ export function DocumentImportDialog({
 
         <ol className="document-import-stages" aria-label="导入进度">
           {['读取', '解析', '拆分', '入库'].map((label, index) => (
-            <li data-state={index < importWorkflowStage ? 'complete' : index === importWorkflowStage ? 'active' : 'pending'} key={label}>
+            <li aria-current={index === importWorkflowStage ? 'step' : undefined} data-state={index < importWorkflowStage ? 'complete' : index === importWorkflowStage ? 'active' : 'pending'} key={label}>
               <span>{index < importWorkflowStage ? '✓' : index + 1}</span>
               <strong>{label}</strong>
             </li>
@@ -2735,7 +2735,6 @@ export function DocumentImportDialog({
                 </div>
               ) : null}
             </div>
-
 	            <div
                 className={[
                   'document-preview-list',
@@ -2886,12 +2885,11 @@ export function DocumentImportDialog({
 	                  </article>
 	                )
 	              }) : (
-	                <NativeEmptyState
-	                  className="document-preview-empty-state"
-	                  icon={<FileText size={24} />}
-	                  title="还没有拆分结果"
-	                  description="选择文本、DOCX、EPUB、HTML、PDF、图片或导入网址后，这里会显示可保存的内容。"
-	                  action={(
+	                <NativeEmptyState className="document-preview-empty-state"
+	                  role={loading ? 'status' : undefined} icon={loading ? <span className="native-button-spinner" aria-hidden="true" /> : <FileText size={24} />}
+	                  title={loading ? '正在读取文档…' : '还没有拆分结果'}
+	                  description={loading ? statusText : '选择文本、DOCX、EPUB、HTML、PDF、图片或导入网址后，这里会显示可保存的内容。'}
+	                  action={loading ? undefined : (
 	                    <NativeButton
 	                      className="native-action-button primary"
 	                      disabled={disabled || loading}

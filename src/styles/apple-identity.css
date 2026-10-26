@@ -67,8 +67,9 @@
 }
 
 .workspace-identity-navigation {
-  width: 30px;
-  height: 30px;
+  width: 24px;
+  height: 24px;
+  background: transparent;
 }
 
 .workspace-identity-card {
@@ -96,13 +97,13 @@
 
 /* 导航与页头复用图标自身的模块映射，不另维护一套相同的导航颜色变量。 */
 .module-nav-row.active .workspace-identity-icon {
-  color: var(--identity-color);
-  background: color-mix(in srgb, var(--identity-color), transparent 84%);
+  color: var(--apple-selected);
+  background: transparent;
 }
 
 .module-nav-row:not(.active) .workspace-identity-icon {
   color: var(--apple-text-secondary);
-  background: var(--apple-control);
+  background: transparent;
 }
 
 /* 默认保留 Lucide 的原线宽及特例；工作区的 1.9 也让局部预览独立于全局偏好。 */
@@ -155,7 +156,7 @@
 
 .workspace-page-header {
   min-height: 68px;
-  padding: var(--apple-space-1-5) var(--apple-space-0-5) var(--apple-space-2);
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -165,8 +166,9 @@
 .workspace-page-identity {
   min-width: 0;
   display: flex;
-  align-items: center;
-  gap: var(--apple-space-3);
+  align-items: flex-start;
+  gap: var(--apple-space-1-5);
+  flex-direction: column;
 }
 
 .workspace-page-header-copy {
@@ -190,6 +192,8 @@
 .workspace-page-header-copy > small {
   min-width: 0;
   color: var(--apple-text-secondary);
+  font-size: var(--apple-type-body);
+  line-height: var(--apple-leading-form);
 }
 
 .workspace-page-header-title {
@@ -208,7 +212,10 @@
    模块身份、页面重心和左侧导航的选中项因此对得上。 */
 .workspace-page-header .workspace-identity-icon {
   color: var(--workspace-accent);
-  background: var(--workspace-accent-soft);
+  background: transparent;
+  width: 36px;
+  height: 36px;
+  justify-content: flex-start;
 }
 
 .workspace-module-loading {
@@ -302,9 +309,7 @@
   color: inherit;
 }
 
-.generator-workspace-page .result-ambient-panel {
-  border-top-color: transparent;
-}
+
 
 .generator-workspace-page .result-header {
   box-shadow: none;
@@ -379,4 +384,11 @@
   /* 中文注释：收藏是语义状态（星标），用状态色而非模块色。 */
   border-color: color-mix(in srgb, var(--semantic-status-warning), var(--apple-separator) 56%);
   box-shadow: inset 3px 0 0 var(--semantic-status-warning);
+}
+
+.workspace-design-glyph {
+  flex: 0 0 auto;
+  display: block;
+  background: currentColor;
+  mask: var(--workspace-glyph) center / contain no-repeat;
 }

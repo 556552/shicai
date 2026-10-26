@@ -4,9 +4,9 @@
 }
 
 .knowledge-workspace-page {
-  width: min(100%, 1180px);
+  width: 100%;
   margin: 0 auto;
-  padding: var(--apple-space-4) var(--apple-space-6) var(--apple-space-12);
+  padding: var(--apple-space-4) var(--apple-space-5) var(--apple-space-12);
 }
 
 .knowledge-toolbar {
@@ -52,7 +52,7 @@
 }
 
 .knowledge-welcome {
-  padding: var(--apple-gutter-page);
+  padding: var(--apple-space-12);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
@@ -72,11 +72,11 @@
   max-width: 760px;
   overflow-wrap: anywhere;
   text-wrap: pretty;
-  font-size: var(--apple-type-title-1);
+  font-size: var(--apple-type-title-2);
 }
 
 .knowledge-welcome > p {
-  max-width: 760px;
+  max-width: 100%;
   margin: var(--apple-space-3) 0 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-body);
@@ -104,14 +104,16 @@
   flex-direction: column;
   justify-content: center;
   padding: var(--apple-space-3) var(--apple-space-4);
-  border: 1px solid var(--apple-separator);
+  border: 0;
   border-radius: var(--apple-radius-control);
-  background: var(--apple-surface);
+  background: transparent;
 }
 
 .knowledge-stat-grid strong {
   color: var(--apple-text);
-  font-size: var(--apple-type-title-2);
+  font-size: var(--apple-type-large-title);
+  font-weight: var(--apple-weight-medium);
+  font-variant-numeric: tabular-nums;
 }
 
 .knowledge-stat-grid small,
@@ -149,12 +151,12 @@
 .knowledge-feature-card {
   display: flex;
   min-width: 0;
-  min-height: 178px;
+  min-height: 0;
   flex-direction: column;
   align-items: flex-start;
   padding: var(--apple-space-5);
   text-align: left;
-  border: 1px solid var(--apple-separator);
+  border: 0;
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
 }
@@ -211,16 +213,16 @@
 .knowledge-category-card {
   display: grid;
   min-width: 0;
-  min-height: 88px;
-  grid-template-columns: 36px minmax(0, 1fr) auto;
+  min-height: 64px;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto;
   align-items: center;
   column-gap: var(--apple-space-2);
   padding: var(--apple-space-3);
   text-align: left;
-  border: 1px solid var(--apple-separator);
+  border: 0;
   border-radius: var(--apple-radius-control);
-  background: var(--apple-surface);
+  background: transparent;
 }
 
 .knowledge-category-card > span {

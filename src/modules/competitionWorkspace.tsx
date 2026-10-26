@@ -1,5 +1,6 @@
+import { formatCompetitionNumber as number } from './competitionDisplay'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Play, RefreshCw, Trash2 } from 'lucide-react'
+import { Play, RefreshCw } from 'lucide-react'
 import { COMPETITION_EXACT_LIMIT, DEFAULT_COMPETITION_INPUT, normalizeCompetitionInput, type CompetitionInput } from '../../shared/competition.mjs'
 import { subscribeServerChanges } from '../serverEvents'
 import { NativeButton } from '../ui/NativeButton'
@@ -18,7 +19,7 @@ type CompetitionTab = 'input' | 'report' | 'trend' | 'history'
 const CHANGE_RESOURCES = ['competition'] as const
 const TABS = [{ value: 'input', label: '录入与配置' }, { value: 'report', label: '竞争报告' }, { value: 'trend', label: '多轮趋势' }, { value: 'history', label: '模拟历史' }] satisfies Array<{ value: CompetitionTab; label: string }>
 const message = (error: unknown) => error instanceof Error ? error.message : '请求未完成，请稍后重试。'
-const number = (value: number) => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 3 }).format(value)
+
 
 /** 中文注释：正式报告由后端创建并保存；页面只持有编辑草稿，避免预览或重试悄悄更换对手。 */
 export function CompetitionWorkspace() {
@@ -220,14 +221,14 @@ export function CompetitionWorkspace() {
       <CompetitionReportPanel key={run.id} run={run} onTrackOpponent={(id) => { setTrackedOpponentId(id); setTab('trend') }} />
     </> : <div className="competition-empty"><h2>先生成一份竞争报告</h2><p>输入成绩并选择人群，或从历史打开已经保存的报告。</p><NativeButton onClick={() => setTab('input')}>录入成绩</NativeButton><NativeButton onClick={() => setTab('history')}>查看历史</NativeButton></div> : null}
 
-    {tab === 'trend' ? run ? <CompetitionTrendPanel key={`${run.id}:${trackedOpponentId ?? ''}`} run={run} initialOpponentId={trackedOpponentId ?? undefined} onOpenRun={openRun} /> : <div className="competition-empty"><h2>先选择一份报告查看趋势</h2><p>从模拟历史打开同一群体的报告，或先录入首轮成绩。</p><NativeButton onClick={() => setTab('history')}>查看历史</NativeButton><NativeButton onClick={() => setTab('input')}>录入成绩</NativeButton></div> : null}
+    {tab === 'trend' ? run ? <CompetitionTrendPanel key={`${run.id}:${trackedOpponentId ?? ''}`} run={run} initialOpponentId={trackedOpponentId ?? undefined} onOpenRun={(id) => { void openRun(id) }} /> : <div className="competition-empty"><h2>先选择一份报告查看趋势</h2><p>从模拟历史打开同一群体的报告，或先录入首轮成绩。</p><NativeButton onClick={() => setTab('history')}>查看历史</NativeButton><NativeButton onClick={() => setTab('input')}>录入成绩</NativeButton></div> : null}
 
     {tab === 'history' ? <section className="competition-card"><header><div><h2>已保存的模拟</h2><p>历史保留当时的成绩、人群配置、种子和结果。</p></div><NativeButton busy={historyLoading} disabled={busy} leadingIcon={<RefreshCw size={15} />} onClick={() => { setHistoryLoading(true); return loadHistory() }}>刷新</NativeButton></header>
       {historyError ? <p role="alert" className="competition-error">{historyError}</p> : null}
       {!history.items.length && !historyLoading && !historyError ? <p className="competition-muted">还没有模拟记录。生成排行榜后会自动保存。</p> : null}
       <ul className="competition-history-list">{history.items.map((item) => <li key={item.id}>
         <NativeButton className="competition-history-open" disabled={busy} onClick={() => openRun(item.id)}><strong>{item.title}</strong><span>{number(item.userTotal)} / {number(item.maxTotal)} 分 · {number(item.populationSize)} 人 · {item.exact ? '' : '估算约'}第 {number(item.userRank)} 名</span><small>{item.createdAt}</small></NativeButton>
-        {deleteId === item.id ? <div className="competition-actions"><span>删除此记录？</span><NativeButton variant="danger" disabled={busy} onClick={() => removeRun(item.id)}>确认删除</NativeButton><NativeButton disabled={busy} onClick={() => setDeleteId(null)}>取消</NativeButton></div> : <NativeButton className="native-icon-button" aria-label={`删除模拟记录：${item.title}`} disabled={busy} onClick={() => setDeleteId(item.id)}><Trash2 size={16} /></NativeButton>}
+        {deleteId === item.id ? <div className="competition-actions"><span>删除此记录？</span><NativeButton variant="danger" disabled={busy} onClick={() => removeRun(item.id)}>确认删除</NativeButton><NativeButton disabled={busy} onClick={() => setDeleteId(null)}>取消</NativeButton></div> : <NativeButton className="native-action-button danger-text competition-history-delete" aria-label={`删除模拟记录：${item.title}`} disabled={busy} onClick={() => setDeleteId(item.id)}>删除</NativeButton>}
       </li>)}</ul>
       {historyLoading ? <p role="status">正在载入模拟记录…</p> : null}
       {history.hasMore ? <NativeButton disabled={historyLoading || busy} onClick={() => { setHistoryLoading(true); return loadHistory(history.items.at(-1)?.id) }}>加载更早记录</NativeButton> : null}

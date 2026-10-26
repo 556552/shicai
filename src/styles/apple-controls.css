@@ -25,7 +25,7 @@ select {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  border: 0.5px solid var(--apple-separator-strong);
+  border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
   background: var(--apple-input);
@@ -91,7 +91,7 @@ select:focus,
   align-items: center;
   justify-content: center;
   gap: var(--apple-space-2);
-  border: 0.5px solid transparent;
+  border: 1px solid transparent;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
   background: var(--apple-control);
@@ -150,7 +150,8 @@ select:focus,
 .native-action-button {
   min-width: 92px;
   padding: 0 var(--apple-space-3-5);
-  font-weight: var(--apple-weight-semibold);
+  font-weight: var(--apple-weight-medium);
+  border-color: var(--apple-separator);
 }
 
 .native-action-button.inline {
@@ -173,12 +174,12 @@ select:focus,
 
 .native-action-button.primary,
 .native-icon-action.primary,
-.generate-button,
-.memory-rating.good,
-.memory-rating.easy {
+.generate-button {
   color: var(--semantic-text-on-action);
   background: var(--apple-accent);
   box-shadow: none;
+  min-height: var(--apple-control-height);
+  font-size: var(--apple-type-subheadline);
 }
 
 .native-action-button.primary:hover:not(:disabled),
@@ -391,7 +392,7 @@ progress {
   display: inline-flex;
   align-items: center;
   height: var(--apple-control-height);
-  border: 0.5px solid var(--apple-separator-strong);
+  border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   overflow: hidden;
 }

@@ -471,6 +471,7 @@ export function BackgroundAssetDetailDialog({
         <footer className="native-dialog-footer background-detail-footer">
           <NativeButton
             className={selected ? 'native-action-button primary' : 'native-action-button'}
+            disabled={selected}
             type="button"
             onClick={
               () => onSelect(asset)}
@@ -495,6 +496,7 @@ export function BackgroundLibraryPanel({
   query,
   selectedId,
   loading,
+  loadError = null,
   uploading,
   onClose,
   onRefresh,
@@ -512,6 +514,7 @@ export function BackgroundLibraryPanel({
   query: BackgroundQueryPayload
   selectedId: number | null
   loading: boolean
+  loadError?: string | null
   uploading: boolean
   onClose: () => void
   onRefresh: () => void
@@ -523,6 +526,7 @@ export function BackgroundLibraryPanel({
   onUpdate: (asset: BackgroundAsset, patch: BackgroundAssetPatch) => void
   onDelete: (asset: BackgroundAsset) => void
 }) {
+  const uploadRef = useRef<HTMLInputElement | null>(null)
   const backdropRef = useRef<HTMLDivElement | null>(null)
   const [draftQuery, setDraftQuery] = useState(query.searchTerm)
   const [isDragging, setIsDragging] = useState(false)
@@ -681,32 +685,33 @@ export function BackgroundLibraryPanel({
                 : '用于全屏结果页背景随机取色，不影响素材库图片。'}
             </p>
           </div>
-          <div className="button-row">
-            <label className="native-action-button primary">
-              <ImagePlus size={17} />
-              <span>{uploading ? '导入中' : '导入背景图片'}</span>
-              <NativeTextField
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                multiple
-                onChange={handleUpload}
-                disabled={uploading}
-              />
-            </label>
-            <NativeButton className="native-icon-action" type="button" title="刷新" onClick={onRefresh} disabled={loading}>
-              <RefreshCw size={17} />
-            </NativeButton>
-            <NativeButton className="native-icon-action" type="button" title="关闭" aria-label="关闭背景库" onClick={onClose}>
-              <X size={18} />
-            </NativeButton>
-          </div>
+          <NativeButton className="native-icon-action" type="button" title="关闭" aria-label="关闭背景库" onClick={onClose}>
+            <X size={18} />
+          </NativeButton>
         </header>
 
+        <div className="button-row background-library-actions">
+          <label className="native-action-button primary">
+            <ImagePlus size={17} />
+            <span>{uploading ? '导入中' : '导入背景图片'}</span>
+            <NativeTextField
+              ref={uploadRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              multiple
+              onChange={handleUpload}
+              disabled={uploading}
+            />
+          </label>
+          <NativeButton className="native-action-button" type="button" onClick={onRefresh} disabled={loading}>
+            <RefreshCw size={17} /><span>{loading ? '刷新中' : '刷新'}</span>
+          </NativeButton>
+        </div>
+
         <div className="background-library-summary" aria-label="背景库统计">
-          <span>可随机 {enabledCount}</span>
-          <span>停用 {disabledCount}</span>
-          <span>权重 {totalWeight.toFixed(1)}</span>
-          <span>当前 {selectedAsset ? backgroundMotionLabel(selectedAsset.motionPreset) : '未选择'}</span>
+          <span><small>可随机</small><strong>{enabledCount}</strong></span>
+          <span><small>停用</small><strong>{disabledCount}</strong></span>
+          <span><small>总权重</small><strong>{totalWeight.toFixed(1)}</strong></span>
         </div>
 
         <div className="background-library-toolbar">
@@ -755,9 +760,10 @@ export function BackgroundLibraryPanel({
 
         <div className={isDragging ? 'background-library-dropzone dragging' : 'background-library-dropzone'}>
           <ImagePlus size={18} />
-          <span>{uploading ? '正在导入并取色' : '拖拽或粘贴全屏背景图片到这里，或使用右上角导入'}</span>
+          <span>{uploading ? '正在导入并取色' : '拖拽或粘贴全屏背景图片到这里，或使用上方导入'}</span>
         </div>
 
+        {assets.length && (loadError || loading) ? <div className="background-library-dropzone" role={loadError ? 'alert' : 'status'}><span>{loadError || '正在读取背景…'}</span>{loadError ? <NativeButton onClick={onRefresh} disabled={loading}>重试</NativeButton> : null}</div> : null}
         <div className="background-library-grid" ref={gridRef}>
           {gridBefore ? <div className="background-library-virtual-spacer" style={{ height: gridBefore }} /> : null}
           {assets.length ? visibleAssets.map(
@@ -870,10 +876,11 @@ export function BackgroundLibraryPanel({
               <BackgroundEffectBinding asset={asset} onUpdate={onUpdate} />
             </article>
           )) : (
-            <div className="background-library-empty">
-              <ImagePlus size={24} />
-              <strong>{loading ? '正在加载' : hasActiveFilter || summary.total ? '没有匹配背景' : '还没有全屏背景图'}</strong>
-              <span>{hasActiveFilter || summary.total ? '可以调整搜索或筛选条件' : '导入背景图片后会自动取色并参与全屏背景随机'}</span>
+            <div className="background-library-empty" role={loadError ? 'alert' : loading ? 'status' : undefined}>
+              {loading ? <span className="native-button-spinner" aria-hidden="true" /> : <ImagePlus size={24} />}
+              <strong>{loading ? '正在读取背景…' : loadError ? '背景读取失败' : hasActiveFilter || summary.total ? '没有匹配背景' : '还没有全屏背景图'}</strong>
+              <span>{loadError || (loading ? '读取完成后将显示背景图片。' : hasActiveFilter || summary.total ? '可以调整搜索或筛选条件' : '导入背景图片后会自动取色并参与全屏背景随机')}</span>
+              {loading ? null : loadError ? <NativeButton onClick={onRefresh}>重试</NativeButton> : hasActiveFilter ? <NativeButton onClick={() => { setDraftQuery(''); onQueryChange({ searchTerm: '', statusFilter: 'all', motionFilter: 'all', offset: 0 }) }}>清除筛选</NativeButton> : <NativeButton variant="primary" onClick={() => uploadRef.current?.click()} disabled={uploading}>导入背景图片</NativeButton>}
             </div>
           )}
           {gridAfter ? <div className="background-library-virtual-spacer" style={{ height: gridAfter }} /> : null}

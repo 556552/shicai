@@ -137,7 +137,7 @@ function performance(report: CompetitionReport) {
     .map(({ id, total, sectionScores }) => ({ id, total, sectionScores }))
 }
 
-test('class competition generates profiles, compares fixed opponents and preserves history', async ({ context, page }) => {
+test('class competition generates profiles, compares fixed opponents and preserves history', async ({ context, page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   const runs = await mockCompetitionApp(context)
   await openCompetition(page)
@@ -153,6 +153,21 @@ test('class competition generates profiles, compares fixed opponents and preserv
   await expect(page.getByRole('heading', { name: '分部表现与差距', exact: true })).toBeVisible()
   await expect(page.locator('.competition-diagnostics article')).toHaveCount(3)
   await expect(page.locator('.competition-table tbody tr')).toHaveCount(31)
+  // 中文注释：窄桌面仍是原来的四列，横向滚动只发生在指标区，不能推动整张工作区。
+  for (const width of [1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 })
+    const metrics = page.locator('.competition-metrics-scroll')
+    const geometry = await metrics.evaluate((node) => {
+      const cells = [...node.querySelectorAll('.competition-metrics > div')].map((cell) => cell.getBoundingClientRect())
+      return { tops: cells.map((cell) => Math.round(cell.top)), viewport: node.clientWidth, content: node.scrollWidth, page: document.documentElement.scrollWidth, window: window.innerWidth }
+    })
+    expect(new Set(geometry.tops).size).toBe(1)
+    expect(geometry.page).toBeLessThanOrEqual(geometry.window + 1)
+    if (width === 1024) expect(geometry.content).toBeGreaterThan(geometry.viewport)
+  }
+  await page.locator('.competition-report > .competition-card').first().screenshot({ path: testInfo.outputPath('competition-desktop-1024-report.png') })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.screenshot({ path: testInfo.outputPath('competition-desktop-1440-report.png') })
   await expect(page.locator('.competition-person').first()).toContainText('女 · 17 岁 · 学生')
   await page.locator('.competition-person summary').first().click()
   await expect(page.locator('.competition-person').first()).toContainText('对手')
@@ -332,7 +347,7 @@ test('multi-round trends deduplicate corrections and track the same opponent on 
   await expect(page.locator('.competition-trend-records tbody tr')).toHaveCount(3)
   await page.getByRole('combobox', { name: '趋势成绩部分', exact: true }).selectOption('section-2')
   await expect(page.getByRole('img', { name: '第二部分成绩曲线', exact: true })).toBeVisible()
-  await expect(mine).toContainText('2.944 分')
+  await expect(mine).toContainText('2.9 分')
   await expect(page.getByRole('heading', { name: `${person.name}的累计进步与稳定性`, exact: true })).toBeVisible()
 
   await page.setViewportSize({ width: 390, height: 844 })

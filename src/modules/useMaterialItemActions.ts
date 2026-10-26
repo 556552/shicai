@@ -381,7 +381,12 @@ export function useMaterialItemActions({
       }, () => {
         patchOfflineMaterialItem(item.id, { value: nextValue })
       })
-      if (updated) updatedCount += 1
+      if (!updated) {
+        // 部分成功无需回滚；保留草稿与选择，重试时合并标签会跳过已完成项。
+        setNotice(`标签未全部更新${updatedCount ? `（已更新 ${updatedCount} 条）` : ''}，已保留选择和输入，请重试`)
+        return
+      }
+      updatedCount += 1
     }
     setSelectedItemIds(new Set())
     setBatchTagValue('')

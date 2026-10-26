@@ -85,7 +85,7 @@ describe('user appearance palette', () => {
     expect([...properties]).toEqual(before)
     expect(saveAppearanceColors(null)).toBe(true)
     expect(properties.size).toBe(0)
-    expect(meta.content).toBe('#141416')
+    expect(meta.content).toBe('#1f1f1f')
     for (const value of ['bad JSON', 'null', '[]', '{"version":2}', '{"version":1,"tokens":{"--bad":"red"}}']) {
       values.set(APPEARANCE_STORAGE_KEY, value)
       expect(readStoredAppearance()).toBeNull()
@@ -118,7 +118,7 @@ describe('user appearance palette', () => {
       expect(metas.map((meta) => meta.content)).toEqual(bootMeta)
       expect(properties.size).toBe(stored === valid ? 19 : 0)
       const dark = mode === 'dark' || (mode === 'system' && systemDark)
-      expect(bootMeta[0]).toBe(stored === valid ? valid.tokens[`--user-appearance-canvas-${dark ? 'dark' : 'light'}`] : dark ? '#141416' : '#f5f5f7')
+      expect(bootMeta[0]).toBe(stored === valid ? valid.tokens[`--user-appearance-canvas-${dark ? 'dark' : 'light'}`] : dark ? '#1f1f1f' : '#ffffff')
     }
   })
 

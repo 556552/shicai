@@ -1,4 +1,4 @@
-import { Archive, Braces, Check, Copy, Download, FolderPlus, GitMerge, Layers, MoreHorizontal, Pencil, Pin, Plus, Replace, SlidersHorizontal, Star, Trash2, X } from 'lucide-react'
+import { Archive, Braces, Check, Copy, Download, GitMerge, Layers, MoreHorizontal, Pencil, Pin, Plus, Replace, SlidersHorizontal, Star, Trash2, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import type {
   MaterialGroup,
@@ -15,7 +15,9 @@ import {
   LibrarySidebar,
   NativeButton,
   NativeMenu,
+  NativeDialog,
   NativePopover,
+  NativeSegmentedControl,
   NativeSelectField,
   NativeSheet,
   NativeTextField,
@@ -245,6 +247,71 @@ export type MaterialToolsPanelProps = {
   onBatchUpdateItemWeights: () => void | Promise<void>
   onRequestBatchDeleteItems: () => void
   onClearSelectedItems: () => void
+}
+
+/** 选择清空时一并卸载，成功自动关闭；失败或取消保留原有选择和字段。 */
+function MaterialBatchActions({
+  groups, selectedGroupId, selectedCount, busy, moveTargetGroupId, moveNewGroupName, batchTagValue,
+  onMoveTargetGroupChange, onMoveNewGroupNameChange, onBatchTagValueChange,
+  onMoveSelectedItems, onMoveSelectedItemsToNewGroup, onTagSelectedItems,
+}: Pick<MaterialToolsPanelProps,
+  | 'groups' | 'selectedGroupId' | 'selectedCount' | 'busy'
+  | 'moveTargetGroupId' | 'moveNewGroupName' | 'batchTagValue'
+  | 'onMoveTargetGroupChange' | 'onMoveNewGroupNameChange' | 'onBatchTagValueChange'
+  | 'onMoveSelectedItems' | 'onMoveSelectedItemsToNewGroup' | 'onTagSelectedItems'
+>) {
+  const [dialog, setDialog] = useState<'move' | 'tag' | null>(null)
+  const [moveMode, setMoveMode] = useState<'existing' | 'new'>('existing')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const pending = busy || saving
+  const invalid = dialog === 'tag' ? !batchTagValue.trim()
+    : moveMode === 'new' ? !moveNewGroupName.trim() : moveTargetGroupId === null
+
+  async function submit() {
+    if (pending || invalid) return
+    setSaving(true)
+    setError('')
+    try {
+      await (dialog === 'tag' ? onTagSelectedItems()
+        : moveMode === 'new' ? onMoveSelectedItemsToNewGroup() : onMoveSelectedItems())
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '操作未完成，请重试。')
+    } finally { setSaving(false) }
+  }
+
+  return <>
+    <NativeButton className="native-action-button" disabled={busy} onClick={() => { setError(''); setDialog('move') }}><Layers size={17} /><span>移动到其他库</span></NativeButton>
+    <NativeButton className="native-action-button" disabled={busy} onClick={() => { setError(''); setDialog('tag') }}><Plus size={17} /><span>编辑标签</span></NativeButton>
+    {dialog ? <DialogPortal><NativeDialog
+      className="history-filter-dialog material-batch-dialog"
+      label={dialog === 'tag' ? '批量编辑标签' : '移动素材'}
+      title={dialog === 'tag' ? '批量编辑标签' : '移动素材'}
+      description={`已选 ${selectedCount} 条素材`}
+      onClose={pending ? undefined : () => setDialog(null)}
+      footer={<>
+        <NativeButton variant="primary" busy={saving} disabled={busy || invalid} onClick={submit}>{dialog === 'tag' ? '保存标签' : '确认移动'}</NativeButton>
+        <NativeButton disabled={pending} onClick={() => setDialog(null)}>取消</NativeButton>
+      </>}
+    >
+      <div className="dialog-form-fields">
+        {dialog === 'tag' ? <>
+          <label><span>要添加的标签</span><NativeTextField autoFocus value={batchTagValue} disabled={pending} onChange={(event) => onBatchTagValueChange(event.target.value)} /></label>
+          <p className="helper-text">为选中的文本素材追加标签，保留已有标签；复杂素材会跳过。</p>
+        </> : <>
+          <NativeSegmentedControl label="移动方式" value={moveMode} onChange={setMoveMode} options={[{ value: 'existing', label: '已有素材库', disabled: pending }, { value: 'new', label: '新建素材库', disabled: pending }]} />
+          {moveMode === 'existing'
+            ? <label><span>目标素材库</span><NativeMenu autoFocus value={moveTargetGroupId ?? ''} disabled={pending} onChange={(event) => onMoveTargetGroupChange(Number(event.target.value) || null)}>
+              <option value="">请选择素材库</option>
+              {groups.filter((group) => group.id !== selectedGroupId).map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+            </NativeMenu></label>
+            : <label><span>新素材库名称</span><NativeTextField autoFocus value={moveNewGroupName} disabled={pending} onChange={(event) => onMoveNewGroupNameChange(event.target.value)} /></label>}
+          <p className="helper-text">移动后会保留素材内容，并更新原素材库与目标素材库。</p>
+        </>}
+        {error ? <p role="alert">{error}</p> : null}
+      </div>
+    </NativeDialog></DialogPortal> : null}
+  </>
 }
 
 export function MaterialToolsPanel({
@@ -499,18 +566,20 @@ export function MaterialToolsPanel({
             ) : null}
           </>
         ) : (
-          <span className="material-tools-anchor" onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget)) setToolsOpen(false)
-          }}>
-            <NativePopover
-              open={toolsOpen}
-              placement="bottom-end"
-              aria-label="筛选与素材库操作"
-              anchor={toolsTrigger}
-            >
-              {toolsPanel}
-            </NativePopover>
-          </span>
+          <>
+            {toolsTrigger}
+            {toolsOpen ? <DialogPortal><NativeDialog
+              className="history-filter-dialog"
+              label="筛选与素材库操作"
+              title="筛选条件"
+              description="筛选条件即时生效，可继续调整或清空条件。"
+              onClose={() => setToolsOpen(false)}
+              footer={<>
+                <NativeButton variant="primary" onClick={() => setToolsOpen(false)}>完成筛选</NativeButton>
+                <NativeButton onClick={() => { onStatusFilterChange('all'); onTypeFilterChange('all'); onWeightFilterChange('all'); onTagFilterChange(''); onSourceFilterChange(''); onSortModeChange(DEFAULT_MATERIAL_SORT_MODE); onCustomFieldFilterTextChange(''); onCustomFieldSortKeyChange(''); onCustomFieldGroupByChange('') }}>清空</NativeButton>
+              </>}
+            >{toolsPanel}</NativeDialog></DialogPortal> : null}
+          </>
         )}
       </div>
 
@@ -528,62 +597,12 @@ export function MaterialToolsPanel({
               <X size={17} />
               <span>停用</span>
             </NativeButton>
-            <NativeMenu
-              value={moveTargetGroupId ?? ''}
-              onChange={
-                (event) => onMoveTargetGroupChange(Number(event.target.value) || null)}
-            >
-              <option value="">移动到</option>
-              {groups
-                .filter(
-                  (group) => group.id !== selectedGroupId)
-                .map(
-                  (group) => (
-                  <option value={group.id} key={group.id}>
-                    {group.name}
-                  </option>
-                ))}
-            </NativeMenu>
-            <NativeButton
-              className="native-action-button"
-              onClick={onMoveSelectedItems}
-              disabled={moveTargetGroupId === null || busy}
-            >
-              <Layers size={17} />
-              <span>移动</span>
-            </NativeButton>
-            <NativeTextField
-              className="native-inline-input tag-input"
-              value={moveNewGroupName}
-              onChange={
-                (event) => onMoveNewGroupNameChange(event.target.value)}
-              placeholder="新素材库名"
-              title="把已选素材移动到新素材库"
+            <MaterialBatchActions
+              groups={groups} selectedGroupId={selectedGroupId} selectedCount={selectedCount} busy={busy}
+              moveTargetGroupId={moveTargetGroupId} moveNewGroupName={moveNewGroupName} batchTagValue={batchTagValue}
+              onMoveTargetGroupChange={onMoveTargetGroupChange} onMoveNewGroupNameChange={onMoveNewGroupNameChange} onBatchTagValueChange={onBatchTagValueChange}
+              onMoveSelectedItems={onMoveSelectedItems} onMoveSelectedItemsToNewGroup={onMoveSelectedItemsToNewGroup} onTagSelectedItems={onTagSelectedItems}
             />
-            <NativeButton
-              className="native-action-button"
-              onClick={onMoveSelectedItemsToNewGroup}
-              disabled={!moveNewGroupName.trim() || busy}
-            >
-              <FolderPlus size={17} />
-              <span>移到新库</span>
-            </NativeButton>
-            <NativeTextField
-              className="native-inline-input tag-input"
-              value={batchTagValue}
-              onChange={
-                (event) => onBatchTagValueChange(event.target.value)}
-              placeholder="标签"
-              title="给已选文本素材批量打标签"
-            />
-            <NativeButton
-              className="native-action-button"
-              onClick={onTagSelectedItems}
-              disabled={!batchTagValue.trim() || busy}
-            >
-              <Plus size={17} />
-              <span>打标签</span>
-            </NativeButton>
             <NativeTextField
               className="native-inline-input tag-input"
               value={batchReplaceFind}

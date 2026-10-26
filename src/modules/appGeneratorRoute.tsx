@@ -49,7 +49,7 @@ export type AppGeneratorResultPresentation =
   | { kind: 'text'; text: AppGeneratorTextPresentation }
 
 export type AppGeneratorResultView = {
-  actions: ComponentProps<typeof ResultActions> | null
+  actions: Omit<ComponentProps<typeof ResultActions>, 'resultCount'> | null
   count: number
   displayMode: ResultDisplayMode
   editor: AppGeneratorResultEditorView | null
@@ -128,6 +128,7 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result }
           {result.actions ? (
             <ResultActions
               {...result.actions}
+              resultCount={result.count}
               find={findAvailable ? { active: findOpen, onToggle: toggleFind } : null}
               copyRich={{ label: richCopyLabel, onCopy: () => void copyRich() }}
               exportAs={{ onHtml: exportHtml, onMarkdown: exportMarkdown, onPdf: () => void exportPdf() }}

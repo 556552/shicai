@@ -521,7 +521,7 @@ test('user icons preview actual symbols and styles, apply, reload and restore in
   await panel.getByLabel('生成模块图标', { exact: true }).selectOption('memory')
   await expect(preview.locator('svg')).toHaveClass(/lucide-brain/)
   await expect.poll(async () => Number.parseFloat((await iconSample(preview)).stroke)).toBeGreaterThan(Number.parseFloat(previewBefore.stroke))
-  await expect.poll(async () => (await iconSample(preview)).color).not.toBe(previewBefore.color)
+  await expect(preview).toHaveAttribute('data-icon-tone', 'accent')
   expect(await iconSample(live)).toEqual(before)
   await panel.getByRole('button', { name: '应用图标', exact: true }).click()
   await expect(live.locator('svg')).toHaveClass(/lucide-brain/)
@@ -3387,4 +3387,210 @@ test('material series reopens directly after a successful fallback load and pres
   await expect(draft).toHaveValue(manual)
   await expect(page.getByText('页面遇到异常', { exact: true })).toHaveCount(0)
   await testInfo.attach('reopened-series-after-fallback', { body: await dialog.screenshot(), contentType: 'image/png' })
+})
+
+
+// Figma 标签确认态需在真实列表回执后收起；空列表不能恢复为初始快照。
+test('Figma tag deletion preserves cancel and renders the confirmed empty result', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const data = appData()
+  Object.assign(data, { tagStats: [{ name: '验收标签', materialCount: 1, quoteCount: 0 }] })
+  await openApp(page, data)
+  let deleted = false
+  let deletes = 0
+  await page.route('**/api/load_tag_center', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({
+    tags: deleted ? [] : [{ name: '验收标签', materialCount: 1, quoteCount: 0, materialGroupCount: 1, quoteGroupCount: 0, totalCount: 1, color: null, groupName: null }],
+    total: deleted ? 0 : 1,
+    summary: { materialCount: deleted ? 0 : 1, quoteCount: 0 },
+  }) }))
+  await page.route('**/api/delete_tag', (route) => {
+    deleted = true
+    deletes += 1
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ message: '已删除标签', data }) })
+  })
+  await page.getByLabel('打开设置').click()
+  const settings = page.getByRole('dialog', { name: '系统设置', exact: true })
+  await settings.getByRole('radio', { name: '高级', exact: true }).click()
+  const panel = settings.locator('.tag-center-panel')
+  await expect(panel.locator('.tag-center-row')).toHaveCount(1)
+  await panel.locator('.tag-center-row').getByTitle('删除', { exact: true }).click()
+  await panel.locator('.tag-center-editor').getByRole('button', { name: '取消', exact: true }).click()
+  expect(deletes).toBe(0)
+  await expect(panel.locator('.tag-center-row')).toHaveCount(1)
+  await panel.locator('.tag-center-row').getByTitle('删除', { exact: true }).click()
+  await panel.locator('.tag-center-editor').getByRole('button', { name: '确认删除', exact: true }).click()
+  await expect.poll(() => deletes).toBe(1)
+  await expect(panel.locator('.tag-center-row')).toHaveCount(0)
+  await expect(panel).toContainText('没有匹配的标签')
+})
+
+test('Figma desktop import keeps its three columns reachable at narrow widths', async ({ page }) => {
+  await page.setViewportSize({ width: 1140, height: 900 })
+  await openApp(page)
+  await workspaceModuleButton(page, 'materials').click()
+  await page.locator('[data-import-tasks-trigger]').click()
+  await page.locator('.import-tasks-sheet').getByRole('button', { name: '新建导入', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '文档导入拆分' })
+  await expect(dialog).toBeVisible()
+  for (const width of [1140, 1024]) {
+    await page.setViewportSize({ width, height: 900 })
+    const issues = await dialog.evaluate((root) => {
+      const body = root.querySelector<HTMLElement>('.document-import-body')!
+      const preview = root.querySelector<HTMLElement>('.document-import-preview')!
+      const workbench = root.querySelector<HTMLElement>('.document-pdf-workbench')!
+      const inspector = root.querySelector<HTMLElement>('.document-import-inspector')!
+      const panel = root.querySelector<HTMLElement>('.document-import-dialog')!
+      const footer = root.querySelector<HTMLElement>('.document-import-footer')!
+      const boxes = [preview, workbench, inspector].map((element) => element.getBoundingClientRect())
+      const issues: string[] = []
+      if (boxes.some((box) => Math.abs(box.top - boxes[0].top) > 1)) issues.push('three columns changed into stacked sections')
+      if (getComputedStyle(body).overflowX !== 'auto') issues.push('desktop body cannot scroll to its inspector')
+      body.scrollLeft = body.scrollWidth
+      if (inspector.getBoundingClientRect().right > body.getBoundingClientRect().right + 2) issues.push('inspector cannot be reached')
+      if (footer.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom + 2) issues.push('footer is clipped')
+      if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('workbench creates page overflow')
+      return issues
+    })
+    expect(issues, String(width)).toEqual([])
+  }
+})
+
+
+test('Figma Web theme keeps desktop hierarchy and shared controls usable in both themes', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  const data = appData()
+  data.settings.theme = 'light'
+  await openApp(page, data)
+  await page.route('**/api/save_app_settings', async (route) => {
+    Object.assign(data.settings, route.request().postDataJSON().settings)
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) })
+  })
+  const artifactRoot = process.env.FIGMA_IMPLEMENTATION_ARTIFACTS
+  for (const theme of ['light', 'dark'] as const) {
+    if (theme === 'dark') {
+      await page.locator('.topbar-more-anchor > .native-popover-anchor').getByRole('button', { name: '更多', exact: true }).click()
+      await page.getByRole('button', { name: '切换到深色模式', exact: true }).click()
+    }
+    await expect(page.locator('.app-shell')).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(31, 31, 31)')
+    const geometry = await page.locator('.topbar').evaluate((bar) => {
+      const shell = document.querySelector('.app-shell')!
+      const side = document.querySelector('.library-sidebar')!
+      const heading = document.querySelector('.module-page-header h1')!
+      return { bar: bar.getBoundingClientRect().height, sidebar: side.getBoundingClientRect().width, font: getComputedStyle(heading).fontFamily, canvas: getComputedStyle(shell).backgroundColor, overflow: document.documentElement.scrollWidth > window.innerWidth }
+    })
+    expect(geometry.bar).toBe(74)
+    expect(geometry.sidebar).toBe(272)
+    expect(geometry.font).not.toMatch(/Songti|Palatino|Georgia/)
+    expect(geometry.canvas).toBe(theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(31, 31, 31)')
+    expect(geometry.overflow).toBe(false)
+    const assets = await page.locator('.workspace-design-glyph').evaluateAll((elements) => elements.map((e) => ({ mask: getComputedStyle(e).maskImage, w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })))
+    expect(assets.length).toBeGreaterThan(4)
+    expect(assets.every((asset) => asset.mask.startsWith('url(') && asset.w > 0 && asset.w === asset.h)).toBe(true)
+    if (artifactRoot) await page.screenshot({ path: `${artifactRoot}/generator-${theme}-1440.png` })
+  }
+  await page.locator('.sidebar-system-button').click()
+  await page.getByRole('button', { name: '数据连接', exact: true }).click()
+  const connection = page.getByRole('dialog', { name: '数据连接', exact: true })
+  await expect(connection.getByRole('textbox').first()).toHaveValue(/MySQL|SQLite/)
+  await connection.getByRole('button', { name: '完成', exact: true }).click()
+  await expect(connection).toHaveCount(0)
+})
+
+test('Figma new library dialog preserves failed input and opens the created library', async ({ page }, testInfo) => {
+  const data = appData()
+  Object.assign(data, { categories: [{ id: 11, name: '学习分类', parentId: null, sortOrder: 0, createdAt, updatedAt: createdAt }] })
+  await openApp(page, data)
+  await page.route('**/api/save_app_settings', async (route) => {
+    Object.assign(data.settings, route.request().postDataJSON().settings)
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) })
+  })
+  let attempts = 0
+  let createdCategoryId: number | null = null
+  await page.route('**/api/create_group', async (route) => {
+    const payload = route.request().postDataJSON() as { name: string; categoryId: number | null }
+    attempts += 1
+    if (attempts === 1) return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: '测试保存失败' }) })
+    createdCategoryId = payload.categoryId
+    data.groups.push({ id: 4, name: payload.name, itemCount: 0, createdAt, updatedAt: createdAt })
+    data.activeGroupId = 4
+    data.items = []
+    data.materialPage = { total: 0, limit: 60, offset: 0, hasMore: false }
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ message: '素材库已创建', data }) })
+  })
+  await (testInfo.project.use.isMobile ? page.locator('[data-mobile-tab-value="materials"]') : workspaceModuleButton(page, 'materials')).click()
+  await page.getByRole('button', { name: '新建素材库', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '创建素材库', exact: true })
+  const name = dialog.getByRole('textbox', { name: '新素材库名称' })
+  await expect(name).toBeFocused()
+  await expect(dialog.getByRole('button', { name: '创建并打开', exact: true })).toBeDisabled()
+  await name.fill('设计验收新库')
+  await dialog.getByRole('combobox', { name: '新素材库所属分类' }).selectOption('11')
+  if (process.env.FIGMA_IMPLEMENTATION_ARTIFACTS) await page.screenshot({ path: `${process.env.FIGMA_IMPLEMENTATION_ARTIFACTS}/new-library-${testInfo.project.name}.png` })
+  await dialog.getByRole('button', { name: '创建并打开', exact: true }).click()
+  await expect.poll(() => attempts).toBe(1)
+  await expect(dialog).toBeVisible()
+  await expect(name).toHaveValue('设计验收新库')
+  await expect(dialog.getByRole('button', { name: '创建并打开', exact: true })).toBeEnabled()
+  await dialog.getByRole('button', { name: '创建并打开', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('.material-library-dialog')).toContainText('设计验收新库')
+  expect(createdCategoryId).toBe(11)
+})
+
+test('Figma batch dialogs keep selection on cancel and failure and close on successful move', async ({ page }, testInfo) => {
+  await openApp(page)
+  await (testInfo.project.use.isMobile ? page.locator('[data-mobile-tab-value="materials"]') : workspaceModuleButton(page, 'materials')).click()
+  await page.locator('.material-library-card-main').first().click()
+  const library = page.locator('.material-library-dialog')
+  await page.waitForLoadState('networkidle')
+  const checkbox = library.getByRole('checkbox', { name: '选择素材' }).first()
+  await checkbox.check()
+  await library.getByRole('button', { name: '编辑标签', exact: true }).click()
+  const tags = page.getByRole('dialog', { name: '批量编辑标签', exact: true })
+  await tags.getByRole('textbox', { name: '要添加的标签' }).fill('复盘')
+  await tags.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(tags).toHaveCount(0)
+  await expect(checkbox).toBeChecked()
+  await library.getByRole('button', { name: '编辑标签', exact: true }).click()
+  await expect(tags.getByRole('textbox', { name: '要添加的标签' })).toHaveValue('复盘')
+  let tagAttempts = 0
+  await page.route('**/api/update_item', async (route) => {
+    tagAttempts += 1
+    if (tagAttempts === 1) return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: '测试标签保存失败' }) })
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ message: '标签已保存' }) })
+  })
+  await tags.getByRole('button', { name: '保存标签', exact: true }).click()
+  await expect.poll(() => tagAttempts).toBe(1)
+  await expect(tags.getByRole('textbox', { name: '要添加的标签' })).toHaveValue('复盘')
+  await expect(tags.getByRole('button', { name: '保存标签', exact: true })).toBeEnabled()
+  await tags.getByRole('button', { name: '保存标签', exact: true }).click()
+  await expect(tags).toHaveCount(0)
+  await checkbox.check()
+  await library.getByRole('button', { name: '移动到其他库', exact: true }).click()
+  const move = page.getByRole('dialog', { name: '移动素材', exact: true })
+  await expect(move.getByRole('button', { name: '确认移动', exact: true })).toBeDisabled()
+  await move.getByRole('combobox', { name: '目标素材库' }).selectOption('2')
+  if (process.env.FIGMA_IMPLEMENTATION_ARTIFACTS) await page.screenshot({ path: `${process.env.FIGMA_IMPLEMENTATION_ARTIFACTS}/batch-move-${testInfo.project.name}.png` })
+  let moveAttempts = 0
+  await page.route('**/api/move_items', async (route) => {
+    moveAttempts += 1
+    if (moveAttempts === 1) return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: '测试移动失败' }) })
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ message: '移动完成' }) })
+  })
+  await move.getByRole('button', { name: '确认移动', exact: true }).click()
+  await expect.poll(() => moveAttempts).toBe(1)
+  await expect(move).toBeVisible()
+  await expect(move.getByRole('combobox', { name: '目标素材库' })).toHaveValue('2')
+  await expect(move.getByRole('button', { name: '确认移动', exact: true })).toBeEnabled()
+  const geometry = await move.evaluate((element) => {
+    const bounds = element.getBoundingClientRect()
+    return { left: bounds.left, right: bounds.right, bottom: bounds.bottom, width: window.innerWidth, height: window.innerHeight }
+  })
+  expect(geometry.left).toBeGreaterThanOrEqual(0)
+  expect(geometry.right).toBeLessThanOrEqual(geometry.width)
+  expect(geometry.bottom).toBeLessThanOrEqual(geometry.height)
+  await move.getByRole('button', { name: '确认移动', exact: true }).click()
+  await expect(move).toHaveCount(0)
+  await expect(library.locator('.batch-tools')).toHaveCount(0)
 })

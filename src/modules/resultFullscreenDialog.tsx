@@ -171,7 +171,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
         />
         <div className="result-fullscreen-panel">
           <header className="result-fullscreen-header">
-            <div><span className="eyebrow">结果预览</span><strong>{props.resultCount} 条</strong></div>
+            <div><span className="eyebrow">结果预览</span><strong>{props.resultCount} 条</strong>{props.backgroundLoading ? <small role="status">正在读取背景…</small> : null}</div>
             <div className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏">
               <NativeButton className="native-action-button" type="button" title="复制结果" onClick={props.onCopy} disabled={!props.resultText}>
                 <Copy size={17} /><span>复制</span>

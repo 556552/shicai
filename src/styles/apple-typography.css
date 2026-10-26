@@ -43,17 +43,15 @@ h6 {
  * 代码、时间戳一类的短串，衬线在那种场景下反而拖慢辨认，所以正文与控件一律保持无衬线。
  * 衬线撑不起字重，所以这几档统一降到 medium——宋体族加粗会糊，靠字号和字形本身拉开层级就够。
  */
-.brand-title span,
 .access-poem-line-featured,
 .access-poem-line,
-.module-page-header h1,
-.module-page-header strong,
 .display-markdown :is(h1, h2, h3) {
   font-family: var(--apple-serif-font);
   font-weight: var(--apple-weight-medium);
 }
 
 .brand-title span {
+  font-family: var(--apple-font);
   font-size: var(--apple-type-title-1);
   line-height: var(--apple-leading-display);
   letter-spacing: var(--apple-tracking-display);
@@ -73,6 +71,8 @@ h6 {
 
 .module-page-header h1,
 .module-page-header strong {
+  font-family: var(--apple-font);
+  font-weight: var(--apple-weight-bold);
   font-size: var(--apple-type-title-1);
   line-height: var(--apple-leading-title);
   letter-spacing: var(--apple-tracking-display);

@@ -72,14 +72,15 @@ body,
   position: sticky;
   top: 0;
   z-index: 820;
-  min-height: 66px;
+  min-height: 74px;
+  height: 74px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--apple-space-4-5);
+  gap: var(--apple-space-4);
   padding: var(--apple-space-2-5) var(--apple-space-5);
-  border-bottom: 0;
-  background: transparent;
+  border-bottom: 1px solid var(--apple-separator);
+  background: var(--apple-toolbar);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -157,10 +158,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   align-items: center;
   gap: var(--apple-space-1);
-  padding: var(--apple-space-1) var(--apple-space-1) var(--apple-space-1) var(--apple-space-2);
+  padding: 0;
   min-height: var(--apple-touch-height);
-  border: 1px solid transparent;
-  border-radius: var(--apple-radius-panel);
+  border: 0;
+  border-radius: 0;
   background: transparent;
   box-shadow: none;
   -webkit-backdrop-filter: none;
@@ -248,7 +249,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 /* 语录图标改用品牌朱砂：它是产品的"印"，出现在这里刚好，也让顶栏唯一的色点不再是一枚蓝。 */
 .quote-widget-icon {
-  color: var(--apple-brand);
+  color: var(--apple-text-secondary);
 }
 
 .quote-widget-content {
@@ -262,6 +263,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: var(--apple-type-subheadline);
+  line-height: var(--apple-leading-caption);
 }
 
 .quote-widget-body strong {
@@ -274,10 +277,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   align-items: center;
   gap: var(--apple-space-1-5);
-  margin-bottom: var(--apple-space-px);
+  margin-bottom: 0;
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption-2);
-  line-height: var(--apple-leading-title);
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
 }
 
 .quote-widget-meta small,
@@ -331,12 +334,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .topbar-actions {
   gap: var(--apple-space-0-5);
   padding: var(--apple-space-1);
-  border: 1px solid var(--apple-functional-glass-border);
-  border-radius: var(--apple-radius-panel);
-  background: var(--apple-functional-glass);
-  box-shadow: var(--apple-functional-glass-shadow);
-  -webkit-backdrop-filter: var(--apple-material-regular);
-  backdrop-filter: var(--apple-material-regular);
+  border: 0;
+  border-radius: var(--apple-radius-chip);
+  background: transparent;
+  box-shadow: none;
 }
 
 .topbar-actions > .native-icon-action,
@@ -456,6 +457,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   align-items: center;
   gap: var(--apple-space-2-5);
+  flex: 0 1 180px;
 }
 
 .topbar-context .workspace-identity-icon {
@@ -475,12 +477,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: var(--apple-type-subheadline);
 }
 
 .topbar-context-copy small {
   color: var(--apple-text-tertiary);
   /* 10px 在中文下已经低于可辨认下限，笔画多的字会糊成一团。 */
-  font-size: var(--apple-type-caption-2);
+  font-size: var(--apple-type-caption);
   letter-spacing: 0;
 }
 
@@ -519,7 +522,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   flex: 0 0 auto;
   display: flex;
   align-items: stretch;
-  gap: var(--apple-space-1-5);
+  gap: var(--apple-space-4);
 }
 
 /* 计时器样式仍随 lazy chunk 加载；首屏只保留与实体一致的响应式占位。 */
@@ -598,8 +601,12 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .library-sidebar.group-panel {
+  border: 0;
+  border-radius: 0;
+  background: var(--apple-sidebar);
   display: flex;
   flex-direction: column;
+  padding: var(--apple-space-2) var(--apple-space-2-5);
 }
 
 .topbar,
@@ -625,7 +632,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   gap: var(--apple-space-4);
   overflow-y: auto;
   padding-bottom: var(--apple-space-3);
-  margin-bottom: var(--apple-space-3);
+  margin-bottom: 0;
   border-bottom: 1px solid var(--apple-separator);
 }
 
@@ -1240,7 +1247,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .module-nav-row {
   width: 100%;
   min-width: 0;
-  min-height: 44px;
+  min-height: 52px;
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr);
   grid-template-rows: auto auto;
@@ -1265,11 +1272,15 @@ html[data-desktop-platform='macos'] .app-toolbar {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: var(--apple-type-caption);
+  font-weight: var(--apple-weight-regular);
+  line-height: var(--apple-leading-caption);
 }
 
 .module-nav-row strong {
-  font-size: var(--apple-type-body);
-  font-weight: var(--apple-weight-semibold);
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-caption);
 }
 
 .module-nav-row small {
@@ -1394,12 +1405,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .system-settings-header {
   flex: 0 0 auto;
-  min-height: 66px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--apple-space-4);
-  padding: var(--apple-space-3-5) var(--apple-space-4);
   border-bottom: 1px solid var(--apple-separator);
   background: var(--apple-surface-solid);
 }
@@ -2140,7 +2149,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   padding: var(--apple-space-4-5);
   padding-bottom: var(--apple-space-14);
   isolation: isolate;
-  background: var(--apple-bg);
 }
 
 .access-shell .site-compliance-footer {
@@ -2156,11 +2164,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   position: relative;
   z-index: 1;
   border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
   /* 同上：不透明实色背景不叠材质模糊。这里的层叠上下文由本块的 position + z-index 建立。
      解锁页是首屏第一眼，更不该为看不见的模糊付一次全屏合成。 */
-  background: var(--apple-surface);
-  box-shadow: var(--apple-shadow-strong);
 }
 
 .access-card {
@@ -2275,7 +2280,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   flex-direction: column;
   gap: var(--apple-space-3);
-  padding: var(--apple-space-3) var(--apple-space-5) var(--apple-space-5);
+  padding: var(--apple-space-4) var(--apple-space-5) var(--apple-space-5);
   overflow: auto;
 }
 
@@ -3018,9 +3023,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .generator-workspace-page .module-page-header .generate-button {
   width: auto;
   min-width: 168px;
-  min-height: 44px;
+  min-height: 36px;
   flex: 0 0 auto;
   padding: 0 var(--apple-space-6);
+  height: 36px;
+  font-size: var(--apple-type-subheadline);
 }
 
 .workspace-module-memory .memory-page {
@@ -4371,5 +4378,48 @@ html[data-desktop-platform='macos'] .app-toolbar {
   /* Desktop search already has a persistent home in the sidebar. */
   .topbar-actions > [aria-label='全局搜索'] {
     display: none;
+  }
+}
+
+/* 设置面板随功能懒加载；复用设计稿的标题、状态与内容层级，不进入首屏样式聚合。 */
+.system-settings-header {
+  min-height: 98px;
+  padding: var(--apple-space-4);
+}
+
+.system-settings-title > strong {
+  font-size: var(--apple-type-title-2);
+  line-height: var(--apple-leading-section);
+  font-weight: var(--apple-weight-medium);
+}
+
+.system-settings-title > small {
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
+}
+
+.system-settings-summary {
+  border-radius: var(--apple-radius-card);
+  background: var(--apple-surface-secondary);
+}
+
+.settings-database-status::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: var(--apple-space-1);
+  border-radius: 50%;
+  background: var(--semantic-status-warning-visual);
+}
+
+.settings-database-status.connected::before {
+  background: var(--semantic-status-success-visual);
+}
+
+@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+  .system-settings-header {
+    min-height: 0;
+    padding: var(--apple-space-2-5) var(--apple-space-3);
   }
 }

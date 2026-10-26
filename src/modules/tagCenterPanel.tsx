@@ -132,7 +132,8 @@ export function TagCenterPanel({
   onUpdateTagMeta,
   statusOk,
 }: TagCenterPanelProps) {
-  const [result, setResult] = useState<TagCenterResult>(() => resultFromStats(initialTags))
+  // null 表示尚未读取；空 tags 是已确认的空结果，不能回退到删除前的初始快照。
+  const [result, setResult] = useState<TagCenterResult | null>(null)
   const [searchState, setSearchState] = useState(() => ({
     initialSearchTerm,
     value: initialSearchTerm,
@@ -151,7 +152,7 @@ export function TagCenterPanel({
   const [ruleDraft, setRuleDraft] = useState<AutoTagRuleDraft>(DEFAULT_RULE_DRAFT)
   const [ruleTargetText, setRuleTargetText] = useState('')
   const initialResult = useMemo(() => resultFromStats(initialTags), [initialTags])
-  const resolvedResult = result.tags.length ? result : initialResult
+  const resolvedResult = result ?? initialResult
   const searchTerm = searchState.initialSearchTerm === initialSearchTerm ? searchState.value : initialSearchTerm
   const disabled = busy || loading || rulesLoading || !statusOk
   const normalizedSearch = searchTerm.trim().replace(/^#+/, '').toLowerCase()
@@ -183,7 +184,7 @@ export function TagCenterPanel({
     setErrorMessage('')
     try {
       const next = await onLoadTagCenter({ searchTerm, source, limit: 300 })
-      setResult(next)
+      setResult({ ...next, summary: next.summary ?? resultFromStats(next.tags).summary })
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : '标签中心加载失败')
     } finally {
@@ -416,8 +417,8 @@ export function TagCenterPanel({
               value={draftName}
             />
           )}
-          <NativeButton className="native-action-button primary" type="submit" disabled={disabled}>
-            <Check size={15} />
+          <NativeButton className={actionMode === 'delete' ? 'native-action-button danger-text' : 'native-action-button primary'} variant={actionMode === 'delete' ? 'danger' : 'primary'} type="submit" disabled={disabled}>
+            {actionMode === 'delete' ? <Trash2 size={15} /> : <Check size={15} />}
             <span>{actionMode === 'delete' ? '确认删除' : '确认'}</span>
           </NativeButton>
           <NativeButton className="native-action-button" type="button" onClick={cancelAction} disabled={disabled}>
@@ -454,7 +455,7 @@ export function TagCenterPanel({
                     <NativeButton className="native-icon-action" type="button" title="合并" onClick={() => startAction(tag, 'merge')} disabled={disabled}>
                       <GitMerge size={15} />
                     </NativeButton>
-                    <NativeButton className="native-icon-action" type="button" title="删除" onClick={() => startAction(tag, 'delete')} disabled={disabled}>
+                    <NativeButton className="native-icon-action danger" type="button" title="删除" onClick={() => startAction(tag, 'delete')} disabled={disabled}>
                       <Trash2 size={15} />
                     </NativeButton>
                   </div>

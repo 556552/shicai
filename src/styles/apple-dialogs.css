@@ -2200,3 +2200,11 @@
     flex: 1 1 0;
   }
 }
+
+
+.result-export-dialog, .history-filter-dialog { width: min(720px, 100%); }
+.connection-info-dialog { width: min(840px, 100%); }
+.dialog-form-fields, .dialog-form-fields > label { display: grid; gap: var(--apple-space-4); }
+.dialog-form-fields > label { gap: var(--apple-space-1); }
+.material-library-create-dialog { width: min(560px, 100%); }
+.material-batch-dialog { width: min(640px, 100%); }

@@ -21,7 +21,9 @@ import {
 } from '../materialLibraryCategories'
 import {
   CategoryOutline,
+  DialogPortal,
   NativeButton,
+  NativeDialog,
   NativeEmptyState,
   NativeMenu,
   NativeTextField,
@@ -102,6 +104,7 @@ export function MaterialLibraryWorkspace({
   pinnedGroupIds,
 }: MaterialLibraryWorkspaceProps) {
   const [newGroupName, setNewGroupName] = useState('')
+  const [newGroupCategoryId, setNewGroupCategoryId] = useState<number | null>(null)
   const [newCategoryName, setNewCategoryName] = useState('')
   const [newCategoryParentId, setNewCategoryParentId] = useState<number | null>(null)
   const [creatingGroup, setCreatingGroup] = useState(false)
@@ -183,6 +186,11 @@ export function MaterialLibraryWorkspace({
     window.requestAnimationFrame(() => createGroupTriggerRef.current?.focus())
   }
 
+  function startGroupCreation() {
+    setNewGroupCategoryId(categoryIdForNewGroup(effectiveCategoryFilter))
+    setCreatingGroup(true)
+  }
+
   function closeCategoryCreation() {
     setCreatingCategory(false)
     setNewCategoryName('')
@@ -210,8 +218,9 @@ export function MaterialLibraryWorkspace({
 
   async function createGroup() {
     const name = newGroupName.trim()
-    if (!name) return
-    if (await onCreateGroup(name, categoryIdForNewGroup(effectiveCategoryFilter))) {
+    if (!name || busy || !statusOk) return
+    const categoryId = categories.some((category) => category.id === newGroupCategoryId) ? newGroupCategoryId : null
+    if (await onCreateGroup(name, categoryId)) {
       closeGroupCreation()
     }
   }
@@ -394,56 +403,68 @@ export function MaterialLibraryWorkspace({
               <Layers size={16} />
               <span>{organizing ? '退出整理' : '整理素材库'}</span>
             </NativeButton>
-            {creatingGroup ? (
-              <div className="material-library-create">
+            <NativeButton
+              className="native-action-button material-library-create-toggle"
+              ref={createGroupTriggerRef}
+              type="button"
+              title="新建素材库"
+              aria-expanded={creatingGroup}
+              onClick={startGroupCreation}
+              disabled={!statusOk || busy}
+            >
+              <Plus size={16} />
+              <span>新建素材库</span>
+            </NativeButton>
+          </div>
+        )}
+      />
+
+      {creatingGroup ? (
+        <DialogPortal>
+          <NativeDialog
+            className="material-library-create-dialog"
+            label="创建素材库"
+            title="创建素材库"
+            onClose={busy ? undefined : closeGroupCreation}
+            footer={<>
+              <NativeButton variant="primary" onClick={createGroup} busy={busy} disabled={!newGroupName.trim() || !statusOk}>创建并打开</NativeButton>
+              <NativeButton onClick={closeGroupCreation} disabled={busy}>取消</NativeButton>
+            </>}
+          >
+            <div className="dialog-form-fields">
+              <label>
+                <span>素材库名称</span>
                 <NativeTextField
                   value={newGroupName}
                   onChange={(event) => setNewGroupName(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter') void createGroup()
-                    if (event.key === 'Escape') closeGroupCreation()
+                    if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                      event.preventDefault()
+                      void createGroup()
+                    }
                   }}
                   aria-label="新素材库名称"
                   placeholder="新素材库"
                   disabled={!statusOk || busy}
                   autoFocus
                 />
-                <NativeButton
-                  className="native-icon-action primary"
-                  type="button"
-                  title="创建素材库"
-                  onClick={createGroup}
-                  disabled={!newGroupName.trim() || !statusOk || busy}
+              </label>
+              <label>
+                <span>所属分类</span>
+                <NativeMenu
+                  aria-label="新素材库所属分类"
+                  value={categories.some((category) => category.id === newGroupCategoryId) ? newGroupCategoryId ?? '' : ''}
+                  onChange={(event) => setNewGroupCategoryId(event.target.value ? Number(event.target.value) : null)}
+                  disabled={!statusOk || busy}
                 >
-                  <Check size={18} />
-                </NativeButton>
-                <NativeButton
-                  className="native-icon-action"
-                  type="button"
-                  title="取消新建素材库"
-                  onClick={closeGroupCreation}
-                  disabled={busy}
-                >
-                  <X size={18} />
-                </NativeButton>
-              </div>
-            ) : (
-              <NativeButton
-                className="native-action-button material-library-create-toggle"
-                ref={createGroupTriggerRef}
-                type="button"
-                title="新建素材库"
-                aria-expanded={false}
-                onClick={() => setCreatingGroup(true)}
-                disabled={!statusOk || busy}
-              >
-                <Plus size={16} />
-                <span>新建素材库</span>
-              </NativeButton>
-            )}
-          </div>
-        )}
-      />
+                  <option value="">未分类</option>
+                  {allCategoryRows.map(({ category }) => <option value={category.id} key={category.id}>{categoryPaths.get(category.id) ?? category.name}</option>)}
+                </NativeMenu>
+              </label>
+            </div>
+          </NativeDialog>
+        </DialogPortal>
+      ) : null}
 
       <div
         className="material-library-browser"
@@ -802,7 +823,7 @@ export function MaterialLibraryWorkspace({
                     : '连接恢复前仍可尝试创建；如果失败，等就绪后刷新再试。'}
                 action={groups.length ? null : (
                   <div className="empty-guide-actions">
-                    <NativeButton className="native-action-button primary" type="button" onClick={() => setCreatingGroup(true)} disabled={busy}>
+                    <NativeButton className="native-action-button primary" type="button" onClick={startGroupCreation} disabled={busy}>
                       <Plus size={16} />
                       <span>创建第一个素材库</span>
                     </NativeButton>

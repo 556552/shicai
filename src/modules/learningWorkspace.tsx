@@ -17,7 +17,6 @@ import {
   Target,
   Trash2,
   TrendingUp,
-  X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
@@ -204,8 +203,8 @@ function LearningSessionRunner({
           <strong>{session.sourceTitle}</strong>
           <small>{session.currentStep + 1} / {session.steps.length} · 预计 {session.durationMinutes} 分钟</small>
         </div>
-        <NativeButton className="native-icon-action" type="button" title="结束本次学习" onClick={() => void onAbandon()} disabled={busy}>
-          <X size={18} />
+        <NativeButton className="native-action-button" type="button" title="结束本次学习" onClick={() => void onAbandon()} disabled={busy}>
+          <span>结束</span>
         </NativeButton>
       </header>
       <div className="learning-session-progress" aria-hidden="true">
@@ -219,6 +218,8 @@ function LearningSessionRunner({
           onChange={(event) => setResponse(event.target.value)}
           placeholder="写下你的回答、解释、步骤或反思……"
           rows={8}
+          disabled={busy}
+          aria-label={step.prompt}
           autoFocus
         />
         {session.sourceType !== 'manual' && session.sourceId ? (
@@ -228,11 +229,13 @@ function LearningSessionRunner({
       <div className="learning-session-feedback">
         <div>
           <small>你有多确定？</small>
-          <div className="learning-choice-row">
+          <div className="learning-choice-row" role="group" aria-label="你有多确定？">
             {confidenceOptions.map((option) => (
               <NativeButton
                 className={confidence === option.value ? 'native-action-button active' : 'native-action-button'}
                 type="button"
+                aria-pressed={confidence === option.value}
+                disabled={busy}
                 onClick={() => setConfidence(option.value)}
                 key={option.value}
               >
@@ -243,11 +246,13 @@ function LearningSessionRunner({
         </div>
         <div>
           <small>这一步完成得怎么样？</small>
-          <div className="learning-choice-row">
+          <div className="learning-choice-row" role="group" aria-label="这一步完成得怎么样？">
             {resultOptions.map((option) => (
               <NativeButton
                 className={score === option.value ? 'native-action-button active' : 'native-action-button'}
                 type="button"
+                aria-pressed={score === option.value}
+                disabled={busy}
                 onClick={() => setScore(option.value)}
                 key={option.value}
               >
@@ -257,12 +262,13 @@ function LearningSessionRunner({
           </div>
         </div>
         <div>
-          <small>完成时是否使用了提示或参考资料？</small>
+          <small>提示使用情况 · 点击下方按钮切换</small>
           <div className="learning-choice-row">
             <NativeButton
-              className={usedHint ? 'native-action-button active' : 'native-action-button'}
+              className="native-action-button active"
               type="button"
               aria-pressed={usedHint}
+              disabled={busy}
               onClick={() => setUsedHint((current) => !current)}
             >
               {usedHint ? '已使用提示' : '独立完成'}
@@ -615,7 +621,7 @@ export function LearningWorkspace({
           {stats && (stats.todayMinutes || stats.completedSessions) ? (
           <section className="learning-today-summary" aria-label="今日学习概览">
             <article><Clock3 size={19} /><span><small>今日投入</small><strong>{stats.todayMinutes} 分钟</strong></span></article>
-            <article><Target size={19} /><span><small>近七日表现</small><strong>{stats.averageScore}%</strong></span></article>
+            <article><Target size={19} /><span><small>近七日练习得分</small><strong>{stats.averageScore}%</strong></span></article>
             <article><Brain size={19} /><span><small>提示使用</small><strong>{stats.hintRate}%</strong></span></article>
           </section>
           ) : null}
@@ -776,9 +782,9 @@ export function LearningWorkspace({
         <div className="learning-progress">
           {stats?.completedSessions ? (
           <section className="learning-progress-hero">
-            <div><TrendingUp size={22} /><span><small>近七日学习表现</small><strong>{stats.averageScore}%</strong></span></div>
-            <div><Target size={22} /><span><small>信心偏差</small><strong>{stats.confidenceGap}%</strong></span></div>
-            <div><CheckCircle2 size={22} /><span><small>完成会话</small><strong>{stats.completedSessions}</strong></span></div>
+            <div><TrendingUp size={22} /><span><small>近七日练习得分</small><strong>{stats.averageScore}<em>%</em></strong></span></div>
+            <div><Target size={22} /><span><small>信心偏差</small><strong>{stats.confidenceGap}<em>%</em></strong></span></div>
+            <div><CheckCircle2 size={22} /><span><small>完成学习会话</small><strong>{stats.completedSessions}</strong></span></div>
           </section>
           ) : (
             <NativeEmptyState
@@ -797,16 +803,16 @@ export function LearningWorkspace({
             <section className="learning-skill-states">
               <header>
                 <strong>学习者状态</strong>
-                <small>综合无提示表现、信心偏差和提示依赖；只用于安排下一步，不给个人贴标签。</small>
+                <small>练习得分按步骤统计；信心偏差和提示使用率用于安排下一步，不给个人贴标签。</small>
               </header>
               <div>
                 {(overview?.skillStates ?? []).slice(0, 12).map((state) => (
                   <article key={`${state.sourceType}:${state.sourceId ?? state.sourceTitle}`}>
                     <span>
                       <strong>{state.sourceTitle}</strong>
-                      <small>{state.attemptCount} 次记录 · {state.masteryScore === null
+                      <small>{state.attemptCount} 步练习记录 · {state.masteryScore === null
                         ? '掌握程度待评估'
-                        : `最近掌握 ${state.masteryScore}%`}</small>
+                        : `最近得分 ${state.masteryScore}%`}</small>
                     </span>
                     <div>
                       <small>信心偏差 {state.confidenceGap}%</small>
@@ -834,7 +840,7 @@ export function LearningWorkspace({
             <div>
               <span className="eyebrow">方法库</span>
               <h2>方法不是目的，解决学习问题才是</h2>
-              <p>每种方法都由通用学习动作组合而成，可以持续扩展而不增加新的业务页面。</p>
+              <p>按学习目标选择方法，查看适用内容与练习步骤。</p>
             </div>
             <NativeButton className="native-action-button primary" type="button" onClick={() => setMethodEditor({ template: null })}>
               <Plus size={16} />

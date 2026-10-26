@@ -129,6 +129,9 @@ export function useMaterialLibraryActions({
         }
         setGenerationSourceScope(scope)
         await persistSettings({ defaultGroupId: created.id, generationSourceScope: scope })
+        // 创建成功后进入新库，后续添加和导入继续复用当前素材库上下文。
+        setMaterialLibraryDialogOpen(true)
+        setMobileView('materials')
       }
       setNotice(result.message)
     })

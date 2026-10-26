@@ -438,7 +438,7 @@ export function TextResultPreview({
           {virtualAfter ? <div className="result-virtual-spacer" style={{ height: virtualAfter }} /> : null}
         </div>
       ) : (
-        <NativeEmptyState className="text-result-empty" title="还没有结果" description={emptyText} action={emptyAction} />
+        <NativeEmptyState className="text-result-empty" title="准备好，开始生成" description={emptyText} action={emptyAction} />
       )}
     </div>
   )
@@ -702,7 +702,7 @@ function useResultGridColumns(
     fullscreen,
     mode,
     density,
-    initialResultGridWidth(fullscreen, density),
+    initialResultGridWidth(fullscreen),
   ))
 
   useLayoutEffect(() => {

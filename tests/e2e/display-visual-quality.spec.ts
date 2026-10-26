@@ -328,7 +328,7 @@ test('fullscreen keeps large result streams virtualized', async ({ page }) => {
 })
 
 for (const count of [24, 120]) {
-  test(`compact fullscreen fills ultrawide screens with ${count} results`, async ({ page }) => {
+  test(`compact fullscreen preserves the design stage with ${count} results`, async ({ page }) => {
     await page.setViewportSize({ width: 5080, height: 980 })
     await openGenerator(page, ['7'])
     await page.getByTestId('generation-count').fill(String(count))
@@ -362,8 +362,8 @@ for (const count of [24, 120]) {
         overflow: element.scrollWidth - element.clientWidth,
       }
     })
-    await expect.poll(async () => (await geometry()).width).toBeGreaterThan(5080 * 0.95)
-    await expect.poll(async () => (await geometry()).columns).toBeGreaterThan(4)
+    await expect.poll(async () => (await geometry()).width).toBe(1280)
+    await expect.poll(async () => (await geometry()).columns).toBe(3)
     const wideColumns = (await geometry()).columns
     expect((await geometry()).overflow).toBeLessThanOrEqual(1)
     const body = grid.locator('.compact-content pre').first()
@@ -371,11 +371,8 @@ for (const count of [24, 120]) {
     await expect(body).toHaveCSS('margin-bottom', '0px')
 
     await page.setViewportSize({ width: 2560, height: 980 })
-    await expect.poll(async () => (await geometry()).columns).toBeLessThan(wideColumns)
-    await expect.poll(async () => {
-      const { width, availableWidth } = await geometry()
-      return Math.abs(width - availableWidth)
-    }).toBeLessThanOrEqual(1)
+    await expect.poll(async () => (await geometry()).columns).toBe(wideColumns)
+    await expect.poll(async () => (await geometry()).width).toBe(1280)
     expect((await geometry()).overflow).toBeLessThanOrEqual(1)
     await page.setViewportSize({ width: 5080, height: 980 })
     await expect.poll(async () => (await geometry()).columns).toBe(wideColumns)
@@ -411,7 +408,7 @@ for (const count of [24, 120]) {
       await expect(grid).toHaveClass(/standard/)
       await expect(grid).toHaveClass(/mode-list/)
       await page.setViewportSize({ width: 5080, height: 980 })
-      await expect.poll(async () => (await geometry()).width).toBeLessThanOrEqual(1480)
+      await expect.poll(async () => (await geometry()).width).toBeLessThanOrEqual(1280)
     }
   })
 }
@@ -664,4 +661,21 @@ test.describe('mobile result interaction regression', () => {
     await results.getByRole('button', { name: '复制', exact: true }).tap()
     await expect(results.getByRole('button', { name: '已复制', exact: true })).toBeVisible()
   })
+})
+
+
+test('Figma result export uses the actual result range and selected format', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await generateLargeResult(page)
+  const results = page.getByTestId('generation-results')
+  const count = await results.locator('.result-header strong').first().textContent()
+  await results.getByRole('button', { name: '更多结果操作', exact: true }).click()
+  await results.getByRole('button', { name: '导出', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '导出', exact: true })
+  await expect(dialog.getByRole('textbox')).toHaveValue(`当前结果 · ${count?.trim()}`)
+  await dialog.getByRole('combobox', { name: '导出格式' }).selectOption('markdown')
+  const download = page.waitForEvent('download')
+  await dialog.getByRole('button', { name: '导出文件', exact: true }).click()
+  expect((await download).suggestedFilename()).toMatch(/\.md$/)
+  await expect(dialog).toHaveCount(0)
 })

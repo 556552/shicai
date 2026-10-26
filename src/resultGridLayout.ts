@@ -14,10 +14,10 @@ export function resolveResultViewMode(
   return fullscreen && density === 'compact' && requestedMode === 'auto' && mode === 'list' ? 'card' : mode
 }
 
-export function initialResultGridWidth(fullscreen: boolean, density: ResultDensity) {
+export function initialResultGridWidth(fullscreen: boolean) {
   if (!fullscreen || typeof window === 'undefined') return 0
-  const width = Math.max(0, window.innerWidth - 96)
-  return density === 'compact' ? width : Math.min(1480, width)
+  const width = Math.max(0, window.innerWidth - 160)
+  return Math.min(1280, width)
 }
 
 export function resultGridColumnCount(
@@ -27,9 +27,10 @@ export function resultGridColumnCount(
   width: number,
 ) {
   if (!fullscreen || mode !== 'card' || width <= 0) return 1
-  const minWidth = density === 'compact' ? 320 : density === 'presentation' ? 720 : density === 'comfortable' ? 520 : 440
-  const gap = density === 'compact' ? 8 : density === 'presentation' ? 22 : density === 'comfortable' ? 18 : 14
+  // 与 Figma 全屏舞台及 CSS 共享 16px 行列间距，避免虚拟列表切换时列数跳变。
+  const minWidth = density === 'compact' ? 416 : density === 'presentation' ? 1280 : 632
+  const gap = 16
   const columns = Math.max(1, Math.floor((width + gap) / (minWidth + gap)))
-  // 紧凑模式与 CSS 自适应网格共用列宽；虚拟行不能仍受四列上限限制。
-  return density === 'compact' ? columns : Math.min(4, columns)
+  // 舞台最多三列；宽屏与窄屏均按可用宽度计算，不缩小内容字体。
+  return Math.min(density === 'compact' ? 3 : density === 'presentation' ? 1 : 2, columns)
 }

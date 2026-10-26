@@ -1,18 +1,18 @@
+import { formatCompetitionNumber as format, formatCompetitionDetail } from './competitionDisplay'
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import type { CompetitionOpponent, CompetitionReport } from '../../shared/competition.mjs'
 import { downloadTextFileFromBrowser } from '../backend'
 import { NativeButton } from '../ui/NativeButton'
 import { NativeSelectField } from '../ui/NativeSelectField'
-import { CompetitionNumberField } from './competitionInputPanel'
+import { CompetitionWhatIfPanel } from './competitionWhatIfPanel'
 import type { CompetitionRun } from './competitionBackend'
 import { CompetitionEvolutionIndicator, CompetitionEvolutionSummary, type CompetitionActiveReason } from './competitionEvolutionPanel'
 import { describeEvolutionEvent } from '../../shared/competitionEvolution.mjs'
 import { COMPETITION_REASON_CATALOG_VERSION, COMPETITION_REASON_COUNT, getCompetitionReason } from '../../shared/competitionReasonCatalog.mjs'
 
 const PAGE_SIZE = 30
-const format = (value: number) => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 3 }).format(value)
-const percent = (value: number) => `${Number(value.toFixed(1))}%`
+
 const csvCell = (value: string | number) => `"${String(value).replace(/^[=+@-]/, "'$&").replaceAll('"', '""')}"`
 
 function scoreFor(opponent: CompetitionOpponent, key: string) {
@@ -39,20 +39,6 @@ function exportReasonCatalog() {
   const rows = [['情境编号', '持续练习（正向持续）', '复习间隔（负向持续）', '本轮专注（正向临时）', '本轮分心（负向临时）']]
   for (let id = 0; id < COMPETITION_REASON_COUNT; id += 1) rows.push([String(id + 1), ...['practice', 'review_gap', 'focused', 'distracted'].map((code) => getCompetitionReason(code, id) ?? '')])
   downloadTextFileFromBrowser(`模拟竞争原因词库-v${COMPETITION_REASON_CATALOG_VERSION}.csv`, `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`, 'text/csv;charset=utf-8')
-}
-
-function WhatIfPanel({ report }: { report: CompetitionReport }) {
-  const [sectionId, setSectionId] = useState(report.input.sections[0].id)
-  const section = report.input.sections.find((item) => item.id === sectionId) ?? report.input.sections[0]
-  const [target, setTarget] = useState(section.score)
-  const total = Number((report.userTotal - section.score + target).toFixed(3))
-  const valid = Number.isFinite(target) && target >= section.score && target <= section.maxScore
-    && Math.abs(target / section.step - Math.round(target / section.step)) < 0.00001
-  const rank = valid ? 1 + report.opponents.filter((opponent) => opponent.total > total).length : null
-  return <details className="competition-card competition-what-if"><summary>提分假设：保持这批对手不变</summary><div className="competition-form-grid">
-    <NativeSelectField label="调整部分" value={section.id} options={report.input.sections.map((item) => ({ value: item.id, label: item.name }))} onChange={(id) => { setSectionId(id); setTarget(report.input.sections.find((item) => item.id === id)?.score ?? 0) }} />
-    <CompetitionNumberField label="假设达到的得分" min={section.score} max={section.maxScore} step={section.step} value={target} onChange={setTarget} />
-  </div><p>{rank === null ? '请输入不低于原成绩、且符合计分步长的得分。' : `假设总分 ${format(total)}，${report.exact ? '本次模拟名次' : '代表样本内名次'}为第 ${format(rank)} / ${format(report.sampleSize + 1)}。`}</p><small>这是固定对手下的假设，不会修改已输入的成绩或写入真实学习记录。大榜的样本名次不代表全国名次。</small></details>
 }
 
 export function CompetitionReportPanel({ run, onTrackOpponent }: { run: CompetitionRun; onTrackOpponent?: (id: string) => void }) {
@@ -84,18 +70,18 @@ export function CompetitionReportPanel({ run, onTrackOpponent }: { run: Competit
   const sampleUserRank = 1 + allSorted.filter((opponent) => scoreFor(opponent, sortKey) > userScore).length
 
   return <div className="competition-report">
-    <section className="competition-card">
+    <section className="competition-card competition-report-summary">
       <header><div><h2>{report.input.title}</h2><p>{report.exact ? '完整模拟' : '估算排名'} · {format(report.populationSize)} 人 · {run.createdAt} · 已保存</p></div><div className="competition-actions">
         <NativeButton leadingIcon={<Download size={15} />} onClick={() => exportCsv(run)}>CSV</NativeButton>
         <NativeButton onClick={() => downloadTextFileFromBrowser(`模拟竞争-${run.id}.json`, JSON.stringify(run, null, 2), 'application/json;charset=utf-8')}>完整报告 JSON</NativeButton>
         {report.evolution?.eventCatalogVersion === COMPETITION_REASON_CATALOG_VERSION ? <NativeButton onClick={exportReasonCatalog}>原因词库（{format(COMPETITION_REASON_COUNT)} 组）</NativeButton> : null}
       </div></header>
-      <div className="competition-metrics">
+      <div className="competition-metrics-scroll" role="region" aria-label="竞争报告四项指标，可横向滚动" tabIndex={0}><div className="competition-metrics">
         <div><small>我的总分</small><strong>{format(report.userTotal)} <span>/ {format(report.maxTotal)}</span></strong></div>
-        <div><small>{report.exact ? '模拟名次' : '估算名次'}</small><strong>{report.exact ? `第 ${format(report.userRank)} 名` : `约第 ${format(report.userRank)} 名`}</strong><small>{report.exact ? `同分对手 ${format(report.ties)} 人` : `抽样区间 ${format(report.rankInterval[0])}–${format(report.rankInterval[1])}`}</small></div>
-        <div><small>{report.exact ? '超过对手比例' : '估计超过对手比例'}</small><strong>{percent(report.percentile)}</strong><small>严格低于您的对手，不含同分</small></div>
-        <div><small>{report.exact ? '对手平均 / 中位数' : '样本平均 / 中位数'}</small><strong>{format(report.meanTotal)} / {format(report.medianTotal)}</strong></div>
-      </div>
+        <div><small>{report.exact ? '模拟名次' : '估算名次'}</small><strong><span>{report.exact ? '第' : '约第'} </span>{format(report.userRank)}<span> 名</span></strong><small>{report.exact ? `同分对手 ${format(report.ties)} 人` : `抽样区间 ${format(report.rankInterval[0])}–${format(report.rankInterval[1])}`}</small></div>
+        <div><small>{report.exact ? '超过对手比例' : '估计超过对手比例'}</small><strong>{formatCompetitionDetail(report.percentile)}<span>%</span></strong><small>严格低于您的对手，不含同分</small></div>
+        <div><small>{report.exact ? '对手平均 / 中位数' : '样本平均 / 中位数'}</small><strong>{formatCompetitionDetail(report.meanTotal)} / {formatCompetitionDetail(report.medianTotal)}</strong></div>
+      </div></div>
       <p className="competition-assumption">全部对手资料与成绩均为算法生成。当前为假设人群，尚未用真实地区样本校准。{report.exact ? `已完整生成 ${format(report.sampleSize)} 名对手。` : `使用 ${format(report.sampleSize)} 名代表对手估算；区间只反映模型内抽样不确定性。下表名次是样本内名次，不能作为完整地区名次。`}</p>
     </section>
 
@@ -105,7 +91,7 @@ export function CompetitionReportPanel({ run, onTrackOpponent }: { run: Competit
       <header><h3>{section.name}</h3><strong>{format(section.score)} / {format(section.maxScore)}</strong></header>
       <meter min={0} max={section.maxScore} value={section.score} aria-label={`${section.name}得分`} />
       <dl><div><dt>{report.exact ? '分部名次' : '分部估算名次'}</dt><dd>{report.exact ? '' : '约'}第 {format(section.rank)} 名{!report.exact ? <small className="competition-rank-interval">区间 {format(section.rankInterval[0])}–{format(section.rankInterval[1])}</small> : null}</dd></div><div><dt>{report.exact ? '群体均分' : '样本均分'}</dt><dd>{format(section.mean)}</dd></div><div><dt>{report.exact ? '同档均分' : '同档样本均分'}</dt><dd>{format(section.peerMean)}</dd></div><div><dt>与同档均分差距</dt><dd>{section.gapToPeers > 0 ? `低 ${format(section.gapToPeers)} 分` : section.gapToPeers < 0 ? `高 ${format(-section.gapToPeers)} 分` : '持平'}</dd></div></dl>
-      <p>{section.suggestion}</p>
+      <p>{section.suggestion.replace(/(均值 )([0-9.]+)( 分)/, (_, before: string, value: string, after: string) => `${before}${format(Number(value))}${after}`)}</p>
     </article>)}</div><p className="competition-muted">分部差距不能直接推断具体错题或知识点。建议下一轮围绕偏低部分完成专项练习，再用实际成绩验证。</p></section> : <p className="competition-muted">本次只有总分，不生成分部强弱或知识点诊断。</p>}
 
     <section className="competition-card">
@@ -121,7 +107,7 @@ export function CompetitionReportPanel({ run, onTrackOpponent }: { run: Competit
       </tbody></table></div>
       <div className="competition-pagination"><small>第 {currentPage + 1} / {lastPage + 1} 页 · {format(visiblePool.length)} 名{report.exact ? '对手' : '代表对手'}</small><NativeButton aria-label="上一页对手" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}><ChevronLeft size={16} />上一页</NativeButton><NativeButton aria-label="下一页对手" disabled={currentPage >= lastPage} onClick={() => setPage(currentPage + 1)}>下一页<ChevronRight size={16} /></NativeButton></div>
     </section>
-    <WhatIfPanel report={report} />
+    <CompetitionWhatIfPanel report={report} />
     <p className="competition-muted">模型：{report.modelVersion} · 种子：{report.input.seed}。报告保存完整输入与配置，后续修改表单不会改变这份记录。</p>
   </div>
 }

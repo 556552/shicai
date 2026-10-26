@@ -1,6 +1,6 @@
 import { BookOpen, Brain, Check, Clock3, Image, Lightbulb, Save, X } from 'lucide-react'
 import './feedbackPanelStyleLoader'
-import { useState, type ComponentProps } from 'react'
+import { useId, useState, type ComponentProps } from 'react'
 import type {
   MemoryCardCandidate,
   MemoryCardDetail,
@@ -246,13 +246,13 @@ export function MemoryStudyDialog({
                   <span>困难</span>
                   <em>较快再练</em>
                 </NativeButton>
-                <NativeButton className="native-action-button primary memory-rating good" onClick={
+                <NativeButton className="native-action-button memory-rating good" onClick={
                   () => void onRate('good')} disabled={busy}>
                   <Check size={17} />
                   <span>记得</span>
                   <em>正常间隔</em>
                 </NativeButton>
-                <NativeButton className="native-action-button primary memory-rating easy" onClick={
+                <NativeButton className="native-action-button memory-rating easy" onClick={
                   () => void onRate('easy')} disabled={busy}>
                   <Brain size={17} />
                   <span>熟练</span>
@@ -288,7 +288,12 @@ export function MemoryCardManagerDialog({
 }: MemoryCardManagerDialogProps) {
   const [drafts, setDrafts] = useState(() => candidates.map((candidate) => ({ ...candidate })))
   const selectedCount = drafts.filter((card) => card.selected).length
+  const hasExistingCards = candidates.some((card) => card.cardId !== null)
+  const [removeConfirmed, setRemoveConfirmed] = useState(false)
+  const validationId = useId()
+  const invalidSelection = drafts.some((card) => card.selected && (!card.front.trim() || !card.answer.trim()))
   const updateDraft = (position: number, patch: Partial<MemoryCardCandidate>) => {
+    setRemoveConfirmed(false)
     setDrafts((current) => current.map((card) => card.position === position ? { ...card, ...patch } : card))
   }
   const { closing, requestClose } = useDismissTransition(onClose)
@@ -307,10 +312,10 @@ export function MemoryCardManagerDialog({
             </NativeButton>
           </div>
           <div className="button-row memory-card-manager-actions">
-            <NativeButton className="native-action-button" onClick={() => setDrafts((current) => current.map((card) => ({ ...card, selected: true })))} disabled={busy}>
+            <NativeButton className="native-action-button" onClick={() => { setRemoveConfirmed(false); setDrafts((current) => current.map((card) => ({ ...card, selected: true }))) }} disabled={busy}>
               全选
             </NativeButton>
-            <NativeButton className="native-action-button" onClick={() => setDrafts((current) => current.map((card) => ({ ...card, selected: false })))} disabled={busy}>
+            <NativeButton className="native-action-button" onClick={() => { setRemoveConfirmed(false); setDrafts((current) => current.map((card) => ({ ...card, selected: false }))) }} disabled={busy}>
               清空
             </NativeButton>
           </div>
@@ -339,11 +344,11 @@ export function MemoryCardManagerDialog({
                   <div className="memory-card-fields">
                     <label>
                       <span>正面</span>
-                      <NativeTextField value={card.front} onChange={(event) => updateDraft(card.position, { front: event.target.value })} />
+                      <NativeTextField aria-invalid={!card.front.trim() || undefined} aria-describedby={!card.front.trim() ? validationId : undefined} value={card.front} onChange={(event) => updateDraft(card.position, { front: event.target.value })} />
                     </label>
                     <label>
                       <span>答案</span>
-                      <NativeTextArea rows={3} value={card.answer} onChange={(event) => updateDraft(card.position, { answer: event.target.value })} />
+                      <NativeTextArea aria-invalid={!card.answer.trim() || undefined} aria-describedby={!card.answer.trim() ? validationId : undefined} rows={3} value={card.answer} onChange={(event) => updateDraft(card.position, { answer: event.target.value })} />
                     </label>
                     <label>
                       <span>提示</span>
@@ -358,7 +363,12 @@ export function MemoryCardManagerDialog({
               </article>
             ))}
           </div>
+          {invalidSelection || selectedCount === 0 ? <p id={validationId} className="helper-text" role="status">{selectedCount === 0 ? '请至少选择一张卡片。' : '选中的卡片需要填写正面和答案。'}</p> : null}
           <div className="button-row memory-card-manager-footer">
+            {hasExistingCards && selectedCount === 0 ? <NativeButton className="native-action-button danger-text" disabled={busy} onClick={() => {
+              if (!removeConfirmed) { setRemoveConfirmed(true); return }
+              return onSave([])
+            }}>{removeConfirmed ? '确认移除本次全部复习卡片' : '移除本次复习卡片'}</NativeButton> : null}
             <NativeButton className="native-action-button" onClick={requestClose} disabled={busy}>取消</NativeButton>
             <NativeButton
               className="native-action-button primary"
@@ -369,7 +379,7 @@ export function MemoryCardManagerDialog({
                 hint: card.hint,
                 explanation: card.explanation,
               })))}
-              disabled={busy || drafts.some((card) => card.selected && (!card.front.trim() || !card.answer.trim()))}
+              disabled={busy || selectedCount === 0 || invalidSelection} aria-describedby={invalidSelection || selectedCount === 0 ? validationId : undefined}
             >
               <Save size={16} /><span>保存复习范围</span>
             </NativeButton>

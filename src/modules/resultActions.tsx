@@ -1,11 +1,12 @@
-import { Brain, Check, Copy, Download, FileCode, FileText, ListPlus, Lock, Maximize2, MoreHorizontal, Pencil, Printer, RefreshCw, Save, Search, Share2, Shuffle, Unlock } from 'lucide-react'
+import { Brain, Check, Copy, Download, ListPlus, Lock, Maximize2, MoreHorizontal, Pencil, RefreshCw, Save, Search, Share2, Shuffle, Unlock } from 'lucide-react'
 import { memo, useEffect, useRef, useState } from 'react'
-import { NativeButton, NativePopover, NativeTextArea, NativeTextField } from '../ui/native'
+import { DialogPortal, NativeButton, NativeDialog, NativeMenu, NativePopover, NativeTextArea, NativeTextField } from '../ui/native'
 import type { ResultDraftRow } from './appStateHelpers'
 import { VirtualFixedList } from './VirtualFixedList'
 
 type ResultActionsProps = {
   canPersist: boolean
+  resultCount: number
   /** 复制带排版的正文；标签按实际写出的格式回显。浏览器不支持富文本时会退回纯文本。 */
   copyRich?: { label: string; onCopy: () => void | Promise<void> } | null
   /** 除纯文本以外的导出格式。onExport 仍负责文本导出（桌面端走系统保存对话框）。 */
@@ -23,9 +24,13 @@ type ResultActionsProps = {
 }
 
 /** 次要结果管理按需展开，避免工具长期抢占阅读注意力。 */
-export function ResultActions({ canPersist, copyRich, exportAs, find, onCopy, onCreateLibrary, onEdit, onExport, onFullscreen, onManageMemory, onSave, onShare }: ResultActionsProps) {
+export function ResultActions({ canPersist, resultCount, copyRich, exportAs, find, onCopy, onCreateLibrary, onEdit, onExport, onFullscreen, onManageMemory, onSave, onShare }: ResultActionsProps) {
+  const moreTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [exportFormat, setExportFormat] = useState('text')
+  const [exporting, setExporting] = useState(false)
   const copyResetTimerRef = useRef<number | null>(null)
   const copyAttemptRef = useRef(0)
 
@@ -35,6 +40,8 @@ export function ResultActions({ canPersist, copyRich, exportAs, find, onCopy, on
   }, [])
 
   function run(action: () => void | Promise<void>) {
+    // 菜单项即将卸载，弹窗需记录仍在 DOM 的入口以恢复焦点。
+    moreTriggerRef.current?.focus({ preventScroll: true })
     setOpen(false)
     void action()
   }
@@ -47,6 +54,16 @@ export function ResultActions({ canPersist, copyRich, exportAs, find, onCopy, on
     if (!await onCopy() || attempt !== copyAttemptRef.current) return
     setCopied(true)
     copyResetTimerRef.current = window.setTimeout(() => setCopied(false), 1200)
+  }
+
+  async function confirmExport() {
+    if (!resultCount || exporting) return
+    setExporting(true)
+    try {
+      const action = exportFormat === 'markdown' ? exportAs?.onMarkdown : exportFormat === 'html' ? exportAs?.onHtml : exportFormat === 'pdf' ? exportAs?.onPdf : onExport
+      await Promise.resolve(action?.())
+      setExportOpen(false)
+    } finally { setExporting(false) }
   }
 
   return (
@@ -80,7 +97,7 @@ export function ResultActions({ canPersist, copyRich, exportAs, find, onCopy, on
           placement="bottom-end"
           aria-label="更多结果操作"
           anchor={(
-            <NativeButton className="native-icon-action" type="button" title="更多结果操作" aria-label="更多结果操作" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+            <NativeButton ref={moreTriggerRef} data-result-actions-trigger className="native-icon-action" type="button" title="更多结果操作" aria-label="更多结果操作" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
               <MoreHorizontal size={18} />
             </NativeButton>
           )}
@@ -93,20 +110,25 @@ export function ResultActions({ canPersist, copyRich, exportAs, find, onCopy, on
             ) : null}
             <NativeButton type="button" onClick={() => run(onEdit)}><Pencil size={16} /><span>编辑结果</span></NativeButton>
             <NativeButton type="button" onClick={() => run(onShare)}><Share2 size={16} /><span>分享</span></NativeButton>
-            <NativeButton type="button" onClick={() => run(onExport)}><Download size={16} /><span>导出文本</span></NativeButton>
-            {exportAs ? (
-              <>
-                <NativeButton type="button" onClick={() => run(exportAs.onMarkdown)}><FileText size={16} /><span>导出 Markdown</span></NativeButton>
-                <NativeButton type="button" onClick={() => run(exportAs.onHtml)} title="带排版的独立网页，可直接打开或再打印"><FileCode size={16} /><span>导出 HTML</span></NativeButton>
-                <NativeButton type="button" onClick={() => run(exportAs.onPdf)} title="使用系统打印对话框的「存为 PDF」"><Printer size={16} /><span>打印 / 存为 PDF</span></NativeButton>
-              </>
-            ) : null}
+            <NativeButton type="button" onClick={() => { moreTriggerRef.current?.focus({ preventScroll: true }); setOpen(false); setExportOpen(true) }}><Download size={16} /><span>导出</span></NativeButton>
             <NativeButton type="button" onClick={() => run(onSave)} disabled={!canPersist}><Save size={16} /><span>保存结果集</span></NativeButton>
             <NativeButton type="button" onClick={() => run(onCreateLibrary)} disabled={!canPersist}><ListPlus size={16} /><span>创建素材库</span></NativeButton>
             <NativeButton type="button" onClick={() => run(onManageMemory)} disabled={!canPersist}><Brain size={16} /><span>加入学习与复习</span></NativeButton>
           </div>
         </NativePopover>
       </span>
+      {exportOpen ? <DialogPortal><NativeDialog className="result-export-dialog" label="导出" title="导出" onClose={exporting ? undefined : () => setExportOpen(false)} footer={<>
+        <NativeButton variant="primary" busy={exporting} disabled={!resultCount} onClick={confirmExport}>导出文件</NativeButton>
+        <NativeButton onClick={() => setExportOpen(false)} disabled={exporting}>取消</NativeButton>
+      </>}>
+        <div className="dialog-form-fields">
+          <label><span>导出格式</span><NativeMenu aria-label="导出格式" value={exportFormat} onChange={(event) => setExportFormat(event.target.value)}>
+            <option value="text">纯文本</option>
+            {exportAs ? <><option value="markdown">Markdown</option><option value="html">HTML</option><option value="pdf">打印 / 存为 PDF</option></> : null}
+          </NativeMenu></label>
+          <label><span>导出范围</span><NativeTextField value={`当前结果 · ${resultCount} 条`} readOnly /></label>
+        </div>
+      </NativeDialog></DialogPortal> : null}
     </div>
   )
 }

@@ -18,6 +18,7 @@ import {
   DialogPortal,
   NativeButton,
   NativeCheckbox,
+  NativeDialog,
   NativePopover,
   NativeSegmentedControl,
   NativeSelectField,
@@ -29,7 +30,7 @@ import { requestSystemNotificationPermission, showSystemNotification } from './d
 import { useTimerBackend } from './backendHooks'
 import { createLatestSingleFlight } from './latestSingleFlight'
 import { subscribeServerChanges } from '../serverEvents'
-import type { TimerCompletionPolicy, TimerMode, TimerModeFilter, TimerRecordPage, TimerState } from './timerTypes'
+import type { TimerCompletionPolicy, TimerMode, TimerModeFilter, TimerRecordPage, TimerSession, TimerState } from './timerTypes'
 import { performTimerAlertHaptics, playTimerAlertSound, prepareTimerAlertSound } from './timerFeedback'
 import { formatTimerDuration, timerClockText, timerElapsedMs, timerMode, timerModeLabel, TIMER_LOAD_RETRY_LIMIT, timerLoadRetryDelayMs } from './timerUtils'
 import '../styles/apple-timer.css'
@@ -92,6 +93,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
   const mobile = useMobileLayout()
   const anchorRef = useRef<HTMLSpanElement | null>(null)
   const finishSessionIdRef = useRef<number | null>(null)
+  const deleteOpenerRef = useRef<HTMLButtonElement | null>(null)
   const feedbackSessionRef = useRef<number | null>(null)
   const autoFinishSessionRef = useRef<number | null>(null)
   const retryCountRef = useRef(0)
@@ -121,6 +123,18 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editingName, setEditingName] = useState('')
   const [editingNote, setEditingNote] = useState('')
+  const [pendingDelete, setPendingDelete] = useState<TimerSession | null>(null)
+  const [deleteError, setDeleteError] = useState('')
+
+  useEffect(() => {
+    if (pendingDelete || !deleteOpenerRef.current) return
+    // 等模态隔离解除并恢复 popover 布局后回焦，避免浏览器把隐藏浮层的焦点清回 body。
+    const opener = deleteOpenerRef.current
+    let frame = window.requestAnimationFrame(() => {
+      frame = window.requestAnimationFrame(() => { if (opener.isConnected) opener.focus({ preventScroll: true }) })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [pendingDelete])
 
   const applyState = useCallback((next: TimerState) => {
     const received = Date.now()
@@ -258,7 +272,8 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
     }
   }, [state?.activeSession?.status])
   useEffect(() => {
-    if (!open || mobile) return
+    // 确认框挂在 Portal，打开时暂停父浮层的点击外部与 Escape 关闭。
+    if (!open || mobile || pendingDelete) return
     const handlePointer = (event: PointerEvent) => {
       if (!anchorRef.current?.contains(event.target as Node)) setOpen(false)
     }
@@ -266,7 +281,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
     document.addEventListener('pointerdown', handlePointer)
     document.addEventListener('keydown', handleKey)
     return () => { document.removeEventListener('pointerdown', handlePointer); document.removeEventListener('keydown', handleKey) }
-  }, [mobile, open])
+  }, [mobile, open, pendingDelete])
 
   const active = state?.activeSession ?? null
   const canonicalNow = receivedAtMs > 0
@@ -491,7 +506,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
                   <>
                     <NativeButton title="使用同一设置重新计时" disabled={Boolean(active) || busy} onClick={() => { setTab('timer'); setName(record.name); setStartMode(timerMode(record)); setCompletionPolicy(record.completionPolicy ?? 'manual'); if (record.targetDurationMs) setTargetMinutes(`${Math.max(1, Math.round(record.targetDurationMs / 60_000))}`) }}><RotateCcw size={15} />再来一次</NativeButton>
                     <NativeButton title="编辑记录" disabled={busy} onClick={() => { setEditingId(record.id); setEditingName(record.name); setEditingNote(record.note) }}><Pencil size={15} /></NativeButton>
-                    <NativeButton title="删除记录" disabled={busy} onClick={() => { if (window.confirm('确定删除这条计时记录吗？')) void run(() => backend.remove(record.id, record.revision, requestId('timer-delete'))) }}><Trash2 size={15} /></NativeButton>
+                    <NativeButton title="删除记录" disabled={busy} onClick={(event) => { deleteOpenerRef.current = event.currentTarget; setDeleteError(''); setPendingDelete(record) }}><Trash2 size={15} /></NativeButton>
                   </>
                 )}
               </div>
@@ -514,6 +529,25 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
     <span className="timer-widget" ref={anchorRef}>
       {mobile ? trigger : <NativePopover open={open} placement="bottom-start" aria-label="计时器" anchor={trigger}>{content}</NativePopover>}
       {mobile && open ? <DialogPortal><NativeSheet className="timer-sheet" label="计时器" title="计时器" onClose={() => setOpen(false)}>{content}</NativeSheet></DialogPortal> : null}
+      {pendingDelete ? <DialogPortal><NativeDialog
+        className="confirm-dialog"
+        label="删除计时记录"
+        title="删除计时记录"
+        description="确定删除这条计时记录吗？"
+        aria-busy={busy}
+        onClose={busy ? undefined : () => setPendingDelete(null)}
+        footer={<>
+          <NativeButton data-dialog-autofocus disabled={busy} onClick={() => setPendingDelete(null)}>取消</NativeButton>
+          <NativeButton variant="danger" busy={busy} onClick={async () => {
+            setDeleteError('')
+            if (await run(() => backend.remove(pendingDelete.id, pendingDelete.revision, requestId('timer-delete')))) setPendingDelete(null)
+            else setDeleteError('计时记录删除失败，请重试。')
+          }}><Trash2 size={15} />删除</NativeButton>
+        </>}
+      >
+        <p>{pendingDelete.name}</p>
+        {deleteError ? <p className="timer-error" role="alert">{deleteError}</p> : null}
+      </NativeDialog></DialogPortal> : null}
     </span>
   )
 }

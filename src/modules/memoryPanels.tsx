@@ -702,11 +702,12 @@ export function MemoryLeechPanel({
   )
 }
 
+// 中文注释：没有实际复习反馈时不展示 0% 记得率，避免与学习步骤得分混淆。
 export function MemorySummaryGrid({ summary }: { summary: MemorySummary | undefined }) {
   return (
     <section className="memory-summary-grid">
       <div className="memory-stat">
-        <span>待复习</span>
+        <span>已到期</span>
         <strong>{summary?.dueCount ?? 0}</strong>
       </div>
       <div className="memory-stat">
@@ -714,16 +715,16 @@ export function MemorySummaryGrid({ summary }: { summary: MemorySummary | undefi
         <strong>{summary?.overdueCount ?? 0}</strong>
       </div>
       <div className="memory-stat">
-        <span>计划</span>
+        <span>复习计划</span>
         <strong>{summary?.totalPlans ?? 0}</strong>
       </div>
       <div className="memory-stat">
-        <span>实际记得</span>
-        <strong>{summary?.recallRate ?? 0}%</strong>
+        <span>复习记得率</span>
+        <strong>{summary?.reviewedCount ? `${summary.recallRate}%` : '—'}</strong>
       </div>
       <div className="memory-stat">
         <span>遗忘率</span>
-        <strong>{summary?.forgetRate ?? 0}%</strong>
+        <strong>{summary?.reviewedCount ? `${summary.forgetRate}%` : '—'}</strong>
       </div>
       <div className="memory-stat">
         <span>难记项</span>
@@ -734,11 +735,11 @@ export function MemorySummaryGrid({ summary }: { summary: MemorySummary | undefi
         <strong>{summary?.pausedCount ?? 0}</strong>
       </div>
       <div className="memory-stat">
-        <span>连续</span>
+        <span>连续复习</span>
         <strong>{summary?.currentStreak ?? 0} 天</strong>
       </div>
       <div className="memory-stat">
-        <span>最长连续</span>
+        <span>最长连续复习</span>
         <strong>{summary?.longestStreak ?? 0} 天</strong>
       </div>
     </section>
@@ -765,7 +766,7 @@ export function MemoryProgressPanel({ progress }: { progress: MemoryData['progre
               <div className="memory-progress-row" key={`${row.groupId ?? 'mixed'}-${row.groupName}`}>
                 <strong>{row.groupName || '未分组'}</strong>
                 <small>{row.totalPlans} 个计划 · {row.dueCount} 个到期 · {row.reviewedCount} 次反馈</small>
-                <em>{row.recallRate}%</em>
+                <em>{row.reviewedCount ? `${row.recallRate}%` : '—'}</em>
               </div>
             ))}
           </div>
@@ -775,7 +776,7 @@ export function MemoryProgressPanel({ progress }: { progress: MemoryData['progre
               <div className="memory-progress-row" key={row.state}>
                 <strong>{row.state === 'learning' ? '学习中' : row.state === 'relearning' ? '重新学习' : '长期复习'}</strong>
                 <small>{row.totalPlans} 个计划 · {row.dueCount} 个到期 · {row.reviewedCount} 次反馈</small>
-                <em>{row.recallRate}%</em>
+                <em>{row.reviewedCount ? `${row.recallRate}%` : '—'}</em>
               </div>
             ))}
           </div>
@@ -802,7 +803,9 @@ export function MemoryCurveCard() {
         </div>
         <Bell size={18} />
       </div>
-      <svg className="memory-curve" viewBox="0 0 320 120" role="img" aria-label="随复习反馈动态延长间隔的记忆曲线">
+      <svg className="memory-curve" viewBox="0 0 320 120" role="img" aria-label="间隔机制示意，非个人实际记忆曲线">
+        <title>间隔机制示意：根据复习反馈调整，非个人实际表现</title>
+        <text className="memory-curve-caption" x="10" y="13">间隔机制示意</text>
         <path d="M18 22 C 62 46, 72 86, 96 94 C 126 74, 135 54, 154 34 C 184 58, 196 88, 220 96 C 252 76, 272 50, 302 26" />
         {[18, 96, 154, 220, 302].map(
           (x, index) => (
@@ -810,7 +813,7 @@ export function MemoryCurveCard() {
         ))}
       </svg>
       <div className="memory-intervals">
-        {['新学习', '10分钟', '困难 30分', '记得 1天', '熟练 3天', '动态增长'].map(
+        {['新学习', '首次反馈', '困难时提前', '记得后延长', '熟练后拉长', '动态调整'].map(
           (label) => (
           <span key={label}>{label}</span>
         ))}
@@ -879,7 +882,7 @@ export function MemoryReviewStatsPanel({ className, dayCounts, maxCount, summary
       <div className="memory-section-head">
         <div>
           <span className="eyebrow">最近 30 天</span>
-          <strong>正确率 {summary?.recallRate ?? 0}% · 遗忘率 {summary?.forgetRate ?? 0}% · 连续 {summary?.currentStreak ?? 0} 天</strong>
+          <strong>复习记得率 {summary?.reviewedCount ? `${summary.recallRate}%` : '—'} · 遗忘率 {summary?.reviewedCount ? `${summary.forgetRate}%` : '—'} · 连续 {summary?.currentStreak ?? 0} 天</strong>
         </div>
         <BarChart3 size={18} />
       </div>

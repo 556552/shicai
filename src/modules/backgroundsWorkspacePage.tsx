@@ -11,6 +11,7 @@ export type BackgroundsWorkspacePageProps = {
   current: BackgroundAsset | null
   enabledCount: number
   loading: boolean
+  loadError?: string | null
   motionEnabled: boolean
   selectionMode: 'fixed' | 'random'
   onMotionChange: (enabled: boolean) => void
@@ -35,6 +36,7 @@ export function BackgroundsWorkspacePage({
   current,
   enabledCount,
   loading,
+  loadError = null,
   motionEnabled,
   selectionMode,
   onMotionChange,
@@ -53,7 +55,7 @@ export function BackgroundsWorkspacePage({
       <div className="system-settings-card-head background-workspace-head">
         <span className="eyebrow">内容资产</span>
         <strong>图片背景库</strong>
-        <small>{totalCount} 张背景 · {enabledCount} 张参与随机，用于全屏结果页的环境背景。</small>
+        <small>{loadError && !assets.length ? '背景库暂时无法读取，请重试。' : `${totalCount} 张背景 · ${enabledCount} 张参与随机，用于全屏结果页的环境背景。`}</small>
       </div>
       <div className="button-row background-workspace-actions">
         <NativeButton className="native-action-button" type="button" onClick={onLoad} disabled={!statusOk || loading}>
@@ -63,6 +65,17 @@ export function BackgroundsWorkspacePage({
           <ImagePlus size={16} /><span>管理背景库</span>
         </NativeButton>
       </div>
+      {loadError ? (
+        <div className="native-empty-state" role="alert">
+          <strong>背景读取失败</strong>
+          <span>{loadError}</span>
+          <NativeButton className="native-action-button" type="button" onClick={onLoad} disabled={!statusOk || loading}>
+            <RefreshCw size={16} /><span>{loading ? '重试中' : '重试'}</span>
+          </NativeButton>
+        </div>
+      ) : null}
+      {/* 已有内容在刷新失败时继续可读；首次失败不展示空库统计和空库引导。 */}
+      {!loadError || assets.length ? <>
       <WorkspaceMetricStrip
         ariaLabel="背景库摘要"
         items={[
@@ -122,9 +135,10 @@ export function BackgroundsWorkspacePage({
                 )
               })}
             </div>
-          ) : <small>还没有背景图片，点击管理背景库导入。</small>}
+          ) : <small>{loading ? '正在读取背景…' : '还没有背景图片，点击管理背景库导入。'}</small>}
         </section>
       </div>
+      </> : null}
     </section>
   )
 }

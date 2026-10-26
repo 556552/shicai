@@ -1,7 +1,7 @@
 @media (max-width: 1120px) {
   .workspace {
     grid-template-areas: "library content";
-    grid-template-columns: 260px minmax(360px, 1fr);
+    grid-template-columns: 272px minmax(0, 1fr);
   }
 
   .inspector-pane {
@@ -1856,6 +1856,7 @@
   }
 
   .topbar {
+    height: auto;
     min-height: auto;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, max-content);

@@ -215,7 +215,7 @@ export function WorkspaceTopbar({
   return (
     <AppToolbar>
       <div className="topbar-context">
-        <WorkspaceIcon module={module} size="page" />
+        <WorkspaceIcon module={module} size="card" />
         <span className="topbar-context-copy">
           <small>{module === 'generator' || module === 'materials'
             ? workspaceRegistration(module).label

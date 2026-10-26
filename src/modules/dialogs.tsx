@@ -170,7 +170,7 @@ export function ConfirmDialog({
     >
       <div className={`confirm-dialog${closing ? ' closing' : ''}`}>
         <div>
-          <span className="eyebrow">{eyebrow}</span>
+          {eyebrow && eyebrow !== title ? <span className="eyebrow">{eyebrow}</span> : null}
           <strong>{title}</strong>
           <p>{description}</p>
         </div>

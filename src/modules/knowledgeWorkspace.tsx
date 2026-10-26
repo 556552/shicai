@@ -144,10 +144,10 @@ function KnowledgeOverview({ entries, onOpen, onOpenCategory }: {
       </section>
 
       <section className="knowledge-stat-grid" aria-label="知识库概览">
-        <span><strong>{entries.length}</strong><small>全部知识</small></span>
-        <span><strong>{categories.length}</strong><small>知识分类</small></span>
-        <span><strong>{KNOWLEDGE_TOPICS.length}</strong><small>内置知识</small></span>
-        <span><strong>{customEntries.length}</strong><small>自定义知识</small></span>
+        <span><small>全部知识</small><strong>{entries.length}</strong></span>
+        <span><small>知识分类</small><strong>{categories.length}</strong></span>
+        <span><small>内置知识</small><strong>{KNOWLEDGE_TOPICS.length}</strong></span>
+        <span><small>自定义知识</small><strong>{customEntries.length}</strong></span>
       </section>
 
       {customEntries.length ? (
@@ -173,7 +173,7 @@ function KnowledgeOverview({ entries, onOpen, onOpenCategory }: {
         <div className="knowledge-category-grid">
           {categories.map(([category, count]) => (
             <NativeButton className="knowledge-category-card" key={category} onClick={() => onOpenCategory(category)}>
-              <span><Folder size={17} /></span><strong>{category}</strong><small>{count} 条知识</small><ChevronRight size={15} />
+              <strong>{category}</strong><small>{count} 条知识</small>
             </NativeButton>
           ))}
         </div>

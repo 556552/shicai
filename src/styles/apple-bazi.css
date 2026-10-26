@@ -11,7 +11,7 @@
 
 .workspace-module-bazi .workspace {
   grid-template-areas: "library content";
-  grid-template-columns: minmax(232px, 280px) minmax(520px, 1fr);
+  grid-template-columns: 272px minmax(0, 1fr);
 }
 
 .module-inspector-bazi {
@@ -21,7 +21,7 @@
 .bazi-page {
   height: 100%;
   overflow: auto;
-  padding: var(--apple-space-4-5);
+  padding: var(--apple-space-4) var(--apple-space-5) var(--apple-space-12);
 }
 
 .bazi-header-actions,
@@ -56,7 +56,7 @@
 
 .bazi-workbench {
   display: grid;
-  grid-template-columns: minmax(370px, 0.82fr) minmax(460px, 1.18fr);
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
   align-items: start;
   gap: var(--apple-space-3-5);
   margin-top: var(--apple-space-3-5);
@@ -67,10 +67,10 @@
 .bazi-input-card,
 .bazi-results,
 .bazi-empty-state {
-  border: 1px solid var(--apple-separator);
+  border: 0;
   border-radius: var(--apple-radius-panel);
   background: var(--apple-surface);
-  box-shadow: var(--apple-shadow);
+  box-shadow: none;
 }
 
 .bazi-input-card,

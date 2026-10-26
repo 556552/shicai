@@ -1,3 +1,4 @@
+import { formatCompetitionNumber as trendNumber } from './competitionDisplay'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { analyzeCompetitionTrend, type CompetitionTrendPage } from '../../shared/competitionTrend.mjs'
 import { NativeButton } from '../ui/NativeButton'
@@ -9,7 +10,7 @@ import { useServerChangeRefresh } from './useServerChangeRefresh'
 import '../styles/apple-competition-trend.css'
 
 const CHANGE_RESOURCES = ['competition'] as const
-const trendNumber = (value: number) => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 3 }).format(value)
+
 
 /** 中文注释：查询只追踪同一虚拟编号；翻页合并轮次摘要，不在浏览器拉取整份五千人历史报告。 */
 export function CompetitionTrendPanel({ run, initialOpponentId, onOpenRun }: { run: CompetitionRun; initialOpponentId?: string; onOpenRun: (id: number) => void }) {

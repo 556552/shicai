@@ -1,3 +1,11 @@
+import generatorGlyph from '../assets/workspace/generator.svg'
+import materialsGlyph from '../assets/workspace/materials.svg'
+import historyGlyph from '../assets/workspace/history.svg'
+import memoryGlyph from '../assets/workspace/memory.svg'
+import examGlyph from '../assets/workspace/exam.svg'
+import knowledgeGlyph from '../assets/workspace/knowledge.svg'
+import baziGlyph from '../assets/workspace/bazi.svg'
+import competitionGlyph from '../assets/workspace/competition.svg'
 import { useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { NativeButton } from '../ui/NativeButton'
 import { workspaceRegistration, type WorkspaceModule } from './workspaceRegistry'
@@ -5,11 +13,13 @@ import { DEFAULT_ICON_PREFERENCES, getIconPreferencesSnapshot, iconStrokeWidth, 
 
 const WORKSPACE_ICON_SIZES = {
   compact: 15,
-  navigation: 18,
-  card: 20,
-  page: 22,
+  navigation: 24,
+  card: 24,
+  page: 28,
   empty: 24,
 } as const
+
+const WORKSPACE_DESIGN_GLYPHS: Record<WorkspaceModule, string> = { generator: generatorGlyph, materials: materialsGlyph, history: historyGlyph, memory: memoryGlyph, exam: examGlyph, knowledge: knowledgeGlyph, bazi: baziGlyph, competition: competitionGlyph }
 
 export type WorkspaceIconSize = keyof typeof WORKSPACE_ICON_SIZES
 
@@ -34,7 +44,8 @@ export function WorkspaceIcon({ className = '', module, preferences, size = 'nav
   return (
     <span className={classNames} aria-hidden="true" data-workspace-icon={module} data-icon-symbol={symbol} data-icon-tone={effective.tone} data-icon-badge={effective.badge}
       style={preferences ? { '--user-icon-stroke': iconStrokeWidth(effective.weight) } as CSSProperties : undefined}>
-      <Icon size={WORKSPACE_ICON_SIZES[size]} strokeWidth={1.9} />
+      {/* 默认字形直接复用设计稿矢量；自定义字重继续由现有 Lucide 组件承载。 */}
+      {effective.weight === 'regular' ? <svg className={`lucide workspace-design-glyph lucide-${Icon.displayName?.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase() ?? symbol}`} aria-hidden="true" strokeWidth={1.9} style={{ '--workspace-glyph': `url("${WORKSPACE_DESIGN_GLYPHS[symbol]}")`, width: WORKSPACE_ICON_SIZES[size], height: WORKSPACE_ICON_SIZES[size] } as CSSProperties} /> : <Icon size={WORKSPACE_ICON_SIZES[size]} strokeWidth={1.9} />}
     </span>
   )
 }

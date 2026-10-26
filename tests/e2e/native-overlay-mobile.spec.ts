@@ -148,7 +148,23 @@ test('desktop modal hides an open background popover and restores it on close', 
   const dialog = page.locator('.command-palette-dialog')
   await expect(dialog).toBeVisible()
   await expect(popover).toBeHidden()
-  await dialog.getByRole('searchbox', { name: '搜索命令', exact: true }).fill('素材')
+  const commandSearch = dialog.getByRole('searchbox', { name: '搜索命令', exact: true })
+  const commandList = dialog.getByRole('listbox', { name: '可执行命令', exact: true })
+  // 中文输入法确认候选词时的 Enter 不得触发当前命令。
+  await commandSearch.dispatchEvent('keydown', { key: 'Enter', code: 'Enter', isComposing: true })
+  await expect(dialog).toBeVisible()
+  // 键盘切换到长列表的两端时，所选命令仍须可见，并继续在搜索框接收按键。
+  for (const key of ['End', 'Home']) {
+    await commandSearch.press(key)
+    await expect(commandSearch).toBeFocused()
+    await expect(commandList.getByRole('option', { selected: true })).toHaveCount(1)
+    await expect.poll(() => commandList.evaluate((element) => {
+      const active = element.querySelector('[aria-selected="true"]')!.getBoundingClientRect()
+      const list = element.getBoundingClientRect()
+      return active.top >= list.top - 1 && active.bottom <= list.bottom + 1
+    })).toBe(true)
+  }
+  await commandSearch.fill('素材')
   await page.keyboard.press('Escape')
   await expect(dialog.getByRole('searchbox', { name: '搜索命令', exact: true })).toHaveValue('')
   await expect(dialog).toBeVisible()

@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Copy, Download, Layers, Maximize2, Play, Search, Settings, X } from 'lucide-react'
+import { Check, ChevronRight, Copy, Download, Layers, Maximize2, Search, Settings, X } from 'lucide-react'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import '../styles/apple-category-outline.css'
 import '../styles/apple-generator-source.css'
@@ -112,7 +112,6 @@ export function GeneratorWorkspaceOverview({
             onClick={onGenerate}
             disabled={disabled}
           >
-            <Play size={20} fill="currentColor" />
             <span>生成</span>
           </NativeButton>
         )}

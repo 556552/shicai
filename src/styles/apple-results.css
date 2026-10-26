@@ -52,10 +52,10 @@
   flex-direction: column;
   overflow: hidden;
   margin-top: var(--apple-space-0-5);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: var(--apple-shadow);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+  box-shadow: none;
 }
 
 .result-ambient-panel > .ambient-field {

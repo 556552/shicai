@@ -277,16 +277,16 @@ check(
   ]),
 )
 
-check('标准控件高度 token', sources.tokens.includes('--apple-control-height: 34px;'))
+check('标准控件高度 token', sources.tokens.includes('--apple-control-height: 36px;'))
 check('标准触控高度 token', sources.tokens.includes('--apple-touch-height: 44px;'))
-check('普通输入高度使用 34px token', sources.controls.includes('height: var(--apple-control-height);'))
-check('普通按钮高度使用 34px token', sources.controls.includes('min-height: var(--apple-control-height);'))
+check('普通输入高度使用 36px token', sources.controls.includes('height: var(--apple-control-height);'))
+check('普通按钮高度使用 36px token', sources.controls.includes('min-height: var(--apple-control-height);'))
 check('主操作高度使用 44px token', sources.controls.includes('.generate-button') && sources.controls.includes('min-height: var(--apple-touch-height);'))
 
 for (const sourceName of ['controls', 'primitives', 'dialogs', 'shell', 'effects']) {
   const source = sources[sourceName]
-  const disallowedControlSize = /\b(?:height|min-height|width|flex-basis):\s*(?:30|36|38|50)px\b/
-  check(`控件尺寸无旧值 ${sourceName}`, !disallowedControlSize.test(source), '发现 30/36/38/50px 控件旧尺寸')
+  const disallowedControlSize = /\b(?:height|min-height|width|flex-basis):\s*(?:30|38|50)px\b/
+  check(`控件尺寸无旧值 ${sourceName}`, !disallowedControlSize.test(source), '发现 30/38/50px 控件旧尺寸')
 }
 
 check(
@@ -300,7 +300,6 @@ const disallowedRadius = /border-radius:\s*(?:4|6|7|10|12|14|16|18)px\b/g
 check('圆角只使用语义 token', !disallowedRadius.test(css), '发现绕过 control / panel / overlay token 的硬编码圆角')
 
 for (const selector of [
-  '.topbar-actions',
   '.quote-widget',
   '.system-settings-overlay',
   '.material-library-dialog-overlay',
@@ -315,6 +314,15 @@ for (const selector of [
 ]) {
   check(`材质档位 token ${selector}`, hasMaterialToken(selector), '玻璃层必须用 var(--apple-material-*) 声明厚度')
 }
+
+// Figma 顶栏操作区使用透明工具栏；移动导航仍独立保留功能材质。
+const topbarActionBlocks = blocksFor('.topbar-actions')
+const hasTransparentTopbarActions = topbarActionBlocks.some(
+  (block) => /background:\s*transparent\s*;/.test(block) && /box-shadow:\s*none\s*;/.test(block),
+) && topbarActionBlocks.every((block) => (
+  [...block.matchAll(/(?:-webkit-)?backdrop-filter:\s*([^;]+)/g)].every(([, value]) => value.trim() === 'none')
+))
+check('顶栏操作透明且无额外模糊成本', hasTransparentTopbarActions)
 
 check('hover 状态', css.includes(':hover'))
 check('active 状态', css.includes(':active') && css.includes('.active'))
@@ -333,7 +341,10 @@ check(
   '素材库高级工具按需显现',
   blocksFor('.material-library-dialog-body > .list-tools').some(
     (block) => /grid-template-columns:\s*minmax\(180px,\s*1fr\)\s+auto/.test(block) && /overflow:\s*visible/.test(block),
-  ) && includesAll(sources.materialPanels, ['material-tools-anchor', 'NativePopover', 'activeFilterCount', '筛选与库操作'])
+  ) && includesAll(sources.materialPanels, [
+    'const toolsPanel = (', 'activeFilterCount', '筛选与库操作', 'aria-expanded={toolsOpen}',
+  ]) && /<NativeDialog\s+className="history-filter-dialog"[\s\S]*?onClose=\{\(\) => setToolsOpen\(false\)\}[\s\S]*?\{toolsPanel\}<\/NativeDialog>/.test(sources.materialPanels)
+    && /<NativeSheet\s+className="material-tools-sheet"[\s\S]*?onClose=\{\(\) => setToolsOpen\(false\)\}[\s\S]*?\{toolsPanel\}/.test(sources.materialPanels)
     && includesAll(sources.nativeVisualTest, ["locator('.material-filter-field').first()).toBeHidden()", '400 percent equivalent reflow']),
   '默认仅显示搜索和筛选入口，高级筛选必须在可访问弹层中完整呈现',
 )
@@ -448,15 +459,13 @@ check(
     '--apple-functional-glass:',
     '--apple-functional-glass-border:',
     '--apple-functional-glass-shadow:',
-  ]) && includesAll(sources.shell, [
-    '.topbar-actions',
-    'background: var(--apple-functional-glass);',
-  ]) && includesAll(sources.mobile, [
+  ]) && hasTransparentTopbarActions && includesAll(sources.mobile, [
     '.mobile-nav',
+    'background: var(--apple-functional-glass);',
     'border-radius: var(--apple-radius-overlay);',
     'overflow: hidden;',
   ]),
-  '玻璃材质只能作为导航和命令的功能层，并保持移动导航固定可见',
+  '顶栏操作保持透明，功能材质用于移动导航并保持固定可见',
 )
 check(
   '禁用主操作语义',

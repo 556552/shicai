@@ -27,12 +27,12 @@
 .exam-page .workspace-page-header {
   min-height: 78px;
   margin: 0;
-  padding: var(--apple-space-3) var(--apple-space-4-5) var(--apple-space-2-5);
+  padding: var(--apple-space-4) var(--apple-space-5) var(--apple-space-2-5);
   border-bottom: 1px solid var(--apple-separator);
 }
 
 .exam-page .workspace-page-header-copy > h1 {
-  font-family: var(--apple-serif-font);
+  font-family: var(--apple-font);
   font-size: var(--apple-type-large-title);
   font-weight: var(--apple-weight-semibold);
   letter-spacing: -0.025em;
@@ -40,8 +40,8 @@
 
 .exam-page .workspace-page-header-copy .eyebrow {
   color: var(--apple-text-tertiary);
-  font-size: var(--apple-type-caption-2);
-  font-weight: var(--apple-weight-semibold);
+  font-size: var(--apple-type-caption);
+  font-weight: var(--apple-weight-regular);
   letter-spacing: 0;
 }
 
@@ -572,7 +572,7 @@
   display: flex;
   justify-content: space-between;
   gap: var(--apple-space-2);
-  color: var(--apple-text-secondary);
+  color: var(--apple-text);
   font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-semibold);
 }

@@ -1,5 +1,8 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { BackgroundAsset, BackgroundQueryPayload } from './backgrounds'
+import { DEFAULT_BACKGROUND_ASSET_SUMMARY, type BackgroundAsset, type BackgroundQueryPayload } from './backgrounds'
+import { BackgroundsWorkspacePage, type BackgroundsWorkspacePageProps } from './backgroundsWorkspacePage'
 import { BACKGROUND_ASSET_PAGE_SIZE } from './appStateHelpers'
 import { validateBackgroundUploadFiles } from './backgroundLibraryActions'
 import {
@@ -34,6 +37,31 @@ function backgroundAsset(id: number, title = `背景 ${id}`): BackgroundAsset {
 }
 
 describe('background library state helpers', () => {
+  it('distinguishes an unreadable library from an empty library and preserves previously loaded backgrounds', () => {
+    const props: BackgroundsWorkspacePageProps = {
+      assets: [], busy: false, current: null, enabledCount: 0, loading: false,
+      loadError: '连接已断开', motionEnabled: true, selectionMode: 'random',
+      onMotionChange() {}, onRandom() {}, onLoad() {}, onManage() {}, onSelectDetail() {},
+      statusOk: true, summary: DEFAULT_BACKGROUND_ASSET_SUMMARY, totalCount: 0, weightTotal: 0,
+    }
+    const failed = renderToStaticMarkup(createElement(BackgroundsWorkspacePage, props))
+    expect(failed).toContain('role="alert"')
+    expect(failed).toContain('背景读取失败')
+    expect(failed).toContain('连接已断开')
+    expect(failed).toContain('重试')
+    expect(failed).not.toContain('还没有背景图片')
+    expect(failed).not.toContain('背景库摘要')
+
+    const recovered = renderToStaticMarkup(createElement(BackgroundsWorkspacePage, { ...props, loadError: null }))
+    expect(recovered).not.toContain('role="alert"')
+    expect(recovered).toContain('还没有背景图片')
+
+    const refreshed = renderToStaticMarkup(createElement(BackgroundsWorkspacePage, { ...props, assets: [backgroundAsset(1)] }))
+    expect(refreshed).toContain('背景读取失败')
+    expect(refreshed).toContain('最近背景图片')
+    expect(refreshed).not.toContain('还没有背景图片')
+  })
+
   it('prepends new assets and updates existing assets without changing their order', () => {
     const first = backgroundAsset(1)
     const second = backgroundAsset(2)

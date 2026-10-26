@@ -162,6 +162,7 @@ export function useBackgroundLibrary({
   const [summary, setSummary] = useState(DEFAULT_BACKGROUND_ASSET_SUMMARY)
   const [query, setQuery] = useState<BackgroundQueryPayload>(defaultBackgroundQuery)
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [detailAsset, setDetailAsset] = useState<BackgroundAsset | null>(null)
@@ -230,6 +231,7 @@ export function useBackgroundLibrary({
     const nextQuery = options.query ?? query
     const offset = options.offset ?? (options.append ? assetsLengthRef.current : 0)
     setLoading(true)
+    setLoadError(null)
     try {
       const nextPage = await backgroundBackend.listBackgroundAssets({
         ...nextQuery,
@@ -254,7 +256,12 @@ export function useBackgroundLibrary({
         current ? nextPage.items.find((asset) => asset.id === current.id) ?? current : current
       ))
     } catch (error) {
-      if (isCurrent() && !quiet) onNotice(errorMessage(error))
+      if (isCurrent()) {
+        const message = errorMessage(error)
+        // 静默刷新只省略全局通知，保留局部错误，避免读取失败被误判为空库。
+        setLoadError(message)
+        if (!quiet) onNotice(message)
+      }
     } finally {
       if (isCurrent()) setLoading(false)
     }
@@ -400,6 +407,7 @@ export function useBackgroundLibrary({
     saveSelection(null)
     setAssets([])
     setPage(null)
+    setLoadError(null)
     setSummary(DEFAULT_BACKGROUND_ASSET_SUMMARY)
     setFullscreenBackground(null)
     setDetailAsset(null)
@@ -425,6 +433,7 @@ export function useBackgroundLibrary({
       setSelection(selectionRef.current)
       setAssets([])
       setPage(null)
+      setLoadError(null)
       setSummary(DEFAULT_BACKGROUND_ASSET_SUMMARY)
       setFullscreenBackground(null)
       setDetailAsset(null)
@@ -444,6 +453,7 @@ export function useBackgroundLibrary({
     const timer = window.setTimeout(() => {
       setAssets([])
       setPage(null)
+      setLoadError(null)
       setSummary(DEFAULT_BACKGROUND_ASSET_SUMMARY)
       setLoading(false)
       setPicking(false)
@@ -507,6 +517,7 @@ export function useBackgroundLibrary({
     enabledCount: summary.enabledCount,
     fullscreenBackground,
     libraryOpen,
+    loadError,
     loading: loading || picking,
     motionActive,
     motionEnabled,

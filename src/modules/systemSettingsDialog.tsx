@@ -26,7 +26,7 @@ import type { AutomationTaskConfig, AutomationTaskKind, AutomationTaskPatch } fr
 import { OpenCapabilitiesPanel } from './openCapabilitiesPanel'
 import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from './openCapabilitiesTypes'
 import { AnalyticsReportPanel } from './analyticsReportPanel'
-import { DialogPortal, NativeButton, NativeSegmentedControl, NativeTextField } from '../ui/native'
+import { DialogPortal, NativeButton, NativeDialog, NativeSegmentedControl, NativeTextField } from '../ui/native'
 import { useDismissTransition } from '../ui/useDismissTransition'
 import { runUiAction } from '../ui/asyncAction'
 import type { OperationJournalQuery } from './backendHooks'
@@ -331,6 +331,7 @@ export function SystemSettingsDialog({
   useEffect(() => {
     onSettingsLevelChange?.(settingsLevel)
   }, [onSettingsLevelChange, settingsLevel])
+  const [connectionInfoOpen, setConnectionInfoOpen] = useState(false)
   const [dbProfileName, setDbProfileName] = useState('')
   const [dbProfiles, setDbProfiles] = useState<DbConfigProfile[]>(loadDbConfigProfiles)
   const databaseConfigLocked = databaseConfigIsLocked(dbConfig, browserMode)
@@ -420,7 +421,7 @@ export function SystemSettingsDialog({
         <div className="system-settings-summary" aria-label="系统状态摘要">
           <span>
             <small>数据库</small>
-            <strong>{dbConfig.driver === 'sqlite'
+            <strong className={statusOk ? 'settings-database-status connected' : 'settings-database-status disconnected'}>{dbConfig.driver === 'sqlite'
               ? statusOk ? 'SQLite 已连接' : 'SQLite 未就绪'
               : statusOk ? 'MySQL 已连接' : 'MySQL 未就绪'}</strong>
           </span>
@@ -465,6 +466,7 @@ export function SystemSettingsDialog({
             <IconSettingsPanel disabled={busy} />
 
             <section className="system-settings-card system-settings-connection-card">
+              <NativeButton className="native-action-button" onClick={() => setConnectionInfoOpen(true)}><Database size={16} /><span>数据连接</span></NativeButton>
               <div className="system-settings-card-head">
                 <span className="eyebrow">连接</span>
                 <strong>{dbConfig.driver === 'mysql' ? 'MySQL 服务数据库' : 'SQLite 本地数据库'}</strong>
@@ -760,16 +762,14 @@ export function SystemSettingsDialog({
             <section className="system-settings-card system-settings-data-card">
               <div className="system-settings-card-head">
                 <span className="eyebrow">数据</span>
-                <strong>表结构与访问</strong>
-                <small>初始化会创建公共产品需要的通用数据表。</small>
+                <strong>数据范围与访问</strong>
+                <small>统一管理内容、学习记录与应用设置的存储状态。</small>
               </div>
 
               <div className="schema-box">
                 <FileText size={18} />
                 <span>
-                  material_groups / material_items / material_assets / generation_history /
-                  generation_history_assets / generation_presets / memory_plans / memory_reviews /
-                  quote_groups / quote_items / app_settings
+                  素材与媒体、生成历史、复习计划、语录及应用设置
                 </span>
               </div>
 
@@ -831,6 +831,14 @@ export function SystemSettingsDialog({
         </div>
       </div>
     </section>
+      {connectionInfoOpen ? <NativeDialog className="connection-info-dialog" label="数据连接" title="数据连接" onClose={() => setConnectionInfoOpen(false)} footer={<NativeButton variant="primary" onClick={() => setConnectionInfoOpen(false)}>完成</NativeButton>}>
+        <div className="dialog-form-fields">
+          <label><span>数据存储</span><NativeTextField readOnly value={dbConfig.driver === 'mysql' ? 'MySQL 服务数据库' : '本地 SQLite'} /></label>
+          <label><span>连接状态</span><NativeTextField readOnly value={statusOk ? '已连接' : '连接未就绪'} /></label>
+          <label><span>共享服务</span><NativeTextField readOnly value={browserMode ? browserAddress : '未启用浏览器共享'} /></label>
+          <p className="helper-text">{databaseConfigLocked ? '当前连接由服务维护。' : '本地使用无需配置共享服务，连接配置可在设置中调整。'}</p>
+        </div>
+      </NativeDialog> : null}
     </DialogPortal>
   )
 }

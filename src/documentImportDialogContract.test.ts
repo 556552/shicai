@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import dialogSource from './DocumentImportDialog.tsx?raw'
 import materialComposerActionsSource from './modules/useMaterialComposerActions.ts?raw'
+import importTaskCreationSource from './modules/useImportTaskCreation.ts?raw'
 import pdfLoaderSource from './pdfDocumentLoader.ts?raw'
 import readerSource from './documentReaders.ts?raw'
 import backendHooksSource from './modules/backendHooks.ts?raw'
@@ -39,8 +40,12 @@ describe('document import dialog contract', () => {
     expect(dialogSource).not.toContain('VITE_DOCUMENT_IMPORT_MAX_ITEMS')
     expect(materialComposerActionsSource).toContain('positiveLimit(limits?.maxComplexItems, MAX_COMPLEX_MATERIAL_ITEMS)')
     expect(materialComposerActionsSource).toContain('saveDocumentDraftBatches(drafts, maxComplexItems')
-    expect(materialComposerActionsSource).toContain('backend.addComplexItems(activeGroupId, entries, true)')
-    expect(materialComposerActionsSource).toContain('resolveInsertedMaterialSave(activeGroupId, entries.map((entry) => entry.text), result)')
+    expect(materialComposerActionsSource).toContain('persistence.saveComplexDraftEntries(batch, activeGroupId,')
+    // 素材保存已走持久化任务；验证有界暂存完成后才进入后台队列。
+    expect(importTaskCreationSource).toContain('complexDraftBatches(drafts)')
+    const stageIndex = importTaskCreationSource.indexOf('await stageImportDraftAssets({')
+    expect(stageIndex).toBeGreaterThan(-1)
+    expect(importTaskCreationSource.indexOf('await backend.enqueueImportSession(', stageIndex)).toBeGreaterThan(stageIndex)
   })
 
   it('renders the complete requested PDF page range in bounded batches', () => {

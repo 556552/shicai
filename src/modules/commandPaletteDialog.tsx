@@ -28,6 +28,7 @@ function commandMatches(command: CommandPaletteItem, query: string) {
 /** Loaded only when invoked so keyboard command infrastructure stays light at startup. */
 export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPaletteDialogProps) {
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const listRef = useRef<HTMLDivElement | null>(null)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const leaveWorkspaceChrome = useMobileTabBarLayout()
@@ -58,6 +59,11 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
     return () => window.clearTimeout(timer)
   }, [query])
 
+  useEffect(() => {
+    // 搜索框保留键盘焦点，长列表随当前命令滚动，避免 Home / End 选中屏外项。
+    listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [activeIndex, visibleCommands])
+
   function runCommand(command: CommandPaletteItem) {
     if (command.disabled) return
     onClose()
@@ -65,6 +71,8 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    // 输入法确认候选词期间不执行命令或关闭面板。
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     if (event.key === 'Escape') {
       event.preventDefault()
       onClose()
@@ -121,7 +129,7 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
         </div>
 
         {visibleCommands.length ? (
-          <div className="command-palette-list" role="listbox" aria-label="可执行命令">
+          <div className="command-palette-list" role="listbox" aria-label="可执行命令" ref={listRef}>
             {visibleCommands.map((command, index) => (
               <NativeButton
                 aria-disabled={command.disabled || undefined}

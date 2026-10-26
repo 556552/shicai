@@ -157,7 +157,7 @@ export function useAppDialogController({
     confirmActionResolveRef.current = null
   })
 
-  const resolveDialogRestoreFocusTarget = useStableEvent((root: HTMLElement) => {
+  const resolveDialogRestoreFocusTarget = useStableEvent((root: HTMLElement, previousActive: HTMLElement | null) => {
     if (root.classList.contains('system-settings-overlay')) {
       const trigger = closers.settings.getTrigger()
       if (trigger?.isConnected && trigger.getClientRects().length) return trigger
@@ -176,6 +176,12 @@ export function useAppDialogController({
       return document.querySelector<HTMLElement>(
         '.material-library-page .native-action-button:not(:disabled), [data-app-focus-root]',
       )
+    }
+    if (root.querySelector('.memory-card-manager-dialog')
+      && (!previousActive?.isConnected || previousActive === document.body || previousActive === document.documentElement)) {
+      // 首次按需加载的占位层会卸载，恢复到结果区的持久入口。
+      return document.querySelector<HTMLElement>('[data-result-actions-trigger]')
+        ?? document.querySelector<HTMLElement>('[data-app-focus-root]')
     }
     if (!root.classList.contains('document-import-overlay')) return undefined
     return closers.documentImport.resolveRestoreFocusTarget()

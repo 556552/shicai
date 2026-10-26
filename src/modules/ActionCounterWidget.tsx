@@ -120,6 +120,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
   const retryAttemptRef = useRef(0)
   const retryAtMsRef = useRef(0)
   const inFlightRef = useRef(false)
+  const loadInFlightRef = useRef(false)
   const deferredRemoteRef = useRef<ActionCounterState | null>(null)
   const flushTimerRef = useRef<number | null>(null)
   const announceTimerRef = useRef<number | null>(null)
@@ -130,6 +131,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
   const [open, setOpen] = useState(false)
   const [showcaseOpen, setShowcaseOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState('')
   const [announcement, setAnnouncement] = useState('')
@@ -171,6 +173,13 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
 
   const applyState = useCallback((incoming: ActionCounterState, preserveDisplay = false) => {
     if (!mountedRef.current) return
+    // 首次读取可能在错误面板内重试成功，草稿也要接上真实配置；后续同步不覆盖正在编辑的内容。
+    if (!stateRef.current) {
+      setNoteDraft(incoming.note)
+      setWordsDraft(incoming.actionWords.join('\n'))
+      setAnimationDraft(incoming.animationEnabled)
+      setHapticDraft(incoming.hapticEnabled)
+    }
     const merged = mergeActionCounterState(stateRef.current, incoming)
     stateRef.current = merged
     setState(merged)
@@ -207,11 +216,16 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
   }, [scopeKey, scopeType])
 
   const load = useCallback(async () => {
-    if (!enabled) return
+    if (!enabled || loadInFlightRef.current) return
+    loadInFlightRef.current = true
+    setLoading(true)
     try {
       applyState(await backend.load(scopeType, scopeKey))
     } catch (reason) {
       if (mountedRef.current) setError(reason instanceof Error ? reason.message : '动作计数器读取失败')
+    } finally {
+      loadInFlightRef.current = false
+      if (mountedRef.current) setLoading(false)
     }
   }, [applyState, backend, enabled, scopeKey, scopeType])
 
@@ -460,7 +474,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
   const trigger = (
     <NativeButton
       className="action-counter-trigger"
-      disabled={!enabled || !state}
+      disabled={!enabled || (!state && !(mobile && error))}
       aria-label={`${mobile ? '打开动作计数器' : '增加点击计数'}，当前 ${displayCount} 次${syncing ? '，正在同步' : ''}`}
       title={state?.note || '点击计数'}
       onClick={(event) => {
@@ -471,7 +485,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
       <MousePointerClick size={18} aria-hidden="true" />
       <span className="action-counter-trigger-copy">
         <small>{state?.note || '点击计数'}</small>
-        <strong>{state ? `${countFormatter.format(displayCount)} 次` : '读取中'}</strong>
+        <strong>{state ? `${countFormatter.format(displayCount)} 次` : error ? '读取失败' : '读取中'}</strong>
       </span>
     </NativeButton>
   )
@@ -524,10 +538,13 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
         <NativeCheckbox checked={animationDraft} label="显示点击冲击动画" onChange={(event) => setAnimationDraft(event.target.checked)} />
         <NativeCheckbox checked={hapticDraft} label="允许触感反馈" onChange={(event) => setHapticDraft(event.target.checked)} />
       </div>
-      {error ? <p className="action-counter-error" role="alert">{error}</p> : null}
+      {error ? <>
+        <p className="action-counter-error" role="alert">{error}</p>
+        <NativeButton busy={loading} disabled={!enabled || busy || syncing} onClick={() => void load()}>重新加载</NativeButton>
+      </> : null}
       <footer className="action-counter-panel-actions">
-        <NativeButton variant="danger" disabled={busy || syncing || displayCount <= 0} onClick={() => void resetCounter()}><RotateCcw size={15} />清零</NativeButton>
-        <NativeButton variant="primary" busy={busy} disabled={!state} onClick={() => void saveSettings()}><Check size={15} />保存</NativeButton>
+        <NativeButton variant="danger" disabled={busy || syncing || loading || displayCount <= 0} onClick={() => void resetCounter()}><RotateCcw size={15} />清零</NativeButton>
+        <NativeButton variant="primary" busy={busy} disabled={!state || loading} onClick={() => void saveSettings()}><Check size={15} />保存</NativeButton>
       </footer>
     </div>
   )

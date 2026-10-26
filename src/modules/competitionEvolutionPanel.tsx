@@ -1,3 +1,4 @@
+import { formatCompetitionNumber as format } from './competitionDisplay'
 import { useEffect, useId, type Dispatch, type SetStateAction } from 'react'
 import { CircleAlert, X } from 'lucide-react'
 import type { CompetitionOpponent, CompetitionReport } from '../../shared/competition.mjs'
@@ -7,7 +8,7 @@ import { NativeButton } from '../ui/NativeButton'
 import { NativePopover } from '../ui/NativePopover'
 import '../styles/apple-competition-evolution.css'
 
-const format = (value: number) => new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 3 }).format(value)
+
 const signed = (value: number) => `${value > 0 ? '+' : ''}${format(value)}`
 const rankChange = (value: number) => value > 0 ? `上升 ${format(value)} 名` : value < 0 ? `下降 ${format(-value)} 名` : '名次持平'
 

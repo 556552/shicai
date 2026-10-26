@@ -1,0 +1,83 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { MaterialItem } from './appSupport'
+import { useMaterialItemActions as createMaterialItemActions } from './useMaterialItemActions'
+
+type Options = Parameters<typeof createMaterialItemActions>[0]
+
+function item(id: number, value = `素材 ${id}`, itemType: MaterialItem['itemType'] = 'text'): MaterialItem {
+  return { id, value, itemType, revision: 1, groupId: 1, title: null, enabled: true, weight: 1,
+    contentHash: null, assetCount: 0, createdAt: '', updatedAt: '' }
+}
+
+function fixture(items: MaterialItem[], results: boolean[] = [], tag = '复习') {
+  const unexpectedBackend = vi.fn(() => Promise.reject(new Error('批量标签应使用共享离线写入入口')))
+  const runMutation = vi.fn<Options['offlineEdits']['runMutation']>(() => Promise.resolve(results.shift() ?? true))
+  const options: Options = {
+    applyData: vi.fn(),
+    backend: { batchDeleteItems: unexpectedBackend, batchReplaceItems: unexpectedBackend,
+      batchUpdateItems: unexpectedBackend, batchUpdateItemWeights: unexpectedBackend,
+      clearGroupItems: unexpectedBackend, deleteItem: unexpectedBackend, moveItems: unexpectedBackend,
+      moveItemsToNewGroup: unexpectedBackend, updateItem: unexpectedBackend, updateItemMeta: unexpectedBackend },
+    offlineEdits: { runMutation },
+    patchOfflineMaterialItem: vi.fn(),
+    requestConfirm: vi.fn(() => Promise.resolve(true)),
+    runAction: vi.fn(() => Promise.resolve(true)),
+    setNotice: vi.fn(),
+    setUndoableBatchNotice: vi.fn(),
+    setters: { setBatchReplaceFind: vi.fn(), setBatchReplaceValue: vi.fn(), setBatchTagValue: vi.fn(),
+      setBatchWeightValue: vi.fn(), setEditingItemId: vi.fn(), setMaterialDetailViewer: vi.fn(),
+      setMoveNewGroupName: vi.fn(), setPendingBatchDeleteIds: vi.fn(), setPendingClearGroup: vi.fn(),
+      setSelectedItemIds: vi.fn() },
+    state: { batchReplaceFind: '', batchReplaceValue: '', batchTagValue: tag, batchWeightValue: '',
+      browserMode: true, currentItems: items, filteredItems: items, isOnline: true,
+      moveNewGroupName: '', moveTargetGroupId: null, pendingBatchDeleteIds: [], pendingClearGroup: null,
+      selectedGroup: null, selectedGroupId: 1, selectedItemIds: new Set(items.map((entry) => entry.id)) },
+  }
+  return { options, runMutation, actions: createMaterialItemActions(options) }
+}
+
+describe('batch material tags', () => {
+  it('clears inputs only after all text mutations succeed and reports skipped complex items', async () => {
+    const { actions, options, runMutation } = fixture([item(1), item(2, '图片', 'image'), item(3)])
+    await actions.tagSelectedItems()
+
+    expect(runMutation).toHaveBeenCalledTimes(2)
+    expect(runMutation.mock.calls.map(([mutation]) => mutation.payload.id)).toEqual([1, 3])
+    expect(options.setters.setSelectedItemIds).toHaveBeenCalledWith(new Set())
+    expect(options.setters.setBatchTagValue).toHaveBeenCalledWith('')
+    expect(options.setUndoableBatchNotice).toHaveBeenCalledWith('已给 2 条素材打标签，跳过 1 条复杂素材')
+  })
+
+  it.each([0, 1])('preserves selection and tag after failure following %i completed mutations', async (completed) => {
+    const { actions, options, runMutation } = fixture([item(1), item(2), item(3)],
+      [...Array<boolean>(completed).fill(true), false])
+    await actions.tagSelectedItems()
+
+    // 保留已完成写入，但停止后续请求；输入与选择留给用户恢复，而不是伪报全部成功。
+    expect(runMutation).toHaveBeenCalledTimes(completed + 1)
+    expect(options.setters.setSelectedItemIds).not.toHaveBeenCalled()
+    expect(options.setters.setBatchTagValue).not.toHaveBeenCalled()
+    expect(options.setUndoableBatchNotice).not.toHaveBeenCalled()
+    expect(options.setNotice).toHaveBeenCalledOnce()
+  })
+
+  it('does not rewrite entries that already contain the same tag', async () => {
+    const { actions, options, runMutation } = fixture([item(1, '已标记 #复习'), item(2)])
+    await actions.tagSelectedItems()
+
+    expect(runMutation).toHaveBeenCalledOnce()
+    expect(runMutation.mock.calls[0][0].payload.id).toBe(2)
+    expect(options.setters.setSelectedItemIds).toHaveBeenCalledWith(new Set())
+    expect(options.setUndoableBatchNotice).toHaveBeenCalledWith('已给 1 条素材打标签')
+  })
+
+  it('keeps selections and asks for a tag before issuing any mutations', async () => {
+    const { actions, options, runMutation } = fixture([item(1)], [], ' ')
+    await actions.tagSelectedItems()
+
+    expect(runMutation).not.toHaveBeenCalled()
+    expect(options.setters.setSelectedItemIds).not.toHaveBeenCalled()
+    expect(options.setters.setBatchTagValue).not.toHaveBeenCalled()
+    expect(options.setNotice).toHaveBeenCalledWith('请输入标签')
+  })
+})
