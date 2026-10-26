@@ -198,6 +198,7 @@ function normalizedActionCounter(value) {
   return {
     scopeType,
     scopeKey,
+    ...(typeof value.name === 'string' ? { name: value.name.slice(0, 120) } : {}),
     note: `${value.note ?? ''}`.slice(0, 2_000),
     actionWords,
     effectPreset: value.effectPreset === 'float' ? 'float' : 'float',

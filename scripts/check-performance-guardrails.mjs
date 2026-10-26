@@ -117,7 +117,7 @@ function checkKeyframeProperties() {
 // 需要模糊质感时应改用半透明 surface，而不是在实色上白付一次全屏合成。
 // ---------------------------------------------------------------------------
 const OPAQUE_SURFACE = /background:\s*var\(--apple-surface(?:-solid)?\)\s*;/
-const ACTIVE_BACKDROP = /backdrop-filter:\s*(?!none)/
+const ACTIVE_BACKDROP = /backdrop-filter:\s*(?!none\b)\S/
 
 function checkOpaqueBackdropFilters() {
   for (const file of listFiles('src/styles', (name) => name.endsWith('.css'))) {

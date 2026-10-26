@@ -3,42 +3,36 @@
 /* 反馈训练是桌面大面板，不能沿用底部 Sheet 的 flex-end，否则上边距会明显大于下边距。 */
 .native-sheet-overlay.feedback-center-overlay {
   align-items: center;
+  background: var(--apple-dialog-backdrop);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .feedback-center-sheet {
-  width: min(940px, 100%);
-  max-height: min(880px, calc(100dvh - 40px));
+  height: min(920px, calc(100dvh - 40px));
+  border: 0;
+  border-radius: var(--apple-radius-dialog);
+  box-shadow: var(--apple-shadow-dialog);
+}
+
+.feedback-center-sheet > .native-sheet-header {
+  height: 82px;
+  padding: var(--apple-space-4);
+  background: var(--apple-surface);
+}
+
+.feedback-center-sheet .native-sheet-title {
+  margin: 0;
+  font-size: var(--apple-type-title-2);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-section);
 }
 
 .feedback-center-sheet > .native-sheet-body {
   display: grid;
-  gap: var(--apple-space-4-5);
-}
-
-.feedback-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--apple-space-2);
-}
-
-.feedback-summary-grid > span {
-  min-width: 0;
-  display: grid;
-  gap: var(--apple-space-1);
-  padding: var(--apple-space-3);
-  border: 1px solid var(--semantic-border);
-  border-radius: var(--apple-radius-panel);
-  background: var(--semantic-surface-muted);
-}
-
-.feedback-summary-grid small {
-  color: var(--semantic-text-secondary);
-  font-size: var(--apple-type-caption);
-}
-
-.feedback-summary-grid strong {
-  font-size: var(--apple-type-title-1);
-  line-height: 1;
+  align-content: start;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-4);
 }
 
 .feedback-center-section {
@@ -332,22 +326,24 @@
 }
 
 .feedback-advanced-navigation {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--apple-space-2);
 }
 
 .feedback-advanced-navigation-item {
-  min-width: 0;
-  display: grid;
-  justify-items: start;
-  gap: var(--apple-space-1);
-  padding: var(--apple-space-2-5) var(--apple-space-3);
-  border: 1px solid var(--semantic-border);
+  min-width: 64px;
+  min-height: var(--apple-control-height);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--apple-space-3);
+  border: 0;
   border-radius: var(--apple-radius-control);
-  background: var(--semantic-surface-muted);
-  color: var(--semantic-text-primary);
-  text-align: left;
+  background: var(--apple-surface-secondary);
+  color: var(--apple-text);
+  font-size: var(--apple-type-callout);
+  font-weight: var(--apple-weight-medium);
 }
 
 .feedback-advanced-navigation-item[aria-pressed='true'] {
@@ -355,10 +351,6 @@
   color: var(--apple-selected);
 }
 
-.feedback-advanced-navigation-item small {
-  color: var(--semantic-text-secondary);
-  font-size: var(--apple-type-caption-2);
-}
 
 .feedback-advanced-settings,
 .feedback-data-management {
@@ -426,9 +418,8 @@
 }
 
 .feedback-center-tabs {
-  width: min(720px, 100%);
+  width: 100%;
   min-height: var(--apple-control-height);
-  justify-self: center;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scrollbar-width: none;
@@ -456,12 +447,10 @@
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.8fr) minmax(230px, 0.7fr);
-  gap: var(--apple-space-2-5);
+  gap: var(--apple-space-4);
   align-items: start;
 }
 
-.feedback-training-focus-card,
-.feedback-training-principles,
 .feedback-history-list,
 .feedback-history-detail,
 .feedback-review-chart,
@@ -474,9 +463,9 @@
 }
 
 .feedback-training-focus-card {
+  min-width: 0;
   display: grid;
-  gap: var(--apple-space-3-5);
-  padding: var(--apple-space-4);
+  gap: var(--apple-space-3);
 }
 
 .feedback-training-focus-card > header,
@@ -515,7 +504,6 @@
   line-height: var(--apple-leading-compact);
 }
 
-.feedback-training-focus-card > header strong,
 .feedback-history-detail > header strong,
 .feedback-review-chart > header strong {
   font-size: var(--apple-type-title-3);
@@ -704,9 +692,9 @@
 }
 
 .feedback-training-principles {
+  min-width: 0;
   display: grid;
-  gap: var(--apple-space-3-5);
-  padding: var(--apple-space-4);
+  gap: var(--apple-space-3);
 }
 
 .feedback-training-principles > span {
@@ -1649,10 +1637,7 @@
   min-width: 0;
   display: grid;
   gap: var(--apple-space-1);
-  padding: var(--apple-space-3-5);
-  border: 1px solid var(--semantic-border);
-  border-radius: var(--apple-radius-panel);
-  background: var(--semantic-surface-muted);
+  padding: var(--apple-space-3);
 }
 
 .feedback-calibration-trend {
@@ -1752,10 +1737,6 @@
     grid-template-columns: 1fr 1fr;
   }
 
-  .feedback-advanced-navigation {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .feedback-data-controls,
   .feedback-settings-subgrid {
     grid-template-columns: 1fr 1fr;
@@ -1792,18 +1773,6 @@
     max-height: calc(100dvh - 12px);
   }
 
-  .feedback-summary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .feedback-summary-grid > span {
-    padding: var(--apple-space-2-5) var(--apple-space-2);
-  }
-
-  .feedback-summary-grid strong {
-    font-size: var(--apple-type-title-2);
-  }
-
   .feedback-center-section > header {
     align-items: flex-start;
     flex-direction: column;
@@ -1818,7 +1787,6 @@
     grid-template-columns: 1fr;
   }
 
-  .feedback-advanced-navigation,
   .feedback-data-controls,
   .feedback-settings-subgrid {
     grid-template-columns: 1fr;
@@ -1889,8 +1857,7 @@
 
   .feedback-training-comparison > svg {
     transform: rotate(90deg);
-    justify-self: center;
-  }
+    }
 
   .feedback-training-actions {
     align-items: stretch;
@@ -1900,5 +1867,55 @@
   .feedback-training-actions > .native-action-button {
     width: 100%;
     justify-content: center;
+  }
+}
+
+
+/* 反馈主面板复用设计稿的单层白面、紧凑导航与正文层级。 */
+.feedback-training-focus-card > header strong,
+.feedback-training-principles > span strong,
+.feedback-more-empty strong {
+  font-size: var(--apple-type-section,var(--apple-type-form-mobile));
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-form);
+}
+.feedback-training-focus-card > header small,
+.feedback-training-principles > span small {
+  font-size: var(--apple-type-body);
+  line-height: var(--apple-leading-form);
+}
+/* 三项今日指标在桌面并排，窄屏继续继承原有单列规则。 */
+@media (min-width: 561px) {
+  .feedback-focus-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--apple-space-3); }
+}
+.feedback-focus-metrics strong {
+  font-size: var(--apple-type-statistic,var(--apple-type-metric));
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-score);
+}
+.feedback-more-empty {
+  min-height: 200px;
+  place-items: stretch;
+  border-radius: var(--apple-radius-card);
+  background: var(--apple-surface-secondary);
+  text-align: left;
+}
+.feedback-more-empty .native-empty-state-icon {
+  width: 24px;
+  height: 24px;
+  margin: 0 auto;
+  color: var(--apple-text-secondary);
+  background: transparent;
+}
+.feedback-more-empty p { max-width: none; font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
+
+@media (min-width: 1025px) {
+  .feedback-center-tabs { min-height: 38px; }
+  .feedback-center-sheet > .native-sheet-header > .native-icon-button {
+    width: var(--apple-space-8);
+    min-height: var(--apple-space-8);
+    height: var(--apple-space-8);
+    border: 0;
+    background: transparent;
   }
 }

@@ -8,6 +8,8 @@ export type ActionCounterState = {
   effectPreset: 'float'
   hapticEnabled: boolean
   lastClickedAtMs: number | null
+  /** 旧服务及旧客户端可省略；名称与自由备注独立保存。 */
+  name?: string
   note: string
   scopeKey: string
   scopeType: string

@@ -2208,3 +2208,163 @@
 .dialog-form-fields > label { gap: var(--apple-space-1); }
 .material-library-create-dialog { width: min(560px, 100%); }
 .material-batch-dialog { width: min(640px, 100%); }
+
+/* GExport / GFilter / GConnection：只校准这组桌面表单，不更改其它弹窗默认。 */
+.workspace-form-dialog-overlay {
+  background: var(--apple-dialog-backdrop);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.workspace-form-dialog .workspace-dialog-note {
+  display: flex;
+  align-items: center;
+  gap: var(--apple-space-2);
+  margin: 0;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
+}
+
+.workspace-dialog-note > img {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+@media (min-width: 1025px) {
+  .native-dialog.workspace-form-dialog {
+    width: min(var(--workspace-dialog-width, 720px), 100%);
+    height: var(--workspace-dialog-height, 600px);
+    max-height: calc(100dvh - var(--apple-space-10));
+    border: 0;
+    border-radius: var(--apple-radius-dialog);
+    corner-shape: round;
+    box-shadow: var(--apple-shadow-dialog);
+  }
+
+  .workspace-form-dialog.connection-info-dialog {
+    --workspace-dialog-width: 840px;
+    --workspace-dialog-height: 389px;
+  }
+
+  .workspace-form-dialog.history-filter-dialog {
+    --workspace-dialog-height: 560px;
+  }
+
+  .workspace-form-dialog .native-dialog-header {
+    height: 83px; /* 82px 标题栏加 1px 分隔线。 */
+    padding: var(--apple-space-4);
+    background: var(--apple-surface);
+    border-bottom-color: var(--apple-divider);
+  }
+
+  .workspace-form-dialog .native-dialog-title {
+    margin: 0;
+    font-size: var(--apple-type-title-2);
+    line-height: var(--apple-leading-section);
+    font-weight: var(--apple-weight-medium);
+  }
+
+  .workspace-form-dialog .native-dialog-header > .native-icon-button {
+    width: var(--apple-space-8);
+    min-height: var(--apple-space-8);
+    height: var(--apple-space-8);
+    border: 0;
+    background: transparent;
+  }
+
+  .workspace-form-dialog .native-dialog-body {
+    flex: 0 1 auto; /* 内容决定高度，footer 紧随字段；短视口仍可收缩滚动。 */
+    padding: var(--apple-space-3);
+  }
+
+  .workspace-form-dialog .dialog-form-fields {
+    gap: var(--apple-space-3);
+  }
+
+  .workspace-form-dialog .dialog-form-fields > label {
+    gap: var(--apple-space-1-5);
+    padding-bottom: var(--apple-space-6); /* 共享字段保留 18px 提示槽与 6px 间隔。 */
+    color: var(--apple-text);
+    font-size: var(--apple-type-caption);
+    line-height: var(--apple-leading-caption);
+  }
+
+  .workspace-form-dialog .dialog-form-fields > label > :is(.native-text-field, .native-menu-field) {
+    min-height: var(--apple-control-height);
+    height: var(--apple-control-height);
+  }
+
+  .workspace-form-dialog :is(.native-text-field, .native-menu) {
+    min-height: var(--apple-control-height);
+    height: var(--apple-control-height);
+    border: 1px solid var(--apple-separator);
+    border-radius: var(--apple-radius-field);
+    padding: var(--apple-space-1) var(--apple-space-2);
+    background-color: var(--apple-surface);
+    color: var(--apple-text);
+    font-size: var(--apple-type-body);
+    line-height: var(--apple-leading-form);
+  }
+
+  .workspace-form-dialog .native-dialog-footer {
+    justify-content: flex-start;
+    gap: var(--apple-space-2);
+    padding: 0 var(--apple-space-3) var(--apple-space-3);
+    border: 0;
+    background: var(--apple-surface);
+  }
+
+  .workspace-form-dialog .native-dialog-footer > button {
+    min-width: 64px;
+    height: var(--apple-control-height);
+    border-color: var(--apple-separator);
+  }
+
+  .workspace-form-dialog .native-dialog-footer > .native-button-primary {
+    border: 0;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
+  }
+}
+
+/* 精确来自44:3867/44:4236/44:4263；与共享workspace-form-dialog规则合并。 */
+@media (min-width: 1025px) {
+  .workspace-form-dialog.material-library-create-dialog {
+    --workspace-dialog-width: 560px;
+    --workspace-dialog-height: 480px;
+  }
+  .workspace-form-dialog.material-batch-dialog {
+    --workspace-dialog-width: 640px;
+    --workspace-dialog-height: 420px;
+  }
+  .workspace-form-dialog .dialog-form-fields > :is(.workspace-field-with-hint, .workspace-description-field) {
+    padding-bottom: 0;
+  }
+  .workspace-form-dialog .workspace-field-with-hint > .helper-text {
+    margin: 0;
+    font-size: var(--apple-type-caption);
+    line-height: var(--apple-leading-caption);
+  }
+  .workspace-form-dialog .material-library-description-editor {
+    min-height: 100px;
+    border: 1px solid var(--apple-separator);
+    border-radius: var(--apple-radius-panel);
+    padding: var(--apple-space-3);
+    font-size: var(--apple-type-body);
+    line-height: var(--apple-leading-form);
+  }
+}
+
+@media (min-width: 1025px) {
+  .workspace-form-dialog .native-dialog-footer > .native-button-primary {
+    border: 0;
+    box-shadow: var(--apple-shadow-action-inset);
+  }
+}
+
+.background-delete-dialog { width: min(460px, 100%); min-height: 330px; display: flex; flex-direction: column; justify-content: space-between; padding: var(--apple-space-4); border-radius: var(--apple-radius-dialog); box-shadow: var(--apple-shadow-dialog); }
+.background-delete-dialog > .button-row { flex: 0 0 auto; justify-content: flex-end; }
+.background-delete-dialog > div:first-child { display: grid; gap: var(--apple-space-3); }
+.background-delete-dialog > div:first-child > strong { font-size: var(--apple-type-title-2); line-height: var(--apple-leading-section); font-weight: var(--apple-weight-medium); }
+.background-delete-dialog > div:first-child > p { margin: 0; font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }

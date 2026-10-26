@@ -1,7 +1,7 @@
 import { type HTMLAttributes, type ReactNode } from 'react'
 import { nativeClassNames } from './nativeClassNames'
 
-export type NativeEmptyStateProps = HTMLAttributes<HTMLDivElement> & {
+export type NativeEmptyStateProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   action?: ReactNode
   description?: ReactNode
   icon?: ReactNode

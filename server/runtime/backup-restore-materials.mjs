@@ -11,6 +11,7 @@ import { normalizedWeight } from './backup-data-helpers.mjs'
 import { normalizeGroupDisplayConfig } from './app-data.mjs'
 import { materialAssetInsertValues, optionalTitle } from './material-helpers.mjs'
 import { tagsJsonFromBackup } from './tags.mjs'
+import { normalizeMaterialGroupDescription } from '../../shared/materialGroupDescription.mjs'
 
 export async function restoreBackupMaterials(conn, backup, {
   readSourceArtifactJson,
@@ -69,9 +70,10 @@ export async function restoreBackupMaterials(conn, backup, {
     const fieldSchema = normalizeMaterialFieldSchema(group.fieldSchema)
     const categoryId = categoryKeyToId.get(`${group.categoryBackupId ?? group.categoryName ?? ''}`.trim()) ?? null
     const [result] = await conn.execute(
-      'INSERT INTO material_groups (name, category_id, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO material_groups (name, description, category_id, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         groupName,
+        normalizeMaterialGroupDescription(group.description) || null,
         categoryId,
         Math.max(0, Math.floor(Number(group.sortOrder ?? 0))),
         JSON.stringify(displayConfig),

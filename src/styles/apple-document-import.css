@@ -181,11 +181,16 @@
   min-height: 260px;
 }
 
+/* 未读取素材时不挤占空态/错误恢复区域；有素材但搜索为空时仍保留筛选。 */
+.document-import-preview.empty { grid-template-rows: auto minmax(240px, 1fr); }
+.document-import-preview.empty > .document-random-row,
+.document-import-preview.empty > .document-import-meta { display: none; }
+
 .document-import-preview .document-preview-list.empty {
   display: flex;
   align-items: stretch;
   justify-content: center;
-  overflow: hidden;
+  overflow: auto;
   padding: var(--apple-space-2-5) var(--apple-space-3-5);
 }
 
@@ -1448,8 +1453,12 @@
       "workbench"
       "inspector";
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(260px, auto) minmax(420px, 1fr) auto;
+    grid-template-rows: max-content minmax(420px, 1fr) auto;
     overflow: auto;
+  }
+
+  .document-import-preview > .document-preview-list {
+    max-height: min(420px, 58dvh);
   }
 
   .document-import-preview {

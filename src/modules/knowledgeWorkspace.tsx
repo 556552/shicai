@@ -5,14 +5,12 @@ import {
   ExternalLink,
   FileText,
   Folder,
-  LibraryBig,
   Pencil,
   Plus,
-  SearchX,
   Tags,
   Trash2,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   BufferedSearchField,
   DialogPortal,
@@ -25,6 +23,7 @@ import {
   NativeTextField,
 } from '../ui/native'
 import '../styles/apple-knowledge.css'
+import { DesignStateIcon } from '../ui/DesignStateIcon'
 import {
   IMPORT_REPORT_OVERSCAN,
   KNOWLEDGE_VIRTUAL_ROW_HEIGHT,
@@ -110,8 +109,8 @@ function KnowledgeEntryRow({ entry, onOpen }: { entry: KnowledgeEntry; onOpen: (
   )
 }
 
-function KnowledgeEntryList({ entries, onOpen }: { entries: readonly KnowledgeEntry[]; onOpen: (entry: KnowledgeEntry) => void }) {
-  if (!entries.length) return <NativeEmptyState icon={<SearchX size={24} />} title="没有匹配的知识" description="调整搜索词或筛选条件，也可以添加一条新知识。" />
+function KnowledgeEntryList({ entries, onAdd, onOpen }: { entries: readonly KnowledgeEntry[]; onAdd?: () => void; onOpen: (entry: KnowledgeEntry) => void }) {
+  if (!entries.length) return <NativeEmptyState icon={<DesignStateIcon name="file" />} title="没有匹配的知识" description="调整搜索词或筛选条件，也可以添加一条新知识。" action={onAdd ? <NativeButton leadingIcon={<Plus size={15} />} onClick={onAdd}>添加知识</NativeButton> : undefined} />
   return (
     <VirtualFixedList
       items={entries}
@@ -162,7 +161,7 @@ function KnowledgeOverview({ entries, onOpen, onOpenCategory }: {
         <div className="knowledge-feature-grid">
           {featured.map((entry) => (
             <NativeButton className="knowledge-feature-card" key={entry.id} onClick={() => onOpen(entry)}>
-              <span>{entry.category}</span><strong>{entry.title}</strong><small>{entry.summary}</small><i>查看知识 <ChevronRight size={14} /></i>
+              <span>{entry.category}</span><strong>{entry.title}</strong><small>{entry.summary}</small><i>查看知识 ›</i>
             </NativeButton>
           ))}
         </div>
@@ -216,10 +215,10 @@ function KnowledgeSources({ entries, onAdd, onOpenSource }: {
       <header><div><span className="eyebrow">知识来源</span><h2>通用底座与自定义扩展</h2><p>内置知识包保持通用且只读，自定义知识由当前工作区维护。</p></div></header>
       <div className="knowledge-source-grid">
         <NativeButton onClick={() => onOpenSource('built-in')}>
-          <span><LibraryBig size={22} /></span><strong>内置 AI 知识包</strong><small>{builtIn} 条 · {AI_KNOWLEDGE_PACK.version}</small><span className="knowledge-source-description">覆盖 LLM、RAG、Function Calling、Skill、Harness、Agent、记忆、护栏与推理系统。</span><i>查看全部 <ChevronRight size={14} /></i>
+          <strong>内置 AI 知识包</strong><small>{builtIn} 条 · {AI_KNOWLEDGE_PACK.version}</small><span className="knowledge-source-description">覆盖 LLM、RAG、Function Calling、Skill、Harness、Agent、记忆、护栏与推理系统。</span><i>查看全部 ›</i>
         </NativeButton>
         <NativeButton onClick={() => custom ? onOpenSource('custom') : onAdd()}>
-          <span><FileText size={22} /></span><strong>自定义知识</strong><small>{custom} 条</small><span className="knowledge-source-description">添加产品术语、业务实践、内部规范或任何需要长期保存的知识。</span><i>{custom ? '查看全部' : '添加第一条'} <ChevronRight size={14} /></i>
+          <strong>自定义知识</strong><small>{custom} 条</small><span className="knowledge-source-description">添加产品术语、业务实践、内部规范或任何需要长期保存的知识。</span><i>{custom ? '查看全部' : '添加第一条'} ›</i>
         </NativeButton>
       </div>
     </section>
@@ -285,6 +284,9 @@ function KnowledgeEditorDialog({ editing, initialDraft, onClose, onSaved }: {
 }) {
   const [draft, setDraft] = useState(initialDraft)
   const [errors, setErrors] = useState<CustomKnowledgeDraftErrors>({})
+  const errorId = useId()
+  // 校验文案和字段共享标识，让错误态及辅助技术指向同一处反馈。
+  const fieldError = (key: keyof CustomKnowledgeDraft) => ({ 'aria-labelledby': `${errorId}-${key}-label`, 'aria-invalid': errors[key] ? true : undefined, 'aria-describedby': errors[key] ? `${errorId}-${key}` : undefined })
   const [submitError, setSubmitError] = useState('')
   const [tagsText, setTagsText] = useState(initialDraft.tags.join('，'))
   function update<Key extends keyof CustomKnowledgeDraft>(key: Key, value: CustomKnowledgeDraft[Key]) {
@@ -298,7 +300,7 @@ function KnowledgeEditorDialog({ editing, initialDraft, onClose, onSaved }: {
     const result = validateCustomKnowledgeDraft(pending)
     if (!result.valid) {
       setErrors(result.errors)
-      setSubmitError('')
+      setSubmitError('请检查必填内容和来源链接后重试。')
       return
     }
     const saved = editing ? updateCustomKnowledgeEntry(editing.id, result.value) : addCustomKnowledgeEntry(result.value)
@@ -312,13 +314,13 @@ function KnowledgeEditorDialog({ editing, initialDraft, onClose, onSaved }: {
     <DialogPortal>
       <NativeDialog className="knowledge-editor-dialog" label={editing ? '编辑知识' : '添加知识'} eyebrow="AI 知识库" title={editing ? '编辑知识' : '添加知识'} description="分类和标签均可自由扩展；来源信息为可选项。" onClose={onClose} footer={<><NativeButton variant="secondary" onClick={onClose}>取消</NativeButton><NativeButton type="submit" form="knowledge-editor-form" variant="primary">{editing ? '保存更改' : '添加知识'}</NativeButton></>}>
         <form id="knowledge-editor-form" className="knowledge-editor-form" onSubmit={submit}>
-          <label><span>标题 <i>必填</i></span><NativeTextField autoFocus value={draft.title} onChange={(event) => update('title', event.currentTarget.value)} placeholder="例如：客服 RAG 的引用规范" />{errors.title ? <small role="alert">{errors.title}</small> : null}</label>
-          <label><span>分类 <i>必填</i></span><NativeTextField value={draft.category} onChange={(event) => update('category', event.currentTarget.value)} placeholder="选择已有名称或输入新分类" />{errors.category ? <small role="alert">{errors.category}</small> : null}</label>
-          <label className="knowledge-editor-wide"><span>摘要 <i>必填</i></span><NativeTextArea rows={3} value={draft.summary} onChange={(event) => update('summary', event.currentTarget.value)} placeholder="用一句话说明这条知识解决什么问题" />{errors.summary ? <small role="alert">{errors.summary}</small> : null}</label>
-          <label className="knowledge-editor-wide"><span>正文 <i>必填</i></span><NativeTextArea rows={9} value={draft.body} onChange={(event) => update('body', event.currentTarget.value)} placeholder="记录原理、做法、约束、示例或其他需要长期保存的内容" />{errors.body ? <small role="alert">{errors.body}</small> : null}</label>
+          <label><span id={`${errorId}-title-label`}>标题 <i>必填</i></span><NativeTextField autoFocus {...fieldError('title')} value={draft.title} onChange={(event) => update('title', event.currentTarget.value)} placeholder="例如：客服 RAG 的引用规范" />{errors.title ? <small id={`${errorId}-title`} role="alert">{errors.title}</small> : null}</label>
+          <label><span id={`${errorId}-category-label`}>分类 <i>必填</i></span><NativeTextField {...fieldError('category')} value={draft.category} onChange={(event) => update('category', event.currentTarget.value)} placeholder="选择已有名称或输入新分类" />{errors.category ? <small id={`${errorId}-category`} role="alert">{errors.category}</small> : null}</label>
+          <label className="knowledge-editor-wide"><span id={`${errorId}-summary-label`}>摘要 <i>必填</i></span><NativeTextArea rows={3} {...fieldError('summary')} value={draft.summary} onChange={(event) => update('summary', event.currentTarget.value)} placeholder="用一句话说明这条知识解决什么问题" />{errors.summary ? <small id={`${errorId}-summary`} role="alert">{errors.summary}</small> : null}</label>
+          <label className="knowledge-editor-wide"><span id={`${errorId}-body-label`}>正文 <i>必填</i></span><NativeTextArea rows={9} {...fieldError('body')} value={draft.body} onChange={(event) => update('body', event.currentTarget.value)} placeholder="记录原理、做法、约束、示例或其他需要长期保存的内容" />{errors.body ? <small id={`${errorId}-body`} role="alert">{errors.body}</small> : null}</label>
           <label className="knowledge-editor-wide"><span>标签</span><NativeTextField value={tagsText} onChange={(event) => { setTagsText(event.currentTarget.value); setSubmitError('') }} placeholder="RAG，检索，引用（用逗号分隔）" /></label>
           <label><span>来源名称</span><NativeTextField value={draft.sourceLabel} onChange={(event) => update('sourceLabel', event.currentTarget.value)} placeholder="文档、论文或团队名称" /></label>
-          <label><span>来源链接</span><NativeTextField inputMode="url" value={draft.sourceUrl} onChange={(event) => update('sourceUrl', event.currentTarget.value)} placeholder="https://…" />{errors.sourceUrl ? <small role="alert">{errors.sourceUrl}</small> : null}</label>
+          <label><span id={`${errorId}-sourceUrl-label`}>来源链接</span><NativeTextField inputMode="url" {...fieldError('sourceUrl')} value={draft.sourceUrl} onChange={(event) => update('sourceUrl', event.currentTarget.value)} placeholder="https://…" />{errors.sourceUrl ? <small id={`${errorId}-sourceUrl`} role="alert">{errors.sourceUrl}</small> : null}</label>
           {submitError ? <p className="knowledge-editor-submit-error" role="alert">{submitError}</p> : null}
         </form>
       </NativeDialog>
@@ -412,7 +414,7 @@ export function KnowledgeWorkspace() {
       <div className="knowledge-content">
         {view === 'entry' && selectedEntry ? <KnowledgeEntryArticle entry={selectedEntry} entries={entries} onBack={returnToMainView} onDelete={setDeleteTarget} onEdit={(entry) => setEditor({ draft: customDraftFromEntry(entry), entry })} onOpen={openEntry} />
           : query.trim() || categoryFilter || sourceFilter !== 'all' ? (
-          <section className="knowledge-results"><header><div><span className="eyebrow">知识条目</span><h2>{visibleEntries.length} 条结果</h2></div></header><KnowledgeEntryList entries={visibleEntries} onOpen={openEntry} /></section>
+          <section className="knowledge-results"><header><div><span className="eyebrow">知识条目</span><h2>{visibleEntries.length} 条结果</h2></div></header><KnowledgeEntryList entries={visibleEntries} onAdd={() => beginAdd(categoryFilter ?? '')} onOpen={openEntry} /></section>
         ) : view === 'all' ? <KnowledgeOverview entries={entries} onAdd={() => beginAdd()} onOpen={openEntry} onOpenCategory={showCategory} />
           : view === 'categories' ? <KnowledgeCategories entries={entries} onAdd={beginAdd} onOpen={showCategory} />
             : view === 'sources' ? <KnowledgeSources entries={entries} onAdd={() => beginAdd()} onOpenSource={showSource} />

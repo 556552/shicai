@@ -1,4 +1,4 @@
-import { Command, Copy, ImagePlus, Layers, Moon, Quote, RefreshCw, Settings, Shuffle, Sparkles, Upload } from 'lucide-react'
+import { Search, Copy, ImagePlus, Layers, Moon, Quote, RefreshCw, Settings, Shuffle, Sparkles, Upload } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { LIBRARY_NOT_READY } from './readinessCopy'
@@ -165,7 +165,7 @@ export function buildAppCommandPaletteItems(options: BuildAppCommandPaletteItems
       section: '搜索',
       description: '搜索素材、语录、历史、导入任务和标签',
       shortcut: '⌘ ⇧ F',
-      icon: <Command size={17} />,
+      icon: <Search size={17} />,
       keywords: ['search', 'find', '全局'],
       action: options.onOpenGlobalSearch,
     },

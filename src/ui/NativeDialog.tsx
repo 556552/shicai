@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { NativeCloseIcon } from './NativeAssetIcon'
 import { type HTMLAttributes, type ReactNode, useId, useRef } from 'react'
 import { useDialogA11y } from '../modules/dialogA11y'
 import { useOverlayPresence } from '../modules/overlayPresence'
@@ -7,6 +7,7 @@ import { NativeIconButton } from './NativeIconButton'
 import { useDismissTransition } from './useDismissTransition'
 
 export type NativeDialogProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
+  closeIcon?: ReactNode
   description?: ReactNode
   eyebrow?: ReactNode
   footer?: ReactNode
@@ -22,6 +23,7 @@ export type NativeDialogProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & 
 export function NativeDialog({
   children,
   className,
+  closeIcon,
   description,
   eyebrow,
   footer,
@@ -73,7 +75,7 @@ export function NativeDialog({
               {title ? <h2 className="native-dialog-title" id={headingId}>{title}</h2> : null}
               {description ? <p id={descriptionId}>{description}</p> : null}
             </div>
-            {onClose ? <NativeIconButton icon={<X size={18} />} label="关闭" onClick={requestClose} /> : null}
+            {onClose ? <NativeIconButton icon={closeIcon ?? <NativeCloseIcon />} label="关闭" onClick={requestClose} /> : null}
           </header>
         ) : null}
         <div className="native-dialog-body">{children}</div>

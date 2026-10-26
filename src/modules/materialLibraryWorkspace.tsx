@@ -6,6 +6,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   lazy,
   Suspense,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -26,6 +27,7 @@ import {
   NativeDialog,
   NativeEmptyState,
   NativeMenu,
+  NativeTextArea,
   NativeTextField,
 } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
@@ -61,7 +63,7 @@ export type MaterialLibraryWorkspaceProps = {
   statusOk: boolean
   onAssignGroups: (groupIds: number[], categoryId: number | null) => Promise<boolean>
   onCreateCategory: (name: string, parentId: number | null) => Promise<number | null>
-  onCreateGroup: (name: string, categoryId: number | null) => Promise<boolean>
+  onCreateGroup: (name: string, categoryId: number | null, description?: string) => Promise<boolean>
   onCreateStarterData: () => void | Promise<void>
   onDeleteCategory: (category: MaterialCategory) => void
   onDeleteGroup: (group: MaterialGroup) => void
@@ -70,7 +72,7 @@ export type MaterialLibraryWorkspaceProps = {
   onOpenImportTasks: () => void
   onRenameCategory: (categoryId: number, name: string) => Promise<boolean>
   onMoveCategory: (categoryId: number, parentId: number | null, beforeCategoryId?: number | null) => Promise<boolean>
-  onRenameGroup: (groupId: number, name: string) => Promise<boolean>
+  onRenameGroup: (groupId: number, name: string, description?: string) => Promise<boolean>
   onTogglePinGroup: (groupId: number) => void | Promise<boolean>
   pinnedGroupIds: number[]
 }
@@ -104,6 +106,8 @@ export function MaterialLibraryWorkspace({
   pinnedGroupIds,
 }: MaterialLibraryWorkspaceProps) {
   const [newGroupName, setNewGroupName] = useState('')
+  const [newGroupDescription, setNewGroupDescription] = useState('')
+  const newGroupNameHelpId = useId()
   const [newGroupCategoryId, setNewGroupCategoryId] = useState<number | null>(null)
   const [newCategoryName, setNewCategoryName] = useState('')
   const [newCategoryParentId, setNewCategoryParentId] = useState<number | null>(null)
@@ -120,6 +124,7 @@ export function MaterialLibraryWorkspace({
   const [renameCategoryValue, setRenameCategoryValue] = useState('')
   const [renamingGroupId, setRenamingGroupId] = useState<number | null>(null)
   const [renameGroupValue, setRenameGroupValue] = useState('')
+  const [renameGroupDescription, setRenameGroupDescription] = useState('')
   const [contextMenu, setContextMenu] = useState<{ group: MaterialGroup; x: number; y: number } | null>(null)
   const [graphWorkbenchOpen, setGraphWorkbenchOpen] = useState(false)
   const newCategoryNameRef = useRef<HTMLInputElement | null>(null)
@@ -183,6 +188,7 @@ export function MaterialLibraryWorkspace({
   function closeGroupCreation() {
     setCreatingGroup(false)
     setNewGroupName('')
+    setNewGroupDescription('')
     window.requestAnimationFrame(() => createGroupTriggerRef.current?.focus())
   }
 
@@ -220,7 +226,7 @@ export function MaterialLibraryWorkspace({
     const name = newGroupName.trim()
     if (!name || busy || !statusOk) return
     const categoryId = categories.some((category) => category.id === newGroupCategoryId) ? newGroupCategoryId : null
-    if (await onCreateGroup(name, categoryId)) {
+    if (await onCreateGroup(name, categoryId, newGroupDescription.trim())) {
       closeGroupCreation()
     }
   }
@@ -352,9 +358,10 @@ export function MaterialLibraryWorkspace({
   async function saveGroupName() {
     const name = renameGroupValue.trim()
     if (renamingGroupId === null || !name) return
-    if (!await onRenameGroup(renamingGroupId, name)) return
+    if (!await onRenameGroup(renamingGroupId, name, renameGroupDescription.trim())) return
     setRenamingGroupId(null)
     setRenameGroupValue('')
+    setRenameGroupDescription('')
   }
 
   async function assignSelectedGroups() {
@@ -422,9 +429,11 @@ export function MaterialLibraryWorkspace({
       {creatingGroup ? (
         <DialogPortal>
           <NativeDialog
-            className="material-library-create-dialog"
+            className="material-library-create-dialog workspace-form-dialog"
+            overlayClassName="workspace-form-dialog-overlay"
             label="创建素材库"
             title="创建素材库"
+            aria-busy={busy}
             onClose={busy ? undefined : closeGroupCreation}
             footer={<>
               <NativeButton variant="primary" onClick={createGroup} busy={busy} disabled={!newGroupName.trim() || !statusOk}>创建并打开</NativeButton>
@@ -432,7 +441,7 @@ export function MaterialLibraryWorkspace({
             </>}
           >
             <div className="dialog-form-fields">
-              <label>
+              <label className="workspace-field-with-hint">
                 <span>素材库名称</span>
                 <NativeTextField
                   value={newGroupName}
@@ -444,10 +453,12 @@ export function MaterialLibraryWorkspace({
                     }
                   }}
                   aria-label="新素材库名称"
+                  aria-describedby={newGroupNameHelpId}
                   placeholder="新素材库"
                   disabled={!statusOk || busy}
                   autoFocus
                 />
+                <small className="helper-text" id={newGroupNameHelpId}>名称和分类都可以稍后修改</small>
               </label>
               <label>
                 <span>所属分类</span>
@@ -460,6 +471,10 @@ export function MaterialLibraryWorkspace({
                   <option value="">未分类</option>
                   {allCategoryRows.map(({ category }) => <option value={category.id} key={category.id}>{categoryPaths.get(category.id) ?? category.name}</option>)}
                 </NativeMenu>
+              </label>
+              <label className="workspace-description-field">
+                <span>说明（可选）</span>
+                <NativeTextArea className="native-text-area material-library-description-editor" value={newGroupDescription} onChange={(event) => setNewGroupDescription(event.target.value)} maxLength={2000} rows={3} disabled={!statusOk || busy} />
               </label>
             </div>
           </NativeDialog>
@@ -751,12 +766,15 @@ export function MaterialLibraryWorkspace({
                           value={renameGroupValue}
                           onChange={(event) => setRenameGroupValue(event.target.value)}
                           onKeyDown={(event) => {
+                            if (busy || event.nativeEvent.isComposing) return
                             if (event.key === 'Enter') void saveGroupName()
                             if (event.key === 'Escape') setRenamingGroupId(null)
                           }}
                           aria-label={`重命名素材库 ${group.name}`}
+                          disabled={busy}
                           autoFocus
                         />
+                        <NativeTextArea aria-label={`素材库说明 ${group.name}`} value={renameGroupDescription} onChange={(event) => setRenameGroupDescription(event.target.value)} maxLength={2000} rows={2} disabled={busy} />
                         <small>{group.enabledCount ?? 0} 可用 / {group.itemCount} 条素材 · {categoryName}</small>
                       </span>
                     </div>
@@ -783,7 +801,7 @@ export function MaterialLibraryWorkspace({
                       <MaterialCardCopy active={active} categoryName={categoryName} group={group} />
                     </NativeButton>
                   )}
-                  {organizing ? (
+                  {organizing || renamingGroupId === group.id ? (
                     <div className="material-library-card-actions">
                       {renamingGroupId === group.id ? (
                         <>
@@ -799,6 +817,7 @@ export function MaterialLibraryWorkspace({
                             onClick={() => {
                               setRenamingGroupId(group.id)
                               setRenameGroupValue(group.name)
+                              setRenameGroupDescription(group.description ?? '')
                             }}
                             disabled={busy}
                           >
@@ -854,6 +873,7 @@ export function MaterialLibraryWorkspace({
               if (!group) return
               setRenamingGroupId(group.id)
               setRenameGroupValue(group.name)
+              setRenameGroupDescription(group.description ?? '')
             }}>重命名</NativeButton>
             <NativeButton role="menuitem" type="button" disabled={!statusOk || busy} onClick={() => {
               const group = contextMenu?.group
@@ -934,6 +954,7 @@ function MaterialCardCopy({ active, categoryName, group }: { active: boolean; ca
         {active ? <em>当前</em> : null}
       </span>
       <small>{group.enabledCount ?? 0} 可用 / {group.itemCount} 条素材 · {categoryName}</small>
+      {group.description ? <small className="material-library-description" title={group.description}>{group.description}</small> : null}
     </span>
   )
 }

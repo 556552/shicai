@@ -23,6 +23,7 @@ import { cancelImportSessionsForUnavailableGroup } from '../runtime/import-group
 import { withNamedLock } from '../utils/named-lock.mjs'
 import { copyLibraryFilesForGroup, moveLibraryFilesForGroups } from '../runtime/library-file-backup.mjs'
 import { loadMaterialBatchReceipt, materialBatchOutcomes, saveMaterialBatchReceipt } from '../runtime/material-batch-receipts.mjs'
+import { normalizeMaterialGroupDescription } from '../../shared/materialGroupDescription.mjs'
 
 // 中文注释：素材库名唯一键冲突转成用户可读提示（sqlite 驱动已把唯一冲突规范为 ER_DUP_ENTRY），与桌面端 MySQL 1062 口径一致。
 function duplicateGroupNameError(error) {
@@ -785,12 +786,13 @@ export function createMaterialsRepository(ctx) {
 
     async create_group(payload, req) {
       const name = nonEmptyName(payload.name, '素材库名称')
+      const description = normalizeMaterialGroupDescription(payload.description)
       const groupId = await withConfiguredConn(async (conn) => {
         const categoryId = payload.categoryId === null || payload.categoryId === undefined ? null : Number(payload.categoryId)
         if (categoryId !== null && !(await materialCategoryExists(conn, categoryId))) throw new Error('目标大类不存在')
         const [result] = await conn.execute(
-          'INSERT INTO material_groups (name, category_id) VALUES (?, ?)',
-          [name, categoryId],
+          'INSERT INTO material_groups (name, description, category_id) VALUES (?, ?, ?)',
+          [name, description || null, categoryId],
         ).catch((error) => {
           throw duplicateGroupNameError(error)
         })
@@ -814,7 +816,7 @@ export function createMaterialsRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const [groupRows] = await conn.execute(
-          'SELECT id, name, category_id, sort_order, display_config_json, field_schema_json FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0',
+          'SELECT id, name, description, category_id, sort_order, display_config_json, field_schema_json FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0',
           [id],
         )
         if (!groupRows.length) throw new Error('素材库不存在')
@@ -824,8 +826,8 @@ export function createMaterialsRepository(ctx) {
         await conn.beginTransaction()
         try {
           const [groupResult] = await conn.execute(
-            'INSERT INTO material_groups (name, category_id, sort_order, display_config_json, field_schema_json) VALUES (?, ?, ?, ?, ?)',
-            [name, groupRows[0].category_id ?? null, Number(groupRows[0].sort_order ?? 0), groupRows[0].display_config_json ?? null, groupRows[0].field_schema_json ?? null],
+            'INSERT INTO material_groups (name, description, category_id, sort_order, display_config_json, field_schema_json) VALUES (?, ?, ?, ?, ?, ?)',
+            [name, groupRows[0].description ?? null, groupRows[0].category_id ?? null, Number(groupRows[0].sort_order ?? 0), groupRows[0].display_config_json ?? null, groupRows[0].field_schema_json ?? null],
           ).catch((error) => {
             throw duplicateGroupNameError(error)
           })
@@ -1066,10 +1068,12 @@ export function createMaterialsRepository(ctx) {
     async rename_group(payload, req) {
       const id = Number(payload.id)
       const name = nonEmptyName(payload.name, '素材库名称')
+      const description = normalizeMaterialGroupDescription(payload.description)
       return withConfiguredConn(async (conn) => {
         if (!(await groupExists(conn, id))) throw new Error('素材库不存在')
         const before = await loadObjectVersionSnapshot(conn, 'material_group', id)
-        await conn.execute('UPDATE material_groups SET name = ? WHERE id = ?', [name, id]).catch((error) => {
+        // 兼容旧客户端只改名称；说明只有显式提交时才替换，空文本用于清空。
+        await conn.execute('UPDATE material_groups SET name = ?, description = CASE WHEN ? THEN ? ELSE description END WHERE id = ?', [name, description !== undefined ? 1 : 0, description || null, id]).catch((error) => {
           throw duplicateGroupNameError(error)
         })
         const after = await loadObjectVersionSnapshot(conn, 'material_group', id)

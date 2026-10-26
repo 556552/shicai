@@ -386,6 +386,7 @@ async function loadGroups(conn, options = {}) {
     SELECT
       g.id,
       g.name,
+      g.description,
       g.category_id,
       g.sort_order,
       g.display_config_json,
@@ -419,6 +420,7 @@ async function loadGroups(conn, options = {}) {
     return {
       id,
       name: row.name,
+      description: row.description ?? '',
       categoryId: row.category_id === null ? null : Number(row.category_id),
       sortOrder: Number(row.sort_order ?? 0),
       displayConfig,

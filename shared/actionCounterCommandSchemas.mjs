@@ -43,6 +43,7 @@ export const ACTION_COUNTER_COMMAND_PAYLOAD_SCHEMAS = {
       effectPreset: allowedValue(source.effectPreset, ACTION_EFFECT_PRESETS, '动画样式', 'float'),
       expectedConfigRevision: boundedInteger(source.expectedConfigRevision, '计数器配置版本', 0, Number.MAX_SAFE_INTEGER, 0),
       hapticEnabled: booleanValue(source.hapticEnabled, '触感反馈', false),
+      name: optionalString(source.name, '计数器名称', 120),
       note: optionalText(source.note, '计数器备注', 2_000) ?? '',
       requestId: requestId(source.requestId),
     }

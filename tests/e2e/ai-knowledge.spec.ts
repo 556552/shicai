@@ -123,3 +123,35 @@ test('mobile knowledge navigation scrolls the workspace and restores the list po
   await expect(page.locator('.knowledge-reader')).toHaveCount(0)
   await expect.poll(async () => Math.abs(await workspace.evaluate((element) => element.scrollTop) - previousTop)).toBeLessThan(2)
 })
+
+
+for (const width of [1440, 390]) {
+  test(`Figma empty knowledge action and invalid field feedback remain usable at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await openKnowledgeWorkspace(page)
+    await commitSearch(page, 'figma-no-matching-knowledge-state')
+    const empty = page.locator('.knowledge-results .native-empty-state')
+    const glyph = empty.locator('[data-design-state-icon="file"]')
+    await expect(glyph).toHaveCSS('width', '24px')
+    await expect(glyph).toHaveCSS('height', '24px')
+    expect(await glyph.evaluate((element) => getComputedStyle(element).maskImage)).toMatch(/^url\(/)
+    await page.screenshot({ path: testInfo.outputPath('knowledge-empty.png') })
+    await empty.getByRole('button', { name: '添加知识', exact: true }).click()
+    const editor = page.getByRole('dialog', { name: '添加知识' })
+    await editor.getByRole('textbox', { name: '来源链接', exact: true }).fill('example')
+    await editor.getByRole('button', { name: '添加知识', exact: true }).click()
+    for (const name of ['标题 必填', '分类 必填', '摘要 必填', '正文 必填', '来源链接']) {
+      const field = editor.getByRole('textbox', { name, exact: true })
+      await expect(field).toHaveAttribute('aria-invalid', 'true')
+      const errorId = await field.getAttribute('aria-describedby')
+      expect(errorId).toBeTruthy()
+      await expect(page.locator(`[id="${errorId}"]`)).toBeVisible()
+    }
+    await page.screenshot({ path: testInfo.outputPath('knowledge-invalid.png') })
+    const title = editor.getByRole('textbox', { name: '标题 必填', exact: true })
+    await title.fill('修正后的知识标题')
+    await expect(title).not.toHaveAttribute('aria-invalid')
+    await expect(title).not.toHaveAttribute('aria-describedby')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
+  })
+}

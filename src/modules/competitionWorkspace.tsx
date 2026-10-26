@@ -4,6 +4,8 @@ import { Play, RefreshCw } from 'lucide-react'
 import { COMPETITION_EXACT_LIMIT, DEFAULT_COMPETITION_INPUT, normalizeCompetitionInput, type CompetitionInput } from '../../shared/competition.mjs'
 import { subscribeServerChanges } from '../serverEvents'
 import { NativeButton } from '../ui/NativeButton'
+import { NativeEmptyState } from '../ui/NativeEmptyState'
+import { DesignStateIcon } from '../ui/DesignStateIcon'
 import { NativeSegmentedControl } from '../ui/NativeSegmentedControl'
 import { randomId } from './appSupport'
 import { advanceCompetitionRound, compareCompetitionRun, createCompetitionRun, deleteCompetitionRun, getCompetitionRun, listCompetitionRuns, loadCompetitionCohort, type CompetitionCohortState, type CompetitionRun, type CompetitionRunPage } from './competitionBackend'
@@ -213,19 +215,19 @@ export function CompetitionWorkspace() {
         <NativeButton variant="primary" disabled={busy || !cohort || staleRound || Boolean(cohortError)} onClick={() => { setRoundAction('advance'); setError('') }}>录入下一轮成绩</NativeButton>
         <NativeButton disabled={busy || !cohort || staleRound || Boolean(cohortError)} onClick={() => { setRoundAction('compare'); setError('') }}>固定对手重新比较</NativeButton>
         <NativeButton disabled={busy} onClick={() => { setTrackedOpponentId(null); setTab('trend') }}>查看多轮趋势</NativeButton>
-        <small>{run.report.evolution ? `正在查看第 ${run.report.evolution.round} 轮` : '首轮基线'}</small>
+        <small title={run.report.evolution ? undefined : '首轮暂无上一轮变化。录入下一轮成绩后，同一批对手会更新，并提供本轮模拟原因。'}>{run.report.evolution ? `正在查看第 ${run.report.evolution.round} 轮` : '首轮基线'}</small>
       </div>
       {staleRound && cohort ? <div className="competition-assumption competition-round-notice" role="status"><span>本群体已有第 {cohort.round} 轮最新记录，当前历史报告保持原样。</span><NativeButton disabled={busy} onClick={() => openRun(cohort.latestRunId)}>查看最新一轮</NativeButton></div> : null}
       {cohortError ? <p className="competition-error" role="alert">{cohortError}<NativeButton disabled={busy} onClick={refreshCohort}>重试读取群体状态</NativeButton></p> : null}
       {roundAction && cohort && !staleRound && !cohortError ? <CompetitionRoundForm key={`${run.id}:${roundAction}`} source={run} mode={roundAction} config={cohort.config ?? run.report.evolution?.config ?? null} busy={busy} onSave={saveRound} onCancel={() => { setRoundAction(null); setError('') }} /> : null}
       <CompetitionReportPanel key={run.id} run={run} onTrackOpponent={(id) => { setTrackedOpponentId(id); setTab('trend') }} />
-    </> : <div className="competition-empty"><h2>先生成一份竞争报告</h2><p>输入成绩并选择人群，或从历史打开已经保存的报告。</p><NativeButton onClick={() => setTab('input')}>录入成绩</NativeButton><NativeButton onClick={() => setTab('history')}>查看历史</NativeButton></div> : null}
+    </> : <NativeEmptyState icon={<DesignStateIcon name="file" />} title={<span role="heading" aria-level={2}>先生成一份竞争报告</span>} description="输入成绩并选择人群，或从历史打开已经保存的报告。" action={<><NativeButton variant="primary" onClick={() => setTab('input')}>录入成绩</NativeButton><NativeButton onClick={() => setTab('history')}>查看历史</NativeButton></>} /> : null}
 
-    {tab === 'trend' ? run ? <CompetitionTrendPanel key={`${run.id}:${trackedOpponentId ?? ''}`} run={run} initialOpponentId={trackedOpponentId ?? undefined} onOpenRun={(id) => { void openRun(id) }} /> : <div className="competition-empty"><h2>先选择一份报告查看趋势</h2><p>从模拟历史打开同一群体的报告，或先录入首轮成绩。</p><NativeButton onClick={() => setTab('history')}>查看历史</NativeButton><NativeButton onClick={() => setTab('input')}>录入成绩</NativeButton></div> : null}
+    {tab === 'trend' ? run ? <CompetitionTrendPanel key={`${run.id}:${trackedOpponentId ?? ''}`} run={run} initialOpponentId={trackedOpponentId ?? undefined} onOpenRun={(id) => { void openRun(id) }} /> : <NativeEmptyState icon={<DesignStateIcon name="file" />} title={<span role="heading" aria-level={2}>先选择一份报告查看趋势</span>} description="从模拟历史打开同一群体的报告，或先录入首轮成绩。" action={<><NativeButton variant="primary" onClick={() => setTab('history')}>查看历史</NativeButton><NativeButton onClick={() => setTab('input')}>录入成绩</NativeButton></>} /> : null}
 
     {tab === 'history' ? <section className="competition-card"><header><div><h2>已保存的模拟</h2><p>历史保留当时的成绩、人群配置、种子和结果。</p></div><NativeButton busy={historyLoading} disabled={busy} leadingIcon={<RefreshCw size={15} />} onClick={() => { setHistoryLoading(true); return loadHistory() }}>刷新</NativeButton></header>
-      {historyError ? <p role="alert" className="competition-error">{historyError}</p> : null}
-      {!history.items.length && !historyLoading && !historyError ? <p className="competition-muted">还没有模拟记录。生成排行榜后会自动保存。</p> : null}
+      {historyError ? <div role="alert" className="competition-error"><span>{historyError}</span><NativeButton busy={historyLoading} disabled={busy} onClick={() => { setHistoryLoading(true); return loadHistory() }}>重试读取模拟记录</NativeButton></div> : null}
+      {!history.items.length && !historyLoading && !historyError ? <NativeEmptyState icon={<DesignStateIcon name="file" />} title={<span role="heading" aria-level={2}>还没有模拟记录</span>} description="生成排行榜后会自动保存。" action={<NativeButton variant="primary" onClick={() => setTab('input')}>录入成绩</NativeButton>} /> : null}
       <ul className="competition-history-list">{history.items.map((item) => <li key={item.id}>
         <NativeButton className="competition-history-open" disabled={busy} onClick={() => openRun(item.id)}><strong>{item.title}</strong><span>{number(item.userTotal)} / {number(item.maxTotal)} 分 · {number(item.populationSize)} 人 · {item.exact ? '' : '估算约'}第 {number(item.userRank)} 名</span><small>{item.createdAt}</small></NativeButton>
         {deleteId === item.id ? <div className="competition-actions"><span>删除此记录？</span><NativeButton variant="danger" disabled={busy} onClick={() => removeRun(item.id)}>确认删除</NativeButton><NativeButton disabled={busy} onClick={() => setDeleteId(null)}>取消</NativeButton></div> : <NativeButton className="native-action-button danger-text competition-history-delete" aria-label={`删除模拟记录：${item.title}`} disabled={busy} onClick={() => setDeleteId(item.id)}>删除</NativeButton>}

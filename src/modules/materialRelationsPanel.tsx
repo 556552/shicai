@@ -11,9 +11,11 @@ import {
   Trash2,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  DialogPortal,
   NativeButton,
+  NativeDialog,
   NativeCheckbox,
   NativeEmptyState,
   NativeSegmentedControl,
@@ -39,6 +41,7 @@ import type { LearningStep } from './learningTypes'
 
 type RelationsView = 'links' | 'graph'
 type RelationDirection = 'outgoing' | 'incoming'
+type PendingRelationDelete = { kind: 'relation'; value: MaterialRelation } | { kind: 'type'; value: MaterialRelationType }
 
 type MaterialRelationsPanelProps = {
   item: MaterialItem
@@ -87,6 +90,10 @@ export function MaterialRelationsPanel({
   const [loadError, setLoadError] = useState('')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
+  const [pendingDelete, setPendingDelete] = useState<PendingRelationDelete | null>(null)
+  const [deleteError, setDeleteError] = useState('')
+  const panelRef = useRef<HTMLElement>(null)
+  const deleteOpenerRef = useRef<HTMLElement | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<MaterialRelation | null>(null)
   const [direction, setDirection] = useState<RelationDirection>('outgoing')
@@ -240,21 +247,6 @@ export function MaterialRelationsPanel({
     }
   }
 
-  async function deleteRelation(relation: MaterialRelation) {
-    if (!window.confirm(`确定删除与“${nodeLabel(relation.sourceItemId === item.id ? relation.target : relation.source)}”的关系吗？`)) return
-    setBusy(true)
-    setNotice('')
-    try {
-      await backend.deleteRelation(relation.id, relation.revision)
-      setNotice('关系已删除')
-      await reload()
-    } catch (error) {
-      setNotice(materialRelationErrorText(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function saveType() {
     setBusy(true)
     setNotice('')
@@ -270,21 +262,42 @@ export function MaterialRelationsPanel({
     }
   }
 
-  async function deleteType(type: MaterialRelationType) {
-    if (!window.confirm(`确定删除关系类型“${type.forwardName}”吗？仍被使用的类型无法删除。`)) return
-    setBusy(true)
-    setNotice('')
-    try {
-      await backend.deleteType(type.key)
-      if (typeDraft.key === type.key) setTypeDraft(EMPTY_TYPE_DRAFT)
-      setNotice('关系类型已删除')
-      await reload()
-    } catch (error) {
-      setNotice(materialRelationErrorText(error))
-    } finally {
-      setBusy(false)
-    }
+  function requestDelete(pending: PendingRelationDelete) {
+    if (busy) return
+    deleteOpenerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setDeleteError('')
+    setPendingDelete(pending)
   }
+
+  async function confirmDelete() {
+    if (!pendingDelete || busy) return
+    setBusy(true)
+    setDeleteError('')
+    try {
+      if (pendingDelete.kind === 'relation') {
+        await backend.deleteRelation(pendingDelete.value.id, pendingDelete.value.revision)
+      } else {
+        await backend.deleteType(pendingDelete.value.key)
+        if (typeDraft.key === pendingDelete.value.key) setTypeDraft(EMPTY_TYPE_DRAFT)
+      }
+      setNotice(pendingDelete.kind === 'relation' ? '关系已删除' : '关系类型已删除')
+      await reload()
+      setPendingDelete(null)
+    } catch (error) {
+      setDeleteError(materialRelationErrorText(error))
+    } finally { setBusy(false) }
+  }
+
+  useEffect(() => {
+    if (pendingDelete || !deleteOpenerRef.current) return
+    // 取消返回原入口；删除后入口已卸载，则返回当前关系工具栏。
+    const opener = deleteOpenerRef.current
+    const frame = window.requestAnimationFrame(() => {
+      const target = opener.isConnected ? opener : panelRef.current?.querySelector<HTMLButtonElement>('button')
+      target?.focus({ preventScroll: true })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [pendingDelete])
 
   async function rebuildProjection() {
     setBusy(true)
@@ -349,7 +362,7 @@ export function MaterialRelationsPanel({
   }
 
   return (
-    <section className="material-relations-panel native-dialog-body" aria-busy={loading || busy}>
+    <section className="material-relations-panel native-dialog-body" aria-busy={loading || busy} ref={panelRef}>
       <header className="material-relations-toolbar">
         <div>
           <strong>素材关系</strong>
@@ -555,7 +568,7 @@ export function MaterialRelationsPanel({
             icon={<ArrowUpRight size={16} />}
             itemId={item.id}
             relations={outgoing}
-            onDelete={(relation) => { void deleteRelation(relation) }}
+            onDelete={(relation) => requestDelete({ kind: 'relation', value: relation })}
             onEdit={(relation) => openEditor(relation)}
             onOpen={(node) => { void openRelated(node) }}
           />
@@ -564,7 +577,7 @@ export function MaterialRelationsPanel({
             icon={<ArrowDownLeft size={16} />}
             itemId={item.id}
             relations={incoming}
-            onDelete={(relation) => { void deleteRelation(relation) }}
+            onDelete={(relation) => requestDelete({ kind: 'relation', value: relation })}
             onEdit={(relation) => openEditor(relation)}
             onOpen={(node) => { void openRelated(node) }}
           />
@@ -587,7 +600,7 @@ export function MaterialRelationsPanel({
                 <strong>{type.forwardName}</strong>
                 <small>{type.symmetric ? '对称关系' : `反向：${type.reverseName}`} · {type.key} · 学习 {learningRoleLabel(type.learningRole)}{type.enabled ? '' : ' · 已停用'}</small>
               </NativeButton>
-              <NativeButton className="native-icon-action" title="删除关系类型" onClick={() => void deleteType(type)}>
+              <NativeButton className="native-icon-action" title="删除关系类型" disabled={busy} onClick={(event) => { event.currentTarget.focus(); requestDelete({ kind: 'type', value: type }) }}>
                 <Trash2 size={15} />
               </NativeButton>
             </div>
@@ -627,6 +640,22 @@ export function MaterialRelationsPanel({
           </NativeButton>
         </div>
       </details>
+      {pendingDelete ? <DialogPortal><NativeDialog
+        className="confirm-dialog"
+        label={pendingDelete.kind === 'relation' ? '删除素材关系' : '删除关系类型'}
+        title={pendingDelete.kind === 'relation' ? '删除素材关系' : '删除关系类型'}
+        description={pendingDelete.kind === 'relation' ? '删除后，两端素材都不再显示此关系。素材内容不受影响。' : '仍被使用的关系类型无法删除。'}
+        onClose={busy ? undefined : () => setPendingDelete(null)}
+        footer={<>
+          <NativeButton data-dialog-autofocus disabled={busy} onClick={() => setPendingDelete(null)}>取消</NativeButton>
+          <NativeButton variant="danger" busy={busy} onClick={confirmDelete}>删除</NativeButton>
+        </>}
+      >
+        <p>{pendingDelete.kind === 'relation'
+          ? nodeLabel(pendingDelete.value.sourceItemId === item.id ? pendingDelete.value.target : pendingDelete.value.source)
+          : pendingDelete.value.forwardName}</p>
+        {deleteError ? <p role="alert">{deleteError}</p> : null}
+      </NativeDialog></DialogPortal> : null}
     </section>
   )
 }
@@ -678,7 +707,7 @@ function RelationList({ title, icon, itemId, relations, onDelete, onEdit, onOpen
             <NativeButton className="native-icon-action" title="编辑关系" onClick={() => onEdit(relation)}>
               <Pencil size={15} />
             </NativeButton>
-            <NativeButton className="native-icon-action" title="删除关系" onClick={() => onDelete(relation)}>
+            <NativeButton className="native-icon-action" title="删除关系" onClick={(event) => { event.currentTarget.focus(); onDelete(relation) }}>
               <Trash2 size={15} />
             </NativeButton>
           </article>

@@ -679,3 +679,35 @@ test('Figma result export uses the actual result range and selected format', asy
   expect((await download).suggestedFilename()).toMatch(/\.md$/)
   await expect(dialog).toHaveCount(0)
 })
+// Figma 工具层与结果舞台独立定位，验证真实交互后的尺寸而非静态源码。
+test('fullscreen shared chrome matches Figma desktop geometry', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await openGenerator(page, ['先尝试独立复述，再核对遗漏。', '把复习分散到多天，依据回忆情况调整。'])
+  await page.getByTestId('generation-count').fill('5')
+  await page.locator('.module-inspector-generator').getByRole('button', { name: '关闭检查器', exact: true }).click()
+  await submitGeneration(page)
+  await waitForGeneratedResults(page)
+  await openFullscreenResults(page)
+  const root = page.locator('.result-fullscreen')
+  const metrics = await root.evaluate((element) => {
+    const rect = (selector: string) => {
+      const node = element.querySelector<HTMLElement>(selector)!
+      const { x, y, width, height } = node.getBoundingClientRect()
+      const css = getComputedStyle(node)
+      return { x, y, width, height, font: css.fontSize, line: css.lineHeight }
+    }
+    return { summary: rect('.result-fullscreen-header > div:first-child'), toolbar: rect('.result-fullscreen-toolbar'), stream: rect('.result-fullscreen-stream'), count: rect('.result-fullscreen-header strong'), icons: [...element.querySelectorAll<HTMLElement>('.result-fullscreen-toolbar .native-asset-icon')].map((n) => ({ width: n.getBoundingClientRect().width, height: n.getBoundingClientRect().height, mask: getComputedStyle(n).maskImage })) }
+  })
+  expect(metrics.summary).toMatchObject({ x: 40, y: 28, width: 110, height: 56 })
+  expect(metrics.toolbar).toMatchObject({ x: 1180, y: 28, width: 220, height: 48 })
+  expect(metrics.stream).toMatchObject({ x: 80, y: 120, width: 1280 })
+  expect(metrics.count).toMatchObject({ font: '16px', line: '22px' })
+  expect(metrics.icons).toHaveLength(2)
+  expect(metrics.icons.every((icon) => icon.width === 18 && icon.height === 18 && icon.mask.startsWith('url('))).toBe(true)
+  await page.screenshot({ path: testInfo.outputPath('fullscreen-desktop.png') })
+  await root.getByRole('button', { name: '更多结果操作', exact: true }).click()
+  await expect(root.getByRole('button', { name: '背景库', exact: true })).toBeVisible()
+  await root.getByRole('button', { name: '更多结果操作', exact: true }).click()
+  await root.getByRole('button', { name: '关闭全屏预览', exact: true }).click()
+  await expect(root).toBeHidden()
+})

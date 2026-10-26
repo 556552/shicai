@@ -80,4 +80,28 @@ describe('batch material tags', () => {
     expect(options.setters.setBatchTagValue).not.toHaveBeenCalled()
     expect(options.setNotice).toHaveBeenCalledWith('请输入标签')
   })
+
+  it.each([',', '，', '、', ';', '；', '/', ' '])('adds each separated tag with one item mutation for %s', async (separator) => {
+    const { actions, runMutation } = fixture([item(1, '正文')], [], `学习方法${separator}复习`)
+    await actions.tagSelectedItems()
+    expect(runMutation).toHaveBeenCalledOnce()
+    expect(runMutation.mock.calls[0][0].payload.value).toBe('正文 #复习 #学习方法')
+  })
+
+  it('normalizes hash prefixes and case and does not duplicate existing or repeated tags', async () => {
+    const { actions, runMutation } = fixture([item(1, '正文 #复习 #old')], [], '学习方法、#复习 #AI,学习方法/ai')
+    await actions.tagSelectedItems()
+    expect(runMutation).toHaveBeenCalledOnce()
+    expect(runMutation.mock.calls[0][0].payload.value).toBe('正文 #复习 #old #学习方法 #ai')
+  })
+
+  it.each(['有效,不可@用', '#', `${'a'.repeat(33)};复习`])('rejects an invalid token before any material is changed: %s', async (tags) => {
+    const { actions, options, runMutation } = fixture([item(1), item(2)], [], tags)
+    await actions.tagSelectedItems()
+    expect(runMutation).not.toHaveBeenCalled()
+    expect(options.setters.setSelectedItemIds).not.toHaveBeenCalled()
+    expect(options.setters.setBatchTagValue).not.toHaveBeenCalled()
+    expect(options.setNotice).toHaveBeenCalledWith(expect.stringContaining('标签格式无效'))
+  })
+
 })

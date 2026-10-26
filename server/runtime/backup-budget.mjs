@@ -14,7 +14,7 @@ export async function assertBackupSourceBudget(conn, assetMode) {
       + OCTET_LENGTH(COALESCE(preview_error, ''))), 0) AS bytes FROM library_files`,
     `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(file_name) + OCTET_LENGTH(relative_path)
       + OCTET_LENGTH(file_path)), 0) AS bytes FROM library_file_resources`,
-    `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(g.name) + OCTET_LENGTH(COALESCE(g.display_config_json, ''))
+    `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(g.name) + OCTET_LENGTH(COALESCE(g.description, '')) + OCTET_LENGTH(COALESCE(g.display_config_json, ''))
       + OCTET_LENGTH(COALESCE(g.field_schema_json, ''))), 0) AS bytes FROM material_groups g
       WHERE g.deleted_at IS NOT NULL AND EXISTS (SELECT 1 FROM library_files f WHERE f.group_id = g.id)`,
     `SELECT COUNT(*) * 256 + COALESCE(SUM(OCTET_LENGTH(setting_key) + OCTET_LENGTH(COALESCE(setting_value, ''))), 0) AS bytes FROM app_settings`,
@@ -71,7 +71,7 @@ export async function assertBackupSourceBudget(conn, assetMode) {
       + OCTET_LENGTH(COALESCE(tags_json, '')) + OCTET_LENGTH(COALESCE(note, ''))
       + OCTET_LENGTH(COALESCE(source_meta_json, '')) + OCTET_LENGTH(COALESCE(custom_fields_json, ''))), 0) AS bytes
      FROM material_items WHERE deleted_at IS NULL`,
-    `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(COALESCE(name, '')) + OCTET_LENGTH(COALESCE(display_config_json, ''))
+    `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(COALESCE(name, '')) + OCTET_LENGTH(COALESCE(description, '')) + OCTET_LENGTH(COALESCE(display_config_json, ''))
       + OCTET_LENGTH(COALESCE(field_schema_json, ''))), 0) AS bytes FROM material_groups WHERE deleted_at IS NULL`,
     `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(COALESCE(source_label, '')) + OCTET_LENGTH(COALESCE(result_name, ''))
       + OCTET_LENGTH(COALESCE(result, '')) + OCTET_LENGTH(COALESCE(result_payload, ''))
@@ -96,7 +96,7 @@ export async function assertBackupSourceBudget(conn, assetMode) {
       + OCTET_LENGTH(COALESCE(source_scope_json, ''))), 0) AS bytes FROM generation_presets`,
     `SELECT COUNT(*) * 384 + COALESCE(SUM(OCTET_LENGTH(COALESCE(name, '')) + OCTET_LENGTH(COALESCE(note, ''))
       + OCTET_LENGTH(COALESCE(context_label, ''))), 0) AS bytes FROM timer_sessions`,
-    `SELECT COUNT(*) * 384 + COALESCE(SUM(OCTET_LENGTH(COALESCE(note, ''))
+    `SELECT COUNT(*) * 384 + COALESCE(SUM(OCTET_LENGTH(COALESCE(name, '')) + OCTET_LENGTH(COALESCE(note, ''))
       + OCTET_LENGTH(COALESCE(action_words_json, ''))), 0) AS bytes FROM action_counters`,
   ]
   sources.push(assetMode === 'path'

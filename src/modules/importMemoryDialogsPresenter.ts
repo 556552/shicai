@@ -148,6 +148,7 @@ export function createImportMemoryDialogsProps({
         onConfirm: uiAction(confirmations.onClearGroup),
       } : null,
       requestedAction: confirmationState.action ? {
+        dialogClassName: confirmationState.action.dialogClassName,
         eyebrow: confirmationState.action.eyebrow,
         title: confirmationState.action.title,
         description: confirmationState.action.description,

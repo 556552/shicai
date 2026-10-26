@@ -66,14 +66,15 @@
 
 .native-icon-button {
   position: relative;
-  width: var(--apple-control-height);
+  width: var(--apple-icon-control-height);
+  min-height: var(--apple-icon-control-height);
   padding: 0;
 }
 
 .native-icon-button::before {
   content: "";
   position: absolute;
-  inset: calc((var(--apple-touch-height) - var(--apple-control-height)) / -2);
+  inset: calc((var(--apple-touch-height) - var(--apple-icon-control-height)) / -2);
 }
 
 .native-button-icon {
@@ -107,6 +108,8 @@
 .native-text-area,
 .native-menu {
   font-family: var(--apple-font);
+  font-size: var(--apple-type-body);
+  line-height: var(--apple-leading-form);
 }
 
 .native-field-shell,
@@ -246,7 +249,7 @@ kbd,
   height: var(--apple-checkbox-size);
   flex: 0 0 auto;
   margin: 0;
-  border: 1px solid var(--apple-separator);
+  border: 1px solid var(--apple-text-secondary);
   border-radius: var(--apple-radius-inner);
   background: var(--apple-surface);
   box-shadow: none;
@@ -258,7 +261,7 @@ kbd,
 .check-option input[type='checkbox']:checked {
   border-color: transparent;
   background-color: var(--apple-accent);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fffefc' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.2 6.6 11.2 12.5 4.8'/%3E%3C/svg%3E");
+  background-image: url('../assets/common/checkmark.svg');
   background-position: center;
   background-repeat: no-repeat;
   background-size: 12px 12px;
@@ -531,21 +534,21 @@ kbd,
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: var(--apple-space-0-5);
-  padding: var(--apple-space-1);
+  gap: 0;
+  padding: var(--apple-segment-padding);
   overflow: hidden;
-  border: 0.5px solid var(--apple-separator);
-  border-radius: calc(var(--apple-radius-control) + 4px);
+  border: 0;
+  border-radius: var(--apple-radius-control);
   background: var(--apple-control);
 }
 
 .native-segmented-thumb {
   position: absolute;
-  top: var(--apple-space-1);
+  top: var(--apple-segment-padding);
   left: 0;
   z-index: 0;
   width: var(--segment-thumb-width, 0px);
-  height: calc(100% - (var(--apple-space-1) * 2));
+  height: calc(100% - (var(--apple-segment-padding) * 2));
   border-radius: var(--apple-radius-control);
   background: var(--apple-segment-thumb);
   box-shadow: var(--apple-segment-thumb-shadow);
@@ -570,9 +573,9 @@ kbd,
   position: relative;
   z-index: 1;
   min-width: 0;
-  min-height: var(--apple-control-height);
+  min-height: var(--apple-icon-control-height);
   display: inline-flex;
-  flex: 1 1 auto;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
   padding: 0 var(--apple-space-2-5);
@@ -581,7 +584,7 @@ kbd,
   color: var(--apple-text-secondary);
   background: transparent;
   font: inherit;
-  font-weight: var(--apple-weight-semibold);
+  font-weight: var(--apple-weight-medium);
   -webkit-tap-highlight-color: transparent;
   transition:
     background var(--apple-motion-fast) var(--apple-ease),
@@ -891,6 +894,7 @@ kbd,
 
 :is(.native-dialog-header, .native-sheet-header) > .native-icon-button {
   flex: 0 0 auto;
+  color: var(--apple-text-secondary);
 }
 
 .native-dialog-header strong,
@@ -929,51 +933,43 @@ kbd,
   font-size: var(--apple-type-caption);
 }
 
+/* 共享空态母版：24px图标、16/22标题和14/22说明，动作保持真实入口。 */
 .native-empty-state {
-  min-height: 160px;
+  min-height: 200px;
   display: grid;
   place-items: center;
   align-content: center;
   gap: var(--apple-space-2);
   padding: var(--apple-space-6);
   border: 0;
-  border-radius: 0;
+  border-radius: var(--apple-radius-card);
   color: var(--apple-text-secondary);
-  background: transparent;
+  background: var(--semantic-canvas-raised);
   text-align: center;
 }
 
-/*
- * 空态此前每个模块长得都不一样：历史是图标底座加标题加说明加动作，生成只有标题加说明，学习又是
- * 另一套间距。同一个产品出现三套空态规格，用户会以为自己进了不同的应用。这里把图标底座、标题档、
- * 说明宽度与动作间距全部收进 primitive，凡是走 NativeEmptyState 的页面自动一致；底座取所在工作区
- * 的模块色，空态因此也带着模块身份，而不是一团灰。
- */
 .native-empty-state-icon {
-  width: 44px;
-  height: 44px;
+  width: var(--apple-space-6);
+  height: var(--apple-space-6);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: var(--apple-space-1);
-  border-radius: var(--apple-radius-panel);
-  color: var(--workspace-accent, var(--apple-text-tertiary));
-  background: var(--workspace-accent-soft, var(--apple-control));
+  color: var(--apple-text-secondary);
 }
 
 .native-empty-state strong {
   color: var(--apple-text);
-  font-size: var(--apple-type-title-3);
-  font-weight: var(--apple-weight-semibold);
-  line-height: var(--apple-leading-title);
+  font-size: var(--apple-type-section);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-form);
 }
 
 .native-empty-state p {
   max-width: 46ch;
   margin: 0;
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-subheadline);
-  line-height: var(--apple-leading-body);
+  font-size: var(--apple-type-body);
+  line-height: var(--apple-leading-form);
 }
 
 .native-empty-state-action {
@@ -1015,3 +1011,5 @@ kbd,
 .native-tooltip { position: relative; display: inline-flex; }
 .native-tooltip-bubble { position: absolute; left: 50%; bottom: calc(100% + var(--apple-space-1)); z-index: var(--apple-z-toast); max-width: 22rem; padding: var(--apple-space-1) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-text); color: var(--apple-bg); font-size: var(--apple-type-caption); transform: translateX(-50%); pointer-events: none; }
 .native-slider, .native-slider-label { min-width: 0; display: grid; gap: var(--apple-space-1); }
+
+.native-icon-button.native-button-plain { color: var(--apple-text-secondary); background: transparent; }

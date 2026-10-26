@@ -10,6 +10,7 @@ import { LIBRARY_FILE_ROOT, LIBRARY_FILE_MAX_BYTES, LIBRARY_FILE_BUNDLE_MAX_BYTE
 import { normalizedBackupDateTime } from '../utils/validation.mjs'
 import { uniqueGroupName } from '../utils/names.mjs'
 import { deferLibraryFileGc, drainLibraryFileGc, startLibraryFileGcRetry } from './library-file-gc.mjs'
+import { normalizeMaterialGroupDescription } from '../../shared/materialGroupDescription.mjs'
 
 const FILE_COLUMNS = ['group_id', 'file_name', 'relative_path', 'mime_type', 'file_size', 'content_hash', 'file_path',
   'preview_kind', 'preview_status', 'preview_error', 'preview_path', 'outline_json', 'metadata_json', 'revision',
@@ -54,7 +55,7 @@ export function startLibraryFileGc(withConnection) {
 export async function loadBackupLibraryFileRows(conn) {
   const [files] = await conn.query('SELECT * FROM library_files ORDER BY id ASC')
   const [resources] = await conn.query('SELECT * FROM library_file_resources ORDER BY file_id ASC, id ASC')
-  const [groups] = await conn.query(`SELECT DISTINCT g.id, g.name, g.sort_order, g.display_config_json,
+  const [groups] = await conn.query(`SELECT DISTINCT g.id, g.name, g.description, g.sort_order, g.display_config_json,
     g.field_schema_json, g.archived, g.archived_at, g.created_at, g.updated_at, g.deleted_at, g.deleted_by
     FROM material_groups g INNER JOIN library_files f ON f.group_id = g.id ORDER BY g.id ASC`)
   return { files, resources, groups }
@@ -291,8 +292,8 @@ export async function restoreLibraryFileRows(conn, prepared, groupKeyToId) {
     if (!prepared.preserveExisting && groupKeyToId.has(key)) throw new Error('文件备份素材库归属与素材清单不一致')
     const name = usedNames.has(group.name) ? uniqueGroupName(group.name.slice(0, 110), usedNames) : uniqueGroupName(group.name, usedNames)
     const [result] = await conn.execute(`INSERT INTO material_groups
-      (name, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at, deleted_at, deleted_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [name, group.sort_order ?? 0, group.display_config_json ?? null,
+      (name, description, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at, deleted_at, deleted_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [name, normalizeMaterialGroupDescription(group.description) || null, group.sort_order ?? 0, group.display_config_json ?? null,
       group.field_schema_json ?? null, group.archived ? 1 : 0, dateTime(group.archived_at),
       dateTime(group.created_at) ?? fallback, dateTime(group.updated_at) ?? fallback,
       dateTime(group.deleted_at), group.deleted_by ?? null])

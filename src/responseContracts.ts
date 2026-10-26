@@ -86,6 +86,7 @@ const ACTION_COUNTER_STATE_CONTRACT: ResponseContract = {
     effectPreset: (value) => value === 'float',
     hapticEnabled: (value) => typeof value === 'boolean',
     lastClickedAtMs: nullableValue(isFiniteNumberValue),
+    name: optionalValue(isStringValue),
     note: isStringValue,
     scopeKey: isStringValue,
     scopeType: isStringValue,

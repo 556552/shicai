@@ -1,3 +1,4 @@
+import { DocumentImportEmptyState } from './DocumentImportEmptyState'
 import { scrollableKeyDown } from './ui/scrollableKeyboard'
 import { useInitialDocumentFile } from './modules/useDocumentImportFocus'
 // Apple native command contract evidence: 'fetch_web_document'
@@ -328,6 +329,7 @@ export function DocumentImportDialog({
   const [selectedTargetGroupId, setSelectedTargetGroupId] = useState<number | ''>(selectedGroupId ?? '')
   const [loading, setLoading] = useState(false)
   const [statusText, setStatusText] = useState('请选择文本、DOCX、EPUB、HTML、PDF、图片或输入网址')
+  const [sourceRetry, setSourceRetry] = useState<'url' | 'repository' | null>(null)
   const [smartSplitPreview, setSmartSplitPreview] = useState<SmartDocumentSplitPreview | null>(null)
   const [imageViewer, setImageViewer] = useState<ImageViewerState | null>(null)
   const [pdfFullscreen, setPdfFullscreen] = useState(false)
@@ -626,6 +628,7 @@ export function DocumentImportDialog({
   }
 
   function resetImportState(clearSourceUrl = true) {
+    setSourceRetry(null)
     startDocumentJob()
     setImageViewer(null)
     resetTrackedUrls()
@@ -716,6 +719,7 @@ export function DocumentImportDialog({
       return
     }
     setLoading(true)
+    setSourceRetry(null)
     trackProductEvent('import_stage', {
       correlationId: analyticsFlowIdRef.current,
       step: 'reading',
@@ -729,6 +733,8 @@ export function DocumentImportDialog({
       if (!isCurrentDocumentJob(jobId)) return
       applyReadableDocument(await readFetchedWebDocument(fetched), new Blob([fetched.html]).size)
     } catch (error) {
+      // 保留地址和导入参数，用同一入口明确提供失败重试。
+      setSourceRetry('url')
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
     } finally {
@@ -791,6 +797,7 @@ export function DocumentImportDialog({
       return
     }
     setLoading(true)
+    setSourceRetry(null)
     const jobId = startDocumentJob()
     try {
       setStatusText('正在创建代码仓库只读快照并分析文件结构')
@@ -837,6 +844,8 @@ export function DocumentImportDialog({
       })))) return
       setStatusText(codeRepositoryImportStatus(result))
     } catch (error) {
+      // 保留地址和导入参数，用同一入口明确提供失败重试。
+      setSourceRetry('repository')
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
     } finally {
@@ -2561,7 +2570,7 @@ export function DocumentImportDialog({
               disabled={disabled || loading}
             />
             <NativeButton className="native-action-button" disabled={disabled || loading || !sourceUrlInput.trim()} leadingIcon={<Globe2 size={17} />} onClick={loadUrlDocument}>
-              导入网址
+              {sourceRetry === 'url' ? '重试导入网址' : '导入网址'}
             </NativeButton>
             <NativeButton
               className={advancedSourcesOpen ? 'native-action-button active' : 'native-action-button'}
@@ -2603,7 +2612,7 @@ export function DocumentImportDialog({
                   <option value="file">按文件</option>
                 </NativeMenu>
                 <NativeButton className="native-action-button" disabled={disabled || loading || !repositorySourceInput.trim()} leadingIcon={<GitBranch size={17} />} onClick={() => void loadCodeRepository()}>
-                  导入仓库
+                  {sourceRetry === 'repository' ? '重试导入仓库' : '导入仓库'}
                 </NativeButton>
               </>
             ) : null}
@@ -2627,7 +2636,7 @@ export function DocumentImportDialog({
         </div>
 
         <div className="document-import-body">
-          <aside className="document-import-preview">
+          <aside className={items.length ? 'document-import-preview' : 'document-import-preview empty'}>
             <div className="document-import-section-head">
 	              <div>
 	                <strong>拆分预览</strong>
@@ -2885,22 +2894,9 @@ export function DocumentImportDialog({
 	                  </article>
 	                )
 	              }) : (
-	                <NativeEmptyState className="document-preview-empty-state"
-	                  role={loading ? 'status' : undefined} icon={loading ? <span className="native-button-spinner" aria-hidden="true" /> : <FileText size={24} />}
-	                  title={loading ? '正在读取文档…' : '还没有拆分结果'}
-	                  description={loading ? statusText : '选择文本、DOCX、EPUB、HTML、PDF、图片或导入网址后，这里会显示可保存的内容。'}
-	                  action={loading ? undefined : (
-	                    <NativeButton
-	                      className="native-action-button primary"
-	                      disabled={disabled || loading}
-	                      leadingIcon={<Upload size={17} />}
-	                      onClick={() => { void loadDocumentFile() }}
-	                      variant="primary"
-	                    >
-	                      选择文档
-	                    </NativeButton>
-	                  )}
-	                />
+                    <DocumentImportEmptyState loading={loading} disabled={disabled} statusText={statusText}
+                      onSelectDocument={loadDocumentFile}
+                      onRetry={sourceRetry ? () => sourceRetry === 'url' ? loadUrlDocument() : loadCodeRepository() : undefined} />
 	              )}
 	              {virtualPreview.after ? <div className="document-virtual-spacer" style={{ height: virtualPreview.after }} /> : null}
 	            </div>

@@ -1015,7 +1015,7 @@ function scanGlassFallback() {
     const source = readFileSync(absolute, 'utf8')
     for (const rule of source.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       const body = rule[2]
-      if (!/(?:-webkit-)?backdrop-filter\s*:\s*(?!none)/.test(body)) continue
+      if (!/(?:-webkit-)?backdrop-filter\s*:\s*(?!none\b)\S/.test(body)) continue
       const background = /(?:^|[;\s])background(?:-color)?\s*:\s*var\(\s*(--[a-z0-9-]+)\s*\)\s*(?:;|$)/.exec(body)
       if (!background) continue
       const token = background[1]

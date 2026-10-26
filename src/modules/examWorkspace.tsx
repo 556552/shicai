@@ -25,6 +25,7 @@ import {
   NativeTextField,
 } from '../ui/native'
 import '../styles/apple-exam.css'
+import { DesignStateIcon } from '../ui/DesignStateIcon'
 import {
   EXAM_VIRTUAL_ROW_HEIGHT,
   EXAM_VIRTUAL_THRESHOLD,
@@ -322,7 +323,7 @@ function StrategyArticle({
       </section>
       <aside className="exam-boundary-note" data-level={item.evidenceLevel}>
         <strong>{item.evidenceLevel === 'boundary' ? '不要误用' : '适用边界'}</strong>
-        <p>{item.boundary}</p>
+        <p><DesignStateIcon name="note" />{item.boundary}</p>
       </aside>
       <footer>
         {item.formats.map((format) => <span key={format}>{format}</span>)}

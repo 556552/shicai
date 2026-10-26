@@ -1,27 +1,15 @@
-import {
-  Bell,
-  Check,
-  Clock3,
-  History,
-  Pause,
-  Pencil,
-  Play,
-  RotateCcw,
-  Square,
-  Trash2,
-  Vibrate,
-  Volume2,
-  X,
-} from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import clockAsset from '../assets/common/clock.svg'
+import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import {
   DialogPortal,
   NativeButton,
   NativeCheckbox,
   NativeDialog,
+  NativeIconButton,
+  NativeMenu,
   NativePopover,
   NativeSegmentedControl,
-  NativeSelectField,
   NativeSheet,
   NativeTextArea,
   NativeTextField,
@@ -90,6 +78,7 @@ type TimerWidgetProps = {
 
 export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidgetProps) {
   const backend = useTimerBackend()
+  const deleteDescriptionId = useId()
   const mobile = useMobileLayout()
   const anchorRef = useRef<HTMLSpanElement | null>(null)
   const finishSessionIdRef = useRef<number | null>(null)
@@ -359,7 +348,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
       }}
       title={triggerLabel}
     >
-      <Clock3 size={17} aria-hidden="true" />
+      <NativeAssetIcon asset={clockAsset} size={18} />
       <span className="timer-trigger-copy">
         <small>{active ? `${active.name}${timerUnavailable ? ' · 离线' : ''}` : timerUnavailable ? '计时器不可用' : '计时器'}</small>
         <strong role="timer" aria-label={triggerLabel}>{active ? clockText : timerUnavailable ? '不可用' : timerConnecting ? '连接中' : '开始'}</strong>
@@ -368,12 +357,16 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
     </NativeButton>
   )
 
+  const panelTitle = tab === 'timer' && !active && !timerUnavailable && !timerConnecting ? timerModeLabel(startMode) : '计时器'
+  const panelNote = timerUnavailable ? state ? '离线快照，联网后自动校准' : '计时服务暂不可用' : timerConnecting ? '正在校准计时状态' : '记录每一次专注用时'
   const content = (
-    <div className="timer-panel">
-      <header className="timer-panel-head">
-        <div><strong>计时器</strong><small>{timerUnavailable ? state ? '离线快照，联网后自动校准' : '计时服务暂不可用' : timerConnecting ? '正在校准计时状态' : '记录每一次专注用时'}</small></div>
-        {!mobile ? <NativeButton className="native-icon-action" title="关闭计时器" onClick={() => setOpen(false)}><X size={17} /></NativeButton> : null}
-      </header>
+    <div className={`timer-panel${active || tab === 'history' ? ' has-session' : ''}`}>
+      {!mobile ? <header className="timer-panel-head">
+        <strong>{panelTitle}</strong>
+        <NativeIconButton icon={<NativeCloseIcon />} label="关闭计时器" onClick={() => setOpen(false)} />
+      </header> : null}
+      <div className="timer-panel-body">
+      {active || tab === 'history' || timerUnavailable || timerConnecting ? <p className="timer-panel-note">{panelNote}</p> : null}
       <NativeSegmentedControl
         label="计时器视图"
         value={tab}
@@ -383,12 +376,13 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
       {error ? <p className="timer-error" role="alert">{error}</p> : null}
       {error && enabled ? (
         <NativeButton variant="secondary" onClick={reconnect}>
-          <RotateCcw size={15} />重新连接
+          重新连接
         </NativeButton>
       ) : null}
       {tab === 'timer' ? (
         active ? (
           <div className="timer-current">
+            <div className="timer-session-summary">
             <div className="timer-clock" role="timer" aria-label={clockAria}>{clockText}</div>
             <div className="timer-current-meta">
               <strong>{active.name}</strong>
@@ -401,17 +395,18 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
                 {active.targetDurationMs ? ` · 目标 ${formatTimerDuration(active.targetDurationMs)}` : ''}
               </span>
             </div>
+            </div>
             <div className="timer-actions">
               {active.status === 'running' ? (
-                <NativeButton disabled={timerControlsDisabled} onClick={() => run(() => backend.pause(active.id, active.revision, requestId('timer-pause')))}><Pause size={16} />暂停</NativeButton>
+                <NativeButton disabled={timerControlsDisabled} onClick={() => run(() => backend.pause(active.id, active.revision, requestId('timer-pause')))}>暂停</NativeButton>
               ) : (
-                <NativeButton disabled={timerControlsDisabled} onClick={() => run(() => backend.resume(active.id, active.revision, requestId('timer-resume')))}><Play size={16} />继续</NativeButton>
+                <NativeButton disabled={timerControlsDisabled} onClick={() => run(() => backend.resume(active.id, active.revision, requestId('timer-resume')))}>继续</NativeButton>
               )}
-              <NativeButton variant="primary" disabled={timerControlsDisabled} onClick={() => run(() => backend.finish(active.id, active.revision, finishName, finishNote, requestId('timer-finish')))}><Square size={16} />完成</NativeButton>
+              <NativeButton variant="primary" disabled={timerControlsDisabled} onClick={() => run(() => backend.finish(active.id, active.revision, finishName, finishNote, requestId('timer-finish')))}>完成</NativeButton>
             </div>
             <label className="timer-field"><span>计时名称</span><NativeTextField maxLength={80} value={finishName} onChange={(event) => setFinishName(event.target.value)} /></label>
             <label className="timer-field"><span>备注</span><NativeTextArea maxLength={2000} rows={3} value={finishNote} onChange={(event) => setFinishNote(event.target.value)} placeholder="可选：记录完成内容或下一步" /></label>
-            <NativeButton className="timer-discard" disabled={timerControlsDisabled} onClick={() => run(() => backend.discard(active.id, active.revision, requestId('timer-discard')))}><Trash2 size={15} />取消并保留记录</NativeButton>
+            <NativeButton className="timer-discard native-button native-button-secondary" disabled={timerControlsDisabled} onClick={() => run(() => backend.discard(active.id, active.revision, requestId('timer-discard')))}>取消并保留记录</NativeButton>
           </div>
         ) : (
           <div className="timer-start">
@@ -428,11 +423,11 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
             />
             <label className="timer-field"><span>计时名称</span><NativeTextField autoFocus data-dialog-autofocus maxLength={80} value={name} onChange={(event) => setName(event.target.value)} placeholder="例如：整理 813 素材库" /></label>
             {startMode !== 'open_ended' ? <label className="timer-field"><span>{startMode === 'countdown' ? '倒计时分钟' : '目标分钟'}</span><NativeTextField min={1} max={525600} inputMode="numeric" type="number" value={targetMinutes} onChange={(event) => setTargetMinutes(event.target.value)} placeholder="25" /></label> : null}
-            {startMode !== 'open_ended' ? <div className="timer-presets" aria-label="快捷时长">{TIMER_PRESET_MINUTES.map((minutes) => <NativeButton className={targetMinutes === `${minutes}` ? 'is-selected' : ''} key={minutes} onClick={() => setTargetMinutes(`${minutes}`)}>{minutes} 分</NativeButton>)}</div> : null}
+            {startMode !== 'open_ended' ? <div className="timer-presets" aria-label="快捷时长">{TIMER_PRESET_MINUTES.map((minutes) => <NativeButton className={`native-button native-button-secondary${targetMinutes === `${minutes}` ? ' is-selected' : ''}`} key={minutes} onClick={() => setTargetMinutes(`${minutes}`)}>{minutes} 分</NativeButton>)}</div> : null}
             {startMode === 'countdown' ? <NativeCheckbox rootClassName="timer-notification-setting" checked={completionPolicy === 'auto_finish'} onChange={(event) => setCompletionPolicy(event.target.checked ? 'auto_finish' : 'manual')} label="归零后自动完成" /> : null}
             <p className="timer-mode-note">{startMode === 'countdown' ? completionPolicy === 'auto_finish' ? '归零后自动完成，实际用时按目标时长记录。' : '归零后继续记录超时时间，直到手动完成。' : startMode === 'countup' ? '从零开始正向累计，达到目标后提醒并继续计时。' : '从零开始持续累计，不设目标时间。'}</p>
             <p className="timer-context-note">当前上下文：{contextLabel || '全局工作区'}</p>
-            <NativeButton variant="primary" busy={busy} disabled={!enabled || timerControlsDisabled || !name.trim() || (startMode !== 'open_ended' && (!Number.isFinite(Number(targetMinutes)) || Number(targetMinutes) < 1 || Number(targetMinutes) > 525600))} onClick={() => run(async () => {
+            <NativeButton className="timer-start-action native-button native-button-primary" variant="primary" busy={busy} disabled={!enabled || timerControlsDisabled || !name.trim() || (startMode !== 'open_ended' && (!Number.isFinite(Number(targetMinutes)) || Number(targetMinutes) < 1 || Number(targetMinutes) > 525600))} onClick={() => run(async () => {
               const next = await backend.start({
                 clientSessionId: requestId('timer-session'),
                 completionPolicy: startMode === 'countdown' ? completionPolicy : 'manual',
@@ -446,7 +441,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
               })
               setName('专注')
               return next
-            })}><Play size={16} />开始计时</NativeButton>
+            })}>开始计时</NativeButton>
             {!name.trim() ? <p className="timer-mode-note" role="status">请先填写计时名称</p> : null}
             {startMode !== 'open_ended' && (!Number.isFinite(Number(targetMinutes)) || Number(targetMinutes) < 1) ? <p className="timer-mode-note" role="status">请填写有效的分钟数</p> : null}
             {startMode !== 'open_ended' ? <div className="timer-feedback-settings"><NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.notificationsEnabled ?? false} disabled={!enabled || timerControlsDisabled} onChange={(event) => { void (async () => {
@@ -456,9 +451,9 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
                   return
                 }
                 void run(() => backend.savePreferences({ notificationsEnabled: checked }, requestId('timer-preferences')))
-              })() }} label={<><Bell size={15} />系统通知</>} />
-              <NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.soundEnabled ?? false} disabled={!enabled || timerControlsDisabled} onChange={(event) => { const checked = event.target.checked; if (checked) void prepareTimerAlertSound(); void run(() => backend.savePreferences({ soundEnabled: checked }, requestId('timer-preferences'))) }} label={<><Volume2 size={15} />声音</>} />
-              <NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.hapticsEnabled ?? false} disabled={!enabled || timerControlsDisabled} onChange={(event) => { void run(() => backend.savePreferences({ hapticsEnabled: event.target.checked }, requestId('timer-preferences'))) }} label={<><Vibrate size={15} />振动</>} /></div> : null}
+              })() }} label="系统通知" />
+              <NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.soundEnabled ?? false} disabled={!enabled || timerControlsDisabled} onChange={(event) => { const checked = event.target.checked; if (checked) void prepareTimerAlertSound(); void run(() => backend.savePreferences({ soundEnabled: checked }, requestId('timer-preferences'))) }} label="声音" />
+              <NativeCheckbox rootClassName="timer-notification-setting" checked={state?.preferences.hapticsEnabled ?? false} disabled={!enabled || timerControlsDisabled} onChange={(event) => { void run(() => backend.savePreferences({ hapticsEnabled: event.target.checked }, requestId('timer-preferences'))) }} label="振动" /></div> : null}
           </div>
         )
       ) : (
@@ -471,17 +466,14 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
               onChange={(value) => { setHistoryStatus(value); setHistoryOffset(0) }}
               options={[{ value: 'all', label: '全部' }, { value: 'completed', label: '完成' }, { value: 'cancelled', label: '取消' }]}
             />
-            <NativeSelectField<TimerModeFilter>
-              label="计时模式"
-              value={historyMode}
-              onChange={(value) => { setHistoryMode(value); setHistoryOffset(0) }}
-              options={[
-                { value: 'all', label: '全部模式' },
-                { value: 'countdown', label: '倒计时' },
-                { value: 'countup', label: '正向计时' },
-                { value: 'open_ended', label: '无限计时' },
-              ]}
-            />
+            <label className="timer-field timer-history-mode"><span>计时模式</span>
+              <NativeMenu value={historyMode} onChange={(event) => { setHistoryMode(event.target.value as TimerModeFilter); setHistoryOffset(0) }}>
+                <option value="all">全部模式</option>
+                <option value="countdown">倒计时</option>
+                <option value="countup">正向计时</option>
+                <option value="open_ended">无限计时</option>
+              </NativeMenu>
+            </label>
           </div>
           {historyPage ? <div className="timer-history-summary" aria-label="计时记录统计"><span><strong>{historyPage.total}</strong> 次</span><span><strong>{formatTimerDuration(historyPage.summary.totalDurationMs)}</strong> 总用时</span><span><strong>{historyPage.summary.completedCount}</strong> 完成</span></div> : null}
           {historyPage?.items.length ? historyPage.items.map((record) => (
@@ -499,19 +491,19 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
               <div className="timer-record-actions">
                 {editingId === record.id ? (
                   <>
-                    <NativeButton title="保存修改" disabled={busy || !editingName.trim()} onClick={() => { void run(() => backend.update(record.id, record.revision, editingName, editingNote, requestId('timer-update'))).then((saved) => { if (saved) setEditingId(null) }) }}><Check size={15} /></NativeButton>
-                    <NativeButton title="取消修改" onClick={() => setEditingId(null)}><X size={15} /></NativeButton>
+                    <NativeButton title="保存修改" disabled={busy || !editingName.trim()} onClick={() => { void run(() => backend.update(record.id, record.revision, editingName, editingNote, requestId('timer-update'))).then((saved) => { if (saved) setEditingId(null) }) }}>保存</NativeButton>
+                    <NativeButton title="取消修改" onClick={() => setEditingId(null)}>取消</NativeButton>
                   </>
                 ) : (
                   <>
-                    <NativeButton title="使用同一设置重新计时" disabled={Boolean(active) || busy} onClick={() => { setTab('timer'); setName(record.name); setStartMode(timerMode(record)); setCompletionPolicy(record.completionPolicy ?? 'manual'); if (record.targetDurationMs) setTargetMinutes(`${Math.max(1, Math.round(record.targetDurationMs / 60_000))}`) }}><RotateCcw size={15} />再来一次</NativeButton>
-                    <NativeButton title="编辑记录" disabled={busy} onClick={() => { setEditingId(record.id); setEditingName(record.name); setEditingNote(record.note) }}><Pencil size={15} /></NativeButton>
-                    <NativeButton title="删除记录" disabled={busy} onClick={(event) => { deleteOpenerRef.current = event.currentTarget; setDeleteError(''); setPendingDelete(record) }}><Trash2 size={15} /></NativeButton>
+                    <NativeButton title="使用同一设置重新计时" disabled={Boolean(active) || busy} onClick={() => { setTab('timer'); setName(record.name); setStartMode(timerMode(record)); setCompletionPolicy(record.completionPolicy ?? 'manual'); if (record.targetDurationMs) setTargetMinutes(`${Math.max(1, Math.round(record.targetDurationMs / 60_000))}`) }}>再来一次</NativeButton>
+                    <NativeButton title="编辑记录" disabled={busy} onClick={() => { setEditingId(record.id); setEditingName(record.name); setEditingNote(record.note) }}>编辑</NativeButton>
+                    <NativeButton variant="danger" title="删除记录" disabled={busy} onClick={(event) => { deleteOpenerRef.current = event.currentTarget; setDeleteError(''); setPendingDelete(record) }}>删除</NativeButton>
                   </>
                 )}
               </div>
             </article>
-          )) : <div className="timer-empty"><History size={24} /><span>{historyPage ? '暂无匹配的计时记录' : '正在读取记录'}</span></div>}
+          )) : <div className="timer-empty"><span>{historyPage ? '暂无匹配的计时记录' : '正在读取记录'}</span></div>}
           {historyPage && historyPage.total > historyPage.limit ? (
             <div className="timer-pagination">
               <NativeButton disabled={historyOffset === 0} onClick={() => setHistoryOffset(Math.max(0, historyOffset - 50))}>上一页</NativeButton>
@@ -521,6 +513,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
           ) : null}
         </div>
       )}
+      </div>
       <span className="visually-hidden" aria-live="polite">{active?.status === 'paused' ? '计时已暂停' : active?.status === 'running' ? '计时进行中' : '当前没有正在进行的计时'}</span>
     </div>
   )
@@ -530,22 +523,23 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
       {mobile ? trigger : <NativePopover open={open} placement="bottom-start" aria-label="计时器" anchor={trigger}>{content}</NativePopover>}
       {mobile && open ? <DialogPortal><NativeSheet className="timer-sheet" label="计时器" title="计时器" onClose={() => setOpen(false)}>{content}</NativeSheet></DialogPortal> : null}
       {pendingDelete ? <DialogPortal><NativeDialog
-        className="confirm-dialog"
+        className="timer-delete-dialog"
         label="删除计时记录"
         title="删除计时记录"
-        description="确定删除这条计时记录吗？"
+        aria-describedby={deleteDescriptionId}
         aria-busy={busy}
         onClose={busy ? undefined : () => setPendingDelete(null)}
         footer={<>
           <NativeButton data-dialog-autofocus disabled={busy} onClick={() => setPendingDelete(null)}>取消</NativeButton>
-          <NativeButton variant="danger" busy={busy} onClick={async () => {
+          <NativeButton variant="primary" busy={busy} onClick={async () => {
             setDeleteError('')
             if (await run(() => backend.remove(pendingDelete.id, pendingDelete.revision, requestId('timer-delete')))) setPendingDelete(null)
             else setDeleteError('计时记录删除失败，请重试。')
-          }}><Trash2 size={15} />删除</NativeButton>
+          }}>删除</NativeButton>
         </>}
       >
-        <p>{pendingDelete.name}</p>
+        <p className="timer-delete-notice" id={deleteDescriptionId}>确定删除这条计时记录吗？</p>
+        <p className="visually-hidden">{pendingDelete.name}</p>
         {deleteError ? <p className="timer-error" role="alert">{deleteError}</p> : null}
       </NativeDialog></DialogPortal> : null}
     </span>

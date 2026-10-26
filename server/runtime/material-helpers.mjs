@@ -227,6 +227,7 @@ async function loadItemsByIds(conn, ids) {
 
 function normalizeMaterialQuery(payload = {}) {
   const groupId = safeNumber(payload.groupId)
+  const createdWithinDays = Math.floor(Number(payload.createdWithinDays))
   return {
     groupId: Number.isFinite(groupId) && groupId > 0 ? groupId : null,
     searchTerm: `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120),
@@ -235,6 +236,7 @@ function normalizeMaterialQuery(payload = {}) {
     weightFilter: ['zero', 'positive', 'heavy'].includes(payload.weightFilter) ? payload.weightFilter : 'all',
     tagFilter: `${payload.tagFilter ?? ''}`.trim().replace(/^#+/, '').toLowerCase().slice(0, 64),
     sourceFilter: `${payload.sourceFilter ?? ''}`.trim().toLowerCase().slice(0, 120),
+    createdWithinDays: Number.isSafeInteger(createdWithinDays) && createdWithinDays > 0 && createdWithinDays <= 36_500 ? createdWithinDays : null,
     customFieldFilters: normalizeCustomFieldFilters(payload.customFieldFilters),
     customFieldSort: payload.customFieldSort && typeof payload.customFieldSort === 'object'
       ? {
@@ -301,6 +303,11 @@ function materialWhereClause(filters = {}, options = {}) {
   if (query.statusFilter === 'disabled') conditions.push('i.enabled = 0')
   if (query.statusFilter === 'favorite') conditions.push('i.favorite = 1')
   if (query.statusFilter === 'pinned') conditions.push('i.pinned = 1')
+  if (query.createdWithinDays) {
+    // 与智能集合采用同一服务端时间口径，计数和两条分页路径复用此条件。
+    conditions.push('i.created_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL ? DAY)')
+    params.push(query.createdWithinDays)
+  }
   if (query.typeFilter === 'multiline') {
     conditions.push("(i.item_type = 'text' AND (i.value LIKE ? OR i.value LIKE ?))")
     params.push('%\n%', '%\r%')

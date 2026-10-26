@@ -26,7 +26,7 @@ select {
   min-width: 0;
   box-sizing: border-box;
   border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-control);
+  border-radius: var(--apple-radius-field);
   color: var(--apple-text);
   background: var(--apple-input);
   outline: none;
@@ -40,7 +40,9 @@ select {
 input:where(:not([type='checkbox'])),
 select {
   height: var(--apple-control-height);
-  padding: 0 var(--apple-space-2-5);
+  padding: 0 var(--apple-space-2);
+  font-size: var(--apple-type-body);
+  line-height: var(--apple-leading-form);
 }
 
 textarea {

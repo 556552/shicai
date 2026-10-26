@@ -175,6 +175,7 @@ select,
 .native-text-field,
 .native-text-area,
 .native-menu {
+  line-height: var(--apple-leading-form);
   font-weight: var(--apple-weight-regular);
 }
 

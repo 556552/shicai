@@ -47,6 +47,7 @@ export type IndexedMaterialItem = {
 }
 
 export type LocalMaterialQuery = {
+  createdWithinDays?: number | null
   keyword: string
   sortMode: MaterialSortMode
   sourceFilter: string
@@ -83,13 +84,16 @@ export function createMaterialQueryIndex(items: readonly MaterialItem[]): Indexe
 export function queryLocalMaterials(
   index: readonly IndexedMaterialItem[],
   query: LocalMaterialQuery,
+  now = Date.now(),
 ): MaterialItem[] {
   const keyword = query.keyword.trim().toLocaleLowerCase('zh-CN')
   const tagKeyword = keyword.replace(/^#/, '')
   const sourceFilter = query.sourceFilter.trim().toLocaleLowerCase('zh-CN')
+  const createdAfter = query.createdWithinDays ? now - query.createdWithinDays * 86_400_000 : null
   return index
     .filter((entry) => {
       const { item, tags } = entry
+      if (createdAfter !== null && entry.createdAt < createdAfter) return false
       if (query.statusFilter === 'enabled' && !item.enabled) return false
       if (query.statusFilter === 'disabled' && item.enabled) return false
       if (!matchesMaterialType(item, query.typeFilter)) return false
@@ -157,6 +161,7 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
   const [materialWeightFilter, setMaterialWeightFilter] = useState<MaterialWeightFilter>('all')
   const [materialTagFilter, setMaterialTagFilter] = useState('')
   const [materialSourceFilter, setMaterialSourceFilter] = useState('')
+  const [materialCreatedWithinDays, setMaterialCreatedWithinDays] = useState<number | null>(null)
   const [materialSortMode, setMaterialSortMode] = useState<MaterialSortMode>(DEFAULT_MATERIAL_SORT_MODE)
   const [customFieldSortKey, setCustomFieldSortKey] = useState('')
   const [customFieldGroupBy, setCustomFieldGroupBy] = useState('')
@@ -201,6 +206,7 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
       weightFilter: materialWeightFilter,
       tagFilter: materialTagFilter,
       sourceFilter: materialSourceFilter,
+      ...(materialCreatedWithinDays === null ? {} : { createdWithinDays: materialCreatedWithinDays }),
       sortMode: materialSortMode,
       customFieldFilters: parseCustomFieldFilterText(customFieldSearch.query, selectedGroup?.fieldSchema),
       customFieldSort: findCustomField(selectedGroup?.fieldSchema, sortFieldId)
@@ -217,6 +223,7 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
     materialSearch.query,
     materialSortMode,
     materialSourceFilter,
+    materialCreatedWithinDays,
     materialStatusFilter,
     materialTagFilter,
     materialTypeFilter,
@@ -319,6 +326,7 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
       keyword: materialSearch.query,
       sortMode: materialSortMode,
       sourceFilter: materialSourceFilter,
+      createdWithinDays: materialCreatedWithinDays,
       statusFilter: materialStatusFilter,
       tagFilter: materialTagFilter,
       typeFilter: materialTypeFilter,
@@ -331,6 +339,7 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
     materialPage,
     materialSortMode,
     materialSourceFilter,
+    materialCreatedWithinDays,
     materialStatusFilter,
     materialTagFilter,
     materialTypeFilter,
@@ -351,6 +360,7 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
         weight: materialWeightFilter,
         tag: materialTagFilter,
         source: materialSourceFilter,
+        createdWithinDays: materialCreatedWithinDays,
         sort: materialSortMode,
         customField: {
           value: customFieldSearch.value,
@@ -365,6 +375,7 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
         weight: setMaterialWeightFilter,
         tag: setMaterialTagFilter,
         source: setMaterialSourceFilter,
+        createdWithinDays: setMaterialCreatedWithinDays,
         sort: setMaterialSortMode,
         customFieldValue: customFieldSearch.setValue,
         customFieldQuery: customFieldSearch.setQuery,

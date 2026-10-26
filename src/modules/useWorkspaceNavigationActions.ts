@@ -57,6 +57,7 @@ type MaterialNavigationDependencies = {
   setPageLoading: (loading: boolean) => void
   setSearchImmediate: (query: string) => void
   setSourceFilter: (source: string) => void
+  setCreatedWithinDays: (days: number | null) => void
   setStatusFilter: (status: MaterialStatusFilter) => void
   setTagFilter: (tag: string) => void
   setTypeFilter: (type: MaterialTypeFilter) => void
@@ -259,6 +260,7 @@ export function useWorkspaceNavigationActions({
       materials.setWeightFilter('all')
       materials.setTagFilter('')
       materials.setSourceFilter('')
+      materials.setCreatedWithinDays(null)
       workspace.updateActiveModule('materials')
       workspace.setMobileView('materials')
       overlays.setMaterialLibraryOpen(true)
@@ -318,6 +320,7 @@ export function useWorkspaceNavigationActions({
     materials.setWeightFilter('all')
     materials.setTagFilter('')
     materials.setSourceFilter('')
+    materials.setCreatedWithinDays(null)
     const group = materials.groups.find((item) => item.id === groupId)
     const switchingGroup = groupId !== materials.selectedGroupId
     const missingCurrentPage = !switchingGroup && (group?.itemCount ?? 0) > 0 && materials.currentItemCount === 0

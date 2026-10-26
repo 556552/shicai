@@ -56,7 +56,8 @@
 
 .bazi-workbench {
   display: grid;
-  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  /* 设计的 456.74/657.26 两栏以 41:59 分配可用宽度，窄屏规则继续单栏。 */
+  grid-template-columns: minmax(0, 0.41fr) minmax(0, 0.59fr);
   align-items: start;
   gap: var(--apple-space-3-5);
   margin-top: var(--apple-space-3-5);
@@ -84,15 +85,21 @@
 
 .bazi-section-heading {
   display: grid;
-  gap: var(--apple-space-1);
-  margin-bottom: var(--apple-space-4);
+  gap: var(--apple-space-3);
+  margin-bottom: var(--apple-space-3);
+}
+
+.bazi-section-heading > small {
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
 }
 
 .bazi-section-heading > h2 {
   margin: 0;
   color: var(--apple-text);
-  font-size: var(--apple-type-title-3);
-  font-weight: var(--apple-weight-bold);
+  font-size: calc(1.25rem + var(--apple-type-adjustment));
+  font-weight: var(--apple-weight-medium);
+  line-height: calc(1.75rem + var(--apple-type-adjustment));
 }
 
 .bazi-section-heading > small,
@@ -114,15 +121,16 @@
 .bazi-field,
 .bazi-field-group {
   display: grid;
-  gap: var(--apple-space-2);
+  gap: var(--apple-space-1);
 }
 
 .bazi-field > span,
 .bazi-field-label,
 .bazi-input-card .native-select-field label > span {
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
-  font-weight: var(--apple-weight-semibold);
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-caption);
 }
 
 .bazi-zone-field {
@@ -294,36 +302,32 @@
   justify-items: center;
   align-content: center;
   min-height: 360px;
-  padding: var(--apple-space-10);
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-4-5);
   text-align: center;
 }
 
 .bazi-empty-glyph {
   display: grid;
-  width: 72px;
-  height: 72px;
+  width: 48px;
+  height: 48px;
   place-items: center;
-  margin-bottom: var(--apple-space-4-5);
-  /* 中文注释：空状态字形属于图标底座，模块色相经 identity 变量单源引用。 */
-  border: 1px solid color-mix(in srgb, var(--workspace-identity-accent) 22%, var(--apple-separator));
-  border-radius: var(--apple-radius-sheet);
   color: var(--workspace-identity-accent);
-  background: var(--workspace-identity-soft);
-  font-family: "Songti SC", "STSong", serif;
-  font-size: var(--apple-type-large-title);
 }
 
 .bazi-empty-state h2 {
   margin: 0;
   color: var(--apple-text);
-  font-size: var(--apple-type-title-3);
+  font-size: calc(1.25rem + var(--apple-type-adjustment));
+  font-weight: var(--apple-weight-medium);
+  line-height: calc(1.75rem + var(--apple-type-adjustment));
 }
 
 .bazi-empty-state p {
-  max-width: 420px;
-  margin: var(--apple-space-2) 0 0;
-  font-size: var(--apple-type-subheadline);
-  line-height: var(--apple-leading-body);
+  max-width: 100%;
+  margin: 0;
+  font-size: var(--apple-type-body);
+  line-height: var(--apple-leading-caption);
 }
 
 .bazi-empty-steps {
@@ -331,7 +335,7 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--apple-space-2) var(--apple-space-3-5);
-  margin-top: var(--apple-space-5);
+  margin-top: 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
 }
@@ -343,15 +347,9 @@
 }
 
 .bazi-empty-steps b {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  place-items: center;
-  border-radius: 50%;
-  /* 中文注释：步骤序号是操作引导而非图标，使用适合柔和底板的操作文字色。 */
-  color: var(--apple-link);
-  background: var(--apple-action-soft);
-  font-size: var(--apple-type-caption-2);
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 .bazi-warning-list {
@@ -614,13 +612,17 @@
   font-size: var(--apple-type-caption-2);
 }
 
+.bazi-boundary-list,
+.bazi-place-results {
+  overflow: auto;
+}
+
 .bazi-boundary-list {
   display: grid;
   gap: var(--apple-space-2);
   max-height: 260px;
   margin: var(--apple-space-3) 0 0;
   padding: 0;
-  overflow: auto;
   list-style: none;
 }
 
@@ -678,7 +680,6 @@
   display: grid;
   max-height: 280px;
   padding: var(--apple-space-1-5);
-  overflow: auto;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   background: var(--apple-surface-elevated, var(--apple-surface));
@@ -765,7 +766,9 @@
   gap: var(--apple-space-2);
   margin: 0;
   color: var(--apple-text);
-  font-size: var(--apple-type-title-3);
+  font-size: calc(1.25rem + var(--apple-type-adjustment));
+  font-weight: var(--apple-weight-medium);
+  line-height: calc(1.75rem + var(--apple-type-adjustment));
 }
 
 .bazi-archive-save {
@@ -883,19 +886,20 @@
 }
 
 @media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+
+.workspace-module-bazi .workspace,
+.bazi-form-grid,
+.bazi-trace-grid,
+.bazi-explanation-grid,
+.bazi-archive-list {
+  grid-template-columns: minmax(0, 1fr);
+}
   .workspace-module-bazi .workspace {
     grid-template-areas: "content";
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .bazi-page {
     padding: var(--apple-space-3);
-  }
-
-  .bazi-form-grid,
-  .bazi-trace-grid,
-  .bazi-explanation-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .bazi-input-card,
@@ -903,8 +907,6 @@
   .bazi-archive-panel {
     padding: var(--apple-space-3-5);
   }
-
-  .bazi-archive-list { grid-template-columns: minmax(0, 1fr); }
   /* 操作列跟随触控尺寸，避免删除按钮超出原有 34px 网格。 */
   .bazi-archive-list article { grid-template-columns: minmax(0, 1fr) repeat(2, var(--apple-touch-height)); }
   .bazi-archive-compare { width: var(--apple-touch-height); height: var(--apple-touch-height); }
@@ -937,16 +939,14 @@
     width: 100%;
   }
 
-  .bazi-header-actions .native-button {
-    min-height: var(--apple-touch-height);
-  }
-
-  .bazi-advanced summary,
-  .bazi-evidence summary,
-  .bazi-explanation summary,
-  .bazi-trace summary {
-    min-height: var(--apple-touch-height);
-  }
+.bazi-header-actions .native-button,
+.bazi-advanced summary,
+.bazi-evidence summary,
+.bazi-explanation summary,
+.bazi-trace summary,
+.bazi-timeline button {
+  min-height: var(--apple-touch-height);
+}
 
   .bazi-timeline {
     display: flex;
@@ -958,7 +958,6 @@
 
   .bazi-timeline button {
     min-width: 126px;
-    min-height: var(--apple-touch-height);
     scroll-snap-align: start;
   }
 

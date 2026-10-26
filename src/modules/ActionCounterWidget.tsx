@@ -1,13 +1,17 @@
-import { Check, MousePointerClick, RotateCcw, Settings2, Sparkles, X } from 'lucide-react'
+import { MousePointerClick, RotateCcw, Settings2, Sparkles } from 'lucide-react'
 import { lazy, Suspense, type MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DialogPortal,
   NativeButton,
   NativeCheckbox,
+  NativeIconButton,
   NativePopover,
   NativeSheet,
   NativeTextArea,
+  NativeTextField,
 } from '../ui/native'
+import plusAsset from '../assets/common/plus.svg'
+import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
 import { subscribeServerChanges } from '../serverEvents'
 import { BackendResponseError } from '../backend'
 import { useActionCounterBackend, useBackgroundBackend } from './backendHooks'
@@ -135,6 +139,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState('')
   const [announcement, setAnnouncement] = useState('')
+  const [nameDraft, setNameDraft] = useState('')
   const [noteDraft, setNoteDraft] = useState('')
   const [wordsDraft, setWordsDraft] = useState(DEFAULT_ACTION_WORDS.join('\n'))
   const [animationDraft, setAnimationDraft] = useState(true)
@@ -175,6 +180,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
     if (!mountedRef.current) return
     // 首次读取可能在错误面板内重试成功，草稿也要接上真实配置；后续同步不覆盖正在编辑的内容。
     if (!stateRef.current) {
+      setNameDraft(incoming.name ?? '')
       setNoteDraft(incoming.note)
       setWordsDraft(incoming.actionWords.join('\n'))
       setAnimationDraft(incoming.animationEnabled)
@@ -384,6 +390,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
   function openSettings() {
     const current = stateRef.current
     if (current) {
+      setNameDraft(current.name ?? '')
       setNoteDraft(current.note)
       setWordsDraft(current.actionWords.join('\n'))
       setAnimationDraft(current.animationEnabled)
@@ -413,6 +420,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
         actionWords,
         animationEnabled: animationDraft,
         hapticEnabled: hapticDraft,
+        name: nameDraft.trim(),
         note: noteDraft.trim(),
         requestId: requestId('action-counter-config'),
       }))
@@ -476,15 +484,15 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
       className="action-counter-trigger"
       disabled={!enabled || (!state && !(mobile && error))}
       aria-label={`${mobile ? '打开动作计数器' : '增加点击计数'}，当前 ${displayCount} 次${syncing ? '，正在同步' : ''}`}
-      title={state?.note || '点击计数'}
+      title={state?.name?.trim() || state?.note || '点击计数'}
       onClick={(event) => {
         if (mobile) openSettings()
         else incrementCounter(event)
       }}
     >
-      <MousePointerClick size={18} aria-hidden="true" />
+      <NativeAssetIcon asset={plusAsset} size={18} />
       <span className="action-counter-trigger-copy">
-        <small>{state?.note || '点击计数'}</small>
+        <small>{state?.name?.trim() || state?.note || '点击计数'}</small>
         <strong>{state ? `${countFormatter.format(displayCount)} 次` : error ? '读取失败' : '读取中'}</strong>
       </span>
     </NativeButton>
@@ -502,50 +510,62 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
     </NativeButton>
   )
 
+  const unavailable = !state && Boolean(error)
+  const panelTitle = unavailable ? '动作计数器 · 同步失败' : '动作计数器设置'
+  const scopeLabel = scopeType === 'global' ? '全局工作区' : `${scopeType} · ${scopeKey}`
   const content = (
-    <div className="action-counter-panel">
-      <header className="action-counter-panel-head">
-        <div><strong>动作计数器</strong><small>备注、计数和语录统计彼此独立</small></div>
-        <span className="action-counter-panel-head-actions">
-          <NativeButton
-            className="action-counter-showcase-button"
-            title="打开 Spider-Verse 展台"
-            aria-label="打开 Spider-Verse 展台"
-            leadingIcon={<Sparkles size={15} />}
-            onClick={openShowcase}
-          >
-            展台
-          </NativeButton>
-          {!mobile ? <NativeButton className="native-icon-action" title="关闭设置" onClick={() => setOpen(false)}><X size={17} /></NativeButton> : null}
-        </span>
-      </header>
-      {mobile ? (
-        <NativeButton className="action-counter-sheet-click" disabled={!enabled || !state} onClick={incrementCounter}>
-          <MousePointerClick size={20} />
-          <span><small>{state?.note || '点击计数'}</small><strong>{countFormatter.format(displayCount)} 次</strong></span>
-        </NativeButton>
-      ) : null}
-      <label className="action-counter-field">
-        <span>备注</span>
-        <NativeTextArea maxLength={2000} rows={3} value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} placeholder="例如：今天整理完重点素材" />
-      </label>
-      <label className="action-counter-field">
-        <span>随机动作词</span>
-        <NativeTextArea maxLength={420} rows={4} value={wordsDraft} onChange={(event) => setWordsDraft(event.target.value)} placeholder="每行一个，例如：点击、踩、踩踏" />
-        <small>最多 20 个，每个不超过 20 个字；动画会尽量避免连续重复。</small>
-      </label>
-      <div className="action-counter-options">
-        <NativeCheckbox checked={animationDraft} label="显示点击冲击动画" onChange={(event) => setAnimationDraft(event.target.checked)} />
-        <NativeCheckbox checked={hapticDraft} label="允许触感反馈" onChange={(event) => setHapticDraft(event.target.checked)} />
+    <div className={`action-counter-panel${unavailable ? ' is-unavailable' : ''}`} aria-busy={loading}>
+      {!mobile ? <header className="action-counter-panel-head">
+        <strong>{panelTitle}</strong>
+        <NativeIconButton icon={<NativeCloseIcon />} label="关闭设置" onClick={() => setOpen(false)} />
+      </header> : null}
+      <div className="action-counter-panel-body">
+        {/* 初次读取失败单独呈现恢复状态；已有设置的错误保留表单草稿。 */}
+        {!state ? <>
+          {error ? <>
+            <strong className="action-counter-status-title">动作计数器</strong>
+            <p className="action-counter-error" role="alert">{error}</p>
+            <NativeButton variant="primary" busy={loading} disabled={!enabled} onClick={() => void load()}>重试</NativeButton>
+          </> : <p role="status">正在读取动作计数器…</p>}
+        </> : <>
+          {mobile ? (
+            <NativeButton className="native-button native-button-plain action-counter-sheet-click" disabled={!enabled} onClick={incrementCounter}>
+              <MousePointerClick size={20} />
+              <span><small>{state.name?.trim() || state.note || '点击计数'}</small><strong>{countFormatter.format(displayCount)} 次</strong></span>
+            </NativeButton>
+          ) : null}
+          <label className="action-counter-field">
+            <span>范围</span>
+            <NativeTextField value={scopeLabel} readOnly />
+          </label>
+          <label className="action-counter-field">
+            <span>计数名称</span>
+            <NativeTextField maxLength={120} value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} placeholder="点击计数" />
+          </label>
+          <label className="action-counter-field">
+            <span>备注</span>
+            <NativeTextArea className="native-text-area action-counter-note" maxLength={2000} rows={1} value={noteDraft} onChange={(event) => setNoteDraft(event.target.value)} placeholder="例如：今天整理完重点素材" />
+          </label>
+          <div className="action-counter-options">
+            <NativeCheckbox checked={animationDraft} label="启用动画" onChange={(event) => setAnimationDraft(event.target.checked)} />
+            <NativeCheckbox checked={hapticDraft} label="触感反馈" onChange={(event) => setHapticDraft(event.target.checked)} />
+          </div>
+          <label className="action-counter-field">
+            <span>动作文字</span>
+            <NativeTextArea className="native-text-area action-counter-words" maxLength={420} rows={3} value={wordsDraft} onChange={(event) => setWordsDraft(event.target.value)} placeholder="每行一个，例如：点击、踩、踩踏" />
+            <small>最多 20 个，每个不超过 20 个字；动画会尽量避免连续重复。</small>
+          </label>
+          {error ? <>
+            <p className="action-counter-error" role="alert">{error}</p>
+            <NativeButton busy={loading} disabled={!enabled || busy || syncing} onClick={() => void load()}>重新加载</NativeButton>
+          </> : null}
+          <footer className="action-counter-panel-actions">
+            <NativeButton variant="secondary" title="打开 Spider-Verse 展台" onClick={openShowcase}>展台</NativeButton>
+            <NativeButton variant="primary" busy={busy} disabled={loading} onClick={() => void saveSettings()}>保存</NativeButton>
+            <NativeButton className="native-button native-button-danger action-counter-reset" disabled={busy || syncing || loading || displayCount <= 0} onClick={() => void resetCounter()}><RotateCcw size={15} />清零</NativeButton>
+          </footer>
+        </>}
       </div>
-      {error ? <>
-        <p className="action-counter-error" role="alert">{error}</p>
-        <NativeButton busy={loading} disabled={!enabled || busy || syncing} onClick={() => void load()}>重新加载</NativeButton>
-      </> : null}
-      <footer className="action-counter-panel-actions">
-        <NativeButton variant="danger" disabled={busy || syncing || loading || displayCount <= 0} onClick={() => void resetCounter()}><RotateCcw size={15} />清零</NativeButton>
-        <NativeButton variant="primary" busy={busy} disabled={!state || loading} onClick={() => void saveSettings()}><Check size={15} />保存</NativeButton>
-      </footer>
     </div>
   )
 
@@ -566,7 +586,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
       ) : null}
       {actionEffectLayer}
       {mobile && open ? (
-        <DialogPortal><NativeSheet className="action-counter-sheet" label="动作计数器设置" title="动作计数器" onClose={() => setOpen(false)}>{content}</NativeSheet></DialogPortal>
+        <DialogPortal><NativeSheet className="action-counter-sheet" label="动作计数器设置" title={panelTitle} onClose={() => setOpen(false)}>{content}</NativeSheet></DialogPortal>
       ) : null}
       <Suspense fallback={null}>
         {showcaseOpen ? <SpiderVerseShowcase open onClose={() => setShowcaseOpen(false)} renderConfig={spiderVerseConfig} /> : null}

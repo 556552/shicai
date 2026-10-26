@@ -363,3 +363,29 @@ test('multi-round trends deduplicate corrections and track the same opponent on 
   await page.getByRole('img', { name: '总分排名曲线', exact: true }).scrollIntoViewIfNeeded()
   await page.screenshot({ path: testInfo.outputPath('competition-trend-mobile.png') })
 })
+
+for (const width of [1440, 390]) {
+  test(`Figma competition history error retries into an actionable empty state at ${width}px`, async ({ context, page }) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await mockCompetitionApp(context)
+    let failed = false
+    await page.route('**/api/list_competition_runs', async (route) => {
+      await route.fulfill({ status: failed ? 503 : 200, contentType: 'application/json', body: JSON.stringify(failed ? { error: '模拟记录暂不可用' } : { hasMore: false, items: [] }) })
+    })
+    await openCompetition(page)
+    await page.getByRole('radio', { name: '模拟历史', exact: true }).click()
+    const history = page.locator('.competition-card').first()
+    await page.waitForLoadState('networkidle')
+    failed = true
+    await history.getByRole('button', { name: '刷新', exact: true }).click()
+    await expect(history.getByRole('alert')).toContainText('模拟记录暂不可用')
+    failed = false
+    await history.getByRole('button', { name: '重试读取模拟记录', exact: true }).click()
+    await expect(history.getByRole('alert')).toHaveCount(0)
+    await expect(history.getByRole('heading', { name: '还没有模拟记录', exact: true })).toBeVisible()
+    await history.getByRole('button', { name: '录入成绩', exact: true }).click()
+    await expect(page.getByRole('radio', { name: '录入与配置', exact: true })).toBeChecked()
+    await expect(page.getByRole('button', { name: '生成排行榜并保存', exact: true })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
+  })
+}

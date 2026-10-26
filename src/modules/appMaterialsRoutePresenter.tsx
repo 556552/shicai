@@ -155,6 +155,7 @@ export function createAppMaterialsRoutePresenter({
     material.setFilters.weight('all')
     material.setFilters.tag('')
     material.setFilters.source('')
+    material.setFilters.createdWithinDays(null)
     material.setFilters.resetCustomField()
   }
 
@@ -248,6 +249,7 @@ export function createAppMaterialsRoutePresenter({
         materialTagFilter: material.filters.tag,
         materialTagOptions: tagOptions,
         materialSourceFilter: material.filters.source,
+        materialCreatedWithinDays: material.filters.createdWithinDays,
         materialSourceOptions: sourceOptions,
         materialSortMode: material.filters.sort,
         fieldSchema: selectedGroup.fieldSchema ?? { version: 1, fields: [] },
@@ -267,6 +269,7 @@ export function createAppMaterialsRoutePresenter({
         onWeightFilterChange: material.setFilters.weight,
         onTagFilterChange: material.setFilters.tag,
         onSourceFilterChange: material.setFilters.source,
+        onCreatedWithinDaysChange: material.setFilters.createdWithinDays,
         onSortModeChange: material.setFilters.sort,
         onCustomFieldFilterTextChange: material.setFilters.customFieldValue,
         onCustomFieldSortKeyChange: material.setFilters.customFieldSortKey,

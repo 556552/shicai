@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, Database, FileText, Monitor, Moon, QrCode, RefreshC
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import qrcode from 'qrcode-generator'
 import DOMPurify from 'dompurify'
+import connectionNoteIcon from '../assets/dialogs/connection-note.svg'
 import type {
   DataDiagnostics,
   DbConfig,
@@ -831,12 +832,12 @@ export function SystemSettingsDialog({
         </div>
       </div>
     </section>
-      {connectionInfoOpen ? <NativeDialog className="connection-info-dialog" label="数据连接" title="数据连接" onClose={() => setConnectionInfoOpen(false)} footer={<NativeButton variant="primary" onClick={() => setConnectionInfoOpen(false)}>完成</NativeButton>}>
+      {connectionInfoOpen ? <NativeDialog className="workspace-form-dialog connection-info-dialog" overlayClassName="workspace-form-dialog-overlay" label="数据连接" title="数据连接" onClose={() => setConnectionInfoOpen(false)} footer={<NativeButton variant="primary" onClick={() => setConnectionInfoOpen(false)}>完成</NativeButton>}>
         <div className="dialog-form-fields">
-          <label><span>数据存储</span><NativeTextField readOnly value={dbConfig.driver === 'mysql' ? 'MySQL 服务数据库' : '本地 SQLite'} /></label>
-          <label><span>连接状态</span><NativeTextField readOnly value={statusOk ? '已连接' : '连接未就绪'} /></label>
-          <label><span>共享服务</span><NativeTextField readOnly value={browserMode ? browserAddress : '未启用浏览器共享'} /></label>
-          <p className="helper-text">{databaseConfigLocked ? '当前连接由服务维护。' : '本地使用无需配置共享服务，连接配置可在设置中调整。'}</p>
+          <label><span>数据存储</span><NativeTextField readOnly aria-description={statusOk ? '已连接' : '连接未就绪'} value={dbConfig.driver === 'mysql' ? 'MySQL 服务数据库' : '本地SQLite'} /></label>
+          <label><span>共享服务</span><NativeTextField readOnly value={browserMode ? browserAddress : '未启用'} /></label>
+          <p className="workspace-dialog-note"><img src={connectionNoteIcon} width={14} height={14} alt="" />{databaseConfigLocked ? '当前连接由服务维护。' : '本地使用无需配置服务。启用共享后再填写连接信息。'}</p>
+          {!statusOk ? <p className="helper-text" role="status">连接未就绪，请在设置中检查数据连接。</p> : null}
         </div>
       </NativeDialog> : null}
     </DialogPortal>

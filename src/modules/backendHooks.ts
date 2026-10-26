@@ -606,8 +606,8 @@ export function useMaterialBackend() {
       callBackend<InvalidationMutationResult>('batch_update_item_weights', { ids, groupId, weight }),
     clearGroupItems: (groupId: number) =>
       callBackend<InvalidationMutationResult>('clear_group_items', { groupId }),
-    createGroup: (name: string, categoryId?: number | null) =>
-      callBackend<MutationResult>('create_group', { name, categoryId: categoryId ?? null }),
+    createGroup: (name: string, categoryId?: number | null, description?: string) =>
+      callBackend<MutationResult>('create_group', { name, categoryId: categoryId ?? null, ...(description === undefined ? {} : { description }) }),
     createMaterialCategory: (name: string, parentId: number | null = null) =>
       callBackend<MutationResult>('create_material_category', { name, parentId }),
     renameMaterialCategory: (id: number, name: string) =>
@@ -642,8 +642,8 @@ export function useMaterialBackend() {
       callBackend<MutationResult>('merge_groups', { sourceGroupIds, targetGroupId, archiveSources }),
     moveItemsToNewGroup: (ids: number[], groupId: number | null, name: string) =>
       callBackend<MutationResult>('move_items_to_new_group', { ids, groupId, name }),
-    renameGroup: (id: number, name: string) =>
-      callBackend<InvalidationMutationResult>('rename_group', { id, name }),
+    renameGroup: (id: number, name: string, description?: string) =>
+      callBackend<InvalidationMutationResult>('rename_group', { id, name, ...(description === undefined ? {} : { description }) }),
     saveGroupDisplayConfig: (id: number, displayConfig: MaterialGroupDisplayConfig) =>
       callBackend<InvalidationMutationResult>('save_group_display_config', { id, displayConfig }),
     saveGroupFieldSchema: (id: number, fieldSchema: MaterialFieldSchema) =>
@@ -1211,6 +1211,7 @@ export function useActionCounterBackend() {
       actionWords: string[]
       animationEnabled: boolean
       hapticEnabled: boolean
+      name?: string
       note: string
       requestId: string
     }) => callBackend<ActionCounterState>('save_action_counter_config', {

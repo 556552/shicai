@@ -21,6 +21,7 @@ describe('action counter domain', () => {
     try {
       await SCHEMA_MIGRATIONS.find((migration) => migration.version === 26).up(connection)
       await SCHEMA_MIGRATIONS.find((migration) => migration.version === 66).up(connection)
+      await SCHEMA_MIGRATIONS.find((migration) => migration.version === 82).up(connection)
       const repository = createActionCountersRepository({
         withConfiguredConn: (handler) => handler(connection),
         withConfiguredReadConn: (handler) => handler(connection),

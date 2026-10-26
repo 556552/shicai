@@ -1,25 +1,24 @@
-
-.competition-trend-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--apple-space-3); margin-bottom: var(--apple-space-3); }
-.competition-trend-tools > * { min-width: 0; max-width: 100%; }
-.competition-trend-search { display: flex; align-items: flex-end; gap: var(--apple-space-2); }
-.competition-trend-search .competition-field { flex: 1; min-width: 0; margin: 0; }
-.competition-trend-tools .native-select-field select { max-width: 260px; }
+/* 图表与筛选按 Figma 共享几何排布；折线仍来自已保存的轮次，保留独立的大榜排名边界。 */
+.competition-trend-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--apple-space-2-5); }
+.competition-trend-tools > .competition-field { flex: 0 1 180px; }
+.competition-trend-tools > .competition-field:nth-child(2) { flex-basis: 250px; }
+.competition-trend-search { display: flex; flex: 1 1 240px; align-items: flex-end; gap: var(--apple-space-2-5); }
+.competition-trend-search { margin: 0; }
+.competition-trend-search .competition-field { flex: 1; }
 .competition-trend-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: var(--apple-space-3); }
-.competition-trend-chart { margin: 0; padding: var(--apple-space-3); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); }
-.competition-trend-chart h3 { margin: 0; font-size: var(--apple-type-subheadline); line-height: var(--apple-leading-heading); }
-.competition-trend-chart { font-size: var(--apple-type-caption); }
-.competition-trend-chart figcaption > span, .competition-trend-legend { color: var(--apple-text-secondary); }
-.competition-trend-chart svg { display: block; width: 100%; height: auto; }
+.competition-trend-chart { display: grid; gap: var(--apple-space-2); margin: 0; padding: var(--apple-space-3); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-card); }
+.competition-trend-chart, .competition-trend-analysis .competition-trend-note { font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
+.competition-trend-chart figcaption { font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
+.competition-trend-chart svg { width: 100%; height: 190px; }
 .competition-trend-chart text { fill: var(--apple-text-secondary); }
 .competition-trend-grid { stroke: var(--apple-separator); }
-.competition-trend-chart polyline { fill: none; stroke-width: 2; }
-.competition-trend-chart circle { fill: var(--apple-surface); }
 .competition-trend-chart [data-series="user"] { stroke: var(--apple-selected); }
-.competition-trend-chart [data-series="opponent"] { stroke: var(--semantic-status-success-visual); stroke-dasharray: 5 3; }
-.competition-trend-legend { display: flex; flex-wrap: wrap; gap: var(--apple-space-3); }
-.competition-trend-legend [data-series="user"] { color: var(--apple-selected); }
-.competition-trend-legend [data-series="opponent"] { color: var(--semantic-status-success); }
-.competition-trend-legend [data-series="opponent"]::before { content: "┄ "; }
-.competition-trend-statistics strong { font-size: var(--apple-type-title-3); overflow-wrap: anywhere; }
-.competition-trend-records { margin-top: var(--apple-space-4); }
-.competition-trend-records > summary { cursor: pointer; font-weight: var(--apple-weight-semibold); margin-bottom: var(--apple-space-3); }
+.competition-trend-chart [data-series="opponent"] { stroke: var(--semantic-status-success-visual); }
+.competition-trend-legend, .competition-trend-note { display: flex; gap: var(--apple-space-4); color: var(--apple-text-secondary); }
+.competition-trend-note { gap: var(--apple-space-2); align-items: center; }
+.competition-trend-statistics strong { font: var(--apple-weight-medium) var(--apple-type-score)/var(--apple-leading-score) var(--apple-font); overflow-wrap: anywhere; }
+.competition-trend-records > summary { cursor: pointer; font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); margin: var(--apple-space-3) 0; }
+.competition-trend-analysis > header p { font-size: var(--apple-type-caption); }
+.competition-trend-analysis > .competition-assumption { padding: 0; background: none; }
+.competition-trend-analysis > * { min-width: 0; }
+@media (max-width: 780px) { .competition-trend-tools > .competition-field, .competition-trend-tools > .competition-field:nth-child(2) { flex-basis: 100%; } }

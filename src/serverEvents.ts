@@ -110,6 +110,7 @@ function normalizeResources(resources: unknown): ServerResourceChange[] {
       ? {
           scopeType: `${actionCounterSource.scopeType}`,
           scopeKey: `${actionCounterSource.scopeKey}`,
+          ...(typeof actionCounterSource.name === 'string' ? { name: actionCounterSource.name.slice(0, 120) } : {}),
           note: `${actionCounterSource.note ?? ''}`.slice(0, 2_000),
           actionWords: actionCounterSource.actionWords.map((word) => `${word}`.trim()).filter(Boolean).slice(0, 20),
           effectPreset: 'float' as const,

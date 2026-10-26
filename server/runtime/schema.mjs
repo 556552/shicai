@@ -9,6 +9,7 @@ import { createCompetitionSchema } from './competition-schema.mjs'
 import { createCompetitionCohortSchema } from './competition-cohort-schema.mjs'
 import { createCompetitionTrendSchema } from './competition-trend-schema.mjs'
 import { prepareCompetitionTrend, rebuildCompetitionTrends } from './competition-trend-storage.mjs'
+import { addActionCounterName, addMaterialGroupDescription } from './workspace-metadata-schema.mjs'
 
 export const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
 
@@ -4247,6 +4248,20 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v81-20261024-r1',
     implementationHash: 'e10f68a3855e25f4ef645880504f895dd096a3a8ace4cf6a6f15a0248bec60d7',
     up: createCompetitionTrendSchema,
+  },
+  {
+    version: 82,
+    name: 'named_action_counters',
+    fingerprint: 'schema-v82-20261026-r1',
+    implementationHash: 'fd7313ed6ca96d45f3f6879ab6cc44e8ef4dd51925577e41d28dbb2e0f969541',
+    up: addActionCounterName,
+  },
+  {
+    version: 83,
+    name: 'material_group_descriptions',
+    fingerprint: 'schema-v83-20261026-r1',
+    implementationHash: 'dba408a955f4f8800a1786c0e4686b8c4d573ff97236e164573e4448284cf32b',
+    up: addMaterialGroupDescription,
   },
 ].map((migration) => Object.freeze({
   ...migration,

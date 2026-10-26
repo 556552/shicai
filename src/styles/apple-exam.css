@@ -15,6 +15,8 @@
 }
 
 .exam-page {
+  /* Figma Web 的阅读层级保持固定节奏；沿用用户字号偏移，避免随窗口把正文标题放大。 */
+  --exam-filter-control-height: var(--apple-control-height);
   height: 100%;
   min-height: 0;
   display: grid;
@@ -33,9 +35,10 @@
 
 .exam-page .workspace-page-header-copy > h1 {
   font-family: var(--apple-font);
-  font-size: var(--apple-type-large-title);
-  font-weight: var(--apple-weight-semibold);
-  letter-spacing: -0.025em;
+  font-size: var(--apple-type-title-1);
+  font-weight: var(--apple-weight-bold);
+  line-height: var(--apple-control-height);
+  letter-spacing: 0;
 }
 
 .exam-page .workspace-page-header-copy .eyebrow {
@@ -56,8 +59,8 @@
   padding: var(--apple-space-1-5) var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
-  color: var(--apple-text-secondary);
-  background: var(--apple-surface);
+  color: var(--apple-text);
+  background: var(--apple-control);
 }
 
 .exam-add-knowledge:hover,
@@ -76,10 +79,7 @@
 }
 
 .exam-add-knowledge {
-  color: var(--semantic-action-on-soft);
-  border-color: var(--apple-separator);
-  background: var(--apple-action-soft);
-  font-weight: var(--apple-weight-semibold);
+  font-weight: var(--apple-weight-medium);
 }
 
 .exam-saved-toggle.active,
@@ -144,10 +144,12 @@
   align-items: center;
   gap: var(--apple-space-1-5);
   padding: var(--apple-space-1-5) var(--apple-space-2-5);
-  border: 0;
+  border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
-  color: var(--apple-text-secondary);
-  background: transparent;
+  color: var(--apple-text);
+  background: var(--apple-control);
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
   white-space: nowrap;
 }
 
@@ -161,13 +163,9 @@
 }
 
 .exam-category-strip small {
-  min-width: 20px;
-  padding: var(--apple-space-px) var(--apple-space-1-5);
-  border-radius: var(--apple-radius-pill);
-  color: var(--apple-text-tertiary);
-  background: var(--apple-control);
-  font-size: var(--apple-type-micro);
-  text-align: center;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 .exam-category-strip > button.active small {
@@ -182,10 +180,27 @@
   gap: var(--apple-space-2);
 }
 
+.exam-filter-controls .native-select-field {
+  width: 180px;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .exam-filter-controls .native-select-field label {
-  display: flex;
-  align-items: center;
-  gap: var(--apple-space-1-5);
+  width: 100%;
+  display: grid;
+  gap: var(--apple-space-1);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.exam-filter-controls .native-select-field label::before {
+  top: calc(100% - var(--exam-filter-control-height) / 2 - var(--apple-space-1-5) - var(--apple-space-px));
+}
+
+.exam-filter-controls .native-select-field label::after {
+  top: calc(100% - var(--exam-filter-control-height) / 2 + var(--apple-space-px));
 }
 
 .exam-filter-controls .native-select-field label > span {
@@ -194,15 +209,21 @@
 }
 
 .exam-filter-controls .native-select {
-  min-height: var(--apple-control-height);
-  padding-block: var(--apple-space-1);
-  font-size: var(--apple-type-caption);
+  width: 100%;
+  min-height: var(--exam-filter-control-height);
+  padding: 0 var(--apple-space-8) 0 var(--apple-space-2);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface);
+  font-size: var(--apple-type-body);
+  font-weight: var(--apple-weight-regular);
 }
 
 .exam-reader-layout {
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(210px, 250px) minmax(380px, 1fr) minmax(285px, 340px);
+  grid-template-columns: minmax(210px, 240px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
   overflow: hidden;
 }
 
@@ -236,8 +257,9 @@
 
 .exam-index > header > span {
   color: var(--apple-text);
-  font-size: var(--apple-type-caption);
-  font-weight: var(--apple-weight-semibold);
+  font-size: var(--apple-type-section);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-form);
 }
 
 .exam-index > header > small {
@@ -259,7 +281,7 @@
 
 .exam-strategy-row {
   width: 100%;
-  min-height: 55px;
+  min-height: 64px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -280,10 +302,27 @@
   background: var(--apple-selection-soft);
 }
 
+/* 索引标题占满首行，类型与证据留在次行；仍保持虚拟列表的 64px 行高。 */
 .exam-strategy-row > span:first-child {
+  display: contents;
+}
+
+.exam-strategy-row > span:first-child > strong {
+  grid-column: 1 / -1;
+}
+
+.exam-strategy-row > span:first-child > small {
   min-width: 0;
-  display: grid;
-  gap: var(--apple-space-1);
+}
+
+.exam-strategy-row > .exam-evidence-badge[data-level],
+.exam-strategy-row > .exam-custom-badge {
+  min-height: 0;
+  padding: 0;
+  color: var(--apple-text-secondary);
+  background: transparent;
+  font-weight: var(--apple-weight-regular);
+  line-height: var(--apple-leading-caption);
 }
 
 .exam-strategy-row strong,
@@ -294,13 +333,15 @@
 }
 
 .exam-strategy-row strong {
-  font-size: var(--apple-type-caption);
-  font-weight: var(--apple-weight-semibold);
+  font-size: var(--apple-type-section);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-form);
 }
 
 .exam-strategy-row small {
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption-2);
+  line-height: var(--apple-leading-caption);
 }
 
 .exam-evidence-badge {
@@ -350,16 +391,16 @@
   width: 100%;
   justify-self: center;
   padding: var(--apple-gutter-page) var(--apple-gutter-reading) var(--apple-space-16);
-  font-family: var(--apple-serif-font);
-  line-height: var(--apple-leading-reading);
+  font-family: var(--apple-font);
+  line-height: var(--apple-leading-form);
   scrollbar-gutter: stable;
 }
 
 .exam-article-header {
   position: relative;
   display: grid;
-  gap: var(--apple-space-2);
-  margin-bottom: var(--apple-space-7);
+  gap: var(--apple-space-5);
+  margin-bottom: var(--apple-space-5);
 }
 
 .exam-article-meta {
@@ -367,10 +408,18 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--apple-space-2);
-  /* 右侧给绝对定位的操作按钮组让位，不是节奏值，所以提到具名变量上。 */
-  --exam-meta-actions-reserve: 180px;
-  padding-right: var(--exam-meta-actions-reserve);
+  padding-right: 0;
   font-family: var(--apple-font);
+}
+
+.exam-article-meta .exam-evidence-badge[data-level],
+.exam-article-meta .exam-custom-badge {
+  min-height: 0;
+  padding: 0;
+  color: var(--apple-link);
+  background: transparent;
+  font-weight: var(--apple-weight-regular);
+  line-height: var(--apple-leading-caption);
 }
 
 .exam-article-meta > span:not(.exam-evidence-badge) {
@@ -382,11 +431,11 @@
   font-weight: var(--apple-weight-semibold);
 }
 
+/* 收藏先占独立操作行，长标题、个人扩展编辑与证据说明不再相互挤压。 */
 .exam-entry-actions {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 1;
+  position: static;
+  grid-row: 1;
+  justify-self: end;
 }
 
 .exam-bookmark-button {
@@ -395,13 +444,13 @@
 }
 
 .exam-article h2 {
-  margin: var(--apple-space-1) 0 0;
+  margin: 0;
   outline: none;
   color: var(--apple-text);
-  font-size: var(--apple-type-display);
-  font-weight: var(--apple-weight-semibold);
-  line-height: var(--apple-leading-title);
-  letter-spacing: -0.035em;
+  font-size: var(--apple-type-title-1);
+  font-weight: var(--apple-weight-bold);
+  line-height: var(--apple-control-height);
+  letter-spacing: 0;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -410,27 +459,28 @@
   margin: 0;
   color: var(--apple-text-tertiary);
   font-family: var(--apple-font);
-  font-size: var(--apple-type-caption-2);
+  font-size: var(--apple-type-body);
 }
 
 .exam-deck {
-  margin: var(--apple-space-1-5) 0 0;
+  margin: 0;
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-body-large);
-  line-height: var(--apple-leading-reading);
+  font-size: var(--apple-type-body);
+  line-height: var(--apple-leading-form);
   overflow-wrap: anywhere;
 }
 
 .exam-article > section {
-  margin-top: var(--apple-space-6);
+  margin-top: var(--apple-space-5);
 }
 
 .exam-article h3 {
   margin: 0 0 var(--apple-space-2-5);
   color: var(--apple-text);
   font-family: var(--apple-font);
-  font-size: var(--apple-type-title-3);
-  font-weight: var(--apple-weight-bold);
+  font-size: var(--apple-type-title-2);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-section);
 }
 
 .exam-article p,
@@ -442,8 +492,9 @@
 
 .exam-article ol {
   display: grid;
-  gap: var(--apple-space-1-5);
+  gap: 0;
   padding-left: var(--apple-space-6);
+  color: var(--apple-text);
 }
 
 .exam-article li::marker {
@@ -500,16 +551,23 @@
   font-size: var(--apple-type-caption-2);
 }
 
+/* 证据始终位于阅读区下方；卡片横滚，正文与索引保留各自的纵向阅读位置。 */
 .exam-evidence-rail {
-  border-left: 1px solid var(--apple-separator);
-  background: var(--apple-bg-elevated);
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--apple-space-2-5);
+  max-height: 250px;
+  padding: var(--apple-space-2-5);
+  border-top: 1px solid var(--apple-separator);
+  background: var(--apple-surface-secondary);
 }
 
 .exam-evidence-rail > header {
   display: grid;
-  gap: var(--apple-space-1);
-  padding: var(--apple-space-3-5);
-  border-bottom: 1px solid var(--apple-separator);
+  align-content: start;
+  gap: var(--apple-space-5);
+  padding: 0;
 }
 
 .exam-evidence-rail > header > span {
@@ -568,9 +626,14 @@
 }
 
 .exam-knowledge-field > span,
+.exam-knowledge-form .native-select-field label > span,
+.exam-knowledge-form-actions {
+  justify-content: space-between;
+}
+
+.exam-knowledge-field > span,
 .exam-knowledge-form .native-select-field label > span {
   display: flex;
-  justify-content: space-between;
   gap: var(--apple-space-2);
   color: var(--apple-text);
   font-size: var(--apple-type-caption);
@@ -602,7 +665,6 @@
 .exam-knowledge-form-actions {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--apple-space-3);
   padding-top: var(--apple-space-1);
 }
@@ -621,27 +683,33 @@
 }
 
 .exam-evidence-rail > header > strong {
-  font-size: var(--apple-type-subheadline);
+  font-size: var(--apple-type-section);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-form);
 }
 
 .exam-evidence-rail > header > small {
   color: var(--apple-text-tertiary);
-  font-size: var(--apple-type-caption-2);
-  line-height: var(--apple-leading-compact);
+  font-size: var(--apple-type-body);
+  line-height: var(--apple-leading-caption);
 }
 
 .exam-evidence-list {
   display: grid;
-  gap: var(--apple-space-2);
-  padding: var(--apple-space-2-5);
+  min-height: 0;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(260px, 1fr);
+  gap: var(--apple-space-2-5);
+  overflow-x: auto;
 }
 
 .exam-evidence-card {
   display: grid;
-  gap: var(--apple-space-2);
+  min-height: 0;
+  align-content: start;
+  gap: var(--apple-space-3);
+  overflow: auto;
   padding: var(--apple-space-3);
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-card);
   background: var(--apple-surface);
 }
 
@@ -652,33 +720,34 @@
 }
 
 .exam-evidence-card > div > span {
-  width: 20px;
-  height: 20px;
+  width: auto;
+  height: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  color: var(--apple-selected);
-  background: var(--apple-selection-soft);
-  font-size: var(--apple-type-micro);
-  font-weight: var(--apple-weight-bold);
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+  font-weight: var(--apple-weight-regular);
 }
 
 .exam-evidence-card small,
 .exam-evidence-card p {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
-  line-height: var(--apple-leading-body);
+  line-height: var(--apple-leading-caption);
 }
 
 .exam-evidence-card > strong {
-  font-family: var(--apple-serif-font);
-  font-size: var(--apple-type-subheadline);
-  line-height: var(--apple-leading-ui);
+  font-family: var(--apple-font);
+  font-size: var(--apple-type-section);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-form);
 }
 
 .exam-evidence-card > p {
   margin: 0;
+  font-size: var(--apple-type-body);
 }
 
 .exam-evidence-card details {
@@ -687,8 +756,15 @@
 }
 
 .exam-evidence-card summary {
-  color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption-2);
+  min-height: var(--apple-control-height);
+  padding: var(--apple-space-2);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text);
+  background: var(--apple-control);
+  font-size: var(--apple-type-subheadline);
+  line-height: var(--apple-leading-caption);
+  text-align: center;
   cursor: pointer;
 }
 
@@ -1026,30 +1102,6 @@
 }
 
 @media (max-width: 1440px) {
-  .exam-reader-layout {
-    grid-template-columns: minmax(210px, 240px) minmax(0, 1fr);
-  }
-
-  .exam-evidence-rail {
-    grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: 220px minmax(0, 1fr);
-    max-height: 250px;
-    border-top: 1px solid var(--apple-separator);
-    border-left: 0;
-  }
-
-  .exam-evidence-rail > header {
-    border-right: 1px solid var(--apple-separator);
-    border-bottom: 0;
-  }
-
-  .exam-evidence-list {
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(260px, 330px);
-    overflow-x: auto;
-  }
-
   .exam-evidence-map {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1093,6 +1145,7 @@
 
   .exam-reader-layout {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
     overflow: visible;
   }
 
@@ -1121,7 +1174,6 @@
   }
 
   .exam-strategy-list.virtualized {
-    display: block;
     max-height: min(50vh, 420px);
     overflow-x: hidden;
     overflow-y: auto;
@@ -1129,7 +1181,6 @@
 
   .exam-article {
     max-width: 720px;
-    overflow: visible;
   }
 
   .exam-evidence-rail {
@@ -1139,14 +1190,12 @@
   }
 
   .exam-evidence-rail > header {
-    border-right: 0;
+    padding-bottom: var(--apple-space-2-5);
     border-bottom: 1px solid var(--apple-separator);
   }
 
   .exam-evidence-list {
-    grid-auto-flow: column;
     grid-auto-columns: minmax(270px, 82vw);
-    overflow-x: auto;
   }
 
   .exam-overview-page {
@@ -1168,22 +1217,20 @@
     padding-inline: var(--apple-space-3);
   }
 
-  .exam-page .workspace-page-header-copy > small {
-    display: none;
-  }
+.exam-page .workspace-page-header-copy > small,
+.exam-saved-toggle span,
+.exam-add-knowledge span {
+  display: none;
+}
+
+.exam-page .workspace-page-header-actions,
+.exam-entry-actions {
+  max-width: 100%;
+}
 
   .exam-page .workspace-page-header-actions {
     align-self: center;
-    max-width: 100%;
     flex-wrap: wrap;
-  }
-
-  .exam-saved-toggle span {
-    display: none;
-  }
-
-  .exam-add-knowledge span {
-    display: none;
   }
 
   .exam-toolbar {
@@ -1206,8 +1253,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .exam-filter-controls .native-select-field label {
-    display: grid;
+  .exam-filter-controls .native-select-field {
+    width: auto;
   }
 
   .exam-index > header {
@@ -1218,27 +1265,12 @@
     padding: var(--apple-space-7) var(--apple-space-5) var(--apple-space-11);
   }
 
-  .exam-article-meta {
-    padding-right: 0;
-  }
-
   .exam-entry-actions {
-    position: static;
     grid-row: 2;
     justify-self: start;
-    max-width: 100%;
   }
 
   .exam-entry-actions .exam-bookmark-button { min-width: 0; flex: 0 1 auto; }
-
-  .exam-article h2 {
-    margin-top: var(--apple-space-2);
-    font-size: var(--apple-type-large-title);
-  }
-
-  .exam-deck {
-    font-size: var(--apple-type-title-3);
-  }
 
   .exam-evidence-map,
   .exam-protocol-grid {
@@ -1259,14 +1291,21 @@
     text-align: left;
   }
 
+.exam-publication-row > div,
+.exam-knowledge-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
   .exam-publication-row > div {
-    grid-template-columns: minmax(0, 1fr);
     padding: var(--apple-space-3-5);
   }
 
-  .exam-publication-row > div a {
-    grid-column: auto;
-  }
+.exam-publication-row > div a,
+.exam-knowledge-field-wide,
+.exam-knowledge-error,
+.exam-knowledge-form-actions {
+  grid-column: auto;
+}
 
   .exam-module-signature {
     display: none;
@@ -1275,16 +1314,6 @@
   .exam-knowledge-dialog {
     width: min(100vw - 20px, 760px);
     max-height: calc(100vh - 20px);
-  }
-
-  .exam-knowledge-form {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .exam-knowledge-field-wide,
-  .exam-knowledge-error,
-  .exam-knowledge-form-actions {
-    grid-column: auto;
   }
 
   .exam-knowledge-form-actions {
@@ -1297,8 +1326,14 @@
   }
 }
 
+@media (pointer: coarse) {
+  .exam-page { --exam-filter-control-height: var(--apple-touch-height); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .exam-page * {
     scroll-behavior: auto !important;
   }
 }
+
+.exam-boundary-note p { display: flex; align-items: center; gap: var(--apple-space-2); }

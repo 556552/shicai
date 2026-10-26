@@ -47,7 +47,9 @@
 }
 
 .timer-trigger-copy strong {
-  font-size: var(--apple-type-headline);
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-caption);
   font-variant-numeric: tabular-nums;
 }
 
@@ -66,16 +68,39 @@
 }
 
 .timer-widget .native-popover {
-  width: min(390px, calc(100vw - 28px));
-  max-height: min(660px, calc(100vh - 96px));
+  width: min(520px, calc(100vw - 16px));
+  max-width: min(520px, calc(100vw - 16px));
+  height: 720px;
   padding: 0;
+  border: 0;
+  border-radius: var(--apple-radius-dialog);
+  background: var(--apple-surface);
+  box-shadow: var(--apple-shadow-dialog);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overflow: hidden;
+}
+
+/* 桌面浮层保留标题，表单独立滚动；手机复用外层 Sheet 的标题与关闭按钮。 */
+.timer-panel {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.timer-panel-body {
+  min-height: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-4);
   overflow: auto;
 }
 
-.timer-panel {
-  display: grid;
-  gap: var(--apple-space-3);
-  padding: var(--apple-space-3-5);
+.timer-panel.has-session .timer-panel-body {
+  padding: var(--apple-space-3);
 }
 
 .timer-panel-head,
@@ -91,43 +116,61 @@
   align-items: center;
 }
 
-.timer-feedback-settings,
-.timer-presets {
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--apple-space-1-5);
-}
-
-.timer-presets button {
-  min-height: 30px;
-  padding-inline: var(--apple-space-2-5);
-  font-size: var(--apple-type-caption);
-}
-
-.timer-presets button.is-selected {
-  color: var(--apple-selected);
-  border-color: color-mix(in srgb, var(--apple-selected) 45%, var(--apple-separator));
-  background: var(--apple-selection-soft);
-}
-
-.timer-panel-head {
-  justify-content: space-between;
+.timer-feedback-settings {
+  align-items: stretch;
+  flex-direction: column;
   gap: var(--apple-space-3);
 }
 
-.timer-panel-head > div {
-  min-width: 0;
-  display: grid;
-  gap: var(--apple-space-0-5);
+.timer-presets {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--apple-space-2);
 }
 
-.timer-panel-head small,
+.timer-presets button {
+  width: 84px;
+  min-height: var(--apple-control-height);
+  padding-inline: var(--apple-space-3);
+  font-size: var(--apple-type-subheadline);
+}
+
+.timer-presets button.is-selected {
+  color: var(--apple-text);
+  border-color: var(--apple-selected);
+  font-weight: var(--apple-weight-bold);
+  background: var(--semantic-selected-bg);
+}
+
+.timer-panel-head {
+  min-height: 83px;
+  flex: 0 0 auto;
+  justify-content: space-between;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-4);
+  border-bottom: 1px solid var(--apple-divider, var(--apple-separator));
+}
+
+.timer-panel-head > strong {
+  font-size: calc(1.25rem + var(--apple-type-adjustment));
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-section);
+}
+
+.timer-panel-note {
+  margin: 0;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
+}
+
 .timer-current-meta span,
 .timer-record-main > span,
 .timer-mode-note,
 .timer-context-note {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
 }
 
 .timer-current,
@@ -137,22 +180,29 @@
   gap: var(--apple-space-3);
 }
 
+.timer-session-summary {
+  display: grid;
+  gap: var(--apple-space-2);
+  padding: var(--apple-space-3);
+  background: var(--semantic-canvas-raised);
+}
+
 .timer-clock {
-  padding: var(--apple-space-3-5);
-  border-radius: var(--apple-radius-control);
-  background: var(--apple-fill-quaternary);
-  font-size: var(--apple-type-display);
-  font-weight: var(--apple-weight-semibold);
+  font-size: calc(2rem + var(--apple-type-adjustment));
+  font-weight: var(--apple-weight-medium);
   font-variant-numeric: tabular-nums;
-  line-height: 1;
+  line-height: var(--apple-leading-score);
   text-align: center;
 }
 
 .timer-current-meta {
   display: grid;
-  gap: var(--apple-space-1);
+  gap: var(--apple-space-2);
   text-align: center;
 }
+
+.timer-current-meta > strong { font-size: calc(1rem + var(--apple-type-adjustment)); line-height: var(--apple-leading-form); }
+.timer-current-meta > span { text-align: left; }
 
 .timer-actions {
   gap: var(--apple-space-2);
@@ -164,9 +214,11 @@
 
 .timer-field {
   display: grid;
-  gap: var(--apple-space-1-5);
+  gap: var(--apple-space-1);
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-caption);
 }
 
 .timer-field :is(input, textarea) {
@@ -174,25 +226,29 @@
 }
 
 .timer-discard {
-  justify-self: center;
-  color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
+  width: 100%;
 }
 
+.timer-field textarea { min-height: 84px; }
+.timer-start-action { width: 140px; justify-self: start; }
+
 .timer-context-note {
-  margin: -var(--apple-space-1) 0 0;
+  margin: 0;
 }
 
 .timer-mode-note {
-  margin: -var(--apple-space-1) 0 0;
-  line-height: var(--apple-leading-compact);
+  margin: 0;
+  line-height: var(--apple-leading-caption);
 }
 
 .timer-notification-setting {
-  justify-content: center;
-  gap: var(--apple-space-2);
-  color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
+  min-height: 32px;
+  justify-content: flex-start;
+  gap: var(--apple-space-3);
+  padding-inline: var(--apple-space-2);
+  color: var(--apple-text);
+  font-size: var(--apple-type-body);
+  line-height: var(--apple-leading-form);
 }
 
 .timer-error {
@@ -200,6 +256,7 @@
   padding: var(--apple-space-2) var(--apple-space-2-5);
   border-radius: var(--apple-radius-small);
   color: var(--semantic-status-danger);
+  overflow-wrap: anywhere;
   background: var(--semantic-status-danger-bg);
   font-size: var(--apple-type-caption);
 }
@@ -209,32 +266,35 @@
   gap: var(--apple-space-2);
 }
 
+.timer-history-mode .native-menu-field { width: 100%; }
+
 .timer-history-summary {
-  justify-content: space-between;
+  flex-wrap: wrap;
+  justify-content: flex-start;
   gap: var(--apple-space-2);
-  padding: var(--apple-space-2-5) var(--apple-space-2-5);
-  border-radius: var(--apple-radius-small);
   color: var(--apple-text-secondary);
-  background: var(--apple-fill-quaternary);
-  font-size: var(--apple-type-caption-2);
+  font-size: var(--apple-type-caption);
 }
 
 .timer-history-summary span {
-  display: grid;
-  gap: var(--apple-space-0-5);
+  display: inline-flex;
+  gap: var(--apple-space-1);
 }
 
 .timer-history-summary strong {
   color: var(--apple-text);
-  font-size: var(--apple-type-subheadline);
+  font-size: inherit;
+  font-weight: var(--apple-weight-regular);
   font-variant-numeric: tabular-nums;
 }
 
 .timer-record {
-  align-items: flex-start;
-  gap: var(--apple-space-2);
-  padding: var(--apple-space-2-5) 0;
-  border-bottom: 1px solid var(--apple-separator);
+  align-items: stretch;
+  flex-direction: column;
+  gap: var(--apple-space-2-5);
+  padding: var(--apple-space-2-5);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
 }
 
 .timer-record-main {
@@ -252,13 +312,17 @@
 }
 
 .timer-record-actions {
-  gap: var(--apple-space-1);
+  flex-wrap: wrap;
+  gap: var(--apple-space-1-5);
 }
 
 .timer-record-actions button {
-  padding-inline: var(--apple-space-2);
-  font-size: var(--apple-type-caption);
+  min-width: 52px;
+  padding-inline: var(--apple-space-3);
+  font-size: var(--apple-type-subheadline);
 }
+
+.timer-record-actions button:first-child { min-width: 120px; }
 
 .timer-empty {
   min-height: 130px;
@@ -284,7 +348,30 @@
   padding: 0;
 }
 
+/* 删除确认保留设计的三段高度；长错误信息仍在正文内滚动。 */
+.timer-delete-dialog {
+  width: min(420px, 100%);
+  height: 300px;
+  border: 0;
+}
+
+.timer-delete-dialog .native-dialog-header {
+  min-height: 83px;
+  padding: var(--apple-space-4);
+  background: var(--apple-surface);
+}
+
+.timer-delete-dialog .native-dialog-body { padding: var(--apple-space-4); }
+.timer-delete-dialog .native-dialog-footer { min-height: 68px; justify-content: flex-end; gap: var(--apple-space-2); padding: var(--apple-space-4); border: 0; background: var(--apple-surface); }
+.timer-delete-dialog .native-dialog-footer button { min-width: 64px; }
+.timer-delete-notice { margin: 0; padding: var(--apple-space-2-5); border-radius: var(--apple-radius-control); color: var(--semantic-status-warning); background: var(--semantic-canvas-raised); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+
 @media (max-width: 1023px) {
+  .timer-panel { height: auto; }
+  .timer-panel-body { overflow: visible; }
+  .timer-presets button { width: calc((100% - 32px) / 5); min-width: 44px; min-height: 44px; }
+  .timer-notification-setting { min-height: 44px; }
+
   .timer-widget {
     grid-column: 2 / 3;
     grid-row: 1;

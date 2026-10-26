@@ -24,7 +24,8 @@ import {
   Upload,
   Waypoints,
 } from 'lucide-react'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import feedbackEmptyGlyph from '../assets/system/file-text.svg'
 import '../styles/apple-feedback.css'
 import './feedbackPanelStyleLoader'
 import {
@@ -54,7 +55,6 @@ import {
   feedbackExperimentRecommendedSampleSize,
   feedbackTrainingNextStage,
   feedbackTrainingRecords,
-  feedbackTrainingSummary,
   isFeedbackTrainingDue,
   type BeginFeedbackTrainingInput,
   type FeedbackTrainingContext,
@@ -408,7 +408,6 @@ export function FeedbackCenter({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const now = useMemo(() => new Date(), [events, summary, view])
   const records = useMemo(() => feedbackTrainingRecords(events), [events])
-  const trainingSummary = useMemo(() => feedbackTrainingSummary(summaryEvents), [summaryEvents])
   const capabilities = useMemo(() => feedbackTrainingCapabilities(capabilityEvents), [capabilityEvents])
   const effectInterval = useMemo(() => feedbackTrainingEffectInterval(capabilityEvents), [capabilityEvents])
   const experiments = useMemo(() => feedbackTrainingExperiments(capabilityEvents), [capabilityEvents])
@@ -799,12 +798,6 @@ export function FeedbackCenter({
     URL.revokeObjectURL(url)
   }
 
-  const summaryItems = [
-    ['今日训练', trainingSummary.todayCount],
-    ['待验证', trainingSummary.pendingCount],
-    ['反馈延迟', growth.feedbackLatencyHours === undefined ? '—' : `${growth.feedbackLatencyHours.toFixed(1)}h`],
-    ['迁移有效', `${Math.round(growth.northStarRate * 100)}%`],
-  ]
 
   const archivePasswordBytes = feedbackArchivePasswordByteLength(archivePassword)
   const archivePasswordValid = !archivePassword || isFeedbackArchivePasswordValid(archivePassword)
@@ -814,7 +807,6 @@ export function FeedbackCenter({
     <DialogPortal>
       <NativeSheet
         className="feedback-center-sheet feedback-training-center-sheet"
-        description="预测、行动、结果、校准、调整与延迟验证使用同一条私密证据链。"
         label="反馈训练"
         onClose={onClose}
         overlayClassName="feedback-center-overlay"
@@ -844,24 +836,20 @@ export function FeedbackCenter({
               ['settings', '设置', '隐私、提醒和数据管理'],
               ['governance', '治理', '研究边界与协议状态'],
             ] as const).map(([value, label, description]) => (
-              <NativeButton aria-pressed={view === value} className="feedback-advanced-navigation-item" key={value} type="button" onClick={() => setView(value)}>
-                <strong>{label}</strong><small>{description}</small>
+              <NativeButton aria-label={`${label} ${description}`} aria-pressed={view === value} className="feedback-advanced-navigation-item" key={value} type="button" onClick={() => setView(value)}>
+                <span>{label}</span>
               </NativeButton>
             ))}
           </nav>
         ) : null}
 
-        {view !== 'focus' ? <section className="feedback-summary-grid" aria-label="反馈训练摘要">
-          {summaryItems.map(([label, value]) => <span key={label}><small>{label}</small><strong>{value}</strong></span>)}
-        </section> : null}
-
         {view === 'focus' ? (
           <div className="feedback-training-view">
             <section className="feedback-training-workspace">
               <article className="feedback-training-focus-card">
-                <header><span><small>今天最值得处理的一件事</small><strong>{notificationDecision.next
+                <header><span><strong>今天最值得处理的一件事</strong><small>{notificationDecision.next
                   ? notificationDecision.chosenAction === 'none' ? '现在无需反馈' : notificationDecision.next.title
-                  : '今天没有必要反馈，可以继续行动'}</strong></span></header>
+                  : '今天没有必要反馈，可以继续行动'}</small></span></header>
                 <p>{notificationDecision.candidates.find((candidate) => candidate.action === notificationDecision.chosenAction)?.reason
                   ?? '系统没有发现收益下界足以抵消打扰成本的反馈动作。'}</p>
                 {notificationDecision.next && notificationDecision.chosenAction !== 'none'
@@ -869,7 +857,7 @@ export function FeedbackCenter({
                   : <section className="feedback-capability-explanation"><ShieldCheck size={18} /><span><strong>系统保持安静</strong><p>当前证据不足以证明提醒带来的帮助大于打扰，因此不会主动介入。</p></span></section>}
               </article>
               <aside className="feedback-training-principles">
-                <span><Activity size={18} /><span><strong>三秒捕捉</strong><small>选择场景后只点一个信号，详细内容稍后补充。</small></span></span>
+                <span><span><strong>三秒捕捉</strong><small>选择场景后只点一个信号，详细内容稍后补充。</small></span></span>
                 <NativeMenu aria-label="快速捕捉场景" value={context} onChange={(event) => setContext(event.target.value as FeedbackTrainingContext)}><option value="work">工作</option><option value="learning">学习</option><option value="life">生活</option></NativeMenu>
                 <div className="feedback-option-row" role="group" aria-label="快速捕捉信号">
                   {([
@@ -884,7 +872,7 @@ export function FeedbackCenter({
                 {quickCaptureMessage ? <small className="feedback-settings-message">{quickCaptureMessage}</small> : null}
               </aside>
             </section>
-            <section className="feedback-growth-metrics" aria-label="当前反馈状态">
+            <section className="feedback-growth-metrics feedback-focus-metrics" aria-label="当前反馈状态">
               <span><small>进行中的闭环</small><strong>{records.filter((record) => record.status !== 'verified').length}</strong></span>
               <span><small>等待验证</small><strong>{records.filter((record) => record.status === 'pending').length}</strong></span>
               <span><small>最近确认有效</small><strong>{records.filter((record) => feedbackCompletedVerificationEvents(record).at(-1)?.value === 'effective').length}</strong></span>
@@ -892,7 +880,7 @@ export function FeedbackCenter({
           </div>
         ) : null}
 
-        {view === 'more' ? <NativeEmptyState description="教练、策略、能力、设置和治理属于低频功能；从上方选择需要查看的区域。" icon={<Waypoints size={22} />} title="更多反馈功能" /> : null}
+        {view === 'more' ? <NativeEmptyState className="feedback-more-empty" description="教练、策略、能力、设置和治理属于低频功能；从上方选择需要查看的区域。" icon={<svg aria-hidden="true" className="workspace-design-glyph" width={24} height={24} style={{ '--workspace-glyph': `url("${feedbackEmptyGlyph}")` } as CSSProperties} />} title="更多反馈功能" /> : null}
 
         {view === 'mechanism' ? (
           <Suspense fallback={<NativeEmptyState description="首次打开时加载机制库界面。" icon={<LibraryBig size={22} />} title="正在加载行为机制库" />}>

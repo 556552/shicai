@@ -15,10 +15,11 @@ import {
   validateIdPayload,
   validateOfflineMutationMetadata,
 } from './commandSchemaUtils.mjs'
+import { normalizeMaterialGroupDescription } from './materialGroupDescription.mjs'
 
 function validateCreateGroup(payload) {
   const source = plainObject(payload)
-  return { ...source, name: requiredString(source.name, '素材库名称', 80), categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID') }
+  return { ...source, name: requiredString(source.name, '素材库名称', 80), description: normalizeMaterialGroupDescription(source.description), categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID') }
 }
 
 function validateAssignGroupsToCategory(payload) {
@@ -33,7 +34,7 @@ function validateCopyGroup(payload) {
 
 function validateRenameGroup(payload) {
   const source = validateIdPayload(payload, 'id', '素材库 ID')
-  return { ...source, name: requiredString(source.name, '素材库名称', 80) }
+  return { ...source, name: requiredString(source.name, '素材库名称', 80), description: normalizeMaterialGroupDescription(source.description) }
 }
 
 function validateArchiveGroup(payload) {

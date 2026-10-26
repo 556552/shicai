@@ -344,16 +344,24 @@ export function useMaterialItemActions({
   }
 
   async function tagSelectedItems() {
-    const tag = normalizeTagInput(batchTagValue)
+    const rawTags = batchTagValue.trim().split(/[,，、;；\/\s]+/).filter(Boolean)
+    const normalizedTags = rawTags.map(normalizeTagInput)
+    // 先完整校验，避免非法标签夹在有效项中时发生部分写入。
+    if (normalizedTags.some((tag) => !tag)) {
+      setNotice('标签格式无效：每个标签限 1～32 个汉字、字母、数字、下划线或短横线，可用逗号或空格分隔')
+      return
+    }
+    const tags = [...new Set(normalizedTags)]
     const items = currentItems.filter((item) => selectedItemIds.has(item.id))
     const textItems = items.filter((item) => item.itemType === 'text')
-    if (!tag || !textItems.length) {
-      setNotice(tag ? '请选择文本素材后再打标签' : '请输入标签')
+    if (!tags.length || !textItems.length) {
+      setNotice(tags.length ? '请选择文本素材后再打标签' : '请输入标签')
       return
     }
     let updatedCount = 0
+    const incomingTags = tags.map((tag) => `#${tag}`).join(' ')
     for (const item of textItems) {
-      const nextValue = mergeTaggedText(item.value, `#${tag}`)
+      const nextValue = mergeTaggedText(item.value, incomingTags)
       if (nextValue.trim() === item.value.trim()) continue
       const updated = await offlineEdits.runMutation({
         target: 'material',

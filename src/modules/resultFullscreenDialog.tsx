@@ -1,4 +1,6 @@
-import { Copy, Download, Eye, EyeOff, ImagePlus, MoreHorizontal, RefreshCw, Settings, Sparkles, X } from 'lucide-react'
+import moreAsset from '../assets/common/more-horizontal.svg'
+import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
+import { Download, Eye, EyeOff, ImagePlus, RefreshCw, Settings, Sparkles } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DisplayItem, MaterialGroupDisplayConfig, ResultDisplayMode } from '../displayEngine'
 import {
@@ -174,7 +176,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
             <div><span className="eyebrow">结果预览</span><strong>{props.resultCount} 条</strong>{props.backgroundLoading ? <small role="status">正在读取背景…</small> : null}</div>
             <div className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏">
               <NativeButton className="native-action-button" type="button" title="复制结果" onClick={props.onCopy} disabled={!props.resultText}>
-                <Copy size={17} /><span>复制</span>
+                <span>复制</span>
               </NativeButton>
               <span className="result-fullscreen-more-anchor" onBlur={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false)
@@ -185,7 +187,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                   aria-label="更多结果操作"
                   anchor={(
                     <NativeButton className="native-icon-action" type="button" title="更多结果操作" aria-label="更多结果操作" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>
-                      <MoreHorizontal size={19} />
+                      <NativeAssetIcon asset={moreAsset} size={18} />
                     </NativeButton>
                   )}
                 >
@@ -213,7 +215,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                   </div>
                 </NativePopover>
               </span>
-              <NativeButton className="native-icon-action" type="button" data-result-close title="关闭全屏预览" aria-label="关闭全屏预览" onClick={requestClose}><X size={20} /></NativeButton>
+              <NativeButton className="native-icon-action" type="button" data-result-close title="关闭全屏预览" aria-label="关闭全屏预览" onClick={requestClose}><NativeCloseIcon /></NativeButton>
             </div>
           </header>
 

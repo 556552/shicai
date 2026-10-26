@@ -490,6 +490,7 @@ export function useAppFoundationNavigation({
       setPageLoading: queries.material.page.setLoading,
       setSearchImmediate: queries.material.search.setImmediate,
       setSourceFilter: queries.material.setFilters.source,
+      setCreatedWithinDays: queries.material.setFilters.createdWithinDays,
       setStatusFilter: queries.material.setFilters.status,
       setTagFilter: queries.material.setFilters.tag,
       setTypeFilter: queries.material.setFilters.type,

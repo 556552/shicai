@@ -1,10 +1,11 @@
 import { formatCompetitionNumber as format, formatCompetitionDetail } from './competitionDisplay'
 import { useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
+import reportNoteAsset from '../assets/system/file-text.svg'
 import type { CompetitionOpponent, CompetitionReport } from '../../shared/competition.mjs'
 import { downloadTextFileFromBrowser } from '../backend'
 import { NativeButton } from '../ui/NativeButton'
-import { NativeSelectField } from '../ui/NativeSelectField'
+import { NativeMenu } from '../ui/NativeMenu'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
 import { CompetitionWhatIfPanel } from './competitionWhatIfPanel'
 import type { CompetitionRun } from './competitionBackend'
 import { CompetitionEvolutionIndicator, CompetitionEvolutionSummary, type CompetitionActiveReason } from './competitionEvolutionPanel'
@@ -71,8 +72,8 @@ export function CompetitionReportPanel({ run, onTrackOpponent }: { run: Competit
 
   return <div className="competition-report">
     <section className="competition-card competition-report-summary">
-      <header><div><h2>{report.input.title}</h2><p>{report.exact ? '完整模拟' : '估算排名'} · {format(report.populationSize)} 人 · {run.createdAt} · 已保存</p></div><div className="competition-actions">
-        <NativeButton leadingIcon={<Download size={15} />} onClick={() => exportCsv(run)}>CSV</NativeButton>
+      <header><div><h2>{report.input.title}</h2><p title={run.createdAt}>{report.exact ? '完整模拟' : '估算排名'} · {format(report.populationSize)} 人 · 已保存<time className="visually-hidden" dateTime={run.createdAt}> · {run.createdAt}</time></p></div><div className="competition-actions">
+        <NativeButton onClick={() => exportCsv(run)}>CSV</NativeButton>
         <NativeButton onClick={() => downloadTextFileFromBrowser(`模拟竞争-${run.id}.json`, JSON.stringify(run, null, 2), 'application/json;charset=utf-8')}>完整报告 JSON</NativeButton>
         {report.evolution?.eventCatalogVersion === COMPETITION_REASON_CATALOG_VERSION ? <NativeButton onClick={exportReasonCatalog}>原因词库（{format(COMPETITION_REASON_COUNT)} 组）</NativeButton> : null}
       </div></header>
@@ -80,9 +81,9 @@ export function CompetitionReportPanel({ run, onTrackOpponent }: { run: Competit
         <div><small>我的总分</small><strong>{format(report.userTotal)} <span>/ {format(report.maxTotal)}</span></strong></div>
         <div><small>{report.exact ? '模拟名次' : '估算名次'}</small><strong><span>{report.exact ? '第' : '约第'} </span>{format(report.userRank)}<span> 名</span></strong><small>{report.exact ? `同分对手 ${format(report.ties)} 人` : `抽样区间 ${format(report.rankInterval[0])}–${format(report.rankInterval[1])}`}</small></div>
         <div><small>{report.exact ? '超过对手比例' : '估计超过对手比例'}</small><strong>{formatCompetitionDetail(report.percentile)}<span>%</span></strong><small>严格低于您的对手，不含同分</small></div>
-        <div><small>{report.exact ? '对手平均 / 中位数' : '样本平均 / 中位数'}</small><strong>{formatCompetitionDetail(report.meanTotal)} / {formatCompetitionDetail(report.medianTotal)}</strong></div>
+        <div><small>{report.exact ? '对手平均 / 中位数' : '样本平均 / 中位数'}</small><strong>{formatCompetitionDetail(report.meanTotal)} <span>/</span> {formatCompetitionDetail(report.medianTotal)}</strong></div>
       </div></div>
-      <p className="competition-assumption">全部对手资料与成绩均为算法生成。当前为假设人群，尚未用真实地区样本校准。{report.exact ? `已完整生成 ${format(report.sampleSize)} 名对手。` : `使用 ${format(report.sampleSize)} 名代表对手估算；区间只反映模型内抽样不确定性。下表名次是样本内名次，不能作为完整地区名次。`}</p>
+      <p className="competition-report-note"><NativeAssetIcon asset={reportNoteAsset} size={14} /><span>全部对手资料与成绩均为算法生成。当前为假设人群，尚未用真实地区样本校准。{report.exact ? `已完整生成 ${format(report.sampleSize)} 名对手。` : `使用 ${format(report.sampleSize)} 名代表对手估算；区间只反映模型内抽样不确定性。下表名次是样本内名次，不能作为完整地区名次。`}</span></p>
     </section>
 
     <CompetitionEvolutionSummary report={report} />
@@ -97,15 +98,15 @@ export function CompetitionReportPanel({ run, onTrackOpponent }: { run: Competit
     <section className="competition-card">
       <header><div><h2>{report.exact ? '模拟对手排行榜' : '代表对手样本'}</h2><p>点击姓名查看个人资料与分部强弱；用户成绩固定显示，名次采用同分并列。</p></div></header>
       <div className="competition-table-tools">
-        <NativeSelectField label="按得分排序" value={sortKey} options={[{ value: '', label: '总分' }, ...(!report.input.totalOnly ? report.input.sections.map((section) => ({ value: section.id, label: section.name })) : [])]} onChange={(value) => { setSortKey(value); setPage(0); setActiveReason(null) }} />
-        <NativeSelectField label="查看范围" value={range} options={[{ value: 'all', label: report.exact ? '全部对手' : '全部代表样本' }, { value: 'near', label: '与我接近的对手' }]} onChange={(value) => { setRange(value); setPage(0); setActiveReason(null) }} />
-        {report.evolution ? <NativeSelectField label="查看变化" value={changeFilter} options={[{ value: 'all', label: '全部变化' }, { value: 'up', label: '成绩提高' }, { value: 'down', label: '成绩下降' }, { value: 'same', label: '成绩持平' }, { value: 'events', label: '发生模拟事件' }]} onChange={(value) => { setChangeFilter(value); setPage(0); setActiveReason(null) }} /> : null}
+        <label className="competition-field"><span>按得分排序</span><NativeMenu value={sortKey} onChange={(event) => { setSortKey(event.target.value); setPage(0); setActiveReason(null) }}><option value="">总分</option>{!report.input.totalOnly ? report.input.sections.map((section) => <option key={section.id} value={section.id}>{section.name}</option>) : null}</NativeMenu></label>
+        <label className="competition-field"><span>查看范围</span><NativeMenu value={range} onChange={(event) => { setRange(event.target.value); setPage(0); setActiveReason(null) }}><option value="all">{report.exact ? '全部对手' : '全部代表样本'}</option><option value="near">与我接近的对手</option></NativeMenu></label>
+        {report.evolution ? <label className="competition-field"><span>查看变化</span><NativeMenu value={changeFilter} onChange={(event) => { setChangeFilter(event.target.value); setPage(0); setActiveReason(null) }}><option value="all">全部变化</option><option value="up">成绩提高</option><option value="down">成绩下降</option><option value="same">成绩持平</option><option value="events">发生模拟事件</option></NativeMenu></label> : null}
       </div>
-      <div className="competition-table-scroll"><table className="competition-table"><caption>{report.exact ? '完整模拟榜单' : '代表样本榜单（非完整地区榜单）'}</caption><thead><tr><th scope="col">{report.exact ? '名次' : '样本名次'}</th><th scope="col">人员</th><th scope="col">总分</th>{!report.input.totalOnly ? report.input.sections.map((section) => <th scope="col" key={section.id}>{section.name}<small>/{format(section.maxScore)}</small></th>) : null}<th scope="col">与我分差</th>{report.evolution ? <th scope="col">较上轮 / 原因</th> : null}</tr></thead><tbody>
+      <div className="competition-table-scroll"><table className="competition-table"><caption className="visually-hidden">{report.exact ? '完整模拟榜单' : '代表样本榜单（非完整地区榜单）'}</caption><thead><tr><th scope="col">{report.exact ? '名次' : '样本名次'}</th><th scope="col">人员</th><th scope="col">总分</th>{!report.input.totalOnly ? report.input.sections.map((section) => <th scope="col" key={section.id}>{section.name}<small>/{format(section.maxScore)}</small></th>) : null}<th scope="col">与我分差</th>{report.evolution ? <th scope="col">较上轮 / 原因</th> : null}</tr></thead><tbody>
         <tr className="competition-user-row"><td>{format(sampleUserRank)}</td><th scope="row">我 <small>输入成绩</small></th><td>{format(report.userTotal)}</td>{!report.input.totalOnly ? report.input.sections.map((section) => <td key={section.id}>{format(section.score)}</td>) : null}<td>—</td>{report.evolution ? <td>{report.evolution.userDelta > 0 ? '+' : ''}{format(report.evolution.userDelta)} 分</td> : null}</tr>
         {rows.map((opponent) => <tr key={opponent.id}><td>{format(ranks.get(opponent.id) ?? opponent.rank)}</td><td><details className="competition-person"><summary>{opponent.name}<small>{opponent.gender} · {opponent.age} 岁 · {opponent.occupation}</small></summary><p>{differences(opponent, report)}</p><small>虚拟编号：{opponent.id}</small>{onTrackOpponent ? <NativeButton onClick={() => onTrackOpponent(opponent.id)}>追踪这位对手</NativeButton> : null}</details></td><td>{format(opponent.total)}</td>{!report.input.totalOnly ? report.input.sections.map((section) => <td key={section.id} data-comparison={opponent.sectionScores[section.id] > section.score ? 'stronger' : opponent.sectionScores[section.id] < section.score ? 'weaker' : 'equal'}>{format(opponent.sectionScores[section.id])}{opponent.evolution ? <small className="competition-cell-change">{opponent.evolution.sectionDeltas[section.id] > 0 ? '+' : ''}{format(opponent.evolution.sectionDeltas[section.id])}</small> : null}</td>) : null}<td>{opponent.total > report.userTotal ? '+' : ''}{format(Number((opponent.total - report.userTotal).toFixed(3)))}</td>{report.evolution ? <td><CompetitionEvolutionIndicator opponent={opponent} report={report} active={activeReason} setActive={setActiveReason} /></td> : null}</tr>)}
       </tbody></table></div>
-      <div className="competition-pagination"><small>第 {currentPage + 1} / {lastPage + 1} 页 · {format(visiblePool.length)} 名{report.exact ? '对手' : '代表对手'}</small><NativeButton aria-label="上一页对手" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}><ChevronLeft size={16} />上一页</NativeButton><NativeButton aria-label="下一页对手" disabled={currentPage >= lastPage} onClick={() => setPage(currentPage + 1)}>下一页<ChevronRight size={16} /></NativeButton></div>
+      <div className="competition-pagination"><small>第 {currentPage + 1} / {lastPage + 1} 页 · {format(visiblePool.length)} 名{report.exact ? '对手' : '代表对手'}</small><NativeButton aria-label="上一页对手" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>上一页</NativeButton><NativeButton aria-label="下一页对手" disabled={currentPage >= lastPage} onClick={() => setPage(currentPage + 1)}>下一页</NativeButton></div>
     </section>
     <CompetitionWhatIfPanel report={report} />
     <p className="competition-muted">模型：{report.modelVersion} · 种子：{report.input.seed}。报告保存完整输入与配置，后续修改表单不会改变这份记录。</p>

@@ -392,10 +392,11 @@ export function useBackgroundLibrary({
 
   const requestDelete = useCallback((asset: BackgroundAsset) => {
     void requestConfirm({
+      dialogClassName: 'background-delete-dialog',
       eyebrow: '删除背景图',
-      title: asset.title || asset.fileName,
+      title: '删除背景图',
       description: '确认删除这张背景图？如果它正在作为当前背景使用，会同时取消当前背景选择。',
-      confirmText: '确认删除',
+      confirmText: '删除',
       danger: true,
       onConfirm: () => deleteAsset(asset),
     })

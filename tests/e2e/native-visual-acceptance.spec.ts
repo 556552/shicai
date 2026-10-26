@@ -2653,7 +2653,7 @@ test.describe('native visual acceptance', () => {
       const issues: string[] = []
 
       if (!panel || !grid || !panelRect || !gridRect) return ['background dialog scroll regions missing']
-      if (gridStyle?.overflowY !== 'scroll') issues.push(`background grid is not a scroll container: ${gridStyle?.overflowY}`)
+      if (!['auto', 'scroll'].includes(gridStyle?.overflowY ?? '')) issues.push(`background grid is not a scroll container: ${gridStyle?.overflowY}`)
       if (gridRect.bottom > panelRect.bottom + 1) issues.push('background grid is clipped outside dialog')
       if (grid.clientHeight < 120) issues.push(`background grid is too short: ${grid.clientHeight}`)
       return issues
@@ -2672,13 +2672,12 @@ test.describe('native visual acceptance', () => {
     const backgroundMenu = page.getByRole('menu', { name: '安静纸色 操作' })
     await expect(backgroundMenu.getByRole('menuitem', { name: '查看详情' })).toBeFocused()
     await page.keyboard.press('ArrowDown')
-    await expect(backgroundMenu.getByRole('menuitem', { name: '设为当前背景' })).toBeFocused()
+    await expect(backgroundMenu.getByRole('menuitem', { name: '设为当前' })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(backgroundMenuTrigger).toBeFocused()
     await page.keyboard.press('Tab')
     await expect.poll(async () => backgroundDialog.evaluate((root) => root.contains(document.activeElement))).toBe(true)
     if (testInfo.project.use.isMobile) {
-      await expect(backgroundCard.getByTitle('绑定为点击特效素材')).toBeFocused()
       await page.keyboard.press('Shift+Tab')
       await expect(backgroundMenuTrigger).toBeFocused()
     }

@@ -208,6 +208,7 @@ export type SmartSeparatorPreviewState = {
 export type MaterialGroup = {
   id: number
   name: string
+  description?: string
   categoryId?: number | null
   sortOrder?: number
   displayConfig: MaterialGroupDisplayConfig
@@ -954,6 +955,8 @@ export type MaterialQueryPayload = {
   weightFilter: MaterialWeightFilter
   tagFilter: string
   sourceFilter?: string
+  /** 创建时间的最近天数；省略时保留全部时间范围。 */
+  createdWithinDays?: number
   sortMode: MaterialSortMode
   customFieldFilters?: CustomFieldFilter[]
   customFieldSort?: CustomFieldSort | null
@@ -1030,6 +1033,7 @@ export type MobileView = 'groups' | 'materials' | 'exam' | 'knowledge' | 'bazi' 
 export type AccessState = 'checking' | 'locked' | 'unlocked'
 
 export type ConfirmAction = {
+  dialogClassName?: string
   eyebrow: string
   title: string
   description: string

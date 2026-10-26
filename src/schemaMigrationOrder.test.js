@@ -82,6 +82,13 @@ describe('schema migration order', () => {
       { version: 74, name: 'category_sibling_unique_and_graph_lease', fingerprint: 'schema-v74-20260908-r1' },
       { version: 75, name: 'original_library_files_and_preview_resources', fingerprint: 'schema-v75-20261007-r1' },
       { version: 76, name: 'renewable_library_file_read_sessions', fingerprint: 'schema-v76-20261007-r1' },
+      { version: 77, name: 'shared_clipboard_state_and_batch_receipts', fingerprint: 'schema-v77-20261010-r1' },
+      { version: 78, name: 'persistent_clipboard_collector_devices_and_receipts', fingerprint: 'schema-v78-20261011-r1' },
+      { version: 79, name: 'immutable_simulated_competition_runs', fingerprint: 'schema-v79-20261024-r1' },
+      { version: 80, name: 'continuous_competition_cohorts', fingerprint: 'schema-v80-20261024-r1' },
+      { version: 81, name: 'indexed_competition_trend_projections', fingerprint: 'schema-v81-20261024-r1' },
+      { version: 82, name: 'named_action_counters', fingerprint: 'schema-v82-20261026-r1' },
+      { version: 83, name: 'material_group_descriptions', fingerprint: 'schema-v83-20261026-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -160,6 +167,13 @@ describe('schema migration order', () => {
       '4eec3e35408fc5e3f840baad54cc562b533e8b5f0433cd92e9391b92fa136ba6',
       'cf0d5848639d208d2cf0f343bca6a976a1aef4492da65b6d1c185f3543052020',
       'ae6940187c54cb0b07cf0fa879589a7ab355d27a4d9183f29b4333b403074fbe',
+      '9b127e4141af32540dcf202fd58fa1447547744ddd6c9aca0f01ec6c47ecd739',
+      '2d1351a1a4ed660a03374c76eddae318684a17385327b06eab9a5ad9aa5998e5',
+      '5d878a82684eb09bb408c62469d3cd75fd8abf9415987f71938bbe6e33f2b445',
+      '989a90d7b5aa1331029f566fc0ff12a7abecfe527f9e782dfe4f3858ef015d0e',
+      'e10f68a3855e25f4ef645880504f895dd096a3a8ace4cf6a6f15a0248bec60d7',
+      'fd7313ed6ca96d45f3f6879ab6cc44e8ef4dd51925577e41d28dbb2e0f969541',
+      'dba408a955f4f8800a1786c0e4686b8c4d573ff97236e164573e4448284cf32b',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

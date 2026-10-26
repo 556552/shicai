@@ -1,7 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Check, ChevronDown, Clock3, Copy, FileJson, FileText, MapPin, Play, RefreshCw, ShieldCheck } from 'lucide-react'
 import { downloadTextFileFromBrowser } from '../backend'
 import '../styles/apple-bazi.css'
+import { DesignStateIcon } from '../ui/DesignStateIcon'
+import { DialogPortal } from '../ui/DialogPortal'
+import { NativeDialog } from '../ui/NativeDialog'
 import {
   deleteBaziArchive,
   readBaziArchives,
@@ -357,10 +360,13 @@ export function BaziWorkspace() {
   const [calculatedSignature, setCalculatedSignature] = useState('')
   const [selectedCandidateIndex, setSelectedCandidateIndex] = useState(0)
   const [error, setError] = useState('')
+  const inputFormRef = useRef<HTMLFormElement>(null)
   const [notice, setNotice] = useState('')
   const [calculating, setCalculating] = useState(false)
   const [archiveName, setArchiveName] = useState('')
   const [archives, setArchives] = useState<BaziArchive[]>(() => readBaziArchives())
+  const [pendingArchiveDelete, setPendingArchiveDelete] = useState<BaziArchive | null>(null)
+  const [archiveDeleteError, setArchiveDeleteError] = useState('')
   const [comparisonIds, setComparisonIds] = useState<string[]>([])
   const zoneNames = useMemo(() => browserTimeZones(), [])
   const placeMatches = useMemo(() => searchBirthplaces(placeQuery), [placeQuery])
@@ -554,15 +560,18 @@ export function BaziWorkspace() {
     setNotice(`已打开档案“${archive.name}”。`)
   }
 
-  function removeArchive(id: string) {
-    const archive = archives.find((item) => item.id === id)
-    if (!archive || !window.confirm(`确定删除本机档案“${archive.name}”吗？`)) return
+  function removeArchive() {
+    const archive = pendingArchiveDelete
+    if (!archive) return
     try {
-      setArchives(deleteBaziArchive(id))
-      setComparisonIds((current) => current.filter((value) => value !== id))
+      setArchives(deleteBaziArchive(archive.id))
+      setComparisonIds((current) => current.filter((value) => value !== archive.id))
+      setPendingArchiveDelete(null)
+      // 已删除行的入口会卸载，返回仍可操作的档案名称字段。
+      window.requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.bazi-archive-save input')?.focus())
       setNotice(`档案“${archive.name}”已删除。`)
     } catch (nextError) {
-      setNotice(nextError instanceof Error ? nextError.message : '档案删除失败。')
+      setArchiveDeleteError(nextError instanceof Error ? nextError.message : '档案删除失败，请重试。')
     }
   }
 
@@ -642,6 +651,7 @@ export function BaziWorkspace() {
         <form
           aria-busy={calculating}
           className="bazi-input-card"
+          ref={inputFormRef}
           onFocusCapture={() => void loadCalendarEngine()}
           onPointerEnter={() => void loadCalendarEngine()}
           onSubmit={(event) => { event.preventDefault(); void calculate() }}
@@ -827,7 +837,7 @@ export function BaziWorkspace() {
               {submitLabel}
             </NativeButton>
           </div>
-          {error ? <p className="bazi-message bazi-message-error" role="alert">{error}</p> : null}
+          {error ? <><p className="bazi-message bazi-message-error" role="alert">{error}</p><NativeButton variant="primary" onClick={() => { setError(''); inputFormRef.current?.querySelector<HTMLInputElement>('input')?.focus() }}>返回输入</NativeButton></> : null}
           {notice ? <p className="bazi-message" role="status"><Check size={15} /> {notice}</p> : null}
         </form>
 
@@ -919,7 +929,7 @@ export function BaziWorkspace() {
           </section>
         ) : (
           <section className="bazi-empty-state" aria-labelledby="bazi-empty-title">
-            <span className="bazi-empty-glyph" aria-hidden="true">甲</span>
+            <span className="bazi-empty-glyph" aria-hidden="true"><DesignStateIcon name="calendar" /></span>
             <h2 id="bazi-empty-title">先确认已知信息</h2>
             <p>不知道具体时辰也可以开始。系统会按真实边界完整保留所有可能命盘。</p>
             <div className="bazi-empty-steps" role="group" aria-label="排盘步骤">
@@ -936,11 +946,17 @@ export function BaziWorkspace() {
         canSave={Boolean(result && !isResultStale)}
         comparisonIds={comparisonIds}
         onArchiveNameChange={setArchiveName}
-        onDelete={removeArchive}
+        onDelete={(id) => { setArchiveDeleteError(''); setPendingArchiveDelete(archives.find((archive) => archive.id === id) ?? null) }}
         onOpen={openArchive}
         onSave={saveCurrentArchive}
         onToggleComparison={toggleArchiveComparison}
       />
+      {pendingArchiveDelete ? <DialogPortal><NativeDialog className="confirm-dialog" label="删除本机档案" title="删除本机档案" description={`确定删除本机档案“${pendingArchiveDelete.name}”吗？此操作不可撤销。`} onClose={() => setPendingArchiveDelete(null)} footer={<>
+        <NativeButton data-dialog-autofocus onClick={() => setPendingArchiveDelete(null)}>取消</NativeButton>
+        <NativeButton variant="danger" onClick={removeArchive}>删除档案</NativeButton>
+      </>}>
+        {archiveDeleteError ? <p role="alert">{archiveDeleteError}</p> : null}
+      </NativeDialog></DialogPortal> : null}
     </section>
   )
 }

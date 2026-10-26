@@ -139,6 +139,7 @@ export function SmartSeparatorPreviewDialog({
 }
 
 export function ConfirmDialog({
+  dialogClassName = '',
   eyebrow,
   title,
   description,
@@ -148,6 +149,7 @@ export function ConfirmDialog({
   onCancel,
   onConfirm,
 }: {
+  dialogClassName?: string
   eyebrow: string
   title: string
   description: string
@@ -168,7 +170,7 @@ export function ConfirmDialog({
       aria-busy={busy}
       data-dialog-busy={busy ? 'true' : undefined}
     >
-      <div className={`confirm-dialog${closing ? ' closing' : ''}`}>
+      <div className={`confirm-dialog ${dialogClassName}${closing ? ' closing' : ''}`}>
         <div>
           {eyebrow && eyebrow !== title ? <span className="eyebrow">{eyebrow}</span> : null}
           <strong>{title}</strong>

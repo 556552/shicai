@@ -655,6 +655,7 @@ export function materialQueryKey(query: MaterialQueryPayload) {
     query.weightFilter,
     query.tagFilter,
     query.sourceFilter ?? '',
+    query.createdWithinDays ?? '',
     query.sortMode,
     JSON.stringify(query.customFieldFilters ?? []),
     query.customFieldSort?.fieldId ?? '',

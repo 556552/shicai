@@ -273,12 +273,15 @@ export function HistoryPanel({
       ) : (
         <>
           <div className="history-tools">
+        <label className="history-filter-field history-filter-search"><span>搜索</span>
         <BufferedSearchField
           fieldClassName="search-box"
           value={searchTerm}
           onValueChange={onSearchTermChange}
           placeholder="搜索历史"
         />
+        </label>
+        <label className="history-filter-field"><span>来源</span>
         <NativeMenu
           className="filter-select"
           value={groupFilter}
@@ -296,6 +299,7 @@ export function HistoryPanel({
             </option>
           ))}
         </NativeMenu>
+        </label>
         <label className="native-date-field">
           <span>日期</span>
           <NativeTextField
@@ -308,6 +312,7 @@ export function HistoryPanel({
             title="按日期筛选"
           />
         </label>
+        <label className="history-filter-field"><span>排序</span>
         <NativeMenu
           className="filter-select"
           value={sortMode}
@@ -320,6 +325,7 @@ export function HistoryPanel({
           <option value="count_desc">数量最多</option>
           <option value="length_desc">内容最长</option>
         </NativeMenu>
+        </label>
         <NativeCheckbox
           rootClassName="native-toggle compact-toggle"
           label="收藏"

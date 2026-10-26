@@ -117,7 +117,7 @@ export function ResultActions({ canPersist, resultCount, copyRich, exportAs, fin
           </div>
         </NativePopover>
       </span>
-      {exportOpen ? <DialogPortal><NativeDialog className="result-export-dialog" label="导出" title="导出" onClose={exporting ? undefined : () => setExportOpen(false)} footer={<>
+      {exportOpen ? <DialogPortal><NativeDialog className="workspace-form-dialog result-export-dialog" overlayClassName="workspace-form-dialog-overlay" label="导出" title="导出" onClose={exporting ? undefined : () => setExportOpen(false)} footer={<>
         <NativeButton variant="primary" busy={exporting} disabled={!resultCount} onClick={confirmExport}>导出文件</NativeButton>
         <NativeButton onClick={() => setExportOpen(false)} disabled={exporting}>取消</NativeButton>
       </>}>

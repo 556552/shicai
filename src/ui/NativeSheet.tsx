@@ -1,4 +1,4 @@
-import { X } from 'lucide-react'
+import { NativeCloseIcon } from './NativeAssetIcon'
 import { type HTMLAttributes, type ReactNode, useId, useRef } from 'react'
 import { useDialogA11y } from '../modules/dialogA11y'
 import { useOverlayPresence } from '../modules/overlayPresence'
@@ -9,6 +9,7 @@ import { useDismissTransition } from './useDismissTransition'
 export type NativeSheetPlacement = 'end' | 'center'
 
 export type NativeSheetProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
+  closeIcon?: ReactNode
   description?: ReactNode
   footer?: ReactNode
   /** 中文注释：主操作与关闭按钮共享页头，避免业务 Sheet 再占一行工具栏。 */
@@ -25,6 +26,7 @@ export type NativeSheetProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
 export function NativeSheet({
   children,
   className,
+  closeIcon,
   description,
   footer,
   headerActions,
@@ -82,9 +84,9 @@ export function NativeSheet({
             {headerActions ? (
               <div className="button-row">
                 {headerActions}
-                {onClose ? <NativeIconButton icon={<X size={18} />} label="关闭" onClick={requestClose} /> : null}
+                {onClose ? <NativeIconButton icon={closeIcon ?? <NativeCloseIcon />} label="关闭" onClick={requestClose} /> : null}
               </div>
-            ) : onClose ? <NativeIconButton icon={<X size={18} />} label="关闭" onClick={requestClose} /> : null}
+            ) : onClose ? <NativeIconButton icon={closeIcon ?? <NativeCloseIcon />} label="关闭" onClick={requestClose} /> : null}
           </header>
         ) : null}
         <div className="native-sheet-body">{children}</div>

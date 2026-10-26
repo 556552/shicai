@@ -1,5 +1,6 @@
 import {
   allowedValue,
+  boundedInteger,
   limitedSearchText,
   nullablePositiveInteger,
   objectOrEmpty,
@@ -30,6 +31,9 @@ export function validateMaterialPage(payload) {
     weightFilter: allowedValue(source.weightFilter, MATERIAL_WEIGHT_FILTERS, '权重过滤', 'all'),
     tagFilter: optionalString(source.tagFilter, '标签过滤', 120) ?? '',
     sourceFilter: optionalString(source.sourceFilter, '来源过滤', 120) ?? '',
+    createdWithinDays: source.createdWithinDays === undefined || source.createdWithinDays === null || source.createdWithinDays === ''
+      ? undefined
+      : boundedInteger(source.createdWithinDays, '素材时间范围', 1, 36_500),
     sortMode: allowedValue(source.sortMode, MATERIAL_SORT_MODES, '素材排序', 'created_desc'),
     ...validateCustomFieldQuery(source),
     ...validateLimitOffset(source, { defaultLimit: 120, maxLimit: 500 }),

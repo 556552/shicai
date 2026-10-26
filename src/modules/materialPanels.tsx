@@ -1,5 +1,7 @@
 import { Archive, Braces, Check, Copy, Download, GitMerge, Layers, MoreHorizontal, Pencil, Pin, Plus, Replace, SlidersHorizontal, Star, Trash2, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
+import materialNote from '../assets/dialogs/connection-note.svg'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
 import type {
   MaterialGroup,
   MaterialItem,
@@ -17,7 +19,6 @@ import {
   NativeMenu,
   NativeDialog,
   NativePopover,
-  NativeSegmentedControl,
   NativeSelectField,
   NativeSheet,
   NativeTextField,
@@ -199,6 +200,7 @@ export type MaterialToolsPanelProps = {
   materialStatusFilter: MaterialStatusFilter
   materialTypeFilter: MaterialTypeFilter
   materialWeightFilter: MaterialWeightFilter
+  materialCreatedWithinDays: number | null
   materialTagFilter: string
   materialTagOptions: string[]
   materialSourceFilter: string
@@ -219,6 +221,7 @@ export type MaterialToolsPanelProps = {
   onStatusFilterChange: (value: MaterialStatusFilter) => void
   onTypeFilterChange: (value: MaterialTypeFilter) => void
   onWeightFilterChange: (value: MaterialWeightFilter) => void
+  onCreatedWithinDaysChange: (value: number | null) => void
   onTagFilterChange: (value: string) => void
   onSourceFilterChange: (value: string) => void
   onSortModeChange: (value: MaterialSortMode) => void
@@ -284,29 +287,30 @@ function MaterialBatchActions({
     <NativeButton className="native-action-button" disabled={busy} onClick={() => { setError(''); setDialog('move') }}><Layers size={17} /><span>移动到其他库</span></NativeButton>
     <NativeButton className="native-action-button" disabled={busy} onClick={() => { setError(''); setDialog('tag') }}><Plus size={17} /><span>编辑标签</span></NativeButton>
     {dialog ? <DialogPortal><NativeDialog
-      className="history-filter-dialog material-batch-dialog"
+      className="material-batch-dialog workspace-form-dialog"
+      overlayClassName="workspace-form-dialog-overlay"
       label={dialog === 'tag' ? '批量编辑标签' : '移动素材'}
       title={dialog === 'tag' ? '批量编辑标签' : '移动素材'}
-      description={`已选 ${selectedCount} 条素材`}
+      aria-busy={pending}
       onClose={pending ? undefined : () => setDialog(null)}
       footer={<>
-        <NativeButton variant="primary" busy={saving} disabled={busy || invalid} onClick={submit}>{dialog === 'tag' ? '保存标签' : '确认移动'}</NativeButton>
+        <NativeButton variant="primary" busy={saving} disabled={busy || invalid} aria-label={dialog === 'move' ? '确认移动' : undefined} onClick={submit}>{dialog === 'tag' ? '保存标签' : `移动${selectedCount}条素材`}</NativeButton>
         <NativeButton disabled={pending} onClick={() => setDialog(null)}>取消</NativeButton>
       </>}
     >
       <div className="dialog-form-fields">
+        <p className="workspace-dialog-note"><NativeAssetIcon asset={materialNote} size={14} />{dialog === 'tag' ? `将修改所选${selectedCount}条素材的标签。` : `将移动所选${selectedCount}条素材，保留内容、标签和来源。`}</p>
         {dialog === 'tag' ? <>
-          <label><span>要添加的标签</span><NativeTextField autoFocus value={batchTagValue} disabled={pending} onChange={(event) => onBatchTagValueChange(event.target.value)} /></label>
-          <p className="helper-text">为选中的文本素材追加标签，保留已有标签；复杂素材会跳过。</p>
+          <label><span>标签</span><NativeTextField aria-label="要添加的标签" autoFocus value={batchTagValue} disabled={pending} onChange={(event) => onBatchTagValueChange(event.target.value)} /></label>
+          <label><span>处理方式</span><NativeTextField value="添加到已有标签" readOnly /></label>
+          <p className="helper-text">多个标签用逗号或顿号分隔；保留已有标签，跳过复杂素材。</p>
         </> : <>
-          <NativeSegmentedControl label="移动方式" value={moveMode} onChange={setMoveMode} options={[{ value: 'existing', label: '已有素材库', disabled: pending }, { value: 'new', label: '新建素材库', disabled: pending }]} />
-          {moveMode === 'existing'
-            ? <label><span>目标素材库</span><NativeMenu autoFocus value={moveTargetGroupId ?? ''} disabled={pending} onChange={(event) => onMoveTargetGroupChange(Number(event.target.value) || null)}>
+          <label><span>目标素材库</span><NativeMenu autoFocus value={moveMode === 'new' ? 'new' : moveTargetGroupId ?? ''} disabled={pending} onChange={(event) => { const value = event.target.value; setMoveMode(value === 'new' ? 'new' : 'existing'); if (value !== 'new') onMoveTargetGroupChange(Number(value) || null) }}>
               <option value="">请选择素材库</option>
               {groups.filter((group) => group.id !== selectedGroupId).map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
+              <option value="new">新建素材库…</option>
             </NativeMenu></label>
-            : <label><span>新素材库名称</span><NativeTextField autoFocus value={moveNewGroupName} disabled={pending} onChange={(event) => onMoveNewGroupNameChange(event.target.value)} /></label>}
-          <p className="helper-text">移动后会保留素材内容，并更新原素材库与目标素材库。</p>
+          {moveMode === 'new' ? <label><span>新素材库名称</span><NativeTextField autoFocus value={moveNewGroupName} disabled={pending} onChange={(event) => onMoveNewGroupNameChange(event.target.value)} /></label> : null}
         </>}
         {error ? <p role="alert">{error}</p> : null}
       </div>
@@ -326,6 +330,7 @@ export function MaterialToolsPanel({
   materialStatusFilter,
   materialTypeFilter,
   materialWeightFilter,
+  materialCreatedWithinDays,
   materialTagFilter,
   materialTagOptions,
   materialSourceFilter,
@@ -346,6 +351,7 @@ export function MaterialToolsPanel({
   onStatusFilterChange,
   onTypeFilterChange,
   onWeightFilterChange,
+  onCreatedWithinDaysChange,
   onTagFilterChange,
   onSourceFilterChange,
   onSortModeChange,
@@ -389,7 +395,7 @@ export function MaterialToolsPanel({
     { value: '', label: '全部来源' },
     ...materialSourceOptions.map((source) => ({ value: source, label: source })),
   ]
-  const activeFilterCount = [materialStatusFilter !== 'all', materialTypeFilter !== 'all', materialWeightFilter !== 'all', Boolean(materialTagFilter), Boolean(materialSourceFilter), materialSortMode !== DEFAULT_MATERIAL_SORT_MODE, Boolean(customFieldFilterText), Boolean(customFieldSortKey), Boolean(customFieldGroupBy)].filter(Boolean).length
+  const activeFilterCount = [materialStatusFilter !== 'all', materialTypeFilter !== 'all', materialWeightFilter !== 'all', materialCreatedWithinDays !== null, Boolean(materialTagFilter), Boolean(materialSourceFilter), materialSortMode !== DEFAULT_MATERIAL_SORT_MODE, Boolean(customFieldFilterText), Boolean(customFieldSortKey), Boolean(customFieldGroupBy)].filter(Boolean).length
   const toolsTrigger = (
     <NativeButton className="native-action-button" type="button" aria-expanded={toolsOpen} onClick={() => setToolsOpen((value) => !value)}>
       <SlidersHorizontal size={16} />
@@ -398,6 +404,14 @@ export function MaterialToolsPanel({
   )
   const toolsPanel = (
             <div className="material-tools-disclosure-panel">
+        <NativeSelectField
+          className="material-filter-field"
+          label="时间范围"
+          onChange={(value) => onCreatedWithinDaysChange(value === 'all' ? null : Number(value))}
+          options={[{ value: 'all', label: '全部时间' }, ...[7, 30, 90].map((days) => ({ value: String(days), label: `最近${days}天` }))]}
+          selectClassName="filter-select"
+          value={materialCreatedWithinDays === null ? 'all' : String(materialCreatedWithinDays)}
+        />
         <NativeSelectField
           className="material-filter-field"
           label="状态"
@@ -569,14 +583,15 @@ export function MaterialToolsPanel({
           <>
             {toolsTrigger}
             {toolsOpen ? <DialogPortal><NativeDialog
-              className="history-filter-dialog"
+              className="history-filter-dialog workspace-form-dialog"
+              overlayClassName="workspace-form-dialog-overlay"
               label="筛选与素材库操作"
               title="筛选条件"
               description="筛选条件即时生效，可继续调整或清空条件。"
               onClose={() => setToolsOpen(false)}
               footer={<>
                 <NativeButton variant="primary" onClick={() => setToolsOpen(false)}>完成筛选</NativeButton>
-                <NativeButton onClick={() => { onStatusFilterChange('all'); onTypeFilterChange('all'); onWeightFilterChange('all'); onTagFilterChange(''); onSourceFilterChange(''); onSortModeChange(DEFAULT_MATERIAL_SORT_MODE); onCustomFieldFilterTextChange(''); onCustomFieldSortKeyChange(''); onCustomFieldGroupByChange('') }}>清空</NativeButton>
+                <NativeButton onClick={() => { onStatusFilterChange('all'); onTypeFilterChange('all'); onWeightFilterChange('all'); onCreatedWithinDaysChange(null); onTagFilterChange(''); onSourceFilterChange(''); onSortModeChange(DEFAULT_MATERIAL_SORT_MODE); onCustomFieldFilterTextChange(''); onCustomFieldSortKeyChange(''); onCustomFieldGroupByChange('') }}>清空</NativeButton>
               </>}
             >{toolsPanel}</NativeDialog></DialogPortal> : null}
           </>

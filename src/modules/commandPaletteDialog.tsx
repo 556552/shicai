@@ -1,5 +1,5 @@
 import { ArrowRight, Command } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeSearchField } from '../ui/native'
 import type { CommandPaletteItem } from './commandPalette'
 import { useMobileTabBarLayout } from './useAppEnvironment'
@@ -27,6 +27,7 @@ function commandMatches(command: CommandPaletteItem, query: string) {
 
 /** Loaded only when invoked so keyboard command infrastructure stays light at startup. */
 export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPaletteDialogProps) {
+  const searchId = useId()
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const [query, setQuery] = useState('')
@@ -117,9 +118,11 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
         onClose={onClose}
       >
         <div className="command-palette-search">
+          <label htmlFor={searchId}>搜索命令</label>
           <NativeSearchField
             aria-label="搜索命令"
             data-dialog-autofocus
+            id={searchId}
             placeholder="输入命令、素材库或搜索词"
             ref={inputRef}
             value={query}
@@ -145,8 +148,8 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
               >
                 <span className="command-palette-icon">{command.icon ?? <Command size={17} />}</span>
                 <span className="command-palette-copy">
-                  <span><strong>{command.title}</strong><em>{command.section}</em></span>
-                  <small>{command.disabled ? command.disabledReason : command.description}</small>
+                  <strong>{command.title}</strong>
+                  <small>{command.section ? <><em>{command.section}</em><span aria-hidden="true"> · </span></> : null}{command.disabled ? command.disabledReason : command.description}</small>
                 </span>
                 {command.shortcut ? (
                   <span className="command-palette-shortcut" aria-hidden="true">

@@ -4,6 +4,7 @@ function backupRow(row) {
   return {
     scopeType: row.scope_type,
     scopeKey: row.scope_key,
+    name: row.name ?? '',
     note: row.note ?? '',
     actionWords: parseJsonArray(row.action_words_json),
     effectPreset: row.effect_preset,
@@ -20,7 +21,7 @@ function backupRow(row) {
 
 export async function loadBackupActionCounters(conn) {
   const [rows] = await conn.query(
-    `SELECT scope_type, scope_key, note, action_words_json, effect_preset, animation_enabled,
+    `SELECT scope_type, scope_key, name, note, action_words_json, effect_preset, animation_enabled,
        haptic_enabled, click_count, last_clicked_at_ms, config_revision, counter_epoch,
        created_at_ms, updated_at_ms FROM action_counters ORDER BY scope_type, scope_key`,
   )
@@ -40,11 +41,11 @@ export async function restoreBackupActionCounters(conn, backup) {
     const now = Date.now()
     await conn.execute(
       `INSERT INTO action_counters
-       (scope_type, scope_key, note, action_words_json, effect_preset, animation_enabled,
+       (scope_type, scope_key, name, note, action_words_json, effect_preset, animation_enabled,
         haptic_enabled, click_count, last_clicked_at_ms, config_revision, counter_epoch,
         created_at_ms, updated_at_ms)
-       VALUES (?, ?, ?, ?, 'float', ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [scopeType, scopeKey, `${source.note ?? ''}`.slice(0, 2_000),
+       VALUES (?, ?, ?, ?, ?, 'float', ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [scopeType, scopeKey, `${source.name ?? ''}`.trim().slice(0, 120), `${source.note ?? ''}`.slice(0, 2_000),
         JSON.stringify(words.length ? words : ['点击', '踩', '踩踏', '践踏']),
         source.animationEnabled === false ? 0 : 1, source.hapticEnabled ? 1 : 0,
         Math.max(0, Number(source.clickCount) || 0), source.lastClickedAtMs ?? null,

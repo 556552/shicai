@@ -78,8 +78,8 @@
 }
 
 .workspace-identity-page {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--apple-radius-card);
 }
 
@@ -163,30 +163,32 @@
   box-shadow: none;
 }
 
-.workspace-page-identity {
+.workspace-page-header > .workspace-page-identity {
   min-width: 0;
   display: flex;
   align-items: flex-start;
-  gap: var(--apple-space-1-5);
+  gap: var(--apple-space-1-25);
   flex-direction: column;
 }
 
 .workspace-page-header-copy {
   min-width: 0;
   display: grid;
-  gap: var(--apple-space-1);
+  gap: var(--apple-space-1-25);
 }
 
 .workspace-page-header-copy .eyebrow {
   margin: 0;
   color: var(--apple-text-secondary);
+  line-height: var(--apple-leading-caption);
 }
 
-.workspace-page-header-copy > h1,
+.workspace-page-header .workspace-page-header-copy > h1,
 .workspace-page-header-copy > strong,
 .workspace-page-header-title {
   min-width: 0;
   color: var(--apple-text);
+  line-height: var(--apple-leading-page-title);
 }
 
 .workspace-page-header-copy > small {
@@ -348,9 +350,9 @@
 }
 
 .material-library-card.active {
-  border-color: transparent;
-  background: var(--apple-selection-soft);
-  box-shadow: var(--apple-shadow-raised);
+  border-color: var(--apple-accent);
+  background: var(--apple-surface);
+  box-shadow: none;
 }
 
 .material-library-card.active::before {
@@ -386,9 +388,12 @@
   box-shadow: inset 3px 0 0 var(--semantic-status-warning);
 }
 
-.workspace-design-glyph {
+.workspace-design-glyph,
+.native-asset-icon {
   flex: 0 0 auto;
   display: block;
   background: currentColor;
   mask: var(--workspace-glyph) center / contain no-repeat;
 }
+
+.workspace-page-header-generator .workspace-page-header-copy > small { font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }

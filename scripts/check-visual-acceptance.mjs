@@ -307,7 +307,6 @@ for (const selector of [
   '.document-import-toolbar',
   '.result-header',
   '.result-fullscreen',
-  '.background-library-backdrop',
   '.native-dialog-overlay',
   '.native-sheet-overlay',
   '.import-task-panel-head',
@@ -323,6 +322,7 @@ const hasTransparentTopbarActions = topbarActionBlocks.some(
   [...block.matchAll(/(?:-webkit-)?backdrop-filter:\s*([^;]+)/g)].every(([, value]) => value.trim() === 'none')
 ))
 check('顶栏操作透明且无额外模糊成本', hasTransparentTopbarActions)
+check('背景库遮罩无需额外模糊', blocksFor('.background-library-backdrop').some((block) => /background:\s*var\(--apple-dialog-backdrop/.test(block) && /backdrop-filter:\s*none/.test(block)))
 
 check('hover 状态', css.includes(':hover'))
 check('active 状态', css.includes(':active') && css.includes('.active'))
@@ -343,7 +343,7 @@ check(
     (block) => /grid-template-columns:\s*minmax\(180px,\s*1fr\)\s+auto/.test(block) && /overflow:\s*visible/.test(block),
   ) && includesAll(sources.materialPanels, [
     'const toolsPanel = (', 'activeFilterCount', '筛选与库操作', 'aria-expanded={toolsOpen}',
-  ]) && /<NativeDialog\s+className="history-filter-dialog"[\s\S]*?onClose=\{\(\) => setToolsOpen\(false\)\}[\s\S]*?\{toolsPanel\}<\/NativeDialog>/.test(sources.materialPanels)
+  ]) && /<NativeDialog\s+className="(?:workspace-form-dialog history-filter-dialog|history-filter-dialog workspace-form-dialog)"[\s\S]*?onClose=\{\(\) => setToolsOpen\(false\)\}[\s\S]*?\{toolsPanel\}<\/NativeDialog>/.test(sources.materialPanels)
     && /<NativeSheet\s+className="material-tools-sheet"[\s\S]*?onClose=\{\(\) => setToolsOpen\(false\)\}[\s\S]*?\{toolsPanel\}/.test(sources.materialPanels)
     && includesAll(sources.nativeVisualTest, ["locator('.material-filter-field').first()).toBeHidden()", '400 percent equivalent reflow']),
   '默认仅显示搜索和筛选入口，高级筛选必须在可访问弹层中完整呈现',

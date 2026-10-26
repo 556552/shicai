@@ -115,9 +115,9 @@ export function useMaterialLibraryActions({
     selectedGroup,
   } = state
 
-  async function createMaterialGroup(name: string, categoryId: number | null) {
+  async function createMaterialGroup(name: string, categoryId: number | null, description = '') {
     return runAction(async () => {
-      const result = await backend.createGroup(name, categoryId)
+      const result = await backend.createGroup(name, categoryId, description)
       applyData(result.data)
       const createdId = result.data.activeGroupId
       const created = result.data.groups.find((group) => group.id === createdId)
@@ -210,9 +210,9 @@ export function useMaterialLibraryActions({
     })
   }
 
-  async function renameMaterialGroup(groupId: number, name: string) {
+  async function renameMaterialGroup(groupId: number, name: string, description?: string) {
     return runAction(async () => {
-      const result = await backend.renameGroup(groupId, name)
+      const result = await backend.renameGroup(groupId, name, description)
       applyData(result.data)
       setNotice(result.message)
     })

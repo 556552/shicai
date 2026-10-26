@@ -8,7 +8,7 @@ import { parseJsonArray } from '../utils/json.mjs'
 
 const DEFAULT_ACTION_WORDS = Object.freeze(['点击', '踩', '踩踏', '践踏'])
 const ACTION_COUNTER_SELECT = `
-  scope_type, scope_key, note, action_words_json, effect_preset, animation_enabled,
+  scope_type, scope_key, name, note, action_words_json, effect_preset, animation_enabled,
   haptic_enabled, click_count, last_clicked_at_ms, config_revision, counter_epoch,
   created_at_ms, updated_at_ms`
 
@@ -21,6 +21,7 @@ function defaultState(scopeType, scopeKey) {
   return {
     scopeType,
     scopeKey,
+    name: '',
     note: '',
     actionWords: [...DEFAULT_ACTION_WORDS],
     effectPreset: 'float',
@@ -40,6 +41,7 @@ function actionCounterState(row, scopeType, scopeKey) {
   return {
     scopeType: row.scope_type,
     scopeKey: row.scope_key,
+    name: row.name ?? '',
     note: row.note ?? '',
     actionWords: normalizedWords(row.action_words_json),
     effectPreset: row.effect_preset === 'float' ? row.effect_preset : 'float',
@@ -105,10 +107,11 @@ export function createActionCountersRepository(ctx) {
         const now = Date.now()
         if (row) {
           await conn.execute(
-            `UPDATE action_counters SET note = ?, action_words_json = ?, effect_preset = ?,
+            `UPDATE action_counters SET name = ?, note = ?, action_words_json = ?, effect_preset = ?,
              animation_enabled = ?, haptic_enabled = ?, config_revision = config_revision + 1,
              updated_at_ms = ? WHERE scope_type = ? AND scope_key = ?`,
-            [payload.note, JSON.stringify(payload.actionWords), payload.effectPreset,
+            // 老客户端只传备注，不能因此抹掉由新版界面保存的独立名称。
+            [payload.name ?? row.name ?? '', payload.note, JSON.stringify(payload.actionWords), payload.effectPreset,
               payload.animationEnabled ? 1 : 0, payload.hapticEnabled ? 1 : 0, now,
               payload.scopeType, payload.scopeKey],
           )
@@ -116,10 +119,10 @@ export function createActionCountersRepository(ctx) {
         }
         await conn.execute(
           `INSERT INTO action_counters
-           (scope_type, scope_key, note, action_words_json, effect_preset, animation_enabled,
+           (scope_type, scope_key, name, note, action_words_json, effect_preset, animation_enabled,
             haptic_enabled, click_count, config_revision, counter_epoch, created_at_ms, updated_at_ms)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 1, ?, ?)`,
-          [payload.scopeType, payload.scopeKey, payload.note, JSON.stringify(payload.actionWords),
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 1, 1, ?, ?)`,
+          [payload.scopeType, payload.scopeKey, payload.name ?? '', payload.note, JSON.stringify(payload.actionWords),
             payload.effectPreset, payload.animationEnabled ? 1 : 0, payload.hapticEnabled ? 1 : 0, now, now],
         )
       })
