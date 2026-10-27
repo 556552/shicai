@@ -103,11 +103,21 @@ export const CLIPBOARD_COMMAND_PAYLOAD_SCHEMAS = {
   },
   save_clipboard_state(payload) {
     const source = plainObject(payload)
-    return {
+    const metadata = {
       clientProtocolVersion: boundedInteger(source.clientProtocolVersion, '剪贴板写入协议版本', 1, CLIPBOARD_WRITE_PROTOCOL_VERSION, 1),
       expectedRevision: boundedInteger(source.expectedRevision, '剪贴板修订号', 0, Number.MAX_SAFE_INTEGER),
       expectedScope: requiredString(source.expectedScope, '剪贴板工作区标识', 120),
-      state: validateClipboardState(source.state),
     }
+    if (source.draftPatch === undefined) return { ...metadata, state: validateClipboardState(source.state) }
+    const patch = plainObject(source.draftPatch, '剪贴板草稿补丁')
+    if (patch.version !== 1 || source.state !== undefined) throw new Error('剪贴板草稿补丁版本不支持')
+    if (new TextEncoder().encode(JSON.stringify(patch)).byteLength > CLIPBOARD_STATE_MAX_BYTES) throw new Error('剪贴板草稿超过请求容量')
+    const drafts = plainObject(patch.drafts, '剪贴板草稿补丁')
+    if (Object.keys(drafts).length > RECORD_LIMIT) throw new Error('剪贴板草稿数量过多')
+    for (const [id, draft] of Object.entries(drafts)) { requiredString(id, '剪贴板记录编号', 120); plainObject(draft, '剪贴板草稿') }
+    const removedDraftIds = stringArray(patch.removedDraftIds, '删除的草稿编号', RECORD_LIMIT)
+    if (removedDraftIds.some((id) => Object.hasOwn(drafts, id))) throw new Error('剪贴板草稿补丁包含重复操作')
+    // 原始记录从服务端当前修订读取；在合并后按完整协议校验会话和草稿。
+    return { ...metadata, draftPatch: { version: 1, drafts, removedDraftIds, session: plainObject(patch.session, '保存会话') } }
   },
 }

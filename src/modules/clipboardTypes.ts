@@ -75,6 +75,7 @@ export type ClipboardStateResponse = {
   conflict: boolean
   limits: ClipboardLimits
   minWriteProtocolVersion?: number
+  draftPatchVersion?: number
 }
 
 export type ClipboardSaveSummary = {

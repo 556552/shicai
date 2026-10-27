@@ -1252,6 +1252,11 @@ export function useClipboardBackend() {
       checkedClipboardResponse(callBackend<SummaryOnly extends true ? { revision: number; scope: string; pendingCount: number; captureEnabled: boolean } : ClipboardStateResponse>('load_clipboard_state', { summaryOnly: summaryOnly ?? false }, options), summaryOnly ?? false),
     save: (expectedRevision: number, expectedScope: string, state: ClipboardState) =>
       checkedClipboardResponse(callBackend<ClipboardStateResponse>('save_clipboard_state', { clientProtocolVersion: CLIPBOARD_WRITE_PROTOCOL_VERSION, expectedRevision, expectedScope, state })),
+    saveDraftPatch: async (expectedRevision: number, expectedScope: string, baseline: ClipboardState, draftPatch: import('./clipboardDraftPatch').ClipboardDraftPatch) => {
+      const value = await callBackend<unknown>('save_clipboard_state', { clientProtocolVersion: CLIPBOARD_WRITE_PROTOCOL_VERSION, expectedRevision, expectedScope, draftPatch })
+      const { applyClipboardDraftPatchResponse } = await import('./clipboardDraftPatch')
+      return applyClipboardDraftPatchResponse(value, baseline, draftPatch, expectedRevision, expectedScope)
+    },
   }), [])
 }
 

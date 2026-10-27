@@ -10,6 +10,7 @@ import { readClipboardCache, readRawClipboardCache, writeClipboardCache } from '
 import { addClipboardCapture, clipboardCaptureRecord, clipboardDraft, clipboardPendingCount, clipboardProcessedRecordIds, clipboardSaveOutcomes, clipboardUniqueId, copyClipboardDraftsToDataset, emptyClipboardState, mergeClipboardConflict, parseClipboardTags, rebaseClipboardAppend, selectClipboardRecords } from './clipboardState'
 import { normalizeNativeClipboardRecords } from './clipboardNativeRecords'
 import { mergeNativeClipboardDuplicates } from './clipboardRecordMerge'
+import { createClipboardDraftPatch } from './clipboardDraftPatch'
 import { subscribeServerChanges } from '../serverEvents'
 import type { ClipboardSaveDialogProps, ClipboardSaveSummary, ClipboardState, ClipboardStateResponse } from './clipboardTypes'
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
@@ -47,7 +48,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
   const [saveSummary, setSaveSummary] = useState<ClipboardSaveSummary | null>(null)
   const [extraGroups, setExtraGroups] = useState<MaterialGroup[]>([])
   const current = useRef(state)
-  const runtime = useRef({ loaded: false, dirty: false, revision: 0, scope: '', cacheKey: offlineQueueScope(), epoch: 0, generation: 0, cacheGeneration: 0, syncing: false, saving: false, refreshing: false, refreshAgain: false, localSaved: -1 })
+  const runtime = useRef({ loaded: false, dirty: false, revision: 0, scope: '', draftPatchSupported: false, draftPatchNeedsProbe: false, cacheKey: offlineQueueScope(), epoch: 0, generation: 0, cacheGeneration: 0, syncing: false, saving: false, refreshing: false, refreshAgain: false, localSaved: -1 })
   const fullLoad = useRef<Promise<void> | null>(null)
   const syncInFlight = useRef<Promise<boolean | undefined> | null>(null)
   const captureRequest = useRef<AbortController | null>(null)
@@ -140,7 +141,15 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     const generation = r.generation
     const snapshot = current.current
     r.syncing = true
+    let sentPatch = false
     try {
+      if (r.draftPatchNeedsProbe) {
+        // 补丁失败可能已经提交；先读取能力，保留原修订号并交给 CAS 判定冲突，不能盲目重放全量。
+        const probe = await backend.load()
+        if (runtime.current.epoch !== epoch) return false
+        r.draftPatchSupported = probe.draftPatchVersion === 1
+        r.draftPatchNeedsProbe = false
+      }
       if (!r.scope) {
         const remote = await backend.load()
         if (runtime.current.epoch !== epoch) return false
@@ -151,12 +160,18 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
           setSyncStatus('首次离线草稿已保留，请选择如何与工作区记录合并')
           return false
         }
-        r.scope = remote.scope; r.revision = remote.revision; baseline.current = remote.state
+        r.scope = remote.scope; r.revision = remote.revision; r.draftPatchSupported = remote.draftPatchVersion === 1; baseline.current = remote.state
       }
-      const response = await backend.save(r.revision, r.scope, snapshot)
+      const patchBase = baseline.current
+      const patch = r.draftPatchSupported ? createClipboardDraftPatch(patchBase, snapshot) : null
+      sentPatch = Boolean(patch && patchBase)
+      const response = patch && patchBase
+        ? await backend.saveDraftPatch(r.revision, r.scope, patchBase, patch)
+        : await backend.save(r.revision, r.scope, snapshot)
       if (runtime.current.epoch !== epoch) return false
       recordLimit.current = response.limits.maxRecordBytes
       historyLimit.current = response.limits.maxBytes
+      r.draftPatchSupported = response.draftPatchVersion === 1
       if (response.conflict) {
         if (r.scope === response.scope) {
           const rebased = rebaseClipboardAppend(baseline.current, current.current, response.state)
@@ -189,6 +204,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       return true
     } catch (error) {
       if (runtime.current.epoch !== epoch) return false
+      if (sentPatch) r.draftPatchNeedsProbe = true
       setSyncStatus(`同步未完成，草稿保留在本机：${errorMessage(error)}`)
       return false
     } finally { r.syncing = false; if (runtime.current === r) flushRefresh() }
@@ -221,6 +237,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
         if (runtime.current.epoch !== epoch) return
         recordLimit.current = response.limits.maxRecordBytes
         historyLimit.current = response.limits.maxBytes
+        r.draftPatchSupported = response.draftPatchVersion === 1
         r.loaded = true
         const local = current.current
         const localDirty = r.dirty
@@ -388,6 +405,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
         if (runtime.current.epoch !== epoch || runtime.current.generation !== generation) return
         recordLimit.current = response.limits.maxRecordBytes
         historyLimit.current = response.limits.maxBytes
+        r.draftPatchSupported = response.draftPatchVersion === 1
         const next = await prepareNativeState(response.state)
         if (runtime.current.epoch !== epoch || runtime.current.generation !== generation) return
         runtime.current.revision = response.revision; runtime.current.scope = response.scope; baseline.current = response.state
@@ -420,7 +438,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       cancelCapture()
       const previous = runtime.current
       void cacheLocal()
-      runtime.current = { ...previous, loaded: false, dirty: false, revision: 0, scope: '', cacheKey: offlineQueueScope(), epoch: previous.epoch + 1, generation: 0, cacheGeneration: 0, syncing: false, saving: false, refreshing: false, refreshAgain: false, localSaved: -1 }
+      runtime.current = { ...previous, loaded: false, dirty: false, revision: 0, scope: '', draftPatchSupported: false, draftPatchNeedsProbe: false, cacheKey: offlineQueueScope(), epoch: previous.epoch + 1, generation: 0, cacheGeneration: 0, syncing: false, saving: false, refreshing: false, refreshAgain: false, localSaved: -1 }
       fullLoad.current = null; syncInFlight.current = null; conflictRef.current = null; setConflict(null); setDatasetChanged(false); setExtraGroups([]); setLoading(false); setReading(false); setBusy(false); setSaveSummary(null); setNotice(''); setCurrentRecordId(null)
       baseline.current = null; recordLimit.current = undefined; historyLimit.current = undefined; damagedCache.current = false; recoveryExportRequested.current = false; setCacheError('')
       publish(emptyClipboardState(), false)

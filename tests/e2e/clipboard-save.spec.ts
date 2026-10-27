@@ -2,8 +2,9 @@ import { expect, test, webkit, type BrowserContext, type Locator, type Page } fr
 import type { ClipboardState } from '../../src/modules/clipboardTypes'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+import { validateClipboardState } from '../../shared/clipboardCommandSchemas.mjs'
 
-async function clipboardFixture(contextOrContexts: BrowserContext | BrowserContext[], failFirstSave = false, maxBytes = 12 * 1024 * 1024) {
+async function clipboardFixture(contextOrContexts: BrowserContext | BrowserContext[], failFirstSave = false, maxBytes = 12 * 1024 * 1024, initialPatchSupport = false) {
   const contexts = Array.isArray(contextOrContexts) ? contextOrContexts : [contextOrContexts]
   const heldStateSaves = new Map<BrowserContext, { wait: Promise<void>; started: boolean }>()
   const date = '2026-10-10 12:00:00'
@@ -22,6 +23,11 @@ async function clipboardFixture(contextOrContexts: BrowserContext | BrowserConte
     preferences: { captureEnabled: false, recentGroupId: null, lockedGroupId: null, maxRecords: 100, retentionDays: 30, maxBytes },
   }
   let revision = 0
+  let workspaceScope = 'fixture-clipboard'
+  let patchSupport = initialPatchSupport
+  let patchRequests = 0
+  let fullRequests = 0
+  let losePatchAck = false
   let first = failFirstSave
   let recordsAvailable = true
   let malformedOutcomes = false
@@ -53,20 +59,34 @@ async function clipboardFixture(contextOrContexts: BrowserContext | BrowserConte
     if (command === 'load_learning_overview') body = { activeSession: null, dueReviews: [], recentSessions: [], skillStates: [], stats: { attemptCount: 0, averageScore: 0, completedSessions: 0, confidenceGap: 0, hintRate: 0, todayMinutes: 0, weakErrors: [] } }
     if (command === 'load_tag_center') body = { tags: [], total: 0 }
     if (command === 'load_workflow_launcher_state') body = { completedAt: null, dismissedAt: null, eligibleForFirstRun: false, instances: [], mode: 'manual', onboardingVersion: 0 }
-    if (command === 'list_clipboard_collector_devices') body = { protocolVersion: 1, scope: 'fixture-clipboard', devices: collectorDevices }
-    if (command === 'create_clipboard_collector_pairing') body = { protocolVersion: 1, pairing: { id: deviceId, scope: 'fixture-clipboard', expiresAt: new Date(Date.now() + 300000).toISOString() }, pairingCode: 'ABCD-1234-5678' }
+    if (command === 'list_clipboard_collector_devices') body = { protocolVersion: 1, scope: workspaceScope, devices: collectorDevices }
+    if (command === 'create_clipboard_collector_pairing') body = { protocolVersion: 1, pairing: { id: deviceId, scope: workspaceScope, expiresAt: new Date(Date.now() + 300000).toISOString() }, pairingCode: 'ABCD-1234-5678' }
     if (command === 'revoke_clipboard_collector_device') { collectorDevices[0].status = 'revoked'; body = { revoked: true, device: collectorDevices[0] } }
-    if (command === 'load_clipboard_state') body = payload?.summaryOnly ? { revision, scope: 'fixture-clipboard', captureEnabled: state.preferences.captureEnabled, pendingCount: state.records.filter((record) => record.status === 'pending').length } : { revision, scope: 'fixture-clipboard', state, conflict: false, limits }
+    if (command === 'load_clipboard_state') body = payload?.summaryOnly ? { revision, scope: workspaceScope, captureEnabled: state.preferences.captureEnabled, pendingCount: state.records.filter((record) => record.status === 'pending').length } : { revision, scope: workspaceScope, state, conflict: false, limits, ...(patchSupport ? { draftPatchVersion: 1 } : {}) }
     if (command === 'save_clipboard_state') {
       const held = heldStateSaves.get(context)
       if (held) { heldStateSaves.delete(context); held.started = true; await held.wait }
-      const conflict = payload.expectedRevision !== revision || payload.expectedScope !== 'fixture-clipboard'
-      if (!conflict && Buffer.byteLength(JSON.stringify(payload.state)) > maxBytes) { await route.fulfill({ status: 413, json: { error: '剪贴板历史容量已达上限' } }); return }
-      if (!conflict) { state = payload.state as ClipboardState; revision += 1 }
-      body = { revision, scope: 'fixture-clipboard', state, conflict, limits }
+      const conflict = payload.expectedRevision !== revision || payload.expectedScope !== workspaceScope
+      if (payload.draftPatch) {
+        patchRequests += 1
+        if (!patchSupport) { await route.fulfill({ status: 400, json: { error: '旧版服务不支持补丁' } }); return }
+        if (!conflict) {
+          const drafts = { ...state.drafts, ...payload.draftPatch.drafts }
+          for (const id of payload.draftPatch.removedDraftIds) delete drafts[id]
+          state = validateClipboardState({ ...state, drafts, session: payload.draftPatch.session }); revision += 1
+          const normalized = Object.fromEntries(Object.keys(payload.draftPatch.drafts).map((id) => [id, state.drafts[id]]))
+          body = { revision, scope: workspaceScope, conflict: false, limits, draftPatchVersion: 1, draftPatch: { ...payload.draftPatch, drafts: normalized, session: state.session } }
+          if (losePatchAck) { losePatchAck = false; await route.abort(); return }
+        } else body = { revision, scope: workspaceScope, state, conflict, limits, draftPatchVersion: 1 }
+      } else {
+        fullRequests += 1
+        if (!conflict && Buffer.byteLength(JSON.stringify(payload.state)) > maxBytes) { await route.fulfill({ status: 413, json: { error: '剪贴板历史容量已达上限' } }); return }
+        if (!conflict) { state = payload.state as ClipboardState; revision += 1 }
+        body = { revision, scope: workspaceScope, state, conflict, limits, ...(patchSupport ? { draftPatchVersion: 1 } : {}) }
+      }
       if (malformedClipboardState) {
         malformedClipboardState = false; malformedClipboardResponses += 1
-        body = { revision, scope: 'fixture-clipboard', state: { ...state, records: undefined }, conflict, limits }
+        body = { revision, scope: workspaceScope, state: { ...state, records: undefined }, conflict, limits }
       }
     }
     if (command === 'add_complex_items') {
@@ -103,6 +123,15 @@ async function clipboardFixture(contextOrContexts: BrowserContext | BrowserConte
       revision += 1
       return bytes
     },
+    resetDataset: () => {
+      workspaceScope = 'fixture-replaced'
+      state = { ...state, records: [], drafts: {}, session: { ...state.session, selectedIds: [], saveRequest: undefined } }
+      revision = 0
+    },
+    setPatchSupport: (supported: boolean) => { patchSupport = supported },
+    patchRequests: () => patchRequests,
+    fullRequests: () => fullRequests,
+    loseNextPatchAck: () => { losePatchAck = true },
     setRecordsAvailable: (available: boolean) => { recordsAvailable = available },
     setMalformedOutcomes: (malformed: boolean) => { malformedOutcomes = malformed },
     setDuplicateOutcomes: (duplicate: boolean) => { duplicateOutcomes = duplicate },
@@ -1595,4 +1624,87 @@ test('无 WebCrypto 的弱摘要碰撞保留双方原文、编辑和本次识别
   await dialog.getByRole('button', { name: '保存 2 条素材', exact: true }).click()
   await expect.poll(() => fixture.saves.length).toBe(1)
   expect(fixture.saves[0].entries.map((entry) => entry.text).sort()).toEqual(['audit-09ef95099297dd6e', '第一段人工编辑稿'].sort())
+})
+
+test('剪贴板增量同步覆盖在途编辑并在服务降级后重新探测', async ({ page, context }) => {
+  const fixture = await clipboardFixture(context, false, 12 * 1024 * 1024, true)
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+  await dialog.getByRole('tab', { name: '编辑正文', exact: true }).click()
+  await expect(dialog.getByRole('status', { name: '剪贴板草稿同步' })).toContainText('已同步到当前工作区')
+  const editor = dialog.getByRole('textbox', { name: '第 1 条素材正文', exact: true })
+  const held = fixture.holdNextStateSaveFor(context)
+  await editor.fill('先提交的草稿')
+  await expect.poll(held.started).toBe(true)
+  await editor.fill('请求期间继续编辑')
+  held.release()
+  await expect.poll(() => fixture.patchRequests(), { timeout: 10000 }).toBeGreaterThanOrEqual(2)
+  await expect(dialog.getByRole('status', { name: '剪贴板草稿同步' })).toContainText('已同步到当前工作区')
+  await expect(editor).toHaveValue('请求期间继续编辑')
+  fixture.setPatchSupport(false)
+  const previousFull = fixture.fullRequests()
+  await editor.fill('旧服务也要安全保存')
+  await expect.poll(() => fixture.fullRequests(), { timeout: 10000 }).toBeGreaterThan(previousFull)
+  await expect(dialog.getByRole('status', { name: '剪贴板草稿同步' })).toContainText('已同步到当前工作区')
+  await expect(editor).toHaveValue('旧服务也要安全保存')
+})
+
+test('剪贴板补丁确认丢失后保留编辑并由修订号检测冲突', async ({ page, context }) => {
+  const fixture = await clipboardFixture(context, false, 12 * 1024 * 1024, true)
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+  await dialog.getByRole('tab', { name: '编辑正文', exact: true }).click()
+  await expect(dialog.getByRole('status', { name: '剪贴板草稿同步' })).toContainText('已同步到当前工作区')
+  fixture.loseNextPatchAck()
+  const editor = dialog.getByRole('textbox', { name: '第 1 条素材正文', exact: true })
+  await editor.fill('确认丢失也保留的草稿')
+  await expect.poll(() => fixture.patchRequests(), { timeout: 10000 }).toBeGreaterThanOrEqual(2)
+  await expect(editor).toHaveValue('确认丢失也保留的草稿')
+  await expect(dialog.getByRole('status', { name: '剪贴板草稿同步' })).toContainText(/已同步到当前工作区|另一设备已修改/)
+})
+
+test('增量在途切换数据集后不把旧回执写入新工作区', async ({ page, context }) => {
+  const fixture = await clipboardFixture(context, false, 12 * 1024 * 1024, true)
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+  await dialog.getByRole('tab', { name: '编辑正文', exact: true }).click()
+  await expect(dialog.getByRole('status', { name: '剪贴板草稿同步' })).toContainText('已同步到当前工作区')
+  const held = fixture.holdNextStateSaveFor(context)
+  await dialog.getByRole('textbox', { name: '第 1 条素材正文', exact: true }).fill('不属于新数据集')
+  await expect.poll(held.started).toBe(true)
+  fixture.resetDataset()
+  await page.evaluate(() => {
+    localStorage.setItem('random-token-studio:offline-queue-dataset-generation-v1', '01234567-0123-4123-8123-012345678999')
+    window.dispatchEvent(new Event('random-token-studio:offline-queue-scope-changed'))
+  })
+  held.release()
+  await expect.poll(() => fixture.state().records.length).toBe(0)
+  await page.waitForTimeout(1100)
+  expect(fixture.state().records.length).toBe(0)
+})
+
+test('增量同步暂时离线后刷新恢复未同步草稿', async ({ page, context }) => {
+  const fixture = await clipboardFixture(context, false, 12 * 1024 * 1024, true)
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+  await dialog.getByRole('tab', { name: '编辑正文', exact: true }).click()
+  await expect(dialog.getByRole('status', { name: '剪贴板草稿同步' })).toContainText('已同步到当前工作区')
+  fixture.setRecordsAvailable(false)
+  await dialog.getByRole('textbox', { name: '第 1 条素材正文', exact: true }).fill('离线时的增量草稿')
+  await page.waitForTimeout(1300)
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  await expect(dialog.getByRole('textbox', { name: '第 1 条素材正文', exact: true })).toHaveValue('离线时的增量草稿')
+  fixture.setRecordsAvailable(true)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(dialog.getByRole('status', { name: '剪贴板草稿同步' })).toContainText('已同步到当前工作区')
+  expect(Object.values(fixture.state().drafts).some((draft) => draft.text === '离线时的增量草稿')).toBe(true)
 })

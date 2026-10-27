@@ -23,7 +23,7 @@ export function emptyClipboardState(limits = CLIPBOARD_LIMITS) {
 export function clipboardRowResponse(row, limits, conflict = false) {
   const stored = JSON.parse(row.state_json)
   const state = pruneClipboardHistory(storedClipboardState(stored, limits), limits)
-  return { revision: Number(row.revision), scope: row.scope_uid, state, conflict, limits, minWriteProtocolVersion: clipboardMinWriteVersion(state) }
+  return { revision: Number(row.revision), scope: row.scope_uid, state, conflict, limits, minWriteProtocolVersion: clipboardMinWriteVersion(state), draftPatchVersion: 1 }
 }
 
 export function storedClipboardState(stored, limits = CLIPBOARD_LIMITS) {
@@ -114,7 +114,27 @@ export function createClipboardRepository(ctx) {
       })
     },
     async save_clipboard_state(payload) {
-      const state = pruneClipboardHistory(validateClipboardState(payload.state), limits)
+      const patch = payload.draftPatch
+      let patchBase
+      if (patch) {
+        // 先在读租约中取得快照；校验与序列化在写租约外，锁内复核 scope 和 revision。
+        patchBase = await withRead(async (conn) => {
+          const [[row]] = await conn.execute('SELECT revision, scope_uid, state_json FROM clipboard_states WHERE id = 1')
+          if (!row) throw new Error('剪贴板工作区尚未初始化，请刷新重试')
+          return row
+        })
+        if (patchBase.scope_uid !== payload.expectedScope || Number(patchBase.revision) !== Number(payload.expectedRevision)) return clipboardRowResponse(patchBase, limits, true)
+      }
+      const previousPatchState = patchBase ? storedClipboardState(JSON.parse(patchBase.state_json), limits) : null
+      let input = payload.state
+      if (patch) {
+        const validIds = new Set(previousPatchState.records.map((record) => record.id))
+        if ([...Object.keys(patch.drafts), ...patch.removedDraftIds].some((id) => !validIds.has(id))) throw new Error('剪贴板记录不存在，草稿未同步')
+        const drafts = { ...previousPatchState.drafts, ...patch.drafts }
+        for (const id of patch.removedDraftIds) delete drafts[id]
+        input = { ...previousPatchState, drafts, session: patch.session }
+      }
+      const state = pruneClipboardHistory(validateClipboardState(input), limits)
       const budget = Math.min(state.preferences.maxBytes, limits.maxBytes)
       if (state.records.length > Math.min(state.preferences.maxRecords, limits.maxRecords)) throw new Error('剪贴板历史数量已达上限，请先清理历史')
       for (const record of state.records) {
@@ -124,17 +144,33 @@ export function createClipboardRepository(ctx) {
       }
       const json = JSON.stringify(state)
       if (Buffer.byteLength(json) > budget) throw new Error('剪贴板历史容量已达上限，请先清理历史或缩小图片')
+      let compactPatch = null
+      if (patch) {
+        const modified = new Set([...Object.keys(patch.drafts), ...patch.removedDraftIds])
+        // 只在记录、偏好和未修改草稿保持逐项一致时发送精简回执；裁剪或规范化改变其他内容必须返回完整快照。
+        const unchangedDrafts = new Set([...Object.keys(previousPatchState.drafts), ...Object.keys(state.drafts)])
+        const sameUnchanged = [...unchangedDrafts].every((id) => modified.has(id) || JSON.stringify(previousPatchState.drafts[id]) === JSON.stringify(state.drafts[id]))
+        if (sameUnchanged && JSON.stringify(previousPatchState.records) === JSON.stringify(state.records)
+          && JSON.stringify(previousPatchState.preferences) === JSON.stringify(state.preferences)) {
+          compactPatch = { version: 1, drafts: Object.fromEntries(Object.keys(patch.drafts).filter((id) => Object.hasOwn(state.drafts, id)).map((id) => [id, state.drafts[id]])), removedDraftIds: patch.removedDraftIds, session: state.session }
+        }
+      }
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
-          const [rows] = await conn.execute('SELECT revision, scope_uid, state_json FROM clipboard_states WHERE id = 1 FOR UPDATE')
+          const [rows] = await conn.execute(`SELECT revision, scope_uid${patch ? '' : ', state_json'} FROM clipboard_states WHERE id = 1 FOR UPDATE`)
           const current = rows[0]
           if (!current) throw new Error('剪贴板工作区尚未初始化，请刷新重试')
           if (payload.expectedScope !== current.scope_uid || Number(payload.expectedRevision) !== Number(current.revision)) {
+            if (patch) {
+              const [[row]] = await conn.execute('SELECT revision, scope_uid, state_json FROM clipboard_states WHERE id = 1')
+              await conn.commit()
+              return clipboardRowResponse(row, limits, true)
+            }
             await conn.commit()
             return clipboardRowResponse(current, limits, true)
           }
-          const previous = storedClipboardState(JSON.parse(current.state_json), limits)
+          const previous = patch ? previousPatchState : storedClipboardState(JSON.parse(current.state_json), limits)
           if ((payload.clientProtocolVersion ?? 1) < clipboardMinWriteVersion(previous)) {
             throw collectorError('CLIPBOARD_CLIENT_UPGRADE_REQUIRED', '工作区包含新版原始来源，请刷新网页后再保存', 409)
           }
@@ -153,7 +189,8 @@ export function createClipboardRepository(ctx) {
           const pendingCount = state.records.filter((record) => record.status === 'pending').length
           await conn.execute('UPDATE clipboard_states SET revision = ?, pending_count = ?, capture_enabled = ?, state_json = ? WHERE id = 1', [revision, pendingCount, state.preferences.captureEnabled ? 1 : 0, json])
           await conn.commit()
-          return { revision, scope: current.scope_uid, state, conflict: false, limits, minWriteProtocolVersion: clipboardMinWriteVersion(state) }
+          const response = { revision, scope: current.scope_uid, conflict: false, limits, minWriteProtocolVersion: clipboardMinWriteVersion(state), draftPatchVersion: 1 }
+          return compactPatch ? { ...response, draftPatch: compactPatch } : { ...response, state }
         } catch (error) {
           await conn.rollback().catch(() => undefined)
           throw error

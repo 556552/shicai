@@ -101,3 +101,78 @@ test('retention removes processed history while protecting selected and unsaved 
   limited.records = [record('old', { status: 'saved', capturedAt: new Date(Date.now() - 1000).toISOString() }), record('recent', { status: 'ignored' }), record('active')]
   assert.deepEqual(pruneClipboardHistory(limited, limits).records.map((item) => item.id), ['recent', 'active'])
 })
+
+test('draft patch uses CAS, keeps originals, returns compact ack and falls back to full snapshot when retention changes', async () => {
+  const { conn, repository } = await harness()
+  try {
+    const first = await repository.load_clipboard_state()
+    assert.equal(first.draftPatchVersion, 1)
+    const state = emptyClipboardState(limits)
+    state.records = [record('first')]
+    state.drafts.first = { title: 'before', text: 'old', tags: [] }
+    state.session.selectedIds = ['first']
+    const saved = await repository.save_clipboard_state({ expectedScope: first.scope, expectedRevision: first.revision, state })
+    const request = validateCommandPayload('save_clipboard_state', {
+      clientProtocolVersion: 3, expectedScope: first.scope, expectedRevision: saved.revision,
+      draftPatch: { version: 1, drafts: { first: { title: 'after', text: 'new', tags: [] } }, removedDraftIds: [], session: state.session },
+    })
+    const result = await repository.save_clipboard_state(request)
+    assert.equal(result.conflict, false)
+    assert.equal(result.draftPatch.version, 1)
+    assert.equal(result.state, undefined)
+    assert.equal(result.draftPatch.drafts.first.text, 'new')
+    const current = await repository.load_clipboard_state()
+    assert.equal(current.state.records[0].plainText, state.records[0].plainText)
+    assert.equal(current.state.drafts.first.text, 'new')
+    const stale = await repository.save_clipboard_state(request)
+    assert.equal(stale.conflict, true)
+    assert.equal(stale.state.drafts.first.text, 'new')
+    assert.equal(stale.revision, current.revision)
+    const bad = { ...request, expectedRevision: current.revision, draftPatch: { ...request.draftPatch, drafts: { missing: { title: '', text: '', tags: [] } } } }
+    await assert.rejects(repository.save_clipboard_state(bad), /记录不存在/)
+    assert.equal((await repository.load_clipboard_state()).revision, current.revision)
+    const aged = emptyClipboardState(limits)
+    aged.records = [record('expired', { status: 'saved', capturedAt: new Date(Date.now() - 60 * 86400000).toISOString() }), record('pending')]
+    await conn.execute('UPDATE clipboard_states SET state_json = ? WHERE id = 1', [JSON.stringify(aged)])
+    const pruned = await repository.save_clipboard_state({ expectedScope: current.scope, expectedRevision: current.revision, clientProtocolVersion: 3,
+      draftPatch: { version: 1, drafts: {}, removedDraftIds: [], session: aged.session } })
+    assert.deepEqual(pruned.state.records.map((item) => item.id), ['pending'])
+  } finally { await conn.end() }
+})
+
+test('draft patch remains equivalent to full saves over varied edits and retains CAS across the pre-read race', async () => {
+  for (let index = 0; index < 24; index += 1) {
+    const a = await harness(), b = await harness()
+    try {
+      const initialA = await a.repository.load_clipboard_state(), initialB = await b.repository.load_clipboard_state()
+      const base = emptyClipboardState(limits)
+      base.records = [record('a'), record('b')]
+      base.drafts = { a: { title: 'a', text: '旧稿', tags: [] }, b: { title: 'b', text: '保留', tags: [] } }
+      const payload = (initial) => ({ expectedScope: initial.scope, expectedRevision: initial.revision, clientProtocolVersion: 3, state: base })
+      const beforeA = await a.repository.save_clipboard_state(payload(initialA)), beforeB = await b.repository.save_clipboard_state(payload(initialB))
+      const edited = { ...beforeA.state, drafts: { ...beforeA.state.drafts }, session: { ...beforeA.state.session, selectedIds: index % 2 ? ['a'] : ['b'] } }
+      if (index % 3 === 0) delete edited.drafts.b
+      edited.drafts.a = { ...edited.drafts.a, title: `标题 ${index}`, text: `新稿 ${index}😀`, tags: ['标签'] }
+      const patch = { version: 1, drafts: { a: edited.drafts.a }, removedDraftIds: index % 3 === 0 ? ['b'] : [], session: edited.session }
+      const full = await a.repository.save_clipboard_state({ expectedScope: beforeA.scope, expectedRevision: beforeA.revision, clientProtocolVersion: 3, state: edited })
+      const partial = await b.repository.save_clipboard_state(validateCommandPayload('save_clipboard_state', { expectedScope: beforeB.scope, expectedRevision: beforeB.revision, clientProtocolVersion: 3, draftPatch: patch }))
+      assert.equal(partial.conflict, false)
+      assert.deepEqual((await b.repository.load_clipboard_state()).state, JSON.parse(JSON.stringify(full.state)))
+      if (index === 0) {
+        const execute = b.conn.execute.bind(b.conn)
+        let changed = false
+        b.conn.execute = async (sql, params) => {
+          const result = await execute(sql, params)
+          if (!changed && sql === 'SELECT revision, scope_uid, state_json FROM clipboard_states WHERE id = 1') {
+            changed = true
+            await execute('UPDATE clipboard_states SET revision = revision + 1 WHERE id = 1')
+          }
+          return result
+        }
+        const raced = await b.repository.save_clipboard_state(validateCommandPayload('save_clipboard_state', { expectedScope: beforeB.scope, expectedRevision: partial.revision, clientProtocolVersion: 3, draftPatch: patch }))
+        assert.equal(raced.conflict, true)
+        assert.equal(raced.revision, partial.revision + 1)
+      }
+    } finally { await a.conn.end(); await b.conn.end() }
+  }
+})
