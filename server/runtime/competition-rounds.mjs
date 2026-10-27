@@ -1,7 +1,7 @@
-import { advanceCompetition, normalizeEvolutionConfig } from '../../shared/competitionEvolution.mjs'
-import { compareCompetitionReport } from '../../shared/competitionComparison.mjs'
+import { normalizeEvolutionConfig } from '../../shared/competitionEvolution.mjs'
+import { computeCompetitionRunAsync } from './competition-worker-client.mjs'
 import { normalizeCompetitionInput } from '../../shared/competition.mjs'
-import { competitionHash, competitionRequestId, insertCompetitionRun, loadCompetitionRequest, loadCompetitionSource, prepareCompetitionRun } from './competition-storage.mjs'
+import { competitionHash, competitionRequestId, insertCompetitionRun, loadCompetitionRequest, loadCompetitionSource } from './competition-storage.mjs'
 
 function conflict(latestRunId) {
   const error = new Error(latestRunId == null ? '该群体最新报告已删除，请新建竞争群体' : '该群体已有更新的报告，请打开最新轮次后继续')
@@ -56,15 +56,10 @@ export function createCompetitionRoundOperations(ctx) {
     if (cohort && Number(cohort.latest_run_id) !== Number(source.id)) throw conflict(cohort.latest_run_id)
     if (cohort && operation === 'advance' && competitionHash(JSON.parse(cohort.config_json)) !== competitionHash(config)) throw new Error('同一群体的演化规则已固定，请沿用原配置或创建新群体')
     const uid = cohort?.cohort_uid ?? cohortId(source.request_id)
-    const report = operation === 'advance'
-      ? advanceCompetition(prior, input, { cohortId: uid, round: (prior.evolution?.round ?? 1) + 1, intervalDays, config })
-      : compareCompetitionReport(prior, input)
-    if (operation === 'advance') report.evolution = { ...report.evolution, operation, previousRequestId: source.request_id }
-    else {
-      report.comparison = { sourceRequestId: source.request_id }
-      if (report.evolution) report.evolution = { ...report.evolution, operation, previousRequestId: source.request_id }
-    }
-    const prepared = prepareCompetitionRun(report)
+    const { report, prepared } = await computeCompetitionRunAsync({
+      operation, input, previousReportJson: source.report_json, previousRequestId: source.request_id,
+      options: { cohortId: uid, round: (prior.evolution?.round ?? 1) + 1, intervalDays, config },
+    })
 
     // 中文注释：随机计算在租约外；短事务只保存快照并用版本和最新指针阻止并发多推进。
     return ctx.withConfiguredConn(async (conn) => {

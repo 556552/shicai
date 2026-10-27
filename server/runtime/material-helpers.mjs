@@ -8,6 +8,7 @@ import {
 } from '../../shared/customFields.mjs'
 import { customFieldIndexQuery, syncMaterialCustomFieldIndex } from './custom-field-index.mjs'
 import { decodePageCursor, encodePageCursor, pageCursorSeek } from './page-cursor.mjs'
+import { materialPageWithSequenceNumbers } from './material-page-sequence.mjs'
 import { MAX_RANDOM_CANDIDATE_ITEMS } from './config.mjs'
 import { SQL_BATCH_SIZE, chunk } from '../utils/sql-batch.mjs'
 
@@ -459,17 +460,10 @@ async function loadMaterialPage(conn, filters = {}, options = {}) {
     if (!orderedIds.length) return pagedResult([], matchedCount, limit, currentOffset, { hasMore: false })
     const placeholders = orderedIds.map(() => '?').join(',')
     const [pageRows] = await conn.query(
-      `SELECT ${MATERIAL_ITEM_SELECT_SQL},
-              (
-                SELECT COUNT(*)
-                FROM material_items ranked
-                WHERE ranked.group_id = material_items.group_id
-                  AND ranked.deleted_at IS NULL
-                  AND ranked.id <= material_items.id
-              ) AS sequence_number
+      materialPageWithSequenceNumbers(`SELECT ${MATERIAL_ITEM_SELECT_SQL}
        FROM material_items
        WHERE id IN (${placeholders}) AND deleted_at IS NULL
-         AND ${ACTIVE_MATERIAL_GROUP_EXISTS_SQL}`,
+         AND ${ACTIVE_MATERIAL_GROUP_EXISTS_SQL}`),
       orderedIds,
     )
     const rowsById = new Map(pageRows.map((row) => [Number(row.id), mapMaterialItem(row)]))
@@ -504,7 +498,7 @@ async function loadMaterialPage(conn, filters = {}, options = {}) {
   const seek = cursor ? pageCursorSeek(cursorColumns, cursor.values) : { sql: '', params: [] }
   const pageOffset = cursor?.offset ?? offset
   const [rows] = await conn.query(
-    `
+    materialPageWithSequenceNumbers(`
     SELECT
       i.id,
       i.revision,
@@ -523,14 +517,13 @@ async function loadMaterialPage(conn, filters = {}, options = {}) {
       i.custom_fields_json,
       i.import_session_id,
       (SELECT COUNT(*) FROM material_assets a WHERE a.item_id = i.id) AS asset_count,
-      ${MATERIAL_SEQUENCE_NUMBER_SQL},
       DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM material_items i
     ${where.sql} ${seek.sql}
     ORDER BY ${materialOrderBy(where.sortMode)}
     LIMIT ${limit + 1}${cursor ? '' : ` OFFSET ${offset}`}
-    `,
+    `, materialOrderBy(where.sortMode)),
     [...where.params, ...seek.params],
   )
   const hasMore = rows.length > limit

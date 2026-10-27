@@ -19,7 +19,7 @@ import {
   createMarkdownSegmentProgress,
   markdownSegmentProgressForRevision,
 } from './markdownSegmentProgress'
-import { canUseKatexWorker, renderKatexOnMainThread, renderKatexSource } from './katexRenderClient'
+import { canUseKatexWorker, KATEX_SYNC_MAX_CHARS, renderKatexOnMainThread, renderKatexSource } from './katexRenderClient'
 import { hasFencedMermaidSignal, isStandaloneMermaidSource, prepareMarkdownDisplaySource } from './markdownUtils'
 import { safeMarkdownUrl } from './markdownSecurity'
 import { remarkDisplayAutolink } from './remarkDisplayAutolink'
@@ -523,23 +523,31 @@ function mathChildrenText(children: ReactNode): string {
 }
 
 function MarkdownKatex({ tex, display }: { tex: string; display: boolean }) {
-  const workerEnabled = canUseKatexWorker()
   const renderKey = useMemo(() => `${display ? 'display' : 'inline'}:${tex}`, [display, tex])
-  const syncHtml = useMemo(() => !workerEnabled || tex.length < 200
+  const syncHtml = useMemo(() => tex.length < KATEX_SYNC_MAX_CHARS
     ? renderKatexOnMainThread(tex, display)
-    : null, [display, tex, workerEnabled])
-  const [asyncHtml, setAsyncHtml] = useState<{ key: string; html: string } | null>(null)
-  const html = syncHtml ?? (asyncHtml?.key === renderKey ? asyncHtml.html : null)
+    : null, [display, tex])
+  const [attempt, setAttempt] = useState(0)
+  const [asyncResult, setAsyncResult] = useState<{ key: string; attempt: number; html: string | null; failed: boolean } | null>(null)
+  const currentResult = asyncResult?.key === renderKey && asyncResult.attempt === attempt ? asyncResult : null
+  const html = syncHtml ?? currentResult?.html ?? null
   useEffect(() => {
     if (syncHtml !== null) return
     let cancelled = false
-    void renderKatexSource(tex, display).then((result) => {
-      if (!cancelled) setAsyncHtml({ key: renderKey, html: result })
+    const controller = new AbortController()
+    void renderKatexSource(tex, display, controller.signal).then((result) => {
+      if (!cancelled) setAsyncResult({ key: renderKey, attempt, html: result, failed: false })
+    }).catch(() => {
+      if (!cancelled) setAsyncResult({ key: renderKey, attempt, html: null, failed: true })
     })
-    return () => { cancelled = true }
-  }, [display, renderKey, syncHtml, tex])
+    return () => { cancelled = true; controller.abort() }
+  }, [attempt, display, renderKey, syncHtml, tex])
   if (!html) {
-    return display ? <div className="katex-display">{tex}</div> : <span>{tex}</span>
+    const source = <>{tex}{currentResult?.failed ? <>
+      <span role="status">（暂未完成公式渲染，已保留原文）</span>
+      {canUseKatexWorker() ? <NativeButton type="button" className="native-action-button compact" onClick={() => setAttempt((current) => current + 1)}>重试公式渲染</NativeButton> : null}
+    </> : null}</>
+    return display ? <div className="katex-display">{source}</div> : <span>{source}</span>
   }
   // KaTeX displayMode 的 HTML 自带 katex-display，外层再套一层会让选择器和测试重复计数。
   return <span dangerouslySetInnerHTML={{ __html: html }} />

@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import test from 'node:test'
+import { createWorkerTaskRunner } from './worker-task-runner.mjs'
+
+function harness(maxPending = 3) {
+  const workers = []
+  const timers = new Set()
+  class FakeWorker extends EventEmitter {
+    constructor() { super(); this.messages = []; workers.push(this) }
+    ref() { this.referenced = true }
+    unref() { this.referenced = false }
+    postMessage(message) { this.messages.push(message) }
+    async terminate() { this.terminated = true }
+  }
+  const run = createWorkerTaskRunner(new URL('../runtime/competition-worker.mjs', import.meta.url), {
+    label: '测试计算', maxPending, timeoutMs: 100,
+    createWorker: () => new FakeWorker(),
+    setTimer: (callback) => { const timer = { callback, unref() {} }; timers.add(timer); return timer },
+    clearTimer: (timer) => timers.delete(timer),
+  })
+  const reply = (worker, value, error) => worker.emit('message', { id: worker.messages.at(-1).id, result: value, error })
+  return { run, workers, timers, reply }
+}
+
+test('worker queue is bounded and queued tasks do not start timeout clocks', async () => {
+  const { run, workers, timers, reply } = harness(2)
+  const first = run('first')
+  const second = run('second')
+  await assert.rejects(run('overflow'), /队列已满/)
+  assert.equal(workers[0].messages.length, 1)
+  assert.equal(timers.size, 1)
+  reply(workers[0], 'one')
+  assert.equal(await first, 'one')
+  assert.equal(workers[0].messages[1].payload, 'second')
+  reply(workers[0], 'two')
+  assert.equal(await second, 'two')
+  assert.equal(timers.size, 0)
+  assert.equal(workers[0].referenced, false)
+})
+
+test('a timed out task retires only its worker and preserves queued work', async () => {
+  const { run, workers, timers, reply } = harness()
+  const first = run('slow').catch((error) => error.message)
+  const second = run('next')
+  timers.values().next().value.callback()
+  assert.match(await first, /超时/)
+  assert.equal(workers[0].terminated, true)
+  assert.equal(workers[1].messages[0].payload, 'next')
+  workers[0].emit('error', new Error('late error'))
+  workers[0].emit('exit', 1)
+  reply(workers[0], 'late result')
+  reply(workers[1], 'recovered')
+  assert.equal(await second, 'recovered')
+})
+
+test('normal exit settles unfinished work and starts the next task on a new worker', async () => {
+  const { run, workers, reply } = harness()
+  const first = run('exiting').catch((error) => error.message)
+  const second = run('next')
+  workers[0].emit('exit', 0)
+  assert.match(await first, /已退出/)
+  reply(workers[1], 'ok')
+  assert.equal(await second, 'ok')
+})
+
+test('a domain error does not restart the worker or fail the rest of the queue', async () => {
+  const { run, workers, reply } = harness()
+  const first = run('invalid').catch((error) => error.message)
+  const second = run('valid')
+  reply(workers[0], undefined, 'bad input')
+  assert.equal(await first, 'bad input')
+  assert.equal(workers.length, 1)
+  reply(workers[0], 'valid output')
+  assert.equal(await second, 'valid output')
+})

@@ -2,6 +2,9 @@ import katex from 'katex'
 
 const WORKER_IDLE_MS = 60_000
 const WORKER_TIMEOUT_MS = 8_000
+const WORKER_MAX_PENDING = 128
+const WORKER_MAX_PENDING_CHARS = 1_000_000
+export const KATEX_SYNC_MAX_CHARS = 200
 
 const KATEX_MACROS = {
   '\\R': '\\mathbb{R}',
@@ -13,21 +16,26 @@ const KATEX_MACROS = {
 }
 
 type PendingJob = {
+  id: number
+  tex: string
+  display: boolean
   resolve: (html: string) => void
   reject: (error: Error) => void
-  timer: number
+  release?: () => void
 }
 
 type KatexWorkerResponse = { jobId: number; html: string | null; error?: string }
 
-const pendingJobs = new Map<number, PendingJob>()
+const pendingJobs: PendingJob[] = []
+let activeJob: PendingJob | null = null
+let pendingChars = 0
 let worker: Worker | null = null
-let workerUnavailable = false
 let nextJobId = 0
+let activeTimer: number | null = null
 let idleTimer: number | null = null
 
 export function canUseKatexWorker() {
-  return !workerUnavailable && typeof Worker === 'function'
+  return typeof Worker === 'function'
 }
 
 export function renderKatexOnMainThread(tex: string, display: boolean) {
@@ -41,86 +49,104 @@ export function renderKatexOnMainThread(tex: string, display: boolean) {
   })
 }
 
-function closeWorkerWhenIdle() {
-  if (pendingJobs.size || !worker) return
-  if (idleTimer !== null) window.clearTimeout(idleTimer)
-  idleTimer = window.setTimeout(() => {
-    if (pendingJobs.size) {
-      idleTimer = null
-      return
-    }
-    terminateWorker()
-  }, WORKER_IDLE_MS)
-}
-
 function terminateWorker() {
-  if (idleTimer !== null) {
-    window.clearTimeout(idleTimer)
-    idleTimer = null
-  }
-  const currentWorker = worker
+  if (idleTimer !== null) window.clearTimeout(idleTimer)
+  idleTimer = null
+  if (!worker) return
+  worker.onmessage = null
+  worker.onerror = null
+  worker.terminate()
   worker = null
-  if (!currentWorker) return
-  currentWorker.onmessage = null
-  currentWorker.onerror = null
-  currentWorker.terminate()
 }
 
-function failAllJobs(reason: string) {
-  for (const job of pendingJobs.values()) {
-    window.clearTimeout(job.timer)
-    job.reject(new Error(reason))
-  }
-  pendingJobs.clear()
+function finishJob(html: string | null, error?: string, deferNext = false) {
+  const job = activeJob
+  if (!job) return
+  if (activeTimer !== null) window.clearTimeout(activeTimer)
+  activeTimer = null
+  activeJob = null
+  job.release?.()
+  pendingChars -= job.tex.length
+  if (error || html === null) job.reject(new Error(error || '公式暂时无法渲染'))
+  else job.resolve(html)
+  // 一批组件同时卸载时先完成全部取消，避免逐个创建随后马上终止的线程。
+  if (deferNext) queueMicrotask(startNextJob)
+  else startNextJob()
+}
+
+function failActiveJob(reason: string) {
+  // 超时只结束当前公式，重建线程后继续队列；不要把所有长公式转回主线程。
   terminateWorker()
+  finishJob(null, reason, true)
 }
 
 function acquireWorker() {
-  if (idleTimer !== null) {
-    window.clearTimeout(idleTimer)
-    idleTimer = null
-  }
+  if (idleTimer !== null) window.clearTimeout(idleTimer)
+  idleTimer = null
   if (worker) return worker
-  worker = new Worker(new URL('./katexRenderWorker.ts', import.meta.url), { type: 'module' })
-  worker.onmessage = (event: MessageEvent<KatexWorkerResponse>) => {
+  const current = new Worker(new URL('./katexRenderWorker.ts', import.meta.url), { type: 'module' })
+  worker = current
+  current.onmessage = (event: MessageEvent<KatexWorkerResponse>) => {
     const message = event.data
-    const job = pendingJobs.get(message?.jobId)
-    if (!job) return
-    pendingJobs.delete(message.jobId)
-    window.clearTimeout(job.timer)
-    if (message.error || !message.html) job.reject(new Error(message.error || 'katex worker empty'))
-    else job.resolve(message.html)
-    closeWorkerWhenIdle()
+    if (worker !== current || message?.jobId !== activeJob?.id) return
+    finishJob(message.html, message.error)
   }
-  worker.onerror = () => {
-    workerUnavailable = true
-    failAllJobs('katex worker error')
+  current.onerror = () => {
+    if (worker === current) failActiveJob('公式渲染失败，请重试')
   }
-  return worker
+  return current
 }
 
-function renderKatexViaWorker(tex: string, display: boolean) {
+function startNextJob() {
+  if (activeJob) return
+  const job = pendingJobs.shift()
+  if (!job) {
+    if (worker) idleTimer = window.setTimeout(terminateWorker, WORKER_IDLE_MS)
+    return
+  }
+  activeJob = job
+  // 从实际派发时开始计时，排队时间不会误判为公式执行超时。
+  activeTimer = window.setTimeout(() => failActiveJob('公式渲染超时，请重试'), WORKER_TIMEOUT_MS)
+  try {
+    acquireWorker().postMessage({ jobId: job.id, tex: job.tex, display: job.display })
+  } catch {
+    failActiveJob('当前无法启动公式渲染，请重试')
+  }
+}
+
+function renderKatexViaWorker(tex: string, display: boolean, signal?: AbortSignal) {
+  if (pendingJobs.length + Number(activeJob !== null) >= WORKER_MAX_PENDING
+    || pendingChars + tex.length > WORKER_MAX_PENDING_CHARS) {
+    return Promise.reject(new Error('待渲染公式较多，请稍后重试'))
+  }
   return new Promise<string>((resolve, reject) => {
-    nextJobId += 1
-    const jobId = nextJobId
-    const timer = window.setTimeout(() => {
-      if (!pendingJobs.has(jobId)) return
-      workerUnavailable = true
-      failAllJobs('katex worker timeout')
-    }, WORKER_TIMEOUT_MS)
-    pendingJobs.set(jobId, { resolve, reject, timer })
-    try {
-      acquireWorker().postMessage({ jobId, tex, display })
-    } catch (error) {
-      workerUnavailable = true
-      failAllJobs(error instanceof Error ? error.message : 'katex worker unavailable')
+    const job: PendingJob = { id: ++nextJobId, tex, display, resolve, reject }
+    const cancel = () => {
+      if (activeJob === job) { failActiveJob('公式渲染已取消'); return }
+      const index = pendingJobs.indexOf(job)
+      if (index < 0) return
+      pendingJobs.splice(index, 1)
+      pendingChars -= tex.length
+      job.release?.()
+      reject(new Error('公式渲染已取消'))
     }
+    if (signal) {
+      signal.addEventListener('abort', cancel, { once: true })
+      job.release = () => signal.removeEventListener('abort', cancel)
+    }
+    pendingChars += tex.length
+    pendingJobs.push(job)
+    startNextJob()
   })
 }
 
-export function renderKatexSource(tex: string, display: boolean) {
-  if (canUseKatexWorker()) {
-    return renderKatexViaWorker(tex, display).catch(() => renderKatexOnMainThread(tex, display))
+export function renderKatexSource(tex: string, display: boolean, signal?: AbortSignal) {
+  if (signal?.aborted) return Promise.reject(new Error('公式渲染已取消'))
+  const fallback = (error: unknown): string => {
+    if (signal?.aborted || tex.length >= KATEX_SYNC_MAX_CHARS) throw error
+    return renderKatexOnMainThread(tex, display)
   }
-  return Promise.resolve(renderKatexOnMainThread(tex, display))
+  if (canUseKatexWorker()) return renderKatexViaWorker(tex, display, signal).catch(fallback)
+  // 受限浏览器仍可显示短公式；长公式由调用方保留原文，避免同步阻塞。
+  return Promise.reject(new Error('当前浏览器不支持后台公式渲染')).catch(fallback)
 }

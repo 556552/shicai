@@ -158,7 +158,8 @@ for (const fileName of domainEntries) {
     serverSource.includes(`import { ${commandFactory} } from './domain/${fileName}'`),
     `server/lan-server.mjs 未导入 ${commandFactory}`,
   )
-  const dependencies = repositorySource.match(/const\s*\{([\s\S]*?)\}\s*=\s*ctx/)?.[1]
+  // 只匹配同一组解构花括号，避免跨过局部解构把其他函数的变量误作注入依赖。
+  const dependencies = repositorySource.match(/const\s*\{([^{}]*?)\}\s*=\s*ctx\b/)?.[1]
     ?.split(',')
     .map((entry) => entry.replace(/\/\/.*$/g, '').trim().split(':')[0].trim())
     .filter((name) => /^[A-Za-z_$][\w$]*$/.test(name)) ?? []

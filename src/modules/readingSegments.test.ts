@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ReadingAnnotation } from './reading'
 import { annotatedTextSegments } from './readingSegments'
 
@@ -32,6 +32,33 @@ describe('annotated text segments', () => {
       const entries = Array.from({ length: 60 }, (_, index) => annotation(index + 1, random() % 120 - 10, random() % 120 - 10, (['highlight', 'note', 'bookmark'] as const)[random() % 3]))
       expect(annotatedTextSegments('x'.repeat(100), entries)).toEqual(reference('x'.repeat(100), entries))
     }
+  })
+
+  it('preserves stable ties and clipping across seeded duplicate IDs and empty text', () => {
+    let seed = 1729
+    const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2 ** 32 }
+    for (let sample = 0; sample < 250; sample += 1) {
+      const text = '文章 abc 😀'.repeat(sample % 23)
+      const entries = Array.from({ length: sample % 80 }, (_, index) => {
+        const start = Math.floor(random() * (text.length + 20)) - 10
+        return annotation(index % 19, start, start + Math.floor(random() * 45) - 5, (['note', 'highlight', 'bookmark'] as const)[index % 3])
+      })
+      expect(annotatedTextSegments(text, entries)).toEqual(reference(text, entries))
+    }
+  })
+
+  it('does not scan every annotation again for each text boundary', () => {
+    const entries = Array.from({ length: 300 }, (_, index) => annotation(index + 1, index * 10, index * 10 + 5))
+    let predicateCalls = 0
+    const filter = Array.prototype.filter
+    const spy = vi.spyOn(Array.prototype, 'filter').mockImplementation(function (this: unknown[], callback, thisArg) {
+      return filter.call(this, (value: unknown, index: number, array: unknown[]) => {
+        predicateCalls += 1
+        return callback.call(thisArg, value, index, array)
+      }) as unknown[]
+    })
+    try { annotatedTextSegments('x'.repeat(3001), entries) } finally { spy.mockRestore() }
+    expect(predicateCalls).toBeLessThan(entries.length * 10)
   })
 
   it('handles many boundaries without losing text', () => {

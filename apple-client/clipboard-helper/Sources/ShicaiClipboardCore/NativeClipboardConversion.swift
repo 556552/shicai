@@ -3,11 +3,11 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-public struct NativeClipboardItem: Codable {
+public struct NativeClipboardItem: Codable, Sendable {
     public var representations: [String: Data]
     public init(_ representations: [String: Data]) { self.representations = representations }
 }
-public struct NativeClipboardSnapshot: Codable {
+public struct NativeClipboardSnapshot: Codable, Sendable {
     public var changeCount: Int
     public var items: [NativeClipboardItem]
     public var sourceApp: String?

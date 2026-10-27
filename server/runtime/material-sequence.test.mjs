@@ -69,3 +69,19 @@ test('pinned and favorite items move to the front without changing sequence numb
     await connection.end()
   }
 })
+
+test('material pages do not count the full ID prefix separately for each row', async () => {
+  const { connection, groupId } = await createLibrary()
+  try {
+    await connection.execute("INSERT INTO material_items (group_id, value) VALUES (?, 'sequence probe')", [groupId])
+    const queries = []
+    const query = connection.query.bind(connection)
+    connection.query = async (sql, params) => {
+      queries.push(sql)
+      return query(sql, params)
+    }
+    await loadMaterialPage(connection, { groupId })
+    assert.doesNotMatch(queries.join('\n'), /ranked\.id\s*<=\s*(?:i|material_items)\.id/,
+      'a page must rank each relevant group once instead of repeating its prefix count')
+  } finally { await connection.end() }
+})

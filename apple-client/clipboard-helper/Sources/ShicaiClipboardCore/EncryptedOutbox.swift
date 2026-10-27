@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import Darwin
 
-public struct QueuedClipboardCapture: Codable, Identifiable, Equatable {
+public struct QueuedClipboardCapture: Codable, Identifiable, Equatable, Sendable {
     public var eventId: String
     public var captureHash: String
     public var recordJsonBase64: String
@@ -20,19 +20,19 @@ public struct QueuedClipboardCapture: Codable, Identifiable, Equatable {
     }
 }
 
-public struct ClipboardUploadCapture: Codable, Equatable {
+public struct ClipboardUploadCapture: Codable, Equatable, Sendable {
     public var eventId: String
     public var captureHash: String
     public var recordJsonBase64: String
 }
-public struct ClipboardUploadBatch: Codable, Equatable {
+public struct ClipboardUploadBatch: Codable, Equatable, Sendable {
     public var protocolVersion = 1
     public var deviceId: String
     public var scope: String
     public var batchId: String
     public var captures: [ClipboardUploadCapture]
 }
-public struct ClipboardUploadOutcome: Codable {
+public struct ClipboardUploadOutcome: Codable, Sendable {
     public var eventId: String
     public var captureHash: String
     public var recordId: String
@@ -41,7 +41,7 @@ public struct ClipboardUploadOutcome: Codable {
         self.eventId = eventId.lowercased(); self.captureHash = captureHash; self.recordId = recordId; self.status = status
     }
 }
-public struct ClipboardUploadAcknowledgement: Codable {
+public struct ClipboardUploadAcknowledgement: Codable, Sendable {
     public var protocolVersion: Int
     public var scope: String
     public var deviceId: String
@@ -53,7 +53,7 @@ public struct ClipboardUploadAcknowledgement: Codable {
     }
 }
 
-public struct ClipboardOutboxState: Codable {
+public struct ClipboardOutboxState: Codable, Sendable {
     public var version = 1
     public var identity: String
     public var records: [QueuedClipboardCapture] = []

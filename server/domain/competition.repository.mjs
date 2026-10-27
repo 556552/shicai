@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
-import { generateCompetition, normalizeCompetitionInput } from '../../shared/competition.mjs'
-import { COMPETITION_REPORT_MAX_BYTES, competitionRunFromRow } from '../runtime/competition-backup.mjs'
+import { normalizeCompetitionInput } from '../../shared/competition.mjs'
+import { competitionRunFromRow } from '../runtime/competition-backup.mjs'
 import { createCompetitionRoundOperations } from '../runtime/competition-rounds.mjs'
 import { createCompetitionTrendReader } from '../runtime/competition-trends.mjs'
-import { insertCompetitionTrend, prepareCompetitionTrend } from '../runtime/competition-trend-storage.mjs'
+import { insertCompetitionTrend } from '../runtime/competition-trend-storage.mjs'
+import { computeCompetitionRunAsync } from '../runtime/competition-worker-client.mjs'
 
 const RUN_COLUMNS = 'id, request_id, request_hash, report_json, created_at_ms, deleted_at_ms'
 
@@ -43,12 +44,9 @@ export function createCompetitionRepository(ctx) {
       const hash = createHash('sha256').update(JSON.stringify(input)).digest('hex')
       const previous = await withReadConn((conn) => loadRequest(conn, requestId, hash))
       if (previous) return previous
-      // 中文注释：数值计算在数据库连接租约外完成，避免大榜生成阻塞其他读写。
-      const report = generateCompetition(input)
-      const reportJson = JSON.stringify(report)
-      if (Buffer.byteLength(reportJson, 'utf8') > COMPETITION_REPORT_MAX_BYTES) throw new Error('模拟结果超过保存容量，请减少分部或个人资料配置')
-      const createdAtMs = Date.now()
-      const trend = prepareCompetitionTrend(report)
+      // 中文注释：计算与快照序列化移到工作线程，释放连接后等待，不阻塞其他API。
+      const { report, prepared } = await computeCompetitionRunAsync({ operation: 'create', input })
+      const { reportJson, createdAtMs, trend } = prepared
       return ctx.withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {

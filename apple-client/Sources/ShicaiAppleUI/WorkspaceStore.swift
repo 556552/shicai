@@ -11,6 +11,7 @@ public final class WorkspaceStore: ObservableObject {
     @Published public internal(set) var snapshot = WorkspaceSnapshot(.emptyObject) {
         didSet {
             materialsFilterRevision += 1
+            if snapshot.categories != oldValue.categories { categoryIndex = MaterialCategoryIndex(snapshot.categories) }
             guard notifications == .system else { return }
             let current = snapshot
             let notificationKey = Self.memoryNotificationKey(current)
@@ -168,6 +169,7 @@ public final class WorkspaceStore: ObservableObject {
     private var filteredMaterialsMemoRevision = -1
     private var filteredMaterialsMemo: [MaterialItem] = []
     private var materialsFilterRevision = 0
+    private var categoryIndex = MaterialCategoryIndex([])
     private var notificationObservers: Set<AnyCancellable> = []
     #if os(iOS)
     private let feedbackWatchBridge: FeedbackWatchBridge
@@ -310,26 +312,11 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public func categoryDescendantIDs(_ categoryID: Int) -> Set<Int> {
-        var result: Set<Int> = []
-        var pending = [categoryID]
-        while let current = pending.popLast() {
-            guard result.insert(current).inserted else { continue }
-            pending.append(contentsOf: snapshot.categories.filter { $0.parentID == current }.map(\.id))
-        }
-        return result
+        categoryIndex.descendantIDs(categoryID)
     }
 
     public func categoryPath(_ categoryID: Int?) -> String {
-        guard let categoryID else { return "未分类" }
-        let byID = Dictionary(uniqueKeysWithValues: snapshot.categories.map { ($0.id, $0) })
-        var names: [String] = []
-        var current = byID[categoryID]
-        var visited: Set<Int> = []
-        while let category = current, visited.insert(category.id).inserted {
-            names.insert(category.name, at: 0)
-            current = category.parentID.flatMap { byID[$0] }
-        }
-        return names.isEmpty ? "未分类" : names.joined(separator: " › ")
+        categoryIndex.path(categoryID)
     }
 
     public func groupIDs(in categoryID: Int?) -> Set<Int> {
@@ -2328,23 +2315,25 @@ public final class WorkspaceStore: ObservableObject {
 
     public func importDocument(text: String, sourceData: Data, fileName: String, sourceType: String) async {
         guard let groupID = selectedGroupID else { return }
-        let lines = preparedImportSegments(text)
-        guard !lines.isEmpty else {
-            errorMessage = "文件中没有可导入的文本"
-            return
-        }
+        // 固定本次导入的模板，后台准备期间切换模板不会改变已创建任务的内容。
+        let template = activeImportTemplate
         await perform {
+            let prepared = await Task.detached(priority: .utility) {
+                PreparedDocumentImport(text: text, sourceData: sourceData, splitOptions: template?.config.object("splitOptions") ?? [:])
+            }.value
+            guard !prepared.lines.isEmpty else { throw WorkspaceOperationError("文件中没有可导入的文本") }
+            let lines = prepared.lines
             let capacity = try await self.client.call(.check_import_capacity, payload: .object([
-                "estimatedBytes": .number(Double(max(sourceData.count, text.utf8.count))),
+                "estimatedBytes": .number(Double(max(sourceData.count, prepared.textBytes))),
             ]))
             if capacity["ok"]?.boolValue == false {
                 throw WorkspaceOperationError(capacity["warning"]?.stringValue ?? "服务端可用空间不足，无法开始导入")
             }
             let sessionKey = "apple-\(UUID().uuidString.lowercased())"
-            let digest = SHA256.hash(data: sourceData).map { String(format: "%02x", $0) }.joined()
-            var importConfig = self.activeImportTemplate?.config ?? [:]
+            let digest = prepared.digest
+            var importConfig = template?.config ?? [:]
             importConfig["source"] = .string("apple-native")
-            importConfig["templateId"] = self.activeImportTemplate.map { .number(Double($0.id)) } ?? .null
+            importConfig["templateId"] = template.map { .number(Double($0.id)) } ?? .null
             let session = try await self.client.call(.create_import_session, payload: .object([
                 "sessionKey": .string(sessionKey),
                 "targetGroupId": .number(Double(groupID)),
@@ -2354,38 +2343,20 @@ public final class WorkspaceStore: ObservableObject {
                 "sourceFileSize": .number(Double(sourceData.count)),
                 "sourceFileHash": .string(digest),
                 "totalCount": .number(Double(lines.count)),
-                "estimatedBytes": .number(Double(text.utf8.count)),
+                "estimatedBytes": .number(Double(prepared.textBytes)),
                 "config": .object(importConfig),
                 "targetPolicy": .object(["defaultGroupId": .number(Double(groupID))]),
                 "checkpoint": .object([:]),
             ]))
             guard let sessionID = session["id"]?.intValue else { throw BackendClientError.invalidResponse }
-            let items: [JSONValue] = lines.enumerated().map { index, line in
-                .object([
-                    "clientItemId": .string("line-\(index + 1)"),
-                    "targetGroupId": .number(Double(groupID)),
-                    "status": .string("draft"),
-                    "itemType": .string("text"),
-                    "title": .string(String(line.prefix(80))),
-                    "textPreview": .string(String(line.prefix(500))),
-                    "text": .string(line),
-                    "tags": .array([]),
-                    "sourceMeta": .object([
-                        "source": .string("apple-native"),
-                        "sourceFileName": .string(fileName),
-                        "lineNumber": .number(Double(index + 1)),
-                        "templateName": self.activeImportTemplate.map { .string($0.name) } ?? .null,
-                    ]),
-                    "originalSize": .number(Double(line.utf8.count)),
-                    "compressedSize": .number(Double(line.utf8.count)),
-                    "sortOrder": .number(Double(index)),
-                ])
-            }
-            for start in stride(from: 0, to: items.count, by: 40) {
-                let end = min(items.count, start + 40)
+            for start in stride(from: 0, to: lines.count, by: PreparedDocumentImport.batchSize) {
+                // 只构造当前上传批次；长文的预览截取和字段组装也留在后台。
+                let items = await Task.detached(priority: .utility) {
+                    prepared.items(start: start, groupID: groupID, fileName: fileName, templateName: template?.name)
+                }.value
                 _ = try await self.client.call(.upsert_import_items, payload: .object([
                     "sessionId": .number(Double(sessionID)),
-                    "items": .array(Array(items[start..<end])),
+                    "items": .array(items),
                 ]))
             }
             _ = try await self.client.call(.update_import_session, payload: .object([
@@ -3451,49 +3422,6 @@ public final class WorkspaceStore: ObservableObject {
             "fileName": .string(image.fileName), "mimeType": .string(image.mimeType),
             "dataBase64": .string(image.data.base64EncodedString()),
         ])
-    }
-
-    private func preparedImportSegments(_ text: String) -> [String] {
-        let normalized = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
-        let split = activeImportTemplate?.config.object("splitOptions") ?? [:]
-        let mode = split.string("mode", default: "auto")
-        let raw: [String]
-        switch mode {
-        case "blank":
-            raw = normalized.components(separatedBy: "\n\n")
-        case "separator":
-            let separator = split.string("separator", default: "---")
-            raw = separator.isEmpty ? normalized.components(separatedBy: .newlines) : normalized.components(separatedBy: separator)
-        case "page":
-            raw = normalized.components(separatedBy: "\u{000C}")
-        case "heading":
-            var sections: [String] = []
-            var current: [String] = []
-            for line in normalized.components(separatedBy: .newlines) {
-                if line.trimmingCharacters(in: .whitespaces).hasPrefix("#"), !current.isEmpty {
-                    sections.append(current.joined(separator: "\n"))
-                    current = []
-                }
-                current.append(line)
-            }
-            if !current.isEmpty { sections.append(current.joined(separator: "\n")) }
-            raw = sections
-        case "fixed":
-            let maximum = max(1, split.int("maxChars", default: 2_000))
-            var chunks: [String] = []
-            var start = normalized.startIndex
-            while start < normalized.endIndex {
-                let end = normalized.index(start, offsetBy: maximum, limitedBy: normalized.endIndex) ?? normalized.endIndex
-                chunks.append(String(normalized[start..<end]))
-                start = end
-            }
-            raw = chunks
-        default:
-            raw = normalized.components(separatedBy: .newlines)
-        }
-        let minimum = max(0, split.int("minChars"))
-        return raw.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && $0.count >= minimum }
     }
 
     private func applyRandomTemplateConfig(_ config: [String: JSONValue]) {

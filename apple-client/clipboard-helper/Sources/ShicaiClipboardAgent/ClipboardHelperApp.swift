@@ -113,20 +113,20 @@ private struct ClipboardSettings: View {
                         Text("待上传 \(store.queue.count) 条 · 本机队列已加密，只有完整回执确认后才移除记录。")
                         HStack {
                             Button("重试上传") { Task { await store.retryUpload() } }
-                            Button("重新打开存储", action: store.reopenStorage)
+                            Button("重新打开存储") { Task { await store.reopenStorage() } }
                             Button("显示存储目录", action: store.revealStorage)
                         }
                         HStack {
-                            Button("导出加密备份") { store.exportQueue(encrypted: true) }
-                            Button("导出可读原文") { store.exportQueue(encrypted: false) }
-                            Button("合并加密备份", action: store.importQueue)
-                            Button("导出旧工作区原文", action: store.exportArchivedQueue)
+                            Button("导出加密备份") { Task { await store.exportQueue(encrypted: true) } }
+                            Button("导出可读原文") { Task { await store.exportQueue(encrypted: false) } }
+                            Button("合并加密备份") { Task { await store.importQueue() } }
+                            Button("导出旧工作区原文") { Task { await store.exportArchivedQueue() } }
                         }
                         if store.stagedSnapshotAvailable {
                             Text("存在待处理原始快照：转换失败、容量满或意外退出后仍保留。恢复不会读取系统当前内容。").font(.caption)
                             HStack {
                                 Button("恢复原始快照") { Task { await store.recoverStagedSnapshot() } }
-                                Button("导出原始快照", action: store.exportStagedSnapshot)
+                                Button("导出原始快照") { Task { await store.exportStagedSnapshot() } }
                                 Button("删除原始快照") { confirm("snapshot") }
                             }
                         }
@@ -163,9 +163,9 @@ private struct ClipboardSettings: View {
             Button("取消", role: .cancel) { destructiveAction = nil }
             Button("确认", role: .destructive) {
                 if destructiveAction == "disconnect" { store.disconnect() }
-                else if destructiveAction == "snapshot" { store.discardStagedSnapshot() }
+                else if destructiveAction == "snapshot" { Task { await store.discardStagedSnapshot() } }
                 else if destructiveAction == "uninstall" { store.clearLocalDataAndQuit() }
-                else if let id = destructiveAction { store.dropRecord(id) }
+                else if let id = destructiveAction { Task { await store.dropRecord(id) } }
                 destructiveAction = nil
             }
         } message: { Text(destructiveAction == "disconnect" ? "断开会删除当前连接凭据。本机队列保留，需在网页另行撤销设备。" : "删除的本机记录或密钥无法恢复，请先导出需要保留的内容。云端素材不会被删除。") }

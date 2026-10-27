@@ -16,7 +16,7 @@ public enum ClipboardHelperError: LocalizedError {
     }
 }
 
-public enum HelperJSON: Codable, Equatable {
+public enum HelperJSON: Codable, Equatable, Sendable {
     case string(String), number(Double), bool(Bool), object([String: HelperJSON]), array([HelperJSON]), null
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
@@ -40,7 +40,7 @@ public enum HelperJSON: Codable, Equatable {
     }
 }
 
-public struct HelperSourcePart: Codable, Equatable {
+public struct HelperSourcePart: Codable, Equatable, Sendable {
     public var mimeType: String
     public var role: String
     public var encoding: String
@@ -56,7 +56,7 @@ public struct HelperSourcePart: Codable, Equatable {
     }
 }
 
-public struct HelperSourceArtifact: Codable, Equatable {
+public struct HelperSourceArtifact: Codable, Equatable, Sendable {
     public var schemaVersion = 2
     public var sourceKind = "clipboard"
     public var captureMode = "native-clipboard"
@@ -69,7 +69,7 @@ public struct HelperSourceArtifact: Codable, Equatable {
     }
 }
 
-public struct HelperImage: Codable, Equatable {
+public struct HelperImage: Codable, Equatable, Sendable {
     public var fileName: String
     public var mimeType: String
     public var dataBase64: String
@@ -78,7 +78,7 @@ public struct HelperImage: Codable, Equatable {
     }
 }
 
-public struct HelperCapture: Codable, Equatable, Identifiable {
+public struct HelperCapture: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var contentHash: String
     public var capturedAt: String
@@ -119,7 +119,7 @@ public struct HelperCapture: Codable, Equatable, Identifiable {
     }
 }
 
-public struct HelperConnection: Codable, Equatable {
+public struct HelperConnection: Codable, Equatable, Sendable {
     public var server: String
     public var workspaceScope: String
     public var deviceId: String
@@ -130,7 +130,7 @@ public struct HelperConnection: Codable, Equatable {
     public var storageIdentity: String { helperHash(Data("\(server)|\(workspaceScope)|\(deviceId)".utf8)) }
 }
 
-public struct HelperPreferences: Codable {
+public struct HelperPreferences: Codable, Sendable {
     public var captureEnabled = false
     public var uploadEnabled = true
     public var includeText = true

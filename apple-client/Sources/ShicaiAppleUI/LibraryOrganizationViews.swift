@@ -128,6 +128,7 @@ private struct CategoryEditorSheet: View {
     }
 
     var body: some View {
+        let excludedParentIDs = invalidParentIDs
         NavigationStack {
             Form {
                 Section("分类") {
@@ -137,7 +138,7 @@ private struct CategoryEditorSheet: View {
                 Section("保存目录") {
                     Picker("父分类", selection: $parentID) {
                         Text("根分类").tag(nil as Int?)
-                        ForEach(store.snapshot.categories.filter { !invalidParentIDs.contains($0.id) }) { candidate in
+                        ForEach(store.snapshot.categories.filter { !excludedParentIDs.contains($0.id) }) { candidate in
                             Text(store.categoryPath(candidate.id)).tag(Optional(candidate.id))
                         }
                     }

@@ -43,6 +43,7 @@
       "resources/local-service.mjs": "local-service.mjs",
       "resources/sqlite-worker.mjs": "sqlite-worker.mjs",
       "resources/code-repository-worker.mjs": "code-repository-worker.mjs",
+      "resources/competition-worker.mjs": "competition-worker.mjs",
       "resources/node_modules": "node_modules"
     },
     "icon": [

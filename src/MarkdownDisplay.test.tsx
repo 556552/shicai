@@ -14,6 +14,16 @@ const { readFileSync } = await import(/* @vite-ignore */ nodeFsSpecifier) as {
 const markdownStyles = readFileSync(new URL('./styles/apple-markdown.css', import.meta.url), 'utf8')
 
 describe('MarkdownDisplay', () => {
+  it('keeps long formulas as escaped source when no background renderer is available', () => {
+    vi.stubGlobal('Worker', undefined)
+    try {
+      const tex = 'x+'.repeat(200)
+      const html = renderToStaticMarkup(createElement(MarkdownDisplay, { source: `$$\n${tex}\n$$` }))
+      expect(html).toContain(tex)
+      expect(html).not.toContain('class="katex"')
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('segments long documents at safe paragraph boundaries without splitting code fences', () => {
     const fenced = `\`\`\`text\n${'x'.repeat(80)}\n\`\`\``
     const source = `${'a'.repeat(70)}\n\n${fenced}\n\n${'b'.repeat(70)}`
@@ -505,7 +515,7 @@ describe('markdown display preprocess stays off the full-document path', () => {
   it('keys asynchronous KaTeX HTML by the current formula', () => {
     const source = readFileSync(new URL('./MarkdownDisplay.tsx', import.meta.url), 'utf8')
 
-    expect(source).toContain('asyncHtml?.key === renderKey ? asyncHtml.html : null')
-    expect(source).toContain('setAsyncHtml({ key: renderKey, html: result })')
+    expect(source).toContain('asyncResult?.key === renderKey && asyncResult.attempt === attempt ? asyncResult : null')
+    expect(source).toContain('setAsyncResult({ key: renderKey, attempt, html: result, failed: false })')
   })
 })

@@ -105,6 +105,7 @@ npm run check:structure
 - `APP_UID` / `APP_GID`：Compose 内 app 与数据库初始化进程的 UID/GID，默认 `1000:1000`；宿主机 `server-data` 必须归其所有。
 - `HSTS_HEADER`：Caddy 的 HSTS 值，默认只约束当前域名。只有确认全部子域永久支持 HTTPS 后才追加 `includeSubDomains`。
 - `DB_POOL_CONNECTION_LIMIT`：浏览器服务的 MySQL 连接池上限，默认 30，可根据 MySQL 总连接预算和应用实例数调整。
+- `COMPETITION_WORKER_TIMEOUT_MS` / `COMPETITION_WORKER_MAX_PENDING`：模拟排行榜工作线程的单任务执行超时与总在途上限，默认 30 秒 / 4 项（含正在执行的任务）。排队任务不提前计时，超时重建线程后继续后续任务，不回退到服务主线程。修改后重启服务生效。
 - `MUTATION_REQUEST_TTL_DAYS`：离线写入幂等请求记录保留天数，默认 30 天。
 - `MAX_APP_QUOTE_ITEMS`：单次应用数据响应最多携带的语录数量，默认 500；可按部署容量在 100–10000 范围内调整。
 - `DOCUMENT_IMPORT_MAX_FILE_BYTES` / `DOCUMENT_IMPORT_MAX_TOTAL_BYTES` / `DOCUMENT_IMPORT_MAX_PREVIEW_ITEMS` / `DOCUMENT_IMPORT_MAX_PREVIEW_IMAGE_BYTES` / `DOCUMENT_IMPORT_MAX_DIRECT_SAVE_IMAGE_BYTES`：可选的文档导入运行时上限，全部默认不限制；仅在受控部署确有配额需求时设置，修改后重启服务即生效，无需重新构建前端。

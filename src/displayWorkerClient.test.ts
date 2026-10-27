@@ -216,7 +216,7 @@ describe('isolated worker client timeouts', () => {
     expect(highlightOnMainThread).not.toHaveBeenCalled()
   })
 
-  it('does not retry a timed-out KaTeX worker on later requests', async () => {
+  it('recreates a timed-out KaTeX worker on later requests', async () => {
     const { renderKatexSource } = await import('./katexRenderClient')
 
     const first = renderKatexSource('x', false)
@@ -226,8 +226,10 @@ describe('isolated worker client timeouts', () => {
     expect(firstWorker.terminated).toBe(true)
 
     const second = renderKatexSource('y', false)
-    await expect(second).resolves.toContain('katex')
-    expect(FakeTaskWorker.instances).toHaveLength(1)
+    const secondWorker = FakeTaskWorker.instances[1]
+    secondWorker.emit({ jobId: (secondWorker.posts[0] as { jobId: number }).jobId, html: 'katex recovered' })
+    await expect(second).resolves.toBe('katex recovered')
+    expect(FakeTaskWorker.instances).toHaveLength(2)
   })
 
   it('terminates the KaTeX worker when postMessage fails and keeps fallback available', async () => {
@@ -238,6 +240,6 @@ describe('isolated worker client timeouts', () => {
     expect(FakeTaskWorker.instances[0].terminated).toBe(true)
     expect(FakeTaskWorker.instances[0].onmessage).toBeNull()
     await expect(renderKatexSource('y', true)).resolves.toContain('katex')
-    expect(FakeTaskWorker.instances).toHaveLength(1)
+    expect(FakeTaskWorker.instances).toHaveLength(2)
   })
 })
