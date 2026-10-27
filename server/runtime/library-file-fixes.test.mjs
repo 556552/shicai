@@ -16,6 +16,9 @@ process.env.LIBRARY_FILE_DISK_WATERMARK_BYTES = '0'
 process.env.LIBRARY_FILE_ARCHIVE_EXTERNAL = '1'
 process.env.LIBRARY_FILE_TEXT_MAX_BYTES = '4096'
 process.env.LIBRARY_FILE_MAX_RESOURCES = '10'
+process.env.LIBRARY_FILE_BUNDLE_MAX_BYTES = '1024'
+process.env.LIBRARY_FILE_EXTERNAL_ARCHIVE_TIMEOUT_MS = '1000'
+process.env.LIBRARY_FILE_EXTERNAL_CONCURRENCY = '4'
 const { extractLibraryArchive, safeLibraryRelativePath } = await import('./library-file-archive.mjs')
 const { markdownFileOutline } = await import('./library-file-outline.mjs')
 const { readLibraryText, decodeLibraryText } = await import('./library-file-text.mjs')
@@ -135,6 +138,76 @@ test('already cached external links at unique resource limit need no new objects
   const file = await object('cached.md', '![A](https://example.com/a.png)\n![B](https://example.com/b.png)')
   const result = await buildLibraryFilePreview({ ...file, mime_type: 'text/markdown', metadata_json: JSON.stringify({ archiveExternal: true, resourceLinks: { 'https://example.com/a.png': first.relative_path, 'https://example.com/b.png': second.relative_path } }) }, resources, { fetchExternal: async () => { throw new Error('must reuse cached bytes') } })
   assert.deepEqual(result.resources, []); assert.deepEqual(result.metadata.archiveWarnings, [])
+})
+
+test('external downloads run with bounded concurrency and preserve partial results at deadline', async () => {
+  const source = Array.from({ length: 7 }, (_, index) => `![${index}](https://example.com/concurrent-${index}.png)`).join('\n')
+  const file = await object('concurrent.md', source)
+  let active = 0, peak = 0
+  const fetched = []
+  const result = await buildLibraryFilePreview({ ...file, mime_type: 'text/markdown', metadata_json: '{"archiveExternal":true}' }, [], {
+    fetchExternal: async (url) => {
+      active += 1; peak = Math.max(peak, active); fetched.push(url)
+      try { await new Promise((resolve) => setTimeout(resolve, 10)) } finally { active -= 1 }
+      return { buffer: Buffer.from(url), mimeType: 'image/png', finalUrl: url }
+    },
+  })
+  assert.equal(peak, 4)
+  assert.equal(fetched.length, 7)
+  assert.equal(result.resources.length, 7)
+  assert.deepEqual(result.metadata.archiveWarnings, [])
+
+  const timeoutFile = await object('timeout.md', Array.from({ length: 6 }, (_, index) => `![${index}](https://example.com/timeout-${index}.png)`).join('\n'))
+  const calls = [], aborted = []
+  const started = Date.now()
+  const partial = await buildLibraryFilePreview({ ...timeoutFile, mime_type: 'text/markdown', metadata_json: '{"archiveExternal":true}' }, [], {
+    fetchExternal: (url, { signal }) => {
+      calls.push(url)
+      if (url.endsWith('0.png')) return Promise.resolve({ buffer: Buffer.from('ok'), mimeType: 'image/png', finalUrl: url })
+      return new Promise((_, reject) => signal.addEventListener('abort', () => { aborted.push(url); reject(new Error('aborted')) }, { once: true }))
+    },
+  })
+  assert.ok(Date.now() - started < 2500, '外链整体期限未生效')
+  assert.equal(calls.length, 4)
+  assert.equal(aborted.length, 3)
+  assert.equal(partial.resources.length, 1)
+  assert.equal(partial.metadata.archiveWarnings.length, 5)
+  assert.ok(partial.metadata.resourceLinks['https://example.com/timeout-0.png'])
+})
+
+test('parallel downloads enforce the resource budget in discovery order', async () => {
+  const resources = await Promise.all(Array.from({ length: 9 }, (_, index) => object(`budget-${index}.bin`, 'x')))
+  const existing = resources.map((resource) => ({ ...resource, role: 'resource', mime_type: 'application/octet-stream' }))
+  const file = await object('budget.md', '![first](https://example.com/first.png)\n![second](https://example.com/second.png)')
+  const completed = []
+  const result = await buildLibraryFilePreview({ ...file, mime_type: 'text/markdown', metadata_json: '{"archiveExternal":true}' }, existing, {
+    fetchExternal: async (url) => {
+      await new Promise((resolve) => setTimeout(resolve, url.endsWith('first.png') ? 30 : 1))
+      completed.push(url)
+      return { buffer: Buffer.from(url), mimeType: 'image/png', finalUrl: url }
+    },
+  })
+  assert.ok(completed[0].endsWith('second.png'))
+  assert.equal(result.resources.length, 1)
+  assert.ok(result.metadata.resourceLinks['https://example.com/first.png'])
+  assert.equal(result.metadata.resourceLinks['https://example.com/second.png'], undefined)
+  assert.equal(result.metadata.archiveWarnings.length, 1)
+  assert.match(result.metadata.archiveWarnings[0], /数量预算/)
+})
+
+test('parallel downloads enforce the total byte budget in discovery order', async () => {
+  const file = await object('bytes.md', '![first](https://example.com/bytes-first.png)\n![second](https://example.com/bytes-second.png)')
+  const result = await buildLibraryFilePreview({ ...file, mime_type: 'text/markdown', metadata_json: '{"archiveExternal":true}' }, [], {
+    fetchExternal: async (url) => {
+      await new Promise((resolve) => setTimeout(resolve, url.endsWith('first.png') ? 30 : 1))
+      return { buffer: Buffer.alloc(700), mimeType: 'image/png', finalUrl: url }
+    },
+  })
+  assert.equal(result.resources.length, 1)
+  assert.ok(result.metadata.resourceLinks['https://example.com/bytes-first.png'])
+  assert.equal(result.metadata.resourceLinks['https://example.com/bytes-second.png'], undefined)
+  assert.equal(result.metadata.archiveWarnings.length, 1)
+  assert.match(result.metadata.archiveWarnings[0], /容量预算/)
 })
 
 test('persistent legacy signing secret survives independent processes and server restarts', async () => {

@@ -12,12 +12,19 @@ const RANDOM_HIT_HISTORY_LIMIT = 20_000
 
 export function createAnalyticsRepository(ctx) {
   const { withConfiguredConn } = ctx
+  const withReadConn = ctx.withConfiguredReadConn ?? withConfiguredConn
+  const loadBehaviorReport = ctx.loadProductBehaviorReport ?? loadProductBehaviorReport
 
   return {
     // 中文注释：统计报表统一走服务端聚合，避免前端拉取大批素材后再计算。
     async load_analytics_report(payload = {}) {
       const rangeDays = normalizeRangeDays(payload?.days)
-      return withConfiguredConn((conn) => loadAnalyticsReport(conn, rangeDays))
+      // 日志读取和聚合不依赖数据库，不能占用数据库租约。
+      const [report, productAnalytics] = await Promise.all([
+        withReadConn((conn) => loadAnalyticsReport(conn, rangeDays)),
+        loadBehaviorReport(rangeDays),
+      ])
+      return { ...report, productAnalytics }
     },
 
     async record_product_event(payload, req) {
@@ -50,7 +57,6 @@ async function loadAnalyticsReport(conn, rangeDays) {
     quoteClicks: await loadQuoteClicks(conn, rangeDays),
     historyFrequency: await loadHistoryFrequency(conn, rangeDays, todayKey),
     libraryPerformance: await loadLibraryPerformance(conn),
-    productAnalytics: await loadProductBehaviorReport(rangeDays),
   }
 }
 

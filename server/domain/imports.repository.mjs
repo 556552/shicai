@@ -1,9 +1,76 @@
+import { open } from 'node:fs/promises'
 import { normalizeClientRequestId } from '../runtime/idempotency.mjs'
 import { BINARY_IMPORT_FILES } from '../runtime/import-binary.mjs'
 import { IMPORT_CLEANUP_BATCH_SIZE } from '../runtime/config.mjs'
 import { reconcileImportSessionsForUnavailableGroups } from '../runtime/import-group-lifecycle.mjs'
-import { insertMaterialSourceArtifact, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
+import { insertInitialMaterialSourceArtifacts, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
 import { isTransactionInvalidatingError } from '../utils/errors.mjs'
+import { chunk, SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
+import { readNumberEnv } from '../utils/numbers.mjs'
+import { MAX_IMAGE_BYTES } from '../media/assets.mjs'
+
+const IMPORT_PREFETCH_HARD_LIMIT = 64 * 1024 * 1024
+const IMPORT_PREFETCH_MAX_BYTES = readNumberEnv('RTS_IMPORT_PREFETCH_MAX_BYTES', 16 * 1024 * 1024, { integer: true, min: 0, max: IMPORT_PREFETCH_HARD_LIMIT })
+
+function importAssetKey(asset) {
+  return JSON.stringify([asset.id, asset.fileName, asset.mimeType, asset.contentHash, asset.stagingFilePath,
+    asset.thumbnailStagingFilePath, asset.thumbnailMimeType, asset.fileSize, asset.thumbnailSize])
+}
+
+function importFileIdentity(info) {
+  return [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':')
+}
+
+// 文件大小先由打开的句柄确认，读取时严格受预算限制；异常交回原路径逐项处理。
+export async function prefetchImportAssets(assetsByClientId, { maxBytes, resolvePath, sha256 }) {
+  const prefetched = new Map()
+  let remaining = maxBytes
+  for (const assets of assetsByClientId.values()) {
+    for (const asset of assets) {
+      if (remaining <= 0) return prefetched
+      let imageFile
+      let thumbnailFile
+      try {
+        imageFile = await open(resolvePath(asset.stagingFilePath), 'r')
+        if (asset.thumbnailStagingFilePath) thumbnailFile = await open(resolvePath(asset.thumbnailStagingFilePath), 'r')
+        const imageInfo = await imageFile.stat()
+        const thumbnailInfo = thumbnailFile ? await thumbnailFile.stat() : null
+        const size = imageInfo.size + (thumbnailInfo?.size ?? 0)
+        if (!imageInfo.isFile() || !imageInfo.size || imageInfo.size > MAX_IMAGE_BYTES ||
+            (thumbnailInfo && !thumbnailInfo.isFile()) || size > remaining) continue
+        const readExact = async (file, info) => {
+          const buffer = Buffer.alloc(info.size)
+          let offset = 0
+          while (offset < buffer.length) {
+            const { bytesRead } = await file.read(buffer, offset, buffer.length - offset, offset)
+            if (!bytesRead) throw new Error('暂存文件读取不完整')
+            offset += bytesRead
+          }
+          if (importFileIdentity(await file.stat()) !== importFileIdentity(info)) throw new Error('暂存文件读取期间发生变化')
+          return buffer
+        }
+        const buffer = await readExact(imageFile, imageInfo)
+        const thumbnailBuffer = thumbnailFile ? await readExact(thumbnailFile, thumbnailInfo) : null
+        prefetched.set(importAssetKey(asset), {
+          imageIdentity: importFileIdentity(imageInfo),
+          thumbnailIdentity: thumbnailInfo ? importFileIdentity(thumbnailInfo) : '',
+          image: {
+            fileName: asset.fileName, mimeType: asset.mimeType, buffer, hash: asset.contentHash || sha256(buffer),
+            thumbnail: thumbnailBuffer ? { mimeType: asset.thumbnailMimeType, buffer: thumbnailBuffer, hash: '' } : null,
+          },
+        })
+        remaining -= size
+      } catch {
+        // 失败后不继续分配预读缓存；原保存路径仍负责记录具体错误。
+        return prefetched
+      } finally {
+        await imageFile?.close().catch(() => undefined)
+        await thumbnailFile?.close().catch(() => undefined)
+      }
+    }
+  }
+  return prefetched
+}
 
 export function createImportsRepository(ctx) {
   const {
@@ -60,6 +127,9 @@ export function createImportsRepository(ctx) {
   } = ctx
   const IMPORT_SESSION_LIST_ITEM_LIMIT = 24
   const IMPORT_ITEM_UPSERT_BATCH_SIZE = 40
+  const configuredPrefetchBytes = Number(ctx.importPrefetchMaxBytes ?? IMPORT_PREFETCH_MAX_BYTES)
+  const importPrefetchMaxBytes = Number.isFinite(configuredPrefetchBytes)
+    ? Math.max(0, Math.min(IMPORT_PREFETCH_HARD_LIMIT, Math.floor(configuredPrefetchBytes))) : IMPORT_PREFETCH_MAX_BYTES
   const importCleanupBatchSize = Math.min(
     1000,
     Math.max(1, Math.trunc(Number(configuredImportCleanupBatchSize) || IMPORT_CLEANUP_BATCH_SIZE)),
@@ -829,6 +899,19 @@ export function createImportsRepository(ctx) {
         ? payload.clientItemIds.map((id) => `${id}`.trim().slice(0, 120)).filter(Boolean)
         : []
       if (!sessionId) throw new Error('导入任务不存在')
+      const requestedWorkerId = `${payload._queueWorkerId ?? ''}`.trim().slice(0, 80)
+      let prefetchedAssets = new Map()
+      if (requestedWorkerId && requestedClientIds.length && importPrefetchMaxBytes > 0) {
+        const staged = await (withConfiguredReadConn ?? withConfiguredConn)(async (conn) => {
+          const session = await loadImportSession(conn, sessionId)
+          if (session.status !== 'running' || session.lockedBy !== requestedWorkerId) return new Map()
+          return loadImportAssets(conn, sessionId, requestedClientIds)
+        })
+        // 图片读取在租约外进行；保存阶段重新验证 worker 和素材定位信息。
+        prefetchedAssets = await prefetchImportAssets(staged, {
+          maxBytes: importPrefetchMaxBytes, resolvePath: resolveImportStagingPath, sha256,
+        })
+      }
       return withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const session = await loadImportSession(conn, sessionId)
@@ -945,6 +1028,8 @@ export function createImportsRepository(ctx) {
         const skippedItems = []
         const failedItems = []
         const pendingTagAssignments = []
+        const savedItemUpdates = []
+        const skippedItemIds = []
         const writtenPaths = []
         let committed = false
         try {
@@ -983,20 +1068,14 @@ export function createImportsRepository(ctx) {
               const prepared = preparedItems.get(item.id)
               if (prepared?.error) throw prepared.error
               if (!prepared) {
-                await conn.execute(
-                  "UPDATE import_items SET status = 'skipped', error_message = NULL WHERE id = ?",
-                  [item.id],
-                )
+                skippedItemIds.push(item.id)
                 skippedItems.push({ clientItemId: item.clientItemId, status: 'skipped', targetGroupId })
                 continue
               }
               const { contentHash, itemType, sourceMeta, tags, text, title, value } = prepared
               const seen = seenByGroup.get(targetGroupId) ?? new Set()
               if (payload.autoDeduplicate !== false && seen.has(contentHash)) {
-                await conn.execute(
-                  "UPDATE import_items SET status = 'skipped', error_message = NULL WHERE id = ?",
-                  [item.id],
-                )
+                skippedItemIds.push(item.id)
                 skippedItems.push({ clientItemId: item.clientItemId, status: 'skipped', targetGroupId })
                 continue
               }
@@ -1050,7 +1129,22 @@ export function createImportsRepository(ctx) {
 
               if (createdMaterialItem) {
                 async function* stagedImages() {
-                  for (const asset of stagedAssets) yield stagedAssetToMaterialImage(asset)
+                  for (const asset of stagedAssets) {
+                    const key = importAssetKey(asset)
+                    const prefetched = prefetchedAssets.get(key)
+                    prefetchedAssets.delete(key)
+                    let unchanged = false
+                    if (prefetched) {
+                      try {
+                        const imageInfo = await stat(resolveImportStagingPath(asset.stagingFilePath))
+                        const thumbnailInfo = asset.thumbnailStagingFilePath
+                          ? await stat(resolveImportStagingPath(asset.thumbnailStagingFilePath)) : null
+                        unchanged = importFileIdentity(imageInfo) === prefetched.imageIdentity &&
+                          (thumbnailInfo ? importFileIdentity(thumbnailInfo) : '') === prefetched.thumbnailIdentity
+                      } catch { /* 回退原读取路径，保留原错误处理。 */ }
+                    }
+                    yield unchanged ? prefetched.image : stagedAssetToMaterialImage(asset)
+                  }
                 }
                 const { assets, writtenPaths: savedAssetPaths } = await insertMaterialAssetsFromImageIterable(
                   conn,
@@ -1060,12 +1154,10 @@ export function createImportsRepository(ctx) {
                 )
                 itemWrittenPaths.push(...savedAssetPaths)
                 writtenPaths.push(...savedAssetPaths)
-                await insertMaterialSourceArtifact(conn, itemId, item.sourceArtifact, text, assets)
+                // 新素材没有历史修订，直接写入首个修订，避免逐条查询最大版本。
+                await insertInitialMaterialSourceArtifacts(conn, [{ itemId, source: item.sourceArtifact, canonicalText: text, assets }])
               }
-              await conn.execute(
-                "UPDATE import_items SET status = 'saved', material_item_id = ?, target_group_id = ?, error_message = NULL WHERE id = ?",
-                [itemId, targetGroupId, item.id],
-              )
+              savedItemUpdates.push({ id: item.id, itemId, targetGroupId })
               if (createdMaterialItem) {
                 pendingTagAssignments.push({ targetType: 'material', itemId, tags })
               }
@@ -1096,6 +1188,24 @@ export function createImportsRepository(ctx) {
             }
           }
 
+          // 结果状态只在事务提交后可见，集中更新可减少每条素材一次数据库往返。
+          for (const batch of chunk(savedItemUpdates, SQL_BATCH_SIZE)) {
+            const cases = batch.map(() => 'WHEN ? THEN ?').join(' ')
+            await conn.execute(
+              `UPDATE import_items SET status = 'saved',
+                 material_item_id = CASE id ${cases} ELSE material_item_id END,
+                 target_group_id = CASE id ${cases} ELSE target_group_id END, error_message = NULL
+               WHERE id IN (${batch.map(() => '?').join(',')})`,
+              [...batch.flatMap((entry) => [entry.id, entry.itemId]),
+                ...batch.flatMap((entry) => [entry.id, entry.targetGroupId]), ...batch.map((entry) => entry.id)],
+            )
+          }
+          for (const batch of chunk(skippedItemIds, SQL_BATCH_SIZE)) {
+            await conn.execute(
+              `UPDATE import_items SET status = 'skipped', error_message = NULL WHERE id IN (${batch.map(() => '?').join(',')})`,
+              batch,
+            )
+          }
           await syncItemTagsBatch(conn, pendingTagAssignments)
           const [countRows] = await conn.execute(
             `SELECT

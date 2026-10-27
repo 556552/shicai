@@ -5,6 +5,7 @@ import { libraryMimeForName, resolveLibraryFilePath, storeLibraryFileFromPath } 
 import {
   LIBRARY_FILE_ARCHIVE_EXTERNAL, LIBRARY_FILE_BUNDLE_MAX_BYTES, LIBRARY_FILE_MAX_RESOURCES,
   LIBRARY_FILE_STAGING_ROOT, LIBRARY_FILE_TEXT_MAX_BYTES, LIBRARY_FILE_CONVERSION_TIMEOUT_MS, LIBRARY_FILE_EXTERNAL_TIMEOUT_MS,
+  LIBRARY_FILE_EXTERNAL_ARCHIVE_TIMEOUT_MS, LIBRARY_FILE_EXTERNAL_CONCURRENCY,
 } from './library-file-config.mjs'
 import { extractLibraryArchive } from './library-file-archive.mjs'
 import { fetchLibraryExternalResource } from './library-file-external.mjs'
@@ -174,35 +175,57 @@ export async function buildLibraryFilePreview(file, existingResources = [], opti
         await new Promise((resolve) => setImmediate(resolve))
       }
       const findMapped = (link) => byPath.get(resourceLinks[link])
-      for (let linkIndex = 0; linkIndex < links.length; linkIndex += 1) {
-        const link = links[linkIndex]
+      const archiveDeadline = Math.min(deadline, Date.now() + LIBRARY_FILE_EXTERNAL_ARCHIVE_TIMEOUT_MS)
+      const prepareLink = async (link) => {
+        const remaining = archiveDeadline - Date.now()
+        if (remaining <= 0) throw new Error('外链归档处理超时')
+        const resource = findMapped(link)
+        if (resource) {
+          const info = await stat(resolveLibraryFilePath(resource.file_path)).catch(() => null)
+          if (info?.isFile() && info.size === Number(resource.file_size)) {
+            return { resource, css: resource.mime_type === 'text/css' ? await readLibraryText(resolveLibraryFilePath(resource.file_path)) : undefined }
+          }
+        }
+        const remotePath = resourceLinks[link] || `_remote/${digest(link)}${path.extname(new URL(link).pathname).replace(/[^.a-zA-Z0-9]/g, '').slice(0, 12) || '.bin'}`
+        if (!available.has(`resource:${remotePath}`) && available.size >= LIBRARY_FILE_MAX_RESOURCES) throw new Error('文档外链超过资源数量预算')
+        // 每批最多保留配置数量的下载结果；总期限到达时主动取消真实请求。
+        const controller = new AbortController()
+        const timeoutMs = Math.min(remaining, LIBRARY_FILE_EXTERNAL_TIMEOUT_MS)
+        let timer
         try {
-          const remaining = deadline - Date.now()
-          if (remaining <= 0) throw new Error('外链归档处理超时')
-          let resource = findMapped(link)
-          let css
-          if (resource) {
-            const info = await stat(resolveLibraryFilePath(resource.file_path)).catch(() => null)
-            if (!info?.isFile() || info.size !== Number(resource.file_size)) resource = null
-            else if (resource.mime_type === 'text/css') css = await readLibraryText(resolveLibraryFilePath(resource.file_path))
-          }
-          if (!resource) {
-            const remotePath = resourceLinks[link] || `_remote/${digest(link)}${path.extname(new URL(link).pathname).replace(/[^.a-zA-Z0-9]/g, '').slice(0, 12) || '.bin'}`
-            if (!available.has(`resource:${remotePath}`) && available.size >= LIBRARY_FILE_MAX_RESOURCES) throw new Error('文档外链超过资源数量预算')
-            const fetched = await (options.fetchExternal || fetchLibraryExternalResource)(link, { timeoutMs: Math.min(remaining, LIBRARY_FILE_EXTERNAL_TIMEOUT_MS) })
-            const replaced = available.get(`resource:${remotePath}`)
-            const bytes = availableBytes - Number(replaced?.file_size || 0) + fetched.buffer.length
-            if (bytes > LIBRARY_FILE_BUNDLE_MAX_BYTES) throw new Error('外链归档超过资源包容量预算')
-            const localPath = path.join(temporaryDirectory, digest(link))
-            await writeFile(localPath, fetched.buffer, { mode: 0o600 })
-            resource = await add(localPath, remotePath, 'resource', fetched.mimeType)
-            resourceLinks[link] = remotePath
-            resourceSources[remotePath] = fetched.finalUrl
-            if (fetched.mimeType === 'text/css') css = await readLibraryText(localPath)
-          }
-          // 缓存 CSS 也要重访依赖，首轮部分失败后重试不会误清空缺失资源警告。
-          if (css !== undefined) for (const dependency of libraryCssLinks(css, resourceSources[resource.relative_path] || link)) queueLink(dependency)
-        } catch (error) { warnings.push(`${link}：${error.message}`) }
+          const fetched = await Promise.race([
+            (options.fetchExternal || fetchLibraryExternalResource)(link, { timeoutMs, signal: controller.signal }),
+            new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error('外链归档处理超时')) }, timeoutMs) }),
+          ])
+          return { fetched, remotePath }
+        } finally { clearTimeout(timer) }
+      }
+      // 网络下载有界并行；写入与容量核算按发现顺序串行，避免并发绕过资源预算。
+      for (let linkIndex = 0; linkIndex < links.length;) {
+        const batch = links.slice(linkIndex, linkIndex + LIBRARY_FILE_EXTERNAL_CONCURRENCY)
+        linkIndex += batch.length
+        const prepared = await Promise.allSettled(batch.map(prepareLink))
+        for (let index = 0; index < batch.length; index += 1) {
+          const link = batch[index]
+          try {
+            if (prepared[index].status === 'rejected') throw prepared[index].reason
+            let { resource, css, fetched, remotePath } = prepared[index].value
+            if (fetched) {
+              if (!available.has(`resource:${remotePath}`) && available.size >= LIBRARY_FILE_MAX_RESOURCES) throw new Error('文档外链超过资源数量预算')
+              const replaced = available.get(`resource:${remotePath}`)
+              const bytes = availableBytes - Number(replaced?.file_size || 0) + fetched.buffer.length
+              if (bytes > LIBRARY_FILE_BUNDLE_MAX_BYTES) throw new Error('外链归档超过资源包容量预算')
+              const localPath = path.join(temporaryDirectory, digest(link))
+              await writeFile(localPath, fetched.buffer, { mode: 0o600 })
+              resource = await add(localPath, remotePath, 'resource', fetched.mimeType)
+              resourceLinks[link] = remotePath
+              resourceSources[remotePath] = fetched.finalUrl
+              if (fetched.mimeType === 'text/css') css = await readLibraryText(localPath)
+            }
+            // 缓存 CSS 也要重访依赖，首轮部分失败后重试不会误清空缺失资源警告。
+            if (css !== undefined) for (const dependency of libraryCssLinks(css, resourceSources[resource.relative_path] || link)) queueLink(dependency)
+          } catch (error) { warnings.push(`${link}：${error.message}`) }
+        }
       }
       metadata.resourceLinks = resourceLinks
       metadata.resourceSources = resourceSources

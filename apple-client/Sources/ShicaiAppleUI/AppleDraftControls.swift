@@ -296,6 +296,8 @@ struct IsolatedSearchableModifier: ViewModifier {
 
     private func scheduleCommit(_ newValue: String) {
         debounceTask?.cancel()
+        // 清空搜索立即恢复完整列表，普通输入仍保持防抖。
+        if newValue.isEmpty { commit(newValue); return }
         debounceTask = Task {
             try? await Task.sleep(nanoseconds: 250_000_000)
             if Task.isCancelled { return }

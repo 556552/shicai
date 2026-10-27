@@ -215,7 +215,8 @@ struct ResultPresentationView: View {
                     Text("内容").frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .font(.headline).padding(12)
-                ForEach(indexedTexts(store.generationValues)) { item in
+                ForEach(store.generationValues.indices, id: \.self) { index in
+                    let item = IndexedText(index: index, value: store.generationValues[index])
                     Divider()
                     HStack(alignment: .top) {
                         Text((item.index + 1).formatted()).monospacedDigit().foregroundStyle(AppleSemanticColor.secondaryText)
@@ -235,7 +236,8 @@ struct ResultPresentationView: View {
     private var listContent: some View {
         ScrollView {
             LazyVStack(spacing: density == .compact ? 5 : 10) {
-                ForEach(indexedTexts(store.generationValues)) { item in
+                ForEach(store.generationValues.indices, id: \.self) { index in
+                    let item = IndexedText(index: index, value: store.generationValues[index])
                     HStack(alignment: .firstTextBaseline, spacing: 14) {
                         Text((item.index + 1).formatted()).monospacedDigit().foregroundStyle(AppleSemanticColor.secondaryText)
                             .frame(minWidth: 34, alignment: .trailing)
@@ -253,7 +255,8 @@ struct ResultPresentationView: View {
     private var cardContent: some View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: cardMinimumWidth), spacing: cardSpacing)], spacing: cardSpacing) {
-                ForEach(indexedTexts(store.generationValues)) { item in
+                ForEach(store.generationValues.indices, id: \.self) { index in
+                    let item = IndexedText(index: index, value: store.generationValues[index])
                     PresentationResultCard(
                         index: item.index,
                         value: item.value,

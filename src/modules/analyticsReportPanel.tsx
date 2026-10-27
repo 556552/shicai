@@ -23,6 +23,7 @@ import { runUiAction } from '../ui/asyncAction'
 import { useAnalyticsBackend } from './backendHooks'
 import type { AnalyticsReport, ProductAnalyticsReport, ProductAnalyticsSettings } from './analyticsTypes'
 import { subscribeServerChanges } from '../serverEvents'
+import { createLatestSerialRequest } from './latestSerialRequest'
 
 type AnalyticsRange = '30' | '90' | '180'
 type AnalyticsRetention = '90' | '180' | '365'
@@ -111,7 +112,18 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
   const [privacyBusy, setPrivacyBusy] = useState(false)
   const [error, setError] = useState('')
   const requestIdRef = useRef(0)
+  const requestQueue = useMemo(() => createLatestSerialRequest<AnalyticsReport>(), [])
+  const mountedRef = useRef(false)
   const canLoad = statusOk
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      requestIdRef.current += 1
+      requestQueue.invalidate()
+    }
+  }, [requestQueue])
 
   const summary = useMemo(() => {
     if (!report) return null
@@ -128,22 +140,17 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
   }, [report])
 
   const loadReport = useCallback(async () => {
-    if (!canLoad) return
+    if (!canLoad || !mountedRef.current) return
     const requestId = requestIdRef.current + 1
     requestIdRef.current = requestId
     setLoading(true)
     setError('')
-    try {
-      const nextReport = await analyticsBackend.loadAnalyticsReport(Number(rangeDays))
-      if (requestIdRef.current === requestId) setReport(normalizeAnalyticsReport(nextReport))
-    } catch (loadError) {
-      if (requestIdRef.current === requestId) {
-        setError(loadError instanceof Error ? loadError.message : '统计报表加载失败')
-      }
-    } finally {
-      if (requestIdRef.current === requestId) setLoading(false)
-    }
-  }, [analyticsBackend, canLoad, rangeDays])
+    const result = await requestQueue.run(() => analyticsBackend.loadAnalyticsReport(Number(rangeDays)))
+    if (!mountedRef.current || requestIdRef.current !== requestId || !result) return
+    if (result.ok) setReport(normalizeAnalyticsReport(result.value))
+    else setError(result.error instanceof Error ? result.error.message : '统计报表加载失败')
+    setLoading(false)
+  }, [analyticsBackend, canLoad, rangeDays, requestQueue])
 
   const savePrivacySettings = useCallback(async (patch: Partial<{
     anonymous: boolean
@@ -193,6 +200,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
     const loadTimer = window.setTimeout(() => {
       if (!canLoad) {
         requestIdRef.current += 1
+        requestQueue.invalidate()
         setReport(null)
         setError('')
         setLoading(false)
@@ -203,7 +211,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
     return () => {
       window.clearTimeout(loadTimer)
     }
-  }, [canLoad, loadReport])
+  }, [canLoad, loadReport, requestQueue])
 
   useEffect(() => {
     if (!canLoad) return

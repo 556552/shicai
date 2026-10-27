@@ -1,4 +1,5 @@
 import { normalizedBackupDateTime } from '../utils/validation.mjs'
+import { createBatchInserter } from '../utils/sql-batch.mjs'
 
 export async function restoreBackupLearningAndFeedback(conn, backup, {
   historyKeyToId,
@@ -64,16 +65,15 @@ export async function restoreBackupLearningAndFeedback(conn, backup, {
       ])
     }
   }
+  const attempts = createBatchInserter(conn, `INSERT INTO learning_attempts
+    (session_id, step_key, action_type, object_type, object_id, response_text,
+     score, confidence, used_hint, error_type, duration_ms, feedback_json, created_at)
+   VALUES ?`)
   for (const attempt of (Array.isArray(backup.learningAttempts) ? backup.learningAttempts : []).slice(0, 500_000)) {
     const sessionId = learningSessionKeyToId.get(`${attempt.sessionBackupId ?? ''}`.trim())
     if (!sessionId) continue
     const objectType = `${attempt.objectType ?? 'manual'}`
-    await conn.execute(
-      `INSERT INTO learning_attempts
-        (session_id, step_key, action_type, object_type, object_id, response_text,
-         score, confidence, used_hint, error_type, duration_ms, feedback_json, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
+    await attempts.add([
         sessionId,
         `${attempt.stepKey ?? 'step'}`.slice(0, 64),
         `${attempt.actionType ?? 'reflect'}`.slice(0, 20),
@@ -88,9 +88,9 @@ export async function restoreBackupLearningAndFeedback(conn, backup, {
         JSON.stringify(attempt.feedback && typeof attempt.feedback === 'object' ? attempt.feedback : {}),
         normalizedBackupDateTime(attempt.createdAt)
           ?? new Date().toISOString().slice(0, 19).replace('T', ' '),
-      ],
-    )
+    ])
   }
+  await attempts.flush()
 
   const preferences = backup.feedbackPreferences && typeof backup.feedbackPreferences === 'object'
     ? backup.feedbackPreferences

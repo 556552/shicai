@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { SqliteConnection } from '../db/sqlite.mjs'
-import { loadQuoteClicks } from './analytics.repository.mjs'
+import { createAnalyticsRepository, loadQuoteClicks } from './analytics.repository.mjs'
 
 test('quote click analytics exclude items whose quote group is deleted', async () => {
   const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
@@ -37,4 +37,24 @@ test('quote click analytics exclude items whose quote group is deleted', async (
   } finally {
     await connection.end()
   }
+})
+
+test('analytics report uses a read lease and releases it without waiting for the event log', async () => {
+  let releaseLog
+  const pendingLog = new Promise((resolve) => { releaseLog = resolve })
+  let readReleased = false
+  const repository = createAnalyticsRepository({
+    withConfiguredConn: () => { throw new Error('unexpected write lease') },
+    withConfiguredReadConn: async (handler) => {
+      const result = await handler({ query: async () => [[]] })
+      readReleased = true
+      return result
+    },
+    loadProductBehaviorReport: () => pendingLog,
+  })
+  const pendingReport = repository.load_analytics_report({ days: 1 })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(readReleased, true)
+  releaseLog({ eventCount: 3 })
+  assert.deepEqual((await pendingReport).productAnalytics, { eventCount: 3 })
 })

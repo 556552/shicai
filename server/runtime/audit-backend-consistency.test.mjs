@@ -43,7 +43,7 @@ test('import transaction failures abort the batch without reporting rolled-back 
       commit: async () => { if (transactionActive) await db.commit(); transactionActive = false },
       rollback: async () => { if (transactionActive) await db.rollback(); transactionActive = false },
     }
-    const repository = createImportsRepository({ ...createServerCommandContext(), withConfiguredConn: (handler) => handler(conn), actorLabel: () => 'test' })
+    const repository = createImportsRepository({ ...createServerCommandContext(), withConfiguredConn: (handler) => handler(conn), withConfiguredReadConn: (handler) => handler(conn), actorLabel: () => 'test' })
     await assert.rejects(repository.commit_import_session({ sessionId: 1, _queueWorkerId: 'worker', requestId: 'transaction-test', clientItemIds: ['item-1', 'item-2'] }, {}), { code: 'ER_LOCK_DEADLOCK' })
     const [materials] = await db.query('SELECT id FROM material_items')
     const [items] = await db.query('SELECT status, material_item_id FROM import_items')

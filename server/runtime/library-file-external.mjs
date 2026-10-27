@@ -7,7 +7,8 @@ import { LIBRARY_FILE_EXTERNAL_MAX_BYTES, LIBRARY_FILE_EXTERNAL_TIMEOUT_MS } fro
 
 // 中文注释：归档外链沿用已有公网地址判定，并把 DNS 结果固定到实际连接，防止重定向与 DNS 重绑定访问内网。
 export async function fetchLibraryExternalResource(value, options = {}) {
-  const signal = AbortSignal.timeout(options.timeoutMs ?? LIBRARY_FILE_EXTERNAL_TIMEOUT_MS)
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? LIBRARY_FILE_EXTERNAL_TIMEOUT_MS)
+  const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout
   const maxBytes = options.maxBytes ?? LIBRARY_FILE_EXTERNAL_MAX_BYTES
   let url = normalizeWebDocumentUrl(value)
   for (let redirects = 0; redirects <= 5; redirects += 1) {

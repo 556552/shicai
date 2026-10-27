@@ -189,3 +189,43 @@ test('batch field remapping preserves custom values, relation IDs and historical
     }
   } finally { await close() }
 })
+
+test('restore batches reading annotations and learning attempts while preserving values and references', async () => {
+  const { conn, close } = await openDatabase()
+  try {
+    const query = conn.query.bind(conn)
+    const writes = { annotations: 0, attempts: 0 }
+    conn.query = (sql, ...args) => {
+      if (/INSERT INTO material_reading_annotations/i.test(sql)) writes.annotations += 1
+      if (/INSERT INTO learning_attempts/i.test(sql)) writes.attempts += 1
+      return query(sql, ...args)
+    }
+    const annotations = Array.from({ length: 403 }, (_, index) => ({
+      annotationType: index === 1 ? 'bookmark' : 'note', startOffset: 1, endOffset: 4,
+      note: `笔记 ${index}`, createdAt: '2025-01-02 03:04:05', updatedAt: '2025-01-02 03:04:05',
+    }))
+    const attempts = Array.from({ length: 403 }, (_, index) => ({
+      sessionBackupId: 'session-1', objectType: 'material', objectBackupId: 'item-1',
+      stepKey: `step-${index}`, response: `回答 ${index}`, createdAt: '2025-01-02 03:04:05',
+    }))
+    attempts.push({ sessionBackupId: 'missing', stepKey: 'ignored' })
+    await restoreBackupData(conn, {
+      version: 11,
+      groups: [{ name: '恢复验证', items: [{ backupId: 'item-1', value: '测试正文', reading: { annotations } }] }],
+      learningSessions: [{ backupId: 'session-1', sourceType: 'material', sourceBackupId: 'item-1' }],
+      learningAttempts: attempts,
+    })
+    conn.query = query
+    assert.deepEqual(writes, { annotations: 3, attempts: 3 })
+    const [savedAnnotations] = await conn.query('SELECT annotation_type, start_offset, end_offset, excerpt, note, created_at FROM material_reading_annotations ORDER BY id')
+    assert.equal(savedAnnotations.length, 403)
+    assert.equal(savedAnnotations[0].excerpt, '试正文')
+    assert.equal(savedAnnotations[1].end_offset, 1)
+    assert.equal(savedAnnotations[1].excerpt, null)
+    assert.equal(savedAnnotations[402].note, '笔记 402')
+    const [savedAttempts] = await conn.query('SELECT a.step_key, a.response_text, a.object_id, s.source_id FROM learning_attempts a JOIN learning_sessions s ON s.id = a.session_id ORDER BY a.id')
+    assert.equal(savedAttempts.length, 403)
+    assert.equal(savedAttempts[402].response_text, '回答 402')
+    assert.equal(Number(savedAttempts[0].object_id), Number(savedAttempts[0].source_id))
+  } finally { await close() }
+})

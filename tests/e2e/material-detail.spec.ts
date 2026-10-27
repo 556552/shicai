@@ -1632,3 +1632,80 @@ test('mobile focus reading keeps long selections and the final text inside the v
     await expect(dialog.locator('.zen-focus-mode')).toHaveCount(0)
   }
 })
+
+test('reading annotation pages preserve navigation, editing and deletion', async ({ page }) => {
+  await mockApp(page)
+  const state = { status: 'unread', progress: 0, positionOffset: 0, positionLabel: '', summary: '', reviewQuestions: [], insightsHash: null, lastReadAt: null, completedAt: null, updatedAt: null }
+  const annotations = Array.from({ length: 101 }, (_, index) => ({
+    id: index + 1, itemId: 1, annotationType: 'bookmark',
+    startOffset: Math.floor((index + 1) * SECTIONED_DETAIL.length / 102),
+    endOffset: Math.floor((index + 1) * SECTIONED_DETAIL.length / 102),
+    excerpt: '', note: `书签备注 ${index + 1}`, color: '', createdMaterialItemId: null,
+    createdHistoryId: null, createdAt: FIXTURE_DATE, updatedAt: FIXTURE_DATE,
+  }))
+  await page.route('**/api/get_reading_workspace', (route) => route.fulfill({
+    json: { itemId: 1, textLength: SECTIONED_DETAIL.length, insightsStale: false, state, annotations },
+  }))
+  await page.route('**/api/load_material_relations', (route) => route.fulfill({ json: [] }))
+  await page.route('**/api/save_reading_progress', (route) => route.fulfill({ json: { state } }))
+  let saved: Record<string, unknown> | undefined
+  await page.route('**/api/save_reading_annotation', async (route) => {
+    saved = route.request().postDataJSON() as Record<string, unknown>
+    const original = annotations.find((entry) => entry.id === saved?.id)!
+    await route.fulfill({ json: { annotation: { ...original, note: saved.note } } })
+  })
+  let deleted: Record<string, unknown> | undefined
+  await page.route('**/api/delete_reading_annotation', async (route) => {
+    deleted = route.request().postDataJSON() as Record<string, unknown>
+    await route.fulfill({ json: { deletedCount: 1, message: '标注已删除' } })
+  })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').first().click()
+  const dialog = page.locator('.material-detail-dialog')
+  await dialog.getByRole('radio', { name: '阅读', exact: true }).click()
+  const reader = dialog.locator('.reading-document')
+  const list = dialog.locator('.reading-annotation-list').first()
+  const pagination = dialog.getByLabel('标注分页')
+  await expect(list.locator('.reading-annotation-row')).toHaveCount(50)
+  await expect(pagination).toContainText('1 / 3')
+  await expect(pagination.getByRole('button', { name: '上一页' })).toBeDisabled()
+  await expect(list).toContainText('书签备注 1')
+  await expect(list).not.toContainText('书签备注 101')
+
+  await pagination.getByRole('button', { name: '下一页' }).click()
+  await expect(pagination).toContainText('2 / 3')
+  await expect(list).toContainText('书签备注 51')
+  await pagination.getByRole('button', { name: '上一页' }).click()
+  await expect(pagination).toContainText('1 / 3')
+  await expect(list).toContainText('书签备注 1')
+  await pagination.getByRole('button', { name: '下一页' }).click()
+  await pagination.getByRole('button', { name: '下一页' }).click()
+  await expect(pagination).toContainText('3 / 3')
+  await expect(list.locator('.reading-annotation-row')).toHaveCount(1)
+  const last = list.locator('.reading-annotation-row').first()
+  await expect(last).toContainText('书签备注 101')
+  await reader.evaluate((element) => { element.scrollTop = 0 })
+  await last.locator('.reading-annotation-content').click()
+  await expect.poll(() => reader.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  await last.getByRole('button', { name: '编辑', exact: true }).click()
+  const notes = dialog.locator('.reading-inspector-card').filter({ has: page.getByRole('textbox', { name: '批注与书签备注' }) })
+  await expect(notes.getByRole('textbox')).toHaveValue('书签备注 101')
+  await notes.getByRole('textbox').fill('修改后的末页书签')
+  await notes.getByRole('button', { name: '保存修改' }).click()
+  await expect.poll(() => saved?.id).toBe(101)
+  expect(saved?.note).toBe('修改后的末页书签')
+  await expect(last).toContainText('修改后的末页书签')
+
+  await last.getByRole('button', { name: '删除标注' }).click()
+  await expect.poll(() => deleted?.id).toBe(101)
+  await expect(pagination).toContainText('2 / 2')
+  await expect(pagination.getByRole('button', { name: '下一页' })).toBeDisabled()
+  await expect(list.locator('.reading-annotation-row')).toHaveCount(50)
+  await expect(list).toContainText('书签备注 51')
+  await expect(list).toContainText('书签备注 100')
+  await pagination.getByRole('button', { name: '上一页' }).click()
+  await expect(pagination).toContainText('1 / 2')
+  await expect(list).toContainText('书签备注 1')
+  await expect(list).toContainText('书签备注 50')
+})

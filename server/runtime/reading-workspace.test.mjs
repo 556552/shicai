@@ -31,12 +31,20 @@ test('reading workspace persists progress, annotations, insights and derived lea
     const initial = await repository.get_reading_workspace({ itemId })
     assert.equal(initial.state.status, 'unread')
 
+    const queries = []
+    const execute = connection.execute.bind(connection)
+    connection.execute = async (sql, params) => {
+      queries.push(sql)
+      return execute(sql, params)
+    }
     const progress = await repository.save_reading_progress({
       itemId,
       progress: 0.5,
       positionOffset: 24,
       positionLabel: '正文 50%',
     })
+    connection.execute = execute
+    assert.match(queries[0], /^SELECT i\.id\s+FROM material_items/)
     assert.equal(progress.state.status, 'reading')
     assert.equal(progress.state.positionOffset, 24)
 
@@ -86,6 +94,11 @@ test('reading workspace persists progress, annotations, insights and derived lea
     assert.equal(restored.annotations[0].createdMaterialItemId, material.itemId)
     assert.equal(restored.annotations[0].createdHistoryId, memory.historyId)
     assert.equal(restored.state.reviewQuestions.length, insights.reviewQuestions.length)
+    await connection.execute('UPDATE material_groups SET archived = 1 WHERE id = ?', [Number(groupResult.insertId)])
+    await assert.rejects(repository.save_reading_progress({ itemId, progress: 0.7 }), /阅读素材不存在/)
+    await connection.execute('UPDATE material_groups SET archived = 0 WHERE id = ?', [Number(groupResult.insertId)])
+    await connection.execute('UPDATE material_items SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', [itemId])
+    await assert.rejects(repository.save_reading_progress({ itemId, progress: 0.7 }), /阅读素材不存在/)
   } finally {
     await connection.end()
   }

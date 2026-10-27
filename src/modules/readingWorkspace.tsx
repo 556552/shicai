@@ -25,6 +25,7 @@ import { useMaterialRelationBackend, useReadingBackend } from './backendHooks'
 import { nodeLabel } from './materialRelationErrors'
 import type { MaterialRelation } from './materialRelations'
 import type { ReadingAnnotation, ReadingAnnotationType, ReadingStatus, ReadingWorkspace } from './reading'
+import { annotatedTextSegments } from './readingSegments'
 import {
   configureReadingVoice,
   pauseReadingText,
@@ -51,6 +52,7 @@ type SelectedTextRange = {
 }
 
 const PROGRESS_SAVE_DELAY_MS = 650
+const ANNOTATION_PAGE_SIZE = 50
 
 function defaultHighlightColor() {
   // 原生颜色输入和保存接口都需要实际颜色值，不能传 CSS var() 表达式。
@@ -80,6 +82,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   const [highlightColor, setHighlightColor] = useState(defaultHighlightColor)
   const [highlightBackdrop, setHighlightBackdrop] = useState('')
   const [editingAnnotation, setEditingAnnotation] = useState<ReadingAnnotation | null>(null)
+  const [annotationPage, setAnnotationPage] = useState({ itemId: item.id, page: 0 })
   const [targetGroupId, setTargetGroupId] = useState(item.groupId)
   const [speechRate, setSpeechRate] = useState(tts.rate)
   const [voiceUri, setVoiceUri] = useState(tts.voiceUri)
@@ -235,6 +238,19 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     () => annotatedTextSegments(item.value, workspace?.annotations ?? []),
     [item.value, workspace?.annotations],
   )
+  // 进度滚动不改变正文或颜色，复用已构造的节点，避免逐帧协调全部文本片段。
+  const readingText = useMemo(() => textSegments.map((segment) => segment.annotation ? (
+    <mark
+      className={`reading-mark reading-mark-${segment.annotation.annotationType}`}
+      style={safeHighlightStyle(segment.annotation.color, highlightBackdrop)}
+      key={segment.key}
+      title={segment.annotation.note || readingAnnotationLabel(segment.annotation.annotationType)}
+    >
+      <DisplayLinkifiedText enabled={linkify} text={segment.text} />
+    </mark>
+  ) : (
+    <span key={segment.key}><DisplayLinkifiedText enabled={linkify} text={segment.text} /></span>
+  )), [highlightBackdrop, linkify, textSegments])
   const recommendedVoices = useMemo(
     () => recommendedReadingSpeechVoices(
       voices,
@@ -487,6 +503,10 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     reader.scrollTop = ratio * Math.max(0, reader.scrollHeight - reader.clientHeight)
   }
 
+  const annotationCount = workspace?.annotations.length ?? 0
+  const annotationPages = Math.max(1, Math.ceil(annotationCount / ANNOTATION_PAGE_SIZE))
+  const visibleAnnotationPage = Math.min(annotationPage.itemId === item.id ? annotationPage.page : 0, annotationPages - 1)
+
   if (loading && !workspace) {
     return <div className="reading-workspace-loading" role="status"><LoaderCircle className="spin" size={18} />正在载入阅读进度…</div>
   }
@@ -561,20 +581,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
           onMouseUp={captureSelection}
           onKeyUp={captureSelection}
         >
-          {textSegments.map((segment) => segment.annotation ? (
-            <mark
-              className={`reading-mark reading-mark-${segment.annotation.annotationType}`}
-              style={safeHighlightStyle(segment.annotation.color, highlightBackdrop)}
-              key={segment.key}
-              title={segment.annotation.note || readingAnnotationLabel(segment.annotation.annotationType)}
-            >
-              <DisplayLinkifiedText enabled={linkify} text={segment.text} />
-            </mark>
-          ) : (
-            <span key={segment.key}>
-              <DisplayLinkifiedText enabled={linkify} text={segment.text} />
-            </span>
-          ))}
+          {readingText}
         </div>
       </div>
 
@@ -663,7 +670,10 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
             {groups.map((group) => <option value={group.id} key={group.id}>素材目标：{group.name}</option>)}
           </NativeMenu>
           <div className="reading-annotation-list">
-            {(workspace?.annotations ?? []).map((annotation) => (
+            {(workspace?.annotations ?? []).slice(
+              visibleAnnotationPage * ANNOTATION_PAGE_SIZE,
+              (visibleAnnotationPage + 1) * ANNOTATION_PAGE_SIZE,
+            ).map((annotation) => (
               <article className="reading-annotation-row" key={annotation.id}>
                 <NativeButton className="reading-annotation-content" type="button" onClick={() => scrollToReadingOffset(annotation.startOffset)}>
                   <strong>{readingAnnotationLabel(annotation.annotationType)}</strong>
@@ -697,6 +707,13 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
             ))}
             {!workspace?.annotations.length ? <small className="reading-empty-copy">选择正文即可高亮或批注，也可以保存当前位置书签。</small> : null}
           </div>
+          {annotationCount > ANNOTATION_PAGE_SIZE ? (
+            <div className="button-row" aria-label="标注分页">
+              <NativeButton className="native-action-button" type="button" disabled={visibleAnnotationPage <= 0} onClick={() => setAnnotationPage({ itemId: item.id, page: visibleAnnotationPage - 1 })}>上一页</NativeButton>
+              <span>{visibleAnnotationPage + 1} / {annotationPages}</span>
+              <NativeButton className="native-action-button" type="button" disabled={visibleAnnotationPage + 1 >= annotationPages} onClick={() => setAnnotationPage({ itemId: item.id, page: visibleAnnotationPage + 1 })}>下一页</NativeButton>
+            </div>
+          ) : null}
         </section>
 
         {related.length ? (
@@ -767,29 +784,6 @@ function selectedTextRange(container: HTMLElement): SelectedTextRange | null {
   const excerpt = range.toString()
   if (!excerpt.trim()) return null
   return { startOffset, endOffset: startOffset + excerpt.length, excerpt }
-}
-
-function annotatedTextSegments(text: string, annotations: ReadingAnnotation[]) {
-  const ranged = annotations
-    .filter((annotation) => annotation.annotationType !== 'bookmark' && annotation.endOffset > annotation.startOffset)
-    .map((annotation) => ({
-      ...annotation,
-      startOffset: Math.max(0, Math.min(text.length, annotation.startOffset)),
-      endOffset: Math.max(0, Math.min(text.length, annotation.endOffset)),
-    }))
-  const boundaries = [...new Set([0, text.length, ...ranged.flatMap((annotation) => [annotation.startOffset, annotation.endOffset])])]
-    .sort((left, right) => left - right)
-  return boundaries.slice(0, -1).map((start, index) => {
-    const end = boundaries[index + 1]
-    const active = ranged
-      .filter((annotation) => annotation.startOffset <= start && annotation.endOffset >= end)
-      .sort((left, right) => annotationPriority(right) - annotationPriority(left) || right.id - left.id)[0] ?? null
-    return { key: `${start}:${end}:${active?.id ?? 0}`, text: text.slice(start, end), annotation: active }
-  })
-}
-
-function annotationPriority(annotation: ReadingAnnotation) {
-  return annotation.annotationType === 'note' ? 2 : 1
 }
 
 function safeHighlightStyle(color: string, backdrop: string) {

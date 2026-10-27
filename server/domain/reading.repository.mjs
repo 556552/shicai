@@ -21,7 +21,8 @@ export function createReadingRepository(ctx) {
     async save_reading_progress(payload) {
       return withConfiguredConn(async (conn) => {
         const itemId = Number(payload.itemId)
-        await assertReadableItem(conn, itemId)
+        // 进度保存只验证素材可读，不需要读取可能很长的正文。
+        await assertReadableItem(conn, itemId, false)
         const progress = Math.max(0, Math.min(1, Number(payload.progress) || 0))
         const status = payload.status ?? (progress >= 0.98 ? 'read' : progress > 0 ? 'reading' : 'unread')
         await conn.execute(
@@ -245,15 +246,16 @@ export function createReadingRepository(ctx) {
   return readingCommands
 }
 
-async function assertReadableItem(conn, itemId) {
+async function assertReadableItem(conn, itemId, includeContent = true) {
   const [rows] = await conn.execute(
-    `SELECT i.id, i.group_id, i.title, i.value
+    `SELECT ${includeContent ? 'i.id, i.group_id, i.title, i.value' : 'i.id'}
      FROM material_items i
      INNER JOIN material_groups g ON g.id = i.group_id
      WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL AND g.archived = 0`,
     [itemId],
   )
   if (!rows[0]) throw new Error('阅读素材不存在')
+  if (!includeContent) return { id: Number(rows[0].id) }
   return {
     id: Number(rows[0].id),
     groupId: Number(rows[0].group_id),

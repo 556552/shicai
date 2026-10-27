@@ -62,3 +62,25 @@ export async function updateSortOrderById(conn, { table, ids, scopeColumn = '', 
     scopeValue,
   })
 }
+
+
+// 有界批量插入：同时限制行数和内容字节，避免备份长文本集中在一个 SQL 包中。
+export function createBatchInserter(conn, sql, { maxRows = SQL_BATCH_SIZE, maxBytes = 512 * 1024 } = {}) {
+  let rows = []
+  let bytes = 0
+  async function flush() {
+    if (!rows.length) return
+    await conn.query(sql, [rows])
+    rows = []
+    bytes = 0
+  }
+  return {
+    async add(row) {
+      const rowBytes = row.reduce((sum, value) => sum + (typeof value === 'string' ? Buffer.byteLength(value) : 8), 0)
+      if (rows.length && (rows.length >= maxRows || bytes + rowBytes > maxBytes)) await flush()
+      rows.push(row)
+      bytes += rowBytes
+    },
+    flush,
+  }
+}

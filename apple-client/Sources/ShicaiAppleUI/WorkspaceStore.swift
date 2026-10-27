@@ -23,7 +23,7 @@ public final class WorkspaceStore: ObservableObject {
             }
         }
     }
-    @Published public internal(set) var generationValues: [String] = []
+    @Published public internal(set) var generationValues: [String] = [] { didSet { formattedGenerationResultMemo = nil } }
     @Published public internal(set) var generationItems: [MaterialItem] = [] {
         didSet {
             generationPresentationMedia.invalidate()
@@ -86,9 +86,9 @@ public final class WorkspaceStore: ObservableObject {
     @Published public var generationCount = 1
     @Published public var allowRepeat = false
     @Published public var randomSeed = ""
-    @Published public var generationOutputFormat = "lines"
-    @Published public var generationOutputTemplate = "{序号}. {内容}"
-    @Published public var generationIncludeIndex = false
+    @Published public var generationOutputFormat = "lines" { didSet { formattedGenerationResultMemo = nil } }
+    @Published public var generationOutputTemplate = "{序号}. {内容}" { didSet { formattedGenerationResultMemo = nil } }
+    @Published public var generationIncludeIndex = false { didSet { formattedGenerationResultMemo = nil } }
     @Published public var generationSourceKind = "group"
     @Published public var selectedGenerationCategoryID: Int?
     @Published public var useMixedGroups = false
@@ -163,6 +163,7 @@ public final class WorkspaceStore: ObservableObject {
     private let activeImportTemplateDefaultsKey = "apple.activeImportTemplateID"
     private var memoryNotificationSyncTask: Task<Void, Never>?
     private var memoryNotificationKey = ""
+    private var formattedGenerationResultMemo: String?
     private var filteredMaterialsMemoQuery = ""
     private var filteredMaterialsMemoRevision = -1
     private var filteredMaterialsMemo: [MaterialItem] = []
@@ -234,9 +235,11 @@ public final class WorkspaceStore: ObservableObject {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .removeDuplicates()
             .dropFirst()
-            .debounce(for: .milliseconds(250), scheduler: RunLoop.main)
-            .sink { [weak self] _ in
-                Task { await self?.reloadMaterialsForCurrentSearch() }
+            // 搜索框已防抖；异步切回主线程确保读取的是更新后的查询。
+            .receive(on: RunLoop.main)
+            .sink { [weak self] query in
+                guard let self, self.materialSearch.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
+                Task { await self.reloadMaterialsForCurrentSearch() }
             }
             .store(in: &notificationObservers)
     }
@@ -264,12 +267,16 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     public var formattedGenerationResult: String {
-        Self.formattedGenerationResult(
+        if let cached = formattedGenerationResultMemo { return cached }
+        // 大结果供共享、复制和原文模式复用；输入变化时由属性观察器失效。
+        let result = Self.formattedGenerationResult(
             values: generationValues,
             outputFormat: generationOutputFormat,
             includeIndex: generationIncludeIndex,
             outputTemplate: generationOutputTemplate
         )
+        formattedGenerationResultMemo = result
+        return result
     }
 
     private static func formattedGenerationResult(

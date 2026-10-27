@@ -306,6 +306,23 @@ final class AppleReliabilityTests: XCTestCase {
     }
 
     @MainActor
+    func testFormattedGenerationResultReflectsEveryInputChange() {
+        let store = makeStore()
+        store.generationValues = ["甲", "乙"]
+        XCTAssertEqual(store.formattedGenerationResult, "甲\n乙")
+        XCTAssertEqual(store.formattedGenerationResult, "甲\n乙")
+        store.generationIncludeIndex = true
+        XCTAssertEqual(store.formattedGenerationResult, "1. 甲\n2. 乙")
+        store.generationOutputFormat = "template"
+        store.generationOutputTemplate = "{内容}-{序号}"
+        XCTAssertEqual(store.formattedGenerationResult, "甲-1\n乙-2")
+        store.generationOutputTemplate = "{序号}:{内容}"
+        XCTAssertEqual(store.formattedGenerationResult, "1:甲\n2:乙")
+        store.generationValues = ["新"]
+        XCTAssertEqual(store.formattedGenerationResult, "1:新")
+    }
+
+    @MainActor
     func testNewestMaterialSearchPageWinsWhenResponsesFinishOutOfOrder() async {
         let oldRequestStarted = expectation(description: "旧素材搜索请求已开始")
         let oldRequestGate = DispatchSemaphore(value: 0)

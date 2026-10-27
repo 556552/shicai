@@ -61,6 +61,8 @@ ZIP 导出先校验文件大小和 SHA-256，再以有界流读取写入 ZIP。Z
 | `LIBRARY_FILE_ARCHIVE_EXTERNAL` | 1 | 是否归档 Markdown 外链资源 |
 | `LIBRARY_FILE_EXTERNAL_MAX_BYTES` | 10 MiB | 单个外链资源上限 |
 | `LIBRARY_FILE_EXTERNAL_TIMEOUT_MS` | 15000 | 外链下载期限 |
+| `LIBRARY_FILE_EXTERNAL_ARCHIVE_TIMEOUT_MS` | 30000 | 单次预览外链归档总期限；超时保留已完成资源并允许重试 |
+| `LIBRARY_FILE_EXTERNAL_CONCURRENCY` | 4 | 单次预览并行下载外链数（1–8） |
 | `LIBRARY_FILE_GC_BATCH_SIZE` | 200 | 单个延迟回收标记的最大路径数，最多 1000 |
 | `LIBRARY_FILE_GC_BATCHES_PER_RUN` | 10 | 每次最多处理的回收批数，最多 100 |
 | `LIBRARY_FILE_GC_RETRY_MS` | 5000 | 延迟回收重试间隔 |

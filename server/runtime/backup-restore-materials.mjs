@@ -6,7 +6,7 @@ import { restoreCustomFieldValuesFromBackup, restoreFieldSchemaFromBackup } from
 import { restoreMaterialRelationBackup } from './material-relation-backup.mjs'
 import { assetStoredPaths, saveMaterialAsset } from '../media/assets.mjs'
 import { losslessBackupMaterialValue, restoreMaterialSourceArtifactBackups } from './source-artifacts.mjs'
-import { updateColumnById } from '../utils/sql-batch.mjs'
+import { createBatchInserter, updateColumnById } from '../utils/sql-batch.mjs'
 import { normalizedWeight } from './backup-data-helpers.mjs'
 import { normalizeGroupDisplayConfig } from './app-data.mjs'
 import { materialAssetInsertValues, optionalTitle } from './material-helpers.mjs'
@@ -26,6 +26,9 @@ export async function restoreBackupMaterials(conn, backup, {
   const pendingGroupFieldSchemas = []
   const pendingItemCustomFields = []
   const pendingSourceArtifacts = []
+  const annotations = createBatchInserter(conn, `INSERT INTO material_reading_annotations
+    (item_id, annotation_type, start_offset, end_offset, excerpt, note, color, created_at, updated_at)
+   VALUES ?`)
   const groups = backup.groups.length ? backup.groups : [{ name: '默认素材库', items: [] }]
 
   const categories = Array.isArray(backup.categories) ? backup.categories : []
@@ -158,11 +161,7 @@ export async function restoreBackupMaterials(conn, backup, {
           const endOffset = annotationType === 'bookmark'
             ? startOffset
             : Math.min(value.length, Math.max(startOffset, Math.floor(Number(annotation?.endOffset) || startOffset)))
-          await conn.execute(
-            `INSERT INTO material_reading_annotations
-               (item_id, annotation_type, start_offset, end_offset, excerpt, note, color, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
+          await annotations.add([
               itemId,
               annotationType,
               startOffset,
@@ -172,8 +171,7 @@ export async function restoreBackupMaterials(conn, backup, {
               `${annotation?.color ?? ''}`.trim().slice(0, 20) || null,
               normalizedBackupDateTime(annotation?.createdAt) ?? new Date().toISOString().slice(0, 19).replace('T', ' '),
               normalizedBackupDateTime(annotation?.updatedAt) ?? new Date().toISOString().slice(0, 19).replace('T', ' '),
-            ],
-          )
+          ])
         }
       }
 
@@ -197,6 +195,7 @@ export async function restoreBackupMaterials(conn, backup, {
     }
   }
 
+  await annotations.flush()
   await restoreMaterialSourceArtifactBackups(conn, pendingSourceArtifacts, { readArtifactJson: readSourceArtifactJson })
 
   const restoredFieldSchemas = new Map()

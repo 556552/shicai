@@ -143,6 +143,7 @@ describeMysql('mysql import deadlock does not keep rolled-back items as saved', 
     const repository = createImportsRepository({
       ...createServerCommandContext(),
       withConfiguredConn: (handler) => handler(conn),
+      withConfiguredReadConn: (handler) => handler(conn),
       actorLabel: () => 'mysql-audit',
     })
     await assert.rejects(

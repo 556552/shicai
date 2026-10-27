@@ -420,7 +420,8 @@ private struct GeneratorView: View {
                         EmptyState(title: "尚未生成", systemImage: "sparkles", detail: "选择素材库并设置数量，然后开始生成。")
                     } else {
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(indexedTexts(store.generationValues)) { item in
+                            ForEach(store.generationValues.indices, id: \.self) { index in
+                                let item = IndexedText(index: index, value: store.generationValues[index])
                                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                                     Text("\(item.index + 1)").foregroundStyle(AppleSemanticColor.secondaryText).monospacedDigit()
                                     Text(item.value).textSelection(.enabled)
@@ -561,7 +562,6 @@ private struct MaterialsView: View {
         .onAppear { materialSearchDraft = store.materialSearch }
         .onChange(of: store.materialSearch) { query in
             if query != materialSearchDraft { materialSearchDraft = query }
-            if query.isEmpty { Task { await store.reloadMaterialsForCurrentSearch() } }
         }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
