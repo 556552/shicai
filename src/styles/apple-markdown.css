@@ -121,9 +121,8 @@
 
 .display-markdown a {
   color: var(--apple-link);
-  text-decoration: underline;
+  text-decoration: underline from-font;
   text-underline-offset: 2px;
-  text-decoration-thickness: from-font;
 }
 
 .display-markdown a:hover {
@@ -436,8 +435,7 @@
 .display-markdown .katex-display {
   max-width: 100%;
   margin: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: auto hidden;
   padding: var(--apple-space-1-5) var(--apple-space-0-5);
   text-align: center;
   scrollbar-gutter: stable;

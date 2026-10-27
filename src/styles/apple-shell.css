@@ -100,40 +100,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
   -webkit-app-region: no-drag;
 }
 
-.brand-title {
-  display: flex;
-  align-items: center;
-  gap: var(--apple-space-2-5);
-  margin: 0 0 var(--apple-space-2);
-  color: var(--apple-text);
-  font-family: var(--apple-font);
-  line-height: var(--apple-leading-display);
-}
-
-.brand-title-mark {
-  width: var(--apple-space-10);
-  height: var(--apple-space-10);
-  flex: 0 0 var(--apple-space-10);
-  border-radius: var(--apple-radius-control);
-  box-shadow: none;
-}
-
-.brand-title > span {
-  display: grid;
-  gap: var(--apple-space-0-5);
-}
-
-.brand-title strong {
-  font-size: var(--apple-type-title-1);
-  font-weight: var(--apple-weight-semibold);
-  text-shadow: none;
-}
-
-.brand-title > span::after {
-  display: none;
-}
-
-.brand-title small,
 .eyebrow,
 .panel-heading small,
 .helper-text,

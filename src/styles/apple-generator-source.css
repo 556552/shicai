@@ -288,8 +288,7 @@
 
   .generator-source-browser nav {
     max-height: min(250px, 38dvh);
-    overflow-x: hidden;
-    overflow-y: auto;
+    overflow: hidden auto;
     border-right: 0;
     border-bottom: 1px solid var(--apple-separator);
     scrollbar-gutter: auto;

@@ -92,31 +92,6 @@
     padding-bottom: calc(var(--mobile-nav-height) + max(var(--apple-space-2), var(--apple-safe-area-bottom)));
   }
 
-  /* 窄屏内容按自然高度滚动，避免登录卡片被 flex 收缩后裁切。 */
-  .access-shell {
-    justify-content: flex-start;
-    overflow-x: hidden;
-    overflow-y: auto;
-    padding-bottom: calc(var(--apple-space-12) + env(safe-area-inset-bottom));
-  }
-
-  .access-shell > .access-poem-stage,
-  .access-shell > .access-card {
-    flex: 0 0 auto;
-  }
-
-  .brand-title {
-    margin-bottom: 0;
-  }
-
-  .brand-title span {
-    font-size: var(--apple-type-title-2);
-  }
-
-  .brand-title small {
-    display: none;
-  }
-
   /* 搜索视图由侧栏承载；收起语录行可保证搜索框始终位于吸顶栏下方。 */
   .ambient-workbench.mobile-view-groups .topbar .quote-widget {
     display: none;

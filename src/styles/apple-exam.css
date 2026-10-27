@@ -1079,8 +1079,7 @@
 
 .exam-index-empty,
 .exam-reader-empty {
-  align-self: center;
-  justify-self: center;
+  place-self: center;
 }
 
 .exam-reader-empty {
@@ -1175,8 +1174,7 @@
 
   .exam-strategy-list.virtualized {
     max-height: min(50vh, 420px);
-    overflow-x: hidden;
-    overflow-y: auto;
+    overflow: hidden auto;
   }
 
   .exam-article {

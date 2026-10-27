@@ -321,10 +321,6 @@ select:focus-visible {
   background: var(--semantic-status-success-visual);
 }
 
-.brand-title span {
-  color: var(--apple-brand);
-}
-
 .media-result-content mark {
   background: color-mix(in srgb, var(--apple-reading-accent), transparent 78%);
 }
@@ -357,8 +353,7 @@ select:focus-visible {
   }
 
   .generation-progress progress {
-    grid-column: 1 / -1;
-    grid-row: 2;
+    grid-area: 2 / 1 / auto / -1;
   }
 
   .document-import-stages strong {

@@ -229,10 +229,7 @@
   line-height: var(--apple-leading-caption);
 }
 
-.timer-field :is(input, textarea) {
-  width: 100%;
-}
-
+.timer-field :is(input, textarea),
 .timer-discard {
   width: 100%;
 }

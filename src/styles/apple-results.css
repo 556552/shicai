@@ -5,27 +5,8 @@
 }
 
 .ambient-surface > .ambient-field,
-.ambient-surface > .ambient-field::after,
-.ambient-shader-backdrop {
+.ambient-surface > .ambient-field::after {
   display: none;
-}
-
-.ambient-shader-backdrop canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-  opacity: 0;
-  filter: saturate(1.35) contrast(1.08);
-  mix-blend-mode: screen;
-  transition: opacity var(--apple-motion-ambient) var(--apple-ease);
-}
-
-.ambient-shader-backdrop.ready {
-  opacity: 0.86;
-}
-
-.ambient-shader-backdrop.ready canvas {
-  opacity: 0.78;
 }
 
 .ambient-surface > .ambient-content {
@@ -424,26 +405,6 @@
 .display-card-menu > button {
   width: 100%;
   justify-content: flex-start;
-}
-
-.display-card-tools {
-  gap: var(--apple-space-1);
-  padding: var(--apple-space-0-5);
-  border-radius: var(--apple-radius-control);
-  background: var(--apple-control);
-}
-
-.display-card-tools button {
-  min-height: 26px;
-  border: 0;
-  border-radius: var(--apple-radius-inner);
-  color: var(--apple-text-secondary);
-  background: transparent;
-}
-
-.display-card-tools button:hover {
-  color: var(--apple-text);
-  background: var(--apple-control-hover);
 }
 
 .result-expand-button {

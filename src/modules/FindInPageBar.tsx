@@ -34,6 +34,8 @@ export function FindInPageBar({ containerRef, contentKey = '', onClose }: FindIn
   const [activeIndex, setActiveIndex] = useState(0)
   const [matches, setMatches] = useState<{ ranges: Range[]; truncated: boolean }>({ ranges: [], truncated: false })
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const [opener] = useState(() => typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
+    ? document.activeElement : null)
   const reducedMotion = useMemo(
     () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -42,8 +44,14 @@ export function FindInPageBar({ containerRef, contentKey = '', onClose }: FindIn
 
   useEffect(() => {
     inputRef.current?.focus()
-    return clearTextHighlights
-  }, [])
+    return () => {
+      clearTextHighlights()
+      // 正文查找只是宿主内的局部工具，退出后回到原入口，宿主卸载时不抢焦点。
+      if (opener?.isConnected && !opener.closest('[inert]') && !opener.matches(':disabled') && opener.getClientRects().length) {
+        opener.focus({ preventScroll: true })
+      }
+    }
+  }, [opener])
 
   // 中文注释：输入框绑 query 保持跟手，检索用防抖后的 searchTerm。findTextRanges 要遍历全部文本节点、
   // 拼出整篇正文再逐个 indexOf（上限 40 万字符 / 500 命中），逐键触发时长文下每秒要付数百毫秒主线程。
@@ -84,9 +92,11 @@ export function FindInPageBar({ containerRef, contentKey = '', onClose }: FindIn
     })
   }, [matches.ranges.length])
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter') {
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+    if (event.key === 'Enter' && event.target === inputRef.current) {
       event.preventDefault()
+      event.stopPropagation()
       // 防抖窗口内按回车时检索还没跑，此时先把关键词落地，否则这一下会像「按了没反应」。
       if (query !== searchTerm) {
         setSearchTerm(query)
@@ -95,9 +105,10 @@ export function FindInPageBar({ containerRef, contentKey = '', onClose }: FindIn
       step(event.shiftKey ? -1 : 1)
       return
     }
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' && onClose) {
       event.preventDefault()
-      onClose?.()
+      event.stopPropagation()
+      onClose()
     }
   }
 
@@ -112,7 +123,7 @@ export function FindInPageBar({ containerRef, contentKey = '', onClose }: FindIn
     : ''
 
   return (
-    <div className="display-find-bar" role="search" aria-label="在正文中查找">
+    <div className="display-find-bar" role="search" aria-label="在正文中查找" data-dialog-escape={onClose ? 'local' : undefined} onKeyDown={handleKeyDown}>
       <Search size={15} aria-hidden="true" />
       <NativeTextField
         ref={inputRef}
@@ -122,7 +133,6 @@ export function FindInPageBar({ containerRef, contentKey = '', onClose }: FindIn
         placeholder="在正文中查找"
         aria-label="在正文中查找"
         onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={handleKeyDown}
       />
       <span className="display-find-count" aria-live="polite">{countLabel}</span>
       <NativeButton className="native-icon-action compact" type="button" aria-label="上一处匹配" title="上一处（Shift+Enter）" disabled={total < 2} onClick={() => step(-1)}>

@@ -132,6 +132,13 @@ test('phone and tablet dialogs keep their close control above the keyboard', asy
 test('desktop modal hides an open background popover and restores it on close', async ({ context, page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockFeedbackApp(context)
+  // 本例验证浮层焦点交接，提供完整空闲快照，避免响应校验将计时器保持在连接中。
+  await page.route('**/api/load_timer_state', (route) => route.fulfill({ json: {
+    activeSession: null,
+    preferences: { hapticsEnabled: false, notificationsEnabled: false, soundEnabled: false },
+    recentRecords: [],
+    serverNowMs: Date.now(),
+  } }))
   await page.goto('/')
   await page.locator('.timer-trigger').click()
   const popover = page.locator('.timer-widget .native-popover')

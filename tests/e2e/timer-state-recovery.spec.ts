@@ -191,3 +191,37 @@ test('timer preserves failed writes and drafts until the command succeeds', asyn
   await expect(panel.getByRole('button', { name: '开始计时', exact: true })).toBeEnabled()
   await expect(panel.getByRole('alert')).toHaveCount(0)
 })
+
+test('timer ignores handled or composing Escape before closing on an ordinary Escape', async ({ context, page }) => {
+  await mockTimer(context, page)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto('/')
+  await page.locator('.timer-trigger').click()
+  const panel = page.locator('.timer-panel')
+  await expect(panel.getByRole('button', { name: '开始计时', exact: true })).toBeEnabled()
+  const name = panel.getByLabel('计时名称', { exact: true })
+  await name.fill('输入法候选中的计时草稿')
+  const expectDraft = async () => {
+    await expect(page.locator('.timer-trigger')).toHaveAttribute('aria-expanded', 'true', { timeout: 1_000 })
+    await expect(panel).toBeVisible({ timeout: 1_000 })
+    await expect(name).toHaveValue('输入法候选中的计时草稿')
+  }
+  await name.evaluate((element) => element.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'Escape', bubbles: true, cancelable: true, isComposing: true,
+  })))
+  await expectDraft()
+  // 兼容只用 229 表达输入法状态的浏览器，不把取消候选当成关闭浮层。
+  await name.evaluate((element) => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'keyCode', { value: 229 })
+    element.dispatchEvent(event)
+  })
+  await expectDraft()
+  await name.evaluate((element) => {
+    element.addEventListener('keydown', (event) => event.preventDefault(), { once: true })
+    element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+  })
+  await expectDraft()
+  await page.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+})

@@ -209,7 +209,7 @@ export function createSystemDialogsProps({
       onClose: () => systemOverlay.setFeedbackCenterOpen(false),
       onDeleteTraining: feedbackController.deleteFeedbackTraining,
       onEnableTrainingReminders: feedbackController.enableFeedbackTrainingReminders,
-      onExport: (password) => { void feedback.exportData(password) },
+      onExport: feedback.exportData,
       onImport: feedbackController.importPayload,
       onOpenHistory: feedback.openHistory,
       onRateTrainingExperience: feedbackController.rateFeedbackTrainingExperience,

@@ -59,6 +59,7 @@ describe('core experience contract', () => {
       'history',
       'memory',
       'exam',
+      'competition',
       'knowledge',
       'bazi',
     ])
@@ -68,6 +69,7 @@ describe('core experience contract', () => {
       'history',
       'memory',
       'exam',
+      'competition',
       'knowledge',
       'bazi',
     ])

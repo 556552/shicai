@@ -297,21 +297,6 @@
   background: transparent;
 }
 
-.knowledge-category-card > span,
-.knowledge-category-card > svg {
-  grid-row: 1 / 3;
-}
-
-.knowledge-category-card > span {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  color: var(--semantic-module-knowledge);
-  border-radius: var(--apple-radius-card);
-  background: var(--semantic-module-knowledge-soft);
-}
-
 .knowledge-category-card > strong {
   align-self: end;
   overflow: hidden;
@@ -328,11 +313,6 @@
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
   line-height: var(--apple-leading-caption);
-}
-
-.knowledge-category-card > svg {
-  grid-column: 3;
-  color: var(--apple-text-tertiary);
 }
 
 .knowledge-entry-list {
@@ -645,8 +625,7 @@
 
 .knowledge-related-topics .native-button {
   display: grid;
-  align-items: start;
-  justify-items: start;
+  place-items: start;
   padding: var(--apple-space-3);
   text-align: left;
   border: 1px solid var(--apple-separator);

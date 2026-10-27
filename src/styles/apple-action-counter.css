@@ -942,16 +942,15 @@
     display: none;
   }
 
-  .action-click-word {
-    border-color: CanvasText;
-    color: CanvasText;
-    background: Canvas;
-    box-shadow: none;
-  }
-
+  .action-click-word,
   .action-click-combo {
     color: CanvasText;
     background: Canvas;
+  }
+
+  .action-click-word {
+    border-color: CanvasText;
+    box-shadow: none;
   }
 
   .action-click-word::before,

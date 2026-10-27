@@ -277,7 +277,11 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
     const handlePointer = (event: PointerEvent) => {
       if (!anchorRef.current?.contains(event.target as Node)) setOpen(false)
     }
-    const handleKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false) }
+    const handleKey = (event: KeyboardEvent) => {
+      // 输入法取消候选或子控件已消费 Escape 时，保留计时草稿和当前浮层。
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
+      if (event.key === 'Escape') setOpen(false)
+    }
     document.addEventListener('pointerdown', handlePointer)
     document.addEventListener('keydown', handleKey)
     return () => { document.removeEventListener('pointerdown', handlePointer); document.removeEventListener('keydown', handleKey) }

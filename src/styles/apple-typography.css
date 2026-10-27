@@ -43,30 +43,9 @@ h6 {
  * 代码、时间戳一类的短串，衬线在那种场景下反而拖慢辨认，所以正文与控件一律保持无衬线。
  * 衬线撑不起字重，所以这几档统一降到 medium——宋体族加粗会糊，靠字号和字形本身拉开层级就够。
  */
-.access-poem-line-featured,
-.access-poem-line,
 .display-markdown :is(h1, h2, h3) {
   font-family: var(--apple-serif-font);
   font-weight: var(--apple-weight-medium);
-}
-
-.brand-title span {
-  font-family: var(--apple-font);
-  font-size: var(--apple-type-title-1);
-  line-height: var(--apple-leading-display);
-  letter-spacing: var(--apple-tracking-display);
-}
-
-.access-poem-line-featured {
-  font-size: var(--apple-type-large-title);
-  line-height: var(--apple-leading-display);
-  letter-spacing: var(--apple-tracking-display);
-}
-
-.access-poem-line {
-  font-size: var(--apple-type-title-2);
-  line-height: var(--apple-leading-reading);
-  letter-spacing: var(--apple-tracking-title);
 }
 
 .module-page-header h1,
@@ -108,9 +87,6 @@ h6 {
 }
 
 :is(:lang(zh), :lang(ja), :lang(ko)) :is(
-  .brand-title span,
-  .access-poem-line-featured,
-  .access-poem-line,
   .module-page-header h1,
   .module-page-header strong,
   .exam-page h1,
@@ -193,13 +169,6 @@ select,
   font-weight: var(--apple-weight-semibold);
   line-height: var(--apple-leading-ui);
   letter-spacing: var(--apple-tracking-ui);
-}
-
-.generator-library-select .native-select {
-  font-size: var(--apple-type-title-3);
-  font-weight: var(--apple-weight-semibold);
-  line-height: var(--apple-leading-title);
-  letter-spacing: var(--apple-tracking-title);
 }
 
 .module-page-summary span,

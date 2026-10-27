@@ -513,8 +513,7 @@
 .learning-progress > .memory-leech-panel,
 .learning-progress > .memory-future-panel,
 .learning-progress > .memory-upcoming-panel {
-  grid-column: auto;
-  grid-row: auto;
+  grid-area: auto;
 }
 
 .learning-weak-errors {

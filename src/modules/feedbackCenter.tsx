@@ -138,7 +138,7 @@ export type FeedbackCenterProps = {
   onClear: () => void
   onClose: () => void
   onDeleteTraining: (loopId: string) => void
-  onExport: (password?: string) => void
+  onExport: (password?: string) => void | Promise<void>
   onImport: (text: string, mode: 'merge' | 'replace', password?: string) => Promise<{ availableCount: number; importedCount: number; skippedCount: number }>
   onEnableTrainingReminders: () => Promise<boolean>
   onOpenHistory: (loop: FeedbackLoop) => void | Promise<void>
@@ -389,6 +389,7 @@ export function FeedbackCenter({
   const [archivePassword, setArchivePassword] = useState('')
   const [archiveMessage, setArchiveMessage] = useState('')
   const [archiveImportBusy, setArchiveImportBusy] = useState(false)
+  const [archiveExportBusy, setArchiveExportBusy] = useState(false)
   const [pendingArchiveFile, setPendingArchiveFile] = useState<File | null>(null)
   const importInputRef = useRef<HTMLInputElement>(null)
   const generationPendingRef = useRef<HTMLElement>(null)
@@ -694,6 +695,21 @@ export function FeedbackCenter({
       }
     } finally {
       if (evidenceHashGate.isCurrent(requestId)) setEvidenceHashing(false)
+    }
+  }
+
+  async function exportArchive() {
+    if (!events.length || !archivePasswordValid || archiveExportBusy) return
+    // 等待真实下载准备完成；失败就地回显，避免重复导出或与清空操作交错。
+    setArchiveExportBusy(true)
+    setArchiveMessage('')
+    try {
+      await onExport(archivePassword || undefined)
+      setArchiveMessage('反馈归档已导出')
+    } catch (error) {
+      setArchiveMessage(`反馈归档导出失败：${error instanceof Error ? error.message : '请稍后重试'}`)
+    } finally {
+      setArchiveExportBusy(false)
     }
   }
 
@@ -1350,8 +1366,8 @@ export function FeedbackCenter({
               <summary>数据管理（高级）</summary>
               <p>导出、导入和清空属于低频操作，展开后才会显示；清空前仍会再次确认。</p>
               <div className="feedback-data-controls">
-                <NativeTextField aria-label="反馈归档密码" autoComplete="new-password" aria-invalid={!archivePasswordValid} placeholder="归档密码（可选）" type="password" value={archivePassword} onChange={(event) => setArchivePassword(event.target.value)} />
-                <NativeButton className="native-action-button" type="button" onClick={() => onExport(archivePassword || undefined)} disabled={!events.length || !archivePasswordValid}><Download size={16} /><span>导出反馈</span></NativeButton>
+                <NativeTextField aria-label="反馈归档密码" autoComplete="new-password" aria-invalid={!archivePasswordValid} disabled={archiveExportBusy} placeholder="归档密码（可选）" type="password" value={archivePassword} onChange={(event) => { setArchivePassword(event.target.value); setArchiveMessage('') }} />
+                <NativeButton className="native-action-button" type="button" busy={archiveExportBusy} busyLabel="正在导出反馈归档" onClick={exportArchive} disabled={!events.length || !archivePasswordValid}><Download size={16} /><span>导出反馈</span></NativeButton>
                 <NativeTextField
                   ref={importInputRef}
                   type="file"
@@ -1370,8 +1386,8 @@ export function FeedbackCenter({
                     }
                   }}
                 />
-                <NativeButton className="native-action-button" disabled={!archivePasswordValid} type="button" onClick={() => importInputRef.current?.click()}><Upload size={16} /><span>导入反馈</span></NativeButton>
-                <NativeButton className="native-action-button danger-text" type="button" onClick={onClear} disabled={!events.length}><Trash2 size={16} /><span>清空反馈</span></NativeButton>
+                <NativeButton className="native-action-button" disabled={archiveExportBusy || !archivePasswordValid} type="button" onClick={() => importInputRef.current?.click()}><Upload size={16} /><span>导入反馈</span></NativeButton>
+                <NativeButton className="native-action-button danger-text" type="button" onClick={onClear} disabled={archiveExportBusy || !events.length}><Trash2 size={16} /><span>清空反馈</span></NativeButton>
               </div>
               {!archivePasswordValid ? <small role="alert">归档密码至少需要 8 个 UTF-8 字节，当前为 {archivePasswordBytes} 字节。</small> : null}
               {archiveMessage && !pendingArchiveFile ? <small className="feedback-settings-message" role="status">{archiveMessage}</small> : null}

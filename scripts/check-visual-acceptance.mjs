@@ -33,6 +33,7 @@ const sources = {
   nativeVisualTest: file('tests/e2e/native-visual-acceptance.spec.ts'),
   playwrightConfig: file('playwright.config.ts'),
   dialogA11y: file('src/modules/dialogA11y.ts'),
+  ambientSurface: file('src/modules/AmbientSurface.tsx'),
   documentImport: file('src/DocumentImportDialog.tsx'),
   historyPanel: file('src/modules/historyPanel.tsx'),
   generatorInspector: file('src/modules/generatorInspector.tsx'),
@@ -479,7 +480,8 @@ check(
 check(
   '环境光关闭',
   blocksFor('.ambient-surface > .ambient-field').some((block) => /display:\s*none/.test(block))
-    && blocksFor('.ambient-shader-backdrop').some((block) => /display:\s*none/.test(block)),
+    // 旧 shader 节点已移出渲染入口，不再要求保留失联样式来关闭它。
+    && !sources.ambientSurface.includes('ambient-shader-backdrop'),
 )
 // press 与 ambient 是 fast/standard/slow 三档之外必需的两端：按下要即时（50ms），全屏氛围层要慢到
 // 不抢注意力（520ms）。少了它们，这两类动作只能就近借档，于是又开始按面写字面量时长。

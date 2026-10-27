@@ -7,10 +7,7 @@
 .memory-study-overlay,
 .image-viewer-overlay {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   width: 100vw;
   height: 100dvh;
   background: var(--apple-overlay);
@@ -882,7 +879,6 @@
 }
 
 .memory-recall-prompt,
-.memory-answer-grid,
 .memory-answer-media {
   flex: 1;
   overflow: auto;
@@ -907,19 +903,10 @@
   max-width: 520px;
   margin: 0;
   color: var(--apple-text-secondary);
-  line-height: var(--apple-leading-body);
 }
 
-.memory-answer-grid,
 .memory-answer-media {
   padding: var(--apple-space-3-5);
-}
-
-.memory-answer-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  align-content: start;
-  gap: var(--apple-space-2-5);
 }
 
 .memory-snapshot-warning,
@@ -937,7 +924,6 @@
 .memory-snapshot-warning {
   align-items: center;
   justify-content: space-between;
-  margin: var(--apple-space-3) var(--apple-space-3-5) 0;
 }
 
 .memory-snapshot-warning > div:first-child,
@@ -950,16 +936,6 @@
 .memory-card-answer > span,
 .memory-card-explanation > span {
   color: var(--apple-text-secondary);
-}
-
-/* 文字答案按内容保留高度，长文随面板滚动，短屏评级区不会将正文挤掉。 */
-.memory-card-answer {
-  min-height: min-content;
-}
-
-.memory-card-answer,
-.memory-card-explanation {
-  margin: var(--apple-space-3-5);
 }
 
 .memory-card-answer p,
@@ -1039,8 +1015,7 @@
   min-width: 0;
   min-height: 0;
   display: grid;
-  align-items: start;
-  justify-items: center;
+  place-items: start center;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable both-edges;
@@ -1331,7 +1306,6 @@
 .memory-rating-bar {
   display: grid;
   gap: var(--apple-space-3);
-  padding: var(--apple-space-3);
 }
 
 .memory-rating-bar > div:first-child {
@@ -1341,13 +1315,7 @@
 /* 按容器宽度容纳两至五项，短屏仍可滚到完整评级操作。 */
 .memory-rating-buttons {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--apple-space-10) * 3)), 1fr));
   gap: var(--apple-space-2);
-}
-
-.memory-rating em {
-  font-size: var(--apple-type-caption);
-  font-style: normal;
 }
 
 .material-library-dialog-body {

@@ -337,23 +337,3 @@
 .reading-workspace.is-zen > .reading-inspector {
   display: none;
 }
-
-.ambient-audio-capsule {
-  position: fixed;
-  bottom: calc(var(--apple-space-5) + env(safe-area-inset-bottom));
-  left: 50%;
-  z-index: calc(var(--apple-z-fullscreen) + 10);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--apple-space-2-5);
-  padding: var(--apple-space-1-5) var(--apple-space-3-5);
-  border: 1px solid var(--apple-functional-glass-border);
-  border-radius: var(--apple-radius-pill);
-  color: var(--apple-text);
-  background: var(--apple-functional-glass);
-  -webkit-backdrop-filter: var(--apple-material-regular);
-  backdrop-filter: var(--apple-material-regular);
-  box-shadow: var(--apple-shadow-strong);
-  transform: translateX(-50%);
-  transition: transform var(--apple-motion-fast) var(--apple-ease);
-}

@@ -44,16 +44,6 @@
   gap: var(--apple-space-2);
 }
 
-.bazi-page-title {
-  margin: 0;
-  color: inherit;
-  font-size: var(--apple-type-title-1);
-  font-weight: var(--apple-weight-semibold);
-  line-height: var(--apple-leading-display);
-  letter-spacing: var(--apple-tracking-display);
-  text-wrap: balance;
-}
-
 .bazi-workbench {
   display: grid;
   /* 设计的 456.74/657.26 两栏以 41:59 分配可用宽度，窄屏规则继续单栏。 */
