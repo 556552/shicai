@@ -7,5 +7,5 @@ export const CLIPBOARD_WARNING_LIMITS: Readonly<{ count: number; length: number 
 export const CLIPBOARD_IMAGE_NAME_LIMIT: number
 export const CLIPBOARD_PREFERENCE_LIMITS: Readonly<Record<'maxRecords' | 'retentionDays' | 'maxBytes', Readonly<{ min: number; max: number }>>>
 export const CLIPBOARD_TAG_LIMITS: Readonly<{ count: number; length: number }>
-export function validateClipboardState(payload: unknown): ClipboardState
+export function validateClipboardState(payload: unknown, sizeErrorMessage?: string): ClipboardState
 export const CLIPBOARD_COMMAND_PAYLOAD_SCHEMAS: Readonly<Record<string, (payload: unknown) => unknown>>

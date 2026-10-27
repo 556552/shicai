@@ -117,9 +117,9 @@ export function addClipboardCapture(state: ClipboardState, capture: ClipboardCap
   if (next.records.some((entry) => previous.get(entry.id) !== entry && jsonBytes(entry) > (maxRecordBytes ?? CLIPBOARD_STATE_MAX_BYTES))) {
     throw new Error('单条剪贴板内容超过工作区容量，当前内容未收录；请缩小内容或图片后重新读取')
   }
-  if (jsonBytes(next) > CLIPBOARD_STATE_MAX_BYTES) throw new Error('剪贴板历史已达浏览器缓存容量，当前内容未收录；请清理部分历史后重新读取')
+  // 协议校验统一计算完整状态大小，避免再次序列化大图片与正文。
   // 工作区的较小总容量仍可暂存为离线草稿；协议不兼容的数据不能写成无法恢复的缓存。
-  validateClipboardState(next)
+  validateClipboardState(next, '剪贴板历史已达浏览器缓存容量，当前内容未收录；请清理部分历史后重新读取')
   return next
 }
 

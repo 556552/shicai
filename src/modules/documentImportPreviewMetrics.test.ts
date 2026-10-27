@@ -14,7 +14,9 @@ function items(count = 500): DocumentPreviewItem[] {
 // 旧实现原样保留为参照；未改造的版本会走原聚合，成本断言必须失败。
 function cache() {
   return support.DocumentPreviewMetricsCache ? new support.DocumentPreviewMetricsCache() : {
+    textStats: (row: DocumentPreviewItem) => support.formatTextStats(row.text),
     summarize: (rows: DocumentPreviewItem[]) => ({
+      totalImageBytes: support.estimateImportItems(rows).imageBytes,
       duplicateKeys: support.duplicatePreviewKeys(rows),
       estimate: support.estimateImportItems(rows.filter((row) => row.selected)),
       keysById: new Map(rows.map((row) => [row.id, support.previewDuplicateKey(row)])),
@@ -39,11 +41,25 @@ describe('document preview content metrics cache', () => {
       const expectedKeys = support.duplicatePreviewKeys(rows)
       expect(actual.duplicateKeys).toEqual(expectedKeys)
       expect(actual.estimate).toEqual(support.estimateImportItems(rows.filter((row) => row.selected)))
+      expect(actual.totalImageBytes).toBe(support.estimateImportItems(rows).imageBytes)
+      for (const row of rows) expect(metrics.textStats(row)).toBe(support.formatTextStats(row.text))
       for (const row of rows) for (const filter of ['all', 'selected', 'unselected', 'text', 'image', 'duplicate', 'warning'] as const) {
         expect(support.matchesPreviewFilter(row, filter, '文本', actual.duplicateKeys, actual.keysById.get(row.id)))
           .toBe(support.matchesPreviewFilter(row, filter, '文本', expectedKeys))
       }
     }
+  })
+
+  it('keeps visible text statistics accurate after edits and deletion', () => {
+    const metrics = cache()
+    const row = { ...items(1)[0], text: ' 第一行\r\n第二行\r第三行 ' }
+    metrics.summarize([row])
+    expect(metrics.textStats(row)).toBe('3 行 / 11 字符')
+    const edited = { ...row, text: ' 单行 ' }
+    metrics.summarize([edited])
+    expect(metrics.textStats(edited)).toBe('1 行 / 2 字符')
+    metrics.summarize([])
+    expect(metrics.textStats(row)).toBe(support.formatTextStats(row.text))
   })
 
   it('does not re-encode unchanged content on toggle, reorder or target assignment; re-encodes edits and pruned rows', () => {

@@ -118,8 +118,6 @@ import {
   downloadJson,
   DocumentPreviewMetricsCache,
   errorMessage,
-  estimateImportItems,
-  formatTextStats,
   gallerySourceMeta,
   imageItemStats,
   isPdfImportFile,
@@ -155,7 +153,6 @@ import {
   withSourceTags,
   writeImportReport,
   yieldToBrowser,
-  previewDuplicateKey,
   type DocumentPreviewItem,
   type DocumentTargetGroup,
   type ImportReport,
@@ -1232,7 +1229,7 @@ export function DocumentImportDialog({
         await yieldToBrowser()
       }
       if (!isCurrentDocumentJob(jobId)) return
-      const currentBytes = estimateImportItems(items).imageBytes
+      const currentBytes = previewMetrics.totalImageBytes
       let incomingBytes = 0
       const nextItems: DocumentPreviewItem[] = []
       for (const page of pages) {
@@ -1494,7 +1491,7 @@ export function DocumentImportDialog({
       return false
     }
     const incomingBytes = incomingImages.reduce((sum, file) => sum + file.size, 0)
-    if (importPolicy.maxPreviewImageBytes && estimateImportItems(items).imageBytes + incomingBytes > importPolicy.maxPreviewImageBytes) {
+    if (importPolicy.maxPreviewImageBytes && previewMetrics.totalImageBytes + incomingBytes > importPolicy.maxPreviewImageBytes) {
       revokePreviewItems(sourceItems)
       setStatusText(`预览图片预计超过 ${formatFileSize(importPolicy.maxPreviewImageBytes)}，请先分批保存后继续切片`)
       return false
@@ -2145,7 +2142,7 @@ export function DocumentImportDialog({
       return false
     }
     const nextBytes = nextItems.reduce((sum, item) => sum + item.images.reduce((total, file) => total + file.size, 0), 0)
-    const currentBytes = estimateImportItems(items).imageBytes
+    const currentBytes = previewMetrics.totalImageBytes
     if (importPolicy.maxPreviewImageBytes && currentBytes + nextBytes > importPolicy.maxPreviewImageBytes) {
       revokePreviewItems(nextItems)
       setStatusText(`预览图片预计超过 ${formatFileSize(importPolicy.maxPreviewImageBytes)}，请先分批保存后继续切片`)
@@ -2756,7 +2753,7 @@ export function DocumentImportDialog({
 	              {filteredItems.length ? visibleFilteredItems.map(
 	                ({ item, index }) => {
                   const expanded = expandedIds.has(item.id)
-                  const duplicate = duplicateKeys.has(previewDuplicateKey(item))
+                  const duplicate = duplicateKeys.has(previewMetrics.keysById.get(item.id) ?? '')
                   const warning = item.images.some(
                     (file) => file.size > 2 * 1024 * 1024) ||
                     item.text.length > 4000
@@ -2803,7 +2800,7 @@ export function DocumentImportDialog({
                         <strong>{item.title}</strong>
                       </NativeButton>
 	                      <small>
-                        {item.kind === 'text' ? formatTextStats(item.text) : imageItemStats(item)}
+                        {item.kind === 'text' ? previewMetricsCache.textStats(item) : imageItemStats(item)}
                         {item.pageNumber ? ` · 第 ${item.pageNumber} 页` : ''}
                         {` · ${itemTargetGroupName(item)}`}
                         {duplicate ? ' · 疑似重复' : ''}

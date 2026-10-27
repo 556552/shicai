@@ -260,6 +260,25 @@ test('future stored state and source versions cannot be downgraded by web save o
   } finally { await h.conn.end() }
 })
 
+test('collector summary reads avoid loading the full clipboard state', async () => {
+  const h = await harness()
+  try {
+    const queries = []
+    const execute = h.conn.execute.bind(h.conn)
+    h.conn.execute = async (sql, params) => { queries.push(sql); return execute(sql, params) }
+    const status = await h.call('clipboard_collector_status', h.base, h.auth.accessToken)
+    assert.equal(status.scope, h.base.scope)
+    const workspaceQueries = queries.filter((sql) => /SELECT .* FROM clipboard_states WHERE id = 1/.test(sql))
+    assert.equal(workspaceQueries.length, 1)
+    assert.doesNotMatch(workspaceQueries[0], /state_json/)
+    queries.length = 0
+    await upload(h, [capture(h.base)])
+    const uploadQueries = queries.filter((sql) => /SELECT .* FROM clipboard_states WHERE id = 1/.test(sql))
+    assert.ok(uploadQueries.some((sql) => /state_json/.test(sql)))
+    assert.ok(uploadQueries.some((sql) => !/state_json/.test(sql)))
+  } finally { await h.conn.end() }
+})
+
 test('heartbeat throttles device-only writes and respects administrator readonly state', async () => {
   let readOnly = false
   const h = await harness({}, { accessReadOnly: () => readOnly })

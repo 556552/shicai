@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { addClipboardCapture, clipboardPreferenceNumber, clipboardProcessedRecordIds, clipboardSaveOutcomes, copyClipboardDraftsToDataset, emptyClipboardState, mergeClipboardConflict, parseClipboardTags, rebaseClipboardAppend, selectClipboardRecords } from './clipboardState'
 import type { ClipboardCapture } from './clipboardCapture'
 import { CLIPBOARD_PREFERENCE_LIMITS, CLIPBOARD_STATE_MAX_BYTES, CLIPBOARD_TAG_LIMITS, validateClipboardState } from '../../shared/clipboardCommandSchemas.mjs'
@@ -37,6 +37,13 @@ describe('剪贴板草稿边界', () => {
     expect(() => addClipboardCapture(state, incoming, bytes - 1)).toThrow(/当前内容未收录/)
     expect(JSON.stringify(state)).toBe(baseline)
     expect(addClipboardCapture(state, incoming, bytes).records).toHaveLength(2)
+  })
+  it('收录时只计算一次完整状态的协议容量', () => {
+    const stringify = vi.spyOn(JSON, 'stringify')
+    try {
+      const state = addClipboardCapture(emptyClipboardState(), capture('one'))
+      expect(stringify.mock.calls.filter(([value]) => value === state)).toHaveLength(1)
+    } finally { stringify.mockRestore() }
   })
   it('超过协议缓存总容量的新增内容被拒绝，旧状态仍可验证恢复', () => {
     const oldText = 'o'.repeat(7 * 1024 * 1024)

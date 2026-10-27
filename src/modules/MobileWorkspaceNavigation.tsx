@@ -43,7 +43,7 @@ export function MobileWorkspaceNavigation({
       : 'more'
   const closeMore = useCallback(() => setMoreOpen(false), [])
 
-  // 中文注释：挂载后利用浏览器空闲时间依次预取高频工作区模块——一个空闲回调只预取一个，避免多个 chunk 同时抢带宽；
+  // 中文注释：挂载后在空闲时间串行预取有权限的高频模块，避免慢网络下多个 chunk 同时抢带宽；
   // 不支持 requestIdleCallback 的环境退化为 2000ms 定时器；用户开启省流量（saveData）时整体跳过。
   useEffect(() => {
     const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
@@ -58,8 +58,11 @@ export function MobileWorkspaceNavigation({
     }
     const prefetchFrom = (index: number) => {
       if (cancelled || index >= MOBILE_IDLE_PREFETCH_MODULES.length) return
-      void preloadWorkspaceModule(MOBILE_IDLE_PREFETCH_MODULES[index])
-      schedule(() => prefetchFrom(index + 1))
+      const module = MOBILE_IDLE_PREFETCH_MODULES[index]
+      if (!workspaceModuleAllowed(module, permissions)) { schedule(() => prefetchFrom(index + 1)); return }
+      void preloadWorkspaceModule(module).catch(() => undefined).then(() => {
+        if (!cancelled) schedule(() => prefetchFrom(index + 1))
+      })
     }
     schedule(() => prefetchFrom(0))
     return () => {
@@ -67,7 +70,7 @@ export function MobileWorkspaceNavigation({
       if (idleHandle !== undefined) window.cancelIdleCallback(idleHandle)
       if (timerHandle !== undefined) clearTimeout(timerHandle)
     }
-  }, [])
+  }, [permissions])
 
   // 可编辑控件聚焦且 visualViewport 缩小时让出底栏，关闭键盘后恢复既有导航与占位。
   useEffect(() => {

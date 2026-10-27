@@ -1,5 +1,5 @@
 import { isClipboardImageWarning } from '../clipboardImageWarnings'
-import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useClipboardBackend, useMaterialBackend } from './backendHooks'
 import { withCanonicalSourceText } from '../sourceArtifact'
 import { validateCommandPayload } from '../../shared/commandSchemas.mjs'
@@ -64,7 +64,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
   const historyLimit = useRef<number | undefined>(undefined)
   useLayoutEffect(() => { propsRef.current = props }, [props])
 
-  function publish(next: ClipboardState, dirty = true) {
+  const publish = useCallback((next: ClipboardState, dirty = true) => {
     current.current = next
     setState(next)
     propsRef.current.onPendingCountChange(clipboardPendingCount(next))
@@ -76,7 +76,17 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       runtime.current.generation += 1
       setSyncStatus('草稿待同步')
     }
-  }
+  }, [])
+
+  // 稳定回调使未编辑的内容块可复用，草稿仍即时写入领域状态。
+  const onDraftChange = useCallback<ClipboardSaveDialogProps['onDraftChange']>((id, patch) => {
+    const s = current.current
+    publish({ ...s, drafts: { ...s.drafts, [id]: { ...clipboardDraft(s, id)!, ...patch, saveStatus: 'draft', error: undefined } }, session: { ...s.session, saveRequest: undefined } })
+  }, [publish])
+  const onRemove = useCallback<ClipboardSaveDialogProps['onRemove']>((id) => {
+    const s = current.current
+    publish({ ...s, session: { ...s.session, selectedIds: s.session.selectedIds.filter((item) => item !== id) } })
+  }, [publish])
 
   async function cacheLocal() {
     const r = runtime.current
@@ -674,8 +684,8 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       }).catch((error) => setNotice(`草稿下载未完成：${errorMessage(error)}`))
     },
     onApplySelection: (ids) => publish(selectClipboardRecords(current.current, ids)),
-    onDraftChange: (id, patch) => { const s = current.current; publish({ ...s, drafts: { ...s.drafts, [id]: { ...clipboardDraft(s, id)!, ...patch, saveStatus: 'draft', error: undefined } }, session: { ...s.session, saveRequest: undefined } }) },
-    onRemove: (id) => changeSession({ selectedIds: current.current.session.selectedIds.filter((item) => item !== id) }),
+    onDraftChange,
+    onRemove,
     onTargetGroupChange: changeTarget,
     onToggleLock: () => { const s = current.current; publish({ ...s, preferences: { ...s.preferences, lockedGroupId: s.preferences.lockedGroupId === null ? s.session.targetGroupId : null } }) },
     onCreateGroup: async (name) => {

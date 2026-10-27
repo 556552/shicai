@@ -190,6 +190,7 @@ type PreviewMetrics = {
   sourceLabel: string
   images: File[]
   duplicateKey: string
+  textStats?: string
   imageBytes: number
   imageCount: number
   textBytes: number
@@ -199,11 +200,19 @@ type PreviewMetrics = {
 export class DocumentPreviewMetricsCache {
   private records = new Map<string, PreviewMetrics>()
 
+  // 只为进入虚拟窗口的正文统计行数，正文变化时随指标记录一起失效。
+  textStats(item: DocumentPreviewItem) {
+    const metrics = this.records.get(item.id)
+    if (!metrics || metrics.text !== item.text) return formatTextStats(item.text)
+    return metrics.textStats ??= formatTextStats(item.text)
+  }
+
   summarize(items: DocumentPreviewItem[]) {
     const currentIds = new Set<string>()
     const keysById = new Map<string, string>()
     const counts = new Map<string, number>()
     let imageBytes = 0
+    let totalImageBytes = 0
     let imageCount = 0
     let imageItemCount = 0
     let textBytes = 0
@@ -222,6 +231,7 @@ export class DocumentPreviewMetricsCache {
         this.records.set(item.id, metrics)
       }
       keysById.set(item.id, metrics.duplicateKey)
+      totalImageBytes += metrics.imageBytes
       if (metrics.duplicateKey) counts.set(metrics.duplicateKey, (counts.get(metrics.duplicateKey) ?? 0) + 1)
       if (!item.selected) continue
       selectedCount += 1
@@ -233,7 +243,7 @@ export class DocumentPreviewMetricsCache {
     for (const id of this.records.keys()) if (!currentIds.has(id)) this.records.delete(id)
     const estimatedRequestBytes = Math.round(imageBytes * 1.35) + textBytes + selectedCount * 256
     return {
-      keysById,
+      keysById, totalImageBytes,
       duplicateKeys: new Set([...counts].filter(([, count]) => count > 1).map(([key]) => key)),
       estimate: {
         imageBytes, imageCount, imageItemCount, textBytes, textCount: selectedCount - imageItemCount,

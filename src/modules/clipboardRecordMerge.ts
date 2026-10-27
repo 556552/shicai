@@ -67,19 +67,27 @@ function enrichArtifact(current: SourceArtifactDraft | undefined, incoming: Sour
 export function mergeNativeClipboardDuplicates(state: ClipboardState, stableIds = new Set(state.session.selectedIds), maxRecordBytes = 10 * 1024 * 1024): ClipboardState {
   const records: ClipboardRecord[] = []
   const removed = new Map<string, string>()
+  // 索引只筛选候选；实际正文、图片和来源仍由原有逻辑完整核对。
+  const candidates = new Map<string, Map<string, number[]>>()
   const ordered = [...state.records.filter((record) => stableIds.has(record.id)), ...state.records.filter((record) => !stableIds.has(record.id))]
   for (const record of ordered) {
-    const index = records.findIndex((kept) => canMergeClipboardRecords(kept, record))
-    const kept = records[index]
-    if (!kept || record.status !== 'pending' || !unedited(record, state.drafts[record.id])) { records.push(record); continue }
+    const imageKey = JSON.stringify(record.images.map((image) => [image.mimeType, image.dataBase64.length]))
+    let byImage = candidates.get(record.text)
+    if (!byImage) { byImage = new Map(); candidates.set(record.text, byImage) }
+    let bucket = byImage.get(imageKey)
+    if (!bucket) { bucket = []; byImage.set(imageKey, bucket) }
+    const retain = () => { bucket.push(records.length); records.push(record) }
+    const index = bucket.find((candidate) => canMergeClipboardRecords(records[candidate], record))
+    const kept = index === undefined ? undefined : records[index]
+    if (!kept || record.status !== 'pending' || !unedited(record, state.drafts[record.id])) { retain(); continue }
     const artifact = enrichArtifact(kept.sourceArtifact, record.sourceArtifact)
-    if (artifact === null) { records.push(record); continue }
+    if (artifact === null) { retain(); continue }
     const warnings = [...new Set([...(kept.warnings ?? []), ...(record.warnings ?? [])])].slice(-30)
     const merged = artifact === kept.sourceArtifact && warnings.length === (kept.warnings?.length ?? 0) && warnings.every((warning, index) => warning === kept.warnings?.[index])
       ? kept : { ...kept, sourceArtifact: artifact, warnings }
     // 来源字节有界还不够，Base64、HTML 和正文都占服务端单条 JSON 配额。
-    if (new TextEncoder().encode(JSON.stringify(merged)).byteLength > maxRecordBytes) { records.push(record); continue }
-    records[index] = merged
+    if (new TextEncoder().encode(JSON.stringify(merged)).byteLength > maxRecordBytes) { retain(); continue }
+    records[index!] = merged
     removed.set(record.id, kept.id)
   }
   if (!removed.size) return state

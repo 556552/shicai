@@ -31,9 +31,9 @@ function imageUpload(value, label) {
   }
 }
 
-export function validateClipboardState(payload) {
+export function validateClipboardState(payload, sizeErrorMessage = '剪贴板历史超过请求容量，请清理历史或缩小图片') {
   const source = plainObject(payload, '剪贴板状态')
-  if (new TextEncoder().encode(JSON.stringify(source)).byteLength > CLIPBOARD_STATE_MAX_BYTES) throw new Error('剪贴板历史超过请求容量，请清理历史或缩小图片')
+  if (new TextEncoder().encode(JSON.stringify(source)).byteLength > CLIPBOARD_STATE_MAX_BYTES) throw new Error(sizeErrorMessage)
   if (source.schemaVersion !== 1) throw new Error('剪贴板状态版本不支持')
   const recordIds = new Set()
   const records = objectArray(source.records ?? [], '剪贴板记录', RECORD_LIMIT).map((value, index) => {

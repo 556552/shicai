@@ -15,8 +15,9 @@ async function transaction(conn, action) {
   await conn.beginTransaction()
   try { const result = await action(); await conn.commit(); return result } catch (error) { await conn.rollback().catch(() => undefined); throw error }
 }
-async function workspace(conn, scope, lock = false) {
-  const [[row]] = await conn.execute(`SELECT scope_uid, revision, state_json, pending_count FROM clipboard_states WHERE id = 1${lock ? ' FOR UPDATE' : ''}`)
+async function workspace(conn, scope, lock = false, includeState = false) {
+  // 摘要、鉴权和心跳不需要传输可能很大的历史正文；写入事务仍读取完整状态。
+  const [[row]] = await conn.execute(`SELECT scope_uid, revision, pending_count${includeState ? ', state_json' : ''} FROM clipboard_states WHERE id = 1${lock ? ' FOR UPDATE' : ''}`)
   if (!row) throw collectorError('CLIPBOARD_WORKSPACE_UNAVAILABLE', '剪贴板工作区尚未初始化', 503)
   if (scope && row.scope_uid !== scope) throw collectorError('CLIPBOARD_SCOPE_CHANGED', '工作区已切换或恢复，请先处理旧队列并重新配对', 409, { scope: row.scope_uid })
   return row
@@ -195,7 +196,7 @@ export function createClipboardCollectorRepository(ctx) {
       // Base64/JSON/原始工件的静态完整性校验放在写租约外；回执仍在锁内重读，防恢复竞争。
       const parsed = knownReceipt ? null : payload.captures.map((capture) => checkedRecord(capture, payload, clipboardLimits, !knownEvent(capture)))
       return withConn((conn) => transaction(conn, async () => {
-        const row = await workspace(conn, payload.scope, true)
+        const row = await workspace(conn, payload.scope, true, true)
         await authenticate(conn, payload, token, false, true)
         const receipt = await readReceipt(conn)
         if (receipt) return JSON.parse(receipt.result_json)

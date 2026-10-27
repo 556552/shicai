@@ -35,7 +35,7 @@ function recordDraft(record: ClipboardRecord, drafts: ClipboardSaveDialogProps['
 
 type ClipboardContentBlockProps = {
   record: ClipboardRecord
-  draft: ClipboardDraft
+  draft: ClipboardDraft | undefined
   index: number
   tab: ClipboardTab
   previewConfig: DisplayMarkdownConfig
@@ -46,7 +46,8 @@ type ClipboardContentBlockProps = {
 }
 
 /** 各块保持同一记录 key；输入直接更新草稿，切页/关闭不会遗失待提交的缓冲文字。 */
-const ClipboardContentBlock = memo(function ClipboardContentBlock({ record, draft, index, tab, previewConfig, schema, busy, onDraftChange, onRemove }: ClipboardContentBlockProps) {
+const ClipboardContentBlock = memo(function ClipboardContentBlock({ record, draft: providedDraft, index, tab, previewConfig, schema, busy, onDraftChange, onRemove }: ClipboardContentBlockProps) {
+  const draft = providedDraft ?? recordDraft(record, {})
   const missingFields = clipboardMissingFields(schema, draft)
   const [previewImage, setPreviewImage] = useState<number | null>(null)
   const [imageError, setImageError] = useState('')
@@ -266,7 +267,7 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
             {pasteOpen ? <label className="clipboard-paste-entry"><span>在此粘贴内容，加入剪贴板记录</span><NativeTextArea value="" placeholder="点击这里，然后按 ⌘V / Ctrl+V" aria-label="主动粘贴剪贴板内容" disabled={blocked} onChange={() => undefined} onPaste={(event) => { event.preventDefault(); if (!blocked) void props.onPaste(event.clipboardData) }} /></label> : null}
             <p className="clipboard-help">{session.activeTab === 'preview' ? '按保存后的阅读效果预览。' : session.activeTab === 'original' ? '保留复制时的原文，编辑正文不会改动原文。' : '各块标题和正文分别编辑，可切回“保存效果”检查。'} 内容块列表整体滚动，每块正文也可单独滚动。</p>
             <div className="clipboard-block-list" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${session.activeTab}`} tabIndex={0} aria-label="所选内容块列表，整体滚动">
-              {loading ? <p className="clipboard-empty" role="status">正在读取剪贴板记录…</p> : selectedRecords.length ? selectedRecords.map((record, index) => <ClipboardContentBlock key={record.id} record={record} draft={recordDraft(record, drafts)} index={index} tab={session.activeTab} previewConfig={previewConfig} schema={schema} busy={blocked} onDraftChange={props.onDraftChange} onRemove={props.onRemove} />) : <p className="clipboard-empty">请选择要保存的剪贴板内容，或读取当前剪贴板。</p>}
+              {loading ? <p className="clipboard-empty" role="status">正在读取剪贴板记录…</p> : selectedRecords.length ? selectedRecords.map((record, index) => <ClipboardContentBlock key={record.id} record={record} draft={drafts[record.id]} index={index} tab={session.activeTab} previewConfig={previewConfig} schema={schema} busy={blocked} onDraftChange={props.onDraftChange} onRemove={props.onRemove} />) : <p className="clipboard-empty">请选择要保存的剪贴板内容，或读取当前剪贴板。</p>}
             </div>
           </div>
           <aside className="clipboard-save-options" aria-label="保存选项">

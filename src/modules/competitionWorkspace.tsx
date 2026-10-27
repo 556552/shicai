@@ -97,8 +97,11 @@ export function CompetitionWorkspace() {
   }, [selectedRunId])
   useEffect(() => {
     if (!selectedRunId) return
-    return subscribeServerChanges(CHANGE_RESOURCES, (event) => {
-      void refreshCohort()
+    let refreshTimer = 0
+    const unsubscribe = subscribeServerChanges(CHANGE_RESOURCES, (event) => {
+      // 合并短时间内的失效事件，同时立即使正在途中的旧结果失效。
+      cohortSequence.current += 1
+      if (!refreshTimer) refreshTimer = window.setTimeout(() => { refreshTimer = 0; void refreshCohort() }, 100)
       if (event.reason === 'event' && event.command !== 'delete_competition_run' && !event.command.startsWith('restore_')) return
       const sequence = actionSequence.current
       void getCompetitionRun(selectedRunId).then((result) => {
@@ -111,6 +114,7 @@ export function CompetitionWorkspace() {
         }
       })
     })
+    return () => { unsubscribe(); window.clearTimeout(refreshTimer) }
   }, [selectedRunId, refreshCohort])
 
   async function createRun() {
