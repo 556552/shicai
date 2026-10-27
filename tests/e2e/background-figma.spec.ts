@@ -1,6 +1,9 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { mockFeedbackApp } from './feedback-fixture'
 
+// 几何验收读取静态设计尺寸，避免采到弹簧入场的中间缩放值。
+test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: 'reduce' }) })
+
 function backgroundAsset(id: number) {
   const title = `背景 ${id}`
   const image = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="864" height="230"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#141d32"/><stop offset=".5" stop-color="#23425b"/><stop offset="1" stop-color="#523346"/></linearGradient></defs><path fill="url(#a)" d="M0 0h864v230H0z"/></svg>')}`
@@ -94,6 +97,8 @@ test('background library and detail retain their Figma geometry and reachable ac
   await expect(home.locator('.background-workspace-random-media')).toBeVisible()
   expect(await home.locator('.background-workspace-random-media').evaluate((element) => element.getBoundingClientRect().height)).toBe(260)
   await home.screenshot({ path: testInfo.outputPath('background-random.png') })
+  await home.getByRole('button', { name: '查看背景详情：背景 1', exact: true }).click()
+  await expect(detail.getByRole('button', { name: '设为当前', exact: true })).toBeEnabled()
 })
 
 test('background failure, recovery and filtered emptiness remain distinct', async ({ context, page }) => {

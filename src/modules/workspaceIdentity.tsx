@@ -15,6 +15,7 @@ const WORKSPACE_ICON_SIZES = {
   compact: 15,
   navigation: 24,
   card: 24,
+  preview: 18,
   page: 28,
   empty: 24,
 } as const

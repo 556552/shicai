@@ -481,6 +481,8 @@ export function BaziWorkspace() {
     try {
       const next = saveBaziArchive(archiveName, result)
       setArchives(next)
+      // 保留上限会移除最旧档案，同步释放它占用的比较名额。
+      setComparisonIds((current) => current.filter((id) => next.some((archive) => archive.id === id)))
       setNotice(`档案“${archiveName.trim()}”已保存在本机。`)
     } catch (nextError) {
       setNotice(nextError instanceof Error ? nextError.message : '档案保存失败。')

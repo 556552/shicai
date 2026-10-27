@@ -24,8 +24,8 @@ const panelStyles = readFileSync(
   new URL('./styles/apple-panels.css', import.meta.url),
   'utf8',
 )
-const dialogStyles = readFileSync(
-  new URL('./styles/apple-dialogs.css', import.meta.url),
+const quoteStyles = readFileSync(
+  new URL('./styles/apple-quote-manager-enhancements.css', import.meta.url),
   'utf8',
 )
 
@@ -130,9 +130,9 @@ describe('virtualized material rows skip offscreen layout', () => {
   })
 
   it('skips offscreen layout for quote and memory review rows', () => {
-    const quoteRow = dialogStyles.slice(
-      dialogStyles.indexOf('\n.quote-item-row {'),
-      dialogStyles.indexOf('.quote-item-row .native-switch-control'),
+    const quoteRow = quoteStyles.slice(
+      quoteStyles.indexOf('\n.quote-item-row {'),
+      quoteStyles.indexOf('.quote-item-row .native-switch-control'),
     )
     expect(quoteRow).toContain('content-visibility: auto')
     expect(quoteRow).toContain('contain-intrinsic-size: 72px')

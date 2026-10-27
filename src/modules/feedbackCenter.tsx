@@ -387,6 +387,7 @@ export function FeedbackCenter({
   const [revisionNote, setRevisionNote] = useState('')
   const [reminderMessage, setReminderMessage] = useState('')
   const [archivePassword, setArchivePassword] = useState('')
+  const [archiveMessage, setArchiveMessage] = useState('')
   const [archiveImportBusy, setArchiveImportBusy] = useState(false)
   const [pendingArchiveFile, setPendingArchiveFile] = useState<File | null>(null)
   const importInputRef = useRef<HTMLInputElement>(null)
@@ -697,17 +698,19 @@ export function FeedbackCenter({
   }
 
   async function importPendingArchive(mode: 'merge' | 'replace') {
-    if (!pendingArchiveFile) return
+    if (!pendingArchiveFile || archiveImportBusy || !archivePasswordValid) return
+    // 归档反馈留在当前操作层，避免错误被父面板遮住而无法更正密码。
+    setArchiveMessage('')
     setArchiveImportBusy(true)
     try {
       assertFeedbackArchiveFileSize(pendingArchiveFile)
       const result = await onImport(await pendingArchiveFile.text(), mode, archivePassword || undefined)
-      setReminderMessage(mode === 'replace'
+      setArchiveMessage(mode === 'replace'
         ? `归档替换完成：当前 ${result.availableCount} 条有效记录`
         : `归档合并完成：新增 ${result.importedCount} 条，当前 ${result.availableCount} 条有效记录，跳过 ${result.skippedCount} 条重复、已删除或过期记录`)
       setPendingArchiveFile(null)
     } catch (error) {
-      setReminderMessage(error instanceof Error ? error.message : '反馈归档导入失败')
+      setArchiveMessage(error instanceof Error ? error.message : '反馈归档导入失败')
     } finally {
       setArchiveImportBusy(false)
     }
@@ -1358,11 +1361,12 @@ export function FeedbackCenter({
                     const file = event.target.files?.[0]
                     event.target.value = ''
                     if (!file) return
+                    setArchiveMessage('')
                     try {
                       assertFeedbackArchiveFileSize(file)
                       setPendingArchiveFile(file)
                     } catch (error) {
-                      setReminderMessage(error instanceof Error ? error.message : '反馈归档文件过大')
+                      setArchiveMessage(error instanceof Error ? error.message : '反馈归档文件过大')
                     }
                   }}
                 />
@@ -1370,6 +1374,7 @@ export function FeedbackCenter({
                 <NativeButton className="native-action-button danger-text" type="button" onClick={onClear} disabled={!events.length}><Trash2 size={16} /><span>清空反馈</span></NativeButton>
               </div>
               {!archivePasswordValid ? <small role="alert">归档密码至少需要 8 个 UTF-8 字节，当前为 {archivePasswordBytes} 字节。</small> : null}
+              {archiveMessage && !pendingArchiveFile ? <small className="feedback-settings-message" role="status">{archiveMessage}</small> : null}
             </details>
             <section className="feedback-capability-explanation"><ShieldCheck size={20} /><span><strong>你拥有并控制全部训练数据</strong><p>单条删除会跨设备清除原文并阻止离线数据复活；导出包含版本与关联关系，但不包含已删除记录。教练观察只引用可追溯证据，不进行人格判断。</p></span></section>
           </div>
@@ -1380,19 +1385,26 @@ export function FeedbackCenter({
       <DialogPortal>
         <NativeSheet
           className="feedback-archive-choice-sheet"
-          description="安全合并会保留现有记录，并跳过重复、已删除或超过保留期的数据；完全替换用于从备份恢复，会先清除当前反馈。"
+          overlayClassName="feedback-center-overlay"
+          placement="center"
           footer={(
             <div className="feedback-archive-choice-actions">
               <NativeButton className="native-action-button" disabled={archiveImportBusy} type="button" onClick={() => setPendingArchiveFile(null)}>取消</NativeButton>
-              <NativeButton className="native-action-button primary" disabled={archiveImportBusy || !archivePasswordValid} type="button" onClick={() => void importPendingArchive('merge')}>安全合并</NativeButton>
-              <NativeButton className="native-action-button danger-text" disabled={archiveImportBusy || !archivePasswordValid} type="button" onClick={() => void importPendingArchive('replace')}>完全替换</NativeButton>
+              <NativeButton className="native-action-button primary" disabled={archiveImportBusy || !archivePasswordValid} type="button" onClick={() => importPendingArchive('merge')}>安全合并</NativeButton>
+              <NativeButton className="native-action-button danger-text" disabled={archiveImportBusy || !archivePasswordValid} type="button" onClick={() => importPendingArchive('replace')}>完全替换</NativeButton>
             </div>
           )}
           label="选择反馈归档导入方式"
-          onClose={() => { if (!archiveImportBusy) setPendingArchiveFile(null) }}
+          onClose={archiveImportBusy ? undefined : () => setPendingArchiveFile(null)}
           title="如何导入这份反馈归档？"
         >
-          <section className="feedback-capability-explanation"><ShieldCheck size={18} /><span><strong>已选择归档文件</strong><p>文件名只用于本次选择，不会写入反馈事件、同步记录或研究导出。</p></span></section>
+          <p className="feedback-archive-notice">已选择归档文件。文件名只用于本次选择，不写入反馈事件、同步记录或研究导出。</p>
+          <label className="feedback-archive-password">
+            <span>反馈归档密码（可选）</span>
+            <NativeTextField autoComplete="current-password" aria-invalid={!archivePasswordValid} disabled={archiveImportBusy} type="password" value={archivePassword} onChange={(event) => { setArchivePassword(event.target.value); setArchiveMessage('') }} />
+          </label>
+          <p className="feedback-archive-notice feedback-archive-warning">安全合并保留现有记录；完全替换使用导入记录替换当前反馈归档。</p>
+          {!archivePasswordValid ? <p className="feedback-archive-error" role="alert">归档密码至少需要 8 个 UTF-8 字节，当前为 {archivePasswordBytes} 字节。</p> : archiveMessage ? <p className="feedback-archive-error" role="alert">{archiveMessage}</p> : null}
         </NativeSheet>
       </DialogPortal>
     ) : null}

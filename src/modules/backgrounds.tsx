@@ -1,5 +1,5 @@
 import type { CSSProperties, ChangeEvent, DragEvent, KeyboardEvent, MouseEvent as ReactMouseEvent, RefObject } from 'react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Eye } from 'lucide-react'
 import backgroundCloseGlyph from '../assets/background/close.svg'
 import { NativeAssetIcon } from '../ui/NativeAssetIcon'
@@ -196,7 +196,8 @@ function BackgroundEffectBinding({
       {!expanded ? <NativeButton
         className={bound ? 'native-action-button background-library-effect-toggle is-bound' : 'native-action-button background-library-effect-toggle'}
         type="button"
-        aria-expanded={open}
+        aria-expanded={onOpen ? undefined : open}
+        data-background-binding-trigger={onOpen ? '' : undefined}
         title={bound ? `已绑定点击特效：${backgroundEffectBindingLabel(asset)}` : '绑定为点击特效素材'}
         onClick={() => onOpen ? onOpen() : setOpen((current) => !current)}
       >
@@ -316,6 +317,8 @@ function useBackgroundGridWindow(
     const panel = grid.closest<HTMLElement>('.background-library-panel')
     const update = () => {
       frame = 0
+      // 绑定视图临时替换卡片；保留原虚拟窗口，返回后才能恢复到原图片操作入口。
+      if (grid.querySelector('.background-library-binding')) return
       // 与实际响应式网格共用几何，避免卡片改为纵向字段后虚拟窗口仍按旧行高裁切。
       const style = window.getComputedStyle(grid)
       const gap = Number.parseFloat(style.rowGap) || 0
@@ -450,7 +453,7 @@ export function BackgroundAssetDetailDialog({
           </NativeButton>
         </header>
 
-        <div className="native-dialog-body background-detail-body">
+        <div className="native-dialog-body background-detail-body" role="region" aria-label="背景详情内容" tabIndex={0}>
           <figure className="background-detail-preview">
             <img src={imageSrc} alt={title} draggable={false} />
             <figcaption>{title}</figcaption>
@@ -539,7 +542,9 @@ export function BackgroundLibraryPanel({
   const [isDragging, setIsDragging] = useState(false)
   const [draftTitles, setDraftTitles] = useState<Record<number, string>>({})
   const [contextMenu, setContextMenu] = useState<{ asset: BackgroundAsset; x: number; y: number } | null>(null)
+  const contextTriggerRef = useRef<HTMLElement | null>(null)
   const [bindingAssetId, setBindingAssetId] = useState<number | null>(null)
+  const bindingReturnRef = useRef<{ id: number; gridTop: number; panelTop: number } | null>(null)
   const bindingAsset = assets.find((asset) => asset.id === bindingAssetId)
   const {
     gridRef,
@@ -550,6 +555,20 @@ export function BackgroundLibraryPanel({
     after: gridAfter,
   } = useBackgroundGridWindow(assets.length)
   const visibleAssets = gridWindowEnabled ? assets.slice(gridStart, gridEnd) : assets
+
+  useLayoutEffect(() => {
+    const grid = gridRef.current
+    if (bindingAssetId !== null) {
+      grid?.querySelector<HTMLSelectElement>('select')?.focus({ preventScroll: true })
+    } else if (grid && bindingReturnRef.current) {
+      const { id, gridTop, panelTop } = bindingReturnRef.current
+      grid.scrollTop = gridTop
+      const panel = grid.closest('.background-library-panel')
+      if (panel) panel.scrollTop = panelTop
+      grid.querySelector<HTMLButtonElement>(`[data-background-asset-id="${id}"] [data-background-binding-trigger]`)?.focus({ preventScroll: true })
+      bindingReturnRef.current = null
+    }
+  }, [bindingAssetId, gridRef])
   const hasActiveFilter =
     Boolean(query.searchTerm.trim()) ||
     query.statusFilter !== 'all' ||
@@ -570,14 +589,13 @@ export function BackgroundLibraryPanel({
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDraftTitles((current) => {
-        let changed = false
+        // 仅缓存用户实际修改的名称，后台刷新不能把未编辑的旧名称再次写回。
         const next: Record<number, string> = {}
         assets.forEach((asset) => {
-          next[asset.id] = current[asset.id] ?? backgroundAssetDisplayTitle(asset)
-          if (!(asset.id in current)) changed = true
+          const draft = current[asset.id]
+          if (draft !== undefined && draft.trim() !== backgroundAssetDisplayTitle(asset)) next[asset.id] = draft
         })
-        if (Object.keys(current).length !== assets.length) changed = true
-        return changed ? next : current
+        return Object.keys(current).length !== Object.keys(next).length ? next : current
       })
     }, 0)
     return () => window.clearTimeout(timer)
@@ -628,30 +646,47 @@ export function BackgroundLibraryPanel({
     if (event.currentTarget === event.target) setIsDragging(false)
   }
 
+  const resetTitleDraft = (id: number) => setDraftTitles((current) => {
+    if (!(id in current)) return current
+    const next = { ...current }
+    delete next[id]
+    return next
+  })
+
   const commitTitle = (asset: BackgroundAsset) => {
+    if (draftTitles[asset.id] === undefined) return
     const nextTitle = (draftTitles[asset.id] ?? '').trim()
     const currentTitle = backgroundAssetDisplayTitle(asset)
     if (!nextTitle) {
-      setDraftTitles((current) => ({ ...current, [asset.id]: currentTitle }))
+      resetTitleDraft(asset.id)
       return
     }
     if (nextTitle !== currentTitle) onUpdate(asset, { title: nextTitle })
   }
 
   const handleTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>, asset: BackgroundAsset) => {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     if (event.key === 'Enter') {
       event.currentTarget.blur()
       return
     }
-    if (event.key === 'Escape') {
-      setDraftTitles((current) => ({ ...current, [asset.id]: backgroundAssetDisplayTitle(asset) }))
-      event.currentTarget.blur()
+    if (event.key === 'Escape' && draftTitles[asset.id] !== undefined) {
+      // 取消编辑时不触发失焦保存，也不把 Escape 传给外层对话框。
+      event.preventDefault()
+      event.stopPropagation()
+      resetTitleDraft(asset.id)
     }
   }
 
   const openContextMenu = (asset: BackgroundAsset, x: number, y: number, trigger: HTMLElement) => {
     trigger.focus({ preventScroll: true })
+    contextTriggerRef.current = trigger
     setContextMenu({ asset, x, y })
+  }
+
+  const closeContextMenu = () => {
+    setContextMenu(null)
+    if (contextTriggerRef.current?.isConnected) contextTriggerRef.current.focus({ preventScroll: true })
   }
 
   const openContextMenuFromPointer = (event: ReactMouseEvent<HTMLElement>, asset: BackgroundAsset) => {
@@ -662,7 +697,7 @@ export function BackgroundLibraryPanel({
   const runContextAction = (action: (asset: BackgroundAsset) => void) => {
     if (!contextMenu) return
     const asset = contextMenu.asset
-    setContextMenu(null)
+    closeContextMenu()
     action(asset)
   }
 
@@ -700,17 +735,19 @@ export function BackgroundLibraryPanel({
         </header>
 
         <div className="button-row background-library-actions">
-          <label className="native-action-button primary">
+          <NativeButton className="native-action-button primary" type="button" onClick={() => uploadRef.current?.click()} disabled={uploading}>
             <span>{uploading ? '导入中' : '导入背景图片'}</span>
-            <NativeTextField
-              ref={uploadRef}
-              type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
-              multiple
-              onChange={handleUpload}
-              disabled={uploading}
-            />
-          </label>
+          </NativeButton>
+          <NativeTextField
+            ref={uploadRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            multiple
+            tabIndex={-1}
+            aria-label="背景图片文件"
+            onChange={handleUpload}
+            disabled={uploading}
+          />
           <NativeButton className="native-action-button" type="button" onClick={onRefresh} disabled={loading}>
             <span>{loading ? '刷新中' : '刷新'}</span>
           </NativeButton>
@@ -836,6 +873,7 @@ export function BackgroundLibraryPanel({
                   <span>名称</span>
                   <NativeTextField
                     value={draftTitles[asset.id] ?? backgroundAssetDisplayTitle(asset)}
+                    data-dialog-escape={draftTitles[asset.id] !== undefined ? 'local' : undefined}
                     onChange={
                       (event) => setDraftTitles(
                       (current) => ({ ...current, [asset.id]: event.target.value }))}
@@ -882,7 +920,11 @@ export function BackgroundLibraryPanel({
               </div>
               <div className="background-library-card-actions">
                 <NativeButton className="native-action-button" type="button" onClick={() => onViewDetail(asset)}>查看详情</NativeButton>
-                <BackgroundEffectBinding asset={asset} onUpdate={onUpdate} onOpen={() => setBindingAssetId(asset.id)} />
+                <BackgroundEffectBinding asset={asset} onUpdate={onUpdate} onOpen={() => {
+                  const grid = gridRef.current
+                  bindingReturnRef.current = { id: asset.id, gridTop: grid?.scrollTop ?? 0, panelTop: grid?.closest('.background-library-panel')?.scrollTop ?? 0 }
+                  setBindingAssetId(asset.id)
+                }} />
                 <NativeButton className="native-action-button" type="button" title="更多背景操作" onClick={(event) => {
                   const bounds = event.currentTarget.getBoundingClientRect()
                   openContextMenu(asset, bounds.right - 8, bounds.bottom + 4, event.currentTarget)
@@ -912,10 +954,10 @@ export function BackgroundLibraryPanel({
           open={Boolean(contextMenu)}
           x={contextMenu?.x ?? 0}
           y={contextMenu?.y ?? 0}
-          onClose={() => setContextMenu(null)}
+          onClose={closeContextMenu}
         >
           <div className="background-library-menu">
-            <header><strong>背景操作</strong><NativeButton className="native-icon-action" aria-label="关闭背景操作" onClick={() => setContextMenu(null)}><NativeAssetIcon asset={backgroundCloseGlyph} size={18} /></NativeButton></header>
+            <header><strong>背景操作</strong><NativeButton className="native-icon-action" aria-label="关闭背景操作" onClick={closeContextMenu}><NativeAssetIcon asset={backgroundCloseGlyph} size={18} /></NativeButton></header>
             <div className="background-library-menu-items">
               <NativeButton role="menuitem" onClick={() => runContextAction(onViewDetail)}>查看详情</NativeButton>
               <NativeButton role="menuitem" onClick={() => runContextAction(onSelect)}>设为当前</NativeButton>

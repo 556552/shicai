@@ -14,15 +14,35 @@
   z-index: 3;
   top: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--apple-space-3);
-  padding: var(--apple-space-2) 0 var(--apple-space-4);
+  padding: 0 0 var(--apple-space-3);
   background: var(--apple-bg);
 }
 
-.knowledge-toolbar .native-search-field {
+.knowledge-search-field {
+  display: grid;
   flex: 1;
   min-width: 220px;
+  gap: var(--apple-space-1);
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
+}
+
+.knowledge-search-field .native-search-field { width: 100%; }
+
+/* 三项按设计保留完整标签；缩放文字时同比扩展，不挤压为省略号。 */
+.knowledge-toolbar .native-segmented {
+  flex: 0 0 auto;
+  min-width: calc(12.125rem + var(--apple-type-adjustment) * 12);
+}
+
+.knowledge-toolbar .native-segmented-option {
+  padding-inline: var(--apple-space-1);
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-caption);
 }
 
 .knowledge-toolbar > *,
@@ -31,7 +51,7 @@
 .knowledge-results > header > *,
 .knowledge-entry-copy,
 .knowledge-entry-meta,
-.knowledge-directory-grid article > div,
+.knowledge-category-open,
 .knowledge-content,
 .knowledge-feature-card,
 .knowledge-category-card,
@@ -148,7 +168,8 @@
   margin-top: var(--apple-space-3);
 }
 
-.knowledge-section > header > div {
+.knowledge-section > header > div,
+.knowledge-directory > header > div {
   display: flex;
   flex-direction: column;
   gap: var(--apple-space-3);
@@ -176,6 +197,12 @@
 .knowledge-section > header p,
 .knowledge-directory > header p {
   margin: var(--apple-space-1) 0 0;
+}
+
+.knowledge-directory > header p {
+  margin: 0;
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
 }
 
 .knowledge-feature-grid {
@@ -409,7 +436,7 @@
 .knowledge-directory-grid article {
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) auto auto;
-  align-items: center;
+  align-items: start;
   gap: var(--apple-space-2);
   padding: var(--apple-space-3);
   border: 0;
@@ -425,9 +452,16 @@
   color: var(--semantic-module-knowledge);
 }
 
-.knowledge-directory-grid article > div {
+/* 分类标题与“查看”共用同一浏览动作，保留独立“添加”入口及键盘语义。 */
+.knowledge-category-open {
   display: grid;
   gap: var(--apple-space-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text);
+  background: transparent;
+  text-align: left;
 }
 
 .knowledge-directory-grid article strong {
@@ -471,16 +505,6 @@
   background: var(--apple-surface);
 }
 
-.knowledge-source-grid > .native-button > span:first-child {
-  display: grid;
-  width: 48px;
-  height: 48px;
-  place-items: center;
-  color: var(--semantic-module-knowledge);
-  border-radius: var(--apple-radius-panel);
-  background: var(--semantic-module-knowledge-soft);
-}
-
 .knowledge-source-grid > .native-button > strong {
   margin-top: 0;
   color: var(--apple-text);
@@ -497,6 +521,7 @@
 }
 
 .knowledge-source-description {
+  font-weight: var(--apple-weight-regular);
   margin-top: 0;
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
@@ -832,9 +857,9 @@
     flex-direction: column;
   }
 
-  .knowledge-toolbar .native-search-field { min-width: 0; }
+  .knowledge-search-field { min-width: 0; }
 
-  .knowledge-toolbar .native-search-field,
+  .knowledge-search-field,
   .knowledge-toolbar .native-segmented {
     width: 100%;
   }
@@ -890,11 +915,11 @@
   }
 
   /* 分类名称与操作分行，窄屏仍保留浏览和添加两个入口。 */
-  .knowledge-directory-grid article > div { grid-column: 2 / -1; }
+  .knowledge-directory-grid article > .knowledge-category-open { grid-column: 2 / -1; }
 
   .knowledge-directory-grid article > .native-button { min-width: 0; min-height: var(--apple-touch-height); max-width: 100%; white-space: normal; }
 
-  .knowledge-directory-grid article .native-button:first-of-type {
+  .knowledge-category-open + .native-button {
     grid-column: 2;
     justify-self: start;
   }

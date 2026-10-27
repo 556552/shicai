@@ -1,0 +1,193 @@
+import { expect, test, type Page } from '@playwright/test'
+
+const createdAt = '2026-10-26 10:00:00'
+
+function fixture(theme: 'light' | 'dark') {
+  const groups = [1, 2].map((id) => ({ id, name: id === 1 ? '学习方法与复习' : '英语词汇', description: '', categoryId: null as number | null, itemCount: id === 1 ? 2 : 0, enabledCount: id === 1 ? 2 : 0, createdAt, updatedAt: createdAt }))
+  const items = [1, 2].map((id) => ({ id, groupId: 1, itemType: 'text', title: null, value: `练习素材 ${id}`, tags: [] as string[], enabled: true, weight: 1, revision: 1, assetCount: 0, contentHash: null, createdAt, updatedAt: createdAt }))
+  return {
+    activeGroupId: 1, dbConfig: { driver: 'sqlite', database: 'dialog_fixture', path: '/tmp/dialog-fixture.sqlite3', host: '', user: '', password: '', port: 0 },
+    status: { ok: true, message: '设计验收' }, groups, items,
+    categories: [{ id: 11, name: '学习分类', parentId: null, sortOrder: 0, createdAt, updatedAt: createdAt }],
+    materialPage: { total: 2, limit: 60, offset: 0, hasMore: false },
+    history: [], historyPage: { total: 0, limit: 60, offset: 0, hasMore: false }, presets: [], tagStats: [],
+    quoteGroups: [{ id: 1, name: '默认语录库', itemCount: 0, createdAt, updatedAt: createdAt }], quoteItems: [],
+    memory: { dayCounts: [], dueReviews: [], upcomingReviews: [], summary: { totalPlans: 0, totalReviews: 0, reviewedCount: 0, pendingCount: 0, dueCount: 0, overdueCount: 0, todayDueCount: 0, leechCount: 0, recallRate: 0, completionRate: 0, shouldNotify: false, notificationDate: '', notificationText: '' } },
+    settings: { defaultGroupId: 1, defaultAllowRepeat: true, defaultOutputFormat: 'lines', autoDeduplicate: true, includeIndex: true, resultDisplayMode: 'auto', resultDensity: 'standard', theme, language: 'zh-CN', memoryEnabled: false, memoryAutoAddHistory: false, memoryNotifyTime: '19:00', memoryMaxDailyReviews: 50, memoryDesiredRetention: 0.9 },
+  }
+}
+
+async function openApp(page: Page, theme: 'light' | 'dark') {
+  const data = fixture(theme)
+  const writes: Array<{ command: string; payload: Record<string, unknown> }> = []
+  await page.route('**/api/*', async (route) => {
+    const command = new URL(route.request().url()).pathname.split('/').pop() ?? ''
+    const payload = (route.request().postData() ? route.request().postDataJSON() : {}) as Record<string, unknown>
+    let response: unknown = { message: '已完成', data }
+    if (command === 'access_status') response = { required: false, authenticated: true }
+    if (command === 'load_app_data') {
+      if (typeof payload.groupId === 'number') data.activeGroupId = payload.groupId
+      response = data
+    }
+    if (command === 'save_app_settings') {
+      Object.assign(data.settings, payload.settings)
+      data.activeGroupId = data.settings.defaultGroupId
+      response = data
+    }
+    if (command === 'load_material_page') {
+      const items = data.items.filter((item) => item.groupId === Number(payload.groupId ?? data.activeGroupId))
+      response = { items, total: items.length, limit: 60, offset: 0, hasMore: false }
+    }
+    if (command === 'load_items_for_groups') response = data.items
+    if (command === 'load_app_resources') {
+      const slices: Record<string, unknown> = { materials: { activeGroupId: data.activeGroupId, groups: data.groups, categories: data.categories, items: data.items, materialPage: data.materialPage }, settings: { settings: data.settings, presets: [] }, tags: { tagStats: [] }, quotes: { quoteGroups: data.quoteGroups, quoteItems: [], quoteItemsTotal: 0, quoteItemsTruncated: false }, history: { history: [], historyPage: data.historyPage }, memory: { memory: data.memory } }
+      const names = payload.resources as string[] | undefined
+      response = { resources: Object.fromEntries((names ?? Object.keys(slices)).filter((name) => name in slices).map((name) => [name, slices[name]])), versions: Object.fromEntries(Object.keys(slices).map((name) => [name, 1])) }
+    }
+    if (['list_import_sessions', 'load_config_templates', 'list_auto_tag_rules'].includes(command)) response = []
+    if (command === 'load_workflow_launcher_state') response = { completedAt: null, dismissedAt: null, eligibleForFirstRun: false, instances: [], mode: 'first-run', onboardingVersion: 1 }
+    if (command === 'load_learning_overview') response = { activeSession: null, dueReviews: [], recentSessions: [], skillStates: [], stats: {} }
+    if (command === 'load_history_page' || command === 'load_tag_center') response = { items: [], tags: [], total: 0, hasMore: false }
+    if (command === 'load_quote_page') response = { items: [], total: 0, groupTotal: 0, offset: 0, limit: 100, hasMore: false, enabledCount: 0, totalWeight: 0, pinnedCount: 0, tags: [] }
+    if (command === 'list_background_assets') response = { items: [], total: 0, limit: 60, offset: 0, hasMore: false, summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 } }
+    if (command === 'load_feedback_state') response = { clearedAt: null, cursor: 0, events: [], hasMore: false, reset: false, settings: {}, settingsConfigured: false, version: 1 }
+    if (command === 'save_group_field_schema' || command === 'add_items_with_fields') writes.push({ command, payload })
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(response) })
+  })
+  await page.addInitScript(() => window.localStorage.setItem('random-token-studio-workspace-module', 'materials'))
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.material-library-page')).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  return { writes }
+}
+
+
+for (const { width, theme } of [{ width: 1440, theme: 'light' }, { width: 390, theme: 'dark' }] as const) {
+  test(`Figma custom fields ${theme} ${width} preserve editable drafts and save all fields`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1000 })
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+    const { writes } = await openApp(page, theme)
+    await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+    await page.getByRole('button', { name: '筛选与库操作', exact: false }).click()
+    await page.getByRole('button', { name: '自定义字段', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '学习方法与复习 自定义字段', exact: true })
+    const form = dialog.locator('.custom-fields-dialog')
+    await expect(dialog).toBeVisible()
+    const geometry = await form.evaluate((element) => {
+      const box = element.getBoundingClientRect()
+      return { width: box.width, height: box.height, left: box.left, right: box.right,
+        header: element.querySelector('.native-dialog-header')!.getBoundingClientRect().height,
+        footer: element.querySelector('.native-dialog-footer')!.getBoundingClientRect().height }
+    })
+    expect(geometry).toMatchObject(width === 1440 ? { width: 960, height: 820, header: 83, footer: 68 } : { width, height: 1000 })
+    expect(geometry.left).toBeGreaterThanOrEqual(0)
+    expect(geometry.right).toBeLessThanOrEqual(width)
+    const emptyIcon = dialog.locator('.custom-field-empty-icon')
+    await expect(emptyIcon).toBeVisible()
+    expect(await emptyIcon.evaluate((element) => ({ width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height, mask: getComputedStyle(element).maskImage }))).toMatchObject({ width: 24, height: 24, mask: expect.stringMatching(/^url\(/) })
+    await dialog.locator('.custom-fields-toolbar').getByRole('button', { name: '添加字段', exact: true }).click()
+    await dialog.locator('.custom-fields-toolbar').getByRole('button', { name: '添加字段', exact: true }).click()
+    const fields = dialog.locator('.custom-field-card')
+    await expect(fields).toHaveCount(2)
+    const firstName = fields.nth(0).getByRole('textbox', { name: '字段名', exact: true })
+    await firstName.fill('')
+    await expect(fields).toHaveCount(2)
+    await expect(firstName).toHaveAttribute('aria-invalid', 'true')
+    await expect(dialog.getByRole('button', { name: '保存字段配置', exact: true })).toBeDisabled()
+    await firstName.fill('难度')
+    await fields.nth(1).getByRole('textbox', { name: '字段名', exact: true }).fill('难度')
+    await expect(fields).toHaveCount(2)
+    await expect(dialog.getByRole('alert')).toContainText('字段名不能为空或重复')
+    await fields.nth(1).getByRole('textbox', { name: '字段名', exact: true }).fill('预计时长')
+    await fields.nth(0).getByRole('combobox', { name: '类型', exact: true }).selectOption('single_select')
+    const options = fields.nth(0).getByRole('textbox', { name: '选项（逗号分隔）', exact: true })
+    await options.pressSequentially('简单, 普通, 困难')
+    await expect(options).toHaveValue('简单, 普通, 困难')
+    const aliases = fields.nth(0).getByRole('textbox', { name: '导入别名（逗号分隔）', exact: true })
+    await aliases.pressSequentially('难度等级, level')
+    await expect(aliases).toHaveValue('难度等级, level')
+    await fields.nth(1).getByRole('combobox', { name: '类型', exact: true }).selectOption('formula')
+    const formula = fields.nth(1).getByRole('textbox', { name: '公式（用 {字段名} 引用）', exact: true })
+    await formula.pressSequentially('{数量} * {单次时长} ')
+    await expect(formula).toHaveValue('{数量} * {单次时长} ')
+    const template = dialog.getByRole('textbox', { name: '展示模板', exact: true })
+    await template.fill('{内容} ')
+    await expect(template).toHaveValue('{内容} ')
+    await expect(dialog.getByRole('alert')).toHaveCount(0)
+    await dialog.locator('.custom-fields-scroll').evaluate((element) => { element.scrollTop = 0 })
+    if (process.env.FIGMA_IMPLEMENTATION_ARTIFACTS) await page.screenshot({ path: `${process.env.FIGMA_IMPLEMENTATION_ARTIFACTS}/custom-fields-${theme}-${width}.png` })
+    const inputHeight = await firstName.evaluate((element) => element.getBoundingClientRect().height)
+    expect(inputHeight).toBe(width === 1440 ? 36 : 44)
+    await dialog.getByRole('button', { name: '保存字段配置', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    const schema = writes.find((write) => write.command === 'save_group_field_schema')?.payload.fieldSchema as { fields: Array<Record<string, unknown>>; displayTemplate: string }
+    expect(schema.fields).toHaveLength(2)
+    expect(schema.fields[0]).toMatchObject({ name: '难度', type: 'single_select', options: ['简单', '普通', '困难'], importAliases: ['难度等级', 'level'] })
+    expect(schema.fields[1]).toMatchObject({ name: '预计时长', type: 'formula', formula: '{数量} * {单次时长}' })
+    expect(schema.fields[0]).not.toHaveProperty('optionsText')
+    expect(schema.displayTemplate).toBe('{内容}')
+  })
+}
+
+test('Figma custom field mapping survives import failure and retries the same file', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const { writes } = await openApp(page, 'light')
+  let attempts = 0
+  await page.route('**/api/add_items_with_fields', async (route) => {
+    attempts += 1
+    if (attempts === 1) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: '导入暂时失败，请重试' }) })
+    await route.fallback()
+  })
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  await page.getByRole('button', { name: '筛选与库操作', exact: false }).click()
+  await page.getByRole('button', { name: '自定义字段', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '学习方法与复习 自定义字段', exact: true })
+  await dialog.locator('input[type=file]').setInputFiles({ name: '空清单.csv', mimeType: 'text/csv', buffer: Buffer.from('题目,标题') })
+  await expect(dialog.getByRole('alert')).toHaveText('文件中没有可导入的数据')
+  await dialog.locator('input[type=file]').setInputFiles({ name: '学习清单.csv', mimeType: 'text/csv', buffer: Buffer.from('题目,标题,分值\n主动回忆,复习,2') })
+  const mapping = dialog.locator('.custom-field-import-panel')
+  await expect(mapping).toContainText('学习清单.csv · 1 行')
+  const contentMapping = mapping.getByRole('combobox', { name: '题目', exact: true })
+  await contentMapping.selectOption('value')
+  await mapping.getByRole('combobox', { name: '标题', exact: true }).selectOption('title')
+  await mapping.getByRole('combobox', { name: '分值', exact: true }).selectOption('weight')
+  if (process.env.FIGMA_IMPLEMENTATION_ARTIFACTS) await page.screenshot({ path: `${process.env.FIGMA_IMPLEMENTATION_ARTIFACTS}/custom-fields-mapping.png` })
+  await mapping.getByRole('button', { name: '导入 1 行', exact: true }).click()
+  await expect.poll(() => attempts).toBe(1)
+  await expect(mapping).toBeVisible()
+  await expect(contentMapping).toHaveValue('value')
+  await expect(mapping.getByRole('button', { name: '导入 1 行', exact: true })).toBeEnabled()
+  await mapping.getByRole('button', { name: '导入 1 行', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(attempts).toBe(2)
+  expect(writes.find((write) => write.command === 'add_items_with_fields')?.payload.entries).toEqual([expect.objectContaining({ value: '主动回忆', title: '复习', weight: 2 })])
+})
+
+test('custom field file parsing keeps the dialog and draft when Escape is pressed', async ({ page }) => {
+  await openApp(page, 'light')
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  await page.getByRole('button', { name: '筛选与库操作', exact: false }).click()
+  await page.getByRole('button', { name: '自定义字段', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '学习方法与复习 自定义字段', exact: true })
+  await dialog.locator('.custom-fields-toolbar').getByRole('button', { name: '添加字段', exact: true }).click()
+  await dialog.getByRole('textbox', { name: '字段名', exact: true }).fill('保留字段')
+  await page.evaluate(() => {
+    const readText = File.prototype.text
+    File.prototype.text = async function () {
+      if (this.name === '延迟清单.csv') await new Promise<void>((resolve) => {
+        Object.assign(window, { releaseCustomFieldFile: resolve })
+      })
+      return readText.call(this)
+    }
+  })
+  await dialog.locator('input[type=file]').setInputFiles({ name: '延迟清单.csv', mimeType: 'text/csv', buffer: Buffer.from('内容\n主动回忆') })
+  await expect(dialog).toHaveAttribute('data-dialog-busy', 'true')
+  await expect(dialog.getByRole('textbox', { name: '字段名', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
+  await expect(dialog).not.toHaveClass(/closing/)
+  await page.evaluate(() => (window as Window & { releaseCustomFieldFile: () => void }).releaseCustomFieldFile())
+  await expect(dialog.locator('.custom-field-import-panel')).toContainText('延迟清单.csv · 1 行')
+  await expect(dialog).toHaveAttribute('aria-busy', 'false')
+  await expect(dialog.getByRole('textbox', { name: '字段名', exact: true })).toHaveValue('保留字段')
+})

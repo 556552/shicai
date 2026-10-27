@@ -389,7 +389,7 @@ export function createSystemDialogsProps({
     } : null,
     backgroundDetail: background.detailAsset ? {
       asset: background.detailAsset,
-      selected: background.fullscreenBackground?.id === background.detailAsset.id,
+      selected: background.selectionMode === 'fixed' && background.fullscreenBackground?.id === background.detailAsset.id,
       onClose: () => background.setDetailAsset(null),
       onSelect: (asset) => {
         background.selectBackground(asset)

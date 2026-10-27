@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStableEvent } from './useAppEnvironment'
 import { focusableElements } from './appSupport'
 
@@ -36,6 +36,18 @@ export type DialogA11yOptions = {
   constrainToRef?: { current: HTMLElement | null }
 }
 
+// 跨加载占位与原生弹窗接续同一入口；弱引用随对应 DOM 根节点释放。
+const dialogRestoreTargets = new WeakMap<HTMLElement, HTMLElement | null>()
+
+function resolveLoadingDialogOpener(target: HTMLElement) {
+  const loadingOverlay = target.closest<HTMLElement>('.native-dialog-overlay')
+  if (!loadingOverlay?.querySelector('.deferred-dialog-loading')) return target
+  const loadingPanel = loadingOverlay.querySelector<HTMLElement>('.native-dialog')
+  return dialogRestoreTargets.get(loadingOverlay)
+    ?? (loadingPanel ? dialogRestoreTargets.get(loadingPanel) : null)
+    ?? target
+}
+
 export function useDialogA11y({
   active,
   activeKey,
@@ -45,13 +57,12 @@ export function useDialogA11y({
   skipManagedNative = false,
   constrainToRef,
 }: DialogA11yOptions) {
-  const restoreTargets = useRef(new WeakMap<HTMLElement, HTMLElement | null>())
   const selectorsKey = rootSelectors.join(',')
   const handleEscape = useStableEvent((root: HTMLElement) => onEscape?.(root))
   const resolveFocus = useStableEvent((root: HTMLElement, previous: HTMLElement | null) => resolveRestoreFocusTarget?.(root, previous))
   // 原生弹窗在子控件 autoFocus 提交前记录入口，重渲染和退场动画都保留这个入口。
   const [opener] = useState(() => constrainToRef && typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
-    ? document.activeElement : null)
+    ? resolveLoadingDialogOpener(document.activeElement) : null)
 
   useEffect(() => {
     if (!active) return
@@ -66,11 +77,11 @@ export function useDialogA11y({
     const previousTabIndex = root.getAttribute('tabindex')
     const hadTabIndex = root.hasAttribute('tabindex')
     // 同一弹层内容刷新时保留入口，嵌套层各自记录，避免刷新后把入口改成 null。
-    if (!restoreTargets.current.has(root)) {
-      restoreTargets.current.set(root, opener && !root.contains(opener) ? opener
+    if (!dialogRestoreTargets.has(root)) {
+      dialogRestoreTargets.set(root, opener && !root.contains(opener) ? opener
         : document.activeElement instanceof HTMLElement && !root.contains(document.activeElement) ? document.activeElement : null)
     }
-    const previousActive = restoreTargets.current.get(root) ?? null
+    const previousActive = dialogRestoreTargets.get(root) ?? null
 
     root.setAttribute('tabindex', previousTabIndex ?? '-1')
 
@@ -91,8 +102,13 @@ export function useDialogA11y({
       // A nested menu is a temporary focus scope and handles Escape/Tab itself.
       if (document.querySelector('.native-context-menu:not(.closing)')) return
 
-      if (event.key === 'Escape' && !event.isComposing) {
+      // WebKit 确认或取消输入法候选时可能只设置 229，不能将其作为弹窗快捷键。
+      if (event.isComposing || event.keyCode === 229) return
+      if (event.key === 'Escape') {
         if (root.dataset.dialogBusy === 'true') return
+        // 局部编辑器先用 Escape 撤销草稿；退出编辑后再由弹层接管关闭。
+        if (event.target instanceof Element && root.contains(event.target)
+          && event.target.closest('[data-dialog-escape="local"]')) return
         // 搜索控件先处理 Escape 清空内容；空搜索再按 Escape 才关闭弹层。
         if (event.target instanceof HTMLInputElement && root.contains(event.target)
           && event.target.type === 'search' && event.target.value.length) return

@@ -76,7 +76,8 @@ export function SyncConflictCenter({
   const [applying, setApplying] = useState(false)
   const [resolutionError, setResolutionError] = useState('')
   const busy = syncing || applying
-  const snapshotsLoading = isOnline && loadingSnapshots
+  const hasConflicts = queue.some((entry) => entry.status === 'conflict')
+  const snapshotsLoading = isOnline && loadingSnapshots && hasConflicts
   const snapshotsUnavailable = snapshotsLoading || Boolean(snapshotError)
   const previewCopy = preview ? resolutionCopy(preview.action) : null
   const activeEntry = queue.find((entry) => entry.id === activeId) ?? queue[0] ?? null
@@ -91,12 +92,13 @@ export function SyncConflictCenter({
     ? syncConflictAssetSummary(activeEntry, activeSnapshot ?? null)
     : null
   const selectedEntries = queue.filter((entry) => selectedIds.has(entry.id))
+  // 队列会在同步后增删；全选只统计当前仍存在的项目。
+  const allSelected = queue.length > 0 && selectedEntries.length === queue.length
   const selectedConflicts = selectedEntries.filter((entry) => entry.status === 'conflict')
   const selectedServerSnapshotsReady = !snapshotsUnavailable && selectedConflicts.every((entry) =>
     Boolean(entry.entityKey) && Object.hasOwn(snapshots, entry.entityKey ?? ''))
-  const activeChoices = activeEntry
-    ? choices[activeEntry.id] ?? defaultSyncConflictChoices(activeFields)
-    : {}
+  // 显式选择只覆盖对应字段，保留其余字段按三方差异推导的默认版本。
+  const activeChoices = { ...defaultSyncConflictChoices(activeFields), ...choices[activeEntry?.id ?? ''] }
 
   useEffect(() => {
     if (!isOnline) return
@@ -141,7 +143,7 @@ export function SyncConflictCenter({
   }
 
   function selectAll() {
-    setSelectedIds((current) => current.size === queue.length
+    setSelectedIds((current) => queue.every((entry) => current.has(entry.id))
       ? new Set()
       : new Set(queue.map((entry) => entry.id)))
   }
@@ -167,6 +169,19 @@ export function SyncConflictCenter({
         [activeEntry.id]: mergedSyncConflictPayload(activeEntry, activeFields, activeChoices),
       },
     })
+  }
+
+  async function retrySelected() {
+    if (busy || !isOnline || !selectedEntries.length) return
+    setResolutionError('')
+    if (snapshotError && hasConflicts) { setSnapshotRetry((value) => value + 1); return }
+    setApplying(true)
+    const ids = selectedEntries.map((entry) => entry.id)
+    try {
+      await onRetry(ids, {}, currentServerRevisions(ids))
+    } catch (error) {
+      setResolutionError(error instanceof Error ? error.message : '重试未完成，请再次尝试。')
+    } finally { setApplying(false) }
   }
 
   async function confirmPreview() {
@@ -214,12 +229,11 @@ export function SyncConflictCenter({
           <div className="sync-conflict-footer">
             {!snapshotsLoading ? <NativeButton
               className="native-action-button"
+              busy={busy}
+              busyLabel="正在重试"
               disabled={!selectedEntries.length || busy || !isOnline}
               leadingIcon={<RefreshCw size={16} />}
-              onClick={() => {
-                if (snapshotError) { setSnapshotRetry((value) => value + 1); return }
-                void onRetry(selectedEntries.map((entry) => entry.id), {}, currentServerRevisions(selectedEntries.map((entry) => entry.id)))
-              }}
+              onClick={retrySelected}
             >
               重试所选
             </NativeButton> : null}
@@ -252,7 +266,7 @@ export function SyncConflictCenter({
                 {paused ? '恢复自动同步' : '暂停自动同步'}
               </NativeButton>
               <NativeCheckbox
-                checked={selectedIds.size === queue.length}
+                checked={allSelected}
                 label={`全选 ${queue.length} 项`}
                 onChange={selectAll}
               />
@@ -282,6 +296,7 @@ export function SyncConflictCenter({
               </aside>
 
               <main className="sync-conflict-detail">
+                {resolutionError ? <div className="sync-conflict-warning sync-conflict-error" role="alert">{resolutionError}</div> : null}
                 {activeEntry ? (
                   <>
                     {activeEntry.status !== 'conflict' || !snapshotsUnavailable ? <header>

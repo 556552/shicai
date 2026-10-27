@@ -4,7 +4,6 @@ import {
   ChevronRight,
   ExternalLink,
   FileText,
-  Folder,
   Pencil,
   Plus,
   Tags,
@@ -23,6 +22,8 @@ import {
   NativeTextField,
 } from '../ui/native'
 import '../styles/apple-knowledge.css'
+import categoryGlyph from '../assets/knowledge/folder.svg'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
 import { DesignStateIcon } from '../ui/DesignStateIcon'
 import {
   IMPORT_REPORT_OVERSCAN,
@@ -189,11 +190,12 @@ function KnowledgeCategories({ entries, onAdd, onOpen }: {
   const categories = knowledgeCategoryCounts(entries)
   return (
     <section className="knowledge-directory">
-      <header><div><span className="eyebrow">知识分类</span><h2>按主题组织知识</h2><p>分类由现有条目自动汇总，添加知识时输入新分类即可扩展目录。</p></div></header>
+      <header><div><h2>按主题组织知识</h2><p>分类由现有条目自动汇总，添加知识时输入新分类即可扩展目录。</p></div></header>
       <div className="knowledge-directory-grid">
         {categories.map(([category, count]) => (
           <article key={category}>
-            <span><Folder size={19} /></span><div><strong>{category}</strong><small>{count} 条知识</small></div>
+            <span><NativeAssetIcon asset={categoryGlyph} size={24} /></span>
+            <NativeButton className="knowledge-category-open" onClick={() => onOpen(category)}><strong>{category}</strong><small>{count} 条知识</small></NativeButton>
             <NativeButton onClick={() => onOpen(category)}>查看</NativeButton>
             <NativeButton leadingIcon={<Plus size={14} />} onClick={() => onAdd(category)}>添加</NativeButton>
           </article>
@@ -212,13 +214,13 @@ function KnowledgeSources({ entries, onAdd, onOpenSource }: {
   const custom = entries.length - builtIn
   return (
     <section className="knowledge-directory">
-      <header><div><span className="eyebrow">知识来源</span><h2>通用底座与自定义扩展</h2><p>内置知识包保持通用且只读，自定义知识由当前工作区维护。</p></div></header>
+      <header><div><h2>通用底座与自定义扩展</h2><p>内置知识包保持通用且只读，自定义知识由当前工作区维护。</p></div></header>
       <div className="knowledge-source-grid">
         <NativeButton onClick={() => onOpenSource('built-in')}>
-          <strong>内置 AI 知识包</strong><small>{builtIn} 条 · {AI_KNOWLEDGE_PACK.version}</small><span className="knowledge-source-description">覆盖 LLM、RAG、Function Calling、Skill、Harness、Agent、记忆、护栏与推理系统。</span><i>查看全部 ›</i>
+          <strong>内置 AI 知识包</strong><small>{builtIn} 条 · {AI_KNOWLEDGE_PACK.version}</small><span className="knowledge-source-description">覆盖 LLM、RAG、Function Calling、Skill、Harness、Agent、记忆、护栏与推理系统。</span><i>查看全部</i>
         </NativeButton>
         <NativeButton onClick={() => custom ? onOpenSource('custom') : onAdd()}>
-          <strong>自定义知识</strong><small>{custom} 条</small><span className="knowledge-source-description">添加产品术语、业务实践、内部规范或任何需要长期保存的知识。</span><i>{custom ? '查看全部' : '添加第一条'} ›</i>
+          <strong>自定义知识</strong><small>{custom} 条</small><span className="knowledge-source-description">添加产品术语、业务实践、内部规范或任何需要长期保存的知识。</span><i>{custom ? '查看全部' : '添加第一条'}</i>
         </NativeButton>
       </div>
     </section>
@@ -404,7 +406,7 @@ export function KnowledgeWorkspace() {
     <section className="workspace-module-page knowledge-workspace-page" ref={pageRef}>
       <WorkspacePageHeader module="knowledge" eyebrow="知识空间" title="AI 知识库" description={`${entries.length} 条知识 · ${knowledgeCategoryCounts(entries).length} 个分类 · 支持自定义扩展`} actions={<NativeButton variant="primary" leadingIcon={<Plus size={16} />} onClick={() => beginAdd()}>添加知识</NativeButton>} />
       <div className="knowledge-toolbar">
-        <BufferedSearchField aria-label="搜索 AI 知识" placeholder="搜索标题、正文、分类或标签…" value={query} onValueChange={updateQuery} />
+        <div className="knowledge-search-field"><span>搜索 AI 知识</span><BufferedSearchField aria-label="搜索 AI 知识" placeholder="搜索标题、正文、分类或标签…" value={query} onValueChange={updateQuery} /></div>
         <NativeSegmentedControl label="知识库视图" value={view === 'entry' ? lastMainView : view} onChange={openMainView} options={MAIN_VIEW_OPTIONS} />
       </div>
       <div className="knowledge-active-filters" aria-label="当前筛选">

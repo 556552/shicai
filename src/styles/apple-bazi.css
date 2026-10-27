@@ -807,14 +807,20 @@
   text-align: left;
 }
 
+/* 名称与摘要共享截断边界，长档案名不覆盖比较和删除入口。 */
+.bazi-archive-main strong,
 .bazi-archive-main span,
 .bazi-archive-main small {
   overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bazi-archive-main span,
+.bazi-archive-main small {
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .bazi-archive-compare {

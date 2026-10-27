@@ -85,7 +85,7 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
       const next = await getLibraryFile(fileId, { signal: controller.signal, readSession: readSession.current })
       if (controller.signal.aborted) return
       applyDetail(next)
-      // 用户刷新/重试才重新读取正文；自动续期只更新票据，保留滚动与媒体状态。
+      // 用户刷新/重试才重新读取正文与预览；自动续期只更新票据，保留滚动与媒体状态。
       if (retryReading) setReadRetry((value) => value + 1)
     } catch (reason) { if (!controller.signal.aborted) setError(errorMessage(reason)) }
     finally { if (!controller.signal.aborted) setLoading(false) }
@@ -280,11 +280,9 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
                 {kind === 'markdown' && canReadText ? sourceView ? <pre className="library-file-source">{text}</pre> : <MarkdownDisplay source={text} resourceResolver={resolveResource} headingAnchorPrefix={anchorPrefix} headingTargetLine={headingTargetLine} sourceLineMapping={libraryMarkdownSourceLines} onResourceLink={navigateResourceLink} /> : null}
                 {kind === 'text' && canReadText ? <pre className="library-file-source">{text}</pre> : null}
                 {['markdown', 'text'].includes(kind) && !canReadText && !processing && !detail.preview.error ? <p className="library-file-preview-warning">{LIBRARY_TEXT_BUDGET_ERROR}</p> : null}
-                {kind === 'pdf' && previewUrl ? <Suspense fallback={<p role="status">正在加载 PDF 查看器…</p>}><LibraryPdfPreview key={contentKey} url={previewUrl} targetPage={pdfTargetPage} onOutline={(entries) => setOutline(entries.length ? entries : detail.outline?.length ? detail.outline : detail.metadata?.documentOutline ?? [])} onPageChange={setPdfTargetPage} /></Suspense> : null}
-                {kind === 'image' && previewUrl ? <div className="library-file-image"><NativeButton className="library-image-open" title="放大图片" onClick={() => setZoomImage(true)}><img src={previewUrl} alt={detail.file.fileName} decoding="async" /></NativeButton></div> : null}
-                {kind === 'audio' ? <audio className="library-file-media" src={previewUrl} controls preload="metadata" /> : null}
-                {kind === 'video' ? <video className="library-file-media" src={previewUrl} controls preload="metadata" /> : null}
-                {kind === 'html' && previewUrl ? <iframe className="library-file-html" title={`${detail.file.fileName} 隔离预览`} src={previewUrl} sandbox="allow-same-origin" referrerPolicy="no-referrer" /> : null}
+                {kind === 'pdf' && previewUrl ? <Suspense fallback={<p role="status">正在加载 PDF 查看器…</p>}><LibraryPdfPreview key={`${contentKey}:${readRetry}`} url={previewUrl} targetPage={pdfTargetPage} onOutline={(entries) => setOutline(entries.length ? entries : detail.outline?.length ? detail.outline : detail.metadata?.documentOutline ?? [])} onPageChange={setPdfTargetPage} /></Suspense> : null}
+                {(kind === 'image' || kind === 'audio' || kind === 'video') && previewUrl ? <LibraryMediaPreview key={`${contentKey}:${readRetry}`} kind={kind} url={previewUrl} name={detail.file.fileName} onOpenImage={kind === 'image' ? () => setZoomImage(true) : undefined} /> : null}
+                {kind === 'html' && previewUrl ? <iframe key={`${contentKey}:${readRetry}`} className="library-file-html" title={`${detail.file.fileName} 隔离预览`} src={previewUrl} sandbox="allow-same-origin" referrerPolicy="no-referrer" /> : null}
                 {['archive', 'download'].includes(kind) && !processing ? <div className="library-file-fallback"><FileText size={38} /><h3>原文件已完整保存</h3><p>此格式需要配套查看快照。上传 PDF 或 HTML 快照后，可直接在这里阅读；原件与关联资源一同保留。</p><NativeButton onClick={() => downloadFresh()}>下载原文件</NativeButton>{onAttach ? <NativeButton onClick={() => snapshotInput.current?.click()}>添加查看快照</NativeButton> : null}</div> : null}
               </> : null}
               {selectedResource ? <div className="library-selected-resource"><NativeButton onClick={() => { setSelectedResource(null); setSourceView(false); setOutline(kind === 'markdown' ? libraryReadingOutline(text, detail ?? undefined, detail?.preview.resourcePath || detail?.preview.relativePath || detail?.file.relativePath) : detail?.outline?.length ? detail.outline : detail?.metadata?.documentOutline ?? []); setPdfTargetPage(1) }}>返回文档</NativeButton><h3>{resource?.fileName ?? selectedResource}</h3>{resource ? <LibraryResourcePreview key={libraryResourceContentKey(resource)} resource={resource} resources={detail?.resources ?? []} resourceLinks={detail?.metadata?.resourceLinks} documentOutline={detail?.metadata?.documentOutline} anchorPrefix={anchorPrefix} targetLine={headingTargetLine} targetPage={pdfTargetPage} sourceView={sourceView} readRetry={readRetry} maxTextBytes={textBudget} textEncoding={textEncoding} onResourceLink={navigateResourceLink} onOutline={setOutline} onPageChange={setPdfTargetPage} /> : null}</div> : null}
@@ -295,6 +293,23 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
       {zoomImage && previewUrl ? <MarkdownImageViewer src={previewUrl} alt={detail?.file.fileName ?? ''} onClose={() => setZoomImage(false)} /> : null}
     </DialogPortal>
   )
+}
+
+/** 主文档与关联媒体共用失败提示；仅局部重试或显式刷新重建元素，续期不打断播放。 */
+function LibraryMediaPreview({ kind, url, name, onOpenImage }: {
+  kind: 'image' | 'audio' | 'video'
+  url: string
+  name: string
+  onOpenImage?: () => void
+}) {
+  const [failed, setFailed] = useState(false)
+  if (failed) return <div role="alert"><p className="library-file-preview-warning">无法读取当前文件，请重试。原文件保持保存。</p><NativeButton variant="primary" onClick={() => setFailed(false)}>重试预览</NativeButton></div>
+  const onError = () => setFailed(true)
+  if (kind === 'image') {
+    const image = <img src={url} alt={name} className={onOpenImage ? undefined : 'library-resource-image'} decoding="async" onError={onError} />
+    return onOpenImage ? <div className="library-file-image"><NativeButton className="library-image-open" title="放大图片" onClick={onOpenImage}>{image}</NativeButton></div> : image
+  }
+  return kind === 'audio' ? <audio className="library-file-media" src={url} controls preload="metadata" onError={onError} /> : <video className="library-file-media" src={url} controls preload="metadata" onError={onError} />
 }
 
 function resourcePreviewKind(resource: LibraryFileResource) {
@@ -357,10 +372,8 @@ function LibraryResourcePreview({ resource, resources, resourceLinks, documentOu
   if (error) return <p className="library-file-error" role="alert">{error}<NativeButton onClick={() => setLocalReadRetry((value) => value + 1)}>重试读取资源</NativeButton></p>
   if (kind === 'markdown') return sourceView ? <pre className="library-file-source">{source}</pre> : <MarkdownDisplay source={source} resourceResolver={resolve} headingAnchorPrefix={anchorPrefix} headingTargetLine={targetLine} sourceLineMapping={libraryMarkdownSourceLines} onResourceLink={onResourceLink} />
   if (kind === 'text') return <pre className="library-file-source">{source}</pre>
-  if (kind === 'image') return <img src={url} alt={resource.fileName} className="library-resource-image" />
-  if (kind === 'audio') return <audio className="library-file-media" src={url} controls preload="metadata" />
-  if (kind === 'video') return <video className="library-file-media" src={url} controls preload="metadata" />
-  if (kind === 'html') return <iframe className="library-file-html" title={resource.fileName} src={url} sandbox="allow-same-origin" />
-  if (kind === 'pdf') return <Suspense fallback={<p role="status">正在加载 PDF…</p>}><LibraryPdfPreview url={url} targetPage={targetPage} onPageChange={onPageChange} onOutline={onOutline} /></Suspense>
+  if (kind === 'image' || kind === 'audio' || kind === 'video') return <LibraryMediaPreview key={`${resourceKey}:${readRetry}`} kind={kind} url={url} name={resource.fileName} />
+  if (kind === 'html') return <iframe key={`${resourceKey}:${readRetry}`} className="library-file-html" title={resource.fileName} src={url} sandbox="allow-same-origin" />
+  if (kind === 'pdf') return <Suspense fallback={<p role="status">正在加载 PDF…</p>}><LibraryPdfPreview key={`${resourceKey}:${readRetry}`} url={url} targetPage={targetPage} onPageChange={onPageChange} onOutline={onOutline} /></Suspense>
   return <p>资源已完整保存，可从左侧下载原件。</p>
 }

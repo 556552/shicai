@@ -46,7 +46,9 @@ export function OpenCapabilitiesPanel({
   onTestWebhook,
 }: OpenCapabilitiesPanelProps) {
   const [secretsVisible, setSecretsVisible] = useState(false)
+  const [eventsDraft, setEventsDraft] = useState<{ text: string; value: string } | null>(null)
   const normalized = normalizeOpenCapabilitySettings(settings)
+  const webhookEvents = normalized.webhook.events.join(', ')
   const apiBase = browserAddress || 'http://127.0.0.1:4174'
   const tokenLabel = secretsVisible ? apiToken || '<API_TOKEN>' : maskedSecret(apiToken, '<API_TOKEN>')
   const cliText = useMemo(() => cliExamples(apiBase, apiToken), [apiBase, apiToken])
@@ -142,10 +144,15 @@ export function OpenCapabilitiesPanel({
               <NativeTextField
                 disabled={!serverReady || busy}
                 placeholder="* 或 add_items, save_generation_history"
-                value={normalized.webhook.events.join(', ')}
-                onChange={(event) => updateWebhook({
-                  events: event.target.value.split(/[,，]/).map((entry) => entry.trim()).filter(Boolean),
-                })}
+                value={eventsDraft?.value === webhookEvents ? eventsDraft.text : webhookEvents}
+                onChange={(event) => {
+                  const text = event.target.value
+                  const events = text.split(/[,，]/).map((entry) => entry.trim()).filter(Boolean)
+                  // 保留分隔符和清空中的草稿；设置仍使用标准数组，外部更新可立即接管显示。
+                  setEventsDraft({ text, value: events.length ? events.join(', ') : '*' })
+                  updateWebhook({ events: events.length ? events : ['*'] })
+                }}
+                onBlur={() => setEventsDraft(null)}
               />
             </label>
           </div>

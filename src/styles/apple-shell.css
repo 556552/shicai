@@ -1113,6 +1113,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 /* 与原命令列表共用已有首屏样式，不新增工具首次打开的样式请求。 */
 .native-dialog-overlay.command-palette-overlay {
+  z-index: var(--apple-z-command);
   align-items: flex-start;
   padding: 14vh var(--apple-space-5) var(--apple-space-5);
   background: var(--apple-dialog-backdrop, var(--apple-overlay));

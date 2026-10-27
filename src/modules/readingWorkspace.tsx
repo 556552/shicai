@@ -100,16 +100,6 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     return subscribeResolvedColorScheme(updateBackdrop)
   }, [])
 
-  // 专注模式不做焦点陷阱：读者要能自由选中文字、滚动正文，只需要 Esc 能退出。
-  useEffect(() => {
-    if (!zenMode) return
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.isComposing) setZenMode(false)
-    }
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [zenMode])
-
   const loadWorkspace = useCallback(async () => {
     try {
       const loaded = await backend.getWorkspace(item.id)
@@ -166,6 +156,8 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
 
   useEffect(() => {
     const synth = window.speechSynthesis
+    // 受限浏览器可能没有系统朗读能力，保留正文阅读与标注操作。
+    if (!synth) return
     const refreshVoices = () => setVoices(readingSpeechVoices())
     refreshVoices()
     synth.addEventListener?.('voiceschanged', refreshVoices)
@@ -500,7 +492,16 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   }
 
   return (
-    <section className={zenMode ? 'reading-workspace is-zen' : 'reading-workspace'} aria-label="阅读工作区">
+    <section className={zenMode ? 'reading-workspace is-zen' : 'reading-workspace'} aria-label="阅读工作区"
+      data-dialog-escape={zenMode ? 'local' : undefined}
+      onKeyDown={(event) => {
+        if (!zenMode || event.key !== 'Escape' || !event.currentTarget.contains(event.target as Node)) return
+        // 专注阅读先消费 Escape；输入法取消及重复键也不能冒泡关闭宿主详情。
+        event.stopPropagation()
+        if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.repeat) return
+        event.preventDefault()
+        setZenMode(false)
+      }}>
       <div className={zenMode ? 'reading-main zen-focus-mode' : 'reading-main'}>
         <div className="reading-toolbar">
           <div className="reading-progress-copy">

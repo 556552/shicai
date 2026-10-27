@@ -233,7 +233,7 @@ export function MaterialLibraryWorkspace({
 
   async function createCategory() {
     const name = newCategoryName.trim()
-    if (!name) return
+    if (!name || busy || !statusOk) return
     const parentId = effectiveNewCategoryParentId
     const categoryId = await onCreateCategory(name, parentId)
     if (categoryId === null) return
@@ -349,7 +349,7 @@ export function MaterialLibraryWorkspace({
 
   async function saveCategoryName() {
     const name = renameCategoryValue.trim()
-    if (renamingCategoryId === null || !name) return
+    if (renamingCategoryId === null || !name || busy || !statusOk) return
     if (!await onRenameCategory(renamingCategoryId, name)) return
     setRenamingCategoryId(null)
     setRenameCategoryValue('')
@@ -514,6 +514,8 @@ export function MaterialLibraryWorkspace({
                   value={newCategoryName}
                   onChange={(event) => setNewCategoryName(event.target.value)}
                   onKeyDown={(event) => {
+                    // 确认中文候选时不提交或取消；229 覆盖 Safari 的组合输入事件。
+                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
                     if (event.key === 'Enter') void createCategory()
                     if (event.key === 'Escape') closeCategoryCreation()
                   }}
@@ -590,10 +592,12 @@ export function MaterialLibraryWorkspace({
                       onChange={(event) => setRenameCategoryValue(event.target.value)}
                       onKeyDown={(event) => {
                         event.stopPropagation()
+                        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
                         if (event.key === 'Enter') void saveCategoryName()
                         if (event.key === 'Escape') setRenamingCategoryId(null)
                       }}
                       aria-label={`重命名大类 ${category.name}`}
+                      disabled={!statusOk || busy}
                       autoFocus
                     />
                   ) : undefined,

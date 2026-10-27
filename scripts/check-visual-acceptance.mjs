@@ -56,6 +56,7 @@ const sources = {
   results: file('src/styles/apple-results.css'),
   effects: file('src/styles/apple-effects.css'),
   dialogs: file('src/styles/apple-dialogs.css'),
+  quoteManager: file('src/styles/apple-quote-manager-enhancements.css'),
   mobile: file('src/styles/apple-mobile.css'),
   typography: file('src/styles/apple-typography.css'),
   motion: file('src/styles/apple-motion.css'),
@@ -76,6 +77,7 @@ const css = [
   sources.results,
   sources.effects,
   sources.dialogs,
+  sources.quoteManager,
   sources.mobile,
   sources.typography,
   sources.motion,
@@ -351,7 +353,7 @@ check(
 check(
   '语录管理左右布局',
   blocksFor('.quote-manager-body').some(
-    (block) => /grid-template-columns:\s*minmax\(260px,\s*300px\)\s+minmax\(0,\s*1fr\)/.test(block) && /overflow:\s*hidden/.test(block),
+    (block) => /grid-template-columns:\s*296px\s+minmax\(0,\s*1fr\)/.test(block) && /overflow:\s*hidden/.test(block),
   ),
   '语录库列表必须固定在左侧，编辑区必须占据主区域',
 )

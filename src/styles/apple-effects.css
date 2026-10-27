@@ -650,7 +650,7 @@
   min-width: 64px;
 }
 
-.background-library-actions label.native-action-button {
+.background-library-actions .native-action-button.primary {
   min-width: 108px;
 }
 
@@ -1007,8 +1007,13 @@
 .background-library-binding {
   grid-column: 1 / -1;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--apple-space-3);
   min-width: 0;
+}
+
+.background-library-binding > .button-row {
+  flex-wrap: wrap;
 }
 
 .background-library-binding > strong {

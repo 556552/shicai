@@ -56,9 +56,7 @@
   z-index: 1160;
 }
 
-.quote-manager-overlay {
-  z-index: 1150;
-}
+
 
 .memory-study-overlay {
   z-index: 1210;
@@ -254,20 +252,7 @@
   min-height: 520px;
 }
 
-.quote-manager {
-  width: min(1080px, 100%);
-  max-height: min(760px, calc(100dvh - 36px));
-  min-height: 520px;
-}
 
-.memory-study-panel {
-  width: min(960px, 100%);
-  max-height: min(820px, calc(100dvh - 36px));
-  min-height: 520px;
-  /* 纵向复用公共面板布局，警告与解析按内容顺序排，超出的评级区随面板滚动。 */
-  display: flex;
-  overflow: auto;
-}
 
 .confirm-dialog,
 .import-preview-dialog {
@@ -987,60 +972,6 @@
   align-items: center;
 }
 
-.memory-card-manager-dialog {
-  width: min(920px, calc(100vw - 32px));
-  max-height: min(860px, calc(100dvh - 32px));
-}
-
-.memory-card-manager-actions,
-.memory-card-manager-footer {
-  justify-content: flex-end;
-}
-
-.memory-card-manager-list {
-  min-height: 0;
-  display: grid;
-  gap: var(--apple-space-2-5);
-  overflow: auto;
-}
-
-.memory-card-editor {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--apple-space-2-5);
-  padding: var(--apple-space-3);
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-medium);
-}
-
-.memory-card-editor.selected {
-  border-color: var(--apple-selected);
-}
-
-.memory-card-select {
-  grid-column: 2;
-  display: flex;
-  align-items: center;
-  gap: var(--apple-space-2);
-}
-
-.memory-card-thumbnail {
-  grid-row: 1 / span 2;
-  width: 76px;
-  height: 76px;
-  object-fit: cover;
-  border-radius: var(--apple-radius-small);
-  background: var(--apple-fill-quaternary);
-}
-
-.memory-card-select > span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--apple-space-1);
-  color: var(--apple-text-secondary);
-}
-
-.memory-card-fields,
 .material-editor-options {
   grid-column: 1 / -1;
   display: grid;
@@ -1049,7 +980,6 @@
   margin-top: var(--apple-space-3);
 }
 
-.memory-card-fields label,
 .material-editor-options > label:not(.native-checkbox) {
   min-width: 0;
   display: grid;
@@ -1061,11 +991,7 @@
   grid-template-columns: minmax(0, 1fr) minmax(320px, 0.75fr);
 }
 
-.quote-manager-body {
-  display: grid;
-  grid-template-columns: minmax(260px, 300px) minmax(0, 1fr);
-  overflow: hidden;
-}
+
 
 .material-editor-fields,
 .material-editor-gallery,
@@ -1087,139 +1013,6 @@
   overflow: auto;
 }
 
-.quote-group-panel {
-  border-right: 1px solid var(--apple-separator);
-  background: color-mix(in srgb, var(--apple-sidebar), transparent 18%);
-}
-
-.quote-group-main {
-  min-width: 0;
-  display: grid;
-  justify-items: start;
-  gap: var(--apple-space-0-5);
-  padding: 0;
-  border: 0;
-  color: inherit;
-  background: transparent;
-  text-align: left;
-}
-
-.quote-group-row.active .quote-group-main {
-  color: var(--apple-selected);
-}
-
-.quote-editor-panel {
-  overflow: hidden;
-}
-
-.quote-input {
-  height: clamp(96px, 18dvh, 148px);
-  min-height: 96px;
-  max-height: 180px;
-  resize: vertical;
-}
-
-.quote-list-tools {
-  display: grid;
-  grid-template-columns: minmax(180px, 1fr) repeat(3, minmax(112px, auto)) auto;
-  align-items: center;
-  gap: var(--apple-space-2);
-  padding: var(--apple-space-2-5);
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface-secondary);
-}
-
-.quote-list-tools .search-box,
-.quote-list-tools .filter-select,
-.quote-list-tools .native-action-button {
-  min-width: 0;
-}
-
-.quote-item-row {
-  min-width: 0;
-  min-height: 64px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
-  gap: var(--apple-space-2-5);
-  padding: var(--apple-space-2-5);
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-control);
-  background: var(--apple-surface-solid);
-  content-visibility: auto;
-  contain-intrinsic-size: 72px;
-}
-
-.quote-item-row .native-switch-control {
-  margin-top: var(--apple-space-0-5);
-}
-
-.quote-item-row.editing {
-  align-items: center;
-}
-
-.quote-item-row.editing .native-switch-control {
-  margin-top: 0;
-}
-
-.quote-item-content {
-  min-width: 0;
-  display: grid;
-  gap: var(--apple-space-1);
-}
-
-.quote-item-content strong {
-  max-height: 74px;
-  display: block;
-  overflow: auto;
-  color: var(--apple-text);
-  font-size: var(--apple-type-subheadline);
-  line-height: var(--apple-leading-compact);
-  overflow-wrap: anywhere;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  white-space: pre-wrap;
-}
-
-.quote-item-content span {
-  color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
-}
-
-.quote-item-row .row-actions {
-  justify-self: end;
-  flex-wrap: nowrap;
-  gap: var(--apple-space-1-5);
-}
-
-.quote-edit-form {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 116px;
-  gap: var(--apple-space-2);
-  align-items: center;
-}
-
-/* 语录编辑默认保持列表密度，需要多行时仍可手动拉高。 */
-.quote-edit-value {
-  height: var(--apple-control-height);
-  min-height: var(--apple-control-height);
-  max-height: 120px;
-  padding: var(--apple-space-1-5) var(--apple-space-2-5);
-  line-height: var(--apple-leading-ui);
-  resize: vertical;
-}
-
-.quote-edit-weight {
-  width: 100%;
-}
-
-.quote-edit-weight .native-field-icon {
-  font-size: var(--apple-type-caption-2);
-  font-weight: var(--apple-weight-semibold);
-  white-space: nowrap;
-}
 
 .material-image-tile {
   min-width: 0;
@@ -2032,38 +1825,6 @@
   justify-content: flex-end;
 }
 
-@media (max-width: 1120px) {
-  .quote-manager-body {
-    grid-template-columns: minmax(0, 1fr);
-    overflow: auto;
-  }
-
-  .quote-group-panel {
-    max-height: 260px;
-    border-right: 0;
-    border-bottom: 1px solid var(--apple-separator);
-  }
-
-  .quote-list-tools {
-    grid-template-columns: minmax(0, 1fr) repeat(2, minmax(112px, 1fr));
-  }
-
-  .quote-list-tools .native-action-button {
-    grid-column: 1 / -1;
-    justify-self: stretch;
-  }
-
-  .quote-item-row {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
-
-  .quote-item-row .row-actions {
-    grid-column: 2;
-    justify-self: start;
-    flex-wrap: wrap;
-  }
-
-}
 
 /* 看图层始终是深色，内部键盘焦点与选中缩略图共用沉浸式亮环。 */
 .image-viewer-overlay {

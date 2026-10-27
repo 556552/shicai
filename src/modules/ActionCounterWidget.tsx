@@ -138,6 +138,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
   const [loading, setLoading] = useState(false)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState('')
+  const [writeError, setWriteError] = useState('')
   const [announcement, setAnnouncement] = useState('')
   const [nameDraft, setNameDraft] = useState('')
   const [noteDraft, setNoteDraft] = useState('')
@@ -403,15 +404,15 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
     const current = stateRef.current
     const actionWords = normalizeActionWords(wordsDraft)
     if (!current || !actionWords.length) {
-      setError('请至少保留一个动作词')
+      setWriteError('请至少保留一个动作词')
       return
     }
     if (actionWords.length > 20) {
-      setError('动作词不能超过 20 个')
+      setWriteError('动作词不能超过 20 个')
       return
     }
     if (actionWords.some((word) => word.length > 20)) {
-      setError('单个动作词不能超过 20 个字')
+      setWriteError('单个动作词不能超过 20 个字')
       return
     }
     setBusy(true)
@@ -424,9 +425,10 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
         note: noteDraft.trim(),
         requestId: requestId('action-counter-config'),
       }))
+      setWriteError('')
       setOpen(false)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '动作计数器设置保存失败')
+      setWriteError(reason instanceof Error ? reason.message : '动作计数器设置保存失败')
       void load()
     } finally {
       setBusy(false)
@@ -450,9 +452,10 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
     setBusy(true)
     try {
       applyState(await backend.reset(current, requestId('action-counter-reset')))
+      setWriteError('')
       setOpen(false)
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '动作计数器重置失败')
+      setWriteError(reason instanceof Error ? reason.message : '动作计数器重置失败')
       void load()
     } finally {
       setBusy(false)
@@ -510,7 +513,9 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
     </NativeButton>
   )
 
-  const unavailable = !state && Boolean(error)
+  // 读取快照成功不代表写入成功；保存、清零及校验错误只随真实写入成功清除。
+  const visibleError = writeError || error
+  const unavailable = !state && Boolean(visibleError)
   const panelTitle = unavailable ? '动作计数器 · 同步失败' : '动作计数器设置'
   const scopeLabel = scopeType === 'global' ? '全局工作区' : `${scopeType} · ${scopeKey}`
   const content = (
@@ -522,9 +527,9 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
       <div className="action-counter-panel-body">
         {/* 初次读取失败单独呈现恢复状态；已有设置的错误保留表单草稿。 */}
         {!state ? <>
-          {error ? <>
+          {visibleError ? <>
             <strong className="action-counter-status-title">动作计数器</strong>
-            <p className="action-counter-error" role="alert">{error}</p>
+            <p className="action-counter-error" role="alert">{visibleError}</p>
             <NativeButton variant="primary" busy={loading} disabled={!enabled} onClick={() => void load()}>重试</NativeButton>
           </> : <p role="status">正在读取动作计数器…</p>}
         </> : <>
@@ -555,8 +560,8 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
             <NativeTextArea className="native-text-area action-counter-words" maxLength={420} rows={3} value={wordsDraft} onChange={(event) => setWordsDraft(event.target.value)} placeholder="每行一个，例如：点击、踩、踩踏" />
             <small>最多 20 个，每个不超过 20 个字；动画会尽量避免连续重复。</small>
           </label>
-          {error ? <>
-            <p className="action-counter-error" role="alert">{error}</p>
+          {visibleError ? <>
+            <p className="action-counter-error" role="alert">{visibleError}</p>
             <NativeButton busy={loading} disabled={!enabled || busy || syncing} onClick={() => void load()}>重新加载</NativeButton>
           </> : null}
           <footer className="action-counter-panel-actions">

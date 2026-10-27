@@ -4,6 +4,7 @@ import { NativeButton, NativeSelectField } from '../ui/native'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { WORKSPACE_MODULE_REGISTRY, type WorkspaceModule } from './workspaceRegistry'
 import { DEFAULT_ICON_PREFERENCES, getIconPreferencesSnapshot, normalizeIconPreferences, saveIconPreferences, subscribeIconPreferences, type IconPreferences } from './iconPreferences'
+import '../styles/apple-icon-settings.css'
 
 const SYMBOL_OPTIONS = WORKSPACE_MODULE_REGISTRY.map((registration) => ({ value: registration.id, label: `${registration.label}图标` }))
 const samePreferences = (first: IconPreferences, second: IconPreferences) => JSON.stringify(first) === JSON.stringify(second)
@@ -39,13 +40,13 @@ export function IconSettingsPanel({ disabled = false }: { disabled?: boolean }) 
   }
 
   return (
-    <section className="system-settings-card" style={{ color: 'var(--apple-text)' }} aria-label="界面图标">
+    <section className="system-settings-card icon-settings-panel" style={{ color: 'var(--apple-text)' }} aria-label="界面图标">
       <div className="system-settings-card-head">
         <span className="eyebrow">外观</span>
         <strong>界面图标</strong>
         <small>线条粗细用于界面线条图标；符号、颜色与底形用于模块图标。系统增强对比度会优先保证线条清晰。先预览再应用，仅保存在当前浏览器。</small>
       </div>
-      <div className="form-grid experience-settings-grid">
+      <div className="form-grid icon-settings-fields">
         <NativeSelectField<IconPreferences['weight']>
           label="图标线条"
           aria-label="图标线条"
@@ -84,9 +85,9 @@ export function IconSettingsPanel({ disabled = false }: { disabled?: boolean }) 
       </div>
       <div className="experience-setting-block" aria-label="图标预览">
         <div className="system-settings-card-head"><strong>图标预览</strong><small>先查看各模块的符号与风格，再应用到界面。</small></div>
-        <div className="experience-settings-grid">
+        <div className="icon-settings-preview-list">
           {WORKSPACE_MODULE_REGISTRY.map((registration) => (
-            <div className="workspace-order-row" key={registration.id}><span><WorkspaceIcon module={registration.id} size="card" preferences={draft} /><strong>{registration.label}</strong></span></div>
+            <div className="workspace-order-row icon-settings-preview-row" key={registration.id}><span><WorkspaceIcon module={registration.id} size="preview" preferences={draft} /><strong>{registration.label}</strong></span></div>
           ))}
         </div>
       </div>

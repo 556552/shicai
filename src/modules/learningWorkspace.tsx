@@ -314,6 +314,9 @@ export function LearningWorkspace({
   const templateBackend = useConfigTemplateBackend()
   const [tab, setTab] = useState<LearningWorkspaceTab>('today')
   const [overview, setOverview] = useState<LearningOverview | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [loadRequest, setLoadRequest] = useState({ overview: true, templates: true })
+  const [loadFailures, setLoadFailures] = useState({ overview: '', templates: '' })
   const [selectedMethodId, setSelectedMethodId] = useState('active-recall')
   const [customTemplates, setCustomTemplates] = useState<ConfigTemplate[]>([])
   const [methodEditor, setMethodEditor] = useState<{ template: ConfigTemplate | null } | null>(null)
@@ -369,15 +372,25 @@ export function LearningWorkspace({
 
   useEffect(() => {
     let active = true
-    Promise.all([backend.loadOverview(), templateBackend.loadConfigTemplates()])
+    // 成功数据到达即展示，不等待另一来源超时；重试也不覆盖已加载的学习进度。
+    void Promise.allSettled([
+      loadRequest.overview ? backend.loadOverview().then((result) => {
+        if (active) setOverview(result)
+      }) : Promise.resolve(),
+      loadRequest.templates ? templateBackend.loadConfigTemplates().then((templates) => {
+        if (active) setCustomTemplates(templates.filter((template) => template.templateType === 'learning'))
+      }) : Promise.resolve(),
+    ])
       .then(([result, templates]) => {
         if (!active) return
-        setOverview(result)
-        setCustomTemplates(templates.filter((template) => template.templateType === 'learning'))
+        setLoadFailures({
+          overview: result.status === 'rejected' ? `学习记录加载失败：${result.reason instanceof Error ? result.reason.message : String(result.reason)}` : '',
+          templates: templates.status === 'rejected' ? `学习方法加载失败：${templates.reason instanceof Error ? templates.reason.message : String(templates.reason)}` : '',
+        })
+        setLoading(false)
       })
-      .catch((error) => { if (active) setMessage(error instanceof Error ? error.message : String(error)) })
     return () => { active = false }
-  }, [backend, templateBackend])
+  }, [backend, loadRequest, templateBackend])
 
   useEffect(() => {
     if (!pendingSource) return
@@ -569,6 +582,12 @@ export function LearningWorkspace({
   const dueLearningReviews = overview?.dueReviews ?? []
   const stats = overview?.stats
   const totalTodayItems = dueCount + dueLearningReviews.length + (activeSession ? 1 : 0)
+  const loadError = Object.values(loadFailures).filter(Boolean).join('；')
+  const overviewStatusTitle = loading ? '正在加载学习记录…' : '学习记录暂不可用'
+  const overviewStatusDescription = loading
+    ? '读取完成后将显示学习进度与到期复习。'
+    : '请重试加载，已保存的学习记录会在读取成功后显示。'
+  const overviewStatus = <NativeEmptyState role="status" title={overviewStatusTitle} description={overviewStatusDescription} />
 
   return (
     <div className="learning-workspace">
@@ -579,6 +598,19 @@ export function LearningWorkspace({
         onChange={setTab}
         options={tabOptions}
       />
+      {loadError ? <div className="learning-notice" role="alert">
+        <p>{loadError}</p>
+        <NativeButton
+          className="native-action-button"
+          busy={loading}
+          busyLabel="正在加载"
+          disabled={busy}
+          onClick={() => {
+            setLoading(true)
+            setLoadRequest({ overview: Boolean(loadFailures.overview), templates: Boolean(loadFailures.templates) })
+          }}
+        >重试加载</NativeButton>
+      </div> : null}
       {message ? <div className="learning-notice" role="status">{message}</div> : null}
 
       {tab === 'today' ? (
@@ -586,9 +618,9 @@ export function LearningWorkspace({
           <section className="learning-today-hero">
             <div>
               <span className="eyebrow">今天</span>
-              <h2>{activeSession ? '继续上次的进度' : totalTodayItems ? '保持今天的学习节奏' : '开始一次有目标的学习'}</h2>
+              <h2>{!overview ? overviewStatusTitle : activeSession ? '继续上次的进度' : totalTodayItems ? '保持今天的学习节奏' : '开始一次有目标的学习'}</h2>
               <p>
-                {activeSession
+                {!overview ? overviewStatusDescription : activeSession
                   ? `${activeSession.sourceTitle} · ${activeSession.currentStep + 1}/${activeSession.steps.length}`
                   : totalTodayItems || stats?.completedSessions
                     ? `${dueLearningReviews.length + dueCount} 项到期 · ${upcomingCount} 项即将复习 · 本周已完成 ${stats?.completedSessions ?? 0} 次`
@@ -598,6 +630,7 @@ export function LearningWorkspace({
             <NativeButton
               className="native-action-button primary learning-primary-action"
               type="button"
+              disabled={busy || !overview}
               onClick={() => {
                 if (activeSession) setTab('practice')
                 else if (dueLearningReviews[0]) beginScheduledReview(dueLearningReviews[0])
@@ -654,7 +687,7 @@ export function LearningWorkspace({
       ) : null}
 
       {tab === 'practice' ? (
-        activeSession ? (
+        !overview ? overviewStatus : activeSession ? (
           <LearningSessionRunner
             key={`${activeSession.id}:${activeSession.currentStep}`}
             session={activeSession}
@@ -780,7 +813,7 @@ export function LearningWorkspace({
 
       {tab === 'progress' ? (
         <div className="learning-progress">
-          {stats?.completedSessions ? (
+          {!overview ? overviewStatus : stats?.completedSessions ? (
           <section className="learning-progress-hero">
             <div><TrendingUp size={22} /><span><small>近七日练习得分</small><strong>{stats.averageScore}<em>%</em></strong></span></div>
             <div><Target size={22} /><span><small>信心偏差</small><strong>{stats.confidenceGap}<em>%</em></strong></span></div>

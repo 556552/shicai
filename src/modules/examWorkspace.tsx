@@ -430,6 +430,8 @@ function PublicationRow({ publication }: { publication: ExamPublication }) {
 }
 
 function PaperLibrary({ publications, query }: { publications: readonly ExamPublication[]; query: string }) {
+  // 汇总与当前搜索、分类后的列表保持一致，避免将全库综述数混入筛选结果。
+  const synthesisCount = publications.filter((item) => item.kind === '元分析' || item.kind === '系统综述').length
   return (
     <section className="exam-overview-page exam-papers-page" aria-labelledby="exam-paper-library-title">
       <header>
@@ -437,7 +439,7 @@ function PaperLibrary({ publications, query }: { publications: readonly ExamPubl
         <h2 id="exam-paper-library-title">论文库</h2>
         <p>当前为经典核心证据种子；所有论文均关联到具体技巧，并保留结果边界与原始链接。</p>
       </header>
-      <div className="exam-paper-summary"><strong>{publications.length}</strong><span>{query ? '篇匹配论文' : '篇核心论文'} · {EXAM_PUBLICATIONS.filter((item) => item.kind === '元分析' || item.kind === '系统综述').length} 篇证据综合</span></div>
+      <div className="exam-paper-summary"><strong>{publications.length}</strong><span>{query ? '篇匹配论文' : '篇核心论文'} · {synthesisCount} 篇证据综合</span></div>
       {publications.length ? <div className="exam-publication-list">{publications.map((publication) => <PublicationRow publication={publication} key={publication.id} />)}</div> : (
         <NativeEmptyState icon={<FileSearch size={23} />} title="论文库中没有匹配结果" description="尝试搜索作者、标题、主题或 DOI。" />
       )}

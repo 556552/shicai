@@ -26,7 +26,7 @@ describe('quote workspace actions contract', () => {
   it('keeps online writes paired with offline queue fallbacks', () => {
     expect(actionsSource).toContain('const saved = await offlineEdits.runQueueableSave(async (requestId) => {')
     expect(actionsSource).toContain('await offlineEdits.enqueue({')
-    expect(actionsSource).toContain("if (saved) setQuoteInput('')")
+    expect(actionsSource).toContain("if (saved) setQuoteInput((current) => current === quoteInput ? '' : current)")
     expect(actionsSource).toContain('return offlineEdits.runMutation({')
     expect(actionsSource).toContain('patchOfflineQuoteItem(quote.id, nextQuote)')
     expect(actionsSource).toContain('offlineQuoteEdits: offlineEdits.queue')

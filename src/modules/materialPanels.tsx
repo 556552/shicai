@@ -396,6 +396,11 @@ export function MaterialToolsPanel({
     ...materialSourceOptions.map((source) => ({ value: source, label: source })),
   ]
   const activeFilterCount = [materialStatusFilter !== 'all', materialTypeFilter !== 'all', materialWeightFilter !== 'all', materialCreatedWithinDays !== null, Boolean(materialTagFilter), Boolean(materialSourceFilter), materialSortMode !== DEFAULT_MATERIAL_SORT_MODE, Boolean(customFieldFilterText), Boolean(customFieldSortKey), Boolean(customFieldGroupBy)].filter(Boolean).length
+  // 桌面与手机共用操作区，避免 Sheet 遗漏清空入口或重置规则不一致。
+  const filterActions = <>
+    <NativeButton variant="primary" onClick={() => setToolsOpen(false)}>完成筛选</NativeButton>
+    <NativeButton onClick={() => { onStatusFilterChange('all'); onTypeFilterChange('all'); onWeightFilterChange('all'); onCreatedWithinDaysChange(null); onTagFilterChange(''); onSourceFilterChange(''); onSortModeChange(DEFAULT_MATERIAL_SORT_MODE); onCustomFieldFilterTextChange(''); onCustomFieldSortKeyChange(''); onCustomFieldGroupByChange('') }}>清空</NativeButton>
+  </>
   const toolsTrigger = (
     <NativeButton className="native-action-button" type="button" aria-expanded={toolsOpen} onClick={() => setToolsOpen((value) => !value)}>
       <SlidersHorizontal size={16} />
@@ -573,6 +578,7 @@ export function MaterialToolsPanel({
                   overlayClassName="material-tools-sheet-overlay"
                   title="筛选与库操作"
                   onClose={() => setToolsOpen(false)}
+                  footer={filterActions}
                 >
                   {toolsPanel}
                 </NativeSheet>
@@ -589,10 +595,7 @@ export function MaterialToolsPanel({
               title="筛选条件"
               description="筛选条件即时生效，可继续调整或清空条件。"
               onClose={() => setToolsOpen(false)}
-              footer={<>
-                <NativeButton variant="primary" onClick={() => setToolsOpen(false)}>完成筛选</NativeButton>
-                <NativeButton onClick={() => { onStatusFilterChange('all'); onTypeFilterChange('all'); onWeightFilterChange('all'); onCreatedWithinDaysChange(null); onTagFilterChange(''); onSourceFilterChange(''); onSortModeChange(DEFAULT_MATERIAL_SORT_MODE); onCustomFieldFilterTextChange(''); onCustomFieldSortKeyChange(''); onCustomFieldGroupByChange('') }}>清空</NativeButton>
-              </>}
+              footer={filterActions}
             >{toolsPanel}</NativeDialog></DialogPortal> : null}
           </>
         )}

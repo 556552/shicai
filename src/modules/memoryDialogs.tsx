@@ -1,5 +1,8 @@
-import { BookOpen, Brain, Check, Clock3, Image, Lightbulb, Save, X } from 'lucide-react'
+import { Lightbulb } from 'lucide-react'
 import './feedbackPanelStyleLoader'
+import '../styles/apple-memory-dialogs.css'
+import memoryBrainAsset from '../assets/memory/brain.svg'
+import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
 import { useId, useState, type ComponentProps } from 'react'
 import type {
   MemoryCardCandidate,
@@ -98,16 +101,16 @@ export function MemoryStudyDialog({
       aria-busy={busy}
       data-dialog-busy={busy ? 'true' : undefined}
     >
-      <div className={`memory-study-panel${closing ? ' closing' : ''}`}>
-        <header className="memory-study-header">
+      <div className={`memory-study-panel memory-dialog-panel${review.snapshotOutdated ? ' memory-snapshot-panel' : ''}${closing ? ' closing' : ''}`}>
+        <header className="memory-study-header memory-dialog-header">
           <div>
-            <span className="eyebrow">主动回忆</span>
-            <strong>{memorySourceName(review)}</strong>
-            <p>
+            {!review.snapshotOutdated ? <span className="eyebrow">主动回忆</span> : null}
+            <strong>{review.snapshotOutdated ? '主动回忆' : `${memorySourceName(review)} · 主动回忆`}</strong>
+            {!review.snapshotOutdated ? <p>
               记忆概率 {Math.round(review.retrievability)}% · 难度{' '}
               {review.difficulty.toFixed(1)} · 已复习{' '}
               {review.reviewCount} 次
-            </p>
+            </p> : null}
           </div>
           <NativeButton
             className="native-icon-action"
@@ -116,15 +119,15 @@ export function MemoryStudyDialog({
             onClick={requestClose}
             disabled={busy}
           >
-            <X size={20} />
+            <NativeCloseIcon />
           </NativeButton>
         </header>
 
+        <div className="memory-dialog-body memory-study-body">
         {review.snapshotOutdated ? (
           <aside className="memory-snapshot-warning" role="status">
             <div>
-              <strong>原素材已更新</strong>
-              <span>请选择继续使用这张卡保存的旧快照，或用最新素材更新答案。</span>
+              <span>原素材已更新。请选择继续使用这张卡保存的旧快照，或用最新素材更新答案。</span>
             </div>
             <div className="button-row">
               <NativeButton className="native-action-button" onClick={() => void onResolveSnapshot('keep')} disabled={busy}>
@@ -139,15 +142,15 @@ export function MemoryStudyDialog({
 
         {!answerVisible ? (
           <div className="memory-recall-prompt">
-            <Brain size={40} />
+            <NativeAssetIcon asset={memoryBrainAsset} size={40} />
             <strong>{detail?.front || review.front || '请回忆这张卡片'}</strong>
             <p>先在心中作答，完成主动回忆后再显示答案。</p>
             {detail?.hint ? (
               hintVisible ? (
                 <p className="memory-card-hint"><Lightbulb size={16} />{detail.hint}</p>
               ) : (
-                <NativeButton className="native-action-button" onClick={() => setHintVisible(true)}>
-                  <Lightbulb size={17} /><span>显示提示</span>
+                <NativeButton onClick={() => setHintVisible(true)} disabled={busy}>
+                  显示提示
                 </NativeButton>
               )
             ) : null}
@@ -175,7 +178,6 @@ export function MemoryStudyDialog({
               onClick={onShowAnswer}
               disabled={busy || review.snapshotOutdated}
             >
-              <BookOpen size={18} />
               <span>显示内容</span>
             </NativeButton>
           </div>
@@ -217,16 +219,16 @@ export function MemoryStudyDialog({
                 <span>根据刚才的真实回忆情况选择</span>
                 <strong>反馈将决定下一次复习时间</strong>
                 <label className="memory-note-field">
+                  <span>复习卡片备注</span>
                   <NativeTextArea
                     value={noteDraft}
                     placeholder="复习卡片备注"
-                    rows={3}
+                    rows={1}
                     maxLength={2000}
                     onChange={(event) => onNoteDraftChange(event.target.value)}
                     disabled={busy}
                   />
                   <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onSaveNote)} disabled={busy}>
-                    <Check size={16} />
                     <span>保存备注</span>
                   </NativeButton>
                 </label>
@@ -236,30 +238,25 @@ export function MemoryStudyDialog({
               <div className="memory-rating-buttons">
                 <NativeButton className="native-action-button memory-rating again" onClick={
                   () => void onRate('again')} disabled={busy}>
-                  <X size={17} />
                   <span>忘记</span>
                   <em>10 分钟</em>
                 </NativeButton>
                 <NativeButton className="native-action-button memory-rating hard" onClick={
                   () => void onRate('hard')} disabled={busy}>
-                  <Clock3 size={17} />
                   <span>困难</span>
                   <em>较快再练</em>
                 </NativeButton>
                 <NativeButton className="native-action-button memory-rating good" onClick={
                   () => void onRate('good')} disabled={busy}>
-                  <Check size={17} />
                   <span>记得</span>
                   <em>正常间隔</em>
                 </NativeButton>
                 <NativeButton className="native-action-button memory-rating easy" onClick={
                   () => void onRate('easy')} disabled={busy}>
-                  <Brain size={17} />
                   <span>熟练</span>
                   <em>延长间隔</em>
                 </NativeButton>
                 <NativeButton className="native-action-button memory-rating mastered" onClick={() => void onMaster()} disabled={busy}>
-                  <Check size={17} />
                   <span>已掌握</span>
                   <em>移出计划</em>
                 </NativeButton>
@@ -267,6 +264,8 @@ export function MemoryStudyDialog({
             </footer>
           </>
         )}
+        </div>
+        {review.snapshotOutdated ? <footer className="memory-dialog-footer"><NativeButton onClick={requestClose} disabled={busy}>关闭</NativeButton></footer> : null}
       </div>
     </section>
     </DialogPortal>
@@ -287,6 +286,9 @@ export function MemoryCardManagerDialog({
   onSave,
 }: MemoryCardManagerDialogProps) {
   const [drafts, setDrafts] = useState(() => candidates.map((candidate) => ({ ...candidate })))
+  // 编辑对象独立于复习范围；取消勾选或切换卡片都保留已经输入的草稿。
+  const [editingPosition, setEditingPosition] = useState(() => (candidates.find((card) => card.selected) ?? candidates[0])?.position ?? null)
+  const editingCard = drafts.find((card) => card.position === editingPosition) ?? null
   const selectedCount = drafts.filter((card) => card.selected).length
   const hasExistingCards = candidates.some((card) => card.cardId !== null)
   const [removeConfirmed, setRemoveConfirmed] = useState(false)
@@ -301,16 +303,18 @@ export function MemoryCardManagerDialog({
   return (
     <DialogPortal>
       <section className={`confirm-overlay${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label="管理原子记忆卡片">
-        <div className={`confirm-dialog memory-card-manager-dialog${closing ? ' closing' : ''}`}>
-          <div className="memory-section-head">
-            <div>
-              <span className="eyebrow">原子记忆卡片</span>
-              <strong>已选择 {selectedCount} / {drafts.length} 个结果项</strong>
-            </div>
+        <div className={`confirm-dialog memory-card-manager-dialog memory-dialog-panel${closing ? ' closing' : ''}`}>
+          <header className="memory-dialog-header">
+            <h2>管理原子记忆卡片</h2>
             <NativeButton className="native-icon-action" title="关闭" aria-label="关闭" onClick={requestClose} disabled={busy}>
-              <X size={17} />
+              <NativeCloseIcon />
             </NativeButton>
-          </div>
+          </header>
+          <div className="memory-dialog-body">
+            <div className="memory-card-manager-summary">
+              <strong>已选择 {selectedCount} / {drafts.length} 个结果项</strong>
+              <span>原子记忆卡片</span>
+            </div>
           <div className="button-row memory-card-manager-actions">
             <NativeButton className="native-action-button" onClick={() => { setRemoveConfirmed(false); setDrafts((current) => current.map((card) => ({ ...card, selected: true }))) }} disabled={busy}>
               全选
@@ -321,7 +325,7 @@ export function MemoryCardManagerDialog({
           </div>
           <div className="memory-card-manager-list">
             {drafts.map((card) => (
-              <article className={card.selected ? 'memory-card-editor selected' : 'memory-card-editor'} key={card.itemKey}>
+              <article className={`memory-card-editor${card.selected ? ' selected' : ''}${card.position === editingPosition ? ' editing' : ''}`} key={card.itemKey}>
                 {card.assets[0] ? (
                   <img
                     className="memory-card-thumbnail"
@@ -331,40 +335,39 @@ export function MemoryCardManagerDialog({
                 ) : null}
                 <NativeCheckbox
                   rootClassName="native-toggle memory-card-select"
+                  aria-label={`选择第 ${card.position + 1} 项`}
                   checked={card.selected}
+                  disabled={busy}
                   onChange={(event) => updateDraft(card.position, { selected: event.target.checked })}
-                  label={
-                    <>
-                      <strong>第 {card.position + 1} 项</strong>
-                      {card.hasMedia ? <span><Image size={15} />图片</span> : null}
-                    </>
-                  }
                 />
-                {card.selected ? (
-                  <div className="memory-card-fields">
-                    <label>
-                      <span>正面</span>
-                      <NativeTextField aria-invalid={!card.front.trim() || undefined} aria-describedby={!card.front.trim() ? validationId : undefined} value={card.front} onChange={(event) => updateDraft(card.position, { front: event.target.value })} />
-                    </label>
-                    <label>
-                      <span>答案</span>
-                      <NativeTextArea aria-invalid={!card.answer.trim() || undefined} aria-describedby={!card.answer.trim() ? validationId : undefined} rows={3} value={card.answer} onChange={(event) => updateDraft(card.position, { answer: event.target.value })} />
-                    </label>
-                    <label>
-                      <span>提示</span>
-                      <NativeTextArea rows={2} value={card.hint} placeholder="可选" onChange={(event) => updateDraft(card.position, { hint: event.target.value })} />
-                    </label>
-                    <label>
-                      <span>解析</span>
-                      <NativeTextArea rows={3} value={card.explanation} placeholder="可选" onChange={(event) => updateDraft(card.position, { explanation: event.target.value })} />
-                    </label>
-                  </div>
-                ) : null}
+                <NativeButton className="memory-card-edit-target" aria-label={`编辑第 ${card.position + 1} 项`} aria-pressed={card.position === editingPosition} disabled={busy} onClick={() => { setRemoveConfirmed(false); setEditingPosition(card.position) }}>
+                  <strong>第 {card.position + 1} 项</strong>
+                  <small>{card.hasMedia ? '图片' : '文本'}</small>
+                </NativeButton>
               </article>
             ))}
           </div>
+          {editingCard ? <div className="memory-card-fields" role="group" aria-label={`第 ${editingCard.position + 1} 项卡片内容`}>
+            <label>
+              <span>正面</span>
+              <NativeTextField disabled={busy} aria-invalid={editingCard.selected && !editingCard.front.trim() || undefined} aria-describedby={editingCard.selected && !editingCard.front.trim() ? validationId : undefined} value={editingCard.front} onChange={(event) => updateDraft(editingCard.position, { front: event.target.value })} />
+            </label>
+            <label>
+              <span>答案</span>
+              <NativeTextArea disabled={busy} aria-invalid={editingCard.selected && !editingCard.answer.trim() || undefined} aria-describedby={editingCard.selected && !editingCard.answer.trim() ? validationId : undefined} rows={1} value={editingCard.answer} onChange={(event) => updateDraft(editingCard.position, { answer: event.target.value })} />
+            </label>
+            <label>
+              <span>提示</span>
+              <NativeTextArea disabled={busy} rows={1} value={editingCard.hint} placeholder="可选" onChange={(event) => updateDraft(editingCard.position, { hint: event.target.value })} />
+            </label>
+            <label>
+              <span>解析</span>
+              <NativeTextArea disabled={busy} rows={1} value={editingCard.explanation} placeholder="可选" onChange={(event) => updateDraft(editingCard.position, { explanation: event.target.value })} />
+            </label>
+          </div> : <p className="helper-text">暂无可编辑的结果项。</p>}
           {invalidSelection || selectedCount === 0 ? <p id={validationId} className="helper-text" role="status">{selectedCount === 0 ? '请至少选择一张卡片。' : '选中的卡片需要填写正面和答案。'}</p> : null}
-          <div className="button-row memory-card-manager-footer">
+          </div>
+          <footer className="memory-dialog-footer">
             {hasExistingCards && selectedCount === 0 ? <NativeButton className="native-action-button danger-text" disabled={busy} onClick={() => {
               if (!removeConfirmed) { setRemoveConfirmed(true); return }
               return onSave([])
@@ -381,9 +384,9 @@ export function MemoryCardManagerDialog({
               })))}
               disabled={busy || selectedCount === 0 || invalidSelection} aria-describedby={invalidSelection || selectedCount === 0 ? validationId : undefined}
             >
-              <Save size={16} /><span>保存复习范围</span>
+              保存复习范围
             </NativeButton>
-          </div>
+          </footer>
         </div>
       </section>
     </DialogPortal>
@@ -405,8 +408,8 @@ export function MemoryTimelineDialog({
   return (
     <DialogPortal>
     <section className={`confirm-overlay${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label="完整复习时间轴">
-      <div className={`confirm-dialog memory-timeline-dialog${closing ? ' closing' : ''}`}>
-        <div className="memory-section-head">
+      <div className={`confirm-dialog memory-timeline-dialog memory-dialog-panel${closing ? ' closing' : ''}`}>
+        <header className="memory-dialog-header">
           <div>
             <span className="eyebrow">完整时间轴</span>
             <strong>{title}</strong>
@@ -417,9 +420,11 @@ export function MemoryTimelineDialog({
             aria-label="关闭时间轴"
             onClick={requestClose}
           >
-            <X size={17} />
+            <NativeCloseIcon />
           </NativeButton>
-        </div>
+        </header>
+        <div className="memory-dialog-body">
+        <strong className="memory-timeline-heading">完整时间轴</strong>
         <div className="memory-timeline">
           {reviews.map(
             (review) => (
@@ -435,6 +440,8 @@ export function MemoryTimelineDialog({
             </div>
           ))}
         </div>
+        </div>
+        <footer className="memory-dialog-footer"><NativeButton onClick={requestClose}>关闭</NativeButton></footer>
       </div>
     </section>
     </DialogPortal>

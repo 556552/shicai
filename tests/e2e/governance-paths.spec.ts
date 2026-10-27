@@ -97,6 +97,13 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
   await page.route('**/api/save_app_settings', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
   )
+  // 中文注释：浏览器恢复先读取服务端文件预算，再打开系统文件选择器。
+  await page.route('**/api/load_library_file_capabilities', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ maxZipRestoreBytes: 160 * 1024 * 1024, maxJsonRestoreBytes: 24 * 1024 * 1024 }),
+    }),
+  )
   await page.route('**/api/import_text_file', (route) =>
     route.fulfill({
       contentType: 'application/json',

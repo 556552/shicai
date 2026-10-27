@@ -284,7 +284,8 @@ export function useQuoteWorkspaceActions({
         materialGroupId: selectedMaterialGroupId,
       }, valuesToSave.length, duplicateValues, requestId)
     })
-    if (saved) setQuoteInput('')
+    // 保存只消费本次提交的草稿，响应等待期间新输入的内容继续保留。
+    if (saved) setQuoteInput((current) => current === quoteInput ? '' : current)
   }
 
   async function importQuotes() {

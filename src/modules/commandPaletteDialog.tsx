@@ -28,6 +28,7 @@ function commandMatches(command: CommandPaletteItem, query: string) {
 /** Loaded only when invoked so keyboard command infrastructure stays light at startup. */
 export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPaletteDialogProps) {
   const searchId = useId()
+  const listId = `${searchId}-commands`
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const [query, setQuery] = useState('')
@@ -64,6 +65,9 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
     // 搜索框保留键盘焦点，长列表随当前命令滚动，避免 Home / End 选中屏外项。
     listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [activeIndex, visibleCommands])
+
+  // 筛选结果变短时，视觉选择和读屏引用仍指向同一条现存命令。
+  const selectedIndex = Math.min(activeIndex, visibleCommands.length - 1)
 
   function runCommand(command: CommandPaletteItem) {
     if (command.disabled) return
@@ -102,7 +106,7 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
     }
     if (event.key === 'Enter') {
       event.preventDefault()
-      runCommand(visibleCommands[activeIndex] ?? visibleCommands[0])
+      runCommand(visibleCommands[selectedIndex])
     }
   }
 
@@ -121,6 +125,9 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
           <label htmlFor={searchId}>搜索命令</label>
           <NativeSearchField
             aria-label="搜索命令"
+            aria-autocomplete="list"
+            aria-controls={visibleCommands.length ? listId : undefined}
+            aria-activedescendant={visibleCommands.length ? `${listId}-${selectedIndex}` : undefined}
             data-dialog-autofocus
             id={searchId}
             placeholder="输入命令、素材库或搜索词"
@@ -132,13 +139,14 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
         </div>
 
         {visibleCommands.length ? (
-          <div className="command-palette-list" role="listbox" aria-label="可执行命令" ref={listRef}>
+          <div className="command-palette-list" id={listId} role="listbox" aria-label="可执行命令" ref={listRef}>
             {visibleCommands.map((command, index) => (
               <NativeButton
                 aria-disabled={command.disabled || undefined}
-                aria-selected={index === activeIndex}
-                className={index === activeIndex ? 'command-palette-row active' : 'command-palette-row'}
+                aria-selected={index === selectedIndex}
+                className={index === selectedIndex ? 'command-palette-row active' : 'command-palette-row'}
                 disabled={command.disabled}
+                id={`${listId}-${index}`}
                 key={command.id}
                 onClick={() => runCommand(command)}
                 onMouseEnter={() => setActiveIndex(index)}

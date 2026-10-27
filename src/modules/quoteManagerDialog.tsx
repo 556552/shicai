@@ -1,8 +1,10 @@
-import { Check, Download, MoreHorizontal, Pencil, Pin, Plus, Quote, RefreshCw, Save, Shuffle, Trash2, Upload, X } from 'lucide-react'
+import { Check, Download, Pencil, Pin, Plus, Quote, RefreshCw, Save, Trash2, Upload, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react'
 import { isBackendAbortError, type BackendRequestOptions } from '../backend'
 import { BufferedSearchField, DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeTextArea, NativeSwitch, NativeTextField, useDismissTransition } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
+import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
+import addAsset from '../assets/quotes/add.svg'
 import '../styles/apple-quote-manager-enhancements.css'
 import {
   errorMessage,
@@ -349,6 +351,9 @@ export function QuoteManagerDialog({
     catalogLoading || loading || Boolean(selectedGroup?.itemCount && !pageReady && !filteredQuoteItems.length)
   )
 
+  const hasQuoteFilters = Boolean(quoteSearchTerm.trim() || quoteStatusFilter !== 'all' || quoteTagFilter)
+  const canResetQuoteFilters = hasQuoteFilters || quoteLibraryHasItems(selectedGroup, quoteItemsForGroup)
+
   const openContextMenu = (quote: QuoteItem, x: number, y: number, trigger: HTMLElement) => {
     trigger.focus({ preventScroll: true })
     setContextMenu({ quote, x, y })
@@ -381,8 +386,8 @@ export function QuoteManagerDialog({
       >
         <div className={`quote-manager${closing ? ' closing' : ''}`}>
           <header className="quote-manager-header">
-            <div><span className="eyebrow">语录库</span><strong>随机语录管理</strong></div>
-            <NativeButton className="native-icon-action" title="关闭" aria-label="关闭语录管理" onClick={requestClose}><X size={20} /></NativeButton>
+            <strong>语录管理</strong>
+            <NativeButton className="native-icon-action" title="关闭" aria-label="关闭语录管理" onClick={requestClose}><NativeCloseIcon /></NativeButton>
           </header>
 
           <div className="quote-manager-body">
@@ -391,7 +396,12 @@ export function QuoteManagerDialog({
                 <NativeTextField
                   value={newGroupName}
                   onChange={(event) => onNewGroupNameChange(event.target.value)}
-                  onKeyDown={(event) => { if (event.key === 'Enter') void onCreateGroup() }}
+                  onKeyDown={(event) => {
+                    // 中文输入法确认候选也会发送 Enter，提交必须等待组合输入结束。
+                    if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && !busy && newGroupName.trim()) void onCreateGroup()
+                  }}
+                  aria-label="新语录库"
+                  disabled={busy}
                   placeholder="新语录库"
                 />
                 <NativeButton
@@ -400,7 +410,7 @@ export function QuoteManagerDialog({
                   onClick={() => void onCreateGroup()}
                   disabled={busy || !newGroupName.trim()}
                 >
-                  <Plus size={18} />
+                  <span aria-hidden="true">+</span>
                 </NativeButton>
               </div>
 
@@ -417,7 +427,11 @@ export function QuoteManagerDialog({
                         <NativeTextField
                           value={renameGroupValue}
                           onChange={(event) => onRenameGroupValueChange(event.target.value)}
-                          onKeyDown={(event) => { if (event.key === 'Enter') void onRenameGroup() }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && !busy && renameGroupValue.trim()) void onRenameGroup()
+                          }}
+                          aria-label="语录库名称"
+                          disabled={busy}
                           autoFocus
                         />
                       </div>
@@ -425,6 +439,7 @@ export function QuoteManagerDialog({
                       <NativeButton
                         className="quote-group-main"
                         aria-pressed={group.id === selectedGroupId}
+                        disabled={busy}
                         onClick={() => onSelectGroup(group.id)}
                       >
                         <strong>{group.name}</strong><span>{group.itemCount} 条</span>
@@ -436,11 +451,13 @@ export function QuoteManagerDialog({
                           <NativeButton
                             className="native-icon-action compact primary"
                             title="保存"
+                            disabled={busy || !renameGroupValue.trim()}
                             onClick={(event) => { event.stopPropagation(); void onRenameGroup() }}
                           ><Check size={15} /></NativeButton>
                           <NativeButton
                             className="native-icon-action compact"
                             title="取消"
+                            disabled={busy}
                             onClick={(event) => { event.stopPropagation(); onCancelRenameGroup() }}
                           ><X size={15} /></NativeButton>
                         </>
@@ -449,14 +466,15 @@ export function QuoteManagerDialog({
                           <NativeButton
                             className="native-icon-action compact"
                             title="重命名"
+                            disabled={busy}
                             onClick={(event) => { event.stopPropagation(); onStartRenameGroup(group) }}
-                          ><Pencil size={15} /></NativeButton>
+                          ><span>编辑</span></NativeButton>
                           <NativeButton
-                            className="native-icon-action compact danger"
+                            className="native-icon-action compact"
                             title="删除语录库"
                             onClick={(event) => { event.stopPropagation(); onRequestDeleteGroup(group) }}
                             disabled={busy || groups.length <= 1}
-                          ><Trash2 size={15} /></NativeButton>
+                          ><span>删</span></NativeButton>
                         </>
                       )}
                     </div>
@@ -480,13 +498,14 @@ export function QuoteManagerDialog({
               </div>
 
               <details className="quote-add-disclosure" open={addOpen} onToggle={(event) => setAddOpen(event.currentTarget.open)}>
-                <summary><Plus size={17} /><span>添加或导入语录</span><small>支持一行一句的批量输入</small></summary>
+                <summary><NativeAssetIcon asset={addAsset} size={16} /><span>添加或导入语录</span><small>支持一行一句的批量输入</small></summary>
                 <div className="quote-add-content">
                   <NativeTextArea
                     ref={quoteInputRef}
                     className="quote-input"
                     value={quoteInput}
                     onChange={(event) => onQuoteInputChange(event.target.value)}
+                    aria-label="批量输入语录"
                     placeholder="批量输入语录，一行一句"
                     spellCheck={false}
                   />
@@ -551,7 +570,7 @@ export function QuoteManagerDialog({
                   <option value="updated_desc">最近更新</option><option value="created_desc">最近添加</option><option value="weight_desc">权重高到低</option><option value="weight_asc">权重低到高</option><option value="pinned_first">固定优先</option>
                 </NativeMenu>
                 <NativeButton className="native-action-button" onClick={onRefreshQuote} disabled={!enabledQuoteCount}>
-                  <Shuffle size={17} /><span>随机</span>
+                  <span>随机</span>
                 </NativeButton>
               </div>
 
@@ -600,12 +619,13 @@ export function QuoteManagerDialog({
                             value={editingQuoteValue}
                             onChange={(event) => onEditingQuoteValueChange(event.target.value)}
                             onKeyDown={(event) => {
-                              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                              if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && !busy) {
                                 event.preventDefault()
                                 void onSaveEditingQuote(quote)
                               }
                             }}
                             aria-label="语录内容"
+                            disabled={busy}
                             rows={1}
                             spellCheck={false}
                             autoFocus
@@ -619,6 +639,7 @@ export function QuoteManagerDialog({
                             value={editingQuoteWeight}
                             onChange={(event) => onEditingQuoteWeightChange(Number(event.target.value))}
                             aria-label="语录权重"
+                            disabled={busy}
                           />
                         </div>
                       ) : (
@@ -637,11 +658,11 @@ export function QuoteManagerDialog({
                         </>
                       ) : (
                         <>
-                          <NativeButton className={quote.pinned ? 'native-icon-action compact primary' : 'native-icon-action compact'} title={quote.pinned ? '取消置顶' : '置顶标记'} onClick={() => void onUpdateQuote(quote, { pinned: !quote.pinned })} disabled={busy}><Pin size={15} /></NativeButton>
+                          <NativeButton className={quote.pinned ? 'native-action-button compact primary' : 'native-action-button compact'} title={quote.pinned ? '取消置顶' : '置顶标记'} onClick={() => void onUpdateQuote(quote, { pinned: !quote.pinned })} disabled={busy}><span>{quote.pinned ? '已置顶' : '置顶'}</span></NativeButton>
                           <NativeButton className="native-icon-action compact" title="更多语录操作" onClick={(event) => {
                             const bounds = event.currentTarget.getBoundingClientRect()
                             openContextMenu(quote, bounds.right - 8, bounds.bottom + 4, event.currentTarget)
-                          }} disabled={busy}><MoreHorizontal size={15} /></NativeButton>
+                          }} disabled={busy}><span aria-hidden="true">···</span></NativeButton>
                         </>
                       )}
                     </div>
@@ -667,8 +688,8 @@ export function QuoteManagerDialog({
                     className="native-empty-state"
                     icon={<Quote size={22} />}
                     title="当前没有匹配语录"
-                    description={quoteItemsForGroup.length ? '可以重置搜索和筛选条件查看全部语录。' : '可以在上方输入语录内容后保存到当前语录库。'}
-                    action={quoteItemsForGroup.length ? (
+                    description={canResetQuoteFilters ? '可以重置搜索和筛选条件查看全部语录。' : '可以在上方输入语录内容后保存到当前语录库。'}
+                    action={canResetQuoteFilters ? (
                       <NativeButton className="native-action-button" type="button" onClick={onResetFilters}><RefreshCw size={16} /><span>重置筛选</span></NativeButton>
                     ) : (
                       <NativeButton

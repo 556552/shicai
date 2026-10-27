@@ -81,6 +81,14 @@
   overflow: hidden;
 }
 
+/* 连接与权限提示复用相同标题/内容层级，正常表单和活动快照仍保留720px工作区域。 */
+.timer-widget.has-status-notice .native-popover { height: 480px; }
+.timer-status-title { font-size: calc(1rem + var(--apple-type-adjustment)); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
+.timer-status-notice { margin: 0; padding: var(--apple-space-2-5); border-radius: var(--apple-radius-control); color: var(--apple-text-secondary); background: var(--semantic-canvas-raised); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.timer-status-notice.is-warning { color: var(--semantic-status-warning); }
+.timer-status-actions { display: flex; flex-wrap: wrap; gap: var(--apple-space-2); }
+.timer-status-actions button { min-width: 64px; }
+
 /* 桌面浮层保留标题，表单独立滚动；手机复用外层 Sheet 的标题与关闭按钮。 */
 .timer-panel {
   height: 100%;

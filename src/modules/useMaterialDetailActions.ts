@@ -367,6 +367,7 @@ export function useMaterialDetailActions({
   }
 
   function handleMaterialDetailKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     if (event.key === 'Escape') {
       event.stopPropagation()
       closeMaterialDetailViewer()

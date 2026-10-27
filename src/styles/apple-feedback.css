@@ -8,27 +8,31 @@
   backdrop-filter: none;
 }
 
-.feedback-center-sheet {
+.feedback-center-sheet,
+.feedback-archive-choice-sheet {
   height: min(920px, calc(100dvh - 40px));
   border: 0;
   border-radius: var(--apple-radius-dialog);
   box-shadow: var(--apple-shadow-dialog);
 }
 
-.feedback-center-sheet > .native-sheet-header {
+.feedback-center-sheet > .native-sheet-header,
+.feedback-archive-choice-sheet > .native-sheet-header {
   height: 82px;
   padding: var(--apple-space-4);
   background: var(--apple-surface);
 }
 
-.feedback-center-sheet .native-sheet-title {
+.feedback-center-sheet .native-sheet-title,
+.feedback-archive-choice-sheet .native-sheet-title {
   margin: 0;
   font-size: var(--apple-type-title-2);
   font-weight: var(--apple-weight-medium);
   line-height: var(--apple-leading-section);
 }
 
-.feedback-center-sheet > .native-sheet-body {
+.feedback-center-sheet > .native-sheet-body,
+.feedback-archive-choice-sheet > .native-sheet-body {
   display: grid;
   align-content: start;
   gap: var(--apple-space-3);
@@ -401,9 +405,65 @@
   grid-template-columns: minmax(220px, 1fr) repeat(3, auto);
 }
 
+/* B70：复用反馈面板外观，密码与错误留在当前 720×450 居中弹层内。 */
 .feedback-archive-choice-sheet {
-  width: min(620px, 100%);
+  width: min(720px, 100%);
+  height: min(450px, calc(100dvh - 40px));
 }
+
+.feedback-archive-choice-sheet > .native-sheet-header { height: 83px; }
+
+.feedback-archive-notice,
+.feedback-archive-error {
+  margin: 0;
+  padding: var(--apple-space-2-5);
+  border-radius: var(--apple-radius-control);
+  background: var(--semantic-canvas-raised);
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
+  overflow-wrap: anywhere;
+}
+
+.feedback-archive-warning { color: var(--semantic-status-warning); }
+.feedback-archive-error { color: var(--semantic-status-danger); }
+
+.feedback-archive-password {
+  min-width: 0;
+  display: grid;
+  gap: var(--apple-space-1);
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-caption);
+}
+
+.feedback-archive-password > .native-text-field {
+  height: var(--apple-control-height);
+  min-height: var(--apple-control-height);
+  padding: var(--apple-space-2);
+  border-radius: var(--apple-space-1-5);
+}
+
+.feedback-archive-choice-sheet > .native-sheet-footer {
+  min-height: 68px;
+  justify-content: flex-end;
+  padding: var(--apple-space-4);
+  border: 0;
+  background: var(--apple-surface);
+}
+
+.feedback-archive-choice-actions > button {
+  height: var(--apple-control-height);
+  min-height: var(--apple-control-height);
+  padding: 0 var(--apple-space-3);
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
+}
+
+.feedback-archive-choice-actions > button:first-child { min-width: 64px; }
+.feedback-archive-choice-actions > button:not(:first-child) { min-width: 80px; }
+.feedback-archive-choice-actions > .danger-text { border-color: transparent; background: transparent; }
 
 .feedback-archive-choice-actions {
   display: flex;
@@ -1911,7 +1971,8 @@
 
 @media (min-width: 1025px) {
   .feedback-center-tabs { min-height: 38px; }
-  .feedback-center-sheet > .native-sheet-header > .native-icon-button {
+  .feedback-center-sheet > .native-sheet-header > .native-icon-button,
+  .feedback-archive-choice-sheet > .native-sheet-header > .native-icon-button {
     width: var(--apple-space-8);
     min-height: var(--apple-space-8);
     height: var(--apple-space-8);
