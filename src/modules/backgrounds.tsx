@@ -7,7 +7,7 @@ import { DesignStateIcon } from '../ui/DesignStateIcon'
 import { backendResourceUrl } from '../backend'
 import type { AmbientPalette } from './visualIdentity'
 import { DEFAULT_AMBIENT_VISUAL } from './visualIdentity'
-import { dateStamp, formatFileSize, imageFileExtension } from './appSupport'
+import { dateStamp, formatFileSize, imageFileExtension, normalizedWeight } from './appSupport'
 import {
   DialogPortal,
   NativeButton,
@@ -541,6 +541,7 @@ export function BackgroundLibraryPanel({
   const [draftQuery, setDraftQuery] = useState(query.searchTerm)
   const [isDragging, setIsDragging] = useState(false)
   const [draftTitles, setDraftTitles] = useState<Record<number, string>>({})
+  const [draftWeights, setDraftWeights] = useState<Record<number, string>>({})
   const [contextMenu, setContextMenu] = useState<{ asset: BackgroundAsset; x: number; y: number } | null>(null)
   const contextTriggerRef = useRef<HTMLElement | null>(null)
   const [bindingAssetId, setBindingAssetId] = useState<number | null>(null)
@@ -580,6 +581,15 @@ export function BackgroundLibraryPanel({
   }, [query.searchTerm])
 
   useEffect(() => {
+    // 筛选或排序表示返回列表，不能在清除筛选后复活旧图片的绑定页。
+    const timer = window.setTimeout(() => {
+      bindingReturnRef.current = null
+      setBindingAssetId(null)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [query])
+
+  useEffect(() => {
     const timer = window.setTimeout(() => {
       if (draftQuery !== query.searchTerm) onQueryChange({ searchTerm: draftQuery, offset: 0 })
     }, 250)
@@ -595,6 +605,12 @@ export function BackgroundLibraryPanel({
           const draft = current[asset.id]
           if (draft !== undefined && draft.trim() !== backgroundAssetDisplayTitle(asset)) next[asset.id] = draft
         })
+        return Object.keys(current).length !== Object.keys(next).length ? next : current
+      })
+      setDraftWeights((current) => {
+        const next = Object.fromEntries(assets.filter((asset) => current[asset.id] !== undefined
+          && (!current[asset.id].trim() || normalizedWeight(current[asset.id]) !== asset.weight))
+          .map((asset) => [asset.id, current[asset.id]]))
         return Object.keys(current).length !== Object.keys(next).length ? next : current
       })
     }, 0)
@@ -653,6 +669,24 @@ export function BackgroundLibraryPanel({
     return next
   })
 
+  const resetWeightDraft = (id: number) => setDraftWeights((current) => {
+    const next = { ...current }
+    delete next[id]
+    return next
+  })
+
+  const commitWeight = (asset: BackgroundAsset) => {
+    const draft = draftWeights[asset.id]
+    if (draft === undefined) return
+    const value = Number(draft)
+    if (!draft.trim() || !Number.isFinite(value) || value < 0 || normalizedWeight(value) === asset.weight) {
+      resetWeightDraft(asset.id)
+      return
+    }
+    // 清空与小数中间态留在输入框内，失焦后只提交一个有效、规范化的权重。
+    onUpdate(asset, { weight: normalizedWeight(value) })
+  }
+
   const commitTitle = (asset: BackgroundAsset) => {
     if (draftTitles[asset.id] === undefined) return
     const nextTitle = (draftTitles[asset.id] ?? '').trim()
@@ -664,17 +698,18 @@ export function BackgroundLibraryPanel({
     if (nextTitle !== currentTitle) onUpdate(asset, { title: nextTitle })
   }
 
-  const handleTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>, asset: BackgroundAsset) => {
+  const handleDraftKeyDown = (event: KeyboardEvent<HTMLInputElement>, asset: BackgroundAsset, field: 'title' | 'weight') => {
     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     if (event.key === 'Enter') {
       event.currentTarget.blur()
       return
     }
-    if (event.key === 'Escape' && draftTitles[asset.id] !== undefined) {
+    if (event.key === 'Escape' && (field === 'title' ? draftTitles : draftWeights)[asset.id] !== undefined) {
       // 取消编辑时不触发失焦保存，也不把 Escape 传给外层对话框。
       event.preventDefault()
       event.stopPropagation()
-      resetTitleDraft(asset.id)
+      if (field === 'title') resetTitleDraft(asset.id)
+      else resetWeightDraft(asset.id)
     }
   }
 
@@ -880,7 +915,7 @@ export function BackgroundLibraryPanel({
                     onBlur={
                       () => commitTitle(asset)}
                     onKeyDown={
-                      (event) => handleTitleKeyDown(event, asset)}
+                      (event) => handleDraftKeyDown(event, asset, 'title')}
                     maxLength={200}
                   />
                 </label>
@@ -900,9 +935,11 @@ export function BackgroundLibraryPanel({
                     type="number"
                     min={0}
                     step={0.1}
-                    value={asset.weight}
-                    onChange={
-                      (event) => onUpdate(asset, { weight: Number(event.target.value) })}
+                    value={draftWeights[asset.id] ?? asset.weight}
+                    data-dialog-escape={draftWeights[asset.id] !== undefined ? 'local' : undefined}
+                    onChange={(event) => setDraftWeights((current) => ({ ...current, [asset.id]: event.target.value }))}
+                    onBlur={() => commitWeight(asset)}
+                    onKeyDown={(event) => handleDraftKeyDown(event, asset, 'weight')}
                   />
                 </label>
                 <label>

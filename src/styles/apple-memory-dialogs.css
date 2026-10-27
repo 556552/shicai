@@ -12,7 +12,7 @@
 .memory-dialog-header > .native-icon-action { flex: 0 0 auto; width: 32px; height: 32px; min-height: 32px; padding: 0; }
 .memory-dialog-body { flex: 1; min-height: 0; overflow: auto; padding: var(--apple-space-4); }
 .memory-dialog-footer { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--apple-space-2); min-height: 68px; padding: var(--apple-space-4); }
-.memory-dialog-footer .native-action-button, .memory-card-manager-actions .native-action-button { min-width: 64px; }
+.memory-dialog-footer .native-button, .memory-card-manager-actions .native-action-button { min-width: 64px; }
 .memory-study-panel .memory-dialog-body { padding: var(--apple-space-3); }
 .memory-study-panel .memory-recall-prompt { min-height: 340px; overflow: visible; gap: var(--apple-space-3-5); }
 .memory-recall-prompt > strong { font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
