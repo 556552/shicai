@@ -9,6 +9,7 @@ import { insertMaterialAssetsFromImageIterable } from './material-helpers.mjs'
 import { parseSourceArtifactJson } from './source-artifacts.mjs'
 import { syncItemTags } from './tags.mjs'
 import { withConfiguredConn } from './schema.mjs'
+import { cleanupPreparedImports } from './import-prepared-cleanup.mjs'
 import {
   IMPORT_DISK_WATERMARK_BYTES,
   IMPORT_LIBRARY_QUOTA_BYTES,
@@ -452,6 +453,10 @@ async function cleanupExpiredImportStaging() {
   } catch {
     // 暂存目录清理是后台维护动作，失败不阻断用户保存。
   }
+  // 未确认提交的预写目录按持久凭证及引用回收；此时没有占用上面的连接。
+  await cleanupPreparedImports({ withConnection: withConfiguredConn }).catch((error) => {
+    console.warn(`[import-prepared] 后台清理失败：${errorMessage(error)}`)
+  })
 }
 
 async function newestPathMtimeMs(targetPath) {

@@ -125,6 +125,28 @@ describe('direct request session isolation', () => {
     expect(fetchMock).toHaveBeenCalledOnce()
   })
 
+  it('sends batch metadata and binary parts in order and rejects mismatched responses', async () => {
+    const backend = await import('./backend')
+    const results = [
+      { clientItemId: '一', assetIndex: 0, ok: true },
+      { clientItemId: '二', assetIndex: 1, ok: false, error: '暂存失败' },
+    ]
+    const fetchMock = vi.fn(() => Promise.resolve(new Response(JSON.stringify({ results }), { status: 200 })))
+    vi.stubGlobal('fetch', fetchMock)
+    const assets = [
+      { sessionId: 1, clientItemId: '一', assetIndex: 0, fileName: '图片.png', mimeType: 'image/png', blob: new Blob(['原图']), thumbnailMimeType: 'image/png', thumbnailBlob: new Blob(['缩略']) },
+      { sessionId: 1, clientItemId: '二', assetIndex: 1, fileName: 'b.png', mimeType: 'image/png', blob: new Blob(['B']) },
+    ]
+    expect(await backend.stageImportItemAssetsBinary(assets)).toEqual(results)
+    const [, request] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    const headers = new Headers(request.headers)
+    const metadata = JSON.parse(decodeURIComponent(headers.get('x-import-batch')!)) as { items: { clientItemId: string }[] }
+    expect(metadata.items.map((item) => item.clientItemId)).toEqual(['一', '二'])
+    expect(await (request.body as Blob).text()).toBe('原图缩略B')
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ results: [results[1]] }), { status: 200 }))))
+    await expect(backend.stageImportItemAssetsBinary(assets)).rejects.toThrow('批量响应不完整')
+  })
+
   it('releases a successful event response that arrives after a session switch', async () => {
     const backend = await import('./backend')
     backend.saveAccessToken('audit-old-placeholder')

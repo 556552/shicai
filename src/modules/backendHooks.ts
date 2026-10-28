@@ -5,7 +5,7 @@ import type { AdvanceCompetitionRoundPayload, CompareCompetitionRunPayload, Comp
 import { CLIPBOARD_WRITE_PROTOCOL_VERSION } from '../../shared/clipboardCommandSchemas.mjs'
 import type { ClipboardState, ClipboardStateResponse } from './clipboardTypes'
 import type { ClipboardCollectorDevice, ClipboardCollectorPairing } from './clipboardCollectorTypes'
-import { callBackend, stageImportItemAssetBinary, type BackendRequestOptions, type BinaryImportAssetRequest } from '../backend'
+import { callBackend, stageImportItemAssetBinary, stageImportItemAssetsBinary, type BackendRequestOptions, type BinaryImportAssetRequest } from '../backend'
 import { settingsSaveAppData } from '../responseContracts'
 import type { ExtendedOutputFormat } from '../random'
 import type { RandomCandidate, RandomPreviousState, RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
@@ -547,6 +547,8 @@ export function useImportBackend() {
       callBackend('stage_import_item_asset', payload),
     stageImportItemAssetBinary: (payload: BinaryImportAssetRequest) =>
       stageImportItemAssetBinary(payload),
+    stageImportItemAssetsBinary: (payload: BinaryImportAssetRequest[]) =>
+      stageImportItemAssetsBinary(payload),
     updateImportSession: (sessionId: number, payload: ImportSessionUpdatePayload) =>
       callBackend<ImportTaskSession>('update_import_session', { sessionId, ...payload }),
     updateImportSessionPriority: (sessionId: number, priority: number) =>

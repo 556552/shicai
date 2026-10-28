@@ -134,6 +134,8 @@ import { maintenanceBarrier } from './runtime/maintenance-barrier.mjs'
 import { inspectBackupZipFile } from './runtime/backup-zip.mjs'
 import { clearRandomCandidateCache } from './runtime/random-candidate-cache.mjs'
 import { BINARY_IMPORT_FILES } from './runtime/import-binary.mjs'
+import { IMPORT_BINARY_BATCH_MAX_BYTES, parseImportBinaryBatch, stageImportBinaryBatch } from './runtime/import-binary-batch.mjs'
+import { importStorageStatus } from './runtime/import-staging.mjs'
 import { SEARCH_CONFIG } from './search/config.mjs'
 import { resetSearchIndexConnection, runSearchIndexOnce } from './search/indexer.mjs'
 import { closeSearchModels } from './search/model-providers.mjs'
@@ -525,6 +527,43 @@ const server = http.createServer(async (req, res) => {
       } finally {
         releaseCapacity()
         if (directory) await rm(directory, { recursive: true, force: true })
+      }
+      return
+    }
+
+    if (url.pathname === '/api/stage_import_item_assets_binary' && req.method === 'POST') {
+      if (!requireScopedAccess(req, res, 'stage_import_item_asset')) return
+      const accessToken = requestAccessToken(req)
+      assertCommandWritable('stage_import_item_asset', req, accessToken)
+      auditedCommand = 'stage_import_item_asset'
+      const header = req.headers['x-import-batch']
+      const { items } = parseImportBinaryBatch(Array.isArray(header) ? header[0] : header)
+      const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'random-token-import-batch-'))
+      try {
+        const parts = []
+        for (const [index, item] of items.entries()) {
+          const filePath = path.join(temporaryDirectory, `${index}-asset.bin`)
+          const thumbnailFilePath = item.thumbnailSize ? path.join(temporaryDirectory, `${index}-thumb.bin`) : ''
+          item.files = { filePath, thumbnailFilePath }
+          parts.push({ filePath, size: item.fileSize })
+          if (thumbnailFilePath) parts.push({ filePath: thumbnailFilePath, size: item.thumbnailSize })
+        }
+        await readRawBodyPartsToFiles(req, parts, IMPORT_BINARY_BATCH_MAX_BYTES)
+        const result = await maintenanceBarrier.runShared(() => stageImportBinaryBatch(items, {
+          importStorageStatus,
+          isCancelled: () => res.destroyed,
+          stage: (payload) => withCommandResponseMode(requestedCommandResponseMode(req),
+            () => notifyingCommands.stage_import_item_asset(payload, req)),
+        }))
+        for (const item of result.results.filter((entry) => entry.ok)) {
+          logAudit(req, 'stage_import_item_asset', requestIdValue)
+          await enqueueCommittedWebhook('stage_import_item_asset', {
+            actor: actorLabel(req, item), command: 'stage_import_item_asset', requestId: requestIdValue,
+          })
+        }
+        sendJson(res, 200, result)
+      } finally {
+        await rm(temporaryDirectory, { recursive: true, force: true })
       }
       return
     }

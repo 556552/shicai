@@ -13,7 +13,7 @@ const RANDOM_HIT_HISTORY_LIMIT = 20_000
 export function createAnalyticsRepository(ctx) {
   const { withConfiguredConn } = ctx
   const withReadConn = ctx.withConfiguredReadConn ?? withConfiguredConn
-  const loadBehaviorReport = ctx.loadProductBehaviorReport ?? loadProductBehaviorReport
+  const loadBehaviorReport = ('loadProductBehaviorReport' in ctx ? ctx.loadProductBehaviorReport : null) ?? loadProductBehaviorReport
 
   return {
     // 中文注释：统计报表统一走服务端聚合，避免前端拉取大批素材后再计算。

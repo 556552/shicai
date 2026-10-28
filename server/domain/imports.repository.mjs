@@ -1,78 +1,15 @@
-import { open } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { normalizeClientRequestId } from '../runtime/idempotency.mjs'
-import { BINARY_IMPORT_FILES } from '../runtime/import-binary.mjs'
+import { BINARY_IMPORT_BATCH, BINARY_IMPORT_FILES, withImportQuotaLock } from '../runtime/import-binary.mjs'
 import { IMPORT_CLEANUP_BATCH_SIZE } from '../runtime/config.mjs'
 import { reconcileImportSessionsForUnavailableGroups } from '../runtime/import-group-lifecycle.mjs'
 import { insertInitialMaterialSourceArtifacts, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
 import { isTransactionInvalidatingError } from '../utils/errors.mjs'
+import { finishPreparedImportBatch, importPreparedAssetKey, importPreparedFileIdentity, prepareImportAssetBatch } from '../runtime/import-prepared-assets.mjs'
+import { materialAssetInsertValues, withAssetSourceMeta } from '../runtime/material-helpers.mjs'
 import { chunk, SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
-import { readNumberEnv } from '../utils/numbers.mjs'
-import { MAX_IMAGE_BYTES } from '../media/assets.mjs'
 
-const IMPORT_PREFETCH_HARD_LIMIT = 64 * 1024 * 1024
-const IMPORT_PREFETCH_MAX_BYTES = readNumberEnv('RTS_IMPORT_PREFETCH_MAX_BYTES', 16 * 1024 * 1024, { integer: true, min: 0, max: IMPORT_PREFETCH_HARD_LIMIT })
-
-function importAssetKey(asset) {
-  return JSON.stringify([asset.id, asset.fileName, asset.mimeType, asset.contentHash, asset.stagingFilePath,
-    asset.thumbnailStagingFilePath, asset.thumbnailMimeType, asset.fileSize, asset.thumbnailSize])
-}
-
-function importFileIdentity(info) {
-  return [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':')
-}
-
-// 文件大小先由打开的句柄确认，读取时严格受预算限制；异常交回原路径逐项处理。
-export async function prefetchImportAssets(assetsByClientId, { maxBytes, resolvePath, sha256 }) {
-  const prefetched = new Map()
-  let remaining = maxBytes
-  for (const assets of assetsByClientId.values()) {
-    for (const asset of assets) {
-      if (remaining <= 0) return prefetched
-      let imageFile
-      let thumbnailFile
-      try {
-        imageFile = await open(resolvePath(asset.stagingFilePath), 'r')
-        if (asset.thumbnailStagingFilePath) thumbnailFile = await open(resolvePath(asset.thumbnailStagingFilePath), 'r')
-        const imageInfo = await imageFile.stat()
-        const thumbnailInfo = thumbnailFile ? await thumbnailFile.stat() : null
-        const size = imageInfo.size + (thumbnailInfo?.size ?? 0)
-        if (!imageInfo.isFile() || !imageInfo.size || imageInfo.size > MAX_IMAGE_BYTES ||
-            (thumbnailInfo && !thumbnailInfo.isFile()) || size > remaining) continue
-        const readExact = async (file, info) => {
-          const buffer = Buffer.alloc(info.size)
-          let offset = 0
-          while (offset < buffer.length) {
-            const { bytesRead } = await file.read(buffer, offset, buffer.length - offset, offset)
-            if (!bytesRead) throw new Error('暂存文件读取不完整')
-            offset += bytesRead
-          }
-          if (importFileIdentity(await file.stat()) !== importFileIdentity(info)) throw new Error('暂存文件读取期间发生变化')
-          return buffer
-        }
-        const buffer = await readExact(imageFile, imageInfo)
-        const thumbnailBuffer = thumbnailFile ? await readExact(thumbnailFile, thumbnailInfo) : null
-        prefetched.set(importAssetKey(asset), {
-          imageIdentity: importFileIdentity(imageInfo),
-          thumbnailIdentity: thumbnailInfo ? importFileIdentity(thumbnailInfo) : '',
-          image: {
-            fileName: asset.fileName, mimeType: asset.mimeType, buffer, hash: asset.contentHash || sha256(buffer),
-            thumbnail: thumbnailBuffer ? { mimeType: asset.thumbnailMimeType, buffer: thumbnailBuffer, hash: '' } : null,
-          },
-        })
-        remaining -= size
-      } catch {
-        // 失败后不继续分配预读缓存；原保存路径仍负责记录具体错误。
-        return prefetched
-      } finally {
-        await imageFile?.close().catch(() => undefined)
-        await thumbnailFile?.close().catch(() => undefined)
-      }
-    }
-  }
-  return prefetched
-}
-
-export function createImportsRepository(ctx) {
+export function createImportsRepository(ctx, { prepareBatch = prepareImportAssetBatch } = {}) {
   const {
     actorLabel,
     appData,
@@ -90,7 +27,6 @@ export function createImportsRepository(ctx) {
     importStagingRelativePath,
     importStorageStatus,
     importTextPreview,
-    insertMaterialAssetsFromImageIterable,
     inspectImageFile,
     jsonText,
     loadImportAssets,
@@ -111,12 +47,10 @@ export function createImportsRepository(ctx) {
     readFile,
     removeImportSessionStaging,
     removeImportStagingFiles,
-    removeMaterialFiles,
     resolveImportStagingPath,
     sha256,
     softDeleteRows,
     stat,
-    stagedAssetToMaterialImage,
     writeImportStagingFile,
     writeImportStagingFileFromPath,
     syncItemTagsBatch,
@@ -127,9 +61,6 @@ export function createImportsRepository(ctx) {
   } = ctx
   const IMPORT_SESSION_LIST_ITEM_LIMIT = 24
   const IMPORT_ITEM_UPSERT_BATCH_SIZE = 40
-  const configuredPrefetchBytes = Number(ctx.importPrefetchMaxBytes ?? IMPORT_PREFETCH_MAX_BYTES)
-  const importPrefetchMaxBytes = Number.isFinite(configuredPrefetchBytes)
-    ? Math.max(0, Math.min(IMPORT_PREFETCH_HARD_LIMIT, Math.floor(configuredPrefetchBytes))) : IMPORT_PREFETCH_MAX_BYTES
   const importCleanupBatchSize = Math.min(
     1000,
     Math.max(1, Math.trunc(Number(configuredImportCleanupBatchSize) || IMPORT_CLEANUP_BATCH_SIZE)),
@@ -437,9 +368,13 @@ export function createImportsRepository(ctx) {
       }
       const imageSize = image.fileSize ?? image.buffer.length
       const thumbnailSize = image.thumbnail?.fileSize ?? image.thumbnail?.buffer?.length ?? 0
-      const capacity = await importStorageStatus(imageSize + thumbnailSize, { skipUsageScan: true })
-      if (!capacity.ok) throw new Error(capacity.warning)
-      return withConfiguredConn(async (conn) => {
+      const batch = payload[BINARY_IMPORT_BATCH]
+      const stage = async () => {
+        if (!batch?.skipCapacity) {
+          const capacity = await importStorageStatus(imageSize + thumbnailSize, { skipUsageScan: true })
+          if (!capacity.ok) throw new Error(capacity.warning)
+        }
+        return withConfiguredConn(async (conn) => {
         const session = await loadImportSession(conn, sessionId)
         if (!['pending', 'preparing', 'failed', 'paused'].includes(session.status)) {
           throw new Error('导入任务已经进入保存阶段，不能继续追加图片')
@@ -542,7 +477,10 @@ export function createImportsRepository(ctx) {
           }
           throw error
         }
-      })
+        })
+      }
+      // 批次已持有队列；旧单图调用也参与同一进程内的配额检查和写入串行化。
+      return batch ? stage() : withImportQuotaLock(stage)
     },
 
     async get_import_item_asset(payload) {
@@ -576,17 +514,19 @@ export function createImportsRepository(ctx) {
     async cleanup_import_session_staging(payload) {
       const sessionId = Number(payload.sessionId)
       if (!sessionId) throw new Error('导入任务不存在')
-      return withConfiguredConn(async (conn) => {
+      const result = await withConfiguredConn(async (conn) => {
         const current = await loadImportSession(conn, sessionId)
         // Cancelled sessions are resumable, so their staged files must remain intact.
         if (!['completed', 'rolled_back'].includes(current.status)) {
           throw new Error('导入任务尚未结束，暂存文件需要保留以便继续或重试')
         }
         await removeImportSessionStaging(conn, sessionId)
-        await cleanupExpiredImportStaging()
         await writeImportAudit(conn, sessionId, 'cleanup_staging', null, null, null)
         return { ok: true }
       })
+      // 后台清理自己获取连接，不能嵌套占用 SQLite 的唯一写租约。
+      await cleanupExpiredImportStaging()
+      return result
     },
 
     async cleanup_import_sessions(payload) {
@@ -893,26 +833,54 @@ export function createImportsRepository(ctx) {
       })
     },
 
-    async commit_import_session(payload, req) {
+    async commit_import_session(payload, req, attempt = 0) {
       const sessionId = Number(payload.sessionId)
       const requestedClientIds = Array.isArray(payload.clientItemIds)
         ? payload.clientItemIds.map((id) => `${id}`.trim().slice(0, 120)).filter(Boolean)
         : []
       if (!sessionId) throw new Error('导入任务不存在')
       const requestedWorkerId = `${payload._queueWorkerId ?? ''}`.trim().slice(0, 80)
-      let prefetchedAssets = new Map()
-      if (requestedWorkerId && requestedClientIds.length && importPrefetchMaxBytes > 0) {
-        const staged = await (withConfiguredReadConn ?? withConfiguredConn)(async (conn) => {
-          const session = await loadImportSession(conn, sessionId)
-          if (session.status !== 'running' || session.lockedBy !== requestedWorkerId) return new Map()
-          return loadImportAssets(conn, sessionId, requestedClientIds)
-        })
-        // 图片读取在租约外进行；保存阶段重新验证 worker 和素材定位信息。
-        prefetchedAssets = await prefetchImportAssets(staged, {
-          maxBytes: importPrefetchMaxBytes, resolvePath: resolveImportStagingPath, sha256,
+      if (!requestedWorkerId) throw new Error('导入保存只能由后台队列执行，请先将任务加入队列')
+      const staged = await (withConfiguredReadConn ?? withConfiguredConn)(async (conn) => {
+        const session = await loadImportSession(conn, sessionId)
+        if (session.status !== 'running' || session.lockedBy !== requestedWorkerId) {
+          const error = new Error('导入任务执行权已变化，当前批次已停止')
+          error.code = 'IMPORT_QUEUE_LEASE_LOST'
+          throw error
+        }
+        const params = [sessionId, ...requestedClientIds]
+        const filter = requestedClientIds.length ? ` AND client_item_id IN (${requestedClientIds.map(() => '?').join(',')})` : ''
+        const [rows] = await conn.query(`SELECT client_item_id FROM import_items
+          WHERE session_id = ? AND status IN ('draft', 'rendered', 'compressed', 'uploaded')${filter}
+          ORDER BY sort_order ASC, id ASC`, params)
+        // 空数组被 loadImportAssets 解释为全部，必须在这里提前退出。
+        return rows.length ? loadImportAssets(conn, sessionId, rows.map((row) => row.client_item_id)) : new Map()
+      })
+      const jobId = randomUUID()
+      if (staged.size) {
+        // start 与 commit 分别持久化；恢复时只删除确定从未提交的批次。
+        await withConfiguredConn(async (conn) => {
+          await conn.beginTransaction()
+          try {
+            const [[current]] = await conn.execute('SELECT status, locked_by FROM import_sessions WHERE id = ? FOR UPDATE', [sessionId])
+            if (current?.status !== 'running' || current.locked_by !== requestedWorkerId) {
+              const error = new Error('导入任务执行权已变化，当前批次已停止')
+              error.code = 'IMPORT_QUEUE_LEASE_LOST'
+              throw error
+            }
+            await writeImportAudit(conn, sessionId, `is:${jobId}`, null, null)
+            await conn.commit()
+          } catch (error) { await conn.rollback().catch(() => undefined); throw error }
         })
       }
-      return withConfiguredConn(async (conn) => {
+      // 先登记可恢复的标记并逐张预写，整个文件读写过程不占数据库连接或事务。
+      const preparedBatch = await prepareBatch(sessionId, jobId, staged, resolveImportStagingPath)
+      const retainedPaths = []
+      let commitAttempted = false
+      let rollbackCertain = true
+      let completed = false
+      try {
+        const response = await withConfiguredConn(async (conn) => {
         const actor = actorLabel(req, payload)
         const session = await loadImportSession(conn, sessionId)
         const queueWorkerId = `${payload._queueWorkerId ?? ''}`.trim().slice(0, 80)
@@ -961,8 +929,33 @@ export function createImportsRepository(ctx) {
         const assetsByClientId = await loadImportAssets(
           conn,
           sessionId,
-          requestedClientIds.length ? requestedClientIds : items.map((item) => item.clientItemId),
+          items.map((item) => item.clientItemId),
         )
+        // 内容寻址素材已按哈希验证；旧文件只复核元数据，防止同路径被替换或删除。
+        for (const [clientId, assets] of assetsByClientId) {
+          const prepared = preparedBatch.byClientId.get(clientId)
+          if (prepared?.error) continue
+          let unchanged = prepared && assets.length === prepared.assets.length
+          for (let index = 0; unchanged && index < assets.length; index += 1) {
+            const asset = assets[index]
+            const saved = prepared.assets[index]
+            try {
+              unchanged = importPreparedAssetKey(asset) === saved.key
+              // 有内容哈希的标准暂存文件已经逐字节校验；旧路径才需要核对磁盘身份。
+              if (unchanged && !saved.imageContentVerified) {
+                unchanged = importPreparedFileIdentity(await stat(resolveImportStagingPath(asset.stagingFilePath))) === saved.imageIdentity
+              }
+              if (unchanged && asset.thumbnailStagingFilePath && !saved.thumbnailContentVerified) {
+                unchanged = importPreparedFileIdentity(await stat(resolveImportStagingPath(asset.thumbnailStagingFilePath))) === saved.thumbnailIdentity
+              }
+            } catch { unchanged = false }
+          }
+          if (!unchanged) {
+            const error = new Error('导入暂存素材已变化，请重试当前批次')
+            error.code = 'IMPORT_STAGE_CHANGED'
+            throw error
+          }
+        }
         const targetGroupIds = [
           ...new Set(items.map((item) => item.targetGroupId || defaultGroupId).filter(Boolean)),
         ]
@@ -1030,7 +1023,6 @@ export function createImportsRepository(ctx) {
         const pendingTagAssignments = []
         const savedItemUpdates = []
         const skippedItemIds = []
-        const writtenPaths = []
         let committed = false
         try {
           const [leaseResult] = await conn.execute(
@@ -1128,35 +1120,27 @@ export function createImportsRepository(ctx) {
               }
 
               if (createdMaterialItem) {
-                async function* stagedImages() {
-                  for (const asset of stagedAssets) {
-                    const key = importAssetKey(asset)
-                    const prefetched = prefetchedAssets.get(key)
-                    prefetchedAssets.delete(key)
-                    let unchanged = false
-                    if (prefetched) {
-                      try {
-                        const imageInfo = await stat(resolveImportStagingPath(asset.stagingFilePath))
-                        const thumbnailInfo = asset.thumbnailStagingFilePath
-                          ? await stat(resolveImportStagingPath(asset.thumbnailStagingFilePath)) : null
-                        unchanged = importFileIdentity(imageInfo) === prefetched.imageIdentity &&
-                          (thumbnailInfo ? importFileIdentity(thumbnailInfo) : '') === prefetched.thumbnailIdentity
-                      } catch { /* 回退原读取路径，保留原错误处理。 */ }
-                    }
-                    yield unchanged ? prefetched.image : stagedAssetToMaterialImage(asset)
-                  }
+                const preparedImages = preparedBatch.byClientId.get(item.clientItemId)
+                if (preparedImages?.error) throw preparedImages.error
+                if (stagedAssets.length && (!preparedImages || stagedAssets.length !== preparedImages.assets.length ||
+                    stagedAssets.some((asset, index) => importPreparedAssetKey(asset) !== preparedImages.assets[index].key))) {
+                  const error = new Error('导入暂存素材已变化，请重试当前批次')
+                  error.code = 'IMPORT_STAGE_CHANGED'
+                  throw error
                 }
-                const { assets, writtenPaths: savedAssetPaths } = await insertMaterialAssetsFromImageIterable(
-                  conn,
-                  itemId,
-                  stagedImages(),
-                  sourceMeta,
-                )
-                itemWrittenPaths.push(...savedAssetPaths)
-                writtenPaths.push(...savedAssetPaths)
+                const assets = (preparedImages?.assets ?? []).map(({ asset }, index) =>
+                  withAssetSourceMeta({ ...asset, itemId }, sourceMeta, index))
+                for (let offset = 0; offset < assets.length; offset += 100) {
+                  await conn.query(`INSERT INTO material_assets
+                    (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                     source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+                    VALUES ?`, [assets.slice(offset, offset + 100).map(materialAssetInsertValues)])
+                }
+                itemWrittenPaths.push(...assets.flatMap((asset) => [asset.filePath, asset.thumbnailPath].filter(Boolean)))
                 // 新素材没有历史修订，直接写入首个修订，避免逐条查询最大版本。
                 await insertInitialMaterialSourceArtifacts(conn, [{ itemId, source: item.sourceArtifact, canonicalText: text, assets }])
               }
+              retainedPaths.push(...itemWrittenPaths)
               savedItemUpdates.push({ id: item.id, itemId, targetGroupId })
               if (createdMaterialItem) {
                 pendingTagAssignments.push({ targetType: 'material', itemId, tags })
@@ -1166,7 +1150,7 @@ export function createImportsRepository(ctx) {
               seenByGroup.set(targetGroupId, seen)
               savedItems.push({ clientItemId: item.clientItemId, materialItemId: itemId, status: 'saved', targetGroupId })
             } catch (error) {
-              if (isTransactionInvalidatingError(error)) {
+              if (isTransactionInvalidatingError(error) || error?.code === 'IMPORT_STAGE_CHANGED') {
                 savedItems.length = 0
                 skippedItems.length = 0
                 failedItems.length = 0
@@ -1176,9 +1160,6 @@ export function createImportsRepository(ctx) {
               const message = errorMessage(error)
               if (itemId && createdMaterialItem) {
                 await conn.execute('DELETE FROM material_items WHERE id = ?', [itemId])
-              }
-              if (itemWrittenPaths.length) {
-                await removeMaterialFiles(itemWrittenPaths)
               }
               await conn.execute(
                 "UPDATE import_items SET status = 'failed', error_message = ?, retry_count = retry_count + 1 WHERE id = ?",
@@ -1265,6 +1246,7 @@ export function createImportsRepository(ctx) {
             error.code = 'IMPORT_QUEUE_LEASE_LOST'
             throw error
           }
+          if (staged.size) await writeImportAudit(conn, sessionId, `ic:${jobId}`, null, null, { retainedPaths })
           await writeImportAudit(conn, sessionId, 'commit', session.status, nextStatus, {
             requestedCount: items.length,
             savedCount: savedItems.length,
@@ -1281,10 +1263,11 @@ export function createImportsRepository(ctx) {
               after: { itemIds: savedItems.map((item) => item.materialItemId).filter(Boolean) },
             })
           }
+          commitAttempted = true
           await conn.commit()
           committed = true
+          completed = nextStatus === 'completed'
           if (savedItems.length) await Promise.resolve().then(() => clearMediaRuntimeCaches('material')).catch((error) => console.warn(`[import-session] 素材缓存清理失败：${errorMessage(error)}`))
-          if (nextStatus === 'completed') await removeImportSessionStaging(conn, sessionId).catch((error) => console.warn(`[import-session] 暂存清理失败：${errorMessage(error)}`))
           return {
             message: failedItems.length
               ? `已保存 ${savedItems.length} 条，跳过 ${skippedItems.length} 条，失败 ${failedItems.length} 条`
@@ -1297,13 +1280,33 @@ export function createImportsRepository(ctx) {
             failedCount,
           }
         } catch (error) {
-          if (!committed) {
-            const rolledBack = await conn.rollback().then(() => true, () => false)
-            if (rolledBack) await removeMaterialFiles(writtenPaths)
-          }
+          if (!committed) rollbackCertain = await conn.rollback().then(() => true, () => false)
           throw error
         }
-      })
+        })
+        // 事务确定提交之后，只回收本批未引用的候选文件；清理不持有写租约。
+        await finishPreparedImportBatch(preparedBatch, retainedPaths).catch((error) => console.warn(`[import-session] 预写回收失败：${errorMessage(error)}`))
+        if (completed) {
+          try {
+            const paths = await withConfiguredConn(async (conn) => {
+              const [[current]] = await conn.execute('SELECT status FROM import_sessions WHERE id = ?', [sessionId])
+              if (current?.status !== 'completed') return []
+              const [rows] = await conn.execute('SELECT staging_file_path, thumbnail_staging_file_path FROM import_item_assets WHERE session_id = ?', [sessionId])
+              await conn.execute('DELETE FROM import_item_assets WHERE session_id = ?', [sessionId])
+              return rows.flatMap((row) => [row.staging_file_path, row.thumbnail_staging_file_path])
+            })
+            await removeImportStagingFiles(paths)
+          } catch (error) { console.warn(`[import-session] 暂存清理失败：${errorMessage(error)}`) }
+        }
+        return response
+      } catch (error) {
+        // 提交结果未知时绝不能清除文件，交给延迟回收按数据库引用确认。
+        if (!commitAttempted && rollbackCertain) await finishPreparedImportBatch(preparedBatch).catch((cleanupError) => console.warn(`[import-session] 预写回收失败：${errorMessage(cleanupError)}`))
+        if (error?.code === 'IMPORT_STAGE_CHANGED' && attempt < 2) {
+          return createImportsRepository(ctx, { prepareBatch }).commit_import_session(payload, req, attempt + 1)
+        }
+        throw error
+      }
     },
 
     async upsert_import_items(payload) {

@@ -202,8 +202,10 @@ function storedImageFileName(image, suffix = '') {
   return `${image.hash.slice(0, 24)}-${randomBytes(4).toString('hex')}${suffix}${imageExtension(image.mimeType)}`
 }
 
-export async function saveMaterialAsset(itemId, image, sortOrder) {
-  const dateFolder = dateFolderName()
+export async function saveMaterialAsset(itemId, image, sortOrder, options = {}) {
+  // 预写目录由导入任务生成，限制相对路径避免其他调用方逃逸素材目录。
+  const dateFolder = options.relativeDirectory ?? dateFolderName()
+  if (!/^(?:[0-9]{8}|import-prepared\/[1-9][0-9]*\/[0-9a-f-]{36})$/.test(dateFolder)) throw new Error('素材图片目录无效')
   const fileName = storedImageFileName(image)
   const thumbnailFileName = image.thumbnail
     ? storedImageFileName({ ...image, mimeType: image.thumbnail.mimeType }, '-thumb')

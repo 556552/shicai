@@ -53,6 +53,14 @@ export type BinaryImportAssetRequest = {
   thumbnailBlob?: Blob
 }
 
+export type BinaryImportAssetBatchResult = {
+  clientItemId: string
+  assetIndex: number
+  ok: boolean
+  error?: string
+  response?: unknown
+}
+
 export class BackendResponseError extends Error {
   readonly status: number
   readonly code: string
@@ -669,6 +677,67 @@ export async function stageImportItemAssetBinary<T>(payload: BinaryImportAssetRe
     if (invalidation) publishBackendInvalidation(invalidation)
     assertActive()
     return body as T
+  } catch (error) {
+    if (error instanceof BackendResponseError) throw error
+    assertActive()
+    if (isTauriRuntime()) invalidateDesktopServiceConnection()
+    if (timeout.timedOut()) {
+      throw new Error(`等待导入素材结果超时；操作可能已经完成，请先刷新数据后再决定是否重试（请求 ID：${id}）`, { cause: error })
+    }
+    throw error
+  } finally {
+    timeout.cleanup()
+  }
+}
+
+// 批量请求保留单图接口的认证、超时和失效通知；旧服务端可由调用方回退单图。
+export async function stageImportItemAssetsBinary(payloads: BinaryImportAssetRequest[]): Promise<BinaryImportAssetBatchResult[]> {
+  const assertActive = captureDirectRequestGuard()
+  const id = requestId()
+  const timeout = requestTimeoutSignal(LARGE_TRANSFER_TIMEOUT_MS)
+  try {
+    const apiBase = await awaitWithRequestSignal(resolveApiBase(), timeout.signal)
+    assertActive()
+    const items = payloads.map((payload) => ({
+      clientItemId: payload.clientItemId, assetIndex: payload.assetIndex, fileName: payload.fileName,
+      mimeType: payload.mimeType, fileSize: payload.blob.size,
+      thumbnailMimeType: payload.thumbnailMimeType ?? '', thumbnailSize: payload.thumbnailBlob?.size ?? 0,
+    }))
+    const response = await fetch(`${apiBase}/api/stage_import_item_assets_binary`, {
+      method: 'POST',
+      headers: authorizedHeaders({
+        'content-type': 'application/octet-stream', 'x-request-id': id, 'x-response-mode': 'invalidation',
+        'x-import-batch': encodeURIComponent(JSON.stringify({ sessionId: payloads[0]?.sessionId, items })),
+      }),
+      credentials: 'include',
+      body: new Blob(payloads.flatMap((payload) => [payload.blob, ...(payload.thumbnailBlob ? [payload.thumbnailBlob] : [])])),
+      signal: timeout.signal,
+    })
+    assertActive()
+    const body = await awaitWithRequestSignal(readJsonBody(response), timeout.signal)
+    assertActive()
+    if (!response.ok) {
+      if (response.status === 401) rejectDirectRequestAccess()
+      const fields = errorResponseFields(body)
+      throw new BackendResponseError(
+        friendlyErrorMessage(fields.message, response.status, response.headers.get('x-request-id') ?? id),
+        { status: response.status, code: fields.code, details: fields.details },
+      )
+    }
+    const invalidation = responseInvalidation(body)
+    if (invalidation) publishBackendInvalidation(invalidation)
+    assertActive()
+    if (!body || typeof body !== 'object' || !Array.isArray((body as { results?: unknown }).results)) throw new Error('导入素材批量响应无效')
+    const results = (body as { results: BinaryImportAssetBatchResult[] }).results
+    if (!results.length || results.length > payloads.length || results.some((result, index) =>
+      !result || result.clientItemId !== payloads[index].clientItemId || result.assetIndex !== payloads[index].assetIndex ||
+      typeof result.ok !== 'boolean' || (!result.ok && index !== results.length - 1)) ||
+      (results.length < payloads.length && results[results.length - 1].ok)) throw new Error('导入素材批量响应不完整')
+    for (const result of results) {
+      const itemInvalidation = result.ok ? responseInvalidation({ response: result.response }) : null
+      if (itemInvalidation) publishBackendInvalidation(itemInvalidation)
+    }
+    return results
   } catch (error) {
     if (error instanceof BackendResponseError) throw error
     assertActive()

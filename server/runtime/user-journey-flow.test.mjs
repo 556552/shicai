@@ -39,7 +39,7 @@ async function waitForHealth(child, baseUrl, output) {
   throw new Error(`服务健康检查超时：\n${output()}`)
 }
 
-async function startService() {
+async function startService(overrides = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'random-token-user-journey-'))
   const port = await availablePort()
   const password = randomBytes(32).toString('hex')
@@ -59,6 +59,7 @@ async function startService() {
       BACKUP_DIR: path.join(root, 'backups'),
       SEARCH_EMBEDDING_PROVIDER: 'disabled',
       SEARCH_RERANK_PROVIDER: 'disabled',
+      ...overrides,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -82,6 +83,7 @@ async function startService() {
   return {
     root,
     child,
+    baseUrl,
     tokenHeaders,
     async call(command, payload = {}, extraHeaders = {}) {
       return call(command, payload, { ...tokenHeaders, ...extraHeaders })
@@ -333,4 +335,60 @@ test('cold start keeps quote catalog and timer usable instead of painting empty 
   const afterReload = await service.call('load_app_data', { groupId: materialGroupId, deferResources: true })
   assert.ok(afterReload.quoteGroups.some((group) => group.id === quoteGroupId && group.itemCount >= 2))
   assert.equal(afterReload.quoteItems.length, 0)
+})
+
+
+test('binary import batch persists completed items and can retry after an invalid image', async (t) => {
+  const service = await startService()
+  t.after(() => stopService(service))
+  const group = await service.call('create_group', { name: `batch-${Date.now()}` })
+  const groupId = Number(group.data.activeGroupId)
+  const session = await service.call('create_import_session', { sessionKey: `batch-import-${Date.now()}`, targetGroupId: groupId, totalCount: 3, sourceType: 'document', sourceFileName: 'batch.png', sourceFileSize: 48 })
+  await service.call('upsert_import_items', { sessionId: session.id, items: [1, 2, 3].map((id) => ({ clientItemId: `item-${id}`, targetGroupId: groupId, status: 'compressed', itemType: 'image', sortOrder: id })) })
+  const png = Buffer.from('89504e470d0a1a0a0000000000000000', 'hex')
+  const invalid = Buffer.alloc(png.length)
+  const items = [1, 2, 3].map((id) => ({ clientItemId: `item-${id}`, assetIndex: 0, fileName: `${id}.png`, mimeType: 'image/png', fileSize: png.length, thumbnailSize: 0 }))
+  const send = async (images) => {
+    const response = await fetch(`${service.baseUrl}/api/stage_import_item_assets_binary`, {
+      method: 'POST', headers: { ...service.tokenHeaders, 'content-type': 'application/octet-stream', 'x-response-mode': 'invalidation', 'x-import-batch': encodeURIComponent(JSON.stringify({ sessionId: session.id, items })) },
+      body: Buffer.concat(images),
+    })
+    const result = await response.json()
+    assert.equal(response.status, 200, JSON.stringify(result))
+    return result
+  }
+  const truncated = await fetch(`${service.baseUrl}/api/stage_import_item_assets_binary`, {
+    method: 'POST', headers: { ...service.tokenHeaders, 'content-type': 'application/octet-stream', 'x-import-batch': encodeURIComponent(JSON.stringify({ sessionId: session.id, items })) },
+    body: Buffer.concat([png, png]),
+  })
+  assert.equal(truncated.status, 400)
+  const first = await send([png, invalid, png])
+  assert.deepEqual(first.results.map((entry) => entry.ok), [true, false])
+  assert.match(first.results[1].error, /格式/)
+  const retried = await send([png, png, png])
+  assert.deepEqual(retried.results.map((entry) => entry.ok), [true, true, true])
+  const final = await service.call('get_import_item_asset', { sessionId: session.id, clientItemId: 'item-3' })
+  assert.equal(final.assets.length, 1)
+  assert.equal(final.assets[0].dataUrl, `data:image/png;base64,${png.toString('base64')}`)
+})
+
+test('binary import batch retains per-item quota behavior when the whole batch is too large', async (t) => {
+  const service = await startService({ IMPORT_LIBRARY_QUOTA_BYTES: '32', IMPORT_DISK_WATERMARK_BYTES: '0' })
+  t.after(() => stopService(service))
+  const group = await service.call('create_group', { name: `batch-quota-${Date.now()}` })
+  const groupId = Number(group.data.activeGroupId)
+  const session = await service.call('create_import_session', { sessionKey: `batch-quota-${Date.now()}`, targetGroupId: groupId, totalCount: 3, sourceType: 'document', sourceFileName: 'batch.png', sourceFileSize: 48 })
+  await service.call('upsert_import_items', { sessionId: session.id, items: [1, 2, 3].map((id) => ({ clientItemId: `item-${id}`, targetGroupId: groupId, status: 'compressed', itemType: 'image', sortOrder: id })) })
+  const png = Buffer.from('89504e470d0a1a0a0000000000000000', 'hex')
+  const items = [1, 2, 3].map((id) => ({ clientItemId: `item-${id}`, assetIndex: 0, fileName: `${id}.png`, mimeType: 'image/png', fileSize: png.length, thumbnailSize: 0 }))
+  const response = await fetch(`${service.baseUrl}/api/stage_import_item_assets_binary`, {
+    method: 'POST', headers: { ...service.tokenHeaders, 'content-type': 'application/octet-stream', 'x-import-batch': encodeURIComponent(JSON.stringify({ sessionId: session.id, items })) },
+    body: Buffer.concat([png, png, png]),
+  })
+  assert.equal(response.status, 200)
+  const result = await response.json()
+  assert.deepEqual(result.results.map((entry) => entry.ok), [true, true, false])
+  assert.match(result.results[2].error, /配额不足/)
+  const staged = await service.call('get_import_item_asset', { sessionId: session.id, clientItemId: 'item-2' })
+  assert.equal(staged.assets.length, 1)
 })

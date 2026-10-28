@@ -111,7 +111,8 @@ npm run check:structure
 - `DOCUMENT_IMPORT_MAX_FILE_BYTES` / `DOCUMENT_IMPORT_MAX_TOTAL_BYTES` / `DOCUMENT_IMPORT_MAX_PREVIEW_ITEMS` / `DOCUMENT_IMPORT_MAX_PREVIEW_IMAGE_BYTES` / `DOCUMENT_IMPORT_MAX_DIRECT_SAVE_IMAGE_BYTES`：可选的文档导入运行时上限，全部默认不限制；仅在受控部署确有配额需求时设置，修改后重启服务即生效，无需重新构建前端。
 - `DOCUMENT_IMPORT_RANGE_CHUNK_BYTES`：PDF 按需分段读取块大小，默认 1 MiB，有效范围 64 KiB–16 MiB；可按部署环境主动调整。
 - `RTS_IMPORT_QUEUE_BATCH_LIMIT` / `RTS_IMPORT_QUEUE_BATCH_MAX_BYTES`：后台导入单批条数与正文、元数据、源工件、暂存文件及缩略图的总驻留字节上限，默认 80 条 / 48 MiB。批次累计达到上限时提交当前批次；单个条目自身超限时明确失败，避免绕过内存预算。
-- `RTS_IMPORT_PREFETCH_MAX_BYTES`：提交导入批次前，在数据库租约外预读图片的字节上限，默认 16 MiB，范围 0–64 MiB；设为 0 关闭。超出预算的图片仍按原路径读取。
+- 图片暂存支持每批最多 8 张、32 MiB 的二进制上传；配额充足时整批检查一次，容量不足时逐项检查以保留已成功的结果。启用素材库配额时检查与写入在同一服务进程内排队；多个服务进程或外部文件写入不受该队列约束，不能将其视为跨进程硬配额。
+- 后台保存逐张在数据库租约外校验和预写图片，再用短事务发布；异常中断的预写文件由暂存清理任务依据会话状态、提交记录和引用回收。旧素材若缺少可校验哈希，提交时仍需读取文件元数据；记录缺失或会话被删除时为避免误删会保留文件供人工核查。回收单批最多处理 32 个文件，删除操作期间仍会持有连接。
 - `RTS_IMPORT_CLEANUP_BATCH_SIZE`：批量清理历史导入任务时每个短事务锁定的任务数，默认 200、最大 1000；每批提交后再清理对应暂存文件，避免一次锁住全部历史任务。
 - `RTS_IMPORT_QUEUE_HEARTBEAT_MS` / `RTS_IMPORT_QUEUE_MAX_RETRIES` / `RTS_IMPORT_QUEUE_RETRY_BASE_MS` / `RTS_IMPORT_QUEUE_RETRY_MAX_MS`：导入任务心跳与瞬时故障指数退避参数，默认 10 秒、5 次、5 秒、10 分钟；心跳超时或执行进程中断时会计入同一重试预算，达到上限后明确转为失败，避免无限重新排队。
 - `RTS_CHANGE_EVENTS_ENABLED`：是否启用 `/api/events` SSE 资源变更通知，默认开启。

@@ -16,7 +16,7 @@ import {
   type UploadProgress,
 } from './appSupport'
 import type { useImportBackend } from './backendHooks'
-import { stageImportDraftAssets } from './importAssetStaging'
+import { stageImportBatchAssets } from './importAssetStaging'
 import { upsertImportSession } from './importTaskSupport'
 import type { ImportTaskSession } from './importTypes'
 
@@ -28,6 +28,7 @@ type ImportTaskCreationBackend = Pick<ReturnType<typeof useImportBackend>,
   | 'createImportSession'
   | 'enqueueImportSession'
   | 'stageImportItemAssetBinary'
+  | 'stageImportItemAssetsBinary'
   | 'updateImportSession'
   | 'upsertImportItems'
 >
@@ -191,33 +192,25 @@ export function useImportTaskCreation({
             break
           }
           const batchClientIds = importTask?.clientItemIds.slice(batchStartIndex, batchStartIndex + batch.length) ?? []
-          for (const [draftIndex, draft] of batch.entries()) {
-            if (cancelRequestedRef.current) {
-              cancelled = true
-              break
-            }
-            if (importTask) {
-              uploadedImages = await stageImportDraftAssets({
-                sessionId: importTask.session.id,
-                clientItemId: batchClientIds[draftIndex],
-                concurrency: IMPORT_ASSET_STAGE_CONCURRENCY, files: draft.images,
-                isCancelled: () => cancelRequestedRef.current,
-                onProgress: setUploadProgress,
-                progress: { batchIndex, batchTotal: batches.length, processedItems, uploadedImages, totalSteps },
-                stageAsset: backend.stageImportItemAssetBinary,
-              })
-            }
-            if (cancelRequestedRef.current) {
-              cancelled = true
-              break
-            }
-            processedItems += 1
+          if (importTask && batchClientIds.length) {
+            uploadedImages = await stageImportBatchAssets({
+              sessionId: importTask.session.id,
+              groups: batch.map((draft, index) => ({ clientItemId: batchClientIds[index], files: draft.images })),
+              concurrency: IMPORT_ASSET_STAGE_CONCURRENCY,
+              isCancelled: () => cancelRequestedRef.current,
+              onProgress: setUploadProgress,
+              progress: { batchIndex, batchTotal: batches.length, processedItems, uploadedImages, totalSteps },
+              stageAsset: backend.stageImportItemAssetBinary,
+              stageBatch: backend.stageImportItemAssetsBinary,
+            })
+          }
+          if (cancelRequestedRef.current) cancelled = true
+          if (!cancelled) {
+            processedItems += batch.length
             setUploadProgress({
-              done: Math.min(totalSteps, processedItems + uploadedImages),
-              total: totalSteps,
-              label: draft.title || draft.text.split(/\r\n|\r|\n/)[0] || '未命名素材',
-              phase: `正在准备第 ${batchIndex + 1}/${batches.length} 批`,
-              cancelable: true,
+              done: Math.min(totalSteps, processedItems + uploadedImages), total: totalSteps,
+              label: `第 ${batchIndex + 1}/${batches.length} 批`,
+              phase: `正在准备第 ${batchIndex + 1}/${batches.length} 批`, cancelable: true,
             })
           }
           if (cancelled || !batchClientIds.length || !importTask) break
