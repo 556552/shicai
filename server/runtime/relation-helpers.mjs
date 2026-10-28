@@ -1,5 +1,13 @@
 import { normalizeMaterialFieldSchema } from '../../shared/customFields.mjs'
 
+const MATERIAL_NODE_PREVIEW_LENGTH = 240
+
+// SQL 只投影预览；短结果回退原值，兼容桌面 SUBSTR 遇 NUL 截断，最终仍按 UTF-16 裁切。
+function materialPreviewSql(column) {
+  const preview = `SUBSTR(${column}, 1, ${MATERIAL_NODE_PREVIEW_LENGTH})`
+  return `CASE WHEN CHAR_LENGTH(${preview}) < ${MATERIAL_NODE_PREVIEW_LENGTH} THEN ${column} ELSE ${preview} END`
+}
+
 export const LEARNING_ROLES = new Set(['none', 'path', 'contradiction'])
 
 export function relationTypeFromRow(row) {
@@ -25,7 +33,7 @@ export function materialNodeFromRow(row, prefix) {
     groupName: `${row[`${prefix}_group_name`] ?? ''}`,
     itemType: `${row[`${prefix}_item_type`] ?? 'text'}`,
     title: row[`${prefix}_title`] === null ? null : `${row[`${prefix}_title`]}`,
-    valuePreview: `${row[`${prefix}_value`] ?? ''}`.slice(0, 240),
+    valuePreview: `${row[`${prefix}_value`] ?? ''}`.slice(0, MATERIAL_NODE_PREVIEW_LENGTH),
   }
 }
 
@@ -51,9 +59,9 @@ export const RELATION_SELECT = `
     t.forward_name, t.reverse_name, t.symmetric, t.color, t.enabled, t.sort_order,
     t.learning_role,
     source.id AS source_id, source.group_id AS source_group_id, source.item_type AS source_item_type,
-    source.title AS source_title, source.value AS source_value, source_group.name AS source_group_name,
+    source.title AS source_title, ${materialPreviewSql('source.value')} AS source_value, source_group.name AS source_group_name,
     target.id AS target_id, target.group_id AS target_group_id, target.item_type AS target_item_type,
-    target.title AS target_title, target.value AS target_value, target_group.name AS target_group_name
+    target.title AS target_title, ${materialPreviewSql('target.value')} AS target_value, target_group.name AS target_group_name
   FROM material_relations r
   INNER JOIN material_relation_types t ON t.type_key = r.type_key
   INNER JOIN material_items source ON source.id = r.source_item_id AND source.deleted_at IS NULL
@@ -86,7 +94,7 @@ export async function materialNodesByIds(conn, itemIds) {
   const placeholders = ids.map(() => '?').join(',')
   const [rows] = await conn.query(
     `SELECT i.id AS node_id, i.group_id AS node_group_id, i.item_type AS node_item_type,
-       i.title AS node_title, i.value AS node_value, g.name AS node_group_name
+       i.title AS node_title, ${materialPreviewSql('i.value')} AS node_value, g.name AS node_group_name
      FROM material_items i
      INNER JOIN material_groups g ON g.id = i.group_id
      WHERE i.id IN (${placeholders}) AND i.deleted_at IS NULL AND g.deleted_at IS NULL`,

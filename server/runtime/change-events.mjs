@@ -344,10 +344,10 @@ export function createChangeEventBroker(options = {}) {
       return false
     }
     try {
-      // 中文注释：慢客户端直接重连并依赖版本快照补偿，避免单个连接无限占用服务端写缓冲。
+      // 中文注释：慢客户端直接销毁连接并依赖重连快照补偿；end() 仍会等待缓冲排空，留下失去计数的慢连接。
       if (!client.res.write(frame)) {
         clients.delete(client)
-        client.res.end()
+        client.res.destroy()
         return false
       }
       return true

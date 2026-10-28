@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
-import { EventEmitter } from 'node:events'
+import { EventEmitter, once } from 'node:events'
+import { createServer } from 'node:http'
+import { createConnection } from 'node:net'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import test from 'node:test'
 import {
   changeResourcesForCommand,
@@ -87,11 +90,11 @@ test('changeResourcesForCommand includes cross-resource data dependencies', () =
   )
   assert.deepEqual(
     changeResourcesForCommand('archive_group', { id: 2 }).map((change) => change.name).sort(),
-    ['analytics', 'materials', 'settings', 'smart-views'],
+    ['analytics', 'files', 'materials', 'settings', 'smart-views'],
   )
   assert.deepEqual(
     changeResourcesForCommand('delete_group', { id: 2 }).map((change) => change.name).sort(),
-    ['analytics', 'materials', 'settings', 'smart-views', 'tags'],
+    ['analytics', 'files', 'materials', 'settings', 'smart-views', 'tags'],
   )
   const workflowChanges = changeResourcesForCommand('install_workflow', {}, { instance: { groupId: 12 } })
   assert.deepEqual(
@@ -185,4 +188,68 @@ test('external change events are rebroadcast without being persisted again', asy
   assert.deepEqual(persisted.map((event) => event.command), ['local'])
   assert.deepEqual(broker.snapshot().versions, { materials: 1, quotes: 1 })
   broker.close()
+})
+
+test('slow clients release their socket while fast clients and reconnect replay keep receiving versions', () => {
+  const broker = createChangeEventBroker({ heartbeatMs: 60_000, maxClients: 2 })
+  try {
+    const slow = new MockResponse()
+    const fast = new MockResponse()
+    broker.subscribe(mockRequest(), slow)
+    broker.subscribe(mockRequest(), fast)
+    broker.publish({ resources: ['materials'] })
+    slow.write = (chunk) => { slow.chunks.push(chunk); return false }
+    broker.publish({ resources: ['quotes'] })
+
+    assert.equal(slow.destroyed, true, 'backpressure must destroy the socket, not wait for its queued data to drain')
+    assert.equal(broker.snapshot().clientCount, 1)
+    assert.equal(fast.destroyed, false)
+    assert.equal(fast.writableEnded, false)
+    assert.match(fast.chunks.join(''), /id: 2\nevent: invalidate/)
+
+    const reconnected = new MockResponse()
+    assert.equal(broker.subscribe(mockRequest({ 'last-event-id': '1' }), reconnected), true)
+    assert.match(reconnected.chunks.join(''), /"versions":\{"materials":1,"quotes":1\}/)
+    assert.match(reconnected.chunks.join(''), /id: 2\nevent: invalidate/)
+    broker.publish({ resources: ['materials'] })
+    assert.match(fast.chunks.join(''), /id: 3\nevent: invalidate/)
+    assert.match(reconnected.chunks.join(''), /id: 3\nevent: invalidate/)
+    assert.equal(slow.chunks.some((chunk) => chunk.includes('id: 3\n')), false)
+  } finally { broker.close() }
+})
+
+test('a paused HTTP reader cannot retain an untracked SSE socket after backpressure', { timeout: 10_000 }, async () => {
+  const broker = createChangeEventBroker({ heartbeatMs: 60_000, maxClients: 1 })
+  let response
+  let serverSocket
+  let subscribed
+  const subscription = new Promise((resolve) => { subscribed = resolve })
+  const server = createServer((req, res) => {
+    response = res
+    serverSocket = res.socket
+    broker.subscribe(req, res)
+    subscribed()
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const client = createConnection({ host: '127.0.0.1', port: server.address().port })
+  try {
+    await once(client, 'connect')
+    // 暂停读取使真实 TCP 缓冲填满；逐轮发布，避免把正常瞬时背压误当作慢客户端。
+    client.pause()
+    client.write('GET / HTTP/1.1\r\nHost: localhost\r\n\r\n')
+    await subscription
+    const resources = [{ name: 'materials', scope: { groupIds: Array.from({ length: 500 }, (_, index) => index + 1) } }]
+    for (let sent = 0; broker.snapshot().clientCount && sent < 20_000; sent += 1) {
+      broker.publish({ resources })
+      await nextTurn()
+    }
+    assert.equal(broker.snapshot().clientCount, 0, 'fixture must reach backpressure')
+    assert.equal(response.destroyed, true, 'end() leaves the pending response alive when its reader is stalled')
+    assert.equal(serverSocket.destroyed, true)
+  } finally {
+    client.destroy()
+    serverSocket?.destroy()
+    broker.close()
+    await new Promise((resolve) => server.close(resolve))
+  }
 })
