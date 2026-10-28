@@ -179,8 +179,35 @@ export function createBackupAssetWriter({ assetMode, zipFiles, warnings }) {
     warnings,
     onBytes: (bytes) => { assetBytes += bytes },
   })
+  // ZIP 已归档的文件只保留路径/哈希，不缓存 Buffer；共享图片不会反复读盘。
+  const archivedFiles = new Map()
+  async function archiveFile(filePath, label, mimeType, storedHash = '') {
+    const key = JSON.stringify([filePath, mimeType, storedHash])
+    if (archivedFiles.has(key)) return archivedFiles.get(key)
+    const content = await readBackupFile(filePath, label)
+    if (!content) return null
+    const hash = storedHash || sha256(content)
+    const archivePath = backupAssetArchivePath({ content_hash: hash, mime_type: mimeType }, content)
+    await addBackupZipEntry(zipFiles, archivePath, content)
+    const saved = { archivePath, hash, size: content.length }
+    archivedFiles.set(key, saved)
+    return saved
+  }
   const backupAsset = async (asset) => {
     if (assetMode === 'omit') return null
+    if (assetMode === 'path') {
+      const original = await archiveFile(asset.file_path, asset.file_name, asset.mime_type, `${asset.content_hash ?? ''}`.trim())
+      if (!original) return null
+      const thumbnail = asset.thumbnail_path
+        ? await archiveFile(asset.thumbnail_path, `${asset.file_name} 缩略图`, asset.thumbnail_mime_type)
+        : null
+      return {
+        fileName: asset.file_name, mimeType: asset.mime_type, fileSize: Number(asset.file_size),
+        contentHash: original.hash, sortOrder: Number(asset.sort_order), assetPath: original.archivePath,
+        ...(thumbnail ? { thumbnailMimeType: asset.thumbnail_mime_type,
+          thumbnailSize: Number(asset.thumbnail_size ?? thumbnail.size), thumbnailAssetPath: thumbnail.archivePath } : {}),
+      }
+    }
     const content = await readBackupFile(asset.file_path, asset.file_name)
     if (!content) return null
     const thumbnailContent = asset.thumbnail_path
@@ -197,18 +224,6 @@ export function createBackupAssetWriter({ assetMode, zipFiles, warnings }) {
     if (thumbnailContent) {
       baseAsset.thumbnailMimeType = asset.thumbnail_mime_type
       baseAsset.thumbnailSize = Number(asset.thumbnail_size ?? thumbnailContent.length)
-    }
-    if (assetMode === 'path') {
-      const assetPath = backupAssetArchivePath({ ...asset, content_hash: contentHash }, content)
-      await addBackupZipEntry(zipFiles, assetPath, content)
-      if (!thumbnailContent) return { ...baseAsset, assetPath }
-      const thumbnailContentHash = sha256(thumbnailContent)
-      const thumbnailAssetPath = backupAssetArchivePath({
-        content_hash: thumbnailContentHash,
-        mime_type: asset.thumbnail_mime_type,
-      }, thumbnailContent)
-      await addBackupZipEntry(zipFiles, thumbnailAssetPath, thumbnailContent)
-      return { ...baseAsset, assetPath, thumbnailAssetPath }
     }
     return {
       ...baseAsset,

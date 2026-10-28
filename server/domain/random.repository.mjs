@@ -32,7 +32,7 @@ export function createRandomRepository(ctx) {
         return payload.compact ? compactRandomSelectionResult(result) : result
       }
 
-      return withConfiguredConn(async (conn) => {
+      const prepared = await withConfiguredConn(async (conn) => {
         const requestedSource = await resolveRequestedSource(conn, payload)
         const requestedGroupIds = requestedSource.groupIds
         const requestedGroupId = requestedSource.groupId
@@ -61,7 +61,8 @@ export function createRandomRepository(ctx) {
           loadCandidateItems = () => loadItems(conn, groupId, { randomCandidate: true })
         }
         // 数据库指纹使每个服务实例共享同一失效边界，不依赖本进程 SSE。
-        candidateKey = `${await randomCandidateDataVersion(conn)}:${candidateKey}`
+        const version = await randomCandidateDataVersion(conn)
+        candidateKey = `${version}:${candidateKey}`
         const bundle = await cachedRandomCandidateBundle(candidateKey, async () => {
           const items = await loadCandidateItems()
           const groupIds = [...new Set(items.map((item) => Number(item.groupId)).filter(Boolean))]
@@ -97,18 +98,27 @@ export function createRandomRepository(ctx) {
         previous.statsByItemId = rule.fairness?.enabled && rule.fairness.mode !== 'off'
           ? await loadRandomItemStats(conn, candidateIds)
           : {}
-        const result = await (generateRandomSelectionAsync ?? generateRandomSelection)(rule, candidates, previous)
-        if (payload.compact) return compactRandomSelectionResult(result)
-        const selectedItems = await loadItemsByIds(conn, result.itemIds)
-        const selectedById = new Map(selectedItems.map((item) => [Number(item.id), item]))
-        return {
-          ...result,
-          selections: result.selections.map((selection) => ({
-            ...selection,
-            item: selectedById.get(Number(selection.id)) ?? selection.item,
-          })),
-        }
+        return { candidates, previous, version }
       })
+      // Worker 等待期间不持有数据库租约，尤其不能阻塞 SQLite 的唯一写连接。
+      const result = await (generateRandomSelectionAsync ?? generateRandomSelection)(rule, prepared.candidates, prepared.previous)
+      const selectedItems = await (ctx.withConfiguredReadConn ?? withConfiguredConn)(async (conn) => {
+        const items = payload.compact ? [] : await loadItemsByIds(conn, result.itemIds)
+        // 读取正文后再校验，释放租约后发生的恢复、切库或编辑不能混入旧候选。
+        if (await randomCandidateDataVersion(conn) !== prepared.version) {
+          throw Object.assign(new Error('生成期间素材已变化，请重新生成'), { statusCode: 409, code: 'RANDOM_SOURCE_CHANGED' })
+        }
+        return items
+      })
+      if (payload.compact) return compactRandomSelectionResult(result)
+      const selectedById = new Map(selectedItems.map((item) => [Number(item.id), item]))
+      return {
+        ...result,
+        selections: result.selections.map((selection) => ({
+          ...selection,
+          item: selectedById.get(Number(selection.id)) ?? selection.item,
+        })),
+      }
     },
 
     async load_random_stats(payload) {

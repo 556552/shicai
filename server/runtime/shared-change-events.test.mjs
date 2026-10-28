@@ -146,3 +146,66 @@ test('switching databases discards the old cursor, failed writes and late poll r
     store.close()
   }
 })
+
+test('saturated shared events retain complete invalidations without accumulating patches', async () => {
+  let release
+  const gate = new Promise((resolve) => { release = resolve })
+  const persisted = []
+  const store = createSharedChangeEventStore({
+    instanceId: 'bounded', onEvent() {}, maxPendingEvents: 20, maxResourceBytes: 4096,
+    withConnection: (handler) => handler({
+      query: async () => [[{ max_id: 0 }]],
+      execute: async (_sql, params) => { await gate; persisted.push(params); return [{ affectedRows: 1 }] },
+    }),
+  })
+  try {
+    const writes = Array.from({ length: 2000 }, (_, index) => store.persist({
+      command: 'record_quote_click', sourceClientId: `client-${index}`,
+      resources: [{ name: index % 2 ? 'quote-usage' : 'materials', scope: { groupIds: [index] }, patch: { quoteClick: { id: index, clickCount: index } } }],
+    }))
+    release()
+    await Promise.all(writes)
+    assert.equal(persisted.length, 20)
+    const tail = persisted.at(-1)
+    assert.equal(tail[1], 'coalesced_invalidation')
+    assert.equal(tail[3], null)
+    assert.deepEqual(JSON.parse(tail[2]).sort((a, b) => a.name.localeCompare(b.name)), [{ name: 'materials' }, { name: 'quote-usage' }])
+    assert.ok(persisted.every((row) => Buffer.byteLength(row[2]) <= 4096))
+  } finally {
+    release()
+    store.close()
+  }
+})
+
+test('oversize resource scopes become whole-resource invalidations before enqueueing', async () => {
+  const persisted = []
+  const store = createSharedChangeEventStore({
+    instanceId: 'bounded', onEvent() {}, maxResourceBytes: 4096,
+    withConnection: (handler) => handler({
+      query: async () => [[{ max_id: 0 }]],
+      execute: async (_sql, params) => { persisted.push(params); return [{ affectedRows: 1 }] },
+    }),
+  })
+  try {
+    await store.persist({ sourceClientId: 'same-client', resources: [{ name: 'materials', scope: { groupIds: Array.from({ length: 10000 }, (_, index) => index) } }] })
+    assert.deepEqual(JSON.parse(persisted[0][2]), [{ name: 'materials' }])
+    assert.equal(persisted[0][3], null)
+  } finally {
+    store.close()
+  }
+})
+
+test('an unbounded extension resource universe fails explicitly instead of omitting names', async () => {
+  let writes = 0
+  const store = createSharedChangeEventStore({
+    instanceId: 'bounded', onEvent() {}, maxResourceBytes: 4096,
+    withConnection: (handler) => handler({
+      query: async () => [[{ max_id: 0 }]],
+      execute: async () => { writes += 1; return [{ affectedRows: 1 }] },
+    }),
+  })
+  try {
+    await assert.rejects(store.persist({ resources: Array.from({ length: 1000 }, (_, index) => ({ name: `extension-${index}` })) }), { code: 'CHANGE_EVENT_RESOURCE_LIMIT' })
+    assert.equal(writes, 0)
+  } finally { store.close() }
+})

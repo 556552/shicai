@@ -38,7 +38,9 @@ const ACCESS_PAIRING_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 let accessConfig = null
 const logWriteQueues = new Map()
 const logWriteDepths = new Map()
-const MAX_PENDING_LOG_WRITES = 2000
+const logWriteBytes = new Map()
+const MAX_PENDING_LOG_WRITES = Math.max(1, Number(process.env.LOG_MAX_PENDING_WRITES) || 2000)
+const MAX_PENDING_LOG_BYTES = Math.max(1024, Number(process.env.LOG_MAX_PENDING_BYTES) || 16 * 1024 * 1024)
 const logRetentionChecked = new Set()
 const logByteEstimates = new Map()
 let logArchiveSequence = 0
@@ -749,10 +751,19 @@ function desktopServiceProof(challenge) {
 
 function appendJsonLog(filePath, entry, options = {}) {
   const depth = logWriteDepths.get(filePath) ?? 0
-  if (depth >= MAX_PENDING_LOG_WRITES && !options.required) return Promise.resolve()
-  logWriteDepths.set(filePath, depth + 1)
+  const maxPendingWrites = Math.max(1, Number(options.maxPendingWrites) || MAX_PENDING_LOG_WRITES)
+  const maxPendingBytes = Math.max(1, Number(options.maxPendingBytes) || MAX_PENDING_LOG_BYTES)
+  const full = () => options.required
+    ? Promise.reject(Object.assign(new Error('日志写入队列已满，请稍后重试'), { code: 'LOG_WRITE_QUEUE_FULL', statusCode: 503 }))
+    : Promise.resolve()
+  // 中文注释：必达日志不能静默丢弃，也不能绕过队列上限；明确拒绝让调用方保留失败语义。
+  if (depth >= maxPendingWrites) return full()
   const line = `${JSON.stringify(entry)}\n`
   const lineBytes = Buffer.byteLength(line)
+  const queuedBytes = logWriteBytes.get(filePath) ?? 0
+  if (queuedBytes + lineBytes > maxPendingBytes) return full()
+  logWriteDepths.set(filePath, depth + 1)
+  logWriteBytes.set(filePath, queuedBytes + lineBytes)
   const previous = logWriteQueues.get(filePath) ?? Promise.resolve()
   const pending = previous.catch(() => undefined).then(async () => {
     try {
@@ -778,7 +789,14 @@ function appendJsonLog(filePath, entry, options = {}) {
   })
   logWriteQueues.set(filePath, pending)
   void pending.finally(() => {
-    logWriteDepths.set(filePath, Math.max(0, (logWriteDepths.get(filePath) ?? 1) - 1))
+    const remaining = Math.max(0, (logWriteDepths.get(filePath) ?? 1) - 1)
+    if (remaining) {
+      logWriteDepths.set(filePath, remaining)
+      logWriteBytes.set(filePath, Math.max(0, (logWriteBytes.get(filePath) ?? lineBytes) - lineBytes))
+    } else {
+      logWriteDepths.delete(filePath)
+      logWriteBytes.delete(filePath)
+    }
     if (logWriteQueues.get(filePath) === pending) logWriteQueues.delete(filePath)
   }).catch(() => undefined)
   return pending

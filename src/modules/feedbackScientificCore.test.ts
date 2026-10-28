@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { feedbackCoachDecision } from './feedbackAICoach'
 import { feedbackDecisionPolicyConfig, feedbackInterventionDecision } from './feedbackDecisionPolicy'
 import { feedbackLongitudinalOutcomes, feedbackResearchExport, feedbackValidationProtocols } from './feedbackGovernance'
@@ -54,6 +54,21 @@ describe('feedback scientific core', () => {
     expect(calibrated.low).toBeLessThan(calibrated.high)
     expect(feedbackMulticlassBrierScore({ achieved: 0.7, missed: 0.1, partial: 0.2 }, 'achieved')).toBeCloseTo(0.07)
     expect(feedbackMulticlassBrierScore({ achieved: 1, missed: 0, partial: 0 }, 'achieved')).toBe(0)
+  })
+
+  it('bins repeated confidence values without copying the accumulated sample arrays', () => {
+    const observations = Array.from({ length: 1000 }, (_, index) => ({ achieved: index % 3 === 0, confidencePercent: 70 }))
+    const originalIterator = Array.prototype[Symbol.iterator]
+    let iteratedItems = 0
+    const iterator = vi.spyOn(Array.prototype, Symbol.iterator).mockImplementation(function (this: unknown[]) {
+      iteratedItems += this.length
+      return originalIterator.call(this)
+    })
+    let interval
+    try { interval = feedbackCalibrationInterval(observations) } finally { iterator.mockRestore() }
+    expect(interval?.sampleCount).toBe(1000)
+    expect(interval?.value).toBeCloseTo(0.634)
+    expect(iteratedItems).toBeLessThan(observations.length * 2)
   })
 
   it('does not convert partial verification into half a success', () => {

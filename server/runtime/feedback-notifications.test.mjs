@@ -119,3 +119,19 @@ test('feedback reminder projection remains bounded at the 20,000-event product l
   assert.equal(candidates.length, 10_000)
   assert.equal(performance.now() - startedAt < 1_500, true)
 })
+
+test('one long training loop does not repeatedly materialize all earlier events', () => {
+  const events = Array.from({ length: 20000 }, (_, index) => event('long-loop', index % 2 ? 'verification' : 'adjustment', '2026-08-01T09:00:00Z', 'effective'))
+  const originalSet = Map.prototype.set
+  let materializedSlots = 0
+  try {
+    Map.prototype.set = function (key, value) {
+      if (key === 'long-loop' && Array.isArray(value)) materializedSlots += value.length
+      return originalSet.call(this, key, value)
+    }
+    assert.equal(feedbackReminderProfile(events).fadeOutEligible, false)
+  } finally {
+    Map.prototype.set = originalSet
+  }
+  assert.ok(materializedSlots <= events.length * 2, `group construction materialized ${materializedSlots} slots for ${events.length} events`)
+})

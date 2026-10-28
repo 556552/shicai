@@ -44,6 +44,8 @@
       "resources/sqlite-worker.mjs": "sqlite-worker.mjs",
       "resources/code-repository-worker.mjs": "code-repository-worker.mjs",
       "resources/competition-worker.mjs": "competition-worker.mjs",
+      "resources/library-reading-worker.mjs": "library-reading-worker.mjs",
+      "resources/random-worker.mjs": "random-worker.mjs",
       "resources/node_modules": "node_modules"
     },
     "icon": [

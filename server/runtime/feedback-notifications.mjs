@@ -1,3 +1,4 @@
+import { recordFeedbackPushAttempts, saveFeedbackPushOutcomes } from './notification-batch-writes.mjs'
 import moment from 'moment-timezone'
 import { createHash } from 'node:crypto'
 import {
@@ -64,7 +65,9 @@ export function feedbackReminderProfile(events, policy = DEFAULT_NOTIFICATION_PO
     const loopId = `${event.loop_uid ?? event.loopId ?? ''}`
     const meta = parseObject(event.meta_json ?? event.meta)
     if (!loopId || meta.training !== true) return
-    trainingByLoop.set(loopId, [...(trainingByLoop.get(loopId) ?? []), { ...event, meta }])
+    let loopEvents = trainingByLoop.get(loopId)
+    if (!loopEvents) trainingByLoop.set(loopId, loopEvents = [])
+    loopEvents.push({ ...event, meta })
   })
   const recentVerifications = [...trainingByLoop.values()].flatMap((loopEvents) => {
     const ordered = loopEvents.sort((left, right) => Date.parse(left.created_at ?? left.createdAt ?? '')
@@ -159,17 +162,6 @@ export function feedbackReminderDispatchState(settings, options = {}) {
   const budget = Math.max(1, baseBudget - profile.budgetPenalty)
   if (Number(options.deliveredToday) >= budget) return { ready: false, reason: 'daily_budget', budget }
   return { ready: true, reason: 'ready', budget, dateKey: local.format('YYYY-MM-DD') }
-}
-
-async function recordAttempt(conn, endpointHash, candidate, attempt) {
-  await conn.execute(
-    `INSERT INTO feedback_notification_deliveries
-      (endpoint_hash, delivery_key, loop_uid, status, attempt_count, last_attempt_at, next_attempt_at, last_error)
-     VALUES (?, ?, ?, 'pending', ?, CURRENT_TIMESTAMP, NULL, '')
-     ON DUPLICATE KEY UPDATE status = 'pending', attempt_count = VALUES(attempt_count),
-       last_attempt_at = CURRENT_TIMESTAMP, next_attempt_at = NULL, last_error = ''`,
-    [endpointHash, `verification:${candidate.loopId}:${candidate.dueAt}`, candidate.loopId, attempt],
-  )
 }
 
 export function feedbackNotificationOpportunityId(candidate, date = new Date(), policy = DEFAULT_NOTIFICATION_POLICY) {
@@ -357,50 +349,48 @@ export async function dispatchFeedbackWebPush(withConnection, date = new Date())
   const deliveredToday = new Map(dailyRows.map((row) => [row.endpoint_hash, Number(row.count ?? 0)]))
   const deliveryByKey = new Map(existingDeliveryRows.map((row) => [`${row.endpoint_hash}:${row.delivery_key}`, row]))
   const outbound = []
-  await withConnection(async (conn) => {
-    for (const subscription of activeSubscriptions) {
-      const state = feedbackReminderDispatchState(settings, {
-        date,
-        deliveredToday: deliveredToday.get(subscription.endpoint_hash) ?? 0,
-        dueCount: candidates.length,
-        profile,
-        policy,
-        timeZone: subscription.time_zone,
-      })
-      if (!state.ready) {
-        skipped += 1
-        continue
-      }
-      let selected = null
-      let existing = null
-      for (const candidate of candidates) {
-        const deliveryKey = `verification:${candidate.loopId}:${candidate.dueAt}`
-        const delivery = deliveryByKey.get(`${subscription.endpoint_hash}:${deliveryKey}`)
-        if (delivery?.status === 'delivered' || Number(delivery?.attempt_count ?? 0) >= MAX_DELIVERY_ATTEMPTS) continue
-        if (delivery?.next_attempt_at && Date.parse(delivery.next_attempt_at) > date.getTime()) continue
-        selected = candidate
-        existing = delivery
-        break
-      }
-      if (!selected) {
-        skipped += 1
-        continue
-      }
-      const attempt = Number(existing?.attempt_count ?? 0) + 1
-      const deliveryKey = `verification:${selected.loopId}:${selected.dueAt}`
-      await recordAttempt(conn, subscription.endpoint_hash, selected, attempt)
-      const payload = JSON.stringify({
-        badge: 'pwa-192.png',
-        body: settings.sensitiveMode ? '一个调整已经可以验证' : `“${selected.title}”产生了什么变化？`,
-        deliveryKey,
-        icon: 'pwa-192.png',
-        kind: 'feedback-verification',
-        title: '蓍蔡反馈训练',
-        url: `./?feedback=1&loopId=${encodeURIComponent(selected.loopId)}`,
-      })
-      outbound.push({ attempt, deliveryKey, payload, selected, subscription })
+  for (const subscription of activeSubscriptions) {
+    const state = feedbackReminderDispatchState(settings, {
+      date,
+      deliveredToday: deliveredToday.get(subscription.endpoint_hash) ?? 0,
+      dueCount: candidates.length,
+      profile,
+      policy,
+      timeZone: subscription.time_zone,
+    })
+    if (!state.ready) {
+      skipped += 1
+      continue
     }
-  })
+    let selected = null
+    let existing = null
+    for (const candidate of candidates) {
+      const deliveryKey = `verification:${candidate.loopId}:${candidate.dueAt}`
+      const delivery = deliveryByKey.get(`${subscription.endpoint_hash}:${deliveryKey}`)
+      if (delivery?.status === 'delivered' || Number(delivery?.attempt_count ?? 0) >= MAX_DELIVERY_ATTEMPTS) continue
+      if (delivery?.next_attempt_at && Date.parse(delivery.next_attempt_at) > date.getTime()) continue
+      selected = candidate
+      existing = delivery
+      break
+    }
+    if (!selected) {
+      skipped += 1
+      continue
+    }
+    const attempt = Number(existing?.attempt_count ?? 0) + 1
+    const deliveryKey = `verification:${selected.loopId}:${selected.dueAt}`
+    const payload = JSON.stringify({
+      badge: 'pwa-192.png',
+      body: settings.sensitiveMode ? '一个调整已经可以验证' : `“${selected.title}”产生了什么变化？`,
+      deliveryKey,
+      icon: 'pwa-192.png',
+      kind: 'feedback-verification',
+      title: '蓍蔡反馈训练',
+      url: `./?feedback=1&loopId=${encodeURIComponent(selected.loopId)}`,
+    })
+    outbound.push({ attempt, deliveryKey, payload, selected, subscription })
+  }
+  await withConnection((conn) => recordFeedbackPushAttempts(conn, outbound))
   const outcomes = await mapWithConcurrency(outbound, PUSH_CONCURRENCY, async (entry) => {
     try {
       await sendWebPushNotification({
@@ -412,39 +402,14 @@ export async function dispatchFeedbackWebPush(withConnection, date = new Date())
       return { ...entry, error, ok: false }
     }
   })
-  let policyDecisionRecorded = false
   await withConnection(async (conn) => {
-    for (const outcome of outcomes) {
-      const { attempt, deliveryKey, error, selected, subscription } = outcome
-      if (outcome.ok) {
-        delivered += 1
-        if (!policyDecisionRecorded) {
-          await recordPolicyDecision(conn, selected, date, 'verify', researchDesign, researchArm, policy, opportunityId)
-          policyDecisionRecorded = true
-        }
-        await conn.execute(
-          `UPDATE feedback_notification_deliveries
-           SET status = 'delivered', delivered_at = CURRENT_TIMESTAMP, next_attempt_at = NULL, last_error = ''
-           WHERE endpoint_hash = ? AND delivery_key = ?`,
-          [subscription.endpoint_hash, deliveryKey],
-        )
-      } else {
-        failed += 1
-        const statusCode = Number(error?.statusCode ?? 0)
-        const expired = statusCode === 404 || statusCode === 410
-        const retryMinutes = Math.min(360, 5 * 3 ** Math.max(0, attempt - 1))
-        await conn.execute(
-          `UPDATE feedback_notification_deliveries
-           SET status = 'failed', next_attempt_at = ?, last_error = ?
-           WHERE endpoint_hash = ? AND delivery_key = ?`,
-          [dateText(date.getTime() + retryMinutes * 60 * 1_000), `${error?.message ?? 'Web Push 发送失败'}`.slice(0, 500), subscription.endpoint_hash, deliveryKey],
-        )
-        if (expired) await conn.execute(
-          'UPDATE memory_push_subscriptions SET enabled = 0, last_error = ? WHERE endpoint_hash = ?',
-          ['Web Push 订阅已失效', subscription.endpoint_hash],
-        )
-      }
+    const firstDelivered = outcomes.find((outcome) => outcome.ok)
+    if (firstDelivered) {
+      await recordPolicyDecision(conn, firstDelivered.selected, date, 'verify', researchDesign, researchArm, policy, opportunityId)
     }
+    await saveFeedbackPushOutcomes(conn, outcomes, date)
   })
+  delivered = outcomes.filter((outcome) => outcome.ok).length
+  failed = outcomes.length - delivered
   return { delivered, failed, dueCount: candidates.length, skipped }
 }

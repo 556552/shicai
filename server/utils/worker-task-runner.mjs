@@ -8,6 +8,7 @@ export function createWorkerTaskRunner(url, {
 }) {
   let worker = null
   let active = null
+  let retiring = false
   let nextId = 0
   const queue = []
 
@@ -16,6 +17,7 @@ export function createWorkerTaskRunner(url, {
     if (!job) return
     active = null
     clearTimer(job.timer)
+    job.signal?.removeEventListener('abort', job.abort)
     if (error) job.reject(error)
     else job.resolve(result)
     if (!queue.length) worker?.unref()
@@ -26,7 +28,9 @@ export function createWorkerTaskRunner(url, {
     // 旧线程的 error/exit 可以迟到，不能影响已经接管队列的新线程。
     if (worker !== current) return
     worker = null
-    void current.terminate().catch(() => undefined)
+    retiring = true
+    // 等待旧线程真正退出再放行，连续超时也不能累计仍存活的线程。
+    Promise.resolve(current.terminate()).catch(() => undefined).finally(() => { retiring = false; pump() })
     finish(error)
   }
 
@@ -44,7 +48,7 @@ export function createWorkerTaskRunner(url, {
   }
 
   function pump() {
-    if (active || !queue.length) return
+    if (active || retiring || !queue.length) return
     active = queue.shift()
     let current
     try {
@@ -62,12 +66,22 @@ export function createWorkerTaskRunner(url, {
     }
   }
 
-  return (payload) => {
+  return (payload, { signal } = {}) => {
+    if (signal?.aborted) return Promise.reject(signal.reason)
     if (queue.length + Number(Boolean(active)) >= maxPending) {
       return Promise.reject(new Error(`${label}队列已满，请稍后重试`))
     }
     return new Promise((resolve, reject) => {
-      queue.push({ id: ++nextId, payload, resolve, reject })
+      const job = { id: ++nextId, payload, resolve, reject, signal, abort: null }
+      job.abort = () => {
+        if (active === job) { retire(worker, signal.reason); return }
+        const index = queue.indexOf(job)
+        if (index >= 0) queue.splice(index, 1)
+        signal.removeEventListener('abort', job.abort)
+        reject(signal.reason)
+      }
+      signal?.addEventListener('abort', job.abort, { once: true })
+      queue.push(job)
       pump()
     })
   }

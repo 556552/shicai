@@ -1,11 +1,13 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { downloadTextFileFromBrowser, loadOpsStatusFromBrowser } from '../backend'
+import { errorMessage } from './appSupport'
 import type {
   AppData,
   DataDiagnostics,
   DbConfig,
   MediaConsistencyReport,
   MobileView,
+  MutationResult,
   OperationJournalEntry,
   RecycleEntry,
   ServerOpsStatus,
@@ -140,23 +142,39 @@ export function useSystemGovernanceActions({
     })
   }, [loadGovernanceData, runAction, setNotice])
 
-  const restoreRecycleEntry = useCallback(async (entry: RecycleEntry) => {
+  const applyGovernanceEntries = useCallback(async <T,>(
+    input: T | T[],
+    action: (entry: T) => Promise<MutationResult>,
+  ) => {
+    const entries = Array.isArray(input) ? input : [input]
+    const succeeded: T[] = []
+    if (!entries.length) return succeeded
     await runAction(async () => {
-      const result = await opsBackend.restoreRecycleEntry(entry.targetType, entry.targetId, selectedGroupId)
-      applyData(result.data)
+      let latest: MutationResult | undefined
+      const failures: string[] = []
+      // 整批共用 busy 周期和最后一次刷新；失败项保留选择，成功项不重复提交。
+      for (const entry of entries) {
+        try {
+          latest = await action(entry)
+          succeeded.push(entry)
+        } catch (error) { failures.push(errorMessage(error)) }
+      }
+      if (latest) applyData(latest.data)
       await loadGovernanceData()
-      setNotice(result.message)
+      setNotice(entries.length === 1 && latest ? latest.message
+        : `已完成 ${succeeded.length} 项${failures.length ? `，失败 ${failures.length} 项：${failures[0]}` : ''}`)
     })
-  }, [applyData, loadGovernanceData, opsBackend, runAction, selectedGroupId, setNotice])
+    return succeeded
+  }, [applyData, loadGovernanceData, runAction, setNotice])
 
-  const undoOperationEntry = useCallback(async (entry: OperationJournalEntry) => {
-    await runAction(async () => {
-      const result = await opsBackend.undoOperation(entry.id, selectedGroupId)
-      applyData(result.data)
-      await loadGovernanceData()
-      setNotice(result.message)
-    })
-  }, [applyData, loadGovernanceData, opsBackend, runAction, selectedGroupId, setNotice])
+  const restoreRecycleEntry = useCallback((entries: RecycleEntry | RecycleEntry[]) =>
+    applyGovernanceEntries(entries, (entry) =>
+      opsBackend.restoreRecycleEntry(entry.targetType, entry.targetId, selectedGroupId)),
+  [applyGovernanceEntries, opsBackend, selectedGroupId])
+
+  const undoOperationEntry = useCallback((entries: OperationJournalEntry | OperationJournalEntry[]) =>
+    applyGovernanceEntries(entries, (entry) => opsBackend.undoOperation(entry.id, selectedGroupId)),
+  [applyGovernanceEntries, opsBackend, selectedGroupId])
 
   const runMediaConsistencyCheck = useCallback(async () => {
     await runAction(async () => {

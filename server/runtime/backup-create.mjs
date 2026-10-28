@@ -44,7 +44,7 @@ async function collectBackupData(conn, options = {}) {
   const settings = await loadSettings(conn)
   // 数据库读取顺序是备份一致性契约的一部分，各领域 loader 必须按此顺序执行。
   const materialRows = await loadBackupMaterialRows(conn, assetMode)
-  const libraryFileRows = await loadBackupLibraryFileRows(conn)
+  const libraryFileRows = assetMode === 'omit' ? { files: [], resources: [], groups: [] } : await loadBackupLibraryFileRows(conn)
   const historyRows = await loadBackupHistoryRows(conn)
   const backgroundRows = await loadBackupBackgroundRows(conn)
   const quoteMemoryRows = await loadBackupQuoteMemoryRows(conn)

@@ -519,3 +519,10 @@ describe('markdown display preprocess stays off the full-document path', () => {
     expect(source).toContain('setAsyncResult({ key: renderKey, attempt, html: result, failed: false })')
   })
 })
+
+
+it('schedules the next Markdown segment after every progress advance', () => {
+  const source = readFileSync(new URL('./MarkdownDisplay.tsx', import.meta.url), 'utf8')
+  const effect = source.slice(source.indexOf('const pending = visibleCount'), source.indexOf('if (segments.length === 1)'))
+  expect(effect).toMatch(/\[pending, revision, segments\.length, visibleCount\]/)
+})

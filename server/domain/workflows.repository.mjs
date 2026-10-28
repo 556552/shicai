@@ -52,8 +52,12 @@ async function loadInstance(conn, id) {
 
 async function nextGroupName(conn, requestedName) {
   const base = `${requestedName}`.trim().slice(0, 110) || '场景素材库'
-  // 软删除库仍受旧版全名唯一键保护；名称规划覆盖全部行，避免撤销后重建撞键。
-  const [rows] = await conn.query('SELECT name FROM material_groups FOR UPDATE')
+  // 软删除库仍受旧版全名唯一键保护；名称规划也包含匹配的软删除行，避免撤销后重建撞键。
+  // 只锁本次命名范围；唯一键仍负责同名竞争，不锁住所有客户的素材库。
+  const prefix = `${base.replace(/[\\%_]/g, (value) => `\\${value}`)} %`
+  const [rows] = await conn.query(
+    "SELECT name FROM material_groups WHERE name = ? OR name LIKE ? ESCAPE '\\\\' FOR UPDATE", [base, prefix],
+  )
   const names = new Set(rows.map((row) => `${row.name}`))
   if (!names.has(base)) return base
   for (let index = 2; index <= 999; index += 1) {
@@ -195,12 +199,12 @@ export function createWorkflowsRepository(ctx) {
           conn.query('SELECT * FROM workflow_launcher_preferences WHERE id = 1 LIMIT 1'),
           conn.query(`
             SELECT
-              (SELECT COUNT(*) FROM material_items WHERE deleted_at IS NULL) AS item_count,
-              (SELECT COUNT(*) FROM generation_history WHERE deleted_at IS NULL) AS history_count,
-              (SELECT COUNT(*)
+              (SELECT EXISTS(SELECT 1 FROM material_items WHERE deleted_at IS NULL)) AS item_count,
+              (SELECT EXISTS(SELECT 1 FROM generation_history WHERE deleted_at IS NULL)) AS history_count,
+              (SELECT EXISTS(SELECT 1
                FROM workflow_instances w
                INNER JOIN material_groups g ON g.id = w.group_id
-               WHERE w.status = 'ready' AND g.deleted_at IS NULL AND g.archived = 0) AS workflow_count
+               WHERE w.status = 'ready' AND g.deleted_at IS NULL AND g.archived = 0)) AS workflow_count
           `),
           conn.query(`
             SELECT w.*, g.name AS group_name

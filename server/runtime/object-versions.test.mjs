@@ -124,3 +124,47 @@ test('restoring a quote version increments its optimistic revision', async () =>
     await conn.end()
   }
 })
+
+
+test('version summaries keep legacy labels and restore eligibility without transferring snapshots', async (t) => {
+  const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  t.after(() => conn.end())
+  await conn.query(`CREATE TABLE data_versions (
+    id INTEGER PRIMARY KEY, target_type TEXT, target_id INTEGER, target_key TEXT, target_label TEXT,
+    action TEXT, operation_key TEXT, actor_label TEXT, source_device TEXT,
+    before_json TEXT, after_json TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  )`)
+  const samples = [
+    [{ name: '原名称' }, { name: '新名称', value: '正文'.repeat(20000) }],
+    [{ title: '旧标题' }, null],
+    [null, { name: null, title: '  标题  ', value: '长内容'.repeat(10000) }],
+    [{ value: '正文'.repeat(20000) }, {}],
+    [{ kind: 'timer' }, { name: '', title: '不能越过空名称回退' }],
+    [[], null],
+    [{ name: '旧名称' }, []],
+  ]
+  for (const [index, [before, after]] of samples.entries()) {
+    await conn.execute('INSERT INTO data_versions (id, target_type, target_id, action, before_json, after_json) VALUES (?, ?, ?, ?, ?, ?)',
+      [index + 1, 'material_group', index + 1, 'edit', JSON.stringify(before), JSON.stringify(after)])
+  }
+  let wireBytes = 0
+  const measured = { query: async (...args) => {
+    const result = await conn.query(...args)
+    wireBytes += Buffer.byteLength(JSON.stringify(result))
+    return result
+  } }
+  const full = await loadObjectVersions(measured)
+  const fullBytes = wireBytes
+  wireBytes = 0
+  const summary = await loadObjectVersions(measured, { includeChanges: false })
+  const summaryBytes = wireBytes
+  const metadata = (row) => Object.fromEntries(Object.entries(row).filter(([key]) => !['changes', 'changesLoaded'].includes(key)))
+  assert.deepEqual(summary.map(metadata), full.map(metadata))
+  assert.ok(summary.every((row) => row.changesLoaded === false && row.changes.length === 0))
+  assert.ok(summaryBytes * 20 < fullBytes, `摘要 ${summaryBytes} B / 完整快照 ${fullBytes} B`)
+  const detail = await loadObjectVersions(conn, { versionId: 1, includeChanges: true, limit: 1 })
+  assert.equal(detail.length, 1)
+  assert.equal(detail[0].id, 1)
+  assert.deepEqual(detail[0], full.find((row) => row.id === 1))
+  t.diagnostic(`版本列表 SQL 返回数据：${fullBytes} B → ${summaryBytes} B（SQLite 样本）`)
+})

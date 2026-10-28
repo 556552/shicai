@@ -449,8 +449,9 @@ async function scanDiskFiles(rootDir) {
   return files
 }
 
-async function runMediaConsistencyCheck(conn) {
-  const [referenceRows] = await conn.query(`
+async function runMediaConsistencyCheck(withConnection, withReadConnection = withConnection) {
+  // 中文注释：磁盘遍历与哈希可能很慢，读完引用即归还连接，报告保存再单独借用。
+  const [referenceRows] = await withReadConnection((conn) => conn.query(`
     SELECT file_path, MAX(file_size) AS file_size, MAX(content_hash) AS content_hash,
       MAX(hash_source_name) AS hash_source_name, COUNT(*) AS reference_count
     FROM (
@@ -467,7 +468,7 @@ async function runMediaConsistencyCheck(conn) {
       SELECT thumbnail_path AS file_path, thumbnail_size AS file_size, NULL AS content_hash, NULL AS hash_source_name FROM background_assets WHERE thumbnail_path IS NOT NULL
     ) refs
     GROUP BY file_path
-  `)
+  `))
   const references = new Map(
     referenceRows.map((row) => [
       row.file_path,
@@ -537,7 +538,7 @@ async function runMediaConsistencyCheck(conn) {
     hashMismatches: hashMismatches.slice(0, 200),
     checkedAt: new Date().toISOString(),
   }
-  await conn.execute(
+  await withConnection((conn) => conn.execute(
     `INSERT INTO media_consistency_reports
       (status, referenced_file_count, checked_file_count, missing_count, orphan_count, report_json)
      VALUES (?, ?, ?, ?, ?, ?)`,
@@ -549,7 +550,7 @@ async function runMediaConsistencyCheck(conn) {
       report.orphanCount,
       JSON.stringify(report),
     ],
-  )
+  ))
   return report
 }
 

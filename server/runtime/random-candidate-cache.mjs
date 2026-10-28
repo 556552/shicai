@@ -24,12 +24,14 @@ export function clearRandomCandidateCache() {
 
 export async function randomCandidateDataVersion(conn) {
   const [versionRows] = await conn.query(`SELECT
+    (SELECT scope_uid FROM clipboard_states WHERE id = 1) AS dataset_scope,
     (SELECT COALESCE(MAX(id), 0) FROM data_versions WHERE target_type IN ('material_item', 'material_group')) AS data_version,
     (SELECT COALESCE(MAX(updated_at), '') FROM material_items) AS material_updated_at,
     (SELECT COALESCE(MAX(id), 0) FROM material_items) AS material_id,
     (SELECT COALESCE(MAX(updated_at), '') FROM material_groups) AS group_updated_at`)
   const version = versionRows[0] ?? {}
   return createHash('sha256').update(JSON.stringify([
+    version.dataset_scope,
     version.data_version,
     version.material_updated_at,
     version.material_id,

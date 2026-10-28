@@ -307,7 +307,38 @@ function memoryStreaks(dayRows) {
   return { currentStreak, longestStreak }
 }
 
-function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
+// 中文注释：两个一对多表先按计划聚合，避免复习记录和评分日志相乘；召回率保留旧查询的权重。
+export function memoryStatsSql(groupedByGroup, pauseSql = '') {
+  return `
+    SELECT
+      ${groupedByGroup ? "h.group_id, COALESCE(g.name, h.source_label, '未分组') AS group_name" : 'p.state'},
+      COUNT(*) AS total_plans,
+      SUM(CASE WHEN r.is_due = 1 ${pauseSql} THEN 1 ELSE 0 END) AS due_count,
+      COALESCE(SUM(l.reviewed_count), 0) AS reviewed_count,
+      COALESCE(ROUND(100 * SUM(l.recalled_count * GREATEST(COALESCE(r.review_rows, 0), 1))
+        / NULLIF(SUM(l.rated_count * GREATEST(COALESCE(r.review_rows, 0), 1)), 0)), 0) AS recall_rate
+    FROM memory_plans p
+    INNER JOIN generation_history h ON h.id = p.history_id
+    ${groupedByGroup ? 'LEFT JOIN material_groups g ON g.id = h.group_id' : ''}
+    LEFT JOIN (
+      SELECT plan_id, COUNT(*) AS review_rows,
+        MAX((status = 'pending' AND due_at <= NOW()) OR (status = 'postponed'
+          AND (postponed_until <= NOW() OR (postponed_until IS NULL AND due_at <= NOW())))) AS is_due
+      FROM memory_reviews GROUP BY plan_id
+    ) r ON r.plan_id = p.id
+    LEFT JOIN (
+      SELECT plan_id, COUNT(*) AS reviewed_count, COUNT(rating) AS rated_count,
+        SUM(rating <> 'again') AS recalled_count
+      FROM memory_review_logs WHERE undone = 0 GROUP BY plan_id
+    ) l ON l.plan_id = p.id
+    WHERE p.enabled = 1 AND h.deleted_at IS NULL
+    ${groupedByGroup
+      ? "GROUP BY h.group_id, COALESCE(g.name, h.source_label, '未分组') ORDER BY total_plans DESC, group_name ASC LIMIT 12"
+      : "GROUP BY p.state ORDER BY FIELD(p.state, 'learning', 'relearning', 'review'), p.state"}
+  `
+}
+
+function memoryReviewSelectSql(whereSql, orderSql, limitSql = '', summary = false) {
   return `
     WITH ranked_memory_reviews AS (
       SELECT
@@ -340,9 +371,9 @@ function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
       c.id AS card_id,
       c.position AS card_position,
       c.front AS card_front,
-      c.answer AS card_answer,
-      COALESCE(c.hint, '') AS card_hint,
-      COALESCE(c.explanation, '') AS card_explanation,
+      ${summary ? "''" : 'c.answer'} AS card_answer,
+      ${summary ? "''" : "COALESCE(c.hint, '')"} AS card_hint,
+      ${summary ? "''" : "COALESCE(c.explanation, '')"} AS card_explanation,
       c.source_item_id,
       c.source_revision,
       c.source_checked_revision,
@@ -372,7 +403,7 @@ function memoryReviewSelectSql(whereSql, orderSql, limitSql = '') {
         1
       ) AS retrievability,
       l.rating,
-      COALESCE(NULLIF(c.answer, ''), h.result) AS result_preview,
+      ${summary ? "SUBSTR(COALESCE(NULLIF(c.answer, ''), h.result), 1, 500)" : "COALESCE(NULLIF(c.answer, ''), h.result)"} AS result_preview,
       CHAR_LENGTH(COALESCE(NULLIF(c.answer, ''), h.result)) AS result_length,
       DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s') AS history_created_at
     FROM ranked_memory_reviews r
@@ -889,27 +920,29 @@ async function backfillMemoryPlans(conn) {
 }
 
 const MEMORY_DATA_CACHE_MS = 30_000
-let memoryDataCache = null
+const memoryDataCache = new Map()
 
 function invalidateMemoryDataCache() {
-  memoryDataCache = null
+  memoryDataCache.clear()
 }
 
-async function loadMemoryData(conn, settings) {
+async function loadMemoryData(conn, settings, options = {}) {
   if (!settings.memoryEnabled) return EMPTY_MEMORY_DATA
-  const cacheKey = memorySettingsFingerprint(settings)
-  if (memoryDataCache?.key === cacheKey && memoryDataCache.expiresAt > Date.now()) {
-    return memoryDataCache.value
-  }
-  const value = loadMemoryDataUncached(conn, settings).catch((error) => {
-    if (memoryDataCache?.value === value) memoryDataCache = null
+  const summary = options.summary === true
+  const cacheKey = `${memorySettingsFingerprint(settings)}:${summary}`
+  const cached = memoryDataCache.get(cacheKey)
+  if (cached?.expiresAt > Date.now()) return cached.value
+  const value = loadMemoryDataUncached(conn, settings, summary).catch((error) => {
+    if (memoryDataCache.get(cacheKey)?.value === value) memoryDataCache.delete(cacheKey)
     throw error
   })
-  memoryDataCache = { expiresAt: Date.now() + MEMORY_DATA_CACHE_MS, key: cacheKey, value }
+  // 中文注释：Web 摘要和旧客户端完整正文各保留一份缓存，协议切换不会复用错误载荷。
+  if (!memoryDataCache.has(cacheKey) && memoryDataCache.size >= 2) memoryDataCache.delete(memoryDataCache.keys().next().value)
+  memoryDataCache.set(cacheKey, { expiresAt: Date.now() + MEMORY_DATA_CACHE_MS, value })
   return value
 }
 
-async function loadMemoryDataUncached(conn, settings) {
+async function loadMemoryDataUncached(conn, settings, summary = false) {
   const limit = normalizeDailyReviewLimit(settings.memoryMaxDailyReviews)
   const notifyTime = normalizeNotifyTime(settings.memoryNotifyTime)
   const pause = memoryPauseSql(settings)
@@ -921,6 +954,7 @@ async function loadMemoryDataUncached(conn, settings) {
        ${pause.sql}`,
       'ORDER BY p.lapse_count DESC, COALESCE(r.postponed_until, r.due_at) ASC',
       `LIMIT ${limit}`,
+      summary,
     ),
     pause.params,
   )
@@ -931,6 +965,7 @@ async function loadMemoryDataUncached(conn, settings) {
        ${pause.sql}`,
       'ORDER BY COALESCE(r.postponed_until, r.due_at) ASC, r.stage ASC',
       'LIMIT 20',
+      summary,
     ),
     pause.params,
   )
@@ -1023,39 +1058,8 @@ async function loadMemoryDataUncached(conn, settings) {
     ORDER BY date ASC
   `)
 
-  const [groupStatsRows] = await conn.query(`
-    SELECT
-      h.group_id,
-      COALESCE(g.name, h.source_label, '未分组') AS group_name,
-      COUNT(DISTINCT p.id) AS total_plans,
-      COUNT(DISTINCT CASE WHEN ((r.status = 'pending' AND r.due_at <= NOW()) OR (r.status = 'postponed' AND (r.postponed_until <= NOW() OR (r.postponed_until IS NULL AND r.due_at <= NOW())))) ${pause.sql} THEN r.plan_id END) AS due_count,
-      COUNT(DISTINCT l.id) AS reviewed_count,
-      COALESCE(ROUND(100 * AVG(l.rating <> 'again')), 0) AS recall_rate
-    FROM memory_plans p
-    INNER JOIN generation_history h ON h.id = p.history_id
-    LEFT JOIN material_groups g ON g.id = h.group_id
-    LEFT JOIN memory_reviews r ON r.plan_id = p.id
-    LEFT JOIN memory_review_logs l ON l.plan_id = p.id AND l.undone = 0
-    WHERE p.enabled = 1 AND h.deleted_at IS NULL
-    GROUP BY h.group_id, COALESCE(g.name, h.source_label, '未分组')
-    ORDER BY total_plans DESC, group_name ASC
-    LIMIT 12
-  `, pause.params)
-  const [stateStatsRows] = await conn.query(`
-    SELECT
-      p.state,
-      COUNT(DISTINCT p.id) AS total_plans,
-      COUNT(DISTINCT CASE WHEN (r.status = 'pending' AND r.due_at <= NOW()) OR (r.status = 'postponed' AND (r.postponed_until <= NOW() OR (r.postponed_until IS NULL AND r.due_at <= NOW()))) THEN r.plan_id END) AS due_count,
-      COUNT(DISTINCT l.id) AS reviewed_count,
-      COALESCE(ROUND(100 * AVG(l.rating <> 'again')), 0) AS recall_rate
-    FROM memory_plans p
-    INNER JOIN generation_history h ON h.id = p.history_id
-    LEFT JOIN memory_reviews r ON r.plan_id = p.id
-    LEFT JOIN memory_review_logs l ON l.plan_id = p.id AND l.undone = 0
-    WHERE p.enabled = 1 AND h.deleted_at IS NULL
-    GROUP BY p.state
-    ORDER BY FIELD(p.state, 'learning', 'relearning', 'review'), p.state
-  `)
+  const [groupStatsRows] = await conn.query(memoryStatsSql(true, pause.sql), pause.params)
+  const [stateStatsRows] = await conn.query(memoryStatsSql(false))
 
   const totalReviews = Number(totals.total_reviews ?? 0)
   const reviewedCount = Number(totals.reviewed_count ?? 0)

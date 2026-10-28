@@ -156,6 +156,7 @@ export function useAppSystemFacade({
   useOpsSettingsLifecycle({
     active: {
       accessUnlocked,
+      busy: runtime.busy,
       settingsOpen,
       statusOk,
     },

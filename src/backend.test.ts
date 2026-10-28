@@ -7,6 +7,7 @@ import {
   parseDownloadFileName,
 } from './backend'
 import { createDesktopServiceProof } from './desktopService'
+import * as offlineDatabase from './modules/offlineDatabase'
 import { rotateOfflineQueueDatasetScope } from './modules/offlineQueueScope'
 
 function memoryStorage(): Storage {
@@ -104,4 +105,29 @@ describe('backend helpers', () => {
 
     await expect(opsRequest).rejects.toMatchObject({ name: 'AbortError' })
   })
+})
+
+
+it('returns a successful online response without waiting for optional snapshot storage', async () => {
+  vi.stubGlobal('window', {
+    __RTS_ACCESS_TOKEN__: '', clearTimeout, setTimeout, dispatchEvent: () => true,
+    localStorage: memoryStorage(), sessionStorage: memoryStorage(),
+    location: { origin: 'https://app.example.test' },
+  })
+  vi.stubGlobal('navigator', { onLine: true })
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ templates: [] }), { status: 200 })))
+  let release!: () => void
+  const cache = vi.spyOn(offlineDatabase, 'cacheOfflineSnapshot').mockImplementation(() => new Promise<void>((resolve) => { release = resolve }))
+  try {
+    const expectedScope = offlineDatabase.offlineSnapshotScope()
+    let completed = false
+    const request = callBackend('load_config_templates').then((value) => { completed = true; return value })
+    await vi.waitFor(() => expect(cache).toHaveBeenCalledOnce())
+    expect(cache.mock.calls[0]?.[3]).toBe(expectedScope)
+    await Promise.resolve()
+    expect(completed).toBe(true)
+    offlineDatabase.resetOfflineSnapshotScope()
+    release()
+    await expect(request).resolves.toEqual({ templates: [] })
+  } finally { release?.(); cache.mockRestore() }
 })

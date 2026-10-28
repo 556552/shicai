@@ -55,3 +55,16 @@ test('random stats persist repeated hits as one aggregate update', async () => {
     await conn.end()
   }
 })
+
+test('mixed generation advances every participating group in bounded batches', async () => {
+  const writes = []
+  const conn = {
+    query: async () => [[{ group_id: 1 }]],
+    execute: async (sql, params) => { writes.push({ sql, params }); return [{ affectedRows: 1 }] },
+  }
+  await syncRandomItemStats(conn, 1, [1], { useMixedGroups: true, activeMixedGroupIds: Array.from({ length: 2501 }, (_, index) => index + 1) }, 1)
+  const rounds = writes.filter(({ sql }) => sql.includes('INSERT INTO random_group_stats'))
+  assert.equal(rounds.length, 3)
+  assert.deepEqual(rounds.flatMap(({ params }) => params), Array.from({ length: 2501 }, (_, index) => index + 1))
+  assert.equal(writes.filter(({ sql }) => sql.includes('INSERT INTO random_item_stats')).length, 1)
+})

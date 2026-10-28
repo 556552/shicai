@@ -1,5 +1,5 @@
 import { Download, History, LogOut, RefreshCw, Search, Undo2, Upload } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   type DataDiagnostics,
   formatFileSize,
@@ -13,7 +13,8 @@ import {
   type ServerOpsStatus,
 } from './appSupport'
 import type { AccessAuditState, AccessSessionRevokeMode } from './accessAuditTypes'
-import { MANAGED_BACKUP_POLL_MS } from './appRuntimeConstants'
+import { ObjectVersionDetails } from './objectVersionDetails'
+import { DOCUMENT_PREVIEW_SEARCH_DEBOUNCE_MS, MANAGED_BACKUP_POLL_MS } from './appRuntimeConstants'
 import { opsStatusSummaryLabel } from './opsStatusLabel'
 import { useOpsBackend, type OperationJournalQuery } from './backendHooks'
 import { createVisibleFallbackCoordinator } from './useAppResourceRefresh'
@@ -62,8 +63,8 @@ export type OpsGovernancePanelProps = {
   onRefreshGovernance: () => void | Promise<void>
   onRunDataDiagnostics: () => void | Promise<void>
   onRunMediaConsistencyCheck: () => void | Promise<void>
-  onRestoreRecycleEntry: (entry: RecycleEntry) => void | Promise<void>
-  onUndoOperationEntry: (entry: OperationJournalEntry) => void | Promise<void>
+  onRestoreRecycleEntry: (entry: RecycleEntry | RecycleEntry[]) => Promise<RecycleEntry[]>
+  onUndoOperationEntry: (entry: OperationJournalEntry | OperationJournalEntry[]) => Promise<OperationJournalEntry[]>
   onFilterOperationJournal?: (query: OperationJournalQuery) => void | Promise<void>
   onLoadAccessAudit: () => Promise<AccessAuditState>
   onRevokeAccessSessions: (mode: AccessSessionRevokeMode, sessionId?: string) => Promise<boolean>
@@ -178,20 +179,6 @@ function objectVersionActionLabel(action: string) {
   if (action === 'update_quote') return '编辑语录'
   if (action.startsWith('update_')) return '更新'
   return action || '对象变更'
-}
-
-function objectVersionValueText(value: unknown) {
-  if (value === null || value === undefined || value === '') return '空'
-  if (typeof value === 'boolean') return value ? '是' : '否'
-  if (typeof value === 'string') return value
-  if (typeof value === 'number') return String(value)
-  try {
-    const text = JSON.stringify(value)
-    if (!text) return '复杂值'
-    return text.length > 240 ? `${text.slice(0, 239)}…` : text
-  } catch {
-    return '复杂值'
-  }
 }
 
 function objectVersionSearchText(entry: ObjectVersionEntry) {
@@ -381,6 +368,7 @@ export function OpsGovernancePanel({
   const [objectVersions, setObjectVersions] = useState<ObjectVersionEntry[]>([])
   const [objectVersionsLoading, setObjectVersionsLoading] = useState(false)
   const [objectVersionsError, setObjectVersionsError] = useState('')
+  const objectVersionsRequestRef = useRef(0)
   const [objectVersionTargetFilter, setObjectVersionTargetFilter] = useState<ObjectVersionTargetFilter>('all')
   const [restoringObjectVersionId, setRestoringObjectVersionId] = useState<number | null>(null)
   const [pendingObjectVersionRestore, setPendingObjectVersionRestore] = useState<ObjectVersionEntry | null>(null)
@@ -527,33 +515,32 @@ export function OpsGovernancePanel({
   }
 
   async function restoreSelectedRecycleEntries() {
-    const entries = selectedRecycleEntries
-    for (const entry of entries) {
-      await onRestoreRecycleEntry(entry)
-    }
-    setSelectedRecycleKeys(new Set())
+    const restored = await onRestoreRecycleEntry(selectedRecycleEntries)
+    const keys = new Set(restored.map(recycleKey))
+    setSelectedRecycleKeys((current) => new Set([...current].filter((key) => !keys.has(key))))
   }
 
   async function undoSelectedOperations() {
-    const entries = selectedOperationEntries
-    for (const entry of entries) {
-      await onUndoOperationEntry(entry)
-    }
-    setSelectedOperationKeys(new Set())
+    const undone = await onUndoOperationEntry(selectedOperationEntries)
+    const keys = new Set(undone.map(operationKey))
+    setSelectedOperationKeys((current) => new Set([...current].filter((key) => !keys.has(key))))
   }
 
   const refreshObjectVersions = useCallback(async () => {
     if (!statusOk) return
+    const request = ++objectVersionsRequestRef.current
     setObjectVersionsLoading(true)
     setObjectVersionsError('')
     try {
-      setObjectVersions(await opsBackend.loadObjectVersions(objectVersionTargetFilter))
+      // 普通浏览只加载摘要；字段名称搜索按需读取当前这一页差异，保留既有检索语义。
+      const entries = await opsBackend.loadObjectVersions({ targetType: objectVersionTargetFilter, includeChanges: Boolean(normalizedQuery) })
+      if (request === objectVersionsRequestRef.current) setObjectVersions(entries)
     } catch (error) {
-      setObjectVersionsError(error instanceof Error ? error.message : '对象版本读取失败')
+      if (request === objectVersionsRequestRef.current) setObjectVersionsError(error instanceof Error ? error.message : '对象版本读取失败')
     } finally {
-      setObjectVersionsLoading(false)
+      if (request === objectVersionsRequestRef.current) setObjectVersionsLoading(false)
     }
-  }, [objectVersionTargetFilter, opsBackend, statusOk])
+  }, [normalizedQuery, objectVersionTargetFilter, opsBackend, statusOk])
 
   async function confirmObjectVersionRestore() {
     if (!pendingObjectVersionRestore) return
@@ -686,8 +673,8 @@ export function OpsGovernancePanel({
 
   useEffect(() => {
     if (activeView !== 'versions' || !statusOk) return
-    const refreshTimer = window.setTimeout(() => void refreshObjectVersions())
-    return () => window.clearTimeout(refreshTimer)
+    const refreshTimer = window.setTimeout(() => void refreshObjectVersions(), DOCUMENT_PREVIEW_SEARCH_DEBOUNCE_MS)
+    return () => { window.clearTimeout(refreshTimer); objectVersionsRequestRef.current += 1 }
   }, [activeView, refreshObjectVersions, statusOk])
 
   useEffect(() => {
@@ -1258,21 +1245,7 @@ export function OpsGovernancePanel({
                             <strong>{objectVersionTargetLabel(entry.targetType)} · {entry.targetLabel || entry.targetKey}</strong>
                             <small>{objectVersionActionLabel(entry.action)} · {entry.createdAt.slice(0, 16)} · 操作者 {entry.actorLabel || '本机操作'}</small>
                             <small title={entry.sourceDevice || undefined}>来源设备 {compactAuditText(entry.sourceDevice || '旧版本未记录', 120)}</small>
-                            <details className="object-version-diff">
-                              <summary>字段差异 {entry.changes.length} 项</summary>
-                              {entry.changes.length ? (
-                                <div>
-                                  {entry.changes.map((change) => (
-                                    <span key={change.path}>
-                                      <strong>{change.label}</strong>
-                                      <em>{objectVersionValueText(change.before)}</em>
-                                      <i>→</i>
-                                      <em>{objectVersionValueText(change.after)}</em>
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : <small>快照内容没有业务字段变化。</small>}
-                            </details>
+                            <ObjectVersionDetails entry={entry} />
                           </div>
                           <NativeButton
                             className="native-action-button compact"

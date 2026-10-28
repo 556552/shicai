@@ -380,6 +380,7 @@ function sendMissingMedia(res, sendJson, message) {
 }
 
 function pipeMediaFileResponse(filePath, res) {
+  if (res.destroyed || res.writableEnded) return
   const stream = createReadStream(filePath)
   const closeStream = () => stream.destroy()
   res.on('close', closeStream)
@@ -417,6 +418,7 @@ export async function serveMediaAsset(req, res, url, options = {}) {
   }
 
   const row = await withConfiguredConn((conn) => cachedMediaAssetRow(conn, scope, id))
+  if (res.destroyed || res.writableEnded) return true
   if (!row) {
     rememberMissingMedia(cacheKey)
     sendMissingMedia(res, sendJson, '图片不存在')
@@ -437,6 +439,7 @@ export async function serveMediaAsset(req, res, url, options = {}) {
     return true
   }
 
+  if (res.destroyed || res.writableEnded) return true
   const etag = `"${scope}-${id}-${variant}-${fileStat.size}-${Math.trunc(fileStat.mtimeMs)}"`
   const headers = {
     ...securityHeaders,

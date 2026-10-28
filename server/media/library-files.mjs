@@ -12,8 +12,9 @@ import {
 } from '../runtime/library-file-config.mjs'
 import { readLibraryText } from '../runtime/library-file-text.mjs'
 import { transformLibraryHtml, transformLibraryCss } from '../runtime/library-file-html.mjs'
-import { libraryMarkdownHtml, libraryNativeDocument, libraryReadingUrlResolver } from '../runtime/library-file-reading.mjs'
+import { libraryReadingUrlResolver } from '../runtime/library-file-reading.mjs'
 import { safeLibraryRelativePath } from '../runtime/library-file-archive.mjs'
+import { renderLibraryReading } from '../runtime/library-reading-worker-client.mjs'
 
 async function persistentPreviewSecret() {
   const configured = process.env.LIBRARY_FILE_PREVIEW_SECRET
@@ -177,11 +178,20 @@ export async function serveLibraryFile(req, res, url, { withConfiguredConn, send
   const reading = match[2] === 'reading' ? url.searchParams.get('format') || 'native' : url.searchParams.get('reading')
   const local = reading === 'local' || url.searchParams.get('local') === '1'
   const lookup = await withConfiguredConn(async (conn) => {
-    const [[file]] = await conn.execute(`SELECT f.* FROM library_files f INNER JOIN material_groups g ON g.id = f.group_id
+    const [[file]] = await conn.execute(`SELECT f.id, f.file_name, f.relative_path, f.mime_type, f.file_size,
+      f.content_hash, f.file_path, f.preview_path FROM library_files f INNER JOIN material_groups g ON g.id = f.group_id
       WHERE f.id = ? AND f.deleted_at IS NULL AND g.deleted_at IS NULL LIMIT 1`, [id])
     if (!file) return null
-    let metadata
-    try { metadata = JSON.parse(file.metadata_json || '{}') } catch { metadata = {} }
+    let metadata = {}
+    let metadataLoaded = false
+    const loadMetadata = async () => {
+      if (metadataLoaded) return
+      const [[row]] = await conn.execute('SELECT metadata_json FROM library_files WHERE id = ? LIMIT 1', [id])
+      try { metadata = JSON.parse(row?.metadata_json || '{}') } catch { metadata = {} }
+      metadataLoaded = true
+    }
+    // 二进制交付无需上传回执和阅读索引；只有转换正文时才读大元数据。
+    if (reading === 'native') await loadMetadata()
     let resource
     if (match[2] === 'original') resource = { ...file, file_id: id, role: 'original' }
     else {
@@ -200,14 +210,30 @@ export async function serveLibraryFile(req, res, url, { withConfiguredConn, send
     }
     if (!resource) return null
     let resources = []
-    if (reading || local || ['text/html', 'text/css'].includes(resource.mime_type)) [resources] = await conn.query('SELECT id, role, relative_path FROM library_file_resources WHERE file_id = ? ORDER BY id ASC', [id])
+    if (reading === 'native' || local || ['text/html', 'text/css'].includes(resource.mime_type)) {
+      await loadMetadata()
+      ;[resources] = await conn.query('SELECT id, role, relative_path FROM library_file_resources WHERE file_id = ? ORDER BY id ASC', [id])
+    }
     return { ...resource, resources, metadata, resource_links: metadata.resourceLinks || {}, source_url: metadata.resourceSources?.[resource.relative_path] }
   })
+  if (res.destroyed || res.writableEnded) return true
   if (!lookup) { sendJson(res, 404, { error: '文件不存在或已删除' }); return true }
   const absolute = resolveLibraryFilePath(lookup.file_path)
   let info
   try { info = await stat(absolute); if (!info.isFile()) throw new Error('not a file') }
   catch { sendJson(res, 404, { error: '原文件或预览资源缺失' }); return true }
+  if (res.destroyed || res.writableEnded) return true
+  const render = async (source, mode, ticket) => {
+    const controller = new AbortController()
+    const close = () => controller.abort(new Error('文件阅读已取消'))
+    res.once('close', close)
+    try {
+      if (res.destroyed || res.writableEnded) { close(); controller.signal.throwIfAborted() }
+      return await renderLibraryReading({ source, mode, mimeType: lookup.mime_type, row: {
+        file_id: lookup.file_id, relative_path: lookup.relative_path, resource_links: lookup.resource_links, source_url: lookup.source_url,
+      }, resources: lookup.resources, ticket, local }, { signal: controller.signal })
+    } finally { res.off('close', close) }
+  }
   if (reading && !['native', 'local', 'text', 'html'].includes(reading)) { sendJson(res, 400, { error: '阅读格式无效' }); return true }
   if (reading && !/^(?:text\/|application\/(?:json|xml))/.test(lookup.mime_type)) { sendJson(res, 415, { error: '此格式没有文本阅读副本，请下载原件或添加快照' }); return true }
   if (reading === 'text') {
@@ -222,7 +248,8 @@ export async function serveLibraryFile(req, res, url, { withConfiguredConn, send
     try {
       const source = await readLibraryText(absolute)
       const ticket = url.searchParams.get('ticket') || libraryPreviewTicket(id)
-      const document = libraryNativeDocument(source, lookup.mime_type, libraryReadingUrlResolver(lookup, lookup.resources, ticket))
+      const document = await render(source, 'native', ticket)
+      if (res.destroyed || res.writableEnded) return true
       if (lookup.relative_path === lookup.metadata?.readingRelativePath && lookup.metadata.documentOutline) document.outline = lookup.metadata.documentOutline
       const body = { ...document, resourcePath: lookup.relative_path, textEncoding: LIBRARY_FILE_TEXT_ENCODING, textMaxBytes: LIBRARY_FILE_TEXT_MAX_BYTES }
       if (req.method === 'HEAD') { res.writeHead(200, { ...securityHeaders, ...responseCors, 'content-type': 'application/json', 'cache-control': 'private, no-store' }); res.end() }
@@ -251,7 +278,8 @@ export async function serveLibraryFile(req, res, url, { withConfiguredConn, send
     let transformed
     try {
       const source = await readLibraryText(absolute)
-      transformed = Buffer.from(rewriteLibrarySnapshot(lookup.mime_type === 'text/markdown' ? libraryMarkdownHtml(source) : source, lookup, url, inlineHtml, local))
+      transformed = Buffer.from(await render(source, inlineHtml ? 'html' : 'css', url.searchParams.get('ticket') || libraryPreviewTicket(id)))
+      if (res.destroyed || res.writableEnded) return true
     } catch (error) { sendJson(res, error.statusCode || 500, { error: error.message }); return true }
     headers['content-length'] = String(transformed.length)
     headers['content-security-policy'] = "sandbox allow-same-origin; default-src 'none'; img-src 'self' data:; media-src 'self'; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'none'; frame-src 'none'; connect-src 'none'; form-action 'none'; base-uri 'none'"
@@ -265,6 +293,7 @@ export async function serveLibraryFile(req, res, url, { withConfiguredConn, send
   if (range) { headers['content-range'] = `bytes ${range.start}-${range.end}/${info.size}`; headers['content-length'] = String(range.end - range.start + 1) }
   res.writeHead(range ? 206 : 200, headers)
   if (req.method === 'HEAD') { res.end(); return true }
+  if (res.destroyed || res.writableEnded) return true
   const stream = createReadStream(absolute, range || {})
   const close = () => stream.destroy()
   res.once('close', close)

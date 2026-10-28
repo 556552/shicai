@@ -86,7 +86,10 @@ export function feedbackCalibrationInterval(
   clean.forEach((item) => {
     const probability = clampRate(item.confidencePercent / 100)
     const index = Math.min(count - 1, Math.floor(probability * count))
-    bins.set(index, [...(bins.get(index) ?? []), { achieved: item.achieved, probability }])
+    // 分箱数组仅在本次统计内使用，原地追加避免同概率样本反复复制整箱。
+    const values = bins.get(index) ?? []
+    values.push({ achieved: item.achieved, probability })
+    bins.set(index, values)
   })
   let error = 0
   let minimumError = 0

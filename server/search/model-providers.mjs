@@ -52,7 +52,9 @@ async function fetchJson(url, init, timeoutMs, responseMaxBytes = SEARCH_CONFIG.
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   timer.unref?.()
   try {
-    const response = await fetch(url, { ...init, signal: controller.signal })
+    const signal = init.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal
+    signal.throwIfAborted()
+    const response = await fetch(url, { ...init, signal })
     if (!response.ok) {
       await response.body?.cancel?.().catch(() => undefined)
       throw new Error(`模型服务返回 HTTP ${response.status}`)
@@ -159,8 +161,9 @@ export function createRerankProvider(config = SEARCH_CONFIG) {
   if (config.rerankProvider === 'http-json') {
     if (!config.rerankEndpoint) return null
     return {
-      async rerank(query, documents) {
+      async rerank(query, documents, { signal } = {}) {
         const payload = await fetchJson(config.rerankEndpoint, {
+          signal,
           method: 'POST',
           headers: {
             'content-type': 'application/json',
@@ -186,9 +189,11 @@ export function createRerankProvider(config = SEARCH_CONFIG) {
     }
   }
   return {
-    async rerank(query, documents) {
+    async rerank(query, documents, { signal } = {}) {
       if (!documents.length) return []
+      signal?.throwIfAborted()
       const classifier = await localRerankPipeline(config)
+      signal?.throwIfAborted()
       // 中文注释：Cross-Encoder 必须把查询和候选作为句对编码，不能分别生成向量后再算余弦。
       const inputs = classifier.tokenizer(new Array(documents.length).fill(query), {
         text_pair: documents,
@@ -196,6 +201,7 @@ export function createRerankProvider(config = SEARCH_CONFIG) {
         truncation: true,
       })
       const outputs = await classifier.model(inputs)
+      signal?.throwIfAborted()
       return Array.from(outputs.logits.data, sigmoid)
     },
   }

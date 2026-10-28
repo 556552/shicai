@@ -1,7 +1,7 @@
 import { normalizeEvolutionConfig } from '../../shared/competitionEvolution.mjs'
 import { computeCompetitionRunAsync } from './competition-worker-client.mjs'
 import { normalizeCompetitionInput } from '../../shared/competition.mjs'
-import { competitionHash, competitionRequestId, insertCompetitionRun, loadCompetitionRequest, loadCompetitionSource } from './competition-storage.mjs'
+import { competitionHash, competitionRequestId, insertCompetitionRun, loadCompetitionRequest, loadCompetitionSource, loadCompetitionSourceSummary } from './competition-storage.mjs'
 
 function conflict(latestRunId) {
   const error = new Error(latestRunId == null ? '该群体最新报告已删除，请新建竞争群体' : '该群体已有更新的报告，请打开最新轮次后继续')
@@ -16,10 +16,10 @@ function cohortId(requestId) {
   return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-${hash.slice(12, 16)}-${hash.slice(16, 20)}-${hash.slice(20)}`
 }
 
-async function findCohort(conn, source) {
-  const report = source.deleted_at_ms === null ? JSON.parse(source.report_json) : null
-  const [rows] = report?.evolution?.cohortId
-    ? await conn.execute('SELECT * FROM competition_cohorts WHERE cohort_uid = ? LIMIT 1', [report.evolution.cohortId])
+async function findCohort(conn, source, report) {
+  const uid = source.cohort_uid ?? report?.evolution?.cohortId
+  const [rows] = uid
+    ? await conn.execute('SELECT * FROM competition_cohorts WHERE cohort_uid = ? LIMIT 1', [uid])
     : await conn.execute('SELECT * FROM competition_cohorts WHERE root_run_id = ? LIMIT 1', [source.id])
   return rows[0] ?? null
 }
@@ -32,7 +32,8 @@ export function createCompetitionRoundOperations(ctx) {
     const requestId = competitionRequestId(payload.requestId)
     const input = normalizeCompetitionInput(payload.input)
     const source = await read((conn) => loadCompetitionSource(conn, sourceId))
-    const previousConfig = JSON.parse(source.report_json)?.evolution?.config
+    const prior = JSON.parse(source.report_json)
+    const previousConfig = prior?.evolution?.config
     let receiptConfig
     if (operation === 'advance' && payload.config === undefined && !previousConfig) {
       const [receipts] = await read((conn) => conn.execute('SELECT report_json FROM competition_runs WHERE request_id = ? AND deleted_at_ms IS NULL LIMIT 1', [requestId]))
@@ -50,8 +51,7 @@ export function createCompetitionRoundOperations(ctx) {
     const previous = await read((conn) => loadCompetitionRequest(conn, requestId, hash))
     if (previous) return previous
     if (source.deleted_at_ms !== null) throw new Error('模拟记录不存在或已删除')
-    const prior = JSON.parse(source.report_json)
-    const cohort = await read((conn) => findCohort(conn, source))
+    const cohort = await read((conn) => findCohort(conn, source, prior))
     if (prior.evolution && !cohort) throw new Error('竞争群体状态缺失，无法继续推进，请新建群体')
     if (cohort && Number(cohort.latest_run_id) !== Number(source.id)) throw conflict(cohort.latest_run_id)
     if (cohort && operation === 'advance' && competitionHash(JSON.parse(cohort.config_json)) !== competitionHash(config)) throw new Error('同一群体的演化规则已固定，请沿用原配置或创建新群体')
@@ -89,7 +89,7 @@ export function createCompetitionRoundOperations(ctx) {
         const existing = await loadCompetitionRequest(conn, requestId, hash)
         if (existing) return existing
         if (error?.code === 'ER_DUP_ENTRY' || error?.code === 'COMPETITION_ROUND_CONFLICT') {
-          const latest = await findCohort(conn, source)
+          const latest = await findCohort(conn, source, prior)
           throw conflict(latest ? latest.latest_run_id : source.id)
         }
         throw error
@@ -101,15 +101,14 @@ export function createCompetitionRoundOperations(ctx) {
     advance: (payload) => mutate(payload, 'advance'),
     compare: (payload) => mutate(payload, 'compare'),
     load: (payload) => read(async (conn) => {
-      const source = await loadCompetitionSource(conn, payload.runId)
+      const source = await loadCompetitionSourceSummary(conn, payload.runId)
       if (source.deleted_at_ms !== null) throw new Error('模拟记录不存在或已删除')
       const cohort = await findCohort(conn, source)
-      if (JSON.parse(source.report_json).evolution && !cohort) throw new Error('竞争群体状态缺失，无法继续推进，请新建群体')
+      if (Number(source.round_number) > 1 && !cohort) throw new Error('竞争群体状态缺失，无法继续推进，请新建群体')
       if (!cohort) return { cohortId: null, latestRunId: Number(source.id), revision: 1, round: 1, config: null }
       if (cohort.latest_run_id === null) throw conflict(null)
-      const latest = await loadCompetitionSource(conn, cohort.latest_run_id)
-      const report = latest.deleted_at_ms === null ? JSON.parse(latest.report_json) : null
-      return { cohortId: cohort.cohort_uid, latestRunId: Number(cohort.latest_run_id), revision: Number(cohort.revision), round: report?.evolution?.round ?? Number(cohort.revision), config: JSON.parse(cohort.config_json) }
+      const latest = Number(cohort.latest_run_id) === Number(source.id) ? source : await loadCompetitionSourceSummary(conn, cohort.latest_run_id)
+      return { cohortId: cohort.cohort_uid, latestRunId: Number(cohort.latest_run_id), revision: Number(cohort.revision), round: latest.deleted_at_ms === null ? Number(latest.round_number) : Number(cohort.revision), config: JSON.parse(cohort.config_json) }
     }),
   }
 }

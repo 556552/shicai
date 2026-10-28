@@ -301,7 +301,7 @@ function MarkdownSegments({
     }
     const idle = window.requestIdleCallback(release, { timeout: 600 })
     return () => window.cancelIdleCallback(idle)
-  }, [pending, revision, segments.length])
+  }, [pending, revision, segments.length, visibleCount])
 
   if (segments.length === 1) {
     return <MarkdownSegment components={components} config={config} source={source} resourceResolver={resourceResolver} headingAnchorPrefix={headingAnchorPrefix} sourceLineMapping={sourceLineMapping} />

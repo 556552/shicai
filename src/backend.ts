@@ -627,8 +627,10 @@ export async function callBackend<T>(command: BackendCommandName, payload: Paylo
     assertOfflineQueueRequestScope(requestScope)
     // 已受 Service Worker 控制时由其缓存网络响应，避免同一 JSON 在主线程再次解析和写入。
     if (isBrowserRuntime() && isOfflineSnapshotCommand(command) && !serviceWorkerOwnsOfflineSnapshots()) {
-      await cacheOfflineSnapshot(command, validatedPayload, validated, snapshotScope).catch(() => undefined)
-      assertOfflineQueueRequestScope(requestScope)
+      // 可选落盘不能延迟成功响应；继续使用发请求时固定的隔离 ID。
+      window.setTimeout(() => {
+        void cacheOfflineSnapshot(command, validatedPayload, validated, snapshotScope).catch(() => undefined)
+      }, 0)
     }
     return validated
   }

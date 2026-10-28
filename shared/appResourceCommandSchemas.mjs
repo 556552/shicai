@@ -76,6 +76,7 @@ export function validateAppResources(payload) {
     includeMaterialPage: source.includeMaterialPage !== false,
     includeCatalog: source.includeCatalog !== false,
     includeDisplayFeedback: source.includeDisplayFeedback !== false,
+    memorySummary: source.memorySummary === true,
     ...(source.materialQuery === undefined ? {} : { materialQuery: validateMaterialPage(source.materialQuery) }),
     ...(source.historyQuery === undefined ? {} : { historyQuery: validateHistoryPage(source.historyQuery) }),
   }
@@ -88,6 +89,7 @@ function validateLoadAppData(payload) {
   return {
     ...source,
     materialQuery: validateMaterialPage(objectOrEmpty(source.materialQuery, '素材分页')),
+    memorySummary: source.memorySummary === true,
     ...(source.historyQuery === undefined ? {} : { historyQuery: validateHistoryPage(source.historyQuery) }),
     ...(deferResources === true ? { deferResources: true } : {}),
   }

@@ -1,3 +1,4 @@
+import { syncItemTags } from '../runtime/tags.mjs'
 import { ACCESS_TOKEN_TTL_MS, BOOKMARK_TOKEN_TTL_MS } from '../runtime/config.mjs'
 import {
   loadOpenCapabilitySettings,
@@ -60,7 +61,6 @@ export function createAccessRepository(ctx) {
     saveSettingsToDb,
     sha256,
     sourceDeviceLabel,
-    syncMaterialGroupTags,
     testMysqlConnection,
     updateAutomationTask,
     verifyAccessPassword,
@@ -269,7 +269,7 @@ export function createAccessRepository(ctx) {
           )
           const itemId = Number(result.insertId)
           await insertMaterialSourceArtifact(conn, itemId, null, value)
-          await syncMaterialGroupTags(conn, groupId)
+          await syncItemTags(conn, 'material', itemId, JSON.parse(mergedTagsJson(tags, title, value)))
           await writeOperationJournal(conn, {
             action: 'bookmark_save',
             targetType: 'material_item',
@@ -300,6 +300,7 @@ export function createAccessRepository(ctx) {
     async load_app_data(payload) {
       return appData(payload.groupId ?? null, {
         deferResources: payload.deferResources === true,
+        memorySummary: payload.memorySummary === true,
         materialQuery: payload.materialQuery,
         historyQuery: payload.historyQuery,
       })

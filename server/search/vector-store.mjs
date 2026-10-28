@@ -2,6 +2,7 @@ import { SEARCH_CONFIG, effectiveExactVectorLimit, searchModelKey } from './conf
 import { endianness } from 'node:os'
 
 let vectorSnapshot = null
+let loadingSnapshot = null
 
 // 当前生产 MySQL 的原生预处理不接受 LIMIT 参数；只允许边界归一后的整数字面量进入 SQL。
 export function boundedSearchSqlLimit(value, maximum, label = '搜索查询条数') {
@@ -89,28 +90,36 @@ async function loadVectorSnapshot(conn, config) {
   )
   const snapshotKey = `${conn.driver}:${status?.index_uid ?? ''}:${Number(status?.generation ?? 0)}:${modelKey}:${vectorLimit}`
   if (vectorSnapshot?.key === snapshotKey) return vectorSnapshot
-  const [rows] = await conn.execute(
-    `SELECT d.source_type, d.source_id, d.group_id, d.metadata_json,
-       c.id AS chunk_id,
-       e.dimensions, e.vector_blob
-     FROM search_chunk_embeddings e
-     INNER JOIN search_chunks c ON c.id = e.chunk_id
-     INNER JOIN search_documents d ON d.id = c.document_id
-     WHERE e.model_key = ?
-     ORDER BY d.id ASC, c.ordinal ASC
-     LIMIT ${snapshotLimit}`,
-    [modelKey],
-  )
-  vectorSnapshot = {
-    key: snapshotKey,
-    rows: rows.slice(0, vectorLimit).map(({ vector_blob: vectorBlob, metadata_json: metadataJson, dimensions, ...row }) => {
-      const vector = decodeSearchVector(vectorBlob, Number(dimensions))
-      if (!vector) return null
-      return { ...row, metadata: parsedMetadata(metadataJson), vector, vectorMagnitude: vectorMagnitude(vector) }
-    }).filter(Boolean),
-    truncated: rows.length > vectorLimit,
-  }
-  return vectorSnapshot
+  if (loadingSnapshot?.key === snapshotKey) return loadingSnapshot.promise
+  // 同代冷请求共享一次有字节预算的装载，旧代完成不能覆盖重建后的缓存。
+  const loading = { key: snapshotKey, promise: null }
+  loadingSnapshot = loading
+  loading.promise = (async () => {
+    const [rows] = await conn.execute(
+      `SELECT d.source_type, d.source_id, d.group_id, d.metadata_json,
+         c.id AS chunk_id,
+         e.dimensions, e.vector_blob
+       FROM search_chunk_embeddings e
+       INNER JOIN search_chunks c ON c.id = e.chunk_id
+       INNER JOIN search_documents d ON d.id = c.document_id
+       WHERE e.model_key = ?
+       ORDER BY d.id ASC, c.ordinal ASC
+       LIMIT ${snapshotLimit}`,
+      [modelKey],
+    )
+    const snapshot = {
+      key: snapshotKey,
+      rows: rows.slice(0, vectorLimit).map(({ vector_blob: vectorBlob, metadata_json: metadataJson, dimensions, ...row }) => {
+        const vector = decodeSearchVector(vectorBlob, Number(dimensions))
+        if (!vector) return null
+        return { ...row, metadata: parsedMetadata(metadataJson), vector, vectorMagnitude: vectorMagnitude(vector) }
+      }).filter(Boolean),
+      truncated: rows.length > vectorLimit,
+    }
+    if (loadingSnapshot === loading) vectorSnapshot = snapshot
+    return snapshot
+  })().finally(() => { if (loadingSnapshot === loading) loadingSnapshot = null })
+  return loading.promise
 }
 
 async function hydrateVectorResults(conn, results) {
@@ -127,6 +136,7 @@ async function hydrateVectorResults(conn, results) {
 
 export function invalidateSearchVectorSnapshot() {
   vectorSnapshot = null
+  loadingSnapshot = null
 }
 
 export async function hasSearchVectors(conn, config = SEARCH_CONFIG) {

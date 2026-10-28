@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import os from 'node:os'
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { dataDir } from './config.mjs'
@@ -79,50 +80,60 @@ function drainQueue() {
   }
 }
 
-function runCodeRepositoryWorker(payload) {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('./code-repository-worker.mjs', import.meta.url), {
-      workerData: {
-        ...payload,
-        snapshotRoot: path.join(snapshotRoot, 'code-repositories'),
-        temporaryRoot: os.tmpdir(),
-        allowedLocalRoots,
-        allowedRemoteHosts,
-      },
-      resourceLimits: {
-        maxOldGenerationSizeMb: 256,
-        maxYoungGenerationSizeMb: 32,
-        stackSizeMb: 8,
-      },
+async function runCodeRepositoryWorker(payload) {
+  const root = path.join(snapshotRoot, 'code-repositories')
+  await mkdir(root, { recursive: true })
+  // 临时目录由父线程拥有，硬终止不会跳过清理；与最终快照同盘保证原子发布。
+  const directory = await mkdtemp(path.join(root, '.work-'))
+  let worker
+  const children = new Set()
+  const stopChildren = async () => {
+    const pids = [...children]
+    children.clear()
+    await Promise.all(pids.map(async (pid) => {
+      // Windows 没有 POSIX 进程组，必须连同 Git 启动的网络子进程一起停止。
+      if (process.platform === 'win32') {
+        await new Promise((resolve) => execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 5_000 }, resolve))
+      } else {
+        try { process.kill(-pid, 'SIGKILL') } catch { /* 子进程可能已经退出。 */ }
+      }
+    }))
+  }
+  try {
+    return await new Promise((resolve, reject) => {
+      worker = new Worker(new URL('./code-repository-worker.mjs', import.meta.url), {
+        workerData: { ...payload, snapshotRoot: root, temporaryRoot: directory, snapshotStagingRoot: directory,
+          allowedLocalRoots, allowedRemoteHosts },
+        resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 32, stackSizeMb: 8 },
+      })
+      let settled = false
+      const finish = (error, result) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        if (error) reject(error)
+        else resolve(result)
+      }
+      const timer = setTimeout(() => finish(new Error('代码仓库转换超时，请缩小仓库范围或调整转换服务限制')), conversionTimeoutMs)
+      worker.on('message', (message) => {
+        if (message?.type === 'child') {
+          if (Number.isSafeInteger(message.pid) && message.pid > 0) {
+            if (message.active) children.add(message.pid)
+            else children.delete(message.pid)
+          }
+          return
+        }
+        finish(message?.ok ? null : conversionError(message?.error), message?.result)
+      })
+      worker.once('error', (error) => finish(error))
+      worker.once('exit', (code) => finish(new Error(`代码仓库转换 Worker 异常退出（${code}）`)))
     })
-    let settled = false
-    const timer = setTimeout(() => {
-      if (settled) return
-      settled = true
-      void worker.terminate()
-      reject(new Error('代码仓库转换超时，请缩小仓库范围或调整转换服务限制'))
-    }, conversionTimeoutMs)
-    worker.once('message', (message) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      void worker.terminate()
-      if (message?.ok) resolve(message.result)
-      else reject(conversionError(message?.error))
-    })
-    worker.once('error', (error) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      reject(error)
-    })
-    worker.once('exit', (code) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      reject(new Error(`代码仓库转换 Worker 异常退出（${code}）`))
-    })
-  })
+  } finally {
+    await stopChildren()
+    if (worker) await worker.terminate().catch(() => undefined)
+    await stopChildren()
+    await rm(directory, { recursive: true, force: true })
+  }
 }
 
 function conversionError(value) {

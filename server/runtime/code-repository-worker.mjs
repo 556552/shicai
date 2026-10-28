@@ -86,7 +86,7 @@ export async function snapshotCodeRepository(input = {}) {
     const previousManifest = previousPointer?.snapshotId && previousPointer.snapshotId !== snapshotId
       ? await readJson(path.join(sourceDirectory, safePathSegment(previousPointer.snapshotId), 'manifest.json'))
       : null
-    const stagingDirectory = path.join(sourceDirectory, `.snapshot-${snapshotId}-${randomBytes(4).toString('hex')}`)
+    const stagingDirectory = path.join(input.snapshotStagingRoot || sourceDirectory, `.snapshot-${snapshotId}-${randomBytes(4).toString('hex')}`)
     await mkdir(stagingDirectory, { recursive: false })
     pendingSnapshotDirectory = stagingDirectory
     const archivePath = path.join(stagingDirectory, 'repository.tar.gz')
@@ -309,10 +309,10 @@ async function listRepositoryFiles(repositoryPath, commitSha, options, limits) {
 
 async function readGitBlobs(repositoryPath, files, limits) {
   if (!files.length) return []
-  const child = spawn('git', gitGlobalArguments(repositoryPath, ['cat-file', '--batch']), {
+  const child = trackedGitProcess(spawn('git', gitGlobalArguments(repositoryPath, ['cat-file', '--batch']), {
     env: gitEnvironment(),
-    stdio: ['pipe', 'pipe', 'pipe'],
-  })
+    stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32',
+  }))
   child.stdin.end(`${files.map((file) => file.blobHash).join('\n')}\n`)
   const output = []
   const errors = []
@@ -355,14 +355,14 @@ async function readGitBlobs(repositoryPath, files, limits) {
 }
 
 async function createRepositoryArchive(repositoryPath, commitSha, archivePath, limits) {
-  const child = spawn('git', gitGlobalArguments(repositoryPath, [
+  const child = trackedGitProcess(spawn('git', gitGlobalArguments(repositoryPath, [
     'archive',
     '--format=tar.gz',
     commitSha,
   ]), {
     env: gitEnvironment(),
-    stdio: ['ignore', 'pipe', 'pipe'],
-  })
+    stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32',
+  }))
   const errors = []
   child.stderr.on('data', (chunk) => errors.push(chunk))
   let archiveBytes = 0
@@ -407,7 +407,7 @@ async function gitText(repositoryPath, args, timeoutMs) {
 }
 
 async function gitBuffer(repositoryPath, args, timeoutMs, maxBuffer) {
-  const result = await execFileAsync('git', gitGlobalArguments(repositoryPath, args), {
+  const result = await executeGitFile('git', gitGlobalArguments(repositoryPath, args), {
     encoding: 'buffer',
     env: gitEnvironment(),
     maxBuffer: Math.max(1024 * 1024, maxBuffer),
@@ -419,7 +419,7 @@ async function gitBuffer(repositoryPath, args, timeoutMs, maxBuffer) {
 }
 
 async function git(repositoryPath, args, timeoutMs, options = {}) {
-  return execFileAsync('git', gitGlobalArguments(repositoryPath, args, options), {
+  return executeGitFile('git', gitGlobalArguments(repositoryPath, args, options), {
     encoding: 'utf8',
     env: gitEnvironment(),
     maxBuffer: 8 * 1024 * 1024,
@@ -427,6 +427,19 @@ async function git(repositoryPath, args, timeoutMs, options = {}) {
   }).catch((error) => {
     throw gitError(error)
   })
+}
+
+// 父线程记录进程组，Worker 超时/崩溃时仍能停止 Git 与其网络子进程。
+function trackedGitProcess(child) {
+  if (child.pid) parentPort?.postMessage({ type: 'child', pid: child.pid, active: true })
+  child.once('close', () => { if (child.pid) parentPort?.postMessage({ type: 'child', pid: child.pid, active: false }) })
+  return child
+}
+
+function executeGitFile(command, args, options) {
+  const promise = execFileAsync(command, args, { ...options, detached: process.platform !== 'win32' })
+  trackedGitProcess(promise.child)
+  return promise
 }
 
 function gitGlobalArguments(repositoryPath, args, options = {}) {

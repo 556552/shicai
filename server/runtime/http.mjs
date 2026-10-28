@@ -117,6 +117,7 @@ function sendBinary(res, statusCode, body, headers = {}) {
 async function sendFile(res, statusCode, filePath, headers = {}) {
   if (res.destroyed || res.writableEnded) return
   const fileStat = await stat(filePath)
+  if (res.destroyed || res.writableEnded) return
   if (!fileStat.isFile()) throw new Error('响应文件不存在')
   res.writeHead(statusCode, {
     ...SECURITY_HEADERS,
@@ -160,6 +161,7 @@ async function sendFile(res, statusCode, filePath, headers = {}) {
 }
 
 function pipeFileResponse(filePath, res) {
+  if (res.destroyed || res.writableEnded) return
   const stream = createReadStream(filePath)
   const closeStream = () => {
     if (!res.writableEnded && !stream.destroyed) stream.destroy()
@@ -366,6 +368,7 @@ async function serveStatic(req, res) {
     const fileStat = await staticFileStat(filePath, immutable)
     if (!fileStat.isFile()) throw new Error('not a file')
     const selected = await compressedFileVariant(req, filePath, immutable)
+    if (res.destroyed || res.writableEnded) return
 
     const cacheControl =
       normalized === 'index.html' || normalized === 'sw.js' || normalized === 'build-info.json'

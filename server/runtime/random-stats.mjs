@@ -152,11 +152,13 @@ export async function syncRandomItemStats(conn, historyId, resultItemIds, ruleSn
   }
 
   // 中文注释：未命中轮次由分组轮次与条目最后命中轮次相减得到；一次生成只写分组数 + 命中数。
-  for (const currentGroupId of groupIds) {
+  const participatingGroupIds = [...groupIds]
+  for (let offset = 0; offset < participatingGroupIds.length; offset += RANDOM_STATS_BATCH_SIZE) {
+    const batch = participatingGroupIds.slice(offset, offset + RANDOM_STATS_BATCH_SIZE)
     await conn.execute(
-      `INSERT INTO random_group_stats (group_id, current_round) VALUES (?, 1)
+      `INSERT INTO random_group_stats (group_id, current_round) VALUES ${batch.map(() => '(?, 1)').join(',')}
        ON DUPLICATE KEY UPDATE current_round = current_round + 1, updated_at = CURRENT_TIMESTAMP`,
-      [currentGroupId],
+      batch,
     )
   }
 

@@ -62,3 +62,34 @@ describe('custom field engine', () => {
       .toEqual([{ fieldId: 'minutes', operator: 'gte', value: 60 }])
   })
 })
+
+
+describe('formula evaluation work', () => {
+  it('evaluates a repeated dependency once per item and does not retain stale values', () => {
+    const schema = normalizeMaterialFieldSchema({ fields: [
+      { id: 'base', name: 'Base', type: 'number' },
+      ...Array.from({ length: 12 }, (_, index) => ({
+        id: `f${index}`, name: `F${index}`, type: 'formula',
+        formula: index ? `{f${index - 1}} + {f${index - 1}}` : '{base} + {base}',
+      })),
+    ] })
+    let reads = 0
+    let value = 1
+    const item = { customFields: { get base() { reads += 1; return value } } }
+    expect(materialCustomFieldValue(item, schema.fields.at(-1)!, schema)).toBe(4096)
+    expect(reads).toBe(1)
+    value = 3
+    expect(materialCustomFieldValue(item, schema.fields.at(-1)!, schema)).toBe(12288)
+    expect(reads).toBe(2)
+  })
+
+  it('keeps cycle-dependent fallback values separate between roots', () => {
+    const schema = normalizeMaterialFieldSchema({ fields: [
+      { id: 'a', name: 'A', type: 'formula', formula: 'a({b})' },
+      { id: 'b', name: 'B', type: 'formula', formula: 'b({a})' },
+      { id: 'root', name: 'Root', type: 'formula', formula: '{a} / {b}' },
+    ] })
+    expect(materialCustomFieldValue({}, schema.fields[2], schema)).toBe('a(b()) / b(a())')
+    expect(renderMaterialFieldTemplate('{a} | {b}', {}, schema)).toBe('a(b()) | b(a())')
+  })
+})

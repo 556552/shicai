@@ -395,9 +395,9 @@ export function useAppBackend() {
     initializeDatabase: (config: DbConfig) =>
       callBackend<AppData>('initialize_database', { config }),
     loadAppData: (groupId: number | null, deferResources = false) =>
-      callBackend<AppData>('load_app_data', { groupId, ...(deferResources ? { deferResources: true } : {}) }),
+      callBackend<AppData>('load_app_data', { groupId, memorySummary: true, ...(deferResources ? { deferResources: true } : {}) }),
     loadAppResources: (request: AppDataResourceRequest, options?: BackendRequestOptions) =>
-      callBackend<AppDataResourceResponse>('load_app_resources', request, options),
+      callBackend<AppDataResourceResponse>('load_app_resources', { ...request, memorySummary: true }, options),
     globalSearch: (query: string, limit = 8, mode: GlobalSearchMode = 'auto') =>
       callBackend<GlobalSearchResponse>('global_search', { query, limit, mode }),
     loadSearchIndexStatus: () =>
@@ -463,8 +463,8 @@ export function useOpsBackend() {
         'load_operation_journal',
         typeof query === 'number' ? { limit: query } : query,
       ),
-    loadObjectVersions: (targetType = 'all', searchTerm = '', limit = 160) =>
-      callBackend<ObjectVersionEntry[]>('load_object_versions', { targetType, searchTerm, limit }),
+    loadObjectVersions: (query: { targetType?: string; searchTerm?: string; limit?: number; versionId?: number; includeChanges?: boolean } = {}) =>
+      callBackend<ObjectVersionEntry[]>('load_object_versions', query),
     loadDataDiagnostics: (duplicateLimit = 40) =>
       callBackend<DataDiagnostics>('load_data_diagnostics', { duplicateLimit }),
     exportDiagnosticBundle: () =>
@@ -1248,14 +1248,19 @@ export function useActionCounterBackend() {
 }
 
 
+// 全量与增量保存共享同一命令入口，分别校验对应响应。
+function saveClipboardRequest<T>(expectedRevision: number, expectedScope: string, content: { state: ClipboardState } | { draftPatch: import('./clipboardDraftPatch').ClipboardDraftPatch }) {
+  return callBackend<T>('save_clipboard_state', { clientProtocolVersion: CLIPBOARD_WRITE_PROTOCOL_VERSION, expectedRevision, expectedScope, ...content })
+}
+
 export function useClipboardBackend() {
   return useMemo(() => ({
     load: <SummaryOnly extends boolean = false>(summaryOnly?: SummaryOnly, options?: BackendRequestOptions) =>
       checkedClipboardResponse(callBackend<SummaryOnly extends true ? { revision: number; scope: string; pendingCount: number; captureEnabled: boolean } : ClipboardStateResponse>('load_clipboard_state', { summaryOnly: summaryOnly ?? false }, options), summaryOnly ?? false),
     save: (expectedRevision: number, expectedScope: string, state: ClipboardState) =>
-      checkedClipboardResponse(callBackend<ClipboardStateResponse>('save_clipboard_state', { clientProtocolVersion: CLIPBOARD_WRITE_PROTOCOL_VERSION, expectedRevision, expectedScope, state })),
+      checkedClipboardResponse(saveClipboardRequest<ClipboardStateResponse>(expectedRevision, expectedScope, { state })),
     saveDraftPatch: async (expectedRevision: number, expectedScope: string, baseline: ClipboardState, draftPatch: import('./clipboardDraftPatch').ClipboardDraftPatch) => {
-      const value = await callBackend<unknown>('save_clipboard_state', { clientProtocolVersion: CLIPBOARD_WRITE_PROTOCOL_VERSION, expectedRevision, expectedScope, draftPatch })
+      const value = await saveClipboardRequest<unknown>(expectedRevision, expectedScope, { draftPatch })
       const { applyClipboardDraftPatchResponse } = await import('./clipboardDraftPatch')
       return applyClipboardDraftPatchResponse(value, baseline, draftPatch, expectedRevision, expectedScope)
     },

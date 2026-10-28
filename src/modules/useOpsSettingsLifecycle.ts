@@ -1,4 +1,4 @@
-import { useEffect, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { loadOpsStatusFromBrowser } from '../backend'
 import type {
   OperationJournalEntry,
@@ -14,6 +14,7 @@ import {
 export type OpsSettingsLifecycleOptions = {
   active: {
     accessUnlocked: boolean
+    busy: boolean
     settingsOpen: boolean
     statusOk: boolean
   }
@@ -27,7 +28,7 @@ export type OpsSettingsLifecycleOptions = {
 
 /** 中文注释：设置打开时延迟读取运维摘要，并在服务端变更事件后同步刷新。 */
 export function useOpsSettingsLifecycle({ active, backend, setters }: OpsSettingsLifecycleOptions) {
-  const { accessUnlocked, settingsOpen, statusOk } = active
+  const { accessUnlocked, busy, settingsOpen, statusOk } = active
   const { loadOperationJournal, loadRecycleBin } = backend
   const { setOperationJournal, setOpsStatus, setRecycleBin } = setters
 
@@ -58,14 +59,27 @@ export function useOpsSettingsLifecycle({ active, backend, setters }: OpsSetting
     statusOk,
   ])
 
-  useServerChangeRefresh({
-    enabled: settingsOpen && accessUnlocked && statusOk,
-    fallbackMs: 0,
-    onRefresh: () => Promise.all([
+  const busyRef = useRef(busy)
+  const pendingRefreshRef = useRef(false)
+  const refresh = useCallback(() => {
+    if (busyRef.current) { pendingRefreshRef.current = true; return }
+    pendingRefreshRef.current = false
+    return Promise.all([
       loadOpsStatusFromBrowser<ServerOpsStatus>().then(setOpsStatus),
       loadRecycleBin(160).then(setRecycleBin),
       loadOperationJournal(100).then(setOperationJournal),
-    ]).catch(() => undefined),
+    ]).catch(() => undefined)
+  }, [loadOperationJournal, loadRecycleBin, setOperationJournal, setOpsStatus, setRecycleBin])
+  useEffect(() => {
+    busyRef.current = busy
+    // 批量恢复期间的服务事件合并，退出 busy 后补齐一次外部变更。
+    if (!busy && settingsOpen && pendingRefreshRef.current) void refresh()
+  }, [busy, refresh, settingsOpen])
+
+  useServerChangeRefresh({
+    enabled: settingsOpen && accessUnlocked && statusOk,
+    fallbackMs: 0,
+    onRefresh: refresh,
     resources: OPS_CHANGE_RESOURCES,
   })
 }

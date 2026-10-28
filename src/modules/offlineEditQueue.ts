@@ -4,7 +4,8 @@ import {
   deleteOfflineQueueRecord,
   deleteOfflineQueueRecords,
   importOfflineQueueRecords,
-  readOfflineQueueRecords,
+  readOfflineQueueMigrationRecords,
+  readOfflineQueueStateRecords,
   updateOfflineQueueEntityRevision,
   updateOfflineQueueRecord,
 } from './offlineDatabase'
@@ -158,8 +159,8 @@ export async function readOfflineEditQueue(scope = offlineQueueScope()): Promise
 
 export async function readOfflineEditQueueState(scope = offlineQueueScope()): Promise<OfflineEditQueueState> {
   await migrateLegacyOfflineEditQueue()
-  const records = await readOfflineQueueRecords<unknown>()
-  return classifyOfflineEditQueueRecords(records, scope)
+  const { records, isolatedCount } = await readOfflineQueueStateRecords<unknown>(scope)
+  return { ...classifyOfflineEditQueueRecords(records, scope), isolatedCount }
 }
 
 export async function appendOfflineEditQueue(
@@ -473,21 +474,12 @@ function plainRecord(value: unknown) {
 async function migrateLegacyOfflineEditQueue() {
   if (legacyMigrationPromise) return legacyMigrationPromise
   legacyMigrationPromise = (async () => {
-    const indexedRecords = await readOfflineQueueRecords<unknown>()
-    const existingIds = new Set(indexedRecords.flatMap((record) => {
-      if (!record || typeof record !== 'object') return []
-      const id = (record as { id?: unknown }).id
-      return typeof id === 'string' && id ? [id] : []
-    }))
-    const unscopedEntries = quarantineLegacyOfflineEditQueueRecords(indexedRecords)
+    let raw = ''
+    try { raw = window.localStorage.getItem(LEGACY_OFFLINE_EDIT_QUEUE_KEY) ?? '' } catch { /* optional */ }
+    const { records, ids } = await readOfflineQueueMigrationRecords(Boolean(raw))
+    const existingIds = new Set(ids)
+    const unscopedEntries = quarantineLegacyOfflineEditQueueRecords(records)
     if (unscopedEntries.length) await importOfflineQueueRecords(unscopedEntries)
-
-    let raw: string
-    try {
-      raw = window.localStorage.getItem(LEGACY_OFFLINE_EDIT_QUEUE_KEY) ?? ''
-    } catch {
-      return
-    }
     if (!raw) return
     let parsed: unknown
     try {

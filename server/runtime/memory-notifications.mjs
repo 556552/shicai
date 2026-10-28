@@ -1,3 +1,4 @@
+import { saveMemoryPushOutcomes } from './notification-batch-writes.mjs'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -261,8 +262,6 @@ export async function dispatchMemoryWebPush(withConnection, settings, dueCount, 
   })
   if (!rows.length) return { ready: false, reason: 'no_subscriptions', delivered: 0, failed: 0 }
   const config = await configuredWebPush()
-  let delivered = 0
-  let failed = 0
   let ready = 0
   const outbound = []
   const expiredEndpointHashes = []
@@ -322,33 +321,9 @@ export async function dispatchMemoryWebPush(withConnection, settings, dueCount, 
       }
     }
   }))
-  await withConnection(async (conn) => {
-    for (const outcome of outcomes) {
-      const { error, row, state } = outcome
-      if (outcome.ok) {
-        delivered += 1
-        await conn.execute(
-          `UPDATE memory_push_subscriptions
-           SET last_delivery_key = ?, last_success_at = CURRENT_TIMESTAMP,
-               failure_count = 0, last_error = ''
-           WHERE endpoint_hash = ?`,
-          [state.deliveryKey, row.endpoint_hash],
-        )
-      } else {
-        failed += 1
-        const statusCode = Number(error?.statusCode ?? 0)
-        const expired = statusCode === 404 || statusCode === 410
-        await conn.execute(
-          `UPDATE memory_push_subscriptions
-           SET failure_count = failure_count + 1,
-               enabled = CASE WHEN ? = 1 OR failure_count >= 4 THEN 0 ELSE enabled END,
-               last_error = ?
-           WHERE endpoint_hash = ?`,
-          [expired ? 1 : 0, `${error?.message ?? 'Web Push 发送失败'}`.slice(0, 500), row.endpoint_hash],
-        )
-      }
-    }
-  })
+  await withConnection((conn) => saveMemoryPushOutcomes(conn, outcomes))
+  const delivered = outcomes.filter((outcome) => outcome.ok).length
+  const failed = outcomes.length - delivered
   return {
     ready: ready > 0,
     reason: ready > 0 ? 'ready' : 'not_due',

@@ -28,6 +28,20 @@ export async function loadCompetitionSource(conn, rawId, lock = false) {
   return rows[0]
 }
 
+// 群体状态只需趋势投影中的轮次和归属，不搬运数 MiB 的人物快照。
+export async function loadCompetitionSourceSummary(conn, rawId) {
+  const id = Number(rawId)
+  if (!Number.isSafeInteger(id) || id < 1) throw new Error('模拟记录 ID 不正确')
+  const [[row]] = await conn.execute(`SELECT r.id, r.deleted_at_ms, t.cohort_uid, t.round_number
+    FROM competition_runs r LEFT JOIN competition_trend_runs t ON t.run_id = r.id WHERE r.id = ? LIMIT 1`, [id])
+  if (!row) throw new Error('模拟记录不存在或已删除')
+  if (row.round_number != null || row.deleted_at_ms !== null) return row
+  // 兼容尚未补齐投影的旧快照；正常创建和恢复都会同步生成投影。
+  const source = await loadCompetitionSource(conn, id)
+  const report = JSON.parse(source.report_json)
+  return { ...row, cohort_uid: report.evolution?.cohortId ?? null, round_number: report.evolution?.round ?? 1 }
+}
+
 export function prepareCompetitionRun(report) {
   const reportJson = JSON.stringify(report)
   if (Buffer.byteLength(reportJson, 'utf8') > COMPETITION_REPORT_MAX_BYTES) throw new Error('模拟结果超过保存容量，请减少分部或个人资料配置')

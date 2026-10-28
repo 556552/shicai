@@ -342,6 +342,7 @@ export type ObjectVersionEntry = {
   actorLabel: string | null
   sourceDevice: string | null
   changes: ObjectVersionFieldChange[]
+  changesLoaded?: boolean
   canRestore: boolean
   createdAt: string
 }

@@ -762,7 +762,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
     () => withConfiguredReadConn(loadQuoteGroups),
     () => withConfiguredReadConn(loadQuoteItems),
     () => withConfiguredReadConn(loadTagStats),
-    () => withConfiguredReadConn((conn) => loadMemoryData(conn, settings)).catch(() => EMPTY_MEMORY_DATA),
+    () => withConfiguredReadConn((conn) => loadMemoryData(conn, settings, { summary: options.memorySummary === true })).catch(() => EMPTY_MEMORY_DATA),
     () => withConfiguredReadConn(countAllHistory).catch(() => 0),
   ], APP_INITIAL_LOAD_CONCURRENCY)
   const { categories, groups } = materialCatalog
@@ -936,7 +936,7 @@ async function appResources(requestedGroupId, options = {}) {
       return withConfiguredReadConn(async (conn) => ({ tagStats: await loadTagStats(conn) }))
     }
     if (resource === 'memory') {
-      return withConfiguredReadConn(async (conn) => ({ memory: await loadMemoryData(conn, settings) }))
+      return withConfiguredReadConn(async (conn) => ({ memory: await loadMemoryData(conn, settings, { summary: options.memorySummary === true }) }))
     }
     return withConfiguredReadConn(async (conn) => ({ settings, presets: await loadPresets(conn) }))
   })

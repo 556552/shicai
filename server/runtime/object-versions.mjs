@@ -1,6 +1,7 @@
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { assertQuoteValueFits } from '../utils/quote-values.mjs'
 import { insertMaterialSourceArtifact } from './source-artifacts.mjs'
+import { updateSortOrderById, SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
 import { normalizeMaterialGroupDescription } from '../../shared/materialGroupDescription.mjs'
 
 export const OBJECT_VERSION_TARGET_TYPES = Object.freeze([
@@ -95,6 +96,40 @@ function automationSnapshot(row) {
   }
 }
 
+function materialGroupVersionSnapshot(row) {
+  return {
+    id: Number(row.id),
+    name: row.name,
+    description: row.description ?? '',
+    categoryId: row.category_id === null ? null : Number(row.category_id),
+    sortOrder: Number(row.sort_order ?? 0),
+    archived: Number(row.archived ?? 0) !== 0,
+    archivedAt: dateValue(row, 'archived_at'),
+    deletedAt: dateValue(row, 'deleted_at'),
+    createdAt: dateValue(row, 'created_at'),
+    updatedAt: dateValue(row, 'updated_at'),
+  }
+}
+
+// 批量快照沿用单对象字段映射，分类整理不再逐库读取前后版本。
+export async function loadMaterialGroupVersionSnapshots(conn, ids) {
+  const snapshots = []
+  for (let offset = 0; offset < ids.length; offset += SQL_BATCH_SIZE) {
+    const batch = ids.slice(offset, offset + SQL_BATCH_SIZE)
+    const [rows] = await conn.query(
+      `SELECT id, name, description, category_id, sort_order, archived,
+        DATE_FORMAT(archived_at, '%Y-%m-%d %H:%i:%s') AS archived_at,
+        DATE_FORMAT(deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at,
+        DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+        DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
+       FROM material_groups WHERE id IN (${batch.map(() => '?').join(',')})`, batch,
+    )
+    snapshots.push(...rows.map(materialGroupVersionSnapshot))
+  }
+  const byId = new Map(snapshots.map((snapshot) => [snapshot.id, snapshot]))
+  return ids.map((id) => byId.get(Number(id))).filter(Boolean)
+}
+
 export async function loadObjectVersionSnapshot(conn, targetType, targetId, targetKey = '') {
   if (!OBJECT_VERSION_TARGET_SET.has(targetType)) return null
   const id = targetIdValue(targetId)
@@ -177,18 +212,7 @@ export async function loadObjectVersionSnapshot(conn, targetType, targetId, targ
         updatedAt: dateValue(row, 'updated_at'),
       }
     }
-    return {
-      id,
-      name: row.name,
-      description: row.description ?? '',
-      categoryId: row.category_id === null ? null : Number(row.category_id),
-      sortOrder: Number(row.sort_order ?? 0),
-      archived: Number(row.archived ?? 0) !== 0,
-      archivedAt: dateValue(row, 'archived_at'),
-      deletedAt: dateValue(row, 'deleted_at'),
-      createdAt: dateValue(row, 'created_at'),
-      updatedAt: dateValue(row, 'updated_at'),
-    }
+    return materialGroupVersionSnapshot(row)
   }
   if (targetType === 'quote_item') {
     const [rows] = await conn.execute(
@@ -318,13 +342,25 @@ function inferredTargetLabel(targetType, targetId, targetKey, before, after, sto
   return targetType === 'automation_task' ? targetKey : `#${targetId}`
 }
 
+// 旧版本可能没有 target_label，只投影短标签，列表仍无需传输完整快照。
+function snapshotLabelProjection(column) {
+  const labels = ['name', 'title', 'groupName', 'value', 'kind'].map((key) =>
+    `CASE WHEN LOWER(JSON_TYPE(${column} -> '$.${key}')) = 'null' THEN NULL ELSE ${column} ->> '$.${key}' END`)
+  return `SUBSTR(TRIM(COALESCE(${labels.join(', ')})), 1, 160)`
+}
+
 export async function loadObjectVersions(conn, payload = {}) {
+  const includeChanges = payload.includeChanges !== false
   const targetType = OBJECT_VERSION_TARGET_SET.has(payload.targetType) ? payload.targetType : ''
   const targetKey = `${payload.targetKey ?? ''}`.trim().slice(0, 160)
   const searchTerm = `${payload.searchTerm ?? ''}`.trim().toLowerCase().slice(0, 120)
   const limit = Math.min(300, Math.max(1, Math.floor(Number(payload.limit) || 160)))
   const where = [`target_type IN (${OBJECT_VERSION_TARGET_TYPES.map(() => '?').join(',')})`]
   const params = [...OBJECT_VERSION_TARGET_TYPES]
+  if (payload.versionId) {
+    where.push('id = ?')
+    params.push(Number(payload.versionId))
+  }
   if (targetType) {
     where.push('target_type = ?')
     params.push(targetType)
@@ -345,7 +381,12 @@ export async function loadObjectVersions(conn, payload = {}) {
   }
   const [rows] = await conn.query(
     `SELECT id, target_type, target_id, target_key, target_label, action, operation_key, actor_label,
-       source_device, before_json, after_json,
+       source_device, ${includeChanges ? 'before_json, after_json' : `
+         CASE WHEN JSON_VALID(before_json) THEN LOWER(JSON_TYPE(before_json)) = 'object' ELSE 0 END AS can_restore,
+         CASE WHEN target_label IS NOT NULL AND target_label <> '' THEN NULL
+           WHEN JSON_VALID(after_json) AND LOWER(JSON_TYPE(after_json)) IN ('object', 'array') THEN ${snapshotLabelProjection('after_json')}
+           WHEN JSON_VALID(before_json) THEN ${snapshotLabelProjection('before_json')}
+           ELSE NULL END AS inferred_label`},
        DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
      FROM data_versions
      WHERE ${where.join(' AND ')}
@@ -362,13 +403,14 @@ export async function loadObjectVersions(conn, payload = {}) {
       targetType: row.target_type,
       targetId: Number(row.target_id),
       targetKey: rowTargetKey,
-      targetLabel: inferredTargetLabel(row.target_type, row.target_id, rowTargetKey, before, after, row.target_label),
+      targetLabel: inferredTargetLabel(row.target_type, row.target_id, rowTargetKey, before, after, row.target_label || (includeChanges ? null : row.inferred_label)),
       action: row.action,
       operationKey: row.operation_key ?? null,
       actorLabel: row.actor_label ?? null,
       sourceDevice: row.source_device ?? null,
-      changes: fieldDiff(before, after),
-      canRestore: Boolean(before && typeof before === 'object' && !Array.isArray(before)),
+      changes: includeChanges ? fieldDiff(before, after) : [],
+      changesLoaded: includeChanges,
+      canRestore: !includeChanges ? Boolean(Number(row.can_restore)) : Boolean(before && typeof before === 'object' && !Array.isArray(before)),
       createdAt: row.created_at,
     }
   })
@@ -412,9 +454,7 @@ async function restoreMaterialSnapshot(conn, targetId, snapshot, services) {
       targetId,
     ],
   )
-  for (const [sortOrder, assetId] of restoreAssetIds.entries()) {
-    await conn.execute('UPDATE material_assets SET sort_order = ? WHERE id = ? AND item_id = ?', [sortOrder, assetId, targetId])
-  }
+  await updateSortOrderById(conn, { table: 'material_assets', ids: restoreAssetIds, scopeColumn: 'item_id', scopeValue: targetId })
   if (removedAssets.length) {
     await conn.query(
       `DELETE FROM material_assets WHERE item_id = ? AND id IN (${removedAssets.map(() => '?').join(',')})`,

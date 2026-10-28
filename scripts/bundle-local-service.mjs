@@ -42,6 +42,16 @@ export async function bundleLocalService({ projectRoot, outputDirectory, nativeT
     }),
     build({
       ...common,
+      entryPoints: [path.join(projectRoot, 'server/runtime/library-reading-worker.mjs')],
+      outfile: path.join(outputDirectory, 'library-reading-worker.mjs'),
+    }),
+    build({
+      ...common,
+      entryPoints: [path.join(projectRoot, 'server/runtime/random-worker.mjs')],
+      outfile: path.join(outputDirectory, 'random-worker.mjs'),
+    }),
+    build({
+      ...common,
       entryPoints: [path.join(projectRoot, 'server/runtime/code-repository-worker.mjs')],
       outfile: path.join(outputDirectory, 'code-repository-worker.mjs'),
     }),

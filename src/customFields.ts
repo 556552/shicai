@@ -254,21 +254,46 @@ export function materialCustomFieldValue(
   visited = new Set<string>(),
 ): CustomFieldValue {
   if (field.type !== 'formula') return item.customFields?.[field.id] ?? field.defaultValue ?? null
-  if (!field.formula || visited.has(field.id)) return null
-  visited.add(field.id)
+  return createCustomFieldEvaluator(item, schemaValue)(field, visited)
+}
+
+function createCustomFieldEvaluator(item: CustomFieldMaterial, schemaValue: unknown) {
   const schema = normalizeMaterialFieldSchema(schemaValue)
-  const replaced = field.formula.replace(/\{([^{}]+)\}/g, (_match, token: string) => {
-    const referenced = findCustomField(schema, token)
-    if (!referenced) return ''
-    const value = materialCustomFieldValue(item, referenced, schema, new Set(visited))
-    return Array.isArray(value) ? value.join(', ') : safeText(value)
-  })
-  const arithmetic = evaluateArithmetic(replaced.replace(/^=\s*/, ''))
-  if (arithmetic !== null) {
-    const precision = clampInteger(field.precision, 0, 8, 2)
-    return Number(arithmetic.toFixed(precision))
+  // 缓存只属于本次素材求值；循环路径的回退结果不能被其他根字段复用。
+  const values = new Map<string, CustomFieldValue>()
+  const cycleValues = new Map<string, CustomFieldValue>()
+  let cycles = 0
+  const evaluate = (field: CustomFieldDefinition, visited = new Set<string>()): CustomFieldValue => {
+    if (field.type === 'formula' && visited.has(field.id)) { cycles += 1; return null }
+    if (values.has(field.id)) return values.get(field.id)!
+    if (field.type !== 'formula') {
+      const value = item.customFields?.[field.id] ?? field.defaultValue ?? null
+      values.set(field.id, value)
+      return value
+    }
+    if (!field.formula) return null
+    const pathKey = `${field.id}:${[...visited].sort().join(',')}`
+    if (cycleValues.has(pathKey)) { cycles += 1; return cycleValues.get(pathKey)! }
+    visited.add(field.id)
+    const previousCycles = cycles
+    const replaced = field.formula.replace(/\{([^{}]+)\}/g, (_match, token: string) => {
+      const key = safeText(token).trim().toLocaleLowerCase()
+      const referenced = schema.fields.find((candidate) => candidate.id.toLocaleLowerCase() === key
+        || candidate.name.toLocaleLowerCase() === key
+        || candidate.importAliases?.some((alias: string) => alias.toLocaleLowerCase() === key))
+      if (!referenced) return ''
+      const value = evaluate(referenced, new Set(visited))
+      return Array.isArray(value) ? value.join(', ') : safeText(value)
+    })
+    const arithmetic = evaluateArithmetic(replaced.replace(/^=\s*/, ''))
+    const value = arithmetic !== null
+      ? Number(arithmetic.toFixed(clampInteger(field.precision, 0, 8, 2)))
+      : replaced.trim().slice(0, 5000) || null
+    if (cycles === previousCycles) values.set(field.id, value)
+    else cycleValues.set(pathKey, value)
+    return value
   }
-  return replaced.trim().slice(0, 5000) || null
+  return evaluate
 }
 
 export function displayCustomFieldValue(value: CustomFieldValue) {
@@ -284,11 +309,12 @@ export function materialCustomFieldEntries(
   options: { listOnly?: boolean } = {},
 ) {
   const schema = normalizeMaterialFieldSchema(schemaValue)
+  const evaluate = createCustomFieldEvaluator(item, schema)
   return schema.fields
     .filter((field) => !options.listOnly || field.showInList !== false)
     .map((field) => ({
       field,
-      value: materialCustomFieldValue(item, field, schema),
+      value: evaluate(field),
     }))
     .filter((entry) => displayCustomFieldValue(entry.value))
 }
@@ -309,10 +335,11 @@ export function matchesCustomFieldFilters(
   filters: CustomFieldFilter[] | null | undefined,
 ) {
   const schema = normalizeMaterialFieldSchema(schemaValue)
+  const evaluate = createCustomFieldEvaluator(item, schema)
   return (filters ?? []).every((filter) => {
     const field = findCustomField(schema, filter.fieldId)
     if (!field) return false
-    return customFieldValueMatches(materialCustomFieldValue(item, field, schema), filter)
+    return customFieldValueMatches(evaluate(field), filter)
   })
 }
 
@@ -427,9 +454,10 @@ export function renderMaterialFieldTemplate(
   index = 0,
 ) {
   const schema = normalizeMaterialFieldSchema(schemaValue)
+  const evaluate = createCustomFieldEvaluator(item, schema)
   const fieldValues = new Map<string, string>()
   for (const field of schema.fields) {
-    const value = displayCustomFieldValue(materialCustomFieldValue(item, field, schema))
+    const value = displayCustomFieldValue(evaluate(field))
     fieldValues.set(field.id.toLocaleLowerCase(), value)
     fieldValues.set(field.name.toLocaleLowerCase(), value)
   }
@@ -447,9 +475,10 @@ export function renderMaterialFieldTemplate(
 
 export function materialFieldSearchText(item: CustomFieldMaterial, schemaValue: unknown) {
   const schema = normalizeMaterialFieldSchema(schemaValue)
+  const evaluate = createCustomFieldEvaluator(item, schema)
   return schema.fields
     .filter((field) => field.searchable !== false)
-    .map((field) => displayCustomFieldValue(materialCustomFieldValue(item, field, schema)))
+    .map((field) => displayCustomFieldValue(evaluate(field)))
     .filter(Boolean)
     .join(' ')
 }

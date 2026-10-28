@@ -27,6 +27,21 @@ export function createSharedChangeEventStore(options) {
   let pollTimer = null
   const pendingEvents = []
   const maxPendingEvents = Math.max(20, Number(options.maxPendingEvents) || 1000)
+  const maxResourceBytes = Math.max(4096, Number(options.maxResourceBytes ?? process.env.SHARED_CHANGE_EVENT_MAX_RESOURCE_BYTES) || 64 * 1024)
+
+  function invalidations(resources) {
+    const byName = new Map()
+    for (const resource of resources) {
+      const name = `${typeof resource === 'string' ? resource : resource?.name ?? ''}`
+      if (/^[a-z][a-z0-9-]{0,63}$/.test(name)) byName.set(name, { name })
+    }
+    const result = [...byName.values()]
+    if (Buffer.byteLength(JSON.stringify(result)) > maxResourceBytes) {
+      // 扩展资源名不能静默丢失：完整失效范围仍超限时让调用方明确感知失败。
+      throw Object.assign(new Error('共享变更事件的资源范围超过队列容量'), { code: 'CHANGE_EVENT_RESOURCE_LIMIT' })
+    }
+    return result
+  }
   const configuredWriteRetryMs = Number(options.writeRetryMs)
   const writeRetryMs = Number.isFinite(configuredWriteRetryMs) && configuredWriteRetryMs > 0
     ? Math.max(1, configuredWriteRetryMs)
@@ -90,20 +105,24 @@ export function createSharedChangeEventStore(options) {
     }
   }
 
-  function persist(event) {
+  async function persist(event) {
     if (closed || suspended) return Promise.resolve()
     const normalizedEvent = {
       command: `${event.command ?? ''}`.slice(0, 100),
       resources: Array.isArray(event.resources) ? event.resources : [],
       sourceClientId: `${event.sourceClientId ?? ''}`.slice(0, 80),
     }
+    if (Buffer.byteLength(JSON.stringify(normalizedEvent.resources)) > maxResourceBytes) {
+      normalizedEvent.resources = invalidations(normalizedEvent.resources)
+      normalizedEvent.command = 'coalesced_invalidation'
+      normalizedEvent.sourceClientId = ''
+    }
     if (pendingEvents.length >= maxPendingEvents) {
-      // 队列饱和时把失效范围合并到尾项，避免丢失一致性同时保持内存有界。
+      // 中文注释：不同补丁/分组范围合并为整资源失效，按名称去重，队尾不再随写入次数增长。
       const tail = pendingEvents[pendingEvents.length - 1]
-      const resources = new Map((tail.resources ?? []).map((resource) => [JSON.stringify(resource), resource]))
-      for (const resource of normalizedEvent.resources) resources.set(JSON.stringify(resource), resource)
+      const resources = invalidations([...tail.resources, ...normalizedEvent.resources])
       tail.command = 'coalesced_invalidation'
-      tail.resources = [...resources.values()]
+      tail.resources = resources
       tail.sourceClientId = ''
     } else {
       pendingEvents.push(normalizedEvent)

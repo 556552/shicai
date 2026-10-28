@@ -8,6 +8,7 @@ export async function assertBackupSourceBudget(conn, assetMode) {
     `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(request_id) + OCTET_LENGTH(request_hash)
       + OCTET_LENGTH(title) + OCTET_LENGTH(report_json)), 0) AS bytes
      FROM competition_runs WHERE deleted_at_ms IS NULL`,
+    ...(assetMode === 'omit' ? [] : [
     `SELECT COUNT(*) * 768 + COALESCE(SUM(OCTET_LENGTH(file_name) + OCTET_LENGTH(relative_path)
       + OCTET_LENGTH(COALESCE(metadata_json, '')) + OCTET_LENGTH(COALESCE(outline_json, ''))
       + OCTET_LENGTH(file_path) + OCTET_LENGTH(COALESCE(preview_path, ''))
@@ -17,6 +18,7 @@ export async function assertBackupSourceBudget(conn, assetMode) {
     `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(g.name) + OCTET_LENGTH(COALESCE(g.description, '')) + OCTET_LENGTH(COALESCE(g.display_config_json, ''))
       + OCTET_LENGTH(COALESCE(g.field_schema_json, ''))), 0) AS bytes FROM material_groups g
       WHERE g.deleted_at IS NOT NULL AND EXISTS (SELECT 1 FROM library_files f WHERE f.group_id = g.id)`,
+    ]),
     `SELECT COUNT(*) * 256 + COALESCE(SUM(OCTET_LENGTH(setting_key) + OCTET_LENGTH(COALESCE(setting_value, ''))), 0) AS bytes FROM app_settings`,
     `SELECT COUNT(*) * 1024 + COALESCE(SUM(OCTET_LENGTH(config_json) + OCTET_LENGTH(COALESCE(name, ''))
       + OCTET_LENGTH(COALESCE(description, ''))), 0) AS bytes FROM config_templates`,

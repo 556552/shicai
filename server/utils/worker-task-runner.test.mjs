@@ -46,6 +46,7 @@ test('a timed out task retires only its worker and preserves queued work', async
   timers.values().next().value.callback()
   assert.match(await first, /超时/)
   assert.equal(workers[0].terminated, true)
+  await new Promise((resolve) => setImmediate(resolve))
   assert.equal(workers[1].messages[0].payload, 'next')
   workers[0].emit('error', new Error('late error'))
   workers[0].emit('exit', 1)
@@ -60,6 +61,7 @@ test('normal exit settles unfinished work and starts the next task on a new work
   const second = run('next')
   workers[0].emit('exit', 0)
   assert.match(await first, /已退出/)
+  await new Promise((resolve) => setImmediate(resolve))
   reply(workers[1], 'ok')
   assert.equal(await second, 'ok')
 })
@@ -73,4 +75,38 @@ test('a domain error does not restart the worker or fail the rest of the queue',
   assert.equal(workers.length, 1)
   reply(workers[0], 'valid output')
   assert.equal(await second, 'valid output')
+})
+
+test('retiring workers retain the execution slot until termination completes', async () => {
+  let releaseExit, timeout
+  const workers = []
+  class FakeWorker extends EventEmitter {
+    constructor() { super(); workers.push(this) }
+    ref() {}
+    unref() {}
+    postMessage(message) { this.message = message }
+    terminate() { return new Promise((resolve) => { releaseExit = resolve }) }
+  }
+  const run = createWorkerTaskRunner('fake', { label: '测试', maxPending: 2, timeoutMs: 10,
+    createWorker: () => new FakeWorker(), setTimer: (callback) => { timeout = callback; return {} }, clearTimer() {} })
+  const first = run('slow').catch((error) => error.message)
+  const next = run('next')
+  timeout(); await first
+  assert.equal(workers.length, 1)
+  releaseExit(); await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(workers.length, 2)
+  workers[1].emit('message', { id: workers[1].message.id, result: 'ok' })
+  assert.equal(await next, 'ok')
+})
+
+test('cancelled queued jobs are removed without restarting the active worker', async () => {
+  const { run, workers, reply } = harness()
+  const first = run('active')
+  const controller = new AbortController()
+  const next = run('cancelled', { signal: controller.signal })
+  controller.abort(new Error('cancelled job'))
+  await assert.rejects(next, /cancelled job/)
+  reply(workers[0], 'ok'); await first
+  assert.equal(workers[0].messages.length, 1)
+  assert.equal(workers[0].terminated, undefined)
 })

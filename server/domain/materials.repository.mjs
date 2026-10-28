@@ -1,10 +1,11 @@
+import { parseJsonStringArray } from '../utils/json.mjs'
 import {
   mutationRequestAlreadyApplied,
   mutationRequestHash,
   normalizeClientRequestId,
 } from '../runtime/idempotency.mjs'
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
-import { loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
+import { loadMaterialGroupVersionSnapshots, loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
 import { invalidateMaterialCustomFieldIndex, syncMaterialCustomFieldIndex } from '../runtime/custom-field-index.mjs'
 import { appendMaterialOriginalSources, insertInitialMaterialSourceArtifacts, insertMaterialSourceArtifact, insertMaterialSourceArtifacts, loadLatestMaterialSourceArtifact, sourceArtifactCanonicalText, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
 import { SQL_BATCH_SIZE, loadAutoIncrementStep, updateColumnById, updateSortOrderById } from '../utils/sql-batch.mjs'
@@ -531,8 +532,8 @@ export function createMaterialsRepository(ctx) {
     },
 
     async run_media_consistency_check(payload, req) {
+      const report = await runMediaConsistencyCheck(withConfiguredConn, withConfiguredReadConn)
       return withConfiguredConn(async (conn) => {
-        const report = await runMediaConsistencyCheck(conn)
         await writeOperationJournal(conn, {
           action: 'run_media_consistency_check',
           targetType: 'media',
@@ -743,23 +744,19 @@ export function createMaterialsRepository(ctx) {
         )
         if (groups.length !== groupIds.length) throw new Error('部分素材库不存在或已归档')
         const actor = actorLabel(req, payload)
-        const beforeVersions = await Promise.all(groupIds.map((groupId) =>
-          loadObjectVersionSnapshot(conn, 'material_group', groupId)))
         await conn.beginTransaction()
         try {
+          const beforeVersions = await loadMaterialGroupVersionSnapshots(conn, groupIds)
           const [result] = await conn.query(
             `UPDATE material_groups SET category_id = ? WHERE id IN (${placeholders}) AND deleted_at IS NULL AND archived = 0`,
             [categoryId, ...groupIds],
           )
-          for (const before of beforeVersions) {
-            if (!before) continue
-            const after = await loadObjectVersionSnapshot(conn, 'material_group', before.id)
-            await writeDataVersion(conn, 'material_group', before.id, 'assign_groups_to_category', before, after, null, actor, {
-              sourceDevice: sourceDeviceLabel(req, payload),
-              targetKey: before.id,
-              targetLabel: after?.name ?? before.name,
-            })
-          }
+          const afterById = new Map((await loadMaterialGroupVersionSnapshots(conn, groupIds)).map((group) => [group.id, group]))
+          await writeDataVersions(conn, beforeVersions.map((before) => ({
+            targetType: 'material_group', targetId: before.id, action: 'assign_groups_to_category',
+            before, after: afterById.get(before.id), actor,
+            metadata: { sourceDevice: sourceDeviceLabel(req, payload), targetKey: before.id, targetLabel: afterById.get(before.id)?.name ?? before.name },
+          })))
           await writeOperationJournal(conn, {
             action: 'assign_groups_to_category',
             targetType: 'material_group',
@@ -832,38 +829,41 @@ export function createMaterialsRepository(ctx) {
             throw duplicateGroupNameError(error)
           })
           const targetGroupId = Number(groupResult.insertId)
-          const [items] = await conn.execute(
-            `SELECT id, item_type, title, value, tags_json, enabled, weight, content_hash,
-                    source_meta_json, custom_fields_json, import_session_id, note, favorite, pinned
-             FROM material_items
-             WHERE group_id = ? AND deleted_at IS NULL
-             ORDER BY id ASC`,
-            [id],
-          )
-          const sourceItemIds = items.map((item) => Number(item.id))
-          const assets = await loadCopyRelations(
-            conn,
-            sourceItemIds,
-            `SELECT item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-                    source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
-             FROM material_assets`,
-            'ORDER BY item_id ASC, sort_order ASC, id ASC',
-          )
-          const sourceArtifacts = await loadCopyRelations(
-            conn,
-            sourceItemIds,
-            `SELECT item_id, revision, schema_version, source_kind, primary_mime_type, manifest_sha256,
-                    byte_length, captured_at, artifact_json, created_at
-             FROM material_source_artifacts`,
-            'ORDER BY item_id ASC, revision ASC, id ASC',
-          )
           const copiedIds = []
-          const copiedIdBySourceId = new Map()
           const autoIncrementStep = conn.driver === 'mysql'
             ? Number((await conn.query('SELECT @@auto_increment_increment AS value'))[0][0]?.value ?? 1) || 1
             : 1
-          for (let offset = 0; offset < items.length; offset += 500) {
-            const batch = items.slice(offset, offset + 500)
+          let cursor = 0
+          // 复制只保留一批正文和工件；跨批只留下日志需要的新增 ID。
+          for (;;) {
+            const copiedIdBySourceId = new Map()
+            const [items] = await conn.execute(
+              `SELECT id, item_type, title, value, tags_json, enabled, weight, content_hash,
+                      source_meta_json, custom_fields_json, import_session_id, note, favorite, pinned
+               FROM material_items
+               WHERE group_id = ? AND deleted_at IS NULL AND id > ?
+               ORDER BY id ASC LIMIT ${SQL_BATCH_SIZE}`,
+              [id, cursor],
+            )
+            if (!items.length) break
+            const sourceItemIds = items.map((item) => Number(item.id))
+            const assets = await loadCopyRelations(
+              conn,
+              sourceItemIds,
+              `SELECT item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                      source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
+               FROM material_assets`,
+              'ORDER BY item_id ASC, sort_order ASC, id ASC',
+            )
+            const sourceArtifacts = await loadCopyRelations(
+              conn,
+              sourceItemIds,
+              `SELECT item_id, revision, schema_version, source_kind, primary_mime_type, manifest_sha256,
+                      byte_length, captured_at, artifact_json, created_at
+               FROM material_source_artifacts`,
+              'ORDER BY item_id ASC, revision ASC, id ASC',
+            )
+            const batch = items
             const [itemResult] = await conn.query(
               `INSERT INTO material_items
                 (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
@@ -893,37 +893,42 @@ export function createMaterialsRepository(ctx) {
               copiedIds.push(newItemId)
               copiedIdBySourceId.set(Number(item.id), newItemId)
             }
-          }
-          const assetValues = assets.map((asset) => [
-            copiedIdBySourceId.get(Number(asset.item_id)), asset.asset_type, asset.file_name, asset.file_path,
-            asset.mime_type, Number(asset.file_size ?? 0), asset.content_hash, asset.source_meta_json,
-            asset.thumbnail_path, asset.thumbnail_mime_type, Number(asset.thumbnail_size ?? 0), Number(asset.sort_order ?? 0),
-          ]).filter((row) => row[0])
-          for (let offset = 0; offset < assetValues.length; offset += 500) {
-            await conn.query(
-              `INSERT INTO material_assets
-                (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-                 source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
-               VALUES ?`,
-              [assetValues.slice(offset, offset + 500)],
-            )
-          }
-          const artifactValues = sourceArtifacts.map((artifact) => [
-            copiedIdBySourceId.get(Number(artifact.item_id)), artifact.revision, artifact.schema_version,
-            artifact.source_kind, artifact.primary_mime_type, artifact.manifest_sha256, artifact.byte_length,
-            artifact.captured_at, artifact.artifact_json, artifact.created_at,
-          ]).filter((row) => row[0])
-          for (let offset = 0; offset < artifactValues.length; offset += 100) {
-            await conn.query(
-              `INSERT INTO material_source_artifacts
-                (item_id, revision, schema_version, source_kind, primary_mime_type, manifest_sha256,
-                 byte_length, captured_at, artifact_json, created_at)
-               VALUES ?`,
-              [artifactValues.slice(offset, offset + 100)],
-            )
+            const assetValues = assets.map((asset) => [
+              copiedIdBySourceId.get(Number(asset.item_id)), asset.asset_type, asset.file_name, asset.file_path,
+              asset.mime_type, Number(asset.file_size ?? 0), asset.content_hash, asset.source_meta_json,
+              asset.thumbnail_path, asset.thumbnail_mime_type, Number(asset.thumbnail_size ?? 0), Number(asset.sort_order ?? 0),
+            ]).filter((row) => row[0])
+            for (let offset = 0; offset < assetValues.length; offset += 500) {
+              await conn.query(
+                `INSERT INTO material_assets
+                  (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                   source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+                 VALUES ?`,
+                [assetValues.slice(offset, offset + 500)],
+              )
+            }
+            const artifactValues = sourceArtifacts.map((artifact) => [
+              copiedIdBySourceId.get(Number(artifact.item_id)), artifact.revision, artifact.schema_version,
+              artifact.source_kind, artifact.primary_mime_type, artifact.manifest_sha256, artifact.byte_length,
+              artifact.captured_at, artifact.artifact_json, artifact.created_at,
+            ]).filter((row) => row[0])
+            for (let offset = 0; offset < artifactValues.length; offset += 100) {
+              await conn.query(
+                `INSERT INTO material_source_artifacts
+                  (item_id, revision, schema_version, source_kind, primary_mime_type, manifest_sha256,
+                   byte_length, captured_at, artifact_json, created_at)
+                 VALUES ?`,
+                [artifactValues.slice(offset, offset + 100)],
+              )
+            }
+            await syncItemTagsBatch(conn, items.map((item) => ({
+              targetType: 'material', itemId: copiedIdBySourceId.get(Number(item.id)),
+              tags: normalizeTags(parseJsonStringArray(item.tags_json), item.title, item.value),
+            })))
+            cursor = Number(items.at(-1).id)
+            if (items.length < SQL_BATCH_SIZE) break
           }
           const copiedFileCount = await copyLibraryFilesForGroup(conn, id, targetGroupId)
-          await syncMaterialGroupTags(conn, targetGroupId)
           const copiedGroup = await loadObjectVersionSnapshot(conn, 'material_group', targetGroupId)
           await writeDataVersion(conn, 'material_group', targetGroupId, 'copy_group', null, copiedGroup, null, actor, {
             sourceDevice: sourceDeviceLabel(req, payload),
@@ -1416,7 +1421,9 @@ export function createMaterialsRepository(ctx) {
           await insertInitialMaterialSourceArtifacts(conn, insertedIds.map((itemId, index) => ({
             itemId, source: null, canonicalText: normalized[index]?.value ?? '', assets: [],
           })))
-          await syncMaterialGroupTags(conn, groupId)
+          await syncItemTagsBatch(conn, insertedIds.map((itemId, index) => ({
+            targetType: 'material', itemId, tags: extractTags(normalized[index]?.title ?? '', normalized[index]?.value ?? ''),
+          })))
           await writeOperationJournal(conn, {
             action: 'add_items_with_fields',
             targetType: 'material_item',
@@ -1668,7 +1675,9 @@ export function createMaterialsRepository(ctx) {
             payload: { groupId, requestId: requestId || null },
             after: { itemIds: insertedIds },
           })
-          await syncMaterialGroupTags(conn, groupId)
+          await syncItemTagsBatch(conn, insertedIds.map((itemId, index) => ({
+            targetType: 'material', itemId, tags: JSON.parse(normalizedEntries[index].tagsJson),
+          })))
           const result = {
             message: duplicateTitles.length
               ? `已新增 ${insertedIds.length} 条复杂素材，跳过重复 ${duplicateTitles.length} 条`

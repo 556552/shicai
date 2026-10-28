@@ -349,7 +349,7 @@ async function pendingEmbeddingCount(conn, config) {
   return Number(row?.total ?? 0)
 }
 
-export async function loadSearchIndexStatus(conn, config = SEARCH_CONFIG) {
+export async function loadSearchIndexStatus(conn, config = SEARCH_CONFIG, { countPending = true } = {}) {
   const [[row]] = await conn.query(
     `SELECT status, document_version, active_model_key, generation, pending_count,
        last_success_at, last_error, updated_at
@@ -360,7 +360,8 @@ export async function loadSearchIndexStatus(conn, config = SEARCH_CONFIG) {
     documentVersion: `${row?.document_version ?? SEARCH_DOCUMENT_VERSION}`,
     modelKey: `${row?.active_model_key ?? searchModelKey(config)}`,
     generation: Number(row?.generation ?? 0),
-    pendingCount: await pendingEmbeddingCount(conn, config),
+    // 搜索响应复用索引完成阶段持久化的小摘要；管理页仍可显式计算实时总数。
+    pendingCount: countPending ? await pendingEmbeddingCount(conn, config) : Number(row?.pending_count ?? 0),
     lastSuccessAt: row?.last_success_at ?? null,
     lastError: row?.last_error ?? null,
     updatedAt: row?.updated_at ?? null,

@@ -1,5 +1,6 @@
 import {
   allowedValue,
+  booleanValue,
   boundedInteger,
   limitedSearchText,
   nullablePositiveInteger,
@@ -35,6 +36,8 @@ function validateObjectVersions(payload) {
   const source = plainObject(payload)
   return {
     ...source,
+    versionId: nullablePositiveInteger(source.versionId, '版本记录 ID'),
+    includeChanges: booleanValue(source.includeChanges, '包含版本差异', true),
     targetType: allowedValue(source.targetType, OBJECT_VERSION_TARGET_TYPES, '版本目标类型', 'all'),
     targetKey: optionalString(source.targetKey, '版本目标键', 160) ?? '',
     searchTerm: limitedSearchText(source.searchTerm),

@@ -198,6 +198,39 @@ export async function readOfflineQueueRecords<T>(scope?: string) {
   return records
 }
 
+/** 当前队列正文按作用域读取；隔离项只计数，不克隆旧数据集的正文。 */
+export async function readOfflineQueueStateRecords<T>(scope: string) {
+  if (!offlineDatabaseSupported()) return { records: [] as T[], isolatedCount: 0 }
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(QUEUE_STORE, 'readonly')
+  const done = transactionDone(transaction)
+  const store = transaction.objectStore(QUEUE_STORE)
+  const [records, total] = await Promise.all([
+    requestResult<T[]>(store.index('scope').getAll(scope)),
+    requestResult<number>(store.count()),
+  ])
+  await done
+  return { records, isolatedCount: Math.max(0, total - records.length) }
+}
+
+/** 仅旧版本存在无作用域记录时迁移正文；普通启动只检查索引计数。 */
+export async function readOfflineQueueMigrationRecords(includeIds: boolean) {
+  if (!offlineDatabaseSupported()) return { records: [] as unknown[], ids: [] as IDBValidKey[] }
+  const db = await openOfflineDatabase()
+  const transaction = db.transaction(QUEUE_STORE, 'readonly')
+  const done = transactionDone(transaction)
+  const store = transaction.objectStore(QUEUE_STORE)
+  const [total, scoped, emptyScope, ids] = await Promise.all([
+    requestResult<number>(store.count()),
+    requestResult<number>(store.index('scope').count()),
+    requestResult<number>(store.index('scope').count('')),
+    includeIds ? requestResult<IDBValidKey[]>(store.getAllKeys()) : Promise.resolve([]),
+  ])
+  const records = total > scoped - emptyScope ? await requestResult<unknown[]>(store.getAll()) : []
+  await done
+  return { records, ids }
+}
+
 export async function appendOfflineQueueRecord<T extends {
   id: string
   compactKey?: string | null
@@ -368,14 +401,14 @@ export async function deleteOfflineQueueRecords<T>(ids: string[], scope?: string
   const transaction = db.transaction(QUEUE_STORE, 'readwrite')
   const store = transaction.objectStore(QUEUE_STORE)
   if (scope) {
-    const records = await requestResult<Array<T & { id?: unknown; scope?: unknown }>>(store.getAll())
+    const records = await Promise.all([...targets].map((id) => requestResult<(T & { id?: unknown; scope?: unknown }) | undefined>(store.get(id))))
     records.forEach((record) => {
-      if (record.scope === scope && typeof record.id === 'string' && targets.has(record.id)) store.delete(record.id)
+      if (record?.scope === scope && typeof record.id === 'string') store.delete(record.id)
     })
   } else {
     targets.forEach((id) => store.delete(id))
   }
-  const records = await requestResult<T[]>(store.getAll())
+  const records = await requestResult<T[]>(scope ? store.index('scope').getAll(scope) : store.getAll())
   await transactionDone(transaction)
   return sortQueueRecords(records.filter((record) => {
     const id = (record as { id?: unknown }).id
