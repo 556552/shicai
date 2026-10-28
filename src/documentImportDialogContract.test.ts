@@ -43,7 +43,7 @@ describe('document import dialog contract', () => {
     expect(materialComposerActionsSource).toContain('persistence.saveComplexDraftEntries(batch, activeGroupId,')
     // 素材保存已走持久化任务；验证有界暂存完成后才进入后台队列。
     expect(importTaskCreationSource).toContain('complexDraftBatches(drafts)')
-    const stageIndex = importTaskCreationSource.indexOf('await stageImportDraftAssets({')
+    const stageIndex = importTaskCreationSource.indexOf('await stageImportBatchAssets({')
     expect(stageIndex).toBeGreaterThan(-1)
     expect(importTaskCreationSource.indexOf('await backend.enqueueImportSession(', stageIndex)).toBeGreaterThan(stageIndex)
   })
@@ -68,7 +68,7 @@ describe('document import dialog contract', () => {
   })
 
   it('supports readable document files and server-fetched URLs through the same preview flow', () => {
-    expect(dialogSource).toContain('readImportDocument(imported)')
+    expect(dialogSource).toContain('readImportDocument(imported, {}, documentAbortRef.current?.signal)')
     expect(dialogSource).toContain('readClipboardImportDocument()')
     expect(dialogSource).toContain('粘贴文本')
     expect(dialogSource).toContain('sourceBackend.fetchWebDocument(requestedUrl)')
@@ -81,7 +81,7 @@ describe('document import dialog contract', () => {
 
   it('parses DOCX on a worker without pulling turndown into the archive parser', () => {
     expect(readerSource).toContain("import { parseDocxDocument } from './documentDocxWorkerClient'")
-    expect(readerSource).toContain('await parseDocxDocument(data, fileName)')
+    expect(readerSource).toContain('await parseDocxDocument(data, fileName, signal)')
     expect(readerSource).toContain('await yieldToMainThread()')
   })
 

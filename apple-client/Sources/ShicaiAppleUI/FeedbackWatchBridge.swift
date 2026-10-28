@@ -191,10 +191,9 @@ public final class FeedbackWatchBridge: NSObject, WCSessionDelegate, @unchecked 
         let result = try await coordinator.synchronize(actions)
         let lease = await FeedbackNotificationScheduler.shared.synchronize(result.state)
         publish(result.state, phoneReminderLeaseUntil: lease)
-        let changedLoopIDs = Set(actions.map(\.loopID))
-        changedLoopIDs.forEach {
-            NotificationCenter.default.post(name: .shicaiFeedbackDidChange, object: $0)
-        }
+        // 一批动作对应一次已提交状态，避免每个 loop 都触发完整状态重载。
+        NotificationCenter.default.post(name: .shicaiFeedbackDidChange, object: nil,
+            userInfo: ["loopIDs": Array(Set(actions.map(\.loopID)))])
         var message: [String: Any] = [
             FeedbackWatchMessage.typeKey: FeedbackWatchMessage.acknowledgement,
             FeedbackWatchMessage.actionIDsKey: result.acknowledgedActionIDs,

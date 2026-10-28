@@ -120,20 +120,30 @@ async function loadImportSuccess(conn, rangeDays, todayKey) {
 
 async function loadRandomHits(conn, rangeDays) {
   const start = rangeStartSql(rangeDays)
-  const [historyRows] = await conn.query(
-    `SELECT result_payload, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
-     FROM generation_history
-     WHERE deleted_at IS NULL AND result_payload IS NOT NULL AND created_at >= ${start}
-     ORDER BY created_at DESC, id DESC
-     LIMIT ${RANDOM_HIT_HISTORY_LIMIT}`,
-  )
   const hitCounts = new Map()
   const lastHitAt = new Map()
-  for (const row of historyRows) {
-    for (const itemId of parseResultPayloadSequence(row.result_payload)) {
-      hitCounts.set(itemId, (hitCounts.get(itemId) ?? 0) + 1)
-      if (!lastHitAt.has(itemId)) lastHitAt.set(itemId, row.created_at ?? null)
+  let remaining = RANDOM_HIT_HISTORY_LIMIT
+  let cursor = null
+  // 只读取轻量序列并按时间/主键翻页，保留最近历史上限与原排序语义。
+  while (remaining > 0) {
+    const limit = Math.min(200, remaining)
+    const seek = cursor ? ' AND (created_at < ? OR (created_at = ? AND id < ?))' : ''
+    const [historyRows] = await conn.query(
+      `SELECT id, result_sequence_json, DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at
+       FROM generation_history
+       WHERE deleted_at IS NULL AND result_sequence_json IS NOT NULL AND created_at >= ${start}${seek}
+       ORDER BY created_at DESC, id DESC LIMIT ${limit}`,
+      cursor ? [cursor.created_at, cursor.created_at, cursor.id] : [],
+    )
+    for (const row of historyRows) {
+      for (const itemId of parseResultPayloadSequence(row.result_sequence_json)) {
+        hitCounts.set(itemId, (hitCounts.get(itemId) ?? 0) + 1)
+        if (!lastHitAt.has(itemId)) lastHitAt.set(itemId, row.created_at ?? null)
+      }
     }
+    remaining -= historyRows.length
+    if (historyRows.length < limit) break
+    cursor = historyRows.at(-1)
   }
   const topIds = [...hitCounts.entries()]
     .sort((left, right) => right[1] - left[1] || Number(right[0]) - Number(left[0]))
@@ -374,9 +384,9 @@ function historyTrendRow(row) {
 
 function parseResultPayloadSequence(value) {
   try {
-    const payload = JSON.parse(value)
-    return Array.isArray(payload?.sequence)
-      ? payload.sequence.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+    const sequence = JSON.parse(value)
+    return Array.isArray(sequence)
+      ? sequence.map(Number).filter((id) => Number.isFinite(id) && id > 0)
       : []
   } catch {
     return []

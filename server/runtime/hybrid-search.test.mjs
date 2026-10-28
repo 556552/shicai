@@ -13,6 +13,8 @@ import { evaluateSearchRankings } from '../search/evaluation.mjs'
 import {
   loadSearchIndexOverview,
   resetSearchIndexConnection,
+  runSearchIndexOnce,
+  markSearchIndexDirty,
   syncSearchIndex,
   syncSearchIndexConnection,
 } from '../search/indexer.mjs'
@@ -56,6 +58,29 @@ const embeddingProvider = {
     return texts.map(testVector)
   },
 }
+
+test('idle reconciliation does not postpone an embedding retry after its backoff', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'shicai-search-retry-'))
+  const config = defaultDbConfig({ driver: 'sqlite', path: path.join(directory, 'search.sqlite3') })
+  await ensureDatabase(config)
+  const conn = await createSqliteConnection(config)
+  let now = 1_000_000, calls = 0
+  t.mock.method(Date, 'now', () => now)
+  const runtime = { skipUnchanged: true, withConfiguredConn: (handler) => handler(conn), providers: {
+    embedding: { embed: async (texts) => { if (++calls === 1) throw new Error('retry'); return texts.map(testVector) } },
+  } }
+  try {
+    const [group] = await conn.execute('INSERT INTO material_groups (name) VALUES (?)', ['retry'])
+    await conn.execute('INSERT INTO material_items (group_id, value) VALUES (?, ?)', [group.insertId, 'retry text'])
+    markSearchIndexDirty()
+    await runSearchIndexOnce(TEST_SEARCH_CONFIG, runtime)
+    assert.equal(calls, 1)
+    await runSearchIndexOnce(TEST_SEARCH_CONFIG, runtime)
+    now += 2_001
+    await runSearchIndexOnce(TEST_SEARCH_CONFIG, runtime)
+    assert.equal(calls, 2)
+  } finally { await conn.end(); await rm(directory, { recursive: true, force: true }) }
+})
 
 test('embedding inference runs after SQLite read and writer leases are released', async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'random-token-studio-search-lease-'))

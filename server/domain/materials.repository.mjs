@@ -1,4 +1,4 @@
-import { parseJsonStringArray } from '../utils/json.mjs'
+import { copyMaterialGroupItems } from '../runtime/material-group-copy.mjs'
 import {
   mutationRequestAlreadyApplied,
   mutationRequestHash,
@@ -149,20 +149,6 @@ export function createMaterialsRepository(ctx) {
       name = copyNameCandidate(baseName, index)
     }
     return name
-  }
-
-  const loadCopyRelations = async (conn, itemIds, selectSql, orderSql) => {
-    const rows = []
-    // 中文注释：兼容 SQLite 默认绑定参数上限，大素材库复制时也不会退化成逐条查询。
-    for (let offset = 0; offset < itemIds.length; offset += 400) {
-      const ids = itemIds.slice(offset, offset + 400)
-      const [batch] = await conn.query(
-        `${selectSql} WHERE item_id IN (${ids.map(() => '?').join(', ')}) ${orderSql}`,
-        ids,
-      )
-      rows.push(...batch)
-    }
-    return rows
   }
 
   const materialCategoryExists = async (conn, categoryId) => {
@@ -829,105 +815,7 @@ export function createMaterialsRepository(ctx) {
             throw duplicateGroupNameError(error)
           })
           const targetGroupId = Number(groupResult.insertId)
-          const copiedIds = []
-          const autoIncrementStep = conn.driver === 'mysql'
-            ? Number((await conn.query('SELECT @@auto_increment_increment AS value'))[0][0]?.value ?? 1) || 1
-            : 1
-          let cursor = 0
-          // 复制只保留一批正文和工件；跨批只留下日志需要的新增 ID。
-          for (;;) {
-            const copiedIdBySourceId = new Map()
-            const [items] = await conn.execute(
-              `SELECT id, item_type, title, value, tags_json, enabled, weight, content_hash,
-                      source_meta_json, custom_fields_json, import_session_id, note, favorite, pinned
-               FROM material_items
-               WHERE group_id = ? AND deleted_at IS NULL AND id > ?
-               ORDER BY id ASC LIMIT ${SQL_BATCH_SIZE}`,
-              [id, cursor],
-            )
-            if (!items.length) break
-            const sourceItemIds = items.map((item) => Number(item.id))
-            const assets = await loadCopyRelations(
-              conn,
-              sourceItemIds,
-              `SELECT item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-                      source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order
-               FROM material_assets`,
-              'ORDER BY item_id ASC, sort_order ASC, id ASC',
-            )
-            const sourceArtifacts = await loadCopyRelations(
-              conn,
-              sourceItemIds,
-              `SELECT item_id, revision, schema_version, source_kind, primary_mime_type, manifest_sha256,
-                      byte_length, captured_at, artifact_json, created_at
-               FROM material_source_artifacts`,
-              'ORDER BY item_id ASC, revision ASC, id ASC',
-            )
-            const batch = items
-            const [itemResult] = await conn.query(
-              `INSERT INTO material_items
-                (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
-                 source_meta_json, custom_fields_json, import_session_id, note, favorite, pinned)
-               VALUES ?`,
-              [batch.map((item) => [
-                targetGroupId,
-                item.item_type,
-                item.title,
-                item.value,
-                item.tags_json,
-                Number(item.enabled) !== 0 ? 1 : 0,
-                Number(item.weight ?? 1),
-                item.content_hash,
-                item.source_meta_json,
-                item.custom_fields_json,
-                item.import_session_id,
-                item.note,
-                Number(item.favorite ?? 0) !== 0 ? 1 : 0,
-                Number(item.pinned ?? 0) !== 0 ? 1 : 0,
-              ])],
-            )
-            const firstId = Number(itemResult.insertId ?? 0)
-            if (!firstId) throw new Error('复制素材后无法确定新记录编号')
-            for (const [index, item] of batch.entries()) {
-              const newItemId = firstId + index * autoIncrementStep
-              copiedIds.push(newItemId)
-              copiedIdBySourceId.set(Number(item.id), newItemId)
-            }
-            const assetValues = assets.map((asset) => [
-              copiedIdBySourceId.get(Number(asset.item_id)), asset.asset_type, asset.file_name, asset.file_path,
-              asset.mime_type, Number(asset.file_size ?? 0), asset.content_hash, asset.source_meta_json,
-              asset.thumbnail_path, asset.thumbnail_mime_type, Number(asset.thumbnail_size ?? 0), Number(asset.sort_order ?? 0),
-            ]).filter((row) => row[0])
-            for (let offset = 0; offset < assetValues.length; offset += 500) {
-              await conn.query(
-                `INSERT INTO material_assets
-                  (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-                   source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
-                 VALUES ?`,
-                [assetValues.slice(offset, offset + 500)],
-              )
-            }
-            const artifactValues = sourceArtifacts.map((artifact) => [
-              copiedIdBySourceId.get(Number(artifact.item_id)), artifact.revision, artifact.schema_version,
-              artifact.source_kind, artifact.primary_mime_type, artifact.manifest_sha256, artifact.byte_length,
-              artifact.captured_at, artifact.artifact_json, artifact.created_at,
-            ]).filter((row) => row[0])
-            for (let offset = 0; offset < artifactValues.length; offset += 100) {
-              await conn.query(
-                `INSERT INTO material_source_artifacts
-                  (item_id, revision, schema_version, source_kind, primary_mime_type, manifest_sha256,
-                   byte_length, captured_at, artifact_json, created_at)
-                 VALUES ?`,
-                [artifactValues.slice(offset, offset + 100)],
-              )
-            }
-            await syncItemTagsBatch(conn, items.map((item) => ({
-              targetType: 'material', itemId: copiedIdBySourceId.get(Number(item.id)),
-              tags: normalizeTags(parseJsonStringArray(item.tags_json), item.title, item.value),
-            })))
-            cursor = Number(items.at(-1).id)
-            if (items.length < SQL_BATCH_SIZE) break
-          }
+          const copiedIds = await copyMaterialGroupItems(conn, id, targetGroupId, syncItemTagsBatch)
           const copiedFileCount = await copyLibraryFilesForGroup(conn, id, targetGroupId)
           const copiedGroup = await loadObjectVersionSnapshot(conn, 'material_group', targetGroupId)
           await writeDataVersion(conn, 'material_group', targetGroupId, 'copy_group', null, copiedGroup, null, actor, {

@@ -60,6 +60,7 @@ struct LibraryFolderDraft: Identifiable, Sendable {
             throw CocoaError(.fileReadUnknown)
         }
         for case let url as URL in enumerator {
+            try Task.checkCancellation()
             let values = try url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey])
             guard values.isSymbolicLink != true else { throw BackendClientError.untrustedResourceURL }
             guard url.path.hasPrefix(base.path + "/") else { throw BackendClientError.untrustedResourceURL }

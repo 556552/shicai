@@ -137,24 +137,30 @@ export function createRelationsRepository(ctx) {
   const {
     actorLabel,
     withConfiguredConn,
+    withConfiguredReadConn,
     writeOperationJournal,
   } = ctx
 
-  async function projectedRead(query) {
-    const version = await (ctx.withConfiguredReadConn ?? withConfiguredConn)(graphProjectionVersion)
-    if (version === null) return { value: null, engine: 'sql', fallbackReason: neo4jGraphEnabled() ? 'Neo4j 投影仍在同步，已使用 SQL 最新数据' : null }
-    try {
-      // Bolt 网络调用不占 SQL 连接；失败后再以短租约读取最新 SQL 数据。
-      return { value: await query(), engine: 'neo4j', fallbackReason: null, version }
-    } catch (error) {
-      return { value: null, engine: 'sql', fallbackReason: `${error?.message ?? error}`.slice(0, 240) }
+  const withReadConn = withConfiguredReadConn ?? withConfiguredConn
+  const graphQueries = ('graphQueries' in ctx ? ctx.graphQueries : null) ?? {
+    enabled: neo4jGraphEnabled, ready: graphProjectionVersion,
+    neighborhood: loadNeo4jNeighborhood, path: findNeo4jMaterialPath,
+  }
+  const projectGraph = async (query) => {
+    if (!graphQueries.enabled()) return { projected: null, engine: 'sql', fallbackReason: null }
+    const version = await withReadConn(graphQueries.ready)
+    if (!version) {
+      return { projected: null, engine: 'sql', fallbackReason: 'Neo4j 投影仍在同步，已使用 SQL 最新数据' }
     }
+    // 远程图查询可能等待超时；等待期间释放本地读写连接。
+    try { return { projected: await query(), engine: 'neo4j', fallbackReason: null, version } }
+    catch (error) { return { projected: null, engine: 'sql', fallbackReason: `${error?.message ?? error}`.slice(0, 240) } }
   }
 
-  async function validateProjection(conn, projection) {
-    if (projection.engine !== 'neo4j' || await graphProjectionVersion(conn) === projection.version) return projection
-    // 即使新 outbox 已处理完，水位变化也说明 Bolt 结果不能代表当前 SQL 数据。
-    return { value: null, engine: 'sql', fallbackReason: '查询期间图数据已变化，已使用 SQL 最新数据' }
+  const validateProjection = async (conn, projection) => {
+    if (projection.engine !== 'neo4j' || await graphQueries.ready(conn) === projection.version) return projection
+    // 已处理的 outbox 水位或恢复后的数据集标识变化，也必须回退到当前 SQL 数据。
+    return { projected: null, engine: 'sql', fallbackReason: '查询期间图数据已变化，已使用 SQL 最新数据' }
   }
 
   return {
@@ -460,24 +466,37 @@ export function createRelationsRepository(ctx) {
     },
 
     async load_material_graph(payload) {
-      let projection = await projectedRead(() => loadNeo4jNeighborhood(payload.itemId, payload.depth, payload.limit))
-      return withConfiguredConn(async (conn) => {
+      let projection = await projectGraph(() => graphQueries.neighborhood(payload.itemId, payload.depth, payload.limit))
+      return withReadConn(async (conn) => {
         projection = await validateProjection(conn, projection)
-        let relations = projection.value
-          ? await relationRowsByIds(conn, projection.value.map((edge) => edge.relationId))
-          : await sqlNeighborhood(conn, payload.itemId, payload.depth, payload.limit)
-        relations = filterGraphRelations(relations, { typeKeys: payload.typeKeys, groupId: payload.groupId })
+        let { engine, fallbackReason } = projection
+        let relations
+        if (projection.projected) {
+          try { relations = await relationRowsByIds(conn, projection.projected.map((edge) => edge.relationId)) }
+          catch (error) { engine = 'sql'; fallbackReason = `${error?.message ?? error}`.slice(0, 240) }
+        }
+        relations ??= await sqlNeighborhood(conn, payload.itemId, payload.depth, payload.limit)
+        relations = filterGraphRelations(relations, {
+          typeKeys: payload.typeKeys,
+          groupId: payload.groupId,
+        })
         const extraNodes = await materialNodesByIds(conn, [payload.itemId])
-        return { ...graphFromRelations(payload.itemId, relations, extraNodes), engine: projection.engine,
-          configuredEngine: GRAPH_ENGINE, fallbackReason: projection.fallbackReason }
+        return {
+          ...graphFromRelations(payload.itemId, relations, extraNodes),
+          engine,
+          configuredEngine: GRAPH_ENGINE,
+          fallbackReason,
+        }
       })
     },
 
     async find_material_relation_path(payload) {
-      let projection = await projectedRead(() => findNeo4jMaterialPath(payload.sourceItemId, payload.targetItemId, payload.maxDepth))
-      return withConfiguredConn(async (conn) => {
+      let projection = await projectGraph(() => graphQueries.path(payload.sourceItemId, payload.targetItemId, payload.maxDepth))
+      return withReadConn(async (conn) => {
         projection = await validateProjection(conn, projection)
-        const path = projection.value ?? await sqlShortestPath(conn, payload.sourceItemId, payload.targetItemId, payload.maxDepth)
+        const { engine, fallbackReason } = projection
+        let path = projection.projected
+        path ??= await sqlShortestPath(conn, payload.sourceItemId, payload.targetItemId, payload.maxDepth)
         const relations = await relationRowsByIds(conn, path.relationIds)
         const nodes = new Map()
         for (const relation of relations) {
@@ -486,8 +505,10 @@ export function createRelationsRepository(ctx) {
         }
         for (const node of await materialNodesByIds(conn, path.itemIds)) nodes.set(node.id, node)
         return {
-          engine: projection.engine, fallbackReason: projection.fallbackReason,
-          found: path.itemIds.length > 0, itemIds: path.itemIds,
+          engine,
+          fallbackReason,
+          found: path.itemIds.length > 0,
+          itemIds: path.itemIds,
           nodes: path.itemIds.map((id) => nodes.get(id)).filter(Boolean),
           edges: path.relationIds.map((id) => relations.find((relation) => relation.id === id)).filter(Boolean),
         }
@@ -525,12 +546,16 @@ export function createRelationsRepository(ctx) {
     async load_material_group_graph(payload) {
       const rootItemId = payload.rootItemId || payload.itemId || 0
       let projection = rootItemId
-        ? await projectedRead(() => loadNeo4jNeighborhood(rootItemId, payload.depth, payload.limit))
-        : { value: null, engine: 'sql', fallbackReason: null }
-      return withConfiguredConn(async (conn) => {
+        ? await projectGraph(() => graphQueries.neighborhood(rootItemId, payload.depth, payload.limit))
+        : { projected: null, engine: 'sql', fallbackReason: null }
+      return withReadConn(async (conn) => {
         projection = await validateProjection(conn, projection)
-        const { engine, fallbackReason } = projection
-        let relations = projection.value ? await relationRowsByIds(conn, projection.value.map((edge) => edge.relationId)) : null
+        let { engine, fallbackReason } = projection
+        let relations
+        if (projection.projected) {
+          try { relations = await relationRowsByIds(conn, projection.projected.map((edge) => edge.relationId)) }
+          catch (error) { engine = 'sql'; fallbackReason = `${error?.message ?? error}`.slice(0, 240) }
+        }
         if (!relations && rootItemId) {
           relations = await sqlNeighborhood(conn, rootItemId, payload.depth, payload.limit)
         }

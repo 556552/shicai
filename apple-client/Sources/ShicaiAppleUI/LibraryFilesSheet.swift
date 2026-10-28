@@ -360,7 +360,11 @@ struct LibraryFilesSheet: View {
             if importingDirectory, let directory = urls.first {
                 let access = directory.startAccessingSecurityScopedResource()
                 defer { if access { directory.stopAccessingSecurityScopedResource() } }
-                let draft = try LibraryFolderDraft(directory: directory, maximumFiles: maximumResources + (attachmentRole == nil ? 1 : 0), maximumDirectories: maximumDirectories)
+                let fileLimit = maximumResources + (attachmentRole == nil ? 1 : 0)
+                let directoryLimit = maximumDirectories
+                let draft = try await prepareInBackground {
+                    try LibraryFolderDraft(directory: directory, maximumFiles: fileLimit, maximumDirectories: directoryLimit)
+                }
                 if attachmentRole != nil {
                     busy = false; await uploadFolder(draft); return
                 }
@@ -371,7 +375,7 @@ struct LibraryFilesSheet: View {
             for url in urls {
                 let access = url.startAccessingSecurityScopedResource()
                 defer { if access { url.stopAccessingSecurityScopedResource() } }
-                let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                let size = try await prepareInBackground { try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 }
                 guard size <= maximumBytes else { throw BackendClientError.resourceTooLarge(maximumBytes: maximumBytes) }
                 _ = try await store.client.uploadLibraryFile(url, groupID: groupID, parentFileID: attachmentRole == nil ? nil : selectedID, role: attachmentRole)
             }
@@ -389,13 +393,16 @@ struct LibraryFilesSheet: View {
             var parent = attachmentRole == nil ? nil : selectedID
             let selected = draft.files.first { $0.relativePath == folderMainPath }
             let ordered = attachmentRole == nil && selected != nil ? [selected!] + draft.files.filter { $0.relativePath != folderMainPath } : draft.files
-            let bytes = try ordered.reduce(0) { total, file in
-                total + (try file.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+            let bytes = try await prepareInBackground {
+                try ordered.reduce(0) { total, file in
+                    try Task.checkCancellation()
+                    return total + (try file.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+                }
             }
             guard bytes <= maximumBundleBytes else { throw BackendClientError.resourceTooLarge(maximumBytes: maximumBundleBytes) }
             for (index, file) in ordered.enumerated() {
                 try Task.checkCancellation()
-                let size = try file.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                let size = try await prepareInBackground { try file.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 }
                 guard size <= maximumBytes else { throw BackendClientError.resourceTooLarge(maximumBytes: maximumBytes) }
                 let result = try await store.client.uploadLibraryFile(file.url, groupID: groupID, parentFileID: parent,
                     role: parent == nil ? nil : "resource", relativePath: file.relativePath,

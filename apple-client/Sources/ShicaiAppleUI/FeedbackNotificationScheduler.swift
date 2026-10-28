@@ -135,13 +135,13 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
     ) -> Bool {
         let reminderRatings = state.experiences
             .filter { $0.meta.string("experienceTarget") == "reminder" }
-            .sorted { (feedbackDate($0.createdAt) ?? .distantPast) < (feedbackDate($1.createdAt) ?? .distantPast) }
+            .sorted { $0.createdAtTimestamp < $1.createdAtTimestamp }
             .suffix(6)
         if reminderRatings.filter({ $0.value != "helpful" }).count >= 2 { return false }
 
         let recentVerifications = state.records
             .compactMap(\.activeVerificationEvent)
-            .sorted { (feedbackDate($0.createdAt) ?? .distantPast) < (feedbackDate($1.createdAt) ?? .distantPast) }
+            .sorted { $0.createdAtTimestamp < $1.createdAtTimestamp }
             .suffix(6)
         if state.settings.fadeOutEnabled, recentVerifications.count >= 6,
            Double(recentVerifications.filter({ $0.value == "effective" }).count) / Double(recentVerifications.count) >= 0.75 {

@@ -31,6 +31,8 @@ const CODE_COPY_FEEDBACK_MS = 1400
 const CODE_COLLAPSE_MIN_LINES = 24
 // 折叠后保留的行数，足够看出这段代码是什么。
 const CODE_COLLAPSE_VISIBLE_LINES = 14
+// 超长代码保留全文和行号，用纯文本承载内容，避免逐行装饰制造数万 DOM 节点。
+const CODE_DECORATED_LINE_LIMIT = 2000
 const DIFF_LANGUAGES = new Set(['diff', 'patch'])
 
 /** diff 的每一行按首字符归类。diff 本身不需要语法高亮，需要的是「哪行加了、哪行删了」一眼可辨。 */
@@ -52,32 +54,36 @@ export function CodeBlock({
 }: CodeBlockProps) {
   const normalizedSource = useMemo(() => normalizeCodeSource(source), [source])
   const displayLanguage = useMemo(() => normalizeCodeLanguage(language), [language])
-  const lineNumbers = useMemo(() => codeLineNumbers(normalizedSource), [normalizedSource])
+  const sourceLines = useMemo(() => normalizedSource.split('\n'), [normalizedSource])
+  const [expanded, setExpanded] = useState(false)
+  const collapsible = sourceLines.length > CODE_COLLAPSE_MIN_LINES
+  const collapsed = collapsible && !expanded
+  const displayedSource = useMemo(() => collapsed ? sourceLines.slice(0, CODE_COLLAPSE_VISIBLE_LINES).join('\n') : normalizedSource, [collapsed, normalizedSource, sourceLines])
+  const lineNumbers = useMemo(() => codeLineNumbers(displayedSource), [displayedSource])
+  const decorateLines = lineNumbers.length <= CODE_DECORATED_LINE_LIMIT
   // diff 走自己的逐行渲染而不是语法高亮：需要的是行级增删着色，Shiki 的 token 着色反而看不出结构。
   const isDiff = DIFF_LANGUAGES.has(displayLanguage)
   const diffLines = useMemo(
-    () => isDiff ? normalizedSource.split('\n').map((line) => ({ kind: diffLineKind(line), text: line })) : [],
-    [isDiff, normalizedSource],
+    () => isDiff && decorateLines ? displayedSource.split('\n').map((line) => ({ kind: diffLineKind(line), text: line })) : [],
+    [decorateLines, displayedSource, isDiff],
   )
-  const shouldHighlight = highlightCode && !isDiff && normalizedSource.length <= maxHighlightChars
+  const shouldHighlight = highlightCode && !isDiff && decorateLines && displayedSource.length <= maxHighlightChars
   const shikiTheme = codeThemeForColorScheme(usePreferredDarkColorScheme())
   const highlightKey = useMemo(
-    () => [shikiTheme, displayLanguage || 'text', normalizedSource].join('\u0000'),
-    [displayLanguage, normalizedSource, shikiTheme],
+    () => [shikiTheme, displayLanguage || 'text', displayedSource].join('\u0000'),
+    [displayLanguage, displayedSource, shikiTheme],
   )
   const [highlight, setHighlight] = useState<HighlightState | null>(null)
   const activeHighlight = shouldHighlight && highlight?.key === highlightKey ? highlight : null
   const [copied, setCopied] = useState(false)
   const [softWrap, setSoftWrap] = useState(false)
-  const [expanded, setExpanded] = useState(false)
-  const collapsible = lineNumbers.length > CODE_COLLAPSE_MIN_LINES
-  const collapsed = collapsible && !expanded
 
   useEffect(() => {
     if (!shouldHighlight) return
     let cancelled = false
+    const controller = new AbortController()
 
-    void highlightSanitizedCode(normalizedSource, displayLanguage || 'text', shikiTheme)
+    void highlightSanitizedCode(displayedSource, displayLanguage || 'text', shikiTheme, controller.signal)
       .then((html) => {
         // html 为 null 表示语言不在高亮白名单内，保持纯文本回退展示
         if (!cancelled && html !== null) setHighlight({ key: highlightKey, status: 'highlighted', html })
@@ -86,8 +92,9 @@ export function CodeBlock({
 
     return () => {
       cancelled = true
+      controller.abort()
     }
-  }, [displayLanguage, highlightKey, normalizedSource, shouldHighlight, shikiTheme])
+  }, [displayLanguage, displayedSource, highlightKey, shouldHighlight, shikiTheme])
 
   useEffect(() => {
     if (!copied) return
@@ -153,23 +160,25 @@ export function CodeBlock({
       {/* 可滚动代码区承接键盘焦点，行号、折叠和高亮共用同一滚动入口。 */}
       <div className="display-code-body" style={bodyStyle} role="region" aria-label={`${displayLanguage || 'text'} 代码内容`} tabIndex={0} onKeyDown={scrollableKeyDown}>
         {showLineNumbers && !softWrap ? (
-          <ol className="display-code-lines" aria-hidden="true">
+          decorateLines ? <ol className="display-code-lines" aria-hidden="true">
             {lineNumbers.map(
               (line) => (
               <li key={line}>{line}</li>
             ))}
-          </ol>
+          </ol> : <div className="display-code-lines" style={{ whiteSpace: 'pre' }} aria-hidden="true">{lineNumbers.join('\n')}</div>
         ) : null}
-        {isDiff ? (
+        {isDiff && decorateLines ? (
           <pre className="display-code-plain display-code-diff"><code>{diffLines.map((line, index) => (
             <span className={`display-code-diff-line kind-${line.kind}`} key={index}>{line.text}{'\n'}</span>
           ))}</code></pre>
         ) : activeHighlight ? (
           <div className="display-code-html" dangerouslySetInnerHTML={{ __html: activeHighlight.html }} />
         ) : (
-          <pre className="display-code-plain"><code>{normalizedSource}</code></pre>
+          <pre className="display-code-plain"><code>{displayedSource}</code></pre>
         )}
       </div>
+      {/* 屏幕只挂载折叠片段；打印仍读取完整源码，避免截断长代码。 */}
+      {collapsed ? <pre className="display-code-print display-code-plain" hidden><code>{normalizedSource}</code></pre> : null}
       {collapsible ? (
         <NativeButton
           className="display-code-expand"
@@ -178,7 +187,7 @@ export function CodeBlock({
           onClick={() => setExpanded((current) => !current)}
         >
           {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
-          <span>{expanded ? '收起代码' : `展开全部 ${lineNumbers.length} 行`}</span>
+          <span>{expanded ? '收起代码' : `展开全部 ${sourceLines.length} 行`}</span>
         </NativeButton>
       ) : null}
     </figure>
@@ -194,12 +203,12 @@ function usePreferredDarkColorScheme() {
  *
  * 高亮本身已经移到 Worker，这里只做净化——它需要 DOM，而且比高亮便宜得多。
  */
-async function highlightSanitizedCode(source: string, language: string, theme: string) {
+async function highlightSanitizedCode(source: string, language: string, theme: string, signal: AbortSignal) {
   const [html, { default: DOMPurify }] = await Promise.all([
-    highlightCodeSource(source, language, theme),
+    highlightCodeSource(source, language, theme, signal),
     import('dompurify'),
   ])
-  if (html === null) return null
+  if (html === null || signal.aborted) return null
   return DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     FORBID_TAGS: ['script'],

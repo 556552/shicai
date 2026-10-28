@@ -17,7 +17,10 @@ export function createRandomRepository(ctx) {
     normalizeRandomPreviousPayload,
     normalizeRandomRulePayload,
     withConfiguredConn,
+    withConfiguredReadConn,
   } = ctx
+
+  const withReadConn = withConfiguredReadConn ?? withConfiguredConn
 
   const randomCommands = {
     async generate_random_selection(payload = {}) {
@@ -32,7 +35,7 @@ export function createRandomRepository(ctx) {
         return payload.compact ? compactRandomSelectionResult(result) : result
       }
 
-      const prepared = await withConfiguredConn(async (conn) => {
+      const prepared = await withReadConn(async (conn) => {
         const requestedSource = await resolveRequestedSource(conn, payload)
         const requestedGroupIds = requestedSource.groupIds
         const requestedGroupId = requestedSource.groupId
@@ -102,7 +105,7 @@ export function createRandomRepository(ctx) {
       })
       // Worker 等待期间不持有数据库租约，尤其不能阻塞 SQLite 的唯一写连接。
       const result = await (generateRandomSelectionAsync ?? generateRandomSelection)(rule, prepared.candidates, prepared.previous)
-      const selectedItems = await (ctx.withConfiguredReadConn ?? withConfiguredConn)(async (conn) => {
+      const selectedItems = await withReadConn(async (conn) => {
         const items = payload.compact ? [] : await loadItemsByIds(conn, result.itemIds)
         // 读取正文后再校验，释放租约后发生的恢复、切库或编辑不能混入旧候选。
         if (await randomCandidateDataVersion(conn) !== prepared.version) {

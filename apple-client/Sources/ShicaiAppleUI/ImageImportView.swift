@@ -34,11 +34,8 @@ struct ImageImportReviewSheet: View {
                                 VStack(alignment: .leading, spacing: 5) {
                                     ZStack {
                                         RoundedRectangle(cornerRadius: 10).fill(.quaternary)
-                                        if let preview = platformImage(data: image.data) {
-                                            preview.resizable().scaledToFill().clipShape(RoundedRectangle(cornerRadius: 10))
-                                        } else {
-                                            Image(systemName: "photo").foregroundStyle(.secondary)
-                                        }
+                                        LocalImagePreview(data: image.data, sourceID: image.id.uuidString, maximumPixelSize: 384, contentMode: .fill)
+                                            .clipShape(RoundedRectangle(cornerRadius: 10))
                                     }
                                     .frame(width: 128, height: 92)
                                     Text(image.fileName).font(.caption).accessibleLineLimit(1).frame(width: 128, alignment: .leading)
@@ -89,36 +86,51 @@ struct ImageImportReviewSheet: View {
 }
 
 struct ImportStagedAssetPreview: View {
+    @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.dismiss) private var dismiss
     let title: String
-    let assets: [ImportStagedAsset]
-    private let columns = [GridItem(.adaptive(minimum: 220), spacing: 16)]
+    let item: ImportItem
+    let session: ImportSession
+    @State private var page: ImportStagedAssetPage?
+    @State private var previewRevision = UUID()
+    @State private var offset = 0
+    @State private var original = false
+    @State private var loading = false
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                LazyVGrid(columns: columns, spacing: 16) {
-                    ForEach(assets) { asset in
-                        GroupBox {
-                            if let image = platformImage(data: asset.data) {
-                                image.resizable().scaledToFit().frame(minHeight: 140, maxHeight: 320)
-                            } else {
-                                Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary).frame(minHeight: 140)
-                            }
-                            HStack {
-                                Text(asset.fileName).accessibleLineLimit(1)
-                                Spacer()
-                                Text(ByteCountFormatter.string(fromByteCount: Int64(asset.fileSize), countStyle: .file))
-                                    .foregroundStyle(AppleSemanticColor.secondaryText)
-                            }
-                            .font(.caption)
+                VStack(spacing: 16) {
+                    if let asset = page?.assets.first {
+                        LocalImagePreview(data: asset.data, sourceID: previewRevision.uuidString, maximumPixelSize: original ? 4096 : 1024)
+                            .frame(minHeight: 140, maxHeight: 480)
+                        Text(asset.fileName).font(.caption)
+                        Text(ByteCountFormatter.string(fromByteCount: Int64(asset.fileSize), countStyle: .file))
+                            .font(.caption).foregroundStyle(.secondary)
+                        if asset.variant != "original" {
+                            Button("加载原图") { original = true }.disabled(loading)
                         }
+                    } else if !loading { Text("没有可预览的图片") }
+                    if loading { ProgressView() }
+                    HStack {
+                        Button("上一张") { original = false; offset -= 1 }.disabled(loading || offset == 0)
+                        Text("第 \(offset + 1) 张").monospacedDigit()
+                        Button("下一张") {
+                            if let next = page?.nextOffset { original = false; offset = next }
+                        }.disabled(loading || page?.nextOffset == nil)
                     }
                 }
                 .padding()
             }
             .navigationTitle(title)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
+            .task(id: "\(offset):\(original)") {
+                loading = true
+                let result = await store.loadImportItemAssets(item, session: session, offset: offset, original: original)
+                guard !Task.isCancelled else { return }
+                // 同名附件也可能被服务端替换；每次响应更新短标识，不在 body 比较整份 Data。
+                page = result; previewRevision = UUID(); loading = false
+            }
         }
         #if os(macOS)
         .frame(minWidth: 720, minHeight: 580)

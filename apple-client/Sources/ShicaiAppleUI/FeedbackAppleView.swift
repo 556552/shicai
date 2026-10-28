@@ -33,14 +33,12 @@ struct FeedbackAppleView: View {
     @State private var archivePassword = ""
 
     private var orderedRecords: [AppleFeedbackRecord] {
-        guard let selected = store.selectedFeedbackLoopID else { return store.feedbackState.records }
-        return store.feedbackState.records.sorted {
-            if ($0.id == selected) != ($1.id == selected) { return $0.id == selected }
-            return (feedbackDate($0.createdAt) ?? .distantPast) > (feedbackDate($1.createdAt) ?? .distantPast)
-        }
+        // 状态已按解析后的时间排序，只把选中项稳定移到首位。
+        feedbackRecordsPrioritizing(store.feedbackState.records, selectedID: store.selectedFeedbackLoopID)
     }
 
     var body: some View {
+        let records = orderedRecords
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
@@ -49,7 +47,7 @@ struct FeedbackAppleView: View {
                     NewFeedbackTrainingCard()
                     preferences
                     experienceFeedback
-                    if orderedRecords.isEmpty {
+                    if records.isEmpty {
                         EmptyState(
                             title: "还没有反馈训练",
                             systemImage: "scope",
@@ -57,7 +55,7 @@ struct FeedbackAppleView: View {
                         )
                     } else {
                         Text("训练历史").font(.title2.bold()).accessibilityIdentifier("feedback.history")
-                        ForEach(orderedRecords) { record in
+                        ForEach(records) { record in
                             FeedbackRecordCard(record: record)
                                 .id(record.id)
                         }
@@ -203,10 +201,10 @@ struct FeedbackAppleView: View {
                     let interval = feedbackExperimentInterval(baseline: baselineValues, intervention: interventionValues)
                     let randomizedRate = records.isEmpty ? 0 : Double(records.filter(\.experimentRandomized).count) / Double(records.count)
                     let adherenceRate = records.isEmpty ? 0 : Double(records.filter { $0.experimentAdhered == true }.count) / Double(records.count)
-                    let ordered = records.sorted { (feedbackDate($0.createdAt) ?? .distantPast) < (feedbackDate($1.createdAt) ?? .distantPast) }
+                    let ordered = records.sorted { ($0.createdAtTimestamp ?? Date.distantPast.timeIntervalSince1970) < ($1.createdAtTimestamp ?? Date.distantPast.timeIntervalSince1970) }
                     let washoutHours = records.first?.washoutHours ?? 0
                     let washoutSatisfied = washoutHours == 0 || zip(ordered.dropFirst(), ordered).allSatisfy {
-                        (feedbackDate($0.0.createdAt) ?? .distantPast).timeIntervalSince(feedbackDate($0.1.createdAt) ?? .distantPast) >= Double(washoutHours) * 3_600
+                        ($0.0.createdAtTimestamp ?? Date.distantPast.timeIntervalSince1970) - ($0.1.createdAtTimestamp ?? Date.distantPast.timeIntervalSince1970) >= Double(washoutHours) * 3_600
                     }
                     let protocolRecord = records.first
                     let recommendedTarget = feedbackRecommendedSampleSize(

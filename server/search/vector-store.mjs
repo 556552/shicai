@@ -107,13 +107,15 @@ async function loadVectorSnapshot(conn, config) {
        LIMIT ${snapshotLimit}`,
       [modelKey],
     )
+    const decoded = []
+    for (const [index, { vector_blob: vectorBlob, metadata_json: metadataJson, dimensions, ...row }] of rows.slice(0, vectorLimit).entries()) {
+      if (index && index % 256 === 0) await new Promise(setImmediate)
+      const vector = decodeSearchVector(vectorBlob, Number(dimensions))
+      if (vector) decoded.push({ ...row, metadata: parsedMetadata(metadataJson), vector, vectorMagnitude: vectorMagnitude(vector) })
+    }
     const snapshot = {
       key: snapshotKey,
-      rows: rows.slice(0, vectorLimit).map(({ vector_blob: vectorBlob, metadata_json: metadataJson, dimensions, ...row }) => {
-        const vector = decodeSearchVector(vectorBlob, Number(dimensions))
-        if (!vector) return null
-        return { ...row, metadata: parsedMetadata(metadataJson), vector, vectorMagnitude: vectorMagnitude(vector) }
-      }).filter(Boolean),
+      rows: decoded,
       truncated: rows.length > vectorLimit,
     }
     if (loadingSnapshot === loading) vectorSnapshot = snapshot
@@ -147,13 +149,15 @@ export async function hasSearchVectors(conn, config = SEARCH_CONFIG) {
   return Boolean(row)
 }
 
-export async function searchExactVectors(conn, queryVector, parsed, config = SEARCH_CONFIG) {
+export async function searchExactVectors(conn, queryVector, parsed, config = SEARCH_CONFIG, signal) {
+  signal?.throwIfAborted()
   const snapshot = await loadVectorSnapshot(conn, config)
   const queryMagnitude = vectorMagnitude(queryVector)
   const bestByDocument = new Map()
   for (const [index, row] of snapshot.rows.entries()) {
     // 中文注释：精确扫描分片让出事件循环，避免大索引阻塞健康检查和其他请求。
     if (index > 0 && index % 512 === 0) await new Promise((resolve) => setImmediate(resolve))
+    signal?.throwIfAborted()
     if (!documentAllowed(row, parsed)) continue
     if (row.vector.length !== queryVector.length) continue
     let dot = 0

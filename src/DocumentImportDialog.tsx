@@ -338,6 +338,7 @@ export function DocumentImportDialog({
   const pageUrlsRef = useRef<string[]>([])
   const itemUrlsRef = useRef<string[]>([])
   const documentJobRef = useRef(0)
+  const documentAbortRef = useRef<AbortController | null>(null)
   const orderCounterRef = useRef(0)
   const analyticsFlowIdRef = useRef(randomId())
   const lastTrackedWorkflowStageRef = useRef(0)
@@ -447,6 +448,8 @@ export function DocumentImportDialog({
   const smartSplitPreviewBlocks = activeSmartSplitPreview?.blockDetails.slice(0, 12) ?? []
 
   function startDocumentJob() {
+    documentAbortRef.current?.abort()
+    documentAbortRef.current = new AbortController()
     documentJobRef.current += 1
     return documentJobRef.current
   }
@@ -495,6 +498,8 @@ export function DocumentImportDialog({
   }, [importWorkflowStage])
   useEffect(
     () => () => {
+      documentJobRef.current += 1
+      documentAbortRef.current?.abort()
       pageUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
       itemUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
       pdfDocumentsRef.current.clear()
@@ -691,10 +696,11 @@ export function DocumentImportDialog({
         loadImageFile(imported, jobId)
         return
       }
-      const document = await readImportDocument(imported)
+      const document = await readImportDocument(imported, {}, documentAbortRef.current?.signal)
       if (!isCurrentDocumentJob(jobId)) return
       applyReadableDocument(document, imported.size)
     } catch (error) {
+      if (jobId && !isCurrentDocumentJob(jobId)) return
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
     } finally {

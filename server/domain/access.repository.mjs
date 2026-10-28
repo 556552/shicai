@@ -310,11 +310,12 @@ export function createAccessRepository(ctx) {
       return appResources(payload.groupId ?? null, payload)
     },
 
-    async global_search(payload) {
+    async global_search(payload, req) {
       const parsed = parseGlobalSearchQuery(payload.query)
       const limit = Math.min(12, Math.max(3, Math.floor(Number(payload.limit) || 8)))
       if (!parsed.query) return emptyGlobalSearch(parsed)
       return runHybridGlobalSearch({
+        signal: req?.searchSignal,
         withReadConn,
         parsed,
         limit,

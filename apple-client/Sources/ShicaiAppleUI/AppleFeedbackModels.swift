@@ -604,3 +604,12 @@ private func isoDate(_ date: Date) -> String {
     formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     return formatter.string(from: date)
 }
+
+
+/// 输入沿用状态的时间顺序，保留同时间记录的稳定顺序。
+func feedbackRecordsPrioritizing(_ records: [AppleFeedbackRecord], selectedID: String?) -> [AppleFeedbackRecord] {
+    guard let selectedID, let index = records.firstIndex(where: { $0.id == selectedID }), index != 0 else { return records }
+    var result = records
+    result.insert(result.remove(at: index), at: 0)
+    return result
+}

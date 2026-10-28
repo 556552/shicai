@@ -20,6 +20,10 @@ src-tauri/resources/local-service.mjs
 src-tauri/resources/sqlite-worker.mjs
 src-tauri/resources/code-repository-worker.mjs
 src-tauri/resources/competition-worker.mjs
+src-tauri/resources/library-reading-worker.mjs
+src-tauri/resources/random-worker.mjs
+src-tauri/resources/model-worker.mjs
+src-tauri/resources/document-task-worker.mjs
 src-tauri/resources/node_modules/
 *.local
 .env

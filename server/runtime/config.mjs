@@ -46,6 +46,7 @@ export const HTTP_KEEP_ALIVE_TIMEOUT_MS = readNumberEnv('HTTP_KEEP_ALIVE_TIMEOUT
 export const MAINTENANCE_DRAIN_TIMEOUT_MS = readNumberEnv('RTS_MAINTENANCE_DRAIN_TIMEOUT_MS', 2 * 60_000, { integer: true, min: 1000, max: 30 * 60_000 })
 export const WEB_PUSH_TIMEOUT_MS = readNumberEnv('WEB_PUSH_TIMEOUT_MS', 15_000, { integer: true, min: 1000, max: 120_000 })
 
+export const IMPORT_ASSET_RESPONSE_MAX_BYTES = readNumberEnv('IMPORT_ASSET_RESPONSE_MAX_BYTES', 32 * 1024 * 1024, { integer: true, min: 1024, max: 128 * 1024 * 1024 })
 export const IMPORT_DISK_WATERMARK_BYTES = readNumberEnv('IMPORT_DISK_WATERMARK_BYTES', 512 * 1024 * 1024, { min: 0 })
 export const IMPORT_LIBRARY_QUOTA_BYTES = readNumberEnv('IMPORT_LIBRARY_QUOTA_BYTES', 0, { min: 0 })
 export const IMPORT_STAGING_TTL_MS = readNumberEnv('IMPORT_STAGING_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })

@@ -55,6 +55,18 @@ export async function bundleLocalService({ projectRoot, outputDirectory, nativeT
       entryPoints: [path.join(projectRoot, 'server/runtime/code-repository-worker.mjs')],
       outfile: path.join(outputDirectory, 'code-repository-worker.mjs'),
     }),
+    build({
+      ...common,
+      entryPoints: [path.join(projectRoot, 'server/runtime/document-task-worker.mjs')],
+      outfile: path.join(outputDirectory, 'document-task-worker.mjs'),
+    }),
+    build({
+      ...common,
+      entryPoints: [path.join(projectRoot, 'server/search/model-worker.mjs')],
+      outfile: path.join(outputDirectory, 'model-worker.mjs'),
+      alias: { 'onnxruntime-web': path.join(projectRoot, 'scripts/sidecar-stubs/onnxruntime-web.mjs'), sharp: path.join(projectRoot, 'scripts/sidecar-stubs/sharp.mjs') },
+      external: ['onnxruntime-node'],
+    }),
   ])
   await prepareModelRuntime(projectRoot, outputDirectory, nativeTargets)
 }

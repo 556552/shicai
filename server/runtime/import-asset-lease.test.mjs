@@ -15,7 +15,7 @@ test('reading a staged import asset does not hold a database lease during disk I
       leaseActive = true
       try {
         return await handler({
-          execute: async () => [[{
+          query: async () => [[{
             file_name: 'asset.png',
             mime_type: 'image/png',
             file_size: 5,

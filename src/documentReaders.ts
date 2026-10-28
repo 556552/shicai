@@ -150,12 +150,13 @@ export async function readableDocumentFromClipboardText(html: string, plain: str
 export async function readImportDocument(
   file: File,
   overrides: DocumentReaderLimits = {},
+  signal?: AbortSignal,
 ): Promise<ReadableImportDocument> {
   const sourceType = documentSourceType(file.name)
   const limits = documentReaderLimits(overrides)
   if (sourceType === 'docx') {
     assertDocumentFileSize(file, limits.maxArchiveBytes, 'DOCX 压缩文件')
-    return readDocxDocument(new Uint8Array(await file.arrayBuffer()), file.name, file.lastModified, limits.maxArchiveBytes)
+    return readDocxDocument(new Uint8Array(await file.arrayBuffer()), file.name, file.lastModified, limits.maxArchiveBytes, signal)
   }
   if (sourceType === 'epub') {
     if (file.size > Math.min(EPUB_MAX_ARCHIVE_BYTES, limits.maxArchiveBytes)) {
@@ -234,9 +235,10 @@ export async function readDocxDocument(
   fileName: string,
   lastModified = 0,
   maxArchiveBytes = DEFAULT_DOCUMENT_READER_LIMITS.maxArchiveBytes,
+  signal?: AbortSignal,
 ): Promise<ReadableImportDocument> {
   if (data.byteLength > maxArchiveBytes) throw new Error('DOCX 压缩文件过大，请拆分后导入')
-  const parsed = await parseDocxDocument(data, fileName)
+  const parsed = await parseDocxDocument(data, fileName, signal)
   return {
     fileName,
     content: parsed.content,

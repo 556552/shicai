@@ -82,6 +82,8 @@ test('reading workspace persists progress, annotations, insights and derived lea
       targetGroupId: null,
     })
     assert.equal(memory.created, true)
+    const [historyRows] = await connection.execute('SELECT result_sequence_json FROM generation_history WHERE id = ?', [memory.historyId])
+    assert.deepEqual(JSON.parse(historyRows[0].result_sequence_json), [itemId])
     const [planRows] = await connection.execute('SELECT id FROM memory_plans WHERE history_id = ?', [memory.historyId])
     assert.equal(planRows.length, 1)
     assert.deepEqual(await repository.create_memory_card_from_reading_annotation({

@@ -1,3 +1,4 @@
+import { addHistorySequenceProjection } from './history-sequence.mjs'
 import { ensureDatabase as ensureDbSchema, withMigratedConnection, withMigratedReadConnection } from '../db/migrations.mjs'
 import { parseJsonStringArray } from '../utils/json.mjs'
 import { createAtomicMemoryCardSchema } from './atomic-memory-schema.mjs'
@@ -4262,6 +4263,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v83-20261026-r1',
     implementationHash: 'dba408a955f4f8800a1786c0e4686b8c4d573ff97236e164573e4448284cf32b',
     up: addMaterialGroupDescription,
+  },
+  {
+    version: 84,
+    name: 'history_sequence_projection',
+    fingerprint: 'schema-v84-20261028-r1',
+    implementationHash: '610b022f81ff762892c4e37eada237ed41b2f56dc66a23f62830be13ced32511',
+    up: addHistorySequenceProjection,
   },
 ].map((migration) => Object.freeze({
   ...migration,

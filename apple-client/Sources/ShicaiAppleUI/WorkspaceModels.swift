@@ -490,6 +490,7 @@ public struct ImportStagedAsset: Identifiable, Hashable, Sendable {
     public let mimeType: String
     public let fileSize: Int
     public let assetIndex: Int
+    public let variant: String
     public let data: Data
 
     init(_ value: JSONValue) {
@@ -498,6 +499,7 @@ public struct ImportStagedAsset: Identifiable, Hashable, Sendable {
         mimeType = source.string("mimeType")
         fileSize = source.int("fileSize")
         assetIndex = source.int("assetIndex")
+        variant = source.string("variant", default: "original")
         let encoded = source.string("dataUrl").split(separator: ",", maxSplits: 1).last.map(String.init) ?? ""
         data = Data(base64Encoded: encoded) ?? Data()
         id = "\(assetIndex):\(fileName)"
@@ -1123,5 +1125,16 @@ public struct WorkspaceSnapshot: Sendable {
         upcomingReviews = memory.array("upcomingReviews").map(MemoryReview.init)
         memoryDueCount = memory.object("summary").int("dueCount", default: dueReviews.count)
         memoryDayCounts = memory.array("dayCounts").map(MemoryReminderDay.init)
+    }
+}
+
+
+public struct ImportStagedAssetPage: Sendable {
+    public let assets: [ImportStagedAsset]
+    public let nextOffset: Int?
+
+    init(_ value: JSONValue) {
+        assets = (value["assets"]?.arrayValue ?? []).map(ImportStagedAsset.init).filter { !$0.data.isEmpty }
+        nextOffset = value["nextOffset"]?.intValue
     }
 }

@@ -398,8 +398,8 @@ export function useAppBackend() {
       callBackend<AppData>('load_app_data', { groupId, memorySummary: true, ...(deferResources ? { deferResources: true } : {}) }),
     loadAppResources: (request: AppDataResourceRequest, options?: BackendRequestOptions) =>
       callBackend<AppDataResourceResponse>('load_app_resources', { ...request, memorySummary: true }, options),
-    globalSearch: (query: string, limit = 8, mode: GlobalSearchMode = 'auto') =>
-      callBackend<GlobalSearchResponse>('global_search', { query, limit, mode }),
+    globalSearch: (query: string, limit = 8, mode: GlobalSearchMode = 'auto', options?: { signal?: AbortSignal }) =>
+      callBackend<GlobalSearchResponse>('global_search', { query, limit, mode }, options),
     loadSearchIndexStatus: () =>
       callBackend<SearchIndexOverview>('load_search_index_status'),
     rebuildSearchIndex: () =>

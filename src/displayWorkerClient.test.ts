@@ -174,46 +174,103 @@ describe('isolated worker client timeouts', () => {
     vi.doUnmock('./codeHighlightEngine')
   })
 
-  it('terminates a timed-out DOCX worker, falls back concurrent jobs, and ignores late messages', async () => {
-    const fallback = { content: 'fallback', title: '', identifier: '', creator: '', lastModifiedBy: '', created: '', modified: '' }
-    const parseOnMainThread = vi.fn(() => Promise.resolve(fallback))
+  it('times DOCX work from dispatch and preserves queued files after a timeout', async () => {
+    const parsed = { content: 'parsed', title: '', identifier: '', creator: '', lastModifiedBy: '', created: '', modified: '' }
+    const parseOnMainThread = vi.fn(() => Promise.resolve(parsed))
     vi.doMock('./documentArchive', () => ({ parseDocxArchive: parseOnMainThread }))
     const { parseDocxDocument } = await import('./documentDocxWorkerClient')
-
-    const first = parseDocxDocument(new Uint8Array(), 'first.docx')
-    const concurrent = parseDocxDocument(new Uint8Array(), 'concurrent.docx')
+    const first = parseDocxDocument(new Uint8Array(), 'first.docx').catch((error: Error) => error)
+    const second = parseDocxDocument(new Uint8Array(), 'second.docx')
     const firstWorker = FakeTaskWorker.instances[0]
     const lateHandler = firstWorker.onmessage
+    expect(firstWorker.posts).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(30_000)
-    await expect(first).resolves.toBe(fallback)
-    await expect(concurrent).resolves.toBe(fallback)
+    expect(await first).toBeInstanceOf(Error)
+    const replacement = FakeTaskWorker.instances[1]
     expect(firstWorker.terminated).toBe(true)
-    expect(firstWorker.onmessage).toBeNull()
-
-    lateHandler?.({ data: { jobId: 1, parsed: { ...fallback, content: 'late' } } } as MessageEvent<unknown>)
-    const second = parseDocxDocument(new Uint8Array(), 'second.docx')
-    await expect(second).resolves.toBe(fallback)
-    expect(FakeTaskWorker.instances).toHaveLength(1)
-    expect(parseOnMainThread).toHaveBeenCalledTimes(3)
+    expect(replacement.posts).toHaveLength(1)
+    lateHandler?.({ data: { jobId: 1, parsed } } as MessageEvent<unknown>)
+    replacement.emit({ jobId: (replacement.posts[0] as { jobId: number }).jobId, parsed })
+    await expect(second).resolves.toBe(parsed)
+    expect(parseOnMainThread).not.toHaveBeenCalled()
   })
 
-  it('keeps timed-out highlights as text without a fallback storm and recovers on the next request', async () => {
+  it('keeps highlight timeouts as text and gives the next task a fresh deadline', async () => {
     const highlightOnMainThread = vi.fn(() => Promise.resolve('fallback'))
     vi.doMock('./codeHighlightEngine', () => ({ highlightWithShiki: highlightOnMainThread }))
     const { highlightCodeSource } = await import('./codeHighlightClient')
-
-    const first = Array.from({ length: 20 }, (_, index) => highlightCodeSource(`const first = ${index}`, 'js', 'light'))
-    const firstWorker = FakeTaskWorker.instances[0]
-    await vi.advanceTimersByTimeAsync(8_000)
-    await expect(Promise.all(first)).resolves.toEqual(Array(20).fill(null))
-    expect(firstWorker.terminated).toBe(true)
-
+    const first = highlightCodeSource('const first = 1', 'js', 'light')
     const second = highlightCodeSource('const second = 2', 'js', 'light')
+    expect(FakeTaskWorker.instances[0].posts).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(8_000)
+    await expect(first).resolves.toBeNull()
     const secondWorker = FakeTaskWorker.instances[1]
-    expect(secondWorker).toBeDefined()
     secondWorker.emit({ jobId: (secondWorker.posts[0] as { jobId: number }).jobId, html: 'worker result' })
     await expect(second).resolves.toBe('worker result')
     expect(highlightOnMainThread).not.toHaveBeenCalled()
+  })
+
+  it('does not send cancelled or excess highlights to a Worker or the main thread', async () => {
+    const fallback = vi.fn(() => Promise.resolve('fallback'))
+    vi.doMock('./codeHighlightEngine', () => ({ highlightWithShiki: fallback }))
+    const { highlightCodeSource } = await import('./codeHighlightClient')
+    const controllers = Array.from({ length: 128 }, () => new AbortController())
+    const pending = controllers.map((controller) => highlightCodeSource('x', 'js', 'light', controller.signal))
+    await expect(highlightCodeSource('overflow', 'js', 'light')).resolves.toBeNull()
+    controllers.forEach((controller) => controller.abort())
+    await expect(Promise.all(pending)).resolves.toEqual(Array(128).fill(null))
+    expect(FakeTaskWorker.instances).toHaveLength(1)
+    expect(FakeTaskWorker.instances[0].posts).toHaveLength(1)
+    expect(FakeTaskWorker.instances[0].terminated).toBe(true)
+    expect(fallback).not.toHaveBeenCalled()
+  })
+
+  it('recovers from a hard highlight failure without failing the rest of the queue', async () => {
+    const fallback = vi.fn(() => Promise.resolve('fallback'))
+    vi.doMock('./codeHighlightEngine', () => ({ highlightWithShiki: fallback }))
+    const { highlightCodeSource } = await import('./codeHighlightClient')
+    const first = highlightCodeSource('first', 'js', 'light')
+    const second = highlightCodeSource('second', 'js', 'light')
+    FakeTaskWorker.instances[0].onerror?.()
+    await expect(first).resolves.toBeNull()
+    const replacement = FakeTaskWorker.instances[1]
+    replacement.emit({ jobId: (replacement.posts[0] as { jobId: number }).jobId, html: 'ok' })
+    await expect(second).resolves.toBe('ok')
+    expect(fallback).not.toHaveBeenCalled()
+  })
+
+  it('cancels DOCX work and releases its byte budget for a later file', async () => {
+    const { parseDocxDocument } = await import('./documentDocxWorkerClient')
+    const controller = new AbortController()
+    const first = parseDocxDocument(new Uint8Array(32 * 1024 * 1024), 'first.docx', controller.signal).catch((error: Error) => error)
+    const second = parseDocxDocument(new Uint8Array(32 * 1024 * 1024), 'second.docx', controller.signal).catch((error: Error) => error)
+    await expect(parseDocxDocument(new Uint8Array(1), 'excess.docx')).rejects.toThrow(/任务较多/)
+    controller.abort()
+    expect(await first).toMatchObject({ name: 'AbortError' })
+    expect(await second).toMatchObject({ name: 'AbortError' })
+    expect(FakeTaskWorker.instances).toHaveLength(1)
+    const next = parseDocxDocument(new Uint8Array(32 * 1024 * 1024), 'retry.docx').catch((error: Error) => error)
+    FakeTaskWorker.instances[1].onerror?.()
+    expect(await next).toBeInstanceOf(Error)
+  })
+
+  it('retains bounded compatibility when Worker is unavailable', async () => {
+    const parsed = { content: 'fallback' }
+    const parse = vi.fn(() => Promise.resolve(parsed))
+    const highlight = vi.fn(() => Promise.resolve('short highlight'))
+    vi.doMock('./documentArchive', () => ({ parseDocxArchive: parse }))
+    vi.doMock('./codeHighlightEngine', () => ({ highlightWithShiki: highlight }))
+    vi.stubGlobal('Worker', undefined)
+    const { parseDocxDocument } = await import('./documentDocxWorkerClient')
+    const { highlightCodeSource } = await import('./codeHighlightClient')
+    await expect(parseDocxDocument(new Uint8Array(), 'small.docx')).resolves.toBe(parsed)
+    await expect(highlightCodeSource('x', 'js', 'light')).resolves.toBe('short highlight')
+    await expect(highlightCodeSource('x'.repeat(20_001), 'js', 'light')).resolves.toBeNull()
+    expect(highlight).toHaveBeenCalledTimes(1)
+    const cancelled = new AbortController()
+    cancelled.abort()
+    await expect(parseDocxDocument(new Uint8Array(), 'cancelled.docx', cancelled.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(parse).toHaveBeenCalledTimes(1)
   })
 
   it('recreates a timed-out KaTeX worker on later requests', async () => {

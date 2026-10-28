@@ -2,6 +2,9 @@ import CryptoKit
 import Foundation
 
 public struct FeedbackWatchOutboxDiagnostics: Equatable, Sendable {
+    public static let empty = FeedbackWatchOutboxDiagnostics(backgroundScheduleFailureCount: 0, decodeFailureCount: 0,
+        lastAttemptAt: nil, lastSuccessfulSyncAt: nil, oldestPendingAt: nil, pendingCount: 0, recoveryCount: 0, retryCount: 0)
+
     public let backgroundScheduleFailureCount: Int
     public let decodeFailureCount: Int
     public let lastAttemptAt: String?

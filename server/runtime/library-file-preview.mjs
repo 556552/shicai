@@ -11,16 +11,15 @@ import { extractLibraryArchive } from './library-file-archive.mjs'
 import { fetchLibraryExternalResource } from './library-file-external.mjs'
 import { convertLibraryOfficePdf } from './library-file-conversion.mjs'
 import { docxReadingPreview } from './library-file-docx.mjs'
-import { libraryMarkdownHtml } from './library-file-reading.mjs'
+import { libraryMarkdownHtml, ATTACHMENT_URL_PATTERN } from './library-file-reading.mjs'
 import { libraryHtmlLinks, libraryCssLinks } from './library-file-html.mjs'
 import { libraryDirectories } from './library-file-directories.mjs'
 import { readLibraryText } from './library-file-text.mjs'
-import { htmlFileOutline, markdownFileOutline } from './library-file-outline.mjs'
+import { runDocumentTask } from './document-task-client.mjs'
 
 const OFFICE_EXTENSIONS = new Set(['.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.odt', '.ods', '.odp', '.rtf'])
 const TEXT_EXTENSIONS = new Set(['.txt', '.csv', '.tsv', '.json', '.yaml', '.yml', '.xml', '.js', '.ts', '.py', '.log', '.sql'])
 const digest = (value) => createHash('sha256').update(value).digest('hex')
-const ATTACHMENT_URL_PATTERN = /\.(?:pdf|docx?|xlsx?|pptx?|od[tsp]|rtf|epub|zip|7z|rar|tar|gz|png|jpe?g|gif|webp|avif|svg|bmp|ico|heic|mp[34]|m4a|wav|ogg|webm|mov|flac|csv|txt|md|markdown)(?:[?#]|$)/i
 
 export function libraryExternalLinks(source, html = false) {
   // Markdown 先按真实语法转静态 HTML，避免把围栏/行内代码里的图片语法误当附件。
@@ -92,17 +91,17 @@ export async function buildLibraryFilePreview(file, existingResources = [], opti
       htmlSnapshot = await readLibraryText(resolveLibraryFilePath(selectedSnapshot.file_path))
       documents.set(selectedSnapshot.relative_path, { sourcePath: resolveLibraryFilePath(selectedSnapshot.file_path), html: true })
       result.previewPath = selectedSnapshot.file_path
-      result.outline = htmlFileOutline(htmlSnapshot)
+      result.outline = await runDocumentTask({ operation: 'outline', source: htmlSnapshot, html: true })
       metadata.primaryRelativePath = selectedSnapshot.relative_path
     } else if (kind === 'markdown' || kind === 'text') {
       if (Number(file.file_size) > LIBRARY_FILE_TEXT_MAX_BYTES) throw new Error('正文超过在线阅读预算，请下载原文件')
       markdown = await readLibraryText(originalPath)
       if (kind === 'markdown') documents.set(file.relative_path, { sourcePath: originalPath, html: false })
-      if (kind === 'markdown') { result.outline = markdownFileOutline(markdown); metadata.primaryRelativePath = file.relative_path }
+      if (kind === 'markdown') { result.outline = await runDocumentTask({ operation: 'outline', source: markdown, html: false }); metadata.primaryRelativePath = file.relative_path }
     } else if (kind === 'html') {
       htmlSnapshot = await readLibraryText(originalPath)
       documents.set(file.relative_path, { sourcePath: originalPath, html: true })
-      result.outline = htmlFileOutline(htmlSnapshot)
+      result.outline = await runDocumentTask({ operation: 'outline', source: htmlSnapshot, html: true })
       metadata.primaryRelativePath = file.relative_path
     } else if (kind === 'archive') {
       const extracted = await extractLibraryArchive(originalPath, path.join(temporaryDirectory, 'archive'))
@@ -118,7 +117,7 @@ export async function buildLibraryFilePreview(file, existingResources = [], opti
           markdown = await readLibraryText(entry.sourcePath)
           result.kind = 'markdown'; result.previewPath = resource.file_path
           metadata.primaryRelativePath = entry.relativePath
-          result.outline = markdownFileOutline(markdown)
+          result.outline = await runDocumentTask({ operation: 'outline', source: markdown, html: false })
         }
       }
     } else if (OFFICE_EXTENSIONS.has(extension)) {
@@ -170,7 +169,7 @@ export async function buildLibraryFilePreview(file, existingResources = [], opti
       }
       for (const document of documents.values()) {
         if (Date.now() > deadline) throw new Error('文件预览处理超时，原文件已保留')
-        for (const link of libraryExternalLinks(await readLibraryText(document.sourcePath), document.html)) queueLink(link)
+        for (const link of await runDocumentTask({ operation: 'links', source: await readLibraryText(document.sourcePath), html: document.html })) queueLink(link)
         // 有界文档逐份解析后让出事件循环，不把整个资源包 AST 同时驻留内存。
         await new Promise((resolve) => setImmediate(resolve))
       }

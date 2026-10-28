@@ -47,6 +47,7 @@ export const SEARCH_CONFIG = Object.freeze({
   indexWriteBatchMaxBytes: integerEnv('SEARCH_INDEX_WRITE_BATCH_MAX_BYTES', 4 * 1024 * 1024, 64 * 1024, 16 * 1024 * 1024),
   embeddingBatchSize: integerEnv('SEARCH_EMBEDDING_BATCH_SIZE', 12, 1, 64),
   pollMs: integerEnv('SEARCH_INDEX_POLL_MS', 2_000, 500, 60_000),
+  reconcileMs: integerEnv('SEARCH_INDEX_RECONCILE_MS', 300_000, 1_000, 3_600_000),
   idleMaxPollMs: integerEnv('SEARCH_INDEX_IDLE_MAX_POLL_MS', 30_000, 500, 300_000),
   targetChunkTokens: integerEnv('SEARCH_CHUNK_TOKENS', 480, 80, 2_048),
   overlapTokens: integerEnv('SEARCH_CHUNK_OVERLAP_TOKENS', 80, 0, 512),
@@ -60,6 +61,7 @@ export const SEARCH_CONFIG = Object.freeze({
   lexicalWeight: numberEnv('SEARCH_LEXICAL_WEIGHT', 1, 0, 10),
   vectorWeight: numberEnv('SEARCH_VECTOR_WEIGHT', 1, 0, 10),
   rerankTimeoutMs: integerEnv('SEARCH_RERANK_TIMEOUT_MS', 2_500, 100, 30_000),
+  modelMaxPending: integerEnv('SEARCH_MODEL_MAX_PENDING', 8, 1, 100),
   modelRequestTimeoutMs: integerEnv('SEARCH_MODEL_REQUEST_TIMEOUT_MS', 30_000, 1_000, 180_000),
   modelMaxResponseBytes: integerEnv('SEARCH_MODEL_MAX_RESPONSE_BYTES', 2 * 1024 * 1024, 4 * 1024, 16 * 1024 * 1024),
 })

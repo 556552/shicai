@@ -7,6 +7,7 @@
  */
 
 @media print {
+  .display-code-print { display: block; }
   :root {
     /* 纸永远是白的。强制浅色解析，深色主题下的所有 light-dark() 才不会印出满页深灰。 */
     color-scheme: light;
@@ -35,6 +36,7 @@
   .result-expand-button,
   .load-more-button,
   .display-code-copy,
+  .is-collapsed > .display-code-body,
   .display-mermaid-toolbar,
   .markdown-image-viewer,
   .native-popover,
@@ -65,7 +67,7 @@
   .display-markdown pre,
   .display-code-html pre,
   .display-code-plain {
-    white-space: pre-wrap;
+    white-space: pre-wrap !important;
     overflow-wrap: anywhere;
   }
 
@@ -94,10 +96,7 @@
     break-inside: avoid;
   }
 
-  .display-markdown :is(p, li) {
-    orphans: 2;
-    widows: 2;
-  }
+  /* 段落孤行沿用浏览器默认的 2 行规则，无需重复声明。 */
 
   /* 长表格跨页时每页重复表头。 */
   .display-markdown thead {
@@ -112,24 +111,7 @@
    * 纸上点不了链接，把外链地址印在正文里。屏幕态的外链角标是一个 mask 绘制的空 ::after，特异性比这条
    * 高，用 !important 明确宣告打印是终态覆盖，不必靠选择器权重去和它较劲。
    */
-  .display-markdown a[href^='http']::after {
-    content: ' (' attr(href) ')' !important;
-    width: auto !important;
-    height: auto !important;
-    display: inline !important;
-    -webkit-mask: none !important;
-    mask: none !important;
-    background-color: transparent !important;
-    color: black;
-    font-size: 0.85em;
-    word-break: break-all;
-  }
-
-  .display-markdown a {
-    color: black;
-    text-decoration: underline;
-  }
-
+  .display-markdown a[href^='http']::after,
   .display-autolink[href^='http']::after {
     content: ' (' attr(href) ')' !important;
     width: auto !important;
@@ -143,10 +125,15 @@
     word-break: break-all;
   }
 
+  .display-markdown a,
   .display-autolink {
     color: black;
     text-decoration: underline;
   }
+
+
+
+
 
   @page {
     margin: 16mm 14mm;

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { baselineFeedbackTrainingStrategies } from './__fixtures__/feedbackStrategiesBaseline'
 import type { FeedbackEvent } from './feedbackSystem'
 import { feedbackTrainingRecords } from './feedbackTraining'
 import {
@@ -34,6 +35,49 @@ function trainingEvent(
 }
 
 describe('feedback training intelligence', () => {
+  it('preserves strategy evidence, parent lineage and order across varied histories', () => {
+    for (let seed = 0; seed < 80; seed += 1) {
+      const events: FeedbackEvent[] = []
+      for (let index = 0; index < 24; index += 1) {
+        const loopId = `loop-${index}`
+        const context = index % 3 === 0 ? 'learning' : 'work'
+        const parentLoopId = index % 4 ? `loop-${(index + seed) % 24}` : undefined
+        events.push(trainingEvent(`${loopId}-prediction`, loopId, 'prediction', '2026-09-01T08:00:00Z', {
+          context, meta: { parentLoopId: parentLoopId ?? null, confidence: 70, goal: loopId }, phase: 'intent', note: 'prediction',
+        }))
+        if ((index + seed) % 5 === 0) continue
+        events.push(trainingEvent(`${loopId}-adjustment`, loopId, 'adjustment', '2026-09-02T08:00:00Z', {
+          context, phase: 'action', note: `adjustment-${index}`,
+        }))
+        if ((index + seed) % 3) events.push(trainingEvent(`${loopId}-verification`, loopId, 'verification', '2026-09-10T08:00:00Z', {
+          context, value: ['effective', 'partial', 'ineffective'][(index + seed) % 3], meta: { verificationHorizonDays: 7 },
+        }))
+        if (index % 4 === 0) events.push(trainingEvent(`${loopId}-strategy`, loopId, 'strategy', '2026-09-11T08:00:00Z', {
+          context, meta: { strategyStatus: seed % 2 ? 'archived' : 'active' },
+        }))
+      }
+      expect(feedbackTrainingStrategies(events)).toEqual(baselineFeedbackTrainingStrategies(events))
+    }
+  })
+
+  it('builds parent links linearly and shares strategies for an immutable snapshot', () => {
+    const events = Array.from({ length: 300 }, (_, index) => [
+      trainingEvent(`${index}-prediction`, `${index}`, 'prediction', '2026-09-01T08:00:00Z'),
+      trainingEvent(`${index}-adjustment`, `${index}`, 'adjustment', '2026-09-02T08:00:00Z', { note: 'strategy' }),
+      trainingEvent(`${index}-strategy`, `${index}`, 'strategy', '2026-09-03T08:00:00Z'),
+    ]).flat()
+    const records = feedbackTrainingRecords(events)
+    const parents = records.map((record) => {
+      const parent = record.parentLoopId
+      Object.defineProperty(record, 'parentLoopId', { configurable: true, get: () => parent })
+      return vi.spyOn(record, 'parentLoopId', 'get')
+    })
+    const first = feedbackTrainingStrategies(events)
+    expect(parents.reduce((sum, spy) => sum + spy.mock.calls.length, 0)).toBeLessThanOrEqual(1200)
+    expect(feedbackTrainingStrategies(events)).toBe(first)
+    parents.forEach((spy) => spy.mockRestore())
+  })
+
   it('derives reusable strategies and counts verified transfer from parent lineage', () => {
     const events = [
       trainingEvent('source-prediction', 'source', 'prediction', '2026-07-01T08:00:00.000Z', {

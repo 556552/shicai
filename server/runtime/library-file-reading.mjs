@@ -6,6 +6,8 @@ import rehypeRaw from 'rehype-raw'
 import { toHtml } from 'hast-util-to-html'
 import { libraryMarkdownTree, hierarchicalFileOutline } from '../../shared/libraryFileOutline.mjs'
 
+export const ATTACHMENT_URL_PATTERN = /\.(?:pdf|docx?|xlsx?|pptx?|od[tsp]|rtf|epub|zip|7z|rar|tar|gz|png|jpe?g|gif|webp|avif|svg|bmp|ico|heic|mp[34]|m4a|wav|ogg|webm|mov|flac|csv|txt|md|markdown)(?:[?#]|$)/i
+
 const htmlProcessor = unified().use(remarkRehype, { allowDangerousHtml: true }).use(rehypeRaw)
 const omitted = new Set(['script', 'style', 'link', 'meta', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'textarea', 'select', 'base'])
 const nativeTags = { p: 'paragraph', em: 'emphasis', i: 'emphasis', strong: 'strong', b: 'strong', del: 'delete', s: 'delete', a: 'link', img: 'image',

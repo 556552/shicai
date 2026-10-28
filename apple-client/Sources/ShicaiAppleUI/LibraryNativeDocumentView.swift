@@ -171,15 +171,17 @@ private struct LibraryNativeImage: View {
                 Image(decorative: image, scale: 1).resizable().scaledToFit().accessibilityLabel(alt)
             } else if !error.isEmpty { Text(error).font(.caption).foregroundStyle(.secondary) }
             else { ProgressView() }
-            if path.lowercased().hasPrefix("data:image/") { Text(alt).font(.caption) }
+            if path.prefix(11).lowercased() == "data:image/" { Text(alt).font(.caption) }
             else { Button(alt) { onOpen(path, ((path.components(separatedBy: "?").first ?? "image") as NSString).lastPathComponent) } }
         }
         .task(id: path) {
             do {
                 // 未归档的外部链接只供打开，不携带当前数据服务的访问凭据。
-                if let bytes = try libraryInlineImageData(path, maximumBytes: maximumBytes) {
+                if let prepared = try await prepareInBackground({
+                    guard let bytes = try libraryInlineImageData(path, maximumBytes: maximumBytes) else { return nil as CGImage? }
                     guard let source = CGImageSourceCreateWithData(bytes as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { throw BackendClientError.invalidResponse }
-                    let prepared = try libraryImageThumbnail(source)
+                    return try libraryImageThumbnail(source)
+                }) {
                     try Task.checkCancellation(); image = prepared; error = ""; return
                 }
                 guard path.hasPrefix("/api/library-files/") else { error = "图片未归档，可打开原链接"; return }
@@ -194,7 +196,7 @@ private struct LibraryNativeImage: View {
 
 /// 内嵌位图只在阅读预算内解码，避免 base64 图像绕过图片下载预算。
 func libraryInlineImageData(_ path: String, maximumBytes: Int) throws -> Data? {
-    guard path.lowercased().hasPrefix("data:image/") else { return nil }
+    guard path.prefix(11).lowercased() == "data:image/" else { return nil }
     guard let comma = path.firstIndex(of: ","), path[..<comma].lowercased().hasSuffix(";base64") else { throw BackendClientError.invalidResponse }
     let payload = path[path.index(after: comma)...]
     guard payload.utf8.count <= maximumBytes * 4 / 3 + 8 else { throw BackendClientError.resourceTooLarge(maximumBytes: maximumBytes) }
@@ -204,7 +206,8 @@ func libraryInlineImageData(_ path: String, maximumBytes: Int) throws -> Data? {
 
 nonisolated func libraryImageThumbnail(_ source: CGImageSource) throws -> CGImage {
     guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
-        kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 2048] as CFDictionary) else {
+        kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true,
+        kCGImageSourceThumbnailMaxPixelSize: 2048] as CFDictionary) else {
         throw BackendClientError.invalidResponse
     }
     return image

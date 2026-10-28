@@ -137,7 +137,7 @@ import { BINARY_IMPORT_FILES } from './runtime/import-binary.mjs'
 import { IMPORT_BINARY_BATCH_MAX_BYTES, parseImportBinaryBatch, stageImportBinaryBatch } from './runtime/import-binary-batch.mjs'
 import { importStorageStatus } from './runtime/import-staging.mjs'
 import { SEARCH_CONFIG } from './search/config.mjs'
-import { resetSearchIndexConnection, runSearchIndexOnce } from './search/indexer.mjs'
+import { markSearchIndexDirty, resetSearchIndexConnection, runSearchIndexOnce } from './search/indexer.mjs'
 import { closeSearchModels } from './search/model-providers.mjs'
 
 const EXCLUSIVE_COMMANDS = new Set(['initialize_database', 'restore_backup', 'restore_managed_backup'])
@@ -230,7 +230,10 @@ const changeEvents = createChangeEventBroker({
     }
     if (resources.some((resource) => ['automation', 'imports'].includes(resource.name))) automationTimer?.wake()
     if (resources.length) webhookDeliveryTimer?.wake()
-    if (resources.some((resource) => ['materials', 'quotes', 'history'].includes(resource.name))) searchIndexTimer?.wake()
+    if (resources.some((resource) => ['materials', 'quotes', 'history'].includes(resource.name))) {
+      markSearchIndexDirty()
+      searchIndexTimer?.wake()
+    }
   },
   onPersist: (event) => sharedChangeEvents?.persist(event),
 })
@@ -654,10 +657,18 @@ const server = http.createServer(async (req, res) => {
 
       const payload = validateCommandPayload(command, await readJsonBody(req))
       const executeCommand = async () => {
-        const result = await withCommandResponseMode(
-          requestedCommandResponseMode(req),
-          () => handler(payload, req),
-        )
+        const controller = command === 'global_search' ? new AbortController() : null
+        const cancelSearch = () => { if (!res.writableEnded) controller?.abort(new Error('搜索已取消')) }
+        if (controller) {
+          req.searchSignal = controller.signal
+          res.once('close', cancelSearch)
+        }
+        let result
+        try {
+          result = await withCommandResponseMode(requestedCommandResponseMode(req), () => handler(payload, req))
+        } finally {
+          if (controller) res.off('close', cancelSearch)
+        }
         if (command === 'verify_access' && result?.token) {
           setAccessCookie(res, result.token, req)
         }
@@ -848,7 +859,7 @@ webhookDeliveryTimer = createAdaptiveBackgroundTask(
 )
 const releaseUpdateTimer = setInterval(() => runBackgroundTask('release-update-check', refreshReleaseCenterIfDue), RELEASE_UPDATE_POLL_MS)
 searchIndexTimer = SEARCH_CONFIG.enabled
-  ? createAdaptiveBackgroundTask('hybrid-search-index', runSearchIndexOnce, SEARCH_CONFIG.pollMs, SEARCH_CONFIG.idleMaxPollMs)
+  ? createAdaptiveBackgroundTask('hybrid-search-index', () => runSearchIndexOnce(SEARCH_CONFIG, { skipUnchanged: true }), SEARCH_CONFIG.pollMs, SEARCH_CONFIG.idleMaxPollMs)
   : null
 const graphProjectionTimer = neo4jGraphEnabled()
   ? createAdaptiveBackgroundTask(

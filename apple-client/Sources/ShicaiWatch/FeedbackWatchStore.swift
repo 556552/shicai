@@ -6,9 +6,9 @@ import WatchKit
 
 @MainActor
 final class FeedbackWatchStore: NSObject, ObservableObject {
-    @Published private(set) var diagnostics = FeedbackWatchStorage.diagnostics()
-    @Published private(set) var projection = FeedbackWatchStorage.projection()
-    @Published private(set) var pendingCount = FeedbackWatchStorage.pendingActions().count
+    @Published private(set) var diagnostics = FeedbackWatchOutboxDiagnostics.empty
+    @Published private(set) var projection = FeedbackWatchProjection()
+    @Published private(set) var pendingCount = 0
     @Published private(set) var lastAction: FeedbackWatchAction?
     @Published private(set) var status = "正在连接 iPhone…"
     @Published private(set) var syncPhase: FeedbackWatchSyncPhase = .savedOnWatch
@@ -25,6 +25,23 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
     private var openObserver: NSObjectProtocol?
     private var retryTask: Task<Void, Never>?
     private var undoTask: Task<Void, Never>?
+    private var actionTask: Task<Void, Never>?
+    private var pendingOperationCount = 0
+    private var flushRequested = false
+    private let storage = FeedbackWatchStorageWorker.shared
+    private var storageRevision: UInt64 = 0
+
+    // 保持点击、撤销和重试的提交顺序；确认提示只发生在可靠落盘之后。
+    private func enqueueOperation(_ operation: @escaping @MainActor () async -> Void) {
+        let previous = actionTask
+        pendingOperationCount += 1
+        actionTask = Task {
+            await previous?.value
+            await operation()
+            pendingOperationCount -= 1
+            resumeRequestedFlush()
+        }
+    }
 
     override init() {
         context = FeedbackWatchStorage.currentContext()
@@ -36,8 +53,7 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                self?.refreshPendingCount()
-                self?.projection = FeedbackWatchStorage.projection()
+                await self?.refreshPendingCount()
                 self?.flush()
             }
         }
@@ -61,8 +77,8 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
             ?? projection.primaryPrompt
     }
 
-    func activate() {
-        refreshPendingCount()
+    func activate() async {
+        await refreshPendingCount()
         synchronizeLocalReminder()
         guard let session else {
             status = "此设备不支持 iPhone 回退同步"
@@ -75,12 +91,14 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
     }
 
     func retryNow() {
-        FeedbackWatchStorage.resetTransferCooldowns()
-        retryTask?.cancel()
-        retryTask = nil
-        refreshPendingCount()
-        status = "正在重试"
-        flush()
+        enqueueOperation {
+            await self.storage.perform { FeedbackWatchStorage.resetTransferCooldowns() }
+            self.retryTask?.cancel()
+            self.retryTask = nil
+            await self.refreshPendingCount()
+            self.status = "正在重试"
+            self.flush()
+        }
     }
 
     func clearDirectConnection() {
@@ -93,25 +111,31 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
     }
 
     func capture(_ signal: FeedbackWatchSignalType) {
-        submit(.signal(signal, context: context))
+        let action = FeedbackWatchAction.signal(signal, context: context)
+        enqueueOperation { await self.submit(action) }
     }
 
     func answer(_ prompt: FeedbackWatchPrompt, value: String) {
-        submit(FeedbackWatchAction(
+        let action = FeedbackWatchAction(
             id: "watch-answer-\(UUID().uuidString.lowercased())",
             kind: prompt.kind == .verification ? .verification : .outcome,
             loopID: prompt.id,
             context: prompt.context,
             value: value
-        ))
+        )
+        enqueueOperation { await self.submit(action) }
     }
 
     func undoLastAction() {
+        enqueueOperation { await self.performUndo() }
+    }
+
+    private func performUndo() async {
         guard let lastAction else { return }
         undoTask?.cancel()
-        FeedbackWatchStorage.remove([lastAction.id])
+        await storage.perform { FeedbackWatchStorage.remove([lastAction.id]) }
         self.lastAction = nil
-        refreshPendingCount()
+        await refreshPendingCount()
         syncPhase = pendingCount == 0 ? .synced : .savedOnWatch
         status = "已撤销"
         WKInterfaceDevice.current().play(.directionDown)
@@ -134,11 +158,12 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
         }
     }
 
-    private func submit(_ action: FeedbackWatchAction) {
-        switch FeedbackWatchStorage.tryEnqueue(action) {
+    private func submit(_ action: FeedbackWatchAction) async {
+        switch await storage.perform({ FeedbackWatchStorage.tryEnqueue(action) }) {
         case .accepted, .duplicate:
+            undoTask?.cancel()
             lastAction = action
-            refreshPendingCount()
+            await refreshPendingCount()
             syncPhase = .savedOnWatch
             status = syncPhase.label
             WKInterfaceDevice.current().play(.success)
@@ -151,7 +176,6 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
             WKInterfaceDevice.current().play(.failure)
             return
         }
-        undoTask?.cancel()
         undoTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 5_000_000_000)
             guard !Task.isCancelled else { return }
@@ -161,33 +185,44 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
     }
 
     private func flush() {
-        guard flushTask == nil else { return }
+        guard pendingOperationCount == 0, lastAction == nil, flushTask == nil else {
+            flushRequested = true
+            return
+        }
+        flushRequested = false
         flushTask = Task { [weak self] in
             await self?.performFlush()
             self?.flushTask = nil
+            self?.resumeRequestedFlush()
         }
     }
 
+    private func resumeRequestedFlush() {
+        if flushRequested, pendingOperationCount == 0, lastAction == nil, flushTask == nil { flush() }
+    }
+
     private func performFlush() async {
-        let actions = FeedbackWatchStorage.actionsReadyForTransfer()
+        let actions = await storage.perform { FeedbackWatchStorage.actionsReadyForTransfer() }
+        // 读取期间可能收到新点击或撤销；撤销窗口结束后再标记/发送这一批。
+        guard pendingOperationCount == 0, lastAction == nil else { flushRequested = true; return }
         guard !actions.isEmpty else {
-            refreshPendingCount()
+            await refreshPendingCount()
             if pendingCount == 0 {
                 syncPhase = .synced
                 status = syncPhase.label
-            } else if let readyAt = FeedbackWatchStorage.nextTransferEligibleAt() {
+            } else if let readyAt = await storage.perform({ FeedbackWatchStorage.nextTransferEligibleAt() }) {
                 // 全部仍在冷却时继续调度，不要结束前台链。
                 scheduleRetry(at: readyAt)
             }
             return
         }
 
-        FeedbackWatchStorage.markTransferAttempts(actions.map(\.id))
+        await storage.perform { FeedbackWatchStorage.markTransferAttempts(actions.map(\.id)) }
         if let configuration = FeedbackWatchRemoteCredentialStore.load(), configuration.isUsable {
             syncPhase = .waitingForServer
             status = "正在通过网络同步"
             do {
-                consume(try await remoteClient.sync(actions, configuration: configuration))
+                await consume(try await remoteClient.sync(actions, configuration: configuration))
                 return
             } catch let error as FeedbackWatchRemoteError {
                 if case .rejected(let code, _) = error, code == 401 || code == 403 {
@@ -202,7 +237,7 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
         guard let session, session.activationState == .activated else {
             syncPhase = .savedOnWatch
             status = "已离线保存"
-            scheduleRetry(at: FeedbackWatchStorage.nextTransferEligibleAt())
+            scheduleRetry(at: await storage.perform { FeedbackWatchStorage.nextTransferEligibleAt() })
             return
         }
         let message: [String: Any] = [
@@ -212,13 +247,13 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
         syncPhase = .sendingToPhone
         status = syncPhase.label
         if session.isReachable, let reply = await send(message, through: session) {
-            consume(reply)
+            await consume(reply)
             return
         }
         session.transferUserInfo(message)
         syncPhase = .waitingForServer
         status = "iPhone 收到后将自动同步"
-        scheduleRetry(at: FeedbackWatchStorage.nextTransferEligibleAt())
+        scheduleRetry(at: await storage.perform { FeedbackWatchStorage.nextTransferEligibleAt() })
     }
 
     private func send(_ message: [String: Any], through session: WCSession) async -> [String: Any]? {
@@ -231,41 +266,41 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
         }
     }
 
-    private func consume(_ result: FeedbackWatchSyncResult) {
-        if let projection = result.projection { save(projection) }
-        finishSync(
+    private func consume(_ result: FeedbackWatchSyncResult) async {
+        if let projection = result.projection { await save(projection) }
+        await finishSync(
             acknowledgedActionIDs: result.acknowledgedActionIDs,
             terminalActionIDs: result.terminalActionIDs,
             terminalMessage: result.terminalMessage
         )
     }
 
-    private func consume(_ message: [String: Any]) {
+    private func consume(_ message: [String: Any]) async {
         if let data = message[FeedbackWatchMessage.remoteConfigurationKey] as? Data,
            let configuration = try? JSONDecoder().decode(FeedbackWatchRemoteConfiguration.self, from: data) {
             _ = FeedbackWatchRemoteCredentialStore.save(configuration)
         }
         if let data = message[FeedbackWatchMessage.projectionKey] as? Data,
            let projection = try? JSONDecoder().decode(FeedbackWatchProjection.self, from: data) {
-            save(projection)
+            await save(projection)
         }
         if message[FeedbackWatchMessage.typeKey] as? String == "feedback-error" {
             syncPhase = .savedOnWatch
             status = message["message"] as? String ?? "同步失败，稍后重试"
-            scheduleRetry(at: FeedbackWatchStorage.nextTransferEligibleAt())
+            scheduleRetry(at: await storage.perform { FeedbackWatchStorage.nextTransferEligibleAt() })
             return
         }
         guard message[FeedbackWatchMessage.typeKey] as? String == FeedbackWatchMessage.acknowledgement else { return }
-        finishSync(
+        await finishSync(
             acknowledgedActionIDs: message[FeedbackWatchMessage.actionIDsKey] as? [String] ?? [],
             terminalActionIDs: message[FeedbackWatchMessage.terminalActionIDsKey] as? [String] ?? [],
             terminalMessage: message[FeedbackWatchMessage.terminalMessageKey] as? String
         )
     }
 
-    private func save(_ projection: FeedbackWatchProjection) {
-        self.projection = projection
-        FeedbackWatchStorage.saveProjection(projection)
+    private func save(_ projection: FeedbackWatchProjection) async {
+        await storage.perform { FeedbackWatchStorage.saveProjection(projection) }
+        await refreshPendingCount()
         WidgetCenter.shared.reloadAllTimelines()
         synchronizeLocalReminder()
     }
@@ -274,12 +309,14 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
         acknowledgedActionIDs: [String],
         terminalActionIDs: [String],
         terminalMessage: String?
-    ) {
+    ) async {
         let completed = Set(acknowledgedActionIDs + terminalActionIDs)
-        FeedbackWatchStorage.remove(completed)
-        if !completed.isEmpty { FeedbackWatchStorage.markSyncCompleted() }
+        await storage.perform {
+            FeedbackWatchStorage.remove(completed)
+            if !completed.isEmpty { FeedbackWatchStorage.markSyncCompleted() }
+        }
         if let lastAction, completed.contains(lastAction.id) { self.lastAction = nil }
-        refreshPendingCount()
+        await refreshPendingCount()
         if let terminalMessage {
             status = terminalMessage
             WKInterfaceDevice.current().play(.notification)
@@ -287,12 +324,16 @@ final class FeedbackWatchStore: NSObject, ObservableObject {
             status = pendingCount == 0 ? "已安全同步" : "还有 \(pendingCount) 条等待同步"
         }
         syncPhase = pendingCount == 0 ? .synced : .savedOnWatch
-        if pendingCount > 0 { scheduleRetry(at: FeedbackWatchStorage.nextTransferEligibleAt()) }
+        if pendingCount > 0 { scheduleRetry(at: await storage.perform { FeedbackWatchStorage.nextTransferEligibleAt() }) }
     }
 
-    private func refreshPendingCount() {
-        pendingCount = FeedbackWatchStorage.pendingActions().count
-        diagnostics = FeedbackWatchStorage.diagnostics()
+    private func refreshPendingCount() async {
+        let snapshot = await storage.snapshot()
+        guard snapshot.revision >= storageRevision else { return }
+        storageRevision = snapshot.revision
+        diagnostics = snapshot.diagnostics
+        pendingCount = snapshot.diagnostics.pendingCount
+        projection = snapshot.projection
     }
 
     private func scheduleRetry(at date: Date? = nil) {
@@ -334,7 +375,7 @@ extension FeedbackWatchStore: WCSessionDelegate {
     ) {
         Task { @MainActor [weak self] in
             self?.status = activationState == .activated ? "已连接" : "等待 iPhone"
-            self?.consume(session.receivedApplicationContext)
+            await self?.consume(session.receivedApplicationContext)
             self?.synchronizeLocalReminder()
             self?.flush()
         }
@@ -351,10 +392,10 @@ extension FeedbackWatchStore: WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
-        Task { @MainActor [weak self] in self?.consume(applicationContext) }
+        Task { @MainActor [weak self] in await self?.consume(applicationContext) }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
-        Task { @MainActor [weak self] in self?.consume(userInfo) }
+        Task { @MainActor [weak self] in await self?.consume(userInfo) }
     }
 }

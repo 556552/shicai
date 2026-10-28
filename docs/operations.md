@@ -106,6 +106,10 @@ npm run check:structure
 - `HSTS_HEADER`：Caddy 的 HSTS 值，默认只约束当前域名。只有确认全部子域永久支持 HTTPS 后才追加 `includeSubDomains`。
 - `DB_POOL_CONNECTION_LIMIT`：浏览器服务的 MySQL 连接池上限，默认 30，可根据 MySQL 总连接预算和应用实例数调整。
 - `COMPETITION_WORKER_TIMEOUT_MS` / `COMPETITION_WORKER_MAX_PENDING`：模拟排行榜工作线程的单任务执行超时与总在途上限，默认 30 秒 / 4 项（含正在执行的任务）。排队任务不提前计时，超时重建线程后继续后续任务，不回退到服务主线程。修改后重启服务生效。
+- `DOCUMENT_WORKER_TIMEOUT_MS` / `DOCUMENT_WORKER_MAX_PENDING`：文件目录、外链依赖发现和搜索分块后台队列，默认 120 秒 / 4 项；失败保留原文件并返回可重试错误，不回退到主线程解析。
+- `LIBRARY_FILE_READING_TIMEOUT_MS` / `LIBRARY_FILE_READING_MAX_PENDING`：交互式文件阅读的独立后台队列，默认 30 秒 / 4 项；与索引准备分离，HTTP 断连会取消所属任务。
+- `SEARCH_MODEL_MAX_PENDING`：本地模型每类队列及远程模型总在途上限，默认 8 项。搜索取消或重排超时会终止所属本地推理线程/远程 HTTP 请求；本地模型初始化和推理也遵守 `SEARCH_MODEL_REQUEST_TIMEOUT_MS`；共享初始化不随单次短查询取消，预热后才派发可取消推理。
+- `SEARCH_INDEX_RECONCILE_MS`：索引没有待处理变更时的兜底对账间隔，默认 5 分钟；正常本地/共享变更事件立即唤醒，手动直接写库的变化最迟在下次对账发现。
 - `MUTATION_REQUEST_TTL_DAYS`：离线写入幂等请求记录保留天数，默认 30 天。
 - `MAX_APP_QUOTE_ITEMS`：单次应用数据响应最多携带的语录数量，默认 500；可按部署容量在 100–10000 范围内调整。
 - `DOCUMENT_IMPORT_MAX_FILE_BYTES` / `DOCUMENT_IMPORT_MAX_TOTAL_BYTES` / `DOCUMENT_IMPORT_MAX_PREVIEW_ITEMS` / `DOCUMENT_IMPORT_MAX_PREVIEW_IMAGE_BYTES` / `DOCUMENT_IMPORT_MAX_DIRECT_SAVE_IMAGE_BYTES`：可选的文档导入运行时上限，全部默认不限制；仅在受控部署确有配额需求时设置，修改后重启服务即生效，无需重新构建前端。
@@ -113,6 +117,7 @@ npm run check:structure
 - `RTS_IMPORT_QUEUE_BATCH_LIMIT` / `RTS_IMPORT_QUEUE_BATCH_MAX_BYTES`：后台导入单批条数与正文、元数据、源工件、暂存文件及缩略图的总驻留字节上限，默认 80 条 / 48 MiB。批次累计达到上限时提交当前批次；单个条目自身超限时明确失败，避免绕过内存预算。
 - 图片暂存支持每批最多 8 张、32 MiB 的二进制上传；配额充足时整批检查一次，容量不足时逐项检查以保留已成功的结果。启用素材库配额时检查与写入在同一服务进程内排队；多个服务进程或外部文件写入不受该队列约束，不能将其视为跨进程硬配额。 图片字节先在数据库连接外暂存，短事务中发布；不支持硬链接的文件系统退回原有复制方式。重复替换保留旧文件以保护并发读取，完成后的过期清理会回收；提交结果未知或非硬链接中断的文件可能保守保留。已存在的同名暂存文件沿用大小检查，无法识别同长度内容损坏；带哈希的旧路径在预写后被外部覆盖时，提交的是已通过哈希校验的快照。
 - 后台保存逐张在数据库租约外校验和预写图片，再用短事务发布；异常中断的预写文件由暂存清理任务依据会话状态、提交记录和引用回收。旧素材若缺少可校验哈希，提交时仍需读取文件元数据；记录缺失或会话被删除时为避免误删会保留文件供人工核查。回收单批最多处理 32 个文件，删除操作期间仍会持有连接。
+- `IMPORT_ASSET_RESPONSE_MAX_BYTES`：导入暂存图片单次响应的字节预算（含 base64），默认 32 MiB、范围 1 KiB–128 MiB；超限明确报错。预览客户端使用 `get_import_item_asset` 的 `offset` / `limit` 分页及 `variant: thumbnail`，原图按需读取。
 - `RTS_IMPORT_CLEANUP_BATCH_SIZE`：批量清理历史导入任务时每个短事务锁定的任务数，默认 200、最大 1000；每批提交后再清理对应暂存文件，避免一次锁住全部历史任务。
 - `RTS_IMPORT_QUEUE_HEARTBEAT_MS` / `RTS_IMPORT_QUEUE_MAX_RETRIES` / `RTS_IMPORT_QUEUE_RETRY_BASE_MS` / `RTS_IMPORT_QUEUE_RETRY_MAX_MS`：导入任务心跳与瞬时故障指数退避参数，默认 10 秒、5 次、5 秒、10 分钟；心跳超时或执行进程中断时会计入同一重试预算，达到上限后明确转为失败，避免无限重新排队。
 - `RTS_CHANGE_EVENTS_ENABLED`：是否启用 `/api/events` SSE 资源变更通知，默认开启。
@@ -360,6 +365,8 @@ docker image prune -f
 - `81 indexed_competition_trend_projections`：按主键分批重建模拟竞争的小摘要与人物位置索引，支持截至指定报告的轮次去重、分页和固定对手历史读取；原快照不变，新增和删除同步更新索引，完整恢复按来源顺序和新 ID 重建派生关联。
 - `82 named_action_counters`：为动作计数器追加独立名称，保留备注与计数作用域；旧客户端不传名称时保留既有值，跨窗口事件与完整备份同步此字段。
 - `83 material_group_descriptions`：为素材库追加可选说明；新建、编辑、复制、对象版本与完整备份保留说明，缺省字段不覆盖既有内容，旧备份按空说明兼容。
+- `84 history_sequence_projection`：为生成历史追加轻量命中序列；升级按主键和 4 MiB 预算分批从既有快照提取（单条超限独立处理），正文不回传应用。新历史、阅读标注与备份恢复在同事务内维护该列，报表按时间/主键每批 200 条读取，保留原最近 20,000 条历史上限。
+- `84 history_sequence_projection`：为历史记录维护命中 ID 序列投影；升级时按主键和字节预算回填，保存及备份恢复时与正文同步写入，统计不再读取完整正文快照。
 
 剪贴板入口适用于 Windows、macOS 与 iPhone 浏览器，要求 HTTPS（localhost 除外）。点击右上角铃铛读取当前内容，受限浏览器可在窗口内主动粘贴；历史仅包含本软件收录的记录，Web 无法枚举操作系统历史或保证跨应用后台监听。前台自动检查默认关闭，仅在支持 `clipboardchange` 且读取权限已授权时启用。
 

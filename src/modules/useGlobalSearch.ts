@@ -8,7 +8,7 @@ import type {
 } from './globalSearchTypes'
 
 export type GlobalSearchBackend = {
-  globalSearch: (query: string, limit?: number, mode?: GlobalSearchMode) => Promise<GlobalSearchResponse>
+  globalSearch: (query: string, limit?: number, mode?: GlobalSearchMode, options?: { signal?: AbortSignal }) => Promise<GlobalSearchResponse>
   loadSearchIndexStatus: () => Promise<SearchIndexOverview>
   rebuildSearchIndex: () => Promise<SearchIndexRebuildResult>
 }
@@ -96,11 +96,12 @@ export function useGlobalSearch(
   useEffect(() => {
     if (!keyword) return
 
+    const controller = new AbortController()
     let cancelled = false
     const timer = window.setTimeout(() => {
       if (cancelled) return
       setSearchState({ keyword, mode, result: null, loading: true })
-      backend.globalSearch(keyword, 8, mode)
+      backend.globalSearch(keyword, 8, mode, { signal: controller.signal })
         .then((next) => {
           if (!cancelled) {
             rememberRecentSearch(keyword, setRecentSearches)
@@ -120,6 +121,8 @@ export function useGlobalSearch(
     return () => {
       cancelled = true
       window.clearTimeout(timer)
+      // 输入变化和关闭搜索都撤回请求，避免废弃查询继续占用服务端推理。
+      controller.abort()
     }
   }, [backend, keyword, mode, searchRevision])
 

@@ -1,60 +1,40 @@
-import { mkdir } from 'node:fs/promises'
 import { SEARCH_CONFIG, searchModelKey } from './config.mjs'
+import { createWorkerTaskRunner } from '../utils/worker-task-runner.mjs'
+import { createPreparedWorkerQueue } from '../utils/prepared-worker-queue.mjs'
 
-const embeddingPipelines = new Map()
-const rerankPipelines = new Map()
-
-function sigmoid(value) {
-  return 1 / (1 + Math.exp(-Number(value)))
-}
-
-async function transformersModule(config) {
-  const module = await import('@huggingface/transformers')
-  await mkdir(config.modelCacheDir, { recursive: true })
-  module.env.cacheDir = config.modelCacheDir
-  module.env.allowLocalModels = true
-  module.env.allowRemoteModels = Boolean(config.allowModelDownload)
-  const remoteHost = `${config.modelRemoteHost ?? ''}`.trim()
-  if (remoteHost) {
-    module.env.remoteHost = remoteHost.endsWith('/') ? remoteHost : `${remoteHost}/`
-  }
-  return module
-}
-
-async function localEmbeddingPipeline(config) {
-  const key = `${config.embeddingModel}:${config.modelDtype}:${config.modelCacheDir}`
-  if (!embeddingPipelines.has(key)) {
-    const pending = transformersModule(config).then(({ pipeline }) =>
-      pipeline('feature-extraction', config.embeddingModel, { dtype: config.modelDtype }))
-    embeddingPipelines.set(key, pending)
-    pending.catch(() => {
-      if (embeddingPipelines.get(key) === pending) embeddingPipelines.delete(key)
+// 查询和后台索引共用有界队列；取消时终止真实推理，避免超时结果背后继续堆积。
+const localWorkers = new Map()
+let localModelsClosed = false
+function localModel(payload, signal) {
+  if (localModelsClosed) return Promise.reject(new Error('搜索模型已关闭'))
+  const operation = payload.operation
+  let run = localWorkers.get(operation)
+  if (!run) {
+    const options = { label: '搜索模型', maxPending: payload.config.modelMaxPending }
+    const worker = createWorkerTaskRunner(new URL('./model-worker.mjs', import.meta.url), {
+      ...options, timeoutMs: payload.config.modelRequestTimeoutMs,
     })
-  }
-  return embeddingPipelines.get(key)
-}
-
-async function localRerankPipeline(config) {
-  const key = `${config.rerankModel}:${config.modelDtype}:${config.modelCacheDir}`
-  if (!rerankPipelines.has(key)) {
-    const pending = transformersModule(config).then(({ pipeline }) =>
-      pipeline('text-classification', config.rerankModel, { dtype: config.modelDtype }))
-    rerankPipelines.set(key, pending)
-    pending.catch(() => {
-      if (rerankPipelines.get(key) === pending) rerankPipelines.delete(key)
+    run = createPreparedWorkerQueue(worker, {
+      ...options, prepare: ({ operation, config }) => ({ operation, config, warmup: true }),
     })
+    localWorkers.set(operation, run)
   }
-  return rerankPipelines.get(key)
+  return run(payload, { signal })
 }
 
-async function fetchJson(url, init, timeoutMs, responseMaxBytes = SEARCH_CONFIG.modelMaxResponseBytes) {
+let activeHttpModels = 0
+async function fetchJson(url, init, timeoutMs, responseMaxBytes = SEARCH_CONFIG.modelMaxResponseBytes, signal, maxPending = SEARCH_CONFIG.modelMaxPending) {
+  signal?.throwIfAborted()
+  if (activeHttpModels >= maxPending) throw new Error('搜索模型队列已满，请稍后重试')
+  activeHttpModels += 1
   const controller = new AbortController()
+  const cancel = () => controller.abort(signal.reason)
+  if (signal?.aborted) cancel()
+  else signal?.addEventListener('abort', cancel, { once: true })
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   timer.unref?.()
   try {
-    const signal = init.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal
-    signal.throwIfAborted()
-    const response = await fetch(url, { ...init, signal })
+    const response = await fetch(url, { ...init, signal: controller.signal })
     if (!response.ok) {
       await response.body?.cancel?.().catch(() => undefined)
       throw new Error(`模型服务返回 HTTP ${response.status}`)
@@ -86,7 +66,9 @@ async function fetchJson(url, init, timeoutMs, responseMaxBytes = SEARCH_CONFIG.
     }
     return JSON.parse(new TextDecoder().decode(bytes))
   } finally {
+    activeHttpModels -= 1
     clearTimeout(timer)
+    signal?.removeEventListener('abort', cancel)
   }
 }
 
@@ -120,7 +102,7 @@ export function createEmbeddingProvider(config = SEARCH_CONFIG) {
     if (!config.embeddingEndpoint || !config.embeddingModel) return null
     return {
       modelKey,
-      async embed(texts, { inputType = 'passage' } = {}) {
+      async embed(texts, { inputType = 'passage', signal } = {}) {
         const prefix = inputType === 'query' ? config.embeddingQueryPrefix : config.embeddingDocumentPrefix
         const payload = await fetchJson(config.embeddingEndpoint, {
           method: 'POST',
@@ -129,7 +111,7 @@ export function createEmbeddingProvider(config = SEARCH_CONFIG) {
             ...(config.embeddingApiKey ? { authorization: `Bearer ${config.embeddingApiKey}` } : {}),
           },
           body: JSON.stringify({ model: config.embeddingModel, input: texts.map((text) => `${prefix}${text}`) }),
-        }, config.modelRequestTimeoutMs, config.modelMaxResponseBytes)
+        }, config.modelRequestTimeoutMs, config.modelMaxResponseBytes, signal, config.modelMaxPending)
         const rows = Array.isArray(payload?.data) ? payload.data : []
         if (rows.length !== texts.length) throw new Error('Embedding 服务返回数量不匹配')
         const vectors = new Array(texts.length)
@@ -146,11 +128,9 @@ export function createEmbeddingProvider(config = SEARCH_CONFIG) {
   }
   return {
     modelKey,
-    async embed(texts, { inputType = 'passage' } = {}) {
+    async embed(texts, { inputType = 'passage', signal } = {}) {
       if (!texts.length) return []
-      const prefix = inputType === 'query' ? config.embeddingQueryPrefix : config.embeddingDocumentPrefix
-      const extractor = await localEmbeddingPipeline(config)
-      const tensor = await extractor(texts.map((text) => `${prefix}${text}`), { pooling: 'mean', normalize: true })
+      const tensor = await localModel({ operation: 'embed', texts, config, inputType }, signal)
       return normalizedVectors(tensor, texts.length, config.embeddingDimensions)
     },
   }
@@ -163,14 +143,13 @@ export function createRerankProvider(config = SEARCH_CONFIG) {
     return {
       async rerank(query, documents, { signal } = {}) {
         const payload = await fetchJson(config.rerankEndpoint, {
-          signal,
           method: 'POST',
           headers: {
             'content-type': 'application/json',
             ...(config.rerankApiKey ? { authorization: `Bearer ${config.rerankApiKey}` } : {}),
           },
           body: JSON.stringify({ model: config.rerankModel, query, documents, top_n: documents.length }),
-        }, config.modelRequestTimeoutMs, config.modelMaxResponseBytes)
+        }, config.modelRequestTimeoutMs, config.modelMaxResponseBytes, signal, config.modelMaxPending)
         if (!Array.isArray(payload?.results) || payload.results.length !== documents.length) {
           throw new Error('模型重排返回数量不匹配')
         }
@@ -191,28 +170,13 @@ export function createRerankProvider(config = SEARCH_CONFIG) {
   return {
     async rerank(query, documents, { signal } = {}) {
       if (!documents.length) return []
-      signal?.throwIfAborted()
-      const classifier = await localRerankPipeline(config)
-      signal?.throwIfAborted()
-      // 中文注释：Cross-Encoder 必须把查询和候选作为句对编码，不能分别生成向量后再算余弦。
-      const inputs = classifier.tokenizer(new Array(documents.length).fill(query), {
-        text_pair: documents,
-        padding: true,
-        truncation: true,
-      })
-      const outputs = await classifier.model(inputs)
-      signal?.throwIfAborted()
-      return Array.from(outputs.logits.data, sigmoid)
+      return localModel({ operation: 'rerank', texts: documents, query, config }, signal)
     },
   }
 }
 
 export async function closeSearchModels() {
-  const pipelines = [...embeddingPipelines.values(), ...rerankPipelines.values()]
-  embeddingPipelines.clear()
-  rerankPipelines.clear()
-  for (const pending of pipelines) {
-    const pipeline = await pending.catch(() => null)
-    await pipeline?.dispose?.()
-  }
+  localModelsClosed = true
+  for (const run of localWorkers.values()) run.close()
+  localWorkers.clear()
 }

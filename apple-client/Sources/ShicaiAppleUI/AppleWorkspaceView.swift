@@ -861,10 +861,7 @@ private struct MaterialUploadThumbnail: View {
     let image: MaterialImageUpload
 
     var body: some View {
-        Group {
-            if let preview = platformImage(data: image.data) { preview.resizable().scaledToFill() }
-            else { Image(systemName: "photo").foregroundStyle(.secondary) }
-        }
+        LocalImagePreview(data: image.data, sourceID: image.id.uuidString, maximumPixelSize: 192, contentMode: .fill)
         .frame(width: 54, height: 54)
         .background(Color.secondary.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -2148,7 +2145,6 @@ private struct ImportItemRow: View {
     @EnvironmentObject private var store: WorkspaceStore
     let item: ImportItem
     let session: ImportSession
-    @State private var previewAssets: [ImportStagedAsset] = []
     @State private var showingAssetPreview = false
 
     private var title: String {
@@ -2176,12 +2172,7 @@ private struct ImportItemRow: View {
                 if item.retryCount > 0 { Text("已重试 \(item.retryCount) 次") }
                 Spacer()
                 if item.itemType != "text", !["saved", "rolled_back"].contains(item.status) {
-                    Button("预览图片") {
-                        Task {
-                            let assets = await store.loadImportItemAssets(item, session: session)
-                            if !assets.isEmpty { previewAssets = assets; showingAssetPreview = true }
-                        }
-                    }
+                    Button("预览图片") { showingAssetPreview = true }
                     .buttonStyle(.borderless)
                 }
                 if item.status == "failed", ["failed", "paused", "cancelled"].contains(session.status) {
@@ -2192,8 +2183,8 @@ private struct ImportItemRow: View {
             .font(.caption).foregroundStyle(AppleSemanticColor.secondaryText)
         }
         .padding(.vertical, 3)
-        .sheet(isPresented: $showingAssetPreview, onDismiss: { previewAssets = [] }) {
-            ImportStagedAssetPreview(title: title, assets: previewAssets)
+        .sheet(isPresented: $showingAssetPreview) {
+            ImportStagedAssetPreview(title: title, item: item, session: session)
         }
     }
 }
@@ -2406,7 +2397,7 @@ private struct BackgroundUploadSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                BackgroundImagePreview(data: image.data)
+                BackgroundImagePreview(image: image)
                 Section("基本信息") {
                     TextField("标题", text: $title)
                     LabeledContent("文件", value: image.fileName)
@@ -2483,16 +2474,13 @@ private struct BackgroundPreviewSheet: View {
 }
 
 private struct BackgroundImagePreview: View {
-    let data: Data?
+    let image: MaterialImageUpload
 
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 12).fill(.quaternary)
-            if let data, let image = platformImage(data: data) {
-                image.resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 12))
-            } else {
-                Image(systemName: "photo").font(.largeTitle).foregroundStyle(.secondary)
-            }
+            LocalImagePreview(data: image.data, sourceID: image.id.uuidString)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
         }
         .frame(minHeight: 220, maxHeight: 280)
         .accessibilityLabel("背景图像预览")
@@ -2505,18 +2493,6 @@ private func backgroundMotionLabel(_ value: String) -> String {
     case "slow": return "慢速"
     default: return "柔和"
     }
-}
-
-func platformImage(data: Data) -> Image? {
-    #if os(macOS)
-    guard let image = NSImage(data: data) else { return nil }
-    return Image(nsImage: image)
-    #elseif os(iOS)
-    guard let image = UIImage(data: data) else { return nil }
-    return Image(uiImage: image)
-    #else
-    return nil
-    #endif
 }
 
 private struct BaziView: View {

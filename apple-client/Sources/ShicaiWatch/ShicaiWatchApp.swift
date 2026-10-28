@@ -17,14 +17,14 @@ struct ShicaiWatchApp: App {
         WindowGroup {
             WatchHomeView()
                 .environmentObject(store)
-                .task { store.activate() }
+                .task { await store.activate() }
         }
     }
 }
 
 final class FeedbackWatchExtensionDelegate: NSObject, WKExtensionDelegate {
     func applicationDidFinishLaunching() {
-        scheduleRefresh()
+        Task { await scheduleRefresh() }
     }
 
     func handle(_ backgroundTasks: Set<WKRefreshBackgroundTask>) {
@@ -37,14 +37,15 @@ final class FeedbackWatchExtensionDelegate: NSObject, WKExtensionDelegate {
                 _ = await FeedbackWatchDirectOutboxSync.shared.synchronize()
                 WidgetCenter.shared.reloadAllTimelines()
                 NotificationCenter.default.post(name: .shicaiFeedbackWatchSyncRequested, object: nil)
-                scheduleRefresh()
+                await scheduleRefresh()
                 refreshTask.setTaskCompletedWithSnapshot(false)
             }
         }
     }
 
-    private func scheduleRefresh() {
-        guard !FeedbackWatchStorage.pendingActions().isEmpty else { return }
+    @MainActor private func scheduleRefresh() async {
+        let pending = await FeedbackWatchStorageWorker.shared.perform { !FeedbackWatchStorage.pendingActions().isEmpty }
+        guard pending else { return }
         WKExtension.shared().scheduleBackgroundRefresh(
             withPreferredDate: Date().addingTimeInterval(15 * 60),
             userInfo: nil,
@@ -105,10 +106,12 @@ private final class WatchFeedbackNotificationDelegate: NSObject, UNUserNotificat
                 context: context,
                 value: value
             )
-            _ = FeedbackWatchStorage.tryEnqueue(action)
-            WidgetCenter.shared.reloadAllTimelines()
-            NotificationCenter.default.post(name: .shicaiFeedbackWatchSyncRequested, object: nil)
-            completionHandler()
+            Task {
+                _ = await FeedbackWatchStorageWorker.shared.perform { FeedbackWatchStorage.tryEnqueue(action) }
+                WidgetCenter.shared.reloadAllTimelines()
+                NotificationCenter.default.post(name: .shicaiFeedbackWatchSyncRequested, object: nil)
+                completionHandler()
+            }
             return
         }
         if response.actionIdentifier == "open-feedback"

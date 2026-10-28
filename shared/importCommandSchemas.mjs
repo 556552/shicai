@@ -96,6 +96,9 @@ function validateImportItemAsset(payload) {
   return {
     ...source,
     clientItemId: requiredString(source.clientItemId, '导入条目客户端 ID', 120),
+    offset: boundedInteger(source.offset, '图片偏移', 0, MAX_ARRAY_LENGTH + 1, 0),
+    limit: source.limit === undefined ? undefined : boundedInteger(source.limit, '图片数量', 1, 20, 1),
+    variant: allowedValue(source.variant, new Set(['original', 'thumbnail']), '图片版本', 'original'),
   }
 }
 

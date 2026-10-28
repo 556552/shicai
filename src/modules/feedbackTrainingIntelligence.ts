@@ -361,19 +361,32 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
   }).sort((left, right) => left.id.localeCompare(right.id, 'zh-CN'))
 }
 
+const feedbackStrategiesCache = new WeakMap<readonly FeedbackEvent[], FeedbackTrainingStrategy[]>()
+
 /** 中文注释：策略库只沉淀经过验证或用户主动收藏的调整，并用后续训练链计算真实迁移。 */
 export function feedbackTrainingStrategies(events: readonly FeedbackEvent[]): FeedbackTrainingStrategy[] {
+  const cached = feedbackStrategiesCache.get(events)
+  if (cached) return cached
   const records = feedbackTrainingRecords(events)
+  // 父子关系按快照只建一次，避免每条策略重新扫描完整训练历史。
+  const childrenByParent = new Map<string, FeedbackTrainingRecord[]>()
+  for (const record of records) {
+    const parentId = record.parentLoopId
+    if (!parentId) continue
+    const children = childrenByParent.get(parentId) ?? []
+    children.push(record)
+    childrenByParent.set(parentId, children)
+  }
   const supportedExperiments = new Set(feedbackTrainingExperiments(events)
     .filter((experiment) => experiment.conclusion === 'beneficial').map((experiment) => experiment.id))
-  return records.flatMap((record) => {
+  const strategies = records.flatMap((record) => {
     const completedVerifications = feedbackCompletedVerificationEvents(record)
     const historicalVerification = completedVerifications.at(-1)
     const wasEffective = completedVerifications.some((event) => event.value === 'effective')
     const wasTested = completedVerifications.length > 0
     const experimentSupported = Boolean(record.experimentId && supportedExperiments.has(record.experimentId))
     if (!record.adjustment || (!wasTested && !experimentSupported && !record.strategyEvent)) return []
-    const children = records.filter((candidate) => candidate.parentLoopId === record.id)
+    const children = childrenByParent.get(record.id) ?? []
     const evidenceRecords = [record, ...children].map((candidate) => ({
       record: candidate,
       verification: feedbackCompletedVerificationEvents(candidate).at(-1),
@@ -411,6 +424,8 @@ export function feedbackTrainingStrategies(events: readonly FeedbackEvent[]): Fe
     if (left.archived !== right.archived) return Number(left.archived) - Number(right.archived)
     return Date.parse(right.createdAt) - Date.parse(left.createdAt)
   })
+  feedbackStrategiesCache.set(events, strategies)
+  return strategies
 }
 
 export function feedbackTrainingGrowth(

@@ -1,3 +1,4 @@
+import { saveHistoryResultPayload } from './history-sequence.mjs'
 import { normalizeDesiredRetention } from '../db/settings.mjs'
 import { optionalLabel, uniqueGroupName } from '../utils/names.mjs'
 import { allowedValue, normalizedBackupDateTime } from '../utils/validation.mjs'
@@ -107,10 +108,7 @@ export async function restoreBackupHistory(conn, backup, {
       }
     }
     if (resultPayload) {
-      await conn.execute(
-        'UPDATE generation_history SET result_payload = ? WHERE id = ?',
-        [resultPayload, historyId],
-      )
+      await saveHistoryResultPayload(conn, historyId, resultPayload)
     }
     historyCandidatesByKey.set(historyBackupId, memoryCardCandidatesFromHistory({
       result_name: entry.resultName,

@@ -37,9 +37,11 @@ async function pickWeightedQuote(conn, groupId, payload) {
     : Math.random()
   const selectCandidate = async (excludedIds) => {
     const exclusions = excludedIds.length ? ` AND q.id NOT IN (${excludedIds.map(() => '?').join(',')})` : ''
+    // 窗口只累计编号和权重，命中后再取正文，避免物化整库长文本。
     const [rows] = await conn.query(
-      `SELECT ranked.* FROM (
-         SELECT ${quoteSelect},
+      `SELECT ${quoteSelect} FROM quote_items q
+       INNER JOIN (SELECT ranked.id FROM (
+         SELECT q.id,
            SUM(q.weight) OVER (ORDER BY q.id ASC) AS cumulative_weight,
            SUM(q.weight) OVER () AS total_weight
          FROM quote_items q
@@ -48,7 +50,7 @@ async function pickWeightedQuote(conn, groupId, payload) {
            AND q.deleted_at IS NULL AND g.deleted_at IS NULL${exclusions}
        ) ranked
        WHERE ranked.cumulative_weight > ranked.total_weight * ?
-       ORDER BY ranked.id ASC LIMIT 1`,
+       ORDER BY ranked.id ASC LIMIT 1) picked ON picked.id = q.id`,
       [groupId, ...excludedIds, fraction],
     )
     return rows[0] ? quoteRow(rows[0]) : null

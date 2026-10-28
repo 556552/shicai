@@ -102,27 +102,31 @@ function fusedGroups(lexical, vectorRows, parsed, config, modeUsed) {
   return groups
 }
 
-async function withTimeout(run, timeoutMs) {
+async function withTimeout(task, timeoutMs, parentSignal) {
   const controller = new AbortController()
-  let timer
+  const cancel = () => controller.abort(parentSignal.reason)
+  if (parentSignal?.aborted) cancel()
+  else parentSignal?.addEventListener('abort', cancel, { once: true })
+  const timer = setTimeout(() => controller.abort(new Error('模型重排超时')), timeoutMs)
+  timer.unref?.()
+  let abort
   try {
+    controller.signal.throwIfAborted()
     return await Promise.race([
-      run(controller.signal),
+      task(controller.signal),
       new Promise((_, reject) => {
-        timer = setTimeout(() => {
-          const error = new Error('模型重排超时')
-          controller.abort(error)
-          reject(error)
-        }, timeoutMs)
-        timer.unref?.()
+        abort = () => reject(controller.signal.reason)
+        controller.signal.addEventListener('abort', abort, { once: true })
       }),
     ])
   } finally {
     clearTimeout(timer)
+    controller.signal.removeEventListener('abort', abort)
+    parentSignal?.removeEventListener('abort', cancel)
   }
 }
 
-async function rerankGroups(groups, query, config, provider) {
+async function rerankGroups(groups, query, config, provider, signal) {
   if (!provider || config.rerankCandidates <= 0) return false
   const selected = []
   for (const group of groups) {
@@ -136,7 +140,7 @@ async function rerankGroups(groups, query, config, provider) {
     item.evidence?.text || item.snippet,
     item.subtitle,
   ].filter(Boolean).join('\n').slice(0, 4_000))
-  const scores = await withTimeout((signal) => provider.rerank(query, documents, { signal }), config.rerankTimeoutMs)
+  const scores = await withTimeout((taskSignal) => provider.rerank(query, documents, { signal: taskSignal }), config.rerankTimeoutMs, signal)
   if (!Array.isArray(scores) || scores.length !== selected.length) throw new Error('模型重排返回数量不匹配')
   const maximumFused = Math.max(...selected.map((candidate) => candidate.score), 1e-9)
   selected.forEach((candidate, index) => {
@@ -188,13 +192,16 @@ export async function runHybridGlobalSearch({
   loadLexical,
   config = SEARCH_CONFIG,
   providers = {},
+  signal,
 }) {
   const useReadConn = (handler) => (withReadConn ? withReadConn(handler) : handler(conn))
+  signal?.throwIfAborted()
   const startedAt = performance.now()
   const requestedMode = normalizedSearchMode(mode, config)
   const lexicalLimit = requestedMode === 'lexical' ? limit : Math.max(limit, config.lexicalCandidates)
   const lexicalStartedAt = performance.now()
   const lexical = await loadLexical(lexicalLimit)
+  signal?.throwIfAborted()
   const lexicalMs = Math.round((performance.now() - lexicalStartedAt) * 10) / 10
   const indexStatus = await useReadConn((readConn) => loadSearchIndexStatus(readConn, config, { countPending: false }))
   const reasons = []
@@ -224,15 +231,17 @@ export async function runHybridGlobalSearch({
     } else {
       const embeddingProvider = providers.embedding ?? createEmbeddingProvider(config)
       if (!embeddingProvider) throw new Error('未配置可用的查询 Embedding 模型')
-      const [queryVector] = await embeddingProvider.embed([parsed.terms.join(' ')], { inputType: 'query' })
+      const [queryVector] = await embeddingProvider.embed([parsed.terms.join(' ')], { inputType: 'query', signal })
+      signal?.throwIfAborted()
       const vectorResult = providers.vectorSearch
         ? await providers.vectorSearch(queryVector, parsed, config)
-        : await useReadConn((readConn) => searchExactVectors(readConn, queryVector, parsed, config))
+        : await useReadConn((readConn) => searchExactVectors(readConn, queryVector, parsed, config, signal))
       vectorRows = vectorResult.results ?? []
       vectorTruncated = Boolean(vectorResult.truncated)
       if (vectorTruncated) reasons.push('向量数量超过精确检索上限')
     }
   } catch (error) {
+    signal?.throwIfAborted()
     reasons.push(`${error?.message ?? error}`.slice(0, 240))
   }
   baseRetrieval.timingMs.vector = Math.round((performance.now() - vectorStartedAt) * 10) / 10
@@ -251,8 +260,10 @@ export async function runHybridGlobalSearch({
       parsed.terms.join(' '),
       config,
       providers.rerank === undefined ? createRerankProvider(config) : providers.rerank,
+      signal,
     )
   } catch (error) {
+    signal?.throwIfAborted()
     reasons.push(`${error?.message ?? error}`.slice(0, 240))
   }
   baseRetrieval.timingMs.rerank = Math.round((performance.now() - rerankStartedAt) * 10) / 10

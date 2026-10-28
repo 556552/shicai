@@ -1,4 +1,5 @@
-import { randomUUID } from 'node:crypto'
+import { loadImportAssetPage, readImportAssetPage } from '../runtime/import-asset-page.mjs'
+import { createHash, randomUUID } from 'node:crypto'
 import { link, unlink } from 'node:fs/promises'
 import { normalizeClientRequestId } from '../runtime/idempotency.mjs'
 import { BINARY_IMPORT_BATCH, BINARY_IMPORT_FILES, withImportQuotaLock } from '../runtime/import-binary.mjs'
@@ -107,7 +108,7 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
     }
   }
 
-  async function assertImportSessionReady(conn, current) {
+  async function loadImportSessionReadiness(conn, current) {
     const [itemRows] = await conn.execute(
       `SELECT ${importItemSummarySelect('ii.')},
          (SELECT COUNT(*) FROM import_item_assets ia
@@ -132,10 +133,32 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
       `SELECT client_item_id, file_name, file_size, staging_file_path,
               thumbnail_size, thumbnail_staging_file_path
        FROM import_item_assets
-       WHERE session_id = ?`,
+       WHERE session_id = ? ORDER BY id ASC`,
       [current.id],
     )
-    await assertImportStagingFiles(assetRows)
+    return assetRows
+  }
+
+  const readinessFingerprint = (rows) => createHash('sha256').update(JSON.stringify(rows)).digest('hex')
+
+  const prepareImportReadiness = async (sessionId, statuses) => {
+    const rows = await (withConfiguredReadConn ?? withConfiguredConn)(async (conn) => {
+      const [sessions] = await conn.execute('SELECT status, deleted_at FROM import_sessions WHERE id = ?', [sessionId])
+      if (!sessions.length) throw new Error('导入任务不存在')
+      if (sessions[0].deleted_at) throw new Error('导入任务已清理，无法重新入队')
+      if (!statuses.includes(sessions[0].status)) return null
+      const current = await loadImportSession(conn, sessionId)
+      return loadImportSessionReadiness(conn, current)
+    })
+    if (!rows) return null
+    // 文件系统检查不占写租约；入队事务持有父任务锁后重新核对相同元数据。
+    await assertImportStagingFiles(rows)
+    return readinessFingerprint(rows)
+  }
+
+  const assertPreparedReadiness = async (conn, current, prepared) => {
+    const rows = await loadImportSessionReadiness(conn, current)
+    if (!prepared || prepared !== readinessFingerprint(rows)) throw new Error('导入暂存信息已变化，请重试')
   }
 
   const importCommands = {
@@ -496,28 +519,12 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
       const sessionId = Number(payload.sessionId)
       const clientItemId = `${payload.clientItemId ?? ''}`.trim().slice(0, 120)
       if (!sessionId || !clientItemId) throw new Error('导入明细不存在')
-      const rows = await (withConfiguredReadConn ?? withConfiguredConn)(async (conn) => {
+      const page = await (withConfiguredReadConn ?? withConfiguredConn)(async (conn) => {
         await loadImportSession(conn, sessionId)
-        const [assetRows] = await conn.execute(
-          `SELECT file_name, mime_type, file_size, content_hash, staging_file_path, asset_index
-           FROM import_item_assets
-           WHERE session_id = ? AND client_item_id = ?
-           ORDER BY asset_index ASC, id ASC`,
-          [sessionId, clientItemId],
-        )
-        return assetRows
+        return loadImportAssetPage(conn, sessionId, clientItemId, payload)
       })
-      // 中文注释：读盘不需要数据库一致性租约，避免大图读取阻塞普通保存。
-      return {
-        assets: await Promise.all(rows.map(async (row) => ({
-          fileName: row.file_name,
-          mimeType: row.mime_type,
-          fileSize: Number(row.file_size ?? 0),
-          contentHash: row.content_hash ?? '',
-          assetIndex: Number(row.asset_index ?? 0),
-          dataUrl: `data:${row.mime_type};base64,${(await readFile(resolveImportStagingPath(row.staging_file_path))).toString('base64')}`,
-        }))),
-      }
+      // 图片读取与 base64 编码均在租约外执行；预览可只取一张缩略图。
+      return readImportAssetPage(page, payload.variant, { readFile, resolvePath: resolveImportStagingPath })
     },
 
     async cleanup_import_session_staging(payload) {
@@ -647,6 +654,7 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
     async enqueue_import_session(payload) {
       const sessionId = Number(payload.sessionId)
       if (!sessionId) throw new Error('导入任务不存在')
+      const prepared = await prepareImportReadiness(sessionId, ['pending', 'preparing', 'paused', 'failed', 'cancelled'])
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
@@ -661,7 +669,7 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
           if (!['pending', 'preparing', 'paused', 'failed', 'cancelled'].includes(current.status)) {
             throw new Error('导入任务状态已变化，请刷新后重试')
           }
-          await assertImportSessionReady(conn, current)
+          await assertPreparedReadiness(conn, current, prepared)
           const [result] = await conn.execute(
             `UPDATE import_sessions
              SET status = 'queued',
@@ -749,6 +757,7 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
     async retry_failed_import_items(payload) {
       const sessionId = Number(payload.sessionId)
       if (!sessionId) throw new Error('导入任务不存在')
+      const prepared = await prepareImportReadiness(sessionId, ['failed', 'paused', 'cancelled'])
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
@@ -758,7 +767,7 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
           if (!['failed', 'paused', 'cancelled'].includes(current.status)) {
             throw new Error('当前导入任务不需要重试')
           }
-          await assertImportSessionReady(conn, current)
+          await assertPreparedReadiness(conn, current, prepared)
           const [itemResult] = await conn.execute(
             "UPDATE import_items SET status = CASE WHEN item_type = 'text' THEN 'draft' ELSE 'uploaded' END, error_message = NULL WHERE session_id = ? AND status = 'failed'",
             [sessionId],
@@ -792,6 +801,7 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
       const sessionId = Number(payload.sessionId)
       const itemId = Number(payload.itemId)
       if (!sessionId || !itemId) throw new Error('导入明细不存在')
+      const prepared = await prepareImportReadiness(sessionId, ['failed', 'paused', 'cancelled'])
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
@@ -801,7 +811,7 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
           if (!['failed', 'paused', 'cancelled'].includes(current.status)) {
             throw new Error('当前导入任务不需要重试')
           }
-          await assertImportSessionReady(conn, current)
+          await assertPreparedReadiness(conn, current, prepared)
           const [result] = await conn.execute(
             `UPDATE import_items
              SET status = CASE WHEN item_type = 'text' THEN 'draft' ELSE 'uploaded' END,

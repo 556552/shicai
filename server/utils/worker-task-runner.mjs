@@ -66,7 +66,7 @@ export function createWorkerTaskRunner(url, {
     }
   }
 
-  return (payload, { signal } = {}) => {
+  const run = (payload, { signal } = {}) => {
     if (signal?.aborted) return Promise.reject(signal.reason)
     if (queue.length + Number(Boolean(active)) >= maxPending) {
       return Promise.reject(new Error(`${label}队列已满，请稍后重试`))
@@ -76,7 +76,8 @@ export function createWorkerTaskRunner(url, {
       job.abort = () => {
         if (active === job) { retire(worker, signal.reason); return }
         const index = queue.indexOf(job)
-        if (index >= 0) queue.splice(index, 1)
+        if (index < 0) return
+        queue.splice(index, 1)
         signal.removeEventListener('abort', job.abort)
         reject(signal.reason)
       }
@@ -85,4 +86,13 @@ export function createWorkerTaskRunner(url, {
       pump()
     })
   }
+  run.close = () => {
+    const error = new Error(`${label}已关闭`)
+    for (const job of queue.splice(0)) {
+      job.signal?.removeEventListener('abort', job.abort)
+      job.reject(error)
+    }
+    if (worker) retire(worker, error)
+  }
+  return run
 }

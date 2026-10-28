@@ -198,8 +198,8 @@ export function createReadingRepository(ctx) {
           const [result] = await conn.execute(
             `INSERT INTO generation_history
                (group_id, source_label, result_name, result_set, count_requested, allow_repeat,
-                output_format, include_index, result, result_payload, rule_snapshot)
-             VALUES (?, ?, ?, 0, 1, 0, 'lines', 0, ?, ?, ?)`,
+                output_format, include_index, result, result_payload, result_sequence_json, rule_snapshot)
+             VALUES (?, ?, ?, 0, 1, 0, 'lines', 0, ?, ?, ?, ?)`,
             [
               annotation.groupId,
               '阅读标注',
@@ -218,6 +218,7 @@ export function createReadingRepository(ctx) {
                   },
                 },
               }),
+              JSON.stringify([annotation.itemId]),
               JSON.stringify({
                 version: 1,
                 source: 'reading-annotation',

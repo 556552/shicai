@@ -1,3 +1,4 @@
+import { saveHistoryResultPayload } from '../runtime/history-sequence.mjs'
 import {
   mutationRequestAlreadyApplied,
   mutationRequestHash,
@@ -79,10 +80,7 @@ export function createHistoryRepository(ctx) {
             payload.resultMeta,
           )
           if (resultPayload) {
-            await conn.execute(
-              'UPDATE generation_history SET result_payload = ? WHERE id = ?',
-              [resultPayload, historyId],
-            )
+            await saveHistoryResultPayload(conn, historyId, resultPayload)
           }
           await syncRandomItemStats(
             conn,

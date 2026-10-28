@@ -4,11 +4,18 @@ import { SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
 import { maintenanceBarrier } from '../runtime/maintenance-barrier.mjs'
 import { withConfiguredConn, withConfiguredReadConn } from '../runtime/schema.mjs'
 import { chunkSearchDocument } from './chunking.mjs'
+import { runDocumentTask } from '../runtime/document-task-client.mjs'
 import { SEARCH_CONFIG, SEARCH_DOCUMENT_VERSION, effectiveExactVectorLimit, searchModelKey } from './config.mjs'
 import { createEmbeddingProvider } from './model-providers.mjs'
 import { boundedSearchSqlLimit, encodeSearchVector, invalidateSearchVectorSnapshot } from './vector-store.mjs'
 
 let indexing = false
+let sourceRevision = 0
+let checkedRevision = -1
+let nextReconcileAt = 0
+
+// 本实例和共享变更事件均标记脏状态；定期全量对账仍能发现进程外直接写库。
+export function markSearchIndexDirty() { sourceRevision += 1 }
 let embeddingFailureCount = 0
 let embeddingRetryAt = 0
 
@@ -154,7 +161,7 @@ async function changedSourceRows(conn, sourceType, config) {
   return []
 }
 
-async function replaceDocumentProjection(conn, document, config) {
+async function replaceDocumentProjection(conn, document, config, preparedChunks) {
   await conn.beginTransaction()
   try {
     await conn.execute(
@@ -185,7 +192,7 @@ async function replaceDocumentProjection(conn, document, config) {
     const [[row]] = await conn.execute('SELECT id FROM search_documents WHERE document_key = ? LIMIT 1', [document.documentKey])
     const documentId = Number(row.id)
     await conn.execute('DELETE FROM search_chunks WHERE document_id = ?', [documentId])
-    const chunks = chunkSearchDocument(document, config)
+    const chunks = preparedChunks ?? chunkSearchDocument(document, config)
     let values = []
     let batchBytes = 0
     const maximumBatchBytes = Number(config.indexWriteBatchMaxBytes) || SEARCH_CONFIG.indexWriteBatchMaxBytes
@@ -401,6 +408,7 @@ export async function loadSearchIndexOverview(conn, config = SEARCH_CONFIG) {
 }
 
 export async function resetSearchIndexConnection(conn, config = SEARCH_CONFIG) {
+  markSearchIndexDirty()
   await conn.beginTransaction()
   try {
     // 中文注释：与索引完成事务保持相同锁顺序，先推进代际再清理投影，避免并发重建死锁。
@@ -453,7 +461,7 @@ export async function requestSearchIndexRebuild(config = SEARCH_CONFIG, { schedu
   return { started: true, message: '搜索索引已进入后台重建队列', index }
 }
 
-async function syncSearchProjectionConnection(conn, config) {
+async function syncSearchProjectionConnection(conn, config, preparedSources) {
   const batchSize = indexBatchSize(config)
   await ensureSearchIndexIdentity(conn)
   await conn.query(
@@ -465,10 +473,10 @@ async function syncSearchProjectionConnection(conn, config) {
   let changed = 0
   let sourcePending = false
   for (const sourceType of ['material', 'quote', 'history']) {
-    const sourceRows = await changedSourceRows(conn, sourceType, config)
+    const sourceRows = preparedSources.get(sourceType) ?? []
     sourcePending ||= sourceRows.length > batchSize
-    for (const row of sourceRows.slice(0, batchSize)) {
-      changed += await replaceDocumentProjection(conn, sourceDocument(row, sourceType), config) ? 1 : 0
+    for (const { document, chunks } of sourceRows.slice(0, batchSize)) {
+      changed += await replaceDocumentProjection(conn, document, config, chunks) ? 1 : 0
     }
     const stale = await deleteStaleDocuments(conn, sourceType, config)
     changed += stale.changed
@@ -521,7 +529,20 @@ async function completeSearchIndexConnection(conn, config, projection, embedding
 export async function syncSearchIndex(config = SEARCH_CONFIG, runtime = {}) {
   const withWriteConn = runtime.withConfiguredConn ?? withConfiguredConn
   const withReadConn = runtime.withConfiguredReadConn ?? runtime.withConfiguredConn ?? withConfiguredReadConn
-  const projection = await withWriteConn((conn) => syncSearchProjectionConnection(conn, config))
+  const preparedSources = new Map()
+  for (const sourceType of ['material', 'quote', 'history']) {
+    const rows = await withReadConn((conn) => changedSourceRows(conn, sourceType, config))
+    const prepared = []
+    for (const row of rows) {
+      const document = sourceDocument(row, sourceType)
+      const chunks = await runDocumentTask({ operation: 'chunks', document, config: {
+        targetChunkTokens: config.targetChunkTokens, maximumChunkTokens: config.maximumChunkTokens, overlapTokens: config.overlapTokens,
+      } })
+      prepared.push({ document, chunks })
+    }
+    preparedSources.set(sourceType, prepared)
+  }
+  const projection = await withWriteConn((conn) => syncSearchProjectionConnection(conn, config, preparedSources))
   let embedding = { rows: [], vectors: [], error: null }
   if (config.embeddingProvider !== 'disabled' && Date.now() >= embeddingRetryAt) {
     const rows = await withReadConn((conn) => loadMissingEmbeddingBatch(conn, config))
@@ -542,6 +563,8 @@ export async function syncSearchIndexConnection(conn, config = SEARCH_CONFIG, pr
 
 export async function runSearchIndexOnce(config = SEARCH_CONFIG, runtime = {}) {
   if (!config.enabled || indexing) return false
+  if (runtime.skipUnchanged && checkedRevision === sourceRevision && Date.now() < nextReconcileAt) return false
+  const revision = sourceRevision
   const withWriteConn = runtime.withConfiguredConn ?? withConfiguredConn
   const withReadConn = runtime.withConfiguredReadConn ?? runtime.withConfiguredConn ?? withConfiguredReadConn
   indexing = true
@@ -603,7 +626,14 @@ export async function runSearchIndexOnce(config = SEARCH_CONFIG, runtime = {}) {
       ) AS ready`,
       params,
     ))
-    if (!Number(pending?.ready ?? 0)) return false
+    if (!Number(pending?.ready ?? 0)) {
+      checkedRevision = revision
+      const now = Date.now()
+      nextReconcileAt = now + (config.reconcileMs ?? SEARCH_CONFIG.reconcileMs)
+      // 模型退避结束仍需及时重试，不能被空闲对账间隔延后。
+      if (config.embeddingProvider !== 'disabled' && embeddingRetryAt > now) nextReconcileAt = Math.min(nextReconcileAt, embeddingRetryAt)
+      return false
+    }
     const result = await syncSearchIndex(config, {
       ...runtime,
       withConfiguredConn: withWriteConn,

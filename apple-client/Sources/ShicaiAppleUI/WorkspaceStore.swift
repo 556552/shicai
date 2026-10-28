@@ -957,18 +957,21 @@ public final class WorkspaceStore: ObservableObject {
         guard let groupID = selectedGroupID else { return }
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty || !images.isEmpty else { return }
-        await mutate(.add_complex_items, payload: .object([
-            "groupId": .number(Double(groupID)),
-            "entries": .array([.object([
-                "title": .string(title.trimmingCharacters(in: .whitespacesAndNewlines)),
-                "text": .string(trimmedText),
-                "tags": .array(tags.map { .string($0) }),
-                "images": .array(images.map(imageUploadPayload)),
-                "sourceMeta": .object(["source": .string("apple-native")]),
-            ])]),
-            "autoDeduplicate": .bool(autoDeduplicate),
-            "requestId": .string(UUID().uuidString.lowercased()),
-        ]))
+        await mutate(.add_complex_items, preparePayload: {
+            let imagePayloads = try await prepareInBackground { images.map(Self.imageUploadPayload) }
+            return .object([
+                "groupId": .number(Double(groupID)),
+                "entries": .array([.object([
+                    "title": .string(title.trimmingCharacters(in: .whitespacesAndNewlines)),
+                    "text": .string(trimmedText),
+                    "tags": .array(tags.map { .string($0) }),
+                    "images": .array(imagePayloads),
+                    "sourceMeta": .object(["source": .string("apple-native")]),
+                ])]),
+                "autoDeduplicate": .bool(autoDeduplicate),
+                "requestId": .string(UUID().uuidString.lowercased()),
+            ])
+        })
     }
 
     public func loadMaterialDetail(_ item: MaterialItem) async {
@@ -1014,12 +1017,13 @@ public final class WorkspaceStore: ObservableObject {
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedText.isEmpty || !keepAssetIDs.isEmpty || !newImages.isEmpty else { return }
         await perform {
+            let imagePayloads = try await prepareInBackground { newImages.map(Self.imageUploadPayload) }
             _ = try await self.client.call(.update_complex_item, payload: .object([
                 "id": .number(Double(item.id)),
                 "title": .string(title.trimmingCharacters(in: .whitespacesAndNewlines)),
                 "text": .string(trimmedText), "enabled": .bool(enabled), "weight": .number(weight),
                 "keepAssetIds": .array(keepAssetIDs.map { .number(Double($0)) }),
-                "newImages": .array(newImages.map(self.imageUploadPayload)),
+                "newImages": .array(imagePayloads),
                 "autoDeduplicate": .bool(autoDeduplicate),
             ]))
             let result = try await self.client.call(.update_item_meta, payload: .object([
@@ -1556,9 +1560,11 @@ public final class WorkspaceStore: ObservableObject {
                 ]),
                 "items": .array(items),
             ])
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-            archiveData = try encoder.encode(archive)
+            archiveData = try await prepareInBackground {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+                return try encoder.encode(archive)
+            }
         }
         return archiveData
     }
@@ -2083,7 +2089,8 @@ public final class WorkspaceStore: ObservableObject {
             let result = try await self.client.call(.sync_feedback_watch_actions, payload: .object([
                 "actions": .array([.object(actionPayload)]),
             ]))
-            await self.applyFeedbackState(AppleFeedbackState(result["state"] ?? .emptyObject))
+            let state = try await prepareInBackground { AppleFeedbackState(result["state"] ?? .emptyObject) }
+            await self.applyFeedbackState(state)
         }
     }
 
@@ -2215,7 +2222,8 @@ public final class WorkspaceStore: ObservableObject {
                 latestState = result["state"]
             }
             guard let latestState else { throw BackendClientError.invalidResponse }
-            await applyFeedbackState(AppleFeedbackState(latestState))
+            let state = try await prepareInBackground { AppleFeedbackState(latestState) }
+            await applyFeedbackState(state)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -2475,15 +2483,17 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
-    public func loadImportItemAssets(_ item: ImportItem, session: ImportSession) async -> [ImportStagedAsset] {
-        var assets: [ImportStagedAsset] = []
+    public func loadImportItemAssets(_ item: ImportItem, session: ImportSession, offset: Int = 0, original: Bool = false) async -> ImportStagedAssetPage? {
+        var page: ImportStagedAssetPage?
         await perform {
             let result = try await self.client.call(.get_import_item_asset, payload: .object([
                 "sessionId": .number(Double(session.id)), "clientItemId": .string(item.clientItemID),
+                "offset": .number(Double(offset)), "limit": .number(1),
+                "variant": .string(original ? "original" : "thumbnail"),
             ]))
-            assets = (result["assets"]?.arrayValue ?? []).map(ImportStagedAsset.init).filter { !$0.data.isEmpty }
+            page = try await prepareInBackground { ImportStagedAssetPage(result) }
         }
-        return assets
+        return page
     }
 
     public func pauseImport(_ session: ImportSession) async {
@@ -2558,11 +2568,12 @@ public final class WorkspaceStore: ObservableObject {
         tags: [String]
     ) async {
         await perform {
+            let encoded = try await prepareInBackground { data.base64EncodedString() }
             _ = try await self.client.call(.upload_background_asset, payload: .object([
                 "image": .object([
                     "fileName": .string(fileName),
                     "mimeType": .string(mimeType),
-                    "dataBase64": .string(data.base64EncodedString()),
+                    "dataBase64": .string(encoded),
                 ]),
                 "title": .string(title.trimmingCharacters(in: .whitespacesAndNewlines)),
                 "enabled": .bool(true),
@@ -3248,7 +3259,13 @@ public final class WorkspaceStore: ObservableObject {
 
     @discardableResult
     private func mutate(_ command: BackendCommand, payload: JSONValue) async -> Bool {
+        await mutate(command, preparePayload: { payload })
+    }
+
+    @discardableResult
+    private func mutate(_ command: BackendCommand, preparePayload: @escaping @MainActor () async throws -> JSONValue) async -> Bool {
         await perform {
+            let payload = try await preparePayload()
             let result = try await self.client.call(command, payload: payload)
             if !self.quoteRefreshResources(for: command).isEmpty {
                 try await self.applyQuoteMutationResponse(result)
@@ -3417,7 +3434,7 @@ public final class WorkspaceStore: ObservableObject {
         ])
     }
 
-    private func imageUploadPayload(_ image: MaterialImageUpload) -> JSONValue {
+    nonisolated private static func imageUploadPayload(_ image: MaterialImageUpload) -> JSONValue {
         .object([
             "fileName": .string(image.fileName), "mimeType": .string(image.mimeType),
             "dataBase64": .string(image.data.base64EncodedString()),

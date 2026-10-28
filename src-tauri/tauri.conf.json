@@ -46,6 +46,8 @@
       "resources/competition-worker.mjs": "competition-worker.mjs",
       "resources/library-reading-worker.mjs": "library-reading-worker.mjs",
       "resources/random-worker.mjs": "random-worker.mjs",
+      "resources/model-worker.mjs": "model-worker.mjs",
+      "resources/document-task-worker.mjs": "document-task-worker.mjs",
       "resources/node_modules": "node_modules"
     },
     "icon": [
