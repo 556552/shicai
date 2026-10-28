@@ -105,3 +105,38 @@ test('Figma sync field selection preserves untouched server defaults in the appl
     return { status: entry?.status, value: entry?.payload.value, weight: entry?.payload.weight }
   }, id)).toEqual({ status: 'failed', value: '本机内容', weight: 9 })
 })
+
+test('Figma sync confirmation keeps the server revision inspected in its preview', async ({ context, page }) => {
+  await prepareSyncCenter(context, page)
+  let revision = 2
+  let snapshotReads = 0
+  let submitted: Record<string, unknown> | null = null
+  await context.route('**/api/load_sync_conflict_snapshots', (route) => {
+    snapshotReads += 1
+    return route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify([{ entityKey: 'material:1', target: 'material', snapshot: { revision, value: '服务器内容', enabled: true, weight: revision === 2 ? 9 : 10 } }]),
+    })
+  })
+  // 明确失败以保留队列，只核对实际更新请求，不写入后端。
+  await context.route('**/api/update_item', (route) => {
+    submitted = route.request().postDataJSON()
+    return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: '预览版本验收：保留队列' }) })
+  })
+  await appendConflict(page, 1, '预览版本验收')
+  await page.getByRole('button', { name: '处理冲突', exact: true }).click()
+  const dialog = page.locator('.sync-conflict-dialog')
+  await expect(dialog.getByRole('button', { name: '9', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await dialog.getByRole('button', { name: '预览字段合并', exact: true }).click()
+
+  // 预览保持打开时服务器快照刷新，不能用新 revision 提交旧的合并载荷。
+  revision = 3
+  const refreshed = page.waitForResponse('**/api/load_sync_conflict_snapshots')
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await (await refreshed).finished()
+  await expect.poll(() => snapshotReads).toBe(2)
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await dialog.getByRole('button', { name: '确认应用合并', exact: true }).click()
+  await expect.poll(() => submitted).not.toBeNull()
+  expect(submitted).toMatchObject({ weight: 9, expectedRevision: 2 })
+})

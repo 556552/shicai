@@ -36,6 +36,8 @@ type ResolutionPreview = {
   action: 'discard' | 'local' | 'merge' | 'server'
   ids: string[]
   payloads?: Record<string, Record<string, unknown>>
+  // 预览内容只能配合当时的版本提交，避免套用后台刷新后未检查的新版本。
+  revisions?: Record<string, number>
 }
 
 export type SyncConflictCenterProps = {
@@ -165,6 +167,7 @@ export function SyncConflictCenter({
     setPreview({
       action: 'merge',
       ids: [activeEntry.id],
+      revisions: currentServerRevisions([activeEntry.id]),
       payloads: {
         [activeEntry.id]: mergedSyncConflictPayload(activeEntry, activeFields, activeChoices),
       },
@@ -192,7 +195,7 @@ export function SyncConflictCenter({
       if (preview.action === 'server' || preview.action === 'discard') {
         await onDiscard(preview.ids)
       } else {
-        await onRetry(preview.ids, preview.payloads, currentServerRevisions(preview.ids))
+        await onRetry(preview.ids, preview.payloads, preview.revisions)
       }
       setPreview(null)
     } catch (error) {
@@ -337,7 +340,11 @@ export function SyncConflictCenter({
                             className="native-action-button"
                             disabled={!isOnline || busy || snapshotsUnavailable || !selectedConflicts.length}
                             leadingIcon={<Smartphone size={16} />}
-                            onClick={() => { setResolutionError(''); setPreview({ action: 'local', ids: selectedConflicts.map((entry) => entry.id) }) }}
+                            onClick={() => {
+                              setResolutionError('')
+                              const ids = selectedConflicts.map((entry) => entry.id)
+                              setPreview({ action: 'local', ids, revisions: currentServerRevisions(ids) })
+                            }}
                           >
                             批量采用本机
                           </NativeButton> : null}
