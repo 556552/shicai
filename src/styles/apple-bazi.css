@@ -30,10 +30,7 @@
 .bazi-message,
 .bazi-form-dirty,
 .bazi-stale-banner,
-.bazi-advanced summary,
-.bazi-evidence summary,
-.bazi-explanation summary,
-.bazi-trace summary {
+:is(.bazi-advanced, .bazi-evidence, .bazi-explanation, .bazi-trace) summary {
   display: flex;
   align-items: center;
 }
@@ -53,7 +50,7 @@
   margin-top: var(--apple-space-3-5);
 }
 
-.bazi-workbench > *, .bazi-input-card > *, .bazi-results > * { min-width: 0; }
+:is(.bazi-workbench, .bazi-input-card, .bazi-results) > * { min-width: 0; }
 
 .bazi-input-card,
 .bazi-results,
@@ -158,10 +155,7 @@
   padding-top: var(--apple-space-3-5);
 }
 
-.bazi-advanced summary,
-.bazi-evidence summary,
-.bazi-explanation summary,
-.bazi-trace summary {
+:is(.bazi-advanced, .bazi-evidence, .bazi-explanation, .bazi-trace) summary {
   min-height: 28px;
   gap: var(--apple-space-1-5);
   color: var(--apple-text-secondary);
@@ -171,33 +165,22 @@
   list-style: none;
 }
 
-.bazi-advanced summary span,
-.bazi-evidence summary span,
-.bazi-explanation summary span,
-.bazi-trace summary span {
+:is(.bazi-advanced, .bazi-evidence, .bazi-explanation, .bazi-trace) summary span {
   color: var(--apple-text-secondary);
 }
 
-.bazi-advanced summary small,
-.bazi-evidence summary small,
-.bazi-trace summary small {
+:is(.bazi-advanced, .bazi-evidence, .bazi-trace) summary small {
   margin-left: auto;
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption-2);
   font-weight: var(--apple-weight-semibold);
 }
 
-.bazi-advanced summary::-webkit-details-marker,
-.bazi-evidence summary::-webkit-details-marker,
-.bazi-explanation summary::-webkit-details-marker,
-.bazi-trace summary::-webkit-details-marker {
+:is(.bazi-advanced, .bazi-evidence, .bazi-explanation, .bazi-trace) summary::-webkit-details-marker {
   display: none;
 }
 
-.bazi-advanced[open] summary svg,
-.bazi-evidence[open] summary svg,
-.bazi-explanation[open] summary svg,
-.bazi-trace[open] summary svg {
+:is(.bazi-advanced, .bazi-evidence, .bazi-explanation, .bazi-trace)[open] summary svg {
   transform: rotate(180deg);
 }
 
@@ -242,16 +225,14 @@
   border-radius: var(--apple-radius-control);
 }
 
-.bazi-form-dirty > span,
-.bazi-stale-banner > span {
+:is(.bazi-form-dirty, .bazi-stale-banner) > span {
   display: grid;
   flex: 1 1 auto;
   gap: var(--apple-space-0-5);
   min-width: 0;
 }
 
-.bazi-form-dirty strong,
-.bazi-stale-banner strong {
+:is(.bazi-form-dirty, .bazi-stale-banner) strong {
   color: var(--apple-text);
   font-size: var(--apple-type-caption);
 }
@@ -287,10 +268,14 @@
   color: var(--semantic-status-danger);
 }
 
+.bazi-empty-state,
+.bazi-timeline button {
+  align-content: center;
+}
+
 .bazi-empty-state {
   display: grid;
   justify-items: center;
-  align-content: center;
   min-height: 360px;
   gap: var(--apple-space-3);
   padding: var(--apple-space-4-5);
@@ -369,7 +354,6 @@
   min-width: 0;
   min-height: 58px;
   display: grid;
-  align-content: center;
   gap: var(--apple-space-1);
   padding: var(--apple-space-2) var(--apple-space-2-5);
   border: 1px solid var(--apple-separator);
@@ -401,8 +385,7 @@
   font-weight: var(--apple-weight-bold);
 }
 
-.bazi-timeline button small,
-.bazi-timeline button i {
+.bazi-timeline button :is(small, i) {
   overflow: hidden;
   font-size: var(--apple-type-caption-2);
   font-style: normal;
@@ -733,8 +716,7 @@
   margin: 0;
 }
 
-.bazi-solar-time-card span,
-.bazi-solar-time-card small {
+.bazi-solar-time-card :is(span, small) {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption-2);
   overflow-wrap: anywhere;
@@ -749,8 +731,7 @@
   box-shadow: var(--apple-shadow);
 }
 
-.bazi-archive-panel .bazi-section-heading h2,
-.bazi-archive-panel .bazi-section-heading h3 {
+.bazi-archive-panel .bazi-section-heading :is(h2, h3) {
   display: flex;
   align-items: center;
   gap: var(--apple-space-2);
@@ -798,16 +779,13 @@
 }
 
 /* 名称与摘要共享截断边界，长档案名不覆盖比较和删除入口。 */
-.bazi-archive-main strong,
-.bazi-archive-main span,
-.bazi-archive-main small {
+.bazi-archive-main :is(strong, span, small) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.bazi-archive-main span,
-.bazi-archive-main small {
+.bazi-archive-main :is(span, small) {
   border-radius: var(--apple-radius-control);
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption-2);
@@ -850,8 +828,7 @@
   font-size: var(--apple-type-caption);
 }
 
-.bazi-comparison th,
-.bazi-comparison td {
+.bazi-comparison :is(th, td) {
   padding: var(--apple-space-2-5) var(--apple-space-2-5);
   border-bottom: 1px solid var(--apple-separator);
   color: var(--apple-text);
@@ -936,10 +913,7 @@
   }
 
 .bazi-header-actions .native-button,
-.bazi-advanced summary,
-.bazi-evidence summary,
-.bazi-explanation summary,
-.bazi-trace summary,
+:is(.bazi-advanced, .bazi-evidence, .bazi-explanation, .bazi-trace) summary,
 .bazi-timeline button {
   min-height: var(--apple-touch-height);
 }

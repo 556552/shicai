@@ -11,10 +11,7 @@ button {
   cursor: pointer;
 }
 
-button:disabled,
-input:disabled,
-textarea:disabled,
-select:disabled {
+:is(button, input, textarea, select):disabled {
   cursor: not-allowed;
   opacity: var(--apple-disabled-opacity);
 }
@@ -50,17 +47,13 @@ textarea {
   resize: none;
 }
 
-input::placeholder,
-textarea::placeholder {
+:is(input, textarea)::placeholder {
   color: var(--apple-text-tertiary);
 }
 
-input:focus,
-textarea:focus,
-select:focus,
+:is(input, textarea, select):focus,
 .code-input-shell:focus-within,
-.image-drop-zone:focus-visible,
-.material-display-button:focus-visible {
+:is(.image-drop-zone, .material-display-button):focus-visible {
   border-color: var(--semantic-focus-ring);
   box-shadow: var(--apple-focus-ring);
   outline: none;
@@ -87,10 +80,27 @@ select:focus,
 .result-density-toggle button,
 .image-viewer-group-button,
 .memory-show-more,
-.compact-toggle {
-  min-height: var(--apple-control-height);
+.compact-toggle,
+.native-toggle,
+.native-switch,
+.native-stepper,
+.native-stepper-button {
   display: inline-flex;
   align-items: center;
+}
+
+.native-icon-action,
+.native-action-button,
+.generate-button,
+.tab,
+.load-more-button,
+.result-expand-button,
+.material-input-tabs button,
+.result-density-toggle button,
+.image-viewer-group-button,
+.memory-show-more,
+.compact-toggle {
+  min-height: var(--apple-control-height);
   justify-content: center;
   gap: var(--apple-space-2);
   border: 1px solid transparent;
@@ -105,34 +115,16 @@ select:focus,
     box-shadow var(--apple-motion-fast) var(--apple-ease);
 }
 
-.native-icon-action:active:not(:disabled),
-.native-action-button:active:not(:disabled),
-.generate-button:active:not(:disabled),
-.tab:active:not(:disabled),
-.load-more-button:active:not(:disabled),
-.result-expand-button:active:not(:disabled),
-.material-input-tabs button:active:not(:disabled),
-.result-density-toggle button:active:not(:disabled),
-.image-viewer-group-button:active:not(:disabled),
-.memory-show-more:active:not(:disabled),
-.compact-toggle:active:not(:disabled) {
+:is(.native-icon-action, .native-action-button, .generate-button, .tab, .load-more-button, .result-expand-button, .image-viewer-group-button, .memory-show-more, .compact-toggle):active:not(:disabled),
+:is(.material-input-tabs, .result-density-toggle) button:active:not(:disabled) {
   transform: var(--apple-active-scale);
 }
 
 /* Asymmetric press timing: instant press-down, spring release.
    The 200ms spring transition above handles the release bounce;
    the active state overrides to near-instant for tactile press feel. */
-.native-icon-action:active:not(:disabled),
-.native-action-button:active:not(:disabled),
-.generate-button:active:not(:disabled),
-.tab:active:not(:disabled),
-.load-more-button:active:not(:disabled),
-.result-expand-button:active:not(:disabled),
-.material-input-tabs button:active:not(:disabled),
-.result-density-toggle button:active:not(:disabled),
-.image-viewer-group-button:active:not(:disabled),
-.memory-show-more:active:not(:disabled),
-.compact-toggle:active:not(:disabled) {
+:is(.native-icon-action, .native-action-button, .generate-button, .tab, .load-more-button, .result-expand-button, .image-viewer-group-button, .memory-show-more, .compact-toggle):active:not(:disabled),
+:is(.material-input-tabs, .result-density-toggle) button:active:not(:disabled) {
   transition-property: transform;
   transition-duration: var(--apple-motion-press);
   transition-timing-function: var(--apple-ease);
@@ -164,13 +156,9 @@ select:focus,
   font-size: var(--apple-type-caption);
 }
 
-.native-action-button:hover:not(:disabled),
-.native-icon-action:hover:not(:disabled),
-.tab:hover,
-.load-more-button:hover,
-.material-input-tabs button:hover,
-.result-density-toggle button:hover,
-.memory-show-more:hover {
+:is(.native-action-button, .native-icon-action):hover:not(:disabled),
+:is(.tab, .load-more-button, .memory-show-more):hover,
+:is(.material-input-tabs, .result-density-toggle) button:hover {
   background: var(--apple-control-hover);
 }
 
@@ -184,15 +172,13 @@ select:focus,
   font-size: var(--apple-type-subheadline);
 }
 
-.native-action-button.primary:hover:not(:disabled),
-.native-icon-action.primary:hover:not(:disabled),
+:is(.native-action-button, .native-icon-action).primary:hover:not(:disabled),
 .generate-button:hover:not(:disabled) {
   background: var(--apple-accent-hover);
   box-shadow: var(--apple-button-shadow-hover);
 }
 
-.native-icon-action.danger:hover:not(:disabled),
-.native-action-button.danger-text:hover:not(:disabled) {
+:is(.native-icon-action.danger, .native-action-button.danger-text):hover:not(:disabled) {
   background: var(--semantic-status-danger-bg);
 }
 
@@ -216,8 +202,7 @@ select:focus,
   box-shadow: none;
 }
 
-.native-action-button.primary:active:not(:disabled),
-.native-icon-action.primary:active:not(:disabled),
+:is(.native-action-button, .native-icon-action).primary:active:not(:disabled),
 .generate-button:active:not(:disabled) {
   background: var(--apple-accent-pressed);
 }
@@ -243,8 +228,7 @@ select:focus,
 }
 
 .tab,
-.material-input-tabs button,
-.result-density-toggle button {
+:is(.material-input-tabs, .result-density-toggle) button {
   min-height: var(--apple-control-height);
   border: 0;
   background: transparent;
@@ -253,16 +237,14 @@ select:focus,
 
 /* Selected segment is a raised neutral thumb, never an accent fill — accent stays reserved for primary actions. */
 .tab.active,
-.material-input-tabs button.active,
-.result-density-toggle button.active {
+:is(.material-input-tabs, .result-density-toggle) button.active {
   color: var(--apple-text);
   background: var(--apple-segment-thumb);
   box-shadow: var(--apple-segment-thumb-shadow);
 }
 
 .tab.active:hover,
-.material-input-tabs button.active:hover,
-.result-density-toggle button.active:hover {
+:is(.material-input-tabs, .result-density-toggle) button.active:hover {
   background: var(--apple-segment-thumb);
 }
 
@@ -271,9 +253,7 @@ select:focus,
   border-color: transparent;
 }
 
-.search-box svg,
-.row-actions svg,
-.display-card-tools svg {
+:is(.search-box, .row-actions, .display-card-tools) svg {
   color: var(--apple-text-tertiary);
 }
 
@@ -292,8 +272,6 @@ select:focus,
 }
 
 .native-toggle {
-  display: inline-flex;
-  align-items: center;
   gap: var(--apple-space-2);
   font-size: var(--apple-type-headline);
   user-select: none;
@@ -309,8 +287,6 @@ select:focus,
   width: 40px;
   height: 22px;
   position: relative;
-  display: inline-flex;
-  align-items: center;
 }
 
 .native-switch input {
@@ -391,8 +367,6 @@ progress {
 
 /* Stepper — Apple-style ± control with divider. */
 .native-stepper {
-  display: inline-flex;
-  align-items: center;
   height: var(--apple-control-height);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
@@ -402,8 +376,6 @@ progress {
 .native-stepper-button {
   width: var(--apple-control-height);
   height: 100%;
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
   padding: 0;
   border: 0;

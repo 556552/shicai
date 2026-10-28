@@ -124,11 +124,15 @@
   margin-top: var(--apple-space-5);
 }
 
+.knowledge-stat-grid,
+.knowledge-section {
+  margin-top: var(--apple-space-3);
+}
+
 .knowledge-stat-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--apple-space-3);
-  margin-top: var(--apple-space-3);
 }
 
 .knowledge-stat-grid > span {
@@ -162,10 +166,6 @@
 .knowledge-stat-grid small {
   font-size: var(--apple-type-caption);
   line-height: var(--apple-leading-caption);
-}
-
-.knowledge-section {
-  margin-top: var(--apple-space-3);
 }
 
 .knowledge-section > header > div,
@@ -224,9 +224,7 @@
   background: var(--apple-surface);
 }
 
-.knowledge-feature-card:hover,
-.knowledge-category-card:hover,
-.knowledge-entry-row:hover,
+:is(.knowledge-feature-card, .knowledge-category-card, .knowledge-entry-row):hover,
 .knowledge-directory-grid article:hover,
 .knowledge-source-grid > .native-button:hover,
 .knowledge-related-topics .native-button:hover {
@@ -633,15 +631,11 @@
   background: var(--apple-surface);
 }
 
-.knowledge-related-topics strong,
-.knowledge-reference-list strong,
-.knowledge-custom-source strong {
+:is(.knowledge-related-topics, .knowledge-reference-list, .knowledge-custom-source) strong {
   color: var(--apple-text);
 }
 
-.knowledge-related-topics small,
-.knowledge-reference-list small,
-.knowledge-custom-source small {
+:is(.knowledge-related-topics, .knowledge-reference-list, .knowledge-custom-source) small {
   margin-top: var(--apple-space-1);
   color: var(--apple-text-tertiary);
 }
@@ -722,11 +716,15 @@
   line-height: var(--apple-leading-ui);
 }
 
+.knowledge-editor-submit-error,
+.knowledge-inspector p {
+  font-size: var(--apple-type-subheadline);
+}
+
 .knowledge-editor-submit-error {
   grid-column: 1 / -1;
   margin: 0;
   color: var(--apple-danger);
-  font-size: var(--apple-type-subheadline);
   line-height: var(--apple-leading-compact);
 }
 
@@ -755,7 +753,6 @@
 .knowledge-inspector p {
   margin: 0;
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-subheadline);
   line-height: var(--apple-leading-body);
 }
 

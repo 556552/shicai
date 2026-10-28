@@ -1,4 +1,4 @@
-import { ArrowUp, Copy, Download, GraduationCap, History, ListTree, Maximize2, Minimize2, Pencil, Pin, RefreshCw, RotateCcw, Save, Search, Settings, ShieldCheck, Star, X } from 'lucide-react'
+import { ArrowUp, Copy, Download, History, ListTree, Maximize2, Minimize2, Pin, RefreshCw, RotateCcw, Save, ShieldCheck, Star } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { MaterialDetailViewer, MaterialGroup, MaterialItem, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
@@ -7,6 +7,10 @@ import { MediaResultGrid, type ResultTextViewMode } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
 import { NativeButton, NativeEmptyState, NativePopover, NativeSegmentedControl, NativeSheet, NativeTable, NativeTextArea, useDismissTransition } from '../ui/native'
 import { DialogPortal } from '../ui/DialogPortal'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import detailCloseAsset from '../assets/material-detail/close.svg'
+import detailSearchAsset from '../assets/material-detail/search.svg'
+import '../styles/apple-material-detail.css'
 import { runUiAction } from '../ui/asyncAction'
 import type { MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldEntries } from '../customFields'
@@ -719,18 +723,15 @@ export function MaterialDetailDialog({
       >
         <header className="material-detail-header native-dialog-header">
           <div className="material-detail-header-copy">
-            <strong title={viewerTitle}>
-              {viewerTitle}
-            </strong>
-            <small>
-              <span>{materialTypeLabel(viewer.item)}</span>
-              <span>权重 {normalizedWeight(viewer.item.weight)}</span>
-              {tags.map((tag) => (
-                <span key={tag}>#{tag}</span>
-              ))}
-            </small>
+            <span className="eyebrow">素材详情</span>
+            <strong title={viewerTitle}>{viewerTitle}</strong>
           </div>
-          <div className="button-row">
+          <NativeButton className="native-icon-action" title="关闭" onClick={requestClose}>
+            <NativeAssetIcon asset={detailCloseAsset} size={18} />
+          </NativeButton>
+        </header>
+        <div className="material-detail-workspace">
+          <div className="material-detail-toolbar">
             <NativeSegmentedControl<MaterialDetailMode>
               className="material-detail-mode-toggle"
               label="素材详情视图"
@@ -747,6 +748,7 @@ export function MaterialDetailDialog({
                 { value: 'random', label: '随机', title: '按正文标题切分并随机生成' },
               ]}
             />
+            <div className="material-detail-actions">
             {outlineVisible ? (
               <NativeButton
                 className="native-action-button material-outline-trigger"
@@ -755,30 +757,35 @@ export function MaterialDetailDialog({
                 aria-expanded={outlineSheetOpen}
                 onClick={() => setOpenOutlineSheetKey(outlineSourceKey)}
               >
-                <ListTree size={17} />
-                <span>目录 {outlineEntries.length}</span>
+                <span>目录 {outlineEntries.length} 项</span>
               </NativeButton>
             ) : null}
             {findAvailable ? (
               <NativeButton
-                className={findOpen ? 'native-icon-action active' : 'native-icon-action'}
+                className={findOpen ? 'native-action-button active' : 'native-action-button'}
                 type="button"
                 title="在正文中查找（⌘F）"
                 aria-label="在正文中查找"
                 aria-pressed={findOpen}
                 onClick={toggleFind}
               >
-                <Search size={17} />
+                <span>查找</span>
               </NativeButton>
             ) : null}
             <NativeButton className="native-action-button primary" type="button" onClick={onStartLearning}>
-              <GraduationCap size={17} />
               <span>开始学习</span>
             </NativeButton>
             <NativeButton className="native-action-button" type="button" onClick={onEdit}>
-              <Pencil size={17} />
               <span>编辑</span>
             </NativeButton>
+            <NativeButton
+              className={displayDiagnosticsVisible ? 'native-action-button active' : 'native-action-button'}
+              type="button"
+              onClick={onToggleDiagnostics}
+            >
+              <span>诊断</span>
+            </NativeButton>
+            <span className="material-detail-extra-actions">
             <NativeButton
               className={viewer.item.favorite ? 'native-icon-action active' : 'native-icon-action'}
               type="button"
@@ -797,14 +804,6 @@ export function MaterialDetailDialog({
             >
               <Pin size={17} fill={viewer.item.pinned ? 'currentColor' : 'none'} />
             </NativeButton>
-            <NativeButton
-              className={displayDiagnosticsVisible ? 'native-action-button active' : 'native-action-button'}
-              type="button"
-              onClick={onToggleDiagnostics}
-            >
-              <Settings size={17} />
-              <span>诊断</span>
-            </NativeButton>
             {canResize ? (
               <NativeButton
                 className={maximized ? 'native-icon-action active' : 'native-icon-action'}
@@ -817,11 +816,9 @@ export function MaterialDetailDialog({
                 {maximized ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
               </NativeButton>
             ) : null}
-            <NativeButton className="native-icon-action" title="关闭" onClick={requestClose}>
-              <X size={20} />
-            </NativeButton>
+            </span>
+            </div>
           </div>
-        </header>
 
         {findOpen && findAvailable ? (
           <Suspense fallback={null}>
@@ -829,6 +826,9 @@ export function MaterialDetailDialog({
               containerRef={bodyRef}
               contentKey={`${outlineSourceKey}:${mode}:${textViewMode}`}
               onClose={closeFind}
+              navigationLabels
+              searchIcon={<NativeAssetIcon asset={detailSearchAsset} size={16} />}
+              closeIcon={<NativeAssetIcon asset={detailCloseAsset} size={18} />}
             />
           </Suspense>
         ) : null}
@@ -997,6 +997,10 @@ export function MaterialDetailDialog({
                     />
                     </div>
                   ) : null}
+                  <small className="material-detail-metadata">
+                    {materialTypeLabel(viewer.item)} · 权重 {normalizedWeight(viewer.item.weight)}
+                    {tags.map((tag) => <span key={tag}> #{tag}</span>)}
+                  </small>
                   <MaterialMetaPanel
                     viewer={viewer}
                     fieldSchema={fieldSchema}
@@ -1009,6 +1013,7 @@ export function MaterialDetailDialog({
               )}
             </Suspense>
           )}
+        </div>
         </div>
         </div>
         <ResizableOverlayHandles

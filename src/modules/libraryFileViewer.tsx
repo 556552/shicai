@@ -1,4 +1,4 @@
-import { Download, FileText, FolderPlus, RefreshCw, X } from 'lucide-react'
+import { Download, FileText, FolderPlus, RefreshCw } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { downloadLibraryFileResource, fetchLibraryFileResource, getLibraryFile, libraryFileResourceUrl, retryLibraryFilePreview } from '../backend'
 import type { LibraryFileCapabilities, LibraryFileDetail, LibraryFileOutlineEntry, LibraryFileResource } from '../libraryFileTypes'
@@ -6,6 +6,8 @@ import { MarkdownDisplay } from '../MarkdownDisplay'
 import { CategoryOutline } from '../ui/CategoryOutline'
 import { DialogPortal } from '../ui/DialogPortal'
 import { NativeButton } from '../ui/NativeButton'
+import { NativeCloseIcon } from '../ui/NativeAssetIcon'
+import { NativeIconButton } from '../ui/NativeIconButton'
 import { NativeTextField } from '../ui/NativeTextField'
 import { formatFileSize } from './appSupport'
 import { IMPORT_SESSION_POLL_MS } from './appRuntimeConstants'
@@ -245,12 +247,14 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
   const renderResource = (node: LibraryResourceTreeNode) => node.children.length || node.directory ? (
     <details className="library-resource-directory" key={node.path} open><summary>{node.name}{!node.children.length && !node.resources?.length ? ' · 空目录' : ''}</summary><div>{node.resources?.map(resourceButton)}{node.children.map(renderResource)}</div></details>
   ) : <div key={node.path}>{node.resources?.map(resourceButton)}</div>
+  // 文件元信息保留在标题提示和无障碍说明中，让标题栏继续使用设计稿的两行结构。
+  const fileDescription = detail ? `${detail.file.mimeType} · ${formatFileSize(detail.file.fileSize)} · 原件长期保存` : undefined
 
   return (
     <DialogPortal>
       <section className="library-file-viewer-overlay" data-dialog-root role="dialog" aria-modal="true" aria-label={`查看文件：${detail?.file.fileName ?? '读取中'}`} ref={root} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
         <div className="library-file-viewer">
-          <header className="library-file-viewer-header"><div><span className="eyebrow">文件素材</span><strong>{detail?.file.fileName ?? '正在读取文件…'}</strong>{detail ? <small>{detail.file.mimeType} · {formatFileSize(detail.file.fileSize)} · 原件长期保存</small> : null}</div><NativeButton className="native-icon-action" title="关闭文件查看器" onClick={onClose}><X size={20} /></NativeButton></header>
+          <header className="library-file-viewer-header"><div><span className="library-file-header-caption">文件素材</span><strong title={fileDescription}>{detail?.file.fileName ?? '正在读取文件…'}</strong>{fileDescription ? <small className="visually-hidden">{fileDescription}</small> : null}</div><NativeIconButton icon={<NativeCloseIcon />} label="关闭文件查看器" onClick={onClose} /></header>
           <div style={{ minWidth: 0 }}>
             <div className="library-file-viewer-actions">
               <NativeButton leadingIcon={<Download size={16} />} disabled={!detail} onClick={() => downloadFresh()}>下载原文件</NativeButton>
@@ -273,7 +277,7 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
             </aside>
             <div className="library-file-content" ref={content}>
               {loading ? <p role="status">正在读取文件…</p> : null}
-              {error || (selectedResource === null && textError) ? <p className="library-file-error" role="alert">{error || textError}<NativeButton onClick={() => { void reload(true) }}>重试</NativeButton></p> : null}
+              {error || (selectedResource === null && textError) ? <LibraryPreviewError message={error || textError} onRetry={() => { void reload(true) }} /> : null}
               {processing ? <p className="library-file-processing" role="status">原文件已保存，正在准备预览与完整目录…</p> : null}
               {detail?.preview.error ? <div className="library-file-preview-warning"><p>{detail.preview.error}</p><NativeButton disabled={busy} onClick={retry}>重试预览</NativeButton></div> : null}
               {detail && selectedResource === null ? <>
@@ -295,6 +299,11 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
   )
 }
 
+/** 正文和媒体共用设计稿的说明面与独立重试操作，失败原因仍保留实际服务端信息。 */
+function LibraryPreviewError({ message, label = '重试', onRetry }: { message: string; label?: string; onRetry: () => void }) {
+  return <div role="alert"><p className="library-file-preview-warning">{message}</p><NativeButton variant="primary" onClick={onRetry}>{label}</NativeButton></div>
+}
+
 /** 主文档与关联媒体共用失败提示；仅局部重试或显式刷新重建元素，续期不打断播放。 */
 function LibraryMediaPreview({ kind, url, name, onOpenImage }: {
   kind: 'image' | 'audio' | 'video'
@@ -303,7 +312,7 @@ function LibraryMediaPreview({ kind, url, name, onOpenImage }: {
   onOpenImage?: () => void
 }) {
   const [failed, setFailed] = useState(false)
-  if (failed) return <div role="alert"><p className="library-file-preview-warning">无法读取当前文件，请重试。原文件保持保存。</p><NativeButton variant="primary" onClick={() => setFailed(false)}>重试预览</NativeButton></div>
+  if (failed) return <LibraryPreviewError message="无法读取当前文件，请重试。原文件保持保存。" label="重试预览" onRetry={() => setFailed(false)} />
   const onError = () => setFailed(true)
   if (kind === 'image') {
     const image = <img src={url} alt={name} className={onOpenImage ? undefined : 'library-resource-image'} decoding="async" onError={onError} />
@@ -369,7 +378,7 @@ function LibraryResourcePreview({ resource, resources, resourceLinks, documentOu
   const resolve = useMemo(() => createLibraryResourceResolver(resources, resource.relativePath, libraryFileResourceUrl, resourceLinks), [resources, resource.relativePath, resourceLinks])
   const url = libraryFileResourceUrl(resource.url)
   if (['markdown', 'text', 'html'].includes(kind) && resource.fileSize > maxTextBytes) return <p className="library-file-preview-warning">{LIBRARY_TEXT_BUDGET_ERROR}</p>
-  if (error) return <p className="library-file-error" role="alert">{error}<NativeButton onClick={() => setLocalReadRetry((value) => value + 1)}>重试读取资源</NativeButton></p>
+  if (error) return <LibraryPreviewError message={error} label="重试读取资源" onRetry={() => setLocalReadRetry((value) => value + 1)} />
   if (kind === 'markdown') return sourceView ? <pre className="library-file-source">{source}</pre> : <MarkdownDisplay source={source} resourceResolver={resolve} headingAnchorPrefix={anchorPrefix} headingTargetLine={targetLine} sourceLineMapping={libraryMarkdownSourceLines} onResourceLink={onResourceLink} />
   if (kind === 'text') return <pre className="library-file-source">{source}</pre>
   if (kind === 'image' || kind === 'audio' || kind === 'video') return <LibraryMediaPreview key={`${resourceKey}:${readRetry}`} kind={kind} url={url} name={resource.fileName} />

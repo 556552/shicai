@@ -1,4 +1,8 @@
-.material-relations-panel{display:grid;align-content:start;gap:var(--apple-space-3-5);min-height:0}
+.material-relations-panel,
+.material-relation-list{
+  align-content:start
+}
+.material-relations-panel{display:grid;gap:var(--apple-space-3-5);min-height:0}
 .material-relations-toolbar,.material-graph-meta,.material-projection-status{display:flex;align-items:center;justify-content:space-between;gap:var(--apple-space-3)}
 .material-relations-toolbar>div:first-child,.material-projection-status>div{display:grid;gap:var(--apple-space-1)}
 .material-relations-toolbar small,.material-projection-status small,.material-graph-meta small{color:var(--apple-text-secondary)}
@@ -13,7 +17,7 @@
 .material-relation-target.selected{border-color:var(--apple-selected);background:var(--apple-selection-soft)}
 .material-relation-target small,.material-relation-card small{color:var(--apple-text-secondary)}
 .material-relation-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--apple-space-3-5)}
-.material-relation-list{display:grid;align-content:start;gap:var(--apple-space-2);min-width:0}
+.material-relation-list{display:grid;gap:var(--apple-space-2);min-width:0}
 .material-relation-list>header{display:flex;align-items:center;gap:var(--apple-space-2);padding:0 var(--apple-space-0-5);color:var(--apple-text-secondary)}
 .material-relation-list>header small{margin-left:auto}
 .material-relation-card{align-items:center;gap:var(--apple-space-1-5);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-surface)}
@@ -50,8 +54,12 @@
 .material-relation-summary button{padding:var(--apple-space-1-5) var(--apple-space-2-5);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-pill);background:var(--apple-control);color:var(--apple-text);font-size: var(--apple-type-caption)}
 .material-relation-path,.material-relation-filters{display:grid;gap:var(--apple-space-2);padding:var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface)}
 .material-relation-path ol{display:flex;flex-wrap:wrap;gap:var(--apple-space-1-5);margin:0;padding:0;list-style:none}
-.material-graph-workbench{position:fixed;inset: 0;z-index:1200;display:grid;place-items:center;padding:var(--apple-space-6);background:var(--apple-overlay)}
-.material-graph-workbench-dialog{display:grid;grid-template-rows:auto minmax(0,1fr);width:min(1100px,100%);height:min(820px,calc(100vh - 48px));overflow:hidden;border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface-solid)}
+.material-graph-workbench,
+.material-graph-workbench-dialog{
+  display:grid
+}
+.material-graph-workbench{position:fixed;inset: 0;z-index:1200;place-items:center;padding:var(--apple-space-6);background:var(--apple-overlay)}
+.material-graph-workbench-dialog{grid-template-rows:auto minmax(0,1fr);width:min(1100px,100%);height:min(820px,calc(100vh - 48px));overflow:hidden;border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface-solid)}
 .material-graph-workbench-dialog header{display:flex;align-items:center;justify-content:space-between;gap:var(--apple-space-3);padding:var(--apple-space-3) var(--apple-space-4)}
 .material-graph-workbench-dialog .material-graph-stack{min-height:0;padding:0 var(--apple-space-4) var(--apple-space-4);overflow:auto}
 .material-relation-field{display:grid;gap:var(--apple-space-2)}

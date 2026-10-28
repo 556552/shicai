@@ -234,7 +234,9 @@
   gap: var(--apple-space-1);
 }
 
-.workspace-module-loading small {
+.workspace-module-loading small,
+.workspace-metric-strip > span,
+.workspace-metric-strip > span > small {
   color: var(--apple-text-secondary);
 }
 
@@ -260,7 +262,6 @@
   border: 0;
   border-right: 1px solid var(--apple-separator);
   border-radius: 0;
-  color: var(--apple-text-secondary);
   background: transparent;
   box-shadow: none;
 }
@@ -280,7 +281,6 @@
 }
 
 .workspace-metric-strip > span > small {
-  color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-medium);
 }

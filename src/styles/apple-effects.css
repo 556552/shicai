@@ -23,9 +23,7 @@
 }
 
 .result-fullscreen-toolbar .result-display-mode label,
-.result-fullscreen-toolbar .result-density-toggle,
-.result-fullscreen-toolbar .native-action-button,
-.result-fullscreen-toolbar .native-icon-action {
+.result-fullscreen-toolbar :is(.result-density-toggle, .native-action-button, .native-icon-action) {
   min-height: var(--apple-control-height);
   border-color: var(--apple-immersive-separator);
   color: var(--apple-immersive-text);
@@ -92,8 +90,7 @@
 
 .result-fullscreen-toolbar .result-display-mode label:hover,
 .result-fullscreen-toolbar .result-density-toggle button:hover:not(:disabled),
-.result-fullscreen-toolbar .native-action-button:hover:not(:disabled),
-.result-fullscreen-toolbar .native-icon-action:hover:not(:disabled) {
+.result-fullscreen-toolbar :is(.native-action-button, .native-icon-action):hover:not(:disabled) {
   color: var(--apple-immersive-text);
   border-color: var(--apple-immersive-border);
   background: var(--apple-immersive-fill-vivid);
@@ -106,8 +103,7 @@
 
 .result-fullscreen-toolbar .result-display-mode label:focus-within,
 .result-fullscreen-toolbar .result-density-toggle button:focus-visible,
-.result-fullscreen-toolbar .native-action-button:focus-visible,
-.result-fullscreen-toolbar .native-icon-action:focus-visible {
+.result-fullscreen-toolbar :is(.native-action-button, .native-icon-action):focus-visible {
   border-color: var(--apple-immersive-border-strong);
   box-shadow: var(--apple-immersive-focus-ring);
   outline: none;
@@ -119,8 +115,7 @@
 }
 
 .result-fullscreen-toolbar .result-density-toggle button:disabled,
-.result-fullscreen-toolbar .native-action-button:disabled,
-.result-fullscreen-toolbar .native-icon-action:disabled {
+.result-fullscreen-toolbar :is(.native-action-button, .native-icon-action):disabled {
   color: var(--apple-immersive-text-quaternary);
   background: var(--apple-immersive-fill);
   box-shadow: none;
@@ -237,9 +232,7 @@
   display: none;
 }
 
-.result-fullscreen .media-result-card:first-of-type::before,
-.result-fullscreen .media-result-card:hover::before,
-.result-fullscreen .media-result-card:focus-within::before {
+.result-fullscreen .media-result-card:is(:first-of-type, :hover, :focus-within)::before {
   opacity: 0.34;
 }
 
@@ -451,8 +444,7 @@
 }
 
 /* 备用画布用既有 opacity 隐藏，保留布局尺寸供静态首帧初始化。 */
-.fullscreen-background.webgl-fallback.quality-static > img,
-.fullscreen-background.webgl-fallback.render-motion-reduced > img {
+.fullscreen-background.webgl-fallback:is(.quality-static, .render-motion-reduced) > img {
   opacity: 0.84;
 }
 
@@ -464,8 +456,7 @@
   background: rgba(0, 0, 0, calc(var(--fullscreen-scrim-opacity, 0.38) + 0.08));
 }
 
-.fullscreen-background.webgl-fallback.quality-static .fullscreen-background-flow,
-.fullscreen-background.webgl-fallback.render-motion-reduced .fullscreen-background-flow {
+.fullscreen-background.webgl-fallback:is(.quality-static, .render-motion-reduced) .fullscreen-background-flow {
   opacity: 0.28;
 }
 
@@ -494,15 +485,14 @@
     display: none;
   }
 
-  .result-fullscreen {
+  .result-fullscreen,
+  .result-fullscreen .result-fullscreen-panel {
     background: Canvas;
     color: CanvasText;
   }
 
   .result-fullscreen .result-fullscreen-panel {
     border: 1px solid CanvasText;
-    background: Canvas;
-    color: CanvasText;
     box-shadow: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -519,28 +509,23 @@
   background: transparent;
 }
 
-.result-fullscreen .media-result-card-head strong,
-.result-fullscreen .media-result-card-head em,
-.result-fullscreen .display-summary,
-.result-fullscreen .display-markdown,
+.result-fullscreen .media-result-card-head :is(strong, em),
+.result-fullscreen :is(.display-summary, .display-markdown, .display-raw-text),
 .result-fullscreen .display-body-clamp-measure > pre,
-.result-fullscreen .display-raw-text,
 .result-fullscreen .text-result-card pre {
   color: inherit;
 }
 
 .result-fullscreen .display-body-clamp-measure > pre.display-raw-text,
 .result-fullscreen .media-result-card.kind-code .display-body-clamp-measure > pre,
-.result-fullscreen .display-markdown pre,
-.result-fullscreen .display-markdown code,
+.result-fullscreen .display-markdown :is(pre, code),
 .result-fullscreen .display-mermaid,
 .result-fullscreen .display-field-table div,
 .result-fullscreen .display-field-list span {
   background: var(--apple-immersive-fill-strong);
 }
 
-.result-fullscreen .display-code-html pre,
-.result-fullscreen .display-code-html code,
+.result-fullscreen .display-code-html :is(pre, code),
 .result-fullscreen .display-code-plain,
 .result-fullscreen .display-code-plain code {
   background: transparent !important;
@@ -593,9 +578,8 @@
 
 /* 背景库、详情和操作菜单共用相同的字段与标题定义，保留各自选择器的优先级。 */
 
-.background-library-header strong,
-.background-library-menu header strong,
-.background-detail-header strong {
+:is(.background-library-header, .background-detail-header) strong,
+.background-library-menu header strong {
   font-size: var(--apple-type-title-2);
   font-weight: var(--apple-weight-medium);
   line-height: var(--apple-leading-section);
@@ -606,16 +590,14 @@
   color: var(--apple-text);
 }
 
-.background-library-header .eyebrow,
-.background-detail-header .eyebrow {
+:is(.background-library-header, .background-detail-header) .eyebrow {
   display: block;
   margin-bottom: var(--apple-space-1);
   font-size: var(--apple-type-caption);
   line-height: var(--apple-leading-caption);
 }
 
-.background-library-header .native-icon-action,
-.background-detail-header .native-icon-action,
+:is(.background-library-header, .background-detail-header) .native-icon-action,
 .background-library-menu header .native-icon-action {
   width: 32px;
   min-height: 32px;
@@ -623,8 +605,7 @@
   background: transparent;
 }
 
-.background-library-header .native-icon-action,
-.background-detail-header .native-icon-action {
+:is(.background-library-header, .background-detail-header) .native-icon-action {
   flex: 0 0 32px;
 }
 
@@ -708,16 +689,13 @@
   line-height: var(--apple-leading-caption);
 }
 
-.background-library-filter .native-menu-field,
-.background-library-filter input,
-.background-library-filter select,
-.background-library-controls .native-menu-field {
+:is(.background-library-filter, .background-library-controls) .native-menu-field,
+.background-library-filter :is(input, select) {
   width: 100%;
   min-width: 0;
 }
 
-.background-library-filter input,
-.background-library-filter select,
+.background-library-filter :is(input, select),
 .background-library-title-field input,
 .background-library-controls input[type='number'],
 .background-library-controls select {
@@ -828,8 +806,7 @@
 }
 
 .background-library-detail-hint,
-.background-workspace-preview-button > span,
-.background-workspace-thumb-button > span {
+:is(.background-workspace-preview-button, .background-workspace-thumb-button) > span {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -854,12 +831,8 @@
   white-space: nowrap;
 }
 
-.background-library-preview:hover .background-library-detail-hint,
-.background-library-preview:focus-visible .background-library-detail-hint,
-.background-workspace-preview-button:hover > span,
-.background-workspace-preview-button:focus-visible > span,
-.background-workspace-thumb-button:hover > span,
-.background-workspace-thumb-button:focus-visible > span {
+.background-library-preview:is(:hover, :focus-visible) .background-library-detail-hint,
+:is(.background-workspace-preview-button, .background-workspace-thumb-button):is(:hover, :focus-visible) > span {
   opacity: 1;
   transform: translate(-50%, -50%);
 }
@@ -1125,8 +1098,7 @@
   cursor: pointer;
 }
 
-.background-workspace-preview-button:focus-visible,
-.background-workspace-thumb-button:focus-visible {
+:is(.background-workspace-preview-button, .background-workspace-thumb-button):focus-visible {
   outline: 2px solid var(--semantic-focus-ring);
   outline-offset: 2px;
 }
@@ -1160,8 +1132,7 @@
   min-width: 0;
 }
 
-.background-detail-header strong,
-.background-detail-header p {
+.background-detail-header :is(strong, p) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1323,11 +1294,9 @@
 }
 
 @media (max-width: 780px) {
-  .result-fullscreen {
-    padding: var(--apple-space-2);
-  }
-
-  .background-library-backdrop {
+  .result-fullscreen,
+  .background-library-backdrop,
+  .native-dialog-overlay.background-detail-overlay {
     padding: var(--apple-space-2);
   }
 
@@ -1340,10 +1309,6 @@
   .native-dialog.background-detail-dialog {
     height: calc(100dvh - 16px);
     max-height: calc(100dvh - 16px);
-  }
-
-  .native-dialog-overlay.background-detail-overlay {
-    padding: var(--apple-space-2);
   }
 
   .background-detail-preview {
@@ -1414,8 +1379,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .background-library-header .native-icon-action,
-  .background-detail-header .native-icon-action,
+  :is(.background-library-header, .background-detail-header) .native-icon-action,
   .background-library-menu header .native-icon-action,
   .background-library-menu-items > button {
     min-width: var(--apple-touch-height);
@@ -1539,9 +1503,7 @@
 }
 
 .result-fullscreen .result-fullscreen-toolbar .result-display-mode label,
-.result-fullscreen .result-fullscreen-toolbar .result-density-toggle,
-.result-fullscreen .result-fullscreen-toolbar .native-action-button,
-.result-fullscreen .result-fullscreen-toolbar .native-icon-action {
+.result-fullscreen .result-fullscreen-toolbar :is(.result-density-toggle, .native-action-button, .native-icon-action) {
   border-color: transparent;
   background: transparent;
 }
@@ -1558,8 +1520,7 @@
 
 .result-fullscreen .result-fullscreen-toolbar .result-display-mode label:hover,
 .result-fullscreen .result-fullscreen-toolbar .result-density-toggle button:hover:not(:disabled),
-.result-fullscreen .result-fullscreen-toolbar .native-action-button:hover:not(:disabled),
-.result-fullscreen .result-fullscreen-toolbar .native-icon-action:hover:not(:disabled) {
+.result-fullscreen .result-fullscreen-toolbar :is(.native-action-button, .native-icon-action):hover:not(:disabled) {
   color: var(--apple-immersive-text);
   background: var(--apple-immersive-fill-strong);
 }
@@ -1620,10 +1581,8 @@
 }
 
 /* Fullscreen density needs visible layout differences, not only small typography changes. */
-.result-fullscreen .media-result-grid.fullscreen.comfortable,
-.result-fullscreen .text-result-preview.fullscreen.comfortable .text-result-list,
-.result-fullscreen .media-result-grid.fullscreen.standard,
-.result-fullscreen .text-result-preview.fullscreen.standard .text-result-list {
+.result-fullscreen .media-result-grid.fullscreen:is(.comfortable, .standard),
+.result-fullscreen .text-result-preview.fullscreen:is(.comfortable, .standard) .text-result-list {
   grid-template-columns: repeat(auto-fit, minmax(min(632px, 100%), 1fr));
   gap: var(--apple-space-4);
 }
@@ -1660,22 +1619,16 @@
   --result-virtual-row-gap: 16px;
 }
 
-.result-fullscreen .media-result-grid.fullscreen.mode-reader,
-.result-fullscreen .text-result-preview.fullscreen.mode-reader .text-result-list,
-.result-fullscreen .media-result-grid.fullscreen.mode-document,
-.result-fullscreen .text-result-preview.fullscreen.mode-document .text-result-list,
-.result-fullscreen .media-result-grid.fullscreen.mode-list,
-.result-fullscreen .text-result-preview.fullscreen.mode-list .text-result-list {
+.result-fullscreen .media-result-grid.fullscreen:is(.mode-reader, .mode-document, .mode-list),
+.result-fullscreen .text-result-preview.fullscreen:is(.mode-reader, .mode-document, .mode-list) .text-result-list {
   width: min(960px, 100%);
   grid-template-columns: minmax(0, 1fr);
   justify-self: center;
   margin-inline: auto;
 }
 
-.result-fullscreen .media-result-grid.fullscreen.comfortable.mode-card,
-.result-fullscreen .text-result-preview.fullscreen.comfortable.mode-card .text-result-list,
-.result-fullscreen .media-result-grid.fullscreen.standard.mode-card,
-.result-fullscreen .text-result-preview.fullscreen.standard.mode-card .text-result-list {
+.result-fullscreen .media-result-grid.fullscreen:is(.comfortable, .standard).mode-card,
+.result-fullscreen .text-result-preview.fullscreen:is(.comfortable, .standard).mode-card .text-result-list {
   column-width: 632px;
   column-gap: var(--apple-space-4);
 }
@@ -1868,12 +1821,8 @@
     padding: 0;
   }
 
-  .result-fullscreen .media-result-grid.fullscreen.comfortable .media-result-card,
-  .result-fullscreen .media-result-grid.fullscreen.standard .media-result-card,
-  .result-fullscreen .media-result-grid.fullscreen.presentation .media-result-card,
-  .result-fullscreen .text-result-preview.fullscreen.comfortable .text-result-card,
-  .result-fullscreen .text-result-preview.fullscreen.standard .text-result-card,
-  .result-fullscreen .text-result-preview.fullscreen.presentation .text-result-card {
+  .result-fullscreen .media-result-grid.fullscreen:is(.comfortable, .standard, .presentation) .media-result-card,
+  .result-fullscreen .text-result-preview.fullscreen:is(.comfortable, .standard, .presentation) .text-result-card {
     grid-template-columns: 28px minmax(0, 1fr);
     gap: var(--apple-space-2);
     padding: var(--apple-space-2-5);
@@ -1984,14 +1933,8 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.result-fullscreen .media-result-grid.fullscreen.comfortable .media-result-card,
-.result-fullscreen .media-result-grid.fullscreen.standard .media-result-card,
-.result-fullscreen .media-result-grid.fullscreen.compact .media-result-card,
-.result-fullscreen .media-result-grid.fullscreen.presentation .media-result-card,
-.result-fullscreen .text-result-preview.fullscreen.comfortable .text-result-card,
-.result-fullscreen .text-result-preview.fullscreen.standard .text-result-card,
-.result-fullscreen .text-result-preview.fullscreen.compact .text-result-card,
-.result-fullscreen .text-result-preview.fullscreen.presentation .text-result-card {
+.result-fullscreen .media-result-grid.fullscreen:is(.comfortable, .standard, .compact, .presentation) .media-result-card,
+.result-fullscreen .text-result-preview.fullscreen:is(.comfortable, .standard, .compact, .presentation) .text-result-card {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -2091,11 +2034,7 @@
 }
 
 /* GPU 就绪后停止备用层动画，避免 opacity 关键帧重新显示本应隐藏的色层。 */
-.fullscreen-dynamic-background.webgl-ready,
-.fullscreen-dynamic-background[data-background-state="paused"],
-.fullscreen-dynamic-background[data-background-state="static"],
-.fullscreen-dynamic-background[data-background-state="lost"],
-.fullscreen-dynamic-background[data-background-state="fallback"] {
+.fullscreen-dynamic-background:is(.webgl-ready, [data-background-state="paused"], [data-background-state="static"], [data-background-state="lost"], [data-background-state="fallback"]) {
   & > img,
   & .fullscreen-background-flow {
     animation: none;
@@ -2104,8 +2043,7 @@
 }
 
 /* 动态氛围的明暗与边缘保护已在感知着色器中完成，避免固定双重遮罩压暗色场。 */
-.fullscreen-background.render-style-appleAmbient.webgl-ready .fullscreen-background-scrim,
-.fullscreen-background.render-style-appleAmbient.webgl-ready .fullscreen-background-vignette {
+.fullscreen-background.render-style-appleAmbient.webgl-ready :is(.fullscreen-background-scrim, .fullscreen-background-vignette) {
   opacity: 0;
 }
 

@@ -33,9 +33,14 @@
   gap: var(--apple-space-2);
 }
 
+.reading-toolbar,
+.reading-card-heading,
+.reading-error {
+  justify-content: space-between;
+}
+
 .reading-toolbar {
   flex-wrap: wrap;
-  justify-content: space-between;
 }
 
 .reading-progress-copy {
@@ -142,10 +147,6 @@
   background: var(--apple-surface);
 }
 
-.reading-card-heading {
-  justify-content: space-between;
-}
-
 .reading-card-heading > span {
   min-width: 0;
 }
@@ -213,9 +214,14 @@
   white-space: pre-line;
 }
 
+.reading-review-questions,
+.reading-error,
+.reading-workspace-loading {
+  gap: var(--apple-space-2);
+}
+
 .reading-review-questions {
   display: grid;
-  gap: var(--apple-space-2);
   margin: 0;
   padding-left: var(--apple-space-5-5);
   line-height: var(--apple-leading-body);
@@ -233,11 +239,13 @@
   background: var(--semantic-status-success-bg);
 }
 
-.reading-error {
+.reading-error,
+.reading-workspace-loading {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--apple-space-2);
+}
+
+.reading-error {
   min-width: 0;
   flex-wrap: wrap;
   color: var(--semantic-status-danger);
@@ -245,10 +253,7 @@
 }
 
 .reading-workspace-loading {
-  display: flex;
-  align-items: center;
   justify-content: center;
-  gap: var(--apple-space-2);
   min-height: 320px;
   color: var(--apple-text-secondary);
 }
@@ -263,10 +268,15 @@
     height: min(68vh, 720px);
   }
 
-  .reading-toolbar { align-items: stretch; justify-content: flex-start; }
+  .reading-toolbar,
+  .reading-selection-tools {
+    align-items: stretch;
+  }
+
+  .reading-toolbar { justify-content: flex-start; }
   .reading-toolbar > .native-segmented, .reading-toolbar > .native-action-button { flex: 1 1 180px; min-width: 0; }
   .reading-toolbar > .native-action-button { justify-content: center; }
-  .reading-selection-tools { align-items: stretch; flex-wrap: wrap; }
+  .reading-selection-tools { flex-wrap: wrap; }
   .reading-selection-tools > span { flex: 1 1 100%; width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .reading-selection-tools > .native-action-button { flex: 1 1 120px; justify-content: center; }
   .reading-highlight-color { flex: 0 0 var(--apple-touch-height); width: var(--apple-touch-height); min-height: var(--apple-touch-height); }

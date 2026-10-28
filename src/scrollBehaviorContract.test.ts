@@ -41,6 +41,8 @@ describe('scroll behavior contract', () => {
       .sort()
 
     expect(containedOwners).toEqual([
+      // 计数设置固定页头后的唯一滚动主体；短视口下不把触控滚动传给后方工作区。
+      'apple-action-counter.css: .action-counter-panel-body',
       'apple-dialogs.css: .image-viewer-stage',
       'apple-document-import.css: .document-pdf-workbench',
       'apple-effects.css: .background-library-grid',

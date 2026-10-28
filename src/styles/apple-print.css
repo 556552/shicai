@@ -94,8 +94,7 @@
     break-inside: avoid;
   }
 
-  .display-markdown p,
-  .display-markdown li {
+  .display-markdown :is(p, li) {
     orphans: 2;
     widows: 2;
   }

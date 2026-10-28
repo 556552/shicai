@@ -215,21 +215,18 @@
 }
 
 .generator-source-category-scope:hover,
-.generator-source-group:hover:not(:disabled),
-.generator-category-scope:hover:not(:disabled) {
+:is(.generator-source-group, .generator-category-scope):hover:not(:disabled) {
   background: var(--apple-control-hover);
 }
 
 .generator-source-category-scope.active,
-.generator-source-group.selected,
-.generator-category-scope.selected {
+:is(.generator-source-group, .generator-category-scope).selected {
   color: var(--apple-selected);
   border-color: color-mix(in srgb, var(--apple-selected) 28%, transparent);
   background: var(--apple-selection-soft);
 }
 
-.generator-source-group:disabled,
-.generator-category-scope:disabled {
+:is(.generator-source-group, .generator-category-scope):disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
@@ -298,10 +295,7 @@
     min-height: 48px;
   }
 
-  .generator-source-groups {
-    padding-bottom: calc(var(--apple-space-3) + env(safe-area-inset-bottom));
-  }
-
+  .generator-source-groups,
   .generator-source-dialog > footer {
     padding-bottom: calc(var(--apple-space-3) + env(safe-area-inset-bottom));
   }
@@ -326,19 +320,13 @@
   gap: var(--apple-space-3);
 }
 
-.smart-view-source-toolbar > span,
-.smart-view-editor-heading > span,
-.smart-view-scope > span,
-.smart-view-select > span {
+:is(.smart-view-source-toolbar, .smart-view-editor-heading, .smart-view-scope, .smart-view-select) > span {
   display: grid;
   gap: var(--apple-space-1);
   min-width: 0;
 }
 
-.smart-view-source-toolbar small,
-.smart-view-editor-heading small,
-.smart-view-scope small,
-.smart-view-select small {
+:is(.smart-view-source-toolbar, .smart-view-editor-heading, .smart-view-scope, .smart-view-select) small {
   color: var(--apple-text-secondary);
 }
 

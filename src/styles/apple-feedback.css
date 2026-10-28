@@ -16,23 +16,20 @@
   box-shadow: var(--apple-shadow-dialog);
 }
 
-.feedback-center-sheet > .native-sheet-header,
-.feedback-archive-choice-sheet > .native-sheet-header {
+:is(.feedback-center-sheet, .feedback-archive-choice-sheet) > .native-sheet-header {
   height: 82px;
   padding: var(--apple-space-4);
   background: var(--apple-surface);
 }
 
-.feedback-center-sheet .native-sheet-title,
-.feedback-archive-choice-sheet .native-sheet-title {
+:is(.feedback-center-sheet, .feedback-archive-choice-sheet) .native-sheet-title {
   margin: 0;
   font-size: var(--apple-type-title-2);
   font-weight: var(--apple-weight-medium);
   line-height: var(--apple-leading-section);
 }
 
-.feedback-center-sheet > .native-sheet-body,
-.feedback-archive-choice-sheet > .native-sheet-body {
+:is(.feedback-center-sheet, .feedback-archive-choice-sheet) > .native-sheet-body {
   display: grid;
   align-content: start;
   gap: var(--apple-space-3);
@@ -158,9 +155,7 @@
   resize: vertical;
 }
 
-.feedback-pending-card small,
-.feedback-insight-list small,
-.feedback-timeline small {
+:is(.feedback-pending-card, .feedback-insight-list, .feedback-timeline) small {
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
   line-height: var(--apple-leading-compact);
@@ -298,29 +293,30 @@
 }
 
 .feedback-settings-subgrid,
+.feedback-data-controls,
+.feedback-data-management > p,
+.feedback-data-management > small[role='alert'],
+.feedback-decision-details {
+  padding: 0 var(--apple-space-3) var(--apple-space-3);
+}
+
+.feedback-settings-subgrid,
 .feedback-data-controls {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--apple-space-2-5);
-  padding: 0 var(--apple-space-3) var(--apple-space-3);
 }
 
 .feedback-data-management > p {
   margin: 0;
-  padding: 0 var(--apple-space-3) var(--apple-space-3);
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
 }
 
 .feedback-data-management > small[role='alert'] {
   display: block;
-  padding: 0 var(--apple-space-3) var(--apple-space-3);
   color: var(--semantic-status-danger);
   font-size: var(--apple-type-caption);
-}
-
-.feedback-decision-details {
-  padding: 0 var(--apple-space-3) var(--apple-space-3);
 }
 
 .feedback-data-controls {
@@ -450,10 +446,7 @@
   gap: var(--apple-space-3);
 }
 
-.feedback-training-focus-card > header,
-.feedback-history-list > header,
-.feedback-history-detail > header,
-.feedback-review-chart > header {
+:is(.feedback-training-focus-card, .feedback-history-list, .feedback-history-detail, .feedback-review-chart) > header {
   min-width: 0;
   display: flex;
   align-items: flex-start;
@@ -462,32 +455,20 @@
 }
 
 .feedback-training-focus-card > header > span:first-child,
-.feedback-history-list > header > span,
-.feedback-history-detail > header > span,
-.feedback-review-chart > header > span {
+:is(.feedback-history-list, .feedback-history-detail, .feedback-review-chart) > header > span {
   min-width: 0;
   display: grid;
   gap: var(--apple-space-1);
 }
 
-.feedback-training-focus-card > header small,
-.feedback-history-list > header small,
-.feedback-history-detail > header small,
-.feedback-review-chart > header small,
-.feedback-training-form small,
-.feedback-training-principles small,
-.feedback-training-record-button small,
-.feedback-history-events small,
-.feedback-training-verification-editor small,
-.feedback-effective-list small,
-.feedback-capability-grid small {
+:is(.feedback-training-focus-card, .feedback-history-list, .feedback-history-detail, .feedback-review-chart) > header small,
+:is(.feedback-training-form, .feedback-training-principles, .feedback-training-record-button, .feedback-history-events, .feedback-training-verification-editor, .feedback-effective-list, .feedback-capability-grid) small {
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
   line-height: var(--apple-leading-compact);
 }
 
-.feedback-history-detail > header strong,
-.feedback-review-chart > header strong {
+:is(.feedback-history-detail, .feedback-review-chart) > header strong {
   font-size: var(--apple-type-title-3);
 }
 
@@ -886,14 +867,14 @@
 }
 
 .feedback-history-detail > .feedback-training-lineage,
-.feedback-history-detail > .feedback-training-actions {
+.feedback-history-detail > .feedback-training-actions,
+.feedback-training-verification-editor {
   margin: 0 var(--apple-space-4) var(--apple-space-3-5);
 }
 
 .feedback-training-verification-editor {
   display: grid;
   gap: var(--apple-space-2-5);
-  margin: 0 var(--apple-space-4) var(--apple-space-3-5);
   padding: var(--apple-space-3);
   border: 1px solid var(--semantic-status-info-border);
   border-radius: var(--apple-radius-panel);
@@ -1102,9 +1083,7 @@
 }
 
 .behavior-mechanism-planner > header > small,
-.behavior-mechanism-detail small,
-.behavior-mechanism-card small,
-.behavior-mechanism-intro small {
+:is(.behavior-mechanism-detail, .behavior-mechanism-card, .behavior-mechanism-intro) small {
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption-2);
 }
@@ -1343,13 +1322,7 @@
 }
 
 .feedback-version-list > span small,
-.feedback-coach-hero small,
-.feedback-curriculum small,
-.feedback-coach-insights small,
-.feedback-strategy-hero small,
-.feedback-strategy-list small,
-.feedback-growth-metrics small,
-.feedback-calibration-trend small {
+:is(.feedback-coach-hero, .feedback-curriculum, .feedback-coach-insights, .feedback-strategy-hero, .feedback-strategy-list, .feedback-growth-metrics, .feedback-calibration-trend) small {
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption-2);
   line-height: var(--apple-leading-compact);

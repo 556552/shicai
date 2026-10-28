@@ -1340,7 +1340,7 @@ test('material detail can maximize to the viewport without leftover size caps', 
     return { width: Math.round(rect.width), height: Math.round(rect.height) }
   })
   expect(before.width).toBeLessThan(1300)
-  expect(before.height).toBeLessThan(820)
+  await expect.poll(() => dialog.evaluate((element) => Math.round(element.getBoundingClientRect().height))).toBe(860)
 
   await dialog.getByRole('button', { name: '最大化弹层' }).click()
   await expect(overlay).toHaveClass(/resizable-overlay-maximized/)

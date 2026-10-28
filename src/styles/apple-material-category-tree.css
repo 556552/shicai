@@ -54,8 +54,7 @@
   transition: background var(--apple-motion-fast) var(--apple-ease);
 }
 
-.material-category-resizer:hover::after,
-.material-category-resizer:focus-visible::after {
+.material-category-resizer:is(:hover, :focus-visible)::after {
   background: var(--apple-accent);
 }
 

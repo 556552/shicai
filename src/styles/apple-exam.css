@@ -63,9 +63,7 @@
   background: var(--apple-control);
 }
 
-.exam-add-knowledge:hover,
-.exam-saved-toggle:hover,
-.exam-bookmark-button:hover {
+:is(.exam-add-knowledge, .exam-saved-toggle, .exam-bookmark-button):hover {
   background: var(--apple-control);
 }
 
@@ -78,12 +76,12 @@
   gap: var(--apple-space-2);
 }
 
-.exam-add-knowledge {
+.exam-add-knowledge,
+.exam-category-strip > button {
   font-weight: var(--apple-weight-medium);
 }
 
-.exam-saved-toggle.active,
-.exam-bookmark-button.active {
+:is(.exam-saved-toggle, .exam-bookmark-button).active {
   color: var(--apple-selected);
   border-color: var(--apple-separator);
   background: var(--apple-selection-soft);
@@ -149,7 +147,6 @@
   color: var(--apple-text);
   background: var(--apple-control);
   font-size: var(--apple-type-subheadline);
-  font-weight: var(--apple-weight-medium);
   white-space: nowrap;
 }
 
@@ -325,8 +322,7 @@
   line-height: var(--apple-leading-caption);
 }
 
-.exam-strategy-row strong,
-.exam-strategy-row small {
+.exam-strategy-row :is(strong, small) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -344,16 +340,20 @@
   line-height: var(--apple-leading-caption);
 }
 
-.exam-evidence-badge {
+.exam-evidence-badge,
+.exam-custom-badge {
   display: inline-flex;
+  border-radius: var(--apple-radius-pill);
+  font-weight: var(--apple-weight-semibold);
+}
+
+.exam-evidence-badge {
   align-items: center;
   min-height: 22px;
   padding: var(--apple-space-0-5) var(--apple-space-2);
-  border-radius: var(--apple-radius-pill);
   color: var(--semantic-status-info);
   background: var(--semantic-status-info-bg);
   font-size: var(--apple-type-caption-2);
-  font-weight: var(--apple-weight-semibold);
   white-space: nowrap;
 }
 
@@ -373,16 +373,13 @@
 }
 
 .exam-custom-badge {
-  display: inline-flex;
   align-items: center;
   width: max-content;
   padding: var(--apple-space-1) var(--apple-space-2);
-  border-radius: var(--apple-radius-pill);
   color: var(--apple-selected);
   background: var(--apple-selection-soft);
   font-family: var(--apple-font);
   font-size: var(--apple-type-caption-2);
-  font-weight: var(--apple-weight-semibold);
   white-space: nowrap;
 }
 
@@ -862,8 +859,7 @@
   gap: var(--apple-space-1);
 }
 
-.exam-map-copy strong,
-.exam-map-copy small {
+.exam-map-copy :is(strong, small) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -957,8 +953,7 @@
   text-align: right;
 }
 
-.exam-publication-row > summary strong,
-.exam-publication-row > summary small {
+.exam-publication-row > summary :is(strong, small) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

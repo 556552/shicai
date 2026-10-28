@@ -44,9 +44,9 @@
 .cinematic-shot-angle-high .cinematic-shot-ground,.cinematic-shot-angle-birds-eye .cinematic-shot-ground{height:58%}
 .cinematic-shot-angle-low .cinematic-shot-horizon,.cinematic-shot-angle-worms-eye .cinematic-shot-horizon{top: 78%}
 .cinematic-shot-angle-worms-eye .cinematic-shot-subject{transform:translate3d(0,-18%,0) scale(1.12)}
-.cinematic-shot-scale-ecu .cinematic-shot-subject,.cinematic-shot-scale-cu .cinematic-shot-subject{transform:scale(1.55)}
-.cinematic-shot-scale-els .cinematic-shot-subject,.cinematic-shot-scale-ls .cinematic-shot-subject{transform:scale(.42) translate3d(0,28%,0)}
-.cinematic-shot-move-zoom-in .cinematic-shot-subject,.cinematic-shot-move-zoom-in .cinematic-shot-insert{animation:cinematic-shot-zoom 1.1s ease-out both}
+:is(.cinematic-shot-scale-ecu, .cinematic-shot-scale-cu) .cinematic-shot-subject{transform:scale(1.55)}
+:is(.cinematic-shot-scale-els, .cinematic-shot-scale-ls) .cinematic-shot-subject{transform:scale(.42) translate3d(0,28%,0)}
+.cinematic-shot-move-zoom-in :is(.cinematic-shot-subject, .cinematic-shot-insert){animation:cinematic-shot-zoom 1.1s ease-out both}
 .cinematic-shot-move-zoom-out .cinematic-shot-subject{animation:cinematic-shot-zoom-out 1.1s ease-out both}
 .cinematic-shot-move-dolly-in{animation:cinematic-shot-dolly 1.2s ease-out both}
 @keyframes cinematic-shot-track{from{transform:translate3d(-6%,0,0)}to{transform:translate3d(6%,0,0)}}
@@ -54,7 +54,11 @@
 @keyframes cinematic-shot-zoom-out{from{transform:scale(1.16)}to{transform:scale(1)}}
 @keyframes cinematic-shot-dolly{from{transform:scale(1) translate3d(0,4%,0)}to{transform:scale(1.08) translate3d(0,0,0)}}
 @keyframes cinematic-shot-rain{from{transform:translate3d(0,-30%,0);opacity:.15}to{transform:translate3d(0,40%,0);opacity:.5}}
-@media(prefers-reduced-motion:reduce){.cinematic-shot-move-track .cinematic-shot-corridor,.cinematic-shot-move-zoom-in .cinematic-shot-subject,.cinematic-shot-move-zoom-in .cinematic-shot-insert,.cinematic-shot-move-zoom-out .cinematic-shot-subject,.cinematic-shot-move-dolly-in,.cinematic-shot-rain{animation:none}}
+@media(prefers-reduced-motion:reduce){.cinematic-shot-move-track .cinematic-shot-corridor,
+.cinematic-shot-move-zoom-in :is(.cinematic-shot-subject, .cinematic-shot-insert),
+.cinematic-shot-move-zoom-out .cinematic-shot-subject,
+.cinematic-shot-move-dolly-in,
+.cinematic-shot-rain{animation:none}}
 .spider-verse-showcase-art .cinematic-shot-stage{left: 50%;top: 50%;width:min(1000px,98vw);height:min(560px,78%);transform:translate(-50%,-50%)}
 .spider-verse-showcase-art .cinematic-shot-angle-dutch{transform:translate(-50%,-50%) rotate(8deg)}
 .spider-verse-showcase-shot-thumb{overflow:hidden}

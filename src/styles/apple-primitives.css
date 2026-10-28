@@ -126,14 +126,12 @@
     box-shadow var(--apple-motion-fast) var(--apple-ease);
 }
 
-.native-field-shell:focus-within,
-.native-search-field:focus-within {
+:is(.native-field-shell, .native-search-field):focus-within {
   border-color: var(--semantic-focus-ring);
   box-shadow: var(--apple-focus-ring);
 }
 
-.native-field-shell .native-input,
-.native-field-shell .native-text-field,
+.native-field-shell :is(.native-input, .native-text-field),
 .native-search-field .native-search-input {
   border: 0;
   background: transparent;
@@ -149,8 +147,16 @@
 }
 
 kbd,
-.native-kbd {
+.native-kbd,
+.native-search-clear,
+.native-checkbox,
+.native-switch-control,
+.native-popover-anchor {
   display: inline-flex;
+}
+
+kbd,
+.native-kbd {
   align-items: center;
   justify-content: center;
   min-width: var(--apple-checkbox-size);
@@ -198,7 +204,6 @@ kbd,
 
 /* Search clear button — macOS NSSearchField xmark.circle.fill. */
 .native-search-clear {
-  display: inline-flex;
   align-items: center;
   justify-content: center;
   width: var(--apple-checkbox-size);
@@ -231,7 +236,6 @@ kbd,
 .native-checkbox,
 .native-switch-control {
   min-width: 0;
-  display: inline-flex;
   align-items: center;
   gap: var(--apple-space-2);
   color: var(--apple-text-secondary);
@@ -240,9 +244,7 @@ kbd,
 }
 
 .native-checkbox-input,
-.select-box input[type='checkbox'],
-.native-toggle input[type='checkbox'],
-.check-option input[type='checkbox'] {
+:is(.select-box, .native-toggle, .check-option) input[type='checkbox'] {
   -webkit-appearance: none;
   appearance: none;
   width: var(--apple-checkbox-size);
@@ -256,9 +258,7 @@ kbd,
 }
 
 .native-checkbox-input:checked,
-.select-box input[type='checkbox']:checked,
-.native-toggle input[type='checkbox']:checked,
-.check-option input[type='checkbox']:checked {
+:is(.select-box, .native-toggle, .check-option) input[type='checkbox']:checked {
   border-color: transparent;
   background-color: var(--apple-accent);
   background-image: url('../assets/common/checkmark.svg');
@@ -268,16 +268,13 @@ kbd,
 }
 
 .native-checkbox-input:focus-visible,
-.select-box input[type='checkbox']:focus-visible,
-.native-toggle input[type='checkbox']:focus-visible,
-.check-option input[type='checkbox']:focus-visible {
+:is(.select-box, .native-toggle, .check-option) input[type='checkbox']:focus-visible {
   outline: none;
   box-shadow: var(--apple-focus-ring);
 }
 
 .native-switch-control {
   position: relative;
-  display: inline-flex;
   align-items: center;
   gap: var(--apple-space-2);
 }
@@ -337,7 +334,6 @@ kbd,
 
 .native-popover-anchor {
   position: relative;
-  display: inline-flex;
 }
 
 /* Context menus share the vibrant popover material — translucent base so the blur below is real. */
@@ -897,8 +893,7 @@ kbd,
   color: var(--apple-text-secondary);
 }
 
-.native-dialog-header strong,
-.native-sheet-header strong {
+:is(.native-dialog-header, .native-sheet-header) strong {
   display: block;
   color: var(--apple-text);
   font-size: var(--apple-type-title-3);

@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import {
   clearTextHighlights,
   findTextRanges,
@@ -17,6 +17,10 @@ export type FindInPageBarProps = {
   /** 正文内容的标识；内容换了要重新检索，否则 Range 会指向已经卸载的节点。 */
   contentKey?: string
   onClose?: () => void
+  /** 详情内用文字导航与对应设计资产；其它查找入口保留紧凑图标。 */
+  navigationLabels?: boolean
+  searchIcon?: ReactNode
+  closeIcon?: ReactNode
 }
 
 /**
@@ -28,7 +32,7 @@ export type FindInPageBarProps = {
  * 高亮走 CSS Custom Highlight API，不往正文里插标签，因此不会和 React 的渲染打架。浏览器不支持时
  * 组件整体不渲染，由调用方的入口按钮一并隐藏，而不是退化成一个会改坏 DOM 的实现。
  */
-export function FindInPageBar({ containerRef, contentKey = '', onClose }: FindInPageBarProps) {
+export function FindInPageBar({ containerRef, contentKey = '', onClose, navigationLabels = false, searchIcon, closeIcon }: FindInPageBarProps) {
   const [query, setQuery] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
@@ -124,7 +128,7 @@ export function FindInPageBar({ containerRef, contentKey = '', onClose }: FindIn
 
   return (
     <div className="display-find-bar" role="search" aria-label="在正文中查找" data-dialog-escape={onClose ? 'local' : undefined} onKeyDown={handleKeyDown}>
-      <Search size={15} aria-hidden="true" />
+      {searchIcon ?? <Search size={15} aria-hidden="true" />}
       <NativeTextField
         ref={inputRef}
         className="display-find-input"
@@ -134,16 +138,18 @@ export function FindInPageBar({ containerRef, contentKey = '', onClose }: FindIn
         aria-label="在正文中查找"
         onChange={(event) => setQuery(event.target.value)}
       />
-      <span className="display-find-count" aria-live="polite">{countLabel}</span>
-      <NativeButton className="native-icon-action compact" type="button" aria-label="上一处匹配" title="上一处（Shift+Enter）" disabled={total < 2} onClick={() => step(-1)}>
-        <ChevronUp size={15} aria-hidden="true" />
+      <span className="display-find-count" aria-live="polite" aria-label={countLabel}>
+        {navigationLabels && searchTerm.trim() && total ? `${activeIndex + 1} / ${total}${matches.truncated ? '+' : ''}` : countLabel}
+      </span>
+      <NativeButton className={navigationLabels ? 'native-action-button' : 'native-icon-action compact'} type="button" aria-label="上一处匹配" title="上一处（Shift+Enter）" disabled={total < 2} onClick={() => step(-1)}>
+        {navigationLabels ? '上一处' : <ChevronUp size={15} aria-hidden="true" />}
       </NativeButton>
-      <NativeButton className="native-icon-action compact" type="button" aria-label="下一处匹配" title="下一处（Enter）" disabled={total < 2} onClick={() => step(1)}>
-        <ChevronDown size={15} aria-hidden="true" />
+      <NativeButton className={navigationLabels ? 'native-action-button' : 'native-icon-action compact'} type="button" aria-label="下一处匹配" title="下一处（Enter）" disabled={total < 2} onClick={() => step(1)}>
+        {navigationLabels ? '下一处' : <ChevronDown size={15} aria-hidden="true" />}
       </NativeButton>
       {onClose ? (
         <NativeButton className="native-icon-action compact" type="button" aria-label="关闭正文查找" title="关闭（Esc）" onClick={onClose}>
-          <X size={15} aria-hidden="true" />
+          {closeIcon ?? <X size={15} aria-hidden="true" />}
         </NativeButton>
       ) : null}
     </div>

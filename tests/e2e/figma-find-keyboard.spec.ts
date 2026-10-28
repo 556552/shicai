@@ -43,7 +43,7 @@ test('Figma detail find preserves composing keys and navigates matches with ordi
   const { detail, find, search, opener } = await openDetailFind(context, page)
   await search.fill('目标')
   const count = find.locator('.display-find-count')
-  await expect(count).toHaveText('第 1 / 3 处')
+  await expect(count).toHaveText('1 / 3')
   // 候选词提交与取消属于输入法，不能提前跳转、清空或关闭正文查找。
   for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
     for (const key of ['Enter', 'Escape']) {
@@ -51,14 +51,14 @@ test('Figma detail find preserves composing keys and navigates matches with ordi
       await expect(detail).toBeVisible()
       await expect(find).toBeVisible()
       await expect(search).toHaveValue('目标')
-      await expect(count).toHaveText('第 1 / 3 处')
+      await expect(count).toHaveText('1 / 3')
       await expect(search).toBeFocused()
     }
   }
   await search.press('Enter')
-  await expect(count).toHaveText('第 2 / 3 处')
+  await expect(count).toHaveText('2 / 3')
   await search.press('Shift+Enter')
-  await expect(count).toHaveText('第 1 / 3 处')
+  await expect(count).toHaveText('1 / 3')
   await page.screenshot({ path: info.outputPath('detail-find-matches.png') })
   await search.press('Escape')
   await expect(find).toBeHidden()

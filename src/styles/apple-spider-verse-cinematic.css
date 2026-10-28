@@ -69,7 +69,7 @@
 @keyframes spider-verse-cine-letterbox{0%{transform:scaleY(0)}14%,62%{transform:scaleY(1)}to{transform:scaleY(0)}}
 
 /* 展台里分镜会长时间停留：动态图层改为循环，结构性图层保持终值，避免后期一闪而过。 */
-.spider-verse-cinematic-sustained .spider-verse-cinematic-godrays,.spider-verse-cinematic-sustained .spider-verse-cinematic-bloom,.spider-verse-cinematic-sustained .spider-verse-cinematic-bokeh,.spider-verse-cinematic-sustained .spider-verse-cinematic-flare,.spider-verse-cinematic-sustained .spider-verse-cinematic-grain{animation-iteration-count:infinite}
+.spider-verse-cinematic-sustained :is(.spider-verse-cinematic-godrays, .spider-verse-cinematic-bloom, .spider-verse-cinematic-bokeh, .spider-verse-cinematic-flare, .spider-verse-cinematic-grain){animation-iteration-count:infinite}
 .spider-verse-cinematic-sustained .spider-verse-cinematic-dof{animation:none;opacity:calc(.72*var(--cine-lift))}
 .spider-verse-cinematic-sustained .spider-verse-cinematic-aberration{animation:none;opacity:calc(.34*var(--cine-lift))}
 .spider-verse-cinematic-sustained .spider-verse-cinematic-exposure{animation:none;opacity:calc(.32*var(--cine-lift))}
@@ -85,5 +85,5 @@
 
 @media(prefers-reduced-transparency:reduce){.spider-verse-cinematic-dof,.spider-verse-cinematic-aberration,.spider-verse-cinematic-godrays,.spider-verse-cinematic-bokeh,.spider-verse-cinematic-letterbox{display:none}}
 @media(forced-colors:active){.spider-verse-cinematic{display:none}}
-@media(max-width:480px){.spider-verse-cinematic{--cine-blur:5px}.spider-verse-cinematic-bokeh i:nth-child(2n),.spider-verse-cinematic-flare i:nth-child(4),.spider-verse-cinematic-flare i:nth-child(5),.spider-verse-cinematic-godrays i:nth-child(3){display:none}.spider-verse-cinematic-letterbox i{height:7%}}.cinematic-shot-scale-ecu{--cine-blur:16px}.cinematic-shot-scale-cu{--cine-blur:12px}.cinematic-shot-scale-els,.cinematic-shot-scale-ls{--cine-blur:6px}.cinematic-shot-scale-els .spider-verse-cinematic-letterbox i,.cinematic-shot-scale-ls .spider-verse-cinematic-letterbox i{height:13%}.cinematic-shot-angle-dutch{transform:rotate(4deg)}.cinematic-shot-light-low-key .spider-verse-cinematic-exposure{opacity:.5}.cinematic-shot-light-rim .spider-verse-cinematic-godrays{opacity:.72}
+@media(max-width:480px){.spider-verse-cinematic{--cine-blur:5px}.spider-verse-cinematic-bokeh i:nth-child(2n),.spider-verse-cinematic-flare i:nth-child(4),.spider-verse-cinematic-flare i:nth-child(5),.spider-verse-cinematic-godrays i:nth-child(3){display:none}.spider-verse-cinematic-letterbox i{height:7%}}.cinematic-shot-scale-ecu{--cine-blur:16px}.cinematic-shot-scale-cu{--cine-blur:12px}.cinematic-shot-scale-els,.cinematic-shot-scale-ls{--cine-blur:6px}:is(.cinematic-shot-scale-els, .cinematic-shot-scale-ls) .spider-verse-cinematic-letterbox i{height:13%}.cinematic-shot-angle-dutch{transform:rotate(4deg)}.cinematic-shot-light-low-key .spider-verse-cinematic-exposure{opacity:.5}.cinematic-shot-light-rim .spider-verse-cinematic-godrays{opacity:.72}
 @media (prefers-reduced-motion: reduce){.spider-verse-viewport,.spider-verse-viewport *,.spider-verse-cinematic,.spider-verse-cinematic *{animation:none!important;transition:none!important}}

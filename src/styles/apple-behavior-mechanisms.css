@@ -48,15 +48,11 @@
   border-radius: var(--apple-radius-control);
   background: var(--semantic-status-info-bg);
 }
-.behavior-mechanism-definition > svg,
-.behavior-mechanism-evidence-note > svg,
-.behavior-mechanism-global-boundary > svg {
+:is(.behavior-mechanism-definition, .behavior-mechanism-evidence-note, .behavior-mechanism-global-boundary) > svg {
   flex: 0 0 auto;
   color: var(--semantic-action-on-soft);
 }
-.behavior-mechanism-definition > span,
-.behavior-mechanism-evidence-note > span,
-.behavior-mechanism-global-boundary > span {
+:is(.behavior-mechanism-definition, .behavior-mechanism-evidence-note, .behavior-mechanism-global-boundary) > span {
   min-width: 0;
   display: grid;
   gap: var(--apple-space-1);

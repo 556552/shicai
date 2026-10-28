@@ -77,8 +77,7 @@
   font-size: var(--apple-type-subheadline);
 }
 
-.result-ambient-panel .media-result-box,
-.result-ambient-panel .text-result-preview {
+.result-ambient-panel :is(.media-result-box, .text-result-preview) {
   flex: 1 1 240px;
   min-height: 240px;
   overflow: auto;
@@ -88,8 +87,7 @@
   backdrop-filter: none;
 }
 
-.result-ambient-panel .media-result-card,
-.result-ambient-panel .text-result-card {
+.result-ambient-panel :is(.media-result-card, .text-result-card) {
   border-left-color: var(--apple-separator);
 }
 
@@ -118,10 +116,15 @@
   white-space: nowrap;
 }
 
+.result-actions,
+.result-draft-toolbar,
+.result-row-editor-actions {
+  flex-wrap: wrap;
+}
+
 .result-actions {
   align-items: center;
   justify-content: flex-end;
-  flex-wrap: wrap;
   gap: var(--apple-space-2);
 }
 
@@ -149,21 +152,16 @@
     transition: opacity var(--apple-motion-fast) var(--apple-ease);
   }
 
-  .result-document-item:hover .display-document-menu-anchor,
-  .result-document-item:focus-within .display-document-menu-anchor {
+  .result-document-item:is(:hover, :focus-within) .display-document-menu-anchor {
     opacity: 1;
   }
 
-  .media-result-card .display-card-menu-anchor,
-  .text-result-card .display-card-menu-anchor {
+  :is(.media-result-card, .text-result-card) .display-card-menu-anchor {
     opacity: 0;
     transition: opacity var(--apple-motion-fast) var(--apple-ease);
   }
 
-  .media-result-card:hover .display-card-menu-anchor,
-  .media-result-card:focus-within .display-card-menu-anchor,
-  .text-result-card:hover .display-card-menu-anchor,
-  .text-result-card:focus-within .display-card-menu-anchor {
+  :is(.media-result-card:hover, .media-result-card:focus-within, .text-result-card:hover, .text-result-card:focus-within) .display-card-menu-anchor {
     opacity: 1;
   }
 }
@@ -195,7 +193,6 @@
 .result-row-editor-actions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: var(--apple-space-2);
 }
 
@@ -293,8 +290,7 @@
   background: var(--apple-blue);
 }
 
-.media-result-card.mode-reader::before,
-.media-result-card.layout-reader::before {
+.media-result-card:is(.mode-reader, .layout-reader)::before {
   background: var(--apple-reading-accent);
 }
 
@@ -316,8 +312,7 @@
   box-shadow: none;
 }
 
-.media-result-card:focus-within,
-.text-result-card:focus-within {
+:is(.media-result-card, .text-result-card):focus-within {
   border-color: color-mix(in srgb, var(--semantic-action-primary), transparent 58%);
   box-shadow: var(--apple-focus-ring);
 }
@@ -613,8 +608,7 @@
   box-shadow: var(--apple-shadow-raised);
 }
 
-.media-result-card.compact-content,
-.text-result-card.compact-content {
+:is(.media-result-card, .text-result-card).compact-content {
   gap: var(--apple-space-1);
   padding: var(--apple-space-2-5) var(--apple-space-3);
   border-radius: var(--apple-radius-control);
@@ -711,12 +705,6 @@
   white-space: nowrap;
 }
 
-/* 详情弹层里查找条夹在标题栏与正文之间，横向对齐弹层内容的内边距。 */
-.material-detail-dialog > .display-find-bar {
-  flex: 0 0 auto;
-  margin: 0 var(--apple-space-4) var(--apple-space-2);
-}
-
 /*
  * 查找与复制排版需要一个共同的宿主元素来界定范围，但结果区的两种展示形态各自是外层 flex 的直接子项。
  * display: contents 让这一层不产生布局盒，原有的 flex 关系保持不变；检索走 TreeWalker、复制取
@@ -808,8 +796,7 @@
   cursor: pointer;
 }
 
-.display-code-copy:hover,
-.display-code-copy:focus-visible {
+.display-code-copy:is(:hover, :focus-visible) {
   color: var(--apple-text);
   background: var(--apple-control-hover);
 }
@@ -1063,12 +1050,8 @@
 
   .result-actions,
   .result-actions .result-display-mode,
-  .result-actions .result-density-toggle {
-    width: 100%;
-  }
-
-  .result-actions .result-display-mode label,
-  .result-actions .result-density-toggle {
+  .result-actions .result-density-toggle,
+  .result-actions .result-display-mode label {
     width: 100%;
   }
 

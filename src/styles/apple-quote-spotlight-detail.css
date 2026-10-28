@@ -18,9 +18,14 @@
   gap: var(--apple-space-3);
 }
 
+.quote-detail-header > span,
+.quote-detail-tags,
+.quote-detail-actions {
+  gap: var(--apple-space-2);
+}
+
 .quote-detail-header > span {
   min-width: 0;
-  gap: var(--apple-space-2);
   color: var(--apple-link);
 }
 
@@ -47,7 +52,6 @@
 .quote-detail-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--apple-space-2);
 }
 
 .quote-detail-tags span {

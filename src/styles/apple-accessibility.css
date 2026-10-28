@@ -12,9 +12,8 @@ a:focus-visible,
 }
 
 /* 输入框已有 --apple-focus-ring，再叠 outline 会变成双环。 */
-input:focus-visible,
-textarea:focus-visible,
-select:focus-visible {
+:is(input, textarea, select):focus-visible,
+.workspace:focus-visible {
   outline: none;
 }
 
@@ -42,9 +41,6 @@ select:focus-visible {
 }
 
 /* 主内容区靠 tabindex="-1" 承接跳转焦点，本身不该显示焦点环。 */
-.workspace:focus-visible {
-  outline: none;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .skip-link {
@@ -88,8 +84,7 @@ select:focus-visible {
   -webkit-tap-highlight-color: transparent;
 }
 
-.app-loading > .workspace,
-.app-loading > .mobile-nav {
+.app-loading > :is(.workspace, .mobile-nav) {
   visibility: hidden;
 }
 
@@ -97,22 +92,29 @@ select:focus-visible {
   display: none !important;
 }
 
-.app-initial-loading {
+.app-initial-loading,
+.app-initial-loading > aside,
+.app-initial-loading > div {
+  display: grid;
+  gap: var(--apple-space-3);
+}
+
+.app-initial-loading,
+.app-initial-loading > p {
   position: absolute;
+}
+
+.app-initial-loading {
   z-index: 810;
   inset: calc(var(--apple-space-16) + var(--apple-space-3-5)) var(--apple-space-5) calc(var(--apple-space-10) + var(--apple-space-0-5));
-  display: grid;
   grid-template-columns: minmax(180px, 252px) minmax(0, 1fr);
-  gap: var(--apple-space-3);
   overflow: hidden;
 }
 
 .app-initial-loading > aside,
 .app-initial-loading > div {
   min-width: 0;
-  display: grid;
   align-content: start;
-  gap: var(--apple-space-3);
   padding: var(--apple-space-4-5);
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-panel);
@@ -178,7 +180,6 @@ select:focus-visible {
 }
 
 .app-initial-loading > p {
-  position: absolute;
   right: var(--apple-space-4-5);
   bottom: var(--apple-space-4-5);
   margin: 0;
@@ -325,10 +326,7 @@ select:focus-visible {
   background: color-mix(in srgb, var(--apple-reading-accent), transparent 78%);
 }
 
-.app-busy button:not(:disabled),
-.app-busy select:not(:disabled),
-.app-busy input:not(:disabled),
-.app-busy textarea:not(:disabled) {
+.app-busy :is(button, select, input, textarea):not(:disabled) {
   cursor: progress;
 }
 
@@ -344,7 +342,8 @@ select:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .app-initial-loading > aside {
+  .app-initial-loading > aside,
+  .document-import-stages strong {
     display: none;
   }
 
@@ -354,10 +353,6 @@ select:focus-visible {
 
   .generation-progress progress {
     grid-area: 2 / 1 / auto / -1;
-  }
-
-  .document-import-stages strong {
-    display: none;
   }
 }
 

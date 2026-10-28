@@ -27,12 +27,8 @@
   border-radius: 0;
 }
 
-.pdf-fullscreen-dialog > .document-import-header,
-.pdf-fullscreen-dialog > .document-import-stages,
-.pdf-fullscreen-dialog > .document-import-toolbar,
-.pdf-fullscreen-dialog > .document-import-footer,
-.pdf-fullscreen-dialog .document-import-preview,
-.pdf-fullscreen-dialog .document-import-inspector {
+.pdf-fullscreen-dialog > :is(.document-import-header, .document-import-stages, .document-import-toolbar, .document-import-footer),
+.pdf-fullscreen-dialog :is(.document-import-preview, .document-import-inspector) {
   display: none;
 }
 
@@ -181,8 +177,7 @@
 
 /* 未读取素材时不挤占空态/错误恢复区域；有素材但搜索为空时仍保留筛选。 */
 .document-import-preview.empty { grid-template-rows: auto minmax(240px, 1fr); }
-.document-import-preview.empty > .document-random-row,
-.document-import-preview.empty > .document-import-meta { display: none; }
+.document-import-preview.empty > :is(.document-random-row, .document-import-meta) { display: none; }
 
 .document-import-preview .document-preview-list.empty {
   display: flex;
@@ -193,16 +188,13 @@
 }
 
 .document-import-preview .document-preview-empty-state {
-  box-sizing: border-box;
   width: 100%;
   height: 100%;
   min-height: 0;
-  display: grid;
   grid-template-columns: minmax(0, 1fr);
   place-content: center;
   justify-items: center;
   margin: 0;
-  text-align: center;
 }
 
 .document-import-preview .document-preview-empty-state p {
@@ -312,8 +304,7 @@
   gap: var(--apple-space-1);
 }
 
-.document-preview-main strong,
-.document-preview-main small {
+.document-preview-main :is(strong, small) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -321,7 +312,6 @@
 }
 
 .document-preview-main > .native-button {
-  min-width: 0;
   justify-content: flex-start;
   text-align: left;
 }
@@ -340,12 +330,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--apple-space-1);
-  min-width: 0;
-}
-
-.document-preview-actions .document-preview-target,
-.document-preview-actions .document-preview-target-search {
-  width: 100%;
   min-width: 0;
 }
 
@@ -375,7 +359,6 @@
 .pdf-source-tabs {
   min-width: 0;
   max-width: 100%;
-  box-sizing: border-box;
   display: flex;
   gap: var(--apple-space-2);
   overflow-x: auto;
@@ -406,7 +389,6 @@
 }
 
 .pdf-source-tab > .native-button:first-child {
-  min-width: 0;
   justify-content: flex-start;
   text-align: left;
 }
@@ -696,8 +678,7 @@
   gap: var(--apple-space-1);
 }
 
-.pdf-gallery-session-copy strong,
-.pdf-gallery-session-copy small {
+.pdf-gallery-session-copy :is(strong, small) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1277,10 +1258,8 @@
   font-size: var(--apple-type-caption);
 }
 
-.document-import-inspector input,
-.document-import-inspector select {
+.document-import-inspector :is(input, select) {
   width: 100%;
-  min-width: 0;
   height: var(--apple-control-height);
 }
 
@@ -1326,10 +1305,7 @@
   grid-column: 1 / -1;
 }
 
-.document-random-row .native-text-field,
-.document-random-row .native-menu,
-.document-random-row .native-action-button,
-.document-random-row .native-icon-action {
+.document-random-row :is(.native-text-field, .native-menu, .native-action-button, .native-icon-action) {
   min-width: 0;
 }
 
@@ -1507,7 +1483,6 @@
   .pdf-fullscreen-dialog .pdf-gallery-session,
   .pdf-fullscreen-dialog .pdf-dual-editor,
   .pdf-fullscreen-dialog .pdf-source-pane {
-    box-sizing: border-box;
     width: 100%;
     min-width: 0;
     max-width: 100%;

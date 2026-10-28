@@ -26,15 +26,13 @@
   color: var(--apple-link);
 }
 
-.feedback-panel-copy > span,
-.feedback-check-in-title > span {
+:is(.feedback-panel-copy, .feedback-check-in-title) > span {
   min-width: 0;
   display: grid;
   gap: var(--apple-space-0-5);
 }
 
-.feedback-panel-copy strong,
-.feedback-check-in-title strong {
+:is(.feedback-panel-copy, .feedback-check-in-title) strong {
   font-size: var(--apple-type-subheadline);
 }
 
@@ -71,8 +69,7 @@
   background: var(--semantic-control-hover);
 }
 
-.feedback-option.active,
-.feedback-reason.active {
+:is(.feedback-option, .feedback-reason).active {
   border-color: var(--apple-selected);
   color: var(--apple-selected);
   background: var(--apple-selection-soft);

@@ -227,9 +227,7 @@
     font-size: var(--apple-type-caption-2);
   }
 
-  .ambient-workbench .group-panel,
-  .ambient-workbench .material-panel,
-  .ambient-workbench .side-panel {
+  .ambient-workbench :is(.group-panel, .material-panel, .side-panel) {
     display: none;
     width: 100%;
     max-width: 100%;
@@ -248,16 +246,11 @@
     scroll-padding-bottom: calc(var(--mobile-nav-height) + 18px + env(safe-area-inset-bottom));
   }
 
-  .ambient-workbench .side-panel *,
-  .ambient-workbench .material-panel * {
+  .ambient-workbench :is(.side-panel, .material-panel) * {
     min-width: 0;
   }
 
-  .ambient-workbench .native-action-button,
-  .ambient-workbench .native-icon-action,
-  .ambient-workbench .native-select,
-  .ambient-workbench .native-segmented-option,
-  .ambient-workbench .material-library-card-main,
+  .ambient-workbench :is(.native-action-button, .native-icon-action, .native-select, .native-segmented-option, .material-library-card-main),
   .notice .native-icon-action,
   .upload-progress .native-action-button {
     min-height: var(--apple-touch-height);
@@ -382,9 +375,7 @@
     overflow-y: auto;
   }
 
-  .ambient-workbench.mobile-view-generator .content-pane,
-  .ambient-workbench.mobile-view-generator .side-panel,
-  .ambient-workbench.mobile-view-generator .generator-workspace-page {
+  .ambient-workbench.mobile-view-generator :is(.content-pane, .side-panel, .generator-workspace-page) {
     height: auto;
     min-height: max-content;
     overflow: visible;
@@ -395,25 +386,11 @@
   }
 
   .ambient-workbench.mobile-view-groups .group-panel,
-  .ambient-workbench.mobile-view-materials .material-panel,
-  .ambient-workbench.mobile-view-materials .side-panel,
-  .ambient-workbench.mobile-view-history .material-panel,
-  .ambient-workbench.mobile-view-history .side-panel,
-  .ambient-workbench.mobile-view-memory .material-panel,
-  .ambient-workbench.mobile-view-memory .side-panel,
-  .ambient-workbench.mobile-view-generator .material-panel,
-  .ambient-workbench.mobile-view-generator .side-panel {
+  .ambient-workbench:is(.mobile-view-materials, .mobile-view-history, .mobile-view-memory, .mobile-view-generator) :is(.material-panel, .side-panel) {
     display: flex;
   }
 
-  .ambient-workbench.mobile-view-materials .material-panel,
-  .ambient-workbench.mobile-view-materials .side-panel,
-  .ambient-workbench.mobile-view-history .material-panel,
-  .ambient-workbench.mobile-view-history .side-panel,
-  .ambient-workbench.mobile-view-memory .material-panel,
-  .ambient-workbench.mobile-view-memory .side-panel,
-  .ambient-workbench.mobile-view-generator .material-panel,
-  .ambient-workbench.mobile-view-generator .side-panel {
+  .ambient-workbench:is(.mobile-view-materials, .mobile-view-history, .mobile-view-memory, .mobile-view-generator) :is(.material-panel, .side-panel) {
     min-height: 0;
   }
 
@@ -428,9 +405,7 @@
     background: transparent;
   }
 
-  .ambient-workbench.mobile-view-materials .material-panel,
-  .ambient-workbench.mobile-view-materials .material-library-page,
-  .ambient-workbench.mobile-view-materials .material-library-grid {
+  .ambient-workbench.mobile-view-materials :is(.material-panel, .material-library-page, .material-library-grid) {
     min-height: max-content;
     overflow: visible;
   }
@@ -453,8 +428,7 @@
     grid-template-rows: max-content max-content;
   }
 
-  .ambient-workbench.mobile-view-history .content-pane,
-  .ambient-workbench.mobile-view-history .history-page {
+  .ambient-workbench.mobile-view-history :is(.content-pane, .history-page) {
     height: auto;
     min-height: 0;
     overflow: visible;
@@ -490,8 +464,7 @@
     min-height: 0;
   }
 
-  .ambient-workbench.mobile-view-bazi .content-pane,
-  .ambient-workbench.mobile-view-bazi .bazi-page {
+  .ambient-workbench.mobile-view-bazi :is(.content-pane, .bazi-page) {
     height: auto;
     min-height: max-content;
     overflow: visible;
@@ -505,14 +478,12 @@
     align-content: start;
   }
 
-  .ambient-workbench.mobile-view-knowledge .material-panel,
-  .ambient-workbench.mobile-view-knowledge .side-panel {
+  .ambient-workbench.mobile-view-knowledge :is(.material-panel, .side-panel) {
     display: flex;
     min-height: 0;
   }
 
-  .ambient-workbench.mobile-view-knowledge .content-pane,
-  .ambient-workbench.mobile-view-knowledge .knowledge-workspace-page {
+  .ambient-workbench.mobile-view-knowledge :is(.content-pane, .knowledge-workspace-page) {
     height: auto;
     min-height: max-content;
     overflow: visible;
@@ -825,7 +796,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .mobile-access-qr {
+  .mobile-access-qr,
+  .governance-row .native-action-button,
+  .governance-row-state {
     justify-self: start;
   }
 
@@ -865,7 +838,6 @@
   .governance-row-state {
     grid-column: 1 / 2;
     grid-row: auto;
-    justify-self: start;
   }
 
   .governance-row.media .governance-row-main,
@@ -965,10 +937,7 @@
     overflow-x: hidden;
   }
 
-  .module-inspector .form-grid,
-  .module-inspector .rule-panel,
-  .module-inspector .display-config-grid,
-  .module-inspector .generation-options {
+  .module-inspector :is(.form-grid, .rule-panel, .display-config-grid, .generation-options) {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1002,13 +971,9 @@
     white-space: normal;
   }
 
-  .module-inspector label,
-  .module-inspector .native-select-field,
-  .module-inspector .native-select-field label,
-  .module-inspector .native-action-button,
-  .module-inspector .native-text-field,
-  .module-inspector select,
-  .module-inspector input {
+  .module-inspector :is(label, select, input),
+  .module-inspector :is(.native-select-field, .native-action-button, .native-text-field),
+  .module-inspector .native-select-field label {
     max-width: 100%;
     min-width: 0;
   }
@@ -1023,14 +988,7 @@
     min-width: 0;
   }
 
-  .ambient-workbench .workspace-module-page,
-  .ambient-workbench .module-inspector-page,
-  .ambient-workbench .material-list,
-  .ambient-workbench .history-list,
-  .ambient-workbench .background-workspace-grid,
-  .ambient-workbench .import-task-list,
-  .ambient-workbench .memory-review-list,
-  .ambient-workbench .memory-upcoming-list {
+  .ambient-workbench :is(.workspace-module-page, .module-inspector-page, .material-list, .history-list, .background-workspace-grid, .import-task-list, .memory-review-list, .memory-upcoming-list) {
     scroll-padding-bottom: calc(var(--mobile-nav-height) + 18px + env(safe-area-inset-bottom));
   }
 
@@ -1038,12 +996,7 @@
     padding: 0;
   }
 
-  .ambient-workbench .workspace-module-page,
-  .ambient-workbench .module-inspector-page,
-  .ambient-workbench .background-workspace-grid,
-  .ambient-workbench .history-list,
-  .ambient-workbench .import-task-list,
-  .ambient-workbench .memory-review-list {
+  .ambient-workbench :is(.workspace-module-page, .module-inspector-page, .background-workspace-grid, .history-list, .import-task-list, .memory-review-list) {
     padding-bottom: var(--apple-space-2-5);
   }
 
@@ -1194,10 +1147,6 @@
     grid-column: 1 / -1;
   }
 
-  .material-tools-anchor .native-popover {
-    width: min(680px, calc(100vw - 24px));
-  }
-
   .material-tools-disclosure-panel {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1268,11 +1217,7 @@
   }
 
   /* 当前工作区与桌面导航共用 selected 前景/淡底，操作蓝只用于可执行动作。 */
-  .mobile-nav-item.active {
-    color: var(--apple-selected);
-    background: var(--apple-selection-soft);
-  }
-
+  .mobile-nav-item.active,
   .mobile-tab-bar .mobile-nav-item[aria-current='page'] {
     color: var(--apple-selected);
     background: var(--apple-selection-soft);
@@ -1454,27 +1399,6 @@
     gap: var(--apple-space-2);
   }
 
-  /* 中文注释：详情样式按需加载，窄屏覆盖用宿主选择器稳定优先级，避免加载顺序恢复桌面横排。 */
-  body .material-detail-header {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  /* 标题改为纵向排列后，横向 basis 不应再占据正文高度。 */
-  body .material-detail-header-copy {
-    flex: 0 1 auto;
-  }
-
-  body .material-detail-header .button-row {
-    width: 100%;
-    justify-content: flex-start;
-  }
-
-  body .material-detail-mode-toggle {
-    flex: 1 1 100%;
-    width: 100%;
-  }
-
   .material-section-random-panel {
     padding: var(--apple-space-3);
   }
@@ -1485,8 +1409,7 @@
     flex-direction: column;
   }
 
-  .material-section-random-toolbar .button-row,
-  .material-section-random-result-head .button-row {
+  :is(.material-section-random-toolbar, .material-section-random-result-head) .button-row {
     width: 100%;
     flex-wrap: wrap;
   }
@@ -1708,9 +1631,7 @@
     overflow: visible;
   }
 
-  .material-library-dialog .complex-split-row,
-  .material-library-dialog .complex-document-import,
-  .material-library-dialog .image-drop-zone {
+  .material-library-dialog :is(.complex-split-row, .complex-document-import, .image-drop-zone) {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1733,10 +1654,7 @@
     contain-intrinsic-size: 338px;
   }
 
-  .material-library-dialog .select-box,
-  .material-library-dialog .native-switch-control,
-  .material-library-dialog .material-sequence,
-  .material-library-dialog .row-actions {
+  .material-library-dialog :is(.select-box, .native-switch-control, .material-sequence, .row-actions) {
     justify-self: start;
   }
 
@@ -1751,8 +1669,7 @@
 
   .document-inspector-grid label.wide,
   .document-import-inspector .document-distribution-panel label.wide,
-  .document-import-inspector .document-distribution-panel .native-button,
-  .document-import-inspector .pdf-slice-actions .native-button {
+  .document-import-inspector :is(.document-distribution-panel, .pdf-slice-actions) .native-button {
     grid-column: auto;
   }
 }
@@ -1779,9 +1696,7 @@
     contain-intrinsic-size: 210px;
   }
 
-  .material-library-dialog .select-box,
-  .material-library-dialog .native-switch-control,
-  .material-library-dialog .material-sequence {
+  .material-library-dialog :is(.select-box, .native-switch-control, .material-sequence) {
     justify-self: center;
   }
 
@@ -1869,17 +1784,12 @@
     height: 30px;
   }
 
-  .topbar-context-copy small {
+  .topbar-context-copy small,
+  :is(.workspace-module-generator, .workspace-module-materials) .topbar-context-copy strong {
     display: none;
   }
 
-  .workspace-module-generator .topbar-context-copy strong,
-  .workspace-module-materials .topbar-context-copy strong {
-    display: none;
-  }
-
-  .workspace-module-generator .topbar-context-copy small,
-  .workspace-module-materials .topbar-context-copy small {
+  :is(.workspace-module-generator, .workspace-module-materials) .topbar-context-copy small {
     display: block;
     color: var(--apple-text);
     font-size: var(--apple-type-title-3);
@@ -1902,7 +1812,8 @@
     overflow: visible;
   }
 
-  .topbar .quote-widget-icon {
+  .topbar .quote-widget-icon,
+  .topbar-actions [data-mobile-secondary-action] {
     display: none;
   }
 
@@ -1928,10 +1839,6 @@
     gap: var(--apple-space-1);
     min-width: 0;
     margin-left: 0;
-  }
-
-  .topbar-actions [data-mobile-secondary-action] {
-    display: none;
   }
 
   .topbar-actions .native-icon-action,
@@ -2025,11 +1932,7 @@
     padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), env(safe-area-inset-top, 0px)));
   }
 
-  body .material-detail-overlay,
-  body .document-import-overlay,
-  body .import-report-overlay,
-  body .confirm-overlay,
-  body .material-editor-overlay,
+  body :is(.material-detail-overlay, .document-import-overlay, .import-report-overlay, .confirm-overlay, .material-editor-overlay),
   body .memory-study-overlay:not([data-leave-workspace-chrome]),
   body .native-dialog-overlay:not(.command-palette-overlay):not([data-leave-workspace-chrome]),
   body .native-sheet-overlay:not(.mobile-more-sheet-overlay):not(.topbar-more-sheet-overlay) {
@@ -2046,10 +1949,7 @@
     background: var(--apple-surface);
   }
 
-  body .material-detail-dialog,
-  body .document-import-dialog,
-  body .import-report-dialog,
-  body .material-editor-dialog,
+  body :is(.material-detail-dialog, .document-import-dialog, .import-report-dialog, .material-editor-dialog),
   body .memory-study-overlay:not([data-leave-workspace-chrome]) .memory-study-panel,
   body .native-dialog:not(.command-palette-dialog),
   body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) {
@@ -2066,14 +1966,7 @@
   }
 
   /* 全屏弹层的背景延伸到屏幕边缘，重要内容只在头部消费一次系统安全区。 */
-  body .material-detail-header,
-  body .native-dialog-header,
-  body .document-import-header,
-  body .import-report-header,
-  body .material-editor-header,
-  body .quote-manager-header,
-  body .memory-study-header,
-  body .material-library-dialog-header,
+  body :is(.material-detail-header, .native-dialog-header, .document-import-header, .import-report-header, .material-editor-header, .quote-manager-header, .memory-study-header, .material-library-dialog-header),
   body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) > .native-sheet-header {
     padding-top: calc(var(--apple-space-2) + var(--apple-safe-area-top));
     padding-right: calc(var(--apple-space-3) + var(--apple-safe-area-right));
@@ -2090,10 +1983,7 @@
     padding-right: calc(var(--apple-space-3) + var(--apple-touch-height) + var(--apple-safe-area-right));
   }
 
-  body .document-import-footer,
-  body .material-editor-footer,
-  body .memory-rating-bar,
-  body .native-dialog-footer,
+  body :is(.document-import-footer, .material-editor-footer, .memory-rating-bar, .native-dialog-footer),
   body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) > .native-sheet-footer {
     padding-right: calc(var(--apple-space-3) + var(--apple-safe-area-right));
     padding-bottom: calc(var(--apple-space-3) + var(--apple-safe-area-bottom));
@@ -2104,9 +1994,7 @@
     padding-bottom: calc(var(--apple-space-4) + var(--apple-safe-area-bottom));
   }
 
-  body .quote-manager-body,
-  body .material-editor-body,
-  body .memory-study-body {
+  body :is(.quote-manager-body, .material-editor-body, .memory-study-body) {
     padding-bottom: var(--apple-safe-area-bottom);
   }
 
@@ -2118,12 +2006,6 @@
     background: transparent;
     border: 0;
     box-shadow: none;
-  }
-
-  .material-detail-header-copy small {
-    background: transparent;
-    border: 0;
-    color: var(--apple-text-secondary);
   }
 
   .media-result-images {
@@ -2154,13 +2036,11 @@
     background: var(--apple-surface);
   }
 
-  body .mobile-more-sheet > .native-sheet-header,
-  body .topbar-more-sheet > .native-sheet-header {
+  body :is(.mobile-more-sheet, .topbar-more-sheet) > .native-sheet-header {
     padding-top: var(--apple-space-3-5);
   }
 
-  body .mobile-more-sheet > .native-sheet-body,
-  body .topbar-more-sheet > .native-sheet-body {
+  body :is(.mobile-more-sheet, .topbar-more-sheet) > .native-sheet-body {
     padding-bottom: calc(var(--apple-space-3-5) + var(--apple-safe-area-bottom));
   }
 

@@ -135,10 +135,7 @@
     transition: opacity var(--apple-motion-fast) var(--apple-ease);
   }
 
-  .category-outline-row:hover .category-outline-actions,
-  .category-outline-row:focus-within .category-outline-actions,
-  .category-outline-mobile-row:hover .category-outline-actions,
-  .category-outline-mobile-row:focus-within .category-outline-actions {
+  :is(.category-outline-row:hover, .category-outline-row:focus-within, .category-outline-mobile-row:hover, .category-outline-mobile-row:focus-within) .category-outline-actions {
     opacity: 1;
   }
 }

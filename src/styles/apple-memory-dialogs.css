@@ -16,7 +16,9 @@
 .memory-study-panel .memory-dialog-body { padding: var(--apple-space-3); }
 .memory-study-panel .memory-recall-prompt { min-height: 340px; overflow: visible; }
 .memory-recall-prompt > strong { font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
-.memory-recall-prompt > p, .memory-study-panel .memory-card-answer > span, .memory-study-panel .memory-card-explanation > span, .memory-study-panel .memory-card-answer p, .memory-study-panel .memory-card-explanation p { font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
+.memory-recall-prompt > p,
+.memory-study-panel :is(.memory-card-answer, .memory-card-explanation) > span,
+.memory-study-panel :is(.memory-card-answer, .memory-card-explanation) p { font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
 .memory-recall-prompt > .primary { min-width: 112px; }
 .memory-recall-prompt .memory-confidence-panel { margin: 0; gap: var(--apple-space-2); border: 0; border-radius: 0; }
 .memory-confidence-panel > span { gap: var(--apple-space-2); }
@@ -24,14 +26,14 @@
 .memory-confidence-panel > span > small { font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
 .memory-confidence-panel .feedback-option { min-width: 90px; border-radius: var(--apple-radius-control); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .memory-confidence-panel .feedback-option-row { gap: var(--apple-space-2); }
-.memory-study-panel .memory-card-answer, .memory-study-panel .memory-card-explanation { margin: 0 0 var(--apple-space-3); padding: var(--apple-space-4); border: 0; border-radius: 0; background: var(--apple-surface-secondary); }
+.memory-study-panel :is(.memory-card-answer, .memory-card-explanation) { margin: 0 0 var(--apple-space-3); padding: var(--apple-space-4); border: 0; border-radius: 0; background: var(--apple-surface-secondary); }
 .memory-study-panel .memory-card-answer { min-height: 126px; }
 .memory-study-panel .memory-rating-bar { padding: var(--apple-space-3) 0 0; }
 .memory-rating-bar > div:first-child { gap: var(--apple-space-2); font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
 .memory-rating-bar > div:first-child > strong { font-size: inherit; font-weight: var(--apple-weight-regular); }
 .memory-study-panel .memory-note-field { display: grid; gap: var(--apple-space-1); }
 .memory-note-field > span, .memory-card-fields label > span { color: var(--apple-text-secondary); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
-.memory-note-field textarea, .memory-card-fields textarea { min-height: var(--apple-control-height); padding: var(--apple-space-1-5) var(--apple-space-2); resize: vertical; }
+:is(.memory-note-field, .memory-card-fields) textarea { min-height: var(--apple-control-height); padding: var(--apple-space-1-5) var(--apple-space-2); resize: vertical; }
 .memory-note-field .native-action-button { justify-self: start; min-width: 110px; }
 .memory-study-panel .memory-rating-buttons { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
 .memory-study-panel .memory-rating { display: flex; gap: var(--apple-space-1); min-height: var(--apple-control-height); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }

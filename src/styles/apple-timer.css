@@ -124,8 +124,12 @@
   align-items: center;
 }
 
-.timer-feedback-settings {
+.timer-feedback-settings,
+.timer-record {
   align-items: stretch;
+}
+
+.timer-feedback-settings {
   flex-direction: column;
   gap: var(--apple-space-3);
 }
@@ -229,7 +233,6 @@
   line-height: var(--apple-leading-caption);
 }
 
-.timer-field :is(input, textarea),
 .timer-discard {
   width: 100%;
 }
@@ -294,7 +297,6 @@
 }
 
 .timer-record {
-  align-items: stretch;
   flex-direction: column;
   gap: var(--apple-space-2-5);
   padding: var(--apple-space-2-5);

@@ -3,9 +3,9 @@ import { clampResizableOverlaySize, type ResizableOverlaySize } from './resizabl
 export const MATERIAL_DETAIL_OVERLAY_STORAGE_KEY = 'random-token-studio-material-detail-overlay-v1'
 export const MATERIAL_DETAIL_OVERLAY_MIN_WIDTH = 720
 export const MATERIAL_DETAIL_OVERLAY_MIN_HEIGHT = 420
-export const MATERIAL_DETAIL_OVERLAY_DEFAULT_WIDTH = 920
+export const MATERIAL_DETAIL_OVERLAY_DEFAULT_WIDTH = 1120
 export const MATERIAL_DETAIL_OVERLAY_DEFAULT_WIDTH_WITH_OUTLINE = 1120
-export const MATERIAL_DETAIL_OVERLAY_DEFAULT_HEIGHT = 760
+export const MATERIAL_DETAIL_OVERLAY_DEFAULT_HEIGHT = 860
 // 与 .material-detail-overlay 的 --apple-space-4 内边距对齐，夹紧时按视口减去两侧留白。
 export const MATERIAL_DETAIL_OVERLAY_INSET = 16
 

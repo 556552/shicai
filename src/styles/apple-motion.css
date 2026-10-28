@@ -49,8 +49,7 @@ select,
   touch-action: manipulation;
 }
 
-.media-result-images.count-1 .media-result-image-frame,
-.media-result-images.count-1 .media-result-image-button {
+.media-result-images.count-1 :is(.media-result-image-frame, .media-result-image-button) {
   touch-action: pan-x pan-y;
 }
 
@@ -135,11 +134,7 @@ select,
 
 /* Apple-standard selected row: translucent accent background with matching border-radius,
    instead of a hard left-edge indicator (which reads as VS Code / Material). */
-.group-row.active,
-.material-row.active,
-.history-row.active,
-.quote-item-row.active,
-.memory-review-row.active {
+:is(.group-row, .material-row, .history-row, .quote-item-row, .memory-review-row).active {
   background: var(--apple-selected-soft);
   border-radius: var(--apple-radius-control);
 }

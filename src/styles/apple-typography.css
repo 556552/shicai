@@ -171,9 +171,7 @@ select,
   letter-spacing: var(--apple-tracking-ui);
 }
 
-.module-page-summary span,
-.system-settings-summary span,
-.stat-strip span {
+:is(.module-page-summary, .system-settings-summary, .stat-strip) span {
   font-size: var(--apple-type-subheadline);
   font-weight: var(--apple-weight-semibold);
   line-height: var(--apple-leading-ui);
