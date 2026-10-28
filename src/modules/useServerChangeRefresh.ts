@@ -50,16 +50,33 @@ export function useServerChangeRefresh({
   useEffect(() => {
     if (!enabled) return
     let refreshTimer = 0
+    let running = false
+    let pending = false
+    let disposed = false
     const refresh = () => {
-      if (refreshTimer) return
-      refreshTimer = window.setTimeout(() => {
+      if (disposed) return
+      pending = true
+      if (refreshTimer || running) return
+      refreshTimer = window.setTimeout(async () => {
         refreshTimer = 0
-        void refreshRef.current()
+        pending = false
+        running = true
+        try {
+          await refreshRef.current()
+        } catch {
+          // 调用方负责展示错误；失败也释放槽位，让后续事件或兜底轮询继续恢复。
+        } finally {
+          running = false
+          // 慢请求期间只记录一次待刷新，避免持续事件把网络与数据库队列塞满。
+          if (pending && !disposed) refresh()
+        }
       }, debounceMs)
     }
     const unsubscribe = subscribeServerChanges(resources, refresh)
     const fallbackTimer = fallbackMs > 0 ? window.setInterval(refresh, fallbackMs) : 0
     return () => {
+      disposed = true
+      pending = false
       unsubscribe()
       window.clearTimeout(refreshTimer)
       window.clearInterval(fallbackTimer)

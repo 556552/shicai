@@ -346,11 +346,17 @@ async function readApiSnapshot(request, command) {
   const db = await openOfflineDatabase()
   try {
     const transaction = db.transaction(OFFLINE_SNAPSHOT_STORE, 'readonly')
-    const record = await requestResult(
-      transaction.objectStore(OFFLINE_SNAPSHOT_STORE).get(offlineSnapshotKey(request, command, payload)),
-    )
+    const store = transaction.objectStore(OFFLINE_SNAPSHOT_STORE)
+    let record = await requestResult(store.get(offlineSnapshotKey(request, command, payload)))
+    if (record?.redirectKey) {
+      // AppData 去重快照只跟随同作用域、同命令的一跳引用，失效目标按缓存未命中处理。
+      const scope = request.headers.get('x-offline-scope') || 'sessionless'
+      record = typeof record.redirectKey === 'string' && record.redirectKey.startsWith(`${scope}:${command}:`)
+        ? await requestResult(store.get(record.redirectKey))
+        : null
+    }
     await transactionDone(transaction)
-    return record ?? null
+    return record?.redirectKey || record?.data === undefined ? null : record
   } finally {
     db.close()
   }

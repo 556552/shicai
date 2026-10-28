@@ -64,6 +64,7 @@ export const EMPTY_CUSTOM_KNOWLEDGE_DRAFT: CustomKnowledgeDraft = Object.freeze(
 })
 
 const STORAGE_KEY = 'random-token-studio:ai-knowledge-entries:v1'
+const SELECTION_KEY = `${STORAGE_KEY}:selection`
 export const MAX_CUSTOM_KNOWLEDGE_ENTRIES = 2_000
 const DEFAULT_ENTRY_ID = KNOWLEDGE_TOPICS[0]?.id ?? ''
 const listeners = new Set<() => void>()
@@ -172,10 +173,22 @@ export function normalizeKnowledgeWorkspaceState(value: unknown): KnowledgeWorks
   return Object.freeze({ customEntries: Object.freeze(customEntries), selectedEntryId })
 }
 
+function hasKnowledgeEntry(state: KnowledgeWorkspaceSnapshot, entryId: string) {
+  return KNOWLEDGE_TOPIC_BY_ID.has(entryId) || state.customEntries.some((entry) => entry.id === entryId)
+}
+
+function readSelectedEntry(state: KnowledgeWorkspaceSnapshot): KnowledgeWorkspaceSnapshot {
+  const selectedEntryId = window.localStorage.getItem(SELECTION_KEY)
+  return selectedEntryId && hasKnowledgeEntry(state, selectedEntryId)
+    ? Object.freeze({ ...state, selectedEntryId })
+    : state
+}
+
 function readInitialSnapshot() {
   if (typeof window === 'undefined') return emptySnapshot()
   try {
-    return normalizeKnowledgeWorkspaceState(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null'))
+    const state = normalizeKnowledgeWorkspaceState(JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null'))
+    return readSelectedEntry(state)
   } catch {
     return emptySnapshot()
   }
@@ -184,10 +197,13 @@ function readInitialSnapshot() {
 let snapshot = readInitialSnapshot()
 
 function writeSnapshot(next: KnowledgeWorkspaceSnapshot) {
+  const contentsChanged = next.customEntries !== snapshot.customEntries
   snapshot = Object.freeze(next)
   if (typeof window !== 'undefined') {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, version: 1 } satisfies StoredKnowledgeState))
+      // 打开条目只保存短 ID；正文仅在内容变化时写入，避免每次导航序列化整座知识库。
+      if (contentsChanged) window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, version: 1 } satisfies StoredKnowledgeState))
+      window.localStorage.setItem(SELECTION_KEY, next.selectedEntryId)
     } catch {
       // 中文注释：存储受限时仍保留当前会话中的有效知识，不中断编辑流程。
     }
@@ -196,9 +212,18 @@ function writeSnapshot(next: KnowledgeWorkspaceSnapshot) {
 }
 
 function handleStorageChange(event: StorageEvent) {
-  if (event.key !== STORAGE_KEY) return
+  if (event.key !== null && event.key !== STORAGE_KEY && event.key !== SELECTION_KEY) return
   try {
-    const next = normalizeKnowledgeWorkspaceState(JSON.parse(event.newValue ?? 'null'))
+    if (event.key === SELECTION_KEY) {
+      const selectedEntryId = event.newValue ?? DEFAULT_ENTRY_ID
+      if (snapshot.selectedEntryId === selectedEntryId || !hasKnowledgeEntry(snapshot, selectedEntryId)) return
+      snapshot = Object.freeze({ ...snapshot, selectedEntryId })
+      listeners.forEach((listener) => listener())
+      return
+    }
+    const contents = normalizeKnowledgeWorkspaceState(JSON.parse(event.newValue ?? 'null'))
+    // 旧标签页更新正文时可能附带过期选中 ID，独立偏好仍有效时优先保留；删除与清空不复活旧条目。
+    const next = event.newValue === null ? contents : readSelectedEntry(contents)
     if (JSON.stringify(next) === JSON.stringify(snapshot)) return
     snapshot = next
     listeners.forEach((listener) => listener())
@@ -258,12 +283,12 @@ export function deleteCustomKnowledgeEntry(entryId: string) {
 }
 
 export function selectKnowledgeEntry(entryId: string) {
-  if (!KNOWLEDGE_TOPIC_BY_ID.has(entryId) && !snapshot.customEntries.some((entry) => entry.id === entryId)) return
+  if (!hasKnowledgeEntry(snapshot, entryId)) return
   if (snapshot.selectedEntryId === entryId) return
   writeSnapshot({ ...snapshot, selectedEntryId: entryId })
 }
 
-export function knowledgeEntries(state: KnowledgeWorkspaceSnapshot): readonly KnowledgeEntry[] {
+export function knowledgeEntries(state: Pick<KnowledgeWorkspaceSnapshot, 'customEntries'>): readonly KnowledgeEntry[] {
   const custom: UserKnowledgeEntry[] = state.customEntries.map((entry) => ({
     category: entry.category,
     entry,
@@ -279,7 +304,7 @@ export function knowledgeEntries(state: KnowledgeWorkspaceSnapshot): readonly Kn
 
 export function knowledgeEntryById(state: KnowledgeWorkspaceSnapshot, entryId: string) {
   const custom = state.customEntries.find((entry) => entry.id === entryId)
-  if (custom) return knowledgeEntries({ customEntries: [custom], selectedEntryId: custom.id })[0]
+  if (custom) return knowledgeEntries({ customEntries: [custom] })[0]
   return BUILT_IN_KNOWLEDGE_ENTRIES.find((entry) => entry.id === entryId)
 }
 

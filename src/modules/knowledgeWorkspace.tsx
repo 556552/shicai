@@ -335,7 +335,7 @@ export function KnowledgeWorkspace() {
   const mainScrollTopRef = useRef(0)
   const scrollFrameRef = useRef(0)
   const state = useKnowledgeWorkspaceState()
-  const entries = useMemo(() => knowledgeEntries(state), [state])
+  const entries = useMemo(() => knowledgeEntries({ customEntries: state.customEntries }), [state.customEntries])
   const [view, setView] = useState<KnowledgeView>('all')
   const [lastMainView, setLastMainView] = useState<KnowledgeMainView>('all')
   const [query, setQuery] = useState('')
@@ -430,7 +430,7 @@ export function KnowledgeWorkspace() {
 
 export function KnowledgeInspector() {
   const state = useKnowledgeWorkspaceState()
-  const entries = useMemo(() => knowledgeEntries(state), [state])
+  const entries = useMemo(() => knowledgeEntries({ customEntries: state.customEntries }), [state.customEntries])
   const entry = knowledgeEntryById(state, state.selectedEntryId) ?? entries[0]
   const categoryCount = knowledgeCategoryCounts(entries).length
   const customCount = state.customEntries.length

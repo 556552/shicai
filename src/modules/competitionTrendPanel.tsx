@@ -39,7 +39,7 @@ export function CompetitionTrendPanel({ run, initialOpponentId, onOpenRun }: { r
     })
   }, [run.id, opponentId, key])
   useEffect(() => { void load(); return () => { sequence.current += 1 } }, [load])
-  const refresh = (beforeRound?: number) => { setLoading(true); setError(''); void load(beforeRound) }
+  const refresh = (beforeRound?: number) => { setLoading(true); setError(''); return load(beforeRound) }
   useServerChangeRefresh({ enabled: true, resources: CHANGE_RESOURCES, onRefresh: () => refresh() })
   const analysis = useMemo(() => analyzeCompetitionTrend(page?.rounds ?? [], sectionId, page?.baseline), [page, sectionId])
   const opponent = useMemo(() => run.report.opponents.find((person) => person.id === opponentId), [run.report.opponents, opponentId])
