@@ -286,8 +286,9 @@ function parseImportLine(rawValue: unknown): ImportIncomingEntry {
   }
 
   const text = textParts.join('\t').trim()
-  const mergedTags = [...new Set([...taggedWords(text), ...tags])]
-  const missingTags = mergedTags.filter((tag) => !taggedWords(text).includes(tag))
+  // 正文标签只扫描一次；仅补充标签列中尚未出现的项，保留跨列的首次出现顺序。
+  const textTags = new Set(taggedWords(text))
+  const missingTags = [...new Set(tags)].filter((tag) => !textTags.has(tag))
   return {
     value: missingTags.length
       ? `${text} ${missingTags.map(

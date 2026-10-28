@@ -89,8 +89,29 @@ export function protectMarkdownCode(text: string) {
   const output: string[] = []
   const prose: string[] = []
   let inlineMarker = 0
-  const indentedPrefix = (line: string) => /^(?:[ \t]{0,3}>[ \t]?)*(?: {4}|\t)/.exec(line)?.[0]
+  const indentedPrefix = (line: string) => {
+    // 记录最深的有效缩进，保留原先贪婪引用匹配失败后回退到前一层的行为。
+    let offset = 0
+    let end = 0
+    for (;;) {
+      const rest = line.slice(offset)
+      const indent = (offset ? /^[ \t]?(?: {4}|\t)/ : /^(?: {4}|\t)/).exec(rest)
+      if (indent) end = offset + indent[0].length
+      const quote = (offset ? /^[ \t]{0,4}>/ : /^[ \t]{0,3}>/).exec(rest)
+      if (!quote) return end ? line.slice(0, end) : undefined
+      offset += quote[0].length
+    }
+  }
   const blankLine = (line: string) => /^[ \t]*(?:>[ \t]*)*\r?$/.test(line)
+  const fenceOpening = (line: string) => {
+    // 逐个消费引用/列表容器，避免嵌套重复量词在没有围栏的行上指数回溯。
+    const container = /[ \t]*(?:>[ \t]?|(?:[-+*]|\d+[.)])[ \t]+)/y
+    let offset = 0
+    while (container.exec(line)) offset = container.lastIndex
+    const opening = /^([ \t]*)(`{3,}|~{3,})(.*)$/.exec(line.slice(offset))
+    if (opening) opening[1] = line.slice(0, offset) + opening[1]
+    return opening
+  }
   const flushProse = () => {
     if (!prose.length) return
     // Code spans can cross a soft line break; exact runs avoid pairing part of a longer delimiter.
@@ -104,14 +125,24 @@ export function protectMarkdownCode(text: string) {
   }
   for (let index = 0; index < lines.length; index += 1) {
     // Retain quote/list containers as written; their fenced bodies must stay opaque to prose repair.
-    const opening = /^((?:(?:[ \t]*>[ \t]?)|(?:[ \t]*(?:[-+*]|\d+[.)])[ \t]+))*[ \t]*)(`{3,}|~{3,})(.*)$/.exec(lines[index])
+    const opening = fenceOpening(lines[index])
     if (opening && !(opening[2][0] === '`' && opening[3].includes('`'))) {
       flushProse()
       const marker = opening[2]
       const quoteDepth = (opening[1].match(/>/g) ?? []).length
-      const closing = new RegExp(`^(?:[ \\t]*>[ \\t]?){${quoteDepth}}[ \\t]*${marker[0]}{${marker.length},}[ \\t]*\\r?$`)
+      const closing = new RegExp(`^[ \\t]*${marker[0]}{${marker.length},}[ \\t]*\\r?$`)
+      const closesFence = (line: string) => {
+        // 结束围栏同样逐层读取，固定层数的重复引用正则也会因空白分配产生回溯。
+        const quote = /[ \t]*>[ \t]?/y
+        let offset = 0
+        for (let depth = 0; depth < quoteDepth; depth += 1) {
+          if (!quote.exec(line)) return false
+          offset = quote.lastIndex
+        }
+        return closing.test(line.slice(offset))
+      }
       let end = index + 1
-      while (end < lines.length && !closing.test(lines[end])) end += 1
+      while (end < lines.length && !closesFence(lines[end])) end += 1
       output.push(lines[index])
       if (end > index + 1) output.push(protect(lines.slice(index + 1, end).join('\n')))
       if (end < lines.length) output.push(lines[end])

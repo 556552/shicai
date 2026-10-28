@@ -158,6 +158,7 @@ const MATH_COMMAND_NAMES = [
   'ge',
 ] as const
 const MATH_COMMAND_NAME_SET = new Set<string>(MATH_COMMAND_NAMES)
+const MAX_MATH_COMMAND_NAME_LENGTH = Math.max(...MATH_COMMAND_NAMES.map((name) => name.length))
 const MATH_INFIX_COMMAND_NAME_SET = new Set([
   'times', 'cdot', 'div', 'neq', 'ne', 'leq', 'le', 'geq', 'ge', 'approx', 'pm', 'mp', 'to', 'over', 'choose',
 ])
@@ -194,7 +195,8 @@ export function hasMathSignal(text: string) {
     SUBSCRIPT_EQUATION_SIGNAL.test(source) ||
     SUPERSCRIPT_SUM_SIGNAL.test(source) ||
     SUBSCRIPT_PRODUCT_SIGNAL.test(source) ||
-    /(^|[^\\$])\$(?![\s$])(?:\\.|[^$\n])+?\$/.test(source) ||
+    // 这里只判断存在性，首个 $ 已可结束匹配；重复的转义分支会在缺少闭合符时指数回溯。
+    /(^|[^\\$])\$(?![\s$])[^$\n]+\$/.test(source) ||
     hasUnicodeMathSignal(source)
 }
 
@@ -342,6 +344,7 @@ const DISPLAY_MATH_ENV_PATTERN = /\\begin\{(align\*?|aligned|cases|gather\*?|mul
 function wrapMultilineMathEnvironments(text: string) {
   const lines = text.split('\n')
   const output: string[] = []
+  const missingClosers = new Set<string>()
   let fence = ''
   let displayMath = false
   for (let index = 0; index < lines.length;) {
@@ -378,9 +381,16 @@ function wrapMultilineMathEnvironments(text: string) {
       continue
     }
     const closer = `\\end{${envMatch[1]}}`
+    // 已确认后文没有闭合符的环境不再逐行重扫；源文在本次归一化中保持不变。
+    if (missingClosers.has(closer)) {
+      output.push(line)
+      index += 1
+      continue
+    }
     let end = index
     while (end < lines.length && !lines[end]?.includes(closer)) end += 1
     if (end >= lines.length) {
+      missingClosers.add(closer)
       output.push(line)
       index += 1
       continue
@@ -441,27 +451,56 @@ export function unwrapHardWrappedMarkdown(text: string) {
       output.push(line)
       continue
     }
-    const next = lines[index + 1]
-    if (next != null && shouldJoinHardWrappedLines(line, next)) {
-      const joiner = /[\u3400-\u9fff]$/.test(line.trimEnd()) && /^[\u3400-\u9fff]/.test(next.trimStart()) ? '' : ' '
-      lines[index + 1] = `${line.trimEnd()}${joiner}${next.trimStart()}`
-      continue
+    // 只统计每条原始行；长段落的长度、汉字占比和小写信号累计维护，最后再一次拼接。
+    const parts: string[] = []
+    let tail = line
+    const metrics = hardWrapLineMetrics(line)
+    let canJoin = Boolean(line.trim()) && !BLOCK_LINE_PATTERN.test(line) && !hasChineseOutlineSignal(line)
+    let outlinePrefix = hardWrapOutlinePrefix(line)
+    while (canJoin && index + 1 < lines.length && shouldJoinHardWrappedLines(tail, lines[index + 1], metrics)) {
+      const next = lines[++index].trimStart()
+      const joiner = /[\u3400-\u9fff]$/.test(tail.trimEnd()) && /^[\u3400-\u9fff]/.test(next) ? '' : ' '
+      parts.push(tail.trimEnd(), joiner)
+      const nextMetrics = hardWrapLineMetrics(next)
+      metrics.length += joiner.length + nextMetrics.length
+      metrics.cjkCount += nextMetrics.cjkCount
+      metrics.hasLowercase ||= nextMetrics.hasLowercase
+      if (outlinePrefix) {
+        const prefix = outlinePrefix + joiner + next
+        canJoin = !hasChineseOutlineSignal(prefix)
+        outlinePrefix = hardWrapOutlinePrefix(prefix)
+      }
+      tail = next
     }
-    output.push(line)
+    if (parts.length) {
+      parts.push(tail)
+      output.push(parts.join(''))
+    } else output.push(line)
   }
   return output.join('\n')
 }
 
-function shouldJoinHardWrappedLines(current: string, next: string) {
-  if (!current.trim() || !next.trim()) return false
-  if (BLOCK_LINE_PATTERN.test(current) || BLOCK_LINE_PATTERN.test(next)) return false
-  if (SENTENCE_END_PATTERN.test(current) || / {2}$/.test(current)) return false
-  if (hasChineseOutlineSignal(current) || hasChineseOutlineSignal(next)) return false
-  const trimmed = current.trimEnd()
-  const cjkHeavy = (trimmed.match(/[\u3400-\u9fff]/g) ?? []).length >= trimmed.length / 2
-  if (trimmed.length < (cjkHeavy ? HARD_WRAP_MIN_CJK : HARD_WRAP_MIN_ASCII)) return false
-  const nextStart = next.trimStart()
-  if (/^[A-Z]/.test(nextStart) && /[a-z]/.test(trimmed)) return false
+function hardWrapLineMetrics(line: string) {
+  const trimmed = line.trimEnd()
+  return { length: trimmed.length, cjkCount: (trimmed.match(/[\u3400-\u9fff]/g) ?? []).length, hasLowercase: /[a-z]/.test(trimmed) }
+}
+
+// 大纲头可能跨硬换行形成（“第一…一” + “章”）；仅保留等价前缀状态，避免重扫整段数字。
+function hardWrapOutlinePrefix(line: string) {
+  const trimmed = line.trimEnd()
+  const chapter = /^\s*第([一二三四五六七八九十百千\d]*)$/.exec(trimmed)
+  if (chapter) return chapter[1] ? '第一' : '第'
+  const parenthesized = /^\s*（([一二三四五六七八九十]*)$/.exec(trimmed)
+  if (parenthesized) return parenthesized[1] ? '（一' : '（'
+  return /^\s*[一二三四五六七八九十百千]+$/.test(trimmed) ? '一' : ''
+}
+
+function shouldJoinHardWrappedLines(tail: string, next: string, metrics: ReturnType<typeof hardWrapLineMetrics>) {
+  if (!next.trim() || BLOCK_LINE_PATTERN.test(next) || hasChineseOutlineSignal(next)) return false
+  if (SENTENCE_END_PATTERN.test(tail) || / {2}$/.test(tail)) return false
+  const cjkHeavy = metrics.cjkCount >= metrics.length / 2
+  if (metrics.length < (cjkHeavy ? HARD_WRAP_MIN_CJK : HARD_WRAP_MIN_ASCII)) return false
+  if (/^[A-Z]/.test(next.trimStart()) && metrics.hasLowercase) return false
   return true
 }
 
@@ -502,7 +541,10 @@ function normalizeInlineMathDelimiters(line: string) {
 }
 
 // 导入笔记常把 \frac / \boxed / r_1 直接写在正文里。这里只为展示补定界符，不改保存的原文。
+type MathLineScan = { failedEquationUntil: number }
+
 function wrapBareMath(line: string) {
+  const scan: MathLineScan = { failedEquationUntil: 0 }
   let result = ''
   let index = 0
   let codeFenceLength = 0
@@ -541,10 +583,19 @@ function wrapBareMath(line: string) {
       continue
     }
     if (!codeFenceLength) {
-      const span = readWrappableMathSpan(line, index)
+      const span = readWrappableMathSpan(line, index, scan)
       if (span) {
         result += `$${span.text}$`
         index += span.rawLength
+        continue
+      }
+      // 连续中文/数字的首字符已尝试同一标识符或数值尾部；失败后其余后缀也不会形成新公式。
+      const code = line.charCodeAt(index)
+      if (isCjk(code) || isDigit(code)) {
+        const start = index++
+        const sameKind = isCjk(code) ? isCjk : isDigit
+        while (index < line.length && sameKind(line.charCodeAt(index))) index += 1
+        result += line.slice(start, index)
         continue
       }
     }
@@ -565,8 +616,8 @@ function promoteStandaloneDisplayMath(line: string) {
   return `${indent}$$\n${inner}\n$$`
 }
 
-function readWrappableMathSpan(line: string, start: number) {
-  const end = readEquationSpan(line, start) ?? readParenMathSpan(line, start) ?? readBraceOverSpan(line, start) ?? readMathExpression(line, start)
+function readWrappableMathSpan(line: string, start: number, scan: MathLineScan) {
+  const end = readEquationSpan(line, start, scan) ?? readParenMathSpan(line, start) ?? readBraceOverSpan(line, start) ?? readMathExpression(line, start)
   if (end == null || end <= start) return null
   return {
     rawLength: end - start,
@@ -574,13 +625,19 @@ function readWrappableMathSpan(line: string, start: number) {
   }
 }
 
-function readEquationSpan(line: string, start: number) {
+function readEquationSpan(line: string, start: number, scan: MathLineScan) {
+  if (start < scan.failedEquationUntil) return null
   const identEnd = readEquationIdent(line, start)
   if (identEnd < 0) return null
-  let index = skipSpaces(line, identEnd)
-  if (line[index] !== '=') return null
-  index = skipSpaces(line, index + 1)
-  return readMathExpression(line, index)
+  const index = skipSpaces(line, identEnd)
+  const end = line[index] === '=' ? readMathExpression(line, skipSpaces(line, index + 1)) : null
+  if (end == null) {
+    // 混合中文/数字前缀的每个后缀都指向同一等号与右值；只缓存等式失败，不跳过后续独立数字公式。
+    let prefixEnd = start
+    while (prefixEnd < identEnd && (isCjk(line.charCodeAt(prefixEnd)) || isDigit(line.charCodeAt(prefixEnd)))) prefixEnd += 1
+    scan.failedEquationUntil = prefixEnd
+  }
+  return end
 }
 
 function readEquationIdent(line: string, start: number) {
@@ -703,7 +760,11 @@ function readLatexCommand(line: string, start: number) {
     return -1
   }
   let nameEnd = index
-  while (nameEnd < line.length && isAsciiLetter(line.charCodeAt(nameEnd))) nameEnd += 1
+  while (nameEnd < line.length && isAsciiLetter(line.charCodeAt(nameEnd))) {
+    // 名称超过白名单上限便不可能匹配，避免普通长单词在每个字符处都扫描剩余全文。
+    if (nameEnd - index >= MAX_MATH_COMMAND_NAME_LENGTH) return -1
+    nameEnd += 1
+  }
   if (nameEnd === index) return -1
   const name = line.slice(index, nameEnd)
   if (hasSlash ? !MATH_COMMAND_NAME_SET.has(name) : !BARE_MATH_COMMAND_NAME_SET.has(name)) return -1

@@ -706,7 +706,7 @@ function isLikelyOrderedListItem(trimmedLine: string, currentLines: string[]) {
   if (isNumberedListLikeLine(previous) && !/[？?]$/.test(previous)) return true
   if (/[:：]$/.test(previous)) return true
   if (structuredNumber) return false
-  if (isLikelyStandaloneTitle(previous) && currentLines.filter((line) => line.trim()).length <= 2) return true
+  if (isLikelyStandaloneTitle(previous) && hasAtMostMeaningfulLines(currentLines, 2)) return true
   return content.length <= 36 && !/[。！？!?]$/.test(content)
 }
 
@@ -814,29 +814,30 @@ function applySmartBlockSizeRules(parts: SmartTextPart[], minChars: number, maxC
   }))
 }
 
-function mergeShortSmartParts(parts: SmartTextPart[], minChars: number) {
-  if (minChars <= 0 || parts.length < 2) return parts
-  const merged: SmartTextPart[] = []
-  let pending: SmartTextPart | null = null
-
-  for (const part of parts) {
-    if (!pending) {
-      pending = part
-      continue
+// 拆分阶段已裁掉每块首尾空白，先按累计长度分组，避免合并一条就复制整块正文。
+function groupShortTextBlocks<T extends { text: string }>(blocks: T[], minChars: number) {
+  const groups: T[][] = []
+  let current: T[] | undefined
+  let length = 0
+  for (const block of blocks) {
+    if (!current || (length >= minChars && block.text.length >= minChars)) {
+      current = []
+      groups.push(current)
+      length = 0
     }
-    if (pending.text.length < minChars || part.text.length < minChars) {
-      pending = {
-        ...pending,
-        text: `${pending.text}\n\n${part.text}`.trim(),
-        score: Math.min(pending.score, part.score),
-      }
-      continue
-    }
-    merged.push(pending)
-    pending = part
+    length += (current.length ? 2 : 0) + block.text.length
+    current.push(block)
   }
-  if (pending) merged.push(pending)
-  return merged
+  return groups
+}
+
+export function mergeShortSmartParts(parts: SmartTextPart[], minChars: number) {
+  if (minChars <= 0 || parts.length < 2) return parts
+  return groupShortTextBlocks(parts, minChars).map((group) => group.length === 1 ? group[0] : ({
+    ...group[0],
+    text: group.map((part) => part.text).join('\n\n').trim(),
+    score: group.reduce((score, part) => Math.min(score, part.score), group[0].score),
+  }))
 }
 
 function splitSmartPartToLimit(part: SmartTextPart, maxChars: number): SmartTextPart[] {
@@ -871,6 +872,15 @@ function nextMeaningfulLine(lines: string[], startIndex: number) {
     if (lines[index].trim()) return { index, line: lines[index] }
   }
   return null
+}
+
+// 只需知道是否超过上限，命中后立即结束，不为每个编号项扫描全部已有行。
+function hasAtMostMeaningfulLines(lines: string[], maximum: number) {
+  let count = 0
+  for (const line of lines) {
+    if (line.trim() && ++count > maximum) return false
+  }
+  return true
 }
 
 function hasMeaningfulLine(lines: string[]) {
@@ -914,29 +924,13 @@ function applyBlockSizeRules(blocks: RawDocumentBlock[], options: DocumentSplitO
   return merged.flatMap((block) => splitLongBlock(block, options.maxChars))
 }
 
-function mergeShortBlocks(blocks: RawDocumentBlock[], minChars: number) {
+export function mergeShortBlocks(blocks: RawDocumentBlock[], minChars: number) {
   if (minChars <= 0 || blocks.length < 2) return blocks
-  const merged: RawDocumentBlock[] = []
-  let pending: RawDocumentBlock | null = null
-
-  for (const block of blocks) {
-    if (!pending) {
-      pending = block
-      continue
-    }
-    if (pending.text.length < minChars || block.text.length < minChars) {
-      pending = {
-        ...pending,
-        text: `${pending.text}\n\n${block.text}`.trim(),
-        sourceLabel: mergeSourceLabels(pending.sourceLabel, block.sourceLabel),
-      }
-      continue
-    }
-    merged.push(pending)
-    pending = block
-  }
-  if (pending) merged.push(pending)
-  return merged
+  return groupShortTextBlocks(blocks, minChars).map((group) => group.length === 1 ? group[0] : ({
+    ...group[0],
+    text: group.map((block) => block.text).join('\n\n').trim(),
+    sourceLabel: group.reduce((label, block) => mergeSourceLabels(label, block.sourceLabel), group[0].sourceLabel),
+  }))
 }
 
 function splitLongBlock(block: RawDocumentBlock, maxChars: number) {
