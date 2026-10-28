@@ -2,6 +2,7 @@ import { Check, ChevronRight, Copy, Download, Layers, Maximize2, Search, Setting
 import { useCallback, useMemo, useRef, useState } from 'react'
 import '../styles/apple-category-outline.css'
 import '../styles/apple-generator-source.css'
+import '../styles/apple-generator-home.css'
 import type { ResultDisplayMode } from '../displayEngine'
 import type { ResultDensity } from '../resultTypes'
 import { ResultDisplayModeToggle, ResultDensityToggle } from '../resultView'
@@ -15,7 +16,6 @@ import { type GenerationSourceScope } from './generationSource'
 import { createMaterialCategoryIndex, type MaterialCategoryIndex } from '../materialLibraryCategories'
 import { useDialogA11y } from './dialogA11y'
 import { performSensoryFeedback } from './sensoryFeedback'
-import { WorkspacePageOverview } from './workspaceIdentity'
 import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
 import { SmartViewSourcePanel } from './smartViewEditor'
 import type { SmartView, SmartViewDraft, SmartViewPreview } from './smartViews'
@@ -57,6 +57,8 @@ export type GeneratorWorkspaceOverviewProps = {
   basics: GenerationBasicsPanelProps
   onDeleteSmartView: (id: number) => Promise<void>
   onGenerate: () => void
+  onImportDocument?: () => void
+  onOpenRules?: () => void
   onPreviewSmartView: (draft: SmartViewDraft) => Promise<SmartViewPreview>
   onSaveSmartView: (draft: SmartViewDraft) => Promise<SmartView>
   onScopeChange: (scope: GenerationSourceScope) => boolean | void | Promise<boolean | void>
@@ -79,17 +81,31 @@ export function GeneratorWorkspaceOverview({
   smartViews,
   onDeleteSmartView,
   onGenerate,
+  onImportDocument,
+  onOpenRules,
   onPreviewSmartView,
   onSaveSmartView,
   onScopeChange,
 }: GeneratorWorkspaceOverviewProps) {
   return (
     <>
-      <WorkspacePageOverview
-        module="generator"
-        eyebrow="生成工作台"
-        heading="随机生成"
-        title={(
+      <header className="module-page-header generator-home-heading" data-workspace-page-title tabIndex={-1}>
+        <div>
+          <span className="eyebrow">生成工作台</span>
+          <h1>随机生成</h1>
+          <small>把积累的素材，变成下一次灵感。</small>
+        </div>
+        {onImportDocument ? (
+          <NativeButton className="native-action-button generator-home-import" onClick={onImportDocument} disabled={!statusOk || busy}>
+            导入资料
+          </NativeButton>
+        ) : null}
+      </header>
+      {/* 常用设置复用领域面板；高级规则继续交给检查器，避免产生两份配置状态。 */}
+      <section className="generator-home-settings" aria-label="生成设置">
+        <h2>生成设置</h2>
+        <div className="generator-home-source">
+          <span className="generator-home-field-label">生成范围</span>
           <GeneratorSourcePicker
             categories={categories}
             dbConfig={dbConfig}
@@ -103,23 +119,30 @@ export function GeneratorWorkspaceOverview({
             onSaveSmartView={onSaveSmartView}
             onChange={onScopeChange}
           />
-        )}
-        description={description}
-        actions={(
-          <NativeButton
-            className="generate-button"
-            data-testid="generation-submit"
-            onClick={onGenerate}
-            disabled={disabled}
-          >
-            <span>生成</span>
+          <small>{description}</small>
+        </div>
+        <div className="generator-quick-controls">
+          <GenerationBasicsPanel {...basics} />
+          <GenerationOptionsPanel {...options} />
+        </div>
+        {onOpenRules ? (
+          <NativeButton className="generator-home-rules" onClick={onOpenRules}>
+            <span>更多规则</span><ChevronRight size={20} />
           </NativeButton>
-        )}
-      />
-      <div className="generator-quick-controls">
-        <GenerationBasicsPanel {...basics} />
-        <GenerationOptionsPanel {...options} />
-      </div>
+        ) : null}
+        <NativeButton
+          className="generate-button"
+          data-testid="generation-submit"
+          onClick={onGenerate}
+          disabled={disabled}
+        >
+          <span>{busy ? '正在生成…' : '开始生成'}</span>
+        </NativeButton>
+        <p className="generator-home-persistence">切换模块会保留本次结果。<br />重新打开应用时，显示上次生成历史。</p>
+      </section>
+      {onOpenRules ? (
+        <NativeButton className="native-action-button generator-home-mobile-rules" onClick={onOpenRules}>更多规则</NativeButton>
+      ) : null}
     </>
   )
 }
@@ -282,6 +305,7 @@ function GeneratorSourcePicker({
         ref={triggerRef}
         disabled={disabled}
         aria-haspopup="dialog"
+        aria-label="选择生成范围"
         aria-expanded={open}
         onClick={openPicker}
       >

@@ -26,6 +26,9 @@ import {
   useState,
 } from 'react'
 import { AppToolbar, DialogPortal, NativeButton, NativePopover, NativeSheet } from '../ui/native'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import entrySettingsGlyph from '../assets/entry/settings.svg?inline'
+import { EntryBrand } from '../ui/EntryBrand'
 import type { QuoteSpotlightProps } from './QuoteSpotlight'
 import { MOBILE_CHROME_QUERY } from './useAppEnvironment'
 import type { ResolvedThemeMode } from './userExperience'
@@ -130,6 +133,7 @@ export function WorkspaceTopbar({
 }: WorkspaceTopbarProps) {
   const moreAnchorRef = useRef<HTMLSpanElement | null>(null)
   const mobile = useMobileTopbarLayout()
+  const compactEntry = mobile && module === 'generator'
   useIdleActionCounterStyles()
 
   useEffect(() => {
@@ -166,12 +170,43 @@ export function WorkspaceTopbar({
         setMoreOpen((open) => !open)
       }}
     >
-      <MoreHorizontal size={18} />
+      {compactEntry ? <NativeAssetIcon asset={entrySettingsGlyph} size={24} /> : <MoreHorizontal size={18} />}
     </NativeButton>
   )
 
+  // 工具逻辑只挂载一份；手机首页收进常驻 Sheet，倒计时提醒和待提交计数仍继续工作。
+  const activityRail = (
+    <div className="topbar-activity-rail" role="group" aria-label="顶栏活动">
+        <Suspense fallback={<span className="timer-widget timer-widget-placeholder" aria-hidden="true" />}>
+          <TimerWidget
+            contextLabel={selectedGroupName ?? workspaceRegistration(module).label}
+            contextModule={module}
+            enabled={statusOk}
+          />
+          <ActionCounterWidget enabled={statusOk} scopeKey="topbar" scopeType="global" />
+        </Suspense>
+      </div>
+  )
+
   const moreMenu = (
-    <div className="topbar-more-menu">
+    <div className={`topbar-more-menu${compactEntry ? ' topbar-entry-menu' : ''}`}>
+      {compactEntry ? (
+        <>
+          <NativeButton aria-pressed={globalSearchOpen} onClick={() => { setMoreOpen(false); onOpenGlobalSearch() }}>
+            <Search size={17} /><span>{globalSearchOpen ? '关闭全局搜索' : '全局搜索'}</span>
+          </NativeButton>
+          {clipboard ? (
+            <NativeButton onClick={() => { setMoreOpen(false); clipboard.onOpen() }}>
+              <Bell size={17} /><span>读取并保存剪贴板内容</span>
+              {clipboard.pendingCount ? <small className="topbar-menu-badge">{clipboard.pendingCount > 99 ? '99+' : clipboard.pendingCount}</small> : null}
+            </NativeButton>
+          ) : null}
+          <section className="topbar-entry-tools" aria-label="计时与计数">
+            <h3>计时与计数</h3>
+            {activityRail}
+          </section>
+        </>
+      ) : null}
       {module !== 'exam' ? (
         <NativeButton
           aria-pressed={inspectorVisible}
@@ -213,8 +248,15 @@ export function WorkspaceTopbar({
   )
 
   return (
-    <AppToolbar>
-      <div className="topbar-context">
+    <AppToolbar className={compactEntry ? 'topbar-entry' : undefined}>
+      {compactEntry ? (
+        <div className="topbar-entry-context">
+          <EntryBrand />
+          <Suspense fallback={null}>
+            <SystemStatusNotice {...statusNotice} />
+          </Suspense>
+        </div>
+      ) : <div className="topbar-context">
         <WorkspaceIcon module={module} size="card" />
         <span className="topbar-context-copy">
           <small>{module === 'generator' || module === 'materials'
@@ -227,26 +269,19 @@ export function WorkspaceTopbar({
         <Suspense fallback={null}>
           <SystemStatusNotice {...statusNotice} />
         </Suspense>
-      </div>
+      </div>}
       {quoteSpotlight.visibility !== 'hidden' ? (
-        <QuoteSpotlight {...quoteSpotlight} />
+        compactEntry ? <div className="topbar-entry-quote"><QuoteSpotlight {...quoteSpotlight} /></div>
+          : <QuoteSpotlight {...quoteSpotlight} />
       ) : null}
-      <div className="topbar-activity-rail" role="group" aria-label="顶栏活动">
-        <Suspense fallback={<span className="timer-widget timer-widget-placeholder" aria-hidden="true" />}>
-          <TimerWidget
-            contextLabel={selectedGroupName ?? workspaceRegistration(module).label}
-            contextModule={module}
-            enabled={statusOk}
-          />
-          <ActionCounterWidget enabled={statusOk} scopeKey="topbar" scopeType="global" />
-        </Suspense>
-      </div>
+      {compactEntry ? null : activityRail}
       <div className="topbar-actions" role="toolbar" aria-label="全局操作">
-        {clipboard ? (
+        {!compactEntry && clipboard ? (
           <NativeButton className={clipboard.pendingCount ? 'native-icon-action active' : 'native-icon-action'} data-topbar-primary-action title={clipboard.pendingCount ? `剪贴板待保存 ${clipboard.pendingCount} 条` : '读取并保存剪贴板内容'} aria-label={clipboard.pendingCount ? `剪贴板待保存 ${clipboard.pendingCount} 条` : '读取并保存剪贴板内容'} onClick={clipboard.onOpen}>
             <Bell size={18}>{clipboard.pendingCount ? <circle cx="18" cy="5" r="3" fill="var(--apple-danger)" stroke="var(--apple-surface)" strokeWidth="1" /> : null}</Bell>
           </NativeButton>
         ) : null}
+        {!compactEntry ? <>
         <NativeButton
           className={globalSearchOpen ? 'native-icon-action active' : 'native-icon-action'}
           data-topbar-primary-action
@@ -275,6 +310,7 @@ export function WorkspaceTopbar({
             <PanelRight size={18} />
           </NativeButton>
         ) : null}
+        </> : null}
         <span
           className="topbar-more-anchor"
           ref={moreAnchorRef}
@@ -282,9 +318,11 @@ export function WorkspaceTopbar({
           {mobile ? (
             <>
               {moreTrigger}
-              {moreOpen ? (
+              {moreOpen || compactEntry ? (
                 <DialogPortal>
                   <NativeSheet
+                    active={moreOpen}
+                    resolveRestoreFocusTarget={() => moreAnchorRef.current?.querySelector('button') ?? null}
                     className="topbar-more-sheet"
                     label="更多应用操作"
                     overlayClassName="topbar-more-sheet-overlay"

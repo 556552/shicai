@@ -3,11 +3,13 @@ import { displayModeLabel, type MaterialGroupDisplayConfig } from '../displayEng
 import { parseResultForFullscreen } from '../random'
 import { resultDensityLabel, type PreviewImage } from '../resultTypes'
 import { uiAction } from '../ui/asyncAction'
+import { historySourceName, OUTPUT_FORMATS } from './appSupport'
 import type { AppGeneratorRouteProps } from './appGeneratorRoute'
 import type {
   AppData,
   DbConfig,
   DisplayConfigIssue,
+  GenerationHistory,
   MaterialGroup,
 } from './appSupport'
 import type { useDisplayFeedbackActions } from './useDisplayFeedbackActions'
@@ -159,9 +161,18 @@ export function createGeneratorRouteViewModel(
     0,
   )
   const canPersist = statusOk && !busy && Boolean(draft.resultText.trim())
+  // 复用已加载的历史摘要，不为首页增加请求；筛选或页序变化也不会误取较旧记录。
+  const recent = data?.history.reduce<GenerationHistory | null>((latest, entry) =>
+    !latest || entry.createdAt > latest.createdAt || (entry.createdAt === latest.createdAt && entry.id > latest.id)
+      ? entry : latest, null)
 
   return {
     active: route.active,
+    recent: recent ? {
+      source: historySourceName(recent),
+      count: recent.countRequested,
+      format: OUTPUT_FORMATS.find((format) => format.value === recent.outputFormat)?.label ?? recent.outputFormat,
+    } : null,
     overview: {
       busy,
       categories: data?.categories ?? [],
@@ -204,6 +215,7 @@ export function createGeneratorRouteViewModel(
       },
       ...actions.overview,
       onGenerate: uiAction(actions.generate),
+      onImportDocument: actions.openDocumentImport,
     },
     // 抽签等主路径不打断；意图改在反馈中心按需填写。
     intent: null,

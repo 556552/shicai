@@ -39,10 +39,20 @@ export function overlayHasExitAnimation(root: HTMLElement) {
  * 减少动态效果偏好下（此时 .closing 规则本身也不生效）直接关闭，不做等待。
  * afterClose 给确认按钮：退场完成后再执行副作用，避免确认瞬关、取消有退场。
  */
-export function useDismissTransition(onClose: (() => void) | undefined) {
+export function useDismissTransition(onClose: (() => void) | undefined, active = true) {
   const [closing, setClosing] = useState(false)
   const closeRef = useRef(onClose)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  // 常驻 Sheet 在关闭后复位退场态，否则再次激活会沿用上一次的 closing 样式。
+  if (!active && closing) setClosing(false)
+
+  useEffect(() => {
+    if (!active && timerRef.current) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+  }, [active])
 
   useEffect(() => {
     closeRef.current = onClose
@@ -55,7 +65,7 @@ export function useDismissTransition(onClose: (() => void) | undefined) {
   function requestClose(afterClose?: unknown) {
     // 退场进行中重复触发（连按 Escape、再点遮罩）不应重启动画或提前卸载。
     // onClick={requestClose} 会传入事件对象，不能当成 afterClose 去调。
-    if (timerRef.current) return
+    if (!active || timerRef.current) return
     const next = typeof afterClose === 'function' ? (afterClose as () => void) : undefined
     const finish = () => {
       timerRef.current = null

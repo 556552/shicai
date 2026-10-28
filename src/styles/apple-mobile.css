@@ -489,47 +489,11 @@
     overflow: visible;
   }
 
-  .generator-workspace-page .result-ambient-panel {
-    flex: 0 0 auto;
-    height: calc(100vh - 248px);
-    height: calc(100dvh - 248px);
-    min-height: 420px;
-    max-height: 620px;
-  }
 
-  .generator-workspace-page .result-ambient-panel > .ambient-content {
-    flex: 1 1 auto;
-    min-height: 0;
-  }
 
-  .generator-workspace-page .result-ambient-panel .media-result-box,
-  .generator-workspace-page .result-ambient-panel .text-result-preview {
-    flex: 1 1 auto;
-    height: calc(100vh - 392px);
-    height: calc(100dvh - 392px);
-    min-height: 280px;
-    max-height: 460px;
-  }
 
-  .generator-workspace-page .text-result-empty {
-    display: grid;
-    align-content: center;
-    justify-items: center;
-    gap: var(--apple-space-2);
-    padding: var(--apple-space-4-5);
-    text-align: center;
-  }
 
-  .generator-workspace-page .text-result-empty .native-empty-state-action {
-    width: 100%;
-    display: flex;
-    justify-content: center;
-  }
 
-  .generator-workspace-page .text-result-empty .native-action-button {
-    width: min(100%, 220px);
-    min-width: 0;
-  }
 
   .media-result-card .display-card-menu-anchor,
   .text-result-card .display-card-menu-anchor,
@@ -978,15 +942,7 @@
     min-width: 0;
   }
 
-  .generator-workspace-page .module-page-header {
-    align-items: stretch;
-    flex-direction: column;
-  }
 
-  .generator-workspace-page .module-page-header .generate-button {
-    width: 100%;
-    min-width: 0;
-  }
 
   .ambient-workbench :is(.workspace-module-page, .module-inspector-page, .material-list, .history-list, .background-workspace-grid, .import-task-list, .memory-review-list, .memory-upcoming-list) {
     scroll-padding-bottom: calc(var(--mobile-nav-height) + 18px + env(safe-area-inset-bottom));
@@ -2047,4 +2003,25 @@
   .topbar-more-sheet .topbar-more-menu > button {
     min-height: var(--apple-touch-height);
   }
+}
+
+/* 常驻工具 Sheet 的 hidden 语义高于面板布局，后台计时效果仍保留挂载。 */
+.native-sheet-overlay[hidden] { display: none; }
+
+@media (max-width: 780px) {
+  .workspace-module-generator .topbar-entry { grid-template-columns: minmax(0, 1fr) var(--apple-touch-height); align-items: center; row-gap: var(--apple-space-8); column-gap: var(--apple-space-4); padding: calc(var(--apple-space-4-5) + var(--apple-safe-area-top)) calc(var(--apple-space-5) + var(--apple-safe-area-right)) 0 calc(var(--apple-space-5) + var(--apple-safe-area-left)); border-bottom: 0; background: var(--apple-bg); }
+  .workspace-module-generator .topbar-entry-context { grid-column: 1; grid-row: 1; display: grid; gap: var(--apple-space-1); min-width: 0; }
+  .workspace-module-generator .topbar-entry .topbar-actions { grid-column: 2; grid-row: 1; }
+  .workspace-module-generator .topbar-entry .topbar-actions .native-icon-action { color: var(--apple-text-secondary); border: 0; background: transparent; }
+  .workspace-module-generator .topbar-entry-quote { grid-column: 1 / -1; grid-row: 2; min-width: 0; }
+  .workspace-module-generator .topbar-entry-quote .quote-widget { display: block; min-height: 68px; padding: var(--apple-space-3); border-radius: var(--apple-radius-card); background: var(--apple-bg-elevated); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .workspace-module-generator .topbar-entry-quote .quote-widget > .native-icon-action { display: none; }
+  .workspace-module-generator .topbar-entry-quote .quote-widget-body { min-height: var(--apple-touch-height); padding: 0; background: transparent; }
+  .workspace-module-generator .topbar-entry-quote .quote-widget-body .quote-widget-meta { margin-bottom: var(--apple-space-1); color: var(--apple-accent); font-size: var(--apple-type-caption); }
+  .workspace-module-generator .topbar-entry-quote .quote-widget-meta small, .workspace-module-generator .topbar-entry-quote .quote-widget-meta em::before { display: none; }
+  .workspace-module-generator .topbar-entry-quote .quote-widget-body strong { color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-body); }
+  /* Sheet 位于 Portal，以仅生成首页添加的菜单类限定工具外观。 */
+  .topbar-entry-menu .topbar-entry-tools { display: grid; gap: var(--apple-space-3); padding: var(--apple-space-3) 0; border-block: 1px solid var(--apple-separator); }
+  .topbar-entry-menu .topbar-entry-tools h3 { margin: 0; color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-body); }
+  .topbar-entry-menu .topbar-activity-rail { display: flex; justify-content: flex-start; gap: var(--apple-space-4); }
 }

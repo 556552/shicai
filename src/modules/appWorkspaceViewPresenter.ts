@@ -313,7 +313,17 @@ export function createAppWorkspaceViewProps({
       navigation: workspaceNavigation,
       routes: {
         activeModule: activeWorkspaceModule,
-        generator: views.generatorRoute,
+        generator: {
+          ...views.generatorRoute,
+          onOpenHistory: () => navigation.openWorkspaceModule('history'),
+          overview: {
+            ...views.generatorRoute.overview,
+            onOpenRules: () => {
+              navigation.dismissTransientOverlays()
+              if (!inspector.view.visible) inspector.actions.toggle()
+            },
+          },
+        },
         history: historyRoute,
         materials: views.materialsRoute,
         memory: memoryRoute,

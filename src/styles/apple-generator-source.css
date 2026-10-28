@@ -433,29 +433,3 @@
     justify-self: end;
   }
 }
-
-.generator-quick-controls {
-  display: grid;
-  gap: var(--apple-space-3);
-  padding: 0 var(--apple-space-3);
-}
-
-.generator-quick-controls .form-grid,
-.generator-quick-controls .option-grid {
-  /* 复用表单离开检查器后也保持响应式列与触控选项间距。 */
-  display: grid;
-  gap: var(--apple-space-3);
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-}
-
-
-/* 两组常用设置维持原顺序：输出格式为紧凑行，选项共用一层中性底。 */
-.generator-quick-controls .form-grid > label { display: grid; gap: var(--apple-space-1); }
-.generator-quick-controls .form-grid > label:last-child { display: flex; align-items: center; gap: var(--apple-space-1-5); }
-.generator-quick-controls .form-grid > label:last-child .native-menu-field { width: 88px; }
-.generator-quick-controls .option-grid { padding: 0 var(--apple-space-3); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
-.generator-quick-controls .native-toggle { min-height: 32px; }
-@media (max-width: 780px) {
-  .generator-quick-controls .form-grid > label:last-child { align-items: flex-start; flex-direction: column; }
-  .generator-quick-controls .form-grid > label:last-child .native-menu-field { width: 100%; }
-}

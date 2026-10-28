@@ -311,12 +311,6 @@
   color: inherit;
 }
 
-
-
-.generator-workspace-page .result-header {
-  box-shadow: none;
-}
-
 .material-library-card-main {
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--apple-space-2-5);

@@ -241,7 +241,8 @@ function fitDialogViewport(root: HTMLElement) {
 function findTopDialogRoot(rootSelectors: string[], skipManagedNative = false) {
   const roots = rootSelectors.flatMap((selector) =>
     Array.from(document.querySelectorAll<HTMLElement>(selector)),
-  ).filter((element, index, list) => list.indexOf(element) === index)
+  // 常驻但未激活的 Sheet 不参与弹层栈；不要排除仅因背景隔离而 inert 的已打开弹窗。
+  ).filter((element, index, list) => !element.hidden && list.indexOf(element) === index)
     .filter((element) => !element.classList.contains('native-dialog') || !element.parentElement?.closest('[data-managed-native="true"]'))
   const top = roots.map((element) => ({
     element,

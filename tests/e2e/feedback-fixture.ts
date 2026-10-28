@@ -57,8 +57,8 @@ function appData() {
 }
 
 // 机制库与反馈中心 E2E 共用同一套可变反馈事件桩，避免用例彼此依赖真实后端状态。
-export async function mockFeedbackApp(context: BrowserContext, options: { workflowFirstRun?: boolean } = {}) {
-  const data = appData()
+export async function mockFeedbackApp(context: BrowserContext, options: { workflowFirstRun?: boolean; data?: Record<string, unknown> } = {}) {
+  const data = { ...appData(), ...options.data }
   let events: Array<Record<string, unknown>> = []
   let cursor = 0
   await context.route('**/api/*', async (route) => {

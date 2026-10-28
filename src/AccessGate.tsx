@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { AccessGateCompliance } from './ui/AccessGateCompliance'
+import { EntryBrand } from './ui/EntryBrand'
 import { NativeBoundaryButton, NativeBoundaryInput } from './ui/NativeBoundaryControls'
 import './styles/apple-access-gate.css'
 
@@ -60,49 +61,81 @@ function GateCard({ busy, error, onSubmit }: {
   onSubmit?: (password: string) => Promise<void>
 }) {
   const [password, setPassword] = useState('')
+  const passwordId = useId()
+  const submitting = useRef(false)
+  const hintId = `${passwordId}-hint`
+  const errorId = `${passwordId}-error`
   const shouldAutoFocus = typeof window === 'undefined'
     || typeof window.matchMedia !== 'function'
     || !window.matchMedia('(pointer: coarse)').matches
+  const message = busy
+    ? (onSubmit ? '正在验证…' : '正在确认访问权限…')
+    : '输入配对码或访问密码，继续你的工作台。'
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (!onSubmit || !password.trim()) return
-    // 验证失败时保留已输入内容，避免错密后还要重打一长串配对码。
+    if (busy || submitting.current || !onSubmit || !password.trim()) return
+    // 同一帧重复提交也只发一次请求；失败时保留密码，成功后再清空。
+    submitting.current = true
     void onSubmit(password).then(() => setPassword('')).catch(() => undefined)
+      .finally(() => { submitting.current = false })
   }
   return (
     <main className="access-gate-shell" aria-busy={busy}>
-      <div className="access-gate-poem" aria-label="蓍蔡题诗">
-        <p>六合茫茫皆一算，乾坤往往总三爻。</p>
-        <p>残灯卦影侵罗幕，宿雨蓍香冷画桥。</p>
-        <span aria-hidden="true" />
-        <strong>穷蓍蔡以像告，考爻彖以情言。</strong>
-        <p>欲问灵心谁解得，春云无字过青霄。</p>
-      </div>
-      <form className="access-gate-card" onSubmit={submit}>
-        <small>访问验证</small>
-        <h1>蓍蔡</h1>
-        <p>{busy
-          ? (onSubmit ? '正在验证…' : '正在确认访问权限…')
-          : '请输入配对码或访问密码'}</p>
-        {onSubmit ? (
-          <>
-            <NativeBoundaryInput
-              className="native-input access-gate-input"
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              aria-label="配对码或访问密码"
-              autoComplete="current-password"
-              placeholder="配对码或访问密码"
-              autoFocus={shouldAutoFocus}
-            />
-            <NativeBoundaryButton className="access-gate-submit" type="submit" disabled={busy || !password.trim()}>进入</NativeBoundaryButton>
-            <em>配对码只在首次启动时显示一次。忘记时请重新生成后再试。</em>
-          </>
-        ) : null}
-        {error ? <div className="access-gate-notice" role="alert">{error}</div> : null}
-      </form>
-      <AccessGateCompliance className="access-gate-compliance" />
+      <section className="access-gate-story" aria-label="蓍蔡">
+        <EntryBrand />
+        <div className="access-gate-story-body">
+          <h2 className="access-gate-motto">让积累，<br />遇见新的可能。</h2>
+          <div className="access-gate-poem" aria-label="蓍蔡题诗">
+            <p>六合茫茫皆一算，乾坤往往总三爻。</p>
+            <p>残灯卦影侵罗幕，宿雨蓍香冷画桥。</p>
+            <strong><span>穷蓍蔡以像告，</span><span>考爻彖以情言。</span></strong>
+            <p>欲问灵心谁解得，春云无字过青霄。</p>
+          </div>
+          <p className="access-gate-story-caption">收藏素材 · 随机生成 · 持续学习</p>
+        </div>
+      </section>
+      <section className="access-gate-access" aria-label="访问验证">
+        <form className="access-gate-card" onSubmit={submit}>
+          <small className="access-gate-eyebrow">访问验证</small>
+          <div className="access-gate-heading">
+            <h1>欢迎回来</h1>
+            <p>{message}</p>
+          </div>
+          {onSubmit ? (
+            <>
+              <div className="access-gate-field">
+                <label htmlFor={passwordId}>配对码或访问密码</label>
+                <NativeBoundaryInput
+                  id={passwordId}
+                  className="native-input access-gate-input"
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  aria-describedby={[hintId, error ? errorId : ''].filter(Boolean).join(' ')}
+                  aria-invalid={Boolean(error)}
+                  autoComplete="current-password"
+                  placeholder="请输入配对码或访问密码"
+                  autoFocus={shouldAutoFocus}
+                  disabled={busy}
+                />
+                {error ? <div id={errorId} className="access-gate-notice" role="alert">{error}</div> : null}
+              </div>
+              <NativeBoundaryButton className="access-gate-submit" type="submit" disabled={busy || !password.trim()}>
+                {busy ? '正在验证…' : '进入工作台'}
+              </NativeBoundaryButton>
+              <aside id={hintId} className="access-gate-help">
+                <strong>关于配对码</strong>
+                <p>配对码只在首次启动时显示一次。<br />忘记时，请在主设备重新生成后再试。</p>
+              </aside>
+            </>
+          ) : <div className="access-gate-checking" role="status" aria-live="polite">{message}</div>}
+          {!onSubmit && error ? <div className="access-gate-notice" role="alert">{error}</div> : null}
+        </form>
+        <div className="access-gate-footer">
+          <p>蓍蔡 · 个人素材与学习工作台</p>
+          <AccessGateCompliance className="access-gate-compliance" />
+        </div>
+      </section>
     </main>
   )
 }

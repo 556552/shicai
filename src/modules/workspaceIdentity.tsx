@@ -18,6 +18,7 @@ const WORKSPACE_ICON_SIZES = {
   preview: 18,
   page: 28,
   empty: 24,
+  entry: 32,
 } as const
 
 const WORKSPACE_DESIGN_GLYPHS: Record<WorkspaceModule, string> = { generator: generatorGlyph, materials: materialsGlyph, history: historyGlyph, memory: memoryGlyph, exam: examGlyph, knowledge: knowledgeGlyph, bazi: baziGlyph, competition: competitionGlyph }

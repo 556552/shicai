@@ -1,7 +1,7 @@
 import { ListPlus, Pencil, Save, X } from 'lucide-react'
 import { lazy, Suspense, type ComponentProps } from 'react'
 import type { ResultDisplayMode } from '../displayEngine'
-import { NativeButton, NativeTextField } from '../ui/native'
+import { NativeButton, NativeEmptyState, NativeTextField } from '../ui/native'
 import { AmbientSurface } from './AmbientSurface'
 import {
   GeneratorWorkspaceOverview,
@@ -13,6 +13,7 @@ import { GenerationFeedbackPanel, GenerationIntentPanel } from './feedbackPanels
 import { GeneratorEmptyGuide, generatorEmptyGuideText } from './generatorEmptyGuide'
 import { ResultActions, ResultDraftEditor } from './resultActions'
 import { useDisplayAreaTools } from './useDisplayAreaTools'
+import { WorkspaceIcon } from './workspaceIdentity'
 
 // 查找条只在按下 ⌘F 或点开按钮后才需要，整套检索逻辑不该压在生成页首屏。
 const FindInPageBar = lazy(() => import('./FindInPageBar').then((module) => ({ default: module.FindInPageBar })))
@@ -67,10 +68,12 @@ export type AppGeneratorRouteProps = {
   overview: ComponentProps<typeof GeneratorWorkspaceOverview>
   progress: AppGenerationProgressView | null
   result: AppGeneratorResultView
+  recent?: { source: string; count: number; format: string } | null
+  onOpenHistory?: () => void
 }
 
 /** Generator route with presentation-only branching isolated from application orchestration. */
-export function AppGeneratorRoute({ active, intent, overview, progress, result }: AppGeneratorRouteProps) {
+export function AppGeneratorRoute({ active, intent, overview, progress, result, recent, onOpenHistory }: AppGeneratorRouteProps) {
   const {
     closeFind,
     copyRich,
@@ -90,38 +93,27 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result }
     plainText: result.text,
   })
   if (!active) return null
+  // 已有素材时使用工作台空态；首次使用仍保留示例、导入和添加素材的真实入口。
+  const readyToGenerate = !result.text && result.presentation.kind === 'text'
+    && !result.presentation.text.libraryEmpty && !result.presentation.text.currentGroupEmpty
 
   return (
-    <section className="workspace-module-page generator-workspace-page">
+    <section className="workspace-module-page generator-workspace-page generator-home-page">
       <Suspense fallback={null}>
         <GeneratorWorkspaceOverview {...overview} />
       </Suspense>
 
       {intent ? <GenerationIntentPanel {...intent} /> : null}
 
-      {progress ? (
-        <section className="generation-progress" role="status" aria-live="polite">
-          <span>
-            <small>生成进度 · {progress.current}/{progress.total}</small>
-            <strong>{progress.label}</strong>
-            <em>{progress.detail}</em>
-          </span>
-          <progress value={progress.current} max={progress.total} />
-          <NativeButton className="native-action-button" onClick={progress.onCancel} disabled={progress.cancelDisabled}>
-            <X size={15} /><span>取消</span>
-          </NativeButton>
-        </section>
-      ) : null}
-
       <AmbientSurface
-        className={`result-ambient-panel ${result.displayMode === 'document' ? 'result-document-mode' : ''}`}
+        className={`result-ambient-panel generator-home-results ${readyToGenerate ? 'generator-home-results-empty' : ''} ${result.displayMode === 'document' ? 'result-document-mode' : ''}`}
         data-testid="generation-results"
         visual={result.visual}
         intensity={result.text ? 'focus' : 'quiet'}
       >
         <div className="result-header">
           <div>
-            <span className="eyebrow">结果</span>
+            <span className="eyebrow">生成结果</span>
             <strong>{result.count} 条</strong>
             {result.sourceLabel ? <span className="result-source">{result.sourceLabel}</span> : null}
           </div>
@@ -135,6 +127,20 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result }
             />
           ) : null}
         </div>
+
+        {progress ? (
+          <section className="generation-progress" role="status" aria-live="polite">
+            <span>
+              <small>生成进度 · {progress.current}/{progress.total}</small>
+              <strong>{progress.label}</strong>
+              <em>{progress.detail}</em>
+            </span>
+            <progress value={progress.current} max={progress.total} />
+            <NativeButton className="native-action-button" onClick={progress.onCancel} disabled={progress.cancelDisabled}>
+              <X size={15} /><span>取消</span>
+            </NativeButton>
+          </section>
+        ) : null}
 
         {findOpen && findAvailable ? (
           <Suspense fallback={null}>
@@ -183,7 +189,14 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result }
           ref={setDisplaySource}
           onKeyDown={(event) => handleFindShortcut(event)}
         >
-          {result.presentation.kind === 'structured' ? (
+          {readyToGenerate ? (
+            <NativeEmptyState
+              className="generator-home-empty"
+              icon={<WorkspaceIcon module="generator" size="entry" />}
+              title="准备好，开始生成"
+              description={<>选择生成范围，设置数量，<br />点击“开始生成”即可查看结果。</>}
+            />
+          ) : result.presentation.kind === 'structured' ? (
             <div className="media-result-box">
               <MediaResultGrid {...result.presentation.grid} />
               <LoadMoreButton {...result.loadMore} />
@@ -204,7 +217,18 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result }
             </>
           )}
         </div>
+        {readyToGenerate ? <p className="generator-home-result-hint">生成后，可复制、导出或收藏结果。</p> : null}
       </AmbientSurface>
+      {recent && onOpenHistory ? (
+        <footer className="generator-home-recent">
+          <WorkspaceIcon module="history" size="card" />
+          <div className="generator-home-recent-copy">
+            <strong>最近生成 · {recent.source}</strong>
+            <small>{recent.count} 条结果 · {recent.format}输出</small>
+          </div>
+          <NativeButton className="native-action-button" onClick={onOpenHistory}>查看历史</NativeButton>
+        </footer>
+      ) : null}
     </section>
   )
 }

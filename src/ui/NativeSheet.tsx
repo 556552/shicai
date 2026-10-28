@@ -9,6 +9,8 @@ import { useDismissTransition } from './useDismissTransition'
 export type NativeSheetPlacement = 'end' | 'center'
 
 export type NativeSheetProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
+  /** 保留后台工具状态时可常驻内容；未激活的 Sheet 不占用焦点、滚动或弹层栈。 */
+  active?: boolean
   closeIcon?: ReactNode
   description?: ReactNode
   footer?: ReactNode
@@ -19,11 +21,13 @@ export type NativeSheetProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   overlayClassName?: string
   /** 默认贴底；目录、反馈中心这类桌面大面板传 center，避免上边距明显大于下边距。 */
   placement?: NativeSheetPlacement
+  resolveRestoreFocusTarget?: () => HTMLElement | null
   title?: ReactNode
   titleId?: string
 }
 
 export function NativeSheet({
+  active = true,
   children,
   className,
   closeIcon,
@@ -34,6 +38,7 @@ export function NativeSheet({
   onClose,
   overlayClassName,
   placement = 'end',
+  resolveRestoreFocusTarget,
   title,
   titleId,
   ...props
@@ -41,15 +46,16 @@ export function NativeSheet({
   const generatedTitleId = useId()
   const descriptionId = useId()
   const overlayRef = useRef<HTMLElement>(null)
-  const { closing, requestClose } = useDismissTransition(onClose)
+  const { closing, requestClose } = useDismissTransition(onClose, active)
   const headingId = titleId ?? generatedTitleId
   const hasDescription = Boolean(description)
   const hasVisibleTitle = Boolean(title)
-  useOverlayPresence(`sheet:${headingId}`, true)
+  useOverlayPresence(`sheet:${headingId}`, active)
   useDialogA11y({
-    active: true,
+    active,
     activeKey: `sheet:${headingId}`,
     constrainToRef: overlayRef,
+    resolveRestoreFocusTarget,
     onEscape: onClose ? requestClose : undefined,
   })
 
@@ -61,6 +67,9 @@ export function NativeSheet({
         placement === 'center' && 'native-sheet-overlay-center',
         closing && 'closing',
       )}
+      hidden={!active}
+      aria-hidden={!active || undefined}
+      inert={!active}
       data-dialog-root
       data-managed-native="true"
       ref={overlayRef}
