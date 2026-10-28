@@ -77,6 +77,7 @@ test('batch preflight writes and retries staged assets without per-item scans', 
     const ctx = createServerCommandContext()
     const repository = createImportsRepository({ ...ctx,
       withConfiguredConn: (fn) => fn(db),
+      withConfiguredReadConn: (fn) => fn(db),
       importStorageStatus: capacity,
       inspectImageFile: async (file, { fileName, mimeType }) => ({ sourcePath: file, fileName, mimeType, fileSize: 10, hash: fileName.repeat(12) }),
       resolveImportStagingPath: (relative) => path.join(dir, 'staged', relative),

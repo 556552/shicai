@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { link, unlink } from 'node:fs/promises'
 import { normalizeClientRequestId } from '../runtime/idempotency.mjs'
 import { BINARY_IMPORT_BATCH, BINARY_IMPORT_FILES, withImportQuotaLock } from '../runtime/import-binary.mjs'
 import { IMPORT_CLEANUP_BATCH_SIZE } from '../runtime/config.mjs'
@@ -9,7 +10,7 @@ import { finishPreparedImportBatch, importPreparedAssetKey, importPreparedFileId
 import { materialAssetInsertValues, withAssetSourceMeta } from '../runtime/material-helpers.mjs'
 import { chunk, SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
 
-export function createImportsRepository(ctx, { prepareBatch = prepareImportAssetBatch } = {}) {
+export function createImportsRepository(ctx, { prepareBatch = prepareImportAssetBatch, publishLink = link } = {}) {
   const {
     actorLabel,
     appData,
@@ -374,48 +375,57 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
           const capacity = await importStorageStatus(imageSize + thumbnailSize, { skipUsageScan: true })
           if (!capacity.ok) throw new Error(capacity.warning)
         }
-        return withConfiguredConn(async (conn) => {
-        const session = await loadImportSession(conn, sessionId)
-        if (!['pending', 'preparing', 'failed', 'paused'].includes(session.status)) {
-          throw new Error('导入任务已经进入保存阶段，不能继续追加图片')
-        }
-        const [itemRows] = await conn.execute(
-          'SELECT id FROM import_items WHERE session_id = ? AND client_item_id = ? LIMIT 1',
-          [sessionId, clientItemId],
-        )
-        if (!itemRows.length) throw new Error('导入明细不存在')
-        const itemId = Number(itemRows[0].id)
+        const session = await (withConfiguredReadConn ?? withConfiguredConn)(async (conn) => {
+          const current = await loadImportSession(conn, sessionId)
+          if (!['pending', 'preparing', 'failed', 'paused'].includes(current.status)) {
+            throw new Error('导入任务已经进入保存阶段，不能继续追加图片')
+          }
+          return current
+        })
         const relativePath = importStagingRelativePath(session.sessionKey, clientItemId, assetIndex, image)
         const thumbnailRelativePath = image.thumbnail
           ? importStagingRelativePath(session.sessionKey, clientItemId, assetIndex, {
-              hash: image.thumbnail.hash,
-              mimeType: image.thumbnail.mimeType,
-            }, 'thumb')
-          : null
-        const absolutePath = resolveImportStagingPath(relativePath)
-        const [oldRows] = await conn.execute(
-          'SELECT staging_file_path, thumbnail_staging_file_path FROM import_item_assets WHERE session_id = ? AND client_item_id = ? AND asset_index = ?',
-          [sessionId, clientItemId, assetIndex],
-        )
-        const oldPaths = new Set(oldRows.flatMap((row) => [row.staging_file_path, row.thumbnail_staging_file_path]).filter(Boolean))
-        const writtenPaths = [relativePath, thumbnailRelativePath].filter((filePath) => filePath && !oldPaths.has(filePath))
-        let committed = false
+              hash: image.thumbnail.hash, mimeType: image.thumbnail.mimeType,
+            }, 'thumb') : null
+        const files = [
+          { relative: relativePath, image, size: imageSize },
+          ...(thumbnailRelativePath ? [{ relative: thumbnailRelativePath, image: image.thumbnail, size: thumbnailSize }] : []),
+        ].map((entry) => ({ ...entry, target: resolveImportStagingPath(entry.relative),
+          pending: `${resolveImportStagingPath(entry.relative)}.stage-pending-${randomUUID()}` }))
+        let commitAttempted = false
         try {
-          if (image.sourcePath) await writeImportStagingFileFromPath(absolutePath, image.sourcePath, imageSize)
-          else await writeImportStagingFile(absolutePath, image.buffer)
-          if (image.thumbnail && thumbnailRelativePath) {
-            const targetPath = resolveImportStagingPath(thumbnailRelativePath)
-            if (image.thumbnail.sourcePath) await writeImportStagingFileFromPath(targetPath, image.thumbnail.sourcePath, thumbnailSize)
-            else await writeImportStagingFile(targetPath, image.thumbnail.buffer)
+          // 图片字节写入独立临时文件，不能占用唯一数据库写租约。
+          for (const file of files) {
+            if (file.image.sourcePath) await writeImportStagingFileFromPath(file.pending, file.image.sourcePath, file.size)
+            else await writeImportStagingFile(file.pending, file.image.buffer)
           }
-          await conn.beginTransaction()
-          const [lockedSessionRows] = await conn.execute(
-            'SELECT status FROM import_sessions WHERE id = ? FOR UPDATE',
-            [sessionId],
-          )
-          if (!['pending', 'preparing', 'failed', 'paused'].includes(lockedSessionRows[0]?.status)) {
-            throw new Error('导入任务已经进入保存阶段，不能继续追加图片')
-          }
+          return await withConfiguredConn(async (conn) => {
+            let transaction = false
+            const linked = []
+            try {
+              await conn.beginTransaction()
+              transaction = true
+              const [[locked]] = await conn.execute('SELECT status, session_key FROM import_sessions WHERE id = ? FOR UPDATE', [sessionId])
+              if (!['pending', 'preparing', 'failed', 'paused'].includes(locked?.status) || locked.session_key !== session.sessionKey) {
+                throw new Error('导入任务已经进入保存阶段，不能继续追加图片')
+              }
+              // SQLite 的 FOR UPDATE 不加锁，先取得写锁再发布文件，避免不同进程交错回滚。
+              if (conn.driver === 'sqlite') await conn.execute('UPDATE import_sessions SET id = id WHERE id = ?', [sessionId])
+              const [itemRows] = await conn.execute('SELECT id FROM import_items WHERE session_id = ? AND client_item_id = ? LIMIT 1', [sessionId, clientItemId])
+              if (!itemRows.length) throw new Error('导入明细不存在')
+              const itemId = Number(itemRows[0].id)
+              // 同一会话的发布由行锁串行化；硬链接只创建不存在的内容寻址路径。
+              for (const file of files) {
+                try { await publishLink(file.pending, file.target); linked.push(file.target) } catch (error) {
+                  if (['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV', 'EPERM'].includes(error?.code)) {
+                    // 不支持硬链接的文件系统维持旧的原子复制路径；同会话仍由行锁保护。
+                    const info = await stat(file.target).catch((reason) => { if (reason.code !== 'ENOENT') throw reason })
+                    if (!info) { await writeImportStagingFileFromPath(file.target, file.pending, file.size); linked.push(file.target); continue }
+                  } else if (error?.code !== 'EEXIST') throw error
+                  const info = await stat(file.target)
+                  if (!info.isFile() || info.size !== file.size) throw new Error('导入暂存文件内容冲突，请清理该任务后重试', { cause: error })
+                }
+              }
           await conn.execute(
             `INSERT INTO import_item_assets
               (session_id, item_id, client_item_id, asset_index, file_name, mime_type, file_size,
@@ -462,22 +472,21 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
           await writeImportAudit(conn, sessionId, 'stage_asset', null, 'uploaded', {
             clientItemId, assetIndex, fileName: image.fileName, fileSize: imageSize,
           }, itemId)
-          await conn.commit()
-          committed = true
-          await removeImportStagingFiles(
-            oldRows
-              .flatMap((row) => [row.staging_file_path, row.thumbnail_staging_file_path])
-              .filter((filePath) => filePath && filePath !== relativePath && filePath !== thumbnailRelativePath),
-          )
-          return { clientItemId, assetIndex, fileName: image.fileName, mimeType: image.mimeType, fileSize: imageSize, contentHash: image.hash, stagingFilePath: relativePath }
-        } catch (error) {
-          if (!committed) {
-            const rolledBack = await conn.rollback().then(() => true, () => false)
-            if (rolledBack) await removeImportStagingFiles(writtenPaths)
-          }
-          throw error
+              commitAttempted = true
+              await conn.commit()
+              return { clientItemId, assetIndex, fileName: image.fileName, mimeType: image.mimeType, fileSize: imageSize, contentHash: image.hash, stagingFilePath: relativePath }
+            } catch (error) {
+              // 提交结果不明时绝不删除可能已发布的文件；确定未提交时仍持行锁安全回收。
+              if (transaction && !commitAttempted) {
+                await Promise.allSettled(linked.map((file) => unlink(file)))
+              }
+              if (transaction) await conn.rollback().catch(() => undefined)
+              throw error
+            }
+          })
+        } finally {
+          await Promise.allSettled(files.map((file) => unlink(file.pending)))
         }
-        })
       }
       // 批次已持有队列；旧单图调用也参与同一进程内的配额检查和写入串行化。
       return batch ? stage() : withImportQuotaLock(stage)
@@ -1303,7 +1312,7 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
         // 提交结果未知时绝不能清除文件，交给延迟回收按数据库引用确认。
         if (!commitAttempted && rollbackCertain) await finishPreparedImportBatch(preparedBatch).catch((cleanupError) => console.warn(`[import-session] 预写回收失败：${errorMessage(cleanupError)}`))
         if (error?.code === 'IMPORT_STAGE_CHANGED' && attempt < 2) {
-          return createImportsRepository(ctx, { prepareBatch }).commit_import_session(payload, req, attempt + 1)
+          return createImportsRepository(ctx, { prepareBatch, publishLink }).commit_import_session(payload, req, attempt + 1)
         }
         throw error
       }

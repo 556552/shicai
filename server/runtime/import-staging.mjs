@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readFile, readdir, rename, rm, stat, statfs, unlink, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, mkdir, readFile, readdir, rename, rm, stat, statfs, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { errorMessage } from '../utils/errors.mjs'
 import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
@@ -441,6 +441,9 @@ async function cleanupExpiredImportStaging() {
     })
     const entries = await readdir(importStagingDir, { withFileTypes: true })
     const deadline = Date.now() - IMPORT_STAGING_TTL_MS
+    // 活跃会话也回收超时的独立预写文件；发布前文件被清理会安全失败并可重试。
+    await Promise.allSettled(entries.filter((entry) => entry.isDirectory() && protectedSessionDirs.has(entry.name))
+      .map((entry) => cleanupPendingImportStaging(path.join(importStagingDir, entry.name), deadline, entry.name, withConfiguredConn)))
     await Promise.allSettled(
       entries
         .filter((entry) => entry.isDirectory() && !protectedSessionDirs.has(entry.name))
@@ -459,6 +462,38 @@ async function cleanupExpiredImportStaging() {
   })
 }
 
+async function cleanupPendingImportStaging(directory, deadline, sessionKey, withConnection) {
+  const entries = await readdir(directory, { withFileTypes: true })
+  for (const entry of entries) {
+    const match = entry.name.match(/^(.*)\.stage-pending-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(\.tmp-\d+-\d+-[a-f0-9]+)?$/i)
+    if (!entry.isFile() || !match) continue
+    const pending = path.join(directory, entry.name)
+    const info = await lstat(pending).catch((error) => { if (error.code !== 'ENOENT') throw error })
+    if (!info?.isFile() || info.mtimeMs >= deadline) continue
+    // 半写的临时文件尚未发布，无需查询引用。
+    if (match[2]) { await unlink(pending).catch((error) => { if (error.code !== 'ENOENT') throw error }); continue }
+    const published = path.join(directory, match[1])
+    const relative = path.posix.join('uploads', 'import-staging', sessionKey, match[1])
+    await withConnection(async (conn) => {
+      await conn.beginTransaction()
+      try {
+        const [[session]] = await conn.execute('SELECT id FROM import_sessions WHERE session_key = ? FOR UPDATE', [sessionKey])
+        if (!session) { await conn.rollback(); return }
+        if (conn.driver === 'sqlite') await conn.execute('UPDATE import_sessions SET id = id WHERE id = ?', [session.id])
+        const [items] = await conn.execute('SELECT id FROM import_items WHERE staging_file_path = ? LIMIT 1', [relative])
+        const [assets] = await conn.execute('SELECT id FROM import_item_assets WHERE staging_file_path = ? OR thumbnail_staging_file_path = ? LIMIT 1', [relative, relative])
+        const candidate = await lstat(pending).catch((error) => { if (error.code !== 'ENOENT') throw error })
+        const target = await lstat(published).catch((error) => { if (error.code !== 'ENOENT') throw error })
+        // 只删除与本预写文件同一 inode 的未引用目标；锁住会话，避免与提交交错。
+        if (!items.length && !assets.length && candidate?.isFile() && target?.isFile() &&
+            candidate.dev === target.dev && candidate.ino === target.ino) await unlink(published).catch((error) => { if (error.code !== 'ENOENT') throw error })
+        await unlink(pending).catch((error) => { if (error.code !== 'ENOENT') throw error })
+        await conn.commit()
+      } catch (error) { await conn.rollback().catch(() => undefined); throw error }
+    })
+  }
+}
+
 async function newestPathMtimeMs(targetPath) {
   const info = await stat(targetPath)
   if (!info.isDirectory()) return info.mtimeMs
@@ -468,19 +503,22 @@ async function newestPathMtimeMs(targetPath) {
 }
 
 async function directorySize(dir) {
+  let entries
+  try { entries = await readdir(dir, { withFileTypes: true }) } catch (error) {
+    // 目录不存在不占空间；其他错误不能当成零用量放行配额。
+    if (error?.code === 'ENOENT') return 0
+    throw error
+  }
   let total = 0
-  try {
-    const entries = await readdir(dir, { withFileTypes: true })
-    for (const entry of entries) {
-      const fullPath = path.join(dir, entry.name)
-      if (entry.isDirectory()) {
-        total += await directorySize(fullPath)
-      } else if (entry.isFile()) {
-        total += (await stat(fullPath)).size
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name)
+    if (entry.isDirectory()) total += await directorySize(fullPath)
+    else if (entry.isFile()) {
+      try { total += (await stat(fullPath)).size } catch (error) {
+        // 并发删除只跳过当前文件，继续统计其余条目。
+        if (error?.code !== 'ENOENT') throw error
       }
     }
-  } catch {
-    return total
   }
   return total
 }
@@ -556,6 +594,8 @@ async function writeImportStagingFileFromPath(targetPath, sourcePath, expectedSi
 
 export {
   cleanupExpiredImportStaging,
+  cleanupPendingImportStaging,
+  directorySize,
   importItemFromRow,
   importSessionFromRow,
   importStagingRelativePath,
