@@ -170,6 +170,7 @@ import {
   syncItemTags,
   syncItemTagsBatch,
   syncMaterialGroupTags,
+  syncMaterialItemsTags,
   syncQuoteGroupTags,
   syncQuoteItemsTags,
 } from './tags.mjs'
@@ -380,6 +381,7 @@ export function createServerCommandContext() {
   syncItemTags,
   syncItemTagsBatch,
   syncMaterialGroupTags,
+  syncMaterialItemsTags,
   syncQuoteGroupTags,
   syncQuoteItemsTags,
   syncRandomItemStats,

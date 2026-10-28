@@ -30,6 +30,8 @@ import {
 
 const AUTOMATION_TASK_ORDER = [...AUTOMATION_TASK_KINDS]
 const EVENT_TASK_KIND = 'post_import_rules'
+// 就绪探测与事件水位共用有效导入条件，避免已删除或零保存记录反复唤醒空写事务。
+const COMPLETED_IMPORT_FILTER_SQL = "status = 'completed' AND saved_count > 0 AND deleted_at IS NULL"
 const AUTOMATION_WORKER_ID = `automation-${hostname()}-${process.pid}-${randomUUID().slice(0, 8)}`.slice(0, 120)
 const AUTOMATION_HEARTBEAT_MS = Math.max(1000, Math.min(60_000, Math.floor(AUTOMATION_STALE_MS / 3)))
 const DEFAULT_TASKS = {
@@ -237,7 +239,7 @@ export function loadAutomationState() {
 
 async function currentCompletedImportId(conn) {
   const [rows] = await conn.query(
-    "SELECT COALESCE(MAX(id), 0) AS id FROM import_sessions WHERE status = 'completed' AND saved_count > 0 AND deleted_at IS NULL",
+    `SELECT COALESCE(MAX(id), 0) AS id FROM import_sessions WHERE ${COMPLETED_IMPORT_FILTER_SQL}`,
   )
   return Number(rows[0]?.id ?? 0)
 }
@@ -1146,7 +1148,7 @@ export async function runAutomationSchedulerOnce(commands, services) {
               OR (t.last_status = 'retrying' AND t.next_retry_at <= CURRENT_TIMESTAMP)
               OR (t.enabled = 1 AND t.kind <> ? AND t.last_status IN ('idle', 'success', 'error') AND t.next_run_at <= CURRENT_TIMESTAMP)
               OR (t.enabled = 1 AND t.kind = ? AND (
-                t.pending_event = 1 OR COALESCE((SELECT MAX(id) FROM import_sessions WHERE status = 'completed'), 0) > COALESCE(t.last_event_id, 0)
+                t.pending_event = 1 OR COALESCE((SELECT MAX(id) FROM import_sessions WHERE ${COMPLETED_IMPORT_FILTER_SQL}), 0) > COALESCE(t.last_event_id, 0)
               ))
             ))
          LIMIT 1

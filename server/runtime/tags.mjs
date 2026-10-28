@@ -132,6 +132,24 @@ async function syncMaterialGroupTags(conn, groupId) {
   })))
 }
 
+// 移动素材只需同步选中项；按编号分批，避免重建来源和目标整库的标签。
+async function syncMaterialItemsTags(conn, ids) {
+  const itemIds = [...new Set(ids.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))]
+  for (let offset = 0; offset < itemIds.length; offset += TAG_WRITE_BATCH_SIZE) {
+    const batch = itemIds.slice(offset, offset + TAG_WRITE_BATCH_SIZE)
+    const [rows] = await conn.query(
+      `SELECT id, title, value, tags_json FROM material_items
+       WHERE id IN (${batch.map(() => '?').join(',')}) AND deleted_at IS NULL`,
+      batch,
+    )
+    await syncItemTagsBatch(conn, rows.map((row) => ({
+      targetType: 'material',
+      itemId: Number(row.id),
+      tags: normalizeTags(parseJsonStringArray(row.tags_json), row.title, row.value),
+    })))
+  }
+}
+
 async function syncQuoteGroupTags(conn, groupId) {
   await conn.execute(
     `DELETE FROM item_tags
@@ -250,6 +268,7 @@ export {
   syncItemTags,
   syncItemTagsBatch,
   syncMaterialGroupTags,
+  syncMaterialItemsTags,
   syncQuoteGroupTags,
   syncQuoteItemsTags,
   tagsJsonFromBackup,

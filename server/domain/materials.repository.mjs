@@ -106,6 +106,7 @@ export function createMaterialsRepository(ctx) {
     syncItemTags,
     syncItemTagsBatch,
     syncMaterialGroupTags,
+    syncMaterialItemsTags,
     syncQuoteGroupTags,
     syncQuoteItemsTags,
     undoOperation,
@@ -2224,10 +2225,7 @@ export function createMaterialsRepository(ctx) {
              WHERE id IN (${selectedPlaceholders}) AND deleted_at IS NULL`,
             [targetGroupId, ...selectedIds],
           )
-          await syncMaterialGroupTags(conn, targetGroupId)
-          for (const sourceGroupId of sourceGroupIds) {
-            if (sourceGroupId !== targetGroupId) await syncMaterialGroupTags(conn, sourceGroupId)
-          }
+          await syncMaterialItemsTags(conn, selectedIds)
           await writeOperationJournal(conn, {
             action: 'move_items',
             targetType: 'material_item',

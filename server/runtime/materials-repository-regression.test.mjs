@@ -23,6 +23,7 @@ function repositoryContext(conn, overrides = {}) {
       }
     },
     syncMaterialGroupTags: async () => undefined,
+    syncMaterialItemsTags: async () => undefined,
     uniquePositiveIds: (values) => [...new Set(values.map(Number).filter((value) => value > 0))],
     withConfiguredConn: async (handler) => handler(conn),
     writeDataVersion: async () => undefined,

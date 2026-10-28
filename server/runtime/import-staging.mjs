@@ -10,6 +10,7 @@ import { parseSourceArtifactJson } from './source-artifacts.mjs'
 import { syncItemTags } from './tags.mjs'
 import { withConfiguredConn } from './schema.mjs'
 import { cleanupPreparedImports } from './import-prepared-cleanup.mjs'
+import { cleanupStagingDirectories } from './import-staging-cleanup.mjs'
 import {
   IMPORT_DISK_WATERMARK_BYTES,
   IMPORT_LIBRARY_QUOTA_BYTES,
@@ -439,20 +440,13 @@ async function cleanupExpiredImportStaging() {
       )
       return new Set(rows.map((row) => safePathSegment(row.session_key, 'session', 80)))
     })
-    const entries = await readdir(importStagingDir, { withFileTypes: true })
-    const deadline = Date.now() - IMPORT_STAGING_TTL_MS
-    // 活跃会话也回收超时的独立预写文件；发布前文件被清理会安全失败并可重试。
-    await Promise.allSettled(entries.filter((entry) => entry.isDirectory() && protectedSessionDirs.has(entry.name))
-      .map((entry) => cleanupPendingImportStaging(path.join(importStagingDir, entry.name), deadline, entry.name, withConfiguredConn)))
-    await Promise.allSettled(
-      entries
-        .filter((entry) => entry.isDirectory() && !protectedSessionDirs.has(entry.name))
-        .map(async (entry) => {
-          const fullPath = path.join(importStagingDir, entry.name)
-          const newestMtimeMs = await newestPathMtimeMs(fullPath)
-          if (newestMtimeMs < deadline) await rm(fullPath, { recursive: true, force: true })
-        }),
-    )
+    // 活跃会话仍回收超时预写文件；统一限流，避免所有会话同时占用磁盘和数据库。
+    await cleanupStagingDirectories({
+      directory: importStagingDir,
+      protectedSessionDirs,
+      deadline: Date.now() - IMPORT_STAGING_TTL_MS,
+      cleanupPending: (directory, deadline, sessionKey) => cleanupPendingImportStaging(directory, deadline, sessionKey, withConfiguredConn),
+    })
   } catch {
     // 暂存目录清理是后台维护动作，失败不阻断用户保存。
   }
@@ -492,14 +486,6 @@ async function cleanupPendingImportStaging(directory, deadline, sessionKey, with
       } catch (error) { await conn.rollback().catch(() => undefined); throw error }
     })
   }
-}
-
-async function newestPathMtimeMs(targetPath) {
-  const info = await stat(targetPath)
-  if (!info.isDirectory()) return info.mtimeMs
-  const children = await readdir(targetPath, { withFileTypes: true })
-  const childTimes = await Promise.all(children.map((entry) => newestPathMtimeMs(path.join(targetPath, entry.name))))
-  return Math.max(info.mtimeMs, ...childTimes)
 }
 
 async function directorySize(dir) {
