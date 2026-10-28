@@ -1,5 +1,6 @@
 import mysql from 'mysql2/promise'
 import { errorMessage } from '../utils/errors.mjs'
+import { limitPoolAcquisition } from './pool-admission.mjs'
 import {
   DB_ACQUIRE_TIMEOUT_MS,
   DB_CONNECT_TIMEOUT_MS,
@@ -37,40 +38,34 @@ function withMysqlCommandTimeouts(conn) {
   if (conn[MYSQL_TIMEOUT_WRAPPED]) return conn
   const query = conn.query.bind(conn)
   const execute = conn.execute.bind(conn)
-  conn.query = (statement, values) => query(mysqlStatementWithTimeout(statement), values)
-  conn.execute = (statement, values) => execute(mysqlStatementWithTimeout(statement), values)
-  Object.defineProperty(conn, MYSQL_TIMEOUT_WRAPPED, { value: true })
-  return conn
-}
-
-function acquireMysqlConnection(originalGetConnection) {
-  let expired = false
-  const pending = originalGetConnection()
-  return new Promise((resolve, reject) => {
-    const timeoutId = setTimeout(() => {
-      expired = true
-      const error = new Error(`数据库连接池等待超过 ${DB_ACQUIRE_TIMEOUT_MS}ms`)
-      error.code = 'DB_CONNECTION_ACQUIRE_TIMEOUT'
-      reject(error)
-    }, DB_ACQUIRE_TIMEOUT_MS)
-    timeoutId.unref?.()
-    pending.then((conn) => {
-      clearTimeout(timeoutId)
-      if (expired) {
-        conn.release()
-        return
-      }
-      resolve(withMysqlCommandTimeouts(conn))
-    }, (error) => {
-      clearTimeout(timeoutId)
-      if (!expired) {
-        if (!error?.code && /queue limit/i.test(`${error?.message ?? error}`)) {
-          error.code = 'DB_CONNECTION_QUEUE_FULL'
+  const pending = new Set()
+  let timeoutError
+  const call = (command, statement, values) => {
+    if (timeoutError) return Promise.reject(timeoutError)
+    return new Promise((resolve, reject) => {
+      pending.add(reject)
+      const fail = (error) => {
+        if (!pending.delete(reject)) return
+        if (error?.code === 'PROTOCOL_SEQUENCE_TIMEOUT') {
+          // 销毁不会立即结算驱动中尚未派发的 SQL；同一租约的并发调用必须一起结束等待。
+          timeoutError = error
+          for (const rejectPending of pending) rejectPending(error)
+          pending.clear()
+          try { conn.destroy() } catch { /* 清理失败不能覆盖原始 SQL 超时。 */ }
         }
         reject(error)
       }
+      try {
+        command(mysqlStatementWithTimeout(statement), values).then((result) => {
+          if (pending.delete(reject)) resolve(result)
+        }, fail)
+      } catch (error) { fail(error) }
     })
-  })
+  }
+  conn.query = (statement, values) => call(query, statement, values)
+  conn.execute = (statement, values) => call(execute, statement, values)
+  Object.defineProperty(conn, MYSQL_TIMEOUT_WRAPPED, { value: true })
+  return conn
 }
 
 function mysqlConnectionOptions(config, includeDatabase = true) {
@@ -98,17 +93,17 @@ export function createMysqlPool(config) {
       + `（实例 ${DB_DEPLOYMENT_INSTANCE_COUNT}，服务端 ${DB_SERVER_MAX_CONNECTIONS}，预留 ${DB_POOL_RESERVED_CONNECTIONS}）`,
     )
   }
-  const pool = mysql.createPool({
+  const pool = limitPoolAcquisition(mysql.createPool({
     ...mysqlConnectionOptions(config),
-    waitForConnections: true,
+    waitForConnections: false,
     connectionLimit: DB_POOL_EFFECTIVE_CONNECTION_LIMIT,
     maxIdle: Math.min(DB_POOL_MAX_IDLE, DB_POOL_EFFECTIVE_CONNECTION_LIMIT),
     idleTimeout: DB_POOL_IDLE_TIMEOUT_MS,
     queueLimit: DB_POOL_QUEUE_LIMIT,
     enableKeepAlive: true,
-  })
+  }), { connectionLimit: DB_POOL_EFFECTIVE_CONNECTION_LIMIT, queueLimit: DB_POOL_QUEUE_LIMIT, acquireTimeoutMs: DB_ACQUIRE_TIMEOUT_MS })
   const originalGetConnection = pool.getConnection.bind(pool)
-  pool.getConnection = () => acquireMysqlConnection(originalGetConnection)
+  pool.getConnection = async () => withMysqlCommandTimeouts(await originalGetConnection())
   pool.getReadConnection = pool.getConnection
   return pool
 }

@@ -341,9 +341,9 @@ const server = http.createServer(async (req, res) => {
     if (await clipboardHelperRelease.serve(req, res, url, requireScopedAccess)) return
 
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/api/library-files/')) {
-      if (!libraryTicketAllowsRequest(url) && !await libraryReadSessionAllows(url, withConfiguredConn) && !requireScopedAccess(req, res, 'get_library_file')) return
+      if (!libraryTicketAllowsRequest(url) && !await libraryReadSessionAllows(url, withConfiguredReadConn) && !requireScopedAccess(req, res, 'get_library_file')) return
       if (await maintenanceBarrier.runShared(() => serveLibraryFile(req, res, url, {
-        withConfiguredConn, sendJson, securityHeaders: SECURITY_HEADERS,
+        withConfiguredConn: withConfiguredReadConn, sendJson, securityHeaders: SECURITY_HEADERS,
       }))) return
       sendJson(res, 404, { error: '文件资源地址不存在' })
       return
