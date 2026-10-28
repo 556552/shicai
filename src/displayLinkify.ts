@@ -120,8 +120,10 @@ function takeWww(source: string, start: number): Omit<DisplayLinkMatch, 'href'> 
 }
 
 function takeMailto(source: string, start: number): Omit<DisplayLinkMatch, 'href'> | null {
-  const at = source.indexOf('@', start + 'mailto:'.length)
-  if (at < 0) return null
+  // 地址只能紧跟 mailto:；越过非法字符继续找 @ 会在长文中反复扫描后缀。
+  let at = start + 'mailto:'.length
+  while (at < source.length && EMAIL_LOCAL_PATTERN.test(source[at])) at += 1
+  if (source[at] !== '@') return null
   const email = takeEmailAround(source, at)
   if (!email || email.start !== start + 'mailto:'.length) return null
   return {
@@ -168,10 +170,21 @@ function isHttpSchemeAt(source: string, index: number) {
 
 function trimTrailingPunctuation(source: string, start: number, end: number) {
   let nextEnd = end
+  let extraParentheses: number | undefined
+  let extraBrackets: number | undefined
   while (nextEnd > start) {
     const char = source[nextEnd - 1] ?? ''
-    if (char === ')' && countChar(source, start, nextEnd, '(') >= countChar(source, start, nextEnd, ')')) break
-    if (char === ']' && countChar(source, start, nextEnd, '[') >= countChar(source, start, nextEnd, ']')) break
+    // 仅首次遇到对应闭括号时统计余额，之后每裁一个减一，保留原先遇到平衡括号即停止的规则。
+    if (char === ')') {
+      extraParentheses ??= countChar(source, start, nextEnd, ')') - countChar(source, start, nextEnd, '(')
+      if (extraParentheses <= 0) break
+      extraParentheses -= 1
+    }
+    if (char === ']') {
+      extraBrackets ??= countChar(source, start, nextEnd, ']') - countChar(source, start, nextEnd, '[')
+      if (extraBrackets <= 0) break
+      extraBrackets -= 1
+    }
     if (!TRAILING_PUNCTUATION.has(char)) break
     nextEnd -= 1
   }

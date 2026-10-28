@@ -92,8 +92,7 @@ function randomStatsWeight(row: RandomStatsRow, weightMode: RandomWeightMode) {
   return normalizeRandomWeight(row.weight)
 }
 
-function expectedRateFromStats(row: RandomStatsRow, rows: RandomStatsRow[], weightMode: RandomWeightMode, groupRatios: Record<number, number>) {
-  if (!row.enabled) return 0
+function createExpectedRateLookup(rows: RandomStatsRow[], weightMode: RandomWeightMode, groupRatios: Record<number, number>) {
   if (weightMode === 'groupRatio') {
     const groupTotals = new Map<number, number>()
     for (const item of rows) {
@@ -108,14 +107,18 @@ function expectedRateFromStats(row: RandomStatsRow, rows: RandomStatsRow[], weig
       return item.enabled && weight > 0 && groupTotal > 0 ? (weight / groupTotal) * ratio : 0
     })
     const total = weightedRows.reduce((sum, value) => sum + value, 0)
-    const index = rows.findIndex((item) => item.itemId === row.itemId)
-    return total > 0 && index >= 0 ? weightedRows[index] / total : 0
+    const rates = new Map<number, number>()
+    rows.forEach((item, index) => {
+      if (!rates.has(item.itemId)) rates.set(item.itemId, total > 0 ? weightedRows[index] / total : 0)
+    })
+    return (row: RandomStatsRow) => !Number.isNaN(row.itemId) ? rates.get(row.itemId) ?? 0 : 0
   }
   const total = rows.reduce((sum, item) => sum + randomStatsWeight(item, weightMode), 0)
-  return total > 0 ? randomStatsWeight(row, weightMode) / total : 0
+  return (row: RandomStatsRow) => total > 0 ? randomStatsWeight(row, weightMode) / total : 0
 }
 
-function buildFairnessRateRows(
+// eslint-disable-next-line react-refresh/only-export-components
+export function buildFairnessRateRows(
   rows: RandomStatsRow[],
   simulationRows: RandomSimulationRow[],
   weightMode: RandomWeightMode,
@@ -123,10 +126,12 @@ function buildFairnessRateRows(
 ) {
   const totalHits = rows.reduce((sum, row) => sum + row.hitCount, 0)
   const expectedByItemId = new Map(simulationRows.map((row) => [String(row.itemId), row.expectedRate]))
+  // 缺少模拟概率时才汇总一次权重，避免对每条统计重复扫描整个候选集。
+  let expectedRateForRow: ReturnType<typeof createExpectedRateLookup> | undefined
   return rows
     .map((row) => {
       const actualRate = totalHits > 0 ? row.hitCount / totalHits : 0
-      const expectedRate = expectedByItemId.get(String(row.itemId)) ?? expectedRateFromStats(row, rows, weightMode, groupRatios)
+      const expectedRate = expectedByItemId.get(String(row.itemId)) ?? (row.enabled ? (expectedRateForRow ??= createExpectedRateLookup(rows, weightMode, groupRatios))(row) : 0)
       return {
         actualRate,
         deviation: Math.abs(actualRate - expectedRate),
