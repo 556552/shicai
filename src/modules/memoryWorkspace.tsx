@@ -167,6 +167,7 @@ export function MemoryWorkspace({
               onLoadTimeline={onLoadTimeline}
             />
             <MemorySettingsPanel
+              defaultCollapsed
               settings={settings}
               groups={groups}
               tagOptions={tagOptions}

@@ -1,4 +1,7 @@
 import { ArrowRight, Command } from 'lucide-react'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import commandEmptyAsset from '../assets/states/command-empty.svg'
+import commandQueryAsset from '../assets/states/command-query.svg'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeSearchField } from '../ui/native'
 import type { CommandPaletteItem } from './commandPalette'
@@ -39,6 +42,8 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
   const visibleCommands = useMemo(() => {
     const filtered = commands.filter((command) => commandMatches(command, query)).slice(0, COMMAND_RESULT_LIMIT)
     if (!trimmedQuery) return filtered
+    // 没有命令匹配时保留真实空态；素材搜索仍由独立辅助操作提供。
+    if (!filtered.length) return filtered
     const searchCommand: CommandPaletteItem = {
       id: `global-search:${trimmedQuery}`,
       title: `全局搜索：${trimmedQuery}`,
@@ -46,10 +51,11 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
       description: '搜索素材、语录、历史、导入任务和标签',
       keywords: ['search', 'find', '全局', '搜索'],
       shortcut: 'Enter',
-      icon: <Command size={17} />,
+      icon: <NativeAssetIcon asset={commandQueryAsset} size={18} />,
       action: () => onSearch(trimmedQuery),
     }
-    return [searchCommand, ...filtered].slice(0, COMMAND_RESULT_LIMIT)
+    // 查询首行已经承担全局搜索，避免重复列出同一入口。
+    return [searchCommand, ...filtered.filter(command => command.id !== 'global-search-focus')].slice(0, COMMAND_RESULT_LIMIT)
   }, [commands, onSearch, query, trimmedQuery])
 
   useEffect(() => {
@@ -83,7 +89,14 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
       onClose()
       return
     }
-    if (!visibleCommands.length) return
+    if (!visibleCommands.length) {
+      if (event.key === 'Enter' && trimmedQuery) {
+        event.preventDefault()
+        onClose()
+        onSearch(trimmedQuery)
+      }
+      return
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       setActiveIndex((index) => Math.min(visibleCommands.length - 1, index + 1))
@@ -113,11 +126,11 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
   return (
     <DialogPortal>
       <NativeDialog
-        className="command-palette-dialog"
+        className={`command-palette-dialog${trimmedQuery ? ' has-command-query' : ''}`}
         label="命令面板"
         leaveWorkspaceChrome={leaveWorkspaceChrome}
         overlayClassName="command-palette-overlay"
-        title="命令面板"
+        title={trimmedQuery ? visibleCommands.length ? '命令面板 · 匹配结果' : '命令面板 · 没有匹配命令' : '命令面板'}
         eyebrow="快捷操作"
         onClose={onClose}
       >
@@ -172,11 +185,16 @@ export function CommandPaletteDialog({ commands, onClose, onSearch }: CommandPal
         ) : (
           <NativeEmptyState
             className="command-palette-empty"
-            icon={<Command size={22} />}
+            icon={<NativeAssetIcon asset={commandEmptyAsset} size={24} />}
             title="没有匹配命令"
             description="换一个关键词或直接输入搜索词。"
           />
         )}
+        {!visibleCommands.length && trimmedQuery ? (
+          <NativeButton variant="secondary" onClick={() => { onClose(); onSearch(trimmedQuery) }}>
+            全局搜索：{trimmedQuery}
+          </NativeButton>
+        ) : null}
       </NativeDialog>
     </DialogPortal>
   )

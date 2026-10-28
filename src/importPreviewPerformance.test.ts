@@ -50,7 +50,7 @@ describe('导入预览标签扫描复杂度', () => {
       '', '\t \t', '#Only', '#B #a\t#b #C', '正文\t#标签\t#中文 #标签',
       '正文 #A\t#a #B\tweight=0\tenabled=false', '文本\tweight=9999999999\t启用=否',
       'weight=no\tenabled=unknown\t#tag', '正文 #a #ab #a_b #a-b\t#AB #a_b',
-      '正文 ##abc\t##abc', '正文,#a；#b，#c;#d\t#A #E',
+      '正文 ##tag\t##tag', '正文,#a；#b，#c;#d\t#A #E',
       `正文 #${'a'.repeat(33)}\t#${'a'.repeat(32)}`, '正文 #é #😀\t#中文',
     ]
     for (const whitespace of [' ', '\u00a0', '\u2003', '\ufeff', '\v', '\f', '\r', '\n']) {

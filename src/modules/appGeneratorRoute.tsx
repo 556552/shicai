@@ -1,5 +1,5 @@
 import { ListPlus, Pencil, Save, X } from 'lucide-react'
-import { lazy, Suspense, type ComponentProps } from 'react'
+import { lazy, Suspense, useState, type ComponentProps } from 'react'
 import type { ResultDisplayMode } from '../displayEngine'
 import { NativeButton, NativeEmptyState, NativeTextField } from '../ui/native'
 import { AmbientSurface } from './AmbientSurface'
@@ -13,7 +13,7 @@ import { GenerationFeedbackPanel, GenerationIntentPanel } from './feedbackPanels
 import { GeneratorEmptyGuide, generatorEmptyGuideText } from './generatorEmptyGuide'
 import { ResultActions, ResultDraftEditor } from './resultActions'
 import { useDisplayAreaTools } from './useDisplayAreaTools'
-import { WorkspaceIcon } from './workspaceIdentity'
+import { WorkspaceIcon, WorkspacePageHeader } from './workspaceIdentity'
 
 // 查找条只在按下 ⌘F 或点开按钮后才需要，整套检索逻辑不该压在生成页首屏。
 const FindInPageBar = lazy(() => import('./FindInPageBar').then((module) => ({ default: module.FindInPageBar })))
@@ -50,6 +50,7 @@ export type AppGeneratorResultPresentation =
   | { kind: 'text'; text: AppGeneratorTextPresentation }
 
 export type AppGeneratorResultView = {
+  error: { message: string; busy: boolean; onRetry: () => void } | null
   actions: Omit<ComponentProps<typeof ResultActions>, 'resultCount'> | null
   count: number
   displayMode: ResultDisplayMode
@@ -74,6 +75,7 @@ export type AppGeneratorRouteProps = {
 
 /** Generator route with presentation-only branching isolated from application orchestration. */
 export function AppGeneratorRoute({ active, intent, overview, progress, result, recent, onOpenHistory }: AppGeneratorRouteProps) {
+  const [feedbackFocused, setFeedbackFocused] = useState(false)
   const {
     closeFind,
     copyRich,
@@ -92,18 +94,43 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result, 
     exportName: result.editor?.name?.trim() || result.sourceLabel?.trim() || '生成结果',
     plainText: result.text,
   })
+  const intentFocused = Boolean(intent && !progress && !result.error)
+  const showFeedback = Boolean(feedbackFocused && result.feedback?.enabled && result.feedback.assessment && !progress && !result.error)
+  const feedbackPanel = result.feedback ? <GenerationFeedbackPanel {...result.feedback} onAssess={(value, reason) => {
+    setFeedbackFocused(true)
+    result.feedback?.onAssess(value, reason)
+  }} onRegenerate={() => { setFeedbackFocused(false); return result.feedback?.onRegenerate() }} /> : null
   if (!active) return null
   // 已有素材时使用工作台空态；首次使用仍保留示例、导入和添加素材的真实入口。
   const readyToGenerate = !result.text && result.presentation.kind === 'text'
     && !result.presentation.text.libraryEmpty && !result.presentation.text.currentGroupEmpty
 
   return (
-    <section className="workspace-module-page generator-workspace-page generator-home-page">
+    <section className={`workspace-module-page generator-workspace-page generator-home-page${intentFocused || showFeedback ? ' generator-feedback-focus' : ''}`}>
+      {intentFocused || showFeedback ? <>
+        <WorkspacePageHeader className="generation-feedback-title" module="generator" title="随机生成" eyebrow={null} description={null} />
+        {intentFocused && intent ? <>
+          <GenerationIntentPanel {...intent} />
+          <div className="generation-feedback-actions"><NativeButton className="native-action-button primary" disabled={overview.disabled} type="button" onClick={() => { intent.onClose?.(); overview.onGenerate() }}>生成</NativeButton><NativeButton className="native-action-button" type="button" onClick={intent.onClose}>返回生成</NativeButton></div>
+        </> : <>{feedbackPanel}<NativeButton className="native-action-button generation-feedback-return" type="button" onClick={() => setFeedbackFocused(false)}>返回结果</NativeButton></>}
+      </> : <>
       <Suspense fallback={null}>
-        <GeneratorWorkspaceOverview {...overview} />
+        <GeneratorWorkspaceOverview {...overview} onGenerate={() => { setFeedbackFocused(false); overview.onGenerate() }} />
       </Suspense>
 
-      {intent ? <GenerationIntentPanel {...intent} /> : null}
+      {progress ? (
+        <section className="generation-progress" role="status" aria-live="polite">
+          <span>
+            <small>生成进度 · {progress.current}/{progress.total}</small>
+            <strong>{progress.label}</strong>
+            <em>{progress.detail}</em>
+          </span>
+          <progress value={progress.current} max={progress.total} />
+          <NativeButton className="native-action-button" onClick={progress.onCancel} disabled={progress.cancelDisabled}>
+            <X size={15} /><span>取消</span>
+          </NativeButton>
+        </section>
+      ) : null}
 
       <AmbientSurface
         className={`result-ambient-panel generator-home-results ${readyToGenerate ? 'generator-home-results-empty' : ''} ${result.displayMode === 'document' ? 'result-document-mode' : ''}`}
@@ -123,7 +150,7 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result, 
               resultCount={result.count}
               find={findAvailable ? { active: findOpen, onToggle: toggleFind } : null}
               copyRich={{ label: richCopyLabel, onCopy: () => void copyRich() }}
-              exportAs={{ onHtml: exportHtml, onMarkdown: exportMarkdown, onPdf: () => void exportPdf() }}
+              exportAs={{ onHtml: exportHtml, onMarkdown: exportMarkdown, onPdf: exportPdf }}
             />
           ) : null}
         </div>
@@ -145,6 +172,7 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result, 
         {findOpen && findAvailable ? (
           <Suspense fallback={null}>
             <FindInPageBar
+              searchIcon={null}
               containerRef={findScopeRef}
               contentKey={`${result.count}:${result.displayMode}`}
               onClose={closeFind}
@@ -152,7 +180,7 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result, 
           </Suspense>
         ) : null}
 
-        {result.feedback ? <GenerationFeedbackPanel {...result.feedback} /> : null}
+        {feedbackPanel}
 
         {result.editor ? (
           <div className="result-draft-panel">
@@ -189,7 +217,14 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result, 
           ref={setDisplaySource}
           onKeyDown={(event) => handleFindShortcut(event)}
         >
-          {readyToGenerate ? (
+          {result.error ? (
+            <section className="generator-result-error" role="alert">
+              <strong>暂时无法生成</strong>
+              <p>{result.error.message}</p>
+              <small>重试不会重复保存结果；也可以先调整生成范围。</small>
+              <NativeButton variant="primary" disabled={result.error.busy} onClick={result.error.onRetry}>重新尝试生成</NativeButton>
+            </section>
+          ) : readyToGenerate ? (
             <NativeEmptyState
               className="generator-home-empty"
               icon={<WorkspaceIcon module="generator" size="entry" />}
@@ -229,6 +264,7 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result, 
           <NativeButton className="native-action-button" onClick={onOpenHistory}>查看历史</NativeButton>
         </footer>
       ) : null}
+      </>}
     </section>
   )
 }

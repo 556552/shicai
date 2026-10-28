@@ -102,7 +102,6 @@ export function MaterialComposerPanel({
   onComplexTextKeyDown,
   onComplexTextPaste,
   onComplexTitleKeyDown,
-  onImportText,
   onOpenDocumentImport,
   onRemoveComplexDraft,
   onSaveComplexMaterials,
@@ -175,7 +174,7 @@ export function MaterialComposerPanel({
                 />
               </div>
               <div className="button-row">
-                <NativeButton className="native-action-button" onClick={onImportText} disabled={!statusOk || busy}>
+                <NativeButton className="native-action-button" onClick={onOpenDocumentImport} disabled={!statusOk || busy}>
                   <Upload size={17} />
                   <span>导入中心</span>
                 </NativeButton>

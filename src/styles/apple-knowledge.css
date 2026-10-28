@@ -16,7 +16,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--apple-space-3);
-  padding: 0 0 var(--apple-space-3);
+  padding: 0;
   background: var(--apple-bg);
 }
 
@@ -26,11 +26,14 @@
   min-width: 220px;
   gap: var(--apple-space-1);
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
   line-height: var(--apple-leading-caption);
 }
 
-.knowledge-search-field .native-search-field { width: 100%; }
+.knowledge-search-field .native-search-field { width: 100%; height: var(--apple-control-height); }
+.knowledge-search-field .native-search-input { min-height: 0; height: 100%; padding-block: 0; padding-left: var(--apple-space-2); }
+.knowledge-search-field .native-field-icon { display: none; }
 
 /* 三项按设计保留完整标签；缩放文字时同比扩展，不挤压为省略号。 */
 .knowledge-toolbar .native-segmented {
@@ -216,6 +219,7 @@
   min-height: 0;
   flex-direction: column;
   align-items: flex-start;
+  justify-content: flex-start;
   gap: var(--apple-space-3);
   padding: var(--apple-space-5);
   text-align: left;
@@ -250,7 +254,7 @@
   overflow: hidden;
   margin-top: 0;
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
+  font-size: var(--apple-type-body);
   line-height: var(--apple-leading-caption);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -402,7 +406,7 @@
 
 .knowledge-results,
 .knowledge-directory {
-  padding-top: var(--apple-space-3);
+  padding-top: 0;
 }
 
 .knowledge-directory-grid {
@@ -475,6 +479,7 @@
   min-height: 0;
   flex-direction: column;
   align-items: flex-start;
+  justify-content: flex-start;
   gap: var(--apple-space-3);
   padding: var(--apple-space-5);
   text-align: left;
@@ -508,7 +513,7 @@
 
 .knowledge-reader {
   max-width: 880px;
-  margin: 0 auto;
+  margin: 0;
   padding-bottom: var(--apple-space-8);
 }
 
@@ -517,6 +522,9 @@
 }
 
 .knowledge-back-action {
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-caption);
   min-height: var(--apple-control-height);
   padding: 0 var(--apple-space-3);
   color: var(--apple-text);
@@ -588,7 +596,7 @@
   display: grid;
   gap: 0;
   margin: 0;
-  padding-left: var(--apple-space-5);
+  padding-left: var(--apple-space-3-5);
 }
 
 .knowledge-pitfall {
@@ -614,6 +622,8 @@
   background: var(--apple-control);
   font-size: var(--apple-type-caption);
 }
+
+.knowledge-source-guide + .knowledge-related-topics { margin-top: var(--apple-space-3-5); }
 
 .knowledge-related-topics {
   display: grid;
@@ -684,36 +694,40 @@
 
 .knowledge-editor-dialog {
   width: min(720px, calc(100vw - var(--apple-space-6)));
+  height: min(820px, calc(100dvh - 40px));
+  max-height: none;
 }
 
 .knowledge-editor-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--apple-space-4);
+  gap: var(--apple-space-3);
 }
 
 .knowledge-editor-form label {
   display: grid;
   min-width: 0;
-  gap: var(--apple-space-2);
+  gap: var(--apple-space-1);
 }
 
 .knowledge-editor-form label > span {
-  color: var(--apple-text);
+  color: var(--apple-text-secondary);
   font-size: var(--apple-type-subheadline);
-  font-weight: var(--apple-weight-semibold);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-caption);
 }
 
 .knowledge-editor-form label > span i {
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
+  font-size: inherit;
   font-style: normal;
-  font-weight: var(--apple-weight-regular);
+  font-weight: inherit;
 }
 
 .knowledge-editor-form label > small {
   color: var(--apple-danger);
-  line-height: var(--apple-leading-ui);
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
 }
 
 .knowledge-editor-submit-error,
@@ -724,8 +738,12 @@
 .knowledge-editor-submit-error {
   grid-column: 1 / -1;
   margin: 0;
+  padding: var(--apple-space-2-5);
+  border-radius: var(--apple-radius-control);
   color: var(--apple-danger);
-  line-height: var(--apple-leading-compact);
+  background: var(--semantic-canvas-raised);
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
 }
 
 .knowledge-editor-form .native-text-field,
@@ -733,12 +751,17 @@
   width: 100%;
 }
 
+.knowledge-editor-dialog.is-invalid { height: min(760px, calc(100dvh - 40px)); }
+.knowledge-editor-form[data-invalid] .knowledge-editor-optional { display: none; }
+.knowledge-editor-form[data-invalid] .knowledge-editor-source-url { grid-column: 1 / -1; }
+
 .knowledge-editor-wide {
   grid-column: 1 / -1;
 }
 
 .knowledge-delete-dialog {
   width: min(460px, calc(100vw - var(--apple-space-6)));
+  height: min(320px, calc(100dvh - 40px));
 }
 
 .knowledge-delete-dialog p {
@@ -812,6 +835,68 @@
   margin-top: var(--apple-space-3);
   color: var(--apple-text-tertiary);
 }
+
+/* 搜索结果采用紧凑文本行；大列表仍保留既有虚拟行高契约。 */
+.knowledge-results > header > div { display: grid; gap: var(--apple-space-3); }
+.knowledge-results h2 { margin: 0; font-size: var(--apple-type-title-2); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-section); }
+.knowledge-results > header p { margin: 0; color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.knowledge-results .knowledge-entry-list { border: 0; border-radius: 0; }
+.knowledge-results .knowledge-entry-row { display: block; min-height: 44px; margin-bottom: var(--apple-space-3); padding: 0; border: 0; }
+.knowledge-results :is(.knowledge-entry-symbol, .knowledge-entry-meta, .knowledge-entry-copy i) { display: none; }
+.knowledge-results .knowledge-entry-copy { display: block; }
+.knowledge-results .knowledge-entry-copy strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
+.knowledge-results .knowledge-entry-copy > small { font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.knowledge-results .knowledge-entry-list.virtualized .knowledge-entry-row { min-height: 76px; margin-bottom: 0; padding-block: var(--apple-space-4); }
+
+/* 个人条目与无结果视图共用现有阅读/筛选状态，按最新稿收起无关概览。 */
+.knowledge-personal-title { margin: 0; font-size: var(--apple-type-title-1); line-height: var(--apple-control-height); }
+.knowledge-workspace-page[data-entry-kind='custom'] > :is(.workspace-page-header, .knowledge-toolbar, .knowledge-active-filters) { display: none; }
+.knowledge-reader[data-kind='custom'] { width: 100%; max-width: none; margin: 0; }
+.knowledge-reader[data-kind='custom'] > header { padding-bottom: var(--apple-space-3); }
+.knowledge-reader[data-kind='custom'] .knowledge-reader-heading { margin-top: 0; gap: var(--apple-space-1); }
+.knowledge-reader[data-kind='custom'] h2 { order: -1; font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
+.knowledge-reader[data-kind='custom'] .eyebrow { font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
+.knowledge-reader[data-kind='custom'] .knowledge-reader-actions { margin-top: var(--apple-space-3); }
+.knowledge-reader[data-kind='custom'] > section { display: block; padding: 0 0 var(--apple-space-3); border: 0; }
+.knowledge-reader[data-kind='custom'] > section + section { padding: var(--apple-space-2-5); border-bottom: 1px solid var(--apple-separator); }
+.knowledge-reader[data-kind='custom'] > section + section h3 { font-size: var(--apple-type-subheadline); line-height: var(--apple-leading-caption); }
+.knowledge-reader[data-kind='custom'] .knowledge-tag-list { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.knowledge-reader[data-kind='custom'] .knowledge-section-number { display: none; }
+.knowledge-reader[data-kind='custom'] h3 { margin-bottom: var(--apple-space-1); font-size: var(--apple-type-section); line-height: var(--apple-leading-form); }
+.knowledge-reader[data-kind='custom'] .knowledge-custom-body { color: var(--apple-text-secondary); }
+.knowledge-reader[data-kind='custom'] .knowledge-custom-source { display: block; overflow-wrap: anywhere; min-height: 0; padding: 0; border: 0; color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.knowledge-workspace-page[data-empty] .workspace-page-header { min-height: 0; }
+.knowledge-workspace-page[data-empty] .workspace-page-header :is(.workspace-identity-icon, .eyebrow, small, .workspace-page-header-actions),
+.knowledge-workspace-page[data-empty] .knowledge-toolbar .native-segmented,
+.knowledge-workspace-page[data-empty] .knowledge-results > header { display: none; }
+.knowledge-workspace-page[data-empty] .knowledge-active-filters .native-button { min-height: var(--apple-control-height); padding: 0 var(--apple-space-3); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); color: var(--apple-text); background: var(--apple-control); font-size: var(--apple-type-subheadline); }
+.knowledge-workspace-page[data-empty] .native-empty-state { width: 100%; min-height: 200px; padding: var(--apple-space-6); align-items: start; text-align: left; }
+.knowledge-workspace-page[data-empty] .native-empty-state > :is(strong, p) { width: 100%; max-width: none; }
+
+.knowledge-workspace-page[data-empty] .native-empty-state-action { width: 100%; margin-top: 0; align-self: stretch; justify-content: flex-start; }
+
+.knowledge-feature-card > span { line-height: var(--apple-leading-caption); }
+.knowledge-workspace-page .workspace-page-header { align-items: flex-start; }
+.knowledge-workspace-page .workspace-page-header-actions { width: 120px; justify-content: flex-start; }
+.knowledge-workspace-page .workspace-page-header-actions .native-button { min-width: 76px; padding-inline: var(--apple-space-2-5); }
+/* 标题组节奏由父级gap统一控制，避免全局eyebrow外边距重复叠加。 */
+.knowledge-workspace-page .eyebrow { margin: 0; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.knowledge-reader[data-kind='custom'] .eyebrow { font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
+
+/* 页头身份与最新设计共用 28px 图标槽，避免在标题前多占一行间距。 */
+.knowledge-workspace-page .workspace-identity-icon { width: 28px; height: 28px; }
+.knowledge-source-description { font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
+:is(.knowledge-editor-dialog, .knowledge-delete-dialog) { border: 0; corner-shape: round; }
+:is(.knowledge-editor-dialog, .knowledge-delete-dialog) .native-dialog-header { min-height: 83px; padding: var(--apple-space-4); background: var(--apple-surface); }
+:is(.knowledge-editor-dialog, .knowledge-delete-dialog) .native-dialog-title { margin: 0; font-size: var(--apple-type-title-2); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-section); }
+:is(.knowledge-editor-dialog, .knowledge-delete-dialog) .native-dialog-body { padding: var(--apple-space-4); }
+:is(.knowledge-editor-dialog, .knowledge-delete-dialog) .native-dialog-footer { min-height: 68px; border-top: 0; justify-content: flex-end; padding: var(--apple-space-4); background: var(--apple-surface); }
+/* 紧凑文本区按控件高度分配上下留白，保留完整正文行高。 */
+.knowledge-editor-form .native-text-area { min-height: var(--apple-control-height); height: var(--apple-control-height); padding-block: max(0px, calc((var(--apple-control-height) - var(--apple-leading-form) - 2px) / 2)); resize: vertical; }
+.knowledge-delete-dialog .knowledge-delete-warning { margin-bottom: var(--apple-space-3); padding: var(--apple-space-2-5); color: var(--apple-danger); border-radius: var(--apple-radius-control); background: var(--semantic-canvas-raised); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.knowledge-editor-dialog .native-button-secondary, .knowledge-delete-dialog .native-button-secondary { min-width: 64px; }
+.knowledge-editor-dialog .native-button-primary { min-width: 80px; }
+.knowledge-delete-dialog .native-button-danger { min-width: 80px; color: var(--apple-text-on-accent); background: var(--apple-danger); }
 
 @media (max-width: 980px) {
   .knowledge-category-grid {

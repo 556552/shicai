@@ -149,6 +149,7 @@ type UseRandomGenerationExecutionOptions = {
   setters: GenerationExecutionResultSetters & {
     setActiveFeedbackLoopId: Dispatch<SetStateAction<string | null>>
     setExpandedResultKeys: Dispatch<SetStateAction<Set<string>>>
+    setGenerationError: Dispatch<SetStateAction<string | null>>
     setGenerationProgress: Dispatch<SetStateAction<GenerationProgress | null>>
     setLastGeneratedItemIds: Dispatch<SetStateAction<Set<number>>>
     setLastGeneratedUniqueKeys: Dispatch<SetStateAction<Set<string>>>
@@ -217,6 +218,7 @@ export function useRandomGenerationExecution({
   const {
     setActiveFeedbackLoopId,
     setExpandedResultKeys,
+    setGenerationError,
     setGenerationProgress,
     setLastGeneratedItemIds,
     setLastGeneratedUniqueKeys,
@@ -477,6 +479,7 @@ export function useRandomGenerationExecution({
   }
 
   async function generate() {
+    setGenerationError(null)
     const count = Math.max(1, Math.floor(Number.isFinite(generationCount) ? generationCount : 1))
     if (count > MAX_GENERATION_COUNT) {
       setNotice(`生成数量不能超过 ${MAX_GENERATION_COUNT} 条`)
@@ -512,6 +515,7 @@ export function useRandomGenerationExecution({
     })
     try {
       const actionCompleted = await runAction(async () => {
+      try {
       const seed = randomSeed.trim()
       if (useMixedGroups) {
         if (isSmartViewSource && (smartViews.find((view) => view.id === generationSourceScope.smartViewId)?.itemCount ?? 0) === 0) {
@@ -583,6 +587,11 @@ export function useRandomGenerationExecution({
         ruleSnapshot,
         sourceName,
         text,
+      }
+      } catch (error) {
+        // 取消不当作失败；原错误仍交给 runAction 回显并维护忙态。
+        if (!generationController.signal.aborted) setGenerationError(errorMessage(error))
+        throw error
       }
       })
       if (!actionCompleted && feedbackLoopId && !feedbackOutcomeRecorded) {

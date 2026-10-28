@@ -60,13 +60,16 @@ export function BaziArchivePanel({
         <small>独立保存在当前设备，不进入素材与生成历史</small>
       </div>
       <div className="bazi-archive-save">
-        <NativeTextField
-          aria-label="档案名称"
-          maxLength={80}
-          placeholder="档案名称，例如：本人"
-          value={archiveName}
-          onChange={(event) => onArchiveNameChange(event.target.value)}
-        />
+        <label className="bazi-field">
+          <span>档案名称</span>
+          <NativeTextField
+            aria-label="档案名称"
+            maxLength={80}
+            placeholder="档案名称，例如：本人"
+            value={archiveName}
+            onChange={(event) => onArchiveNameChange(event.target.value)}
+          />
+        </label>
         <NativeButton disabled={!canSave} leadingIcon={<Save size={15} />} variant="secondary" onClick={onSave}>
           保存当前命盘
         </NativeButton>

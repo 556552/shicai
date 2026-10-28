@@ -25,6 +25,8 @@ type ComplexMaterialEditorBackend = Pick<ReturnType<typeof useMaterialBackend>,
   'getMaterialDetail' | 'updateComplexItem'
 >
 
+export type ComplexMaterialEditorSaveOverride = { text?: string; tags?: string[] }
+
 type ComplexEditorSetters = {
   setComplexEditorAssets: Dispatch<SetStateAction<ComplexEditorState['complexEditorAssets']>>
   setComplexEditorEnabled: Dispatch<SetStateAction<ComplexEditorState['complexEditorEnabled']>>
@@ -166,10 +168,11 @@ export function createComplexMaterialEditorActions({
     })
   }
 
-  async function saveComplexMaterialEditor() {
+  async function saveComplexMaterialEditor(override?: ComplexMaterialEditorSaveOverride) {
     if (!state.complexEditorItem) return
+    const text = override?.text ?? state.complexEditorText
     if (
-      !state.complexEditorText.trim()
+      !text.trim()
       && !state.complexEditorAssets.length
       && !state.complexEditorNewImages.length
     ) {
@@ -185,7 +188,8 @@ export function createComplexMaterialEditorActions({
       const result = await backend.updateComplexItem({
         id: item.id,
         title: state.complexEditorTitle,
-        text: state.complexEditorText,
+        text,
+        ...(override?.tags === undefined ? {} : { tags: override.tags }),
         enabled: state.complexEditorEnabled,
         weight: normalizedWeight(state.complexEditorWeight),
         keepAssetIds: state.complexEditorAssets.map((asset) => asset.id),

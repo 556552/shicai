@@ -1,4 +1,3 @@
-import { CalendarClock, Play } from 'lucide-react'
 import type { MaterialGroup } from './appSupport'
 import {
   AUTOMATION_TASK_META,
@@ -121,6 +120,7 @@ export function AutomationPanel({
                       />
                     </label>
                     <NativeSelectField
+                      className="wide"
                       label="生成素材库"
                       options={[
                         { label: '默认素材库', value: '' },
@@ -131,6 +131,7 @@ export function AutomationPanel({
                     />
                     <NativeSwitch
                       checked={Boolean(task.generationAllowRepeat)}
+                      rootClassName="wide"
                       label="允许重复"
                       onChange={(event) => onUpdateTask(kind, { generationAllowRepeat: event.target.checked })}
                     />
@@ -246,7 +247,6 @@ export function AutomationPanel({
                 </label>
 
                 <span className="automation-task-note">
-                  <CalendarClock size={14} />
                   下次 {formatAutomationTime(task.nextRunAt)} · 上次 {formatAutomationTime(task.lastRunAt)}
                 </span>
 
@@ -269,7 +269,6 @@ export function AutomationPanel({
                   disabled={busy || !statusOk || ['queued', 'running', 'retrying'].includes(task.lastStatus)}
                   onClick={() => void onRunTask(kind)}
                 >
-                  <Play size={14} />
                   <span>{meta.runLabel}</span>
                 </NativeButton>
               </div>

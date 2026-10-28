@@ -1,4 +1,9 @@
-import { Check, Copy, MoreHorizontal, Quote, RefreshCw } from 'lucide-react'
+import { Check } from 'lucide-react'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import bookAsset from '../assets/generator/book-open-text.svg'
+import historyAsset from '../assets/generator/history.svg'
+import fileAsset from '../assets/system/file-text.svg'
+import moreAsset from '../assets/common/more-horizontal.svg'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { NativeButton, NativePopover } from '../ui/native'
 import type { QuoteGroup, QuoteItem } from './appSupport'
@@ -134,12 +139,12 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
                 else void openDetails()
               }}
             >
-              <Quote className="quote-widget-icon" size={18} aria-hidden="true" />
+              <NativeAssetIcon className="quote-widget-icon" asset={bookAsset} size={22} />
               <span className="quote-widget-content">
                 <span className="quote-widget-meta">
                   <small>{groupLabel}</small><em>{quoteSpotlightModeLabel(mode)}</em>
                 </span>
-                <strong>{currentQuote?.value ?? (quotesPending || enabledQuoteCount ? '正在选取语录…' : '当前还没有可用语录')}</strong>
+                <strong>{currentQuote ? `${currentQuote.value}${currentQuote.tags?.length ? ` ${currentQuote.tags.map((tag) => `#${tag}`).join(' ')}` : ''}` : (quotesPending || enabledQuoteCount ? '正在选取语录…' : '当前还没有可用语录')}</strong>
               </span>
             </NativeButton>
           )}
@@ -155,7 +160,7 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
         onClick={onNext}
         disabled={busy || !(enabledQuoteCount || quotesPending || currentQuote || selectedGroupHasItems)}
       >
-        <RefreshCw size={17} />
+        <NativeAssetIcon asset={historyAsset} size={18} />
       </NativeButton>
       <NativeButton
         className="native-icon-action quote-widget-copy"
@@ -165,7 +170,7 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
         onClick={() => void copyQuote()}
         disabled={!currentQuote}
       >
-        {copied ? <Check size={17} /> : <Copy size={17} />}
+        {copied ? <Check size={18} /> : <NativeAssetIcon asset={fileAsset} size={18} />}
       </NativeButton>
       <NativeButton
         className="native-icon-action quote-widget-more"
@@ -179,7 +184,7 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
           else void openDetails()
         }}
       >
-        <MoreHorizontal size={18} />
+        <NativeAssetIcon asset={moreAsset} size={18} />
       </NativeButton>
     </section>
   )

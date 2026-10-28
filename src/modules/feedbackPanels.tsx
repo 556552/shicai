@@ -1,6 +1,5 @@
-import { ArrowRight, Brain, ListPlus, RefreshCw, Sparkles } from 'lucide-react'
 import './feedbackPanelStyleLoader'
-import type { FeedbackEvent } from './feedbackSystem'
+import type { FeedbackDefinition, FeedbackEvent, FeedbackOption } from './feedbackSystem'
 import {
   GENERATION_ASSESSMENT_DEFINITION,
   GENERATION_INTENT_DEFINITION,
@@ -9,11 +8,28 @@ import {
 } from './feedbackSystem'
 import { NativeButton, NativeTextField } from '../ui/native'
 
+// 展示短文案与持久化枚举分离，既有反馈事件继续使用原始值。
+const GENERATION_ASSESSMENT_LABELS: Readonly<Record<string, string>> = {
+  adopted: '采用',
+  later: '稍后',
+}
+
+/** 旧枚举继续可选，展示位置由定义控制，不把不同原因合并成同一事件。 */
+function GenerationOptionRow({ definition, value, onChange }: { definition: FeedbackDefinition; value: string; onChange: (value: string) => void }) {
+  const additional = definition.options.filter((option) => option.placement === 'more')
+  const renderOption = (option: FeedbackOption) => <NativeButton className="native-action-button" type="button" aria-pressed={value === option.value} key={option.value} onClick={() => onChange(option.value)}>{option.displayLabel ?? option.label}</NativeButton>
+  return <div className="feedback-option-row" role="group" aria-label={definition.label}>
+    {definition.options.filter((option) => option.placement !== 'more').map(renderOption)}
+    {additional.length ? <details className="generation-feedback-more"><summary>更多{additional.some((option) => option.value === value) ? ` · ${feedbackOptionLabel(definition, value)}` : ''}</summary><div className="feedback-option-row">{additional.map(renderOption)}</div></details> : null}
+  </div>
+}
+
 export type GenerationIntentPanelProps = {
   goal: string
   intent: string
   onGoalChange: (value: string) => void
   onIntentChange: (value: string) => void
+  onClose?: () => void
 }
 
 /** 中文注释：意图输入保持可选且不参与随机计算，避免反馈功能改变既有生成语义。 */
@@ -25,34 +41,22 @@ export function GenerationIntentPanel({
 }: GenerationIntentPanelProps) {
   return (
     <section className="generation-intent-panel" aria-label="本次生成意图">
-      <span className="feedback-panel-copy">
-        <Sparkles size={17} />
-        <span>
-          <strong>{GENERATION_INTENT_DEFINITION.label}</strong>
-          <small>{GENERATION_INTENT_DEFINITION.description}</small>
-        </span>
-      </span>
-      <div className="feedback-option-row" role="group" aria-label={GENERATION_INTENT_DEFINITION.label}>
-        {GENERATION_INTENT_DEFINITION.options.map((option) => (
-          <NativeButton
-            className={intent === option.value ? 'feedback-option active' : 'feedback-option'}
-            type="button"
-            aria-pressed={intent === option.value}
-            key={option.value}
-            onClick={() => onIntentChange(option.value)}
-          >
-            {option.label}
-          </NativeButton>
-        ))}
+      <div className="generation-feedback-heading">
+        <strong>本次生成意图</strong>
+        <small>可选，不参与随机计算</small>
       </div>
-      <NativeTextField
-        aria-label="本次目标，可选"
-        className="generation-intent-goal"
-        maxLength={160}
-        placeholder="可选：写下希望解决的问题"
-        value={goal}
-        onChange={(event) => onGoalChange(event.target.value)}
-      />
+      <GenerationOptionRow definition={GENERATION_INTENT_DEFINITION} value={intent} onChange={onIntentChange} />
+      <label className="generation-intent-field">
+        <span>本次目标，可选</span>
+        <NativeTextField
+          aria-label="本次目标，可选"
+          className="generation-intent-goal"
+          maxLength={160}
+          placeholder="可选：写下希望解决的问题"
+          value={goal}
+          onChange={(event) => onGoalChange(event.target.value)}
+        />
+      </label>
     </section>
   )
 }
@@ -83,60 +87,44 @@ export function GenerationFeedbackPanel({
   return (
     <section className="generation-feedback-panel" aria-label="结果反馈">
       <div className="generation-feedback-heading">
-        <span>
-          <strong>{GENERATION_ASSESSMENT_DEFINITION.label}</strong>
-          <small>{assessment
-            ? `已记录：${feedbackOptionLabel(GENERATION_ASSESSMENT_DEFINITION, value)}`
-            : GENERATION_ASSESSMENT_DEFINITION.description}</small>
-        </span>
-        <div className="feedback-option-row" role="group" aria-label={GENERATION_ASSESSMENT_DEFINITION.label}>
-          {GENERATION_ASSESSMENT_DEFINITION.options.map((option) => (
-            <NativeButton
-              className={value === option.value ? 'feedback-option active' : 'feedback-option'}
-              data-tone={option.tone ?? 'neutral'}
-              type="button"
-              aria-pressed={value === option.value}
-              key={option.value}
-              onClick={() => onAssess(option.value)}
-            >
-              {option.label}
-            </NativeButton>
-          ))}
-        </div>
+        <strong>结果反馈</strong>
+        <small>{assessment
+          ? `已记录：${GENERATION_ASSESSMENT_LABELS[value] ?? feedbackOptionLabel(GENERATION_ASSESSMENT_DEFINITION, value)}`
+          : GENERATION_ASSESSMENT_DEFINITION.description}</small>
+      </div>
+      <div className="feedback-option-row" role="group" aria-label={GENERATION_ASSESSMENT_DEFINITION.label}>
+        {GENERATION_ASSESSMENT_DEFINITION.options.map((option) => (
+          <NativeButton
+            className="native-action-button"
+            data-feedback-value={option.value}
+            data-tone={option.tone ?? 'neutral'}
+            type="button"
+            aria-pressed={value === option.value}
+            key={option.value}
+            onClick={() => onAssess(option.value)}
+          >
+            {GENERATION_ASSESSMENT_LABELS[option.value] ?? option.label}
+          </NativeButton>
+        ))}
       </div>
 
       {value === 'irrelevant' ? (
         <div className="generation-feedback-followup">
-          <span>{GENERATION_REASON_DEFINITION.label}</span>
-          <div className="feedback-option-row" role="group" aria-label={GENERATION_REASON_DEFINITION.label}>
-            {GENERATION_REASON_DEFINITION.options.map((option) => (
-              <NativeButton
-                className={reason === option.value ? 'feedback-reason active' : 'feedback-reason'}
-                type="button"
-                aria-pressed={reason === option.value}
-                key={option.value}
-                onClick={() => onAssess('irrelevant', option.value)}
-              >
-                {option.label}
-              </NativeButton>
-            ))}
-          </div>
-          <NativeButton className="native-action-button" type="button" onClick={() => void onRegenerate()}>
-            <RefreshCw size={15} />
-            <span>重新生成</span>
+          <strong>为什么不相关？</strong>
+          <GenerationOptionRow definition={GENERATION_REASON_DEFINITION} value={reason} onChange={(nextReason) => onAssess('irrelevant', nextReason)} />
+          <NativeButton className="native-action-button primary" type="button" onClick={() => void onRegenerate()}>
+            重新生成
           </NativeButton>
         </div>
       ) : null}
 
       {value === 'inspired' ? (
         <div className="generation-feedback-actions">
-          <NativeButton className="native-action-button" type="button" onClick={() => void onCreateLibrary()}>
-            <ListPlus size={15} />
-            <span>转为素材库</span>
+          <NativeButton className="native-action-button primary" type="button" onClick={() => void onCreateLibrary()}>
+            转为素材库
           </NativeButton>
           <NativeButton className="native-action-button" type="button" onClick={() => void onManageMemory()}>
-            <Brain size={15} />
-            <span>加入复习</span>
+            加入复习
           </NativeButton>
         </div>
       ) : null}
@@ -144,7 +132,6 @@ export function GenerationFeedbackPanel({
       {value === 'adopted' || value === 'later' ? (
         <NativeButton className="feedback-next-action" type="button" onClick={onOpenCenter}>
           <span>{value === 'adopted' ? '稍后记录真实结果' : '已加入待闭环事项'}</span>
-          <ArrowRight size={15} />
         </NativeButton>
       ) : null}
     </section>

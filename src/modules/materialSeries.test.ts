@@ -125,6 +125,23 @@ describe('material series formatting', () => {
     expect(values({ type: 'radix', mode: 'count', start: '18446744073709551616', count: '1', radix: 16 })).toEqual(['10000000000000000'])
   })
 
+  it('accepts radix letter endpoints and signed explicit prefixes while retaining decimal digit inputs', () => {
+    expect(values({ type: 'radix', start: 'FA', end: 'FF', radix: 16, case: 'upper' })).toEqual(['FA', 'FB', 'FC', 'FD', 'FE', 'FF'])
+    expect(values({ type: 'radix', start: '100', end: '100', radix: 16 })).toEqual(['64'])
+    expect(values({ type: 'radix', start: '-0x10', end: '-0xE', radix: 16 })).toEqual(['-10', '-f', '-e'])
+    expect(values({ type: 'radix', start: '+0b111', end: '0o11', radix: 16 })).toEqual(['7', '8', '9'])
+    expect(values({ type: 'radix', start: '0xF', end: '0xF', radix: 8 })).toEqual(['17'])
+    expect(values({ type: 'radix', start: '0x20000000000001', end: '0x20000000000003', radix: 16 })).toEqual(['20000000000001', '20000000000002', '20000000000003'])
+    expect(values({ type: 'radix', mode: 'count', start: 'FFFFFFFFFFFFFFFF', count: '1', radix: 16 })).toEqual(['ffffffffffffffff'])
+  })
+
+  it('rejects malformed or out-of-base radix input instead of partially parsing it', () => {
+    for (const start of ['FF', '0o8', '0b102', '0xG', '0x', '0b', '0x1_0', '0x1.2', '--0xF', '0x-F']) {
+      expect(() => prepareMaterialSeries(options({ type: 'radix', start, mode: 'count', count: '1', radix: 8 }))).toThrow('起止值')
+    }
+    expect(() => prepareMaterialSeries(options({ type: 'radix', start: '0xFF', end: '0xFF' }), { maxValueDigits: 2 })).toThrow('整数限制')
+  })
+
   it('treats custom lists as finite literal rows and preserves repeated values for the save policy', () => {
     expect(values({ type: 'list', listValues: '甲\r\n乙\r丙\n丁', start: '1', end: '4', step: '2' })).toEqual(['甲', '丙'])
     expect(values({ type: 'list', listValues: ' 甲\n甲\n 乙 \n', start: '3', end: '1', direction: 'desc' })).toEqual(['乙', '甲', '甲'])

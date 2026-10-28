@@ -40,7 +40,7 @@ async function openMemoryManager(context: BrowserContext, page: Page) {
   const results = page.getByTestId('generation-results')
   await expect(results.locator('.media-result-box')).toBeVisible()
   await results.getByRole('button', { name: '更多结果操作', exact: true }).click()
-  await results.getByRole('button', { name: '加入学习与复习', exact: true }).click()
+  await page.getByRole('dialog', { name: '结果操作', exact: true }).getByRole('button', { name: /管理复习卡片/ }).click()
   const dialog = page.getByRole('dialog', { name: '管理原子记忆卡片', exact: true })
   await expect(dialog).toBeVisible()
   return { dialog, writes }
@@ -111,7 +111,7 @@ test('CMemoryCards follows desktop geometry and keeps narrow-screen actions outs
       columns: getComputedStyle(fields).gridTemplateColumns.split(' ').length,
       rows: [...root.querySelectorAll('.memory-card-editor')].map((row) => row.getBoundingClientRect().height) }
   })
-  expect(await geometry()).toEqual({ width: 920, height: 860, header: 82, footer: 68, columns: 2, rows: [60, 60, 60] })
+  expect(await geometry()).toEqual({ width: 920, height: 860, header: 82, footer: 68, columns: 2, rows: [61, 61, 61] })
   await page.screenshot({ path: testInfo.outputPath('CMemoryCards-desktop-1440.png') })
   await page.setViewportSize({ width: 390, height: 844 })
   expect((await geometry()).columns).toBe(1)

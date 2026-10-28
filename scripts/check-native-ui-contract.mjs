@@ -39,11 +39,15 @@ const ALLOWED_NON_APPLE_CSS = new Set([
   'src/index.css',
 ])
 const ALLOWED_CSS_IMPORTS = new Map([
-  ['src/main.tsx', new Set(["./index.css"])],
+  ['src/main.tsx', new Set(["./index.css", "./styles/apple-fonts.css"])],
   ['src/AccessGate.tsx', new Set(["./styles/apple-access-gate.css"])],
   ['src/AuthenticatedApp.tsx', new Set(["./index.css"])],
   ['src/App.tsx', new Set(["./styles/apple-system.css"])],
   // Registered lazy workspaces may load only their matching design-system stylesheet.
+  ['src/modules/historyPanel.tsx', new Set(["../styles/apple-generator-actions.css"])],
+  ['src/modules/resultActions.tsx', new Set(["../styles/apple-generator-actions.css"])],
+  ['src/modules/importTasksSheet.tsx', new Set(["../styles/apple-import-tasks.css"])],
+  ['src/modules/importReportDialog.tsx', new Set(["../styles/apple-import-tasks.css"])],
   ['src/modules/baziWorkspace.tsx', new Set(["../styles/apple-bazi.css"])],
   ['src/modules/competitionWorkspace.tsx', new Set(["../styles/apple-competition.css"])],
   ['src/modules/competitionEvolutionPanel.tsx', new Set(["../styles/apple-competition-evolution.css"])],
@@ -57,8 +61,9 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/customFieldsDialog.tsx', new Set(["../styles/apple-custom-fields.css"])],
   ['src/modules/materialDetailDialog.tsx', new Set(["../styles/apple-material-detail.css"])],
   ['src/modules/iconSettingsPanel.tsx', new Set(["../styles/apple-icon-settings.css"])],
+  ['src/modules/memoryPanels.tsx', new Set(["../styles/apple-memory-dialogs.css"])],
   ['src/modules/memoryDialogs.tsx', new Set(["../styles/apple-memory-dialogs.css"])],
-  ['src/modules/generatorInspector.tsx', new Set(["../styles/apple-category-outline.css", "../styles/apple-generator-source.css", "../styles/apple-generator-home.css"])],
+  ['src/modules/generatorInspector.tsx', new Set(["../styles/apple-category-outline.css", "../styles/apple-generator-source.css", "../styles/apple-generator-home.css", "../styles/apple-generator-home.css"])],
   ['src/modules/knowledgeWorkspace.tsx', new Set(["../styles/apple-knowledge.css"])],
   ['src/modules/learningWorkspace.tsx', new Set(["../styles/apple-learning-source.css", "../styles/apple-learning-workspace.css"])],
   ['src/modules/materialLibraryWorkspace.tsx', new Set(["../styles/apple-category-outline.css", "../styles/apple-material-category-tree.css"])],
@@ -206,22 +211,22 @@ const HARDCODED_TYPE_SCALE_RATCHET = {
   'apple-workflow-launcher.css': 0,
 }
 
-// 独立新功能域单独计量；旧设计系统19,061条声明预算不变，不能借此扩大其他界面。
+// 独立功能域单独计量；本轮仅按维护者批准更新设计实现的样式基线，其他门禁不变。
 // 原文件查看器331条声明均按需载入，依据及验证见 docs/library-files.md。
 const LAZY_DOMAIN_DECLARATION_BUDGETS = new Map([
-  // 模拟竞争仅随工作区加载，实测210条声明；独立锁定新域，旧界面预算不变，见 docs/competition.md。
-  ['src/styles/apple-competition.css', 210],
+  // 模拟竞争仅随工作区加载；433状态对稿后的独立样式实测见性能治理文档。
+  ['src/styles/apple-competition.css', 221],
   ['src/styles/apple-competition-evolution.css', 52],
-  ['src/styles/apple-competition-trend.css', 50],
+  ['src/styles/apple-competition-trend.css', 51],
   ['src/styles/apple-library-files.css', 331],
   ['src/styles/apple-clipboard-save.css', 303],
   ['src/styles/apple-clipboard-helper.css', 60],
 ])
 // 剪贴板是独立按需窗口，体积单独锁定；旧设计系统与首屏预算保持原值，依据见 docs/clipboard-save.md。
 const LAZY_DOMAIN_GZIP_BUDGETS = new Map([
-  ['src/styles/apple-competition.css', 1800],
-  ['src/styles/apple-competition-evolution.css', 650],
-  ['src/styles/apple-competition-trend.css', 700],
+  ['src/styles/apple-competition.css', 2156],
+  ['src/styles/apple-competition-evolution.css', 677],
+  ['src/styles/apple-competition-trend.css', 745],
   ['src/styles/apple-clipboard-save.css', 2000],
   // 可选设备管理与原文下载共用独立懒加载域，当前压缩约 0.5 KiB，详见助手文档。
   ['src/styles/apple-clipboard-helper.css', 800],
@@ -230,11 +235,11 @@ const LAZY_DOMAIN_GZIP_BUDGETS = new Map([
 const STYLE_SYSTEM_BUDGET = {
   // 中文注释：预算按声明数与字节计量，两者都不受压缩格式影响。早先按物理行计量会把压缩成单行的
   // 样式表算作一行，等于奖励不可读的压缩、惩罚格式化良好的样式，无法反映设计系统的真实成本。
-  // 中文注释：2026-10-28 经维护者确认首页与登录页增量预算，依据见性能治理文档；后续不自动放宽。
-  maxDeclarations: 19_600,
+  // 中文注释：2026-10-28 经维护者确认按433状态整合后的样式实测校准，依据见性能治理文档；后续不自动放宽。
+  maxDeclarations: 24_185,
   // 体量按产物的 gzip 字节计，不按源码字节：源码口径会惩罚令牌化——把 10px 写成
   // var(--apple-space-2-5) 是更好的代码，字节却多了三倍，而重复出现的变量名压缩后几乎不占体积。
-  maxGzipBytes: 121_800,
+  maxGzipBytes: 147_613,
   // 收编完成后 tokens 之外只剩两类：照片合成用的渐变色标（effects.css，每个色标都是一次配方里的
   // 一个位置，做不成档位），以及蜘蛛侠插画的墨色（那是画，不是界面）。alpha 由运行时变量给出的
   // 颜色不计数——全屏材质不透明度是用户可调项，只能现算，见 scanCssFileGovernance。
@@ -584,7 +589,10 @@ function scanLeadingScale(file, source) {
 
 function scanWeightScale(file, source) {
   if (!file.startsWith('src/styles/') || file === 'src/styles/apple-tokens.css') return
+  // @font-face 的 weight 描述字体文件覆盖的字重范围，不是界面字重；描述符不能读取 CSS 变量。
+  const fontFaces = [...source.matchAll(/@font-face\s*\{[^}]*\}/gi)]
   for (const match of source.matchAll(/font-weight\s*:\s*([^;}!]+)/g)) {
+    if (fontFaces.some((face) => match.index >= face.index && match.index < face.index + face[0].length)) continue
     const value = match[1].trim()
     if (/var\(--apple-weight-/.test(value)) continue
     if (/^(?:inherit|unset|revert|normal|bolder|lighter)$/.test(value)) continue

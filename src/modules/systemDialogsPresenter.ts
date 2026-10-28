@@ -331,6 +331,7 @@ export function createSystemDialogsProps({
       backgroundProfile: background.renderProfile,
       backgroundQuality: background.quality,
       backgroundStyle: background.style,
+      backgroundFallbackGradient: background.fallbackGradient,
       backgroundViewportFallback: background.viewportFallback,
       density: resultState.draft.resultDensity,
       diagnosticsVisible: result.view.diagnosticsVisible,
@@ -338,6 +339,7 @@ export function createSystemDialogsProps({
       expandedKeys: resultState.expandedKeys,
       fallbackItems: result.view.fallbackItems,
       groupDisplayConfigs: result.view.groupDisplayConfigs,
+      sourceGroupNames: new Map(common.data?.groups.map((group) => [group.id, group.name]) ?? []),
       hasStructuredResult: result.view.hasStructuredResult,
       hiddenResultCount: result.view.hiddenResultCount,
       mediaAssets: resultState.draft.resultMediaAssets,
@@ -351,7 +353,7 @@ export function createSystemDialogsProps({
         background.setLibraryOpen(false)
         resultState.setFullscreen(false)
       },
-      onCopy: uiAction(result.actions.copy),
+      onCopy: uiAction(() => result.actions.copy()),
       onCopyDisplay: uiAction(result.actions.copyDisplay),
       onDensityChange: result.actions.updateDensity,
       onDiagnosticsToggle: () => result.actions.updateDiagnosticsVisible(!resultState.displayDiagnosticsVisible),
@@ -385,7 +387,7 @@ export function createSystemDialogsProps({
       },
       onViewDetail: (asset) => background.setDetailAsset(asset),
       onUpdate: uiAction(background.updateAsset),
-      onDelete: background.requestDelete,
+      onDelete: background.deleteAsset,
     } : null,
     backgroundDetail: background.detailAsset ? {
       asset: background.detailAsset,

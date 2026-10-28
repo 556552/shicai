@@ -36,10 +36,18 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
   const [loading, setLoading] = useState(false)
   const [reading, setReading] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [notice, setNoticeValue] = useState('')
+  const [noticeAttention, setNoticeAttention] = useState(true)
+  const setNotice = useCallback((message: string, attention = true) => {
+    setNoticeValue(message); setNoticeAttention(attention)
+  }, [])
   const [currentRecordId, setCurrentRecordId] = useState<string | null>(null)
   const [autoCaptureStatus, setAutoCaptureStatus] = useState('自动检查已关闭')
-  const [syncStatus, setSyncStatus] = useState('')
+  const [syncStatus, setSyncStatusValue] = useState('')
+  const [syncStatusAttention, setSyncStatusAttention] = useState(true)
+  const setSyncStatus = useCallback((message: string, attention = true) => {
+    setSyncStatusValue(message); setSyncStatusAttention(attention)
+  }, [])
   const [cacheError, setCacheError] = useState('')
   const damagedCache = useRef(false)
   const recoveryExportRequested = useRef(false)
@@ -75,9 +83,9 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     if (dirty) {
       runtime.current.dirty = true
       runtime.current.generation += 1
-      setSyncStatus('草稿待同步')
+      setSyncStatus('草稿待同步', false)
     }
-  }, [])
+  }, [setSyncStatus])
 
   // 稳定回调使未编辑的内容块可复用，草稿仍即时写入领域状态。
   const onDraftChange = useCallback<ClipboardSaveDialogProps['onDraftChange']>((id, patch) => {
@@ -182,7 +190,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
             // 转换期间再发生的本机编辑也需重放，不能由异步转换结果覆盖。
             if (r.generation !== rebaseGeneration) return undefined
             r.revision = response.revision; baseline.current = response.state
-            publish(next); setSyncStatus('助手新增内容已合并，编辑稿正在同步')
+            publish(next); setSyncStatus('助手新增内容已合并，编辑稿正在同步', false)
             return undefined
           }
         }
@@ -197,7 +205,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       if (r.generation === generation) {
         r.dirty = false
         publish(response.state, false)
-        setSyncStatus('已同步到当前工作区')
+        setSyncStatus('已同步到当前工作区', false)
       }
       r.localSaved = -1
       await cacheLocal()
@@ -261,9 +269,9 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
           const original = localDirty ? local : response.state
           const next = await prepareNativeState(original)
           if (runtime.current.epoch !== epoch) return
-          if (r.generation !== generation) { setSyncStatus('加载期间的编辑已保留，正在同步'); return }
+          if (r.generation !== generation) { setSyncStatus('加载期间的编辑已保留，正在同步', false); return }
           if (!localDirty || next !== original) publish(next, next !== original || localDirty)
-          setSyncStatus(localDirty ? '本机草稿待同步' : '已同步到当前工作区')
+          setSyncStatus(localDirty ? '本机草稿待同步' : '已同步到当前工作区', false)
         }
       } catch (error) {
         if (runtime.current.epoch !== epoch) return
@@ -354,13 +362,13 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
         if (!silent) {
           const existing = clipboardCaptureRecord(before, capture)
           if (!before.session.selectedIds.length && existing) publish(selectClipboardRecords(before, [existing.id]))
-          setNotice(`本次识别的内容已在收录历史中${existing && before.session.selectedIds.length && !before.session.selectedIds.includes(existing.id) ? '，尚未加入本次保存' : ''}`)
+          setNotice(`本次识别的内容已在收录历史中${existing && before.session.selectedIds.length && !before.session.selectedIds.includes(existing.id) ? '，尚未加入本次保存' : ''}`, Boolean(existing && before.session.selectedIds.length && !before.session.selectedIds.includes(existing.id)))
         }
         return
       }
       const selectedIds = before.session.selectedIds.length || silent ? before.session.selectedIds : [identified?.id ?? capture.id]
       publish({ ...next, session: { ...next.session, selectedIds } })
-      if (!silent) setNotice(`${capture.warnings.length ? capture.warnings.join('；') : '已收录本次识别内容'}${identified && !selectedIds.includes(identified.id) ? '；尚未加入本次保存，可点击“添加本次识别内容”' : '；已加入下方内容块'}`)
+      if (!silent) setNotice(`${capture.warnings.length ? capture.warnings.join('；') : '已收录本次识别内容'}${identified && !selectedIds.includes(identified.id) ? '；尚未加入本次保存，可点击“添加本次识别内容”' : '；已加入下方内容块'}`, capture.warnings.length > 0 || Boolean(identified && !selectedIds.includes(identified.id)))
     } catch (error) {
       if (active()) {
         setCurrentRecordId(null)
@@ -635,7 +643,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
       // 已有相同素材也确认了目标库，下次未锁定时仍应使用本次成功确认的位置。
       publish({ ...next, records, drafts, session: { ...next.session, saveRequest: failed ? request : undefined }, preferences: { ...next.preferences, recentGroupId: saved + duplicate > 0 ? group.id : next.preferences.recentGroupId } })
       setSaveSummary({ saved, duplicate, failed, libraryName: group.name, message: result.message })
-      setNotice((failed ? '未确认完成的内容已保留，可以重试' : '保存结果已确认，继续选择其他内容即可') + (imageWarnings.length ? `；部分图片未能保存：${imageWarnings.join('；')}` : ''))
+      setNotice((failed ? '未确认完成的内容已保留，可以重试' : '保存结果已确认，继续选择其他内容即可') + (imageWarnings.length ? `；部分图片未能保存：${imageWarnings.join('；')}` : ''), failed > 0 || imageWarnings.length > 0)
       await synchronize()
       await Promise.resolve(propsRef.current.onSaved()).catch(() => setNotice('素材已保存，页面刷新暂未完成，可稍后刷新'))
     } catch (error) {
@@ -674,7 +682,7 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
   }
 
   const dialogProps: ClipboardSaveDialogProps = {
-    state, groups: [...props.groups, ...extraGroups.filter((group) => !props.groups.some((item) => item.id === group.id))], busy, reading, loading, notice, syncStatus, autoCaptureStatus, currentRecordId: state.records.some((record) => record.id === currentRecordId) ? currentRecordId : null, cacheError, saveSummary, conflict: Boolean(conflict), datasetChanged, latestRecordId: state.records[0]?.id ?? null,
+    state, groups: [...props.groups, ...extraGroups.filter((group) => !props.groups.some((item) => item.id === group.id))], busy, reading, loading, notice, noticeAttention, syncStatus, syncStatusAttention, autoCaptureStatus, currentRecordId: state.records.some((record) => record.id === currentRecordId) ? currentRecordId : null, cacheError, saveSummary, conflict: Boolean(conflict), datasetChanged, latestRecordId: state.records[0]?.id ?? null,
     onRetrySync: async () => {
       const epoch = runtime.current.epoch
       if (damagedCache.current && !recoveryExportRequested.current) {

@@ -46,7 +46,8 @@ export function CompetitionRoundForm({ source, mode, config: pinnedConfig, busy,
         <details className="competition-advanced"><summary>{pinnedConfig ? '查看已固定的演化规则' : '配置这批对手的演化规则'}</summary>
           <fieldset disabled={Boolean(pinnedConfig)} className="competition-input-panel"><div className="competition-form-grid">
             <NativeSelectField label="竞争环境" value={config.mode} options={[{ value: 'stable', label: '稳定竞争' }, { value: 'growth', label: '共同成长' }]} onChange={(mode) => updateConfig({ mode, positiveRatio: normalizeEvolutionConfig({ mode }).positiveRatio })} />
-            {CONFIG_FIELDS.map(([key, label, maximum]) => <CompetitionNumberField key={key} label={label} value={config[key] * 100} min={0} max={maximum * 100} step="any" onChange={(value) => updateConfig({ [key]: value / 100 })} />)}
+            {/* 仅清理百分比展示的浮点尾差，保存与规则计算仍使用原值。 */}
+            {CONFIG_FIELDS.map(([key, label, maximum]) => <CompetitionNumberField key={key} label={label} value={Number((config[key] * 100).toPrecision(15))} min={0} max={maximum * 100} step="any" onChange={(value) => updateConfig({ [key]: value / 100 })} />)}
           </div></fieldset><p>规则在首次推进后固定。事件概率不会随您的成绩或排名调整；参数属于模拟设定，可新建群体采用不同规则。</p>
         </details>
       </> : null}

@@ -5,18 +5,23 @@ import {
   lazy,
   type RefObject,
   Suspense,
+  useState,
 } from 'react'
-import { DialogPortal, NativeButton, NativeEmptyState, NativeTextArea, NativeCheckbox, NativeTextField, useDismissTransition } from '../ui/native'
+import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeTextArea, NativeCheckbox, NativeTextField, useDismissTransition } from '../ui/native'
+import { mergeTaggedText } from '../importPreview'
 import type { MaterialAsset, PreviewImage } from '../resultTypes'
 import type { StateUpdate } from './appStateHelpers'
 import type { CustomFieldValue, MaterialFieldSchema } from '../customFields'
 import { CustomFieldValuesEditor } from './customFieldValuesEditor'
+import type { ComplexMaterialEditorSaveOverride } from './createComplexMaterialEditorActions'
 import {
   type ConfirmAction,
   formatFileSize,
   materialAssetImageSrc,
   type MaterialItem,
   materialTypeLabel,
+  materialTags,
+  normalizeTagInput,
   MAX_IMAGES_PER_MATERIAL,
   previewImagesFromAssets,
 } from './appSupport'
@@ -26,6 +31,50 @@ const LazyLocalImagePreview = lazy(async () => ({ default: (await loadResultView
 
 function LocalImagePreview(props: ComponentProps<(typeof import('../resultView'))['LocalImagePreview']>) {
   return <Suspense fallback={null}><LazyLocalImagePreview {...props} /></Suspense>
+}
+
+type TextMaterialEditorProps = {
+  item: MaterialItem
+  title: string
+  text: string
+  pending: boolean
+  onClose: () => void
+  onMore: () => void
+  onSave: (override?: ComplexMaterialEditorSaveOverride) => void | Promise<unknown>
+  onTagsChange: (value: string[]) => void
+  onTitleChange: (value: string) => void
+  onTextChange: (value: string) => void
+  onPaste: (event: ClipboardEvent) => void
+}
+
+/** 普通文本复用复杂素材的保存流程；标签仍写回原正文，不维护第二份持久数据。 */
+function TextMaterialEditor({ item, title, text, pending, onClose, onMore, onSave, onTitleChange, onTextChange, onTagsChange, onPaste }: TextMaterialEditorProps) {
+  const [tags, setTags] = useState(() => materialTags(item).join('、'))
+  const parts = tags.split(/[,，、;；/\s]+/).filter(Boolean)
+  const invalidTags = parts.some((tag) => !normalizeTagInput(tag))
+  const body = text.replace(/(^|[\s，,;；])#[A-Za-z0-9_\-\u4e00-\u9fa5]{1,32}(?=$|[\s，,;；])/g, '$1').trimEnd()
+  const withTags = (value: string, nextTags = tags) => mergeTaggedText(value, nextTags.split(/[,，、;；/\s]+/).filter(Boolean).map((tag) => `#${tag.replace(/^#+/, '')}`).join(' '))
+  return <DialogPortal><NativeDialog
+    className="material-library-item-editor workspace-form-dialog"
+    overlayClassName="workspace-form-dialog-overlay"
+    label="编辑素材"
+    title="编辑素材"
+    aria-busy={pending}
+    onClose={pending ? undefined : onClose}
+    onPaste={onPaste}
+  >
+    <div className="dialog-form-fields">
+      <label><span>标题</span><NativeTextField value={title} onChange={(event) => onTitleChange(event.target.value)} maxLength={200} disabled={pending} autoFocus /></label>
+      <label className="material-item-editor-body-field"><span>正文</span><NativeTextArea value={body} onChange={(event) => onTextChange(withTags(event.target.value))} disabled={pending} spellCheck={false} /></label>
+      <label><span>标签</span><NativeTextField value={tags} aria-invalid={invalidTags || undefined} onChange={(event) => { const next = event.target.value; setTags(next); onTagsChange(next.split(/[,，、;；/\s]+/).filter(Boolean).map(normalizeTagInput).filter(Boolean)); onTextChange(withTags(body, next)) }} disabled={pending} /></label>
+      {invalidTags ? <p role="alert">标签格式无效，请使用汉字、字母、数字、下划线或短横线。</p> : null}
+      <div className="material-item-editor-actions">
+        <NativeButton variant="primary" disabled={pending || invalidTags || !body.trim()} onClick={() => void onSave({ text: body, tags: parts.map(normalizeTagInput) })}>保存</NativeButton>
+        <NativeButton disabled={pending} onClick={onClose}>取消</NativeButton>
+        <NativeButton variant="plain" className="native-button native-button-plain material-item-editor-more" disabled={pending || invalidTags} onClick={onMore}>更多编辑选项</NativeButton>
+      </div>
+    </div>
+  </NativeDialog></DialogPortal>
 }
 
 export type ComplexMaterialEditorDialogProps = {
@@ -52,7 +101,7 @@ export type ComplexMaterialEditorDialogProps = {
   moveComplexEditorNewImage: (index: number, direction: -1 | 1) => void
   openImageViewer: (images: PreviewImage[], index: number) => void
   requestConfirm: (action: ConfirmAction) => Promise<boolean>
-  saveComplexMaterialEditor: () => void | Promise<unknown>
+  saveComplexMaterialEditor: (override?: ComplexMaterialEditorSaveOverride) => void | Promise<unknown>
   setComplexEditorAssets: (value: StateUpdate<MaterialAsset[]>) => void
   setComplexEditorEnabled: (value: StateUpdate<boolean>) => void
   setComplexEditorNewImages: (value: StateUpdate<File[]>) => void
@@ -101,9 +150,20 @@ export function ComplexMaterialEditorDialog({
   setComplexEditorCustomFields,
   setIsDraggingEditorImages,
 }: ComplexMaterialEditorDialogProps) {
+  const [advancedItemId, setAdvancedItemId] = useState<number | null>(null)
+  const [explicitTags, setExplicitTags] = useState<string[]>()
   // Hook 必须在早退之前调用，否则素材为空时的那一次渲染会打乱 Hook 顺序。
-  const { closing, requestClose } = useDismissTransition(closeComplexMaterialEditor)
+  const { closing, requestClose } = useDismissTransition(() => { setAdvancedItemId(null); setExplicitTags(undefined); closeComplexMaterialEditor() })
   if (!complexEditorItem) return null
+  if (complexEditorItem.itemType === 'text' && !complexEditorAssets.length && !complexEditorNewImages.length && advancedItemId !== complexEditorItem.id) {
+    return <TextMaterialEditor
+      key={`${complexEditorItem.id}:${complexEditorItem.revision}:${complexEditorLoading ? 'loading' : 'ready'}`}
+      item={complexEditorItem} title={complexEditorTitle} text={complexEditorText}
+      pending={busy || complexEditorLoading} onClose={requestClose}
+      onMore={() => setAdvancedItemId(complexEditorItem.id)} onSave={saveComplexMaterialEditor}
+      onTitleChange={setComplexEditorTitle} onTextChange={setComplexEditorText} onTagsChange={setExplicitTags} onPaste={handleComplexEditorPaste}
+    />
+  }
   return (
     <DialogPortal>
     <section
@@ -420,7 +480,7 @@ export function ComplexMaterialEditorDialog({
             </NativeButton>
             <NativeButton
               className="native-action-button primary"
-              onClick={() => void saveComplexMaterialEditor()}
+              onClick={() => void saveComplexMaterialEditor(explicitTags === undefined ? undefined : { tags: explicitTags })}
               disabled={busy || complexEditorLoading}
             >
               <Save size={17} />

@@ -19,6 +19,7 @@ export type UniverseLink = {
 
 export type KnowledgeUniverse3DProps = {
   className?: string
+  title?: string
   nodes?: UniverseNode[]
   links?: UniverseLink[]
   onSelectNode?: (node: UniverseNode) => void
@@ -41,6 +42,7 @@ const DEFAULT_LINKS: UniverseLink[] = [
 
 export function KnowledgeUniverse3D({
   className,
+  title = '3D 悬浮知识星空图谱',
   nodes = DEFAULT_NODES,
   links = DEFAULT_LINKS,
   onSelectNode,
@@ -219,7 +221,7 @@ export function KnowledgeUniverse3D({
       <div className="knowledge-universe-toolbar">
         <div className="universe-title">
           <Layers size={15} className="universe-icon" />
-          <span>3D 悬浮知识星空图谱</span>
+          <span>{title}</span>
         </div>
         <button
           type="button"

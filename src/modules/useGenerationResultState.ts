@@ -32,6 +32,7 @@ export function useGenerationResultState() {
   const [lastSave, setLastSave] = useState<LastSave | null>(null)
   const [count, setCount] = useState(1)
   const [progress, setProgress] = useState<GenerationProgress | null>(null)
+  const [generationError, setGenerationError] = useState<string | null>(null)
   const [allowRepeat, setAllowRepeat] = useState(true)
   const [includeIndex, setIncludeIndex] = useState(false)
   const [autoDeduplicate, setAutoDeduplicate] = useState(true)
@@ -66,6 +67,7 @@ export function useGenerationResultState() {
   )
   const [intent, setIntent] = useState('decide')
   const [goal, setGoal] = useState('')
+  const [intentVisible, setIntentVisible] = useState(false)
   const [activeFeedbackLoopId, setActiveFeedbackLoopId] = useState<string | null>(null)
   const [selectedPresetId, setSelectedPresetId] = useState<number | null>(null)
   const [presetName, setPresetName] = useState('')
@@ -79,11 +81,13 @@ export function useGenerationResultState() {
         allowRepeat,
         autoDeduplicate,
         count,
+        error: generationError,
         includeIndex,
         progress,
         setAllowRepeat,
         setAutoDeduplicate,
         setCount,
+        setError: setGenerationError,
         setIncludeIndex,
         setProgress,
       },
@@ -91,9 +95,11 @@ export function useGenerationResultState() {
         activeFeedbackLoopId,
         goal,
         intent,
+        intentVisible,
         setActiveFeedbackLoopId,
         setGoal,
         setIntent,
+        setIntentVisible,
       },
       output: {
         format: outputFormat,

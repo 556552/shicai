@@ -9,7 +9,7 @@ import {
 
 export type FeedbackTrainingContext = 'learning' | 'life' | 'work'
 export type FeedbackTrainingOutcome = 'achieved' | 'missed' | 'partial'
-export type FeedbackTrainingVerification = 'effective' | 'ineffective' | 'partial' | 'skipped'
+export type FeedbackTrainingVerification = 'effective' | 'ineffective' | 'partial' | 'skipped' | 'unresolved'
 export type FeedbackTrainingExperimentCondition = 'baseline' | 'intervention'
 export type FeedbackTrainingCriterionResult = 'met' | 'not-met' | 'unresolved'
 export type FeedbackTrainingEvidenceSource = 'artifact' | 'external' | 'measurement' | 'observation' | 'self-report'
@@ -151,6 +151,7 @@ export const FEEDBACK_TRAINING_VERIFICATION_LABELS: Readonly<Record<FeedbackTrai
   ineffective: '没有明显效果',
   partial: '部分有效',
   skipped: '跳过验证',
+  unresolved: '无法判定',
 })
 
 export const FEEDBACK_TRAINING_REVISION_LABELS: Readonly<Record<FeedbackTrainingRevisionStage, string>> = Object.freeze({
@@ -438,6 +439,8 @@ export function feedbackVerificationCountsTowardRetention(record: FeedbackTraini
 
 export function feedbackCompletedVerificationEvents(record: FeedbackTrainingRecord) {
   return record.verificationEvents.filter((event) => {
+    // 缺少可判断的事实仍是待验证，不能当成跳过或完成一次长期保持检查。
+    if (event.value === 'unresolved') return false
     if (event.meta?.countsTowardRetention === false) return false
     const horizonDays = Number(event.meta?.verificationHorizonDays)
     return !Number.isFinite(horizonDays) || horizonDays <= 0

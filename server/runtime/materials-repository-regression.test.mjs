@@ -114,7 +114,9 @@ test('moving items applies the source-group predicate before field remapping', a
   }
   const commands = createMaterialsRepository(repositoryContext(conn))
 
-  await commands.move_items({ ids: [10, 20], groupId: 1, targetGroupId: 2 }, {})
+  const receipt = await commands.move_items({ ids: [10, 20], groupId: 1, targetGroupId: 2 }, {})
 
   assert.deepEqual(updatedItemIds, [10])
+  assert.equal(receipt.movedCount, 1)
+  assert.equal(receipt.targetGroupId, 2)
 })

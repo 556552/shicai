@@ -1,4 +1,4 @@
-import { Download, RefreshCw, Search, X } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import type { ImportItemStatus, ImportReportFilter, ImportTaskItem, ImportTaskSession } from './appSupport'
 import {
   formatFileSize,
@@ -8,8 +8,9 @@ import {
   importPriorityLabel,
   importTaskStatusLabel,
 } from './appSupport'
-import { DialogPortal, NativeButton, NativeEmptyState, NativeMenu, NativeSearchField, useDismissTransition } from '../ui/native'
+import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeMenu, NativeSearchField } from '../ui/native'
 import { IMPORT_REPORT_OVERSCAN, IMPORT_REPORT_ROW_HEIGHT, IMPORT_REPORT_VIRTUAL_THRESHOLD } from './appRuntimeConstants'
+import '../styles/apple-import-tasks.css'
 import { VirtualFixedList } from './VirtualFixedList'
 
 export type ImportReportDialogProps = {
@@ -46,71 +47,56 @@ export function ImportReportDialog({
   onExportCsv,
 }: ImportReportDialogProps) {
   const retryAvailable = ['failed', 'paused', 'cancelled'].includes(session.status)
-  const { closing, requestClose } = useDismissTransition(onClose)
   return (
     <DialogPortal>
-    <section
-      className={`import-report-overlay${closing ? ' closing' : ''}`}
-      role="dialog"
-      aria-modal="true"
-      aria-label="导入报告"
-      aria-busy={busy}
+    <NativeDialog className="import-report-dialog" overlayClassName="import-report-overlay"
+      label="导入报告" title="导入报告" onClose={onClose} aria-busy={busy}
       data-dialog-busy={busy ? 'true' : undefined}
+      footer={<NativeButton className="native-action-button" onClick={onClose}>关闭</NativeButton>}
     >
-      <div className={`import-report-dialog${closing ? ' closing' : ''}`}>
-        <header className="import-report-header">
-          <div>
-            <span className="eyebrow">导入报告</span>
-            <strong>{session.sourceFileName || `导入任务 ${session.id}`}</strong>
-            <small>
-              {importTaskStatusLabel(session.status)} · 成功 {session.savedCount} · 跳过 {session.skippedCount} · 失败 {session.failedCount}
-            </small>
-          </div>
-          <div className="button-row">
-            {session.failedCount && retryAvailable ? (
-              <NativeButton className="native-action-button" onClick={
-                () => onRetryFailed(session)} disabled={busy}>
-                <RefreshCw size={17} />
-                <span>重试失败</span>
-              </NativeButton>
-            ) : null}
-            <NativeButton className="native-action-button" onClick={
-              () => onExportJson(session)}>
-              <Download size={17} />
-              <span>JSON</span>
-            </NativeButton>
-            <NativeButton className="native-action-button" onClick={
-              () => onExportCsv(session, items)}>
-              <Download size={17} />
-              <span>CSV</span>
-            </NativeButton>
-            <NativeButton className="native-icon-action" title="关闭" onClick={requestClose}>
-              <X size={20} />
-            </NativeButton>
-          </div>
-        </header>
-        <div className="import-report-stats">
-          <span>总数 {session.totalCount}</span>
-          <span>已暂存 {session.uploadedCount}</span>
-          <span>优先级 {importPriorityLabel(session.priority)}</span>
-          <span>重试 {session.retryCount}</span>
-          <span>预计 {formatFileSize(session.estimatedBytes)}</span>
-          <span>素材库 {session.targetGroupName ?? session.targetGroupId ?? '未指定'}</span>
-          {ocrQualityText ? <span>{ocrQualityText}</span> : null}
-          {session.startedAt ? <span>开始 {session.startedAt}</span> : null}
-          {session.completedAt ? <span>完成 {session.completedAt}</span> : null}
-          {session.nextRetryAt ? <span>下次重试 {session.nextRetryAt}</span> : null}
+        <div className="import-report-identity">
+          <strong>{session.sourceFileName || `导入任务 ${session.id}`}</strong>
+          <small>{importTaskStatusLabel(session.status)} · 成功 {session.savedCount} · 跳过 {session.skippedCount} · 失败 {session.failedCount}</small>
         </div>
+        <div className="button-row import-report-actions">
+          {session.failedCount && retryAvailable ? (
+            <NativeButton className="native-action-button" onClick={() => onRetryFailed(session)} disabled={busy}>重试失败</NativeButton>
+          ) : null}
+          <NativeButton className="native-action-button" onClick={() => onExportJson(session)}>JSON</NativeButton>
+          <NativeButton className="native-action-button" onClick={() => onExportCsv(session, items)}>CSV</NativeButton>
+        </div>
+        {/* 汇总表保留真实任务值，时间与锁信息仍可从表格说明中查看。 */}
+        <table className="import-report-summary" aria-label="导入汇总"
+          title={[
+            ocrQualityText,
+            session.startedAt ? `开始 ${session.startedAt}` : '',
+            session.completedAt ? `完成 ${session.completedAt}` : '',
+            session.nextRetryAt ? `下次重试 ${session.nextRetryAt}` : '',
+          ].filter(Boolean).join(' · ')}
+        >
+          <thead><tr>{['总数', '已暂存', '优先级', '重试', '预计', '素材库'].map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+          <tbody><tr>
+            <td>{session.totalCount}</td><td>{session.uploadedCount}</td>
+            <td>{importPriorityLabel(session.priority)}</td><td>{session.retryCount}</td>
+            <td>{formatFileSize(session.estimatedBytes)}</td><td>{session.targetGroupName ?? session.targetGroupId ?? '未指定'}</td>
+          </tr></tbody>
+        </table>
         {session.errorMessage ? <div className="notice compact" role="alert">{session.errorMessage}</div> : null}
         <div className="import-report-tools">
+          <label>
+          <span>搜索来源、页码、错误或标题</span>
           <NativeSearchField
+            aria-label="搜索来源、页码、错误或标题"
             fieldClassName="search-box"
             value={search}
             onChange={
               (event) => onSearchChange(event.target.value)}
-            placeholder="搜索来源、页码、错误或标题"
+            placeholder=""
           />
+          </label>
+          <label><span>状态筛选</span>
           <NativeMenu
+            aria-label="状态筛选"
             className="filter-select"
             value={filter}
             onChange={
@@ -123,7 +109,8 @@ export function ImportReportDialog({
             <option value="skipped">已跳过 {counts.skipped}</option>
             <option value="rolled_back">已撤回 {counts.rolled_back}</option>
           </NativeMenu>
-          <small>
+          </label>
+          <small className="visually-hidden" role="status">
             {items.length} 条明细
             {session.lockedBy ? ` · ${session.lockedBy}` : ''}
             {session.lockedAt ? ` · 锁定 ${session.lockedAt}` : ''}
@@ -140,14 +127,13 @@ export function ImportReportDialog({
           spacerClassName="import-report-spacer"
           renderRow={
             (item) => (
-            <article className={`import-report-item ${item.status}`} key={item.id}>
+            <article className={`import-report-item ${item.status}`} key={item.id}
+              title={[item.textPreview, item.targetGroupId ? `库 ${item.targetGroupId}` : '', item.materialItemId ? `素材 ${item.materialItemId}` : '', item.sourceMeta?.sourceLabel].filter(Boolean).join(' · ')}>
+
               <div>
                 <strong>{item.title || item.clientItemId}</strong>
                 <small>
-                  {importItemStatusLabel(item.status)} · {item.itemType}
-                  {item.targetGroupId ? ` · 库 ${item.targetGroupId}` : ''}
-                  {item.materialItemId ? ` · 素材 ${item.materialItemId}` : ''}
-                  {typeof item.sourceMeta?.sourceLabel === 'string' ? ` · ${item.sourceMeta.sourceLabel}` : ''}
+                  {importItemStatusLabel(item.status)} · {item.itemType === 'text' ? '文本' : item.itemType === 'image' ? '图片' : item.itemType}
                   {importItemPageNumber(item.sourceMeta) ? ` · 第 ${importItemPageNumber(item.sourceMeta)} 页` : ''}
                   {importItemOcrLabel(item.sourceMeta) ? ` · ${importItemOcrLabel(item.sourceMeta)}` : ''}
                   {item.retryCount ? ` · 重试 ${item.retryCount}` : ''}
@@ -159,14 +145,14 @@ export function ImportReportDialog({
                   <RefreshCw size={15} />
                   <span>重试此项</span>
                 </NativeButton>
-              ) : null}
-              {item.errorMessage ? <p role="alert">{item.errorMessage}</p> : item.textPreview ? <p>{item.textPreview}</p> : null}
+              ) : <span className="import-report-item-status">{importItemStatusLabel(item.status)}</span>}
+              {item.errorMessage ? <p role="alert">{item.errorMessage}</p> : null}
             </article>
           )}
           emptyState={(
             <NativeEmptyState
               className="native-empty-state"
-              icon={<Search size={22} />}
+              icon={<span className="import-empty-file-icon" aria-hidden="true" />}
               title="没有匹配的导入明细"
               description="可以清空搜索或切换为全部状态查看完整报告。"
               action={(
@@ -186,8 +172,7 @@ export function ImportReportDialog({
             />
           )}
         />
-      </div>
-    </section>
+    </NativeDialog>
     </DialogPortal>
   )
 }

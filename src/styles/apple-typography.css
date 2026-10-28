@@ -111,9 +111,9 @@ h6 {
 
 .eyebrow {
   font-size: var(--apple-type-caption);
-  font-weight: var(--apple-weight-semibold);
-  line-height: var(--apple-leading-title);
-  letter-spacing: 0.025em;
+  font-weight: var(--apple-weight-regular);
+  line-height: var(--apple-leading-caption);
+  letter-spacing: 0;
 }
 
 small,
@@ -166,8 +166,8 @@ select,
 .memory-show-more,
 .compact-toggle {
   font-size: var(--apple-type-callout);
-  font-weight: var(--apple-weight-semibold);
-  line-height: var(--apple-leading-ui);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-caption);
   letter-spacing: var(--apple-tracking-ui);
 }
 

@@ -283,6 +283,8 @@ export function createAppMaterialsRoutePresenter({
         onMergeGroup: libraryActions.requestMergeSelectedGroup,
         onRequestClearGroupItems: itemActions.requestClearGroupItems,
         onBatchUpdateItems: itemActions.batchUpdateItems,
+        onOpenGroup: library.openGroup,
+        onOpenTextImport: imports.importText,
         onMoveTargetGroupChange: batch.setMoveTargetGroupId,
         onMoveSelectedItems: itemActions.moveSelectedItems,
         onMoveNewGroupNameChange: batch.setMoveNewGroupName,

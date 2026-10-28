@@ -18,7 +18,7 @@ export type GeneratorEmptyGuideProps = {
 export function generatorEmptyGuideText(libraryEmpty: boolean, currentGroupEmpty: boolean) {
   if (libraryEmpty) return '还没有素材。可以先载入一组示例素材立即试用，或自己添加内容。'
   if (currentGroupEmpty) return '当前素材库没有可用内容。可以添加素材，或在工作台切换到其他素材库。'
-  return '准备好后使用工作台的“生成”。切到其他模块再回来时会保留当次结果；重新打开应用时会自动显示上次历史。'
+  return <><span>选择生成范围，点击右上方“生成”。</span><small>切换模块会保留本次结果；重新打开应用会显示上次历史。</small></>
 }
 
 /**

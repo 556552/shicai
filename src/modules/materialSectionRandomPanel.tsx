@@ -1,5 +1,6 @@
-import { Copy, Download, RefreshCw, Shuffle } from 'lucide-react'
+import { Shuffle } from 'lucide-react'
 import type { ComponentProps } from 'react'
+import { DesignStateIcon } from '../ui/DesignStateIcon'
 import { useMemo, useState } from 'react'
 import { readableMarkdownPreview, readableMarkdownTitle, visibleMarkdownCopyText } from '../markdownUtils'
 import type { RandomCandidate, RandomSelectionMeta, RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
@@ -9,7 +10,6 @@ import {
   NativeCheckbox,
   NativeEmptyState,
   NativeMenu,
-  NativeSwitch,
   NativeTextArea,
   NativeTextField,
 } from '../ui/native'
@@ -98,6 +98,7 @@ export function MaterialSectionRandomPanel({
   const [generating, setGenerating] = useState(false)
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set())
   const [visibleResultCount, setVisibleResultCount] = useState(MEDIA_RESULT_PAGE_SIZE)
+  const [fullResultsOpen, setFullResultsOpen] = useState(false)
   const {
     splitMode,
     smartMode,
@@ -155,6 +156,7 @@ export function MaterialSectionRandomPanel({
   )
   const previewSections = analysis.sections.slice(0, MATERIAL_SECTION_PREVIEW_LIMIT)
   const resultTexts = useMemo(() => results.map((section) => section.text), [results])
+  const hasResults = results.length > 0
 
   function updatePreferences(patch: Partial<MaterialSectionRandomPreferences>) {
     setPreferences((current) => {
@@ -173,6 +175,7 @@ export function MaterialSectionRandomPanel({
     setErrorMessage('')
     setExpandedKeys(new Set())
     setVisibleResultCount(MEDIA_RESULT_PAGE_SIZE)
+    setFullResultsOpen(false)
   }
 
   function updateSplitPreference(patch: Partial<MaterialSectionRandomPreferences>) {
@@ -322,7 +325,7 @@ export function MaterialSectionRandomPanel({
   }
 
   return (
-    <section className="material-section-random-panel" aria-label="素材正文随机生成">
+    <section className={`material-section-random-panel${hasResults ? ' has-results' : ''}${errorMessage && !includedSections.length ? ' is-selection-error' : ''}`} aria-label="素材正文随机生成">
       <div className="material-section-random-toolbar">
         <div>
           <strong>按正文结构随机</strong>
@@ -425,21 +428,24 @@ export function MaterialSectionRandomPanel({
         </label>
       </div>
 
-      <details className="material-section-random-rule-editor">
+      <details className="material-section-random-rule-editor" open>
         <summary>
           <span>额外标题规则</span>
           <small>{customHeadingRules.rules.length ? `已启用 ${customHeadingRules.rules.length} 条` : '可选'}</small>
         </summary>
         <div>
           <p>每行填写“层级|名称|正则表达式”，层级 1 为大标题、2-6 为下级标题；代码块中的内容不会匹配。</p>
+          <label className="material-section-random-rule-field">
+            <span>额外标题规则</span>
           <NativeTextArea
             aria-label="额外标题规则"
-            rows={4}
+            rows={Math.min(4, Math.max(1, customHeadingRuleText.split('\n').length))}
             value={customHeadingRuleText}
             onChange={(event) => updateSplitPreference({ customHeadingRuleText: event.target.value })}
             placeholder={'1|项目标题|^项目(?:[一二三四五六七八九十]+|\\d+)[：:]'}
             disabled={generating}
           />
+          </label>
           {customHeadingRules.errors.length ? (
             <div className="material-section-random-rule-errors" role="alert">
               {customHeadingRules.errors.map((error) => <span key={error}>{error}</span>)}
@@ -449,7 +455,7 @@ export function MaterialSectionRandomPanel({
       </details>
 
       <div className="material-section-random-actions">
-        <NativeSwitch
+        <NativeCheckbox
           checked={allowRepeat}
           label="允许重复"
           onChange={(event) => updateSplitPreference({ allowRepeat: event.target.checked })}
@@ -465,7 +471,7 @@ export function MaterialSectionRandomPanel({
           type="button"
           variant="primary"
           onClick={() => void generateSections()}
-          disabled={!includedSections.length || generating}
+          disabled={generating}
         >
           <Shuffle size={17} />
           <span>{generating ? '正在生成…' : '随机生成'}</span>
@@ -477,111 +483,118 @@ export function MaterialSectionRandomPanel({
           当前为图文素材，本功能只随机正文段落，原素材图片不会重复附加到每个结果。
         </div>
       ) : null}
-      {analysis.warning ? (
-        <div className={`material-section-random-notice ${analysis.confidence}`}>
-          {analysis.warning}
-        </div>
-      ) : null}
       {errorMessage ? <div className="material-section-random-error" role="alert">{errorMessage}</div> : null}
 
-      {results.length ? (
+      {hasResults ? (
         <section className="material-section-random-results" aria-label="正文随机结果">
           <div className="material-section-random-result-head">
             <div>
               <strong>生成结果</strong>
-              <small>{resultSummary}</small>
-            </div>
-            <div className="button-row">
-              <NativeButton
-                className="native-action-button"
-                type="button"
-                onClick={() => void generateSections()}
-                disabled={generating}
-              >
-                <RefreshCw size={16} />
-                <span>重新生成</span>
-              </NativeButton>
-              <NativeButton
-                className="native-action-button"
-                type="button"
-                onClick={() => void onCopyText(results.map((section) => visibleMarkdownCopyText(section.text)).join('\n\n---\n\n'))}
-              >
-                <Copy size={16} />
-                <span>复制全部</span>
-              </NativeButton>
-              <NativeMenu
-                aria-label="正文随机导出格式"
-                value={exportFormat}
-                onChange={(event) => updatePreferences({
-                  exportFormat: event.target.value as MaterialSectionRandomPreferences['exportFormat'],
-                })}
-              >
-                <option value="txt">TXT</option>
-                <option value="json">JSON</option>
-                <option value="csv">CSV</option>
-              </NativeMenu>
-              <NativeButton className="native-action-button" type="button" onClick={() => void exportResults()}>
-                <Download size={16} />
-                <span>导出结果</span>
-              </NativeButton>
+              <small>
+                本次随机 {results.length} 段
+                {resultStatus ? <span className={`material-section-random-save-status${resultStatusError ? ' error' : ''}`} role={resultStatusError ? 'alert' : 'status'}> · {resultStatus}</span> : null}
+              </small>
             </div>
           </div>
-          {resultStatus ? (
-            <div
-              className={`material-section-random-save-status${resultStatusError ? ' error' : ''}`}
-              role={resultStatusError ? 'alert' : 'status'}
+          <div className="button-row material-section-random-result-actions">
+            <NativeButton className="native-action-button" type="button" onClick={() => void generateSections()} disabled={generating}>重新生成</NativeButton>
+            <NativeButton className="native-action-button" type="button" onClick={() => void onCopyText(results.map((section) => visibleMarkdownCopyText(section.text)).join('\n\n---\n\n'))}>复制全部</NativeButton>
+            <NativeButton className="native-action-button" type="button" onClick={() => void exportResults()}>导出结果</NativeButton>
+            <NativeButton className="native-action-button" type="button" disabled={generating} onClick={resetResults}>返回候选</NativeButton>
+          </div>
+          <label className="material-section-random-export-field">
+            <span>导出格式</span>
+            <NativeMenu
+              aria-label="正文随机导出格式"
+              value={exportFormat}
+              onChange={(event) => updatePreferences({ exportFormat: event.target.value as MaterialSectionRandomPreferences['exportFormat'] })}
             >
-              {resultStatus}
-            </div>
-          ) : null}
-          <TextResultPreview
-            items={resultTexts}
-            visibleLimit={visibleResultCount}
-            density="standard"
-            displayMode="auto"
-            displayConfig={displayConfig}
-            expandedKeys={expandedKeys}
-            showDiagnostics={showDiagnostics}
-            onCopyDisplay={onCopyDisplay}
-            onToggleExpanded={(key) => toggleExpanded(key)}
-          />
+              <option value="txt">TXT</option><option value="json">JSON</option><option value="csv">CSV</option>
+            </NativeMenu>
+          </label>
+          <div className="material-section-random-result-list">
+            {results.slice(0, visibleResultCount).map((section, index) => (
+              <article key={`${section.id}:${index}`}>
+                <strong>{readableMarkdownTitle(section.title)}</strong>
+                <p>{materialSectionListPreview(section)}</p>
+                <details className="material-section-random-result-source">
+                  <summary>展开原文</summary>
+                  <pre>{section.text}</pre>
+                </details>
+              </article>
+            ))}
+          </div>
           <LoadMoreButton
             key={`${resultMeta?.generatedAt ?? 'pending'}:${resultTexts.length}`}
             hiddenCount={Math.max(0, results.length - visibleResultCount)}
             pageSize={MEDIA_RESULT_PAGE_SIZE}
             onLoad={loadMoreResults}
           />
+          {/* 完整展示工具按需保留；紧凑列表不再被整页文档卡撑开。 */}
+          <details className="material-section-random-full-results" onToggle={(event) => setFullResultsOpen(event.currentTarget.open)}>
+            <summary>完整排版与操作</summary>
+            {fullResultsOpen ? <>
+              <small>{resultSummary}</small>
+              <TextResultPreview
+                items={resultTexts}
+                visibleLimit={visibleResultCount}
+                density="standard"
+                displayMode="auto"
+                displayConfig={displayConfig}
+                expandedKeys={expandedKeys}
+                showDiagnostics={showDiagnostics}
+                onCopyDisplay={onCopyDisplay}
+                onToggleExpanded={(key) => toggleExpanded(key)}
+              />
+            </> : null}
+          </details>
         </section>
       ) : null}
 
-      <div className="material-section-random-list" aria-label="正文切分候选">
-        {previewSections.map((section, index) => (
+      {!hasResults ? errorMessage && !includedSections.length ? (
+        <NativeEmptyState
+          icon={<DesignStateIcon name="file" />}
+          title="暂无候选段落"
+          description="选择正文内容或调整切分规则后重试。"
+          action={<NativeButton className="native-action-button" type="button" onClick={() => setErrorMessage('')}>返回候选</NativeButton>}
+        />
+      ) : <div className="material-section-random-list" aria-label="正文切分候选">
+        {previewSections.map((section) => (
           <article className={includedIds.has(section.id) ? 'selected' : ''} key={section.id}>
             <NativeCheckbox
               checked={includedIds.has(section.id)}
               onChange={() => toggleSection(section.id)}
               disabled={generating}
-              label={(
-                <span className="material-section-random-candidate">
-                  <strong>{index + 1}. {readableMarkdownTitle(section.title)}</strong>
-                  <small>
-                    {section.reasonLabel} · 置信度 {smartSeparatorConfidenceLabel(section.confidence)}
-                    {' · '}{section.text.replace(/\s/g, '').length} 字
-                  </small>
-                  <em>{readableMarkdownPreview(section.text)}</em>
-                </span>
-              )}
+              label={<span className="material-section-random-candidate">
+                <strong>{readableMarkdownTitle(section.title)}</strong>
+                <em>{materialSectionListPreview(section)}</em>
+              </span>}
             />
+            <details className="material-section-random-candidate-info">
+              <summary>识别详情</summary>
+              <small>{section.reasonLabel} · 置信度 {smartSeparatorConfidenceLabel(section.confidence)} · {section.text.replace(/\s/g, '').length} 字</small>
+            </details>
           </article>
         ))}
         {analysis.sections.length > previewSections.length ? (
-          <div className="material-section-random-more">
-            仅展示前 {previewSections.length} 段，其余 {analysis.sections.length - previewSections.length} 段仍会按当前选择参与随机。
-          </div>
+          <div className="material-section-random-more">仅展示前 {previewSections.length} 段，其余 {analysis.sections.length - previewSections.length} 段仍会按当前选择参与随机。</div>
         ) : null}
-      </div>
+      </div> : null}
+      {!hasResults && analysis.warning ? (
+        <details className="material-section-random-analysis-notes">
+          <summary>识别说明</summary>
+          <div className={`material-section-random-notice ${analysis.confidence}`}>{analysis.warning}</div>
+        </details>
+      ) : null}
     </section>
   )
+}
+
+// 列表只省略与标题重复的首行，原文、复制、导出和历史仍使用完整 section.text。
+function materialSectionListPreview(section: MaterialSection) {
+  const lines = section.text.replace(/\r\n?/g, '\n').trim().split('\n')
+  if (readableMarkdownTitle(lines[0] ?? '').trim() === readableMarkdownTitle(section.title).trim()) lines.shift()
+  return readableMarkdownPreview(lines.join('\n')) || readableMarkdownPreview(section.text)
 }
 
 function errorText(error: unknown) {

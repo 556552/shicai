@@ -90,6 +90,24 @@ function integer(value: string, label: string, maxDigits: number, minimum?: bigi
 }
 
 function ordinal(value: string, options: MaterialSeriesOptions, maxDigits: number) {
+  if (options.type === 'radix') {
+    const input = text(value, '起止值', maxDigits + 3).trim()
+    // 纯数字沿用十进制序号，避免改变既有配置；前缀与字母端点支持所选进制。
+    if (/^-?\d+$/.test(input)) return integer(input, '起止值', maxDigits)
+    const unsigned = input.replace(/^[+-]/, '')
+    const prefix = /^0([box])/i.exec(unsigned)
+    const base = prefix ? ({ b: 2, o: 8, x: 16 } as const)[prefix[1].toLowerCase() as 'b' | 'o' | 'x'] : options.radix
+    const digits = prefix ? unsigned.slice(2) : unsigned
+    if (!/^[\da-f]+$/i.test(digits) || digits.length > maxDigits) throw new Error('起止值必须是有效的进制整数，且不超过整数位数限制')
+    let result = 0n
+    for (const character of digits.toLowerCase()) {
+      const digit = '0123456789abcdef'.indexOf(character)
+      if (digit >= base) throw new Error(`起止值包含不适用于 ${base} 进制的字符`)
+      result = result * BigInt(base) + BigInt(digit)
+    }
+    if (result.toString().length > maxDigits) throw new Error(`起止值超过 ${maxDigits} 位整数限制`)
+    return input.startsWith('-') ? -result : result
+  }
   if (options.type !== 'letters' || !/^[a-z]+$/i.test(text(value, '字母编号', maxDigits + 1).trim())) return integer(value, '起止值', maxDigits)
   const letters = value.trim().toLowerCase()
   if (letters.length > maxDigits || (options.letterMode === 'single' && letters.length !== 1)) throw new Error('单字母模式只支持 a–z')

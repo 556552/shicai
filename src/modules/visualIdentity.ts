@@ -419,3 +419,15 @@ function hslToRgb(hue: number, saturation: number, lightness: number) {
     b: Math.round((blue + match) * 255),
   }
 }
+
+
+export const DEFAULT_FULLSCREEN_FALLBACK_PALETTE: AmbientPalette = {
+  primary: 'rgb(20 29 50)',
+  secondary: 'rgb(35 66 91)',
+  accent: 'rgb(82 51 70)',
+  primarySoft: 'rgb(20 29 50 / 0.34)',
+  secondarySoft: 'rgb(35 66 91 / 0.26)',
+  accentSoft: 'rgb(82 51 70 / 0.22)',
+  surface: 'rgb(245 245 247 / 0.76)',
+  ink: 'rgb(20 29 50)',
+}

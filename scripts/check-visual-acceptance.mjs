@@ -43,6 +43,7 @@ const sources = {
   memoryWorkspace: file('src/modules/memoryWorkspace.tsx'),
   backgroundsWorkspacePage: file('src/modules/backgroundsWorkspacePage.tsx'),
   importTasksSheet: file('src/modules/importTasksSheet.tsx'),
+  importReportDialog: file('src/modules/importReportDialog.tsx'),
   materialPanels: file('src/modules/materialPanels.tsx'),
   workspaceShell: file('src/modules/workspaceShell.tsx'),
   workspaceRegistry: file('src/modules/workspaceRegistry.ts'),
@@ -520,7 +521,6 @@ for (const edge of ['top', 'right', 'bottom', 'left']) {
 const modalRoots = [
   '.confirm-overlay',
   '.document-import-overlay',
-  '.import-report-overlay',
   '.material-detail-overlay',
   '.material-library-dialog-overlay',
   '.material-editor-overlay',
@@ -533,6 +533,10 @@ const modalRoots = [
   '.native-dialog-overlay',
   '.native-sheet-overlay',
 ]
+
+// 导入报告改为共享 NativeDialog；验证实际装配链，避免要求重复注册同一焦点根。
+check('导入报告共享 focus trap', includesAll(sources.importReportDialog, ['<NativeDialog', 'overlayClassName="import-report-overlay"'])
+  && includesAll(sources.nativeDialog, ['useDialogA11y', 'data-dialog-root']))
 
 for (const selector of modalRoots) {
   check(`弹层 focus trap 注册 ${selector}`, sources.dialogA11y.includes(selector))

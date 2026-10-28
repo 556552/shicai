@@ -55,6 +55,8 @@ export type ResultPayloadMeta = {
 }
 
 export type MediaHistoryItem = {
+  /** 新快照携带标签；旧历史未保存时仍可从原文显示内嵌标签。 */
+  tags?: string[]
   itemId: number
   groupId?: number
   itemType: MaterialItemType

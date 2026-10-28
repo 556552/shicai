@@ -1,4 +1,4 @@
-import { MousePointerClick, RotateCcw, Settings2, Sparkles } from 'lucide-react'
+import { MousePointerClick, RotateCcw, Sparkles } from 'lucide-react'
 import { lazy, Suspense, type MouseEvent as ReactMouseEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DialogPortal,
@@ -11,6 +11,7 @@ import {
   NativeTextField,
 } from '../ui/native'
 import plusAsset from '../assets/common/plus.svg'
+import settingsAsset from '../assets/generator/settings.svg'
 import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
 import { subscribeServerChanges } from '../serverEvents'
 import { BackendResponseError } from '../backend'
@@ -115,6 +116,8 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
   const [restoredPending] = useState(() => readStoredPending(scopeType, scopeKey))
   const [initialFlushDeadline] = useState(() => restoredPending.pendingDelta ? Date.now() + 180 : 0)
   const rootRef = useRef<HTMLSpanElement | null>(null)
+  // 设置面板按应用视口边界对齐，计数按钮的位置仍由公共顶栏布局决定。
+  const popoverAlignmentRef = useRef<HTMLElement | null>(typeof document === 'undefined' ? null : document.documentElement)
   const stateRef = useRef<ActionCounterState | null>(null)
   const displayCountRef = useRef(0)
   const optimisticDeltaRef = useRef(restoredPending.pendingDelta + (restoredPending.retryBatch?.delta ?? 0))
@@ -509,11 +512,12 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
       aria-expanded={open}
       onClick={openSettings}
     >
-      <Settings2 size={17} />
+      <NativeAssetIcon asset={settingsAsset} size={18} />
     </NativeButton>
   )
 
   // 读取快照成功不代表写入成功；保存、清零及校验错误只随真实写入成功清除。
+  const wordsHint = '最多 20 个，每个不超过 20 个字；动画会尽量避免连续重复。'
   const visibleError = writeError || error
   const unavailable = !state && Boolean(visibleError)
   const panelTitle = unavailable ? '动作计数器 · 同步失败' : '动作计数器设置'
@@ -557,8 +561,8 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
           </div>
           <label className="action-counter-field">
             <span>动作文字</span>
-            <NativeTextArea className="native-text-area action-counter-words" maxLength={420} rows={3} value={wordsDraft} onChange={(event) => setWordsDraft(event.target.value)} placeholder="每行一个，例如：点击、踩、踩踏" />
-            <small>最多 20 个，每个不超过 20 个字；动画会尽量避免连续重复。</small>
+            <NativeTextArea className="native-text-area action-counter-words" title={wordsHint} maxLength={420} rows={3} value={wordsDraft} onChange={(event) => setWordsDraft(event.target.value)} placeholder="每行一个，例如：点击、踩、踩踏" />
+            <small className="visually-hidden">{wordsHint}</small>
           </label>
           {visibleError ? <>
             <p className="action-counter-error" role="alert">{visibleError}</p>
@@ -567,7 +571,8 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
           <footer className="action-counter-panel-actions">
             <NativeButton variant="secondary" title="打开 Spider-Verse 展台" onClick={openShowcase}>展台</NativeButton>
             <NativeButton variant="primary" busy={busy} disabled={loading} onClick={() => void saveSettings()}>保存</NativeButton>
-            <NativeButton className="native-button native-button-danger action-counter-reset" disabled={busy || syncing || loading || displayCount <= 0} onClick={() => void resetCounter()}><RotateCcw size={15} />清零</NativeButton>
+            {/* 零次时没有可清除内容；已有计数仍保留原来的清零和并发保护。 */}
+            {displayCount > 0 ? <NativeButton className="native-button native-button-danger action-counter-reset" disabled={busy || syncing || loading} onClick={() => void resetCounter()}><RotateCcw size={15} />清零</NativeButton> : null}
           </footer>
         </>}
       </div>
@@ -587,7 +592,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
         <Sparkles size={16} />
       </NativeButton>
       {!mobile ? (
-        <NativePopover open={open} placement="bottom-end" aria-label="动作计数器设置" anchor={settingsTrigger}>{content}</NativePopover>
+        <NativePopover open={open} placement="bottom-end" offset={9} aria-label="动作计数器设置" anchor={settingsTrigger} alignmentRef={popoverAlignmentRef} viewportPadding={10}>{content}</NativePopover>
       ) : null}
       {actionEffectLayer}
       {mobile && open ? (

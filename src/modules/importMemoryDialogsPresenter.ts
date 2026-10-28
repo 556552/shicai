@@ -93,6 +93,15 @@ export function createImportMemoryDialogsProps({
   const memoryState = state.importMemory.memory
   const confirmationState = state.overlays.confirmation
   const materialOverlay = state.overlays.material
+  const deleteCount = confirmationState.pendingBatchDeleteIds.length
+  // 仅展示少量真实名称，长正文和批量选择不会撑破确认面板。
+  const deleteNames = confirmationState.pendingBatchDeleteIds.slice(0, 3).map((id) => {
+    const item = common.data?.items.find((entry) => entry.id === id)
+    const name = item?.title?.trim() || item?.value.trim().split(/\r?\n/)[0] || `素材 #${id}`
+    return `“${name.length > 24 ? `${name.slice(0, 24)}…` : name}”`
+  }).join('和')
+  const deleteScope = `${deleteNames}${deleteCount > 3 ? `等 ${deleteCount} 条素材` : ''}`
+  const groupSummary = (group: MaterialGroup) => `当前 ${group.itemCount} 条素材${group.description?.trim() ? ` · ${group.description.trim()}` : ''}`
   const resultState = state.generation.result
 
   const importDialogsProps: AppImportDialogsProps = {
@@ -118,30 +127,38 @@ export function createImportMemoryDialogsProps({
     } : null,
     confirmations: {
       deleteGroup: confirmationState.pendingDeleteGroup ? {
+        dialogClassName: 'material-library-confirmation',
         eyebrow: '删除素材库',
         title: confirmationState.pendingDeleteGroup.name,
-        description: '删除后，该素材库下的素材会一起删除；已有历史记录会保留，但不再关联这个素材库。',
-        confirmText: '确认删除',
+        details: [{ label: confirmationState.pendingDeleteGroup.name, value: groupSummary(confirmationState.pendingDeleteGroup) }],
+        description: '确认删除这个素材库？请核对名称与素材范围后继续。',
+        confirmText: '删除',
         danger: true,
         busy: common.busy,
         onCancel: () => confirmationState.setPendingDeleteGroup(null),
         onConfirm: uiAction(confirmations.onDeleteGroup),
       } : null,
       batchDelete: confirmationState.pendingBatchDeleteIds.length ? {
-        eyebrow: '批量删除素材',
-        title: `已选 ${confirmationState.pendingBatchDeleteIds.length} 条素材`,
-        description: '确认删除这些素材？删除后不会影响已有历史记录，但素材列表中将不再显示。',
-        confirmText: '确认删除',
+        dialogClassName: 'material-recycle-confirmation',
+        eyebrow: '移入回收站',
+        title: '移入回收站',
+        contentHeading: '移入回收站',
+        notice: `将把${deleteScope}移入回收站，可在回收站恢复。`,
+        description: '',
+        confirmText: `移入回收站（${deleteCount}条）`,
+        cancelText: '保留素材',
         danger: true,
         busy: common.busy,
         onCancel: () => confirmationState.setPendingBatchDeleteIds([]),
         onConfirm: uiAction(confirmations.onBatchDelete),
       } : null,
       clearGroup: confirmationState.pendingClearGroup ? {
-        eyebrow: '清空素材库',
+        dialogClassName: 'material-library-confirmation',
+        eyebrow: '清空当前素材库',
         title: confirmationState.pendingClearGroup.name,
-        description: '确认清空当前素材库下的全部素材？已有历史记录会保留。',
-        confirmText: '确认清空',
+        details: [{ label: confirmationState.pendingClearGroup.name, value: groupSummary(confirmationState.pendingClearGroup) }],
+        description: '确认清空当前素材库中的全部素材？请核对素材库名称和作用范围。',
+        confirmText: '清空',
         danger: true,
         busy: common.busy,
         onCancel: () => confirmationState.setPendingClearGroup(null),
@@ -149,6 +166,9 @@ export function createImportMemoryDialogsProps({
       } : null,
       requestedAction: confirmationState.action ? {
         dialogClassName: confirmationState.action.dialogClassName,
+        metrics: confirmationState.action.metrics,
+        details: confirmationState.action.details,
+        notice: confirmationState.action.notice,
         eyebrow: confirmationState.action.eyebrow,
         title: confirmationState.action.title,
         description: confirmationState.action.description,

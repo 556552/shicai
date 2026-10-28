@@ -160,11 +160,27 @@ export function useImportSessionController({
   }, [backend, itemsNeeded, setNotice, setReportSession, setSessions, statusOk, taskSearch])
 
   async function rollbackSession(session: ImportTaskSession) {
-    await runAction(async () => {
-      const result = await backend.rollbackImportSession(session.id)
-      applyData(result.data)
-      setNotice(result.message)
-      await refreshSessions()
+    // 撤回会删除本次创建的素材，复用公共确认流程并默认停留在取消操作。
+    await requestConfirm({
+      dialogClassName: 'import-rollback-confirm',
+      eyebrow: '撤回导入',
+      title: session.sourceFileName || '导入任务',
+      details: [
+        { label: '文件', value: session.sourceFileName || '导入任务' },
+        { label: '已保存', value: `${session.savedCount} 条` },
+        { label: '素材库', value: session.targetGroupName ?? session.targetGroupId ?? '未指定' },
+      ],
+      description: '确认撤回这次导入所创建的内容？请核对任务和素材库范围。',
+      confirmText: '撤回',
+      danger: true,
+      onConfirm: async () => {
+        await runAction(async () => {
+          const result = await backend.rollbackImportSession(session.id)
+          applyData(result.data)
+          setNotice(result.message)
+          await refreshSessions()
+        })
+      },
     })
   }
 

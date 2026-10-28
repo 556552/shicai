@@ -1,17 +1,6 @@
 import {
-  BookOpen,
-  Bell,
-  Command as CommandIcon,
-  Download,
-  Moon,
-  MoreHorizontal,
-  MessageCircleHeart,
-  PanelRight,
-  Quote,
-  RefreshCw,
+  Bell, BookOpen, Command as CommandIcon, Download, MessageCircleHeart, Moon, PanelRight, Quote, RefreshCw, Settings, Sun,
   Search,
-  Settings,
-  Sun,
   X,
 } from 'lucide-react'
 import {
@@ -22,18 +11,24 @@ import {
   Suspense,
   type SetStateAction,
   useEffect,
-  useRef,
   useState,
+  useRef,
 } from 'react'
-import { AppToolbar, DialogPortal, NativeButton, NativePopover, NativeSheet } from '../ui/native'
-import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import { AppToolbar, DialogPortal, NativeButton, NativeDialog, NativeSheet } from '../ui/native'
 import entrySettingsGlyph from '../assets/entry/settings.svg?inline'
 import { EntryBrand } from '../ui/EntryBrand'
+import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
+import bellAsset from '../assets/common/header-bell.svg'
+import tagAsset from '../assets/common/header-tag.svg'
+import layersAsset from '../assets/common/header-layers.svg'
+import moreAsset from '../assets/common/more-horizontal.svg'
 import type { QuoteSpotlightProps } from './QuoteSpotlight'
 import { MOBILE_CHROME_QUERY } from './useAppEnvironment'
 import type { ResolvedThemeMode } from './userExperience'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { workspaceRegistration, type WorkspaceModule } from './workspaceRegistry'
+
+const WorkspaceMoreMenu = lazy(() => import('./workspaceMoreMenu').then((module) => ({ default: module.WorkspaceMoreMenu })))
 
 const QuoteSpotlight = lazy(() =>
   import('./QuoteSpotlight').then((module) => ({ default: module.QuoteSpotlight })),
@@ -136,25 +131,6 @@ export function WorkspaceTopbar({
   const compactEntry = mobile && module === 'generator'
   useIdleActionCounterStyles()
 
-  useEffect(() => {
-    if (!moreOpen || mobile) return
-    const handlePointerDown = (event: PointerEvent) => {
-      if (moreAnchorRef.current?.contains(event.target as Node)) return
-      setMoreOpen(false)
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.isComposing) return
-      event.preventDefault()
-      setMoreOpen(false)
-    }
-    document.addEventListener('pointerdown', handlePointerDown)
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown)
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [mobile, moreOpen, setMoreOpen])
-
   const moreTrigger = (
     <NativeButton
       className="native-icon-action"
@@ -164,13 +140,14 @@ export function WorkspaceTopbar({
       title={mobile ? '更多操作' : '更多'}
       aria-label={mobile ? '更多操作' : '更多'}
       aria-expanded={moreOpen}
+      aria-haspopup="dialog"
       onClick={(event) => {
         // 与底栏更多一致，触摸 Safari 也能在关闭弹层后回到入口。
         event.currentTarget.focus({ preventScroll: true })
         setMoreOpen((open) => !open)
       }}
     >
-      {compactEntry ? <NativeAssetIcon asset={entrySettingsGlyph} size={24} /> : <MoreHorizontal size={18} />}
+      {compactEntry ? <NativeAssetIcon asset={entrySettingsGlyph} size={24} /> : <NativeAssetIcon asset={moreAsset} size={18} />}
     </NativeButton>
   )
 
@@ -189,6 +166,7 @@ export function WorkspaceTopbar({
   )
 
   const moreMenu = (
+    compactEntry ? (
     <div className={`topbar-more-menu${compactEntry ? ' topbar-entry-menu' : ''}`}>
       {compactEntry ? (
         <>
@@ -207,14 +185,12 @@ export function WorkspaceTopbar({
           </section>
         </>
       ) : null}
-      {module !== 'exam' ? (
-        <NativeButton
+      <NativeButton
           aria-pressed={inspectorVisible}
           onClick={() => { setMoreOpen(false); onToggleInspector() }}
         >
           <PanelRight size={17} /><span>检查器</span>
         </NativeButton>
-      ) : null}
       <NativeButton onClick={() => { setMoreOpen(false); onOpenCommandPalette() }}>
         <CommandIcon size={17} /><span>命令面板</span>
       </NativeButton>
@@ -245,6 +221,11 @@ export function WorkspaceTopbar({
         <RefreshCw size={17} /><span>刷新</span>
       </NativeButton>
     </div>
+    ) : (
+    <Suspense fallback={<p role="status">正在打开更多操作…</p>}>
+      <WorkspaceMoreMenu {...{ clipboard, globalSearchOpen, onOpenGlobalSearch, module, inspectorVisible, onToggleInspector, onOpenCommandPalette, onOpenSystemSettings, busy, resolvedThemeMode, onToggleThemeMode, statusOk, onOpenQuoteManager, feedback, quoteSpotlight, browserMode, onInstallPwa, onRefreshData, setMoreOpen }} />
+    </Suspense>
+    )
   )
 
   return (
@@ -259,12 +240,8 @@ export function WorkspaceTopbar({
       ) : <div className="topbar-context">
         <WorkspaceIcon module={module} size="card" />
         <span className="topbar-context-copy">
-          <small>{module === 'generator' || module === 'materials'
-            ? workspaceRegistration(module).label
-            : workspaceRegistration(module).section}</small>
-          <strong>{module === 'generator' || module === 'materials'
-            ? selectedGroupName ?? '尚未选择素材库'
-            : workspaceRegistration(module).label}</strong>
+          <small>{workspaceRegistration(module).label}</small>
+          <strong>{selectedGroupName ?? workspaceRegistration(module).label}</strong>
         </span>
         <Suspense fallback={null}>
           <SystemStatusNotice {...statusNotice} />
@@ -276,14 +253,12 @@ export function WorkspaceTopbar({
       ) : null}
       {compactEntry ? null : activityRail}
       <div className="topbar-actions" role="toolbar" aria-label="全局操作">
-        {!compactEntry && clipboard ? (
-          <NativeButton className={clipboard.pendingCount ? 'native-icon-action active' : 'native-icon-action'} data-topbar-primary-action title={clipboard.pendingCount ? `剪贴板待保存 ${clipboard.pendingCount} 条` : '读取并保存剪贴板内容'} aria-label={clipboard.pendingCount ? `剪贴板待保存 ${clipboard.pendingCount} 条` : '读取并保存剪贴板内容'} onClick={clipboard.onOpen}>
-            <Bell size={18}>{clipboard.pendingCount ? <circle cx="18" cy="5" r="3" fill="var(--apple-danger)" stroke="var(--apple-surface)" strokeWidth="1" /> : null}</Bell>
-          </NativeButton>
-        ) : null}
         {!compactEntry ? <>
+        <NativeButton className="native-icon-action" data-topbar-primary-action title={feedback.pendingCount ? `反馈中心，${feedback.pendingCount} 条待处理` : '反馈中心'} aria-label="反馈中心" disabled={busy} onClick={feedback.onOpen}>
+          <NativeAssetIcon asset={bellAsset} size={18} />
+        </NativeButton>
         <NativeButton
-          className={globalSearchOpen ? 'native-icon-action active' : 'native-icon-action'}
+          className={`native-icon-action topbar-search-action${globalSearchOpen ? ' active' : ''}`}
           data-topbar-primary-action
           title={globalSearchOpen ? '关闭全局搜索' : '全局搜索'}
           aria-label={globalSearchOpen ? '关闭全局搜索' : '全局搜索'}
@@ -293,7 +268,7 @@ export function WorkspaceTopbar({
           {globalSearchOpen ? <X size={18} /> : <Search size={18} />}
         </NativeButton>
         <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title="命令面板" aria-label="命令面板" onClick={onOpenCommandPalette}>
-          <CommandIcon size={18} />
+          <NativeAssetIcon asset={tagAsset} size={18} />
         </NativeButton>
         {module !== 'exam' ? (
           <NativeButton
@@ -307,7 +282,7 @@ export function WorkspaceTopbar({
             aria-controls="workspace-inspector"
             onClick={onToggleInspector}
           >
-            <PanelRight size={18} />
+            <NativeAssetIcon asset={layersAsset} size={18} />
           </NativeButton>
         ) : null}
         </> : null}
@@ -335,14 +310,10 @@ export function WorkspaceTopbar({
               ) : null}
             </>
           ) : (
-            <NativePopover
-              open={moreOpen}
-              placement="bottom-end"
-              aria-label="更多应用操作"
-              anchor={moreTrigger}
-            >
-              {moreMenu}
-            </NativePopover>
+            <>
+              {moreTrigger}
+              {moreOpen ? <DialogPortal><NativeDialog className="topbar-more-dialog" label="更多" title="更多" closeIcon={<NativeCloseIcon />} onClose={() => setMoreOpen(false)}>{moreMenu}</NativeDialog></DialogPortal> : null}
+            </>
           )}
         </span>
       </div>

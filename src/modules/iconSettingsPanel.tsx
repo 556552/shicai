@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { NativeButton, NativeSelectField } from '../ui/native'
 import { WorkspaceIcon } from './workspaceIdentity'
+import { SETTINGS_DESIGN_GLYPHS } from './settingsDesignGlyphs'
 import { WORKSPACE_MODULE_REGISTRY, type WorkspaceModule } from './workspaceRegistry'
 import { DEFAULT_ICON_PREFERENCES, getIconPreferencesSnapshot, normalizeIconPreferences, saveIconPreferences, subscribeIconPreferences, type IconPreferences } from './iconPreferences'
 import '../styles/apple-icon-settings.css'
@@ -87,7 +88,7 @@ export function IconSettingsPanel({ disabled = false }: { disabled?: boolean }) 
         <div className="system-settings-card-head"><strong>图标预览</strong><small>先查看各模块的符号与风格，再应用到界面。</small></div>
         <div className="icon-settings-preview-list">
           {WORKSPACE_MODULE_REGISTRY.map((registration) => (
-            <div className="workspace-order-row icon-settings-preview-row" key={registration.id}><span><WorkspaceIcon module={registration.id} size="preview" preferences={draft} /><strong>{registration.label}</strong></span></div>
+            <div className="workspace-order-row icon-settings-preview-row" key={registration.id}><span><WorkspaceIcon module={registration.id} size="preview" preferences={draft} glyphs={SETTINGS_DESIGN_GLYPHS} /><strong>{registration.label}</strong></span></div>
           ))}
         </div>
       </div>

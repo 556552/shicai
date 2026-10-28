@@ -87,7 +87,9 @@ export type FeedbackActionRequest = {
 export type FeedbackOption = {
   action?: FeedbackAction
   description?: string
+  displayLabel?: string
   label: string
+  placement?: 'more'
   tone?: 'neutral' | 'positive' | 'warning'
   value: string
 }
@@ -204,10 +206,12 @@ export const GENERATION_INTENT_DEFINITION: FeedbackDefinition = Object.freeze({
   label: '这次想解决什么',
   description: '意图只用于帮助您回看结果价值，不会改变随机规则。',
   options: Object.freeze([
-    { value: 'decide', label: '做决定' },
-    { value: 'learn', label: '学习' },
-    { value: 'create', label: '创作' },
-    { value: 'reflect', label: '复盘' },
+    { value: 'direction', label: '寻找方向' },
+    { value: 'progress', label: '推进任务' },
+    { value: 'learn', label: '学习', displayLabel: '学习练习' },
+    { value: 'decide', label: '做决定', placement: 'more' as const },
+    { value: 'create', label: '创作', placement: 'more' as const },
+    { value: 'reflect', label: '复盘', placement: 'more' as const },
   ]),
 })
 
@@ -228,10 +232,11 @@ export const GENERATION_REASON_DEFINITION: FeedbackDefinition = Object.freeze({
   label: '哪里不合适',
   description: '原因用于帮助下一次调整。',
   options: Object.freeze([
-    { value: 'scope', label: '范围不对' },
-    { value: 'duplicate', label: '内容重复' },
+    { value: 'scope', label: '范围不对', displayLabel: '范围不合适' },
+    { value: 'content', label: '内容不合适' },
     { value: 'timing', label: '时机不合适' },
-    { value: 'display', label: '展示不清楚' },
+    { value: 'duplicate', label: '内容重复', placement: 'more' as const },
+    { value: 'display', label: '展示不清楚', placement: 'more' as const },
   ]),
 })
 

@@ -1,8 +1,18 @@
-import { ArrowRight, ChevronRight, Command, History, Layers, Pin, Quote, RotateCcw, Save, Settings, Tags, Upload, X } from 'lucide-react'
-import { useState, type Ref } from 'react'
-import { BufferedSearchField, NativeButton, NativeMenu } from '../ui/native'
+import { Command, Pin, RotateCcw, Save, X } from 'lucide-react'
+import { useRef, useState, type CSSProperties, type Ref } from 'react'
+import { BufferedSearchField, NativeButton, NativeMenu, NativePopover } from '../ui/native'
+import generatorGlyph from '../assets/sidebar/generator.svg'
+import materialsGlyph from '../assets/sidebar/materials.svg'
+import historyGlyph from '../assets/sidebar/history.svg'
+import memoryGlyph from '../assets/sidebar/memory.svg'
+import examGlyph from '../assets/sidebar/exam.svg'
+import competitionGlyph from '../assets/sidebar/competition.svg'
+import knowledgeGlyph from '../assets/sidebar/knowledge.svg'
+import baziGlyph from '../assets/sidebar/bazi.svg'
+import recentSearchGlyph from '../assets/sidebar/recent-search.svg'
+import settingsGlyph from '../assets/sidebar/settings.svg'
+import chevronRightGlyph from '../assets/generator/chevron-right.svg'
 import type {
-  GlobalSearchKind,
   GlobalSearchMode,
   GlobalSearchResponse,
   GlobalSearchResult,
@@ -59,14 +69,6 @@ function moduleRowClass(activeModule: WorkspaceModule, module: WorkspaceModule) 
   return activeModule === module ? 'module-nav-row active' : 'module-nav-row'
 }
 
-function globalSearchIcon(kind: GlobalSearchKind) {
-  if (kind === 'material') return <Layers size={16} />
-  if (kind === 'quote') return <Quote size={16} />
-  if (kind === 'history') return <History size={16} />
-  if (kind === 'import') return <Upload size={16} />
-  return <Tags size={16} />
-}
-
 function globalSearchModeLabel(mode: GlobalSearchMode | 'lexical' | 'semantic' | 'hybrid') {
   if (mode === 'lexical') return '全文'
   if (mode === 'semantic') return '语义'
@@ -87,8 +89,18 @@ function searchIndexStatusLabel(status: string, semanticDisabled = false, embedd
   return '索引待命'
 }
 
-function workspaceModuleIcon(module: WorkspaceModule, size: WorkspaceIconSize = 'navigation') {
-  return <WorkspaceIcon module={module} size={size} />
+const SIDEBAR_DESIGN_GLYPHS: Record<WorkspaceModule, string> = {
+  generator: generatorGlyph, materials: materialsGlyph, history: historyGlyph, memory: memoryGlyph,
+  exam: examGlyph, competition: competitionGlyph, knowledge: knowledgeGlyph, bazi: baziGlyph,
+}
+
+function sidebarGlyph(asset: string, className = '') {
+  return <span className={`sidebar-design-glyph ${className}`} aria-hidden="true" style={{ '--sidebar-glyph': `url("${asset}")` } as CSSProperties} />
+}
+
+function workspaceModuleIcon(module: WorkspaceModule, size: WorkspaceIconSize = 'sidebar') {
+  // 侧栏资源仍按已选 symbol 取图，颜色、徽章和字重继续由共享偏好组件管理。
+  return <WorkspaceIcon module={module} size={size} glyphs={size === 'sidebar' ? SIDEBAR_DESIGN_GLYPHS : undefined} />
 }
 
 export function WorkspaceNavigation({
@@ -125,7 +137,9 @@ export function WorkspaceNavigation({
   const semanticDisabled = semanticSearchDisabled(globalSearchIndex)
   const retrieval = globalSearchResult?.retrieval
   const retrievalIndex = retrieval?.index ?? globalSearchIndex
-  const hasGlobalSearchShortcuts = !globalSearchQuery.trim() && (globalSearchRecent.length > 0 || globalSearchSaved.length > 0)
+  const hasGlobalSearchShortcuts = globalSearchRecent.length > 0 || globalSearchSaved.length > 0
+  const [searchToolsOpen, setSearchToolsOpen] = useState(false)
+  const searchToolsButtonRef = useRef<HTMLButtonElement>(null)
   const normalizedModuleOrder = normalizeWorkspaceModuleOrder(moduleOrder)
     .filter((module) => workspaceModuleAllowed(module, permissions))
   // 中文注释：核心叙事常驻顶层，「更多」分组默认折叠；切到组内模块时自动展开，避免选中项被藏起。
@@ -162,16 +176,6 @@ export function WorkspaceNavigation({
             onValueChange={onGlobalSearchQueryChange}
             placeholder="搜索素材、历史、标签"
           />
-          <NativeButton
-            className="global-search-icon-button"
-            type="button"
-            title="保存搜索条件"
-            aria-label="保存搜索条件"
-            disabled={!globalSearchQuery.trim()}
-            onClick={onSaveGlobalSearch}
-          >
-            <Save size={15} />
-          </NativeButton>
         </div>
         <div className="global-search-control-row">
           <NativeMenu
@@ -185,182 +189,229 @@ export function WorkspaceNavigation({
             <option value="semantic">语义</option>
             <option value="hybrid">混合</option>
           </NativeMenu>
-          <NativeButton
-            className="global-search-rebuild-button"
-            type="button"
-            title="后台重建模型搜索索引"
-            aria-label="后台重建模型搜索索引"
-            disabled={globalSearchRebuilding || !globalSearchIndex?.enabled}
-            onClick={() => void onRebuildGlobalSearchIndex()}
-          >
-            <RotateCcw size={13} />
-          </NativeButton>
-        </div>
-        {retrieval ? (
           <div
-            className={`global-search-diagnostics${retrieval.degraded && !semanticDisabled ? ' degraded' : ''}`}
-            title={retrieval.reasons.join('\n') || retrievalIndex?.lastError || undefined}
+            className="global-search-tools"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setSearchToolsOpen(false)
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== 'Escape' || !searchToolsOpen) return
+              event.preventDefault()
+              event.stopPropagation()
+              setSearchToolsOpen(false)
+              searchToolsButtonRef.current?.focus()
+            }}
           >
-            <span>
-              <strong>{`${globalSearchModeLabel(retrieval.modeUsed)}${retrieval.reranked ? ' · 已重排' : ''}`}</strong>
-              <small>{semanticDisabled ? '仅全文检索' : retrieval.degraded ? '已改用全文检索' : '已完成检索'}</small>
-              {retrieval.degraded && retrieval.reasons[0] ? (
-                <small className="global-search-diagnostic-reason">{retrieval.reasons[0]}</small>
-              ) : null}
-            </span>
-          </div>
-        ) : retrievalIndex?.status === 'indexing' ? (
-          <div className="global-search-diagnostics" title="后台正在建立搜索索引">
-            <span>
-              <strong>{searchIndexStatusLabel(retrievalIndex.status, semanticDisabled)}</strong>
-              <small>不影响当前全文检索</small>
-            </span>
-          </div>
-        ) : null}
-        {hasGlobalSearchShortcuts ? (
-          <div className="global-search-shortcuts">
-            {globalSearchSaved.length > 0 ? (
-              <section className="global-search-shortcut-group" aria-label="保存搜索">
-                <span>保存</span>
-                {globalSearchSaved.slice(0, 4).map((item) => (
-                  <div className="global-search-saved-chip" key={item.id}>
-                    <NativeButton
-                      className="global-search-chip"
-                      type="button"
-                      title={item.query}
-                      onClick={() => onGlobalSearchQueryChange(item.query)}
-                    >
-                      {item.name}
-                    </NativeButton>
-                    <NativeButton
-                      className="global-search-chip-remove"
-                      type="button"
-                      title="删除保存条件"
-                      aria-label={`删除保存条件 ${item.name}`}
-                      onClick={() => onRemoveSavedGlobalSearch(item.id)}
-                    >
-                      <X size={12} />
-                    </NativeButton>
-                  </div>
-                ))}
-              </section>
-            ) : null}
-            {globalSearchRecent.length > 0 ? (
-              <section className="global-search-shortcut-group" aria-label="最近搜索">
-                <span>最近搜索</span>
-                {globalSearchRecent.slice(0, 4).map((item) => (
-                  <NativeButton
-                    className="global-search-chip"
-                    type="button"
-                    key={item}
-                    title={item}
-                    onClick={() => onGlobalSearchQueryChange(item)}
-                  >
-                    {item}
-                  </NativeButton>
-                ))}
-              </section>
-            ) : null}
-          </div>
-        ) : null}
-        {!globalSearchQuery.trim() && pinnedMaterialGroups.length ? (
-          <section className="recent-open-group" aria-label="置顶">
-            <span>置顶</span>
-            {pinnedMaterialGroups.map((group) => (
-              <div className="pinned-open-row" key={group.id}>
+            <NativePopover
+              open={searchToolsOpen}
+              placement="bottom-end"
+              className="global-search-history"
+              aria-label="最近搜索与索引"
+              anchor={(
                 <NativeButton
-                  className="recent-open-row"
+                  className="global-search-icon-button global-search-history-button"
+                  ref={searchToolsButtonRef}
                   type="button"
-                  aria-label={`置顶：${group.name}`}
-                  data-pinned-group-id={group.id}
-                  title={`${group.name} · ${group.itemCount} 条素材`}
-                  onClick={() => onOpenPinnedGroup(group.id)}
+                  title="最近搜索与索引"
+                  aria-label="最近搜索与索引"
+                  aria-expanded={searchToolsOpen}
+                  onClick={() => setSearchToolsOpen((open) => !open)}
                 >
-                  <Pin size={15} />
-                  <span>
-                    <strong>{group.name}</strong>
-                    <small>{`${group.itemCount} 条素材`}</small>
-                  </span>
+                  {sidebarGlyph(recentSearchGlyph)}
                 </NativeButton>
-                <NativeButton
-                  className="pinned-open-unpin"
-                  type="button"
-                  title="取消置顶"
-                  aria-label={`取消置顶 ${group.name}`}
-                  onClick={() => onUnpinPinnedGroup(group.id)}
-                >
-                  <X size={12} />
-                </NativeButton>
-              </div>
-            ))}
-          </section>
-        ) : null}
-        {!globalSearchQuery.trim() && visibleRecentOpenEntries.length ? (
-          <section className="recent-open-group" aria-label="最近打开">
-            <span>最近打开</span>
-            {visibleRecentOpenEntries.slice(0, 3).map((entry) => (
-              <NativeButton
-                className="recent-open-row"
-                type="button"
-                key={entry.id}
-                aria-label={`最近打开：${entry.title}`}
-                data-recent-open-type={entry.kind}
-                title={entry.subtitle ? `${entry.title} · ${entry.subtitle}` : entry.title}
-                onClick={() => onOpenRecentEntry(entry)}
-              >
-                {entry.kind === 'global_search'
-                  ? <Command size={15} />
-                  : workspaceModuleIcon(entry.module ?? (entry.kind === 'material_group' ? 'materials' : 'generator'), 'compact')}
-                <span>
-                  <strong>{entry.title}</strong>
-                  <small>{entry.subtitle ?? (entry.module ? workspaceModuleLabel(entry.module) : '最近打开')}</small>
-                </span>
-              </NativeButton>
-            ))}
-          </section>
-        ) : null}
-        {globalSearchQuery.trim() ? (
-          <div className="global-search-results" aria-live="polite">
-            {globalSearchBusy ? <span className="global-search-status">搜索中</span> : null}
-            {!globalSearchBusy && globalSearchResult?.total === 0 ? (
-              <span className="global-search-status">无匹配结果</span>
-            ) : null}
-            {!globalSearchBusy && visibleGlobalSearchGroups.map((group) => (
-              <section className="global-search-group" key={group.kind}>
-                <div className="global-search-group-title">
-                  <span>{group.label}</span>
-                  <small>{group.count}</small>
+              )}
+            >
+              {hasGlobalSearchShortcuts ? (
+                <div className="global-search-shortcuts">
+                  {globalSearchSaved.length > 0 ? (
+                    <section className="global-search-shortcut-group" aria-label="保存搜索">
+                      <span>保存</span>
+                      {globalSearchSaved.slice(0, 4).map((item) => (
+                        <div className="global-search-saved-chip" key={item.id}>
+                          <NativeButton
+                            className="global-search-chip"
+                            type="button"
+                            title={item.query}
+                            onClick={() => { onGlobalSearchQueryChange(item.query); setSearchToolsOpen(false) }}
+                          >
+                            {item.name}
+                          </NativeButton>
+                          <NativeButton
+                            className="global-search-chip-remove"
+                            type="button"
+                            title="删除保存条件"
+                            aria-label={`删除保存条件 ${item.name}`}
+                            onClick={() => onRemoveSavedGlobalSearch(item.id)}
+                          >
+                            <X size={12} />
+                          </NativeButton>
+                        </div>
+                      ))}
+                    </section>
+                  ) : null}
+                  {globalSearchRecent.length > 0 ? (
+                    <section className="global-search-shortcut-group" aria-label="最近搜索">
+                      <span>最近搜索</span>
+                      {globalSearchRecent.slice(0, 4).map((item) => (
+                        <NativeButton
+                          className="global-search-chip"
+                          type="button"
+                          key={item}
+                          title={item}
+                          onClick={() => { onGlobalSearchQueryChange(item); setSearchToolsOpen(false) }}
+                        >
+                          {item}
+                        </NativeButton>
+                      ))}
+                    </section>
+                  ) : null}
                 </div>
-                {group.items.map((item) => (
-                  <NativeButton
-                    className="global-search-row"
-                    type="button"
-                    key={item.id}
-                    title={item.kind === 'material' ? `打开素材：${item.title}` : `打开${item.sourceLabel || group.label}`}
-                    onClick={() => onOpenGlobalSearchResult(item)}
-                  >
-                    {globalSearchIcon(item.kind)}
-                    <span className="global-search-row-main">
-                      <strong>{item.title}</strong>
-                      <small>{item.subtitle || item.sourceLabel}</small>
-                      {item.snippet ? <em>{item.snippet}</em> : null}
-                      {item.evidence?.text && item.evidence.text !== item.snippet ? (
-                        <em className="global-search-evidence">
-                          {item.evidence.heading ? `${item.evidence.heading} · ` : ''}{item.evidence.text}
-                        </em>
-                      ) : null}
-                    </span>
-                    <ArrowRight size={14} />
-                  </NativeButton>
-                ))}
-              </section>
-            ))}
+              ) : <small className="global-search-status">暂无最近搜索</small>}
+              {pinnedMaterialGroups.length ? (
+                <section className="recent-open-group" aria-label="置顶">
+                  <span>置顶</span>
+                  {pinnedMaterialGroups.map((group) => (
+                    <div className="pinned-open-row" key={group.id}>
+                      <NativeButton
+                        className="recent-open-row"
+                        type="button"
+                        aria-label={`置顶：${group.name}`}
+                        data-pinned-group-id={group.id}
+                        title={`${group.name} · ${group.itemCount} 条素材`}
+                        onClick={() => { onOpenPinnedGroup(group.id); setSearchToolsOpen(false) }}
+                      >
+                        <Pin size={15} />
+                        <span>
+                          <strong>{group.name}</strong>
+                          <small>{`${group.itemCount} 条素材`}</small>
+                        </span>
+                      </NativeButton>
+                      <NativeButton
+                        className="pinned-open-unpin"
+                        type="button"
+                        title="取消置顶"
+                        aria-label={`取消置顶 ${group.name}`}
+                        onClick={() => onUnpinPinnedGroup(group.id)}
+                      >
+                        <X size={12} />
+                      </NativeButton>
+                    </div>
+                  ))}
+                </section>
+              ) : null}
+              {visibleRecentOpenEntries.length ? (
+                <section className="recent-open-group" aria-label="最近打开">
+                  <span>最近打开</span>
+                  {visibleRecentOpenEntries.slice(0, 3).map((entry) => (
+                    <NativeButton
+                      className="recent-open-row"
+                      type="button"
+                      key={entry.id}
+                      aria-label={`最近打开：${entry.title}`}
+                      data-recent-open-type={entry.kind}
+                      title={entry.subtitle ? `${entry.title} · ${entry.subtitle}` : entry.title}
+                      onClick={() => { onOpenRecentEntry(entry); setSearchToolsOpen(false) }}
+                    >
+                      {entry.kind === 'global_search'
+                        ? <Command size={15} />
+                        : workspaceModuleIcon(entry.module ?? (entry.kind === 'material_group' ? 'materials' : 'generator'), 'compact')}
+                      <span>
+                        <strong>{entry.title}</strong>
+                        <small>{entry.subtitle ?? (entry.module ? workspaceModuleLabel(entry.module) : '最近打开')}</small>
+                      </span>
+                    </NativeButton>
+                  ))}
+                </section>
+              ) : null}
+              <NativeButton
+                className="global-search-save-button"
+                type="button"
+                title="保存搜索条件"
+                aria-label="保存搜索条件"
+                disabled={!globalSearchQuery.trim()}
+                onClick={() => onSaveGlobalSearch()}
+              >
+                <Save size={15} />
+                <span>保存当前搜索</span>
+              </NativeButton>
+              {/* 索引维护仍走原后台接口，收进搜索工具，不占常驻侧栏的导航空间。 */}
+              <NativeButton
+                className="global-search-rebuild-button"
+                type="button"
+                title="后台重建模型搜索索引"
+                disabled={globalSearchRebuilding || !globalSearchIndex?.enabled}
+                onClick={() => { void onRebuildGlobalSearchIndex(); setSearchToolsOpen(false) }}
+              >
+                <RotateCcw size={13} />
+                <span>{globalSearchRebuilding ? '正在重建索引' : '重建搜索索引'}</span>
+              </NativeButton>
+            </NativePopover>
           </div>
-        ) : null}
+        </div>
+        <div className="global-search-context">
+          {retrieval ? (
+            <div
+              className={`global-search-diagnostics${retrieval.degraded && !semanticDisabled ? ' degraded' : ''}`}
+              title={retrieval.reasons.join('\n') || retrievalIndex?.lastError || undefined}
+            >
+              <span>
+                <span>{`${globalSearchModeLabel(retrieval.modeUsed)}${retrieval.reranked ? ' · 已重排' : ''} · ${semanticDisabled ? '仅全文检索' : retrieval.degraded ? '已改用全文检索' : retrieval.modeUsed === 'lexical' ? '仅全文检索' : '已完成检索'}`}</span>
+                {retrieval.degraded && retrieval.reasons[0] ? (
+                  <small className="global-search-diagnostic-reason">{retrieval.reasons[0]}</small>
+                ) : null}
+              </span>
+            </div>
+          ) : retrievalIndex?.status === 'indexing' ? (
+            <div className="global-search-diagnostics" title="后台正在建立搜索索引">
+              <span>
+                <strong>{searchIndexStatusLabel(retrievalIndex.status, semanticDisabled)}</strong>
+                <small>不影响当前全文检索</small>
+              </span>
+            </div>
+          ) : null}
+          {globalSearchQuery.trim() ? (
+            <div className="global-search-results" aria-live="polite">
+              {globalSearchBusy ? <span className="global-search-status">搜索中</span> : null}
+              {!globalSearchBusy && globalSearchResult?.total === 0 ? (
+                <span className="global-search-status">无匹配结果</span>
+              ) : null}
+              {!globalSearchBusy && visibleGlobalSearchGroups.map((group) => (
+                <section className="global-search-group" key={group.kind}>
+                  <div className="global-search-group-title">
+                    <span>{group.label}</span>
+                    <small>{group.count}</small>
+                  </div>
+                  {group.items.map((item) => (
+                    <NativeButton
+                      className="global-search-row"
+                      type="button"
+                      key={item.id}
+                      title={item.kind === 'material' ? `打开素材：${item.title}` : `打开${item.sourceLabel || group.label}`}
+                      onClick={() => onOpenGlobalSearchResult(item)}
+                    >
+                      <span className="global-search-row-main">
+                        <strong>{item.title}</strong>
+                        <small>{item.subtitle || item.sourceLabel}</small>
+                        {item.snippet ? <em>{item.snippet}</em> : null}
+                        {item.evidence?.text && item.evidence.text !== item.snippet ? (
+                          <em className="global-search-evidence">
+                            {item.evidence.heading ? `${item.evidence.heading} · ` : ''}{item.evidence.text}
+                          </em>
+                        ) : null}
+                      </span>
+                    </NativeButton>
+                  ))}
+                </section>
+              ))}
+            </div>
+          ) : null}
+        </div>
       </div>
       <div className="module-nav-group">
         <span>工作区</span>
-        {primarySidebarModules.map((module) => moduleNavRow(module))}
+        <div className="module-nav-primary-list">
+          {primarySidebarModules.map((module) => moduleNavRow(module))}
+        </div>
       </div>
       {moreSidebarModules.length ? (
         <div className="module-nav-group module-nav-more-group">
@@ -373,7 +424,7 @@ export function WorkspaceNavigation({
             aria-label={moreGroupExpanded ? '折叠更多工作区' : '展开更多工作区'}
             onClick={() => setMoreGroupState({ activeModule, expanded: !moreGroupExpanded })}
           >
-            <ChevronRight size={13} className="module-nav-more-chevron" aria-hidden="true" />
+            {sidebarGlyph(chevronRightGlyph, 'module-nav-more-chevron')}
             <span>更多</span>
           </NativeButton>
           {moreGroupExpanded ? (
@@ -401,8 +452,11 @@ export function WorkspaceNavigation({
           () => onOpenModule(module)}
       >
         {workspaceModuleIcon(module)}
-        <strong>{workspaceModuleLabel(module)}</strong>
-        <small>{workspaceModuleDescription(module, moduleMetrics)}</small>
+        <span className="module-nav-copy">
+          <strong>{workspaceModuleLabel(module)}</strong>
+          {/* 更多入口保留名称与完整可访问标签，只有主模块显示动态概览。 */}
+          {workspaceSidebarPlacement(module) === 'primary' ? <small>{workspaceModuleDescription(module, moduleMetrics)}</small> : null}
+        </span>
       </NativeButton>
     )
   }
@@ -434,7 +488,7 @@ export function WorkspaceSystemButton({
         onPointerEnter={onPreload}
         disabled={busy}
       >
-        <Settings size={20} />
+        {sidebarGlyph(settingsGlyph)}
         <span>设置</span>
       </NativeButton>
     </div>

@@ -1,5 +1,5 @@
-import { Copy, Download, Maximize2, MoreHorizontal, Pin, RefreshCw, Settings, Sparkles, Trash2 } from 'lucide-react'
-import { lazy, memo, Suspense, useCallback, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { RefreshCw } from 'lucide-react'
+import { lazy, memo, Suspense, useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { DisplayMarkdownConfig } from '../displayEngine'
 import { runUiAction } from '../ui/asyncAction'
 import {
@@ -20,7 +20,12 @@ import {
   NativeMenu,
   NativeCheckbox, NativeTextField
 } from '../ui/native'
-import { NativeContextMenu } from '../ui/NativeContextMenu'
+import { DialogPortal, NativeDialog } from '../ui/native'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import closeAsset from '../assets/generator/close.svg'
+import fileAsset from '../assets/generator/file-text.svg'
+import historyAsset from '../assets/generator/history.svg'
+import '../styles/apple-generator-actions.css'
 import { formatDisplayDateTime, type DisplayClockDriver } from './displayDateTime'
 import { WorkspaceIcon, WorkspaceModuleLoading, WorkspacePageOverview } from './workspaceIdentity'
 
@@ -134,7 +139,7 @@ const HistoryListRow = memo(function HistoryListRow({
     >
       <div className="history-row-main">
         <div className="history-row-heading">
-          <WorkspaceIcon module="history" size="compact" />
+          <NativeAssetIcon asset={historyAsset} size={24} />
           <div>
             <strong>{title}</strong>
             <span>
@@ -156,20 +161,20 @@ const HistoryListRow = memo(function HistoryListRow({
         </div>
         <div className="button-row" onClick={(event) => event.stopPropagation()}>
           <NativeButton
-            className={isFavorite ? 'native-icon-action primary' : 'native-icon-action'}
+            className="native-action-button"
             title={isFavorite ? '取消收藏' : '收藏历史'}
             onClick={() => runUiAction(() => onToggleFavorite(entry))}
           >
-            <Pin size={17} />
+            {isFavorite ? '取消收藏' : '收藏'}
           </NativeButton>
-          <NativeButton className="native-icon-action" title="查看详情" onClick={() => runUiAction(() => onOpenHistory(entry))}>
-            <Maximize2 size={17} />
+          <NativeButton className="native-action-button" title="查看详情" onClick={() => runUiAction(() => onOpenHistory(entry))}>
+            查看详情
           </NativeButton>
-          <NativeButton className="native-icon-action" title="更多历史操作" onClick={(event) => {
+          <NativeButton className="native-action-button" title="更多历史操作" onClick={(event) => {
             const bounds = event.currentTarget.getBoundingClientRect()
             onOpenContextMenu(entry, bounds.right - 8, bounds.bottom + 4, event.currentTarget)
           }}>
-            <MoreHorizontal size={17} />
+            更多
           </NativeButton>
         </div>
       </div>
@@ -202,7 +207,6 @@ export function HistoryPanel({
   onToggleFavorite,
   onApplyRule,
   onOpenHistory,
-  onCopyHistory,
   onExportHistory,
   onDeleteHistory,
   onLoadMore,
@@ -227,7 +231,7 @@ export function HistoryPanel({
 
   return (
     <div className="tab-page history-page workspace-module-page history-workspace-page">
-      <WorkspacePageOverview
+      {isFirstRun ? <h1 className="history-empty-title">生成历史</h1> : <WorkspacePageOverview
         module="history"
         eyebrow="活动记录"
         title="生成历史"
@@ -240,30 +244,28 @@ export function HistoryPanel({
               onClick={onExportFiltered}
               disabled={!histories.length}
             >
-              <Download size={16} />
               <span>导出筛选结果</span>
             </NativeButton>
             <NativeButton
-              className="native-icon-action danger"
+              className="native-action-button danger"
               title="清理历史"
               onClick={onClearHistory}
               disabled={!histories.length}
             >
-              <Trash2 size={17} />
+              清理
             </NativeButton>
           </div>
         )}
-      />
+      />}
       {isFirstRun ? (
         <section className="history-onboarding" aria-label="开始使用生成历史">
           <NativeEmptyState
-            icon={<WorkspaceIcon module="history" size="empty" />}
+            icon={<NativeAssetIcon asset={fileAsset} size={24} />}
             title="生成第一条可回放记录"
             description="每次生成都会自动保存规则与结果。之后可以一键复用、收藏、复制或导出，不必重新配置。"
             action={(
               <div className="empty-guide-actions">
                 <NativeButton className="native-action-button primary" type="button" onClick={onOpenGenerator}>
-                  <Sparkles size={16} />
                   <span>去生成第一批内容</span>
                 </NativeButton>
               </div>
@@ -341,7 +343,7 @@ export function HistoryPanel({
             rowHeight={HISTORY_VIRTUAL_ROW_HEIGHT}
             overscan={IMPORT_REPORT_OVERSCAN}
             className="history-list"
-            containerProps={{ role: 'region', tabIndex: 0, 'aria-label': '历史记录列表' }}
+            containerProps={{ role: 'region', tabIndex: 0, 'aria-label': '历史记录列表', style: { '--history-row-height': `${HISTORY_VIRTUAL_ROW_HEIGHT}px` } as CSSProperties }}
             renderRow={
               (entry) => (
               <HistoryListRow
@@ -389,20 +391,15 @@ export function HistoryPanel({
           />
         </>
       )}
-      <NativeContextMenu
-        label={`${contextMenu?.entry.resultName || contextMenu?.entry.sourceLabel || contextMenu?.entry.groupName || '历史记录'} 操作`}
-        open={Boolean(contextMenu)}
-        x={contextMenu?.x ?? 0}
-        y={contextMenu?.y ?? 0}
-        onClose={() => setContextMenu(null)}
-      >
-        <NativeButton role="menuitem" onClick={() => runContextAction(onOpenHistory)}><Maximize2 size={16} /><span>查看详情</span></NativeButton>
-        <NativeButton role="menuitem" onClick={() => runContextAction(onApplyRule)}><Settings size={16} /><span>应用生成规则</span></NativeButton>
-        <NativeButton role="menuitem" onClick={() => runContextAction(onToggleFavorite)}><Pin size={16} /><span>{contextMenu && historyFavorite(contextMenu.entry, favoriteHistoryIds) ? '取消收藏' : '收藏'}</span></NativeButton>
-        <NativeButton role="menuitem" onClick={() => runContextAction(onCopyHistory)}><Copy size={16} /><span>复制结果</span></NativeButton>
-        <NativeButton role="menuitem" onClick={() => runContextAction(onExportHistory)}><Download size={16} /><span>导出结果</span></NativeButton>
-        <NativeButton className="danger" role="menuitem" onClick={() => runContextAction(onDeleteHistory)}><Trash2 size={16} /><span>删除记录</span></NativeButton>
-      </NativeContextMenu>
+      {contextMenu ? <DialogPortal><NativeDialog className="generator-core-dialog history-operation-dialog" label="历史记录操作" title="历史记录操作" closeIcon={<NativeAssetIcon asset={closeAsset} size={18} />} onClose={() => setContextMenu(null)}>
+        <div role="menu" aria-label="历史记录操作">
+          <NativeButton role="menuitem" onClick={() => runContextAction(onOpenHistory)}>查看结果</NativeButton>
+          <NativeButton role="menuitem" onClick={() => runContextAction(onApplyRule)}>复用规则</NativeButton>
+          <NativeButton role="menuitem" onClick={() => runContextAction(onToggleFavorite)}>{historyFavorite(contextMenu.entry, favoriteHistoryIds) ? '取消收藏' : '收藏'}</NativeButton>
+          <NativeButton role="menuitem" onClick={() => runContextAction(onExportHistory)}>导出</NativeButton>
+          <NativeButton role="menuitem" onClick={() => runContextAction(onDeleteHistory)}>删除</NativeButton>
+        </div>
+      </NativeDialog></DialogPortal> : null}
     </div>
   )
 }

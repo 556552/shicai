@@ -1,4 +1,4 @@
-import { Check, Eraser, GitMerge, Palette, Pencil, Plus, RefreshCw, Save, Sparkles, Tag, Trash2, X } from 'lucide-react'
+import { Check, Pencil, Plus, RefreshCw, Save, Sparkles, Tag, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { TagStat } from './appSupport'
 import type {
@@ -341,11 +341,9 @@ export function TagCenterPanel({
         </div>
         <div className="tag-center-head-actions">
           <NativeButton className="native-action-button" type="button" onClick={() => void cleanupUnusedTags()} disabled={disabled}>
-            <Eraser size={16} />
             <span>清理未使用</span>
           </NativeButton>
           <NativeButton className="native-action-button" type="button" onClick={() => void refreshTags()} disabled={disabled}>
-            <RefreshCw size={16} />
             <span>{loading ? '读取中' : '刷新'}</span>
           </NativeButton>
         </div>
@@ -375,16 +373,14 @@ export function TagCenterPanel({
 
       {errorMessage ? <div className="tag-center-error">{errorMessage}</div> : null}
 
-      {activeTag && actionMode ? (
+      {activeTag && actionMode && actionMode !== 'delete' ? (
         <form className="tag-center-editor" onSubmit={(event) => {
           event.preventDefault()
           void submitAction()
         }}>
           <Tag size={16} />
           <strong>#{activeTag.name}</strong>
-          {actionMode === 'delete' ? (
-            <span>删除后会从 {activeTag.totalCount} 条引用中移除。</span>
-          ) : actionMode === 'meta' ? (
+          {actionMode === 'meta' ? (
             <>
               <NativeTextField
                 aria-label="标签颜色"
@@ -417,9 +413,9 @@ export function TagCenterPanel({
               value={draftName}
             />
           )}
-          <NativeButton className={actionMode === 'delete' ? 'native-action-button danger-text' : 'native-action-button primary'} variant={actionMode === 'delete' ? 'danger' : 'primary'} type="submit" disabled={disabled}>
-            {actionMode === 'delete' ? <Trash2 size={15} /> : <Check size={15} />}
-            <span>{actionMode === 'delete' ? '确认删除' : '确认'}</span>
+          <NativeButton className="native-action-button primary" variant="primary" type="submit" disabled={disabled}>
+            <Check size={15} />
+            <span>确认</span>
           </NativeButton>
           <NativeButton className="native-action-button" type="button" onClick={cancelAction} disabled={disabled}>
             <X size={15} />
@@ -436,31 +432,39 @@ export function TagCenterPanel({
                 <strong>{groupName}</strong>
                 <small>{tags.length} 个</small>
               </div>
-              {tags.map((tag) => (
-                <article className="tag-center-row" key={tag.name}>
-                  <div className="tag-center-row-main">
-                    <strong>
-                      <span className="tag-center-color" style={tag.color ? { background: tag.color } : undefined} />
-                      #{tag.name}
-                    </strong>
-                    <small>素材 {tag.materialCount} · 语录 {tag.quoteCount} · 素材库 {tag.materialGroupCount} · 语录库 {tag.quoteGroupCount}</small>
-                  </div>
-                  <div className="tag-center-row-actions">
-                    <NativeButton className="native-icon-action" type="button" title="颜色与分组" onClick={() => startAction(tag, 'meta')} disabled={disabled}>
-                      <Palette size={15} />
-                    </NativeButton>
-                    <NativeButton className="native-icon-action" type="button" title="重命名" onClick={() => startAction(tag, 'rename')} disabled={disabled}>
-                      <Pencil size={15} />
-                    </NativeButton>
-                    <NativeButton className="native-icon-action" type="button" title="合并" onClick={() => startAction(tag, 'merge')} disabled={disabled}>
-                      <GitMerge size={15} />
-                    </NativeButton>
-                    <NativeButton className="native-icon-action danger" type="button" title="删除" onClick={() => startAction(tag, 'delete')} disabled={disabled}>
-                      <Trash2 size={15} />
-                    </NativeButton>
-                  </div>
-                </article>
-              ))}
+              {tags.map((tag) => {
+                const confirmingDelete = actionMode === 'delete' && activeTag?.name === tag.name
+                return (
+                  <article className="tag-center-row" key={tag.name}>
+                    <div className="tag-center-row-main">
+                      <strong>
+                        {tag.color ? <span className="tag-center-color" style={{ background: tag.color }} /> : null}
+                        #{tag.name}
+                      </strong>
+                      <small className={confirmingDelete ? 'tag-center-delete-warning' : undefined}>{confirmingDelete
+                        ? `删除后会从 ${tag.totalCount} 条引用中移除。`
+                        : `素材 ${tag.materialCount} · 语录 ${tag.quoteCount} · 素材库 ${tag.materialGroupCount} · 语录库 ${tag.quoteGroupCount}`}</small>
+                    </div>
+                    {confirmingDelete ? (
+                      // 中文注释：确认留在原标签行，取消或请求失败时保留列表位置和当前上下文。
+                      <form className="tag-center-row-actions tag-center-row-confirm" aria-label={`删除标签：${tag.name}`} onSubmit={(event) => {
+                        event.preventDefault()
+                        void submitAction()
+                      }}>
+                        <NativeButton className="native-action-button compact" type="button" onClick={cancelAction} disabled={disabled}>取消</NativeButton>
+                        <NativeButton className="native-action-button compact danger-text" type="submit" disabled={disabled}>确认删除</NativeButton>
+                      </form>
+                    ) : (
+                      <div className="tag-center-row-actions">
+                        <NativeButton className="native-action-button compact" type="button" title="颜色与分组" onClick={() => startAction(tag, 'meta')} disabled={disabled}>颜色</NativeButton>
+                        <NativeButton className="native-action-button compact" type="button" title="重命名" onClick={() => startAction(tag, 'rename')} disabled={disabled}>改名</NativeButton>
+                        <NativeButton className="native-action-button compact" type="button" title="合并" onClick={() => startAction(tag, 'merge')} disabled={disabled}>合并</NativeButton>
+                        <NativeButton className="native-action-button compact danger-text" type="button" title="删除" onClick={() => startAction(tag, 'delete')} disabled={disabled}>删除</NativeButton>
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
             </section>
           ))}
         </div>

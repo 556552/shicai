@@ -94,7 +94,10 @@ export type ClipboardSaveDialogProps = {
   reading: boolean
   loading?: boolean
   notice: string
+  /** 常规成功提示可只作实时播报；未指定时保持可见。 */
+  noticeAttention?: boolean
   syncStatus?: string
+  syncStatusAttention?: boolean
   /** 本浏览器的读取状态不随远端历史/偏好同步。 */
   autoCaptureStatus?: string
   currentRecordId?: string | null

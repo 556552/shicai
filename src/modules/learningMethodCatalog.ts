@@ -140,23 +140,35 @@ function evidenceFromLabel(label: string): LearningMethod['evidence'] {
 }
 
 function parseCatalogLine(line: string, index: number): LearningMethod | null {
-  const [familyValue, nameValue, evidenceLabel, purposeValue] = line.split('\t')
+  const [familyValue, nameValue, evidenceLabel, purposeValue, suitableForValue, stepOverridesValue] = line.split('\t')
   const family = familyValue as CatalogFamily
   const config = FAMILY_CONFIG[family]
   const name = nameValue?.trim()
   const purpose = purposeValue?.trim()
   if (!config || !name || !purpose) return null
+  // 可选列仅覆盖适用场景与步骤文案；缺省或无效配置继续使用通用动作模板。
+  let stepOverrides: unknown = []
+  try { stepOverrides = JSON.parse(stepOverridesValue || '[]') } catch { /* 保留默认步骤。 */ }
+  const steps = config.steps(name, purpose).map((item, stepIndex) => {
+    const override: unknown = Array.isArray(stepOverrides) ? stepOverrides[stepIndex] : null
+    if (!Array.isArray(override)) return item
+    return {
+      ...item,
+      title: typeof override[0] === 'string' && override[0].trim() || item.title,
+      prompt: typeof override[1] === 'string' && override[1].trim() || item.prompt,
+    }
+  })
   return {
     id: `catalog-${family}-${String(index + 1).padStart(3, '0')}`,
     version: 1,
     name,
     category: config.category,
     summary: purpose,
-    suitableFor: `需要${purpose}的学习场景`,
+    suitableFor: suitableForValue?.trim() || `需要${purpose}的学习场景`,
     defaultGoal: config.goal,
     defaultMinutes: config.minutes,
     evidence: evidenceFromLabel(evidenceLabel?.trim() ?? ''),
-    steps: config.steps(name, purpose),
+    steps,
   }
 }
 

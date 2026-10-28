@@ -43,13 +43,13 @@ export function AppSystemDialogs({
       {feedbackCenter ? <FeedbackCenter {...feedbackCenter} /> : null}
 
       {systemSettings ? (
-        <Suspense fallback={<SystemSettingsLoadingDialog onReady={onDeferredReady} />}>
+        <Suspense fallback={<SystemSettingsLoadingDialog onReady={onDeferredReady} onClose={systemSettings.onClose} />}>
           <SystemSettingsDialog {...systemSettings} />
         </Suspense>
       ) : null}
 
       {resultFullscreen ? (
-        <Suspense fallback={<DeferredDialogLoading label="全屏结果" onReady={onDeferredReady} />}>
+        <Suspense fallback={<DeferredDialogLoading label="全屏结果" onReady={onDeferredReady} onClose={resultFullscreen.onClose} />}>
           <ResultFullscreenDialog {...resultFullscreen} />
         </Suspense>
       ) : null}

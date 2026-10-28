@@ -52,7 +52,7 @@ export function currentBackupPreviewCounts(
     materialItems: data?.groups.reduce((total, group) => total + Number(group.itemCount ?? 0), 0) ?? 0,
     materialAssets: data?.items.reduce((total, item) => total + Number(item.assetCount ?? 0), 0) ?? 0,
     quoteGroups: data?.quoteGroups.length ?? 0,
-    quoteItems: data?.quoteItems.length ?? 0,
+    quoteItems: data?.quoteItemsTotal ?? data?.quoteItems.length ?? 0,
     history: data?.historyPage?.total ?? data?.history.length ?? 0,
     backgroundAssets: backgroundSummary.total,
     memoryPlans: data?.memory.summary.totalPlans ?? 0,
@@ -71,6 +71,16 @@ export function restorePreviewDescription(
     `${fileName} 将覆盖当前数据${warnings}。`,
     `素材库 ${current.materialGroups} -> ${incoming.materialGroups}，素材 ${current.materialItems} -> ${incoming.materialItems}，图片 ${current.materialAssets} -> ${incoming.materialAssets}。`,
     `语录库 ${current.quoteGroups} -> ${incoming.quoteGroups}，语录 ${current.quoteItems} -> ${incoming.quoteItems}，历史 ${current.history} -> ${incoming.history}，记忆计划 ${current.memoryPlans} -> ${incoming.memoryPlans}。`,
-    `模拟竞争记录将按备份恢复，共 ${Array.isArray(backup.competitionRuns) ? backup.competitionRuns.length : 0} 条。`,
+    `模拟竞争记录将按备份恢复，共 ${Array.isArray(backup?.competitionRuns) ? backup.competitionRuns.length : 0} 条。`,
   ].join(' ')
+}
+
+/** 备份按完整快照写入；分别展示写入的内容数与会被覆盖的现有内容数。 */
+export function restorePreviewMetrics(backup: BackupData | null, context: RestorePreviewContext) {
+  const countContent = (counts: BackupPreviewCounts) => counts.materialItems + counts.quoteItems
+    + counts.history + counts.backgroundAssets + counts.memoryPlans
+  return [
+    { label: '新增内容', value: backup === null ? '待校验' : countContent(backupPreviewCounts(backup)), detail: '当前库保留' },
+    { label: '覆盖内容', value: countContent(currentBackupPreviewCounts(context.data, context.backgroundSummary)), detail: '以备份快照为准' },
+  ]
 }

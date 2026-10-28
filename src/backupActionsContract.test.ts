@@ -29,9 +29,11 @@ describe('backup actions contract', () => {
     expect(noticeIndex).toBeGreaterThan(refreshIndex)
   })
 
-  it('keeps both ZIP and JSON confirmation paths destructive and explicit', () => {
-    expect(backupActionsSource).toContain("title: '确认恢复完整备份'")
-    expect(backupActionsSource).toContain("title: '确认恢复备份'")
-    expect(backupActionsSource.match(/danger: true/g)?.length).toBeGreaterThanOrEqual(3)
+  it('keeps ZIP and JSON paths on one explicit destructive confirmation', () => {
+    expect(backupActionsSource).toContain("title: '恢复影响预览'")
+    expect(backupActionsSource).toContain("confirmText: '确认恢复所选备份'")
+    expect(backupActionsSource).toContain('danger: true')
+    // 三种文件入口复用同一确认逻辑，危险标记无需重复三份。
+    expect(backupActionsSource.match(/await requestBackupRestoreConfirmation\(/g)?.length).toBe(3)
   })
 })

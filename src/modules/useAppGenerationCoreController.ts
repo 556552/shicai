@@ -137,6 +137,7 @@ export function useAppGenerationCoreController({
     setters: {
       setActiveFeedbackLoopId: generation.feedback.setActiveFeedbackLoopId,
       setExpandedResultKeys: result.setExpandedKeys,
+      setGenerationError: generation.core.setError,
       setGenerationProgress: generation.core.setProgress,
       setLastGeneratedItemIds: recent.setItemIds,
       setLastGeneratedUniqueKeys: recent.setUniqueKeys,

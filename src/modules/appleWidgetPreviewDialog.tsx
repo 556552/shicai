@@ -1,4 +1,3 @@
-import { Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { AppleDesktopWidget, type WidgetSize } from '../ui/AppleDesktopWidget'
 import { KnowledgeUniverse3D } from '../ui/KnowledgeUniverse3D'
@@ -18,7 +17,7 @@ const SIZE_OPTIONS: Array<{ label: string; value: WidgetSize }> = [
 ]
 
 export function AppleWidgetPreviewDialog({ open, onClose }: AppleWidgetPreviewDialogProps) {
-  const [size, setSize] = useState<WidgetSize>('medium')
+  const [size, setSize] = useState<WidgetSize>('small')
   const [progress, setProgress] = useState(75)
 
   if (!open) return null
@@ -26,9 +25,7 @@ export function AppleWidgetPreviewDialog({ open, onClose }: AppleWidgetPreviewDi
   return (
     <DialogPortal>
       <NativeDialog
-        className="apple-widget-preview-dialog"
-        description="选择尺寸后可预览桌面挂件与 3D 星空。"
-        eyebrow="Apple HIG (macOS Sequoia / iOS 18)"
+        className={`apple-widget-preview-dialog${size === 'large' ? ' is-large' : ''}`}
         label="桌面 Widget 挂件与 3D 星空测试工坊"
         onClose={onClose}
         overlayClassName="apple-widget-preview-overlay"
@@ -36,16 +33,16 @@ export function AppleWidgetPreviewDialog({ open, onClose }: AppleWidgetPreviewDi
       >
         <div className="apple-widget-preview-body">
           <div className="apple-widget-preview-toolbar">
-            <label className="apple-widget-preview-label">
-              <Sparkles size={14} />
-              <span>选择 Widget 挂件尺寸：</span>
-            </label>
             <NativeSegmentedControl
               label="Widget 尺寸选择"
               options={SIZE_OPTIONS}
               value={size}
               onChange={setSize}
             />
+          </div>
+          <div className="apple-widget-preview-info">
+            <strong>选择 Widget 挂件尺寸：</strong>
+            <p>选择尺寸后可预览桌面挂件与 3D 星空。</p>
           </div>
 
           <div className="apple-widget-display-canvas">
@@ -65,7 +62,7 @@ export function AppleWidgetPreviewDialog({ open, onClose }: AppleWidgetPreviewDi
             </div>
 
             <div className="apple-widget-universe-stage">
-              <KnowledgeUniverse3D />
+              <KnowledgeUniverse3D title="知识星空" />
             </div>
           </div>
         </div>

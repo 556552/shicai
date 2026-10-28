@@ -1,6 +1,7 @@
 import { Component, StrictMode, type ErrorInfo, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import AccessGate from './AccessGate'
+import './styles/apple-fonts.css'
 import { NativeBoundaryButton } from './ui/NativeBoundaryControls'
 
 const isDesktopRuntime = '__TAURI_INTERNALS__' in window

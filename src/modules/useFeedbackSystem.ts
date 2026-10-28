@@ -796,7 +796,7 @@ export function useFeedbackSystem() {
       label: '反馈训练 · 延迟验证',
       loopId,
       meta: {
-        countsTowardRetention: true,
+        countsTowardRetention: value !== 'unresolved',
         nextFollowUpAt: nextFollowUpAt ?? null,
         nextVerificationHorizonDays: nextHorizon ?? null,
         prompted,

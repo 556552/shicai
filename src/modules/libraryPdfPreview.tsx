@@ -12,19 +12,22 @@ import { NativeTextField } from '../ui/NativeTextField'
 type PdfBookmark = { title: string; dest?: string | unknown[] | null; items?: PdfBookmark[] }
 export type LibraryPdfPreviewProps = {
   url: string
+  initialFit?: 'width' | 'page'
+  showControls?: boolean
   targetPage: number
   onOutline: (entries: LibraryFileOutlineEntry[]) => void
   onPageChange?: (page: number) => void
 }
 
 /** 原件通过 Range 按需读取。每次只保留当前页画布/文字层，翻页及关闭均取消旧任务。 */
-export function LibraryPdfPreview({ url, targetPage, onOutline, onPageChange }: LibraryPdfPreviewProps) {
+export function LibraryPdfPreview({ url, targetPage, onOutline, onPageChange, initialFit = 'width', showControls = true }: LibraryPdfPreviewProps) {
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null)
   const [pageState, setPageState] = useState({ page: targetPage, draft: String(targetPage), target: targetPage })
   const pageNumber = pageState.target === targetPage ? pageState.page : targetPage
   const pageDraft = pageState.target === targetPage ? pageState.draft : String(targetPage)
   const [scale, setScale] = useState(1)
-  const [width, setWidth] = useState(720)
+  const [fit, setFit] = useState(initialFit)
+  const [size, setSize] = useState({ width: 720, height: 456 })
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [retry, setRetry] = useState(0)
@@ -79,11 +82,11 @@ export function LibraryPdfPreview({ url, targetPage, onOutline, onPageChange }: 
     let frame = 0
     const observer = new ResizeObserver(([entry]) => {
       window.cancelAnimationFrame(frame)
-      frame = window.requestAnimationFrame(() => setWidth(Math.max(200, Math.floor(entry.contentRect.width - 32))))
+      frame = window.requestAnimationFrame(() => { const next = { width: Math.max(200, Math.floor(entry.contentRect.width - (initialFit === 'width' ? 32 : 0))), height: Math.max(1, Math.floor(entry.contentRect.height)) }; setSize((current) => current.width === next.width && current.height === next.height ? current : next) })
     })
     observer.observe(viewport)
     return () => { observer.disconnect(); window.cancelAnimationFrame(frame) }
-  }, [])
+  }, [initialFit])
 
   useEffect(() => {
     if (!document) return
@@ -101,7 +104,9 @@ export function LibraryPdfPreview({ url, targetPage, onOutline, onPageChange }: 
         if (cancelled) { page.cleanup(); return }
         setLoading(true); setError('')
         const initial = page.getViewport({ scale: 1 })
-        const viewport = page.getViewport({ scale: width / initial.width * scale })
+        // 适页直接使用同一 PDF viewport，画布、文字层和书签坐标保持一致。
+        const fittedScale = fit === 'page' ? Math.min(size.width / initial.width, size.height / initial.height) : size.width / initial.width
+        const viewport = page.getViewport({ scale: fittedScale * scale })
         const pixelRatio = window.devicePixelRatio || 1
         const constrained = constrainedPdfRenderSize(viewport.width * pixelRatio, viewport.height * pixelRatio)
         const ratio = Math.min(constrained.width / viewport.width, constrained.height / viewport.height)
@@ -129,7 +134,7 @@ export function LibraryPdfPreview({ url, targetPage, onOutline, onPageChange }: 
       if (!renderTask) page?.cleanup()
       text.replaceChildren(); canvas.width = 0; canvas.height = 0
     }
-  }, [document, pageNumber, scale, width])
+  }, [document, pageNumber, scale, size.width, size.height, fit])
 
   function goTo(next: number) {
     const normalized = Math.max(1, Math.min(document?.numPages ?? 1, Math.floor(next) || 1))
@@ -139,7 +144,7 @@ export function LibraryPdfPreview({ url, targetPage, onOutline, onPageChange }: 
   }
   return (
     <div className="library-pdf-preview">
-      <div className="library-pdf-toolbar"><NativeButton title="上一页" disabled={!document || pageNumber <= 1} onClick={() => goTo(pageNumber - 1)}><ChevronLeft size={16} /></NativeButton><label>页码<NativeTextField aria-label="PDF 页码" inputMode="numeric" value={pageDraft} onChange={(event) => setPageState({ page: pageNumber, draft: event.target.value, target: targetPage })} onBlur={() => goTo(Number(pageDraft))} onKeyDown={(event) => { if (event.key === 'Enter') goTo(Number(pageDraft)) }} /></label><span>/ {document?.numPages ?? '…'}</span><NativeButton title="下一页" disabled={!document || pageNumber >= document.numPages} onClick={() => goTo(pageNumber + 1)}><ChevronRight size={16} /></NativeButton><NativeButton title="缩小" disabled={scale <= 0.5} onClick={() => setScale((value) => Math.max(0.5, value - 0.25))}><Minus size={16} /></NativeButton><span>{Math.round(scale * 100)}%</span><NativeButton title="放大" disabled={scale >= 3} onClick={() => setScale((value) => Math.min(3, value + 0.25))}><Plus size={16} /></NativeButton><NativeButton leadingIcon={<Scan size={15} />} onClick={() => setScale(1)}>适宽</NativeButton></div>
+      <div className="library-pdf-toolbar" hidden={!showControls}><NativeButton title="上一页" disabled={!document || pageNumber <= 1} onClick={() => goTo(pageNumber - 1)}><ChevronLeft size={16} /></NativeButton><label>页码<NativeTextField aria-label="PDF 页码" inputMode="numeric" value={pageDraft} onChange={(event) => setPageState({ page: pageNumber, draft: event.target.value, target: targetPage })} onBlur={() => goTo(Number(pageDraft))} onKeyDown={(event) => { if (event.key === 'Enter') goTo(Number(pageDraft)) }} /></label><span>/ {document?.numPages ?? '…'}</span><NativeButton title="下一页" disabled={!document || pageNumber >= document.numPages} onClick={() => goTo(pageNumber + 1)}><ChevronRight size={16} /></NativeButton><NativeButton title="缩小" disabled={scale <= 0.5} onClick={() => setScale((value) => Math.max(0.5, value - 0.25))}><Minus size={16} /></NativeButton><span>{Math.round(scale * 100)}%</span><NativeButton title="放大" disabled={scale >= 3} onClick={() => setScale((value) => Math.min(3, value + 0.25))}><Plus size={16} /></NativeButton><NativeButton leadingIcon={<Scan size={15} />} onClick={() => { setScale(1); setFit('width') }}>适宽</NativeButton>{initialFit === 'page' ? <NativeButton onClick={() => { setScale(1); setFit('page') }}>适页</NativeButton> : null}</div>
       {loading ? <p role="status">正在读取第 {pageNumber} 页…</p> : null}
       {error ? <div className="library-file-error" role="alert">{error}<NativeButton onClick={() => setRetry((value) => value + 1)}>重试读取 PDF</NativeButton></div> : null}
       <div className="library-pdf-viewport" ref={viewportRef}><div className="library-pdf-page" ref={pageRef}><canvas ref={canvasRef} aria-label={`PDF 第 ${pageNumber} 页`} /><div className="library-pdf-text-layer" ref={textRef} /></div></div>

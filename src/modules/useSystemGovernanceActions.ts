@@ -3,6 +3,7 @@ import { downloadTextFileFromBrowser, loadOpsStatusFromBrowser } from '../backen
 import { errorMessage } from './appSupport'
 import type {
   AppData,
+  ConnectionStatus,
   DataDiagnostics,
   DbConfig,
   MediaConsistencyReport,
@@ -103,11 +104,15 @@ export function useSystemGovernanceActions({
     })
   }, [appBackend, applyData, dbConfig, runAction, setNotice])
 
-  const testDb = useCallback(async () => {
+  const testDb = useCallback(async (): Promise<ConnectionStatus | null> => {
+    let result: ConnectionStatus | null = null
     await runAction(async () => {
       const status = await appBackend.testConnection(dbConfig)
+      result = status
       setNotice(status.message)
     })
+    // 中文注释：保留全局提示，同时把真实连接结果交给当前设置面板，失败仍由 runAction 统一处理。
+    return result
   }, [appBackend, dbConfig, runAction, setNotice])
 
   const loadGovernanceData = useCallback(async () => {

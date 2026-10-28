@@ -151,7 +151,6 @@ export async function loadQuoteImportEntries(
 export function createImportPreviewActions({
   backend,
   config,
-  navigation,
   runtime,
   selection,
   setters,
@@ -390,7 +389,7 @@ export function createImportPreviewActions({
   }
 
   function importText() {
-    navigation.openDocumentImport()
+    return openImportPreview('materials')
   }
 
   return {

@@ -6,7 +6,6 @@ export const DEFAULT_DIALOG_ROOT_SELECTORS = [
   '[data-dialog-root]',
   '.confirm-overlay',
   '.document-import-overlay',
-  '.import-report-overlay',
   '.material-detail-overlay',
   '.material-library-dialog-overlay',
   '.material-editor-overlay',

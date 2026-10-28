@@ -111,6 +111,11 @@
   padding: var(--apple-space-3);
 }
 
+/* 记录编辑、空列表与目标反馈使用各自设计状态，普通计时仍保留完整工作区。 */
+.timer-widget.has-history-editor .native-popover { height: 650px; }
+.timer-widget.has-empty-history .native-popover { height: 620px; }
+.timer-widget:is(.has-history-editor, .has-empty-history, .has-target-reached) .timer-panel-body { padding: var(--apple-space-4); }
+
 .timer-panel-head,
 .timer-actions,
 .timer-feedback-settings,
@@ -144,7 +149,10 @@
   width: 84px;
   min-height: var(--apple-control-height);
   padding-inline: var(--apple-space-3);
+  border-color: transparent;
+  background: var(--apple-selected-soft);
   font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
 }
 
 .timer-presets button.is-selected {
@@ -252,8 +260,8 @@
 .timer-notification-setting {
   min-height: 32px;
   justify-content: flex-start;
-  gap: var(--apple-space-3);
-  padding-inline: var(--apple-space-2);
+  gap: var(--apple-space-1);
+  padding-inline: 0;
   color: var(--apple-text);
   font-size: var(--apple-type-body);
   line-height: var(--apple-leading-form);

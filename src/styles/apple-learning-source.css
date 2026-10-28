@@ -31,21 +31,50 @@
   overflow-wrap: anywhere;
 }
 
-.learning-source-reference section {
-  display: grid;
-  gap: var(--apple-space-2);
-  padding-top: var(--apple-space-2-5);
-  border-top: 1px solid var(--apple-separator);
+.learning-source-reference-dialog {
+  border: 0;
+  border-radius: var(--apple-radius-dialog);
+  width: min(720px, 100%);
+  height: min(289px, calc(100dvh - 32px));
 }
 
-.learning-source-reference pre {
-  max-height: min(42vh, 420px);
+.learning-source-reference-dialog .native-dialog-header {
+  height: 83px;
+  padding: var(--apple-space-4);
+  background: var(--apple-surface);
+  min-height: 83px;
+  flex: 0 0 83px;
+}
+
+.learning-source-reference-dialog .native-dialog-body {
+  padding: var(--apple-space-3);
+}
+
+.learning-source-reference-content {
+  display: grid;
+  justify-items: start;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-3) var(--apple-space-6);
+}
+
+.learning-source-reference-content > strong {
+  font-size: var(--apple-type-section);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-form);
+}
+
+.learning-source-reference-content > small {
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
+}
+
+.learning-source-reference-content > pre {
   margin: 0;
-  overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: inherit;
-  line-height: var(--apple-leading-reading);
+  line-height: var(--apple-leading-body);
   color: var(--apple-text);
 }
 
@@ -58,4 +87,17 @@
   .learning-source-reference > div > .native-action-button {
     justify-content: center;
   }
+}
+
+
+.learning-source-reference-dialog .native-dialog-header .native-icon-button {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+}
+
+.learning-source-reference-content > .native-action-button {
+  min-width: 0;
+  border: 0;
+  padding-inline: var(--apple-space-3);
 }

@@ -86,7 +86,7 @@ export const MaterialListRow = memo(function MaterialListRow({
   }
 
   return (
-    <div className={`${item.enabled ? 'material-row' : 'material-row muted'}${editing ? ' editing' : ''}`}>
+    <div className={`${item.enabled ? 'material-row' : 'material-row muted'}${editing ? ' editing' : ''}${selected ? ' selected' : ''}`}>
       <NativeCheckbox
         rootClassName="select-box"
         title="选择素材"

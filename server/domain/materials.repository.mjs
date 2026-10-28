@@ -1630,6 +1630,8 @@ export function createMaterialsRepository(ctx) {
     async update_complex_item(payload, req) {
       const id = Number(payload.id)
       const text = sourceArtifactPreferredCanonicalText(payload.sourceArtifact, payload.text ?? '')
+      if (Object.hasOwn(payload, 'tags') && !Array.isArray(payload.tags)) throw new Error('标签格式不正确')
+      const explicitTags = Object.hasOwn(payload, 'tags') ? normalizeTags(payload.tags) : undefined
       const enabled = payload.enabled ? 1 : 0
       const weight = normalizedWeight(payload.weight ?? 1)
       const revision = expectedRevision(payload.expectedRevision)
@@ -1646,6 +1648,7 @@ export function createMaterialsRepository(ctx) {
             id,
             title: payload.title ?? null,
             text,
+            ...(explicitTags === undefined ? {} : { tags: explicitTags }),
             enabled,
             weight,
             keepAssetIds,
@@ -1754,7 +1757,8 @@ export function createMaterialsRepository(ctx) {
               [id, ...removedAssets.map((asset) => Number(asset.id))],
             )
           }
-          const nextTags = updatedContentTags(before[0], title, value)
+          // 独立标签字段可明确删空；旧调用继续保留手动标签并同步正文中的标签。
+          const nextTags = explicitTags ?? updatedContentTags(before[0], title, value)
           const [updateResult] = await conn.execute(
             `UPDATE material_items
              SET item_type = ?, title = ?, value = ?, tags_json = ?, enabled = ?, weight = ?, content_hash = ?,
@@ -2110,6 +2114,8 @@ export function createMaterialsRepository(ctx) {
         }
         return {
           message: `已替换 ${updatedCount} 条素材`,
+          checkedCount: ids.length,
+          updatedCount,
           data: await appData(payload.groupId ?? null),
         }
       })
@@ -2238,6 +2244,8 @@ export function createMaterialsRepository(ctx) {
           await conn.commit()
           return {
             message: `已移动 ${Number(result.affectedRows ?? 0)} 条素材`,
+            movedCount: Number(result.affectedRows ?? 0),
+            targetGroupId,
             data: await appData(payload.groupId ?? null),
           }
         } catch (error) {
@@ -2299,6 +2307,8 @@ export function createMaterialsRepository(ctx) {
           await conn.commit()
           return {
             message: `已移动 ${Number(result.affectedRows ?? 0)} 条素材到 ${name}`,
+            movedCount: Number(result.affectedRows ?? 0),
+            targetGroupId,
             data: await appData(targetGroupId),
           }
         } catch (error) {

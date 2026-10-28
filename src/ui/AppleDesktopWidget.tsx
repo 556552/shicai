@@ -68,7 +68,7 @@ export function AppleDesktopWidget({
             style={{ transform: `scaleX(${progress / 100})` }}
           />
         </div>
-        <span className="apple-widget-badge tabular-nums">{progress}% 复习</span>
+        <span className="apple-widget-badge tabular-nums" aria-label={`复习进度 ${progress}%`} title="复习进度">{progress}%</span>
         {onComplete ? (
           <button
             type="button"

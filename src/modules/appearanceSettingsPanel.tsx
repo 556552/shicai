@@ -1,5 +1,4 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { Check, RotateCcw } from 'lucide-react'
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { NativeButton, NativeSelectField, NativeTextField } from '../ui/native'
 import { APPEARANCE_PRESETS, DEFAULT_APPEARANCE_COLORS, appearancePreviewStyle, normalizeAppearanceColors, type AppearanceColors } from './appearancePalette'
 import { readAppearanceColors, saveAppearanceColors } from './appearancePreferences'
@@ -15,7 +14,8 @@ const DEFAULT_DRAFT = DEFAULT_APPEARANCE_COLORS
 const sameColors = (first: AppearanceColors | null, second: AppearanceColors | null) => JSON.stringify(first) === JSON.stringify(second)
 const presetForColors = (colors: AppearanceColors | null) => APPEARANCE_PRESETS.find((option) => sameColors(option.colors, colors))?.id ?? 'custom'
 
-export function AppearanceSettingsPanel({ disabled = false }: { disabled?: boolean }) {
+export function AppearanceSettingsPanel({ disabled = false, onValidityChange }: { disabled?: boolean; onValidityChange?: (valid: boolean) => void }) {
+  const errorId = useId()
   const [saved, setSaved] = useState(readAppearanceColors)
   const [draft, setDraft] = useState<AppearanceColors | null>(saved)
   const [previewColors, setPreviewColors] = useState<AppearanceColors | null>(saved)
@@ -25,6 +25,7 @@ export function AppearanceSettingsPanel({ disabled = false }: { disabled?: boole
   const theme = useSyncExternalStore(subscribeResolvedColorScheme, resolvedColorSchemeSnapshot, () => 'light' as const)
   const normalized = useMemo(() => normalizeAppearanceColors(draft), [draft])
   const valid = draft === null || normalized !== null
+  useEffect(() => { onValidityChange?.(valid) }, [onValidityChange, valid])
   const dirty = valid && !sameColors(saved, normalized)
   const previewStyle = useMemo(() => ({ ...appearancePreviewStyle(previewColors, theme), background: 'var(--apple-surface)' }), [previewColors, theme])
 
@@ -72,13 +73,13 @@ export function AppearanceSettingsPanel({ disabled = false }: { disabled?: boole
   }
 
   return (
-    <section className="system-settings-card" aria-label="界面配色">
+    <section className="system-settings-card appearance-settings-panel" aria-label="界面配色">
       <div className="system-settings-card-head">
-        <span className="eyebrow">外观</span>
         <strong>界面配色</strong>
-        <small>选择一套配色，或自定义颜色。自动适配浅色与深色，并调整明度保持文字可读；仅保存在当前浏览器。</small>
+        {valid ? <small>选择一套配色，或自定义颜色。自动适配浅色与深色，并调整明度保持文字可读；仅保存在当前浏览器。</small> : null}
       </div>
       <NativeSelectField
+        className="appearance-preset-select"
         label="配色方案"
         aria-label="配色方案"
         value={valid ? preset : 'custom'}
@@ -95,14 +96,7 @@ export function AppearanceSettingsPanel({ disabled = false }: { disabled?: boole
             <label key={role}>
               <span>{label}</span>
               <NativeTextField
-                type="color"
-                className="native-text-field"
-                aria-label={`${label}选色器`}
-                value={normalizeAppearanceColors({ ...DEFAULT_DRAFT, [role]: draft[role] })?.[role] ?? previewColors?.[role] ?? DEFAULT_DRAFT[role]}
-                disabled={disabled}
-                onChange={(event) => editDraft({ ...draft, [role]: event.target.value })}
-              />
-              <NativeTextField
+                className="appearance-hex-field"
                 aria-label={`${label}十六进制`}
                 value={draft[role]}
                 placeholder={DEFAULT_DRAFT[role]}
@@ -111,25 +105,27 @@ export function AppearanceSettingsPanel({ disabled = false }: { disabled?: boole
                 autoComplete="off"
                 spellCheck={false}
                 aria-invalid={!normalizeAppearanceColors({ ...DEFAULT_DRAFT, [role]: draft[role] })}
+                aria-describedby={!normalizeAppearanceColors({ ...DEFAULT_DRAFT, [role]: draft[role] }) ? `${errorId}-${role}` : undefined}
                 disabled={disabled}
                 onChange={(event) => editDraft({ ...draft, [role]: event.target.value })}
               />
+              {!normalizeAppearanceColors({ ...DEFAULT_DRAFT, [role]: draft[role] }) ? <small id={`${errorId}-${role}`} className="appearance-field-error">请输入有效的十六进制颜色</small> : null}
             </label>
           ))}
         </div>
       ) : null}
       <div className="experience-setting-block" style={previewStyle} aria-label="配色预览">
-        <div><strong>效果预览</strong><small>{draft ? '先在这里预览，点击应用后更新整个界面。界面色调会柔和融入背景。' : '使用产品默认配色。'}</small></div>
-        <div className="button-row">
+        <div><strong>效果预览</strong><small>{!valid ? '保留上一次有效预览。' : draft ? '先在这里预览，点击应用后更新整个界面。界面色调会柔和融入背景。' : '使用产品默认配色。'}</small></div>
+        <div className="button-row appearance-preview-actions">
           <span className="native-action-button primary">主操作</span>
-          <span className="native-action-button" style={{ color: 'var(--apple-selected)', background: 'var(--apple-selected-soft)' }}><Check size={16} aria-hidden="true" />当前选中</span>
+          <span className="native-action-button">当前选中</span>
         </div>
       </div>
-      <div className="button-row">
-        <NativeButton className="native-action-button primary" type="button" disabled={disabled || !dirty} onClick={() => apply(normalized)}>应用配色</NativeButton>
-        <NativeButton className="native-action-button" type="button" disabled={disabled || (saved === null && draft === null)} onClick={() => apply(null)}><RotateCcw size={16} />恢复默认配色</NativeButton>
+      <div className="button-row appearance-actions">
+        <NativeButton className="native-action-button primary" type="button" disabled={disabled || !valid} onClick={() => apply(normalized)}>应用配色</NativeButton>
+        <NativeButton className="native-action-button" type="button" disabled={disabled || (saved === null && draft === null)} onClick={() => apply(null)}>恢复默认配色</NativeButton>
       </div>
-      <small role="status" aria-live="polite">{!valid ? `请输入 #RGB 或 #RRGGBB 格式的颜色。当前显示最近有效的预览。${message ? ` ${message}` : ''}` : message || (dirty ? '配色尚未应用。' : '')}</small>
+      <small role="status" aria-live="polite" className={!valid ? 'visually-hidden' : message ? 'settings-inline-status' : undefined}>{!valid ? `请输入 #RGB 或 #RRGGBB 格式的颜色。当前显示最近有效的预览。${message ? ` ${message}` : ''}` : message || (dirty ? '配色尚未应用。' : '')}</small>
     </section>
   )
 }

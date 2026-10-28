@@ -83,7 +83,11 @@ export function CompetitionReportPanel({ run, onTrackOpponent }: { run: Competit
         <div><small>{report.exact ? '超过对手比例' : '估计超过对手比例'}</small><strong>{formatCompetitionDetail(report.percentile)}<span>%</span></strong><small>严格低于您的对手，不含同分</small></div>
         <div><small>{report.exact ? '对手平均 / 中位数' : '样本平均 / 中位数'}</small><strong>{formatCompetitionDetail(report.meanTotal)} <span>/</span> {formatCompetitionDetail(report.medianTotal)}</strong></div>
       </div></div>
-      <p className="competition-report-note"><NativeAssetIcon asset={reportNoteAsset} size={14} /><span>全部对手资料与成绩均为算法生成。当前为假设人群，尚未用真实地区样本校准。{report.exact ? `已完整生成 ${format(report.sampleSize)} 名对手。` : `使用 ${format(report.sampleSize)} 名代表对手估算；区间只反映模型内抽样不确定性。下表名次是样本内名次，不能作为完整地区名次。`}</span></p>
+      {report.exact && !report.input.totalOnly ? <p className="competition-report-note"><NativeAssetIcon asset={reportNoteAsset} size={14} /><span>全部对手资料与成绩均为算法生成。当前为假设人群，尚未用真实地区样本校准。已完整生成 {format(report.sampleSize)} 名对手。</span></p> : <details className="competition-report-assumptions">
+        <summary className="competition-report-note" title={report.exact ? '展开完整报告说明' : '展开完整抽样说明'}><NativeAssetIcon asset={reportNoteAsset} size={14} /><span>全部对手资料与成绩均为算法生成。当前为假设人群，尚未用真实地区样本校准。{report.exact ? `已完整生成 ${format(report.sampleSize)} 名对手。` : `使用 ${format(report.sampleSize)} 名代表对手估算。`}</span></summary>
+        {!report.exact ? <p className="competition-muted">使用 {format(report.sampleSize)} 名代表对手估算；区间只反映模型内抽样不确定性。下表名次是样本内名次，不能作为完整地区名次。</p> : null}
+        {report.input.totalOnly ? <p className="competition-muted">本次只有总分，不生成分部强弱或知识点诊断。</p> : null}
+      </details>}
     </section>
 
     <CompetitionEvolutionSummary report={report} />
@@ -92,8 +96,10 @@ export function CompetitionReportPanel({ run, onTrackOpponent }: { run: Competit
       <header><h3>{section.name}</h3><strong>{format(section.score)} / {format(section.maxScore)}</strong></header>
       <meter min={0} max={section.maxScore} value={section.score} aria-label={`${section.name}得分`} />
       <dl><div><dt>{report.exact ? '分部名次' : '分部估算名次'}</dt><dd>{report.exact ? '' : '约'}第 {format(section.rank)} 名{!report.exact ? <small className="competition-rank-interval">区间 {format(section.rankInterval[0])}–{format(section.rankInterval[1])}</small> : null}</dd></div><div><dt>{report.exact ? '群体均分' : '样本均分'}</dt><dd>{format(section.mean)}</dd></div><div><dt>{report.exact ? '同档均分' : '同档样本均分'}</dt><dd>{format(section.peerMean)}</dd></div><div><dt>与同档均分差距</dt><dd>{section.gapToPeers > 0 ? `低 ${format(section.gapToPeers)} 分` : section.gapToPeers < 0 ? `高 ${format(-section.gapToPeers)} 分` : '持平'}</dd></div></dl>
-      <p>{section.suggestion.replace(/(均值 )([0-9.]+)( 分)/, (_, before: string, value: string, after: string) => `${before}${format(Number(value))}${after}`)}</p>
-    </article>)}</div><p className="competition-muted">分部差距不能直接推断具体错题或知识点。建议下一轮围绕偏低部分完成专项练习，再用实际成绩验证。</p></section> : <p className="competition-muted">本次只有总分，不生成分部强弱或知识点诊断。</p>}
+    </article>)}</div>{/* 保留完整建议，默认折叠以让诊断指标保持相同阅读节奏。 */}<details className="competition-report-details">
+      <summary className="competition-muted">分部差距不能直接推断具体错题或知识点。建议下一轮围绕偏低部分完成专项练习，再用实际成绩验证。</summary>
+      {report.sections.map((section) => <p key={section.id}><strong>{section.name}：</strong>{section.suggestion.replace(/(均值 )([0-9.]+)( 分)/, (_, before: string, value: string, after: string) => `${before}${format(Number(value))}${after}`)}</p>)}
+    </details></section> : null}
 
     <section className="competition-card">
       <header><div><h2>{report.exact ? '模拟对手排行榜' : '代表对手样本'}</h2><p>点击姓名查看个人资料与分部强弱；用户成绩固定显示，名次采用同分并列。</p></div></header>

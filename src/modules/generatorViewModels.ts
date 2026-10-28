@@ -217,8 +217,14 @@ export function createGeneratorRouteViewModel(
       onGenerate: uiAction(actions.generate),
       onImportDocument: actions.openDocumentImport,
     },
-    // 抽签等主路径不打断；意图改在反馈中心按需填写。
-    intent: null,
+    // 意图按需展开；收起只改变可见性，保留已填写的目标和意图。
+    intent: route.feedback.settings.enabled && generationFeedback.intentVisible ? {
+      goal: generationFeedback.goal,
+      intent: generationFeedback.intent,
+      onGoalChange: generationFeedback.setGoal,
+      onIntentChange: generationFeedback.setIntent,
+      onClose: () => generationFeedback.setIntentVisible(false),
+    } : null,
     progress: core.progress ? {
       cancelDisabled: false,
       current: core.progress.current,
@@ -228,6 +234,7 @@ export function createGeneratorRouteViewModel(
       total: core.progress.total,
     } : null,
     result: {
+      error: core.error ? { message: core.error, busy: busy || !statusOk, onRetry: uiAction(actions.generate) } : null,
       visual: route.activeAmbientVisual,
       displayMode: draft.resultDisplayMode,
       text: draft.resultText,
@@ -235,13 +242,14 @@ export function createGeneratorRouteViewModel(
       sourceLabel: draft.resultSource?.label ?? null,
       actions: draft.resultText ? {
         canPersist,
-        onCopy: () => actions.result.copyGeneratedResult(),
+        onCopy: () => actions.result.copyGeneratedResult(undefined, undefined, { notify: false }),
         onCreateLibrary: actions.result.createMaterialLibraryFromResult,
         onEdit: () => draft.setResultEditMode(true),
-        onExport: actions.result.exportResult,
+        onExport: () => actions.result.exportResult(undefined, 'text', { notify: false }),
+        onExportCsv: () => actions.result.exportCsvResult({ notify: false }),
         onFullscreen: uiAction(actions.presentation.openResultFullscreen),
         onManageMemory: actions.openMemoryCardManager,
-        onSave: actions.result.saveCurrentResultSet,
+        onSave: (options) => actions.result.saveCurrentResultSet({ ...options, notify: false }),
         onShare: actions.result.shareGeneratedResult,
       } : null,
       feedback: draft.resultText && generationFeedback.activeFeedbackLoopId && !core.progress ? {
@@ -332,7 +340,7 @@ export function createGeneratorInspectorViewModel(
   actions: GeneratorViewModelActions,
 ): ComponentProps<typeof GeneratorInspector> {
   const { busy, data, generation, rules, statusOk } = common
-  const { core, output, preset, source } = generation.generation
+  const { core, feedback: generationFeedback, output, preset, source } = generation.generation
   const { advanced, diagnostics, exclusion, policy } = generation.random
   const result = generation.result
   const draft = result.draft
@@ -342,14 +350,18 @@ export function createGeneratorInspectorViewModel(
   const selectedPreset = data?.presets.find((item) => item.id === preset.selectedId) ?? null
 
   return {
+    feedbackIntent: {
+      visible: generationFeedback.intentVisible,
+      onVisibleChange: generationFeedback.setIntentVisible,
+    },
     result: {
       count: draft.resultCount,
       densityLabel: resultDensityLabel(draft.resultDensity),
       displayLabel: displayModeLabel(draft.resultDisplayMode),
       sourceLabel: draft.resultSource?.label ?? '当前生成',
       text: draft.resultText,
-      onCopy: uiAction(actions.result.copyGeneratedResult),
-      onExport: uiAction(actions.result.exportResult),
+      onCopy: uiAction(() => actions.result.copyGeneratedResult()),
+      onExport: uiAction(() => actions.result.exportResult()),
       onFullscreen: uiAction(actions.presentation.openResultFullscreen),
     },
     pool: {

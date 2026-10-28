@@ -206,10 +206,12 @@ test('ordinary add and batch replacement append exact source revisions', async (
     const itemId = Number(items[0].id)
     assert.equal(sourceArtifactCanonicalText(await loadLatestMaterialSourceArtifact(connection, itemId)), 'first')
 
-    await repository.batch_replace_items({ ids: [itemId], groupId, findText: 'first', replaceText: 'next' }, {})
+    const replacement = await repository.batch_replace_items({ ids: [itemId], groupId, findText: 'first', replaceText: 'next' }, {})
+    assert.deepEqual({ checked: replacement.checkedCount, updated: replacement.updatedCount }, { checked: 1, updated: 1 })
     const latest = await loadLatestMaterialSourceArtifact(connection, itemId)
     assert.equal(sourceArtifactCanonicalText(latest), 'next')
     assert.equal(latest.revision, 2)
+    await connection.execute('UPDATE material_items SET tags_json = ? WHERE id = ?', [JSON.stringify(['手动标签']), itemId])
 
     const complexResult = await repository.update_complex_item({
       id: itemId,
@@ -250,6 +252,16 @@ test('ordinary add and batch replacement append exact source revisions', async (
       requestId: 'complex-request-0002',
     }, {}), (error) => error?.code === 'REVISION_CONFLICT')
     assert.equal(sourceArtifactCanonicalText(await loadLatestMaterialSourceArtifact(connection, itemId)), 'complex next')
+    const [tagged] = await connection.execute('SELECT tags_json FROM material_items WHERE id = ?', [itemId])
+    assert.deepEqual(JSON.parse(tagged[0].tags_json), ['手动标签'])
+    const clearTags = { id: itemId, title: '并发安全更新', text: 'complex next', tags: [], enabled: true,
+      weight: 1, keepAssetIds: [], newImages: [], autoDeduplicate: false, expectedRevision: 3, requestId: 'complex-tags-clear-0001' }
+    assert.equal((await repository.update_complex_item(clearTags, {})).revision, 4)
+    const [cleared] = await connection.execute('SELECT tags_json FROM material_items WHERE id = ?', [itemId])
+    assert.deepEqual(JSON.parse(cleared[0].tags_json), [])
+    assert.equal((await repository.update_complex_item(clearTags, {})).revision, 4)
+    await assert.rejects(repository.update_complex_item({ ...clearTags, tags: ['复习'] }, {}), /不同内容/)
+    await assert.rejects(repository.update_complex_item({ ...clearTags, tags: '复习' }, {}), /标签格式/)
   } finally {
     await connection.end()
   }

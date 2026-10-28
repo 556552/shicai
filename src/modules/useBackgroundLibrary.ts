@@ -41,7 +41,8 @@ import {
   useFullscreenBackgroundRuntime,
   useLatestValueRef,
 } from './useAppEnvironment'
-import { buildResultAmbientVisual } from './visualIdentity'
+import { buildResultAmbientVisual, type AmbientPalette } from './visualIdentity'
+import { DEFAULT_FULLSCREEN_FALLBACK_PALETTE, createFullscreenFallbackGradient, type FullscreenPaletteSource } from './fullscreenBackgroundDefaults'
 import { subscribeServerChanges } from '../serverEvents'
 import type { BackgroundLibraryActions } from './backgroundLibraryActions'
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
@@ -58,6 +59,10 @@ type UseBackgroundLibraryOptions = {
   /** 中文注释：系统设置「个性化」页签是否可见——背景面板并入设置后的加载与守卫判据。 */
   personalizationActive: boolean
   groupName?: string | null
+  /** 仅配置全屏无图来源，已选图片及其取色仍然优先。 */
+  fullscreenFallbackPalette?: AmbientPalette
+  fullscreenFallbackGradient?: string
+  paletteSource?: FullscreenPaletteSource
   isResultFullscreen: boolean
   maxBackgroundUploadFiles?: number
   onNotice: (message: string) => void
@@ -144,6 +149,9 @@ export function createFullscreenBackgroundSeed(
 export function useBackgroundLibrary({
   personalizationActive,
   groupName,
+  fullscreenFallbackPalette = DEFAULT_FULLSCREEN_FALLBACK_PALETTE,
+  fullscreenFallbackGradient,
+  paletteSource = 'preset',
   isResultFullscreen,
   maxBackgroundUploadFiles = MAX_COMPLEX_IMAGE_BATCH_ITEMS,
   onNotice,
@@ -196,7 +204,13 @@ export function useBackgroundLibrary({
     [resultAmbientVisual.key, resultCount, resultHistoryId],
   )
   const motionActive = isResultFullscreen && motionEnabled && !viewportFallback && !libraryOpen
-  const fullscreenPalette = fullscreenBackground?.palette ?? resultAmbientVisual.palette
+  // 图片取色优先；无图可用产品预设或显式选择原来的结果配色，结果 seed 保持不变。
+  const fallbackPalette = paletteSource === 'result' ? resultAmbientVisual.palette : fullscreenFallbackPalette
+  const fullscreenPalette = fullscreenBackground?.palette ?? fallbackPalette
+  const fallbackGradient = useMemo(
+    () => fullscreenFallbackGradient?.trim() || createFullscreenFallbackGradient(fallbackPalette),
+    [fallbackPalette, fullscreenFallbackGradient],
+  )
   const renderProfile = useMemo(
     () => createBackgroundRenderProfile(fullscreenPalette, renderEnvironment),
     [fullscreenPalette, renderEnvironment],
@@ -516,6 +530,7 @@ export function useBackgroundLibrary({
     className,
     detailAsset,
     enabledCount: summary.enabledCount,
+    fallbackGradient,
     fullscreenBackground,
     libraryOpen,
     loadError,
@@ -540,6 +555,7 @@ export function useBackgroundLibrary({
     openLibrary,
     pick,
     refreshAfterRestore,
+    deleteAsset,
     requestDelete,
     setDetailAsset,
     selectBackground,

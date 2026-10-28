@@ -51,6 +51,7 @@ export function CustomFieldManagerDialog({ group, groups, busy, onClose, onSave,
   const { closing, requestClose } = useDismissTransition(onClose)
   const schema: CustomFieldSchemaDraft = draftState.groupId === group.id ? draftState.schema : normalizeMaterialFieldSchema(group.fieldSchema)
   const activeImport = importState?.groupId === group.id ? importState : null
+  const importError = Boolean(errorMessage && !schema.fields.length && !activeImport)
   const locked = busy || readingFile
   const names = schema.fields.map((field) => field.name.trim().toLocaleLowerCase())
   const invalidFieldIds = new Set(schema.fields.filter((_, index) => !names[index] || names.indexOf(names[index]) !== index).map((field) => field.id))
@@ -95,7 +96,7 @@ export function CustomFieldManagerDialog({ group, groups, busy, onClose, onSave,
       <section className={`native-dialog-overlay custom-fields-overlay${closing ? ' closing' : ''}`} data-dialog-root data-dialog-busy={locked ? 'true' : undefined} role="dialog" aria-modal="true" aria-busy={locked} aria-label={`${group.name} 自定义字段`} onMouseDown={(event) => {
         if (!locked && event.target === event.currentTarget) requestClose()
       }}>
-        <div className={`custom-fields-dialog${closing ? ' closing' : ''}`}>
+        <div data-field-state={importError ? 'import-error' : undefined} className={`custom-fields-dialog${closing ? ' closing' : ''}`}>
           <header className="native-dialog-header">
             <div><span className="eyebrow">自定义字段</span><strong>{group.name}</strong></div>
             <NativeButton className="native-icon-action" title="关闭" onClick={requestClose} disabled={locked}><X size={18} /></NativeButton>
@@ -103,7 +104,7 @@ export function CustomFieldManagerDialog({ group, groups, busy, onClose, onSave,
 
           <fieldset className="custom-fields-scroll" disabled={locked} aria-busy={locked}>
           <legend className="visually-hidden">字段配置与映射导入</legend>
-          <p className="custom-fields-description">字段配置会统一用于导入、查询、随机和导出</p>
+          {!importError ? <p className="custom-fields-description">字段配置会统一用于导入、查询、随机和导出</p> : null}
           <div className="custom-fields-toolbar">
             <NativeButton className="native-action-button" onClick={() => updateSchema({ ...schema, fields: [...schema.fields, createField(schema.fields)] })} disabled={locked || schema.fields.length >= 100}>
               <span>添加字段</span>
@@ -111,9 +112,9 @@ export function CustomFieldManagerDialog({ group, groups, busy, onClose, onSave,
             <NativeButton className="native-action-button" onClick={() => inputRef.current?.click()} disabled={busy}>
               <span>{readingFile ? '正在读取…' : '映射导入'}</span>
             </NativeButton>
-            <NativeButton className="native-action-button" onClick={() => void onExport()} disabled={busy}>
+            {!importError ? <NativeButton className="native-action-button" onClick={() => void onExport()} disabled={busy}>
               <span>导出 CSV</span>
-            </NativeButton>
+            </NativeButton> : null}
             <NativeTextField ref={inputRef} className="visually-hidden" type="file" accept=".csv,.tsv,.xlsx,.xls,text/csv,text/tab-separated-values" onChange={(event) => {
               void selectImportFile(event.target.files?.[0] ?? null)
               event.currentTarget.value = ''
@@ -122,7 +123,7 @@ export function CustomFieldManagerDialog({ group, groups, busy, onClose, onSave,
 
           <div className="custom-fields-body">
             <section className="custom-field-schema-panel">
-              <div className="custom-field-section-heading"><strong>字段结构</strong><small>{schema.fields.length} 个字段</small></div>
+              {!importError ? <div className="custom-field-section-heading"><strong>字段结构</strong><small>{schema.fields.length} 个字段</small></div> : null}
               {schema.fields.length ? schema.fields.map((field) => (
                 <section className="custom-field-card" key={field.id} aria-label={`字段：${field.name || '未命名'}`}>
                   <div className="custom-field-grid">
@@ -150,7 +151,7 @@ export function CustomFieldManagerDialog({ group, groups, busy, onClose, onSave,
                   </div>
                 </section>
               )) : <NativeEmptyState icon={<span className="native-asset-icon custom-field-empty-icon" style={{ '--workspace-glyph': `url("${emptyFieldsIcon}")` } as CSSProperties} aria-hidden="true" />} title="尚未配置字段" description="添加后即可将素材库用于题库、菜谱、人员名单等结构化场景。" action={<NativeButton className="native-action-button" onClick={() => updateSchema({ ...schema, fields: [createField([])] })}>添加字段</NativeButton>} />}
-              <label className="custom-field-template"><span>展示模板</span><NativeTextArea value={schema.displayTemplate ?? ''} placeholder="{序号}. {内容}（{难度}）" onChange={(event) => updateSchema({ ...schema, displayTemplate: event.target.value })} /></label>
+              {!importError ? <label className="custom-field-template"><span>展示模板</span><NativeTextArea value={schema.displayTemplate ?? ''} placeholder="{序号}. {内容}（{难度}）" onChange={(event) => updateSchema({ ...schema, displayTemplate: event.target.value })} /></label> : null}
             </section>
 
             {activeImport ? (
@@ -168,7 +169,7 @@ export function CustomFieldManagerDialog({ group, groups, busy, onClose, onSave,
           </div>
           {schemaError || errorMessage ? <div id="custom-field-validation" className="custom-field-error" role="alert">{schemaError || errorMessage}</div> : null}
           </fieldset>
-          <footer className="native-dialog-footer"><NativeButton className="native-action-button" onClick={requestClose} disabled={locked}>取消</NativeButton><NativeButton className="native-action-button primary" onClick={() => void onSave(normalizeMaterialFieldSchema(schema))} disabled={locked || Boolean(schemaError)}><span>保存字段配置</span></NativeButton></footer>
+          <footer className="native-dialog-footer"><NativeButton className="native-action-button" onClick={requestClose} disabled={locked}>{importError ? '关闭' : '取消'}</NativeButton>{!importError ? <NativeButton className="native-action-button primary" onClick={() => void onSave(normalizeMaterialFieldSchema(schema))} disabled={locked || Boolean(schemaError)}><span>保存字段配置</span></NativeButton> : null}</footer>
         </div>
       </section>
     </DialogPortal>

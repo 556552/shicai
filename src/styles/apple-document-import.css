@@ -11,10 +11,68 @@
 .document-import-dialog {
   width: min(1680px, calc(100vw - 16px));
   height: min(960px, calc(100dvh - 16px));
-  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: 99px minmax(0, 1fr);
   overflow: hidden;
-  border-radius: var(--apple-radius-panel);
+  border: 0;
+  border-radius: var(--apple-radius-dialog);
 }
+
+/* 最新共享设计用统一内容视口承载三个工作区，额外来源展开时仍可自然滚动。 */
+.document-import-content {
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: var(--apple-space-3);
+  overflow: auto;
+}
+
+/* 文档工作台的排版与装饰图标独立于公共按钮，不影响其他业务弹窗。 */
+.document-import-header > .native-icon-action { color: var(--apple-text-secondary); background: transparent; }
+.document-import-header > .native-icon-action:hover { background: var(--apple-control-hover); }
+.document-import-close-symbol,
+.document-import-file-symbol,
+.document-import-upload-symbol,
+.document-import-empty-file-icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  background: currentColor;
+  mask: url('../assets/common/close.svg') center / contain no-repeat;
+}
+
+.document-import-file-symbol,
+.document-import-empty-file-icon { mask-image: url('../assets/states/file-text.svg'); }
+.document-import-file-symbol { width: 14px; height: 14px; }
+.document-import-empty-file-icon { width: 32px; height: 32px; }
+.document-import-upload-symbol { width: 28px; height: 28px; mask-image: url('../assets/import/upload.svg'); }
+
+.document-toolbar-actions .native-button-icon,
+.document-import-footer .native-button-icon,
+.document-preview-empty-state .native-button-icon,
+.document-pdf-workbench > .document-import-section-head .native-button-icon { display: none; }
+
+.document-import-dialog .native-action-button:disabled {
+  opacity: 1;
+  color: var(--apple-text-secondary);
+  border-color: var(--apple-separator);
+  background: var(--apple-control);
+}
+
+.document-toolbar-actions > .native-action-button { min-width: 110px; }
+.document-import-footer .native-action-button { min-width: 92px; }
+.document-import-footer .danger-text,
+.document-import-footer .document-import-save-action { min-width: 108px; }
+.document-import-footer .document-import-draft-action { min-width: 124px; }
+.document-preview-empty-state .native-button { min-width: 110px; }
+.document-preview-empty-state.reading { padding-block: var(--apple-space-3); }
+.document-import-preview .document-preview-empty-state.reading p { font-size: var(--apple-type-caption); }
+.document-preview-empty-state.reading .native-empty-state-action { width: min(220px, 100%); display: grid; justify-items: center; gap: var(--apple-space-3); }
+.document-read-progress { display: block; width: 100%; height: 4px; overflow: hidden; border-radius: var(--apple-radius-inner); background: var(--apple-surface-secondary); }
+.document-read-progress > span { display: block; width: 42%; height: 100%; background: var(--apple-accent); animation: document-read-sweep var(--apple-motion-ambient) ease-in-out infinite alternate; }
+@keyframes document-read-sweep { from { transform: translateX(0); } to { transform: translateX(138%); } }
+@media (prefers-reduced-motion: reduce) { .document-read-progress > span { animation: none; } }
+
 
 .document-import-overlay.pdf-fullscreen-open {
   padding: 0;
@@ -27,12 +85,17 @@
   border-radius: 0;
 }
 
-.pdf-fullscreen-dialog > :is(.document-import-header, .document-import-stages, .document-import-toolbar, .document-import-footer),
+.pdf-fullscreen-dialog :is(.document-import-header, .document-import-stages, .document-import-toolbar, .document-import-footer),
 .pdf-fullscreen-dialog :is(.document-import-preview, .document-import-inspector) {
   display: none;
 }
 
+.pdf-fullscreen-dialog .document-import-content {
+  display: contents;
+}
+
 .pdf-fullscreen-dialog .document-import-body {
+  height: auto;
   grid-template: "workbench" minmax(0, 1fr) / minmax(0, 1fr);
   border-top: 0;
 }
@@ -86,69 +149,55 @@
 }
 
 .document-import-header {
-  min-height: 98px;
+  height: 99px;
+  min-height: 0;
   padding: var(--apple-space-4);
+  border-color: var(--apple-divider);
+  overflow: hidden;
 }
 
-.document-import-header strong {
-  font-size: var(--apple-type-title-2);
-  line-height: var(--apple-leading-section);
+.document-import-header > div { display: grid; gap: var(--apple-space-1); }
+.document-import-header strong { font-size: var(--apple-type-title-2); line-height: var(--apple-leading-section); font-weight: var(--apple-weight-medium); }
+.document-import-header :is(.eyebrow, p) { margin: 0; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+
+.document-import-stages {
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-1) var(--apple-space-1) var(--apple-space-4);
+  border-color: var(--apple-divider);
 }
 
-.document-import-header p {
-  line-height: var(--apple-leading-compact);
-}
+.document-import-stages li { justify-content: flex-start; gap: var(--apple-space-1); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.document-import-stages li::after { display: none; }
+.document-import-stages li strong { font-weight: var(--apple-weight-regular); }
+.document-import-stages li > span,
+.document-import-stages li[data-state] > span { width: auto; height: auto; color: inherit; background: transparent; }
 
 .document-import-toolbar {
-  justify-content: space-between;
-  gap: var(--apple-space-2-5) var(--apple-space-3-5);
-  padding: var(--apple-space-2-5) var(--apple-space-3-5);
+  display: grid;
+  gap: var(--apple-space-3);
+  padding: 0 0 var(--apple-space-3);
+  border-color: var(--apple-divider);
+  background: var(--apple-surface);
 }
 
 .document-toolbar-actions,
-.document-toolbar-status {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--apple-space-2);
-  flex-wrap: wrap;
-}
-
-.document-toolbar-status {
-  justify-content: flex-end;
-}
-
-.document-toolbar-actions .document-url-field {
-  width: clamp(220px, 24vw, 360px);
-  min-width: 180px;
-}
-
+.document-toolbar-status { min-width: 0; display: flex; align-items: center; gap: var(--apple-space-2); flex-wrap: wrap; }
+.document-toolbar-status { justify-content: flex-end; }
+.document-toolbar-actions .document-url-field { width: clamp(220px, 25vw, 356px); min-width: 180px; }
 .document-toolbar-status span,
-.document-toolbar-status b {
-  min-height: 28px;
-  display: inline-flex;
-  align-items: center;
-  padding: var(--apple-space-1) var(--apple-space-2-5);
-  border-radius: var(--apple-radius-pill);
-  color: var(--apple-text-secondary);
-  background: var(--apple-control);
-  font-size: var(--apple-type-caption);
-  font-weight: var(--apple-weight-semibold);
-}
-
-.document-toolbar-status b {
-  color: var(--apple-link);
-  background: var(--apple-action-soft);
-}
+.document-toolbar-status b { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); font-weight: var(--apple-weight-regular); }
+.document-toolbar-status b { color: var(--apple-link); }
 
 .document-import-body {
   min-height: 0;
+  height: 624px;
   display: grid;
   grid-template-areas: "preview workbench inspector";
-  grid-template-columns: minmax(300px, 0.78fr) minmax(560px, 1.52fr) minmax(300px, 0.7fr);
-  /* 三栏是同一工作台。中等桌面宽度保留列序，局部横滚承接最小宽度，避免把检查区裁掉。 */
+  grid-template-columns: minmax(300px, 370fr) minmax(560px, 712fr) minmax(280px, 318fr);
+  gap: var(--apple-space-3);
+  /* 三栏保留顺序；中等桌面用局部横滚承接最小宽度。 */
   overflow: auto hidden;
-  border-top: 1px solid var(--apple-separator);
+  border: 0;
 }
 
 .document-import-preview {
@@ -156,7 +205,9 @@
   min-height: 0;
   display: grid;
   grid-template-rows: auto auto auto minmax(0, 1fr);
-  border-right: 1px solid var(--apple-separator);
+  row-gap: var(--apple-space-2-5);
+  border: 0;
+  background: var(--semantic-canvas-raised);
 }
 
 .document-pdf-workbench {
@@ -167,42 +218,14 @@
   grid-template-rows: auto auto auto auto minmax(300px, 1fr) auto auto;
   overflow: hidden auto;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  border-right: 1px solid var(--apple-separator);
+  scrollbar-gutter: auto;
+  border: 0;
 }
 
-.document-pdf-workbench .pdf-crop-stage {
-  min-height: 260px;
-}
-
-/* 未读取素材时不挤占空态/错误恢复区域；有素材但搜索为空时仍保留筛选。 */
-.document-import-preview.empty { grid-template-rows: auto minmax(240px, 1fr); }
-.document-import-preview.empty > :is(.document-random-row, .document-import-meta) { display: none; }
-
-.document-import-preview .document-preview-list.empty {
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
-  overflow: auto;
-  padding: var(--apple-space-2-5) var(--apple-space-3-5);
-}
-
-.document-import-preview .document-preview-empty-state {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  grid-template-columns: minmax(0, 1fr);
-  place-content: center;
-  justify-items: center;
-  margin: 0;
-}
-
-.document-import-preview .document-preview-empty-state p {
-  width: min(28ch, 100%);
-  max-width: none;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
+.document-pdf-workbench .pdf-crop-stage { min-height: 260px; }
+.document-import-preview .document-preview-list.empty { display: flex; align-items: stretch; justify-content: center; overflow: auto; padding: 0; }
+.document-import-preview .document-preview-empty-state { width: 100%; height: 100%; min-height: 0; grid-template-columns: minmax(0, 1fr); place-content: center; justify-items: center; gap: var(--apple-space-3); margin: 0; }
+.document-import-preview .document-preview-empty-state p { width: 100%; max-width: none; font-size: var(--apple-type-body); text-align: left; line-height: var(--apple-leading-caption); overflow-wrap: anywhere; white-space: normal; }
 
 .document-import-inspector {
   grid-area: inspector;
@@ -211,46 +234,34 @@
   display: flex;
   flex-direction: column;
   gap: var(--apple-space-3);
-  padding: var(--apple-space-3);
+  padding: 0;
   overflow: auto;
-  background: var(--apple-sidebar);
+  background: var(--semantic-canvas-raised);
 }
 
-.document-import-inspector.empty > .document-inspector-section {
-  display: none;
-}
-
-.document-inspector-empty-state {
-  margin: auto;
-}
-
-.document-import-section-head {
-  align-items: flex-start;
-  gap: var(--apple-space-2) var(--apple-space-2-5);
-  padding: var(--apple-space-3);
-  border-bottom: 1px solid var(--apple-separator);
-  background: color-mix(in srgb, var(--apple-surface), transparent 24%);
-}
-
-.document-import-section-head small {
-  display: block;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.document-import-section-head .button-row {
-  flex: 0 1 auto;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-}
+.document-import-inspector.empty > .document-inspector-section { display: none; }
+.document-inspector-empty-state { width: 100%; min-height: 460px; padding: var(--apple-space-6); gap: var(--apple-space-3-5); margin: 0; }
+.document-inspector-empty-state p { max-width: none; font-size: var(--apple-type-body); text-align: left; line-height: var(--apple-leading-caption); }
+.document-import-section-head { align-items: flex-start; gap: var(--apple-space-2) var(--apple-space-2-5); padding: var(--apple-space-3); background: var(--semantic-canvas-raised); }
+.document-import-section-head > div:first-child { display: grid; gap: var(--apple-space-1); }
+.document-import-section-head strong { display: block; font-size: var(--apple-type-section); line-height: var(--apple-leading-form); font-weight: var(--apple-weight-medium); }
+.document-import-section-head small { display: block; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); white-space: normal; overflow-wrap: anywhere; }
+.document-import-preview > .document-import-section-head,
+.document-pdf-workbench > .document-import-section-head { display: grid; }
+.document-import-preview > .document-import-section-head { gap: var(--apple-space-1); padding-bottom: var(--apple-space-5-5); border-bottom: 1px solid var(--apple-divider); }
+.document-import-preview > .document-import-section-head .native-toggle { min-height: 32px; }
+.document-import-inspector > .document-import-section-head { background: var(--apple-surface); }
+.document-import-section-head .button-row { flex: 0 1 auto; justify-content: flex-end; flex-wrap: wrap; }
+.document-import-dialog:not(.pdf-fullscreen-dialog) .document-pdf-workbench > .document-import-section-head { margin-bottom: var(--apple-space-3); }
+.document-pdf-empty { display: flex; align-items: flex-start; gap: var(--apple-space-2); padding: 0 var(--apple-space-3) var(--apple-space-3); font-size: var(--apple-type-body); line-height: var(--apple-leading-caption); }
 
 .document-inspector-section {
   min-width: 0;
   display: grid;
   gap: var(--apple-space-2-5);
   padding: var(--apple-space-3);
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
+  border: 0;
+  border-radius: var(--apple-radius-card);
   background: var(--apple-surface);
 }
 
@@ -321,10 +332,20 @@
   width: 100%;
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(118px, 1fr) repeat(4, 32px);
+  grid-template-columns: minmax(118px, 1fr) repeat(3, 30px);
   align-items: center;
   gap: var(--apple-space-1-5);
 }
+
+.document-preview-actions.with-images { grid-template-columns: minmax(118px, 1fr) repeat(4, 32px); }
+.document-preview-item.text-item { grid-template-columns: auto minmax(0, 1fr); gap: var(--apple-space-2-5); padding: var(--apple-space-2-5); border: 0; border-radius: var(--apple-radius-card); }
+.document-preview-item.text-item.selected { color: var(--apple-text); background: var(--apple-selected-soft); }
+.document-preview-item.text-item > svg,
+.document-preview-item.text-item .document-preview-main > .native-button > svg { display: none; }
+.document-preview-item.text-item .document-preview-main { display: contents; }
+.document-preview-item.text-item .document-preview-main > .native-button { min-height: 32px; justify-content: flex-start; padding: 0; background: transparent; }
+.document-preview-item.text-item .document-preview-main strong { font-size: var(--apple-type-body); line-height: var(--apple-leading-form); font-weight: var(--apple-weight-regular); }
+.document-preview-item.text-item .document-preview-main small { grid-column: 1 / -1; color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 
 .document-preview-actions .document-preview-target-wrap {
   display: flex;
@@ -544,7 +565,7 @@
   display: block;
   object-fit: cover;
   object-position: top center;
-  border-radius: calc(var(--apple-radius-control) - 4px);
+  border-radius: calc(var(--apple-radius-control) - var(--apple-radius-inner));
   background: var(--apple-paper);
 }
 
@@ -555,7 +576,7 @@
   place-items: center;
   overflow: hidden;
   padding: 0 var(--apple-space-1);
-  border-radius: calc(var(--apple-radius-control) - 4px);
+  border-radius: calc(var(--apple-radius-control) - var(--apple-radius-inner));
   color: var(--apple-text-secondary);
   background: color-mix(in srgb, var(--apple-control), transparent 22%);
   font-size: var(--apple-type-caption-2);
@@ -600,13 +621,27 @@
   background: color-mix(in srgb, var(--apple-blue), transparent 94%);
 }
 
+/* 三枚图片操作保留各自点击区域，避免按钮跨入相邻卡片。 */
 .document-gallery-editor-item {
-  flex: 0 0 84px;
+  flex: 0 0 104px;
   min-width: 0;
   display: grid;
   justify-items: center;
   gap: var(--apple-space-1-5);
   cursor: grab;
+}
+
+.document-gallery-editor-item > .button-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--apple-space-1);
+}
+
+.document-gallery-editor-item > .button-row .native-icon-action {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 0;
 }
 
 .document-gallery-editor-item.dragging {
@@ -1194,13 +1229,13 @@
 
 .document-inspector-title strong {
   color: var(--apple-text);
-  font-size: var(--apple-type-headline);
+  font: var(--apple-weight-medium) var(--apple-type-section) / var(--apple-leading-form) var(--apple-font);
 }
 
 .document-inspector-title small {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: var(--apple-leading-compact);
+  line-height: var(--apple-leading-caption);
 }
 
 .document-target-summary {
@@ -1255,7 +1290,7 @@
 .document-inspector-grid label span,
 .document-import-inspector .document-distribution-panel label span {
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
+  font: var(--apple-weight-medium) var(--apple-type-subheadline) / var(--apple-leading-caption) var(--apple-font);
 }
 
 .document-import-inspector :is(input, select) {
@@ -1275,16 +1310,20 @@
 }
 
 .document-import-inspector .native-toggle {
-  min-height: var(--apple-control-height);
-  padding: var(--apple-space-2) var(--apple-space-2-5);
-  border-radius: var(--apple-radius-control);
-  background: var(--apple-control);
+  min-height: 32px;
+  gap: var(--apple-space-1);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
 }
+
+.document-import-inspector .native-checkbox-input { margin: var(--apple-space-2); }
+.document-reading-mode-toggle > svg { display: none; }
 
 .document-import-inspector .document-reading-mode-toggle {
   width: 100%;
-  margin-bottom: var(--apple-space-2-5);
-  gap: var(--apple-space-2);
+  margin-bottom: 0;
+  gap: var(--apple-space-1);
 }
 
 .document-random-row,
@@ -1297,12 +1336,34 @@
 }
 
 .document-random-row {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: center;
+  padding: var(--apple-space-3) var(--apple-space-3) var(--apple-space-5-5);
+  border-color: var(--apple-divider);
 }
 
-.document-random-row > .native-text-field:first-child {
-  grid-column: 1 / -1;
+.document-preview-filter-row .native-field-shell { height: 36px; }
+.document-preview-filter-row .native-search-input { height: 34px; min-height: 0; }
+.document-preview-filter-row .native-field-icon { display: none; }
+.document-preview-filter-row .native-search-input { padding-left: var(--apple-space-2); }
+
+.document-preview-filter-row,
+.document-preview-seed-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--apple-space-2);
+}
+
+.document-preview-seed-row { grid-template-columns: minmax(0, 1fr) 36px; }
+
+.document-preview-selection-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--apple-space-2);
+}
+
+.document-preview-selection-row > .native-action-button {
+  flex: 0 0 calc(50% - var(--apple-space-1));
 }
 
 .document-random-row :is(.native-text-field, .native-menu, .native-action-button, .native-icon-action) {
@@ -1310,25 +1371,33 @@
 }
 
 .document-import-meta {
-  background: color-mix(in srgb, var(--apple-surface), transparent 32%);
+  padding: var(--apple-space-3);
+  border: 0;
+  background: transparent;
 }
+
+.document-import-meta .document-import-estimate :is(span, b) { background: transparent; }
 
 .document-import-meta .document-import-estimate {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--apple-space-1-5);
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
+  gap: var(--apple-space-1);
   padding: 0;
   border: 0;
   background: transparent;
 }
+
+.document-import-estimate > span:last-of-type { flex-basis: 100%; }
 
 .pdf-range-row {
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(96px, 1fr) minmax(96px, 1fr) auto;
   align-items: end;
-  gap: var(--apple-space-2-5);
-  padding: var(--apple-space-2-5) var(--apple-space-3);
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-3);
   border-right: 0;
   border-left: 0;
   border-radius: 0;
@@ -1337,17 +1406,17 @@
 .pdf-range-row label {
   min-width: 0;
   display: grid;
-  gap: var(--apple-space-1-5);
+  gap: var(--apple-space-1);
 }
 
 .pdf-range-row label span {
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
+  font: var(--apple-weight-medium) var(--apple-type-subheadline) / var(--apple-leading-caption) var(--apple-font);
 }
 
 .pdf-range-row > .native-action-button,
 .pdf-range-row .pdf-zoom-controls {
-  min-height: var(--apple-touch-height);
+  min-height: var(--apple-control-height);
 }
 
 .pdf-range-row > .native-action-button {
@@ -1366,6 +1435,11 @@
 .pdf-range-row .pdf-zoom-presets {
   flex-wrap: nowrap;
 }
+
+/* 常用倍率共享等宽按钮；其余倍率仍通过横向滚动保留。 */
+.document-import-dialog:not(.pdf-fullscreen-dialog) .pdf-range-row .pdf-zoom-presets { display: contents; }
+.document-import-dialog:not(.pdf-fullscreen-dialog) .pdf-range-row .pdf-zoom-controls > :is(.native-action-button, .native-icon-action, span),
+.document-import-dialog:not(.pdf-fullscreen-dialog) .pdf-range-row .pdf-zoom-presets > .native-action-button { flex: 0 0 calc((100% - 48px) / 9); width: auto; min-width: 0; height: 36px; padding: 0; }
 
 .document-pdf-workbench > .pdf-slice-actions {
   max-height: 172px;
@@ -1401,11 +1475,15 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--apple-space-3);
-  padding: var(--apple-space-2-5) var(--apple-space-3-5);
+  padding: var(--apple-space-3) 0 0;
+  border-color: var(--apple-divider);
+  background: var(--apple-surface);
 }
 
 .document-import-footer > span {
   min-width: 0;
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1418,6 +1496,7 @@
 
 @media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
   .document-import-dialog:not(.pdf-fullscreen-dialog) .document-import-body {
+    height: auto;
     grid-template:
       "preview" max-content
       "workbench" minmax(420px, 1fr)
@@ -1463,9 +1542,20 @@
   }
 
   .document-import-dialog:not(.pdf-fullscreen-dialog) {
-    /* 小屏自动行高可能耗尽正文空间，保留工作区后由弹窗承接溢出的工具栏与页脚。 */
-    grid-template-rows: auto auto auto minmax(min(320px, 45dvh), 1fr) auto;
-    overflow-y: auto;
+    /* 新内容视口只占一行；窄屏不再沿用旧五行布局压缩整个工作台。 */
+    grid-template-rows: 99px minmax(0, 1fr);
+    overflow-y: hidden;
+  }
+
+  .document-import-dialog:not(.pdf-fullscreen-dialog) .document-import-content {
+    display: block;
+  }
+
+  .document-import-content > :not(:last-child) { margin-bottom: var(--apple-space-3); }
+  .document-import-dialog:not(.pdf-fullscreen-dialog) .document-import-body {
+    display: grid;
+    grid-template-rows: max-content max-content max-content;
+    overflow: visible;
   }
 
   .pdf-fullscreen-dialog .document-import-body {

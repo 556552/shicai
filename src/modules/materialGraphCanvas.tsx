@@ -12,11 +12,15 @@ type MaterialGraphCanvasProps = {
   graph: MaterialGraph
   rootItemId: number
   highlightIds?: number[]
+  /** 工作台使用卡片节点；其他图谱默认保留圆形。 */
+  nodeShape?: 'circle' | 'rect'
   onOpen?: (node: MaterialGraphNode) => void
 }
 
-export function MaterialGraphCanvas({ graph, rootItemId, highlightIds = [], onOpen }: MaterialGraphCanvasProps) {
-  const points = useMemo(() => materialGraphLayout(graph), [graph])
+export function MaterialGraphCanvas({ graph, rootItemId, highlightIds = [], nodeShape = 'circle', onOpen }: MaterialGraphCanvasProps) {
+  const width = nodeShape === 'rect' ? 1068 : 720
+  const height = nodeShape === 'rect' ? 280 : 420
+  const points = useMemo(() => materialGraphLayout(graph, width, height), [graph, width, height])
   const pointById = useMemo(() => new Map(points.map((point) => [point.id, point])), [points])
   const highlighted = useMemo(() => new Set(highlightIds), [highlightIds])
   const showNodeLabels = points.length <= 24
@@ -27,7 +31,8 @@ export function MaterialGraphCanvas({ graph, rootItemId, highlightIds = [], onOp
   return (
     <svg
       className="material-graph-canvas"
-      viewBox="0 0 720 420"
+      data-node-shape={nodeShape}
+      viewBox={`0 0 ${width} ${height}`}
       role="img"
       aria-label="素材局部知识图谱"
       onWheel={(event) => {
@@ -87,13 +92,17 @@ export function MaterialGraphCanvas({ graph, rootItemId, highlightIds = [], onOp
               key={point.id}
               onClick={() => point.id !== rootItemId && onOpen?.(point)}
             >
-              <circle
-                cx={point.x}
-                cy={point.y}
-                r={point.id === rootItemId ? 34 : 28}
-              />
+              {nodeShape === 'rect' ? (
+                <rect x={point.x - 70} y={point.y - 22} width={140} height={44} rx={8} />
+              ) : (
+                <circle
+                  cx={point.x}
+                  cy={point.y}
+                  r={point.id === rootItemId ? 34 : 28}
+                />
+              )}
               {showLabel ? (
-                <text x={point.x} y={point.y + 4} textAnchor="middle">
+                <text x={nodeShape === 'rect' ? point.x - 60 : point.x} y={point.y + 4} textAnchor={nodeShape === 'rect' ? 'start' : 'middle'}>
                   {nodeLabel(point).slice(0, 10)}
                 </text>
               ) : null}

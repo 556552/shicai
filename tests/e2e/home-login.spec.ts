@@ -74,6 +74,11 @@ for (const viewport of [{ name: 'desktop', width: 1440, height: 1000 }, { name: 
     await results.getByRole('button', { name: '复制', exact: true }).click()
     await expect.poll(() => page.evaluate(() => (window as Window & { copied?: string }).copied)).toContain(item.value)
 
+    // 复制完成采用可关闭反馈弹层，先完成确认再继续原页面操作。
+    const copied = page.getByRole('dialog', { name: '已复制', exact: true })
+    await copied.getByRole('button', { name: '关闭', exact: true }).click()
+    await expect(copied).toBeHidden()
+
     if (viewport.name === 'desktop') {
       await expect(page.locator('.generator-home-recent')).toContainText(data.groups[0].name)
       await page.getByRole('button', { name: '查看历史', exact: true }).click()

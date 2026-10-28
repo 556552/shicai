@@ -4,41 +4,57 @@
 }
 .competition-page { font-variant-numeric: tabular-nums; height: 100%; min-width: 0; overflow: auto; padding: var(--apple-space-4) var(--apple-space-5) var(--apple-space-5); color: var(--apple-text); }
 .competition-page > * { max-width: 1180px; margin-left: auto; margin-right: auto; }
+.competition-page > .workspace-page-header, .competition-toolbar { margin-bottom: var(--apple-space-3); }
+.workspace-page-header-competition .workspace-identity-icon { width: 28px; height: 28px; }
 .competition-toolbar, .competition-actions, .competition-submit-row, .competition-pagination, .competition-table-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--apple-space-2); }
-.competition-toolbar { justify-content: space-between; margin-bottom: var(--apple-space-3); }
+.competition-toolbar { justify-content: space-between; }
+/* 分段标签沿用完整文案；轨道宽度受容器约束，窄屏不会推动整个工作区。 */
+.competition-toolbar > .native-segmented { width: min(350px, 100%); }
 .competition-input-panel { display: grid; gap: var(--apple-space-3); padding: 0; margin: 0; border: 0; }
+.competition-input-panel > .competition-card > header { align-items: flex-start; }
+.competition-input-panel .competition-card header p, .competition-page > .competition-card > header p { font-size: var(--apple-type-caption); }
 /* 卡片共享同一内容节奏；真实配置和报告仍可自然增高，不裁掉业务正文。 */
 .competition-card { display: grid; gap: var(--apple-space-3); padding: var(--apple-space-5) var(--apple-space-4-5) var(--apple-space-5) var(--apple-space-5); margin-bottom: var(--apple-space-3); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-panel); background: var(--apple-surface); }
 .competition-card > header, .competition-section-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--apple-space-3); }
 .competition-card > header > div:first-child { display: grid; gap: var(--apple-space-2); }
+.competition-round-form > header > div:first-child { gap: var(--apple-space-1-25); }
+.competition-report > .competition-card:not(.competition-report-summary) > header > div:first-child { gap: var(--apple-space-3); }
 .competition-card h2, .competition-card h3 { margin: 0; font: var(--apple-weight-medium) var(--apple-type-title-2)/var(--apple-leading-section) var(--apple-font); }
-.competition-card p, .competition-what-if p { margin: 0; line-height: var(--apple-leading-form); }
-.competition-card header p, .competition-muted, .competition-card small, .competition-submit-row small { color: var(--apple-text-secondary); }
-.competition-card small, .competition-submit-row small { font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
+.competition-card p, .competition-what-if p, .competition-report-details > summary { margin: 0; line-height: var(--apple-leading-form); }
+.competition-card header p, .competition-muted, .competition-card small, .competition-submit-row small, .competition-field > span { color: var(--apple-text-secondary); }
+.competition-card small, .competition-submit-row small, .competition-diagnostics + .competition-report-details > summary, .competition-round-form .competition-muted { font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
 .competition-card header p { font: var(--apple-type-body)/var(--apple-leading-caption) var(--apple-font); }
 .competition-report-summary header p { font-size: var(--apple-type-caption); }
+.competition-report-summary > header { padding-right: calc(var(--apple-space-7) - var(--apple-space-px)); }
 .competition-field { display: grid; gap: var(--apple-space-1); margin: 0; }
-.competition-field > span { font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); color: var(--apple-text-secondary); }
+.competition-field > span { font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .competition-field textarea { resize: vertical; }
 .competition-form-grid, .competition-diagnostics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--apple-space-3); }
 .competition-section-inputs { display: grid; gap: var(--apple-space-3); }
-.competition-section-editor { padding: var(--apple-space-3); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); }
-.competition-section-heading { flex-wrap: nowrap; margin-bottom: var(--apple-space-2); }
+.competition-section-editor { padding: var(--apple-space-3); }
+.competition-section-heading { align-items: flex-start; flex-wrap: nowrap; gap: var(--apple-space-2-5); margin-bottom: var(--apple-space-3); }
 .competition-section-heading > label { flex: 1; }
-.competition-score-total { color: var(--apple-selected); font-size: var(--apple-type-title-2); white-space: nowrap; }
-.competition-advanced > summary, .competition-what-if > summary { cursor: pointer; padding: var(--apple-space-2) var(--apple-space-3); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-control); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
-.competition-advanced[open] > summary { margin-bottom: var(--apple-space-3); }
+.competition-section-remove { width: 34px; flex: 0 0 auto; padding: 0; }
+.competition-section-add, .competition-round-form .native-button-primary { justify-self: start; }
+.competition-section-add { width: min(146px, 100%); white-space: nowrap; }
+/* 演化规则前沿用设计稿的分隔线与12px分组留白。 */
+.competition-round-form .competition-advanced { border-top: 1px solid var(--apple-separator); padding-top: var(--apple-space-3); }
+.competition-round-form .competition-advanced > summary { text-align: center; list-style-position: inside; }
+.competition-score-total { color: var(--apple-selected); font-size: var(--apple-type-title-2); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-section); white-space: nowrap; }
+.competition-advanced > summary, .competition-what-if > summary { padding: var(--apple-space-2) var(--apple-space-3); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-control); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
+.competition-advanced[open] > summary, .competition-report-details[open] > summary, .competition-report-assumptions[open] > summary { margin-bottom: var(--apple-space-3); }
 .competition-assumption { padding: var(--apple-space-2-5); border-radius: var(--apple-radius-control); background: var(--apple-bg-elevated); font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); color: var(--apple-text-secondary); }
 .competition-error { padding: var(--apple-space-3); border: 1px solid var(--apple-danger); border-radius: var(--apple-radius-control); color: var(--apple-danger); overflow-wrap: anywhere; }
 .competition-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--apple-space-3); }
 .competition-metrics > div { display: grid; align-content: start; gap: var(--apple-space-1); min-width: 0; padding: var(--apple-space-3); border-radius: var(--apple-radius-chip); }
 .competition-metrics strong { font: var(--apple-weight-medium) var(--apple-type-score)/var(--apple-leading-score) var(--apple-font); white-space: nowrap; }
-.competition-metrics strong > span { font-size: var(--apple-type-section); color: var(--apple-text-secondary); }
+/* 小字号单位沿基线显示，不能把整行继承的 40px 行框再次撑高。 */
+.competition-metrics strong > span { font-size: var(--apple-type-section); line-height: 1; color: var(--apple-text-secondary); }
 /* 四列沿用原顺序，窄屏只在指标内部滚动。 */
 .competition-metrics-scroll { overflow-x: auto; }
 .competition-report-summary .competition-metrics { min-width: 888px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .competition-report-summary .competition-metrics > div:last-child strong { font-size: var(--apple-type-statistic-small); }
-.competition-report-note { display: flex; align-items: center; gap: var(--apple-space-2); color: var(--apple-text-secondary); font: var(--apple-type-body)/var(--apple-leading-caption) var(--apple-font); }
+.competition-card .competition-report-note { display: flex; align-items: center; gap: var(--apple-space-2); color: var(--apple-text-secondary); font: var(--apple-type-body)/var(--apple-leading-caption) var(--apple-font); }
 .competition-diagnostics article { display: grid; gap: var(--apple-space-3); min-width: 0; padding: var(--apple-space-3); background: var(--apple-bg-elevated); border-radius: var(--apple-radius-card); }
 .competition-diagnostics article > header { display: grid; gap: var(--apple-space-3); }
 .competition-diagnostics article > header > strong { font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); color: var(--apple-text-secondary); }
@@ -48,7 +64,7 @@
 .competition-diagnostics meter::-moz-meter-bar { background: var(--semantic-status-success-visual); }
 .competition-diagnostics dl { display: grid; gap: var(--apple-space-3); margin: 0; }
 .competition-diagnostics dl > div { display: grid; grid-template-columns: minmax(0, 57fr) minmax(0, 43fr); line-height: var(--apple-leading-form); }
-.competition-diagnostics dt, .competition-diagnostics p { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); }
+.competition-diagnostics dt { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); }
 .competition-diagnostics dd { margin: 0; }
 .competition-rank-interval { display: block; }
 .competition-table-tools { align-items: flex-end; }
@@ -59,16 +75,19 @@
 .competition-table th:nth-child(2), .competition-table td:nth-child(2) { min-width: 170px; }
 .competition-table th small, .competition-person summary small, .competition-person > small { display: block; font-weight: var(--apple-weight-regular); }
 .competition-user-row { background: var(--apple-selected-soft); font-weight: var(--apple-weight-semibold); }
-.competition-person summary { cursor: pointer; }
+.competition-person summary, .competition-advanced > summary, .competition-what-if > summary, .competition-report-details > summary, .competition-report-assumptions > summary { cursor: pointer; }
 .competition-person p, .competition-person > small { max-width: 260px; white-space: normal; overflow-wrap: anywhere; }
-.competition-actions .native-button, .competition-pagination .native-button { min-width: 64px; }
+.competition-actions .native-button, .competition-pagination .native-button, .competition-history-delete, .competition-card > header > .native-button { min-width: 64px; }
 .competition-pagination > small { margin-right: auto; }
 .competition-history-list { padding: 0; margin: 0; list-style: none; }
-.competition-history-list > li { display: flex; align-items: center; gap: var(--apple-space-3); border-bottom: 1px solid var(--apple-separator); }
-.competition-history-open { display: grid; flex: 1; gap: var(--apple-space-1); padding: var(--apple-space-3) 0; border: 0; background: transparent; color: var(--apple-text); text-align: left; }
+.competition-history-list > li { display: flex; align-items: flex-start; gap: var(--apple-space-3); padding: var(--apple-space-3) var(--apple-space-3-5) var(--apple-space-3) 0; border-bottom: 1px solid var(--apple-separator); }
+.competition-history-open { display: grid; flex: 1; gap: var(--apple-space-1); padding: 0; border: 0; background: transparent; color: var(--apple-text); text-align: left; }
 .competition-history-open strong { font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
-.competition-history-open span { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); }
-.competition-history-delete { min-width: 64px; color: var(--apple-danger); border-color: var(--apple-danger); background: transparent; }
+.competition-history-open span { color: var(--apple-text-secondary); font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
+.competition-history-open time { display: block; }
+.competition-history-list > li:first-child { padding-top: 0; }
+.competition-history-list .competition-history-delete { color: var(--apple-danger); border-color: var(--apple-danger); background: transparent; }
+.competition-history-list .native-button-danger { color: var(--semantic-text-on-action); background: var(--apple-danger); border-color: transparent; }
 .competition-what-if[open] > summary { padding: 0; border: 0; background: none; font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); list-style: none; }
 .competition-what-if[open] > :not(summary) { margin-top: var(--apple-space-3); }
 .competition-what-if > .competition-form-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
@@ -81,5 +100,6 @@
   .competition-page, .competition-card { padding: var(--apple-space-3); }
   .competition-form-grid, .competition-diagnostics { grid-template-columns: minmax(0, 1fr); }
   .competition-toolbar { align-items: stretch; flex-direction: column; }
+  .competition-section-remove { width: var(--apple-touch-height); }
   .competition-history-list > li { flex-wrap: wrap; }
 }

@@ -1,14 +1,18 @@
-import { Download, FileText, FolderPlus, RefreshCw } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react'
 import { downloadLibraryFileResource, fetchLibraryFileResource, getLibraryFile, libraryFileResourceUrl, retryLibraryFilePreview } from '../backend'
 import type { LibraryFileCapabilities, LibraryFileDetail, LibraryFileOutlineEntry, LibraryFileResource } from '../libraryFileTypes'
 import { MarkdownDisplay } from '../MarkdownDisplay'
 import { CategoryOutline } from '../ui/CategoryOutline'
 import { DialogPortal } from '../ui/DialogPortal'
 import { NativeButton } from '../ui/NativeButton'
-import { NativeCloseIcon } from '../ui/NativeAssetIcon'
+import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
+import { NativePopover } from '../ui/NativePopover'
+import moreAsset from '../assets/common/more-horizontal.svg'
+import fileTextAsset from '../assets/states/file-text.svg'
+import playAsset from '../assets/library-files/play.svg'
 import { NativeIconButton } from '../ui/NativeIconButton'
 import { NativeTextField } from '../ui/NativeTextField'
+import { NativeSlider } from '../ui/NativeSlider'
 import { formatFileSize } from './appSupport'
 import { IMPORT_SESSION_POLL_MS } from './appRuntimeConstants'
 import { useDialogA11y } from './dialogA11y'
@@ -45,6 +49,10 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
   const [busy, setBusy] = useState(false)
   const [sourceView, setSourceView] = useState(false)
   const [zoomImage, setZoomImage] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [groupResources, setGroupResources] = useState(false)
+  const [pdfControls, setPdfControls] = useState(false)
+  const [mediaControls, setMediaControls] = useState(false)
   const [outline, setOutline] = useState<LibraryFileOutlineEntry[]>([])
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [selectedOutline, setSelectedOutline] = useState<string | null>(null)
@@ -93,7 +101,7 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
     finally { if (!controller.signal.aborted) setLoading(false) }
   }, [fileId, applyDetail])
 
-  useDialogA11y({ active: true, activeKey: `library-file-${fileId}`, onEscape: onClose, constrainToRef: root })
+  useDialogA11y({ active: true, activeKey: `library-file-${fileId}`, onEscape: () => { if (menuOpen) { setMenuOpen(false); root.current?.querySelector<HTMLButtonElement>('[aria-label="更多文件操作"]')?.focus() } else onClose() }, constrainToRef: root })
   useEffect(() => {
     let cancelled = false
     void Promise.resolve().then(() => { if (!cancelled) void reload() })
@@ -141,7 +149,7 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
   }, [contentKey, kind, canReadText, textBudget, textEncoding, readRetry])
 
   const resolveResource = useMemo(() => createLibraryResourceResolver(detail?.resources ?? [], detail?.preview.resourcePath || detail?.preview.relativePath || detail?.file.relativePath || '', libraryFileResourceUrl, detail?.metadata?.resourceLinks), [detail])
-  const outlineNodes = useMemo(() => libraryOutlineNodes(outline, collapsed), [outline, collapsed])
+  const outlineNodes = useMemo(() => libraryOutlineNodes(outline, collapsed).map((node) => ({ ...node, description: undefined })), [outline, collapsed])
   const resourceTree = useMemo(() => libraryResourceTree(detail?.resources ?? [], detail?.metadata?.directories), [detail])
 
   useEffect(() => {
@@ -175,6 +183,7 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
   }, [pendingFragment, outline])
 
   function selectHeading(id: string) {
+    if (resource && ['image', 'audio', 'video'].includes(activeKind)) setSelectedResource(null)
     const entry = outline.find((candidate) => candidate.id === id)
     if (!entry) return
     setSelectedOutline(id)
@@ -243,10 +252,24 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
     try { const selection = await pickLibraryDirectory(capabilities ?? {}); if (selection) await attach(selection.files, 'resource', selection.directories); else resourceDirectoryInput.current?.click() }
     catch (reason) { if (!(reason instanceof DOMException && reason.name === 'AbortError')) notice.current?.(errorMessage(reason)) }
   }
-  const resourceButton = (entry: LibraryFileResource) => <NativeButton key={entry.id} className={selectedResource === entry.id ? 'library-resource-link selected' : 'library-resource-link'} onClick={() => { setSourceView(false); if (selectedResource === entry.id) return; setSelectedResource(entry.id); setOutline([]); setPendingFragment(null); setPdfTargetPage(1); setHeadingTargetLine(undefined); setSelectedOutline(null) }} title={entry.relativePath} aria-label={`${entry.relativePath} · ${entry.role === 'snapshot' ? '查看快照' : entry.role === 'preview' ? '阅读副本' : '原资源'}`}>{entry.fileName}<small>{entry.role === 'snapshot' ? '查看快照' : entry.role === 'preview' ? '阅读副本' : '原资源'} · {formatFileSize(entry.fileSize)}</small></NativeButton>
+  // 图片与媒体保留主文档目录；只有独立文档资源才接管目录和翻页状态。
+  const resourceButton = (entry: LibraryFileResource) => <NativeButton key={entry.id} aria-pressed={selectedResource === entry.id} className={selectedResource === entry.id ? 'library-resource-link selected' : 'library-resource-link'} onClick={() => { setSourceView(false); if (selectedResource === entry.id) return; setSelectedResource(entry.id); setOutline(['markdown', 'text', 'html', 'pdf'].includes(resourcePreviewKind(entry)) ? [] : mainDocumentOutline()); setPendingFragment(null); setPdfTargetPage(1); setHeadingTargetLine(undefined); setSelectedOutline(null) }} title={`${entry.relativePath} · ${formatFileSize(entry.fileSize)}`} aria-label={`${entry.relativePath} · ${entry.role === 'snapshot' ? '查看快照' : entry.role === 'preview' ? '阅读副本' : '原资源'}`}><strong>{entry.relativePath || entry.fileName}</strong><small>{entry.role === 'snapshot' ? '查看快照' : entry.role === 'preview' ? '阅读副本' : '原资源'}</small></NativeButton>
   const renderResource = (node: LibraryResourceTreeNode) => node.children.length || node.directory ? (
     <details className="library-resource-directory" key={node.path} open><summary>{node.name}{!node.children.length && !node.resources?.length ? ' · 空目录' : ''}</summary><div>{node.resources?.map(resourceButton)}{node.children.map(renderResource)}</div></details>
   ) : <div key={node.path}>{node.resources?.map(resourceButton)}</div>
+  function mainDocumentOutline() {
+    return kind === 'markdown' ? libraryReadingOutline(text, detail ?? undefined, detail?.preview.resourcePath || detail?.preview.relativePath || detail?.file.relativePath) : detail?.outline?.length ? detail.outline : detail?.metadata?.documentOutline ?? []
+  }
+  function returnToDocument() {
+    setSelectedResource(null); setSourceView(false); setOutline(mainDocumentOutline()); setPdfTargetPage(1)
+  }
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const close = (event: PointerEvent) => { if (!root.current?.querySelector('.native-popover-anchor')?.contains(event.target as Node)) setMenuOpen(false) }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [menuOpen])
   // 文件元信息保留在标题提示和无障碍说明中，让标题栏继续使用设计稿的两行结构。
   const fileDescription = detail ? `${detail.file.mimeType} · ${formatFileSize(detail.file.fileSize)} · 原件长期保存` : undefined
 
@@ -254,14 +277,22 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
     <DialogPortal>
       <section className="library-file-viewer-overlay" data-dialog-root role="dialog" aria-modal="true" aria-label={`查看文件：${detail?.file.fileName ?? '读取中'}`} ref={root} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
         <div className="library-file-viewer">
-          <header className="library-file-viewer-header"><div><span className="library-file-header-caption">文件素材</span><strong title={fileDescription}>{detail?.file.fileName ?? '正在读取文件…'}</strong>{fileDescription ? <small className="visually-hidden">{fileDescription}</small> : null}</div><NativeIconButton icon={<NativeCloseIcon />} label="关闭文件查看器" onClick={onClose} /></header>
+          <header className="library-file-viewer-header"><div><span className="library-file-header-caption">文件素材</span><strong title={fileDescription}>{detail?.file.fileName ?? '正在读取文件…'}</strong>{fileDescription ? <small className="visually-hidden">{fileDescription}</small> : null}</div><div className="library-file-button-row">
+            <NativePopover open={menuOpen} placement="bottom-end" role="menu" aria-label="更多文件操作" anchor={<NativeIconButton icon={<NativeAssetIcon asset={moreAsset} size={18} />} label="更多文件操作" aria-expanded={menuOpen} onClick={() => setMenuOpen((value) => !value)} />}>
+              <NativeButton role="menuitem" data-dialog-autofocus title="刷新文件详情" disabled={busy || loading} onClick={() => { setMenuOpen(false); void reload(true) }}>刷新文件详情</NativeButton>
+              {outline.length ? <NativeButton role="menuitem" onClick={() => { setCollapsed((current) => current.size ? new Set() : new Set(outline.map((entry) => entry.id))); setMenuOpen(false) }}>{collapsed.size ? '全部展开' : '全部收起'}</NativeButton> : null}
+              <NativeButton role="menuitem" onClick={() => { setGroupResources((value) => !value); setMenuOpen(false) }}>{groupResources ? '按路径列出资源' : '按目录查看资源'}</NativeButton>
+              {['audio', 'video'].includes(activeKind) ? <NativeButton role="menuitem" onClick={() => { setMediaControls((value) => !value); setMenuOpen(false) }}>{mediaControls ? '使用简洁播放器' : '使用系统播放器控件'}</NativeButton> : null}
+              {activeKind === 'pdf' ? <NativeButton role="menuitem" onClick={() => { setPdfControls((value) => !value); setMenuOpen(false) }}>{pdfControls ? '隐藏 PDF 控件' : '显示 PDF 控件'}</NativeButton> : null}
+              {resource ? <NativeButton role="menuitem" onClick={() => { setMenuOpen(false); void downloadFresh(resource.id) }}>下载资源</NativeButton> : null}
+            </NativePopover><NativeIconButton icon={<NativeCloseIcon />} label="关闭文件查看器" onClick={onClose} />
+          </div></header>
           <div style={{ minWidth: 0 }}>
             <div className="library-file-viewer-actions">
-              <NativeButton leadingIcon={<Download size={16} />} disabled={!detail} onClick={() => downloadFresh()}>下载原文件</NativeButton>
-              {onAttach ? <><NativeButton leadingIcon={<FolderPlus size={16} />} disabled={busy} onClick={() => resourceInput.current?.click()}>添加资源</NativeButton><NativeButton disabled={busy} onClick={() => { void selectResourceDirectory() }}>添加资源目录</NativeButton><NativeButton leadingIcon={<FileText size={16} />} disabled={busy} onClick={() => snapshotInput.current?.click()}>添加 PDF / HTML 查看快照</NativeButton></> : null}
-              {onExtract ? <NativeButton disabled={busy || !detail} onClick={extract}>解析为素材</NativeButton> : null}
-              {activeKind === 'markdown' ? <NativeButton onClick={() => setSourceView((value) => !value)}>{sourceView ? '阅读文档' : '查看 Markdown 原文'}</NativeButton> : null}
-              <NativeButton title="刷新文件详情" disabled={busy || loading} onClick={() => { void reload(true) }}><RefreshCw size={16} /></NativeButton>
+              <NativeButton data-file-action="download" disabled={!detail} onClick={() => downloadFresh()}>下载原文件</NativeButton>
+              {onAttach ? <><NativeButton data-file-action="resource" disabled={busy} onClick={() => resourceInput.current?.click()}>添加资源</NativeButton><NativeButton data-file-action="directory" disabled={busy} onClick={() => { void selectResourceDirectory() }}>添加资源目录</NativeButton><NativeButton data-file-action="snapshot" disabled={busy} onClick={() => snapshotInput.current?.click()}>添加 PDF / HTML 查看快照</NativeButton></> : null}
+              {onExtract ? <NativeButton data-file-action="extract" disabled={busy || !detail} onClick={extract}>解析为素材</NativeButton> : null}
+              <NativeButton data-file-action={activeKind === 'markdown' && !sourceView ? 'source' : 'read'} disabled={!detail} onClick={() => { if (activeKind === 'markdown') setSourceView((value) => !value); else returnToDocument() }}>{activeKind === 'markdown' && !sourceView ? '查看 Markdown 原文' : '阅读文档'}</NativeButton>
               <NativeTextField ref={resourceInput} hidden type="file" multiple onChange={(event) => { void attach(Array.from(event.target.files ?? []), 'resource'); event.target.value = '' }} />
               <NativeTextField ref={resourceDirectoryInput} hidden type="file" multiple {...{ webkitdirectory: '' }} onChange={(event) => { void attach(Array.from(event.target.files ?? []), 'resource'); event.target.value = '' }} />
               <NativeTextField ref={snapshotInput} hidden type="file" accept=".pdf,.html,.htm,application/pdf,text/html" onChange={(event) => { void attach(Array.from(event.target.files ?? []), 'snapshot'); event.target.value = '' }} />
@@ -270,10 +301,9 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
           </div>
           <div className="library-file-viewer-layout">
             <aside className="library-file-sidebar" aria-label="文档目录与资源">
-              <div className="library-file-sidebar-title"><strong>完整目录</strong>{outline.length ? <NativeButton onClick={() => setCollapsed((current) => current.size ? new Set() : new Set(outline.map((entry) => entry.id)))}>{collapsed.size ? '全部展开' : '全部收起'}</NativeButton> : null}</div>
-              {outline.length ? <CategoryOutline ariaLabel="完整文档层级目录" mobileRootLabel="文档目录" nodes={outlineNodes} selectedKey={selectedOutline} onSelect={selectHeading} onToggle={(key) => setCollapsed((current) => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next })} /> : <p className="library-file-empty">{processing || loading ? '目录处理中…' : '文档没有标题目录'}</p>}
-              <details className="library-file-resource-section" open><summary>原目录资源 · {detail?.resources.length ?? 0} 个</summary>{resourceTree.length ? resourceTree.map(renderResource) : <p className="library-file-empty">可添加原文引用的图片和配套资源。</p>}</details>
-              {resource ? <div className="library-resource-info"><strong>{resource.fileName}</strong><small>{resource.relativePath}</small><NativeButton onClick={() => downloadFresh(resource.id)}>下载资源</NativeButton>{/^image\//.test(resource.mimeType) ? <img src={libraryFileResourceUrl(resource.url)} alt={resource.fileName} loading="lazy" /> : null}</div> : null}
+              <div className="library-file-sidebar-title"><strong>完整目录</strong></div>
+              {outline.length ? <CategoryOutline ariaLabel="完整文档层级目录" mobileRootLabel="文档目录" nodes={outlineNodes} selectedKey={selectedOutline ?? outlineNodes[0]?.key ?? null} onSelect={selectHeading} onToggle={(key) => setCollapsed((current) => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next })} /> : <p className="library-file-empty">{processing || loading ? '目录处理中…' : '文档没有标题目录'}</p>}
+              <details className="library-file-resource-section" open><summary>原目录资源 · {detail?.resources.length ?? 0} 个</summary>{resourceTree.length ? groupResources ? resourceTree.map(renderResource) : detail?.resources.map(resourceButton) : <p className="library-file-empty">可添加原文引用的图片和配套资源。</p>}</details>
             </aside>
             <div className="library-file-content" ref={content}>
               {loading ? <p role="status">正在读取文件…</p> : null}
@@ -284,12 +314,12 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
                 {kind === 'markdown' && canReadText ? sourceView ? <pre className="library-file-source">{text}</pre> : <MarkdownDisplay source={text} resourceResolver={resolveResource} headingAnchorPrefix={anchorPrefix} headingTargetLine={headingTargetLine} sourceLineMapping={libraryMarkdownSourceLines} onResourceLink={navigateResourceLink} /> : null}
                 {kind === 'text' && canReadText ? <pre className="library-file-source">{text}</pre> : null}
                 {['markdown', 'text'].includes(kind) && !canReadText && !processing && !detail.preview.error ? <p className="library-file-preview-warning">{LIBRARY_TEXT_BUDGET_ERROR}</p> : null}
-                {kind === 'pdf' && previewUrl ? <Suspense fallback={<p role="status">正在加载 PDF 查看器…</p>}><LibraryPdfPreview key={`${contentKey}:${readRetry}`} url={previewUrl} targetPage={pdfTargetPage} onOutline={(entries) => setOutline(entries.length ? entries : detail.outline?.length ? detail.outline : detail.metadata?.documentOutline ?? [])} onPageChange={setPdfTargetPage} /></Suspense> : null}
-                {(kind === 'image' || kind === 'audio' || kind === 'video') && previewUrl ? <LibraryMediaPreview key={`${contentKey}:${readRetry}`} kind={kind} url={previewUrl} name={detail.file.fileName} onOpenImage={kind === 'image' ? () => setZoomImage(true) : undefined} /> : null}
+                {kind === 'pdf' && previewUrl ? <Suspense fallback={<p role="status">正在加载 PDF 查看器…</p>}><LibraryPdfPreview key={`${contentKey}:${readRetry}`} url={previewUrl} initialFit="page" showControls={pdfControls} targetPage={pdfTargetPage} onOutline={(entries) => setOutline(entries.length ? entries : detail.outline?.length ? detail.outline : detail.metadata?.documentOutline ?? [])} onPageChange={setPdfTargetPage} /></Suspense> : null}
+                {(kind === 'image' || kind === 'audio' || kind === 'video') && previewUrl ? <LibraryMediaPreview key={`${contentKey}:${readRetry}`} kind={kind} nativeControls={mediaControls} url={previewUrl} name={detail.file.fileName} onOpenImage={kind === 'image' ? () => setZoomImage(true) : undefined} /> : null}
                 {kind === 'html' && previewUrl ? <iframe key={`${contentKey}:${readRetry}`} className="library-file-html" title={`${detail.file.fileName} 隔离预览`} src={previewUrl} sandbox="allow-same-origin" referrerPolicy="no-referrer" /> : null}
-                {['archive', 'download'].includes(kind) && !processing ? <div className="library-file-fallback"><FileText size={38} /><h3>原文件已完整保存</h3><p>此格式需要配套查看快照。上传 PDF 或 HTML 快照后，可直接在这里阅读；原件与关联资源一同保留。</p><NativeButton onClick={() => downloadFresh()}>下载原文件</NativeButton>{onAttach ? <NativeButton onClick={() => snapshotInput.current?.click()}>添加查看快照</NativeButton> : null}</div> : null}
+                {['archive', 'download'].includes(kind) && !processing ? <div className="library-file-fallback"><div className="library-file-fallback-message"><NativeAssetIcon asset={fileTextAsset} size={24} /><h3>原文件已完整保存</h3><p>此格式需要配套查看快照。上传 PDF 或 HTML 快照后，可直接在这里阅读；原件与关联资源一同保留。</p></div><div className="library-file-button-row"><NativeButton data-file-action="download" onClick={() => downloadFresh()}>下载原文件</NativeButton>{onAttach ? <NativeButton data-file-action="attach-snapshot" onClick={() => snapshotInput.current?.click()}>添加查看快照</NativeButton> : null}</div></div> : null}
               </> : null}
-              {selectedResource ? <div className="library-selected-resource"><NativeButton onClick={() => { setSelectedResource(null); setSourceView(false); setOutline(kind === 'markdown' ? libraryReadingOutline(text, detail ?? undefined, detail?.preview.resourcePath || detail?.preview.relativePath || detail?.file.relativePath) : detail?.outline?.length ? detail.outline : detail?.metadata?.documentOutline ?? []); setPdfTargetPage(1) }}>返回文档</NativeButton><h3>{resource?.fileName ?? selectedResource}</h3>{resource ? <LibraryResourcePreview key={libraryResourceContentKey(resource)} resource={resource} resources={detail?.resources ?? []} resourceLinks={detail?.metadata?.resourceLinks} documentOutline={detail?.metadata?.documentOutline} anchorPrefix={anchorPrefix} targetLine={headingTargetLine} targetPage={pdfTargetPage} sourceView={sourceView} readRetry={readRetry} maxTextBytes={textBudget} textEncoding={textEncoding} onResourceLink={navigateResourceLink} onOutline={setOutline} onPageChange={setPdfTargetPage} /> : null}</div> : null}
+              {selectedResource ? <div className="library-selected-resource"><NativeButton onClick={returnToDocument}>返回文档</NativeButton><div className="library-resource-heading"><h3>{resource?.relativePath ?? selectedResource}</h3>{resource ? <p>{resource.role === 'snapshot' ? '查看快照' : '原资源'} · {formatFileSize(resource.fileSize)}</p> : null}</div>{resource ? <LibraryResourcePreview key={libraryResourceContentKey(resource)} resource={resource} resources={detail?.resources ?? []} resourceLinks={detail?.metadata?.resourceLinks} documentOutline={detail?.metadata?.documentOutline} anchorPrefix={anchorPrefix} targetLine={headingTargetLine} targetPage={pdfTargetPage} sourceView={sourceView} pdfControls={pdfControls} mediaControls={mediaControls} readRetry={readRetry} maxTextBytes={textBudget} textEncoding={textEncoding} onResourceLink={navigateResourceLink} onOutline={setOutline} onPageChange={setPdfTargetPage} /> : null}</div> : null}
             </div>
           </div>
         </div>
@@ -305,20 +335,37 @@ function LibraryPreviewError({ message, label = '重试', onRetry }: { message: 
 }
 
 /** 主文档与关联媒体共用失败提示；仅局部重试或显式刷新重建元素，续期不打断播放。 */
-function LibraryMediaPreview({ kind, url, name, onOpenImage }: {
+function LibraryMediaPreview({ kind, url, name, onOpenImage, nativeControls = true }: {
   kind: 'image' | 'audio' | 'video'
   url: string
   name: string
   onOpenImage?: () => void
+  nativeControls?: boolean
 }) {
   const [failed, setFailed] = useState(false)
+  const media = useRef<HTMLMediaElement | null>(null)
+  const [playback, setPlayback] = useState({ duration: 0, time: 0, paused: true })
   if (failed) return <LibraryPreviewError message="无法读取当前文件，请重试。原文件保持保存。" label="重试预览" onRetry={() => setFailed(false)} />
   const onError = () => setFailed(true)
   if (kind === 'image') {
     const image = <img src={url} alt={name} className={onOpenImage ? undefined : 'library-resource-image'} decoding="async" onError={onError} />
-    return onOpenImage ? <div className="library-file-image"><NativeButton className="library-image-open" title="放大图片" onClick={onOpenImage}>{image}</NativeButton></div> : image
+    return onOpenImage ? <div className="library-file-image"><NativeButton className="library-image-open" title="放大图片" onClick={onOpenImage}>{image}</NativeButton></div> : <figure className="library-file-media-frame">{image}<figcaption>{name}</figcaption></figure>
   }
-  return kind === 'audio' ? <audio className="library-file-media" src={url} controls preload="metadata" onError={onError} /> : <video className="library-file-media" src={url} controls preload="metadata" onError={onError} />
+  const syncPlayback = (element: HTMLMediaElement) => setPlayback({ duration: Number.isFinite(element.duration) ? element.duration : 0, time: element.currentTime, paused: element.paused })
+  const togglePlayback = () => { const element = media.current; if (!element) return; if (element.paused) void element.play().catch((reason: unknown) => { /* 缓冲中主动暂停/关闭会中止 play Promise，不是原文件读取失败。 */ if ((reason as { name?: string })?.name !== 'AbortError') setFailed(true) }); else element.pause() }
+  const events = { onLoadedMetadata: (event: SyntheticEvent<HTMLMediaElement>) => syncPlayback(event.currentTarget), onTimeUpdate: (event: SyntheticEvent<HTMLMediaElement>) => syncPlayback(event.currentTarget), onPlay: (event: SyntheticEvent<HTMLMediaElement>) => syncPlayback(event.currentTarget), onPause: (event: SyntheticEvent<HTMLMediaElement>) => syncPlayback(event.currentTarget), onError }
+  // 简洁控件驱动同一个真实媒体元素；切回系统控件不会重建资源或丢失播放位置。
+  const player = kind === 'audio' ? <audio className="library-file-media" ref={(element) => { media.current = element }} src={url} controls={nativeControls} hidden={!nativeControls} preload="metadata" {...events} /> : <video className="library-file-media" ref={(element) => { media.current = element }} src={url} controls={nativeControls} preload="metadata" onClick={nativeControls ? undefined : togglePlayback} {...events} />
+  const playButton = <NativeIconButton icon={playback.paused ? <NativeAssetIcon asset={playAsset} size={32} /> : <span aria-hidden="true">Ⅱ</span>} label={playback.paused ? '播放' : '暂停'} onClick={togglePlayback} />
+  return <figure className="library-file-media-frame library-file-player-frame">
+    {kind === 'video' ? <div className="library-file-video-surface">{player}{!nativeControls ? playButton : null}</div> : <>{player}{!nativeControls ? playButton : null}</>}
+    {!nativeControls && kind === 'audio' ? <div className="library-file-button-row library-media-timeline"><NativeSlider className="library-file-button-row" label={libraryPlaybackTime(playback.time)} valueText={`${libraryPlaybackTime(playback.time)} / ${libraryPlaybackTime(playback.duration)}`} aria-label="播放进度" min={0} max={playback.duration || 0} step={0.1} value={playback.time} onChange={(event) => { const element = media.current; if (element) { element.currentTime = Math.max(0, Math.min(playback.duration, event.currentTarget.valueAsNumber || 0)); syncPlayback(element) } }} /><span>{libraryPlaybackTime(playback.duration)}</span></div> : <figcaption>{name} · {libraryPlaybackTime(playback.time)} / {libraryPlaybackTime(playback.duration)}</figcaption>}
+  </figure>
+}
+
+function libraryPlaybackTime(value: number) {
+  const seconds = Math.max(0, Math.floor(Number.isFinite(value) ? value : 0))
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
 
 function resourcePreviewKind(resource: LibraryFileResource) {
@@ -337,7 +384,7 @@ function libraryResourceContentKey(resource: LibraryFileResource) {
   return `${resource.id}:${resource.sha256 || resource.fileSize}:${libraryFileContentIdentity(resource.url)}`
 }
 
-function LibraryResourcePreview({ resource, resources, resourceLinks, documentOutline, anchorPrefix, targetLine, targetPage, sourceView, readRetry, maxTextBytes, textEncoding, onResourceLink, onOutline, onPageChange }: {
+function LibraryResourcePreview({ resource, resources, resourceLinks, documentOutline, anchorPrefix, targetLine, targetPage, sourceView, pdfControls, mediaControls, readRetry, maxTextBytes, textEncoding, onResourceLink, onOutline, onPageChange }: {
   resource: LibraryFileResource
   resources: LibraryFileResource[]
   resourceLinks?: Record<string, string>
@@ -346,6 +393,8 @@ function LibraryResourcePreview({ resource, resources, resourceLinks, documentOu
   targetLine?: number
   targetPage: number
   sourceView: boolean
+  pdfControls: boolean
+  mediaControls: boolean
   readRetry: number
   maxTextBytes: number
   textEncoding?: string
@@ -381,8 +430,8 @@ function LibraryResourcePreview({ resource, resources, resourceLinks, documentOu
   if (error) return <LibraryPreviewError message={error} label="重试读取资源" onRetry={() => setLocalReadRetry((value) => value + 1)} />
   if (kind === 'markdown') return sourceView ? <pre className="library-file-source">{source}</pre> : <MarkdownDisplay source={source} resourceResolver={resolve} headingAnchorPrefix={anchorPrefix} headingTargetLine={targetLine} sourceLineMapping={libraryMarkdownSourceLines} onResourceLink={onResourceLink} />
   if (kind === 'text') return <pre className="library-file-source">{source}</pre>
-  if (kind === 'image' || kind === 'audio' || kind === 'video') return <LibraryMediaPreview key={`${resourceKey}:${readRetry}`} kind={kind} url={url} name={resource.fileName} />
+  if (kind === 'image' || kind === 'audio' || kind === 'video') return <LibraryMediaPreview key={`${resourceKey}:${readRetry}`} kind={kind} nativeControls={mediaControls} url={url} name={resource.fileName} />
   if (kind === 'html') return <iframe key={`${resourceKey}:${readRetry}`} className="library-file-html" title={resource.fileName} src={url} sandbox="allow-same-origin" />
-  if (kind === 'pdf') return <Suspense fallback={<p role="status">正在加载 PDF…</p>}><LibraryPdfPreview key={`${resourceKey}:${readRetry}`} url={url} targetPage={targetPage} onPageChange={onPageChange} onOutline={onOutline} /></Suspense>
-  return <p>资源已完整保存，可从左侧下载原件。</p>
+  if (kind === 'pdf') return <Suspense fallback={<p role="status">正在加载 PDF…</p>}><LibraryPdfPreview key={`${resourceKey}:${readRetry}`} url={url} initialFit="page" showControls={pdfControls} targetPage={targetPage} onPageChange={onPageChange} onOutline={onOutline} /></Suspense>
+  return <p>资源已完整保存，可在更多文件操作中下载资源。</p>
 }

@@ -1404,10 +1404,17 @@ for (const mode of ['missing', 'mismatch'] as const) test(`助手${mode === 'mis
   await clipboardFixture(context)
   const fixture = await helperReleaseFixture(context, mode)
   const panel = await openCollectorPanel(page)
-  await expect(panel.getByRole('button', { name: '生成助手配对码', exact: true })).toBeEnabled()
   await expect(panel.getByRole('button', { name: '下载已配置 Mac 助手', exact: true })).toBeDisabled()
   await expect(panel.getByText(mode === 'missing' ? /管理员尚未发布/ : /服务器与当前工作区不一致/)).toBeVisible()
-  await panel.getByRole('button', { name: '生成助手配对码', exact: true }).click()
+  const pairing = panel.getByRole('button', { name: '生成助手配对码', exact: true, includeHidden: true })
+  const management = panel.locator('summary').filter({ hasText: /^配对与设备管理$/ })
+  if (mode === 'missing') {
+    await expect(pairing).toBeHidden()
+    await management.click()
+  } else await expect(management).toBeHidden()
+  await expect(pairing).toBeVisible()
+  await expect(pairing).toBeEnabled()
+  await pairing.click()
   await expect(panel.getByText('ABCD-1234-5678', { exact: true })).toBeVisible()
   expect(fixture.downloads()).toBe(0)
 })
@@ -1421,7 +1428,12 @@ for (const stalled of ['devices', 'release'] as const) test(`助手${stalled ===
   try {
     const panel = await openCollectorPanel(page)
     if (stalled === 'devices') await expect(panel.getByRole('button', { name: '下载已配置 Mac 助手', exact: true })).toBeEnabled({ timeout: 2000 })
-    else await expect(panel.getByText('测试 Mac', { exact: true })).toBeVisible({ timeout: 2000 })
+    else {
+      // 发布检查停滞仍可主动展开配对；展开后继续验证设备读取与配对互不阻塞。
+      await expect(panel.getByRole('button', { name: '生成助手配对码', exact: true, includeHidden: true })).toBeHidden()
+      await panel.locator('summary').filter({ hasText: /^配对与设备管理$/ }).click()
+      await expect(panel.getByText('测试 Mac', { exact: true })).toBeVisible({ timeout: 2000 })
+    }
     await expect(panel.getByRole('button', { name: '生成助手配对码', exact: true })).toBeEnabled({ timeout: 2000 })
     await panel.getByRole('button', { name: '生成助手配对码', exact: true }).click()
     await expect(panel.getByText('ABCD-1234-5678', { exact: true })).toBeVisible()
@@ -1442,7 +1454,7 @@ test('助手下载前重新确认新发布文件，主动刷新发布状态不�
   const file = await pending
   expect(await readFile((await file.path())!)).toEqual(next)
   expect(file.suggestedFilename()).toBe('ShicaiClipboardHelper-updated.zip')
-  await expect(panel.getByText(/版本 0.2.0/)).toBeVisible()
+  await expect(panel.getByRole('button', { name: '下载已配置 Mac 助手', exact: true })).toHaveAttribute('title', /版本 0.2.0/)
   expect(fixture.releases()).toBeGreaterThanOrEqual(2)
   await panel.getByRole('button', { name: '刷新安装包', exact: true }).click()
   await expect(panel.getByRole('button', { name: '刷新安装包', exact: true })).toBeEnabled()
@@ -1468,6 +1480,8 @@ test('助手下载支持取消并重试，重复点击只发起一次且不阻�
     page.on('download', (file) => files.push(file.suggestedFilename()))
     await button.evaluate((element) => { (element as HTMLButtonElement).click(); (element as HTMLButtonElement).click() })
     await expect.poll(() => requests).toBe(1)
+    await expect(panel.getByRole('button', { name: '生成助手配对码', exact: true, includeHidden: true })).toBeHidden()
+    await panel.locator('summary').filter({ hasText: /^配对与设备管理$/ }).click()
     await expect(panel.getByRole('button', { name: '生成助手配对码', exact: true })).toBeEnabled()
     await panel.getByRole('button', { name: '生成助手配对码', exact: true }).click()
     await expect(panel.getByText('ABCD-1234-5678', { exact: true })).toBeVisible()

@@ -1,4 +1,5 @@
 import { memo, type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from 'react'
+import { virtualFixedListRange, virtualFixedListSpacers, type ExpandedVirtualRow, type VirtualRange } from './virtualFixedListRange'
 
 export type VirtualFixedListProps<Item> = {
   /** 全量列表数据，组件内部按滚动窗口截取可见片段。 */
@@ -9,6 +10,8 @@ export type VirtualFixedListProps<Item> = {
   virtualizationEnabled?: boolean
   /** 固定行高（px），用于换算可见窗口与前后占位高度。 */
   rowHeight: number
+  /** 可选单行增高；实际行高度由调用方样式提供。 */
+  expandedRow?: ExpandedVirtualRow
   /** 可见窗口上下各多渲染的行数，缓解快速滚动时的白屏。 */
   overscan: number
   /** 容器基础类名；虚拟化启用时自动追加 " virtualized"。 */
@@ -25,12 +28,8 @@ export type VirtualFixedListProps<Item> = {
   containerProps?: Omit<HTMLAttributes<HTMLDivElement>, 'className'>
 }
 
-type VirtualRange = { start: number; end: number; before: number; after: number }
-
-function initialVirtualRange(total: number, rowHeight: number, overscan: number): VirtualRange {
-  const viewportHeight = typeof window === 'undefined' ? 800 : Math.max(1, window.innerHeight)
-  const end = Math.min(total, Math.ceil(viewportHeight / rowHeight) + overscan * 2)
-  return { start: 0, end, before: 0, after: Math.max(0, (total - end) * rowHeight) }
+function initialVirtualViewport() {
+  return { viewportHeight: typeof window === 'undefined' ? 800 : Math.max(1, window.innerHeight), scrollTop: 0 }
 }
 
 // 中文注释：通用固定行高虚拟列表容器（性能审计 R3）。滚动窗口 state 由组件内部持有，
@@ -40,6 +39,7 @@ function VirtualFixedListInner<Item>({
   threshold,
   virtualizationEnabled = true,
   rowHeight,
+  expandedRow,
   overscan,
   className,
   spacerClassName = 'list-virtual-spacer',
@@ -49,7 +49,13 @@ function VirtualFixedListInner<Item>({
   containerProps,
 }: VirtualFixedListProps<Item>) {
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const [range, setRange] = useState<VirtualRange>(() => initialVirtualRange(items.length, rowHeight, overscan))
+  // 只存窗口索引；同一行内滚动不重渲染，占位高度则始终由当前扩展项推导。
+  const [range, setRange] = useState<Pick<VirtualRange, 'start' | 'end'>>(() => {
+    const { start, end } = virtualFixedListRange({ total: items.length, rowHeight, overscan, expandedRow, ...initialVirtualViewport() })
+    return { start, end }
+  })
+  const expandedIndex = expandedRow?.index
+  const extraHeight = expandedRow?.extraHeight
   const enabled = virtualizationEnabled && items.length > threshold
 
   useEffect(() => {
@@ -58,27 +64,8 @@ function VirtualFixedListInner<Item>({
     let frame = 0
     const update = () => {
       frame = 0
-      const visible = Math.ceil(container.clientHeight / rowHeight) + overscan * 2
-      // 中文注释：筛选后列表可能突然缩短，起点必须随新总数回退，否则旧 scrollTop 会留下空白窗口。
-      const start = Math.min(
-        Math.max(0, Math.floor(container.scrollTop / rowHeight) - overscan),
-        Math.max(0, items.length - visible),
-      )
-      const end = Math.min(items.length, start + visible)
-      const nextRange = {
-        start,
-        end,
-        before: start * rowHeight,
-        after: Math.max(0, (items.length - end) * rowHeight),
-      }
-      setRange((current) =>
-        current.start === nextRange.start &&
-        current.end === nextRange.end &&
-        current.before === nextRange.before &&
-        current.after === nextRange.after
-          ? current
-          : nextRange,
-      )
+      const { start, end } = virtualFixedListRange({ total: items.length, rowHeight, overscan, expandedRow: expandedIndex === undefined || extraHeight === undefined ? undefined : { index: expandedIndex, extraHeight }, viewportHeight: container.clientHeight, scrollTop: container.scrollTop })
+      setRange((current) => current.start === start && current.end === end ? current : { start, end })
     }
     const scheduleUpdate = () => {
       if (!frame) frame = window.requestAnimationFrame(update)
@@ -91,11 +78,13 @@ function VirtualFixedListInner<Item>({
       container.removeEventListener('scroll', scheduleUpdate)
       window.removeEventListener('resize', scheduleUpdate)
     }
-  }, [enabled, items.length, overscan, rowHeight])
+  }, [enabled, items.length, overscan, rowHeight, expandedIndex, extraHeight])
 
-  const fallbackRange = initialVirtualRange(items.length, rowHeight, overscan)
+  const rangeOptions = { total: items.length, rowHeight, overscan, expandedRow }
+  const fallbackRange = virtualFixedListRange({ ...rangeOptions, ...initialVirtualViewport() })
+  const bounds = range.end > range.start && range.start < items.length ? { start: range.start, end: Math.min(items.length, range.end) } : fallbackRange
   const visibleRange = enabled
-    ? range.end > range.start && range.start < items.length ? range : fallbackRange
+    ? { ...bounds, ...virtualFixedListSpacers(items.length, rowHeight, bounds, expandedRow) }
     : { start: 0, end: items.length, before: 0, after: 0 }
   return (
     <div

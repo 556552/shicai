@@ -14,6 +14,7 @@ import { DEFAULT_ICON_PREFERENCES, getIconPreferencesSnapshot, iconStrokeWidth, 
 const WORKSPACE_ICON_SIZES = {
   compact: 15,
   navigation: 24,
+  sidebar: 20,
   card: 24,
   preview: 18,
   page: 28,
@@ -28,12 +29,13 @@ export type WorkspaceIconSize = keyof typeof WORKSPACE_ICON_SIZES
 export type WorkspaceIconProps = {
   className?: string
   module: WorkspaceModule
+  glyphs?: Partial<Record<WorkspaceModule, string>>
   preferences?: IconPreferences
   size?: WorkspaceIconSize
 }
 
 /** Keeps workspace symbols visually consistent while their semantic color comes from CSS tokens. */
-export function WorkspaceIcon({ className = '', module, preferences, size = 'navigation' }: WorkspaceIconProps) {
+export function WorkspaceIcon({ className = '', module, glyphs, preferences, size = 'navigation' }: WorkspaceIconProps) {
   // 全部身份图标共用稳定快照；设置预览只覆盖当前实例，不修改已应用的偏好。
   const saved = useSyncExternalStore(subscribeIconPreferences, getIconPreferencesSnapshot, () => DEFAULT_ICON_PREFERENCES)
   const effective = preferences ?? saved
@@ -47,7 +49,7 @@ export function WorkspaceIcon({ className = '', module, preferences, size = 'nav
     <span className={classNames} aria-hidden="true" data-workspace-icon={module} data-icon-symbol={symbol} data-icon-tone={effective.tone} data-icon-badge={effective.badge}
       style={preferences ? { '--user-icon-stroke': iconStrokeWidth(effective.weight) } as CSSProperties : undefined}>
       {/* 默认字形直接复用设计稿矢量；自定义字重继续由现有 Lucide 组件承载。 */}
-      {effective.weight === 'regular' ? <svg className={`lucide workspace-design-glyph lucide-${Icon.displayName?.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase() ?? symbol}`} aria-hidden="true" strokeWidth={1.9} style={{ '--workspace-glyph': `url("${WORKSPACE_DESIGN_GLYPHS[symbol]}")`, width: WORKSPACE_ICON_SIZES[size], height: WORKSPACE_ICON_SIZES[size] } as CSSProperties} /> : <Icon size={WORKSPACE_ICON_SIZES[size]} strokeWidth={1.9} />}
+      {effective.weight === 'regular' ? <svg className={`lucide workspace-design-glyph lucide-${Icon.displayName?.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase() ?? symbol}`} aria-hidden="true" strokeWidth={1.9} style={{ '--workspace-glyph': `url("${glyphs?.[symbol] ?? WORKSPACE_DESIGN_GLYPHS[symbol]}")`, width: WORKSPACE_ICON_SIZES[size], height: WORKSPACE_ICON_SIZES[size] } as CSSProperties} /> : <Icon size={WORKSPACE_ICON_SIZES[size]} strokeWidth={1.9} />}
     </span>
   )
 }

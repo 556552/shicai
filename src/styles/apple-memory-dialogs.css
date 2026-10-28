@@ -3,13 +3,16 @@
 .memory-study-panel.memory-dialog-panel { width: min(960px, 100%); height: min(520px, calc(100dvh - 32px)); }
 .memory-study-panel.memory-snapshot-panel { height: min(540px, calc(100dvh - 32px)); }
 .memory-card-manager-dialog.memory-dialog-panel { width: min(920px, 100%); height: min(860px, calc(100dvh - 32px)); }
+.memory-card-manager-dialog.memory-card-manager-invalid { height: min(600px, calc(100dvh - 32px)); }
 .memory-timeline-dialog.memory-dialog-panel { width: min(720px, 100%); height: min(640px, calc(100dvh - 32px)); }
 .memory-dialog-header { display: flex; flex: 0 0 auto; justify-content: space-between; align-items: center; gap: var(--apple-space-3); height: 82px; min-height: 82px; padding: var(--apple-space-4); border-bottom: 1px solid var(--apple-separator); }
-.memory-study-panel:not(.memory-snapshot-panel) > .memory-dialog-header { height: 98px; min-height: 98px; }
+.memory-study-panel:not(.memory-snapshot-panel) > .memory-dialog-header { height: 98px; min-height: 98px; border-bottom: 0; }
+.memory-study-panel:not(.memory-snapshot-panel) > .memory-dialog-body { border-top: 1px solid var(--apple-divider); }
 .memory-dialog-header > div, .memory-card-manager-dialog .memory-card-fields label { display: grid; gap: var(--apple-space-1); min-width: 0; }
+.memory-dialog-header > div { flex: 1; }
 .memory-dialog-header :is(h2, strong) { margin: 0; font: var(--apple-weight-medium) var(--apple-type-title-2)/var(--apple-leading-section) var(--apple-font); }
 .memory-dialog-header :is(p, .eyebrow) { margin: 0; color: var(--apple-text-secondary); font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
-.memory-dialog-header > .native-icon-action { flex: 0 0 auto; width: 32px; height: 32px; min-height: 32px; padding: 0; }
+.memory-dialog-header > .native-icon-action { flex: 0 0 auto; width: 32px; height: 32px; min-height: 32px; padding: 0; color: var(--apple-text-secondary); background: transparent; }
 .memory-dialog-body { flex: 1; min-height: 0; overflow: auto; padding: var(--apple-space-4); }
 .memory-dialog-footer { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--apple-space-2); min-height: 68px; padding: var(--apple-space-4); }
 .memory-dialog-footer .native-button, .memory-card-manager-actions .native-action-button { min-width: 64px; }
@@ -19,51 +22,116 @@
 .memory-recall-prompt > p,
 .memory-study-panel :is(.memory-card-answer, .memory-card-explanation) > span,
 .memory-study-panel :is(.memory-card-answer, .memory-card-explanation) p { font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
-.memory-recall-prompt > .primary { min-width: 112px; }
+.memory-recall-prompt > .primary { min-width: 112px; border-color: transparent; font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .memory-recall-prompt .memory-confidence-panel { margin: 0; gap: var(--apple-space-2); border: 0; border-radius: 0; }
 .memory-confidence-panel > span { gap: var(--apple-space-2); }
 .memory-confidence-panel > span > strong { font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .memory-confidence-panel > span > small { font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
-.memory-confidence-panel .feedback-option { min-width: 90px; border-radius: var(--apple-radius-control); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
+.memory-confidence-panel .feedback-option { min-width: 90px; border-color: transparent; border-radius: var(--apple-radius-control); color: var(--apple-text); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
+.memory-confidence-panel .feedback-option.active { border-color: var(--apple-selected); color: var(--apple-selected); background: var(--apple-action-soft); }
 .memory-confidence-panel .feedback-option-row { gap: var(--apple-space-2); }
 .memory-study-panel :is(.memory-card-answer, .memory-card-explanation) { margin: 0 0 var(--apple-space-3); padding: var(--apple-space-4); border: 0; border-radius: 0; background: var(--apple-surface-secondary); }
-.memory-study-panel .memory-card-answer { min-height: 126px; }
-.memory-study-panel .memory-rating-bar { padding: var(--apple-space-3) 0 0; }
-.memory-rating-bar > div:first-child { gap: var(--apple-space-2); font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
-.memory-rating-bar > div:first-child > strong { font-size: inherit; font-weight: var(--apple-weight-regular); }
+.memory-study-panel .memory-card-answer { min-height: 126px; gap: var(--apple-space-4); }
+.memory-study-panel .memory-rating-bar { padding: var(--apple-space-3) 0 0; border-color: var(--apple-divider); }
+.memory-rating-bar > div:first-child { gap: var(--apple-space-3); font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
+.memory-rating-bar > div:first-child > strong { font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .memory-study-panel .memory-note-field { display: grid; gap: var(--apple-space-1); }
-.memory-note-field > span, .memory-card-fields label > span { color: var(--apple-text-secondary); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
+.memory-note-field > label, .memory-card-fields label > span { color: var(--apple-text-secondary); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 :is(.memory-note-field, .memory-card-fields) textarea { min-height: var(--apple-control-height); padding: var(--apple-space-1-5) var(--apple-space-2); resize: vertical; }
-.memory-note-field .native-action-button { justify-self: start; min-width: 110px; }
+.memory-note-field textarea { border-radius: var(--apple-radius-control); resize: none; }
+.memory-rating-bar > div:first-child > .native-action-button { justify-self: start; min-width: 110px; font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .memory-study-panel .memory-rating-buttons { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
-.memory-study-panel .memory-rating { display: flex; gap: var(--apple-space-1); min-height: var(--apple-control-height); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
+.memory-study-panel .memory-rating { display: flex; gap: var(--apple-space-1); min-height: var(--apple-control-height); border-color: transparent; font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .memory-study-panel .memory-rating em { color: inherit; font: inherit; }
 .memory-study-panel .memory-snapshot-warning { display: grid; gap: var(--apple-space-3); margin: 0 0 var(--apple-space-3); padding: 0; border: 0; background: none; }
 .memory-snapshot-warning > div:first-child { padding: var(--apple-space-2-5); border-radius: var(--apple-radius-control); background: var(--apple-bg-elevated); }
-.memory-snapshot-warning > div:first-child > span { color: var(--semantic-status-warning); font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
+.memory-snapshot-warning > div:first-child > span { color: var(--apple-warning); font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
 .memory-snapshot-panel .memory-recall-prompt { min-height: 0; align-items: flex-start; padding: 0; text-align: left; }
 .memory-snapshot-panel .memory-recall-prompt > .native-asset-icon { display: none; }
+.memory-snapshot-panel > .memory-dialog-header, .memory-card-manager-dialog > .memory-dialog-header, .memory-timeline-dialog > .memory-dialog-header { border-bottom: 0; }
+.memory-snapshot-panel > .memory-dialog-body, .memory-card-manager-dialog > .memory-dialog-body, .memory-timeline-dialog > .memory-dialog-body { border-top: 1px solid var(--apple-divider); }
+.memory-snapshot-panel > .memory-dialog-body { padding: var(--apple-space-4); }
+.memory-snapshot-panel .memory-snapshot-warning { width: 100%; }
+.memory-snapshot-panel .memory-snapshot-warning > div:first-child { display: flex; align-items: center; min-height: 38px; }
+.memory-snapshot-panel .memory-recall-prompt { gap: var(--apple-space-1); }
+.memory-snapshot-panel .memory-recall-prompt > .primary { width: 80px; min-width: 80px; height: 36px; min-height: 36px; padding: 0 var(--apple-space-3); margin-top: var(--apple-space-2); }
+.memory-snapshot-panel .memory-snapshot-warning .native-action-button { width: 94px; min-width: 94px; padding: 0 var(--apple-space-3); }
+.memory-snapshot-panel .memory-snapshot-warning .primary { width: 80px; min-width: 80px; border-color: transparent; }
 .memory-card-manager-summary { display: grid; gap: var(--apple-space-1); margin-bottom: var(--apple-space-3); }
 .memory-card-manager-summary > strong { font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
-.memory-card-manager-summary > span { color: var(--apple-text-secondary); }
+.memory-card-manager-summary > span { color: var(--apple-text-secondary); font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
 .memory-card-manager-dialog .memory-card-manager-actions { justify-content: flex-start; margin-bottom: var(--apple-space-3); }
 .memory-card-manager-dialog .memory-card-manager-list { display: grid; gap: 0; overflow: visible; }
-.memory-card-manager-dialog .memory-card-editor { display: flex; align-items: center; gap: var(--apple-space-2); min-height: 60px; padding: var(--apple-space-2-5); border: 0; border-radius: 0; box-shadow: inset 0 -1px var(--apple-separator); }
+.memory-card-manager-dialog .memory-card-editor { position: relative; display: flex; align-items: center; gap: var(--apple-space-2); min-height: 61px; padding: var(--apple-space-2-5); border: 0; border-bottom: 1px solid var(--apple-divider); border-radius: 0; box-shadow: none; }
 .memory-card-manager-dialog .memory-card-editor.selected { border-radius: var(--apple-radius-control); background: var(--apple-selected-soft); }
-.memory-card-manager-dialog .memory-card-select { flex: 0 0 auto; }
+.memory-card-manager-dialog .memory-card-select { position: absolute; inset: 0; z-index: 1; display: block; margin: 0; padding: 0; cursor: pointer; }
+.memory-card-select > .native-checkbox-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.memory-card-editor:has(.memory-card-select > input:focus-visible) { outline: 2px solid var(--apple-selected); outline-offset: -2px; }
+.memory-card-manager-dialog .memory-card-edit-button { position: relative; z-index: 2; min-width: 64px; min-height: 32px; opacity: 0; }
+.memory-card-editor:is(:hover, :focus-within) .memory-card-edit-button { opacity: 1; }
 .memory-card-edit-target { flex: 1; min-width: 0; display: grid; gap: var(--apple-space-1); padding: 0; color: var(--apple-text); background: none; text-align: left; }
 .memory-card-edit-target strong { color: var(--apple-text); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .selected .memory-card-edit-target strong { color: var(--apple-selected); }
 .memory-card-edit-target small, .memory-timeline-node em { color: var(--apple-text-secondary); font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
 .memory-card-manager-dialog .memory-card-thumbnail { width: 40px; height: 40px; object-fit: cover; border-radius: var(--apple-radius-control); }
 .memory-card-manager-dialog .memory-card-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--apple-space-3); margin-top: var(--apple-space-3); }
+.memory-card-manager-dialog .memory-card-fields textarea { resize: none; }
+.memory-dialog-footer > .native-action-button:not(.primary) { min-width: 64px; }
+.memory-dialog-footer > .native-action-button.primary { border-color: transparent; }
 .memory-card-manager-dialog .helper-text { margin: var(--apple-space-3) 0 0; }
+.memory-card-manager-dialog .memory-card-validation { padding: var(--apple-space-2-5); border-radius: var(--apple-radius-control); background: var(--apple-bg-elevated); color: var(--apple-warning); font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
+.memory-card-manager-invalid > .memory-dialog-body { display: flex; flex-direction: column; gap: var(--apple-space-3); }
+.memory-card-manager-invalid :is(.memory-card-manager-summary, .memory-card-fields, .memory-card-validation) { margin: 0; }
+.memory-card-advanced > summary { margin-bottom: var(--apple-space-3); color: var(--apple-text-secondary); cursor: pointer; font: var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .memory-timeline-dialog .memory-timeline-heading { display: block; margin-bottom: var(--apple-space-3); font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
-.memory-timeline-dialog .memory-timeline-node { display: flex; align-items: flex-start; gap: var(--apple-space-5); padding: 0; border: 0; border-radius: 0; box-shadow: none; }
-.memory-timeline-node > span { min-width: var(--apple-space-4); color: var(--apple-selected); }
+.memory-timeline-dialog .memory-timeline { gap: var(--apple-space-4); }
+.memory-timeline-dialog .memory-timeline-node { display: flex; align-items: flex-start; gap: var(--apple-space-3); padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+.memory-timeline-node > span { min-width: 24px; color: var(--apple-selected); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .memory-timeline-node > div { display: grid; gap: var(--apple-space-1); }
 .memory-timeline-node strong { font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
+/* 设置与规则使用同一受控字段；窄屏只调整列数，数据与保存逻辑不分叉。 */
+.learning-progress > .memory-settings-disclosure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--apple-space-2); width: 100%; border: 0; color: var(--apple-text); text-align: left; cursor: pointer; }
+.memory-settings-disclosure > strong { font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
+.memory-settings-disclosure > span { color: var(--apple-text-secondary); font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
+.memory-configuration-dialog.memory-dialog-panel { width: min(1000px, 100%); height: min(760px, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); }
+.memory-configuration-dialog.memory-configuration-rules { height: min(800px, calc(100dvh - 32px)); }
+.memory-configuration-dialog > .native-dialog-header { flex: 0 0 82px; min-height: 82px; gap: var(--apple-space-3); padding: var(--apple-space-4); border: 0; background: var(--apple-surface); }
+.memory-configuration-dialog > .native-dialog-header > div { flex: 1; min-width: 0; }
+.memory-configuration-dialog .native-dialog-title { font: var(--apple-weight-medium) var(--apple-type-title-2)/var(--apple-leading-section) var(--apple-font); }
+.memory-configuration-dialog .native-dialog-header > .native-icon-button { width: 32px; height: 32px; min-height: 32px; padding: 0; color: var(--apple-text-secondary); background: transparent; }
+.memory-configuration-dialog > .native-dialog-body { display: flex; flex: 1; flex-direction: column; gap: var(--apple-space-3); min-height: 0; overflow: auto; padding: var(--apple-space-4); border-top: 1px solid var(--apple-divider); }
+.memory-config-identity { display: grid; gap: var(--apple-space-1); }
+.memory-config-identity strong { font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
+.memory-config-identity p { margin: 0; color: var(--apple-text-secondary); font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
+.memory-config-fields { display: flex; flex-direction: column; gap: var(--apple-space-3); }
+.memory-config-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--apple-space-3); }
+.memory-config-pair > label { display: flex; flex-direction: column; gap: var(--apple-space-1); min-width: 0; }
+.memory-config-pair > label > span:not(.native-menu-field) { color: var(--apple-text-secondary); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
+.memory-configuration-dialog :is(.native-text-field, .native-menu) { width: 100%; height: 36px; min-height: 36px; padding: var(--apple-space-2); border-radius: var(--apple-radius-field); font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
+.memory-configuration-dialog .native-menu-field::before, .memory-configuration-dialog .native-menu-field::after { display: none; }
+.memory-configuration-dialog .native-menu { background-image: none; }
+.memory-configuration-dialog input[type='time']::-webkit-calendar-picker-indicator { opacity: 0; }
+.memory-time-field { position: relative; display: block; height: var(--apple-control-height); }
+.memory-time-field > .native-text-field { color: transparent; }
+.memory-time-field[aria-disabled='true'] > .native-text-field { color: transparent; }
+.memory-time-value { position: absolute; inset: 0; display: flex; align-items: center; padding-inline: var(--apple-space-2); color: var(--apple-text); pointer-events: none; font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
+.memory-time-field:focus-within > .native-text-field { color: var(--apple-text); }
+.memory-time-field:focus-within > .memory-time-value { visibility: hidden; }
+.memory-time-field[aria-disabled='true'] > .memory-time-value { opacity: var(--apple-disabled-opacity); }
+.memory-configuration-dialog .native-checkbox { align-items: center; min-height: 32px; gap: var(--apple-space-1); padding: 0; color: var(--apple-text); font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
+.memory-configuration-dialog .native-checkbox-input { flex: 0 0 16px; width: 16px; height: 16px; margin: var(--apple-space-2); }
+.memory-config-actions { gap: var(--apple-space-2); }
+.memory-config-actions > .native-action-button { width: 80px; min-width: 80px; min-height: 36px; justify-content: center; padding-inline: var(--apple-space-3); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
+.memory-configuration-dialog .memory-rule-panel { display: flex; flex-direction: column; gap: var(--apple-space-3); }
+.memory-configuration-dialog .memory-rule-panel > div { gap: var(--apple-space-3); padding: 0; border: 0; border-radius: 0; background: transparent; }
+.memory-configuration-dialog .memory-rule-panel > div > span { font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
+.memory-configuration-dialog .memory-rule-panel > div > small { margin-top: calc(-1 * var(--apple-space-2)); font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
+.memory-configuration-dialog .memory-rule-panel > .memory-rule-tags > span { margin-bottom: calc(-1 * var(--apple-space-2)); color: var(--apple-text-secondary); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
+.memory-configuration-dialog .memory-rule-panel > .memory-rule-tags > small { font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.memory-configuration-dialog .memory-chip-grid { display: flex; flex-direction: column; align-items: stretch; gap: var(--apple-space-3); }
+.memory-configuration-dialog .memory-chip { padding: 0; border: 0; border-radius: 0; background: transparent; }
 @media (max-width: 600px) {
+  .memory-config-pair { grid-template-columns: minmax(0, 1fr); }
   .memory-card-manager-dialog .memory-card-fields { grid-template-columns: minmax(0, 1fr); }
   .memory-dialog-header { height: auto; min-height: 72px; }
   .memory-dialog-header :is(h2, strong) { font-size: var(--apple-type-section); line-height: var(--apple-leading-form); }

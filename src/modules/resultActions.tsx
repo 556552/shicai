@@ -1,8 +1,15 @@
-import { Brain, Check, Copy, Download, ListPlus, Lock, Maximize2, MoreHorizontal, Pencil, RefreshCw, Save, Search, Share2, Shuffle, Unlock } from 'lucide-react'
+import { Check, Copy, Lock, Maximize2, MoreHorizontal, RefreshCw, Search, Shuffle, Unlock } from 'lucide-react'
 import { memo, useEffect, useRef, useState } from 'react'
-import { DialogPortal, NativeButton, NativeDialog, NativeMenu, NativePopover, NativeTextArea, NativeTextField } from '../ui/native'
+import { DialogPortal, NativeButton, NativeDialog, NativeMenu, NativeTextArea, NativeTextField } from '../ui/native'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import closeAsset from '../assets/generator/close.svg'
+import chevronAsset from '../assets/generator/chevron-right.svg'
+import '../styles/apple-generator-actions.css'
+import type { ResultSaveFailure, ResultSaveOptions } from './useResultWorkflowActions'
 import type { ResultDraftRow } from './appStateHelpers'
 import { VirtualFixedList } from './VirtualFixedList'
+
+type ResultExportAction = () => boolean | void | Promise<boolean | void>
 
 type ResultActionsProps = {
   canPersist: boolean
@@ -10,27 +17,33 @@ type ResultActionsProps = {
   /** 复制带排版的正文；标签按实际写出的格式回显。浏览器不支持富文本时会退回纯文本。 */
   copyRich?: { label: string; onCopy: () => void | Promise<void> } | null
   /** 除纯文本以外的导出格式。onExport 仍负责文本导出（桌面端走系统保存对话框）。 */
-  exportAs?: { onHtml: () => void; onMarkdown: () => void; onPdf: () => void } | null
+  exportAs?: { onHtml: ResultExportAction; onMarkdown: ResultExportAction; onPdf: ResultExportAction } | null
   /** 正文内查找。能力不可用时传 null，按钮整个不出现。 */
   find?: { active: boolean; onToggle: () => void } | null
   onCopy: () => boolean | Promise<boolean>
   onCreateLibrary: () => void | Promise<void>
   onEdit: () => void
-  onExport: () => void | Promise<void>
+  onExport: ResultExportAction
+  onExportCsv?: ResultExportAction
   onFullscreen: () => void
   onManageMemory: () => void | Promise<void>
-  onSave: () => void | Promise<void>
+  onSave: (options?: ResultSaveOptions) => boolean | void | Promise<boolean | void>
   onShare: () => void | Promise<void>
 }
 
 /** 次要结果管理按需展开，避免工具长期抢占阅读注意力。 */
-export function ResultActions({ canPersist, resultCount, copyRich, exportAs, find, onCopy, onCreateLibrary, onEdit, onExport, onFullscreen, onManageMemory, onSave, onShare }: ResultActionsProps) {
+export function ResultActions({ canPersist, resultCount, copyRich, exportAs, find, onCopy, onCreateLibrary, onEdit, onExport, onExportCsv, onFullscreen, onManageMemory, onSave, onShare }: ResultActionsProps) {
   const moreTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
+  const [secondary, setSecondary] = useState(false)
   const [copied, setCopied] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [exportFormat, setExportFormat] = useState('text')
   const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState('')
+  const [saveFailure, setSaveFailure] = useState<ResultSaveFailure | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [feedback, setFeedback] = useState<{ title: string; message: string } | null>(null)
   const copyResetTimerRef = useRef<number | null>(null)
   const copyAttemptRef = useRef(0)
 
@@ -43,7 +56,7 @@ export function ResultActions({ canPersist, resultCount, copyRich, exportAs, fin
     // 菜单项即将卸载，弹窗需记录仍在 DOM 的入口以恢复焦点。
     moreTriggerRef.current?.focus({ preventScroll: true })
     setOpen(false)
-    void action()
+    return action()
   }
 
   async function copyPlain() {
@@ -53,16 +66,42 @@ export function ResultActions({ canPersist, resultCount, copyRich, exportAs, fin
     // 只回显最新一次实际复制成功；失败或晚到的旧请求不能沿用成功状态。
     if (!await onCopy() || attempt !== copyAttemptRef.current) return
     setCopied(true)
+    setFeedback({ title: '已复制', message: `已复制本次生成的 ${resultCount} 条结果。` })
     copyResetTimerRef.current = window.setTimeout(() => setCopied(false), 1200)
+  }
+
+  function openExport() {
+    moreTriggerRef.current?.focus({ preventScroll: true })
+    setOpen(false)
+    setExportOpen(true)
+  }
+
+  async function saveResult() {
+    if (saving) return
+    setSaving(true)
+    let failure: ResultSaveFailure | null = null
+    try {
+      const saved = await onSave({ onFailure: (next) => { failure = next } })
+      setSaveFailure(saved === false ? failure ?? { message: '保存未完成，请重试。', network: false } : null)
+      if (saved === true) setFeedback({ title: '已保存', message: '更改已保存，可以继续操作。' })
+    } catch (error) {
+      setSaveFailure({ message: error instanceof Error ? error.message : '保存未完成，请重试。', network: false })
+    } finally { setSaving(false) }
   }
 
   async function confirmExport() {
     if (!resultCount || exporting) return
     setExporting(true)
+    setExportError('')
     try {
-      const action = exportFormat === 'markdown' ? exportAs?.onMarkdown : exportFormat === 'html' ? exportAs?.onHtml : exportFormat === 'pdf' ? exportAs?.onPdf : onExport
-      await Promise.resolve(action?.())
+      const action: ResultExportAction | undefined = exportFormat === 'csv' ? onExportCsv : exportFormat === 'markdown' ? exportAs?.onMarkdown : exportFormat === 'html' ? exportAs?.onHtml : exportFormat === 'pdf' ? exportAs?.onPdf : onExport
+      const exported = await Promise.resolve(action?.())
+      if (exported === false) return
       setExportOpen(false)
+      const formatLabel = exportFormat === 'csv' ? 'CSV' : exportFormat === 'markdown' ? 'Markdown' : exportFormat === 'html' ? 'HTML' : '纯文本'
+      if (exportFormat !== 'pdf') setFeedback({ title: '导出完成', message: `已将 ${resultCount} 条结果导出为 ${formatLabel}。` })
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : '导出失败，请重试。')
     } finally { setExporting(false) }
   }
 
@@ -86,51 +125,60 @@ export function ResultActions({ canPersist, resultCount, copyRich, exportAs, fin
       <NativeButton className="native-icon-action" title={copied ? '已复制' : '复制'} aria-label={copied ? '已复制' : '复制'} onClick={copyPlain}>
         {copied ? <Check size={18} /> : <Copy size={18} />}
       </NativeButton>
-      <span
-        className="result-more-anchor"
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
-        }}
-      >
-        <NativePopover
-          open={open}
-          placement="bottom-end"
-          aria-label="更多结果操作"
-          anchor={(
-            <NativeButton ref={moreTriggerRef} data-result-actions-trigger className="native-icon-action" type="button" title="更多结果操作" aria-label="更多结果操作" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-              <MoreHorizontal size={18} />
-            </NativeButton>
-          )}
-        >
-          <div className="result-actions-menu">
-            {copyRich ? (
-              <NativeButton type="button" onClick={() => run(copyRich.onCopy)} title="连排版一起复制，粘到文档或邮件里保留标题、列表和表格">
-                <Copy size={16} /><span>{copyRich.label}</span>
-              </NativeButton>
-            ) : null}
-            <NativeButton type="button" onClick={() => run(onEdit)}><Pencil size={16} /><span>编辑结果</span></NativeButton>
-            <NativeButton type="button" onClick={() => run(onShare)}><Share2 size={16} /><span>分享</span></NativeButton>
-            <NativeButton type="button" onClick={() => { moreTriggerRef.current?.focus({ preventScroll: true }); setOpen(false); setExportOpen(true) }}><Download size={16} /><span>导出</span></NativeButton>
-            <NativeButton type="button" onClick={() => run(onSave)} disabled={!canPersist}><Save size={16} /><span>保存结果集</span></NativeButton>
-            <NativeButton type="button" onClick={() => run(onCreateLibrary)} disabled={!canPersist}><ListPlus size={16} /><span>创建素材库</span></NativeButton>
-            <NativeButton type="button" onClick={() => run(onManageMemory)} disabled={!canPersist}><Brain size={16} /><span>加入学习与复习</span></NativeButton>
-          </div>
-        </NativePopover>
-      </span>
-      {exportOpen ? <DialogPortal><NativeDialog className="workspace-form-dialog result-export-dialog" overlayClassName="workspace-form-dialog-overlay" label="导出" title="导出" onClose={exporting ? undefined : () => setExportOpen(false)} footer={<>
-        <NativeButton variant="primary" busy={exporting} disabled={!resultCount} onClick={confirmExport}>导出文件</NativeButton>
-        <NativeButton onClick={() => setExportOpen(false)} disabled={exporting}>取消</NativeButton>
-      </>}>
+      <NativeButton ref={moreTriggerRef} data-result-actions-trigger className="native-icon-action" type="button" title="更多结果操作" aria-label="更多结果操作" aria-expanded={open} aria-haspopup="dialog" onClick={() => { setSecondary(false); setOpen(true) }}>
+        <MoreHorizontal size={18} />
+      </NativeButton>
+      {open ? <DialogPortal><NativeDialog className="generator-core-dialog result-actions-dialog" label="结果操作" title={secondary ? '查看原文与诊断' : '结果操作'} closeIcon={<NativeAssetIcon asset={closeAsset} size={18} />} onClose={() => setOpen(false)}>
+        <div className="result-actions-menu">
+          {secondary ? <>
+            <NativeButton onClick={() => setSecondary(false)}>返回结果操作</NativeButton>
+            {copyRich ? <NativeButton onClick={() => run(copyRich.onCopy)}>{copyRich.label}</NativeButton> : null}
+            <NativeButton onClick={() => run(onEdit)}>编辑结果</NativeButton>
+            <NativeButton onClick={() => run(onFullscreen)}>查看原文与诊断</NativeButton>
+            <NativeButton onClick={() => run(onShare)}>分享</NativeButton>
+            <NativeButton onClick={() => run(saveResult)} disabled={!canPersist || saving}>保存结果集</NativeButton>
+            <NativeButton onClick={() => run(onCreateLibrary)} disabled={!canPersist}>创建素材库</NativeButton>
+          </> : <>
+            <ResultOperationRow title="复制结果" description="复制当前展示的全部结果" onClick={() => { void copyPlain(); setOpen(false) }} />
+            <ResultOperationRow title="导出结果" description={onExportCsv ? '选择TXT、CSV或其他可用格式' : '选择TXT、Markdown或其他可用格式'} onClick={openExport} />
+            <ResultOperationRow title="展示方式与密度" description="卡片、清单、表格和原文" onClick={() => run(onFullscreen)} />
+            <ResultOperationRow title="管理复习卡片" description="挑选条目，编辑正面与答案" disabled={!canPersist} onClick={() => run(onManageMemory)} />
+            <ResultOperationRow title="查看原文与诊断" description="展示异常时可回到原始内容" onClick={() => setSecondary(true)} />
+          </>}
+        </div>
+      </NativeDialog></DialogPortal> : null}
+      {feedback ? <DialogPortal><NativeDialog className="result-action-feedback" label={feedback.title} onClose={() => setFeedback(null)}>
+        <strong>{feedback.title}</strong>
+        <p>{feedback.message}</p>
+        <NativeButton variant="secondary" onClick={() => setFeedback(null)}>关闭</NativeButton>
+      </NativeDialog></DialogPortal> : null}
+      {saveFailure ? <DialogPortal><NativeDialog className="generator-core-dialog result-save-failure-dialog" label={saveFailure.network ? '连接已中断' : '保存未完成'} title={saveFailure.network ? '连接已中断' : '保存未完成'} closeIcon={<NativeAssetIcon asset={closeAsset} size={18} />} onClose={saving ? undefined : () => setSaveFailure(null)} aria-busy={saving}>
+        <section className="result-save-failure-content">
+          <strong>内容已保留，暂未同步</strong>
+          <p>{saveFailure.network ? '你可以继续编辑；连接恢复后再重试保存。' : saveFailure.message}</p>
+          <div className="button-row"><NativeButton variant="primary" busy={saving} onClick={saveResult}>重试</NativeButton><NativeButton disabled={saving} onClick={() => setSaveFailure(null)}>继续编辑</NativeButton></div>
+        </section>
+      </NativeDialog></DialogPortal> : null}
+      {exportOpen ? <DialogPortal><NativeDialog className="generator-core-dialog result-export-dialog" label="导出" title="导出" closeIcon={<NativeAssetIcon asset={closeAsset} size={18} />} aria-busy={exporting} data-dialog-busy={exporting ? 'true' : undefined} onClose={exporting ? undefined : () => setExportOpen(false)}>
         <div className="dialog-form-fields">
-          <label><span>导出格式</span><NativeMenu aria-label="导出格式" value={exportFormat} onChange={(event) => setExportFormat(event.target.value)}>
+          <label><span>导出格式</span><NativeMenu aria-label="导出格式" value={exportFormat} disabled={exporting} onChange={(event) => setExportFormat(event.target.value)}>
             <option value="text">纯文本</option>
+            {onExportCsv ? <option value="csv">CSV</option> : null}
             {exportAs ? <><option value="markdown">Markdown</option><option value="html">HTML</option><option value="pdf">打印 / 存为 PDF</option></> : null}
-          </NativeMenu></label>
-          <label><span>导出范围</span><NativeTextField value={`当前结果 · ${resultCount} 条`} readOnly /></label>
+          </NativeMenu><small aria-hidden="true"> </small></label>
+          <label><span>导出范围</span><NativeTextField value={`当前结果 · ${resultCount}条`} readOnly /><small aria-hidden="true"> </small></label>
+          {exportError ? <p role="alert">{exportError}</p> : null}
+          <div className="button-row"><NativeButton variant="primary" busy={exporting} disabled={!resultCount} onClick={confirmExport}>导出文件</NativeButton><NativeButton onClick={() => setExportOpen(false)} disabled={exporting}>取消</NativeButton></div>
         </div>
       </NativeDialog></DialogPortal> : null}
     </div>
   )
+}
+
+
+/** 设计中的说明行复用按钮语义，鼠标、键盘与忙态均走同一事件边界。 */
+function ResultOperationRow({ title, description, onClick, disabled }: { title: string; description: string; onClick: () => unknown; disabled?: boolean }) {
+  return <NativeButton className="result-operation-row" aria-label={title} onClick={onClick} disabled={disabled}><span><strong>{title}</strong><NativeAssetIcon asset={chevronAsset} size={12} /></span><small>{description}</small></NativeButton>
 }
 
 type ResultDraftEditorProps = {

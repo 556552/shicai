@@ -1,11 +1,16 @@
-import { FilePlus2, FolderUp, RefreshCw, Trash2, Upload, X } from 'lucide-react'
+import { X } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
 import { deleteLibraryFile, listLibraryFiles, loadLibraryFileCapabilities, moveLibraryFile, restoreLibraryFile, retryLibraryFilePreview, updateLibraryFileDirectories, uploadLibraryFile } from '../backend'
 import type { LibraryFile, LibraryFileCapabilities, LibraryFileList, LibraryFileUploadResult } from '../libraryFileTypes'
 import { BufferedSearchField } from '../ui/BufferedSearchField'
 import { NativeButton } from '../ui/NativeButton'
+import { NativeIconButton } from '../ui/NativeIconButton'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import { NativePopover } from '../ui/NativePopover'
+import moreAsset from '../assets/common/more-horizontal.svg'
 import { NativeTextField } from '../ui/NativeTextField'
 import { NativeSelectField } from '../ui/NativeSelectField'
+import { NativeMenu } from '../ui/NativeMenu'
 import { formatFileSize } from './appSupport'
 import { droppedLibraryFiles, emptyLibraryDirectoryArchive, libraryFileDirectories, pickLibraryDirectory } from './libraryFileDirectories'
 import { IMPORT_SESSION_POLL_MS } from './appRuntimeConstants'
@@ -22,13 +27,14 @@ export type LibraryFilesPanelProps = {
   groupId: number
   groups?: Array<{ id: number; name: string }>
   disabled?: boolean
+  showFileTools?: boolean
   onNotice?: (message: string) => void
   onExtract?: (file: File) => Promise<void>
   maxExtractBytes?: number
 }
 
 /** 文件保存独立于随机素材的写入和状态，上传不占用应用的全局 busy。 */
-export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNotice, onExtract, maxExtractBytes }: LibraryFilesPanelProps) {
+export function LibraryFilesPanel({ groupId, groups = [], disabled = false, showFileTools = false, onNotice, onExtract, maxExtractBytes }: LibraryFilesPanelProps) {
   const [page, setPage] = useState<LibraryFileList>({ items: [], total: 0, hasMore: false, limit: FILE_PAGE_SIZE, offset: 0 })
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<'active' | 'deleted'>('active')
@@ -41,9 +47,11 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
   const [bundleRetry, setBundleRetry] = useState<{ entries: UploadEntry[]; directories: string[] } | null>(null)
   const [viewerId, setViewerId] = useState<number | null>(null)
   const [movingId, setMovingId] = useState<number | null>(null)
+  const [menuId, setMenuId] = useState<number | null>(null)
   const [moveTarget, setMoveTarget] = useState('')
   const [actionId, setActionId] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
+  const panelRoot = useRef<HTMLElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const directoryInput = useRef<HTMLInputElement>(null)
   const loadRequest = useRef<AbortController | null>(null)
@@ -53,6 +61,14 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
   const notice = useRef(onNotice)
   const loadedCount = useRef(FILE_PAGE_SIZE)
   function notify(message: string) { setError(message); notice.current?.(message) }
+
+  useEffect(() => {
+    if (menuId === null) return
+    const row = panelRoot.current?.querySelector(`[data-library-file-id="${menuId}"]`)?.parentElement
+    const close = (event: PointerEvent) => { if (!row?.contains(event.target as Node)) setMenuId(null) }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [menuId])
 
   useEffect(() => { currentGroup.current = groupId; notice.current = onNotice }, [groupId, onNotice])
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; loadRequest.current?.abort(); uploadRequest.current?.abort() } }, [])
@@ -178,38 +194,38 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, onNo
   }
 
   return (
-    <section className="library-files-panel" aria-label="文件保存中转">
-      <div className={dragging ? 'library-file-drop-zone dragging' : 'library-file-drop-zone'} onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={(event) => { void handleDrop(event) }}>
-        <Upload size={23} aria-hidden="true" />
-        <div><strong>保存原文件，随时查看与下载</strong><p>支持所有文件类型。Markdown 与图片资源可按原目录一起保存，ZIP 文件包保留原件与完整资源。</p></div>
+    <section ref={panelRoot} className="library-files-panel" aria-label="文件保存中转" title={capabilities.maxFileBytes ? `单文件上限 ${formatFileSize(capabilities.maxFileBytes)}` : undefined} onKeyDownCapture={(event) => { if (event.key === 'Escape' && menuId !== null) { event.preventDefault(); event.stopPropagation(); const anchor = panelRoot.current?.querySelector(`[data-library-file-id="${menuId}"]`)?.parentElement?.querySelector<HTMLButtonElement>('.native-icon-button'); setMenuId(null); anchor?.focus({ preventScroll: true }) } }}>
+      <div hidden={status === 'deleted'} className={dragging ? 'library-file-drop-zone dragging' : 'library-file-drop-zone'} onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={(event) => { void handleDrop(event) }}>
+        <div hidden={Boolean(bundle || uploads.length)}><strong>保存原文件，随时查看与下载</strong><p>支持所有文件类型。Markdown 与图片资源可按原目录一起保存，ZIP 文件包保留原件与完整资源。</p></div>
         <div className="library-file-button-row">
-          <NativeButton leadingIcon={<FilePlus2 size={16} />} onClick={() => fileInput.current?.click()} disabled={disabled || uploading}>选择文件</NativeButton>
-          <NativeButton leadingIcon={<FolderUp size={16} />} onClick={() => { void selectDirectory() }} disabled={disabled || uploading}>文档与资源目录</NativeButton>
+          <NativeButton data-file-action="choose-file" onClick={() => fileInput.current?.click()} disabled={disabled || uploading}>选择文件</NativeButton>
+          <NativeButton data-file-action="choose-directory" onClick={() => { void selectDirectory() }} disabled={disabled || uploading}>文档与资源目录</NativeButton>
         </div>
         <NativeTextField ref={fileInput} type="file" multiple hidden onChange={(event) => { void transfer(entriesFor(Array.from(event.target.files ?? []))); event.target.value = '' }} />
         <NativeTextField ref={directoryInput} type="file" multiple hidden {...{ webkitdirectory: '' }} onChange={(event) => { stageBundle(Array.from(event.target.files ?? [])); event.target.value = '' }} />
       </div>
-      {bundle ? <div className="library-file-bundle"><NativeSelectField label="文件包主文档" value={bundle.mainPath} onChange={(value) => setBundle({ ...bundle, mainPath: value })} options={bundle.files.map((file) => ({ value: filePath(file), label: filePath(file) }))} /><small>{bundle.files.length} 个文件 · {bundle.directories.length} 个目录，主文档之外的文件按原路径作为关联资源保存。</small><NativeButton variant="primary" disabled={uploading || disabled} onClick={() => { const main = bundle.files.find((file) => filePath(file) === bundle.mainPath)!; void transfer(entriesFor([main, ...bundle.files.filter((file) => file !== main)]), true, bundle.directories); setBundle(null) }}>保存完整文件包</NativeButton><NativeButton onClick={() => setBundle(null)}>取消</NativeButton></div> : null}
+      {bundle ? <div className="library-file-bundle"><div><strong>文件包主文档</strong><p>{bundle.files.length} 个文件 · {bundle.directories.length} 个目录，关联资源按原路径保存。</p></div><label className="library-file-bundle-field"><span>文件包主文档</span><NativeMenu value={bundle.mainPath} onChange={(event) => setBundle({ ...bundle, mainPath: event.currentTarget.value })}>{bundle.files.map((file) => <option key={filePath(file)} value={filePath(file)}>{filePath(file)}</option>)}</NativeMenu></label><div className="library-file-list">{bundle.files.map((file) => <div className="library-file-open" key={filePath(file)}><strong>{filePath(file)}</strong><small>{filePath(file) === bundle.mainPath ? '主文档' : '关联资源'}</small></div>)}</div><div className="library-file-button-row"><NativeButton data-file-action="save-bundle" variant="primary" disabled={uploading || disabled} onClick={() => { const main = bundle.files.find((file) => filePath(file) === bundle.mainPath)!; void transfer(entriesFor([main, ...bundle.files.filter((file) => file !== main)]), true, bundle.directories); setBundle(null) }}>保存完整文件包</NativeButton><NativeButton onClick={() => setBundle(null)}>取消</NativeButton></div></div> : null}
       {bundleRetry ? <div className="library-file-preview-warning">主文档尚未完成保存，关联资源保留在上传队列中。<NativeButton disabled={uploading} onClick={() => { void transfer(bundleRetry.entries, true, bundleRetry.directories) }}>重试完整文件包</NativeButton></div> : null}
       {uploads.length ? <div className="library-file-uploads" aria-live="polite">
-        <div className="library-file-button-row"><strong>上传记录</strong>{uploading ? <NativeButton onClick={() => uploadRequest.current?.abort()}>取消上传</NativeButton> : <NativeButton onClick={() => setUploads((current) => current.filter((entry) => entry.status !== 'done'))}>清除完成记录</NativeButton>}</div>
-        {uploads.map((entry) => <div className="library-file-upload-row" key={entry.id}><span title={entry.relativePath}>{entry.relativePath}</span><progress value={entry.progress} max={100} aria-label={`${entry.file.name} 上传进度`} /><small>{entry.status === 'done' ? '已保存' : entry.status === 'uploading' ? `${Math.round(entry.progress)}%` : entry.status === 'waiting' ? '等待上传' : entry.error}</small>{entry.status === 'failed' && !(entry.role === 'resource' && !entry.parentFileId) ? <NativeButton disabled={uploading} onClick={() => { void transfer([{ ...entry, progress: 0, status: 'waiting' }]) }}>重试</NativeButton> : null}{!uploading ? <NativeButton title="移除上传记录" className="native-icon-action compact" onClick={() => setUploads((current) => current.filter((item) => item.id !== entry.id))}><X size={14} /></NativeButton> : null}</div>)}
-      </div> : null}
-      <div className="library-file-toolbar"><BufferedSearchField value={query} onValueChange={setQuery} placeholder="搜索文件名称与路径" aria-label="搜索文件" /><NativeButton onClick={() => setStatus((value) => value === 'active' ? 'deleted' : 'active')}>{status === 'active' ? '回收站' : '返回文件'}</NativeButton><NativeButton title="刷新文件列表" onClick={() => { void refresh() }} disabled={loading}><RefreshCw size={16} /></NativeButton></div>
-      <p className="library-file-summary">{status === 'deleted' ? '回收站' : '文件'} · {page.total} 个{capabilities.maxFileBytes ? ` · 单文件上限 ${formatFileSize(capabilities.maxFileBytes)}` : ''}</p>
+        <div><strong>上传记录</strong></div><div className="library-file-button-row">{uploading ? <NativeButton data-file-action="cancel-upload" onClick={() => uploadRequest.current?.abort()}>取消上传</NativeButton> : <NativeButton onClick={() => setUploads((current) => current.filter((entry) => entry.status !== 'done'))}>清除完成记录</NativeButton>}</div>
+        <div className="library-file-upload-table"><div className="library-file-upload-row library-file-upload-head"><span>文件</span><span>进度</span><span>状态</span></div>
+        {uploads.map((entry) => <div className="library-file-upload-row" key={entry.id}><span title={entry.relativePath}>{entry.relativePath}</span><span>{Math.round(entry.progress)}%<progress className="visually-hidden" value={entry.progress} max={100} aria-label={`${entry.file.name} 上传进度`} /></span><small>{entry.status === 'done' ? '已保存' : entry.status === 'uploading' ? '上传中' : entry.status === 'waiting' ? '等待上传' : entry.error}</small>{entry.status === 'failed' && !(entry.role === 'resource' && !entry.parentFileId) ? <NativeButton disabled={uploading} onClick={() => { void transfer([{ ...entry, progress: 0, status: 'waiting' }]) }}>重试</NativeButton> : null}{!uploading ? <NativeButton title="移除上传记录" className="native-icon-action compact" onClick={() => setUploads((current) => current.filter((item) => item.id !== entry.id))}><X size={14} /></NativeButton> : null}</div>)}
+      </div></div> : null}
+      <div className="library-file-toolbar" hidden={!showFileTools && Boolean(bundle || uploads.length)}><label><span>搜索文件名称与路径</span><BufferedSearchField value={query} onValueChange={setQuery} aria-label="搜索文件" /></label><div className="library-file-button-row"><NativeButton data-file-action={status === 'active' ? 'trash' : 'file-back'} onClick={() => setStatus((value) => value === 'active' ? 'deleted' : 'active')}>{status === 'active' ? '回收站' : '返回文件'}</NativeButton><NativeButton data-file-action="refresh" title="刷新文件列表" onClick={() => { void refresh() }} disabled={loading}>刷新</NativeButton></div></div>
+      <p className="library-file-summary" hidden={Boolean(bundle || uploads.length) || status === 'active'}>{status === 'deleted' ? '回收站' : '文件'} · {page.total} 个</p>
       {error ? <p className="library-file-error" role="alert">{error}<NativeButton onClick={() => { void refresh() }}>重试读取</NativeButton></p> : null}
       {!loading && !page.items.length && !error ? <div className="library-file-empty">{query ? '没有匹配的文件' : status === 'deleted' ? '回收站为空' : '选择或拖入文件，原件会保存在当前素材库。'}</div> : null}
-      <div className="library-file-list" aria-busy={loading}>
+      <div className="library-file-list" aria-busy={loading} hidden={Boolean(bundle)}>
         {page.items.map((file) => <article className="library-file-row" key={file.id}>
-          <NativeButton className="library-file-open" onClick={() => setViewerId(file.id)}><strong>{file.fileName}</strong><small>{file.relativePath || file.fileName} · {formatFileSize(file.fileSize)} · {previewLabel(file)}</small></NativeButton>
-          <div className="library-file-button-row">
-            {file.deletedAt ? <NativeButton disabled={actionId === file.id || disabled} onClick={() => perform(file, () => restoreLibraryFile(file.id))}>恢复</NativeButton> : <>
-              {file.previewStatus === 'failed' || file.previewStatus === 'unsupported' ? <NativeButton disabled={actionId === file.id || disabled} onClick={() => perform(file, () => retryLibraryFilePreview(file.id))}>重试预览</NativeButton> : null}
-              {groups.some((group) => group.id !== groupId) ? <NativeButton onClick={() => { setMovingId(file.id); setMoveTarget(String(groups.find((group) => group.id !== groupId)?.id ?? '')) }}>移动</NativeButton> : null}
-              <NativeButton title="移到回收站" disabled={actionId === file.id || disabled} onClick={() => perform(file, () => deleteLibraryFile(file.id))}><Trash2 size={15} /></NativeButton>
-            </>}
+          <NativeButton className="library-file-open" data-library-file-id={file.id} onClick={() => setViewerId(file.id)}><strong>{file.fileName}</strong><small>{file.relativePath || file.fileName} · {formatFileSize(file.fileSize)} · {previewLabel(file)}</small></NativeButton>
+          <div className={file.deletedAt ? 'library-file-button-row' : 'library-file-row-actions'}>
+            {file.deletedAt ? <NativeButton variant="primary" disabled={actionId === file.id || disabled} onClick={() => perform(file, () => restoreLibraryFile(file.id))}>恢复</NativeButton> : <NativePopover data-dialog-escape="local" open={menuId === file.id} placement="bottom-end" role="menu" aria-label={`${file.fileName}文件操作`} anchor={<NativeIconButton icon={<NativeAssetIcon asset={moreAsset} size={18} />} label={`${file.fileName}更多操作`} data-dialog-escape={menuId === file.id ? 'local' : undefined} aria-expanded={menuId === file.id} onClick={() => setMenuId((value) => value === file.id ? null : file.id)} />}>
+              {file.previewStatus === 'failed' || file.previewStatus === 'unsupported' ? <NativeButton role="menuitem" disabled={actionId === file.id || disabled} onClick={() => { setMenuId(null); return perform(file, () => retryLibraryFilePreview(file.id)) }}>重试预览</NativeButton> : null}
+              {groups.some((group) => group.id !== groupId) ? <NativeButton role="menuitem" onClick={() => { setMenuId(null); setMovingId(file.id); setMoveTarget(String(groups.find((group) => group.id !== groupId)?.id ?? '')) }}>移动</NativeButton> : null}
+              <NativeButton role="menuitem" title="移到回收站" disabled={actionId === file.id || disabled} onClick={() => { setMenuId(null); return perform(file, () => deleteLibraryFile(file.id)) }}>移到回收站</NativeButton>
+            </NativePopover>}
           </div>
-          {movingId === file.id ? <div className="library-file-move"><NativeSelectField label="目标素材库" value={moveTarget} onChange={setMoveTarget} options={groups.filter((group) => group.id !== groupId).map((group) => ({ value: String(group.id), label: group.name }))} /><NativeButton disabled={!moveTarget || actionId === file.id} onClick={() => perform(file, () => moveLibraryFile(file.id, Number(moveTarget)))}>确认移动</NativeButton><NativeButton onClick={() => setMovingId(null)}>取消</NativeButton></div> : null}
+          {movingId === file.id ? <div className="library-file-move library-file-button-row"><NativeSelectField label="目标素材库" value={moveTarget} onChange={setMoveTarget} options={groups.filter((group) => group.id !== groupId).map((group) => ({ value: String(group.id), label: group.name }))} /><NativeButton disabled={!moveTarget || actionId === file.id} onClick={() => perform(file, () => moveLibraryFile(file.id, Number(moveTarget)))}>确认移动</NativeButton><NativeButton onClick={() => setMovingId(null)}>取消</NativeButton></div> : null}
         </article>)}
       </div>
       {loading ? <p role="status">正在读取文件…</p> : null}

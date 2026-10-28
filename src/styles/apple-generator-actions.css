@@ -1,0 +1,65 @@
+/* 结果管理按需展开，沿用原生弹层的焦点、Escape、忙态与触控底座。 */
+.generator-core-dialog { width: min(720px, 100%); height: min(600px, calc(100dvh - 32px)); border: 0; border-radius: var(--apple-radius-dialog); }
+.generator-core-dialog > .native-dialog-header { height: 83px; padding: var(--apple-space-4); background: var(--apple-surface); border-bottom-color: var(--apple-divider); }
+.generator-core-dialog .native-dialog-title { margin: 0; font-size: var(--apple-type-title-2); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-section); }
+.generator-core-dialog > .native-dialog-header > .native-icon-button { width: 32px; height: 32px; min-height: 32px; border: 0; background: transparent; }
+.generator-core-dialog > .native-dialog-body { padding: var(--apple-space-3); }
+.result-actions-dialog .result-actions-menu { width: min(592px, 100%); display: grid; gap: var(--apple-space-3); padding: 0; border: 0; background: transparent; }
+.result-actions-menu > .result-operation-row { display: grid; justify-content: stretch; gap: var(--apple-space-1); padding: var(--apple-space-2-5) 0; border: 0; border-bottom: .5px solid var(--apple-divider); border-radius: 0; background: transparent; text-align: left; }
+.result-operation-row > span { display: flex; align-items: center; gap: var(--apple-space-2); }
+.result-operation-row strong { flex: 1; font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
+.result-operation-row small { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-caption); }
+.result-export-dialog .dialog-form-fields { display: grid; gap: var(--apple-space-3); }
+.result-export-dialog .dialog-form-fields > label { display: grid; gap: var(--apple-space-1-5); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.result-export-dialog label > small { height: 18px; }
+.result-export-dialog .button-row { justify-content: flex-start; }
+@media (max-width: 780px) { .generator-core-dialog > .native-dialog-header > .native-icon-button { width: 44px; height: 44px; min-height: 44px; } }
+.history-operation-dialog.generator-core-dialog { width: min(280px, 100%); height: min(320px, calc(100dvh - 32px)); }
+.history-operation-dialog > .native-dialog-body { padding: var(--apple-space-4); }
+.history-operation-dialog [role="menu"] { display: grid; }
+.history-operation-dialog [role="menuitem"] { justify-content: flex-start; width: 100%; min-height: 39px; padding: var(--apple-space-2-5); border: 0; border-bottom: 1px solid var(--apple-divider); border-radius: 0; color: var(--apple-text); background: transparent; font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
+.generator-result-error { min-height: 320px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--apple-space-2-5); padding: var(--apple-space-6); text-align: center; }
+.generator-result-error > strong { color: var(--apple-red); font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
+.generator-result-error > p { width: min(440px, 100%); margin: 0; font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
+.generator-result-error > small { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.generator-result-error > button { min-width: 112px; }
+.result-save-failure-dialog.generator-core-dialog { height: min(255px, calc(100dvh - 32px)); }
+.result-save-failure-content { display: grid; gap: var(--apple-space-3); padding: var(--apple-space-3) var(--apple-space-6); }
+.result-save-failure-content > strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
+.result-save-failure-content > p { margin: 0; color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.result-save-failure-content .button-row { justify-content: flex-start; gap: var(--apple-space-2); }
+.result-save-failure-content .button-row > button:first-child { min-width: 64px; }
+/* 三种完成反馈共用同一紧凑结构，消息从实际操作结果生成。 */
+.result-action-feedback { width: min(360px, 100%); height: 160px; border: 0; border-radius: var(--apple-radius-dialog); }
+.result-action-feedback > .native-dialog-header { display: none; }
+.result-action-feedback > .native-dialog-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--apple-space-2); padding: var(--apple-space-4); }
+.result-action-feedback .native-dialog-body > strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
+.result-action-feedback .native-dialog-body > p { margin: 0; color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.result-action-feedback .native-dialog-body > button { width: 80px; }
+.history-page.history-workspace-page .history-empty-title { margin: 0; font-size: var(--apple-type-title-1); font-weight: var(--apple-weight-bold); line-height: var(--apple-leading-page-title); }
+.history-page.history-workspace-page .history-onboarding { min-height: 0; padding: 0; display: block; }
+.history-page.history-workspace-page .history-onboarding .native-empty-state { width: 100%; min-height: 200px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: var(--apple-space-2); padding: var(--apple-space-6); border-radius: var(--apple-radius-card); background: var(--apple-bg-elevated); text-align: left; }
+.history-onboarding .native-empty-state > .native-empty-state-icon { align-self: center; margin: 0; color: var(--apple-text-secondary); }
+.history-onboarding .native-empty-state > strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
+.history-onboarding .native-empty-state > p { width: 100%; max-width: none; margin: 0; font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
+.history-onboarding .native-empty-state .native-action-button { min-width: 136px; }
+.history-page.history-workspace-page .history-list { padding: 0; }
+.history-page.history-workspace-page .history-row { height: calc(var(--history-row-height, 312px) - 12px); margin: 0 0 var(--apple-space-3); padding: var(--apple-space-4-5); border-radius: var(--apple-radius-panel); overflow: hidden; }
+.history-page .history-row::before { display: none; }
+.history-page .history-row-main { gap: var(--apple-space-2); }
+.history-page .history-row-heading > div { display: grid; gap: var(--apple-space-2); }
+.history-page .history-row-heading { gap: var(--apple-space-2); }
+.history-page .history-row-heading strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
+.history-page .history-row-heading span { font-size: var(--apple-type-caption); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-caption); }
+.history-page .history-formatted-preview { height: 130px; max-height: 130px; padding: var(--apple-space-3); border: 0; border-radius: 0; background: var(--apple-surface-secondary); }
+.history-page .history-formatted-preview-plain { font-size: var(--apple-type-body); line-height: var(--apple-leading-caption); }
+.history-page .history-row .button-row { gap: var(--apple-space-2); }
+.result-export-dialog .button-row > button:first-child { width: 76px; min-width: 76px; }
+.result-export-dialog .button-row > button:nth-child(2) { width: 64px; min-width: 64px; }
+.result-save-failure-content .button-row > button:nth-child(2) { width: 76px; min-width: 76px; }
+.generator-source-apply > .primary { width: 76px; min-width: 76px; padding-inline: var(--apple-space-3); }
+.generator-workspace-page .text-result-empty p:has(> small) { display: grid; gap: var(--apple-space-2); }
+.generator-workspace-page .text-result-empty p > small { display: block; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.history-page .history-formatted-preview .display-markdown { --apple-reader-font-scale: 1; --apple-reader-leading: var(--apple-leading-caption); }
+.result-export-dialog .button-row > button:first-child { border: 0; white-space: nowrap; }
+.result-save-failure-content .button-row > button { white-space: nowrap; }

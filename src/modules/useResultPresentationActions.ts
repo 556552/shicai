@@ -48,6 +48,7 @@ export type ResultPresentationActionsOptions = {
     result: ResultPresentationSetters
     setActiveGenerationFeedbackLoopId: Dispatch<SetStateAction<string | null>>
     setExpandedResultKeys: Dispatch<SetStateAction<Set<string>>>
+    setGenerationError: Dispatch<SetStateAction<string | null>>
     setIsResultFullscreen: Dispatch<SetStateAction<boolean>>
     setLastGeneratedItemIds: Dispatch<SetStateAction<Set<number>>>
     setLastGeneratedUniqueKeys: Dispatch<SetStateAction<Set<string>>>
@@ -90,14 +91,14 @@ export function useResultPresentationActions({ actions, state, setters }: Result
   }
 
   async function openResultFullscreen() {
+    // 先挂载 Suspense：慢网络下可显示并关闭加载窗，模块完成后不重新打开已关闭的窗口。
+    setters.setIsResultFullscreen(true)
     try {
       await loadFullscreenPresentation()
     } catch (error) {
+      setters.setIsResultFullscreen(false)
       setters.setNotice(`全屏预览载入失败：${errorMessage(error)}`)
-      return
     }
-    // 中文注释：全屏内部控件状态由 ResultFullscreenDialog 挂载时自行重置。
-    setters.setIsResultFullscreen(true)
   }
 
   function clearResultMedia() {
@@ -127,6 +128,7 @@ export function useResultPresentationActions({ actions, state, setters }: Result
   }
 
   function applyHistoryDetail(entry: GenerationHistory, detail: HistoryResultDetail, fullscreen = false) {
+    setters.setGenerationError(null)
     setters.setActiveGenerationFeedbackLoopId(null)
     const historyUniqueKeys = detail.payload?.sequence
       .map((id) => {

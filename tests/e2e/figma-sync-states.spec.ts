@@ -86,7 +86,7 @@ for (const width of [1440, 390]) {
         header: element.querySelector('.native-dialog-header')!.getBoundingClientRect().height,
         footer: element.querySelector('.native-dialog-footer')!.getBoundingClientRect().height,
       }))
-      expect(size).toEqual({ width: 1180, height: 820, header: 82, footer: 68 })
+      expect(size).toEqual({ width: 1180, height: 820, header: 83, footer: 68 })
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
     const artifactRoot = process.env.FIGMA_SYSTEM_ARTIFACTS

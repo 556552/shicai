@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import dialogSource from './DocumentImportDialog.tsx?raw'
+import targetGroupMenuSource from './DocumentPreviewTargetGroupMenu.tsx?raw'
 import materialComposerActionsSource from './modules/useMaterialComposerActions.ts?raw'
 import importTaskCreationSource from './modules/useImportTaskCreation.ts?raw'
 import pdfLoaderSource from './pdfDocumentLoader.ts?raw'
@@ -71,7 +72,7 @@ describe('document import dialog contract', () => {
     expect(dialogSource).toContain('readImportDocument(imported, {}, documentAbortRef.current?.signal)')
     expect(dialogSource).toContain('readClipboardImportDocument()')
     expect(dialogSource).toContain('粘贴文本')
-    expect(dialogSource).toContain('sourceBackend.fetchWebDocument(requestedUrl)')
+    expect(dialogSource).toContain('sourceBackend.fetchWebDocument(requestedUrl, documentAbortRef.current?.signal)')
     expect(backendHooksSource).toContain("callBackend<FetchedWebDocument>('fetch_web_document'")
     expect(dialogSource).toContain('readingDocumentBlocks(')
     expect(dialogSource).toContain('documentSnapshotMetadata(')
@@ -94,10 +95,10 @@ describe('document import dialog contract', () => {
 
   it('defers preview target-group options until the row menu opens', () => {
     expect(dialogSource).toContain('PreviewTargetGroupMenu')
-    expect(dialogSource).toContain('flushSync')
-    expect(dialogSource).toContain('visiblePreviewTargetGroups')
-    expect(dialogSource).toContain('PREVIEW_TARGET_GROUP_PAGE_SIZE')
-    expect(dialogSource).not.toMatch(/className="document-preview-target"[\s\S]{0,240}targetGroups\.map/)
+    expect(targetGroupMenuSource).toContain('flushSync')
+    expect(targetGroupMenuSource).toContain('visiblePreviewTargetGroups')
+    expect(targetGroupMenuSource).toContain('PREVIEW_TARGET_GROUP_PAGE_SIZE')
+    expect(targetGroupMenuSource).not.toMatch(/className="document-preview-target"[\s\S]{0,240}targetGroups\.map/)
   })
 
   it('buffers preview search while keeping clear and explicit commits immediate', () => {

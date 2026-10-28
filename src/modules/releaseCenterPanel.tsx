@@ -1,5 +1,5 @@
 import '../styles/apple-release-center.css'
-import { AlertTriangle, CheckCircle2, Clock3, Download, RefreshCw, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock3 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { NativeButton, NativeSelectField, NativeSwitch, NativeTextField } from '../ui/native'
 import { useReleaseBackend } from './backendHooks'
@@ -259,7 +259,6 @@ export function ReleaseCenterPanel({ busy, currentVersion }: { busy: boolean; cu
           onClick={() => policy && void run(() => backend.savePolicy(policy, client), applyCenter)}
           disabled={disabled || !policy}
         >
-          <ShieldCheck size={16} />
           <span>保存策略</span>
         </NativeButton>
         <NativeButton
@@ -268,7 +267,6 @@ export function ReleaseCenterPanel({ busy, currentVersion }: { busy: boolean; cu
           onClick={() => void run(() => backend.check(client), applyCenter)}
           disabled={disabled}
         >
-          <RefreshCw size={16} />
           <span>立即检查</span>
         </NativeButton>
         <NativeButton
@@ -284,7 +282,6 @@ export function ReleaseCenterPanel({ busy, currentVersion }: { busy: boolean; cu
           })}
           disabled={disabled || !center?.update.detected}
         >
-          <CheckCircle2 size={16} />
           <span>迁移预检</span>
         </NativeButton>
         <NativeButton
@@ -300,7 +297,6 @@ export function ReleaseCenterPanel({ busy, currentVersion }: { busy: boolean; cu
           })}
           disabled={disabled || !center?.update.available}
         >
-          <Download size={16} />
           <span>准备升级</span>
         </NativeButton>
       </div>

@@ -5,6 +5,7 @@ import {
   type SetStateAction,
   useCallback,
   useEffect,
+  useRef,
 } from 'react'
 import { isBackendAbortError } from '../backend'
 import type { MaterialDetailMode } from './materialDetailDialog'
@@ -12,10 +13,10 @@ import { createMaterialSectionRandomActions } from './materialSectionRandomActio
 import {
   errorMessage,
   focusableElements,
-  isComplexMaterial,
   materialDetailCacheKey,
   rememberMaterialDetail,
   type AppData,
+  type ConfirmAction,
   type MaterialDetail,
   type MaterialDetailViewer,
   type MaterialItem,
@@ -80,6 +81,7 @@ type UseMaterialDetailActionsOptions = {
     browserMode: boolean
     focusAfterStateUpdate: (element: HTMLElement | null) => void
     runAction: (action: () => Promise<void>) => Promise<boolean>
+    requestConfirm: (action: ConfirmAction) => Promise<boolean>
     setNotice: (message: string) => void
   }
   setters: {
@@ -111,6 +113,7 @@ export function useMaterialDetailActions({
   setters,
   state,
 }: UseMaterialDetailActionsOptions) {
+  const restoringVersionRef = useRef(false)
   const versionLimit = positiveLimit(config?.versionLimit, 30)
   const dispatchVersion = setters.dispatchVersion
   const invalidateMaterialDetailRequest = useCallback(() => {
@@ -283,7 +286,26 @@ export function useMaterialDetailActions({
     return null
   }
 
+  function requestRestoreMaterialVersion(version: MaterialVersionEntry) {
+    const reason = materialVersionRestoreDisabledReason(version)
+    if (reason) {
+      runtime.setNotice(reason)
+      return
+    }
+    // 恢复会替换正文；复用全局确认，取消时不触发请求或使当前详情失效。
+    void runtime.requestConfirm({
+      dialogClassName: 'material-version-restore-dialog',
+      eyebrow: '恢复素材版本',
+      title: state.viewer?.item.title || version.before?.title || '素材',
+      notice: '将使用这次变更前的快照恢复当前素材。',
+      description: `${version.createdAt} · ${version.actorLabel || '本机操作'}`,
+      confirmText: '恢复',
+      onConfirm: () => restoreMaterialVersion(version),
+    })
+  }
+
   async function restoreMaterialVersion(version: MaterialVersionEntry) {
+    if (restoringVersionRef.current || state.version.restoringVersionId !== null) return
     const reason = materialVersionRestoreDisabledReason(version)
     if (reason) {
       runtime.setNotice(reason)
@@ -291,6 +313,7 @@ export function useMaterialDetailActions({
     }
     const snapshot = version.before
     if (!snapshot) return
+    restoringVersionRef.current = true
     const detailRequestSequence = invalidateMaterialDetailRequest()
     setters.dispatchVersion({ type: 'restoreStart', versionId: version.id })
     try {
@@ -344,6 +367,7 @@ export function useMaterialDetailActions({
         runtime.setNotice(`已恢复到 ${version.createdAt} 之前的版本`)
       })
     } finally {
+      restoringVersionRef.current = false
       setters.dispatchVersion({ type: 'restoreEnd' })
     }
   }
@@ -356,14 +380,8 @@ export function useMaterialDetailActions({
   }
 
   function beginMaterialEdit(item: MaterialItem) {
-    const groupHasFields = Boolean(
-      state.data?.groups.find((group) => group.id === item.groupId)?.fieldSchema?.fields.length,
-    )
-    if (isComplexMaterial(item) || groupHasFields) {
-      void editor.openComplexMaterialEditor(item)
-      return
-    }
-    editor.setEditingItemId(item.id)
+    // 单条编辑统一保留标题、正文与修订校验，避免纯文本退回行内编辑而丢失字段。
+    void editor.openComplexMaterialEditor(item)
   }
 
   function handleMaterialDetailKeyDown(event: ReactKeyboardEvent<HTMLElement>) {
@@ -405,7 +423,7 @@ export function useMaterialDetailActions({
       materialVersionRestoreDisabledReason,
       openLearningWorkspace,
       openMaterialDetailViewer,
-      restoreMaterialVersion,
+      restoreMaterialVersion: requestRestoreMaterialVersion,
       retryMaterialDetailViewer,
       selectMaterialVersion,
       startLearningFromMaterial,

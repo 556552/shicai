@@ -1,3 +1,6 @@
+import { ResultTableHeader, ResultTableRow } from './resultTableView'
+import { DisplayDiagnosticsPanel } from './resultDiagnostics'
+import { displayKindLabel } from './resultPresentationLabels'
 import {
   ChevronDown,
   ChevronUp,
@@ -49,10 +52,11 @@ import {
   trimDisplayCache,
 } from './displayRuntime'
 import { subscribeDisplayWorker } from './displayWorkerClient'
-import { materialAssetImageSrc } from './modules/appSupport'
+import { formatFileSize, materialAssetImageSrc } from './modules/appSupport'
 import { copyRenderedElement, DISPLAY_CARD_SELECTOR } from './richCopy'
 import type { ImagePreviewViewerProps } from './modules/resultViewImageViewer'
 import { ResultDocumentItem } from './resultDocumentView'
+import { splitResultDocument } from './resultDocumentContent'
 import { initialResultGridWidth, resolveResultViewMode, resultGridColumnCount } from './resultGridLayout'
 import {
   type MaterialAsset,
@@ -105,6 +109,7 @@ export function MediaResultGrid({
   displayMode = 'auto',
   displayConfig = null,
   displayConfigs = new Map<number, MaterialGroupDisplayConfig>(),
+  sourceGroupNames,
   richTextPreview = false,
   textViewMode = 'auto',
   expandedKeys = new Set<string>(),
@@ -123,6 +128,7 @@ export function MediaResultGrid({
   displayMode?: ResultDisplayMode
   displayConfig?: MaterialGroupDisplayConfig | null
   displayConfigs?: Map<number, MaterialGroupDisplayConfig>
+  sourceGroupNames?: Map<number, string>
   richTextPreview?: boolean
   textViewMode?: ResultTextViewMode
   expandedKeys?: Set<string>
@@ -272,8 +278,13 @@ export function MediaResultGrid({
       linkify: itemDisplayConfig.reader.linkify !== false,
     }
 
-    return (
+    const card = (
       <ResultDisplayCard
+        plainPresentation={!fullscreen && displayMode === 'auto' && !model.displayInput.config?.presetId && !model.displayInput.config?.fieldMappings?.length && (!model.displayInput.config?.defaultMode || model.displayInput.config.defaultMode === 'auto')}
+        fullscreen={fullscreen}
+        showMediaDetails={showMediaDetails}
+        sourceLabel={model.item?.groupId ? sourceGroupNames?.get(model.item.groupId) : undefined}
+        sourceType={model.item?.itemType}
         key={`${model.index}-${model.itemId}-${model.assetSlots.length}`}
         display={model.display}
         mode={itemMode}
@@ -296,13 +307,17 @@ export function MediaResultGrid({
         onOpenImage={onOpenImage}
       />
     )
+    return fullscreen && resolvedMode === 'table' ? <ResultTableRow key={model.display.id} display={model.display} tags={model.item?.tags}>{card}</ResultTableRow> : card
   }
 
   return (
     <div
-      className={`media-result-grid ${fullscreen ? 'fullscreen' : ''} ${showMediaDetails ? '' : 'media-details-hidden'} ${density} mode-${resolvedMode} ${virtualEnabled ? 'virtualized' : ''}`}
+      className={`media-result-grid ${fullscreen ? 'fullscreen' : ''} ${showMediaDetails ? '' : 'media-details-hidden'} ${density} mode-${resolvedMode} ${virtualEnabled ? 'virtualized' : ''} ${fullscreen ? `result-collection collection-${resolvedMode}` : ''}`}
+      role={fullscreen && resolvedMode === 'table' ? 'table' : undefined}
+      aria-rowcount={fullscreen && resolvedMode === 'table' ? payload.sequence.length + 1 : undefined}
       ref={setResultContainer}
     >
+      {fullscreen && resolvedMode === 'table' ? <ResultTableHeader config={displayConfig} /> : null}
       {virtualBefore ? <div className="result-virtual-spacer" style={{ height: virtualBefore }} /> : null}
       {virtualEnabled
         ? virtualRows.map((row, rowOffset) => {
@@ -346,7 +361,7 @@ export function TextResultPreview({
   displayConfig?: MaterialGroupDisplayConfig | null
   expandedKeys?: Set<string>
   emptyAction?: ReactNode
-  emptyText?: string
+  emptyText?: ReactNode
   fullscreen?: boolean
   showDiagnostics?: boolean
   onFeedback?: (display: DisplayItem) => void
@@ -392,8 +407,10 @@ export function TextResultPreview({
     const cardKey = `text-${display.index}`
     const isExpanded = expandedKeys.has(cardKey)
     const itemMode = resolveItemDisplayMode(displayMode, resolvedMode, display)
-    return (
+    const card = (
       <ResultDisplayCard
+        fullscreen={fullscreen}
+        plainPresentation={!fullscreen && displayMode === 'auto' && !displayConfig?.presetId && !displayConfig?.fieldMappings?.length && (!displayConfig?.defaultMode || displayConfig.defaultMode === 'auto')}
         display={display}
         mode={itemMode}
         isExpanded={isExpanded}
@@ -410,15 +427,17 @@ export function TextResultPreview({
           () => onToggleExpanded?.(cardKey, display)}
       />
     )
+    return fullscreen && resolvedMode === 'table' ? <ResultTableRow key={display.id} display={display}>{card}</ResultTableRow> : card
   }
 
   return (
     <div
-      className={`text-result-preview ${fullscreen ? 'fullscreen' : ''} ${density} mode-${resolvedMode} ${virtualEnabled ? 'virtualized' : ''}`}
+      className={`text-result-preview ${fullscreen ? 'fullscreen' : ''} ${density} mode-${resolvedMode} ${virtualEnabled ? 'virtualized' : ''} ${fullscreen ? `result-collection collection-${resolvedMode}` : ''}`}
       ref={setResultContainer}
     >
       {displayItems.length ? (
-        <div className="text-result-list">
+        <div className="text-result-list" role={fullscreen && resolvedMode === 'table' ? 'table' : undefined} aria-rowcount={fullscreen && resolvedMode === 'table' ? items.length + 1 : undefined}>
+          {fullscreen && resolvedMode === 'table' ? <ResultTableHeader config={displayConfig} /> : null}
           {virtualBefore ? <div className="result-virtual-spacer" style={{ height: virtualBefore }} /> : null}
           {virtualEnabled
             ? virtualRows.map((row, rowOffset) => {
@@ -443,6 +462,7 @@ export function TextResultPreview({
     </div>
   )
 }
+
 
 function useDisplayItems(inputs: DisplayInput[]) {
   const [displayCache] = useState(() => new Map<string, DisplayItem>())
@@ -780,6 +800,11 @@ function ResultDisplayCard({
   readerConfig,
   markdownConfig,
   forceMarkdown = false,
+  fullscreen = false,
+  plainPresentation = false,
+  sourceLabel,
+  sourceType,
+  showMediaDetails = false,
   allowComplexMarkdown = false,
   safeRenderer = true,
   showDiagnostics,
@@ -798,6 +823,11 @@ function ResultDisplayCard({
   readerConfig?: DisplayReaderConfig
   markdownConfig?: DisplayMarkdownConfig
   forceMarkdown?: boolean
+  fullscreen?: boolean
+  plainPresentation?: boolean
+  sourceLabel?: string
+  sourceType?: 'text' | 'image' | 'gallery' | 'mixed'
+  showMediaDetails?: boolean
   allowComplexMarkdown?: boolean
   safeRenderer?: boolean
   showDiagnostics?: boolean
@@ -812,6 +842,7 @@ function ResultDisplayCard({
 }) {
   const [actionsOpen, setActionsOpen] = useState(false)
   const [forcedMarkdownText, setForcedMarkdownText] = useState('')
+  const [mediaDimensions, setMediaDimensions] = useState<Record<number, string>>({})
   const hasMedia = Boolean(assetSlots.length || display.kind === 'media' || display.kind === 'mixed')
   const rawText = visibleRawText(display)
   const normalizedTitle = normalizeDisplayFragment(display.title)
@@ -829,15 +860,18 @@ function ResultDisplayCard({
   const showReader = mode === 'reader'
   const showFields = mode !== 'raw' && mode !== 'reader' && mode !== 'list' && visibleFields.length > 0
   const showFieldTable = showFields && (mode === 'table' || display.kind === 'table')
-  const bodyText = forceMarkdown
+  const initialBodyText = forceMarkdown
     ? rawText
     : showRaw
       ? rawText
       : showReader
         ? display.body || display.summary || rawText
-        : mode === 'list' || showFields
+        : (mode === 'list' && !fullscreen) || showFields
           ? ''
           : display.body
+  const bodyText = fullscreen && !showRaw && initialBodyText.startsWith(display.title)
+    ? initialBodyText.slice(display.title.length).replace(/^\s+/, '')
+    : initialBodyText
   const titleRepeatedByBody = display.kind === 'code'
     || equivalentDisplayText(display.title, bodyText)
     || equivalentDisplayText(display.title, rawText)
@@ -858,14 +892,15 @@ function ResultDisplayCard({
   const canExpand =
     mode !== 'raw' &&
     Boolean(rawText) &&
-    !rawTextAlreadyVisible &&
-    (display.duplicateBody ||
+    (fullscreen || !rawTextAlreadyVisible) &&
+    (fullscreen || display.duplicateBody ||
       display.fields.length > 0 ||
       rawText.length > 180 ||
       display.diagnostics.metrics.lineCount > 5)
   const compactContent = !hasMedia && display.kind === 'plain' && rawText.length <= 180 && display.diagnostics.metrics.lineCount <= 3 && !showFields && !showMarkdown
   const cardClass = [
     'media-result-card',
+    plainPresentation && display.kind === 'plain' && !hasMedia && !visibleFields.length ? 'automatic-plain-result' : '',
     `kind-${display.kind}`,
     `mode-${mode}`,
     `layout-${display.layoutHint}`,
@@ -876,11 +911,14 @@ function ResultDisplayCard({
     compactContent ? 'compact-content' : '',
   ].filter(Boolean).join(' ')
 
-  if (mode === 'document') {
+  if (mode === 'document' || (fullscreen && mode === 'raw')) {
+    const document = fullscreen ? splitResultDocument(rawText, display.title, mode === 'raw') : { heading: undefined, body: rawText }
     return (
       <ResultDocumentItem
         display={display}
-        rawText={rawText}
+        rawText={document.body}
+        heading={document.heading}
+        plain={mode === 'raw'}
         readerClassName={readerTypographyClassNames(readerConfig).join(' ')}
         markdownConfig={markdownConfig}
         allowComplexMarkdown={allowComplexMarkdown}
@@ -908,6 +946,14 @@ function ResultDisplayCard({
     <article
       className={cardClass}
       ref={measureRef}
+      onLoadCapture={fullscreen ? (event) => {
+        const image = event.target
+        if (!(image instanceof HTMLImageElement) || !image.naturalWidth) return
+        const id = Number(image.closest<HTMLElement>('[data-result-asset]')?.dataset.resultAsset)
+        if (!Number.isFinite(id)) return
+        const size = `${image.naturalWidth} × ${image.naturalHeight}`
+        setMediaDimensions((current) => current[id] === size ? current : { ...current, [id]: size })
+      } : undefined}
       onContextMenu={(event) => {
         if (!onCopyDisplay && !onFeedback) return
         event.preventDefault()
@@ -919,10 +965,11 @@ function ResultDisplayCard({
             <div>
               <span className="media-result-card-meta">
                 <span>{display.index + 1}</span>
-                <span>{displayKindLabel(display.kind)}</span>
-                {subtitle ? <em>{subtitle}</em> : null}
+                <span>{fullscreen ? `· ${{ text: '文本', image: '图片', gallery: '图集', mixed: '图文' }[sourceType ?? 'text']}` : displayKindLabel(display.kind)}</span>
+                {fullscreen && sourceLabel ? <em>· {sourceLabel}</em> : subtitle && !fullscreen ? <em>{subtitle}</em> : null}
               </span>
-              {!titleRepeatedByBody ? <strong>{display.title}</strong> : null}
+              {fullscreen && hasMedia ? <ResultImages assetSlots={assetSlots} imageIndexes={imageIndexes} resultImages={resultImages} onOpenImage={onOpenImage} /> : null}
+              {!titleRepeatedByBody ? <strong title={display.title}>{display.title}</strong> : null}
               {display.quality.score < 75 ? (
                 <small className="display-quality-note" title={display.riskFlags.join(', ')}>
                   展示评分 {display.quality.score}，建议查看原文
@@ -961,7 +1008,7 @@ function ResultDisplayCard({
             ) : null}
           </div>
 
-          {mode === 'list' && !showRaw && listSummary ? (
+          {mode === 'list' && !fullscreen && !showRaw && listSummary ? (
             <p className="display-summary">{listSummary}</p>
           ) : null}
 
@@ -1017,6 +1064,8 @@ function ResultDisplayCard({
             </div>
           ) : null}
 
+          {fullscreen && hasMedia && showMediaDetails ? <small className="result-media-info">{assetSlots.filter((asset): asset is MaterialAsset => Boolean(asset)).map((asset) => `${asset.fileName}${mediaDimensions[asset.id] ? ` · ${mediaDimensions[asset.id]}` : ''} · ${formatFileSize(asset.fileSize)}`).join(' · ')}</small> : null}
+
           {canExpand ? (
             <NativeButton
               className="result-expand-button"
@@ -1031,7 +1080,7 @@ function ResultDisplayCard({
 
           {showDiagnostics ? <DisplayDiagnosticsPanel display={display} /> : null}
 
-          {hasMedia ? (
+          {hasMedia && !fullscreen ? (
             <ResultImages
               assetSlots={assetSlots}
               imageIndexes={imageIndexes}
@@ -1070,43 +1119,6 @@ function equivalentDisplayText(first: string, second: string) {
   }
   if (first === second) return true
   return normalizeDisplayFragment(first) === normalizeDisplayFragment(second)
-}
-
-function displayKindLabel(kind: DisplayItem['kind']) {
-  return ({
-    code: '代码',
-    longText: '文稿',
-    media: '媒体',
-    missing: '缺失',
-    mixed: '混合',
-    plain: '文本',
-    structured: '结构化',
-    table: '表格',
-  } satisfies Record<DisplayItem['kind'], string>)[kind]
-}
-
-function DisplayDiagnosticsPanel({ display }: { display: DisplayItem }) {
-  return (
-    <details className="display-diagnostics">
-      <summary>展示诊断</summary>
-      <dl>
-        <div><dt>kind</dt><dd>{display.kind}</dd></div>
-        <div><dt>mode</dt><dd>{display.preferredMode}</dd></div>
-        <div><dt>score</dt><dd>{display.quality.score}</dd></div>
-        <div><dt>risk</dt><dd>{display.riskFlags.join(', ') || 'none'}</dd></div>
-        <div><dt>algo</dt><dd>{display.diagnostics.algorithmVersion}</dd></div>
-      </dl>
-      <ul>
-        {display.rules.map(
-          (rule) => (
-          <li key={rule.id}>
-            <strong>{rule.label}</strong>
-            <span>{rule.reason}</span>
-          </li>
-        ))}
-      </ul>
-    </details>
-  )
 }
 
 export class DisplayCardBoundary extends Component<
@@ -1193,6 +1205,7 @@ function ResultImageThumb({
   return (
     <div
       className="media-result-image-frame"
+      data-result-asset={asset.id}
       onWheel={
         (event) => {
         // Keep large image scrolling inside the preview viewport.

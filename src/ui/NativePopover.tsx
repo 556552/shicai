@@ -1,9 +1,15 @@
-import { type CSSProperties, type HTMLAttributes, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import { nativeClassNames } from './nativeClassNames'
 import { useOverlayPresence } from './useOverlayPresence'
 
 export type NativePopoverProps = HTMLAttributes<HTMLDivElement> & {
   anchor?: ReactNode
+  /** 只覆盖横向对齐边界，纵向始终跟随真实触发控件。 */
+  alignmentRef?: RefObject<HTMLElement | null>
+  /** 触发控件与浮层的垂直间距；默认 8px。 */
+  offset?: number
+  /** 视口边缘的安全留白；默认 8px。 */
+  viewportPadding?: number
   children: ReactNode
   open?: boolean
   placement?: 'bottom-start' | 'bottom-end' | 'top-start' | 'top-end'
@@ -15,6 +21,9 @@ export type NativePopoverProps = HTMLAttributes<HTMLDivElement> & {
  */
 export function NativePopover({
   anchor,
+  alignmentRef,
+  offset = 8,
+  viewportPadding = 8,
   children,
   className,
   open = true,
@@ -41,22 +50,24 @@ export function NativePopover({
     const sync = () => {
       frame = 0
       const viewport = window.visualViewport
-      const leftEdge = (viewport?.offsetLeft ?? 0) + 8
-      const topEdge = (viewport?.offsetTop ?? 0) + 8
-      const rightEdge = leftEdge + (viewport?.width ?? window.innerWidth) - 16
-      const bottomEdge = topEdge + (viewport?.height ?? window.innerHeight) - 16
+      const padding = Math.max(0, viewportPadding)
+      const leftEdge = (viewport?.offsetLeft ?? 0) + padding
+      const topEdge = (viewport?.offsetTop ?? 0) + padding
+      const rightEdge = leftEdge + (viewport?.width ?? window.innerWidth) - padding * 2
+      const bottomEdge = topEdge + (viewport?.height ?? window.innerHeight) - padding * 2
       const rect = anchor.getBoundingClientRect()
+      const alignment = alignmentRef?.current?.getBoundingClientRect() ?? rect
       const width = popover.offsetWidth
       const height = popover.scrollHeight + 2
-      const below = Math.max(0, bottomEdge - rect.bottom - 8)
-      const above = Math.max(0, rect.top - topEdge - 8)
+      const below = Math.max(0, bottomEdge - rect.bottom - offset)
+      const above = Math.max(0, rect.top - topEdge - offset)
       const prefersTop = placement.startsWith('top')
       const placeTop = prefersTop ? above >= height || above >= below : below < height && above > below
       const maxHeight = Math.max(1, Math.min(bottomEdge - topEdge, placeTop ? above : below))
       const maxWidth = viewport && viewport.scale > 1 ? Math.max(1, rightEdge - leftEdge) : undefined
       const minWidth = rightEdge - leftEdge < 220 ? Math.max(1, rightEdge - leftEdge) : undefined
-      const left = Math.max(leftEdge, Math.min(placement.endsWith('end') ? rect.right - width : rect.left, rightEdge - width))
-      const top = Math.max(topEdge, Math.min(placeTop ? rect.top - Math.min(height, maxHeight) - 8 : rect.bottom + 8, bottomEdge - Math.min(height, maxHeight)))
+      const left = Math.max(leftEdge, Math.min(placement.endsWith('end') ? alignment.right - width : alignment.left, rightEdge - width))
+      const top = Math.max(topEdge, Math.min(placeTop ? rect.top - Math.min(height, maxHeight) - offset : rect.bottom + offset, bottomEdge - Math.min(height, maxHeight)))
       setPosition((current) => current?.left === left && current.top === top && current.maxHeight === maxHeight
         && current.maxWidth === maxWidth && current.minWidth === minWidth
         ? current : { left, top, maxHeight, maxWidth, minWidth })
@@ -66,6 +77,7 @@ export function NativePopover({
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedule)
     observer?.observe(anchor)
     observer?.observe(popover)
+    if (alignmentRef?.current && alignmentRef.current !== anchor) observer?.observe(alignmentRef.current)
     window.addEventListener('resize', schedule)
     window.addEventListener('scroll', schedule, true)
     window.visualViewport?.addEventListener('resize', schedule)
@@ -79,7 +91,7 @@ export function NativePopover({
       window.visualViewport?.removeEventListener('scroll', schedule)
       popover.hidePopover?.()
     }
-  }, [placement, rendered])
+  }, [alignmentRef, offset, placement, rendered, viewportPadding])
 
   return (
     <span

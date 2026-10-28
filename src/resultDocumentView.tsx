@@ -20,6 +20,8 @@ const LazyDisplayPlainBody = lazy(() =>
 export function ResultDocumentItem({
   display,
   rawText,
+  heading,
+  plain = false,
   markdownConfig,
   allowComplexMarkdown = false,
   readerClassName = '',
@@ -33,6 +35,8 @@ export function ResultDocumentItem({
 }: {
   display: DisplayItem
   rawText: string
+  heading?: string
+  plain?: boolean
   markdownConfig?: DisplayMarkdownConfig
   allowComplexMarkdown?: boolean
   /** 阅读字号与行距档位的类名；连续阅读同样要跟随素材库的阅读设置。 */
@@ -66,9 +70,10 @@ export function ResultDocumentItem({
     [allowComplexMarkdown, display.kind, forcedMarkdownText, normalizedMarkdownConfig, rawText],
   )
   const rendererResetKey = `${forcedMarkdownText === rawText ? 'forced' : 'auto'}:${JSON.stringify(documentMarkdownConfig)}`
-  const fallbackNotice = markdownFallbackNotice(markdownDecision)
+  const fallbackNotice = plain ? null : markdownFallbackNotice(markdownDecision)
   const document = (
     <article className={['result-document-item', `kind-${display.kind}`, readerClassName].filter(Boolean).join(' ')} ref={measureRef} aria-label={`第 ${display.index + 1} 条生成内容`}>
+      {heading ? <h3 className="result-document-heading">{heading}</h3> : null}
       {fallbackNotice ? (
         <div className="display-markdown-fallback" role="status">
           <span>{fallbackNotice.message}</span>
@@ -78,7 +83,7 @@ export function ResultDocumentItem({
         </div>
       ) : null}
       {rawText ? (
-        markdownDecision.render ? (
+        !plain && markdownDecision.render ? (
           <Suspense fallback={<pre className="result-document-raw">{rawText}</pre>}>
             <LazyMarkdownDisplay source={rawText} config={documentMarkdownConfig} />
           </Suspense>
@@ -86,7 +91,7 @@ export function ResultDocumentItem({
           <Suspense fallback={<pre className="result-document-raw">{rawText}</pre>}>
             <LazyDisplayPlainBody
               className="result-document-raw"
-              enabled={documentMarkdownConfig.linkify !== false && display.kind !== 'code'}
+              enabled={!plain && documentMarkdownConfig.linkify !== false && display.kind !== 'code'}
               text={rawText}
             />
           </Suspense>

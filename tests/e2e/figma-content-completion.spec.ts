@@ -117,7 +117,7 @@ test('Figma failed URL and repository imports retain parameters and expose a dir
   await page.locator('.import-tasks-sheet').getByRole('button', { name: /导入文档|新建导入/ }).click()
   const dialog = page.getByRole('dialog', { name: '文档导入拆分', exact: true })
   await expect(dialog.locator('.document-preview-empty-state').getByRole('button', { name: '选择文档', exact: true })).toBeVisible()
-  await expect(dialog.locator('[aria-label="搜索导入预览"]')).toBeHidden()
+  await expect(dialog.locator('[aria-label="搜索导入预览"]')).toBeVisible()
   await dialog.getByRole('textbox', { name: '网页地址', exact: true }).fill('https://example.com/article')
   await dialog.getByRole('button', { name: '导入网址', exact: true }).click()
   await expect(dialog.locator('.document-preview-empty-state')).toHaveAttribute('role', 'alert')

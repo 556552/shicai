@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { invokeLibraryViewerAction, invokeLibraryFileAction, revealLibraryFileTools } from './library-file-actions'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { LibraryFile, LibraryFileDetail, LibraryFileResource } from '../../src/libraryFileTypes'
@@ -181,10 +182,11 @@ test('原件上传保留字节，完整 Markdown 目录/资源可查看，原素
   await expect(viewer.locator('.display-markdown img')).toHaveAttribute('src', /\/resources\/11/)
   const imageLoaded = await viewer.locator('.display-markdown img').evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)
   expect(imageLoaded).toBe(true)
+  await invokeLibraryViewerAction(viewer, '按目录查看资源')
   await expect(viewer.locator('.library-resource-directory')).toHaveCount(4)
-  await viewer.getByRole('button', { name: '全部收起' }).click()
+  await invokeLibraryViewerAction(viewer, '全部收起')
   await expect(viewer.locator('.library-file-sidebar [role="treeitem"]')).toHaveCount(1)
-  await viewer.getByRole('button', { name: '全部展开' }).click()
+  await invokeLibraryViewerAction(viewer, '全部展开')
   await expect(viewer.locator('.library-file-sidebar [role="treeitem"]')).toHaveCount(6)
   await viewer.screenshot({ path: testInfo.outputPath('library-files-desktop.png') })
   await viewer.getByRole('button', { name: '关闭文件查看器' }).click()
@@ -192,6 +194,7 @@ test('原件上传保留字节，完整 Markdown 目录/资源可查看，原素
   await page.locator('.library-file-drop-zone input[type="file"]').first().setInputFiles({ name: 'binary.dat', mimeType: 'application/octet-stream', buffer: original })
   await expect(page.locator('.library-file-row').filter({ hasText: 'binary.dat' })).toBeVisible()
   expect(state.uploads.at(-1)?.bytes.equals(original)).toBe(true)
+  await page.getByRole('button', { name: '关闭文件保存中转', exact: true }).click()
   await page.getByRole('button', { name: '按行添加', exact: true }).click()
   await expect(page.locator('.material-display-button').filter({ hasText: '原有随机素材功能保留' })).toBeVisible()
 })
@@ -222,6 +225,7 @@ test('PDF 手动前进返回后书签仍正确定位，直接页码与边界同�
   await openFiles(page)
   await page.locator('.library-file-open').filter({ hasText: '目录文档.pdf' }).click()
   const viewer = page.getByRole('dialog', { name: '查看文件：目录文档.pdf' })
+  await invokeLibraryViewerAction(viewer, '显示 PDF 控件')
   const input = viewer.getByLabel('PDF 页码')
   async function expectPage(number: number) {
     await expect(input).toHaveValue(String(number))
@@ -263,13 +267,14 @@ test('未知原件可关联 HTML 完整快照，脚本隔离，支持回收恢�
   await expect(viewer.locator('iframe')).toHaveAttribute('sandbox', 'allow-same-origin')
   await viewer.getByRole('button', { name: '关闭文件查看器' }).click()
   let row = page.locator('.library-file-row').filter({ hasText: '任意原件.bin' })
-  await row.getByRole('button', { name: '移到回收站' }).click()
+  await invokeLibraryFileAction(row, '移到回收站')
   await expect(row).toHaveCount(0)
+  await revealLibraryFileTools(page)
   await page.getByRole('button', { name: '回收站', exact: true }).click()
   row = page.locator('.library-file-row').filter({ hasText: '任意原件.bin' })
   await row.getByRole('button', { name: '恢复', exact: true }).click()
   await page.getByRole('button', { name: '返回文件', exact: true }).click()
-  await row.getByRole('button', { name: '移动', exact: true }).click()
+  await invokeLibraryFileAction(row, '移动')
   await row.getByRole('button', { name: '确认移动', exact: true }).click()
   await expect(row).toHaveCount(0)
   expect(state.files.find((file) => file.id === 2)?.groupId).toBe(2)
@@ -291,7 +296,7 @@ test('窄屏文件查看器保留目录和资源且没有横向溢出', async ({
 })
 
 test('Word 九级完整源目录从无书签 PDF 导航到阅读副本，保持真实行号', async ({ context, page }) => {
-  await mockLibrary(context)
+  const state = await mockLibrary(context)
   await openFiles(page)
   await page.locator('.library-file-open').filter({ hasText: '完整Word.docx' }).click()
   const viewer = page.getByRole('dialog', { name: '查看文件：完整Word.docx' })
@@ -300,7 +305,7 @@ test('Word 九级完整源目录从无书签 PDF 导航到阅读副本，保持�
   await viewer.getByRole('treeitem', { name: /Word 标题 9/ }).click()
   await expect(viewer.locator('#library-file-4-line-17')).toBeVisible()
   await expect(viewer.locator('.library-file-sidebar [role="treeitem"]')).toHaveCount(9)
-  await expect(viewer.locator('.library-selected-resource > h3')).toHaveText('reading.md')
+  await expect(viewer.locator('.library-resource-heading > h3')).toHaveText(state.resources.find((resource) => resource.fileId === 4 && resource.fileName === 'reading.md')!.relativePath)
 })
 
 test('失败的超预算 Markdown 不读取原件，超预算关联文本也不能全量预览', async ({ context, page }) => {
@@ -328,7 +333,7 @@ test('手动刷新保留 PDF 书签和已选资源 Markdown 目录', async ({ co
   const viewer = page.getByRole('dialog', { name: '查看文件：目录文档.pdf' })
   await expect(viewer.getByRole('treeitem', { name: /Nested chapter/ })).toBeVisible()
   await viewer.getByRole('treeitem', { name: /Nested chapter/ }).click()
-  await Promise.all([page.waitForResponse('**/api/get_library_file'), viewer.getByRole('button', { name: '刷新文件详情' }).click()])
+  await Promise.all([page.waitForResponse('**/api/get_library_file'), invokeLibraryViewerAction(viewer, '刷新文件详情')])
   await expect.poll(() => state.stats.details.get(3)).toBe(2)
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   await expect(viewer.locator('.library-file-sidebar [role="treeitem"]')).toHaveCount(2)

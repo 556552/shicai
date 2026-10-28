@@ -152,7 +152,8 @@ export function BackgroundsWorkspacePage({
           <strong>最近背景</strong>
           {assets.length ? (
             <div className="background-workspace-strip" aria-label="最近背景图片">
-              {assets.slice(0, 4).map((asset) => {
+              {/* 设置页只预览最近一张，完整列表由管理入口承载，避免挤出动态开关。 */}
+              {assets.slice(0, 1).map((asset) => {
                 const name = asset.title || asset.fileName
                 return (
                   <div className="background-workspace-recent-item" key={asset.id}>

@@ -87,6 +87,25 @@ export function useBackupActions({
     })
   }
 
+  async function requestBackupRestoreConfirmation(backup: BackupData | undefined, fileName: string, onConfirm: () => Promise<void>) {
+    const preview = await import('./backupPreview')
+    const context = { data, backgroundSummary: background.summary }
+    // 中文注释：JSON 使用真实记录数；ZIP 保持流式上传，未读取的数量明确标为待校验。
+    void requestConfirm({
+      dialogClassName: 'restore-impact-dialog',
+      eyebrow: '恢复影响预览',
+      title: '恢复影响预览',
+      notice: '即将恢复所选备份，先核对影响范围。',
+      metrics: preview.restorePreviewMetrics(backup ?? null, context),
+      description: backup === undefined
+        ? `${fileName} 是完整 ZIP 备份，将覆盖当前素材库、素材、历史、语录、记忆、媒体文件和设置。`
+        : preview.restorePreviewDescription(backup, fileName, context),
+      confirmText: '确认恢复所选备份',
+      danger: true,
+      onConfirm,
+    })
+  }
+
   async function restoreBackupFromFile() {
     if (browserMode) {
       const capabilities = await loadLibraryFileCapabilities()
@@ -106,14 +125,7 @@ export function useBackupActions({
       )
       if (!imported) return
       if (imported.name.toLowerCase().endsWith('.zip') || imported.type.includes('zip')) {
-        void requestConfirm({
-          eyebrow: '恢复预览',
-          title: '确认恢复完整备份',
-          description: `${imported.name} 是完整 ZIP 备份，将覆盖当前素材库、素材、历史、语录、记忆、媒体文件和设置。`,
-          confirmText: '确认覆盖恢复',
-          danger: true,
-          onConfirm: () => restoreBrowserBackup(imported),
-        })
+        await requestBackupRestoreConfirmation(undefined, imported.name, () => restoreBrowserBackup(imported))
         return
       }
       let backup: BackupData
@@ -123,14 +135,7 @@ export function useBackupActions({
         setNotice('备份文件格式不正确')
         return
       }
-      void requestConfirm({
-        eyebrow: '恢复预览',
-        title: '确认恢复备份',
-        description: (await import('./backupPreview')).restorePreviewDescription(backup, imported.name, { data, backgroundSummary: background.summary }),
-        confirmText: '确认覆盖恢复',
-        danger: true,
-        onConfirm: () => restoreParsedBackup(backup),
-      })
+      await requestBackupRestoreConfirmation(backup, imported.name, () => restoreParsedBackup(backup))
       return
     }
 
@@ -143,14 +148,7 @@ export function useBackupActions({
       } catch {
         throw new Error('备份文件格式不正确')
       }
-      void requestConfirm({
-        eyebrow: '恢复预览',
-        title: '确认恢复备份',
-        description: (await import('./backupPreview')).restorePreviewDescription(backup, imported.fileName, { data, backgroundSummary: background.summary }),
-        confirmText: '确认覆盖恢复',
-        danger: true,
-        onConfirm: () => restoreParsedBackup(backup),
-      })
+      await requestBackupRestoreConfirmation(backup, imported.fileName, () => restoreParsedBackup(backup))
     })
   }
 

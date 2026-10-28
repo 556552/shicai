@@ -1,5 +1,6 @@
-import { Download, History, LogOut, RefreshCw, Search, Undo2, Upload } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import restoreNoteAsset from '../assets/settings/restore-note.svg'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
 import {
   type DataDiagnostics,
   formatFileSize,
@@ -19,9 +20,10 @@ import { opsStatusSummaryLabel } from './opsStatusLabel'
 import { useOpsBackend, type OperationJournalQuery } from './backendHooks'
 import { createVisibleFallbackCoordinator } from './useAppResourceRefresh'
 import type { AutomationTaskConfig, AutomationTaskPatch } from './automationTypes'
-import { ConfirmDialog } from './dialogs'
 import {
+  DialogPortal,
   NativeButton,
+  NativeDialog,
   NativeCheckbox,
   NativeEmptyState,
   NativeSearchField,
@@ -71,6 +73,7 @@ export type OpsGovernancePanelProps = {
   onSaveAccessMode: (readOnly: boolean) => Promise<boolean>
   onUpdateBackupTask: (patch: AutomationTaskPatch) => void
   onRunBackupTask: () => void | Promise<boolean>
+  onManagedBackupsChange?: (count: number | null) => void
   onManagedBackupRestored: (result: MutationResult) => void | Promise<void>
 }
 
@@ -350,6 +353,7 @@ export function OpsGovernancePanel({
   onUpdateBackupTask,
   onRunBackupTask,
   onManagedBackupRestored,
+  onManagedBackupsChange,
 }: OpsGovernancePanelProps) {
   const opsBackend = useOpsBackend()
   const [activeView, setActiveView] = useState<GovernanceView>('quality')
@@ -582,13 +586,18 @@ export function OpsGovernancePanel({
 
   const refreshManagedBackups = useCallback(async () => {
     if (!statusOk) return
+    onManagedBackupsChange?.(null)
     try {
-      setManagedBackups(await opsBackend.listManagedBackups())
+      const backups = await opsBackend.listManagedBackups()
+      setManagedBackups(backups)
+      // 中文注释：主栏共享真实恢复点数量，尚未读取或失败不能被当成空列表。
+      onManagedBackupsChange?.(backups.length)
       setManagedBackupError('')
     } catch (error) {
       setManagedBackupError(error instanceof Error ? error.message : '备份列表读取失败')
+      onManagedBackupsChange?.(null)
     }
-  }, [opsBackend, statusOk])
+  }, [onManagedBackupsChange, opsBackend, statusOk])
 
   useEffect(() => {
     if (!statusOk) return
@@ -692,11 +701,9 @@ export function OpsGovernancePanel({
         </div>
         <div className="button-row stretch">
           <NativeButton className="native-action-button" onClick={onExportBackup} disabled={!statusOk || busy}>
-            <Download size={17} />
             <span>导出备份</span>
           </NativeButton>
           <NativeButton className="native-action-button" onClick={onImportBackup} disabled={!statusOk || busy}>
-            <Upload size={17} />
             <span>导入恢复</span>
           </NativeButton>
           <NativeButton className="native-action-button" onClick={() => void onRunBackupTask()} disabled={!statusOk || busy}>
@@ -743,7 +750,8 @@ export function OpsGovernancePanel({
             label={<span>恢复前强制差异预览</span>}
             onChange={(event) => onUpdateBackupTask({ backupPreviewBeforeRestore: event.target.checked })}
           />
-          <span className="backup-policy-summary">
+          <span className="backup-policy-summary backup-policy-note">
+            <NativeAssetIcon asset={restoreNoteAsset} size={14} />
             {backupTask.enabled
               ? `服务端每 ${Math.max(1, Math.round(backupTask.intervalMinutes / 60))} 小时执行 · 保留 ${backupTask.backupRetentionCount ?? 10} 份 · ${backupTask.backupIncludeMedia === false ? '不含媒体' : '包含媒体'}`
               : '服务端自动备份已关闭，仍可手动创建恢复点'}
@@ -752,9 +760,7 @@ export function OpsGovernancePanel({
         <div className="backup-point-section">
           <div className="backup-point-head">
             <strong>服务端恢复点</strong>
-            <NativeButton className="native-icon-action" title="刷新恢复点" onClick={() => void refreshManagedBackups()} disabled={busy}>
-              <RefreshCw size={15} />
-            </NativeButton>
+            <NativeButton className="native-action-button compact" title="刷新恢复点" onClick={() => void refreshManagedBackups()} disabled={busy}>刷新</NativeButton>
           </div>
           {managedBackupError ? <span className="backup-policy-summary">{managedBackupError}</span> : null}
           {managedBackups.length ? (
@@ -825,18 +831,14 @@ export function OpsGovernancePanel({
             <strong>{opsStatusSummaryLabel(opsStatus)}</strong>
           </div>
           <div className="button-row">
-            <NativeButton className="native-icon-action" title="刷新服务器状态" onClick={onRefreshOpsStatus} disabled={busy}>
-              <RefreshCw size={17} />
-            </NativeButton>
+            <NativeButton className="native-action-button compact" title="刷新服务器状态" onClick={onRefreshOpsStatus} disabled={busy}>刷新</NativeButton>
             <NativeButton className="native-action-button" onClick={onRefreshGovernance} disabled={busy || !statusOk}>
               <span>刷新治理</span>
             </NativeButton>
             <NativeButton className="native-action-button" onClick={onRunDataDiagnostics} disabled={busy || !statusOk}>
               <span>数据体检</span>
             </NativeButton>
-            <NativeButton className="native-icon-action" title="导出诊断包" onClick={onExportDiagnosticBundle} disabled={busy || !statusOk}>
-              <Download size={17} />
-            </NativeButton>
+            <NativeButton className="native-action-button compact" title="导出诊断包" onClick={onExportDiagnosticBundle} disabled={busy || !statusOk}>导出诊断包</NativeButton>
             <NativeButton className="native-action-button" onClick={onRunMediaConsistencyCheck} disabled={busy || !statusOk}>
               <span>媒体巡检</span>
             </NativeButton>
@@ -1058,11 +1060,9 @@ export function OpsGovernancePanel({
 
                       <div className="governance-actions">
                         <NativeButton className="native-action-button" type="button" onClick={onRunDataDiagnostics} disabled={busy || !statusOk || !browserMode}>
-                          <RefreshCw size={15} />
                           <span>重新体检</span>
                         </NativeButton>
                         <NativeButton className="native-action-button" type="button" onClick={onExportDiagnosticBundle} disabled={busy || !statusOk || !browserMode}>
-                          <Download size={15} />
                           <span>导出诊断包</span>
                         </NativeButton>
                       </div>
@@ -1120,7 +1120,6 @@ export function OpsGovernancePanel({
                       description="体检会检查空内容、重复素材、媒体异常、回收站积压和访问失败。"
                       action={
                         <NativeButton className="native-action-button" type="button" onClick={onRunDataDiagnostics} disabled={busy || !statusOk || !browserMode}>
-                          <Search size={15} />
                           <span>开始体检</span>
                         </NativeButton>
                       }
@@ -1139,7 +1138,6 @@ export function OpsGovernancePanel({
                       <span>清空选择</span>
                     </NativeButton>
                     <NativeButton className="native-action-button primary" type="button" onClick={() => void restoreSelectedRecycleEntries()} disabled={!selectedRecycleEntries.length || busy || !browserMode}>
-                      <Undo2 size={15} />
                       <span>批量恢复 {selectedRecycleEntries.length || ''}</span>
                     </NativeButton>
                   </div>
@@ -1155,7 +1153,6 @@ export function OpsGovernancePanel({
                               <small>{entry.summary || '无摘要'} · 删除于 {entry.deletedAt.slice(0, 16)}{entry.deletedBy ? ` · ${entry.deletedBy}` : ''}</small>
                             </div>
                             <NativeButton className="native-action-button compact" type="button" onClick={() => void onRestoreRecycleEntry(entry)} disabled={busy || !browserMode}>
-                              <Undo2 size={14} />
                               <span>恢复</span>
                             </NativeButton>
                           </article>
@@ -1178,7 +1175,6 @@ export function OpsGovernancePanel({
                       <span>清空选择</span>
                     </NativeButton>
                     <NativeButton className="native-action-button primary" type="button" onClick={() => void undoSelectedOperations()} disabled={!selectedOperationEntries.length || busy || !browserMode}>
-                      <Undo2 size={15} />
                       <span>批量撤销 {selectedOperationEntries.length || ''}</span>
                     </NativeButton>
                   </div>
@@ -1196,7 +1192,6 @@ export function OpsGovernancePanel({
                             </div>
                             {undoable ? (
                               <NativeButton className="native-action-button compact" type="button" onClick={() => void onUndoOperationEntry(entry)} disabled={busy || !browserMode}>
-                                <Undo2 size={14} />
                                 <span>撤销</span>
                               </NativeButton>
                             ) : (
@@ -1216,7 +1211,6 @@ export function OpsGovernancePanel({
                 <div className="governance-pane">
                   <div className="governance-actions">
                     <NativeButton className="native-action-button" type="button" onClick={() => void refreshObjectVersions()} disabled={objectVersionsLoading || busy}>
-                      <RefreshCw size={15} />
                       <span>{objectVersionsLoading ? '读取中' : '刷新版本'}</span>
                     </NativeButton>
                     <span className="governance-row-state">
@@ -1225,18 +1219,16 @@ export function OpsGovernancePanel({
                   </div>
                   {objectVersionsError ? (
                     <NativeEmptyState
-                      icon={<History size={20} />}
                       title="对象版本读取失败"
                       description={objectVersionsError}
                       action={
                         <NativeButton className="native-action-button" type="button" onClick={() => void refreshObjectVersions()}>
-                          <RefreshCw size={15} />
                           <span>重试</span>
                         </NativeButton>
                       }
                     />
                   ) : objectVersionsLoading && !objectVersions.length ? (
-                    <NativeEmptyState icon={<History size={20} />} title="正在读取对象版本" description="正在装载字段级变更记录。" />
+                    <NativeEmptyState title="正在读取对象版本" description="正在装载字段级变更记录。" />
                   ) : filteredObjectVersions.length ? (
                     <div className="governance-list object-version-list">
                       {filteredObjectVersions.map((entry) => (
@@ -1254,14 +1246,13 @@ export function OpsGovernancePanel({
                             disabled={!entry.canRestore || busy || restoringObjectVersionId === entry.id}
                             title={entry.canRestore ? '恢复到本次变更前' : '创建版本没有可恢复的变更前快照'}
                           >
-                            <Undo2 size={14} />
                             <span>{restoringObjectVersionId === entry.id ? '恢复中' : '恢复到变更前'}</span>
                           </NativeButton>
                         </article>
                       ))}
                     </div>
                   ) : (
-                    <NativeEmptyState icon={<History size={20} />} title="暂无匹配的对象版本" description="修改对象后会记录字段差异、操作者和来源设备。" />
+                    <NativeEmptyState title="暂无匹配的对象版本" description="修改对象后会记录字段差异、操作者和来源设备。" />
                   )}
                 </div>
               ) : null}
@@ -1277,11 +1268,9 @@ export function OpsGovernancePanel({
                   </div>
                   <div className="governance-actions">
                     <NativeButton className="native-action-button" type="button" onClick={() => void refreshAccessAudit()} disabled={busy || accessAuditLoading || !statusOk}>
-                      <RefreshCw size={15} />
                       <span>{accessAuditLoading ? '读取中' : '刷新审计'}</span>
                     </NativeButton>
                     <NativeButton className="native-action-button primary" type="button" onClick={() => void revokeAccessSession('others')} disabled={busy || accessAuditLoading || !otherAccessSessionCount}>
-                      <LogOut size={15} />
                       <span>登出其他设备</span>
                     </NativeButton>
                     <NativeButton
@@ -1315,7 +1304,6 @@ export function OpsGovernancePanel({
                                 <span className="governance-row-state">当前</span>
                               ) : (
                                 <NativeButton className="native-action-button compact" type="button" onClick={() => void revokeAccessSession('session', session.id)} disabled={busy || accessAuditLoading}>
-                                  <LogOut size={14} />
                                   <span>登出</span>
                                 </NativeButton>
                               )}
@@ -1384,7 +1372,6 @@ export function OpsGovernancePanel({
                       description="运行巡检后会显示缺失、孤儿和大小异常文件。"
                       action={
                         <NativeButton className="native-action-button" type="button" onClick={onRunMediaConsistencyCheck} disabled={busy || !statusOk || !browserMode}>
-                          <Search size={15} />
                           <span>媒体巡检</span>
                         </NativeButton>
                       }
@@ -1486,28 +1473,55 @@ export function OpsGovernancePanel({
         )}
       </div>
       {pendingManagedRestore ? (
-        <ConfirmDialog
-          eyebrow={pendingManagedRestore.preview ? '恢复点差异预览' : '服务端恢复点'}
-          title="确认恢复服务端备份"
-          description={managedRestoreDescription(pendingManagedRestore.backup, pendingManagedRestore.preview)}
-          confirmText="确认恢复到此点"
-          danger
-          busy={Boolean(managedBackupBusyId)}
-          onCancel={() => setPendingManagedRestore(null)}
-          onConfirm={() => void confirmManagedRestore()}
-        />
+        <DialogPortal>
+          <NativeDialog
+            className="workspace-form-dialog governance-confirm-dialog governance-backup-confirm"
+            overlayClassName="workspace-form-dialog-overlay"
+            label="确认恢复服务端备份"
+            title="数据治理中心"
+            aria-label="确认恢复服务端备份"
+            aria-labelledby={undefined}
+            aria-busy={Boolean(managedBackupBusyId)}
+            data-dialog-busy={managedBackupBusyId ? 'true' : undefined}
+            onClose={managedBackupBusyId ? undefined : () => setPendingManagedRestore(null)}
+            footer={<>
+              <NativeButton disabled={Boolean(managedBackupBusyId)} onClick={() => setPendingManagedRestore(null)}>取消</NativeButton>
+              <NativeButton variant="primary" disabled={Boolean(managedBackupBusyId)} onClick={() => void confirmManagedRestore()}>{managedBackupBusyId ? '恢复中' : '确认恢复到此点'}</NativeButton>
+            </>}
+          >
+            <p className="governance-confirm-feedback danger-text">确认恢复服务端备份。恢复前核对选中恢复点、差异和校验信息。</p>
+            <div className="governance-confirm-details">
+              <strong>选中恢复点</strong>
+              <p>{managedBackupTime(pendingManagedRestore.backup.createdAt)} · {verificationLabel(pendingManagedRestore.backup)}</p>
+            </div>
+            <p className="governance-confirm-feedback">{managedRestoreDescription(pendingManagedRestore.backup, pendingManagedRestore.preview)}</p>
+          </NativeDialog>
+        </DialogPortal>
       ) : null}
       {pendingObjectVersionRestore ? (
-        <ConfirmDialog
-          eyebrow={`${objectVersionTargetLabel(pendingObjectVersionRestore.targetType)}版本`}
-          title={`恢复“${pendingObjectVersionRestore.targetLabel || pendingObjectVersionRestore.targetKey}”`}
-          description={`将当前对象恢复到 ${pendingObjectVersionRestore.createdAt.slice(0, 16)} 这次变更前的状态；恢复操作本身也会生成新版本，可继续追溯。`}
-          confirmText="确认一键恢复"
-          danger
-          busy={restoringObjectVersionId === pendingObjectVersionRestore.id}
-          onCancel={() => setPendingObjectVersionRestore(null)}
-          onConfirm={() => void confirmObjectVersionRestore()}
-        />
+        <DialogPortal>
+          <NativeDialog
+            className="workspace-form-dialog governance-confirm-dialog governance-version-confirm"
+            overlayClassName="workspace-form-dialog-overlay"
+            label={`恢复“${pendingObjectVersionRestore.targetLabel || pendingObjectVersionRestore.targetKey}”`}
+            title="数据治理中心"
+            aria-label={`恢复“${pendingObjectVersionRestore.targetLabel || pendingObjectVersionRestore.targetKey}”`}
+            aria-labelledby={undefined}
+            aria-busy={restoringObjectVersionId === pendingObjectVersionRestore.id}
+            data-dialog-busy={restoringObjectVersionId === pendingObjectVersionRestore.id ? 'true' : undefined}
+            onClose={restoringObjectVersionId === pendingObjectVersionRestore.id ? undefined : () => setPendingObjectVersionRestore(null)}
+            footer={<>
+              <NativeButton disabled={restoringObjectVersionId === pendingObjectVersionRestore.id} onClick={() => setPendingObjectVersionRestore(null)}>取消</NativeButton>
+              <NativeButton variant="primary" disabled={restoringObjectVersionId === pendingObjectVersionRestore.id} onClick={() => void confirmObjectVersionRestore()}>{restoringObjectVersionId === pendingObjectVersionRestore.id ? '恢复中' : '确认一键恢复'}</NativeButton>
+            </>}
+          >
+            <div className="governance-confirm-details">
+              <strong>{`恢复“${pendingObjectVersionRestore.targetLabel || pendingObjectVersionRestore.targetKey}”`}</strong>
+              <p>将当前对象恢复到 {pendingObjectVersionRestore.createdAt.slice(0, 16)} 这次变更前的状态。</p>
+            </div>
+            <p className="governance-confirm-feedback">恢复操作本身也会生成新版本，可继续追溯。</p>
+          </NativeDialog>
+        </DialogPortal>
       ) : null}
     </>
   )

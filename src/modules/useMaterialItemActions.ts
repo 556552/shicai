@@ -27,6 +27,13 @@ type MaterialItemBackend = Pick<ReturnType<typeof useMaterialBackend>,
   | 'updateItemMeta'
 >
 
+/** 移动成功后保留独立回执；选择清空或切换素材库不会丢失结果。 */
+export type MaterialMoveReceipt = {
+  count: number
+  source: MaterialGroup
+  target: MaterialGroup
+}
+
 type MaterialItemOfflineEdits = Pick<ReturnType<typeof useOfflineEditQueue>, 'runMutation'>
 
 type MaterialItemActionSetters = {
@@ -238,15 +245,19 @@ export function useMaterialItemActions({
   async function batchReplaceItems() {
     const ids = [...selectedItemIds]
     const findText = batchReplaceFind.trim()
-    if (!ids.length || !findText) return
-    await runAction(async () => {
+    if (!ids.length || !findText) return null
+    let receipt: { checkedCount: number; updatedCount?: number } | null = null
+    const success = await runAction(async () => {
       const result = await backend.batchReplaceItems(ids, selectedGroupId, findText, batchReplaceValue)
+      const counts = result as typeof result & { checkedCount?: number; updatedCount?: number }
+      receipt = { checkedCount: counts.checkedCount ?? ids.length, updatedCount: counts.updatedCount }
       setSelectedItemIds(new Set())
       setBatchReplaceFind('')
       setBatchReplaceValue('')
       applyData(result.data)
       setUndoableBatchNotice(result.message)
     })
+    return success ? receipt : null
   }
 
   async function batchUpdateItemWeights() {
@@ -321,30 +332,43 @@ export function useMaterialItemActions({
 
   async function moveSelectedItems() {
     const ids = [...selectedItemIds]
-    if (!ids.length || moveTargetGroupId === null) return
-    await runAction(async () => {
+    if (!ids.length || moveTargetGroupId === null) return null
+    let receipt: MaterialMoveReceipt | null = null
+    const succeeded = await runAction(async () => {
       const result = await backend.moveItems(ids, moveTargetGroupId, selectedGroupId)
+      const count = (result as typeof result & { movedCount?: number }).movedCount
+      const source = result.data?.groups.find((group) => group.id === selectedGroupId)
+      const target = result.data?.groups.find((group) => group.id === moveTargetGroupId)
+      // 仅使用服务端实际改动数和库统计，旧端没有回执时仍保留原有成功通知。
+      if (typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 && source && target) receipt = { count, source, target }
       setSelectedItemIds(new Set())
       applyData(result.data)
       setUndoableBatchNotice(result.message)
     })
+    return succeeded ? receipt : null
   }
 
   async function moveSelectedItemsToNewGroup() {
     const ids = [...selectedItemIds]
     const name = moveNewGroupName.trim()
-    if (!ids.length || !name) return
-    await runAction(async () => {
+    if (!ids.length || !name) return null
+    let receipt: MaterialMoveReceipt | null = null
+    const succeeded = await runAction(async () => {
       const result = await backend.moveItemsToNewGroup(ids, selectedGroupId, name)
+      const moved = result as typeof result & { movedCount?: number; targetGroupId?: number }
+      const source = result.data?.groups.find((group) => group.id === selectedGroupId)
+      const target = result.data?.groups.find((group) => group.id === moved.targetGroupId)
+      if (typeof moved.movedCount === 'number' && Number.isSafeInteger(moved.movedCount) && moved.movedCount >= 0 && source && target) receipt = { count: moved.movedCount, source, target }
       setSelectedItemIds(new Set())
       setMoveNewGroupName('')
       applyData(result.data)
       setUndoableBatchNotice(result.message)
     })
+    return succeeded ? receipt : null
   }
 
   async function tagSelectedItems() {
-    const rawTags = batchTagValue.trim().split(/[,，、;；\/\s]+/).filter(Boolean)
+    const rawTags = batchTagValue.trim().split(/[,，、;；/\s]+/).filter(Boolean)
     const normalizedTags = rawTags.map(normalizeTagInput)
     // 先完整校验，避免非法标签夹在有效项中时发生部分写入。
     if (normalizedTags.some((tag) => !tag)) {

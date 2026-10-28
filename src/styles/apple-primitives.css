@@ -5,7 +5,8 @@
   align-items: center;
   justify-content: center;
   gap: var(--apple-space-1-5);
-  padding: 0 var(--apple-space-3);
+  /* 设计描边位于控件内侧，扣除 1px 边线后仍保留 12px 的可见左右留白。 */
+  padding: 0 calc(var(--apple-space-3) - var(--apple-space-px));
   border: 1px solid transparent;
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
@@ -243,6 +244,12 @@ kbd,
   user-select: none;
 }
 
+.native-checkbox {
+  min-height: var(--apple-icon-control-height);
+  gap: var(--apple-space-1);
+  color: var(--apple-text);
+}
+
 .native-checkbox-input,
 :is(.select-box, .native-toggle, .check-option) input[type='checkbox'] {
   -webkit-appearance: none;
@@ -255,6 +262,10 @@ kbd,
   border-radius: var(--apple-radius-inner);
   background: var(--apple-surface);
   box-shadow: none;
+}
+
+.native-checkbox-input {
+  margin: var(--apple-space-2);
 }
 
 .native-checkbox-input:checked,
@@ -290,10 +301,10 @@ kbd,
   z-index: 1;
 }
 
-/* macOS switch metrics: 40×22 track, 18px knob, 2px inset all around. */
+/* 设计开关共用 42×24 轨道，20px 滑块保留四周 2px 留白。 */
 .native-switch-track {
-  width: 40px;
-  height: 22px;
+  width: 42px;
+  height: 24px;
   position: relative;
   flex: 0 0 auto;
   border-radius: var(--apple-radius-pill);
@@ -306,8 +317,8 @@ kbd,
   position: absolute;
   top: var(--apple-space-0-5);
   left: var(--apple-space-0-5);
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: var(--apple-switch-knob);
   box-shadow: var(--apple-switch-knob-shadow);
@@ -530,12 +541,12 @@ kbd,
   min-width: 0;
   display: inline-flex;
   align-items: center;
-  gap: 0;
-  padding: var(--apple-segment-padding);
+  gap: var(--apple-space-0-5);
+  padding: var(--apple-segment-padding) var(--apple-space-1);
   overflow: hidden;
   border: 0;
   border-radius: var(--apple-radius-control);
-  background: var(--apple-control);
+  background: var(--apple-surface-secondary);
 }
 
 .native-segmented-thumb {
@@ -545,7 +556,7 @@ kbd,
   z-index: 0;
   width: var(--segment-thumb-width, 0px);
   height: calc(100% - (var(--apple-segment-padding) * 2));
-  border-radius: var(--apple-radius-control);
+  border-radius: var(--apple-radius-field);
   background: var(--apple-segment-thumb);
   box-shadow: var(--apple-segment-thumb-shadow);
   opacity: 0;
@@ -574,13 +585,15 @@ kbd,
   flex: 1 1 0;
   align-items: center;
   justify-content: center;
-  padding: 0 var(--apple-space-2-5);
+  padding: 0;
   border: 0;
-  border-radius: var(--apple-radius-control);
-  color: var(--apple-text-secondary);
+  border-radius: var(--apple-radius-field);
+  color: var(--apple-text);
   background: transparent;
   font: inherit;
   font-weight: var(--apple-weight-medium);
+  font-size: var(--apple-type-subheadline);
+  line-height: var(--apple-leading-caption);
   -webkit-tap-highlight-color: transparent;
   transition:
     background var(--apple-motion-fast) var(--apple-ease),
@@ -605,7 +618,7 @@ kbd,
   color: var(--apple-text);
   background: var(--apple-segment-thumb);
   box-shadow: var(--apple-segment-thumb-shadow);
-  font-weight: var(--apple-weight-semibold);
+  font-weight: var(--apple-weight-medium);
 }
 
 .native-segmented-option.active:hover:not(:disabled) {
@@ -795,6 +808,7 @@ kbd,
 
 .native-dialog-overlay,
 .native-sheet-overlay {
+  backdrop-filter: var(--apple-material-flat);
   position: fixed;
   inset: 0;
   z-index: var(--apple-z-sheet);
@@ -802,8 +816,6 @@ kbd,
   justify-content: center;
   padding: var(--apple-space-5);
   background: var(--apple-overlay);
-  -webkit-backdrop-filter: var(--apple-material-thin);
-  backdrop-filter: var(--apple-material-thin);
 }
 
 .native-dialog-overlay {
@@ -829,11 +841,11 @@ kbd,
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 0.5px solid var(--apple-separator);
-  border-radius: var(--apple-radius-overlay);
+  border: 0;
+  border-radius: var(--apple-radius-dialog);
   color: var(--apple-text);
   background: var(--apple-surface);
-  box-shadow: var(--apple-shadow-strong);
+  box-shadow: var(--apple-shadow-dialog);
 }
 
 .native-sheet {

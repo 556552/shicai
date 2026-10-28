@@ -1,3 +1,4 @@
+import { PreviewTargetGroupMenu } from './DocumentPreviewTargetGroupMenu'
 import { DocumentImportEmptyState } from './DocumentImportEmptyState'
 import { scrollableKeyDown } from './ui/scrollableKeyboard'
 import { useInitialDocumentFile } from './modules/useDocumentImportFocus'
@@ -25,8 +26,6 @@ import {
   Trash2,
   Upload,
   X,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react'
 import {
   type ClipboardEvent as ReactClipboardEvent,
@@ -38,7 +37,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import { flushSync } from 'react-dom'
 import { pickBrowserFiles } from './backend'
 import {
   codeRepositoryImportStatus,
@@ -133,7 +131,6 @@ import {
   numberOrEmpty,
   padNumber,
   pageNumberRange,
-  PREVIEW_TARGET_GROUP_PAGE_SIZE,
   randomId,
   renderImportTitle,
   resolveTargetGroupId,
@@ -149,7 +146,6 @@ import {
   summarizeSelectedTargets,
   uniqueSourceLabels,
   useVirtualPreviewWindow,
-  visiblePreviewTargetGroups,
   withImageExtension,
   withSourceTags,
   writeImportReport,
@@ -210,63 +206,6 @@ const SMART_SLICE_PADDING = 18
 const PDF_RENDER_BACKGROUND = 'white'
 const MAX_RENDER_PAGES_DESKTOP = 12
 const MAX_RENDER_PAGES_MOBILE = 4
-
-// 预览行只在打开时挂目标库 options，避免行数×库数预先展开 NativeMenu。
-function PreviewTargetGroupMenu({
-  value,
-  defaultLabel,
-  groups,
-  disabled,
-  onChange,
-}: {
-  value: number | ''
-  defaultLabel: string
-  groups: DocumentTargetGroup[]
-  disabled?: boolean
-  onChange: (next: number | '') => void
-}) {
-  const [expanded, setExpanded] = useState(false)
-  const [query, setQuery] = useState('')
-  const selected = typeof value === 'number' ? groups.find((group) => group.id === value) : undefined
-  const visibleGroups = expanded
-    ? visiblePreviewTargetGroups(groups, value, query, PREVIEW_TARGET_GROUP_PAGE_SIZE).groups
-    : selected ? [selected] : []
-  const showSearch = expanded && groups.length > PREVIEW_TARGET_GROUP_PAGE_SIZE
-
-  function expand() {
-    if (!expanded) flushSync(() => setExpanded(true))
-  }
-
-  return (
-    <div className="document-preview-target-wrap">
-      {showSearch ? (
-        <NativeTextField
-          className="document-preview-target-search"
-          value={query}
-          placeholder="搜索素材库"
-          aria-label="搜索目标素材库"
-          onChange={(event) => setQuery(event.target.value)}
-          onPointerDown={(event) => event.stopPropagation()}
-        />
-      ) : null}
-      <NativeMenu
-        className="document-preview-target"
-        title="目标素材库"
-        value={value === '' ? '' : String(value)}
-        onChange={(event) => onChange(selectNumberValue(event.target.value))}
-        disabled={disabled}
-        onPointerDown={expand}
-        onFocus={expand}
-        onBlur={() => setExpanded(false)}
-      >
-        <option value="">默认：{defaultLabel}</option>
-        {visibleGroups.map((group) => (
-          <option key={group.id} value={group.id}>{group.name}</option>
-        ))}
-      </NativeMenu>
-    </div>
-  )
-}
 
 export function DocumentImportDialog({
   disabled,
@@ -591,6 +530,7 @@ export function DocumentImportDialog({
       }))
       setStatusText(`${source.fileName} 第 ${pageNumber} 页已加载，可框选节选`)
     } catch (error) {
+      if (!isCurrentDocumentJob(jobId)) return
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
     } finally {
@@ -659,9 +599,16 @@ export function DocumentImportDialog({
     setStatusText('请选择文本、DOCX、EPUB、HTML、PDF、图片或输入网址')
   }
 
+  // 取消保留来源参数，复用已有清理流程停止 PDF/Worker 并忽略迟到结果。
+  function cancelDocumentRead() {
+    resetImportState(false)
+    setLoading(false)
+    setStatusText('已取消读取，可重新选择导入来源')
+  }
+
   async function loadDocumentFile(initial?: File) {
     setLoading(true)
-    let jobId = 0
+    let jobId = startDocumentJob()
     try {
       if (initial && importPolicy.maxFileBytes && initial.size > importPolicy.maxFileBytes) throw new Error(`文档超过当前导入上限 ${formatFileSize(importPolicy.maxFileBytes)}`)
       const importedFiles = initial ? [initial] : await pickBrowserFiles(DOCUMENT_IMPORT_ACCEPT, {
@@ -669,6 +616,7 @@ export function DocumentImportDialog({
         maxTotalBytes: importPolicy.maxTotalBytes,
         label: '导入文档',
       })
+      if (!isCurrentDocumentJob(jobId)) return
       if (!importedFiles.length) return
       trackProductEvent('import_stage', {
         correlationId: analyticsFlowIdRef.current,
@@ -725,10 +673,13 @@ export function DocumentImportDialog({
     const jobId = startDocumentJob()
     try {
       setStatusText('正在安全读取网页内容')
-      const fetched = await sourceBackend.fetchWebDocument(requestedUrl)
+      const fetched = await sourceBackend.fetchWebDocument(requestedUrl, documentAbortRef.current?.signal)
       if (!isCurrentDocumentJob(jobId)) return
-      applyReadableDocument(await readFetchedWebDocument(fetched), new Blob([fetched.html]).size)
+      const document = await readFetchedWebDocument(fetched)
+      if (!isCurrentDocumentJob(jobId)) return
+      applyReadableDocument(document, new Blob([fetched.html]).size)
     } catch (error) {
+      if (!isCurrentDocumentJob(jobId)) return
       // 保留地址和导入参数，用同一入口明确提供失败重试。
       setSourceRetry('url')
       setStatusText(errorMessage(error))
@@ -752,6 +703,7 @@ export function DocumentImportDialog({
       if (!isCurrentDocumentJob(jobId)) return
       applyReadableDocument(document, new Blob([document.content]).size)
     } catch (error) {
+      if (!isCurrentDocumentJob(jobId)) return
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
     } finally {
@@ -778,6 +730,7 @@ export function DocumentImportDialog({
       if (!isCurrentDocumentJob(jobId)) return
       applyReadableDocument(document, new Blob([document.content]).size)
     } catch (error) {
+      if (!isCurrentDocumentJob(jobId)) return
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
     } finally {
@@ -816,7 +769,7 @@ export function DocumentImportDialog({
           maxChunks: 5000,
           gitTimeoutMs: 90000,
         },
-      })
+      }, documentAbortRef.current?.signal)
       if (!isCurrentDocumentJob(jobId)) return
       const blocks = codeRepositoryPreviewBlocks(result)
       if (!blocks.length) throw new Error('仓库中没有符合当前过滤规则的可导入代码')
@@ -840,6 +793,7 @@ export function DocumentImportDialog({
       })))) return
       setStatusText(codeRepositoryImportStatus(result))
     } catch (error) {
+      if (!isCurrentDocumentJob(jobId)) return
       // 保留地址和导入参数，用同一入口明确提供失败重试。
       setSourceRetry('repository')
       setStatusText(errorMessage(error))
@@ -906,6 +860,7 @@ export function DocumentImportDialog({
       }
       await loadPdfFiles(importedFiles, jobId, true)
     } catch (error) {
+      if (!isCurrentDocumentJob(jobId)) return
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
     } finally {
@@ -1115,6 +1070,7 @@ export function DocumentImportDialog({
       setStatusText(`${state.fileName} 已渲染第 ${from}-${to} 页，共 ${pages.length} 页`)
     } catch (error) {
       revokePdfPages(pages)
+      if (!isCurrentDocumentJob(jobId)) return
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
     } finally {
@@ -1248,6 +1204,7 @@ export function DocumentImportDialog({
         : `已用 ${label} ${nextItems.length} 页整页创建当前多图素材`
       addPreviewItemsToCurrentGallery(nextItems, message)
     } catch (error) {
+      if (!isCurrentDocumentJob(jobId)) return
       setStatusText(errorMessage(error))
       onNotice(errorMessage(error))
     } finally {
@@ -2533,9 +2490,11 @@ export function DocumentImportDialog({
               {importDisplaySize ? ` · ${formatFileSize(importDisplaySize)}` : ''}
             </p>
           </div>
-          <NativeButton autoFocus className="native-icon-action" disabled={loading} leadingIcon={<X size={20} />} onClick={() => closeDialog()} title="关闭" />
+          <NativeButton autoFocus className="native-icon-action" disabled={loading} leadingIcon={<span className="document-import-close-symbol" aria-hidden="true" />} onClick={() => closeDialog()} title="关闭" />
         </header>
 
+        {/* 来源、预览和操作栏共用可滚动视口，保持短屏下每个命令均可访问。 */}
+        <div className="document-import-content">
         <ol className="document-import-stages" aria-label="导入进度">
           {['读取', '解析', '拆分', '入库'].map((label, index) => (
             <li aria-current={index === importWorkflowStage ? 'step' : undefined} data-state={index < importWorkflowStage ? 'complete' : index === importWorkflowStage ? 'active' : 'pending'} key={label}>
@@ -2652,6 +2611,7 @@ export function DocumentImportDialog({
             </div>
 
 	            <div className="document-random-row">
+                <div className="document-preview-filter-row">
 	              <BufferedSearchField
 	                value={previewSearch}
 	                onValueChange={setPreviewSearch}
@@ -2675,6 +2635,8 @@ export function DocumentImportDialog({
 	                <option value="duplicate">重复</option>
 	                <option value="warning">需检查</option>
 	              </NativeMenu>
+                </div>
+                <div className="document-preview-seed-row">
 	              <NativeTextField
 	                value={shuffleSeed}
 	                onChange={
@@ -2684,6 +2646,8 @@ export function DocumentImportDialog({
               />
               <NativeButton className="native-icon-action" disabled={loading || items.length < 2} leadingIcon={<Shuffle size={17} />} onClick={
                 () => shuffleItems(false)} title="一键打乱" />
+                </div>
+                <div className="document-preview-selection-row">
 	              <NativeButton className="native-icon-action" disabled={loading || items.length < 2} leadingIcon={<RefreshCw size={17} />} onClick={
 	                () => shuffleItems(true)} title="刷新重排" />
               <NativeButton
@@ -2698,6 +2662,7 @@ export function DocumentImportDialog({
               <NativeButton className="native-action-button" disabled={loading || items.length < 2} onClick={restoreOriginalOrder}>
                 原顺序
               </NativeButton>
+                </div>
             </div>
 
             <div className="document-import-meta">
@@ -2762,6 +2727,7 @@ export function DocumentImportDialog({
                   <article
                     className={[
                       'document-preview-item',
+                      item.kind === 'text' ? 'text-item' : '',
                       item.selected ? 'selected' : '',
                       item.id === pdfGalleryTarget?.id ? 'current-pdf-gallery' : '',
                     ].filter(Boolean).join(' ')}
@@ -2808,7 +2774,7 @@ export function DocumentImportDialog({
                         {warning ? ' · 需检查' : ''}
 	                      </small>
 	                    </div>
-	                    <div className="document-preview-actions">
+	                    <div className={item.images.length ? 'document-preview-actions with-images' : 'document-preview-actions'}>
                       <PreviewTargetGroupMenu
                         value={item.targetGroupId ?? ''}
                         defaultLabel={resolvedDefaultTargetGroupId ? targetGroupNames.get(resolvedDefaultTargetGroupId) ?? `素材库 ${resolvedDefaultTargetGroupId}` : '未指定'}
@@ -2893,7 +2859,7 @@ export function DocumentImportDialog({
 	                )
 	              }) : (
                     <DocumentImportEmptyState loading={loading} disabled={disabled} statusText={statusText}
-                      onSelectDocument={loadDocumentFile}
+                      onSelectDocument={loadDocumentFile} onCancelRead={cancelDocumentRead}
                       onRetry={sourceRetry ? () => sourceRetry === 'url' ? loadUrlDocument() : loadCodeRepository() : undefined} />
 	              )}
 	              {virtualPreview.after ? <div className="document-virtual-spacer" style={{ height: virtualPreview.after }} /> : null}
@@ -3001,12 +2967,12 @@ export function DocumentImportDialog({
               <div className="pdf-zoom-controls" role="group" aria-label="PDF 显示缩放" tabIndex={!pdfPages.length ? 0 : undefined} onKeyDown={scrollableKeyDown}>
                 <NativeButton className="native-icon-action compact" disabled={!pdfPages.length || pdfViewScale <= PDF_MIN_VIEW_SCALE} title="缩小 PDF" onClick={
                   () => updatePdfViewScale(pdfViewScale - PDF_VIEW_SCALE_STEP)}>
-                  <ZoomOut size={15} />
+                  −
                 </NativeButton>
                 <span>{pdfViewScaleLabel}</span>
                 <NativeButton className="native-icon-action compact" disabled={!pdfPages.length || pdfViewScale >= PDF_MAX_VIEW_SCALE} title="放大 PDF" onClick={
                   () => updatePdfViewScale(pdfViewScale + PDF_VIEW_SCALE_STEP)}>
-                  <ZoomIn size={15} />
+                  +
                 </NativeButton>
                 <NativeButton className="native-action-button" aria-pressed={pdfViewScale === 1} disabled={!pdfPages.length} onClick={
                   () => updatePdfViewScale(1)}>
@@ -3206,7 +3172,7 @@ export function DocumentImportDialog({
               </>
             ) : (
               <div className="document-pdf-empty">
-                <ImagePlus size={30} />
+                <span className="document-import-file-symbol" aria-hidden="true" />
                 <span>{pdfState ? 'PDF 已读取，点击“渲染页码”生成页面图片；大文件建议先渲染 1 页或降低渲染倍率。' : '导入 PDF 后可渲染页面、整页加入、框选裁剪或按固定高度自动切片。'}</span>
               </div>
             )}
@@ -3223,7 +3189,7 @@ export function DocumentImportDialog({
             {!items.length && pdfSources.length === 0 ? (
               <NativeEmptyState
                 className="document-inspector-empty-state"
-                icon={<Upload size={22} />}
+                icon={<span className="document-import-upload-symbol" aria-hidden="true" />}
                 title="先选择导入来源"
                 description="读取文档、网页或仓库后，再显示与当前内容匹配的拆分、分发和输出设置。"
               />
@@ -3578,14 +3544,15 @@ export function DocumentImportDialog({
                 导出报告
               </NativeButton>
             ) : null}
-	            <NativeButton className="native-action-button" disabled={disabled || loading || !selectedItems.length} leadingIcon={<ListPlus size={17} />} onClick={addSelectedToDrafts}>
+	            <NativeButton className="native-action-button document-import-draft-action" disabled={disabled || loading || !selectedItems.length} leadingIcon={<ListPlus size={17} />} onClick={addSelectedToDrafts}>
               加入待保存
             </NativeButton>
-            <NativeButton className="native-action-button primary" disabled={disabled || loading || !selectedItems.length} leadingIcon={<Save size={17} />} onClick={saveSelectedDirectly} variant="primary">
+            <NativeButton className="native-action-button primary document-import-save-action" disabled={disabled || loading || !selectedItems.length} leadingIcon={<Save size={17} />} onClick={saveSelectedDirectly} variant="primary">
               直接保存
             </NativeButton>
           </div>
         </footer>
+        </div>
       </div>
       {imageViewer ? (
         <ImagePreviewViewer
@@ -3639,7 +3606,7 @@ export function DocumentImportDialog({
     shouldContinue: () => boolean = () => true,
     onProgress?: (pageNumber: number) => void,
   ) {
-    return renderPdfPageNumbers(pdf, sourceId, name, pageNumberRange(fromPage, toPage), shouldContinue, onProgress)
+    return renderPdfPageNumbers(pdf, sourceId, name, pageNumberRange(fromPage, toPage), shouldContinue, onProgress, renderScale, documentAbortRef.current?.signal)
   }
 
   async function renderPdfPageNumbers(

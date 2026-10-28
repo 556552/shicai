@@ -1,6 +1,6 @@
 import { BookOpen, ChevronDown, ChevronUp } from 'lucide-react'
 import { useState } from 'react'
-import { NativeButton } from '../ui/native'
+import { DialogPortal, NativeButton, NativeDialog } from '../ui/native'
 import { useLearningBackend } from './backendHooks'
 import type { LearningSourceReference as LearningSourceReferenceValue } from './learningTypes'
 
@@ -60,11 +60,17 @@ export function LearningSourceReference({
       </div>
       {message ? <p role="alert">{message}</p> : null}
       {visible && source ? (
-        <section>
-          <strong>{source.title}</strong>
-          <pre>{source.content}</pre>
-          {source.truncated ? <small>内容较长，这里展示可用于对照的前半部分。</small> : null}
-        </section>
+        <DialogPortal>
+          <NativeDialog className="learning-source-reference-dialog" label="参考内容" title="参考内容" onClose={() => setVisible(false)}>
+            <section className="learning-source-reference-content">
+              <strong>{source.title}</strong>
+              <small>查看后关闭，回到原会话步骤</small>
+              <pre>{source.content}</pre>
+              {source.truncated ? <small>内容较长，这里展示可用于对照的前半部分。</small> : null}
+              <NativeButton className="native-action-button primary" type="button" onClick={() => setVisible(false)}>回到当前步骤</NativeButton>
+            </section>
+          </NativeDialog>
+        </DialogPortal>
       ) : null}
     </aside>
   )

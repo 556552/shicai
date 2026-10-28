@@ -87,10 +87,10 @@ export function ImportTaskPanel({
           ))}
         </NativeMenu>
         <NativeButton className="native-icon-action compact" title="批量清理任务" onClick={onCleanup} disabled={busy}>
-          <Trash2 size={14} />
+          删
         </NativeButton>
         <NativeButton className="native-icon-action compact" title="刷新任务" onClick={onRefresh} disabled={busy}>
-          <RefreshCw size={14} />
+          刷新
         </NativeButton>
       </div>
       <div className="import-task-list">
@@ -98,7 +98,7 @@ export function ImportTaskPanel({
           (session) => {
           const targetGroupLabel = importTaskTargetGroupLabel(session)
           return (
-            <article className="import-task-item" key={session.id}>
+            <article className="import-task-item" data-status={session.status} key={session.id}>
               <div>
                 <strong>{session.sourceFileName || `导入任务 ${session.id}`}</strong>
                 <small>
@@ -158,20 +158,20 @@ export function ImportTaskPanel({
                     <span>重试失败</span>
                   </NativeButton>
                 ) : null}
-                <NativeButton className="native-action-button" onClick={
+                <NativeButton className="native-action-button import-task-report-action" onClick={
                   () => onOpenReport(session)} disabled={busy}>
                   <FileText size={15} />
                   <span>报告</span>
                 </NativeButton>
                 {session.savedCount > 0 && session.targetGroupId ? (
-                  <NativeButton className="native-action-button" onClick={
+                  <NativeButton className="native-action-button import-task-view-action" onClick={
                     () => onOpenTargetGroup(session)} disabled={busy}>
                     <Search size={15} />
                     <span>查看素材</span>
                   </NativeButton>
                 ) : null}
                 {session.savedCount ? (
-                  <NativeButton className="native-action-button danger-text" onClick={
+                  <NativeButton className="native-action-button danger-text import-task-rollback-action" onClick={
                     () => onRollback(session)} disabled={busy}>
                     <Trash2 size={15} />
                     <span>撤回</span>

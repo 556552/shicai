@@ -560,10 +560,10 @@ export function useImportBackend() {
 
 export function useSourceBackend() {
   return useMemo(() => ({
-    fetchWebDocument: (url: string) =>
-      callBackend<FetchedWebDocument>('fetch_web_document', { url }),
-    snapshotCodeRepository: (payload: CodeRepositorySnapshotRequest) =>
-      callBackend<CodeRepositorySnapshotResult>('snapshot_code_repository', payload),
+    fetchWebDocument: (url: string, signal?: AbortSignal) =>
+      callBackend<FetchedWebDocument>('fetch_web_document', { url }, { signal }),
+    snapshotCodeRepository: (payload: CodeRepositorySnapshotRequest, signal?: AbortSignal) =>
+      callBackend<CodeRepositorySnapshotResult>('snapshot_code_repository', payload, { signal }),
   }), [])
 }
 

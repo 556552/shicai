@@ -401,6 +401,7 @@ export function useAppMaterialDomainController({
       browserMode: dataRuntime.browserMode,
       focusAfterStateUpdate: runtime.focusAfterStateUpdate,
       runAction: dataRuntime.runAction,
+      requestConfirm: runtime.dialog.actions.requestConfirm,
       setNotice: runtime.setNotice,
     },
     setters: {

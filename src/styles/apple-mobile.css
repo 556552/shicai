@@ -1740,12 +1740,11 @@
     height: 30px;
   }
 
-  .topbar-context-copy small,
-  :is(.workspace-module-generator, .workspace-module-materials) .topbar-context-copy strong {
+  .topbar-context-copy strong {
     display: none;
   }
 
-  :is(.workspace-module-generator, .workspace-module-materials) .topbar-context-copy small {
+  .topbar-context-copy small {
     display: block;
     color: var(--apple-text);
     font-size: var(--apple-type-title-3);

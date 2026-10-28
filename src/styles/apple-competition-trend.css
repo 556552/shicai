@@ -19,6 +19,12 @@
 .competition-trend-statistics strong { font: var(--apple-weight-medium) var(--apple-type-score)/var(--apple-leading-score) var(--apple-font); overflow-wrap: anywhere; }
 .competition-trend-records > summary { cursor: pointer; font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); margin: var(--apple-space-3) 0; }
 .competition-trend-analysis > header p { font-size: var(--apple-type-caption); }
-.competition-trend-analysis > .competition-assumption { padding: 0; background: none; }
+.competition-trend-analysis .competition-trend-note { padding: 0; background: none; }
+.competition-trend-guidance > summary { cursor: pointer; }
+.competition-trend-guidance[open] p { margin-top: var(--apple-space-3); }
+.competition-trend-records table { table-layout: fixed; }
+.competition-trend-records thead th { font-weight: var(--apple-weight-regular); }
+.competition-trend-records td:nth-child(2) { white-space: normal; }
+.competition-trend-record-meta > summary { display: block; cursor: pointer; }
 .competition-trend-analysis > * { min-width: 0; }
 @media (max-width: 780px) { .competition-trend-tools > .competition-field, .competition-trend-tools > .competition-field:nth-child(2) { flex-basis: 100%; } }

@@ -1,18 +1,12 @@
 import {
-  ChevronLeft,
-  ChevronRight,
   CircleAlert,
-  CirclePause,
-  CirclePlay,
   CircleUserRound,
   Heart,
   Moon,
   MoveUpRight,
-  RotateCcw,
   Shield,
   Swords,
   Users,
-  X,
   Zap,
   type LucideIcon,
 } from 'lucide-react'
@@ -21,6 +15,10 @@ import { listedShotPacks, resolveShotEntry, resolveShotPack, resolveShowcaseReel
 import { normalizeShotGrammar, shotIdEquivalents } from '../../shared/shotGrammar.mjs'
 import { DialogPortal } from '../ui/native'
 import { NativeButton } from '../ui/NativeButton'
+import { NativeCloseIcon } from '../ui/NativeAssetIcon'
+import spiderKeyframe from '../assets/showcase/spider-keyframe.svg'
+import noirKeyframe from '../assets/showcase/noir-keyframe.svg'
+import focusRing from '../assets/showcase/spider-focus.svg'
 import { CinematicShotStage, type CinematicShotGrammar } from './CinematicShotStage'
 import { useDialogA11y } from './dialogA11y'
 import { spiderVerseSceneDefinition } from './spiderVerseSceneRegistry'
@@ -126,19 +124,6 @@ function shotNumber(shot: number) {
   return String(shot).padStart(2, '0')
 }
 
-/**
- * Each frame gets a tiny visual signature in the rail. The thumbnails stay
- * intentionally simple so the nine-shot overview remains legible at mobile
- * widths while the main stage carries the full animation.
- */
-function ShowcaseShotThumbnail({ grammar, shotId }: { grammar: CinematicShotGrammar; shotId: string }) {
-  return (
-    <span className="spider-verse-showcase-shot-thumb">
-      <CinematicShotStage compact grammar={grammar} shotId={shotId} />
-    </span>
-  )
-}
-
 function createShowcaseGeometry() {
   return createSpiderVerseGeometry(316, 360, 1200, 720, 404, {
     height: 72,
@@ -242,9 +227,16 @@ function ShowcaseThreatSignal() {
 
 function ShowcaseShotRail({ items, itemsRef, shotIndex, onSelect }: { items: ShowcaseSceneSpec[]; itemsRef: RefObject<HTMLDivElement | null>; onSelect: (index: number) => void; shotIndex: number }) {
   return (
-    <nav className="spider-verse-showcase-shot-rail" aria-label="分镜总览" style={{ '--showcase-shot-count': items.length } as CSSProperties}>
-      <span className="spider-verse-showcase-shot-rail-label">{shotNumber(items.length)} SHOTS</span>
-      <div className="spider-verse-showcase-shot-rail-items" ref={itemsRef} role="list">
+    <nav className="spider-verse-showcase-shot-rail" aria-label="分镜选择" role="tablist" style={{ '--showcase-shot-count': items.length } as CSSProperties}
+      onKeyDown={(event) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+        event.preventDefault()
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : (shotIndex + items.length + (event.key === 'ArrowRight' ? 1 : -1)) % items.length
+        onSelect(next)
+        itemsRef.current?.querySelector<HTMLElement>(`[data-shot-index="${next}"]`)?.focus()
+      }}
+    >
+      <div className="spider-verse-showcase-shot-rail-items" ref={itemsRef}>
         {items.map((item, index) => (
           <NativeButton
             aria-current={index === shotIndex ? 'step' : undefined}
@@ -252,14 +244,14 @@ function ShowcaseShotRail({ items, itemsRef, shotIndex, onSelect }: { items: Sho
             className={index === shotIndex ? 'spider-verse-showcase-shot active' : 'spider-verse-showcase-shot'}
             key={`${item.id}-${item.shot}`}
             onClick={() => onSelect(index)}
-            role="listitem"
+            role="tab"
+            aria-selected={index === shotIndex}
+            tabIndex={index === shotIndex ? 0 : -1}
             data-shot-id={item.id}
             data-shot-index={index}
             title={`第 ${item.shot} 拍 · ${item.title}`}
           >
-            <ShowcaseShotThumbnail grammar={item.grammar} shotId={item.id} />
             <span className="spider-verse-showcase-shot-number">{shotNumber(item.shot)}</span>
-            <i aria-hidden="true" />
             <span className="spider-verse-showcase-shot-label">{item.label}</span>
           </NativeButton>
         ))}
@@ -314,13 +306,25 @@ function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderV
   const packs = useMemo(() => listedShotPacks(), [])
   const packInfo = resolveShotPack(pack)
   const [shotIndex, setShotIndex] = useState(0)
-  const [playing, setPlaying] = useState(true)
+  const [reducedMotion, setReducedMotion] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [playing, setPlaying] = useState(() => !reducedMotion)
   const [cycle, setCycle] = useState(0)
   const [stageEngaged, setStageEngaged] = useState(false)
   const [documentVisible, setDocumentVisible] = useState(true)
   const stageRef = useRef<HTMLDivElement | null>(null)
   const shotRailItemsRef = useRef<HTMLDivElement | null>(null)
   const swipeStartRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    // 系统要求减弱动态时停在当前分镜，显式播放按钮仍可由用户启用。
+    const update = () => {
+      setReducedMotion(preference.matches)
+      if (preference.matches) setPlaying(false)
+    }
+    preference.addEventListener('change', update)
+    return () => preference.removeEventListener('change', update)
+  }, [])
 
   const moveScene = useCallback((direction: 1 | -1) => {
     setShotIndex((current) => (current + reel.length + direction) % reel.length)
@@ -333,13 +337,14 @@ function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderV
   }, [setCycle, setShotIndex])
 
   const handleStagePointerMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    if (reducedMotion) return
     const rect = event.currentTarget.getBoundingClientRect()
     if (!rect.width || !rect.height) return
     const x = ((event.clientX - rect.left) / rect.width - 0.5) * 18
     const y = ((event.clientY - rect.top) / rect.height - 0.5) * 14
     event.currentTarget.style.setProperty('--showcase-parallax-x', `${x.toFixed(1)}px`)
     event.currentTarget.style.setProperty('--showcase-parallax-y', `${y.toFixed(1)}px`)
-  }, [])
+  }, [reducedMotion])
 
   const resetStageParallax = useCallback(() => {
     stageRef.current?.style.setProperty('--showcase-parallax-x', '0px')
@@ -429,17 +434,22 @@ function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderV
   if (!activeScene) return null
   const scene = activeScene.id
   const reelCount = shotNumber(reel.length)
+  // 设计提供的首帧矢量原样复用；自定义媒体与其余分镜仍由原渲染器处理。
+  const designKeyframe = !spiderVerseSceneMedia(config, scene)
+    ? pack === 'spider-verse' && sceneHasAlias(scene, 'portrait') ? spiderKeyframe : pack === 'noir' && scene === 'noir-slat' ? noirKeyframe : null
+    : null
 
   return (
     <DialogPortal>
       <div className="spider-verse-showcase-overlay" data-dialog-root role="dialog" aria-modal="true" aria-label={`${packInfo.label} 展台`} onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
         <section className="spider-verse-showcase" data-pack={pack} data-playing={playing} data-stage-engaged={stageEngaged}>
           <header className="spider-verse-showcase-header">
-            <div className="spider-verse-showcase-title">
-              <span className="spider-verse-showcase-eyebrow">{packInfo.label.toUpperCase()} / {reelCount}</span>
-              <strong>{activeScene.label}</strong>
-              <small>{activeScene.kicker}</small>
-            </div>
+            <h2 className="spider-verse-showcase-dialog-title">Spider-Verse 展台{reducedMotion ? ' · 减弱动态' : !playing ? ' · 暂停' : ''}</h2>
+            <NativeButton className="native-icon-action spider-verse-showcase-close" title="关闭展台" aria-label="关闭展台" onClick={onClose}>
+              <NativeCloseIcon />
+            </NativeButton>
+          </header>
+          <div className="spider-verse-showcase-content">
             <nav className="spider-verse-showcase-packs" aria-label="镜头包">
               {packs.map((item) => (
                 <NativeButton
@@ -456,10 +466,6 @@ function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderV
                 </NativeButton>
               ))}
             </nav>
-            <NativeButton className="native-icon-action spider-verse-showcase-close" title="关闭展台" aria-label="关闭展台" onClick={onClose}>
-              <X size={18} />
-            </NativeButton>
-          </header>
           <p className="visually-hidden" aria-live="polite" key={`${scene}-${cycle}`}>
             第 {activeScene.shot} 拍：{activeScene.title}。{playing ? '自动播放中' : '已暂停'}。
           </p>
@@ -476,39 +482,28 @@ function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderV
             ref={stageRef}
             style={{ '--cine-origin-x': activeScene.focusX, '--cine-origin-y': activeScene.focusY, '--spider-origin-x': activeScene.focusX, '--spider-origin-y': activeScene.focusY } as CSSProperties}
           >
-            <span className="spider-verse-showcase-stage-glow" />
-            <span className="spider-verse-showcase-stage-grid" />
-            {pack === 'spider-verse' ? <ShowcaseWebField /> : null}
-            <ShowcaseArt config={config} cycle={cycle} grammar={activeScene.grammar} pack={pack} scene={scene} sequenceStep={activeScene.shot} />
-            {config.mode === 'vector' ? null : <SpiderVerseCinematicLayer grade={activeScene.grade} grammar={activeScene.grammar} key={`${pack}-${scene}-${cycle}`} seed={cycle} sustained />}
-            <div className="spider-verse-showcase-shot-meta" aria-hidden="true">
-              <span>SHOT {shotNumber(activeScene.shot)}</span>
-              <i />
-              <span>{activeScene.camera}</span>
-              <i />
-              <span>{activeScene.lens}</span>
-            </div>
-            <div className="spider-verse-showcase-hud" aria-hidden="true">
-              <div className="spider-verse-showcase-hud-copy">
-                <span>{activeScene.signal}</span>
-                <strong>{activeScene.title}</strong>
-                <small>{activeScene.detail}</small>
+            {designKeyframe ? (
+              <div className="spider-verse-showcase-keyframe" aria-hidden="true" key={`${pack}-${scene}-${cycle}`}>
+                <img className="spider-verse-showcase-focus-ring" src={focusRing} alt="" />
+                <img className="spider-verse-showcase-keyframe-subject" src={designKeyframe} alt="" />
               </div>
-              <div className="spider-verse-showcase-hud-meter">
-                <span>ENERGY</span>
-                <i><b style={{ transform: `scaleX(${activeScene.energy / 100})` }} /></i>
-                <strong>{activeScene.energy}%</strong>
-              </div>
+            ) : (
+              <>
+                <span className="spider-verse-showcase-stage-glow" />
+                <span className="spider-verse-showcase-stage-grid" />
+                {pack === 'spider-verse' ? <ShowcaseWebField /> : null}
+                <ShowcaseArt config={config} cycle={cycle} grammar={activeScene.grammar} pack={pack} scene={scene} sequenceStep={activeScene.shot} />
+                {config.mode === 'vector' ? null : <SpiderVerseCinematicLayer grade={activeScene.grade} grammar={activeScene.grammar} key={`${pack}-${scene}-${cycle}`} seed={cycle} sustained />}
+              </>
+            )}
+            <div className="spider-verse-showcase-scene-copy">
+              <span>{packInfo.label.toUpperCase()} / {reelCount}</span>
+              <span className="spider-verse-showcase-signal-label">{activeScene.signal}</span>
+              <strong>{activeScene.title}</strong>
+              <p>{activeScene.detail}</p>
+              <span>SHOT {shotNumber(activeScene.shot)} · {activeScene.camera} · {activeScene.lens}</span>
+              <span className="spider-verse-showcase-signal-label">ENERGY  {activeScene.energy}%</span>
             </div>
-            <div className="spider-verse-showcase-index" aria-hidden="true">
-              <span>{shotNumber(activeIndex + 1)}</span>
-              <i />
-              <span>{reelCount}</span>
-            </div>
-            <span className="spider-verse-showcase-corner spider-verse-showcase-corner-a" />
-            <span className="spider-verse-showcase-corner spider-verse-showcase-corner-b" />
-            <span className="spider-verse-showcase-corner spider-verse-showcase-corner-c" />
-            <span className="spider-verse-showcase-corner spider-verse-showcase-corner-d" />
           </div>
           <footer className="spider-verse-showcase-controls">
             <ShowcaseShotRail items={reel} itemsRef={shotRailItemsRef} onSelect={selectScene} shotIndex={activeIndex} />
@@ -518,52 +513,16 @@ function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderV
               <strong>{playing ? 'LIVE' : 'HOLD'}</strong>
             </div>
             <div className="spider-verse-showcase-control-row">
-              <NativeButton className="native-icon-action spider-verse-showcase-step" title="上一幕" aria-label="上一幕" onClick={() => moveScene(-1)}>
-                <ChevronLeft size={17} />
+              <NativeButton className="native-button native-button-secondary spider-verse-showcase-step" title="上一幕" onClick={() => moveScene(-1)}>上一幕</NativeButton>
+              <NativeButton className="native-button native-button-secondary spider-verse-showcase-step" title="下一幕" onClick={() => moveScene(1)}>下一幕</NativeButton>
+              <NativeButton className="native-button native-button-secondary spider-verse-showcase-play" aria-pressed={playing} onClick={() => setPlaying((value) => !value)}>
+                {playing ? '暂停自动播放' : '开始自动播放'}
               </NativeButton>
-              <div className="spider-verse-showcase-tabs" role="tablist" aria-label="分镜选择">
-                {reel.map((item, index) => {
-                  const Icon = item.icon
-                  return (
-                    <NativeButton
-                      className={index === activeIndex ? 'spider-verse-showcase-tab active' : 'spider-verse-showcase-tab'}
-                      key={`${item.id}-${item.shot}`}
-                      role="tab"
-                      aria-selected={index === activeIndex}
-                      aria-label={`第 ${index + 1} 幕：${item.title}`}
-                      onClick={() => selectScene(index)}
-                    >
-                      <Icon size={16} aria-hidden="true" />
-                      <span>{item.label}</span>
-                      <small>{shotNumber(index + 1)}</small>
-                    </NativeButton>
-                  )
-                })}
-              </div>
-              <NativeButton className="native-icon-action spider-verse-showcase-step" title="下一幕" aria-label="下一幕" onClick={() => moveScene(1)}>
-                <ChevronRight size={17} />
-              </NativeButton>
-              <div className="spider-verse-showcase-actions">
-                <NativeButton
-                  className="native-icon-action"
-                  title={playing ? '暂停自动播放' : '开始自动播放'}
-                  aria-label={playing ? '暂停自动播放' : '开始自动播放'}
-                  aria-pressed={playing}
-                  onClick={() => setPlaying((value) => !value)}
-                >
-                  {playing ? <CirclePause size={17} /> : <CirclePlay size={17} />}
-                </NativeButton>
-                <NativeButton
-                  className="native-icon-action"
-                  title="重新播放当前分镜"
-                  aria-label="重新播放当前分镜"
-                  onClick={() => setCycle((value) => value + 1)}
-                >
-                  <RotateCcw size={16} />
-                </NativeButton>
-              </div>
+              <NativeButton className="native-button native-button-secondary spider-verse-showcase-replay" onClick={() => setCycle((value) => value + 1)}>重新播放当前分镜</NativeButton>
             </div>
+            <p className="spider-verse-showcase-caption">静态分镜关键帧；鼠标视差、自动播放与实际动态另行运行验收。</p>
           </footer>
+          </div>
         </section>
       </div>
     </DialogPortal>

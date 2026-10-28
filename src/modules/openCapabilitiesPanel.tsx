@@ -1,4 +1,3 @@
-import { BookmarkPlus, Copy, Download, Eye, EyeOff, KeyRound, Save, Send, Terminal, Upload, Webhook } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { NativeButton, NativeSwitch, NativeTextArea, NativeTextField } from '../ui/native'
 import { bookmarkletCode, cliExamples, normalizeOpenCapabilitySettings } from './openCapabilities'
@@ -78,30 +77,27 @@ export function OpenCapabilitiesPanel({
       </div>
 
       <div className="open-capabilities-grid">
-        <div className="open-capability-block">
+        <div className="open-capability-block open-capability-api">
           <div className="open-capability-title">
-            <KeyRound size={17} />
             <strong>HTTP API token</strong>
           </div>
           <div className="open-capability-token">
             {/* 只读示例也保留明确名称，便于读屏定位和复制。 */}
             <NativeTextField aria-label="HTTP API token" value={tokenLabel} readOnly />
             <NativeButton
-              className="native-icon-action"
+              className="native-action-button compact"
               type="button"
               title={secretsVisible ? '隐藏令牌' : '显示令牌'}
               aria-label={secretsVisible ? '隐藏令牌' : '显示令牌'}
               aria-pressed={secretsVisible}
               onClick={() => setSecretsVisible((current) => !current)}
             >
-              {secretsVisible ? <EyeOff size={16} /> : <Eye size={16} />}
+              {secretsVisible ? '隐藏' : '显示'}
             </NativeButton>
             <NativeButton className="native-action-button" type="button" onClick={onIssueApiToken} disabled={!serverReady || busy}>
-              <KeyRound size={16} />
               <span>签发</span>
             </NativeButton>
             <NativeButton className="native-action-button" type="button" onClick={() => onCopyText(apiToken)} disabled={!apiToken}>
-              <Copy size={16} />
               <span>复制</span>
             </NativeButton>
           </div>
@@ -110,7 +106,6 @@ export function OpenCapabilitiesPanel({
 
         <div className="open-capability-block">
           <div className="open-capability-title">
-            <Webhook size={17} />
             <strong>Webhook 回调</strong>
           </div>
           <NativeSwitch
@@ -158,35 +153,29 @@ export function OpenCapabilitiesPanel({
           </div>
           <div className="button-row">
             <NativeButton className="native-action-button" type="button" onClick={onSaveSettings} disabled={!serverReady || busy}>
-              <Save size={16} />
               <span>保存设置</span>
             </NativeButton>
             <NativeButton className="native-action-button" type="button" onClick={onTestWebhook} disabled={!serverReady || busy || !normalized.webhook.url}>
-              <Send size={16} />
               <span>测试</span>
             </NativeButton>
           </div>
         </div>
       </div>
 
-      <div className="open-capability-block">
+      <div className="open-capability-block open-capability-code">
         <div className="open-capability-title">
-          <Terminal size={17} />
           <strong>CLI 命令</strong>
           <NativeButton className="native-action-button compact" type="button" onClick={() => onCopyText(cliText)} disabled={!tokenReady}>
-            <Copy size={15} />
             <span>复制</span>
           </NativeButton>
         </div>
         <NativeTextArea aria-label="CLI 命令示例" value={visibleCliText} readOnly rows={5} />
       </div>
 
-      <div className="open-capability-block">
+      <div className="open-capability-block open-capability-code">
         <div className="open-capability-title">
-          <BookmarkPlus size={17} />
           <strong>浏览器书签工具</strong>
           <NativeButton className="native-action-button compact" type="button" onClick={() => onCopyText(bookmarklet)} disabled={!bookmarkReady}>
-            <Copy size={15} />
             <span>复制</span>
           </NativeButton>
         </div>
@@ -195,22 +184,18 @@ export function OpenCapabilitiesPanel({
 
       <div className="open-capability-block">
         <div className="open-capability-title">
-          <Download size={17} />
           <strong>导入导出</strong>
         </div>
         <div className="open-capability-actions">
           {exportFormats.map((entry) => (
             <NativeButton className="native-action-button" type="button" key={entry.format} onClick={() => onExport(entry.format)} disabled={!statusOk || busy}>
-              <Download size={16} />
               <span>{entry.label}</span>
             </NativeButton>
           ))}
           <NativeButton className="native-action-button" type="button" onClick={() => onImport('markdown_frontmatter')} disabled={!statusOk || busy}>
-            <Upload size={16} />
             <span>Markdown frontmatter</span>
           </NativeButton>
           <NativeButton className="native-action-button" type="button" onClick={() => onImport('templates_rules_json')} disabled={!statusOk || busy}>
-            <Upload size={16} />
             <span>模板/规则 JSON</span>
           </NativeButton>
         </div>

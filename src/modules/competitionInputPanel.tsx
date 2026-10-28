@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
 import { COMPETITION_PRESETS, DEFAULT_COMPETITION_INPUT, type CompetitionInput, type CompetitionPopulation, type CompetitionSection } from '../../shared/competition.mjs'
 import { COMPETITION_GIVEN_NAMES, COMPETITION_SURNAMES, competitionNamePool } from '../../shared/competitionNames.mjs'
 import { NativeButton } from '../ui/NativeButton'
@@ -66,7 +65,7 @@ export function CompetitionInputPanel({ input, disabled, onChange }: InputPanelP
       <NativeCheckbox label="只有总分，不生成分部诊断" checked={input.totalOnly} onChange={(event) => changeTotalOnly(event.target.checked)} />
       <div className="competition-section-inputs">
         {input.sections.map((section, index) => <div className="competition-section-editor" key={section.id}>
-          <div className="competition-section-heading"><label className="competition-field"><span>{input.totalOnly ? '成绩名称' : `第 ${index + 1} 部分名称`}</span><NativeTextField value={section.name} maxLength={80} onChange={(event) => updateSection(section.id, { name: event.target.value })} /></label>{!input.totalOnly ? <NativeButton variant="danger" className="native-icon-button" aria-label={`删除第 ${index + 1} 部分`} disabled={input.sections.length <= 1} onClick={() => onChange({ ...input, sections: input.sections.filter((item) => item.id !== section.id) })}><Trash2 size={16} /></NativeButton> : null}</div>
+          <div className="competition-section-heading"><label className="competition-field"><span>{input.totalOnly ? '成绩名称' : `第 ${index + 1} 部分名称`}</span><NativeTextField value={section.name} maxLength={80} onChange={(event) => updateSection(section.id, { name: event.target.value })} /></label>{!input.totalOnly ? <NativeButton className="native-button native-button-secondary competition-section-remove" aria-label={`删除第 ${index + 1} 部分`} disabled={input.sections.length <= 1} onClick={() => onChange({ ...input, sections: input.sections.filter((item) => item.id !== section.id) })}>删除</NativeButton> : null}</div>
           <div className="competition-form-grid">
             <CompetitionNumberField label="满分" value={section.maxScore} min={0.01} max={1_000_000} step="any" onChange={(maxScore) => updateSection(section.id, { maxScore })} />
             <CompetitionNumberField label="我的得分" value={section.score} min={0} max={section.maxScore} step={section.step} onChange={(score) => updateSection(section.id, { score })} />
@@ -75,7 +74,7 @@ export function CompetitionInputPanel({ input, disabled, onChange }: InputPanelP
           </div>
         </div>)}
       </div>
-      {!input.totalOnly ? <NativeButton disabled={input.sections.length >= 16} leadingIcon={<Plus size={16} />} onClick={() => onChange({ ...input, sections: [...input.sections, { id: randomId(), name: `第 ${input.sections.length + 1} 部分`, maxScore: 20, score: 0, step: 1 }] })}>添加部分（{input.sections.length}/16）</NativeButton> : null}
+      {!input.totalOnly ? <NativeButton className="native-button native-button-secondary competition-section-add" disabled={input.sections.length >= 16} onClick={() => onChange({ ...input, sections: [...input.sections, { id: randomId(), name: `第 ${input.sections.length + 1} 部分`, maxScore: 20, score: 0, step: 1 }] })}>＋ 添加部分（{input.sections.length}/16）</NativeButton> : null}
     </section>
 
     <section className="competition-card">

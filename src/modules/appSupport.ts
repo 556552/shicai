@@ -1034,6 +1034,10 @@ export type MobileView = 'groups' | 'materials' | 'exam' | 'knowledge' | 'bazi' 
 export type AccessState = 'checking' | 'locked' | 'unlocked'
 
 export type ConfirmAction = {
+  /** 可选数据摘要由业务端提供，确认面板只负责通用布局。 */
+  metrics?: Array<{ label: string; value: number | string; detail?: string }>
+  details?: Array<{ label: string; value: number | string }>
+  notice?: string
   dialogClassName?: string
   eyebrow: string
   title: string
@@ -1622,6 +1626,7 @@ export function resultPayloadFromSelections(
         groupId: item.groupId,
         itemType: item.itemType,
         title: item.title,
+        ...(Array.isArray(item.tags) ? { tags: [...item.tags] } : {}),
         text: item.itemType === 'image' || item.itemType === 'gallery' ? '' : item.value,
         assetIds: [],
       }
@@ -1647,6 +1652,7 @@ export function materialPayloadFromItem(item: MaterialItem, assets: MaterialAsse
         groupId: item.groupId,
         itemType: item.itemType,
         title: item.title,
+        ...(Array.isArray(item.tags) ? { tags: [...item.tags] } : {}),
         text: item.itemType === 'image' || item.itemType === 'gallery' ? '' : item.value,
         assetIds: assets.map((asset) => asset.id),
       },

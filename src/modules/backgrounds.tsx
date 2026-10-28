@@ -11,6 +11,7 @@ import { dateStamp, formatFileSize, imageFileExtension, normalizedWeight } from 
 import {
   DialogPortal,
   NativeButton,
+  NativeDialog,
   NativeMenu,
   NativeCheckbox,
   NativeTextField
@@ -50,7 +51,9 @@ function useShotEffectCatalog(enabled: boolean, pack: string) {
     import('../../shared/shotArchetypeCatalog.mjs').then((mod) => {
       if (cancelled) return
       catalogPacks = mod.listedShotPacks()
-      catalogSceneOptions = mod.shotEffectSceneOptions(pack)
+      // 空筛选合并目录中的镜头包，新增包会自动参与，不把界面绑定到某个内置主题。
+      catalogSceneOptions = pack ? mod.shotEffectSceneOptions(pack) : [...new Map(catalogPacks
+        .flatMap((item) => mod.shotEffectSceneOptions(item.id)).map((item) => [item.id, item])).values()]
       catalogDefaultSequence = mod.shotPackDefaultSequence(pack)
       setPacks(catalogPacks)
       setOptions(catalogSceneOptions)
@@ -188,7 +191,7 @@ function BackgroundEffectBinding({
   onOpen?: () => void
 }) {
   const [open, setOpen] = useState(false)
-  const [pack, setPack] = useState('spider-verse')
+  const [pack, setPack] = useState('')
   const { options, packs, defaultSequence } = useShotEffectCatalog(open || expanded, pack)
   const bound = Boolean(asset.effectBeat)
   return (
@@ -212,6 +215,7 @@ function BackgroundEffectBinding({
               aria-label="按镜头包过滤分镜"
               onChange={(event) => setPack(event.target.value)}
             >
+              <option value="">全部镜头包</option>
               {packs.map((item) => (
                 <option key={item.id} value={item.id}>{item.label}</option>
               ))}
@@ -230,7 +234,7 @@ function BackgroundEffectBinding({
             >
               <option value="">不绑定</option>
               {EFFECT_BEAT_OPTIONS.map((beat) => (
-                <option key={beat} value={beat}>第 {beat} 下 · {backgroundEffectSceneLabel(defaultSequence[(beat - 1) % defaultSequence.length] ?? '')}</option>
+                <option key={beat} value={beat} title={backgroundEffectSceneLabel(defaultSequence[(beat - 1) % defaultSequence.length] ?? '')}>第 {beat} 下</option>
               ))}
             </NativeMenu>
           </label>
@@ -499,6 +503,39 @@ export function BackgroundAssetDetailDialog({
   )
 }
 
+/** 删除使用背景域自己的确认视图；失败时保留原图与确认入口，便于重试。 */
+function BackgroundDeleteDialog({ asset, onDelete, onClose }: {
+  asset: BackgroundAsset
+  onDelete: (asset: BackgroundAsset) => Promise<boolean>
+  onClose: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const confirmDelete = async () => {
+    if (busy) return
+    setBusy(true)
+    setFailed(false)
+    try {
+      if (await onDelete(asset)) onClose()
+      else setFailed(true)
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <DialogPortal><NativeDialog className="background-delete-dialog" overlayClassName="background-delete-overlay" label="删除背景图" title="删除背景图"
+    aria-busy={busy} data-dialog-busy={busy ? 'true' : undefined} onClose={busy ? undefined : onClose}
+    closeIcon={<NativeAssetIcon asset={backgroundCloseGlyph} size={18} className="background-dialog-close-glyph" />}
+    footer={<>
+      <NativeButton className="native-action-button" disabled={busy} onClick={onClose}>取消</NativeButton>
+      <NativeButton className="native-action-button primary" disabled={busy} onClick={confirmDelete}>删除</NativeButton>
+    </>}>
+    <p className="background-delete-warning">确认删除这张背景图？如果它正在作为当前背景使用，会同时取消当前背景选择。</p>
+    {failed ? <p className="background-delete-error" role="alert">删除未完成，请重试。</p> : null}
+  </NativeDialog></DialogPortal>
+}
+
 export function BackgroundLibraryPanel({
   assets,
   page,
@@ -534,7 +571,7 @@ export function BackgroundLibraryPanel({
   onSelect: (asset: BackgroundAsset) => void
   onViewDetail: (asset: BackgroundAsset) => void
   onUpdate: (asset: BackgroundAsset, patch: BackgroundAssetPatch) => void
-  onDelete: (asset: BackgroundAsset) => void
+  onDelete: (asset: BackgroundAsset) => Promise<boolean>
 }) {
   const uploadRef = useRef<HTMLInputElement | null>(null)
   const backdropRef = useRef<HTMLDivElement | null>(null)
@@ -545,6 +582,7 @@ export function BackgroundLibraryPanel({
   const [contextMenu, setContextMenu] = useState<{ asset: BackgroundAsset; x: number; y: number } | null>(null)
   const contextTriggerRef = useRef<HTMLElement | null>(null)
   const [bindingAssetId, setBindingAssetId] = useState<number | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<BackgroundAsset | null>(null)
   const bindingReturnRef = useRef<{ id: number; gridTop: number; panelTop: number } | null>(null)
   const bindingAsset = assets.find((asset) => asset.id === bindingAssetId)
   const {
@@ -635,6 +673,9 @@ export function BackgroundLibraryPanel({
   const disabledCount = summary.disabledCount
   const selectedAsset = useMemo(() => assets.find((asset) => asset.id === selectedId) ?? null, [assets, selectedId])
   const totalWeight = summary.totalWeight
+  // 标题反映实际子状态；统计始终来自接口，空库和失败不套用设计演示数字。
+  const stateLabel = uploading ? '导入中' : loadError ? '读取失败' : bindingAsset ? '点击特效绑定'
+    : !loading && !assets.length ? hasActiveFilter || summary.total ? '无匹配' : '还没有背景图片' : `${summary.total} 张`
 
   const handleUpload = (event: ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? [])
@@ -756,8 +797,8 @@ export function BackgroundLibraryPanel({
       <section className="background-library-panel">
         <header className="background-library-header">
           <div>
-            <span className="eyebrow">全屏结果页</span>
-            <strong id="background-library-title">图片背景库 · {uploading ? '导入中' : `${summary.total} 张`}</strong>
+            {!bindingAsset ? <span className="eyebrow">全屏结果页</span> : null}
+            <strong id="background-library-title">{bindingAsset ? <NativeButton className="background-library-back-title" aria-label="返回背景库" title="返回背景库" onClick={() => setBindingAssetId(null)}>图片背景库 · {stateLabel}</NativeButton> : <>图片背景库 · {stateLabel}</>}</strong>
             <p id="background-library-description" className="visually-hidden">
               {selectedAsset
                 ? `当前背景：${backgroundAssetDisplayTitle(selectedAsset)}。仅影响全屏结果页背景，不影响素材库图片。`
@@ -770,8 +811,8 @@ export function BackgroundLibraryPanel({
         </header>
 
         <div className="button-row background-library-actions">
-          <NativeButton className="native-action-button primary" type="button" onClick={() => uploadRef.current?.click()} disabled={uploading}>
-            <span>{uploading ? '导入中' : '导入背景图片'}</span>
+          <NativeButton className="native-action-button primary" type="button" onClick={() => uploadRef.current?.click()} disabled={uploading} aria-busy={uploading || undefined}>
+            <span>导入背景图片</span>
           </NativeButton>
           <NativeTextField
             ref={uploadRef}
@@ -803,7 +844,6 @@ export function BackgroundLibraryPanel({
             value={draftQuery}
             onChange={
               (event) => setDraftQuery(event.target.value)}
-            placeholder="搜索名称、文件、标签"
           />
           </label>
           <label className="background-library-filter"><span>背景状态</span><NativeMenu
@@ -848,7 +888,7 @@ export function BackgroundLibraryPanel({
 
         {uploading ? <div className="background-library-dropzone" role="status">正在导入并取色…</div> : null}
         {assets.length && (loadError || loading) ? <div className="background-library-dropzone" role={loadError ? 'alert' : 'status'}><span>{loadError || '正在读取背景…'}</span>{loadError ? <NativeButton onClick={onRefresh} disabled={loading}>重试</NativeButton> : null}</div> : null}
-        <div className="background-library-grid" ref={gridRef}>
+        {!uploading ? <div className="background-library-grid" ref={gridRef}>
           {bindingAsset ? <section className="background-library-binding">
             <strong>{backgroundAssetDisplayTitle(bindingAsset)}</strong>
             <figure className="background-detail-preview background-library-binding-preview">
@@ -858,8 +898,7 @@ export function BackgroundLibraryPanel({
             <BackgroundEffectBinding asset={bindingAsset} onUpdate={onUpdate} expanded />
             <div className="button-row">
               <NativeButton className="native-action-button" onClick={() => onViewDetail(bindingAsset)}>查看详情</NativeButton>
-              <NativeButton className="native-action-button danger-text" onClick={() => onDelete(bindingAsset)}>删除背景</NativeButton>
-              <NativeButton className="native-action-button" onClick={() => setBindingAssetId(null)}>返回背景库</NativeButton>
+              <NativeButton className="native-action-button" onClick={() => setPendingDelete(bindingAsset)}>删除</NativeButton>
             </div>
           </section> : <>
           {gridBefore ? <div className="background-library-virtual-spacer" style={{ height: gridBefore }} /> : null}
@@ -935,7 +974,7 @@ export function BackgroundLibraryPanel({
                     type="number"
                     min={0}
                     step={0.1}
-                    value={draftWeights[asset.id] ?? asset.weight}
+                    value={draftWeights[asset.id] ?? asset.weight.toFixed(1)}
                     data-dialog-escape={draftWeights[asset.id] !== undefined ? 'local' : undefined}
                     onChange={(event) => setDraftWeights((current) => ({ ...current, [asset.id]: event.target.value }))}
                     onBlur={() => commitWeight(asset)}
@@ -970,12 +1009,17 @@ export function BackgroundLibraryPanel({
                 </NativeButton>
               </div>
             </article>
-          )) : (
-            <div className={loadError ? 'background-library-error' : 'background-library-empty'} role={loadError ? 'alert' : loading ? 'status' : undefined}>
-              {loading ? <span className="native-button-spinner" aria-hidden="true" /> : loadError ? null : <DesignStateIcon name="file" />}
-              <strong>{loading ? '正在读取背景…' : loadError ? '背景读取失败，请检查连接后重试。' : hasActiveFilter || summary.total ? '没有符合条件的背景' : '还没有背景图片'}</strong>
-              <span>{loadError || (loading ? '读取完成后将显示背景图片。' : hasActiveFilter || summary.total ? '调整搜索词或筛选条件后重试。' : '导入图片后即可用于全屏结果页背景。')}</span>
-              {loading ? null : loadError ? <NativeButton onClick={onRefresh}>重试</NativeButton> : hasActiveFilter ? <NativeButton onClick={() => { setDraftQuery(''); onQueryChange({ searchTerm: '', statusFilter: 'all', motionFilter: 'all', offset: 0 }) }}>清除筛选</NativeButton> : <NativeButton variant="primary" onClick={() => uploadRef.current?.click()} disabled={uploading}>导入背景图片</NativeButton>}
+          )) : loadError ? (
+            <div className="background-library-error" role="alert" title={loadError}>
+              {/* 错误提示本身可重试，保持紧凑反馈，并保留键盘与辅助功能入口。 */}
+              <NativeButton aria-label="重试" onClick={onRefresh} disabled={loading}>背景读取失败，请检查连接后重试。</NativeButton>
+            </div>
+          ) : (
+            <div className="background-library-empty" role={loading ? 'status' : undefined}>
+              {loading ? <span className="native-button-spinner" aria-hidden="true" /> : <DesignStateIcon name="file" />}
+              <strong>{loading ? '正在读取背景…' : hasActiveFilter || summary.total ? '没有符合条件的背景' : '还没有背景图片'}</strong>
+              <span>{loading ? '读取完成后将显示背景图片。' : hasActiveFilter || summary.total ? '调整搜索词或筛选条件后重试。' : '导入图片后即可用于全屏结果页背景。'}</span>
+              {loading ? null : hasActiveFilter ? <NativeButton onClick={() => { setDraftQuery(''); onQueryChange({ searchTerm: '', statusFilter: 'all', motionFilter: 'all', offset: 0 }) }}>清除筛选</NativeButton> : <NativeButton variant="primary" onClick={() => uploadRef.current?.click()} disabled={uploading} aria-busy={uploading || undefined}>导入背景图片</NativeButton>}
             </div>
           )}
           {gridAfter ? <div className="background-library-virtual-spacer" style={{ height: gridAfter }} /> : null}
@@ -985,7 +1029,7 @@ export function BackgroundLibraryPanel({
             </NativeButton>
           ) : null}
           </>}
-        </div>
+        </div> : null}
         <NativeContextMenu
           label={`${contextMenu ? backgroundAssetDisplayTitle(contextMenu.asset) : '背景'} 操作`}
           open={Boolean(contextMenu)}
@@ -994,15 +1038,16 @@ export function BackgroundLibraryPanel({
           onClose={closeContextMenu}
         >
           <div className="background-library-menu">
-            <header><strong>背景操作</strong><NativeButton className="native-icon-action" aria-label="关闭背景操作" onClick={closeContextMenu}><NativeAssetIcon asset={backgroundCloseGlyph} size={18} /></NativeButton></header>
+            <header><strong>背景操作</strong><NativeButton className="native-icon-action" aria-label="关闭背景操作" onClick={closeContextMenu}><NativeAssetIcon asset={backgroundCloseGlyph} size={18} className="background-dialog-close-glyph" /></NativeButton></header>
             <div className="background-library-menu-items">
               <NativeButton role="menuitem" onClick={() => runContextAction(onViewDetail)}>查看详情</NativeButton>
               <NativeButton role="menuitem" onClick={() => runContextAction(onSelect)}>设为当前</NativeButton>
               <NativeButton role="menuitem" onClick={() => runContextAction((asset) => onUpdate(asset, { enabled: !asset.enabled }))}>{contextMenu?.asset.enabled ? '取消随机' : '启用随机'}</NativeButton>
-              <NativeButton className="native-button danger" role="menuitem" onClick={() => runContextAction(onDelete)}>删除背景</NativeButton>
+              <NativeButton className="native-button danger" role="menuitem" onClick={() => runContextAction(setPendingDelete)}>删除背景</NativeButton>
             </div>
           </div>
         </NativeContextMenu>
+        {pendingDelete ? <BackgroundDeleteDialog asset={pendingDelete} onDelete={onDelete} onClose={() => setPendingDelete(null)} /> : null}
       </section>
     </div>
     </DialogPortal>

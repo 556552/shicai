@@ -1,12 +1,14 @@
-import { Check, ChevronRight, Copy, Download, Layers, Maximize2, Search, Settings, X } from 'lucide-react'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { Check, ChevronRight, Layers, Settings } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
 import '../styles/apple-category-outline.css'
 import '../styles/apple-generator-source.css'
 import '../styles/apple-generator-home.css'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import closeAsset from '../assets/generator/close.svg'
 import type { ResultDisplayMode } from '../displayEngine'
 import type { ResultDensity } from '../resultTypes'
 import { ResultDisplayModeToggle, ResultDensityToggle } from '../resultView'
-import { CategoryOutline, DialogPortal, NativeButton, NativeInspectorSection, NativeSegmentedControl, NativeTextField } from '../ui/native'
+import { BufferedTextField, CategoryOutline, DialogPortal, NativeButton, NativeCheckbox, NativeDialog, NativeMenu, NativeSegmentedControl, NativeTextField } from '../ui/native'
 import {
   DisplayConfigInspectorPanel,
   type DisplayConfigInspectorPanelProps,
@@ -14,7 +16,6 @@ import {
 import type { DbConfig, MaterialCategory, MaterialGroup } from './appSupport'
 import { type GenerationSourceScope } from './generationSource'
 import { createMaterialCategoryIndex, type MaterialCategoryIndex } from '../materialLibraryCategories'
-import { useDialogA11y } from './dialogA11y'
 import { performSensoryFeedback } from './sensoryFeedback'
 import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
 import { SmartViewSourcePanel } from './smartViewEditor'
@@ -175,6 +176,7 @@ function GeneratorSourcePicker({
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [advanced, setAdvanced] = useState(false)
   const [draft, setDraft] = useState<GenerationSourceScope | null>(scope)
   const [categoryKey, setCategoryKey] = useState<CategoryKey>(() => categoryKeyForScope(scope, groups))
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories), [categories])
@@ -195,7 +197,7 @@ function GeneratorSourcePicker({
       const categoryName = group.categoryId == null ? '未分类' : categoryIndex.path(group.categoryId)
       return `${group.name} ${categoryName}`.toLocaleLowerCase().includes(normalizedQuery)
     }
-    return groupMatchesCategory(group, categoryKey, selectedCategoryIds)
+    return !advanced || groupMatchesCategory(group, categoryKey, selectedCategoryIds)
   })
   const draftGroupIds = draft?.kind === 'custom' ? new Set(draft.groupIds) : new Set<number>()
   const draftCategoryId = draft?.kind === 'category'
@@ -219,16 +221,11 @@ function GeneratorSourcePicker({
           ? (smartViews.find((view) => view.id === draft.smartViewId)?.itemCount ?? 0) > 0
         : false
 
-  const close = useCallback(() => setOpen(false), [])
-  useDialogA11y({
-    active: open,
-    activeKey: `generator-source:${draft?.kind ?? 'group'}:${categoryKey}`,
-    onEscape: close,
-    resolveRestoreFocusTarget: () => triggerRef.current,
-  })
+  const close = () => setOpen(false)
   const openPicker = () => {
     const nextCategoryKey = categoryKeyForScope(scope, groups)
     setDraft(scope ?? fallbackScope(groups))
+    setAdvanced(scope?.kind === 'category' || scope?.kind === 'custom')
     setCategoryKey(nextCategoryKey)
     outlinePreference.revealCategory(categoryIdFromKey(nextCategoryKey))
     setQuery('')
@@ -329,47 +326,27 @@ function GeneratorSourcePicker({
       ) : null}
       {open ? (
         <DialogPortal>
-          <section
-            className="generator-source-backdrop"
-            data-dialog-root
-            role="dialog"
-            aria-modal="true"
-            aria-label="选择生成范围"
-            onMouseDown={(event) => {
-            if (event.target === event.currentTarget) close()
-          }}>
-            <div
-              className="generator-source-dialog"
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') close()
-              }}
-            >
-              <header>
-                <span><small>随机生成</small><strong>选择生成范围</strong></span>
-                <NativeButton className="native-icon-action" type="button" aria-label="关闭生成范围" title="关闭" onClick={close}><X size={18} /></NativeButton>
-              </header>
+          <NativeDialog className="generator-source-dialog" overlayClassName="generator-source-backdrop" label="选择生成范围" title="选择生成范围" closeIcon={<NativeAssetIcon asset={closeAsset} size={18} />} onClose={close}>
+            <div className="generator-source-content">
               <div className="generator-source-mode">
                 <NativeSegmentedControl
                   label="生成范围类型"
-                  value={draft?.kind ?? 'group'}
-                  onChange={changeKind}
+                  value={draft?.kind === 'smartView' ? 'smartView' : 'group'}
+                  onChange={(kind) => { setAdvanced(false); changeKind(kind) }}
                   options={[
-                    { value: 'group', label: '单个素材库' },
-                    { value: 'category', label: '整个大类' },
-                    { value: 'custom', label: '自定义组合' },
+                    { value: 'group', label: '素材库' },
                     { value: 'smartView', label: '智能集合' },
                   ]}
                 />
               </div>
               {draft?.kind !== 'smartView' ? <label className="generator-source-search">
-                <Search size={16} />
+                <span>查找生成范围</span>
                 <NativeTextField
                   autoFocus
                   data-dialog-autofocus
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="搜索大类或素材库"
-                  aria-label="搜索大类或素材库"
+                  aria-label="查找生成范围"
                 />
               </label> : null}
               {draft?.kind === 'smartView' ? (
@@ -383,8 +360,10 @@ function GeneratorSourcePicker({
                   onSave={onSaveSmartView}
                   onSelect={(smartViewId) => setDraft({ kind: 'smartView', smartViewId })}
                 />
-              ) : <div className="generator-source-browser">
-                <nav aria-label="素材库大类">
+              ) : <>
+                {advanced ? <NativeSegmentedControl label="高级范围类型" value={draft?.kind ?? 'group'} onChange={changeKind} options={[{ value: 'group', label: '单个素材库' }, { value: 'category', label: '整个大类' }, { value: 'custom', label: '自定义组合' }]} /> : null}
+                <div className={advanced ? 'generator-source-browser advanced' : 'generator-source-browser'}>
+                {advanced ? <nav aria-label="素材库大类">
                   <NativeButton
                     className={categoryKey === 'unclassified' ? 'generator-source-category-scope active' : 'generator-source-category-scope'}
                     type="button"
@@ -415,7 +394,7 @@ function GeneratorSourcePicker({
                       if (category) toggleCategory(category)
                     }}
                   />
-                </nav>
+                </nav> : null}
                 <div className="generator-source-groups" role={draft?.kind === 'custom' ? 'group' : 'radiogroup'} aria-label="素材库">
                   {draft?.kind === 'category' && !normalizedQuery ? (
                     <NativeButton className={categoryAvailableCount ? 'generator-category-scope selected' : 'generator-category-scope disabled'} type="button" disabled={!categoryAvailableCount} onClick={() => setDraft({ kind: 'category', categoryId: categoryIdFromKey(categoryKey) })}>
@@ -447,8 +426,8 @@ function GeneratorSourcePicker({
                           else setDraft({ kind: 'group', categoryId: group.categoryId ?? null, groupId: group.id })
                         }}
                       >
-                        <span><strong>{group.name}</strong><small>{group.enabledCount ?? 0} 可用 / {group.itemCount} 条素材 · {materialGroupCategoryPath(group, categoryIndex)}</small></span>
-                        {selected ? <Check size={17} /> : null}
+                        <span><strong>{group.name}</strong><small>{advanced ? `${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材 · ${materialGroupCategoryPath(group, categoryIndex)}` : `${group.enabledCount ?? 0} 条可用${scope?.kind === 'group' && scope.groupId === group.id ? ' · 当前范围' : ''}`}</small></span>
+                        {advanced && selected ? <Check size={17} /> : null}
                       </NativeButton>
                     )
                   })}
@@ -456,15 +435,13 @@ function GeneratorSourcePicker({
                     <div className="generator-source-empty"><strong>没有匹配的素材库</strong><small>可以切换大类或清除搜索条件。</small></div>
                   ) : null}
                 </div>
-              </div>}
-              <footer>
-                <span><small>当前选择</small><strong>{generationScopeLabel(draft, groups, categoryIndex, smartViews)}</strong></span>
-                <NativeButton className="native-action-button primary" type="button" disabled={!canApply} onClick={() => void apply()}>
-                  <Check size={17} /><span>{canApply ? '使用此范围' : '还没有可用素材'}</span>
-                </NativeButton>
-              </footer>
+              </div></>}
+              <div className="generator-source-apply">
+                <NativeButton className="native-action-button primary" type="button" disabled={!canApply} onClick={() => void apply()}>应用范围</NativeButton>
+                {draft?.kind !== 'smartView' ? <NativeButton className="generator-source-advanced-toggle" aria-expanded={advanced} onClick={() => { if (advanced) changeKind('group'); setAdvanced(!advanced) }}>{advanced ? '返回素材库' : '分类与自定义范围'}</NativeButton> : null}
+              </div>
             </div>
-          </section>
+          </NativeDialog>
         </DialogPortal>
       ) : null}
     </div>
@@ -548,6 +525,7 @@ export type GeneratorInspectorProps = {
   display: DisplaySettings
   displayConfig?: DisplayConfigInspectorPanelProps
   fairness: RandomFairnessAnalysisPanelProps
+  feedbackIntent?: { visible: boolean; onVisibleChange: (visible: boolean) => void }
   mixedGroups: MixedGroupsPanelProps
   options: GenerationOptionsPanelProps
   pool: RandomPoolStatusPanelProps
@@ -563,6 +541,7 @@ export function GeneratorInspector({
   display,
   displayConfig,
   fairness,
+  feedbackIntent,
   mixedGroups,
   pool,
   preset,
@@ -580,54 +559,41 @@ export function GeneratorInspector({
 
   return (
     <div className="tab-page generator-page module-inspector-page">
-      <NativeInspectorSection
-        eyebrow="结果"
-        title={`${result.count} 条`}
-        actions={(
-          <NativeButton
-            className="native-icon-action compact"
-            type="button"
-            title="全屏预览"
-            onClick={result.onFullscreen}
-            disabled={!result.text}
-          >
-            <Maximize2 size={15} />
-          </NativeButton>
-        )}
-      >
-        <div className="module-inspector-stats">
-          <span>来源</span>
-          <strong>{result.sourceLabel}</strong>
-          <span>展示</span>
-          <strong>{result.displayLabel} · {result.densityLabel}</strong>
+      <section className="generator-result-summary">
+        <small>结果</small>
+        <strong>{result.count} 条</strong>
+        <div><strong>来源</strong><small>{result.sourceLabel}</small></div>
+        <div><strong>展示</strong><small>{result.displayLabel} · {result.densityLabel}</small></div>
+        <div className="button-row">
+          <NativeButton className="native-action-button" onClick={result.onCopy} disabled={!result.text}>复制</NativeButton>
+          <NativeButton className="native-action-button" onClick={result.onExport} disabled={!result.text}>导出</NativeButton>
         </div>
-        <div className="button-row stretch">
-          <NativeButton className="native-action-button" type="button" onClick={result.onCopy} disabled={!result.text}>
-            <Copy size={16} />
-            <span>复制</span>
-          </NativeButton>
-          <NativeButton className="native-action-button" type="button" onClick={result.onExport} disabled={!result.text}>
-            <Download size={16} />
-            <span>导出</span>
-          </NativeButton>
-        </div>
-      </NativeInspectorSection>
+      </section>
 
       <RandomPoolStatusPanel {...pool} />
       <GenerationSettingsLayers
         basic={(
           <>
             <div className="generation-display-settings">
-              <span>结果展示</span>
               {displayControls}
             </div>
             <GenerationPresetPanel {...preset} management={false} />
+            <section className="generator-core-rules">
+              <strong>高级规则</strong>
+              <label><span>固定随机种子</span><BufferedTextField data-testid="generation-fixed-seed" value={rule.randomSeed} onValueChange={rule.onRandomSeedChange} placeholder="留空则每次随机" /></label>
+              <NativeCheckbox rootClassName="native-toggle" label="排除上次结果" checked={rule.excludePreviousResult} onChange={(event) => rule.onExcludePreviousResultChange(event.target.checked)} />
+              <label><span>混合方式</span><NativeMenu aria-label="混合方式" value={rule.useMixedGroups ? 'groupRatio' : rule.randomWeightMode} disabled={rule.useMixedGroups} onChange={(event) => rule.onRandomWeightModeChange(event.target.value as RandomRulePanelProps['randomWeightMode'])}>
+                {rule.useMixedGroups ? <option value="groupRatio">按素材库比例</option> : null}
+                <option value="equal">按素材数量</option><option value="item">按素材权重</option>
+              </NativeMenu></label>
+            </section>
           </>
         )}
         advanced={(
           <>
             <GenerationPresetPanel {...preset} />
             <RandomRulePanel {...rule} />
+            {feedbackIntent ? <NativeCheckbox rootClassName="native-toggle" checked={feedbackIntent.visible} label="记录本次生成意图" onChange={(event) => feedbackIntent.onVisibleChange(event.target.checked)} /> : null}
             <div className="generation-display-settings advanced">
               <span>展示与诊断</span>
               {displayControls}

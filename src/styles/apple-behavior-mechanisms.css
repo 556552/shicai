@@ -1,479 +1,391 @@
-.behavior-mechanism-navigation {
-  width: min(520px, 100%);
-  justify-self: center;
-}
-.behavior-mechanism-library-stats {
+/* 机制库随反馈面板懒加载；目录行共用同一套紧凑排版，完整证据仍可按需展开。 */
+.behavior-mechanism-view,
+.behavior-discipline-directory,
+.behavior-distinction-directory,
+.behavior-alignment-directory,
+.behavior-alignment-theory-page {
+  min-width: 0;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: var(--apple-space-2);
-  padding-top: var(--apple-space-1);
+  gap: var(--apple-space-3);
 }
-.behavior-mechanism-library-stats > span {
+
+.behavior-mechanism-heading,
+.behavior-mechanism-view .behavior-mechanism-detail > header,
+.behavior-mechanism-view .behavior-mechanism-detail > section {
+  min-width: 0;
   display: grid;
-  gap: var(--apple-space-0-5);
-  padding: var(--apple-space-2-5) var(--apple-space-3);
-  border: 1px solid var(--semantic-border);
-  border-radius: var(--apple-radius-control);
-  background: var(--semantic-surface-muted);
+  gap: var(--apple-space-1);
 }
-.behavior-mechanism-library-stats strong {
-  font-size: var(--apple-type-title-2);
+
+.behavior-mechanism-view .behavior-mechanism-detail > section {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
-.behavior-mechanism-filters {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+
+.behavior-mechanism-heading strong,
+.behavior-mechanism-view .behavior-mechanism-detail > header strong,
+.behavior-mechanism-view .behavior-mechanism-detail > section > strong {
+  font-size: var(--apple-type-section);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-form);
 }
-.behavior-mechanism-detail > header > span:first-child > p {
-  max-width: 680px;
+
+.behavior-mechanism-heading p,
+.behavior-mechanism-view .behavior-mechanism-detail p {
+  margin: 0;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-body);
+  line-height: var(--apple-leading-form);
 }
-.behavior-mechanism-discipline-tags {
-  display: flex;
+
+.behavior-mechanism-detail > .native-action-button,
+.behavior-alignment-theory-toggle { justify-self: start; }
+.behavior-mechanism-detail > .native-action-button { min-width: 150px; }
+
+/* 继续复用分段控件的箭头键和单一 Tab 焦点，只把外观还原为独立中性按钮。 */
+.behavior-mechanism-view .behavior-mechanism-navigation {
+  width: 100%;
+  justify-self: start;
   flex-wrap: wrap;
-  gap: var(--apple-space-1-5);
-}
-.behavior-mechanism-discipline-tags > span {
-  padding: var(--apple-space-1) var(--apple-space-2);
-  border-radius: var(--apple-radius-pill);
-  background: var(--semantic-surface);
-  color: var(--semantic-text-secondary);
-  font-size: var(--apple-type-caption-2);
-}
-.behavior-mechanism-definition,
-.behavior-mechanism-evidence-note,
-.behavior-mechanism-global-boundary {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--apple-space-2-5);
-  padding: var(--apple-space-3);
-  border: 1px solid var(--semantic-status-info-border);
-  border-radius: var(--apple-radius-control);
-  background: var(--semantic-status-info-bg);
-}
-:is(.behavior-mechanism-definition, .behavior-mechanism-evidence-note, .behavior-mechanism-global-boundary) > svg {
-  flex: 0 0 auto;
-  color: var(--semantic-action-on-soft);
-}
-:is(.behavior-mechanism-definition, .behavior-mechanism-evidence-note, .behavior-mechanism-global-boundary) > span {
-  min-width: 0;
-  display: grid;
-  gap: var(--apple-space-1);
-}
-.behavior-mechanism-global-boundary {
-  border-color: var(--semantic-status-warning-border);
-  background: var(--semantic-status-warning-bg);
-}
-.behavior-mechanism-global-boundary > svg {
-  color: var(--semantic-status-warning);
-}
-.behavior-mechanism-global-boundary p {
-  margin: 0;
-  color: var(--semantic-text-secondary);
-  font-size: var(--apple-type-caption);
-  line-height: var(--apple-leading-body);
-}
-.behavior-mechanism-point-grid,
-.behavior-mechanism-example-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--apple-space-2);
+  padding: 0;
+  overflow: visible;
+  border-radius: 0;
+  background: transparent;
 }
-.behavior-mechanism-point-grid > article,
-.behavior-mechanism-example-list > article {
-  min-width: 0;
-  display: grid;
-  gap: var(--apple-space-1);
-  padding: var(--apple-space-3);
-  border: 1px solid var(--semantic-border);
-  border-radius: var(--apple-radius-control);
-  background: var(--semantic-surface);
+
+.behavior-mechanism-navigation > .native-segmented-thumb {
+  display: none;
 }
-.behavior-mechanism-point-grid > article > small {
-  line-height: var(--apple-leading-compact);
-}
-.behavior-mechanism-example-list > article[data-tone='positive'] {
-  border-color: var(--semantic-status-success-border);
-  background: var(--semantic-status-success-bg);
-}
-.behavior-mechanism-example-list > article[data-tone='caution'] {
-  border-color: var(--semantic-status-warning-border);
-  background: var(--semantic-status-warning-bg);
-}
-.behavior-mechanism-reference-list {
-  display: grid;
-  gap: var(--apple-space-2);
-}
-.behavior-mechanism-reference-list > a,
-.behavior-mechanism-reference-list > article {
-  display: grid;
-  gap: var(--apple-space-1);
-  padding: var(--apple-space-2-5) var(--apple-space-3);
-  border: 1px solid var(--semantic-border);
-  border-radius: var(--apple-radius-control);
-  background: var(--semantic-surface);
-  color: inherit;
-  text-decoration: none;
-}
-.behavior-mechanism-reference-list > a:hover {
-  border-color: var(--semantic-focus-ring);
-}
-.behavior-mechanism-reference-list small,
-.behavior-mechanism-reference-list p {
-  margin: 0;
-  color: var(--semantic-text-secondary);
-  font-size: var(--apple-type-caption);
-  line-height: var(--apple-leading-compact);
-}
-.behavior-mechanism-axis-list {
-  display: grid;
-  gap: var(--apple-space-2);
-}
-.behavior-mechanism-axis-list > details {
-  border: 1px solid var(--semantic-border);
-  border-radius: var(--apple-radius-control);
-  background: var(--semantic-surface);
-}
-.behavior-mechanism-axis-list > details > summary {
+
+.behavior-mechanism-view .behavior-mechanism-navigation.native-segmented .native-segmented-option {
+  min-width: 64px;
   min-height: var(--apple-control-height);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--apple-space-2-5);
-  padding: var(--apple-space-2) var(--apple-space-3);
-  cursor: pointer;
+  flex: 0 0 auto;
+  padding: 0 var(--apple-space-3);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text);
+  background: var(--apple-control);
+  box-shadow: none;
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-caption);
 }
-.behavior-mechanism-axis-list > details > summary > small {
-  color: var(--semantic-text-secondary);
-}
-.behavior-mechanism-axis-list > details > div {
+
+.behavior-mechanism-navigation .native-segmented-option:is(:first-of-type, :nth-of-type(2)) { min-width: 80px; }
+
+.behavior-mechanism-view .behavior-mechanism-planner,
+.behavior-mechanism-view .behavior-mechanism-detail,
+.behavior-mechanism-application {
+  min-width: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--apple-space-2);
-  padding: 0 var(--apple-space-2-5) var(--apple-space-2-5);
+  gap: var(--apple-space-3);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
-.behavior-mechanism-axis-list article {
+
+.behavior-mechanism-view .behavior-mechanism-filters,
+.behavior-mechanism-view .behavior-mechanism-draft-fields {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--apple-space-3);
+}
+
+.behavior-mechanism-view .behavior-mechanism-draft-fields,
+.behavior-mechanism-view .behavior-alignment-controls {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.behavior-mechanism-view .behavior-mechanism-draft-fields > label:first-child {
+  grid-column: auto;
+}
+
+.behavior-mechanism-view label {
+  min-width: 0;
+  display: grid;
+  gap: var(--apple-space-1);
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-caption);
+}
+
+.behavior-mechanism-view :is(.native-text-field, .native-text-area, .native-search-field, .native-menu) {
+  width: 100%;
+  min-height: var(--apple-control-height);
+  height: var(--apple-control-height);
+  border-radius: var(--apple-radius-field);
+  font-size: var(--apple-type-body);
+  font-weight: var(--apple-weight-regular);
+  line-height: var(--apple-leading-form);
+}
+
+.behavior-mechanism-view .native-text-area {
+  padding: var(--apple-space-1-5) var(--apple-space-2);
+  resize: vertical;
+}
+
+.behavior-mechanism-view .native-search-field {
+  gap: 0;
+  padding: 0;
+}
+
+.behavior-mechanism-view .native-search-field > .native-field-icon {
+  display: none;
+}
+
+.behavior-mechanism-view .native-search-input {
+  min-width: 0;
+  min-height: 34px;
+  height: 34px;
+  padding: var(--apple-space-1-5) var(--apple-space-2);
+  font-size: var(--apple-type-body);
+  line-height: var(--apple-leading-form);
+}
+
+.behavior-mechanism-view .behavior-mechanism-layout {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  align-items: start;
+  gap: var(--apple-space-4);
+}
+
+.behavior-mechanism-view[data-surface='apply'] .behavior-mechanism-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.behavior-directory-list,
+.behavior-mechanism-view .behavior-mechanism-list,
+.behavior-mechanism-view .behavior-mechanism-distinction-list {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+.behavior-mechanism-view .behavior-mechanism-list {
+  max-height: 720px;
+  overflow: auto;
+}
+
+.behavior-directory-row,
+.behavior-mechanism-card.behavior-directory-row,
+.behavior-mechanism-card.behavior-directory-row[aria-pressed='true'] {
+  width: 100%;
+  min-width: 0;
   display: grid;
   gap: var(--apple-space-1);
   padding: var(--apple-space-2-5);
-  border-radius: var(--apple-radius-control);
-  background: var(--semantic-surface-muted);
-}
-.behavior-mechanism-axis-list p {
-  margin: 0;
-}
-.behavior-mechanism-safety small {
-  line-height: var(--apple-leading-compact);
-}
-.behavior-mechanism-safety small::before {
-  content: '• ';
-}
-.behavior-mechanism-related {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--apple-space-2);
-}
-.behavior-mechanism-related > button {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--apple-space-2-5);
-  padding: var(--apple-space-2-5) var(--apple-space-3);
-  border: 1px solid var(--semantic-border);
-  border-radius: var(--apple-radius-control);
-  background: var(--semantic-surface);
-  color: var(--semantic-text-primary);
+  border: 0;
+  border-bottom: 1px solid var(--apple-divider);
+  border-radius: 0;
+  color: var(--apple-text);
+  background: transparent;
   text-align: left;
 }
-.behavior-mechanism-related > button > span {
+
+.behavior-directory-row :is(strong, summary),
+.behavior-directory-row > strong {
+  font-size: var(--apple-type-subheadline);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-caption);
+}
+
+.behavior-directory-row :is(small, p) {
+  margin: 0;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+  font-weight: var(--apple-weight-regular);
+  line-height: var(--apple-leading-caption);
+}
+
+.behavior-directory-row > span,
+.behavior-directory-row summary {
   min-width: 0;
   display: grid;
   gap: var(--apple-space-1);
 }
-.behavior-mechanism-related > button > svg {
-  flex: 0 0 auto;
-  color: var(--semantic-action-on-soft);
+
+.behavior-directory-row summary {
+  cursor: pointer;
+  list-style: none;
 }
-.behavior-mechanism-application {
+
+.behavior-directory-row summary::-webkit-details-marker {
+  display: none;
+}
+
+.behavior-directory-row > details[open],
+.behavior-mechanism-more[open] {
   display: grid;
   gap: var(--apple-space-3);
-  padding: var(--apple-space-3-5);
-  border: 1px solid var(--semantic-border);
-  border-radius: var(--apple-radius-panel);
-  background: var(--semantic-surface);
 }
-.behavior-mechanism-application > header > span {
-  display: flex;
-  align-items: center;
-  gap: var(--apple-space-2-5);
-}
-.behavior-mechanism-application > header > span > svg {
-  color: var(--semantic-action-on-soft);
-}
-.behavior-mechanism-application > header > span > span {
-  display: grid;
-  gap: var(--apple-space-1);
-}
-.behavior-mechanism-application > footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--apple-space-3);
-}
-.behavior-mechanism-application > footer > small {
-  max-width: 440px;
-}
-.behavior-discipline-directory,
-.behavior-distinction-directory,
-.behavior-alignment-directory {
-  min-width: 0;
-  display: grid;
-  gap: var(--apple-space-3-5);
-}
-.behavior-alignment-provenance > header,
-.behavior-alignment-results > header,
-.behavior-alignment-results article > header,
-.behavior-alignment-results article > footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--apple-space-2-5);
-}
-.behavior-alignment-provenance > header > span {
-  display: flex;
-  align-items: center;
-  gap: var(--apple-space-2);
-}
-.behavior-alignment-provenance > header > span > span,
-.behavior-alignment-results article > header > span {
+
+.behavior-directory-row dl,
+.behavior-directory-row dl > div {
   min-width: 0;
   display: grid;
   gap: var(--apple-space-1);
-}
-.behavior-alignment-provenance > header svg {
-  color: var(--semantic-action-on-soft);
-}
-.behavior-alignment-provenance .behavior-mechanism-reference-list > a {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.behavior-alignment-provenance small,
-.behavior-alignment-results > header > small,
-.behavior-alignment-results article small {
-  color: var(--semantic-text-secondary);
-}
-.behavior-alignment-controls {
-  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
-  align-items: end;
-}
-.behavior-alignment-results article > header small {
-  color: var(--semantic-action-on-soft);
-}
-.behavior-alignment-results article code {
-  max-width: 42%;
-  overflow: hidden;
-  color: var(--semantic-text-secondary);
-  font-size: var(--apple-type-caption-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.behavior-alignment-results article dl {
-  display: grid;
-  gap: var(--apple-space-1-5);
   margin: 0;
 }
-.behavior-alignment-results article dl > div {
-  display: grid;
-  grid-template-columns: 54px minmax(0, 1fr);
-  gap: var(--apple-space-2);
-  font-size: var(--apple-type-caption-2);
-}
-.behavior-alignment-results article dt {
-  color: var(--semantic-text-secondary);
-}
-.behavior-alignment-results article dd {
+
+.behavior-directory-row dd {
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
 }
-.behavior-alignment-results article > footer {
-  align-self: end;
-}
-.behavior-alignment-results article > footer > a {
-  display: inline-flex;
+
+.behavior-directory-row footer,
+.behavior-mechanism-application > footer,
+.behavior-mechanism-related {
+  display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: var(--apple-space-2);
+}
+
+.behavior-mechanism-application > footer {
+  justify-content: flex-start;
+}
+
+.behavior-mechanism-more > summary,
+.behavior-alignment-more {
+  width: fit-content;
+  min-height: var(--apple-control-height);
+  padding: var(--apple-space-2) var(--apple-space-3);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text);
+  background: var(--apple-control);
+  font-size: var(--apple-type-subheadline);
+  line-height: var(--apple-leading-caption);
+  cursor: pointer;
+}
+
+.behavior-mechanism-notice,
+.behavior-alignment-notice {
+  margin: 0;
+  padding: var(--apple-space-2-5);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-text-secondary);
+  background: var(--semantic-canvas-raised);
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
+}
+
+.behavior-alignment-theory-page ol {
+  max-height: none;
+  margin: 0;
+  padding-left: var(--apple-space-5-5);
+  overflow: visible;
+  overflow-wrap: anywhere;
+  font-size: var(--apple-type-subheadline);
+  line-height: var(--apple-leading-caption);
+}
+
+.behavior-alignment-more {
+  justify-self: start;
+}
+
+/* 长说明、来源与分类按需披露；这些内容保持可读，不再挤占默认目录视图。 */
+.behavior-mechanism-more > :not(summary),
+.behavior-mechanism-point-grid,
+.behavior-mechanism-example-list,
+.behavior-mechanism-axis-list,
+.behavior-mechanism-reference-list {
+  min-width: 0;
+  display: grid;
+  gap: var(--apple-space-3);
+}
+
+.behavior-mechanism-point-grid,
+.behavior-mechanism-example-list,
+.behavior-mechanism-library-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--apple-space-2);
+}
+
+.behavior-mechanism-library-stats {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.behavior-mechanism-library-stats > span,
+.behavior-mechanism-point-grid > article,
+.behavior-mechanism-example-list > article,
+.behavior-mechanism-reference-list > :is(a, article),
+.behavior-mechanism-axis-list > details {
+  min-width: 0;
+  display: grid;
   gap: var(--apple-space-1);
-  color: var(--semantic-action-on-soft);
-  font-size: var(--apple-type-caption-2);
+  padding: var(--apple-space-2-5);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface);
+  color: inherit;
   text-decoration: none;
 }
-.behavior-alignment-theory-graph > button {
-  color: var(--semantic-action-on-soft);
-  font-size: var(--apple-type-caption-2);
-}
-.behavior-alignment-theory-graph > ol {
-  max-height: 220px;
-  margin: var(--apple-space-2) 0 0;
-  padding-left: var(--apple-space-5-5);
-  overflow: auto;
-  font-size: var(--apple-type-caption-2);
-  line-height: var(--apple-leading-body);
-}
-.behavior-alignment-more {
-  justify-self: center;
-}
-.behavior-discipline-directory > section {
+
+.behavior-mechanism-axis-list > details > summary,
+.behavior-mechanism-axis-list article,
+.behavior-mechanism-safety,
+.behavior-mechanism-discipline-tags {
   min-width: 0;
-  display: grid;
-  gap: var(--apple-space-2-5);
-}
-.behavior-discipline-directory > section > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--apple-space-2-5);
-}
-.behavior-discipline-directory > section > header > span {
-  display: flex;
-  align-items: center;
-  gap: var(--apple-space-2);
-}
-.behavior-discipline-directory > section > header svg {
-  color: var(--semantic-action-on-soft);
-}
-.behavior-discipline-directory > section > header small {
-  color: var(--semantic-text-secondary);
-}
-.behavior-discipline-directory > section > div {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--apple-space-2-5);
-}
-.behavior-discipline-directory article {
-  min-width: 0;
-  display: grid;
-  gap: var(--apple-space-2-5);
-  padding: var(--apple-space-3-5);
-  border: 1px solid var(--semantic-border);
-  border-radius: var(--apple-radius-panel);
-  background: var(--semantic-surface-muted);
-}
-.behavior-discipline-directory article > span {
   display: grid;
   gap: var(--apple-space-1);
 }
-.behavior-discipline-directory article p {
-  margin: 0;
-  color: var(--semantic-text-secondary);
+
+.behavior-mechanism-axis-list > details > summary {
+  cursor: pointer;
+}
+
+.behavior-mechanism-safety :is(p, small),
+.behavior-mechanism-reference-list :is(p, small) {
+  color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
-  line-height: var(--apple-leading-compact);
+  line-height: var(--apple-leading-caption);
 }
-.behavior-discipline-directory article > div,
-.behavior-mechanism-distinction-list footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--apple-space-1-5);
-}
-.behavior-discipline-directory article > div > button,
-.behavior-mechanism-distinction-list footer > button {
-  min-height: 28px;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--apple-space-1-5);
-  padding: var(--apple-space-1) var(--apple-space-2);
-  border-radius: var(--apple-radius-pill);
-  background: var(--semantic-action-soft);
-  color: var(--semantic-action-on-soft);
-  font-size: var(--apple-type-caption-2);
-}
-.behavior-mechanism-distinction-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--apple-space-2-5);
-}
-.behavior-mechanism-distinction-list > article {
-  min-width: 0;
-  display: grid;
-  gap: var(--apple-space-2-5);
-  padding: var(--apple-space-3-5);
-  border: 1px solid var(--semantic-border);
-  border-radius: var(--apple-radius-panel);
-  background: var(--semantic-surface-muted);
-}
-.behavior-mechanism-distinction-list > article > header > span,
-.behavior-mechanism-distinction-list.compact > article > span {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--apple-space-2);
-}
-.behavior-mechanism-distinction-list i {
-  color: var(--semantic-status-warning);
-  font-size: var(--apple-type-title-3);
-  font-style: normal;
-  font-weight: var(--apple-weight-bold);
-}
-.behavior-mechanism-distinction-list p {
-  margin: 0;
-  color: var(--semantic-text-secondary);
-  font-size: var(--apple-type-caption);
-  line-height: var(--apple-leading-body);
-}
-.behavior-mechanism-distinction-list dl {
-  display: grid;
-  gap: var(--apple-space-2);
-  margin: 0;
-}
-.behavior-mechanism-distinction-list dl > div {
-  display: grid;
-  gap: var(--apple-space-0-5);
-}
-.behavior-mechanism-distinction-list dt {
-  color: var(--semantic-text-secondary);
-  font-size: var(--apple-type-caption-2);
-}
-.behavior-mechanism-distinction-list dd {
-  margin: 0;
-  font-size: var(--apple-type-caption);
-  line-height: var(--apple-leading-compact);
-}
-.behavior-mechanism-distinction-list.compact {
-  grid-template-columns: 1fr;
-}
+
 @media (max-width: 900px) {
+  .behavior-mechanism-view .behavior-mechanism-layout,
+  .behavior-mechanism-view .behavior-mechanism-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .behavior-mechanism-view .behavior-mechanism-list {
+    max-height: 330px;
+  }
+
   .behavior-mechanism-library-stats {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .behavior-mechanism-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .behavior-discipline-directory > section > div {
-    grid-template-columns: 1fr;
-  }
-  .behavior-alignment-provenance > div {
-    grid-template-columns: 1fr;
+}
+
+@media (max-width: 560px) {
+  .behavior-mechanism-view .behavior-mechanism-draft-fields,
+  .behavior-mechanism-view .behavior-alignment-controls,
+  .behavior-mechanism-point-grid,
+  .behavior-mechanism-example-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 560px) {
-  .behavior-mechanism-library-stats,
-  .behavior-mechanism-filters,
-  .behavior-mechanism-point-grid,
-  .behavior-mechanism-example-list,
-  .behavior-mechanism-axis-list > details > div,
-  .behavior-mechanism-related,
-  .behavior-mechanism-distinction-list,
-  .behavior-alignment-controls,
-  .behavior-alignment-results > div {
-    grid-template-columns: 1fr;
+
+@media (pointer: coarse) {
+  .behavior-mechanism-view :is(.native-text-field, .native-text-area, .native-search-field, .native-menu),
+  .behavior-mechanism-view .behavior-mechanism-navigation.native-segmented .native-segmented-option {
+    min-height: var(--apple-touch-height);
+    height: auto;
   }
-  .behavior-alignment-provenance > header,
-  .behavior-alignment-results article > footer {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-  .behavior-mechanism-application > footer {
-    align-items: stretch;
-    flex-direction: column;
-  }
-  .behavior-mechanism-application > footer > .native-action-button {
-    width: 100%;
-    justify-content: center;
+
+  .behavior-mechanism-view .native-search-input {
+    min-height: calc(var(--apple-touch-height) - 2px);
+    height: auto;
   }
 }

@@ -1,6 +1,5 @@
 import moreAsset from '../assets/common/more-horizontal.svg'
 import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
-import { Download, Eye, EyeOff, ImagePlus, RefreshCw, Settings, Sparkles } from 'lucide-react'
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DisplayItem, MaterialGroupDisplayConfig, ResultDisplayMode } from '../displayEngine'
 import {
@@ -15,6 +14,7 @@ import { DialogPortal, NativeButton, NativePopover, useDismissTransition } from 
 import type { BackgroundAsset } from './backgrounds'
 import type { BackgroundRenderProfile, BackgroundRenderQuality } from './backgroundColorPipeline'
 import { FullscreenDynamicBackground } from './FullscreenDynamicBackground'
+import type { BackgroundEngineState } from './backgroundEngine'
 import { MOBILE_CHROME_QUERY, MOBILE_TAB_BAR_QUERY } from './useAppEnvironment'
 
 export type ResultFullscreenDialogProps = {
@@ -26,6 +26,7 @@ export type ResultFullscreenDialogProps = {
   backgroundProfile: BackgroundRenderProfile
   backgroundQuality: BackgroundRenderQuality
   backgroundStyle: CSSProperties
+  backgroundFallbackGradient?: string
   backgroundViewportFallback: boolean
   /** 控制条静止后自动隐藏的毫秒数，默认 2800。 */
   controlsAutoHideMs?: number
@@ -35,6 +36,7 @@ export type ResultFullscreenDialogProps = {
   expandedKeys: Set<string>
   fallbackItems: string[]
   groupDisplayConfigs: Map<number, MaterialGroupDisplayConfig>
+  sourceGroupNames?: Map<number, string>
   hasStructuredResult: boolean
   hiddenResultCount: number
   mediaAssets: MaterialAsset[]
@@ -123,7 +125,11 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
   const [controlsVisible, setControlsVisible] = useState(true)
   const [mediaDetailsVisible, setMediaDetailsVisible] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  const [advancedMenu, setAdvancedMenu] = useState(false)
+  const [diagnosticsExpanded, setDiagnosticsExpanded] = useState(false)
+  const [backgroundState, setBackgroundState] = useState<BackgroundEngineState | 'loading'>('loading')
   const controlsTimerRef = useRef<number | null>(null)
+  const toolbarRef = useRef<HTMLDivElement>(null)
   const controlsAutoHideMs = props.controlsAutoHideMs ?? DEFAULT_CONTROLS_AUTO_HIDE_MS
   const chromeInset = useMobileChromeInset()
 
@@ -167,14 +173,16 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
       >
         <FullscreenDynamicBackground
           asset={props.background}
+          fallbackGradient={props.backgroundFallbackGradient}
           motionEnabled={props.backgroundMotionActive}
           profile={props.backgroundProfile}
           quality={props.backgroundQuality}
+          onStateChange={setBackgroundState}
         />
         <div className="result-fullscreen-panel">
           <header className="result-fullscreen-header">
-            <div><span className="eyebrow">结果预览</span><strong>{props.resultCount} 条</strong>{props.backgroundLoading ? <small role="status">正在读取背景…</small> : null}</div>
-            <div className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏">
+            <div><span className="eyebrow">结果预览</span><strong>{props.resultCount} 条</strong></div>
+            <div ref={toolbarRef} className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏">
               <NativeButton className="native-action-button" type="button" title="复制结果" onClick={props.onCopy} disabled={!props.resultText}>
                 <span>复制</span>
               </NativeButton>
@@ -183,35 +191,40 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
               }}>
                 <NativePopover
                   open={moreOpen}
+                  alignmentRef={toolbarRef}
+                  offset={22}
                   placement="bottom-end"
                   aria-label="更多结果操作"
                   anchor={(
-                    <NativeButton className="native-icon-action" type="button" title="更多结果操作" aria-label="更多结果操作" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)}>
+                    <NativeButton className="native-icon-action" type="button" title="更多结果操作" aria-label="更多结果操作" aria-expanded={moreOpen} onClick={() => { setAdvancedMenu(false); setMoreOpen((open) => !open) }}>
                       <NativeAssetIcon asset={moreAsset} size={18} />
                     </NativeButton>
                   )}
                 >
-                  <div className="result-fullscreen-menu">
-                    <NativeButton onClick={() => closeMenuAndRun(props.onExport)} disabled={!props.resultText}><Download size={17} /><span>导出</span></NativeButton>
-                    <section>
-                      <small>展示方式</small>
+                  <div className={`result-fullscreen-menu${advancedMenu ? ' is-advanced' : ''}`}>
+                    {advancedMenu ? <>
+                      <NativeButton onClick={() => setAdvancedMenu(false)}>返回展示选项</NativeButton>
                       <ResultDisplayModeToggle mode={props.displayMode} onChange={props.onDisplayModeChange} />
+                      {props.mediaAssets.length ? <NativeButton aria-pressed={mediaDetailsVisible} onClick={() => setMediaDetailsVisible((visible) => !visible)}>图片信息</NativeButton> : null}
+                      {import.meta.env.DEV || props.diagnosticsVisible ? <NativeButton aria-pressed={props.diagnosticsVisible} onClick={props.onDiagnosticsToggle}>展示诊断</NativeButton> : null}
+                    </> : <>
+                      <div className="result-fullscreen-menu-actions">
+                        <NativeButton onClick={() => closeMenuAndRun(props.onExport)} disabled={!props.resultText}>导出</NativeButton>
+                        <NativeButton className="native-icon-action result-fullscreen-advanced-trigger" title="高级展示选项" aria-label="高级展示选项" onClick={() => setAdvancedMenu(true)}><NativeAssetIcon asset={moreAsset} size={18} /></NativeButton>
+                      </div>
+                      <strong>展示方式</strong>
+                      <div className="result-fullscreen-mode-options" role="group" aria-label="结果展示方式">
+                        {([{ value: 'card', label: '卡片' }, { value: 'list', label: '清单' }, { value: 'table', label: '表格' }, { value: 'document', label: '阅读' }] as const).map((option) => <NativeButton key={option.value} aria-pressed={props.displayMode === option.value} onClick={() => props.onDisplayModeChange(option.value)}>{option.label}</NativeButton>)}
+                      </div>
+                      <div className="result-fullscreen-menu-actions"><NativeButton aria-pressed={props.displayMode === 'raw'} onClick={() => props.onDisplayModeChange('raw')}>原文</NativeButton></div>
                       <ResultDensityToggle density={props.density} onChange={props.onDensityChange} />
-                      {props.mediaAssets.length ? (
-                        <NativeButton aria-pressed={mediaDetailsVisible} onClick={() => setMediaDetailsVisible((visible) => !visible)}>
-                          {mediaDetailsVisible ? <EyeOff size={17} /> : <Eye size={17} />}<span>图片信息</span>
-                        </NativeButton>
-                      ) : null}
-                    </section>
-                    <section>
-                      <small>外观</small>
-                      <NativeButton title="从随机池更换背景，并取消固定选图" onClick={props.onPickBackground} disabled={!props.statusOk || props.backgroundLoading}><RefreshCw size={17} /><span>换背景</span></NativeButton>
-                      <NativeButton onClick={() => closeMenuAndRun(props.onOpenBackgroundLibrary)}><ImagePlus size={17} /><span>背景库</span></NativeButton>
-                      <NativeButton aria-pressed={props.backgroundMotionActive} onClick={props.onToggleMotion} disabled={props.backgroundViewportFallback}><Sparkles size={17} /><span>动态背景</span></NativeButton>
-                    </section>
-                    {import.meta.env.DEV || props.diagnosticsVisible ? (
-                      <section><small>高级</small><NativeButton aria-pressed={props.diagnosticsVisible} onClick={props.onDiagnosticsToggle}><Settings size={17} /><span>展示诊断</span></NativeButton></section>
-                    ) : null}
+                      <strong>外观</strong>
+                      <div className="result-fullscreen-menu-actions">
+                        <NativeButton title="从随机池更换背景，并取消固定选图" onClick={props.onPickBackground} disabled={!props.statusOk || props.backgroundLoading}>换背景</NativeButton>
+                        <NativeButton onClick={() => closeMenuAndRun(props.onOpenBackgroundLibrary)}>背景库</NativeButton>
+                        <NativeButton aria-pressed={props.backgroundMotionActive} onClick={props.onToggleMotion} disabled={props.backgroundViewportFallback}>动态背景</NativeButton>
+                      </div>
+                    </>}
                   </div>
                 </NativePopover>
               </span>
@@ -221,6 +234,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
 
           <div className="result-fullscreen-body">
             <div className="result-fullscreen-stream">
+              {props.backgroundLoading || backgroundState === 'fallback' ? <div className="result-fullscreen-notice" role="status">{props.backgroundLoading ? '正在读取背景…' : '动态背景暂不可用，已显示静态背景'}</div> : null}
               {props.hasStructuredResult && props.mediaPayload ? (
                 <div className="result-fullscreen-media">
                   <MediaResultGrid
@@ -231,8 +245,9 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                     displayMode={props.displayMode}
                     displayConfig={props.activeDisplayConfig}
                     displayConfigs={props.groupDisplayConfigs}
+                    sourceGroupNames={props.sourceGroupNames}
                     expandedKeys={props.expandedKeys}
-                    showDiagnostics={props.diagnosticsVisible}
+                    showDiagnostics={props.diagnosticsVisible && diagnosticsExpanded}
                     showMediaDetails={mediaDetailsVisible}
                     onFeedback={props.onFeedback}
                     onCopyDisplay={props.onCopyDisplay}
@@ -251,7 +266,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                     displayMode={props.displayMode}
                     displayConfig={props.activeDisplayConfig}
                     expandedKeys={props.expandedKeys}
-                    showDiagnostics={props.diagnosticsVisible}
+                    showDiagnostics={props.diagnosticsVisible && diagnosticsExpanded}
                     onFeedback={props.onFeedback}
                     onCopyDisplay={props.onCopyDisplay}
                     onToggleExpanded={props.onToggleExpanded}
@@ -260,6 +275,10 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                   <LoadMoreButton hiddenCount={props.hiddenResultCount} pageSize={props.resultPageSize} onLoad={props.onLoadMore} />
                 </>
               )}
+              {props.diagnosticsVisible ? <details className="result-fullscreen-diagnostics" onToggle={(event) => setDiagnosticsExpanded(event.currentTarget.open)}>
+                <summary>展示诊断 · 共 {props.resultCount} 条结果</summary>
+                <p>各条结果的解析与展示信息已展开，可在对应卡片中查看。</p>
+              </details> : null}
             </div>
           </div>
         </div>

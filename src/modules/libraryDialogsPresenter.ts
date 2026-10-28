@@ -235,6 +235,7 @@ export function createLibraryDialogsProps({
     },
     importTasks: imports.tasksSheetOpen ? {
       statusOk: common.statusOk,
+      groupName: common.data?.groups.find((group) => group.id === common.data?.activeGroupId)?.name,
       tasks: {
         clockDriver: common.data?.dbConfig.driver ?? 'mysql',
         sessions: importSessions.visibleSessions,

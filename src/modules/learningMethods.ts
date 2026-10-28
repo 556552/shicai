@@ -23,13 +23,13 @@ function method(
 }
 
 export const FEATURED_LEARNING_METHODS: readonly LearningMethod[] = Object.freeze([
-  method('active-recall', '主动回忆', 'memory', '先尝试想起，再对照来源反馈。', '事实、术语、概念与几乎所有需要长期保持的内容', 'remember', 15, 'core', [
+  method('active-recall', '主动回忆', 'memory', '先尝试想起，再对照来源反馈。', '事实、术语、概念与需要长期保持的内容', 'remember', 15, 'core', [
     { key: 'recall', action: 'recall', title: '先回忆', prompt: '不要查看原文，写下你现在能够想起的内容。' },
-    { key: 'compare', action: 'compare', title: '对照来源', prompt: '查看原始内容，标记遗漏、混淆和不准确之处。' },
-    { key: 'repair', action: 'explain', title: '修正表达', prompt: '用更准确、更简短的话重新回答一次。' },
-    { key: 'schedule', action: 'schedule', title: '安排复习', prompt: '根据本次表现决定是否需要更早复习。' },
+    { key: 'compare', action: 'compare', title: '对照来源', prompt: '对照来源，标记刚才遗漏或需要修正的内容。' },
+    { key: 'repair', action: 'explain', title: '修正表达', prompt: '用自己的话重新表达，并补充一个自己的例子。' },
+    { key: 'schedule', action: 'schedule', title: '安排复习', prompt: '写下下一次复习的检查问题，并确认安排。' },
   ]),
-  method('spaced-review', '间隔学习', 'memory', '在即将遗忘时再次检索，而不是集中重复。', '需要跨天、跨周保持的知识', 'remember', 10, 'core', [
+  method('spaced-review', '间隔学习', 'memory', '在即将遗忘时再次检索，而非集中重复。', '需要跨天、跨周保持的知识', 'remember', 10, 'core', [
     { key: 'recall', action: 'recall', title: '延迟回忆', prompt: '在不查看答案的情况下回忆核心内容。' },
     { key: 'feedback', action: 'feedback', title: '检查保持情况', prompt: '判断本次是否无提示想起，并记录模糊部分。' },
     { key: 'schedule', action: 'schedule', title: '安排下一次', prompt: '系统会结合表现安排下一次复习。' },
@@ -94,7 +94,7 @@ export const FEATURED_LEARNING_METHODS: readonly LearningMethod[] = Object.freez
     { key: 'visual', action: 'create', title: '转成图示', prompt: '用流程图、时间线、表格或概念图表示相同内容。' },
     { key: 'translate', action: 'recall', title: '双向转换', prompt: '只看图示讲回文字，再只看文字重建图示。' },
   ]),
-  method('cumulative-review', '累积复习', 'memory', '新内容与早期内容共同抽取，防止学完一章忘掉上一章。', '课程、考试和长期技能训练', 'remember', 20, 'strong', [
+  method('cumulative-review', '累积复习', 'memory', '交错抽取新旧内容，避免遗忘早期知识。', '课程、考试与长期技能训练', 'remember', 20, 'core', [
     { key: 'new', action: 'recall', title: '回忆近期内容', prompt: '先完成本阶段最新内容的无提示回忆。' },
     { key: 'old', action: 'recall', title: '抽取早期内容', prompt: '随机选择一个更早学习的主题进行回忆。' },
     { key: 'link', action: 'compare', title: '建立跨阶段联系', prompt: '说明新旧内容之间的联系、区别或依赖。' },

@@ -17,11 +17,15 @@ export type CompetitionActiveReason = { id: string; pinned: boolean } | null
 export function CompetitionEvolutionSummary({ report }: { report: CompetitionReport }) {
   const evolution = report.evolution
   if (!evolution) return null
-  return <section className="competition-card competition-evolution-summary"><header><div><h2>第 {evolution.round} 轮变化反馈</h2><p>距上一轮 {evolution.intervalDays} 个模拟日 · {evolution.config.mode === 'growth' ? '共同成长' : '稳定竞争'} · 身份与规则保持一致</p></div></header>
+  return <section className="competition-card competition-evolution-summary"><header><div><h2>第 {evolution.round} 轮变化反馈</h2><small>距上一轮 {evolution.intervalDays} 个模拟日 · 身份与规则保持一致</small></div></header>
+    {/* 摘要保留原有高度；完整统计和解释可通过键盘展开，不丢报告数据。 */}
+    <details className="competition-report-details"><summary className="competition-muted">分数变化和名次变化分别计算；原因详情位于榜单的对应对手行。</summary><div className="competition-evolution-details-content">
+    <p>竞争模式：{evolution.config.mode === 'growth' ? '共同成长' : '稳定竞争'}。</p>
     <p>我的成绩：{format(evolution.previousUserTotal)} → {format(report.userTotal)}（{signed(evolution.userDelta)} 分）；{report.exact ? '名次变化' : '估算名次变化'}：{rankChange(evolution.userRankDelta)}。</p>
     <div className="competition-evolution-counts"><span>成绩提高 <strong>{format(evolution.summary.improved)}</strong></span><span>成绩下降 <strong>{format(evolution.summary.declined)}</strong></span><span>成绩持平 <strong>{format(evolution.summary.unchanged)}</strong></span><span>发生事件 <strong>{format(evolution.summary.events)}</strong></span><span>显著变化 <strong>{format(evolution.summary.significant)}</strong></span></div>
     <p className="competition-muted">{report.exact ? '' : '以上为固定代表样本的变化统计。'}分数变化和名次变化分别计算；对手的分数也可能因其他人变化而对应不同名次。感叹号提供实际参与计算的模拟因素。</p>
     {evolution.eventCatalogVersion === COMPETITION_REASON_CATALOG_VERSION ? <p className="competition-muted">内置 {format(COMPETITION_REASON_COUNT)} 组原因情境，同一轮无放回抽取；原因按正负方向和持续时间匹配，概率沿用群体规则。</p> : null}
+    </div></details>
   </section>
 }
 

@@ -29,7 +29,7 @@ import { useLatestHistoryResultSync } from './useLatestHistoryResultSync'
 import { useMemoryActions } from './useMemoryActions'
 import { useRandomSimulation } from './useRandomSimulation'
 import { useResultPresentationActions } from './useResultPresentationActions'
-import { useResultWorkflowActions } from './useResultWorkflowActions'
+import { useResultWorkflowActions, type ResultNotificationOptions } from './useResultWorkflowActions'
 import type { WorkspaceDerivedViewOptions } from './useWorkspaceDerivedView'
 import type { WorkspaceModule } from './workspaceRegistry'
 
@@ -151,6 +151,7 @@ export function useAppGenerationDomainController({
       },
       setActiveGenerationFeedbackLoopId: generation.feedback.setActiveFeedbackLoopId,
       setExpandedResultKeys: result.setExpandedKeys,
+      setGenerationError: generation.core.setError,
       setIsResultFullscreen: result.setFullscreen,
       setLastGeneratedItemIds: recent.setItemIds,
       setLastGeneratedUniqueKeys: recent.setUniqueKeys,
@@ -218,15 +219,15 @@ export function useAppGenerationDomainController({
     },
   })
 
-  async function copyResult(text = draft.resultText) {
+  async function copyResult(text = draft.resultText, options?: ResultNotificationOptions) {
     if (!text.trim()) return false
     try {
       await navigator.clipboard.writeText(text)
-      runtime.setNotice('已复制')
+      if (options?.notify !== false) runtime.setNotice('已复制')
       return true
     } catch {
       const copied = copyTextWithTemporaryTextarea(text)
-      runtime.setNotice(copied ? '已复制' : '剪贴板拒绝了复制请求')
+      if (!copied || options?.notify !== false) runtime.setNotice(copied ? '已复制' : '剪贴板拒绝了复制请求')
       return copied
     }
   }

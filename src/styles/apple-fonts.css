@@ -1,0 +1,8 @@
+/* 与设计稿共用离线可变字体；保留系统回退，首次加载仍可立即阅读。 */
+@font-face {
+  font-family: "Noto Sans SC";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../assets/fonts/NotoSansSC-Variable.woff2") format("woff2");
+}

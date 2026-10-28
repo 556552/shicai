@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Search } from 'lucide-react'
+import { NativeCloseIcon } from '../ui/NativeAssetIcon'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import {
   clearTextHighlights,
@@ -128,7 +129,7 @@ export function FindInPageBar({ containerRef, contentKey = '', onClose, navigati
 
   return (
     <div className="display-find-bar" role="search" aria-label="在正文中查找" data-dialog-escape={onClose ? 'local' : undefined} onKeyDown={handleKeyDown}>
-      {searchIcon ?? <Search size={15} aria-hidden="true" />}
+      {searchIcon === null ? null : searchIcon ?? <Search size={15} aria-hidden="true" />}
       <NativeTextField
         ref={inputRef}
         className="display-find-input"
@@ -139,17 +140,17 @@ export function FindInPageBar({ containerRef, contentKey = '', onClose, navigati
         onChange={(event) => setQuery(event.target.value)}
       />
       <span className="display-find-count" aria-live="polite" aria-label={countLabel}>
-        {navigationLabels && searchTerm.trim() && total ? `${activeIndex + 1} / ${total}${matches.truncated ? '+' : ''}` : countLabel}
+        {searchTerm.trim() && total ? `${activeIndex + 1} / ${total}${matches.truncated ? '+' : ''}` : searchTerm.trim() ? '0 / 0' : countLabel}
       </span>
       <NativeButton className={navigationLabels ? 'native-action-button' : 'native-icon-action compact'} type="button" aria-label="上一处匹配" title="上一处（Shift+Enter）" disabled={total < 2} onClick={() => step(-1)}>
-        {navigationLabels ? '上一处' : <ChevronUp size={15} aria-hidden="true" />}
+        {navigationLabels ? '上一处' : <ChevronUp size={18} aria-hidden="true" />}
       </NativeButton>
       <NativeButton className={navigationLabels ? 'native-action-button' : 'native-icon-action compact'} type="button" aria-label="下一处匹配" title="下一处（Enter）" disabled={total < 2} onClick={() => step(1)}>
-        {navigationLabels ? '下一处' : <ChevronDown size={15} aria-hidden="true" />}
+        {navigationLabels ? '下一处' : <ChevronDown size={18} aria-hidden="true" />}
       </NativeButton>
       {onClose ? (
         <NativeButton className="native-icon-action compact" type="button" aria-label="关闭正文查找" title="关闭（Esc）" onClick={onClose}>
-          {closeIcon ?? <X size={15} aria-hidden="true" />}
+          {closeIcon ?? <NativeCloseIcon />}
         </NativeButton>
       ) : null}
     </div>

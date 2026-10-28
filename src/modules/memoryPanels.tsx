@@ -14,8 +14,10 @@ import {
   Undo2,
   X,
 } from 'lucide-react'
-import { useMemo, useReducer, type ReactNode } from 'react'
+import { lazy, Suspense, useMemo, useReducer, useState, type ReactNode } from 'react'
+import '../styles/apple-memory-dialogs.css'
 import {
+  errorMessage,
   memorySourceName,
   splitDisplayConfigList,
   type AppSettings,
@@ -41,7 +43,12 @@ import {
 } from './appRuntimeConstants'
 import { VirtualFixedList } from './VirtualFixedList'
 import { WorkspaceIcon } from './workspaceIdentity'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import memoryEmptyBrainAsset from '../assets/memory/brain-empty.svg'
+import memoryCurveAsset from '../assets/memory/curve.svg'
 import { runUiAction } from '../ui/asyncAction'
+
+const MemoryConfigurationDialog = lazy(() => import('./memoryDialogs').then(module => ({ default: module.MemoryConfigurationDialog })))
 
 function scrollMemoryPageToTop() {
   document.querySelector('.memory-page')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -102,8 +109,8 @@ export function memoryReviewStateLabel(review: MemoryReview) {
 
 const MEMORY_PAUSE_OPTIONS: Array<{ value: MemoryPauseState; label: string; hint: string }> = [
   { value: 'learning', label: '学习中', hint: '新加入内容' },
-  { value: 'review', label: '长期复习', hint: '稳定复习' },
   { value: 'relearning', label: '重新学习', hint: '刚忘记内容' },
+  { value: 'review', label: '长期复习', hint: '稳定复习' },
   { value: 'leech', label: '难记项', hint: '忘记 5 次以上' },
 ]
 
@@ -188,7 +195,7 @@ export function MemoryDueReviewPanel({
   onMoveReview,
   onUpdateReview,
 }: MemoryDueReviewPanelProps) {
-  const panelClassName = ['memory-section memory-due-panel', className].filter(Boolean).join(' ')
+  const panelClassName = ['memory-section memory-due-panel', !reviews.length && 'memory-due-empty', className].filter(Boolean).join(' ')
 
   return (
     <section className={panelClassName}>
@@ -197,9 +204,9 @@ export function MemoryDueReviewPanel({
           <span className="eyebrow">今日与逾期</span>
           <strong>{reviews.length} 条待处理</strong>
         </div>
-        <NativeButton className="native-icon-action" title="刷新" type="button" onClick={() => runUiAction(onRefresh)} disabled={busy}>
+        {reviews.length ? <NativeButton className="native-icon-action" title="刷新" type="button" onClick={() => runUiAction(onRefresh)} disabled={busy}>
           <RefreshCw size={17} />
-        </NativeButton>
+        </NativeButton> : null}
       </div>
 
       {notice ? (
@@ -310,12 +317,11 @@ export function MemoryDueReviewPanel({
         emptyState={(
           <NativeEmptyState
             className="native-empty-state"
-            icon={<WorkspaceIcon module="memory" size="empty" />}
+            icon={<NativeAssetIcon asset={memoryEmptyBrainAsset} size={36} />}
             title="当前没有到期复习"
             description="可以刷新数据，或在结果页选择条目加入复习后等待系统安排。"
             action={(
               <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onRefresh)} disabled={busy}>
-                <RefreshCw size={16} />
                 <span>刷新复习</span>
               </NativeButton>
             )}
@@ -327,6 +333,8 @@ export function MemoryDueReviewPanel({
 }
 
 export type MemorySettingsPanelProps = {
+  /** 将行内配置收起为独立设置入口；旧调用默认仍渲染完整面板。 */
+  defaultCollapsed?: boolean
   settings: AppSettings | null
   groups: MaterialGroup[]
   tagOptions: string[]
@@ -344,12 +352,13 @@ export type MemorySettingsPanelProps = {
 }
 
 export function MemorySettingsPanel({
+  defaultCollapsed = false,
   settings,
   groups,
   tagOptions,
   statusOk,
   busy,
-  onPersistSettings,
+  onPersistSettings: persistSettings,
   notificationChannel,
   onRequestNotificationPermission,
   onSetNotificationEnabled,
@@ -359,6 +368,23 @@ export function MemorySettingsPanel({
   onExportReviews,
   onAdjustWeights,
 }: MemorySettingsPanelProps) {
+  const [dialogMode, setDialogMode] = useState<'settings' | 'rules' | null>(null)
+  const [pendingSettings, setPendingSettings] = useState(0)
+  const [settingsError, setSettingsError] = useState('')
+  const saving = busy || pendingSettings > 0
+  // 沿用调用方的顺序保存；本地只管理等待与错误，避免保存过程中关闭弹窗。
+  const runSettingsAction = async (action: () => void | Promise<void>) => {
+    setPendingSettings(count => count + 1)
+    setSettingsError('')
+    try {
+      await action()
+    } catch (error) {
+      setSettingsError(errorMessage(error))
+    } finally {
+      setPendingSettings(count => count - 1)
+    }
+  }
+  const onPersistSettings = (partial: Partial<AppSettings>) => runSettingsAction(() => persistSettings(partial))
   const planGroupIds = settings?.memoryPlanGroupIds ?? []
   const planGroupSet = new Set(planGroupIds)
   const pausedGroupIds = settings?.memoryPausedGroupIds ?? []
@@ -394,250 +420,315 @@ export function MemorySettingsPanel({
     void onPersistSettings({ memoryPlanTags: [...new Set(nextTags)] })
   }
 
-  return (
-    <section className="memory-settings">
-      <div>
-        <span className="eyebrow">个人记忆</span>
-        <strong>主动回忆，自适应间隔，每日上限 {settings?.memoryMaxDailyReviews ?? 50}</strong>
-      </div>
-      <div className="memory-setting-grid">
-        <NativeCheckbox
-          rootClassName="native-toggle"
-          label="启用记忆"
-            checked={settings?.memoryEnabled ?? true}
-            onChange={
-              (event) => void onPersistSettings({ memoryEnabled: event.target.checked })}
-        />
-        <NativeCheckbox
-          rootClassName="native-toggle"
-          label="生成后自动加入"
-            checked={settings?.memoryAutoAddHistory ?? false}
-            onChange={
-              (event) => void onPersistSettings({ memoryAutoAddHistory: event.target.checked })}
-        />
-        <label>
-          <span>汇总时间</span>
-          <NativeTextField
-            type="time"
-            value={settings?.memoryNotifyTime ?? '19:00'}
-            onChange={
-              (event) => void onPersistSettings({ memoryNotifyTime: event.target.value })}
-          />
-        </label>
-        <NativeCheckbox
-          rootClassName="native-toggle"
-          checked={notificationChannel === 'web'
-            ? settings?.memoryWebPushEnabled ?? false
-            : settings?.memoryDesktopNotificationsEnabled ?? false}
-          onChange={(event) => void onSetNotificationEnabled(event.target.checked)}
-          label={notificationChannel === 'web' ? '浏览器 Web Push' : '桌面本地通知'}
-        />
-        <NativeCheckbox
-          rootClassName="native-toggle"
-          label="启用安静时段"
-            checked={settings?.memoryQuietHoursEnabled ?? false}
-            onChange={(event) => void onPersistSettings({ memoryQuietHoursEnabled: event.target.checked })}
-        />
-        <label>
-          <span>安静开始</span>
-          <NativeTextField
-            type="time"
-            value={settings?.memoryQuietStart ?? '22:00'}
-            disabled={!settings?.memoryQuietHoursEnabled}
-            onChange={(event) => void onPersistSettings({ memoryQuietStart: event.target.value })}
-          />
-        </label>
-        <label>
-          <span>安静结束</span>
-          <NativeTextField
-            type="time"
-            value={settings?.memoryQuietEnd ?? '08:00'}
-            disabled={!settings?.memoryQuietHoursEnabled}
-            onChange={(event) => void onPersistSettings({ memoryQuietEnd: event.target.value })}
-          />
-        </label>
-        <label>
-          <span>稍后提醒</span>
-          <NativeMenu
-            value={settings?.memorySnoozeMinutes ?? 120}
-            onChange={(event) => void onPersistSettings({ memorySnoozeMinutes: Number(event.target.value) })}
-          >
-            <option value={30}>30 分钟</option>
-            <option value={60}>1 小时</option>
-            <option value={120}>2 小时</option>
-            <option value={240}>4 小时</option>
-            <option value={480}>8 小时</option>
-            <option value={1440}>1 天</option>
-          </NativeMenu>
-        </label>
-        <label>
-          <span>每日展示上限</span>
-          <NativeTextField
-            type="number"
-            min={10}
-            max={500}
-            value={settings?.memoryMaxDailyReviews ?? 50}
-            onChange={
-              (event) => void onPersistSettings({ memoryMaxDailyReviews: Number(event.target.value) })}
-          />
-        </label>
-        <label>
-          <span>复习算法</span>
-          <NativeMenu
-            value={settings?.memoryAlgorithmMode ?? 'standard'}
-            onChange={(event) => void onPersistSettings({ memoryAlgorithmMode: event.target.value as MemoryAlgorithmMode })}
-          >
-            {MEMORY_ALGORITHM_OPTIONS.map((option) => (
-              <option value={option.value} key={option.value}>{option.label} · {option.hint}</option>
-            ))}
-          </NativeMenu>
-        </label>
-        <label>
-          <span>目标记忆率</span>
-          <NativeMenu
-            value={settings?.memoryDesiredRetention ?? 0.9}
-            onChange={
-              (event) => void onPersistSettings({ memoryDesiredRetention: Number(event.target.value) })}
-          >
-            <option value={0.85}>轻松 85%</option>
-            <option value={0.9}>均衡 90%</option>
-            <option value={0.93}>强化 93%</option>
-            <option value={0.95}>高强度 95%</option>
-          </NativeMenu>
-        </label>
-      </div>
-      <div className="button-row">
-        {MEMORY_ALGORITHM_TEMPLATES.map((template) => (
-          <NativeButton
-            className="native-action-button"
-            key={template.label}
-            type="button"
-            onClick={() => void onPersistSettings({
-              memoryMaxDailyReviews: template.daily,
-              memoryAlgorithmMode: template.mode,
-              memoryDesiredRetention: template.retention,
-            })}
-            disabled={busy}
-          >
-            <SlidersHorizontal size={16} />
-            <span>{template.label}</span>
-          </NativeButton>
+  // 默认以 24 小时值显示，编辑时仍保留浏览器原生时间输入和校验。
+  const renderTimeField = (key: 'memoryNotifyTime' | 'memoryQuietStart' | 'memoryQuietEnd', fallback: string, disabled = false) => {
+    const value = settings?.[key] ?? fallback
+    const field = <NativeTextField type="time" value={value} disabled={disabled} onChange={event => void onPersistSettings({ [key]: event.target.value })} />
+    return dialogMode ? <span className="memory-time-field" aria-disabled={disabled}>{field}<span className="memory-time-value" aria-hidden="true">{value}</span></span> : field
+  }
+
+  const enabledControl = (
+    <NativeCheckbox
+      rootClassName={dialogMode ? "memory-config-checkbox" : "native-toggle"}
+      label="启用记忆"
+        checked={settings?.memoryEnabled ?? true}
+        onChange={
+          (event) => void onPersistSettings({ memoryEnabled: event.target.checked })}
+    />
+  )
+  const autoAddControl = (
+    <NativeCheckbox
+      rootClassName={dialogMode ? "memory-config-checkbox" : "native-toggle"}
+      label="生成后自动加入"
+        checked={settings?.memoryAutoAddHistory ?? false}
+        onChange={
+          (event) => void onPersistSettings({ memoryAutoAddHistory: event.target.checked })}
+    />
+  )
+  const notifyControl = (
+    <label>
+      <span>汇总时间</span>
+      {renderTimeField('memoryNotifyTime', '19:00')}
+    </label>
+  )
+  const notificationControl = (
+    <NativeCheckbox
+      rootClassName={dialogMode ? "memory-config-checkbox" : "native-toggle"}
+      checked={notificationChannel === 'web'
+        ? settings?.memoryWebPushEnabled ?? false
+        : settings?.memoryDesktopNotificationsEnabled ?? false}
+      onChange={(event) => void runSettingsAction(() => onSetNotificationEnabled(event.target.checked))}
+      label={notificationChannel === 'web' ? '浏览器 Web Push' : '桌面本地通知'}
+    />
+  )
+  const quietControl = (
+    <NativeCheckbox
+      rootClassName={dialogMode ? "memory-config-checkbox" : "native-toggle"}
+      label="启用安静时段"
+        checked={settings?.memoryQuietHoursEnabled ?? false}
+        onChange={(event) => void onPersistSettings({ memoryQuietHoursEnabled: event.target.checked })}
+    />
+  )
+  const quietStartControl = (
+    <label>
+      <span>安静开始</span>
+      {renderTimeField('memoryQuietStart', '22:00', !settings?.memoryQuietHoursEnabled)}
+    </label>
+  )
+  const quietEndControl = (
+    <label>
+      <span>安静结束</span>
+      {renderTimeField('memoryQuietEnd', '08:00', !settings?.memoryQuietHoursEnabled)}
+    </label>
+  )
+  const snoozeControl = (
+    <label>
+      <span>稍后提醒</span>
+      <NativeMenu
+        value={settings?.memorySnoozeMinutes ?? 120}
+        onChange={(event) => void onPersistSettings({ memorySnoozeMinutes: Number(event.target.value) })}
+      >
+        <option value={30}>30 分钟</option>
+        <option value={60}>1 小时</option>
+        <option value={120}>2 小时</option>
+        <option value={240}>4 小时</option>
+        <option value={480}>8 小时</option>
+        <option value={1440}>1 天</option>
+      </NativeMenu>
+    </label>
+  )
+  const dailyLimitControl = (
+    <label>
+      <span>每日展示上限</span>
+      <NativeTextField
+        type="number"
+        min={10}
+        max={500}
+        value={settings?.memoryMaxDailyReviews ?? 50}
+        onChange={
+          (event) => void onPersistSettings({ memoryMaxDailyReviews: Number(event.target.value) })}
+      />
+    </label>
+  )
+  const algorithmControl = (
+    <label>
+      <span>复习算法</span>
+      <NativeMenu
+        value={settings?.memoryAlgorithmMode ?? 'standard'}
+        onChange={(event) => void onPersistSettings({ memoryAlgorithmMode: event.target.value as MemoryAlgorithmMode })}
+      >
+        {MEMORY_ALGORITHM_OPTIONS.map((option) => (
+          <option value={option.value} key={option.value}>{option.label} · {option.hint}</option>
         ))}
-      </div>
-      <div className="memory-rule-panel" aria-label="复习规则">
-        <div>
-          <span>计划素材库</span>
-          <small>{planGroupIds.length ? `已选择 ${planGroupIds.length} 个素材库` : '未选择时覆盖全部素材库'}</small>
-          <div className="memory-chip-grid">
-            {groups.map((group) => (
-              <NativeCheckbox
-                key={group.id}
-                rootClassName="memory-chip"
-                checked={planGroupSet.has(group.id)}
-                onChange={(event) => updatePlanGroup(group.id, event.target.checked)}
-                label={group.name}
-              />
-            ))}
-          </div>
-        </div>
-        <div>
-          <span>计划标签</span>
-          <small>只为命中随机规则标签的历史生成复习计划，留空表示不限标签</small>
-          <NativeTextField
-            value={planTags.join('，')}
-            placeholder="例如：高频，错题，面试"
-            onChange={(event) => void onPersistSettings({ memoryPlanTags: splitDisplayConfigList(event.target.value) })}
-          />
-          {tagOptions.length ? (
-            <div className="memory-chip-grid">
-              {tagOptions.slice(0, 12).map((tag) => {
-                const normalized = tag.trim().replace(/^#/, '').toLowerCase()
-                return (
-                  <NativeButton
-                    className={planTagSet.has(normalized) ? 'memory-chip active' : 'memory-chip'}
-                    key={tag}
-                    type="button"
-                    onClick={() => toggleQuickTag(tag)}
-                  >
-                    <span>#{tag}</span>
-                  </NativeButton>
-                )
-              })}
-            </div>
-          ) : null}
-        </div>
-        <div>
-          <span>暂停素材库</span>
-          <small>{pausedGroupIds.length ? `已暂停 ${pausedGroupIds.length} 个素材库` : '暂停后保留计划和复习记录'}</small>
-          <div className="memory-chip-grid">
-            {groups.map((group) => (
-              <NativeCheckbox
-                key={group.id}
-                rootClassName="memory-chip"
-                checked={pausedGroupSet.has(group.id)}
-                onChange={(event) => updatePausedGroup(group.id, event.target.checked)}
-                label={group.name}
-              />
-            ))}
-          </div>
-        </div>
-        <div>
-          <span>暂停类别</span>
-          <small>暂停后不进入今日和未来待复习，不删除历史计划</small>
-          <div className="memory-chip-grid">
-            {MEMORY_PAUSE_OPTIONS.map((option) => (
-              <NativeCheckbox
-                key={option.value}
-                rootClassName="memory-chip"
-                checked={pausedStateSet.has(option.value)}
-                onChange={(event) => updatePausedState(option.value, event.target.checked)}
-                label={<><span>{option.label}</span><em>{option.hint}</em></>}
-              />
-            ))}
-          </div>
+      </NativeMenu>
+    </label>
+  )
+  const retentionControl = (
+    <label>
+      <span>目标记忆率</span>
+      <NativeMenu
+        value={settings?.memoryDesiredRetention ?? 0.9}
+        onChange={
+          (event) => void onPersistSettings({ memoryDesiredRetention: Number(event.target.value) })}
+      >
+        <option value={0.85}>轻松 85%</option>
+        <option value={0.9}>均衡 90%</option>
+        <option value={0.93}>强化 93%</option>
+        <option value={0.95}>高强度 95%</option>
+      </NativeMenu>
+    </label>
+  )
+  const ruleFields = (
+    <div className="memory-rule-panel" aria-label="复习规则">
+      <div>
+        <span>计划素材库</span>
+        <small>{dialogMode || !planGroupIds.length ? '未选择时覆盖全部素材库' : `已选择 ${planGroupIds.length} 个素材库`}</small>
+        <div className="memory-chip-grid">
+          {groups.map((group) => (
+            <NativeCheckbox
+              key={group.id}
+              rootClassName="memory-chip"
+              checked={planGroupSet.has(group.id)}
+              onChange={(event) => updatePlanGroup(group.id, event.target.checked)}
+              label={group.name}
+            />
+          ))}
         </div>
       </div>
-      <div className="button-row">
+      <div className="memory-rule-tags">
+        <span>计划标签</span>
+        <NativeTextField
+          value={planTags.join('，')}
+          placeholder="例如：高频，错题，面试"
+          onChange={(event) => void onPersistSettings({ memoryPlanTags: splitDisplayConfigList(event.target.value) })}
+        />
+        <small>{dialogMode ? '留空表示不限标签' : '只为命中随机规则标签的历史生成复习计划，留空表示不限标签'}</small>
+        {!dialogMode && tagOptions.length ? (
+          <div className="memory-chip-grid">
+            {tagOptions.slice(0, 12).map((tag) => {
+              const normalized = tag.trim().replace(/^#/, '').toLowerCase()
+              return (
+                <NativeButton
+                  className={planTagSet.has(normalized) ? 'memory-chip active' : 'memory-chip'}
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleQuickTag(tag)}
+                >
+                  <span>#{tag}</span>
+                </NativeButton>
+              )
+            })}
+          </div>
+        ) : null}
+      </div>
+      <div>
+        <span>暂停素材库</span>
+        <small>{dialogMode || !pausedGroupIds.length ? '暂停后保留计划和复习记录' : `已暂停 ${pausedGroupIds.length} 个素材库`}</small>
+        <div className="memory-chip-grid">
+          {groups.map((group) => (
+            <NativeCheckbox
+              key={group.id}
+              rootClassName="memory-chip"
+              checked={pausedGroupSet.has(group.id)}
+              onChange={(event) => updatePausedGroup(group.id, event.target.checked)}
+              label={group.name}
+            />
+          ))}
+        </div>
+      </div>
+      <div>
+        <span>暂停类别</span>
+        <small>暂停后不进入今日和未来待复习，不删除历史计划</small>
+        <div className="memory-chip-grid">
+          {MEMORY_PAUSE_OPTIONS.filter(option => !dialogMode || option.value !== 'leech').map((option) => (
+            <NativeCheckbox
+              key={option.value}
+              rootClassName="memory-chip"
+              checked={pausedStateSet.has(option.value)}
+              onChange={(event) => updatePausedState(option.value, event.target.checked)}
+              label={dialogMode ? option.label : <><span>{option.label}</span><em>{option.hint}</em></>}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+  const templateActions = (
+    <div className="button-row">
+      {MEMORY_ALGORITHM_TEMPLATES.map((template) => (
         <NativeButton
           className="native-action-button"
-          onClick={() => void onRequestNotificationPermission()}
-          disabled={!statusOk || busy}
+          key={template.label}
+          type="button"
+          onClick={() => void onPersistSettings({
+            memoryMaxDailyReviews: template.daily,
+            memoryAlgorithmMode: template.mode,
+            memoryDesiredRetention: template.retention,
+          })}
+          disabled={busy}
         >
-          <Bell size={17} />
-          <span>
-            {(notificationChannel === 'web'
-              ? settings?.memoryWebPushEnabled
-              : settings?.memoryDesktopNotificationsEnabled)
-              ? '重新登记通知'
-              : '开启系统通知'}
-          </span>
+          <SlidersHorizontal size={16} />
+          <span>{template.label}</span>
         </NativeButton>
-        <NativeButton
-          className="native-action-button"
-          onClick={() => void onSnoozeReminder(settings?.memorySnoozeMinutes ?? 120)}
-          disabled={!statusOk || busy}
-        >
-          <Clock3 size={17} />
-          <span>稍后提醒</span>
-        </NativeButton>
-        <NativeButton className="native-action-button" onClick={() => runUiAction(onBackfillMemory)} disabled={!statusOk || busy}>
-          <Clock3 size={17} />
-          <span>旧历史加入学习</span>
-        </NativeButton>
-        <NativeButton className="native-action-button" onClick={() => runUiAction(onUndoLastReview)} disabled={!statusOk || busy}>
-          <Undo2 size={17} />
-          <span>撤销最近反馈</span>
-        </NativeButton>
-        <NativeButton className="native-action-button" onClick={() => runUiAction(onAdjustWeights)} disabled={!statusOk || busy}>
-          <RotateCcw size={17} />
-          <span>重算记忆权重</span>
-        </NativeButton>
-        <NativeButton className="native-action-button" onClick={() => runUiAction(onExportReviews)} disabled={!statusOk || busy}>
-          <Download size={17} />
-          <span>导出复习结果</span>
-        </NativeButton>
+      ))}
+    </div>
+  )
+  const maintenanceActions = (
+    <div className="button-row">
+      <NativeButton
+        className="native-action-button"
+        onClick={() => void onRequestNotificationPermission()}
+        disabled={!statusOk || busy}
+      >
+        <Bell size={17} />
+        <span>
+          {(notificationChannel === 'web'
+            ? settings?.memoryWebPushEnabled
+            : settings?.memoryDesktopNotificationsEnabled)
+            ? '重新登记通知'
+            : '开启系统通知'}
+        </span>
+      </NativeButton>
+      <NativeButton
+        className="native-action-button"
+        onClick={() => void onSnoozeReminder(settings?.memorySnoozeMinutes ?? 120)}
+        disabled={!statusOk || busy}
+      >
+        <Clock3 size={17} />
+        <span>稍后提醒</span>
+      </NativeButton>
+      <NativeButton className="native-action-button" onClick={() => runUiAction(onBackfillMemory)} disabled={!statusOk || busy}>
+        <Clock3 size={17} />
+        <span>旧历史加入学习</span>
+      </NativeButton>
+      <NativeButton className="native-action-button" onClick={() => runUiAction(onUndoLastReview)} disabled={!statusOk || busy}>
+        <Undo2 size={17} />
+        <span>撤销最近反馈</span>
+      </NativeButton>
+      <NativeButton className="native-action-button" onClick={() => runUiAction(onAdjustWeights)} disabled={!statusOk || busy}>
+        <RotateCcw size={17} />
+        <span>重算记忆权重</span>
+      </NativeButton>
+      <NativeButton className="native-action-button" onClick={() => runUiAction(onExportReviews)} disabled={!statusOk || busy}>
+        <Download size={17} />
+        <span>导出复习结果</span>
+      </NativeButton>
+    </div>
+  )
+  const identity = (
+    <div className="memory-config-identity">
+      <strong>个人记忆</strong>
+      <p>主动回忆，自适应间隔，每日上限 {settings?.memoryMaxDailyReviews ?? 50}</p>
+    </div>
+  )
+  const panel = (
+    <section className="memory-settings">
+      {identity}
+      <div className="memory-setting-grid">
+        {enabledControl}{autoAddControl}{notifyControl}{notificationControl}{quietControl}
+        {quietStartControl}{quietEndControl}{snoozeControl}{dailyLimitControl}
+        {algorithmControl}{retentionControl}
       </div>
+      {templateActions}
+      {ruleFields}
+      {maintenanceActions}
     </section>
+  )
+
+  // 独立调用保留完整行内配置；进展页入口按设计打开设置与规则弹窗，共用同一组字段。
+  if (!defaultCollapsed) return panel
+  return (
+    <>
+      <NativeButton className="memory-settings-disclosure" onClick={() => setDialogMode('settings')}>
+        <strong>复习设置</strong>
+        <span>计划、提醒时间、通知和复习规则</span>
+      </NativeButton>
+      {dialogMode ? (
+        <Suspense fallback={null}>
+          <MemoryConfigurationDialog kind={dialogMode} busy={saving} onClose={() => setDialogMode(null)}>
+            {settingsError ? <p className="helper-text error" role="alert">{settingsError}</p> : null}
+            {dialogMode === 'settings' ? (
+              <>
+                {identity}
+                <div className="memory-config-fields">
+                  {enabledControl}
+                  {autoAddControl}
+                  <div className="memory-config-pair">{notifyControl}{snoozeControl}</div>
+                  <div className="memory-config-pair">{quietStartControl}{quietEndControl}</div>
+                  <div className="memory-config-pair">{dailyLimitControl}</div>
+                  {notificationControl}
+                  {quietControl}
+                </div>
+                <div className="button-row memory-config-actions">
+                  <NativeButton className="native-action-button" onClick={() => runSettingsAction(onRequestNotificationPermission)} disabled={!statusOk || saving}>授权通知</NativeButton>
+                  <NativeButton className="native-action-button" onClick={() => setDialogMode('rules')} disabled={saving}>复习规则</NativeButton>
+                </div>
+              </>
+            ) : ruleFields}
+          </MemoryConfigurationDialog>
+        </Suspense>
+      ) : null}
+    </>
   )
 }
 
@@ -736,11 +827,11 @@ export function MemorySummaryGrid({ summary }: { summary: MemorySummary | undefi
       </div>
       <div className="memory-stat">
         <span>连续复习</span>
-        <strong>{summary?.currentStreak ?? 0} 天</strong>
+        <strong>{summary?.currentStreak ?? 0}<em> 天</em></strong>
       </div>
       <div className="memory-stat">
         <span>最长连续复习</span>
-        <strong>{summary?.longestStreak ?? 0} 天</strong>
+        <strong>{summary?.longestStreak ?? 0}<em> 天</em></strong>
       </div>
     </section>
   )
@@ -756,20 +847,21 @@ export function MemoryProgressPanel({ progress }: { progress: MemoryData['progre
           <span className="eyebrow">学习进度</span>
           <strong>按素材库与复习阶段统计</strong>
         </div>
-        <BarChart3 size={18} />
       </div>
       {groupStats.length || stateStats.length ? (
-        <div className="memory-progress-grid">
+        <div className={`memory-progress-grid${!groupStats.length || !stateStats.length ? ' single' : ''}`}>
+          {groupStats.length ?
           <div>
-            <span className="memory-progress-title">素材库</span>
+            {stateStats.length ? <span className="memory-progress-title">素材库</span> : null}
             {groupStats.map((row) => (
               <div className="memory-progress-row" key={`${row.groupId ?? 'mixed'}-${row.groupName}`}>
                 <strong>{row.groupName || '未分组'}</strong>
-                <small>{row.totalPlans} 个计划 · {row.dueCount} 个到期 · {row.reviewedCount} 次反馈</small>
-                <em>{row.reviewedCount ? `${row.recallRate}%` : '—'}</em>
+                <small>{row.totalPlans} 项复习计划 · {row.dueCount} 项到期 · {row.reviewedCount ? `${row.reviewedCount} 次复习反馈` : '暂无复习反馈'}</small>
+                {row.reviewedCount ? <em>{row.recallRate}%</em> : null}
               </div>
             ))}
-          </div>
+          </div> : null}
+          {stateStats.length ?
           <div>
             <span className="memory-progress-title">阶段</span>
             {stateStats.map((row) => (
@@ -779,7 +871,7 @@ export function MemoryProgressPanel({ progress }: { progress: MemoryData['progre
                 <em>{row.reviewedCount ? `${row.recallRate}%` : '—'}</em>
               </div>
             ))}
-          </div>
+          </div> : null}
         </div>
       ) : (
         <NativeEmptyState
@@ -801,23 +893,14 @@ export function MemoryCurveCard() {
           <span className="eyebrow">自适应记忆曲线</span>
           <strong>反馈越准确，下一次间隔越适合个人</strong>
         </div>
-        <Bell size={18} />
       </div>
-      <svg className="memory-curve" viewBox="0 0 320 120" role="img" aria-label="间隔机制示意，非个人实际记忆曲线">
-        <title>间隔机制示意：根据复习反馈调整，非个人实际表现</title>
-        <text className="memory-curve-caption" x="10" y="13">间隔机制示意</text>
-        <path d="M18 22 C 62 46, 72 86, 96 94 C 126 74, 135 54, 154 34 C 184 58, 196 88, 220 96 C 252 76, 272 50, 302 26" />
-        {[18, 96, 154, 220, 302].map(
-          (x, index) => (
-          <circle cx={x} cy={[22, 94, 34, 96, 26][index]} r="4" key={x} />
-        ))}
-      </svg>
-      <div className="memory-intervals">
-        {['新学习', '首次反馈', '困难时提前', '记得后延长', '熟练后拉长', '动态调整'].map(
-          (label) => (
-          <span key={label}>{label}</span>
-        ))}
+      {/* 设计图明确为机制示意，保留原始矢量，避免误呈现为个人统计曲线。 */}
+      <div className="memory-curve-diagram">
+        <strong>间隔机制示意</strong>
+        <img src={memoryCurveAsset} alt="间隔机制示意，非个人实际记忆曲线" />
+        <span>机制示意，非学习记录</span>
       </div>
+      <p className="memory-intervals">新学习 · 10分钟 · 困难30分 · 记得1天 · 熟练3天 · 动态增长</p>
     </section>
   )
 }

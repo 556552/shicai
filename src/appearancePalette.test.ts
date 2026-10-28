@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { APPEARANCE_PRESETS, createAppearanceTokens, normalizeAppearanceColors, readableForegroundColor } from './modules/appearancePalette'
+import { APPEARANCE_PRESETS, DEFAULT_APPEARANCE_COLORS, createAppearanceTokens, normalizeAppearanceColors, readableForegroundColor } from './modules/appearancePalette'
 import { APPEARANCE_STORAGE_KEY, applyStoredAppearance, readAppearanceStorage, readStoredAppearance, validateStoredAppearance } from './modules/appearanceRuntime'
 import { saveAppearanceColors } from './modules/appearancePreferences'
 
@@ -23,6 +23,12 @@ function contrast(first: string, second: string) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('user appearance palette', () => {
+  it('keeps the default action fill unchanged when the default colours are explicitly applied', () => {
+    const tokens = createAppearanceTokens(DEFAULT_APPEARANCE_COLORS)
+    expect(tokens['--user-appearance-action-primary-light']).toBe(DEFAULT_APPEARANCE_COLORS.action)
+    expect(contrast('#ffffff', tokens['--user-appearance-action-primary-light'])).toBeGreaterThanOrEqual(4.5)
+  })
+
   it('normalizes only hex colours and rejects injected CSS', () => {
     expect(normalizeAppearanceColors({ action: ' #ABC ', selection: '#000000', tint: '#fff' })).toEqual({ action: '#aabbcc', selection: '#000000', tint: '#ffffff' })
     for (const value of [null, [], {}, { action: '#ffffff; color:red', selection: '#000', tint: '#fff' }, { action: 'url(test)', selection: '#000', tint: '#fff' }]) expect(normalizeAppearanceColors(value)).toBeNull()

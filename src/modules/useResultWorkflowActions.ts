@@ -1,4 +1,4 @@
-import { downloadTextFileFromBrowser } from '../backend'
+import { BackendResponseError, downloadTextFileFromBrowser } from '../backend'
 import { visibleMarkdownCopyText } from '../markdownUtils'
 import { parseResultForFullscreen } from '../random'
 import type { RandomCandidateFilters } from '../randomEngine'
@@ -57,6 +57,11 @@ type ResultWorkflowState = Pick<ResultDraftState,
   | 'resultText'
 >
 
+/** 已有局部完成反馈时可关闭成功提示，失败仍由原有 runAction 回显。 */
+export type ResultNotificationOptions = { notify?: boolean }
+export type ResultSaveFailure = { message: string; network: boolean }
+export type ResultSaveOptions = ResultNotificationOptions & { onFailure?: (failure: ResultSaveFailure) => void }
+
 export type ResultWorkflowActionsOptions = {
   backend: {
     file: Pick<ReturnType<typeof useFileBackend>, 'exportTextFile'>
@@ -86,8 +91,8 @@ export type ResultWorkflowActionsOptions = {
   runtime: {
     applyData: (next: AppData | null | undefined) => unknown
     browserMode: boolean
-    copyResult: (text?: string) => Promise<boolean>
-    runAction: (action: () => Promise<void>) => Promise<unknown>
+    copyResult: (text?: string, options?: ResultNotificationOptions) => Promise<boolean>
+    runAction: (action: () => Promise<void>) => Promise<boolean>
     setNotice: (message: string) => void
   }
   sample: SampleAutoGenerateInput
@@ -218,8 +223,8 @@ export function useResultWorkflowActions({
     })
   }
 
-  async function saveCurrentResultSet() {
-    if (!resultText.trim()) return
+  async function saveCurrentResultSet(options?: ResultSaveOptions) {
+    if (!resultText.trim()) return false
     const name = resultSetName.trim() || generatedResultName(
       resultSource?.label ?? library.selectedGroupName ?? '结果集',
       resultCount,
@@ -227,7 +232,8 @@ export function useResultWorkflowActions({
     const resultItemIds = resultRows.map((row) => Number(row.selection.item.id)).filter(Boolean)
     const resultMeta = resultMediaPayload?.meta ?? { generatedAt: new Date().toISOString() }
     const historyGroupId: number | null = generation.useMixedGroups ? null : library.selectedGroupId
-    await runtime.runAction(async () => {
+    return runtime.runAction(async () => {
+      try {
       const saved = await backend.generation.saveGenerationHistory({
         groupId: historyGroupId,
         sourceLabel: generation.useMixedGroups ? generation.sourceLabel : null,
@@ -255,7 +261,17 @@ export function useResultWorkflowActions({
         setResultMediaPayload(detail.payload ?? resultMediaPayload)
         setResultMediaAssets(detail.assets)
       }
-      runtime.setNotice(`已保存结果集：${name}`)
+      if (options?.notify !== false) runtime.setNotice(`已保存结果集：${name}`)
+      } catch (error) {
+        // 由结构化状态判断暂时不可连接；权限/校验失败仍显示通用保存错误。
+        options?.onFailure?.({
+          message: error instanceof Error ? error.message : '保存未完成，请重试。',
+          network: error instanceof BackendResponseError
+            ? error.status === 0 || error.status === 408 || error.status >= 500
+            : error instanceof TypeError,
+        })
+        throw error
+      }
     })
   }
 
@@ -296,8 +312,8 @@ export function useResultWorkflowActions({
     })
   }
 
-  async function copyGeneratedResult(text = resultText, historyId = resultSource?.historyId) {
-    if (!await runtime.copyResult(visibleMarkdownCopyText(text))) return false
+  async function copyGeneratedResult(text = resultText, historyId = resultSource?.historyId, options?: ResultNotificationOptions) {
+    if (!await runtime.copyResult(visibleMarkdownCopyText(text), options)) return false
     trackProductEvent('generation_copied', { correlationId: historyId })
     return true
   }
@@ -326,24 +342,40 @@ export function useResultWorkflowActions({
     }
   }
 
-  async function exportResult(text = resultText) {
-    if (!text.trim()) return
-    const fileName = `random-results-${dateStamp()}.txt`
+  async function exportResult(text = resultText, format: 'text' | 'csv' = 'text', options?: ResultNotificationOptions) {
+    if (!text.trim()) return false
+    const fileName = `random-results-${dateStamp()}.${format === 'csv' ? 'csv' : 'txt'}`
     if (runtime.browserMode) {
-      const exportedName = downloadTextFileFromBrowser(fileName, text)
-      runtime.setNotice(`已下载：${exportedName}`)
-      return
+      const exportedName = downloadTextFileFromBrowser(fileName, text, format === 'csv' ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8')
+      if (options?.notify !== false) runtime.setNotice(`已下载：${exportedName}`)
+      return true
     }
-    await runtime.runAction(async () => {
+    let exported = false
+    const completed = await runtime.runAction(async () => {
       const exportedPath = await backend.file.exportTextFile(fileName, text)
-      if (exportedPath) runtime.setNotice(`已导出：${exportedPath}`)
+      exported = Boolean(exportedPath)
+      if (exportedPath && options?.notify !== false) runtime.setNotice(`已导出：${exportedPath}`)
     })
+    // 关闭系统保存对话框不等于导出完成。
+    return completed && exported
+  }
+
+  function exportCsvResult(options?: ResultNotificationOptions) {
+    // 有草稿行时保留值内换行；旧文本历史沿用相同的逻辑条目解析。
+    const draftMatchesText = resultRows.length && formatGeneratedRows(resultRows, resultDisplayFormat, resultDisplayIncludeIndex, resultRuleSnapshot?.outputTemplate ?? generation.outputTemplate) === resultText
+    const values = draftMatchesText
+      ? resultRows.map((row) => row.value)
+      : parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex, resultCount)
+    if (!values.length) return Promise.resolve(false)
+    const csv = ['结果', ...values].map((value) => `"${value.replace(/"/g, '""')}"`).join('\r\n')
+    return exportResult(csv, 'csv', options)
   }
 
   return {
     copyGeneratedResult,
     createMaterialLibraryFromResult,
     editResultRowValue,
+    exportCsvResult,
     exportResult,
     loadSampleMaterials,
     refillUnlockedResults,

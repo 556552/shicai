@@ -6,6 +6,9 @@ export const MATERIAL_DETAIL_OVERLAY_MIN_HEIGHT = 420
 export const MATERIAL_DETAIL_OVERLAY_DEFAULT_WIDTH = 1120
 export const MATERIAL_DETAIL_OVERLAY_DEFAULT_WIDTH_WITH_OUTLINE = 1120
 export const MATERIAL_DETAIL_OVERLAY_DEFAULT_HEIGHT = 860
+// 阅读工作区需要同时容纳正文与检查器；已调整过的弹层尺寸仍由用户偏好决定。
+export const MATERIAL_DETAIL_READING_DEFAULT_WIDTH = 1280
+export const MATERIAL_DETAIL_READING_DEFAULT_HEIGHT = 900
 // 与 .material-detail-overlay 的 --apple-space-4 内边距对齐，夹紧时按视口减去两侧留白。
 export const MATERIAL_DETAIL_OVERLAY_INSET = 16
 

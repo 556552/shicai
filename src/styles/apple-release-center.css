@@ -12,7 +12,6 @@
   gap: var(--apple-space-2-5);
 }
 
-.release-center-summary > div,
 .release-notes,
 .release-preflight,
 .release-prepared {
@@ -23,9 +22,9 @@
 
 .release-center-summary > div {
   display: grid;
-  gap: var(--apple-space-1-5);
+  gap: var(--apple-space-1);
   min-width: 0;
-  padding: var(--apple-space-3-5);
+  padding: var(--apple-space-3);
 }
 
 .release-center-summary small,
@@ -39,8 +38,14 @@
 
 .release-center-summary strong {
   overflow: hidden;
-  font-size: var(--apple-type-body);
+  font-size: var(--apple-type-statistic);
+  font-weight: var(--apple-weight-medium);
   text-overflow: ellipsis;
+  line-height: var(--apple-leading-score);
+}
+
+.release-center-summary > div:first-child strong {
+  font-size: var(--apple-type-score);
 }
 
 .release-center-summary [data-status='available'] strong,
@@ -49,25 +54,29 @@
 }
 
 .release-center-summary [data-status='warning'] strong {
-  color: var(--semantic-status-warning);
+  color: var(--apple-text);
 }
 
 .release-policy-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--apple-space-3-5);
-  align-items: end;
+  gap: var(--apple-space-2-5) var(--apple-space-3);
+  align-items: start;
 }
 
 .release-policy-grid > label {
   display: grid;
-  gap: var(--apple-space-2);
+  gap: var(--apple-space-1);
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
+  font-size: var(--apple-type-subheadline);
 }
 
 .release-policy-grid .native-switch-control {
-  min-height: 36px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--apple-space-2-5);
 }
 
 .release-center-actions {

@@ -558,8 +558,8 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
   )
 
   return (
-    <span className={`timer-widget${statusOnly ? ' has-status-notice' : ''}`} ref={anchorRef}>
-      {mobile ? trigger : <NativePopover open={open} placement="bottom-start" aria-label="计时器" anchor={trigger}>{content}</NativePopover>}
+    <span className={`timer-widget${statusOnly ? ' has-status-notice' : tab === 'history' && editingId !== null ? ' has-history-editor' : tab === 'history' && historyPage?.items.length === 0 ? ' has-empty-history' : ''}${targetReached ? ' has-target-reached' : ''}`} ref={anchorRef}>
+      {mobile ? trigger : <NativePopover open={open} placement="bottom-start" offset={3} aria-label="计时器" anchor={trigger}>{content}</NativePopover>}
       {mobile && open ? <DialogPortal><NativeSheet className="timer-sheet" label="计时器" title={panelTitle} onClose={() => setOpen(false)}>{content}</NativeSheet></DialogPortal> : null}
       {pendingDelete ? <DialogPortal><NativeDialog
         className="timer-delete-dialog"

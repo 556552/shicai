@@ -1,11 +1,9 @@
 import {
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
-  X,
 } from 'lucide-react'
 import {
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
   useCallback,
@@ -17,6 +15,7 @@ import {
 import { imageViewerStepIndex, isImageViewerMaterialBoundary } from '../imageViewerNavigation'
 import { type ImageViewerState, type PreviewImage } from '../resultTypes'
 import { DialogPortal, NativeButton } from '../ui/native'
+import { NativeCloseIcon } from '../ui/NativeAssetIcon'
 import { useDismissTransition } from '../ui/useDismissTransition'
 
 const IMAGE_VIEWER_SWIPE_MIN_DISTANCE = 52
@@ -176,187 +175,81 @@ export function ImagePreviewViewer({
 
   return (
     <DialogPortal>
-    <section
-      className={`image-viewer-overlay${toolbarVisible ? '' : ' toolbar-hidden'}${closing ? ' closing' : ''}`}
-      role="dialog"
-      aria-modal="true"
-      aria-label="图片预览"
-      onClick={
-        (event) => {
-        if (event.target === event.currentTarget) requestClose()
-      }}
-    >
-      {toolbarVisible ? <div className="image-viewer-toolbar">
-        <div>
-          <span>
-            {viewer.index + 1} / {viewer.images.length}
-          </span>
-          <strong>{image.caption || image.fileName}</strong>
-          <em>
-            {image.fileName}
-            {image.fileSize ? ` · ${formatFileSize(image.fileSize)}` : ''}
-          </em>
-          {image.resultIndex !== undefined && image.imageIndex !== undefined && image.imageCount ? (
-            <span className="image-viewer-group-info">
-              第 {image.resultIndex + 1} 条结果 · 第 {image.imageIndex + 1}/{image.imageCount} 张图
-            </span>
-          ) : null}
-        </div>
-        <div className="button-row">
-          {/* 次要工具独立滚动，收起与关闭始终留在可见工具行。 */}
-          <div className="image-viewer-secondary-tools">
-            <NativeButton
-              className="image-viewer-group-button"
-              title="上一条素材"
-              onClick={
-                () => moveTo(previousResultImageIndex)}
-              disabled={previousResultImageIndex < 0}
-            >
-              <ChevronLeft size={16} />
-              <span>上一条素材</span>
-            </NativeButton>
-            <NativeButton
-              className="image-viewer-group-button"
-              title="下一条素材"
-              onClick={
-                () => moveTo(nextResultImageIndex)}
-              disabled={nextResultImageIndex < 0}
-            >
-              <span>下一条素材</span>
-              <ChevronRight size={16} />
-            </NativeButton>
-            <NativeButton className="native-icon-action" title="缩小" onClick={
-              () => updateScale(scale - 0.25)}>
-              -
-            </NativeButton>
-            <NativeButton className="native-icon-action" title="重置" onClick={
-              () => updateScale(1)}>
-              {Math.round(scale * 100)}%
-            </NativeButton>
-            <NativeButton className="native-icon-action" title="放大" onClick={
-              () => updateScale(scale + 0.25)}>
-              +
-            </NativeButton>
+      <section
+        className={`image-viewer-overlay image-viewer-layout${toolbarVisible ? '' : ' toolbar-hidden'}${scale > 1 ? ' zoomed' : ''}${closing ? ' closing' : ''}`}
+        style={{ '--image-scale': scale } as CSSProperties}
+        role="dialog"
+        aria-modal="true"
+        aria-label="图片预览"
+        onClick={(event) => { if (event.target === event.currentTarget) requestClose() }}
+      >
+        {toolbarVisible ? (
+          <div className="image-viewer-toolbar">
+            <div className="image-viewer-primary-tools">
+              <NativeButton className="native-action-button" aria-label="上一张" aria-keyshortcuts="ArrowLeft" onClick={() => moveBy(-1)} disabled={viewer.index === 0}>上一张</NativeButton>
+              <NativeButton className="native-action-button" aria-label="下一张" aria-keyshortcuts="ArrowRight" onClick={() => moveBy(1)} disabled={viewer.index >= viewer.images.length - 1}>下一张</NativeButton>
+              <NativeButton className="native-action-button image-viewer-reset" title="重置" aria-label="重置" onClick={() => updateScale(1)}>{Math.round(scale * 100)}%</NativeButton>
+              <NativeButton className="native-action-button image-viewer-close" aria-label="关闭图片预览" onClick={requestClose}>关闭</NativeButton>
+            </div>
+            <div className="image-viewer-context">
+              <strong>{image.fileName.replace(/\.[^.]+$/, '')} · 第 {viewer.index + 1} 张 / 共 {viewer.images.length} 张</strong>
+              <NativeButton className="native-action-button" aria-label={scale > 1 ? '还原' : '放大'} onClick={() => updateScale(scale > 1 ? 1 : scale + 0.25)}>{scale > 1 ? '还原' : '放大'}</NativeButton>
+              <NativeButton className="native-action-button quiet" aria-label="隐藏工具栏" aria-expanded="true" onClick={() => setToolbarVisible(false)}>收起工具</NativeButton>
+            </div>
+            {/* 高级导航与文件信息按需展开，主工具始终保留在固定位置。 */}
+            <details className="image-viewer-more">
+              <summary>更多</summary>
+              <div className="image-viewer-more-panel">
+                <strong>{image.caption || image.fileName}</strong>
+                <small>{image.fileName}{image.fileSize ? ` · ${formatFileSize(image.fileSize)}` : ''}</small>
+                {image.resultIndex !== undefined && image.imageIndex !== undefined && image.imageCount ? <small>第 {image.resultIndex + 1} 条结果 · 第 {image.imageIndex + 1}/{image.imageCount} 张图</small> : null}
+                <div className="image-viewer-secondary-tools">
+                  <NativeButton className="native-action-button" title="上一条素材" onClick={() => moveTo(previousResultImageIndex)} disabled={previousResultImageIndex < 0}><ChevronLeft size={16} />上一条素材</NativeButton>
+                  <NativeButton className="native-action-button" title="下一条素材" onClick={() => moveTo(nextResultImageIndex)} disabled={nextResultImageIndex < 0}>下一条素材<ChevronRight size={16} /></NativeButton>
+                  <NativeButton className="native-action-button" aria-label="继续放大" onClick={() => updateScale(scale + 0.25)}>继续放大</NativeButton>
+                  <NativeButton className="native-action-button" aria-label="缩小" onClick={() => updateScale(scale - 0.25)}>缩小</NativeButton>
+                </div>
+                {viewer.images.length > 1 ? (
+                  <div className="image-viewer-strip">
+                    {thumbIndexes.map((thumbIndex, itemIndex) => thumbIndex < 0 ? <span className="image-viewer-thumb-gap" key={`gap-${itemIndex}`}>...</span> : (
+                      <NativeButton className={imageViewerThumbClass(viewer.images, thumbIndex, viewer.index, thumbIndexes[itemIndex - 1])} type="button" title={viewer.images[thumbIndex].caption || viewer.images[thumbIndex].fileName} onClick={() => moveTo(thumbIndex)} key={thumbIndex}>
+                        <img src={viewer.images[thumbIndex].thumbnailSrc ?? viewer.images[thumbIndex].src} alt={viewer.images[thumbIndex].fileName} loading="lazy" decoding="async" />
+                        <span>{thumbIndex + 1}</span>
+                      </NativeButton>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            </details>
           </div>
-          <NativeButton
-            className="native-action-button image-viewer-group-button"
-            title="收起图片信息"
-            aria-label="隐藏工具栏"
-            aria-expanded="true"
-            onClick={() => setToolbarVisible(false)}
-          >
-            <ChevronUp size={20} />
-            <span>收起</span>
-          </NativeButton>
-          <NativeButton className="native-icon-action" title="关闭" aria-label="关闭图片预览" onClick={requestClose}>
-            <X size={20} />
-          </NativeButton>
+        ) : (
+          <div className="image-viewer-collapsed-actions">
+            <NativeButton className="native-action-button" aria-label="显示工具栏" aria-expanded="false" onClick={() => setToolbarVisible(true)}>显示工具</NativeButton>
+            <NativeButton className="native-icon-action image-viewer-close" aria-label="关闭图片预览" onClick={requestClose}><NativeCloseIcon /></NativeButton>
+          </div>
+        )}
+        <div className="image-viewer-stage" role="region" aria-label="图片预览内容" aria-description="放大后使用方向键平移图片；工具栏的左右方向键切换图片。" tabIndex={0} onClick={(event) => { if (event.target === event.currentTarget) requestClose() }} onWheel={handleWheel}>
+          <figure className="image-viewer-media">
+            <div className="image-viewer-image-wrap">
+              <img
+                src={image.src}
+                alt={image.fileName}
+                title="双击缩放；移动端可左右滑动换图"
+                decoding="async"
+                draggable={false}
+                style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`, cursor: scale > 1 ? 'grab' : 'zoom-in' }}
+                onClick={(event) => event.stopPropagation()}
+                onDoubleClick={(event) => { event.stopPropagation(); updateScale(scale > 1 ? 1 : 2) }}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerCancel}
+              />
+            </div>
+            <figcaption>{image.caption || image.fileName} · {Math.round(scale * 100)}%</figcaption>
+          </figure>
         </div>
-      </div> : null}
-      {!toolbarVisible ? (
-        <div className="image-viewer-collapsed-actions">
-          <NativeButton
-            className="native-action-button image-viewer-group-button"
-            title="显示图片信息"
-            aria-label="显示工具栏"
-            aria-expanded="false"
-            onClick={() => setToolbarVisible(true)}
-          >
-            <ChevronDown size={20} />
-            <span>图片信息</span>
-          </NativeButton>
-          <NativeButton className="native-icon-action" title="关闭" aria-label="关闭图片预览" onClick={requestClose}>
-            <X size={20} />
-          </NativeButton>
-        </div>
-      ) : null}
-      <NativeButton
-        className="image-viewer-nav previous"
-        title="上一张（键盘 ←）"
-        aria-label="上一张"
-        aria-keyshortcuts="ArrowLeft"
-        onClick={
-          () => moveBy(-1)}
-        disabled={viewer.index === 0}
-      >
-        <ChevronLeft aria-hidden="true" />
-      </NativeButton>
-      <div
-        className="image-viewer-stage"
-        role="region"
-        aria-label="图片预览内容"
-        aria-description="放大后使用方向键平移图片；工具栏的左右方向键切换图片。"
-        tabIndex={0}
-        onClick={
-          (event) => {
-          if (event.target === event.currentTarget) requestClose()
-        }}
-        onWheel={handleWheel}
-      >
-        <img
-          src={image.src}
-          alt={image.fileName}
-          title="双击缩放；移动端可左右滑动换图"
-          decoding="async"
-          draggable={false}
-          style={{
-            transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`,
-            cursor: scale > 1 ? 'grab' : 'zoom-in',
-          }}
-          onClick={
-            (event) => {
-            event.stopPropagation()
-          }}
-          onDoubleClick={
-            (event) => {
-            event.stopPropagation()
-            updateScale(scale > 1 ? 1 : 2)
-          }}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerCancel}
-        />
-      </div>
-      {viewer.images.length > 1 ? (
-        <div className="image-viewer-strip">
-          {thumbIndexes.map(
-            (thumbIndex, itemIndex) =>
-            thumbIndex < 0 ? (
-              <span className="image-viewer-thumb-gap" key={`gap-${itemIndex}`}>...</span>
-            ) : (
-              <NativeButton
-                className={imageViewerThumbClass(viewer.images, thumbIndex, viewer.index, thumbIndexes[itemIndex - 1])}
-                type="button"
-                title={viewer.images[thumbIndex].caption || viewer.images[thumbIndex].fileName}
-                onClick={
-                  () => moveTo(thumbIndex)}
-                key={thumbIndex}
-              >
-                <img
-                  src={viewer.images[thumbIndex].thumbnailSrc ?? viewer.images[thumbIndex].src}
-                  alt={viewer.images[thumbIndex].fileName}
-                  loading="lazy"
-                  decoding="async"
-                />
-                <span>{thumbIndex + 1}</span>
-              </NativeButton>
-            ),
-          )}
-        </div>
-      ) : null}
-      <NativeButton
-        className="image-viewer-nav next"
-        title="下一张（键盘 →）"
-        aria-label="下一张"
-        aria-keyshortcuts="ArrowRight"
-        onClick={
-          () => moveBy(1)}
-        disabled={viewer.index >= viewer.images.length - 1}
-      >
-        <ChevronRight aria-hidden="true" />
-      </NativeButton>
-    </section>
+      </section>
     </DialogPortal>
   )
 }

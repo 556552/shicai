@@ -17,7 +17,7 @@
   --semantic-surface-muted: var(--user-appearance-surface-muted, light-dark(#efeff1, #39393b));
   --semantic-surface-sidebar: var(--user-appearance-surface-sidebar, light-dark(#f9f9fa, #252526));
   --semantic-surface-toolbar: var(--user-appearance-surface-toolbar, light-dark(#fafafc, #252526));
-  --semantic-surface-overlay: light-dark(rgba(18, 18, 20, 0.38), rgba(0, 0, 0, 0.62));
+  --semantic-surface-overlay: rgba(0, 0, 0, 0.36);
   --semantic-functional-glass: var(--user-appearance-functional-glass, light-dark(rgba(250, 250, 252, 0.88), rgba(36, 36, 38, 0.88)));
   --semantic-functional-glass-border: light-dark(rgba(60, 60, 67, 0.18), rgba(235, 235, 245, 0.16));
   --semantic-functional-glass-shadow: 0 8px 26px light-dark(rgba(0, 0, 0, 0.09), rgba(0, 0, 0, 0.32));
@@ -57,7 +57,7 @@
   --semantic-selected: var(--user-appearance-selected, light-dark(#d60017, #fa586a));
   --semantic-selected-bg: var(--user-appearance-selected-bg, light-dark(#f1f1f3, #303033));
   --semantic-reading-accent: light-dark(#5d4a8c, #c2a6e0);
-  --semantic-destructive: light-dark(#9c1c17, #ffb4ad);
+  --semantic-destructive: light-dark(#d70015, #ffb4ad);
   --semantic-status-info: light-dark(#1a4d7f, #8cbdea);
   --semantic-status-info-visual: light-dark(#2c6ba3, #5c9ed6);
   --semantic-status-info-bg: light-dark(#ecf2f8, rgba(92, 158, 214, 0.16));
@@ -205,6 +205,7 @@
   --apple-blue: var(--semantic-status-info-visual);
   --apple-green: var(--semantic-status-success-visual);
   --apple-yellow: var(--semantic-status-warning-visual);
+  --apple-warning: light-dark(#9f5700, #f0c579);
   --apple-orange: var(--semantic-status-warning-visual);
   --apple-red: var(--semantic-destructive);
   --apple-control-height: 36px;
@@ -262,7 +263,8 @@
   --apple-segment-height: 38px;
   --apple-shortcut-width: 50px;
   --apple-segment-padding: 3px;
-  --apple-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --user-interface-font: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --apple-font: var(--user-interface-font);
   /* 末尾两个中文字体不是等宽字体，而是 CJK 回退：西文等宽字体不含汉字，缺了这段，代码里的中文注释会
      掉到系统默认字体上，和相邻英文的字重与基线对不齐。 */
   --apple-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace;
@@ -411,6 +413,9 @@
      the content behind it: scrims and bars that sit on content stay thin, menus and drawers that float
      above everything go thick. The immersive tier keeps saturation near 1 on purpose — those panels sit
      on a user photo, and boosting its saturation tints the image instead of the glass. */
+  /* 设计稿的平面遮罩共用材质阶梯，none 不创建模糊采样层。 */
+  --apple-material-flat: none;
+  --apple-widget-universe-background: linear-gradient(135.4323814088deg, #19223a 14.286%, #5a3861 50%, #785049 85.714%);
   --apple-material-ultra-thin: blur(12px) saturate(1.25);
   --apple-material-thin: blur(18px) saturate(1.5);
   --apple-material-regular: blur(22px) saturate(1.6);

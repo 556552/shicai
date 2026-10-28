@@ -239,18 +239,41 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     [item.value, workspace?.annotations],
   )
   // 进度滚动不改变正文或颜色，复用已构造的节点，避免逐帧协调全部文本片段。
-  const readingText = useMemo(() => textSegments.map((segment) => segment.annotation ? (
-    <mark
-      className={`reading-mark reading-mark-${segment.annotation.annotationType}`}
-      style={safeHighlightStyle(segment.annotation.color, highlightBackdrop)}
-      key={segment.key}
-      title={segment.annotation.note || readingAnnotationLabel(segment.annotation.annotationType)}
-    >
-      <DisplayLinkifiedText enabled={linkify} text={segment.text} />
-    </mark>
-  ) : (
-    <span key={segment.key}><DisplayLinkifiedText enabled={linkify} text={segment.text} /></span>
-  )), [highlightBackdrop, linkify, textSegments])
+  const readingText = useMemo(() => {
+    let segmentIndex = 0
+    let segmentOffset = 0
+    // 分段排版仍保留全部原始分隔字符，Range 字符偏移与已有批注、书签保持一致。
+    return item.value.split(/((?:\r?\n){2,})/).map((paragraph, index) => {
+      let remaining = paragraph.length
+      const content = []
+      while (remaining > 0 && segmentIndex < textSegments.length) {
+        const segment = textSegments[segmentIndex]
+        const length = Math.min(remaining, segment.text.length - segmentOffset)
+        const text = segment.text.slice(segmentOffset, segmentOffset + length)
+        const key = `${index}:${segmentIndex}:${segmentOffset}`
+        content.push(segment.annotation ? (
+          <mark
+            className={`reading-mark reading-mark-${segment.annotation.annotationType}`}
+            style={safeHighlightStyle(segment.annotation.color, highlightBackdrop)}
+            key={key}
+            title={segment.annotation.note || readingAnnotationLabel(segment.annotation.annotationType)}
+          >
+            <DisplayLinkifiedText enabled={linkify} text={text} />
+          </mark>
+        ) : <span key={key}><DisplayLinkifiedText enabled={linkify} text={text} /></span>)
+        remaining -= length
+        segmentOffset += length
+        if (segmentOffset === segment.text.length) { segmentIndex += 1; segmentOffset = 0 }
+      }
+      const separator = /^(?:\r?\n){2,}$/.test(paragraph)
+      const title = Boolean(item.title && paragraph.trim() === item.title.trim())
+      const heading = paragraph.length <= 80 && /^(?:#{1,6}\s+|[一二三四五六七八九十百]+[、．.]|第[一二三四五六七八九十百0-9]+[章节篇部])/.test(paragraph.trim())
+      const className = separator ? 'reading-paragraph-separator'
+        : title ? 'reading-paragraph reading-paragraph-title'
+          : heading ? 'reading-paragraph reading-paragraph-heading' : 'reading-paragraph'
+      return <span className={className} key={index}>{content}</span>
+    })
+  }, [highlightBackdrop, item.title, item.value, linkify, textSegments])
   const recommendedVoices = useMemo(
     () => recommendedReadingSpeechVoices(
       voices,
@@ -538,6 +561,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
               { value: 'read', label: '已读' },
             ]}
           />
+          <div className="reading-toolbar-actions">
           <NativeButton className="native-action-button" type="button" disabled={working} onClick={saveBookmark}>
             <Bookmark size={15} /><span>当前位置书签</span>
           </NativeButton>
@@ -551,6 +575,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
             {zenMode ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
             <span>{zenMode ? '退出专注' : '专注阅读'}</span>
           </NativeButton>
+          </div>
         </div>
 
         {selection ? (
@@ -597,14 +622,16 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
                 <NativeButton className="native-action-button primary" type="button" onClick={startOrResumeSpeech}>
                   <Play size={15} /><span>{tts.itemId === item.id && tts.status === 'paused' ? '继续' : '朗读'}</span>
                 </NativeButton>
-                <NativeButton className="native-icon-action" type="button" title="暂停朗读" onClick={pauseReadingText} disabled={tts.itemId !== item.id || tts.status !== 'playing'}>
-                  <Pause size={15} />
+                <NativeButton className="native-action-button" type="button" title="暂停朗读" onClick={pauseReadingText} disabled={tts.itemId !== item.id || tts.status !== 'playing'}>
+                  <Pause size={15} /><span>暂停</span>
                 </NativeButton>
-                <NativeButton className="native-icon-action" type="button" title="停止朗读" onClick={stopReadingText} disabled={tts.itemId !== item.id || tts.status === 'idle'}>
-                  <Square size={14} />
+                <NativeButton className="native-action-button" type="button" title="停止朗读" onClick={stopReadingText} disabled={tts.itemId !== item.id || tts.status === 'idle'}>
+                  <Square size={14} /><span>停止</span>
                 </NativeButton>
               </div>
-              <div className="reading-tts-settings">
+              <div className="reading-field">
+                <span>语速与声音</span>
+                <div className="reading-tts-settings">
                 <NativeMenu
                   aria-label="朗读速度"
                   value={`${speechRate}`}
@@ -620,17 +647,18 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
                   <option value="">自动选择声音</option>
                   {visibleVoices.map((voice) => <option value={voice.voiceURI} key={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}
                 </NativeMenu>
-                {voices.length > recommendedVoices.length ? (
+                </div>
+              </div>
+              {voices.length > recommendedVoices.length ? (
                   <NativeButton className="native-action-button compact" type="button" aria-expanded={showAllVoices} onClick={() => setShowAllVoices((current) => !current)}>
                     {showAllVoices ? '收起声音' : `全部 ${voices.length} 个声音`}
                   </NativeButton>
-                ) : null}
-              </div>
+              ) : null}
             </>
           ) : <small>当前系统或浏览器未提供语音合成功能。</small>}
         </section>
 
-        <section className="reading-inspector-card">
+        <section className={selection || editingAnnotation ? 'reading-inspector-card' : 'reading-inspector-card reading-bookmark-note'}>
           <div className="reading-card-heading">
             <span><MessageSquareText size={16} /><strong>{editingAnnotation ? '编辑标注' : selection ? '新批注' : '书签备注'}</strong></span>
           </div>
@@ -638,9 +666,11 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
             aria-label="批注与书签备注"
             ref={noteEditorRef}
             value={noteDraft}
-            placeholder={selection || editingAnnotation ? '写下理解、疑问或关联…' : '可先填写备注，再保存当前位置书签'}
+            rows={selection || editingAnnotation ? 3 : 1}
+            placeholder={selection || editingAnnotation ? '写下理解、疑问或关联…' : ''}
             onChange={(event) => setNoteDraft(event.target.value)}
           />
+          {!selection && !editingAnnotation ? <small className="reading-empty-copy">可先填写备注，再保存当前位置书签</small> : null}
           {selection && !editingAnnotation ? (
             <NativeButton className="native-action-button primary" type="button" disabled={working || !noteDraft.trim()} onClick={() => saveSelection('note')}>
               <MessageSquareText size={15} /><span>保存批注</span>
@@ -659,16 +689,18 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
 
         <section className="reading-inspector-card">
           <div className="reading-card-heading">
-            <span><Highlighter size={16} /><strong>高亮、批注与书签</strong></span>
-            <small>{workspace?.annotations.length ?? 0} 条</small>
+            <span><Highlighter size={16} /><strong>高亮、批注与书签 · {annotationCount} 条</strong></span>
           </div>
-          <NativeMenu
+          <label className="reading-field">
+            <span>素材目标</span>
+            <NativeMenu
             aria-label="摘录创建素材的目标素材库"
             value={`${targetGroupId}`}
             onChange={(event) => setTargetGroupId(Number(event.target.value))}
           >
-            {groups.map((group) => <option value={group.id} key={group.id}>素材目标：{group.name}</option>)}
-          </NativeMenu>
+            {groups.map((group) => <option value={group.id} key={group.id}>{group.name}</option>)}
+            </NativeMenu>
+          </label>
           <div className="reading-annotation-list">
             {(workspace?.annotations ?? []).slice(
               visibleAnnotationPage * ANNOTATION_PAGE_SIZE,
@@ -751,7 +783,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
         ) : null}
 
         <section className="reading-inspector-card">
-          <div className="reading-card-heading">
+          <div className="reading-card-heading has-action">
             <span><Brain size={16} /><strong>摘要与复习问题</strong></span>
             <NativeButton className="native-icon-action" type="button" title="重新生成" disabled={working} onClick={() => void generateInsights(true)}>
               <RefreshCw size={14} />

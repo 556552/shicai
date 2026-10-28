@@ -965,3 +965,86 @@
     gap: var(--apple-space-1);
   }
 }
+
+/* 历法表单按共享设计源统一节奏，状态切换只增减实际需要的字段。 */
+.bazi-page .workspace-page-identity>.workspace-identity-page{width:28px;height:28px;padding:0;background:transparent}
+.bazi-page .workspace-page-header-copy{gap:var(--apple-space-1-25)}
+.bazi-page .workspace-page-header-copy .eyebrow{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
+.bazi-page .workspace-page-header-copy>h1{margin:0;font-size:var(--apple-type-title-1);font-weight:var(--apple-weight-bold);line-height:var(--apple-leading-page-title)}
+.bazi-page .workspace-page-header-copy>small{font-size:var(--apple-type-body);line-height:var(--apple-leading-form)}
+.bazi-page>.workspace-metric-strip{min-height:22px;padding:0;gap:0 var(--apple-space-3)}
+.bazi-page>.workspace-metric-strip>span{min-height:22px;padding:0;border:0;gap:var(--apple-space-1)}
+.bazi-page>.workspace-metric-strip>span>:is(small,strong){color:var(--apple-text-secondary);font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form)}
+.bazi-page .bazi-workbench{margin-top:0}
+.bazi-input-card{display:flex;flex-direction:column;gap:var(--apple-space-3);padding:var(--apple-space-4-5)}
+.bazi-input-card>*{flex-shrink:0}
+.bazi-input-card .bazi-section-heading{gap:var(--apple-space-3);margin:0}
+.bazi-input-card .bazi-section-heading>small{margin:0;font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
+.bazi-input-card>.bazi-field-group{gap:var(--apple-space-3);margin:0}
+.bazi-input-card :is(.bazi-field>span,.bazi-field-label){font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
+.bazi-input-card .bazi-field-group>.bazi-field-label{font-size:var(--apple-type-caption);font-weight:var(--apple-weight-regular)}
+.bazi-input-card :is(.bazi-lunar-fields,.bazi-time-fields,.bazi-place-search){margin:0}
+.bazi-input-card :is(.bazi-zone-description,.bazi-range-helper){font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
+.bazi-input-card :is(.bazi-advanced,.bazi-evidence){margin:0;padding-top:var(--apple-space-3);border-color:var(--apple-divider)}
+.bazi-input-card :is(.bazi-advanced,.bazi-evidence)>summary{height:36px;min-height:36px;justify-content:center;gap:0;padding:0 var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
+.bazi-input-card :is(.bazi-advanced,.bazi-evidence)>summary:before{content:'▸ ';white-space:pre}
+.bazi-input-card :is(.bazi-advanced,.bazi-evidence)[open]>summary:before{content:'▾ '}
+.bazi-input-card :is(.bazi-advanced,.bazi-evidence)>summary>svg{display:none}
+.bazi-input-card :is(.bazi-advanced,.bazi-evidence)>summary>span{color:inherit}
+.bazi-input-card .bazi-submit-row{margin:0;gap:var(--apple-space-2-5);align-items:flex-start}
+.bazi-input-card .bazi-submit-row p{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
+.bazi-input-card .bazi-submit-row :is(p>svg,.native-button-icon){display:none}
+.bazi-empty-state p{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
+@media(max-width:760px){.bazi-page>.workspace-metric-strip{height:auto;gap:var(--apple-space-1) var(--apple-space-3)}.bazi-input-card{padding:var(--apple-space-3-5)}.bazi-input-card :is(.bazi-advanced,.bazi-evidence)>summary{min-height:var(--apple-touch-height)}.bazi-input-card .bazi-submit-row{align-items:stretch}}
+
+/* 候选结果与输入卡共用 12px 节奏，动态四柱保持可选择并保留完整时区说明。 */
+.bazi-results{display:flex;flex-direction:column;gap:var(--apple-space-3);padding:var(--apple-space-4-5)}
+.bazi-results .bazi-section-heading{gap:var(--apple-space-3);margin:0}
+.bazi-results .bazi-section-heading>small{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
+.bazi-results .bazi-warning-list{gap:var(--apple-space-2);margin:0;padding:0;color:var(--apple-text-secondary);background:transparent}
+.bazi-results .bazi-warning-list p{display:flex;align-items:center;gap:var(--apple-space-2);font-size:var(--apple-type-body);line-height:var(--apple-leading-caption)}
+.bazi-results .bazi-warning-list .native-asset-icon{flex:0 0 auto}
+.bazi-results .bazi-timeline{grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--apple-space-3) var(--apple-space-2);margin:0}
+.bazi-results .bazi-timeline button{display:flex;align-items:center;justify-content:center;gap:var(--apple-space-1);height:36px;min-height:36px;padding:0 var(--apple-space-1);overflow:hidden;color:var(--apple-text);background:var(--apple-control);border-color:var(--apple-separator);box-shadow:none}
+.bazi-results .bazi-timeline button.active{border-color:var(--apple-separator);background:var(--apple-control)}
+.bazi-results .bazi-timeline button :is(span,small){font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption);white-space:nowrap}
+.bazi-results .bazi-timeline button>span{flex:0 0 auto}
+.bazi-results .bazi-candidate-detail{display:flex;flex-direction:column;gap:var(--apple-space-3);padding:var(--apple-space-3);border:0;border-radius:0;background:transparent}
+.bazi-results .bazi-candidate-detail>header{display:grid;grid-template-columns:118px minmax(0,1fr);gap:0;padding:0}
+.bazi-results .bazi-candidate-detail>header :is(span,h3){margin:0;color:var(--apple-accent);font-size:var(--apple-type-caption);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-caption);letter-spacing:0}
+.bazi-results .bazi-candidate-detail>header svg{display:none}
+.bazi-results .bazi-pillars{gap:var(--apple-space-3);margin:0;border:0;border-radius:0;background:transparent}
+.bazi-results .bazi-pillar{justify-items:start;gap:var(--apple-space-2);padding:var(--apple-space-2);background:var(--apple-surface-secondary);box-shadow:none}
+.bazi-results .bazi-pillar small{font-size:var(--apple-type-caption);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-caption)}
+.bazi-results .bazi-pillar strong{display:flex;gap:0;font-family:var(--apple-font);font-size:var(--apple-type-title-1);font-weight:var(--apple-weight-bold);line-height:var(--apple-leading-page-title)}
+.bazi-results .bazi-interval-list{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:0 var(--apple-space-1);padding:0;font-size:var(--apple-type-body);line-height:var(--apple-leading-caption)}
+.bazi-results .bazi-interval-list>div{display:block}
+.bazi-results .bazi-interval-list>div>small{display:block;font-size:inherit;line-height:inherit}
+.bazi-results .bazi-interval-list>p{display:flex;gap:var(--apple-space-1);margin:0;line-height:inherit}
+.bazi-results .bazi-interval-list>p~p{grid-column:2}
+.bazi-results .bazi-interval-list>p>span{color:inherit}
+.bazi-results .bazi-interval-list>p>i{display:none}
+.bazi-results .bazi-interval-list>small{grid-column:1 / -1;display:block;color:inherit;font-size:inherit;font-weight:var(--apple-weight-regular);line-height:inherit;letter-spacing:0}
+.bazi-results :is(.bazi-explanation,.bazi-trace){margin:0;padding-top:var(--apple-space-3);border-color:var(--apple-divider)}
+.bazi-results :is(.bazi-explanation,.bazi-trace)>summary{height:36px;min-height:36px;justify-content:center;gap:0;padding:0 var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
+.bazi-results :is(.bazi-explanation,.bazi-trace)>summary:before{content:'▸ ';white-space:pre}
+.bazi-results :is(.bazi-explanation,.bazi-trace)[open]>summary:before{content:'▾ '}
+.bazi-results :is(.bazi-explanation,.bazi-trace)>summary>svg{display:none}
+.bazi-results :is(.bazi-explanation,.bazi-trace)>summary>span{color:inherit}
+@media(max-width:760px){.bazi-results .bazi-timeline{display:flex;gap:var(--apple-space-2);margin-right:0;padding-right:0}.bazi-results .bazi-timeline button{min-width:126px;min-height:var(--apple-touch-height)}.bazi-results :is(.bazi-explanation,.bazi-trace)>summary{min-height:var(--apple-touch-height)}}
+.bazi-page>.workspace-page-header:has(.workspace-page-header-actions){display:grid;grid-template-columns:minmax(0,1fr) 320px;align-items:start;gap:var(--apple-space-4)}
+.bazi-page .workspace-page-header-actions,.bazi-page .workspace-page-header:has(.workspace-page-header-actions) .workspace-page-identity{width:100%}
+.bazi-page .bazi-header-actions{justify-content:flex-start;flex-wrap:nowrap;gap:var(--apple-space-2)}
+.bazi-page .bazi-header-actions .native-button{width:76px;height:36px;min-height:36px;padding:0 var(--apple-space-3);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
+.bazi-page .bazi-header-actions .native-button:first-child{width:64px}
+.bazi-page .bazi-header-actions .native-button-icon{display:none}
+@media(max-width:760px){.bazi-page>.workspace-page-header:has(.workspace-page-header-actions){display:flex;flex-direction:column}.bazi-page .bazi-header-actions{flex-wrap:wrap}.bazi-page .bazi-header-actions .native-button{min-height:var(--apple-touch-height)}}
+/* 本机档案仍位于完整工作台之后，名称字段与空态使用统一字段节奏。 */
+.bazi-archive-panel{display:flex;flex-direction:column;gap:var(--apple-space-3);margin-top:0;box-shadow:none}
+.bazi-archive-panel .bazi-section-heading{gap:var(--apple-space-3);margin:0}
+.bazi-archive-panel .bazi-section-heading>small{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
+.bazi-archive-panel .bazi-section-heading h2>svg,.bazi-archive-save .native-button-icon{display:none}
+.bazi-archive-save{grid-template-columns:minmax(0,1fr) 150px;align-items:start;gap:var(--apple-space-2-5);margin:0}
+.bazi-archive-save .native-button{width:102px;height:36px;min-height:36px;padding:0 var(--apple-space-3);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
+.bazi-archive-panel .bazi-archive-empty{margin:0;padding:0;border:0;border-radius:0;background:transparent;font-size:var(--apple-type-body);line-height:var(--apple-leading-caption)}
+@media(max-width:760px){.bazi-archive-save{grid-template-columns:1fr}.bazi-archive-save .native-button{width:100%;min-height:var(--apple-touch-height)}}

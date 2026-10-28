@@ -435,12 +435,9 @@ export function MaterialLibraryWorkspace({
             title="创建素材库"
             aria-busy={busy}
             onClose={busy ? undefined : closeGroupCreation}
-            footer={<>
-              <NativeButton variant="primary" onClick={createGroup} busy={busy} disabled={!newGroupName.trim() || !statusOk}>创建并打开</NativeButton>
-              <NativeButton onClick={closeGroupCreation} disabled={busy}>取消</NativeButton>
-            </>}
           >
             <div className="dialog-form-fields">
+              <div className="material-batch-heading"><strong>创建素材库</strong><NativeButton className="native-button native-button-plain material-batch-close" disabled={busy} onClick={closeGroupCreation}>关闭</NativeButton></div>
               <label className="workspace-field-with-hint">
                 <span>素材库名称</span>
                 <NativeTextField
@@ -476,6 +473,10 @@ export function MaterialLibraryWorkspace({
                 <span>说明（可选）</span>
                 <NativeTextArea className="native-text-area material-library-description-editor" value={newGroupDescription} onChange={(event) => setNewGroupDescription(event.target.value)} maxLength={2000} rows={3} disabled={!statusOk || busy} />
               </label>
+              <div className="material-batch-actions">
+                <NativeButton variant="primary" onClick={createGroup} busy={busy} disabled={!newGroupName.trim() || !statusOk}>创建并打开</NativeButton>
+                <NativeButton onClick={closeGroupCreation} disabled={busy}>取消</NativeButton>
+              </div>
             </div>
           </NativeDialog>
         </DialogPortal>

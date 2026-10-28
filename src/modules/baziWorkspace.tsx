@@ -1,8 +1,10 @@
 import { useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Clock3, Copy, FileJson, FileText, MapPin, Play, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Check, ChevronDown, Clock3, Copy, FileJson, FileText, Play, RefreshCw, ShieldCheck } from 'lucide-react'
 import { downloadTextFileFromBrowser } from '../backend'
 import '../styles/apple-bazi.css'
 import { DesignStateIcon } from '../ui/DesignStateIcon'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import calendarRuleNote from '../assets/states/calendar-rule-note.svg'
 import { DialogPortal } from '../ui/DialogPortal'
 import { NativeDialog } from '../ui/NativeDialog'
 import {
@@ -237,13 +239,15 @@ function BirthplaceSearch({
   const showMatches = Boolean(query.trim() && (!selectedPlace || query !== birthplaceLabel(selectedPlace)))
   return (
     <div className="bazi-place-search">
-      <NativeTextField
-        autoComplete="off"
-        leadingIcon={<MapPin size={15} />}
-        placeholder="搜索城市，例如：成都 / chengdu"
-        value={query}
-        onChange={(event) => onQueryChange(event.target.value)}
-      />
+      <label className="bazi-field">
+        <span>城市搜索</span>
+        <NativeTextField
+          autoComplete="off"
+          placeholder="搜索城市，例如：成都 / chengdu"
+          value={query}
+          onChange={(event) => onQueryChange(event.target.value)}
+        />
+      </label>
       {showMatches ? (
         <div className="bazi-place-results" role="listbox" aria-label="出生地点搜索结果">
           {matches.length ? matches.map((place) => (
@@ -315,7 +319,7 @@ function CandidateDetail({
         ))}
       </div>
       <div className="bazi-interval-list">
-        <div><small>适用出生时间</small><span>{zoneDescription}</span></div>
+        <div title={zoneDescription}><small>适用出生时间</small><span className="visually-hidden">{zoneDescription}</span></div>
         {candidate.intervals.map((interval, intervalIndex) => (
           <p key={`${interval.start}-${intervalIndex}`}>
             <i aria-hidden="true" />
@@ -663,7 +667,6 @@ export function BaziWorkspace() {
             <small>农历会先转换为公历日期，再进入同一套可复核计算</small>
           </div>
           <div className="bazi-field-group">
-            <span className="bazi-field-label">输入历法</span>
             <NativeSegmentedControl label="输入历法" options={DATE_SYSTEM_OPTIONS} value={dateSystem} onChange={setDateSystem} />
           </div>
           {dateSystem === 'gregorian' ? (
@@ -794,7 +797,7 @@ export function BaziWorkspace() {
             <summary>
               <ChevronDown size={15} />
               <span>专业规则</span>
-              <small>{timeBasis === 'true_solar_time' ? '真太阳时' : '法定时间'} · {DAY_BOUNDARY_OPTIONS.find((option) => option.value === dayBoundary)?.label}</small>
+              <small className="visually-hidden">{timeBasis === 'true_solar_time' ? '真太阳时' : '法定时间'} · {DAY_BOUNDARY_OPTIONS.find((option) => option.value === dayBoundary)?.label}</small>
             </summary>
             <div className="bazi-advanced-content">
               <span className="bazi-field-label">时间基准</span>
@@ -813,7 +816,7 @@ export function BaziWorkspace() {
           </details>
 
           <details className="bazi-evidence">
-            <summary><ChevronDown size={15} /><span>记录来源与备注</span><small>可选</small></summary>
+            <summary><ChevronDown size={15} /><span>记录来源与备注</span><small className="visually-hidden">可选</small></summary>
             <div className="bazi-form-grid">
               <label className="bazi-field">
                 <span>时间来源</span>
@@ -858,7 +861,7 @@ export function BaziWorkspace() {
             ) : null}
             {result.warnings.length ? (
               <div className="bazi-warning-list">
-                {result.warnings.map((warning) => <p key={warning}>{warning}</p>)}
+                {result.warnings.map((warning) => <p key={warning}><NativeAssetIcon asset={calendarRuleNote} size={14} />{warning}</p>)}
               </div>
             ) : null}
 
@@ -905,7 +908,7 @@ export function BaziWorkspace() {
             ) : null}
 
             <details className="bazi-trace">
-              <summary><ChevronDown size={15} /><span>计算档案与边界依据</span><small>专业信息</small></summary>
+              <summary><ChevronDown size={15} /><span>计算档案与边界依据</span><small className="visually-hidden">专业信息</small></summary>
               <div className="bazi-trace-grid">
                 <div>
                   <span>数据快照</span>

@@ -277,10 +277,10 @@ test('backup restore confirms overwrite and refreshes app data', async ({ page }
     mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({ version: 4, exportedAt: FIXTURE_DATE })),
   })
-  const restoreDialog = page.locator('.confirm-overlay').filter({ hasText: '确认恢复备份' })
-  await expect(restoreDialog).toContainText('确认覆盖恢复')
+  const restoreDialog = page.getByRole('dialog', { name: '恢复影响预览', exact: true })
+  await expect(restoreDialog).toContainText('确认恢复所选备份')
   const restoreResponse = page.waitForResponse('**/api/restore_backup')
-  await restoreDialog.getByRole('button', { name: '确认覆盖恢复' }).click()
+  await restoreDialog.getByRole('button', { name: '确认恢复所选备份', exact: true }).click()
   await restoreResponse
 
   await page.getByRole('button', { name: '关闭系统设置' }).click()

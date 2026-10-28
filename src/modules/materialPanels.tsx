@@ -1,7 +1,7 @@
-import { Archive, Braces, Check, Copy, Download, GitMerge, Layers, MoreHorizontal, Pencil, Pin, Plus, Replace, SlidersHorizontal, Star, Trash2, X } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { Archive, Braces, Check, Copy, Download, GitMerge, Pencil, Pin, SlidersHorizontal, Star, Trash2 } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import materialNote from '../assets/dialogs/connection-note.svg'
-import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
 import type {
   MaterialGroup,
   MaterialItem,
@@ -26,6 +26,8 @@ import {
 } from '../ui/native'
 import type { MaterialFieldSchema } from '../customFields'
 import { MOBILE_CHROME_QUERY, useMobileTabBarLayout } from './useAppEnvironment'
+import { useDialogA11y } from './dialogA11y'
+import type { MaterialMoveReceipt } from './useMaterialItemActions'
 
 // 与顶栏「更多」同一档：<1024 时 html/body overflow:hidden，absolute Popover 会被裁出屏外。
 function useMobileMaterialToolsLayout() {
@@ -91,7 +93,12 @@ export function MaterialGroupPanel({
 export type MaterialLibraryDialogProps = {
   busy: boolean
   children: ReactNode
+  /** 文件视图沿用同一弹层，按需替换标题栏与无障碍名称。 */
+  className?: string
   description: ReactNode
+  header?: ReactNode
+  label?: string
+  manageFocus?: boolean
   onClose: () => void
   title: ReactNode
 }
@@ -99,19 +106,28 @@ export type MaterialLibraryDialogProps = {
 export function MaterialLibraryDialog({
   busy,
   children,
+  className,
   description,
+  header,
+  label = '素材库内容',
+  manageFocus = false,
   onClose,
   title,
 }: MaterialLibraryDialogProps) {
   const leaveWorkspaceChrome = useMobileTabBarLayout()
+  const overlayRef = useRef<HTMLElement>(null)
+  const dialogId = useId()
+  useDialogA11y({ active: manageFocus, activeKey: dialogId, constrainToRef: overlayRef, onEscape: busy ? undefined : onClose })
   return (
     <DialogPortal>
       <section
         className="material-library-dialog-overlay"
+        ref={overlayRef}
+        data-managed-native={manageFocus ? 'true' : undefined}
         role="dialog"
         aria-modal={!leaveWorkspaceChrome}
         {...(leaveWorkspaceChrome ? { 'data-leave-workspace-chrome': '' } : {})}
-        aria-label="素材库内容"
+        aria-label={label}
         aria-busy={busy}
         data-dialog-busy={busy ? 'true' : undefined}
         onMouseDown={
@@ -119,8 +135,9 @@ export function MaterialLibraryDialog({
           if (!busy && event.target === event.currentTarget) onClose()
         }}
       >
-        <div className="material-library-dialog">
+        <div className={`material-library-dialog${className ? ` ${className}` : ''}`}>
           <header className="material-library-dialog-header">
+            {header ?? <>
             <div>
               <span className="eyebrow">素材库内容</span>
               <strong>{title}</strong>
@@ -134,8 +151,9 @@ export function MaterialLibraryDialog({
               onClick={onClose}
               disabled={busy}
             >
-              <X size={20} />
+              <NativeCloseIcon />
             </NativeButton>
+            </>}
           </header>
           <div className="material-library-dialog-body">{children}</div>
         </div>
@@ -158,30 +176,33 @@ export function MaterialRowActions({
   onPin: () => void
 }) {
   const [open, setOpen] = useState(false)
-  const run = (action: () => void) => {
-    setOpen(false)
-    action()
-  }
+  const anchorRef = useRef<HTMLButtonElement>(null)
+  const close = () => { setOpen(false); anchorRef.current?.focus({ preventScroll: true }) }
+  const run = (action: () => void) => { setOpen(false); action() }
 
   return (
     <span className="material-row-menu-anchor" onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+    }} onKeyDownCapture={(event) => {
+      if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); close() }
     }}>
       <NativePopover
         open={open}
         placement="bottom-end"
         aria-label="素材操作"
+        data-dialog-escape="local"
         anchor={(
-          <NativeButton className="native-icon-action compact" type="button" title="更多素材操作" aria-label="更多素材操作" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-            <MoreHorizontal size={16} />
+          <NativeButton ref={anchorRef} className="native-icon-action compact" type="button" title="更多素材操作" aria-label="更多素材操作" aria-expanded={open} data-dialog-escape={open ? 'local' : undefined} onClick={() => setOpen((value) => !value)}>
+            <span>更多</span>
           </NativeButton>
         )}
       >
+        <header className="material-row-menu-header"><strong>素材操作</strong><NativeButton className="native-icon-action compact" aria-label="关闭素材操作" onClick={close}><NativeCloseIcon /></NativeButton></header>
         <div className="material-row-menu">
-          <NativeButton type="button" onClick={() => run(onEdit)}><Pencil size={15} /><span>编辑</span></NativeButton>
-          <NativeButton type="button" onClick={() => run(onFavorite)}><Star size={15} fill={item.favorite ? 'currentColor' : 'none'} /><span>{item.favorite ? '取消收藏' : '收藏'}</span></NativeButton>
-          <NativeButton type="button" onClick={() => run(onPin)}><Pin size={15} fill={item.pinned ? 'currentColor' : 'none'} /><span>{item.pinned ? '取消置顶' : '置顶'}</span></NativeButton>
-          <NativeButton className="danger-text" type="button" onClick={() => run(onDelete)}><Trash2 size={15} /><span>删除</span></NativeButton>
+          <NativeButton type="button" data-dialog-autofocus aria-label="编辑" onClick={() => run(onEdit)}><Pencil size={18} /><span>编辑</span></NativeButton>
+          <NativeButton type="button" aria-label={item.favorite ? '取消收藏' : '收藏'} onClick={() => run(onFavorite)}><Star size={18} /><span><strong>{item.favorite ? '取消收藏' : '收藏'}</strong>{item.favorite ? <small>已收藏</small> : null}</span></NativeButton>
+          <NativeButton type="button" aria-label={item.pinned ? '取消置顶' : '置顶'} onClick={() => run(onPin)}><Pin size={18} /><span>{item.pinned ? '取消置顶' : '置顶'}</span></NativeButton>
+          <NativeButton type="button" aria-label="删除" onClick={() => run(onDelete)}><Trash2 size={18} /><span><strong>删除</strong><small>移入回收站</small></span></NativeButton>
         </div>
       </NativePopover>
     </span>
@@ -238,31 +259,33 @@ export type MaterialToolsPanelProps = {
   onRequestClearGroupItems: () => void
   onBatchUpdateItems: (enabled: boolean) => void | Promise<void>
   onMoveTargetGroupChange: (groupId: number | null) => void
-  onMoveSelectedItems: () => void | Promise<void>
+  onMoveSelectedItems: () => void | Promise<void | MaterialMoveReceipt | null>
   onMoveNewGroupNameChange: (value: string) => void
-  onMoveSelectedItemsToNewGroup: () => void | Promise<void>
+  onMoveSelectedItemsToNewGroup: () => void | Promise<void | MaterialMoveReceipt | null>
   onBatchTagValueChange: (value: string) => void
   onTagSelectedItems: () => void | Promise<void>
   onBatchReplaceFindChange: (value: string) => void
   onBatchReplaceValueChange: (value: string) => void
-  onBatchReplaceItems: () => void | Promise<void>
+  onBatchReplaceItems: () => void | Promise<void | { checkedCount: number; updatedCount?: number } | null>
   onBatchWeightValueChange: (value: string) => void
   onBatchUpdateItemWeights: () => void | Promise<void>
   onRequestBatchDeleteItems: () => void
   onClearSelectedItems: () => void
+  onOpenGroup?: (groupId: number) => unknown
+  onOpenTextImport?: () => unknown
 }
 
 /** 选择清空时一并卸载，成功自动关闭；失败或取消保留原有选择和字段。 */
 function MaterialBatchActions({
   groups, selectedGroupId, selectedCount, busy, moveTargetGroupId, moveNewGroupName, batchTagValue,
   onMoveTargetGroupChange, onMoveNewGroupNameChange, onBatchTagValueChange,
-  onMoveSelectedItems, onMoveSelectedItemsToNewGroup, onTagSelectedItems,
+  onMoveSelectedItems, onMoveSelectedItemsToNewGroup, onTagSelectedItems, onNewGroup,
 }: Pick<MaterialToolsPanelProps,
   | 'groups' | 'selectedGroupId' | 'selectedCount' | 'busy'
   | 'moveTargetGroupId' | 'moveNewGroupName' | 'batchTagValue'
   | 'onMoveTargetGroupChange' | 'onMoveNewGroupNameChange' | 'onBatchTagValueChange'
   | 'onMoveSelectedItems' | 'onMoveSelectedItemsToNewGroup' | 'onTagSelectedItems'
->) {
+> & { onNewGroup: () => void }) {
   const [dialog, setDialog] = useState<'move' | 'tag' | null>(null)
   const [moveMode, setMoveMode] = useState<'existing' | 'new'>('existing')
   const [saving, setSaving] = useState(false)
@@ -270,6 +293,7 @@ function MaterialBatchActions({
   const pending = busy || saving
   const invalid = dialog === 'tag' ? !batchTagValue.trim()
     : moveMode === 'new' ? !moveNewGroupName.trim() : moveTargetGroupId === null
+  const title = dialog === 'tag' ? '批量编辑标签' : '移动素材'
 
   async function submit() {
     if (pending || invalid) return
@@ -284,28 +308,25 @@ function MaterialBatchActions({
   }
 
   return <>
-    <NativeButton className="native-action-button" disabled={busy} onClick={() => { setError(''); setDialog('move') }}><Layers size={17} /><span>移动到其他库</span></NativeButton>
-    <NativeButton className="native-action-button" disabled={busy} onClick={() => { setError(''); setDialog('tag') }}><Plus size={17} /><span>编辑标签</span></NativeButton>
+    <NativeButton className="native-action-button" disabled={busy} onClick={() => { setError(''); setDialog('tag') }}>编辑标签</NativeButton>
+    <NativeButton className="native-action-button" disabled={busy} onClick={() => { setError(''); setDialog('move') }}>移动到其他库</NativeButton>
     {dialog ? <DialogPortal><NativeDialog
       className="material-batch-dialog workspace-form-dialog"
+      data-batch-action={dialog}
       overlayClassName="workspace-form-dialog-overlay"
-      label={dialog === 'tag' ? '批量编辑标签' : '移动素材'}
-      title={dialog === 'tag' ? '批量编辑标签' : '移动素材'}
+      label={title}
+      title={title}
       aria-busy={pending}
       onClose={pending ? undefined : () => setDialog(null)}
-      footer={<>
-        <NativeButton variant="primary" busy={saving} disabled={busy || invalid} aria-label={dialog === 'move' ? '确认移动' : undefined} onClick={submit}>{dialog === 'tag' ? '保存标签' : `移动${selectedCount}条素材`}</NativeButton>
-        <NativeButton disabled={pending} onClick={() => setDialog(null)}>取消</NativeButton>
-      </>}
     >
       <div className="dialog-form-fields">
+        <div className="material-batch-heading"><strong>{title}</strong><NativeButton className="native-button native-button-plain material-batch-close" disabled={pending} onClick={() => setDialog(null)}>关闭</NativeButton></div>
         <p className="workspace-dialog-note"><NativeAssetIcon asset={materialNote} size={14} />{dialog === 'tag' ? `将修改所选${selectedCount}条素材的标签。` : `将移动所选${selectedCount}条素材，保留内容、标签和来源。`}</p>
         {dialog === 'tag' ? <>
-          <label><span>标签</span><NativeTextField aria-label="要添加的标签" autoFocus value={batchTagValue} disabled={pending} onChange={(event) => onBatchTagValueChange(event.target.value)} /></label>
+          <label><span>标签</span><NativeTextField aria-label="要添加的标签" title="多个标签用逗号或顿号分隔；保留已有标签，跳过复杂素材。" autoFocus value={batchTagValue} disabled={pending} onChange={(event) => onBatchTagValueChange(event.target.value)} /></label>
           <label><span>处理方式</span><NativeTextField value="添加到已有标签" readOnly /></label>
-          <p className="helper-text">多个标签用逗号或顿号分隔；保留已有标签，跳过复杂素材。</p>
         </> : <>
-          <label><span>目标素材库</span><NativeMenu autoFocus value={moveMode === 'new' ? 'new' : moveTargetGroupId ?? ''} disabled={pending} onChange={(event) => { const value = event.target.value; setMoveMode(value === 'new' ? 'new' : 'existing'); if (value !== 'new') onMoveTargetGroupChange(Number(value) || null) }}>
+          <label><span>目标素材库</span><NativeMenu autoFocus value={moveMode === 'new' ? 'new' : moveTargetGroupId ?? ''} disabled={pending} onChange={(event) => { const value = event.target.value; if (value === 'new') { setDialog(null); onNewGroup(); return } setMoveMode('existing'); onMoveTargetGroupChange(Number(value) || null) }}>
               <option value="">请选择素材库</option>
               {groups.filter((group) => group.id !== selectedGroupId).map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
               <option value="new">新建素材库…</option>
@@ -313,6 +334,10 @@ function MaterialBatchActions({
           {moveMode === 'new' ? <label><span>新素材库名称</span><NativeTextField autoFocus value={moveNewGroupName} disabled={pending} onChange={(event) => onMoveNewGroupNameChange(event.target.value)} /></label> : null}
         </>}
         {error ? <p role="alert">{error}</p> : null}
+        <div className="material-batch-actions">
+          <NativeButton variant="primary" busy={saving} disabled={busy || invalid} aria-label={dialog === 'move' ? '确认移动' : undefined} onClick={submit}>{dialog === 'tag' ? '保存标签' : `移动${selectedCount}条素材`}</NativeButton>
+          <NativeButton disabled={pending} onClick={() => setDialog(null)}>取消</NativeButton>
+        </div>
       </div>
     </NativeDialog></DialogPortal> : null}
   </>
@@ -380,9 +405,31 @@ export function MaterialToolsPanel({
   onBatchUpdateItemWeights,
   onRequestBatchDeleteItems,
   onClearSelectedItems,
+  onOpenGroup,
+  onOpenTextImport,
 }: MaterialToolsPanelProps) {
   const mobile = useMobileMaterialToolsLayout()
   const [toolsOpen, setToolsOpen] = useState(false)
+  const [moveReceipt, setMoveReceipt] = useState<MaterialMoveReceipt | null>(null)
+  const [batchPanel, setBatchPanel] = useState<'replace' | 'weight' | 'new' | null>(null)
+  const [batchReceipt, setBatchReceipt] = useState<{ checkedCount: number; updatedCount?: number } | null>(null)
+  const panel = selectedCount ? batchPanel : null
+  const completed = !selectedCount ? batchReceipt : null
+  const clearSelection = () => { setBatchPanel(null); setBatchReceipt(null); onClearSelectedItems() }
+
+  async function moveSelected(toNewGroup = false) {
+    const receipt = await (toNewGroup ? onMoveSelectedItemsToNewGroup() : onMoveSelectedItems())
+    if (receipt) setMoveReceipt(receipt)
+  }
+  const openMovedGroup = (groupId: number) => { setMoveReceipt(null); void onOpenGroup?.(groupId) }
+
+  async function replaceSelected() {
+    const count = selectedCount
+    const receipt = await onBatchReplaceItems()
+    // 旧客户端没有计数回执时只说明处理数量，不猜测实际改写条数。
+    if (receipt !== null) setBatchReceipt(receipt || { checkedCount: count })
+    setBatchPanel(null)
+  }
   const runTool = (action: () => void | Promise<void>) => {
     setToolsOpen(false)
     void action()
@@ -398,17 +445,18 @@ export function MaterialToolsPanel({
   const activeFilterCount = [materialStatusFilter !== 'all', materialTypeFilter !== 'all', materialWeightFilter !== 'all', materialCreatedWithinDays !== null, Boolean(materialTagFilter), Boolean(materialSourceFilter), materialSortMode !== DEFAULT_MATERIAL_SORT_MODE, Boolean(customFieldFilterText), Boolean(customFieldSortKey), Boolean(customFieldGroupBy)].filter(Boolean).length
   // 桌面与手机共用操作区，避免 Sheet 遗漏清空入口或重置规则不一致。
   const filterActions = <>
-    <NativeButton variant="primary" onClick={() => setToolsOpen(false)}>完成筛选</NativeButton>
+    <NativeButton variant="primary" onClick={() => setToolsOpen(false)}>应用筛选</NativeButton>
     <NativeButton onClick={() => { onStatusFilterChange('all'); onTypeFilterChange('all'); onWeightFilterChange('all'); onCreatedWithinDaysChange(null); onTagFilterChange(''); onSourceFilterChange(''); onSortModeChange(DEFAULT_MATERIAL_SORT_MODE); onCustomFieldFilterTextChange(''); onCustomFieldSortKeyChange(''); onCustomFieldGroupByChange('') }}>清空</NativeButton>
   </>
   const toolsTrigger = (
-    <NativeButton className="native-action-button" type="button" aria-expanded={toolsOpen} onClick={() => setToolsOpen((value) => !value)}>
+    <NativeButton className="native-action-button material-tools-trigger" type="button" aria-expanded={toolsOpen} onClick={() => setToolsOpen((value) => !value)}>
       <SlidersHorizontal size={16} />
       <span>筛选与库操作{activeFilterCount ? ` · ${activeFilterCount}` : ''}</span>
     </NativeButton>
   )
   const toolsPanel = (
-            <div className="material-tools-disclosure-panel">
+    <div className="material-filter-content">
+      <div className="material-filter-primary-fields">
         <NativeSelectField
           className="material-filter-field"
           label="时间范围"
@@ -419,30 +467,12 @@ export function MaterialToolsPanel({
         />
         <NativeSelectField
           className="material-filter-field"
-          label="状态"
-          onChange={onStatusFilterChange}
-          options={materialStatusOptions}
-          selectClassName="filter-select"
-          title="启用状态"
-          value={materialStatusFilter}
-        />
-        <NativeSelectField
-          className="material-filter-field"
-          label="类型"
+          label="素材类型"
           onChange={onTypeFilterChange}
           options={materialTypeOptions}
           selectClassName="filter-select"
           title="素材类型"
           value={materialTypeFilter}
-        />
-        <NativeSelectField
-          className="material-filter-field"
-          label="权重"
-          onChange={onWeightFilterChange}
-          options={materialWeightOptions}
-          selectClassName="filter-select"
-          title="权重筛选"
-          value={materialWeightFilter}
         />
         <NativeSelectField
           className="material-filter-field"
@@ -453,6 +483,32 @@ export function MaterialToolsPanel({
           title="标签筛选"
           value={materialTagFilter}
         />
+      </div>
+      <div className="button-row material-filter-actions">{filterActions}</div>
+      <details className="material-filter-advanced">
+        <summary>高级筛选与库操作</summary>
+            <div className="material-tools-disclosure-panel">
+
+        <NativeSelectField
+          className="material-filter-field"
+          label="状态"
+          onChange={onStatusFilterChange}
+          options={materialStatusOptions}
+          selectClassName="filter-select"
+          title="启用状态"
+          value={materialStatusFilter}
+        />
+
+        <NativeSelectField
+          className="material-filter-field"
+          label="权重"
+          onChange={onWeightFilterChange}
+          options={materialWeightOptions}
+          selectClassName="filter-select"
+          title="权重筛选"
+          value={materialWeightFilter}
+        />
+
         <NativeSelectField
           className="material-filter-field"
           label="来源"
@@ -555,11 +611,18 @@ export function MaterialToolsPanel({
         >
           <Trash2 size={18} />
         </NativeButton>
+    {onOpenTextImport ? <NativeButton onClick={() => runTool(() => { void onOpenTextImport() })}>导入文本/表格</NativeButton> : null}
             </div>
+      </details>
+    </div>
   )
 
   return (
     <>
+      {completed ? <div className="material-batch-completion" role="status">
+        <strong>批量替换完成</strong>
+        <small>{completed.updatedCount === undefined ? `已处理 ${completed.checkedCount} 条所选素材。` : `已检查 ${completed.checkedCount} 条，更新 ${completed.updatedCount} 条。`}</small>
+      </div> : null}
       <div className="list-tools">
         <BufferedSearchField
           fieldClassName="search-box"
@@ -578,7 +641,6 @@ export function MaterialToolsPanel({
                   overlayClassName="material-tools-sheet-overlay"
                   title="筛选与库操作"
                   onClose={() => setToolsOpen(false)}
-                  footer={filterActions}
                 >
                   {toolsPanel}
                 </NativeSheet>
@@ -590,94 +652,70 @@ export function MaterialToolsPanel({
             {toolsTrigger}
             {toolsOpen ? <DialogPortal><NativeDialog
               className="history-filter-dialog workspace-form-dialog"
+              data-material-filter
               overlayClassName="workspace-form-dialog-overlay"
               label="筛选与素材库操作"
               title="筛选条件"
-              description="筛选条件即时生效，可继续调整或清空条件。"
               onClose={() => setToolsOpen(false)}
-              footer={filterActions}
             >{toolsPanel}</NativeDialog></DialogPortal> : null}
           </>
         )}
       </div>
 
       {selectedCount ? (
-        <div className="batch-tools">
-          <strong>已选 {selectedCount} 条</strong>
-          <div className="button-row">
-            <NativeButton className="native-action-button" onClick={
-              () => void onBatchUpdateItems(true)} disabled={busy}>
-              <Check size={17} />
-              <span>启用</span>
-            </NativeButton>
-            <NativeButton className="native-action-button" onClick={
-              () => void onBatchUpdateItems(false)} disabled={busy}>
-              <X size={17} />
-              <span>停用</span>
-            </NativeButton>
+        <div className="material-batch-workspace">
+          {panel ? <section className="material-batch-panel" aria-label={panel === 'replace' ? '批量替换文本' : panel === 'weight' ? '批量设置权重' : '移动到新素材库'}>
+            <strong>已选 {selectedCount} 条素材</strong>
+            <small>{panel === 'replace' ? '替换仅作用于已选文本素材。' : panel === 'weight' ? '权重用于参与随机时的选择比例。' : '把已选素材移动到新素材库。'}</small>
+            <div className="material-batch-fields">
+              {panel === 'replace' ? <>
+                <label><span>查找</span><NativeTextField value={batchReplaceFind} onChange={(event) => onBatchReplaceFindChange(event.target.value)} title="批量查找文本" disabled={busy} autoFocus /></label>
+                <label><span>替换为</span><NativeTextField value={batchReplaceValue} onChange={(event) => onBatchReplaceValueChange(event.target.value)} title="批量替换文本" disabled={busy} /></label>
+              </> : panel === 'weight' ? <label><span>权重</span><NativeTextField type="number" min={0} step={0.1} value={batchWeightValue} onChange={(event) => onBatchWeightValueChange(event.target.value)} title="批量设置权重" disabled={busy} autoFocus /></label>
+                : <label><span>新素材库名</span><NativeTextField value={moveNewGroupName} onChange={(event) => onMoveNewGroupNameChange(event.target.value)} aria-label="新素材库名称" disabled={busy} autoFocus /></label>}
+            </div>
+            {panel !== 'new' ? <div className="button-row">
+              <NativeButton variant="primary" onClick={panel === 'replace' ? replaceSelected : onBatchUpdateItemWeights} disabled={busy || (panel === 'replace' ? !batchReplaceFind.trim() : !batchWeightValue.trim() || !Number.isFinite(Number(batchWeightValue)) || Number(batchWeightValue) < 0)}>{panel === 'replace' ? '替换' : '权重'}</NativeButton>
+              {panel === 'replace' ? <NativeButton disabled={busy} onClick={clearSelection}>取消选择</NativeButton> : null}
+            </div> : null}
+          </section> : null}
+          <div className="batch-tools">
+            <strong>已选 {selectedCount} 条</strong>
+            <div className="button-row">
             <MaterialBatchActions
               groups={groups} selectedGroupId={selectedGroupId} selectedCount={selectedCount} busy={busy}
               moveTargetGroupId={moveTargetGroupId} moveNewGroupName={moveNewGroupName} batchTagValue={batchTagValue}
               onMoveTargetGroupChange={onMoveTargetGroupChange} onMoveNewGroupNameChange={onMoveNewGroupNameChange} onBatchTagValueChange={onBatchTagValueChange}
-              onMoveSelectedItems={onMoveSelectedItems} onMoveSelectedItemsToNewGroup={onMoveSelectedItemsToNewGroup} onTagSelectedItems={onTagSelectedItems}
+              onMoveSelectedItems={() => moveSelected()} onMoveSelectedItemsToNewGroup={() => moveSelected(true)} onTagSelectedItems={onTagSelectedItems}
+              onNewGroup={() => setBatchPanel('new')}
             />
-            <NativeTextField
-              className="native-inline-input tag-input"
-              value={batchReplaceFind}
-              onChange={
-                (event) => onBatchReplaceFindChange(event.target.value)}
-              placeholder="查找"
-              title="批量查找文本"
-            />
-            <NativeTextField
-              className="native-inline-input tag-input"
-              value={batchReplaceValue}
-              onChange={
-                (event) => onBatchReplaceValueChange(event.target.value)}
-              placeholder="替换为"
-              title="批量替换文本"
-            />
-            <NativeButton
-              className="native-action-button"
-              onClick={onBatchReplaceItems}
-              disabled={!batchReplaceFind || busy}
-            >
-              <Replace size={17} />
-              <span>替换</span>
-            </NativeButton>
-            <NativeTextField
-              className="native-inline-input weight-edit"
-              type="number"
-              min={0}
-              step={0.1}
-              value={batchWeightValue}
-              onChange={
-                (event) => onBatchWeightValueChange(event.target.value)}
-              placeholder="权重"
-              title="批量设置权重"
-            />
-            <NativeButton
-              className="native-action-button"
-              onClick={onBatchUpdateItemWeights}
-              disabled={!batchWeightValue.trim() || busy}
-            >
-              <SlidersHorizontal size={17} />
-              <span>权重</span>
-            </NativeButton>
+            {panel === 'new' ? <NativeButton variant="primary" disabled={busy || !moveNewGroupName.trim()} onClick={() => moveSelected(true)}>创建并移动</NativeButton> : null}
             <NativeButton
               className="native-action-button danger-text"
               onClick={onRequestBatchDeleteItems}
               disabled={busy}
             >
-              <Trash2 size={17} />
-              <span>删除</span>
+              <span>移入回收站</span>
             </NativeButton>
-            <NativeButton className="native-icon-action" title="取消选择" onClick={onClearSelectedItems}>
-              <X size={17} />
-            </NativeButton>
+            <NativeMenu value="" aria-label="更多批量操作" disabled={busy} onChange={(event) => { const value = event.target.value; setBatchReceipt(null); if (value === 'enabled' || value === 'disabled') { void onBatchUpdateItems(value === 'enabled'); return } if (value === 'clear') clearSelection(); else if (value === 'replace' || value === 'weight' || value === 'new') setBatchPanel(value) }}>
+              <option value="">更多操作</option><option value="replace">批量替换文本</option><option value="weight">批量设置权重</option><option value="new">移动到新素材库</option><option value="enabled">启用所选</option><option value="disabled">停用所选</option><option value="clear">取消选择</option>
+            </NativeMenu>
+            </div>
           </div>
         </div>
       ) : null}
+      {moveReceipt ? <DialogPortal><NativeDialog className="material-batch-dialog workspace-form-dialog material-move-receipt" overlayClassName="workspace-form-dialog-overlay" label="移动完成" title="移动完成" onClose={() => setMoveReceipt(null)}>
+        <div className="dialog-form-fields">
+          <div className="material-batch-heading"><strong>移动完成</strong><NativeButton className="native-button native-button-plain material-batch-close" onClick={() => setMoveReceipt(null)}>关闭</NativeButton></div>
+          <p className="workspace-dialog-note"><Check size={14} aria-hidden="true" />{moveReceipt.count}条素材已从“{moveReceipt.source.name}”移动到“{moveReceipt.target.name}”。</p>
+          <table className="material-move-receipt-table"><thead><tr><th>素材库</th><th>移动前</th><th>移动后</th></tr></thead><tbody>
+            <tr><td>{moveReceipt.source.name}</td><td>{moveReceipt.source.itemCount + moveReceipt.count}条</td><td>{moveReceipt.source.itemCount}条</td></tr>
+            <tr><td>{moveReceipt.target.name}</td><td>{moveReceipt.target.itemCount - moveReceipt.count}条</td><td>{moveReceipt.target.itemCount}条</td></tr>
+          </tbody></table>
+          <div className="material-batch-actions"><NativeButton variant="primary" onClick={() => openMovedGroup(moveReceipt.source.id)}>查看原素材库</NativeButton>{onOpenGroup ? <NativeButton onClick={() => openMovedGroup(moveReceipt.target.id)}>查看目标素材库</NativeButton> : null}</div>
+        </div>
+      </NativeDialog></DialogPortal> : null}
+      {completed ? <footer className="material-batch-result-footer"><NativeButton variant="primary" onClick={() => setBatchReceipt(null)}>返回素材</NativeButton></footer> : null}
     </>
   )
 }

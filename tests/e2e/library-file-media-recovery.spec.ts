@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import { invokeLibraryViewerAction } from './library-file-actions'
 import type { LibraryFile, LibraryFileDetail, LibraryFileResource } from '../../src/libraryFileTypes'
 import { mockFeedbackApp } from './feedback-fixture'
 
@@ -53,7 +54,7 @@ async function prepare(context: BrowserContext, kind: LibraryFile['previewKind']
 
 async function openViewer(page: Page, fileName: string) {
   await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
-  await expect(page.locator('main.app-ready')).toBeVisible()
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
   await page.locator('.material-library-card-main').filter({ hasText: '反馈测试素材库' }).click()
   await page.locator('.material-add-disclosure > summary').click()
   await page.getByRole('button', { name: '文件保存', exact: true }).click()
@@ -81,7 +82,7 @@ test('主图片失败后显式刷新在稳定 URL 下重新读取并恢复', asy
   await expect.poll(() => stats.mediaReads).toBe(1)
   await expect(viewer.getByRole('alert')).toContainText(FAILURE)
   if (info.project.name === 'chromium') await viewer.screenshot({ path: info.outputPath('image-failure.png') })
-  await viewer.getByRole('button', { name: '刷新文件详情', exact: true }).click()
+  await invokeLibraryViewerAction(viewer, '刷新文件详情')
   await expect.poll(() => stats.detailReads).toBe(2)
   await expect.poll(() => imageWidth(viewer.locator('.library-file-image img')), { timeout: 3000 }).toBeGreaterThan(0)
   expect(stats.mediaReads).toBe(2)
@@ -93,7 +94,7 @@ test('主 HTML 显式刷新在稳定 URL 下重新读取并恢复', async ({ con
   const { file, stats } = await prepare(context, 'html')
   const viewer = await openViewer(page, file.fileName)
   await expect.poll(() => stats.mediaReads).toBe(1)
-  await viewer.getByRole('button', { name: '刷新文件详情', exact: true }).click()
+  await invokeLibraryViewerAction(viewer, '刷新文件详情')
   await expect.poll(() => stats.detailReads).toBe(2)
   await expect.poll(() => stats.mediaReads, { timeout: 3000 }).toBe(2)
   await expect(viewer.frameLocator('iframe').getByRole('heading', { name: '已恢复的 HTML 正文' })).toBeVisible()

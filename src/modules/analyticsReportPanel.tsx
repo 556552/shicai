@@ -1,22 +1,3 @@
-import {
-  Activity,
-  BarChart3,
-  Brain,
-  ClipboardCopy,
-  Database,
-  FileInput,
-  Gauge,
-  History,
-  LockKeyhole,
-  MousePointerClick,
-  Quote,
-  RefreshCw,
-  Share2,
-  Sparkles,
-  Tags,
-  TrendingUp,
-  UserRoundCheck,
-} from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { NativeButton, NativeSegmentedControl, NativeCheckbox } from '../ui/native'
 import { runUiAction } from '../ui/asyncAction'
@@ -249,26 +230,22 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
           onClick={() => runUiAction(loadReport)}
           disabled={!canLoad || busy || loading}
         >
-          <RefreshCw size={16} />
           <span>{loading ? '刷新中' : '刷新'}</span>
         </NativeButton>
       </div>
 
       {!statusOk ? (
         <div className="analytics-empty-state">
-          <Database size={18} />
           <span>素材库就绪后可查看统计报表。</span>
         </div>
       ) : error ? (
         <div className="analytics-empty-state warning">
-          <Database size={18} />
           <span>{error}</span>
         </div>
       ) : report && summary ? (
         <>
           <section className="analytics-privacy-box" aria-label="产品行为统计隐私设置">
             <span className="analytics-privacy-copy">
-              <LockKeyhole size={18} />
               <span>
                 <strong>本地隐私统计</strong>
                 <small>事件只写入当前部署的数据目录；无远程上传通道，不记录素材正文、文件名、网址、IP 或错误内容。</small>
@@ -316,25 +293,21 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
             <>
               <div className="analytics-summary-grid product-analytics-summary" aria-label="产品行为摘要">
                 <AnalyticsMetricCard
-                  icon={<UserRoundCheck size={18} />}
                   label="首启生成完成率"
                   value={formatRate(report.productAnalytics.onboarding.completionRate)}
                   detail={`${formatNumber(report.productAnalytics.onboarding.completed)} / ${formatNumber(report.productAnalytics.onboarding.launched)} 个匿名设备`}
                 />
                 <AnalyticsMetricCard
-                  icon={<History size={18} />}
                   label="7 日留存"
                   value={formatRate(retentionRate(report, 7))}
                   detail={retentionDetail(report, 7)}
                 />
                 <AnalyticsMetricCard
-                  icon={<History size={18} />}
                   label="30 日留存"
                   value={formatRate(retentionRate(report, 30))}
                   detail={retentionDetail(report, 30)}
                 />
                 <AnalyticsMetricCard
-                  icon={<Activity size={18} />}
                   label="请求错误率"
                   value={formatRate(report.productAnalytics.reliability.errorRate)}
                   detail={`服务端 ${formatNumber(report.productAnalytics.reliability.errorCount)} / ${formatNumber(report.productAnalytics.reliability.requestCount)} · 客户端 ${formatNumber(report.productAnalytics.reliability.clientErrorCount)}`}
@@ -342,7 +315,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
               </div>
 
               <div className="analytics-report-grid product-analytics-grid">
-                <ReportSection icon={<UserRoundCheck size={18} />} title="首次启动 → 第一次生成">
+                <ReportSection title="首次启动 → 第一次生成">
                   <CompactRows
                     rows={[
                       { label: '首次启动', count: report.productAnalytics.onboarding.launched },
@@ -357,7 +330,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
                   />
                 </ReportSection>
 
-                <ReportSection icon={<FileInput size={18} />} title="导入漏斗与放弃步骤">
+                <ReportSection title="导入漏斗与放弃步骤">
                   <CompactRows
                     rows={report.productAnalytics.importFunnel.stages}
                     getCount={(row) => row.reached}
@@ -369,7 +342,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
                   />
                 </ReportSection>
 
-                <ReportSection icon={<Sparkles size={18} />} title="高级功能采用">
+                <ReportSection title="高级功能采用">
                   <CompactRows
                     rows={[...report.productAnalytics.advancedFeatures].sort((left, right) =>
                       Number(right.unused) - Number(left.unused) || right.eventCount - left.eventCount)}
@@ -382,7 +355,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
                   />
                 </ReportSection>
 
-                <ReportSection icon={<Sparkles size={18} />} title="场景模板采用率">
+                <ReportSection title="场景模板采用率">
                   <div className="analytics-inline-metrics">
                     <span><small>采用率</small><strong>{formatRate(report.productAnalytics.sceneTemplates.adoptionRate)}</strong></span>
                     <span><small>采用设备</small><strong>{formatNumber(report.productAnalytics.sceneTemplates.adopterCount)}</strong></span>
@@ -397,7 +370,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
                   />
                 </ReportSection>
 
-                <ReportSection icon={<Share2 size={18} />} title="生成后复制、分享、复习">
+                <ReportSection title="生成后复制、分享、复习">
                   <CompactRows
                     rows={report.productAnalytics.postGeneration.actions}
                     getCount={(row) => row.convertedGenerations}
@@ -407,7 +380,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
                   />
                 </ReportSection>
 
-                <ReportSection icon={<Gauge size={18} />} title="错误率与性能分布">
+                <ReportSection title="错误率与性能分布">
                   <div className="analytics-inline-metrics">
                     <span><small>P50</small><strong>{formatMilliseconds(report.productAnalytics.reliability.p50Ms)}</strong></span>
                     <span><small>P75</small><strong>{formatMilliseconds(report.productAnalytics.reliability.p75Ms)}</strong></span>
@@ -432,37 +405,31 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
             </>
           ) : (
             <div className="analytics-empty-state">
-              <LockKeyhole size={18} />
               <span>产品行为统计已关闭；素材与生成结果报表仍可在下方查看。</span>
             </div>
           )}
 
           <div className="analytics-report-divider">
-            <ClipboardCopy size={16} />
             <span>业务数据报表</span>
           </div>
 
           <div className="analytics-summary-grid" aria-label="统计摘要">
             <AnalyticsMetricCard
-              icon={<TrendingUp size={18} />}
               label="素材增长"
               value={`+${formatNumber(summary.materialAdded)}`}
               detail={`总量 ${formatNumber(summary.materialTotal)}`}
             />
             <AnalyticsMetricCard
-              icon={<Database size={18} />}
               label="导入成功率"
               value={formatRate(summary.importSuccessRate)}
               detail={`${formatNumber(report.importSuccess.totals.savedCount)} / ${formatNumber(report.importSuccess.totals.attemptedCount)}`}
             />
             <AnalyticsMetricCard
-              icon={<Brain size={18} />}
               label="复习正确率"
               value={formatRate(summary.memoryAccuracy)}
               detail={`${formatNumber(report.memoryAccuracy.overall.correct)} / ${formatNumber(report.memoryAccuracy.overall.total)}`}
             />
             <AnalyticsMetricCard
-              icon={<History size={18} />}
               label="历史生成"
               value={formatNumber(summary.historyCount)}
               detail={`${rangeDays} 天内`}
@@ -470,7 +437,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
           </div>
 
           <div className="analytics-report-grid">
-            <ReportSection icon={<TrendingUp size={18} />} title="素材增长趋势">
+            <ReportSection title="素材增长趋势">
               <DailyRows
                 rows={report.materialGrowth.slice(-14)}
                 getCount={(row) => row.count}
@@ -480,7 +447,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
               />
             </ReportSection>
 
-            <ReportSection icon={<Database size={18} />} title="导入成功率">
+            <ReportSection title="导入成功率">
               <DailyRows
                 rows={report.importSuccess.trend.slice(-10)}
                 getCount={(row) => row.attemptedCount}
@@ -497,7 +464,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
               />
             </ReportSection>
 
-            <ReportSection icon={<BarChart3 size={18} />} title="随机命中分布">
+            <ReportSection title="随机命中分布">
               <CompactRows
                 rows={report.randomHits}
                 getCount={(row) => row.hitCount}
@@ -507,7 +474,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
               />
             </ReportSection>
 
-            <ReportSection icon={<Tags size={18} />} title="标签使用排行">
+            <ReportSection title="标签使用排行">
               <CompactRows
                 rows={report.tagUsage}
                 getCount={(row) => row.totalCount}
@@ -518,7 +485,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
               />
             </ReportSection>
 
-            <ReportSection icon={<Brain size={18} />} title="复习正确率趋势">
+            <ReportSection title="复习正确率趋势">
               <DailyRows
                 rows={report.memoryAccuracy.trend.slice(-14)}
                 getCount={(row) => row.total}
@@ -528,7 +495,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
               />
             </ReportSection>
 
-            <ReportSection icon={<Quote size={18} />} title="最近点击语录">
+            <ReportSection title="最近点击语录">
               <CompactRows
                 rows={report.quoteClicks}
                 getCount={(row) => row.clickCount}
@@ -538,7 +505,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
               />
             </ReportSection>
 
-            <ReportSection icon={<History size={18} />} title="历史生成频率">
+            <ReportSection title="历史生成频率">
               <DailyRows
                 rows={report.historyFrequency.trend.slice(-10)}
                 getCount={(row) => row.count}
@@ -556,7 +523,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
               />
             </ReportSection>
 
-            <ReportSection icon={<MousePointerClick size={18} />} title="大素材库性能统计">
+            <ReportSection title="大素材库性能统计">
               <CompactRows
                 rows={report.libraryPerformance}
                 getCount={(row) => row.performanceScore}
@@ -571,7 +538,6 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
         </>
       ) : (
         <div className="analytics-empty-state">
-          <BarChart3 size={18} />
           <span>{loading ? '正在加载统计报表...' : '暂无统计数据。'}</span>
         </div>
       )}
@@ -581,7 +547,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
 
 function AnalyticsMetricCard({ detail, icon, label, value }: {
   detail: string
-  icon: ReactNode
+  icon?: ReactNode
   label: string
   value: string
 }) {
@@ -589,7 +555,7 @@ function AnalyticsMetricCard({ detail, icon, label, value }: {
     <span className="analytics-metric-card">
       {icon}
       <small>{label}</small>
-      <strong>{value}</strong>
+      <strong>{value.endsWith('%') ? <>{value.slice(0, -1)}<span className="analytics-metric-unit">%</span></> : value}</strong>
       <em>{detail}</em>
     </span>
   )
@@ -597,7 +563,7 @@ function AnalyticsMetricCard({ detail, icon, label, value }: {
 
 function ReportSection({ children, icon, title }: {
   children: ReactNode
-  icon: ReactNode
+  icon?: ReactNode
   title: string
 }) {
   return (
@@ -648,7 +614,7 @@ function CompactRows<T>({ dense = false, getCount, renderAccent, renderLabel, re
       {rows.map((row, index) => {
         const accent = renderAccent?.(row) || ''
         return (
-          <div className="analytics-rank-row" key={`${renderLabel(row)}-${index}`}>
+          <div className="analytics-rank-row" title={renderMeta(row)} key={`${renderLabel(row)}-${index}`}>
             <span className="analytics-rank-main">
               <span
                 className="analytics-rank-accent"

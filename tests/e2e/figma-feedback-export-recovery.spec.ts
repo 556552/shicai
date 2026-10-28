@@ -34,14 +34,14 @@ test('feedback archive export keeps one request pending and prevents conflicting
     await route.fulfill({ json: exportPage() })
   })
   const archive = await openArchive(page)
-  const exportButton = archive.getByRole('button', { name: /导出反馈/ })
+  const exportButton = archive.getByRole('button', { name: /导出归档/ })
   try {
     await exportButton.click()
     await expect.poll(() => requests).toBe(1)
     await expect(exportButton).toBeDisabled()
     await expect(exportButton).toHaveAttribute('aria-busy', 'true')
-    await expect(archive.getByRole('button', { name: '导入反馈', exact: true })).toBeDisabled()
-    await expect(archive.getByRole('button', { name: '清空反馈', exact: true })).toBeDisabled()
+    await expect(archive.getByRole('button', { name: '导入归档', exact: true })).toBeDisabled()
+    await expect(archive.getByRole('button', { name: '清空记录', exact: true })).toBeDisabled()
     await expect(archive.getByLabel('反馈归档密码', { exact: true })).toBeDisabled()
     // 连续键盘激活不会越过 busy 保护再启动一份导出。
     await exportButton.press('Enter')
@@ -66,7 +66,7 @@ test('feedback archive export reports a server error beside the controls and ret
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   const archive = await openArchive(page)
-  const exportButton = archive.getByRole('button', { name: /导出反馈/ })
+  const exportButton = archive.getByRole('button', { name: /导出归档/ })
   await exportButton.click()
   const status = archive.getByRole('status')
   await expect(status).toContainText('反馈归档导出失败')

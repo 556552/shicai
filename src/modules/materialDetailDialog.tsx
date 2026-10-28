@@ -1,4 +1,4 @@
-import { ArrowUp, Copy, Download, History, ListTree, Maximize2, Minimize2, Pin, RefreshCw, RotateCcw, Save, ShieldCheck, Star } from 'lucide-react'
+import { ArrowUp, Copy, Download, ListTree, Maximize2, Minimize2, Pin, Save, ShieldCheck, Star } from 'lucide-react'
 import type { ComponentProps, KeyboardEventHandler, RefObject } from 'react'
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { MaterialDetailViewer, MaterialGroup, MaterialItem, MaterialItemMetaPatch, MaterialVersionEntry, MaterialVersionSnapshot } from './appSupport'
@@ -7,6 +7,7 @@ import { MediaResultGrid, type ResultTextViewMode } from '../resultView'
 import type { MediaHistoryPayload } from '../resultTypes'
 import { NativeButton, NativeEmptyState, NativePopover, NativeSegmentedControl, NativeSheet, NativeTable, NativeTextArea, useDismissTransition } from '../ui/native'
 import { DialogPortal } from '../ui/DialogPortal'
+import { DesignStateIcon } from '../ui/DesignStateIcon'
 import { NativeAssetIcon } from '../ui/NativeAssetIcon'
 import detailCloseAsset from '../assets/material-detail/close.svg'
 import detailSearchAsset from '../assets/material-detail/search.svg'
@@ -29,6 +30,8 @@ import {
   MATERIAL_DETAIL_OVERLAY_MIN_HEIGHT,
   MATERIAL_DETAIL_OVERLAY_MIN_WIDTH,
   MATERIAL_DETAIL_OVERLAY_STORAGE_KEY,
+  MATERIAL_DETAIL_READING_DEFAULT_HEIGHT,
+  MATERIAL_DETAIL_READING_DEFAULT_WIDTH,
 } from './resizableOverlayPreference'
 import { useResizableOverlay } from './useResizableOverlay'
 import './resizableOverlayStyleLoader'
@@ -204,7 +207,7 @@ function MaterialTextOutline({
   return (
     <nav className="material-text-outline" aria-label="正文目录">
       <header className="material-text-outline-header">
-        <span><ListTree size={15} />目录 <small title={outlineLimitTitle}>{entries.length}{truncated ? '+' : ''}{scanLimited && !truncated ? '*' : ''}</small></span>
+        <span><ListTree size={15} />目录 · <small title={outlineLimitTitle}>{entries.length} 项{truncated ? '+' : ''}{scanLimited && !truncated ? '*' : ''}</small></span>
         <NativeButton className="material-text-outline-top" type="button" onClick={onScrollTop}>
           <ArrowUp size={14} />
           <span>顶部</span>
@@ -402,6 +405,9 @@ export function MaterialDetailDialog({
   const outlineSourceKey = `${viewer.item.groupId}:${viewer.item.id}:${viewer.item.revision ?? ''}:${viewer.item.updatedAt}:${viewer.item.value.length}`
   const [outlineState, setOutlineState] = useState<{ entries: MaterialOutlineEntry[]; key: string; scanLimited: boolean; truncated: boolean }>({ entries: [], key: '', scanLimited: false, truncated: false })
   const [activeOutlineId, setActiveOutlineId] = useState('')
+  const [sourceViewKey, setSourceViewKey] = useState<string | null>(null)
+  const [metadataKey, setMetadataKey] = useState<string | null>(null)
+  const sourceViewOpen = mode === 'preview' && sourceViewKey === outlineSourceKey
   const [openOutlineSheetKey, setOpenOutlineSheetKey] = useState<string | null>(null)
   const [textViewState, setTextViewState] = useState<{ key: string; mode: ResultTextViewMode }>({ key: '', mode: 'auto' })
   const [exportOpen, setExportOpen] = useState(false)
@@ -413,7 +419,7 @@ export function MaterialDetailDialog({
   const outlineScanLimited = outlineState.key === outlineSourceKey && outlineState.scanLimited
   const outlineTruncated = outlineState.key === outlineSourceKey && outlineState.truncated
   const minimumOutlineEntries = outlineMode === 'auto' ? 2 : 1
-  const outlineVisible = mode === 'preview' && outlineEnabled && !viewer.loading && !viewer.errorMessage && Boolean(payload) && outlineEntries.length >= minimumOutlineEntries
+  const outlineVisible = mode === 'preview' && !sourceViewOpen && outlineEnabled && !viewer.loading && !viewer.errorMessage && Boolean(payload) && outlineEntries.length >= minimumOutlineEntries
   const outlineSheetOpen = outlineVisible && openOutlineSheetKey === outlineSourceKey
   const payloadBodyText = payload?.items[String(viewer.item.id)]?.text ?? ''
   const payloadBodyVisible = useMemo(() => hasVisibleMaterialText(payloadBodyText), [payloadBodyText])
@@ -433,10 +439,17 @@ export function MaterialDetailDialog({
     setCopySource,
     toggleFind,
   } = useDisplayAreaTools({
-    contentKey: `${outlineSourceKey}:${mode}`,
+    contentKey: `${outlineSourceKey}:${mode}:${sourceViewOpen ? 'source' : 'body'}`,
     exportName: viewerTitle,
     plainText: payloadBodyText || viewer.item.value,
   })
+  // 正文查找不应把来源表、备注或阅读检查器的文案计入匹配。
+  const findContainerRef = useMemo<RefObject<HTMLElement | null>>(() => ({
+    get current() {
+      return mode === 'preview' ? previewRef.current?.querySelector<HTMLElement>('.material-detail-copy-source') ?? null
+        : bodyRef.current?.querySelector<HTMLElement>('.reading-document') ?? bodyRef.current
+    },
+  }), [mode])
   const {
     beginResize,
     canResize,
@@ -451,8 +464,8 @@ export function MaterialDetailDialog({
     toggleMaximized,
     viewportBounds,
   } = useResizableOverlay({
-    defaultHeight: MATERIAL_DETAIL_OVERLAY_DEFAULT_HEIGHT,
-    defaultWidth: outlineVisible
+    defaultHeight: mode === 'reading' ? MATERIAL_DETAIL_READING_DEFAULT_HEIGHT : MATERIAL_DETAIL_OVERLAY_DEFAULT_HEIGHT,
+    defaultWidth: mode === 'reading' ? MATERIAL_DETAIL_READING_DEFAULT_WIDTH : outlineVisible
       ? MATERIAL_DETAIL_OVERLAY_DEFAULT_WIDTH_WITH_OUTLINE
       : MATERIAL_DETAIL_OVERLAY_DEFAULT_WIDTH,
     inset: MATERIAL_DETAIL_OVERLAY_INSET,
@@ -673,7 +686,7 @@ export function MaterialDetailDialog({
   }
 
   function selectOutlineEntry(entry: MaterialOutlineEntry) {
-    if (!outlineSheetOpen) {
+    if (!outlineSheetOpen || canResize) {
       scrollToOutlineEntry(entry)
       return
     }
@@ -713,11 +726,20 @@ export function MaterialDetailDialog({
       }}
     >
       <div
-        className={`material-detail-dialog${outlineVisible ? ' has-outline' : ''}${closing ? ' closing' : ''}`}
+        className={`material-detail-dialog${mode === 'reading' ? ' is-reading' : ''}${mode !== 'preview' || sourceViewOpen || viewer.errorMessage ? ' has-workspace-panel' : ''}${findOpen ? ' has-find' : ''}${textViewMode === 'raw' ? ' is-raw' : ''}${outlineSheetOpen && canResize ? ' has-outline' : ''}${closing ? ' closing' : ''}`}
         ref={dialogRef}
         tabIndex={-1}
         onKeyDown={(event) => {
-          if (handleFindShortcut(event)) return
+          if (event.key === 'Escape' && outlineSheetOpen && canResize) {
+            event.preventDefault()
+            event.stopPropagation()
+            setOpenOutlineSheetKey(null)
+            return
+          }
+          if (handleFindShortcut(event)) {
+            setOpenOutlineSheetKey(null)
+            return
+          }
           onDialogKeyDown(event)
         }}
       >
@@ -725,6 +747,7 @@ export function MaterialDetailDialog({
           <div className="material-detail-header-copy">
             <span className="eyebrow">素材详情</span>
             <strong title={viewerTitle}>{viewerTitle}</strong>
+            {mode === 'reading' ? <small>{groups.find((group) => group.id === viewer.item.groupId)?.name}</small> : null}
           </div>
           <NativeButton className="native-icon-action" title="关闭" onClick={requestClose}>
             <NativeAssetIcon asset={detailCloseAsset} size={18} />
@@ -738,6 +761,7 @@ export function MaterialDetailDialog({
               value={mode}
               onChange={(nextMode) => {
                 setOpenOutlineSheetKey(null)
+                setSourceViewKey(null)
                 onModeChange(nextMode)
               }}
               options={[
@@ -753,9 +777,9 @@ export function MaterialDetailDialog({
               <NativeButton
                 className="native-action-button material-outline-trigger"
                 type="button"
-                aria-haspopup="dialog"
+                aria-haspopup={canResize ? undefined : 'dialog'}
                 aria-expanded={outlineSheetOpen}
-                onClick={() => setOpenOutlineSheetKey(outlineSourceKey)}
+                onClick={() => setOpenOutlineSheetKey((current) => current === outlineSourceKey ? null : outlineSourceKey)}
               >
                 <span>目录 {outlineEntries.length} 项</span>
               </NativeButton>
@@ -767,7 +791,7 @@ export function MaterialDetailDialog({
                 title="在正文中查找（⌘F）"
                 aria-label="在正文中查找"
                 aria-pressed={findOpen}
-                onClick={toggleFind}
+                onClick={() => { setOpenOutlineSheetKey(null); toggleFind() }}
               >
                 <span>查找</span>
               </NativeButton>
@@ -786,6 +810,7 @@ export function MaterialDetailDialog({
               <span>诊断</span>
             </NativeButton>
             <span className="material-detail-extra-actions">
+            <NativeButton className="native-action-button" type="button" aria-expanded={metadataKey === outlineSourceKey} onClick={() => setMetadataKey((current) => current === outlineSourceKey ? null : outlineSourceKey)}>素材信息</NativeButton>
             <NativeButton
               className={viewer.item.favorite ? 'native-icon-action active' : 'native-icon-action'}
               type="button"
@@ -823,7 +848,7 @@ export function MaterialDetailDialog({
         {findOpen && findAvailable ? (
           <Suspense fallback={null}>
             <FindInPageBar
-              containerRef={bodyRef}
+              containerRef={findContainerRef}
               contentKey={`${outlineSourceKey}:${mode}:${textViewMode}`}
               onClose={closeFind}
               navigationLabels
@@ -834,7 +859,7 @@ export function MaterialDetailDialog({
         ) : null}
 
         <div className="material-detail-content">
-          {outlineVisible ? (
+          {outlineSheetOpen && canResize ? (
             <aside className="material-detail-outline material-detail-outline-desktop">
               <MaterialTextOutline
                 activeId={activeOutlineId}
@@ -848,16 +873,14 @@ export function MaterialDetailDialog({
           ) : null}
         <div className="material-detail-body" ref={bodyRef}>
           {viewer.errorMessage ? (
-            <div className="material-detail-error" role="alert">
-              <div>
-                <strong>素材详情读取失败</strong>
-                <span>{viewer.errorMessage}</span>
-              </div>
-              <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onRetry)}>
-                <RefreshCw size={16} />
-                <span>重试</span>
-              </NativeButton>
-            </div>
+            <NativeEmptyState
+              className="material-detail-load-error"
+              role="alert"
+              icon={<DesignStateIcon name="file" />}
+              title="素材详情读取失败"
+              description={viewer.errorMessage}
+              action={<NativeButton className="native-action-button primary" type="button" onClick={() => runUiAction(onRetry)}>重试</NativeButton>}
+            />
           ) : null}
           {viewer.loading ? (
             <div className="native-empty-state" role="status" aria-live="polite">正在读取素材详情...</div>
@@ -882,6 +905,7 @@ export function MaterialDetailDialog({
               ) : mode === 'versions' ? (
                 <MaterialVersionPanel
                   versions={versions}
+                  showDetails={displayDiagnosticsVisible}
                   selectedVersionId={selectedVersionId}
                   loading={versionsLoading}
                   errorMessage={versionsErrorMessage}
@@ -902,6 +926,11 @@ export function MaterialDetailDialog({
                   onGenerateServer={onGenerateRandomServer}
                   onSaveHistory={onSaveRandomHistory}
                 />
+              ) : sourceViewOpen ? (
+                <MaterialSourceDetailsView viewer={viewer} onBack={() => {
+                  setSourceViewKey(null)
+                  window.requestAnimationFrame(() => previewRef.current?.querySelector<HTMLElement>('[data-source-inspector-trigger]')?.focus())
+                }} />
               ) : (
                 <div
                   className="material-detail-preview-stack native-dialog-body native-inspector-section-body"
@@ -940,6 +969,14 @@ export function MaterialDetailDialog({
                       </NativeButton>
                       <span
                         className="material-text-export-anchor"
+                        data-dialog-escape={exportOpen ? 'local' : undefined}
+                        onKeyDown={(event) => {
+                          if (!exportOpen || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.repeat) return
+                          event.preventDefault()
+                          event.stopPropagation()
+                          setExportOpen(false)
+                          event.currentTarget.querySelector<HTMLButtonElement>('button[aria-expanded]')?.focus()
+                        }}
                         onBlur={(event) => {
                           if (!event.currentTarget.contains(event.relatedTarget)) setExportOpen(false)
                         }}
@@ -955,10 +992,16 @@ export function MaterialDetailDialog({
                             </NativeButton>
                           )}
                         >
-                          <div className="display-card-menu">
-                            <NativeButton type="button" onClick={() => { setExportOpen(false); exportMarkdown() }}>Markdown</NativeButton>
-                            <NativeButton type="button" title="带排版的独立网页" onClick={() => { setExportOpen(false); exportHtml() }}>HTML</NativeButton>
-                            <NativeButton type="button" title="使用系统打印对话框的「存为 PDF」" onClick={() => { setExportOpen(false); void exportPdf() }}>打印 / PDF</NativeButton>
+                          <header className="material-text-export-header">
+                            <strong>导出正文</strong>
+                            <NativeButton className="native-icon-action" type="button" title="关闭导出" onClick={() => setExportOpen(false)}>
+                              <NativeAssetIcon asset={detailCloseAsset} size={18} />
+                            </NativeButton>
+                          </header>
+                          <div className="material-text-export-options">
+                            <NativeButton className="material-text-export-option" type="button" aria-label="Markdown" onClick={() => { setExportOpen(false); exportMarkdown() }}><strong>Markdown</strong></NativeButton>
+                            <NativeButton className="material-text-export-option" type="button" aria-label="HTML" onClick={() => { setExportOpen(false); exportHtml() }}><strong>HTML</strong><small>带排版的独立网页</small></NativeButton>
+                            <NativeButton className="material-text-export-option" type="button" aria-label="打印 / PDF" onClick={() => { setExportOpen(false); void exportPdf() }}><strong>打印 / PDF</strong><small>使用系统打印对话框的「存为 PDF」</small></NativeButton>
                           </div>
                         </NativePopover>
                       </span>
@@ -997,6 +1040,7 @@ export function MaterialDetailDialog({
                     />
                     </div>
                   ) : null}
+                  {!findOpen && metadataKey === outlineSourceKey ? <>
                   <small className="material-detail-metadata">
                     {materialTypeLabel(viewer.item)} · 权重 {normalizedWeight(viewer.item.weight)}
                     {tags.map((tag) => <span key={tag}> #{tag}</span>)}
@@ -1005,10 +1049,12 @@ export function MaterialDetailDialog({
                     viewer={viewer}
                     fieldSchema={fieldSchema}
                     noteDraft={noteDraft}
+                    onInspect={() => setSourceViewKey(outlineSourceKey)}
                     onNoteDraftChange={setNoteDraft}
                     onSaveNote={() => void onUpdateMeta({ note: noteDraft })}
                     onCopyText={onCopyText}
                   />
+                  </> : null}
                 </div>
               )}
             </Suspense>
@@ -1039,6 +1085,7 @@ export function MaterialDetailDialog({
           initialGroupId={viewer.item.groupId}
           initialRootId={viewer.item.id}
           onClose={() => setGraphWorkbenchOpen(false)}
+          onOpenLibrary={() => { setGraphWorkbenchOpen(false); requestClose() }}
           onOpenMaterial={(node) => {
             setGraphWorkbenchOpen(false)
             onOpenRelatedMaterial({ ...viewer.item, id: node.id, groupId: node.groupId, title: node.title, value: node.valuePreview, itemType: node.itemType } as MaterialItem)
@@ -1046,7 +1093,7 @@ export function MaterialDetailDialog({
         />
       </Suspense>
     ) : null}
-    {outlineSheetOpen && outlineVisible ? (
+    {outlineSheetOpen && !canResize ? (
       <NativeSheet
         className="material-outline-sheet"
         description="选择标题后将跳转到正文中的对应位置。"
@@ -1077,6 +1124,7 @@ type MaterialMetaPanelProps = {
   onNoteDraftChange: (value: string) => void
   onSaveNote: () => void
   onCopyText: (text: string) => void | Promise<void>
+  onInspect: () => void
 }
 
 function MaterialMetaPanel({
@@ -1086,6 +1134,7 @@ function MaterialMetaPanel({
   onNoteDraftChange,
   onSaveNote,
   onCopyText,
+  onInspect,
 }: MaterialMetaPanelProps) {
   const [sourceSnapshotOpen, setSourceSnapshotOpen] = useState(false)
   const details = materialSourceDetails(viewer.item)
@@ -1102,7 +1151,7 @@ function MaterialMetaPanel({
     <section className="material-source-panel native-inspector-section" aria-label="素材来源详情">
       <div className="material-source-panel-head native-inspector-section-header">
         <div>
-          <strong>来源详情</strong>
+          <NativeButton className="native-action-button inline" type="button" data-source-inspector-trigger onClick={onInspect}>来源详情</NativeButton>
           <small>{materialSourceLabel(viewer.item)}</small>
         </div>
         <NativeButton className="native-action-button" type="button" onClick={onSaveNote} disabled={!noteChanged}>
@@ -1185,9 +1234,22 @@ function MaterialMetaPanel({
   )
 }
 
-function MaterialSourceDetailsTable({ details }: { details: ReturnType<typeof materialSourceDetails> }) {
+function MaterialSourceDetailsView({ viewer, onBack }: { viewer: MaterialDetailViewer; onBack: () => void }) {
+  const details = materialSourceDetails(viewer.item)
+  return (
+    <section className="material-source-inspector" aria-label="素材来源详情">
+      <header><strong>素材来源详情</strong><small>来源与导入信息</small></header>
+      {details.length ? <MaterialSourceDetailsTable details={details} withHeader /> : <NativeEmptyState title="未附带来源信息" description="导入来源和处理信息会在这里显示。" />}
+      {viewer.sourceArtifact?.integrityVerified === false ? <small className="material-source-integrity-note" role="status">完整性校验未通过时，复制将使用当前素材正文，原始 HTML 停用。</small> : null}
+      <NativeButton className="native-action-button" type="button" onClick={onBack}>返回预览</NativeButton>
+    </section>
+  )
+}
+
+function MaterialSourceDetailsTable({ details, withHeader = false }: { details: ReturnType<typeof materialSourceDetails>; withHeader?: boolean }) {
   return (
     <NativeTable className="material-source-details">
+      {withHeader ? <thead><tr><th scope="col">项目</th><th scope="col">内容</th></tr></thead> : null}
       <tbody>
         {details.map((entry) => (
           <tr key={`${entry.key}:${entry.value}`}>
@@ -1208,6 +1270,7 @@ function isSourceUrlDetail(key: string, value: string) {
 
 type MaterialVersionPanelProps = {
   versions: MaterialVersionEntry[]
+  showDetails: boolean
   selectedVersionId: number | null
   loading: boolean
   errorMessage: string
@@ -1220,6 +1283,7 @@ type MaterialVersionPanelProps = {
 
 function MaterialVersionPanel({
   versions,
+  showDetails,
   selectedVersionId,
   loading,
   errorMessage,
@@ -1229,40 +1293,52 @@ function MaterialVersionPanel({
   onRestoreVersion,
   restoreVersionDisabledReason,
 }: MaterialVersionPanelProps) {
+  const [snapshotOpen, setSnapshotOpen] = useState(false)
   const selectedVersion = versions.find((version) => version.id === selectedVersionId) ?? versions[0] ?? null
   const restoreReason = selectedVersion ? restoreVersionDisabledReason(selectedVersion) : '没有可恢复的版本'
+  const fields = useMemo(() => selectedVersion ? materialVersionComparisonFields(selectedVersion) : [], [selectedVersion])
+  const changedFields = fields.filter((field) => field.changed)
+  const unchangedFields = fields.filter((field) => !field.changed)
+  const reloadButton = (
+    <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onReload)} disabled={loading}>
+      {loading ? '读取中' : '刷新'}
+    </NativeButton>
+  )
+  const emptyIcon = <DesignStateIcon name="file" />
 
   return (
     <section className="material-version-panel" aria-label="素材版本历史">
-      <div className="material-version-toolbar">
-        <div>
-          <strong>版本历史</strong>
-          <small>{versions.length ? `${versions.length} 条变更记录` : '暂无变更记录'}</small>
-        </div>
-        <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onReload)} disabled={loading}>
-          <RefreshCw size={16} />
-          <span>{loading ? '读取中' : '刷新'}</span>
-        </NativeButton>
-      </div>
-
-      {errorMessage ? (
-        <div className="material-detail-error" role="alert">
-          <div>
-            <strong>版本读取失败</strong>
-            <span>{errorMessage}</span>
+      {versions.length ? (
+        <>
+          <div className="material-version-toolbar">{reloadButton}</div>
+          <div className="material-version-heading">
+            <strong>版本历史</strong>
+            <p>编辑素材后显示变更前后的快照。</p>
           </div>
-          <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onReload)}>
-            <RefreshCw size={16} />
-            <span>重试</span>
-          </NativeButton>
-        </div>
+        </>
       ) : null}
 
-      {loading && !versions.length ? (
-        <NativeEmptyState className="native-empty-state" icon={<History size={20} />} title="正在读取版本" description="版本快照来自数据变更记录。" />
-      ) : !versions.length ? (
-        <NativeEmptyState className="native-empty-state" icon={<History size={20} />} title="暂无版本记录" description="编辑素材后会在这里显示变更前后的快照。" />
-      ) : (
+      {errorMessage ? (
+        <NativeEmptyState
+          className="material-version-empty-state"
+          icon={emptyIcon}
+          title="版本读取失败"
+          description={errorMessage}
+          action={reloadButton}
+          role="alert"
+        />
+      ) : null}
+
+      {!versions.length ? !errorMessage ? (
+        <NativeEmptyState
+          className="material-version-empty-state"
+          icon={emptyIcon}
+          title={loading ? '正在读取版本' : '暂无版本记录'}
+          description={loading ? '版本快照来自数据变更记录。' : '编辑素材后会在这里显示变更前后的快照。'}
+          action={loading ? undefined : reloadButton}
+          role="status"
+        />
+      ) : null : (
         <div className="material-version-layout">
           <div className="material-version-list" aria-label="版本时间线">
             {versions.map((version) => (
@@ -1270,39 +1346,46 @@ function MaterialVersionPanel({
                 className={version.id === selectedVersion?.id ? 'material-version-row active' : 'material-version-row'}
                 key={version.id}
                 type="button"
+                aria-pressed={version.id === selectedVersion?.id}
                 onClick={() => onSelectVersion(version.id)}
               >
                 <strong>{materialVersionActionLabel(version.action)}</strong>
-                <span>{version.createdAt}</span>
-                <small>{version.actorLabel || '本机操作'}</small>
+                <span>{version.createdAt} · {version.actorLabel || '本机操作'}</span>
               </NativeButton>
             ))}
           </div>
 
           {selectedVersion ? (
             <div className="material-version-detail">
-              <div className="material-version-detail-head">
-                <div>
-                  <span className="eyebrow">{materialVersionActionLabel(selectedVersion.action)}</span>
-                  <strong>{selectedVersion.createdAt}</strong>
-                  <small>{selectedVersion.actorLabel || '本机操作'}</small>
-                </div>
-                <NativeButton
-                  className="native-action-button"
-                  type="button"
-                  onClick={() => runUiAction(() => onRestoreVersion(selectedVersion))}
-                  disabled={Boolean(restoreReason) || restoringVersionId === selectedVersion.id}
-                  title={restoreReason || '恢复到这次变更前的内容'}
-                >
-                  <RotateCcw size={16} />
-                  <span>{restoringVersionId === selectedVersion.id ? '恢复中' : '恢复到变更前'}</span>
-                </NativeButton>
-              </div>
+              {/* 优先对比变化字段；未变化字段和完整快照仍可展开查看。 */}
+              <MaterialVersionComparisonTable fields={changedFields.length ? changedFields : fields} />
+              <NativeButton
+                className="native-action-button"
+                type="button"
+                onClick={() => runUiAction(() => onRestoreVersion(selectedVersion))}
+                disabled={Boolean(restoreReason) || restoringVersionId === selectedVersion.id}
+                title={restoreReason || '恢复到这次变更前的内容'}
+              >
+                {restoringVersionId === selectedVersion.id ? '恢复中' : '恢复此版本'}
+              </NativeButton>
               {restoreReason ? <small className="material-version-restore-note">{restoreReason}</small> : null}
-              <div className="material-version-compare">
-                <MaterialVersionSnapshotCard title="变更前" snapshot={selectedVersion.before} compareTo={selectedVersion.after} />
-                <MaterialVersionSnapshotCard title="变更后" snapshot={selectedVersion.after} compareTo={selectedVersion.before} />
-              </div>
+              {showDetails ? <>
+              {changedFields.length && unchangedFields.length ? (
+                <details className="material-version-more">
+                  <summary>未变更字段 · {unchangedFields.length} 项</summary>
+                  <MaterialVersionComparisonTable fields={unchangedFields} />
+                </details>
+              ) : null}
+              <details className="material-version-more" onToggle={(event) => setSnapshotOpen(event.currentTarget.open)}>
+                <summary>完整快照</summary>
+                {snapshotOpen ? <NativeTable className="material-version-comparison-table">
+                  <thead><tr><th scope="col">变更前</th><th scope="col">变更后</th></tr></thead>
+                  <tbody><tr>{[selectedVersion.before, selectedVersion.after].map((snapshot, index) => (
+                    <td key={index}><pre className="material-version-snapshot-data">{snapshot ? JSON.stringify(snapshot, null, 2) : '没有快照'}</pre></td>
+                  ))}</tr></tbody>
+                </NativeTable> : null}
+              </details>
+              </> : null}
             </div>
           ) : null}
         </div>
@@ -1311,60 +1394,63 @@ function MaterialVersionPanel({
   )
 }
 
-function MaterialVersionSnapshotCard({
-  title,
-  snapshot,
-  compareTo,
-}: {
-  title: string
-  snapshot: MaterialVersionSnapshot | null
-  compareTo: MaterialVersionSnapshot | null
-}) {
-  if (!snapshot) {
-    return (
-      <article className="material-version-snapshot">
-        <strong>{title}</strong>
-        <span className="material-version-empty">没有快照</span>
-      </article>
-    )
-  }
-
-  return (
-    <article className="material-version-snapshot">
-      <strong>{title}</strong>
-      <VersionField label="类型" value={materialTypeLabel(snapshot)} changed={snapshot.itemType !== compareTo?.itemType} />
-      <VersionField label="标题" value={snapshot.title || '未设置'} changed={(snapshot.title || '') !== (compareTo?.title || '')} />
-      <VersionField label="内容" value={materialVersionText(snapshot)} changed={snapshot.value !== compareTo?.value} multiline />
-      <VersionField label="标签" value={snapshot.tags?.length ? snapshot.tags.map((tag) => `#${tag}`).join(' ') : '无'} changed={(snapshot.tags ?? []).join('\n') !== (compareTo?.tags ?? []).join('\n')} />
-      <VersionField label="状态" value={snapshot.enabled ? '参与随机' : '已停用'} changed={snapshot.enabled !== compareTo?.enabled} />
-      <VersionField label="权重" value={String(normalizedWeight(snapshot.weight))} changed={normalizedWeight(snapshot.weight) !== normalizedWeight(compareTo?.weight ?? 1)} />
-      <VersionField label="图片" value={materialVersionAssetText(snapshot)} changed={materialVersionAssetText(snapshot) !== materialVersionAssetText(compareTo)} multiline />
-    </article>
-  )
+type MaterialVersionComparisonField = {
+  label: string
+  before: string
+  after: string
+  changed: boolean
 }
 
-function VersionField({
-  label,
-  value,
-  changed,
-  multiline = false,
-}: {
-  label: string
-  value: string
-  changed: boolean
-  multiline?: boolean
-}) {
+function materialVersionComparisonFields(version: MaterialVersionEntry): MaterialVersionComparisonField[] {
+  const before = version.before
+  const after = version.after
+  // 展示映射共用同一组字段，避免两张独立快照卡的字段和顺序逐渐不一致。
+  const field = (
+    label: string,
+    read: (snapshot: MaterialVersionSnapshot) => string,
+    compare: (snapshot: MaterialVersionSnapshot) => unknown = read,
+  ): MaterialVersionComparisonField => {
+    const beforeValue = before ? compare(before) : null
+    const afterValue = after ? compare(after) : null
+    return {
+      label,
+      before: before ? read(before) : '没有快照',
+      after: after ? read(after) : '没有快照',
+      // 长正文直接比较字符串，不为未展开的快照逐次复制整段 JSON。
+      changed: beforeValue !== null && typeof beforeValue === 'object' || afterValue !== null && typeof afterValue === 'object'
+        ? JSON.stringify(beforeValue) !== JSON.stringify(afterValue) : beforeValue !== afterValue,
+    }
+  }
+
+  return [
+    field('类型', materialTypeLabel),
+    field('标题', (snapshot) => snapshot.title || '未设置'),
+    field('内容', materialVersionText, (snapshot) => snapshot.value),
+    field('标签', (snapshot) => snapshot.tags?.map((tag) => `#${tag}`).join(' ') || '无'),
+    field('状态', (snapshot) => snapshot.enabled ? '参与随机' : '已停用'),
+    field('权重', (snapshot) => String(normalizedWeight(snapshot.weight))),
+    field('图片', materialVersionAssetText, (snapshot) => snapshot.assets),
+  ]
+}
+
+function MaterialVersionComparisonTable({ fields }: { fields: MaterialVersionComparisonField[] }) {
   return (
-    <div className={changed ? 'material-version-field changed' : 'material-version-field'}>
-      <span>{label}</span>
-      <em className={multiline ? 'multiline' : undefined}>{value || '空'}</em>
-    </div>
+    <NativeTable className="material-version-comparison-table">
+      <thead><tr><th scope="col">变更前</th><th scope="col">变更后</th></tr></thead>
+      <tbody>{fields.map((field) => (
+        <tr key={field.label}>
+          <td><div className="material-version-cell"><span>{field.label}：</span>{field.before}</div></td>
+          <td><div className="material-version-cell"><span>{field.label}：</span>{field.after}</div></td>
+        </tr>
+      ))}</tbody>
+    </NativeTable>
   )
 }
 
 function materialVersionActionLabel(action: string) {
-  if (action === 'update_item') return '编辑文本'
-  if (action === 'update_complex_item') return '编辑复杂素材'
+  if (action === 'update_item') return '更新内容'
+  if (action === 'add_items' || action === 'add_items_with_fields') return '首次保存'
+  if (action === 'update_complex_item') return '更新内容'
   if (action === 'delete_item') return '删除素材'
   if (action === 'commit_import_session') return '导入写入'
   if (action === 'rollback_import_session') return '导入回滚'

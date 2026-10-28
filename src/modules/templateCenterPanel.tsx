@@ -1,7 +1,5 @@
 import {
-  BookOpen,
   Brain,
-  CalendarDays,
   Copy,
   Database,
   FileInput,
@@ -10,17 +8,18 @@ import {
   Layers,
   Lightbulb,
   Pencil,
-  RefreshCw,
   Save,
   Settings2,
   Shuffle,
-  Sparkles,
   Trash2,
   Upload,
-  Users,
   Utensils,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import drawLotsIcon from '../assets/settings/scene-draw-lots.svg'
+import rollCallIcon from '../assets/settings/scene-roll-call.svg'
+import questionPracticeIcon from '../assets/settings/scene-question-practice.svg'
+import dailyReadingIcon from '../assets/settings/scene-daily-reading.svg'
 import type { MaterialGroup } from './appSupport'
 import type { ConfigTemplate, ConfigTemplateType } from './configTemplateTypes'
 import {
@@ -61,11 +60,15 @@ const templateTypeIcons: Record<ConfigTemplateType, typeof Shuffle> = {
   learning: GraduationCap,
 }
 
+// 中文注释：设计提供的场景图标保持原生 22px；其他可扩展场景沿用通用图标。
+const sceneIconAssets: Record<string, string> = {
+  'draw-lots': drawLotsIcon,
+  'roll-call': rollCallIcon,
+  'question-practice': questionPracticeIcon,
+  'daily-reading': dailyReadingIcon,
+}
+
 const sceneIcons: Record<string, typeof Shuffle> = {
-  'draw-lots': Shuffle,
-  'roll-call': Users,
-  'question-practice': BookOpen,
-  'daily-reading': CalendarDays,
   'meeting-agenda': Layers,
   'menu-choice': Utensils,
   'content-ideas': Lightbulb,
@@ -205,7 +208,6 @@ export function TemplateCenterPanel({
         </div>
         <div className="template-center-actions">
           <NativeButton className="native-action-button" type="button" onClick={() => void onRefreshTemplates()} disabled={disabled}>
-            <RefreshCw size={16} />
             <span>{panelBusy ? '处理中' : '刷新'}</span>
           </NativeButton>
         </div>
@@ -232,7 +234,6 @@ export function TemplateCenterPanel({
       {activeType === 'scene' ? (
         <>
           <div className="scene-template-intro">
-            <Sparkles size={18} />
             <div>
               <strong>选择场景，一键得到可继续修改的工作流</strong>
               <small>包含素材结构、随机规则、展示方式、导入预设和自动化参数；后台任务不会被擅自开启。</small>
@@ -244,12 +245,10 @@ export function TemplateCenterPanel({
               return (
                 <article className="scene-template-card" key={scene.id}>
                   <div className="scene-template-card-head">
-                    <span><Icon size={18} /></span>
-                    <div>
-                      <strong>{scene.name}</strong>
-                      <small>{scene.description}</small>
-                    </div>
+                    <span>{sceneIconAssets[scene.id] ? <img src={sceneIconAssets[scene.id]} alt="" /> : <Icon size={22} />}</span>
+                    <strong>{scene.name}</strong>
                   </div>
+                  <small>{scene.description}</small>
                   <div className="scene-template-highlights">
                     {scene.highlights.map((highlight) => <span key={highlight}>{highlight}</span>)}
                   </div>
@@ -263,7 +262,6 @@ export function TemplateCenterPanel({
                         `“${scene.name}”已创建，可在生成器继续调整`,
                       )}
                     >
-                      <Sparkles size={15} />
                       <span>一键创建</span>
                     </NativeButton>
                     <NativeButton
@@ -272,7 +270,6 @@ export function TemplateCenterPanel({
                       disabled={disabled}
                       onClick={() => void saveBuiltInScene(scene)}
                     >
-                      <Save size={15} />
                       <span>保存模板包</span>
                     </NativeButton>
                   </div>
@@ -382,8 +379,7 @@ export function TemplateCenterPanel({
                     <div className="scene-template-editor-actions">
                       <NativeButton className="native-action-button" type="button" onClick={() => setEditingTemplateId(null)} disabled={disabled}>取消</NativeButton>
                       <NativeButton className="native-action-button primary" type="button" onClick={() => void saveEditedScene(template)} disabled={disabled}>
-                        <Save size={15} />
-                        <span>保存修改</span>
+                          <span>保存修改</span>
                       </NativeButton>
                     </div>
                   </div>

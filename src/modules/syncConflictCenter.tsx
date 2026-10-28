@@ -1,15 +1,4 @@
 import '../styles/apple-sync-conflicts.css'
-import {
-  Check,
-  Image,
-  Pause,
-  Play,
-  RefreshCw,
-  RotateCcw,
-  Server,
-  Smartphone,
-  Trash2,
-} from 'lucide-react'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import syncEmptyGlyph from '../assets/system/file-text.svg'
 import { loadSyncConflictSnapshotsBackend } from './backendHooks'
@@ -19,6 +8,7 @@ import {
   NativeCheckbox,
   NativeDialog,
   NativeEmptyState,
+  NativeTextField,
 } from '../ui/native'
 import type { OfflineEditQueueEntry } from './offlineEditQueue'
 import {
@@ -222,11 +212,11 @@ export function SyncConflictCenter({
         label="同步冲突中心"
         onClose={busy ? undefined : onClose}
         overlayClassName="sync-conflict-overlay"
-        title={previewCopy?.title ?? `同步冲突中心${!queue.length ? ' · 已清空' : !isOnline ? ' · 离线快照' : activeEntry?.status !== 'conflict' ? '' : snapshotsLoading ? ' · 正在读取快照' : snapshotError ? ' · 快照读取失败' : ''}`}
+        title={previewCopy ? `${previewCopy.title}${applying ? ' · 正在应用' : ''}` : `同步冲突中心${!queue.length ? ' · 已清空' : !isOnline ? ' · 离线快照' : activeEntry?.status !== 'conflict' ? ' · 待同步/失败' : snapshotsLoading ? ' · 正在读取快照' : snapshotError ? ' · 快照读取失败' : !activeFields.length ? ' · 没有可合并字段' : ''}`}
         footer={preview && previewCopy ? (
           <div className="sync-conflict-footer">
             <NativeButton disabled={busy} onClick={() => setPreview(null)}>返回检查</NativeButton>
-            <NativeButton variant={preview.action === 'discard' || preview.action === 'server' ? 'secondary' : 'primary'} busy={busy} busyLabel="正在应用" onClick={confirmPreview}>{previewCopy.confirm}</NativeButton>
+            <NativeButton variant={preview.action === 'discard' || preview.action === 'server' ? 'secondary' : 'primary'} busy={busy} busyLabel="正在应用" onClick={confirmPreview}>{busy ? '正在应用' : previewCopy.confirm}</NativeButton>
           </div>
         ) : !queue.length ? <NativeButton onClick={onClose}>关闭</NativeButton> : (
           <div className="sync-conflict-footer">
@@ -235,15 +225,13 @@ export function SyncConflictCenter({
               busy={busy}
               busyLabel="正在重试"
               disabled={!selectedEntries.length || busy || !isOnline}
-              leadingIcon={<RefreshCw size={16} />}
               onClick={retrySelected}
             >
               重试所选
             </NativeButton> : null}
             <NativeButton
-              className="native-action-button danger-text"
+              className="native-action-button"
               disabled={!selectedEntries.length || busy}
-              leadingIcon={<Trash2 size={16} />}
               onClick={() => { setResolutionError(''); setPreview({ action: 'discard', ids: selectedEntries.map((entry) => entry.id) }) }}
             >
               放弃所选
@@ -260,20 +248,21 @@ export function SyncConflictCenter({
           />
         ) : queue.length ? (
           <>
+            {!isOnline ? <p className="sync-conflict-warning sync-conflict-offline" role="status">当前离线，保留已读取内容；重新联网后才能应用解决方案。</p> : null}
             <div className="sync-conflict-toolbar">
               <NativeButton
                 className="native-action-button"
-                leadingIcon={paused ? <Play size={16} /> : <Pause size={16} />}
                 onClick={() => onPausedChange(!paused)}
               >
                 {paused ? '恢复自动同步' : '暂停自动同步'}
               </NativeButton>
               <NativeCheckbox
+                rootClassName="sync-conflict-select-all"
                 checked={allSelected}
                 label={`全选 ${queue.length} 项`}
                 onChange={selectAll}
               />
-              <span>{paused ? '队列已暂停' : '队列自动同步中'}</span>
+              <span className="visually-hidden">{paused ? '队列已暂停' : '队列自动同步中'}</span>
             </div>
 
             <div className="sync-conflict-layout">
@@ -291,8 +280,8 @@ export function SyncConflictCenter({
                         <strong>{entry.description}</strong>
                         <em className={`sync-conflict-status ${entry.status}`}>{queueStatusLabel(entry.status)}</em>
                       </span>
-                      <small>{entry.entityKey ?? `新增操作 · ${entry.itemCount ?? 1} 条`}</small>
-                      {entry.errorMessage ? <small className="error">{entry.errorMessage}</small> : null}
+                      <small>{targetLabel(entry.target)} · {entry.status === 'conflict' ? '双方修改' : entry.status === 'failed' ? '上次请求失败' : '等待联网'}</small>
+                      {entry.errorMessage ? <small className="error visually-hidden">{entry.errorMessage}</small> : null}
                     </NativeButton>
                   </article>
                 ))}
@@ -302,17 +291,15 @@ export function SyncConflictCenter({
                 {resolutionError ? <div className="sync-conflict-warning sync-conflict-error" role="alert">{resolutionError}</div> : null}
                 {activeEntry ? (
                   <>
-                    {activeEntry.status !== 'conflict' || !snapshotsUnavailable ? <header>
+                    {activeEntry.status === 'conflict' && !snapshotsUnavailable && activeFields.length > 0 ? <header>
                       <div>
-                        <span className="eyebrow">{targetLabel(activeEntry.target)} · 尝试 {activeEntry.attemptCount} 次</span>
-                        <strong>{activeEntry.description}</strong>
+                        <strong title={`${targetLabel(activeEntry.target)} · 尝试 ${activeEntry.attemptCount} 次 · 本机 r${activeEntry.expectedRevision ?? '—'} / 服务器 r${syncConflictValueText(activeSnapshot?.revision ?? activeEntry.serverRevision ?? '—')}`}>{typeof activeSnapshot?.title === 'string' ? activeSnapshot.title : activeEntry.description}</strong>
+                        <p>{activeEntry.status === 'conflict' ? '本机与服务器均有修改；共同祖先为双方修改前版本。' : '本机操作保留，可重试同步或直接放弃。'}</p>
                       </div>
-                      <span>本机 r{activeEntry.expectedRevision ?? '—'} / 服务器 r{syncConflictValueText(activeSnapshot?.revision ?? activeEntry.serverRevision ?? '—')}</span>
                     </header> : null}
 
                     {activeEntry.status === 'conflict' ? (
                       <>
-                        {!isOnline ? <div className="sync-conflict-warning">当前离线，保留已读取内容；重新联网后才能应用解决方案。</div> : null}
                         {snapshotError ? <>
                           <div className="sync-conflict-warning sync-conflict-error" role="alert" title={snapshotError}>服务器快照读取失败，请检查网络后重试。</div>
                           <section className="sync-conflict-preserved"><strong>本机内容保留</strong><p>重新读取前不允许提交字段合并或采用未知服务器版本。</p></section>
@@ -327,11 +314,10 @@ export function SyncConflictCenter({
                           onChoice={setFieldChoice}
                         /> : null}
                         {!snapshotsUnavailable && activeAssets ? <AssetConflictNotice summary={activeAssets} /> : null}
-                        {!snapshotsLoading ? <div className="sync-conflict-actions">
+                        {!snapshotsLoading && activeFields.length > 0 ? <div className="sync-conflict-actions">
                           <NativeButton
                             className="native-action-button primary"
                             disabled={!isOnline || busy || snapshotsUnavailable || !activeSnapshot || !activeFields.length}
-                            leadingIcon={<Check size={16} />}
                             onClick={previewMergedFields}
                           >
                             预览字段合并
@@ -339,7 +325,6 @@ export function SyncConflictCenter({
                           {!snapshotError ? <NativeButton
                             className="native-action-button"
                             disabled={!isOnline || busy || snapshotsUnavailable || !selectedConflicts.length}
-                            leadingIcon={<Smartphone size={16} />}
                             onClick={() => {
                               setResolutionError('')
                               const ids = selectedConflicts.map((entry) => entry.id)
@@ -351,7 +336,6 @@ export function SyncConflictCenter({
                           <NativeButton
                             className="native-action-button"
                             disabled={!isOnline || busy || !selectedConflicts.length || !selectedServerSnapshotsReady}
-                            leadingIcon={<Server size={16} />}
                             onClick={() => { setResolutionError(''); setPreview({ action: 'server', ids: selectedConflicts.map((entry) => entry.id) }) }}
                           >
                             批量采用服务器
@@ -393,21 +377,21 @@ function ConflictComparison({
   onChoice: (field: string, choice: SyncConflictChoice) => void
 }) {
   if (!fields.length) {
-    return <NativeEmptyState title="没有可合并字段" description="此操作可以重试或直接放弃。" />
+    return <NativeEmptyState className="sync-conflict-empty" icon={<SyncEmptyGlyph />} title="没有可合并字段" description="此操作可以重试或直接放弃。" />
   }
   return (
     <div className="sync-conflict-comparison">
       <div className="sync-conflict-columns" aria-hidden="true">
         <span>字段</span>
-        <strong><Smartphone size={15} /> 本机版本</strong>
-        <strong><Server size={15} /> 服务器版本</strong>
-        <strong><RotateCcw size={15} /> 共同祖先</strong>
+        <strong>本机版本</strong>
+        <strong>服务器版本</strong>
+        <strong>共同祖先</strong>
       </div>
       {fields.map((field) => (
         <div className={field.conflicting ? 'sync-conflict-field conflict' : 'sync-conflict-field'} key={field.key}>
           <span>
             <strong>{field.label}</strong>
-            <small>{field.conflicting ? '双方均已修改' : field.serverChanged ? '仅服务器变化' : '本机修改'}</small>
+            <small className="visually-hidden">{field.conflicting ? '双方均已修改' : field.serverChanged ? '仅服务器变化' : '本机修改'}</small>
           </span>
           {(['local', 'server', 'ancestor'] as const).map((choice) => (
             <NativeButton
@@ -418,6 +402,7 @@ function ConflictComparison({
               type="button"
             >
               {syncConflictValueText(field[choice])}
+              {choices[field.key] === choice ? <span className="sync-choice-check" aria-hidden="true">✓</span> : null}
             </NativeButton>
           ))}
         </div>
@@ -433,32 +418,30 @@ function AssetConflictNotice({
 }) {
   return (
     <section className={summary.changed ? 'sync-asset-warning changed' : 'sync-asset-warning'}>
-      <Image size={19} />
       <div>
-        <strong>{summary.changed ? '图片资产存在版本差异' : '此对象包含图片资产'}</strong>
         <p>
-          共同祖先 {summary.ancestorCount} 张，本机 {summary.localCount} 张，服务器 {summary.serverCount} 张。
+          {summary.changed ? '图片资产存在版本差异。' : '此对象包含图片资产。'}共同祖先 {summary.ancestorCount} 张，本机 {summary.localCount} 张，服务器 {summary.serverCount} 张。
           图片不会参与文本字段自动合并，请确认后再采用整侧版本。
         </p>
-        {summary.serverFiles.length ? <small>服务器图片：{summary.serverFiles.join('、')}</small> : null}
+        {summary.serverFiles.length ? <small className="visually-hidden">服务器图片：{summary.serverFiles.join('、')}</small> : null}
       </div>
     </section>
   )
 }
 
 function QueuedOperationDetail({ entry }: { entry: OfflineEditQueueEntry }) {
+  const fields = syncConflictFields(entry, null)
+  const title = typeof entry.ancestor?.title === 'string' ? entry.ancestor.title : entry.description
   return (
     <section className="sync-queued-detail">
       <strong>{entry.status === 'failed' ? '上次同步失败' : '等待同步'}</strong>
       <p>{entry.errorMessage ?? '网络恢复且队列未暂停时会自动重试。'}</p>
       <dl>
-        {Object.entries(entry.payload).map(([key, value]) => (
-          <div key={key}>
-            <dt>{key}</dt>
-            <dd>{syncConflictValueText(value)}</dd>
-          </div>
-        ))}
+        <div><dt>操作对象</dt><dd><NativeTextField value={title} aria-label="操作对象" readOnly /></dd></div>
+        {fields.map((field) => <div key={field.key}><dt>{field.label}</dt><dd><NativeTextField value={syncConflictValueText(field.local)} aria-label={field.label} readOnly /></dd></div>)}
       </dl>
+      {/* 未识别命令仍可检查原始载荷，不把协议字段暴露为普通表单标签。 */}
+      {!fields.length ? <details><summary>操作详情</summary><pre>{JSON.stringify(entry.payload, null, 2)}</pre></details> : null}
     </section>
   )
 }

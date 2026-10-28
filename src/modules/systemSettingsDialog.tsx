@@ -1,9 +1,10 @@
-import { ArrowDown, ArrowUp, Database, FileText, Monitor, Moon, QrCode, RefreshCw, RotateCcw, Settings, Sun, X } from 'lucide-react'
+import { Database, FileText, QrCode, Settings } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import qrcode from 'qrcode-generator'
 import DOMPurify from 'dompurify'
 import connectionNoteIcon from '../assets/dialogs/connection-note.svg'
 import type {
+  ConnectionStatus,
   DataDiagnostics,
   DbConfig,
   MaterialGroup,
@@ -27,8 +28,9 @@ import type { AutomationTaskConfig, AutomationTaskKind, AutomationTaskPatch } fr
 import { OpenCapabilitiesPanel } from './openCapabilitiesPanel'
 import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from './openCapabilitiesTypes'
 import { AnalyticsReportPanel } from './analyticsReportPanel'
-import { DialogPortal, NativeButton, NativeDialog, NativeSegmentedControl, NativeTextField } from '../ui/native'
+import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeMenu, NativeSegmentedControl, NativeSelectField, NativeTextField } from '../ui/native'
 import { useDismissTransition } from '../ui/useDismissTransition'
+import { NativeCloseIcon } from '../ui/NativeAssetIcon'
 import { runUiAction } from '../ui/asyncAction'
 import type { OperationJournalQuery } from './backendHooks'
 import { WorkspaceIcon } from './workspaceIdentity'
@@ -39,6 +41,7 @@ import { ReleaseCenterPanel } from './releaseCenterPanel'
 import { useMobileTabBarLayout } from './useAppEnvironment'
 import { AppearanceSettingsPanel } from './appearanceSettingsPanel'
 import { IconSettingsPanel } from './iconSettingsPanel'
+import { SETTINGS_ACCESS_GLYPHS } from './settingsDesignGlyphs'
 
 // 中文注释：背景库面板保持独立懒分包（check:lazy-chunks 契约），仅在进入「个性化」页签时载入。
 const BackgroundsPersonalizationPanel = lazy(async () => {
@@ -47,6 +50,10 @@ const BackgroundsPersonalizationPanel = lazy(async () => {
 })
 
 export type SystemSettingsLevel = 'basic' | 'personalization' | 'advanced'
+type BasicSettingsSection = 'theme' | 'appearance' | 'icons' | 'database' | 'access'
+const BASIC_SETTINGS_SECTIONS: Array<{ id: BasicSettingsSection; label: string }> = [
+  { id: 'theme', label: '主题模式' }, { id: 'appearance', label: '自定义配色' }, { id: 'icons', label: '图标偏好' }, { id: 'database', label: '数据库配置档案' }, { id: 'access', label: '界面与访问' },
+]
 
 export type DbConfigProfile = {
   id: string
@@ -160,16 +167,11 @@ function dbProfileText(value: unknown) {
 
 const THEME_SEGMENTED_OPTIONS = THEME_OPTIONS.map((option) => ({
   value: option.value,
-  label: (
-    <>
-      {option.value === 'system' ? <Monitor size={14} /> : option.value === 'light' ? <Sun size={14} /> : <Moon size={14} />}
-      {option.label}
-    </>
-  ),
+  label: option.label,
 }))
 
 function workspaceOrderIcon(module: WorkspaceModule) {
-  return <WorkspaceIcon module={module} size="compact" />
+  return <WorkspaceIcon module={module} size="preview" glyphs={SETTINGS_ACCESS_GLYPHS} />
 }
 
 export type SystemSettingsDialogProps = {
@@ -204,7 +206,7 @@ export type SystemSettingsDialogProps = {
   onMoveWorkspaceModule: (module: WorkspaceModule, direction: -1 | 1) => void
   onResetWorkspaceModuleOrder: () => void
   onDbConfigChange: (patch: Partial<DbConfig>) => void
-  onTestDb: () => void | Promise<void>
+  onTestDb: () => void | ConnectionStatus | null | Promise<void | ConnectionStatus | null>
   onInitializeDb: () => void | Promise<void>
   onApplyAutoTagRules: () => Promise<boolean>
   onCleanupUnusedTags: () => Promise<boolean>
@@ -333,14 +335,39 @@ export function SystemSettingsDialog({
     onSettingsLevelChange?.(settingsLevel)
   }, [onSettingsLevelChange, settingsLevel])
   const [connectionInfoOpen, setConnectionInfoOpen] = useState(false)
+  const [basicSection, setBasicSection] = useState<BasicSettingsSection>('appearance')
+  const [appearanceValid, setAppearanceValid] = useState(true)
+  const [dbTesting, setDbTesting] = useState(false)
+  const [dbTestStatus, setDbTestStatus] = useState<ConnectionStatus | null>(null)
+  const [selectedDbProfileId, setSelectedDbProfileId] = useState<string | null>(null)
+  // 中文注释：未读取和读取失败不当作空列表，恢复点数量只接收运维面板的真实结果。
+  const [managedBackupCount, setManagedBackupCount] = useState<number | null>(null)
   const [dbProfileName, setDbProfileName] = useState('')
   const [dbProfiles, setDbProfiles] = useState<DbConfigProfile[]>(loadDbConfigProfiles)
   const databaseConfigLocked = databaseConfigIsLocked(dbConfig, browserMode)
   const activeProfileId = useMemo(() => dbConfigProfileId(dbConfig), [dbConfig])
+  const selectedDbProfile = dbProfiles.find((profile) => profile.id === selectedDbProfileId) ?? dbProfiles.find((profile) => profile.id === activeProfileId) ?? dbProfiles[0] ?? null
+  const databaseTitle = databaseConfigLocked ? '托管数据库' : dbTesting ? '连接测试中' : dbTestStatus?.ok === false ? '连接测试失败' : dbConfig.driver === 'sqlite' ? 'SQLite 本地数据库' : '数据库配置档案'
+  const sectionTitle = basicSection === 'database' ? databaseTitle : basicSection === 'appearance' && !appearanceValid ? '配色输入校验' : BASIC_SETTINGS_SECTIONS.find((section) => section.id === basicSection)!.label
   const browserAccessQrSvg = useMemo(
     () => browserMode ? mobileAccessQrSvg(browserAddress) : '',
     [browserAddress, browserMode],
   )
+
+  function changeDbConfig(patch: Partial<DbConfig>) {
+    setDbTestStatus(null)
+    onDbConfigChange(patch)
+  }
+
+  async function testConnection() {
+    setDbTesting(true)
+    setDbTestStatus(null)
+    try {
+      const status = await onTestDb()
+      if (status) setDbTestStatus(status)
+      else if (status === null) setDbTestStatus({ ok: false, message: '数据库连接测试失败，请检查连接配置后重试。' })
+    } finally { setDbTesting(false) }
+  }
 
   function persistDbProfiles(next: DbConfigProfile[]) {
     setDbProfiles(next)
@@ -360,6 +387,7 @@ export function SystemSettingsDialog({
       updatedAt: now,
     }
     persistDbProfiles([nextProfile, ...dbProfiles.filter((profile) => profile.id !== id)].slice(0, 20))
+    setSelectedDbProfileId(id)
     setDbProfileName('')
   }
 
@@ -370,6 +398,45 @@ export function SystemSettingsDialog({
   const { closing, requestClose } = useDismissTransition(onClose)
   const leaveWorkspaceChrome = useMobileTabBarLayout()
 
+  const randomPersonalization = personalization.selectionMode === 'random' && Boolean(personalization.current)
+  const settingsLevelControl = (
+    <NativeSegmentedControl
+      className="system-settings-level-switch"
+      label="设置层级"
+      value={settingsLevel}
+      onChange={setSettingsLevel}
+      options={[
+        { value: 'basic', label: '基础' },
+        { value: 'personalization', label: '个性化', testId: 'settings-personalization-toggle' },
+        { value: 'advanced', label: '高级' },
+      ]}
+    />
+  )
+
+  // 中文注释：基础页摘要随内容一起滚动，高级页仍沿用原有双列布局。
+  const statusSummary = (
+    <div className="system-settings-summary" aria-label="系统状态摘要">
+      <span>
+        <small>数据库</small>
+        <strong className={statusOk ? 'settings-database-status connected' : 'settings-database-status disconnected'}>{dbConfig.driver === 'sqlite'
+          ? statusOk ? 'SQLite 已连接' : 'SQLite 未就绪'
+          : statusOk ? 'MySQL 已连接' : 'MySQL 未就绪'}</strong>
+      </span>
+      <span>
+        <small>运行模式</small>
+        <strong>{browserMode ? '浏览器模式' : '桌面模式'}</strong>
+      </span>
+      <span>
+        <small>服务器</small>
+        <strong>{opsStatusSummaryLabel(opsStatus)}</strong>
+      </span>
+      <span>
+        <small>回收站</small>
+        <strong>{recycleBin.length} 条</strong>
+      </span>
+    </div>
+  )
+
   return (
     <DialogPortal>
     <section
@@ -379,34 +446,33 @@ export function SystemSettingsDialog({
       {...(leaveWorkspaceChrome ? { 'data-leave-workspace-chrome': '' } : {})}
       aria-label="系统设置"
       aria-busy={busy}
+      // 连接详情独立覆盖工作台；返回时沿用父设置的分区与滚动位置。
+      data-connection-open={connectionInfoOpen ? '' : undefined}
       data-dialog-busy={busy ? 'true' : undefined}
       onMouseDown={
         (event) => {
         if (!busy && event.target === event.currentTarget) requestClose()
       }}
     >
-      <div className={`system-settings-drawer${closing ? ' closing' : ''}`} data-settings-level={settingsLevel}>
+      <div className={`system-settings-drawer${closing ? ' closing' : ''}`} data-settings-level={settingsLevel} data-basic-section={settingsLevel === 'basic' ? basicSection : undefined}>
         <header className="system-settings-header">
           <div className="system-settings-title">
-            <span className="eyebrow">系统</span>
-            <strong>设置</strong>
-            <small>{settingsLevel === 'basic'
-              ? '常用体验与连接设置'
-              : settingsLevel === 'personalization'
-                ? '背景与环境个性化'
-                : '模板、自动化与数据治理'}</small>
+            {settingsLevel === 'personalization' ? <strong>设置 · {randomPersonalization ? '随机背景' : '图片背景库'}</strong> : settingsLevel === 'basic' ? <>
+              <span className="eyebrow">系统 · 设置</span>
+              {/* 中文注释：标题复用原生菜单切换配置分区；同一面板只渲染一次，保留键盘入口。 */}
+              <NativeMenu className="system-settings-section-menu" aria-label="基础设置分区" title="选择基础设置分区" value={basicSection} disabled={busy} onChange={(event) => {
+                const value = event.target.value
+                if (value === 'connection') setConnectionInfoOpen(true)
+                else setBasicSection(value as BasicSettingsSection)
+              }}>
+                {BASIC_SETTINGS_SECTIONS.map((section) => <option value={section.id} key={section.id}>设置 · {section.id === basicSection ? sectionTitle : section.label}</option>)}
+                <option value="connection">数据连接</option>
+              </NativeMenu>
+            </> : <>
+              <span className="eyebrow">系统</span><strong>设置</strong><small>模板、自动化与数据治理</small>
+            </>}
           </div>
-          <NativeSegmentedControl
-            className="system-settings-level-switch"
-            label="设置层级"
-            value={settingsLevel}
-            onChange={setSettingsLevel}
-            options={[
-              { value: 'basic', label: '基础' },
-              { value: 'personalization', label: '个性化', testId: 'settings-personalization-toggle' },
-              { value: 'advanced', label: '高级' },
-            ]}
-          />
+          {settingsLevel === 'advanced' ? settingsLevelControl : null}
           <NativeButton
             className="native-icon-action"
             type="button"
@@ -415,41 +481,26 @@ export function SystemSettingsDialog({
             onClick={requestClose}
             disabled={busy}
           >
-            <X size={18} />
+            <NativeCloseIcon />
           </NativeButton>
         </header>
 
-        <div className="system-settings-summary" aria-label="系统状态摘要">
-          <span>
-            <small>数据库</small>
-            <strong className={statusOk ? 'settings-database-status connected' : 'settings-database-status disconnected'}>{dbConfig.driver === 'sqlite'
-              ? statusOk ? 'SQLite 已连接' : 'SQLite 未就绪'
-              : statusOk ? 'MySQL 已连接' : 'MySQL 未就绪'}</strong>
-          </span>
-          <span>
-            <small>运行模式</small>
-            <strong>{browserMode ? '浏览器模式' : '桌面模式'}</strong>
-          </span>
-          <span>
-            <small>服务器</small>
-            <strong>{opsStatusSummaryLabel(opsStatus)}</strong>
-          </span>
-          <span>
-            <small>回收站</small>
-            <strong>{recycleBin.length} 条</strong>
-          </span>
-        </div>
+        {settingsLevel === 'advanced' ? statusSummary : null}
 
         <div className="system-settings-body mysql-page">
           <div className="system-settings-primary">
+            {settingsLevel === 'basic' ? settingsLevelControl : null}
             {settingsLevel === 'personalization' ? (
               <div className="system-settings-personalization-content">
+                {!randomPersonalization ? settingsLevelControl : null}
                 <Suspense fallback={<div className="native-empty-state">正在载入背景库...</div>}>
                   <BackgroundsPersonalizationPanel {...personalization} />
                 </Suspense>
               </div>
             ) : settingsLevel === 'basic' ? (
               <>
+            {basicSection === 'theme' ? <>
+              {statusSummary}
             <section className="system-settings-card experience-theme-card">
               <div className="system-settings-card-head">
                 <span className="eyebrow">体验</span>
@@ -463,11 +514,12 @@ export function SystemSettingsDialog({
                 onChange={(mode) => runUiAction(() => onThemeModeChange(mode))}
               />
             </section>
-            <AppearanceSettingsPanel disabled={busy} />
-            <IconSettingsPanel disabled={busy} />
+            </> : null}
+            {basicSection === 'appearance' ? <AppearanceSettingsPanel disabled={busy} onValidityChange={setAppearanceValid} /> : null}
+            {basicSection === 'icons' ? <IconSettingsPanel disabled={busy} /> : null}
 
+            {basicSection === 'database' ? (
             <section className="system-settings-card system-settings-connection-card">
-              <NativeButton className="native-action-button" onClick={() => setConnectionInfoOpen(true)}><Database size={16} /><span>数据连接</span></NativeButton>
               <div className="system-settings-card-head">
                 <span className="eyebrow">连接</span>
                 <strong>{dbConfig.driver === 'mysql' ? 'MySQL 服务数据库' : 'SQLite 本地数据库'}</strong>
@@ -476,19 +528,19 @@ export function SystemSettingsDialog({
                   : dbConfig.driver === 'mysql' ? '适合服务器部署与多连接访问。' : '零配置、单文件，适合本机默认使用。'}</small>
               </div>
 
+              {databaseConfigLocked ? <>
+                <div className="settings-inline-status" role="status">数据库 {dbConfig.driver === 'sqlite' ? 'SQLite' : 'MySQL'} {statusOk ? '已连接' : '未就绪'} · {browserMode ? '浏览器模式' : '桌面模式'}</div>
+                <div className="system-settings-card-head"><strong>界面与访问</strong><small>管理主题、手机扫码入口和首页模块顺序，这些设置保持为通用本机偏好。</small></div>
+              </> : null}
               {databaseConfigLocked ? null : (
-              <NativeSegmentedControl<'sqlite' | 'mysql'>
+              <NativeSelectField<'sqlite' | 'mysql'>
+                className="db-mode-field"
                 label="数据库模式"
+                aria-label="数据库模式"
                 value={dbConfig.driver ?? 'sqlite'}
-                onChange={(driver) => onDbConfigChange({
-                  driver,
-                  path: dbConfig.path || 'server-data/random-token-studio.sqlite3',
-                  port: driver === 'mysql' ? dbConfig.port || 3306 : 0,
-                })}
-                options={[
-                  { value: 'sqlite', label: '本地 SQLite' },
-                  { value: 'mysql', label: '服务 MySQL' },
-                ]}
+                disabled={busy || dbTesting}
+                onChange={(driver) => changeDbConfig({ driver, path: dbConfig.path || 'server-data/random-token-studio.sqlite3', port: driver === 'mysql' ? dbConfig.port || 3306 : 0 })}
+                options={[{ value: 'sqlite', label: '本地 SQLite' }, { value: 'mysql', label: '服务 MySQL' }]}
               />
               )}
 
@@ -499,8 +551,8 @@ export function SystemSettingsDialog({
                     <span>数据文件</span>
                     <NativeTextField
                       value={dbConfig.path ?? ''}
-                      readOnly={databaseConfigLocked}
-                      onChange={(event) => onDbConfigChange({ path: event.target.value })}
+                      readOnly={databaseConfigLocked || dbTesting}
+                      onChange={(event) => changeDbConfig({ path: event.target.value })}
                     />
                   </label>
                 ) : (
@@ -509,9 +561,9 @@ export function SystemSettingsDialog({
                   <span>主机</span>
                   <NativeTextField
                     value={dbConfig.host}
-                    readOnly={databaseConfigLocked}
+                    readOnly={databaseConfigLocked || dbTesting}
                     onChange={
-                      (event) => onDbConfigChange({ host: event.target.value })}
+                      (event) => changeDbConfig({ host: event.target.value })}
                   />
                 </label>
                 <label>
@@ -521,18 +573,18 @@ export function SystemSettingsDialog({
                     min={1}
                     max={65535}
                     value={dbConfig.port}
-                    readOnly={databaseConfigLocked}
+                    readOnly={databaseConfigLocked || dbTesting}
                     onChange={
-                      (event) => onDbConfigChange({ port: Number(event.target.value) })}
+                      (event) => changeDbConfig({ port: Number(event.target.value) })}
                   />
                 </label>
                 <label>
                   <span>用户</span>
                   <NativeTextField
                     value={dbConfig.user}
-                    readOnly={databaseConfigLocked}
+                    readOnly={databaseConfigLocked || dbTesting}
                     onChange={
-                      (event) => onDbConfigChange({ user: event.target.value })}
+                      (event) => changeDbConfig({ user: event.target.value })}
                   />
                 </label>
                 <label>
@@ -541,18 +593,18 @@ export function SystemSettingsDialog({
                     type="password"
                     value={databaseConfigLocked ? '' : dbConfig.password}
                     placeholder={databaseConfigLocked ? '由服务端保管' : undefined}
-                    readOnly={databaseConfigLocked}
+                    readOnly={databaseConfigLocked || dbTesting}
                     onChange={
-                      (event) => onDbConfigChange({ password: event.target.value })}
+                      (event) => changeDbConfig({ password: event.target.value })}
                   />
                 </label>
                 <label className="wide">
                   <span>数据库</span>
                   <NativeTextField
                     value={dbConfig.database}
-                    readOnly={databaseConfigLocked}
+                    readOnly={databaseConfigLocked || dbTesting}
                     onChange={
-                      (event) => onDbConfigChange({ database: event.target.value })}
+                      (event) => changeDbConfig({ database: event.target.value })}
                   />
                 </label>
                   </>
@@ -563,58 +615,39 @@ export function SystemSettingsDialog({
               {databaseConfigLocked ? null : (
               <div className="db-profile-box">
                 <div className="db-profile-save">
-                  <NativeTextField
-                    aria-label="配置名称"
-                    placeholder={dbConfigProfileName(dbConfig)}
-                    value={dbProfileName}
-                    onChange={(event) => setDbProfileName(event.target.value)}
-                  />
-                  <NativeButton className="native-action-button" type="button" onClick={saveCurrentDbProfile} disabled={busy}>
-                    <span>保存配置</span>
-                  </NativeButton>
+                  <label><span>配置名称</span><NativeTextField aria-label="配置名称" placeholder={dbConfigProfileName(dbConfig)} value={dbProfileName} onChange={(event) => setDbProfileName(event.target.value)} /></label>
+                  <NativeButton className="native-action-button" type="button" onClick={saveCurrentDbProfile} disabled={busy && !dbTesting}>保存配置</NativeButton>
                 </div>
-                {dbProfiles.length ? (
+                {dbProfiles.length ? <>
                   <div className="db-profile-list" aria-label="数据库配置档案">
-                    {dbProfiles.map((profile) => (
-                      <div className="db-profile-row" key={profile.id}>
-                        <span>
-                          <strong>{profile.name}</strong>
-                          <small>{profile.config.driver === 'sqlite' ? profile.config.path : `${profile.config.host}:${profile.config.port}/${profile.config.database}`}</small>
-                        </span>
-                        <div className="button-row">
-                          <NativeButton
-                            className="native-action-button compact"
-                            type="button"
-                            onClick={() => onDbConfigChange(dbConfigProfileConfig(profile.config))}
-                            disabled={busy || profile.id === activeProfileId}
-                          >
-                            <span>{profile.id === activeProfileId ? '当前' : '应用'}</span>
-                          </NativeButton>
-                          <NativeButton className="native-action-button compact danger-text" type="button" onClick={() => deleteDbProfile(profile.id)} disabled={busy}>
-                            <span>删除</span>
-                          </NativeButton>
-                        </div>
-                      </div>
-                    ))}
+                    {dbProfiles.map((profile) => <NativeButton className="db-profile-row" aria-label={`配置档案 ${profile.name}`} aria-pressed={profile.id === selectedDbProfile?.id} key={profile.id} onClick={() => setSelectedDbProfileId(profile.id)}>
+                      <span><strong>{profile.name}</strong><small>{profile.config.driver === 'sqlite' ? profile.config.path : `${profile.config.host}:${profile.config.port}/${profile.config.database}`}</small></span>
+                      <small>{profile.id === activeProfileId ? '当前' : ''}</small>
+                    </NativeButton>)}
                   </div>
-                ) : null}
+                  <div className="button-row db-profile-actions">
+                    <NativeButton className="native-action-button" onClick={() => selectedDbProfile && changeDbConfig(dbConfigProfileConfig(selectedDbProfile.config))} disabled={busy || !selectedDbProfile || selectedDbProfile.id === activeProfileId}>应用</NativeButton>
+                    <NativeButton className="native-action-button" onClick={() => selectedDbProfile && deleteDbProfile(selectedDbProfile.id)} disabled={(busy && !dbTesting) || !selectedDbProfile}>删除</NativeButton>
+                  </div>
+                </> : null}
               </div>
               )}
 
               {databaseConfigLocked ? null : (
-              <div className="button-row stretch system-settings-actions">
-                <NativeButton className="native-action-button" onClick={() => runUiAction(onTestDb)} disabled={busy}>
-                  <RefreshCw size={17} />
-                  <span>测试</span>
+              <div className="button-row system-settings-actions">
+                <NativeButton className="native-action-button" onClick={() => runUiAction(testConnection)} disabled={busy || dbTesting}>
+                  <span>{dbTesting ? '正在测试' : '测试'}</span>
                 </NativeButton>
                 <NativeButton className="native-action-button primary" onClick={() => runUiAction(onInitializeDb)} disabled={busy}>
-                  <Database size={17} />
                   <span>保存并初始化</span>
                 </NativeButton>
               </div>
               )}
+              {dbTestStatus ? <div className={`settings-inline-status${dbTestStatus.ok ? '' : ' is-error'}`} role={dbTestStatus.ok ? 'status' : 'alert'}>{dbTestStatus.message}</div> : null}
             </section>
+            ) : null}
 
+            {basicSection === 'access' ? (
             <section className="system-settings-card experience-settings-card">
               <div className="system-settings-card-head">
                 <span className="eyebrow">体验</span>
@@ -631,37 +664,19 @@ export function SystemSettingsDialog({
                   <div className="workspace-order-list">
                     {workspaceModuleOrder.map((module, index) => (
                       <div className="workspace-order-row" key={module}>
-                        <span>
-                          {workspaceOrderIcon(module)}
+                        {workspaceOrderIcon(module)}
+                        <div className="settings-order-copy">
                           <strong>{workspaceModuleLabel(module)}</strong>
-                        </span>
-                        <div className="button-row">
-                          <NativeButton
-                            className="native-icon-action compact"
-                            type="button"
-                            title="上移"
-                            aria-label={`${workspaceModuleLabel(module)}上移`}
-                            onClick={() => onMoveWorkspaceModule(module, -1)}
-                            disabled={busy || index === 0}
-                          >
-                            <ArrowUp size={14} />
-                          </NativeButton>
-                          <NativeButton
-                            className="native-icon-action compact"
-                            type="button"
-                            title="下移"
-                            aria-label={`${workspaceModuleLabel(module)}下移`}
-                            onClick={() => onMoveWorkspaceModule(module, 1)}
-                            disabled={busy || index === workspaceModuleOrder.length - 1}
-                          >
-                            <ArrowDown size={14} />
-                          </NativeButton>
+                          <div className="settings-order-controls">
+                            <NativeButton className="settings-order-action" aria-label={`${workspaceModuleLabel(module)}上移`} onClick={() => onMoveWorkspaceModule(module, -1)} disabled={busy || index === 0}>{index === 0 ? '上移不可用' : '上移'}</NativeButton>
+                            <span aria-hidden="true"> · </span>
+                            <NativeButton className="settings-order-action" aria-label={`${workspaceModuleLabel(module)}下移`} onClick={() => onMoveWorkspaceModule(module, 1)} disabled={busy || index === workspaceModuleOrder.length - 1}>{index === workspaceModuleOrder.length - 1 ? '下移不可用' : '下移'}</NativeButton>
+                          </div>
                         </div>
                       </div>
                     ))}
                   </div>
-                  <NativeButton className="native-action-button compact" type="button" onClick={onResetWorkspaceModuleOrder} disabled={busy}>
-                    <RotateCcw size={15} />
+                  <NativeButton className="native-action-button settings-order-reset" type="button" onClick={onResetWorkspaceModuleOrder} disabled={busy}>
                     <span>恢复默认顺序</span>
                   </NativeButton>
                 </section>
@@ -670,7 +685,7 @@ export function SystemSettingsDialog({
                   <section className="experience-setting-block mobile-qr-block">
                     <div>
                       <strong>移动端扫码访问</strong>
-                      <small>{browserAddress}{/localhost|127\.0\.0\.1/.test(browserAddress) ? ' · 手机请改用电脑的局域网地址' : ''}</small>
+                      <small>{browserAddress}</small>
                     </div>
                     <div className="mobile-access-qr">
                       {browserAccessQrSvg ? (
@@ -679,10 +694,13 @@ export function SystemSettingsDialog({
                         <QrCode size={72} />
                       )}
                     </div>
+                    <small className="mobile-access-help">扫码后可在手机上打开当前工作区。</small>
+                    <small className="settings-inline-status">{/localhost|127\.0\.0\.1/.test(browserAddress) ? '手机请改用电脑的局域网地址，并连接同一 Wi-Fi 后访问。' : '手机和电脑连接同一 Wi-Fi 后，使用当前地址访问。'}</small>
                   </section>
                 ) : null}
               </div>
             </section>
+            ) : null}
 
               </>
             ) : (
@@ -760,6 +778,26 @@ export function SystemSettingsDialog({
               currentVersion={opsStatus?.version?.current}
             />
 
+            <section className="system-settings-card system-settings-backup-card" aria-label="备份与恢复">
+              <div className="system-settings-card-head">
+                <strong>备份与恢复</strong>
+                <small>保存恢复点，在需要时预览差异并恢复数据。</small>
+              </div>
+              <div className="schema-box">
+                <div>
+                  <strong>备份范围</strong>
+                  <p>素材与媒体、生成历史、学习与复习记录、语录、规则和应用设置。</p>
+                  <hr />
+                  <strong>恢复前先预览</strong>
+                  <p>先查看将新增、覆盖或删除的内容，再确认应用恢复点。当前工作区在确认前保持原样。</p>
+                </div>
+              </div>
+              {managedBackupCount === null ? <p className="helper-text">可在右侧刷新服务端恢复点列表。</p> : <NativeEmptyState
+                title={managedBackupCount === 0 ? '还没有服务端恢复点' : `${managedBackupCount} 个服务端恢复点`}
+                description={managedBackupCount === 0 ? '使用右侧“立即创建恢复点”保存当前状态，或导入已有备份开始恢复。' : '在右侧选择恢复点查看差异并恢复。'}
+              />}
+            </section>
+
             <section className="system-settings-card system-settings-data-card">
               <div className="system-settings-card-head">
                 <span className="eyebrow">数据</span>
@@ -815,6 +853,7 @@ export function SystemSettingsDialog({
               onUpdateBackupTask={(patch) => onUpdateAutomationTask('backup', patch)}
               onRunBackupTask={() => onRunAutomationTask('backup')}
               onManagedBackupRestored={onManagedBackupRestored}
+              onManagedBackupsChange={setManagedBackupCount}
               onExportDiagnosticBundle={onExportDiagnosticBundle}
               onRefreshOpsStatus={onRefreshOpsStatus}
               onRefreshGovernance={onRefreshGovernance}

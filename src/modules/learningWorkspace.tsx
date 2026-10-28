@@ -1,24 +1,21 @@
 import '../styles/apple-learning-source.css'
 import '../styles/apple-learning-workspace.css'
 import {
-  ArrowRight,
-  BookOpen,
-  Brain,
   CalendarClock,
   CheckCircle2,
   Copy,
-  Clock3,
   GraduationCap,
-  Lightbulb,
   Pencil,
   Play,
-  Plus,
   Search,
   Target,
   Trash2,
   TrendingUp,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import learningBrainAsset from '../assets/learning/recommendation-brain.svg'
+import fileTextAsset from '../assets/states/file-text-note.svg'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
 import {
   NativeButton,
   NativeEmptyState,
@@ -92,6 +89,7 @@ const resultOptions = [
   { value: 1, label: '掌握' },
 ]
 const METHOD_PREVIEW_LIMIT = 12
+const RECOMMENDED_METHOD_LIMIT = 3
 
 function learningErrorLabel(value: string) {
   return LEARNING_ERROR_LABELS[value as Exclude<LearningErrorType, ''>] ?? value
@@ -118,8 +116,7 @@ function LearningMethodCard({
   return (
     <article className={selected ? 'learning-method-card selected' : 'learning-method-card'}>
       <div className="learning-method-card-head">
-        <span>{LEARNING_METHOD_CATEGORY_LABELS[method.category]}</span>
-        <small>{methodEvidenceLabel(method)}</small>
+        <span>{LEARNING_METHOD_CATEGORY_LABELS[method.category]} · {methodEvidenceLabel(method)}</span>
       </div>
       <strong>{method.name}</strong>
       <p>{method.summary}</p>
@@ -128,7 +125,6 @@ function LearningMethodCard({
         {method.steps.slice(0, 4).map((step) => <li key={step.key}>{step.title}</li>)}
       </ol>
       <NativeButton className={selected ? 'native-action-button primary' : 'native-action-button'} type="button" onClick={onUse}>
-        {selected ? <CheckCircle2 size={16} /> : <Play size={16} />}
         <span>{selected ? '已选择' : '使用此方法'}</span>
       </NativeButton>
       {actions ? <div className="learning-method-card-actions">{actions}</div> : null}
@@ -208,7 +204,7 @@ function LearningSessionRunner({
         </NativeButton>
       </header>
       <div className="learning-session-progress" aria-hidden="true">
-        <i style={{ transform: `scaleX(${Math.max(0.04, session.currentStep / session.steps.length)})` }} />
+        <i style={{ width: session.currentStep ? undefined : 8, transform: session.currentStep ? `scaleX(${session.currentStep / session.steps.length})` : undefined }} />
       </div>
       <article>
         <span>{step.title}</span>
@@ -294,7 +290,6 @@ function LearningSessionRunner({
       <footer>
         <NativeButton className="native-action-button primary" type="button" onClick={() => void submitStep()} disabled={busy}>
           <span>{session.currentStep + 1 >= session.steps.length ? '完成学习' : '继续'}</span>
-          <ArrowRight size={17} />
         </NativeButton>
       </footer>
     </section>
@@ -345,8 +340,13 @@ export function LearningWorkspace({
     ?? learningMethodById(selectedMethodId)
   const [goal, setGoal] = useState<LearningGoal>(selectedMethod.defaultGoal)
   const [duration, setDuration] = useState(`${selectedMethod.defaultMinutes}`)
+  // 自定义方法可配置任意合法时长，当前值需要在控件中可见并保持选中。
+  const availableDurationOptions = useMemo(() => durationOptions.some((option) => option.value === duration)
+    ? durationOptions
+    : [...durationOptions, { value: duration, label: `${duration}分钟` }].sort((left, right) => Number(left.value) - Number(right.value)), [duration])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [messageKind, setMessageKind] = useState<'notice' | 'completion'>('notice')
   const recommendation = useMemo(() => recommendLearningMethod({
     goal,
     sourceType: source.sourceType,
@@ -356,7 +356,14 @@ export function LearningWorkspace({
   const recommendedMethod = availableMethods.find((method) => method.id === recommendation.methodId)
     ?? learningMethodById(recommendation.methodId)
   const recommendedMethods = useMemo(
-    () => [recommendedMethod, ...availableMethods.filter((method) => method.id !== recommendedMethod.id)].slice(0, 6),
+    () => {
+      const alternatives = availableMethods.filter((method) => method.id !== recommendedMethod.id)
+      // 优先展示同类方法，避免相邻推荐偏离本次学习目标。
+      return [recommendedMethod,
+        ...alternatives.filter((method) => method.category === recommendedMethod.category),
+        ...alternatives.filter((method) => method.category !== recommendedMethod.category),
+      ].slice(0, RECOMMENDED_METHOD_LIMIT)
+    },
     [availableMethods, recommendedMethod],
   )
   const methodPickerGroups = useMemo(() => {
@@ -465,6 +472,7 @@ export function LearningWorkspace({
   async function runAction(action: () => Promise<void>) {
     setBusy(true)
     setMessage('')
+    setMessageKind('notice')
     try {
       await action()
     } catch (error) {
@@ -477,6 +485,7 @@ export function LearningWorkspace({
   function startSession() {
     const sourceTitle = source.sourceTitle.trim()
     if (!sourceTitle) {
+      setMessageKind('notice')
       setMessage('请填写本次要学习的内容')
       return
     }
@@ -541,6 +550,7 @@ export function LearningWorkspace({
       })
       setOverview(result.overview)
       if (!result.overview.activeSession) {
+        setMessageKind('completion')
         setMessage(result.session.reviewIntervalDays
           ? `本次学习已完成，系统将在 ${result.session.reviewIntervalDays} 天后安排复习`
           : '本次学习已完成，记录已经保存')
@@ -611,7 +621,10 @@ export function LearningWorkspace({
           }}
         >重试加载</NativeButton>
       </div> : null}
-      {message ? <div className="learning-notice" role="status">{message}</div> : null}
+      {message ? <div className={`learning-notice${messageKind === 'completion' ? ' learning-completion-notice' : ''}`} role="status">
+        {messageKind === 'completion' ? <NativeAssetIcon asset={fileTextAsset} size={14} /> : null}
+        {message}
+      </div> : null}
 
       {tab === 'today' ? (
         <div className="learning-today">
@@ -622,8 +635,8 @@ export function LearningWorkspace({
               <p>
                 {!overview ? overviewStatusDescription : activeSession
                   ? `${activeSession.sourceTitle} · ${activeSession.currentStep + 1}/${activeSession.steps.length}`
-                  : totalTodayItems || stats?.completedSessions
-                    ? `${dueLearningReviews.length + dueCount} 项到期 · ${upcomingCount} 项即将复习 · 本周已完成 ${stats?.completedSessions ?? 0} 次`
+                  : totalTodayItems || upcomingCount || stats?.completedSessions
+                    ? `到期 ${dueLearningReviews.length + dueCount} 项 · 未来复习 ${upcomingCount} 项 · 本周完成 ${stats?.completedSessions ?? 0} 次`
                     : '还没有学习记录。从一次练习开始，或从素材详情选择开始学习。'}
               </p>
             </div>
@@ -638,7 +651,6 @@ export function LearningWorkspace({
                 else setTab('practice')
               }}
             >
-              <Play size={18} fill="currentColor" />
               <span>
                 {activeSession
                   ? '继续学习'
@@ -653,9 +665,9 @@ export function LearningWorkspace({
 
           {stats && (stats.todayMinutes || stats.completedSessions) ? (
           <section className="learning-today-summary" aria-label="今日学习概览">
-            <article><Clock3 size={19} /><span><small>今日投入</small><strong>{stats.todayMinutes} 分钟</strong></span></article>
-            <article><Target size={19} /><span><small>近七日练习得分</small><strong>{stats.averageScore}%</strong></span></article>
-            <article><Brain size={19} /><span><small>提示使用</small><strong>{stats.hintRate}%</strong></span></article>
+            <article><span><small>今日实际用时</small><strong>{stats.todayMinutes}<em> 分钟</em></strong></span></article>
+            <article><span><small>近七日练习得分</small><strong>{stats.averageScore}<em>%</em></strong></span></article>
+            <article><span><small>提示使用</small><strong>{stats.hintRate}<em>%</em></strong></span></article>
           </section>
           ) : null}
 
@@ -705,7 +717,6 @@ export function LearningWorkspace({
                   <h2>选择内容，系统负责安排步骤</h2>
                   <p>默认配置已经根据方法优化，需要时再调整。</p>
                 </div>
-                <GraduationCap size={26} />
               </header>
               <label className="learning-source-field">
                 <span>本次学习内容</span>
@@ -724,15 +735,18 @@ export function LearningWorkspace({
                 ) : null}
               </label>
               <div className="learning-builder-grid">
-                <label className="learning-method-picker">
-                  <span>学习方法</span>
+                <div className="learning-method-picker">
+                  <label className="learning-method-search-field">
+                    <span>学习方法</span>
                   <NativeTextField
                     aria-label="筛选学习方法"
-                    leadingIcon={<Search size={15} />}
                     value={methodPickerQuery}
                     onChange={(event) => setMethodPickerQuery(event.target.value)}
                     placeholder="搜索名称、用途或场景"
                   />
+                  </label>
+                  <label className="learning-selected-method">
+                    <span>已选方法</span>
                   <NativeMenu
                     aria-label="选择学习方法"
                     value={selectedMethod.id}
@@ -743,7 +757,7 @@ export function LearningWorkspace({
                     }}
                   >
                     <optgroup label="当前与推荐">
-                      <option value={selectedMethod.id}>当前：{selectedMethod.name}</option>
+                      <option value={selectedMethod.id}>{selectedMethod.name}</option>
                       {recommendedMethod.id !== selectedMethod.id ? <option value={recommendedMethod.id}>推荐：{recommendedMethod.name}</option> : null}
                     </optgroup>
                     {methodPickerQuery.trim() ? methodPickerGroups.map((group) => (
@@ -752,9 +766,11 @@ export function LearningWorkspace({
                       </optgroup>
                     )) : null}
                   </NativeMenu>
-                  <small>{methodPickerQuery.trim() ? `匹配 ${methodPickerMatchCount} 种方法` : `先选推荐方法，或搜索全部 ${availableMethods.length} 种`}</small>
-                </label>
+                  <small>{methodPickerQuery.trim() ? `匹配 ${methodPickerMatchCount} 种方法` : '先选推荐方法，或搜索全部方法'}</small>
+                  </label>
+                </div>
                 <NativeSelectField<LearningGoal>
+                  className="learning-goal-picker"
                   label="学习目标"
                   value={goal}
                   onChange={setGoal}
@@ -767,17 +783,19 @@ export function LearningWorkspace({
                   label="可用学习时间"
                   value={duration}
                   onChange={setDuration}
-                  options={durationOptions}
+                  options={availableDurationOptions}
                 />
               </div>
               <div className="learning-method-preview">
-                <Lightbulb size={20} />
+                <NativeAssetIcon asset={learningBrainAsset} size={20} />
                 <span>
                   <strong>{selectedMethod.name}</strong>
-                  <small>{selectedMethod.summary}</small>
-                  <small className="learning-recommendation-reason">
-                    {selectedMethod.id === recommendedMethod.id ? `推荐理由：${recommendation.reason}` : `系统当前推荐 ${recommendedMethod.name}：${recommendation.reason}`}
-                  </small>
+                  <span className="learning-method-rationale">
+                    <small>{selectedMethod.summary}</small>
+                    <small>
+                      {selectedMethod.id === recommendedMethod.id ? `推荐理由：${recommendation.reason}` : `系统当前推荐 ${recommendedMethod.name}：${recommendation.reason}`}
+                    </small>
+                  </span>
                 </span>
                 <ol>
                   {selectedMethod.steps.map((step) => <li key={step.key}>{step.title}</li>)}
@@ -790,12 +808,11 @@ export function LearningWorkspace({
                 disabled={busy || !source.sourceTitle.trim()}
                 title={!source.sourceTitle.trim() ? '请先填写本次要学习的内容' : undefined}
               >
-                <Play size={17} fill="currentColor" />
                 <span>开始学习</span>
               </NativeButton>
             </section>
             <section className="learning-recommended">
-              <header><BookOpen size={20} /><div><strong>为你推荐：{recommendedMethod.name}</strong><small>{recommendation.reason}</small></div></header>
+              <header><div><strong>为你推荐：{recommendedMethod.name}</strong></div></header>
               <div className="learning-method-grid compact">
                 {recommendedMethods.map((method) => (
                   <LearningMethodCard
@@ -836,7 +853,7 @@ export function LearningWorkspace({
             <section className="learning-skill-states">
               <header>
                 <strong>学习者状态</strong>
-                <small>练习得分按步骤统计；信心偏差和提示使用率用于安排下一步，不给个人贴标签。</small>
+                <small>练习得分按步骤统计；记得率与遗忘率来自复习反馈，无反馈时显示“—”。</small>
               </header>
               <div>
                 {(overview?.skillStates ?? []).slice(0, 12).map((state) => (
@@ -845,14 +862,10 @@ export function LearningWorkspace({
                       <strong>{state.sourceTitle}</strong>
                       <small>{state.attemptCount} 步练习记录 · {state.masteryScore === null
                         ? '掌握程度待评估'
-                        : `最近得分 ${state.masteryScore}%`}</small>
+                        : `最近得分 ${state.masteryScore}%`} · 信心偏差 {state.confidenceGap}% · 提示使用 {state.hintRate}%{state.dominantError ? ` · 主要困难：${learningErrorLabel(state.dominantError)}` : ''}</small>
                     </span>
-                    <div>
-                      <small>信心偏差 {state.confidenceGap}%</small>
-                      <small>提示使用 {state.hintRate}%</small>
-                      {state.dominantError ? <small>主要困难：{learningErrorLabel(state.dominantError)}</small> : null}
-                    </div>
-                    <p>{state.recommendation}</p>
+                    {/* 同一条建议不重复显示；不同的后续建议仍完整保留。 */}
+                    {state.recommendation && state.recommendation !== state.sourceTitle ? <p>{state.recommendation}</p> : null}
                   </article>
                 ))}
               </div>
@@ -876,7 +889,6 @@ export function LearningWorkspace({
               <p>按学习目标选择方法，查看适用内容与练习步骤。</p>
             </div>
             <NativeButton className="native-action-button primary" type="button" onClick={() => setMethodEditor({ template: null })}>
-              <Plus size={16} />
               <span>创建方法</span>
             </NativeButton>
           </header>
@@ -890,14 +902,16 @@ export function LearningWorkspace({
             />
           ) : null}
           <div className="learning-method-toolbar">
+            <label className="learning-method-search-field">
+              <span>搜索名称、用途或适用场景</span>
             <NativeTextField
               aria-label="搜索学习方法"
               fieldClassName="learning-method-search"
-              leadingIcon={<Search size={16} />}
               value={methodQuery}
               onChange={(event) => setMethodQuery(event.target.value)}
-              placeholder="搜索名称、用途或适用场景"
+              placeholder=""
             />
+            </label>
             <small>{methodQuery.trim() ? `找到 ${matchingMethodCount} 种方法` : `共 ${availableMethods.length} 种方法`}</small>
           </div>
           {!matchingMethodCount ? (

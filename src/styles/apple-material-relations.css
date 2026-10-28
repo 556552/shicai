@@ -59,10 +59,162 @@
   display:grid
 }
 .material-graph-workbench{position:fixed;inset: 0;z-index:1200;place-items:center;padding:var(--apple-space-6);background:var(--apple-overlay)}
-.material-graph-workbench-dialog{grid-template-rows:auto minmax(0,1fr);width:min(1100px,100%);height:min(820px,calc(100vh - 48px));overflow:hidden;border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface-solid)}
-.material-graph-workbench-dialog header{display:flex;align-items:center;justify-content:space-between;gap:var(--apple-space-3);padding:var(--apple-space-3) var(--apple-space-4)}
-.material-graph-workbench-dialog .material-graph-stack{min-height:0;padding:0 var(--apple-space-4) var(--apple-space-4);overflow:auto}
+.material-graph-workbench-dialog{grid-template-rows:83px minmax(0,1fr) 68px;width:min(1100px,100%);height:min(820px,calc(100vh - 48px));max-height:calc(100vh - 48px);overflow:hidden;border:0;border-radius:var(--apple-radius-dialog);background:var(--apple-surface-solid);box-shadow:var(--apple-shadow-dialog)}
+.material-graph-workbench-dialog>.native-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:var(--apple-space-3);padding:var(--apple-space-4);border-bottom:1px solid var(--apple-divider);background:var(--apple-surface)}
+.material-graph-workbench-dialog .native-dialog-title{font-size:var(--apple-type-title-2);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-section)}
+.material-graph-workbench-dialog>.native-dialog-header>.native-icon-button{width:32px;height:32px;min-height:32px;flex:0 0 32px;padding:0;border:0;background:transparent;color:var(--apple-text-secondary)}
+.material-graph-workbench-dialog>.native-dialog-body{display:grid;padding:0;overflow:hidden}
+.material-graph-workbench-dialog>.native-dialog-footer{padding:0;border:0;background:var(--apple-surface)}
+.material-graph-workbench-dialog .material-graph-stack{min-height:0;align-content:start;gap:var(--apple-space-3);padding:var(--apple-space-4);overflow:auto}
+/* 筛选与图谱只在工作台采用紧凑布局，不影响关系面板里的共享组件。 */
+.material-graph-workbench-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--apple-space-3);padding:0;border:0;background:transparent}
+.material-graph-workbench-filters :is(.native-select-field label,.material-relation-search){display:grid;width:100%;grid-column:auto;gap:var(--apple-space-1);padding:0;border:0;background:transparent}
+.material-graph-workbench-filters .native-select-field label::before,.material-graph-workbench-filters .native-select-field label::after{display:none}
+.material-graph-workbench-filters label>span{font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption);color:var(--apple-text-secondary)}
+.material-graph-workbench-filters :is(select,input){width:100%;min-width:0;height:36px;min-height:36px;padding:var(--apple-space-1) var(--apple-space-2);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-field);background:var(--apple-surface);font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form)}
+.material-graph-workbench-refresh{justify-self:start;min-width:80px;height:36px;min-height:36px;padding:0 var(--apple-space-3);border:0;font-size:var(--apple-type-subheadline);line-height:var(--apple-leading-caption)}
+.material-graph-workbench-dialog .material-graph-canvas{display:block;height:280px;min-height:280px;border:0;border-radius:0;background:var(--apple-bg-elevated)}
+.material-graph-canvas[data-node-shape="rect"] .material-graph-node rect{fill:var(--apple-surface);stroke:var(--apple-separator);stroke-width:1;vector-effect:non-scaling-stroke}
+.material-graph-canvas[data-node-shape="rect"] .material-graph-node.highlight rect{stroke:var(--apple-accent)}
+.material-graph-canvas[data-node-shape="rect"] .material-graph-node text{fill:var(--apple-text);font-size:var(--apple-type-subheadline);paint-order:normal;stroke:none}
+.material-graph-workbench-dialog .material-graph-node-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));overflow:visible}
+.material-graph-workbench-dialog .material-graph-node-list .material-relation-card{min-width:0;min-height:61px;padding:var(--apple-space-2-5);border:0;border-bottom:1px solid var(--apple-divider);background:var(--apple-control-hover)}
+.material-graph-workbench-dialog .material-graph-node-list .material-relation-card>span{gap:var(--apple-space-1)}
+.material-graph-workbench-dialog .material-graph-node-list strong{font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption);color:var(--apple-accent)}
+.material-graph-workbench-dialog .material-graph-node-list small{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
+.material-graph-workbench-footer{display:flex;width:100%;align-items:center;justify-content:space-between;gap:var(--apple-space-2);padding:var(--apple-space-4)}
+.material-graph-workbench-footer .material-graph-meta{min-width:0;color:var(--apple-text-secondary);font-size:var(--apple-type-caption)}
+.material-graph-workbench-footer>.native-action-button{margin-left:auto;min-width:64px;height:36px;min-height:36px;padding:0 var(--apple-space-3);border:0;font-size:var(--apple-type-subheadline);line-height:var(--apple-leading-caption)}
+@media(max-width:760px){.material-graph-workbench-filters{grid-template-columns:1fr}.material-graph-workbench-footer .material-graph-meta span{flex-wrap:wrap}}
 .material-relation-field{display:grid;gap:var(--apple-space-2)}
 .material-relation-field-chips{display:flex;flex-wrap:wrap;gap:var(--apple-space-1-5)}
 .material-relation-field-chips button{display:inline-flex;align-items:center;gap:var(--apple-space-1);padding:var(--apple-space-1) var(--apple-space-2);border-radius:var(--apple-radius-pill);background:var(--apple-control);color:var(--apple-text);font-size: var(--apple-type-caption)}
 @media(max-width:760px){.material-relations-toolbar{align-items:flex-start;flex-direction:column}.material-relation-editor,.material-relation-columns,.material-relation-type-editor{grid-template-columns:1fr}.material-relation-targets{grid-template-columns:1fr}.material-relation-editor>.native-select-field{grid-column:1/-1}.material-graph-canvas{min-height:260px}.material-graph-workbench{padding:0}.material-graph-workbench-dialog{height:100%;border-radius:0}}
+
+/* 关系页、编辑和类型设置使用独立子视图；图谱工作台与共享画布不受影响。 */
+.material-detail-dialog .material-relations-panel.material-relations-subview{gap:var(--apple-space-3);padding:0}
+.material-relations-subview :is(.material-relations-overview,.material-relation-types-page){display:grid;gap:var(--apple-space-3)}
+.material-relations-subview :is(.material-relations-toolbar,.material-relation-subview-header)>div:first-child{display:grid;gap:var(--apple-space-1)}
+.material-relations-subview .material-relations-toolbar{display:grid;gap:var(--apple-space-3)}
+.material-relations-subview .material-relations-toolbar>.button-row{display:flex;flex-wrap:wrap;width:100%;gap:var(--apple-space-2)}
+.material-relations-subview :is(h3,.material-relation-list>header strong){margin:0;color:var(--apple-text);font-size:var(--apple-type-section);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-form)}
+.material-relations-subview :is(.material-relations-toolbar small,.material-relation-subview-header p){margin:0;color:var(--apple-text-secondary);font-size:var(--apple-type-body);line-height:var(--apple-leading-form)}
+.material-relations-subview .material-relation-subview-header{display:flex;align-items:start;justify-content:space-between;gap:var(--apple-space-3)}
+.material-relations-subview .material-relation-types-trigger{margin-left:auto}
+.material-relations-subview .material-relation-switch{width:auto;height:36px;gap:var(--apple-space-2);padding:0;background:transparent}
+.material-relations-subview .material-relation-switch>.native-segmented-thumb{display:none}
+.material-relations-subview .material-relation-switch>.native-segmented-option{flex:0 0 auto;min-width:64px;height:36px;padding-inline:var(--apple-space-3);background:var(--apple-control);color:var(--apple-text)}
+.material-relations-subview .material-relation-switch.has-thumb>.native-segmented-option.active{background:var(--apple-control)}
+.material-relations-subview .material-relation-overview-filters{gap:var(--apple-space-3);padding:0;border:0;border-radius:0;background:transparent}
+.material-relations-subview :is(.material-relation-overview-filters,.material-relation-editor,.material-relation-type-editor,.material-relation-type-options) .native-select-field>label{display:grid;width:100%;gap:var(--apple-space-1);padding:0;border:0;background:transparent}
+.material-relations-subview :is(.material-relation-overview-filters,.material-relation-editor,.material-relation-type-editor,.material-relation-type-options) .native-select-field>label::before,
+.material-relations-subview :is(.material-relation-overview-filters,.material-relation-editor,.material-relation-type-editor,.material-relation-type-options) .native-select-field>label::after{display:none}
+.material-relations-subview :is(.material-relation-overview-filters,.material-relation-editor,.material-relation-type-editor,.material-relation-type-options) :is(select.native-select,input.native-text-field){width:100%;min-width:0;height:36px;min-height:36px;padding:var(--apple-space-1) var(--apple-space-2);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-field);background:var(--apple-surface);color:var(--apple-text);font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form)}
+.material-relations-subview :is(.native-select-field label>span,.material-relation-search>span,.material-relation-type-editor>label>span,.material-relation-type-color-field>span){color:var(--apple-text-secondary);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
+.material-relations-subview :is(.material-relation-editor,.material-relation-type-editor){grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--apple-space-3);margin:0;padding:0;border:0;border-radius:0;background:transparent}
+.material-relations-subview .material-relation-editor>.material-relation-subview-header{grid-column:1/-1}
+.material-relations-subview .material-relation-editor>.material-relation-switch{justify-self:start}
+.material-relations-subview .material-relation-editor>.material-relation-switch>.native-segmented-option{min-width:150px}
+.material-relations-subview .material-relation-editor>.native-select-field{grid-column:auto}
+.material-relations-subview .material-relation-editor>.material-relation-search{grid-column:1;gap:var(--apple-space-1)}
+.material-relations-subview .material-relation-targets{grid-template-columns:1fr;gap:0}
+.material-relations-subview .material-relation-target{min-height:61px;gap:var(--apple-space-1);padding:var(--apple-space-2-5);border:0;border-bottom:1px solid var(--apple-divider);border-radius:0;background:transparent}
+.material-relations-subview .material-relation-target.selected{background:var(--apple-control)}
+.material-relations-subview .material-relation-target strong{font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
+.material-relations-subview .material-relation-target.selected strong{color:var(--semantic-action-primary)}
+.material-relations-subview .material-relation-target small{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
+.material-relations-subview :is(.material-relation-context-options,.material-relation-editor-tools){grid-column:1/-1}
+.material-relations-subview :is(.material-relation-context-options,.material-relation-type-options){display:grid;gap:var(--apple-space-3)}
+.material-relations-subview :is(.material-relation-context-options,.material-relation-type-options)>summary{color:var(--apple-text-secondary);font-size:var(--apple-type-caption);cursor:pointer}
+.material-relations-subview .material-relation-editor>.native-segmented{grid-column:1/-1}
+.material-relations-subview .material-relation-type-editor>label{gap:var(--apple-space-1)}
+.material-relations-subview .material-relation-type-editor>.native-checkbox{display:flex;align-items:center;grid-column:1/-1;min-height:32px}
+.material-relations-subview .material-relation-type-editor>.native-action-button{grid-column:1/-1;justify-self:start}
+.material-relations-subview .material-relation-type-color-field{display:grid;gap:var(--apple-space-1)}
+.material-relations-subview :is(.material-relation-type-list,.material-projection-status){margin:0}
+.material-relations-subview .material-relation-columns{gap:var(--apple-space-4)}
+.material-relations-subview .material-relation-list{gap:var(--apple-space-3)}
+.material-relations-subview .material-relation-list>header{padding:0;color:var(--apple-text)}
+.material-relations-subview .material-relation-list>header>svg,
+.material-relations-subview .material-relation-open>svg{display:none}
+.material-relations-subview .material-relation-card{border:0;border-bottom:1px solid var(--apple-divider);border-radius:0;background:transparent}
+.material-relations-subview .material-relation-open{min-height:61px;padding:var(--apple-space-2-5)}
+.material-relations-subview .material-relation-open>span{gap:var(--apple-space-1)}
+.material-relations-subview .material-relation-open strong{font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
+.material-relations-subview .material-relation-open small{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
+.material-relations-subview .material-relation-card>.native-icon-action{opacity:0}
+.material-relations-subview .material-relation-card:is(:hover,:focus-within)>.native-icon-action{opacity:1}
+.material-relations-subview .material-relation-list>.native-empty-state{min-height:61px;align-content:start;justify-items:start;padding:var(--apple-space-2-5);background:transparent}
+.material-relations-subview .material-relation-empty{justify-items:start;text-align:left}
+.material-relations-subview .material-relation-empty>.native-empty-state-icon{justify-self:center}
+.material-relations-subview .material-relation-empty>p{max-width:none}
+.material-relations-subview .material-relation-empty>.native-empty-state-action{margin-top:0}
+.material-relations-subview .material-relation-help{border:0;border-radius:0;background:transparent}
+.material-relations-subview .material-relation-help>summary{padding:0;font-size:var(--apple-type-caption)}
+.material-relations-subview .material-relation-help>p{margin:var(--apple-space-3) 0}
+@media(hover:none){.material-relations-subview .material-relation-card>.native-icon-action{opacity:1}}
+@media(max-width:760px){
+  .material-relations-subview :is(.material-relation-editor,.material-relation-type-editor,.material-relation-columns){grid-template-columns:1fr}
+  .material-relations-subview .material-relation-editor>.material-relation-search{grid-column:1/-1}
+  .material-relations-subview .material-relation-subview-header{flex-wrap:wrap}
+  .material-relations-subview .material-relation-editor>.material-relation-switch>.native-segmented-option{min-width:0}
+}
+
+.material-graph-empty-dialog {
+  border: 0;
+  border-radius: var(--apple-radius-dialog);
+  width: min(720px, 100%);
+  height: min(323px, calc(100dvh - 32px));
+}
+
+.material-graph-empty-dialog .native-dialog-header {
+  height: 83px;
+  padding: var(--apple-space-4);
+  background: var(--apple-surface);
+  min-height: 83px;
+  flex: 0 0 83px;
+}
+
+.material-graph-empty-dialog .native-dialog-body {
+  padding: var(--apple-space-3);
+}
+
+.material-graph-empty-content {
+  display: grid;
+  justify-items: start;
+  gap: var(--apple-space-3);
+}
+
+.material-graph-empty-content > strong {
+  font-size: var(--apple-type-title-2);
+  font-weight: var(--apple-weight-medium);
+  line-height: var(--apple-leading-section);
+}
+
+.material-graph-empty-content > p {
+  margin: 0;
+  color: var(--apple-text-secondary);
+  line-height: var(--apple-leading-body);
+}
+
+.material-graph-empty-content > small {
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+  line-height: var(--apple-leading-caption);
+}
+
+.material-graph-empty-content > .native-asset-icon {
+  color: var(--apple-text-secondary);
+}
+
+.material-graph-empty-dialog .native-dialog-header .native-icon-button {
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+}
+
+.material-graph-empty-content > .native-action-button {
+  min-width: 0;
+  border: 0;
+  padding-inline: var(--apple-space-3);
+}

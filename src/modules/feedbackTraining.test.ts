@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { activeFeedbackEvents, type FeedbackEvent } from './feedbackSystem'
 import {
+  feedbackCompletedVerificationEvents,
   feedbackTrainingCapabilities,
   feedbackTrainingNextStage,
   feedbackTrainingRecords,
@@ -33,6 +34,26 @@ function trainingEvent(
 }
 
 describe('feedback training records', () => {
+  it('keeps an unresolved verification pending while a deliberate skip still ends it', () => {
+    const start = [
+      trainingEvent('prediction', 'prediction', 'intent', 'predicted'),
+      trainingEvent('adjustment', 'adjustment', 'action', 'adjusted', {
+        meta: { followUpAt: '2026-08-02T08:00:00.000Z', training: true, trainingStage: 'adjustment' },
+      }),
+    ]
+    const verification = (value: string) => trainingEvent(`verification:${value}`, 'verification', 'reflection', value, {
+      createdAt: '2026-08-03T08:00:00.000Z',
+      meta: { countsTowardRetention: true, training: true, trainingStage: 'verification' },
+    })
+    const unresolved = feedbackTrainingRecords([...start, verification('unresolved')])[0]
+    expect(unresolved.status).toBe('pending')
+    expect(isFeedbackTrainingDue(unresolved, new Date('2026-08-03T09:00:00.000Z'))).toBe(true)
+    expect(feedbackCompletedVerificationEvents(unresolved)).toHaveLength(0)
+    const skipped = feedbackTrainingRecords([...start, verification('skipped')])[0]
+    expect(skipped.status).toBe('verified')
+    expect(feedbackCompletedVerificationEvents(skipped)).toHaveLength(1)
+  })
+
   it('reuses the derived record list for the same immutable event snapshot', () => {
     const events = [trainingEvent('prediction', 'prediction', 'intent', 'predicted')]
     const first = feedbackTrainingRecords(events)

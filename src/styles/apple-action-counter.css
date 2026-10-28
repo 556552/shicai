@@ -180,6 +180,7 @@
 
 .action-counter-field input,
 .action-counter-note {
+  resize: none;
   min-height: var(--apple-control-height);
 }
 
@@ -190,13 +191,13 @@
 .action-counter-note {
   height: var(--apple-control-height);
   padding: var(--apple-space-1-5) var(--apple-space-2);
-  resize: vertical;
+  resize: none;
 }
 
 .action-counter-words {
   min-height: 94px;
   height: 94px;
-  resize: vertical;
+  resize: none;
 }
 
 .action-counter-field > small {
@@ -213,8 +214,8 @@
 
 .action-counter-options .native-checkbox {
   min-height: var(--apple-space-8);
-  gap: var(--apple-space-3);
-  padding-left: var(--apple-space-2);
+  gap: var(--apple-space-1);
+  padding-left: 0;
   color: var(--apple-text);
   font-size: var(--apple-type-body);
   line-height: var(--apple-leading-form);

@@ -1,13 +1,12 @@
 import './materialRelationsStyleLoader'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import relationEmptyAsset from '../assets/states/file-text.svg'
 import {
   ArrowDownLeft,
   ArrowUpRight,
   Link2,
   Network,
   Pencil,
-  Plus,
-  RefreshCw,
-  Settings2,
   Trash2,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -95,6 +94,7 @@ export function MaterialRelationsPanel({
   const panelRef = useRef<HTMLElement>(null)
   const deleteOpenerRef = useRef<HTMLElement | null>(null)
   const [formOpen, setFormOpen] = useState(false)
+  const [typesOpen, setTypesOpen] = useState(false)
   const [editing, setEditing] = useState<MaterialRelation | null>(null)
   const [direction, setDirection] = useState<RelationDirection>('outgoing')
   const [typeKey, setTypeKey] = useState('')
@@ -177,6 +177,15 @@ export function MaterialRelationsPanel({
     }
   }, [backend, formOpen, groupId, item.id, searchTerm, targetSearchKey])
 
+  // 子页真正替换内容；返回时保留表单草稿，并把焦点和滚动位置带回当前页标题。
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      panelRef.current?.closest<HTMLElement>('.material-detail-body')?.scrollTo({ top: 0 })
+      panelRef.current?.querySelector<HTMLElement>('[data-relations-heading]')?.focus({ preventScroll: true })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [typesOpen, formOpen])
+
   const visibleRelations = typeFilter
     ? relations.filter((relation) => relation.typeKey === typeFilter)
     : relations
@@ -196,6 +205,12 @@ export function MaterialRelationsPanel({
     } finally {
       setBusy(false)
     }
+  }
+
+  function openTypes() {
+    setTypeDraft(types.find((type) => type.key === (formOpen ? typeKey : typeFilter))
+      ?? types.find((type) => type.enabled) ?? types[0] ?? EMPTY_TYPE_DRAFT)
+    setTypesOpen(true)
   }
 
   function openEditor(relation?: MaterialRelation) {
@@ -361,32 +376,19 @@ export function MaterialRelationsPanel({
     }
   }
 
-  return (
-    <section className="material-relations-panel native-dialog-body" aria-busy={loading || busy} ref={panelRef}>
-      <header className="material-relations-toolbar">
-        <div>
-          <strong>素材关系</strong>
-          <small>{visibleRelations.length} 条双向可见关系</small>
-        </div>
-        <div className="button-row">
-          <NativeSegmentedControl<RelationsView>
-            label="关系视图"
-            value={view}
-            onChange={setView}
-            options={[
-              { value: 'links', label: '链接' },
-              { value: 'graph', label: '图谱' },
-            ]}
-          />
-          <NativeButton className="native-action-button" leadingIcon={<RefreshCw size={15} />} onClick={() => void reload()}>
-            刷新
-          </NativeButton>
-          <NativeButton className="native-action-button primary" leadingIcon={<Plus size={15} />} onClick={() => openEditor()}>
-            建立关系
-          </NativeButton>
-        </div>
-      </header>
+  const learningActions = (
+    <div className="button-row">
+      <NativeButton className="native-action-button" disabled={busy} onClick={() => void startRelationLearning('path')}>
+        沿关系学习
+      </NativeButton>
+      <NativeButton className="native-action-button" disabled={busy} onClick={() => void startRelationLearning('contradiction')}>
+        矛盾复习
+      </NativeButton>
+    </div>
+  )
 
+  return (
+    <section className="material-relations-panel material-relations-subview native-dialog-body" data-subview={typesOpen ? 'types' : formOpen ? 'editor' : 'overview'} aria-busy={loading || busy} ref={panelRef}>
       {loadError ? (
         <div className="material-relations-notice" role="alert">
           <span>{loadError}</span>
@@ -395,29 +397,87 @@ export function MaterialRelationsPanel({
       ) : null}
       {notice ? <div className="material-relations-notice" role="status">{notice}</div> : null}
 
-      <div className="material-relation-filters">
-        <NativeSelectField
-          label="按类型筛选"
-          value={typeFilter}
-          onChange={setTypeFilter}
-          options={[
-            { value: '', label: '全部类型' },
-            ...types.map((type) => ({ value: type.key, label: type.forwardName })),
-          ]}
-        />
-        <div className="button-row">
-          <NativeButton className="native-action-button" disabled={busy} onClick={() => void startRelationLearning('path')}>
-            沿关系学习
-          </NativeButton>
-          <NativeButton className="native-action-button" disabled={busy} onClick={() => void startRelationLearning('contradiction')}>
-            矛盾复习
-          </NativeButton>
+      {typesOpen ? (
+        <div className="material-relation-types-page">
+          <RelationSubviewHeader
+            title="关系类型"
+            description="编辑正向、反向名称及学习角色"
+            onBack={() => setTypesOpen(false)}
+            backLabel={formOpen ? (editing ? '返回编辑关系' : '返回建立关系') : '返回关系'}
+            disabled={busy}
+          />
+          <div className="material-relation-type-editor">
+            <label><span>类型键</span><NativeTextField value={typeDraft.key} placeholder="输入类型标识" onChange={(event) => setTypeDraft({ ...typeDraft, key: event.target.value.toLowerCase() })} /></label>
+            <label><span>正向名称</span><NativeTextField value={typeDraft.forwardName} placeholder="输入正向名称" onChange={(event) => setTypeDraft({ ...typeDraft, forwardName: event.target.value })} /></label>
+            <label><span>反向名称</span><NativeTextField value={typeDraft.reverseName} placeholder="输入反向名称" onChange={(event) => setTypeDraft({ ...typeDraft, reverseName: event.target.value })} /></label>
+            <NativeSelectField
+              label="学习角色"
+              value={typeDraft.learningRole}
+              onChange={(value) => setTypeDraft({ ...typeDraft, learningRole: value })}
+              options={[
+                { value: 'none', label: '不参与学习' },
+                { value: 'path', label: '学习路径' },
+                { value: 'contradiction', label: '矛盾复习' },
+              ]}
+            />
+            <NativeCheckbox label="对称关系" checked={typeDraft.symmetric} onChange={(event) => setTypeDraft({ ...typeDraft, symmetric: event.target.checked })} />
+            <NativeButton
+              className="native-action-button primary"
+              busy={busy}
+              disabled={!typeDraft.key.trim() || !typeDraft.forwardName.trim() || !typeDraft.reverseName.trim()}
+              onClick={() => void saveType()}
+            >
+              保存类型
+            </NativeButton>
+          </div>
+          <details className="material-relation-type-options">
+            <summary>其他类型与图引擎</summary>
+            <div className="button-row">
+              <NativeButton className="native-action-button" disabled={busy} onClick={() => setTypeDraft(EMPTY_TYPE_DRAFT)}>新增类型</NativeButton>
+            </div>
+            <div className="material-relation-type-list">
+              {types.map((type) => (
+                <div className="material-relation-type-row" key={type.key}>
+                  <span className="material-relation-color" style={{ backgroundColor: type.color ?? 'var(--apple-text-secondary)' }} />
+                  <NativeButton className="material-relation-type-edit" onClick={() => setTypeDraft(type)}>
+                    <strong>{type.forwardName}</strong>
+                    <small>{type.symmetric ? '对称关系' : `反向：${type.reverseName}`} · {type.key} · 学习 {learningRoleLabel(type.learningRole)}{type.enabled ? '' : ' · 已停用'}</small>
+                  </NativeButton>
+                  <NativeButton className="native-icon-action" title="删除关系类型" disabled={busy} onClick={(event) => { event.currentTarget.focus(); requestDelete({ kind: 'type', value: type }) }}>
+                    <Trash2 size={15} />
+                  </NativeButton>
+                </div>
+              ))}
+            </div>
+            <label className="material-relation-type-color-field">
+              <span>颜色</span>
+              <NativeTextField value={typeDraft.color ?? ''} placeholder="可选十六进制颜色" onChange={(event) => setTypeDraft({ ...typeDraft, color: event.target.value })} />
+            </label>
+            <div className="material-projection-status">
+              <div>
+                <strong>{projection?.enabled ? 'Neo4j 投影' : 'SQL 内置图引擎'}</strong>
+                <small>
+                  {projection?.enabled
+                    ? `状态 ${projection.status} · 待处理 ${projection.pendingCount} · 失败 ${projection.failedCount}`
+                    : '默认模式，无外部服务依赖'}
+                </small>
+              </div>
+              <NativeButton className="native-action-button" disabled={!projection?.enabled} onClick={() => void rebuildProjection()}>
+                重建投影
+              </NativeButton>
+            </div>
+          </details>
         </div>
-      </div>
-
-      {formOpen ? (
+      ) : formOpen ? (
         <div className="material-relation-editor">
+          <RelationSubviewHeader
+            title={editing ? '编辑关系' : '建立关系'}
+            description={`当前素材：${nodeLabel({ id: item.id, title: item.title, valuePreview: item.value })}`}
+            onBack={() => { setFormOpen(false); setEditing(null) }}
+            disabled={busy}
+          />
           <NativeSegmentedControl<RelationDirection>
+            className="material-relation-switch"
             label="关系方向"
             value={direction}
             onChange={setDirection}
@@ -435,7 +495,7 @@ export function MaterialRelationsPanel({
           <NativeSelectField
             label="目标素材库"
             value={groupId}
-            onChange={setGroupId}
+            onChange={(value) => { setGroupId(value); setTargetId(null) }}
             options={[
               { value: '', label: '全部素材库' },
               ...groups.map((group) => ({ value: `${group.id}`, label: group.name })),
@@ -446,7 +506,7 @@ export function MaterialRelationsPanel({
             <NativeTextField
               value={searchTerm}
               placeholder="输入标题或正文，也可留空浏览最近素材"
-              onChange={(event) => setSearchTerm(event.target.value)}
+              onChange={(event) => { setSearchTerm(event.target.value); setTargetId(null) }}
             />
           </label>
           <div className="material-relation-targets" role="listbox" aria-label="目标素材">
@@ -461,34 +521,73 @@ export function MaterialRelationsPanel({
                 onClick={() => setTargetId(target.id)}
               >
                 <strong>{nodeLabel(target)}</strong>
-                <small>{target.groupName} · #{target.id}</small>
+                <small>{target.groupName}</small>
               </NativeButton>
             )) : null}
           </div>
-          <label className="material-relation-context">
-            <span>关系说明（可选）</span>
-            <NativeTextArea
-              value={context}
-              maxLength={1000}
-              placeholder="记录引用位置、判断依据或关系语境"
-              onChange={(event) => setContext(event.target.value)}
-            />
-          </label>
           <div className="button-row">
-            <NativeButton className="native-action-button" onClick={() => { setFormOpen(false); setEditing(null) }}>取消</NativeButton>
+            <NativeButton className="native-action-button" disabled={busy} onClick={() => { setFormOpen(false); setEditing(null) }}>取消</NativeButton>
             <NativeButton
               className="native-action-button primary"
               busy={busy}
-              disabled={!targetId || !typeKey}
+              disabled={targetsLoading || !targetId || !typeKey}
               onClick={() => void saveRelation()}
             >
               {editing ? '更新关系' : '保存关系'}
             </NativeButton>
           </div>
+          <details className="material-relation-context-options">
+            <summary>关系说明（可选）</summary>
+            <NativeTextArea
+              aria-label="关系说明"
+              value={context}
+              maxLength={1000}
+              placeholder="记录引用位置、判断依据或关系语境"
+              onChange={(event) => setContext(event.target.value)}
+            />
+          </details>
+          <div className="button-row material-relation-editor-tools">
+            <NativeButton className="native-action-button" disabled={busy} onClick={openTypes}>关系类型设置</NativeButton>
+          </div>
         </div>
-      ) : null}
-
-      {loading ? (
+      ) : (
+        <div className="material-relations-overview">
+          <header className="material-relations-toolbar">
+            <div>
+              <h3 data-relations-heading tabIndex={-1}>素材关系</h3>
+              <small>{visibleRelations.length} 条双向可见关系</small>
+            </div>
+            <div className="button-row">
+              <NativeSegmentedControl<RelationsView>
+                className="material-relation-switch"
+                label="关系视图"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: 'links', label: '链接' },
+                  { value: 'graph', label: '图谱' },
+                ]}
+              />
+              <NativeButton className="native-action-button" disabled={loading || busy} onClick={() => void reload()}>刷新</NativeButton>
+              <NativeButton className="native-action-button primary" disabled={busy} onClick={() => openEditor()}>建立关系</NativeButton>
+              <NativeButton className="native-action-button material-relation-types-trigger" disabled={busy} onClick={openTypes}>关系类型</NativeButton>
+            </div>
+          </header>
+          {relations.length || typeFilter ? (
+            <div className="material-relation-filters material-relation-overview-filters">
+              <NativeSelectField
+                label="按类型筛选"
+                value={typeFilter}
+                onChange={setTypeFilter}
+                options={[
+                  { value: '', label: '全部类型' },
+                  ...types.map((type) => ({ value: type.key, label: type.forwardName })),
+                ]}
+              />
+              {learningActions}
+            </div>
+          ) : null}
+          {loading ? (
         <NativeEmptyState title="正在读取素材关系..." />
       ) : view === 'graph' ? (
         <div className="material-graph-stack">
@@ -583,63 +682,21 @@ export function MaterialRelationsPanel({
           />
         </div>
       ) : (
-        <NativeEmptyState title="尚未建立素材关系" description="建立引用、支持、矛盾或派生关系后，两端都会立即显示。" />
+        <NativeEmptyState
+          className="material-relation-empty"
+          icon={<NativeAssetIcon asset={relationEmptyAsset} size={24} />}
+          title="尚未建立素材关系"
+          description="建立引用、支持、矛盾或派生关系后，两端都会立即显示。"
+          action={<NativeButton className="native-action-button primary" disabled={busy} onClick={() => openEditor()}>建立关系</NativeButton>}
+        />
       )}
-
-      <details className="material-relation-help">
-        <summary>关系如何使用</summary>
-        <p>关系是双向可见的：在任一端打开详情都能看到。学习角色可在类型里配置，不写死某种类型名称。</p>
-      </details>
-      <details className="material-relation-settings">
-        <summary><Settings2 size={15} /> 关系类型与图引擎</summary>
-        <div className="material-relation-type-list">
-          {types.map((type) => (
-            <div className="material-relation-type-row" key={type.key}>
-              <span className="material-relation-color" style={{ backgroundColor: type.color ?? 'var(--apple-text-secondary)' }} />
-              <NativeButton className="material-relation-type-edit" onClick={() => setTypeDraft(type)}>
-                <strong>{type.forwardName}</strong>
-                <small>{type.symmetric ? '对称关系' : `反向：${type.reverseName}`} · {type.key} · 学习 {learningRoleLabel(type.learningRole)}{type.enabled ? '' : ' · 已停用'}</small>
-              </NativeButton>
-              <NativeButton className="native-icon-action" title="删除关系类型" disabled={busy} onClick={(event) => { event.currentTarget.focus(); requestDelete({ kind: 'type', value: type }) }}>
-                <Trash2 size={15} />
-              </NativeButton>
-            </div>
-          ))}
+          <details className="material-relation-help">
+            <summary>关系如何使用</summary>
+            <p>关系是双向可见的：在任一端打开详情都能看到。学习角色可在类型里配置。</p>
+            {!relations.length && !typeFilter ? learningActions : null}
+          </details>
         </div>
-        <div className="material-relation-type-editor">
-          <label><span>类型标识</span><NativeTextField value={typeDraft.key} placeholder="例如 cites" onChange={(event) => setTypeDraft({ ...typeDraft, key: event.target.value.toLowerCase() })} /></label>
-          <label><span>正向名称</span><NativeTextField value={typeDraft.forwardName} placeholder="引用" onChange={(event) => setTypeDraft({ ...typeDraft, forwardName: event.target.value })} /></label>
-          <label><span>反向名称</span><NativeTextField value={typeDraft.reverseName} placeholder="被引用" onChange={(event) => setTypeDraft({ ...typeDraft, reverseName: event.target.value })} /></label>
-          <label><span>颜色</span><NativeTextField value={typeDraft.color ?? ''} placeholder="可选十六进制颜色" onChange={(event) => setTypeDraft({ ...typeDraft, color: event.target.value })} /></label>
-          <NativeSelectField
-            label="学习角色"
-            value={typeDraft.learningRole}
-            onChange={(value) => setTypeDraft({ ...typeDraft, learningRole: value })}
-            options={[
-              { value: 'none', label: '不参与学习' },
-              { value: 'path', label: '学习路径' },
-              { value: 'contradiction', label: '矛盾复习' },
-            ]}
-          />
-          <NativeCheckbox label="对称关系" checked={typeDraft.symmetric} onChange={(event) => setTypeDraft({ ...typeDraft, symmetric: event.target.checked })} />
-          <NativeButton className="native-action-button" disabled={!typeDraft.key || !typeDraft.forwardName || !typeDraft.reverseName} onClick={() => void saveType()}>
-            保存类型
-          </NativeButton>
-        </div>
-        <div className="material-projection-status">
-          <div>
-            <strong>{projection?.enabled ? 'Neo4j 投影' : 'SQL 内置图引擎'}</strong>
-            <small>
-              {projection?.enabled
-                ? `状态 ${projection.status} · 待处理 ${projection.pendingCount} · 失败 ${projection.failedCount}`
-                : '默认模式，无外部服务依赖'}
-            </small>
-          </div>
-          <NativeButton className="native-action-button" disabled={!projection?.enabled} onClick={() => void rebuildProjection()}>
-            重建投影
-          </NativeButton>
-        </div>
-      </details>
+      )}
       {pendingDelete ? <DialogPortal><NativeDialog
         className="confirm-dialog"
         label={pendingDelete.kind === 'relation' ? '删除素材关系' : '删除关系类型'}
@@ -657,6 +714,30 @@ export function MaterialRelationsPanel({
         {deleteError ? <p role="alert">{deleteError}</p> : null}
       </NativeDialog></DialogPortal> : null}
     </section>
+  )
+}
+
+function RelationSubviewHeader({
+  title,
+  description,
+  onBack,
+  backLabel = '返回关系',
+  disabled,
+}: {
+  title: string
+  description: ReactNode
+  onBack: () => void
+  backLabel?: string
+  disabled: boolean
+}) {
+  return (
+    <header className="material-relation-subview-header">
+      <div>
+        <h3 data-relations-heading tabIndex={-1}>{title}</h3>
+        <p>{description}</p>
+      </div>
+      <NativeButton className="native-action-button" disabled={disabled} onClick={onBack}>{backLabel}</NativeButton>
+    </header>
   )
 }
 
