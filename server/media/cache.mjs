@@ -8,6 +8,7 @@ export const MEDIA_MISSING_CACHE_SECONDS = 60
 
 const assetDataUrlCache = new Map()
 const missingMediaCache = new Map()
+const mediaScopeGenerations = { material: 0, history: 0, background: 0 }
 const mediaAssetRowCache = new Map()
 let backgroundSummaryCache = null
 
@@ -28,7 +29,7 @@ export function setCachedAssetDataUrl(cacheKey, value) {
 }
 
 export function mediaMissingCacheKey(scope, id, variant) {
-  return `${scope}:${Number(id)}:${variant}`
+  return `${scope}:${Number(id)}:${variant}:${mediaScopeGenerations[scope] ?? 0}`
 }
 
 export function hasCachedMissingMedia(cacheKey) {
@@ -83,33 +84,51 @@ async function mediaAssetRow(conn, scope, id) {
   return null
 }
 
-export async function cachedMediaAssetRow(conn, scope, id) {
+export async function cachedMediaAssetRow(withConnection, scope, id) {
   const cacheKey = `${scope}:${Number(id)}`
   const cached = mediaAssetRowCache.get(cacheKey)
   if (cached && cached.expiresAt > Date.now()) {
     mediaAssetRowCache.delete(cacheKey)
     mediaAssetRowCache.set(cacheKey, cached)
-    return cached.row
+    return cached.promise
   }
   mediaAssetRowCache.delete(cacheKey)
-  const row = await mediaAssetRow(conn, scope, id)
-  mediaAssetRowCache.set(cacheKey, { row, expiresAt: Date.now() + MEDIA_ROW_CACHE_MS })
+  // 先登记在途请求：相同图片只租一次连接，命中缓存完全不占连接池。
+  const entry = { expiresAt: Infinity, promise: null }
+  entry.promise = Promise.resolve().then(() => withConnection((conn) => mediaAssetRow(conn, scope, id)))
+    .then((row) => {
+      entry.expiresAt = Date.now() + MEDIA_ROW_CACHE_MS
+      return row
+    }).catch((error) => {
+      // 失效或淘汰后的旧任务不能清除后来建立的新缓存。
+      if (mediaAssetRowCache.get(cacheKey) === entry) mediaAssetRowCache.delete(cacheKey)
+      throw error
+    })
+  mediaAssetRowCache.set(cacheKey, entry)
   while (mediaAssetRowCache.size > MEDIA_ROW_CACHE_LIMIT) {
     mediaAssetRowCache.delete(mediaAssetRowCache.keys().next().value)
   }
-  return row
+  return entry.promise
 }
 
-export function getBackgroundSummaryCache() {
+export function cachedBackgroundSummary(loader) {
+  if (!backgroundSummaryCache) {
+    // Promise 本身就是代际标识，清理后旧查询结束也不会重新填回缓存。
+    const pending = Promise.resolve().then(loader).catch((error) => {
+      if (backgroundSummaryCache === pending) backgroundSummaryCache = null
+      throw error
+    })
+    backgroundSummaryCache = pending
+  }
   return backgroundSummaryCache
-}
-
-export function setBackgroundSummaryCache(value) {
-  backgroundSummaryCache = value
 }
 
 export function clearMediaRuntimeCaches(scope = '') {
   const prefix = scope ? `${scope}:` : ''
+  // 缺失检查跨越异步 SQL / stat，旧请求只能写入已失效的代际键。
+  for (const key of Object.keys(mediaScopeGenerations)) {
+    if (!scope || scope === key) mediaScopeGenerations[key] += 1
+  }
   for (const key of mediaAssetRowCache.keys()) {
     if (!prefix || key.startsWith(prefix)) mediaAssetRowCache.delete(key)
   }

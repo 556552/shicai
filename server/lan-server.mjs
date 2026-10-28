@@ -349,7 +349,7 @@ const server = http.createServer(async (req, res) => {
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/api/media/')) {
       if (!requireScopedAccess(req, res, 'serve_media_asset')) return
       if (await maintenanceBarrier.runShared(
-        () => serveMediaAsset(req, res, url, { withConfiguredConn, sendJson, securityHeaders: SECURITY_HEADERS }),
+        () => serveMediaAsset(req, res, url, { withConfiguredConn: withConfiguredReadConn, sendJson, securityHeaders: SECURITY_HEADERS }),
       )) return
     }
 

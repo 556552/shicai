@@ -157,8 +157,14 @@ async function loadPdfDocument(file: File, rangeChunkBytes: number) {
     useSystemFonts: true,
     wasmUrl: pdfJsAssetUrl('wasm/'),
   })
+  const proxy = await loadingTask.promise.catch(async (error: unknown) => {
+    // 注册失败不会进入 documents，必须在此回收任务，保留原解析错误供调用方提示。
+    range.abort()
+    await loadingTask.destroy().catch(() => undefined)
+    throw error
+  })
   return {
-    proxy: await loadingTask.promise,
+    proxy,
     destroy: () => loadingTask.destroy(),
   }
 }

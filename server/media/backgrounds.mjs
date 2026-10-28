@@ -1,5 +1,5 @@
 import { assetMediaPath } from './assets.mjs'
-import { getBackgroundSummaryCache, setBackgroundSummaryCache } from './cache.mjs'
+import { cachedBackgroundSummary } from './cache.mjs'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { pageLimit, pageOffset } from '../utils/numbers.mjs'
 import {
@@ -121,26 +121,24 @@ export function backgroundOrderBy(sortMode) {
 }
 
 export async function backgroundAssetSummary(conn) {
-  const cached = getBackgroundSummaryCache()
-  if (cached) return cached
-  const [rows] = await conn.query(`
-    SELECT
-      COUNT(*) AS total,
-      COALESCE(SUM(CASE WHEN enabled = 1 AND weight > 0 THEN 1 ELSE 0 END), 0) AS enabled_count,
-      COALESCE(SUM(CASE WHEN enabled = 0 OR weight <= 0 THEN 1 ELSE 0 END), 0) AS disabled_count,
-      COALESCE(SUM(CASE WHEN enabled = 1 AND weight > 0 THEN weight ELSE 0 END), 0) AS total_weight
-    FROM background_assets
-    WHERE deleted_at IS NULL
-  `)
-  const row = rows[0] ?? {}
-  const summary = {
-    total: Number(row.total ?? 0),
-    enabledCount: Number(row.enabled_count ?? 0),
-    disabledCount: Number(row.disabled_count ?? 0),
-    totalWeight: Number(row.total_weight ?? 0),
-  }
-  setBackgroundSummaryCache(summary)
-  return summary
+  return cachedBackgroundSummary(async () => {
+    const [rows] = await conn.query(`
+      SELECT
+        COUNT(*) AS total,
+        COALESCE(SUM(CASE WHEN enabled = 1 AND weight > 0 THEN 1 ELSE 0 END), 0) AS enabled_count,
+        COALESCE(SUM(CASE WHEN enabled = 0 OR weight <= 0 THEN 1 ELSE 0 END), 0) AS disabled_count,
+        COALESCE(SUM(CASE WHEN enabled = 1 AND weight > 0 THEN weight ELSE 0 END), 0) AS total_weight
+      FROM background_assets
+      WHERE deleted_at IS NULL
+    `)
+    const row = rows[0] ?? {}
+    return {
+      total: Number(row.total ?? 0),
+      enabledCount: Number(row.enabled_count ?? 0),
+      disabledCount: Number(row.disabled_count ?? 0),
+      totalWeight: Number(row.total_weight ?? 0),
+    }
+  })
 }
 
 export function backgroundRandomCandidates(assets) {

@@ -78,6 +78,7 @@ import {
   type ImageOutputFormat,
 } from './documentImportPresets'
 import { loadPdfDocument, type PdfDocumentLike } from './pdfDocumentLoader'
+import { AsyncResourceCache } from './modules/asyncResourceCache'
 import {
   DialogPortal,
   NativeButton,
@@ -331,7 +332,7 @@ export function DocumentImportDialog({
   const [imageViewer, setImageViewer] = useState<ImageViewerState | null>(null)
   const [pdfFullscreen, setPdfFullscreen] = useState(false)
   const [pdfViewScale, setPdfViewScale] = useState(readPdfViewScale)
-  const pdfDocumentsRef = useRef<Map<string, PdfDocumentLike>>(new Map())
+  const pdfDocumentsRef = useRef(new AsyncResourceCache<string, File, PdfDocumentLike>((pdf) => pdf.destroy?.()))
   const pdfFilesRef = useRef<Map<string, File>>(new Map())
   const pdfWorkerSourcesRef = useRef<Set<string>>(new Set())
   const pageUrlsRef = useRef<string[]>([])
@@ -496,9 +497,6 @@ export function DocumentImportDialog({
     () => () => {
       pageUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
       itemUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
-      pdfDocumentsRef.current.forEach((pdf) => {
-        void pdf.destroy?.()
-      })
       pdfDocumentsRef.current.clear()
       pdfFilesRef.current.clear()
       pdfWorkerSourcesRef.current.forEach(releasePdfRenderSource)
@@ -606,10 +604,8 @@ export function DocumentImportDialog({
     const source = pdfSources.find((entry) => entry.id === sourceId)
     if (!source) return
     revokePdfPages(source.pages)
-    const pdf = pdfDocumentsRef.current.get(sourceId)
     pdfDocumentsRef.current.delete(sourceId)
     pdfFilesRef.current.delete(sourceId)
-    void pdf?.destroy?.()
     pdfWorkerSourcesRef.current.delete(sourceId)
     releasePdfRenderSource(sourceId)
     const nextSources = pdfSources.filter((entry) => entry.id !== sourceId)
@@ -629,9 +625,6 @@ export function DocumentImportDialog({
     startDocumentJob()
     setImageViewer(null)
     resetTrackedUrls()
-    pdfDocumentsRef.current.forEach((pdf) => {
-      void pdf.destroy?.()
-    })
     pdfDocumentsRef.current.clear()
     pdfFilesRef.current.clear()
     pdfWorkerSourcesRef.current.forEach(releasePdfRenderSource)
@@ -931,19 +924,22 @@ export function DocumentImportDialog({
     const sourceId = randomId()
     pdfFilesRef.current.set(sourceId, file)
     const workerPageCount = await preparePdfRenderSource(sourceId, file, importPolicy.rangeChunkBytes).catch(() => null)
+    if (pdfFilesRef.current.get(sourceId) !== file) { releasePdfRenderSource(sourceId); return }
     let pdf: PdfDocumentLike | null = null
     if (workerPageCount) {
       pdfWorkerSourcesRef.current.add(sourceId)
     } else {
-      pdf = await loadPdfDocument(file, importPolicy.rangeChunkBytes)
-      pdfDocumentsRef.current.set(sourceId, pdf)
+      pdf = await ensureMainThreadPdfDocument(sourceId).catch((error: unknown) => {
+        // 初始解析失败尚无可移除的来源卡片，不能继续保留大文件引用。
+        if (pdfFilesRef.current.get(sourceId) === file) { pdfFilesRef.current.delete(sourceId); releasePdfRenderSource(sourceId) }
+        throw error
+      })
     }
     if (!isCurrentDocumentJob(jobId)) {
       pdfFilesRef.current.delete(sourceId)
       pdfDocumentsRef.current.delete(sourceId)
       pdfWorkerSourcesRef.current.delete(sourceId)
       releasePdfRenderSource(sourceId)
-      await pdf?.destroy?.()
       return
     }
     if (replaceExisting) {
@@ -993,7 +989,6 @@ export function DocumentImportDialog({
       pdfWorkerSourcesRef.current.delete(sourceId)
       releasePdfRenderSource(sourceId)
       pdfFilesRef.current.delete(sourceId)
-      await pdf?.destroy?.()
       return
     }
     replacePdfPages(pages, sourceId)
@@ -3699,13 +3694,10 @@ export function DocumentImportDialog({
   }
 
   async function ensureMainThreadPdfDocument(sourceId: string) {
-    const current = pdfDocumentsRef.current.get(sourceId)
-    if (current) return current
     const file = pdfFilesRef.current.get(sourceId)
     if (!file) throw new Error('PDF 来源文件已释放')
-    const pdf = await loadPdfDocument(file, importPolicy.rangeChunkBytes)
-    pdfDocumentsRef.current.set(sourceId, pdf)
-    return pdf
+    // 同源并发回退共用一次解析，移除/替换后迟到的结果由缓存释放。
+    return pdfDocumentsRef.current.load(sourceId, file, () => loadPdfDocument(file, importPolicy.rangeChunkBytes))
   }
 
   async function renderPdfPageImage(

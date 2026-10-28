@@ -49,7 +49,12 @@ export async function loadPdfDocument(source: File | ArrayBuffer, rangeChunkByte
     useSystemFonts: true,
     wasmUrl: pdfJsAssetUrl('wasm/'),
   })
-  const document = await loadingTask.promise
+  const document = await loadingTask.promise.catch(async (error: unknown) => {
+    // 解析失败时没有 document 可交给调用方回收；停止迟到的分段回调并释放 PDF.js Worker。
+    documentSource.range?.abort()
+    await loadingTask.destroy().catch(() => undefined)
+    throw error
+  })
   return {
     numPages: document.numPages,
     getPage: (pageNumber) => document.getPage(pageNumber) as unknown as Promise<PdfPageLike>,

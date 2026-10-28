@@ -417,7 +417,7 @@ export async function serveMediaAsset(req, res, url, options = {}) {
     return true
   }
 
-  const row = await withConfiguredConn((conn) => cachedMediaAssetRow(conn, scope, id))
+  const row = await cachedMediaAssetRow(withConfiguredConn, scope, id)
   if (res.destroyed || res.writableEnded) return true
   if (!row) {
     rememberMissingMedia(cacheKey)
