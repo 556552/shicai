@@ -151,7 +151,7 @@ for (const fileName of domainEntries) {
   const repositoryFile = `server/domain/${repositoryBase}.repository.mjs`
   const repositorySource = await read(repositoryFile)
   assert(
-    repositorySource.includes(`export function ${repositoryFactory}(ctx)`),
+    new RegExp(`export\\s+function\\s+${repositoryFactory}\\s*\\(\\s*ctx\\s*(?:,|\\))`).test(repositorySource),
     `${repositoryFile} 缺少 ${repositoryFactory}`,
   )
   assert(
