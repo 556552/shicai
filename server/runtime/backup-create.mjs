@@ -31,6 +31,7 @@ import { loadBackupCompetitionData } from './competition-cohort-backup.mjs'
 import { loadBackupLocalAutomationRecipes } from './backup-local-automation.mjs'
 import { assertBackupSourceBudget } from './backup-budget.mjs'
 import { withConsistentBackupSnapshot } from './backup-snapshot.mjs'
+import { createBackupJsonAssetBudget } from './backup-stream.mjs'
 import { MAX_BACKUP_ASSET_BYTES, MAX_JSON_BODY_BYTES } from './config.mjs'
 import { loadBackupLibraryFileRows, populateBackupLibraryFiles, withLibraryFileBackupLease } from './library-file-backup.mjs'
 
@@ -63,11 +64,12 @@ async function collectBackupData(conn, options = {}) {
   // 中文注释：所有数据库行已装入内存后立即释放一致性快照，媒体文件 I/O 不再长期占用事务和 undo 历史。
   await options.releaseSnapshot?.()
   const warnings = []
-  const assetWriter = createBackupAssetWriter({ assetMode, zipFiles, warnings })
+  const reserveJsonAssetBytes = createBackupJsonAssetBudget(assetMode)
+  const assetWriter = createBackupAssetWriter({ assetMode, zipFiles, warnings, reserveJsonAssetBytes })
   // 媒体读取顺序保持背景、素材、历史、记忆不变，确保告警与 ZIP 清单稳定。
   const backgroundAssets = await createBackupBackgroundAssets(backgroundRows, assetWriter.backupAsset)
   const materials = await populateBackupMaterials(preparedMaterials, assetWriter.backupAsset)
-  const libraryFiles = await populateBackupLibraryFiles(libraryFileRows, { assetMode, zipFiles })
+  const libraryFiles = await populateBackupLibraryFiles(libraryFileRows, { assetMode, zipFiles, reserveJsonAssetBytes })
   const historyMemory = await createBackupHistoryQuoteMemory(historyRows, quoteMemoryRows, {
     assetMode,
     backupAsset: assetWriter.backupAsset,

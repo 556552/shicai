@@ -188,7 +188,9 @@ export async function createBackupHistoryQuoteMemory(historyRows, quoteMemoryRow
             items: mediaItems,
           }
         }
-      } catch {
+      } catch (error) {
+        // 容量拒绝必须终止整个备份，不能降级成缺失历史媒体的成功导出。
+        if (error?.code === 'BACKUP_JSON_ASSET_BUDGET_EXCEEDED') throw error
         warnings.push(`历史媒体数据无法解析：${row.source_label ?? row.group_name ?? historyId}`)
       }
     }

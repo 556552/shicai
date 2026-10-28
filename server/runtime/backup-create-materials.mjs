@@ -6,7 +6,7 @@ import { loadMaterialRelationBackup } from './material-relation-backup.mjs'
 import { MAX_BACKUP_ASSET_BYTES, MAX_JSON_BODY_BYTES } from './config.mjs'
 import { loadMaterialSourceArtifactBackup, losslessBackupMaterialValue } from './source-artifacts.mjs'
 import { backupAssetArchivePath } from './backup-zip.mjs'
-import { addBackupZipEntry, createBackupFileReader } from './backup-stream.mjs'
+import { addBackupZipEntry, createBackupFileReader, createBackupJsonAssetBudget } from './backup-stream.mjs'
 import { normalizeGroupDisplayConfig } from './app-data.mjs'
 
 export async function loadBackupMaterialRows(conn, assetMode) {
@@ -172,8 +172,9 @@ export async function prepareBackupMaterials(conn, rows, { assetMode, settings, 
   }
 }
 
-export function createBackupAssetWriter({ assetMode, zipFiles, warnings }) {
+export function createBackupAssetWriter({ assetMode, zipFiles, warnings, reserveJsonAssetBytes }) {
   let assetBytes = 0
+  const reserveJsonBytes = reserveJsonAssetBytes ?? (assetMode === 'base64' ? createBackupJsonAssetBudget(assetMode) : () => undefined)
   const readBackupFile = createBackupFileReader({
     assetMode,
     warnings,
@@ -225,6 +226,8 @@ export function createBackupAssetWriter({ assetMode, zipFiles, warnings }) {
       baseAsset.thumbnailMimeType = asset.thumbnail_mime_type
       baseAsset.thumbnailSize = Number(asset.thumbnail_size ?? thumbnailContent.length)
     }
+    // 编码前按真实 Buffer 长度计入每个副本，元数据大小不能掩盖重复引用或陈旧文件大小。
+    reserveJsonBytes(Math.ceil(content.length / 3) * 4 + Math.ceil((thumbnailContent?.length ?? 0) / 3) * 4)
     return {
       ...baseAsset,
       dataBase64: content.toString('base64'),

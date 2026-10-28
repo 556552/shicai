@@ -132,30 +132,37 @@ async function sendFile(res, statusCode, filePath, headers = {}) {
   await new Promise((resolve, reject) => {
     const stream = createReadStream(filePath)
     let settled = false
-    const settle = (error) => {
-      if (settled) return
+    let responseDone = false
+    let sourceClosed = false
+    let failure = null
+    const settle = () => {
+      if (settled || !sourceClosed || !responseDone && !failure) return
       settled = true
-      res.off('close', onClose)
+      res.off('close', onResponseDone)
       res.off('error', onResponseError)
-      res.off('finish', onFinish)
+      res.off('finish', onResponseDone)
       stream.off('error', onError)
-      if (error) reject(error)
+      stream.off('close', onSourceClose)
+      if (failure) reject(failure)
       else resolve()
     }
-    const onClose = () => {
+    // 断连后的 open/read 仍可能返回错误；等源流关闭后才移除监听并允许调用方清理临时文件。
+    const onResponseDone = () => {
+      responseDone = true
       if (!stream.destroyed) stream.destroy()
       settle()
     }
-    const onFinish = () => settle()
-    const onError = (error) => settle(error)
+    const onError = (error) => { failure ??= error; settle() }
+    const onSourceClose = () => { sourceClosed = true; settle() }
     const onResponseError = (error) => {
-      if (!stream.destroyed) stream.destroy()
-      settle(error)
+      failure ??= error
+      onResponseDone()
     }
-    res.once('close', onClose)
+    res.once('close', onResponseDone)
     res.once('error', onResponseError)
-    res.once('finish', onFinish)
+    res.once('finish', onResponseDone)
     stream.once('error', onError)
+    stream.once('close', onSourceClose)
     stream.pipe(res)
   })
 }

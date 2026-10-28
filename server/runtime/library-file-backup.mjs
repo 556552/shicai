@@ -71,7 +71,7 @@ async function inspectStoredFile(filePath, size, hash) {
   return absolute
 }
 
-export async function populateBackupLibraryFiles(rows, { assetMode, zipFiles }) {
+export async function populateBackupLibraryFiles(rows, { assetMode, zipFiles, reserveJsonAssetBytes }) {
   // 不包含二进制的备份显式标注，恢复时保留目标库文件，避免元数据备份清空原件。
   if (assetMode === 'omit') return { version: 1, includesFiles: false, files: [], groups: [] }
   const allRows = [...rows.files, ...rows.resources]
@@ -91,6 +91,7 @@ export async function populateBackupLibraryFiles(rows, { assetMode, zipFiles }) 
     const serializedBytes = allRows.reduce((total, row) => total + Math.ceil(Number(row.file_size) / 3) * 4, 0)
       + rows.files.reduce((total, file) => total + (file.preview_path ? Math.ceil(Number(unique.get(file.preview_path)?.file_size || 0) / 3) * 4 : 0), 0)
     if (!Number.isSafeInteger(serializedBytes) || serializedBytes > Math.floor(MAX_JSON_BODY_BYTES / 2)) throw new Error('文件副本超过 JSON 备份容量，请使用 ZIP 备份')
+    reserveJsonAssetBytes?.(serializedBytes)
   }
   const byStoredPath = new Map()
   for (const row of unique.values()) {
