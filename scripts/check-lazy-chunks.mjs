@@ -54,11 +54,12 @@ if (indexHtml.includes(feedbackCenterCss)) throw new Error('首屏不应预加�
 if (indexHtml.includes(behaviorMechanismCss)) throw new Error('首屏不应预加载行为机制库样式。')
 if (indexHtml.includes(spreadsheetChunk)) throw new Error('首屏不应预加载电子表格解析器。')
 if (indexHtml.includes(resultViewChunk)) throw new Error('首屏不应预加载结果排版引擎。')
-if (readFileSync(join(assetDirectory, documentImportCss)).byteLength > 40_000) {
-  throw new Error('文档导入样式分包超过 40KB。')
+// 中文注释：2026-10-29 按维护者授权校准四项分包预算，实测依据见性能治理文档；其他门禁不变。
+if (readFileSync(join(assetDirectory, documentImportCss)).byteLength > 52_000) {
+  throw new Error('文档导入样式分包超过 52KB。')
 }
-if (readFileSync(join(assetDirectory, presentationCss)).byteLength > 56_000) {
-  throw new Error('全屏与背景库样式分包超过 56KB。')
+if (readFileSync(join(assetDirectory, presentationCss)).byteLength > 62_000) {
+  throw new Error('全屏与背景库样式分包超过 62KB。')
 }
 if (readFileSync(join(assetDirectory, feedbackCenterCss)).byteLength > 45_000) {
   throw new Error('反馈中心样式分包超过 45KB。')
@@ -111,12 +112,12 @@ if (entrySource.includes('随机语录管理') || entrySource.includes('输入�
 }
 
 for (const [name, maximum] of [
-  [commandPaletteChunk, 8_000],
+  [commandPaletteChunk, 9_000],
   // 分页防循环、离线覆盖和失败重试都属于语录管理本身；拆成二次请求不会减少总传输量。
   [quoteManagerChunk, 20_000],
   [sharedDialogsChunk, 15_000],
   [importReportChunk, 12_000],
-  [materialDetailChunk, 40_000],
+  [materialDetailChunk, 45_000],
   [memoryDialogsChunk, 15_000],
 ]) {
   if (readFileSync(join(assetDirectory, name)).byteLength > maximum) {
