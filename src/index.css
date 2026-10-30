@@ -1,5 +1,5 @@
 :root {
-  font-family: var(--apple-font, "Noto Sans SC", -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif);
+  font-family: var(--apple-font, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif);
   color: var(--apple-text, #1d1d1f);
   background: var(--apple-bg, #f5f5f7);
   font-synthesis: none;
@@ -33,7 +33,7 @@ body {
   padding: 24px;
   color: var(--apple-text, #1d1d1f);
   background: var(--apple-bg, #f5f5f7);
-  font-family: var(--apple-font, "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif);
+  font-family: var(--apple-font, -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif);
 }
 
 .app-error-card {

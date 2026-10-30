@@ -28,6 +28,8 @@ export function NativePopover({
   className,
   open = true,
   placement = 'bottom-start',
+  role = 'group',
+  onKeyDown,
   style,
   ...props
 }: NativePopoverProps) {
@@ -42,9 +44,13 @@ export function NativePopover({
     if (!rendered || !anchor || !popover) return
     // 顶层保留原 DOM 祖先，既避开列表 overflow 裁剪，也保留调用方的 blur / contains 判断。
     popover.showPopover?.()
-    // React autoFocus 发生在隐藏浮层进入顶层之前，只在打开时补上显式焦点目标。
-    if (!popover.contains(document.activeElement) && !popover.closest('[inert]')) {
-      popover.querySelector<HTMLElement>('[autofocus], [data-dialog-autofocus]')?.focus({ preventScroll: true })
+    // React autoFocus 早于浮层进入顶层；打开时补上显式焦点，菜单则回退到首个可用操作。
+    if (open && !popover.contains(document.activeElement) && !popover.closest('[inert]')) {
+      const autofocus = '[autofocus], [data-dialog-autofocus]'
+      const items = role === 'menu' ? menuItems(popover) : []
+      const target = role === 'menu' ? items.find((item) => item.matches(autofocus)) ?? items[0]
+        : popover.querySelector<HTMLElement>(autofocus)
+      target?.focus({ preventScroll: true })
     }
     let frame = 0
     const sync = () => {
@@ -91,7 +97,7 @@ export function NativePopover({
       window.visualViewport?.removeEventListener('scroll', schedule)
       popover.hidePopover?.()
     }
-  }, [alignmentRef, offset, placement, rendered, viewportPadding])
+  }, [alignmentRef, offset, open, placement, rendered, role, viewportPadding])
 
   return (
     <span
@@ -109,10 +115,36 @@ export function NativePopover({
     >
       {anchor}
       {rendered ? (
-        <div className={nativeClassNames('native-popover', closing && 'closing')} role="group" {...props} popover="manual" ref={popoverRef} style={{ ...style, ...position }} aria-hidden={closing || props['aria-hidden']} inert={closing || props.inert}>
+        <div className={nativeClassNames('native-popover', closing && 'closing')} role={role} {...props} onKeyDown={(event) => {
+          onKeyDown?.(event)
+          // 只有菜单接管方向键，普通浮层中的输入和调用方已处理的快捷键保持原生行为。
+          if (role !== 'menu' || event.defaultPrevented || event.nativeEvent.isComposing
+            || event.altKey || event.ctrlKey || event.metaKey
+            || !['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
+          const target = event.target instanceof HTMLElement ? event.target : null
+          if (target?.closest('[role="menu"]') !== event.currentTarget
+            || target.closest('input, textarea, select, [contenteditable="true"]')) return
+          const items = menuItems(event.currentTarget)
+          if (!items.length) return
+          const current = items.indexOf(document.activeElement as HTMLElement)
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+            : current < 0 ? (event.key === 'ArrowDown' ? 0 : items.length - 1)
+              : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+          event.preventDefault()
+          event.stopPropagation()
+          items[next].focus()
+        }} popover="manual" ref={popoverRef} style={{ ...style, ...position }} aria-hidden={closing || props['aria-hidden']} inert={closing || props.inert}>
           {children}
         </div>
       ) : null}
     </span>
   )
+}
+
+function menuItems(root: HTMLElement) {
+  // 先批量读取可见性再移动焦点，隐藏、禁用和嵌套菜单项不能成为当前菜单的目标。
+  return [...root.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]')]
+    .filter((item) => item.closest('[role="menu"]') === root
+      && !item.matches(':disabled, [aria-disabled="true"]') && !item.closest('[hidden], [inert], [aria-hidden="true"]')
+      && item.getClientRects().length > 0 && getComputedStyle(item).visibility === 'visible')
 }

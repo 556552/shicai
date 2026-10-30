@@ -60,7 +60,8 @@
 }
 
 .native-button:disabled,
-.native-segmented-option:disabled {
+.native-segmented-option:disabled,
+.native-switch-input:disabled ~ :is(.native-switch-track, .native-switch-label) {
   cursor: not-allowed;
   opacity: var(--apple-disabled-opacity);
 }
@@ -286,8 +287,6 @@ kbd,
 
 .native-switch-control {
   position: relative;
-  align-items: center;
-  gap: var(--apple-space-2);
 }
 
 .native-switch-input {
@@ -299,6 +298,11 @@ kbd,
   opacity: 0;
   cursor: pointer;
   z-index: 1;
+}
+
+/* 禁用时仅淡化可见轨道和文字，隐藏 input 不应被全局 disabled 透明度重新显露。 */
+.native-switch-input:disabled {
+  opacity: 0;
 }
 
 /* 设计开关共用 42×24 轨道，20px 滑块保留四周 2px 留白。 */
@@ -375,7 +379,6 @@ kbd,
 }
 
 .native-popover {
-  position: absolute;
   z-index: var(--apple-z-popover);
   min-width: 220px;
   max-width: min(360px, calc(100vw - 32px));
@@ -389,27 +392,7 @@ kbd,
   backdrop-filter: var(--apple-material-thick);
 }
 
-.native-popover-anchor[data-placement='bottom-start'] .native-popover,
-.native-popover-anchor[data-placement='bottom-end'] .native-popover {
-  top: calc(100% + var(--apple-space-2));
-}
-
-.native-popover-anchor[data-placement='top-start'] .native-popover,
-.native-popover-anchor[data-placement='top-end'] .native-popover {
-  bottom: calc(100% + var(--apple-space-2));
-}
-
-.native-popover-anchor[data-placement='bottom-start'] .native-popover,
-.native-popover-anchor[data-placement='top-start'] .native-popover {
-  left: 0;
-}
-
-.native-popover-anchor[data-placement='bottom-end'] .native-popover,
-.native-popover-anchor[data-placement='top-end'] .native-popover {
-  right: 0;
-}
-
-/* 顶层浮层以视口定位，业务后代选择器和原有事件冒泡保持有效。 */
+/* 定位统一由 NativePopover 按视口计算；业务后代选择器和原有事件冒泡保持有效。 */
 .native-popover-anchor .native-popover[popover] {
   position: fixed;
   inset: auto;

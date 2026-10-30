@@ -1147,20 +1147,19 @@
     backdrop-filter: var(--apple-material-thick);
   }
 
-  .mobile-nav::-webkit-scrollbar {
-    display: none;
-  }
-
   .mobile-nav-item {
+    /* 独立标签栏不继承普通按钮排版，图标与名称始终垂直居中。 */
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: var(--apple-space-0-5);
     flex: 1 1 0;
     min-width: 44px;
     min-height: 52px;
-    padding-right: var(--apple-space-0-5);
-    padding-left: var(--apple-space-0-5);
+    padding-inline: var(--apple-space-0-5);
     border-radius: var(--apple-radius-control);
     color: var(--apple-text-secondary);
     background: transparent;
-    scroll-snap-align: center;
   }
 
   .mobile-nav-item span {

@@ -263,7 +263,8 @@
   --apple-segment-height: 38px;
   --apple-shortcut-width: 50px;
   --apple-segment-padding: 3px;
-  --user-interface-font: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  /* Apple 平台优先系统字形；其他平台保留离线中文回退，仍可由用户字体变量覆盖。 */
+  --user-interface-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --apple-font: var(--user-interface-font);
   /* 末尾两个中文字体不是等宽字体，而是 CJK 回退：西文等宽字体不含汉字，缺了这段，代码里的中文注释会
      掉到系统默认字体上，和相邻英文的字重与基线对不齐。 */
