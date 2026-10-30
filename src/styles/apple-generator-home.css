@@ -25,8 +25,7 @@
 .generator-home-page .generator-home-mobile-rules { min-height: var(--apple-touch-height); }
 
 .generator-home-page .generator-home-settings {
-  grid-column: 1;
-  grid-row: 2;
+  grid-area: 2 / 1;
   display: flex;
   flex-direction: column;
   gap: var(--apple-space-3);
@@ -59,7 +58,7 @@
 .generator-home-page .generator-home-settings .generate-button { width: 100%; font-size: var(--apple-type-subheadline); }
 .generator-home-page .generator-home-mobile-rules { display: none; }
 
-.generator-home-page .generator-home-results { grid-column: 2; grid-row: 2; min-width: 0; min-height: 610px; height: 610px; border-radius: var(--apple-radius-overlay); }
+.generator-home-page .generator-home-results { grid-area: 2 / 2; min-width: 0; min-height: 610px; height: 610px; border-radius: var(--apple-radius-overlay); }
 .generator-home-page .generator-home-results > .ambient-content { padding: var(--apple-space-6); }
 /* 标题和数量保持同一行，来源独占下一行；工具组按可用宽度整体换行，避免中等窗口把标题挤成竖排。 */
 .generator-home-page .result-header { flex: 0 0 auto; flex-wrap: wrap; padding: 0 0 var(--apple-space-4); }

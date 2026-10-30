@@ -61,7 +61,7 @@
 
 .native-button:disabled,
 .native-segmented-option:disabled,
-.native-switch-input:disabled ~ :is(.native-switch-track, .native-switch-label) {
+.native-switch-input:disabled ~ span {
   cursor: not-allowed;
   opacity: var(--apple-disabled-opacity);
 }
