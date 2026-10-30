@@ -347,6 +347,11 @@ kbd,
   min-width: 0;
 }
 
+.native-switch input:disabled + span {
+  opacity: var(--apple-disabled-opacity);
+  cursor: not-allowed;
+}
+
 .native-popover-anchor {
   position: relative;
 }
@@ -563,7 +568,8 @@ kbd,
   position: relative;
   z-index: 1;
   min-width: 0;
-  min-height: var(--apple-icon-control-height);
+  /* 分段整体高度包含轨道内边距，不能沿用独立图标按钮的尺寸。 */
+  min-height: calc(var(--apple-segment-height) - var(--apple-segment-padding) * 2);
   display: inline-flex;
   flex: 1 1 0;
   align-items: center;
@@ -999,7 +1005,7 @@ kbd,
 .native-toast { display: flex; gap: var(--apple-space-2); pointer-events: auto; }
 .native-toast-body { min-width: 0; flex: 1 1 auto; }
 .native-tooltip { position: relative; display: inline-flex; }
-.native-tooltip-bubble { position: absolute; left: 50%; bottom: calc(100% + var(--apple-space-1)); z-index: var(--apple-z-toast); max-width: 22rem; padding: var(--apple-space-1) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-text); color: var(--apple-bg); font-size: var(--apple-type-caption); transform: translateX(-50%); pointer-events: none; }
+.native-tooltip .native-popover { min-width: 0; width: max-content; max-width: min(22rem, calc(100vw - 16px)); padding: var(--apple-space-1) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-text); color: var(--apple-bg); font-size: var(--apple-type-caption); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .native-slider, .native-slider-label { min-width: 0; display: grid; gap: var(--apple-space-1); }
 
 .native-icon-button.native-button-plain { color: var(--apple-text-secondary); background: transparent; }

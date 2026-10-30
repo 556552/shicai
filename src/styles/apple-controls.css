@@ -42,6 +42,13 @@ select {
   line-height: var(--apple-leading-form);
 }
 
+/* 触控输入至少 16px，宽屏 iPad 也不会在聚焦时自动放大页面。 */
+@media (pointer: coarse) {
+  :is(input, textarea, select):not([type='checkbox']):not([type='radio']):not([type='file']) {
+    font-size: var(--apple-type-form-mobile);
+  }
+}
+
 textarea {
   padding: var(--apple-space-2-5);
   resize: none;

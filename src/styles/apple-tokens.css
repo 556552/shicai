@@ -9,7 +9,7 @@
   color-scheme: light dark;
   /* 中性灰阶承载系统界面，品牌与模块色只负责身份和状态；浅深两侧都按画布、内容面、控件分层。
      暖色保留给用户的阅读高亮和内容，避免整片导航与弹层呈现黄褐色偏色。 */
-  --semantic-canvas: var(--user-appearance-canvas, light-dark(#ffffff, #1f1f1f));
+  --semantic-canvas: var(--user-appearance-canvas, light-dark(#f5f5f7, #1f1f1f));
   --semantic-canvas-raised: var(--user-appearance-canvas-raised, light-dark(#f5f5f7, #2c2c2e));
   --semantic-canvas-immersive: #0b0b0d;
   --semantic-surface: var(--user-appearance-surface, light-dark(#ffffff, #282828));
@@ -26,8 +26,8 @@
   /* 可操作控件的边界独立于装饰分隔线，兼顾内外两侧的低饱和背景。 */
   --semantic-border-strong: light-dark(rgba(60, 60, 67, 0.64), rgba(235, 235, 245, 0.42));
   --semantic-text-primary: light-dark(#1d1d1f, #f5f5f7);
-  --semantic-text-secondary: light-dark(#6e6e73, #a1a1a6);
-  --semantic-text-tertiary: light-dark(#6e6e73, #a1a1a6);
+  --semantic-text-secondary: light-dark(#6a6a70, #a4a4a9);
+  --semantic-text-tertiary: light-dark(#6a6a70, #a4a4a9);
   /* inverse 压的是明暗随主题翻转的状态色底，所以它自己也翻转。 */
   --semantic-text-inverse: light-dark(#ffffff, #1d1d1f);
   /* 填充按钮不能用 inverse：墨蓝两档都是中深色、不翻转，深档反成近黑会失去对比度。白字对默认、悬停与按下三档均保留 4.5:1 余量。 */
@@ -38,24 +38,24 @@
   --semantic-paper: #ffffff;
   /* 用户高亮前景与二维码的固定墨色，独立于界面的明暗主题。 */
   --semantic-contrast-ink: #000000;
-  --semantic-text-selection: var(--user-appearance-text-selection, light-dark(#fcebed, #3b2429));
+  --semantic-text-selection: var(--user-appearance-text-selection, light-dark(#dceaff, #243d5a));
   --semantic-control: light-dark(#f2f2f4, #343436);
   --semantic-control-hover: light-dark(#efeff1, #39393b);
   --semantic-control-active: light-dark(#e5e5e7, #424245);
   --semantic-input: var(--semantic-surface);
-  /* 品牌、主操作与当前位置共享色相；危险操作额外使用语义描边与确认步骤。 */
+  /* 品牌印章保留独立身份；主操作、选中与焦点使用系统蓝，危险操作使用红色。用户配色继续覆盖输入变量。 */
   --semantic-brand: var(--user-appearance-brand, light-dark(#d60017, #fa586a));
   --semantic-brand-soft: var(--user-appearance-brand-soft, light-dark(#fcebed, #3b2429));
-  /* Figma Web主题：填充红保持白字反差，深色链接独立提亮，用户配色仍由输入变量覆盖。 */
-  --semantic-action-primary: var(--user-appearance-action-primary, light-dark(#d60017, #d60017));
-  --semantic-action-hover: var(--user-appearance-action-hover, light-dark(#c60018, #c60018));
-  --semantic-action-pressed: var(--user-appearance-action-pressed, light-dark(#bb0014, #bb0014));
-  --semantic-action-on-soft: var(--user-appearance-action-on-soft, light-dark(#d60017, #ff8a9c));
-  --semantic-action-soft: var(--user-appearance-action-soft, light-dark(#fcebed, #3b2429));
-  --semantic-focus-ring: var(--user-appearance-focus-ring, light-dark(#d60017, #fa586a));
-  /* 当前位置使用中性底和品牌前景，与红色填充的主操作保持层次。 */
-  --semantic-selected: var(--user-appearance-selected, light-dark(#d60017, #fa586a));
-  --semantic-selected-bg: var(--user-appearance-selected-bg, light-dark(#f1f1f3, #303033));
+  /* 填充色按白色标签校准；深色链接单独提亮，不直接拿高亮蓝作为白字按钮底色。 */
+  --semantic-action-primary: var(--user-appearance-action-primary, light-dark(#0068d9, #0068d9));
+  --semantic-action-hover: var(--user-appearance-action-hover, light-dark(#005fc7, #005fc7));
+  --semantic-action-pressed: var(--user-appearance-action-pressed, light-dark(#0054b0, #0054b0));
+  --semantic-action-on-soft: var(--user-appearance-action-on-soft, light-dark(#005bbf, #78b4ff));
+  --semantic-action-soft: var(--user-appearance-action-soft, light-dark(#e8f1ff, #253750));
+  --semantic-focus-ring: var(--user-appearance-focus-ring, light-dark(#0068d9, #78b4ff));
+  /* 当前位置使用浅色选中面，避免与填充主操作争夺视觉权重。 */
+  --semantic-selected: var(--user-appearance-selected, light-dark(#005bbf, #78b4ff));
+  --semantic-selected-bg: var(--user-appearance-selected-bg, light-dark(#e8f1ff, #253750));
   --semantic-reading-accent: light-dark(#5d4a8c, #c2a6e0);
   --semantic-destructive: light-dark(#d70015, #ffb4ad);
   --semantic-status-info: light-dark(#1a4d7f, #8cbdea);
@@ -208,7 +208,11 @@
   --apple-warning: light-dark(#9f5700, #f0c579);
   --apple-orange: var(--semantic-status-warning-visual);
   --apple-red: var(--semantic-destructive);
-  --apple-control-height: 36px;
+  /* 桌面共用尺寸；触控表面仍由移动样式保持 44px 点击区域。 */
+  --apple-toolbar-height: 56px;
+  --apple-sidebar-width: 240px;
+  --apple-sidebar-row-height: 44px;
+  --apple-control-height: 28px;
   --apple-touch-height: 44px;
   /* 安全区通过变量统一暴露，便于全屏层复用并在回归测试中模拟真实 iPhone。 */
   --apple-safe-area-top: env(safe-area-inset-top, 0px);
@@ -219,10 +223,10 @@
   /* 圆角阶梯按「盒子有多大」分档，越大的面圆角越大，同一档的面并排时转角才对齐。inner 给嵌在别的面
      里的小件（代码片、角标、缩略图），card 给列表里的卡片，sheet 给整块浮起来的大面。 */
   --apple-radius-inner: 4px;
-  --apple-radius-control: 8px;
+  --apple-radius-control: 6px;
   --apple-radius-chip: 10px;
   --apple-radius-card: 12px;
-  --apple-radius-panel: 14px;
+  --apple-radius-panel: 10px;
   --apple-radius-overlay: 18px;
   --apple-radius-dialog: 16px;
   --apple-radius-field: 6px;
@@ -260,7 +264,7 @@
   --apple-disabled-opacity: 0.55;
   --apple-checkbox-size: 16px;
   --apple-icon-control-height: 32px;
-  --apple-segment-height: 38px;
+  --apple-segment-height: 28px;
   --apple-shortcut-width: 50px;
   --apple-segment-padding: 3px;
   /* Apple 平台优先系统字形；其他平台保留离线中文回退，仍可由用户字体变量覆盖。 */
@@ -271,12 +275,12 @@
   --apple-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", "Microsoft YaHei", monospace;
   --apple-type-adjustment: 0rem;
   --apple-type-large-title: clamp(1.75rem, calc(1.5rem + 0.8vw + var(--apple-type-adjustment)), 2.25rem);
-  /* 页面标题这一档要承担衬线体，字号比无衬线时再抬一级——宋体族的字面比黑体小，同字号下视觉更轻。 */
-  --apple-type-title-1: clamp(1.375rem, calc(1.1875rem + 0.7vw + var(--apple-type-adjustment)), 1.75rem);
+  /* 系统界面使用无衬线标题，阅读内容仍保留独立字体与字号配置。 */
+  --apple-type-title-1: clamp(1.25rem, calc(1.125rem + 0.35vw + var(--apple-type-adjustment)), 1.375rem);
   --apple-type-title-2: calc(1.25rem + var(--apple-type-adjustment));
   --apple-type-title-3: clamp(0.9375rem, calc(0.9375rem + var(--apple-type-adjustment)), 1.125rem);
   --apple-type-headline: clamp(0.875rem, calc(0.875rem + var(--apple-type-adjustment)), 1rem);
-  --apple-type-body: clamp(0.875rem, calc(0.875rem + var(--apple-type-adjustment)), 1.125rem);
+  --apple-type-body: clamp(0.8125rem, calc(0.8125rem + var(--apple-type-adjustment)), 1.125rem);
   /* 移动端表单控件的字号下限：iOS Safari 在聚焦一个小于 16px 的输入框时会自动放大整页，之后用户
      得手动缩回去。所以这不是排版偏好而是硬约束，单列一档，不要按视觉大小去并进别的档位。 */
   --apple-type-form-mobile: 1rem;
@@ -462,6 +466,11 @@
 .reader-line-standard { --apple-reader-leading: var(--apple-leading-reading); }
 .reader-line-relaxed { --apple-reader-leading: var(--apple-leading-loose); }
 
+/* 宽屏平板同样使用触控尺寸，不能只依赖窄屏断点。 */
+@media (pointer: coarse) {
+  :root { --apple-control-height: var(--apple-touch-height); }
+}
+
 :root[data-theme="light"] {
   color-scheme: light;
 }
@@ -523,7 +532,7 @@
     --semantic-surface-popover: var(--semantic-surface-solid);
     --semantic-functional-glass: var(--semantic-surface-solid);
     --semantic-action-on-soft: light-dark(#123c65, #bedcff);
-    --semantic-selected: light-dark(#86281f, #ffc4bb);
+    --semantic-selected: light-dark(#123c65, #bedcff);
     --semantic-focus-ring: light-dark(#123c65, #bedcff);
     --semantic-status-info: light-dark(#123c65, #bedcff);
     --semantic-status-success: light-dark(#205431, #b8e8c4);

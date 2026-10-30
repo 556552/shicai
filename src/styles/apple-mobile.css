@@ -1,7 +1,7 @@
 @media (max-width: 1120px) {
   .workspace {
     grid-template-areas: "library content";
-    grid-template-columns: 272px minmax(0, 1fr);
+    grid-template-columns: var(--apple-sidebar-width) minmax(0, 1fr);
   }
 
   .inspector-pane {

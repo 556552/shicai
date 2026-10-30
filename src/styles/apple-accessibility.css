@@ -106,7 +106,7 @@ a:focus-visible,
 
 .app-initial-loading {
   z-index: 810;
-  inset: calc(var(--apple-space-16) + var(--apple-space-3-5)) var(--apple-space-5) calc(var(--apple-space-10) + var(--apple-space-0-5));
+  inset: calc(var(--apple-toolbar-height) + var(--apple-space-1)) var(--apple-space-5) calc(var(--apple-space-10) + var(--apple-space-0-5));
   grid-template-columns: minmax(180px, 252px) minmax(0, 1fr);
   overflow: hidden;
 }

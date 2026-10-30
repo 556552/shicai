@@ -51,7 +51,7 @@ h6 {
 .module-page-header h1,
 .module-page-header strong {
   font-family: var(--apple-font);
-  font-weight: var(--apple-weight-bold);
+  font-weight: var(--apple-weight-semibold);
   font-size: var(--apple-type-title-1);
   line-height: var(--apple-leading-title);
   letter-spacing: var(--apple-tracking-display);

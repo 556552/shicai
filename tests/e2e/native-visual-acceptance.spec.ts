@@ -1308,7 +1308,7 @@ test.describe('native visual acceptance', () => {
           input.style.setProperty('transition', 'none', 'important')
           probe.style.visibility = 'visible'
           input.focus({ preventScroll: true })
-          const focusColor = getComputedStyle(input).boxShadow.match(/(?:rgba?\([^)]*\)|color\([^)]*\))/)?.[0]
+          const focusColor = getComputedStyle(input).boxShadow.match(/(?:rgba?\([^)]*\)|color\([^)]*\))/g)?.at(-1)
           if (focusColor) check('visible input focus ring', rgba(focusColor), surface, 3)
           else checks.push({ label: 'visible input focus ring', ratio: 0, minimum: 3 })
           probe.remove()
@@ -1610,7 +1610,7 @@ test.describe('native visual acceptance', () => {
     expect(focusRing).toEqual({ visible: true, inside: true })
     const iconOffset = await page.locator('.system-settings-drawer .native-icon-action').first().evaluate((button) => {
       const rect = button.getBoundingClientRect()
-      const icon = button.querySelector('svg')!.getBoundingClientRect()
+      const icon = button.querySelector('svg, .native-asset-icon')!.getBoundingClientRect()
       return Math.abs(icon.y + icon.height / 2 - rect.y - rect.height / 2)
     })
     expect(iconOffset).toBeLessThanOrEqual(0.25)
@@ -1982,10 +1982,10 @@ test.describe('native visual acceptance', () => {
 
       if (!workspace || workspace.display !== 'grid') issues.push('workspace is not grid')
       if (!topbar || topbar.display !== 'flex') issues.push('topbar is not flex')
-      if (!topbarActionsMaterial?.backdropFilter.includes('blur') || !topbarActionsMaterial.backdropFilter.includes('saturate')) issues.push('topbar functional layer missing blur/saturate')
+      if (topbarActionsMaterial?.backdropFilter !== 'none') issues.push('flat toolbar should not create a redundant blur layer')
       if (quoteWidgetMaterial?.backdropFilter !== 'none') issues.push('opaque quote display should not pay for backdrop blur')
-      if (!body.fontFamily.includes('Apple') && !body.fontFamily.includes('PingFang')) issues.push(`unexpected font: ${body.fontFamily}`)
-      if (button && Number.parseFloat(button.minHeight) < 34) issues.push(`native button too small: ${button.minHeight}`)
+      if (!/^-apple-system|^BlinkMacSystemFont/.test(body.fontFamily)) issues.push(`unexpected system font priority: ${body.fontFamily}`)
+      if (button && Number.parseFloat(button.minHeight) < 28) issues.push(`native button too small: ${button.minHeight}`)
       if (document.querySelector('.group-panel .group-list')) issues.push('legacy material group list is visible in sidebar')
       for (const selector of panes) {
         const element = document.querySelector<HTMLElement>(selector)
@@ -2058,7 +2058,7 @@ test.describe('native visual acceptance', () => {
     await expect(inspector).toHaveCSS('position', 'fixed')
   })
 
-  test('identity shares its seal color while actions and destructive controls remain distinct', async ({ page }) => {
+  test('identity keeps brand, action and destructive roles distinct', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 820 })
     await openApp(page)
 
@@ -2074,15 +2074,15 @@ test.describe('native visual acceptance', () => {
         action,
         selected,
         destructive,
-        distinct: brand === selected && new Set([action, selected, destructive]).size === 3,
+        distinct: new Set([brand, action, destructive]).size === 3 && selected !== destructive,
         focus: value('--semantic-focus-ring'),
       }
     })
 
     expect(report.distinct).toBe(true)
-    expect(report.action).toContain('#1d5286')
-    expect(report.destructive).toContain('#9c1c17')
-    expect(report.focus).toContain('#1d5286')
+    expect(report.action).toContain('#0068d9')
+    expect(report.destructive).toContain('#d70015')
+    expect(report.focus).toContain('#0068d9')
   })
 
   test('workspace modules meet page-level native visual budgets', async ({ page }) => {
@@ -3455,7 +3455,7 @@ test('Figma desktop import keeps its three columns reachable at narrow widths', 
 })
 
 
-test('Figma Web theme keeps desktop hierarchy and shared controls usable in both themes', async ({ page }) => {
+test('macOS desktop hierarchy and shared controls remain usable in both themes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
   const data = appData()
@@ -3468,20 +3468,20 @@ test('Figma Web theme keeps desktop hierarchy and shared controls usable in both
   const artifactRoot = process.env.FIGMA_IMPLEMENTATION_ARTIFACTS
   for (const theme of ['light', 'dark'] as const) {
     if (theme === 'dark') {
-      await page.locator('.topbar-more-anchor > .native-popover-anchor').getByRole('button', { name: '更多', exact: true }).click()
+      await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
       await page.getByRole('button', { name: '切换到深色模式', exact: true }).click()
     }
-    await expect(page.locator('.app-shell')).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(31, 31, 31)')
+    await expect(page.locator('.app-shell')).toHaveCSS('background-color', theme === 'light' ? 'rgb(245, 245, 247)' : 'rgb(31, 31, 31)')
     const geometry = await page.locator('.topbar').evaluate((bar) => {
       const shell = document.querySelector('.app-shell')!
       const side = document.querySelector('.library-sidebar')!
       const heading = document.querySelector('.module-page-header h1')!
       return { bar: bar.getBoundingClientRect().height, sidebar: side.getBoundingClientRect().width, font: getComputedStyle(heading).fontFamily, canvas: getComputedStyle(shell).backgroundColor, overflow: document.documentElement.scrollWidth > window.innerWidth }
     })
-    expect(geometry.bar).toBe(74)
-    expect(geometry.sidebar).toBe(272)
+    expect(geometry.bar).toBe(56)
+    expect(geometry.sidebar).toBe(240)
     expect(geometry.font).not.toMatch(/Songti|Palatino|Georgia/)
-    expect(geometry.canvas).toBe(theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(31, 31, 31)')
+    expect(geometry.canvas).toBe(theme === 'light' ? 'rgb(245, 245, 247)' : 'rgb(31, 31, 31)')
     expect(geometry.overflow).toBe(false)
     const assets = await page.locator('.workspace-design-glyph').evaluateAll((elements) => elements.map((e) => ({ mask: getComputedStyle(e).maskImage, w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height })))
     expect(assets.length).toBeGreaterThan(4)

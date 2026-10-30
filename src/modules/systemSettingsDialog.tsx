@@ -28,7 +28,7 @@ import type { AutomationTaskConfig, AutomationTaskKind, AutomationTaskPatch } fr
 import { OpenCapabilitiesPanel } from './openCapabilitiesPanel'
 import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from './openCapabilitiesTypes'
 import { AnalyticsReportPanel } from './analyticsReportPanel'
-import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeMenu, NativeSegmentedControl, NativeSelectField, NativeTextField } from '../ui/native'
+import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeMenu, NativeSegmentedControl, NativeSelectField, NativeSidebarRow, NativeTextField } from '../ui/native'
 import { useDismissTransition } from '../ui/useDismissTransition'
 import { NativeCloseIcon } from '../ui/NativeAssetIcon'
 import { runUiAction } from '../ui/asyncAction'
@@ -406,9 +406,9 @@ export function SystemSettingsDialog({
       value={settingsLevel}
       onChange={setSettingsLevel}
       options={[
-        { value: 'basic', label: '基础' },
-        { value: 'personalization', label: '个性化', testId: 'settings-personalization-toggle' },
-        { value: 'advanced', label: '高级' },
+        { value: 'basic', label: '基础', disabled: busy },
+        { value: 'personalization', label: '个性化', testId: 'settings-personalization-toggle', disabled: busy },
+        { value: 'advanced', label: '高级', disabled: busy },
       ]}
     />
   )
@@ -446,8 +446,6 @@ export function SystemSettingsDialog({
       {...(leaveWorkspaceChrome ? { 'data-leave-workspace-chrome': '' } : {})}
       aria-label="系统设置"
       aria-busy={busy}
-      // 连接详情独立覆盖工作台；返回时沿用父设置的分区与滚动位置。
-      data-connection-open={connectionInfoOpen ? '' : undefined}
       data-dialog-busy={busy ? 'true' : undefined}
       onMouseDown={
         (event) => {
@@ -459,7 +457,8 @@ export function SystemSettingsDialog({
           <div className="system-settings-title">
             {settingsLevel === 'personalization' ? <strong>设置 · {randomPersonalization ? '随机背景' : '图片背景库'}</strong> : settingsLevel === 'basic' ? <>
               <span className="eyebrow">系统 · 设置</span>
-              {/* 中文注释：标题复用原生菜单切换配置分区；同一面板只渲染一次，保留键盘入口。 */}
+              <strong className="system-settings-desktop-title">{sectionTitle}</strong>
+              {/* 窄屏复用同一分区数据的原生菜单；桌面由常驻侧栏切换。 */}
               <NativeMenu className="system-settings-section-menu" aria-label="基础设置分区" title="选择基础设置分区" value={basicSection} disabled={busy} onChange={(event) => {
                 const value = event.target.value
                 if (value === 'connection') setConnectionInfoOpen(true)
@@ -472,7 +471,8 @@ export function SystemSettingsDialog({
               <span className="eyebrow">系统</span><strong>设置</strong><small>模板、自动化与数据治理</small>
             </>}
           </div>
-          {settingsLevel === 'advanced' ? settingsLevelControl : null}
+          {/* 层级切换始终保留同一 DOM 宿主，方向键选择后焦点不会随内容重挂而丢失。 */}
+          {settingsLevelControl}
           <NativeButton
             className="native-icon-action"
             type="button"
@@ -488,11 +488,15 @@ export function SystemSettingsDialog({
         {settingsLevel === 'advanced' ? statusSummary : null}
 
         <div className="system-settings-body mysql-page">
+          {settingsLevel === 'basic' ? (
+            <nav className="system-settings-nav" aria-label="基础设置分区">
+              {BASIC_SETTINGS_SECTIONS.map((section) => <NativeSidebarRow key={section.id} label={section.label} active={basicSection === section.id} disabled={busy} onClick={() => setBasicSection(section.id)} />)}
+              <NativeSidebarRow label="数据连接" disabled={busy} onClick={(event) => { event.currentTarget.focus({ preventScroll: true }); setConnectionInfoOpen(true) }} />
+            </nav>
+          ) : null}
           <div className="system-settings-primary">
-            {settingsLevel === 'basic' ? settingsLevelControl : null}
             {settingsLevel === 'personalization' ? (
               <div className="system-settings-personalization-content">
-                {!randomPersonalization ? settingsLevelControl : null}
                 <Suspense fallback={<div className="native-empty-state">正在载入背景库...</div>}>
                   <BackgroundsPersonalizationPanel {...personalization} />
                 </Suspense>

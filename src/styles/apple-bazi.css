@@ -995,7 +995,8 @@
 .bazi-input-card .bazi-submit-row p{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
 .bazi-input-card .bazi-submit-row :is(p>svg,.native-button-icon){display:none}
 .bazi-empty-state p{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
-@media(max-width:760px){.bazi-page>.workspace-metric-strip{height:auto;gap:var(--apple-space-1) var(--apple-space-3)}.bazi-input-card{padding:var(--apple-space-3-5)}.bazi-input-card :is(.bazi-advanced,.bazi-evidence)>summary{min-height:var(--apple-touch-height)}.bazi-input-card .bazi-submit-row{align-items:stretch}}
+/* 与应用移动外壳共用断点，避免平板与横屏被桌面覆盖缩小控件。 */
+@media(max-width:780px),(max-width:920px) and (max-height:520px){.bazi-page>.workspace-metric-strip{height:auto;gap:var(--apple-space-1) var(--apple-space-3)}.bazi-input-card{padding:var(--apple-space-3-5)}.bazi-input-card :is(.bazi-advanced,.bazi-evidence)>summary{min-height:var(--apple-touch-height)}.bazi-input-card .bazi-submit-row{align-items:stretch}}
 
 /* 候选结果与输入卡共用 12px 节奏，动态四柱保持可选择并保留完整时区说明。 */
 .bazi-results{display:flex;flex-direction:column;gap:var(--apple-space-3);padding:var(--apple-space-4-5)}
@@ -1031,14 +1032,14 @@
 .bazi-results :is(.bazi-explanation,.bazi-trace)[open]>summary:before{content:'▾ '}
 .bazi-results :is(.bazi-explanation,.bazi-trace)>summary>svg{display:none}
 .bazi-results :is(.bazi-explanation,.bazi-trace)>summary>span{color:inherit}
-@media(max-width:760px){.bazi-results .bazi-timeline{display:flex;gap:var(--apple-space-2);margin-right:0;padding-right:0}.bazi-results .bazi-timeline button{min-width:126px;min-height:var(--apple-touch-height)}.bazi-results :is(.bazi-explanation,.bazi-trace)>summary{min-height:var(--apple-touch-height)}}
+@media(max-width:780px),(max-width:920px) and (max-height:520px){.bazi-results .bazi-timeline{display:flex;gap:var(--apple-space-2);margin-right:0;padding-right:0}.bazi-results .bazi-timeline button{min-width:126px;min-height:var(--apple-touch-height)}.bazi-results :is(.bazi-explanation,.bazi-trace)>summary{min-height:var(--apple-touch-height)}}
 .bazi-page>.workspace-page-header:has(.workspace-page-header-actions){display:grid;grid-template-columns:minmax(0,1fr) 320px;align-items:start;gap:var(--apple-space-4)}
 .bazi-page .workspace-page-header-actions,.bazi-page .workspace-page-header:has(.workspace-page-header-actions) .workspace-page-identity{width:100%}
 .bazi-page .bazi-header-actions{justify-content:flex-start;flex-wrap:nowrap;gap:var(--apple-space-2)}
 .bazi-page .bazi-header-actions .native-button{width:76px;height:36px;min-height:36px;padding:0 var(--apple-space-3);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
 .bazi-page .bazi-header-actions .native-button:first-child{width:64px}
 .bazi-page .bazi-header-actions .native-button-icon{display:none}
-@media(max-width:760px){.bazi-page>.workspace-page-header:has(.workspace-page-header-actions){display:flex;flex-direction:column}.bazi-page .bazi-header-actions{flex-wrap:wrap}.bazi-page .bazi-header-actions .native-button{min-height:var(--apple-touch-height)}}
+@media(max-width:780px),(max-width:920px) and (max-height:520px){.bazi-page>.workspace-page-header:has(.workspace-page-header-actions){display:flex;flex-direction:column}.bazi-page .bazi-header-actions{flex-wrap:wrap}.bazi-page .bazi-header-actions .native-button{min-height:var(--apple-touch-height)}}
 /* 本机档案仍位于完整工作台之后，名称字段与空态使用统一字段节奏。 */
 .bazi-archive-panel{display:flex;flex-direction:column;gap:var(--apple-space-3);margin-top:0;box-shadow:none}
 .bazi-archive-panel .bazi-section-heading{gap:var(--apple-space-3);margin:0}
@@ -1047,4 +1048,4 @@
 .bazi-archive-save{grid-template-columns:minmax(0,1fr) 150px;align-items:start;gap:var(--apple-space-2-5);margin:0}
 .bazi-archive-save .native-button{width:102px;height:36px;min-height:36px;padding:0 var(--apple-space-3);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
 .bazi-archive-panel .bazi-archive-empty{margin:0;padding:0;border:0;border-radius:0;background:transparent;font-size:var(--apple-type-body);line-height:var(--apple-leading-caption)}
-@media(max-width:760px){.bazi-archive-save{grid-template-columns:1fr}.bazi-archive-save .native-button{width:100%;min-height:var(--apple-touch-height)}}
+@media(max-width:780px),(max-width:920px) and (max-height:520px){.bazi-archive-save{grid-template-columns:1fr}.bazi-archive-save .native-button{width:100%;min-height:var(--apple-touch-height)}}

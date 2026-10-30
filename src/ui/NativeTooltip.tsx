@@ -1,5 +1,6 @@
-import { type ReactNode, useId, useState, type KeyboardEvent } from 'react'
+import { cloneElement, isValidElement, type AriaAttributes, type ReactNode, useId, useState, type KeyboardEvent } from 'react'
 import { nativeClassNames } from './nativeClassNames'
+import { NativePopover } from './NativePopover'
 
 export type NativeTooltipProps = {
   children: ReactNode
@@ -14,9 +15,14 @@ export type NativeTooltipProps = {
 export function NativeTooltip({ children, className, label }: NativeTooltipProps) {
   const tooltipId = useId()
   const [open, setOpen] = useState(false)
+  // 描述必须落到实际触发控件；外层 span 的 aria-describedby 不会传给键盘焦点。
+  const trigger = isValidElement<AriaAttributes>(children)
+    ? cloneElement(children, { 'aria-describedby': [children.props['aria-describedby'], open ? tooltipId : null].filter(Boolean).join(' ') || undefined })
+    : <span aria-describedby={open ? tooltipId : undefined} tabIndex={0}>{children}</span>
 
   function handleKeyDown(event: KeyboardEvent<HTMLSpanElement>) {
     if (event.key === 'Escape' && open) {
+      event.preventDefault()
       event.stopPropagation()
       setOpen(false)
     }
@@ -25,21 +31,18 @@ export function NativeTooltip({ children, className, label }: NativeTooltipProps
   return (
     <span
       className={nativeClassNames('native-tooltip', className)}
-      onBlur={() => setOpen(false)}
+      data-dialog-escape={open ? 'local' : undefined}
+      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}
       onFocus={() => setOpen(true)}
       onKeyDown={handleKeyDown}
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
       onPointerDown={() => setOpen(true)}
     >
-      <span aria-describedby={open ? tooltipId : undefined} className="native-tooltip-anchor">
-        {children}
-      </span>
-      {open ? (
-        <span className="native-tooltip-bubble" id={tooltipId} role="tooltip">
-          {label}
-        </span>
-      ) : null}
+      {/* 复用顶层定位与视口避让，代码块、图表和滚动面板不会再裁掉提示。 */}
+      <NativePopover anchor={trigger} className="native-tooltip-anchor" id={tooltipId} open={open} placement="top-end" role="tooltip">
+        {label}
+      </NativePopover>
     </span>
   )
 }
