@@ -171,13 +171,13 @@ textarea {
   background: var(--apple-control-hover);
 }
 
+/* 强调态只负责外观，点击尺寸继续跟随公共控件与移动端规则。 */
 .native-action-button.primary,
 .native-icon-action.primary,
 .generate-button {
   color: var(--semantic-text-on-action);
   background: var(--apple-accent);
   box-shadow: none;
-  min-height: var(--apple-control-height);
   font-size: var(--apple-type-subheadline);
 }
 
