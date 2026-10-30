@@ -58,6 +58,10 @@
   --semantic-selected-bg: var(--user-appearance-selected-bg, light-dark(#e8f1ff, #253750));
   --semantic-reading-accent: light-dark(#5d4a8c, #c2a6e0);
   --semantic-destructive: light-dark(#d70015, #ffb4ad);
+  /* 危险文字深色时提亮，填充危险按钮则维持深红，保证白字对比度。 */
+  --semantic-destructive-fill: #d70015;
+  --semantic-destructive-fill-hover: #c00013;
+  --semantic-destructive-fill-pressed: #aa0011;
   --semantic-status-info: light-dark(#1a4d7f, #8cbdea);
   --semantic-status-info-visual: light-dark(#2c6ba3, #5c9ed6);
   --semantic-status-info-bg: light-dark(#ecf2f8, rgba(92, 158, 214, 0.16));

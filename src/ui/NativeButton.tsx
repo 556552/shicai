@@ -2,7 +2,7 @@ import { forwardRef, type ButtonHTMLAttributes, type MouseEvent, type ReactNode 
 import { nativeClassNames } from './nativeClassNames'
 import { runUiAction } from './asyncAction'
 
-export type NativeButtonVariant = 'plain' | 'primary' | 'secondary' | 'danger'
+export type NativeButtonVariant = 'plain' | 'primary' | 'secondary' | 'danger' | 'danger-filled'
 
 export type NativeButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> & {
   busy?: boolean

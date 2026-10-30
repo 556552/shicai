@@ -3489,7 +3489,7 @@ test('macOS desktop hierarchy and shared controls remain usable in both themes',
     if (artifactRoot) await page.screenshot({ path: `${artifactRoot}/generator-${theme}-1440.png` })
   }
   await page.locator('.sidebar-system-button').click()
-  await page.getByRole('button', { name: '数据连接', exact: true }).click()
+  await page.getByRole('navigation', { name: '基础设置分区', exact: true }).getByRole('button', { name: '数据连接', exact: true }).click()
   const connection = page.getByRole('dialog', { name: '数据连接', exact: true })
   await expect(connection.getByRole('textbox').first()).toHaveValue(/MySQL|SQLite/)
   await connection.getByRole('button', { name: '完成', exact: true }).click()

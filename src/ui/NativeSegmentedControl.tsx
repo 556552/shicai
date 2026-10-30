@@ -135,7 +135,8 @@ export function NativeSegmentedControl<T extends string>({
             data-testid={option.testId}
             disabled={option.disabled}
             key={option.value}
-            onClick={() => runUiAction(() => onChange(option.value))}
+            // 点击后显式交接焦点，让方向键从当前选项继续。
+            onClick={() => selectIndex(index)}
             onKeyDown={(event) => handleKeyDown(event, index)}
             ref={(node) => { buttonsRef.current[index] = node }}
             role="radio"

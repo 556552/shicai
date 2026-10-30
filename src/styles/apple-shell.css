@@ -4913,9 +4913,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-overlay[data-dialog-busy='true'] .system-settings-drawer[data-basic-section='database'] .system-settings-header > .native-icon-action:disabled { opacity: 1; }
 .system-settings-drawer[data-settings-level='basic'] .native-action-button.primary { border-color: transparent; }
 
-.topbar-more-action > img { flex: 0 0 auto; }
-[data-theme="dark"] .topbar-more-action > img { filter: brightness(0) invert(.9); }
-
 /* 素材库入口沿用中性图标与等宽动作，保留其它工作台身份色。 */
 .material-library-page :is(.workspace-identity-page, .workspace-identity-card) { color: var(--apple-text-secondary); background: transparent; }
 .material-library-page .material-library-header-actions { gap: var(--apple-space-2-5) !important; }

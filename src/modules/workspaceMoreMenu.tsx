@@ -1,6 +1,7 @@
 import { Clipboard, Search, Sun } from 'lucide-react'
 import { useState } from 'react'
 import { NativeButton } from '../ui/native'
+import { NativeAssetIcon } from '../ui/NativeAssetIcon'
 import panelAsset from '../assets/generator/panel-right.svg'
 import commandAsset from '../assets/generator/command.svg'
 import settingsAsset from '../assets/generator/settings.svg'
@@ -17,7 +18,7 @@ type WorkspaceMoreMenuProps = Pick<WorkspaceTopbarProps, 'clipboard' | 'globalSe
 export function WorkspaceMoreMenu({ clipboard, globalSearchOpen, onOpenGlobalSearch, module, inspectorVisible, onToggleInspector, onOpenCommandPalette, onOpenSystemSettings, busy, resolvedThemeMode, onToggleThemeMode, statusOk, onOpenQuoteManager, feedback, quoteSpotlight, browserMode, onInstallPwa, onRefreshData, setMoreOpen }: WorkspaceMoreMenuProps) {
   const [secondary, setSecondary] = useState(false)
   const run = (action: () => unknown) => { setMoreOpen(false); return action() }
-  const icon = (asset: string) => <img src={asset} width={18} height={18} alt="" aria-hidden="true" />
+  const icon = (asset: string) => <NativeAssetIcon asset={asset} size={18} />
   return <div className="topbar-more-menu">
     {secondary ? <>
       <NativeButton className="topbar-more-action" onClick={() => setSecondary(false)}>返回更多操作</NativeButton>

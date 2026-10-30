@@ -11,8 +11,14 @@ button {
   cursor: pointer;
 }
 
-:is(button, input, textarea, select):disabled {
+/* 隐形开关 input 保持透明；禁用只淡化可见轨道和标签，避免叠出原生复选框。 */
+:is(button, input, textarea, select):disabled,
+:is(.native-switch-input, .native-switch input):disabled ~ span {
   cursor: not-allowed;
+}
+
+:is(button, input, textarea, select):disabled:not(.native-switch-input, .native-switch input),
+:is(.native-switch-input, .native-switch input):disabled ~ span {
   opacity: var(--apple-disabled-opacity);
 }
 
@@ -122,16 +128,12 @@ textarea {
     box-shadow var(--apple-motion-fast) var(--apple-ease);
 }
 
-:is(.native-icon-action, .native-action-button, .generate-button, .tab, .load-more-button, .result-expand-button, .image-viewer-group-button, .memory-show-more, .compact-toggle):active:not(:disabled),
-:is(.material-input-tabs, .result-density-toggle) button:active:not(:disabled) {
-  transform: var(--apple-active-scale);
-}
-
 /* Asymmetric press timing: instant press-down, spring release.
    The 200ms spring transition above handles the release bounce;
    the active state overrides to near-instant for tactile press feel. */
-:is(.native-icon-action, .native-action-button, .generate-button, .tab, .load-more-button, .result-expand-button, .image-viewer-group-button, .memory-show-more, .compact-toggle):active:not(:disabled),
+:is(.native-button, .native-segmented-option, .native-icon-action, .native-action-button, .generate-button, .tab, .load-more-button, .result-expand-button, .image-viewer-group-button, .memory-show-more, .compact-toggle):active:not(:disabled),
 :is(.material-input-tabs, .result-density-toggle) button:active:not(:disabled) {
+  transform: var(--apple-active-scale);
   transition-property: transform;
   transition-duration: var(--apple-motion-press);
   transition-timing-function: var(--apple-ease);
@@ -290,9 +292,13 @@ textarea {
 }
 
 /* macOS switch metrics: 40×22 track, 18px knob, 2px inset all around. */
-.native-switch {
+.native-switch,
+.native-switch span {
   width: 40px;
   height: 22px;
+}
+
+.native-switch {
   position: relative;
 }
 
@@ -301,19 +307,23 @@ textarea {
   opacity: 0;
 }
 
-.native-switch span {
-  width: 40px;
-  height: 22px;
+/* 两种尺寸开关共用状态与滑块材质，尺寸由各自底座控制。 */
+.native-switch span,
+.native-switch-track {
   border-radius: var(--apple-radius-pill);
   background: var(--apple-control-active);
   transition: background var(--apple-motion-fast) var(--apple-ease);
 }
 
 .native-switch span::before {
-  content: '';
-  position: absolute;
   width: 18px;
   height: 18px;
+}
+
+.native-switch span::before,
+.native-switch-track::before {
+  content: '';
+  position: absolute;
   top: var(--apple-space-0-5);
   left: var(--apple-space-0-5);
   border-radius: 50%;
@@ -322,16 +332,19 @@ textarea {
   transition: transform var(--apple-motion-fast) var(--apple-ease);
 }
 
-.native-switch input:checked + span {
+.native-switch input:checked + span,
+.native-switch-input:checked + .native-switch-track {
   background: var(--apple-green);
 }
 
-.native-switch input:checked + span::before {
+.native-switch input:checked + span::before,
+.native-switch-input:checked + .native-switch-track::before {
   transform: translateX(18px);
 }
 
 /* The real input is visually hidden, so keyboard focus must surface on the track. */
-.native-switch input:focus-visible + span {
+.native-switch input:focus-visible + span,
+.native-switch-input:focus-visible + .native-switch-track {
   outline: none;
   box-shadow: var(--apple-focus-ring);
 }
