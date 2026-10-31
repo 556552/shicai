@@ -722,7 +722,7 @@ function useResultGridColumns(
     fullscreen,
     mode,
     density,
-    initialResultGridWidth(fullscreen),
+    initialResultGridWidth(fullscreen, density),
   ))
 
   useLayoutEffect(() => {

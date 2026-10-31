@@ -1522,9 +1522,9 @@
   background: var(--apple-canvas-immersive);
 }
 
-/* 四种密度共用 1280px 舞台；列数和虚拟行度量与 resultGridLayout 保持一致。 */
+/* 紧凑模式铺满舞台，其余密度保留阅读宽度；虚拟列数由 resultGridLayout 同步计算。 */
 .result-fullscreen.compact {
-  --fullscreen-stage-width: 1280px;
+  --fullscreen-stage-width: 100%;
 }
 
 /* 短内容移除 pre 的默认段落留白，保留正文行距和操作按钮尺寸。 */

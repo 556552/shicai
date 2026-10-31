@@ -14,10 +14,10 @@ export function resolveResultViewMode(
   return fullscreen && density === 'compact' && requestedMode === 'auto' && mode === 'list' ? 'card' : mode
 }
 
-export function initialResultGridWidth(fullscreen: boolean) {
+export function initialResultGridWidth(fullscreen: boolean, density: ResultDensity = 'comfortable') {
   if (!fullscreen || typeof window === 'undefined') return 0
   const width = Math.max(0, window.innerWidth - 160)
-  return Math.min(1280, width)
+  return density === 'compact' ? width : Math.min(1280, width)
 }
 
 export function resultGridColumnCount(
@@ -31,6 +31,6 @@ export function resultGridColumnCount(
   const minWidth = density === 'compact' ? 416 : density === 'presentation' ? 1280 : 632
   const gap = 16
   const columns = Math.max(1, Math.floor((width + gap) / (minWidth + gap)))
-  // 舞台最多三列；宽屏与窄屏均按可用宽度计算，不缩小内容字体。
-  return Math.min(density === 'compact' ? 3 : density === 'presentation' ? 1 : 2, columns)
+  // 紧凑模式铺满可用宽度，不限列数；其他密度保留阅读宽度，不缩小内容字体。
+  return density === 'compact' ? columns : Math.min(density === 'presentation' ? 1 : 2, columns)
 }

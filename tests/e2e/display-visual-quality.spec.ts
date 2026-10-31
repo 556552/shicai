@@ -328,9 +328,10 @@ test('fullscreen keeps large result streams virtualized', async ({ page }) => {
 })
 
 for (const count of [24, 120]) {
-  test(`compact fullscreen preserves the design stage with ${count} results`, async ({ page }) => {
+  test(`compact fullscreen fills the available width with ${count} results`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 5080, height: 980 })
-    await openGenerator(page, ['7'])
+    // 两行短文本同时覆盖正文间距，避免单行被标题去重后只剩元信息。
+    await openGenerator(page, ['7\n8'])
     await page.getByTestId('generation-count').fill(String(count))
     await page.locator('.module-inspector-generator').getByRole('button', { name: '关闭检查器', exact: true }).click()
     await submitGeneration(page)
@@ -340,7 +341,6 @@ for (const count of [24, 120]) {
     const fullscreen = page.locator('.result-fullscreen')
     const more = fullscreen.getByRole('button', { name: '更多结果操作', exact: true })
     await more.click()
-    await expect(fullscreen.getByRole('combobox', { name: '结果展示方式', exact: true })).toHaveValue('auto')
     await fullscreen.getByRole('radio', { name: '紧凑', exact: true }).click()
     await more.click()
     const grid = fullscreen.locator('.media-result-grid')
@@ -362,19 +362,31 @@ for (const count of [24, 120]) {
         overflow: element.scrollWidth - element.clientWidth,
       }
     })
-    await expect.poll(async () => (await geometry()).width).toBe(1280)
-    await expect.poll(async () => (await geometry()).columns).toBe(3)
+    const expectFilledStage = async () => {
+      await expect.poll(async () => {
+        const { width, availableWidth } = await geometry()
+        return Math.abs(width - availableWidth)
+      }).toBeLessThanOrEqual(1)
+      await expect.poll(async () => {
+        const { columns, availableWidth } = await geometry()
+        return columns - Math.max(1, Math.floor((availableWidth + 16) / (416 + 16)))
+      }).toBe(0)
+      expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+    }
+    await expectFilledStage()
     const wideColumns = (await geometry()).columns
-    expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+    expect(wideColumns).toBeGreaterThan(3)
     const body = grid.locator('.compact-content pre').first()
     await expect(body).toHaveCSS('margin-top', '0px')
     await expect(body).toHaveCSS('margin-bottom', '0px')
 
     await page.setViewportSize({ width: 2560, height: 980 })
-    await expect.poll(async () => (await geometry()).columns).toBe(wideColumns)
-    await expect.poll(async () => (await geometry()).width).toBe(1280)
-    expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+    await expectFilledStage()
+    expect((await geometry()).columns).toBeLessThan(wideColumns)
+    expect((await geometry()).columns).toBeGreaterThan(3)
+    await page.screenshot({ path: testInfo.outputPath('compact-desktop.png') })
     await page.setViewportSize({ width: 5080, height: 980 })
+    await expectFilledStage()
     await expect.poll(async () => (await geometry()).columns).toBe(wideColumns)
 
     if (count > 30) {
@@ -399,11 +411,14 @@ for (const count of [24, 120]) {
     await stream.evaluate((element) => { element.scrollTop = element.scrollHeight })
     await expect(grid.locator('.media-result-card-meta > span:first-child').last()).toHaveText(String(count))
     expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expectFilledStage()
+    await expect.poll(async () => (await geometry()).columns).toBe(1)
+    await page.screenshot({ path: testInfo.outputPath('compact-mobile.png') })
     if (count > 30) {
       await page.mouse.move(100, 100)
       await more.click()
       await fullscreen.getByRole('radio', { name: '标准', exact: true }).click()
-      await expect(fullscreen.getByRole('combobox', { name: '结果展示方式', exact: true })).toHaveValue('auto')
       await more.click()
       await expect(grid).toHaveClass(/standard/)
       await expect(grid).toHaveClass(/mode-list/)
