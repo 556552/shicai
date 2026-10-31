@@ -287,7 +287,8 @@ export function MediaResultGrid({
         plainPresentation={!fullscreen && displayMode === 'auto' && !model.displayInput.config?.presetId && !model.displayInput.config?.fieldMappings?.length && (!model.displayInput.config?.defaultMode || model.displayInput.config.defaultMode === 'auto')}
         fullscreen={fullscreen}
         renderMarker={renderMarker}
-        showFullSource={fullscreen}
+        // 详情复用全屏布局，但显式 Markdown 和富文本预览仍按用户选择渲染。
+        showFullSource={fullscreen && !richTextPreview && textViewMode !== 'markdown'}
         showMediaDetails={showMediaDetails}
         sourceLabel={model.item?.groupId ? sourceGroupNames?.get(model.item.groupId) : undefined}
         sourceType={model.item?.itemType}

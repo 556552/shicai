@@ -1,5 +1,4 @@
 import { Sparkles, RefreshCw, CheckCircle2 } from 'lucide-react'
-import { useState } from 'react'
 import { nativeClassNames } from './nativeClassNames'
 
 export type WidgetSize = 'small' | 'medium' | 'large'
@@ -23,7 +22,6 @@ export function AppleDesktopWidget({
   onRefresh,
   onComplete,
 }: AppleDesktopWidgetProps) {
-  const [isFlipped, setIsFlipped] = useState(false)
   const progress = Math.min(100, Math.max(0, progressPercentage))
 
   return (
@@ -31,7 +29,6 @@ export function AppleDesktopWidget({
       className={nativeClassNames(
         'apple-desktop-widget',
         `apple-widget-${size}`,
-        isFlipped && 'is-flipped',
         className
       )}
     >
@@ -54,10 +51,7 @@ export function AppleDesktopWidget({
         </div>
       </div>
 
-      <div
-        className="apple-widget-body"
-        onClick={() => size === 'large' && setIsFlipped(!isFlipped)}
-      >
+      <div className="apple-widget-body">
         <p className="apple-widget-content">{content}</p>
       </div>
 

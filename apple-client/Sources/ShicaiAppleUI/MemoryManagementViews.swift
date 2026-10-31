@@ -29,7 +29,7 @@ struct MemoryReviewDetailSheet: View {
                 }
                 Section("内容") { Text(review.preview).textSelection(.enabled) }
                 Section("备注") {
-                    TextEditor(text: $note).frame(minHeight: 100)
+                    TextEditor(text: $note).frame(minHeight: 100).accessibilityLabel("复习计划备注")
                     Button("保存备注") {
                         Task { await store.saveMemoryNote(review, note: note); dismiss() }
                     }

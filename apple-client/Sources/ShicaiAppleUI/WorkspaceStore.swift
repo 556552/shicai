@@ -206,11 +206,11 @@ public final class WorkspaceStore: ObservableObject {
         assetMedia = GenerationPresentationMedia(client: client)
         self.backgroundPageSize = min(240, max(1, backgroundPageSize))
         self.desktopService = desktopService ?? .shared
-        self.notifications = notifications
+        self.notifications = notifications.resolved()
         #if os(iOS)
         feedbackWatchBridge = FeedbackWatchBridge(client: client)
         #endif
-        if notifications == .system { MemoryNotificationScheduler.shared.configure() }
+        if self.notifications == .system { MemoryNotificationScheduler.shared.configure() }
         NotificationCenter.default.publisher(for: .shicaiOpenMemory)
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.selectedSection = .memory }

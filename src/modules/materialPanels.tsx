@@ -317,10 +317,14 @@ function MaterialBatchActions({
       label={title}
       title={title}
       aria-busy={pending}
+      data-dialog-busy={pending}
       onClose={pending ? undefined : () => setDialog(null)}
+      footer={<>
+        <NativeButton variant="primary" busy={saving} disabled={busy || invalid} aria-label={dialog === 'move' ? '确认移动' : undefined} onClick={submit}>{dialog === 'tag' ? '保存标签' : `移动${selectedCount}条素材`}</NativeButton>
+        <NativeButton disabled={pending} onClick={() => setDialog(null)}>取消</NativeButton>
+      </>}
     >
       <div className="dialog-form-fields">
-        <div className="material-batch-heading"><strong>{title}</strong><NativeButton className="native-button native-button-plain material-batch-close" disabled={pending} onClick={() => setDialog(null)}>关闭</NativeButton></div>
         <p className="workspace-dialog-note"><NativeAssetIcon asset={materialNote} size={14} />{dialog === 'tag' ? `将修改所选${selectedCount}条素材的标签。` : `将移动所选${selectedCount}条素材，保留内容、标签和来源。`}</p>
         {dialog === 'tag' ? <>
           <label><span>标签</span><NativeTextField aria-label="要添加的标签" title="多个标签用逗号或顿号分隔；保留已有标签，跳过复杂素材。" autoFocus value={batchTagValue} disabled={pending} onChange={(event) => onBatchTagValueChange(event.target.value)} /></label>
@@ -334,10 +338,6 @@ function MaterialBatchActions({
           {moveMode === 'new' ? <label><span>新素材库名称</span><NativeTextField autoFocus value={moveNewGroupName} disabled={pending} onChange={(event) => onMoveNewGroupNameChange(event.target.value)} /></label> : null}
         </>}
         {error ? <p role="alert">{error}</p> : null}
-        <div className="material-batch-actions">
-          <NativeButton variant="primary" busy={saving} disabled={busy || invalid} aria-label={dialog === 'move' ? '确认移动' : undefined} onClick={submit}>{dialog === 'tag' ? '保存标签' : `移动${selectedCount}条素材`}</NativeButton>
-          <NativeButton disabled={pending} onClick={() => setDialog(null)}>取消</NativeButton>
-        </div>
       </div>
     </NativeDialog></DialogPortal> : null}
   </>
@@ -704,15 +704,13 @@ export function MaterialToolsPanel({
           </div>
         </div>
       ) : null}
-      {moveReceipt ? <DialogPortal><NativeDialog className="material-batch-dialog workspace-form-dialog material-move-receipt" overlayClassName="workspace-form-dialog-overlay" label="移动完成" title="移动完成" onClose={() => setMoveReceipt(null)}>
+      {moveReceipt ? <DialogPortal><NativeDialog className="material-batch-dialog workspace-form-dialog material-move-receipt" overlayClassName="workspace-form-dialog-overlay" label="移动完成" title="移动完成" onClose={() => setMoveReceipt(null)} footer={<><NativeButton variant="primary" onClick={() => openMovedGroup(moveReceipt.source.id)}>查看原素材库</NativeButton>{onOpenGroup ? <NativeButton onClick={() => openMovedGroup(moveReceipt.target.id)}>查看目标素材库</NativeButton> : null}</>}>
         <div className="dialog-form-fields">
-          <div className="material-batch-heading"><strong>移动完成</strong><NativeButton className="native-button native-button-plain material-batch-close" onClick={() => setMoveReceipt(null)}>关闭</NativeButton></div>
           <p className="workspace-dialog-note"><Check size={14} aria-hidden="true" />{moveReceipt.count}条素材已从“{moveReceipt.source.name}”移动到“{moveReceipt.target.name}”。</p>
           <table className="material-move-receipt-table"><thead><tr><th>素材库</th><th>移动前</th><th>移动后</th></tr></thead><tbody>
             <tr><td>{moveReceipt.source.name}</td><td>{moveReceipt.source.itemCount + moveReceipt.count}条</td><td>{moveReceipt.source.itemCount}条</td></tr>
             <tr><td>{moveReceipt.target.name}</td><td>{moveReceipt.target.itemCount - moveReceipt.count}条</td><td>{moveReceipt.target.itemCount}条</td></tr>
           </tbody></table>
-          <div className="material-batch-actions"><NativeButton variant="primary" onClick={() => openMovedGroup(moveReceipt.source.id)}>查看原素材库</NativeButton>{onOpenGroup ? <NativeButton onClick={() => openMovedGroup(moveReceipt.target.id)}>查看目标素材库</NativeButton> : null}</div>
         </div>
       </NativeDialog></DialogPortal> : null}
       {completed ? <footer className="material-batch-result-footer"><NativeButton variant="primary" onClick={() => setBatchReceipt(null)}>返回素材</NativeButton></footer> : null}

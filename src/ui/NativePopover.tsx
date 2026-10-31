@@ -1,5 +1,6 @@
 import { type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import { nativeClassNames } from './nativeClassNames'
+import { nativeMenuItems } from './nativeMenuItems'
 import { useOverlayPresence } from './useOverlayPresence'
 
 export type NativePopoverProps = HTMLAttributes<HTMLDivElement> & {
@@ -50,7 +51,7 @@ export function NativePopover({
     // React autoFocus 早于浮层进入顶层；打开时补上显式焦点，菜单则回退到首个可用操作。
     if (open && !popover.contains(document.activeElement) && !popover.closest('[inert]')) {
       const autofocus = '[autofocus], [data-dialog-autofocus]'
-      const items = role === 'menu' ? menuItems(popover) : []
+      const items = role === 'menu' ? nativeMenuItems(popover) : []
       const target = role === 'menu' ? items.find((item) => item.matches(autofocus)) ?? items[0]
         : popover.querySelector<HTMLElement>(autofocus)
       target?.focus({ preventScroll: true })
@@ -127,7 +128,7 @@ export function NativePopover({
           const target = event.target instanceof HTMLElement ? event.target : null
           if (target?.closest('[role="menu"]') !== event.currentTarget
             || target.closest('input, textarea, select, [contenteditable="true"]')) return
-          const items = menuItems(event.currentTarget)
+          const items = nativeMenuItems(event.currentTarget)
           if (!items.length) return
           const current = items.indexOf(document.activeElement as HTMLElement)
           const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
@@ -142,12 +143,4 @@ export function NativePopover({
       ) : null}
     </span>
   )
-}
-
-function menuItems(root: HTMLElement) {
-  // 先批量读取可见性再移动焦点，隐藏、禁用和嵌套菜单项不能成为当前菜单的目标。
-  return [...root.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]')]
-    .filter((item) => item.closest('[role="menu"]') === root
-      && !item.matches(':disabled, [aria-disabled="true"]') && !item.closest('[hidden], [inert], [aria-hidden="true"]')
-      && item.getClientRects().length > 0 && getComputedStyle(item).visibility === 'visible')
 }

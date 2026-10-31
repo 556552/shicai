@@ -194,7 +194,7 @@ function fitDialogViewport(root: HTMLElement) {
   const originals = new Map<HTMLElement, Map<string, [string, string]>>()
   const setStyle = (element: HTMLElement, property: string, value: string) => {
     let properties = originals.get(element)
-    if (!properties) originals.set(element, properties = new Map())
+    if (!properties) originals.set(element, properties = new Map<string, [string, string]>())
     if (!properties.has(property)) properties.set(property, [element.style.getPropertyValue(property), element.style.getPropertyPriority(property)])
     element.style.setProperty(property, value)
   }
@@ -219,6 +219,8 @@ function fitDialogViewport(root: HTMLElement) {
     setStyle(root, 'top', `${viewport.offsetTop}px`)
     setStyle(root, 'bottom', 'auto')
     setStyle(root, 'height', `${viewport.height}px`)
+    // 网格自动行会沿用面板固定高度，导致 max-height:100% 仍撑出键盘视口；约束可用行高。
+    setStyle(root, 'grid-template-rows', 'minmax(0, 1fr)')
     for (const panel of root.querySelectorAll<HTMLElement>(':scope > :is(.native-dialog, .native-sheet, .material-detail-dialog, .material-editor-dialog, .document-import-dialog, .import-report-dialog, .quote-manager, .memory-study-panel, .material-library-dialog, .confirm-dialog, .system-settings-dialog, .system-settings-drawer, .background-library-panel, .result-fullscreen-panel)')) {
       setStyle(panel, 'min-height', '0')
       setStyle(panel, 'max-height', '100%')

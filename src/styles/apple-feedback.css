@@ -548,7 +548,7 @@
 }
 
 /* 多行编辑区不能被移动端原生输入的 44px 兜底压回单行。 */
-.feedback-center-sheet .feedback-training-form textarea.native-text-area[rows] {
+.feedback-center-sheet .feedback-training-form label > textarea.native-text-area[rows] {
   height: auto;
   min-height: calc(var(--apple-space-10) * 2);
   padding: var(--apple-space-2) var(--apple-space-2-5);

@@ -90,6 +90,11 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
   const retryTimerRef = useRef(0)
   const loadRef = useRef<() => Promise<boolean>>(() => Promise.resolve(false))
   const [open, setOpen] = useState(false)
+  const closePopover = useCallback(() => {
+    setOpen(false)
+    // 显式关闭或 Escape 回到计时入口；点击外部仍保留用户的新焦点。
+    anchorRef.current?.querySelector<HTMLButtonElement>('.timer-trigger')?.focus({ preventScroll: true })
+  }, [])
   const [tab, setTab] = useState<'timer' | 'history'>('timer')
   const [state, setState] = useState<TimerState | null>(() => readCachedState())
   const [loadFlight] = useState(() => createLatestSingleFlight<TimerState>())
@@ -280,12 +285,12 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
     const handleKey = (event: KeyboardEvent) => {
       // 输入法取消候选或子控件已消费 Escape 时，保留计时草稿和当前浮层。
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key === 'Escape') closePopover()
     }
     document.addEventListener('pointerdown', handlePointer)
     document.addEventListener('keydown', handleKey)
     return () => { document.removeEventListener('pointerdown', handlePointer); document.removeEventListener('keydown', handleKey) }
-  }, [mobile, open, pendingDelete])
+  }, [closePopover, mobile, open, pendingDelete])
 
   const active = state?.activeSession ?? null
   const canonicalNow = receivedAtMs > 0
@@ -388,7 +393,7 @@ export function TimerWidget({ contextLabel, contextModule, enabled }: TimerWidge
     <div className={`timer-panel${!statusOnly && (active || tab === 'history') ? ' has-session' : ''}`}>
       {!mobile ? <header className="timer-panel-head">
         <strong>{panelTitle}</strong>
-        <NativeIconButton icon={<NativeCloseIcon />} label="关闭计时器" onClick={() => setOpen(false)} />
+        <NativeIconButton icon={<NativeCloseIcon />} label="关闭计时器" onClick={closePopover} />
       </header> : null}
       <div className="timer-panel-body">
       {statusOnly ? <>

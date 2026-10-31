@@ -1,8 +1,8 @@
 export type AppearanceColors = { action: string; selection: string; tint: string }
-export const DEFAULT_APPEARANCE_COLORS: AppearanceColors = { action: '#0068d9', selection: '#005bbf', tint: '#87878c' }
+export const DEFAULT_APPEARANCE_COLORS: AppearanceColors = { action: '#d60017', selection: '#d60017', tint: '#87878c' }
 
 export const APPEARANCE_PRESETS: Array<{ id: string; label: string; colors: AppearanceColors | null }> = [
-  { id: 'default', label: '系统蓝 · 默认配色', colors: null },
+  { id: 'default', label: '默认配色', colors: null },
   { id: 'ocean', label: '海蓝', colors: { action: '#2563a6', selection: '#246a87', tint: '#6c8ca5' } },
   { id: 'forest', label: '森林', colors: { action: '#28704c', selection: '#526d39', tint: '#789082' } },
   { id: 'plum', label: '紫藤', colors: { action: '#75519a', selection: '#905a82', tint: '#95869e' } },
@@ -107,10 +107,11 @@ export function createAppearanceTokens(colors: AppearanceColors): Record<string,
 /** 预览局部重绑组件别名；根上的别名已经解析，单独覆盖子元素的输入变量不会重新着色。 */
 export function appearancePreviewStyle(colors: AppearanceColors | null, theme: 'light' | 'dark'): Record<string, string> {
   const tokens = colors ? createAppearanceTokens(colors) : {}
+  // 未应用的默认预览独立于全页自定义色；单测逐角色核对语义色板，避免再次漂移。
   const defaults: Record<string, [string, string]> = {
-    'action-primary': ['#0068d9', '#0068d9'], 'action-hover': ['#005fc7', '#005fc7'],
-    'action-pressed': ['#0054b0', '#0054b0'], selected: ['#005bbf', '#78b4ff'],
-    'selected-bg': ['#e8f1ff', '#253750'], surface: ['#ffffff', '#282828'],
+    'action-primary': [DEFAULT_APPEARANCE_COLORS.action, DEFAULT_APPEARANCE_COLORS.action], 'action-hover': ['#c60018', '#c60018'],
+    'action-pressed': ['#bb0014', '#bb0014'], selected: [DEFAULT_APPEARANCE_COLORS.selection, '#fa586a'],
+    'selected-bg': ['#f1f1f3', '#303033'], surface: ['#ffffff', '#282828'],
   }
   const aliases: Record<string, string> = {
     'action-primary': 'accent', 'action-hover': 'accent-hover', 'action-pressed': 'accent-pressed',

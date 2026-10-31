@@ -365,7 +365,7 @@
 
 @media (max-width: 780px) {
   body .native-dialog-overlay.workflow-launcher-overlay {
-    align-items: flex-end;
+    align-items: stretch;
     padding: 0;
     background: var(--apple-overlay);
     -webkit-backdrop-filter: var(--apple-material-thin);
@@ -374,12 +374,12 @@
   body .native-dialog.workflow-launcher-dialog {
     width: 100vw;
     max-width: 100vw;
-    height: auto;
+    /* 与移动端原生弹窗保持全屏；安全区由标题和正文内边距承接。 */
+    height: 100dvh;
     min-height: 0;
-    max-height: calc(100dvh - max(12px, var(--apple-safe-area-top)));
-    border: 1px solid var(--apple-separator);
-    border-bottom: 0;
-    border-radius: var(--apple-radius-overlay) var(--apple-radius-overlay) 0 0;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
     background: var(--apple-surface);
   }
   .workflow-launcher-dialog > .native-dialog-header {

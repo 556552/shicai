@@ -23,9 +23,9 @@ export function useConfirmDialogKeyboard({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (busy || event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return
       const target = event.target instanceof Element ? event.target : null
-      const dialog = target?.closest('.confirm-overlay')
+      const dialog = target?.closest('[role="dialog"]')
       // 仅处理当前确认层；嵌套弹窗、已隔离的宿主和退场期间不执行后台操作。
-      if (!dialog || dialog.closest('[inert]') || dialog.classList.contains('closing')) return
+      if (!dialog?.hasAttribute('data-confirm-dialog') || dialog.closest('[inert]') || dialog.classList.contains('closing')) return
       if (event.key === 'Escape') {
         event.preventDefault()
         cancel()

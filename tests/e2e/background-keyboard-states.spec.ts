@@ -81,7 +81,7 @@ test('320px binding and context menu return focus to their original controls', a
     }) && element.scrollWidth <= element.clientWidth + 1
   })
   expect(fits).toBe(true)
-  await binding.getByRole('button', { name: '返回背景库', exact: true }).click()
+  await page.getByRole('dialog', { name: '图片背景库 · 点击特效绑定', exact: true }).getByRole('button', { name: '返回背景库', exact: true }).click()
   await expect(trigger).toBeFocused()
   const more = card.getByRole('button', { name: '更多背景操作', exact: true })
   await more.click()
@@ -169,7 +169,7 @@ test('background filtering exits a binding without reopening it when the filter 
   await expect(binding).toBeVisible()
   const search = page.getByRole('searchbox', { name: '搜索名称、文件、标签', exact: true })
   await search.fill('背景 B')
-  await expect(page.locator('.background-library-meta > strong')).toHaveText('背景 B')
+  await expect(page.locator('.background-library-meta > strong')).toHaveText(['背景 B'])
   await expect(binding).toBeHidden()
   await search.fill('')
   await expect(page.locator('.background-library-card')).toHaveCount(2)

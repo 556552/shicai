@@ -29,7 +29,7 @@ export function NativeToast({
     <div
       className={nativeClassNames('native-toast', className)}
       role={tone === 'alert' ? 'alert' : 'status'}
-      aria-live="polite"
+      aria-live={tone === 'alert' ? 'assertive' : 'polite'}
     >
       <div className="native-toast-body">{children}</div>
       {onClose ? <NativeIconButton icon={<X size={16} />} label={closeLabel} onClick={onClose} /> : null}

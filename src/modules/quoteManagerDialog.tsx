@@ -562,7 +562,7 @@ export function QuoteManagerDialog({
                   {quoteTagOptions.map((tag) => <option value={tag} key={tag}>#{tag}</option>)}
                 </NativeMenu>
                 <NativeMenu
-                  className="filter-select"
+                  className="filter-select quote-sort-select"
                   value={quoteSortMode}
                   onChange={(event) => onSortModeChange(event.target.value as QuoteSortMode)}
                   title="语录排序"

@@ -34,10 +34,10 @@ test('Figma sync retry reports local queue read failure and allows a successful 
 
   // 模拟浏览器本地队列读取失败，仍通过真实业务入口触发重试。
   await page.evaluate(() => {
-    const original = IDBObjectStore.prototype.getAll
-    IDBObjectStore.prototype.getAll = function (...args) {
-      if (this.name === 'queue') {
-        IDBObjectStore.prototype.getAll = original
+    const original = IDBIndex.prototype.getAll
+    IDBIndex.prototype.getAll = function (...args) {
+      if (this.objectStore.name === 'queue' && this.name === 'scope') {
+        IDBIndex.prototype.getAll = original
         throw new Error('本地离线队列暂时不可读')
       }
       return original.apply(this, args)

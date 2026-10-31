@@ -749,6 +749,11 @@ export function MaterialDetailDialog({
             <strong title={viewerTitle}>{viewerTitle}</strong>
             {mode === 'reading' ? <small>{groups.find((group) => group.id === viewer.item.groupId)?.name}</small> : null}
           </div>
+          {/* 阅读模式收起视图工具栏，仍保留返回正文的明确路径和键盘焦点。 */}
+          {mode === 'reading' ? <NativeButton className="native-action-button" onClick={() => {
+            onModeChange('preview')
+            window.requestAnimationFrame(() => dialogRef.current?.querySelector<HTMLElement>('.material-detail-mode-toggle [aria-checked="true"]')?.focus({ preventScroll: true }))
+          }}>返回预览</NativeButton> : null}
           <NativeButton className="native-icon-action" title="关闭" onClick={requestClose}>
             <NativeAssetIcon asset={detailCloseAsset} size={18} />
           </NativeButton>

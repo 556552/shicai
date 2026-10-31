@@ -1,5 +1,7 @@
 # 蓍蔡 Apple 原生客户端
 
+> 维护状态（2026-11-01）：现有 Apple 原生实现保留，后续停止维护。以下内容作为已有能力和操作记录保留，不再要求随 Web 变更同步适配、测试或发布；恢复工作须由维护者明确授权。以 [维护范围约束](../docs/maintenance-scope.md) 为准。
+
 该目录提供 macOS、iPhone、iPad 与 Apple Watch 的原生 SwiftUI 客户端。界面使用 Apple 系统控件，不嵌入现有 React 页面；业务数据继续通过项目现有命令 API 与 SQLite/MySQL 服务读写，避免形成第二套业务实现。
 
 ## 工程生成
@@ -9,7 +11,7 @@
 3. 在本目录执行 `xcodegen generate`。
 4. 使用生成的 `ShicaiApple.xcodeproj` 构建 `ShicaiMac`、`ShicaiMobile` 或 `ShicaiWatch` scheme。
 
-直接使用 Swift Package 时，可构建 `ShicaiMac` executable，并复用 `ShicaiAppleUI` library。macOS 调试默认从仓库的 `src-tauri/resources/local-service.mjs` 启动服务；归档构建会把独立 Node 运行时和服务 bundle 放入 App 资源目录。iPhone/iPad 在“设置”中连接部署好的 HTTPS 服务。
+直接使用 Swift Package 时，可构建 `ShicaiMac` executable，并复用 `ShicaiAppleUI` library。无 `.app` bundle 的开发运行自动关闭系统通知；Xcode 构建的 App 继续使用系统通知。macOS 调试默认从仓库的 `src-tauri/resources/local-service.mjs` 启动服务；归档构建会把独立 Node 运行时和服务 bundle 放入 App 资源目录。iPhone/iPad 在“设置”中连接部署好的 HTTPS 服务。
 
 ## Apple Watch 反馈训练
 
@@ -47,7 +49,7 @@ macOS 调试支持以下环境变量：
 
 ## 原生资源与隐私
 
-`npm run generate:apple-assets` 从项目矢量品牌标识生成 macOS、iPhone、iPad、Apple Watch 和 App Store Marketing 的完整 AppIcon 槽位。macOS 保留品牌圆角透明区域，其他平台使用不透明底板并交由系统应用图标蒙版裁切；`npm run check:apple-assets` 会检查每张 PNG 的物理像素与 alpha 通道。
+`npm run generate:apple-assets` 从项目矢量品牌标识生成 macOS、iPhone、iPad、Apple Watch 和 App Store Marketing 的完整 AppIcon 槽位。macOS 保留品牌圆角透明区域，其他平台使用不透明底板并交由系统应用图标蒙版裁切；`node scripts/generate-apple-assets.mjs --sync-colors` 只从 Web 语义色默认值同步原生普通双色，保留高对比度变体；`npm run check:apple-assets` 会检查每张 PNG 的物理像素与 alpha 通道。
 
 `Resources/PrivacyInfo.xcprivacy` 随各 App 与 Watch Widget 一起打包，当前只声明应用偏好设置所需的 `UserDefaults` 必需理由，不声明跟踪或开发者收集的数据。若发行方引入遥测、分析 SDK，或由发行方控制的服务收集用户数据，必须在送审前按实际数据流更新隐私清单与 App Store Connect 隐私标签。
 
@@ -55,7 +57,7 @@ macOS 调试支持以下环境变量：
 
 `npm run test:apple-native:watch` 验证 Apple Watch 首页到信号捕捉的点击路径，并在正式发布中保存独立测试证据。
 
-`npm run test:apple-native:macos` 和 `npm run test:apple-native:simulators` 默认在标准、深色两种外观下覆盖九个核心页面。模拟器矩阵分别固定 iPhone 竖屏、iPhone 横屏、iPad 常规横屏和 iPad 紧凑横屏；紧凑布局只在 DEBUG 测试进程中通过 SwiftUI 公开 `horizontalSizeClass` 注入，生产构建始终使用系统真实窗口环境。正式发布自动扩展为标准、深色、高对比度、减少透明度、减少动态效果和无障碍大字体六种变体；大字体使用 SwiftUI 公开 `dynamicTypeSize`，其他辅助外观通过测试进程启动首选项触发，不使用下划线私有 API。每个设备首个常规布局运行完整单元、UI、启动性能和系统无障碍审计，其余布局/外观只重跑视觉套件。每张页面元素截图都作为 `baseline-candidate__*.png` 写入 `.xcresult`；测试结果默认位于 `build/apple-test-results`。
+`npm run test:apple-native:macos` 和 `npm run test:apple-native:simulators` 默认在标准、深色两种外观下覆盖十个核心页面（生成、素材、语录、历史、记忆、导入、背景、八字、设置、反馈）。模拟器矩阵分别固定 iPhone 竖屏、iPhone 横屏、iPad 常规横屏和 iPad 紧凑横屏；紧凑布局只在 DEBUG 测试进程中通过 SwiftUI 公开 `horizontalSizeClass` 注入，生产构建始终使用系统真实窗口环境。正式发布自动扩展为标准、深色、高对比度、减少透明度、减少动态效果和无障碍大字体六种变体；iOS 大字体与高对比度使用可读回核对的模拟器系统设置，macOS 大字体使用 SwiftUI 公开 `dynamicTypeSize`；其他辅助外观通过测试进程启动首选项触发，不使用下划线私有 API。每个设备首个常规布局运行完整单元、UI、启动性能和系统无障碍审计，其余布局/外观只重跑视觉套件。每张页面元素截图都作为 `baseline-candidate__*.png` 写入 `.xcresult`；测试结果默认位于 `build/apple-test-results`。
 
 自动化同时要求测试夹具工作区在 8 秒内可交互、10,000 条素材 `WorkspaceSnapshot` 在 1.5 秒内建立，并将 `XCTApplicationLaunchMetric`、`XCTClockMetric` 与 `XCTMemoryMetric` 写入 `.xcresult`。受控硬件如需收紧预算，可分别设置 `SHICAI_UI_INTERACTIVE_MAX_SECONDS` 与 `SHICAI_WORKSPACE_SNAPSHOT_MAX_SECONDS`；正式发布不得提高预算来掩盖回退。
 
@@ -85,4 +87,4 @@ macOS 调试支持以下环境变量：
 
 内嵌 Node 版本与两个官方压缩包 SHA-256 固定在 `Configuration/node-runtime.json`。发布阶段分别下载 arm64、x64 产物并用 `lipo` 合成通用 runtime；Node 只授予 V8 所需的 `com.apple.security.cs.allow-jit` Hardened Runtime 例外，不关闭 library validation 或可执行内存保护。任一校验和、架构、签名、公证状态或批准像素基线不满足，发布立即失败。`release-manifest.json` 的公证状态和提交 ID 直接来自 `notarytool --output-format json`，不使用硬编码成功值。
 
-CI 使用 GitHub Run Number 作为不可重复的 `CURRENT_PROJECT_VERSION`。归档和 IPA 会再次核对 Bundle ID、版本/构建号、最低系统、iPhone/iPad 设备族、多窗口与 ATS 信息、AppIcon、隐私清单、dSYM、sidecar 及签名。每次发布使用隔离的测试目录；`release-manifest.json` v3 记录两个产品与最终产物的 SHA-256，并把包含全部 `.xcresult`、批准清单及基线 PNG 的 `AppleNativeTestEvidence.tar.gz`，以及来源提交、Xcode 版本和 5 种布局 × 6 种外观/辅助功能 × 9 个核心页面（270 张）的完整覆盖绑定到同一 provenance attestation。
+CI 使用 GitHub Run Number 作为不可重复的 `CURRENT_PROJECT_VERSION`。归档和 IPA 会再次核对 Bundle ID、版本/构建号、最低系统、iPhone/iPad 设备族、多窗口与 ATS 信息、AppIcon、隐私清单、dSYM、sidecar 及签名。每次发布使用隔离的测试目录；`release-manifest.json` v3 记录两个产品与最终产物的 SHA-256，并把包含全部 `.xcresult`、批准清单及基线 PNG 的 `AppleNativeTestEvidence.tar.gz`，以及来源提交、Xcode 版本和 5 种布局 × 6 种外观/辅助功能 × 10 个核心页面（300 张）的完整覆盖绑定到同一 provenance attestation。

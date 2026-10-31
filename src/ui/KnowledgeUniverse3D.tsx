@@ -70,10 +70,13 @@ export function KnowledgeUniverse3D({
     let renderScale = 1
     let inViewport = true
     let pageVisible = document.visibilityState === 'visible'
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let reduceMotion = motionPreference.matches
+    let labelColor = getComputedStyle(canvasElement).color
+    let appearanceDirty = false
 
     const scheduleRender = () => {
-      if (animId || (!reduceMotion && (!inViewport || !pageVisible))) return
+      if (animId || !inViewport || !pageVisible) return
       animId = requestAnimationFrame(render)
     }
 
@@ -90,6 +93,10 @@ export function KnowledgeUniverse3D({
 
     function render() {
       animId = 0
+      if (appearanceDirty) {
+        labelColor = getComputedStyle(canvasElement).color
+        appearanceDirty = false
+      }
       ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0)
       const width = renderWidth
       const height = renderHeight
@@ -155,7 +162,7 @@ export function KnowledgeUniverse3D({
 
           // Draw label
           ctx.font = '11px -apple-system, BlinkMacSystemFont, sans-serif'
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'
+          ctx.fillStyle = labelColor
           ctx.fillText(node.label, node.px + node.pr + 6, node.py + 4)
         })
 
@@ -188,6 +195,25 @@ export function KnowledgeUniverse3D({
         animId = 0
       }
     }
+    // 系统偏好可在面板打开时变化；立刻停止自动旋转，手动拖动与重置仍可重绘。
+    const handleMotionChange = () => {
+      reduceMotion = motionPreference.matches
+      cancelAnimationFrame(animId)
+      animId = 0
+      scheduleRender()
+    }
+    // 只在主题输入变化时读取语义前景，避免动画逐帧触发样式计算。
+    const refreshAppearance = () => {
+      appearanceDirty = true
+      scheduleRender()
+    }
+    const handleColorTransition = (event: TransitionEvent) => {
+      if (event.target === canvasElement && event.propertyName === 'color') refreshAppearance()
+    }
+    const appearanceObserver = new MutationObserver(refreshAppearance)
+    appearanceObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class', 'data-theme'] })
+    canvasElement.addEventListener('transitionend', handleColorTransition)
+    motionPreference.addEventListener('change', handleMotionChange)
     document.addEventListener('visibilitychange', handleVisibilityChange)
     requestRenderRef.current = scheduleRender
     scheduleRender()
@@ -196,6 +222,9 @@ export function KnowledgeUniverse3D({
       resizeObserver.disconnect()
       intersectionObserver.disconnect()
       document.removeEventListener('visibilitychange', handleVisibilityChange)
+      motionPreference.removeEventListener('change', handleMotionChange)
+      appearanceObserver.disconnect()
+      canvasElement.removeEventListener('transitionend', handleColorTransition)
       cancelAnimationFrame(animId)
       requestRenderRef.current = () => undefined
     }
@@ -241,8 +270,21 @@ export function KnowledgeUniverse3D({
         width={720}
         height={420}
         className="knowledge-universe-canvas"
-        aria-label="3D 知识星空图谱，可拖动旋转并点选节点"
+        tabIndex={0}
+        role="img"
+        aria-label={`${title}，可拖动或使用方向键旋转，Home 重置视角${onSelectNode ? '，可点选节点' : ''}`}
+        onKeyDown={(event) => {
+          if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
+            || event.altKey || event.ctrlKey || event.metaKey) return
+          if (event.key === 'Home') rotationRef.current = { x: 0.2, y: 0.3 }
+          else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') rotationRef.current.y += event.key === 'ArrowLeft' ? -0.1 : 0.1
+          else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') rotationRef.current.x += event.key === 'ArrowUp' ? -0.1 : 0.1
+          else return
+          event.preventDefault()
+          requestRenderRef.current()
+        }}
         onPointerDown={(event) => {
+          if (event.button !== 0 || !event.isPrimary) return
           isDraggingRef.current = true
           didDragRef.current = false
           lastPointerRef.current = { x: event.clientX, y: event.clientY }

@@ -17,16 +17,16 @@ enum AppleSemanticColor {
     #endif
 
     // tint 用于可读操作文字；实心按钮与开关另用 actionFill，避免暗色白字/旋钮失去对比。
-    static let actionFill = adaptive(light: 0x1d5286, dark: 0x3573b0, increasedLight: 0x12395e, increasedDark: 0x2f659a)
+    static let actionFill = adaptive(light: 0xd60017, dark: 0xd60017, increasedLight: 0x12395e, increasedDark: 0x2f659a)
     // 输入边界独立于文字，保持可辨识度且不把内容面描成沉重的外框。
     static let controlBorder = adaptive(light: 0x86868b, dark: 0x85858a, increasedLight: 0x606064, increasedDark: 0xaeaeb2)
     // 浅色灰为细笔画的实际抗锯齿留出余量；小字号仍清楚，动态外观统一在这里维护。
     static let secondaryText = adaptive(light: 0x515154, dark: 0xb3b3b8, increasedLight: 0x3a3a3c, increasedDark: 0xd1d1d6)
     static let neutralAction = adaptive(light: 0x515154, dark: 0xd1d1d6, increasedLight: 0x1d1d1f, increasedDark: 0xf5f5f7)
-    static let actionText = adaptive(light: 0x1a4d7f, dark: 0x8cbdea, increasedLight: 0x12395e, increasedDark: 0xb8d8f5)
+    static let actionText = adaptive(light: 0xd60017, dark: 0xff8a9c, increasedLight: 0x12395e, increasedDark: 0xb8d8f5)
     static let success = adaptive(light: 0x2c6b40, dark: 0x8fce9f, increasedLight: 0x1f5630, increasedDark: 0xb4e4c0)
     static let warning = adaptive(light: 0x7a5210, dark: 0xf0c579, increasedLight: 0x5c3c08, increasedDark: 0xffdb99)
-    static let danger = adaptive(light: 0x9c1c17, dark: 0xffb4ad, increasedLight: 0x7e1713, increasedDark: 0xffd1cc)
+    static let danger = adaptive(light: 0xd70015, dark: 0xffb4ad, increasedLight: 0x7e1713, increasedDark: 0xffd1cc)
 
     private static func adaptive(light: UInt32, dark: UInt32, increasedLight: UInt32, increasedDark: UInt32) -> Color {
         if #available(macOS 14, iOS 17, *) {

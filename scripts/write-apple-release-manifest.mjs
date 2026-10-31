@@ -10,8 +10,10 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const packageJson = JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8'))
 const requiredLayouts = ['iphone-portrait', 'iphone-landscape', 'ipad-regular-landscape', 'ipad-compact-landscape', 'window-1280x820']
 const requiredVariants = ['standard', 'dark', 'high-contrast', 'reduced-transparency', 'reduced-motion', 'large-text']
-// 中文注释：IA 减法后导入任务收进素材库 Sheet、背景库并入设置个性化页签，随宿主页面截图覆盖。
-const requiredScreens = ['01-generator', '02-materials', '03-quotes', '04-history', '05-memory', '08-bazi', '09-settings']
+// 发布证据覆盖全部原生顶层页面，编号与 ShicaiAppleUITests 的实际截图顺序一致。
+const requiredScreens = ['01-generator', '02-materials', '03-quotes', '04-history', '05-memory', '06-imports', '07-backgrounds', '08-bazi', '09-settings', '10-feedback']
+
+await validateCoreScreenCoverage()
 
 if (process.argv.includes('--self-test')) {
   await runSelfTest()
@@ -305,6 +307,19 @@ async function collectResultBundles(directory) {
   return bundles.sort()
 }
 
+async function validateCoreScreenCoverage() {
+  const [models, uiTests] = await Promise.all([
+    readFile(path.join(projectRoot, 'apple-client/Sources/ShicaiAppleUI/WorkspaceModels.swift'), 'utf8'),
+    readFile(path.join(projectRoot, 'apple-client/UITests/ShicaiAppleUITests.swift'), 'utf8'),
+  ])
+  const sections = models.match(/public enum WorkspaceSection[^{]*\{([\s\S]*?)public var id/)?.[1] ?? ''
+  const pages = [...sections.matchAll(/^ {4}case (\w+)$/gm)].map((match) => match[1])
+  const fixtures = uiTests.match(/private let sections = \[([\s\S]*?)\]/)?.[1] ?? ''
+  const testedPages = [...fixtures.matchAll(/\("(\w+)",/g)].map((match) => match[1])
+  assertExactSet(testedPages, pages, '原生顶层页面与 UI 测试')
+  assertExactSet(requiredScreens, testedPages.map((page, index) => `${String(index + 1).padStart(2, '0')}-${page}`), '原生页面截图与发布证据')
+}
+
 async function runSelfTest() {
   const root = await mkdtemp(path.join(os.tmpdir(), 'shicai-release-manifest-'))
   const output = path.join(root, 'export')
@@ -353,6 +368,19 @@ async function runSelfTest() {
     await rm(missingResult, { recursive: true })
     await expectFailure(() => writeManifest(configuration), '缺少唯一组合')
     await createResultBundle(missingResult)
+
+    // 过去遗漏的独立页面，即使其他 299 张完整也必须阻断发布。
+    for (const screen of ['06-imports', '07-backgrounds', '10-feedback']) {
+      const omitted = approvalManifest.approvals.find((entry) => entry.key.endsWith(`__${screen}`))
+      const file = path.join(baselineRoot, omitted.file)
+      const content = await readFile(file)
+      await rm(file)
+      await expectFailure(() => validatePixelApprovalManifest({
+        ...approvalManifest,
+        approvals: approvalManifest.approvals.filter((entry) => entry !== omitted),
+      }, baselineRoot), '矩阵缺少')
+      await writeFile(file, content)
+    }
 
     const firstBaseline = path.join(baselineRoot, approvalManifest.approvals[0].file)
     const originalBaseline = await readFile(firstBaseline)

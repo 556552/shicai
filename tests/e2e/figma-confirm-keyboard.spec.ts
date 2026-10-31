@@ -34,7 +34,7 @@ test('Figma confirmation keeps Enter on cancel and confirms only once on its act
   expect(deletions).toHaveLength(0)
 
   await open()
-  const confirm = dialog.getByRole('button', { name: '确认删除', exact: true })
+  const confirm = dialog.getByRole('button', { name: '删除', exact: true })
   await confirm.focus()
   await expect(confirm).toBeFocused()
   await confirm.press('Enter')
@@ -78,7 +78,7 @@ test('Figma confirmation does not consume Enter from a nested command palette', 
   // 当前命令不可执行时，Enter 仍属于命令面板，不能穿透到后台的删除确认。
   await search.press('Enter')
   await expect(palette).toBeVisible()
-  await expect(page.locator('.confirm-overlay[aria-label="删除素材库"]')).toBeAttached()
+  await expect(page.locator('[data-confirm-dialog][aria-label="删除素材库"]')).toBeAttached()
   expect(deletions).toHaveLength(0)
   await search.press('Escape')
   await expect(search).toHaveValue('')

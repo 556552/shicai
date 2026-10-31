@@ -625,7 +625,7 @@ export function MemorySettingsPanel({
             memoryAlgorithmMode: template.mode,
             memoryDesiredRetention: template.retention,
           })}
-          disabled={busy}
+          disabled={saving}
         >
           <SlidersHorizontal size={16} />
           <span>{template.label}</span>
@@ -637,8 +637,8 @@ export function MemorySettingsPanel({
     <div className="button-row">
       <NativeButton
         className="native-action-button"
-        onClick={() => void onRequestNotificationPermission()}
-        disabled={!statusOk || busy}
+        onClick={() => void runSettingsAction(onRequestNotificationPermission)}
+        disabled={!statusOk || saving}
       >
         <Bell size={17} />
         <span>
@@ -651,25 +651,25 @@ export function MemorySettingsPanel({
       </NativeButton>
       <NativeButton
         className="native-action-button"
-        onClick={() => void onSnoozeReminder(settings?.memorySnoozeMinutes ?? 120)}
-        disabled={!statusOk || busy}
+        onClick={() => void runSettingsAction(() => onSnoozeReminder(settings?.memorySnoozeMinutes ?? 120))}
+        disabled={!statusOk || saving}
       >
         <Clock3 size={17} />
         <span>稍后提醒</span>
       </NativeButton>
-      <NativeButton className="native-action-button" onClick={() => runUiAction(onBackfillMemory)} disabled={!statusOk || busy}>
+      <NativeButton className="native-action-button" onClick={() => void runSettingsAction(onBackfillMemory)} disabled={!statusOk || saving}>
         <Clock3 size={17} />
         <span>旧历史加入学习</span>
       </NativeButton>
-      <NativeButton className="native-action-button" onClick={() => runUiAction(onUndoLastReview)} disabled={!statusOk || busy}>
+      <NativeButton className="native-action-button" onClick={() => void runSettingsAction(onUndoLastReview)} disabled={!statusOk || saving}>
         <Undo2 size={17} />
         <span>撤销最近反馈</span>
       </NativeButton>
-      <NativeButton className="native-action-button" onClick={() => runUiAction(onAdjustWeights)} disabled={!statusOk || busy}>
+      <NativeButton className="native-action-button" onClick={() => void runSettingsAction(onAdjustWeights)} disabled={!statusOk || saving}>
         <RotateCcw size={17} />
         <span>重算记忆权重</span>
       </NativeButton>
-      <NativeButton className="native-action-button" onClick={() => runUiAction(onExportReviews)} disabled={!statusOk || busy}>
+      <NativeButton className="native-action-button" onClick={() => void runSettingsAction(onExportReviews)} disabled={!statusOk || saving}>
         <Download size={17} />
         <span>导出复习结果</span>
       </NativeButton>
@@ -684,6 +684,7 @@ export function MemorySettingsPanel({
   const panel = (
     <section className="memory-settings">
       {identity}
+      {settingsError ? <p className="helper-text error" role="alert">{settingsError}</p> : null}
       <div className="memory-setting-grid">
         {enabledControl}{autoAddControl}{notifyControl}{notificationControl}{quietControl}
         {quietStartControl}{quietEndControl}{snoozeControl}{dailyLimitControl}
@@ -720,11 +721,20 @@ export function MemorySettingsPanel({
                   {quietControl}
                 </div>
                 <div className="button-row memory-config-actions">
-                  <NativeButton className="native-action-button" onClick={() => runSettingsAction(onRequestNotificationPermission)} disabled={!statusOk || saving}>授权通知</NativeButton>
                   <NativeButton className="native-action-button" onClick={() => setDialogMode('rules')} disabled={saving}>复习规则</NativeButton>
                 </div>
+                {maintenanceActions}
               </>
-            ) : ruleFields}
+            ) : (
+              <>
+                {/* 独立弹窗复用原有算法配置和操作，避免收起行内面板后丢失入口。 */}
+                <div className="memory-config-fields">
+                  <div className="memory-config-pair">{algorithmControl}{retentionControl}</div>
+                </div>
+                {templateActions}
+                {ruleFields}
+              </>
+            )}
           </MemoryConfigurationDialog>
         </Suspense>
       ) : null}

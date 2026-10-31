@@ -1025,10 +1025,6 @@
 }
 
 @media (max-width: 720px) {
-  .quote-edit-form {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .image-viewer-overlay {
     --image-viewer-top-safe: 190px;
   }
@@ -1880,39 +1876,6 @@
 }
 
 
-:is(.material-batch-dialog, .material-library-create-dialog) .material-batch-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--apple-space-3);
-  min-height: 36px;
-}
-
-:is(.material-batch-dialog, .material-library-create-dialog) .material-batch-heading > strong {
-  font-size: var(--apple-type-section);
-  line-height: var(--apple-leading-form);
-  font-weight: var(--apple-weight-medium);
-}
-
-:is(.material-batch-dialog, .material-library-create-dialog) .material-batch-close {
-  width: 64px;
-  height: 36px;
-  border: 0;
-  background: transparent;
-  color: var(--apple-accent);
-}
-
-:is(.material-batch-dialog, .material-library-create-dialog) .material-batch-actions {
-  display: flex;
-  gap: var(--apple-space-2);
-}
-
-:is(.material-batch-dialog, .material-library-create-dialog) .material-batch-actions > button {
-  min-width: 64px;
-}
-.material-batch-dialog[data-batch-action="tag"] .material-batch-actions > .native-button-primary { width: 76px; min-width: 76px; }
-.material-batch-dialog[data-batch-action="move"] .material-batch-actions > .native-button-primary { width: 102px; min-width: 102px; }
-.material-batch-dialog .material-batch-actions > .native-button:not(.native-button-primary),
 .material-library-item-editor .material-item-editor-actions > .native-button:not(.native-button-primary):not(.material-item-editor-more),
 .material-library-dialog .material-batch-panel .button-row > .native-button:not(.native-button-primary) { border-color: var(--apple-separator); }
 .material-library-dialog .material-batch-panel .button-row > .native-button:not(.native-button-primary) { min-width: 80px; }

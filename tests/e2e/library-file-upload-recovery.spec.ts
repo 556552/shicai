@@ -107,7 +107,10 @@ async function openFiles(page: Page) {
 
 /** 验证真正可阅读的布局，不以未被 CSS 隐藏代替屏幕内可用空间。 */
 async function expectErrorAndReadingBounds(viewer: Locator) {
-  await expect(viewer.getByRole('button', { name: '刷新文件详情' })).toBeEnabled()
+  await viewer.getByRole('button', { name: '更多文件操作', exact: true }).click()
+  const refresh = viewer.getByRole('menuitem', { name: '刷新文件详情', exact: true })
+  await expect(refresh).toBeEnabled()
+  await refresh.press('Escape')
   await expect.poll(() => viewer.evaluate((root) => {
     const shell = root.querySelector('.library-file-viewer')!.getBoundingClientRect()
     const error = root.querySelector('[role="alert"]')!.getBoundingClientRect()
@@ -273,7 +276,7 @@ test('目录包可取消再选择，修改主文档后按当前选择保存', as
   expect(state.attempts[1]).toMatchObject({ name: 'readme.md', parent: '2', role: 'resource' })
 })
 
-test('文件搜索 Escape 先清空恢复文件列表，再关闭素材库并还原入口焦点', async ({ context, page }) => {
+test('文件搜索 Escape 依次清空、返回素材与关闭素材库，并逐层还原焦点', async ({ context, page }) => {
   const state = await mockUploads(context)
   await openFiles(page)
   const library = page.locator('.material-library-dialog-overlay')
@@ -288,6 +291,10 @@ test('文件搜索 Escape 先清空恢复文件列表，再关闭素材库并还
   await expect(page.locator('.library-file-open').filter({ hasText: '已保存.md' })).toBeVisible()
   expect(state.queries.at(-1)).toBe('')
   await search.press('Escape')
+  await expect(library).toBeVisible()
+  const filesOpener = library.getByRole('button', { name: '文件保存', exact: true })
+  await expect(filesOpener).toBeFocused()
+  await filesOpener.press('Escape')
   await expect(library).toBeHidden()
   await expect(page.locator('.material-library-card-main').filter({ hasText: '上传验证库' })).toBeFocused()
 })

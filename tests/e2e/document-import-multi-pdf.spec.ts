@@ -217,6 +217,11 @@ async function mockApp(page: Page, commandLog?: string[]) {
       return respond(importSession)
     }
     if (command === 'upsert_import_items' || command === 'stage_import_item_asset_binary') return respond({ ok: true })
+    if (command === 'stage_import_item_assets_binary') {
+      // 批量暂存按请求顺序返回每张图片的确认，覆盖实际使用的二进制批次协议。
+      const batch = JSON.parse(decodeURIComponent(route.request().headers()['x-import-batch'])) as { items: Array<{ clientItemId: string; assetIndex: number }> }
+      return respond({ results: batch.items.map(({ clientItemId, assetIndex }) => ({ clientItemId, assetIndex, ok: true, response: { ok: true } })) })
+    }
     if (command === 'enqueue_import_session') {
       importSession = { ...importSession, status: 'queued' }
       return respond(importSession)
@@ -425,7 +430,7 @@ test('imports and queues a 391 MB PDF through range reads', async ({ page, brows
       'check_import_capacity',
       'create_import_session',
       'upsert_import_items',
-      'stage_import_item_asset_binary',
+      'stage_import_item_assets_binary',
       'enqueue_import_session',
     ]))
   } finally {
@@ -493,9 +498,11 @@ for (const viewport of [
 
     const frame = fullscreen.locator('.pdf-source-pane.active .pdf-crop-frame')
     const initialWidth = (await frame.boundingBox())!.width
-    // 适宽曾被收缩后的缩放预设覆盖；检查真实缩放结果，不能只判断按钮存在。
+    // 初始即为适宽；先真实缩小，再确认适宽恢复画布，避免把默认适宽误判为无响应。
+    await fullscreen.getByRole('button', { name: '14%', exact: true }).click()
+    await expect.poll(async () => (await frame.boundingBox())!.width).toBeLessThan(initialWidth / 2)
     await fullscreen.getByRole('button', { name: '适宽', exact: true }).click()
-    await expect.poll(async () => (await frame.boundingBox())!.width).toBeGreaterThan(initialWidth * 2)
+    await expect.poll(async () => (await frame.boundingBox())!.width).toBeCloseTo(initialWidth, 0)
     await expectImageHasVisibleInk(frame.locator('img'))
     await frame.click({ trial: true })
     await fullscreen.getByRole('button', { name: '全部PDF来源', exact: true }).click({ trial: true })
@@ -566,6 +573,9 @@ test('PDF preview cancellation preserves crop and output scale without releasing
   await expect(firstPane.getByRole('button', { name: '选择第 3 页', exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: '全屏编辑', exact: true }).click()
   const frame = firstPane.locator('.pdf-crop-frame')
+  const fit = dialog.getByRole('button', { name: '适宽', exact: true })
+  await fit.click()
+  await expectRetinaPdfPreview(frame.locator('img'))
   await frame.scrollIntoViewIfNeeded()
   const box = await frame.boundingBox()
   if (!box) throw new Error('PDF crop frame is not visible')
@@ -578,8 +588,8 @@ test('PDF preview cancellation preserves crop and output scale without releasing
   const originalCrop = await crop.getAttribute('style')
   const originalThumbnail = await firstPane.getByRole('button', { name: '选择第 1 页', exact: true }).locator('img').getAttribute('src')
   await page.evaluate(() => { (window as unknown as { __pdfCancellationControls: PdfCancellationControls }).__pdfCancellationControls.holdNext = true })
-  const fit = dialog.getByRole('button', { name: '适宽', exact: true })
-  await fit.click()
+  // 适宽副本已经缓存；放大产生新的高清请求，再用适宽取消，验证实际取消路径。
+  await dialog.getByTitle('放大 PDF', { exact: true }).click()
   await expect.poll(() => page.evaluate(() => (window as unknown as { __pdfCancellationControls: PdfCancellationControls }).__pdfCancellationControls.heldIds.length)).toBe(1)
   const heldId = await page.evaluate(() => (window as unknown as { __pdfCancellationControls: PdfCancellationControls }).__pdfCancellationControls.heldIds[0])
   await fit.click()
@@ -802,7 +812,7 @@ test('can collect crops from two selected PDFs into one previewable multi-image 
   const imageViewer = page.getByRole('dialog', { name: /图片预览/ })
   await expect(imageViewer).toBeVisible()
   const viewerToolbar = imageViewer.locator('.image-viewer-toolbar')
-  const viewerImage = imageViewer.locator('.image-viewer-stage > img')
+  const viewerImage = imageViewer.getByRole('region', { name: '图片预览内容', exact: true }).getByRole('img')
   await expect(viewerToolbar).toBeHidden()
   await expect(viewerImage).toBeVisible()
   await imageViewer.getByRole('button', { name: '显示工具栏' }).click()

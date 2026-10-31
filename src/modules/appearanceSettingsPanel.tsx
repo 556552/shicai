@@ -122,7 +122,7 @@ export function AppearanceSettingsPanel({ disabled = false, onValidityChange }: 
         </div>
       </div>
       <div className="button-row appearance-actions">
-        <NativeButton className="native-action-button primary" type="button" disabled={disabled || !valid} onClick={() => apply(normalized)}>应用配色</NativeButton>
+        <NativeButton className="native-action-button primary" type="button" disabled={disabled || !valid || !dirty} onClick={() => apply(normalized)}>应用配色</NativeButton>
         <NativeButton className="native-action-button" type="button" disabled={disabled || (saved === null && draft === null)} onClick={() => apply(null)}>恢复默认配色</NativeButton>
       </div>
       <small role="status" aria-live="polite" className={!valid ? 'visually-hidden' : message ? 'settings-inline-status' : undefined}>{!valid ? `请输入 #RGB 或 #RRGGBB 格式的颜色。当前显示最近有效的预览。${message ? ` ${message}` : ''}` : message || (dirty ? '配色尚未应用。' : '')}</small>

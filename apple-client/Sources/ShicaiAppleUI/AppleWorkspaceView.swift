@@ -655,7 +655,8 @@ private struct MaterialEditor: View {
             Form {
                 Section("内容") {
                     TextField("标题（可选）", text: $title)
-                    TextEditor(text: $value).frame(minHeight: 150)
+                    // 编辑器单独命名，辅助功能聚焦时不依赖前一行分组标题。
+                    TextEditor(text: $value).frame(minHeight: 150).accessibilityLabel("素材内容")
                 }
                 Section("图片") {
                     if store.materialDetail?.item.id != item.id {
@@ -702,10 +703,10 @@ private struct MaterialEditor: View {
                     Toggle("启用", isOn: $enabled)
                     Toggle("收藏", isOn: $favorite)
                     Toggle("置顶", isOn: $pinned)
-                    HStack { Text("权重"); Slider(value: $weight, in: 0...100); Text(weight.formatted(.number.precision(.fractionLength(1)))).monospacedDigit() }
+                    HStack { Text("权重"); Slider(value: $weight, in: 0...100).accessibilityLabel("素材权重").accessibilityValue(weight.formatted(.number.precision(.fractionLength(1)))); Text(weight.formatted(.number.precision(.fractionLength(1)))).monospacedDigit() }
                     Toggle("防止与当前素材库重复", isOn: $autoDeduplicate)
                 }
-                Section("备注") { TextEditor(text: $note).frame(minHeight: 80) }
+                Section("备注") { TextEditor(text: $note).frame(minHeight: 80).accessibilityLabel("素材备注") }
             }
             .formStyle(.grouped)
             .navigationTitle("编辑素材")
@@ -779,11 +780,11 @@ private struct AddMaterialsSheet: View {
                     Text("图文素材").tag("complex")
                 }.pickerStyle(.segmented)
                 if mode == "batch" {
-                    Section("每行保存为一条素材") { TextEditor(text: $text).frame(minHeight: 220) }
+                    Section("每行保存为一条素材") { TextEditor(text: $text).frame(minHeight: 220).accessibilityLabel("待添加素材，每行一条") }
                 } else {
                     Section("内容") {
                         TextField("标题（可选）", text: $title)
-                        TextEditor(text: $text).frame(minHeight: 130)
+                        TextEditor(text: $text).frame(minHeight: 130).accessibilityLabel("图文素材内容")
                         TextField("标签（逗号分隔）", text: $tags)
                     }
                     Section("图片") {
@@ -1714,6 +1715,7 @@ private struct QuoteEditor: View {
                             Text(weight.formatted(.number.precision(.fractionLength(1)))).monospacedDigit()
                         }
                         Slider(value: $weight, in: 0...100)
+                            .accessibilityLabel("语录权重")
                             .accessibilityValue(weight.formatted(.number.precision(.fractionLength(1))))
                     }
                 }
@@ -2344,6 +2346,8 @@ private struct BackgroundEditorSheet: View {
                     HStack {
                         Text("选中权重")
                         Slider(value: $weight, in: 0.1...100)
+                            .accessibilityLabel("背景选中权重")
+                            .accessibilityValue(weight.formatted(.number.precision(.fractionLength(1))))
                         Text(weight.formatted(.number.precision(.fractionLength(1)))).monospacedDigit()
                     }
                     Picker("展示动效", selection: $motionPreset) {
@@ -2405,6 +2409,8 @@ private struct BackgroundUploadSheet: View {
                     HStack {
                         Text("选中权重")
                         Slider(value: $weight, in: 0.1...100)
+                            .accessibilityLabel("背景选中权重")
+                            .accessibilityValue(weight.formatted(.number.precision(.fractionLength(1))))
                         Text(weight.formatted(.number.precision(.fractionLength(1)))).monospacedDigit()
                     }
                     Picker("展示动效", selection: $motionPreset) {

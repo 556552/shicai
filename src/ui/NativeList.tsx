@@ -28,14 +28,17 @@ export const NativeListRow = forwardRef<HTMLDivElement, NativeListRowProps>(func
   children,
   className,
   selected,
+  role = 'listitem',
   ...props
 }, ref) {
   return (
     <div
-      aria-selected={selected}
+      // 普通列表项使用 current；可选择角色继续暴露 selected，避免无效的 ARIA 属性。
+      aria-current={role === 'listitem' && selected ? true : undefined}
+      aria-selected={['option', 'row', 'gridcell', 'tab', 'treeitem'].includes(role) ? selected : undefined}
       className={nativeClassNames('native-list-row', selected ? 'selected' : undefined, className)}
       ref={ref}
-      role={props.role ?? 'listitem'}
+      role={role}
       {...props}
     >
       {children}

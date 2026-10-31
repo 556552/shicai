@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react'
 import { lazy, memo, Suspense, useCallback, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { DisplayMarkdownConfig } from '../displayEngine'
 import { runUiAction } from '../ui/asyncAction'
+import { moveNativeMenuFocus } from '../ui/nativeMenuItems'
 import {
   historyCardTitle,
   historyFavorite,
@@ -392,8 +393,15 @@ export function HistoryPanel({
         </>
       )}
       {contextMenu ? <DialogPortal><NativeDialog className="generator-core-dialog history-operation-dialog" label="历史记录操作" title="历史记录操作" closeIcon={<NativeAssetIcon asset={closeAsset} size={18} />} onClose={() => setContextMenu(null)}>
-        <div role="menu" aria-label="历史记录操作">
-          <NativeButton role="menuitem" onClick={() => runContextAction(onOpenHistory)}>查看结果</NativeButton>
+        <div role="menu" aria-label="历史记录操作" onKeyDown={(event) => {
+          if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229
+            || event.altKey || event.ctrlKey || event.metaKey) return
+          if (moveNativeMenuFocus(event.currentTarget, event.key)) {
+            event.preventDefault()
+            event.stopPropagation()
+          }
+        }}>
+          <NativeButton role="menuitem" data-dialog-autofocus onClick={() => runContextAction(onOpenHistory)}>查看结果</NativeButton>
           <NativeButton role="menuitem" onClick={() => runContextAction(onApplyRule)}>复用规则</NativeButton>
           <NativeButton role="menuitem" onClick={() => runContextAction(onToggleFavorite)}>{historyFavorite(contextMenu.entry, favoriteHistoryIds) ? '取消收藏' : '收藏'}</NativeButton>
           <NativeButton role="menuitem" onClick={() => runContextAction(onExportHistory)}>导出</NativeButton>

@@ -84,20 +84,26 @@ async function checkDialog(dialog: Locator, width: number, desktopWidth: number,
     const header = element.querySelector<HTMLElement>('.native-dialog-header')!
     const input = element.querySelector<HTMLElement>('input, select, textarea')!
     const note = element.querySelector<HTMLElement>('.workspace-dialog-note .native-asset-icon')
+    const footer = element.querySelector<HTMLElement>('.native-dialog-footer')!.getBoundingClientRect()
     return { width: box.width, height: box.height, left: box.left, right: box.right, bottom: box.bottom, viewportWidth: innerWidth, viewportHeight: innerHeight,
       headerHeight: header.getBoundingClientRect().height, titleSize: getComputedStyle(header.querySelector('h2')!).fontSize,
       inputSize: getComputedStyle(input).fontSize, inputHeight: input.getBoundingClientRect().height,
+      controlHeight: Number.parseFloat(getComputedStyle(element).getPropertyValue('--apple-control-height')), footerTop: footer.top, footerBottom: footer.bottom,
       note: note ? { width: note.getBoundingClientRect().width, height: note.getBoundingClientRect().height, loaded: getComputedStyle(note).maskImage.startsWith('url('), followsText: getComputedStyle(note).backgroundColor === getComputedStyle(note.parentElement!).color } : null }
   })
   expect(metrics.left).toBeGreaterThanOrEqual(0)
   expect(metrics.right).toBeLessThanOrEqual(metrics.viewportWidth)
   expect(metrics.bottom).toBeLessThanOrEqual(metrics.viewportHeight)
+  await expect(dialog.locator('.native-dialog-header')).toHaveCount(1)
+  await expect(dialog.getByRole('button', { name: '关闭', exact: true })).toHaveCount(1)
+  expect(metrics.footerBottom).toBeLessThanOrEqual(metrics.bottom)
+  expect(metrics.footerTop).toBeGreaterThanOrEqual(0)
   if (width > 1024) {
     expect(metrics.width).toBe(desktopWidth)
     expect(metrics.height).toBe(desktopHeight)
     expect(metrics.headerHeight).toBe(83)
     expect(metrics.titleSize).toBe('20px')
-    expect(metrics.inputHeight).toBe(36)
+    expect(metrics.inputHeight).toBe(metrics.controlHeight)
   } else {
     expect(metrics.width).toBe(width)
     expect(Number.parseFloat(metrics.inputSize)).toBeGreaterThanOrEqual(16)

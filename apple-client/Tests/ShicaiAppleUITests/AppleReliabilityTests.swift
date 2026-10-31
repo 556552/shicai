@@ -26,6 +26,18 @@ final class AppleReliabilityTests: XCTestCase {
         XCTAssertTrue(remoteSource.contains(".contentShape(Rectangle())"), "图标周围扩大的区域也必须参与点击检测")
     }
 
+    #if os(macOS)
+    @MainActor
+    func testUnbundledWorkspaceDoesNotInitializeSystemNotifications() {
+        XCTAssertEqual(WorkspaceNotificationPolicy.system.resolved(bundleURL: URL(fileURLWithPath: "/tmp/debug")), .disabled)
+        XCTAssertEqual(WorkspaceNotificationPolicy.system.resolved(bundleURL: URL(fileURLWithPath: "/Applications/Shicai.app")), .system)
+        XCTAssertEqual(WorkspaceNotificationPolicy.disabled.resolved(bundleURL: URL(fileURLWithPath: "/Applications/Shicai.app")), .disabled)
+        // 默认初始化曾在 SwiftPM 可执行程序中直接崩溃；无 App bundle 时也应可建立工作区。
+        let store = WorkspaceStore()
+        XCTAssertEqual(store.selectedSection, .generator)
+    }
+    #endif
+
     func testDesktopServiceRestartPolicyIsBoundedAndBacksOff() {
         let policy = DesktopServiceRestartPolicy.standard
 

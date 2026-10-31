@@ -628,18 +628,23 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1023px) {
   .is-reading .material-detail-header.native-dialog-header {
-    min-height: 99px;
+    height: auto;
+    min-height: calc(99px + var(--apple-safe-area-top));
   }
 
+  /* 按需样式的复合选择器会覆盖公共头部规则；安全区仍只由头部消费一次。 */
   .material-detail-header.native-dialog-header {
     height: auto;
-    min-height: 83px;
+    min-height: calc(83px + var(--apple-safe-area-top));
+    padding: calc(var(--apple-space-2) + var(--apple-safe-area-top)) calc(var(--apple-space-3) + var(--apple-safe-area-right)) var(--apple-space-4) calc(var(--apple-space-3) + var(--apple-safe-area-left));
     align-items: center;
     flex-direction: row;
   }
+}
 
+@media (max-width: 768px) {
   .material-detail-header > .native-icon-action {
     width: 44px;
     flex-basis: 44px;

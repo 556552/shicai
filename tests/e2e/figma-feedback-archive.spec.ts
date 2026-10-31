@@ -53,7 +53,7 @@ test('Figma archive choice edits the password and retries encrypted imports in t
       const node = element.querySelector(selector)!
       const rect = node.getBoundingClientRect()
       const style = getComputedStyle(node)
-      return { width: rect.width, height: rect.height, font: style.fontSize, line: style.lineHeight, color: style.color, background: style.backgroundColor, radius: style.borderRadius, mask: style.maskImage }
+      return { width: rect.width, height: rect.height, controlHeight: Number.parseFloat(style.getPropertyValue('--apple-control-height')), font: style.fontSize, line: style.lineHeight, color: style.color, background: style.backgroundColor, radius: style.borderRadius, mask: style.maskImage }
     }
     return { close: sample('.native-asset-icon'), password: sample('.feedback-archive-password input'), label: sample('.feedback-archive-password > span'), notice: sample('.feedback-archive-notice'), buttons: [...element.querySelectorAll('.feedback-archive-choice-actions > button')].map((button) => ({ width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height, font: getComputedStyle(button).fontSize })) }
   })
@@ -61,10 +61,10 @@ test('Figma archive choice edits the password and retries encrypted imports in t
   expect(appearance.close.height).toBe(18)
   expect(appearance.close.mask).not.toBe('none')
   expect(appearance.notice.background).toBe('rgb(245, 245, 247)')
-  expect(appearance.password.height).toBe(36)
+  expect(appearance.password.height).toBe(appearance.password.controlHeight)
   expect(appearance.password.radius).toBe('6px')
   expect(appearance.label.font).toBe('13px')
-  expect(appearance.buttons).toEqual([{ width: 64, height: 36, font: '13px' }, { width: 80, height: 36, font: '13px' }, { width: 80, height: 36, font: '13px' }])
+  expect(appearance.buttons).toEqual([64, 80, 80].map((width) => ({ width, height: appearance.password.controlHeight, font: '13px' })))
   await testInfo.attach('B70-geometry', { body: JSON.stringify({ geometry, appearance }, null, 2), contentType: 'application/json' })
   await page.screenshot({ path: testInfo.outputPath('archive-choice-desktop.png') })
   await password.fill('密码')

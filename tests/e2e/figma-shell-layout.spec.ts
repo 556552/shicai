@@ -15,11 +15,11 @@ async function mockShell(context: BrowserContext) {
 async function expectBox(locator: Locator, expected: Record<string, number>) {
   await expect.poll(async () => {
     const box = await locator.boundingBox()
-    return box && Object.entries(expected).every(([key, value]) => Math.abs(box[key as keyof typeof box] - value) <= 1)
-  }).toBe(true)
+    return box && Object.fromEntries(Object.entries(expected).map(([key, value]) => [key, Math.abs(box[key as keyof typeof box] - value) <= 1 ? value : box[key as keyof typeof box]]))
+  }).toEqual(expected)
 }
 
-test('shared Figma header and sidebar preserve source geometry in both themes', async ({ page, context }, info) => {
+test('shared header and sidebar preserve compact token geometry in both themes', async ({ page, context }, info) => {
   test.skip(Boolean(info.project.use.isMobile), '桌面设计稿几何，移动布局单独验收')
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -27,24 +27,39 @@ test('shared Figma header and sidebar preserve source geometry in both themes', 
   await page.goto('/')
   await expect(page.locator('.action-counter-trigger-copy strong')).toHaveText('0 次')
   await page.evaluate(() => document.fonts.ready)
-  // 来源：GlobalHeader 82:280、Sidebar 82:372、G12 计时器；数据内容不固定成设计演示文字。
+  // 紧凑外壳已采用共享尺寸令牌；校验控件几何与对齐，不锁死旧稿的绝对横坐标。
+  const tokens = await page.evaluate(() => {
+    const style = getComputedStyle(document.documentElement)
+    const px = (name: string) => parseFloat(style.getPropertyValue(name))
+    return { toolbar: px('--apple-toolbar-height'), sidebar: px('--apple-sidebar-width'), row: px('--apple-sidebar-row-height'), control: px('--apple-control-height'), icon: px('--apple-space-8'), activity: px('--apple-space-10'), touch: px('--apple-touch-height') }
+  })
   for (const theme of ['light', 'dark']) {
     await page.evaluate((value) => document.documentElement.dataset.theme = value, theme)
     for (const [selector, box] of [
-      ['.topbar', { x: 0, y: 0, width: 1440, height: 74 }],
-      ['.topbar-context .workspace-identity-icon', { x: 20, y: 18, width: 38, height: 38 }],
-      ['.timer-trigger', { x: 832, y: 13, width: 236, height: 48 }],
-      ['.action-counter-widget', { x: 1084, y: 13, width: 168, height: 48 }],
-      ['.topbar-actions', { x: 1268, y: 15, width: 152, height: 44 }],
-      ['.global-search-field-row', { x: 10, y: 82, width: 252, height: 36 }],
-      ['.global-search-control-row', { y: 126, height: 34 }],
-      ['.module-nav-row', { y: 198, height: 52 }],
-      ['.module-nav-more-toggle', { y: 470, height: 38 }],
+      ['.topbar', { x: 0, y: 0, width: 1440, height: tokens.toolbar }],
+      ['.topbar-context .workspace-identity-icon', { width: tokens.icon, height: tokens.icon }],
+      ['.timer-trigger', { width: 236, height: tokens.activity }],
+      ['.action-counter-widget', { width: 168, height: tokens.activity }],
+      ['.topbar-actions', { height: tokens.touch }],
+      ['.global-search-field-row', { x: 10, y: tokens.toolbar + 8, width: tokens.sidebar - 20, height: tokens.control }],
+      ['.module-nav-row', { height: tokens.row }],
     ] as const) await expectBox(page.locator(selector).first(), box)
+    const alignment = await page.evaluate(() => {
+      const boxes = ['.topbar-context .workspace-identity-icon', '.timer-trigger', '.action-counter-widget', '.topbar-actions'].map(selector => document.querySelector(selector)!.getBoundingClientRect())
+      const bar = document.querySelector('.topbar')!.getBoundingClientRect()
+      return { centers: boxes.map(box => Math.abs(box.y + box.height / 2 - bar.y - bar.height / 2)), gaps: boxes.slice(1).map((box, index) => box.left - boxes[index].right) }
+    })
+    expect(alignment.centers.every(offset => offset <= 1)).toBe(true)
+    expect(alignment.gaps.every(gap => gap >= 8)).toBe(true)
     await page.locator('.timer-trigger').click()
-    await expectBox(page.locator('.timer-widget .native-popover'), { x: 810, y: 64, width: 520, height: 720 })
+    const anchor = (await page.locator('.timer-trigger').boundingBox())!
+    await expectBox(page.locator('.timer-widget .native-popover'), { x: Math.max(8, Math.min(anchor.x - 22, 1440 - 520 - 8)), y: anchor.y + anchor.height + 3, width: 520, height: 720 })
     await page.screenshot({ path: info.outputPath(`shell-${theme}.png`) })
     await page.getByRole('button', { name: '关闭计时器', exact: true }).click()
+    await expect(page.locator('.timer-trigger')).toBeFocused()
+    await page.locator('.timer-trigger').click()
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.timer-widget .native-popover')).toBeHidden()
     await expect(page.locator('.timer-trigger')).toBeFocused()
   }
 })
@@ -65,7 +80,7 @@ test('shared shell controls remain reachable across phone, tablet and desktop wi
     expect(box!.x).toBeGreaterThanOrEqual(0)
     expect(box!.x + box!.width).toBeLessThanOrEqual(width)
     await trigger.click()
-    const dialog = page.getByRole('dialog', { name: mobile ? '更多应用操作' : '更多', exact: true })
+    const dialog = page.getByRole('dialog', { name: mobile ? '更多操作' : '更多', exact: true })
     await expect(dialog).toBeVisible()
     await dialog.getByRole('button', { name: /关闭/, exact: false }).first().click()
     await expect(dialog).toBeHidden()

@@ -1,0 +1,1198 @@
+{
+  "date": "2026-11-01",
+  "scope": "Web 组件展示与交互审计；维护范围调整前已完成的 Apple 原生工作仅作留存记录",
+  "sourceBaseline": "ddab341ce010816ce499eee9f0d0772062b1f0c7",
+  "method": "组件清单、静态审查、源代码门禁、针对性单测、隔离 fixture 浏览器操作与截图、原生工作区实测分别记录；清单覆盖不等于所有状态均已逐像素验收。",
+  "preservedBehavior": "素材库置顶保留在“最近搜索与索引”弹窗。",
+  "sourceInventory": {
+    "webComponentFiles": 176,
+    "rootComponents": {
+      "count": 15,
+      "files": [
+        {
+          "path": "src/AccessGate.tsx",
+          "status": "static-reviewed",
+          "notes": "原生表单提交、防重复请求、密码标签与提示关联、错误 alert、粗指针不自动弹键盘；无新增可确认高优先问题。"
+        },
+        {
+          "path": "src/App.tsx",
+          "status": "static-reviewed",
+          "notes": "仅组装控制器并交给 AppWorkspaceView，直接可视输出不重复审计模块。"
+        },
+        {
+          "path": "src/AuthenticatedApp.tsx",
+          "status": "static-reviewed",
+          "notes": "Provider 与 App 装配，无直接交互组件。"
+        },
+        {
+          "path": "src/CodeBlock.tsx",
+          "status": "static-reviewed",
+          "notes": "代码区可聚焦键盘滚动，长块折叠有 aria-expanded，复制/软换行有名称，长块限制 DOM 装饰，Worker 高亮可取消。"
+        },
+        {
+          "path": "src/DisplayLinkifiedText.tsx",
+          "status": "static-reviewed",
+          "notes": "链接保留原生键盘语义、noopener 等价 noreferrer，长文本高亮有预算；滚动由宿主承接。"
+        },
+        {
+          "path": "src/DocumentImportDialog.tsx",
+          "status": "delegated-not-repeated",
+          "notes": "由主代理/其他子代理拥有审查，未重叠修改。"
+        },
+        {
+          "path": "src/DocumentImportEmptyState.tsx",
+          "status": "static-reviewed",
+          "notes": "复用原生空态；读取中 status/不定进度、取消、失败 alert/重试齐全。"
+        },
+        {
+          "path": "src/DocumentImportPdfSourcePane.tsx",
+          "status": "static-reviewed",
+          "notes": "缩略图可键盘选择并宣告状态，主预览可键盘滚动；页数窗口与高清副本释放有边界。指针裁剪保留原实现，未新增移动端运行验证。"
+        },
+        {
+          "path": "src/DocumentPreviewTargetGroupMenu.tsx",
+          "status": "static-reviewed",
+          "notes": "已修复容器内 select→搜索框失焦卸载。Chromium/WebKit 真实 Shift+Tab、输入过滤、选择、点击与离开容器均通过。"
+        },
+        {
+          "path": "src/MarkdownDisplay.tsx",
+          "status": "static-reviewed",
+          "notes": "表格可键盘滚动、图片可键盘放大、媒体失败重试、锚点焦点/减少动态效果、Mermaid 缩放键盘入口/全屏焦点恢复；解析分片/图形预算保留。"
+        },
+        {
+          "path": "src/main.tsx",
+          "status": "static-reviewed",
+          "notes": "顶层错误边界 alert 与原生刷新操作，入口不包含额外交互滚动层。"
+        },
+        {
+          "path": "src/resultDiagnostics.tsx",
+          "status": "static-reviewed",
+          "notes": "原生 details/summary 以及 dl/list，未接管键盘。"
+        },
+        {
+          "path": "src/resultDocumentView.tsx",
+          "status": "static-reviewed",
+          "notes": "懒加载原文回退、错误边界、带名非模态操作浮层，内部 blur 容器边界保留；NativePopover 当前用 top layer 保留 DOM 祖先。"
+        },
+        {
+          "path": "src/resultTableView.tsx",
+          "status": "static-reviewed",
+          "notes": "原生标题按钮展开、表格 row/cell 角色；当前属于静态源码审阅，不宣称读屏运行或全宽像素验收。"
+        },
+        {
+          "path": "src/resultView.tsx",
+          "status": "delegated-not-repeated",
+          "notes": "由主代理/其他子代理拥有审查，未重叠修改。"
+        }
+      ]
+    },
+    "sharedControls": {
+      "count": 50,
+      "files": [
+        {
+          "file": "src/ui/AccessGateCompliance.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/AppShell.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "desktop/mobile navigation and safe-area bounds via native visual suite"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/AppleDesktopWidget.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "removed inert flip and misleading pointer"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/BufferedSearchField.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "IME Enter and 229",
+            "normal Enter",
+            "blur",
+            "clear"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/BufferedTextArea.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "IME Ctrl+Enter and 229",
+            "normal Ctrl+Enter",
+            "blur"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/BufferedTextField.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "IME Enter and 229",
+            "normal Enter",
+            "blur"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/CategoryOutline.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": [
+            "existing model/static tests"
+          ]
+        },
+        {
+          "file": "src/ui/DeferredComponent.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/DesignStateIcon.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/DialogPortal.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/EntryBrand.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/InspirationNebulaCard.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/KnowledgeUniverse3D.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "semantic foreground",
+            "live reduced motion",
+            "keyboard rotate/reset",
+            "pointer drag/reset"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeAssetIcon.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "real settings icon preview, apply/reset/reload and contrast via native visual suite"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeBoundaryControls.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeButton.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "Safari focus via real button consumer"
+          ],
+          "staticOrUnitChecks": [
+            "busy static rendering"
+          ]
+        },
+        {
+          "file": "src/ui/NativeCheckbox.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": [
+            "static uncontrolled checked semantics"
+          ]
+        },
+        {
+          "file": "src/ui/NativeContextMenu.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "visible/enabled keyboard targets",
+            "checkable actions",
+            "Home/End/arrows",
+            "text editing",
+            "IME",
+            "Escape/Tab focus restoration"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeDialog.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "real library and settings dialog focus trap",
+            "busy Escape protection",
+            "confirmation overlay stacking",
+            "close/Escape and trigger focus restoration"
+          ],
+          "staticOrUnitChecks": [
+            "static busy close protection"
+          ]
+        },
+        {
+          "file": "src/ui/NativeEmptyState.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeIconButton.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeInspectorSection.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeList.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": [
+            "static selected listitem/option semantics"
+          ]
+        },
+        {
+          "file": "src/ui/NativeMenu.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "touch 44px height and 16px font",
+            "native selection arrow visibility",
+            "narrow and tablet responsive container fit"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativePopover.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "menu autofocus",
+            "Home/End/arrows",
+            "disabled/hidden/nested filtering",
+            "editable fields"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeProgressBar.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeSearchField.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "disabled/readOnly/defaultValue",
+            "clear/Escape",
+            "focus retention"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeSegmentedControl.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "pointer-to-keyboard focus",
+            "disabled skipping",
+            "Home/End"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeSelectField.tsx",
+          "note": "Existing concurrent changes inspected read-only",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "real mobile filter fields visible without page overflow"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeSheet.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "import tasks exit animation",
+            "mobile safe-area geometry",
+            "Escape and trigger focus restoration"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeSidebar.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeSlider.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeStepper.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeSwitch.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "light/dark disabled geometry",
+            "enabled pointer and Space toggle"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeTable.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeTextField.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeToast.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": [
+            "static status/alert announcement priority"
+          ]
+        },
+        {
+          "file": "src/ui/NativeToolbar.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/NativeTooltip.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "direct/fragment triggers",
+            "existing description preservation",
+            "Escape/focus restoration"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/asyncAction.ts",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/categoryOutlineModel.ts",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": [
+            "existing unit tests"
+          ]
+        },
+        {
+          "file": "src/ui/deferredModule.ts",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": [
+            "existing unit tests"
+          ]
+        },
+        {
+          "file": "src/ui/native.tsx",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/nativeClassNames.ts",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/nativeMenuItems.ts",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "via ContextMenu and Popover browser checks"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/scrollableKeyboard.ts",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/useBufferedInputValue.ts",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "normal versus IME Enter commits through three buffered fields"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/useDismissTransition.ts",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [
+            "ten import dialog open/close cycles and focus restoration",
+            "import tasks closing class observed"
+          ],
+          "staticOrUnitChecks": []
+        },
+        {
+          "file": "src/ui/useOverlayPresence.ts",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": [
+            "existing unit tests"
+          ]
+        },
+        {
+          "file": "src/ui/useToastAutoDismiss.ts",
+          "note": "",
+          "staticReviewed": true,
+          "runtimeChecks": [],
+          "staticOrUnitChecks": []
+        }
+      ]
+    },
+    "businessModules": {
+      "count": 121,
+      "method": "TypeScript AST inventory and targeted source review",
+      "files": [
+        "src/modules/ActionClickEffect.tsx",
+        "src/modules/ActionCounterWidget.tsx",
+        "src/modules/AmbientSurface.tsx",
+        "src/modules/AppWorkspaceView.tsx",
+        "src/modules/BrandTitle.tsx",
+        "src/modules/CinematicShotStage.tsx",
+        "src/modules/ClipboardCollectorPanel.tsx",
+        "src/modules/ClipboardSaveDialog.tsx",
+        "src/modules/ClipboardWorkspaceFeature.tsx",
+        "src/modules/FindInPageBar.tsx",
+        "src/modules/FullscreenDynamicBackground.tsx",
+        "src/modules/LocalKnowledgeTransfer.tsx",
+        "src/modules/MaterialSeriesDialog.tsx",
+        "src/modules/MaterialSeriesLauncher.tsx",
+        "src/modules/MobileWorkspaceNavigation.tsx",
+        "src/modules/QuoteSpotlight.tsx",
+        "src/modules/QuoteSpotlightDetail.tsx",
+        "src/modules/ResizableOverlayHandles.tsx",
+        "src/modules/ResultMarkToggle.tsx",
+        "src/modules/SourceArtifactDownloads.tsx",
+        "src/modules/SpiderVerseCinematicLayer.tsx",
+        "src/modules/SpiderVerseEffect.tsx",
+        "src/modules/SpiderVerseMediaScene.tsx",
+        "src/modules/SpiderVerseShowcase.tsx",
+        "src/modules/TimerWidget.tsx",
+        "src/modules/VirtualFixedList.tsx",
+        "src/modules/analyticsReportPanel.tsx",
+        "src/modules/appGeneratorRoute.tsx",
+        "src/modules/appImportDialogs.tsx",
+        "src/modules/appLazyComponents.tsx",
+        "src/modules/appLibraryDialogs.tsx",
+        "src/modules/appMaterialsRoute.tsx",
+        "src/modules/appMaterialsRoutePresenter.tsx",
+        "src/modules/appMemoryDialogs.tsx",
+        "src/modules/appSystemDialogs.tsx",
+        "src/modules/appWorkspaceInspector.tsx",
+        "src/modules/appearanceSettingsPanel.tsx",
+        "src/modules/appleWidgetPreviewDialog.tsx",
+        "src/modules/automationPanel.tsx",
+        "src/modules/auxiliaryWorkspaceSurface.tsx",
+        "src/modules/backgrounds.tsx",
+        "src/modules/backgroundsWorkspacePage.tsx",
+        "src/modules/baziArchivePanel.tsx",
+        "src/modules/baziWorkspace.tsx",
+        "src/modules/behaviorMechanismAlignmentExplorer.tsx",
+        "src/modules/behaviorMechanismExplorer.tsx",
+        "src/modules/commandPalette.tsx",
+        "src/modules/commandPaletteDialog.tsx",
+        "src/modules/competitionEvolutionPanel.tsx",
+        "src/modules/competitionInputPanel.tsx",
+        "src/modules/competitionReportPanel.tsx",
+        "src/modules/competitionRoundForm.tsx",
+        "src/modules/competitionTrendPanel.tsx",
+        "src/modules/competitionTrendVisuals.tsx",
+        "src/modules/competitionWhatIfPanel.tsx",
+        "src/modules/competitionWorkspace.tsx",
+        "src/modules/complexMaterialEditorDialog.tsx",
+        "src/modules/customFieldValuesEditor.tsx",
+        "src/modules/customFieldsDialog.tsx",
+        "src/modules/deferredDialogLoading.tsx",
+        "src/modules/dialogs.tsx",
+        "src/modules/examWorkspace.tsx",
+        "src/modules/feedbackCenter.tsx",
+        "src/modules/feedbackPanels.tsx",
+        "src/modules/generatorEmptyGuide.tsx",
+        "src/modules/generatorInspector.tsx",
+        "src/modules/historyPanel.tsx",
+        "src/modules/iconSettingsPanel.tsx",
+        "src/modules/importReportDialog.tsx",
+        "src/modules/importTaskPanel.tsx",
+        "src/modules/importTasksSheet.tsx",
+        "src/modules/knowledgeWorkspace.tsx",
+        "src/modules/learningMethodEditor.tsx",
+        "src/modules/learningSourceReference.tsx",
+        "src/modules/learningWorkspace.tsx",
+        "src/modules/libraryFileViewer.tsx",
+        "src/modules/libraryFilesPanel.tsx",
+        "src/modules/libraryPdfPreview.tsx",
+        "src/modules/localAutomationPanel.tsx",
+        "src/modules/markdownImageViewer.tsx",
+        "src/modules/materialComposerPanel.tsx",
+        "src/modules/materialDetailDialog.tsx",
+        "src/modules/materialGraphCanvas.tsx",
+        "src/modules/materialGraphWorkbench.tsx",
+        "src/modules/materialLibraryWorkspace.tsx",
+        "src/modules/materialListRow.tsx",
+        "src/modules/materialPanels.tsx",
+        "src/modules/materialRelationFieldEditor.tsx",
+        "src/modules/materialRelationSummary.tsx",
+        "src/modules/materialRelationsPanel.tsx",
+        "src/modules/materialSectionRandomPanel.tsx",
+        "src/modules/memoryDialogs.tsx",
+        "src/modules/memoryPanels.tsx",
+        "src/modules/memoryWorkspace.tsx",
+        "src/modules/moduleInspectors.tsx",
+        "src/modules/objectVersionDetails.tsx",
+        "src/modules/openCapabilitiesPanel.tsx",
+        "src/modules/opsPanel.tsx",
+        "src/modules/quoteManagerDialog.tsx",
+        "src/modules/randomPanels.tsx",
+        "src/modules/readingWorkspace.tsx",
+        "src/modules/releaseCenterPanel.tsx",
+        "src/modules/resultActions.tsx",
+        "src/modules/resultFullscreenDialog.tsx",
+        "src/modules/resultFullscreenMarking.tsx",
+        "src/modules/resultViewControls.tsx",
+        "src/modules/resultViewImageViewer.tsx",
+        "src/modules/siteCompliance.tsx",
+        "src/modules/smartViewEditor.tsx",
+        "src/modules/syncConflictCenter.tsx",
+        "src/modules/systemSettingsDialog.tsx",
+        "src/modules/systemSettingsLoadingDialog.tsx",
+        "src/modules/systemStatusNotice.tsx",
+        "src/modules/tagCenterPanel.tsx",
+        "src/modules/templateCenterPanel.tsx",
+        "src/modules/workflowLauncher.tsx",
+        "src/modules/workflowLauncherStyles.tsx",
+        "src/modules/workspaceIdentity.tsx",
+        "src/modules/workspaceMoreMenu.tsx",
+        "src/modules/workspaceShell.tsx",
+        "src/modules/workspaceTopbar.tsx"
+      ]
+    },
+    "styles": {
+      "count": 64,
+      "method": "UI token, source-size, visual-contract and responsive runtime checks"
+    },
+    "native": {
+      "scope": "Static inventory of all Apple runtime Swift source and native UI declarations; declaration inventory does not imply each dialog/state received runtime pixel verification",
+      "swiftSourceFiles": 55,
+      "uiDeclarationCount": 115,
+      "topLevelRoutes": [
+        {
+          "module": "generator",
+          "view": "GeneratorView",
+          "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift",
+          "line": 261
+        },
+        {
+          "module": "materials",
+          "view": "MaterialsView",
+          "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift",
+          "line": 480
+        },
+        {
+          "module": "quotes",
+          "view": "QuotesView",
+          "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift",
+          "line": 1187
+        },
+        {
+          "module": "history",
+          "view": "HistoryView",
+          "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift",
+          "line": 1044
+        },
+        {
+          "module": "memory",
+          "view": "MemoryView",
+          "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift",
+          "line": 1811
+        },
+        {
+          "module": "feedback",
+          "view": "FeedbackAppleView",
+          "file": "apple-client/Sources/ShicaiAppleUI/FeedbackAppleView.swift",
+          "line": 20
+        },
+        {
+          "module": "imports",
+          "view": "ImportsView",
+          "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift",
+          "line": 1913
+        },
+        {
+          "module": "backgrounds",
+          "view": "BackgroundsView",
+          "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift",
+          "line": 2215
+        },
+        {
+          "module": "bazi",
+          "view": "BaziView",
+          "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift",
+          "line": 2504
+        },
+        {
+          "module": "settings",
+          "view": "SettingsView",
+          "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift",
+          "line": 2608
+        }
+      ],
+      "files": [
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/AnalyticsViews.swift",
+          "components": [
+            "AnalyticsDashboardSheet",
+            "AnalyticsMetricCard",
+            "AnalyticsGrowthChart",
+            "AnalyticsHistoryChart",
+            "AnalyticsMemoryChart",
+            "AnalyticsRankings",
+            "RandomFairnessView"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/AppleDraftControls.swift",
+          "components": [
+            "AppleInlineForm",
+            "AppleInlinePicker",
+            "AppleAdaptiveRow",
+            "AppleLabeledValue",
+            "AppleLabeledTextField",
+            "IsolatedSlider",
+            "AppleSearchableModifier",
+            "IsolatedSearchableModifier",
+            "AccessibleLineLimitModifier",
+            "IsolatedTextField"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/AppleFeedbackModels.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/AppleReadableText.swift",
+          "components": [
+            "AppleReadableText",
+            "AppleReadableButton",
+            "AppleReadableToggle",
+            "NativeReadableLabel"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/AppleSemanticColor.swift",
+          "components": [
+            "ApplePrimaryButtonStyle",
+            "AppleToggleStyle",
+            "AppleLabeledContentStyle"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/AppleWorkspaceView.swift",
+          "components": [
+            "AppleWorkspaceView",
+            "AppleSettingsSceneView",
+            "GlobalSearchView",
+            "GeneratorView",
+            "SavePresetSheet",
+            "MaterialsView",
+            "MaterialEditor",
+            "AddMaterialsSheet",
+            "MaterialAssetThumbnail",
+            "MaterialUploadThumbnail",
+            "MaterialAssetPreview",
+            "AddGroupSheet",
+            "HistoryView",
+            "HistoryDetailSheet",
+            "HistoryAssetPreview",
+            "QuotesView",
+            "QuoteSpotlightCard",
+            "QuoteSpotlightSettingsSheet",
+            "QuoteSpotlightDetailSheet",
+            "QuoteEditor",
+            "AddQuotesSheet",
+            "AddQuoteGroupSheet",
+            "MemoryView",
+            "MemoryReviewRow",
+            "ImportsView",
+            "ImportSessionRow",
+            "ImportDetailView",
+            "ImportItemRow",
+            "BackgroundsView",
+            "BackgroundEditorSheet",
+            "BackgroundUploadSheet",
+            "BackgroundPreviewSheet",
+            "BackgroundImagePreview",
+            "BaziView",
+            "SettingsView",
+            "PrivacyDisclosureView",
+            "GovernanceView",
+            "EmptyState",
+            "NativeTestAccessibilityEnvironment"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/BackendClient.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/BackgroundPreparation.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/BaziCalendarEngine.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/ConfigTemplateViews.swift",
+          "components": [
+            "ConfigTemplateCenterSheet",
+            "ConfigTemplateRow",
+            "SaveConfigTemplateSheet",
+            "ApplyDisplayTemplateSheet"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/DatabaseSettingsView.swift",
+          "components": [
+            "DatabaseSettingsView"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/DesktopServiceController.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/FeedbackAppleView.swift",
+          "components": [
+            "FeedbackAppleView",
+            "FeedbackMetric",
+            "NewFeedbackTrainingCard",
+            "FeedbackRecordCard"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/FeedbackArchiveProtection.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/FeedbackNotificationScheduler.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/FeedbackSpotlightIndexer.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/FeedbackWatchBridge.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/Generated/BackendCommand.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/GenerationPresentationMedia.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/ImageImportView.swift",
+          "components": [
+            "ImageImportReviewSheet",
+            "ImportStagedAssetPreview"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/JSONValue.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/LibraryFilePaths.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/LibraryFilesSheet.swift",
+          "components": [
+            "LibraryFilesSheet",
+            "LibraryNativePDFView",
+            "LibraryNativePDFView"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/LibraryNativeDocumentView.swift",
+          "components": [
+            "LibraryNativeDocumentView",
+            "LibraryNativeNodeView",
+            "LibraryNativeImage"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/LibraryOrganizationViews.swift",
+          "components": [
+            "LibraryOrganizerSheet",
+            "CategoryEditorSheet",
+            "TagCenterSheet",
+            "TagEditorSheet",
+            "TagMergeSheet",
+            "AutoTagRuleEditorSheet"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/LocalImagePreview.swift",
+          "components": [
+            "LocalImagePreview"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/MaterialCategoryCreationPreference.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/MaterialCategoryIndex.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/MaterialManagementViews.swift",
+          "components": [
+            "GroupManagementSheet",
+            "MergeGroupsSheet",
+            "GroupDisplayConfigSheet",
+            "BatchMoveSheet",
+            "BatchNewGroupSheet",
+            "BatchWeightSheet",
+            "BatchReplaceSheet",
+            "MaterialVersionsSheet"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/MemoryManagementViews.swift",
+          "components": [
+            "MemoryReviewDetailSheet"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/MemoryNotificationScheduler.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/NativeTestFixture.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/OpenCapabilitiesView.swift",
+          "components": [
+            "OpenCapabilitiesView",
+            "CapabilityCodeBlock"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/PreparedDocumentImport.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/QuoteManagementViews.swift",
+          "components": [
+            "QuoteGroupManagementSheet"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/RemoteAssetImage.swift",
+          "components": [
+            "RemoteAssetImage"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/ResultPresentationView.swift",
+          "components": [
+            "ResultPresentationView",
+            "PresentationResultCard",
+            "PresentationResultImage"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/SecureCredentialStore.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/TemporaryBackupArchive.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceModels.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiAppleUI/WorkspaceStore.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiFeedbackWatchCore/FeedbackWatchAppIntents.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiFeedbackWatchCore/FeedbackWatchModels.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiFeedbackWatchCore/FeedbackWatchRemoteSync.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiFeedbackWatchCore/FeedbackWatchStorage.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiFeedbackWatchCore/FeedbackWatchStorageWorker.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiFeedbackWatchCore/NotificationSynchronizationCoordinator.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiMac/ShicaiMacApp.swift",
+          "components": [
+            "ShicaiMacApp",
+            "ShicaiMacWindow",
+            "ShicaiMacCommands",
+            "ShicaiMacSettings"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiMobile/ShicaiMobileApp.swift",
+          "components": [
+            "ShicaiMobileApp",
+            "ShicaiMobileWindow"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiWatch/FeedbackWatchLocalReminderScheduler.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiWatch/FeedbackWatchShortcuts.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiWatch/FeedbackWatchStore.swift",
+          "components": []
+        },
+        {
+          "file": "apple-client/Sources/ShicaiWatch/ShicaiWatchApp.swift",
+          "components": [
+            "ShicaiWatchApp"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiWatch/WatchHomeView.swift",
+          "components": [
+            "WatchHomeView",
+            "PromptCard",
+            "CaptureSignalView"
+          ]
+        },
+        {
+          "file": "apple-client/Sources/ShicaiWatchWidget/FeedbackComplication.swift",
+          "components": [
+            "FeedbackComplicationView",
+            "FeedbackComplication"
+          ]
+        }
+      ]
+    }
+  },
+  "fixes": [
+    "统一菜单可用项和方向键导航，隐藏与禁用项不进入焦点循环。",
+    "缓冲字段和素材编辑在中文输入法组合及 Safari 229 键码期间不误提交。",
+    "修复软键盘视口下弹窗网格最小尺寸、计时器关闭焦点和移动工作流全屏安全区。",
+    "创建素材库、批量标签、移动回执复用原生弹窗标题和固定操作区，保存期间阻止误关闭。",
+    "阅读模式提供返回预览并恢复焦点，Markdown 预览不再被全屏源文本策略覆盖。",
+    "背景库提供稳定无障碍名称，列表选中和错误通知使用正确语义。",
+    "首屏门禁兜底配色、默认配色预览与原生默认语义色对齐当前产品配置。",
+    "自定义字段开关紧凑换行、多行文本保持可读高度，生成控件按共享尺寸适配。",
+    "语录响应式规则与懒加载桌面样式集中维护，排序选择框外壳正确跨行。",
+    "大素材库导入目标的搜索和选择共享焦点边界。",
+    "知识图谱支持键盘与动态减少动效，隐藏视口不继续绘制；移除无效 widget 翻面交互。",
+    "原生编辑器与滑块补可读名称和值，反馈滚动遵循减少动效偏好。",
+    "无 App bundle 的 macOS 调试宿主不会因系统通知中心初始化崩溃。",
+    "原生发布矩阵覆盖全部十个主工作区；缺导入、背景、反馈截图时正确阻断。",
+    "学习设置复用原维护操作，规则弹窗恢复算法、目标记忆率与模板；触控字段保留字号、箭头和44px操作区域。"
+  ],
+  "validation": {
+    "status": "Web targeted validation passed; native work stopped and retained at maintenance-scope change",
+    "webPrecompile": "npx tsc -b --noEmit --pretty false passed again after integrating origin/main",
+    "unitTests": {
+      "files": 28,
+      "cases": 178,
+      "status": "passed"
+    },
+    "sourceChecks": [
+      "check:ui-system",
+      "check:visual-acceptance",
+      "check:structure",
+      "check:perf-guardrails",
+      "check:mysql-sql",
+      "check:secrets"
+    ],
+    "fullProductionBuild": false,
+    "deployment": false,
+    "pixelBaselineApproval": "No baseline was created or approved automatically.",
+    "businessBrowserCases": {
+      "uniqueScenarios": 126,
+      "browserCases": 149,
+      "byProject": {
+        "chromium": 117,
+        "chromium-mobile": 9,
+        "webkit": 23
+      },
+      "counting": "Final passing scenarios only; failed attempts and repeated successful runs are not added. Nine touch-only PDF tests skipped in desktop run were actually executed on chromium-mobile. Feedback responsive final pass supplied by root. Includes two original native-visual ultranarrow cases explicitly rerun by this agent; deduplicate these by file/title/project against sibling summaries."
+    },
+    "lint": "ESLint passed for all changed TypeScript/TSX/scripts",
+    "retainedNativeChecks": "Completed before maintenance scope changed; recorded separately, not rerun after the stop instruction.",
+    "webVisualBrowserCases": {
+      "status": "passed",
+      "uniquePassed": 139,
+      "desktopPassed": 123,
+      "touchPassed": 16,
+      "desktopTouchOnlySkipsReplacedByMobileRuns": 16,
+      "unsupportedSkipped": 1,
+      "unsupportedReason": "WebKit does not emulate forced-colors; Chromium forced-colors case passed.",
+      "counting": "Matched every current test title/project against final evidence; zero unresolved failures or missing cases. Repeated attempts are excluded. These cases overlap with the two ultranarrow business cases; do not add report totals blindly."
+    },
+    "rootFocusedBrowserChecks": {
+      "shellAndFeedbackResponsive": 6,
+      "alignmentAndTimer": 8,
+      "keyboardViewport": 8,
+      "counting": "Targeted final successful runs; some cases also occur in other audit groups. Not a summed coverage total."
+    },
+    "sharedControlBrowserCases": {
+      "uniquePassed": 34,
+      "browserProjects": [
+        "chromium",
+        "webkit"
+      ],
+      "scope": "Buffered IME, context-menu and popover keyboard behavior, primitive states, tooltips, canvas and widget interaction; deduplicated separately from page-wide visual suite."
+    },
+    "memorySettingsRegression": {
+      "cases": 2,
+      "status": "passed",
+      "browserProjects": [
+        "chromium",
+        "webkit"
+      ],
+      "scope": "Export failure/retry, pending-action protection, rule-template save and focus restoration"
+    },
+    "evidenceDirectory": "/Users/lishihe/Desktop/未命名文件夹/native-ui-audit-2026-11-01/web-validation",
+    "postIntegrationUnitTests": {
+      "files": 11,
+      "cases": 138,
+      "status": "passed",
+      "note": "Focused appearance, result rendering, display regression and Markdown tests; overlap with the earlier178 cases, not additional unique coverage."
+    }
+  },
+  "maintenanceScope": {
+    "effectiveDate": "2026-11-01",
+    "policy": "docs/maintenance-scope.md",
+    "active": "Web browsers and PWA, supporting services and shared business",
+    "retainedOnly": "Existing non-Web implementation and completed changes retained; further native work stopped at user direction.",
+    "nativeRuntime": "20 prior desktop screenshots, 35 additional desktop route/launch-flag captures, and 10 iPhone portrait standard candidates captured before scope change. Two simulator groups interrupted; remaining matrix not executed or approved."
+  },
+  "integrationBase": "540428c843e77707d759575cb6b4b02557cfda13",
+  "integrationNotes": [
+    "已保留远程 main 的三笔系统/算法/持久化审计提交。新增 LocalKnowledgeTransfer 完成静态复核：沿用共享按钮、互斥忙态、具名区域及 status/alert；该新增组件未计入本次浏览器运行统计。",
+    "远程新增组件和知识工作区的数据持久化改动保留；本次不重写其他任务实现。非 Web 文件仅合并既有改动，不启动额外维护或验证。"
+  ]
+}

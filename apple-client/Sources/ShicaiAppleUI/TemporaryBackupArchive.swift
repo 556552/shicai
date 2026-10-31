@@ -29,4 +29,12 @@ public final class TemporaryBackupArchive: @unchecked Sendable {
 public enum WorkspaceNotificationPolicy: Sendable, Equatable {
     case system
     case disabled
+
+    func resolved(bundleURL: URL = Bundle.main.bundleURL) -> Self {
+        #if os(macOS)
+        // swift run 等无 App bundle 的宿主调用系统通知中心会抛 Objective-C 异常，先降为无通知模式。
+        if self == .system && bundleURL.pathExtension.lowercased() != "app" { return .disabled }
+        #endif
+        return self
+    }
 }

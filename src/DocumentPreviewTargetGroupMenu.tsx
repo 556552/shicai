@@ -30,7 +30,10 @@ export function PreviewTargetGroupMenu({
   }
 
   return (
-    <div className="document-preview-target-wrap">
+    <div className="document-preview-target-wrap" onFocus={expand} onBlur={(event) => {
+      // 搜索框与原生菜单共用焦点边界，内部切换不卸载仍在输入的搜索框。
+      if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false)
+    }}>
       {showSearch ? (
         <NativeTextField
           className="document-preview-target-search"
@@ -48,8 +51,6 @@ export function PreviewTargetGroupMenu({
         onChange={(event) => onChange(selectNumberValue(event.target.value))}
         disabled={disabled}
         onPointerDown={expand}
-        onFocus={expand}
-        onBlur={() => setExpanded(false)}
       >
         <option value="">默认：{defaultLabel}</option>
         {visibleGroups.map((group) => (

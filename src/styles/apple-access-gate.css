@@ -2,7 +2,7 @@
    因此每个 var() 都带上与令牌等值的兜底，令牌仍是唯一真相源，令牌未到位时首屏也不会塌成裸样式。 */
 :root {
   color-scheme: light dark;
-  --gate-canvas: var(--user-appearance-canvas, light-dark(#f5f5f7, #1f1f1f));
+  --gate-canvas: var(--user-appearance-canvas, light-dark(#ffffff, #1f1f1f));
   --gate-surface: var(--user-appearance-surface, light-dark(#ffffff, #282828));
   --gate-sidebar: var(--user-appearance-surface-sidebar, light-dark(#f9f9fa, #252526));
   --gate-raised: var(--user-appearance-canvas-raised, light-dark(#f5f5f7, #2c2c2e));
@@ -15,9 +15,9 @@
   --gate-separator-strong: light-dark(rgba(60, 60, 67, 0.64), rgba(235, 235, 245, 0.42));
   /* 印章承载白字，不能使用深色模式为正文提亮的品牌前景。 */
   --gate-brand: var(--user-appearance-action-primary, #d60017);
-  --gate-accent: var(--user-appearance-action-primary, light-dark(#0068d9, #0068d9));
-  --gate-focus: var(--user-appearance-focus-ring, light-dark(#0068d9, #78b4ff));
-  --gate-danger: light-dark(#9c1c17, #ffb4ad);
+  --gate-accent: var(--user-appearance-action-primary, light-dark(#d60017, #d60017));
+  --gate-focus: var(--user-appearance-focus-ring, light-dark(#d60017, #fa586a));
+  --gate-danger: light-dark(#d70015, #ffb4ad);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   color: var(--apple-text, var(--gate-text, CanvasText));
   background: var(--apple-bg, var(--gate-canvas, Canvas));
@@ -62,8 +62,8 @@ button, input { font: inherit; }
 .access-gate-input { width: 100%; min-width: 0; min-height: 44px; padding: var(--apple-space-2, 8px) var(--apple-space-2-5, 10px); border: 1px solid var(--apple-separator, var(--gate-separator, GrayText)); border-radius: var(--apple-radius-field, 6px); background: var(--apple-input, var(--gate-surface, Canvas)); color: var(--apple-text, var(--gate-text, CanvasText)); font-size: var(--apple-type-form-mobile, 16px); line-height: var(--apple-leading-body, 1.5); }
 .access-gate-input:focus { border-color: var(--apple-accent, var(--gate-accent, Highlight)); }
 .access-gate-submit { width: 100%; min-height: 44px; padding: var(--apple-space-2-5, 10px) var(--apple-space-3, 12px); border: 0; border-radius: var(--apple-radius-control, 8px); color: var(--semantic-text-on-action, white); background: var(--apple-accent, var(--gate-accent, Highlight)); font-size: var(--apple-type-headline, 14px); line-height: var(--apple-leading-form, 22px); font-weight: var(--apple-weight-medium, 500); cursor: pointer; }
-.access-gate-submit:hover:not(:disabled), .app-error-button:hover:not(:disabled) { background: var(--apple-accent-hover, var(--user-appearance-action-hover, light-dark(#005fc7, #005fc7))); }
-.access-gate-submit:active:not(:disabled), .app-error-button:active:not(:disabled) { background: var(--apple-accent-pressed, var(--user-appearance-action-pressed, light-dark(#0054b0, #0054b0))); }
+.access-gate-submit:hover:not(:disabled), .app-error-button:hover:not(:disabled) { background: var(--apple-accent-hover, var(--user-appearance-action-hover, light-dark(#c60018, #c60018))); }
+.access-gate-submit:active:not(:disabled), .app-error-button:active:not(:disabled) { background: var(--apple-accent-pressed, var(--user-appearance-action-pressed, light-dark(#bb0014, #bb0014))); }
 .access-gate-submit:disabled, .app-error-button:disabled { cursor: default; color: var(--apple-text-tertiary, var(--gate-text-tertiary, GrayText)); background: var(--apple-control, light-dark(#f2f2f4, #343436)); opacity: 1; }
 .access-gate-help { display: grid; gap: var(--apple-space-2, 8px); min-width: 0; padding: var(--apple-space-4, 16px); border-radius: var(--apple-radius-card, 12px); background: var(--apple-surface-elevated, var(--gate-raised, Canvas)); }
 .access-gate-help strong { font-size: var(--apple-type-subheadline, 13px); line-height: var(--apple-leading-body, 1.55); font-weight: var(--apple-weight-medium, 500); }
@@ -121,6 +121,7 @@ button, input { font: inherit; }
 /* 和完整色板使用同一增强对比档；认证前尚未加载 apple-tokens.css。 */
 @media (prefers-contrast: more) {
   :root {
+    --gate-sidebar: var(--gate-surface, light-dark(#ffffff, #282828));
     --gate-text: light-dark(#111113, #ffffff);
     --gate-text-secondary: light-dark(#333336, #e5e5ea);
     --gate-text-tertiary: light-dark(#48484d, #d1d1d6);

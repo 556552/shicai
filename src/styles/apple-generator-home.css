@@ -51,7 +51,7 @@
 .generator-home-page .generator-quick-controls .form-grid > label:last-child { display: grid; gap: var(--apple-space-1-5); }
 /* 首页双列表单使用整列宽度，避免继承旧紧凑布局的 88px 菜单宽度。 */
 .generator-home-page .generator-quick-controls .form-grid > label .native-menu-field { width: 100%; }
-.generator-home-page .generator-quick-controls :is(.native-input, .native-menu-field) { min-height: 44px; }
+.generator-home-page .generator-quick-controls :is(.native-input, .native-menu-field) { min-height: var(--apple-control-height); }
 .generator-home-page .generator-quick-controls .option-grid { background: transparent; }
 .generator-home-page .generator-quick-controls .native-toggle { min-height: 44px; }
 .generator-home-page .generator-home-rules { display: flex; justify-content: space-between; align-items: center; min-height: 52px; padding: var(--apple-space-2) 0; border: 0; border-top: 1px solid var(--apple-separator); border-radius: 0; background: transparent; }

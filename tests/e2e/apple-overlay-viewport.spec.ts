@@ -5,9 +5,10 @@ async function expectInViewport(panel: Locator) {
   await expect.poll(() => panel.evaluate((element) => {
     const rect = element.getBoundingClientRect()
     const viewport = window.visualViewport!
-    return rect.top >= viewport.offsetTop - 1 && rect.bottom <= viewport.offsetTop + viewport.height + 1
+    const fits = rect.top >= viewport.offsetTop - 1 && rect.bottom <= viewport.offsetTop + viewport.height + 1
       && rect.left >= viewport.offsetLeft - 1 && rect.right <= viewport.offsetLeft + viewport.width + 1
-  })).toBe(true)
+    return fits ? null : { top: rect.top, bottom: rect.bottom, height: rect.height, viewportTop: viewport.offsetTop, viewportHeight: viewport.height, style: (element as HTMLElement).style.cssText, parentStyle: element.parentElement?.style.cssText }
+  })).toBeNull()
 }
 
 async function setKeyboardViewport(page: Page, open: boolean) {

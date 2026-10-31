@@ -3,17 +3,20 @@ import { copyFile, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promi
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { defaultSemanticColorPair } from './apple-semantic-colors.mjs'
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const appIconRoot = path.join(projectRoot, 'apple-client', 'Resources', 'Assets.xcassets', 'AppIcon.appiconset')
 const manifestPath = path.join(appIconRoot, 'Contents.json')
 const privacyPath = path.join(projectRoot, 'apple-client', 'Resources', 'PrivacyInfo.xcprivacy')
 const checkOnly = process.argv.includes('--check')
+const syncColorsOnly = process.argv.includes('--sync-colors')
+if (checkOnly && syncColorsOnly) throw new Error('--check 与 --sync-colors 不能同时使用')
 
 const manifest = JSON.parse(await readFile(manifestPath, 'utf8'))
 const images = manifest.images.filter((image) => image.filename)
 
-if (!checkOnly) {
+if (!checkOnly && !syncColorsOnly) {
   const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), 'shicai-apple-assets-'))
   try {
     await mkdir(appIconRoot, { recursive: true })
@@ -27,19 +30,41 @@ if (!checkOnly) {
 for (const image of images) await validateImage(image)
 await validatePrivacyManifest()
 await validateSemanticColors()
-console.log(checkOnly ? 'Apple 原生图标、语义色与隐私资源检查通过。' : 'Apple 原生图标已生成，语义色与隐私资源已验证。')
+console.log(checkOnly ? 'Apple 原生图标、语义色与隐私资源检查通过。' : syncColorsOnly ? 'Apple 原生默认语义色已同步，图标与隐私资源检查通过。' : 'Apple 原生图标与默认语义色已生成，隐私资源已验证。')
 
 async function validateSemanticColors() {
-  // 复用当前原生色源，只核对跨端角色，避免另建一套生成色表导致 App 与 Swift 包行为分叉。
-  const [tokens, source, accent] = await Promise.all([
+  // 复用现有原生色源，按 Web 默认角色同步与核对，避免 App 与 Swift 包行为分叉。
+  let [tokens, source, accentText] = await Promise.all([
     readFile(path.join(projectRoot, 'src/styles/apple-tokens.css'), 'utf8'),
     readFile(path.join(projectRoot, 'apple-client/Sources/ShicaiAppleUI/AppleSemanticColor.swift'), 'utf8'),
-    readFile(path.join(projectRoot, 'apple-client/Resources/Assets.xcassets/AccentColor.colorset/Contents.json'), 'utf8').then(JSON.parse),
+    readFile(path.join(projectRoot, 'apple-client/Resources/Assets.xcassets/AccentColor.colorset/Contents.json'), 'utf8'),
   ])
-  const pair = (token) => {
-    const match = tokens.match(new RegExp(`--semantic-${token}:\\s*light-dark\\((#[0-9a-f]{6}),\\s*(#[0-9a-f]{6})\\);`, 'i'))
-    if (!match) throw new Error(`Apple 语义色缺少 Web 角色：${token}`)
-    return match.slice(1).map((hex) => hex.slice(1).toLowerCase())
+  const originalSource = source
+  const originalAccentText = accentText
+  const pair = (token) => defaultSemanticColorPair(tokens, token)
+  const roles = [['actionFill', 'action-primary'], ['actionText', 'action-on-soft'], ['success', 'status-success'], ['warning', 'status-warning'], ['danger', 'destructive']]
+  const accent = JSON.parse(accentText)
+  if (!checkOnly) {
+    // 只同步普通双色，保留既有高对比度变体与原文件格式；不触碰截图基线。
+    for (const [property, token] of roles) {
+      const colors = pair(token)
+      const declaration = new RegExp(`(static let ${property} = adaptive\\(light: )0x[0-9a-f]{6}(, dark: )0x[0-9a-f]{6}`, 'i')
+      if (!declaration.test(source)) throw new Error(`Apple 语义色缺少属性：${property}`)
+      source = source.replace(declaration, (_, before, between) => `${before}0x${colors[0]}${between}0x${colors[1]}`)
+    }
+    let variantIndex = 0
+    accentText = accentText.replace(/("components"\s*:\s*\{)([^}]+)(\})/g, (match, before, components, after) => {
+      const entry = accent.colors[variantIndex++]
+      if (entry.appearances?.some(({ appearance, value }) => appearance === 'contrast' && value === 'high')) return match
+      const dark = entry.appearances?.some(({ appearance, value }) => appearance === 'luminosity' && value === 'dark')
+      const color = pair('action-primary')[dark ? 1 : 0]
+      return before + components.replace(/("(red|green|blue)"\s*:\s*")[^"]+("|$)/g, (_, prefix, channel, suffix) => {
+        const index = { red: 0, green: 2, blue: 4 }[channel]
+        const value = `0x${color.slice(index, index + 2).toUpperCase()}`
+        entry.color.components[channel] = value
+        return `${prefix}${value}${suffix}`
+      }) + after
+    })
   }
   const componentByte = (value) => {
     const number = typeof value === 'string' && /^0x[0-9a-f]{2}$/i.test(value) ? Number.parseInt(value.slice(2), 16) : Math.round(Number(value) * 255)
@@ -59,9 +84,13 @@ async function validateSemanticColors() {
     if (normal.length !== 1 || normal[0].hex !== expectedActions[dark ? 1 : 0]) throw new Error('Apple 普通操作色必须与 Web semantic-action-primary 对齐')
     if (variants.filter((variant) => variant.dark === dark && variant.high).length !== 1) throw new Error('Apple AccentColor 缺少提高对比度外观')
   }
-  for (const [property, token] of [['actionText', 'action-on-soft'], ['success', 'status-success'], ['warning', 'status-warning'], ['danger', 'destructive']]) {
+  for (const [property, token] of roles) {
     const match = source.match(new RegExp(`static let ${property} = adaptive\\(light: 0x([0-9a-f]{6}), dark: 0x([0-9a-f]{6}), increasedLight: 0x[0-9a-f]{6}, increasedDark: 0x[0-9a-f]{6}\\)`, 'i'))
     if (!match || match.slice(1).some((hex, index) => hex.toLowerCase() !== pair(token)[index])) throw new Error(`Apple ${property} 必须与 Web ${token} 普通双色对齐并保留提高对比度外观`)
+  }
+  if (!checkOnly) {
+    if (source !== originalSource) await writeFile(path.join(projectRoot, 'apple-client/Sources/ShicaiAppleUI/AppleSemanticColor.swift'), source)
+    if (accentText !== originalAccentText) await writeFile(path.join(projectRoot, 'apple-client/Resources/Assets.xcassets/AccentColor.colorset/Contents.json'), accentText)
   }
 }
 

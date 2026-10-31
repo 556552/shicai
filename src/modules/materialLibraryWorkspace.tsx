@@ -434,17 +434,23 @@ export function MaterialLibraryWorkspace({
             label="创建素材库"
             title="创建素材库"
             aria-busy={busy}
+            data-dialog-busy={busy}
             onClose={busy ? undefined : closeGroupCreation}
+            footer={<>
+              <NativeButton variant="primary" onClick={createGroup} busy={busy} disabled={!newGroupName.trim() || !statusOk}>创建并打开</NativeButton>
+              <NativeButton onClick={closeGroupCreation} disabled={busy}>取消</NativeButton>
+            </>}
           >
             <div className="dialog-form-fields">
-              <div className="material-batch-heading"><strong>创建素材库</strong><NativeButton className="native-button native-button-plain material-batch-close" disabled={busy} onClick={closeGroupCreation}>关闭</NativeButton></div>
               <label className="workspace-field-with-hint">
                 <span>素材库名称</span>
                 <NativeTextField
                   value={newGroupName}
                   onChange={(event) => setNewGroupName(event.target.value)}
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                    // Safari 的候选词确认可能只有 229，不能提前创建素材库。
+                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.repeat) return
+                    if (event.key === 'Enter') {
                       event.preventDefault()
                       void createGroup()
                     }
@@ -473,10 +479,6 @@ export function MaterialLibraryWorkspace({
                 <span>说明（可选）</span>
                 <NativeTextArea className="native-text-area material-library-description-editor" value={newGroupDescription} onChange={(event) => setNewGroupDescription(event.target.value)} maxLength={2000} rows={3} disabled={!statusOk || busy} />
               </label>
-              <div className="material-batch-actions">
-                <NativeButton variant="primary" onClick={createGroup} busy={busy} disabled={!newGroupName.trim() || !statusOk}>创建并打开</NativeButton>
-                <NativeButton onClick={closeGroupCreation} disabled={busy}>取消</NativeButton>
-              </div>
             </div>
           </NativeDialog>
         </DialogPortal>
@@ -771,7 +773,7 @@ export function MaterialLibraryWorkspace({
                           value={renameGroupValue}
                           onChange={(event) => setRenameGroupValue(event.target.value)}
                           onKeyDown={(event) => {
-                            if (busy || event.nativeEvent.isComposing) return
+                            if (busy || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.repeat) return
                             if (event.key === 'Enter') void saveGroupName()
                             if (event.key === 'Escape') setRenamingGroupId(null)
                           }}

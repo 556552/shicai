@@ -1,8 +1,14 @@
 # 蓍蔡（shī cài）
 
-一个开箱即用的本地桌面工具（Tauri + React + Node）。保存任意字符串素材，例如 `1`、`1.2`、`1.3.1`、`第一`、`第三点一`、`first`、`second`，再按指定数量随机生成结果。
+一个以 Web 端为当前维护重点的素材管理与随机生成工具（React + Node），保留已实现的桌面与原生客户端。保存任意字符串素材，例如 `1`、`1.2`、`1.3.1`、`第一`、`第三点一`、`first`、`second`，再按指定数量随机生成结果。
 
 首次启动零配置：数据默认保存在内置 SQLite 文件中，无需安装或连接任何数据库。需要多设备共享或云部署时，可在系统设置中切换到 MySQL 服务模式（见「数据存储」）。
+
+## 维护范围
+
+自 2026-11-01 起，仅维护 Web 端（桌面与移动浏览器、PWA）及支撑 Web 的服务端、共享业务与数据层。其他端已实现的功能和代码保留；不再主动新增、修复、适配、专项测试、打包或发布，除非维护者明确重新授权。
+
+`src/ui/Native*` 和 `src/styles/apple-*` 是 Web 的组件与样式，继续维护。Apple 原生客户端、Tauri / Rust 桌面壳及平台辅助程序属于保留实现。历史平台文档和命令仅说明已有能力，不构成继续维护的要求。详细边界见 [维护范围约束](docs/maintenance-scope.md)。
 
 ## 运行架构
 
@@ -81,13 +87,13 @@ app_settings
 schema_migrations
 ```
 
-## 开发运行
+## Web 本地运行
 
 需要 Node.js 22.12 或更高版本（仓库根目录的 `.nvmrc` 可用于切换版本）。
 
 ```bash
 npm install
-npm run tauri dev
+npm run mobile
 ```
 
 ## 手机浏览器运行
@@ -128,10 +134,14 @@ Docker 或云部署前建议复制 `.env.example` 为 `.env`，至少设置 `MYS
 npm run mobile:server
 ```
 
-## 构建桌面应用
+## 已保留的桌面运行与构建命令
+
+以下仅记录停止维护前的能力，不属于当前 Web 任务的运行或验收步骤。
 
 ```bash
+npm run tauri dev
 npm run tauri build
+cd src-tauri && cargo check
 ```
 
 构建后的 macOS 应用位置：
@@ -150,7 +160,6 @@ npm run build
 npm run test:e2e
 npm run validate:ops
 npm run deploy:cloud
-cd src-tauri && cargo check
 ```
 
 更多说明：

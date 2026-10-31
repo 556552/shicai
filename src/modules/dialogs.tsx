@@ -140,6 +140,8 @@ export function ConfirmDialog({
         title={eyebrow || title}
         aria-label={eyebrow || title}
         aria-labelledby={undefined}
+        data-confirm-dialog
+        tabIndex={-1}
         aria-busy={busy}
         data-dialog-busy={busy ? 'true' : undefined}
         onClose={busy ? undefined : onCancel}

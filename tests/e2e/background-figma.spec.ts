@@ -85,7 +85,7 @@ test('background library and detail retain their Figma geometry and reachable ac
   const fields = await binding.locator('.background-library-effect-fields label').evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().width))
   expect(fields).toHaveLength(3)
   expect(Math.max(...fields) - Math.min(...fields)).toBeLessThan(1)
-  await binding.getByRole('button', { name: '返回背景库', exact: true }).click()
+  await page.getByRole('dialog', { name: '图片背景库 · 点击特效绑定', exact: true }).getByRole('button', { name: '返回背景库', exact: true }).click()
   await expect(card).toBeVisible()
   await page.getByRole('button', { name: '关闭背景库', exact: true }).click()
   const home = page.locator('.background-workspace-page')

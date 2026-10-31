@@ -1,5 +1,6 @@
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DialogPortal } from './DialogPortal'
+import { moveNativeMenuFocus, nativeMenuItems } from './nativeMenuItems'
 import { useOverlayPresence } from './useOverlayPresence'
 
 export type NativeContextMenuProps = {
@@ -56,7 +57,8 @@ export function NativeContextMenu({ children, label, onClose, open, x, y }: Nati
     if (!open) return
     if (!rootRef.current?.contains(document.activeElement)) {
       restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      menuItems(rootRef.current)[0]?.focus({ preventScroll: true })
+      const initialFocus = nativeMenuItems(rootRef.current)[0] ?? rootRef.current
+      initialFocus?.focus({ preventScroll: true })
     }
   }, [open, position.x, position.y])
 
@@ -74,8 +76,13 @@ export function NativeContextMenu({ children, label, onClose, open, x, y }: Nati
       if (!rootRef.current?.contains(event.target as Node)) close()
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      const items = menuItems(rootRef.current)
-      const current = items.indexOf(document.activeElement as HTMLButtonElement)
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229
+        || event.altKey || event.ctrlKey || event.metaKey) return
+      const target = event.target instanceof HTMLElement ? event.target : null
+      if (target?.closest('[role="menu"]') !== rootRef.current) return
+      // 菜单内输入框保留 Home/End 和方向键；Escape/Tab 仍负责关闭并归还焦点。
+      if (event.key !== 'Escape' && event.key !== 'Tab'
+        && target?.closest('input, textarea, select, [contenteditable="true"]')) return
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopImmediatePropagation()
@@ -84,15 +91,9 @@ export function NativeContextMenu({ children, label, onClose, open, x, y }: Nati
         event.preventDefault()
         event.stopImmediatePropagation()
         closeAndRestoreFocus()
-      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      } else if (moveNativeMenuFocus(rootRef.current, event.key)) {
         event.preventDefault()
         event.stopImmediatePropagation()
-        const offset = event.key === 'ArrowDown' ? 1 : -1
-        items[(current + offset + items.length) % items.length]?.focus()
-      } else if (event.key === 'Home' || event.key === 'End') {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-        items[event.key === 'Home' ? 0 : items.length - 1]?.focus()
       }
     }
     document.addEventListener('pointerdown', onPointerDown)
@@ -111,15 +112,9 @@ export function NativeContextMenu({ children, label, onClose, open, x, y }: Nati
   const style = { '--native-context-x': `${position.x}px`, '--native-context-y': `${position.y}px` } as CSSProperties
   return (
     <DialogPortal>
-      <div className={`native-context-menu${closing ? ' closing' : ''}`} ref={rootRef} role="menu" aria-label={label} aria-hidden={closing || undefined} inert={closing || undefined} style={style}>
+      <div className={`native-context-menu${closing ? ' closing' : ''}`} ref={rootRef} tabIndex={-1} role="menu" aria-label={label} aria-hidden={closing || undefined} inert={closing || undefined} style={style}>
         {children}
       </div>
     </DialogPortal>
   )
-}
-
-function menuItems(root: HTMLElement | null) {
-  return root
-    ? [...root.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')]
-    : []
 }

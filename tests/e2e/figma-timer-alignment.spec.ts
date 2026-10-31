@@ -35,6 +35,6 @@ test('Figma timer popover follows its anchor offset and stays inside resized vie
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.locator('.timer-sheet')).toBeVisible()
   await expect(popover).toHaveCount(0)
-  await page.getByRole('button', { name: '关闭计时器', exact: true }).click()
+  await page.locator('.timer-sheet').getByRole('button', { name: '关闭', exact: true }).click()
   await expect(page.locator('.timer-sheet')).toHaveCount(0)
 })

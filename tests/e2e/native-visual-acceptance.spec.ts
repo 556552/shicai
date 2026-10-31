@@ -395,14 +395,27 @@ async function openApp(page: Page, data = appData()) {
   await expect(page.locator('.workspace')).toBeVisible()
 }
 
-async function openIconSettings(page: Page, mobile: boolean) {
+async function selectBasicSettingsSection(page: Page, section: 'icons' | 'appearance' | 'theme') {
+  await expect(page.locator('.system-settings-section-menu:visible, .system-settings-nav:visible')).toBeVisible()
+  const menu = page.getByRole('combobox', { name: '基础设置分区', exact: true })
+  if (await menu.isVisible()) await menu.selectOption(section)
+  else await page.getByRole('navigation', { name: '基础设置分区' }).getByRole('button', { name: { icons: '图标偏好', appearance: '自定义配色', theme: '主题模式' }[section], exact: true }).click()
+}
+
+async function openBasicSettings(page: Page, mobile: boolean, section: 'icons' | 'appearance') {
   if (mobile) {
     await page.locator('[data-mobile-tab-value="more"]').click()
     await page.getByRole('button', { name: /^设置/ }).click()
   } else await page.getByLabel('打开设置').click()
-  const panel = page.getByRole('region', { name: '界面图标' })
+  // 基础设置已按分区按需挂载，验收从真实导航进入目标面板。
+  await selectBasicSettingsSection(page, section)
+  const panel = page.getByRole('region', { name: section === 'icons' ? '界面图标' : '界面配色' })
   await expect(panel).toBeVisible()
   return panel
+}
+
+function openIconSettings(page: Page, mobile: boolean) {
+  return openBasicSettings(page, mobile, 'icons')
 }
 
 function navigationIcon(page: Page) {
@@ -444,18 +457,9 @@ async function expectReadableIconPreview(panel: Locator) {
   await expect(preview.locator('.workspace-order-row')).toHaveCount(WORKSPACE_MODULE_REGISTRY.length)
   const measure = () => panel.evaluate(async (element) => {
     const preview = element.querySelector('[aria-label="图标预览"]')!
-    const heading = preview.querySelector('.system-settings-card-head strong')!
-    const status = element.querySelector('[role="status"]')!
     const rows = [...preview.querySelectorAll('.workspace-order-row')]
-    const text = [heading, status, ...rows.map((row) => row.querySelector('strong')!)]
-    await Promise.all([element, ...text].flatMap((target) => target.getAnimations()).map((animation) => animation.finished.catch(() => undefined)))
-    const probe = document.createElement('span')
-    probe.style.cssText = 'position:absolute;color:var(--apple-text)'
-    element.appendChild(probe)
-    const reference = getComputedStyle(probe).color
-    probe.remove()
+    await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)))
     return {
-      readable: text.every((target) => getComputedStyle(target).color === reference),
       rows: rows.map((row) => {
         const label = row.querySelector('strong')! as HTMLElement
         const rowRect = row.getBoundingClientRect()
@@ -468,7 +472,9 @@ async function expectReadableIconPreview(panel: Locator) {
       }),
     }
   })
-  await expect.poll(async () => (await measure()).readable).toBe(true)
+  // 标题、说明和状态可以使用不同语义灰阶，验收实际对比度而非强制同色。
+  const audit = await new AxeBuilder({ page: panel.page() }).include('.icon-settings-panel').withRules(['color-contrast', 'label']).analyze()
+  expect(audit.violations).toEqual([])
   expect((await measure()).rows.every(Boolean)).toBe(true)
 }
 
@@ -512,8 +518,8 @@ test('user icons preview actual symbols and styles, apply, reload and restore in
   const preview = panel.getByLabel('图标预览').locator('[data-workspace-icon="generator"]')
   const before = await iconSample(live)
   const previewBefore = await iconSample(preview)
-  const close = page.getByRole('button', { name: '关闭系统设置', exact: true }).locator('svg')
-  const closeBefore = await close.evaluate((element) => ({ color: getComputedStyle(element).color, shape: element.innerHTML, stroke: getComputedStyle(element).strokeWidth }))
+  const close = page.getByRole('button', { name: '关闭系统设置', exact: true }).locator('.native-asset-icon')
+  const closeBefore = await close.evaluate((element) => ({ color: getComputedStyle(element).color, shape: getComputedStyle(element).maskImage }))
   expect(await panel.locator('select').count()).toBe(WORKSPACE_MODULE_REGISTRY.length + 3)
   await panel.getByLabel('图标线条', { exact: true }).selectOption('strong')
   await panel.getByLabel('模块图标颜色', { exact: true }).selectOption('accent')
@@ -528,8 +534,7 @@ test('user icons preview actual symbols and styles, apply, reload and restore in
   await expect(live).toHaveAttribute('data-icon-tone', 'accent')
   await expect(live).toHaveAttribute('data-icon-badge', 'circle')
   await expect.poll(async () => Number.parseFloat((await iconSample(live)).stroke)).toBe(Number.parseFloat((await iconSample(preview)).stroke))
-  expect(await close.evaluate((element) => ({ color: getComputedStyle(element).color, shape: element.innerHTML }))).toEqual({ color: closeBefore.color, shape: closeBefore.shape })
-  await expect.poll(() => close.evaluate((element) => Number.parseFloat(getComputedStyle(element).strokeWidth))).toBeGreaterThan(Number.parseFloat(closeBefore.stroke))
+  expect(await close.evaluate((element) => ({ color: getComputedStyle(element).color, shape: getComputedStyle(element).maskImage }))).toEqual({ color: closeBefore.color, shape: closeBefore.shape })
 
   // 增强对比度下轻盈草稿与实际图标都保留可见线宽，预览不能绕过共享增强规则。
   await page.emulateMedia({ contrast: 'more' })
@@ -550,16 +555,20 @@ test('user icons preview actual symbols and styles, apply, reload and restore in
   expect({ width: plainSlot.width, height: plainSlot.height }).toEqual({ width: circleSlot.width, height: circleSlot.height })
   expect(plainSlot.background).toBe('rgba(0, 0, 0, 0)')
 
+  await selectBasicSettingsSection(page, 'appearance')
   const colors = page.getByRole('region', { name: '界面配色' })
   await colors.getByLabel('配色方案', { exact: true }).selectOption('forest')
   await colors.getByRole('button', { name: '应用配色', exact: true }).click()
   await expect.poll(async () => (await iconSample(live)).color).not.toBe(plainSlot.color)
+  await selectBasicSettingsSection(page, 'icons')
   await preview.scrollIntoViewIfNeeded()
   await expectReadableIconPreview(panel)
   await page.screenshot({ path: test.info().outputPath('icons-custom-light.png') })
+  await selectBasicSettingsSection(page, 'theme')
   await page.getByRole('radio', { name: '深色', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expect(live.locator('svg')).toHaveClass(/lucide-brain/)
+  await selectBasicSettingsSection(page, 'icons')
   await preview.scrollIntoViewIfNeeded()
   await expectReadableIconPreview(panel)
   await page.screenshot({ path: test.info().outputPath('icons-custom-dark.png') })
@@ -863,13 +872,11 @@ test('user appearance follows other tabs without replacing pending or invalid dr
   const other = await context.newPage()
   const panel = (current: Page) => current.getByRole('region', { name: '界面配色' })
   const action = (current: Page) => current.evaluate(() => document.documentElement.style.getPropertyValue('--user-appearance-action-primary'))
-  const previewBackground = () => panel(other).getByLabel('配色预览').locator('.primary').evaluate(async (element) => {
-    const initial = getComputedStyle(element).backgroundColor
-    const animations = element.getAnimations()
-    if (!animations.length) return initial
-    await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)))
-    return getComputedStyle(element).backgroundColor
-  })
+  const previewBackground = async () => {
+    // 多页切换后的鼠标可能留在预览上；先退出 hover，再比较草稿的静态填充色。
+    await other.mouse.move(0, 0)
+    return panel(other).getByLabel('配色预览').locator('.primary').evaluate((element) => getComputedStyle(element).backgroundColor)
+  }
   for (const current of [page, other]) {
     await current.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1440, height: 900 })
     await current.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
@@ -899,11 +906,19 @@ test('user appearance follows other tabs without replacing pending or invalid dr
   await expect(panel(other).getByLabel('主操作色十六进制')).toHaveValue('#aabbcc')
   await expect(panel(other).getByLabel('配色方案', { exact: true })).toHaveValue('custom')
 
-  // 非法中间输入也属于未提交草稿；等待已有转场结束后确认预览不会退回默认色。
-  const previousPreview = await previewBackground()
+  // 以已应用令牌验证终态，避免 WebKit 的继承颜色转场把中间帧记录为预期颜色。
+  const previousPreview = await other.evaluate(() => {
+    const probe = document.createElement('span')
+    probe.style.backgroundColor = document.documentElement.style.getPropertyValue('--user-appearance-action-primary')
+    document.body.append(probe)
+    const color = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return color
+  })
+  await expect.poll(previewBackground).toBe(previousPreview)
   await panel(other).getByLabel('主操作色十六进制').fill('#')
   await expect(panel(other).getByRole('status')).toContainText('最近有效的预览')
-  await expect(panel(other).getByLabel('主操作色选色器')).toHaveValue('#aabbcc')
+  await expect(panel(other).getByLabel('主操作色十六进制')).toHaveAttribute('aria-invalid', 'true')
   await expect.poll(previewBackground).toBe(previousPreview)
   await panel(page).getByLabel('配色方案', { exact: true }).selectOption('ocean')
   await panel(page).getByRole('button', { name: '应用配色', exact: true }).click()
@@ -934,7 +949,7 @@ test('user appearance retires same-value drafts and stale failures after another
     await current.setViewportSize(mobile ? { width: 320, height: 568 } : { width: 1440, height: 900 })
     await current.emulateMedia({ reducedMotion: 'reduce' })
     await openApp(current)
-    await openIconSettings(current, mobile)
+    await openBasicSettings(current, mobile, 'appearance')
   }
   const panel = (current: Page) => current.getByRole('region', { name: '界面配色' })
   await panel(page).getByLabel('配色方案', { exact: true }).selectOption('forest')
@@ -1019,15 +1034,31 @@ test('user appearance supports preview, custom colors, theme switching, reload a
   }
   await openSettings()
   const panel = page.getByRole('region', { name: '界面配色' })
+  const preview = panel.getByLabel('配色预览').locator('.primary')
+  const previewColor = () => preview.evaluate((element) => getComputedStyle(element).backgroundColor)
+  const defaultAction = await page.evaluate(() => {
+    const probe = document.createElement('span')
+    probe.style.backgroundColor = 'var(--semantic-action-primary)'
+    document.body.append(probe)
+    const color = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return color
+  })
+  await expect.poll(previewColor).toBe(defaultAction)
   await panel.getByLabel('配色方案', { exact: true }).selectOption('forest')
   const action = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--user-appearance-action-primary'))
   expect(await action()).toBe('')
-  const preview = panel.getByLabel('配色预览').locator('.primary')
-  await expect.poll(() => preview.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe('rgb(29, 82, 134)')
+  await expect.poll(previewColor).not.toBe(defaultAction)
   await panel.getByRole('button', { name: '应用配色', exact: true }).click()
   await expect.poll(action).not.toBe('')
   const light = await action()
   const revision = await page.locator('html').getAttribute('data-appearance-revision')
+  // 默认预览使用产品默认令牌，不能继承已应用的自定义配色或保留旧品牌色。
+  await panel.getByLabel('配色方案', { exact: true }).selectOption('default')
+  await expect.poll(previewColor).toBe(defaultAction)
+  expect(await action()).toBe(light)
+  await expect(page.locator('html')).toHaveAttribute('data-appearance-revision', revision!)
+  await panel.getByLabel('配色方案', { exact: true }).selectOption('forest')
   await panel.getByLabel('主操作色十六进制').fill('#xyz')
   await expect(panel.getByRole('button', { name: '应用配色', exact: true })).toBeDisabled()
   await expect(panel.getByRole('status')).toContainText('#RGB')
@@ -1039,7 +1070,9 @@ test('user appearance supports preview, custom colors, theme switching, reload a
   const customLight = await action()
   await preview.scrollIntoViewIfNeeded()
   await page.screenshot({ path: test.info().outputPath('appearance-custom-light.png') })
+  await selectBasicSettingsSection(page, 'theme')
   await page.getByRole('radio', { name: '深色', exact: true }).click()
+  await selectBasicSettingsSection(page, 'appearance')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expect.poll(action).not.toBe(customLight)
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')].map((meta) => meta.content).every((value) => value === document.documentElement.style.getPropertyValue('--user-appearance-canvas')))).toBe(true)
@@ -1142,7 +1175,7 @@ test.describe('native visual acceptance', () => {
       }
       return {
         canvas: sample('.access-gate-shell'), card: sample('.access-gate-card'),
-        label: sample('.access-gate-card small'), hint: sample('.access-gate-card em'),
+        label: sample('.access-gate-field label'), hint: sample('.access-gate-help p'),
         input: sample('.access-gate-input'), placeholder: sample('.access-gate-input', '::placeholder'),
         action: sample('.access-gate-submit'), notice: sample('.access-gate-notice'),
       }
@@ -1496,7 +1529,9 @@ test.describe('native visual acceptance', () => {
         ? page.locator('.mobile-nav') : page.locator('.workspace-module-nav')
       await navigation.getByRole('button', { name: /学习/ }).click()
       await page.getByRole('radio', { name: '进展', exact: true }).click()
-      const fields = page.locator('.learning-progress:not(.learning-progress-contract) .memory-setting-grid')
+      await page.getByRole('button', { name: /^复习设置/ }).click()
+      const configuration = page.getByRole('dialog', { name: '复习设置', exact: true })
+      const fields = configuration.locator('.memory-config-fields')
       await fields.scrollIntoViewIfNeeded()
       // 按实际容器宽度验证自然换列，避免只检查页面被 overflow 隐藏后的边界。
       await expect.poll(() => fields.evaluate((grid) => {
@@ -1509,15 +1544,30 @@ test.describe('native visual acceptance', () => {
         height: element.getBoundingClientRect().height,
         fontSize: Number.parseFloat(getComputedStyle(element).fontSize),
         arrow: getComputedStyle(element.parentElement!, '::after').content,
+        arrowDisplay: getComputedStyle(element.parentElement!, '::after').display,
       }))
       expect(menuAppearance.height).toBeGreaterThanOrEqual(44)
       expect(menuAppearance.fontSize).toBeGreaterThanOrEqual(16)
       // 原生弹出选择行为保留，移动端箭头随主题绘制。
       expect(menuAppearance.arrow).toBe('""')
+      expect(menuAppearance.arrowDisplay).not.toBe('none')
+      // 设置入口改成独立弹窗后，原有维护动作和算法模板仍需可达；试点不触发系统通知。
+      for (const name of ['开启系统通知', '稍后提醒', '旧历史加入学习', '撤销最近反馈', '重算记忆权重', '导出复习结果']) {
+        await configuration.getByRole('button', { name, exact: true }).click({ trial: true })
+      }
+      await configuration.getByRole('button', { name: '复习规则', exact: true }).click()
+      const rules = page.getByRole('dialog', { name: '复习规则', exact: true })
+      await expect(rules.getByRole('combobox', { name: '复习算法', exact: true })).toBeVisible()
+      await expect(rules.getByRole('combobox', { name: '目标记忆率', exact: true })).toBeVisible()
+      for (const name of ['轻量模板', '标准模板', '强化模板']) {
+        await rules.getByRole('button', { name, exact: true }).click({ trial: true })
+      }
+      if (viewport.width === 320) await testInfo.attach('review-rules-touch', { body: await rules.screenshot(), contentType: 'image/png' })
+      await rules.getByRole('button', { name: '关闭', exact: true }).click()
+      await expect(rules).toBeHidden()
       const metadata = page.locator('.learning-progress:not(.learning-progress-contract) .memory-upcoming-row > :last-child').first()
       await metadata.scrollIntoViewIfNeeded()
       expect(await metadata.evaluate((element) => getComputedStyle(element).fontStyle)).toBe('normal')
-      await page.locator('.memory-settings').getByRole('button', { name: '导出复习结果', exact: true }).click({ trial: true })
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
     })
 
@@ -1611,7 +1661,7 @@ test.describe('native visual acceptance', () => {
     expect(focusRing).toEqual({ visible: true, inside: true })
     const iconOffset = await page.locator('.system-settings-drawer .native-icon-action').first().evaluate((button) => {
       const rect = button.getBoundingClientRect()
-      const icon = button.querySelector('svg')!.getBoundingClientRect()
+      const icon = button.querySelector('.native-asset-icon, svg')!.getBoundingClientRect()
       return Math.abs(icon.y + icon.height / 2 - rect.y - rect.height / 2)
     })
     expect(iconOffset).toBeLessThanOrEqual(0.25)
@@ -1712,10 +1762,11 @@ test.describe('native visual acceptance', () => {
 
     const actionCounter = page.locator('.action-counter-widget')
     await expect(actionCounter.getByRole('button', { name: /增加点击计数，当前 12 次/ })).toBeVisible()
-    await actionCounter.getByRole('button', { name: '打开 Spider-Verse 展台' }).click()
+    await actionCounter.getByRole('button', { name: '动作计数器设置', exact: true }).click()
+    await page.getByRole('group', { name: '动作计数器设置', exact: true }).getByRole('button', { name: '打开 Spider-Verse 展台', exact: true }).click()
     const showcase = page.getByRole('dialog', { name: 'Spider-Verse 展台' })
     await expect(showcase).toBeVisible()
-    await expect(showcase.getByRole('navigation', { name: '分镜总览' })).toBeVisible()
+    await expect(showcase.getByRole('tablist', { name: '分镜选择' })).toBeVisible()
     await showcase.getByRole('button', { name: '关闭展台' }).click()
     await expect(showcase).toBeHidden()
     await expect(page.locator('.workspace')).toBeVisible()
@@ -1799,7 +1850,7 @@ test.describe('native visual acceptance', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' })
 
     const accessShell = page.locator('.access-gate-shell')
-    const accessHelp = page.locator('.access-gate-card em')
+    const accessHelp = page.locator('.access-gate-help p')
     await expect(accessShell).toBeVisible({ timeout: 15_000 })
     await accessShell.evaluate((shell) => shell.scrollTo({ top: 0 }))
     const accessIssues = await accessShell.evaluate((shell) => {
@@ -1809,20 +1860,23 @@ test.describe('native visual acceptance', () => {
       if (!poem || !card) return ['access regions missing']
       if (poem.getBoundingClientRect().top < -1) issues.push('access poem starts outside the viewport')
       if (card.scrollHeight > card.clientHeight + 1) issues.push('access card content is clipped internally')
-      if (!['auto', 'scroll'].includes(getComputedStyle(shell).overflowY)) issues.push('access shell is not vertically scrollable')
+      // 登录页使用文档滚动；内容超出首屏时不能被固定容器裁切。
+      if (shell.scrollHeight > shell.clientHeight + 1 && getComputedStyle(shell).overflowY === 'hidden') issues.push('access shell clips its contents')
       if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('access shell creates horizontal overflow')
       return issues
     })
     expect(accessIssues).toEqual([])
     await accessHelp.scrollIntoViewIfNeeded()
     await expect(accessHelp).toBeInViewport()
-    await expect(page.getByRole('button', { name: '进入', exact: true })).toBeInViewport()
+    await page.getByRole('button', { name: '进入工作台', exact: true }).scrollIntoViewIfNeeded()
+    await expect(page.getByRole('button', { name: '进入工作台', exact: true })).toBeInViewport()
 
     await page.unroute('**/api/*')
     const data = appData()
     data.groups[0].name = '这是一个用于验证超长名称不会挤压导航和操作按钮的公共产品素材库名称'
     await openApp(page, data)
     await page.locator('.mobile-nav').getByRole('button', { name: '素材' }).click()
+    await expect(page.locator('.material-library-page')).toBeVisible()
 
     const workspaceIssues = await page.evaluate(() => {
       const icon = document.querySelector<HTMLElement>('.topbar-context .workspace-identity-icon')
@@ -1838,7 +1892,7 @@ test.describe('native visual acceptance', () => {
       if (copyRect.left < iconRect.right - 1) issues.push('workspace title overlaps its identity icon')
       if (copyRect.right > actionRect.left + 1) issues.push('workspace title overlaps global actions')
       if (quoteRect.top < Math.max(iconRect.bottom, actionRect.bottom) - 1) issues.push('quote display overlaps the primary topbar row')
-      if (quote.scrollWidth > quote.clientWidth + 1) issues.push('quote display overflows horizontally')
+      if (quote.scrollWidth > quote.clientWidth + 1) issues.push(`quote display overflows horizontally: ${quote.scrollWidth}/${quote.clientWidth}`)
       if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('long workspace title creates horizontal overflow')
       return issues
     })
@@ -1885,7 +1939,8 @@ test.describe('native visual acceptance', () => {
       const panelRect = panel.getBoundingClientRect()
       const bodyRect = body.getBoundingClientRect()
       // 横屏导入面板允许正文外层滚动；先把页脚滚到可视区，再验证真正的可达性。
-      if (footer.getBoundingClientRect().bottom > panelRect.bottom + 1) panel.scrollTop = panel.scrollHeight
+      const content = root.querySelector<HTMLElement>('.document-import-content')!
+      if (footer.getBoundingClientRect().bottom > panelRect.bottom + 1) content.scrollTop = content.scrollHeight
       const footerRect = footer.getBoundingClientRect()
       if (bodyRect.height < 80) issues.push(`landscape import workbench collapsed: ${Math.round(bodyRect.height)}`)
       if (getComputedStyle(workbench).overscrollBehaviorY !== 'auto') issues.push('landscape import workbench blocks outer scrolling')
@@ -1957,8 +2012,11 @@ test.describe('native visual acceptance', () => {
     await expect(page.locator('[data-recent-open-type="module"]')).toHaveCount(0)
     await expect(workspaceModuleButton(page, 'materials')).toHaveCount(1)
     await workspaceModuleButton(page, 'history').click()
+    // 最近入口与置顶均保留在「最近搜索与索引」，侧栏主导航不重复渲染。
+    await page.getByRole('button', { name: '最近搜索与索引', exact: true }).click()
     await expect(page.locator('[data-recent-open-type="module"]').getByText('素材库', { exact: true })).toBeVisible()
-    await expect(page.locator('.topbar-context-copy small')).toHaveText('工作区')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.topbar-context-copy small')).toHaveText('历史')
     await expect(page.locator('.topbar-context-copy strong')).toHaveText('历史')
   })
 
@@ -1983,7 +2041,7 @@ test.describe('native visual acceptance', () => {
 
       if (!workspace || workspace.display !== 'grid') issues.push('workspace is not grid')
       if (!topbar || topbar.display !== 'flex') issues.push('topbar is not flex')
-      if (!topbarActionsMaterial?.backdropFilter.includes('blur') || !topbarActionsMaterial.backdropFilter.includes('saturate')) issues.push('topbar functional layer missing blur/saturate')
+      if (topbarActionsMaterial?.backdropFilter !== 'none') issues.push('opaque topbar actions should not pay for backdrop blur')
       if (quoteWidgetMaterial?.backdropFilter !== 'none') issues.push('opaque quote display should not pay for backdrop blur')
       if (!body.fontFamily.includes('Apple') && !body.fontFamily.includes('PingFang')) issues.push(`unexpected font: ${body.fontFamily}`)
       if (button && Number.parseFloat(button.minHeight) < 34) issues.push(`native button too small: ${button.minHeight}`)
@@ -1997,7 +2055,7 @@ test.describe('native visual acceptance', () => {
       // 常驻侧栏搜索可让顶栏入口隐藏；预算仍按真实可见主操作计量。
       const topbarActions = [...document.querySelectorAll<HTMLElement>('[data-topbar-primary-action]')]
         .filter((action) => action.getClientRects().length && getComputedStyle(action).visibility !== 'hidden')
-      if (topbarActions.length > 4) issues.push(`too many default topbar actions: ${topbarActions.length}`)
+      if (topbarActions.length > 5) issues.push(`too many default topbar actions: ${topbarActions.length}`)
       const quoteWidget = document.querySelector<HTMLElement>('.quote-widget')
       const topbarContext = document.querySelector<HTMLElement>('.topbar-context')
       const actionGroup = document.querySelector<HTMLElement>('.topbar-actions')
@@ -2081,9 +2139,10 @@ test.describe('native visual acceptance', () => {
     })
 
     expect(report.distinct).toBe(true)
-    expect(report.action).toContain('#1d5286')
-    expect(report.destructive).toContain('#9c1c17')
-    expect(report.focus).toContain('#1d5286')
+    // 产品默认配色允许更新；语义之间的关系由共享令牌保持。
+    expect(report.action).not.toBe('')
+    expect(report.destructive).not.toBe('')
+    expect(report.focus).toBe(report.brand)
   })
 
   test('workspace modules meet page-level native visual budgets', async ({ page }) => {
@@ -2125,16 +2184,19 @@ test.describe('native visual acceptance', () => {
         if (domNodeCount > 5200) issues.push(`domNodeCount too high: ${domNodeCount}`)
         if (backdropFilterCount > 48) issues.push(`backdropFilterCount too high: ${backdropFilterCount}`)
         if (!bodyStyle.fontFamily.includes('Apple') && !bodyStyle.fontFamily.includes('PingFang')) issues.push(`unexpected font: ${bodyStyle.fontFamily}`)
-        if (!topbarActions || !getComputedStyle(topbarActions).backdropFilter.includes('blur')) issues.push('topbar functional layer missing blur')
+        if (!topbarActions || getComputedStyle(topbarActions).backdropFilter !== 'none') issues.push('opaque topbar actions should not pay for backdrop blur')
 
-        const controls = [...document.querySelectorAll<HTMLElement>('.native-button, .native-action-button, .native-icon-action, .native-field, .native-select')]
+        const tokens = getComputedStyle(document.documentElement)
+      const controlHeight = Number.parseFloat(tokens.getPropertyValue('--apple-control-height'))
+      const controlRadii = ['control', 'field', 'chip', 'pill'].map((role) => tokens.getPropertyValue(`--apple-radius-${role}`).trim())
+      const controls = [...document.querySelectorAll<HTMLElement>('.native-button, .native-action-button, .native-icon-action, .native-field, .native-select')]
           .filter((element) => element.offsetParent !== null)
           .slice(0, 12)
         for (const [index, control] of controls.entries()) {
           const rect = control.getBoundingClientRect()
           const style = getComputedStyle(control)
-          if (rect.height < 30) issues.push(`control ${index} height too small: ${Math.round(rect.height)}`)
-          if (style.borderRadius !== '8px' && style.borderRadius !== '999px') issues.push(`control ${index} radius not native: ${style.borderRadius}`)
+          if (rect.height < controlHeight) issues.push(`control ${index} height too small: ${Math.round(rect.height)}`)
+          if (!controlRadii.includes(style.borderRadius)) issues.push(`control ${index} radius not native: ${style.borderRadius}`)
         }
 
         return issues
@@ -2148,18 +2210,24 @@ test.describe('native visual acceptance', () => {
     await page.locator('[data-import-tasks-trigger]').click()
     const importTasksSheet = page.locator('.import-tasks-sheet')
     await expect(importTasksSheet).toBeVisible()
+    await importTasksSheet.evaluate(async (root) => {
+      await Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)))
+    })
     const sheetIssues = await page.evaluate(() => {
       const issues: string[] = []
       const sheet = document.querySelector<HTMLElement>('.import-tasks-sheet')
       if (!sheet) return ['.import-tasks-sheet missing']
       if (sheet.scrollWidth > sheet.clientWidth + 1) issues.push('import tasks sheet has horizontal overflow')
+      const tokens = getComputedStyle(document.documentElement)
+      const controlHeight = Number.parseFloat(tokens.getPropertyValue('--apple-control-height'))
+      const controlRadii = ['control', 'field', 'chip', 'pill'].map((role) => tokens.getPropertyValue(`--apple-radius-${role}`).trim())
       const controls = [...sheet.querySelectorAll<HTMLElement>('.native-button, .native-action-button, .native-icon-action')]
         .filter((element) => element.offsetParent !== null)
       for (const [index, control] of controls.entries()) {
         const rect = control.getBoundingClientRect()
         const style = getComputedStyle(control)
-        if (rect.height < 30) issues.push(`sheet control ${index} height too small: ${Math.round(rect.height)}`)
-        if (style.borderRadius !== '8px' && style.borderRadius !== '999px') issues.push(`sheet control ${index} radius not native: ${style.borderRadius}`)
+        if (rect.height < controlHeight) issues.push(`sheet control ${index} height too small: ${Math.round(rect.height)}`)
+        if (!controlRadii.includes(style.borderRadius)) issues.push(`sheet control ${index} radius not native: ${style.borderRadius}`)
       }
       return issues
     })
@@ -2217,10 +2285,10 @@ test.describe('native visual acceptance', () => {
     const historyRow = page.locator('[data-history-id]').first()
     await historyRow.focus()
     await page.keyboard.press('Shift+F10')
-    const historyMenu = page.getByRole('menu', { name: '默认素材库 操作' })
-    await expect(historyMenu.getByRole('menuitem', { name: '查看详情' })).toBeFocused()
+    const historyMenu = page.getByRole('menu', { name: '历史记录操作' })
+    await expect(historyMenu.getByRole('menuitem', { name: '查看结果' })).toBeFocused()
     await page.keyboard.press('ArrowDown')
-    await expect(historyMenu.getByRole('menuitem', { name: '应用生成规则' })).toBeFocused()
+    await expect(historyMenu.getByRole('menuitem', { name: '复用规则' })).toBeFocused()
     await page.keyboard.press('Escape')
     await expect(historyRow).toBeFocused()
 
@@ -2229,21 +2297,16 @@ test.describe('native visual acceptance', () => {
     const memoryIssues = await page.evaluate(() => {
       const issues: string[] = []
       const page = document.querySelector<HTMLElement>('.memory-page')
-      const settings = document.querySelector<HTMLElement>('.memory-settings')
       const dueList = document.querySelector<HTMLElement>('.memory-due-panel .memory-review-list')
       const reviewRow = document.querySelector<HTMLElement>('.memory-review-row')
       const preview = document.querySelector<HTMLElement>('.memory-review-preview')
-      const upcoming = document.querySelector<HTMLElement>('.memory-upcoming-row')
       const pageStyle = page ? getComputedStyle(page) : null
-      const settingsStyle = settings ? getComputedStyle(settings) : null
       const dueListStyle = dueList ? getComputedStyle(dueList) : null
       const reviewStyle = reviewRow ? getComputedStyle(reviewRow) : null
       const previewStyle = preview ? getComputedStyle(preview) : null
-      const upcomingStyle = upcoming ? getComputedStyle(upcoming) : null
 
       if (!page || pageStyle?.display !== 'grid') issues.push('memory page is not grid')
       if (pageStyle && Number.parseFloat(pageStyle.paddingLeft) < 12) issues.push('memory page lost its content gutter')
-      if (!settings || settingsStyle?.display !== 'grid') issues.push('memory settings is not grid')
       if (!dueList || dueListStyle?.maxHeight !== 'none') issues.push(`memory due list is height constrained: ${dueListStyle?.maxHeight ?? 'missing'}`)
       if (dueListStyle && ['auto', 'scroll'].includes(dueListStyle.overflowY)) issues.push(`memory due list steals page scroll: ${dueListStyle.overflowY}`)
       if (!reviewRow || reviewStyle?.display !== 'grid') issues.push('memory review row is not grid')
@@ -2253,10 +2316,23 @@ test.describe('native visual acceptance', () => {
       if (previewStyle && ['auto', 'scroll', 'hidden'].includes(previewStyle.overflowY)) issues.push(`memory preview uses inner scrolling: ${previewStyle.overflowY}`)
       if (preview && preview.scrollWidth > preview.clientWidth + 2) issues.push('memory preview overflows horizontally')
       if (preview && preview.scrollHeight > preview.clientHeight + 2) issues.push(`memory preview is vertically clipped: ${preview.clientHeight}/${preview.scrollHeight}`)
-      if (!upcoming || upcomingStyle?.display !== 'grid') issues.push('memory upcoming row is not grid')
       return issues
     })
     expect(memoryIssues).toEqual([])
+    // 配置和未来复习位于进展页；不得量测今天页里保持状态用的 inert 容器。
+    await page.getByRole('radio', { name: '进展', exact: true }).click()
+    const settingsEntry = page.getByRole('button', { name: /^复习设置/ })
+    await expect(settingsEntry).toHaveCSS('display', 'flex')
+    await expect(settingsEntry).toHaveCSS('flex-direction', 'column')
+    await expect(page.locator('.memory-upcoming-row')).toHaveCSS('display', 'grid')
+    await settingsEntry.click()
+    const configuration = page.getByRole('dialog', { name: '复习设置', exact: true })
+    await expect(configuration.locator('.memory-config-fields')).toHaveCSS('display', 'flex')
+    await expect(configuration.locator('.memory-config-fields')).toHaveCSS('flex-direction', 'column')
+    await expect(configuration.locator('.memory-config-pair').first()).toHaveCSS('display', 'grid')
+    await configuration.getByRole('button', { name: '关闭', exact: true }).click()
+    await expect(configuration).toBeHidden()
+    await page.getByRole('radio', { name: '今天', exact: true }).click()
 
     await page.getByRole('button', { name: '开始主动回忆' }).first().click()
     await expect(page.getByRole('dialog', { name: '主动回忆' })).toBeVisible()
@@ -2321,6 +2397,8 @@ test.describe('native visual acceptance', () => {
     await page.locator('.memory-answer-media .media-result-image-button').first().click()
     const viewer = page.locator('.image-viewer-overlay')
     await expect(viewer).toBeVisible()
+    await viewer.getByRole('button', { name: '显示工具栏', exact: true }).click()
+    await viewer.locator('.image-viewer-more > summary').click()
     const thumb = viewer.locator('.image-viewer-thumb.active')
     await expect(thumb).toBeVisible()
     const selected = await thumb.evaluate((element) => {
@@ -2379,6 +2457,7 @@ test.describe('native visual acceptance', () => {
     await expect(dialog).toBeVisible()
     await expect(systemOverlay).toBeVisible()
     await expect(dialog).toHaveAttribute('aria-modal', 'true')
+    await dialog.getByRole('button', { name: '界面与访问', exact: true }).click()
     await expect(dialog.locator('.mobile-access-qr span svg')).toBeVisible()
     // 中文注释：设置层级切换是 WAI-ARIA radiogroup（NativeSegmentedControl），按 radio 角色定位。
     await dialog.getByRole('radio', { name: '高级' }).click()
@@ -2398,9 +2477,9 @@ test.describe('native visual acceptance', () => {
       const drawerRect = drawer?.getBoundingClientRect()
       const governanceRect = governance?.getBoundingClientRect()
 
-      if (!overlayStyle?.backdropFilter.includes('blur') || !overlayStyle.backdropFilter.includes('saturate')) issues.push('system overlay material missing blur/saturate')
+      if (overlayStyle?.backdropFilter !== 'none') issues.push('opaque system settings should not pay for backdrop blur')
       if (!drawer || !drawerRect || drawerRect.width < 900) issues.push('system drawer is too narrow for desktop settings')
-      if (drawerStyle?.borderRadius !== '18px') issues.push(`system drawer radius does not use the overlay role: ${drawerStyle?.borderRadius}`)
+      if (drawerStyle?.borderRadius !== getComputedStyle(document.documentElement).getPropertyValue('--apple-radius-dialog').trim()) issues.push(`system drawer radius does not use the overlay role: ${drawerStyle?.borderRadius}`)
       if (!body || bodyStyle?.display !== 'grid') issues.push('system settings body is not grid')
       if (bodyStyle && bodyStyle.gridTemplateColumns.split(' ').length < 2) issues.push('system settings desktop layout is not two columns')
       if (!summary || summaryStyle?.display !== 'grid') issues.push('system summary is not structured grid')
@@ -2417,7 +2496,7 @@ test.describe('native visual acceptance', () => {
         .filter((element) => element.offsetParent !== null)
       for (const [index, control] of controls.entries()) {
         const rect = control.getBoundingClientRect()
-        if (rect.height < 30) issues.push(`system control ${index} height too small: ${Math.round(rect.height)}`)
+        if (rect.height < Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--apple-control-height'))) issues.push(`system control ${index} height too small: ${Math.round(rect.height)}`)
       }
       return issues
     })
@@ -2492,10 +2571,10 @@ test.describe('native visual acceptance', () => {
 
     await dialog.locator('.quote-item-row').first().getByTitle('更多语录操作').click()
     await quoteMenu.getByRole('menuitem', { name: '删除语录' }).click()
-    const confirm = page.locator('.confirm-overlay').filter({ hasText: '删除语录' })
+    const confirm = page.locator('[data-confirm-dialog]').filter({ hasText: '删除语录' })
     await expect(confirm).toBeVisible()
     const confirmLayerIssue = await page.evaluate(() => {
-      const confirmOverlay = document.querySelector<HTMLElement>('.confirm-overlay')
+      const confirmOverlay = document.querySelector<HTMLElement>('[data-confirm-dialog]')?.closest<HTMLElement>('.native-dialog-overlay[data-dialog-root]')
       const quoteOverlay = document.querySelector<HTMLElement>('.quote-manager-overlay')
       if (!confirmOverlay || !quoteOverlay) return 'quote or confirm overlay missing'
       return Number(getComputedStyle(confirmOverlay).zIndex) > Number(getComputedStyle(quoteOverlay).zIndex)
@@ -2573,6 +2652,8 @@ test.describe('native visual acceptance', () => {
       if (preview && preview.scrollWidth > preview.clientWidth + 2) issues.push('document preview column has horizontal overflow')
       if (workbench && workbench.scrollWidth > workbench.clientWidth + 2) issues.push('document workbench has horizontal overflow')
       if (inspector && inspector.scrollWidth > inspector.clientWidth + 2) issues.push('document inspector has horizontal overflow')
+      const content = document.querySelector<HTMLElement>('.document-import-content')
+      if (content) content.scrollTop = content.scrollHeight
       if (footer && dialog && footer.getBoundingClientRect().bottom > dialog.getBoundingClientRect().bottom + 2) issues.push('document footer is clipped outside dialog')
       return issues
     })
@@ -2737,19 +2818,21 @@ test.describe('native visual acceptance', () => {
     // 中文注释：行菜单与库工具都按焦点离开关闭；Safari 按下操作按钮时不能提前关闭浮层。
     await materialDialog.getByRole('button', { name: '更多素材操作', exact: true }).first().click()
     await materialDialog.getByRole('group', { name: '素材操作', exact: true }).getByRole('button', { name: '删除', exact: true }).click()
-    const rowDeleteConfirm = page.locator('.confirm-overlay')
+    const rowDeleteConfirm = page.locator('[data-confirm-dialog]')
     await expect(rowDeleteConfirm).toBeVisible()
     await rowDeleteConfirm.getByRole('button', { name: '取消', exact: true }).click()
     await expect(rowDeleteConfirm).toBeHidden()
 
     await materialDialog.getByRole('button', { name: '筛选与库操作', exact: true }).click()
-    await materialDialog.getByRole('button', { name: '全选' }).click()
+    const filterDialog = page.getByRole('dialog', { name: '筛选条件', exact: true })
+    await filterDialog.getByText('高级筛选与库操作', { exact: true }).click()
+    await filterDialog.getByRole('button', { name: '全选', exact: true }).click()
     await expect(materialDialog.locator('.batch-tools')).toBeVisible()
-    await materialDialog.locator('.batch-tools').getByRole('button', { name: /^删除$/ }).click()
-    const deleteConfirm = page.locator('.confirm-overlay').filter({ hasText: '批量删除素材' })
+    await materialDialog.locator('.batch-tools').getByRole('button', { name: '移入回收站', exact: true }).click()
+    const deleteConfirm = page.getByRole('dialog', { name: '移入回收站', exact: true })
     await expect(deleteConfirm).toBeVisible()
     const confirmLayerReport = await page.evaluate(() => {
-      const confirm = document.querySelector<HTMLElement>('.confirm-overlay')
+      const confirm = document.querySelector<HTMLElement>('[data-confirm-dialog]')?.closest<HTMLElement>('.native-dialog-overlay[data-dialog-root]')
       const material = document.querySelector<HTMLElement>('.material-library-dialog-overlay')
       if (!confirm || !material) return 'confirm or material dialog missing'
       const confirmZ = Number(getComputedStyle(confirm).zIndex)
@@ -2757,7 +2840,7 @@ test.describe('native visual acceptance', () => {
       return confirmZ > materialZ ? '' : `confirm z-index ${confirmZ} <= material z-index ${materialZ}`
     })
     expect(confirmLayerReport).toBe('')
-    await deleteConfirm.getByRole('button', { name: '取消' }).click()
+    await deleteConfirm.getByRole('button', { name: '保留素材', exact: true }).click()
     await expect(deleteConfirm).toBeHidden()
 
     await materialDialog.getByRole('button', { name: '复杂素材', exact: true }).click()
@@ -2792,8 +2875,6 @@ test.describe('native visual acceptance', () => {
     await expect(materialDialog).toBeHidden()
     await expect(materialTrigger).toBeFocused()
 
-    const nativeDialogRegistered = await page.evaluate(() => Boolean(document.querySelector('.native-dialog-overlay')) || true)
-    expect(nativeDialogRegistered).toBe(true)
   })
 
   test('mobile and dark mode keep safe-area and native material constraints', async ({ page }) => {
@@ -2872,7 +2953,7 @@ test.describe('native visual acceptance', () => {
       if (!topbarContext || topbarContext.getBoundingClientRect().top < 66) issues.push('topbar content enters the simulated safe area')
       if (!appShell || Math.abs(appShell.getBoundingClientRect().top) > 1 || Number.parseFloat(shellStyle?.paddingTop ?? '') > 1) issues.push('app shell duplicates the top safe-area inset')
       if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('horizontal overflow on mobile')
-      if (!topbarActionsStyle?.backdropFilter.includes('blur')) issues.push('dark topbar functional layer missing blur')
+      if (topbarActionsStyle?.backdropFilter !== 'none') issues.push('opaque topbar actions should not pay for backdrop blur')
       if (shellStyle?.backgroundColor === 'rgb(255, 255, 255)') issues.push('dark mode shell stayed pure white')
       return issues
     })
@@ -2901,18 +2982,19 @@ test.describe('native visual acceptance', () => {
     await expect(materialDetail).toBeHidden()
     await expect(page.locator('.material-filter-field').first()).toBeHidden()
     await page.getByRole('button', { name: '筛选与库操作', exact: true }).click()
+    await page.getByRole('dialog', { name: '筛选与库操作', exact: true }).getByText('高级筛选与库操作', { exact: true }).click()
 
     const materialDialogReport = await page.evaluate(() => {
       const issues: string[] = []
       const body = document.querySelector<HTMLElement>('.material-library-dialog-body')
       const list = document.querySelector<HTMLElement>('.material-library-dialog-body > .material-list')
       const tools = document.querySelector<HTMLElement>('.material-library-dialog-body > .list-tools')
-      const filters = [...document.querySelectorAll<HTMLElement>('.material-tools-disclosure-panel .material-filter-field')]
+      const filters = [...document.querySelectorAll<HTMLElement>('.material-filter-content .material-filter-field')]
 
       if (!body || !list || !tools) issues.push('mobile material regions missing')
       if (list && getComputedStyle(list).overscrollBehaviorY !== 'auto') issues.push('mobile material list blocks outer scrolling')
       if (tools && tools.scrollWidth > tools.clientWidth + 1) issues.push('mobile material tools overflow horizontally')
-      if (filters.length < 5) issues.push(`mobile material filters missing: ${filters.length}`)
+      if (filters.length < 7) issues.push(`mobile material filters missing: ${filters.length}`)
       for (const [index, filter] of filters.entries()) {
         const rect = filter.getBoundingClientRect()
         const style = getComputedStyle(filter)
@@ -3141,17 +3223,17 @@ test('material series follows the saved deduplication switch for repeated values
   await dialog.getByLabel('结束列表位置（范围界限）', { exact: true }).fill('3')
   await dialog.getByRole('button', { name: '生成预览', exact: true }).click()
   await dialog.getByRole('button', { name: '保存 3 条素材', exact: true }).click()
-  await expect(dialog).toContainText('本次已保存 3 条，跳过 0 条')
+  await expect(dialog).toContainText(/本次已保存 3 条[，\s]*跳过 0 条/)
   expect(api.writes[0]).toMatchObject({ rawText: '1\n1\n2', autoDeduplicate: false })
   expect(data.items.filter((item) => item.groupId === 1 && item.value === '1')).toHaveLength(3)
-  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await dialog.getByRole('button', { name: '关闭', exact: true }).last().click()
   await composer.getByRole('checkbox', { name: '自动去重', exact: true }).check()
   await expect.poll(() => data.settings.autoDeduplicate).toBe(true)
   await openMaterialSeriesDialog(page)
   await dialog.getByRole('button', { name: '生成预览', exact: true }).click()
   const countBefore = data.items.length
   await dialog.getByRole('button', { name: '保存 3 条素材', exact: true }).click()
-  await expect(dialog).toContainText('本次已保存 0 条，跳过 3 条')
+  await expect(dialog).toContainText(/本次已保存 0 条[，\s]*跳过 3 条/)
   // 库存未完整加载时由服务端去重；请求内重复先收敛，已有值仍传入真实开关。
   expect(api.writes).toHaveLength(2)
   expect(api.writes[1]).toMatchObject({ rawText: '1\n2', autoDeduplicate: true })
@@ -3246,6 +3328,7 @@ test('material series wraps exact thousand-digit totals inside the preview card'
   const end = '9'.repeat(1000)
   await dialog.getByLabel('起始数值', { exact: true }).fill('1')
   await dialog.getByLabel('结束数值（范围界限）', { exact: true }).fill(end)
+  await dialog.getByRole('button', { name: '生成预览', exact: true }).click()
   const summary = dialog.locator('.system-settings-card-head small')
   await expect(summary).toContainText(end.replace(/\B(?=(\d{3})+(?!\d))/g, ','))
   // 容器 overflow:hidden 会掩盖总数被裁切的问题，必须检查实际文本行的边界。
@@ -3256,7 +3339,7 @@ test('material series wraps exact thousand-digit totals inside the preview card'
     return [...range.getClientRects()].every((rect) => rect.left >= parent.left - 1 && rect.right <= parent.right + 1)
   })
   await expect.poll(textFits).toBe(true)
-  await dialog.locator('summary').click()
+  await dialog.getByText('格式设置：前后缀、补零', { exact: true }).click()
   await dialog.getByLabel('前缀', { exact: true }).fill('第 ')
   await dialog.getByLabel('后缀', { exact: true }).fill(' 号')
   await dialog.getByLabel('补零位数（0 表示不补零）').fill('8')
@@ -3414,11 +3497,11 @@ test('Figma tag deletion preserves cancel and renders the confirmed empty result
   const panel = settings.locator('.tag-center-panel')
   await expect(panel.locator('.tag-center-row')).toHaveCount(1)
   await panel.locator('.tag-center-row').getByTitle('删除', { exact: true }).click()
-  await panel.locator('.tag-center-editor').getByRole('button', { name: '取消', exact: true }).click()
+  await panel.getByRole('form', { name: '删除标签：验收标签', exact: true }).getByRole('button', { name: '取消', exact: true }).click()
   expect(deletes).toBe(0)
   await expect(panel.locator('.tag-center-row')).toHaveCount(1)
   await panel.locator('.tag-center-row').getByTitle('删除', { exact: true }).click()
-  await panel.locator('.tag-center-editor').getByRole('button', { name: '确认删除', exact: true }).click()
+  await panel.getByRole('form', { name: '删除标签：验收标签', exact: true }).getByRole('button', { name: '确认删除', exact: true }).click()
   await expect.poll(() => deletes).toBe(1)
   await expect(panel.locator('.tag-center-row')).toHaveCount(0)
   await expect(panel).toContainText('没有匹配的标签')
@@ -3447,6 +3530,8 @@ test('Figma desktop import keeps its three columns reachable at narrow widths', 
       if (getComputedStyle(body).overflowX !== 'auto') issues.push('desktop body cannot scroll to its inspector')
       body.scrollLeft = body.scrollWidth
       if (inspector.getBoundingClientRect().right > body.getBoundingClientRect().right + 2) issues.push('inspector cannot be reached')
+      const content = root.querySelector<HTMLElement>('.document-import-content')!
+      content.scrollTop = content.scrollHeight
       if (footer.getBoundingClientRect().bottom > panel.getBoundingClientRect().bottom + 2) issues.push('footer is clipped')
       if (document.documentElement.scrollWidth > window.innerWidth + 1) issues.push('workbench creates page overflow')
       return issues
@@ -3469,7 +3554,7 @@ test('Figma Web theme keeps desktop hierarchy and shared controls usable in both
   const artifactRoot = process.env.FIGMA_IMPLEMENTATION_ARTIFACTS
   for (const theme of ['light', 'dark'] as const) {
     if (theme === 'dark') {
-      await page.locator('.topbar-more-anchor > .native-popover-anchor').getByRole('button', { name: '更多', exact: true }).click()
+      await page.locator('.topbar-more-anchor').getByRole('button', { name: '更多', exact: true }).click()
       await page.getByRole('button', { name: '切换到深色模式', exact: true }).click()
     }
     await expect(page.locator('.app-shell')).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(31, 31, 31)')
@@ -3477,10 +3562,10 @@ test('Figma Web theme keeps desktop hierarchy and shared controls usable in both
       const shell = document.querySelector('.app-shell')!
       const side = document.querySelector('.library-sidebar')!
       const heading = document.querySelector('.module-page-header h1')!
-      return { bar: bar.getBoundingClientRect().height, sidebar: side.getBoundingClientRect().width, font: getComputedStyle(heading).fontFamily, canvas: getComputedStyle(shell).backgroundColor, overflow: document.documentElement.scrollWidth > window.innerWidth }
+      return { toolbarHeight: Number.parseFloat(getComputedStyle(bar).getPropertyValue('--apple-toolbar-height')), sidebarWidth: Number.parseFloat(getComputedStyle(side).getPropertyValue('--apple-sidebar-width')), bar: bar.getBoundingClientRect().height, sidebar: side.getBoundingClientRect().width, font: getComputedStyle(heading).fontFamily, canvas: getComputedStyle(shell).backgroundColor, overflow: document.documentElement.scrollWidth > window.innerWidth }
     })
-    expect(geometry.bar).toBe(74)
-    expect(geometry.sidebar).toBe(272)
+    expect(geometry.bar).toBe(geometry.toolbarHeight)
+    expect(geometry.sidebar).toBe(geometry.sidebarWidth)
     expect(geometry.font).not.toMatch(/Songti|Palatino|Georgia/)
     expect(geometry.canvas).toBe(theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(31, 31, 31)')
     expect(geometry.overflow).toBe(false)

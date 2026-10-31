@@ -32,10 +32,11 @@
 .custom-fields-dialog :is(.custom-field-grid label,.custom-field-template,.custom-field-mapping){min-width:0;gap:var(--apple-space-1);font-size:var(--apple-type-subheadline);line-height:var(--apple-leading-caption)}
 .custom-fields-dialog :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0;font-size:var(--apple-type-body);line-height:var(--apple-leading-form);background:var(--apple-surface-solid);border-color:var(--apple-separator)}
 :is(.custom-field-grid, .custom-field-mapping, .custom-field-values-editor) select{min-height:var(--apple-control-height);padding:0 var(--apple-space-2-5);border:1px solid var(--apple-separator-strong);border-radius:var(--apple-radius-control);background:var(--apple-surface-secondary);color:var(--apple-text)}
-.custom-field-flags{display:grid;justify-items:start;gap:var(--apple-space-3)}
-.custom-field-flags label{display:inline-flex;align-items:center;min-height:32px;padding-left:var(--apple-space-2);gap:var(--apple-space-3);font-size:var(--apple-type-body);color:var(--apple-text)}
-.custom-field-flags .danger-text{justify-self:end}
-.custom-field-template textarea{height:var(--apple-control-height);min-height:var(--apple-control-height)}
+/* 字段开关按可用宽度换行，保持紧凑，同时保留窄屏的触控高度。 */
+.custom-field-flags{display:flex;flex-wrap:wrap;align-items:center;gap:var(--apple-space-2) var(--apple-space-3)}
+.custom-field-flags label{display:inline-flex;align-items:center;min-height:max(32px,var(--apple-control-height));gap:var(--apple-space-2);font-size:var(--apple-type-body);color:var(--apple-text)}
+.custom-field-flags .danger-text{margin-left:auto}
+.custom-field-template textarea{height:auto;min-height:var(--apple-touch-height)}
 .custom-field-import-panel{min-width:0}
 .custom-field-mapping{display:grid;gap:var(--apple-space-1);font-size:var(--apple-type-subheadline)}
 .custom-field-error{margin-top:var(--apple-space-3);padding:var(--apple-space-2-5);border-radius:var(--apple-radius-control);background:var(--apple-control);font-size:var(--apple-type-caption);color:var(--apple-text-secondary)}

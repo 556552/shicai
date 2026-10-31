@@ -1233,27 +1233,6 @@
     max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   }
 
-  .quote-list-tools {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .quote-list-tools .search-box,
-  .quote-list-tools .filter-select:nth-of-type(3),
-  .quote-list-tools .native-action-button {
-    width: 100%;
-    grid-column: 1 / -1;
-  }
-
-  .quote-list-tools .filter-select {
-    width: 100%;
-    max-width: none;
-  }
-
-  .quote-list-tools .filter-select:nth-of-type(3) {
-    width: auto;
-    justify-self: stretch;
-  }
-
   .command-palette-list {
     max-height: calc(100dvh - 178px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   }
@@ -1796,6 +1775,9 @@
     min-height: var(--apple-touch-height);
     flex: 0 0 var(--apple-touch-height);
   }
+
+  /* 已有完整触控尺寸，不再扩大透明命中区，避免覆盖相邻语录正文并撑出横向滚动。 */
+  .topbar .quote-widget .native-icon-action::before { inset: 0; }
 }
 
 @media (max-width: 480px) {

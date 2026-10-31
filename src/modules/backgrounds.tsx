@@ -784,7 +784,7 @@ export function BackgroundLibraryPanel({
       className="background-library-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="background-library-title"
+      aria-label={`图片背景库 · ${stateLabel}`}
       aria-describedby="background-library-description"
       onDrop={handleDrop}
       onDragOver={handleDragOver}

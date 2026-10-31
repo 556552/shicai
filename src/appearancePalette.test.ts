@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { APPEARANCE_PRESETS, DEFAULT_APPEARANCE_COLORS, createAppearanceTokens, normalizeAppearanceColors, readableForegroundColor } from './modules/appearancePalette'
+import { APPEARANCE_PRESETS, DEFAULT_APPEARANCE_COLORS, createAppearanceTokens, appearancePreviewStyle, normalizeAppearanceColors, readableForegroundColor } from './modules/appearancePalette'
 import { APPEARANCE_STORAGE_KEY, applyStoredAppearance, readAppearanceStorage, readStoredAppearance, validateStoredAppearance } from './modules/appearanceRuntime'
 import { saveAppearanceColors } from './modules/appearancePreferences'
 
@@ -23,6 +23,19 @@ function contrast(first: string, second: string) {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('user appearance palette', () => {
+  it('keeps the default preview and editable seed aligned with the product semantic palette', () => {
+    const stylesheet = readFileSync(new URL('./styles/apple-tokens.css', import.meta.url), 'utf8')
+    const roles = { accent: 'action-primary', 'accent-hover': 'action-hover', 'accent-pressed': 'action-pressed', selected: 'selected', 'selected-soft': 'selected-bg', surface: 'surface' }
+    for (const [alias, role] of Object.entries(roles)) {
+      const declaration = stylesheet.match(new RegExp(`--semantic-${role}:([^;]+);`))![1]
+      const pair = declaration.match(/light-dark\(\s*(#[\da-f]{6}),\s*(#[\da-f]{6})\s*\)/i)!
+      expect(appearancePreviewStyle(null, 'light')[`--apple-${alias}`], role).toBe(pair[1])
+      expect(appearancePreviewStyle(null, 'dark')[`--apple-${alias}`], role).toBe(pair[2])
+    }
+    expect(DEFAULT_APPEARANCE_COLORS.action).toBe(appearancePreviewStyle(null, 'light')['--apple-accent'])
+    expect(DEFAULT_APPEARANCE_COLORS.selection).toBe(appearancePreviewStyle(null, 'light')['--apple-selected'])
+  })
+
   it('keeps the default action fill unchanged when the default colours are explicitly applied', () => {
     const tokens = createAppearanceTokens(DEFAULT_APPEARANCE_COLORS)
     expect(tokens['--user-appearance-action-primary-light']).toBe(DEFAULT_APPEARANCE_COLORS.action)

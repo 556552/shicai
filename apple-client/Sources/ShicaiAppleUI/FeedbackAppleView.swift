@@ -19,6 +19,7 @@ private struct FeedbackArchiveDocument: FileDocument {
 
 struct FeedbackAppleView: View {
     @EnvironmentObject private var store: WorkspaceStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var reminders = false
     @State private var sensitiveMode = false
     @State private var adaptiveInterventions = true
@@ -84,7 +85,8 @@ struct FeedbackAppleView: View {
                 allowExperimentalInterventions = settings.allowExperimentalInterventions
             }
             .onChange(of: store.selectedFeedbackLoopID) { selected in
-                if let selected { withAnimation { proxy.scrollTo(selected, anchor: .top) } }
+                // 系统减少动态效果开启时直接定位，避免长列表强制滚动动画。
+                if let selected { withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(selected, anchor: .top) } }
             }
         }
         .fileExporter(
@@ -395,6 +397,8 @@ private struct NewFeedbackTrainingCard: View {
                         get: { Double(confidence) },
                         set: { confidence = Int($0.rounded()) }
                     ), in: 0...100, step: 5)
+                    .accessibilityLabel("预测信心")
+                    .accessibilityValue("\(confidence)%")
                     Text("信心 \(confidence)%").font(.caption).monospacedDigit().accessibleLineLimit(1).frame(minWidth: 74, alignment: .leading)
                     AppleReadableButton("开始训练", color: canStartTraining ? .white : AppleSemanticColor.neutralAction) {
                         Task {
@@ -538,6 +542,8 @@ private struct FeedbackRecordCard: View {
             AppleLabeledTextField("怎样才算达到标准？", text: $successCriterion, axis: .vertical).lineLimit(2...3)
             AppleLabeledTextField("接下来会发生什么？", text: $prediction, axis: .vertical).lineLimit(2...4)
             Slider(value: Binding(get: { Double(confidence) }, set: { confidence = Int($0.rounded()) }), in: 0...100, step: 5)
+                .accessibilityLabel("预测信心")
+                .accessibilityValue("\(confidence)%")
             Button("保存预测 · 信心 \(confidence)%") {
                 Task { await store.recordFeedbackPrediction(for: record, context: record.context, title: title, prediction: prediction, confidence: confidence, successCriterion: successCriterion) }
             }

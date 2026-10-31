@@ -49,7 +49,9 @@ export const BufferedSearchField = forwardRef<HTMLInputElement, BufferedSearchFi
       onCompositionStart={buffered.startComposition}
       onCompositionEnd={(event) => buffered.finishComposition(event.currentTarget.value)}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') buffered.commit()
+        // 候选词确认不提交草稿；Safari 组合输入可能只提供 229 键码。
+        if (event.key === 'Enter'
+          && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) buffered.commit()
         onKeyDown?.(event)
       }}
     />

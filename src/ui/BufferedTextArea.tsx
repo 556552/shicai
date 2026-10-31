@@ -36,7 +36,9 @@ export const BufferedTextArea = forwardRef<HTMLTextAreaElement, BufferedTextArea
       onCompositionStart={buffered.startComposition}
       onCompositionEnd={(event) => buffered.finishComposition(event.currentTarget.value)}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) buffered.commit()
+        // 候选词确认不提交草稿；Safari 组合输入可能只提供 229 键码。
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)
+          && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) buffered.commit()
         onKeyDown?.(event)
       }}
     />
