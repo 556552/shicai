@@ -56,10 +56,10 @@ import {
   type DocumentSaveResult,
   type DocumentSplitMode,
   type DocumentSplitOptions,
-  type DocumentTextBlock,
   type SmartSeparatorMode,
   type SmartSeparatorResult,
 } from './documentImport'
+import { readingDocumentSectionBlocks, type DocumentReadingBlock, type DocumentReadingSections } from './documentReadingSections'
 import {
   documentSnapshotMetadata,
   readClipboardImportDocument,
@@ -224,6 +224,7 @@ export function DocumentImportDialog({
   const [fileName, setFileName] = useState('')
   const [fileSize, setFileSize] = useState(0)
   const [textContent, setTextContent] = useState('')
+  const readingSectionsRef = useRef<DocumentReadingSections | null>(null)
   const [sourceUrlInput, setSourceUrlInput] = useState('')
   const [repositorySourceInput, setRepositorySourceInput] = useState('')
   const [repositoryRefInput, setRepositoryRefInput] = useState('HEAD')
@@ -579,6 +580,7 @@ export function DocumentImportDialog({
     setFileName('')
     setFileSize(0)
     setTextContent('')
+    readingSectionsRef.current = null
     if (clearSourceUrl) setSourceUrlInput('')
     setDocumentMetadata(null)
     setReadingMode(false)
@@ -778,6 +780,7 @@ export function DocumentImportDialog({
       setFileName(result.snapshot.repositoryName)
       setFileSize(result.snapshot.totalBytes)
       setTextContent('')
+      readingSectionsRef.current = null
       setDocumentMetadata(null)
       setReadingMode(false)
       if (!replaceItems(blocks.map((block) => ({
@@ -805,6 +808,9 @@ export function DocumentImportDialog({
   }
 
   function applyReadableDocument(document: ReadableImportDocument, sourceSize: number) {
+    readingSectionsRef.current = document.sections?.length
+      ? { fileName: document.fileName, content: document.content, sections: document.sections }
+      : null
     const nextOptions = {
       ...splitOptions,
       mode: document.preferredSplitMode ?? splitOptions.mode,
@@ -990,7 +996,8 @@ export function DocumentImportDialog({
       setSmartSplitPreview(null)
       return {
         smartResult: null,
-        blocks: readingDocumentBlocks(content, name, options.sourceType ?? documentSourceType(name), metadata?.title),
+        blocks: readingDocumentSectionBlocks(content, name, options.sourceType ?? documentSourceType(name), readingSectionsRef.current)
+          ?? readingDocumentBlocks(content, name, options.sourceType ?? documentSourceType(name), metadata?.title),
       }
     }
     return previewTextSplit(content, name, options)
@@ -2150,7 +2157,7 @@ export function DocumentImportDialog({
     }))
   }
 
-  function textBlocksToItems(blocks: DocumentTextBlock[], metadata = documentMetadata) {
+  function textBlocksToItems(blocks: DocumentReadingBlock[], metadata = documentMetadata) {
     orderCounterRef.current = 0
     return blocks.map((block) => ({
       id: block.id,
@@ -2163,7 +2170,11 @@ export function DocumentImportDialog({
       sourceLabel: block.sourceLabel,
       pageNumber: block.pageNumber,
       targetGroupId: resolvedDefaultTargetGroupId ?? undefined,
-      sourceMeta: documentSnapshotMetadata(metadata, block.text, block.sourceType),
+      sourceMeta: documentSnapshotMetadata(
+        block.sourceTitle && metadata ? { ...metadata, title: block.sourceTitle } : metadata,
+        block.text,
+        block.sourceType,
+      ),
     }))
   }
 

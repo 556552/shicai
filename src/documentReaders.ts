@@ -1,5 +1,6 @@
 import { unzip, type UnzipFileInfo } from 'fflate'
 import { configuredReaderLimit } from './configuredReaderLimit'
+import { chatExportSections, type ChatDocumentSection } from './documentChatExport'
 import {
   archiveDirectory,
   archiveText,
@@ -45,6 +46,7 @@ export type ReadableImportDocument = {
   metadata: DocumentSourceMetadata
   readingMode: boolean
   preferredSplitMode?: DocumentSplitMode
+  sections?: ChatDocumentSection[]
 }
 
 export type FetchedWebDocument = {
@@ -68,6 +70,7 @@ export type DocumentReaderLimits = Partial<{
   maxArchiveBytes: number
   maxOutputChars: number
   maxStructuredRows: number
+  maxStructuredDepth: number
   maxTextBytes: number
 }>
 
@@ -75,6 +78,7 @@ export const DEFAULT_DOCUMENT_READER_LIMITS: Readonly<Required<DocumentReaderLim
   maxArchiveBytes: DOCUMENT_ARCHIVE_MAX_BYTES,
   maxOutputChars: 8 * 1024 * 1024,
   maxStructuredRows: 100_000,
+  maxStructuredDepth: 64,
   maxTextBytes: 16 * 1024 * 1024,
 })
 
@@ -176,21 +180,27 @@ export async function readImportDocument(
   assertDocumentFileSize(file, limits.maxTextBytes, '文本文件')
   const rawText = await file.text()
   const structured = /\.(?:json|csv|tsv)$/i.test(file.name)
-  const structuredRows = /\.json$/i.test(file.name)
+  const jsonDocument = /\.json$/i.test(file.name)
     ? jsonDocumentRows(rawText, limits)
-    : /\.(?:csv|tsv)$/i.test(file.name)
+    : undefined
+  const structuredRows = jsonDocument?.rows ?? (/\.(?:csv|tsv)$/i.test(file.name)
       ? delimitedDocumentRows(rawText, /\.tsv$/i.test(file.name) ? '\t' : ',', limits)
-      : []
+      : [])
+  const sections = jsonDocument?.sections
   const content = normalizeDocumentText(
-    structured ? structuredRows.join('\n---\n') : rawText,
+    structured ? structuredRows.join(sections ? '\n\n' : '\n---\n') : rawText,
   )
   if (!content) throw new Error('文档没有可导入的文本内容')
   return {
     fileName: file.name,
     content,
-    metadata: localSourceMetadata(file.name, sourceType, file.lastModified, fileBaseName(file.name)),
-    readingMode: false,
-    preferredSplitMode: structuredRows.length ? 'separator' : undefined,
+    metadata: {
+      ...localSourceMetadata(file.name, sourceType, file.lastModified, fileBaseName(file.name)),
+      ...(sections ? { snapshotFormat: 'markdown' as const } : {}),
+    },
+    readingMode: Boolean(sections),
+    preferredSplitMode: !sections && structuredRows.length ? 'separator' : undefined,
+    ...(sections ? { sections } : {}),
   }
 }
 
@@ -550,13 +560,19 @@ function delimitedDocumentRows(
   return rows
 }
 
-function jsonDocumentRows(content: string, limits: Required<DocumentReaderLimits>) {
+function jsonDocumentRows(
+  content: string,
+  limits: Required<DocumentReaderLimits>,
+): { rows: string[]; sections?: ChatDocumentSection[] } {
   let parsed: unknown
   try {
     parsed = JSON.parse(`${content ?? ''}`.replace(/^\uFEFF/, ''))
   } catch {
     throw new Error('JSON 文件格式无效')
   }
+  // 会话包含嵌套正文，须先按结构识别，不能被顶层 name/title 的通用提取吞掉。
+  const sections = chatExportSections(parsed, limits)
+  if (sections) return { rows: sections.map((section) => section.content), sections }
   const values = Array.isArray(parsed) ? parsed : [parsed]
   if (values.length > limits.maxStructuredRows) throw new Error('JSON 条目数量过多，请拆分后导入')
   const rows: string[] = []
@@ -578,7 +594,7 @@ function jsonDocumentRows(content: string, limits: Required<DocumentReaderLimits
     if (outputChars > limits.maxOutputChars) throw new Error('JSON 文本内容过大，请拆分后导入')
     rows.push(output)
   }
-  return rows
+  return { rows }
 }
 
 export function assertDocumentTextBudget(
@@ -622,6 +638,7 @@ function documentReaderLimits(overrides: DocumentReaderLimits = {}): Required<Do
     maxArchiveBytes: configuredReaderLimit(overrides.maxArchiveBytes ?? import.meta.env.VITE_DOCUMENT_READER_MAX_ARCHIVE_BYTES, DEFAULT_DOCUMENT_READER_LIMITS.maxArchiveBytes),
     maxOutputChars: configuredReaderLimit(overrides.maxOutputChars ?? import.meta.env.VITE_DOCUMENT_READER_MAX_OUTPUT_CHARS, DEFAULT_DOCUMENT_READER_LIMITS.maxOutputChars),
     maxStructuredRows: configuredReaderLimit(overrides.maxStructuredRows ?? import.meta.env.VITE_DOCUMENT_READER_MAX_STRUCTURED_ROWS, DEFAULT_DOCUMENT_READER_LIMITS.maxStructuredRows),
+    maxStructuredDepth: configuredReaderLimit(overrides.maxStructuredDepth, DEFAULT_DOCUMENT_READER_LIMITS.maxStructuredDepth),
     maxTextBytes: configuredReaderLimit(overrides.maxTextBytes ?? import.meta.env.VITE_DOCUMENT_READER_MAX_TEXT_BYTES, DEFAULT_DOCUMENT_READER_LIMITS.maxTextBytes),
   }
 }
