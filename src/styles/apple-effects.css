@@ -218,14 +218,6 @@
   z-index: 1;
 }
 
-.result-fullscreen .media-result-card::before {
-  display: none;
-}
-
-.result-fullscreen .media-result-card:is(:first-of-type, :hover, :focus-within)::before {
-  opacity: 0.34;
-}
-
 :root:not([data-theme="light"]) .result-ambient-panel,
 :root:not([data-theme="light"]) .result-ambient-panel .media-result-box,
 :root:not([data-theme="light"]) .result-ambient-panel .text-result-preview {
@@ -524,13 +516,18 @@
   color: inherit;
 }
 
-.result-fullscreen .display-body-clamp-measure > pre.display-raw-text,
 .result-fullscreen .media-result-card.kind-code .display-body-clamp-measure > pre,
 .result-fullscreen .display-markdown :is(pre, code),
 .result-fullscreen .display-mermaid,
 .result-fullscreen .display-field-table div,
 .result-fullscreen .display-field-list span {
   background: var(--apple-immersive-fill-strong);
+}
+
+/* 全屏原文仍是正文；仅代码保留衬底，避免短文本被铺成整行灰条。 */
+.result-fullscreen .media-result-card:not(.kind-code) .display-body-clamp-measure > pre {
+  padding: 0;
+  background: transparent;
 }
 
 .result-fullscreen .display-code-html :is(pre, code),
@@ -1566,12 +1563,12 @@
   min-height: 56px;
   display: grid;
   align-content: center;
-  gap: 0;
+  gap: var(--apple-space-0-5);
   padding: var(--apple-space-2) var(--apple-space-2-5);
-  border: 0;
-  border-radius: var(--apple-radius-panel);
+  border: 1px solid var(--apple-immersive-hairline);
+  border-radius: var(--apple-radius-card);
   background: var(--fullscreen-stage-surface);
-  box-shadow: none;
+  box-shadow: var(--apple-immersive-shadow-card);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -1603,7 +1600,10 @@
   background: transparent;
 }
 
-.result-fullscreen .result-fullscreen-toolbar .result-density-toggle {
+/* 控件共用轻填充，复制图标在窄屏隐藏文字后仍可识别。 */
+.result-fullscreen .result-fullscreen-toolbar .result-density-toggle,
+.result-fullscreen .result-fullscreen-toolbar > .native-action-button,
+.result-fullscreen .result-fullscreen-toolbar > .result-display-mode label {
   background: var(--apple-immersive-fill);
 }
 
@@ -1664,6 +1664,7 @@
   gap: 0;
   column-width: auto;
   column-gap: 0;
+  --result-virtual-row-gap: var(--apple-space-4);
 }
 
 .result-fullscreen .result-virtual-row {
@@ -1694,26 +1695,6 @@
   gap: var(--apple-space-4);
 }
 
-.result-fullscreen .media-result-grid.fullscreen.mode-card.virtualized.compact,
-.result-fullscreen .text-result-preview.fullscreen.mode-card.virtualized.compact .text-result-list {
-  --result-virtual-row-gap: 16px;
-}
-
-.result-fullscreen .media-result-grid.fullscreen.mode-card.virtualized.standard,
-.result-fullscreen .text-result-preview.fullscreen.mode-card.virtualized.standard .text-result-list {
-  --result-virtual-row-gap: 16px;
-}
-
-.result-fullscreen .media-result-grid.fullscreen.mode-card.virtualized.comfortable,
-.result-fullscreen .text-result-preview.fullscreen.mode-card.virtualized.comfortable .text-result-list {
-  --result-virtual-row-gap: 16px;
-}
-
-.result-fullscreen .media-result-grid.fullscreen.mode-card.virtualized.presentation,
-.result-fullscreen .text-result-preview.fullscreen.mode-card.virtualized.presentation .text-result-list {
-  --result-virtual-row-gap: 16px;
-}
-
 .result-fullscreen .media-result-grid.fullscreen:is(.mode-reader, .mode-document, .mode-list),
 .result-fullscreen .text-result-preview.fullscreen:is(.mode-reader, .mode-document, .mode-list) .text-result-list {
   width: min(960px, 100%);
@@ -1734,28 +1715,15 @@
   column-gap: var(--apple-space-4);
 }
 
+/* 密度只覆盖间距，卡片共同的留白与表面在一处维护。 */
 .result-fullscreen .media-result-grid.fullscreen.comfortable .media-result-card,
 .result-fullscreen .text-result-preview.fullscreen.comfortable .text-result-card {
   gap: var(--apple-space-3);
-  padding: var(--apple-space-5);
 }
 
 .result-fullscreen .media-result-grid.fullscreen.standard .media-result-card,
 .result-fullscreen .text-result-preview.fullscreen.standard .text-result-card {
   gap: var(--apple-space-2-5);
-  padding: var(--apple-space-5);
-}
-
-.result-fullscreen .media-result-grid.fullscreen.compact .media-result-card,
-.result-fullscreen .text-result-preview.fullscreen.compact .text-result-card {
-  gap: var(--apple-space-4);
-  padding: var(--apple-space-5);
-}
-
-.result-fullscreen .media-result-grid.fullscreen.presentation .media-result-card,
-.result-fullscreen .text-result-preview.fullscreen.presentation .text-result-card {
-  gap: var(--apple-space-4);
-  padding: var(--apple-space-5);
 }
 
 .result-fullscreen .media-result-grid.fullscreen.media-details-hidden .media-result-card.has-media {
@@ -1764,11 +1732,13 @@
 
 .result-fullscreen .media-result-card,
 .result-fullscreen .text-result-card {
+  gap: var(--apple-space-4);
+  padding: var(--apple-space-5);
   color: var(--apple-immersive-text);
   border-color: var(--apple-immersive-hairline);
-  border-left-color: var(--apple-immersive-hairline);
-  background: var(--fullscreen-stage-surface);
-  box-shadow: none;
+  border-radius: var(--apple-radius-card);
+  background: linear-gradient(145deg, var(--apple-immersive-fill), transparent), var(--fullscreen-stage-surface);
+  box-shadow: var(--apple-immersive-shadow-card);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   transform: none;
@@ -1778,6 +1748,11 @@
 .result-fullscreen .text-result-card:hover {
   border-color: var(--apple-immersive-separator);
   transform: none;
+}
+
+.result-fullscreen :is(.media-result-card, .text-result-card):focus-within {
+  border-color: var(--apple-immersive-border-strong);
+  box-shadow: var(--apple-immersive-focus-ring);
 }
 
 .result-fullscreen .media-result-index {
@@ -1947,10 +1922,10 @@
   justify-self: end;
   min-height: 48px;
   padding: var(--apple-space-2);
-  border: 0;
-  border-radius: var(--apple-radius-panel);
+  border: 1px solid var(--apple-immersive-hairline);
+  border-radius: var(--apple-radius-card);
   background: var(--fullscreen-stage-surface);
-  box-shadow: none;
+  box-shadow: var(--apple-immersive-shadow-card);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -2019,19 +1994,6 @@
 .result-fullscreen-menu .result-density-toggle button.active {
   color: var(--apple-immersive-text);
   background: var(--apple-accent);
-}
-
-.result-fullscreen .media-result-card {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.result-fullscreen .media-result-grid.fullscreen:is(.comfortable, .standard, .compact, .presentation) .media-result-card,
-.result-fullscreen .text-result-preview.fullscreen:is(.comfortable, .standard, .compact, .presentation) .text-result-card {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.result-fullscreen .media-result-card-meta {
-  color: var(--apple-immersive-text-tertiary);
 }
 
 .result-fullscreen .display-card-menu-anchor .native-popover {
@@ -2170,9 +2132,18 @@
 .result-table-header > span { padding-block: var(--apple-space-2); }
 .result-table-title { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
 .result-table-detail { grid-column: 1 / -1; }
-.result-fullscreen .media-result-card-meta { margin-bottom: 0; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.result-fullscreen .media-result-card-meta { color: var(--apple-immersive-text-tertiary); margin-bottom: 0; gap: var(--apple-space-2); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+/* 序号与来源分层，便于批量浏览；不改变原有序号文本和虚拟行测量。 */
+.result-fullscreen .media-result-card-meta > span:first-child {
+  min-width: var(--apple-space-6);
+  padding: var(--apple-space-0-5) var(--apple-space-1-5);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-immersive-fill);
+  color: var(--apple-immersive-text-secondary);
+  text-align: center;
+}
 .result-fullscreen .media-result-card-meta > span::after { content: none; }
-.result-fullscreen .media-result-card.text-only .display-body-clamp-measure > pre { margin: 0; color: var(--apple-immersive-text-secondary); font-family: var(--apple-font); font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
+.result-fullscreen .media-result-card.text-only .display-body-clamp-measure > pre { margin: 0; color: var(--apple-immersive-text); font-family: var(--apple-font); font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
 .result-fullscreen .media-result-card:is(.text-only, .has-media) .result-expand-button { width: 110px; min-height: 36px; margin: 0; justify-content: center; color: var(--apple-immersive-link); }
 .result-fullscreen .media-result-card:is(.text-only, .has-media) .result-expand-button svg { display: none; }
 @media (max-width: 600px) { .result-fullscreen .result-collection:is(.collection-document, .collection-raw), .result-fullscreen .text-result-preview.result-collection:is(.collection-document, .collection-raw) .text-result-list { padding: var(--apple-space-4); } .result-table-row { grid-template-columns: 12% 58% 30%; } }
@@ -2253,13 +2224,21 @@
 .result-fullscreen-diagnostics summary { cursor: pointer; }
 .result-fullscreen-diagnostics p { margin-bottom: 0; }
 /* 高列数下收窄横向留白，避免内容撑出各自网格。 */
-.result-fullscreen[data-result-columns] :is(.media-result-grid.fullscreen.compact, .text-result-preview.fullscreen.compact) .media-result-card {
-  padding-inline: var(--apple-space-2);
+.result-fullscreen[data-result-columns] .media-result-card {
+  container: result-card / inline-size;
+  padding-inline: var(--apple-space-1);
 }
 
 .result-fullscreen[data-result-columns] .media-result-card-meta {
   overflow: hidden;
   white-space: nowrap;
+}
+
+/* 窄卡片只保留序号，序号和正文共用中轴，避免多位序号被来源信息挤掉。 */
+@container result-card (max-width: 120px) {
+  .media-result-card-meta > :not(:first-child) { display: none; }
+  .result-fullscreen .media-result-card-meta > span:first-child { min-width: 0; width: 100%; padding-inline: 0; }
+  .display-body-clamp-measure { text-align: center; font-variant-numeric: tabular-nums; }
 }
 
 /* 默认媒体摘要与设计行高一致；展开原文和用户阅读档位继续由阅读变量控制。 */

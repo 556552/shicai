@@ -399,6 +399,24 @@ for (const count of [24, 120]) {
       await expect(grid.locator('.display-raw-text').first()).toHaveText('7\n8')
     }
     await page.screenshot({ path: testInfo.outputPath('fixed-50-columns.png') })
+    // 50 列在常用桌面宽度下仍需完整显示多位序号，并与正文共用中轴。
+    await page.setViewportSize({ width: 2560, height: 980 })
+    await expect.poll(async () => (await geometry()).columns).toBe(Math.min(count, 50))
+    await expect.poll(async () => grid.locator('.media-result-card').evaluateAll((cards) => cards.every((card) => {
+      const index = card.querySelector<HTMLElement>('.media-result-card-meta > span:first-child')!
+      const body = card.querySelector<HTMLElement>('.display-body-clamp-measure')!
+      const indexBox = index.getBoundingClientRect()
+      const bodyBox = body.getBoundingClientRect()
+      const text = document.createRange()
+      text.selectNodeContents(index)
+      const textBox = text.getBoundingClientRect()
+      return textBox.width <= indexBox.width + 1
+        && Math.abs((indexBox.left + indexBox.right - bodyBox.left - bodyBox.right) / 2) <= 1
+        && getComputedStyle(body).textAlign === 'center'
+    }))).toBe(true)
+    expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+    await page.screenshot({ path: testInfo.outputPath('fixed-50-aligned.png') })
+    await page.setViewportSize({ width: 5080, height: 980 })
     await rowLayout.selectOption('compact')
     await expectFilledStage()
     const wideColumns = (await geometry()).columns

@@ -1,4 +1,5 @@
 import moreAsset from '../assets/common/more-horizontal.svg'
+import { Copy } from 'lucide-react'
 import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
 import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DisplayItem, MaterialGroupDisplayConfig, ResultDisplayMode } from '../displayEngine'
@@ -210,7 +211,8 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                 options={RESULT_ROW_LAYOUT_OPTIONS}
                 onChange={(value) => setColumnCount(value === 'compact' ? undefined : Number(value))}
               />
-              <NativeButton className="native-action-button" type="button" title="复制结果" onClick={props.onCopy} disabled={!props.resultText}>
+              <NativeButton className="native-action-button" type="button" title="复制结果" aria-label="复制结果" onClick={props.onCopy} disabled={!props.resultText}>
+                <Copy size={16} aria-hidden="true" />
                 <span>复制</span>
               </NativeButton>
               <span className="result-fullscreen-more-anchor" onBlur={(event) => {
