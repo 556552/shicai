@@ -72,10 +72,23 @@ export function evaluateDiskHealth({ freeBytes, totalBytes }, {
   }
 }
 
-function memoryHealth() {
+export async function memoryHealth({ platform = process.platform, readMemoryInfo = readFile, systemMemory = os } = {}) {
+  if (platform === 'linux') {
+    try {
+      const info = await readMemoryInfo('/proc/meminfo', 'utf8')
+      // Linux 的空闲页不含可回收缓存；可用量与总量必须来自同一次宿主机采样。
+      const freeBytes = Number(info.match(/^MemAvailable:[ \t]+(\d+)[ \t]+kB[ \t]*$/m)?.[1]) * 1024
+      const totalBytes = Number(info.match(/^MemTotal:[ \t]+(\d+)[ \t]+kB[ \t]*$/m)?.[1]) * 1024
+      if (Number.isSafeInteger(freeBytes) && Number.isSafeInteger(totalBytes) && totalBytes > 0 && freeBytes >= 0 && freeBytes <= totalBytes) {
+        return evaluateMemoryHealth({ freeBytes, totalBytes })
+      }
+    } catch {
+      // procfs 不可读时整组回退，避免把宿主机可用量与另一范围的总量混用。
+    }
+  }
   return evaluateMemoryHealth({
-    freeBytes: os.freemem(),
-    totalBytes: os.totalmem(),
+    freeBytes: systemMemory.freemem(),
+    totalBytes: systemMemory.totalmem(),
   })
 }
 
