@@ -2252,7 +2252,7 @@
 .result-fullscreen-diagnostics { margin-top: var(--apple-space-4); }
 .result-fullscreen-diagnostics summary { cursor: pointer; }
 .result-fullscreen-diagnostics p { margin-bottom: 0; }
-/* 高列数下收窄横向留白与操作按钮，避免内容撑出各自网格。 */
+/* 高列数下收窄横向留白，避免内容撑出各自网格。 */
 .result-fullscreen[data-result-columns] :is(.media-result-grid.fullscreen.compact, .text-result-preview.fullscreen.compact) .media-result-card {
   padding-inline: var(--apple-space-2);
 }
@@ -2260,13 +2260,6 @@
 .result-fullscreen[data-result-columns] .media-result-card-meta {
   overflow: hidden;
   white-space: nowrap;
-}
-
-.result-fullscreen[data-result-columns] .media-result-card .result-expand-button {
-  width: 100%;
-  min-width: 0;
-  padding-inline: 0;
-  white-space: normal;
 }
 
 /* 默认媒体摘要与设计行高一致；展开原文和用户阅读档位继续由阅读变量控制。 */

@@ -284,6 +284,7 @@ export function MediaResultGrid({
       <ResultDisplayCard
         plainPresentation={!fullscreen && displayMode === 'auto' && !model.displayInput.config?.presetId && !model.displayInput.config?.fieldMappings?.length && (!model.displayInput.config?.defaultMode || model.displayInput.config.defaultMode === 'auto')}
         fullscreen={fullscreen}
+        showFullSource={fullscreen && density === 'compact'}
         showMediaDetails={showMediaDetails}
         sourceLabel={model.item?.groupId ? sourceGroupNames?.get(model.item.groupId) : undefined}
         sourceType={model.item?.itemType}
@@ -415,6 +416,7 @@ export function TextResultPreview({
     const card = (
       <ResultDisplayCard
         fullscreen={fullscreen}
+        showFullSource={fullscreen && density === 'compact'}
         plainPresentation={!fullscreen && displayMode === 'auto' && !displayConfig?.presetId && !displayConfig?.fieldMappings?.length && (!displayConfig?.defaultMode || displayConfig.defaultMode === 'auto')}
         display={display}
         mode={itemMode}
@@ -810,6 +812,7 @@ function ResultDisplayCard({
   forceMarkdown = false,
   fullscreen = false,
   plainPresentation = false,
+  showFullSource = false,
   sourceLabel,
   sourceType,
   showMediaDetails = false,
@@ -833,6 +836,7 @@ function ResultDisplayCard({
   forceMarkdown?: boolean
   fullscreen?: boolean
   plainPresentation?: boolean
+  showFullSource?: boolean // 紧凑全屏直接展示原文，不提供展开/收起操作。
   sourceLabel?: string
   sourceType?: 'text' | 'image' | 'gallery' | 'mixed'
   showMediaDetails?: boolean
@@ -864,15 +868,14 @@ function ResultDisplayCard({
     .filter((part) => part !== displayKindLabel(display.kind))
     .join(' · ')
   const listSummary = normalizeDisplayFragment(display.summary) === normalizedTitle ? display.body : display.summary
-  const showRaw = mode === 'raw' || (isExpanded && Boolean(rawText))
-  const showReader = mode === 'reader'
-  const showFields = mode !== 'raw' && mode !== 'reader' && mode !== 'list' && visibleFields.length > 0
+  const showRaw = showFullSource || mode === 'raw' || (isExpanded && Boolean(rawText))
+  const showFields = !showFullSource && mode !== 'raw' && mode !== 'reader' && mode !== 'list' && visibleFields.length > 0
   const showFieldTable = showFields && (mode === 'table' || display.kind === 'table')
   const initialBodyText = forceMarkdown
     ? rawText
     : showRaw
       ? rawText
-      : showReader
+      : mode === 'reader'
         ? display.body || display.summary || rawText
         : (mode === 'list' && !fullscreen) || showFields
           ? ''
@@ -898,7 +901,7 @@ function ResultDisplayCard({
     equivalentDisplayText(rawText, bodyText) ||
     (mode === 'list' && equivalentDisplayText(rawText, listSummary))
   const canExpand =
-    mode !== 'raw' &&
+    !showFullSource && mode !== 'raw' &&
     Boolean(rawText) &&
     (fullscreen || !rawTextAlreadyVisible) &&
     (fullscreen || display.duplicateBody ||
@@ -913,7 +916,7 @@ function ResultDisplayCard({
     `mode-${mode}`,
     `layout-${display.layoutHint}`,
     hasMedia ? 'has-media' : 'text-only',
-    isExpanded ? 'expanded' : '',
+    isExpanded && !showFullSource ? 'expanded' : '',
     display.quality.score < 75 ? 'low-quality' : '',
     ...readerTypographyClassNames(readerConfig),
     compactContent ? 'compact-content' : '',
@@ -977,8 +980,8 @@ function ResultDisplayCard({
                 {fullscreen && sourceLabel ? <em>· {sourceLabel}</em> : subtitle && !fullscreen ? <em>{subtitle}</em> : null}
               </span>
               {fullscreen && hasMedia ? <ResultImages assetSlots={assetSlots} imageIndexes={imageIndexes} resultImages={resultImages} onOpenImage={onOpenImage} /> : null}
-              {!titleRepeatedByBody ? <strong title={display.title}>{display.title}</strong> : null}
-              {display.quality.score < 75 ? (
+              {!showFullSource && !titleRepeatedByBody ? <strong title={display.title}>{display.title}</strong> : null}
+              {!showFullSource && display.quality.score < 75 ? (
                 <small className="display-quality-note" title={display.riskFlags.join(', ')}>
                   展示评分 {display.quality.score}，建议查看原文
                 </small>

@@ -355,6 +355,8 @@ for (const count of [24, 120]) {
     const stream = fullscreen.locator('.result-fullscreen-stream')
     await expect(grid).toHaveClass(/compact/)
     await expect(grid).toHaveClass(/mode-card/)
+    await expect(grid.locator('.result-expand-button')).toHaveCount(0)
+    await expect(grid.locator('.display-raw-text').first()).toHaveText('7\n8')
     if (count > 30) await expect(grid).toHaveClass(/virtualized/)
     else await expect(grid).not.toHaveClass(/virtualized/)
 
@@ -391,6 +393,8 @@ for (const count of [24, 120]) {
       const row = count > 30 ? grid.locator('.result-virtual-row').first() : grid
       await expect.poll(async () => row.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(columns)
       expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+      await expect(grid.locator('.result-expand-button')).toHaveCount(0)
+      await expect(grid.locator('.display-raw-text').first()).toHaveText('7\n8')
     }
     await page.screenshot({ path: testInfo.outputPath('fixed-50-columns.png') })
     await rowLayout.selectOption('compact')
