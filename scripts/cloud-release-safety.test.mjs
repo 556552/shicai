@@ -94,6 +94,36 @@ test('custom operations locks cannot live inside the deployment tree or follow s
   }
 })
 
+test('deployment errors inside remote functions still execute rollback when cleanup fails', () => {
+  const source = readFileSync(script('cloud-deploy.sh'), 'utf8')
+  const handler = source.slice(source.indexOf('rollback() {'), source.indexOf('\ndecode_base64_value()'))
+  const result = run('bash', ['-c', `${source.split('\n')[1]}
+SWITCHED=1
+AUTO_ROLLBACK=1
+ROLLBACK_DIR=fixture
+APP_DIR=fixture
+COMPOSE_PROJECT=fixture
+REMOTE_COMPOSE=''
+cleanup_local() { echo cleanup-attempted; return 9; }
+remote() { if [[ "$1" == fail ]]; then return 7; fi; echo recovery-attempted; }
+${handler}
+remote fail
+`])
+  assert.equal(result.status, 7, result.stderr)
+  assert.match(result.stdout, /cleanup-attempted/)
+  assert.match(result.stdout, /recovery-attempted/)
+  assert.match(result.stderr, /部署失败，开始回滚/)
+})
+
+test('remote deployment lock keeper exits after its owning process ends', (t) => {
+  const root = temporary(t)
+  const marker = path.join(root, 'parent-ended')
+  const result = run('bash', ['-c', '. "$1"; (sleep 0.1; touch "$2") & owner=$!; hold_ops_lock_for_parent "$owner"; test -f "$2"',
+    'lock-keeper-test', script('cloud-ops-lock.sh'), marker], { timeout: 3000 })
+  assert.equal(result.status, 0, result.stderr)
+  assert.match(readFileSync(script('cloud-deploy.sh'), 'utf8'), /hold_ops_lock_for_parent/)
+})
+
 for (const failRecovery of [false, true]) test(`failed rollback health check ${failRecovery ? 'reports a failed restore without restarting from the wrong directory' : 'restores the preceding release and retains failure status'}`, (t) => {
   if (process.platform === 'win32' || run('rsync', ['--version']).status !== 0) return t.skip('requires POSIX and rsync')
   const root = temporary(t); const bin = path.join(root, 'bin'); mkdirSync(bin)

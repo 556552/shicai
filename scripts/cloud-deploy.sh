@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 CLOUD_HOST="${CLOUD_HOST:?请设置 CLOUD_HOST}"
@@ -206,7 +206,7 @@ acquire_remote_ops_lock() {
   REMOTE_OPS_LOCK_LOG="$(mktemp)"
   "${SSH_BASE[@]}" "${CLOUD_USER}@${CLOUD_HOST}" \
     "set -e; APP_DIR='${APP_DIR}'; OPS_LOCK_FILE='${OPS_LOCK_FILE}'; ${REMOTE_OPS_LOCK_SUPPORT}
-lock_file=\$(ops_lock_file); exec 200>\"\${lock_file}\"; flock -n 200 || { echo '已有部署、回滚或备份占用运维锁' >&2; exit 75; }; acquire_legacy_ops_lock; echo LOCKED; exec sleep 86400" \
+lock_file=\$(ops_lock_file); exec 200>\"\${lock_file}\"; flock -n 200 || { echo '已有部署、回滚或备份占用运维锁' >&2; exit 75; }; acquire_legacy_ops_lock; echo LOCKED; hold_ops_lock_for_parent" \
     >"${REMOTE_OPS_LOCK_LOG}" 2>&1 &
   REMOTE_OPS_LOCK_PID=$!
   local i
@@ -318,6 +318,9 @@ REMOTE
 
 rollback() {
   status=$?
+  # 清理失败也必须继续恢复线上，并保留原始发布失败状态，避免 ERR 递归中断回滚。
+  trap - ERR
+  set +e
   cleanup_local
   if [[ "${SWITCHED}" == "1" ]]; then
     if [[ "${AUTO_ROLLBACK}" != "1" ]]; then

@@ -12,6 +12,7 @@ import {
 } from '../db/settings.mjs'
 import { generateRandomSelection } from '../random-engine.mjs'
 import { generateRandomSelectionAsync } from './random-worker-client.mjs'
+import { runDocumentTask } from './document-task-client.mjs'
 import { errorMessage } from '../utils/errors.mjs'
 import { jsonText, parseJsonObject } from '../utils/json.mjs'
 import { nonEmptyName, optionalLabel, parseLines } from '../utils/names.mjs'
@@ -366,6 +367,7 @@ export function createServerCommandContext() {
   saveAccessMode,
   restoreBackupData, restoreBackupZip, restoreBackupZipFile,
   restoreRecycleEntry,
+  runDocumentTask,
   runMediaConsistencyCheck,
   saveBackgroundAsset,
   saveMaterialAsset,

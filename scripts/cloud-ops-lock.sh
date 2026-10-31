@@ -41,6 +41,12 @@ acquire_legacy_ops_lock() {
   fi
 }
 
+# SSH 断开后 exec sleep 会成为孤儿并持续持锁；跟随会话父进程退出以释放文件描述符。
+hold_ops_lock_for_parent() {
+  local owner_pid="${1:-$PPID}"
+  while kill -0 "${owner_pid}" 2>/dev/null; do sleep 1; done
+}
+
 release_ops_lock() {
   if [[ -n "${OPS_LEGACY_LOCK_DIR:-}" && -d "${OPS_LEGACY_LOCK_DIR}" ]]; then
     rm -rf "${OPS_LEGACY_LOCK_DIR}"
