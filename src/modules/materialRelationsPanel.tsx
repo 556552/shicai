@@ -10,7 +10,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   DialogPortal,
   NativeButton,
@@ -38,7 +38,9 @@ import type {
 import { FEATURED_LEARNING_METHODS } from './learningMethods'
 import type { LearningStep } from './learningTypes'
 
-type RelationsView = 'links' | 'graph'
+const MaterialRelationSuggestions = lazy(() => import('./materialRelationSuggestions').then((module) => ({ default: module.MaterialRelationSuggestions })))
+
+type RelationsView = 'links' | 'graph' | 'suggestions'
 type RelationDirection = 'outgoing' | 'incoming'
 type PendingRelationDelete = { kind: 'relation'; value: MaterialRelation } | { kind: 'type'; value: MaterialRelationType }
 
@@ -92,6 +94,7 @@ export function MaterialRelationsPanel({
   const [pendingDelete, setPendingDelete] = useState<PendingRelationDelete | null>(null)
   const [deleteError, setDeleteError] = useState('')
   const panelRef = useRef<HTMLElement>(null)
+  const loadSequence = useRef(0)
   const deleteOpenerRef = useRef<HTMLElement | null>(null)
   const [formOpen, setFormOpen] = useState(false)
   const [typesOpen, setTypesOpen] = useState(false)
@@ -114,6 +117,7 @@ export function MaterialRelationsPanel({
   const targetsLoading = formOpen && loadedTargetSearchKey !== targetSearchKey
 
   const reload = useCallback(async () => {
+    const sequence = ++loadSequence.current
     setLoading(true)
     setLoadError('')
     const [nextRelations, nextTypes, nextGraph, nextProjection] = await Promise.allSettled([
@@ -125,6 +129,8 @@ export function MaterialRelationsPanel({
       }),
       backend.loadProjectionStatus(),
     ])
+    // 保存建议后会刷新整张图；切换素材或筛选时丢弃上一轮迟到结果。
+    if (sequence !== loadSequence.current) return
     if (nextRelations.status === 'fulfilled') setRelations(nextRelations.value)
     if (nextTypes.status === 'fulfilled') {
       setTypes(nextTypes.value)
@@ -149,7 +155,7 @@ export function MaterialRelationsPanel({
 
   useEffect(() => {
     const timer = window.setTimeout(() => void reload(), 0)
-    return () => window.clearTimeout(timer)
+    return () => { loadSequence.current += 1; window.clearTimeout(timer) }
   }, [reload])
 
   useEffect(() => {
@@ -566,6 +572,7 @@ export function MaterialRelationsPanel({
                 options={[
                   { value: 'links', label: '链接' },
                   { value: 'graph', label: '图谱' },
+                  { value: 'suggestions', label: '关联建议' },
                 ]}
               />
               <NativeButton className="native-action-button" disabled={loading || busy} onClick={() => void reload()}>刷新</NativeButton>
@@ -573,7 +580,7 @@ export function MaterialRelationsPanel({
               <NativeButton className="native-action-button material-relation-types-trigger" disabled={busy} onClick={openTypes}>关系类型</NativeButton>
             </div>
           </header>
-          {relations.length || typeFilter ? (
+          {view !== 'suggestions' && (relations.length || typeFilter) ? (
             <div className="material-relation-filters material-relation-overview-filters">
               <NativeSelectField
                 label="按类型筛选"
@@ -587,7 +594,11 @@ export function MaterialRelationsPanel({
               {learningActions}
             </div>
           ) : null}
-          {loading ? (
+          {view === 'suggestions' ? (
+        <Suspense fallback={<NativeEmptyState title="正在加载关联建议..." />}>
+          <MaterialRelationSuggestions itemId={item.id} groups={groups} types={types} onOpen={(node) => { void openRelated(node) }} onSaved={reload} onManageTypes={openTypes} />
+        </Suspense>
+      ) : loading ? (
         <NativeEmptyState title="正在读取素材关系..." />
       ) : view === 'graph' ? (
         <div className="material-graph-stack">

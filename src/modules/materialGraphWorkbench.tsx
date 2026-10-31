@@ -1,14 +1,14 @@
 import './materialRelationsStyleLoader'
 import { Network } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeSelectField, NativeTextField } from '../ui/native'
-import { NativeAssetIcon } from '../ui/NativeAssetIcon'
-import materialsGlyph from '../assets/material-detail/layers.svg'
 import type { MaterialGroup } from './appSupport'
 import { useMaterialRelationBackend } from './backendHooks'
 import { MaterialGraphCanvas } from './materialGraphCanvas'
 import { materialRelationErrorText, nodeLabel } from './materialRelationErrors'
 import type { MaterialGraph, MaterialGraphNode, MaterialRelationType } from './materialRelations'
+
+const MaterialRelationHealth = lazy(() => import('./materialRelationHealth').then((module) => ({ default: module.MaterialRelationHealth })))
 
 type MaterialGraphWorkbenchProps = {
   groups: Array<Pick<MaterialGroup, 'id' | 'name'>>
@@ -63,21 +63,6 @@ export function MaterialGraphWorkbench({
     // 工作台只在打开时拉一次；筛选变化由按钮显式刷新。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  // 空图沿用真实查询结果，先引导建立关联；已有图仍使用完整工作台。
-  if (!loading && !error && graph && !graph.nodes.length) return (
-    <DialogPortal>
-      <NativeDialog className="material-graph-empty-dialog" label="关系图谱" title="关系图谱" onClose={onClose}>
-        <section className="material-graph-empty-content">
-          <NativeAssetIcon asset={materialsGlyph} size={40} />
-          <strong>还没有建立素材关系</strong>
-          <p>为素材配置关系字段后，可从这里查看节点、连接和对应内容。</p>
-          <small>前往素材库建立双向关联，然后回到这里查看图谱。</small>
-          <NativeButton className="native-action-button primary" type="button" onClick={onOpenLibrary}>前往素材库</NativeButton>
-        </section>
-      </NativeDialog>
-    </DialogPortal>
-  )
 
   return (
     <DialogPortal>
@@ -136,6 +121,7 @@ export function MaterialGraphWorkbench({
           </div>
           <NativeButton className="native-action-button primary material-graph-workbench-refresh" onClick={() => void reload()}>刷新图谱</NativeButton>
           {error ? <div className="material-relations-notice" role="alert">{error}</div> : null}
+          <Suspense fallback={null}><MaterialRelationHealth groupId={groupId ? Number(groupId) : null} types={types} onOpen={onOpenMaterial} /></Suspense>
           {loading ? <NativeEmptyState title="正在读取图谱..." /> : graph && graph.nodes.length ? (
             <>
               <MaterialGraphCanvas
@@ -152,7 +138,7 @@ export function MaterialGraphWorkbench({
                 ))}
               </div>
             </>
-          ) : <NativeEmptyState title="还没有可展示的图谱" description="先选择素材库或输入起点素材。" />}
+          ) : <NativeEmptyState title="还没有可展示的图谱" description="可展开图谱维护查找孤立资料，或前往素材库建立关系。" action={<NativeButton className="native-action-button" onClick={onOpenLibrary}>前往素材库</NativeButton>} />}
         </div>
       </NativeDialog>
     </DialogPortal>

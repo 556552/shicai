@@ -87,3 +87,35 @@ export type MaterialRelationLearningPlan = {
   items: MaterialGraphNode[]
   pairs: Array<{ typeKey: string; typeName: string; item: MaterialGraphNode }>
 }
+
+export type MaterialRelationSuggestion = {
+  item: MaterialGraphNode
+  score: number
+  reasons: string[]
+}
+
+export type MaterialRelationSuggestions = {
+  itemId: number
+  suggestions: MaterialRelationSuggestion[]
+  candidateCount: number
+  limited: boolean
+  sourceIsolated: boolean
+  terms: string[]
+}
+
+export type MaterialRelationHealthQuery = {
+  groupId?: number | null
+  kind?: 'isolated' | 'missing_prerequisite'
+  typeKey?: string | null
+  direction?: 'outgoing' | 'incoming'
+  afterId?: number
+  limit?: number
+}
+
+export type MaterialRelationHealth = {
+  items: MaterialGraphNode[]
+  nextCursor: number | null
+  kind: 'isolated' | 'missing_prerequisite'
+  typeKey: string | null
+  direction: 'outgoing' | 'incoming'
+}

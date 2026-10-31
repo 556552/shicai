@@ -84,6 +84,8 @@ const READ_COMMANDS = new Set([
   'load_material_relations',
   'load_material_relation_learning_plan',
   'load_material_relation_summary',
+  'load_material_relation_suggestions',
+  'load_material_relation_health',
   'load_material_versions',
   'load_items_for_groups',
   'get_material_detail',

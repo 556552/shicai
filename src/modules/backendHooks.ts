@@ -118,6 +118,9 @@ import type {
   MaterialGraph,
   MaterialGraphNode,
   MaterialRelation,
+  MaterialRelationSuggestions,
+  MaterialRelationHealth,
+  MaterialRelationHealthQuery,
   MaterialRelationLearningPlan,
   MaterialRelationPath,
   MaterialRelationSummary,
@@ -730,6 +733,10 @@ export function useMaterialRelationBackend() {
       }),
     deleteType: (key: string) =>
       callBackend<{ deletedCount: number; message: string }>('delete_material_relation_type', { key }),
+    loadSuggestions: (itemId: number, groupId: number | null = null, limit = 12) =>
+      callBackend<MaterialRelationSuggestions>('load_material_relation_suggestions', { itemId, groupId, limit }),
+    loadHealth: (payload: MaterialRelationHealthQuery) =>
+      callBackend<MaterialRelationHealth>('load_material_relation_health', payload),
     loadRelations: (itemId: number, limit = 300) =>
       callBackend<MaterialRelation[]>('load_material_relations', { itemId, limit }),
     searchTargets: (itemId: number, searchTerm: string, groupId: number | null, limit = 30) =>

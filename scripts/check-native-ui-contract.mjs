@@ -86,6 +86,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/printStyleLoader.ts', new Set(["../styles/apple-print.css"])],
   // 素材关系被详情弹层、图谱工作台和关联字段共用，统一走这一处入口，避免四个组件各自 import。
   ['src/modules/materialRelationsStyleLoader.ts', new Set(["../styles/apple-material-relations.css"])],
+  ['src/modules/materialRelationSuggestions.tsx', new Set(["../styles/apple-material-relation-suggestions.css"])],
   ['src/modules/resizableOverlayStyleLoader.ts', new Set(["../styles/apple-resizable-overlay.css"])],
   ['src/DocumentImportDialog.tsx', new Set(["./styles/apple-document-import.css"])],
   ['src/MarkdownDisplay.tsx', new Set(["./styles/apple-markdown.css"])],

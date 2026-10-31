@@ -4,6 +4,7 @@ import {
   normalizeClientRequestId,
 } from '../runtime/idempotency.mjs'
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
+import { loadRelationHealth, loadRelationSuggestions } from '../runtime/material-relation-suggestions.mjs'
 import { GRAPH_ENGINE, GRAPH_QUERY_MAX_NODES, neo4jGraphEnabled } from '../graph/config.mjs'
 import { findNeo4jMaterialPath, loadNeo4jNeighborhood } from '../graph/graph-query.mjs'
 import {
@@ -303,6 +304,14 @@ export function createRelationsRepository(ctx) {
 
     async load_material_relations(payload) {
       return withConfiguredConn((conn) => loadRelationsForItem(conn, payload.itemId, payload.limit))
+    },
+
+    async load_material_relation_suggestions(payload) {
+      return loadRelationSuggestions(withReadConn, payload)
+    },
+
+    async load_material_relation_health(payload) {
+      return withReadConn((conn) => loadRelationHealth(conn, payload))
     },
 
     async load_material_relation_summary(payload) {

@@ -82,6 +82,33 @@ function validateSearchTargets(payload) {
   }
 }
 
+function validateRelationSuggestions(payload) {
+  const source = plainObject(payload)
+  return {
+    ...source,
+    itemId: positiveInteger(source.itemId, '当前素材 ID'),
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+    limit: boundedInteger(source.limit, '建议数量', 1, 30, 12),
+  }
+}
+
+function validateRelationHealth(payload) {
+  const source = plainObject(payload)
+  const kind = allowedValue(source.kind, new Set(['isolated', 'missing_prerequisite']), '检查项目', 'isolated')
+  const typeKey = source.typeKey === undefined || source.typeKey === null || source.typeKey === ''
+    ? null : relationTypeKey(source.typeKey)
+  if (kind === 'missing_prerequisite' && !typeKey) throw new Error('前置检查需要选择关系类型')
+  return {
+    ...source,
+    groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
+    kind,
+    typeKey,
+    direction: allowedValue(source.direction, new Set(['outgoing', 'incoming']), '前置关系方向', 'outgoing'),
+    afterId: boundedInteger(source.afterId, '分页游标', 0, Number.MAX_SAFE_INTEGER, 0),
+    limit: boundedInteger(source.limit, '检查数量', 1, 100, 30),
+  }
+}
+
 function validateSaveRelation(payload) {
   const source = plainObject(payload)
   return {
@@ -165,7 +192,9 @@ export const MATERIAL_RELATION_COMMAND_PAYLOAD_SCHEMAS = {
   list_material_relation_types: validateListRelationTypes,
   load_material_graph: validateLoadGraph,
   load_material_group_graph: validateGroupGraph,
+  load_material_relation_health: validateRelationHealth,
   load_material_relation_learning_plan: validateLearningPlan,
+  load_material_relation_suggestions: validateRelationSuggestions,
   load_material_relation_summary: validateRelationSummary,
   load_material_relations: validateLoadRelations,
   rebuild_graph_projection: emptyPayload,
