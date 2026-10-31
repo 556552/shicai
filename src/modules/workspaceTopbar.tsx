@@ -255,8 +255,12 @@ export function WorkspaceTopbar({
       {compactEntry ? null : activityRail}
       <div className="topbar-actions" role="toolbar" aria-label="全局操作">
         {!compactEntry ? <>
-        <NativeButton className="native-icon-action" data-topbar-primary-action title={feedback.pendingCount ? `反馈中心，${feedback.pendingCount} 条待处理` : '反馈中心'} aria-label="反馈中心" disabled={busy} onClick={feedback.onOpen}>
+        {/* 剪贴板读取须留在用户点击链路；反馈使用独立入口，不能借用铃铛的行为。 */}
+        {clipboard ? <NativeButton className="native-icon-action" data-topbar-primary-action title={clipboard.pendingCount ? `剪贴板待保存 ${clipboard.pendingCount} 条` : '读取并保存剪贴板内容'} aria-label="读取并保存剪贴板内容" disabled={busy} onClick={clipboard.onOpen}>
           <NativeAssetIcon asset={bellAsset} size={18} />
+        </NativeButton> : null}
+        <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title={feedback.pendingCount ? `反馈中心，${feedback.pendingCount} 条待处理` : '反馈中心'} aria-label="反馈中心" disabled={busy} onClick={feedback.onOpen}>
+          <MessageCircleHeart size={18} />
         </NativeButton>
         <NativeButton
           className={`native-icon-action topbar-search-action${globalSearchOpen ? ' active' : ''}`}

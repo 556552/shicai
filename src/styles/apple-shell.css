@@ -524,7 +524,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   .topbar .action-counter-showcase-launch { display: none; }
   .topbar .action-counter-widget > .native-popover-anchor { height: 36px; flex: 0 0 32px; align-items: center; }
   .topbar .action-counter-settings-trigger { width: 32px; min-width: 32px; height: 32px; min-height: 32px; flex-basis: 32px; align-self: center; color: var(--apple-text-secondary); }
-  .topbar-actions { width: 152px; height: 44px; flex: 0 0 152px; justify-content: center; padding: var(--apple-space-1-5) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
+  .topbar-actions { width: max-content; height: 44px; flex: 0 0 auto; justify-content: center; padding: var(--apple-space-1-5) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
   .topbar-actions > .native-icon-action,
   .topbar-actions > .topbar-more-anchor > .native-icon-action { width: 32px; height: 32px; min-height: 32px; flex-basis: 32px; color: var(--apple-text-secondary); }
 }

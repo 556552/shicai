@@ -1,6 +1,36 @@
 import { expect, test } from '@playwright/test'
 import { mockFeedbackApp } from './feedback-fixture'
 
+test('feedback panel fits its content and preserves a readable responsive training form', async ({ context, page }, testInfo) => {
+  await mockFeedbackApp(context)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto('/?feedback=1')
+  const feedback = page.getByRole('dialog', { name: '反馈训练' })
+  await expect(feedback).toBeVisible()
+  const panel = feedback.locator('.feedback-center-sheet')
+  const tabs = feedback.getByRole('radiogroup', { name: '反馈训练区域' })
+  expect((await panel.boundingBox())!.height).toBeLessThan(640)
+  await page.screenshot({ path: testInfo.outputPath('feedback-today.png') })
+  await feedback.getByRole('radio', { name: '训练', exact: true }).click()
+  const signal = feedback.getByRole('textbox', { name: '捕捉到的信号', exact: true })
+  expect((await signal.boundingBox())!.height).toBeGreaterThanOrEqual(72)
+  await feedback.getByLabel('这次行动', { exact: true }).fill('完成报告提纲')
+  await signal.fill('开始前没有确认完成标准\n需要先写下可观察结果')
+  await page.screenshot({ path: testInfo.outputPath('feedback-training.png') })
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+    await expect.poll(() => panel.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+    expect((await tabs.boundingBox())!.height).toBeGreaterThanOrEqual(38)
+    expect((await signal.boundingBox())!.height).toBeGreaterThanOrEqual(72)
+    await expect(signal).toHaveValue('开始前没有确认完成标准\n需要先写下可观察结果')
+    await page.screenshot({ path: testInfo.outputPath(`feedback-training-${width}.png`) })
+  }
+  await feedback.getByRole('button', { name: '继续写下预测', exact: true }).click()
+  await expect(feedback.getByLabel('具体预测', { exact: true })).toBeVisible()
+})
+
 test('feedback archive choices, UTF-8 password and cross-tab clearing work without browser confirms', async ({ context, page }) => {
   await mockFeedbackApp(context)
   await page.goto('/?feedback=1')

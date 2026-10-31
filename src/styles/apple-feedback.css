@@ -14,16 +14,17 @@
 
 .feedback-center-sheet,
 .feedback-archive-choice-sheet {
-  height: min(920px, calc(100dvh - 40px));
+  /* 短内容不撑满整屏，长表单继续由公共 Sheet 正文滚动。 */
+  height: auto;
   border: 0;
   border-radius: var(--apple-radius-dialog);
   box-shadow: var(--apple-shadow-dialog);
 }
 
 :is(.feedback-center-sheet, .feedback-archive-choice-sheet) > .native-sheet-header {
-  height: 83px;
-  padding: var(--apple-space-4);
-  background: var(--apple-surface);
+  min-height: 64px;
+  padding: var(--apple-space-3) var(--apple-space-6);
+  background: var(--apple-toolbar);
 }
 
 :is(.feedback-center-sheet, .feedback-archive-choice-sheet) .native-sheet-title {
@@ -36,8 +37,8 @@
 :is(.feedback-center-sheet, .feedback-archive-choice-sheet) > .native-sheet-body {
   display: grid;
   align-content: start;
-  gap: var(--apple-space-3);
-  padding: var(--apple-space-4);
+  gap: var(--apple-space-5);
+  padding: var(--apple-space-5) var(--apple-space-6);
 }
 
 .feedback-center-section {
@@ -362,13 +363,12 @@
 }
 
 .feedback-training-center-sheet {
-  width: min(1180px, 100%);
-  max-height: min(920px, calc(100dvh - 40px));
+  width: min(1080px, 100%);
 }
 
 .feedback-center-tabs {
   width: 100%;
-  min-height: var(--apple-control-height);
+  min-height: max(var(--apple-segment-height), calc(var(--apple-control-height) + var(--apple-segment-padding) * 2));
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scrollbar-width: none;
@@ -376,10 +376,6 @@
 
 .feedback-center-tabs::-webkit-scrollbar {
   display: none;
-}
-
-.feedback-center-tabs .native-segmented-option {
-  min-width: 82px;
 }
 
 .feedback-training-view,
@@ -393,35 +389,21 @@
   gap: var(--apple-space-3);
 }
 
-.feedback-training-view[data-training-step],
-.feedback-focus-quiet {
-  gap: var(--apple-space-3);
-}
-
 .feedback-training-workspace {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.8fr) minmax(230px, 0.7fr);
-  gap: var(--apple-space-4);
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: var(--apple-space-6);
   align-items: start;
 }
 
 /* 安静状态与实验编辑器按当前任务展开全宽，不复制训练草稿。 */
 :is(.feedback-focus-quiet, .feedback-training-view[data-experiment-open]) .feedback-training-workspace {
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--apple-space-3);
 }
 
 .feedback-training-view[data-experiment-open] :is(.feedback-training-principles, .feedback-training-prediction-fields) {
   display: none;
-}
-
-.feedback-focus-quiet .feedback-option {
-  padding-inline: var(--apple-space-3);
-  border-radius: var(--apple-radius-control);
-  color: var(--semantic-text-primary);
-  font-size: var(--apple-type-subheadline);
-  font-weight: var(--apple-weight-medium);
 }
 
 .feedback-history-list,
@@ -434,7 +416,8 @@
   background: var(--semantic-surface-muted);
 }
 
-.feedback-training-focus-card {
+.feedback-training-focus-card,
+.feedback-training-principles {
   min-width: 0;
   display: grid;
   gap: var(--apple-space-3);
@@ -491,20 +474,30 @@
   align-items: center;
   justify-content: flex-start;
   gap: var(--apple-space-1);
-  padding: 0;
-  border: 0;
+  padding: var(--apple-space-1-5);
+  border: 1px solid transparent;
+  border-radius: var(--apple-radius-control);
   color: var(--semantic-text-secondary);
-  background: transparent;
+  background: var(--apple-sidebar);
   font-size: var(--apple-type-caption);
   line-height: var(--apple-leading-caption);
 }
 
 .feedback-training-step > span {
+  width: 22px;
+  height: 22px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: var(--apple-radius-pill);
   color: inherit;
+  background: var(--apple-surface);
 }
 
 .feedback-training-step[aria-current='step'] {
   color: var(--apple-selected);
+  border-color: var(--apple-selected);
+  background: var(--apple-action-soft);
 }
 
 .feedback-training-step:disabled { opacity: 1; }
@@ -551,20 +544,20 @@
 
 .feedback-training-form :is(.native-text-field, .native-menu),
 .feedback-focus-quiet .native-menu {
-  height: var(--apple-control-height);
+  height: max(var(--apple-control-height), var(--apple-space-9));
 }
 
-.feedback-training-form .native-text-area {
-  height: var(--apple-control-height);
-  min-height: var(--apple-control-height);
-  padding: var(--apple-space-1-5) var(--apple-space-2);
+/* 多行编辑区不能被移动端原生输入的 44px 兜底压回单行。 */
+.feedback-center-sheet .feedback-training-form textarea.native-text-area[rows] {
+  height: auto;
+  min-height: calc(var(--apple-space-10) * 2);
+  padding: var(--apple-space-2) var(--apple-space-2-5);
   border-radius: var(--apple-radius-field);
   resize: vertical;
 }
 
 .feedback-training-form .native-field-shell {
-  height: var(--apple-control-height);
-  border-radius: var(--apple-radius-field);
+  height: max(var(--apple-control-height), var(--apple-space-9));
 }
 
 .feedback-training-form .native-field-shell > input {
@@ -668,15 +661,8 @@
   gap: var(--apple-space-2);
 }
 
-.feedback-training-form .feedback-training-actions > .native-action-button { min-width: 108px; padding-inline: var(--apple-space-3); }
-.feedback-training-view[data-training-step='0'] .feedback-training-actions > .native-action-button:first-child { min-width: 94px; }
-.feedback-training-view:is([data-training-step='1'], [data-training-step='3']) .feedback-training-actions > .native-action-button:first-child { min-width: 66px; }
-.feedback-training-view[data-training-step='1'] .feedback-training-actions.feedback-training-prediction-fields > .native-action-button:nth-child(2) { min-width: 164px; }
-.feedback-training-view[data-training-step='1'] .feedback-training-actions > .primary,
-.feedback-training-view[data-training-step='2'] .feedback-training-actions > .native-action-button:first-child { min-width: 122px; }
-.feedback-training-view:is([data-training-step='2'], [data-training-step='3']) .feedback-training-actions > .native-action-button:nth-child(2) { min-width: 94px; }
-.feedback-training-view:is([data-training-step='2'], [data-training-step='5']) .feedback-training-actions > .primary { min-width: 150px; }
-.feedback-training-view[data-experiment-open] .feedback-training-actions > .native-action-button:first-child { min-width: 80px; }
+/* 按钮宽度由文案和统一留白决定，不为每个训练步骤维护独立尺寸。 */
+.feedback-training-form .feedback-training-actions > .native-action-button { min-width: 88px; padding-inline: var(--apple-space-3); }
 
 .feedback-evidence-outcomes.native-segmented {
   width: fit-content;
@@ -768,18 +754,23 @@
 }
 
 .feedback-training-principles {
-  min-width: 0;
-  display: grid;
-  gap: var(--apple-space-3);
+  padding-left: var(--apple-space-4);
+  border-left: 1px solid var(--apple-divider);
 }
+
+.feedback-focus-quiet .feedback-training-principles {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.feedback-focus-quiet .feedback-training-principles > label { max-width: 360px; }
 
 .feedback-focus-action { justify-self: start; min-width: 108px; }
 .feedback-training-current-record { justify-self: start; min-width: 108px; }
 .feedback-training-principles .feedback-option-row { column-gap: var(--apple-space-2); row-gap: var(--apple-space-3); }
 .feedback-training-principles > label { display: grid; gap: var(--apple-space-1); }
 .feedback-training-principles > label > span:first-child { color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); line-height: var(--apple-leading-caption); }
-.feedback-training-principles .feedback-option { min-width: 64px; padding-inline: var(--apple-space-3); border-color: transparent; border-radius: var(--apple-radius-control); color: var(--apple-text); background: var(--semantic-control); font-size: var(--apple-type-subheadline); }
-.feedback-training-principles :is([data-signal='deviation'], [data-signal='surprise'], [data-signal='opportunity'], [data-signal='external-feedback']) { min-width: 80px; }
+.feedback-training-principles .feedback-option { min-width: 64px; padding-inline: var(--apple-space-3); border-color: transparent; border-radius: var(--apple-radius-control); color: var(--apple-text); background: var(--semantic-control); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); }
 
 .feedback-training-principles > span {
   display: flex;
@@ -1421,6 +1412,8 @@
     max-height: 330px;
     overflow: auto;
   }
+
+  .feedback-training-principles { padding: var(--apple-space-4) 0 0; border-left: 0; border-top: 1px solid var(--apple-divider); }
 }
 
 @media (max-width: 560px) {
@@ -1439,17 +1432,13 @@
     text-align: left;
   }
 
-  .feedback-center-tabs {
-    width: 100%;
-  }
-
   .feedback-center-tabs .native-segmented-option {
     min-width: 72px;
     padding-inline: var(--apple-space-1-5);
   }
 
   .feedback-training-steps {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .feedback-training-step {
@@ -1468,7 +1457,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .feedback-training-form :is(.native-text-area, .native-field-shell) {
+  .feedback-training-form .native-field-shell {
     min-height: var(--apple-touch-height);
   }
 
@@ -1520,10 +1509,12 @@
   .feedback-focus-metrics,
   .feedback-capability-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--apple-space-3); }
 }
+.feedback-focus-metrics {
+  padding-top: var(--apple-space-3);
+  border-top: 1px solid var(--apple-divider);
+}
 .feedback-focus-metrics strong {
-  font-size: var(--apple-type-statistic,var(--apple-type-metric));
-  font-weight: var(--apple-weight-medium);
-  line-height: var(--apple-leading-score);
+  font-size: var(--apple-type-metric-small);
 }
 .feedback-more-empty {
   min-height: 200px;
@@ -1542,7 +1533,6 @@
 .feedback-more-empty p { max-width: none; font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
 
 @media (min-width: 1025px) {
-  .feedback-center-tabs { min-height: 38px; }
   .feedback-center-sheet > .native-sheet-header > .native-icon-button,
   .feedback-archive-choice-sheet > .native-sheet-header > .native-icon-button {
     width: var(--apple-space-8);

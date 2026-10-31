@@ -216,6 +216,35 @@ async function settleHeldRead(page: Page, index: number, text: string) {
   }, { index, text })
 }
 
+test('顶栏铃铛读取剪贴板，独立消息图标打开反馈且控件不挤压', async ({ page, context }) => {
+  await clipboardFixture(context)
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  const toolbar = page.getByRole('toolbar', { name: '全局操作' })
+  const clipboard = toolbar.getByRole('button', { name: '读取并保存剪贴板内容', exact: true })
+  const feedback = toolbar.getByRole('button', { name: '反馈中心', exact: true })
+  await expect(clipboard).toBeVisible()
+  await expect(feedback).toBeVisible()
+  await clipboard.click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+  await expect(page.getByRole('dialog', { name: '反馈训练' })).toBeHidden()
+  await dialog.getByRole('button', { name: '稍后处理', exact: true }).click()
+  await feedback.click()
+  await expect(page.getByRole('dialog', { name: '反馈训练' })).toBeVisible()
+  await expect(dialog).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(feedback).toBeFocused()
+  for (const width of [1440, 1100, 1024]) {
+    await page.setViewportSize({ width, height: 1000 })
+    expect(await toolbar.evaluate((element) => {
+      const bounds = element.getBoundingClientRect()
+      return [...element.querySelectorAll('button')].filter((button) => button.getBoundingClientRect().width)
+        .every((button) => button.getBoundingClientRect().left >= bounds.left && button.getBoundingClientRect().right <= bounds.right + 1)
+    })).toBe(true)
+  }
+})
+
 test('历史多选 Escape 只关闭历史，外部点击取消临时勾选并返回入口', async ({ page, context }) => {
   await clipboardFixture(context)
   await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
