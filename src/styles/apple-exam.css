@@ -182,17 +182,7 @@
   background: transparent;
 }
 
-.exam-filter-controls .native-select-field label::before,
-.exam-knowledge-form .native-select-field label::before {
-  top: calc(100% - var(--exam-filter-control-height) / 2 - var(--apple-space-1-5) - var(--apple-space-px));
-}
-
-.exam-filter-controls .native-select-field label::after,
-.exam-knowledge-form .native-select-field label::after {
-  top: calc(100% - var(--exam-filter-control-height) / 2 + var(--apple-space-px));
-}
-
-.exam-filter-controls .native-select-field label > span {
+.exam-filter-controls .native-select-label {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-subheadline);
   font-weight: var(--apple-weight-medium);
@@ -634,12 +624,12 @@
 }
 
 .exam-knowledge-field > span,
-.exam-knowledge-form .native-select-field label > span {
+.exam-knowledge-form .native-select-label {
   justify-content: flex-start;
 }
 
 .exam-knowledge-field > span,
-.exam-knowledge-form .native-select-field label > span {
+.exam-knowledge-form .native-select-label {
   display: flex;
   gap: var(--apple-space-1);
   color: var(--apple-text-secondary);

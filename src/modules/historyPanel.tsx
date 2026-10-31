@@ -302,7 +302,7 @@ export function HistoryPanel({
           ))}
         </NativeMenu>
         </label>
-        <label className="native-date-field">
+        <label className="history-filter-field">
           <span>日期</span>
           <NativeTextField
             className="filter-select"

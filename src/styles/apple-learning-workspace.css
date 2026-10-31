@@ -220,11 +220,10 @@
 .learning-source-field > span,
 .learning-method-search-field > span,
 .learning-method-picker label > span,
-.learning-goal-picker label > span { color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
+.learning-goal-picker .native-select-label { color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
 .learning-goal-picker { align-self: start; padding: 0; border: 0; background: transparent; }
 .learning-goal-picker > label { display: grid; grid-template-columns: 1fr; gap: var(--apple-space-1); width: 100%; padding: 0; border: 0; background: transparent; }
-.learning-goal-picker > label::before, .learning-goal-picker > label::after { display: none; }
-.learning-goal-picker select { width: 100%; height: 36px; padding: 0 var(--apple-space-3); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-surface); font: var(--apple-weight-regular) var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
+.learning-goal-picker select { width: 100%; height: 36px; padding: 0 var(--apple-space-8) 0 var(--apple-space-3); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-surface); font: var(--apple-weight-regular) var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
 .learning-method-preview > .native-asset-icon { color: var(--apple-link); }
 .learning-method-preview .learning-method-rationale { gap: 0; }
 .learning-method-preview strong,

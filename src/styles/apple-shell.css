@@ -1713,7 +1713,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   gap: var(--apple-space-1-5);
 }
 
-.system-settings-primary .form-grid label > span {
+.system-settings-primary .form-grid label > span:not(.native-select-control) {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-medium);
@@ -4755,11 +4755,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-drawer[data-basic-section='database'] .mysql-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--apple-space-3); align-items: start; }
 .system-settings-drawer[data-settings-level='basic'] .appearance-settings-panel > .form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--apple-space-3); align-items: start; }
 .system-settings-drawer[data-settings-level='basic'] .system-settings-primary label { min-width: 0; display: grid; gap: var(--apple-space-1); }
-.system-settings-drawer[data-settings-level='basic'] .system-settings-primary label > span { font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
+.system-settings-drawer[data-settings-level='basic'] .system-settings-primary label > span:not(.native-select-control) { font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
 .system-settings-drawer[data-settings-level='basic'] .system-settings-primary .native-select-field { display: block; width: 100%; }
 .system-settings-drawer[data-settings-level='basic'] .system-settings-primary .native-select-field label { width: 100%; padding: 0; border: 0; background: transparent; }
-.system-settings-drawer[data-settings-level='basic'] .system-settings-primary .native-select-field label::before { top: calc(100% - var(--settings-control-height) / 2 - var(--apple-space-1-5) - var(--apple-space-px)); }
-.system-settings-drawer[data-settings-level='basic'] .system-settings-primary .native-select-field label::after { top: calc(100% - var(--settings-control-height) / 2 + var(--apple-space-px)); }
 .system-settings-drawer[data-settings-level='basic'] .system-settings-primary :is(.native-text-field, .native-select) { width: 100%; height: var(--settings-control-height); min-height: var(--settings-control-height); padding: var(--apple-space-1) var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-field); background: var(--apple-surface); font-size: var(--apple-type-body); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-form); }
 .system-settings-drawer[data-settings-level='basic'] .system-settings-primary .native-select { padding-inline-end: var(--apple-space-8); }
 .system-settings-drawer[data-settings-level='basic'] .mysql-grid > label.wide { grid-column: auto; }
@@ -4913,7 +4911,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-drawer[data-basic-section='database'] :is(.mysql-grid, .db-profile-save) { display: grid; }
 .system-settings-drawer[data-basic-section='access'] .workspace-order-row { display: flex; }
 .system-settings-drawer[data-basic-section='access'] .settings-order-reset { justify-self: start; }
-.system-settings-drawer[data-settings-level='basic'] .system-settings-primary label > span { color: var(--apple-text-secondary); }
+.system-settings-drawer[data-settings-level='basic'] .system-settings-primary label > span:not(.native-select-control) { color: var(--apple-text-secondary); }
 .system-settings-drawer[data-settings-level='basic'] .native-action-button { min-width: 64px; padding-inline: var(--apple-space-3); }
 .system-settings-drawer[data-settings-level='basic'] .appearance-hex-field { text-transform: uppercase; }
 
@@ -4970,8 +4968,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .material-filter-content, .material-filter-primary-fields { display: grid; gap: var(--apple-space-3); }
 .material-filter-primary-fields > .native-select-field { display: grid; gap: var(--apple-space-1-5); width: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; }
 .material-filter-primary-fields > .native-select-field > label { display: grid; gap: var(--apple-space-1-5); width: 100%; padding: 0; border: 0; background: transparent; }
-.material-filter-primary-fields > .native-select-field::after { content: ''; height: 18px; }
-.material-filter-primary-fields label > span { font-size: var(--apple-type-caption); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-caption); }
+.material-filter-primary-fields label > span:not(.native-select-control) { font-size: var(--apple-type-caption); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-caption); }
 .material-filter-primary-fields .native-select { width: 100%; max-width: none; height: 36px; min-height: 36px; font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
 .material-filter-content > .material-filter-actions { justify-content: flex-start; gap: var(--apple-space-2); }
 .material-filter-actions > button:first-child { width: 76px; min-width: 76px; }
@@ -4998,7 +4995,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 @media(min-width:761px){.native-dialog-overlay.command-palette-overlay{align-items:center;padding:var(--apple-space-5)}}
 
-.native-dialog[data-material-filter] .material-filter-primary-fields select.native-select { padding: var(--apple-space-1) var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-field); background: var(--apple-input); font-weight: var(--apple-weight-regular); }
+.native-dialog[data-material-filter] .material-filter-primary-fields select.native-select { padding: var(--apple-space-1) var(--apple-space-8) var(--apple-space-1) var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-field); background: var(--apple-input); font-weight: var(--apple-weight-regular); }
 .material-filter-actions > button:first-child { border: 0; white-space: nowrap; }
 
 /* 加载说明使用设计稿的完整文本槽，取消原生空态段落的居中限宽。 */
@@ -5007,10 +5004,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 /* 高级表单复用原生下拉行为，字段标题和输入框分别占行。 */
 :is(.automation-task-controls, .release-policy-grid) .native-select-field { display: block; width: 100%; }
 :is(.automation-task-controls, .release-policy-grid) .native-select-field > label { display: grid; width: 100%; gap: var(--apple-space-1); padding: 0; border: 0; border-radius: 0; background: transparent; }
-:is(.automation-task-controls, .release-policy-grid) .native-select-field > label::before,
-:is(.automation-task-controls, .release-policy-grid) .native-select-field > label::after { display: none; }
-:is(.automation-task-controls, .release-policy-grid, .open-capability-form-grid) label:not(.native-switch-control) > span { color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
-:is(.automation-task-controls, .release-policy-grid) .native-select { width: 100%; max-width: none; min-height: 36px; height: 36px; padding-inline: var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-input); font-size: var(--apple-type-body); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-form); }
+:is(.automation-task-controls, .release-policy-grid, .open-capability-form-grid) label:not(.native-switch-control) > span:not(.native-select-control) { color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
+:is(.automation-task-controls, .release-policy-grid) .native-select { width: 100%; max-width: none; min-height: 36px; height: 36px; padding-inline: var(--apple-space-2) var(--apple-space-8); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-input); font-size: var(--apple-type-body); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-form); }
 :is(.automation-task-controls, .release-policy-grid, .open-capability-form-grid, .open-capability-token) .native-text-field { border-radius: var(--apple-radius-control); }
 .automation-task-main { gap: var(--apple-space-2-5); }
 .automation-task-main .native-switch-label { color: var(--apple-text); }

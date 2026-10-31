@@ -146,6 +146,11 @@ textarea {
   padding: 0;
 }
 
+/* 文本可换行，操作图标保留声明尺寸，避免窄工具栏把 SVG 挤成细线。 */
+:is(.native-button, .native-icon-action, .native-action-button, .generate-button, .tab, .load-more-button, .result-expand-button, .memory-show-more) > svg {
+  flex-shrink: 0;
+}
+
 .native-icon-action.quiet {
   background: transparent;
 }
@@ -284,6 +289,13 @@ textarea {
   gap: var(--apple-space-2);
   font-size: var(--apple-type-headline);
   user-select: none;
+}
+
+/* 紧凑筛选复选框与同排输入框共用高度，底边对齐时图形中心也一致。 */
+@media (min-width: 1024px) {
+  .native-checkbox.compact-toggle {
+    min-height: var(--apple-control-height);
+  }
 }
 
 .native-toggle input {

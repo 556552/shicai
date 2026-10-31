@@ -113,7 +113,7 @@
 
 .bazi-field > span,
 .bazi-field-label,
-.bazi-input-card .native-select-field label > span {
+.bazi-input-card .native-select-label {
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-subheadline);
   font-weight: var(--apple-weight-medium);

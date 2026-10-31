@@ -176,13 +176,6 @@
     overflow-wrap: anywhere;
   }
 
-  .native-select-field span {
-    min-width: 0;
-    flex: 0 1 auto;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
   /* 筛选标签与当前值共用完整一行，窄屏不把中文标签挤成竖排。 */
   .material-tools-sheet .native-select-field {
     grid-column: 1 / -1;
@@ -243,7 +236,8 @@
     min-width: 0;
   }
 
-  .ambient-workbench :is(.native-action-button, .native-icon-action, .native-select, .native-segmented-option, .material-library-card-main),
+  .ambient-workbench :is(.native-action-button, .native-icon-action, .native-segmented-option, .material-library-card-main),
+  .ambient-workbench .native-select-field > label,
   .notice .native-icon-action,
   .upload-progress .native-action-button {
     min-height: var(--apple-touch-height);
@@ -281,7 +275,7 @@
   /* 第二条选择器是补权重用的：typography.css 按类给字段设了 body 档（0,1,0），纯元素选择器
      （0,0,1）压不住它，于是这条 16px 下限一直没生效、iOS 聚焦输入框仍会放大整页。而本文件由组件
      按需引入、在产物里的先后顺序不稳定，不能靠层叠顺序取胜，所以叠一层元素条件提到 0,1,1。 */
-  :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='file']),
+  :is(input, select, textarea):not([type='checkbox']):not([type='radio']):not([type='file']):not(.native-select),
   :is(.native-input, .native-text-field, .native-text-area, .native-menu):is(input, select, textarea) {
     min-height: var(--apple-touch-height);
     font-size: var(--apple-type-form-mobile);

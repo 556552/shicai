@@ -222,10 +222,9 @@
   max-width: 168px;
 }
 
-.history-tools .native-date-field {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--apple-space-1-5);
+/* 筛选项共用纵向标签，混排复选框也与输入控件底边对齐。 */
+.history-tools {
+  align-items: flex-end;
 }
 
 .group-list,
@@ -1584,7 +1583,7 @@
 .apple-widget-sparkle{color:var(--apple-accent)}
 .apple-widget-actions{display:flex;align-items:center;gap:var(--apple-space-1)}
 .apple-widget-btn{padding:var(--apple-space-0-5);border:0;border-radius:50%;color:var(--apple-text-secondary);background:transparent;cursor:pointer}
-.apple-widget-body{flex:1;min-height:0;display:flex;align-items:center;padding:var(--apple-space-2) 0;cursor:pointer}
+.apple-widget-body{flex:1;min-height:0;display:flex;align-items:center;padding:var(--apple-space-2) 0}
 .apple-widget-content{margin:0;font-size: var(--apple-type-subheadline);line-height:var(--apple-leading-compact);color:var(--apple-text);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .apple-widget-footer{display:flex;align-items:center;gap:var(--apple-space-2);font-size: var(--apple-type-caption-2)}
 .apple-widget-progress{flex:1;height:4px;border-radius:var(--apple-radius-pill);background:var(--apple-fill-quaternary);overflow:hidden}
@@ -1597,5 +1596,5 @@
 .universe-title{display:flex;align-items:center;gap:var(--apple-space-1-5)}
 .universe-icon{color:var(--apple-accent)}
 .universe-reset-btn{display:inline-flex;align-items:center;gap:var(--apple-space-1);padding:var(--apple-space-1) var(--apple-space-2);border:0;border-radius:var(--apple-radius-pill);font-size: var(--apple-type-caption-2);color:var(--apple-text-secondary);background:var(--apple-surface-secondary);cursor:pointer}
-.knowledge-universe-canvas{width:100%;height:420px;border-radius:var(--apple-radius-control);background:var(--apple-canvas-immersive);cursor:grab;touch-action:none}
+.knowledge-universe-canvas{width:100%;height:420px;border-radius:var(--apple-radius-control);background:var(--apple-canvas-immersive);color:var(--semantic-text-on-action);cursor:grab;touch-action:none}
 .knowledge-universe-canvas:active{cursor:grabbing}

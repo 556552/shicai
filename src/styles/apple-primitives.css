@@ -71,7 +71,9 @@
   background: var(--semantic-destructive-fill-pressed);
 }
 
+/* 图标按钮保持独立命中区域，窄工具行也不能把图标挤出按钮边界。 */
 .native-icon-button {
+  flex-shrink: 0;
   position: relative;
   width: var(--apple-icon-control-height);
   min-height: var(--apple-icon-control-height);
@@ -113,6 +115,8 @@
 .native-field-shell,
 .native-search-field {
   min-width: 0;
+  /* 外壳包含描边；不能再把完整输入高度叠加到上下边框上。 */
+  height: var(--apple-control-height);
   display: inline-flex;
   align-items: center;
   gap: var(--apple-space-2);
@@ -131,6 +135,7 @@
 
 .native-field-shell :is(.native-input, .native-text-field),
 .native-search-field .native-search-input {
+  height: 100%;
   border: 0;
   background: transparent;
   box-shadow: none;
@@ -555,14 +560,13 @@ kbd,
 }
 
 .native-select-field label {
-  position: relative;
   min-width: 0;
   min-height: var(--apple-control-height);
   display: inline-flex;
   align-items: center;
   gap: var(--apple-space-2);
-  padding: 0 var(--apple-space-8) 0 var(--apple-space-2-5);
-  border: 0.5px solid var(--apple-separator);
+  padding: 0 0 0 var(--apple-space-2-5);
+  border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);
   color: var(--apple-text);
   background: var(--apple-surface-secondary);
@@ -571,8 +575,8 @@ kbd,
 }
 
 /* macOS popup buttons signal "choose one" with stacked up/down chevrons, not a single caret. */
-.native-select-field label::before,
-.native-select-field label::after,
+.native-select-control::before,
+.native-select-control::after,
 .native-menu-field::before,
 .native-menu-field::after {
   content: '';
@@ -586,27 +590,40 @@ kbd,
   opacity: 0.68;
 }
 
-.native-select-field label::before,
+.native-select-control::before,
 .native-menu-field::before {
   top: calc(50% - calc(var(--apple-space-1-5) + var(--apple-space-px)));
   transform: rotate(-135deg);
 }
 
-.native-select-field label::after,
+.native-select-control::after,
 .native-menu-field::after {
   top: calc(50% + var(--apple-space-px));
   transform: rotate(45deg);
 }
 
-.native-select-field span {
-  flex: 0 0 auto;
+/* 标签可完整换行，窄控件仍为当前值和箭头保留可读空间。 */
+.native-select-label {
+  min-width: 0;
+  flex: 0 1 auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
+.native-select-control {
+  position: relative;
+  min-width: min(100%, var(--apple-space-12));
+  flex: 1 1 auto;
+  display: flex;
+}
+
+/* 默认横排外壳已含描边；独立字段的业务高度仍可覆盖内部选择器。 */
 .native-select {
-  min-width: 0;
-  min-height: 28px;
-  padding: 0;
+  height: calc(var(--apple-control-height) - 2 * var(--apple-space-px));
+  padding: 0 var(--apple-space-8) 0 0;
   border: 0;
+  /* WebKit 的原生选项溢出须在 select 内部收束，外部焦点环仍可完整绘制。 */
+  overflow: hidden;
   color: var(--apple-text);
   background: transparent;
   font: inherit;

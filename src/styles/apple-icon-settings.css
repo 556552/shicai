@@ -3,9 +3,7 @@
 .icon-settings-panel .system-settings-card-head small { font: var(--apple-weight-regular) var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
 .icon-settings-panel .form-grid.icon-settings-fields { display: grid; min-width: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--apple-space-3); }
 .icon-settings-fields .native-select-field label { width: 100%; gap: var(--apple-space-1); padding: 0; border: 0; background: transparent; }
-.icon-settings-fields .native-select-field label > span { font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
-.icon-settings-fields .native-select-field label::before { top: calc(100% - var(--icon-settings-control-height) / 2 - var(--apple-space-1-5) - var(--apple-space-px)); }
-.icon-settings-fields .native-select-field label::after { top: calc(100% - var(--icon-settings-control-height) / 2 + var(--apple-space-px)); }
+.icon-settings-fields .native-select-label { font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .icon-settings-fields { --icon-settings-control-height: var(--apple-control-height); }
 .icon-settings-fields .native-select { box-sizing: border-box; width: 100%; min-height: var(--icon-settings-control-height); padding: 0 var(--apple-space-8) 0 var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-field); background: var(--apple-surface); font: var(--apple-weight-regular) var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
 .icon-settings-preview-list { display: grid; min-width: 0; gap: 0; }

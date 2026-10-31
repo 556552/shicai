@@ -69,8 +69,7 @@
 /* 筛选与图谱只在工作台采用紧凑布局，不影响关系面板里的共享组件。 */
 .material-graph-workbench-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--apple-space-3);padding:0;border:0;background:transparent}
 .material-graph-workbench-filters :is(.native-select-field label,.material-relation-search){display:grid;width:100%;grid-column:auto;gap:var(--apple-space-1);padding:0;border:0;background:transparent}
-.material-graph-workbench-filters .native-select-field label::before,.material-graph-workbench-filters .native-select-field label::after{display:none}
-.material-graph-workbench-filters label>span{font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption);color:var(--apple-text-secondary)}
+.material-graph-workbench-filters label>span:not(.native-select-control){font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption);color:var(--apple-text-secondary)}
 .material-graph-workbench-filters :is(select,input){width:100%;min-width:0;height:36px;min-height:36px;padding:var(--apple-space-1) var(--apple-space-2);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-field);background:var(--apple-surface);font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form)}
 .material-graph-workbench-refresh{justify-self:start;min-width:80px;height:36px;min-height:36px;padding:0 var(--apple-space-3);border:0;font-size:var(--apple-type-subheadline);line-height:var(--apple-leading-caption)}
 .material-graph-workbench-dialog .material-graph-canvas{display:block;height:280px;min-height:280px;border:0;border-radius:0;background:var(--apple-bg-elevated)}
@@ -107,10 +106,9 @@
 .material-relations-subview .material-relation-switch.has-thumb>.native-segmented-option.active{background:var(--apple-control)}
 .material-relations-subview .material-relation-overview-filters{gap:var(--apple-space-3);padding:0;border:0;border-radius:0;background:transparent}
 .material-relations-subview :is(.material-relation-overview-filters,.material-relation-editor,.material-relation-type-editor,.material-relation-type-options) .native-select-field>label{display:grid;width:100%;gap:var(--apple-space-1);padding:0;border:0;background:transparent}
-.material-relations-subview :is(.material-relation-overview-filters,.material-relation-editor,.material-relation-type-editor,.material-relation-type-options) .native-select-field>label::before,
-.material-relations-subview :is(.material-relation-overview-filters,.material-relation-editor,.material-relation-type-editor,.material-relation-type-options) .native-select-field>label::after{display:none}
 .material-relations-subview :is(.material-relation-overview-filters,.material-relation-editor,.material-relation-type-editor,.material-relation-type-options) :is(select.native-select,input.native-text-field){width:100%;min-width:0;height:36px;min-height:36px;padding:var(--apple-space-1) var(--apple-space-2);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-field);background:var(--apple-surface);color:var(--apple-text);font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form)}
-.material-relations-subview :is(.native-select-field label>span,.material-relation-search>span,.material-relation-type-editor>label>span,.material-relation-type-color-field>span){color:var(--apple-text-secondary);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
+.material-graph-workbench-filters select.native-select,.material-relations-subview .native-select-control select.native-select{padding-inline-end:var(--apple-space-8)}
+.material-relations-subview :is(.native-select-label,.material-relation-search>span,.material-relation-type-editor>label>span,.material-relation-type-color-field>span){color:var(--apple-text-secondary);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
 .material-relations-subview :is(.material-relation-editor,.material-relation-type-editor){grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--apple-space-3);margin:0;padding:0;border:0;border-radius:0;background:transparent}
 .material-relations-subview .material-relation-editor>.material-relation-subview-header{grid-column:1/-1}
 .material-relations-subview .material-relation-editor>.material-relation-switch{justify-self:start}

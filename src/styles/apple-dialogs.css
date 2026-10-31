@@ -2251,11 +2251,10 @@
 .material-series-dialog .form-grid { gap: var(--apple-space-3); }
 .material-series-dialog :is(.form-grid label, .native-select-field label, .material-series-format details) { display: grid; align-items: stretch; gap: var(--apple-space-1); }
 .material-series-dialog .native-select-field label { width: 100%; padding: 0; border: 0; background: transparent; }
-.material-series-dialog :is(.form-grid label > span, .native-select-field label > span) { font-size: var(--apple-type-subheadline); line-height: var(--apple-leading-caption); font-weight: var(--apple-weight-medium); color: var(--apple-text-secondary); }
+.material-series-dialog :is(.form-grid label > span:not(.native-select-control), .native-select-label) { font-size: var(--apple-type-subheadline); line-height: var(--apple-leading-caption); font-weight: var(--apple-weight-medium); color: var(--apple-text-secondary); }
 .material-series-dialog :is(input, select, textarea) { width: 100%; min-width: 0; font-size: var(--apple-type-body); line-height: var(--apple-leading-form); font-weight: var(--apple-weight-regular); }
 .material-series-dialog :is(input, select) { height: 36px; min-height: 36px; padding: var(--apple-space-1) var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-field); background: var(--apple-surface); }
-.material-series-dialog .native-select-field label::before { top: calc(100% - var(--apple-space-6) - var(--apple-space-px)); }
-.material-series-dialog .native-select-field label::after { top: calc(100% - var(--apple-space-4) - var(--apple-space-px)); }
+.material-series-dialog select.native-select { padding-inline-end: var(--apple-space-8); }
 .material-series-dialog :is(summary, .system-settings-card-head strong) { font-size: var(--apple-type-section); line-height: var(--apple-leading-form); font-weight: var(--apple-weight-medium); }
 .material-series-dialog summary { cursor: pointer; }
 .material-series-dialog .material-series-format details { gap: var(--apple-space-3); }
