@@ -57,7 +57,7 @@ import { copyRenderedElement, DISPLAY_CARD_SELECTOR } from './richCopy'
 import type { ImagePreviewViewerProps } from './modules/resultViewImageViewer'
 import { ResultDocumentItem } from './resultDocumentView'
 import { splitResultDocument } from './resultDocumentContent'
-import { initialResultGridWidth, resolveResultViewMode, resultGridColumnCount } from './resultGridLayout'
+import { initialResultGridWidth, resolveResultViewMode, resolveItemDisplayMode, resultGridColumnCount, virtualRowHeight } from './resultGridLayout'
 import {
   type MaterialAsset,
   type MediaHistoryPayload,
@@ -115,6 +115,7 @@ export function MediaResultGrid({
   textViewMode = 'auto',
   expandedKeys = new Set<string>(),
   fullscreen = false,
+  renderMarker,
   showMediaDetails = true,
   showDiagnostics = false,
   onFeedback,
@@ -135,6 +136,7 @@ export function MediaResultGrid({
   textViewMode?: ResultTextViewMode
   expandedKeys?: Set<string>
   fullscreen?: boolean
+  renderMarker?: (index: number) => ReactNode
   showMediaDetails?: boolean
   showDiagnostics?: boolean
   onFeedback?: (display: DisplayItem) => void
@@ -284,6 +286,7 @@ export function MediaResultGrid({
       <ResultDisplayCard
         plainPresentation={!fullscreen && displayMode === 'auto' && !model.displayInput.config?.presetId && !model.displayInput.config?.fieldMappings?.length && (!model.displayInput.config?.defaultMode || model.displayInput.config.defaultMode === 'auto')}
         fullscreen={fullscreen}
+        renderMarker={renderMarker}
         showFullSource={fullscreen}
         showMediaDetails={showMediaDetails}
         sourceLabel={model.item?.groupId ? sourceGroupNames?.get(model.item.groupId) : undefined}
@@ -354,6 +357,7 @@ export function TextResultPreview({
   emptyText = '还没有生成结果',
   emptyAction,
   fullscreen = false,
+  renderMarker,
   showDiagnostics = false,
   onFeedback,
   onCopyDisplay,
@@ -369,6 +373,7 @@ export function TextResultPreview({
   emptyAction?: ReactNode
   emptyText?: ReactNode
   fullscreen?: boolean
+  renderMarker?: (index: number) => ReactNode
   showDiagnostics?: boolean
   onFeedback?: (display: DisplayItem) => void
   onCopyDisplay?: (display: DisplayItem) => void
@@ -416,6 +421,7 @@ export function TextResultPreview({
     const card = (
       <ResultDisplayCard
         fullscreen={fullscreen}
+        renderMarker={renderMarker}
         showFullSource={fullscreen}
         plainPresentation={!fullscreen && displayMode === 'auto' && !displayConfig?.presetId && !displayConfig?.fieldMappings?.length && (!displayConfig?.defaultMode || displayConfig.defaultMode === 'auto')}
         display={display}
@@ -785,24 +791,6 @@ function nearestScrollableParent(element: HTMLElement) {
   return document.documentElement
 }
 
-function virtualRowHeight(mode: Exclude<ResultDisplayMode, 'auto'>, density: ResultDensity) {
-  const densityOffset = density === 'compact' ? -18 : density === 'presentation' ? 48 : density === 'comfortable' ? 18 : 0
-  const base = mode === 'document' ? 260 : mode === 'raw' ? 190 : mode === 'table' ? 150 : 104
-  return Math.max(72, base + densityOffset)
-}
-
-function resolveItemDisplayMode(
-  requestedMode: ResultDisplayMode,
-  resolvedMode: Exclude<ResultDisplayMode, 'auto'>,
-  display: DisplayItem,
-): ResultItemDisplayMode {
-  if (requestedMode !== 'auto') return resolvedMode
-  if (resolvedMode === 'document') return 'document'
-  if (display.preferredMode === 'raw' || resolvedMode === 'raw') return 'raw'
-  if (resolvedMode === 'list') return 'list'
-  return display.preferredMode
-}
-
 function ResultDisplayCard({
   display,
   mode,
@@ -811,6 +799,7 @@ function ResultDisplayCard({
   markdownConfig,
   forceMarkdown = false,
   fullscreen = false,
+  renderMarker,
   plainPresentation = false,
   showFullSource = false,
   sourceLabel,
@@ -835,6 +824,7 @@ function ResultDisplayCard({
   markdownConfig?: DisplayMarkdownConfig
   forceMarkdown?: boolean
   fullscreen?: boolean
+  renderMarker?: (index: number) => ReactNode
   plainPresentation?: boolean
   showFullSource?: boolean // 全屏各密度均直接展示原文，不提供展开/收起操作。
   sourceLabel?: string
@@ -956,6 +946,7 @@ function ResultDisplayCard({
   const card = (
     <article
       className={cardClass}
+      data-result-mark-index={renderMarker ? display.index : undefined}
       ref={measureRef}
       onLoadCapture={fullscreen ? (event) => {
         const image = event.target
@@ -971,6 +962,7 @@ function ResultDisplayCard({
         setActionsOpen(true)
       }}
     >
+        {renderMarker?.(display.index)}
         <div className="media-result-content">
           <div className="media-result-card-head">
             <div>

@@ -1,4 +1,4 @@
-import { resolveResultDisplayMode, type DisplayItem, type ResultDisplayMode } from './displayEngine'
+import { resolveResultDisplayMode, type DisplayItem, type ResultDisplayMode, type ResultItemDisplayMode } from './displayEngine'
 import type { ResultDensity } from './resultTypes'
 
 // 展示模式与虚拟网格共用布局规则，结果视图只保留状态和渲染编排。
@@ -37,4 +37,22 @@ export function resultGridColumnCount(
   const columns = Math.max(1, Math.floor((width + gap) / (minWidth + gap)))
   // 紧凑模式铺满可用宽度，不限列数；其他密度保留阅读宽度，不缩小内容字体。
   return density === 'compact' ? columns : Math.min(density === 'presentation' ? 1 : 2, columns)
+}
+
+export function virtualRowHeight(mode: Exclude<ResultDisplayMode, 'auto'>, density: ResultDensity) {
+  const densityOffset = density === 'compact' ? -18 : density === 'presentation' ? 48 : density === 'comfortable' ? 18 : 0
+  const base = mode === 'document' ? 260 : mode === 'raw' ? 190 : mode === 'table' ? 150 : 104
+  return Math.max(72, base + densityOffset)
+}
+
+export function resolveItemDisplayMode(
+  requestedMode: ResultDisplayMode,
+  resolvedMode: Exclude<ResultDisplayMode, 'auto'>,
+  display: DisplayItem,
+): ResultItemDisplayMode {
+  if (requestedMode !== 'auto') return resolvedMode
+  if (resolvedMode === 'document') return 'document'
+  if (display.preferredMode === 'raw' || resolvedMode === 'raw') return 'raw'
+  if (resolvedMode === 'list') return 'list'
+  return display.preferredMode
 }

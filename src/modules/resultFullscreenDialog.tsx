@@ -1,3 +1,4 @@
+import { useResultFullscreenMarking } from './resultFullscreenMarking'
 import moreAsset from '../assets/common/more-horizontal.svg'
 import { Copy } from 'lucide-react'
 import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
@@ -141,6 +142,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
   const toolbarRef = useRef<HTMLDivElement>(null)
   const controlsAutoHideMs = props.controlsAutoHideMs ?? DEFAULT_CONTROLS_AUTO_HIDE_MS
   const chromeInset = useMobileChromeInset()
+  const marking = useResultFullscreenMarking(props.resultCount)
 
   // 中文注释：交互后先展示控制条，并重置自动隐藏倒计时。
   const revealControls = useCallback(() => {
@@ -261,7 +263,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
             </div>
           </header>
 
-          <div className="result-fullscreen-body">
+          <div className="result-fullscreen-body" onClick={marking.onClick}>
             <div className="result-fullscreen-stream">
               {props.backgroundLoading || backgroundState === 'fallback' ? <div className="result-fullscreen-notice" role="status">{props.backgroundLoading ? '正在读取背景…' : '动态背景暂不可用，已显示静态背景'}</div> : null}
               {props.hasStructuredResult && props.mediaPayload ? (
@@ -283,6 +285,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                     onCopyDisplay={props.onCopyDisplay}
                     onToggleExpanded={props.onToggleExpanded}
                     fullscreen
+                    renderMarker={marking.renderMarker}
                     onOpenImage={props.onOpenImage}
                   />
                   <LoadMoreButton hiddenCount={props.hiddenResultCount} pageSize={props.resultPageSize} onLoad={props.onLoadMore} />
@@ -302,6 +305,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                     onCopyDisplay={props.onCopyDisplay}
                     onToggleExpanded={props.onToggleExpanded}
                     fullscreen
+                    renderMarker={marking.renderMarker}
                   />
                   <LoadMoreButton hiddenCount={props.hiddenResultCount} pageSize={props.resultPageSize} onLoad={props.onLoadMore} />
                 </>

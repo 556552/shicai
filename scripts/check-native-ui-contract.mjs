@@ -78,6 +78,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/TimerWidget.tsx', new Set(["../styles/apple-timer.css"])],
   ['src/modules/backgroundsWorkspacePage.tsx', new Set(["../styles/apple-effects.css"])],
   ['src/modules/FullscreenDynamicBackground.tsx', new Set(["../styles/apple-effects.css"])],
+  ['src/modules/resultFullscreenMarking.tsx', new Set(["../styles/apple-result-marking.css"])],
   ['src/modules/QuoteSpotlightDetail.tsx', new Set(["../styles/apple-quote-spotlight-detail.css"])],
   ['src/modules/quoteManagerDialog.tsx', new Set(["../styles/apple-quote-manager-enhancements.css"])],
   ['src/modules/spiderVerseStyleLoader.ts', new Set(["../styles/apple-spider-verse.css", "../styles/apple-spider-verse-scenes.css", "../styles/apple-spider-verse-showcase.css", "../styles/apple-spider-verse-showcase-enhanced.css", "../styles/apple-spider-verse-kiss.css", "../styles/apple-spider-verse-finale.css", "../styles/apple-spider-verse-cinematic.css", "../styles/apple-cinematic-shot.css"])],

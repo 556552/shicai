@@ -1,0 +1,26 @@
+/* 仅全屏卡片采用竖长比例；正文可自然撑高，对号不参与虚拟行测量。 */
+.result-fullscreen .collection-card .media-result-card {
+  width: 100%;
+  min-width: 0;
+  aspect-ratio: 2 / 3;
+  min-height: 160px;
+  align-content: start;
+  border-radius: var(--apple-radius-control);
+}
+
+.result-fullscreen .media-result-card[data-result-mark-index] {
+  padding-bottom: var(--apple-space-10);
+  cursor: pointer;
+}
+
+.result-fullscreen .media-result-card > .result-mark-toggle {
+  position: absolute;
+  inset: auto var(--apple-space-1) var(--apple-space-2);
+  height: var(--apple-space-7);
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--apple-red);
+  background: transparent;
+}
+.result-mark-toggle[aria-pressed='false'] svg { visibility: hidden; }

@@ -208,11 +208,6 @@
   justify-content: flex-end;
 }
 
-.result-fullscreen .media-result-card {
-  position: relative;
-  overflow: hidden;
-}
-
 .result-fullscreen .media-result-card > * {
   position: relative;
   z-index: 1;
@@ -1764,23 +1759,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.result-fullscreen .result-expand-button {
-  color: var(--apple-immersive-text-secondary);
-}
-
-.result-fullscreen .media-result-card-head strong {
-  color: var(--apple-immersive-text);
-  font-size: var(--apple-type-title-2);
-  font-weight: var(--apple-weight-medium);
-  line-height: var(--apple-leading-section);
-}
-
-.result-fullscreen .media-result-card-head em {
-  color: var(--apple-immersive-text-tertiary);
-  font-size: var(--apple-type-caption);
-  line-height: var(--apple-leading-compact);
-}
-
 /* The image becomes the hero; its filename is a quiet caption instead of an overlay. */
 .result-fullscreen .media-result-images {
   min-width: 0;
@@ -2144,8 +2122,6 @@
 }
 .result-fullscreen .media-result-card-meta > span::after { content: none; }
 .result-fullscreen .media-result-card.text-only .display-body-clamp-measure > pre { margin: 0; color: var(--apple-immersive-text); font-family: var(--apple-font); font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
-.result-fullscreen .media-result-card:is(.text-only, .has-media) .result-expand-button { width: 110px; min-height: 36px; margin: 0; justify-content: center; color: var(--apple-immersive-link); }
-.result-fullscreen .media-result-card:is(.text-only, .has-media) .result-expand-button svg { display: none; }
 @media (max-width: 600px) { .result-fullscreen .result-collection:is(.collection-document, .collection-raw), .result-fullscreen .text-result-preview.result-collection:is(.collection-document, .collection-raw) .text-result-list { padding: var(--apple-space-4); } .result-table-row { grid-template-columns: 12% 58% 30%; } }
 
 .result-fullscreen .media-result-grid.fullscreen.mode-list, .result-fullscreen .text-result-preview.fullscreen.mode-list .text-result-list { width: 100%; grid-template-columns: minmax(0, 1fr); }
@@ -2212,7 +2188,6 @@
 
 .result-fullscreen.controls-hidden .result-fullscreen-header:not(:focus-within) .result-fullscreen-toolbar > :not([data-result-close]) { display: none; }
 
-.result-fullscreen.compact .media-result-card:not(.expanded) .media-result-card-head strong { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 图片内容占满卡片可用宽度，操作菜单不参与正文测量。 */
 .result-fullscreen .media-result-card-head > div { width: 100%; min-width: 0; }
 .result-fullscreen .media-result-card .display-card-menu-anchor { position: absolute; top: var(--apple-space-3); right: var(--apple-space-3); }
