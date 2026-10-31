@@ -206,7 +206,7 @@ acquire_remote_ops_lock() {
   REMOTE_OPS_LOCK_LOG="$(mktemp)"
   "${SSH_BASE[@]}" "${CLOUD_USER}@${CLOUD_HOST}" \
     "set -e; APP_DIR='${APP_DIR}'; OPS_LOCK_FILE='${OPS_LOCK_FILE}'; ${REMOTE_OPS_LOCK_SUPPORT}
-lock_file=\$(ops_lock_file); exec 200>\"\${lock_file}\"; flock -n 200 || { echo '已有部署、回滚或备份占用运维锁' >&2; exit 75; }; echo LOCKED; exec sleep 86400" \
+lock_file=\$(ops_lock_file); exec 200>\"\${lock_file}\"; flock -n 200 || { echo '已有部署、回滚或备份占用运维锁' >&2; exit 75; }; acquire_legacy_ops_lock; echo LOCKED; exec sleep 86400" \
     >"${REMOTE_OPS_LOCK_LOG}" 2>&1 &
   REMOTE_OPS_LOCK_PID=$!
   local i
@@ -326,7 +326,7 @@ rollback() {
     fi
     echo "部署失败，开始回滚：${ROLLBACK_DIR}" >&2
     set +e
-    remote "set -e; ${REMOTE_COMPOSE} if [ ! -f '${ROLLBACK_DIR}/docker-compose.yml' ]; then echo '没有可用回滚点，跳过代码回滚' >&2; exit 0; fi; rsync -a --delete --exclude '.env' --exclude 'server-data/' '${ROLLBACK_DIR}/' '${APP_DIR}/'; cd '${APP_DIR}'; if [ ! -f docker-compose.memory.yml ] && [ -f .env ]; then tmp=\$(mktemp); grep -v '^COMPOSE_FILE=' .env > \"\${tmp}\" || true; printf 'COMPOSE_FILE=docker-compose.yml\\n' >> \"\${tmp}\"; cat \"\${tmp}\" > .env; rm -f \"\${tmp}\"; fi; set -a; if [ -f .release.env ]; then . ./.release.env; fi; if [ -f .env ]; then . ./.env; fi; set +a; compose -p '${COMPOSE_PROJECT}' rm -sf app caddy; compose -p '${COMPOSE_PROJECT}' up -d --no-build app caddy"
+    remote "set -e; ${REMOTE_COMPOSE} if [ ! -f '${ROLLBACK_DIR}/docker-compose.yml' ]; then echo '没有可用回滚点，跳过代码回滚' >&2; exit 0; fi; rsync -a --delete --exclude '.ops.lock' --exclude '.ops.lock.holding/' --exclude '.env' --exclude 'server-data/' '${ROLLBACK_DIR}/' '${APP_DIR}/'; cd '${APP_DIR}'; if [ ! -f docker-compose.memory.yml ] && [ -f .env ]; then tmp=\$(mktemp); grep -v '^COMPOSE_FILE=' .env > \"\${tmp}\" || true; printf 'COMPOSE_FILE=docker-compose.yml\\n' >> \"\${tmp}\"; cat \"\${tmp}\" > .env; rm -f \"\${tmp}\"; fi; set -a; if [ -f .release.env ]; then . ./.release.env; fi; if [ -f .env ]; then . ./.env; fi; set +a; compose -p '${COMPOSE_PROJECT}' rm -sf app caddy; compose -p '${COMPOSE_PROJECT}' up -d --no-build app caddy"
   fi
   exit "${status}"
 }
@@ -603,7 +603,7 @@ fi
 
 echo "保存代码回滚点：${ROLLBACK_DIR}"
 if [[ "${APP_EXISTS}" == "1" ]]; then
-  remote "set -e; ${REMOTE_COMPOSE} rm -rf '${ROLLBACK_DIR}'; mkdir -p '${ROLLBACK_DIR}'; rsync -a --delete --exclude 'server-data/' '${APP_DIR}/' '${ROLLBACK_DIR}/'; if [ ! -f '${ROLLBACK_DIR}/.release.env' ]; then cd '${APP_DIR}'; current_container=\$(compose -p '${COMPOSE_PROJECT}' ps -q app); current_image=\$(docker inspect --format '{{.Config.Image}}' \"\${current_container}\" 2>/dev/null || true); if [ -n \"\${current_image}\" ]; then printf 'APP_IMAGE=%s\nAPP_RELEASE_SHA=\nAPP_RELEASE_ID=legacy\n' \"\${current_image}\" > '${ROLLBACK_DIR}/.release.env'; fi; fi"
+  remote "set -e; ${REMOTE_COMPOSE} rm -rf '${ROLLBACK_DIR}'; mkdir -p '${ROLLBACK_DIR}'; rsync -a --delete --exclude '.ops.lock' --exclude '.ops.lock.holding/' --exclude 'server-data/' '${APP_DIR}/' '${ROLLBACK_DIR}/'; if [ ! -f '${ROLLBACK_DIR}/.release.env' ]; then cd '${APP_DIR}'; current_container=\$(compose -p '${COMPOSE_PROJECT}' ps -q app); current_image=\$(docker inspect --format '{{.Config.Image}}' \"\${current_container}\" 2>/dev/null || true); if [ -n \"\${current_image}\" ]; then printf 'APP_IMAGE=%s\nAPP_RELEASE_SHA=\nAPP_RELEASE_ID=legacy\n' \"\${current_image}\" > '${ROLLBACK_DIR}/.release.env'; fi; fi"
 else
   remote "set -e; rm -rf '${ROLLBACK_DIR}'; mkdir -p '${ROLLBACK_DIR}'"
 fi
@@ -614,7 +614,7 @@ remote "set -e; mkdir -p '${APP_DIR}'; if [ ! -f '${APP_DIR}/.env' ]; then cp '$
 # 回滚点已备好：正式目录 rsync --delete 开始前必须能从 ROLLBACK_DIR 恢复。
 SWITCHED=1
 echo "切换正式目录"
-remote "set -e; ${REMOTE_COMPOSE} rsync -a --delete --exclude '.env' --exclude 'server-data/' '${STAGING_DIR}/' '${APP_DIR}/'"
+remote "set -e; ${REMOTE_COMPOSE} rsync -a --delete --exclude '.ops.lock' --exclude '.ops.lock.holding/' --exclude '.env' --exclude 'server-data/' '${STAGING_DIR}/' '${APP_DIR}/'"
 
 if [[ "${HOST_GUARD_APPLY_LIMITS}" == "1" ]]; then
   echo "按主机内存写入容器与 MySQL 上限"

@@ -1,4 +1,4 @@
-/* global window, IDBObjectStore */
+/* global window, indexedDB, IDBObjectStore */
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { build } from 'esbuild'
@@ -69,6 +69,20 @@ try {
       })
       assert.match(quota, /本次修改未保存/)
       assert.deepEqual(await pages[0].evaluate(() => window.api.ai.exportCustomKnowledge()), current)
+      // put 已成功仍可能整笔事务回滚；此时不得发布成功或改变持久化内容。
+      const lateAbort = await pages[0].evaluate(async () => {
+        const original = IDBObjectStore.prototype.put
+        IDBObjectStore.prototype.put = function (...args) {
+          const request = original.apply(this, args)
+          request.addEventListener('success', () => this.transaction.abort())
+          return request
+        }
+        try { await window.api.ai.addCustomKnowledgeEntry(window.draft); return 'unexpected success' }
+        catch (error) { return error.message }
+        finally { IDBObjectStore.prototype.put = original }
+      })
+      assert.match(lateAbort, /本次修改未保存/)
+      assert.deepEqual(await pages[0].evaluate(() => window.api.ai.exportCustomKnowledge()), current)
       const examDraft = { title: '应试', summary: '摘要', categoryId: 'simulation', steps: ['步骤'], aliases: [], keywords: [], formats: ['通用'], boundary: '', rationale: '', sourceNote: '' }
       await Promise.all(pages.map((page) => page.evaluate((draft) => window.api.exam.saveCustomExamKnowledge(draft), examDraft)))
       assert.equal((await pages[0].evaluate(() => window.api.exam.exportCustomExamKnowledge())).entries.length, 2)
@@ -89,8 +103,35 @@ try {
       assert.match(failedMigration.message, /本次修改未保存/)
       assert.equal(failedMigration.legacy, JSON.stringify(legacy))
       assert.equal(failedMigration.restored.entries.length, 1)
+      // 合法 JSON 的坏集合不能被后续新增覆盖，也不能导出成看似成功的空备份。
+      const corrupt = await migrationPage.evaluate(async ({ key, draft }) => {
+        const db = await new Promise((resolve, reject) => {
+          const request = indexedDB.open('random-token-studio-local-knowledge-v1', 1)
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+        const original = { version: 1, customEntries: { recoverable: draft } }
+        const transaction = db.transaction('collections', 'readwrite')
+        transaction.objectStore('collections').put(original, key)
+        await new Promise((resolve, reject) => { transaction.oncomplete = resolve; transaction.onabort = reject })
+        const api = await import('/bundle.js')
+        const errors = []
+        for (const action of [() => api.ai.addCustomKnowledgeEntry(draft), () => api.ai.exportCustomKnowledge()]) {
+          try { await action(); errors.push('unexpected success') } catch (error) { errors.push(error.message) }
+        }
+        const saved = await new Promise((resolve, reject) => {
+          const request = db.transaction('collections').objectStore('collections').get(key)
+          request.onsuccess = () => resolve(request.result)
+          request.onerror = () => reject(request.error)
+        })
+        db.close()
+        return { errors, unchanged: JSON.stringify(saved) === JSON.stringify(original) }
+      }, { key: legacyKey, draft })
+      assert.equal(corrupt.unchanged, true)
+      assert.equal(corrupt.errors.length, 2)
+      assert.ok(corrupt.errors.every((message) => message.includes('原有本机知识')))
       await migrationContext.close()
-      console.log(`${name}: migration/reload, 20 concurrent additions, one conflicting edit, cross-page refresh, latest export, quota failure and migration retry passed`)
+      console.log(`${name}: migration/reload, 20 concurrent additions, one conflicting edit, cross-page refresh, latest export, quota failure, post-put transaction abort, migration retry and corrupt storage preservation passed`)
     } finally { await browser.close() }
   }
 } finally { server.close() }

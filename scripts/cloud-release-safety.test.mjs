@@ -43,6 +43,43 @@ with lock.open('w') as first:
   }
 })
 
+test('new operations interlock with legacy backup locks across publication', (t) => {
+  if (process.platform === 'win32' || run('python3', ['--version']).status !== 0 || run('rsync', ['--version']).status !== 0) return t.skip('requires POSIX, Python and rsync')
+  const root = temporary(t); const app = path.join(root, 'app'); const staging = path.join(root, 'staging'); const bin = path.join(root, 'bin')
+  for (const directory of [app, staging, bin]) mkdirSync(directory)
+  // Exercise real OS flock semantics on macOS too; the shell retains the inherited file descriptor.
+  executable(path.join(bin, 'flock'), '#!/usr/bin/env python3\nimport fcntl, sys\ntry: fcntl.flock(int(sys.argv[-1]), fcntl.LOCK_EX | fcntl.LOCK_NB)\nexcept BlockingIOError: sys.exit(1)\n')
+  const check = path.join(root, 'check.py')
+  writeFileSync(check, `
+import fcntl, pathlib, subprocess, sys
+app, staging = map(pathlib.Path, sys.argv[1:])
+legacy = app / '.ops.lock'
+inode = legacy.stat().st_ino
+subprocess.run(['rsync', '-a', '--delete', '--exclude', '.ops.lock', '--exclude', '.ops.lock.holding/', str(staging)+'/', str(app)+'/'], check=True)
+assert legacy.stat().st_ino == inode
+with legacy.open('w') as old_backup:
+    try: fcntl.flock(old_backup, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError: pass
+    else: raise AssertionError('legacy backup bypassed the current publication lock')
+`)
+  const environment = { ...process.env, PATH: `${bin}:${process.env.PATH}`, APP_DIR: app, OPS_LOCK_FILE: '', OPS_LOCK_HELD: '', OPS_LOCK_DIR: '', OPS_LEGACY_LOCK_DIR: '' }
+  const heldByNew = run('bash', ['-c', '. "$1"; acquire_ops_lock || exit; python3 "$2" "$APP_DIR" "$3"', 'lock-test', script('cloud-ops-lock.sh'), check, staging], { env: environment })
+  assert.equal(heldByNew.status, 0, heldByNew.stderr)
+  const heldByOld = run('python3', ['-c', `
+import fcntl, pathlib, subprocess, sys
+with (pathlib.Path(sys.argv[1]) / '.ops.lock').open('w') as legacy:
+    fcntl.flock(legacy, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    result = subprocess.run(['bash', '-c', '. "$1"; acquire_ops_lock', 'lock-test', sys.argv[2]], capture_output=True, text=True)
+    assert result.returncode != 0, 'current operation bypassed an active legacy backup'
+`, app, script('cloud-ops-lock.sh')], { env: environment })
+  assert.equal(heldByOld.status, 0, heldByOld.stderr)
+  for (const name of ['cloud-deploy.sh', 'cloud-rollback.sh']) {
+    const source = readFileSync(script(name), 'utf8')
+    assert.match(source, /acquire_legacy_ops_lock;/)
+    for (const command of source.matchAll(/rsync -a --delete[^;]+/g)) assert.match(command[0], /--exclude '\.ops.lock' --exclude '\.ops.lock.holding\/'/)
+  }
+})
+
 test('custom operations locks cannot live inside the deployment tree or follow symlinks', (t) => {
   if (process.platform === 'win32') return t.skip('requires POSIX paths')
   const root = temporary(t); const app = path.join(root, 'app'); mkdirSync(app)

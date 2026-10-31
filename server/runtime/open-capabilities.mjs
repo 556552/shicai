@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { request as requestHttp } from 'node:http'
 import { request as requestHttps } from 'node:https'
 import { isIP } from 'node:net'
-import { ensurePrivateFileMode, writePrivateTextFile } from '../utils/private-files.mjs'
+import { ensurePrivateFileMode, writePrivateTextFileAtomic } from '../utils/private-files.mjs'
 import {
   OPEN_CAPABILITIES_CACHE_MS,
   OPEN_WEBHOOK_ALLOWED_HOSTS,
@@ -17,6 +17,8 @@ export const OPEN_WEBHOOK_SIGNATURE_VERSION = 'v1'
 let settingsCache = null
 let settingsCacheExpiresAt = 0
 let settingsLoadPromise = null
+let settingsWriteQueue = Promise.resolve()
+let settingsRevision = 0
 
 function normalizedWebhookHostname(hostname) {
   return `${hostname ?? ''}`.replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '').toLowerCase()
@@ -196,19 +198,24 @@ function sendWebhookRequest(url, headers, body, signal, addresses) {
   })
 }
 
+async function readOpenCapabilitySettings() {
+  try {
+    const settings = normalizeOpenCapabilitySettings(JSON.parse(await readFile(openCapabilitiesPath, 'utf8')))
+    await ensurePrivateFileMode(openCapabilitiesPath)
+    return settings
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
+    return normalizeOpenCapabilitySettings()
+  }
+}
+
 export async function loadOpenCapabilitySettings() {
   if (settingsCache && Date.now() < settingsCacheExpiresAt) return settingsCache
   if (!settingsLoadPromise) {
-    settingsLoadPromise = (async () => {
-      try {
-        const settings = normalizeOpenCapabilitySettings(JSON.parse(await readFile(openCapabilitiesPath, 'utf8')))
-        await ensurePrivateFileMode(openCapabilitiesPath)
-        return settings
-      } catch (error) {
-        if (error?.code !== 'ENOENT') throw error
-        return normalizeOpenCapabilitySettings()
-      }
-    })().then((settings) => {
+    const revision = settingsRevision
+    settingsLoadPromise = readOpenCapabilitySettings().then((settings) => {
+      // 较早启动的读盘不能在保存完成后把缓存回退到旧密钥。
+      if (revision !== settingsRevision) return settingsCache
       settingsCache = settings
       settingsCacheExpiresAt = Date.now() + OPEN_CAPABILITIES_CACHE_MS
       return settings
@@ -252,11 +259,17 @@ export async function resolveOpenCapabilitySettings(settings) {
 }
 
 export async function saveOpenCapabilitySettings(settings) {
-  const normalized = await resolveOpenCapabilitySettings(settings)
-  await writePrivateTextFile(openCapabilitiesPath, `${JSON.stringify(normalized, null, 2)}\n`)
-  settingsCache = normalized
-  settingsCacheExpiresAt = Date.now() + OPEN_CAPABILITIES_CACHE_MS
-  return normalized
+  const pending = settingsWriteQueue.then(async () => {
+    // 密钥保留逻辑在写队列内读取最新配置，原子替换避免并发写入或读到半份 JSON。
+    const normalized = resolveOpenCapabilitySettingsWithCurrent(settings, await readOpenCapabilitySettings())
+    await writePrivateTextFileAtomic(openCapabilitiesPath, `${JSON.stringify(normalized, null, 2)}\n`)
+    settingsCache = normalized
+    settingsCacheExpiresAt = Date.now() + OPEN_CAPABILITIES_CACHE_MS
+    settingsRevision += 1
+    return normalized
+  })
+  settingsWriteQueue = pending.catch(() => undefined)
+  return pending
 }
 
 export function webhookAllowed(events, command) {

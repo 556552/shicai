@@ -172,3 +172,39 @@ test('signed watch sessions reject malformed timestamps even with a valid signat
     else process.env.FEEDBACK_WATCH_TOKEN_SECRET = previous
   }
 })
+
+test('access mode changes publish only after durable save and queued changes retain their own result', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'shicai-access-mode-failure-'))
+  const accessPath = path.join(directory, 'access.json')
+  await writeFile(accessPath, JSON.stringify({ required: false, source: 'file', readOnly: true }))
+  try {
+    const script = `
+      import assert from 'node:assert/strict'
+      import { mkdir, readFile, rename, rm } from 'node:fs/promises'
+      process.env.APP_DATA_DIR = ${JSON.stringify(directory)}
+      const access = await import(${JSON.stringify(new URL('./access.mjs', import.meta.url).href)})
+      const target = ${JSON.stringify(accessPath)}
+      await access.initializeAccessConfig()
+      await rename(target, target + '.before')
+      await mkdir(target)
+      // 模拟原子替换失败：报错不能先解除仍在生效的只读限制。
+      await assert.rejects(access.saveAccessMode({ readOnly: false }))
+      assert.equal(access.accessReadOnly(), true)
+      assert.throws(() => access.assertCommandWritable('save_app_settings'), { statusCode: 403 })
+      await rm(target, { recursive: true })
+      await rename(target + '.before', target)
+      const observed = []
+      await Promise.all([false, true].map((readOnly) => access.saveAccessMode({ readOnly }).then((result) => {
+        observed.push([result.readOnly, access.accessReadOnly()])
+      })))
+      assert.deepEqual(observed, [[false, false], [true, true]])
+      assert.equal(JSON.parse(await readFile(target, 'utf8')).readOnly, true)
+      await access.saveAccessMode({ readOnly: false })
+      await access.initializeAccessConfig()
+      assert.equal(access.accessReadOnly(), false)
+    `
+    await execFileAsync(process.execPath, ['--input-type=module', '-e', script])
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})

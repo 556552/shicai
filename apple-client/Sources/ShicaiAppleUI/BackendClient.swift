@@ -114,8 +114,11 @@ public actor BackendClient {
         endpoint?.baseURL
     }
 
-    public func authenticate(password: String) async throws {
+    public func authenticate(password: String, expectedBaseURL: URL? = nil) async throws {
         guard let endpoint else { throw BackendClientError.unconfigured }
+        // 跨 actor 排队的认证只能使用调用方选定的服务，发送密码前先校验。
+        try Task.checkCancellation()
+        guard expectedBaseURL == nil || expectedBaseURL == endpoint.baseURL else { throw CancellationError() }
         let revision = configurationRevision
         let value = try await request(.verify_access, payload: .object(["password": .string(password)]), endpoint: endpoint)
         guard let token = value["token"]?.stringValue, !token.isEmpty else {
@@ -346,6 +349,8 @@ public actor BackendClient {
         let revision = configurationRevision
         try await resourceRequestGate.acquire()
         do {
+            try Task.checkCancellation()
+            guard configurationRevision == revision else { throw CancellationError() }
             let archive = try await withAuthenticationRefresh { endpoint in
                 guard let url = URL(string: path, relativeTo: endpoint.baseURL)?.absoluteURL,
                       sameOrigin(url, endpoint.baseURL), url.path.hasPrefix("/api/library-files/") else {
@@ -561,6 +566,8 @@ public actor BackendClient {
             return
         }
         let task = Task {
+            // Task 启动前可能已切换配置，旧密码不得在新端点重新认证。
+            guard self.configurationRevision == revision else { throw CancellationError() }
             try await self.authenticate(password: password)
         }
         authenticationTask = (revision, task)

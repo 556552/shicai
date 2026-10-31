@@ -125,7 +125,9 @@ function learningSessionFromRow(row) {
   }
 }
 
-async function loadLearningSession(conn, sessionId) {
+async function loadLearningSession(conn, sessionId, lock = false) {
+  // 步骤推进必须读取锁定后的最新会话，避免多个客户端把同一步重复计入学习统计。
+  const lockingRead = lock && conn.driver === 'mysql' ? ' FOR UPDATE' : ''
   const [rows] = await conn.execute(
     `SELECT id, method_id, method_version, source_type, source_id, source_title,
        goal, duration_minutes, status, current_step, steps_json,
@@ -133,7 +135,7 @@ async function loadLearningSession(conn, sessionId) {
        reviewed_by_session_id, created_at, updated_at
      FROM learning_sessions
      WHERE id = ?
-     LIMIT 1`,
+     LIMIT 1${lockingRead}`,
     [sessionId],
   )
   return learningSessionFromRow(rows[0])
@@ -333,11 +335,14 @@ export function createLearningRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
-          const session = await loadLearningSession(conn, payload.sessionId)
+          const session = await loadLearningSession(conn, payload.sessionId, true)
           if (!session) throw new Error('学习会话不存在')
           if (session.status !== 'active') throw new Error('学习会话已经结束')
           const currentStep = session.steps[session.currentStep]
-          if (!currentStep || currentStep.key !== payload.stepKey) throw new Error('学习步骤已经变化，请刷新后继续')
+          // 自定义方法可复用步骤 key，同时校验客户端预期序号，旧页面不能重复推进。
+          if (!currentStep || currentStep.key !== payload.stepKey || payload.nextStep !== session.currentStep + 1) {
+            throw new Error('学习步骤已经变化，请刷新后继续')
+          }
           await conn.execute(
             `INSERT INTO learning_attempts
              (session_id, step_key, action_type, object_type, object_id, response_text,

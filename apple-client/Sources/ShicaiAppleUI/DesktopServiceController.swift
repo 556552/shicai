@@ -103,7 +103,7 @@ final class DesktopServiceClientRegistry {
                 try await client.health()
                 // 切换远端的窗口不再参与本地 sidecar 重连，也不使用本地密码认证远端。
                 guard references.contains(where: { $0.client === client }) else { continue }
-                try await client.authenticate(password: password)
+                try await client.authenticate(password: password, expectedBaseURL: endpoint.baseURL)
                 successfulClientIDs.insert(clientID)
             } catch {
                 failures[clientID] = error

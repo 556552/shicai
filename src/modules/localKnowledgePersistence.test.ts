@@ -116,12 +116,71 @@ describe('local user knowledge durability', () => {
     expect(await exam.importCustomExamKnowledge(examBackup)).toBe(1)
   })
 
+  it('rejects lossy imported identities and metadata before writing any entries', async () => {
+    const { ai, exam, database } = await setup()
+    const first = await ai.addCustomKnowledgeEntry(aiDraft)
+    const firstExam = await exam.saveCustomExamKnowledge({ ...examDraft, formats: [...examDraft.formats] })
+    const before = structuredClone(database.records)
+    await expect(ai.importCustomKnowledge({ format: 'shicai-local-knowledge', version: 1, kind: 'ai',
+      entries: [{ ...first, id: `custom:${'a'.repeat(130)}` }] })).rejects.toThrow('无效')
+    await expect(exam.importCustomExamKnowledge({ format: 'shicai-local-knowledge', version: 1, kind: 'exam',
+      entries: [{ ...firstExam, id: 'custom-import', formats: ['未知考试形式'] }] })).rejects.toThrow('无效')
+    expect(database.records).toEqual(before)
+  })
+
   it('uses the same exact UTF-8 budget for exports without truncating multibyte content', async () => {
     const { serializeLocalKnowledgeBackup } = await import('./localKnowledgeStorage')
     const value = { value: '中文' }
     expect(serializeLocalKnowledgeBackup(value, 18)).toBe('{"value":"中文"}')
     expect(() => serializeLocalKnowledgeBackup(value, 17)).toThrow('未生成文件')
     expect(value).toEqual({ value: '中文' })
+  })
+
+  it('does not overwrite valid JSON with a damaged collection or silently export a partial collection', async () => {
+    const { ai, exam, values, database } = await setup()
+    for (const [key, value, add, exportData] of [
+      [AI_KEY, { version: 1, customEntries: { recoverable: aiDraft } }, () => ai.addCustomKnowledgeEntry(aiDraft), ai.exportCustomKnowledge],
+      [EXAM_KEY, { version: 1, items: [{ ...examDraft, id: 'custom-old', title: '' }] }, () => exam.saveCustomExamKnowledge({ ...examDraft, formats: [...examDraft.formats] }), exam.exportCustomExamKnowledge],
+    ] as const) {
+      values.set(key, JSON.stringify(value))
+      await expect(add()).rejects.toThrow('原有本机知识')
+      expect(database.records.has(key)).toBe(false)
+      database.records.set(key, structuredClone(value))
+      await expect(exportData()).rejects.toThrow('原有本机知识')
+      await expect(add()).rejects.toThrow('原有本机知识')
+      expect(database.records.get(key)).toEqual(value)
+    }
+  })
+
+  it('keeps supported legacy arrays, optional defaults, whitespace cleanup and list deduplication', async () => {
+    const { ai, exam, values } = await setup()
+    values.set(AI_KEY, JSON.stringify({ customEntries: [{ ...aiDraft, id: 'custom:legacy', title: '  旧知识  ', tags: [' 标签 ', '标签'] }] }))
+    values.set(EXAM_KEY, JSON.stringify([{ ...examDraft, id: 'custom-legacy', title: '  旧应试  ', steps: [' 步骤 ', '步骤'] }]))
+    const first = await ai.exportCustomKnowledge()
+    const firstExam = await exam.exportCustomExamKnowledge()
+    expect(first.entries[0]).toMatchObject({ id: 'custom:legacy', title: '旧知识', tags: ['标签'] })
+    expect(firstExam.entries[0]).toMatchObject({ id: 'custom-legacy', title: '旧应试', steps: ['步骤'] })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(await exam.exportCustomExamKnowledge()).toEqual(firstExam)
+    const entry = first.entries[0] as CustomKnowledgeEntry
+    const examEntry = firstExam.entries[0] as CustomExamKnowledge
+    await ai.updateCustomKnowledgeEntry(entry.id, { ...aiDraft, title: '新知识' }, entry)
+    await exam.saveCustomExamKnowledge({ ...examDraft, formats: [...examDraft.formats] }, examEntry.id, examEntry)
+    expect((await ai.exportCustomKnowledge()).entries).toHaveLength(1)
+    expect((await exam.exportCustomExamKnowledge()).entries).toHaveLength(1)
+  })
+
+  it('preserves non-object states, duplicate identities and unsupported versions instead of rewriting them', async () => {
+    const { ai, database } = await setup()
+    const original = await ai.addCustomKnowledgeEntry(aiDraft)
+    for (const value of [false, 'broken', { version: 2, customEntries: [original] },
+      { version: 1, customEntries: [original, { ...original, body: '另一个不可丢弃的正文' }] },
+      { version: 1, customEntries: [{ ...original, body: '文'.repeat(80_001) }] }]) {
+      database.records.set(AI_KEY, structuredClone(value))
+      await expect(ai.addCustomKnowledgeEntry(aiDraft)).rejects.toThrow('原有本机知识')
+      await expect(ai.exportCustomKnowledge()).rejects.toThrow('原有本机知识')
+      expect(database.records.get(AI_KEY)).toEqual(value)
+    }
   })
 
   it('does not replace unreadable persisted data or silently downgrade when IndexedDB is unavailable', async () => {

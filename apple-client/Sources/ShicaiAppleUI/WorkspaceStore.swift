@@ -382,7 +382,7 @@ public final class WorkspaceStore: ObservableObject {
             self.desktopService.detach(client: self.client)
             await self.client.configure(BackendEndpoint(baseURL: url))
             try self.requireCurrentConnection(revision)
-            if !password.isEmpty { try await self.client.authenticate(password: password) }
+            if !password.isEmpty { try await self.client.authenticate(password: password, expectedBaseURL: url) }
             try self.requireCurrentConnection(revision)
             self.didInitializeGenerationSource = false
             try await self.reload(connectionRevision: revision)

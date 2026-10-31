@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { assertKnowledgeEntryUnchanged, localKnowledgeBackup, localKnowledgeBackupEntries, readLocalKnowledge, updateLocalKnowledge } from './localKnowledgeStorage'
+import { assertLocalKnowledgeCollection, assertKnowledgeEntryUnchanged, localKnowledgeBackup, localKnowledgeBackupEntries, readLocalKnowledge, updateLocalKnowledge } from './localKnowledgeStorage'
 import {
   AI_KNOWLEDGE_PACK,
   KNOWLEDGE_TOPICS,
@@ -192,6 +192,12 @@ function readSelectedEntry(state: KnowledgeWorkspaceSnapshot): KnowledgeWorkspac
   } catch { return state }
 }
 
+function readPersistedKnowledge(value: unknown) {
+  const next = normalizeKnowledgeWorkspaceState(value)
+  assertLocalKnowledgeCollection(value, 'customEntries', next.customEntries)
+  return next
+}
+
 function readInitialSnapshot() {
   if (typeof window === 'undefined') return emptySnapshot()
   try {
@@ -217,7 +223,7 @@ function persistSelection(selectedEntryId: string) {
 async function refreshSnapshot() {
   const sequence = ++refreshSequence
   try {
-    const next = readSelectedEntry(await readLocalKnowledge(STORAGE_KEY, normalizeKnowledgeWorkspaceState))
+    const next = readSelectedEntry(await readLocalKnowledge(STORAGE_KEY, readPersistedKnowledge))
     if (sequence === refreshSequence && JSON.stringify(next) !== JSON.stringify(snapshot)) publishSnapshot(next)
   } catch { /* 存储不可读时保留有效快照，写入入口会明确报错。 */ }
 }
@@ -250,7 +256,7 @@ function subscribe(listener: () => void) {
 }
 
 async function mutateKnowledge(update: (current: KnowledgeWorkspaceSnapshot) => KnowledgeWorkspaceSnapshot) {
-  const next = await updateLocalKnowledge(STORAGE_KEY, normalizeKnowledgeWorkspaceState, update,
+  const next = await updateLocalKnowledge(STORAGE_KEY, readPersistedKnowledge, update,
     (value) => ({ ...value, version: 1 } satisfies StoredKnowledgeState))
   refreshSequence += 1
   persistSelection(next.selectedEntryId)
@@ -307,11 +313,12 @@ export function selectKnowledgeEntry(entryId: string) {
 }
 
 export async function exportCustomKnowledge() {
-  return localKnowledgeBackup('ai', (await readLocalKnowledge(STORAGE_KEY, normalizeKnowledgeWorkspaceState)).customEntries)
+  return localKnowledgeBackup('ai', (await readLocalKnowledge(STORAGE_KEY, readPersistedKnowledge)).customEntries)
 }
 
 export async function importCustomKnowledge(value: unknown) {
-  const entries = localKnowledgeBackupEntries(value, 'ai').map((candidate) => {
+  const source = localKnowledgeBackupEntries(value, 'ai')
+  const entries = source.map((candidate) => {
     if (!candidate || typeof candidate !== 'object') throw new Error('知识文件包含无效条目，未导入任何内容。')
     const draft = candidate as CustomKnowledgeEntry
     const checked = validateCustomKnowledgeDraft({ ...draft, tags: Array.isArray(draft.tags) ? draft.tags : [] })
@@ -319,6 +326,7 @@ export async function importCustomKnowledge(value: unknown) {
     if (!checked.valid || !entry) throw new Error('知识文件包含无效或超长条目，未导入任何内容。')
     return entry
   })
+  assertLocalKnowledgeCollection({ customEntries: source }, 'customEntries', entries, false, '知识文件包含无效或被截断的条目，未导入任何内容。')
   let added = 0
   await mutateKnowledge((current) => {
     const byId = new Map(current.customEntries.map((entry) => [entry.id, entry]))

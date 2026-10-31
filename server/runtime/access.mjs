@@ -312,16 +312,15 @@ async function verifyAccessPassword(password, req) {
     ) {
       const salt = randomBytes(16).toString('hex')
       const passwordHash = await hashPassword(normalizedPassword, salt)
-      accessConfig = {
-        ...accessConfig,
+      // 摘要升级与模式设置共用写队列；失败保留已落盘配置，下次登录继续尝试。
+      await updateAccessConfig((current) => ({
+        ...current,
         salt,
         algorithm: ACCESS_PASSWORD_ALGORITHM,
         iterations: ACCESS_PASSWORD_ITERATIONS,
         passwordHash,
         updatedAt: new Date().toISOString(),
-      }
-      // 摘要升级失败不应拒绝一次已经通过的登录；内存态已升级，下次启动仍会继续尝试。
-      await persistAccessConfig().catch((error) => {
+      })).catch((error) => {
         console.warn(`[config] 无法升级访问密码摘要：${errorMessage(error)}`)
       })
     }
@@ -692,11 +691,14 @@ function accessReadOnly() {
   return Boolean(accessConfig?.readOnly)
 }
 
-async function persistAccessConfig() {
+async function updateAccessConfig(update) {
   const pendingWrite = accessConfigWriteQueue.then(async () => {
-    const persisted = { ...(accessConfig ?? {}) }
+    const next = update(accessConfig ?? await readAccessConfig())
+    const persisted = { ...next }
     delete persisted.generatedPassword
     await writePrivateTextFileAtomic(accessPath, `${JSON.stringify(persisted, null, 2)}\n`)
+    // 原子保存成功后才发布内存配置，失败不能提前解除只读限制；排队更新读取最新已提交状态。
+    accessConfig = next
   })
   // 中文注释：写入失败只影响当前调用，队列必须恢复，后续配置仍可安全持久化。
   accessConfigWriteQueue = pendingWrite.catch(() => undefined)
@@ -704,15 +706,13 @@ async function persistAccessConfig() {
 }
 
 async function saveAccessMode(options = {}) {
-  if (!accessConfig) accessConfig = await readAccessConfig()
   const readOnly = Boolean(options.readOnly ?? options.read_only)
-  accessConfig = {
-    ...accessConfig,
+  await updateAccessConfig((current) => ({
+    ...current,
     readOnly,
-    source: accessConfig.source === 'env' ? 'env' : `${accessConfig.source ?? 'file'}`.slice(0, 40),
+    source: current.source === 'env' ? 'env' : `${current.source ?? 'file'}`.slice(0, 40),
     updatedAt: new Date().toISOString(),
-  }
-  await persistAccessConfig()
+  }))
   return {
     readOnly,
     message: readOnly ? '只读访问模式已开启' : '只读访问模式已关闭',

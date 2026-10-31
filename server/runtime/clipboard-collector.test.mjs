@@ -170,7 +170,8 @@ test('public collector limiter is bounded and independent of browser commands', 
 test('new collector migration upgrades an existing v77 workspace without replacing state', async () => {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   try {
-    const clipboardMigrations = SCHEMA_MIGRATIONS.filter((migration) => migration.version >= 77)
+    // 此夹具只验证剪贴板从 v77 到 v78 的升级，不混入后续其他业务迁移。
+    const clipboardMigrations = SCHEMA_MIGRATIONS.filter((migration) => migration.version >= 77 && migration.version <= 78)
     assert.deepEqual(clipboardMigrations.map((migration) => migration.version), [77, 78])
     assert.equal(migrationImplementationHash(clipboardMigrations[0].up), clipboardMigrations[0].implementationHash)
     await runSchemaMigrations(conn, clipboardMigrations.slice(0, 1))

@@ -23,7 +23,29 @@ ops_lock_file() {
   printf '%s/%s' "${lock_root}" "$(basename "${lock}")"
 }
 
+# 回滚可能恢复仍使用应用内锁的备份脚本；同时持有旧锁，兼容其互斥协议。
+acquire_legacy_ops_lock() {
+  local legacy="${APP_DIR}/.ops.lock"
+  if [[ -L "${legacy}" ]]; then
+    echo "旧运维锁不能是符号链接：${legacy}" >&2
+    return 1
+  fi
+  if command -v flock >/dev/null 2>&1; then
+    exec 201>"${legacy}"
+    flock -n 201 || { echo "旧版操作仍占用运维锁：${legacy}" >&2; return 1; }
+  else
+    mkdir "${legacy}.holding" 2>/dev/null || { echo "旧版操作仍占用运维锁：${legacy}" >&2; return 1; }
+    OPS_LEGACY_LOCK_DIR="${legacy}.holding"
+    export OPS_LEGACY_LOCK_DIR
+    echo $$ > "${OPS_LEGACY_LOCK_DIR}/pid"
+  fi
+}
+
 release_ops_lock() {
+  if [[ -n "${OPS_LEGACY_LOCK_DIR:-}" && -d "${OPS_LEGACY_LOCK_DIR}" ]]; then
+    rm -rf "${OPS_LEGACY_LOCK_DIR}"
+    OPS_LEGACY_LOCK_DIR=""
+  fi
   if [[ -n "${OPS_LOCK_DIR:-}" && -d "${OPS_LOCK_DIR}" ]]; then
     rm -rf "${OPS_LOCK_DIR}"
     OPS_LOCK_DIR=""
@@ -51,6 +73,10 @@ acquire_ops_lock() {
     OPS_LOCK_DIR="${lock}.holding"
     export OPS_LOCK_DIR
     echo $$ > "${OPS_LOCK_DIR}/pid"
+  fi
+  if ! acquire_legacy_ops_lock; then
+    release_ops_lock
+    return 1
   fi
   OPS_LOCK_HELD=1
   export OPS_LOCK_HELD

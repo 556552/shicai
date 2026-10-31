@@ -207,6 +207,7 @@ assertSameSet(
     'lib.rs',
     'library_file_download.rs',
     'main.rs',
+    'webview_download.rs',
   ]),
 )
 const nativeCommands = extractHandlerCommands(bootstrapSource)

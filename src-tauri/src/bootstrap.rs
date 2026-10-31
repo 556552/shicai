@@ -18,6 +18,7 @@ pub(crate) fn run() {
 
     builder
         .setup(|app| {
+            crate::webview_download::create_main_window(app)?;
             app.handle().plugin(
                 tauri_plugin_log::Builder::default()
                     .level(log::LevelFilter::Info)

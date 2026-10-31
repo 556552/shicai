@@ -469,6 +469,76 @@ final class BackendClientTests: XCTestCase {
         XCTAssertEqual(requestedHosts, ["old.example.com"])
     }
 
+    func testQueuedLibraryTicketCannotMoveToAReconfiguredEndpoint() async throws {
+        let activeStarted = expectation(description: "original resource started")
+        let activeGate = DispatchSemaphore(value: 0)
+        defer { activeGate.signal() }
+        let lock = NSLock()
+        var requestedHosts: [String] = []
+        BackendURLProtocol.handler = { request in
+            lock.lock()
+            requestedHosts.append(request.url?.host ?? "")
+            lock.unlock()
+            if request.url?.path == "/media/active" {
+                activeStarted.fulfill()
+                _ = activeGate.wait(timeout: .now() + 3)
+            }
+            return .json(200, [:])
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BackendURLProtocol.self]
+        let client = BackendClient(
+            endpoint: BackendEndpoint(baseURL: URL(string: "https://old.example.com")!),
+            session: URLSession(configuration: configuration),
+            maximumConcurrentResourceRequests: 1
+        )
+        let active = Task { try await client.resourceData(path: "/media/active") }
+        await fulfillment(of: [activeStarted], timeout: 1)
+        let queued = Task { try await client.downloadLibraryFile(
+            path: "/api/library-files/7/original?ticket=old-service-ticket",
+            fileName: "original.bin", maximumBytes: 1_024
+        ) }
+        try await Task.sleep(nanoseconds: 30_000_000)
+        await client.configure(BackendEndpoint(baseURL: URL(string: "https://new.example.com")!))
+        activeGate.signal()
+        _ = try? await active.value
+        do {
+            _ = try await queued.value
+            XCTFail("Queued resources belong to the original configuration")
+        } catch is CancellationError {
+            // No request using the old resource path should reach the new endpoint.
+        }
+        XCTAssertEqual(requestedHosts, ["old.example.com"])
+    }
+
+    func testDelayedAuthenticationCannotSendPasswordToAReconfiguredEndpoint() async throws {
+        let lock = NSLock()
+        var requestedHosts: [String] = []
+        BackendURLProtocol.handler = { request in
+            lock.lock()
+            requestedHosts.append(request.url?.host ?? "")
+            lock.unlock()
+            return .json(200, ["token": "unexpected-token"])
+        }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [BackendURLProtocol.self]
+        let oldURL = URL(string: "https://old.example.com")!
+        let client = BackendClient(endpoint: BackendEndpoint(baseURL: oldURL), session: URLSession(configuration: configuration))
+        let resume = AsyncStream<Void>.makeStream()
+        let delayedLogin = Task {
+            for await _ in resume.stream { break }
+            try await client.authenticate(password: "old-service-password", expectedBaseURL: oldURL)
+        }
+        await client.configure(BackendEndpoint(baseURL: URL(string: "https://new.example.com")!))
+        resume.continuation.yield(())
+        resume.continuation.finish()
+        do {
+            try await delayedLogin.value
+            XCTFail("An old login must be rejected before transmitting its password")
+        } catch is CancellationError {}
+        XCTAssertEqual(requestedHosts, [])
+    }
+
     private func makeClient() -> BackendClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [BackendURLProtocol.self]

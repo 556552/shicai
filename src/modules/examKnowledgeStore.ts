@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { assertKnowledgeEntryUnchanged, localKnowledgeBackup, localKnowledgeBackupEntries, readLocalKnowledge, updateLocalKnowledge } from './localKnowledgeStorage'
+import { assertLocalKnowledgeCollection, assertKnowledgeEntryUnchanged, localKnowledgeBackup, localKnowledgeBackupEntries, readLocalKnowledge, updateLocalKnowledge } from './localKnowledgeStorage'
 import {
   EXAM_CATEGORIES,
   type ExamFormat,
@@ -66,7 +66,8 @@ function normalizeItem(value: unknown): CustomExamKnowledge | null {
   const summary = text(candidate.summary, EXAM_TEXT_LIMITS.summary)
   const steps = textList(candidate.steps, ...EXAM_LIST_LIMITS.steps)
   if (!title || !summary || !steps.length || !CATEGORY_IDS.has(candidate.categoryId ?? '')) return null
-  const now = new Date().toISOString()
+  // 旧条目缺少时间戳时用固定值，读取不能重造修改时间并触发伪冲突。
+  const fallbackDate = new Date(0).toISOString()
   const formats = Array.isArray(candidate.formats)
     ? candidate.formats.filter((format): format is ExamFormat => FORMATS.has(format)).slice(0, 7)
     : []
@@ -76,7 +77,7 @@ function normalizeItem(value: unknown): CustomExamKnowledge | null {
     boundary: text(candidate.boundary, EXAM_TEXT_LIMITS.boundary) || '这是用户扩展知识，请结合考试规则和可靠来源独立核验。',
     categoryId: candidate.categoryId ?? '',
     classic: false,
-    createdAt: validDate(candidate.createdAt, now),
+    createdAt: validDate(candidate.createdAt, fallbackDate),
     evidenceIds: [],
     evidenceLevel: 'limited',
     formats: normalizedFormats,
@@ -88,7 +89,7 @@ function normalizeItem(value: unknown): CustomExamKnowledge | null {
     steps,
     summary,
     title,
-    updatedAt: validDate(candidate.updatedAt, now),
+    updatedAt: validDate(candidate.updatedAt, fallbackDate),
   })
 }
 
@@ -106,6 +107,12 @@ export function normalizeCustomExamKnowledge(value: unknown): readonly CustomExa
 function createId() {
   const randomId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
   return `custom-${randomId}`
+}
+
+function readPersistedKnowledge(value: unknown) {
+  const next = normalizeCustomExamKnowledge(value)
+  assertLocalKnowledgeCollection(value, 'items', next, true)
+  return next
 }
 
 function readInitialSnapshot() {
@@ -128,7 +135,7 @@ function publishSnapshot(items: readonly CustomExamKnowledge[]) {
 async function refreshSnapshot() {
   const sequence = ++refreshSequence
   try {
-    const next = await readLocalKnowledge(STORAGE_KEY, normalizeCustomExamKnowledge)
+    const next = await readLocalKnowledge(STORAGE_KEY, readPersistedKnowledge)
     if (sequence === refreshSequence && JSON.stringify(next) !== JSON.stringify(snapshot)) publishSnapshot(next)
   } catch { /* 存储不可读时保留有效快照；保存入口会提示错误。 */ }
 }
@@ -154,7 +161,7 @@ function subscribe(listener: () => void) {
 }
 
 async function mutateKnowledge(update: (current: readonly CustomExamKnowledge[]) => readonly CustomExamKnowledge[]) {
-  const next = await updateLocalKnowledge(STORAGE_KEY, normalizeCustomExamKnowledge, update,
+  const next = await updateLocalKnowledge(STORAGE_KEY, readPersistedKnowledge, update,
     (items) => ({ items, version: 1 } satisfies StoredExamKnowledge))
   refreshSequence += 1
   publishSnapshot(next)
@@ -191,17 +198,19 @@ export async function deleteCustomExamKnowledge(itemId: string, expected = snaps
 }
 
 export async function exportCustomExamKnowledge() {
-  return localKnowledgeBackup('exam', await readLocalKnowledge(STORAGE_KEY, normalizeCustomExamKnowledge))
+  return localKnowledgeBackup('exam', await readLocalKnowledge(STORAGE_KEY, readPersistedKnowledge))
 }
 
 export async function importCustomExamKnowledge(value: unknown) {
-  const entries = localKnowledgeBackupEntries(value, 'exam').map((candidate) => {
+  const source = localKnowledgeBackupEntries(value, 'exam')
+  const entries = source.map((candidate) => {
     if (!candidate || typeof candidate !== 'object') throw new Error('知识文件包含无效条目，未导入任何内容。')
     validateExamDraft(candidate as CustomExamKnowledgeDraft)
     const entry = normalizeItem(candidate)
     if (!entry || typeof (candidate as CustomExamKnowledge).id !== 'string' || !(candidate as CustomExamKnowledge).id.startsWith('custom-')) throw new Error('知识文件包含无效条目，未导入任何内容。')
     return entry
   })
+  assertLocalKnowledgeCollection({ items: source }, 'items', entries, false, '知识文件包含无效或被截断的条目，未导入任何内容。')
   let added = 0
   await mutateKnowledge((current) => {
     const byId = new Map(current.map((item) => [item.id, item]))
