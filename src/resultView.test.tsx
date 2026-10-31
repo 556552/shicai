@@ -46,8 +46,11 @@ describe('compact fullscreen text fallback', () => {
     expect(html.includes('grid-template-columns:repeat(20, minmax(0, 1fr))')).toBe(fixed)
   })
 
-  it.each([undefined, 10, 50])('shows source directly without toggles for compact cards (columns=%s)', (columnCount) => {
-    // 单行数字曾被标题去重隐藏；多行长文应保留完整原文，展开状态不再改变紧凑卡片。
+  it.each([
+    ['comfortable', undefined], ['standard', undefined], ['presentation', undefined],
+    ['compact', undefined], ['compact', 10], ['compact', 50],
+  ] as const)('shows source directly without toggles in fullscreen (density=%s, columns=%s)', (density, columnCount) => {
+    // 单行数字曾被标题去重隐藏；多行长文应保留完整原文，展开状态不再改变全屏卡片。
     const sources = ['2', '原文标题\n\n' + Array.from({ length: 12 }, (_, index) => `第 ${index + 1} 行正文 **保持原样**`).join('\n')]
     const payload = {
       version: 1,
@@ -56,8 +59,8 @@ describe('compact fullscreen text fallback', () => {
     }
     for (const expandedKeys of [new Set<string>(), new Set(['text-0', 'text-1', 'media-0', 'media-1'])]) {
       for (const view of [
-        <TextResultPreview items={sources} fullscreen density="compact" displayMode="card" columnCount={columnCount} expandedKeys={expandedKeys} />,
-        <MediaResultGrid payload={payload} assets={[]} visibleLimit={2} fullscreen density="compact" displayMode="card" columnCount={columnCount} expandedKeys={expandedKeys} />,
+        <TextResultPreview items={sources} fullscreen density={density} displayMode="card" columnCount={columnCount} expandedKeys={expandedKeys} />,
+        <MediaResultGrid payload={payload} assets={[]} visibleLimit={2} fullscreen density={density} displayMode="card" columnCount={columnCount} expandedKeys={expandedKeys} />,
       ]) {
         const html = renderToStaticMarkup(view)
         for (const source of sources) expect(html).toContain(`<pre class="display-raw-text">${source}</pre>`)
@@ -68,8 +71,8 @@ describe('compact fullscreen text fallback', () => {
     }
   })
 
-  it.each([[true, 'standard'], [false, 'compact']] as const)('keeps source toggles outside compact fullscreen (fullscreen=%s, density=%s)', (fullscreen, density) => {
-    const html = renderToStaticMarkup(<TextResultPreview items={['编号\t模块\t动作\t结果\n33\t知识库\t查询\t形成知识资料库']} fullscreen={fullscreen} density={density} displayMode="card" />)
+  it.each(['comfortable', 'standard', 'compact', 'presentation'] as const)('keeps inline source toggles for %s previews', (density) => {
+    const html = renderToStaticMarkup(<TextResultPreview items={['编号\t模块\t动作\t结果\n33\t知识库\t查询\t形成知识资料库']} density={density} displayMode="card" />)
     expect(html).toContain('result-expand-button')
     expect(html).toContain('查看原文')
   })

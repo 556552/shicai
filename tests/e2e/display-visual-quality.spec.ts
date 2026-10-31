@@ -344,6 +344,8 @@ for (const count of [24, 120]) {
     const rowLayout = fullscreen.getByRole('combobox', { name: '每行展示数量', exact: true })
     // 从既有标准密度直接选择固定列数，切回紧凑后保留原有展示偏好。
     await expect(grid).toHaveClass(/standard/)
+    await expect(grid.locator('.result-expand-button')).toHaveCount(0)
+    await expect(grid.locator('.display-raw-text').first()).toHaveText('7\n8')
     await rowLayout.selectOption('10')
     await expect(grid).toHaveClass(/compact/)
     await expect(grid).toHaveClass(/mode-card/)
@@ -449,6 +451,15 @@ for (const count of [24, 120]) {
       await expect(grid).toHaveClass(/mode-list/)
       await page.setViewportSize({ width: 5080, height: 980 })
       await expect.poll(async () => (await geometry()).width).toBeLessThanOrEqual(1280)
+    }
+    // 四种密度只调整排版，均直接显示完整原文，不恢复展开/收起入口。
+    for (const density of ['舒适', '标准', '演示']) {
+      await page.mouse.move(100, 100)
+      await more.click()
+      await fullscreen.getByRole('radio', { name: density, exact: true }).click()
+      await more.click()
+      await expect(grid.locator('.result-expand-button')).toHaveCount(0)
+      await expect(grid.locator('.display-raw-text').first()).toHaveText('7\n8')
     }
   })
 }

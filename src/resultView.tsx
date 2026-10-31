@@ -284,7 +284,7 @@ export function MediaResultGrid({
       <ResultDisplayCard
         plainPresentation={!fullscreen && displayMode === 'auto' && !model.displayInput.config?.presetId && !model.displayInput.config?.fieldMappings?.length && (!model.displayInput.config?.defaultMode || model.displayInput.config.defaultMode === 'auto')}
         fullscreen={fullscreen}
-        showFullSource={fullscreen && density === 'compact'}
+        showFullSource={fullscreen}
         showMediaDetails={showMediaDetails}
         sourceLabel={model.item?.groupId ? sourceGroupNames?.get(model.item.groupId) : undefined}
         sourceType={model.item?.itemType}
@@ -416,7 +416,7 @@ export function TextResultPreview({
     const card = (
       <ResultDisplayCard
         fullscreen={fullscreen}
-        showFullSource={fullscreen && density === 'compact'}
+        showFullSource={fullscreen}
         plainPresentation={!fullscreen && displayMode === 'auto' && !displayConfig?.presetId && !displayConfig?.fieldMappings?.length && (!displayConfig?.defaultMode || displayConfig.defaultMode === 'auto')}
         display={display}
         mode={itemMode}
@@ -836,7 +836,7 @@ function ResultDisplayCard({
   forceMarkdown?: boolean
   fullscreen?: boolean
   plainPresentation?: boolean
-  showFullSource?: boolean // 紧凑全屏直接展示原文，不提供展开/收起操作。
+  showFullSource?: boolean // 全屏各密度均直接展示原文，不提供展开/收起操作。
   sourceLabel?: string
   sourceType?: 'text' | 'image' | 'gallery' | 'mixed'
   showMediaDetails?: boolean
