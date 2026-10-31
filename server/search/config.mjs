@@ -22,7 +22,8 @@ function enumEnv(name, values, fallback) {
   return values.includes(value) ? value : fallback
 }
 
-export const SEARCH_DOCUMENT_VERSION = 'search-document-v1'
+// 分块偏移与 token 上限修正后，通过现有有界后台队列逐批替换旧投影。
+export const SEARCH_DOCUMENT_VERSION = 'search-document-v2'
 
 // 中文注释：模型、候选规模和切分参数统一配置，公共产品不把单一部署或模型写进业务逻辑。
 export const SEARCH_CONFIG = Object.freeze({

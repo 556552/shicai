@@ -61,3 +61,15 @@ export function shouldRejectHierarchicalHeading(token: string, title: string) {
 export function isLoneLiangSectionLine(line: string) {
   return /^两[、.．]/.test(line)
 }
+
+export type MarkdownFence = { marker: string; length: number }
+
+/** 围栏只由同类且足够长的空尾标记关闭，避免示例中的短围栏泄露标题。 */
+export function nextMarkdownFence(line: string, current: MarkdownFence | null): MarkdownFence | null {
+  const match = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/.exec(line)
+  if (!match) return current
+  const marker = match[1][0]
+  const suffix = match[2]
+  if (current) return current.marker === marker && match[1].length >= current.length && !suffix.trim() ? null : current
+  return marker === '`' && suffix.includes('`') ? null : { marker, length: match[1].length }
+}

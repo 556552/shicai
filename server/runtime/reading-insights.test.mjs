@@ -25,3 +25,35 @@ test('reading text normalization removes presentation markup without losing cont
     '标题\n\n 正文 \n\n代码',
   )
 })
+
+
+test('reading summaries segment English sentences and do not repeat identical sentences', () => {
+  const repeated = 'Retrieval practice improves durable memory.'
+  const distinct = 'Sleep supports consolidation and helps preserve new knowledge.'
+  const result = generateReadingInsights(`${repeated} ${repeated} ${distinct}`, '', { summaryMaxChars: 240 })
+  assert.equal(result.summary.split(repeated).length - 1, 1)
+  assert.ok(result.summary.includes(distinct))
+})
+
+test('summary budget includes separators and skips sentences that cannot fit intact', () => {
+  const first = '甲'.repeat(119) + '。'
+  const second = '乙'.repeat(119) + '。'
+  const result = generateReadingInsights([first, second].join('\n'), '', { summaryMaxChars: 240 })
+  assert.ok(result.summary.length <= 240)
+  assert.ok(result.summary.endsWith('。'))
+  assert.equal(result.summary, first)
+})
+
+test('reading normalization keeps mathematical comparisons as text', () => {
+  assert.equal(normalizedReadingText('条件 2 < 3 且 5 > 4，应保留。<b>结论</b>'), '条件 2 < 3 且 5 > 4，应保留。 结论')
+})
+
+test('short punctuated English instructions remain in a mixed-length summary', () => {
+  const result = generateReadingInsights('Do not mix. Wear gloves. Always follow the manufacturer instructions.')
+  assert.ok(result.summary.includes('Do not mix.'))
+  assert.ok(result.summary.includes('Wear gloves.'))
+})
+
+test('reading normalization preserves variable comparisons and generic type arguments', () => {
+  assert.equal(normalizedReadingText('条件 x<y && z>w，应保留。List<T> 是类型。<span>正文</span>'), '条件 x<y && z>w，应保留。List<T> 是类型。 正文')
+})

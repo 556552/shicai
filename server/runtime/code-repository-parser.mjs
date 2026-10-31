@@ -333,16 +333,14 @@ function rangesWithContext(content, symbols, filePath) {
 }
 
 function chunkRange(file, range, maxChars) {
-  const raw = file.content.slice(range.start, range.end).trim()
+  const source = file.content.slice(range.start, range.end)
+  const raw = source.trim()
   if (!raw) return []
   const pieces = splitTextToLimit(raw, maxChars)
-  const startLine = lineNumberAt(file.content, range.start)
-  let consumedLines = 0
-  return pieces.map((code, index) => {
-    const pieceStartLine = startLine + consumedLines
-    const pieceLineCount = code.split('\n').length
-    consumedLines += Math.max(0, pieceLineCount - 1)
-    const pieceEndLine = pieceStartLine + pieceLineCount - 1
+  const startLine = lineNumberAt(file.content, range.start + source.length - source.trimStart().length)
+  return pieces.map(({ code, lineOffset }, index) => {
+    const pieceStartLine = startLine + lineOffset
+    const pieceEndLine = pieceStartLine + code.split('\n').length - 1
     const partLabel = pieces.length > 1 ? ` (${index + 1}/${pieces.length})` : ''
     const stableKey = `${file.filePath}:${range.kind}:${range.identity ?? range.name}:${index + 1}`
     return {
@@ -375,34 +373,43 @@ function codeMarkdown(code, language, filePath, startLine, endLine) {
 }
 
 function splitTextToLimit(text, maxChars) {
-  if (text.length <= maxChars) return [text]
+  if (text.length <= maxChars) return [{ code: text, lineOffset: 0 }]
   const lines = text.split('\n')
   const chunks = []
   let current = []
   let length = 0
-  for (const line of lines) {
+  let currentLine = 0
+  const flush = () => {
+    const code = current.join('\n')
+    if (code) chunks.push({ code, lineOffset: currentLine })
+    current = []
+    length = 0
+  }
+  for (const [lineOffset, line] of lines.entries()) {
     const addition = line.length + (current.length ? 1 : 0)
-    if (current.length && length + addition > maxChars) {
-      chunks.push(current.join('\n'))
-      current = []
-      length = 0
-    }
+    if (current.length && length + addition > maxChars) flush()
     if (line.length <= maxChars) {
+      if (!current.length) currentLine = lineOffset
       current.push(line)
       length += line.length + (current.length > 1 ? 1 : 0)
       continue
     }
-    if (current.length) chunks.push(current.join('\n'))
-    current = []
-    length = 0
-    for (let offset = 0; offset < line.length; offset += maxChars) chunks.push(line.slice(offset, offset + maxChars))
+    flush()
+    // 长行分片共享同一个源行号，且不得在 UTF-16 代理对中间切开。
+    for (let offset = 0; offset < line.length;) {
+      let end = Math.min(line.length, offset + maxChars)
+      if (/[\uD800-\uDBFF]/.test(line.charAt(end - 1)) && /[\uDC00-\uDFFF]/.test(line.charAt(end))) end -= 1
+      chunks.push({ code: line.slice(offset, end), lineOffset })
+      offset = end
+    }
   }
-  if (current.length) chunks.push(current.join('\n'))
-  return chunks.filter(Boolean)
+  flush()
+  return chunks
 }
 
 function maskCode(content) {
-  const output = [...content]
+  // 正则和原文范围均使用 UTF-16 偏移，不能按 Unicode 码点缩短掩码。
+  const output = content.split('')
   let state = 'code'
   let quote = ''
   for (let index = 0; index < content.length; index += 1) {

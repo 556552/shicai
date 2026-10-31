@@ -19,6 +19,22 @@ describe('feedback archive protection', () => {
     await expect(decryptFeedbackArchive(encrypted, 'correct horse battery staple')).resolves.toBe(plaintext)
   })
 
+  it('authenticates salt, nonce and payload and uses fresh randomness for each archive', async () => {
+    const password = 'archive-integrity-password'
+    const plaintext = '{"events":[],"version":2}'
+    const first = JSON.parse(await encryptFeedbackArchive(plaintext, password)) as Record<string, string>
+    const second = JSON.parse(await encryptFeedbackArchive(plaintext, password)) as Record<string, string>
+    expect(first.salt).not.toBe(second.salt)
+    expect(first.iv).not.toBe(second.iv)
+    expect(first.ciphertext).not.toBe(second.ciphertext)
+    for (const field of ['salt', 'iv', 'ciphertext'] as const) {
+      const bytes = Uint8Array.from(atob(first[field]), (char) => char.charCodeAt(0))
+      bytes[0] ^= 1
+      const changed = { ...first, [field]: btoa(String.fromCharCode(...bytes)) }
+      await expect(decryptFeedbackArchive(JSON.stringify(changed), password)).rejects.toThrow('完整性校验失败')
+    }
+  })
+
   it('produces a stable SHA-256 integrity checksum', async () => {
     await expect(feedbackArchiveChecksum({ events: [], version: 2 })).resolves.toMatch(/^[a-f0-9]{64}$/)
     expect(await feedbackArchiveChecksum({ version: 2, nested: { z: true, a: 1 }, events: [] }))

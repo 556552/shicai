@@ -1,4 +1,6 @@
 import {
+  nextMarkdownFence,
+  type MarkdownFence,
   isLatinChoiceOptionLine,
   isLoneLiangSectionLine,
   isMeasureLikeHeadingTitle,
@@ -428,11 +430,12 @@ function splitByMarkdownHeadings(
 ): RawDocumentBlock[] {
   const blocks: Array<{ title: string; lines: string[] }> = []
   let current: { title: string; lines: string[] } | null = null
-  let inFence = false
+  let fence: MarkdownFence | null = null
 
   for (const line of text.split('\n')) {
-    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence
-    const heading = !inFence ? line.match(/^#{1,6}\s+(.+?)\s*#*\s*$/) : null
+    const insideFence = fence !== null
+    fence = nextMarkdownFence(line, fence)
+    const heading = !insideFence && !fence ? line.match(/^#{1,6}\s+(.+?)\s*#*\s*$/) : null
     if (heading) {
       // 中文注释：判空复用 hasMeaningfulLine，避免为了「拼完再 trim 看是否为空」而把整块正文
       // 多物化一遍字符串；命中首个非空行即短路，与 lines.join('\n').trim() 的真假值完全等价。
@@ -492,7 +495,7 @@ function splitSmartTextParts(text: string, separator: string, mode: SmartSeparat
   const lines = text.split('\n')
   const blocks: SmartTextPart[] = []
   let current: string[] = []
-  let inFence = false
+  let fence: MarkdownFence | null = null
   let currentStartLine = 1
   let currentReason: SmartSeparatorBoundaryReason = 'start'
   let currentScore = 100
@@ -522,8 +525,8 @@ function splitSmartTextParts(text: string, separator: string, mode: SmartSeparat
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]
     const trimmed = line.trim()
-    const insideFence = inFence
-    const fenceLine = isFenceLine(trimmed)
+    const insideFence = fence !== null
+    const nextFence = nextMarkdownFence(line, fence)
 
     if (!insideFence && isSeparatorLine(trimmed, separator)) {
       startNextBlock({
@@ -561,7 +564,7 @@ function splitSmartTextParts(text: string, separator: string, mode: SmartSeparat
     if (!hasMeaningfulLine(current)) currentStartLine = index + 1
     current.push(line)
     currentContentChars += line.replace(/\s/g, '').length
-    if (fenceLine) inFence = !inFence
+    fence = nextFence
   }
 
   flushCurrent()
@@ -647,11 +650,14 @@ function isSeparatorLine(trimmedLine: string, separator: string) {
 }
 
 function countExistingSeparatorLines(text: string, separator: string) {
-  return text.split('\n').filter((line) => isSeparatorLine(line.trim(), separator)).length
-}
-
-function isFenceLine(trimmedLine: string) {
-  return /^(```|~~~)/.test(trimmedLine)
+  let fence: MarkdownFence | null = null
+  let count = 0
+  for (const line of text.split('\n')) {
+    const insideFence = fence !== null
+    fence = nextMarkdownFence(line, fence)
+    if (!insideFence && !fence && isSeparatorLine(line.trim(), separator)) count += 1
+  }
+  return count
 }
 
 function isMarkdownHeadingLine(trimmedLine: string) {
@@ -956,14 +962,16 @@ function splitTextToLimit(text: string, maxChars: number) {
 
 function bestCutIndex(text: string, maxChars: number) {
   const minCut = Math.floor(maxChars * 0.45)
-  const search = text.slice(0, maxChars + 1)
+  const search = text.slice(0, maxChars)
   const candidates = ['\n\n', '\n', '。', '！', '？', '；', ';', '.', ',', '，']
     .map((mark) => {
       const index = search.lastIndexOf(mark)
       return index >= minCut ? index + mark.length : -1
     })
     .filter((index) => index > 0)
-  return candidates.length ? Math.max(...candidates) : maxChars
+  const cut = candidates.length ? Math.max(...candidates) : maxChars
+  // 字数上限按 UTF-16 计量，但不能把 emoji 等字符的代理对拆到两条素材。
+  return /[\uD800-\uDBFF]/.test(text.charAt(cut - 1)) && /[\uDC00-\uDFFF]/.test(text.charAt(cut)) ? cut - 1 : cut
 }
 
 function markdownHeadingCount(text: string) {

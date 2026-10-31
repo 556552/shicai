@@ -44,11 +44,16 @@ export function reciprocalRankFusion(rankings, { constant = 60, weights = [] } =
   const fused = new Map()
   rankings.forEach((ranking, rankingIndex) => {
     const weight = Number(weights[rankingIndex] ?? 1)
-    ranking.forEach((item, index) => {
+    if (!Number.isFinite(weight) || weight <= 0) return
+    // 每个来源按去重后的名次投票，零权重来源不引入候选。
+    const seen = new Set()
+    ranking.forEach((item) => {
       const key = resultKey(item)
+      if (seen.has(key)) return
+      seen.add(key)
       const current = fused.get(key) ?? { item, score: 0, ranks: [] }
-      current.score += weight / (constant + index + 1)
-      current.ranks[rankingIndex] = index + 1
+      current.score += weight / (constant + seen.size)
+      current.ranks[rankingIndex] = seen.size
       if (!current.item.evidence && item.evidence) current.item = { ...current.item, evidence: item.evidence }
       fused.set(key, current)
     })
@@ -142,14 +147,17 @@ async function rerankGroups(groups, query, config, provider, signal) {
   ].filter(Boolean).join('\n').slice(0, 4_000))
   const scores = await withTimeout((taskSignal) => provider.rerank(query, documents, { signal: taskSignal }), config.rerankTimeoutMs, signal)
   if (!Array.isArray(scores) || scores.length !== selected.length) throw new Error('模型重排返回数量不匹配')
+  if (!scores.every(Number.isFinite)) throw new Error('模型重排返回的分值无效')
   const maximumFused = Math.max(...selected.map((candidate) => candidate.score), 1e-9)
   selected.forEach((candidate, index) => {
-    candidate.rerankScore = Number(scores[index]) || 0
+    candidate.rerankScore = scores[index]
     candidate.finalScore = candidate.rerankScore + (candidate.score / maximumFused) * 0.05
   })
   for (const group of groups) {
+    // 模型分数可为负数，不能与未重排尾部的 RRF 分数直接比较。
     group.candidates.sort((left, right) =>
-      (right.finalScore ?? right.score) - (left.finalScore ?? left.score))
+      Number(right.finalScore !== undefined) - Number(left.finalScore !== undefined)
+      || (right.finalScore ?? right.score) - (left.finalScore ?? left.score))
   }
   return true
 }

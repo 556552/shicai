@@ -5,6 +5,7 @@ import importTaskCreationSource from './modules/useImportTaskCreation.ts?raw'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
 import importQueueSource from '../server/runtime/import-queue.mjs?raw'
 import importStagingSource from '../server/runtime/import-staging.mjs?raw'
+import importStagingCleanupSource from '../server/runtime/import-staging-cleanup.mjs?raw'
 import commandMetadata from '../shared/commandMetadata.mjs?raw'
 
 describe('import queue state machine', () => {
@@ -105,7 +106,9 @@ describe('import queue state machine', () => {
     expect(browserImportsRepository).toContain('assertImportStagingFiles(assetRows)')
     expect(browserImportsRepository).toContain("status = 'running' AND locked_by = ?")
     expect(importStagingSource).toContain("status NOT IN ('completed', 'rolled_back')")
-    expect(importStagingSource).toContain('!protectedSessionDirs.has(entry.name)')
+    expect(importStagingSource).toContain('await cleanupStagingDirectories({')
+    expect(importStagingCleanupSource).toContain('if (protectedSessionDirs.has(entry.name)) await cleanupPending')
+    expect(importStagingCleanupSource).toContain('else if (!await hasRecentPath')
     expect(importStagingSource).toContain("const status = processableCount > 0 ? 'queued'")
   })
 
@@ -152,7 +155,8 @@ describe('import queue state machine', () => {
     expect(createSection).not.toContain('DELETE FROM import_items')
     expect(createSection).toContain('导入任务编号已被不同内容使用')
     expect(enqueueSection).toContain("['queued', 'running', 'completed'].includes(current.status)")
-    expect(enqueueSection).toContain('assertImportSessionReady')
+    expect(enqueueSection).toContain('await assertPreparedReadiness(conn, current, prepared)')
+    expect(enqueueSection.indexOf('await prepareImportReadiness(')).toBeLessThan(enqueueSection.indexOf('return withConfiguredConn('))
     expect(browserImportsRepository).toContain('assertImportStagingFiles')
     expect(browserImportsRepository).toContain('导入图片暂存不完整')
   })
@@ -165,13 +169,15 @@ describe('import queue state machine', () => {
     expect(stageSection).toContain('await conn.beginTransaction()')
     expect(stageSection).toContain('await conn.rollback()')
     expect(stageSection).toContain('await conn.commit()')
-    expect(stageSection).toContain('removeImportStagingFiles(writtenPaths)')
+    expect(stageSection).toContain('if (transaction && !commitAttempted)')
+    expect(stageSection).toContain('linked.map((file) => unlink(file))')
+    expect(stageSection).toContain('files.map((file) => unlink(file.pending))')
     expect(stageSection).toContain('FOR UPDATE')
     expect(stageSection).toContain('导入任务已经进入保存阶段')
   })
 
   it('locks preparation state before retrying item or asset writes', () => {
-    expect(browserImportsRepository.match(/SELECT status(?:, deleted_at)? FROM import_sessions WHERE id = \? FOR UPDATE/g)?.length).toBeGreaterThanOrEqual(5)
+    expect(browserImportsRepository.match(/SELECT status(?:, (?:deleted_at|session_key))? FROM import_sessions WHERE id = \? FOR UPDATE/g)?.length).toBeGreaterThanOrEqual(5)
     expect(browserImportsRepository).toContain('导入任务已经进入队列')
   })
 

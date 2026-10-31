@@ -446,13 +446,14 @@ function snapshotPool(pool, limit = 200) {
     groupId: item.groupId,
     uniqueKey: item.uniqueKey,
     baseWeight: roundSnapshotNumber(item.baseWeight),
-    effectiveWeight: roundSnapshotNumber(item.effectiveWeight),
+    // 快照按采样时的上限记录，不提前截断候选或去重合并，保持既有种子结果。
+    effectiveWeight: boundedPositiveWeight(item.weight),
     fairnessMultiplier: roundSnapshotNumber(item.fairnessMultiplier),
   }))
   return {
     sampleSize: items.length,
     truncatedCount: Math.max(0, pool.length - items.length),
-    totalEffectiveWeight: roundSnapshotNumber(pool.reduce((sum, item) => sum + item.effectiveWeight, 0)),
+    totalEffectiveWeight: pool.reduce((sum, item) => sum + boundedPositiveWeight(item.weight), 0),
     items,
   }
 }

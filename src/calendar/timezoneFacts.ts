@@ -1,4 +1,4 @@
-import { NS_PER_MILLISECOND } from './civil'
+import { NS_PER_MILLISECOND, NS_PER_SECOND } from './civil'
 import { calendarError } from './errors'
 import type { EpochNanoseconds, InstantRange, TimezoneTransitionFact } from './types'
 
@@ -61,14 +61,16 @@ export function intlTimeZones() {
 
 export function intlTimeZoneOffsetSeconds(zoneId: string, instant: EpochNanoseconds) {
   if (!intlTimeZoneExists(zoneId)) throw calendarError('UNKNOWN_TIME_ZONE', `未知时区：${zoneId}`, { zoneId })
-  const milliseconds = Number(instant / NS_PER_MILLISECOND)
+  // 负纪元的小数秒必须向下取整；向零截断会给历史时间凭空增加一秒时差。
+  const second = instant / NS_PER_SECOND - (instant < 0n && instant % NS_PER_SECOND !== 0n ? 1n : 0n)
+  const milliseconds = Number(second) * 1000
   const parts = Object.fromEntries(
     formatter(zoneId).formatToParts(new Date(milliseconds))
       .filter((part) => part.type !== 'literal')
       .map((part) => [part.type, Number(part.value)]),
   )
   const localAsUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second)
-  const offset = Math.round((localAsUtc - Math.trunc(milliseconds / 1000) * 1000) / 1000)
+  const offset = (localAsUtc - milliseconds) / 1000
   if (!Number.isInteger(offset)) {
     throw calendarError('DATA_PACK_INVALID', `时区 ${zoneId} 的偏移量无效。`, { zoneId }, false)
   }

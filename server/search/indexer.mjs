@@ -50,7 +50,7 @@ function sourceDocument(row, sourceType) {
   const customValues = flattenedValues(parseJsonObject(row.custom_fields_json)).join('\n')
   const sourceId = Number(row.source_id)
   const groupId = row.group_id === null || row.group_id === undefined ? null : Number(row.group_id)
-  const body = `${row.body ?? ''}`.trim()
+  const body = `${row.body ?? ''}`
   const title = `${row.title ?? ''}`.trim() || textPreview(body, 72) || `${sourceType} #${sourceId}`
   const metadataText = [
     tags.length ? `标签：${tags.join('、')}` : '',

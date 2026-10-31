@@ -225,16 +225,18 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
     ? values.reduce((total, value) => total + (value - average) ** 2, 0) / (values.length - 1)
     : 0
   const critical95 = (degreesOfFreedom: number) => {
-    if (degreesOfFreedom <= 2) return 4.303
-    if (degreesOfFreedom <= 3) return 3.182
-    if (degreesOfFreedom <= 4) return 2.776
-    if (degreesOfFreedom <= 5) return 2.571
-    if (degreesOfFreedom <= 6) return 2.447
-    if (degreesOfFreedom <= 8) return 2.306
-    if (degreesOfFreedom <= 12) return 2.179
-    if (degreesOfFreedom <= 20) return 2.086
-    if (degreesOfFreedom <= 30) return 2.042
-    return degreesOfFreedom <= 60 ? 2 : 1.96
+    // Welch 自由度可能非整数；取较低自由度的临界值，避免把小样本区间缩窄。
+    if (degreesOfFreedom < 2) return 12.707
+    if (degreesOfFreedom < 3) return 4.303
+    if (degreesOfFreedom < 4) return 3.183
+    if (degreesOfFreedom < 5) return 2.777
+    if (degreesOfFreedom < 6) return 2.571
+    if (degreesOfFreedom < 8) return 2.447
+    if (degreesOfFreedom < 12) return 2.307
+    if (degreesOfFreedom < 20) return 2.179
+    if (degreesOfFreedom < 30) return 2.087
+    if (degreesOfFreedom < 60) return 2.043
+    return 2.001
   }
   return [...grouped.entries()].map(([id, records]) => {
     const ordered = [...records].sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
@@ -246,7 +248,7 @@ export function feedbackTrainingExperiments(events: readonly FeedbackEvent[]): F
     const delta = baselineMean === undefined || interventionMean === undefined ? undefined : interventionMean - baselineMean
     const baselineError = baselineMean === undefined ? 0 : variance(baseline, baselineMean) / Math.max(1, baseline.length)
     const interventionError = interventionMean === undefined ? 0 : variance(intervention, interventionMean) / Math.max(1, intervention.length)
-    const standardError = baselineMean === undefined || interventionMean === undefined
+    const standardError = baseline.length < 2 || intervention.length < 2
       ? undefined
       : Math.sqrt(baselineError + interventionError)
     const degreesOfFreedom = baseline.length < 2 || intervention.length < 2

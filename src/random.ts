@@ -316,7 +316,7 @@ function stripResultIndex(value: string, includeIndex: boolean) {
   return includeIndex ? value.replace(/^\d+\.\s*/, '').trim() : value
 }
 
-function boundedPositiveWeight(value: unknown) {
+export function boundedPositiveWeight(value: unknown) {
   const weight = safeNumber(value) ?? 0
   if (!Number.isFinite(weight) || weight <= 0) return 0
   return Math.min(weight, MAX_WEIGHTED_VALUE)

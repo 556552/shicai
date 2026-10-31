@@ -115,3 +115,25 @@ test('repository manifest diff reports file and stable symbol changes', () => {
     changedSymbols: 1,
   })
 })
+
+
+test('code symbol masking preserves UTF-16 offsets after astral characters', () => {
+  const content = '// 😀😀😀\nexport function first() { return "😀" }\nexport function second() { return 2 }'
+  const parsed = parseCodeRepositoryFiles([{ path: 'unicode.ts', content }])
+  assert.deepEqual(parsed.chunks.filter((chunk) => chunk.symbolName).map((chunk) => chunk.symbolName), ['first', 'second'])
+  for (const chunk of parsed.chunks.filter((entry) => entry.symbolName)) {
+    assert.equal(chunk.code, content.split('\n')[chunk.startLine - 1])
+  }
+})
+
+test('code chunks retain real source lines across full lines and long-line slices', () => {
+  const content = ['// header', 'a'.repeat(1990), 'b'.repeat(1999) + '😀' + 'c'.repeat(50), 'tail()'].join('\n')
+  const parsed = parseCodeRepositoryFiles([{ path: 'long.ts', content }], { splitMode: 'file', maxChunkChars: 2000 })
+  const lines = content.split('\n')
+  for (const chunk of parsed.chunks) {
+    assert.ok(chunk.code.length <= 2000)
+    assert.ok(!/[\uD800-\uDBFF]$|^[\uDC00-\uDFFF]/.test(chunk.code))
+    assert.ok(lines.slice(chunk.startLine - 1, chunk.endLine).join('\n').includes(chunk.code), JSON.stringify(chunk))
+  }
+  assert.equal(parsed.chunks.map((chunk) => chunk.code).join('').replace(/\n/g, ''), content.replace(/\n/g, ''))
+})

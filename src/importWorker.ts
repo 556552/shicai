@@ -1,3 +1,5 @@
+import { analyzeImagePixels } from './importImageAnalysis'
+
 type AnalyzeDraft = {
   text: string
   images: File[]
@@ -244,41 +246,7 @@ async function analyzeImageRect(request: AnalyzeImageRectRequest) {
   try {
     const rect = normalizeCropRect(safeGet(request, 'rect'), bitmap.width, bitmap.height)
     const trim = Boolean(safeGet(request, 'trim'))
-    const sampleWidth = Math.min(trim ? 260 : 120, rect.width)
-    const sampleHeight = Math.min(trim ? 260 : 120, rect.height)
-    const canvas = new OffscreenCanvas(sampleWidth, sampleHeight)
-    const context = canvas.getContext('2d', { willReadFrequently: true })
-    if (!context) throw new Error('当前环境不支持 Worker 图片采样')
-    context.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height, 0, 0, sampleWidth, sampleHeight)
-    const pixels = context.getImageData(0, 0, sampleWidth, sampleHeight).data
-    let dark = 0
-    let minX = sampleWidth
-    let minY = sampleHeight
-    let maxX = 0
-    let maxY = 0
-    for (let y = 0; y < sampleHeight; y += 1) {
-      for (let x = 0; x < sampleWidth; x += 1) {
-        const offset = (y * sampleWidth + x) * 4
-        const gray = (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3
-        if (gray < 245) {
-          dark += 1
-          if (trim) {
-            minX = Math.min(minX, x)
-            minY = Math.min(minY, y)
-            maxX = Math.max(maxX, x)
-            maxY = Math.max(maxY, y)
-          }
-        }
-      }
-    }
-    const darkRatio = dark / Math.max(1, sampleWidth * sampleHeight)
-    self.postMessage({
-      type: 'imageRectAnalysis',
-      darkRatio,
-      trimRect: trim && minX <= maxX && minY <= maxY
-        ? scaledTrimRect(rect, sampleWidth, sampleHeight, minX, minY, maxX, maxY)
-        : rect,
-    })
+    self.postMessage({ type: 'imageRectAnalysis', ...analyzeBitmapRect(bitmap, rect, trim) })
   } finally {
     bitmap.close()
   }
@@ -356,35 +324,10 @@ function analyzeBitmapRect(bitmap: ImageBitmap, rect: ReturnType<typeof normaliz
   const sampleHeight = Math.min(trim ? 260 : 120, rect.height)
   const canvas = new OffscreenCanvas(sampleWidth, sampleHeight)
   const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) return { darkRatio: 1, trimRect: rect }
+  if (!context) throw new Error('当前环境不支持 Worker 图片采样')
   context.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height, 0, 0, sampleWidth, sampleHeight)
   const pixels = context.getImageData(0, 0, sampleWidth, sampleHeight).data
-  let dark = 0
-  let minX = sampleWidth
-  let minY = sampleHeight
-  let maxX = 0
-  let maxY = 0
-  for (let y = 0; y < sampleHeight; y += 1) {
-    for (let x = 0; x < sampleWidth; x += 1) {
-      const offset = (y * sampleWidth + x) * 4
-      const gray = (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3
-      if (gray < 245) {
-        dark += 1
-        if (trim) {
-          minX = Math.min(minX, x)
-          minY = Math.min(minY, y)
-          maxX = Math.max(maxX, x)
-          maxY = Math.max(maxY, y)
-        }
-      }
-    }
-  }
-  return {
-    darkRatio: dark / Math.max(1, sampleWidth * sampleHeight),
-    trimRect: trim && minX <= maxX && minY <= maxY
-      ? scaledTrimRect(rect, sampleWidth, sampleHeight, minX, minY, maxX, maxY)
-      : rect,
-  }
+  return analyzeImagePixels(pixels, sampleWidth, sampleHeight, rect, trim)
 }
 
 function normalizeCropRect(
@@ -400,30 +343,6 @@ function normalizeCropRect(
   const width = clampNumber(Math.round(safeNumber(safeGet(source, 'width')) ?? safeImageWidth), 1, safeImageWidth - x)
   const height = clampNumber(Math.round(safeNumber(safeGet(source, 'height')) ?? safeImageHeight), 1, safeImageHeight - y)
   return { x, y, width, height }
-}
-
-function scaledTrimRect(
-  rect: ReturnType<typeof normalizeCropRect>,
-  sampleWidth: number,
-  sampleHeight: number,
-  minX: number,
-  minY: number,
-  maxX: number,
-  maxY: number,
-) {
-  const pad = 8
-  const scaleX = rect.width / sampleWidth
-  const scaleY = rect.height / sampleHeight
-  const left = clampNumber(Math.round(rect.x + (minX - pad) * scaleX), rect.x, rect.x + rect.width - 1)
-  const top = clampNumber(Math.round(rect.y + (minY - pad) * scaleY), rect.y, rect.y + rect.height - 1)
-  const right = clampNumber(Math.round(rect.x + (maxX + 1 + pad) * scaleX), left + 1, rect.x + rect.width)
-  const bottom = clampNumber(Math.round(rect.y + (maxY + 1 + pad) * scaleY), top + 1, rect.y + rect.height)
-  return {
-    x: left,
-    y: top,
-    width: right - left,
-    height: bottom - top,
-  }
 }
 
 function clampNumber(value: number, min: number, max: number) {

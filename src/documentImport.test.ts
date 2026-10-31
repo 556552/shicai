@@ -135,6 +135,15 @@ describe('document import splitting', () => {
     expect(blocks.every((block) => block.text.length <= 80)).toBe(true)
   })
 
+  it('keeps punctuation on the limit and Unicode pairs inside bounded document blocks', () => {
+    for (const text of ['a'.repeat(80) + '。tail', 'a'.repeat(79) + '😀tail', 'a'.repeat(79) + '\n\ntail']) {
+      const blocks = splitDocumentText(text, 'bounded.txt', { ...baseOptions, mode: 'fixed', maxChars: 80 })
+      expect(blocks.every((block) => block.text.length <= 80)).toBe(true)
+      expect(blocks.every((block) => !/[\uD800-\uDBFF]$|^[\uDC00-\uDFFF]/.test(block.text))).toBe(true)
+      expect(blocks.map((block) => block.text).join('')).toBe(text.replace(/\n/g, ''))
+    }
+  })
+
   it('smart inserts separators between numbered materials without splitting options', () => {
     const result = smartInsertSeparators(
       '1. 第一题\nA. MySQL\nB. Redis\n答案：A\n2. 第二题\nA. 文本\nB. 图片\n答案：B',
@@ -189,6 +198,17 @@ describe('document import splitting', () => {
     expect(result.blockCount).toBe(2)
     expect(result.blocks[0]).toContain('# not a heading')
     expect(result.text).toContain('\n---\n# 第二章')
+  })
+
+  it('requires a matching closing fence before recognizing headings and separators', () => {
+    const text = '# 第一章\n正文\n````md\n```\n~~~\n# 代码中的标题\n---\n```` trailing\n# 仍在代码中\n````\n# 第二章\n正文'
+    const smart = smartInsertSeparators(text)
+    expect(smart.blockCount).toBe(2)
+    expect(smart.insertedCount).toBe(1)
+    expect(smart.blocks[0]).toContain('# 仍在代码中')
+    const headings = splitDocumentText(text, 'fences.md', { ...baseOptions, mode: 'heading' })
+    expect(headings.map((block) => block.title)).toEqual(['第一章', '第二章'])
+    expect(headings[0].text).toContain('# 代码中的标题')
   })
 
   it('smart keeps existing separators without counting them as new insertions', () => {

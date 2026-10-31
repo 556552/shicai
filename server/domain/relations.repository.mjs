@@ -20,6 +20,14 @@ import {
   relationTypeFromRow,
 } from '../runtime/relation-helpers.mjs'
 
+// 遍历阶段即过滤失效端点，避免先找到经过回收站的路径、再在展示时丢失节点。
+const ACTIVE_GRAPH_EDGES_SQL = `SELECT r.id, r.source_item_id, r.target_item_id
+  FROM material_relations r
+  INNER JOIN material_items source ON source.id = r.source_item_id AND source.deleted_at IS NULL
+  INNER JOIN material_groups source_group ON source_group.id = source.group_id AND source_group.deleted_at IS NULL
+  INNER JOIN material_items target ON target.id = r.target_item_id AND target.deleted_at IS NULL
+  INNER JOIN material_groups target_group ON target_group.id = target.group_id AND target_group.deleted_at IS NULL`
+
 async function sqlNeighborhood(conn, rootItemId, depth, limit) {
   const visited = new Set([Number(rootItemId)])
   const relationIds = new Set()
@@ -27,20 +35,22 @@ async function sqlNeighborhood(conn, rootItemId, depth, limit) {
   for (let level = 0; level < depth && frontier.length && visited.size < limit; level += 1) {
     const placeholders = frontier.map(() => '?').join(',')
     const [rows] = await conn.query(
-      `SELECT id, source_item_id, target_item_id
-       FROM material_relations
-       WHERE source_item_id IN (${placeholders}) OR target_item_id IN (${placeholders})
-       ORDER BY id
+      `${ACTIVE_GRAPH_EDGES_SQL}
+       WHERE r.source_item_id IN (${placeholders}) OR r.target_item_id IN (${placeholders})
+       ORDER BY r.id
        LIMIT ?`,
       [...frontier, ...frontier, Math.max(limit * 4, 40)],
     )
     const next = []
     for (const row of rows) {
-      relationIds.add(Number(row.id))
       for (const id of [Number(row.source_item_id), Number(row.target_item_id)]) {
         if (visited.has(id) || visited.size >= limit) continue
         visited.add(id)
         next.push(id)
+      }
+      // 只返回已纳入节点预算的边，否则一层星形关系就能绕过 limit。
+      if (visited.has(Number(row.source_item_id)) && visited.has(Number(row.target_item_id))) {
+        relationIds.add(Number(row.id))
       }
     }
     frontier = next
@@ -51,7 +61,7 @@ async function sqlNeighborhood(conn, rootItemId, depth, limit) {
 async function sqlShortestPath(conn, sourceItemId, targetItemId, maxDepth) {
   const sourceId = Number(sourceItemId)
   const targetId = Number(targetItemId)
-  if (sourceId === targetId) return { itemIds: [sourceId], relationIds: [] }
+  if (sourceId === targetId) return { itemIds: await activeItemExists(conn, sourceId) ? [sourceId] : [], relationIds: [] }
   const parents = new Map([[sourceId, null]])
   let frontier = [sourceId]
   const edgeLimit = Math.max(1000, GRAPH_QUERY_MAX_NODES * 8)
@@ -60,10 +70,9 @@ async function sqlShortestPath(conn, sourceItemId, targetItemId, maxDepth) {
     if (frontier.length > 500) throw new Error('图关系过密，请缩小查询深度或使用 Neo4j 图引擎')
     const placeholders = frontier.map(() => '?').join(',')
     const [rows] = await conn.query(
-      `SELECT id, source_item_id, target_item_id
-       FROM material_relations
-       WHERE source_item_id IN (${placeholders}) OR target_item_id IN (${placeholders})
-       ORDER BY id
+      `${ACTIVE_GRAPH_EDGES_SQL}
+       WHERE r.source_item_id IN (${placeholders}) OR r.target_item_id IN (${placeholders})
+       ORDER BY r.id
        LIMIT ?`,
       [...frontier, ...frontier, edgeLimit],
     )
@@ -472,7 +481,13 @@ export function createRelationsRepository(ctx) {
         let { engine, fallbackReason } = projection
         let relations
         if (projection.projected) {
-          try { relations = await relationRowsByIds(conn, projection.projected.map((edge) => edge.relationId)) }
+          try {
+            const projectedRelations = await relationRowsByIds(conn, projection.projected.map((edge) => edge.relationId))
+            // Neo4j 限制的是路径数；超出节点预算时复用有界 SQL 遍历，避免截断出断开的图。
+            const projectedNodes = new Set(projectedRelations.flatMap((relation) => [relation.sourceItemId, relation.targetItemId]))
+            if (projectedNodes.size > payload.limit) throw new Error('图投影超过节点预算，已使用 SQL 有界遍历')
+            relations = projectedRelations
+          }
           catch (error) { engine = 'sql'; fallbackReason = `${error?.message ?? error}`.slice(0, 240) }
         }
         relations ??= await sqlNeighborhood(conn, payload.itemId, payload.depth, payload.limit)

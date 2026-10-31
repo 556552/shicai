@@ -10,7 +10,9 @@ import {
   isMeasureLikeHeadingTitle,
   isPlausibleRomanHeadingToken,
   isValueLikeHeadingBody,
+  nextMarkdownFence,
   shouldRejectHierarchicalHeading,
+  type MarkdownFence,
 } from '../headingLineGuards'
 import { readableMarkdownTitle } from '../markdownUtils'
 import { generateRandomSelection, type RandomCandidate, type RandomSelectionResult } from '../randomEngine'
@@ -232,7 +234,7 @@ function analyzeCustomSeparator(text: string, separatorValue: string): MaterialS
   const parts: Array<{ text: string; startLine: number }> = []
   const current: string[] = []
   let startLine = 1
-  let inFence = false
+  let fence: MarkdownFence | null = null
 
   const flush = () => {
     const value = trimBlockLines(current)
@@ -242,15 +244,15 @@ function analyzeCustomSeparator(text: string, separatorValue: string): MaterialS
 
   text.split('\n').forEach((line, index) => {
     const trimmed = line.trim()
-    const fenceLine = /^(```|~~~)/.test(trimmed)
-    if (!inFence && !fenceLine && trimmed === separator) {
+    const previousFence = fence
+    fence = nextMarkdownFence(line, fence)
+    if (!previousFence && !fence && trimmed === separator) {
       flush()
       startLine = index + 2
       return
     }
     if (!current.length && trimmed) startLine = index + 1
     current.push(line)
-    if (fenceLine) inFence = !inFence
   })
   flush()
 
@@ -436,24 +438,14 @@ function isArabicOutlineLine(line: string) {
 export function extractMaterialOutlineHeadings(sourceText: string, maxHeadings = Number.POSITIVE_INFINITY): MaterialOutlineHeading[] {
   const lines = typeof sourceText === 'string' ? sourceText.replace(/\r\n?/g, '\n').split('\n') : []
   const headings: MaterialOutlineHeading[] = []
-  let fence: { marker: string; length: number } | null = null
+  let fence: MarkdownFence | null = null
   const headingLimit = Number.isFinite(maxHeadings) ? Math.max(0, Math.floor(maxHeadings)) : Number.POSITIVE_INFINITY
 
   for (let index = 0; index < lines.length && headings.length < headingLimit; index += 1) {
     const line = lines[index]
-    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})([^\r\n]*)$/.exec(line)
-    if (fenceMatch) {
-      const marker = fenceMatch[1][0]
-      const suffix = fenceMatch[2] ?? ''
-      if (!fence) {
-        if (marker === '`' && suffix.includes('`')) continue
-        fence = { marker, length: fenceMatch[1].length }
-      } else if (fence.marker === marker && fenceMatch[1].length >= fence.length && !suffix.trim()) {
-        fence = null
-      }
-      continue
-    }
-    if (fence) continue
+    const previousFence = fence
+    fence = nextMarkdownFence(line, fence)
+    if (previousFence || fence) continue
     // Markdown 的“1. 内容 / 1) 内容”是有序列表；仅保留 1.2、1、等不与列表语法冲突的数字标题。
     if (/^\s{0,3}\d{1,9}[.)]\s+\S/.test(line)) continue
     const heading = classifyHeading(line)
@@ -522,7 +514,7 @@ function splitSmartBlockByCustomHeadings(
   const parts: CustomSplitPart[] = []
   let startIndex = 0
   let activeRule = matchingCustomHeadingRule(normalizedHeadingLine(lines[0] ?? ''), rules)
-  let inFence = false
+  let fence: MarkdownFence | null = null
 
   const pushPart = (endIndex: number) => {
     const text = trimBlockLines(lines.slice(startIndex, endIndex))
@@ -536,10 +528,9 @@ function splitSmartBlockByCustomHeadings(
   }
 
   lines.forEach((line, index) => {
-    const trimmed = line.trim()
-    const insideFence = inFence
-    const fenceLine = /^(```|~~~)/.test(trimmed)
-    const matchedRule = !insideFence && !fenceLine
+    const previousFence = fence
+    fence = nextMarkdownFence(line, fence)
+    const matchedRule = !previousFence && !fence
       ? matchingCustomHeadingRule(normalizedHeadingLine(line), rules)
       : null
     if (matchedRule && index > startIndex) {
@@ -549,7 +540,6 @@ function splitSmartBlockByCustomHeadings(
     } else if (matchedRule && index === startIndex) {
       activeRule = matchedRule
     }
-    if (fenceLine) inFence = !inFence
   })
   pushPart(lines.length)
   return parts

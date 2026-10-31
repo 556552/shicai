@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -148,5 +148,27 @@ test('successful login upgrades a legacy password digest without changing the pa
     assert.notEqual(upgraded.passwordHash, passwordHash)
   } finally {
     await rm(directory, { recursive: true, force: true })
+  }
+})
+
+
+test('signed watch sessions reject malformed timestamps even with a valid signature', () => {
+  const previous = process.env.FEEDBACK_WATCH_TOKEN_SECRET
+  const secret = 'algorithm-watch-test-secret-'.repeat(3)
+  process.env.FEEDBACK_WATCH_TOKEN_SECRET = secret
+  try {
+    const issued = issueFeedbackWatchAccessToken('algorithm-watch-device', 60_000)
+    const key = createHash('sha256').update(secret).digest()
+    for (const overrides of [{ exp: 'not-a-time' }, { exp: undefined }, { iat: 'not-a-time' }, { iat: issued.claims.exp + 1 }]) {
+      const payload = Buffer.from(JSON.stringify({ ...issued.claims, ...overrides })).toString('base64url')
+      const signature = createHmac('sha256', key).update(`fwt1.${payload}`).digest('base64url')
+      assert.equal(verifyAccessToken(`fwt1.${payload}.${signature}`, request('127.0.0.1', 'algorithm-test')), false)
+    }
+    assert.equal(verifyAccessToken(issued.token, request('127.0.0.1', 'algorithm-test')), true)
+    const fractional = issueFeedbackWatchAccessToken('algorithm-watch-device', 60_000.5)
+    assert.equal(verifyAccessToken(fractional.token, request('127.0.0.1', 'algorithm-test')), true)
+  } finally {
+    if (previous === undefined) delete process.env.FEEDBACK_WATCH_TOKEN_SECRET
+    else process.env.FEEDBACK_WATCH_TOKEN_SECRET = previous
   }
 })

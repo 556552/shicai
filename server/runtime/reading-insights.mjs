@@ -1,5 +1,6 @@
 const DEFAULT_SUMMARY_MAX_CHARS = 900
 const DEFAULT_QUESTION_COUNT = 5
+const SENTENCE_SEGMENTER = new Intl.Segmenter('und', { granularity: 'sentence' })
 const STOP_WORDS = new Set([
   '一个', '一些', '以及', '因为', '但是', '可以', '可能', '如果', '已经', '这种', '这个', '这些',
   'the', 'and', 'that', 'this', 'with', 'from', 'have', 'will', 'your', 'for', 'are', 'was',
@@ -18,10 +19,14 @@ export function generateReadingInsights(value, title = '', options = {}) {
 }
 
 export function normalizedReadingText(value) {
-  return `${value ?? ''}`
+  const source = `${value ?? ''}`
+  // 成对标签和 HTML 空元素才属于展示标记，单独的 <T> 或变量比较保留原文。
+  const pairedTags = new Set([...source.matchAll(/<\/([A-Za-z][\w:-]*)\s*>/g)].map((match) => match[1].toLowerCase()))
+  return source
     .replace(/\r\n?/g, '\n')
     .replace(/```[\s\S]*?```/g, (block) => block.replace(/^```[^\n]*\n?|\n?```$/g, ''))
-    .replace(/<[^>]+>/g, ' ')
+    .replace(/<!--[\s\S]*?-->|<\/?([A-Za-z][\w:-]*)(?:\s[^<>]*)?\/?>/g, (markup, tag) =>
+      !tag || pairedTags.has(tag.toLowerCase()) || /^(?:br|hr|img|wbr|input|meta|link)$/i.test(tag) ? ' ' : markup)
     .replace(/^[ \t]*#{1,6}[ \t]+/gm, '')
     .replace(/[ \t]+/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
@@ -29,16 +34,26 @@ export function normalizedReadingText(value) {
 }
 
 function readingSentences(text) {
-  const blocks = text.split(/\n+/).map((part) => part.trim()).filter(Boolean)
   const sentences = []
-  for (const block of blocks) {
-    const parts = block.match(/[^。！？!?；;\n]+[。！？!?；;]?/g) ?? [block]
-    for (const part of parts) {
-      const sentence = part.trim()
-      if (sentence.length >= 12) sentences.push(sentence.slice(0, 600))
+  const seen = new Set()
+  // ICU 断句兼顾中英文、缩写和小数；分号继续沿用原有阅读分段习惯。
+  for (const block of text.match(/[^\n；;]+[；;]?/g) ?? []) {
+    for (const { segment } of SENTENCE_SEGMENTER.segment(block)) {
+      const sentence = boundedText(segment.trim(), 600)
+      const key = sentence.replace(/\s+/g, ' ')
+      if (!sentence || (sentence.length < 12 && !/[.!?。！？；;][”’"')\]]*$/.test(sentence)) || seen.has(key)) continue
+      seen.add(key)
+      sentences.push(sentence)
+      if (sentences.length >= 1200) return sentences
     }
   }
-  return sentences.length ? sentences.slice(0, 1200) : [text.slice(0, 600)]
+  return sentences.length ? sentences : [boundedText(text, 600)]
+}
+
+function boundedText(text, limit) {
+  // 长句截断不能留下半个 UTF-16 代理对。
+  const cut = /[\uD800-\uDBFF]/.test(text.charAt(limit - 1)) && /[\uDC00-\uDFFF]/.test(text.charAt(limit)) ? limit - 1 : limit
+  return text.slice(0, cut)
 }
 
 function readingTermFrequencies(text) {
@@ -75,16 +90,17 @@ function selectSummarySentences(sentences, terms, maxChars) {
   let usedChars = 0
   for (const entry of ranked.sort((left, right) => right.score - left.score || left.index - right.index)) {
     if (selected.length >= 6) break
-    if (usedChars + entry.sentence.length > maxChars && selected.length >= 2) continue
+    const addition = entry.sentence.length + (selected.length ? 1 : 0)
+    if (usedChars + addition > maxChars) continue
     selected.push(entry)
-    usedChars += entry.sentence.length
+    usedChars += addition
     if (usedChars >= maxChars) break
   }
+  if (!selected.length) return boundedText(sentences[0], maxChars)
   return selected
     .sort((left, right) => left.index - right.index)
     .map((entry) => entry.sentence)
     .join('\n')
-    .slice(0, maxChars)
 }
 
 function buildReviewQuestions(text, title, terms, count) {

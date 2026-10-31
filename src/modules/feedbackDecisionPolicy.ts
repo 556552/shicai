@@ -248,12 +248,13 @@ export function feedbackInterventionDecision(
   }
 
   const dueItems = feedbackInbox(events, now).filter((item) => item.due).slice(0, 3)
-  const next = dueItems[0]
-  if (!next) return none('evidence-insufficient', '当前没有值得打断用户的到期事项')
+  if (!dueItems.length) return none('evidence-insufficient', '当前没有值得打断用户的到期事项')
   const candidates = dueItems.map((item) => interventionCandidate(item, settings, events, context, config))
-    .filter((candidate, index, values) => values.findIndex((item) => item.action === candidate.action) === index)
     .sort((left, right) => right.scoreLowerBound - left.scoreLowerBound)
+    .filter((candidate, index, values) => values.findIndex((item) => item.action === candidate.action) === index)
   const selected = candidates[0]
+  // 自定义收益可能改变候选顺序，提醒对象必须与实际选中的动作一致。
+  const next = dueItems.find((item) => item.id === selected.id) as FeedbackInboxItem
   const noFeedback = noneCandidate('保持安静并等待更高价值时机')
   const supportsIntervention = selected.scoreLowerBound > config.interventionThreshold
   if (!supportsIntervention) return {
@@ -282,7 +283,7 @@ export function feedbackInterventionDecision(
   const aaControl = studyMode === 'aa' && researchArm === 'aa-b'
   const chosenAction = shadow || randomizedHoldout ? 'none' : selected.action
   const finalCandidates = [
-    ...candidates.map((candidate, index) => ({ ...candidate, probability: index === 0 ? probability : 0 })),
+    ...candidates.map((candidate, index) => ({ ...candidate, probability: index === 0 && !shadow ? probability : 0 })),
     { ...noFeedback, probability: studyMode === 'micro-randomized' ? 1 - probability : shadow ? 1 : 0 },
   ]
   return {

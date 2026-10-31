@@ -243,6 +243,23 @@ describe('material section random', () => {
     expect(analysis.sections[1].text).toContain('```text\n---\n```')
   })
 
+  it.each(['```', '~~~', '```` trailing'])('keeps %s inside a longer code fence when splitting sections', (innerFence) => {
+    const code = ['````markdown', innerFence, '---', '代码里的分隔符', '````'].join('\n')
+    const analysis = analyzeMaterialSections(`前言\n${code}\n---\n正文`, { ...majorOptions, mode: 'separator' })
+    expect(analysis.sections.map((section) => section.text)).toEqual([`前言\n${code}`, '正文'])
+  })
+
+  it('keeps custom heading matches inside a longer fence as code', () => {
+    const parsed = parseMaterialSectionHeadingRules('1|模块标题|^\\[模块(?:A|B)\\]$')
+    const code = ['````markdown', '~~~', '[模块B]', '~~~', '````'].join('\n')
+    const analysis = analyzeMaterialSections(`[模块A]\n正文一\n${code}\n[模块B]\n正文二`, {
+      ...majorOptions, customHeadingRules: parsed.rules,
+    })
+    expect(analysis.sections).toHaveLength(2)
+    expect(analysis.sections[0].text).toContain(code)
+    expect(analysis.sections[1].text).toBe('[模块B]\n正文二')
+  })
+
   it('adds configurable heading boundaries while protecting fenced code', () => {
     const parsed = parseMaterialSectionHeadingRules('1|模块标题|^\\[模块(?:A|B)\\]$')
     const analysis = analyzeMaterialSections(

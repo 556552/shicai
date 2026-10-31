@@ -111,7 +111,11 @@ async function loadVectorSnapshot(conn, config) {
     for (const [index, { vector_blob: vectorBlob, metadata_json: metadataJson, dimensions, ...row }] of rows.slice(0, vectorLimit).entries()) {
       if (index && index % 256 === 0) await new Promise(setImmediate)
       const vector = decodeSearchVector(vectorBlob, Number(dimensions))
-      if (vector) decoded.push({ ...row, metadata: parsedMetadata(metadataJson), vector, vectorMagnitude: vectorMagnitude(vector) })
+      const magnitude = vector ? vectorMagnitude(vector) : 0
+      // 损坏或零向量没有有效方向，不能进入堆并占用正常候选名额。
+      if (magnitude > 0 && Number.isFinite(magnitude)) {
+        decoded.push({ ...row, metadata: parsedMetadata(metadataJson), vector, vectorMagnitude: magnitude })
+      }
     }
     const snapshot = {
       key: snapshotKey,
@@ -153,6 +157,7 @@ export async function searchExactVectors(conn, queryVector, parsed, config = SEA
   signal?.throwIfAborted()
   const snapshot = await loadVectorSnapshot(conn, config)
   const queryMagnitude = vectorMagnitude(queryVector)
+  if (!Number.isFinite(queryMagnitude) || queryMagnitude <= 0) throw new Error('查询向量数值无效')
   const bestByDocument = new Map()
   for (const [index, row] of snapshot.rows.entries()) {
     // 中文注释：精确扫描分片让出事件循环，避免大索引阻塞健康检查和其他请求。

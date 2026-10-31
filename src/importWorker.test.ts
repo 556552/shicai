@@ -69,7 +69,7 @@ describe('import worker runtime guards', () => {
       getContext() {
         return {
           drawImage: vi.fn(),
-          getImageData: () => ({ data: new Uint8ClampedArray(this.width * this.height * 4) }),
+          getImageData: () => ({ data: Uint8ClampedArray.from({ length: this.width * this.height * 4 }, (_, index) => index % 4 === 3 ? 255 : 0) }),
         }
       }
     }

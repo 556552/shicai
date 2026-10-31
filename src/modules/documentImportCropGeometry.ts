@@ -66,8 +66,8 @@ export function normalizeCropRect(
   end: { x: number; y: number },
   page: PdfPageImage,
 ): CropRect {
-  const x = clampNumber(Math.min(start.x, end.x), 0, page.width)
-  const y = clampNumber(Math.min(start.y, end.y), 0, page.height)
+  const x = clampNumber(Math.round(Math.min(start.x, end.x)), 0, Math.max(0, page.width - 1))
+  const y = clampNumber(Math.round(Math.min(start.y, end.y)), 0, Math.max(0, page.height - 1))
   const right = clampNumber(Math.max(start.x, end.x), 0, page.width)
   const bottom = clampNumber(Math.max(start.y, end.y), 0, page.height)
   return {
@@ -81,11 +81,14 @@ export function normalizeCropRect(
 export function scaleCropRect(rect: CropRect, sourcePage: PdfPageImage, targetPage: PdfPageImage): CropRect {
   const scaleX = targetPage.width / Math.max(1, sourcePage.width)
   const scaleY = targetPage.height / Math.max(1, sourcePage.height)
+  const x = clampNumber(Math.round(rect.x * scaleX), 0, Math.max(0, targetPage.width - 1))
+  const y = clampNumber(Math.round(rect.y * scaleY), 0, Math.max(0, targetPage.height - 1))
+  // 最小裁剪尺寸不能越过目标图片的剩余区域，尤其是缩小后的窄边与小图。
   return {
-    x: clampNumber(Math.round(rect.x * scaleX), 0, targetPage.width),
-    y: clampNumber(Math.round(rect.y * scaleY), 0, targetPage.height),
-    width: clampNumber(Math.round(rect.width * scaleX), MIN_CROP_SIZE, targetPage.width),
-    height: clampNumber(Math.round(rect.height * scaleY), MIN_CROP_SIZE, targetPage.height),
+    x,
+    y,
+    width: clampNumber(Math.round(rect.width * scaleX), Math.min(MIN_CROP_SIZE, targetPage.width - x), targetPage.width - x),
+    height: clampNumber(Math.round(rect.height * scaleY), Math.min(MIN_CROP_SIZE, targetPage.height - y), targetPage.height - y),
   }
 }
 

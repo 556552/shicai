@@ -374,9 +374,9 @@ export function createLearningRepository(ctx) {
                WHERE session_id = ? AND score IS NOT NULL`,
               [session.id],
             )
-            // 无评分是缺少观察值，不能经 Number(null) 当作零分缩短复习间隔。
+            // 无评分或信心是缺少观察值，不能当作零分或完全校准。
             const averageScore = performanceRows[0]?.average_score == null ? NaN : Number(performanceRows[0].average_score)
-            const confidenceGap = Number(performanceRows[0]?.confidence_gap)
+            const confidenceGap = Number(performanceRows[0]?.confidence_gap ?? Number.NaN)
             const intervalDays = !Number.isFinite(averageScore)
               ? 2
               : averageScore >= 0.9 && confidenceGap <= 0.2

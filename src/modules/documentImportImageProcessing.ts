@@ -1,3 +1,4 @@
+import { analyzeImagePixels } from '../importImageAnalysis'
 import type { ImageOutputFormat } from '../documentImportPresets'
 import type { CropRect } from './documentImportCropGeometry'
 import { runImportImageWorker } from './importImageWorkerPool'
@@ -18,7 +19,7 @@ export async function cropImageFileFromPage(
 
 export async function trimImageFileRect(file: File, fallbackUrl: string, rect: CropRect) {
   const workerResult = await analyzeImageRectWithWorker(file, rect, true)
-  return workerResult?.trimRect ?? trimImageRect(fallbackUrl, rect)
+  return workerResult?.trimRect ?? (await imageRectStats(fallbackUrl, rect, true)).trimRect
 }
 
 export async function isBlankImageFileRect(file: File, fallbackUrl: string, rect: CropRect) {
@@ -28,7 +29,7 @@ export async function isBlankImageFileRect(file: File, fallbackUrl: string, rect
 
 export async function imageRectAnalysis(file: File, fallbackUrl: string, rect: CropRect, trim: boolean) {
   const workerResult = await analyzeImageRectWithWorker(file, rect, trim)
-  return workerResult ?? await imageRectStats(fallbackUrl, rect)
+  return workerResult ?? await imageRectStats(fallbackUrl, rect, trim)
 }
 
 export function canvasToImageBlob(
@@ -131,60 +132,16 @@ function loadImage(sourceUrl: string) {
   })
 }
 
-async function trimImageRect(sourceUrl: string, rect: CropRect) {
+async function imageRectStats(sourceUrl: string, rect: CropRect, trim: boolean) {
   const image = await loadImage(sourceUrl)
-  const sampleWidth = Math.min(260, Math.max(1, Math.round(rect.width)))
-  const sampleHeight = Math.min(260, Math.max(1, Math.round(rect.height)))
+  const sampleWidth = Math.min(trim ? 260 : 120, Math.max(1, Math.round(rect.width)))
+  const sampleHeight = Math.min(trim ? 260 : 120, Math.max(1, Math.round(rect.height)))
   const canvas = document.createElement('canvas')
   canvas.width = sampleWidth
   canvas.height = sampleHeight
   const context = canvas.getContext('2d')
-  if (!context) return rect
+  if (!context) return { darkRatio: 1, trimRect: rect }
   context.drawImage(image, rect.x, rect.y, rect.width, rect.height, 0, 0, sampleWidth, sampleHeight)
   const pixels = context.getImageData(0, 0, sampleWidth, sampleHeight).data
-  let minX = sampleWidth
-  let minY = sampleHeight
-  let maxX = 0
-  let maxY = 0
-  for (let y = 0; y < sampleHeight; y += 1) {
-    for (let x = 0; x < sampleWidth; x += 1) {
-      const offset = (y * sampleWidth + x) * 4
-      const gray = (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3
-      if (gray < 245) {
-        minX = Math.min(minX, x)
-        minY = Math.min(minY, y)
-        maxX = Math.max(maxX, x)
-        maxY = Math.max(maxY, y)
-      }
-    }
-  }
-  if (minX > maxX || minY > maxY) return rect
-  const pad = 8
-  const scaleX = rect.width / sampleWidth
-  const scaleY = rect.height / sampleHeight
-  return {
-    x: Math.max(0, Math.round(rect.x + (minX - pad) * scaleX)),
-    y: Math.max(0, Math.round(rect.y + (minY - pad) * scaleY)),
-    width: Math.min(rect.width, Math.round((maxX - minX + 1 + pad * 2) * scaleX)),
-    height: Math.min(rect.height, Math.round((maxY - minY + 1 + pad * 2) * scaleY)),
-  }
-}
-
-async function imageRectStats(sourceUrl: string, rect: CropRect) {
-  const image = await loadImage(sourceUrl)
-  const sampleWidth = Math.min(120, Math.max(1, Math.round(rect.width)))
-  const sampleHeight = Math.min(120, Math.max(1, Math.round(rect.height)))
-  const canvas = document.createElement('canvas')
-  canvas.width = sampleWidth
-  canvas.height = sampleHeight
-  const context = canvas.getContext('2d')
-  if (!context) return { darkRatio: 1 }
-  context.drawImage(image, rect.x, rect.y, rect.width, rect.height, 0, 0, sampleWidth, sampleHeight)
-  const pixels = context.getImageData(0, 0, sampleWidth, sampleHeight).data
-  let dark = 0
-  for (let offset = 0; offset < pixels.length; offset += 4) {
-    const gray = (pixels[offset] + pixels[offset + 1] + pixels[offset + 2]) / 3
-    if (gray < 245) dark += 1
-  }
-  return { darkRatio: dark / Math.max(1, pixels.length / 4) }
+  return analyzeImagePixels(pixels, sampleWidth, sampleHeight, rect, trim)
 }

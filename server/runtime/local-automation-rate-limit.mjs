@@ -29,17 +29,20 @@ export function createLocalAutomationPublicAgentRateLimiter({
   maxBuckets = DEFAULT_MAX_BUCKETS,
   clock = Date.now,
 } = {}) {
-  const safeLimit = Math.max(1, Math.trunc(Number(limit) || DEFAULT_LIMIT))
-  const safeWindowMs = Math.max(1_000, Math.trunc(Number(windowMs) || DEFAULT_WINDOW_MS))
-  const safeMaxBuckets = Math.max(64, Math.trunc(Number(maxBuckets) || DEFAULT_MAX_BUCKETS))
+  const finiteLimit = (value, minimum, fallback) => Number.isFinite(Number(value)) && Number(value) > 0
+    ? Math.max(minimum, Math.trunc(Number(value))) : fallback
+  const safeLimit = finiteLimit(limit, 1, DEFAULT_LIMIT)
+  const safeWindowMs = finiteLimit(windowMs, 1_000, DEFAULT_WINDOW_MS)
+  const safeMaxBuckets = finiteLimit(maxBuckets, 64, DEFAULT_MAX_BUCKETS)
   const buckets = new Map()
-  let lastPrunedAt = 0
+  let nextPruneAt = Infinity
 
   function prune(now) {
-    if (now - lastPrunedAt < safeWindowMs && buckets.size <= safeMaxBuckets) return
-    lastPrunedAt = now
+    if (now < nextPruneAt) return
+    nextPruneAt = Infinity
     for (const [key, bucket] of buckets) {
-      if (bucket.resetAt <= now || buckets.size > safeMaxBuckets) buckets.delete(key)
+      if (bucket.resetAt <= now) buckets.delete(key)
+      else nextPruneAt = Math.min(nextPruneAt, bucket.resetAt)
     }
   }
 
@@ -50,12 +53,15 @@ export function createLocalAutomationPublicAgentRateLimiter({
       prune(now)
       const key = `${command}:${`${clientKey ?? 'unknown'}`.slice(0, 300)}`
       const existing = buckets.get(key)
+      // 容量满时不能淘汰仍有效的计数，否则切换客户端键即可重置限流。
+      if (!existing && buckets.size >= safeMaxBuckets) throw rateLimitError()
       const bucket = !existing || existing.resetAt <= now
         ? { count: 0, resetAt: now + safeWindowMs }
         : existing
       if (bucket.count >= safeLimit) throw rateLimitError()
       bucket.count += 1
       buckets.set(key, bucket)
+      nextPruneAt = Math.min(nextPruneAt, bucket.resetAt)
     },
     size() {
       return buckets.size

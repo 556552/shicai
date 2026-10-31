@@ -380,20 +380,24 @@ function signedFeedbackWatchSession(token) {
   if (!timingSafeCompare(expected, parts[2])) return null
   try {
     const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
+    const expiresAt = claims?.exp
+    const createdAt = claims?.iat
     if (
       claims?.scope !== 'feedback-watch' ||
       !/^[A-Za-z0-9._:-]{8,120}$/.test(`${claims.deviceId ?? ''}`) ||
       !/^[a-f0-9]{32}$/i.test(`${claims.jti ?? ''}`) ||
-      Number(claims.exp) <= Date.now()
+      // 签名认证内容来源，时间字段仍须有效，NaN 不应绕过到期比较。
+      !Number.isFinite(expiresAt) || !Number.isFinite(createdAt) ||
+      createdAt < 0 || expiresAt <= createdAt || expiresAt <= Date.now()
     ) return null
     return {
       id: `watch-${claims.jti}`,
       writable: true,
       allowedCommands: ['sync_feedback_watch_actions'],
       scope: 'feedback-watch',
-      createdAt: Number(claims.iat),
+      createdAt,
       lastSeenAt: Date.now(),
-      expiresAt: Number(claims.exp),
+      expiresAt,
       deviceId: `${claims.deviceId}`,
       tokenId: `${claims.jti}`,
     }

@@ -20,3 +20,24 @@ test('the limiter leaves ordinary authenticated command names alone', () => {
   limiter.check('create_local_automation_plan', '192.0.2.2', 1)
   assert.equal(limiter.size(), 0)
 })
+
+
+test('a full limiter preserves active clients and never grows past its capacity', () => {
+  const limiter = createLocalAutomationPublicAgentRateLimiter({ limit: 1, windowMs: 1_000, maxBuckets: 64 })
+  const command = 'agent_claim_local_automation_job'
+  for (let index = 0; index < 64; index += 1) limiter.check(command, `client-${index}`, 0)
+  assert.equal(limiter.size(), 64)
+  assert.throws(() => limiter.check(command, 'overflow', 1), (error) => error.statusCode === 429)
+  assert.equal(limiter.size(), 64)
+  assert.throws(() => limiter.check(command, 'client-0', 2), (error) => error.statusCode === 429)
+  limiter.check(command, 'overflow', 1_000)
+  assert.ok(limiter.size() <= 64)
+})
+
+test('limiter settings remain finite when callers supply non-finite numbers', () => {
+  const limiter = createLocalAutomationPublicAgentRateLimiter({ limit: Infinity, windowMs: Infinity, maxBuckets: Infinity })
+  const command = 'agent_claim_local_automation_job'
+  for (let index = 0; index < 120; index += 1) limiter.check(command, 'client', 0)
+  assert.throws(() => limiter.check(command, 'client', 1), (error) => error.statusCode === 429)
+  limiter.check(command, 'client', 60_000)
+})

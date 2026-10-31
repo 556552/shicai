@@ -29,15 +29,20 @@ export function flowPixelsFromImage(
     const lumas = new Float32Array(flowSize * flowSize)
     const chromas = new Float32Array(flowSize * flowSize)
     const hues = new Float32Array(flowSize * flowSize)
+    let coverage = 0
     for (let index = 0; index < lumas.length; index += 1) {
       const offset = index * 4
-      const red = data[offset] / 255
-      const green = data[offset + 1] / 255
-      const blue = data[offset + 2] / 255
+      // 结构只来自可见覆盖；半透明纹理降低贡献，全透明 RGB 不形成虚假边缘。
+      const alpha = data[offset + 3] / 255
+      coverage += alpha
+      const red = data[offset] / 255 * alpha
+      const green = data[offset + 1] / 255 * alpha
+      const blue = data[offset + 2] / 255 * alpha
       lumas[index] = 0.2126 * red + 0.7152 * green + 0.0722 * blue
       chromas[index] = Math.max(red, green, blue) - Math.min(red, green, blue)
       hues[index] = hueUnit(red, green, blue)
     }
+    if (coverage === 0) return { pixels: neutral, hasFlow: false }
     const output = new Uint8Array(flowSize * flowSize * 4)
     for (let y = 0; y < flowSize; y += 1) {
       for (let x = 0; x < flowSize; x += 1) {
@@ -83,7 +88,11 @@ function managed2dContext(canvas: HTMLCanvasElement, colorSpace: BackgroundRende
     willReadFrequently: true,
     colorSpace: managedCanvasColorSpace(colorSpace),
   } as CanvasRenderingContext2DSettings & { colorSpace?: ManagedCanvasColorSpace }
-  return canvas.getContext('2d', settings) ?? canvas.getContext('2d', { willReadFrequently: true })
+  try {
+    const context = canvas.getContext('2d', settings)
+    if (context) return context
+  } catch { /* 旧版 Canvas 拒绝色域选项时仍可进行普通结构采样。 */ }
+  return canvas.getContext('2d', { willReadFrequently: true })
 }
 
 function hueUnit(red: number, green: number, blue: number) {
