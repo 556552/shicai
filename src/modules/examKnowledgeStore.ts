@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { assertLocalKnowledgeCollection, assertKnowledgeEntryUnchanged, localKnowledgeBackup, localKnowledgeBackupEntries, readLocalKnowledge, updateLocalKnowledge } from './localKnowledgeStorage'
+import { createPersonalKnowledgeStorage } from './personalKnowledgePersistence'
+import { assertLocalKnowledgeCollection, assertKnowledgeEntryUnchanged, localKnowledgeBackup, localKnowledgeBackupEntries } from './localKnowledgeStorage'
 import {
   EXAM_CATEGORIES,
   type ExamFormat,
@@ -124,7 +125,16 @@ function readInitialSnapshot() {
   }
 }
 
-let snapshot = readInitialSnapshot()
+export const examKnowledgeStorage = createPersonalKnowledgeStorage<readonly CustomExamKnowledge[]>({
+  kind: 'exam', key: STORAGE_KEY, read: readPersistedKnowledge,
+  serialize: (items) => ({ items, version: 1 } satisfies StoredExamKnowledge),
+  entries: (items) => items,
+  fromEntries: (items) => ({ version: 1, items }),
+  onRefresh: refreshSnapshot,
+  onReset: () => { refreshSequence += 1; publishSnapshot([]) },
+})
+
+let snapshot = examKnowledgeStorage.getStatus().mode === 'server' ? Object.freeze([]) as readonly CustomExamKnowledge[] : readInitialSnapshot()
 let refreshSequence = 0
 
 function publishSnapshot(items: readonly CustomExamKnowledge[]) {
@@ -133,18 +143,17 @@ function publishSnapshot(items: readonly CustomExamKnowledge[]) {
 }
 
 async function refreshSnapshot() {
+  examKnowledgeStorage.observeContext()
   const sequence = ++refreshSequence
-  try {
-    const next = await readLocalKnowledge(STORAGE_KEY, readPersistedKnowledge)
-    if (sequence === refreshSequence && JSON.stringify(next) !== JSON.stringify(snapshot)) publishSnapshot(next)
-  } catch { /* 存储不可读时保留有效快照；保存入口会提示错误。 */ }
+  const next = await examKnowledgeStorage.read()
+  if (sequence === refreshSequence && (JSON.stringify(next) !== JSON.stringify(snapshot) || !examKnowledgeStorage.isCurrentSnapshot(snapshot))) publishSnapshot(next)
 }
 
 function handleStorageChange(event: StorageEvent) {
-  if (event.key === null || event.key === STORAGE_KEY || event.key === `${STORAGE_KEY}:revision`) void refreshSnapshot()
+  if (event.key === null || event.key === STORAGE_KEY || event.key === `${STORAGE_KEY}:revision`) void refreshSnapshot().catch(() => undefined)
 }
 
-function refreshOnFocus() { void refreshSnapshot() }
+function refreshOnFocus() { void refreshSnapshot().catch(() => undefined) }
 
 function subscribe(listener: () => void) {
   const first = !listeners.size
@@ -152,7 +161,7 @@ function subscribe(listener: () => void) {
   if (first && typeof window !== 'undefined') {
     window.addEventListener('storage', handleStorageChange)
     window.addEventListener('focus', refreshOnFocus)
-    void refreshSnapshot()
+    void refreshSnapshot().catch(() => undefined)
   }
   return () => {
     listeners.delete(listener)
@@ -161,8 +170,7 @@ function subscribe(listener: () => void) {
 }
 
 async function mutateKnowledge(update: (current: readonly CustomExamKnowledge[]) => readonly CustomExamKnowledge[]) {
-  const next = await updateLocalKnowledge(STORAGE_KEY, readPersistedKnowledge, update,
-    (items) => ({ items, version: 1 } satisfies StoredExamKnowledge))
+  const next = await examKnowledgeStorage.update(update)
   refreshSequence += 1
   publishSnapshot(next)
 }
@@ -179,6 +187,7 @@ export async function saveCustomExamKnowledge(draft: CustomExamKnowledgeDraft, e
   await mutateKnowledge((current) => {
     if (existingId) {
       const existing = current.find((entry) => entry.id === existingId)
+      examKnowledgeStorage.assertEntryOrigin(expected)
       assertKnowledgeEntryUnchanged(existing, expected)
       if (!existing) throw new Error('这条知识已不存在，请重新打开知识库。')
     } else if (current.length >= MAX_CUSTOM_EXAM_ITEMS) {
@@ -186,19 +195,20 @@ export async function saveCustomExamKnowledge(draft: CustomExamKnowledgeDraft, e
     }
     return [item, ...current.filter((candidate) => candidate.id !== item.id)]
   })
-  return item
+  return snapshot.find((value) => value.id === item.id)!
 }
 
 export async function deleteCustomExamKnowledge(itemId: string, expected = snapshot.find((item) => item.id === itemId)) {
   if (!itemId.startsWith('custom-')) return
   await mutateKnowledge((current) => {
+    examKnowledgeStorage.assertEntryOrigin(expected)
     assertKnowledgeEntryUnchanged(current.find((item) => item.id === itemId), expected)
     return current.filter((item) => item.id !== itemId)
   })
 }
 
 export async function exportCustomExamKnowledge() {
-  return localKnowledgeBackup('exam', await readLocalKnowledge(STORAGE_KEY, readPersistedKnowledge))
+  return localKnowledgeBackup('exam', await examKnowledgeStorage.read())
 }
 
 export async function importCustomExamKnowledge(value: unknown) {

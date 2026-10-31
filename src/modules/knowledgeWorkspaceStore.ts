@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { assertLocalKnowledgeCollection, assertKnowledgeEntryUnchanged, localKnowledgeBackup, localKnowledgeBackupEntries, readLocalKnowledge, updateLocalKnowledge } from './localKnowledgeStorage'
+import { createPersonalKnowledgeStorage } from './personalKnowledgePersistence'
+import { assertLocalKnowledgeCollection, assertKnowledgeEntryUnchanged, localKnowledgeBackup, localKnowledgeBackupEntries } from './localKnowledgeStorage'
 import {
   AI_KNOWLEDGE_PACK,
   KNOWLEDGE_TOPICS,
@@ -208,7 +209,16 @@ function readInitialSnapshot() {
   }
 }
 
-let snapshot = readInitialSnapshot()
+export const aiKnowledgeStorage = createPersonalKnowledgeStorage<KnowledgeWorkspaceSnapshot>({
+  kind: 'ai', key: STORAGE_KEY, read: readPersistedKnowledge,
+  serialize: (value) => ({ ...value, version: 1 } satisfies StoredKnowledgeState),
+  entries: (value) => value.customEntries,
+  fromEntries: (customEntries) => ({ version: 1, customEntries }),
+  onRefresh: refreshSnapshot,
+  onReset: () => { refreshSequence += 1; publishSnapshot(emptySnapshot()) },
+})
+
+let snapshot = aiKnowledgeStorage.getStatus().mode === 'server' ? emptySnapshot() : readInitialSnapshot()
 let refreshSequence = 0
 
 function publishSnapshot(next: KnowledgeWorkspaceSnapshot) {
@@ -221,11 +231,10 @@ function persistSelection(selectedEntryId: string) {
 }
 
 async function refreshSnapshot() {
+  aiKnowledgeStorage.observeContext()
   const sequence = ++refreshSequence
-  try {
-    const next = readSelectedEntry(await readLocalKnowledge(STORAGE_KEY, readPersistedKnowledge))
-    if (sequence === refreshSequence && JSON.stringify(next) !== JSON.stringify(snapshot)) publishSnapshot(next)
-  } catch { /* 存储不可读时保留有效快照，写入入口会明确报错。 */ }
+  const next = readSelectedEntry(await aiKnowledgeStorage.read())
+  if (sequence === refreshSequence && (JSON.stringify(next) !== JSON.stringify(snapshot) || !aiKnowledgeStorage.isCurrentSnapshot(snapshot))) publishSnapshot(next)
 }
 
 function handleStorageChange(event: StorageEvent) {
@@ -235,10 +244,10 @@ function handleStorageChange(event: StorageEvent) {
       const selectedEntryId = window.localStorage.getItem(SELECTION_KEY) ?? DEFAULT_ENTRY_ID
       if (selectedEntryId !== snapshot.selectedEntryId && hasKnowledgeEntry(snapshot, selectedEntryId)) publishSnapshot({ ...snapshot, selectedEntryId })
     } catch { /* 可选偏好。 */ }
-  } else if (event.key === null || event.key === STORAGE_KEY || event.key === `${STORAGE_KEY}:revision`) void refreshSnapshot()
+  } else if (event.key === null || event.key === STORAGE_KEY || event.key === `${STORAGE_KEY}:revision`) void refreshSnapshot().catch(() => undefined)
 }
 
-function refreshOnFocus() { void refreshSnapshot() }
+function refreshOnFocus() { void refreshSnapshot().catch(() => undefined) }
 
 function subscribe(listener: () => void) {
   const first = !listeners.size
@@ -247,7 +256,7 @@ function subscribe(listener: () => void) {
     window.addEventListener('storage', handleStorageChange)
     window.addEventListener('focus', refreshOnFocus)
     // 页面卸载期间可能错过其他标签页事件，重新订阅时必须读取持久化版本。
-    void refreshSnapshot()
+    void refreshSnapshot().catch(() => undefined)
   }
   return () => {
     listeners.delete(listener)
@@ -256,12 +265,17 @@ function subscribe(listener: () => void) {
 }
 
 async function mutateKnowledge(update: (current: KnowledgeWorkspaceSnapshot) => KnowledgeWorkspaceSnapshot) {
-  const next = await updateLocalKnowledge(STORAGE_KEY, readPersistedKnowledge, update,
-    (value) => ({ ...value, version: 1 } satisfies StoredKnowledgeState))
+  let selectedEntryId = snapshot.selectedEntryId
+  const next = await aiKnowledgeStorage.update((current) => {
+    const result = update(current)
+    selectedEntryId = result.selectedEntryId
+    return result
+  })
+  const selected = hasKnowledgeEntry(next, selectedEntryId) ? Object.freeze({ ...next, selectedEntryId }) : next
   refreshSequence += 1
-  persistSelection(next.selectedEntryId)
-  publishSnapshot(next)
-  return next
+  persistSelection(selected.selectedEntryId)
+  publishSnapshot(selected)
+  return selected
 }
 
 export function useKnowledgeWorkspaceState() {
@@ -282,7 +296,7 @@ export async function addCustomKnowledgeEntry(draft: CustomKnowledgeDraft) {
     if (current.customEntries.length >= MAX_CUSTOM_KNOWLEDGE_ENTRIES) throw new Error(`最多可保存 ${MAX_CUSTOM_KNOWLEDGE_ENTRIES} 条自定义知识，请整理后再添加。`)
     return { customEntries: Object.freeze([entry, ...current.customEntries]), selectedEntryId: entry.id }
   })
-  return entry
+  return snapshot.customEntries.find((value) => value.id === entry.id)!
 }
 
 export async function updateCustomKnowledgeEntry(entryId: string, draft: CustomKnowledgeDraft, expected = snapshot.customEntries.find((entry) => entry.id === entryId)) {
@@ -291,16 +305,18 @@ export async function updateCustomKnowledgeEntry(entryId: string, draft: CustomK
   let entry: CustomKnowledgeEntry | undefined
   await mutateKnowledge((current) => {
     const stored = current.customEntries.find((item) => item.id === entryId)
+    aiKnowledgeStorage.assertEntryOrigin(expected)
     assertKnowledgeEntryUnchanged(stored, expected)
     if (!stored) throw new Error('这条知识已不存在，请重新打开知识库。')
     entry = Object.freeze({ ...stored, ...normalized.value, updatedAt: new Date().toISOString() })
     return { ...current, customEntries: Object.freeze(current.customEntries.map((item) => item.id === entryId ? entry! : item)) }
   })
-  return entry!
+  return snapshot.customEntries.find((value) => value.id === entry!.id)!
 }
 
 export async function deleteCustomKnowledgeEntry(entryId: string, expected = snapshot.customEntries.find((entry) => entry.id === entryId)) {
   await mutateKnowledge((current) => {
+    aiKnowledgeStorage.assertEntryOrigin(expected)
     assertKnowledgeEntryUnchanged(current.customEntries.find((entry) => entry.id === entryId), expected)
     return { customEntries: Object.freeze(current.customEntries.filter((entry) => entry.id !== entryId)), selectedEntryId: current.selectedEntryId === entryId ? DEFAULT_ENTRY_ID : current.selectedEntryId }
   })
@@ -313,7 +329,7 @@ export function selectKnowledgeEntry(entryId: string) {
 }
 
 export async function exportCustomKnowledge() {
-  return localKnowledgeBackup('ai', (await readLocalKnowledge(STORAGE_KEY, readPersistedKnowledge)).customEntries)
+  return localKnowledgeBackup('ai', (await aiKnowledgeStorage.read()).customEntries)
 }
 
 export async function importCustomKnowledge(value: unknown) {

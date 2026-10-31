@@ -16,6 +16,7 @@ import { restoreBackupLearningAndFeedback } from './backup-restore-learning-feed
 import { restoreBackupWorkflowInstances } from './backup-restore-workflows.mjs'
 import { restoreBackupTimers } from './backup-timers.mjs'
 import { restoreBackupActionCounters } from './backup-action-counters.mjs'
+import { prepareBackupPersonalKnowledge, restoreBackupPersonalKnowledge } from './backup-personal-knowledge.mjs'
 import { prepareCompetitionRestore, restoreBackupCompetitionRuns } from './competition-backup.mjs'
 import { prepareCompetitionCohorts, restoreBackupCompetitionCohorts } from './competition-cohort-backup.mjs'
 import { restoreBackupLocalAutomation } from './backup-local-automation.mjs'
@@ -48,6 +49,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
       throw new Error('备份语录库结构不正确')
     }
   }
+  const preparedPersonalKnowledge = prepareBackupPersonalKnowledge(backup)
   const preparedCompetitionRuns = prepareCompetitionRestore(backup)
   const preparedCompetitionCohorts = prepareCompetitionCohorts(backup, preparedCompetitionRuns)
   const restoreFallbackDateTime = new Date().toISOString().slice(0, 19).replace('T', ' ')
@@ -144,6 +146,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
     })
     await restoreBackupTimers(conn, backup)
     await restoreBackupActionCounters(conn, backup)
+    await restoreBackupPersonalKnowledge(conn, preparedPersonalKnowledge)
     await conn.query('DELETE FROM competition_cohorts')
     await restoreBackupCompetitionRuns(conn, preparedCompetitionRuns)
     await restoreBackupCompetitionCohorts(conn, preparedCompetitionCohorts)

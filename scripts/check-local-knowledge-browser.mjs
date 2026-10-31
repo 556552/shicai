@@ -1,26 +1,67 @@
 /* global window, indexedDB, IDBObjectStore */
 import assert from 'node:assert/strict'
 import http from 'node:http'
+import { randomUUID } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
+import { validatePersonalKnowledgeEntries } from '../shared/personalKnowledge.mjs'
 import { build } from 'esbuild'
 import { chromium, webkit } from '@playwright/test'
 
-// 无应用服务和生产数据：仅在临时浏览器上下文里验证真实 IndexedDB 事务。
+// 无应用服务和生产数据：临时上下文验证真实 IndexedDB，并用内存 API 夹具验证跨设备读写。
 // 用法：node scripts/check-local-knowledge-browser.mjs [chromium|webkit]
 const browsers = { chromium, webkit }
 const selected = process.argv[2] ? [process.argv[2]] : Object.keys(browsers)
 if (selected.some((name) => !browsers[name])) throw new Error('浏览器参数必须是 chromium 或 webkit')
 const bundle = (await build({
   stdin: {
-    contents: `import { createElement, useEffect } from 'react'; import { createRoot } from 'react-dom/client';
+    contents: `import { createElement, useEffect, useSyncExternalStore } from 'react'; import { createRoot } from 'react-dom/client';
 import * as ai from './src/modules/knowledgeWorkspaceStore.ts'; import * as exam from './src/modules/examKnowledgeStore.ts';
 export { ai, exam };
-function Observer() { const state = ai.useKnowledgeWorkspaceState(); useEffect(() => { window.observed = state.customEntries }, [state]); return null }
+function Observer() { const state = ai.useKnowledgeWorkspaceState(); useSyncExternalStore(ai.aiKnowledgeStorage.subscribeStatus, ai.aiKnowledgeStorage.getStatus); useEffect(() => { window.observed = state.customEntries }, [state]); return null }
 export function mount() { createRoot(document.getElementById('root')).render(createElement(Observer)) }`,
     resolveDir: process.cwd(),
   },
   bundle: true, write: false, platform: 'browser', format: 'esm',
+  define: { 'import.meta.env': '{}' },
+  plugins: [{
+    name: 'knowledge-client-only',
+    setup(build) {
+      // 提取真实 API 包装函数，保留统一请求/校验链路，不为存储回归打包整个工作区 UI。
+      build.onLoad({ filter: /[/\\]backendHooks\.ts$/ }, async ({ path }) => {
+        const source = await readFile(path, 'utf8')
+        const wrappers = source.match(/^export function (?:loadPersonalKnowledge|savePersonalKnowledge)\([\s\S]*?^}/gm)
+        assert.equal(wrappers?.length, 2, '个人知识 API 包装函数需要同步更新浏览器夹具')
+        return { contents: `import { callBackend } from './src/backend.ts';\n${wrappers.join('\n')}`, loader: 'ts', resolveDir: process.cwd() }
+      })
+    },
+  }],
 })).outputFiles[0].text
-const server = http.createServer((request, response) => {
+const remoteCollections = new Map()
+let saveRequests = 0
+const server = http.createServer(async (request, response) => {
+  if (request.url?.startsWith('/api/')) {
+    response.setHeader('content-type', 'application/json')
+    try {
+      let body = ''
+      for await (const chunk of request) body += chunk
+      const payload = JSON.parse(body)
+      if (!['ai', 'exam'].includes(payload.kind)) throw new Error('无效知识类型')
+      const current = remoteCollections.get(payload.kind) ?? { kind: payload.kind, revision: '', entries: [], updatedAt: null }
+      if (request.url === '/api/load_personal_knowledge') { response.end(JSON.stringify(current)); return }
+      if (request.url !== '/api/save_personal_knowledge') throw new Error('未知夹具接口')
+      if (payload.expectedRevision !== current.revision) {
+        response.writeHead(409)
+        response.end(JSON.stringify({ message: '知识已在另一设备更新，请重新读取', code: 'REVISION_CONFLICT' }))
+        return
+      }
+      validatePersonalKnowledgeEntries(payload.kind, payload.entries)
+      const next = { kind: payload.kind, revision: randomUUID(), entries: payload.entries, updatedAt: new Date().toISOString() }
+      remoteCollections.set(payload.kind, next)
+      saveRequests += 1
+      response.end(JSON.stringify(next))
+    } catch (error) { response.writeHead(400); response.end(JSON.stringify({ message: error.message })) }
+    return
+  }
   response.setHeader('content-type', request.url === '/bundle.js' ? 'text/javascript' : 'text/html')
   response.end(request.url === '/bundle.js' ? bundle : '<!doctype html><title>Local knowledge check</title><div id="root"></div>')
 })
@@ -131,6 +172,38 @@ try {
       assert.equal(corrupt.errors.length, 2)
       assert.ok(corrupt.errors.every((message) => message.includes('原有本机知识')))
       await migrationContext.close()
+      // 两个独立上下文模拟不同设备；不共享 localStorage/IndexedDB，只通过真实 HTTP 客户端访问夹具。
+      remoteCollections.clear()
+      saveRequests = 0
+      const syncContexts = await Promise.all([browser.newContext(), browser.newContext()])
+      try {
+        const syncPages = await Promise.all(syncContexts.map((item) => item.newPage()))
+        await Promise.all(syncPages.map(load))
+        await Promise.all(syncPages.map((page) => page.waitForFunction(() => window.observed?.length === 0)))
+        const localEntries = await Promise.all(syncPages.map((page, index) => page.evaluate((index) => window.api.ai.addCustomKnowledgeEntry({ ...window.draft, title: `设备 ${index} 本机知识` }), index)))
+        await syncPages[0].evaluate(() => window.api.ai.aiKnowledgeStorage.setMode('server'))
+        assert.equal(saveRequests, 1)
+        await syncPages[1].evaluate(() => window.api.ai.aiKnowledgeStorage.setMode('server', { mergeLocal: false }))
+        assert.equal(saveRequests, 1, '只连接服务端不得上传第二台设备的本机条目')
+        await Promise.all(syncPages.map((page) => page.waitForFunction((id) => window.observed?.length === 1 && window.observed[0].id === id, localEntries[0].id)))
+        await syncPages[0].evaluate(() => window.api.ai.updateCustomKnowledgeEntry(window.observed[0].id, { ...window.draft, title: '服务端更新' }, window.observed[0]))
+        await syncPages[1].evaluate(() => window.api.ai.aiKnowledgeStorage.refresh())
+        await syncPages[1].waitForFunction(() => window.observed?.[0]?.title === '服务端更新')
+        const remote = await syncPages[1].evaluate(() => window.api.ai.exportCustomKnowledge())
+        assert.equal(remote.entries[0].title, '服务端更新')
+        await Promise.all(syncPages.map((page) => page.evaluate(() => window.api.ai.aiKnowledgeStorage.setMode('local'))))
+        const originals = await Promise.all(syncPages.map((page) => page.evaluate(() => window.api.ai.exportCustomKnowledge())))
+        originals.forEach((data, index) => assert.deepEqual(data.entries, [localEntries[index]]))
+        assert.equal(remoteCollections.get('ai').entries[0].title, '服务端更新')
+        const conflict = await syncPages[0].evaluate(async () => {
+          try { await window.api.ai.aiKnowledgeStorage.setMode('server'); return 'unexpected success' }
+          catch (error) { return error.message }
+        })
+        assert.match(conflict, /不同版本/)
+        await syncPages[0].evaluate(() => window.api.ai.aiKnowledgeStorage.setMode('server', { mergeLocal: false }))
+        assert.equal((await syncPages[0].evaluate(() => window.api.ai.exportCustomKnowledge())).entries[0].title, '服务端更新')
+        console.log(`${name}: opt-in upload, isolated device read, connect-only without upload, edit/refresh, JSON export, preserved local originals and merge-conflict reconnect passed`)
+      } finally { await Promise.all(syncContexts.map((item) => item.close())) }
       console.log(`${name}: migration/reload, 20 concurrent additions, one conflicting edit, cross-page refresh, latest export, quota failure, post-put transaction abort, migration retry and corrupt storage preservation passed`)
     } finally { await browser.close() }
   }

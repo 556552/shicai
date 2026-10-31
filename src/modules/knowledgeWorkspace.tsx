@@ -40,6 +40,7 @@ import {
 import {
   EMPTY_CUSTOM_KNOWLEDGE_DRAFT,
   addCustomKnowledgeEntry,
+  aiKnowledgeStorage,
   deleteCustomKnowledgeEntry,
   exportCustomKnowledge,
   importCustomKnowledge,
@@ -286,6 +287,7 @@ function KnowledgeEditorDialog({ editing, initialDraft, onClose, onSaved }: {
   onSaved: (entry: UserKnowledgeEntry['entry']) => void
 }) {
   const [draft, setDraft] = useState(initialDraft)
+  const writeGuard = useRef(aiKnowledgeStorage.captureWriteGuard())
   const [errors, setErrors] = useState<CustomKnowledgeDraftErrors>({})
   const errorId = useId()
   // 校验文案和字段共享标识，让错误态及辅助技术指向同一处反馈。
@@ -313,6 +315,7 @@ function KnowledgeEditorDialog({ editing, initialDraft, onClose, onSaved }: {
     submitting.current = true
     setSaving(true)
     try {
+      writeGuard.current()
       const saved = editing ? await updateCustomKnowledgeEntry(editing.id, result.value, editing.entry) : await addCustomKnowledgeEntry(result.value)
       onSaved(saved)
     } catch (error) {
@@ -351,6 +354,7 @@ export function KnowledgeWorkspace() {
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
   const [editor, setEditor] = useState<{ draft: CustomKnowledgeDraft; entry?: UserKnowledgeEntry } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<UserKnowledgeEntry | null>(null)
+  const deleteGuard = useRef<(() => void) | null>(null)
   const [deleteError, setDeleteError] = useState('')
   const [deleting, setDeleting] = useState(false)
   const deletingRef = useRef(false)
@@ -419,6 +423,7 @@ export function KnowledgeWorkspace() {
     setDeleting(true)
     setDeleteError('')
     try {
+      deleteGuard.current?.()
       await deleteCustomKnowledgeEntry(deleteTarget.id, deleteTarget.entry)
       setDeleteTarget(null)
       setView('all')
@@ -433,7 +438,7 @@ export function KnowledgeWorkspace() {
       data-empty={isEmptyResult || undefined}>
       {view === 'entry' && selectedEntry?.kind === 'custom' ? <h1 className="knowledge-personal-title">我的知识条目</h1> : null}
       <WorkspacePageHeader module="knowledge" eyebrow="知识空间" title="AI 知识库" description={`${entries.length} 条知识 · ${knowledgeCategoryCounts(entries).length} 个分类 · 支持自定义扩展`} actions={!isEmptyResult ? <NativeButton variant="primary" onClick={() => beginAdd()}>添加知识</NativeButton> : undefined} />
-      <LocalKnowledgeTransfer name="AI 知识" fileName="ai-knowledge.json" exportData={exportCustomKnowledge} importData={importCustomKnowledge} />
+      <LocalKnowledgeTransfer storage={aiKnowledgeStorage} name="AI 知识" fileName="ai-knowledge.json" exportData={exportCustomKnowledge} importData={importCustomKnowledge} />
       <div className="knowledge-toolbar">
         <div className="knowledge-search-field"><span>搜索 AI 知识</span><BufferedSearchField aria-label="搜索 AI 知识" placeholder="搜索标题、正文、分类或标签…" value={query} onValueChange={updateQuery} /></div>
         <NativeSegmentedControl label="知识库视图" value={view === 'entry' ? lastMainView : view} onChange={openMainView} options={MAIN_VIEW_OPTIONS} />
@@ -443,7 +448,7 @@ export function KnowledgeWorkspace() {
         {sourceFilter !== 'all' ? <NativeButton onClick={() => { setSourceFilter('all'); scrollPageTo(0) }}>来源：{sourceFilter === 'built-in' ? '内置知识' : '自定义知识'} ×</NativeButton> : null}
       </div>
       <div className="knowledge-content">
-        {view === 'entry' && selectedEntry ? <KnowledgeEntryArticle entry={selectedEntry} entries={entries} onBack={returnToMainView} onDelete={(entry) => { setDeleteError(''); setDeleteTarget(entry) }} onEdit={(entry) => setEditor({ draft: customDraftFromEntry(entry), entry })} onOpen={openEntry} />
+        {view === 'entry' && selectedEntry ? <KnowledgeEntryArticle entry={selectedEntry} entries={entries} onBack={returnToMainView} onDelete={(entry) => { deleteGuard.current = aiKnowledgeStorage.captureWriteGuard(); setDeleteError(''); setDeleteTarget(entry) }} onEdit={(entry) => setEditor({ draft: customDraftFromEntry(entry), entry })} onOpen={openEntry} />
           : query.trim() || categoryFilter || sourceFilter !== 'all' ? (
           <section className="knowledge-results"><header><div><h2>知识条目</h2><p>搜索与筛选结果<span className="visually-hidden">，{visibleEntries.length} 条结果</span></p></div></header><KnowledgeEntryList entries={visibleEntries} onAdd={() => beginAdd(categoryFilter ?? '')} onOpen={openEntry} /></section>
         ) : view === 'all' ? <KnowledgeOverview entries={entries} onAdd={() => beginAdd()} onOpen={openEntry} onOpenCategory={showCategory} />

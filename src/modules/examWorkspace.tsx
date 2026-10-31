@@ -43,6 +43,7 @@ import {
 } from './examKnowledge'
 import {
   deleteCustomExamKnowledge,
+  examKnowledgeStorage,
   exportCustomExamKnowledge,
   importCustomExamKnowledge,
   isCustomExamKnowledge,
@@ -126,6 +127,7 @@ function ExamKnowledgeEditor({ item, onClose, onDeleted, onSaved }: {
   onSaved: (item: CustomExamKnowledge) => void
 }) {
   const [form, setForm] = useState(() => knowledgeForm(item))
+  const writeGuard = useRef(examKnowledgeStorage.captureWriteGuard())
   const [error, setError] = useState('')
   const [deleteArmed, setDeleteArmed] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -143,6 +145,7 @@ function ExamKnowledgeEditor({ item, onClose, onDeleted, onSaved }: {
     submitting.current = true
     setSaving(true)
     try {
+      writeGuard.current()
       const draft: CustomExamKnowledgeDraft = {
         aliases: splitKnowledgeList(form.aliases),
         boundary: form.boundary,
@@ -170,6 +173,7 @@ function ExamKnowledgeEditor({ item, onClose, onDeleted, onSaved }: {
     submitting.current = true
     setSaving(true)
     try {
+      writeGuard.current()
       await deleteCustomExamKnowledge(item.id, item)
       onDeleted(item.id)
     } catch (cause) { setError(cause instanceof Error ? cause.message : '删除失败，请重试。') }
@@ -615,7 +619,7 @@ export function ExamWorkspace() {
           </div>
         )}
       />
-      <LocalKnowledgeTransfer name="应试知识" fileName="exam-knowledge.json" exportData={exportCustomExamKnowledge} importData={importCustomExamKnowledge} />
+      <LocalKnowledgeTransfer storage={examKnowledgeStorage} localOnlyNote="应试收藏仍保存在当前浏览器，不随个人知识同步或导出。" name="应试知识" fileName="exam-knowledge.json" exportData={exportCustomExamKnowledge} importData={importCustomExamKnowledge} />
       <div className="exam-toolbar">
         <label className="exam-search-field"><span className="visually-hidden">搜索应试知识库</span><BufferedSearchField
           aria-label="搜索应试知识库"

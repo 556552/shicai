@@ -653,6 +653,7 @@ export type ServerOpsStatus = {
 }
 
 export type ManagedBackupCounts = {
+  personalKnowledge?: number
   materialGroups: number
   materialItems: number
   materialAssets: number
@@ -1186,6 +1187,7 @@ export type BackupData = {
     } | null
     createdAt: string
   }>
+  personalKnowledge?: Array<{ kind: 'ai' | 'exam'; entries: Array<Record<string, unknown>> }>
   configTemplates?: Array<Record<string, unknown>>
   autoTagRules?: Array<Record<string, unknown>>
   tags?: Array<Record<string, unknown>>

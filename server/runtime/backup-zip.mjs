@@ -1,4 +1,5 @@
 import { withBackupCapacity } from './backup-lease.mjs'
+import { prepareBackupPersonalKnowledge } from './backup-personal-knowledge.mjs'
 import { serializeJsonBuffer } from './json-stream.mjs'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
@@ -637,6 +638,7 @@ async function inspectBackupZip(buffer) {
   if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !Array.isArray(backup.groups)) {
     throw new Error('备份 ZIP manifest.json 内容不正确')
   }
+  prepareBackupPersonalKnowledge(backup)
   // 中文注释：读取全部条目会执行目录、大小与 CRC 校验，不能只校验 manifest。
   for (const name of archive.entries.keys()) await archive.readFile(name)
   return {
@@ -656,6 +658,7 @@ async function inspectBackupZipFile(filePath) {
     if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !Array.isArray(backup.groups)) {
       throw new Error('备份 ZIP manifest.json 内容不正确')
     }
+    prepareBackupPersonalKnowledge(backup)
     for (const name of archive.entries.keys()) await archive.validateFile(name, { maxBytes: name === 'manifest.json' ? MAX_ZIP_MANIFEST_BYTES : MAX_ZIP_ENTRY_BYTES })
     return { backup, entryCount: archive.entries.size, totalUncompressedBytes: archive.totalUncompressed }
   } finally {

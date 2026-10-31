@@ -72,6 +72,8 @@ export function restorePreviewDescription(
     `素材库 ${current.materialGroups} -> ${incoming.materialGroups}，素材 ${current.materialItems} -> ${incoming.materialItems}，图片 ${current.materialAssets} -> ${incoming.materialAssets}。`,
     `语录库 ${current.quoteGroups} -> ${incoming.quoteGroups}，语录 ${current.quoteItems} -> ${incoming.quoteItems}，历史 ${current.history} -> ${incoming.history}，记忆计划 ${current.memoryPlans} -> ${incoming.memoryPlans}。`,
     `模拟竞争记录将按备份恢复，共 ${Array.isArray(backup?.competitionRuns) ? backup.competitionRuns.length : 0} 条。`,
+    backup?.personalKnowledge === undefined ? '旧备份未包含个人知识，当前服务端个人知识将保留。'
+      : `服务端个人知识将按备份恢复，共 ${Array.isArray(backup.personalKnowledge) ? backup.personalKnowledge.reduce((total, collection) => total + (Array.isArray(collection?.entries) ? collection.entries.length : 0), 0) : 0} 条；本机知识不受影响。`,
   ].join(' ')
 }
 

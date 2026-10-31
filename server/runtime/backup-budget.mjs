@@ -3,6 +3,7 @@ import { MAX_BACKUP_ARTIFACT_SNAPSHOT_BYTES, MAX_BACKUP_SOURCE_BYTES } from './c
 
 export async function assertBackupSourceBudget(conn, assetMode) {
   const sources = [
+    `SELECT COUNT(*) * 256 + COALESCE(SUM(OCTET_LENGTH(entries_json)), 0) AS bytes FROM personal_knowledge_collections`,
     `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(cohort_uid) + OCTET_LENGTH(config_json)), 0) AS bytes FROM competition_cohorts`,
     // 预算覆盖装配时读取的每个集合，媒体二进制另由 MAX_BACKUP_ASSET_BYTES 限制。
     `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(request_id) + OCTET_LENGTH(request_hash)

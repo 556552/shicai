@@ -4,6 +4,7 @@ import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from 'node:
 import path from 'node:path'
 import { automationBackupDir } from './config.mjs'
 import { inspectBackupZipFile } from './backup-zip.mjs'
+import { loadBackupPersonalKnowledge } from './backup-personal-knowledge.mjs'
 
 const MANAGED_BACKUP_NAME = /^random-token-automation-[A-Za-z0-9._-]+\.zip$/
 const COUNT_FIELDS = [
@@ -15,6 +16,7 @@ const COUNT_FIELDS = [
   ['history', '历史'],
   ['backgroundAssets', '背景图片'],
   ['memoryPlans', '记忆计划'],
+  ['personalKnowledge', '个人知识'],
 ]
 
 async function checksumFile(filePath) {
@@ -66,6 +68,7 @@ export function backupManifestCounts(backup) {
     history: Array.isArray(backup?.history) ? backup.history.length : 0,
     backgroundAssets: Array.isArray(backup?.backgroundAssets) ? backup.backgroundAssets.length : 0,
     memoryPlans: Array.isArray(backup?.memoryPlans) ? backup.memoryPlans.length : 0,
+    personalKnowledge: Array.isArray(backup?.personalKnowledge) ? backup.personalKnowledge.reduce((total, collection) => total + (Array.isArray(collection?.entries) ? collection.entries.length : 0), 0) : 0,
   }
 }
 
@@ -235,6 +238,7 @@ async function currentBackupCounts(conn) {
         WHERE h.deleted_at IS NULL) AS memory_plans
   `)
   const row = rows[0] ?? {}
+  const personalKnowledge = await loadBackupPersonalKnowledge(conn)
   return {
     materialGroups: Number(row.material_groups ?? 0),
     materialItems: Number(row.material_items ?? 0),
@@ -244,6 +248,7 @@ async function currentBackupCounts(conn) {
     history: Number(row.history ?? 0),
     backgroundAssets: Number(row.background_assets ?? 0),
     memoryPlans: Number(row.memory_plans ?? 0),
+    personalKnowledge: personalKnowledge.reduce((total, collection) => total + collection.entries.length, 0),
   }
 }
 
@@ -261,6 +266,8 @@ export async function previewManagedBackup(backupId, services) {
   const verified = await verifyManagedBackupInternal(backupId)
   const current = await services.withConfiguredConn(currentBackupCounts)
   const incoming = backupManifestCounts(verified.backup)
+  const preservesKnowledge = verified.backup.personalKnowledge === undefined
+  if (preservesKnowledge) incoming.personalKnowledge = current.personalKnowledge
   const fileStat = await stat(managedBackupPath(backupId))
   return {
     backup: recordFromMetadata(backupId, fileStat, verified.metadata),
@@ -268,7 +275,8 @@ export async function previewManagedBackup(backupId, services) {
     current,
     incoming,
     differences: backupCountDifferences(current, incoming),
-    warnings: Array.isArray(verified.backup.warnings) ? verified.backup.warnings.slice(0, 20) : [],
+    warnings: [...(Array.isArray(verified.backup.warnings) ? verified.backup.warnings.slice(0, 19) : []),
+      ...(preservesKnowledge ? ['旧备份未包含个人知识，当前服务端个人知识将保留。'] : [])],
   }
 }
 

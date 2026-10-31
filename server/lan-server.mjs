@@ -33,6 +33,7 @@ import { createSmartViewsCommands } from './domain/smartviews.mjs'
 import { createVersionsCommands } from './domain/versions.mjs'
 import { createReleaseCommands } from './domain/releases.mjs'
 import { createReadingCommands } from './domain/reading.mjs'
+import { createPersonalKnowledgeCommands } from './domain/personal-knowledge.mjs'
 import { createSourcesCommands } from './domain/sources.mjs'
 import { createLearningCommands } from './domain/learning.mjs'
 import { createCompetitionCommands } from './domain/competition.mjs'
@@ -276,6 +277,7 @@ const commands = mergeCommandDomains({
   releases: createReleaseCommands(commandContext),
   reading: createReadingCommands(commandContext),
   sources: createSourcesCommands(commandContext),
+  personalKnowledge: createPersonalKnowledgeCommands(commandContext),
   learning: createLearningCommands(commandContext),
   competition: createCompetitionCommands(commandContext),
   feedback: createFeedbackCommands(commandContext),

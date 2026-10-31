@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { PersonalKnowledgeKind, PersonalKnowledgeResponse } from './personalKnowledgeTypes'
 import type { CompetitionInput } from '../../shared/competition.mjs'
 import type { CompetitionTrendPage, CompetitionTrendQuery } from '../../shared/competitionTrend.mjs'
 import type { AdvanceCompetitionRoundPayload, CompareCompetitionRunPayload, CompetitionCohortState, CompetitionRun, CompetitionRunPage, CompetitionRunQuery } from './competitionBackend'
@@ -138,6 +139,15 @@ import type {
   LocalAutomationRun,
   LocalAutomationState,
 } from './localAutomationTypes'
+
+/** 个人知识沿用统一认证与请求作用域；存储模块仅在知识页按需加载。 */
+export function loadPersonalKnowledge(kind: PersonalKnowledgeKind, options?: BackendRequestOptions) {
+  return callBackend<PersonalKnowledgeResponse>('load_personal_knowledge', { kind }, options)
+}
+
+export function savePersonalKnowledge(kind: PersonalKnowledgeKind, expectedRevision: string, entries: readonly unknown[], options?: BackendRequestOptions) {
+  return callBackend<PersonalKnowledgeResponse>('save_personal_knowledge', { kind, expectedRevision, entries }, options)
+}
 
 export type AutomationStateResponse = AutomationState & { initialized: boolean }
 

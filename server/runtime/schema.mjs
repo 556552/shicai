@@ -1,3 +1,4 @@
+import { createPersonalKnowledgeSchema } from './personal-knowledge-schema.mjs'
 import { addHistorySequenceProjection } from './history-sequence.mjs'
 import { ensureDatabase as ensureDbSchema, withMigratedConnection, withMigratedReadConnection } from '../db/migrations.mjs'
 import { parseJsonStringArray } from '../utils/json.mjs'
@@ -4270,6 +4271,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v84-20261028-r1',
     implementationHash: '610b022f81ff762892c4e37eada237ed41b2f56dc66a23f62830be13ced32511',
     up: addHistorySequenceProjection,
+  },
+  {
+    version: 86,
+    name: 'personal_knowledge_collections',
+    fingerprint: 'schema-v86-20261101-r1',
+    implementationHash: '5f9f9a0985b81a74adeabd9d70fe77aebc68b5921e8375d79051d52d5b938472',
+    up: createPersonalKnowledgeSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

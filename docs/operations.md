@@ -397,6 +397,7 @@ docker image prune -f
 - `83 material_group_descriptions`：为素材库追加可选说明；新建、编辑、复制、对象版本与完整备份保留说明，缺省字段不覆盖既有内容，旧备份按空说明兼容。
 - `84 history_sequence_projection`：为生成历史追加轻量命中序列；升级按主键和 4 MiB 预算分批从既有快照提取（单条超限独立处理），正文不回传应用。新历史、阅读标注与备份恢复在同事务内维护该列，报表按时间/主键每批 200 条读取，保留原最近 20,000 条历史上限。
 - `84 history_sequence_projection`：为历史记录维护命中 ID 序列投影；升级时按主键和字节预算回填，保存及备份恢复时与正文同步写入，统计不再读取完整正文快照。
+- `86 personal_knowledge_collections`：为 AI／应试个人扩展保存独立集合和 UUID 修订号；服务端同步采用乐观锁，支持完整备份，恢复时更新修订号以隔离旧编辑。`PERSONAL_KNOWLEDGE_MAX_BYTES` 可下调单集合字节预算（默认 24 MiB，同时受 HTTP 正文预算约束）。
 
 剪贴板入口适用于 Windows、macOS 与 iPhone 浏览器，要求 HTTPS（localhost 除外）。点击右上角铃铛读取当前内容，受限浏览器可在窗口内主动粘贴；历史仅包含本软件收录的记录，Web 无法枚举操作系统历史或保证跨应用后台监听。前台自动检查默认关闭，仅在支持 `clipboardchange` 且读取权限已授权时启用。
 

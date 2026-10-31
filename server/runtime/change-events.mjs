@@ -13,6 +13,7 @@ const FULL_INVALIDATION_COMMANDS = new Set([
 ])
 
 const FULL_INVALIDATION_RESOURCES = [
+  'personal-knowledge',
   'competition',
   'clipboard',
   'access',
@@ -46,6 +47,7 @@ const FULL_INVALIDATION_RESOURCES = [
 // 中文注释：命令必须精确登记，禁止用子串推断资源。比如 stage 中包含 tag、import item
 // 中包含 item，模糊匹配会把一次暂存误判为标签和素材变化，触发整套首屏数据重算。
 const RESOURCE_COMMANDS = new Map(Object.entries({
+  'personal-knowledge': ['save_personal_knowledge'],
   competition: ['create_competition_run', 'advance_competition_round', 'compare_competition_run', 'delete_competition_run'],
   clipboard: ['save_clipboard_state', 'append_clipboard_captures', 'create_clipboard_collector_pairing', 'claim_clipboard_collector_pairing', 'revoke_clipboard_collector_device'],
   files: [

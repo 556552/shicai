@@ -13,6 +13,7 @@ test('managed backup summary and diff use stable product-level counts', () => {
     history: [{}],
     backgroundAssets: [{}],
     memoryPlans: [{}, {}],
+    personalKnowledge: [{ kind: 'ai', entries: [{}, {}] }],
   })
   assert.deepEqual(incoming, {
     materialGroups: 1,
@@ -23,6 +24,7 @@ test('managed backup summary and diff use stable product-level counts', () => {
     history: 1,
     backgroundAssets: 1,
     memoryPlans: 2,
+    personalKnowledge: 2,
   })
   assert.deepEqual(
     backupCountDifferences({ materialGroups: 3 }, incoming)[0],

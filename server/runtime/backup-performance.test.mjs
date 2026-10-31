@@ -62,7 +62,7 @@ test('backup budget covers every source table read by backup collection', async 
   await assertBackupSourceBudget({ query: async (sql) => { budgetSql = sql; return [[{ estimated_bytes: 0 }]] } }, 'path')
   const loaders = ['backup-create-materials.mjs', 'backup-create-history.mjs', 'backup-create-learning-feedback.mjs',
     'backup-create-settings.mjs', 'backup-create-workflows.mjs', 'backup-timers.mjs', 'backup-action-counters.mjs', 'backup-local-automation.mjs',
-    'backup-user-config.mjs', 'material-relation-backup.mjs', 'competition-backup.mjs', 'competition-cohort-backup.mjs']
+    'backup-user-config.mjs', 'backup-personal-knowledge.mjs', 'material-relation-backup.mjs', 'competition-backup.mjs', 'competition-cohort-backup.mjs']
   const tables = new Set(['app_settings', 'generation_presets', 'material_source_artifacts'])
   for (const loader of loaders) {
     // 导出与恢复共用文件时，DELETE 的目标不是备份装配读取源；保留其子查询中的实际读取。
