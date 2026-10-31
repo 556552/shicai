@@ -672,9 +672,9 @@ export function SystemSettingsDialog({
                         <div className="settings-order-copy">
                           <strong>{workspaceModuleLabel(module)}</strong>
                           <div className="settings-order-controls">
-                            <NativeButton className="settings-order-action" aria-label={`${workspaceModuleLabel(module)}上移`} onClick={() => onMoveWorkspaceModule(module, -1)} disabled={busy || index === 0}>{index === 0 ? '上移不可用' : '上移'}</NativeButton>
+                            <NativeButton className="native-button native-button-plain settings-order-action" aria-label={`${workspaceModuleLabel(module)}上移`} onClick={() => onMoveWorkspaceModule(module, -1)} disabled={busy || index === 0}>上移</NativeButton>
                             <span aria-hidden="true"> · </span>
-                            <NativeButton className="settings-order-action" aria-label={`${workspaceModuleLabel(module)}下移`} onClick={() => onMoveWorkspaceModule(module, 1)} disabled={busy || index === workspaceModuleOrder.length - 1}>{index === workspaceModuleOrder.length - 1 ? '下移不可用' : '下移'}</NativeButton>
+                            <NativeButton className="native-button native-button-plain settings-order-action" aria-label={`${workspaceModuleLabel(module)}下移`} onClick={() => onMoveWorkspaceModule(module, 1)} disabled={busy || index === workspaceModuleOrder.length - 1}>下移</NativeButton>
                           </div>
                         </div>
                       </div>

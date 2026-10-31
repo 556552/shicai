@@ -842,6 +842,12 @@ kbd,
   border-top: 1px solid var(--apple-separator);
 }
 
+/* 附加操作随可用宽度换行，避免窄屏裁掉操作与关闭入口。 */
+.native-sheet-header:has(> .button-row),
+.native-sheet-header > .button-row {
+  flex-wrap: wrap;
+}
+
 /* 长标题可以换行，关闭按钮仍保留完整触控区域。 */
 :is(.native-dialog-header, .native-sheet-header) > div {
   min-width: 0;

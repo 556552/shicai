@@ -141,3 +141,16 @@ test('CMemoryCards follows desktop geometry and keeps narrow-screen actions outs
   await footer.getByRole('button', { name: '保存复习范围', exact: true }).click({ trial: true })
   await footer.getByRole('button', { name: '取消', exact: true }).click({ trial: true })
 })
+
+test('CMemoryCards exposes edit actions on touch without hover', async ({ context, page, hasTouch }) => {
+  test.skip(!hasTouch, '触屏入口使用移动设备项目验证')
+  const { dialog } = await openMemoryManager(context, page)
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px'; document.documentElement.dataset.theme = 'dark' })
+  const edit = dialog.getByRole('button', { name: '编辑第 3 项', exact: true })
+  await expect(edit).toHaveCSS('opacity', '1')
+  await expect.poll(() => edit.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(88)
+  await edit.tap()
+  await expect(edit).toHaveAttribute('aria-pressed', 'true')
+  await expect(dialog.getByRole('textbox', { name: '正面', exact: true })).toHaveValue('正面 3')
+})

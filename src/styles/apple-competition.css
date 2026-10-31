@@ -8,8 +8,9 @@
 .workspace-page-header-competition .workspace-identity-icon { width: 28px; height: 28px; }
 .competition-toolbar, .competition-actions, .competition-submit-row, .competition-pagination, .competition-table-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--apple-space-2); }
 .competition-toolbar { justify-content: space-between; }
-/* 分段标签沿用完整文案；轨道宽度受容器约束，窄屏不会推动整个工作区。 */
-.competition-toolbar > .native-segmented { width: min(350px, 100%); }
+/* 轨道随文字放大；窄屏允许完整标签换行，不推动整个工作区。 */
+.competition-toolbar > .native-segmented { width: min(25em, 100%); }
+.competition-toolbar .native-segmented-option span { white-space: normal; }
 .competition-input-panel { display: grid; gap: var(--apple-space-3); padding: 0; margin: 0; border: 0; }
 .competition-input-panel > .competition-card > header { align-items: flex-start; }
 .competition-input-panel .competition-card header p, .competition-page > .competition-card > header p { font-size: var(--apple-type-caption); }

@@ -67,7 +67,11 @@
 .memory-card-manager-dialog .memory-card-select { position: absolute; inset: 0; z-index: 1; display: block; margin: 0; padding: 0; cursor: pointer; }
 .memory-card-select > .native-checkbox-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 .memory-card-editor:has(.memory-card-select > input:focus-visible) { outline: 2px solid var(--apple-selected); outline-offset: -2px; }
-.memory-card-manager-dialog .memory-card-edit-button { position: relative; z-index: 2; min-width: 64px; min-height: 32px; opacity: 0; }
+.memory-card-manager-dialog .memory-card-edit-button { position: relative; z-index: 2; min-width: 64px; min-height: max(32px, var(--apple-control-height)); }
+/* 触屏始终显示编辑入口；鼠标仍可随悬停和键盘焦点展开。 */
+@media (hover: hover) and (pointer: fine) {
+  .memory-card-manager-dialog .memory-card-edit-button { opacity: 0; }
+}
 .memory-card-editor:is(:hover, :focus-within) .memory-card-edit-button { opacity: 1; }
 .memory-card-edit-target { flex: 1; min-width: 0; display: grid; gap: var(--apple-space-1); padding: 0; color: var(--apple-text); background: none; text-align: left; }
 .memory-card-edit-target strong { color: var(--apple-text); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }

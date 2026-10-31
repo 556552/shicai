@@ -19,9 +19,8 @@
 .clipboard-block-list { flex: 1; min-height: 100px; overflow-y: auto; }
 .clipboard-content-block { margin-bottom: var(--apple-space-3); position: relative; }
 .clipboard-content-block:last-child { margin-bottom: 0; }
+/* 删除入口参与标题行布局，触屏无需悬停即可发现，且不遮住可编辑标题。 */
 .clipboard-block-header > input { flex: 1; height: 22px; border-color: transparent; background: transparent; border-radius: 0; padding: 0; }
-.clipboard-block-header > button { opacity: 0; position: absolute; right: 0; top: 0; }
-.clipboard-content-block:is(:hover, :focus-within) .clipboard-block-header > button { opacity: 1; }
 /* 编号、可编辑标题和目标库标题共享设计行高，避免逐块累积垂直偏差。 */
 .clipboard-block-header > input, .clipboard-block-number, .clipboard-library-heading > strong { font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
 .clipboard-block-number { white-space: nowrap; }

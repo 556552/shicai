@@ -1756,3 +1756,35 @@ test('增量同步暂时离线后刷新恢复未同步草稿', async ({ page, co
   await expect(dialog.getByRole('status', { name: '剪贴板草稿同步' })).toContainText('已同步到当前工作区')
   expect(Object.values(fixture.state().drafts).some((draft) => draft.text === '离线时的增量草稿')).toBe(true)
 })
+
+// 无 hover 时也保留可发现的移除入口；预览与编辑共用的标题行不得相互覆盖。
+test('剪贴板删除入口在窄屏与大字号下可发现且不遮挡标题', async ({ page, context }, testInfo) => {
+  await clipboardFixture(context)
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible()
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+  for (const width of [320, 390]) for (const theme of ['light', 'dark']) for (const fontSize of [16, 32]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.evaluate(({ theme, fontSize }) => { document.documentElement.dataset.theme = theme; document.documentElement.style.fontSize = `${fontSize}px` }, { theme, fontSize })
+    for (const tab of ['保存效果', '编辑正文']) {
+      await dialog.getByRole('tab', { name: tab, exact: true }).click()
+      await dialog.getByRole('button', { name: '关闭', exact: true }).focus()
+      const metrics = await dialog.locator('.clipboard-block-header').evaluate(header => {
+        const button = header.querySelector('button')!, input = header.querySelector('input')!
+        const b = button.getBoundingClientRect(), i = input.getBoundingClientRect()
+        return { opacity: getComputedStyle(button).opacity, button: b.toJSON(), input: i.toJSON(), overlap: b.left < i.right && b.right > i.left && b.top < i.bottom && b.bottom > i.top, overflow: document.documentElement.scrollWidth > innerWidth }
+      })
+      expect(metrics.opacity).toBe('1')
+      expect(metrics.overlap).toBe(false)
+      expect(metrics.button.left).toBeGreaterThanOrEqual(0)
+      expect(metrics.button.right).toBeLessThanOrEqual(width)
+      expect(metrics.input.width).toBeGreaterThan(40)
+      expect(metrics.overflow).toBe(false)
+      if (fontSize === 32) await dialog.locator('.clipboard-block-header').screenshot({ path: testInfo.outputPath(`${width}-${theme}-${tab}.png`) })
+    }
+  }
+  await dialog.getByRole('button', { name: '移除第 1 条内容', exact: true }).click()
+  await expect(dialog.locator('.clipboard-content-block')).toHaveCount(0)
+})

@@ -2490,7 +2490,7 @@ export function DocumentImportDialog({
       <div className={`document-import-dialog${pdfFullscreen ? ' pdf-fullscreen-dialog' : ''}${closing ? ' closing' : ''}`}>
         {/* 复用公共弹层标题栏，长标题换行时关闭入口仍位于右侧。 */}
         <header className="document-import-header native-dialog-header">
-          <div>
+          <div role="region" aria-label="导入来源信息" tabIndex={0}>
             <span className="eyebrow">统一文档导入中心</span>
             <strong>{importDisplayName}</strong>
             <p>
