@@ -170,13 +170,6 @@
     display: none;
   }
 
-  .quote-widget-body strong {
-    display: -webkit-box;
-    white-space: normal;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
-
   .result-source {
     max-width: 100%;
     white-space: normal;

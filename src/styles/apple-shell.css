@@ -73,7 +73,7 @@ body,
   top: 0;
   z-index: 820;
   min-height: var(--apple-toolbar-height);
-  height: var(--apple-toolbar-height);
+  height: auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -232,7 +232,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
   line-height: var(--apple-leading-caption);
 }
 
+/* 正文完整显示，长语录随顶栏自然换行；元信息仍保持紧凑。 */
 .quote-widget-body strong {
+  overflow: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: var(--apple-type-headline);
   font-weight: var(--apple-weight-medium);
   line-height: var(--apple-leading-ui);
@@ -270,7 +274,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: none;
 }
 
-.quote-widget-compact .quote-widget-body {
+/* 紧凑模式没有图标，优先于桌面双列规则，让正文占满可用宽度。 */
+.topbar .quote-widget-compact .quote-widget-body {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
 }
@@ -502,8 +507,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   .topbar-context-copy { flex: 1; gap: 0; }
   .topbar-context-copy small { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
   .topbar-context-copy strong { font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
-  .topbar .quote-widget { min-height: 36px; height: 36px; padding-right: var(--apple-space-0-5); }
-  .topbar .quote-widget-body { min-height: 36px; height: 36px; padding: 0; grid-template-columns: 22px minmax(0, 1fr); gap: var(--apple-space-2); }
+  .topbar .quote-widget { min-height: 36px; padding-right: var(--apple-space-0-5); }
+  .topbar .quote-widget-body { min-height: 36px; padding: 0; grid-template-columns: 22px minmax(0, 1fr); gap: var(--apple-space-2); }
   .topbar .quote-widget-icon { width: 22px; height: 22px; }
   .topbar .quote-widget-body strong { font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-caption); }
   .topbar .quote-widget > .native-icon-action { width: 32px; height: 32px; min-height: 32px; flex-basis: 32px; color: var(--apple-text-secondary); background: transparent; }
