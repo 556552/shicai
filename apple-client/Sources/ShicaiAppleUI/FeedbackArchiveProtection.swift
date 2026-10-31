@@ -15,14 +15,17 @@ enum FeedbackArchiveProtection {
     private static let format = "shicai-feedback-encrypted-v1"
     private static let iterations = 210_000
 
-    static func encode(_ archive: JSONValue, password: String?) throws -> Data {
+    static func encode(_ archive: JSONValue, password: String?, budget: FeedbackArchiveBudget = .standard) throws -> Data {
         guard var source = archive.objectValue else { throw BackendClientError.invalidResponse }
+        let eventCount = source["events"]?.arrayValue?.count ?? 0
+        try budget.check(bytes: 0, events: eventCount)
         let canonical = canonicalCore(source)
         source["integrity"] = .object([
             "algorithm": .string("SHA-256"),
             "checksum": .string(checksum(try encoded(canonical))),
         ])
         let plaintext = try encoded(JSONValue.object(source), pretty: true)
+        try budget.check(bytes: plaintext.count, events: eventCount)
         guard let password, !password.isEmpty else { return plaintext }
         guard password.utf8.count >= 8 else { throw ArchiveProtectionError.shortPassword }
         var generator = SystemRandomNumberGenerator()
@@ -32,7 +35,7 @@ enum FeedbackArchiveProtection {
         let box = try AES.GCM.seal(plaintext, using: key, nonce: nonce)
         var ciphertext = Data(box.ciphertext)
         ciphertext.append(contentsOf: box.tag)
-        return try encoded(EncryptedEnvelope(
+        let encrypted = try encoded(EncryptedEnvelope(
             ciphertext: ciphertext.base64EncodedString(),
             format: format,
             iterations: iterations,
@@ -40,9 +43,12 @@ enum FeedbackArchiveProtection {
             kdf: "PBKDF2-SHA-256",
             salt: salt.base64EncodedString()
         ), pretty: true)
+        try budget.check(bytes: encrypted.count, events: eventCount)
+        return encrypted
     }
 
-    static func decode(_ data: Data, password: String?) throws -> JSONValue {
+    static func decode(_ data: Data, password: String?, budget: FeedbackArchiveBudget = .standard) throws -> JSONValue {
+        try budget.check(bytes: data.count, events: 0)
         let plaintext: Data
         if let envelope = try? JSONDecoder().decode(EncryptedEnvelope.self, from: data),
            envelope.format == format {
@@ -74,6 +80,7 @@ enum FeedbackArchiveProtection {
         }
         let archive = try JSONDecoder().decode(JSONValue.self, from: plaintext)
         guard let source = archive.objectValue else { throw ArchiveProtectionError.invalidArchive }
+        try budget.check(bytes: plaintext.count, events: source["events"]?.arrayValue?.count ?? 0)
         if let integrity = source["integrity"]?.objectValue {
             let expected = integrity["checksum"]?.stringValue
             let actual = checksum(try encoded(canonicalCore(source)))
@@ -125,6 +132,7 @@ enum ArchiveProtectionError: LocalizedError {
     case invalidArchive
     case passwordRequired
     case shortPassword
+    case budgetExceeded(maximumBytes: Int, maximumEvents: Int)
 
     var errorDescription: String? {
         switch self {
@@ -133,6 +141,7 @@ enum ArchiveProtectionError: LocalizedError {
         case .invalidArchive: return "反馈归档格式不正确"
         case .passwordRequired: return "这个反馈归档已加密，请输入归档密码"
         case .shortPassword: return "归档密码至少需要 8 个 UTF-8 字节"
+        case .budgetExceeded(let bytes, let events): return "反馈归档超过预算（\(bytes / 1_024 / 1_024) MiB / \(events) 条事件），请调整归档预算后重试"
         }
     }
 }

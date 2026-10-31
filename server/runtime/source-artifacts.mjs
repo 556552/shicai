@@ -54,7 +54,7 @@ async function bulkInsertMaterialSourceArtifacts(conn, entries, revisionFor) {
     batchBytes = 0
   }
   for (const entry of entries) {
-    const prepared = prepareMaterialSourceArtifact(entry.source, entry.canonicalText, entry.assets)
+    const prepared = entry.prepared ?? prepareMaterialSourceArtifact(entry.source, entry.canonicalText, entry.assets)
     const artifactBytes = Buffer.byteLength(prepared.artifactJson)
     if (values.length && (values.length >= 100 || batchBytes + artifactBytes > 4 * 1024 * 1024)) {
       await flush()
@@ -152,7 +152,7 @@ export async function appendMaterialOriginalSources(conn, entries, { maxBytes = 
   await insertMaterialSourceArtifacts(conn, [...pending.values()])
 }
 
-function prepareMaterialSourceArtifact(source, canonicalText, assets = []) {
+export function prepareMaterialSourceArtifact(source, canonicalText, assets = []) {
   const artifact = normalizeSourceArtifact(source, canonicalText, assets)
   const artifactJson = JSON.stringify(artifact)
   const manifestSha256 = sha256(artifactJson)

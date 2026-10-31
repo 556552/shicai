@@ -151,6 +151,12 @@ public final class WorkspaceStore: ObservableObject {
     private var quoteCandidateCursor: String?
     private var quoteCandidateOffset = 0
     private var quoteCandidateSeenCursors: Set<String> = []
+    public let maximumFeedbackArchiveBytes: Int
+    private let feedbackArchiveBudget: FeedbackArchiveBudget
+    private let feedbackLoader = FeedbackStateLoader()
+    private var feedbackStateRevision: UInt64 = 0
+    private var materialSearchTask: Task<Void, Never>?
+    private var globalSearchTask: Task<Void, Never>?
     private var globalSearchRevision: UInt64 = 0
     private var connectionRevision: UInt64 = 0
     private var groupSelectionRevision = 0
@@ -200,8 +206,10 @@ public final class WorkspaceStore: ObservableObject {
         let selectionRevision: Int
     }
 
-    public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController? = nil, backgroundPageSize: Int = 60, notifications: WorkspaceNotificationPolicy = .system) {
+    public init(client: BackendClient = BackendClient(), desktopService: DesktopServiceController? = nil, backgroundPageSize: Int = 60, notifications: WorkspaceNotificationPolicy = .system, maximumFeedbackArchiveBytes: Int = 64 * 1_024 * 1_024, maximumFeedbackArchiveEvents: Int = 100_000) {
         self.client = client
+        self.maximumFeedbackArchiveBytes = max(1, maximumFeedbackArchiveBytes)
+        feedbackArchiveBudget = FeedbackArchiveBudget(maximumBytes: max(1, maximumFeedbackArchiveBytes), maximumEvents: max(1, maximumFeedbackArchiveEvents))
         generationPresentationMedia = GenerationPresentationMedia(client: client)
         assetMedia = GenerationPresentationMedia(client: client)
         self.backgroundPageSize = min(240, max(1, backgroundPageSize))
@@ -240,7 +248,7 @@ public final class WorkspaceStore: ObservableObject {
             // 搜索框已防抖；异步切回主线程确保读取的是更新后的查询。
             .receive(on: RunLoop.main)
             .sink { [weak self] query in
-                guard let self, self.materialSearch.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
+                guard let self, self.selectedSection == .materials, self.materialSearch.trimmingCharacters(in: .whitespacesAndNewlines) == query else { return }
                 Task { await self.reloadMaterialsForCurrentSearch() }
             }
             .store(in: &notificationObservers)
@@ -365,6 +373,11 @@ public final class WorkspaceStore: ObservableObject {
 
     public func connect(baseURL: String, password: String, remember: Bool = true) async {
         connectionRevision &+= 1
+        let revision = connectionRevision
+        cancelMaterialSearch()
+        cancelGlobalSearch(clearResults: true)
+        await feedbackLoader.reset()
+        guard revision == connectionRevision else { return }
         cancelBackupArchiveExport()
         clearIssuedAPIToken()
         reloadAssetImages()
@@ -376,7 +389,6 @@ public final class WorkspaceStore: ObservableObject {
         isLoadingMoreBackgrounds = false
         generationItems = []
         generationValues = []
-        let revision = connectionRevision
         await perform(ifCurrent: { self.connectionRevision == revision }) {
             let url = try BackendEndpointPolicy.validatedURL(baseURL)
             self.desktopService.detach(client: self.client)
@@ -1118,17 +1130,29 @@ public final class WorkspaceStore: ObservableObject {
         await loadMaterialVersions(item)
     }
 
+    public func cancelMaterialSearch() {
+        materialSearchTask?.cancel()
+        materialSearchTask = nil
+        invalidateMaterialPage()
+    }
+
     public func reloadMaterialsForCurrentSearch() async {
+        cancelMaterialSearch()
         let context = currentMaterialPageContext
-        materialPageGeneration += 1
         let generation = materialPageGeneration
         materialPageContext = context
-        loadingMoreMaterials = false
-        await perform(ifCurrent: {
-            self.materialPageGeneration == generation && self.materialPageContext == context
-        }) {
-            try await self.reloadMaterialPage(reset: true, generation: generation, context: context)
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.perform(ifCurrent: {
+                self.materialPageGeneration == generation && self.materialPageContext == context
+            }) {
+                try Task.checkCancellation()
+                try await self.reloadMaterialPage(reset: true, generation: generation, context: context)
+            }
         }
+        materialSearchTask = task
+        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        if materialPageGeneration == generation { materialSearchTask = nil }
     }
 
     public func loadMoreMaterialsIfNeeded(after item: MaterialItem) async {
@@ -2128,6 +2152,7 @@ public final class WorkspaceStore: ObservableObject {
 
     public func exportFeedbackArchive(password: String? = nil) async -> Data? {
         guard !isBusy else { return nil }
+        let revision = connectionRevision
         performCount += 1
         isBusy = true
         defer {
@@ -2136,7 +2161,7 @@ public final class WorkspaceStore: ObservableObject {
         }
         do {
             var cursor = 0
-            var events: [JSONValue] = []
+            let buffer = FeedbackArchiveBuffer(budget: feedbackArchiveBudget)
             var exportedAt = ISO8601DateFormatter().string(from: Date())
             var settings: JSONValue?
             var hasMore = false
@@ -2153,8 +2178,9 @@ public final class WorkspaceStore: ObservableObject {
                     payload["snapshotTotalEventCount"] = .number(Double(snapshotTotalEventCount))
                 }
                 let result = try await client.call(.export_feedback_archive, payload: .object(payload))
+                try requireCurrentConnection(revision)
                 guard let archive = result["archive"]?.objectValue else { throw BackendClientError.invalidResponse }
-                events.append(contentsOf: archive["events"]?.arrayValue ?? [])
+                try await buffer.append(.object(archive))
                 if snapshotMaxId == nil {
                     settings = archive["settings"] ?? settings
                     exportedAt = archive["exportedAt"]?.stringValue ?? exportedAt
@@ -2171,16 +2197,7 @@ public final class WorkspaceStore: ObservableObject {
                 hasMore = result["hasMore"]?.boolValue ?? false
                 if hasMore, cursor <= previousCursor { throw BackendClientError.invalidResponse }
             } while hasMore
-            var archive: [String: JSONValue] = [
-                "events": .array(events),
-                "exportedAt": .string(exportedAt),
-                "version": .number(2),
-            ]
-            if let settings { archive["settings"] = settings }
-            let value = JSONValue.object(archive)
-            return try await Task.detached(priority: .userInitiated) {
-                try FeedbackArchiveProtection.encode(value, password: password)
-            }.value
+            return try await buffer.encode(exportedAt: exportedAt, settings: settings, password: password)
         } catch {
             errorMessage = error.localizedDescription
             return nil
@@ -2189,6 +2206,7 @@ public final class WorkspaceStore: ObservableObject {
 
     public func importFeedbackArchive(_ data: Data, replace: Bool, password: String? = nil) async {
         guard !isBusy else { return }
+        let revision = connectionRevision
         performCount += 1
         isBusy = true
         defer {
@@ -2196,8 +2214,9 @@ public final class WorkspaceStore: ObservableObject {
             if performCount == 0 { isBusy = false }
         }
         do {
+            let budget = feedbackArchiveBudget
             let decoded = try await Task.detached(priority: .userInitiated) {
-                try FeedbackArchiveProtection.decode(data, password: password)
+                try FeedbackArchiveProtection.decode(data, password: password, budget: budget)
             }.value
             guard let source = decoded.objectValue,
                   let events = source["events"]?.arrayValue else { throw BackendClientError.invalidResponse }
@@ -2220,11 +2239,13 @@ public final class WorkspaceStore: ObservableObject {
                     payload["transferId"] = .string(transferId)
                 }
                 let result = try await client.call(.import_feedback_archive, payload: .object(payload))
+                try requireCurrentConnection(revision)
                 latestState = result["state"]
             }
             guard let latestState else { throw BackendClientError.invalidResponse }
-            let state = try await prepareInBackground { AppleFeedbackState(latestState) }
-            await applyFeedbackState(state)
+            let state = await feedbackLoader.replace(latestState)
+            try requireCurrentConnection(revision)
+            await applyFeedbackState(state, connectionRevision: revision)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -2238,23 +2259,23 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     private func refreshFeedback(connectionRevision: UInt64? = nil) async throws {
-        let payload = try await client.call(.load_feedback_state)
-        if let connectionRevision { try requireCurrentConnection(connectionRevision) }
-        let state = await Task.detached(priority: .userInitiated) {
-            AppleFeedbackState(payload)
-        }.value
-        if let connectionRevision { try requireCurrentConnection(connectionRevision) }
-        await applyFeedbackState(state, connectionRevision: connectionRevision)
+        let revision = connectionRevision ?? self.connectionRevision
+        let state = try await feedbackLoader.load(client: client)
+        try requireCurrentConnection(revision)
+        await applyFeedbackState(state, connectionRevision: revision)
         await replayPendingNotificationVerifications()
     }
 
     private func applyFeedbackState(_ state: AppleFeedbackState, connectionRevision: UInt64? = nil) async {
         if let connectionRevision, connectionRevision != self.connectionRevision { return }
+        feedbackStateRevision &+= 1
+        let revision = feedbackStateRevision
         feedbackState = state
         #if canImport(CoreSpotlight)
         FeedbackSpotlightIndexer.synchronize(state)
         #endif
         let reminderLease = notifications == .system ? await FeedbackNotificationScheduler.shared.synchronize(state) : nil
+        guard revision == feedbackStateRevision else { return }
         if let connectionRevision, connectionRevision != self.connectionRevision { return }
         #if os(iOS)
         feedbackWatchBridge.publish(state, phoneReminderLeaseUntil: reminderLease)
@@ -3193,22 +3214,34 @@ public final class WorkspaceStore: ObservableObject {
         }
     }
 
-    public func globalSearch(_ query: String) async {
-        // 清除或新查询都使在途旧结果失效，避免迟到响应覆盖当前搜索状态。
+    public func cancelGlobalSearch(clearResults: Bool = false) {
         globalSearchRevision &+= 1
+        globalSearchTask?.cancel()
+        globalSearchTask = nil
+        if clearResults { globalSearchGroups = [] }
+    }
+
+    public func globalSearch(_ query: String) async {
+        // 替换、清空与关闭搜索都取消 URLSession 请求，版本检查继续保护不可取消的迟到结果。
+        cancelGlobalSearch()
         let revision = globalSearchRevision
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            globalSearchGroups = []
-            return
+        guard !trimmed.isEmpty else { globalSearchGroups = []; return }
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.perform(ifCurrent: { self.globalSearchRevision == revision }) {
+                try Task.checkCancellation()
+                let result = try await self.client.call(.global_search, payload: .object([
+                    "query": .string(trimmed), "limit": .number(12),
+                ]))
+                try Task.checkCancellation()
+                guard self.globalSearchRevision == revision else { return }
+                self.globalSearchGroups = (result["groups"]?.arrayValue ?? []).map(GlobalSearchGroup.init)
+            }
         }
-        await perform(ifCurrent: { self.globalSearchRevision == revision }) {
-            let result = try await self.client.call(.global_search, payload: .object([
-                "query": .string(trimmed), "limit": .number(12),
-            ]))
-            guard self.globalSearchRevision == revision else { return }
-            self.globalSearchGroups = (result["groups"]?.arrayValue ?? []).map(GlobalSearchGroup.init)
-        }
+        globalSearchTask = task
+        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        if globalSearchRevision == revision { globalSearchTask = nil }
     }
 
     // 中文注释：原生全局搜索直接管理同一服务端索引，状态与重建能力不再依赖 Web 端入口。
@@ -3361,6 +3394,8 @@ public final class WorkspaceStore: ObservableObject {
     }
 
     private func invalidateMaterialPage() {
+        materialSearchTask?.cancel()
+        materialSearchTask = nil
         materialPageGeneration += 1
         materialPageContext = nil
         loadingMoreMaterials = false

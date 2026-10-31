@@ -1,5 +1,4 @@
 import type { Dispatch, SetStateAction } from 'react'
-import { downloadTextFileFromBrowser } from '../backend'
 import { exportCustomFieldCsv, type CustomFieldImportEntry } from '../customFieldImport'
 import type { MaterialFieldSchema } from '../customFields'
 import type { MaterialGroupDisplayConfig } from '../displayEngine'
@@ -34,7 +33,7 @@ type MaterialLibraryBackend = Pick<ReturnType<typeof useMaterialBackend>,
   | 'createMaterialCategory'
   | 'deleteGroup'
   | 'deleteMaterialCategory'
-  | 'loadItemsForGroups'
+  | 'loadItemsForGroupsPage'
   | 'mergeGroups'
   | 'moveMaterialCategory'
   | 'renameGroup'
@@ -253,10 +252,24 @@ export function useMaterialLibraryActions({
   async function exportCurrentGroupCustomFields() {
     if (!selectedGroup) return
     await runAction(async () => {
-      const items = await backend.loadItemsForGroups([selectedGroup.id], true)
+      const parts: BlobPart[] = []
+      let cursor: string | null = null
+      let count = 0
+      let bytes = 0
+      do {
+        const page = await backend.loadItemsForGroupsPage([selectedGroup.id], true, cursor)
+        const csv = exportCustomFieldCsv(page.items, selectedGroup.fieldSchema, parts.length === 0)
+        const part = new Blob([parts.length ? (page.items.length ? `\r\n${csv}` : '') : csv])
+        count += page.items.length
+        bytes += part.size
+        if (count > page.limits.items || bytes > page.limits.bytes) throw new Error('导出内容超过读取预算，请缩小范围或调整服务端素材集合预算')
+        parts.push(part)
+        cursor = page.nextCursor
+      } while (cursor)
       const fileName = `${selectedGroup.name}-自定义字段-${dateStamp()}.csv`
-      downloadTextFileFromBrowser(fileName, exportCustomFieldCsv(items, selectedGroup.fieldSchema))
-      setNotice(`已导出 ${items.length} 条素材：${fileName}`)
+      const { downloadClipboardBlob } = await import('./sourceArtifactDownload')
+      downloadClipboardBlob(new Blob(parts, { type: 'text/csv;charset=utf-8' }), fileName)
+      setNotice(`已导出 ${count} 条素材：${fileName}`)
     })
   }
 

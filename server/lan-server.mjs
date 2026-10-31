@@ -382,7 +382,7 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/performance_metrics' && req.method === 'POST') {
       if (!requireScopedAccess(req, res, 'performance_metrics')) return
-      const result = await recordPerformancePayload(await readJsonBody(req, MAX_PERFORMANCE_METRICS_BODY_BYTES))
+      const result = await recordPerformancePayload(await readJsonBody(req, MAX_PERFORMANCE_METRICS_BODY_BYTES, res))
       sendJson(res, 202, result)
       return
     }
@@ -396,7 +396,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/memory_notification_action' && req.method === 'POST') {
-      const payload = await readJsonBody(req, 4096)
+      const payload = await readJsonBody(req, 4096, res)
       const result = await maintenanceBarrier.runShared(
         () => withConfiguredConn((conn) => applyMemoryNotificationAction(conn, payload)),
       )
@@ -411,9 +411,13 @@ const server = http.createServer(async (req, res) => {
       auditedCommand = 'download_backup_zip'
       const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'random-token-download-'))
       const archivePath = path.join(temporaryDirectory, 'backup.zip')
+      const controller = new AbortController()
+      const cancelBackup = () => controller.abort(new Error('备份下载已取消'))
+      res.once('close', cancelBackup)
+      if (res.destroyed) cancelBackup()
       try {
         const backup = await maintenanceBarrier.runShared(async () => {
-          const created = await withConfiguredConn((conn) => createBackupZipFile(conn, archivePath))
+          const created = await createBackupZipFile(withConfiguredConn, archivePath, { signal: controller.signal })
           await writeBackupStatus({
             kind: 'zip',
             successfulAt: new Date().toISOString(),
@@ -442,6 +446,7 @@ const server = http.createServer(async (req, res) => {
           'x-backup-warning-count': String(backup.warningCount),
         })
       } finally {
+        res.off('close', cancelBackup)
         await rm(temporaryDirectory, { recursive: true, force: true })
       }
       return
@@ -655,12 +660,13 @@ const server = http.createServer(async (req, res) => {
       }
       assertCommandWritable(command, req, accessToken)
 
-      const payload = validateCommandPayload(command, await readJsonBody(req))
+      const payload = validateCommandPayload(command, await readJsonBody(req, undefined, res))
       const executeCommand = async () => {
-        const controller = command === 'global_search' ? new AbortController() : null
-        const cancelSearch = () => { if (!res.writableEnded) controller?.abort(new Error('搜索已取消')) }
+        const controller = ['global_search', 'create_backup'].includes(command) ? new AbortController() : null
+        const cancelSearch = () => { if (!res.writableEnded) controller?.abort(new Error('请求已取消')) }
         if (controller) {
           req.searchSignal = controller.signal
+          req.operationSignal = controller.signal
           res.once('close', cancelSearch)
         }
         let result

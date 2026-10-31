@@ -139,7 +139,7 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
         if (controller.signal.aborted) return
         setText(source)
         setTextError('')
-        if (kind === 'markdown' && selectedResourceRef.current === null) setOutline(libraryReadingOutline(source, current, current.preview.resourcePath || current.preview.relativePath || current.file.relativePath))
+        if (kind === 'markdown' && selectedResourceRef.current === null) setOutline(libraryReadingOutline(source, current, current.preview.resourcePath || current.preview.relativePath || current.file.relativePath, true))
       } catch (reason) { if (!controller.signal.aborted) setTextError(errorMessage(reason)) }
     }
     void read()
@@ -258,7 +258,7 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
     <details className="library-resource-directory" key={node.path} open><summary>{node.name}{!node.children.length && !node.resources?.length ? ' · 空目录' : ''}</summary><div>{node.resources?.map(resourceButton)}{node.children.map(renderResource)}</div></details>
   ) : <div key={node.path}>{node.resources?.map(resourceButton)}</div>
   function mainDocumentOutline() {
-    return kind === 'markdown' ? libraryReadingOutline(text, detail ?? undefined, detail?.preview.resourcePath || detail?.preview.relativePath || detail?.file.relativePath) : detail?.outline?.length ? detail.outline : detail?.metadata?.documentOutline ?? []
+    return kind === 'markdown' ? libraryReadingOutline(text, detail ?? undefined, detail?.preview.resourcePath || detail?.preview.relativePath || detail?.file.relativePath, true) : detail?.outline?.length ? detail.outline : detail?.metadata?.documentOutline ?? []
   }
   function returnToDocument() {
     setSelectedResource(null); setSourceView(false); setOutline(mainDocumentOutline()); setPdfTargetPage(1)
@@ -311,7 +311,7 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
               {processing ? <p className="library-file-processing" role="status">原文件已保存，正在准备预览与完整目录…</p> : null}
               {detail?.preview.error ? <div className="library-file-preview-warning"><p>{detail.preview.error}</p><NativeButton disabled={busy} onClick={retry}>重试预览</NativeButton></div> : null}
               {detail && selectedResource === null ? <>
-                {kind === 'markdown' && canReadText ? sourceView ? <pre className="library-file-source">{text}</pre> : <MarkdownDisplay source={text} resourceResolver={resolveResource} headingAnchorPrefix={anchorPrefix} headingTargetLine={headingTargetLine} sourceLineMapping={libraryMarkdownSourceLines} onResourceLink={navigateResourceLink} /> : null}
+                {kind === 'markdown' && canReadText ? sourceView ? <pre className="library-file-source">{text}</pre> : <MarkdownDisplay guardComplexity source={text} resourceResolver={resolveResource} headingAnchorPrefix={anchorPrefix} headingTargetLine={headingTargetLine} sourceLineMapping={libraryMarkdownSourceLines} onResourceLink={navigateResourceLink} /> : null}
                 {kind === 'text' && canReadText ? <pre className="library-file-source">{text}</pre> : null}
                 {['markdown', 'text'].includes(kind) && !canReadText && !processing && !detail.preview.error ? <p className="library-file-preview-warning">{LIBRARY_TEXT_BUDGET_ERROR}</p> : null}
                 {kind === 'pdf' && previewUrl ? <Suspense fallback={<p role="status">正在加载 PDF 查看器…</p>}><LibraryPdfPreview key={`${contentKey}:${readRetry}`} url={previewUrl} initialFit="page" showControls={pdfControls} targetPage={pdfTargetPage} onOutline={(entries) => setOutline(entries.length ? entries : detail.outline?.length ? detail.outline : detail.metadata?.documentOutline ?? [])} onPageChange={setPdfTargetPage} /></Suspense> : null}
@@ -416,7 +416,7 @@ function LibraryResourcePreview({ resource, resources, resourceLinks, documentOu
     async function read() {
       try {
         const text = await readLibraryTextResponse(await fetchLibraryFileResource(libraryTextResourceUrl(resource.url), controller.signal), maxTextBytes, textEncoding)
-        if (!controller.signal.aborted) { setSource(text); setError(''); callbacks.current(kind === 'markdown' ? libraryReadingOutline(text, { metadata: { documentOutline }, outline: [] }, resource.relativePath) : kind === 'html' ? libraryHtmlOutline(text) : []) }
+        if (!controller.signal.aborted) { setSource(text); setError(''); callbacks.current(kind === 'markdown' ? libraryReadingOutline(text, { metadata: { documentOutline } }, resource.relativePath) : kind === 'html' ? libraryHtmlOutline(text) : []) }
       } catch (reason) { if (!controller.signal.aborted) setError(errorMessage(reason)) }
     }
     void read()
@@ -428,7 +428,7 @@ function LibraryResourcePreview({ resource, resources, resourceLinks, documentOu
   const url = libraryFileResourceUrl(resource.url)
   if (['markdown', 'text', 'html'].includes(kind) && resource.fileSize > maxTextBytes) return <p className="library-file-preview-warning">{LIBRARY_TEXT_BUDGET_ERROR}</p>
   if (error) return <LibraryPreviewError message={error} label="重试读取资源" onRetry={() => setLocalReadRetry((value) => value + 1)} />
-  if (kind === 'markdown') return sourceView ? <pre className="library-file-source">{source}</pre> : <MarkdownDisplay source={source} resourceResolver={resolve} headingAnchorPrefix={anchorPrefix} headingTargetLine={targetLine} sourceLineMapping={libraryMarkdownSourceLines} onResourceLink={onResourceLink} />
+  if (kind === 'markdown') return sourceView ? <pre className="library-file-source">{source}</pre> : <MarkdownDisplay guardComplexity source={source} resourceResolver={resolve} headingAnchorPrefix={anchorPrefix} headingTargetLine={targetLine} sourceLineMapping={libraryMarkdownSourceLines} onResourceLink={onResourceLink} />
   if (kind === 'text') return <pre className="library-file-source">{source}</pre>
   if (kind === 'image' || kind === 'audio' || kind === 'video') return <LibraryMediaPreview key={`${resourceKey}:${readRetry}`} kind={kind} nativeControls={mediaControls} url={url} name={resource.fileName} />
   if (kind === 'html') return <iframe key={`${resourceKey}:${readRetry}`} className="library-file-html" title={resource.fileName} src={url} sandbox="allow-same-origin" />

@@ -1,3 +1,4 @@
+import { loadMaterialGroupCollection, loadBoundedRandomCandidates, MATERIAL_COLLECTION_LIMITS } from './material-collection.mjs'
 import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { pageLimit, pageOffset, safeNumber } from '../utils/numbers.mjs'
 import { assetStoredPaths, removeMaterialFiles, saveMaterialAsset } from '../media/assets.mjs'
@@ -15,13 +16,6 @@ import { SQL_BATCH_SIZE, chunk } from '../utils/sql-batch.mjs'
 const DEFAULT_MATERIAL_PAGE_SIZE = 200
 const MAX_MATERIAL_PAGE_SIZE = 500
 const DEFAULT_MATERIAL_SORT_MODE = 'created_desc'
-const MATERIAL_SEQUENCE_NUMBER_SQL = `(
-      SELECT COUNT(*)
-      FROM material_items ranked
-      WHERE ranked.group_id = i.group_id
-        AND ranked.deleted_at IS NULL
-        AND ranked.id <= i.id
-    ) AS sequence_number`
 function materialLikePattern(value) {
   return `%${value.replace(/[\\%_]/g, (part) => `\\${part}`)}%`
 }
@@ -165,52 +159,18 @@ async function loadItems(conn, groupId, options = {}) {
 
 async function loadItemsForGroups(conn, groupIds, options = {}) {
   const ids = [...new Set((groupIds ?? []).map(Number).filter((id) => Number.isFinite(id) && id > 0))]
-  if (!ids.length) return []
+  if (!ids.length) return options.paged ? { items: [], bytes: 0, limits: MATERIAL_COLLECTION_LIMITS, nextCursor: null } : []
   const placeholders = ids.map(() => '?').join(',')
   const randomCandidateMode = options.randomCandidate === true
   if (randomCandidateMode) {
     return loadRandomCandidateItems(conn, `material_items.group_id IN (${placeholders})`, ids, options)
   }
-  const [rows] = await conn.query(
-    `
-    SELECT ${MATERIAL_ITEM_SELECT_SQL}
-    FROM material_items
-    WHERE group_id IN (${placeholders})${options.includeDisabled === true ? '' : ' AND enabled = 1'} AND deleted_at IS NULL
-      AND ${ACTIVE_MATERIAL_GROUP_EXISTS_SQL}
-    ORDER BY group_id ASC, id DESC
-    `,
-    ids,
-  )
-
-  return rows.map(mapMaterialItem)
+  return loadMaterialGroupCollection(conn, ids, options, MATERIAL_ITEM_SELECT_SQL, mapMaterialItem)
 }
 
 async function loadRandomCandidateItems(conn, baseClause, params) {
   const activeClause = `${baseClause} AND enabled = 1 AND deleted_at IS NULL AND ${ACTIVE_MATERIAL_GROUP_EXISTS_SQL}`
-  const items = []
-  const batchSize = 5000
-  let afterId = 0
-  while (true) {
-    const currentBatchSize = Math.min(batchSize, MAX_RANDOM_CANDIDATE_ITEMS - items.length + 1)
-    const [rows] = await conn.query(
-      `
-      SELECT ${MATERIAL_RANDOM_CANDIDATE_SELECT_SQL}
-      FROM material_items
-      WHERE ${activeClause} AND id > ?
-      ORDER BY id ASC
-      LIMIT ${currentBatchSize}
-      `,
-      [...params, afterId],
-    )
-    if (!rows.length) break
-    items.push(...rows.map(mapMaterialItem))
-    if (items.length > MAX_RANDOM_CANDIDATE_ITEMS) {
-      throw new Error(`随机候选超过 ${MAX_RANDOM_CANDIDATE_ITEMS} 条，请缩小素材库范围或调整 MAX_RANDOM_CANDIDATE_ITEMS`)
-    }
-    afterId = Number(rows.at(-1)?.id ?? afterId)
-    if (rows.length < currentBatchSize) break
-  }
-  return items
+  return loadBoundedRandomCandidates(conn, activeClause, params, MATERIAL_RANDOM_CANDIDATE_SELECT_SQL, mapMaterialItem, MAX_RANDOM_CANDIDATE_ITEMS)
 }
 
 async function loadItemsByIds(conn, ids) {

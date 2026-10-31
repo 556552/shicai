@@ -12,7 +12,7 @@ async function isolatedFunction(file, start, end, context = {}) {
 
 test('model deadline includes a body that stalls after headers', async () => {
   const fetchJson = await isolatedFunction('../search/model-providers.mjs', 'async function fetchJson(', 'function normalizedVectors(', {
-    SEARCH_CONFIG: { modelMaxResponseBytes: 1024 },
+    activeHttpModels: 0, SEARCH_CONFIG: { modelMaxResponseBytes: 1024, modelMaxPending: 4 },
     fetch: async (_url, { signal }) => new Response(new ReadableStream({
       start(controller) {
         controller.enqueue(new TextEncoder().encode('{'))
@@ -45,7 +45,7 @@ test('model and release streams stop when their byte budget is crossed', async (
     }))
     const fetcher = kind === 'model'
       ? await isolatedFunction('../search/model-providers.mjs', 'async function fetchJson(', 'function normalizedVectors(', {
-        SEARCH_CONFIG: { modelMaxResponseBytes: 1024 }, fetch: async () => response,
+        activeHttpModels: 0, SEARCH_CONFIG: { modelMaxResponseBytes: 1024, modelMaxPending: 4 }, fetch: async () => response,
       })
       : await isolatedFunction('./release-center.mjs', 'async function fetchManifest(', 'function selectedRelease(', {
         APP_UPDATE_MANIFEST_URL: 'https://audit.invalid/manifest.json', APP_UPDATE_REQUEST_TIMEOUT_MS: 100,

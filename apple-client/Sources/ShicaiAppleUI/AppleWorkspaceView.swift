@@ -246,12 +246,13 @@ private struct GlobalSearchView: View {
             .appleSearchable(text: $query, placement: .toolbar, prompt: "搜索内容或输入筛选语法")
             .onSubmit(of: [.text, .search]) { Task { await store.globalSearch(query) } }
             .onChange(of: query) { value in
-                if value.isEmpty { Task { await store.globalSearch("") } }
+                store.cancelGlobalSearch(clearResults: value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             .navigationTitle("全局搜索")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
         }
         .task { await store.loadSearchIndexStatus() }
+        .onDisappear { store.cancelGlobalSearch() }
         #if os(macOS)
         .frame(minWidth: 620, minHeight: 520)
         #endif
@@ -560,6 +561,7 @@ private struct MaterialsView: View {
             store.materialSearch = query
         })
         .onAppear { materialSearchDraft = store.materialSearch }
+        .onDisappear { store.cancelMaterialSearch() }
         .onChange(of: store.materialSearch) { query in
             if query != materialSearchDraft { materialSearchDraft = query }
         }

@@ -117,11 +117,11 @@ export function exportCustomFieldCsv(items: Array<{
   enabled?: boolean
   weight?: number
   customFields?: Record<string, CustomFieldValue>
-}>, schemaValue: unknown) {
+}>, schemaValue: unknown, includeHeader = true) {
   const schema = normalizeMaterialFieldSchema(schemaValue)
   const fields = schema.fields.filter((field) => field.exportable !== false)
   const rows = [
-    ['ID', '标题', '内容', '启用', '权重', ...fields.map((field) => field.name)],
+    ...(includeHeader ? [['ID', '标题', '内容', '启用', '权重', ...fields.map((field) => field.name)]] : []),
     ...items.map((item) => [
       item.id ?? '',
       item.title ?? '',
@@ -131,7 +131,7 @@ export function exportCustomFieldCsv(items: Array<{
       ...fields.map((field) => displayCustomFieldValue(materialCustomFieldValue(item, field, schema))),
     ]),
   ]
-  return `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`
+  return `${includeHeader ? '\uFEFF' : ''}${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`
 }
 
 function detectDelimiter(text: string) {

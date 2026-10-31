@@ -182,9 +182,9 @@ export async function createManagedBackup(services, policy) {
   let promoted = false
   let verified = false
   try {
-    const created = await services.withConfiguredConn((conn) => services.createBackupZipFile(conn, temporary, {
+    const created = await services.createBackupZipFile(services.withConfiguredConn, temporary, {
       includeMedia: policy.backupIncludeMedia !== false,
-    }))
+    })
     await rename(temporary, target)
     promoted = true
     await verifyManagedBackupInternal(fileName, created.checksum)

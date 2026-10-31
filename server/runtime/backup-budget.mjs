@@ -1,5 +1,5 @@
 import { formatBytes } from '../utils/numbers.mjs'
-import { MAX_BACKUP_SOURCE_BYTES } from './config.mjs'
+import { MAX_BACKUP_ARTIFACT_SNAPSHOT_BYTES, MAX_BACKUP_SOURCE_BYTES } from './config.mjs'
 
 export async function assertBackupSourceBudget(conn, assetMode) {
   const sources = [
@@ -111,7 +111,15 @@ export async function assertBackupSourceBudget(conn, assetMode) {
     : `SELECT COALESCE(SUM(OCTET_LENGTH(COALESCE(artifact_json, ''))), 0) AS bytes FROM material_source_artifacts`)
   // ZIP 仍为全部历史修订保留路径、哈希等引用清单，只有正文驻留量按最新修订计算。
   sources.push('SELECT COUNT(*) * 384 AS bytes FROM material_source_artifacts')
-  const [rows] = await conn.query(`SELECT COALESCE(SUM(bytes), 0) AS estimated_bytes FROM (${sources.join(' UNION ALL ')}) backup_sources`)
+  const artifactBytes = assetMode === 'path'
+    ? ', (SELECT COALESCE(SUM(OCTET_LENGTH(artifact_json)), 0) FROM material_source_artifacts) AS artifact_bytes' : ''
+  const [rows] = await conn.query(`SELECT COALESCE(SUM(bytes), 0) AS estimated_bytes${artifactBytes} FROM (${sources.join(' UNION ALL ')}) backup_sources`)
+  if (assetMode === 'path') {
+    // ZIP 历史工件在快照内暂存，离开连接后归档；独立预算不再只计算最新修订。
+    if (Number(rows[0]?.artifact_bytes ?? 0) > MAX_BACKUP_ARTIFACT_SNAPSHOT_BYTES) {
+      throw new Error(`备份历史来源超过 ${formatBytes(MAX_BACKUP_ARTIFACT_SNAPSHOT_BYTES)}，请调整 MAX_BACKUP_ARTIFACT_SNAPSHOT_BYTES 或分批导出`)
+    }
+  }
   const estimatedBytes = Number(rows[0]?.estimated_bytes ?? 0)
   if (estimatedBytes > MAX_BACKUP_SOURCE_BYTES) {
     throw new Error(`备份文本与结构数据超过 ${formatBytes(MAX_BACKUP_SOURCE_BYTES)}，请分批导出或调整 MAX_BACKUP_SOURCE_BYTES`)

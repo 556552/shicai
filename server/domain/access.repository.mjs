@@ -1,3 +1,5 @@
+import { rankSearchTexts } from '../search/lexical-ranking.mjs'
+import { runDocumentTask } from '../runtime/document-task-client.mjs'
 import { syncItemTags } from '../runtime/tags.mjs'
 import { ACCESS_TOKEN_TTL_MS, BOOKMARK_TOKEN_TTL_MS } from '../runtime/config.mjs'
 import {
@@ -320,7 +322,7 @@ export function createAccessRepository(ctx) {
         parsed,
         limit,
         mode: payload.mode,
-        loadLexical: (candidateLimit) => withReadConn((conn) => loadGlobalSearchResults(conn, parsed, candidateLimit, historyLikePattern)),
+        loadLexical: (candidateLimit) => loadGlobalSearchResults(withReadConn, parsed, candidateLimit, historyLikePattern, req?.searchSignal),
       })
     },
 
@@ -560,52 +562,57 @@ function emptyGlobalSearch(parsed) {
   }
 }
 
-async function loadGlobalSearchResults(conn, parsed, limit, historyLikePattern) {
+async function loadGlobalSearchResults(withReadConn, parsed, limit, historyLikePattern, signal) {
   const candidateLimit = Math.min(500, Math.max(120, limit * 32))
-  const materialRows = rankGlobalSearchRows(
+  const materialRows = await rankGlobalSearchRows(
     await loadSearchRowsWithFallback(
-      (withText) => loadMaterialSearchRows(conn, parsed, candidateLimit, withText, historyLikePattern),
+      (withText) => withReadConn((conn) => loadMaterialSearchRows(conn, parsed, candidateLimit, withText, historyLikePattern)),
       limit,
     ),
     parsed,
     (row) => [row.title, row.value, row.tags_json, row.note, row.item_type, row.group_name].join(' '),
     limit,
+    signal,
   )
-  const quoteRows = rankGlobalSearchRows(
+  const quoteRows = await rankGlobalSearchRows(
     await loadSearchRowsWithFallback(
-      (withText) => loadQuoteSearchRows(conn, parsed, candidateLimit, withText, historyLikePattern),
+      (withText) => withReadConn((conn) => loadQuoteSearchRows(conn, parsed, candidateLimit, withText, historyLikePattern)),
       limit,
     ),
     parsed,
     (row) => [row.value, row.tags_json, row.group_name].join(' '),
     limit,
+    signal,
   )
-  const historyRows = rankGlobalSearchRows(
+  const historyRows = await rankGlobalSearchRows(
     await loadSearchRowsWithFallback(
-      (withText) => loadHistorySearchRows(conn, parsed, candidateLimit, withText, historyLikePattern),
+      (withText) => withReadConn((conn) => loadHistorySearchRows(conn, parsed, candidateLimit, withText, historyLikePattern)),
       limit,
     ),
     parsed,
     (row) => [row.result_name, row.source_label, row.result, row.rule_snapshot].join(' '),
     limit,
+    signal,
   )
-  const importRows = rankGlobalSearchRows(
+  const importRows = await rankGlobalSearchRows(
     await loadSearchRowsWithFallback(
-      (withText) => loadImportSearchRows(conn, parsed, candidateLimit, withText, historyLikePattern),
+      (withText) => withReadConn((conn) => loadImportSearchRows(conn, parsed, candidateLimit, withText, historyLikePattern)),
       limit,
     ),
     parsed,
     (row) => [row.id, row.session_key, row.status, row.source_file_name, row.group_name, row.match_text].join(' '),
     limit,
+    signal,
   )
-  const tagRows = rankGlobalSearchRows(
+  const tagRows = await rankGlobalSearchRows(
     await loadSearchRowsWithFallback(
-      (withText) => loadTagSearchRows(conn, parsed, candidateLimit, withText, historyLikePattern),
+      (withText) => withReadConn((conn) => loadTagSearchRows(conn, parsed, candidateLimit, withText, historyLikePattern)),
       limit,
     ),
     parsed,
     (row) => [row.name, row.group_name].join(' '),
     limit,
+    signal,
   )
 
   const groups = globalSearchGroups({
@@ -932,32 +939,6 @@ const GLOBAL_SEARCH_KIND_ALIASES = new Map([
   ['标签', 'tag'],
 ])
 const GLOBAL_SEARCH_MATERIAL_TYPES = new Set(['text', 'image', 'gallery', 'mixed'])
-const GLOBAL_SEARCH_PINYIN_BOUNDARIES = [
-  ['a', '阿'],
-  ['b', '八'],
-  ['c', '嚓'],
-  ['d', '咑'],
-  ['e', '妸'],
-  ['f', '发'],
-  ['g', '旮'],
-  ['h', '哈'],
-  ['j', '讥'],
-  ['k', '咔'],
-  ['l', '垃'],
-  ['m', '妈'],
-  ['n', '拏'],
-  ['o', '噢'],
-  ['p', '妑'],
-  ['q', '七'],
-  ['r', '呥'],
-  ['s', '仨'],
-  ['t', '他'],
-  ['w', '哇'],
-  ['x', '夕'],
-  ['y', '丫'],
-  ['z', '帀'],
-]
-let globalSearchPinyinCollator = null
 
 function parseGlobalSearchQuery(value) {
   const query = `${value ?? ''}`.trim().slice(0, 160)
@@ -1121,86 +1102,16 @@ function mergeGlobalSearchRows(...rowGroups) {
   return rows
 }
 
-function rankGlobalSearchRows(rows, parsed, textForRow, limit) {
-  return rows
-    .map((row, index) => ({
-      row,
-      index,
-      score: Math.max(globalSearchScore(textForRow(row), parsed.terms),
-        row.searchTermsMatched ? globalSearchScore(parsed.terms.join(' '), parsed.terms) : 0),
-    }))
-    .filter((item) => !parsed.terms.length || item.score > 0)
-    .sort((left, right) => right.score - left.score || left.index - right.index)
-    .slice(0, limit)
-    .map((item) => item.row)
-}
-
-function globalSearchScore(value, terms) {
-  if (!terms.length) return 1
-  const source = `${value ?? ''}`
-  const text = normalizeSearchText(source)
-  const compactText = text.replace(/\s+/g, '')
-  const initials = globalSearchPinyinInitials(source).replace(/\s+/g, '')
-  let score = 0
-  for (const term of terms) {
-    const needle = normalizeSearchText(term).replace(/\s+/g, '')
-    if (!needle) continue
-    if (text.includes(needle) || compactText.includes(needle)) {
-      score += 12 + Math.min(8, needle.length)
-      continue
-    }
-    if (/^[a-z0-9]+$/i.test(needle) && initials.includes(needle)) {
-      score += 9 + Math.min(6, needle.length)
-      continue
-    }
-    if (needle.length >= 2 && fuzzySubsequence(compactText, needle)) {
-      score += 3
-      continue
-    }
-    return 0
-  }
-  return score
-}
-
-function normalizeSearchText(value) {
-  return `${value ?? ''}`
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function globalSearchPinyinInitials(value) {
-  return [...`${value ?? ''}`].map(globalSearchPinyinInitial).join('')
-}
-
-function globalSearchPinyinInitial(char) {
-  if (/^[a-z0-9]$/i.test(char)) return char.toLowerCase()
-  if (/\s/.test(char)) return ' '
-  if (!/[\u3400-\u9fff]/u.test(char)) return ''
-  if (!globalSearchPinyinCollator) globalSearchPinyinCollator = new Intl.Collator('zh-Hans-u-co-pinyin')
-  let initial = 'z'
-  for (const [letter, boundary] of GLOBAL_SEARCH_PINYIN_BOUNDARIES) {
-    if (globalSearchPinyinCollator.compare(char, boundary) >= 0) {
-      initial = letter
-    } else {
-      break
-    }
-  }
-  return initial
-}
-
-function fuzzySubsequence(text, needle) {
-  let cursor = 0
-  let gap = 0
-  for (const char of needle) {
-    const index = text.indexOf(char, cursor)
-    if (index < 0) return false
-    gap += index - cursor
-    cursor = index + 1
-  }
-  return gap <= Math.max(2, needle.length * 2)
+async function rankGlobalSearchRows(rows, parsed, textForRow, limit, signal) {
+  signal?.throwIfAborted()
+  const texts = rows.map(textForRow)
+  const matched = rows.map((row) => Boolean(row.searchTermsMatched))
+  const size = texts.reduce((sum, text) => sum + text.length, 0)
+  const indices = size > 64 * 1024
+    ? await runDocumentTask({ operation: 'lexical-ranking', texts, terms: parsed.terms, matched, limit }, { signal })
+    : rankSearchTexts(texts, parsed.terms, matched, limit)
+  signal?.throwIfAborted()
+  return indices.map((index) => rows[index])
 }
 
 function globalSearchGroups(resultsByKind) {

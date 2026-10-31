@@ -13,6 +13,8 @@ final class GenerationPresentationMedia {
     private var assets: PresentationMediaCache<[MaterialAsset]>
     private var images: PresentationMediaCache<Data>
     private var revision: UInt64 = 0
+    private let pendingAssets = SharedAsyncRequests<[MaterialAsset]>()
+    private let pendingImages = SharedAsyncRequests<Data>()
 
     convenience init(client: BackendClient) {
         self.init(
@@ -49,6 +51,8 @@ final class GenerationPresentationMedia {
 
     func invalidate() {
         revision &+= 1
+        pendingAssets.cancelAll()
+        pendingImages.cancelAll()
         assets.removeAll()
         images.removeAll()
     }
@@ -59,7 +63,7 @@ final class GenerationPresentationMedia {
         let key = "\(item.id):\(item.updatedAt)"
         if let cached = assets.value(for: key) { return cached }
         let revision = revision
-        let loaded = try await loadAssets(item.id)
+        let loaded = try await pendingAssets.value(for: key) { try await self.loadAssets(item.id) }
         try requireCurrent(revision)
         if !loaded.isEmpty { assets.insert(loaded, for: key, cost: loaded.count) }
         return loaded
@@ -108,8 +112,8 @@ final class GenerationPresentationMedia {
     private func data(forPath path: String, reload: Bool) async throws -> Data {
         if !reload, let cached = images.value(for: path) { return cached }
         let revision = revision
-        // BackendClient 已统一限制资源请求并发；此处不另起不受视图取消管理的下载任务。
-        let loaded = try await loadResource(path)
+        // 重试绕过已完成缓存，但仍合并同路径的在途请求；最后一个等待者离开时取消下载。
+        let loaded = try await pendingImages.value(for: path) { try await self.loadResource(path) }
         try requireCurrent(revision)
         images.insert(loaded, for: path, cost: loaded.count)
         return loaded

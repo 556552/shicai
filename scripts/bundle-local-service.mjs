@@ -57,6 +57,11 @@ export async function bundleLocalService({ projectRoot, outputDirectory, nativeT
     }),
     build({
       ...common,
+      entryPoints: [path.join(projectRoot, 'server/runtime/json-parse-worker.mjs')],
+      outfile: path.join(outputDirectory, 'json-parse-worker.mjs'),
+    }),
+    build({
+      ...common,
       entryPoints: [path.join(projectRoot, 'server/runtime/document-task-worker.mjs')],
       outfile: path.join(outputDirectory, 'document-task-worker.mjs'),
     }),

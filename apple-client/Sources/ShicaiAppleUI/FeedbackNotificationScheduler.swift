@@ -82,8 +82,8 @@ public final class FeedbackNotificationScheduler: @unchecked Sendable {
         }
         let candidates = state.records.compactMap { record -> (AppleFeedbackRecord, Date)? in
             guard record.adjustmentEvent != nil, !record.hasCompletedFollowUp,
-                  let followUpAt = record.followUpAt, let date = feedbackDate(followUpAt) else { return nil }
-            return (record, date)
+                  let timestamp = record.followUpTimestamp else { return nil }
+            return (record, Date(timeIntervalSince1970: timestamp))
         }.sorted { $0.1 < $1.1 }
         guard let (record, dueAt) = candidates.first else {
             guard await isCurrent(generation) else { return nil }

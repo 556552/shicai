@@ -8,7 +8,8 @@ import { SqliteConnection } from '../db/sqlite.mjs'
 import { createServerCommandContext } from './core.mjs'
 import { SCHEMA_MIGRATIONS } from './schema.mjs'
 
-test('feedback state persists privacy-safe events and preferences idempotently', async () => {
+test('feedback state persists privacy-safe events and preferences idempotently', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-08-02T12:00:00Z') })
   const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   try {
     await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
@@ -127,8 +128,23 @@ test('feedback synchronization returns only events after the durable cursor and 
     assert.ok(incremental.cursor > initial.cursor)
     assert.equal(incremental.reset, false)
 
+    const exported = await repository.export_feedback_archive()
+    await repository.import_feedback_archive({ archive: exported.archive, mode: 'replace' })
+    const replaced = await repository.load_feedback_state({ afterId: incremental.cursor })
+    assert.equal(replaced.reset, true)
+    assert.ok(replaced.cursor > incremental.cursor)
+    assert.deepEqual(replaced.events.map((entry) => entry.id), ['event:cursor-1', 'event:cursor-2'])
+    const unchanged = await repository.load_feedback_state({ afterId: replaced.cursor })
+    assert.equal(unchanged.reset, false)
+    assert.deepEqual(unchanged.events, [])
+    await connection.execute('DELETE FROM feedback_events WHERE id = ?', [replaced.cursor])
+    await repository.append_feedback_events({ events: [event('event:cursor-3', '2026-08-01T10:00:00.000Z')] })
+    const deletedCursor = await repository.load_feedback_state({ afterId: replaced.cursor })
+    assert.equal(deletedCursor.reset, true)
+    assert.deepEqual(deletedCursor.events.map((entry) => entry.id), ['event:cursor-1', 'event:cursor-3'])
+
     await repository.clear_feedback_events()
-    const reset = await repository.load_feedback_state({ afterId: incremental.cursor })
+    const reset = await repository.load_feedback_state({ afterId: deletedCursor.cursor })
     assert.equal(reset.reset, true)
     assert.equal(reset.cursor, 0)
     assert.deepEqual(reset.events, [])

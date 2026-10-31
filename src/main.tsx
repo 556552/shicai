@@ -155,6 +155,8 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
       const workerUrl = new URL('sw.js', baseUrl)
       workerUrl.searchParams.set('build', appBuildId)
       workerUrl.searchParams.set('snapshots', offlineSnapshotLimit)
+      workerUrl.searchParams.set('snapshotBytes', runtimeString('VITE_OFFLINE_SNAPSHOT_MAX_BYTES'))
+      workerUrl.searchParams.set('snapshotTotalBytes', runtimeString('VITE_OFFLINE_SNAPSHOT_TOTAL_BYTES'))
       navigator.serviceWorker
         .register(workerUrl.toString(), {
           scope: baseUrl.pathname,

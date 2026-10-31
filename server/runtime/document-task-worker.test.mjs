@@ -26,7 +26,7 @@ test('background document preparation preserves outlines, links and chunks', asy
 
 test('all runtime workers are included in desktop resource manifests', async () => {
   const [bundle, tauri, apple] = await Promise.all(['../../scripts/bundle-local-service.mjs', '../../src-tauri/tauri.conf.json', '../../apple-client/project.yml'].map((file) => readFile(new URL(file, import.meta.url), 'utf8')))
-  for (const name of ['document-task-worker.mjs', 'model-worker.mjs', 'random-worker.mjs', 'library-reading-worker.mjs']) {
+  for (const name of ['json-parse-worker.mjs', 'document-task-worker.mjs', 'model-worker.mjs', 'random-worker.mjs', 'library-reading-worker.mjs']) {
     assert.ok(bundle.includes(name))
     assert.equal(JSON.parse(tauri).bundle.resources[`resources/${name}`], name)
     assert.ok(apple.includes(name))

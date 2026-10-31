@@ -81,21 +81,22 @@ function documentAllowed(row, parsed) {
   return (parsed.tags ?? []).every((tag) => tags.some((value) => value.includes(`${tag}`.toLowerCase())))
 }
 
-async function loadVectorSnapshot(conn, config) {
+async function loadVectorSnapshot(withReadConn, config) {
   const modelKey = searchModelKey(config)
   const vectorLimit = boundedSearchSqlLimit(effectiveExactVectorLimit(config), 2_000_000, '精确向量数量')
   const snapshotLimit = boundedSearchSqlLimit(vectorLimit + 1, 2_000_001, '向量快照条数')
-  const [[status]] = await conn.query(
-    'SELECT index_uid, generation FROM search_index_status WHERE id = 1 LIMIT 1',
-  )
-  const snapshotKey = `${conn.driver}:${status?.index_uid ?? ''}:${Number(status?.generation ?? 0)}:${modelKey}:${vectorLimit}`
+  const { status, driver } = await withReadConn(async (conn) => {
+    const [[status]] = await conn.query('SELECT index_uid, generation FROM search_index_status WHERE id = 1 LIMIT 1')
+    return { status, driver: conn.driver }
+  })
+  const snapshotKey = `${driver}:${status?.index_uid ?? ''}:${Number(status?.generation ?? 0)}:${modelKey}:${vectorLimit}`
   if (vectorSnapshot?.key === snapshotKey) return vectorSnapshot
   if (loadingSnapshot?.key === snapshotKey) return loadingSnapshot.promise
   // 同代冷请求共享一次有字节预算的装载，旧代完成不能覆盖重建后的缓存。
   const loading = { key: snapshotKey, promise: null }
   loadingSnapshot = loading
   loading.promise = (async () => {
-    const [rows] = await conn.execute(
+    const [rows] = await withReadConn((conn) => conn.execute(
       `SELECT d.source_type, d.source_id, d.group_id, d.metadata_json,
          c.id AS chunk_id,
          e.dimensions, e.vector_blob
@@ -106,7 +107,7 @@ async function loadVectorSnapshot(conn, config) {
        ORDER BY d.id ASC, c.ordinal ASC
        LIMIT ${snapshotLimit}`,
       [modelKey],
-    )
+    ))
     const decoded = []
     for (const [index, { vector_blob: vectorBlob, metadata_json: metadataJson, dimensions, ...row }] of rows.slice(0, vectorLimit).entries()) {
       if (index && index % 256 === 0) await new Promise(setImmediate)
@@ -155,7 +156,9 @@ export async function hasSearchVectors(conn, config = SEARCH_CONFIG) {
 
 export async function searchExactVectors(conn, queryVector, parsed, config = SEARCH_CONFIG, signal) {
   signal?.throwIfAborted()
-  const snapshot = await loadVectorSnapshot(conn, config)
+  // 兼容直接连接的内部调用；服务请求传租约函数，解码和评分期间释放连接。
+  const withReadConn = typeof conn === 'function' ? conn : (run) => run(conn)
+  const snapshot = await loadVectorSnapshot(withReadConn, config)
   const queryMagnitude = vectorMagnitude(queryVector)
   if (!Number.isFinite(queryMagnitude) || queryMagnitude <= 0) throw new Error('查询向量数值无效')
   const bestByDocument = new Map()
@@ -182,7 +185,7 @@ export async function searchExactVectors(conn, queryVector, parsed, config = SEA
   const results = topVectorResults(bestByDocument.values(), config.vectorCandidates)
   return {
     truncated: snapshot.truncated,
-    results: await hydrateVectorResults(conn, results),
+    results: await withReadConn((readConn) => hydrateVectorResults(readConn, results)),
   }
 }
 

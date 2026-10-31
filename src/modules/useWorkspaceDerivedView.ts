@@ -58,10 +58,19 @@ export function useWorkspaceDerivedView({
   const materialTotalCount = data?.materialPage?.total
     ?? materials.selectedGroup?.itemCount
     ?? materials.currentItemCount
-  const libraryMaterialTotalCount = materialLibraryGroups.reduce(
-    (total, group) => total + group.itemCount,
-    0,
-  )
+  const { libraryMaterialTotalCount, enabledCountByGroup } = useMemo(() => {
+    const enabledCountByGroup = new Map<number, number>()
+    let libraryMaterialTotalCount = 0
+    for (const group of materialLibraryGroups) {
+      libraryMaterialTotalCount += group.itemCount
+      const id = group.id
+      if (!enabledCountByGroup.has(id)) enabledCountByGroup.set(id, group.enabledCount ?? 0)
+    }
+    return { libraryMaterialTotalCount, enabledCountByGroup }
+  }, [materialLibraryGroups])
+  const mixedEnabledCount = useMemo(() => generation.activeMixedGroupIds.reduce(
+    (total, id) => total + (enabledCountByGroup.get(id) ?? 0), 0,
+  ), [enabledCountByGroup, generation.activeMixedGroupIds])
   const materialLoadedCount = data?.materialPage
     ? materials.currentItemCount
     : materials.filteredItemCount
@@ -79,10 +88,7 @@ export function useWorkspaceDerivedView({
   const randomCandidateSummary = smartViewId !== null
     ? `${generationSourceLabel} · ${generation.smartViews.find((view) => view.id === smartViewId)?.itemCount ?? 0} 条动态素材`
     : generation.scope !== null && generation.scope.kind !== 'group'
-      ? `${generationSourceLabel} · ${generation.activeMixedGroupIds.reduce(
-        (total, groupId) => total + (data?.groups.find((group) => group.id === groupId)?.enabledCount ?? 0),
-        0,
-      )} 条可用素材`
+      ? `${generationSourceLabel} · ${mixedEnabledCount} 条可用素材`
       : data?.materialPage
         ? `可用素材 ${selectedGroupEnabledCount} 条，已载入 ${materialLoadedCount} 条`
         : `可用素材 ${materials.enabledItems.length} 条，去重后 ${generation.availableUniqueValueCount} 条`

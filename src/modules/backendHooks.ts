@@ -585,6 +585,14 @@ export function useBackgroundBackend() {
   }), [])
 }
 
+type MaterialGroupPage = { items: MaterialItem[]; bytes: number; limits: { items: number; bytes: number }; nextCursor: string | null }
+
+function loadMaterialGroups(groupIds: number[], includeDisabled: boolean, paged: false): Promise<MaterialItem[]>
+function loadMaterialGroups(groupIds: number[], includeDisabled: boolean, paged: true, cursor?: string | null): Promise<MaterialGroupPage>
+function loadMaterialGroups(groupIds: number[], includeDisabled: boolean, paged: boolean, cursor?: string | null) {
+  return callBackend<MaterialItem[] | MaterialGroupPage>('load_items_for_groups', { groupIds, includeDisabled, paged, cursor })
+}
+
 export function useMaterialBackend() {
   return useMemo(() => ({
     addItems: (groupId: number, rawText: string, autoDeduplicate: boolean, requestId?: string) =>
@@ -638,7 +646,9 @@ export function useMaterialBackend() {
     restoreMaterialVersion: (versionId: number, targetId: number, groupId: number | null) =>
       callBackend<MutationResult>('restore_material_version', { versionId, targetId, groupId }),
     loadItemsForGroups: (groupIds: number[], includeDisabled = false) =>
-      callBackend<MaterialItem[]>('load_items_for_groups', { groupIds, includeDisabled }),
+      loadMaterialGroups(groupIds, includeDisabled, false),
+    loadItemsForGroupsPage: (groupIds: number[], includeDisabled = false, cursor?: string | null) =>
+      loadMaterialGroups(groupIds, includeDisabled, true, cursor),
     moveItems: (ids: number[], targetGroupId: number, groupId: number | null) =>
       callBackend<InvalidationMutationResult>('move_items', { ids, targetGroupId, groupId }),
     mergeGroups: (sourceGroupIds: number[], targetGroupId: number, archiveSources = true) =>
@@ -924,11 +934,14 @@ export function useFeedbackBackend() {
   }), [])
 }
 
+// 命名响应类型让命令契约扫描器也能识别包含嵌套泛型的统一入口。
+type RandomStatsResponse = RandomStatsRow[] | Record<string, RandomItemStats>
+
 function requestRandomStats(payload: { groupId?: number }, options?: BackendRequestOptions): Promise<RandomStatsRow[]>
 function requestRandomStats(payload: { itemIds: number[] }, options?: BackendRequestOptions): Promise<Record<string, RandomItemStats>>
 function requestRandomStats(payload: { groupId?: number; itemIds?: number[] }, options?: BackendRequestOptions) {
   // 中文注释：展示行与候选窄统计共用一个命令入口，由载荷类型约束各自的返回结构。
-  return callBackend<RandomStatsRow[] | Record<string, RandomItemStats>>('load_random_stats', payload, options)
+  return callBackend<RandomStatsResponse>('load_random_stats', payload, options)
 }
 
 export function useGenerationBackend() {
@@ -966,8 +979,8 @@ export function useHistoryBackend() {
       callBackend<HistoryResultDetail>('load_history_detail', { id }, options),
     loadHistoryPage: (query: HistoryQueryPayload, options?: BackendRequestOptions) =>
       callBackend<PagedResult<GenerationHistory>>('load_history_page', query, options),
-    loadHistoryResult: (id: number) =>
-      callBackend<string>('load_history_result', { id }),
+    loadHistoryResult: (id: number, options?: BackendRequestOptions) =>
+      callBackend<string>('load_history_result', { id }, options),
     toggleHistoryFavorite: (
       id: number,
       favorite: boolean,

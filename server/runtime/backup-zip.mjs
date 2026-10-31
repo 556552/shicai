@@ -1,3 +1,5 @@
+import { withBackupCapacity } from './backup-lease.mjs'
+import { serializeJsonBuffer } from './json-stream.mjs'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
@@ -156,7 +158,8 @@ async function createZipArchive(entries) {
   return archive
 }
 
-async function createZipFileWriter(filePath) {
+async function createZipFileWriter(filePath, { signal } = {}) {
+  signal?.throwIfAborted()
   const handle = await open(filePath, 'w', 0o600)
   const fileHash = createHash('sha256')
   const entries = []
@@ -169,6 +172,7 @@ async function createZipFileWriter(filePath) {
   const write = async (buffer) => {
     let written = 0
     while (written < buffer.length) {
+      signal?.throwIfAborted()
       const result = await handle.write(buffer, written, buffer.length - written, offset + written)
       written += result.bytesWritten
     }
@@ -178,6 +182,7 @@ async function createZipFileWriter(filePath) {
 
   return {
     async add(rawName, rawContent) {
+      signal?.throwIfAborted()
       const name = safeZipPath(rawName)
       if (names.has(name)) return
       if (entries.length >= MAX_BACKUP_ZIP_ENTRY_COUNT) throw new Error(`备份 ZIP 文件数量超过 ${MAX_BACKUP_ZIP_ENTRY_COUNT}，请分批导出`)
@@ -228,7 +233,7 @@ async function createZipFileWriter(filePath) {
       if (contentLength > MAX_ZIP_UINT32 || offset > MAX_ZIP_UINT32) throw new Error('备份 ZIP 超过普通 ZIP 格式上限，请分批导出')
       let checksum = 0
       const contentHash = createHash('sha256')
-      for await (const chunk of createReadStream(sourcePath)) {
+      for await (const chunk of createReadStream(sourcePath, { signal })) {
         checksum = nativeCrc32(chunk, checksum) >>> 0
         contentHash.update(chunk)
       }
@@ -249,7 +254,7 @@ async function createZipFileWriter(filePath) {
       await write(nameBuffer)
       let copiedBytes = 0
       const copiedHash = createHash('sha256')
-      for await (const chunk of createReadStream(sourcePath)) {
+      for await (const chunk of createReadStream(sourcePath, { signal })) {
         copiedBytes += chunk.length
         if (copiedBytes > contentLength) throw new Error(`备份期间文件发生变化：${name}`)
         copiedHash.update(chunk)
@@ -570,16 +575,19 @@ async function parseZipArchive(buffer) {
   return files
 }
 
-async function createBackupZip(conn, options = {}) {
+const createBackupZip = (...args) => withBackupCapacity(() => buildBackupZip(...args))
+
+async function buildBackupZip(conn, options = {}) {
   if (typeof options.createBackupData !== 'function') throw new Error('备份数据创建器未配置')
   const includeMedia = options.includeMedia !== false
   const assetFiles = new BoundedBackupEntries()
   const backup = await options.createBackupData(conn, {
     assetMode: includeMedia ? 'path' : 'omit',
     zipFiles: assetFiles,
+    signal: options.signal,
   })
   const entries = new BoundedBackupEntries()
-  entries.set('manifest.json', Buffer.from(JSON.stringify(backup, null, 2)))
+  entries.set('manifest.json', await serializeJsonBuffer(backup, { space: 2, signal: options.signal }))
   for (const entry of assetFiles) entries.set(entry[0], entry[1])
   return {
     buffer: await createZipArchive(entries),
@@ -589,16 +597,19 @@ async function createBackupZip(conn, options = {}) {
   }
 }
 
-async function createBackupZipFile(conn, filePath, options = {}) {
+const createBackupZipFile = (...args) => withBackupCapacity(() => buildBackupZipFile(...args))
+
+async function buildBackupZipFile(conn, filePath, options = {}) {
   if (typeof options.createBackupData !== 'function') throw new Error('备份数据创建器未配置')
-  const writer = await createZipFileWriter(filePath)
+  const writer = await createZipFileWriter(filePath, { signal: options.signal })
   try {
     const includeMedia = options.includeMedia !== false
     const backup = await options.createBackupData(conn, {
       assetMode: includeMedia ? 'path' : 'omit',
       zipFiles: writer,
+      signal: options.signal,
     })
-    await writer.add('manifest.json', Buffer.from(JSON.stringify(backup, null, 2)))
+    await writer.add('manifest.json', await serializeJsonBuffer(backup, { space: 2, signal: options.signal }))
     const finalized = await writer.finalize()
     return {
       ...finalized,

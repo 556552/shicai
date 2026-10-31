@@ -1,5 +1,7 @@
 # 运维和接口契约
 
+维护范围遵循 [维护范围](maintenance-scope.md)：继续维护 Web 和共享后端，非 Web 已有实现保留并停止后续维护。下文桌面能力说明仅作为历史参考，不产生日常跨端开发或发布义务。
+
 ## 本地质量检查
 
 ```bash
@@ -11,7 +13,7 @@ npx tsc -b --pretty false
 npm run check:backend-parity
 ```
 
-桌面端变更再补充：
+以下桌面检查命令仅保留为历史参考，不属于当前 Web 日常验证流程：
 
 ```bash
 cd src-tauri && cargo check
@@ -84,6 +86,31 @@ npm run check:structure
 ```
 
 脚本会检查 `src/App.tsx`、`server/lan-server.mjs`、`src-tauri/src/lib.rs`、`src/modules/appSupport.ts` 和 `src/DocumentImportDialog.tsx` 的行数预算，并限制 `App.tsx` 内 `useState`、`useEffect` 和直接 `callBackend` 数量。触发失败时，应优先把新增代码放到现有 `src/modules`、`src/ui`、领域 hook 或后端 domain repository；只有在同一变更已经抽离足够代码时，才调整预算。
+
+## Web 性能容量配置
+
+默认容量可按公共部署规模调整，超限明确报错或淘汰可重建缓存，不静默截断导出和业务数据。
+
+| 配置 | 默认 | 用途 |
+|---|---|---|
+| `ACCESS_FAILURE_SOURCE_LIMIT` | 10000 | 有效登录失败来源上限；容量满时新来源返回429，不淘汰已有锁定状态 |
+| `BACKUP_MAX_CONCURRENT` | 1 | 备份入场上限；不在连接池里无界排队 |
+| `MAX_BACKUP_ARTIFACT_SNAPSHOT_BYTES` | 64 MiB | ZIP历史来源工件快照上限，释放业务连接后再归档；超限可调预算或分批导出 |
+| `HTTP_JSON_CHUNK_CHARACTERS` | 32768 | JSON响应分块字符预算，大响应在块之间让出事件循环 |
+| `HTTP_JSON_MAX_INFLIGHT_REQUESTS` | 16 | 从接收正文到响应完成的请求数上限 |
+| `HTTP_JSON_MAX_INFLIGHT_BYTES` | `MAX_JSON_BODY_BYTES × 4` | 在途正文共享字节预算；不是解析后对象RSS上限，需为对象与Worker传输留内存余量 |
+| `HTTP_JSON_PARSE_WORKER_BYTES` | 1 MiB | 达到该大小后由有界Worker解析；小正文保留直接解析 |
+| `HTTP_JSON_PARSE_MAX_PENDING` / `HTTP_JSON_PARSE_TIMEOUT_MS` | 4 / 30000 | JSON解析在途数和单任务时间上限；过载返回503 |
+| `MATERIAL_COLLECTION_MAX_ITEMS` / `MATERIAL_COLLECTION_MAX_BYTES` | 50000 / 64 MiB | 完整素材集合的条数与累计读取预算 |
+| `RANDOM_CANDIDATE_MAX_BYTES` | 64 MiB | 正式随机候选累计字节预算，不截断候选或改变种子算法 |
+| `MATERIAL_COLLECTION_PAGE_BYTES` | 4 MiB | 分页读取目标字节预算；单条大素材仍受集合预算约束 |
+| `CUSTOM_FIELD_INDEX_BATCH_BYTES` | 4 MiB | 自定义字段索引每批读取预算 |
+| `VITE_HISTORY_EXPORT_CONCURRENCY` / `VITE_HISTORY_EXPORT_MAX_BYTES` | 4 / 24 MiB | 历史导出并发和整份UTF-8结果预算，取消后停止派发 |
+| `VITE_OFFLINE_SNAPSHOT_MAX_BYTES` / `VITE_OFFLINE_SNAPSHOT_TOTAL_BYTES` | 5 MiB / 64 MiB | 离线API快照单份/总载荷预算，页面与Service Worker一致；不删除业务离线队列 |
+
+`VITE_` 选项在构建 Web 时生效，其余为服务启动配置。Compose与Docker构建参数已接通上述选项。离线快照预算计量序列化载荷与元数据，不等同于浏览器数据库的实际磁盘空间。
+
+备份保留一致性快照和文件GC保护。MySQL每个在途备份使用一条独立GC锁连接，应计入服务端连接预留；业务连接只在采集数据库快照时借用。SQLite沿用进程内GC保护。ZIP历史来源从旧版边读边压缩改为有界暂存后归档，因此历史修订特别多的库可能需要显式增加工件快照预算；不要关闭完整性校验或静默跳过修订。
 
 ## 运行环境变量
 

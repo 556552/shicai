@@ -5,7 +5,7 @@ import { normalizeClientRequestId } from '../runtime/idempotency.mjs'
 import { BINARY_IMPORT_BATCH, BINARY_IMPORT_FILES, withImportQuotaLock } from '../runtime/import-binary.mjs'
 import { IMPORT_CLEANUP_BATCH_SIZE } from '../runtime/config.mjs'
 import { reconcileImportSessionsForUnavailableGroups } from '../runtime/import-group-lifecycle.mjs'
-import { insertInitialMaterialSourceArtifacts, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
+import { insertInitialMaterialSourceArtifacts, prepareMaterialSourceArtifact, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
 import { isTransactionInvalidatingError } from '../utils/errors.mjs'
 import { finishPreparedImportBatch, importPreparedAssetKey, importPreparedFileIdentity, prepareImportAssetBatch } from '../runtime/import-prepared-assets.mjs'
 import { materialAssetInsertValues, withAssetSourceMeta } from '../runtime/material-helpers.mjs'
@@ -1040,6 +1040,14 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
         const skippedItems = []
         const failedItems = []
         const pendingTagAssignments = []
+        const pendingSourceArtifacts = []
+        let pendingArtifactBytes = 0
+        const flushSourceArtifacts = async () => {
+          try { await insertInitialMaterialSourceArtifacts(conn, pendingSourceArtifacts) }
+          catch (error) { error.importArtifactBatchFailed = true; throw error }
+          pendingSourceArtifacts.length = 0
+          pendingArtifactBytes = 0
+        }
         const savedItemUpdates = []
         const skippedItemIds = []
         let committed = false
@@ -1066,128 +1074,158 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
           }
           // 会话行不能在整批图片落盘期间保持锁定，否则独立心跳会被长事务阻塞。
           await conn.beginTransaction()
-          for (const item of items) {
-            const targetGroupId = item.targetGroupId || defaultGroupId
-            const itemWrittenPaths = []
-            let itemId = 0
-            let createdMaterialItem = false
+          // 批量工件写入若遇到单项错误，回到素材创建前重放原逐项路径，保留部分成功与去重语义。
+          await conn.query('SAVEPOINT import_artifact_batch')
+          const addedHashes = []
+          const originalRetainedPathCount = retainedPaths.length
+          for (let artifactAttempt = 0; artifactAttempt < 2; artifactAttempt++) {
             try {
-              if (!targetGroupId) throw new Error('导入项缺少目标素材库')
-              const stagedAssets = assetsByClientId.get(item.clientItemId) ?? []
-              const needsImage = item.itemType !== 'text'
-              if (needsImage && !stagedAssets.length) throw new Error('图片暂存文件缺失，请重新导入该项')
-              const prepared = preparedItems.get(item.id)
-              if (prepared?.error) throw prepared.error
-              if (!prepared) {
-                skippedItemIds.push(item.id)
-                skippedItems.push({ clientItemId: item.clientItemId, status: 'skipped', targetGroupId })
-                continue
-              }
-              const { contentHash, itemType, sourceMeta, tags, text, title, value } = prepared
-              const seen = seenByGroup.get(targetGroupId) ?? new Set()
-              if (payload.autoDeduplicate !== false && seen.has(contentHash)) {
-                skippedItemIds.push(item.id)
-                skippedItems.push({ clientItemId: item.clientItemId, status: 'skipped', targetGroupId })
-                continue
+              for (const item of items) {
+                const targetGroupId = item.targetGroupId || defaultGroupId
+                const itemWrittenPaths = []
+                let itemId = 0
+                let createdMaterialItem = false
+                try {
+                  if (!targetGroupId) throw new Error('导入项缺少目标素材库')
+                  const stagedAssets = assetsByClientId.get(item.clientItemId) ?? []
+                  const needsImage = item.itemType !== 'text'
+                  if (needsImage && !stagedAssets.length) throw new Error('图片暂存文件缺失，请重新导入该项')
+                  const prepared = preparedItems.get(item.id)
+                  if (prepared?.error) throw prepared.error
+                  if (!prepared) {
+                    skippedItemIds.push(item.id)
+                    skippedItems.push({ clientItemId: item.clientItemId, status: 'skipped', targetGroupId })
+                    continue
+                  }
+                  const { contentHash, itemType, sourceMeta, tags, text, title, value } = prepared
+                  const seen = seenByGroup.get(targetGroupId) ?? new Set()
+                  if (payload.autoDeduplicate !== false && seen.has(contentHash)) {
+                    skippedItemIds.push(item.id)
+                    skippedItems.push({ clientItemId: item.clientItemId, status: 'skipped', targetGroupId })
+                    continue
+                  }
+
+                  const requestHash = requestId
+                    ? sha256(JSON.stringify({ sessionId, targetGroupId, clientItemId: item.clientItemId, contentHash }))
+                    : ''
+                  try {
+                    const [result] = await conn.execute(
+                      `INSERT INTO material_items
+                        (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
+                         source_meta_json, import_session_id, client_request_id, client_request_hash, client_request_index)
+                       VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?)`,
+                      [
+                        targetGroupId,
+                        itemType,
+                        title,
+                        value,
+                        JSON.stringify(tags),
+                        contentHash,
+                        jsonText({
+                          ...sourceMeta,
+                          importSessionId: sessionId,
+                          importSessionKey: session.sessionKey,
+                          sourceFileName: session.sourceFileName,
+                        }),
+                        sessionId,
+                        requestId || null,
+                        requestHash || null,
+                        requestId ? item.sortOrder : null,
+                      ],
+                    )
+                    itemId = Number(result.insertId)
+                    createdMaterialItem = true
+                  } catch (error) {
+                    if (error?.code !== 'ER_DUP_ENTRY') throw error
+                    const [existingRows] = await conn.execute(
+                      `SELECT id
+                       FROM material_items
+                       WHERE client_request_id = ?
+                         AND client_request_index = ?
+                         AND client_request_hash = ?
+                         AND import_session_id = ?
+                         AND deleted_at IS NULL
+                       LIMIT 1`,
+                      [requestId, item.sortOrder, requestHash, sessionId],
+                    )
+                    itemId = Number(existingRows[0]?.id ?? 0)
+                    if (!itemId) throw new Error('保存请求编号已被不同内容使用', { cause: error })
+                  }
+
+                  if (createdMaterialItem) {
+                    const preparedImages = preparedBatch.byClientId.get(item.clientItemId)
+                    if (preparedImages?.error) throw preparedImages.error
+                    if (stagedAssets.length && (!preparedImages || stagedAssets.length !== preparedImages.assets.length ||
+                        stagedAssets.some((asset, index) => importPreparedAssetKey(asset) !== preparedImages.assets[index].key))) {
+                      const error = new Error('导入暂存素材已变化，请重试当前批次')
+                      error.code = 'IMPORT_STAGE_CHANGED'
+                      throw error
+                    }
+                    const assets = (preparedImages?.assets ?? []).map(({ asset }, index) =>
+                      withAssetSourceMeta({ ...asset, itemId }, sourceMeta, index))
+                    for (let offset = 0; offset < assets.length; offset += 100) {
+                      await conn.query(`INSERT INTO material_assets
+                        (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
+                         source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
+                        VALUES ?`, [assets.slice(offset, offset + 100).map(materialAssetInsertValues)])
+                    }
+                    itemWrittenPaths.push(...assets.flatMap((asset) => [asset.filePath, asset.thumbnailPath].filter(Boolean)))
+                    // 新素材没有历史修订，直接写入首个修订，避免逐条查询最大版本。
+                    const sourceEntry = { itemId, prepared: prepareMaterialSourceArtifact(item.sourceArtifact, text, assets) }
+                    if (artifactAttempt) await insertInitialMaterialSourceArtifacts(conn, [sourceEntry])
+                    else {
+                      const bytes = Buffer.byteLength(sourceEntry.prepared.artifactJson)
+                      if (pendingSourceArtifacts.length && pendingArtifactBytes + bytes > 4 * 1024 * 1024) await flushSourceArtifacts()
+                      pendingSourceArtifacts.push(sourceEntry)
+                      pendingArtifactBytes += bytes
+                      if (pendingArtifactBytes >= 4 * 1024 * 1024) await flushSourceArtifacts()
+                    }
+                  }
+                  retainedPaths.push(...itemWrittenPaths)
+                  savedItemUpdates.push({ id: item.id, itemId, targetGroupId })
+                  if (createdMaterialItem) {
+                    pendingTagAssignments.push({ targetType: 'material', itemId, tags })
+                  }
+                  // 中文注释：只有素材和附件全部保存成功后才写入本轮去重集合，避免失败项污染后续导入判断。
+                  if (!seen.has(contentHash)) addedHashes.push([targetGroupId, contentHash])
+                  seen.add(contentHash)
+                  seenByGroup.set(targetGroupId, seen)
+                  savedItems.push({ clientItemId: item.clientItemId, materialItemId: itemId, status: 'saved', targetGroupId })
+                } catch (error) {
+                  if (isTransactionInvalidatingError(error) || error?.code === 'IMPORT_STAGE_CHANGED' || error?.importArtifactBatchFailed) {
+                    savedItems.length = 0
+                    skippedItems.length = 0
+                    failedItems.length = 0
+                    pendingTagAssignments.length = 0
+                    throw error
+                  }
+                  const message = errorMessage(error)
+                  if (itemId && createdMaterialItem) {
+                    await conn.execute('DELETE FROM material_items WHERE id = ?', [itemId])
+                  }
+                  await conn.execute(
+                    "UPDATE import_items SET status = 'failed', error_message = ?, retry_count = retry_count + 1 WHERE id = ?",
+                    [message.slice(0, 2000), item.id],
+                  )
+                  failedItems.push({ clientItemId: item.clientItemId, status: 'failed', errorMessage: message })
+                }
               }
 
-              const requestHash = requestId
-                ? sha256(JSON.stringify({ sessionId, targetGroupId, clientItemId: item.clientItemId, contentHash }))
-                : ''
-              try {
-                const [result] = await conn.execute(
-                  `INSERT INTO material_items
-                    (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
-                     source_meta_json, import_session_id, client_request_id, client_request_hash, client_request_index)
-                   VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?)`,
-                  [
-                    targetGroupId,
-                    itemType,
-                    title,
-                    value,
-                    JSON.stringify(tags),
-                    contentHash,
-                    jsonText({
-                      ...sourceMeta,
-                      importSessionId: sessionId,
-                      importSessionKey: session.sessionKey,
-                      sourceFileName: session.sourceFileName,
-                    }),
-                    sessionId,
-                    requestId || null,
-                    requestHash || null,
-                    requestId ? item.sortOrder : null,
-                  ],
-                )
-                itemId = Number(result.insertId)
-                createdMaterialItem = true
-              } catch (error) {
-                if (error?.code !== 'ER_DUP_ENTRY') throw error
-                const [existingRows] = await conn.execute(
-                  `SELECT id
-                   FROM material_items
-                   WHERE client_request_id = ?
-                     AND client_request_index = ?
-                     AND client_request_hash = ?
-                     AND import_session_id = ?
-                     AND deleted_at IS NULL
-                   LIMIT 1`,
-                  [requestId, item.sortOrder, requestHash, sessionId],
-                )
-                itemId = Number(existingRows[0]?.id ?? 0)
-                if (!itemId) throw new Error('保存请求编号已被不同内容使用', { cause: error })
-              }
-
-              if (createdMaterialItem) {
-                const preparedImages = preparedBatch.byClientId.get(item.clientItemId)
-                if (preparedImages?.error) throw preparedImages.error
-                if (stagedAssets.length && (!preparedImages || stagedAssets.length !== preparedImages.assets.length ||
-                    stagedAssets.some((asset, index) => importPreparedAssetKey(asset) !== preparedImages.assets[index].key))) {
-                  const error = new Error('导入暂存素材已变化，请重试当前批次')
-                  error.code = 'IMPORT_STAGE_CHANGED'
-                  throw error
-                }
-                const assets = (preparedImages?.assets ?? []).map(({ asset }, index) =>
-                  withAssetSourceMeta({ ...asset, itemId }, sourceMeta, index))
-                for (let offset = 0; offset < assets.length; offset += 100) {
-                  await conn.query(`INSERT INTO material_assets
-                    (item_id, asset_type, file_name, file_path, mime_type, file_size, content_hash,
-                     source_meta_json, thumbnail_path, thumbnail_mime_type, thumbnail_size, sort_order)
-                    VALUES ?`, [assets.slice(offset, offset + 100).map(materialAssetInsertValues)])
-                }
-                itemWrittenPaths.push(...assets.flatMap((asset) => [asset.filePath, asset.thumbnailPath].filter(Boolean)))
-                // 新素材没有历史修订，直接写入首个修订，避免逐条查询最大版本。
-                await insertInitialMaterialSourceArtifacts(conn, [{ itemId, source: item.sourceArtifact, canonicalText: text, assets }])
-              }
-              retainedPaths.push(...itemWrittenPaths)
-              savedItemUpdates.push({ id: item.id, itemId, targetGroupId })
-              if (createdMaterialItem) {
-                pendingTagAssignments.push({ targetType: 'material', itemId, tags })
-              }
-              // 中文注释：只有素材和附件全部保存成功后才写入本轮去重集合，避免失败项污染后续导入判断。
-              seen.add(contentHash)
-              seenByGroup.set(targetGroupId, seen)
-              savedItems.push({ clientItemId: item.clientItemId, materialItemId: itemId, status: 'saved', targetGroupId })
+              // 先逐项校验工件，成功项按已有条数和字节预算一起写入。
+              if (!artifactAttempt) await flushSourceArtifacts()
             } catch (error) {
-              if (isTransactionInvalidatingError(error) || error?.code === 'IMPORT_STAGE_CHANGED') {
-                savedItems.length = 0
-                skippedItems.length = 0
-                failedItems.length = 0
-                pendingTagAssignments.length = 0
-                throw error
-              }
-              const message = errorMessage(error)
-              if (itemId && createdMaterialItem) {
-                await conn.execute('DELETE FROM material_items WHERE id = ?', [itemId])
-              }
-              await conn.execute(
-                "UPDATE import_items SET status = 'failed', error_message = ?, retry_count = retry_count + 1 WHERE id = ?",
-                [message.slice(0, 2000), item.id],
-              )
-              failedItems.push({ clientItemId: item.clientItemId, status: 'failed', errorMessage: message })
+              if (artifactAttempt || !error?.importArtifactBatchFailed || isTransactionInvalidatingError(error)) throw error
+              await conn.query('ROLLBACK TO SAVEPOINT import_artifact_batch')
+              for (const entries of [savedItems, skippedItems, failedItems, pendingTagAssignments, pendingSourceArtifacts, savedItemUpdates, skippedItemIds]) entries.length = 0
+              pendingArtifactBytes = 0
+              retainedPaths.length = originalRetainedPathCount
+              for (const [id, hash] of addedHashes) seenByGroup.get(id)?.delete(hash)
+              addedHashes.length = 0
+              continue
             }
+            break
           }
-
+          await conn.query('RELEASE SAVEPOINT import_artifact_batch')
           // 结果状态只在事务提交后可见，集中更新可减少每条素材一次数据库往返。
           for (const batch of chunk(savedItemUpdates, SQL_BATCH_SIZE)) {
             const cases = batch.map(() => 'WHEN ? THEN ?').join(' ')

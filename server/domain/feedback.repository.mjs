@@ -165,8 +165,11 @@ async function loadFeedbackState(conn, options = {}) {
   const [cursorRows] = await conn.query('SELECT COALESCE(MAX(id), 0) AS event_cursor FROM feedback_events')
   const currentCursor = Number(cursorRows[0]?.event_cursor ?? 0)
   const afterId = Math.max(0, Number(options.afterId) || 0)
-  const incremental = afterId > 0 && afterId <= currentCursor
-  const reset = afterId > currentCursor
+  // 替换归档后自增 ID 仍续增；游标对应行消失时必须替换客户端快照。
+  const [cursorMatches] = afterId > 0 && afterId <= currentCursor
+    ? await conn.execute('SELECT id FROM feedback_events WHERE id = ? LIMIT 1', [afterId]) : [[]]
+  const incremental = afterId > 0 && cursorMatches.length > 0
+  const reset = afterId > 0 && !incremental
   const [eventRows] = incremental
     ? await conn.execute(
         `SELECT id, event_uid, context, phase, source, loop_uid, label, value, reason, note, meta_json, created_at

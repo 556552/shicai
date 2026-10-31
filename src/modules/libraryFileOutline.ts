@@ -1,5 +1,5 @@
 import type { LibraryFileDetail, LibraryFileOutlineEntry, LibraryFileResource } from '../libraryFileTypes'
-import { htmlFileOutline, libraryMarkdownTree, markdownFileOutline } from '../../shared/libraryFileOutline.mjs'
+import { htmlFileOutline, libraryMarkdownTree, markdownFileOutline, markdownTreeOutline } from '../../shared/libraryFileOutline.mjs'
 import type { CategoryOutlineNode } from '../ui/categoryOutlineModel'
 
 /** 扫描整篇标题而非当前显示片段，避免长文渐进渲染时目录缺失。 */
@@ -85,27 +85,30 @@ export function libraryFileContentIdentity(path: string) {
 }
 
 /** Word 阅读副本保留源文档全部标题级别；Markdown 渲染本身最多只有六级。 */
-export function libraryReadingOutline(source: string, detail?: Pick<LibraryFileDetail, 'metadata' | 'outline'>, resourcePath = '') {
+export function libraryReadingOutline(source: string, detail?: Partial<Pick<LibraryFileDetail, 'metadata' | 'outline'>>, resourcePath = '', usePreviewOutline = false) {
   if (/(?:^|\/)reading\.md$/i.test(resourcePath)) {
     if (detail?.metadata?.documentOutline?.length) return detail.metadata.documentOutline
-    if (detail?.outline.length) return detail.outline
+    if (detail?.outline?.length) return detail.outline
   }
-  return libraryMarkdownOutline(source)
+  // 主预览的目录已由服务端后台任务生成，空数组同样是完整结果。
+  return usePreviewOutline && detail?.outline ? detail.outline : libraryMarkdownOutline(source)
 }
 
 /** 规范化只作用于展示片段；目录锚点用原 AST 的位置，不让公式/硬换行移动源行号。 */
 export function libraryMarkdownSourceLines(source: string, prepared: string): ReadonlyMap<number, number> {
   if (source === prepared) return new Map()
-  const original = libraryMarkdownOutline(source)
-  const normalized = libraryMarkdownOutline(prepared)
+  const originalTree = libraryMarkdownTree(source)
+  const preparedTree = libraryMarkdownTree(prepared)
+  const original = markdownTreeOutline(originalTree)
+  const normalized = markdownTreeOutline(preparedTree)
   const lines = new Map(normalized.map((heading, index) => [Number(heading.target.slice(5)), Number((original[index] ?? heading).target.slice(5))]))
   type SourceNode = { type: string; value?: string; children?: SourceNode[]; position?: { start: { line: number } } }
   const text = (node: SourceNode): string => node.value ?? node.children?.map(text).join('') ?? ''
   const key = (node: SourceNode) => `${node.type}:${text(node).replace(/[\\\s()[\]$]/g, '')}`
   const originals = new Map<string, number[]>()
   const visit = (node: SourceNode, callback: (node: SourceNode) => void) => { if (['paragraph', 'tableRow', 'listItem'].includes(node.type) && node.position) callback(node); node.children?.forEach((child) => visit(child, callback)) }
-  visit(libraryMarkdownTree(source), (node) => { const value = key(node); const positions = originals.get(value) ?? []; positions.push(node.position!.start.line); originals.set(value, positions) })
-  visit(libraryMarkdownTree(prepared), (node) => { const line = originals.get(key(node))?.shift(); if (line) lines.set(node.position!.start.line, line) })
+  visit(originalTree, (node) => { const value = key(node); const positions = originals.get(value) ?? []; positions.push(node.position!.start.line); originals.set(value, positions) })
+  visit(preparedTree, (node) => { const line = originals.get(key(node))?.shift(); if (line) lines.set(node.position!.start.line, line) })
   return lines
 }
 

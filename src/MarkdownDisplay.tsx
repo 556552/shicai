@@ -12,7 +12,7 @@ import './styles/apple-markdown.css'
 import { CodeBlock } from './CodeBlock'
 import { resolvedColorSchemeSnapshot, subscribeResolvedColorScheme, type ResolvedColorScheme } from './colorScheme'
 import { measureDisplayTask, recordDisplayDuration } from './displayTelemetry'
-import { normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
+import { markdownFallbackNotice, markdownRenderDecision, normalizeMarkdownConfig, type DisplayMarkdownConfig } from './displayEngine'
 import { segmentMarkdownSource } from './markdownSegmentation'
 import {
   advanceMarkdownSegmentProgress,
@@ -33,6 +33,8 @@ import { scrollableKeyDown } from './ui/scrollableKeyboard'
 
 type MarkdownDisplayProps = {
   source: string
+  /** 文件入口与素材入口共用复杂度上限；原文始终完整可读。 */
+  guardComplexity?: boolean
   config?: DisplayMarkdownConfig | null
   /** 文件包使用受控资源映射；原始 Markdown 和普通素材的默认 URL 行为保持不变。 */
   resourceResolver?: (url: string, key: string) => string
@@ -123,7 +125,21 @@ let mermaidRenderQueue = Promise.resolve()
 let initializedMermaidTheme: MermaidTheme | null = null
 const mermaidThemeVariableCache = new Map<MermaidTheme, ReturnType<typeof readMermaidThemeVariables>>()
 
-export const MarkdownDisplay = memo(function MarkdownDisplay({ source, config, resourceResolver, headingAnchorPrefix, headingTargetLine, sourceLineMapping, onResourceLink }: MarkdownDisplayProps) {
+export const MarkdownDisplay = memo(function MarkdownDisplay(props: MarkdownDisplayProps) {
+  const revision = useMemo(() => Symbol(`markdown-file:${props.source.length}`), [props.source])
+  const [forcedRevision, setForcedRevision] = useState<symbol | null>(null)
+  const decision = useMemo(() => props.guardComplexity
+    ? markdownRenderDecision(props.source, 'mixed', props.config, { force: true, allowComplex: revision === forcedRevision })
+    : null, [props.guardComplexity, props.source, props.config, revision, forcedRevision])
+  const notice = decision ? markdownFallbackNotice(decision) : null
+  if (decision && !decision.render) return <>
+    {notice ? <div className="display-markdown-fallback" role="status"><span>{notice.message}</span>{notice.canForce ? <NativeButton onClick={() => setForcedRevision(revision)}>尝试排版</NativeButton> : null}</div> : null}
+    <pre className="library-file-source">{props.source}</pre>
+  </>
+  return <MarkdownContent {...props} />
+})
+
+const MarkdownContent = memo(function MarkdownContent({ source, config, resourceResolver, headingAnchorPrefix, headingTargetLine, sourceLineMapping, onResourceLink }: MarkdownDisplayProps) {
   const deferredSource = useDeferredValue(source)
   const markdownConfig = useMemo(() => normalizeMarkdownConfig(config), [config])
   const markdownSource = useMemo(

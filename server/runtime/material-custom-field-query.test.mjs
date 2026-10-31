@@ -16,10 +16,10 @@ test('material export query can include disabled items explicitly', async () => 
   }
 
   await loadItemsForGroups(conn, [1])
+  assert.ok(queries.every((sql) => /enabled = 1/.test(sql)))
+  queries.length = 0
   await loadItemsForGroups(conn, [1], { includeDisabled: true })
-
-  assert.match(queries[0], /enabled = 1/)
-  assert.doesNotMatch(queries[1], /enabled = 1/)
+  assert.ok(queries.every((sql) => !/enabled = 1/.test(sql)))
 })
 
 test('custom field pages use the normalized index and only hydrate the requested page', async () => {

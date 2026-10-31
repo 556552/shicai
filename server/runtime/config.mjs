@@ -106,6 +106,7 @@ export const MAX_ZIP_DIRECTORY_BYTES = readNumberEnv('MAX_ZIP_DIRECTORY_BYTES', 
 export const MAX_ZIP_ENTRY_BYTES = readNumberEnv('MAX_ZIP_ENTRY_BYTES', Math.max(MAX_BACKUP_ASSET_BYTES, LIBRARY_FILE_BACKUP_MAX_BYTES), { integer: true, min: 1024 * 1024 })
 export const MAX_ZIP_MANIFEST_BYTES = readNumberEnv('MAX_ZIP_MANIFEST_BYTES', MAX_JSON_BODY_BYTES, { integer: true, min: 1024 * 1024 })
 // 备份装配仍需要业务对象映射，先用源数据预算给这一阶段设置明确上限。
+export const MAX_BACKUP_ARTIFACT_SNAPSHOT_BYTES = readNumberEnv('MAX_BACKUP_ARTIFACT_SNAPSHOT_BYTES', 64 * 1024 * 1024, { integer: true, min: 1024 * 1024 })
 export const MAX_BACKUP_SOURCE_BYTES = readNumberEnv('MAX_BACKUP_SOURCE_BYTES', 24 * 1024 * 1024, {
   integer: true,
   min: 1024 * 1024,
@@ -137,6 +138,7 @@ export const ACCESS_ALLOWED_IPS = (process.env.ACCESS_ALLOWED_IPS ?? '')
   .split(',')
   .map((value) => value.trim())
   .filter(Boolean)
+export const ACCESS_FAILURE_SOURCE_LIMIT = readNumberEnv('ACCESS_FAILURE_SOURCE_LIMIT', 10_000, { integer: true, min: 1, max: 100_000 })
 export const ACCESS_FAILURE_WINDOW_MS = readNumberEnv('ACCESS_FAILURE_WINDOW_MS', 10 * 60 * 1000, { min: 1000 })
 export const ACCESS_MAX_FAILURES = readNumberEnv('ACCESS_MAX_FAILURES', 8, { integer: true, min: 1 })
 export const ACCESS_TOKEN_TTL_MS = readNumberEnv('ACCESS_TOKEN_TTL_MS', 7 * 24 * 60 * 60 * 1000, { min: 60 * 1000 })

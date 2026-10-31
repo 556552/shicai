@@ -18,9 +18,10 @@ export function visitLibraryTree(node, visitor) {
 }
 
 // Markdown AST 与显示器采用相同 CommonMark/GFM 语法，引用、列表、围栏、Setext 标题均保留真实源行。
-export function markdownFileOutline(content) {
+export function markdownFileOutline(content) { return markdownTreeOutline(libraryMarkdownTree(content)) }
+export function markdownTreeOutline(tree) {
   const headings = []
-  visitLibraryTree(libraryMarkdownTree(content), (node) => {
+  visitLibraryTree(tree, (node) => {
     if (node.type === 'heading') headings.push({ title: libraryNodeText(node), level: node.depth, target: `line:${node.position.start.line}` })
     if (node.type === 'html') {
       visitLibraryTree(parseFragment(node.value, { sourceCodeLocationInfo: true }), (element) => {

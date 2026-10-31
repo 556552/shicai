@@ -1,3 +1,5 @@
+import { rankSearchTexts } from '../search/lexical-ranking.mjs'
+import { generateReadingInsights } from './reading-insights.mjs'
 import { parentPort } from 'node:worker_threads'
 import { chunkSearchDocument } from '../search/chunking.mjs'
 import { libraryMarkdownHtml, ATTACHMENT_URL_PATTERN } from './library-file-reading.mjs'
@@ -9,6 +11,8 @@ parentPort.on('message', ({ id, payload }) => {
     const { operation, source, html } = payload
     let result
     if (operation === 'chunks') result = chunkSearchDocument(payload.document, payload.config)
+    else if (operation === 'lexical-ranking') result = rankSearchTexts(payload.texts, payload.terms, payload.matched, payload.limit)
+    else if (operation === 'reading-insights') result = generateReadingInsights(source, payload.title)
     else if (operation === 'outline') result = html ? htmlFileOutline(source) : markdownFileOutline(source)
     else if (operation === 'links') result = libraryHtmlLinks(html ? source : libraryMarkdownHtml(source), (url) => ATTACHMENT_URL_PATTERN.test(url))
     else throw new Error('不支持的文档处理任务')

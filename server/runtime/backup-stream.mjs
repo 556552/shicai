@@ -15,12 +15,12 @@ export function createBackupJsonAssetBudget(assetMode) {
 }
 
 // 路径模式不保留文件 Buffer，避免大型备份按素材总量占用内存。
-export function createBackupFileReader({ assetMode, warnings, onBytes }) {
+export function createBackupFileReader({ assetMode, warnings, onBytes, signal }) {
   const fileCache = new Map()
   const countedFilePaths = new Set()
   return async (filePath, label) => {
     if (assetMode !== 'path' && fileCache.has(filePath)) return fileCache.get(filePath)
-    const pending = readFile(resolveMaterialAssetPath(filePath))
+    const pending = readFile(resolveMaterialAssetPath(filePath), { signal })
       .then((content) => {
         if (!countedFilePaths.has(filePath)) {
           countedFilePaths.add(filePath)
@@ -28,7 +28,8 @@ export function createBackupFileReader({ assetMode, warnings, onBytes }) {
         }
         return content
       })
-      .catch(() => {
+      .catch((error) => {
+        if (signal?.aborted) throw error
         warnings.push(`图片文件缺失：${label}`)
         return null
       })

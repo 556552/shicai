@@ -1,5 +1,5 @@
 const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
-const OFFLINE_DATABASE_VERSION = 5
+const OFFLINE_DATABASE_VERSION = 6
 const SNAPSHOT_STORE = 'snapshots'
 const QUEUE_STORE = 'queue'
 const OFFLINE_SCOPE_STORAGE_KEY = 'random-token-studio:offline-snapshot-scope'
@@ -7,6 +7,14 @@ export const MAX_OFFLINE_SNAPSHOT_ENTRIES = Math.min(
   1000,
   Math.max(20, Math.trunc(Number(import.meta.env.VITE_OFFLINE_SNAPSHOT_LIMIT) || 120)),
 )
+// 与 Service Worker 使用同一部署配置；这里只淘汰可重建的 API 缓存，不触碰离线编辑队列。
+const snapshotByteLimit = (value: unknown, fallback: number, maximum: number) => {
+  const number = Number(value)
+  return Number.isFinite(number) && number > 0 ? Math.min(maximum, Math.max(1, Math.trunc(number))) : fallback
+}
+export const MAX_OFFLINE_SNAPSHOT_BYTES = snapshotByteLimit(import.meta.env.VITE_OFFLINE_SNAPSHOT_MAX_BYTES, 5 * 1024 * 1024, 64 * 1024 * 1024)
+export const MAX_OFFLINE_SNAPSHOT_TOTAL_BYTES = snapshotByteLimit(import.meta.env.VITE_OFFLINE_SNAPSHOT_TOTAL_BYTES, 64 * 1024 * 1024, 512 * 1024 * 1024)
+
 const APP_DATA_SNAPSHOT_DEBOUNCE_MS = Math.min(
   2000,
   Math.max(80, Math.trunc(Number(import.meta.env.VITE_OFFLINE_SNAPSHOT_DEBOUNCE_MS) || 300)),
@@ -35,6 +43,7 @@ type OfflineSnapshotRecord<T = unknown> = {
   data?: T
   redirectKey?: string
   savedAt: string
+  byteSize?: number
 }
 
 let databasePromise: Promise<IDBDatabase> | null = null
@@ -91,17 +100,14 @@ export async function cacheOfflineSnapshot<T>(
   scope = offlineSnapshotScope(),
 ) {
   if (!isOfflineSnapshotCommand(command) || !offlineDatabaseSupported()) return
+  const record = measuredSnapshot({ key: offlineSnapshotKey(command, payload, scope), command, payload, data, savedAt: new Date().toISOString() })
+  if (!record) return
   const db = await openOfflineDatabase()
   const transaction = db.transaction(SNAPSHOT_STORE, 'readwrite')
-  transaction.objectStore(SNAPSHOT_STORE).put({
-    key: offlineSnapshotKey(command, payload, scope),
-    command,
-    payload,
-    data,
-    savedAt: new Date().toISOString(),
-  } satisfies OfflineSnapshotRecord<T>)
+  const store = transaction.objectStore(SNAPSHOT_STORE)
+  store.put(record)
+  await trimOfflineSnapshots(store)
   await transactionDone(transaction)
-  await trimOfflineSnapshots(db)
 }
 
 export async function readOfflineSnapshot<T>(
@@ -131,28 +137,19 @@ export async function cacheOfflineAppDataSnapshot(data: unknown) {
     : { groupId: null }
   const canonicalKey = offlineSnapshotKey('load_app_data', canonicalPayload, scope)
   const savedAt = new Date().toISOString()
+  const canonical = measuredSnapshot({ key: canonicalKey, command: 'load_app_data', payload: canonicalPayload, data, savedAt })
+  if (!canonical) return
   const db = await openOfflineDatabase()
   const transaction = db.transaction(SNAPSHOT_STORE, 'readwrite')
   const store = transaction.objectStore(SNAPSHOT_STORE)
   // 中文注释：完整 AppData 只结构化克隆一次；空 groupId 通过小型重定向记录指向当前素材库快照。
-  store.put({
-    key: canonicalKey,
-    command: 'load_app_data',
-    payload: canonicalPayload,
-    data,
-    savedAt,
-  } satisfies OfflineSnapshotRecord)
+  store.put(canonical)
   if (canonicalPayload.groupId !== null) {
-    store.put({
-      key: offlineSnapshotKey('load_app_data', { groupId: null }, scope),
-      command: 'load_app_data',
-      payload: { groupId: null },
-      redirectKey: canonicalKey,
-      savedAt,
-    } satisfies OfflineSnapshotRecord)
+    const redirect = measuredSnapshot({ key: offlineSnapshotKey('load_app_data', { groupId: null }, scope), command: 'load_app_data', payload: { groupId: null }, redirectKey: canonicalKey, savedAt })
+    if (redirect) store.put(redirect)
   }
+  await trimOfflineSnapshots(store)
   await transactionDone(transaction)
-  await trimOfflineSnapshots(db)
 }
 
 export function scheduleOfflineAppDataSnapshot(data: unknown) {
@@ -443,10 +440,16 @@ function openOfflineDatabase() {
         const snapshots = db.createObjectStore(SNAPSHOT_STORE, { keyPath: 'key' })
         snapshots.createIndex('savedAt', 'savedAt')
         snapshots.createIndex('command', 'command')
+        snapshots.createIndex('byteSize', 'byteSize')
       } else {
         const snapshots = request.transaction?.objectStore(SNAPSHOT_STORE)
         if (snapshots && !snapshots.indexNames.contains('savedAt')) snapshots.createIndex('savedAt', 'savedAt')
         if (snapshots && !snapshots.indexNames.contains('command')) snapshots.createIndex('command', 'command')
+        if (snapshots && !snapshots.indexNames.contains('byteSize')) {
+          // 旧缓存没有字节元数据；不读取全部正文迁移，队列及用户数据保持原样。
+          snapshots.clear()
+          snapshots.createIndex('byteSize', 'byteSize')
+        }
       }
       if (!db.objectStoreNames.contains(QUEUE_STORE)) {
         const queue = db.createObjectStore(QUEUE_STORE, { keyPath: 'id' })
@@ -492,28 +495,39 @@ function openOfflineDatabase() {
   return opening
 }
 
-async function trimOfflineSnapshots(db: IDBDatabase) {
-  const transaction = db.transaction(SNAPSHOT_STORE, 'readwrite')
-  const store = transaction.objectStore(SNAPSHOT_STORE)
-  const count = await requestResult<number>(store.count())
-  let remaining = Math.max(0, count - MAX_OFFLINE_SNAPSHOT_ENTRIES)
-  if (remaining > 0) {
-    await new Promise<void>((resolve, reject) => {
-      const request = store.index('savedAt').openKeyCursor()
-      request.onerror = () => reject(request.error ?? new Error('离线快照淘汰失败'))
-      request.onsuccess = () => {
-        const cursor = request.result
-        if (!cursor || remaining <= 0) {
-          resolve()
-          return
-        }
-        store.delete(cursor.primaryKey)
-        remaining -= 1
-        cursor.continue()
-      }
-    })
-  }
-  await transactionDone(transaction)
+function measuredSnapshot<T>(record: OfflineSnapshotRecord<T>) {
+  // UTF-8 载荷预算包含键和元数据；预留新增 byteSize 字段开销，避免整库正文反复序列化。
+  const byteSize = new TextEncoder().encode(JSON.stringify(record)).byteLength + 32
+  return byteSize <= Math.min(MAX_OFFLINE_SNAPSHOT_BYTES, MAX_OFFLINE_SNAPSHOT_TOTAL_BYTES) ? { ...record, byteSize } : null
+}
+
+async function trimOfflineSnapshots(store: IDBObjectStore) {
+  const sizes = new Map<IDBValidKey, number>()
+  let bytes = 0
+  await new Promise<void>((resolve, reject) => {
+    const request = store.index('byteSize').openKeyCursor()
+    request.onerror = () => reject(request.error ?? new Error('离线快照字节统计失败'))
+    request.onsuccess = () => {
+      const cursor = request.result
+      if (!cursor) { resolve(); return }
+      const size = Number(cursor.key)
+      sizes.set(cursor.primaryKey, size); bytes += size
+      cursor.continue()
+    }
+  })
+  if (sizes.size <= MAX_OFFLINE_SNAPSHOT_ENTRIES && bytes <= MAX_OFFLINE_SNAPSHOT_TOTAL_BYTES) return
+  await new Promise<void>((resolve, reject) => {
+    const request = store.index('savedAt').openKeyCursor()
+    request.onerror = () => reject(request.error ?? new Error('离线快照淘汰失败'))
+    request.onsuccess = () => {
+      const cursor = request.result
+      if (!cursor || (sizes.size <= MAX_OFFLINE_SNAPSHOT_ENTRIES && bytes <= MAX_OFFLINE_SNAPSHOT_TOTAL_BYTES)) { resolve(); return }
+      bytes -= sizes.get(cursor.primaryKey) ?? 0
+      sizes.delete(cursor.primaryKey)
+      store.delete(cursor.primaryKey)
+      cursor.continue()
+    }
+  })
 }
 
 type IndexedDbRequestValue = EventTarget & Pick<IDBRequest<unknown>, 'error' | 'result'>

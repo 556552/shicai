@@ -243,7 +243,7 @@ export async function runHybridGlobalSearch({
       signal?.throwIfAborted()
       const vectorResult = providers.vectorSearch
         ? await providers.vectorSearch(queryVector, parsed, config)
-        : await useReadConn((readConn) => searchExactVectors(readConn, queryVector, parsed, config, signal))
+        : await searchExactVectors(useReadConn, queryVector, parsed, config, signal)
       vectorRows = vectorResult.results ?? []
       vectorTruncated = Boolean(vectorResult.truncated)
       if (vectorTruncated) reasons.push('向量数量超过精确检索上限')

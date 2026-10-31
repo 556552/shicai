@@ -22,17 +22,15 @@ export function createBackupRepository(ctx) {
   } = ctx
 
   const backupCommands = {
-    async create_backup(payload) {
-      return withConfiguredConn(async (conn) => {
-        const backup = await createBackupData(conn, { label: payload?.label })
-        await writeBackupStatus({
-          kind: 'json',
-          successfulAt: new Date().toISOString(),
-          assetBytes: backup.assetBytes ?? 0,
-          warningCount: backup.warnings?.length ?? 0,
-        })
-        return backup
+    async create_backup(payload, req) {
+      const backup = await createBackupData(withConfiguredConn, { label: payload?.label, signal: req?.operationSignal })
+      await writeBackupStatus({
+        kind: 'json',
+        successfulAt: new Date().toISOString(),
+        assetBytes: backup.assetBytes ?? 0,
+        warningCount: backup.warnings?.length ?? 0,
       })
+      return backup
     },
 
     async restore_backup(payload, req) {

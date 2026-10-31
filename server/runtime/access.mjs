@@ -1,14 +1,15 @@
 import { appendFile, mkdir, open as openFile, readFile, readdir, rename, stat, unlink } from 'node:fs/promises'
 import { createHash, createHmac, pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
 import path from 'node:path'
+import { createAccessFailureStore } from './access-failure-store.mjs'
 import { errorMessage } from '../utils/errors.mjs'
-import { readNumberEnv } from '../utils/numbers.mjs'
 import { ensurePrivateFileMode, writePrivateTextFileAtomic } from '../utils/private-files.mjs'
 import {
   ACCESS_ALLOWED_IPS,
   ACCESS_COOKIE_SECURE_MODE,
   ACCESS_CONTROL_ALLOW_ORIGIN,
   ACCESS_FAILURE_HISTORY_LIMIT,
+  ACCESS_FAILURE_SOURCE_LIMIT,
   ACCESS_FAILURE_WINDOW_MS,
   ACCESS_MAX_FAILURES,
   ACCESS_PASSWORD_ALGORITHM,
@@ -31,8 +32,7 @@ import {
 } from './config.mjs'
 
 const sessionTokens = new Map()
-const accessFailures = new Map()
-const ACCESS_FAILURE_SOURCE_LIMIT = readNumberEnv('ACCESS_FAILURE_SOURCE_LIMIT', 10_000, { integer: true, min: 1, max: 100_000 })
+const accessFailures = createAccessFailureStore({ maxSources: ACCESS_FAILURE_SOURCE_LIMIT, windowMs: ACCESS_FAILURE_WINDOW_MS, maxFailures: ACCESS_MAX_FAILURES })
 const accessFailureRecords = []
 const accessPasswordVerifications = new Map()
 const WEAK_ACCESS_PASSWORD_PLACEHOLDERS = new Set(['change-this-mobile-access-password'])
@@ -512,31 +512,16 @@ function accessClientKey(req) {
   return trustedForwardedHeader(req, 'x-forwarded-for') || req.socket.remoteAddress || 'unknown'
 }
 
-function pruneAccessFailures(now = Date.now()) {
-  // 窗口首次失败时确定且不续期，Map 按到期顺序插入；只清理过期前缀，避免每次登录扫描全部来源。
-  for (const [key, entry] of accessFailures) {
-    if (entry.expiresAt > now) break
-    accessFailures.delete(key)
-  }
-}
-
 function accessFailureInfo(req) {
-  const key = accessClientKey(req)
-  const now = Date.now()
-  pruneAccessFailures(now)
-  const current = accessFailures.get(key)
-  if (!current || current.expiresAt <= now) {
-    if (current) accessFailures.delete(key)
-    if (accessFailures.size >= ACCESS_FAILURE_SOURCE_LIMIT) {
-      // 新来源短暂退避，不能靠轮换来源挤掉仍有效的锁定记录。
-      const error = new Error('访问来源过多，请稍后重试')
-      error.statusCode = 429
-      error.retryAfterSeconds = Math.max(1, Math.ceil((accessFailures.values().next().value.expiresAt - now) / 1000))
-      throw error
-    }
-    return { key, count: 0, expiresAt: now + ACCESS_FAILURE_WINDOW_MS }
+  const info = accessFailures.info(accessClientKey(req))
+  if (info.saturated) {
+    // 新来源短暂退避，不能靠轮换来源挤掉仍有效的锁定记录。
+    const error = new Error('访问来源过多，请稍后重试')
+    error.statusCode = 429
+    error.retryAfterSeconds = Math.max(1, Math.ceil((info.expiresAt - Date.now()) / 1000))
+    throw error
   }
-  return { key, ...current }
+  return info
 }
 
 function assertAccessNotLocked(req) {
@@ -551,10 +536,7 @@ function assertAccessNotLocked(req) {
 function recordAccessFailure(req, reason = 'password') {
   const info = accessFailureInfo(req)
   const count = info.count + 1
-  accessFailures.set(info.key, {
-    count,
-    expiresAt: info.expiresAt,
-  })
+  accessFailures.record(info)
   accessFailureRecords.unshift({
     id: `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`,
     createdAt: new Date().toISOString(),
@@ -577,7 +559,6 @@ function clearAccessFailures(req) {
 
 function summarizeAccessFailures(limit = 20) {
   const now = Date.now()
-  pruneAccessFailures(now)
   return [...accessFailures.entries()]
     .filter(([, entry]) => Number(entry.expiresAt) > now)
     .sort((left, right) => Number(right[1].count ?? 0) - Number(left[1].count ?? 0))

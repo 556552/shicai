@@ -1,5 +1,6 @@
 import { acquireBackupGcLease } from './backup-gc-lease.mjs'
 import { removeUnreferencedMaterialFiles } from '../media/assets.mjs'
+import { createBackupLeaseConnection, reserveBackupCapacity } from './backup-lease.mjs'
 import { libraryDirectories } from './library-file-directories.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
@@ -21,13 +22,28 @@ const RESOURCE_COLUMNS = ['file_id', 'role', 'relative_path', 'path_hash', 'file
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 const dateTime = (value) => normalizedBackupDateTime(value instanceof Date ? value.toISOString() : value)
 /** 一致性快照开始到所有原件读取结束之间保护旧路径，转换和数据库写入仍可并行。 */
-export async function withLibraryFileBackupLease(conn, handler) {
-  const release = await acquireBackupGcLease(conn, 5)
-  if (!release) throw new Error('完整文件备份正在运行，请稍后重试')
-  try { return await handler() } finally {
-    await release()
-    await drainLibraryFileGc((paths) => removeUnreferencedBackupMedia(conn, paths))
-      .catch((error) => console.warn(`[library-files] 备份后的延迟回收将在后续重试：${error.message}`))
+export async function withLibraryFileBackupLease(connection, handler, options = {}) {
+  const releaseCapacity = reserveBackupCapacity()
+  const independent = typeof connection === 'function'
+  let conn
+  let release
+  try {
+    options.signal?.throwIfAborted()
+    // MySQL GET_LOCK 必须随独立连接持有；它不占业务池，SQLite 仍使用进程文件保护锁。
+    conn = independent ? await (options.createLeaseConnection ?? createBackupLeaseConnection)() : connection
+    release = await acquireBackupGcLease(conn, 5)
+    if (!release) throw new Error('完整文件备份正在运行，请稍后重试')
+    options.signal?.throwIfAborted()
+    return await handler()
+  } finally {
+    try {
+      await release?.()
+      if (independent) await conn?.end?.()
+      if (release) await drainLibraryFileGc((paths) => independent
+        ? connection((current) => removeUnreferencedBackupMedia(current, paths))
+        : removeUnreferencedBackupMedia(conn, paths))
+        .catch((error) => console.warn(`[library-files] 备份后的延迟回收将在后续重试：${error.message}`))
+    } finally { releaseCapacity() }
   }
 }
 
@@ -53,17 +69,17 @@ export async function loadBackupLibraryFileRows(conn) {
   return { files, resources, groups }
 }
 
-async function inspectStoredFile(filePath, size, hash) {
+async function inspectStoredFile(filePath, size, hash, signal) {
   const absolute = resolveLibraryFilePath(filePath)
   const info = await stat(absolute)
   if (!info.isFile() || info.size !== Number(size)) throw new Error('文件备份大小校验失败')
   const digest = createHash('sha256')
-  for await (const chunk of createReadStream(absolute)) digest.update(chunk)
+  for await (const chunk of createReadStream(absolute, { signal })) digest.update(chunk)
   if (digest.digest('hex') !== hash) throw new Error('文件备份内容校验失败')
   return absolute
 }
 
-export async function populateBackupLibraryFiles(rows, { assetMode, zipFiles, reserveJsonAssetBytes }) {
+export async function populateBackupLibraryFiles(rows, { assetMode, zipFiles, reserveJsonAssetBytes, signal }) {
   // 不包含二进制的备份显式标注，恢复时保留目标库文件，避免元数据备份清空原件。
   if (assetMode === 'omit') return { version: 1, includesFiles: false, files: [], groups: [] }
   const allRows = [...rows.files, ...rows.resources]
@@ -86,20 +102,21 @@ export async function populateBackupLibraryFiles(rows, { assetMode, zipFiles, re
   }
   const byStoredPath = new Map()
   for (const row of unique.values()) {
+    signal?.throwIfAborted()
     const absolute = resolveLibraryFilePath(row.file_path)
     const asset = { fileSize: Number(row.file_size), contentHash: row.content_hash }
     if (assetMode === 'path') {
       asset.assetPath = `library-files/${row.content_hash}.bin`
       if (zipFiles?.addFile) await zipFiles.addFile(asset.assetPath, absolute, { sizeBytes: asset.fileSize, sha256: asset.contentHash })
       else {
-        await inspectStoredFile(row.file_path, row.file_size, row.content_hash)
-        const content = await readFile(absolute)
+        await inspectStoredFile(row.file_path, row.file_size, row.content_hash, signal)
+        const content = await readFile(absolute, { signal })
         if (zipFiles?.add) await zipFiles.add(asset.assetPath, content)
         else zipFiles?.set(asset.assetPath, content)
       }
     } else {
-      await inspectStoredFile(row.file_path, row.file_size, row.content_hash)
-      asset.dataBase64 = (await readFile(absolute)).toString('base64')
+      await inspectStoredFile(row.file_path, row.file_size, row.content_hash, signal)
+      asset.dataBase64 = (await readFile(absolute, { signal })).toString('base64')
     }
     byStoredPath.set(row.file_path, asset)
   }

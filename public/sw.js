@@ -6,7 +6,12 @@ const MAX_ASSET_ENTRIES = 240
 const MAX_RUNTIME_ENTRIES = 80
 const MAX_ASSET_CACHE_BYTES = 96 * 1024 * 1024
 const MAX_RUNTIME_CACHE_BYTES = 24 * 1024 * 1024
-const MAX_OFFLINE_SNAPSHOT_BYTES = 5 * 1024 * 1024
+const snapshotByteLimit = (value, fallback, maximum) => {
+  const number = Number(value)
+  return Number.isFinite(number) && number > 0 ? Math.min(maximum, Math.max(1, Math.trunc(number))) : fallback
+}
+const MAX_OFFLINE_SNAPSHOT_BYTES = snapshotByteLimit(new URL(self.location.href).searchParams.get('snapshotBytes'), 5 * 1024 * 1024, 64 * 1024 * 1024)
+const MAX_OFFLINE_SNAPSHOT_TOTAL_BYTES = snapshotByteLimit(new URL(self.location.href).searchParams.get('snapshotTotalBytes'), 64 * 1024 * 1024, 512 * 1024 * 1024)
 const SCOPE_URL = new URL(self.registration.scope)
 const scopePath = (path) => new URL(path, SCOPE_URL).pathname
 const CORE_ASSETS = [
@@ -18,7 +23,7 @@ const CORE_ASSETS = [
 const INDEX_CACHE_PATH = scopePath('index.html')
 const API_PATHS = ['/api/', scopePath('api/')]
 const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
-const OFFLINE_DATABASE_VERSION = 5
+const OFFLINE_DATABASE_VERSION = 6
 const OFFLINE_SNAPSHOT_STORE = 'snapshots'
 const MAX_OFFLINE_SNAPSHOTS = Math.min(
   1000,
@@ -286,45 +291,54 @@ async function writeApiSnapshot(request, command, response) {
   if (responseText === null) return
   const data = JSON.parse(responseText)
   const payload = JSON.parse(payloadText || '{}')
+  const record = { key: offlineSnapshotKey(request, command, payload), command, payload, data, savedAt: new Date().toISOString() }
+  const byteSize = new TextEncoder().encode(JSON.stringify(record)).byteLength + 32
+  if (byteSize > Math.min(MAX_OFFLINE_SNAPSHOT_BYTES, MAX_OFFLINE_SNAPSHOT_TOTAL_BYTES)) return
   const db = await openOfflineDatabase()
   try {
     const transaction = db.transaction(OFFLINE_SNAPSHOT_STORE, 'readwrite')
     const store = transaction.objectStore(OFFLINE_SNAPSHOT_STORE)
-    store.put({
-      key: offlineSnapshotKey(request, command, payload),
-      command,
-      payload,
-      data,
-      savedAt: new Date().toISOString(),
-    })
-    const count = await requestResult(store.count())
-    let remaining = Math.max(0, count - MAX_OFFLINE_SNAPSHOTS)
-    if (remaining > 0) {
-      await new Promise((resolve, reject) => {
-        const cursorRequest = store.index('savedAt').openKeyCursor()
-        cursorRequest.onerror = () => reject(cursorRequest.error)
-        cursorRequest.onsuccess = () => {
-          const cursor = cursorRequest.result
-          if (!cursor || remaining <= 0) {
-            resolve()
-            return
-          }
-          store.delete(cursor.primaryKey)
-          remaining -= 1
-          cursor.continue()
-        }
-      })
-    }
+    store.put({ ...record, byteSize })
+    await trimOfflineSnapshots(store)
     await transactionDone(transaction)
   } finally {
     db.close()
   }
 }
 
+async function trimOfflineSnapshots(store) {
+  const sizes = new Map()
+  let bytes = 0
+  await new Promise((resolve, reject) => {
+    const request = store.index('byteSize').openKeyCursor()
+    request.onerror = () => reject(request.error ?? new Error('离线快照字节统计失败'))
+    request.onsuccess = () => {
+      const cursor = request.result
+      if (!cursor) { resolve(); return }
+      const size = Number(cursor.key)
+      sizes.set(cursor.primaryKey, size); bytes += size
+      cursor.continue()
+    }
+  })
+  if (sizes.size <= MAX_OFFLINE_SNAPSHOTS && bytes <= MAX_OFFLINE_SNAPSHOT_TOTAL_BYTES) return
+  await new Promise((resolve, reject) => {
+    const request = store.index('savedAt').openKeyCursor()
+    request.onerror = () => reject(request.error ?? new Error('离线快照淘汰失败'))
+    request.onsuccess = () => {
+      const cursor = request.result
+      if (!cursor || (sizes.size <= MAX_OFFLINE_SNAPSHOTS && bytes <= MAX_OFFLINE_SNAPSHOT_TOTAL_BYTES)) { resolve(); return }
+      bytes -= sizes.get(cursor.primaryKey) ?? 0
+      sizes.delete(cursor.primaryKey)
+      store.delete(cursor.primaryKey)
+      cursor.continue()
+    }
+  })
+}
+
 async function boundedResponseText(response, maxBytes) {
   if (!response.body?.getReader) {
     const text = await response.text()
-    return text.length <= maxBytes ? text : null
+    return new TextEncoder().encode(text).byteLength <= maxBytes ? text : null
   }
   const reader = response.body.getReader()
   const chunks = []
@@ -376,10 +390,16 @@ function openOfflineDatabase() {
         const snapshots = db.createObjectStore(OFFLINE_SNAPSHOT_STORE, { keyPath: 'key' })
         snapshots.createIndex('savedAt', 'savedAt')
         snapshots.createIndex('command', 'command')
+        snapshots.createIndex('byteSize', 'byteSize')
       } else {
         const snapshots = request.transaction?.objectStore(OFFLINE_SNAPSHOT_STORE)
         if (snapshots && !snapshots.indexNames.contains('savedAt')) snapshots.createIndex('savedAt', 'savedAt')
         if (snapshots && !snapshots.indexNames.contains('command')) snapshots.createIndex('command', 'command')
+        if (snapshots && !snapshots.indexNames.contains('byteSize')) {
+          // 只清理缺少字节元数据的旧 API 缓存，离线编辑 queue 永远不参与淘汰。
+          snapshots.clear()
+          snapshots.createIndex('byteSize', 'byteSize')
+        }
       }
       if (!db.objectStoreNames.contains('queue')) {
         const queue = db.createObjectStore('queue', { keyPath: 'id' })

@@ -347,7 +347,7 @@ describe('offline snapshots', () => {
 
   it('lets the Service Worker handle whitelisted API reads through IndexedDB', () => {
     expect(serviceWorkerSource).toContain("const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'")
-    expect(serviceWorkerSource).toContain('const OFFLINE_DATABASE_VERSION = 5')
+    expect(serviceWorkerSource).toContain('const OFFLINE_DATABASE_VERSION = 6')
     expect(serviceWorkerSource).toContain("queue.createIndex('entityKey', 'entityKey')")
     expect(serviceWorkerSource).toContain("queue.createIndex('compactKey', 'compactKey')")
     expect(serviceWorkerSource).toContain("queue.createIndex('scope', 'scope')")

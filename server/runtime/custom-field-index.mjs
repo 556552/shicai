@@ -1,3 +1,4 @@
+import { readNumberEnv } from '../utils/numbers.mjs'
 import {
   findCustomField,
   materialCustomFieldValue,
@@ -7,22 +8,12 @@ import { parseJsonObject } from '../utils/json.mjs'
 
 const CUSTOM_FIELD_INDEX_BATCH_SIZE = 500
 const customFieldIndexSyncs = new Map()
+const CUSTOM_FIELD_INDEX_BATCH_BYTES = readNumberEnv('CUSTOM_FIELD_INDEX_BATCH_BYTES', 4 * 1024 * 1024, { integer: true, min: 1024, max: 128 * 1024 * 1024 })
 
 function normalizedIndexText(value) {
   return `${value ?? ''}`.trim().toLocaleLowerCase().slice(0, 1000)
 }
 
-function normalizedSearchText(item) {
-  // 可见控制符不会被 SQLite FTS 当成字符串终止符，也能避免相邻字段产生跨边界命中。
-  return [
-    item.value,
-    item.title,
-    item.item_type,
-    item.source_meta_json,
-    item.custom_fields_json,
-    item.import_session_id ?? 0,
-  ].map((value) => `${value ?? ''}`.toLowerCase()).join('\n␞\n')
-}
 
 function numericIndexValue(value) {
   if (value === null || value === undefined || value === '') return null
@@ -66,7 +57,7 @@ async function insertIndexRows(conn, rows) {
   }
 }
 
-async function syncMaterialCustomFieldIndexLocked(conn, safeGroupId) {
+async function syncMaterialCustomFieldIndexLocked(conn, safeGroupId, singleBatch = false) {
   const lockName = `rts-custom-field-index:${safeGroupId}`.slice(0, 64)
   let lockAcquired = conn.driver !== 'mysql'
   if (!lockAcquired) {
@@ -77,19 +68,29 @@ async function syncMaterialCustomFieldIndexLocked(conn, safeGroupId) {
   let synchronized = 0
   try {
     while (true) {
-      const [items] = await conn.execute(
-        `SELECT i.id, i.group_id, i.revision, i.item_type, i.title, i.value,
-                i.source_meta_json, i.custom_fields_json, i.import_session_id, g.field_schema_json
-         FROM material_items i
-         INNER JOIN material_groups g ON g.id = i.group_id
+      const [candidates] = await conn.execute(
+        `SELECT i.id, COALESCE(OCTET_LENGTH(i.custom_fields_json), 0) + COALESCE(OCTET_LENGTH(g.field_schema_json), 0) + 128 AS row_bytes
+         FROM material_items i INNER JOIN material_groups g ON g.id = i.group_id
          LEFT JOIN material_custom_field_index_state s ON s.material_id = i.id
-         WHERE i.group_id = ? AND i.deleted_at IS NULL
-           AND (s.material_id IS NULL OR s.material_revision <> i.revision)
-         ORDER BY i.id ASC
-         LIMIT ${CUSTOM_FIELD_INDEX_BATCH_SIZE}`,
-        [safeGroupId],
+         WHERE i.group_id = ? AND i.deleted_at IS NULL AND (s.material_id IS NULL OR s.material_revision <> i.revision)
+         ORDER BY i.id ASC LIMIT ${CUSTOM_FIELD_INDEX_BATCH_SIZE}`, [safeGroupId],
       )
-      if (!items.length) break
+      if (!candidates.length) break
+      const selected = []
+      let bytes = 0
+      for (const row of candidates) {
+        const size = Number(row.row_bytes) || 128
+        if (selected.length && bytes + size > CUSTOM_FIELD_INDEX_BATCH_BYTES) break
+        selected.push(Number(row.id)); bytes += size
+      }
+      // 正文搜索已有独立、由触发器维护的 projection；此索引只需要自定义字段。
+      const [items] = await conn.query(
+        `SELECT i.id, i.group_id, i.revision, i.custom_fields_json, g.field_schema_json
+         FROM material_items i INNER JOIN material_groups g ON g.id = i.group_id
+         WHERE i.id IN (${selected.map(() => '?').join(',')}) AND i.group_id = ? AND i.deleted_at IS NULL`,
+        [...selected, safeGroupId],
+      )
+      if (!items.length) { if (singleBatch) return selected.length; continue }
       const ids = items.map((item) => Number(item.id))
       const placeholders = ids.map(() => '?').join(',')
       await conn.beginTransaction()
@@ -108,7 +109,7 @@ async function syncMaterialCustomFieldIndexLocked(conn, safeGroupId) {
             Number(item.id),
             Number(item.group_id),
             Math.max(1, Number(item.revision) || 1),
-            normalizedSearchText(item),
+            '',
           ])],
         )
         await conn.commit()
@@ -117,7 +118,7 @@ async function syncMaterialCustomFieldIndexLocked(conn, safeGroupId) {
         throw error
       }
       synchronized += items.length
-      if (items.length < CUSTOM_FIELD_INDEX_BATCH_SIZE) break
+      if (singleBatch) break
     }
     return synchronized
   } finally {
@@ -137,6 +138,28 @@ export async function syncMaterialCustomFieldIndex(conn, groupId) {
     .finally(() => customFieldIndexSyncs.delete(safeGroupId))
   customFieldIndexSyncs.set(safeGroupId, task)
   return task
+}
+
+/** 合并等待者发生在申请连接前，每个批次释放租约，普通保存可穿插执行。 */
+export async function syncMaterialCustomFieldIndexInBatches(withConn, groupId) {
+  const id = Number(groupId)
+  if (!Number.isSafeInteger(id) || id <= 0) return 0
+  if (customFieldIndexSyncs.has(id)) return customFieldIndexSyncs.get(id)
+  const task = (async () => {
+    let total = 0
+    for (;;) {
+      const count = await withConn((conn) => syncMaterialCustomFieldIndexLocked(conn, id, true))
+      total += count
+      if (!count) return total
+      await new Promise(setImmediate)
+    }
+  })().finally(() => customFieldIndexSyncs.delete(id))
+  customFieldIndexSyncs.set(id, task)
+  return task
+}
+
+export function requiresMaterialCustomFieldIndex(query = {}) {
+  return Boolean(query.customFieldFilters?.length || query.customFieldSort?.fieldId || query.customFieldGroupBy)
 }
 
 export async function invalidateMaterialCustomFieldIndex(conn, groupId) {

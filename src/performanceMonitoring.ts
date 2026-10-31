@@ -80,11 +80,13 @@ export function shouldSamplePerformance(sampleRate: number, random = Math.random
 }
 
 export function frameDropRatio(intervals: readonly number[]) {
-  const valid = intervals.filter((interval) => Number.isFinite(interval) && interval > 2 && interval < 100)
+  const valid = intervals.filter((interval) => Number.isFinite(interval) && interval > 2)
   if (!valid.length) return 0
   const sorted = [...valid].sort((left, right) => left - right)
   const cadence = sorted[Math.floor(sorted.length / 2)] ?? 16.67
-  return valid.filter((interval) => interval > cadence * 1.5).length / valid.length
+  // 按缺失的刷新次数计分；500ms 前台停顿必须比50ms更差，不能被当作异常值丢弃。
+  const missed = valid.reduce((total, interval) => total + Math.max(0, Math.round(interval / cadence) - 1), 0)
+  return missed / (valid.length + missed)
 }
 
 export function startPerformanceMonitoring(options: PerformanceMonitoringOptions = {}) {
@@ -95,12 +97,17 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
 
   const latest = new Map<PerformanceMetricName, PerformanceMetric>()
   const observers: PerformanceObserver[] = []
+  const worst = new Map<PerformanceMetricName, number>()
   const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
   const sessionId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random()}`
 
   const report = (name: PerformanceMetricName, value: number) => {
+    if (name === 'LONG_TASK' || name === 'LOAF' || name === 'FRAME_DROP') {
+      value = Math.max(value, worst.get(name) ?? 0)
+      worst.set(name, value)
+    }
     const scoreMetric = name === 'CLS' || name === 'FRAME_DROP'
     const rounded = scoreMetric ? Math.round(value * 1000) / 1000 : Math.round(value)
     const metric: PerformanceMetric = {
@@ -202,13 +209,7 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
   const frameIntervals: number[] = []
   let previousFrame = 0
   let frameHandle = 0
-  const frameSampleDeadline = performance.now() + 10_000
   const measureFrame = (timestamp: number) => {
-    if (timestamp >= frameSampleDeadline) {
-      if (frameIntervals.length) report('FRAME_DROP', frameDropRatio(frameIntervals))
-      frameHandle = 0
-      return
-    }
     if (document.visibilityState !== 'visible') {
       previousFrame = 0
       frameHandle = window.requestAnimationFrame(measureFrame)
@@ -216,7 +217,7 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
     }
     if (previousFrame) {
       const interval = timestamp - previousFrame
-      if (interval > 2 && interval < 100) frameIntervals.push(interval)
+      if (interval > 2) frameIntervals.push(interval)
     }
     previousFrame = timestamp
     if (frameIntervals.length >= 120) {
@@ -265,9 +266,18 @@ export function startPerformanceMonitoring(options: PerformanceMonitoringOptions
   }
 
   const handleVisibilityChange = () => {
-    if (document.visibilityState === 'hidden') flush('hidden')
+    // 浏览器隐藏时可能完全暂停 rAF；在事件处切断跨后台间隔，恢复后继续覆盖真实交互。
+    previousFrame = 0
+    if (document.visibilityState === 'hidden') {
+      if (frameIntervals.length) report('FRAME_DROP', frameDropRatio(frameIntervals))
+      frameIntervals.length = 0
+      flush('hidden')
+    }
   }
-  const handlePageHide = () => flush('pagehide')
+  const handlePageHide = () => {
+    if (frameIntervals.length) report('FRAME_DROP', frameDropRatio(frameIntervals))
+    flush('pagehide')
+  }
   const settledTimer = window.setTimeout(() => flush('settled'), 10_000)
   const periodicTimer = window.setInterval(() => flush('settled'), 30_000)
   document.addEventListener('visibilitychange', handleVisibilityChange)

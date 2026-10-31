@@ -1,3 +1,4 @@
+import { requiresMaterialCustomFieldIndex, syncMaterialCustomFieldIndexInBatches } from './custom-field-index.mjs'
 import { readPublicDbConfig } from '../db/config.mjs'
 import { DEFAULT_SETTINGS, loadSettings, normalizeResultDisplayMode } from '../db/settings.mjs'
 import { errorMessage } from '../utils/errors.mjs'
@@ -518,7 +519,8 @@ function projectMaterialCategoryHierarchy(categories) {
   }))
   const byId = new Map(nodes.map((category) => [category.id, category]))
 
-  // 中文注释：异常父级或历史循环降级为根节点，保证目录仍可打开并可由用户重新整理。
+  const completed = new Set()
+  // 正常祖先链只走一次；历史循环仍按原节点顺序断开，保留异常数据的降级语义。
   for (const category of nodes) {
     if (category.parentId === category.id || (category.parentId !== null && !byId.has(category.parentId))) {
       category.parentId = null
@@ -526,7 +528,7 @@ function projectMaterialCategoryHierarchy(categories) {
     }
     const seen = new Set([category.id])
     let parentId = category.parentId
-    while (parentId !== null) {
+    while (parentId !== null && !completed.has(parentId)) {
       if (seen.has(parentId)) {
         category.parentId = null
         break
@@ -534,6 +536,8 @@ function projectMaterialCategoryHierarchy(categories) {
       seen.add(parentId)
       parentId = byId.get(parentId)?.parentId ?? null
     }
+    if (category.parentId !== null) for (const id of seen) completed.add(id)
+    completed.add(category.id)
   }
 
   const children = new Map()
@@ -696,6 +700,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
       activeGroupId: await resolveActiveGroupId(conn, requestedGroupId, loadedSettings),
     }
   })
+  if (requiresMaterialCustomFieldIndex(options.materialQuery)) await syncMaterialCustomFieldIndexInBatches(withConfiguredConn, activeGroupId)
   if (options.deferResources) {
     // 中文注释：冷启动仍推迟历史、记忆、语录条目和标签。语录库目录给顶栏和管理弹窗用，
     // 不能先回空数组，否则界面会画成「未选择 / 没有语录」。
@@ -705,7 +710,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
         ...(options.materialQuery ?? {}),
         groupId: activeGroupId,
         offset: options.materialQuery?.offset ?? 0,
-      })),
+      }, { skipIndexSync: true })),
       () => withConfiguredReadConn(loadPresets),
       () => withConfiguredReadConn(countAllHistory).catch(() => 0),
       () => withConfiguredReadConn(loadQuoteGroups),
@@ -751,7 +756,7 @@ async function connectedAppData(dbConfig, requestedGroupId, options = {}) {
       ...(options.materialQuery ?? {}),
       groupId: activeGroupId,
       offset: options.materialQuery?.offset ?? 0,
-    })),
+    }, { skipIndexSync: true })),
     () => withConfiguredReadConn((conn) => loadHistoryPage(conn, {
       groupFilter: 'all',
       selectedGroupId: activeGroupId,
@@ -863,21 +868,16 @@ async function appResources(requestedGroupId, options = {}) {
   const data = await runResourceLoaders(resources, async (resource) => {
     if (resource === 'materials') {
       const materialQuery = options.materialQuery ?? {}
-      const needsIndexSync = Boolean(
-        materialQuery.searchTerm ||
-        materialQuery.customFieldFilters?.length ||
-        materialQuery.customFieldSort?.fieldId ||
-        materialQuery.customFieldGroupBy,
-      )
+      if (requiresMaterialCustomFieldIndex(materialQuery)) await syncMaterialCustomFieldIndexInBatches(withConfiguredConn, activeGroupId)
       const includeCatalog = options.includeCatalog !== false
-      return (needsIndexSync ? withConfiguredConn : withConfiguredReadConn)(async (conn) => {
+      return withConfiguredReadConn(async (conn) => {
         if (!includeCatalog) {
           if (options.includeMaterialPage === false) return { activeGroupId }
           const materialPage = await loadMaterialPage(conn, {
             ...(options.materialQuery ?? {}),
             groupId: activeGroupId,
             offset: options.materialQuery?.offset ?? 0,
-          })
+          }, { skipIndexSync: true })
           return {
             activeGroupId,
             items: materialPage.items,
@@ -892,7 +892,7 @@ async function appResources(requestedGroupId, options = {}) {
           ...(options.materialQuery ?? {}),
           groupId: activeGroupId,
           offset: options.materialQuery?.offset ?? 0,
-        })
+        }, { skipIndexSync: true })
         return {
           categories,
           groups,

@@ -28,3 +28,13 @@ describe('custom field import and export', () => {
       .toContain('"\'=危险"')
   })
 })
+
+
+it('paged CSV matches complete export including multiline headers, values and empty pages', () => {
+  const fields = { fields: [{ id: 'notes', name: '跨行\r\n字段', type: 'text' }] }
+  const rows = [{ id: 1, value: '甲\r\n乙', customFields: { notes: 'a,"b"' } }, { id: 2, value: '=formula' }]
+  const first = exportCustomFieldCsv(rows.slice(0, 1), fields)
+  const second = exportCustomFieldCsv(rows.slice(1), fields, false)
+  expect(`${first}\r\n${second}`).toEqual(exportCustomFieldCsv(rows, fields))
+  expect(exportCustomFieldCsv([], fields, false)).toBe('')
+})

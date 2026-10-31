@@ -172,12 +172,12 @@ export async function prepareBackupMaterials(conn, rows, { assetMode, settings, 
   }
 }
 
-export function createBackupAssetWriter({ assetMode, zipFiles, warnings, reserveJsonAssetBytes }) {
+export function createBackupAssetWriter({ assetMode, zipFiles, warnings, reserveJsonAssetBytes, signal }) {
   let assetBytes = 0
   const reserveJsonBytes = reserveJsonAssetBytes ?? (assetMode === 'base64' ? createBackupJsonAssetBudget(assetMode) : () => undefined)
   const readBackupFile = createBackupFileReader({
     assetMode,
-    warnings,
+    warnings, signal,
     onBytes: (bytes) => { assetBytes += bytes },
   })
   // ZIP 已归档的文件只保留路径/哈希，不缓存 Buffer；共享图片不会反复读盘。

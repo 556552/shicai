@@ -25,10 +25,13 @@ test('import batches saved and duplicate statuses while retaining source revisio
       await db.execute("INSERT INTO import_items (session_id, client_item_id, target_group_id, item_type, text_content, status, sort_order) VALUES (1, ?, 1, 'text', ?, 'uploaded', ?)", [`item-${index}`, `text-${index % 6}`, index])
     }
     const statusUpdates = []
+    let artifactInserts = 0
     const conn = {
       driver: db.driver,
-      query: db.query.bind(db),
+      query: (sql, params) => { if (/INSERT INTO material_source_artifacts/.test(sql)) artifactInserts++; return db.query(sql, params) },
       execute: async (sql, params) => {
+        // MySQL 8 不支持保存点的 prepared statement 协议，控制语句必须走 query。
+        assert.doesNotMatch(sql, /^(SAVEPOINT|RELEASE SAVEPOINT|ROLLBACK TO SAVEPOINT)\b/)
         if (/UPDATE import_items SET status = '(saved|skipped)'/.test(sql)) statusUpdates.push(sql)
         return db.execute(sql, params)
       },
@@ -44,7 +47,42 @@ test('import batches saved and duplicate statuses while retaining source revisio
     assert.ok(items.slice(6).every((item) => item.status === 'skipped' && item.material_item_id === null))
     const [artifacts] = await db.query('SELECT revision FROM material_source_artifacts')
     assert.equal(artifacts.length, 6)
+    assert.equal(artifactInserts, 1)
     assert.ok(artifacts.every((artifact) => artifact.revision === 1))
+  } finally { await db.end() }
+})
+
+
+test('a failed artifact batch replays item validation and deduplication without losing partial success', async () => {
+  const db = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(db, SCHEMA_MIGRATIONS)
+    await db.execute("INSERT INTO material_groups (name) VALUES ('artifact-failure')")
+    await db.execute("INSERT INTO import_sessions (session_key, target_group_id, status, locked_by, total_count) VALUES ('artifact-failure', 1, 'running', 'worker', 3)")
+    for (const [index, text] of ['bad', 'good', 'bad'].entries()) {
+      await db.execute("INSERT INTO import_items (session_id, client_item_id, target_group_id, item_type, text_content, status, sort_order) VALUES (1, ?, 1, 'text', ?, 'uploaded', ?)", [`item-${index}`, text, index])
+    }
+    let rejectedBatch = false
+    const conn = {
+      driver: db.driver, execute: db.execute.bind(db),
+      beginTransaction: db.beginTransaction.bind(db), commit: db.commit.bind(db), rollback: db.rollback.bind(db),
+      query: (sql, params) => {
+        if (/INSERT INTO material_source_artifacts/.test(sql) && params[0].some((row) => JSON.parse(row.at(-1)).parts.some((part) => part.dataBase64 === Buffer.from('bad', 'utf16le').toString('base64')))) {
+          if (params[0].length > 1) rejectedBatch = true
+          const error = new Error('simulated artifact constraint'); error.code = 'ER_DATA_TOO_LONG'; throw error
+        }
+        return db.query(sql, params)
+      },
+    }
+    const repository = createImportsRepository({ ...createServerCommandContext(), withConfiguredConn: (run) => run(conn), withConfiguredReadConn: (run) => run(conn), actorLabel: () => 'test', removeImportSessionStaging: async () => {} })
+    const result = await repository.commit_import_session({ sessionId: 1, _queueWorkerId: 'worker', clientItemIds: ['item-0', 'item-1', 'item-2'] }, {})
+    assert.equal(rejectedBatch, true)
+    assert.equal(result.savedItems.length, 1)
+    assert.equal(result.failedItems.length, 2)
+    assert.equal(result.skippedItems.length, 0)
+    assert.deepEqual((await db.query('SELECT value FROM material_items'))[0].map((row) => row.value), ['good'])
+    assert.equal((await db.query('SELECT revision FROM material_source_artifacts'))[0].length, 1)
+    assert.deepEqual((await db.query('SELECT status FROM import_items ORDER BY sort_order'))[0].map((row) => row.status), ['failed', 'saved', 'failed'])
   } finally { await db.end() }
 })
 

@@ -1,4 +1,4 @@
-import { generateReadingInsights } from '../runtime/reading-insights.mjs'
+import { runDocumentTask } from '../runtime/document-task-client.mjs'
 import { insertMaterialSourceArtifact } from '../runtime/source-artifacts.mjs'
 import { ensureDerivedFromRelation } from '../runtime/relation-helpers.mjs'
 
@@ -12,6 +12,9 @@ export function createReadingRepository(ctx) {
     syncItemTags,
     withConfiguredConn,
   } = ctx
+
+  const withReadConn = ctx.withConfiguredReadConn ?? withConfiguredConn
+  const computeDocument = ctx.runDocumentTask ?? runDocumentTask
 
   const readingCommands = {
     async get_reading_workspace(payload) {
@@ -106,26 +109,31 @@ export function createReadingRepository(ctx) {
     },
 
     async generate_reading_insights(payload) {
+      const itemId = Number(payload.itemId)
+      const prepared = await withReadConn(async (conn) => ({
+        item: await assertReadableItem(conn, itemId), state: await loadReadingState(conn, itemId),
+      }))
+      const { item, state } = prepared
+      const insightsHash = sha256(`${READING_INSIGHTS_VERSION}:${item.title ?? ''}:${item.value}`)
+      if (!payload.force && state.insightsHash === insightsHash && (state.summary || state.reviewQuestions.length)) {
+        return { summary: state.summary, reviewQuestions: state.reviewQuestions, generated: false }
+      }
+      // 长文分析在租约外执行；落库再次核对修订，旧任务不能覆盖用户的新正文。
+      const insights = await computeDocument({ operation: 'reading-insights', source: item.value, title: item.title })
       return withConfiguredConn(async (conn) => {
-        const itemId = Number(payload.itemId)
-        const item = await assertReadableItem(conn, itemId)
-        const insightsHash = sha256(`${READING_INSIGHTS_VERSION}:${item.title ?? ''}:${item.value}`)
-        const state = await loadReadingState(conn, itemId)
-        if (!payload.force && state.insightsHash === insightsHash && (state.summary || state.reviewQuestions.length)) {
-          return { summary: state.summary, reviewQuestions: state.reviewQuestions, generated: false }
-        }
-        const insights = generateReadingInsights(item.value, item.title)
-        await conn.execute(
-          `INSERT INTO material_reading_states
-             (item_id, summary, review_questions_json, insights_hash)
-           VALUES (?, ?, ?, ?)
-           ON DUPLICATE KEY UPDATE
-             summary = VALUES(summary),
-             review_questions_json = VALUES(review_questions_json),
-             insights_hash = VALUES(insights_hash),
-             updated_at = CURRENT_TIMESTAMP`,
-          [itemId, insights.summary || null, JSON.stringify(insights.questions), insightsHash],
-        )
+        await conn.beginTransaction()
+        try {
+          const [current] = await conn.execute('SELECT i.revision FROM material_items i INNER JOIN material_groups g ON g.id = i.group_id WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL AND g.archived = 0 FOR UPDATE', [itemId])
+          if (!current.length || Number(current[0].revision) !== item.revision) throw new Error('阅读素材已变化，请重新生成摘要')
+          await conn.execute(
+            `INSERT INTO material_reading_states (item_id, summary, review_questions_json, insights_hash)
+             VALUES (?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE summary = VALUES(summary), review_questions_json = VALUES(review_questions_json),
+               insights_hash = VALUES(insights_hash), updated_at = CURRENT_TIMESTAMP`,
+            [itemId, insights.summary || null, JSON.stringify(insights.questions), insightsHash],
+          )
+          await conn.commit()
+        } catch (error) { await conn.rollback(); throw error }
         return { summary: insights.summary, reviewQuestions: insights.questions, generated: true }
       })
     },
@@ -249,7 +257,7 @@ export function createReadingRepository(ctx) {
 
 async function assertReadableItem(conn, itemId, includeContent = true) {
   const [rows] = await conn.execute(
-    `SELECT ${includeContent ? 'i.id, i.group_id, i.title, i.value' : 'i.id'}
+    `SELECT ${includeContent ? 'i.id, i.revision, i.group_id, i.title, i.value' : 'i.id'}
      FROM material_items i
      INNER JOIN material_groups g ON g.id = i.group_id
      WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL AND g.archived = 0`,
@@ -260,6 +268,7 @@ async function assertReadableItem(conn, itemId, includeContent = true) {
   return {
     id: Number(rows[0].id),
     groupId: Number(rows[0].group_id),
+    revision: Math.max(1, Number(rows[0].revision) || 1),
     title: rows[0].title,
     value: `${rows[0].value ?? ''}`,
   }

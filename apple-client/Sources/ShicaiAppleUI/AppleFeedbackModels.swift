@@ -64,6 +64,9 @@ public struct AppleFeedbackEvent: Identifiable, Equatable, Sendable {
     public let context: FeedbackWatchContext
     public let createdAt: String
     public let createdAtTimestamp: TimeInterval
+    let scheduledTimestamp: TimeInterval?
+    let followUpTimestamp: TimeInterval?
+    let nextFollowUpTimestamp: TimeInterval?
     public let label: String
     public let loopID: String?
     public let meta: [String: JSONValue]
@@ -83,6 +86,10 @@ public struct AppleFeedbackEvent: Identifiable, Equatable, Sendable {
         label = source.string("label")
         loopID = source["loopId"]?.stringValue
         meta = source.object("meta")
+        // 事件不可变，日期只在后台构造状态时解析；视图、通知与 Spotlight 共用结果。
+        scheduledTimestamp = meta["scheduledFor"]?.stringValue.flatMap(feedbackDate)?.timeIntervalSince1970
+        followUpTimestamp = meta["followUpAt"]?.stringValue.flatMap(feedbackDate)?.timeIntervalSince1970
+        nextFollowUpTimestamp = meta["nextFollowUpAt"]?.stringValue.flatMap(feedbackDate)?.timeIntervalSince1970
         note = source["note"]?.stringValue
         phase = source.string("phase", default: "reflection")
         self.value = source.string("value")
@@ -126,15 +133,16 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
               event.meta.bool("countsTowardRetention", default: true) else { return nil }
         let horizonDays = event.meta.int("verificationHorizonDays")
         guard horizonDays > 0 else { return event }
-        let scheduledDate = event.meta["scheduledFor"]?.stringValue.flatMap(feedbackDate)
-            ?? adjustmentEvent.flatMap { adjustment in
-                feedbackDate(adjustment.createdAt)?.addingTimeInterval(Double(horizonDays) * 86_400)
-            }
-        guard let eventDate = feedbackDate(event.createdAt), let scheduledDate,
-              eventDate >= scheduledDate.addingTimeInterval(-300) else { return nil }
+        let scheduledTimestamp = event.scheduledTimestamp
+            ?? adjustmentEvent.map { $0.createdAtTimestamp + Double(horizonDays) * 86_400 }
+        guard let scheduledTimestamp, event.createdAtTimestamp >= scheduledTimestamp - 300 else { return nil }
         return event
     }
     public var followUpAt: String? { activeVerificationEvent?.meta["nextFollowUpAt"]?.stringValue ?? adjustmentEvent?.meta.string("followUpAt") }
+    var followUpTimestamp: TimeInterval? {
+        if let event = activeVerificationEvent, event.meta["nextFollowUpAt"]?.stringValue != nil { return event.nextFollowUpTimestamp }
+        return adjustmentEvent?.followUpTimestamp
+    }
     public var hasCompletedFollowUp: Bool { completedVerificationEvent != nil && completedVerificationEvent?.meta["nextFollowUpAt"]?.stringValue == nil }
     public var confidence: Int { predictionEvent?.meta.int("confidence", default: 50) ?? 50 }
     public var successCriterion: String? { predictionEvent?.meta["successCriterion"]?.stringValue }
@@ -177,8 +185,8 @@ public struct AppleFeedbackRecord: Identifiable, Equatable, Sendable {
 
     public func isDue(now: Date = Date()) -> Bool {
         guard adjustmentEvent != nil, !hasCompletedFollowUp,
-              let followUpAt, let date = feedbackDate(followUpAt) else { return false }
-        return date <= now
+              let followUpTimestamp else { return false }
+        return followUpTimestamp <= now.timeIntervalSince1970
     }
 }
 
@@ -186,16 +194,20 @@ public struct AppleFeedbackState: Equatable, Sendable {
     public let experiences: [AppleFeedbackEvent]
     public let records: [AppleFeedbackRecord]
     public var settings: AppleFeedbackSettings
+    let statistics: AppleFeedbackStatistics
 
     public static let empty = AppleFeedbackState(experiences: [], records: [], settings: AppleFeedbackSettings(nil))
 
     public init(_ value: JSONValue) {
         let source = value.objectValue ?? [:]
-        settings = AppleFeedbackSettings(source["settings"])
-        let events = source.array("events").compactMap(AppleFeedbackEvent.init)
+        self.init(events: source.array("events").compactMap(AppleFeedbackEvent.init), settings: AppleFeedbackSettings(source["settings"]))
+    }
+
+    init(events: [AppleFeedbackEvent], settings: AppleFeedbackSettings) {
+        self.settings = settings
         experiences = events.filter { $0.meta.bool("trainingExperience") }
         let grouped = Dictionary(grouping: events.filter {
-            $0.meta.bool("training") && $0.loopID?.isEmpty == false
+            $0.meta.bool("training") && !$0.meta.bool("deleted") && $0.value != "training-deleted" && $0.loopID?.isEmpty == false
         }, by: { $0.loopID ?? "" })
         records = grouped.compactMap { loopID, rawEvents in
             let sorted = rawEvents.sorted { $0.createdAtTimestamp < $1.createdAtTimestamp }
@@ -228,6 +240,7 @@ public struct AppleFeedbackState: Equatable, Sendable {
                 verificationEvent: sorted.last(where: { $0.stage == "verification" })
             )
         }.sorted(by: sortByPrecomputedTimestampDesc)
+        statistics = AppleFeedbackStatistics(records: records)
     }
 
     private init(
@@ -237,13 +250,14 @@ public struct AppleFeedbackState: Equatable, Sendable {
     ) {
         self.experiences = experiences
         self.records = records
+        statistics = AppleFeedbackStatistics(records: records)
         self.settings = settings
     }
 
     public func watchProjection(now: Date = Date(), phoneReminderLeaseUntil: Date? = nil) -> FeedbackWatchProjection {
         let pendingVerification = records.compactMap { record -> (AppleFeedbackRecord, TimeInterval?)? in
             guard record.adjustmentEvent != nil, !record.hasCompletedFollowUp else { return nil }
-            return (record, record.followUpAt.flatMap(feedbackDate)?.timeIntervalSince1970)
+            return (record, record.followUpTimestamp)
         }.sorted { sortByOptionalTimestamp($0.1, $1.1) }.map(\.0)
         let verificationPrompts = pendingVerification.filter { $0.isDue(now: now) }.map { record in
             FeedbackWatchPrompt(
@@ -269,7 +283,7 @@ public struct AppleFeedbackState: Equatable, Sendable {
             )
         }
         let reminderRecord = pendingVerification.first { record in
-            record.followUpAt.flatMap(feedbackDate) != nil
+            record.followUpTimestamp != nil
         }
         return FeedbackWatchProjection(
             prompts: verificationPrompts + outcomePrompts,

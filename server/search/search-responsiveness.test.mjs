@@ -82,3 +82,20 @@ test('idle polling skips full reconciliation until a mutation or the configured 
   await runSearchIndexOnce(SEARCH_CONFIG, runtime)
   assert.equal(queries, 3)
 })
+test('vector decoding and scoring release read leases while retaining exact results', async () => {
+  invalidateSearchVectorSnapshot()
+  let active = false, yields = 0
+  const vector = new Float32Array([1, 0])
+  const rows = Array.from({ length: 2048 }, (_, index) => ({ ...row, source_id: index + 1, chunk_id: index + 1, metadata_json: '{}', dimensions: 2, vector_blob: Buffer.from(vector.buffer) }))
+  const database = { driver: 'test', query: async (sql) => sql.includes('index_uid') ? [[{ index_uid: 'lease-test', generation: 1 }]] : [rows], execute: async () => [rows] }
+  const withReadConn = async (run) => { active = true; try { return await run(database) } finally { active = false } }
+  let running = true
+  const observe = () => { if (running) { assert.equal(active, false); yields++; setImmediate(observe) } }
+  setImmediate(observe)
+  try {
+    const result = await searchExactVectors(withReadConn, vector, {}, SEARCH_CONFIG)
+    assert.equal(result.results.length, SEARCH_CONFIG.vectorCandidates)
+    assert.ok(result.results.every((entry) => entry.score === 1))
+    assert.ok(yields > 0)
+  } finally { running = false; invalidateSearchVectorSnapshot() }
+})

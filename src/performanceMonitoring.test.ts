@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   frameDropRatio,
   normalizePerformanceSampleRate,
   ratePerformanceMetric,
   shouldSamplePerformance,
+  startPerformanceMonitoring,
 } from './performanceMonitoring'
 
 describe('performance monitoring', () => {
@@ -30,8 +31,66 @@ describe('performance monitoring', () => {
     expect(shouldSamplePerformance(0.25, () => 0.25)).toBe(false)
   })
 
+  it('does not improve its score when a visible frame stalls longer', () => {
+    const regular = Array.from({ length: 99 }, () => 16.67)
+    const scores = [50, 100, 500, 1000].map((duration) => frameDropRatio([...regular, duration]))
+    expect(scores[0]).toBeGreaterThan(0)
+    for (let index = 1; index < scores.length; index++) expect(scores[index]).toBeGreaterThan(scores[index - 1])
+  })
+
   it('rates frame drops against the current display cadence', () => {
-    expect(frameDropRatio([8.3, 8.4, 8.3, 20])).toBe(0.25)
+    expect(frameDropRatio([8.3, 8.4, 8.3, 20])).toBe(0.2)
     expect(frameDropRatio([16.6, 16.7, 16.6, 16.8])).toBe(0)
+  })
+})
+
+
+describe('performance monitor lifecycle', () => {
+  it('retains worst stalls after flush and excludes time in hidden tabs', () => {
+    const callbacks = new Map<string, (list: { getEntries: () => PerformanceEntry[] }) => void>()
+    const events: { name: string; value: number }[] = []
+    const visibility = new EventTarget() as EventTarget & { visibilityState: string; querySelector: () => null }
+    visibility.visibilityState = 'visible'
+    visibility.querySelector = () => null
+    let frame: FrameRequestCallback = () => undefined
+    const windowStub = Object.assign(new EventTarget(), {
+      requestAnimationFrame: (callback: FrameRequestCallback) => { frame = callback; return 1 },
+      cancelAnimationFrame: vi.fn(), setTimeout: () => 1, clearTimeout: vi.fn(),
+      setInterval: () => 2, clearInterval: vi.fn(), innerWidth: 800, innerHeight: 600, devicePixelRatio: 1,
+    })
+    windowStub.addEventListener('shicai:performance', (event) => events.push((event as CustomEvent<{ name: string; value: number }>).detail))
+    vi.stubGlobal('window', windowStub)
+    vi.stubGlobal('document', visibility)
+    vi.stubGlobal('navigator', { sendBeacon: () => true })
+    vi.stubGlobal('PerformanceObserver', class {
+      static supportedEntryTypes = ['longtask', 'long-animation-frame']
+      callback: (list: { getEntries: () => PerformanceEntry[] }) => void
+      constructor(callback: (list: { getEntries: () => PerformanceEntry[] }) => void) { this.callback = callback }
+      observe({ type }: { type: string }) { callbacks.set(type, this.callback) }
+      disconnect() {}
+    })
+    const stop = startPerformanceMonitoring({ sampleRate: 1, endpoint: '/metrics' })
+    try {
+      const emit = (name: string, duration: number) => callbacks.get(name)!({ getEntries: () => [{ duration } as PerformanceEntry] })
+      emit('longtask', 900)
+      emit('long-animation-frame', 500)
+      let timestamp = 1
+      for (let index = 0; index < 61; index++) frame(timestamp += 16.67)
+      visibility.visibilityState = 'hidden'
+      visibility.dispatchEvent(new Event('visibilitychange'))
+      timestamp += 60_000
+      visibility.visibilityState = 'visible'
+      visibility.dispatchEvent(new Event('visibilitychange'))
+      for (let index = 0; index < 121; index++) frame(timestamp += 16.67)
+      expect(events.filter((event) => event.name === 'FRAME_DROP').at(-1)?.value).toBe(0)
+      // 已超过旧版10秒窗口，真实前台长帧仍计入；随后短任务不能覆盖会话最坏值。
+      frame(timestamp += 500)
+      for (let index = 0; index < 60; index++) frame(timestamp += 16.67)
+      expect(events.filter((event) => event.name === 'FRAME_DROP').at(-1)?.value).toBeGreaterThan(0)
+      emit('longtask', 60)
+      emit('long-animation-frame', 60)
+      expect(events.filter((event) => event.name === 'LONG_TASK').at(-1)?.value).toBe(900)
+      expect(events.filter((event) => event.name === 'LOAF').at(-1)?.value).toBe(500)
+    } finally { stop(); vi.unstubAllGlobals() }
   })
 })

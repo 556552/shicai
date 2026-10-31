@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react'
+import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { downloadTextFileFromBrowser } from '../backend'
 import type { ExtendedOutputFormat } from '../random'
 import type {
@@ -129,6 +129,8 @@ export function useHistoryActions({
   state,
   updateActiveWorkspaceModule,
 }: UseHistoryActionsOptions) {
+  const historyExport = useRef<AbortController | null>(null)
+  useEffect(() => () => { historyExport.current?.abort() }, [])
   const {
     setActiveGenerationFeedbackLoopId,
     setAllowRepeat,
@@ -370,32 +372,31 @@ export function useHistoryActions({
   }
 
   async function exportFilteredHistory() {
-    if (!selectedHistory.length) {
-      setNotice('没有可导出的历史')
-      return
-    }
-    await runAction(async () => {
-      const blocks = await Promise.all(
-        selectedHistory.map(async (entry) => {
-          const text = await loadHistoryResult(entry)
-          return [
-            `# ${historySourceName(entry)} · ${entry.createdAt}`,
-            `数量：${entry.countRequested} · ${entry.allowRepeat ? '允许重复' : '不重复'} · 格式：${entry.outputFormat}`,
-            '',
-            text,
-          ].join('\n')
-        }),
-      )
-      const content = blocks.join('\n\n---\n\n')
-      const fileName = `history-${dateStamp()}.txt`
-      if (browserMode) {
-        const exportedName = downloadTextFileFromBrowser(fileName, content)
-        setNotice(`已下载历史：${exportedName}`)
-        return
-      }
-      const exportedPath = await exportTextFile(fileName, content)
-      if (exportedPath) setNotice(`已导出历史：${exportedPath}`)
-    })
+    // 相同入口再次点击即可取消，不让快速连点叠加多个导出任务。
+    if (historyExport.current) { historyExport.current.abort(); return }
+    if (!selectedHistory.length) { setNotice('没有可导出的历史'); return }
+    const controller = new AbortController()
+    historyExport.current = controller
+    try {
+      await runAction(async () => {
+        setNotice('正在读取历史，读取期间再次点击导出可取消')
+        try {
+          const { collectHistoryExport } = await import('./historyExport')
+          const content = await collectHistoryExport(selectedHistory, backend.loadHistoryResult, { signal: controller.signal })
+          controller.signal.throwIfAborted()
+          const fileName = `history-${dateStamp()}.txt`
+          if (browserMode) {
+            setNotice(`已下载历史：${downloadTextFileFromBrowser(fileName, content)}`)
+          } else {
+            const exportedPath = await exportTextFile(fileName, content)
+            if (exportedPath) setNotice(`已导出历史：${exportedPath}`)
+          }
+        } catch (reason) {
+          if (!controller.signal.aborted) throw reason
+          setNotice('已取消历史导出')
+        }
+      })
+    } finally { if (historyExport.current === controller) historyExport.current = null }
   }
 
   async function openHistory(entry: GenerationHistory) {

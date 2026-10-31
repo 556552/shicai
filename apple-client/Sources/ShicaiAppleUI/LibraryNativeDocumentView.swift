@@ -9,6 +9,8 @@ struct LibraryNativeDocumentView: View {
     let maximumBytes: Int
     let target: String
     let onOpen: (String, String) -> Void
+    var renderLimits = LibraryNativeRenderLimits.standard
+    @State private var revealedTarget = ""
 
     private var anchors: [Int: String] { libraryDocumentAnchors(nodes) }
     var body: some View {
@@ -21,8 +23,16 @@ struct LibraryNativeDocumentView: View {
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding()
             }
-            .onChange(of: target) { value in
-                guard value.hasPrefix("line:"), let line = Int(value.dropFirst(5).split(separator: "|").first ?? ""), let id = anchors[line] else { return }
+            .environment(\.libraryNativeLimits, renderLimits)
+            .environment(\.libraryNativeTarget, revealedTarget)
+            .task(id: target) {
+                guard target.hasPrefix("line:"), let line = Int(target.dropFirst(5).split(separator: "|").first ?? ""), let id = anchors[line] else { return }
+                revealedTarget = id + "|" + target
+                // 先实现外层惰性节点，再定位其自动揭示的内部页；同一源行重复跳转也有效。
+                let root = id.split(separator: "-").prefix(2).joined(separator: "-")
+                proxy.scrollTo(root, anchor: .top)
+                await Task.yield()
+                guard !Task.isCancelled else { return }
                 proxy.scrollTo(id, anchor: .top)
             }
         }
@@ -38,11 +48,16 @@ struct LibraryNativeDocumentView: View {
 /// 同一行可能同时包含表格与单元格，定位到最先出现的可见容器，保留源行而不伪造标题。
 func libraryDocumentAnchors(_ nodes: [JSONValue]) -> [Int: String] {
     var result: [Int: String] = [:]
-    func visit(_ values: [JSONValue], prefix: String) {
+    func visit(_ values: [JSONValue], prefix: String, visibleContainer: String? = nil) {
         for (index, value) in values.enumerated() {
             let path = "\(prefix)-\(index)"
-            if let line = value["position"]?["start"]?["line"]?.intValue, result[line] == nil { result[line] = path }
-            visit(value["children"]?.arrayValue ?? [], prefix: path)
+            let visiblePath = visibleContainer ?? path
+            if let line = value["position"]?["start"]?["line"]?.intValue, result[line] == nil { result[line] = visiblePath }
+            let type = value["type"]?.stringValue ?? "text"
+            let children = value["children"]?.arrayValue ?? []
+            let rendersChildren = ["list", "listItem", "root", "blockquote", "table", "tableRow"].contains(type)
+                || children.contains(where: libraryNodeContainsMedia)
+            visit(children, prefix: path, visibleContainer: visibleContainer ?? (rendersChildren ? nil : path))
         }
     }
     visit(nodes, prefix: "node")
@@ -55,6 +70,7 @@ private struct LibraryNativeNodeView: View {
     let client: BackendClient
     let maximumBytes: Int
     let onOpen: (String, String) -> Void
+    @Environment(\.libraryNativeLimits) private var limits
     private var children: [JSONValue] { node["children"]?.arrayValue ?? [] }
     private var type: String { node["type"]?.stringValue ?? "text" }
 
@@ -77,47 +93,35 @@ private struct LibraryNativeNodeView: View {
         case "blockquote":
             return AnyView(HStack(alignment: .top, spacing: 12) { Rectangle().fill(.secondary).frame(width: 3); childBlocks }.fixedSize(horizontal: false, vertical: true))
         case "list":
-            return AnyView(VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(children.enumerated()), id: \.offset) { entry in
-                    HStack(alignment: .top) {
-                        Text(node["ordered"]?.boolValue == true ? "\((node["start"]?.intValue ?? 1) + entry.offset)." : "•")
-                        LibraryNativeNodeView(node: entry.element, path: "\(path)-\(entry.offset)", client: client, maximumBytes: maximumBytes, onOpen: onOpen)
+            return AnyView(LibraryNativePage(count: children.count, pageSize: limits.childrenPerPage, path: path) { range in
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    ForEach(range, id: \.self) { index in
+                        HStack(alignment: .top) {
+                            Text(node["ordered"]?.boolValue == true ? "\((node["start"]?.intValue ?? 1) + index)." : "•")
+                            LibraryNativeNodeView(node: children[index], path: "\(path)-\(index)", client: client, maximumBytes: maximumBytes, onOpen: onOpen)
+                        }
                     }
                 }
             })
         case "table":
             let columns = children.map { $0["children"]?.arrayValue?.count ?? 0 }.max() ?? 0
-            return AnyView(ScrollView(.horizontal) {
-                Grid(alignment: .topLeading, horizontalSpacing: 20, verticalSpacing: 10) {
-                    ForEach(Array(children.enumerated()), id: \.offset) { row in
-                        GridRow {
-                            ForEach(0..<columns, id: \.self) { column in
-                                let cells = row.element["children"]?.arrayValue ?? []
-                                if column < cells.count {
-                                    LibraryNativeNodeView(node: cells[column], path: "\(path)-\(row.offset)-\(column)", client: client, maximumBytes: maximumBytes, onOpen: onOpen)
-                                        .fontWeight(row.offset == 0 ? .semibold : .regular)
-                                } else { Text("") }
-                            }
-                        }.id("\(path)-\(row.offset)")
-                    }
-                }.padding(12)
-            }.background(.quaternary, in: RoundedRectangle(cornerRadius: 8)))
+            return AnyView(LibraryNativePage(count: children.count, pageSize: limits.tableRowsPerPage, path: path, label: "行") { rows in
+                LibraryNativeTable(node: node, path: path, rows: rows, columns: columns, client: client, maximumBytes: maximumBytes, onOpen: onOpen)
+            })
         case "listItem", "root": return AnyView(childBlocks)
         default:
             if children.contains(where: libraryNodeContainsMedia) {
-                return AnyView(VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Array(children.enumerated()), id: \.offset) { entry in
-                        LibraryNativeNodeView(node: entry.element, path: "\(path)-\(entry.offset)", client: client, maximumBytes: maximumBytes, onOpen: onOpen)
-                    }
-                })
+                return AnyView(childBlocks)
             }
             return AnyView(Text(libraryInlineText(node)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading))
         }
     }
     private var childBlocks: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(children.enumerated()), id: \.offset) { entry in
-                LibraryNativeNodeView(node: entry.element, path: "\(path)-\(entry.offset)", client: client, maximumBytes: maximumBytes, onOpen: onOpen)
+        LibraryNativePage(count: children.count, pageSize: limits.childrenPerPage, path: path) { range in
+            LazyVStack(alignment: .leading, spacing: 10) {
+                ForEach(range, id: \.self) { index in
+                    LibraryNativeNodeView(node: children[index], path: "\(path)-\(index)", client: client, maximumBytes: maximumBytes, onOpen: onOpen)
+                }
             }
         }
     }
@@ -128,6 +132,39 @@ private struct LibraryNativeNodeView: View {
         case 3: return .title2
         case 4: return .title3
         default: return .headline
+        }
+    }
+}
+
+private struct LibraryNativeTable: View {
+    let node: JSONValue
+    let path: String
+    let rows: Range<Int>
+    let columns: Int
+    let client: BackendClient
+    let maximumBytes: Int
+    let onOpen: (String, String) -> Void
+    @Environment(\.libraryNativeLimits) private var limits
+    @Environment(\.libraryNativeTarget) private var target
+    private var targetRow: Int { libraryNativeTargetIndex(target, container: path) ?? rows.lowerBound }
+    private var rowIndices: [Int] { rows.lowerBound > 0 ? [0] + Array(rows) : Array(rows) }
+    var body: some View {
+        LibraryNativePage(count: columns, pageSize: limits.tableColumnsPerPage, path: "\(path)-\(targetRow)", label: "列") { range in
+            ScrollView(.horizontal) {
+                Grid(alignment: .topLeading, horizontalSpacing: 20, verticalSpacing: 10) {
+                    ForEach(rowIndices, id: \.self) { row in
+                        let cells = node["children"]?.arrayValue?[row]["children"]?.arrayValue ?? []
+                        GridRow {
+                            ForEach(range, id: \.self) { column in
+                                if column < cells.count {
+                                    LibraryNativeNodeView(node: cells[column], path: "\(path)-\(row)-\(column)", client: client, maximumBytes: maximumBytes, onOpen: onOpen)
+                                        .fontWeight(row == 0 ? .semibold : .regular)
+                                } else { Text("") }
+                            }
+                        }.id("\(path)-\(row)")
+                    }
+                }.padding(12)
+            }.background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
         }
     }
 }

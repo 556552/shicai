@@ -6,7 +6,7 @@ import {
 } from '../runtime/idempotency.mjs'
 import { expectedRevision, revisionConflict } from '../runtime/revisions.mjs'
 import { loadMaterialGroupVersionSnapshots, loadObjectVersionSnapshot } from '../runtime/object-versions.mjs'
-import { invalidateMaterialCustomFieldIndex, syncMaterialCustomFieldIndex } from '../runtime/custom-field-index.mjs'
+import { invalidateMaterialCustomFieldIndex, syncMaterialCustomFieldIndexInBatches } from '../runtime/custom-field-index.mjs'
 import { appendMaterialOriginalSources, insertInitialMaterialSourceArtifacts, insertMaterialSourceArtifact, insertMaterialSourceArtifacts, loadLatestMaterialSourceArtifact, sourceArtifactCanonicalText, sourceArtifactPreferredCanonicalText } from '../runtime/source-artifacts.mjs'
 import { SQL_BATCH_SIZE, loadAutoIncrementStep, updateColumnById, updateSortOrderById } from '../utils/sql-batch.mjs'
 import {
@@ -120,7 +120,7 @@ export function createMaterialsRepository(ctx) {
   } = ctx
   const scheduleCustomFieldIndexSync = (groupId) => {
     const immediate = setImmediate(() => {
-      withConfiguredConn((conn) => syncMaterialCustomFieldIndex(conn, groupId))
+      syncMaterialCustomFieldIndexInBatches(withConfiguredConn, groupId)
         .catch((error) => console.warn(`[custom-field-index] ${error?.message ?? error}`))
     })
     immediate.unref?.()
@@ -1815,8 +1815,8 @@ export function createMaterialsRepository(ctx) {
     },
 
     async load_items_for_groups(payload) {
-      return withConfiguredConn((conn) => loadItemsForGroups(conn, payload.groupIds, {
-        includeDisabled: payload.includeDisabled === true,
+      return withReadConn((conn) => loadItemsForGroups(conn, payload.groupIds, {
+        includeDisabled: payload.includeDisabled === true, paged: payload.paged === true, cursor: payload.cursor,
       }))
     },
 
@@ -1827,7 +1827,7 @@ export function createMaterialsRepository(ctx) {
         payload.customFieldGroupBy,
       )
       if (needsIndexSync) {
-        await withConfiguredConn((conn) => syncMaterialCustomFieldIndex(conn, payload.groupId))
+        await syncMaterialCustomFieldIndexInBatches(withConfiguredConn, payload.groupId)
       }
       return withReadConn((conn) => loadMaterialPage(conn, payload, { skipIndexSync: needsIndexSync }))
     },

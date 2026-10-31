@@ -1,7 +1,12 @@
+import { setImmediate as yieldTurn } from 'node:timers/promises'
 import { createReadStream } from 'node:fs'
 import { open, stat } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { Readable } from 'node:stream'
+import { jsonBodyAdmission } from './json-body-admission.mjs'
+import { parseJsonBody } from './json-parse.mjs'
+import { serializeJson } from './json-stream.mjs'
 import { createGzip } from 'node:zlib'
 import { httpError } from '../utils/errors.mjs'
 import { isPathInside } from '../utils/paths.mjs'
@@ -65,14 +70,29 @@ function sendJson(res, statusCode, body) {
       body && typeof body === 'object' && !Array.isArray(body)
         ? { ...body, requestId: res.requestId }
         : body
-    const payload = Buffer.from(JSON.stringify(responseBody))
+    const controller = new AbortController()
+    const payload = serializeJson(responseBody, { signal: controller.signal })
+    const streaming = !Buffer.isBuffer(payload)
     const shouldCompress =
       !res.skipDynamicCompression &&
-      payload.length >= MIN_COMPRESSIBLE_JSON_BYTES &&
+      (streaming || payload.length >= MIN_COMPRESSIBLE_JSON_BYTES) &&
       acceptedEncodingQuality(res.requestAcceptEncoding, 'gzip') > 0
-    if (!shouldCompress) {
+    if (!shouldCompress && !streaming) {
       res.writeHead(statusCode, { ...headers, 'content-length': payload.length })
       res.end(payload)
+      return
+    }
+    if (streaming) {
+      const source = Readable.from(payload)
+      const compressor = shouldCompress ? createGzip({ level: 6 }) : null
+      const close = () => { controller.abort(); source.destroy(); compressor?.destroy() }
+      res.once('close', close)
+      res.once('finish', () => res.off('close', close))
+      source.on('error', (error) => { if (!res.destroyed) res.destroy(error) })
+      compressor?.on('error', (error) => { if (!res.destroyed) res.destroy(error) })
+      res.writeHead(statusCode, { ...headers, ...(compressor ? { 'content-encoding': 'gzip', vary: 'Accept-Encoding' } : {}) })
+      if (compressor) source.pipe(compressor).pipe(res)
+      else source.pipe(res)
       return
     }
     // 中文注释：动态大 JSON 用流式 gzip，不再同时保留完整原文和压缩结果 Buffer。
@@ -210,27 +230,48 @@ async function readLimitedBody(req, limitBytes) {
   return Buffer.concat(chunks)
 }
 
-async function readJsonBody(req, limitBytes = MAX_JSON_BODY_BYTES) {
+async function readJsonBody(req, limitBytes = MAX_JSON_BODY_BYTES, response) {
   const header = req.headers['content-length']
   const contentLength = Number(Array.isArray(header) ? header[0] : header ?? 0)
   if (Number.isFinite(contentLength) && contentLength > limitBytes) throw httpError('请求内容过大', 413)
-  const decoder = new TextDecoder('utf-8', { fatal: true })
-  let body = ''
+  const admission = jsonBodyAdmission.reserve(Number.isFinite(contentLength) && contentLength > 0 ? contentLength : 0)
+  const controller = new AbortController()
+  let completed = false
+  const release = () => {
+    admission.release()
+    controller.abort()
+    req.off?.('aborted', release)
+    response?.off('close', release)
+    response?.off('finish', release)
+  }
+  req.once?.('aborted', release)
+  response?.once('close', release)
+  response?.once('finish', release)
+  const chunks = []
+  let bytesSinceYield = 0
   let size = 0
   try {
-    // 边接收边解码，避免 chunks、Buffer.concat 和 UTF-8 字符串三份大对象同时驻留。
+    // 独占缓冲块可转移给Worker；大请求的UTF-8解码、合并和JSON解析均离开请求线程。
     for await (const chunk of req) {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
       size += buffer.length
       if (size > limitBytes) throw httpError('请求内容过大', 413)
-      body += decoder.decode(buffer, { stream: true })
+      admission.grow(size)
+      controller.signal.throwIfAborted()
+      for (let offset = 0; offset < buffer.length; offset += 256 * 1024) {
+        const owned = Uint8Array.from(buffer.subarray(offset, offset + 256 * 1024))
+        chunks.push(owned)
+        bytesSinceYield += owned.length
+        if (bytesSinceYield >= 1024 * 1024) { bytesSinceYield = 0; await yieldTurn(undefined, { signal: controller.signal }) }
+      }
     }
-    body += decoder.decode()
-    return body ? JSON.parse(body) : {}
+    const parsed = await parseJsonBody(chunks, size, controller.signal)
+    completed = true
+    return parsed
   } catch (error) {
-    if (error?.statusCode === 413) throw error
+    if (error?.statusCode || controller.signal.aborted) throw error
     throw httpError('请求 JSON 格式不正确', 400)
-  }
+  } finally { if (!completed || !response) release() }
 }
 
 async function readRawBody(req, limitBytes) {

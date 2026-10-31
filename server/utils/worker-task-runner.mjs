@@ -59,20 +59,20 @@ export function createWorkerTaskRunner(url, {
         if (active?.id === id) retire(current, new Error(`${label}超时，请缩小输入后重试`))
       }, timeoutMs)
       active.timer.unref?.()
-      current.postMessage({ id, payload: active.payload })
+      current.postMessage({ id, payload: active.payload }, active.transferList)
     } catch (error) {
       // 不可克隆的输入只失败本次调用；其他排队任务仍由同一入口处理。
       finish(error)
     }
   }
 
-  const run = (payload, { signal } = {}) => {
+  const run = (payload, { signal, transferList = [] } = {}) => {
     if (signal?.aborted) return Promise.reject(signal.reason)
     if (queue.length + Number(Boolean(active)) >= maxPending) {
       return Promise.reject(new Error(`${label}队列已满，请稍后重试`))
     }
     return new Promise((resolve, reject) => {
-      const job = { id: ++nextId, payload, resolve, reject, signal, abort: null }
+      const job = { id: ++nextId, payload, resolve, reject, signal, transferList, abort: null }
       job.abort = () => {
         if (active === job) { retire(worker, signal.reason); return }
         const index = queue.indexOf(job)
