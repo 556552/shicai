@@ -87,30 +87,13 @@ enum AppleSemanticColor {
 struct ApplePrimaryButtonStyle: PrimitiveButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
-    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
-        if isEnabled {
-            Button(configuration)
-                .buttonStyle(.borderedProminent)
-                .tint(AppleSemanticColor.actionFill)
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(.white)
-        } else {
-            // 原生按钮保留禁用语义，以实际中性颜色呈现，避免系统淡化白字后失去可读性。
-            Button(configuration).buttonStyle(AppleInactivePrimaryButtonStyle())
-        }
-    }
-}
-
-private struct AppleInactivePrimaryButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        // 启用与禁用共用系统样式，保持不同平台、controlSize 和动态字号下的相同尺寸与形状。
+        Button(configuration)
+            .buttonStyle(.borderedProminent)
+            .tint(isEnabled ? AppleSemanticColor.actionFill : AppleSemanticColor.surface)
             .symbolRenderingMode(.monochrome)
-            .foregroundStyle(AppleSemanticColor.neutralAction)
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .frame(minHeight: 44)
-            .background(AppleSemanticColor.surface, in: Capsule())
-            .overlay(Capsule().stroke(AppleSemanticColor.controlBorder, lineWidth: 1))
+            .foregroundStyle(isEnabled ? .white : AppleSemanticColor.neutralAction)
     }
 }
 

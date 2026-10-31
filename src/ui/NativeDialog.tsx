@@ -8,6 +8,7 @@ import { useDismissTransition } from './useDismissTransition'
 
 export type NativeDialogProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   closeIcon?: ReactNode
+  'data-dialog-busy'?: boolean | 'true' | 'false'
   description?: ReactNode
   eyebrow?: ReactNode
   footer?: ReactNode
@@ -24,6 +25,7 @@ export function NativeDialog({
   children,
   className,
   closeIcon,
+  'data-dialog-busy': busy,
   description,
   eyebrow,
   footer,
@@ -38,7 +40,9 @@ export function NativeDialog({
   const generatedTitleId = useId()
   const descriptionId = useId()
   const overlayRef = useRef<HTMLElement>(null)
-  const { closing, requestClose } = useDismissTransition(onClose)
+  // 保存锁与可取消的 aria-busy 加载态分开；统一保护 Escape、遮罩与关闭按钮。
+  const locked = busy === true || busy === 'true'
+  const { closing, requestClose } = useDismissTransition(locked ? undefined : onClose)
   const headingId = titleId ?? generatedTitleId
   const hasDescription = Boolean(description)
   const hasVisibleTitle = Boolean(title)
@@ -55,14 +59,16 @@ export function NativeDialog({
       className={nativeClassNames('native-dialog-overlay', overlayClassName, closing && 'closing')}
       data-dialog-root
       data-managed-native="true"
+      data-dialog-busy={locked ? 'true' : undefined}
       {...(leaveWorkspaceChrome ? { 'data-leave-workspace-chrome': '' } : {})}
-      onClick={(e) => { if (e.target === e.currentTarget) requestClose() }}
+      onClick={(e) => { if (!locked && e.target === e.currentTarget) requestClose() }}
       ref={overlayRef}
     >
       <div
         className={nativeClassNames('native-dialog', className, closing && 'closing')}
         role="dialog"
         aria-modal={!leaveWorkspaceChrome}
+        data-dialog-busy={locked ? 'true' : undefined}
         aria-labelledby={hasVisibleTitle ? headingId : undefined}
         aria-label={hasVisibleTitle ? undefined : label}
         aria-describedby={hasDescription ? descriptionId : undefined}
@@ -75,7 +81,7 @@ export function NativeDialog({
               {title ? <h2 className="native-dialog-title" id={headingId}>{title}</h2> : null}
               {description ? <p id={descriptionId}>{description}</p> : null}
             </div>
-            {onClose ? <NativeIconButton icon={closeIcon ?? <NativeCloseIcon />} label="关闭" onClick={requestClose} /> : null}
+            {onClose ? <NativeIconButton icon={closeIcon ?? <NativeCloseIcon />} label="关闭" disabled={locked} onClick={requestClose} /> : null}
           </header>
         ) : null}
         <div className="native-dialog-body">{children}</div>

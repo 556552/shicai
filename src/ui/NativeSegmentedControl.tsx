@@ -36,8 +36,9 @@ export function NativeSegmentedControl<T extends string>({
     return indexes
   }, [])
 
-  const selectedIndex = options.findIndex((option) => option.value === value && !option.disabled)
-  const thumbIndex = selectedIndex >= 0 ? selectedIndex : enabledIndexes[0]
+  // 选中外观只跟随真实 value；禁用项保留选中位置，空选择不冒用键盘 Tab 的候选项。
+  const selectedIndex = options.findIndex((option) => option.value === value)
+  const thumbIndex = selectedIndex >= 0 ? selectedIndex : undefined
   const optionCount = options.length
   const optionKey = JSON.stringify(options.map((option) => option.value))
 

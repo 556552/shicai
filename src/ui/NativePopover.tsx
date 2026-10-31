@@ -6,6 +6,8 @@ export type NativePopoverProps = HTMLAttributes<HTMLDivElement> & {
   anchor?: ReactNode
   /** 只覆盖横向对齐边界，纵向始终跟随真实触发控件。 */
   alignmentRef?: RefObject<HTMLElement | null>
+  /** 横向对齐微调（CSS px，正值向右）；偏移后仍受视口安全边界约束。 */
+  alignmentOffset?: number
   /** 触发控件与浮层的垂直间距；默认 8px。 */
   offset?: number
   /** 视口边缘的安全留白；默认 8px。 */
@@ -22,6 +24,7 @@ export type NativePopoverProps = HTMLAttributes<HTMLDivElement> & {
 export function NativePopover({
   anchor,
   alignmentRef,
+  alignmentOffset = 0,
   offset = 8,
   viewportPadding = 8,
   children,
@@ -66,7 +69,7 @@ export function NativePopover({
       const maxHeight = Math.max(1, Math.min(bottomEdge - topEdge, placeTop ? above : below))
       const maxWidth = viewport && viewport.scale > 1 ? Math.max(1, rightEdge - leftEdge) : undefined
       const minWidth = rightEdge - leftEdge < 220 ? Math.max(1, rightEdge - leftEdge) : undefined
-      const left = Math.max(leftEdge, Math.min(placement.endsWith('end') ? alignment.right - width : alignment.left, rightEdge - width))
+      const left = Math.max(leftEdge, Math.min((placement.endsWith('end') ? alignment.right - width : alignment.left) + alignmentOffset, rightEdge - width))
       const top = Math.max(topEdge, Math.min(placeTop ? rect.top - Math.min(height, maxHeight) - offset : rect.bottom + offset, bottomEdge - Math.min(height, maxHeight)))
       setPosition((current) => current?.left === left && current.top === top && current.maxHeight === maxHeight
         && current.maxWidth === maxWidth && current.minWidth === minWidth
@@ -91,7 +94,7 @@ export function NativePopover({
       window.visualViewport?.removeEventListener('scroll', schedule)
       popover.hidePopover?.()
     }
-  }, [alignmentRef, offset, placement, rendered, viewportPadding])
+  }, [alignmentOffset, alignmentRef, offset, placement, rendered, viewportPadding])
 
   return (
     <span

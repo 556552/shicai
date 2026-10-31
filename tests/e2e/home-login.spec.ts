@@ -98,3 +98,26 @@ for (const viewport of [{ name: 'desktop', width: 1440, height: 1000 }, { name: 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 }
+
+// 窄屏底栏把图标与名称垂直排列，不能依靠文字基线把两者挤在同一行。
+test('phone navigation keeps every symbol above its complete label', async ({ context, page }) => {
+  await mockFeedbackApp(context)
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto('/')
+    const navigation = page.locator('.mobile-nav')
+    await expect(navigation).toBeVisible()
+    const issues = await navigation.locator('button').evaluateAll((buttons) => buttons.flatMap((button) => {
+      const icon = button.firstElementChild!.getBoundingClientRect()
+      const label = button.lastElementChild as HTMLElement
+      const text = label.getBoundingClientRect()
+      const bounds = button.getBoundingClientRect()
+      const failures: string[] = []
+      if (icon.bottom > text.top + 1) failures.push(`${label.textContent}: symbol overlaps label`)
+      if (label.scrollWidth > label.clientWidth + 1) failures.push(`${label.textContent}: clipped label`)
+      if (bounds.width < 44 || bounds.height < 44 || bounds.left < 0 || bounds.right > innerWidth) failures.push(`${label.textContent}: unreachable target`)
+      return failures
+    }))
+    expect(issues).toEqual([])
+  }
+})

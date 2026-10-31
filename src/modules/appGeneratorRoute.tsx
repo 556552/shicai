@@ -105,8 +105,9 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result, 
   const readyToGenerate = !result.text && result.presentation.kind === 'text'
     && !result.presentation.text.libraryEmpty && !result.presentation.text.currentGroupEmpty
 
+  // 意图与反馈使用顺序阅读布局，只有首页设置和结果需要双栏。
   return (
-    <section className={`workspace-module-page generator-workspace-page generator-home-page${intentFocused || showFeedback ? ' generator-feedback-focus' : ''}`}>
+    <section className={`workspace-module-page generator-workspace-page${intentFocused || showFeedback ? ' generator-feedback-focus' : ' generator-home-page'}`}>
       {intentFocused || showFeedback ? <>
         <WorkspacePageHeader className="generation-feedback-title" module="generator" title="随机生成" eyebrow={null} description={null} />
         {intentFocused && intent ? <>
@@ -117,20 +118,6 @@ export function AppGeneratorRoute({ active, intent, overview, progress, result, 
       <Suspense fallback={null}>
         <GeneratorWorkspaceOverview {...overview} onGenerate={() => { setFeedbackFocused(false); overview.onGenerate() }} />
       </Suspense>
-
-      {progress ? (
-        <section className="generation-progress" role="status" aria-live="polite">
-          <span>
-            <small>生成进度 · {progress.current}/{progress.total}</small>
-            <strong>{progress.label}</strong>
-            <em>{progress.detail}</em>
-          </span>
-          <progress value={progress.current} max={progress.total} />
-          <NativeButton className="native-action-button" onClick={progress.onCancel} disabled={progress.cancelDisabled}>
-            <X size={15} /><span>取消</span>
-          </NativeButton>
-        </section>
-      ) : null}
 
       <AmbientSurface
         className={`result-ambient-panel generator-home-results ${readyToGenerate ? 'generator-home-results-empty' : ''} ${result.displayMode === 'document' ? 'result-document-mode' : ''}`}

@@ -29,7 +29,8 @@ export const NativeCheckbox = forwardRef<HTMLInputElement, NativeCheckboxProps>(
       title={title}
       checked={checked}
       disabled={disabled}
-      aria-checked={Boolean(checked)}
+      // 原生 checked 同时支持受控与 defaultChecked，避免无控状态被固定的 ARIA 值覆盖。
+      aria-checked={checked}
       aria-label={namedAriaLabel}
       {...props}
     />

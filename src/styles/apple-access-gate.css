@@ -9,8 +9,8 @@
   --gate-story-offset: clamp(64px, calc((100dvh - 704px) / 2), 148px);
   --gate-serif: "Noto Serif SC", "Songti SC", "Source Han Serif SC", "Iowan Old Style", serif;
   --gate-text: light-dark(#1d1d1f, #f5f5f7);
-  --gate-text-secondary: light-dark(#6e6e73, #a1a1a6);
-  --gate-text-tertiary: light-dark(#6e6e73, #a1a1a6);
+  --gate-text-secondary: light-dark(#6a6a70, #a4a4a9);
+  --gate-text-tertiary: light-dark(#6a6a70, #a4a4a9);
   --gate-separator: light-dark(#dcdcdd, #424245);
   --gate-separator-strong: light-dark(rgba(60, 60, 67, 0.64), rgba(235, 235, 245, 0.42));
   --gate-accent: var(--user-appearance-action-primary, light-dark(#d60017, #d60017));

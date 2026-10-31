@@ -45,7 +45,7 @@ test('mobile row menus escape clipped lists and keep final actions reachable', a
   })
   await expectReachableBounds(menu)
   await menu.getByRole('button', { name: '删除', exact: true }).click()
-  const confirmation = page.locator('.confirm-overlay')
+  const confirmation = page.getByRole('dialog', { name: '删除素材', exact: true })
   await expect(confirmation).toBeVisible()
   await confirmation.getByRole('button', { name: '取消', exact: true }).click()
   await expect(confirmation).toBeHidden()
@@ -126,6 +126,59 @@ test('phone and tablet dialogs keep their close control above the keyboard', asy
     }))).toEqual(originalStyles)
     await dialog.getByRole('button', { name: '关闭', exact: true }).click()
     await expect(dialog).toBeHidden()
+  }
+})
+
+
+test('mobile workspace dialogs fit above the keyboard and restore their tab bar space', async ({ context, page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockFeedbackApp(context)
+  await page.goto('/')
+  await page.locator('main.app-ready').waitFor()
+  for (const surface of ['commands', 'settings']) {
+    await expect(page.locator('.mobile-nav')).toBeVisible()
+    await page.keyboard.press('ControlOrMeta+k')
+    const commands = page.locator('.command-palette-dialog')
+    await expect(commands).toBeVisible()
+    if (surface === 'settings') {
+      await commands.getByRole('searchbox', { name: '搜索命令', exact: true }).fill('打开设置')
+      await commands.getByRole('option', { name: /打开设置/ }).click()
+    }
+    const root = page.locator(surface === 'commands' ? '.command-palette-overlay' : '.system-settings-overlay')
+    const panel = root.locator(surface === 'commands' ? '.command-palette-dialog' : '.system-settings-drawer')
+    await expect(root).toHaveAttribute('data-leave-workspace-chrome', '')
+    const original = await root.evaluate((element) => ({
+      root: (element as HTMLElement).style.cssText,
+      panel: (element.firstElementChild as HTMLElement).style.cssText,
+    }))
+    // 底栏仍可访问的非模态页面也要避让键盘，不能继续沿用完整布局视口高度。
+    await page.evaluate(() => {
+      Object.defineProperties(window.visualViewport!, {
+        height: { configurable: true, value: 280 }, offsetTop: { configurable: true, value: 80 },
+      })
+      window.visualViewport!.dispatchEvent(new Event('resize'))
+    })
+    await expectReachableBounds(root)
+    await expectReachableBounds(panel)
+    await expectReachableBounds(panel.getByRole('button', { name: surface === 'commands' ? '关闭' : '关闭系统设置', exact: true }))
+    if (surface === 'commands') {
+      await commands.getByRole('searchbox', { name: '搜索命令', exact: true }).press('End')
+      await expectReachableBounds(commands.getByRole('option', { selected: true }))
+    }
+    await page.evaluate(() => {
+      const viewport = window.visualViewport as unknown as Record<string, unknown>
+      delete viewport.height
+      delete viewport.offsetTop
+      window.visualViewport!.dispatchEvent(new Event('resize'))
+    })
+    await expect.poll(() => root.evaluate((element) => ({
+      root: (element as HTMLElement).style.cssText,
+      panel: (element.firstElementChild as HTMLElement).style.cssText,
+    }))).toEqual(original)
+    await expect(page.locator('.mobile-nav')).toBeVisible()
+    await expect(page.locator('#root')).not.toHaveAttribute('inert')
+    await panel.getByRole('button', { name: surface === 'commands' ? '关闭' : '关闭系统设置', exact: true }).click()
+    await expect(root).toBeHidden()
   }
 })
 

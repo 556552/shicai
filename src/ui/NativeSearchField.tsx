@@ -27,7 +27,9 @@ function dispatchNativeInputValue(input: HTMLInputElement, value: string) {
 
 export const NativeSearchField = forwardRef<HTMLInputElement, NativeSearchFieldProps>(function NativeSearchField({
   className,
+  disabled,
   fieldClassName,
+  readOnly,
   onChange,
   onValueChange,
   value,
@@ -35,7 +37,7 @@ export const NativeSearchField = forwardRef<HTMLInputElement, NativeSearchFieldP
   ...props
 }, ref) {
   const inputRef = useRef<HTMLInputElement | null>(null)
-  const [uncontrolledValue, setUncontrolledValue] = useState('')
+  const [uncontrolledValue, setUncontrolledValue] = useState(() => props.defaultValue ?? '')
   const currentValue = value ?? uncontrolledValue
   const hasValue = String(currentValue ?? '').length > 0
 
@@ -53,15 +55,15 @@ export const NativeSearchField = forwardRef<HTMLInputElement, NativeSearchFieldP
 
   function handleClear() {
     const input = inputRef.current
-    if (value === undefined) setUncontrolledValue('')
-    if (onValueChange) onValueChange('')
-    else if (input) dispatchNativeInputValue(input, '')
-    input?.focus()
+    // 清空和键入共用输入事件，保留两种回调；禁用、只读及外层 fieldset 都不能绕过。
+    if (!input || input.matches(':disabled') || input.readOnly) return
+    dispatchNativeInputValue(input, '')
+    input.focus()
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     // macOS HIG: Escape clears the search field when it has content; let the IME handle composition first.
-    if (event.key === 'Escape' && hasValue && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
+    if (event.key === 'Escape' && hasValue && !disabled && !readOnly && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) {
       event.preventDefault()
       event.stopPropagation()
       handleClear()
@@ -81,6 +83,7 @@ export const NativeSearchField = forwardRef<HTMLInputElement, NativeSearchFieldP
             type="button"
             className="native-search-clear"
             aria-label="清除搜索"
+            disabled={disabled || readOnly}
             // 保留输入焦点，避免失焦先提交缓冲旧值、随后覆盖本次清空。
             onMouseDown={(event) => event.preventDefault()}
             onClick={handleClear}
@@ -92,6 +95,8 @@ export const NativeSearchField = forwardRef<HTMLInputElement, NativeSearchFieldP
       }
       ref={setInputRef}
       type="search"
+      disabled={disabled}
+      readOnly={readOnly}
       value={value}
       onChange={handleChange}
       onKeyDown={handleKeyDown}

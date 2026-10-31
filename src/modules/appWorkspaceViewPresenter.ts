@@ -112,9 +112,10 @@ export function createAppWorkspaceViewProps({
     module: activeWorkspaceModule,
     moreOpen: overlays.navigation.topbarMoreOpen,
     resolvedThemeMode: experience.resolvedThemeMode,
+    // 素材库上下文只属于生成与素材页，其他模块保留自己的标题。
     selectedGroupName: activeWorkspaceModule === 'generator'
       ? derived.generationSourceLabel
-      : selectedGroup?.name ?? null,
+      : activeWorkspaceModule === 'materials' ? selectedGroup?.name ?? null : null,
     setMoreOpen: overlays.navigation.setTopbarMoreOpen,
     statusOk,
     statusNotice: {

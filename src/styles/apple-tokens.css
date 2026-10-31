@@ -26,8 +26,9 @@
   /* 可操作控件的边界独立于装饰分隔线，兼顾内外两侧的低饱和背景。 */
   --semantic-border-strong: light-dark(rgba(60, 60, 67, 0.64), rgba(235, 235, 245, 0.42));
   --semantic-text-primary: light-dark(#1d1d1f, #f5f5f7);
-  --semantic-text-secondary: light-dark(#6e6e73, #a1a1a6);
-  --semantic-text-tertiary: light-dark(#6e6e73, #a1a1a6);
+  /* 辅助文字也用于 muted 底板，两档均保留普通文字 4.5:1 对比度。 */
+  --semantic-text-secondary: light-dark(#6a6a70, #a4a4a9);
+  --semantic-text-tertiary: light-dark(#6a6a70, #a4a4a9);
   /* inverse 压的是明暗随主题翻转的状态色底，所以它自己也翻转。 */
   --semantic-text-inverse: light-dark(#ffffff, #1d1d1f);
   /* 填充按钮不能用 inverse：墨蓝两档都是中深色、不翻转，深档反成近黑会失去对比度。白字对默认、悬停与按下三档均保留 4.5:1 余量。 */
@@ -263,7 +264,8 @@
   --apple-segment-height: 38px;
   --apple-shortcut-width: 50px;
   --apple-segment-padding: 3px;
-  --user-interface-font: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  /* Apple 平台优先系统字形；其他平台保留离线中文回退，仍可由用户字体变量覆盖。 */
+  --user-interface-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --apple-font: var(--user-interface-font);
   /* 末尾两个中文字体不是等宽字体，而是 CJK 回退：西文等宽字体不含汉字，缺了这段，代码里的中文注释会
      掉到系统默认字体上，和相邻英文的字重与基线对不齐。 */

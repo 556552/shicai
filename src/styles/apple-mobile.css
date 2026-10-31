@@ -1152,6 +1152,12 @@
   }
 
   .mobile-nav-item {
+    /* 独立标签栏不继承普通按钮排版，图标与名称始终垂直居中。 */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--apple-space-0-5);
     flex: 1 1 0;
     min-width: 44px;
     min-height: 52px;

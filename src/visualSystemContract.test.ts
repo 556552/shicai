@@ -77,8 +77,11 @@ describe('visual system contract', () => {
     const palette = selectorBlock(tokenStyles, ':root')
 
     for (const theme of ['light', 'dark'] as const) {
-      expect(contrastRatio(themeHex(palette, 'semantic-text-secondary', theme), themeHex(palette, 'semantic-surface', theme))).toBeGreaterThanOrEqual(4.5)
-      expect(contrastRatio(themeHex(palette, 'semantic-text-tertiary', theme), themeHex(palette, 'semantic-surface', theme))).toBeGreaterThanOrEqual(4.5)
+      for (const background of ['semantic-canvas', 'semantic-surface', 'semantic-surface-muted']) {
+        for (const foreground of ['semantic-text-secondary', 'semantic-text-tertiary']) {
+          expect(contrastRatio(themeHex(palette, foreground, theme), themeHex(palette, background, theme))).toBeGreaterThanOrEqual(4.5)
+        }
+      }
       // 填充按钮的文字走 text-on-action：墨蓝两档都是中深色，不像状态色那样翻转，用 text-inverse 会在
       // 深色档反成近黑、只剩 3.3:1。text-inverse 则继续为「两档明暗相反」的状态色底把关。
       expect(contrastRatio(themeHex(palette, 'semantic-text-on-action', theme), themeHex(palette, 'semantic-action-primary', theme))).toBeGreaterThanOrEqual(4.5)
@@ -90,7 +93,7 @@ describe('visual system contract', () => {
   it('uses one icon geometry and one page hierarchy across the core pages', () => {
     expect(identitySource).toContain('WORKSPACE_ICON_SIZES')
     expect(identitySource).toContain('strokeWidth={1.9}')
-    expect(workspaceSource).toContain('<WorkspaceIcon module={module} size={size} />')
+    expect(workspaceSource).toContain('<WorkspaceIcon module={module} size={size} glyphs=')
     expect(identityStyles).toContain('.workspace-identity-navigation')
     expect(identityStyles).toContain('.workspace-page-header')
     expect(identityStyles).toContain('.workspace-metric-strip')
@@ -99,12 +102,12 @@ describe('visual system contract', () => {
     expect(identitySource).toContain(': <><h1>{heading ?? workspaceRegistration(module).label}</h1>')
 
     expect(appGeneratorRouteSource).toContain('<GeneratorWorkspaceOverview')
-    expect(generatorSource).toContain('module="generator"')
+    expect(generatorSource).toContain('className="module-page-header generator-home-heading"')
     expect(materialWorkspaceSource).toContain('module="materials"')
     expect(historySource).toContain('module="history"')
     expect(memoryWorkspaceSource).toContain('module="memory"')
     expect(examWorkspaceSource).toContain('module="exam"')
-    expect(generatorSource.match(/<WorkspacePageOverview/g)).toHaveLength(1)
+    expect(generatorSource.match(/<h1>/g)).toHaveLength(1)
     expect(materialWorkspaceSource).toContain('<WorkspacePageOverview')
     expect(historySource).toContain('<WorkspacePageOverview')
     expect(memoryWorkspaceSource).toContain('<WorkspacePageOverview')

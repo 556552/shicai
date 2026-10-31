@@ -189,7 +189,7 @@ function isManagedNativeRoot(element: HTMLElement) {
 
 function fitDialogViewport(root: HTMLElement) {
   const viewport = window.visualViewport
-  if (!viewport || root.hasAttribute('data-leave-workspace-chrome')) return () => undefined
+  if (!viewport) return () => undefined
   let frame = 0
   const originals = new Map<HTMLElement, Map<string, [string, string]>>()
   const setStyle = (element: HTMLElement, property: string, value: string) => {
@@ -211,6 +211,7 @@ function fitDialogViewport(root: HTMLElement) {
   const sync = () => {
     frame = 0
     // 移动键盘缩小 visualViewport，100dvh 仍可能保持布局视口高度；捏合缩放保留浏览器原生平移。
+    // 保留工作区底栏的非模态页面也要避让键盘，收起后再恢复各自的底栏留白。
     if (viewport.scale !== 1 || viewport.height >= window.innerHeight - 1) {
       clear()
       return
@@ -218,7 +219,7 @@ function fitDialogViewport(root: HTMLElement) {
     setStyle(root, 'top', `${viewport.offsetTop}px`)
     setStyle(root, 'bottom', 'auto')
     setStyle(root, 'height', `${viewport.height}px`)
-    for (const panel of root.querySelectorAll<HTMLElement>(':scope > :is(.native-dialog, .native-sheet, .material-detail-dialog, .material-editor-dialog, .document-import-dialog, .import-report-dialog, .quote-manager, .memory-study-panel, .material-library-dialog, .confirm-dialog, .system-settings-dialog, .background-library-panel, .result-fullscreen-panel)')) {
+    for (const panel of root.querySelectorAll<HTMLElement>(':scope > :is(.native-dialog, .native-sheet, .material-detail-dialog, .material-editor-dialog, .document-import-dialog, .import-report-dialog, .quote-manager, .memory-study-panel, .material-library-dialog, .confirm-dialog, .system-settings-dialog, .system-settings-drawer, .background-library-panel, .result-fullscreen-panel)')) {
       setStyle(panel, 'min-height', '0')
       setStyle(panel, 'max-height', '100%')
     }

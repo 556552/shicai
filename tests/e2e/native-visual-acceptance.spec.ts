@@ -1308,7 +1308,8 @@ test.describe('native visual acceptance', () => {
           input.style.setProperty('transition', 'none', 'important')
           probe.style.visibility = 'visible'
           input.focus({ preventScroll: true })
-          const focusColor = getComputedStyle(input).boxShadow.match(/(?:rgba?\([^)]*\)|color\([^)]*\))/)?.[0]
+          // 双层焦点环先绘制与底板同色的间隔，再绘制外侧焦点色；验收外环而非留白。
+          const focusColor = getComputedStyle(input).boxShadow.match(/(?:rgba?\([^)]*\)|color\([^)]*\))/g)?.at(-1)
           if (focusColor) check('visible input focus ring', rgba(focusColor), surface, 3)
           else checks.push({ label: 'visible input focus ring', ratio: 0, minimum: 3 })
           probe.remove()
