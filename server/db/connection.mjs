@@ -1,6 +1,7 @@
 import mysql from 'mysql2/promise'
 import { errorMessage } from '../utils/errors.mjs'
 import { limitPoolAcquisition } from './pool-admission.mjs'
+import { instrumentDatabaseConnection, instrumentDatabasePool, measureDatabaseOperation } from './request-metrics.mjs'
 import {
   DB_ACQUIRE_TIMEOUT_MS,
   DB_CONNECT_TIMEOUT_MS,
@@ -83,7 +84,9 @@ function mysqlConnectionOptions(config, includeDatabase = true) {
 }
 
 export async function createMysqlConnection(config, includeDatabase = true) {
-  return withMysqlCommandTimeouts(await mysql.createConnection(mysqlConnectionOptions(config, includeDatabase)))
+  const options = mysqlConnectionOptions(config, includeDatabase)
+  const connection = await measureDatabaseOperation('acquire', () => mysql.createConnection(options))
+  return instrumentDatabaseConnection(withMysqlCommandTimeouts(connection))
 }
 
 export function createMysqlPool(config) {
@@ -105,25 +108,25 @@ export function createMysqlPool(config) {
   const originalGetConnection = pool.getConnection.bind(pool)
   pool.getConnection = async () => withMysqlCommandTimeouts(await originalGetConnection())
   pool.getReadConnection = pool.getConnection
-  return pool
+  return instrumentDatabasePool(pool)
 }
 
 export async function createDatabaseConnection(config, includeDatabase = true) {
   validateDbConfig(config)
   return config.driver === 'sqlite'
-    ? createSqliteWorkerConnection({
+    ? instrumentDatabaseConnection(await measureDatabaseOperation('acquire', () => createSqliteWorkerConnection({
         ...config,
         cacheKiB: SQLITE_CACHE_KIB,
         mmapBytes: SQLITE_MMAP_BYTES,
         queryTimeoutMs: DB_QUERY_TIMEOUT_MS,
-      })
+      })))
     : createMysqlConnection(config, includeDatabase)
 }
 
 export function createDatabasePool(config) {
   validateDbConfig(config)
   return config.driver === 'sqlite'
-      ? createSqlitePool(config, {
+      ? instrumentDatabasePool(createSqlitePool(config, {
         acquireTimeoutMs: DB_ACQUIRE_TIMEOUT_MS,
         cacheKiB: SQLITE_CACHE_KIB,
         mmapBytes: SQLITE_MMAP_BYTES,
@@ -131,7 +134,7 @@ export function createDatabasePool(config) {
         queryTimeoutMs: DB_QUERY_TIMEOUT_MS,
         readConnectionLimit: SQLITE_READ_POOL_CONNECTION_LIMIT,
         writeConnectionLimit: SQLITE_WRITE_POOL_CONNECTION_LIMIT,
-      })
+      }))
     : createMysqlPool(config)
 }
 

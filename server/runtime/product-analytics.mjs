@@ -17,6 +17,7 @@ import {
   productAnalyticsSettingsPath,
 } from './config.mjs'
 import { writePrivateTextFileAtomic } from '../utils/private-files.mjs'
+import { normalizeDatabaseMetrics, summarizeDatabaseMetrics } from './database-metrics-report.mjs'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const IMPORT_STEPS = [...PRODUCT_ANALYTICS_IMPORT_STEPS]
@@ -236,6 +237,7 @@ export async function recordProductAnalyticsEvent(payload, req) {
 
 export async function recordProductAnalyticsCommand({
   command,
+  database,
   durationMs,
   outcome,
   payload,
@@ -249,6 +251,7 @@ export async function recordProductAnalyticsCommand({
   if (!normalizedCommand) return
   const featureKey = featureForCommand(normalizedCommand, payload, result)
   const correlationId = commandCorrelationId(normalizedCommand, payload, result)
+  const databaseMetrics = req ? normalizeDatabaseMetrics(database) : null
   await appendProductEvent({
     command: normalizedCommand,
     context: {
@@ -257,6 +260,7 @@ export async function recordProductAnalyticsCommand({
       ...(normalizedCommand === 'save_generation_history' && payload?.resultSet ? { resultSet: true } : {}),
     },
     durationMs: finiteDuration(durationMs),
+    ...(databaseMetrics ? { database: databaseMetrics } : {}),
     event: 'command',
     outcome: outcome === 'error' ? 'error' : 'ok',
   }, req, settings)
@@ -521,6 +525,7 @@ function reliabilitySummary(entries) {
     byCommand,
     clientErrorCount,
     durationBuckets: buckets,
+    database: summarizeDatabaseMetrics(commands),
     errorCount,
     errorRate: percent(errorCount, commands.length),
     ...reliabilityPercentiles(durations),

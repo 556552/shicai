@@ -140,6 +140,7 @@ import { importStorageStatus } from './runtime/import-staging.mjs'
 import { SEARCH_CONFIG } from './search/config.mjs'
 import { markSearchIndexDirty, resetSearchIndexConnection, runSearchIndexOnce } from './search/indexer.mjs'
 import { closeSearchModels } from './search/model-providers.mjs'
+import { snapshotDatabaseRequestMetrics, withDatabaseRequestMetrics } from './db/request-metrics.mjs'
 
 const EXCLUSIVE_COMMANDS = new Set(['initialize_database', 'restore_backup', 'restore_managed_backup'])
 let zipRestoreInFlight = false
@@ -167,6 +168,9 @@ function withChangeNotifications(commandTable, changeEvents) {
     name,
     async (payload, req) => {
       const startedAt = Date.now()
+      // 批量/流式端点可能在同一 HTTP 请求内调用多次命令，整请求指标仅在访问日志记录。
+      const commandMetrics = () => req?.url?.split('?')[0] === `/api/${name}`
+        ? snapshotDatabaseRequestMetrics() : undefined
       try {
         const resumeSharedEvents = name === 'initialize_database' ? await sharedChangeEvents?.suspend() : null
         let result
@@ -181,6 +185,7 @@ function withChangeNotifications(commandTable, changeEvents) {
         const change = queueImportCommit ? null : changeEvents.publishCommand(name, payload, result, req)
         void recordProductAnalyticsCommand({
           command: name,
+          database: commandMetrics(),
           durationMs: Date.now() - startedAt,
           outcome: 'ok',
           payload,
@@ -192,6 +197,7 @@ function withChangeNotifications(commandTable, changeEvents) {
       } catch (error) {
         void recordProductAnalyticsCommand({
           command: name,
+          database: commandMetrics(),
           durationMs: Date.now() - startedAt,
           outcome: 'error',
           payload,
@@ -287,9 +293,16 @@ const commands = mergeCommandDomains({
 })
 const notifyingCommands = withChangeNotifications(commands, changeEvents)
 
-const server = http.createServer(async (req, res) => {
+// 每个 HTTP 请求独立采样；池复用与并行查询继续沿用同一个 requestId。
+const server = http.createServer((req, res) => {
   const requestIdValue = requestId(req)
+  return withDatabaseRequestMetrics(requestIdValue, () => handleRequest(req, res, requestIdValue))
+})
+
+async function handleRequest(req, res, requestIdValue) {
   const startedAtMs = Date.now()
+  res.requestId = requestIdValue
+  logAccess(req, res, requestIdValue, startedAtMs)
   let url
   try {
     url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
@@ -301,11 +314,9 @@ const server = http.createServer(async (req, res) => {
   const isBookmarkSave = url.pathname === '/api/bookmark_save'
   // 中文注释：记录当前请求对应的命令名；命令处理抛错时据此把失败也写入审计流水（见 catch 分支）。
   let auditedCommand = ''
-  res.requestId = requestIdValue
   res.corsOrigin = responseCorsOrigin(req)
   res.requestAcceptEncoding = req.headers['accept-encoding']
   res.skipDynamicCompression = /^(?:::ffff:)?127\.|^::1$/.test(`${req.socket.remoteAddress ?? ''}`)
-  logAccess(req, res, requestIdValue, startedAtMs)
   const enqueueCommittedWebhook = (command, payload) => enqueueOpenWebhookAfterCommit(command, payload, {
     onError: (error) => logError(error, req, requestIdValue),
   })
@@ -719,7 +730,7 @@ const server = http.createServer(async (req, res) => {
       ...(responseError.details ? { details: responseError.details } : {}),
     })
   }
-})
+}
 
 // 中文注释：显式限制慢请求占用；恢复上传保留可配置的较长窗口，空闲连接则尽快释放。
 server.headersTimeout = Math.min(HTTP_HEADERS_TIMEOUT_MS, HTTP_REQUEST_TIMEOUT_MS)

@@ -97,6 +97,31 @@ export type ProductAnalyticsSettings = {
   uploadEnabled: false
 }
 
+export type DatabaseMetricsSummary = {
+  sampleCount: number
+  acquireP95Ms: number | null
+  queryCountP95: number | null
+  queryP95Ms: number | null
+  acquireErrorCount: number
+  acquireTimeoutCount: number
+  queryErrorCount: number
+  queryTimeoutCount: number
+}
+
+export type DatabaseMetricsReport = DatabaseMetricsSummary & {
+  byCommand: Array<DatabaseMetricsSummary & { command: string }>
+  slowRequests: Array<{
+    requestId: string
+    command: string
+    durationMs: number
+    acquireMs: number
+    queryCount: number
+    queryMs: number
+    outcome: 'ok' | 'error'
+    time: string
+  }>
+}
+
 export type ProductAnalyticsReport = {
   activeActors: number
   eventCount: number
@@ -147,6 +172,7 @@ export type ProductAnalyticsReport = {
     }>
   }
   reliability: {
+    database?: DatabaseMetricsReport
     requestCount: number
     clientErrorCount: number
     errorCount: number

@@ -5,6 +5,7 @@ import { useAnalyticsBackend } from './backendHooks'
 import type { AnalyticsReport, ProductAnalyticsReport, ProductAnalyticsSettings } from './analyticsTypes'
 import { subscribeServerChanges } from '../serverEvents'
 import { createLatestSerialRequest } from './latestSerialRequest'
+import { DatabaseMetricsReport } from './DatabaseMetricsReport'
 
 type AnalyticsRange = '30' | '90' | '180'
 type AnalyticsRetention = '90' | '180' | '365'
@@ -402,6 +403,7 @@ export function AnalyticsReportPanel({ busy, statusOk }: AnalyticsReportPanelPro
                   />
                 </ReportSection>
               </div>
+              <DatabaseMetricsReport report={report.productAnalytics.reliability.database} />
             </>
           ) : (
             <div className="analytics-empty-state">

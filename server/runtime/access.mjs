@@ -3,6 +3,7 @@ import { createHash, createHmac, pbkdf2, randomBytes, timingSafeEqual } from 'no
 import path from 'node:path'
 import { createAccessFailureStore } from './access-failure-store.mjs'
 import { errorMessage } from '../utils/errors.mjs'
+import { currentDatabaseRequestMetrics, finishDatabaseRequestMetrics, snapshotDatabaseRequestMetrics } from '../db/request-metrics.mjs'
 import { ensurePrivateFileMode, writePrivateTextFileAtomic } from '../utils/private-files.mjs'
 import {
   ACCESS_ALLOWED_IPS,
@@ -913,7 +914,13 @@ async function readJsonLogLines(filePath, options = {}) {
 }
 
 function logAccess(req, res, requestIdValue, startedAtMs) {
-  res.on('finish', () => {
+  // 捕获本次请求，不能依赖 finish/close 触发时的异步上下文；断连也只结算一次。
+  const databaseContext = currentDatabaseRequestMetrics()
+  let logged = false
+  const complete = (aborted = false) => {
+    if (logged) return
+    logged = true
+    const database = databaseContext ? finishDatabaseRequestMetrics(databaseContext) : undefined
     void appendJsonLog(accessLogPath, {
       time: new Date().toISOString(),
       requestId: requestIdValue,
@@ -923,11 +930,16 @@ function logAccess(req, res, requestIdValue, startedAtMs) {
       durationMs: Date.now() - startedAtMs,
       ip: accessClientKey(req),
       userAgent: req.headers['user-agent'] ?? '',
+      ...(database ? { database } : {}),
+      ...(aborted ? { aborted: true } : {}),
     })
-  })
+  }
+  res.once('finish', () => complete())
+  res.once('close', () => complete(!res.writableFinished))
 }
 
 function logError(error, req, requestIdValue) {
+  const database = snapshotDatabaseRequestMetrics()
   void appendJsonLog(errorLogPath, {
     time: new Date().toISOString(),
     requestId: requestIdValue,
@@ -935,6 +947,7 @@ function logError(error, req, requestIdValue) {
     path: req.url?.split('?')[0] ?? '/',
     message: errorMessage(error),
     stack: error instanceof Error ? error.stack : '',
+    ...(database ? { database } : {}),
   })
 }
 

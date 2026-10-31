@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import vm from 'node:vm'
 import { limitPoolAcquisition } from './pool-admission.mjs'
+import { instrumentDatabaseConnection, instrumentDatabasePool, measureDatabaseOperation, snapshotDatabaseRequestMetrics, withDatabaseRequestMetrics } from './request-metrics.mjs'
 
 const source = await readFile(process.env.MYSQL_POOL_TEST_SOURCE || new URL('./connection.mjs', import.meta.url), 'utf8')
 const flush = async () => { for (let turn = 0; turn < 12; turn += 1) await Promise.resolve() }
@@ -45,8 +46,11 @@ function runtime({ connect, query, execute, destroy } = {}) {
     },
   }
   const context = {
-    mysql: { createPool(options) { stats.options = options; return driver } },
-    limitPoolAcquisition, setTimeout, clearTimeout, console,
+    mysql: {
+      createPool(options) { stats.options = options; return driver },
+      createConnection: () => Promise.resolve(raw),
+    },
+    limitPoolAcquisition, instrumentDatabaseConnection, instrumentDatabasePool, measureDatabaseOperation, setTimeout, clearTimeout, console,
     DB_ACQUIRE_TIMEOUT_MS: 50, DB_QUERY_TIMEOUT_MS: 100,
     DB_POOL_CONNECTION_LIMIT: 1, DB_POOL_EFFECTIVE_CONNECTION_LIMIT: 1,
     DB_POOL_QUEUE_LIMIT: 2, DB_POOL_MAX_IDLE: 1, DB_POOL_IDLE_TIMEOUT_MS: 1000,
@@ -54,7 +58,8 @@ function runtime({ connect, query, execute, destroy } = {}) {
   }
   // 在独立作用域使用可控驱动验证真实工厂，避免生产代码增加测试注入接口。
   vm.runInNewContext(source.replace(/^import [\s\S]*? from ['"][^'"]+['"]\n/gm, '').replace(/^export /gm, ''), context)
-  return { pool: context.createMysqlPool({ host: 'local', port: 3306, user: 'test', database: 'test' }), stats, raw }
+  const config = { host: 'local', port: 3306, user: 'test', database: 'test' }
+  return { pool: context.createMysqlPool(config), createConnection: () => context.createMysqlConnection(config), stats, raw }
 }
 
 test('expired acquisition waiters free capacity while a lease remains occupied', async (t) => {
@@ -225,3 +230,44 @@ for (const method of ['query', 'execute']) {
     await pool.end()
   })
 }
+
+test('actual MySQL factories collect pooled and direct connection work per sampled request', async () => {
+  const { pool, createConnection } = runtime()
+  await withDatabaseRequestMetrics('mysql-request', async () => {
+    const pooled = await pool.getConnection()
+    await pooled.query('SELECT 1')
+    await pooled.beginTransaction()
+    await pooled.execute('SELECT 2')
+    await pooled.commit()
+    pooled.release()
+    const direct = await createConnection()
+    await direct.query('SELECT 3')
+    const metrics = snapshotDatabaseRequestMetrics()
+    assert.equal(metrics.acquireCount, 2)
+    assert.equal(metrics.queryCount, 5)
+    assert.equal(metrics.queryErrorCount, 0)
+  }, { sampleRate: 1 })
+  await pool.end()
+})
+
+test('acquisition and command timeouts from the MySQL factories are attributed exactly once', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const failure = Object.assign(new Error('query timeout'), { code: 'PROTOCOL_SEQUENCE_TIMEOUT' })
+  const { pool } = runtime({ query: async () => { throw failure } })
+  const held = await pool.getConnection()
+  await withDatabaseRequestMetrics('timed-out-request', async () => {
+    const pending = assert.rejects(pool.getConnection(), { code: 'DB_CONNECTION_ACQUIRE_TIMEOUT' })
+    t.mock.timers.tick(50)
+    await pending
+    await assert.rejects(held.query('SELECT 1'), (error) => error === failure)
+    const metrics = snapshotDatabaseRequestMetrics()
+    assert.equal(metrics.acquireCount, 1)
+    assert.equal(metrics.acquireErrorCount, 1)
+    assert.equal(metrics.acquireTimeoutCount, 1)
+    assert.equal(metrics.queryCount, 1)
+    assert.equal(metrics.queryErrorCount, 1)
+    assert.equal(metrics.queryTimeoutCount, 1)
+  }, { sampleRate: 1 })
+  held.release()
+  await pool.end()
+})

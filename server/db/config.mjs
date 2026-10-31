@@ -27,6 +27,8 @@ export const SQLITE_MMAP_BYTES = readNumberEnv('SQLITE_MMAP_BYTES', 64 * 1024 * 
 export const DB_CONNECT_TIMEOUT_MS = readNumberEnv('DB_CONNECT_TIMEOUT_MS', 10_000, { integer: true, min: 500, max: 120_000 })
 export const DB_QUERY_TIMEOUT_MS = readNumberEnv('DB_QUERY_TIMEOUT_MS', 45_000, { integer: true, min: 1000, max: 10 * 60_000 })
 export const DB_ACQUIRE_TIMEOUT_MS = readNumberEnv('DB_ACQUIRE_TIMEOUT_MS', 15_000, { integer: true, min: 500, max: 120_000 })
+// 请求级采样只记录数量和耗时，不保存 SQL、参数或结果；0 关闭，1 全量。
+export const DB_METRICS_SAMPLE_RATE = readNumberEnv('DB_METRICS_SAMPLE_RATE', 0.1, { min: 0, max: 1 })
 
 export function resolveMysqlPoolConnectionLimit({ requestedLimit, instanceCount, serverMaxConnections, reservedConnections }) {
   const requested = Math.max(1, Math.floor(Number(requestedLimit) || 1))

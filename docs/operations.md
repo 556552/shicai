@@ -48,6 +48,17 @@ npx playwright install chromium
 
 收藏脚本会在当前网页上下文中运行，因此页面理论上可观察脚本携带的凭据。系统只向脚本签发默认 24 小时、仅允许 `bookmark_save` 的独立 token，不得把普通访问 token 粘贴到收藏脚本；重新签发会立即撤销此前的收藏脚本 token，敏感部署还可调低 `BOOKMARK_TOKEN_TTL_MS`。跨源 Origin 反射仅对携带该有效作用域 token 的 `bookmark_save` 生效，其余接口仍执行正常来源校验。
 
+### 请求数据库耗时定位
+
+`DB_METRICS_SAMPLE_RATE` 控制服务端 HTTP 请求的数据库采样，默认 `0.1`（10%），`0` 关闭、`1` 全量，修改后重启应用生效。采样复用当前 `requestId`，在 `access.log` 的 `database` 字段记录摘要；产品行为统计开启时，其性能报表同时展示标准命令 API 的有效采样数、按命令的数据库热点和采样中最慢的请求；批量、上传和下载等专用接口的完整请求摘要保留在访问日志中，避免把同一请求的多次内部命令重复计入报表。关闭产品行为统计不会关闭运维访问日志中的数据库采样，需要时单独设置采样率为 `0`。
+
+- `acquireCount` / `acquireMs`：连接获取次数与累计毫秒，包含连接池排队和连接建立；`acquireErrorCount` / `acquireTimeoutCount` 记录获取失败与其中的超时次数。
+- `queryCount` / `queryMs`：`query`、`execute` 和事务控制调用次数与累计毫秒，失败调用也计入；`queryErrorCount` / `queryTimeoutCount` 记录调用失败与其中的超时次数。
+- 数据库摘要不保存 SQL 正文、参数或查询结果。耗时是各操作的累计时间，并发调用时可能超过请求总耗时，不能据此直接计算数据库占比或将两者相减作为应用耗时。
+- HTTP 响应完成或连接断开后停止累计；无请求作用域的后台任务不计入。未采样请求和旧日志缺少摘要时不按零耗时处理，样本较少时先观察，不直接推断全量请求表现。
+
+定位时先在性能报表按命令查看连接获取和 SQL 耗时，再用慢请求的 `requestId` 对照 `access.log`、`error.log`。连接获取高时核查并发和连接预算；SQL 次数高时检查重复查询和批量调用；SQL 总耗时高时结合 MySQL 查询分析定位具体索引或执行计划。临时排查可提高采样率，完成后恢复原值。
+
 ### 超大素材库的随机候选窗口语义
 
 为避免对整库做随机排序，生成时的候选集有数量上限：`max(5000, min(200000, 数量 × 8))`，开启公平性补偿时倍数为 20（唯一服务端实现在 `server/domain/random.repository.mjs`）。素材总量不超过上限时，全库参与随机；超过上限时，按随机（固定种子时为确定性）偏移取一段**按 id 连续**的候选窗口，末尾不足会环绕到开头补齐。窗口内部的加权抽取、去重和种子复现都是精确的，但**同一轮生成中窗口以外的素材必然不会被选中**，因此这不是全库均匀子采样：对超大素材库的“单轮公平性”只在窗口内成立，跨多轮生成时窗口位置随机移动，长期覆盖趋于均匀。固定种子会同时固定窗口偏移与窗口内抽取序列，保证历史规则可复现。如需单轮全库参与，可将素材库规模控制在候选上限内，或拆分素材库后使用多库按比例混合。
@@ -133,6 +144,7 @@ npm run check:structure
 - `APP_UID` / `APP_GID`：Compose 内 app 与数据库初始化进程的 UID/GID，默认 `1000:1000`；宿主机 `server-data` 必须归其所有。
 - `HSTS_HEADER`：Caddy 的 HSTS 值，默认只约束当前域名。只有确认全部子域永久支持 HTTPS 后才追加 `includeSubDomains`。
 - `DB_POOL_CONNECTION_LIMIT`：浏览器服务的 MySQL 连接池上限，默认 30，可根据 MySQL 总连接预算和应用实例数调整。
+- `DB_METRICS_SAMPLE_RATE`：HTTP 请求数据库耗时采样率，默认 `0.1`，范围 `0`–`1`；`0` 关闭、`1` 全量，见「请求数据库耗时定位」。
 - `COMPETITION_WORKER_TIMEOUT_MS` / `COMPETITION_WORKER_MAX_PENDING`：模拟排行榜工作线程的单任务执行超时与总在途上限，默认 30 秒 / 4 项（含正在执行的任务）。排队任务不提前计时，超时重建线程后继续后续任务，不回退到服务主线程。修改后重启服务生效。
 - `DOCUMENT_WORKER_TIMEOUT_MS` / `DOCUMENT_WORKER_MAX_PENDING`：文件目录、外链依赖发现和搜索分块后台队列，默认 120 秒 / 4 项；失败保留原文件并返回可重试错误，不回退到主线程解析。
 - `LIBRARY_FILE_READING_TIMEOUT_MS` / `LIBRARY_FILE_READING_MAX_PENDING`：交互式文件阅读的独立后台队列，默认 30 秒 / 4 项；与索引准备分离，HTTP 断连会取消所属任务。

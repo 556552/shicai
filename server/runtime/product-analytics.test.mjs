@@ -124,3 +124,28 @@ test('summarizes onboarding, retention, import drop-off and post-generation conv
   assert.equal(report.advancedFeatures.find((row) => row.key === 'smart_views').eventCount, 0)
   assert.equal(report.advancedFeatures.find((row) => row.key === 'automation').unused, true)
 })
+
+test('summarizes only sampled database operations without treating old commands as zero-cost samples', () => {
+  const database = {
+    requestId: 'request-001', sampleRate: 0.1,
+    acquireCount: 1, acquireMs: 30, acquireErrorCount: 0, acquireTimeoutCount: 0,
+    queryCount: 5, queryMs: 120, queryErrorCount: 1, queryTimeoutCount: 1,
+  }
+  const events = [
+    event('2026-11-01T08:00:00.000Z', 'actor-a', 'session-a', {
+      command: 'load_app_data', durationMs: 100, event: 'command', outcome: 'ok',
+    }),
+    event('2026-11-01T08:01:00.000Z', 'actor-a', 'session-a', {
+      command: 'load_app_data', durationMs: 140, event: 'command', outcome: 'error', database,
+    }),
+  ]
+  const report = summarizeProductAnalyticsEvents(events, { now: new Date('2026-11-01T09:00:00.000Z') })
+  assert.equal(report.reliability.requestCount, 2)
+  assert.equal(report.reliability.database.sampleCount, 1)
+  assert.equal(report.reliability.database.acquireP95Ms, 30)
+  assert.equal(report.reliability.database.queryCountP95, 5)
+  assert.equal(report.reliability.database.queryP95Ms, 120)
+  assert.equal(report.reliability.database.queryTimeoutCount, 1)
+  assert.equal(report.reliability.database.byCommand[0].command, 'load_app_data')
+  assert.equal(report.reliability.database.slowRequests[0].requestId, 'request-001')
+})
