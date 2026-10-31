@@ -2,8 +2,6 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 import { mockFeedbackApp } from './feedback-fixture'
 
-const CUSTOM_KNOWLEDGE_STORAGE_KEY = 'random-token-studio:ai-knowledge-entries:v1'
-
 async function openKnowledgeWorkspace(page: Page) {
   await page.goto('/?workspace=knowledge', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
@@ -18,7 +16,6 @@ async function commitSearch(page: Page, value: string) {
 
 test.beforeEach(async ({ context, page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.addInitScript((key) => window.localStorage.removeItem(key), CUSTOM_KNOWLEDGE_STORAGE_KEY)
   await mockFeedbackApp(context)
 })
 
@@ -68,7 +65,13 @@ test('custom knowledge remains accessible, editable and safely removable', async
 
   await expect(page.getByRole('heading', { name: '知识库端到端验收条目' })).toBeVisible()
   await expect(page.locator('.knowledge-section-number')).toHaveText(['01', '02', '03', '04'])
+  // 个人阅读页隐藏概览；刷新回知识库验证持久化数量，再搜索并打开已保存内容。
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByText('171 条知识 · 34 个分类 · 支持自定义扩展')).toBeVisible()
+  await commitSearch(page, '知识库端到端验收条目')
+  await page.locator('.knowledge-entry-row').filter({ hasText: '知识库端到端验收条目' }).click()
+  await expect(page.getByRole('heading', { name: '知识库端到端验收条目' })).toBeVisible()
 
   await page.getByRole('button', { name: '编辑', exact: true }).click()
   const editDialog = page.getByRole('dialog', { name: '编辑知识' })
@@ -80,6 +83,8 @@ test('custom knowledge remains accessible, editable and safely removable', async
   const deleteDialog = page.getByRole('dialog', { name: '删除这条知识？' })
   await expect(deleteDialog.getByText('内置知识不会受到影响。')).toBeVisible()
   await deleteDialog.getByRole('button', { name: '删除知识' }).click()
+  await expect(deleteDialog).toBeHidden()
+  await commitSearch(page, '')
   await expect(page.getByText('170 条知识 · 34 个分类 · 支持自定义扩展')).toBeVisible()
   await expect(page.getByRole('heading', { name: '知识库端到端验收条目（已编辑）' })).toHaveCount(0)
 })

@@ -39,9 +39,10 @@ import {
 } from './knowledgeCatalog'
 import {
   EMPTY_CUSTOM_KNOWLEDGE_DRAFT,
-  MAX_CUSTOM_KNOWLEDGE_ENTRIES,
   addCustomKnowledgeEntry,
   deleteCustomKnowledgeEntry,
+  exportCustomKnowledge,
+  importCustomKnowledge,
   knowledgeEntries,
   knowledgeEntryById,
   searchKnowledgeEntries,
@@ -55,6 +56,7 @@ import {
   type UserKnowledgeEntry,
 } from './knowledgeWorkspaceStore'
 import { WorkspacePageHeader } from './workspaceIdentity'
+import { LocalKnowledgeTransfer } from './LocalKnowledgeTransfer'
 
 type KnowledgeView = 'all' | 'categories' | 'sources' | 'entry'
 type KnowledgeMainView = Exclude<KnowledgeView, 'entry'>
@@ -288,42 +290,47 @@ function KnowledgeEditorDialog({ editing, initialDraft, onClose, onSaved }: {
   const errorId = useId()
   // 校验文案和字段共享标识，让错误态及辅助技术指向同一处反馈。
   const fieldNames: Record<keyof CustomKnowledgeDraft, string> = { title: '标题 必填', category: '分类 必填', summary: '摘要 必填', body: '正文 必填', sourceUrl: '来源链接', sourceLabel: '来源名称', tags: '标签' }
-  const fieldError = (key: keyof CustomKnowledgeDraft) => ({ 'aria-label': fieldNames[key], 'aria-invalid': errors[key] ? true : undefined, 'aria-describedby': errors[key] ? `${errorId}-${key}` : undefined })
+  const fieldError = (key: keyof CustomKnowledgeDraft) => ({ disabled: saving, 'aria-label': fieldNames[key], 'aria-invalid': errors[key] ? true : undefined, 'aria-describedby': errors[key] ? `${errorId}-${key}` : undefined })
   const [submitError, setSubmitError] = useState('')
+  const [saving, setSaving] = useState(false)
+  const submitting = useRef(false)
   const [tagsText, setTagsText] = useState(initialDraft.tags.join('，'))
   function update<Key extends keyof CustomKnowledgeDraft>(key: Key, value: CustomKnowledgeDraft[Key]) {
     setDraft((current) => ({ ...current, [key]: value }))
     setErrors((current) => current[key] ? { ...current, [key]: undefined } : current)
     setSubmitError('')
   }
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitting.current) return
     const pending = { ...draft, tags: tagsText.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean) }
     const result = validateCustomKnowledgeDraft(pending)
     if (!result.valid) {
       setErrors(result.errors)
-      setSubmitError('请检查必填内容和来源链接后重试。')
+      setSubmitError(Object.values(result.errors).join(' '))
       return
     }
-    const saved = editing ? updateCustomKnowledgeEntry(editing.id, result.value) : addCustomKnowledgeEntry(result.value)
-    if (!saved) {
-      setSubmitError(editing ? '这条知识已不存在，请关闭后刷新知识库。' : `最多可保存 ${MAX_CUSTOM_KNOWLEDGE_ENTRIES} 条自定义知识，请整理后再添加。`)
-      return
-    }
-    onSaved(saved)
+    submitting.current = true
+    setSaving(true)
+    try {
+      const saved = editing ? await updateCustomKnowledgeEntry(editing.id, result.value, editing.entry) : await addCustomKnowledgeEntry(result.value)
+      onSaved(saved)
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : '保存失败，请保留内容后重试。')
+    } finally { submitting.current = false; setSaving(false) }
   }
   const hasFieldErrors = Object.values(errors).some(Boolean)
   return (
     <DialogPortal>
-      <NativeDialog className={hasFieldErrors ? 'knowledge-editor-dialog is-invalid' : 'knowledge-editor-dialog'} label={editing ? '编辑知识' : '添加知识'} title={editing ? '编辑知识' : '添加知识'} onClose={onClose} footer={<><NativeButton variant="secondary" onClick={onClose}>取消</NativeButton><NativeButton type="submit" form="knowledge-editor-form" variant="primary">{editing ? '保存更改' : '添加知识'}</NativeButton></>}>
-        <form id="knowledge-editor-form" className="knowledge-editor-form" data-invalid={hasFieldErrors || undefined} onSubmit={submit}>
-          <label><span id={`${errorId}-title-label`}>标题 <i>· 必填</i></span><NativeTextField autoFocus {...fieldError('title')} value={draft.title} onChange={(event) => update('title', event.currentTarget.value)} placeholder="例如：客服 RAG 的引用规范" />{errors.title ? <small id={`${errorId}-title`} role="alert">请输入标题</small> : null}</label>
-          <label><span id={`${errorId}-category-label`}>分类 <i>· 必填</i></span><NativeTextField {...fieldError('category')} value={draft.category} onChange={(event) => update('category', event.currentTarget.value)} placeholder="选择已有名称或输入新分类" />{errors.category ? <small id={`${errorId}-category`} role="alert">请输入分类</small> : null}</label>
-          <label className="knowledge-editor-wide"><span id={`${errorId}-summary-label`}>摘要 <i>· 必填</i></span><NativeTextArea rows={1} {...fieldError('summary')} value={draft.summary} onChange={(event) => update('summary', event.currentTarget.value)} placeholder="用一句话说明这条知识解决什么问题" />{errors.summary ? <small id={`${errorId}-summary`} role="alert">请输入摘要</small> : null}</label>
-          <label className="knowledge-editor-wide"><span id={`${errorId}-body-label`}>正文 <i>· 必填</i></span><NativeTextArea rows={1} {...fieldError('body')} value={draft.body} onChange={(event) => update('body', event.currentTarget.value)} placeholder="记录原理、做法、约束、示例或其他需要长期保存的内容" />{errors.body ? <small id={`${errorId}-body`} role="alert">请输入正文</small> : null}</label>
-          <label className="knowledge-editor-wide knowledge-editor-optional"><span>标签</span><NativeTextField value={tagsText} onChange={(event) => { setTagsText(event.currentTarget.value); setSubmitError('') }} placeholder="RAG，检索，引用（用逗号分隔）" /></label>
-          <label className="knowledge-editor-optional"><span>来源名称</span><NativeTextField value={draft.sourceLabel} onChange={(event) => update('sourceLabel', event.currentTarget.value)} placeholder="文档、论文或团队名称" /></label>
-          <label className="knowledge-editor-source-url"><span id={`${errorId}-sourceUrl-label`}>来源链接</span><NativeTextField inputMode="url" {...fieldError('sourceUrl')} value={draft.sourceUrl} onChange={(event) => update('sourceUrl', event.currentTarget.value)} placeholder="https://…" />{errors.sourceUrl ? <small id={`${errorId}-sourceUrl`} role="alert">请输入有效的 http 或 https 链接</small> : null}</label>
+      <NativeDialog className={hasFieldErrors ? 'knowledge-editor-dialog is-invalid' : 'knowledge-editor-dialog'} data-dialog-busy={saving} label={editing ? '编辑知识' : '添加知识'} title={editing ? '编辑知识' : '添加知识'} onClose={onClose} footer={<><NativeButton variant="secondary" disabled={saving} onClick={onClose}>取消</NativeButton><NativeButton type="submit" form="knowledge-editor-form" variant="primary" busy={saving}>{editing ? '保存更改' : '添加知识'}</NativeButton></>}>
+        <form id="knowledge-editor-form" className="knowledge-editor-form" data-invalid={hasFieldErrors || undefined} onSubmit={(event) => { void submit(event) }}>
+          <label><span id={`${errorId}-title-label`}>标题 <i>· 必填</i></span><NativeTextField autoFocus {...fieldError('title')} value={draft.title} onChange={(event) => update('title', event.currentTarget.value)} placeholder="例如：客服 RAG 的引用规范" />{errors.title ? <small id={`${errorId}-title`} role="alert">{errors.title}</small> : null}</label>
+          <label><span id={`${errorId}-category-label`}>分类 <i>· 必填</i></span><NativeTextField {...fieldError('category')} value={draft.category} onChange={(event) => update('category', event.currentTarget.value)} placeholder="选择已有名称或输入新分类" />{errors.category ? <small id={`${errorId}-category`} role="alert">{errors.category}</small> : null}</label>
+          <label className="knowledge-editor-wide"><span id={`${errorId}-summary-label`}>摘要 <i>· 必填</i></span><NativeTextArea rows={1} {...fieldError('summary')} value={draft.summary} onChange={(event) => update('summary', event.currentTarget.value)} placeholder="用一句话说明这条知识解决什么问题" />{errors.summary ? <small id={`${errorId}-summary`} role="alert">{errors.summary}</small> : null}</label>
+          <label className="knowledge-editor-wide"><span id={`${errorId}-body-label`}>正文 <i>· 必填</i></span><NativeTextArea rows={1} {...fieldError('body')} value={draft.body} onChange={(event) => update('body', event.currentTarget.value)} placeholder="记录原理、做法、约束、示例或其他需要长期保存的内容" />{errors.body ? <small id={`${errorId}-body`} role="alert">{errors.body}</small> : null}</label>
+          <label className="knowledge-editor-wide knowledge-editor-optional"><span>标签</span><NativeTextField disabled={saving} value={tagsText} onChange={(event) => { setTagsText(event.currentTarget.value); setSubmitError('') }} placeholder="RAG，检索，引用（用逗号分隔）" /></label>
+          <label className="knowledge-editor-optional"><span>来源名称</span><NativeTextField disabled={saving} value={draft.sourceLabel} onChange={(event) => update('sourceLabel', event.currentTarget.value)} placeholder="文档、论文或团队名称" /></label>
+          <label className="knowledge-editor-source-url"><span id={`${errorId}-sourceUrl-label`}>来源链接</span><NativeTextField inputMode="url" {...fieldError('sourceUrl')} value={draft.sourceUrl} onChange={(event) => update('sourceUrl', event.currentTarget.value)} placeholder="https://…" />{errors.sourceUrl ? <small id={`${errorId}-sourceUrl`} role="alert">{errors.sourceUrl}</small> : null}</label>
           {submitError ? <p className="knowledge-editor-submit-error" role="alert">{submitError}</p> : null}
         </form>
       </NativeDialog>
@@ -344,6 +351,9 @@ export function KnowledgeWorkspace() {
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
   const [editor, setEditor] = useState<{ draft: CustomKnowledgeDraft; entry?: UserKnowledgeEntry } | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<UserKnowledgeEntry | null>(null)
+  const [deleteError, setDeleteError] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  const deletingRef = useRef(false)
   const selectedEntry = knowledgeEntryById(state, state.selectedEntryId) ?? entries[0]
   const visibleEntries = useMemo(() => searchKnowledgeEntries(entries.filter((entry) => {
     if (categoryFilter && entry.category !== categoryFilter) return false
@@ -403,6 +413,19 @@ export function KnowledgeWorkspace() {
   function beginAdd(category = '') {
     setEditor({ draft: { ...customDraftFromEntry(), category } })
   }
+  async function deleteKnowledge() {
+    if (!deleteTarget || deletingRef.current) return
+    deletingRef.current = true
+    setDeleting(true)
+    setDeleteError('')
+    try {
+      await deleteCustomKnowledgeEntry(deleteTarget.id, deleteTarget.entry)
+      setDeleteTarget(null)
+      setView('all')
+      scrollPageTo(0)
+    } catch (error) { setDeleteError(error instanceof Error ? error.message : '删除失败，请重试。') }
+    finally { deletingRef.current = false; setDeleting(false) }
+  }
   const isEmptyResult = view !== 'entry' && Boolean(query.trim() || categoryFilter || sourceFilter !== 'all') && !visibleEntries.length
   return (
     <section className="workspace-module-page knowledge-workspace-page" ref={pageRef}
@@ -410,6 +433,7 @@ export function KnowledgeWorkspace() {
       data-empty={isEmptyResult || undefined}>
       {view === 'entry' && selectedEntry?.kind === 'custom' ? <h1 className="knowledge-personal-title">我的知识条目</h1> : null}
       <WorkspacePageHeader module="knowledge" eyebrow="知识空间" title="AI 知识库" description={`${entries.length} 条知识 · ${knowledgeCategoryCounts(entries).length} 个分类 · 支持自定义扩展`} actions={!isEmptyResult ? <NativeButton variant="primary" onClick={() => beginAdd()}>添加知识</NativeButton> : undefined} />
+      <LocalKnowledgeTransfer name="AI 知识" fileName="ai-knowledge.json" exportData={exportCustomKnowledge} importData={importCustomKnowledge} />
       <div className="knowledge-toolbar">
         <div className="knowledge-search-field"><span>搜索 AI 知识</span><BufferedSearchField aria-label="搜索 AI 知识" placeholder="搜索标题、正文、分类或标签…" value={query} onValueChange={updateQuery} /></div>
         <NativeSegmentedControl label="知识库视图" value={view === 'entry' ? lastMainView : view} onChange={openMainView} options={MAIN_VIEW_OPTIONS} />
@@ -419,7 +443,7 @@ export function KnowledgeWorkspace() {
         {sourceFilter !== 'all' ? <NativeButton onClick={() => { setSourceFilter('all'); scrollPageTo(0) }}>来源：{sourceFilter === 'built-in' ? '内置知识' : '自定义知识'} ×</NativeButton> : null}
       </div>
       <div className="knowledge-content">
-        {view === 'entry' && selectedEntry ? <KnowledgeEntryArticle entry={selectedEntry} entries={entries} onBack={returnToMainView} onDelete={setDeleteTarget} onEdit={(entry) => setEditor({ draft: customDraftFromEntry(entry), entry })} onOpen={openEntry} />
+        {view === 'entry' && selectedEntry ? <KnowledgeEntryArticle entry={selectedEntry} entries={entries} onBack={returnToMainView} onDelete={(entry) => { setDeleteError(''); setDeleteTarget(entry) }} onEdit={(entry) => setEditor({ draft: customDraftFromEntry(entry), entry })} onOpen={openEntry} />
           : query.trim() || categoryFilter || sourceFilter !== 'all' ? (
           <section className="knowledge-results"><header><div><h2>知识条目</h2><p>搜索与筛选结果<span className="visually-hidden">，{visibleEntries.length} 条结果</span></p></div></header><KnowledgeEntryList entries={visibleEntries} onAdd={() => beginAdd(categoryFilter ?? '')} onOpen={openEntry} /></section>
         ) : view === 'all' ? <KnowledgeOverview entries={entries} onAdd={() => beginAdd()} onOpen={openEntry} onOpenCategory={showCategory} />
@@ -428,7 +452,7 @@ export function KnowledgeWorkspace() {
               : null}
       </div>
       {editor ? <KnowledgeEditorDialog editing={editor.entry} initialDraft={editor.draft} onClose={() => setEditor(null)} onSaved={(entry) => { setEditor(null); openEntry(knowledgeEntryById({ ...state, customEntries: [entry, ...state.customEntries.filter((candidate) => candidate.id !== entry.id)] }, entry.id) ?? entries[0]) }} /> : null}
-      {deleteTarget ? <DialogPortal><NativeDialog className="knowledge-delete-dialog" label="删除知识" title="删除这条知识？" onClose={() => setDeleteTarget(null)} footer={<><NativeButton variant="secondary" onClick={() => setDeleteTarget(null)}>取消</NativeButton><NativeButton variant="danger-filled" onClick={() => { deleteCustomKnowledgeEntry(deleteTarget.id); setDeleteTarget(null); setView('all'); scrollPageTo(0) }}>删除知识</NativeButton></>}><p className="knowledge-delete-warning">“{deleteTarget.title}”将从当前知识库中移除，此操作不可撤销。</p><p>内置知识不会受到影响。</p></NativeDialog></DialogPortal> : null}
+      {deleteTarget ? <DialogPortal><NativeDialog className="knowledge-delete-dialog" data-dialog-busy={deleting} label="删除知识" title="删除这条知识？" onClose={() => setDeleteTarget(null)} footer={<><NativeButton variant="secondary" disabled={deleting} onClick={() => setDeleteTarget(null)}>取消</NativeButton><NativeButton variant="danger-filled" busy={deleting} onClick={deleteKnowledge}>删除知识</NativeButton></>}><p className="knowledge-delete-warning">“{deleteTarget.title}”将从当前知识库中移除，此操作不可撤销。</p><p>内置知识不会受到影响。</p>{deleteError ? <p role="alert">{deleteError}</p> : null}</NativeDialog></DialogPortal> : null}
     </section>
   )
 }

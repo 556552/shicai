@@ -19,7 +19,7 @@ import type { useBackgroundLibrary } from './useBackgroundLibrary'
 import { validateBrowserBackupRestoreFiles } from './appStateHelpers'
 
 type BackupBackground = Pick<ReturnType<typeof useBackgroundLibrary>, 'refreshAfterRestore' | 'summary'>
-type BackupFileBackend = Pick<ReturnType<typeof useFileBackend>, 'exportTextFile' | 'importTextFile'>
+type BackupFileBackend = Pick<ReturnType<typeof useFileBackend>, 'exportTextFile'>
 type BackupOpsBackend = Pick<ReturnType<typeof useOpsBackend>, 'createBackup' | 'restoreBackup'>
 
 type UseBackupActionsOptions = {
@@ -34,7 +34,7 @@ type UseBackupActionsOptions = {
   setNotice: (message: string) => void
 }
 
-/** 导出与恢复完整备份，统一浏览器 ZIP 和桌面 JSON 两条运行时路径。 */
+/** 导出与恢复完整备份；桌面 JSON 超出恢复预算时复用 ZIP。 */
 export function useBackupActions({
   applyData,
   background,
@@ -46,17 +46,28 @@ export function useBackupActions({
   runAction,
   setNotice,
 }: UseBackupActionsOptions) {
+  async function exportZipBackup() {
+    const exported = await downloadBackupZipFromBrowser()
+    const warningSummary = exported.warningCount ? `；警告 ${exported.warningCount} 条` : ''
+    setNotice(`已发起完整备份下载：${exported.fileName}；图片数据 ${formatFileSize(exported.assetBytes)}${warningSummary}`)
+  }
+
   async function exportBackup() {
-    if (browserMode) {
-      await runAction(async () => {
-        const exported = await downloadBackupZipFromBrowser()
-        const warningSummary = exported.warningCount ? `；警告 ${exported.warningCount} 条` : ''
-        setNotice(`已下载完整备份：${exported.fileName}；图片数据 ${formatFileSize(exported.assetBytes)}${warningSummary}`)
-      })
-      return
-    }
     await runAction(async () => {
-      const backup = await opsBackend.createBackup()
+      if (browserMode) {
+        await exportZipBackup()
+        return
+      }
+      let backup: BackupData
+      try {
+        backup = await opsBackend.createBackup()
+      } catch (error) {
+        const code = error instanceof Error && 'code' in error ? error.code : ''
+        // 仅容量拒绝可切换格式；鉴权、数据库或文件错误保持原样，避免掩盖失败。
+        if (code !== 'BACKUP_JSON_BODY_BUDGET_EXCEEDED' && code !== 'BACKUP_JSON_ASSET_BUDGET_EXCEEDED') throw error
+        await exportZipBackup()
+        return
+      }
       const content = JSON.stringify(backup)
       const fileName = `random-token-backup-${dateStamp()}.json`
       const backupSummary = `图片数据 ${formatFileSize(backup.assetBytes ?? 0)}`
@@ -79,7 +90,7 @@ export function useBackupActions({
 
   async function restoreBrowserBackup(imported: File) {
     await runAction(async () => {
-      // 浏览器直接上传磁盘 File；即使服务端预算为 GiB，也不会先在 JS 构造整块 ArrayBuffer。
+      // 两端直接上传磁盘 File；即使服务端预算为 GiB，也不会先在 JS 构造整块 ArrayBuffer。
       const result = await restoreBackupZipFromBrowser<MutationResult>(imported)
       applyData(result.data)
       await background.refreshAfterRestore()
@@ -107,7 +118,8 @@ export function useBackupActions({
   }
 
   async function restoreBackupFromFile() {
-    if (browserMode) {
+    await runAction(async () => {
+      // WebView 与浏览器共用文件选择，ZIP 和 JSON 均按服务端预算验证。
       const capabilities = await loadLibraryFileCapabilities()
       const maxZipBytes = capabilities.maxZipRestoreBytes ?? BROWSER_BACKUP_RESTORE_MAX_BYTES
       const maxJsonBytes = capabilities.maxJsonRestoreBytes ?? BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES
@@ -136,19 +148,6 @@ export function useBackupActions({
         return
       }
       await requestBackupRestoreConfirmation(backup, imported.name, () => restoreParsedBackup(backup))
-      return
-    }
-
-    await runAction(async () => {
-      const imported = await fileBackend.importTextFile()
-      if (!imported) return
-      let backup: BackupData
-      try {
-        backup = JSON.parse(imported.content) as BackupData
-      } catch {
-        throw new Error('备份文件格式不正确')
-      }
-      await requestBackupRestoreConfirmation(backup, imported.fileName, () => restoreParsedBackup(backup))
     })
   }
 

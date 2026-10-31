@@ -124,6 +124,8 @@ git rev-parse origin/main
 - `git status --short` 没有输出。
 - `HEAD` 与准备发布的 `origin/main` 完整 SHA 一致。
 
+发布脚本会在构建前直接查询远端分支并核对当前分支和 SHA；其他产品部署可通过 `DEPLOY_REMOTE` / `DEPLOY_BRANCH` 配置来源，默认 `origin` / `main`，不能跳过已推送检查。
+
 工作区干净但本地落后时：
 
 ```bash
@@ -273,17 +275,22 @@ ROLLBACK_RELEASE=app.prev-<release-id> npm run rollback:cloud
 
 ## 9. 备份策略
 
+部署、回滚和备份的运维锁默认位于应用目录的父目录 `.ops.lock`，发布同步不会覆盖该文件。需要自定义时，在部署 `.env` 配置同一个 `OPS_LOCK_FILE`，且放在 `APP_DIR` 之外；显式环境变量可覆盖，但各入口必须保持一致。升级锁位置时应先等待旧版部署/备份完成，避免新旧入口分别持锁。
+
 当前服务器 cron 策略为：
 
 ```text
 30 3 * * *          每天 03:30 检查
 BACKUP_INTERVAL_DAYS=14
+OPS_BACKUP_GRACE_HOURS=24
 BACKUP_KEEP_COUNT=1
 RETENTION_DAYS=14
 RECYCLE_BIN_RETENTION_DAYS=14
 ```
 
 也就是 cron 每天运行，但只有距离最近成功完整备份满 14 天时才创建新备份；新备份成功并校验后清理旧备份，只保留最近 1 份。正常部署设置 `BACKUP_BEFORE_DEPLOY=0`，不要部署一次备份一次。
+
+将 `BACKUP_INTERVAL_DAYS` 配置在生产 `.env`，cron 安装器和应用容器共用该值；未在安装命令中显式覆盖时，cron 每次运行读取最新 `.env`；调整周期后只需重启应用同步告警阈值。显式安装参数会固定为覆盖值，需重新安装 cron 才会改变。过期告警默认在周期结束再加 `OPS_BACKUP_GRACE_HOURS`（24 小时）后触发，也可用 `OPS_BACKUP_MAX_AGE_HOURS` 显式覆盖；旧配置若仍设为 48，应清空覆盖值才会使用共享周期。
 
 检查定时任务、最近备份和校验状态：
 

@@ -1,9 +1,26 @@
 #!/usr/bin/env bash
-# 部署、回滚与完整备份共用 ${APP_DIR}/.ops.lock，覆盖停写与目录切换窗口。
+# 部署、回滚与完整备份共用应用目录外的锁，避免 rsync --delete 删除正在持有的 inode。
 # 在已设置 APP_DIR 后 source。Linux 用 flock；无 flock 时用目录锁（本机测试）。
 
 ops_lock_file() {
-  printf '%s' "${OPS_LOCK_FILE:-${APP_DIR}/.ops.lock}"
+  local lock="${OPS_LOCK_FILE:-}"
+  if [[ -z "${lock}" && -f "${APP_DIR}/.env" ]]; then
+    lock="$(. "${APP_DIR}/.env"; printf '%s' "${OPS_LOCK_FILE:-}")" || return 1
+  fi
+  lock="${lock:-$(dirname "${APP_DIR}")/.ops.lock}"
+  local app_root lock_root
+  mkdir -p "${APP_DIR}" "$(dirname "${lock}")" || return 1
+  app_root="$(cd "${APP_DIR}" && pwd -P)" || return 1
+  lock_root="$(cd "$(dirname "${lock}")" && pwd -P)" || return 1
+  # 自定义路径也必须在发布目录之外；解析目录符号链接并拒绝锁文件本身的符号链接。
+  case "${lock_root}/" in
+    "${app_root}/"*) echo "OPS_LOCK_FILE 必须放在 APP_DIR 之外" >&2; return 1 ;;
+  esac
+  if [[ -L "${lock}" ]]; then
+    echo "OPS_LOCK_FILE 不能是符号链接" >&2
+    return 1
+  fi
+  printf '%s/%s' "${lock_root}" "$(basename "${lock}")"
 }
 
 release_ops_lock() {
@@ -18,7 +35,7 @@ acquire_ops_lock() {
     return 0
   fi
   local lock
-  lock="$(ops_lock_file)"
+  lock="$(ops_lock_file)" || return 1
   mkdir -p "$(dirname "${lock}")"
   if command -v flock >/dev/null 2>&1; then
     exec 200>"${lock}"

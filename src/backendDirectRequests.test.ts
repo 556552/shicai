@@ -164,6 +164,35 @@ describe('direct request session isolation', () => {
   })
 })
 
+describe('desktop ZIP backup download', () => {
+  it('uses the sidecar credentials and hands the complete Blob to WebView download', async () => {
+    Object.assign(window, { __TAURI_INTERNALS__: {} })
+    resolveDesktopServiceMock.mockResolvedValue({ accessToken: 'audit-current-placeholder', baseUrl: 'http://127.0.0.1:42002', generation: 2 })
+    const backend = await import('./backend')
+    const link = { href: '', download: '', click: vi.fn() }
+    const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:backup-fixture')
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    vi.stubGlobal('document', { createElement: vi.fn(() => link), body: { appendChild: vi.fn(), removeChild: vi.fn() } })
+    const fetchMock = vi.fn().mockResolvedValue(new Response('zip-fixture', { headers: {
+      'content-type': 'application/zip', 'content-disposition': 'attachment; filename="full.zip"',
+      'x-backup-asset-bytes': '11', 'x-backup-warning-count': '0',
+    } }))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      await expect(backend.downloadBackupZipFromBrowser()).resolves.toEqual({ fileName: 'full.zip', assetBytes: 11, warningCount: 0 })
+      const [url, request] = fetchMock.mock.calls[0] as [string, RequestInit]
+      expect(url).toBe('http://127.0.0.1:42002/api/download_backup_zip')
+      expect(new Headers(request.headers).get('x-access-token')).toBe('audit-current-placeholder')
+      expect(await (createObjectURL.mock.calls[0][0] as Blob).text()).toBe('zip-fixture')
+      expect(link.download).toBe('full.zip')
+      expect(link.click).toHaveBeenCalledOnce()
+    } finally {
+      createObjectURL.mockRestore()
+      revokeObjectURL.mockRestore()
+    }
+  })
+})
+
 describe('direct request desktop discovery deadlines', () => {
   it.each(['ops', 'asset', 'backup', 'restore'] as const)('times out stalled %s discovery and recovers on the next request', async (kind) => {
     vi.useFakeTimers()

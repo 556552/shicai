@@ -2603,7 +2603,8 @@ private struct SettingsView: View {
     @EnvironmentObject private var store: WorkspaceStore
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.locale) private var locale
-    @AppStorage("apple.serviceURL") private var serviceURL = ""
+    // 地址编辑只是草稿，连接成功后由 Store 连同对应凭据保存。
+    @State private var serviceURL = ""
     @State private var servicePassword = ""
     @State private var showingGovernance = false
     @State private var exportingBackup = false
@@ -2767,7 +2768,10 @@ private struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .onAppear { desiredRetention = store.snapshot.settings.double("memoryDesiredRetention", default: 0.9) }
+        .onAppear {
+            desiredRetention = store.snapshot.settings.double("memoryDesiredRetention", default: 0.9)
+            serviceURL = UserDefaults.standard.string(forKey: "apple.serviceURL") ?? ""
+        }
         .sheet(isPresented: $showingGovernance) { GovernanceView() }
         .sheet(isPresented: $showingAnalytics) { AnalyticsDashboardSheet() }
         .sheet(isPresented: $showingConfigTemplates) { ConfigTemplateCenterSheet() }

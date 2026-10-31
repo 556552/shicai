@@ -1,3 +1,5 @@
+import { acquireBackupGcLease } from './backup-gc-lease.mjs'
+import { removeUnreferencedMaterialFiles } from '../media/assets.mjs'
 import { libraryDirectories } from './library-file-directories.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
@@ -18,37 +20,27 @@ const FILE_COLUMNS = ['group_id', 'file_name', 'relative_path', 'mime_type', 'fi
 const RESOURCE_COLUMNS = ['file_id', 'role', 'relative_path', 'path_hash', 'file_name', 'mime_type', 'file_size', 'content_hash', 'file_path', 'created_at']
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 const dateTime = (value) => normalizedBackupDateTime(value instanceof Date ? value.toISOString() : value)
-const BACKUP_GC_LOCK = 'library-file-backup-gc'
-let localLeaseHeld = false
-const localLeaseWaiters = []
-
-async function acquireBackupGcLease(conn, waitSeconds) {
-  if (conn.driver === 'mysql') {
-    const [[row]] = await conn.query('SELECT GET_LOCK(?, ?) AS acquired', [BACKUP_GC_LOCK, waitSeconds])
-    if (Number(row?.acquired) !== 1) return null
-    return () => conn.query('SELECT RELEASE_LOCK(?) AS released', [BACKUP_GC_LOCK]).catch(() => undefined)
-  }
-  // 桌面 SQLite 的多个连接共享同一进程锁；GC 不排队，备份按次序领取。
-  if (localLeaseHeld) {
-    if (!waitSeconds) return null
-    await new Promise((resolve) => localLeaseWaiters.push(resolve))
-  } else localLeaseHeld = true
-  return () => { const next = localLeaseWaiters.shift(); if (next) next(); else localLeaseHeld = false }
-}
-
 /** 一致性快照开始到所有原件读取结束之间保护旧路径，转换和数据库写入仍可并行。 */
 export async function withLibraryFileBackupLease(conn, handler) {
   const release = await acquireBackupGcLease(conn, 5)
   if (!release) throw new Error('完整文件备份正在运行，请稍后重试')
   try { return await handler() } finally {
     await release()
-    await drainLibraryFileGc((paths) => removeUnreferencedLibraryFilePaths(conn, paths, { defer: false }))
+    await drainLibraryFileGc((paths) => removeUnreferencedBackupMedia(conn, paths))
       .catch((error) => console.warn(`[library-files] 备份后的延迟回收将在后续重试：${error.message}`))
   }
 }
 
 export function startLibraryFileGc(withConnection) {
-  startLibraryFileGcRetry((paths) => withConnection((conn) => removeUnreferencedLibraryFilePaths(conn, paths, { defer: false })))
+  startLibraryFileGcRetry((paths) => withConnection((conn) => removeUnreferencedBackupMedia(conn, paths)))
+}
+
+// 持久队列复用同一重试周期，图片和文件原件各自核对引用，不跨域删除。
+async function removeUnreferencedBackupMedia(conn, paths) {
+  const library = paths.filter((value) => value.startsWith('uploads/library-files/'))
+  const material = paths.filter((value) => !value.startsWith('uploads/library-files/'))
+  return await removeUnreferencedLibraryFilePaths(conn, library, { defer: false })
+    && await removeUnreferencedMaterialFiles(conn, material, { defer: false })
 }
 
 /** 原件和资源包不属于图片域；数据库快照只采集元数据，二进制随后按独立路径处理。 */
@@ -84,13 +76,12 @@ export async function populateBackupLibraryFiles(rows, { assetMode, zipFiles, re
   const previewReferences = new Set(rows.resources.map((resource) => `${resource.file_id}:${resource.file_path}`))
   if (rows.files.some((file) => file.preview_path && !previewReferences.has(`${file.id}:${file.preview_path}`))) throw new Error('文件备份预览缺少资源记录')
   const bytes = [...unique.values()].reduce((total, row) => total + Number(row.file_size), 0)
-  const limit = assetMode === 'path' ? LIBRARY_FILE_BACKUP_MAX_BYTES : Math.min(LIBRARY_FILE_BACKUP_MAX_BYTES, Math.floor(MAX_JSON_BODY_BYTES / 2))
-  if (!Number.isSafeInteger(bytes) || bytes > limit) throw new Error('文件备份超过二进制容量限制，请使用 ZIP 备份或调整备份容量')
+  if (!Number.isSafeInteger(bytes) || bytes > LIBRARY_FILE_BACKUP_MAX_BYTES) throw new Error('文件备份超过二进制容量限制，请调整备份容量')
   if (assetMode === 'base64') {
     // JSON 会在每个逻辑副本和预览引用重复序列化正文，预算不能只按物理去重后的字节计算。
     const serializedBytes = allRows.reduce((total, row) => total + Math.ceil(Number(row.file_size) / 3) * 4, 0)
       + rows.files.reduce((total, file) => total + (file.preview_path ? Math.ceil(Number(unique.get(file.preview_path)?.file_size || 0) / 3) * 4 : 0), 0)
-    if (!Number.isSafeInteger(serializedBytes) || serializedBytes > Math.floor(MAX_JSON_BODY_BYTES / 2)) throw new Error('文件副本超过 JSON 备份容量，请使用 ZIP 备份')
+    if (!Number.isSafeInteger(serializedBytes) || serializedBytes > Math.floor(MAX_JSON_BODY_BYTES / 2)) throw Object.assign(new Error('文件副本超过 JSON 备份容量，请使用 ZIP 备份'), { code: 'BACKUP_JSON_ASSET_BUDGET_EXCEEDED' })
     reserveJsonAssetBytes?.(serializedBytes)
   }
   const byStoredPath = new Map()

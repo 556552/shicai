@@ -18,5 +18,7 @@
   "assetTotalBytes": 23700000,
   "pdfJsAssetBytes": 3700000,
   "singleAssetBytes": 8000000,
-  "anonymousChunkBytes": 700000
+  "anonymousChunkBytes": 700000,
+  "initialFontBytes": 8000000,
+  "initialFontRequestCount": 1
 }

@@ -99,6 +99,7 @@ npm run check:structure
 - `TRUST_PROXY_HEADERS`：是否信任 `X-Forwarded-*` 请求头，服务直启默认关闭；官方 Compose 中 app 不对外暴露且只接受 Caddy 转发，因此默认开启。仅在可信反向代理会覆盖这些头时设置为 `1`。
 - `ACCESS_COOKIE_SECURE`：访问 cookie 的 `Secure` 策略，默认 `auto`；HTTPS 或可信代理上报 `x-forwarded-proto=https` 时自动启用，也可设置为 `1` 强制启用。
 - `ACCESS_MAX_FAILURES` / `ACCESS_FAILURE_WINDOW_MS`：访问密码错误限流，默认 10 分钟内最多 8 次。
+- `ACCESS_FAILURE_SOURCE_LIMIT`：登录失败来源记录上限，默认 10000，范围 1–100000；满时新来源返回 429，保留未到期锁定，记录过期后自动恢复容量。
 - `ACCESS_PASSWORD_MAX_CONCURRENT` / `ACCESS_PASSWORD_MAX_INFLIGHT_PER_IP`：PBKDF2 校验的全局与单 IP 并发上限，默认分别为 4 和 1，避免并发登录耗尽服务线程池。
 - `ACCESS_TOKEN_TTL_MS`：浏览器访问 token 和 cookie 有效期，默认 7 天。
 - `BOOKMARK_TOKEN_TTL_MS`：收藏脚本专用 token 有效期，默认 24 小时且不能超过普通访问 token；该 token 只允许执行 `bookmark_save`。
@@ -166,7 +167,9 @@ npm run check:structure
 - `OPS_ALERT_WEBHOOK_URL`：可选运维告警 webhook。配置后健康检查发现数据库、磁盘或备份异常会发送 JSON。
 - `OPS_ALERT_MIN_INTERVAL_MS`：相同告警的最小发送间隔，默认 1 小时。
 - `OPS_ALERT_TIMEOUT_MS`：运维告警请求超时，默认 5 秒，范围 500-60000 毫秒。
-- `OPS_BACKUP_MAX_AGE_HOURS`：最近备份超过多少小时算过期，默认 48 小时。
+- `BACKUP_INTERVAL_DAYS`：定时备份周期，默认 14 天；安装 cron 和应用容器应使用同一 `.env` 配置。
+- `OPS_BACKUP_GRACE_HOURS`：备份过期告警的调度宽限，默认 24 小时。
+- `OPS_BACKUP_MAX_AGE_HOURS`：可显式覆盖最近备份的过期阈值；留空时按 `BACKUP_INTERVAL_DAYS × 24 + OPS_BACKUP_GRACE_HOURS` 计算，默认 360 小时。
 - `OPS_DISK_MIN_FREE_BYTES` / `OPS_DISK_MAX_USED_PERCENT`：磁盘告警的最小剩余空间和最大使用率，默认分别为 1GB、90%；告警会显示在运维状态中，但不会让存活检查摘除仍可服务的应用。
 - `OPS_MEMORY_MIN_FREE_BYTES` / `OPS_MEMORY_MAX_USED_PERCENT`：内存告警的最小剩余空间和最大使用率，默认分别为 256MB、90%；同样只告警，不让公开 `/api/health` 的 `ok` 变 false。
 - `BACKUP_DIR`：运维面板读取服务器完整备份和恢复演练记录的目录，默认项目根目录下 `backups`；云服务器脚本默认使用 `/opt/random-token-studio/backups`。

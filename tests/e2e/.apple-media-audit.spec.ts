@@ -186,84 +186,21 @@ async function mockApp(page: Page, values = fixtureValues) {
   )
 }
 
-async function openGenerator(page: Page, values = fixtureValues) {
-  await mockApp(page, values)
-  await page.goto('/')
-  await expect(page.locator('.app-shell.app-ready')).toBeVisible()
-  const generatorNavButton = page.locator('[data-workspace-module="generator"]')
-  if (await generatorNavButton.isVisible({ timeout: 5000 }).catch(() => false)) {
-    await generatorNavButton.click()
-  } else {
-    await page.locator('.mobile-nav').getByRole('button', { name: '生成' }).click()
-  }
-  const inspector = page.locator('.module-inspector-generator')
-  if (!(await inspector.isVisible())) {
-    const trigger = page.getByRole('button', { name: '打开检查器', exact: true })
-    if (await trigger.isVisible()) await trigger.click()
-    else {
-      await page.getByRole('button', { name: '更多操作', exact: true }).click()
-      await page.locator('.topbar-more-menu').getByRole('button', { name: '检查器', exact: true }).click()
-    }
-  }
-  await expect(page.locator('.module-inspector-generator')).toBeVisible()
-}
-
-async function configureDeterministicGeneration(page: Page) {
-  const generatorInspector = page.locator('.module-inspector-generator')
-  await page.getByTestId('generation-count').fill('1000')
-  await generatorInspector.getByTestId('generation-advanced-toggle').click()
-  await generatorInspector.getByTestId('generation-fixed-seed').fill('visual-regression')
-  await generatorInspector.getByRole('button', { name: '关闭检查器', exact: true }).click()
-  await expect(generatorInspector).toBeHidden()
-}
-
-async function submitGeneration(page: Page) {
-  await page.getByTestId('generation-submit').click()
-}
-
-async function waitForGeneratedResults(page: Page) {
-  const results = page.getByTestId('generation-results')
-  await expect(results.locator('.media-result-box')).toBeVisible()
-  await expect(page.locator('.result-row-editor')).toHaveCount(0)
-  for (let index = 0; index < 6; index += 1) {
-    const loadMore = page.getByRole('button', { name: /继续加载/ })
-    if (!(await loadMore.isVisible())) break
-    await loadMore.click()
-  }
-}
-
-async function openFullscreenResults(page: Page) {
-  const noticeClose = page.locator('.system-status-notice').getByTitle('关闭')
-  if (await noticeClose.isVisible().catch(() => false)) await noticeClose.click()
-  await page.getByTestId('generation-fullscreen').click()
-  await expect(page.locator('.result-fullscreen-panel')).toBeVisible()
-}
-
-async function generateLargeResult(page: Page) {
-  await openGenerator(page)
-  await configureDeterministicGeneration(page)
-  await submitGeneration(page)
-  await waitForGeneratedResults(page)
-}
-
-
 const designValues = ["先尝试独立复述，再核对遗漏。\n\n围绕一个明确目标练习，记录真实反馈，下一次只调整一件事。","把复习分散到多天，依据回忆情况调整。\n\n围绕一个明确目标练习，记录真实反馈，下一次只调整一件事。","混合相关题型，练习识别与选择方法。\n\n围绕一个明确目标练习，记录真实反馈，下一次只调整一件事。","用自己的话解释概念，找到理解断点。\n\n围绕一个明确目标练习，记录真实反馈，下一次只调整一件事。","记录错误原因、正确思路与下一步练习。\n\n围绕一个明确目标练习，记录真实反馈，下一次只调整一件事。"]
 
 const evidenceRoot = process.env.FIGMA433_FULLSCREEN_OUT!
 import fs from 'node:fs'
-let currentFixtureMedia = false
-const outcomes: Record<string, unknown> = {}
+const outcomes: Record<string, Record<string, unknown>> = {}
 const imageData = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#213043"/><stop offset="1" stop-color="#62556c"/></linearGradient></defs><rect width="1200" height="800" fill="url(#a)"/><text x="420" y="400" fill="white" font-size="32">图片内容（演示）</text></svg>')
 function assets(id: number) { return [{ id: id+500, itemId:id, fileName:'示例图片.svg', mimeType:'image/svg+xml', fileSize:246000, sortOrder:0, sourceMeta:null, dataUrl:null, url:'/figma433-demo-image.svg', thumbnailUrl:'/figma433-demo-image.svg' }] }
 async function setup(page: Page, media=false, count=5, values=designValues) {
-  currentFixtureMedia=media
   await page.route('**/figma433-demo-image.svg',r=>r.fulfill({contentType:'image/svg+xml',body:decodeURIComponent(imageData.split(',')[1])}))
   page.setDefaultTimeout(5000)
   await page.setViewportSize({width:1440,height:1000})
   await page.addInitScript(() => {
     localStorage.setItem('random-token-studio-workspace-module','generator')
     localStorage.setItem('random-token-studio-fullscreen-background-motion','true')
-    Object.defineProperty(navigator,'clipboard',{ configurable:true,value:{writeText:async (text:string)=>{(window as any).__figma433Copy=text}}})
+    Object.defineProperty(navigator,'clipboard',{ configurable:true,value:{writeText:async (text:string)=>{(window as Window & { __figma433Copy?: string }).__figma433Copy=text}}})
   })
   await mockApp(page, values)
   await page.route('**/api/load_timer_state',r=>r.fulfill({json:{activeSession:null,preferences:{hapticsEnabled:false,notificationsEnabled:false,soundEnabled:false},recentRecords:[],serverNowMs:Date.now()}}))
@@ -294,7 +231,7 @@ async function setup(page: Page, media=false, count=5, values=designValues) {
 }
 async function fullscreen(page:Page){const close=page.locator('.system-status-notice').getByTitle('关闭');if(await close.isVisible().catch(()=>false))await close.click();await page.getByTestId('generation-fullscreen').click();await expect(page.locator('.result-fullscreen')).toBeVisible()}
 async function more(page:Page,open=true){await page.mouse.move(401,89);await page.mouse.move(402,90);const b=page.locator('.result-fullscreen').getByRole('button',{name:'更多结果操作',exact:true});if((await b.getAttribute('aria-expanded'))!==String(open))await b.click();if(open)await expect(page.locator('.result-fullscreen-menu')).toBeVisible();else await expect(page.locator('.result-fullscreen-menu')).toBeHidden()}
-async function mode(page:Page,value:string,density='standard'){await more(page);const root=page.locator('.result-fullscreen');await root.locator('.result-fullscreen-menu').getByRole('button',{name:({card:'卡片',list:'清单',table:'表格',document:'阅读',raw:'原文'} as any)[value],exact:true}).click();await root.getByRole('radio',{name:({standard:'标准',comfortable:'舒适',compact:'紧凑',presentation:'演示'} as any)[density],exact:true}).click();await more(page,false);await expect(root).toHaveClass(new RegExp(density))}
+async function mode(page:Page,value:string,density='standard'){await more(page);const root=page.locator('.result-fullscreen');await root.locator('.result-fullscreen-menu').getByRole('button',{name:({card:'卡片',list:'清单',table:'表格',document:'阅读',raw:'原文'} as Record<string, string>)[value],exact:true}).click();await root.getByRole('radio',{name:({standard:'标准',comfortable:'舒适',compact:'紧凑',presentation:'演示'} as Record<string, string>)[density],exact:true}).click();await more(page,false);await expect(root).toHaveClass(new RegExp(density))}
 
 async function capture(page:Page,key:string,interaction:string[],extra:Record<string,unknown>={}){
   await page.evaluate(()=>document.fonts.ready)
@@ -313,10 +250,10 @@ async function capture(page:Page,key:string,interaction:string[],extra:Record<st
   outcomes[key]={key,runtimeStatus:'pass',runtimeEvidence:path,interactionEvidence:interaction,metrics,...extra}
   fs.writeFileSync(evidenceRoot+'/runtime/'+key+'.json',JSON.stringify(outcomes[key],null,2))
 }
-async function check(page:Page,key:string,run:()=>Promise<void>){try{await run();outcomes[key]={...(outcomes[key] as any),interactionVerified:true,verifiedAt:new Date().toISOString()};fs.writeFileSync(evidenceRoot+'/runtime/'+key+'.json',JSON.stringify(outcomes[key],null,2))}catch(e){outcomes[key]={...(outcomes[key] as any),key,runtimeStatus:'fail',error:String(e),interactionVerified:false};fs.writeFileSync(evidenceRoot+'/runtime/'+key+'.json',JSON.stringify(outcomes[key],null,2));await page.screenshot({path:evidenceRoot+'/runtime/'+key+'-failure.png'}).catch(()=>{})}}
+async function check(page:Page,key:string,run:()=>Promise<void>){try{await run();outcomes[key]={...outcomes[key],interactionVerified:true,verifiedAt:new Date().toISOString()};fs.writeFileSync(evidenceRoot+'/runtime/'+key+'.json',JSON.stringify(outcomes[key],null,2))}catch(e){outcomes[key]={...outcomes[key],key,runtimeStatus:'fail',error:String(e),interactionVerified:false};fs.writeFileSync(evidenceRoot+'/runtime/'+key+'.json',JSON.stringify(outcomes[key],null,2));await page.screenshot({path:evidenceRoot+'/runtime/'+key+'-failure.png'}).catch(()=>{})}}
 test.setTimeout(180000)
 test.beforeEach(()=>{for(const key of Object.keys(outcomes))delete outcomes[key]})
-test.afterEach(()=>{expect(Object.values(outcomes).filter((value:any)=>value.runtimeStatus==='fail')).toEqual([])})
+test.afterEach(()=>{expect(Object.values(outcomes).filter((value)=>value.runtimeStatus==='fail')).toEqual([])})
 test('433 fullscreen media and image viewer',async({page})=>{
   await setup(page,true);await fullscreen(page)
   await check(page,'FMedia',async()=>{await mode(page,'card');await expect(page.locator('.result-fullscreen .media-result-image-button').first()).toBeVisible();await capture(page,'FMedia',['通过真实混合素材生成图文结果','图片入口可见并可点击'])})

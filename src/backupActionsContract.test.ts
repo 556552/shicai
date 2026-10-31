@@ -33,7 +33,7 @@ describe('backup actions contract', () => {
     expect(backupActionsSource).toContain("title: '恢复影响预览'")
     expect(backupActionsSource).toContain("confirmText: '确认恢复所选备份'")
     expect(backupActionsSource).toContain('danger: true')
-    // 三种文件入口复用同一确认逻辑，危险标记无需重复三份。
-    expect(backupActionsSource.match(/await requestBackupRestoreConfirmation\(/g)?.length).toBe(3)
+    // 两种格式跨运行时复用同一确认逻辑。
+    expect(backupActionsSource.match(/await requestBackupRestoreConfirmation\(/g)?.length).toBe(2)
   })
 })

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import workspaceSource from './knowledgeWorkspace.tsx?raw'
+import { localKnowledgeTestDatabase } from '../../tests/helpers/localKnowledgeDatabase'
 
 const hooks = vi.hoisted(() => ({ subscribe: null as null | ((listener: () => void) => () => void) }))
 vi.mock('react', () => ({
@@ -21,6 +22,8 @@ async function setup(selection?: string) {
   if (selection !== undefined) values.set(SELECTION_KEY, selection)
   const callbacks = new Map<string, (event: { key: string | null; newValue: string | null }) => void>()
   const setItem = vi.fn((key: string, value: string) => { values.set(key, value) })
+  const database = localKnowledgeTestDatabase()
+  vi.stubGlobal('indexedDB', database.indexedDB)
   vi.stubGlobal('window', {
     localStorage: { getItem: (key: string) => values.get(key) ?? null, setItem },
     addEventListener: (name: string, callback: (event: { key: string | null; newValue: string | null }) => void) => callbacks.set(name, callback),
@@ -29,7 +32,7 @@ async function setup(selection?: string) {
   const store = await import('./knowledgeWorkspaceStore')
   const snapshot = () => store.useKnowledgeWorkspaceState()
   snapshot()
-  return { store, values, setItem, callbacks, snapshot }
+  return { store, values, setItem, callbacks, snapshot, database }
 }
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
@@ -56,46 +59,50 @@ describe('knowledge selection persistence', () => {
   })
 
   it('keeps content edits and deletion durable with a valid selection', async () => {
-    const { store, values, snapshot } = await setup()
-    const saved = () => JSON.parse(values.get(STORAGE_KEY)!) as typeof legacy
-    const added = store.addCustomKnowledgeEntry({ ...draft, title: '新增' })!
+    const { store, values, snapshot, database } = await setup()
+    const saved = () => database.records.get(STORAGE_KEY) as typeof legacy
+    const added = await store.addCustomKnowledgeEntry({ ...draft, title: '新增' })
     expect(snapshot().selectedEntryId).toBe(added.id)
     expect(values.get(SELECTION_KEY)).toBe(added.id)
     expect(saved().customEntries[0].id).toBe(added.id)
-    store.updateCustomKnowledgeEntry(added.id, { ...draft, title: '修改' })
+    await store.updateCustomKnowledgeEntry(added.id, { ...draft, title: '修改' })
     expect(saved().customEntries[0].title).toBe('修改')
-    store.deleteCustomKnowledgeEntry(added.id)
+    await store.deleteCustomKnowledgeEntry(added.id)
     expect(snapshot().selectedEntryId).not.toBe(added.id)
     expect(values.get(SELECTION_KEY)).toBe(snapshot().selectedEntryId)
     expect(saved().customEntries).toHaveLength(2)
   })
 
-  it('synchronizes selection, legacy content edits, removed preferences and storage clears', async () => {
-    const { store, values, callbacks, setItem, snapshot } = await setup()
+  it('synchronizes selection, committed content edits, removed preferences and storage clears', async () => {
+    const { store, values, callbacks, setItem, snapshot, database } = await setup()
     const changed = vi.fn()
     const unsubscribe = hooks.subscribe!(changed)
-    const emit = (key: string | null, newValue: string | null) => {
-      if (key === null) values.clear()
+    const emit = async (key: string | null, newValue: string | null) => {
+      if (key === null) { values.clear(); database.records.clear() }
+      else if (key === STORAGE_KEY) database.records.set(key, JSON.parse(newValue ?? 'null') as unknown)
       else if (newValue === null) values.delete(key)
       else values.set(key, newValue)
       callbacks.get('storage')!({ key, newValue })
+      await Promise.resolve()
+      await database.idle()
+      await Promise.resolve()
     }
     const contents = snapshot().customEntries
-    emit(SELECTION_KEY, 'custom:1')
+    await emit(SELECTION_KEY, 'custom:1')
     expect(snapshot().selectedEntryId).toBe('custom:1')
     expect(snapshot().customEntries).toBe(contents)
-    emit(STORAGE_KEY, JSON.stringify({ ...legacy, customEntries: entries.map((entry) => ({ ...entry, title: '旧标签页修改' })) }))
+    await emit(STORAGE_KEY, JSON.stringify({ ...legacy, customEntries: entries.map((entry) => ({ ...entry, title: '旧标签页修改' })) }))
     expect(snapshot().selectedEntryId).toBe('custom:1')
     expect(snapshot().customEntries[0].title).toBe('旧标签页修改')
-    emit(SELECTION_KEY, 'custom:missing')
+    await emit(SELECTION_KEY, 'custom:missing')
     expect(snapshot().selectedEntryId).toBe('custom:1')
-    emit(STORAGE_KEY, JSON.stringify({ ...legacy, customEntries: [entries[0]], selectedEntryId: 'custom:1' }))
+    await emit(STORAGE_KEY, JSON.stringify({ ...legacy, customEntries: [entries[0]], selectedEntryId: 'custom:1' }))
     expect(snapshot().customEntries).toHaveLength(1)
     expect(snapshot().selectedEntryId).not.toBe('custom:1')
-    emit(SELECTION_KEY, 'custom:0')
-    emit(SELECTION_KEY, null)
+    await emit(SELECTION_KEY, 'custom:0')
+    await emit(SELECTION_KEY, null)
     expect(snapshot().selectedEntryId).not.toBe('custom:0')
-    emit(null, null)
+    await emit(null, null)
     expect(snapshot().customEntries).toHaveLength(0)
     expect(changed).toHaveBeenCalled()
     expect(setItem).not.toHaveBeenCalled()

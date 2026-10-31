@@ -369,7 +369,8 @@ describe('offline snapshots', () => {
     expect(accessGateSource).toContain('AccessGateCompliance')
     expect(accessGateSource).not.toContain('siteCompliance')
     // 公共云与自托管都会走这扇门，文案不能假定用户面前还有一台「电脑端」。
-    expect(accessGateSource).toContain('配对码只在首次启动时显示一次。忘记时请重新生成后再试。')
+    expect(accessGateSource).toContain('配对码只在首次启动时显示一次。')
+    expect(accessGateSource).toContain('忘记时，请在主设备重新生成后再试。')
     expect(accessGateSource).not.toContain('电脑端')
   })
 })

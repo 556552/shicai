@@ -43,6 +43,8 @@ import {
 } from './examKnowledge'
 import {
   deleteCustomExamKnowledge,
+  exportCustomExamKnowledge,
+  importCustomExamKnowledge,
   isCustomExamKnowledge,
   saveCustomExamKnowledge,
   useCustomExamKnowledge,
@@ -50,6 +52,7 @@ import {
   type CustomExamKnowledgeDraft,
 } from './examKnowledgeStore'
 import { WorkspacePageOverview } from './workspaceIdentity'
+import { LocalKnowledgeTransfer } from './LocalKnowledgeTransfer'
 
 type ExamView = 'encyclopedia' | 'evidence' | 'papers' | 'protocol'
 type ExamKnowledgeItem = ExamStrategy | CustomExamKnowledge
@@ -125,6 +128,8 @@ function ExamKnowledgeEditor({ item, onClose, onDeleted, onSaved }: {
   const [form, setForm] = useState(() => knowledgeForm(item))
   const [error, setError] = useState('')
   const [deleteArmed, setDeleteArmed] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const submitting = useRef(false)
   const canSave = Boolean(form.title.trim() && form.summary.trim() && form.steps.trim() && form.categoryId)
 
   function update<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
@@ -132,8 +137,11 @@ function ExamKnowledgeEditor({ item, onClose, onDeleted, onSaved }: {
     setError('')
   }
 
-  function submit(event: React.FormEvent) {
+  async function submit(event: React.FormEvent) {
     event.preventDefault()
+    if (submitting.current) return
+    submitting.current = true
+    setSaving(true)
     try {
       const draft: CustomExamKnowledgeDraft = {
         aliases: splitKnowledgeList(form.aliases),
@@ -147,69 +155,75 @@ function ExamKnowledgeEditor({ item, onClose, onDeleted, onSaved }: {
         summary: form.summary,
         title: form.title,
       }
-      onSaved(saveCustomExamKnowledge(draft, item?.id))
+      onSaved(await saveCustomExamKnowledge(draft, item?.id, item))
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : '保存失败，请检查填写内容。')
-    }
+    } finally { submitting.current = false; setSaving(false) }
   }
 
-  function remove() {
-    if (!item) return
+  async function remove() {
+    if (!item || submitting.current) return
     if (!deleteArmed) {
       setDeleteArmed(true)
       return
     }
-    deleteCustomExamKnowledge(item.id)
-    onDeleted(item.id)
+    submitting.current = true
+    setSaving(true)
+    try {
+      await deleteCustomExamKnowledge(item.id, item)
+      onDeleted(item.id)
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '删除失败，请重试。') }
+    finally { submitting.current = false; setSaving(false) }
   }
 
   return (
     <DialogPortal>
       <NativeDialog
         className="exam-knowledge-dialog"
+        data-dialog-busy={saving}
         label={item ? '编辑应试知识' : '添加应试知识'}
         title={item ? '编辑知识条目' : '添加知识条目'}
         onClose={onClose}
         footer={<div className="exam-knowledge-form-actions">
-          {item ? <NativeButton className={deleteArmed ? 'native-button danger armed' : 'native-button danger'} type="button" onClick={remove}>{deleteArmed ? '再次确认删除' : '删除'}</NativeButton> : null}
-          <NativeButton variant="secondary" onClick={onClose}>取消</NativeButton>
-          <NativeButton variant="primary" type="submit" form="exam-knowledge-editor-form" disabled={!canSave}>{item ? '保存修改' : '添加到知识库'}</NativeButton>
+          {item ? <NativeButton className={deleteArmed ? 'native-button danger armed' : 'native-button danger'} type="button" disabled={saving} onClick={remove}>{deleteArmed ? '再次确认删除' : '删除'}</NativeButton> : null}
+          <NativeButton variant="secondary" disabled={saving} onClick={onClose}>取消</NativeButton>
+          <NativeButton variant="primary" type="submit" form="exam-knowledge-editor-form" busy={saving} disabled={!canSave}>{item ? '保存修改' : '添加到知识库'}</NativeButton>
         </div>}
       >
-        <form id="exam-knowledge-editor-form" className="exam-knowledge-form" onSubmit={submit}>
+        <form id="exam-knowledge-editor-form" className="exam-knowledge-form" onSubmit={(event) => { void submit(event) }}>
           <label className="exam-knowledge-field exam-knowledge-field-wide">
             <span>标题<small>· 必填</small></span>
-            <NativeTextField autoFocus maxLength={120} value={form.title} placeholder="例如：我的考前证件检查表" onChange={(event) => update('title', event.target.value)} />
+            <NativeTextField disabled={saving} autoFocus maxLength={120} value={form.title} placeholder="例如：我的考前证件检查表" onChange={(event) => update('title', event.target.value)} />
           </label>
-          <NativeSelectField label="知识分类" value={form.categoryId} options={KNOWLEDGE_CATEGORY_OPTIONS} onChange={(value) => update('categoryId', value)} />
-          <NativeSelectField label="考试形式" value={form.format} options={KNOWLEDGE_FORMAT_OPTIONS} onChange={(value) => update('format', value)} />
+          <NativeSelectField disabled={saving} label="知识分类" value={form.categoryId} options={KNOWLEDGE_CATEGORY_OPTIONS} onChange={(value) => update('categoryId', value)} />
+          <NativeSelectField disabled={saving} label="考试形式" value={form.format} options={KNOWLEDGE_FORMAT_OPTIONS} onChange={(value) => update('format', value)} />
           <label className="exam-knowledge-field exam-knowledge-field-wide">
             <span>摘要<small>· 必填</small></span>
-            <NativeTextArea rows={1} maxLength={1_200} value={form.summary} placeholder="用一两句话说明这项知识解决什么问题。" onChange={(event) => update('summary', event.target.value)} />
+            <NativeTextArea disabled={saving} rows={1} maxLength={1_200} value={form.summary} placeholder="用一两句话说明这项知识解决什么问题。" onChange={(event) => update('summary', event.target.value)} />
           </label>
           <label className="exam-knowledge-field exam-knowledge-field-wide">
             <span>应用要点<small>· 每行一条</small></span>
-            <NativeTextArea rows={3} maxLength={8_000} value={form.steps} placeholder={'确认考试官方规则\n准备所需材料\n在模拟环境中验证流程'} onChange={(event) => update('steps', event.target.value)} />
+            <NativeTextArea disabled={saving} rows={3} maxLength={8_000} value={form.steps} placeholder={'确认考试官方规则\n准备所需材料\n在模拟环境中验证流程'} onChange={(event) => update('steps', event.target.value)} />
           </label>
           <label className="exam-knowledge-field">
             <span>原理或依据<small>· 可选</small></span>
-            <NativeTextArea rows={1} maxLength={1_200} value={form.rationale} placeholder="记录为什么有用；未审校内容不会标记为核心证据。" onChange={(event) => update('rationale', event.target.value)} />
+            <NativeTextArea disabled={saving} rows={1} maxLength={1_200} value={form.rationale} placeholder="记录为什么有用；未审校内容不会标记为核心证据。" onChange={(event) => update('rationale', event.target.value)} />
           </label>
           <label className="exam-knowledge-field">
             <span>适用边界<small>· 可选</small></span>
-            <NativeTextArea rows={1} maxLength={1_200} value={form.boundary} placeholder="记录不适用的考试、规则或人群。" onChange={(event) => update('boundary', event.target.value)} />
+            <NativeTextArea disabled={saving} rows={1} maxLength={1_200} value={form.boundary} placeholder="记录不适用的考试、规则或人群。" onChange={(event) => update('boundary', event.target.value)} />
           </label>
           <label className="exam-knowledge-field">
             <span>别名</span>
-            <NativeTextField maxLength={500} value={form.aliases} placeholder="检查清单、考前 checklist" onChange={(event) => update('aliases', event.target.value)} />
+            <NativeTextField disabled={saving} maxLength={500} value={form.aliases} placeholder="检查清单、考前 checklist" onChange={(event) => update('aliases', event.target.value)} />
           </label>
           <label className="exam-knowledge-field">
             <span>关键词</span>
-            <NativeTextField maxLength={800} value={form.keywords} placeholder="证件、考场、流程" onChange={(event) => update('keywords', event.target.value)} />
+            <NativeTextField disabled={saving} maxLength={800} value={form.keywords} placeholder="证件、考场、流程" onChange={(event) => update('keywords', event.target.value)} />
           </label>
           <label className="exam-knowledge-field exam-knowledge-field-wide">
             <span>来源或备注<small>· 可选</small></span>
-            <NativeTextArea rows={1} maxLength={1_000} value={form.sourceNote} placeholder="例如官方考务通知、课程笔记、书名或链接。" onChange={(event) => update('sourceNote', event.target.value)} />
+            <NativeTextArea disabled={saving} rows={1} maxLength={1_000} value={form.sourceNote} placeholder="例如官方考务通知、课程笔记、书名或链接。" onChange={(event) => update('sourceNote', event.target.value)} />
           </label>
           {deleteArmed ? <p className="exam-knowledge-error" role="status">再次点击“再次确认删除”以删除当前个人知识。内置知识不会改变。</p> : null}
           {error ? <p className="exam-knowledge-error" role="alert">{error}</p> : null}
@@ -601,6 +615,7 @@ export function ExamWorkspace() {
           </div>
         )}
       />
+      <LocalKnowledgeTransfer name="应试知识" fileName="exam-knowledge.json" exportData={exportCustomExamKnowledge} importData={importCustomExamKnowledge} />
       <div className="exam-toolbar">
         <label className="exam-search-field"><span className="visually-hidden">搜索应试知识库</span><BufferedSearchField
           aria-label="搜索应试知识库"

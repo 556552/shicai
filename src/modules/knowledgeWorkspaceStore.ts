@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { assertKnowledgeEntryUnchanged, localKnowledgeBackup, localKnowledgeBackupEntries, readLocalKnowledge, updateLocalKnowledge } from './localKnowledgeStorage'
 import {
   AI_KNOWLEDGE_PACK,
   KNOWLEDGE_TOPICS,
@@ -66,6 +67,7 @@ export const EMPTY_CUSTOM_KNOWLEDGE_DRAFT: CustomKnowledgeDraft = Object.freeze(
 const STORAGE_KEY = 'random-token-studio:ai-knowledge-entries:v1'
 const SELECTION_KEY = `${STORAGE_KEY}:selection`
 export const MAX_CUSTOM_KNOWLEDGE_ENTRIES = 2_000
+const KNOWLEDGE_TEXT_LIMITS = { body: 80_000, category: 60, sourceLabel: 120, sourceUrl: 2_000, summary: 500, title: 160 } as const
 const DEFAULT_ENTRY_ID = KNOWLEDGE_TOPICS[0]?.id ?? ''
 const listeners = new Set<() => void>()
 
@@ -106,16 +108,22 @@ function validWebUrl(value: string) {
 }
 
 export function validateCustomKnowledgeDraft(draft: CustomKnowledgeDraft) {
-  const value: CustomKnowledgeDraft = {
-    body: trimmedText(draft.body, 80_000),
-    category: trimmedText(draft.category, 60),
-    sourceLabel: trimmedText(draft.sourceLabel, 120),
-    sourceUrl: trimmedText(draft.sourceUrl, 2_000),
-    summary: trimmedText(draft.summary, 500),
-    tags: normalizedTags(draft.tags),
-    title: trimmedText(draft.title, 160),
-  }
   const errors: CustomKnowledgeDraftErrors = {}
+  // 用户输入超限明确报错；保留原文供编辑，不能复用持久化数据的截断恢复逻辑。
+  for (const [field, limit] of Object.entries(KNOWLEDGE_TEXT_LIMITS)) {
+    const key = field as keyof typeof KNOWLEDGE_TEXT_LIMITS
+    if (typeof draft[key] === 'string' && draft[key].trim().length > limit) errors[key] = `最多可输入 ${limit} 个字符，请缩短后再保存。`
+  }
+  if (!Array.isArray(draft.tags) || draft.tags.length > 16 || draft.tags.some((tag) => typeof tag !== 'string' || tag.trim().length > 32)) errors.tags = '最多可填写 16 个标签，每个标签最多 32 个字符。'
+  const value: CustomKnowledgeDraft = {
+    body: typeof draft.body === 'string' ? draft.body.trim() : '',
+    category: typeof draft.category === 'string' ? draft.category.trim() : '',
+    sourceLabel: typeof draft.sourceLabel === 'string' ? draft.sourceLabel.trim() : '',
+    sourceUrl: typeof draft.sourceUrl === 'string' ? draft.sourceUrl.trim() : '',
+    summary: typeof draft.summary === 'string' ? draft.summary.trim() : '',
+    tags: normalizedTags(draft.tags),
+    title: typeof draft.title === 'string' ? draft.title.trim() : '',
+  }
   if (!value.title) errors.title = '请输入知识标题。'
   if (!value.category) errors.category = '请输入分类；新分类会自动创建。'
   if (!value.summary) errors.summary = '请输入一句话摘要。'
@@ -128,13 +136,13 @@ function normalizeStoredEntry(value: unknown): CustomKnowledgeEntry | null {
   if (!value || typeof value !== 'object') return null
   const candidate = value as Partial<CustomKnowledgeEntry>
   const draft = validateCustomKnowledgeDraft({
-    body: candidate.body ?? '',
-    category: candidate.category ?? '',
-    sourceLabel: candidate.sourceLabel ?? '',
-    sourceUrl: candidate.sourceUrl ?? '',
-    summary: candidate.summary ?? '',
-    tags: candidate.tags ?? [],
-    title: candidate.title ?? '',
+    body: trimmedText(candidate.body, KNOWLEDGE_TEXT_LIMITS.body),
+    category: trimmedText(candidate.category, KNOWLEDGE_TEXT_LIMITS.category),
+    sourceLabel: trimmedText(candidate.sourceLabel, KNOWLEDGE_TEXT_LIMITS.sourceLabel),
+    sourceUrl: trimmedText(candidate.sourceUrl, KNOWLEDGE_TEXT_LIMITS.sourceUrl),
+    summary: trimmedText(candidate.summary, KNOWLEDGE_TEXT_LIMITS.summary),
+    tags: normalizedTags(candidate.tags),
+    title: trimmedText(candidate.title, KNOWLEDGE_TEXT_LIMITS.title),
   })
   const id = trimmedText(candidate.id, 120)
   if (!draft.valid || !id.startsWith('custom:')) return null
@@ -178,10 +186,10 @@ function hasKnowledgeEntry(state: KnowledgeWorkspaceSnapshot, entryId: string) {
 }
 
 function readSelectedEntry(state: KnowledgeWorkspaceSnapshot): KnowledgeWorkspaceSnapshot {
-  const selectedEntryId = window.localStorage.getItem(SELECTION_KEY)
-  return selectedEntryId && hasKnowledgeEntry(state, selectedEntryId)
-    ? Object.freeze({ ...state, selectedEntryId })
-    : state
+  try {
+    const selectedEntryId = window.localStorage.getItem(SELECTION_KEY)
+    return selectedEntryId && hasKnowledgeEntry(state, selectedEntryId) ? Object.freeze({ ...state, selectedEntryId }) : state
+  } catch { return state }
 }
 
 function readInitialSnapshot() {
@@ -195,50 +203,59 @@ function readInitialSnapshot() {
 }
 
 let snapshot = readInitialSnapshot()
+let refreshSequence = 0
 
-function writeSnapshot(next: KnowledgeWorkspaceSnapshot) {
-  const contentsChanged = next.customEntries !== snapshot.customEntries
+function publishSnapshot(next: KnowledgeWorkspaceSnapshot) {
   snapshot = Object.freeze(next)
-  if (typeof window !== 'undefined') {
-    try {
-      // 打开条目只保存短 ID；正文仅在内容变化时写入，避免每次导航序列化整座知识库。
-      if (contentsChanged) window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, version: 1 } satisfies StoredKnowledgeState))
-      window.localStorage.setItem(SELECTION_KEY, next.selectedEntryId)
-    } catch {
-      // 中文注释：存储受限时仍保留当前会话中的有效知识，不中断编辑流程。
-    }
-  }
   listeners.forEach((listener) => listener())
 }
 
-function handleStorageChange(event: StorageEvent) {
-  if (event.key !== null && event.key !== STORAGE_KEY && event.key !== SELECTION_KEY) return
+function persistSelection(selectedEntryId: string) {
+  try { window.localStorage.setItem(SELECTION_KEY, selectedEntryId) } catch { /* 选中项是可选偏好，正文已单独确认持久化。 */ }
+}
+
+async function refreshSnapshot() {
+  const sequence = ++refreshSequence
   try {
-    if (event.key === SELECTION_KEY) {
-      const selectedEntryId = event.newValue ?? DEFAULT_ENTRY_ID
-      if (snapshot.selectedEntryId === selectedEntryId || !hasKnowledgeEntry(snapshot, selectedEntryId)) return
-      snapshot = Object.freeze({ ...snapshot, selectedEntryId })
-      listeners.forEach((listener) => listener())
-      return
-    }
-    const contents = normalizeKnowledgeWorkspaceState(JSON.parse(event.newValue ?? 'null'))
-    // 旧标签页更新正文时可能附带过期选中 ID，独立偏好仍有效时优先保留；删除与清空不复活旧条目。
-    const next = event.newValue === null ? contents : readSelectedEntry(contents)
-    if (JSON.stringify(next) === JSON.stringify(snapshot)) return
-    snapshot = next
-    listeners.forEach((listener) => listener())
-  } catch {
-    // 其他标签页写入损坏内容时保留当前有效快照。
+    const next = readSelectedEntry(await readLocalKnowledge(STORAGE_KEY, normalizeKnowledgeWorkspaceState))
+    if (sequence === refreshSequence && JSON.stringify(next) !== JSON.stringify(snapshot)) publishSnapshot(next)
+  } catch { /* 存储不可读时保留有效快照，写入入口会明确报错。 */ }
+}
+
+function handleStorageChange(event: StorageEvent) {
+  if (event.key === SELECTION_KEY) {
+    // 选中项变化不重建正文数组，继续保留大知识库的 memo 边界。
+    try {
+      const selectedEntryId = window.localStorage.getItem(SELECTION_KEY) ?? DEFAULT_ENTRY_ID
+      if (selectedEntryId !== snapshot.selectedEntryId && hasKnowledgeEntry(snapshot, selectedEntryId)) publishSnapshot({ ...snapshot, selectedEntryId })
+    } catch { /* 可选偏好。 */ }
+  } else if (event.key === null || event.key === STORAGE_KEY || event.key === `${STORAGE_KEY}:revision`) void refreshSnapshot()
+}
+
+function refreshOnFocus() { void refreshSnapshot() }
+
+function subscribe(listener: () => void) {
+  const first = !listeners.size
+  listeners.add(listener)
+  if (first && typeof window !== 'undefined') {
+    window.addEventListener('storage', handleStorageChange)
+    window.addEventListener('focus', refreshOnFocus)
+    // 页面卸载期间可能错过其他标签页事件，重新订阅时必须读取持久化版本。
+    void refreshSnapshot()
+  }
+  return () => {
+    listeners.delete(listener)
+    if (!listeners.size && typeof window !== 'undefined') { window.removeEventListener('storage', handleStorageChange); window.removeEventListener('focus', refreshOnFocus) }
   }
 }
 
-function subscribe(listener: () => void) {
-  if (!listeners.size && typeof window !== 'undefined') window.addEventListener('storage', handleStorageChange)
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-    if (!listeners.size && typeof window !== 'undefined') window.removeEventListener('storage', handleStorageChange)
-  }
+async function mutateKnowledge(update: (current: KnowledgeWorkspaceSnapshot) => KnowledgeWorkspaceSnapshot) {
+  const next = await updateLocalKnowledge(STORAGE_KEY, normalizeKnowledgeWorkspaceState, update,
+    (value) => ({ ...value, version: 1 } satisfies StoredKnowledgeState))
+  refreshSequence += 1
+  persistSelection(next.selectedEntryId)
+  publishSnapshot(next)
+  return next
 }
 
 export function useKnowledgeWorkspaceState() {
@@ -250,42 +267,70 @@ function createEntryId() {
   return `custom:${token}`
 }
 
-export function addCustomKnowledgeEntry(draft: CustomKnowledgeDraft) {
-  if (snapshot.customEntries.length >= MAX_CUSTOM_KNOWLEDGE_ENTRIES) return null
+export async function addCustomKnowledgeEntry(draft: CustomKnowledgeDraft) {
   const normalized = validateCustomKnowledgeDraft(draft)
-  if (!normalized.valid) return null
+  if (!normalized.valid) throw new Error(Object.values(normalized.errors).join(' '))
   const timestamp = new Date().toISOString()
   const entry = Object.freeze({ ...normalized.value, createdAt: timestamp, id: createEntryId(), updatedAt: timestamp })
-  writeSnapshot({ customEntries: Object.freeze([entry, ...snapshot.customEntries]), selectedEntryId: entry.id })
+  await mutateKnowledge((current) => {
+    if (current.customEntries.length >= MAX_CUSTOM_KNOWLEDGE_ENTRIES) throw new Error(`最多可保存 ${MAX_CUSTOM_KNOWLEDGE_ENTRIES} 条自定义知识，请整理后再添加。`)
+    return { customEntries: Object.freeze([entry, ...current.customEntries]), selectedEntryId: entry.id }
+  })
   return entry
 }
 
-export function updateCustomKnowledgeEntry(entryId: string, draft: CustomKnowledgeDraft) {
-  const current = snapshot.customEntries.find((entry) => entry.id === entryId)
-  if (!current) return null
+export async function updateCustomKnowledgeEntry(entryId: string, draft: CustomKnowledgeDraft, expected = snapshot.customEntries.find((entry) => entry.id === entryId)) {
   const normalized = validateCustomKnowledgeDraft(draft)
-  if (!normalized.valid) return null
-  const entry = Object.freeze({ ...current, ...normalized.value, updatedAt: new Date().toISOString() })
-  writeSnapshot({
-    ...snapshot,
-    customEntries: Object.freeze(snapshot.customEntries.map((candidate) => candidate.id === entryId ? entry : candidate)),
+  if (!normalized.valid) throw new Error(Object.values(normalized.errors).join(' '))
+  let entry: CustomKnowledgeEntry | undefined
+  await mutateKnowledge((current) => {
+    const stored = current.customEntries.find((item) => item.id === entryId)
+    assertKnowledgeEntryUnchanged(stored, expected)
+    if (!stored) throw new Error('这条知识已不存在，请重新打开知识库。')
+    entry = Object.freeze({ ...stored, ...normalized.value, updatedAt: new Date().toISOString() })
+    return { ...current, customEntries: Object.freeze(current.customEntries.map((item) => item.id === entryId ? entry! : item)) }
   })
-  return entry
+  return entry!
 }
 
-export function deleteCustomKnowledgeEntry(entryId: string) {
-  if (!snapshot.customEntries.some((entry) => entry.id === entryId)) return false
-  writeSnapshot({
-    customEntries: Object.freeze(snapshot.customEntries.filter((entry) => entry.id !== entryId)),
-    selectedEntryId: snapshot.selectedEntryId === entryId ? DEFAULT_ENTRY_ID : snapshot.selectedEntryId,
+export async function deleteCustomKnowledgeEntry(entryId: string, expected = snapshot.customEntries.find((entry) => entry.id === entryId)) {
+  await mutateKnowledge((current) => {
+    assertKnowledgeEntryUnchanged(current.customEntries.find((entry) => entry.id === entryId), expected)
+    return { customEntries: Object.freeze(current.customEntries.filter((entry) => entry.id !== entryId)), selectedEntryId: current.selectedEntryId === entryId ? DEFAULT_ENTRY_ID : current.selectedEntryId }
   })
-  return true
 }
 
 export function selectKnowledgeEntry(entryId: string) {
-  if (!hasKnowledgeEntry(snapshot, entryId)) return
-  if (snapshot.selectedEntryId === entryId) return
-  writeSnapshot({ ...snapshot, selectedEntryId: entryId })
+  if (!hasKnowledgeEntry(snapshot, entryId) || snapshot.selectedEntryId === entryId) return
+  persistSelection(entryId)
+  publishSnapshot({ ...snapshot, selectedEntryId: entryId })
+}
+
+export async function exportCustomKnowledge() {
+  return localKnowledgeBackup('ai', (await readLocalKnowledge(STORAGE_KEY, normalizeKnowledgeWorkspaceState)).customEntries)
+}
+
+export async function importCustomKnowledge(value: unknown) {
+  const entries = localKnowledgeBackupEntries(value, 'ai').map((candidate) => {
+    if (!candidate || typeof candidate !== 'object') throw new Error('知识文件包含无效条目，未导入任何内容。')
+    const draft = candidate as CustomKnowledgeEntry
+    const checked = validateCustomKnowledgeDraft({ ...draft, tags: Array.isArray(draft.tags) ? draft.tags : [] })
+    const entry = normalizeStoredEntry(candidate)
+    if (!checked.valid || !entry) throw new Error('知识文件包含无效或超长条目，未导入任何内容。')
+    return entry
+  })
+  let added = 0
+  await mutateKnowledge((current) => {
+    const byId = new Map(current.customEntries.map((entry) => [entry.id, entry]))
+    for (const entry of entries) {
+      const existing = byId.get(entry.id)
+      if (existing) assertKnowledgeEntryUnchanged(existing, entry)
+      else { byId.set(entry.id, entry); added += 1 }
+    }
+    if (byId.size > MAX_CUSTOM_KNOWLEDGE_ENTRIES) throw new Error(`导入后将超过 ${MAX_CUSTOM_KNOWLEDGE_ENTRIES} 条上限，未导入任何内容。`)
+    return { ...current, customEntries: Object.freeze([...byId.values()]) }
+  })
+  return added
 }
 
 export function knowledgeEntries(state: Pick<KnowledgeWorkspaceSnapshot, 'customEntries'>): readonly KnowledgeEntry[] {

@@ -30,17 +30,30 @@ private struct SystemSecureCredentialStoreAdapter: SecureCredentialStoreAdapter 
 
 enum SecureCredentialStore {
     private static let service = "com.lishihe.random-token-studio.apple"
-    private static let account = "remote-service-password"
-
-    static func loadPassword() -> String {
-        loadPassword(adapter: SystemSecureCredentialStoreAdapter())
+    private static func account(for baseURL: URL) -> String {
+        var scope = URLComponents(url: baseURL, resolvingAgainstBaseURL: true)
+        scope?.scheme = baseURL.scheme?.lowercased()
+        scope?.host = baseURL.host?.lowercased()
+        if (scope?.scheme == "https" && scope?.port == 443) || (scope?.scheme == "http" && scope?.port == 80) {
+            scope?.port = nil
+        }
+        scope?.user = nil; scope?.password = nil; scope?.query = nil; scope?.fragment = nil
+        var path = scope?.percentEncodedPath ?? ""
+        while path.hasSuffix("/") { path.removeLast() }
+        scope?.percentEncodedPath = path
+        // 密码绑定规范化服务地址；旧版无归属凭据不自动迁移，首次升级需重新输入。
+        return "remote-service-password:\(scope?.string ?? baseURL.absoluteString)"
     }
 
-    static func loadPassword(adapter: any SecureCredentialStoreAdapter) -> String {
+    static func loadPassword(for baseURL: URL) -> String {
+        loadPassword(for: baseURL, adapter: SystemSecureCredentialStoreAdapter())
+    }
+
+    static func loadPassword(for baseURL: URL, adapter: any SecureCredentialStoreAdapter) -> String {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
+            kSecAttrAccount as String: account(for: baseURL),
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
         ]
@@ -49,15 +62,15 @@ enum SecureCredentialStore {
         return String(data: data, encoding: .utf8) ?? ""
     }
 
-    static func savePassword(_ password: String) throws {
-        try savePassword(password, adapter: SystemSecureCredentialStoreAdapter())
+    static func savePassword(_ password: String, for baseURL: URL) throws {
+        try savePassword(password, for: baseURL, adapter: SystemSecureCredentialStoreAdapter())
     }
 
-    static func savePassword(_ password: String, adapter: any SecureCredentialStoreAdapter) throws {
+    static func savePassword(_ password: String, for baseURL: URL, adapter: any SecureCredentialStoreAdapter) throws {
         let key: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
+            kSecAttrAccount as String: account(for: baseURL),
         ]
         if password.isEmpty {
             let status = adapter.delete(key)

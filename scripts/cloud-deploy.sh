@@ -7,6 +7,7 @@ CLOUD_USER="${CLOUD_USER:-root}"
 CLOUD_SSH_KEY="${CLOUD_SSH_KEY:?请设置 CLOUD_SSH_KEY}"
 REMOTE_ROOT="${REMOTE_ROOT:-/opt/random-token-studio}"
 APP_DIR="${APP_DIR:-${REMOTE_ROOT}/app}"
+OPS_LOCK_FILE="${OPS_LOCK_FILE:-}"
 COMPOSE_PROJECT="${COMPOSE_PROJECT:-app}"
 HEALTH_RETRIES="${HEALTH_RETRIES:-30}"
 HEALTH_REQUEST_TIMEOUT_MS="${HEALTH_REQUEST_TIMEOUT_MS:-8000}"
@@ -177,6 +178,7 @@ if [[ "$(git -C "${PROJECT_DIR}" rev-parse HEAD)" != "${GIT_SHA}" ]]; then
   exit 1
 fi
 echo "开始部署前编译验证，避免镜像构建阶段才发现门禁失败"
+bash "${PROJECT_DIR}/scripts/check-deploy-source.sh" "${PROJECT_DIR}" "${GIT_SHA}"
 bash "${PROJECT_DIR}/scripts/cloud-deploy-preflight.sh"
 
 CLOUD_KNOWN_HOSTS_FILE="${CLOUD_KNOWN_HOSTS_FILE:-${HOME}/.ssh/known_hosts}"
@@ -198,11 +200,13 @@ remote() {
 
 REMOTE_OPS_LOCK_PID=""
 REMOTE_OPS_LOCK_LOG=""
+REMOTE_OPS_LOCK_SUPPORT="$(cat "${PROJECT_DIR}/scripts/cloud-ops-lock.sh")"
 
 acquire_remote_ops_lock() {
   REMOTE_OPS_LOCK_LOG="$(mktemp)"
   "${SSH_BASE[@]}" "${CLOUD_USER}@${CLOUD_HOST}" \
-    "mkdir -p '${APP_DIR}'; exec 200>'${APP_DIR}/.ops.lock'; flock -n 200 || { echo '已有部署、回滚或备份占用运维锁' >&2; exit 75; }; echo LOCKED; exec sleep 86400" \
+    "set -e; APP_DIR='${APP_DIR}'; OPS_LOCK_FILE='${OPS_LOCK_FILE}'; ${REMOTE_OPS_LOCK_SUPPORT}
+lock_file=\$(ops_lock_file); exec 200>\"\${lock_file}\"; flock -n 200 || { echo '已有部署、回滚或备份占用运维锁' >&2; exit 75; }; echo LOCKED; exec sleep 86400" \
     >"${REMOTE_OPS_LOCK_LOG}" 2>&1 &
   REMOTE_OPS_LOCK_PID=$!
   local i
@@ -213,7 +217,7 @@ acquire_remote_ops_lock() {
     if ! kill -0 "${REMOTE_OPS_LOCK_PID}" 2>/dev/null; then
       wait "${REMOTE_OPS_LOCK_PID}" || true
       cat "${REMOTE_OPS_LOCK_LOG}" >&2 || true
-      echo "无法获取运维锁 ${APP_DIR}/.ops.lock" >&2
+      echo "无法获取 ${APP_DIR} 的运维锁" >&2
       exit 1
     fi
     sleep 0.1

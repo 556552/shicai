@@ -89,6 +89,13 @@ test('library originals reserve the shared JSON budget before attempting file I/
     content_hash: 'a'.repeat(64) }], resources: [], groups: [] }, { assetMode: 'base64', reserveJsonAssetBytes }), budgetError)
 })
 
+test('library JSON-only limits expose the format fallback code before file I/O', async () => {
+  for (const bytes of [400 * 1024, 600 * 1024]) {
+    await assert.rejects(populateBackupLibraryFiles({ files: [{ id: 1, file_path: 'unreadable', file_size: bytes,
+      content_hash: 'a'.repeat(64) }], resources: [], groups: [] }, { assetMode: 'base64' }), budgetError)
+  }
+})
+
 test('real backup collection rejects shared-image amplification while ZIP still deduplicates it', async (t) => {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   t.after(() => conn.end())

@@ -95,11 +95,11 @@
     "@huggingface/transformers": "^3.8.1",
     "@tauri-apps/api": "^2.11.1",
     "@tauri-apps/plugin-notification": "^2.3.3",
-    "dompurify": "^3.4.11",
+    "dompurify": "^3.4.17",
     "fflate": "^0.8.3",
     "hast-util-to-html": "^9.0.5",
     "iconv-lite": "^0.7.3",
-    "katex": "^0.16.47",
+    "katex": "^0.18.2",
     "lucide-react": "^1.21.0",
     "lunar-javascript": "^1.7.7",
     "mermaid": "^11.16.0",
@@ -146,10 +146,12 @@
     "globals": "^17.6.0",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.59.2",
-    "vite": "^8.0.12",
-    "vitest": "^4.1.9"
+    "vite": "~8.1.6",
+    "vitest": "~4.1.12"
   },
   "overrides": {
-    "sharp": "^0.35.3"
+    "sharp": "^0.35.5",
+    "katex": "$katex",
+    "minimatch": "^11.0.3"
   }
 }

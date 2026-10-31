@@ -2,7 +2,6 @@ import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
 const FIXTURE_DATE = '2026-08-11 10:00:00'
-const CUSTOM_KNOWLEDGE_STORAGE_KEY = 'random-token-studio:exam-knowledge:v1'
 
 function appData() {
   const item = {
@@ -208,8 +207,14 @@ test('personal knowledge supports cross-tab create, persistence, search, edit, b
   await expect(page.getByRole('heading', { name: '我的考场入场检查表' })).toBeVisible()
   await expect(secondPage.locator('.exam-strategy-row').filter({ hasText: '我的考场入场检查表' })).toBeVisible()
 
-  const storedCount = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{"items":[]}').items.length, CUSTOM_KNOWLEDGE_STORAGE_KEY)
-  expect(storedCount).toBe(1)
+  // 通过刷新验证已编辑内容真正持久化，避免把旧 localStorage 副本当成数据源。
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
+  await commitSearch(page, '我的考场入场检查表')
+  const persisted = page.locator('.exam-strategy-row').filter({ hasText: '我的考场入场检查表' })
+  await expect(persisted).toHaveCount(1)
+  await persisted.click()
+  await expect(page.getByRole('heading', { name: '我的考场入场检查表' })).toBeVisible()
   await page.getByRole('button', { name: '编辑' }).click()
   const deleteDialog = page.getByRole('dialog', { name: '编辑知识条目' })
   await deleteDialog.getByRole('button', { name: '删除', exact: true }).click()

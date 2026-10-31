@@ -22,7 +22,7 @@
 性能是本项目的核心指标。动展示链路、素材写入、样式聚合、导入解析之前，**先读 `docs/performance-governance.md`**——
 那里记着已经踩过的坑、每个坑的实测数据，以及五项经测量后主动放弃的改动（避免重复评估）。
 
-首屏预算几乎没有余量（业务首屏 JS gzip 仅剩约 2.6KB、JS 仅剩约 5.5KB，登录壳与业务首屏请求数均已顶格），加任何进首屏的东西前先确认它必须在首屏。
+首屏预算以 `performance-budget.json` 为准，剩余容量以本次构建的 `dist/bundle-report.json` 中实测与 `budget` 对照为准，不沿用历史余量。加任何进首屏的东西前先确认它必须在首屏。
 
 `npm run check:perf-guardrails` 会用当前六条规则拦下已知的错误写法，它在 `npm run build` 链路里。规则与实测依据写在
 `scripts/check-performance-guardrails.mjs` 的注释里。确需例外时用 `perf-allow <规则名>: <理由>` 标注，

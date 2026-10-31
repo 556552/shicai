@@ -224,50 +224,39 @@ async function loadLearningOverview(conn) {
      ORDER BY a.id DESC
      LIMIT 500`,
   )
-  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1_000
-  const recentAttempts = attemptRows.filter((row) => {
-    const timestamp = new Date(row.created_at ?? 0).getTime()
-    return Number.isFinite(timestamp) && timestamp >= sevenDaysAgo
-  })
-  const scored = recentAttempts.filter((row) => row.score !== null && row.score !== undefined)
-  const averageScore = scored.length
-    ? scored.reduce((sum, row) => sum + Number(row.score ?? 0), 0) / scored.length
-    : 0
-  const calibrated = scored.filter((row) => Number(row.confidence ?? 0) > 0)
-  const confidenceGap = calibrated.length
-    ? calibrated.reduce((sum, row) => sum + Math.abs(Number(row.confidence) / 4 - Number(row.score)), 0) / calibrated.length
-    : 0
-  const errorCounts = new Map()
-  for (const row of recentAttempts) {
-    const errorType = `${row.error_type ?? ''}`
-    if (errorType) errorCounts.set(errorType, (errorCounts.get(errorType) ?? 0) + 1)
-  }
-  const todayKey = new Date().toISOString().slice(0, 10)
-  const todayAttemptMs = recentAttempts
-    .filter((attempt) => `${attempt.created_at ?? ''}`.slice(0, 10) === todayKey)
-    .reduce((sum, attempt) => sum + Number(attempt.duration_ms ?? 0), 0)
-  const recentSessions = sessions.filter((session) => {
-    const timestamp = new Date(session.completedAt ?? session.startedAt ?? session.createdAt ?? 0).getTime()
-    return Number.isFinite(timestamp) && timestamp >= sevenDaysAgo
-  })
+  // 列表窗口只服务展示；七日统计由数据库聚合全部记录，不能随 30/500 条预览上限截断。
+  const [[attemptStats]] = await conn.query(
+    `SELECT COUNT(*) AS attempt_count, AVG(score) AS average_score,
+       AVG(CASE WHEN confidence > 0 THEN ABS(confidence / 4.0 - score) END) AS confidence_gap,
+       COALESCE(SUM(used_hint <> 0), 0) AS hint_count,
+       COALESCE(SUM(CASE WHEN created_at >= CURDATE() AND created_at < DATE_ADD(CURDATE(), INTERVAL 1 DAY)
+         THEN duration_ms ELSE 0 END), 0) AS today_duration_ms
+     FROM learning_attempts WHERE created_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 7 DAY)`,
+  )
+  const [[sessionStats]] = await conn.query(
+    `SELECT COUNT(*) AS completed_count FROM learning_sessions
+     WHERE status = 'completed'
+       AND COALESCE(completed_at, started_at, created_at) >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 7 DAY)`,
+  )
+  const [errorRows] = await conn.query(
+    `SELECT error_type, COUNT(*) AS error_count FROM learning_attempts
+     WHERE created_at >= DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 7 DAY) AND error_type <> ''
+     GROUP BY error_type ORDER BY error_count DESC, error_type ASC LIMIT 5`,
+  )
+  const attemptCount = Number(attemptStats?.attempt_count ?? 0)
   return {
     activeSession: sessions.find((session) => session.status === 'active') ?? null,
     dueReviews: dueRows.map(learningSessionFromRow),
     skillStates: buildLearnerSkillStates(attemptRows),
     recentSessions: sessions.filter((session) => session.status !== 'active').slice(0, 8),
     stats: {
-      todayMinutes: Math.round(todayAttemptMs / 60_000),
-      completedSessions: recentSessions.filter((session) => session.status === 'completed').length,
-      attemptCount: recentAttempts.length,
-      averageScore: Math.round(averageScore * 100),
-      confidenceGap: Math.round(confidenceGap * 100),
-      hintRate: recentAttempts.length
-        ? Math.round(recentAttempts.filter((row) => Number(row.used_hint) !== 0).length / recentAttempts.length * 100)
-        : 0,
-      weakErrors: [...errorCounts.entries()]
-        .sort((left, right) => right[1] - left[1])
-        .slice(0, 5)
-        .map(([errorType, count]) => ({ errorType, count })),
+      todayMinutes: Math.round(Number(attemptStats?.today_duration_ms ?? 0) / 60_000),
+      completedSessions: Number(sessionStats?.completed_count ?? 0),
+      attemptCount,
+      averageScore: Math.round(Number(attemptStats?.average_score ?? 0) * 100),
+      confidenceGap: Math.round(Number(attemptStats?.confidence_gap ?? 0) * 100),
+      hintRate: attemptCount ? Math.round(Number(attemptStats?.hint_count ?? 0) / attemptCount * 100) : 0,
+      weakErrors: errorRows.map((row) => ({ errorType: row.error_type, count: Number(row.error_count) })),
     },
   }
 }
@@ -385,7 +374,8 @@ export function createLearningRepository(ctx) {
                WHERE session_id = ? AND score IS NOT NULL`,
               [session.id],
             )
-            const averageScore = Number(performanceRows[0]?.average_score)
+            // 无评分是缺少观察值，不能经 Number(null) 当作零分缩短复习间隔。
+            const averageScore = performanceRows[0]?.average_score == null ? NaN : Number(performanceRows[0].average_score)
             const confidenceGap = Number(performanceRows[0]?.confidence_gap)
             const intervalDays = !Number.isFinite(averageScore)
               ? 2

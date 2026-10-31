@@ -99,7 +99,7 @@ export async function drainLibraryFileGc(runner = registeredRunner) {
         if ((await stat(marker)).size > 1024 * 1024) throw new Error('回收标记超过读取预算')
         job = JSON.parse(await readFile(marker, 'utf8'))
         if (job.version !== 1 || !Array.isArray(job.paths) || !job.paths.length || job.paths.length > 1000
-          || job.paths.some((value) => typeof value !== 'string' || value.length > 512 || !value.startsWith('uploads/library-files/'))) throw new Error('回收标记格式无效')
+          || job.paths.some((value) => typeof value !== 'string' || value.length > 512 || !/^uploads\/(?:library-files|materials|backgrounds)\//.test(value))) throw new Error('回收标记格式无效')
       } catch (error) {
         if (error.code === 'ENOENT') continue
         // 异常标记保留以便排查，但不让它持续阻塞后面的正常候选。

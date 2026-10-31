@@ -4,7 +4,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 APP_DIR="${APP_DIR:-/opt/random-token-studio/app}"
 BACKUP_DIR="${BACKUP_DIR:-/opt/random-token-studio/backups}"
-BACKUP_INTERVAL_DAYS="${BACKUP_INTERVAL_DAYS:-14}"
+# shellcheck source=cloud-backup-policy.sh
+. "${SCRIPT_DIR}/cloud-backup-policy.sh"
+BACKUP_INTERVAL_DAYS="$(backup_interval_days)"
 # shellcheck source=cloud-ops-lock.sh
 . "${SCRIPT_DIR}/cloud-ops-lock.sh"
 

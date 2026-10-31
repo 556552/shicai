@@ -1,3 +1,4 @@
+import { assertCommandWritable } from './access.mjs'
 import { saveMemoryPushOutcomes } from './notification-batch-writes.mjs'
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -228,6 +229,8 @@ function notificationActionClaim(config, token, date = new Date()) {
 }
 
 export async function applyMemoryNotificationAction(conn, payload, date = new Date()) {
+  // 通知签名仅授予稍后提醒操作，不能越过管理员设置的全局只读模式。
+  assertCommandWritable('snooze_memory_reminders')
   const config = await configuredWebPush()
   const claim = notificationActionClaim(config, payload?.token, date)
   const [rows] = await conn.execute(

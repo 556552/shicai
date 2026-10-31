@@ -87,8 +87,8 @@ async function collectBackupData(conn, options = {}) {
     memoryCardIdToBackupId: historyMemory.cardIdToBackupId,
   })
   if (assetWriter.getAssetBytes() > MAX_BACKUP_ASSET_BYTES) throw new Error('备份媒体超过二进制容量限制')
-  if (assetMode === 'base64' && assetWriter.getAssetBytes() + (libraryFiles.assetBytes ?? 0) > Math.floor(MAX_JSON_BODY_BYTES / 2)) throw new Error('JSON 备份原件与媒体超过容量，请使用 ZIP 备份')
-  return {
+  if (assetMode === 'base64' && assetWriter.getAssetBytes() + (libraryFiles.assetBytes ?? 0) > Math.floor(MAX_JSON_BODY_BYTES / 2)) throw Object.assign(new Error('JSON 备份原件与媒体超过容量，请使用 ZIP 备份'), { code: 'BACKUP_JSON_ASSET_BUDGET_EXCEEDED' })
+  const backup = {
     version: assetMode === 'path' ? 14 : 12,
     exportedAt: new Date().toISOString(), includesMedia: assetMode !== 'omit',
     assetBytes: assetWriter.getAssetBytes() + (libraryFiles.assetBytes ?? 0), libraryFiles, warnings, defaultGroupName: materials.defaultGroupName,
@@ -104,5 +104,11 @@ async function collectBackupData(conn, options = {}) {
     ...learningFeedback, materialRelationTypes: materials.materialRelationTypes,
     materialRelations: materials.materialRelations, actionCounters, ...userConfig,
     localAutomationRecipes, ...competition, ...timerRows,
+    ...(options.label ? { label: options.label } : {}),
   }
+  // 按恢复端实际载荷计算：正文、转义、媒体与标签必须共享同一 HTTP 容量预算。
+  if (assetMode === 'base64' && Buffer.byteLength(JSON.stringify({ backup })) > MAX_JSON_BODY_BYTES) {
+    throw Object.assign(new Error('JSON 完整备份超过恢复容量，请使用 ZIP 备份'), { code: 'BACKUP_JSON_BODY_BUDGET_EXCEEDED' })
+  }
+  return backup
 }

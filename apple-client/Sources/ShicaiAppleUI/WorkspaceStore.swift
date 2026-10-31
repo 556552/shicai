@@ -344,7 +344,8 @@ public final class WorkspaceStore: ObservableObject {
         // 两端都优先恢复用户选择的服务；Mac 未配置时仍使用原有本地数据。
         let savedURL = UserDefaults.standard.string(forKey: "apple.serviceURL") ?? ""
         if !savedURL.isEmpty {
-            await connect(baseURL: savedURL, password: SecureCredentialStore.loadPassword(), remember: false)
+            let password = (try? BackendEndpointPolicy.validatedURL(savedURL)).map { SecureCredentialStore.loadPassword(for: $0) } ?? ""
+            await connect(baseURL: savedURL, password: password, remember: false)
             return
         }
         #if os(iOS)
@@ -389,8 +390,8 @@ public final class WorkspaceStore: ObservableObject {
             try await self.refreshFeedback(connectionRevision: revision)
             try self.requireCurrentConnection(revision)
             if remember {
+                try SecureCredentialStore.savePassword(password, for: url)
                 UserDefaults.standard.set(url.absoluteString, forKey: "apple.serviceURL")
-                try SecureCredentialStore.savePassword(password)
             }
         }
         #if os(iOS)

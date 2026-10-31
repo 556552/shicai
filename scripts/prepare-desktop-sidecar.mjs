@@ -16,12 +16,17 @@ const nodeMajor = Number(process.versions.node.split('.')[0])
 
 if (nodeMajor < 22) throw new Error(`桌面 SQLite sidecar 需要 Node.js 22+，当前为 ${process.version}`)
 if (!targetTriple) throw new Error('无法确定 Rust target triple')
+const nativeTarget = nativeTargetFromTriple(targetTriple)
+// 复制的是当前 Node 可执行文件，跨平台/架构时必须拒绝，不能只修改文件名伪装目标运行时。
+if (nativeTarget.platform !== process.platform || nativeTarget.arch !== process.arch) {
+  throw new Error(`Node 运行时 ${process.platform}/${process.arch} 与目标 ${targetTriple} 不一致，请在目标平台使用对应架构的 Node 构建`)
+}
 
 await Promise.all([mkdir(resourceDir, { recursive: true }), mkdir(binaryDir, { recursive: true })])
 await bundleLocalService({
   projectRoot,
   outputDirectory: resourceDir,
-  nativeTargets: [nativeTargetFromTriple(targetTriple)],
+  nativeTargets: [nativeTarget],
 })
 await copyFile(process.execPath, binaryPath)
 if (!executableSuffix) await chmod(binaryPath, 0o755)

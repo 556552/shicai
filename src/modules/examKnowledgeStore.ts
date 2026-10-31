@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { assertKnowledgeEntryUnchanged, localKnowledgeBackup, localKnowledgeBackupEntries, readLocalKnowledge, updateLocalKnowledge } from './localKnowledgeStorage'
 import {
   EXAM_CATEGORIES,
   type ExamFormat,
@@ -23,7 +24,9 @@ type StoredExamKnowledge = {
 }
 
 const STORAGE_KEY = 'random-token-studio:exam-knowledge:v1'
-const MAX_CUSTOM_ITEMS = 500
+export const MAX_CUSTOM_EXAM_ITEMS = 500
+const EXAM_TEXT_LIMITS = { title: 120, summary: 1_200, boundary: 1_200, rationale: 1_200, sourceNote: 1_000 } as const
+const EXAM_LIST_LIMITS = { steps: [20, 500], aliases: [12, 80], keywords: [24, 60] } as const
 const CATEGORY_IDS = new Set(EXAM_CATEGORIES.map((category) => category.id))
 const FORMATS = new Set<ExamFormat>(['通用', '选择题', '主观题', '数理题', '开卷', '口试/实操', '机考'])
 const listeners = new Set<() => void>()
@@ -43,12 +46,25 @@ function validDate(value: unknown, fallback: string) {
   return Number.isFinite(parsed.getTime()) ? parsed.toISOString() : fallback
 }
 
+function validateExamDraft(draft: CustomExamKnowledgeDraft) {
+  for (const [key, limit] of Object.entries(EXAM_TEXT_LIMITS)) {
+    const value = draft[key as keyof typeof EXAM_TEXT_LIMITS]
+    if (typeof value === 'string' && value.trim().length > limit) throw new Error(`${key === 'title' ? '标题' : key === 'summary' ? '摘要' : key === 'sourceNote' ? '来源说明' : '说明内容'}最多可输入 ${limit} 个字符，请缩短后再保存。`)
+  }
+  for (const [key, [count, length]] of Object.entries(EXAM_LIST_LIMITS)) {
+    const values = draft[key as keyof typeof EXAM_LIST_LIMITS]
+    if (!Array.isArray(values) || values.length > count || values.some((value) => typeof value !== 'string' || value.trim().length > length)) {
+      throw new Error(`${key === 'steps' ? '应用要点' : key === 'aliases' ? '别名' : '关键词'}最多 ${count} 条，每条最多 ${length} 个字符，请调整后再保存。`)
+    }
+  }
+}
+
 function normalizeItem(value: unknown): CustomExamKnowledge | null {
   if (!value || typeof value !== 'object') return null
   const candidate = value as Partial<CustomExamKnowledge>
-  const title = text(candidate.title, 120)
-  const summary = text(candidate.summary, 1_200)
-  const steps = textList(candidate.steps, 20, 500)
+  const title = text(candidate.title, EXAM_TEXT_LIMITS.title)
+  const summary = text(candidate.summary, EXAM_TEXT_LIMITS.summary)
+  const steps = textList(candidate.steps, ...EXAM_LIST_LIMITS.steps)
   if (!title || !summary || !steps.length || !CATEGORY_IDS.has(candidate.categoryId ?? '')) return null
   const now = new Date().toISOString()
   const formats = Array.isArray(candidate.formats)
@@ -56,8 +72,8 @@ function normalizeItem(value: unknown): CustomExamKnowledge | null {
     : []
   const normalizedFormats: ExamFormat[] = formats.length ? [...new Set(formats)] : ['通用']
   return Object.freeze({
-    aliases: textList(candidate.aliases, 12, 80),
-    boundary: text(candidate.boundary, 1_200) || '这是用户扩展知识，请结合考试规则和可靠来源独立核验。',
+    aliases: textList(candidate.aliases, ...EXAM_LIST_LIMITS.aliases),
+    boundary: text(candidate.boundary, EXAM_TEXT_LIMITS.boundary) || '这是用户扩展知识，请结合考试规则和可靠来源独立核验。',
     categoryId: candidate.categoryId ?? '',
     classic: false,
     createdAt: validDate(candidate.createdAt, now),
@@ -65,10 +81,10 @@ function normalizeItem(value: unknown): CustomExamKnowledge | null {
     evidenceLevel: 'limited',
     formats: normalizedFormats,
     id: typeof candidate.id === 'string' && candidate.id.startsWith('custom-') ? candidate.id.slice(0, 100) : createId(),
-    keywords: textList(candidate.keywords, 24, 60),
+    keywords: textList(candidate.keywords, ...EXAM_LIST_LIMITS.keywords),
     origin: 'custom',
-    rationale: text(candidate.rationale, 1_200) || '由用户添加，尚未完成内置论文证据审校。',
-    sourceNote: text(candidate.sourceNote, 1_000),
+    rationale: text(candidate.rationale, EXAM_TEXT_LIMITS.rationale) || '由用户添加，尚未完成内置论文证据审校。',
+    sourceNote: text(candidate.sourceNote, EXAM_TEXT_LIMITS.sourceNote),
     steps,
     summary,
     title,
@@ -82,7 +98,7 @@ export function normalizeCustomExamKnowledge(value: unknown): readonly CustomExa
     : value && typeof value === 'object' && Array.isArray((value as Partial<StoredExamKnowledge>).items)
       ? (value as Partial<StoredExamKnowledge>).items ?? []
       : []
-  const normalized = items.map(normalizeItem).filter((item): item is CustomExamKnowledge => Boolean(item)).slice(0, MAX_CUSTOM_ITEMS)
+  const normalized = items.map(normalizeItem).filter((item): item is CustomExamKnowledge => Boolean(item)).slice(0, MAX_CUSTOM_EXAM_ITEMS)
   const unique = new Map(normalized.map((item) => [item.id, item]))
   return Object.freeze([...unique.values()].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt)))
 }
@@ -102,60 +118,102 @@ function readInitialSnapshot() {
 }
 
 let snapshot = readInitialSnapshot()
+let refreshSequence = 0
 
-function writeSnapshot(items: readonly CustomExamKnowledge[]) {
+function publishSnapshot(items: readonly CustomExamKnowledge[]) {
   snapshot = Object.freeze([...items])
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ items: snapshot, version: 1 } satisfies StoredExamKnowledge))
-    } catch {
-      // 中文注释：存储不可用时仍保留当前会话内容，避免编辑结果立即丢失。
-    }
-  }
   listeners.forEach((listener) => listener())
 }
 
-function handleStorageChange(event: StorageEvent) {
-  if (event.key !== STORAGE_KEY) return
+async function refreshSnapshot() {
+  const sequence = ++refreshSequence
   try {
-    snapshot = normalizeCustomExamKnowledge(JSON.parse(event.newValue ?? 'null'))
-    listeners.forEach((listener) => listener())
-  } catch {
-    // 其他标签页写入无效数据时保留当前有效快照。
+    const next = await readLocalKnowledge(STORAGE_KEY, normalizeCustomExamKnowledge)
+    if (sequence === refreshSequence && JSON.stringify(next) !== JSON.stringify(snapshot)) publishSnapshot(next)
+  } catch { /* 存储不可读时保留有效快照；保存入口会提示错误。 */ }
+}
+
+function handleStorageChange(event: StorageEvent) {
+  if (event.key === null || event.key === STORAGE_KEY || event.key === `${STORAGE_KEY}:revision`) void refreshSnapshot()
+}
+
+function refreshOnFocus() { void refreshSnapshot() }
+
+function subscribe(listener: () => void) {
+  const first = !listeners.size
+  listeners.add(listener)
+  if (first && typeof window !== 'undefined') {
+    window.addEventListener('storage', handleStorageChange)
+    window.addEventListener('focus', refreshOnFocus)
+    void refreshSnapshot()
+  }
+  return () => {
+    listeners.delete(listener)
+    if (!listeners.size && typeof window !== 'undefined') { window.removeEventListener('storage', handleStorageChange); window.removeEventListener('focus', refreshOnFocus) }
   }
 }
 
-function subscribe(listener: () => void) {
-  if (!listeners.size && typeof window !== 'undefined') window.addEventListener('storage', handleStorageChange)
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-    if (!listeners.size && typeof window !== 'undefined') window.removeEventListener('storage', handleStorageChange)
-  }
+async function mutateKnowledge(update: (current: readonly CustomExamKnowledge[]) => readonly CustomExamKnowledge[]) {
+  const next = await updateLocalKnowledge(STORAGE_KEY, normalizeCustomExamKnowledge, update,
+    (items) => ({ items, version: 1 } satisfies StoredExamKnowledge))
+  refreshSequence += 1
+  publishSnapshot(next)
 }
 
 export function useCustomExamKnowledge() {
   return useSyncExternalStore(subscribe, () => snapshot, () => snapshot)
 }
 
-export function saveCustomExamKnowledge(draft: CustomExamKnowledgeDraft, existingId?: string) {
-  const existing = existingId ? snapshot.find((item) => item.id === existingId) : undefined
+export async function saveCustomExamKnowledge(draft: CustomExamKnowledgeDraft, existingId?: string, expected = snapshot.find((item) => item.id === existingId)) {
+  validateExamDraft(draft)
   const now = new Date().toISOString()
-  const item = normalizeItem({
-    ...draft,
-    createdAt: existing?.createdAt ?? now,
-    id: existing?.id ?? createId(),
-    updatedAt: now,
-  })
+  const item = normalizeItem({ ...draft, createdAt: expected?.createdAt ?? now, id: existingId ?? createId(), updatedAt: now })
   if (!item) throw new Error('请填写标题、摘要、知识分类和至少一条应用要点。')
-  const next = [item, ...snapshot.filter((candidate) => candidate.id !== item.id)].slice(0, MAX_CUSTOM_ITEMS)
-  writeSnapshot(next)
+  await mutateKnowledge((current) => {
+    if (existingId) {
+      const existing = current.find((entry) => entry.id === existingId)
+      assertKnowledgeEntryUnchanged(existing, expected)
+      if (!existing) throw new Error('这条知识已不存在，请重新打开知识库。')
+    } else if (current.length >= MAX_CUSTOM_EXAM_ITEMS) {
+      throw new Error(`最多可保存 ${MAX_CUSTOM_EXAM_ITEMS} 条个人扩展，请整理后再添加。`)
+    }
+    return [item, ...current.filter((candidate) => candidate.id !== item.id)]
+  })
   return item
 }
 
-export function deleteCustomExamKnowledge(itemId: string) {
+export async function deleteCustomExamKnowledge(itemId: string, expected = snapshot.find((item) => item.id === itemId)) {
   if (!itemId.startsWith('custom-')) return
-  writeSnapshot(snapshot.filter((item) => item.id !== itemId))
+  await mutateKnowledge((current) => {
+    assertKnowledgeEntryUnchanged(current.find((item) => item.id === itemId), expected)
+    return current.filter((item) => item.id !== itemId)
+  })
+}
+
+export async function exportCustomExamKnowledge() {
+  return localKnowledgeBackup('exam', await readLocalKnowledge(STORAGE_KEY, normalizeCustomExamKnowledge))
+}
+
+export async function importCustomExamKnowledge(value: unknown) {
+  const entries = localKnowledgeBackupEntries(value, 'exam').map((candidate) => {
+    if (!candidate || typeof candidate !== 'object') throw new Error('知识文件包含无效条目，未导入任何内容。')
+    validateExamDraft(candidate as CustomExamKnowledgeDraft)
+    const entry = normalizeItem(candidate)
+    if (!entry || typeof (candidate as CustomExamKnowledge).id !== 'string' || !(candidate as CustomExamKnowledge).id.startsWith('custom-')) throw new Error('知识文件包含无效条目，未导入任何内容。')
+    return entry
+  })
+  let added = 0
+  await mutateKnowledge((current) => {
+    const byId = new Map(current.map((item) => [item.id, item]))
+    for (const entry of entries) {
+      const existing = byId.get(entry.id)
+      if (existing) assertKnowledgeEntryUnchanged(existing, entry)
+      else { byId.set(entry.id, entry); added += 1 }
+    }
+    if (byId.size > MAX_CUSTOM_EXAM_ITEMS) throw new Error(`导入后将超过 ${MAX_CUSTOM_EXAM_ITEMS} 条上限，未导入任何内容。`)
+    return [...byId.values()]
+  })
+  return added
 }
 
 export function isCustomExamKnowledge(item: ExamStrategy): item is CustomExamKnowledge {

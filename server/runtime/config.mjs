@@ -164,7 +164,10 @@ export const CONTENT_SECURITY_POLICY = resolveContentSecurityPolicy(
 export const OPS_ALERT_WEBHOOK_URL = process.env.OPS_ALERT_WEBHOOK_URL ?? ''
 export const OPS_ALERT_MIN_INTERVAL_MS = readNumberEnv('OPS_ALERT_MIN_INTERVAL_MS', 60 * 60 * 1000, { min: 60 * 1000 })
 export const OPS_ALERT_TIMEOUT_MS = readNumberEnv('OPS_ALERT_TIMEOUT_MS', 5000, { integer: true, min: 500, max: 60000 })
-export const OPS_BACKUP_MAX_AGE_HOURS = readNumberEnv('OPS_BACKUP_MAX_AGE_HOURS', 48, { min: 1 })
+// 与定时备份共用周期；允许一天调度宽限，显式阈值仍可覆盖。
+export const OPS_BACKUP_MAX_AGE_HOURS = readNumberEnv('OPS_BACKUP_MAX_AGE_HOURS',
+  readNumberEnv('BACKUP_INTERVAL_DAYS', 14, { integer: true, min: 1 }) * 24
+    + readNumberEnv('OPS_BACKUP_GRACE_HOURS', 24, { min: 0 }), { min: 1 })
 export const OPS_DISK_MIN_FREE_BYTES = readNumberEnv('OPS_DISK_MIN_FREE_BYTES', 1024 * 1024 * 1024, { min: 0 })
 export const OPS_DISK_MAX_USED_PERCENT = readNumberEnv('OPS_DISK_MAX_USED_PERCENT', 90, { integer: true, min: 1, max: 100 })
 export const OPS_MEMORY_MIN_FREE_BYTES = readNumberEnv('OPS_MEMORY_MIN_FREE_BYTES', 256 * 1024 * 1024, { min: 0 })

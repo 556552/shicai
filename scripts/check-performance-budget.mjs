@@ -120,8 +120,21 @@ const blockingFontAssets = (await Promise.all(assetReport
   .filter((item) => item.path.endsWith('.css'))
   .map(async (item) => /font-display\s*:\s*block/i.test(await readFile(path.join(distRoot, item.path), 'utf8')) ? item.path : null)))
   .filter(Boolean)
+// 字体是否真正下载取决于系统字体与文本；单独记录首屏 CSS 声明的潜在下载量，不混作 JS/CSS 请求。
+const initialFontPaths = [...new Set(applicationResources.filter((item) => item.assetPath.endsWith('.css')).flatMap((item) =>
+  [...item.content.toString('utf8').matchAll(/url\(\s*["']?([^\s)"']+\.(?:woff2?|ttf|otf))(?:[?#][^\s)"']*)?["']?\s*\)/gi)]
+    .map((match) => normalizeAssetPath(match[1].startsWith('/') ? match[1] : path.posix.join(path.posix.dirname(item.assetPath), match[1])))))]
+const initialFonts = initialFontPaths.map((assetPath) => {
+  const asset = assetReport.find((item) => item.path === assetPath)
+  if (!asset) throw new Error(`首屏字体资源不存在：${assetPath}`)
+  return { assetPath, bytes: asset.bytes }
+})
+const initialFontBytes = initialFonts.reduce((sum, item) => sum + item.bytes, 0)
 await writeFile(path.join(distRoot, 'bundle-report.json'), `${JSON.stringify({
   generatedAt: new Date().toISOString(),
+  budget,
+  initialFonts,
+  initialFontBytes,
   distTotalBytes,
   distFileCount: distReport.length,
   assetTotalBytes,
@@ -159,6 +172,8 @@ const checks = [
   ['业务首屏总大小', totals.bytes, budget.initialTotalBytes],
   ['业务首屏总 gzip', totals.gzipBytes, budget.initialTotalGzipBytes],
   ['业务首屏请求数', applicationResources.length, budget.initialRequestCount],
+  ['首屏潜在字体下载大小', initialFontBytes, budget.initialFontBytes],
+  ['首屏潜在字体请求数', initialFonts.length, budget.initialFontRequestCount],
   ['产物总大小（含 PDF 运行时）', distTotalBytes, budget.distTotalBytes],
   ['产物文件数', distReport.length, budget.distFileCount],
   ['产物总大小', assetTotalBytes, budget.assetTotalBytes],

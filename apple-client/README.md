@@ -43,6 +43,8 @@ macOS 调试支持以下环境变量：
 
 访问 token 过期时，`BackendClient` 会使用当前进程内的会话密码重新认证一次，再重放尚未进入服务端处理的 401 请求；普通命令、媒体/备份下载和 ZIP 恢复共用该边界，失败后仍返回带请求 ID 的原始错误。会话密码不会写入客户端日志，iOS 的持久凭据仍只存放在 Keychain。
 
+服务地址只有连接成功后才保存，Keychain 密码按服务地址隔离。升级前未绑定地址的旧凭据不会自动发送；升级后首次连接需重新输入一次密码。
+
 ## 原生资源与隐私
 
 `npm run generate:apple-assets` 从项目矢量品牌标识生成 macOS、iPhone、iPad、Apple Watch 和 App Store Marketing 的完整 AppIcon 槽位。macOS 保留品牌圆角透明区域，其他平台使用不透明底板并交由系统应用图标蒙版裁切；`npm run check:apple-assets` 会检查每张 PNG 的物理像素与 alpha 通道。

@@ -1,3 +1,5 @@
+import { acquireBackupGcLease } from '../runtime/backup-gc-lease.mjs'
+import { deferLibraryFileGc } from '../runtime/library-file-gc.mjs'
 import { createReadStream } from 'node:fs'
 import { mkdir, open, readFile, stat, unlink } from 'node:fs/promises'
 import { createHash, randomBytes } from 'node:crypto'
@@ -343,14 +345,29 @@ export function assetStoredPaths(asset) {
   ].filter(Boolean)
 }
 
-export async function removeMaterialFiles(filePaths) {
-  await Promise.allSettled(
-    filePaths.map((filePath) => unlink(resolveMaterialAssetPath(filePath))),
-  )
+export async function removeMaterialFiles(filePaths, options = {}) {
+  const results = await Promise.allSettled(filePaths.map((filePath) => unlink(resolveMaterialAssetPath(filePath))))
+  // 回滚清理仍尽力而为；持久 GC 的真实 I/O 失败需保留标记供下次重试。
+  if (options.strict) {
+    const failure = results.find((result) => result.status === 'rejected' && result.reason?.code !== 'ENOENT')
+    if (failure) throw failure.reason
+  }
 }
 
-export async function removeUnreferencedMaterialFiles(conn, filePaths) {
+export async function removeUnreferencedMaterialFiles(conn, filePaths, options = {}) {
   const uniquePaths = [...new Set(filePaths.filter(Boolean))]
+  if (!uniquePaths.length) return true
+  const release = await acquireBackupGcLease(conn, 0)
+  // 换图不等待备份；把旧路径持久入队，快照完成或进程重启后再核对引用并回收。
+  const defer = () => options.defer === false ? undefined : deferLibraryFileGc(uniquePaths)
+    .catch((error) => console.warn(`[media] 无法记录延迟回收，保留图片：${error.message}`))
+  if (!release) { await defer(); return false }
+  try { return await removeUnreferencedMaterialFilesLocked(conn, uniquePaths) }
+  catch (error) { await defer(); throw error }
+  finally { await release() }
+}
+
+async function removeUnreferencedMaterialFilesLocked(conn, uniquePaths) {
   const referenced = new Set()
   for (let offset = 0; offset < uniquePaths.length; offset += MEDIA_REFERENCE_BATCH_SIZE) {
     const paths = uniquePaths.slice(offset, offset + MEDIA_REFERENCE_BATCH_SIZE)
@@ -368,7 +385,8 @@ export async function removeUnreferencedMaterialFiles(conn, filePaths) {
       }
     }
   }
-  await removeMaterialFiles(uniquePaths.filter((filePath) => !referenced.has(filePath)))
+  await removeMaterialFiles(uniquePaths.filter((filePath) => !referenced.has(filePath)), { strict: true })
+  return true
 }
 
 function sendMissingMedia(res, sendJson, message) {
