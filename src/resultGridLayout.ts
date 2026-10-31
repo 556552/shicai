@@ -32,7 +32,7 @@ export function resultGridColumnCount(
   if (columnCount !== undefined && Number.isInteger(columnCount) && columnCount > 0) return columnCount
   if (width <= 0) return 1
   // 与 Figma 全屏舞台及 CSS 共享 16px 行列间距，避免虚拟列表切换时列数跳变。
-  const minWidth = density === 'compact' ? 416 : density === 'presentation' ? 1280 : 632
+  const minWidth = density === 'compact' ? 96 : density === 'presentation' ? 1280 : 632
   const gap = 16
   const columns = Math.max(1, Math.floor((width + gap) / (minWidth + gap)))
   // 紧凑模式铺满可用宽度，不限列数；其他密度保留阅读宽度，不缩小内容字体。

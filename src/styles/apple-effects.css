@@ -1680,7 +1680,7 @@
 
 .result-fullscreen .media-result-grid.fullscreen.compact,
 .result-fullscreen .text-result-preview.fullscreen.compact .text-result-list {
-  grid-template-columns: repeat(auto-fit, minmax(min(416px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(96px, 100%), 1fr));
   gap: var(--apple-space-4);
 }
 
@@ -1719,10 +1719,6 @@
 .result-fullscreen .media-result-grid.fullscreen.standard .media-result-card,
 .result-fullscreen .text-result-preview.fullscreen.standard .text-result-card {
   gap: var(--apple-space-2-5);
-}
-
-.result-fullscreen .media-result-grid.fullscreen.media-details-hidden .media-result-card.has-media {
-  grid-template-columns: minmax(0, 1fr);
 }
 
 .result-fullscreen .media-result-card,
@@ -2200,7 +2196,6 @@
 .result-fullscreen-diagnostics p { margin-bottom: 0; }
 /* 高列数下收窄横向留白，避免内容撑出各自网格。 */
 .result-fullscreen[data-result-columns] .media-result-card {
-  container: result-card / inline-size;
   padding-inline: var(--apple-space-1);
 }
 

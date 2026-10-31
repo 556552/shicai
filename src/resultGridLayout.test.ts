@@ -14,11 +14,11 @@ describe('fullscreen result layout', () => {
 
   it.each([
     ['standard', 1280, 2], ['comfortable', 1280, 2],
-    ['compact', 1280, 3], ['presentation', 1280, 1],
-    ['standard', 1920, 2], ['compact', 1920, 4],
-    ['compact', 2560, 5], ['compact', 3440, 8],
-    ['compact', 847, 1], ['compact', 848, 2], ['compact', 390, 1],
-    ['standard', 632, 1], ['compact', 416, 1],
+    ['compact', 1280, 11], ['presentation', 1280, 1],
+    ['standard', 1920, 2], ['compact', 1920, 17],
+    ['compact', 2560, 23], ['compact', 3440, 30],
+    ['compact', 207, 1], ['compact', 208, 2], ['compact', 390, 3],
+    ['standard', 632, 1], ['compact', 96, 1],
   ] as const)('keeps %s virtual rows aligned at %ipx', (density, width, expected) => {
     expect(resultGridColumnCount(true, 'card', density, width)).toBe(expected)
   })
@@ -33,7 +33,7 @@ describe('fullscreen result layout', () => {
 
   it('falls back to compact automatic columns for invalid overrides', () => {
     for (const columns of [0, -1, 1.5, NaN, Infinity, undefined]) {
-      expect(resultGridColumnCount(true, 'card', 'compact', 2560, columns)).toBe(5)
+      expect(resultGridColumnCount(true, 'card', 'compact', 2560, columns)).toBe(23)
     }
   })
 

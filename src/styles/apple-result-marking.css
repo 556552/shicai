@@ -1,9 +1,10 @@
-/* 仅全屏卡片采用竖长比例；正文可自然撑高，对号不参与虚拟行测量。 */
+/* 紧凑网格使用小尺寸竖卡，容器查询同步收起放不下的来源；长正文仍可自然撑高。 */
 .result-fullscreen .collection-card .media-result-card {
   width: 100%;
   min-width: 0;
   aspect-ratio: 2 / 3;
-  min-height: 160px;
+  min-height: 120px;
+  container: result-card / inline-size;
   align-content: start;
   border-radius: var(--apple-radius-control);
 }

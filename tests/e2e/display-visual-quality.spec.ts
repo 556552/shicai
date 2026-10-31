@@ -430,7 +430,7 @@ for (const count of [24, 120]) {
       }).toBeLessThanOrEqual(1)
       await expect.poll(async () => {
         const { columns, availableWidth } = await geometry()
-        return columns - Math.max(1, Math.floor((availableWidth + 16) / (416 + 16)))
+        return columns - Math.min(count, Math.max(1, Math.floor((availableWidth + 16) / (96 + 16))))
       }).toBe(0)
       expect((await geometry()).overflow).toBeLessThanOrEqual(1)
     }
@@ -478,6 +478,11 @@ for (const count of [24, 120]) {
     await expectFilledStage()
     expect((await geometry()).columns).toBeLessThan(wideColumns)
     expect((await geometry()).columns).toBeGreaterThan(3)
+    // 短内容保持小竖卡，避免比例跟随旧宽列放大成整屏高的格子。
+    const compactBox = await grid.locator('.media-result-card').first().boundingBox()
+    expect(compactBox!.width).toBeLessThanOrEqual(120)
+    expect(compactBox!.height).toBeLessThanOrEqual(200)
+    expect(compactBox!.height).toBeGreaterThan(compactBox!.width)
     await page.screenshot({ path: testInfo.outputPath('compact-desktop.png') })
     await page.setViewportSize({ width: 5080, height: 980 })
     await expectFilledStage()
@@ -485,7 +490,7 @@ for (const count of [24, 120]) {
 
     if (count > 30) {
       // 超宽布局已验证；窄屏逐屏遍历降低浏览器合成成本，也覆盖跨断点重排行为。
-      await page.setViewportSize({ width: 1280, height: 800 })
+      await page.setViewportSize({ width: 640, height: 800 })
       await expect.poll(async () => (await geometry()).columns).toBeLessThan(wideColumns)
       expect(await grid.locator('.media-result-card').count()).toBeLessThan(count)
     }
@@ -507,7 +512,7 @@ for (const count of [24, 120]) {
     expect((await geometry()).overflow).toBeLessThanOrEqual(1)
     await page.setViewportSize({ width: 390, height: 844 })
     await expectFilledStage()
-    await expect.poll(async () => (await geometry()).columns).toBe(1)
+    await expect.poll(async () => (await geometry()).columns).toBe(3)
     await page.screenshot({ path: testInfo.outputPath('compact-mobile.png') })
     if (count > 30) {
       await page.mouse.move(100, 100)
