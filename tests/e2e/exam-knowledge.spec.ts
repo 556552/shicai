@@ -41,13 +41,16 @@ function appData() {
   }
 }
 
-async function mockExamApp(context: BrowserContext) {
+async function mockExamApp(context: BrowserContext, theme = 'light') {
   const data = appData()
+  data.settings.theme = theme
   await context.route('**/api/*', async (route) => {
     const command = new URL(route.request().url()).pathname.split('/').pop()
     let body: unknown = {}
     if (command === 'access_status') body = { authenticated: true, required: false }
     if (command === 'load_app_data' || command === 'save_app_settings') body = data
+    if (command === 'load_timer_state') body = { activeSession: null, preferences: { hapticsEnabled: false, notificationsEnabled: false, soundEnabled: false }, recentRecords: [], serverNowMs: Date.now() }
+    if (command === 'load_action_counter') body = { actionWords: ['点击'], animationEnabled: false, clickCount: 12, configRevision: 1, counterEpoch: 1, createdAtMs: 1, effectPreset: 'float', hapticEnabled: false, lastClickedAtMs: null, note: '点击计数', scopeKey: 'topbar', scopeType: 'global', updatedAtMs: 1 }
     if (command === 'load_material_page') body = { ...data.materialPage, items: data.items }
     if (command === 'load_items_for_groups') body = data.items
     if (command === 'load_history_page') body = { ...data.historyPage, items: [] }
@@ -123,6 +126,44 @@ test('built-in knowledge, evidence map and paper library are independently brows
   await expect(page.locator('.exam-publication-row')).toHaveCount(1)
 })
 
+test('exam chrome keeps an inset header and aligned controls across screen sizes', async ({ context, page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openExamKnowledge(page)
+  const header = page.locator('.exam-page > .workspace-page-header')
+  const search = page.locator('.exam-search-field')
+  const views = page.getByRole('radiogroup', { name: '知识库视图' })
+  const addKnowledge = page.getByRole('button', { name: '添加知识', exact: true })
+  for (const width of [1440, 2560]) {
+    await page.setViewportSize({ width, height: 1000 })
+    const geometry = await header.evaluate((element) => {
+      const title = element.querySelector('h1')!.getBoundingClientRect()
+      const page = element.parentElement!.getBoundingClientRect()
+      return { inset: title.left - page.left, height: element.getBoundingClientRect().height }
+    })
+    expect(geometry.inset).toBeGreaterThanOrEqual(20)
+    expect(geometry.height).toBeLessThan(124)
+    await expect(addKnowledge.locator('svg')).toBeVisible()
+    expect((await search.boundingBox())!.width).toBeLessThanOrEqual(720)
+    expect(Math.abs((await search.boundingBox())!.y - (await views.boundingBox())!.y)).toBeLessThanOrEqual(1)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1)
+    await page.screenshot({ path: testInfo.outputPath(`exam-chrome-${width}.png`) })
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(addKnowledge).toBeVisible()
+  await expect(views).toBeVisible()
+  await expect(search).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1)
+  await page.screenshot({ path: testInfo.outputPath('exam-chrome-mobile.png') })
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await mockExamApp(context, 'dark')
+  await openExamKnowledge(page)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.screenshot({ path: testInfo.outputPath('exam-chrome-dark.png') })
+  const accessibility = await new AxeBuilder({ page }).include('.exam-page').withRules(['color-contrast']).analyze()
+  expect(accessibility.violations, JSON.stringify(accessibility.violations, null, 2)).toEqual([])
+})
+
 test('personal knowledge supports cross-tab create, persistence, search, edit, bookmark and delete', async ({ context, page }) => {
   await openExamKnowledge(page)
   const secondPage = await context.newPage()
@@ -144,14 +185,15 @@ test('personal knowledge supports cross-tab create, persistence, search, edit, b
   await editor.getByRole('button', { name: '添加到知识库' }).click()
 
   await expect(page.getByRole('heading', { name: '我的考场证件检查表' })).toBeVisible()
-  await expect(page.getByRole('article').getByText('个人扩展')).toBeVisible()
+  await expect(page.getByRole('article').getByText('个人扩展知识', { exact: true })).toBeVisible()
   await expect(page.getByText('学校 2026 年考务通知')).toBeVisible()
   // 手机隐藏页头统计，跨标签同步应验证实际可搜索和可打开的条目。
   await commitSearch(secondPage, '证件 checklist')
   await expect(secondPage.locator('.exam-strategy-row').filter({ hasText: '我的考场证件检查表' })).toBeVisible()
 
-  await page.getByRole('button', { name: '收藏知识' }).click()
-  await expect(page.getByRole('button', { name: /收藏 1/ })).toBeVisible()
+  // 个人知识使用精简页头，收藏入口不依赖已隐藏的完整库工具栏。
+  await page.locator('.exam-personal-heading').getByRole('button', { name: '收藏', exact: true }).click()
+  await expect(page.locator('.exam-personal-heading').getByRole('button', { name: '已收藏', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
   await commitSearch(page, '证件 checklist')

@@ -511,11 +511,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
   .topbar-activity-rail { height: var(--apple-space-10); align-items: center; gap: var(--apple-space-2); }
   .topbar-activity-rail > .timer-widget { height: var(--apple-space-10); min-height: var(--apple-space-10); }
   .topbar .timer-widget > .native-popover-anchor { height: var(--apple-space-10); }
-  .topbar .timer-trigger { height: var(--apple-space-10); min-height: var(--apple-space-10); padding: var(--apple-space-px) calc(var(--apple-space-3) - var(--apple-space-px)); border-radius: var(--apple-radius-control); }
+  .topbar .timer-trigger { height: var(--apple-space-10); min-height: var(--apple-space-10); padding: var(--apple-space-px) calc(var(--apple-space-3) - var(--apple-space-px)); border-radius: var(--apple-radius-control); background: var(--apple-surface); box-shadow: var(--apple-shadow-raised); }
   .topbar .timer-trigger > .native-asset-icon { color: var(--apple-text-secondary); }
   .topbar .timer-trigger-copy { gap: 0; max-width: 180px; }
   .topbar .timer-trigger-copy small { line-height: var(--apple-leading-caption); }
-  .topbar-activity-rail .action-counter-widget { width: 168px; height: var(--apple-space-10); flex: 0 0 168px; padding: var(--apple-space-px) calc(var(--apple-space-2) - var(--apple-space-px)); gap: var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--semantic-canvas-raised); }
+  .topbar-activity-rail .action-counter-widget { width: 168px; height: var(--apple-space-10); flex: 0 0 168px; padding: var(--apple-space-px) calc(var(--apple-space-2) - var(--apple-space-px)); gap: var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-surface); box-shadow: var(--apple-shadow-raised); }
   .topbar-activity-rail .action-counter-trigger { min-width: 0; min-height: 36px; height: 36px; padding: 0; }
   .topbar .action-counter-trigger > .native-asset-icon { color: var(--apple-selected); }
   .topbar .action-counter-trigger-copy { gap: 0; }
@@ -524,7 +524,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   .topbar .action-counter-showcase-launch { display: none; }
   .topbar .action-counter-widget > .native-popover-anchor { height: 36px; flex: 0 0 32px; align-items: center; }
   .topbar .action-counter-settings-trigger { width: 32px; min-width: 32px; height: 32px; min-height: 32px; flex-basis: 32px; align-self: center; color: var(--apple-text-secondary); }
-  .topbar-actions { width: 152px; height: 44px; flex: 0 0 152px; justify-content: center; padding: var(--apple-space-1-5) var(--apple-space-2); }
+  .topbar-actions { width: 152px; height: 44px; flex: 0 0 152px; justify-content: center; padding: var(--apple-space-1-5) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
   .topbar-actions > .native-icon-action,
   .topbar-actions > .topbar-more-anchor > .native-icon-action { width: 32px; height: 32px; min-height: 32px; flex-basis: 32px; color: var(--apple-text-secondary); }
 }
@@ -611,6 +611,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .global-search-panel {
   display: grid;
   gap: 0;
+  padding-bottom: var(--apple-space-3);
+  border-bottom: 1px solid var(--apple-divider);
 }
 
 .global-search-field-row {
@@ -658,7 +660,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .global-search-mode-control {
   min-width: 0;
   width: 100%;
-  height: 34px;
+  height: var(--apple-control-height);
   padding-left: var(--apple-space-2);
   border-radius: var(--apple-radius-control);
 }
@@ -1345,7 +1347,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .module-nav-group > span {
-  padding: var(--apple-space-2);
+  padding: var(--apple-space-3) var(--apple-space-2);
   color: var(--apple-text-secondary);
   font-size: var(--apple-type-caption);
   font-weight: var(--apple-weight-regular);
@@ -1405,9 +1407,9 @@ html[data-desktop-platform='macos'] .app-toolbar {
   display: flex;
   align-items: center;
   gap: var(--apple-space-2);
-  padding: var(--apple-space-1) var(--apple-space-2);
+  padding: var(--apple-space-1) var(--apple-space-3);
   border: 0;
-  border-radius: var(--apple-radius-chip);
+  border-radius: var(--apple-radius-control);
   color: var(--apple-text);
   background: transparent;
   text-align: left;
@@ -1461,8 +1463,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   /* 中文注释：选中态用 selected 语义色（macOS 侧栏惯例）——比 accent 深一档，在选中底色上满足 WCAG 4.5:1。 */
   color: var(--apple-selected);
   background: var(--apple-selection-soft);
-  /* 白色内高光是深色玻璃上的做法，压在浅色朱砂底上只会多出一条脏线。 */
-  box-shadow: none;
+  /* 内侧色标标识当前位置，不改变导航宽度或键盘焦点轮廓。 */
+  box-shadow: inset 3px 0 var(--apple-selected);
 }
 
 .material-panel {

@@ -1,7 +1,9 @@
 import {
+  Bookmark,
   ExternalLink,
   FileSearch,
   Pencil,
+  Plus,
   SearchX,
   ShieldCheck,
 } from 'lucide-react'
@@ -290,15 +292,15 @@ function StrategyArticle({
           <span>{String(category?.index ?? 0).padStart(2, '0')} · {category?.title}</span>
         </div>
         <div className="exam-entry-actions">
-          {onEdit ? <NativeButton className="exam-bookmark-button" type="button" onClick={onEdit}><Pencil size={16} /><span>编辑</span></NativeButton> : null}
+          {onEdit ? <NativeButton className="native-icon-action exam-bookmark-button" title="编辑" type="button" onClick={onEdit}><Pencil size={16} /></NativeButton> : null}
           <NativeButton
-            className={bookmarked ? 'exam-bookmark-button active' : 'exam-bookmark-button'}
+            className={bookmarked ? 'native-icon-action exam-bookmark-button active' : 'native-icon-action exam-bookmark-button'}
             type="button"
             aria-pressed={bookmarked}
             title={bookmarked ? '取消收藏' : '收藏知识'}
             onClick={onToggleBookmark}
           >
-            <span>{bookmarked ? '已收藏' : '收藏'}</span>
+            <Bookmark size={16} fill={bookmarked ? 'currentColor' : 'none'} aria-hidden="true" />
           </NativeButton>
         </div>
         <h2 ref={titleRef} tabIndex={-1}>{item.title}</h2>
@@ -587,20 +589,20 @@ export function ExamWorkspace() {
       </header> : null}
       <WorkspacePageOverview
         module="exam"
-        eyebrow="可持续扩展的应试知识系统"
+        eyebrow={null}
         title="应试知识库"
         description={`${EXAM_CATEGORIES.length} 个知识域 · ${EXAM_STRATEGIES.length} 项内置知识${customKnowledge.length ? ` · ${customKnowledge.length} 项个人扩展` : ''} · ${EXAM_PUBLICATIONS.length} 篇核心论文`}
         actions={(
           <div className="exam-header-actions">
-            <NativeButton aria-label="添加知识" className="exam-add-knowledge" title="添加知识" type="button" onClick={openNewKnowledge}><span>添加知识</span></NativeButton>
-            <NativeButton aria-label={`收藏 ${bookmarks.size}`} className={bookmarkedOnly ? 'exam-saved-toggle active' : 'exam-saved-toggle'} title={`收藏 ${bookmarks.size}`} type="button" aria-pressed={bookmarkedOnly} onClick={() => { setBookmarkedOnly((value) => !value); setView('encyclopedia') }}>
-              <span>收藏 {bookmarks.size}</span>
+            <NativeButton aria-label="添加知识" className="native-button native-button-primary exam-add-knowledge" title="添加知识" type="button" onClick={openNewKnowledge}><Plus size={16} aria-hidden="true" /><span>添加知识</span></NativeButton>
+            <NativeButton aria-label={`收藏 ${bookmarks.size}`} className={`native-button native-button-secondary exam-saved-toggle${bookmarkedOnly ? ' active' : ''}`} title={`收藏 ${bookmarks.size}`} type="button" aria-pressed={bookmarkedOnly} onClick={() => { setBookmarkedOnly((value) => !value); setView('encyclopedia') }}>
+              <Bookmark size={16} aria-hidden="true" /><span>{bookmarks.size}</span>
             </NativeButton>
           </div>
         )}
       />
       <div className="exam-toolbar">
-        <label className="exam-search-field"><span>搜索应试知识库</span><BufferedSearchField
+        <label className="exam-search-field"><span className="visually-hidden">搜索应试知识库</span><BufferedSearchField
           aria-label="搜索应试知识库"
           value={query}
           onValueChange={setQuery}
