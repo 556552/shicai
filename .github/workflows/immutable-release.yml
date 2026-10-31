@@ -40,7 +40,7 @@ jobs:
             test "$(git rev-list -n 1 "$GITHUB_REF_NAME")" = "$GITHUB_SHA"
           fi
       - run: npm ci
-      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --include=dev --audit-level=high
       - run: cargo install cargo-audit --locked
       - run: cargo audit --file src-tauri/Cargo.lock
       - run: npm run check:version

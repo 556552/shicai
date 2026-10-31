@@ -14,7 +14,7 @@ for script in scripts/*.sh; do
 done
 echo "shell scripts syntax ok"
 bash scripts/cloud-host-guard.test.sh
-node --test scripts/cloud-release-safety.test.mjs
+node --test scripts/cloud-release-safety.test.mjs scripts/runtime-image.test.mjs
 ruby -ryaml -e 'YAML.load_file("docker-compose.yml"); YAML.load_file("docker-compose.memory.yml"); puts "docker-compose.yml YAML ok"'
 
 if command -v docker >/dev/null 2>&1; then

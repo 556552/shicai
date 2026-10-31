@@ -134,12 +134,18 @@ ENV APP_RELEASE_SHA=${APP_RELEASE_SHA}
 ENV ONNXRUNTIME_NODE_INSTALL_CUDA=skip
 
 COPY package*.json ./
-RUN npm_registry_arg=""; \
+# 前端依赖只用于 build 阶段；安装缓存和无用平台文件必须同层清理，避免留在镜像底层。
+RUN set -eu; \
+  npm_registry_arg=""; \
   if [ -n "$NPM_REGISTRY" ]; then npm_registry_arg="--registry=$NPM_REGISTRY"; fi; \
-  npm ci $npm_registry_arg --omit=dev --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000
-RUN if [ -d node_modules/onnxruntime-node/bin/napi-v3 ]; then \
-      find node_modules/onnxruntime-node/bin/napi-v3 -mindepth 2 -maxdepth 2 -type d ! -path '*/linux/x64' -exec rm -rf {} +; \
-    fi
+  npm_runtime_cache="$(mktemp -d)"; \
+  npm ci $npm_registry_arg --omit=dev --cache "$npm_runtime_cache" --no-audit --no-fund --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000; \
+  runtime_target="$(node -p 'process.platform + "/" + process.arch')"; \
+  if [ -d node_modules/onnxruntime-node/bin/napi-v3 ]; then \
+    test -f "node_modules/onnxruntime-node/bin/napi-v3/${runtime_target}/onnxruntime_binding.node"; \
+    find node_modules/onnxruntime-node/bin/napi-v3 -mindepth 2 -maxdepth 2 -type d ! -path "*/${runtime_target}" -exec rm -rf {} +; \
+  fi; \
+  rm -rf "$npm_runtime_cache"
 
 COPY --chown=node:node --from=build /app/dist ./dist
 COPY --chown=node:node --from=build /app/server ./server
