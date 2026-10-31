@@ -55,6 +55,6 @@ describe.each(['cropImage', 'batchSliceImage', 'fallback'])('crop output transpa
     const encoded = canvases.filter((canvas) => canvas.encoded)
     expect(encoded).toHaveLength(1)
     expect(encoded[0].operations).toEqual(mimeType === 'image/jpeg'
-      ? [['fill', '#fff', 0, 0, 32, 32], ['draw']] : [['draw']])
+      ? [['fill', 'white', 0, 0, 32, 32], ['draw']] : [['draw']])
   })
 })

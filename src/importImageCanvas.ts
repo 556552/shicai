@@ -10,7 +10,7 @@ export function drawCroppedImage(
   mimeType: string,
 ) {
   if (mimeType === 'image/jpeg') {
-    context.fillStyle = '#fff'
+    context.fillStyle = 'white'
     context.fillRect(0, 0, width, height)
   }
   context.drawImage(source, rect.x, rect.y, rect.width, rect.height, 0, 0, width, height)
