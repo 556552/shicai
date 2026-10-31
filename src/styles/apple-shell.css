@@ -883,21 +883,56 @@ html[data-desktop-platform='macos'] .app-toolbar {
   border-top: 1px solid var(--apple-separator);
 }
 
+/* 置顶行共享悬停底色，主入口与取消按钮仍保留独立点击区。 */
 .pinned-open-row {
+  min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 22px;
+  grid-template-columns: minmax(0, 1fr) var(--apple-control-height);
   align-items: center;
+  gap: var(--apple-space-1);
+  padding-inline-end: var(--apple-space-1);
+  border-radius: var(--apple-radius-control);
+}
+
+.pinned-open-row:is(:hover, :focus-within) {
+  background: var(--apple-surface-secondary);
+}
+
+.pinned-open-row .recent-open-row {
+  line-height: var(--apple-leading-ui);
+  background: transparent;
+}
+
+.pinned-open-row small {
+  font-variant-numeric: tabular-nums;
+}
+
+.pinned-open-row button:focus-visible {
+  outline-offset: -3px;
 }
 
 .pinned-open-unpin {
-  width: 22px;
+  width: var(--apple-control-height);
+  height: var(--apple-control-height);
   min-height: var(--apple-control-height);
+  display: grid;
+  place-items: center;
   padding: 0;
   border: 0;
+  border-radius: var(--apple-radius-control);
   background: transparent;
   color: var(--apple-text-secondary);
   opacity: 0;
   pointer-events: none;
+}
+
+.pinned-open-unpin:is(:hover, :focus-visible) {
+  color: var(--apple-text);
+  background: var(--apple-control-hover);
+}
+
+.pinned-open-unpin:active {
+  background: var(--apple-control-active);
 }
 
 .pinned-open-row:is(:hover, :focus-within) .pinned-open-unpin {
