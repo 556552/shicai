@@ -1,0 +1,31 @@
+.local-knowledge-transfer {
+  min-width: 0;
+  display: grid;
+  gap: var(--apple-space-3);
+  margin-bottom: var(--apple-space-4);
+  padding: var(--apple-space-4);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface);
+}
+
+.local-knowledge-transfer p {
+  margin: 0;
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-callout);
+  line-height: var(--apple-leading-body);
+}
+
+.local-knowledge-transfer strong { color: var(--apple-text); }
+.local-knowledge-transfer [role='alert'] { color: var(--apple-destructive); }
+
+/* 同步和备份分别成组，长文案与触控尺寸自然换行，不依赖使用者的页面宽度。 */
+.local-knowledge-transfer-actions {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--apple-space-2);
+}
+
+.local-knowledge-transfer-actions > p { flex-basis: 100%; }
+.local-knowledge-transfer-actions > .native-button { max-width: 100%; }

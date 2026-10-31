@@ -219,6 +219,8 @@
   --apple-sidebar-row-height: 44px;
   /* 跟随浏览器文字缩放；默认几何不变，触屏命中下限仍为 44px。 */
   --apple-control-height: 1.75rem;
+  /* 双行摘要沿用正文行高，避免放大文字后溢出紧凑工具栏。 */
+  --apple-control-height-stacked: calc(2 * var(--apple-leading-caption) + var(--apple-space-1));
   --apple-touch-height: max(44px, 2.75rem);
   /* 安全区通过变量统一暴露，便于全屏层复用并在回归测试中模拟真实 iPhone。 */
   --apple-safe-area-top: env(safe-area-inset-top, 0px);

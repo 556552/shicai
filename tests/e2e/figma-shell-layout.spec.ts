@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Locator } from '@playwright/test'
 import { mockFeedbackApp } from './feedback-fixture'
+import { resolvedCssLength } from './css-length'
 
 async function mockShell(context: BrowserContext) {
   await mockFeedbackApp(context)
@@ -25,14 +26,14 @@ test('shared header and sidebar preserve compact token geometry in both themes',
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await mockShell(context)
   await page.goto('/')
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 20000 })
   await expect(page.locator('.action-counter-trigger-copy strong')).toHaveText('0 次')
   await page.evaluate(() => document.fonts.ready)
   // 紧凑外壳已采用共享尺寸令牌；校验控件几何与对齐，不锁死旧稿的绝对横坐标。
-  const tokens = await page.evaluate(() => {
-    const style = getComputedStyle(document.documentElement)
-    const px = (name: string) => parseFloat(style.getPropertyValue(name))
-    return { toolbar: px('--apple-toolbar-height'), sidebar: px('--apple-sidebar-width'), row: px('--apple-sidebar-row-height'), control: px('--apple-control-height'), icon: px('--apple-space-8'), activity: px('--apple-space-10'), touch: px('--apple-touch-height') }
-  })
+  const tokens = Object.fromEntries(await Promise.all(Object.entries({
+    toolbar: '--apple-toolbar-height', sidebar: '--apple-sidebar-width', row: '--apple-sidebar-row-height',
+    control: '--apple-control-height', icon: '--apple-space-8', activity: '--apple-control-height-stacked', touch: '--apple-touch-height',
+  }).map(async ([key, property]) => [key, await resolvedCssLength(page, property)])))
   for (const theme of ['light', 'dark']) {
     await page.evaluate((value) => document.documentElement.dataset.theme = value, theme)
     for (const [selector, box] of [
@@ -76,9 +77,10 @@ test('shared shell controls remain reachable across phone, tablet and desktop wi
     const mobile = width < 1024
     const trigger = page.getByRole('button', { name: mobile ? '更多操作' : '更多', exact: true }).filter({ visible: true }).first()
     await expect(trigger).toBeVisible()
-    const box = await trigger.boundingBox()
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(width)
+    await expect.poll(async () => {
+      const box = await trigger.boundingBox()
+      return box && box.x >= 0 && box.x + box.width <= width
+    }).toBe(true)
     await trigger.click()
     const dialog = page.getByRole('dialog', { name: mobile ? '更多操作' : '更多', exact: true })
     await expect(dialog).toBeVisible()
@@ -97,4 +99,79 @@ test('shared shell controls remain reachable across phone, tablet and desktop wi
       }
     }
   }
+})
+
+test('shell labels and material actions stay readable at doubled text size', async ({ page, context }, info) => {
+  test.skip(Boolean(info.project.use.isMobile), '显式视口覆盖文字缩放，触屏命中另行验收')
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await mockShell(context)
+  await page.goto('/?workspace=materials')
+  await expect(page.locator('.material-library-header-actions')).toBeVisible({ timeout: 20000 })
+  const organize = page.locator('.material-library-header-actions button[aria-pressed]')
+  await organize.click()
+  await expect(organize).toHaveAttribute('aria-pressed', 'true')
+  await page.mouse.move(0, 0)
+  const selectedFill = await organize.evaluate(element => getComputedStyle(element).backgroundColor)
+  await organize.hover()
+  expect(await organize.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(selectedFill)
+  await organize.click()
+  await page.evaluate(async () => { document.documentElement.style.fontSize = '32px'; await document.fonts.ready })
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0)
+    // 读取文字 Range，而不是包含伪元素命中区的 scrollHeight，避免把透明触控扩展误判为溢出。
+    const selectors = width >= 1024
+      ? ['.timer-trigger-copy', '.action-counter-trigger-copy', '.sidebar-system-button > span:not(.sidebar-design-glyph)']
+      : ['.topbar-context-copy small']
+    for (const selector of selectors) {
+      const label = page.locator(selector).first()
+      await expect(label).toBeVisible()
+      expect(await label.evaluate(element => {
+        const range = document.createRange(); range.selectNodeContents(element)
+        const text = range.getBoundingClientRect(), box = element.getBoundingClientRect()
+        const control = element.closest('button')?.getBoundingClientRect() ?? box
+        return text.top >= control.top - 1 && text.bottom <= control.bottom + 1
+      }), `${width}px: ${selector} vertical text bounds`).toBe(true)
+    }
+    for (const button of await page.locator('.material-library-header-actions > .native-action-button').all()) {
+      expect(await button.evaluate(element => {
+        const range = document.createRange(); range.selectNodeContents(element)
+        const text = range.getBoundingClientRect(), box = element.getBoundingClientRect()
+        return box.left >= 0 && box.right <= innerWidth && text.left >= box.left - 1 && text.right <= box.right + 1 && text.top >= box.top - 1 && text.bottom <= box.bottom + 1
+      })).toBe(true)
+    }
+    if (width < 1024) {
+      const touch = await resolvedCssLength(page, '--apple-touch-height')
+      await expectBox(page.locator('.timer-trigger'), { width: touch, height: touch })
+      const controls = await page.locator('.topbar button:visible').evaluateAll(elements => elements.map(element => element.getBoundingClientRect().toJSON()))
+      for (let index = 0; index < controls.length; index += 1) {
+        const box = controls[index]
+        expect(box.x >= 0 && box.right <= width).toBe(true)
+        for (const other of controls.slice(index + 1)) expect(Math.min(box.right, other.right) - Math.max(box.left, other.left) > 1 && Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top) > 1).toBe(false)
+      }
+    }
+    await page.screenshot({ path: info.outputPath(`shell-text-200-${width}.png`) })
+  }
+})
+
+test('mobile entry brand stays contained at doubled text size', async ({ page, context }, info) => {
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await mockShell(context)
+  await page.goto('/?workspace=generator')
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 20000 })
+  await expect(page.locator('.entry-brand-copy')).toBeVisible({ timeout: 20000 })
+  await page.evaluate(async () => { document.documentElement.style.fontSize = '32px'; await document.fonts.ready })
+  const metrics = await page.locator('.entry-brand').evaluate(element => {
+    const box = element.getBoundingClientRect()
+    const title = element.querySelector('strong')!, tagline = element.querySelector('small')!
+    const range = document.createRange(); range.selectNodeContents(title)
+    return { titleHeight: range.getBoundingClientRect().height, titleLine: parseFloat(getComputedStyle(title).lineHeight),
+      titleWidth: title.scrollWidth, availableWidth: title.clientWidth, taglineRight: tagline.getBoundingClientRect().right, right: box.right }
+  })
+  expect(metrics.titleHeight).toBeLessThanOrEqual(metrics.titleLine + 1)
+  expect(metrics.titleWidth).toBeLessThanOrEqual(metrics.availableWidth + 1)
+  expect(metrics.taglineRight).toBeLessThanOrEqual(metrics.right + 1)
+  await page.screenshot({ path: info.outputPath('mobile-brand-text-200.png') })
 })

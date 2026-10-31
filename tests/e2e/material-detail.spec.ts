@@ -1709,3 +1709,26 @@ test('reading annotation pages preserve navigation, editing and deletion', async
   await expect(list).toContainText('书签备注 1')
   await expect(list).toContainText('书签备注 50')
 })
+
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`touch detail exposes secondary actions without hover in ${theme}`, async ({ page, hasTouch }, testInfo) => {
+    test.skip(!hasTouch, 'Touch-only discoverability regression')
+    await mockApp(page, { theme })
+    // 本 fixture 不启动后台服务；独立服务的错误提示不应遮住待测详情入口。
+    await page.addLocatorHandler(page.getByRole('alert').filter({ hasText: '服务请求失败' }), async (alert) => { await alert.getByRole('button', { name: '关闭' }).click() })
+    await page.goto('/')
+    await openFixtureLibrary(page)
+    await page.locator('.material-display-button').first().tap()
+    const dialog = page.locator('.material-detail-dialog')
+    await expect(dialog).toBeVisible()
+    const actions = dialog.locator('.material-detail-extra-actions')
+    await testInfo.attach('detail-secondary-actions', { body: await dialog.screenshot(), contentType: 'image/png' })
+    await expect(actions).toHaveCSS('opacity', '1')
+    const information = actions.getByRole('button', { name: '素材信息', exact: true })
+    await information.tap()
+    await expect(information).toHaveAttribute('aria-expanded', 'true')
+    await expect(actions.getByRole('button', { name: '收藏素材', exact: true })).toBeVisible()
+    await expect(actions.getByRole('button', { name: '置顶素材', exact: true })).toBeVisible()
+  })
+}

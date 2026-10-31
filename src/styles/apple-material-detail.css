@@ -86,7 +86,13 @@
 
 .material-detail-extra-actions {
   margin-left: auto;
-  opacity: 0;
+}
+
+/* 触屏没有悬停入口，次级操作保持可发现；鼠标仍按悬停/键盘焦点展开。 */
+@media (hover: hover) and (pointer: fine) {
+  .material-detail-extra-actions,
+  .material-detail-copy-source .display-card-menu-anchor,
+  .has-outline .material-text-outline-top { opacity: 0; }
 }
 
 .material-detail-actions:is(:hover, :focus-within) .material-detail-extra-actions {
@@ -240,7 +246,6 @@
   position: absolute;
   top: 0;
   right: 0;
-  opacity: 0;
 }
 
 .material-detail-copy-source .media-result-card:is(:hover, :focus-within) .display-card-menu-anchor {
@@ -681,7 +686,7 @@
 .has-outline .material-detail-content > .material-detail-body { padding: 0; }
 .has-outline .material-text-outline-header { padding: 0; margin-bottom: var(--apple-space-3); border: 0; color: var(--apple-text); font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
 .has-outline .material-text-outline-header svg { display: none; }
-.has-outline .material-text-outline-top { position: absolute; right: 0; opacity: 0; }
+.has-outline .material-text-outline-top { position: absolute; right: 0; }
 .has-outline .material-text-outline-header { position: relative; }
 .has-outline .material-text-outline-header:is(:hover, :focus-within) .material-text-outline-top { opacity: 1; }
 .has-outline .material-text-outline-list { gap: 0; padding: 0; }

@@ -158,7 +158,6 @@ textarea {
 .native-action-button {
   min-width: 92px;
   padding: 0 var(--apple-space-3-5);
-  font-weight: var(--apple-weight-medium);
   border-color: var(--apple-separator);
 }
 
@@ -212,8 +211,6 @@ textarea {
 
 .generate-button {
   min-height: var(--apple-touch-height);
-  font-size: var(--apple-type-body-large);
-  letter-spacing: var(--apple-tracking-ui);
   box-shadow: none;
 }
 
@@ -256,11 +253,6 @@ textarea {
   color: var(--apple-text);
   background: var(--apple-segment-thumb);
   box-shadow: var(--apple-segment-thumb-shadow);
-}
-
-.tab.active:hover,
-:is(.material-input-tabs, .result-density-toggle) button.active:hover {
-  background: var(--apple-segment-thumb);
 }
 
 .search-box input {

@@ -104,9 +104,9 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     )
   })
 
-  it('keeps the first row from overflowing by shrinking identity and hiding secondary actions', () => {
+  it('keeps tools from overlapping by wrapping activity groups and hiding secondary actions', () => {
     expect(mobileStyles).toMatch(
-      /\.topbar\s*\{[^{}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*max-content\)\s+minmax\(0,\s*max-content\)/,
+      /\.topbar\s*\{[^{}]*display:\s*flex;[^{}]*flex-wrap:\s*wrap/,
     )
     expect(mobileStyles).toMatch(/\.topbar-context \.workspace-identity-icon\s*\{[^{}]*width:\s*30px/)
     expect(mobileStyles).not.toMatch(/\.topbar-context \.workspace-identity-icon\s*\{[^{}]*46px/)
@@ -140,10 +140,10 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(bodyTopbarBlock).toContain('var(--apple-safe-area-top)')
     expect(bodyTopbarBlock).toContain('env(safe-area-inset-top')
 
-    expect(mobileStyles).toMatch(/\.topbar > \.topbar-context\s*\{[^{}]*grid-row:\s*1/)
-    expect(mobileStyles).toMatch(/\.topbar-actions\s*\{[^{}]*grid-row:\s*1/)
+    expect(mobileStyles).toMatch(/\.topbar > \.topbar-context\s*\{[^{}]*flex:\s*1\s+0\s+30px/)
+    expect(mobileStyles).toMatch(/\.topbar-actions\s*\{[^{}]*flex-wrap:\s*nowrap/)
     expect(mediaBlock(shellStyles, '(max-width: 1023px)')).toMatch(
-      /\.topbar-activity-rail\s*\{[\s\S]*grid-row:\s*1/,
+      /\.topbar-activity-rail\s*\{[\s\S]*flex:\s*none/,
     )
     expect(mobileStyles).toMatch(/\.app-shell\s*\{[^{}]*overflow-x:\s*hidden/)
     expect(mobileStyles).toMatch(/\.topbar-actions \[data-mobile-secondary-action\]\s*\{[^{}]*display:\s*none/)
@@ -164,8 +164,8 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     )
 
     const tabletTopbar = mediaBlock(mobileStyles, '(max-width: 1023px)')
-    expect(tabletTopbar).toMatch(/\.topbar\s*\{[\s\S]*display:\s*grid/)
-    expect(tabletTopbar).toMatch(/\.topbar \.quote-widget\s*\{[\s\S]*grid-row:\s*2/)
+    expect(tabletTopbar).toMatch(/\.topbar\s*\{[\s\S]*display:\s*flex;[\s\S]*flex-wrap:\s*wrap/)
+    expect(tabletTopbar).toMatch(/\.topbar \.quote-widget\s*\{[\s\S]*order:\s*1/)
     expect(tabletTopbar).toMatch(/\.topbar-context \.workspace-identity-icon\s*\{[\s\S]*width:\s*30px/)
     expect(tabletTopbar).toMatch(/\.topbar-actions \[data-mobile-secondary-action\]\s*\{[\s\S]*display:\s*none/)
     expect(tabletTopbar).not.toContain('.mobile-nav')

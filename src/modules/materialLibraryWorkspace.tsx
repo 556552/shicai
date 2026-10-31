@@ -411,7 +411,7 @@ export function MaterialLibraryWorkspace({
               <span>{organizing ? '退出整理' : '整理素材库'}</span>
             </NativeButton>
             <NativeButton
-              className="native-action-button material-library-create-toggle"
+              className="native-action-button primary material-library-create-toggle"
               ref={createGroupTriggerRef}
               type="button"
               title="新建素材库"

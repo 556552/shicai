@@ -441,7 +441,7 @@
 }
 
 :is(.feedback-training-focus-card, .feedback-history-list, .feedback-history-detail, .feedback-review-chart) > header small,
-:is(.feedback-training-form, .feedback-training-principles, .feedback-training-record-button, .feedback-history-events, .feedback-training-verification-editor, .feedback-effective-list, .feedback-capability-grid) small {
+:is(.feedback-training-form, .feedback-training-principles, .feedback-training-record-button, .feedback-history-events, .feedback-training-verification-editor, .feedback-effective-list) small {
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption);
   line-height: var(--apple-leading-compact);
@@ -683,11 +683,7 @@
   flex: 0 0 auto;
   padding: 0 var(--apple-space-3);
   border: 1px solid var(--semantic-border);
-  color: var(--semantic-text-primary);
   background: var(--semantic-control);
-  font-size: var(--apple-type-subheadline);
-  font-weight: var(--apple-weight-medium);
-  line-height: var(--apple-leading-caption);
 }
 
 .feedback-training-current-target,
@@ -1183,7 +1179,7 @@
   min-height: var(--apple-control-height);
 }
 
-:is(.feedback-coach-hero, .feedback-curriculum, .feedback-coach-insights, .feedback-strategy-hero, .feedback-strategy-list, .feedback-growth-metrics, .feedback-calibration-trend) small {
+:is(.feedback-coach-insights, .feedback-growth-metrics, .feedback-calibration-trend) small {
   color: var(--semantic-text-secondary);
   font-size: var(--apple-type-caption-2);
   line-height: var(--apple-leading-compact);
@@ -1318,7 +1314,7 @@
 .feedback-archive-settings.feedback-data-management { margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
 .feedback-research-settings > summary,
 .feedback-archive-settings[open] > summary { padding: 0; list-style: none; font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
-.feedback-center-sheet .native-checkbox { min-height: 32px; display: inline-flex; align-items: center; gap: var(--apple-space-1); color: var(--apple-text); font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
+.feedback-center-sheet .native-checkbox { min-height: 32px; font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
 .feedback-center-sheet .native-checkbox-input { margin: var(--apple-space-2); }
 .feedback-research-content,
 .feedback-archive-content { margin-top: var(--apple-space-1); }
@@ -1432,8 +1428,9 @@
     text-align: left;
   }
 
+  /* 五个入口按文字自然分配宽度；窄屏不因固定72px把「更多」裁到视口外。 */
   .feedback-center-tabs .native-segmented-option {
-    min-width: 72px;
+    min-width: max-content;
     padding-inline: var(--apple-space-1-5);
   }
 

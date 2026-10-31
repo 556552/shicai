@@ -513,21 +513,21 @@ html[data-desktop-platform='macos'] .app-toolbar {
   .topbar .quote-widget-body strong { font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-caption); }
   .topbar .quote-widget > .native-icon-action { width: 32px; height: 32px; min-height: 32px; flex-basis: 32px; color: var(--apple-text-secondary); background: transparent; }
   .topbar .quote-widget-refresh { margin-left: var(--apple-space-1); }
-  .topbar-activity-rail { height: var(--apple-space-10); align-items: center; gap: var(--apple-space-2); }
-  .topbar-activity-rail > .timer-widget { height: var(--apple-space-10); min-height: var(--apple-space-10); }
-  .topbar .timer-widget > .native-popover-anchor { height: var(--apple-space-10); }
-  .topbar .timer-trigger { height: var(--apple-space-10); min-height: var(--apple-space-10); padding: var(--apple-space-px) calc(var(--apple-space-3) - var(--apple-space-px)); border-radius: var(--apple-radius-control); background: var(--apple-surface); box-shadow: var(--apple-shadow-raised); }
+  .topbar-activity-rail { height: var(--apple-control-height-stacked); align-items: center; gap: var(--apple-space-2); }
+  .topbar-activity-rail > .timer-widget { height: var(--apple-control-height-stacked); min-height: var(--apple-control-height-stacked); }
+  .topbar .timer-widget > .native-popover-anchor { height: var(--apple-control-height-stacked); }
+  .topbar .timer-trigger { height: var(--apple-control-height-stacked); min-height: var(--apple-control-height-stacked); padding: var(--apple-space-px) calc(var(--apple-space-3) - var(--apple-space-px)); border-radius: var(--apple-radius-control); background: var(--apple-surface); box-shadow: var(--apple-shadow-raised); }
   .topbar .timer-trigger > .native-asset-icon { color: var(--apple-text-secondary); }
   .topbar .timer-trigger-copy { gap: 0; max-width: 180px; }
   .topbar .timer-trigger-copy small { line-height: var(--apple-leading-caption); }
-  .topbar-activity-rail .action-counter-widget { width: 168px; height: var(--apple-space-10); flex: 0 0 168px; padding: var(--apple-space-px) calc(var(--apple-space-2) - var(--apple-space-px)); gap: var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-surface); box-shadow: var(--apple-shadow-raised); }
-  .topbar-activity-rail .action-counter-trigger { min-width: 0; min-height: 36px; height: 36px; padding: 0; }
+  .topbar-activity-rail .action-counter-widget { width: 168px; height: var(--apple-control-height-stacked); flex: 0 0 168px; padding: var(--apple-space-px) calc(var(--apple-space-2) - var(--apple-space-px)); gap: var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-surface); box-shadow: var(--apple-shadow-raised); }
+  .topbar-activity-rail .action-counter-trigger { min-width: 0; min-height: calc(2 * var(--apple-leading-caption)); height: calc(2 * var(--apple-leading-caption)); padding: 0; }
   .topbar .action-counter-trigger > .native-asset-icon { color: var(--apple-selected); }
   .topbar .action-counter-trigger-copy { gap: 0; }
   .topbar .action-counter-trigger-copy small { line-height: var(--apple-leading-caption); }
   .topbar .action-counter-trigger-copy strong { font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
   .topbar .action-counter-showcase-launch { display: none; }
-  .topbar .action-counter-widget > .native-popover-anchor { height: 36px; flex: 0 0 32px; align-items: center; }
+  .topbar .action-counter-widget > .native-popover-anchor { height: calc(2 * var(--apple-leading-caption)); flex: 0 0 32px; align-items: center; }
   .topbar .action-counter-settings-trigger { width: 32px; min-width: 32px; height: 32px; min-height: 32px; flex-basis: 32px; align-self: center; color: var(--apple-text-secondary); }
   .topbar-actions { width: max-content; height: 44px; flex: 0 0 auto; justify-content: center; padding: var(--apple-space-1-5) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
   .topbar-actions > .native-icon-action,
@@ -558,8 +558,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 @media (max-width: 1023px) {
   .topbar-activity-rail {
-    grid-column: 2 / 3;
-    grid-row: 1;
     width: auto;
     flex: none;
     align-items: stretch;
@@ -1371,7 +1369,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .sidebar-system-button > span:not(.sidebar-design-glyph) {
-  width: var(--apple-space-10);
+  min-width: var(--apple-space-10);
   text-align: left;
 }
 
@@ -2503,51 +2501,16 @@ html[data-desktop-platform='macos'] .app-toolbar {
   justify-content: stretch;
 }
 
-.material-library-create {
-  flex: 0 1 360px;
-  display: grid;
-  grid-template-columns: minmax(160px, 1fr) 40px 40px;
-  align-items: center;
-  gap: var(--apple-space-2);
-}
-
 .material-library-header-actions {
   display: flex !important;
-  grid-auto-flow: column;
-  grid-template-columns: auto minmax(240px, 360px);
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--apple-space-2) !important;
 }
 
-.material-library-header-actions .material-library-create {
-  width: min(360px, 38vw);
-}
-
-/*
- * 四个灰底按钮并排、权重完全相同，等于没有层级——用户得逐个读完标签才知道该点哪个。这里只做主次：
- * 「新建素材库」是这一页的主动作，填实；其余三个降为无底色的次级动作，指向时才给底色。按钮总数、
- * 顺序和行为都不动。
- */
-.material-library-header-actions > .native-action-button {
+/* 新建素材库复用共享主按钮状态，其余入口保留轻量底色。 */
+.material-library-header-actions > .native-action-button:where(:not(.primary)) {
   background: transparent;
-}
-
-.material-library-header-actions > .native-action-button:hover:not(:disabled) {
-  background: var(--apple-control-hover);
-}
-
-.material-library-header-actions > .material-library-create-toggle {
-  color: var(--semantic-text-on-action);
-  background: var(--apple-accent);
-}
-
-.material-library-header-actions > .material-library-create-toggle:hover:not(:disabled) {
-  background: var(--apple-accent-hover);
-}
-
-.material-library-header-actions > .material-library-create-toggle:disabled {
-  color: var(--apple-text-secondary);
-  background: var(--apple-control);
 }
 
 .material-library-browser {
@@ -4970,7 +4933,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 /* 素材库入口沿用中性图标与等宽动作，保留其它工作台身份色。 */
 .material-library-page :is(.workspace-identity-page, .workspace-identity-card) { color: var(--apple-text-secondary); background: transparent; }
 .material-library-page .material-library-header-actions { gap: var(--apple-space-2-5) !important; }
-.material-library-page .material-library-header-actions > .native-action-button { flex: 0 0 120px; width: 120px; min-height: 36px; padding-block: 0; }
+.material-library-page .material-library-header-actions > .native-action-button { flex: 0 0 7.5rem; width: 7.5rem; max-width: 100%; min-height: max(36px, var(--apple-control-height)); padding-block: 0; }
 .material-library-page .material-library-header-actions > .native-action-button > svg { display: none; }
 .material-library-page .workspace-page-header-copy > small { font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
 
@@ -5040,7 +5003,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .material-library-page .workspace-page-header-materials { gap: var(--apple-space-3); }
 
-.material-library-page .material-library-header-actions > .material-library-create-toggle { flex-basis: 124px; width: 124px; }
+.material-library-page .material-library-header-actions > .material-library-create-toggle { flex-basis: 7.75rem; width: 7.75rem; }
 @media (max-width: 780px) { .system-settings-drawer[data-settings-level='basic'] .appearance-actions > .native-action-button.primary { min-height: var(--apple-touch-height); height: var(--apple-touch-height); } }
 
 /* 设置各子面板沿用同一标题节奏，移除全局眉题重复留白。 */

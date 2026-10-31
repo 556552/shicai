@@ -1,4 +1,5 @@
 import { RefreshCw } from 'lucide-react'
+import { useState } from 'react'
 import type { ImportItemStatus, ImportReportFilter, ImportTaskItem, ImportTaskSession } from './appSupport'
 import {
   formatFileSize,
@@ -46,6 +47,8 @@ export function ImportReportDialog({
   onExportJson,
   onExportCsv,
 }: ImportReportDialogProps) {
+  // 明细独立于固定行高列表，长标题和错误在触屏上也能完整阅读。
+  const [detailItem, setDetailItem] = useState<ImportTaskItem | null>(null)
   const retryAvailable = ['failed', 'paused', 'cancelled'].includes(session.status)
   return (
     <DialogPortal>
@@ -124,6 +127,7 @@ export function ImportReportDialog({
           rowHeight={IMPORT_REPORT_ROW_HEIGHT}
           overscan={IMPORT_REPORT_OVERSCAN}
           className="import-report-list"
+          containerProps={{ style: { minHeight: IMPORT_REPORT_ROW_HEIGHT * 2 } }}
           spacerClassName="import-report-spacer"
           renderRow={
             (item) => (
@@ -138,15 +142,18 @@ export function ImportReportDialog({
                   {importItemOcrLabel(item.sourceMeta) ? ` · ${importItemOcrLabel(item.sourceMeta)}` : ''}
                   {item.retryCount ? ` · 重试 ${item.retryCount}` : ''}
                 </small>
+                {item.errorMessage ? <small role="alert">{item.errorMessage}</small> : null}
               </div>
+              <div className="button-row import-report-item-actions">
+              <NativeButton className="native-action-button" onClick={() => setDetailItem(item)} aria-label={`查看导入明细：${item.title || item.clientItemId}`}>详情</NativeButton>
               {item.status === 'failed' && retryAvailable ? (
-                <NativeButton className="native-action-button" onClick={
+                <NativeButton className="native-action-button primary" onClick={
                   () => onRetryItem(session, item)} disabled={busy}>
                   <RefreshCw size={15} />
                   <span>重试此项</span>
                 </NativeButton>
               ) : <span className="import-report-item-status">{importItemStatusLabel(item.status)}</span>}
-              {item.errorMessage ? <p role="alert">{item.errorMessage}</p> : null}
+              </div>
             </article>
           )}
           emptyState={(
@@ -173,6 +180,15 @@ export function ImportReportDialog({
           )}
         />
     </NativeDialog>
+    {detailItem ? <NativeDialog className="import-report-detail-dialog" overlayClassName="import-report-overlay" label="导入明细" title="导入明细" onClose={() => setDetailItem(null)} footer={<NativeButton onClick={() => setDetailItem(null)}>完成</NativeButton>}>
+      <dl className="confirmation-details">
+        <div><dt>标题</dt><dd>{detailItem.title || detailItem.clientItemId}</dd></div>
+        <div><dt>状态</dt><dd>{importItemStatusLabel(detailItem.status)}</dd></div>
+        {typeof detailItem.sourceMeta?.sourceLabel === 'string' && detailItem.sourceMeta.sourceLabel ? <div><dt>来源</dt><dd>{detailItem.sourceMeta.sourceLabel}</dd></div> : null}
+        {detailItem.textPreview ? <div><dt>内容预览</dt><dd>{detailItem.textPreview}</dd></div> : null}
+        {detailItem.errorMessage ? <div><dt>错误信息</dt><dd role="alert">{detailItem.errorMessage}</dd></div> : null}
+      </dl>
+    </NativeDialog> : null}
     </DialogPortal>
   )
 }

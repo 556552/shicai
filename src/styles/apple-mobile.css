@@ -957,21 +957,11 @@
     text-align: left;
   }
 
-  .material-library-create {
-    width: 100%;
-    flex-basis: auto;
-  }
-
   .material-library-header-actions {
     width: 100%;
     display: grid !important;
     grid-auto-flow: row;
-    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
-  }
-
-  .material-library-header-actions .material-library-create {
-    width: 100%;
-    grid-column: 1 / -1;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
   }
 
   .material-library-header-actions > .native-action-button {
@@ -1674,7 +1664,7 @@
   }
 }
 
-/* 窄屏与平板共用顶栏 Grid；底栏和工作区仍遵守各自的 780 / 横屏断点。 */
+/* 窄屏工具随文字缩放自然换行；底栏和工作区仍遵守各自的 780 / 横屏断点。 */
 @media (max-width: 1023px) {
   .topbar-context .system-status,
   .topbar-context > .status,
@@ -1685,8 +1675,8 @@
   .topbar {
     height: auto;
     min-height: auto;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, max-content) minmax(0, max-content);
+    display: flex;
+    flex-wrap: wrap;
     /* 独立触控按钮居中对齐带内边距的工具组，避免轨道拉伸计数器、计时器仍留在顶边。 */
     align-items: center;
     gap: var(--apple-space-1-5);
@@ -1699,8 +1689,7 @@
   }
 
   .topbar > .topbar-context {
-    grid-column: 1 / 2;
-    grid-row: 1;
+    flex: 1 0 30px;
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
@@ -1725,8 +1714,7 @@
   }
 
   .topbar .quote-widget {
-    grid-column: 1 / -1;
-    grid-row: 2;
+    order: 1;
     width: 100%;
     flex-basis: auto;
     min-width: 0;
@@ -1750,15 +1738,11 @@
   }
 
   .topbar-activity-rail {
-    grid-column: 2 / 3;
-    grid-row: 1;
     width: auto;
     flex: none;
   }
 
   .topbar-actions {
-    grid-column: 3 / 4;
-    grid-row: 1;
     width: auto;
     align-self: stretch;
     justify-content: flex-end;
@@ -1983,7 +1967,7 @@
 .native-sheet-overlay[hidden] { display: none; }
 
 @media (max-width: 780px) {
-  .workspace-module-generator .topbar-entry { grid-template-columns: minmax(0, 1fr) var(--apple-touch-height); align-items: center; row-gap: var(--apple-space-8); column-gap: var(--apple-space-4); padding: calc(var(--apple-space-4-5) + var(--apple-safe-area-top)) calc(var(--apple-space-5) + var(--apple-safe-area-right)) 0 calc(var(--apple-space-5) + var(--apple-safe-area-left)); border-bottom: 0; background: var(--apple-bg); }
+  .workspace-module-generator .topbar-entry { display: grid; grid-template-columns: minmax(0, 1fr) var(--apple-touch-height); align-items: center; row-gap: var(--apple-space-8); column-gap: var(--apple-space-4); padding: calc(var(--apple-space-4-5) + var(--apple-safe-area-top)) calc(var(--apple-space-5) + var(--apple-safe-area-right)) 0 calc(var(--apple-space-5) + var(--apple-safe-area-left)); border-bottom: 0; background: var(--apple-bg); }
   .workspace-module-generator .topbar-entry-context { grid-column: 1; grid-row: 1; display: grid; gap: var(--apple-space-1); min-width: 0; }
   .workspace-module-generator .topbar-entry .topbar-actions { grid-column: 2; grid-row: 1; }
   .workspace-module-generator .topbar-entry .topbar-actions .native-icon-action { color: var(--apple-text-secondary); border: 0; background: transparent; }

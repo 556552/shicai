@@ -65,6 +65,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/memoryDialogs.tsx', new Set(["../styles/apple-memory-dialogs.css"])],
   ['src/modules/generatorInspector.tsx', new Set(["../styles/apple-category-outline.css", "../styles/apple-generator-source.css", "../styles/apple-generator-home.css", "../styles/apple-generator-home.css"])],
   ['src/modules/knowledgeWorkspace.tsx', new Set(["../styles/apple-knowledge.css"])],
+  ['src/modules/LocalKnowledgeTransfer.tsx', new Set(["../styles/apple-local-knowledge.css"])],
   ['src/modules/learningWorkspace.tsx', new Set(["../styles/apple-learning-source.css", "../styles/apple-learning-workspace.css"])],
   ['src/modules/materialLibraryWorkspace.tsx', new Set(["../styles/apple-category-outline.css", "../styles/apple-material-category-tree.css"])],
   ['src/modules/libraryFilesPanel.tsx', new Set(["../styles/apple-library-files.css"])],
@@ -318,12 +319,19 @@ function scanLegacyClassTokens(file, source) {
 }
 
 function scanRawControls(file, source) {
-  if (isPrimitiveFile(join(ROOT, file))) return
-  const pattern = /<\/?(button|input|select|textarea)\b/g
-  let match
-  while ((match = pattern.exec(source))) {
-    addViolation('raw-control', file, lineNumberAt(source, match.index), `uses ${match[0]}`)
+  if (isPrimitiveFile(join(ROOT, file)) || !/<(?:button|input|select|textarea)\b/.test(source)) return
+  // JSX 节点才是界面控件；测试里的 HTML 字符串、正则与注释不能被当成裸控件。
+  const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
+  const visit = (node) => {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = node.tagName.getText(sourceFile)
+      if (/^(button|input|select|textarea)$/.test(tag)) {
+        addViolation('raw-control', file, lineNumberAt(source, node.getStart(sourceFile)), `uses <${tag}`)
+      }
+    }
+    ts.forEachChild(node, visit)
   }
+  visit(sourceFile)
 }
 
 function scanBusinessVisualHardcoding(file, source) {
@@ -852,7 +860,7 @@ function scanDialogA11yCoverage() {
     if (extname(file) !== '.tsx') continue
     const source = readFileSync(absolute, 'utf8')
     if (!source.includes('aria-modal')) continue
-    const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    const sourceFile = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
     const externalized = EXTERNALIZED_DIALOG_ROOTS.has(file)
     const visit = (node) => {
       if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&

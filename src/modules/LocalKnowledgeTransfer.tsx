@@ -1,5 +1,6 @@
 import { useRef, useState, useSyncExternalStore } from 'react'
 import { NativeButton } from '../ui/NativeButton'
+import '../styles/apple-local-knowledge.css'
 import { downloadTextFileFromBrowser, isTauriRuntime, pickTextFileFromBrowser } from '../backend'
 import { useFileBackend } from './backendHooks'
 import { serializeLocalKnowledgeBackup } from './localKnowledgeStorage'
@@ -33,13 +34,13 @@ export function LocalKnowledgeTransfer({ name, fileName, storage, exportData, im
     finally { running.current = false; setBusy(false) }
   }
   return (
-    <section aria-label={`${name}保存与备份`} aria-busy={disabled}>
+    <section className="local-knowledge-transfer" aria-label={`${name}保存与备份`} aria-busy={disabled}>
       <p><strong>保存方式：{serverMode ? '服务端同步' : '仅本机保存'}</strong></p>
       <p>{serverMode
         ? '个人知识保存在当前服务端工作区，同一工作区的其他访问者也可查看，并纳入服务端完整备份。保存需要联网；发生冲突时保留编辑内容，请刷新后重新打开条目。'
         : '个人知识保存在当前浏览器，不包含在服务端完整备份中。可合并并上传，也可只连接已有服务端知识；同一编号内容不同则停止合并，保留两边数据。'}</p>
       {localOnlyNote ? <p>{localOnlyNote}</p> : null}
-      {!isTauriRuntime() ? <>
+      {!isTauriRuntime() ? <div className="local-knowledge-transfer-actions">
         {serverMode ? <>
           <p>切回本机后显示原有本机条目，服务端知识仍保留。需要把服务端的新内容带回本机，请先导出，再切换并导入。</p>
           <NativeButton disabled={disabled} onClick={() => void run(async () => {
@@ -55,8 +56,9 @@ export function LocalKnowledgeTransfer({ name, fileName, storage, exportData, im
           await storage.setMode('server', { mergeLocal: false })
           return '已连接服务端，本机条目未上传且仍保留。'
         })}>连接服务端（不上传本机）</NativeButton> : null}
-      </> : null}
+      </div> : null}
       <p>JSON 导入导出操作当前保存位置的个人条目；导入合并新条目，遇到冲突整批拒绝。</p>
+      <div className="local-knowledge-transfer-actions">
       <NativeButton disabled={disabled} onClick={() => void run(async () => {
         const content = serializeLocalKnowledgeBackup(await exportData(), maxBytes)
         if (isTauriRuntime()) {
@@ -75,6 +77,7 @@ export function LocalKnowledgeTransfer({ name, fileName, storage, exportData, im
         const count = await importData(value)
         return `已导入 ${count} 条新知识；相同内容已跳过。`
       })}>导入个人知识</NativeButton>
+      </div>
       {error || storageStatus.error ? <p role="alert">{error || storageStatus.error}</p> : null}
       {status ? <p role="status">{status}</p> : null}
     </section>

@@ -167,15 +167,12 @@
 .history-tools strong {
   display: block;
   color: var(--apple-text);
-  font-size: var(--apple-type-title-3);
-  line-height: var(--apple-leading-title);
 }
 
 .eyebrow {
   display: block;
   margin-bottom: var(--apple-space-1);
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
 }
 
 .stat-strip span {
@@ -364,7 +361,6 @@
   justify-content: space-between;
   gap: var(--apple-space-2);
   padding: 0;
-  color: inherit;
   background: transparent;
   text-align: left;
 }

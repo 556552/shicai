@@ -103,7 +103,12 @@
   animation: apple-spin var(--apple-motion-ambient) linear infinite;
 }
 
-.native-button-label,
+/* 带图标或忙碌状态的按钮也允许完整换行，文字放大后不能省略操作后半句。 */
+.native-button-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .native-segmented-option span,
 .native-sidebar-row-main span {
   min-width: 0;
@@ -173,6 +178,12 @@ kbd,
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-inner);
   box-shadow: var(--apple-kbd-shadow);
+}
+
+/* 图标和单位保留自然宽度，让可编辑内容承担收缩，避免尾缀被挤成竖排。 */
+.native-field-icon,
+.native-field-trailing {
+  flex-shrink: 0;
 }
 
 .native-field-icon {
@@ -314,9 +325,19 @@ kbd,
 }
 
 /* Context menus share the vibrant popover material — translucent base so the blur below is real. */
+.native-context-menu,
+.native-popover {
+  z-index: var(--apple-z-popover);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-panel);
+  background: var(--apple-surface-popover);
+  box-shadow: var(--apple-shadow-strong);
+  -webkit-backdrop-filter: var(--apple-material-thick);
+  backdrop-filter: var(--apple-material-thick);
+}
+
 .native-context-menu {
   position: fixed;
-  z-index: var(--apple-z-popover);
   left: var(--native-context-x);
   top: var(--native-context-y);
   min-width: 180px;
@@ -327,12 +348,6 @@ kbd,
   display: grid;
   gap: var(--apple-space-0-5);
   padding: var(--apple-space-1-5);
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface-popover);
-  box-shadow: var(--apple-shadow-strong);
-  -webkit-backdrop-filter: var(--apple-material-thick);
-  backdrop-filter: var(--apple-material-thick);
 }
 
 .native-context-menu > .native-button {
@@ -341,17 +356,10 @@ kbd,
 }
 
 .native-popover {
-  z-index: var(--apple-z-popover);
   min-width: 220px;
   max-width: min(360px, calc(100vw - 32px));
   padding: var(--apple-space-2);
-  border: 1px solid var(--apple-separator);
-  border-radius: var(--apple-radius-panel);
   color: var(--apple-text);
-  background: var(--apple-surface-popover);
-  box-shadow: var(--apple-shadow-strong);
-  -webkit-backdrop-filter: var(--apple-material-thick);
-  backdrop-filter: var(--apple-material-thick);
 }
 
 /* 定位统一由 NativePopover 按视口计算；业务后代选择器和原有事件冒泡保持有效。 */
