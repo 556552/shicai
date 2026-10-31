@@ -364,7 +364,7 @@
   color: var(--apple-text-secondary);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 900px), (max-width: 920px) and (max-height: 520px) {
   .reading-workspace {
     grid-template-columns: 1fr;
     height: auto;
@@ -388,6 +388,10 @@
   .reading-highlight-color { flex: 0 0 var(--apple-touch-height); width: var(--apple-touch-height); min-height: var(--apple-touch-height); }
   .reading-annotation-actions .native-action-button { min-height: var(--apple-touch-height); }
   .reading-error > .native-action-button { margin-left: auto; }
+  /* 紧凑布局不依赖悬停显示操作；设置边框为内部触控选择框保留完整高度。 */
+  .reading-tts-settings { height: calc(var(--apple-touch-height) + 2px); }
+  .reading-card-heading.has-action { min-height: var(--apple-touch-height); padding-right: calc(var(--apple-touch-height) + var(--apple-space-2)); }
+  .reading-card-heading.has-action > .native-icon-action { width: var(--apple-touch-height); height: var(--apple-touch-height); min-height: var(--apple-touch-height); opacity: 1; }
 }
 
 /* 专注阅读：全屏只留正文与一条最小工具栏，其余界面退场。 */

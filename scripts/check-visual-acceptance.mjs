@@ -281,10 +281,10 @@ check(
   ]),
 )
 
-check('标准控件高度 token', sources.tokens.includes('--apple-control-height: 36px;'))
+check('macOS 桌面控件高度 token', sources.tokens.includes('--apple-control-height: 28px;'))
 check('标准触控高度 token', sources.tokens.includes('--apple-touch-height: 44px;'))
-check('普通输入高度使用 36px token', sources.controls.includes('height: var(--apple-control-height);'))
-check('普通按钮高度使用 36px token', sources.controls.includes('min-height: var(--apple-control-height);'))
+check('普通输入高度使用桌面控件 token', sources.controls.includes('height: var(--apple-control-height);'))
+check('普通按钮高度使用桌面控件 token', sources.controls.includes('min-height: var(--apple-control-height);'))
 check('主操作高度使用 44px token', sources.controls.includes('.generate-button') && sources.controls.includes('min-height: var(--apple-touch-height);'))
 
 for (const sourceName of ['controls', 'primitives', 'dialogs', 'shell', 'effects']) {
@@ -299,7 +299,7 @@ check(
     && !workspacePageSources.includes('className="panel '),
 )
 
-check('分层圆角 token', includesAll(sources.tokens, ['--apple-radius-control: 8px;', '--apple-radius-panel: 14px;', '--apple-radius-overlay: 18px;']))
+check('分层圆角 token', includesAll(sources.tokens, ['--apple-radius-control: 6px;', '--apple-radius-panel: 10px;', '--apple-radius-overlay: 18px;']))
 const disallowedRadius = /border-radius:\s*(?:4|6|7|10|12|14|16|18)px\b/g
 check('圆角只使用语义 token', !disallowedRadius.test(css), '发现绕过 control / panel / overlay token 的硬编码圆角')
 

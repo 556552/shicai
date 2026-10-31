@@ -428,7 +428,7 @@ export function KnowledgeWorkspace() {
               : null}
       </div>
       {editor ? <KnowledgeEditorDialog editing={editor.entry} initialDraft={editor.draft} onClose={() => setEditor(null)} onSaved={(entry) => { setEditor(null); openEntry(knowledgeEntryById({ ...state, customEntries: [entry, ...state.customEntries.filter((candidate) => candidate.id !== entry.id)] }, entry.id) ?? entries[0]) }} /> : null}
-      {deleteTarget ? <DialogPortal><NativeDialog className="knowledge-delete-dialog" label="删除知识" title="删除这条知识？" onClose={() => setDeleteTarget(null)} footer={<><NativeButton variant="secondary" onClick={() => setDeleteTarget(null)}>取消</NativeButton><NativeButton variant="danger" onClick={() => { deleteCustomKnowledgeEntry(deleteTarget.id); setDeleteTarget(null); setView('all'); scrollPageTo(0) }}>删除知识</NativeButton></>}><p className="knowledge-delete-warning">“{deleteTarget.title}”将从当前知识库中移除，此操作不可撤销。</p><p>内置知识不会受到影响。</p></NativeDialog></DialogPortal> : null}
+      {deleteTarget ? <DialogPortal><NativeDialog className="knowledge-delete-dialog" label="删除知识" title="删除这条知识？" onClose={() => setDeleteTarget(null)} footer={<><NativeButton variant="secondary" onClick={() => setDeleteTarget(null)}>取消</NativeButton><NativeButton variant="danger-filled" onClick={() => { deleteCustomKnowledgeEntry(deleteTarget.id); setDeleteTarget(null); setView('all'); scrollPageTo(0) }}>删除知识</NativeButton></>}><p className="knowledge-delete-warning">“{deleteTarget.title}”将从当前知识库中移除，此操作不可撤销。</p><p>内置知识不会受到影响。</p></NativeDialog></DialogPortal> : null}
     </section>
   )
 }

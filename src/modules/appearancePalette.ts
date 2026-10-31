@@ -1,12 +1,13 @@
 export type AppearanceColors = { action: string; selection: string; tint: string }
-export const DEFAULT_APPEARANCE_COLORS: AppearanceColors = { action: '#d60017', selection: '#d60017', tint: '#87878c' }
+export const DEFAULT_APPEARANCE_COLORS: AppearanceColors = { action: '#0068d9', selection: '#005bbf', tint: '#87878c' }
 
 export const APPEARANCE_PRESETS: Array<{ id: string; label: string; colors: AppearanceColors | null }> = [
-  { id: 'default', label: '音乐红 · 默认配色', colors: null },
+  { id: 'default', label: '系统蓝 · 默认配色', colors: null },
   { id: 'ocean', label: '海蓝', colors: { action: '#2563a6', selection: '#246a87', tint: '#6c8ca5' } },
   { id: 'forest', label: '森林', colors: { action: '#28704c', selection: '#526d39', tint: '#789082' } },
   { id: 'plum', label: '紫藤', colors: { action: '#75519a', selection: '#905a82', tint: '#95869e' } },
   { id: 'graphite', label: '石墨', colors: { action: '#555d68', selection: '#62606e', tint: '#878992' } },
+  { id: 'music', label: '音乐红', colors: { action: '#d60017', selection: '#d60017', tint: '#87878c' } },
 ]
 
 /** 只接受颜色，不接受 CSS 表达式；配置与首帧缓存均不会注入任意样式。 */
@@ -107,9 +108,9 @@ export function createAppearanceTokens(colors: AppearanceColors): Record<string,
 export function appearancePreviewStyle(colors: AppearanceColors | null, theme: 'light' | 'dark'): Record<string, string> {
   const tokens = colors ? createAppearanceTokens(colors) : {}
   const defaults: Record<string, [string, string]> = {
-    'action-primary': ['#d60017', '#d60017'], 'action-hover': ['#c60018', '#c60018'],
-    'action-pressed': ['#bb0014', '#bb0014'], selected: ['#d60017', '#fa586a'],
-    'selected-bg': ['#f1f1f3', '#303033'], surface: ['#ffffff', '#282828'],
+    'action-primary': ['#0068d9', '#0068d9'], 'action-hover': ['#005fc7', '#005fc7'],
+    'action-pressed': ['#0054b0', '#0054b0'], selected: ['#005bbf', '#78b4ff'],
+    'selected-bg': ['#e8f1ff', '#253750'], surface: ['#ffffff', '#282828'],
   }
   const aliases: Record<string, string> = {
     'action-primary': 'accent', 'action-hover': 'accent-hover', 'action-pressed': 'accent-pressed',

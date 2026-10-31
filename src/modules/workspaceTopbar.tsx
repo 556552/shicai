@@ -23,7 +23,7 @@ import tagAsset from '../assets/common/header-tag.svg'
 import layersAsset from '../assets/common/header-layers.svg'
 import moreAsset from '../assets/common/more-horizontal.svg'
 import type { QuoteSpotlightProps } from './QuoteSpotlight'
-import { MOBILE_CHROME_QUERY } from './useAppEnvironment'
+import { MOBILE_CHROME_QUERY, useMobileTabBarLayout } from './useAppEnvironment'
 import type { ResolvedThemeMode } from './userExperience'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { workspaceRegistration, type WorkspaceModule } from './workspaceRegistry'
@@ -128,7 +128,8 @@ export function WorkspaceTopbar({
 }: WorkspaceTopbarProps) {
   const moreAnchorRef = useRef<HTMLSpanElement | null>(null)
   const mobile = useMobileTopbarLayout()
-  const compactEntry = mobile && module === 'generator'
+  // 首页紧凑品牌栏跟随底部导航；平板仍保留双行工具栏与独立语录。
+  const compactEntry = useMobileTabBarLayout() && module === 'generator'
   useIdleActionCounterStyles()
 
   const moreTrigger = (

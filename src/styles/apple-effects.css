@@ -2170,13 +2170,11 @@
 .result-table-header > span { padding-block: var(--apple-space-2); }
 .result-table-title { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
 .result-table-detail { grid-column: 1 / -1; }
-.result-fullscreen .media-result-card.text-only .media-result-content { display: grid; gap: var(--apple-space-4); }
-.result-fullscreen .media-result-card.text-only .media-result-card-head > div { display: grid; gap: var(--apple-space-4); }
 .result-fullscreen .media-result-card-meta { margin-bottom: 0; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 .result-fullscreen .media-result-card-meta > span::after { content: none; }
 .result-fullscreen .media-result-card.text-only .display-body-clamp-measure > pre { margin: 0; color: var(--apple-immersive-text-secondary); font-family: var(--apple-font); font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
-.result-fullscreen .media-result-card.text-only .result-expand-button { width: 110px; min-height: 36px; margin: 0; justify-content: center; color: var(--apple-immersive-link); }
-.result-fullscreen .media-result-card.text-only .result-expand-button svg { display: none; }
+.result-fullscreen .media-result-card:is(.text-only, .has-media) .result-expand-button { width: 110px; min-height: 36px; margin: 0; justify-content: center; color: var(--apple-immersive-link); }
+.result-fullscreen .media-result-card:is(.text-only, .has-media) .result-expand-button svg { display: none; }
 @media (max-width: 600px) { .result-fullscreen .result-collection:is(.collection-document, .collection-raw), .result-fullscreen .text-result-preview.result-collection:is(.collection-document, .collection-raw) .text-result-list { padding: var(--apple-space-4); } .result-table-row { grid-template-columns: 12% 58% 30%; } }
 
 .result-fullscreen .media-result-grid.fullscreen.mode-list, .result-fullscreen .text-result-preview.fullscreen.mode-list .text-result-list { width: 100%; grid-template-columns: minmax(0, 1fr); }
@@ -2198,9 +2196,7 @@
 .result-fullscreen .media-result-card.has-media .media-result-image-frame { height: 210px; min-height: 0; max-height: none; aspect-ratio: auto; padding: var(--apple-space-3); border: 0; border-radius: var(--apple-radius-control); background: var(--semantic-canvas-raised); }
 .result-fullscreen .media-result-card.has-media .media-result-image-button { gap: var(--apple-space-3); grid-template-rows: minmax(0, 160px) 18px; }
 .result-fullscreen .media-result-grid.media-details-hidden .media-result-image-button > span, .result-fullscreen .media-result-card.has-media .media-result-image-button > span { display: block; padding: 0; border: 0; background: transparent; text-align: center; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
-.result-fullscreen .media-result-card.has-media .display-body-clamp-measure > pre { margin: 0; color: var(--apple-immersive-text-secondary); font-family: var(--apple-font); font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
-.result-fullscreen .media-result-card.has-media .result-expand-button { width: 110px; min-height: 36px; margin: 0; justify-content: center; color: var(--apple-immersive-link); }
-.result-fullscreen .media-result-card.has-media .result-expand-button svg { display: none; }
+.result-fullscreen .media-result-card.has-media .display-body-clamp-measure > pre { margin: 0; color: var(--apple-immersive-text-secondary); font-family: var(--apple-font); }
 .result-fullscreen .result-media-info { font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); color: var(--apple-immersive-text-secondary); }
 
 /* 无图渐变自行合成；仅图片来源占用 WebGL，引擎失败与默认来源保持可区分。 */
@@ -2256,4 +2252,5 @@
 .result-fullscreen-diagnostics { margin-top: var(--apple-space-4); }
 .result-fullscreen-diagnostics summary { cursor: pointer; }
 .result-fullscreen-diagnostics p { margin-bottom: 0; }
-.result-fullscreen .media-result-card.has-media .display-body-clamp-measure { font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
+/* 默认媒体摘要与设计行高一致；展开原文和用户阅读档位继续由阅读变量控制。 */
+.result-fullscreen .media-result-card.has-media.reader-font-standard.reader-line-standard:not(.expanded) { --apple-reader-leading: var(--apple-leading-form); }

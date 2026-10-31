@@ -124,7 +124,7 @@ describe('user appearance palette', () => {
       expect(metas.map((meta) => meta.content)).toEqual(bootMeta)
       expect(properties.size).toBe(stored === valid ? 19 : 0)
       const dark = mode === 'dark' || (mode === 'system' && systemDark)
-      expect(bootMeta[0]).toBe(stored === valid ? valid.tokens[`--user-appearance-canvas-${dark ? 'dark' : 'light'}`] : dark ? '#1f1f1f' : '#ffffff')
+      expect(bootMeta[0]).toBe(stored === valid ? valid.tokens[`--user-appearance-canvas-${dark ? 'dark' : 'light'}`] : dark ? '#1f1f1f' : '#f5f5f7')
     }
   })
 

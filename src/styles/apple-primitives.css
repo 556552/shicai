@@ -12,7 +12,6 @@
   color: var(--apple-text);
   background: var(--apple-control);
   font: inherit;
-  font-weight: var(--apple-weight-medium);
   -webkit-tap-highlight-color: transparent;
   transition:
     background var(--apple-motion-fast) var(--apple-ease),
@@ -20,31 +19,26 @@
     box-shadow var(--apple-motion-fast) var(--apple-ease),
     color var(--apple-motion-fast) var(--apple-ease),
     transform var(--apple-motion-standard) var(--apple-spring-real);
-  font-size: var(--apple-type-subheadline);
-  line-height: var(--apple-leading-caption);
 }
 
-.native-button:hover:not(:disabled) {
+.native-button:hover:enabled:where(:not(.native-button-danger)) {
   background: var(--apple-control-hover);
 }
 
-.native-button:active:not(:disabled) {
-  transform: var(--apple-active-scale);
-  transition-property: transform;
-  transition-duration: var(--apple-motion-press);
-  transition-timing-function: var(--apple-ease);
+.native-button-primary,
+.native-button-danger-filled {
+  color: var(--semantic-text-on-action);
 }
 
 .native-button-primary {
-  color: var(--semantic-text-on-action);
   background: var(--apple-accent);
 }
 
-.native-button-primary:hover:not(:disabled) {
+.native-button-primary:hover:enabled {
   background: var(--apple-accent-hover);
 }
 
-.native-button-primary:active:not(:disabled) {
+.native-button-primary:active:enabled {
   background: var(--apple-accent-pressed);
 }
 
@@ -59,10 +53,22 @@
   background: var(--semantic-status-danger-bg);
 }
 
-.native-button:disabled,
-.native-segmented-option:disabled {
-  cursor: not-allowed;
-  opacity: var(--apple-disabled-opacity);
+/* 危险操作保留自己的底色（包括业务填充变体），用描边加深反馈悬停。 */
+.native-button-danger:hover:enabled {
+  border-color: var(--semantic-status-danger);
+}
+
+/* 不可逆操作的确认按钮共用深红填充；深色主题也不能拿浅红文字色作底。 */
+.native-button-danger-filled {
+  background: var(--semantic-destructive-fill);
+}
+
+.native-button-danger-filled:hover:enabled {
+  background: var(--semantic-destructive-fill-hover);
+}
+
+.native-button-danger-filled:active:enabled {
+  background: var(--semantic-destructive-fill-pressed);
 }
 
 .native-icon-button {
@@ -102,15 +108,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.native-input,
-.native-text-field,
-.native-text-area,
-.native-menu {
-  font-family: var(--apple-font);
-  font-size: var(--apple-type-body);
-  line-height: var(--apple-leading-form);
 }
 
 .native-field-shell,
@@ -193,12 +190,9 @@ kbd,
 
 .native-search-field.search-box .native-field-icon svg {
   position: static;
-  left: auto;
 }
 
 .native-search-input {
-  width: 100%;
-  min-width: 0;
   flex: 1 1 auto;
   padding-left: 0;
 }
@@ -210,11 +204,9 @@ kbd,
   width: var(--apple-checkbox-size);
   height: var(--apple-checkbox-size);
   padding: 0;
-  border: 0;
   border-radius: 50%;
   color: var(--apple-text-tertiary);
   background: transparent;
-  cursor: pointer;
   transition: color var(--apple-motion-fast) var(--apple-ease);
 }
 
@@ -284,16 +276,14 @@ kbd,
   box-shadow: var(--apple-focus-ring);
 }
 
-.native-switch-control {
+.native-switch-control,
+.native-popover-anchor {
   position: relative;
-  align-items: center;
-  gap: var(--apple-space-2);
 }
 
 .native-switch-input {
   position: absolute;
   inset: 0;
-  width: 100%;
   height: 100%;
   margin: 0;
   opacity: 0;
@@ -307,44 +297,15 @@ kbd,
   height: 24px;
   position: relative;
   flex: 0 0 auto;
-  border-radius: var(--apple-radius-pill);
-  background: var(--apple-control-active);
-  transition: background var(--apple-motion-fast) var(--apple-ease);
 }
 
 .native-switch-track::before {
-  content: '';
-  position: absolute;
-  top: var(--apple-space-0-5);
-  left: var(--apple-space-0-5);
   width: 20px;
   height: 20px;
-  border-radius: 50%;
-  background: var(--apple-switch-knob);
-  box-shadow: var(--apple-switch-knob-shadow);
-  transition: transform var(--apple-motion-fast) var(--apple-ease);
-}
-
-.native-switch-input:checked + .native-switch-track {
-  background: var(--apple-green);
-}
-
-.native-switch-input:checked + .native-switch-track::before {
-  transform: translateX(18px);
-}
-
-/* The real input is visually hidden, so keyboard focus must surface on the track. */
-.native-switch-input:focus-visible + .native-switch-track {
-  outline: none;
-  box-shadow: var(--apple-focus-ring);
 }
 
 .native-switch-label {
   min-width: 0;
-}
-
-.native-popover-anchor {
-  position: relative;
 }
 
 /* Context menus share the vibrant popover material — translucent base so the blur below is real. */
@@ -375,7 +336,6 @@ kbd,
 }
 
 .native-popover {
-  position: absolute;
   z-index: var(--apple-z-popover);
   min-width: 220px;
   max-width: min(360px, calc(100vw - 32px));
@@ -389,27 +349,7 @@ kbd,
   backdrop-filter: var(--apple-material-thick);
 }
 
-.native-popover-anchor[data-placement='bottom-start'] .native-popover,
-.native-popover-anchor[data-placement='bottom-end'] .native-popover {
-  top: calc(100% + var(--apple-space-2));
-}
-
-.native-popover-anchor[data-placement='top-start'] .native-popover,
-.native-popover-anchor[data-placement='top-end'] .native-popover {
-  bottom: calc(100% + var(--apple-space-2));
-}
-
-.native-popover-anchor[data-placement='bottom-start'] .native-popover,
-.native-popover-anchor[data-placement='top-start'] .native-popover {
-  left: 0;
-}
-
-.native-popover-anchor[data-placement='bottom-end'] .native-popover,
-.native-popover-anchor[data-placement='top-end'] .native-popover {
-  right: 0;
-}
-
-/* 顶层浮层以视口定位，业务后代选择器和原有事件冒泡保持有效。 */
+/* 定位统一由 NativePopover 按视口计算；业务后代选择器和原有事件冒泡保持有效。 */
 .native-popover-anchor .native-popover[popover] {
   position: fixed;
   inset: auto;
@@ -571,16 +511,12 @@ kbd,
     opacity var(--apple-motion-fast) var(--apple-ease);
 }
 
-.native-segmented.has-thumb .native-segmented-option.active {
-  background: transparent;
-  box-shadow: none;
-}
-
 .native-segmented-option {
   position: relative;
   z-index: 1;
   min-width: 0;
-  min-height: var(--apple-icon-control-height);
+  /* 分段整体高度包含轨道内边距，不能沿用独立图标按钮的尺寸。 */
+  min-height: calc(var(--apple-segment-height) - var(--apple-segment-padding) * 2);
   display: inline-flex;
   flex: 1 1 0;
   align-items: center;
@@ -602,27 +538,14 @@ kbd,
     transform var(--apple-motion-standard) var(--apple-spring-real);
 }
 
-.native-segmented-option:hover:not(:disabled) {
+.native-segmented-option:hover:enabled:where(:not(.active)) {
   background: var(--apple-control-hover);
 }
 
-.native-segmented-option:active:not(:disabled) {
-  transform: var(--apple-active-scale);
-  transition-property: transform;
-  transition-duration: var(--apple-motion-press);
-  transition-timing-function: var(--apple-ease);
-}
-
-/* Selected segment is a raised neutral thumb, never an accent fill — accent stays reserved for primary actions. */
-.native-segmented-option.active {
-  color: var(--apple-text);
+/* 未测得滑块位置时用选项自身兜底；滑块接管后不再重复绘制选中背景。 */
+:where(.native-segmented:not(.has-thumb)) .native-segmented-option.active {
   background: var(--apple-segment-thumb);
   box-shadow: var(--apple-segment-thumb-shadow);
-  font-weight: var(--apple-weight-medium);
-}
-
-.native-segmented-option.active:hover:not(:disabled) {
-  background: var(--apple-segment-thumb);
 }
 
 .native-select-field,
@@ -1016,7 +939,7 @@ kbd,
 .native-toast { display: flex; gap: var(--apple-space-2); pointer-events: auto; }
 .native-toast-body { min-width: 0; flex: 1 1 auto; }
 .native-tooltip { position: relative; display: inline-flex; }
-.native-tooltip-bubble { position: absolute; left: 50%; bottom: calc(100% + var(--apple-space-1)); z-index: var(--apple-z-toast); max-width: 22rem; padding: var(--apple-space-1) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-text); color: var(--apple-bg); font-size: var(--apple-type-caption); transform: translateX(-50%); pointer-events: none; }
+.native-tooltip .native-popover { min-width: 0; width: max-content; max-width: min(22rem, calc(100vw - 16px)); padding: var(--apple-space-1) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-text); color: var(--apple-bg); font-size: var(--apple-type-caption); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .native-slider, .native-slider-label { min-width: 0; display: grid; gap: var(--apple-space-1); }
 
 .native-icon-button.native-button-plain { color: var(--apple-text-secondary); background: transparent; }

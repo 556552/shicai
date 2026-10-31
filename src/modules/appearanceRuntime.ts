@@ -106,7 +106,7 @@ export function applyStoredAppearance(value?: StoredAppearance | null) {
     if (root.style.getPropertyValue(key) !== color) { root.style.setProperty(key, color); changed = true }
   }
   if (changed) root.dataset.appearanceRevision = String((Number(root.dataset.appearanceRevision) || 0) + 1)
-  const canvas = tokens['--user-appearance-canvas'] || (theme === 'dark' ? '#1f1f1f' : '#ffffff')
+  const canvas = tokens['--user-appearance-canvas'] || (theme === 'dark' ? '#1f1f1f' : '#f5f5f7')
   document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((meta) => { meta.content = canvas })
   appliedAppearance = next
   if ((changed || preferenceChanged) && typeof window.dispatchEvent === 'function') window.dispatchEvent(new Event(APPEARANCE_CHANGE_EVENT))

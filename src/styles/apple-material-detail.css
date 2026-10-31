@@ -229,7 +229,8 @@
   display: contents;
 }
 
-.material-detail-copy-source .media-result-card-head > div,
+/* 头部同时承载图片，只隐藏重复标题/质量提示，不能连同媒体与错误恢复提示一起隐藏。 */
+.material-detail-copy-source .media-result-card-head > div > :is(strong[title], .display-quality-note),
 .has-find .material-detail-extra-actions,
 .material-text-view-toolbar .native-action-button > svg {
   display: none;

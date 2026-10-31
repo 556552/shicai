@@ -87,7 +87,6 @@
 .competition-history-open time { display: block; }
 .competition-history-list > li:first-child { padding-top: 0; }
 .competition-history-list .competition-history-delete { color: var(--apple-danger); border-color: var(--apple-danger); background: transparent; }
-.competition-history-list .native-button-danger { color: var(--semantic-text-on-action); background: var(--apple-danger); border-color: transparent; }
 .competition-what-if[open] > summary { padding: 0; border: 0; background: none; font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); list-style: none; }
 .competition-what-if[open] > :not(summary) { margin-top: var(--apple-space-3); }
 .competition-what-if > .competition-form-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
