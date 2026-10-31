@@ -4,6 +4,7 @@ import { request as requestHttps } from 'node:https'
 import net from 'node:net'
 import { addAbortSignal } from 'node:stream'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
+import { parse } from 'parse5'
 import {
   WEB_DOCUMENT_FETCH_TIMEOUT_MS,
   WEB_DOCUMENT_ALLOWED_PORTS,
@@ -223,13 +224,40 @@ async function readLimitedStream(stream, maxBytes) {
   return Buffer.concat(chunks)
 }
 
-function decodeWebText(buffer, contentType) {
-  const charset = /charset\s*=\s*["']?([^;"'\s]+)/i.exec(contentType)?.[1]?.trim() || 'utf-8'
-  try {
-    return new TextDecoder(charset).decode(buffer)
-  } catch {
-    return new TextDecoder('utf-8').decode(buffer)
+function contentTypeCharset(value) {
+  const match = /(?:^|;)\s*charset\s*=\s*(?:"([^"]*)"|'([^']*)'|([^;\s]*))/i.exec(value)
+  return (match?.[1] ?? match?.[2] ?? match?.[3] ?? '').trim()
+}
+
+function textDecoder(label) {
+  if (!label) return null
+  try { return new TextDecoder(label) } catch { return null }
+}
+
+function htmlEncodingDecoder(buffer) {
+  // 编码声明应位于开头 1024 字节；复用 HTML 解析器，避免把注释、脚本或正文示例当成 meta。
+  const document = parse(buffer.subarray(0, 1024).toString('latin1'))
+  const head = document.childNodes.find((node) => node.tagName === 'html')?.childNodes.find((node) => node.tagName === 'head')
+  for (const node of head?.childNodes ?? []) {
+    if (node.tagName !== 'meta') continue
+    const attrs = Object.fromEntries(node.attrs.map(({ name, value }) => [name, value]))
+    const charset = attrs.charset ?? (attrs['http-equiv']?.trim().toLowerCase() === 'content-type' ? contentTypeCharset(attrs.content ?? '') : '')
+    const decoder = textDecoder(charset.trim().toLowerCase() === 'x-user-defined' ? 'windows-1252' : charset)
+    // HTML meta 不能声明 UTF-16 字节流；UTF-16 仅由 BOM 或 HTTP 头指定。
+    if (decoder) return decoder.encoding.startsWith('utf-16') ? new TextDecoder('utf-8') : decoder
   }
+  return null
+}
+
+function decodeWebText(buffer, contentType) {
+  // BOM 优先于传输头；没有有效声明时保持既有 UTF-8 默认值，不对整篇正文做编码猜测。
+  const bom = buffer[0] === 0xff && buffer[1] === 0xfe ? 'utf-16le'
+    : buffer[0] === 0xfe && buffer[1] === 0xff ? 'utf-16be'
+      : buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf ? 'utf-8' : ''
+  const decoder = textDecoder(bom) ?? textDecoder(contentTypeCharset(contentType))
+    ?? (!contentType || /^(?:text\/html|application\/xhtml\+xml)\b/i.test(contentType) ? htmlEncodingDecoder(buffer) : null)
+    ?? new TextDecoder('utf-8')
+  return decoder.decode(buffer)
 }
 
 function expandedIpv6Words(address) {

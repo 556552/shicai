@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fetchBackendResource, fetchLibraryFileResource } from './libraryFileTransport'
+import { downloadLibraryFileResource, fetchBackendResource, fetchLibraryFileResource } from './libraryFileTransport'
 
 const guard = vi.hoisted(() => ({ assertActive: vi.fn(), rejectAccess: vi.fn() }))
 vi.mock('./backend', () => ({
@@ -57,5 +57,20 @@ describe('授权资源传输', () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(new ReadableStream<Uint8Array>({ pull(controller) { controller.enqueue(new Uint8Array(40 * 1024)) }, cancel }), { status: 503 }))
     await expect(fetchBackendResource('https://service.example.test/work/api/clipboard-helper/download')).rejects.toThrow('文件请求失败')
     expect(cancel).toHaveBeenCalledOnce()
+  })
+})
+
+describe('带部署前缀的文件下载', () => {
+  it('原件下载和预览共用服务前缀，拒绝凭据、外站和不带票据的地址', async () => {
+    const link = { href: '', click: vi.fn(), remove: vi.fn() }
+    vi.stubGlobal('document', { createElement: () => link, body: { append: vi.fn() } })
+    for (const path of ['/api/library-files/7/original?ticket=sample', 'https://service.example.test/work/api/library-files/7/original?ticket=sample']) {
+      await downloadLibraryFileResource(path, 'example.txt')
+      expect(link.href).toBe('https://service.example.test/work/api/library-files/7/original?ticket=sample&download=1')
+    }
+    for (const path of ['https://outside.example.test/api/library-files/7?ticket=sample', 'https://user:secret@service.example.test/work/api/library-files/7?ticket=sample', '/api/library-files/7']) {
+      await expect(downloadLibraryFileResource(path, 'example.txt')).rejects.toThrow()
+    }
+    expect(link.click).toHaveBeenCalledTimes(2)
   })
 })

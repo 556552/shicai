@@ -13,7 +13,9 @@ import { SQL_BATCH_SIZE, chunk, loadAutoIncrementStep } from '../utils/sql-batch
 import { assertQuoteValueFits } from '../utils/quote-values.mjs'
 
 export async function restoreBackupHistory(conn, backup, {
+  categoryKeyToId,
   groupNameToId,
+  smartViewKeyToId,
   itemKeyToId,
   requireBackupAssetBuffer,
   restoreFallbackDateTime,
@@ -46,7 +48,7 @@ export async function restoreBackupHistory(conn, backup, {
         entry.includeIndex ? 1 : 0,
         entry.result,
         entry.ruleSnapshot
-          ? JSON.stringify(remapRuleSnapshotGroupIds(entry.ruleSnapshot, groupNameToId))
+          ? JSON.stringify(remapRuleSnapshotGroupIds(entry.ruleSnapshot, groupNameToId, { categoryKeyToId, smartViewKeyToId }))
           : null,
         entry.favorite ? 1 : 0,
         normalizedBackupDateTime(entry.createdAt)

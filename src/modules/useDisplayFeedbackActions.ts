@@ -36,8 +36,7 @@ type UseDisplayFeedbackActionsOptions = {
   feedback: ReturnType<typeof useFeedbackSystem>
   openWorkspaceModule: (module: WorkspaceModule) => void
   requestConfirm: (action: ConfirmAction) => Promise<boolean>
-  saveSettingsInOrder: (settings: AppSettings) => Promise<AppData | null>
-  selectedGroupId: number | null
+  saveSettingsInOrder: (settings: Partial<AppSettings>) => Promise<AppData | null>
   setNotice: (message: string) => void
   setters: {
     setActiveGenerationFeedbackLoopId: Dispatch<SetStateAction<string | null>>
@@ -45,12 +44,6 @@ type UseDisplayFeedbackActionsOptions = {
     setFeedbackCenterOpen: Dispatch<SetStateAction<boolean>>
     setResultDensity: Dispatch<SetStateAction<ResultDensity>>
     setResultDisplayMode: Dispatch<SetStateAction<ResultDisplayMode>>
-  }
-  settings: {
-    allowRepeat: boolean
-    autoDeduplicate: boolean
-    includeIndex: boolean
-    outputFormat: AppSettings['defaultOutputFormat']
   }
 }
 
@@ -67,10 +60,8 @@ export function useDisplayFeedbackActions({
   openWorkspaceModule,
   requestConfirm,
   saveSettingsInOrder,
-  selectedGroupId,
   setNotice,
   setters,
-  settings,
 }: UseDisplayFeedbackActionsOptions) {
   const {
     setActiveGenerationFeedbackLoopId,
@@ -82,21 +73,13 @@ export function useDisplayFeedbackActions({
 
   const persistSettings = useCallback(async (partial: Partial<AppSettings>) => {
     if (!data?.status.ok) return
-    const nextSettings: AppSettings = {
-      ...data.settings,
-      autoDeduplicate: settings.autoDeduplicate,
-      defaultAllowRepeat: settings.allowRepeat,
-      defaultOutputFormat: settings.outputFormat,
-      includeIndex: settings.includeIndex,
-      defaultGroupId: selectedGroupId,
-      ...partial,
-    }
+    // 仅提交本次修改；排队期间旧快照不能覆写其他已保存的偏好。
     try {
-      await saveSettingsInOrder(nextSettings)
+      await saveSettingsInOrder(partial)
     } catch (error) {
       setNotice(errorMessage(error))
     }
-  }, [data, saveSettingsInOrder, selectedGroupId, setNotice, settings])
+  }, [data, saveSettingsInOrder, setNotice])
 
   const updateThemeModeSetting = useCallback((mode: UserThemeMode) => {
     void persistSettings({ theme: mode })

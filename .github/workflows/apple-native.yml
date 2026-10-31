@@ -1,39 +1,8 @@
 name: Apple Native
 
+# 停止自动原生验收；仅在维护者明确恢复维护后手动执行。
 on:
-  pull_request:
-    paths:
-      - apple-client/**
-      - server/**
-      - shared/**
-      - package*.json
-      - scripts/bundle-local-service.mjs
-      - scripts/sidecar-stubs/**
-      - scripts/generate-apple-command-contract.mjs
-      - scripts/generate-apple-calendar-facts.mjs
-      - scripts/check-apple-native.mjs
-      - scripts/prepare-apple-app-resources.mjs
-      - scripts/*apple*.mjs
-      - scripts/build-apple-release.sh
-      - shared/apple-command-contract.json
-      - src/contracts/generatedCommands.ts
-  push:
-    branches: [main]
-    paths:
-      - apple-client/**
-      - server/**
-      - shared/**
-      - package*.json
-      - scripts/bundle-local-service.mjs
-      - scripts/sidecar-stubs/**
-      - scripts/generate-apple-command-contract.mjs
-      - scripts/generate-apple-calendar-facts.mjs
-      - scripts/check-apple-native.mjs
-      - scripts/prepare-apple-app-resources.mjs
-      - scripts/*apple*.mjs
-      - scripts/build-apple-release.sh
-      - shared/apple-command-contract.json
-      - src/contracts/generatedCommands.ts
+  workflow_dispatch:
 
 jobs:
   build:

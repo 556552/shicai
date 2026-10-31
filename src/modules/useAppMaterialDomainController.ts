@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { MaterialGroupDisplayConfig } from '../displayEngine'
 import type { AppSettings } from './appSupport'
 import type {
@@ -358,6 +359,11 @@ export function useAppMaterialDomainController({
     },
   })
 
+  // 动作工厂跨渲染共用壳层请求代次，卸载也必须使迟到的详情和保存回调失效。
+  useEffect(() => () => {
+    refs.editor.request.current.controller?.abort()
+    refs.editor.request.current.sequence += 1
+  }, [refs.editor.request])
   const complexMaterialEditor = createComplexMaterialEditorActions({
     backend: backends.material,
     config: { autoDeduplicate: generation.generation.core.autoDeduplicate },

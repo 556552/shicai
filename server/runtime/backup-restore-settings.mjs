@@ -127,5 +127,5 @@ export async function restoreBackupSettings(conn, backup, {
       ],
     )
   }
-  return restoredSettings
+  return { restoredSettings, smartViewKeyToId }
 }

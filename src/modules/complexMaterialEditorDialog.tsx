@@ -181,12 +181,12 @@ export function ComplexMaterialEditorDialog({
             <span className="eyebrow">{materialTypeLabel(complexEditorItem)}</span>
             <strong>编辑复杂素材</strong>
           </div>
-          <NativeButton className="native-icon-action" title="关闭" onClick={requestClose}>
+          <NativeButton className="native-icon-action" title="关闭" onClick={requestClose} disabled={busy}>
             <X size={20} />
           </NativeButton>
         </header>
 
-        <div className="material-editor-body">
+        <div className="material-editor-body" inert={busy || complexEditorLoading}>
           <div className="material-editor-fields">
             <label>
               <span>素材标题</span>
@@ -475,7 +475,7 @@ export function ComplexMaterialEditorDialog({
         <footer className="material-editor-footer">
           <span>删除图片、追加图片等修改仅在保存后生效</span>
           <div className="button-row">
-            <NativeButton className="native-action-button" onClick={requestClose}>
+            <NativeButton className="native-action-button" onClick={requestClose} disabled={busy}>
               取消
             </NativeButton>
             <NativeButton

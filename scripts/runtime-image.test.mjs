@@ -76,3 +76,30 @@ test('runtime installation rejects a missing target native binding', { skip: pro
   const { result } = fixture(t, 'linux/arm64', { missingBinding: true })
   assert.notEqual(result.status, 0, 'installation succeeded without the target ONNX binding')
 })
+
+for (const office of ['true', 'false']) {
+  test(`runtime provides Git and HTTPS certificates when Office installation is ${office}`, { skip: process.platform === 'win32' }, (t) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'shicai-runtime-packages-'))
+    t.after(() => rmSync(root, { recursive: true, force: true }))
+    const bin = path.join(root, 'bin'); mkdirSync(bin)
+    // 只替换系统工具，实际执行 Dockerfile 安装命令，覆盖关闭 Office 的部署配置。
+    writeFileSync(path.join(bin, 'apt-get'), '#!/bin/sh\nprintf "%s\\n" "$*" >> "$FIXTURE_APT_LOG"', { mode: 0o755 })
+    writeFileSync(path.join(bin, 'git'), '#!/bin/sh\nexit 0', { mode: 0o755 })
+    writeFileSync(path.join(bin, 'rm'), '#!/bin/sh\nexit 0', { mode: 0o755 })
+    const systemLayers = dockerfile.slice(dockerfile.lastIndexOf('FROM ')).replace(/\\\r?\n/g, ' ').split('\n')
+      .filter((line) => line.startsWith('RUN ') && line.includes('apt-get'))
+    assert.ok(systemLayers.length, 'runtime system dependencies are missing')
+    for (const layer of systemLayers) {
+      const result = spawnSync('/bin/sh', ['-c', layer.slice(4)], {
+        encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`,
+          LIBRARY_FILE_INSTALL_OFFICE: office, FIXTURE_APT_LOG: path.join(root, 'apt.log') },
+      })
+      assert.equal(result.status, 0, result.stderr)
+    }
+    const installed = readFileSync(path.join(root, 'apt.log'), 'utf8').split('\n')
+      .filter((line) => line.startsWith('install ')).flatMap((line) => line.split(/\s+/))
+    assert.ok(installed.includes('git'), 'code repository imports require Git in the runtime image')
+    assert.ok(installed.includes('ca-certificates'), 'HTTPS repository imports require CA certificates')
+    assert.equal(installed.includes('libreoffice-writer'), office === 'true')
+  })
+}

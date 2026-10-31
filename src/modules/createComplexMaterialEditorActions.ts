@@ -50,6 +50,7 @@ type CreateComplexMaterialEditorActionsOptions = {
     runAction: (action: () => Promise<void>) => Promise<boolean>
   }
   refs: {
+    request: { current: { sequence: number; controller: AbortController | null } }
     imageInput: RefObject<HTMLInputElement | null>
     textarea: RefObject<HTMLTextAreaElement | null>
   }
@@ -78,7 +79,15 @@ export function createComplexMaterialEditorActions({
 }: CreateComplexMaterialEditorActionsOptions) {
   const maxImagesPerMaterial = positiveLimit(config.maxImagesPerMaterial, MAX_IMAGES_PER_MATERIAL)
 
+  function invalidateRequest() {
+    refs.request.current.controller?.abort()
+    const sequence = refs.request.current.sequence + 1
+    refs.request.current = { sequence, controller: null }
+    return sequence
+  }
+
   function closeComplexMaterialEditor() {
+    invalidateRequest()
     setters.setComplexEditorItem(null)
     setters.setComplexEditorAssets([])
     setters.setComplexEditorNewImages([])
@@ -92,6 +101,10 @@ export function createComplexMaterialEditorActions({
   }
 
   async function openComplexMaterialEditor(item: MaterialItem) {
+    const sequence = invalidateRequest()
+    const controller = new AbortController()
+    refs.request.current = { sequence, controller }
+    const isCurrent = () => !controller.signal.aborted && refs.request.current.sequence === sequence
     setters.setComplexEditorItem(item)
     setters.setComplexEditorAssets([])
     setters.setComplexEditorNewImages([])
@@ -102,7 +115,8 @@ export function createComplexMaterialEditorActions({
     setters.setCustomFields(item.customFields ?? {})
     setters.setComplexEditorLoading(true)
     try {
-      const detail = await backend.getMaterialDetail(item.id)
+      const detail = await backend.getMaterialDetail(item.id, { signal: controller.signal })
+      if (!isCurrent()) return
       setters.setComplexEditorItem(detail.item)
       setters.setComplexEditorAssets(detail.assets)
       setters.setComplexEditorTitle(detail.item.title ?? '')
@@ -113,10 +127,14 @@ export function createComplexMaterialEditorActions({
       setters.setComplexEditorWeight(normalizedWeight(detail.item.weight))
       setters.setCustomFields(detail.item.customFields ?? {})
     } catch (error) {
+      if (!isCurrent()) return
       closeComplexMaterialEditor()
       setters.setNotice(errorMessage(error))
     } finally {
-      setters.setComplexEditorLoading(false)
+      if (isCurrent()) {
+        refs.request.current = { sequence, controller: null }
+        setters.setComplexEditorLoading(false)
+      }
     }
   }
 
@@ -181,6 +199,7 @@ export function createComplexMaterialEditorActions({
     }
 
     const item = state.complexEditorItem
+    const sequence = refs.request.current.sequence
     await persistence.runAction(async () => {
       const newImages = await materialImagePayloads(state.complexEditorNewImages, (done, total, label) =>
         setters.setUploadProgress({ done, total, label }),
@@ -199,7 +218,8 @@ export function createComplexMaterialEditorActions({
         expectedRevision: item.revision,
         requestId: randomId(),
       })
-      closeComplexMaterialEditor()
+      // 保存可能晚于下一次打开返回，不能关闭或清空新的编辑草稿。
+      if (refs.request.current.sequence === sequence) closeComplexMaterialEditor()
       persistence.applyData(result.data)
       setters.setNotice(result.message)
       setters.setUploadProgress(null)

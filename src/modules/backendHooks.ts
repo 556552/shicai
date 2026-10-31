@@ -391,6 +391,11 @@ export function useAnalyticsBackend() {
   }), [])
 }
 
+// 全量保存与偏好补丁共用请求入口，补丁由服务端事务内合并。
+async function saveAppSettingsBackend(settings: Partial<AppSettings>, partial = false) {
+  return settingsSaveAppData(await callBackend('save_app_settings', { settings, ...(partial ? { partial: true } : {}), requestId: randomId() }))
+}
+
 export function useAppBackend() {
   return useMemo(() => ({
     initializeDatabase: (config: DbConfig) =>
@@ -405,8 +410,8 @@ export function useAppBackend() {
       callBackend<SearchIndexOverview>('load_search_index_status'),
     rebuildSearchIndex: () =>
       callBackend<SearchIndexRebuildResult>('rebuild_search_index'),
-    saveAppSettings: async (settings: AppSettings) =>
-      settingsSaveAppData(await callBackend('save_app_settings', { settings, requestId: randomId() })),
+    saveAppSettings: (settings: AppSettings) => saveAppSettingsBackend(settings),
+    saveAppSettingsPatch: (settings: Partial<AppSettings>) => saveAppSettingsBackend(settings, true),
     testConnection: (config: DbConfig) =>
       callBackend<ConnectionStatus>('test_connection', { config }),
   }), [])

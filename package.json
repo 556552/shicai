@@ -20,7 +20,7 @@
     "fixtures:import-stress": "node scripts/generate-import-stress-fixtures.mjs",
     "fixtures:import-stress:dry": "node scripts/generate-import-stress-fixtures.mjs --dry-run",
     "test:import:resilience": "node scripts/test-import-resilience.mjs",
-    "test:import:mysql-resilience": "npm run prepare:desktop-sidecar && node scripts/test-import-mysql-resilience.mjs",
+    "test:import:mysql-resilience": "node scripts/test-import-mysql-resilience.mjs",
     "test:timer:mysql": "node scripts/test-timer-mysql.mjs",
     "test:import:soak": "node scripts/test-import-soak.mjs",
     "fixtures:calendar": "node scripts/generate-calendar-fixtures.mjs",

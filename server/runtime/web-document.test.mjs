@@ -3,6 +3,7 @@ import test from 'node:test'
 import { createServer, request } from 'node:http'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createGzip, constants } from 'node:zlib'
+import iconv from 'iconv-lite'
 import { fetchWebDocument, isPrivateNetworkAddress, normalizeWebDocumentUrl } from './web-document.mjs'
 
 test('web document URL validation only accepts credential-free HTTP(S) URLs', () => {
@@ -35,6 +36,44 @@ test('web document address validation blocks local, private and reserved ranges'
   assert.equal(isPrivateNetworkAddress('2606:4700:4700::1111'), false)
 })
 
+
+test('web document decoding respects BOM, HTTP and actual bounded HTML encoding declarations', async (t) => {
+  const text = '中文资料：学习记录'
+  const cases = [
+    { name: 'HTML charset', source: `<head><meta charset="gbk"></head><body>${text}</body>`, encoding: 'gbk' },
+    { name: 'legacy HTTP-equiv with attributes in any order', source: `<head><META content='text/html; charset=gb2312' HTTP-EQUIV='Content-Type'></head><body>${text}</body>`, encoding: 'gbk' },
+    { name: 'HTTP charset takes precedence over meta', source: `<head><meta charset="utf-8"></head><body>${text}</body>`, encoding: 'gbk', contentType: 'text/html; charset="gbk"' },
+    { name: 'UTF-8 BOM takes precedence over HTTP and meta', source: `<head><meta charset="gbk"></head><body>${text}</body>`, encoding: 'utf-8', bom: [0xef, 0xbb, 0xbf], contentType: 'text/html; charset=gbk' },
+    { name: 'UTF-16LE BOM takes precedence over HTTP', source: `<head></head><body>${text}</body>`, encoding: 'utf-16le', bom: [0xff, 0xfe], contentType: 'text/html; charset=utf-8' },
+    { name: 'UTF-16BE BOM takes precedence over HTTP', source: `<head></head><body>${text}</body>`, encoding: 'utf-16be', bom: [0xfe, 0xff], contentType: 'text/html; charset=utf-8' },
+    { name: 'invalid charset falls through to a later valid meta', source: `<head><meta charset="not-an-encoding"><meta charset="gbk"></head><body>${text}</body>`, encoding: 'gbk', contentType: 'text/html; charset=invalid' },
+    { name: 'meta UTF-16 labels mean UTF-8 without a BOM', source: `<head><meta charset="utf-16le"></head><body>${text}</body>`, encoding: 'utf-8' },
+    { name: 'comments, scripts, attributes and templates are not declarations', source: `<head><!-- <meta charset="gbk"> --><script>const sample = '<meta charset="gbk">'</script><link title='<meta charset="gbk">'><template><meta charset="gbk"></template></head><body>${text}</body>`, encoding: 'utf-8' },
+    { name: 'body content does not choose the document encoding', source: `<head></head><body><meta charset="gbk">${text}</body>`, encoding: 'utf-8' },
+    { name: 'content without HTTP-equiv does not declare charset', source: `<head><meta content="text/html; charset=gbk"></head><body>${text}</body>`, encoding: 'utf-8' },
+    { name: 'plain text is not parsed as HTML', source: `<meta charset="gbk">${text}`, encoding: 'utf-8', contentType: 'text/plain' },
+    { name: 'only the first 1024 bytes are inspected', source: `<head>${' '.repeat(1024)}<meta charset="gbk"></head><body>${text}</body>`, encoding: 'utf-8' },
+  ]
+  const server = createServer((req, res) => {
+    const entry = cases[Number(req.url.slice(1))]
+    res.writeHead(200, { 'content-type': entry.contentType || 'text/html' })
+    res.end(Buffer.concat([Buffer.from(entry.bom || []), iconv.encode(entry.source, entry.encoding)]))
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const options = {
+      lookupHost: async () => [{ address: '8.8.8.8', family: 4 }],
+      request: (url, init, callback) => request(`http://127.0.0.1:${server.address().port}${url.pathname}`, { ...init, lookup: undefined }, callback),
+    }
+    for (const [index, entry] of cases.entries()) await t.test(entry.name, async () => {
+      const result = await fetchWebDocument(`http://example.com/${index}`, options)
+      assert.equal(result.html, entry.source)
+    })
+  } finally {
+    server.closeAllConnections()
+    await new Promise((resolve) => server.close(resolve))
+  }
+})
 
 test('the total web fetch deadline includes DNS and never starts a late request', async () => {
   let requests = 0

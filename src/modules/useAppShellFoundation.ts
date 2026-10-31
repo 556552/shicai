@@ -125,6 +125,7 @@ export function useAppShellFoundation({
   const bulkTextareaRef = useRef<HTMLTextAreaElement | null>(null)
   const complexTextAreaRef = useRef<HTMLTextAreaElement | null>(null)
   const complexEditorTextAreaRef = useRef<HTMLTextAreaElement | null>(null)
+  const complexEditorRequestRef = useRef<{ sequence: number; controller: AbortController | null }>({ sequence: 0, controller: null })
   const complexImageInputRef = useRef<HTMLInputElement | null>(null)
   const complexEditorImageInputRef = useRef<HTMLInputElement | null>(null)
   const quoteInputRef = useRef<HTMLTextAreaElement | null>(null)
@@ -300,6 +301,7 @@ export function useAppShellFoundation({
         complexTextarea: complexTextAreaRef,
       },
       editor: {
+        request: complexEditorRequestRef,
         imageInput: complexEditorImageInputRef,
         textarea: complexEditorTextAreaRef,
       },

@@ -12,13 +12,9 @@ export function createLatestSaveQueue<T>() {
     const current = ++revision
     const pending = queue.then(save)
     queue = pending.then(() => undefined, () => undefined)
-    try {
-      const value = await pending
-      return current === revision ? { latest: true, value } : { latest: false, value: null }
-    } catch (error) {
-      if (current === revision) throw error
-      return { latest: false, value: null }
-    }
+    // 每个补丁的失败都交回调用方提示；后续请求成功不代表前一项也保存成功。
+    const value = await pending
+    return current === revision ? { latest: true, value } : { latest: false, value: null }
   }
 }
 

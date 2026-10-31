@@ -38,6 +38,25 @@ test('failed-login sources stay bounded and expire without changing the active f
   assert.doesNotThrow(() => access.assertAccessNotLocked(request('10.0.0.3')))
 })
 
+test('read-only mode allows workspace queries while keeping related mutations blocked', async () => {
+  await access.initializeAccessConfig()
+  const req = request('127.0.0.1')
+  const token = access.issueAccessToken(req, { writable: true })
+  req.headers['x-access-token'] = token
+  await access.saveAccessMode({ readOnly: true })
+  try {
+    assert.equal(access.verifyAccessToken(token, req), true)
+    for (const command of [
+      'list_library_files', 'get_library_file', 'load_library_file_capabilities',
+      'load_quote_page', 'load_automation_state', 'load_local_automation_state',
+    ]) assert.doesNotThrow(() => access.assertCommandWritable(command, req, token), command)
+    for (const command of [
+      'upload_library_file', 'delete_library_file', 'update_library_file_directories',
+      'update_quote', 'save_automation_state', 'run_automation_task', 'create_local_automation_recipe',
+    ]) assert.throws(() => access.assertCommandWritable(command, req, token), { statusCode: 403 }, command)
+  } finally { await access.saveAccessMode({ readOnly: false }) }
+})
+
 test('signed notification snoozes respect read-only mode and still work after it is disabled', async () => {
   await access.initializeAccessConfig()
   const claim = { version: 1, action: 'snooze', subscription: 'a'.repeat(64), minutes: 120, expiresAt: Date.now() + 60_000 }

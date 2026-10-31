@@ -27,8 +27,10 @@ import {
 import type { useFileBackend, useHistoryBackend } from './backendHooks'
 import type { FeedbackLoop } from './feedbackSystem'
 import { formatDisplayDateTime } from './displayDateTime'
-import { normalizeGenerationSourceScope, type GenerationSourceScope } from './generationSource'
+import type { GenerationSourceScope } from './generationSource'
+import { resolveHistoryRuleRestore } from './historyRuleRestore'
 import type { useOfflineEditQueue } from './useOfflineEditQueue'
+import type { AdvancedRandomState } from './appStateHelpers'
 
 type MutableValue<T> = { current: T }
 type HistoryBackend = Pick<ReturnType<typeof useHistoryBackend>,
@@ -42,6 +44,14 @@ type HistoryBackend = Pick<ReturnType<typeof useHistoryBackend>,
 type HistoryOfflineEdits = Pick<ReturnType<typeof useOfflineEditQueue>, 'runMutation'>
 
 type HistoryActionSetters = {
+  setGroupQuotas: Dispatch<SetStateAction<AdvancedRandomState['groupQuotas']>>
+  setRandomTagFilter: Dispatch<SetStateAction<AdvancedRandomState['randomTagFilter']>>
+  setRandomTypeFilter: Dispatch<SetStateAction<AdvancedRandomState['randomTypeFilter']>>
+  setRandomTagQuotaText: Dispatch<SetStateAction<AdvancedRandomState['randomTagQuotaText']>>
+  setRandomTypeQuotaText: Dispatch<SetStateAction<AdvancedRandomState['randomTypeQuotaText']>>
+  setRandomCustomFieldFilterText: Dispatch<SetStateAction<AdvancedRandomState['randomCustomFieldFilterText']>>
+  setRandomCustomFieldQuotaText: Dispatch<SetStateAction<AdvancedRandomState['randomCustomFieldQuotaText']>>
+  setRecentHistoryExcludeCount: Dispatch<SetStateAction<AdvancedRandomState['recentHistoryExcludeCount']>>
   setActiveGenerationFeedbackLoopId: Dispatch<SetStateAction<string | null>>
   setAllowRepeat: Dispatch<SetStateAction<boolean>>
   setExcludePreviousResult: Dispatch<SetStateAction<boolean>>
@@ -132,6 +142,14 @@ export function useHistoryActions({
   const historyExport = useRef<AbortController | null>(null)
   useEffect(() => () => { historyExport.current?.abort() }, [])
   const {
+    setGroupQuotas,
+    setRandomTagFilter,
+    setRandomTypeFilter,
+    setRandomTagQuotaText,
+    setRandomTypeQuotaText,
+    setRandomCustomFieldFilterText,
+    setRandomCustomFieldQuotaText,
+    setRecentHistoryExcludeCount,
     setActiveGenerationFeedbackLoopId,
     setAllowRepeat,
     setExcludePreviousResult,
@@ -314,32 +332,32 @@ export function useHistoryActions({
       entry,
       [...currentItems, ...(data?.items ?? [])],
     )) return
-    const groupId = snapshot?.groupId ?? entry.groupId
-    const knownGroupIds = new Set(data?.groups.map((group) => group.id) ?? [])
-    const legacySourceScope: GenerationSourceScope | null = snapshot?.useMixedGroups
-      ? { kind: 'custom', groupIds: snapshot.activeMixedGroupIds ?? [] }
-      : groupId
-        ? { kind: 'group', categoryId: data?.groups.find((group) => group.id === groupId)?.categoryId ?? null, groupId }
-        : null
-    const restoredSourceScope = normalizeGenerationSourceScope(
-      snapshot?.sourceScope ?? legacySourceScope,
-      data?.groups ?? [],
-      data?.categories ?? [],
-      groupId ?? selectedGroupId,
-    )
+    const restored = resolveHistoryRuleRestore(entry, data, selectedGroupId)
+    if (!restored) {
+      setNotice('这条历史包含当前版本不支持的素材类型筛选，未应用规则')
+      return
+    }
+    const { groupId, knownGroupIds, sourceScope: restoredSourceScope, typeFilter, defaults: restoredDefaults } = restored
     if (groupId && data?.groups.some((group) => group.id === groupId)) {
       if (groupId !== selectedGroupId && !(await selectGroup(groupId))) return
-      else void persistSettings({ defaultGroupId: groupId })
     }
     setGenerationCount(snapshot?.countRequested ?? entry.countRequested)
-    setAllowRepeat(snapshot?.allowRepeat ?? entry.allowRepeat)
-    setOutputFormat(snapshot?.outputFormat ?? entry.outputFormat)
-    setIncludeIndex(snapshot?.includeIndex ?? entry.includeIndex)
+    setAllowRepeat(restoredDefaults.defaultAllowRepeat)
+    setOutputFormat(restoredDefaults.defaultOutputFormat)
+    setIncludeIndex(restoredDefaults.includeIndex)
     setOutputTemplate(snapshot?.outputTemplate ?? outputTemplate)
     if (restoredSourceScope) {
       setGenerationSourceScope(restoredSourceScope)
-      void persistSettings({ generationSourceScope: restoredSourceScope })
     }
+    // 恢复完整筛选与配额；旧历史缺少这些字段时清空当前约束，不能混入另一套规则。
+    setRandomTagFilter(snapshot?.randomTagFilter ?? '')
+    setRandomTypeFilter(typeFilter)
+    setRandomTagQuotaText(snapshot?.randomTagQuotaText ?? '')
+    setRandomTypeQuotaText(snapshot?.randomTypeQuotaText ?? '')
+    setRandomCustomFieldFilterText(snapshot?.randomCustomFieldFilterText ?? '')
+    setRandomCustomFieldQuotaText(snapshot?.randomCustomFieldQuotaText ?? '')
+    setGroupQuotas(snapshot?.randomGroupQuotas ?? {})
+    setRecentHistoryExcludeCount(snapshot?.recentHistoryExcludeCount ?? 0)
     setRandomSeed(snapshot?.randomSeed ?? '')
     setRandomWeightMode(snapshot?.randomWeightMode ?? 'item')
     setRandomFairnessMode(snapshot?.randomFairnessMode ?? snapshot?.randomFairnessConfig?.mode ?? 'off')
@@ -367,6 +385,12 @@ export function useHistoryActions({
         ),
       )
     }
+    // 与恢复后的控件一起提交，避免设置响应把重复/输出/序号重新覆盖成服务器旧值。
+    void persistSettings({
+      ...restoredDefaults,
+      ...(groupId && knownGroupIds.has(groupId) ? { defaultGroupId: groupId } : {}),
+      ...(restoredSourceScope ? { generationSourceScope: restoredSourceScope } : {}),
+    })
     updateActiveWorkspaceModule('generator')
     setNotice('已应用历史规则，可直接重新生成')
   }

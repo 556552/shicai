@@ -1,8 +1,7 @@
 name: Signed Immutable macOS Release
 
+# 保留签名发布能力，Web 标签不再自动触发原生发布。
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
 
 permissions:

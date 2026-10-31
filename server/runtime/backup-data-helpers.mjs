@@ -1,4 +1,5 @@
 import { safeNumber } from '../utils/numbers.mjs'
+import { restoreGenerationSourceScope } from './generation-source-backup.mjs'
 
 export const MAX_RANDOM_WEIGHT = 1_000_000
 
@@ -8,7 +9,9 @@ export function normalizedWeight(value) {
   return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
 }
 
-export function remapRuleSnapshotGroupIds(ruleSnapshot, groupIdByBackupKey) {
+export function remapRuleSnapshotGroupIds(ruleSnapshot, groupIdByBackupKey, {
+  categoryKeyToId = new Map(), smartViewKeyToId = new Map(),
+} = {}) {
   if (!ruleSnapshot || typeof ruleSnapshot !== 'object' || Array.isArray(ruleSnapshot)) return null
   const remapGroupId = (id) => groupIdByBackupKey.get(`group-${Number(id)}`) ?? null
   const next = { ...ruleSnapshot }
@@ -19,13 +22,22 @@ export function remapRuleSnapshotGroupIds(ruleSnapshot, groupIdByBackupKey) {
       .map(remapGroupId)
       .filter((id) => Number.isFinite(id) && id > 0)
   }
-  if (next.groupRatios && typeof next.groupRatios === 'object' && !Array.isArray(next.groupRatios)) {
-    const remappedRatios = {}
-    for (const [oldId, ratio] of Object.entries(next.groupRatios)) {
+  for (const key of ['groupRatios', 'randomGroupQuotas']) {
+    if (!next[key] || typeof next[key] !== 'object' || Array.isArray(next[key])) continue
+    const remapped = {}
+    for (const [oldId, value] of Object.entries(next[key])) {
       const newId = remapGroupId(oldId)
-      if (newId) remappedRatios[newId] = normalizedWeight(ratio)
+      if (newId) remapped[newId] = key === 'groupRatios' ? normalizedWeight(value) : value
     }
-    next.groupRatios = remappedRatios
+    next[key] = remapped
+  }
+  if (next.sourceScope !== undefined) {
+    const scope = next.sourceScope
+    // 历史旧备份直接保存智能集合 ID；来源恢复复用统一映射，禁止遗留目标库的同号引用。
+    const source = scope?.kind === 'smartView' && !scope.smartViewBackupId
+      ? { ...scope, smartViewBackupId: `smart-view-${scope.smartViewId}` }
+      : scope
+    next.sourceScope = restoreGenerationSourceScope(source, categoryKeyToId, groupIdByBackupKey, smartViewKeyToId)
   }
   return next
 }

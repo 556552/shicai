@@ -150,7 +150,7 @@ export function useAppDataController({
     return true
   })
 
-  const saveSettingsInOrder = useLatestSaveQueue(backend.saveAppSettings, applyData)
+  const saveSettingsInOrder = useLatestSaveQueue(backend.saveAppSettingsPatch, applyData)
   const activateGroup = useStableEvent((groupId: number) => {
     dataLoadRequestRef.current += 1
     loadedMaterialQueryKeyRef.current = ''

@@ -8,10 +8,6 @@ on:
       - 'shared/**'
       - 'scripts/**'
       - 'tests/**'
-      - 'src-tauri/**'
-      - 'src-tauri/src/**'
-      - 'src-tauri/Cargo.toml'
-      - 'src-tauri/Cargo.lock'
       - 'Dockerfile'
       - 'docker-compose.yml'
       - 'Caddyfile'
@@ -33,10 +29,6 @@ on:
       - 'shared/**'
       - 'scripts/**'
       - 'tests/**'
-      - 'src-tauri/**'
-      - 'src-tauri/src/**'
-      - 'src-tauri/Cargo.toml'
-      - 'src-tauri/Cargo.lock'
       - 'Dockerfile'
       - 'docker-compose.yml'
       - 'Caddyfile'
@@ -68,7 +60,3 @@ jobs:
       - run: npm run check:structure
       - run: npm run check:backend-parity
       - run: npm run validate:ops
-      - run: cargo check --manifest-path src-tauri/Cargo.toml --locked
-      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --lib
-      - run: cargo install cargo-audit --locked
-      - run: cargo audit --file src-tauri/Cargo.lock

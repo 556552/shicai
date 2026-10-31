@@ -17,12 +17,15 @@ const mysqlHost = process.env.MYSQL_TEST_HOST || '127.0.0.1'
 const mysqlPort = Number(process.env.MYSQL_TEST_PORT || 3306)
 const mysqlUser = process.env.MYSQL_TEST_USER || 'root'
 const mysqlPassword = process.env.MYSQL_TEST_PASSWORD || ''
+// 本机可缩小夹具快速验证故障路径，CI 默认仍保留原压力规模。
+const reconnectItemCount = Math.max(100, Math.min(10000, Math.trunc(Number(process.env.MYSQL_TEST_RECONNECT_ITEMS) || 2500)))
+const concurrentItemCount = Math.max(100, Math.min(10000, Math.trunc(Number(process.env.MYSQL_TEST_CONCURRENT_ITEMS) || 300)))
 const password = randomBytes(32).toString('hex')
 const report = { startedAt: new Date().toISOString(), databaseName, checks: {} }
 let admin
 let proxy
 let browser
-let desktop
+let peer
 
 async function main() {
   try {
@@ -32,18 +35,17 @@ async function main() {
   const baselineConnections = await connectedThreads(admin)
   proxy = new TcpProxy(mysqlHost, mysqlPort)
   await proxy.start()
-  browser = await startService({ port: await availablePort(), databasePort: proxy.port, localDesktop: false })
+  browser = await startService({ port: await availablePort(), databasePort: proxy.port })
   report.checks.mysqlReconnect = await verifyMysqlReconnect(browser, admin, proxy)
 
-  desktop = await startService({
+  // Web 多实例共库验收直接启动 Node，不依赖已停止维护的桌面打包产物。
+  peer = await startService({
     port: await availablePort(),
     databasePort: proxy.port,
-    localDesktop: true,
-    entry: path.join(projectRoot, 'src-tauri', 'resources', 'local-service.mjs'),
   })
-  report.checks.browserDesktopConcurrency = await verifyConcurrentWorkers(browser, admin)
-  await stopService(desktop)
-  desktop = null
+  report.checks.webServiceConcurrency = await verifyConcurrentWorkers(browser, admin)
+  await stopService(peer)
+  peer = null
   await stopService(browser)
   browser = null
   await sleep(1000)
@@ -59,7 +61,7 @@ async function main() {
     await writeReport().catch(() => undefined)
     throw error
   } finally {
-    await stopService(desktop).catch(() => undefined)
+    await stopService(peer).catch(() => undefined)
     await stopService(browser).catch(() => undefined)
     await proxy?.stop().catch(() => undefined)
     if (admin) {
@@ -73,7 +75,7 @@ async function main() {
 
 async function verifyMysqlReconnect(client, directDb, databaseProxy) {
   const groupId = await createGroup(client, `MySQL 断线恢复 ${Date.now()}`)
-  const items = Array.from({ length: 2500 }, (_, index) => ({
+  const items = Array.from({ length: reconnectItemCount }, (_, index) => ({
     clientItemId: `mysql-fault-${index}`,
     targetGroupId: groupId,
     status: 'draft',
@@ -95,7 +97,7 @@ async function verifyMysqlReconnect(client, directDb, databaseProxy) {
   await databaseProxy.start()
   const completed = await waitForSession(client, session.id, 120_000)
   assert.equal(completed.status, 'completed')
-  assert.equal(completed.savedCount, 2500)
+  assert.equal(completed.savedCount, reconnectItemCount)
   assert.equal(completed.failedCount, 0)
   assert.ok(completed.retryCount >= 1, `Expected a retry after network loss, got ${completed.retryCount}`)
   const [rows] = await directDb.query(
@@ -103,40 +105,40 @@ async function verifyMysqlReconnect(client, directDb, databaseProxy) {
      FROM \`${databaseName}\`.import_items WHERE session_id = ? AND status = 'saved'`,
     [session.id],
   )
-  assert.equal(Number(rows[0].total), 2500)
-  assert.equal(Number(rows[0].distinct_items), 2500)
+  assert.equal(Number(rows[0].total), reconnectItemCount)
+  assert.equal(Number(rows[0].distinct_items), reconnectItemCount)
   return { savedCount: completed.savedCount, retryCount: completed.retryCount, uniqueMaterialItems: Number(rows[0].distinct_items) }
 }
 
 async function verifyConcurrentWorkers(client, directDb) {
-  const groupId = await createGroup(client, `浏览器与 Tauri 并发 ${Date.now()}`)
-  const items = Array.from({ length: 300 }, (_, index) => ({
+  const groupId = await createGroup(client, `Web 服务并发 ${Date.now()}`)
+  const items = Array.from({ length: concurrentItemCount }, (_, index) => ({
     clientItemId: `concurrent-${index}`,
     targetGroupId: groupId,
     status: 'draft',
     itemType: 'text',
     title: `并发素材 ${index}`,
-    text: `浏览器与 Tauri 共库并发 ${index}-${randomBytes(4).toString('hex')}`,
-    textPreview: `浏览器与 Tauri 共库并发 ${index}`,
-    tags: ['cross-runtime'],
+    text: `Web 服务共库并发 ${index}-${randomBytes(4).toString('hex')}`,
+    textPreview: `Web 服务共库并发 ${index}`,
+    tags: ['multi-instance'],
     sourceMeta: { imageCount: 0 },
     originalSize: 48,
     compressedSize: 48,
     sortOrder: index,
   }))
-  const session = await createTextSession(client, groupId, 'cross-runtime', items)
+  const session = await createTextSession(client, groupId, 'multi-instance', items)
   await client.post('enqueue_import_session', { sessionId: session.id, priority: 100 })
   const completed = await waitForSession(client, session.id, 120_000)
-  assert.equal(completed.savedCount, 300)
+  assert.equal(completed.savedCount, concurrentItemCount)
   assert.equal(completed.failedCount, 0)
   const [rows] = await directDb.query(
     `SELECT COUNT(*) AS total, COUNT(DISTINCT material_item_id) AS distinct_items
      FROM \`${databaseName}\`.import_items WHERE session_id = ? AND status = 'saved'`,
     [session.id],
   )
-  assert.equal(Number(rows[0].total), 300)
-  assert.equal(Number(rows[0].distinct_items), 300)
-  return { workers: ['browser-service', 'tauri-sidecar'], savedCount: completed.savedCount, duplicateMaterialLinks: 0 }
+  assert.equal(Number(rows[0].total), concurrentItemCount)
+  assert.equal(Number(rows[0].distinct_items), concurrentItemCount)
+  return { workers: ['web-service-1', 'web-service-2'], savedCount: completed.savedCount, duplicateMaterialLinks: 0 }
 }
 
 async function createTextSession(client, groupId, label, items) {
@@ -165,9 +167,9 @@ async function createGroup(client, name) {
   return groupId
 }
 
-async function startService({ port, databasePort, localDesktop, entry = path.join(projectRoot, 'server', 'lan-server.mjs') }) {
+async function startService({ port, databasePort }) {
   let output = ''
-  const child = spawn(process.execPath, [entry], {
+  const child = spawn(process.execPath, [path.join(projectRoot, 'server', 'lan-server.mjs')], {
     cwd: projectRoot,
     env: {
       ...process.env,
@@ -175,8 +177,7 @@ async function startService({ port, databasePort, localDesktop, entry = path.joi
       MOBILE_HOST: '127.0.0.1',
       MOBILE_PORT: String(port),
       MOBILE_ACCESS_PASSWORD: password,
-      DESKTOP_ACCESS_PASSWORD: password,
-      LOCAL_DESKTOP: localDesktop ? '1' : '0',
+      LOCAL_DESKTOP: '0',
       DB_DRIVER: 'mysql',
       DB_HOST: '127.0.0.1',
       DB_PORT: String(databasePort),
@@ -216,10 +217,8 @@ async function startService({ port, databasePort, localDesktop, entry = path.joi
       return body
     },
   }
-  if (!localDesktop) {
-    const login = await client.post('verify_access', { password })
-    client.token = login.token
-  }
+  const login = await client.post('verify_access', { password })
+  client.token = login.token
   return client
 }
 

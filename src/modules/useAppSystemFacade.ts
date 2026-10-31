@@ -361,7 +361,6 @@ export function useAppSystemFacade({
     openWorkspaceModule: runtime.openWorkspaceModule,
     requestConfirm: runtime.requestConfirm,
     saveSettingsInOrder: controllers.data.saveSettingsInOrder,
-    selectedGroupId: core.selectedGroupId,
     setNotice: runtime.setNotice,
     setters: {
       setActiveGenerationFeedbackLoopId: generationConfig.feedback.setActiveFeedbackLoopId,
@@ -369,12 +368,6 @@ export function useAppSystemFacade({
       setFeedbackCenterOpen: overlays.system.setFeedbackCenterOpen,
       setResultDensity: generation.result.draft.setResultDensity,
       setResultDisplayMode: generation.result.draft.setResultDisplayMode,
-    },
-    settings: {
-      allowRepeat: generationConfig.core.allowRepeat,
-      autoDeduplicate: generationConfig.core.autoDeduplicate,
-      includeIndex: generationConfig.core.includeIndex,
-      outputFormat: generationConfig.output.format,
     },
   })
   const backup = useBackupActions({

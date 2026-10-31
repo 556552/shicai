@@ -92,6 +92,8 @@ export async function restoreBackupData(conn, backup, options = {}) {
     await conn.query('DELETE FROM config_templates')
     await conn.query('DELETE FROM auto_tag_rules')
     await resetMaterialRelationBackupData(conn)
+    // 工作流允许无关联库，完整恢复不能只靠素材库外键级联清理旧实例。
+    await conn.query('DELETE FROM workflow_instances')
     await conn.query('DELETE FROM generation_history')
     await conn.query('DELETE FROM material_items')
     await conn.query('DELETE FROM generation_presets')
@@ -112,14 +114,16 @@ export async function restoreBackupData(conn, backup, options = {}) {
       writtenPaths,
     })
     await restoreLibraryFileRows(conn, libraryFilesToRestore, groupNameToId)
-    const restoredSettings = await restoreBackupSettings(conn, backup, {
+    const { restoredSettings, smartViewKeyToId } = await restoreBackupSettings(conn, backup, {
       categoryKeyToId,
       groupNameToId,
       requireBackupAssetBuffer,
       writtenPaths,
     })
     const restoredHistory = await restoreBackupHistory(conn, backup, {
+      categoryKeyToId,
       groupNameToId,
+      smartViewKeyToId,
       itemKeyToId,
       requireBackupAssetBuffer,
       restoreFallbackDateTime,

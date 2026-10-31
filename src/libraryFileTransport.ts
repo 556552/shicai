@@ -96,8 +96,8 @@ export async function fetchBackendResource(path: string, signal?: AbortSignal) {
   return fetchAuthenticatedResource(path, signal, '/api/')
 }
 
-async function fetchAuthenticatedResource(path: string, signal: AbortSignal | undefined, prefix: string) {
-  const { apiBase, assertActive, headers, rejectAccess } = await libraryFileRequestContext(signal)
+// 预览和下载统一校验服务边界及部署前缀，避免原件下载绕回域名根路径。
+function resourceUrl(path: string, apiBase: string, prefix: string) {
   const base = new URL(apiBase || window.location.origin, typeof window !== 'undefined' ? window.location.href : undefined)
   const basePath = base.pathname.replace(/\/$/, '')
   // /api 输入属于服务根；已含部署前缀的绝对地址不再重复补前缀。
@@ -107,6 +107,12 @@ async function fetchAuthenticatedResource(path: string, signal: AbortSignal | un
     || url.username || url.password || url.origin !== base.origin || !url.pathname.startsWith(resourcePrefix)) {
     throw new Error('资源地址不属于当前数据服务')
   }
+  return url
+}
+
+async function fetchAuthenticatedResource(path: string, signal: AbortSignal | undefined, prefix: string) {
+  const { apiBase, assertActive, headers, rejectAccess } = await libraryFileRequestContext(signal)
+  const url = resourceUrl(path, apiBase, prefix)
   if (signal?.aborted) throw new DOMException('已取消资源读取', 'AbortError')
   assertActive()
   const response = await fetch(url, { headers, credentials: 'include', signal, redirect: 'error' })
@@ -123,9 +129,8 @@ async function fetchAuthenticatedResource(path: string, signal: AbortSignal | un
 
 export async function downloadLibraryFileResource(path: string, fileName: string) {
   const { apiBase, assertActive } = await libraryFileRequestContext()
-  const base = new URL(apiBase || window.location.origin)
-  const url = new URL(path, base)
-  if (url.origin !== base.origin || !url.pathname.startsWith('/api/library-files/') || !url.searchParams.has('ticket')) {
+  const url = resourceUrl(path, apiBase, '/api/library-files/')
+  if (!url.searchParams.get('ticket')) {
     throw new Error('文件下载地址无效，请重新打开文件后重试')
   }
   assertActive()

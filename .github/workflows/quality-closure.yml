@@ -6,7 +6,6 @@ on:
       - 'src/**'
       - 'server/**'
       - 'shared/**'
-      - 'src-tauri/**'
       - 'tests/e2e/**'
       - 'scripts/check-performance-budget.mjs'
       - 'scripts/check-performance-guardrails.mjs'
@@ -22,10 +21,7 @@ on:
       - 'package*.json'
       - 'Dockerfile'
       - 'docker-compose.yml'
-      - 'scripts/prepare-desktop-sidecar.mjs'
-      - 'scripts/check-desktop-local.mjs'
       - 'scripts/check-version-sync.mjs'
-      - '.github/workflows/immutable-release.yml'
       - '.github/workflows/quality-closure.yml'
   push:
     branches: [main]
@@ -33,7 +29,6 @@ on:
       - 'src/**'
       - 'server/**'
       - 'shared/**'
-      - 'src-tauri/**'
       - 'tests/e2e/**'
       - 'scripts/check-performance-budget.mjs'
       - 'scripts/check-performance-guardrails.mjs'
@@ -49,10 +44,7 @@ on:
       - 'package*.json'
       - 'Dockerfile'
       - 'docker-compose.yml'
-      - 'scripts/prepare-desktop-sidecar.mjs'
-      - 'scripts/check-desktop-local.mjs'
       - 'scripts/check-version-sync.mjs'
-      - '.github/workflows/immutable-release.yml'
       - '.github/workflows/quality-closure.yml'
   workflow_dispatch:
 
@@ -81,7 +73,6 @@ jobs:
       - run: npm audit --include=dev --audit-level=high
       - run: npm run check:version
       - run: npm run check:sqlite
-      - run: npm run check:desktop
       - run: npm run check:release
       - run: npx tsc -b --noEmit --pretty false
       - run: npm run build
@@ -91,6 +82,8 @@ jobs:
       - run: npm run test:import:soak
 
   windows-desktop-import:
+    # 保留历史任务，明确重新启用且手动触发时才运行。
+    if: ${{ github.event_name == 'workflow_dispatch' && vars.ENABLE_NATIVE_MAINTENANCE == 'true' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -113,11 +106,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: dtolnay/rust-toolchain@4be7066ada62dd38de10e7b70166bc74ed198c30 # stable
       - run: npm ci
-      - run: npm run check:desktop
-      - run: cargo check --locked
-        working-directory: src-tauri
       - run: npx playwright install chromium webkit
       - run: npm run build
       - run: npm run test:e2e:ci
