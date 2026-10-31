@@ -59,6 +59,10 @@
   --semantic-selected-bg: var(--user-appearance-selected-bg, light-dark(#f1f1f3, #303033));
   --semantic-reading-accent: light-dark(#5d4a8c, #c2a6e0);
   --semantic-destructive: light-dark(#d70015, #ffb4ad);
+  /* 危险文字深色时提亮，填充危险按钮则维持深红，保证白字对比度。 */
+  --semantic-destructive-fill: #d70015;
+  --semantic-destructive-fill-hover: #c00013;
+  --semantic-destructive-fill-pressed: #aa0011;
   --semantic-status-info: light-dark(#1a4d7f, #8cbdea);
   --semantic-status-info-visual: light-dark(#2c6ba3, #5c9ed6);
   --semantic-status-info-bg: light-dark(#ecf2f8, rgba(92, 158, 214, 0.16));
@@ -209,7 +213,11 @@
   --apple-warning: light-dark(#9f5700, #f0c579);
   --apple-orange: var(--semantic-status-warning-visual);
   --apple-red: var(--semantic-destructive);
-  --apple-control-height: 36px;
+  /* 桌面壳与检查器共享尺寸令牌，避免栅格和固定面板失去定位基准。 */
+  --apple-toolbar-height: 56px;
+  --apple-sidebar-width: 240px;
+  --apple-sidebar-row-height: 44px;
+  --apple-control-height: 28px;
   --apple-touch-height: 44px;
   /* 安全区通过变量统一暴露，便于全屏层复用并在回归测试中模拟真实 iPhone。 */
   --apple-safe-area-top: env(safe-area-inset-top, 0px);
@@ -220,10 +228,10 @@
   /* 圆角阶梯按「盒子有多大」分档，越大的面圆角越大，同一档的面并排时转角才对齐。inner 给嵌在别的面
      里的小件（代码片、角标、缩略图），card 给列表里的卡片，sheet 给整块浮起来的大面。 */
   --apple-radius-inner: 4px;
-  --apple-radius-control: 8px;
+  --apple-radius-control: 6px;
   --apple-radius-chip: 10px;
   --apple-radius-card: 12px;
-  --apple-radius-panel: 14px;
+  --apple-radius-panel: 10px;
   --apple-radius-overlay: 18px;
   --apple-radius-dialog: 16px;
   --apple-radius-field: 6px;
@@ -462,6 +470,11 @@
 .reader-line-compact { --apple-reader-leading: var(--apple-leading-body); }
 .reader-line-standard { --apple-reader-leading: var(--apple-leading-reading); }
 .reader-line-relaxed { --apple-reader-leading: var(--apple-leading-loose); }
+
+/* 宽屏平板同样使用触控尺寸，不能只依赖窄屏断点。 */
+@media (pointer: coarse) {
+  :root { --apple-control-height: var(--apple-touch-height); }
+}
 
 :root[data-theme="light"] {
   color-scheme: light;
