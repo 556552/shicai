@@ -110,7 +110,7 @@ export function appearancePreviewStyle(colors: AppearanceColors | null, theme: '
   // 未应用的默认预览独立于全页自定义色；单测逐角色核对语义色板，避免再次漂移。
   const defaults: Record<string, [string, string]> = {
     'action-primary': [DEFAULT_APPEARANCE_COLORS.action, DEFAULT_APPEARANCE_COLORS.action], 'action-hover': ['#c60018', '#c60018'],
-    'action-pressed': ['#bb0014', '#bb0014'], selected: [DEFAULT_APPEARANCE_COLORS.selection, '#fa586a'],
+    'action-pressed': ['#bb0014', '#bb0014'], selected: [DEFAULT_APPEARANCE_COLORS.selection, '#ff8a9c'],
     'selected-bg': ['#f1f1f3', '#303033'], surface: ['#ffffff', '#282828'],
   }
   const aliases: Record<string, string> = {

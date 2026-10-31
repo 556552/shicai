@@ -215,7 +215,7 @@ kbd,
   transition: color var(--apple-motion-fast) var(--apple-ease);
 }
 
-.native-search-clear:hover {
+.native-search-clear:hover:enabled {
   color: var(--apple-text-secondary);
 }
 
@@ -719,7 +719,7 @@ kbd,
     transform var(--apple-motion-fast) var(--apple-ease);
 }
 
-.native-sidebar-row:hover:not(:disabled) {
+.native-sidebar-row:hover:enabled:where(:not(.active)) {
   background: var(--apple-control);
 }
 

@@ -2251,7 +2251,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   place-items: center;
   width: 22px;
   height: 22px;
-  color: var(--apple-accent);
+  color: var(--apple-link);
 }
 
 .scene-template-card-head strong {
@@ -4922,6 +4922,20 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .topbar-more-dialog > .native-dialog-body { padding: var(--apple-space-3); }
 .topbar-more-dialog .topbar-more-menu { gap: var(--apple-space-3); }
 .topbar-more-menu > .topbar-more-action { display: flex; align-items: center; width: 100%; min-height: 40px; gap: var(--apple-space-2-5); padding: var(--apple-space-2-5); border: 0; border-radius: var(--apple-radius-control); color: var(--apple-text); background: var(--apple-bg-elevated); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); text-align: left; }
+/* 自定义菜单类不继承按钮底座，显式共享交互色；当前项在悬停和按下时仍保留选中身份。 */
+.topbar-more-menu > button:hover:enabled:where(:not([aria-pressed='true'])) {
+  background: var(--apple-control-hover);
+}
+
+.topbar-more-menu > button:active:enabled:where(:not([aria-pressed='true'])) {
+  background: var(--apple-control-active);
+}
+
+.topbar-more-menu > button[aria-pressed='true'] {
+  color: var(--apple-selected);
+  background: var(--apple-selected-soft);
+}
+
 .topbar-more-action > span:not(.native-asset-icon) { flex: 1; }
 
 

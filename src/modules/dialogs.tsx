@@ -128,7 +128,7 @@ export function ConfirmDialog({
   const actions = (
     <div className="button-row confirmation-actions">
       <NativeButton data-dialog-autofocus disabled={busy} onClick={onCancel}>{cancelText}</NativeButton>
-      <NativeButton variant={danger ? 'danger' : 'primary'} disabled={busy} onClick={onConfirm}>{confirmText}</NativeButton>
+      <NativeButton variant={danger ? 'danger-filled' : 'primary'} disabled={busy} onClick={onConfirm}>{confirmText}</NativeButton>
     </div>
   )
   return (

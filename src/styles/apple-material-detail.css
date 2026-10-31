@@ -686,7 +686,7 @@
 .has-outline .material-text-outline-header:is(:hover, :focus-within) .material-text-outline-top { opacity: 1; }
 .has-outline .material-text-outline-list { gap: 0; padding: 0; }
 .has-outline .material-text-outline-list button { min-height: 39px; padding: var(--apple-space-2-5); border-radius: 0; border-bottom: 1px solid var(--apple-divider); color: var(--apple-text); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-caption); }
-.has-outline .material-text-outline-list button.active { color: var(--apple-accent); background: var(--apple-control); border-radius: var(--apple-radius-control); }
+.has-outline .material-text-outline-list button.active { color: var(--apple-link); background: var(--apple-control); border-radius: var(--apple-radius-control); }
 
 /* 正文随机的结果态独立呈现，配置仍可修改；业务信息通过原文/详情保留。 */
 .material-section-random-panel.has-results > :is(.material-section-random-toolbar,.material-section-random-rule-editor,.material-section-random-actions,.material-section-random-notice){display:none}

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { resolvedCssLength } from './css-length'
 import { registeredMobileWorkspaceModules, WORKSPACE_MODULE_REGISTRY } from '../../src/modules/workspaceRegistry'
 import { APPEARANCE_PRESETS, createAppearanceTokens } from '../../src/modules/appearancePalette'
 import { DEFAULT_ICON_PREFERENCES, ICON_PREFERENCES_STORAGE_KEY } from '../../src/modules/iconPreferences'
@@ -2162,7 +2163,8 @@ test.describe('native visual acceptance', () => {
       await expect(page.locator(module.page)).toBeVisible()
       await expect(page.locator(module.inspector)).toBeVisible()
 
-      const issues = await page.evaluate(({ pageSelector, inspectorSelector }) => {
+      const controlHeight = await resolvedCssLength(page, '--apple-control-height')
+      const issues = await page.evaluate(({ pageSelector, inspectorSelector, controlHeight }) => {
         const issues: string[] = []
         const pageRoot = document.querySelector<HTMLElement>(pageSelector)
         const inspector = document.querySelector<HTMLElement>(inspectorSelector)
@@ -2187,7 +2189,6 @@ test.describe('native visual acceptance', () => {
         if (!topbarActions || getComputedStyle(topbarActions).backdropFilter !== 'none') issues.push('opaque topbar actions should not pay for backdrop blur')
 
         const tokens = getComputedStyle(document.documentElement)
-      const controlHeight = Number.parseFloat(tokens.getPropertyValue('--apple-control-height'))
       const controlRadii = ['control', 'field', 'chip', 'pill'].map((role) => tokens.getPropertyValue(`--apple-radius-${role}`).trim())
       const controls = [...document.querySelectorAll<HTMLElement>('.native-button, .native-action-button, .native-icon-action, .native-field, .native-select')]
           .filter((element) => element.offsetParent !== null)
@@ -2200,7 +2201,7 @@ test.describe('native visual acceptance', () => {
         }
 
         return issues
-      }, { pageSelector: module.page, inspectorSelector: module.inspector })
+      }, { pageSelector: module.page, inspectorSelector: module.inspector, controlHeight })
 
       expect(issues).toEqual([])
     }
@@ -2213,13 +2214,12 @@ test.describe('native visual acceptance', () => {
     await importTasksSheet.evaluate(async (root) => {
       await Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)))
     })
-    const sheetIssues = await page.evaluate(() => {
+    const sheetIssues = await page.evaluate((controlHeight) => {
       const issues: string[] = []
       const sheet = document.querySelector<HTMLElement>('.import-tasks-sheet')
       if (!sheet) return ['.import-tasks-sheet missing']
       if (sheet.scrollWidth > sheet.clientWidth + 1) issues.push('import tasks sheet has horizontal overflow')
       const tokens = getComputedStyle(document.documentElement)
-      const controlHeight = Number.parseFloat(tokens.getPropertyValue('--apple-control-height'))
       const controlRadii = ['control', 'field', 'chip', 'pill'].map((role) => tokens.getPropertyValue(`--apple-radius-${role}`).trim())
       const controls = [...sheet.querySelectorAll<HTMLElement>('.native-button, .native-action-button, .native-icon-action')]
         .filter((element) => element.offsetParent !== null)
@@ -2230,7 +2230,7 @@ test.describe('native visual acceptance', () => {
         if (!controlRadii.includes(style.borderRadius)) issues.push(`sheet control ${index} radius not native: ${style.borderRadius}`)
       }
       return issues
-    })
+    }, await resolvedCssLength(page, '--apple-control-height'))
     expect(sheetIssues).toEqual([])
     await page.keyboard.press('Escape')
     await expect(importTasksSheet).toBeHidden()
@@ -2462,7 +2462,7 @@ test.describe('native visual acceptance', () => {
     // 中文注释：设置层级切换是 WAI-ARIA radiogroup（NativeSegmentedControl），按 radio 角色定位。
     await dialog.getByRole('radio', { name: '高级' }).click()
 
-    const visualIssues = await page.evaluate(() => {
+    const visualIssues = await page.evaluate((controlHeight) => {
       const issues: string[] = []
       const overlay = document.querySelector<HTMLElement>('.system-settings-overlay')
       const drawer = document.querySelector<HTMLElement>('.system-settings-drawer')
@@ -2496,10 +2496,10 @@ test.describe('native visual acceptance', () => {
         .filter((element) => element.offsetParent !== null)
       for (const [index, control] of controls.entries()) {
         const rect = control.getBoundingClientRect()
-        if (rect.height < Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--apple-control-height'))) issues.push(`system control ${index} height too small: ${Math.round(rect.height)}`)
+        if (rect.height < controlHeight) issues.push(`system control ${index} height too small: ${Math.round(rect.height)}`)
       }
       return issues
-    })
+    }, await resolvedCssLength(page, '--apple-control-height'))
     expect(visualIssues).toEqual([])
 
     await page.route('**/api/ops_status', (route) => route.fulfill({

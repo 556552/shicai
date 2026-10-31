@@ -1,5 +1,6 @@
 import { createCipheriv, pbkdf2Sync, randomBytes } from 'node:crypto'
 import { expect, test, type Page } from '@playwright/test'
+import { resolvedCssLength } from './css-length'
 import { mockFeedbackApp } from './feedback-fixture'
 
 test.use({ reducedMotion: 'reduce' })
@@ -48,15 +49,15 @@ test('Figma archive choice edits the password and retries encrypted imports in t
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, header: height('.native-sheet-header'), footer: height('.native-sheet-footer') }
   })
   expect(geometry).toEqual({ x: 360, y: 275, width: 720, height: 450, header: 83, footer: 68 })
-  const appearance = await choice.locator('.feedback-archive-choice-sheet').evaluate((element) => {
+  const appearance = await choice.locator('.feedback-archive-choice-sheet').evaluate((element, controlHeight) => {
     const sample = (selector: string) => {
       const node = element.querySelector(selector)!
       const rect = node.getBoundingClientRect()
       const style = getComputedStyle(node)
-      return { width: rect.width, height: rect.height, controlHeight: Number.parseFloat(style.getPropertyValue('--apple-control-height')), font: style.fontSize, line: style.lineHeight, color: style.color, background: style.backgroundColor, radius: style.borderRadius, mask: style.maskImage }
+      return { width: rect.width, height: rect.height, controlHeight, font: style.fontSize, line: style.lineHeight, color: style.color, background: style.backgroundColor, radius: style.borderRadius, mask: style.maskImage }
     }
     return { close: sample('.native-asset-icon'), password: sample('.feedback-archive-password input'), label: sample('.feedback-archive-password > span'), notice: sample('.feedback-archive-notice'), buttons: [...element.querySelectorAll('.feedback-archive-choice-actions > button')].map((button) => ({ width: button.getBoundingClientRect().width, height: button.getBoundingClientRect().height, font: getComputedStyle(button).fontSize })) }
-  })
+  }, await resolvedCssLength(page, '--apple-control-height'))
   expect(appearance.close.width).toBe(18)
   expect(appearance.close.height).toBe(18)
   expect(appearance.close.mask).not.toBe('none')

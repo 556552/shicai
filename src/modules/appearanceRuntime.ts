@@ -53,7 +53,7 @@ export function validateStoredAppearance(value: unknown): StoredAppearance | nul
         || ['action-on-soft', 'selected', 'brand', 'focus-ring'].some((role) => backgrounds.some((background) => ratio(luma[role], luma[background]) < 7))
         || !(luma['canvas-raised'] > luma.canvas && luma.surface > luma['canvas-raised'])
         || (theme === 'dark' ? luma['surface-muted'] <= luma.surface || ratio(luma['action-primary'], luma.canvas) < 3 : luma['surface-muted'] >= luma.canvas)) return null
-      const text = (theme === 'dark' ? ['#f5f5f7', '#d1d1d6', '#adaeb5'] : ['#1d1d1f', '#515154', '#66666c']).map(appearanceLuminance)
+      const text = (theme === 'dark' ? ['#f5f5f7', '#a4a4a9', '#a4a4a9'] : ['#1d1d1f', '#66666c', '#66666c']).map(appearanceLuminance)
       if (text.some((color) => surfaces.some((role) => ratio(color, luma[role]) < 4.5))
         || backgrounds.some((role) => ratio(text[0], luma[role]) < 4.5)) return null
     }

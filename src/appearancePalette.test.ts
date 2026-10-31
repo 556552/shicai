@@ -8,6 +8,16 @@ const vmModule = 'node:vm'
 const { readFileSync } = await import(/* @vite-ignore */ fsModule) as { readFileSync: (url: URL, encoding: string) => string }
 const { runInNewContext } = await import(/* @vite-ignore */ vmModule) as { runInNewContext: (code: string, context: Record<string, unknown>) => void }
 const bootScript = readFileSync(new URL('../index.html', import.meta.url), 'utf8').match(/<script>([\s\S]*?)<\/script>/)![1]
+const semanticStylesheet = readFileSync(new URL('./styles/apple-tokens.css', import.meta.url), 'utf8')
+
+// 直接核对界面实际使用的前景，防止缓存验证沿用已退役的灰阶。
+function semanticTextColors(theme: string) {
+  return ['primary', 'secondary', 'tertiary'].map((role) => {
+    const declaration = semanticStylesheet.match(new RegExp(`--semantic-text-${role}:([^;]+);`))![1]
+    const colors = declaration.match(/light-dark\(\s*(#[\da-f]{6}),\s*(#[\da-f]{6})\s*\)/i)!
+    return colors[theme === 'dark' ? 2 : 1]
+  })
+}
 
 // 独立 WCAG 亮度 oracle；不以生产算法的结果验证生产算法本身。
 function contrast(first: string, second: string) {
@@ -69,6 +79,7 @@ describe('user appearance palette', () => {
         const color = (role: string) => tokens[`--user-appearance-${role}-${theme}`]
         for (const role of ['action-primary', 'action-hover', 'action-pressed']) expect(contrast('#ffffff', color(role)), `${seed}/${theme}/${role}`).toBeGreaterThanOrEqual(4.5)
         for (const foreground of ['action-on-soft', 'selected', 'brand', 'focus-ring']) for (const background of ['canvas', 'canvas-raised', 'surface', 'surface-muted', 'action-soft', 'selected-bg']) expect(contrast(color(foreground), color(background)), `${seed}/${theme}/${foreground}/${background}`).toBeGreaterThanOrEqual(7)
+        for (const foreground of semanticTextColors(theme)) for (const background of ['canvas', 'canvas-raised', 'surface', 'surface-muted', 'surface-sidebar', 'surface-toolbar', 'functional-glass', 'surface-popover']) expect(contrast(foreground, color(background)), `${seed}/${theme}/${foreground}/${background}`).toBeGreaterThanOrEqual(4.5)
         if (theme === 'dark') expect(contrast(color('action-primary'), color('canvas'))).toBeGreaterThanOrEqual(3)
       }
     }
@@ -145,8 +156,13 @@ describe('user appearance palette', () => {
     const colors = APPEARANCE_PRESETS[1].colors!
     const valid = { version: 1, colors, tokens: createAppearanceTokens(colors) }
     const whiteTokens = Object.fromEntries(Object.keys(valid.tokens).map((key) => [key, '#ffffff']))
+    // 旧灰阶能通过的深色面，实际辅助文字只有约4:1；动作文字仍满足7:1以隔离本项校验。
+    const unreadableMuted: Record<string, string> = { ...valid.tokens, '--user-appearance-surface-muted-dark': '#424242' }
+    for (const role of ['action-on-soft', 'selected', 'brand', 'focus-ring']) unreadableMuted[`--user-appearance-${role}-dark`] = '#ffffff'
+    expect(contrast(semanticTextColors('dark')[1], unreadableMuted['--user-appearance-surface-muted-dark'])).toBeLessThan(4.5)
     const cases = [
       JSON.stringify({ ...valid, tokens: whiteTokens }),
+      JSON.stringify({ ...valid, tokens: unreadableMuted }),
       JSON.stringify({ ...valid, colors: { ...colors, action: [colors.action] } }),
       JSON.stringify({ ...valid, tokens: { ...valid.tokens, '--user-appearance-action-on-soft-light': '#ffffff' } }),
       JSON.stringify({ ...valid, tokens: { ...valid.tokens, '--user-appearance-canvas-dark': '#ffffff' } }),

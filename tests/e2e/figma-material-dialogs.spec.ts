@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { resolvedCssLength } from './css-length'
 
 const createdAt = '2026-10-26 10:00:00'
 
@@ -79,7 +80,7 @@ async function openApp(page: Page, theme: 'light' | 'dark') {
 
 async function checkDialog(dialog: Locator, width: number, desktopWidth: number, desktopHeight: number) {
   await expect(dialog).toBeVisible()
-  const metrics = await dialog.evaluate((element) => {
+  const metrics = await dialog.evaluate((element, controlHeight) => {
     const box = element.getBoundingClientRect()
     const header = element.querySelector<HTMLElement>('.native-dialog-header')!
     const input = element.querySelector<HTMLElement>('input, select, textarea')!
@@ -88,9 +89,9 @@ async function checkDialog(dialog: Locator, width: number, desktopWidth: number,
     return { width: box.width, height: box.height, left: box.left, right: box.right, bottom: box.bottom, viewportWidth: innerWidth, viewportHeight: innerHeight,
       headerHeight: header.getBoundingClientRect().height, titleSize: getComputedStyle(header.querySelector('h2')!).fontSize,
       inputSize: getComputedStyle(input).fontSize, inputHeight: input.getBoundingClientRect().height,
-      controlHeight: Number.parseFloat(getComputedStyle(element).getPropertyValue('--apple-control-height')), footerTop: footer.top, footerBottom: footer.bottom,
+      controlHeight, footerTop: footer.top, footerBottom: footer.bottom,
       note: note ? { width: note.getBoundingClientRect().width, height: note.getBoundingClientRect().height, loaded: getComputedStyle(note).maskImage.startsWith('url('), followsText: getComputedStyle(note).backgroundColor === getComputedStyle(note.parentElement!).color } : null }
-  })
+  }, await resolvedCssLength(dialog.page(), '--apple-control-height'))
   expect(metrics.left).toBeGreaterThanOrEqual(0)
   expect(metrics.right).toBeLessThanOrEqual(metrics.viewportWidth)
   expect(metrics.bottom).toBeLessThanOrEqual(metrics.viewportHeight)

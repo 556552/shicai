@@ -27,8 +27,8 @@
   --semantic-border-strong: light-dark(rgba(60, 60, 67, 0.64), rgba(235, 235, 245, 0.42));
   --semantic-text-primary: light-dark(#1d1d1f, #f5f5f7);
   /* 辅助文字也用于 muted 底板，两档均保留普通文字 4.5:1 对比度。 */
-  --semantic-text-secondary: light-dark(#6a6a70, #a4a4a9);
-  --semantic-text-tertiary: light-dark(#6a6a70, #a4a4a9);
+  --semantic-text-secondary: light-dark(#66666c, #a4a4a9);
+  --semantic-text-tertiary: light-dark(#66666c, #a4a4a9);
   /* inverse 压的是明暗随主题翻转的状态色底，所以它自己也翻转。 */
   --semantic-text-inverse: light-dark(#ffffff, #1d1d1f);
   /* 填充按钮不能用 inverse：墨蓝两档都是中深色、不翻转，深档反成近黑会失去对比度。白字对默认、悬停与按下三档均保留 4.5:1 余量。 */
@@ -54,8 +54,8 @@
   --semantic-action-on-soft: var(--user-appearance-action-on-soft, light-dark(#d60017, #ff8a9c));
   --semantic-action-soft: var(--user-appearance-action-soft, light-dark(#fcebed, #3b2429));
   --semantic-focus-ring: var(--user-appearance-focus-ring, light-dark(#d60017, #fa586a));
-  /* 当前位置使用中性底和品牌前景，与红色填充的主操作保持层次。 */
-  --semantic-selected: var(--user-appearance-selected, light-dark(#d60017, #fa586a));
+  /* 选中小字在中性底上保留 4.5:1 反差，前景与按钮填充分开。 */
+  --semantic-selected: var(--user-appearance-selected, light-dark(#d60017, #ff8a9c));
   --semantic-selected-bg: var(--user-appearance-selected-bg, light-dark(#f1f1f3, #303033));
   --semantic-reading-accent: light-dark(#5d4a8c, #c2a6e0);
   --semantic-destructive: light-dark(#d70015, #ffb4ad);
@@ -217,8 +217,9 @@
   --apple-toolbar-height: 56px;
   --apple-sidebar-width: 240px;
   --apple-sidebar-row-height: 44px;
-  --apple-control-height: 28px;
-  --apple-touch-height: 44px;
+  /* 跟随浏览器文字缩放；默认几何不变，触屏命中下限仍为 44px。 */
+  --apple-control-height: 1.75rem;
+  --apple-touch-height: max(44px, 2.75rem);
   /* 安全区通过变量统一暴露，便于全屏层复用并在回归测试中模拟真实 iPhone。 */
   --apple-safe-area-top: env(safe-area-inset-top, 0px);
   --apple-safe-area-right: env(safe-area-inset-right, 0px);
@@ -268,8 +269,8 @@
   /* 0.45 叠到浅色画布只有约 2.7:1，禁用态虽豁免对比度，仍应能辨认控件本身。 */
   --apple-disabled-opacity: 0.55;
   --apple-checkbox-size: 16px;
-  --apple-icon-control-height: 32px;
-  --apple-segment-height: 38px;
+  --apple-icon-control-height: 2rem;
+  --apple-segment-height: 2.375rem;
   --apple-shortcut-width: 50px;
   --apple-segment-padding: 3px;
   /* 优先各平台已有系统中文字体；缺字再下载离线回退，仍可由用户字体变量覆盖。 */
@@ -317,12 +318,12 @@
   --apple-weight-bold: 700;
   /* 计量数字（计数连击、大号读秒）才用这一档，正文与标题不要到 900。 */
   --apple-weight-black: 900;
-  --apple-leading-caption: 18px;
-  --apple-leading-form: 22px;
-  --apple-leading-section: 28px;
-  --apple-leading-page-title: 36px;
-  --apple-leading-score: 40px;
-  --apple-leading-metric: 44px;
+  --apple-leading-caption: 1.125rem;
+  --apple-leading-form: 1.375rem;
+  --apple-leading-section: 1.75rem;
+  --apple-leading-page-title: 2.25rem;
+  --apple-leading-score: 2.5rem;
+  --apple-leading-metric: 2.75rem;
   --apple-leading-display: 1.12;
   --apple-leading-title: 1.24;
   --apple-leading-ui: 1.35;
@@ -536,9 +537,10 @@
     --semantic-surface-toolbar: var(--semantic-surface-solid);
     --semantic-surface-popover: var(--semantic-surface-solid);
     --semantic-functional-glass: var(--semantic-surface-solid);
-    --semantic-action-on-soft: light-dark(#123c65, #bedcff);
-    --semantic-selected: light-dark(#86281f, #ffc4bb);
-    --semantic-focus-ring: light-dark(#123c65, #bedcff);
+    /* 自定义前景已按 7:1 校准；增强对比度保持用户色相，默认品牌也不切换成另一套蓝色。 */
+    --semantic-action-on-soft: var(--user-appearance-action-on-soft, light-dark(#a00012, #ffc0c9));
+    --semantic-selected: var(--user-appearance-selected, light-dark(#a00012, #ffc0c9));
+    --semantic-focus-ring: var(--user-appearance-focus-ring, light-dark(#a00012, #ffc0c9));
     --semantic-status-info: light-dark(#123c65, #bedcff);
     --semantic-status-success: light-dark(#205431, #b8e8c4);
     --semantic-status-warning: light-dark(#624008, #ffe0a6);

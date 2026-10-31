@@ -281,8 +281,9 @@ check(
   ]),
 )
 
-check('macOS 桌面控件高度 token', sources.tokens.includes('--apple-control-height: 28px;'))
-check('标准触控高度 token', sources.tokens.includes('--apple-touch-height: 44px;'))
+// 默认根字号 16px 时仍为 28px；随用户文字缩放增长，避免表单文字被固定高度裁切。
+check('桌面控件默认高度与文字缩放 token', sources.tokens.includes('--apple-control-height: 1.75rem;'))
+check('标准触控下限与文字缩放 token', sources.tokens.includes('--apple-touch-height: max(44px, 2.75rem);'))
 check('普通输入高度使用桌面控件 token', sources.controls.includes('height: var(--apple-control-height);'))
 check('普通按钮高度使用桌面控件 token', sources.controls.includes('min-height: var(--apple-control-height);'))
 check('主操作高度使用 44px token', sources.controls.includes('.generate-button') && sources.controls.includes('min-height: var(--apple-touch-height);'))

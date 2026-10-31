@@ -82,7 +82,7 @@
 .import-report-dialog > .native-dialog-footer :is(.native-button, .native-action-button) { min-width: 64px; }
 
 .native-dialog.import-rollback-confirm { corner-shape: round; }
-.import-rollback-confirm .confirmation-actions > .native-button-danger { min-width: 64px; color: var(--apple-text-on-accent); background: var(--apple-accent); border-color: transparent; }
+.import-rollback-confirm .confirmation-actions > .native-button-danger-filled { min-width: 64px; }
 .import-tasks-sheet .import-task-report-action { min-width: 76px; }
 .import-tasks-sheet .import-task-view-action { min-width: 104px; }
 .import-tasks-sheet .import-task-rollback-action { min-width: 84px; color: var(--apple-text); background: var(--apple-control); }

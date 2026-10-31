@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { resolvedCssLength } from './css-length'
 
 const createdAt = '2026-10-26 10:00:00'
 
@@ -117,7 +118,7 @@ for (const { width, theme } of [{ width: 1440, theme: 'light' }, { width: 390, t
     await expect(dialog.getByRole('alert')).toHaveCount(0)
     await dialog.locator('.custom-fields-scroll').evaluate((element) => { element.scrollTop = 0 })
     if (process.env.FIGMA_IMPLEMENTATION_ARTIFACTS) await page.screenshot({ path: `${process.env.FIGMA_IMPLEMENTATION_ARTIFACTS}/custom-fields-${theme}-${width}.png` })
-    const inputGeometry = await firstName.evaluate((element) => ({ height: element.getBoundingClientRect().height, controlHeight: Number.parseFloat(getComputedStyle(element).getPropertyValue('--apple-control-height')) }))
+    const inputGeometry = await firstName.evaluate((element, controlHeight) => ({ height: element.getBoundingClientRect().height, controlHeight }), await resolvedCssLength(page, '--apple-control-height'))
     expect(inputGeometry.height).toBe(width === 1440 ? inputGeometry.controlHeight : 44)
     await dialog.getByRole('button', { name: '保存字段配置', exact: true }).click()
     await expect(dialog).toHaveCount(0)

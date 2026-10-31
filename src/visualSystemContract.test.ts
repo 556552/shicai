@@ -84,6 +84,10 @@ describe('visual system contract', () => {
       }
       // 填充按钮的文字走 text-on-action：墨蓝两档都是中深色，不像状态色那样翻转，用 text-inverse 会在
       // 深色档反成近黑、只剩 3.3:1。text-inverse 则继续为「两档明暗相反」的状态色底把关。
+      // 当前项也包含普通字号的标签，不能只按图标的 3:1 下限验收。
+      for (const background of ['semantic-selected-bg', 'semantic-control', 'semantic-surface-muted']) {
+        expect(contrastRatio(themeHex(palette, 'semantic-selected', theme), themeHex(palette, background, theme))).toBeGreaterThanOrEqual(4.5)
+      }
       expect(contrastRatio(themeHex(palette, 'semantic-text-on-action', theme), themeHex(palette, 'semantic-action-primary', theme))).toBeGreaterThanOrEqual(4.5)
       expect(contrastRatio(themeHex(palette, 'semantic-text-inverse', theme), themeHex(palette, 'semantic-status-warning', theme))).toBeGreaterThanOrEqual(4.5)
       expect(contrastRatio(themeHex(palette, 'semantic-focus-ring', theme), themeHex(palette, 'semantic-canvas', theme))).toBeGreaterThanOrEqual(3)

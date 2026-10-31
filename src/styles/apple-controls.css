@@ -170,9 +170,10 @@ textarea {
   font-size: var(--apple-type-caption);
 }
 
-:is(.native-action-button, .native-icon-action):hover:not(:disabled),
-:is(.tab, .load-more-button, .memory-show-more):hover,
-:is(.material-input-tabs, .result-density-toggle) button:hover {
+/* 选中底色保持当前位置；禁用控件不再响应悬停。 */
+:is(.native-action-button, .native-icon-action):hover:enabled:where(:not(.active)),
+:is(.tab, .load-more-button, .memory-show-more):hover:enabled:where(:not(.active)),
+:is(.material-input-tabs, .result-density-toggle) button:hover:enabled:where(:not(.active)) {
   background: var(--apple-control-hover);
 }
 

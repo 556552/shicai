@@ -1216,7 +1216,7 @@
   .material-library-dialog .material-add-disclosure > summary::after {
     width: 64px;
     flex-shrink: 0;
-    color: var(--apple-accent);
+    color: var(--apple-link);
     text-align: center;
     font-size: var(--apple-type-subheadline);
   }
@@ -1840,7 +1840,7 @@
 }
 
 .material-library-dialog .material-batch-completion > strong {
-  color: light-dark(#248a3d, var(--apple-green));
+  color: var(--semantic-status-success);
 }
 
 .material-library-dialog .material-batch-result-footer {
@@ -1879,11 +1879,6 @@
 .material-library-item-editor .material-item-editor-actions > .native-button:not(.native-button-primary):not(.material-item-editor-more),
 .material-library-dialog .material-batch-panel .button-row > .native-button:not(.native-button-primary) { border-color: var(--apple-separator); }
 .material-library-dialog .material-batch-panel .button-row > .native-button:not(.native-button-primary) { min-width: 80px; }
-.native-dialog:is(.material-library-confirmation, .material-recycle-confirmation) .native-button-danger {
-  color: var(--apple-text-on-accent);
-  background: var(--apple-destructive);
-  border-color: var(--apple-destructive);
-}
 
 /* 单项文本编辑共享表单骨架，正文单独保留多行阅读空间。 */
 .material-library-item-editor.workspace-form-dialog .dialog-form-fields > .material-item-editor-body-field {
@@ -2485,7 +2480,7 @@
 .native-dialog.material-recycle-confirmation > .native-dialog-body { padding: var(--apple-space-3); }
 .material-recycle-confirmation .confirmation-content-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--apple-space-3); min-height: 36px; }
 .material-recycle-confirmation .confirmation-content-heading > strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
-.material-recycle-confirmation .confirmation-content-heading > button { width: 64px; height: 36px; border: 0; background: transparent; color: var(--apple-accent); }
+.material-recycle-confirmation .confirmation-content-heading > button { width: 64px; height: 36px; border: 0; background: transparent; color: var(--apple-link); }
 .material-recycle-confirmation .workspace-dialog-note { color: var(--apple-warning); }
 .material-recycle-confirmation .confirmation-actions { flex-direction: row-reverse; justify-content: flex-end; }
 .material-recycle-confirmation .confirmation-actions > button { min-width: 0; }

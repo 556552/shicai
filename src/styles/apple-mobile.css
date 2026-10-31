@@ -1991,7 +1991,7 @@
   .workspace-module-generator .topbar-entry-quote .quote-widget { display: block; min-height: 68px; padding: var(--apple-space-3); border-radius: var(--apple-radius-card); background: var(--apple-bg-elevated); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
   .workspace-module-generator .topbar-entry-quote .quote-widget > .native-icon-action { display: none; }
   .workspace-module-generator .topbar-entry-quote .quote-widget-body { min-height: var(--apple-touch-height); padding: 0; background: transparent; }
-  .workspace-module-generator .topbar-entry-quote .quote-widget-body .quote-widget-meta { margin-bottom: var(--apple-space-1); color: var(--apple-accent); font-size: var(--apple-type-caption); }
+  .workspace-module-generator .topbar-entry-quote .quote-widget-body .quote-widget-meta { margin-bottom: var(--apple-space-1); color: var(--apple-link); font-size: var(--apple-type-caption); }
   .workspace-module-generator .topbar-entry-quote .quote-widget-meta small, .workspace-module-generator .topbar-entry-quote .quote-widget-meta em::before { display: none; }
   .workspace-module-generator .topbar-entry-quote .quote-widget-body strong { color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-body); }
   /* Sheet 位于 Portal，以仅生成首页添加的菜单类限定工具外观。 */

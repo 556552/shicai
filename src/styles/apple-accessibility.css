@@ -5,7 +5,8 @@ a:focus-visible,
   outline-offset: 2px;
 }
 
-/* 分段控件与代码区裁切内容，焦点环向内收，避免圆角容器切掉外环。 */
+/* 分段、步进控件与代码区裁切内容，焦点环向内收，避免圆角容器切掉外环。 */
+.native-stepper-button:focus-visible,
 .native-segmented-option:focus-visible,
 .display-code-body:focus-visible {
   outline-offset: -3px;
@@ -403,6 +404,11 @@ a:focus-visible,
     /* 强制颜色移除 box-shadow；页面级选择器覆盖组件的 outline: 0，保留系统键盘焦点。 */
     outline: 3px solid Highlight;
     outline-offset: 2px;
+  }
+
+  /* 系统高对比焦点也沿用内环，避免带裁切边界的控件丢失外侧描边。 */
+  :root body :is(.native-stepper-button, .native-segmented-option, .display-code-body):focus-visible {
+    outline-offset: -3px;
   }
 
   input[type='checkbox']:not(.native-switch-input):not(.native-switch input) {

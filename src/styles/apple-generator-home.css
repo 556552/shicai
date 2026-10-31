@@ -16,7 +16,7 @@
   padding: 0;
 }
 
-.generator-home-page .generator-home-heading .eyebrow { color: var(--apple-accent); font-size: var(--apple-type-caption); }
+.generator-home-page .generator-home-heading .eyebrow { color: var(--apple-link); font-size: var(--apple-type-caption); }
 .generator-home-page .generator-home-heading h1 { font-size: var(--apple-type-title-1); line-height: var(--apple-leading-body); }
 .generator-home-page .generator-home-import { width: 168px; min-height: 44px; }
 
