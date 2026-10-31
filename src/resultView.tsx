@@ -106,6 +106,7 @@ export function MediaResultGrid({
   assets,
   visibleLimit,
   density = 'comfortable',
+  columnCount,
   displayMode = 'auto',
   displayConfig = null,
   displayConfigs = new Map<number, MaterialGroupDisplayConfig>(),
@@ -125,6 +126,7 @@ export function MediaResultGrid({
   assets: MaterialAsset[]
   visibleLimit: number
   density?: ResultDensity
+  columnCount?: number
   displayMode?: ResultDisplayMode
   displayConfig?: MaterialGroupDisplayConfig | null
   displayConfigs?: Map<number, MaterialGroupDisplayConfig>
@@ -236,7 +238,7 @@ export function MediaResultGrid({
     fullscreen,
     density,
   )
-  const [setColumnContainer, virtualColumns] = useResultGridColumns(fullscreen, resolvedMode, density)
+  const [setColumnContainer, virtualColumns] = useResultGridColumns(fullscreen, resolvedMode, density, columnCount)
   const virtualRowCount = Math.ceil(entryModels.length / virtualColumns)
   const [
     setVirtualContainer,
@@ -316,6 +318,7 @@ export function MediaResultGrid({
       role={fullscreen && resolvedMode === 'table' ? 'table' : undefined}
       aria-rowcount={fullscreen && resolvedMode === 'table' ? payload.sequence.length + 1 : undefined}
       ref={setResultContainer}
+      style={fullscreen && columnCount && !virtualEnabled && resolvedMode === 'card' ? { gridTemplateColumns: `repeat(${virtualColumns}, minmax(0, 1fr))` } : undefined}
     >
       {fullscreen && resolvedMode === 'table' ? <ResultTableHeader config={displayConfig} /> : null}
       {virtualBefore ? <div className="result-virtual-spacer" style={{ height: virtualBefore }} /> : null}
@@ -343,6 +346,7 @@ export function TextResultPreview({
   items,
   visibleLimit,
   density = 'comfortable',
+  columnCount,
   displayMode = 'auto',
   displayConfig = null,
   expandedKeys = new Set<string>(),
@@ -357,6 +361,7 @@ export function TextResultPreview({
   items: string[]
   visibleLimit?: number
   density?: ResultDensity
+  columnCount?: number
   displayMode?: ResultDisplayMode
   displayConfig?: MaterialGroupDisplayConfig | null
   expandedKeys?: Set<string>
@@ -381,7 +386,7 @@ export function TextResultPreview({
   const displayInputKey = useMemo(() => displayInputsRuntimeKey(displayInputs), [displayInputs])
   const markdownConfig = useMemo(() => normalizeDisplayConfig(displayConfig).markdown, [displayConfig])
   const resolvedMode = resolveResultViewMode(displayMode, displayItems, items.length, fullscreen, density)
-  const [setColumnContainer, virtualColumns] = useResultGridColumns(fullscreen, resolvedMode, density)
+  const [setColumnContainer, virtualColumns] = useResultGridColumns(fullscreen, resolvedMode, density, columnCount)
   const virtualRowCount = Math.ceil(displayItems.length / virtualColumns)
   const [
     setVirtualContainer,
@@ -436,7 +441,8 @@ export function TextResultPreview({
       ref={setResultContainer}
     >
       {displayItems.length ? (
-        <div className="text-result-list" role={fullscreen && resolvedMode === 'table' ? 'table' : undefined} aria-rowcount={fullscreen && resolvedMode === 'table' ? items.length + 1 : undefined}>
+        <div className="text-result-list" role={fullscreen && resolvedMode === 'table' ? 'table' : undefined} aria-rowcount={fullscreen && resolvedMode === 'table' ? items.length + 1 : undefined}
+          style={fullscreen && columnCount && !virtualEnabled && resolvedMode === 'card' ? { gridTemplateColumns: `repeat(${virtualColumns}, minmax(0, 1fr))` } : undefined}>
           {fullscreen && resolvedMode === 'table' ? <ResultTableHeader config={displayConfig} /> : null}
           {virtualBefore ? <div className="result-virtual-spacer" style={{ height: virtualBefore }} /> : null}
           {virtualEnabled
@@ -716,6 +722,7 @@ function useResultGridColumns(
   fullscreen: boolean,
   mode: Exclude<ResultDisplayMode, 'auto'>,
   density: ResultDensity,
+  columnCount?: number,
 ) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const [columns, setColumns] = useState(() => resultGridColumnCount(
@@ -723,12 +730,13 @@ function useResultGridColumns(
     mode,
     density,
     initialResultGridWidth(fullscreen, density),
+    columnCount,
   ))
 
   useLayoutEffect(() => {
     if (!container) return
     const update = () => {
-      const next = resultGridColumnCount(fullscreen, mode, density, container.clientWidth)
+      const next = resultGridColumnCount(fullscreen, mode, density, container.clientWidth, columnCount)
       setColumns((current) => current === next ? current : next)
     }
     update()
@@ -744,7 +752,7 @@ function useResultGridColumns(
       window.cancelAnimationFrame(frame)
       observer.disconnect()
     }
-  }, [container, density, fullscreen, mode])
+  }, [columnCount, container, density, fullscreen, mode])
 
   return [setContainer, columns] as const
 }

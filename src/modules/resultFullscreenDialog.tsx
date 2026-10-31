@@ -10,7 +10,7 @@ import {
   TextResultPreview,
 } from '../resultView'
 import type { MaterialAsset, MediaHistoryPayload, PreviewImage, ResultDensity } from '../resultTypes'
-import { DialogPortal, NativeButton, NativePopover, useDismissTransition } from '../ui/native'
+import { DialogPortal, NativeButton, NativePopover, NativeSelectField, useDismissTransition } from '../ui/native'
 import type { BackgroundAsset } from './backgrounds'
 import type { BackgroundRenderProfile, BackgroundRenderQuality } from './backgroundColorPipeline'
 import { FullscreenDynamicBackground } from './FullscreenDynamicBackground'
@@ -64,6 +64,10 @@ export type ResultFullscreenDialogProps = {
 
 // 中文注释：控制条静止后自动隐藏的默认毫秒数，可经 controlsAutoHideMs 覆盖。
 const DEFAULT_CONTROLS_AUTO_HIDE_MS = 2800
+const RESULT_ROW_LAYOUT_OPTIONS = [
+  { value: 'compact', label: '紧凑' },
+  ...[10, 20, 30, 40, 50].map((count) => ({ value: String(count), label: `一行 ${count} 个` })),
+]
 
 const MOBILE_CHROME_BOTTOM = 'calc(var(--mobile-nav-height) + max(var(--apple-space-2), env(safe-area-inset-bottom, 0px)))'
 
@@ -125,6 +129,10 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
   const [controlsVisible, setControlsVisible] = useState(true)
   const [mediaDetailsVisible, setMediaDetailsVisible] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
+  // 列数只影响本次全屏预览；未指定时继续沿用原有自适应紧凑布局。
+  const [columnCount, setColumnCount] = useState<number>()
+  const density = columnCount === undefined ? props.density : 'compact'
+  const displayMode = columnCount === undefined ? props.displayMode : 'card'
   const [advancedMenu, setAdvancedMenu] = useState(false)
   const [diagnosticsExpanded, setDiagnosticsExpanded] = useState(false)
   const [backgroundState, setBackgroundState] = useState<BackgroundEngineState | 'loading'>('loading')
@@ -154,12 +162,22 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
     action()
   }
 
+  const changeDisplayMode = (mode: ResultDisplayMode) => {
+    setColumnCount(undefined)
+    props.onDisplayModeChange(mode)
+  }
+  const changeDensity = (density: ResultDensity) => {
+    setColumnCount(undefined)
+    props.onDensityChange(density)
+  }
+
   const { closing, requestClose } = useDismissTransition(props.onClose)
 
   return (
     <DialogPortal>
       <section
-        className={`${props.backgroundClassName} ${props.density} ${controlsVisible || moreOpen ? 'controls-visible' : 'controls-hidden'}${closing ? ' closing' : ''}`}
+        className={`${props.backgroundClassName} ${density} ${controlsVisible || moreOpen ? 'controls-visible' : 'controls-hidden'}${closing ? ' closing' : ''}`}
+        data-result-columns={columnCount}
         style={chromeInset.style ? { ...props.backgroundStyle, ...chromeInset.style } : props.backgroundStyle}
         role="dialog"
         aria-modal={!chromeInset.mobile}
@@ -183,6 +201,15 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
           <header className="result-fullscreen-header">
             <div><span className="eyebrow">结果预览</span><strong>{props.resultCount} 条</strong></div>
             <div ref={toolbarRef} className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏">
+              <NativeSelectField
+                className="result-display-mode"
+                label={null}
+                aria-label="每行展示数量"
+                title="每行展示数量"
+                value={columnCount === undefined ? 'compact' : String(columnCount)}
+                options={RESULT_ROW_LAYOUT_OPTIONS}
+                onChange={(value) => setColumnCount(value === 'compact' ? undefined : Number(value))}
+              />
               <NativeButton className="native-action-button" type="button" title="复制结果" onClick={props.onCopy} disabled={!props.resultText}>
                 <span>复制</span>
               </NativeButton>
@@ -204,7 +231,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                   <div className={`result-fullscreen-menu${advancedMenu ? ' is-advanced' : ''}`}>
                     {advancedMenu ? <>
                       <NativeButton onClick={() => setAdvancedMenu(false)}>返回展示选项</NativeButton>
-                      <ResultDisplayModeToggle mode={props.displayMode} onChange={props.onDisplayModeChange} />
+                      <ResultDisplayModeToggle mode={displayMode} onChange={changeDisplayMode} />
                       {props.mediaAssets.length ? <NativeButton aria-pressed={mediaDetailsVisible} onClick={() => setMediaDetailsVisible((visible) => !visible)}>图片信息</NativeButton> : null}
                       {import.meta.env.DEV || props.diagnosticsVisible ? <NativeButton aria-pressed={props.diagnosticsVisible} onClick={props.onDiagnosticsToggle}>展示诊断</NativeButton> : null}
                     </> : <>
@@ -214,10 +241,10 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                       </div>
                       <strong>展示方式</strong>
                       <div className="result-fullscreen-mode-options" role="group" aria-label="结果展示方式">
-                        {([{ value: 'card', label: '卡片' }, { value: 'list', label: '清单' }, { value: 'table', label: '表格' }, { value: 'document', label: '阅读' }] as const).map((option) => <NativeButton key={option.value} aria-pressed={props.displayMode === option.value} onClick={() => props.onDisplayModeChange(option.value)}>{option.label}</NativeButton>)}
+                        {([{ value: 'card', label: '卡片' }, { value: 'list', label: '清单' }, { value: 'table', label: '表格' }, { value: 'document', label: '阅读' }] as const).map((option) => <NativeButton key={option.value} aria-pressed={displayMode === option.value} onClick={() => changeDisplayMode(option.value)}>{option.label}</NativeButton>)}
                       </div>
-                      <div className="result-fullscreen-menu-actions"><NativeButton aria-pressed={props.displayMode === 'raw'} onClick={() => props.onDisplayModeChange('raw')}>原文</NativeButton></div>
-                      <ResultDensityToggle density={props.density} onChange={props.onDensityChange} />
+                      <div className="result-fullscreen-menu-actions"><NativeButton aria-pressed={displayMode === 'raw'} onClick={() => changeDisplayMode('raw')}>原文</NativeButton></div>
+                      <ResultDensityToggle density={density} onChange={changeDensity} />
                       <strong>外观</strong>
                       <div className="result-fullscreen-menu-actions">
                         <NativeButton title="从随机池更换背景，并取消固定选图" onClick={props.onPickBackground} disabled={!props.statusOk || props.backgroundLoading}>换背景</NativeButton>
@@ -241,8 +268,9 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                     payload={props.mediaPayload}
                     assets={props.mediaAssets}
                     visibleLimit={props.visibleLimit}
-                    density={props.density}
-                    displayMode={props.displayMode}
+                    density={density}
+                    columnCount={columnCount}
+                    displayMode={displayMode}
                     displayConfig={props.activeDisplayConfig}
                     displayConfigs={props.groupDisplayConfigs}
                     sourceGroupNames={props.sourceGroupNames}
@@ -262,8 +290,9 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                   <TextResultPreview
                     items={props.fallbackItems}
                     visibleLimit={props.visibleLimit}
-                    density={props.density}
-                    displayMode={props.displayMode}
+                    density={density}
+                    columnCount={columnCount}
+                    displayMode={displayMode}
                     displayConfig={props.activeDisplayConfig}
                     expandedKeys={props.expandedKeys}
                     showDiagnostics={props.diagnosticsVisible && diagnosticsExpanded}

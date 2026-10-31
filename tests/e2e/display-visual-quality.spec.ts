@@ -340,10 +340,18 @@ for (const count of [24, 120]) {
 
     const fullscreen = page.locator('.result-fullscreen')
     const more = fullscreen.getByRole('button', { name: '更多结果操作', exact: true })
+    const grid = fullscreen.locator('.media-result-grid')
+    const rowLayout = fullscreen.getByRole('combobox', { name: '每行展示数量', exact: true })
+    // 从既有标准密度直接选择固定列数，切回紧凑后保留原有展示偏好。
+    await expect(grid).toHaveClass(/standard/)
+    await rowLayout.selectOption('10')
+    await expect(grid).toHaveClass(/compact/)
+    await expect(grid).toHaveClass(/mode-card/)
+    await rowLayout.selectOption('compact')
+    await expect(grid).toHaveClass(/standard/)
     await more.click()
     await fullscreen.getByRole('radio', { name: '紧凑', exact: true }).click()
     await more.click()
-    const grid = fullscreen.locator('.media-result-grid')
     const stream = fullscreen.locator('.result-fullscreen-stream')
     await expect(grid).toHaveClass(/compact/)
     await expect(grid).toHaveClass(/mode-card/)
@@ -373,6 +381,19 @@ for (const count of [24, 120]) {
       }).toBe(0)
       expect((await geometry()).overflow).toBeLessThanOrEqual(1)
     }
+    await expectFilledStage()
+    await expect(rowLayout).toHaveValue('compact')
+    await expect(rowLayout.locator('option')).toHaveText(['紧凑', '一行 10 个', '一行 20 个', '一行 30 个', '一行 40 个', '一行 50 个'])
+    // 同时验证普通网格和虚拟行；不足一整行时仍保留所选列数，不拉伸末行。
+    for (const columns of [10, 20, 30, 40, 50]) {
+      await rowLayout.selectOption(String(columns))
+      await expect.poll(async () => (await geometry()).columns).toBe(Math.min(count, columns))
+      const row = count > 30 ? grid.locator('.result-virtual-row').first() : grid
+      await expect.poll(async () => row.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(columns)
+      expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+    }
+    await page.screenshot({ path: testInfo.outputPath('fixed-50-columns.png') })
+    await rowLayout.selectOption('compact')
     await expectFilledStage()
     const wideColumns = (await geometry()).columns
     expect(wideColumns).toBeGreaterThan(3)

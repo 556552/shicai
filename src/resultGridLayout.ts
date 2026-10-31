@@ -25,8 +25,12 @@ export function resultGridColumnCount(
   mode: Exclude<ResultDisplayMode, 'auto'>,
   density: ResultDensity,
   width: number,
+  columnCount?: number,
 ) {
-  if (!fullscreen || mode !== 'card' || width <= 0) return 1
+  if (!fullscreen || mode !== 'card') return 1
+  // 手动列数与容器宽度解耦，普通网格和虚拟行始终采用同一配置。
+  if (columnCount !== undefined && Number.isInteger(columnCount) && columnCount > 0) return columnCount
+  if (width <= 0) return 1
   // 与 Figma 全屏舞台及 CSS 共享 16px 行列间距，避免虚拟列表切换时列数跳变。
   const minWidth = density === 'compact' ? 416 : density === 'presentation' ? 1280 : 632
   const gap = 16

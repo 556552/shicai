@@ -38,6 +38,14 @@ describe('compact fullscreen text fallback', () => {
     expect(html.match(/^<div class="([^"]+)"/)?.[1].split(' ')).toContain(`mode-${expectedMode}`)
   })
 
+  it.each([
+    [24, true, 'card', true], [120, true, 'card', true],
+    [24, false, 'card', false], [120, true, 'list', false],
+  ] as const)('applies fixed columns to %i fallback results only in fullscreen cards', (count, fullscreen, displayMode, fixed) => {
+    const html = renderToStaticMarkup(<TextResultPreview items={Array(count).fill('7')} fullscreen={fullscreen} density="compact" displayMode={displayMode} columnCount={20} />)
+    expect(html.includes('grid-template-columns:repeat(20, minmax(0, 1fr))')).toBe(fixed)
+  })
+
   it('preserves automatic document reading in compact fullscreen', () => {
     const html = renderToStaticMarkup(<TextResultPreview items={['# 实施结果\n\n- 保留原文\n- 支持链接']} fullscreen density="compact" />)
     expect(html.match(/^<div class="([^"]+)"/)?.[1].split(' ')).toContain('mode-document')

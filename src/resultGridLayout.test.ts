@@ -23,6 +23,20 @@ describe('fullscreen result layout', () => {
     expect(resultGridColumnCount(true, 'card', density, width)).toBe(expected)
   })
 
+  it.each([10, 20, 30, 40, 50])('honors %i fixed columns across viewport widths', (columns) => {
+    for (const width of [0, 390, 1280, 2560, 5080]) {
+      expect(resultGridColumnCount(true, 'card', 'compact', width, columns)).toBe(columns)
+    }
+    expect(resultGridColumnCount(true, 'document', 'compact', 1280, columns)).toBe(1)
+    expect(resultGridColumnCount(false, 'card', 'compact', 1280, columns)).toBe(1)
+  })
+
+  it('falls back to compact automatic columns for invalid overrides', () => {
+    for (const columns of [0, -1, 1.5, NaN, Infinity, undefined]) {
+      expect(resultGridColumnCount(true, 'card', 'compact', 2560, columns)).toBe(5)
+    }
+  })
+
   it('keeps reader and inline results in a single logical column', () => {
     expect(resultGridColumnCount(true, 'document', 'compact', 1280)).toBe(1)
     expect(resultGridColumnCount(false, 'card', 'compact', 1280)).toBe(1)

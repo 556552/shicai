@@ -2141,7 +2141,7 @@
 
 
 @media (min-width: 1024px) {
-  .result-fullscreen .result-fullscreen-toolbar { width: 220px; height: 48px; gap: var(--apple-space-2); padding-block: var(--apple-space-1-5); }
+  .result-fullscreen .result-fullscreen-toolbar { width: auto; height: 48px; gap: var(--apple-space-2); padding-block: var(--apple-space-1-5); }
   .result-fullscreen .result-fullscreen-toolbar > .native-action-button { min-width: 70px; color: var(--apple-immersive-link); }
   .result-fullscreen .result-fullscreen-toolbar .native-icon-action { width: var(--apple-icon-control-height); min-height: var(--apple-icon-control-height); height: var(--apple-icon-control-height); }
 }
@@ -2252,5 +2252,22 @@
 .result-fullscreen-diagnostics { margin-top: var(--apple-space-4); }
 .result-fullscreen-diagnostics summary { cursor: pointer; }
 .result-fullscreen-diagnostics p { margin-bottom: 0; }
+/* 高列数下收窄横向留白与操作按钮，避免内容撑出各自网格。 */
+.result-fullscreen[data-result-columns] :is(.media-result-grid.fullscreen.compact, .text-result-preview.fullscreen.compact) .media-result-card {
+  padding-inline: var(--apple-space-2);
+}
+
+.result-fullscreen[data-result-columns] .media-result-card-meta {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.result-fullscreen[data-result-columns] .media-result-card .result-expand-button {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 0;
+  white-space: normal;
+}
+
 /* 默认媒体摘要与设计行高一致；展开原文和用户阅读档位继续由阅读变量控制。 */
 .result-fullscreen .media-result-card.has-media.reader-font-standard.reader-line-standard:not(.expanded) { --apple-reader-leading: var(--apple-leading-form); }
