@@ -975,10 +975,15 @@ function bestCutIndex(text: string, maxChars: number) {
 }
 
 function markdownHeadingCount(text: string) {
-  return text
-    .split('\n')
-    .filter((line) => /^#{1,6}\s+\S/.test(line))
-    .length
+  let count = 0
+  let fence: MarkdownFence | null = null
+  for (const line of text.split('\n')) {
+    const insideFence = fence !== null
+    fence = nextMarkdownFence(line, fence)
+    // 自动选择模式与实际标题拆分使用同一围栏语义，示例代码不算正文标题。
+    if (!insideFence && !fence && /^#{1,6}\s+\S/.test(line)) count += 1
+  }
+  return count
 }
 
 function firstMeaningfulLine(text: string) {

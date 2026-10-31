@@ -66,6 +66,28 @@ test('Neo4j path-count limits cannot bypass the shared neighborhood node budget'
   assert.match(graph.fallbackReason, /节点/)
 })
 
+test('group graph roots enforce the same Neo4j node budget as item graphs', async (t) => {
+  const edges = Array.from({ length: 15 }, (_, index) => [1, index + 2])
+  const { repository } = fixture(t, edges, { enabled: () => true, ready: async () => 'same-version',
+    neighborhood: async () => edges.map((_, index) => ({ relationId: index + 1 })) })
+  const graph = await repository.load_material_group_graph({ rootItemId: 1, depth: 1, limit: 10 })
+  assert.equal(graph.nodes.length, 10)
+  assert.equal(graph.edges.length, 9)
+  assert.equal(graph.engine, 'sql')
+  assert.match(graph.fallbackReason, /节点/)
+})
+
+test('group graphs without roots apply node budgets to disjoint relation pairs', async (t) => {
+  const { repository } = fixture(t, Array.from({ length: 8 }, (_, index) => [index * 2 + 1, index * 2 + 2]))
+  const graph = await repository.load_material_group_graph({ groupId: 1, depth: 1, limit: 10 })
+  assert.equal(graph.nodes.length, 10)
+  assert.equal(graph.edges.length, 5)
+  // 无起点时仍保持原有关系的新近优先顺序，只缩小到允许的节点预算。
+  assert.deepEqual(graph.edges.map((edge) => edge.id), [8, 7, 6, 5, 4])
+  const nodes = new Set(graph.nodes.map((node) => node.id))
+  assert.ok(graph.edges.every((edge) => nodes.has(edge.sourceItemId) && nodes.has(edge.targetItemId)))
+})
+
 test('MySQL graph traversal filters inactive endpoints and enforces node budgets', { skip: !process.env.MYSQL_TEST_PORT }, async (t) => {
   // 只创建独立临时库；CREATE 成功后才允许 finally 删除本次库，不接触现有数据集。
   const database = `shicai_graph_test_${process.pid}_${randomUUID().replaceAll('-', '')}`

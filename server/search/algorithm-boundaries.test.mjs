@@ -58,6 +58,23 @@ test('exact vector search discards corrupt or zero vectors before Top-K selectio
   await assert.rejects(searchExactVectors(conn, new Float32Array([0, 0]), {}, SEARCH_CONFIG), /向量/)
 })
 
+test('vector Top-K preserves document order for equal scores across candidate budgets', async () => {
+  invalidateSearchVectorSnapshot()
+  const rows = [[0, 1], [0, 1], [1, 0]].map((vector, index) => ({
+    source_type: 'material', source_id: index + 1, chunk_id: index + 1, dimensions: 2,
+    metadata_json: '{}', vector_blob: Buffer.from(new Float32Array(vector).buffer),
+  }))
+  const conn = {
+    driver: 'test',
+    query: async (sql) => sql.includes('index_uid') ? [[{ index_uid: 'vector-ties', generation: 1 }]] : [rows],
+    execute: async () => [rows],
+  }
+  for (const vectorCandidates of [1, 2, 3]) {
+    const result = await searchExactVectors(conn, new Float32Array([1, 0]), {}, { ...SEARCH_CONFIG, vectorCandidates })
+    assert.deepEqual(result.results.map((row) => row.source_id), [3, 1, 2].slice(0, vectorCandidates))
+  }
+})
+
 test('reranking compares model scores only within the selected cohort and rejects invalid scores', async () => {
   const conn = { query: async () => [[{ status: 'ready', generation: 1, pending_count: 0 }]], execute: async () => [[{ available: 1 }]] }
   const options = {

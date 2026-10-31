@@ -52,8 +52,9 @@ function validateReport(report) {
   if (!limits) throw new Error('备份模拟模型版本不支持，请使用支持该版本的程序恢复')
   const maxStoredOpponents = Math.max(limits.exactLimit - 1, limits.sampleLimit)
   const input = normalizeCompetitionInput(report.input)
-  const total = input.sections.reduce((sum, section) => sum + section.score, 0)
-  const maximum = input.sections.reduce((sum, section) => sum + section.maxScore, 0)
+  // 中文注释：与引擎一样按整数毫分合计，避免 0.1 + 0.2 误拒绝合法小数快照。
+  const total = input.sections.reduce((sum, section) => sum + Math.round(section.score * 1000), 0) / 1000
+  const maximum = input.sections.reduce((sum, section) => sum + Math.round(section.maxScore * 1000), 0) / 1000
   if (Math.abs(report.userTotal - total) > 0.000001 || Math.abs(report.maxTotal - maximum) > 0.000001
     || report.populationSize !== input.population.size || typeof report.exact !== 'boolean'
     || typeof report.modelVersion !== 'string' || !report.modelVersion || report.modelVersion.length > 80

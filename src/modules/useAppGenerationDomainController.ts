@@ -305,6 +305,7 @@ export function useAppGenerationDomainController({
       exportTextFile: backends.file.exportTextFile,
       loadItemsForGroups: backends.material.loadItemsForGroups,
       loadRandomStats: backends.generation.loadRandomStats,
+      loadRandomItemStats: backends.generation.loadRandomItemStats,
       loadSmartViewItems: backends.smartView.loadSmartViewItems,
     },
     requestConfirm: runtime.requestConfirm,

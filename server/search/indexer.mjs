@@ -5,13 +5,14 @@ import { maintenanceBarrier } from '../runtime/maintenance-barrier.mjs'
 import { withConfiguredConn, withConfiguredReadConn } from '../runtime/schema.mjs'
 import { chunkSearchDocument } from './chunking.mjs'
 import { runDocumentTask } from '../runtime/document-task-client.mjs'
-import { SEARCH_CONFIG, SEARCH_DOCUMENT_VERSION, effectiveExactVectorLimit, searchModelKey } from './config.mjs'
+import { SEARCH_CONFIG, effectiveExactVectorLimit, searchDocumentVersion, searchModelKey } from './config.mjs'
 import { createEmbeddingProvider } from './model-providers.mjs'
 import { boundedSearchSqlLimit, encodeSearchVector, invalidateSearchVectorSnapshot } from './vector-store.mjs'
 
 let indexing = false
 let sourceRevision = 0
 let checkedRevision = -1
+let checkedConfigKey = ''
 let nextReconcileAt = 0
 
 // 本实例和共享变更事件均标记脏状态；定期全量对账仍能发现进程外直接写库。
@@ -110,7 +111,7 @@ async function changedSourceRows(conn, sourceType, config) {
            OR d.context_version <> DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') OR d.document_version <> ?)
        ORDER BY i.id ASC
        LIMIT ${limit}`,
-      [SEARCH_DOCUMENT_VERSION],
+      [searchDocumentVersion(config)],
     )
     return rows
   }
@@ -131,7 +132,7 @@ async function changedSourceRows(conn, sourceType, config) {
            OR d.context_version <> DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') OR d.document_version <> ?)
        ORDER BY q.id ASC
        LIMIT ${limit}`,
-      [SEARCH_DOCUMENT_VERSION],
+      [searchDocumentVersion(config)],
     )
     return rows
   }
@@ -154,7 +155,7 @@ async function changedSourceRows(conn, sourceType, config) {
            OR d.document_version <> ?)
        ORDER BY h.id ASC
        LIMIT ${limit}`,
-      [SEARCH_DOCUMENT_VERSION],
+      [searchDocumentVersion(config)],
     )
     return rows
   }
@@ -186,7 +187,7 @@ async function replaceDocumentProjection(conn, document, config, preparedChunks)
         document.searchText,
         JSON.stringify(document.metadata),
         document.contentHash,
-        SEARCH_DOCUMENT_VERSION,
+        searchDocumentVersion(config),
       ],
     )
     const [[row]] = await conn.execute('SELECT id FROM search_documents WHERE document_key = ? LIMIT 1', [document.documentKey])
@@ -364,7 +365,7 @@ export async function loadSearchIndexStatus(conn, config = SEARCH_CONFIG, { coun
   )
   return {
     status: `${row?.status ?? 'idle'}`,
-    documentVersion: `${row?.document_version ?? SEARCH_DOCUMENT_VERSION}`,
+    documentVersion: `${row?.document_version ?? searchDocumentVersion(config)}`,
     modelKey: `${row?.active_model_key ?? searchModelKey(config)}`,
     generation: Number(row?.generation ?? 0),
     // 搜索响应复用索引完成阶段持久化的小摘要；管理页仍可显式计算实时总数。
@@ -417,7 +418,7 @@ export async function resetSearchIndexConnection(conn, config = SEARCH_CONFIG) {
        SET index_uid = ?, status = 'indexing', document_version = ?, active_model_key = ?,
          generation = generation + 1, pending_count = 0, last_success_at = NULL, last_error = NULL
        WHERE id = 1`,
-      [randomUUID(), SEARCH_DOCUMENT_VERSION, searchModelKey(config)],
+      [randomUUID(), searchDocumentVersion(config), searchModelKey(config)],
     )
     await conn.execute('DELETE FROM search_documents')
     await conn.commit()
@@ -468,7 +469,7 @@ async function syncSearchProjectionConnection(conn, config, preparedSources) {
     `UPDATE search_index_status
      SET status = 'indexing', document_version = ?, active_model_key = ?, last_error = NULL
      WHERE id = 1`,
-    [SEARCH_DOCUMENT_VERSION, searchModelKey(config)],
+    [searchDocumentVersion(config), searchModelKey(config)],
   )
   let changed = 0
   let sourcePending = false
@@ -563,7 +564,8 @@ export async function syncSearchIndexConnection(conn, config = SEARCH_CONFIG, pr
 
 export async function runSearchIndexOnce(config = SEARCH_CONFIG, runtime = {}) {
   if (!config.enabled || indexing) return false
-  if (runtime.skipUnchanged && checkedRevision === sourceRevision && Date.now() < nextReconcileAt) return false
+  const configKey = `${searchDocumentVersion(config)}:${searchModelKey(config)}:${Boolean(config.indexHistory)}`
+  if (runtime.skipUnchanged && checkedRevision === sourceRevision && checkedConfigKey === configKey && Date.now() < nextReconcileAt) return false
   const revision = sourceRevision
   const withWriteConn = runtime.withConfiguredConn ?? withConfiguredConn
   const withReadConn = runtime.withConfiguredReadConn ?? runtime.withConfiguredConn ?? withConfiguredReadConn
@@ -587,8 +589,8 @@ export async function runSearchIndexOnce(config = SEARCH_CONFIG, runtime = {}) {
           LEFT JOIN search_chunk_embeddings e ON e.chunk_id = c.id AND e.model_key = ?
           WHERE e.chunk_id IS NULL LIMIT 1
         )`
-    const params = [SEARCH_DOCUMENT_VERSION, SEARCH_DOCUMENT_VERSION]
-    if (config.indexHistory) params.push(SEARCH_DOCUMENT_VERSION)
+    const params = [searchDocumentVersion(config), searchDocumentVersion(config)]
+    if (config.indexHistory) params.push(searchDocumentVersion(config))
     params.push(config.indexHistory ? 1 : 0)
     if (embeddingChanged) params.push(searchModelKey(config))
     const [[pending]] = await withReadConn((conn) => conn.query(
@@ -628,6 +630,7 @@ export async function runSearchIndexOnce(config = SEARCH_CONFIG, runtime = {}) {
     ))
     if (!Number(pending?.ready ?? 0)) {
       checkedRevision = revision
+      checkedConfigKey = configKey
       const now = Date.now()
       nextReconcileAt = now + (config.reconcileMs ?? SEARCH_CONFIG.reconcileMs)
       // 模型退避结束仍需及时重试，不能被空闲对账间隔延后。

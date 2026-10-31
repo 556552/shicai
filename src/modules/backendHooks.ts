@@ -7,8 +7,9 @@ import type { ClipboardState, ClipboardStateResponse } from './clipboardTypes'
 import type { ClipboardCollectorDevice, ClipboardCollectorPairing } from './clipboardCollectorTypes'
 import { callBackend, stageImportItemAssetBinary, stageImportItemAssetsBinary, type BackendRequestOptions, type BinaryImportAssetRequest } from '../backend'
 import { settingsSaveAppData } from '../responseContracts'
+import { loadRandomItemStats } from './randomStatsBackend'
 import type { ExtendedOutputFormat } from '../random'
-import type { RandomCandidate, RandomPreviousState, RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
+import type { RandomCandidate, RandomItemStats, RandomPreviousState, RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
 import type { MaterialGroupDisplayConfig } from '../displayEngine'
 import type { ResultPayloadMeta } from '../resultTypes'
 import type { BackgroundAsset, BackgroundAssetPage, BackgroundAssetPatch, BackgroundQueryPayload } from './backgrounds'
@@ -923,6 +924,13 @@ export function useFeedbackBackend() {
   }), [])
 }
 
+function requestRandomStats(payload: { groupId?: number }, options?: BackendRequestOptions): Promise<RandomStatsRow[]>
+function requestRandomStats(payload: { itemIds: number[] }, options?: BackendRequestOptions): Promise<Record<string, RandomItemStats>>
+function requestRandomStats(payload: { groupId?: number; itemIds?: number[] }, options?: BackendRequestOptions) {
+  // 中文注释：展示行与候选窄统计共用一个命令入口，由载荷类型约束各自的返回结构。
+  return callBackend<RandomStatsRow[] | Record<string, RandomItemStats>>('load_random_stats', payload, options)
+}
+
 export function useGenerationBackend() {
   return useMemo(() => ({
     clearRandomStats: (groupId?: number | null) =>
@@ -930,7 +938,9 @@ export function useGenerationBackend() {
     deletePreset: (id: number, groupId: number | null) =>
       callBackend<InvalidationMutationResult>('delete_preset', { id, groupId }),
     loadRandomStats: (groupId?: number | null) =>
-      callBackend<RandomStatsRow[]>('load_random_stats', { groupId: groupId ?? undefined }),
+      requestRandomStats({ groupId: groupId ?? undefined }),
+    loadRandomItemStats: (itemIds: number[], options?: BackendRequestOptions) =>
+      loadRandomItemStats(itemIds, (ids, batchOptions) => requestRandomStats({ itemIds: ids }, batchOptions), options),
     saveGenerationHistory: (payload: SaveHistoryPayload, options?: BackendRequestOptions) =>
       callBackend<SaveGenerationHistoryResult>('save_generation_history', payload, options),
     savePreset: (payload: {

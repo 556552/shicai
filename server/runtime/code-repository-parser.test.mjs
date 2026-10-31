@@ -137,3 +137,45 @@ test('code chunks retain real source lines across full lines and long-line slice
   }
   assert.equal(parsed.chunks.map((chunk) => chunk.code).join('').replace(/\n/g, ''), content.replace(/\n/g, ''))
 })
+
+test('repeated declarations keep distinct chunk identities without changing unique symbols', () => {
+  const file = { path: 'repeat.py', content: 'def load():\n    return 1\n\ndef load():\n    return 2\n\ndef other():\n    return 3' }
+  const parsed = parseCodeRepositoryFiles([file])
+  const loads = parsed.chunks.filter((chunk) => chunk.symbolName === 'load')
+  assert.equal(loads.length, 2)
+  assert.equal(new Set(parsed.chunks.map((chunk) => chunk.id)).size, parsed.chunks.length)
+  assert.equal(new Set(loads.map((chunk) => chunk.stableKey)).size, 2)
+  assert.equal(loads[0].stableKey, 'repeat.py:function:def load()::1')
+  assert.equal(parsed.chunks.find((chunk) => chunk.symbolName === 'other').stableKey, 'repeat.py:function:def other()::1')
+})
+
+test('manifest differences include edits to the first of repeated declarations', () => {
+  const before = { path: 'repeat.py', content: 'def load():\n    return 1\n\ndef load():\n    return 2' }
+  const after = { ...before, content: before.content.replace('return 1', 'return 10') }
+  const difference = diffCodeRepositoryManifests(parseCodeRepositoryFiles([before]), parseCodeRepositoryFiles([after]))
+  assert.equal(difference.summary.changedFiles, 1)
+  assert.equal(difference.summary.changedSymbols, 1)
+  assert.equal(difference.symbols.changed[0].startLine, 1)
+})
+
+test('many-symbol parsing preserves source lines with bounded line-index work', () => {
+  const content = Array.from({ length: 300 }, (_, index) => `export function item_${index}() {\n  return ${index}\n}\n`).join('\n')
+  const original = String.prototype.charCodeAt
+  let inspected = 0
+  let parsed
+  try {
+    String.prototype.charCodeAt = function (...args) {
+      inspected += 1
+      return original.apply(this, args)
+    }
+    parsed = parseCodeRepositoryFiles([{ path: 'many.ts', content }])
+  } finally {
+    String.prototype.charCodeAt = original
+  }
+  assert.equal(parsed.chunks.length, 300)
+  for (const [index, chunk] of parsed.chunks.entries()) {
+    assert.equal(chunk.startLine, index * 4 + 1)
+    assert.equal(chunk.endLine, index * 4 + 3)
+  }
+  assert.ok(inspected < content.length * 20, `line-index inspections ${inspected} for ${content.length} chars`)
+})

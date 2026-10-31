@@ -2,6 +2,7 @@ import { DEFAULT_CALENDAR_FACT_PROVIDER } from './facts'
 import { calendarError } from './errors'
 import {
   NS_PER_SECOND,
+  addCivilDays,
   epochNanosecondsToNaiveCivil,
   formatCivil,
   naiveCivilToEpochNanoseconds,
@@ -11,6 +12,9 @@ import {
 import type { CalendarFactProvider, CivilDate, CivilTime, EpochNanoseconds, InstantRange } from './types'
 
 export * from './civil'
+
+// 支持年代内 IANA 偏移小于一天；沿用两天邻域，覆盖日界两侧及历史日期线变更。
+const TIMEZONE_SEARCH_MARGIN = 2n * 24n * 3600n * NS_PER_SECOND
 
 export function timeZoneExists(zoneId: string, facts: CalendarFactProvider = DEFAULT_CALENDAR_FACT_PROVIDER) {
   return facts.hasTimeZone(zoneId)
@@ -66,8 +70,8 @@ export function civilToInstants(
   if (!facts.hasTimeZone(zoneId)) throw calendarError('UNKNOWN_TIME_ZONE', `未知时区：${zoneId}`, { zoneId })
   const naive = naiveCivilToEpochNanoseconds(date, time)
   const candidateRange = {
-    start: naive - 370n * 24n * 3600n * NS_PER_SECOND,
-    end: naive + 370n * 24n * 3600n * NS_PER_SECOND,
+    start: naive - TIMEZONE_SEARCH_MARGIN,
+    end: naive + TIMEZONE_SEARCH_MARGIN,
   }
   const offsets = facts.getTimezoneOffsetCandidates(zoneId, candidateRange)
   if (!offsets.length || offsets.some((offset) => !Number.isInteger(offset))) {
@@ -91,8 +95,8 @@ function transitionInstantsEndingAt(
 ) {
   const naive = naiveCivilToEpochNanoseconds(date, time)
   const searchRange = {
-    start: naive - 2n * 24n * 3600n * NS_PER_SECOND,
-    end: naive + 2n * 24n * 3600n * NS_PER_SECOND,
+    start: naive - TIMEZONE_SEARCH_MARGIN,
+    end: naive + TIMEZONE_SEARCH_MARGIN,
   }
   return facts.getTimezoneTransitions(zoneId, searchRange).flatMap((transition) => {
     if (typeof transition.instant !== 'bigint' ||
@@ -124,6 +128,28 @@ function resolveEndpoint(
     `当地时间 ${formatCivil(date, time)} 位于时区跳变的空档中。`,
     { localTime: formatCivil(date, time), zoneId },
   )
+}
+
+/** 按固定时区偏移段反投影整天；午夜空档、重复日期和整日跳过均保留真实区间语义。 */
+export function resolveLocalDay(date: CivilDate, zoneId: string, facts: CalendarFactProvider = DEFAULT_CALENDAR_FACT_PROVIDER): InstantRange[] {
+  validateGregorianDate(date)
+  const midnight = { hour: 0, minute: 0, second: 0 }
+  const localStart = naiveCivilToEpochNanoseconds(date, midnight)
+  const localEnd = naiveCivilToEpochNanoseconds(addCivilDays(date, 1), midnight)
+  const search = { start: localStart - TIMEZONE_SEARCH_MARGIN, end: localEnd + TIMEZONE_SEARCH_MARGIN }
+  const points = [...new Set([search.start, ...timezoneTransitions(zoneId, search, facts), search.end])]
+    .filter((instant) => instant >= search.start && instant <= search.end)
+    .sort((left, right) => left < right ? -1 : left > right ? 1 : 0)
+  const ranges: InstantRange[] = []
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const offset = BigInt(zoneOffsetSeconds(zoneId, points[index], facts)) * NS_PER_SECOND
+    const projectedStart = localStart - offset, projectedEnd = localEnd - offset
+    const start = projectedStart > points[index] ? projectedStart : points[index]
+    const end = projectedEnd < points[index + 1] ? projectedEnd : points[index + 1]
+    if (start < end) ranges.push({ start, end })
+  }
+  if (!ranges.length) throw calendarError('NONEXISTENT_LOCAL_TIME', `当地日期 ${formatCivil(date)} 不存在有效时间。`, { zoneId })
+  return ranges
 }
 
 export function resolveLocalInterval(

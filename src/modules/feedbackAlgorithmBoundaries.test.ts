@@ -63,6 +63,23 @@ describe('feedback algorithm boundaries', () => {
     expect(decision.next?.loopId).toBe('work')
   })
 
+  it('does not fade out reminders after premature verifications that remain pending', () => {
+    const events = Array.from({ length: 6 }, (_, index) => {
+      const id = `early-${index}`
+      return [event(`p-${id}`, id, 'prediction'),
+        event(`a-${id}`, id, 'adjustment', { followUpAt: '2026-08-15T08:00:00Z' }),
+        { ...event(`v-${id}`, id, 'verification', { verificationHorizonDays: 7, countsTowardRetention: false }),
+          createdAt: '2026-08-08T08:00:00Z', value: 'effective' }]
+    }).flat()
+    const dueEvents = [...events, event('p-due', 'due', 'prediction')]
+    const decision = feedbackInterventionDecision(dueEvents, { ...FEEDBACK_DEFAULT_SETTINGS, fadeOutEnabled: true }, new Date('2026-08-09T12:00:00Z'))
+    expect(decision.chosenAction).toBe('evidence')
+    expect(decision.reason).toBe('allowed')
+    const completed = dueEvents.map((item) => item.meta?.trainingStage === 'verification'
+      ? { ...item, createdAt: '2026-08-16T08:00:00Z', meta: { ...item.meta, countsTowardRetention: true } } : item)
+    expect(feedbackInterventionDecision(completed, { ...FEEDBACK_DEFAULT_SETTINGS, fadeOutEnabled: true }, new Date('2026-08-20T12:00:00Z')).reason).toBe('fade-out')
+  })
+
   it('retains bounded probability scoring, Wilson uncertainty and weight-scale invariance', () => {
     expect(feedbackBrierScore(80, true)).toBeCloseTo(0.04)
     expect(feedbackWilsonInterval(0, 4).high).toBeGreaterThan(0)

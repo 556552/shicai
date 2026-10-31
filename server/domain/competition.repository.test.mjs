@@ -185,3 +185,34 @@ test('5001-person v2 competition preserves 5000 unique opponents within snapshot
     assert.deepEqual((await commands.get_competition_run({ id: restored.id })).report, original.report)
   } finally { await conn.end() }
 })
+
+test('fractional competition totals preserve zero and full scores through backup restoration', async () => {
+  const { conn, commands } = await fixture()
+  try {
+    for (const [index, maxima] of [[0.1, 0.2], [0.1, 0.7], [0.001, 0.002]].entries()) {
+      for (const full of [false, true]) {
+        const input = {
+          seed: 'fractional-static',
+          sections: maxima.map((maxScore, section) => ({ id: `s${section}`, maxScore, score: full ? maxScore : 0, step: 0.001 })),
+          population: { size: 2, meanRate: full ? 1 : 0, spread: 0, volatility: 0 },
+        }
+        const original = await commands.create_competition_run({ requestId: `fractional-static-${index}-${full}`, input })
+        assert.equal(original.report.userTotal, full ? original.report.maxTotal : 0)
+        const competitionRuns = await loadBackupCompetitionRuns(conn)
+        await restoreBackupCompetitionRuns(conn, prepareCompetitionRestore({ competitionRuns }))
+        const restored = await commands.get_competition_run({ id: (await commands.list_competition_runs()).items[0].id })
+        assert.deepEqual(restored.report, original.report)
+        for (const mutate of [
+          (report) => { report.maxTotal += 0.001 },
+          (report) => { report.opponents[0].total += 0.001 },
+          (report) => { report.opponents[0].sectionScores.s0 = maxima[0] + 0.001 },
+          (report) => { report.opponents[0].sectionScores.s0 = -0.001 },
+        ]) {
+          const malformed = structuredClone(competitionRuns)
+          mutate(malformed.at(-1).report)
+          assert.throws(() => prepareCompetitionRestore({ competitionRuns: malformed }), /备份模拟/)
+        }
+      }
+    }
+  } finally { await conn.end() }
+})

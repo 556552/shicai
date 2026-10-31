@@ -464,3 +464,13 @@ describe('document import splitting', () => {
     expect(normalizeDocumentText('\uFEFF第一行  \r\n第二行\u00a0')).toBe('第一行\n第二行')
   })
 })
+
+it('auto splitting ignores headings inside fenced examples when choosing a mode', () => {
+  const content = ['导言段落。', '', '~~~markdown', '# 示例标题', '## 仅是代码', '~~~', '', '后续段落。'].join('\n')
+  const expected = splitDocumentText(content, 'example.md', { ...baseOptions, mode: 'blank' })
+  expect(splitDocumentText(content, 'example.md', baseOptions)).toEqual(expected)
+  const withHeading = '# 实际标题\n' + content
+  expect(splitDocumentText(withHeading, 'example.md', baseOptions)).toEqual(
+    splitDocumentText(withHeading, 'example.md', { ...baseOptions, mode: 'heading' }),
+  )
+})

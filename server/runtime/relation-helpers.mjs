@@ -148,17 +148,22 @@ export function filterGraphRelations(relations, { typeKeys = [], groupId = null 
   })
 }
 
-export function graphFromRelations(rootItemId, relations, extraNodes = []) {
+export function graphFromRelations(rootItemId, relations, extraNodes = [], nodeLimit = Infinity) {
   const nodes = new Map()
-  for (const node of extraNodes) nodes.set(node.id, node)
+  const edges = []
+  for (const node of extraNodes.slice(0, nodeLimit)) nodes.set(node.id, node)
   for (const relation of relations) {
+    // 无起点的分组查询按边取候选，最终需按不同端点计数，不能把边数误当节点数。
+    const added = new Set([relation.source.id, relation.target.id].filter((id) => !nodes.has(id))).size
+    if (nodes.size + added > nodeLimit) continue
     nodes.set(relation.source.id, relation.source)
     nodes.set(relation.target.id, relation.target)
+    edges.push(relation)
   }
   return {
     rootItemId,
     nodes: [...nodes.values()],
-    edges: relations,
+    edges,
   }
 }
 

@@ -188,11 +188,13 @@ export async function searchExactVectors(conn, queryVector, parsed, config = SEA
 
 function topVectorResults(values, limit) {
   const heap = []
+  // 同分时保留较早扫描到的文档，使不同候选预算始终截取同一稳定排序。
+  const compare = (left, right) => left.value.score - right.value.score || right.ordinal - left.ordinal
   const swap = (left, right) => { [heap[left], heap[right]] = [heap[right], heap[left]] }
   const bubbleUp = (index) => {
     while (index > 0) {
       const parent = Math.floor((index - 1) / 2)
-      if (heap[parent].score <= heap[index].score) break
+      if (compare(heap[parent], heap[index]) <= 0) break
       swap(parent, index)
       index = parent
     }
@@ -202,21 +204,23 @@ function topVectorResults(values, limit) {
       const left = index * 2 + 1
       const right = left + 1
       let smallest = index
-      if (left < heap.length && heap[left].score < heap[smallest].score) smallest = left
-      if (right < heap.length && heap[right].score < heap[smallest].score) smallest = right
+      if (left < heap.length && compare(heap[left], heap[smallest]) < 0) smallest = left
+      if (right < heap.length && compare(heap[right], heap[smallest]) < 0) smallest = right
       if (smallest === index) break
       swap(index, smallest)
       index = smallest
     }
   }
+  let ordinal = 0
   for (const value of values) {
+    const candidate = { value, ordinal: ordinal++ }
     if (heap.length < limit) {
-      heap.push(value)
+      heap.push(candidate)
       bubbleUp(heap.length - 1)
-    } else if (value.score > heap[0].score) {
-      heap[0] = value
+    } else if (compare(candidate, heap[0]) > 0) {
+      heap[0] = candidate
       bubbleDown(0)
     }
   }
-  return heap.sort((left, right) => right.score - left.score)
+  return heap.sort((left, right) => compare(right, left)).map(({ value }) => value)
 }

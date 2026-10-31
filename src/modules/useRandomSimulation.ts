@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { downloadTextFileFromBrowser } from '../backend'
+import { boundedPositiveWeight } from '../random'
 import {
   prepareRandomSampler,
   type RandomExcludeScope,
@@ -37,6 +38,7 @@ type RandomSimulationBackend = {
   clearRandomStats: ReturnType<typeof useGenerationBackend>['clearRandomStats']
   loadItemsForGroups: ReturnType<typeof useMaterialBackend>['loadItemsForGroups']
   loadRandomStats: ReturnType<typeof useGenerationBackend>['loadRandomStats']
+  loadRandomItemStats: ReturnType<typeof useGenerationBackend>['loadRandomItemStats']
   loadSmartViewItems: ReturnType<typeof useSmartViewBackend>['loadSmartViewItems']
   exportTextFile: ReturnType<typeof useFileBackend>['exportTextFile']
 }
@@ -183,10 +185,10 @@ export function useRandomSimulation({
         excludeScope: randomExcludeScope,
         fairness: randomFairnessRule,
       }
-      const statsRows = statusOk
-        ? await backend.loadRandomStats(useMixedGroups ? undefined : selectedGroupId).catch(() => randomStatsRows)
-        : randomStatsRows
-      const statsByItemId = Object.fromEntries(statsRows.map((row) => [
+      // 中文注释：公平计算读取整个候选集的窄统计，不能使用仅供展示的前一千行。
+      const statsByItemId = statusOk && randomFairnessRule.enabled
+        ? await backend.loadRandomItemStats(sourceItems.map((item) => item.id))
+        : Object.fromEntries(randomStatsRows.map((row) => [
         String(row.itemId),
         {
           hitCount: row.hitCount,
@@ -201,19 +203,17 @@ export function useRandomSimulation({
         statsByItemId,
       }
       const sampler = prepareRandomSampler(rule, candidates, previousRandomState, candidates.length)
-      const expectedByItemId = new Map<string, number>()
       const expectedSnapshot = rule.allowRepeat ? sampler.poolSnapshot : sampler.selectionPoolSnapshot
       const totalEffectiveWeight = expectedSnapshot.totalEffectiveWeight || 0
-      expectedSnapshot.items.forEach((item) => {
-        expectedByItemId.set(String(item.id), totalEffectiveWeight > 0 ? item.effectiveWeight / totalEffectiveWeight : 0)
-      })
-      const hits = new Map<string, { itemId: number | string; value: string; hits: number }>()
+      const hits = new Map<string, { itemId: number | string; value: string; hits: number; expectedRate: number }>()
       for (let index = 0; index < effectiveIterations; index += 1) {
         if (index > 0 && index % RANDOM_SIMULATION_BATCH_SIZE === 0) await yieldToMainThread()
         const selections = sampler.sample(seed ? `${seed}:simulation:${index}` : `${unseededRunSeed}:${index}`)
         selections.forEach((selection) => {
           const id = String(selection.id)
-          const current = hits.get(id) ?? { itemId: selection.id, value: selection.value, hits: 0 }
+          // 中文注释：历史快照最多保存一万项；模拟概率取实际抽中项，不能把快照之外的候选误记为零。
+          const current = hits.get(id) ?? { itemId: selection.id, value: selection.value, hits: 0,
+            expectedRate: totalEffectiveWeight > 0 ? boundedPositiveWeight(selection.weight) / totalEffectiveWeight : 0 }
           current.hits += 1
           hits.set(id, current)
         })
@@ -222,8 +222,7 @@ export function useRandomSimulation({
       const rows = [...hits.values()]
         .map((row) => {
           const rate = row.hits / totalHits
-          const expectedRate = expectedByItemId.get(String(row.itemId)) ?? 0
-          return { ...row, rate, expectedRate, deviation: Math.abs(rate - expectedRate) }
+          return { ...row, rate, deviation: Math.abs(rate - row.expectedRate) }
         })
         .sort((left, right) => right.deviation - left.deviation || right.hits - left.hits)
       setRandomSimulationRows(rows)

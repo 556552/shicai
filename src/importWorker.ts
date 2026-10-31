@@ -1,3 +1,4 @@
+import { drawCroppedImage } from './importImageCanvas'
 import { analyzeImagePixels } from './importImageAnalysis'
 
 type AnalyzeDraft = {
@@ -216,17 +217,7 @@ async function cropImage(request: CropImageRequest) {
     const canvas = new OffscreenCanvas(rect.width, rect.height)
     const context = canvas.getContext('2d')
     if (!context) throw new Error('当前环境不支持 Worker 图片裁剪')
-    context.drawImage(
-      bitmap,
-      rect.x,
-      rect.y,
-      rect.width,
-      rect.height,
-      0,
-      0,
-      rect.width,
-      rect.height,
-    )
+    drawCroppedImage(context, bitmap, rect, canvas.width, canvas.height, mimeType)
     const blob = await canvas.convertToBlob({ type: mimeType, quality })
     self.postMessage({
       type: 'croppedImage',
@@ -293,17 +284,7 @@ async function batchSliceImage(request: BatchSliceImageRequest) {
       const canvas = new OffscreenCanvas(rect.width, rect.height)
       const context = canvas.getContext('2d')
       if (!context) throw new Error('当前环境不支持 Worker 图片裁剪')
-      context.drawImage(
-        bitmap,
-        rect.x,
-        rect.y,
-        rect.width,
-        rect.height,
-        0,
-        0,
-        rect.width,
-        rect.height,
-      )
+      drawCroppedImage(context, bitmap, rect, canvas.width, canvas.height, mimeType)
       const blob = await canvas.convertToBlob({ type: mimeType, quality })
       slices.push({
         blob,

@@ -1,5 +1,7 @@
 import path from 'node:path'
+import { createHash } from 'node:crypto'
 import { dataDir } from '../runtime/config.mjs'
+import { normalizedSearchChunkConfig } from './chunking.mjs'
 
 function booleanEnv(name, fallback) {
   const value = `${process.env[name] ?? ''}`.trim().toLowerCase()
@@ -76,8 +78,21 @@ export function effectiveExactVectorLimit(config = SEARCH_CONFIG) {
   ))
 }
 
+function searchConfigFingerprint(value) {
+  // 固定长度摘要保留完整配置的差异，不截断模型名，也不把端点或凭据暴露到状态接口。
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 32)
+}
+
+export function searchDocumentVersion(config = SEARCH_CONFIG) {
+  return `${SEARCH_DOCUMENT_VERSION}:${searchConfigFingerprint(normalizedSearchChunkConfig(config))}`
+}
+
 export function searchModelKey(config = SEARCH_CONFIG) {
-  return `${config.embeddingProvider}:${config.embeddingModel}:${config.embeddingDimensions}`.slice(0, 240)
+  // 仅包含影响文档向量的配置；密钥轮换、查询前缀调整不需要重算已存文档。
+  return `search-model-v2:${searchConfigFingerprint([
+    config.embeddingProvider, config.embeddingModel, config.embeddingDimensions, config.embeddingDocumentPrefix,
+    config.embeddingProvider === 'openai-compatible' ? config.embeddingEndpoint : [config.modelDtype, config.modelRemoteHost],
+  ])}`
 }
 
 export function normalizedSearchMode(value, config = SEARCH_CONFIG) {

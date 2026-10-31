@@ -19,6 +19,7 @@ import {
   formatZonedInstant,
   instantToCivil,
   naiveCivilToEpochNanoseconds,
+  resolveLocalDay,
   resolveLocalInterval,
   timeZoneExists,
   timezoneTransitions,
@@ -45,7 +46,6 @@ import {
 } from './types'
 
 const MAX_SEGMENTS = 256
-const EMPTY_TIME = { hour: 0, minute: 0, second: 0 }
 const BOUNDARY_ORDER: TraceBoundaryType[] = ['INPUT', 'TIMEZONE', 'SOLAR_TERM', 'DAY', 'HOUR']
 
 type BoundaryRecord = {
@@ -67,7 +67,7 @@ function addNaiveSeconds(date: CalendarInput['date'], time: { hour: number; minu
 function normalizeInputRanges(input: CalendarInput, facts: CalendarFactProvider): InstantRange[] {
   const { date, time, zoneId } = input
   if (time.kind === 'unknown') {
-    return mergeRanges(resolveLocalInterval(date, EMPTY_TIME, addCivilDays(date, 1), EMPTY_TIME, zoneId, facts))
+    return mergeRanges(resolveLocalDay(date, zoneId, facts))
   }
   if (time.kind === 'observed') {
     validateCivilTime(time.time)

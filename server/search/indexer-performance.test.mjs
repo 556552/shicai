@@ -8,12 +8,13 @@ import { createMysqlConnection } from '../db/connection.mjs'
 import { SqliteConnection } from '../db/sqlite.mjs'
 import { SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
 import { chunkSearchDocument } from './chunking.mjs'
-import { SEARCH_CONFIG, SEARCH_DOCUMENT_VERSION } from './config.mjs'
+import { SEARCH_CONFIG, searchDocumentVersion } from './config.mjs'
 
 const config = { targetChunkTokens: 40, maximumChunkTokens: 80, overlapTokens: 8 }
 const sha256 = (value) => createHash('sha256').update(`${value ?? ''}`).digest('hex')
 
 // 中文注释：保留逐行写入的原函数作为差分参照；不要随批量实现一起改写。
+// 配置版本回归只对齐 document_version 标记，逐行 SQL 和事务逻辑仍保持原样。
 async function referenceReplaceDocumentProjection(conn, document, config) {
   await conn.beginTransaction()
   try {
@@ -39,7 +40,7 @@ async function referenceReplaceDocumentProjection(conn, document, config) {
         document.searchText,
         JSON.stringify(document.metadata),
         document.contentHash,
-        SEARCH_DOCUMENT_VERSION,
+        searchDocumentVersion(config),
       ],
     )
     const [[row]] = await conn.execute('SELECT id FROM search_documents WHERE document_key = ? LIMIT 1', [document.documentKey])
@@ -79,8 +80,8 @@ async function currentProjection() {
   const source = await readFile(new URL('./indexer.mjs', import.meta.url), 'utf8')
   const offset = source.indexOf('async function replaceDocumentProjection(')
   const body = source.slice(offset, source.indexOf('async function deleteStaleDocuments(', offset)).trim()
-  return new Function('sha256', 'SEARCH_DOCUMENT_VERSION', 'chunkSearchDocument', 'SEARCH_CONFIG', 'SQL_BATCH_SIZE', `return (${body})`)(
-    sha256, SEARCH_DOCUMENT_VERSION, chunkSearchDocument, SEARCH_CONFIG, SQL_BATCH_SIZE,
+  return new Function('sha256', 'searchDocumentVersion', 'chunkSearchDocument', 'SEARCH_CONFIG', 'SQL_BATCH_SIZE', `return (${body})`)(
+    sha256, searchDocumentVersion, chunkSearchDocument, SEARCH_CONFIG, SQL_BATCH_SIZE,
   )
 }
 

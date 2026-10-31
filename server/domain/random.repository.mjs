@@ -125,6 +125,8 @@ export function createRandomRepository(ctx) {
     },
 
     async load_random_stats(payload) {
+      // 中文注释：按候选 ID 返回窄统计映射，不受展示页千条上限影响，也不重复传输素材正文。
+      if (Array.isArray(payload?.itemIds)) return withReadConn((conn) => loadRandomItemStats(conn, payload.itemIds))
       return withConfiguredConn((conn) => loadRandomStatsRows(conn, payload))
     },
 

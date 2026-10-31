@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 
+// 解析语义变化须进入快照缓存键，不能继续返回旧的分块身份和源行号。
+export const CODE_REPOSITORY_PARSER_VERSION = 'code-parser-v2'
+
 const DEFAULT_MAX_CHUNK_CHARS = 24_000
 const DEFAULT_EXCLUDED_DIRECTORIES = new Set([
   '.git',
@@ -215,7 +218,19 @@ function splitCodeFile(file, options) {
     start: 0,
     end: file.content.length,
   }]
-  return parts.flatMap((part) => chunkRange(file, part, options.maxChunkChars))
+  const lineStarts = [0]
+  for (let offset = 0; offset < file.content.length; offset += 1) {
+    if (file.content.charCodeAt(offset) === 10) lineStarts.push(offset + 1)
+  }
+  const occurrences = new Map()
+  return parts.flatMap((part) => chunkRange(file, part, options.maxChunkChars, lineStarts)).map((chunk) => {
+    const occurrence = (occurrences.get(chunk.stableKey) ?? 0) + 1
+    occurrences.set(chunk.stableKey, occurrence)
+    if (occurrence === 1) return chunk
+    // 重复声明仍须有独立身份；唯一声明和首个声明沿用原键，保持已有快照可比较。
+    const stableKey = `${chunk.stableKey}:occurrence-${occurrence}`
+    return { ...chunk, stableKey, id: `code-${sha256(stableKey).slice(0, 20)}` }
+  })
 }
 
 function topLevelSymbolRanges(content, language) {
@@ -304,11 +319,15 @@ function braceSymbolRanges(content, definitions) {
       match = definition.pattern.exec(masked)
     }
   }
+  let furthestEnd = -1
   return candidates
     .sort((left, right) => left.start - right.start || right.end - left.end)
-    .filter((candidate, index, values) =>
-      !values.slice(0, index).some((existing) => candidate.start >= existing.start && candidate.end <= existing.end),
-    )
+    .filter((candidate) => {
+      // 起点已排序，只需维护最远终点即可排除包含范围，避免逐项扫描所有先前声明。
+      if (candidate.end <= furthestEnd) return false
+      furthestEnd = candidate.end
+      return true
+    })
 }
 
 function rangesWithContext(content, symbols, filePath) {
@@ -332,12 +351,12 @@ function rangesWithContext(content, symbols, filePath) {
   return ranges
 }
 
-function chunkRange(file, range, maxChars) {
+function chunkRange(file, range, maxChars, lineStarts) {
   const source = file.content.slice(range.start, range.end)
   const raw = source.trim()
   if (!raw) return []
   const pieces = splitTextToLimit(raw, maxChars)
-  const startLine = lineNumberAt(file.content, range.start + source.length - source.trimStart().length)
+  const startLine = lineNumberAt(lineStarts, range.start + source.length - source.trimStart().length)
   return pieces.map(({ code, lineOffset }, index) => {
     const pieceStartLine = startLine + lineOffset
     const pieceEndLine = pieceStartLine + code.split('\n').length - 1
@@ -502,10 +521,16 @@ function lineStartOffset(content, index) {
   return content.lastIndexOf('\n', index - 1) + 1
 }
 
-function lineNumberAt(content, index) {
-  let line = 1
-  for (let offset = 0; offset < index; offset += 1) if (content.charCodeAt(offset) === 10) line += 1
-  return line
+function lineNumberAt(lineStarts, index) {
+  // 每个文件只建一次行首索引；大量符号分块不再从文件头反复数行。
+  let lower = 0
+  let upper = lineStarts.length
+  while (lower < upper) {
+    const middle = Math.floor((lower + upper) / 2)
+    if (lineStarts[middle] <= index) lower = middle + 1
+    else upper = middle
+  }
+  return lower
 }
 
 function normalizeSymbolKind(value) {

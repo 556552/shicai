@@ -28,6 +28,14 @@ const ACTIVE_GRAPH_EDGES_SQL = `SELECT r.id, r.source_item_id, r.target_item_id
   INNER JOIN material_items target ON target.id = r.target_item_id AND target.deleted_at IS NULL
   INNER JOIN material_groups target_group ON target_group.id = target.group_id AND target_group.deleted_at IS NULL`
 
+async function projectedNeighborhoodRelations(conn, projected, limit) {
+  const relations = await relationRowsByIds(conn, projected.map((edge) => edge.relationId))
+  // Neo4j 限制的是路径数；两个图谱入口均退回有界 SQL 遍历，避免截断出断开的图。
+  const nodes = new Set(relations.flatMap((relation) => [relation.sourceItemId, relation.targetItemId]))
+  if (nodes.size > limit) throw new Error('图投影超过节点预算，已使用 SQL 有界遍历')
+  return relations
+}
+
 async function sqlNeighborhood(conn, rootItemId, depth, limit) {
   const visited = new Set([Number(rootItemId)])
   const relationIds = new Set()
@@ -482,11 +490,7 @@ export function createRelationsRepository(ctx) {
         let relations
         if (projection.projected) {
           try {
-            const projectedRelations = await relationRowsByIds(conn, projection.projected.map((edge) => edge.relationId))
-            // Neo4j 限制的是路径数；超出节点预算时复用有界 SQL 遍历，避免截断出断开的图。
-            const projectedNodes = new Set(projectedRelations.flatMap((relation) => [relation.sourceItemId, relation.targetItemId]))
-            if (projectedNodes.size > payload.limit) throw new Error('图投影超过节点预算，已使用 SQL 有界遍历')
-            relations = projectedRelations
+            relations = await projectedNeighborhoodRelations(conn, projection.projected, payload.limit)
           }
           catch (error) { engine = 'sql'; fallbackReason = `${error?.message ?? error}`.slice(0, 240) }
         }
@@ -497,7 +501,7 @@ export function createRelationsRepository(ctx) {
         })
         const extraNodes = await materialNodesByIds(conn, [payload.itemId])
         return {
-          ...graphFromRelations(payload.itemId, relations, extraNodes),
+          ...graphFromRelations(payload.itemId, relations, extraNodes, payload.limit),
           engine,
           configuredEngine: GRAPH_ENGINE,
           fallbackReason,
@@ -568,7 +572,7 @@ export function createRelationsRepository(ctx) {
         let { engine, fallbackReason } = projection
         let relations
         if (projection.projected) {
-          try { relations = await relationRowsByIds(conn, projection.projected.map((edge) => edge.relationId)) }
+          try { relations = await projectedNeighborhoodRelations(conn, projection.projected, payload.limit) }
           catch (error) { engine = 'sql'; fallbackReason = `${error?.message ?? error}`.slice(0, 240) }
         }
         if (!relations && rootItemId) {
@@ -585,7 +589,7 @@ export function createRelationsRepository(ctx) {
         })
         const extraNodes = rootItemId ? await materialNodesByIds(conn, [rootItemId]) : []
         return {
-          ...graphFromRelations(rootItemId || extraNodes[0]?.id || 0, relations, extraNodes),
+          ...graphFromRelations(rootItemId || extraNodes[0]?.id || 0, relations, extraNodes, payload.limit),
           engine,
           configuredEngine: GRAPH_ENGINE,
           fallbackReason,

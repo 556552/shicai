@@ -5,7 +5,7 @@ import {
   type FeedbackEvent,
   type FeedbackSettings,
 } from './feedbackSystem'
-import { feedbackTrainingRecords } from './feedbackTraining'
+import { feedbackCompletedVerificationEvents, feedbackTrainingRecords } from './feedbackTraining'
 
 export type FeedbackInterventionAction = 'adjust' | 'calibrate' | 'capture' | 'continue' | 'evidence' | 'human-review' | 'none' | 'transfer' | 'verify'
 
@@ -240,7 +240,9 @@ export function feedbackInterventionDecision(
   if (friction >= config.frictionLimit) return none('friction', '近期提醒反馈显示打扰成本较高')
 
   const records = feedbackTrainingRecords(events)
+  // 提前点击仍处于待验证，不能据此淡出提醒；复用保持率对观察窗口的判定。
   const verifiedRecent = records.filter((record) => record.verificationEvent
+    && feedbackCompletedVerificationEvents(record).some((event) => event.id === record.verificationEvent?.id)
     && Date.parse(record.verificationEvent.createdAt) >= now.getTime() - 30 * 24 * 60 * 60 * 1_000)
   const successfulRecent = verifiedRecent.filter((record) => record.verificationValue === 'effective')
   if (settings.fadeOutEnabled && verifiedRecent.length >= config.fadeOutMinimumLoops && successfulRecent.length / verifiedRecent.length >= config.fadeOutSuccessRate) {

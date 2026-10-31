@@ -180,3 +180,42 @@ test('5000 opponents evolve with bounded snapshot size and strict backup roundtr
     assert.deepEqual(restored.report, next.report)
   } finally { await conn.end() }
 })
+
+test('fractional evolution restores full-score subtraction, zero-score boundaries and negative zero deltas', async () => {
+  for (const full of [true, false]) {
+    const { conn, commands } = await fixture(2)
+    try {
+      const baseline = await commands.create_competition_run({
+        requestId: `fractional-baseline-${full}`,
+        input: { seed: 'fractional-evolution', totalOnly: true,
+          sections: [{ id: 'total', maxScore: 0.3, score: full ? 0.3 : 0, step: 0.1 }],
+          population: { size: 2, meanRate: full ? 1 : 0, spread: 0, volatility: 0 } },
+      })
+      const second = await commands.advance_competition_round(advance(baseline, `fractional-next-${full}`, {
+        intervalDays: 28,
+        config: { eventProbability: 1, positiveRatio: full ? 0 : 1, longTermRatio: 0, minImpactRate: 0.15, maxImpactRate: 0.15, noiseRate: 0 },
+      }))
+      const person = second.report.opponents[0]
+      assert.equal(person.total, full ? 0.2 : 0.1)
+      assert.equal(person.evolution.delta, full ? -0.1 : 0.1)
+      const backup = await loadBackupCompetitionData(conn)
+      for (const difference of [full ? -0.2 : 0.2, full ? -0.1001 : 0.1001, NaN]) {
+        const malformed = structuredClone(backup)
+        malformed.competitionRuns.at(-1).report.opponents[0].evolution.sectionDeltas.total = difference
+        assert.throws(() => prepareCompetitionRestore(malformed), /备份模拟/)
+      }
+      const signedZero = structuredClone(backup)
+      signedZero.competitionRuns.at(-1).report.evolution.userDelta = -0
+      assert.doesNotThrow(() => prepareCompetitionRestore(signedZero))
+      await roundtrip(conn)
+      const restored = await commands.get_competition_run({ id: (await commands.list_competition_runs()).items[0].id })
+      assert.deepEqual(restored.report, second.report)
+      const third = await commands.advance_competition_round(advance(restored, `fractional-third-${full}`, { intervalDays: 28 }))
+      assert.equal(third.report.evolution.round, 3)
+      assert.equal(third.report.opponents[0].evolution.delta, 0)
+      const unchanged = await loadBackupCompetitionData(conn)
+      unchanged.competitionRuns.at(-1).report.opponents[0].evolution.sectionDeltas.total = -0
+      assert.doesNotThrow(() => prepareCompetitionRestore(unchanged))
+    } finally { await conn.end() }
+  }
+})

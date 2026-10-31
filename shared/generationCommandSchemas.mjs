@@ -153,12 +153,23 @@ function validateToggleHistoryFavorite(payload) {
   }
 }
 
+function validateRandomStatsPayload(payload) {
+  const source = validateGroupIdPayload(payload)
+  // 中文注释：候选公平统计与展示页分开读取；上限覆盖常规五万项候选池，禁止无界 ID 请求。
+  if (source.itemIds === undefined) return source
+  const itemIds = positiveIntegerArray(source.itemIds, '素材 ID', 50_000)
+  if (source.itemIds.some((value) => !['number', 'string'].includes(typeof value) || !Number.isSafeInteger(Number(value)))) {
+    throw new Error('素材 ID 必须是安全整数')
+  }
+  return { ...source, itemIds: [...new Set(itemIds)] }
+}
+
 export const GENERATION_COMMAND_PAYLOAD_SCHEMAS = {
   clear_random_stats: validateGroupIdPayload,
   delete_history: validateHistoryMutation,
   delete_preset: validatePresetMutation,
   generate_random_selection: validateGenerateRandomSelection,
-  load_random_stats: validateGroupIdPayload,
+  load_random_stats: validateRandomStatsPayload,
   save_generation_history: validateSaveGenerationHistory,
   save_preset: validateSavePreset,
   toggle_history_favorite: validateToggleHistoryFavorite,

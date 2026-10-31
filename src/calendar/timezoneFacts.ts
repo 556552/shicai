@@ -78,16 +78,20 @@ export function intlTimeZoneOffsetSeconds(zoneId: string, instant: EpochNanoseco
 }
 
 export function intlTimeZoneOffsetCandidates(zoneId: string, range?: InstantRange) {
-  const { start, end } = rangeMilliseconds(range)
-  const cacheKey = `${zoneId}:${Math.floor(start / DAY_MS)}:${Math.ceil(end / DAY_MS)}`
+  const requested = rangeMilliseconds(range)
+  // 候选缓存按整天共用，采样范围也取整；复用跳变定位，不能用每月抽样漏掉短期偏移。
+  const start = Math.floor(requested.start / DAY_MS) * DAY_MS
+  const end = Math.ceil(requested.end / DAY_MS) * DAY_MS
+  const cacheKey = `${zoneId}:${start}:${end}`
   const cached = candidateCache.get(cacheKey)
   if (cached) return cached
-  const offsets = new Set<number>()
-  const step = 28 * DAY_MS
-  for (let cursor = start; cursor <= end; cursor += step) {
-    offsets.add(intlTimeZoneOffsetSeconds(zoneId, BigInt(Math.trunc(cursor)) * NS_PER_MILLISECOND))
+  const offsets = new Set([offsetAtMilliseconds(zoneId, start), offsetAtMilliseconds(zoneId, end - 1)])
+  for (const transition of intlTimeZoneTransitions(zoneId, {
+    start: BigInt(start) * NS_PER_MILLISECOND, end: BigInt(end) * NS_PER_MILLISECOND,
+  })) {
+    offsets.add(transition.offsetBeforeSeconds)
+    offsets.add(transition.offsetAfterSeconds)
   }
-  offsets.add(intlTimeZoneOffsetSeconds(zoneId, BigInt(Math.trunc(end - 1)) * NS_PER_MILLISECOND))
   const result = [...offsets].sort((left, right) => left - right)
   cacheBounded(candidateCache, cacheKey, result)
   return result

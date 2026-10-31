@@ -1,3 +1,4 @@
+import { drawCroppedImage } from '../importImageCanvas'
 import { analyzeImagePixels } from '../importImageAnalysis'
 import type { ImageOutputFormat } from '../documentImportPresets'
 import type { CropRect } from './documentImportCropGeometry'
@@ -71,17 +72,7 @@ async function cropImageFile(
   canvas.height = Math.max(1, Math.round(rect.height))
   const context = canvas.getContext('2d')
   if (!context) throw new Error('无法创建裁剪画布')
-  context.drawImage(
-    image,
-    rect.x,
-    rect.y,
-    rect.width,
-    rect.height,
-    0,
-    0,
-    canvas.width,
-    canvas.height,
-  )
+  drawCroppedImage(context, image, rect, canvas.width, canvas.height, mimeType)
   const blob = await canvasToImageBlob(canvas, mimeType, quality)
   return new File([blob], withImageExtension(fileName, blob.type), { type: blob.type })
 }

@@ -101,6 +101,17 @@ export function roundCropRect(rect: CropRect): CropRect {
   }
 }
 
+/** 固定高度切片覆盖全部源行；最后不足交互最小尺寸的尾条也不能静默丢弃。 */
+export function fixedHeightSliceRects(page: Pick<PdfPageImage, 'width' | 'height'>, sliceHeight: number): CropRect[] {
+  if (!Number.isSafeInteger(page.width) || !Number.isSafeInteger(page.height) || page.width <= 0 || page.height <= 0) return []
+  const height = Math.max(1, Math.round(Number.isFinite(sliceHeight) ? sliceHeight : page.height))
+  const rects: CropRect[] = []
+  for (let y = 0; y < page.height; y += height) {
+    rects.push({ x: 0, y, width: page.width, height: Math.min(height, page.height - y) })
+  }
+  return rects
+}
+
 export function mergeNearbySliceRects(rects: CropRect[], pageHeight: number, maximumGap = 36) {
   const sorted = rects
     .filter((rect) => rect.height >= MIN_CROP_SIZE)

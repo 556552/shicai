@@ -96,6 +96,7 @@ import {
   cropPreviewFrameStyleFor,
   cropPreviewImageStyleFor,
   imagePoint,
+  fixedHeightSliceRects,
   mergeNearbySliceRects,
   MIN_CROP_SIZE,
   normalizeCropRect,
@@ -2278,11 +2279,7 @@ export function DocumentImportDialog({
 
   async function slicePageByHeight(page: PdfPageImage, heightValue: number) {
     const sliceHeight = Math.max(MIN_CROP_SIZE, Math.round(heightValue || DEFAULT_AUTO_SLICE_HEIGHT))
-    const baseRects: CropRect[] = []
-    for (let y = 0; y < page.height; y += sliceHeight) {
-      const height = Math.min(sliceHeight, page.height - y)
-      if (height >= MIN_CROP_SIZE) baseRects.push({ x: 0, y, width: page.width, height })
-    }
+    const baseRects = fixedHeightSliceRects(page, sliceHeight)
     const batchItems = await slicePageByHeightWithWorker(page, baseRects, sliceHeight)
     if (batchItems) return batchItems
     const next: DocumentPreviewItem[] = []

@@ -92,13 +92,18 @@ function splitOversizedSegment(segment, maximumTokens, overlapTokens) {
   return chunks
 }
 
+export function normalizedSearchChunkConfig(config) {
+  const targetTokens = Math.max(40, Number(config.targetChunkTokens) || 480)
+  const maximumTokens = Math.max(targetTokens, Number(config.maximumChunkTokens) || 720)
+  const overlapTokens = Math.max(0, Math.min(maximumTokens - 1, Number(config.overlapTokens) || 0))
+  return { targetTokens, maximumTokens, overlapTokens }
+}
+
 export function chunkSearchDocument(document, config) {
   // 保留原始换行和缩进，偏移始终对应源正文而非规范化后的副本。
   const body = `${document?.body ?? ''}`
   if (!body.trim()) return []
-  const targetTokens = Math.max(40, Number(config.targetChunkTokens) || 480)
-  const maximumTokens = Math.max(targetTokens, Number(config.maximumChunkTokens) || 720)
-  const overlapTokens = Math.max(0, Math.min(maximumTokens - 1, Number(config.overlapTokens) || 0))
+  const { targetTokens, maximumTokens, overlapTokens } = normalizedSearchChunkConfig(config)
   const segments = structuralSegments(body).flatMap((segment) =>
     splitOversizedSegment(segment, maximumTokens, overlapTokens))
   const chunks = []

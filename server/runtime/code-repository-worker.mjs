@@ -17,6 +17,7 @@ import { pipeline } from 'node:stream/promises'
 import { Transform } from 'node:stream'
 import { promisify } from 'node:util'
 import {
+  CODE_REPOSITORY_PARSER_VERSION,
   diffCodeRepositoryManifests,
   normalizeCodeRepositoryOptions,
   parseCodeRepositoryFiles,
@@ -76,7 +77,7 @@ export async function snapshotCodeRepository(input = {}) {
       ? await fetchRemoteRepository(resolvedSource.url, resolvedSource.curlResolve, ref, workspace, limits.gitTimeoutMs)
       : resolvedSource.path
     const commitSha = await gitText(repositoryPath, ['rev-parse', resolvedSource.kind === 'remote' ? 'FETCH_HEAD^{commit}' : `${ref}^{commit}`], limits.gitTimeoutMs)
-    const optionsFingerprint = sha256(JSON.stringify({ options, limits: manifestLimits(limits) }))
+    const optionsFingerprint = sha256(JSON.stringify({ parserVersion: CODE_REPOSITORY_PARSER_VERSION, options, limits: manifestLimits(limits) }))
     const snapshotId = `${commitSha.slice(0, 16)}-${optionsFingerprint.slice(0, 10)}`
     const snapshotDirectory = path.join(sourceDirectory, safePathSegment(snapshotId, 'snapshot'))
     const cached = await readJson(path.join(snapshotDirectory, 'result.json'))
@@ -104,6 +105,7 @@ export async function snapshotCodeRepository(input = {}) {
     const repositoryName = repositoryDisplayName(resolvedSource)
     const manifest = {
       version: 1,
+      parserVersion: CODE_REPOSITORY_PARSER_VERSION,
       sourceKey,
       snapshotId,
       sourceKind: resolvedSource.kind,

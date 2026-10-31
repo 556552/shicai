@@ -42,13 +42,15 @@ export function validateCompetitionEvolution(report, input) {
       const growth = state.state.growth[index]
       const temporary = state.state.temporary[index]
       const difference = state.sectionDeltas[section.id]
-      const previousScore = opponent.sectionScores[section.id] - difference
+      const differenceUnits = Math.round(difference * 1000)
+      // 中文注释：按计分精度还原上一轮，避免 0.2 - (-0.1) 的浮点尾差越过满分。
+      const previousUnits = Math.round(opponent.sectionScores[section.id] * 1000) - differenceUnits
       if (!integer(baseline, 0, maximum) || !integer(growth, -Math.round(maximum * 0.2), Math.round(maximum * 0.2))
         || !integer(temporary, -maximum * 2, maximum * 2)
         || baseline + growth + temporary !== Math.round(opponent.sectionScores[section.id] * 1000)
         || !finite(difference, -section.maxScore, section.maxScore)
-        || !finite(previousScore, 0, section.maxScore)
-        || !close(previousScore / section.step, Math.round(previousScore / section.step))) invalid('分部状态')
+        || !close(difference * 1000, differenceUnits) || !integer(previousUnits, 0, maximum)
+        || previousUnits % Math.round(section.step * 1000) !== 0) invalid('分部状态')
       delta += difference
     })
     if (!close(delta, state.delta) || !['carry', 'event', 'noise'].every((key) => finite(state.components[key], -report.maxTotal, report.maxTotal))
