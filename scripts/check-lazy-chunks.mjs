@@ -81,8 +81,9 @@ const dynamicBackgroundSource = readFileSync(join(assetDirectory, dynamicBackgro
 if (!dynamicBackgroundSource.includes('uniform sampler2D u_flow')) {
   throw new Error('全屏动态背景分包缺少预期的着色器运行时。')
 }
-if (Buffer.byteLength(dynamicBackgroundSource) > 50_000) {
-  throw new Error('全屏动态背景分包超过 50KB。')
+// 中文注释：2026-10-31 按维护者授权为全屏临时标记校准单项预算，实测依据见性能治理文档。
+if (Buffer.byteLength(dynamicBackgroundSource) > 52_000) {
+  throw new Error('全屏动态背景分包超过 52KB。')
 }
 if (readFileSync(join(assetDirectory, spreadsheetChunk)).byteLength > 50_000) {
   throw new Error('电子表格解析器分包超过 50KB。')
