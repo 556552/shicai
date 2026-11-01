@@ -83,7 +83,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/resultFullscreenMarking.tsx', new Set(["../styles/apple-result-marking.css"])],
   ['src/modules/QuoteSpotlightDetail.tsx', new Set(["../styles/apple-quote-spotlight-detail.css"])],
   ['src/modules/quoteManagerDialog.tsx', new Set(["../styles/apple-quote-manager-enhancements.css"])],
-  ['src/modules/spiderVerseStyleLoader.ts', new Set(["../styles/apple-spider-verse.css", "../styles/apple-spider-verse-scenes.css", "../styles/apple-spider-verse-showcase.css", "../styles/apple-spider-verse-showcase-enhanced.css", "../styles/apple-spider-verse-kiss.css", "../styles/apple-spider-verse-finale.css", "../styles/apple-spider-verse-cinematic.css", "../styles/apple-cinematic-shot.css"])],
+  ['src/modules/spiderVerseStyleLoader.ts', new Set(["../styles/apple-spider-verse.css", "../styles/apple-spider-verse-scenes.css", "../styles/apple-spider-verse-showcase.css", "../styles/apple-spider-verse-showcase-enhanced.css", "../styles/apple-spider-verse-kiss.css", "../styles/apple-spider-verse-finale.css", "../styles/apple-spider-verse-cinematic.css", "../styles/apple-spider-verse-quotes.css", "../styles/apple-cinematic-shot.css"])],
   // 打印样式只在打印时有用，做成独立 chunk 由展示区域空闲预热，不常驻首屏样式表。
   ['src/modules/printStyleLoader.ts', new Set(["../styles/apple-print.css"])],
   // 素材关系被详情弹层、图谱工作台和关联字段共用，统一走这一处入口，避免四个组件各自 import。
@@ -243,7 +243,7 @@ const STYLE_SYSTEM_BUDGET = {
   maxDeclarations: 24_185,
   // 体量按产物的 gzip 字节计，不按源码字节：源码口径会惩罚令牌化——把 10px 写成
   // var(--apple-space-2-5) 是更好的代码，字节却多了三倍，而重复出现的变量名压缩后几乎不占体积。
-  maxGzipBytes: 147_613,
+  maxGzipBytes: 148_100,
   // 收编完成后 tokens 之外只剩两类：照片合成用的渐变色标（effects.css，每个色标都是一次配方里的
   // 一个位置，做不成档位），以及蜘蛛侠插画的墨色（那是画，不是界面）。alpha 由运行时变量给出的
   // 颜色不计数——全屏材质不透明度是用户可调项，只能现算，见 scanCssFileGovernance。

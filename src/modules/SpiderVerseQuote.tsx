@@ -1,5 +1,4 @@
 import type { ShotQuote } from '../../shared/shotArchetypeCatalog.mjs'
-import '../styles/apple-spider-verse-quotes.css'
 
 export function SpiderVerseQuote({ quote, sustained = false }: { quote: ShotQuote; sustained?: boolean }) {
   return (
