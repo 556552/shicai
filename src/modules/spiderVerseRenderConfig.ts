@@ -2,9 +2,9 @@
  * Spider-Verse 特效的渲染配置。同一套分镜编排可以切换三种互换的呈现方式，
  * 避免把"怎么画"写死在特效组件里：
  * - vector：只跑内置手绘矢量分镜，等同历史行为；
- * - cinematic：在矢量分镜之上叠加电影级后期（体积光、胶片颗粒、色差、景深、镜头光晕）；
+ * - cinematic：使用主题包内置的写实分镜与镜头运动，未提供素材的场景沿用矢量后期；
  * - media：改用调用方自备的实拍或预渲染素材，缺素材的场景自动回退到 cinematic。
- * 素材一律由使用方配置，产品自身不内置任何第三方影视资源。
+ * 内置画面为生成素材；调用方仍可用自己的图片或视频覆盖，不依赖第三方影视资源。
  */
 import { normalizeSpiderVerseEffectBeat } from '../../shared/spiderVerseEffectBinding.mjs'
 import { DEFAULT_SHOT_PACK, normalizeShotPackId, shotIdEquivalents } from '../../shared/shotGrammar.mjs'
@@ -16,6 +16,8 @@ export type SpiderVerseRenderMode = 'cinematic' | 'media' | 'vector'
 export type SpiderVerseGrade = 'soft' | 'standard' | 'strong'
 
 export type SpiderVerseSceneMedia = {
+  /** 等分图集的零基帧索引；只影响图片，视频仍按完整画面播放。 */
+  atlas?: { columns: number; rows: number; index: number }
   /** 素材裁切方式，语义与 CSS object-fit 一致。 */
   fit: 'contain' | 'cover'
   /** 静态素材地址；没有 video 时直接作为该场景画面。 */
@@ -40,6 +42,7 @@ export type SpiderVerseRenderConfig = {
 }
 
 export type SpiderVerseSceneMediaInput = {
+  atlas?: unknown
   fit?: unknown
   image?: unknown
   opacity?: unknown
@@ -100,13 +103,25 @@ function normalizeSceneMedia(value: unknown): SpiderVerseSceneMedia | null {
   const video = normalizeSpiderVerseMediaUrl(source.video)
   if (!image && !video) return null
   const opacity = Number(source.opacity)
+  const atlas = normalizeMediaAtlas(source.atlas)
   return {
+    ...(atlas ? { atlas } : {}),
     fit: source.fit === 'contain' ? 'contain' : 'cover',
     image,
     opacity: Number.isFinite(opacity) ? Math.min(1, Math.max(0, opacity)) : 1,
     poster: normalizeSpiderVerseMediaUrl(source.poster),
     video,
   }
+}
+
+function normalizeMediaAtlas(value: unknown): SpiderVerseSceneMedia['atlas'] {
+  if (!value || typeof value !== 'object') return undefined
+  const { columns, rows, index } = value as Record<string, unknown>
+  if (typeof columns !== 'number' || typeof rows !== 'number' || typeof index !== 'number') return undefined
+  if (![columns, rows, index].every(Number.isSafeInteger)) return undefined
+  // 有界网格避免误配置生成超大合成层，非法图集仍可按普通图片回退。
+  if (columns < 1 || columns > 16 || rows < 1 || rows > 16 || index < 0 || index >= columns * rows) return undefined
+  return { columns, rows, index }
 }
 
 function normalizeMedia(value: unknown): Record<string, SpiderVerseSceneMedia> {
@@ -152,7 +167,7 @@ export const DEFAULT_SPIDER_VERSE_RENDER_CONFIG: SpiderVerseRenderConfig = Objec
 export function spiderVerseSceneMedia(config: SpiderVerseRenderConfig, sceneId: string) {
   if (config.mode !== 'media') return null
   for (const id of shotIdEquivalents(sceneId)) {
-    const media = config.media[id]
+    const media = Object.hasOwn(config.media, id) ? config.media[id] : null
     if (media) return media
   }
   return null

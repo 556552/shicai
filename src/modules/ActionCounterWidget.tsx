@@ -52,7 +52,7 @@ type ActionCounterWidgetProps = {
   enabled: boolean
   scopeKey: string
   scopeType: string
-  /** Spider-Verse 特效的渲染方式与素材源；留空即用内置矢量分镜加电影级后期。 */
+  /** Spider-Verse 特效的渲染方式与素材源；留空使用内置写实分镜与镜头动画。 */
   spiderVerse?: SpiderVerseRenderConfigInput
 }
 

@@ -1,0 +1,17 @@
+Generation: built-in image_gen, 2026-11-01.
+Output: original generated 3x3 atlas, 1672x941; encoded as WebP quality 86 (403260 bytes).
+Usage: lazy-loaded cinematic click effect and showcase; not a film capture or video clip.
+
+Create one production-ready image asset: a seamless, perfectly aligned 3 by 3 storyboard atlas of photorealistic Spider-Man scenes. Wide image, target 3072 by 1728 pixels, overall aspect ratio 16:9. Exactly nine equal rectangular cells in a regular grid, each individual cell also 16:9, no gaps, no borders, no text, no captions, no logos, no watermarks. Every cell must be a complete standalone cinematic shot filling its cell; no elements crossing between cells. This atlas will be cropped in software to display one shot at a time, so exact regular grid geometry is essential.
+Art direction: lifelike blockbuster live-action cinematography, physically plausible athletic adult anatomy, the classic vivid crimson red and deep navy Spider-Man suit, tiny woven fabric details, raised black webbing, sculpted reflective white eye lenses, rain beads, subtle real photographic film grain, dramatic but legible light, shallow depth of field. Not a cartoon, not a drawing, not a plastic toy. No recognizable actor likeness. Keep important faces and figures near the center of each cell with safe space for a gentle camera push-in.
+Nine shots ordered left to right, top to bottom:
+1. Extreme close-up three-quarter Spider-Man mask and shoulders, warm red rim light on one side, cool blue on the other, rainy Manhattan night bokeh behind. The entire mask is centered and fits.
+2. Full-body Spider-Man swinging on a taut white web line over a blue-hour Manhattan street canyon, a powerful natural airborne pose, city depth behind, subject centered.
+3. Masked Spider-Man crouched on a wet rooftop sensing an ominous glossy black symbiote silhouette behind, lighting and body language convey alertness.
+4. Spider-Man in an athletic midair confrontation against a large black symbiote creature on a rain-soaked rooftop, striking action but no gore, coherent anatomy.
+5. Iconic romantic upside-down scene in a rainy alley: adult Spider-Man suspended upside down by web, lower half of his mask rolled up, tender kiss with an adult auburn-haired woman, PG, cinematic warm street lamp, centered faces.
+6. Heroic Spider-Man bracing a broad luminous web shield against a lunging black symbiote creature, dramatic cool storm clouds and sparks, no gore.
+7. Quiet wide shot of masked Spider-Man seated beside an adult auburn-haired woman on a Manhattan rooftop at sunset, hands held, skyline, both centered.
+8. Black-and-red Spider-Man suit in a powerful landing with white webs arcing around him on a stormy rooftop, dramatic backlighting, character centered, no gore.
+9. Peaceful close two-shot, masked Spider-Man and an adult auburn-haired woman standing together above city lights, gentle golden dawn rim light, hopeful coda.
+All nine cells are separate photographic scenes with consistent suit design and high fidelity. Keep the regular 3x3 atlas fully edge-to-edge.

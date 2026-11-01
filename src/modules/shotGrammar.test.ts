@@ -115,7 +115,7 @@ describe('shot grammar schema', () => {
     expect(backgrounds).toContain('SPIDER_VERSE_MAX_BEAT')
     const showcase = readFileSync(new URL('./SpiderVerseShowcase.tsx', import.meta.url), 'utf8')
     expect(showcase).toContain('resolveShowcaseReelIds')
-    expect(showcase).toContain('spiderVerseSceneMedia')
+    expect(showcase).toContain('spiderVerseCinematicMedia')
     expect(showcase).toContain('sustained')
     expect(sequence).not.toContain('shotArchetypeCatalog')
     expect(loader).toContain('../styles/apple-cinematic-shot.css')

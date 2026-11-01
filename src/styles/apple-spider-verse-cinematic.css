@@ -75,15 +75,31 @@
 .spider-verse-cinematic-sustained .spider-verse-cinematic-exposure{animation:none;opacity:calc(.32*var(--cine-lift))}
 .spider-verse-cinematic-sustained .spider-verse-cinematic-letterbox i{animation:none;transform:scaleY(1)}
 
-/* 外部素材场景：占位与矢量分镜一致，缺素材时由组件回退，不在样式层兜底。 */
-.spider-verse-media-scene{position:absolute;inset: 0;z-index:3;overflow:hidden;pointer-events:none}
-.spider-verse-media-frame{width:100%;height:100%;opacity:0;animation:spider-verse-media-frame 1.2s cubic-bezier(.16,.76,.2,1) both}
-.spider-verse-media-scene.is-sustained .spider-verse-media-frame{animation:none;opacity:var(--spider-media-opacity,1)}
+/* 素材就绪后才开始淡入；镜头只改变 transform/opacity，图集复用同一次下载。 */
+.spider-verse-media-scene{position:absolute;inset:0;z-index:3;overflow:hidden;pointer-events:none;container-type:size;visibility:hidden}
+.spider-verse-media-scene[data-ready=true]{visibility:visible;animation:spider-verse-media-reveal 2.4s ease-out both}
+.spider-verse-media-camera,.spider-verse-media-content{position:absolute;inset:0;display:block}
+.spider-verse-media-scene[data-ready=true] .spider-verse-media-camera{animation:spider-verse-media-camera 2.4s cubic-bezier(.16,.76,.2,1) both}
+.spider-verse-media-frame{display:block;width:100%;height:100%;max-width:none;opacity:var(--spider-media-opacity,1)}
 .spider-verse-media-frame[data-object-fit=cover]{object-fit:cover}
 .spider-verse-media-frame[data-object-fit=contain]{object-fit:contain}
-@keyframes spider-verse-media-frame{0%{opacity:0;transform:scale(1.06)}12%,62%{opacity:var(--spider-media-opacity,1);transform:scale(1)}to{opacity:0;transform:scale(1.03)}}
+/* 按单帧比例适配容器，不拉伸人物；contain 可为自有图集保留完整构图。 */
+.spider-verse-media-crop{position:absolute;left:50%;top:50%;display:block;overflow:hidden;width:max(100cqw,calc(100cqh * var(--spider-media-ratio)));height:max(100cqh,calc(100cqw / var(--spider-media-ratio)));transform:translate(-50%,-50%)}
+.spider-verse-media-scene[data-object-fit=contain] .spider-verse-media-crop{width:min(100cqw,calc(100cqh * var(--spider-media-ratio)));height:min(100cqh,calc(100cqw / var(--spider-media-ratio)))}
+.spider-verse-media-crop .spider-verse-media-frame{position:absolute;object-fit:fill}
+.spider-verse-media-scene.is-sustained[data-ready=true]{animation:none}
+.spider-verse-media-scene.is-sustained[data-ready=true] .spider-verse-media-camera{animation:spider-verse-media-camera 6s ease-in-out infinite alternate}
+.spider-verse-showcase[data-playing=false] .spider-verse-media-camera{animation-play-state:paused!important}
+/* 全幅画面不继承矢量人物的逐幕缩放；少量出血空间承接鼠标视差。 */
+.spider-verse-showcase-stage[data-media=true] .spider-verse-showcase-art{inset:-8px;transform:translate3d(calc(var(--showcase-parallax-x,0px) * .28),calc(var(--showcase-parallax-y,0px) * .28),0)}
+/* 写实素材已经有景深与调色，避免旧矢量后期把人物重新模糊、过曝。 */
+.spider-verse-viewport[data-media=true]{animation:none}
+:is(.spider-verse-viewport,.spider-verse-showcase-stage)[data-media=true] .spider-verse-cinematic{opacity:.18}
+:is(.spider-verse-viewport,.spider-verse-showcase-stage)[data-media=true] :is(.spider-verse-cinematic-dof,.spider-verse-cinematic-aberration){display:none}
+@keyframes spider-verse-media-reveal{from{opacity:0}12%,76%{opacity:1}to{opacity:0}}
+@keyframes spider-verse-media-camera{from{transform:scale(1.025) translate3d(-.6%,.4%,0)}to{transform:scale(1.12) translate3d(1.4%,-.8%,0)}}
 
 @media(prefers-reduced-transparency:reduce){.spider-verse-cinematic-dof,.spider-verse-cinematic-aberration,.spider-verse-cinematic-godrays,.spider-verse-cinematic-bokeh,.spider-verse-cinematic-letterbox{display:none}}
 @media(forced-colors:active){.spider-verse-cinematic{display:none}}
 @media(max-width:480px){.spider-verse-cinematic{--cine-blur:5px}.spider-verse-cinematic-bokeh i:nth-child(2n),.spider-verse-cinematic-flare i:nth-child(4),.spider-verse-cinematic-flare i:nth-child(5),.spider-verse-cinematic-godrays i:nth-child(3){display:none}.spider-verse-cinematic-letterbox i{height:7%}}.cinematic-shot-scale-ecu{--cine-blur:16px}.cinematic-shot-scale-cu{--cine-blur:12px}.cinematic-shot-scale-els,.cinematic-shot-scale-ls{--cine-blur:6px}:is(.cinematic-shot-scale-els, .cinematic-shot-scale-ls) .spider-verse-cinematic-letterbox i{height:13%}.cinematic-shot-angle-dutch{transform:rotate(4deg)}.cinematic-shot-light-low-key .spider-verse-cinematic-exposure{opacity:.5}.cinematic-shot-light-rim .spider-verse-cinematic-godrays{opacity:.72}
-@media (prefers-reduced-motion: reduce){.spider-verse-viewport,.spider-verse-viewport *,.spider-verse-cinematic,.spider-verse-cinematic *{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion: reduce){.spider-verse-viewport,.spider-verse-viewport *,.spider-verse-cinematic,.spider-verse-cinematic *,.spider-verse-media-scene,.spider-verse-media-camera{animation:none!important;transition:none!important}}

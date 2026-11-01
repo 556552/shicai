@@ -21,6 +21,7 @@ import {
 import { CinematicShotStage } from './CinematicShotStage'
 import { SpiderVerseEffect } from './SpiderVerseEffect'
 import { SpiderVerseMediaScene } from './SpiderVerseMediaScene'
+import { spiderVerseCinematicMedia } from './spiderVerseCinematicMedia'
 import { resolveSpiderVerseRenderConfig, spiderVerseConfigFromBackgroundBindings } from './spiderVerseRenderConfig'
 import { normalizeShotGrammar } from '../../shared/shotGrammar.mjs'
 import { registeredSpiderVerseScenes, registerSpiderVerseScene } from './spiderVerseSceneRegistry'
@@ -194,6 +195,7 @@ describe('shared action click effect', () => {
       combo: 1,
       geometry,
       id: 9,
+      renderConfig: resolveSpiderVerseRenderConfig({ mode: 'vector' }),
       sequence,
       variant,
     }))
@@ -330,6 +332,51 @@ describe('spider-verse render configuration', () => {
     expect(config.media.swing.video).toBe('https://cdn.example.com/swing.mp4')
   })
 
+  it('supplies distinct cinematic frames for the nine beats and their aliases', () => {
+    const config = resolveSpiderVerseRenderConfig(null)
+    const scenes = ['sense', 'swing', 'threat', 'clash', 'kiss', 'boss', 'rest', 'boss', 'girlfriend']
+    const frames = scenes.map((scene, index) => spiderVerseCinematicMedia(config, scene, index === 7 ? 'spider-3' : undefined))
+    expect(frames.map((media) => media?.atlas?.index)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8])
+    expect(frames.every((media) => media?.image && media.atlas?.columns === 3 && media.atlas.rows === 3)).toBe(true)
+    expect(spiderVerseCinematicMedia(config, 'iris-ecu')).toEqual(frames[0])
+    expect(spiderVerseCinematicMedia(config, 'invert-rain-two')).toEqual(frames[4])
+    expect(spiderVerseCinematicMedia(config, 'breakthrough')?.atlas?.index).toBe(7)
+  })
+
+  it('preserves configured media and keeps built-in frames scoped to their pack', () => {
+    const custom = resolveSpiderVerseRenderConfig({
+      mode: 'media', media: { 'invert-rain-two': { image: '/media/own-rain.webp' } },
+    })
+    expect(spiderVerseCinematicMedia(custom, 'kiss')).toEqual(custom.media['invert-rain-two'])
+    expect(spiderVerseCinematicMedia({ ...custom, mode: 'vector' }, 'kiss')).toBeNull()
+    expect(spiderVerseCinematicMedia(resolveSpiderVerseRenderConfig({ pack: 'noir' }), 'high-hold')).toBeNull()
+    expect(spiderVerseCinematicMedia(resolveSpiderVerseRenderConfig(null), 'unknown-scene')).toBeNull()
+    expect(spiderVerseCinematicMedia(resolveSpiderVerseRenderConfig(null), 'constructor')).toBeNull()
+    expect(spiderVerseCinematicMedia(resolveSpiderVerseRenderConfig({ mode: 'media' }), 'constructor')).toBeNull()
+    // 自定义素材仍可用于其他主题包，内置蜘蛛侠图集不能串包。
+    expect(spiderVerseCinematicMedia({ ...custom, pack: 'noir' }, 'kiss')).toEqual(custom.media['invert-rain-two'])
+  })
+
+  it('accepts bounded atlas cells and discards malformed crop coordinates', () => {
+    const resolveAtlas = (atlas: unknown) => resolveSpiderVerseRenderConfig({
+      mode: 'media', media: { sense: { image: '/media/atlas.webp', atlas } },
+    }).media.sense
+    expect(resolveAtlas({ columns: 3, rows: 3, index: 8 }).atlas).toEqual({ columns: 3, rows: 3, index: 8 })
+    expect(resolveAtlas({ columns: 1, rows: 1, index: 0 }).atlas).toEqual({ columns: 1, rows: 1, index: 0 })
+    for (const atlas of [
+      { columns: 0, rows: 3, index: 0 },
+      { columns: 3, rows: -1, index: 0 },
+      { columns: 3, rows: 3, index: -1 },
+      { columns: 3, rows: 3, index: 9 },
+      { columns: 3, rows: 3, index: 0.5 },
+      { columns: Number.POSITIVE_INFINITY, rows: 3, index: 0 },
+    ]) {
+      const media = resolveAtlas(atlas)
+      expect(media.image).toBe('/media/atlas.webp')
+      expect(media.atlas).toBeUndefined()
+    }
+  })
+
   it('drives the beat count from a custom sequence while keeping the built-in reel intact', () => {
     expect(resolveSpiderVerseRenderConfig({ sequence: 'swing, clash、KISS; !!' }).sequence).toEqual(['swing', 'clash', 'kiss'])
     expect(spiderVerseSequenceStep(3, ['swing', 'clash'])).toBe(1)
@@ -347,7 +394,7 @@ describe('spider-verse render configuration', () => {
     expect(cinematic).toContain('spider-verse-cinematic-grain')
   })
 
-  it('plays configured footage and keeps the vector art for scenes without media', () => {
+  it('prefers configured footage and keeps art visible while media loads', () => {
     const config = resolveSpiderVerseRenderConfig({
       media: { clash: { video: 'https://cdn.example.com/clash.mp4' } },
       mode: 'media',
@@ -356,8 +403,9 @@ describe('spider-verse render configuration', () => {
     const unconfigured = renderEffect(config, 5)
     expect(configured).toContain('spider-verse-media-scene')
     expect(configured).toContain('https://cdn.example.com/clash.mp4')
-    expect(configured).not.toContain('spider-verse-fight-scene')
-    expect(unconfigured).not.toContain('spider-verse-media-scene')
+    expect(configured).toContain('spider-verse-fight-scene')
+    expect(configured).toContain('data-ready="false"')
+    expect(unconfigured).toContain('spider-verse-media-scene')
     expect(unconfigured).toContain('spider-verse-kiss-scene')
   })
 

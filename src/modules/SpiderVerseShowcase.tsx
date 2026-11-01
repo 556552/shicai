@@ -26,9 +26,9 @@ import { SpiderVerseCinematicLayer } from './SpiderVerseCinematicLayer'
 import './SpiderVerseEffect'
 import { createSpiderVerseGeometry } from './spiderVerseGeometry'
 import { SpiderVerseMediaScene } from './SpiderVerseMediaScene'
+import { spiderVerseCinematicMedia } from './spiderVerseCinematicMedia'
 import {
   resolveSpiderVerseRenderConfig,
-  spiderVerseSceneMedia,
   type SpiderVerseGrade,
   type SpiderVerseRenderConfig,
   type SpiderVerseRenderConfigInput,
@@ -277,7 +277,7 @@ function ShowcaseArt({
 }) {
   const definition = spiderVerseSceneDefinition(scene, pack)
   const fallback = definition?.art({ sequenceStep: sceneHasAlias(scene, 'breakthrough') ? 8 : sequenceStep }) ?? <CinematicShotStage grammar={grammar} shotId={scene} />
-  const media = spiderVerseSceneMedia(config, scene)
+  const media = spiderVerseCinematicMedia({ ...config, pack }, scene, definition?.variant?.({ sequenceStep }))
   const spiderSignals = pack === 'spider-verse' && !media
   return (
     <div className="spider-verse-showcase-art" data-cycle={cycle} data-scene={scene} key={`${pack}-${scene}-${sequenceStep}-${cycle}`}>
@@ -435,7 +435,8 @@ function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderV
   const scene = activeScene.id
   const reelCount = shotNumber(reel.length)
   // 设计提供的首帧矢量原样复用；自定义媒体与其余分镜仍由原渲染器处理。
-  const designKeyframe = !spiderVerseSceneMedia(config, scene)
+  const sceneMedia = spiderVerseCinematicMedia({ ...config, pack }, scene)
+  const designKeyframe = !sceneMedia
     ? pack === 'spider-verse' && sceneHasAlias(scene, 'portrait') ? spiderKeyframe : pack === 'noir' && scene === 'noir-slat' ? noirKeyframe : null
     : null
 
@@ -473,6 +474,7 @@ function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderV
             className="spider-verse-showcase-stage"
             data-pack={pack}
             data-scene={scene}
+            data-media={Boolean(sceneMedia)}
             onPointerDown={handleStagePointerDown}
             onPointerEnter={() => setStageEngaged(true)}
             onPointerLeave={resetStageParallax}
@@ -520,7 +522,7 @@ function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderV
               </NativeButton>
               <NativeButton className="native-button native-button-secondary spider-verse-showcase-replay" onClick={() => setCycle((value) => value + 1)}>重新播放当前分镜</NativeButton>
             </div>
-            <p className="spider-verse-showcase-caption">静态分镜关键帧；鼠标视差、自动播放与实际动态另行运行验收。</p>
+            <p className="spider-verse-showcase-caption">{sceneMedia ? '写实分镜 · 镜头运动与鼠标视差；可暂停或逐幕查看。' : '自动播放或逐幕查看，拖动舞台可切换分镜。'}</p>
           </footer>
           </div>
         </section>
