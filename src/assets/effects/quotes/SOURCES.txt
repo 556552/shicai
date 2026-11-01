@@ -1,0 +1,32 @@
+Spider-Man quote scene media
+Prepared: 2026-11-01
+Purpose: the four short dialogue scenes selected in this chat, stored locally for predictable loading and pausable playback. These are source-film excerpts, not generated images. Chinese dialogue is rendered by the application, not baked into these assets.
+
+responsibility.mp4 / responsibility.webp
+Work: Spider-Man (2002), Uncle Ben's advice.
+Page: https://tenor.com/view/great-power-great-responsibility-uncle-ben-spiderman-gif-14853793
+Media: https://media.tenor.com/hF3EJKmAK8gAAAPo/great-power-great-responsibility.mp4
+Processing: retain the original 1.600-second MP4; WebP poster captured at 0.5 seconds.
+
+mask.mp4 / mask.webp
+Work: Spider-Man: Into the Spider-Verse (2018), Miles's closing narration.
+Page: https://clip.cafe/spider-man-into-the-spider-verse-2018/i-i-never-thought-id-be-able-do-any-of-stuff-i/
+Media: https://clip.cafe/videos/i-i-never-thought-id-be-able-do-any-of-stuff-i.mp4
+Processing: retain source interval 6.25-9.60 seconds (3.35 seconds), containing the five-word mask quotation; bounded AVFoundation medium-quality MP4 export; WebP poster selected at 2.0 seconds of the retained excerpt (decoded frame approximately 1.967 seconds), showing Miles swinging in the city.
+The earlier spider-man-im-out preview was game footage and is intentionally not included.
+
+leap-of-faith.mp4 / leap-of-faith.webp
+Work: Spider-Man: Into the Spider-Verse (2018), Miles's leap into the inverted city.
+Page: https://tenor.com/view/spiderman-into-the-spiderverse-leap-of-faith-gif-22029585
+Media: https://media.tenor.com/JTspLl-L0MMAAAPo/spiderman-into-the-spiderverse-leap-of-faith.mp4
+Processing: retain source interval 4.0-9.8 seconds (5.8 seconds), omitting the static lead-in; bounded AVFoundation medium-quality MP4 export; WebP poster selected at 4.0 seconds of the retained excerpt with zero seek tolerance, showing Miles full-body against the inverted city.
+The associated leap-of-faith dialogue is spoken by Peter B. Parker, not Miles.
+
+brotherhood.mp4 / brotherhood.webp
+Work: Spider-Man: No Way Home (2021), Peter Three addressing the other two Peters.
+Page: https://tenor.com/view/i-love-you-guys-spider-man-peter-parker-tom-holland-andrew-garfield-gif-25180093
+Publisher: SpiderManMovie, Tenor Official Partner.
+Media: https://media.tenor.com/H13Vo6tc0y8AAAPo/i-love-you-guys-spider-man.mp4
+Processing: retain the original 1.88-second MP4; WebP poster captured at 0.8 seconds.
+
+All posters encoded as WebP quality 84 using sharp. Original composition, embedded subtitles and source imagery are preserved. Temporary GIFs and full source clips are not included.
