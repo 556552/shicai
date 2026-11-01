@@ -134,11 +134,10 @@ export async function restoreBackupData(conn, backup, options = {}) {
     })
     Object.assign(restoredSettings, remapRestoredQuoteSpotlightSettings(restoredSettings, backup.settings, restoredHistory))
     await saveSettingsToDb(conn, restoredSettings)
-    const { historyKeyToId, cardKeyToId } = restoredHistory
     await restoreBackupLearningAndFeedback(conn, backup, {
-      historyKeyToId,
+      historyKeyToId: restoredHistory.historyKeyToId,
       itemKeyToId,
-      memoryCardKeyToId: cardKeyToId,
+      memoryCardKeyToId: restoredHistory.cardKeyToId,
     })
     await restoreBackupWorkflowInstances(conn, backup, {
       groupKeyToId: groupNameToId,
