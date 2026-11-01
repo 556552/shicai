@@ -1185,8 +1185,6 @@ export function dispatchOfflineMutationCommandBackend(
   return invoker(command, payload, options)
 }
 
-const timerRuntimeEnvironment = import.meta.env as unknown as Record<string, unknown>
-
 function boundedTimerTimeout(value: unknown, fallback: number, min: number, max: number) {
   if (typeof value !== 'number' && typeof value !== 'string') return fallback
   const source = typeof value === 'string' ? value.trim() : value
@@ -1197,13 +1195,13 @@ function boundedTimerTimeout(value: unknown, fallback: number, min: number, max:
 
 // 中文注释：读取超时须盖过连接池等待（默认 15s）。过短会在冷启动时被浏览器先掐掉，界面误报不可用。
 const TIMER_READ_TIMEOUT_MS = boundedTimerTimeout(
-  timerRuntimeEnvironment.VITE_TIMER_READ_TIMEOUT_MS,
+  import.meta.env.VITE_TIMER_READ_TIMEOUT_MS,
   18_000,
   2_000,
   25_000,
 )
 const TIMER_ACTION_TIMEOUT_MS = boundedTimerTimeout(
-  timerRuntimeEnvironment.VITE_TIMER_ACTION_TIMEOUT_MS,
+  import.meta.env.VITE_TIMER_ACTION_TIMEOUT_MS,
   15_000,
   5_000,
   60_000,

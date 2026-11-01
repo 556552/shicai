@@ -124,8 +124,8 @@ declare global {
   }
 }
 
-const runtimeEnvironment = import.meta.env as unknown as Record<string, unknown>
-const configuredApiBase = runtimeEnvironment.VITE_API_BASE
+// 按字段读取让 Vite 只内联所需配置，避免整个生产环境对象进入首屏。
+const configuredApiBase: unknown = import.meta.env.VITE_API_BASE
 const API_BASE = typeof configuredApiBase === 'string' ? configuredApiBase.replace(/\/$/, '') : ''
 const ACCESS_TOKEN_KEY = 'random-token-studio-access-token'
 const ANALYTICS_ID_KEY = 'random-token-studio-analytics-id'

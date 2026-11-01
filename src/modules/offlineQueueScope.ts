@@ -10,8 +10,7 @@ const OFFLINE_DATASET_REPLACEMENT_COMMANDS = new Set([
   'restore_managed_backup',
 ])
 
-const runtimeEnvironment = import.meta.env as unknown as Record<string, unknown>
-const configuredApiBase = runtimeEnvironment.VITE_API_BASE
+const configuredApiBase: unknown = import.meta.env.VITE_API_BASE
 const DEFAULT_API_BASE = typeof configuredApiBase === 'string' ? configuredApiBase : ''
 
 let runtimeApiBase: string | null = null
