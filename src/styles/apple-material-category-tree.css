@@ -18,8 +18,8 @@
 }
 
 .material-category-action-menu {
-  width: 34px;
-  min-width: 34px;
+  width: max(34px, var(--category-disclosure-size, var(--apple-icon-control-height)));
+  min-width: max(34px, var(--category-disclosure-size, var(--apple-icon-control-height)));
   padding-inline: var(--apple-space-1-5);
   color: var(--apple-text-secondary);
 }

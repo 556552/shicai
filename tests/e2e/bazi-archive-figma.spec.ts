@@ -76,3 +76,48 @@ for (const width of [1440, 390]) {
     await page.screenshot({ path: testInfo.outputPath(`calendar-archive-long-name-${width}.png`) })
   })
 }
+
+test('calendar actions and candidate times remain readable with large text', async ({ page }, testInfo) => {
+  await calculateAndSave(page, '大字号档案')
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 1000 })
+    for (const size of [16, 32]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}px`
+        document.documentElement.dataset.theme = size === 32 ? 'dark' : 'light'
+      }, size)
+      await expect.poll(() => page.locator('.bazi-page').evaluate((root) => {
+        const issues: string[] = []
+        for (const control of root.querySelectorAll<HTMLElement>('.bazi-header-actions button, .bazi-archive-save button, .bazi-timeline button, .bazi-input-card summary,  .bazi-results summary, .bazi-pillar strong')) {
+          const outer = (control.closest('.bazi-pillar') ?? control).getBoundingClientRect()
+          const walker = document.createTreeWalker(control, NodeFilter.SHOW_TEXT)
+          while (walker.nextNode()) {
+            const node = walker.currentNode
+            if (!node.textContent?.trim() || node.parentElement?.closest('.visually-hidden')) continue
+            const range = document.createRange()
+            range.selectNodeContents(node)
+            for (const box of range.getClientRects()) {
+              if (box.width && (box.left < outer.left - 1 || box.right > outer.right + 1 || box.top < outer.top - 1 || box.bottom > outer.bottom + 1)) issues.push(`clipped text: ${node.textContent}`)
+            }
+          }
+        }
+        const row = root.querySelector('.bazi-archive-list article')!
+        const main = row.querySelector('.bazi-archive-main')!.getBoundingClientRect()
+        const compare = row.querySelector('.bazi-archive-compare')!.getBoundingClientRect()
+        const remove = row.querySelector('.native-icon-button')!.getBoundingClientRect()
+        if (main.right > compare.left || compare.right > remove.left || remove.right > row.getBoundingClientRect().right) issues.push('archive actions overlap')
+        return issues
+      })).toEqual([])
+      const compare = page.getByRole('button', { name: '加入比较 大字号档案', exact: true })
+      await expect.poll(() => compare.evaluate((button) => button.getBoundingClientRect().width)).toBeGreaterThanOrEqual((width === 320 ? 44 : 32) * size / 16)
+      await page.locator('.bazi-timeline').scrollIntoViewIfNeeded()
+      await page.screenshot({ path: testInfo.outputPath(`calendar-candidates-${width}-${size}.png`) })
+    }
+  }
+  const finalCandidate = page.locator('.bazi-timeline button').last()
+  await finalCandidate.scrollIntoViewIfNeeded()
+  await finalCandidate.click()
+  await expect(finalCandidate).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: '加入比较 大字号档案', exact: true }).click()
+  await expect(page.getByRole('button', { name: '取消比较 大字号档案', exact: true })).toHaveAttribute('aria-pressed', 'true')
+})

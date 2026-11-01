@@ -22,8 +22,6 @@
 .document-import-header,
 .document-import-toolbar,
 .document-import-footer,
-.import-report-header,
-.import-report-stats,
 .import-report-tools,
 .material-editor-header,
 .material-editor-footer,
@@ -75,10 +73,10 @@
   left: 50%;
   width: max-content;
   max-width: min(560px, calc(100vw - 36px));
-  align-items: center;
+  align-items: flex-start;
   margin: 0;
   border: 1px solid var(--apple-functional-glass-border);
-  border-radius: var(--apple-radius-pill);
+  border-radius: var(--apple-radius-panel);
   background: var(--apple-functional-glass);
   -webkit-backdrop-filter: var(--apple-material-regular);
   backdrop-filter: var(--apple-material-regular);
@@ -97,8 +95,12 @@
   -webkit-line-clamp: unset;
 }
 
+/* 长通知限定占屏高度；正文可滚动，关闭入口始终留在外侧。 */
 .technical-notice-content {
   min-width: 0;
+  max-height: 40dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
   display: grid;
   gap: var(--apple-space-1-5);
 }
@@ -112,6 +114,7 @@
 
 .technical-notice-details > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--apple-space-2);
   margin-top: var(--apple-space-1-5);
@@ -224,7 +227,6 @@
   align-items: flex-end;
 }
 
-.group-list,
 .material-list,
 .history-list,
 .quote-item-list,
@@ -296,7 +298,6 @@
   background: var(--semantic-status-warning-bg);
 }
 
-.group-row,
 .material-row,
 .quote-group-row,
 .quote-item-row,
@@ -309,23 +310,7 @@
   background: transparent;
 }
 
-.group-row {
-  position: relative;
-  overflow: hidden;
-  min-height: var(--apple-touch-height);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--apple-space-2);
-  padding: var(--apple-space-2) var(--apple-space-2-5) var(--apple-space-2) var(--apple-space-3);
-}
-
-.group-list:focus-visible {
-  outline: none;
-  box-shadow: inset 0 0 0 3px var(--semantic-focus-ring);
-}
-
-:is(.group-row, .quote-group-row).active,
+.quote-group-row.active,
 :is(.material-row, .history-row, .quote-item-row, .memory-review-row, .document-preview-item, .import-report-item):focus-within,
 .history-row:focus-visible,
 :is(.material-row, .history-row, .quote-item-row, .memory-review-row, .document-preview-item, .import-report-item, .import-task-item):hover {
@@ -339,48 +324,21 @@
   outline: none;
 }
 
-:is(.group-row, .quote-group-row).active,
+.quote-group-row.active,
 .document-preview-item.selected {
   color: var(--apple-selected);
   background: var(--apple-selection-soft);
 }
 
-:is(.group-row, .quote-group-row).active .group-main {
-  color: var(--apple-selected);
-}
-
-.group-main,
 .material-display-button {
   border-radius: calc(var(--apple-radius-control) - 1px);
 }
 
-.group-main {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--apple-space-2);
-  padding: 0;
-  background: transparent;
-  text-align: left;
-}
-
-.group-main span,
 .material-title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.group-main small {
-  min-width: 28px;
-  min-height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--apple-radius-pill);
-  font-size: var(--apple-type-caption);
 }
 
 .material-row {
@@ -443,11 +401,6 @@
   gap: var(--apple-space-1-5);
 }
 
-.group-main:focus-visible {
-  outline: none;
-  box-shadow: var(--apple-focus-ring);
-}
-
 .list-tools,
 .batch-tools,
 .bulk-area,
@@ -478,7 +431,6 @@
   background: transparent;
 }
 
-.group-main,
 .material-title,
 .quote-item-content strong,
 .import-report-item strong,
@@ -487,9 +439,7 @@
   color: var(--apple-text);
 }
 
-.group-main small,
 .stat-strip span,
-.import-report-stats span,
 .document-import-estimate span,
 .document-import-estimate b,
 .complex-draft-images span,
@@ -1441,38 +1391,10 @@
   color: var(--apple-link);
 }
 
-.memory-curve {
-  width: 100%;
-  height: 128px;
-  border-radius: var(--apple-radius-panel);
-  background: var(--apple-surface-solid);
-}
-
-.memory-curve path {
-  fill: none;
-  stroke: var(--apple-blue);
-  stroke-width: 4;
-  stroke-linecap: round;
-}
-
-.memory-curve circle {
-  fill: var(--apple-accent);
-}
-
 .memory-intervals {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--apple-space-1-5);
-}
-
-.memory-intervals span {
-  min-width: 0;
-  padding: var(--apple-space-1) var(--apple-space-1-5);
-  border-radius: var(--apple-radius-control);
-  color: var(--apple-text-secondary);
-  background: var(--apple-surface-solid);
-  font-size: var(--apple-type-caption-2);
-  text-align: center;
 }
 
 .memory-review-list,
@@ -1528,7 +1450,6 @@
 .quote-item-list,
 .history-list,
 .material-list,
-.group-list,
 .document-preview-list,
 .document-pdf-workbench,
 .document-import-preview {

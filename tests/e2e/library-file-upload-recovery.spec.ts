@@ -298,3 +298,70 @@ test('文件搜索 Escape 依次清空、返回素材与关闭素材库，并逐
   await expect(library).toBeHidden()
   await expect(page.locator('.material-library-card-main').filter({ hasText: '上传验证库' })).toBeFocused()
 })
+
+test('文件保存中转在大字号下完整显示标题、失败状态与重试操作', async ({ context, page }, info) => {
+  const name = '需要重新上传的完整学习文档与附件.txt'
+  const state = await mockUploads(context, { failFirst: [name] })
+  state.files[0].fileName = '完整学习方法与复习资料归档.md'
+  state.files[0].relativePath = state.files[0].fileName
+  await openFiles(page)
+  await fileInput(page).setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from('test') })
+  const row = uploadRow(page, name)
+  await expect(row).toContainText('资源保存模拟失败')
+  await page.setViewportSize({ width: 320, height: 900 })
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  const notice = page.locator('.native-toast-host')
+  await expect.poll(() => notice.evaluate((host) => {
+    const toast = host.querySelector('.native-toast')!.getBoundingClientRect()
+    const close = host.querySelector('.native-toast > .native-icon-button')!.getBoundingClientRect()
+    return toast.height <= innerHeight * 0.5 + 1 && close.left >= 0 && close.right <= innerWidth && close.top >= 0 && close.bottom <= innerHeight
+  })).toBe(true)
+  await notice.getByRole('button', { name: '关闭', exact: true }).click()
+  for (const scene of [{ width: 1440, size: 16, theme: 'light' }, { width: 1440, size: 32, theme: 'dark' }, { width: 390, size: 32, theme: 'light' }, { width: 320, size: 16, theme: 'light' }, { width: 320, size: 32, theme: 'dark' }]) {
+    await page.setViewportSize({ width: scene.width, height: 900 })
+    await page.evaluate(({ size, theme }) => { document.documentElement.style.fontSize = `${size}px`; document.documentElement.dataset.theme = theme }, scene)
+    // 检查实际排版尺寸：仅有 scrollWidth 断言会遗漏被压成零宽的状态列。
+    await expect.poll(() => page.locator('.library-files-dialog').evaluate((root) => {
+      const header = root.querySelector<HTMLElement>('.material-library-dialog-header')!
+      const title = header.querySelector<HTMLElement>('strong')!
+      const upload = root.querySelector<HTMLElement>('.library-file-upload-row:not(.library-file-upload-head)')!
+      const status = upload.querySelector('small')!.getBoundingClientRect()
+      const bounds = upload.getBoundingClientRect(), headerBounds = header.getBoundingClientRect()
+      const issue: string[] = []
+      if (title.scrollWidth > title.clientWidth + 1) issue.push('标题被省略')
+      if (status.width < Math.min(100, bounds.width / 2)) issue.push('上传状态被压缩')
+      for (const child of [...header.children, ...upload.children]) {
+        const rect = child.getBoundingClientRect(), parent = child.parentElement === header ? headerBounds : bounds
+        if (rect.left < parent.left - 1 || rect.right > parent.right + 1) issue.push('操作越过容器')
+        if (child.parentElement === header && (rect.top < parent.top || rect.bottom > parent.bottom)) issue.push('标题栏裁切')
+      }
+      return issue
+    })).toEqual([])
+    if (scene.width === 1440 && scene.size === 16) await expect.poll(() => page.locator('.library-files-dialog > header').evaluate((node) => node.getBoundingClientRect().height)).toBe(83)
+    if (scene.width === 320 && scene.size === 32) {
+      await row.scrollIntoViewIfNeeded()
+      await page.locator('.library-files-dialog').screenshot({ path: info.outputPath('file-upload-320-dark-large.png') })
+    }
+  }
+  await row.getByRole('button', { name: '重试', exact: true }).click()
+  await expect(row).toContainText('已保存')
+  expect(state.attempts).toHaveLength(2)
+  expect(state.attempts[1].requestId).toBe(state.attempts[0].requestId)
+  if (await notice.isVisible()) await notice.getByRole('button', { name: '关闭', exact: true }).click()
+  await row.getByRole('button', { name: '移除上传记录', exact: true }).click()
+  await expect(row).toHaveCount(0)
+  await page.locator('.library-file-open').filter({ hasText: state.files[0].fileName }).click()
+  const viewer = page.getByRole('dialog', { name: `查看文件：${state.files[0].fileName}` })
+  await expect(viewer.locator('.library-file-content')).toContainText('上传异常不能影响原正文')
+  await viewer.screenshot({ path: info.outputPath('file-viewer-320-dark-large.png') })
+  await viewer.getByRole('button', { name: '关闭文件查看器', exact: true }).click()
+  await expect(viewer).toBeHidden()
+  await page.locator('.library-file-open').filter({ hasText: name }).click()
+  const fallback = page.locator('.library-file-fallback-message')
+  await expect.poll(() => fallback.evaluate((node) => {
+    const frame = node.getBoundingClientRect()
+    return [...node.children].every((child) => { const rect = child.getBoundingClientRect(); return rect.top >= frame.top && rect.bottom <= frame.bottom })
+  })).toBe(true)
+  await page.locator('.library-file-fallback').getByRole('button', { name: '添加查看快照', exact: true }).scrollIntoViewIfNeeded()
+  await page.locator('.library-file-viewer').screenshot({ path: info.outputPath('file-fallback-320-dark-large.png') })
+})

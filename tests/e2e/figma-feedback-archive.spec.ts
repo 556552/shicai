@@ -48,7 +48,7 @@ test('Figma archive choice edits the password and retries encrypted imports in t
     const height = (selector: string) => element.querySelector(selector)!.getBoundingClientRect().height
     return { x: rect.x, y: rect.y, width: rect.width, height: rect.height, header: height('.native-sheet-header'), footer: height('.native-sheet-footer') }
   })
-  expect(geometry).toEqual({ x: 360, y: 275, width: 720, height: 450, header: 83, footer: 68 })
+  expect(geometry).toEqual({ x: 360, y: 275, width: 720, height: 450, header: 83, footer: Math.max(68, await resolvedCssLength(page, '--apple-control-height') + 32) })
   const appearance = await choice.locator('.feedback-archive-choice-sheet').evaluate((element, controlHeight) => {
     const sample = (selector: string) => {
       const node = element.querySelector(selector)!
@@ -106,3 +106,33 @@ test(`Figma archive import failures remain readable and clear for a new file at 
   await expect(archive.getByRole('status')).toContainText('归档合并完成：新增 1 条')
 })
 }
+
+test('archive import keeps its full title and actions at large text sizes', async ({ context, page }, info) => {
+  await page.setViewportSize({ width: 320, height: 1000 })
+  await mockFeedbackApp(context)
+  const archive = await openArchive(page)
+  await archive.locator('input[type="file"]').setInputFiles({ buffer: Buffer.from(JSON.stringify({ events: [importedEvent], version: 2 })), mimeType: 'application/json', name: 'large-text-feedback.json' })
+  const choice = page.getByRole('dialog', { name: '如何导入这份反馈归档？', exact: true })
+  await page.evaluate(() => document.documentElement.style.fontSize = '32px')
+  const sheet = choice.locator('.feedback-archive-choice-sheet')
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(value => document.documentElement.dataset.theme = value, theme)
+    await expect.poll(() => sheet.evaluate(element => {
+      const header = element.querySelector('.native-sheet-header')!.getBoundingClientRect()
+      const title = element.querySelector('.native-sheet-title')!.getBoundingClientRect()
+      return title.top >= header.top && title.bottom <= header.bottom
+    })).toBe(true)
+    for (const action of await choice.locator('.native-sheet-footer button').all()) await expect(action).toBeInViewport()
+    const password = choice.getByLabel('反馈归档密码（可选）', { exact: true })
+    await password.scrollIntoViewIfNeeded()
+    expect(await password.evaluate(element => {
+      const style = getComputedStyle(element)
+      return element.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) >= parseFloat(style.lineHeight)
+    })).toBe(true)
+    expect(await sheet.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`archive-large-${theme}.png`) })
+  }
+  await choice.getByRole('button', { name: '安全合并', exact: true }).click()
+  await expect(choice).toBeHidden()
+  await expect(archive.getByRole('status')).toContainText('归档合并完成：新增 1 条')
+})

@@ -260,7 +260,8 @@ textarea {
   border-color: transparent;
 }
 
-:is(.search-box, .row-actions, .display-card-tools) svg {
+/* 实心操作的图标继承前景，避免灰色覆盖主操作与危险确认。 */
+:is(.search-box, .row-actions, .display-card-tools) svg:not(:where(.primary, .native-button-primary, .native-button-danger-filled) *) {
   color: var(--apple-text-tertiary);
 }
 

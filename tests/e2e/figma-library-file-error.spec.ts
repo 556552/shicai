@@ -75,7 +75,7 @@ for (const scene of [{ width: 1440, height: 1000, theme: 'light' }, { width: 144
     await expect(sidebar.locator('.library-resource-link')).toHaveCount(2)
     await expect(viewer.getByRole('button', { name: '下载原文件', exact: true })).toBeEnabled()
     expect(reads.text).toBe(1)
-    const closeGlyph = await viewer.locator('.library-file-viewer-header .native-asset-icon').evaluate(async (element) => {
+    const closeGlyph = await viewer.getByRole('button', { name: '关闭文件查看器', exact: true }).locator('.native-asset-icon').evaluate(async (element) => {
       const rect = element.getBoundingClientRect()
       const mask = getComputedStyle(element).maskImage.match(/url\(["']?(.*?)["']?\)/)?.[1]
       return { width: rect.width, height: rect.height, loaded: Boolean(mask && (await fetch(mask)).ok) }

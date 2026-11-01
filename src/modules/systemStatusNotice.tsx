@@ -4,6 +4,7 @@ import { writeCodeBlockClipboardText } from '../codeBlockUtils'
 import { liveRegionRole, shouldAutoDismissNotice } from './a11yStatus'
 import { requestDiagnostic } from './requestDiagnostics'
 import { DialogPortal, NativeButton, NativeToast } from '../ui/native'
+import { scrollableKeyDown } from '../ui/scrollableKeyboard'
 
 type SystemStatusNoticeProps = {
   autoDismissMs?: number
@@ -28,7 +29,7 @@ export function TechnicalNoticeContent({ message }: { message: string }) {
   }
 
   return (
-    <div className="technical-notice-content">
+    <div className="technical-notice-content" tabIndex={0} onKeyDown={scrollableKeyDown}>
       <span>{diagnostic.message}</span>
       {diagnostic.requestId ? (
         <details className="technical-notice-details">

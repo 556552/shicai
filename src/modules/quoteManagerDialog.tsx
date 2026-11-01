@@ -319,6 +319,24 @@ export function QuoteManagerDialog({
   const [contextMenu, setContextMenu] = useState<{ quote: QuoteItem; x: number; y: number } | null>(null)
   const [exportFormat, setExportFormat] = useState<QuoteExportFormat>('text')
   const leaveWorkspaceChrome = useMobileTabBarLayout()
+  const [virtualHeights, setVirtualHeights] = useState({ normal: QUOTE_VIRTUAL_ROW_HEIGHT, editing: QUOTE_VIRTUAL_ROW_HEIGHT })
+  // 只测量已挂载行；编辑行通过既有 expandedRow 增高，不改变前序行的滚动锚点。
+  const measureQuoteRow = useCallback((row: HTMLElement | null) => {
+    if (!row) return
+    const measure = () => {
+      const list = row.parentElement
+      if (!list?.classList.contains('virtualized')) return
+      const style = getComputedStyle(row)
+      // CSS 高度不受弹窗开场 transform 影响，仍保留布局使用的小数精度。
+      const height = Number.parseFloat(style.height) + Number.parseFloat(style.marginTop) + Number.parseFloat(style.marginBottom) + (Number.parseFloat(getComputedStyle(list).rowGap) || 0)
+      const kind = row.classList.contains('editing') ? 'editing' : 'normal'
+      setVirtualHeights((current) => current[kind] === height ? current : { ...current, [kind]: height })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [])
   // 只在切换语录库时重判默认展开；条目分页返回后不要把用户已展开/收起的录入区弹回去。
   if (addOpenGroupId !== selectedGroupId) {
     setAddOpenGroupId(selectedGroupId)
@@ -586,7 +604,8 @@ export function QuoteManagerDialog({
               <VirtualFixedList
                 items={filteredQuoteItems}
                 threshold={QUOTE_VIRTUAL_THRESHOLD}
-                rowHeight={QUOTE_VIRTUAL_ROW_HEIGHT}
+                rowHeight={virtualHeights.normal}
+                expandedRow={editingQuoteId === null ? undefined : { index: filteredQuoteItems.findIndex((quote) => quote.id === editingQuoteId), extraHeight: Math.max(0, virtualHeights.editing - virtualHeights.normal) }}
                 overscan={IMPORT_REPORT_OVERSCAN}
                 className="quote-item-list"
                 renderRow={(quote) => (
@@ -594,6 +613,7 @@ export function QuoteManagerDialog({
                     className={editingQuoteId === quote.id ? 'quote-item-row editing' : 'quote-item-row'}
                     key={quote.id}
                     data-quote-id={quote.id}
+                    ref={measureQuoteRow}
                     tabIndex={0}
                     onContextMenu={(event) => openContextMenuFromPointer(event, quote)}
                     onKeyDown={(event) => {

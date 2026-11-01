@@ -2633,10 +2633,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
   gap: var(--apple-space-1);
 }
 
+/* 分类操作与展开区域共享触控尺寸，桌面沿用公共紧凑高度。 */
 .material-category-actions .native-icon-action {
-  width: 28px;
-  min-width: 28px;
-  min-height: 28px;
+  width: var(--category-disclosure-size, var(--apple-control-height));
+  min-width: var(--category-disclosure-size, var(--apple-control-height));
+  min-height: var(--category-disclosure-size, var(--apple-control-height));
 }
 
 .material-library-catalog {

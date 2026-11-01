@@ -65,14 +65,20 @@
 }
 
 .quote-list-tools {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(2, 92px) 100px 64px;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--apple-space-2);
   padding: var(--apple-space-2-5);
   border: 0;
   background: var(--semantic-canvas-raised);
 }
+
+/* 筛选宽度跟随字号，空间不足时换行，搜索仍占据可用余量。 */
+.quote-list-tools .search-box { flex: 1 1 10rem; }
+.quote-list-tools .native-menu-field { width: 5.75rem; }
+.quote-list-tools .native-menu-field:has(.quote-sort-select) { width: 6.25rem; }
+.quote-list-tools > .native-action-button { min-width: 4rem; }
 
 .quote-list-tools .native-search-field {
   padding-left: var(--apple-space-2);
@@ -156,12 +162,12 @@
   align-items: center;
 }
 
-/* 语录编辑默认保持列表密度，需要多行时仍可手动拉高。 */
+/* 去掉单行编辑的上下内边距，保留完整行框；多行仍可滚动或手动拉高。 */
 .quote-edit-value {
   height: var(--apple-control-height);
   min-height: var(--apple-control-height);
   max-height: 120px;
-  padding: var(--apple-space-1-5) var(--apple-space-2-5);
+  padding: 0 var(--apple-space-2-5);
   line-height: var(--apple-leading-ui);
   resize: vertical;
 }
@@ -237,9 +243,14 @@
   gap: var(--apple-space-2);
 }
 
-/* 固定行高必须和虚拟列表的 112px（104px 行 + 8px 间距）一致，长文本只在列表中折叠。 */
+/* 默认保留 104px 行高，按文字与操作增高并测量回填；滚动由占位管理，避免浏览器再调整锚点。 */
+.quote-item-list.virtualized {
+  overflow-anchor: none;
+  --quote-row-content: calc(3 * var(--apple-leading-caption) + var(--apple-space-1));
+  --quote-row-actions: 0px;
+}
 .quote-item-list.virtualized .quote-item-row {
-  height: 104px;
+  height: max(104px, calc(var(--quote-row-content) + var(--quote-row-actions) + 2 * var(--apple-space-2-5)));
   min-height: 104px;
   overflow: hidden;
 }
@@ -301,10 +312,6 @@
     overflow: hidden;
   }
 
-  .quote-manager .quote-input {
-    height: clamp(72px, 12dvh, 96px);
-  }
-
   .quote-manager .quote-group-panel {
     align-self: stretch;
     height: auto;
@@ -313,13 +320,19 @@
   }
 
   .quote-list-tools {
+    display: grid;
     grid-template-columns: minmax(0, 1fr) repeat(2, minmax(92px, 1fr));
   }
+
+  .quote-list-tools .native-menu-field { width: auto; }
 
   .quote-list-tools .native-action-button {
     grid-column: 1 / -1;
     justify-self: stretch;
   }
+
+  .quote-item-list.virtualized { --quote-row-actions: calc(var(--apple-touch-height) + var(--apple-space-2-5)); }
+  .quote-item-list.virtualized .row-actions { grid-column: 1 / -1; }
 
   .quote-item-row {
     grid-template-columns: auto minmax(0, 1fr);
@@ -335,8 +348,9 @@
 
 /* 筛选和编辑的窄屏规则随语录懒加载，避免被后载入的桌面规则覆盖。 */
 @media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
-  .quote-list-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quote-list-tools { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
   .quote-edit-form { grid-template-columns: minmax(0, 1fr); }
+  .quote-item-list.virtualized .quote-item-row.editing { --quote-row-content: max(calc(3 * var(--apple-leading-caption) + var(--apple-space-1)), calc(2 * var(--apple-touch-height) + var(--apple-space-2))); }
   .quote-list-tools :is(.search-box, .native-menu-field:has(.quote-sort-select), .native-action-button) {
     width: 100%;
     grid-column: 1 / -1;
@@ -345,7 +359,8 @@
 }
 
 .quote-manager .quote-manager-header {
-  flex: 0 0 83px;
+  flex: 0 0 auto;
+  min-height: 83px;
   padding: var(--apple-space-4);
   background: transparent;
   -webkit-backdrop-filter: none;
@@ -359,8 +374,9 @@
 }
 
 .quote-manager-header .native-icon-action {
-  width: 32px;
-  min-height: 32px;
+  width: var(--apple-icon-control-height);
+  flex-basis: var(--apple-icon-control-height);
+  min-height: var(--apple-icon-control-height);
   background: transparent;
 }
 
@@ -377,7 +393,7 @@
 }
 
 .quote-manager .group-create .native-icon-action {
-  width: 36px;
+  width: max(36px, var(--apple-icon-control-height));
 }
 
 .quote-manager .quote-group-list,
@@ -390,9 +406,12 @@
   border-radius: var(--apple-radius-card);
 }
 
-.quote-group-row [title="删除语录库"] {
-  width: 32px;
-  flex-basis: 32px;
+/* 文案按钮不套用图标固定宽度，保留完整编辑和删除标签。 */
+.quote-group-row .row-actions > button:has(span) {
+  width: auto;
+  min-width: max(var(--apple-icon-control-height), var(--apple-control-height));
+  flex-basis: auto;
+  padding-inline: var(--apple-space-1-5);
 }
 
 .quote-group-main strong {
@@ -431,7 +450,7 @@
 }
 
 .quote-manager .row-actions > button {
-  min-height: 36px;
+  min-height: max(36px, var(--apple-control-height));
   border-color: var(--semantic-border);
   font-weight: var(--apple-weight-medium);
 }
@@ -470,7 +489,7 @@
   }
 
   .quote-manager .quote-manager-header {
-    flex-basis: auto;
+    min-height: 0;
     padding: calc(var(--apple-space-2) + var(--apple-safe-area-top)) calc(var(--apple-space-3) + var(--apple-safe-area-right)) var(--apple-space-2) calc(var(--apple-space-3) + var(--apple-safe-area-left));
   }
 
@@ -480,6 +499,7 @@
 
   .quote-manager-header .native-icon-action {
     width: var(--apple-touch-height);
+    flex-basis: var(--apple-touch-height);
     min-height: var(--apple-touch-height);
   }
 }

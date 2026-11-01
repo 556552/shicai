@@ -9,7 +9,7 @@
 .material-relations-notice{padding:var(--apple-space-2-5) var(--apple-space-3);border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text-secondary);font-size: var(--apple-type-subheadline)}
 .material-relations-notice[role="alert"]{background:var(--apple-destructive-soft);color:var(--apple-destructive)}
 .material-relation-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--apple-space-3);padding:var(--apple-space-3-5);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface)}
-.material-relation-editor>.native-segmented-control,.material-relation-search,.material-relation-targets,.material-relation-context,.material-relation-editor>.button-row{grid-column:1/-1}
+.material-relation-search,.material-relation-targets,.material-relation-context,.material-relation-editor>.button-row{grid-column:1/-1}
 .material-relation-search,.material-relation-context,.material-relation-type-editor>label{display:grid;gap:var(--apple-space-1-5);color:var(--apple-text-secondary);font-size: var(--apple-type-caption)}
 .material-relation-targets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--apple-space-2);max-height:210px;overflow:auto}
 .material-relation-target,.material-relation-card,.material-relation-open{display:flex;min-width:0;text-align:left}
@@ -38,8 +38,8 @@
 .material-graph-node text{fill:var(--apple-text);font-size: var(--apple-type-caption-2);pointer-events:none}
 .material-graph-node-list{display:flex;gap:var(--apple-space-2);overflow:auto}
 .material-graph-node-list .material-relation-card{align-items:center;gap:var(--apple-space-2);min-width:190px;padding:var(--apple-space-2-5) var(--apple-space-3);color:var(--apple-text)}
-.material-relation-settings,.material-relation-help{border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface)}
-.material-relation-settings>summary,.material-relation-help>summary{display:flex;align-items:center;gap:var(--apple-space-2);padding:var(--apple-space-3) var(--apple-space-3-5);cursor:pointer;color:var(--apple-text-secondary)}
+.material-relation-help{border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface)}
+.material-relation-help>summary{display:flex;align-items:center;gap:var(--apple-space-2);padding:var(--apple-space-3) var(--apple-space-3-5);cursor:pointer;color:var(--apple-text-secondary)}
 .material-relation-type-list,.material-relation-type-editor,.material-projection-status,.material-relation-help p{margin:0 var(--apple-space-3-5) var(--apple-space-3)}
 .material-relation-help p{color:var(--apple-text-secondary);font-size: var(--apple-type-subheadline)}
 .material-relation-type-list{display:grid;gap:var(--apple-space-1-5)}
@@ -54,15 +54,17 @@
 .material-relation-summary button{padding:var(--apple-space-1-5) var(--apple-space-2-5);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-pill);background:var(--apple-control);color:var(--apple-text);font-size: var(--apple-type-caption)}
 .material-relation-path,.material-relation-filters{display:grid;gap:var(--apple-space-2);padding:var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-panel);background:var(--apple-surface)}
 .material-relation-path ol{display:flex;flex-wrap:wrap;gap:var(--apple-space-1-5);margin:0;padding:0;list-style:none}
+.material-relations-subview,.material-graph-workbench-dialog{--relation-control-height:max(36px,var(--apple-control-height))}
 .material-graph-workbench,
 .material-graph-workbench-dialog{
   display:grid
 }
 .material-graph-workbench{position:fixed;inset: 0;z-index:1200;place-items:center;padding:var(--apple-space-6);background:var(--apple-overlay)}
-.material-graph-workbench-dialog{grid-template-rows:83px minmax(0,1fr) 68px;width:min(1100px,100%);height:min(820px,calc(100vh - 48px));max-height:calc(100vh - 48px);overflow:hidden;border:0;border-radius:var(--apple-radius-dialog);background:var(--apple-surface-solid);box-shadow:var(--apple-shadow-dialog)}
+/* 标题和页脚按文字增长，正文独立滚动；默认字号仍保留既有最小槽位。 */
+.material-graph-workbench-dialog{grid-template-rows:minmax(83px,auto) minmax(0,1fr) minmax(68px,auto);width:min(1100px,100%);height:min(820px,calc(100vh - 48px));max-height:calc(100vh - 48px);overflow:hidden;border:0;border-radius:var(--apple-radius-dialog);background:var(--apple-surface-solid);box-shadow:var(--apple-shadow-dialog)}
 .material-graph-workbench-dialog>.native-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:var(--apple-space-3);padding:var(--apple-space-4);border-bottom:1px solid var(--apple-divider);background:var(--apple-surface)}
 .material-graph-workbench-dialog .native-dialog-title{font-size:var(--apple-type-title-2);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-section)}
-.material-graph-workbench-dialog>.native-dialog-header>.native-icon-button{width:32px;height:32px;min-height:32px;flex:0 0 32px;padding:0;border:0;background:transparent;color:var(--apple-text-secondary)}
+.material-graph-workbench-dialog>.native-dialog-header>.native-icon-button{width:var(--apple-icon-control-height);height:var(--apple-icon-control-height);flex:0 0 var(--apple-icon-control-height);padding:0;border:0;background:transparent;color:var(--apple-text-secondary)}
 .material-graph-workbench-dialog>.native-dialog-body{display:grid;padding:0;overflow:hidden}
 .material-graph-workbench-dialog>.native-dialog-footer{padding:0;border:0;background:var(--apple-surface)}
 .material-graph-workbench-dialog .material-graph-stack{min-height:0;align-content:start;gap:var(--apple-space-3);padding:var(--apple-space-4);overflow:auto}
@@ -70,8 +72,8 @@
 .material-graph-workbench-filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--apple-space-3);padding:0;border:0;background:transparent}
 .material-graph-workbench-filters :is(.native-select-field label,.material-relation-search){display:grid;width:100%;grid-column:auto;gap:var(--apple-space-1);padding:0;border:0;background:transparent}
 .material-graph-workbench-filters label>span:not(.native-select-control){font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption);color:var(--apple-text-secondary)}
-.material-graph-workbench-filters :is(select,input){width:100%;min-width:0;height:36px;min-height:36px;padding:var(--apple-space-1) var(--apple-space-2);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-field);background:var(--apple-surface);font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form)}
-.material-graph-workbench-refresh{justify-self:start;min-width:80px;height:36px;min-height:36px;padding:0 var(--apple-space-3);border:0;font-size:var(--apple-type-subheadline);line-height:var(--apple-leading-caption)}
+.material-graph-workbench-filters :is(select,input){width:100%;min-width:0;min-height:var(--relation-control-height);padding:var(--apple-space-1) var(--apple-space-2);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-field);background:var(--apple-surface);font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form)}
+.material-graph-workbench-refresh{justify-self:start;min-width:80px;min-height:var(--relation-control-height);padding:0 var(--apple-space-3);border:0;font-size:var(--apple-type-subheadline);line-height:var(--apple-leading-caption)}
 .material-graph-workbench-dialog .material-graph-canvas{display:block;height:280px;min-height:280px;border:0;border-radius:0;background:var(--apple-bg-elevated)}
 .material-graph-canvas[data-node-shape="rect"] .material-graph-node rect{fill:var(--apple-surface);stroke:var(--apple-separator);stroke-width:1;vector-effect:non-scaling-stroke}
 .material-graph-canvas[data-node-shape="rect"] .material-graph-node.highlight rect{stroke:var(--apple-accent)}
@@ -83,12 +85,12 @@
 .material-graph-workbench-dialog .material-graph-node-list small{font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
 .material-graph-workbench-footer{display:flex;width:100%;align-items:center;justify-content:space-between;gap:var(--apple-space-2);padding:var(--apple-space-4)}
 .material-graph-workbench-footer .material-graph-meta{min-width:0;color:var(--apple-text-secondary);font-size:var(--apple-type-caption)}
-.material-graph-workbench-footer>.native-action-button{margin-left:auto;min-width:64px;height:36px;min-height:36px;padding:0 var(--apple-space-3);border:0;font-size:var(--apple-type-subheadline);line-height:var(--apple-leading-caption)}
+.material-graph-workbench-footer>.native-action-button{flex:0 0 auto;margin-left:auto;min-width:64px;min-height:var(--relation-control-height);padding:0 var(--apple-space-3);border:0;font-size:var(--apple-type-subheadline);line-height:var(--apple-leading-caption)}
 @media(max-width:760px){.material-graph-workbench-filters{grid-template-columns:1fr}.material-graph-workbench-footer .material-graph-meta span{flex-wrap:wrap}}
 .material-relation-field{display:grid;gap:var(--apple-space-2)}
 .material-relation-field-chips{display:flex;flex-wrap:wrap;gap:var(--apple-space-1-5)}
 .material-relation-field-chips button{display:inline-flex;align-items:center;gap:var(--apple-space-1);padding:var(--apple-space-1) var(--apple-space-2);border-radius:var(--apple-radius-pill);background:var(--apple-control);color:var(--apple-text);font-size: var(--apple-type-caption)}
-@media(max-width:760px){.material-relations-toolbar{align-items:flex-start;flex-direction:column}.material-relation-editor,.material-relation-columns,.material-relation-type-editor{grid-template-columns:1fr}.material-relation-targets{grid-template-columns:1fr}.material-relation-editor>.native-select-field{grid-column:1/-1}.material-graph-canvas{min-height:260px}.material-graph-workbench{padding:0}.material-graph-workbench-dialog{height:100%;border-radius:0}}
+@media(max-width:760px){.material-relations-subview,.material-graph-workbench-dialog{--relation-control-height:var(--apple-touch-height)}.material-relations-toolbar{align-items:flex-start;flex-direction:column}.material-relation-editor,.material-relation-columns,.material-relation-type-editor{grid-template-columns:1fr}.material-relation-targets{grid-template-columns:1fr}.material-relation-editor>.native-select-field{grid-column:1/-1}.material-graph-canvas{min-height:260px}.material-graph-workbench{padding:0}.material-graph-workbench-dialog{height:100%;border-radius:0}}
 
 /* 关系页、编辑和类型设置使用独立子视图；图谱工作台与共享画布不受影响。 */
 .material-detail-dialog .material-relations-panel.material-relations-subview{gap:var(--apple-space-3);padding:0}
@@ -100,13 +102,14 @@
 .material-relations-subview :is(.material-relations-toolbar small,.material-relation-subview-header p){margin:0;color:var(--apple-text-secondary);font-size:var(--apple-type-body);line-height:var(--apple-leading-form)}
 .material-relations-subview .material-relation-subview-header{display:flex;align-items:start;justify-content:space-between;gap:var(--apple-space-3)}
 .material-relations-subview .material-relation-types-trigger{margin-left:auto}
-.material-relations-subview .material-relation-switch{width:auto;height:36px;gap:var(--apple-space-2);padding:0;background:transparent}
+.material-relations-subview .material-relation-switch{width:auto;max-width:100%;min-height:var(--relation-control-height);flex-wrap:wrap;gap:var(--apple-space-2);padding:0;background:transparent}
 .material-relations-subview .material-relation-switch>.native-segmented-thumb{display:none}
-.material-relations-subview .material-relation-switch>.native-segmented-option{flex:0 0 auto;min-width:64px;height:36px;padding-inline:var(--apple-space-3);background:var(--apple-control);color:var(--apple-text)}
-.material-relations-subview .material-relation-switch.has-thumb>.native-segmented-option.active{background:var(--apple-control)}
+.material-relations-subview .material-relation-switch>.native-segmented-option{flex:0 1 auto;min-width:64px;min-height:var(--relation-control-height);padding-inline:var(--apple-space-3);background:var(--apple-control);color:var(--apple-text)}
+/* 关系方向包含主客体，窄屏不能用省略号截断其中一方。 */
+.material-relations-subview .material-relation-switch>.native-segmented-option span{white-space:normal}
 .material-relations-subview .material-relation-overview-filters{gap:var(--apple-space-3);padding:0;border:0;border-radius:0;background:transparent}
 .material-relations-subview :is(.material-relation-overview-filters,.material-relation-editor,.material-relation-type-editor,.material-relation-type-options) .native-select-field>label{display:grid;width:100%;gap:var(--apple-space-1);padding:0;border:0;background:transparent}
-.material-relations-subview :is(.material-relation-overview-filters,.material-relation-editor,.material-relation-type-editor,.material-relation-type-options) :is(select.native-select,input.native-text-field){width:100%;min-width:0;height:36px;min-height:36px;padding:var(--apple-space-1) var(--apple-space-2);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-field);background:var(--apple-surface);color:var(--apple-text);font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form)}
+.material-relations-subview :is(.material-relation-overview-filters,.material-relation-editor,.material-relation-type-editor,.material-relation-type-options) :is(select.native-select,input.native-text-field){width:100%;min-width:0;min-height:var(--relation-control-height);padding:var(--apple-space-1) var(--apple-space-2);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-field);background:var(--apple-surface);color:var(--apple-text);font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form)}
 .material-graph-workbench-filters select.native-select,.material-relations-subview .native-select-control select.native-select{padding-inline-end:var(--apple-space-8)}
 .material-relations-subview :is(.native-select-label,.material-relation-search>span,.material-relation-type-editor>label>span,.material-relation-type-color-field>span){color:var(--apple-text-secondary);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
 .material-relations-subview :is(.material-relation-editor,.material-relation-type-editor){grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--apple-space-3);margin:0;padding:0;border:0;border-radius:0;background:transparent}
@@ -156,63 +159,4 @@
   .material-relations-subview .material-relation-editor>.material-relation-search{grid-column:1/-1}
   .material-relations-subview .material-relation-subview-header{flex-wrap:wrap}
   .material-relations-subview .material-relation-editor>.material-relation-switch>.native-segmented-option{min-width:0}
-}
-
-.material-graph-empty-dialog {
-  border: 0;
-  border-radius: var(--apple-radius-dialog);
-  width: min(720px, 100%);
-  height: min(323px, calc(100dvh - 32px));
-}
-
-.material-graph-empty-dialog .native-dialog-header {
-  height: 83px;
-  padding: var(--apple-space-4);
-  background: var(--apple-surface);
-  min-height: 83px;
-  flex: 0 0 83px;
-}
-
-.material-graph-empty-dialog .native-dialog-body {
-  padding: var(--apple-space-3);
-}
-
-.material-graph-empty-content {
-  display: grid;
-  justify-items: start;
-  gap: var(--apple-space-3);
-}
-
-.material-graph-empty-content > strong {
-  font-size: var(--apple-type-title-2);
-  font-weight: var(--apple-weight-medium);
-  line-height: var(--apple-leading-section);
-}
-
-.material-graph-empty-content > p {
-  margin: 0;
-  color: var(--apple-text-secondary);
-  line-height: var(--apple-leading-body);
-}
-
-.material-graph-empty-content > small {
-  color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption);
-  line-height: var(--apple-leading-caption);
-}
-
-.material-graph-empty-content > .native-asset-icon {
-  color: var(--apple-text-secondary);
-}
-
-.material-graph-empty-dialog .native-dialog-header .native-icon-button {
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-}
-
-.material-graph-empty-content > .native-action-button {
-  min-width: 0;
-  border: 0;
-  padding-inline: var(--apple-space-3);
 }

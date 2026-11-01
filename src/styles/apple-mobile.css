@@ -136,14 +136,6 @@
     -webkit-box-orient: vertical;
   }
 
-  .system-notice-layer {
-    top: auto;
-    right: calc(var(--apple-space-2-5) + env(safe-area-inset-right));
-    bottom: calc(var(--mobile-nav-height) + var(--apple-space-2-5) + env(safe-area-inset-bottom));
-    left: calc(var(--apple-space-2-5) + env(safe-area-inset-left));
-    width: auto;
-  }
-
   .system-status-notice.notice {
     top: auto;
     right: calc(var(--apple-space-2-5) + env(safe-area-inset-right));

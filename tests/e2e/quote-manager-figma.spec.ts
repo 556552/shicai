@@ -3,7 +3,7 @@ import { mockFeedbackApp } from './feedback-fixture'
 
 const createdAt = '2026-10-27 10:00:00'
 
-async function openQuoteManager(context: BrowserContext, page: Page) {
+async function openQuoteManager(context: BrowserContext, page: Page, quoteCount = 3, reducedMotion: 'reduce' | 'no-preference' = 'reduce') {
   const failedAssets: string[] = []
   page.on('requestfailed', (request) => {
     if (/\.(?:svg|png)(?:\?|$)/.test(request.url())) failedAssets.push(request.url())
@@ -12,7 +12,7 @@ async function openQuoteManager(context: BrowserContext, page: Page) {
     if (response.status() >= 400 && /\.(?:svg|png)(?:\?|$)/.test(response.url())) failedAssets.push(response.url())
   })
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.emulateMedia({ reducedMotion })
   await mockFeedbackApp(context)
   await context.addInitScript(() => {
     localStorage.setItem('random-token-studio-workspace-module', 'generator')
@@ -26,10 +26,10 @@ async function openQuoteManager(context: BrowserContext, page: Page) {
   // 公共桩的首轮懒模块先完成读取，随后重载不打断尚在下载的顶栏模块。
   await page.waitForLoadState('networkidle')
   const groups = [
-    { id: 1, name: '默认语录库', itemCount: 2, createdAt, updatedAt: createdAt },
+    { id: 1, name: '默认语录库', itemCount: quoteCount - 1, createdAt, updatedAt: createdAt },
     { id: 2, name: '远端语录库', itemCount: 1, createdAt, updatedAt: createdAt },
   ]
-  const quotes = [1, 2, 3].map((id) => ({
+  const quotes = Array.from({ length: quoteCount }, (_, index) => index + 1).map((id) => ({
     id, groupId: id === 3 ? 2 : 1, revision: 1,
     value: id === 3 ? '仅在远端分页中出现的语录' : `保持专注与持续复习 ${id}`,
     tags: [] as string[], enabled: true, weight: 1, pinned: false, clickCount: 0,
@@ -95,7 +95,8 @@ async function openQuoteManager(context: BrowserContext, page: Page) {
   await page.locator('.topbar-more-menu').getByRole('button', { name: '语录管理', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: '随机语录管理', exact: true })
   await expect(dialog).toBeVisible()
-  await expect(dialog.locator('.quote-item-row')).toHaveCount(2)
+  await expect(dialog.locator('.quote-item-row').first()).toBeVisible()
+  if (quoteCount === 3) await expect(dialog.locator('.quote-item-row')).toHaveCount(2)
   await stableLayout(page)
   return { data, dialog, queries, writes, failedAssets }
 }
@@ -227,4 +228,99 @@ test('G11 narrow screen keeps the library, filters and composer controls within 
   await lastControl.scrollIntoViewIfNeeded()
   await expect(lastControl).toBeInViewport()
   await expect(dialog.getByRole('button', { name: '关闭语录管理', exact: true })).toBeVisible()
+})
+
+test('quote filters and inline editing retain readable controls at enlarged text sizes', async ({ context, page }, testInfo) => {
+  const { dialog } = await openQuoteManager(context, page)
+  const row = dialog.locator('.quote-item-row').first()
+  await row.getByTitle('更多语录操作', { exact: true }).click()
+  await page.getByRole('menuitem', { name: '编辑语录', exact: true }).click()
+  const field = row.getByRole('textbox', { name: '语录内容', exact: true })
+  await field.fill('单行编辑')
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 1000 })
+    for (const size of [16, 32]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = `${size}px`
+        document.documentElement.dataset.theme = size === 32 ? 'dark' : 'light'
+      }, size)
+      // 等候字体与尺寸落定，检查真实文本框行框和原生选择器的溢出。
+      await expect.poll(() => dialog.evaluate((root) => {
+        const field = root.querySelector<HTMLTextAreaElement>('.quote-edit-value')!
+        const style = getComputedStyle(field)
+        const issues: string[] = []
+        if (field.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) < parseFloat(style.lineHeight)) issues.push('textarea line is clipped')
+        for (const select of root.querySelectorAll<HTMLSelectElement>('.quote-list-tools select')) {
+          if (select.scrollWidth > select.clientWidth + 1) issues.push(`select is clipped: ${select.value}`)
+        }
+        const bounds = field.getBoundingClientRect()
+        if (bounds.left < 0 || bounds.right > innerWidth) issues.push('editor is outside viewport')
+        return issues
+      })).toEqual([])
+      const minimum = width === 320 ? 44 * size / 16 : Math.max(36, 28 * size / 16)
+      await expect.poll(() => row.getByTitle('保存', { exact: true }).evaluate((button) => button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(minimum)
+      const save = row.getByTitle('保存', { exact: true })
+      await expect(save.locator('svg')).toHaveCSS('color', await save.evaluate((button) => getComputedStyle(button).color))
+      await field.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: testInfo.outputPath(`quote-edit-${width}-${size}.png`) })
+    }
+  }
+  await row.getByTitle('取消', { exact: true }).click()
+  await expect(row).toContainText('保持专注与持续复习 1')
+  await dialog.getByRole('button', { name: '关闭语录管理', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+})
+
+test('virtual quote rows keep editing and the final item reachable after text scaling', async ({ context, page }, testInfo) => {
+  const { dialog } = await openQuoteManager(context, page, 120)
+  const list = dialog.locator('.quote-item-list.virtualized')
+  const row = list.locator('.quote-item-row').first()
+  await expect(row).toHaveCSS('height', '104px')
+  await page.setViewportSize({ width: 320, height: 844 })
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  await row.scrollIntoViewIfNeeded()
+  await row.getByTitle('更多语录操作', { exact: true }).click()
+  await page.getByRole('menuitem', { name: '编辑语录', exact: true }).click()
+  await expect.poll(() => row.evaluate((element) => {
+    const outer = element.getBoundingClientRect()
+    return [...element.querySelectorAll<HTMLElement>('textarea, .quote-edit-weight input, .row-actions button')].flatMap((control) => {
+      const box = control.getBoundingClientRect()
+      return box.left >= outer.left && box.right <= outer.right && box.top >= outer.top && box.bottom <= outer.bottom ? [] : [`${control.getAttribute('aria-label')}: ${JSON.stringify({ outer: outer.toJSON(), control: box.toJSON() })}`]
+    })
+  })).toEqual([])
+  await row.screenshot({ path: testInfo.outputPath('quote-virtual-editor-320-32.png') })
+  await row.getByTitle('取消', { exact: true }).click()
+  await expect(row.locator('.quote-edit-form')).toHaveCount(0)
+  // 实际滚到分页尾部，确认虚拟占位采用新行高，既不全量挂载也不留下空白尾部。
+  await list.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await expect(list.locator('[data-quote-id="120"]')).toBeVisible()
+  expect(await list.locator('.quote-item-row').count()).toBeLessThan(119)
+  const finalRow = list.locator('[data-quote-id="120"]')
+  await finalRow.getByTitle('更多语录操作', { exact: true }).click()
+  await page.getByRole('menuitem', { name: '编辑语录', exact: true }).click()
+  const finalField = finalRow.getByRole('textbox', { name: '语录内容', exact: true })
+  // 输入操作前先验证焦点，避免 fill() 自己聚焦而掩盖虚拟窗口卸载。
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await expect(finalField).toBeFocused()
+  await finalField.fill('尾项编辑保持焦点')
+  await expect(finalField).toBeFocused()
+  await expect(finalField).toHaveValue('尾项编辑保持焦点')
+  await finalRow.getByTitle('取消', { exact: true }).click()
+  await expect(finalRow).toContainText('保持专注与持续复习 120')
+  await expect(finalRow).toBeInViewport()
+})
+
+test('virtual quote spacers match layout height after the opening animation', async ({ context, page }) => {
+  const { dialog, data } = await openQuoteManager(context, page, 120, 'no-preference')
+  await dialog.locator('.quote-manager').evaluate((manager) => Promise.all(manager.getAnimations().map((animation) => animation.finished)))
+  // 变换动画不改变布局高度，结束后占位必须仍对应完整的行高与外边距。
+  await expect.poll(() => dialog.locator('.quote-item-list.virtualized').evaluate((list, total) => {
+    const rows = [...list.querySelectorAll<HTMLElement>('.quote-item-row')]
+    const row = rows[0]
+    const style = getComputedStyle(row)
+    const stride = row.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom) + (parseFloat(getComputedStyle(list).rowGap) || 0)
+    const spacer = list.querySelector<HTMLElement>('.list-virtual-spacer')!
+    return Math.abs(parseFloat(spacer.style.height) - (total - rows.length) * stride)
+  }, data.quoteItems.length)).toBeLessThan(0.1)
 })

@@ -12,7 +12,7 @@
   min-width: 0;
   min-height: var(--apple-control-height);
   display: grid;
-  grid-template-columns: 20px minmax(0, 1fr) auto auto;
+  grid-template-columns: var(--category-disclosure-size, 20px) minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--apple-space-1-5);
   padding: var(--apple-space-1) var(--apple-space-2) var(--apple-space-1) calc(var(--apple-space-1-5) + var(--category-outline-indent));
@@ -49,9 +49,9 @@
 
 .category-outline-disclosure,
 .category-outline-disclosure-placeholder {
-  width: 20px;
-  min-width: 20px;
-  min-height: 28px;
+  width: var(--category-disclosure-size, 20px);
+  min-width: var(--category-disclosure-size, 20px);
+  min-height: var(--category-disclosure-size, 28px);
   display: grid;
   place-items: center;
   padding: 0;
@@ -127,6 +127,12 @@
 
 .category-outline-mobile {
   display: none;
+}
+
+/* 宽屏触控仍显示树形目录；展开和整理操作使用完整触控区域。 */
+@media (pointer: coarse) {
+  .category-outline { --category-disclosure-size: var(--apple-touch-height); }
+  .category-outline-row > .category-outline-actions { grid-column: 2 / -1; }
 }
 
 @media (hover: hover) and (pointer: fine) {

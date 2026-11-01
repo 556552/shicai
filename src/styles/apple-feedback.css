@@ -296,10 +296,11 @@
 /* B70：复用反馈面板外观，密码与错误留在当前 720×450 居中弹层内。 */
 .feedback-archive-choice-sheet {
   width: min(720px, 100%);
-  height: min(450px, calc(100dvh - 40px));
+  height: min(28.125rem, calc(100dvh - 40px));
 }
 
-.feedback-archive-choice-sheet > .native-sheet-header { height: 83px; }
+/* 归档标题允许换行，保留默认标题栏尺寸。 */
+.feedback-archive-choice-sheet > .native-sheet-header { min-height: 83px; }
 
 .feedback-archive-notice,
 .feedback-archive-error,
@@ -329,8 +330,7 @@
 
 .feedback-archive-password > .native-text-field {
   height: var(--apple-control-height);
-  min-height: var(--apple-control-height);
-  padding: var(--apple-space-2);
+  padding: 0 var(--apple-space-2);
   border-radius: var(--apple-space-1-5);
 }
 
@@ -343,7 +343,6 @@
 }
 
 .feedback-archive-choice-actions > button {
-  height: var(--apple-control-height);
   min-height: var(--apple-control-height);
   padding: 0 var(--apple-space-3);
   font-size: var(--apple-type-subheadline);
