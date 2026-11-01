@@ -1,5 +1,5 @@
 /* 中文注释：访问门禁是首屏唯一样式表——完整令牌随 AuthenticatedApp 懒加载，此处必须自给自足。
-   因此每个 var() 都带上与令牌等值的兜底，令牌仍是唯一真相源，令牌未到位时首屏也不会塌成裸样式。 */
+   因此每个 var() 都带上与令牌等值的兜底；字号和触控使用 rem，认证前也尊重用户文字大小。 */
 :root {
   color-scheme: light dark;
   --gate-canvas: var(--user-appearance-canvas, light-dark(#ffffff, #1f1f1f));
@@ -23,12 +23,15 @@
   background: var(--apple-bg, var(--gate-canvas, Canvas));
 }
 
+/* 切换主题时同时重算根文字色，避免继承正文保留上一次主题的前景。 */
 :root[data-theme="dark"] {
   color-scheme: dark;
+  color: var(--apple-text, var(--gate-text, CanvasText));
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
+  color: var(--apple-text, var(--gate-text, CanvasText));
 }
 
 * { box-sizing: border-box; }
@@ -38,45 +41,45 @@ button, input { font: inherit; }
 
 /* 共享品牌只依赖入口样式；印章作为装饰图形保持比例，品牌文字仍随字号缩放。 */
 .entry-brand { display: flex; align-items: center; gap: var(--apple-space-3, 12px); min-width: 0; min-height: 44px; color: var(--apple-text, var(--gate-text, CanvasText)); }
-.entry-brand-stamp { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: var(--apple-radius-card, 12px); color: var(--semantic-text-on-action, white); background: var(--gate-brand, Highlight); font-family: var(--gate-serif, serif); font-size: min(var(--apple-type-title-1, 28px), 28px); font-weight: var(--apple-weight-medium, 500); line-height: 1; }
+.entry-brand-stamp { display: grid; place-items: center; flex: 0 0 44px; width: 44px; height: 44px; border-radius: var(--apple-radius-card, 12px); color: var(--semantic-text-on-action, white); background: var(--gate-brand, Highlight); font-family: var(--gate-serif, serif); font-size: min(var(--apple-type-title-1, 1.75rem), 28px); font-weight: var(--apple-weight-medium, 500); line-height: 1; }
 .entry-brand-copy { display: grid; min-width: 0; }
-.entry-brand-copy strong { font-size: var(--apple-type-title-2, 20px); line-height: var(--apple-leading-heading, 1.3); font-weight: var(--apple-weight-bold, 700); }
-.entry-brand-copy small { font-size: var(--apple-type-caption, 12px); line-height: var(--apple-leading-ui, 1.35); color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); overflow-wrap: anywhere; }
+.entry-brand-copy strong { font-size: var(--apple-type-title-2, 1.25rem); line-height: var(--apple-leading-heading, 1.3); font-weight: var(--apple-weight-bold, 700); }
+.entry-brand-copy small { font-size: var(--apple-type-caption, 0.75rem); line-height: var(--apple-leading-ui, 1.35); color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); overflow-wrap: anywhere; }
 
 .access-gate-shell { display: grid; grid-template-columns: minmax(0, 736fr) minmax(0, 704fr); min-height: 100dvh; color: var(--apple-text, var(--gate-text, CanvasText)); background: var(--apple-bg, var(--gate-canvas, Canvas)); }
 .access-gate-story { min-width: 0; padding: var(--apple-space-16, 64px); background: var(--apple-sidebar, var(--gate-sidebar, Canvas)); }
 .access-gate-story-body { margin-top: var(--gate-story-offset, 148px); }
-.access-gate-motto { margin: 0 0 var(--apple-space-10, 40px); font-family: var(--apple-serif-font, var(--gate-serif, serif)); font-size: calc(var(--apple-type-metric, 36px) * 4 / 3); font-weight: var(--apple-weight-medium, 500); line-height: var(--apple-leading-reading, 1.7); }
+.access-gate-motto { margin: 0 0 var(--apple-space-10, 40px); font-family: var(--apple-serif-font, var(--gate-serif, serif)); font-size: calc(var(--apple-type-metric, 2.25rem) * 4 / 3); font-weight: var(--apple-weight-medium, 500); line-height: var(--apple-leading-reading, 1.7); }
 .access-gate-poem { display: flex; flex-direction: column; max-width: 608px; font-family: var(--apple-serif-font, var(--gate-serif, serif)); color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); }
 .access-gate-poem::before { content: ""; width: 40px; height: 3px; margin-bottom: var(--apple-space-6, 24px); background: var(--apple-accent, var(--gate-accent, Highlight)); }
-.access-gate-poem p, .access-gate-poem strong { margin: 0; font-size: var(--apple-type-title-2, 20px); font-weight: var(--apple-weight-medium, 500); line-height: var(--apple-leading-reading, 1.7); }
-.access-gate-story-caption { margin: clamp(var(--apple-space-10, 40px), 8.8vh, calc(var(--apple-space-11, 44px) * 2)) 0 0; font-size: var(--apple-type-subheadline, 13px); line-height: var(--apple-leading-body, 1.55); color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); }
+.access-gate-poem p, .access-gate-poem strong { margin: 0; font-size: var(--apple-type-title-2, 1.25rem); font-weight: var(--apple-weight-medium, 500); line-height: var(--apple-leading-reading, 1.7); }
+.access-gate-story-caption { margin: clamp(var(--apple-space-10, 40px), 8.8vh, calc(var(--apple-space-11, 44px) * 2)) 0 0; font-size: var(--apple-type-subheadline, 0.8125rem); line-height: var(--apple-leading-body, 1.55); color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); }
 .access-gate-access { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: var(--apple-space-12, 48px); }
 .access-gate-card { width: min(400px, 100%); display: grid; gap: var(--apple-space-6, 24px); margin: 0; }
-.access-gate-eyebrow { color: var(--apple-accent, var(--gate-accent, Highlight)); font-size: var(--apple-type-subheadline, 13px); font-weight: var(--apple-weight-medium, 500); line-height: var(--apple-leading-body, 1.55); }
+.access-gate-eyebrow { color: var(--apple-accent, var(--gate-accent, Highlight)); font-size: var(--apple-type-subheadline, 0.8125rem); font-weight: var(--apple-weight-medium, 500); line-height: var(--apple-leading-body, 1.55); }
 .access-gate-heading { display: grid; gap: var(--apple-space-2, 8px); }
-.access-gate-card h1 { margin: 0; font-size: var(--apple-type-statistic, 32px); font-weight: var(--apple-weight-bold, 700); line-height: var(--apple-leading-body, 1.5); }
-.access-gate-card p { margin: 0; color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); font-size: var(--apple-type-headline, 14px); line-height: var(--apple-leading-body, 1.5); }
+.access-gate-card h1 { margin: 0; font-size: var(--apple-type-statistic, 2rem); font-weight: var(--apple-weight-bold, 700); line-height: var(--apple-leading-body, 1.5); }
+.access-gate-card p { margin: 0; color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); font-size: var(--apple-type-headline, 0.875rem); line-height: var(--apple-leading-body, 1.5); }
 .access-gate-field { display: grid; gap: var(--apple-space-1-5, 6px); min-width: 0; }
-.access-gate-field label { font-size: var(--apple-type-caption, 12px); line-height: var(--apple-leading-caption, 18px); }
-.access-gate-input { width: 100%; min-width: 0; min-height: 44px; padding: var(--apple-space-2, 8px) var(--apple-space-2-5, 10px); border: 1px solid var(--apple-separator, var(--gate-separator, GrayText)); border-radius: var(--apple-radius-field, 6px); background: var(--apple-input, var(--gate-surface, Canvas)); color: var(--apple-text, var(--gate-text, CanvasText)); font-size: var(--apple-type-form-mobile, 16px); line-height: var(--apple-leading-body, 1.5); }
+.access-gate-field label { font-size: var(--apple-type-caption, 0.75rem); line-height: var(--apple-leading-caption, 1.125rem); }
+.access-gate-input { width: 100%; min-width: 0; min-height: var(--apple-touch-height, 2.75rem); padding: var(--apple-space-2, 8px) var(--apple-space-2-5, 10px); border: 1px solid var(--apple-separator, var(--gate-separator, GrayText)); border-radius: var(--apple-radius-field, 6px); background: var(--apple-input, var(--gate-surface, Canvas)); color: var(--apple-text, var(--gate-text, CanvasText)); font-size: var(--apple-type-form-mobile, 1rem); line-height: var(--apple-leading-body, 1.5); }
 .access-gate-input:focus { border-color: var(--apple-accent, var(--gate-accent, Highlight)); }
-.access-gate-submit { width: 100%; min-height: 44px; padding: var(--apple-space-2-5, 10px) var(--apple-space-3, 12px); border: 0; border-radius: var(--apple-radius-control, 8px); color: var(--semantic-text-on-action, white); background: var(--apple-accent, var(--gate-accent, Highlight)); font-size: var(--apple-type-headline, 14px); line-height: var(--apple-leading-form, 22px); font-weight: var(--apple-weight-medium, 500); cursor: pointer; }
+.access-gate-submit { width: 100%; min-height: var(--apple-touch-height, 2.75rem); padding: var(--apple-space-2-5, 10px) var(--apple-space-3, 12px); border: 0; border-radius: var(--apple-radius-control, 8px); color: var(--semantic-text-on-action, white); background: var(--apple-accent, var(--gate-accent, Highlight)); font-size: var(--apple-type-headline, 0.875rem); line-height: var(--apple-leading-form, 1.375rem); font-weight: var(--apple-weight-medium, 500); cursor: pointer; }
 .access-gate-submit:hover:not(:disabled), .app-error-button:hover:not(:disabled) { background: var(--apple-accent-hover, var(--user-appearance-action-hover, light-dark(#c60018, #c60018))); }
 .access-gate-submit:active:not(:disabled), .app-error-button:active:not(:disabled) { background: var(--apple-accent-pressed, var(--user-appearance-action-pressed, light-dark(#bb0014, #bb0014))); }
 .access-gate-submit:disabled, .app-error-button:disabled { cursor: default; color: var(--apple-text-tertiary, var(--gate-text-tertiary, GrayText)); background: var(--apple-control, light-dark(#f2f2f4, #343436)); opacity: 1; }
 .access-gate-help { display: grid; gap: var(--apple-space-2, 8px); min-width: 0; padding: var(--apple-space-4, 16px); border-radius: var(--apple-radius-card, 12px); background: var(--apple-surface-elevated, var(--gate-raised, Canvas)); }
-.access-gate-help strong { font-size: var(--apple-type-subheadline, 13px); line-height: var(--apple-leading-body, 1.55); font-weight: var(--apple-weight-medium, 500); }
-.access-gate-help p { font-size: var(--apple-type-subheadline, 13px); line-height: var(--apple-leading-body, 1.55); }
-.access-gate-checking { min-height: 44px; display: grid; place-items: center; border-radius: var(--apple-radius-control, 8px); color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); background: var(--apple-surface-secondary, var(--gate-raised, Canvas)); }
-.access-gate-notice { padding: var(--apple-space-2-5, 10px) var(--apple-space-3, 12px); border-radius: var(--apple-radius-control, 8px); color: var(--apple-destructive, var(--gate-danger, MarkText)); background: var(--semantic-status-danger-bg, light-dark(#fbeeec, rgba(255, 107, 99, 0.16))); font-size: var(--apple-type-subheadline, 13px); line-height: var(--apple-leading-body, 1.55); }
+.access-gate-help strong { font-size: var(--apple-type-subheadline, 0.8125rem); line-height: var(--apple-leading-body, 1.55); font-weight: var(--apple-weight-medium, 500); }
+.access-gate-help p { font-size: var(--apple-type-subheadline, 0.8125rem); line-height: var(--apple-leading-body, 1.55); }
+.access-gate-checking { min-height: var(--apple-touch-height, 2.75rem); display: grid; place-items: center; border-radius: var(--apple-radius-control, 8px); color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); background: var(--apple-surface-secondary, var(--gate-raised, Canvas)); }
+.access-gate-notice { padding: var(--apple-space-2-5, 10px) var(--apple-space-3, 12px); border-radius: var(--apple-radius-control, 8px); color: var(--apple-destructive, var(--gate-danger, MarkText)); background: var(--semantic-status-danger-bg, light-dark(#fbeeec, rgba(255, 107, 99, 0.16))); font-size: var(--apple-type-subheadline, 0.8125rem); line-height: var(--apple-leading-body, 1.55); }
 .access-gate-footer { display: grid; gap: var(--apple-space-3, 12px); width: min(400px, 100%); margin-top: calc(var(--apple-space-9, 36px) * 2); color: var(--apple-text-secondary, var(--gate-text-secondary, GrayText)); }
-.access-gate-footer > p { margin: 0; font-size: var(--apple-type-caption, 12px); line-height: var(--apple-leading-caption, 18px); }
+.access-gate-footer > p { margin: 0; font-size: var(--apple-type-caption, 0.75rem); line-height: var(--apple-leading-caption, 1.125rem); }
 
 /* 崩溃边界保留原有居中卡片，不跟随登录页的左右分区。 */
 .app-error-fallback { min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: max(var(--apple-space-4-5, 18px), env(safe-area-inset-top, 0px)) max(var(--apple-space-4-5, 18px), env(safe-area-inset-right, 0px)) max(var(--apple-space-4-5, 18px), env(safe-area-inset-bottom, 0px)) max(var(--apple-space-4-5, 18px), env(safe-area-inset-left, 0px)); color: var(--apple-text, var(--gate-text, CanvasText)); background: var(--apple-bg, var(--gate-canvas, Canvas)); }
 .app-error-card { border: 1px solid var(--apple-separator, var(--gate-separator, GrayText)); border-radius: var(--apple-radius-sheet, 22px); background: var(--apple-surface, var(--gate-surface, Canvas)); box-shadow: var(--apple-shadow-strong, 0 14px 40px light-dark(rgba(0, 0, 0, 0.14), rgba(0, 0, 0, 0.5))); }
-.app-error-button { min-height: 44px; border: 0; border-radius: var(--apple-radius-card, 12px); color: var(--semantic-text-on-action, white); background: var(--apple-accent, var(--gate-accent, Highlight)); cursor: pointer; }
+.app-error-button { min-height: var(--apple-touch-height, 2.75rem); border: 0; border-radius: var(--apple-radius-card, 12px); color: var(--semantic-text-on-action, white); background: var(--apple-accent, var(--gate-accent, Highlight)); cursor: pointer; }
 
 .app-error-card { width: min(420px, 100%); display: grid; gap: var(--apple-space-3, 12px); padding: var(--apple-space-5, 20px); }
 .app-error-card strong { font-size: var(--apple-type-title-2, clamp(1.0625rem, calc(1rem + 0.25vw), 1.25rem)); }
@@ -142,8 +145,8 @@ button, input { font: inherit; }
 @media (max-width: 1120px) and (min-width: 781px) {
   .access-gate-story { padding: var(--apple-space-12, 48px) var(--apple-space-8, 32px); }
   .access-gate-access { padding: var(--apple-space-10, 40px) var(--apple-space-8, 32px); }
-  .access-gate-motto { font-size: var(--apple-type-metric, 38px); line-height: var(--apple-leading-reading, 1.7); }
-  .access-gate-poem p, .access-gate-poem strong { font-size: var(--apple-type-form-mobile, 16px); line-height: var(--apple-leading-body, 1.5); }
+  .access-gate-motto { font-size: var(--apple-type-metric, 2.375rem); line-height: var(--apple-leading-reading, 1.7); }
+  .access-gate-poem p, .access-gate-poem strong { font-size: var(--apple-type-form-mobile, 1rem); line-height: var(--apple-leading-body, 1.5); }
 }
 
 @media (max-width: 780px) {
@@ -152,13 +155,13 @@ button, input { font: inherit; }
   .access-gate-story-body { margin-top: calc(var(--apple-space-12, 48px) + var(--apple-space-1, 4px)); }
   .access-gate-motto, .access-gate-story-caption, .access-gate-poem::before { display: none; }
   .access-gate-poem { max-width: none; padding-bottom: var(--apple-space-6, 24px); border-bottom: 1px solid var(--apple-separator, var(--gate-separator, GrayText)); }
-  .access-gate-poem strong { order: -1; display: grid; margin-bottom: var(--apple-space-2, 8px); color: var(--apple-text, var(--gate-text, CanvasText)); font-size: var(--apple-type-title-1, 28px); line-height: var(--apple-leading-body, 1.5); }
-  .access-gate-poem p { font-size: var(--apple-type-subheadline, 13px); line-height: var(--apple-leading-reading, 1.74); }
+  .access-gate-poem strong { order: -1; display: grid; margin-bottom: var(--apple-space-2, 8px); color: var(--apple-text, var(--gate-text, CanvasText)); font-size: var(--apple-type-title-1, 1.75rem); line-height: var(--apple-leading-body, 1.5); }
+  .access-gate-poem p { font-size: var(--apple-type-subheadline, 0.8125rem); line-height: var(--apple-leading-reading, 1.74); }
   .access-gate-access { align-items: stretch; justify-content: flex-start; padding: var(--apple-space-6, 24px) max(var(--apple-space-6, 24px), env(safe-area-inset-right, 0px)) max(var(--apple-space-6, 24px), env(safe-area-inset-bottom, 0px)) max(var(--apple-space-6, 24px), env(safe-area-inset-left, 0px)); }
   .access-gate-card, .access-gate-footer { width: 100%; max-width: none; }
   .access-gate-card { gap: var(--apple-space-4, 16px); }
-  .access-gate-eyebrow { font-size: var(--apple-type-caption, 12px); line-height: var(--apple-leading-caption, 18px); }
-  .access-gate-card h1 { font-size: var(--apple-type-title-1, 28px); line-height: var(--apple-leading-body, 1.5); }
+  .access-gate-eyebrow { font-size: var(--apple-type-caption, 0.75rem); line-height: var(--apple-leading-caption, 1.125rem); }
+  .access-gate-card h1 { font-size: var(--apple-type-title-1, 1.75rem); line-height: var(--apple-leading-body, 1.5); }
   .access-gate-heading > p { display: none; }
   .access-gate-help { padding: 0; background: transparent; }
   .access-gate-help strong { display: none; }

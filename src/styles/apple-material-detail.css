@@ -7,8 +7,8 @@
 }
 
 .material-detail-header.native-dialog-header {
-  height: 83px;
-  padding: var(--apple-space-4);
+  min-height: 83px;
+  padding: var(--apple-space-3-5) var(--apple-space-4);
   background: var(--apple-surface);
   border-bottom-color: var(--apple-divider);
   -webkit-backdrop-filter: none;
@@ -16,10 +16,9 @@
 }
 
 .material-detail-header > .native-icon-action {
-  width: 32px;
-  flex-basis: 32px;
-  height: 32px;
-  min-height: 32px;
+  width: var(--apple-icon-control-height);
+  flex-basis: var(--apple-icon-control-height);
+  height: var(--apple-icon-control-height);
   background: transparent;
 }
 
@@ -56,7 +55,7 @@
 }
 
 .material-detail-mode-toggle {
-  height: 38px;
+  min-height: var(--apple-segment-height);
   width: 100%;
   font-size: var(--apple-type-subheadline);
   padding-inline: var(--apple-space-1);
@@ -71,6 +70,8 @@
 }
 
 .material-detail-actions > .native-action-button {
+  /* 常规操作保留 36px 槽位，触屏与大字号继续跟随公共尺寸。 */
+  min-height: max(36px, var(--apple-control-height));
   border: 0;
   min-width: 64px;
   padding-inline: var(--apple-space-3);
@@ -106,7 +107,8 @@
 }
 
 .material-detail-workspace > .display-find-bar {
-  height: 44px;
+  min-height: 44px;
+  flex-wrap: wrap;
   flex: 0 0 auto;
   gap: var(--apple-space-2);
   margin: 0 var(--apple-space-4) var(--apple-space-3);
@@ -115,26 +117,27 @@
   background: var(--apple-surface-secondary);
 }
 
+/* 查找输入保留可读宽度，工具在窄屏或大字号下自然换行。 */
 .material-detail-workspace .display-find-input {
   width: 0;
-  height: 36px;
+  min-width: min(10em, calc(100% - var(--apple-touch-height) - var(--apple-space-9)));
+  height: max(36px, var(--apple-control-height));
   flex: 1;
   background: var(--apple-surface);
 }
 
 .material-detail-workspace .display-find-count {
-  width: 56px;
+  min-width: 56px;
 }
 
 .material-detail-workspace .display-find-bar > .native-icon-action {
-  width: 32px;
-  height: 32px;
-  min-height: 32px;
-  flex: 0 0 32px;
+  width: var(--apple-icon-control-height);
+  height: var(--apple-icon-control-height);
+  flex: 0 0 var(--apple-icon-control-height);
 }
 
 .material-detail-workspace .display-find-bar > .native-action-button {
-  width: 64px;
+  flex: 0 0 auto;
   min-width: 64px;
   border: 0;
   padding-inline: var(--apple-space-2-5);
@@ -167,7 +170,7 @@
 }
 
 .material-detail-preview-stack .material-text-view-toggle {
-  flex: 0 0 280px;
+  flex: 0 1 280px;
   gap: var(--apple-space-2);
   padding: 0;
   background: transparent;
@@ -178,13 +181,9 @@
 }
 
 .material-detail-preview-stack .material-text-view-toggle > .native-segmented-option {
-  flex: 0 0 64px;
+  flex: 0 1 64px;
   height: 36px;
   color: var(--apple-text);
-  background: var(--apple-control);
-}
-
-.material-detail-preview-stack .material-text-view-toggle.has-thumb > .native-segmented-option.active {
   background: var(--apple-control);
 }
 
@@ -650,13 +649,6 @@
 }
 
 @media (max-width: 768px) {
-  .material-detail-header > .native-icon-action {
-    width: 44px;
-    flex-basis: 44px;
-    height: 44px;
-    min-height: 44px;
-  }
-
   .material-detail-actions {
     flex-wrap: wrap;
   }
@@ -666,7 +658,7 @@
   }
 
   .material-detail-workspace .display-find-count {
-    width: auto;
+    min-width: 0;
   }
 
   .material-detail-workspace .display-find-bar > .native-action-button {
@@ -675,7 +667,7 @@
   }
 
   .material-detail-workspace > .display-find-bar {
-    height: 52px;
+    min-height: 52px;
     gap: var(--apple-space-1);
   }
 }

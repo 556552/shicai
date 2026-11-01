@@ -195,3 +195,52 @@ test('custom field file parsing keeps the dialog and draft when Escape is presse
   await expect(dialog).toHaveAttribute('aria-busy', 'false')
   await expect(dialog.getByRole('textbox', { name: '字段名', exact: true })).toHaveValue('保留字段')
 })
+
+// 标题与固定操作区域必须容纳放大的内容，表单继续独立滚动和保存。
+test('custom fields scale their header and footer while preserving save and close', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { writes } = await openApp(page, 'light')
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  await page.getByRole('button', { name: '筛选与库操作', exact: false }).click()
+  await page.locator('.material-filter-advanced > summary').click()
+  const opener = page.getByRole('button', { name: '自定义字段', exact: true })
+  await opener.click()
+  const dialog = page.locator('.custom-fields-dialog')
+  await dialog.locator('.custom-fields-toolbar').getByRole('button', { name: '添加字段', exact: true }).click()
+  await dialog.getByRole('textbox', { name: '字段名', exact: true }).fill('复习难度')
+  for (const width of [1440, 390, 320]) for (const fontSize of [16, 32]) for (const theme of ['light', 'dark']) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.evaluate(({ fontSize, theme }) => { document.documentElement.style.fontSize = `${fontSize}px`; document.documentElement.dataset.theme = theme }, { fontSize, theme })
+    const primaryColor = theme === 'dark' ? 'rgb(245, 245, 247)' : 'rgb(29, 29, 31)'
+    await expect(dialog.locator('.custom-field-section-heading strong').first()).toHaveCSS('color', primaryColor)
+    const geometry = await dialog.evaluate(root => {
+      const clipped = [...root.querySelectorAll('.native-dialog-header,.native-dialog-footer,.custom-fields-toolbar')].flatMap(group => {
+        const bounds = group.getBoundingClientRect()
+        return [...group.children].filter(node => { const box = node.getBoundingClientRect(); return box.top < bounds.top - 1 || box.bottom > bounds.bottom + 1 || box.left < bounds.left - 1 || box.right > bounds.right + 1 }).map(node => node.textContent)
+      })
+      const scroll = root.querySelector('.custom-fields-scroll')!
+      return { clipped, header: root.querySelector('.native-dialog-header')!.getBoundingClientRect().height,
+        footer: root.querySelector('.native-dialog-footer')!.getBoundingClientRect().height,
+        bottom: root.querySelector('.native-dialog-footer')!.getBoundingClientRect().bottom,
+        scrollHeight: scroll.clientHeight, scrolls: getComputedStyle(scroll).overflowY,
+        overflow: root.scrollWidth > root.clientWidth || root.getBoundingClientRect().right > innerWidth + 1 }
+    })
+    expect(geometry.clipped, `${width}px / ${fontSize}px`).toEqual([])
+    expect(geometry.bottom).toBeLessThanOrEqual(845)
+    expect(geometry.scrollHeight).toBeGreaterThan(0)
+    expect(geometry.scrolls).toBe('auto')
+    expect(geometry.overflow).toBe(false)
+    if (width === 1440 && fontSize === 16 && !info.project.use.hasTouch) expect(geometry).toMatchObject({ header: 83, footer: 68 })
+    if (width === 320 && fontSize === 32) await page.screenshot({ path: info.outputPath(`fields-large-${theme}.png`) })
+  }
+  await dialog.getByRole('button', { name: '保存字段配置', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  expect(writes.find(write => write.command === 'save_group_field_schema')?.payload.fieldSchema).toMatchObject({ fields: [expect.objectContaining({ name: '复习难度' })] })
+  if (!await page.locator('.material-library-dialog').isVisible()) await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  await page.getByRole('button', { name: '筛选与库操作', exact: false }).click()
+  await page.locator('.material-filter-advanced > summary').click()
+  await opener.click()
+  await dialog.locator('.native-dialog-header').getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(dialog).toBeHidden()
+})

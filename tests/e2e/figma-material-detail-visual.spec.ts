@@ -160,3 +160,46 @@ test('Figma material detail keeps its header and find controls inside a phone vi
   await close.click()
   await expect(dialog).toBeHidden()
 })
+
+// 大字号仍以真实正文验证查找导航，几何检查覆盖所有按钮而不只检查外壳。
+test('material detail scales its tools without covering the searchable content', async ({ context, page }, info) => {
+  const { dialog } = await openDetail(context, page)
+  await dialog.getByRole('button', { name: '在正文中查找', exact: true }).click()
+  const search = dialog.getByRole('searchbox', { name: '在正文中查找', exact: true })
+  await search.fill('复习')
+  for (const width of [1440, 390, 320]) for (const fontSize of [16, 32]) for (const theme of ['light', 'dark']) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.evaluate(({ fontSize, theme }) => { document.documentElement.style.fontSize = `${fontSize}px`; document.documentElement.dataset.theme = theme }, { fontSize, theme })
+    await expect(dialog.locator('.display-find-count')).toHaveText('1 / 3')
+    const geometry = await dialog.evaluate(root => {
+      const inside = (outer: DOMRect, inner: DOMRect) => inner.left >= outer.left - 1 && inner.right <= outer.right + 1 && inner.top >= outer.top - 1 && inner.bottom <= outer.bottom + 1
+      const clipped = [...root.querySelectorAll('.material-detail-mode-toggle, .material-text-view-toggle, .display-find-bar')].flatMap(group => {
+        const bounds = group.getBoundingClientRect()
+        return [...group.querySelectorAll('button,input')].filter(node => !inside(bounds, node.getBoundingClientRect())).map(node => node.textContent || node.getAttribute('aria-label'))
+      })
+      const textClipped = [...root.querySelectorAll('.material-text-view-toggle button')].filter(button => {
+        const range = document.createRange(); range.selectNodeContents(button)
+        return !inside(button.getBoundingClientRect(), range.getBoundingClientRect())
+      }).map(button => button.textContent)
+      const body = root.querySelector('.material-detail-body')!
+      return { clipped, textClipped, searchWidth: root.querySelector('.display-find-input')!.getBoundingClientRect().width,
+        bodyHeight: body.clientHeight, overflow: document.documentElement.scrollWidth > innerWidth,
+        countWidth: root.querySelector('.display-find-count')!.getBoundingClientRect().width }
+    })
+    expect(geometry.clipped, `${width}px / ${fontSize}px`).toEqual([])
+    expect(geometry.textClipped).toEqual([])
+    expect(geometry.searchWidth).toBeGreaterThan(60)
+    expect(geometry.bodyHeight).toBeGreaterThan(0)
+    expect(geometry.overflow).toBe(false)
+    if (width === 1440 && fontSize === 16) expect(geometry.countWidth).toBe(56)
+    await dialog.getByRole('button', { name: '下一处匹配', exact: true }).click()
+    await expect(dialog.locator('.display-find-count')).toHaveText('2 / 3')
+    await dialog.getByRole('button', { name: '上一处匹配', exact: true }).click()
+    await expect(dialog.locator('.display-find-count')).toHaveText('1 / 3')
+    if (width === 320 && fontSize === 32) await page.screenshot({ path: info.outputPath(`detail-large-${theme}.png`) })
+  }
+  await search.press('Escape')
+  await expect(dialog.locator('.display-find-bar')).toBeHidden()
+  await dialog.locator('.material-detail-header').getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(dialog).toBeHidden()
+})

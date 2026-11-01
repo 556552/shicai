@@ -38,3 +38,25 @@ test('Figma timer popover follows its anchor offset and stays inside resized vie
   await page.locator('.timer-sheet').getByRole('button', { name: '关闭', exact: true }).click()
   await expect(page.locator('.timer-sheet')).toHaveCount(0)
 })
+
+test('timer modes keep complete labels with large text', async ({ page, context, isMobile }, info) => {
+  await page.setViewportSize({ width: isMobile ? 320 : 1440, height: 1000 })
+  await mockFeedbackApp(context, { data: { settings: { theme: isMobile ? 'dark' : 'light' } } })
+  await context.route('**/api/load_timer_state', route => route.fulfill({ json: {
+    activeSession: null, preferences: { hapticsEnabled: false, notificationsEnabled: false, soundEnabled: false }, recentRecords: [], serverNowMs: Date.now(),
+  } }))
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await page.locator('.timer-trigger').click()
+  const panel = page.locator('.timer-panel')
+  await panel.getByLabel('计时名称', { exact: true }).fill('阅读计时')
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  const modes = panel.getByRole('radiogroup', { name: '计时模式' })
+  const labels = await modes.locator('button > span').evaluateAll(elements => elements.map(element => ({ width: element.clientWidth, text: element.scrollWidth })))
+  for (const label of labels) expect(label.text).toBeLessThanOrEqual(label.width + 1)
+  await modes.getByRole('radio', { name: '无限计时', exact: true }).click()
+  await expect(panel.getByLabel('目标分钟', { exact: true })).toHaveCount(0)
+  await modes.getByRole('radio', { name: '正向计时', exact: true }).click()
+  await panel.getByRole('button', { name: '开始计时', exact: true }).click({ trial: true })
+  await modes.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath('timer-large-text.png'), scale: 'css' })
+})

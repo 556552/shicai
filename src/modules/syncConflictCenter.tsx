@@ -216,7 +216,7 @@ export function SyncConflictCenter({
         footer={preview && previewCopy ? (
           <div className="sync-conflict-footer">
             <NativeButton disabled={busy} onClick={() => setPreview(null)}>返回检查</NativeButton>
-            <NativeButton variant={preview.action === 'discard' || preview.action === 'server' ? 'secondary' : 'primary'} busy={busy} busyLabel="正在应用" onClick={confirmPreview}>{busy ? '正在应用' : previewCopy.confirm}</NativeButton>
+            <NativeButton variant={preview.action === 'discard' ? 'danger-filled' : preview.action === 'server' ? 'secondary' : 'primary'} busy={busy} busyLabel="正在应用" onClick={confirmPreview}>{busy ? '正在应用' : previewCopy.confirm}</NativeButton>
           </div>
         ) : !queue.length ? <NativeButton onClick={onClose}>关闭</NativeButton> : (
           <div className="sync-conflict-footer">

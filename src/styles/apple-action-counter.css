@@ -180,18 +180,16 @@
 
 .action-counter-field input,
 .action-counter-note {
-  resize: none;
   min-height: var(--apple-control-height);
 }
 
-.action-counter-field input {
+/* 单行备注与输入框复用留白，不让 textarea 默认内边距裁掉文字。 */
+.action-counter-field :is(input, .action-counter-note) {
   padding: 0 var(--apple-space-2);
 }
 
 .action-counter-note {
   height: var(--apple-control-height);
-  padding: var(--apple-space-1-5) var(--apple-space-2);
-  resize: none;
 }
 
 .action-counter-words {

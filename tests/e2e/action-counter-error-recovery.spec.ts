@@ -81,3 +81,35 @@ test('action counter keeps failed writes visible after refreshing its snapshot',
   await expect(panel.getByRole('alert')).toHaveCount(0)
   expect(counter.clickCount).toBe(0)
 })
+
+test('action counter note stays editable with large text', async ({ context, page, isMobile }, info) => {
+  await page.setViewportSize({ width: isMobile ? 320 : 1440, height: 1000 })
+  await mockFeedbackApp(context, { data: { settings: { theme: isMobile ? 'dark' : 'light' } } })
+  let counter: ActionCounterState = { actionWords: ['继续'], animationEnabled: false, clickCount: 12, configRevision: 1, counterEpoch: 1, createdAtMs: 1, effectPreset: 'float', hapticEnabled: false, lastClickedAtMs: null, name: '练习次数', note: '备注', scopeKey: 'topbar', scopeType: 'global', updatedAtMs: 1 }
+  await context.route('**/api/load_action_counter', route => route.fulfill({ json: counter }))
+  await context.route('**/api/save_action_counter_config', route => {
+    counter = { ...counter, ...route.request().postDataJSON(), configRevision: counter.configRevision + 1 }
+    return route.fulfill({ json: counter })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  if (isMobile) await page.locator('.action-counter-trigger').click()
+  else await page.getByRole('button', { name: '动作计数器设置', exact: true }).click()
+  const panel = page.locator('.action-counter-panel')
+  const note = panel.getByRole('textbox', { name: '备注', exact: true })
+  for (const size of [16, 32]) {
+    await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px` }, size)
+    await note.fill('完整备注')
+    expect(await note.evaluate(element => {
+      const style = getComputedStyle(element)
+      return element.clientHeight >= Number.parseFloat(style.lineHeight) + Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom)
+    })).toBe(true)
+  }
+  const content = '第一行备注\n第二行备注\n第三行备注\n最后一行备注'
+  await note.fill(content)
+  expect(await note.evaluate(element => { element.scrollTop = element.scrollHeight; return element.scrollTop > 0 })).toBe(true)
+  await note.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath('counter-large-text.png'), scale: 'css' })
+  await panel.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(panel).toHaveCount(0)
+  expect(counter.note).toBe(content)
+})

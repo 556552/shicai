@@ -1,17 +1,6 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
-test('reading remains usable when speech synthesis is unavailable', async ({ page }) => {
-  const errors: string[] = []
-  page.on('pageerror', (error) => errors.push(error.message))
-  await page.addInitScript(() => {
-    // 在模块初始化前移除浏览器能力，复现受限 WebView 的实际挂载路径。
-    let owner: object | null = window
-    while (owner) {
-      if (Object.prototype.hasOwnProperty.call(owner, 'speechSynthesis')) Reflect.deleteProperty(owner, 'speechSynthesis')
-      owner = Object.getPrototypeOf(owner) as object | null
-    }
-    localStorage.setItem('random-token-studio-workspace-module', 'materials')
-  })
+async function mockReadingApp(page: Page, theme: 'light' | 'dark' = 'light') {
   const createdAt = '2026-10-27 10:00:00'
   const item = { id: 1, groupId: 1, itemType: 'text', title: '阅读能力回归', value: '缺少系统朗读能力时，仍应保留素材正文、阅读进度、批注和书签。', tags: [], enabled: true, weight: 1, revision: 1, assetCount: 0, contentHash: null, createdAt, updatedAt: createdAt }
   const readingState = { status: 'unread', progress: 0, positionOffset: 0, positionLabel: '', summary: '', reviewQuestions: [], insightsHash: null, lastReadAt: null, completedAt: null, updatedAt: null }
@@ -23,7 +12,7 @@ test('reading remains usable when speech synthesis is unavailable', async ({ pag
     history: [], historyPage: { total: 0, limit: 60, offset: 0, hasMore: false }, presets: [], tagStats: [],
     quoteGroups: [{ id: 1, name: '默认语录库', itemCount: 0, createdAt, updatedAt: createdAt }], quoteItems: [],
     memory: { dayCounts: [], dueReviews: [], upcomingReviews: [], summary: { totalPlans: 0, totalReviews: 0, reviewedCount: 0, pendingCount: 0, dueCount: 0, overdueCount: 0, todayDueCount: 0, leechCount: 0, recallRate: 0, completionRate: 0, shouldNotify: false, notificationDate: '', notificationText: '' } },
-    settings: { defaultGroupId: 1, defaultAllowRepeat: true, defaultOutputFormat: 'lines', autoDeduplicate: true, includeIndex: true, resultDisplayMode: 'auto', resultDensity: 'standard', theme: 'light', language: 'zh-CN', memoryEnabled: false, memoryAutoAddHistory: false, memoryNotifyTime: '19:00', memoryMaxDailyReviews: 50, memoryDesiredRetention: 0.9 },
+    settings: { defaultGroupId: 1, defaultAllowRepeat: true, defaultOutputFormat: 'lines', autoDeduplicate: true, includeIndex: true, resultDisplayMode: 'auto', resultDensity: 'standard', theme, language: 'zh-CN', memoryEnabled: false, memoryAutoAddHistory: false, memoryNotifyTime: '19:00', memoryMaxDailyReviews: 50, memoryDesiredRetention: 0.9 },
   }
   await page.route('**/api/*', async (route) => {
     const command = new URL(route.request().url()).pathname.split('/').pop() ?? ''
@@ -45,6 +34,22 @@ test('reading remains usable when speech synthesis is unavailable', async ({ pag
     if (command === 'load_feedback_state') response = { clearedAt: null, cursor: 0, events: [], hasMore: false, reset: false, settings: {}, settingsConfigured: false, version: 1 }
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(response) })
   })
+  return { item }
+}
+
+test('reading remains usable when speech synthesis is unavailable', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.addInitScript(() => {
+    // 在模块初始化前移除浏览器能力，复现受限 WebView 的实际挂载路径。
+    let owner: object | null = window
+    while (owner) {
+      if (Object.prototype.hasOwnProperty.call(owner, 'speechSynthesis')) Reflect.deleteProperty(owner, 'speechSynthesis')
+      owner = Object.getPrototypeOf(owner) as object | null
+    }
+    localStorage.setItem('random-token-studio-workspace-module', 'materials')
+  })
+  const { item } = await mockReadingApp(page)
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   expect(await page.evaluate(() => 'speechSynthesis' in window)).toBe(false)
   await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
@@ -80,4 +85,41 @@ test('reading remains usable when speech synthesis is unavailable', async ({ pag
   await reader.getByRole('document').press('Escape')
   await expect(dialog).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+test('reading controls preserve complete content with large text', async ({ page, isMobile }, info) => {
+  await page.setViewportSize({ width: isMobile ? 320 : 1440, height: 1000 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await mockReadingApp(page, isMobile ? 'dark' : 'light')
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  await page.locator('.material-display-button').first().click()
+  const dialog = page.locator('.material-detail-dialog')
+  await dialog.getByRole('radio', { name: '阅读', exact: true }).click()
+  const reader = dialog.getByRole('region', { name: '阅读工作区' })
+  const note = reader.getByRole('textbox', { name: '批注与书签备注', exact: true })
+  for (const size of [16, 32]) {
+    await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px` }, size)
+    await note.fill('书签备注')
+    const noteFits = await note.evaluate(element => {
+      const style = getComputedStyle(element)
+      return element.clientHeight >= Number.parseFloat(style.lineHeight) + Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom)
+    })
+    expect(noteFits).toBe(true)
+    const labels = await reader.getByRole('radiogroup', { name: '阅读状态' }).locator('button > span').evaluateAll(elements => elements.map(element => ({ width: element.clientWidth, text: element.scrollWidth })))
+    for (const label of labels) expect(label.text).toBeLessThanOrEqual(label.width + 1)
+    if (await reader.locator('.reading-tts-settings').count()) {
+      const fields = await reader.locator('.reading-tts-settings select').evaluateAll(elements => elements.map(element => ({ height: element.clientHeight, line: Number.parseFloat(getComputedStyle(element).lineHeight) })))
+      for (const field of fields) expect(field.height).toBeGreaterThanOrEqual(field.line)
+    }
+  }
+  await note.fill('第一行备注\n第二行备注\n第三行备注\n最后一行备注')
+  await expect(note).toHaveValue(/最后一行备注/)
+  expect(await note.evaluate(element => { element.scrollTop = element.scrollHeight; return element.scrollTop > 0 })).toBe(true)
+  await note.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: info.outputPath('reading-large-text.png'), scale: 'css' })
+  await reader.getByRole('button', { name: '只留正文，其余界面退场', exact: true }).click()
+  await expect(reader).toHaveClass('reading-workspace is-zen')
+  await reader.getByRole('document').press('Escape')
+  await expect(reader).toHaveClass('reading-workspace')
 })

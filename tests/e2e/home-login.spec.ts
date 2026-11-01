@@ -121,3 +121,37 @@ test('phone navigation keeps every symbol above its complete label', async ({ co
     expect(issues).toEqual([])
   }
 })
+
+// 登录前尚未加载完整令牌，首屏兜底也须尊重用户字号，不能等解锁后才放大。
+for (const width of [1440, 320]) {
+  test(`login typography scales before the application theme loads at ${width}px`, async ({ context, page }, info) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockFeedbackApp(context)
+    await context.route('**/api/access_status', route => route.fulfill({ json: { required: true, authenticated: false } }))
+    await context.route('**/api/verify_access', route => route.fulfill({ status: 401, json: { error: '访问密码不正确，请重新输入配对码或访问密码。' } }))
+    await page.goto('/')
+    const password = page.getByLabel('配对码或访问密码', { exact: true })
+    const submit = page.getByRole('button', { name: '进入工作台', exact: true })
+    await expect(password).toBeVisible()
+    await expect(submit).toBeDisabled()
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--apple-type-headline'))).toBe('')
+    const typography = page.locator('.entry-brand-copy strong, .entry-brand-copy small, .access-gate-eyebrow, .access-gate-card h1, .access-gate-field label, .access-gate-input, .access-gate-submit, .access-gate-help p, .access-gate-footer > p')
+    const normal = await typography.evaluateAll(elements => elements.map(element => Number.parseFloat(getComputedStyle(element).fontSize)))
+    await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+    const large = await typography.evaluateAll(elements => elements.map(element => Number.parseFloat(getComputedStyle(element).fontSize)))
+    expect(large).toEqual(normal.map(size => size * 2))
+    for (const theme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: theme })
+      await password.fill('incorrect-password')
+      await password.focus()
+      await expect(password).toBeFocused()
+      await expect(password).toHaveCSS('outline-style', 'solid')
+      for (const control of [password, submit]) expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(88)
+      await submit.click()
+      await expect(page.getByRole('alert')).toContainText('访问密码不正确')
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+      await password.scrollIntoViewIfNeeded()
+      await page.screenshot({ path: info.outputPath(`login-${width}-${theme}-200.png`) })
+    }
+  })
+}

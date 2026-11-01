@@ -139,6 +139,9 @@
   gap: var(--apple-space-3);
 }
 
+/* 大字号在窄屏保留完整模式名称，方向键仍由分段控件处理。 */
+.timer-mode-control span { white-space: normal; }
+
 .timer-presets {
   flex-wrap: wrap;
   justify-content: flex-start;

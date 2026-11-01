@@ -51,12 +51,10 @@
 }
 
 .reading-tts-actions > button {
-  width: 64px;
   min-width: 64px;
 }
 
 .reading-tts-actions > button:first-child {
-  width: 84px;
   min-width: 84px;
 }
 
@@ -73,9 +71,12 @@
 }
 
 .reading-toolbar > .native-segmented {
-  flex: 0 0 180px;
+  flex: 0 0 11.25rem;
   margin-right: calc(var(--apple-space-6) * 3);
 }
+
+/* 状态标签保留完整文案，窄屏与文字放大时自然换行。 */
+.reading-toolbar .native-segmented-option span { white-space: normal; }
 
 .reading-toolbar > .native-segmented > .native-segmented-option {
   padding-inline: var(--apple-space-1);
@@ -217,7 +218,7 @@
 .reading-tts-settings {
   align-items: stretch;
   gap: 0;
-  height: 36px;
+  height: max(36px, calc(var(--apple-control-height) + 2px));
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-field);
   background: var(--apple-surface);
@@ -233,8 +234,7 @@
 }
 
 .reading-tts-settings select {
-  height: 34px;
-  min-height: 34px;
+  height: 100%;
   border: 0;
   background: transparent;
 }
@@ -244,9 +244,11 @@
   display: none;
 }
 
+/* 单行备注保留完整行框，纵向滚动仍可查看多行内容。 */
 .reading-bookmark-note textarea {
   height: 36px;
-  min-height: 36px;
+  min-height: max(36px, var(--apple-control-height));
+  padding-block: 0;
 }
 
 .reading-card-heading.has-action {
@@ -379,17 +381,14 @@
     align-items: stretch;
   }
 
-  .reading-toolbar { justify-content: flex-start; }
-  .reading-toolbar > .native-segmented, .reading-toolbar > .native-action-button { flex: 1 1 180px; min-width: 0; margin-right: 0; }
-  .reading-toolbar > .native-action-button { justify-content: center; }
+  .reading-toolbar > .native-segmented { flex: 1 1 180px; min-width: 0; margin-right: 0; }
   .reading-selection-tools { flex-wrap: wrap; }
   .reading-selection-tools > span { flex: 1 1 100%; width: 100%; white-space: normal; overflow-wrap: anywhere; }
   .reading-selection-tools > .native-action-button { flex: 1 1 120px; justify-content: center; }
   .reading-highlight-color { flex: 0 0 var(--apple-touch-height); width: var(--apple-touch-height); min-height: var(--apple-touch-height); }
   .reading-annotation-actions .native-action-button { min-height: var(--apple-touch-height); }
   .reading-error > .native-action-button { margin-left: auto; }
-  /* 紧凑布局不依赖悬停显示操作；设置边框为内部触控选择框保留完整高度。 */
-  .reading-tts-settings { height: calc(var(--apple-touch-height) + 2px); }
+  /* 紧凑布局不依赖悬停显示操作。 */
   .reading-card-heading.has-action { min-height: var(--apple-touch-height); padding-right: calc(var(--apple-touch-height) + var(--apple-space-2)); }
   .reading-card-heading.has-action > .native-icon-action { width: var(--apple-touch-height); height: var(--apple-touch-height); min-height: var(--apple-touch-height); opacity: 1; }
 }

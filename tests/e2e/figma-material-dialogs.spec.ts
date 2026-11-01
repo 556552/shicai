@@ -193,3 +193,62 @@ test('Figma time range sends a real query and clear restores all time', async ({
   await expect(filter.getByRole('combobox', { name: '时间范围' })).toHaveValue('all')
   await expect.poll(() => queries.at(-1)?.createdWithinDays).toBeUndefined()
 })
+
+test('recycle confirmation keeps scaled header and actions reachable', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { data } = await openApp(page, 'light')
+  const deletes: Array<Record<string, unknown>> = []
+  await page.route('**/api/batch_delete_items', async route => {
+    deletes.push(route.request().postDataJSON())
+    await route.fulfill({ json: { message: '已移入回收站', data } })
+  })
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  const library = page.locator('.material-library-dialog')
+  await library.getByRole('checkbox', { name: '选择素材', exact: true }).first().check()
+  const trigger = library.getByRole('button', { name: '移入回收站', exact: true })
+  await trigger.click()
+  const dialog = page.locator('.material-recycle-confirmation')
+  for (const width of [320, 390]) for (const size of [16, 32]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; document.documentElement.dataset.theme = size === 32 ? 'dark' : 'light' }, size)
+    await expect(page.locator('html')).toHaveCSS('font-size', `${size}px`)
+    expect(await dialog.evaluate(root => {
+      const header = root.querySelector('.native-dialog-header')!.getBoundingClientRect()
+      const body = root.querySelector('.native-dialog-body')!
+      return body.scrollWidth <= body.clientWidth + 1 && [...root.querySelectorAll('.native-dialog-header > *')].every(element => element.getBoundingClientRect().bottom <= header.bottom + 1)
+    })).toBe(true)
+    await dialog.getByRole('button', { name: '保留素材', exact: true }).click({ trial: true })
+    await dialog.getByRole('button', { name: '移入回收站（1条）', exact: true }).click({ trial: true })
+    await page.screenshot({ path: testInfo.outputPath(`recycle-${width}-${size}.png`) })
+  }
+  await dialog.getByRole('button', { name: '保留素材', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(deletes).toHaveLength(0)
+  await trigger.click()
+  await dialog.getByRole('button', { name: '移入回收站（1条）', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(deletes).toEqual([{ ids: [1], groupId: 1 }])
+})
+
+test('library deletion keeps ordinary confirmation footer inside the scaled dialog', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openApp(page, 'light')
+  await page.locator('[data-material-group-id="1"]').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '删除素材库', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '删除素材库', exact: true })
+  for (const width of [320, 390]) for (const size of [16, 32]) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px`; document.documentElement.dataset.theme = size === 32 ? 'dark' : 'light' }, size)
+    await expect(page.locator('html')).toHaveCSS('font-size', `${size}px`)
+    expect(await dialog.evaluate(root => ['.native-dialog-header', '.native-dialog-footer'].every(selector => {
+      const region = root.querySelector(selector)!
+      const box = region.getBoundingClientRect()
+      return [...region.querySelectorAll('button')].every(button => { const target = button.getBoundingClientRect(); return target.left >= box.left && target.right <= box.right && target.bottom <= box.bottom })
+    }))).toBe(true)
+    await dialog.getByRole('button', { name: '删除', exact: true }).click({ trial: true })
+    await dialog.getByRole('button', { name: '取消', exact: true }).click({ trial: true })
+  }
+  await dialog.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('[data-material-group-id="1"]')).toBeVisible()
+})
