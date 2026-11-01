@@ -50,6 +50,7 @@ export function ImportReportDialog({
   // 明细独立于固定行高列表，长标题和错误在触屏上也能完整阅读。
   const [detailItem, setDetailItem] = useState<ImportTaskItem | null>(null)
   const retryAvailable = ['failed', 'paused', 'cancelled'].includes(session.status)
+  const partial = Boolean(session.itemsPartial || session.items.length < session.totalCount)
   return (
     <DialogPortal>
     <NativeDialog className="import-report-dialog" overlayClassName="import-report-overlay"
@@ -65,9 +66,10 @@ export function ImportReportDialog({
           {session.failedCount && retryAvailable ? (
             <NativeButton className="native-action-button" onClick={() => onRetryFailed(session)} disabled={busy}>重试失败</NativeButton>
           ) : null}
-          <NativeButton className="native-action-button" onClick={() => onExportJson(session)}>JSON</NativeButton>
-          <NativeButton className="native-action-button" onClick={() => onExportCsv(session, items)}>CSV</NativeButton>
+          <NativeButton className="native-action-button" disabled={partial} onClick={() => onExportJson(session)}>JSON</NativeButton>
+          <NativeButton className="native-action-button" disabled={partial} onClick={() => onExportCsv(session, items)}>CSV</NativeButton>
         </div>
+        {partial ? <p className="notice compact" role="status">当前显示 {session.items.length}/{session.totalCount} 条预览。完整明细加载后可导出报告；未加载成功时请刷新任务。</p> : null}
         {/* 汇总表保留真实任务值，时间与锁信息仍可从表格说明中查看。 */}
         <table className="import-report-summary" aria-label="导入汇总"
           title={[

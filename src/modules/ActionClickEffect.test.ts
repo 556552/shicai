@@ -22,8 +22,9 @@ import { CinematicShotStage } from './CinematicShotStage'
 import { SpiderVerseEffect } from './SpiderVerseEffect'
 import { SpiderVerseMediaScene } from './SpiderVerseMediaScene'
 import { spiderVerseCinematicMedia } from './spiderVerseCinematicMedia'
-import { resolveSpiderVerseRenderConfig, spiderVerseConfigFromBackgroundBindings } from './spiderVerseRenderConfig'
+import { resolveSpiderVerseRenderConfig, spiderVerseConfigFromBackgroundBindings, spiderVerseSceneQuote } from './spiderVerseRenderConfig'
 import { normalizeShotGrammar } from '../../shared/shotGrammar.mjs'
+import { resolveShotEntry } from '../../shared/shotArchetypeCatalog.mjs'
 import { registeredSpiderVerseScenes, registerSpiderVerseScene } from './spiderVerseSceneRegistry'
 import {
   SPIDER_VERSE_SEQUENCE_LENGTH,
@@ -313,6 +314,66 @@ describe('spider-verse render configuration', () => {
     expect(resolveSpiderVerseRenderConfig(null)).toEqual({ grade: 'standard', media: {}, mode: 'cinematic', pack: 'spider-verse', sequence: [] })
     expect(resolveSpiderVerseRenderConfig({ grade: 'wild', mode: 'holo' })).toMatchObject({ grade: 'standard', mode: 'cinematic' })
     expect(resolveSpiderVerseRenderConfig({ grade: 'soft', mode: 'vector' })).toMatchObject({ grade: 'soft', mode: 'vector' })
+  })
+
+  it('renders the four quoted scenes repeatedly without truncating to the old nine beats', () => {
+    const config = resolveSpiderVerseRenderConfig({ pack: 'spider-quotes' })
+    const scenes = ['quote-responsibility', 'quote-mask', 'quote-faith', 'quote-together']
+    for (let index = 0; index < 12; index += 1) {
+      const scene = scenes[index % scenes.length]
+      const markup = renderEffect(config, index + 1)
+      expect(markup).toContain(`data-scene="${scene}"`)
+      expect(markup).toContain(resolveShotEntry(scene, config.pack)?.quote?.text)
+      expect(markup).toContain('<video')
+    }
+  })
+
+  it('overrides and hides individual quotes without dropping their scene', () => {
+    const fallback = resolveShotEntry('quote-faith', 'spider-quotes')?.quote
+    const config = resolveSpiderVerseRenderConfig({ pack: 'spider-quotes', quotes: {
+      'quote-responsibility': '  自定义字幕  ',
+      'quote-mask': null,
+      'quote-faith': { text: '<b>相信自己</b>', original: 'Keep going.', speaker: '自定义人物', source: '自有片段' },
+    } })
+    expect(spiderVerseSceneQuote(config, 'quote-responsibility')?.text).toBe('自定义字幕')
+    expect(spiderVerseSceneQuote(config, 'quote-faith', fallback)).toEqual({ text: '<b>相信自己</b>', original: 'Keep going.', speaker: '自定义人物', source: '自有片段' })
+    expect(renderEffect(config, 3)).toContain('&lt;b&gt;相信自己&lt;/b&gt;')
+    expect(renderEffect(config, 2)).not.toContain('spider-verse-quote"')
+    expect(renderEffect(config, 2)).toContain('data-scene="quote-mask"')
+    const hidden = resolveSpiderVerseRenderConfig({ pack: 'spider-quotes', quotes: false })
+    expect(spiderVerseSceneQuote(hidden, 'quote-faith', fallback)).toBeNull()
+    expect(renderEffect(hidden, 3)).not.toContain('这就是信仰的一跃。')
+    expect(spiderVerseSceneQuote(resolveSpiderVerseRenderConfig({ quotes: { 'iris-ecu': '别名字幕' } }), 'sense')?.text).toBe('别名字幕')
+  })
+
+  it('bounds optional quote duration and leaves missing timing unchanged', () => {
+    expect(resolveSpiderVerseRenderConfig({ durationMs: 200 }).durationMs).toBe(1_200)
+    expect(resolveSpiderVerseRenderConfig({ durationMs: 40_000 }).durationMs).toBe(10_000)
+    expect(resolveSpiderVerseRenderConfig({ durationMs: 4_800 }).durationMs).toBe(4_800)
+    expect(resolveSpiderVerseRenderConfig({ durationMs: Number.NaN }).durationMs).toBeUndefined()
+  })
+
+  it('scopes original clips to the quote pack and keeps configured footage first', () => {
+    const config = resolveSpiderVerseRenderConfig({ pack: 'spider-quotes' })
+    const media = spiderVerseCinematicMedia(config, 'quote-faith')
+    expect(media?.video).toContain('leap-of-faith.mp4')
+    expect(media?.poster).toContain('leap-of-faith.webp')
+    expect(spiderVerseCinematicMedia({ ...config, pack: 'spider-verse' }, 'quote-faith')).toBeNull()
+    expect(spiderVerseCinematicMedia({ ...config, pack: 'noir' }, 'quote-faith')).toBeNull()
+    expect(spiderVerseCinematicMedia({ ...config, mode: 'vector' }, 'quote-faith')).toBeNull()
+    const custom = resolveSpiderVerseRenderConfig({ pack: 'spider-quotes', mode: 'media', media: { 'quote-faith': { video: '/my-shot.mp4' } } })
+    expect(spiderVerseCinematicMedia(custom, 'quote-faith')).toEqual(custom.media['quote-faith'])
+  })
+
+  it('uses a still frame without mounting video when motion is reduced', () => {
+    const media = { fit: 'contain' as const, video: '/clip.mp4', image: '/image.webp', poster: '/poster.webp', opacity: 1 }
+    const reduced = renderToStaticMarkup(createElement(SpiderVerseMediaScene, { fallback: null, media, sceneId: 'quote-faith', motion: false, sustained: true }))
+    expect(reduced).not.toContain('<video')
+    expect(reduced).not.toContain('/clip.mp4')
+    expect(reduced).toContain('src="/poster.webp"')
+    const paused = renderToStaticMarkup(createElement(SpiderVerseMediaScene, { fallback: null, media, sceneId: 'quote-faith', playing: false }))
+    expect(paused).toContain('<video')
+    expect(paused).not.toContain('autoPlay')
   })
 
   it('accepts only same-origin paths and safe protocols as media sources', () => {

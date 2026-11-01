@@ -18,7 +18,8 @@
 .custom-fields-dialog .native-dialog-footer{flex:0 0 auto;min-height:68px;align-items:center;justify-content:flex-end;padding:var(--apple-space-4);border:0;background:var(--apple-surface-solid)}
 .custom-fields-dialog .native-dialog-footer>button:first-child{min-width:64px}
 .custom-fields-dialog .native-dialog-footer>button:last-child{min-width:108px}
-.custom-fields-body{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--apple-space-4);min-width:0}
+/* 外部文件名与列名可能没有自然断点，允许其在当前字段宽度内换行。 */
+.custom-fields-body{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--apple-space-4);min-width:0;overflow-wrap:anywhere}
 .custom-fields-body:has(.custom-field-import-panel){grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
 .custom-field-schema-panel,.custom-field-import-panel{display:grid;align-content:start;gap:var(--apple-space-3)}
 .custom-field-section-heading{display:grid;gap:var(--apple-space-1)}
@@ -43,7 +44,7 @@
 .custom-field-empty-icon{width:24px;height:24px}
 .custom-fields-dialog[data-field-state="import-error"]{height:600px}
 .custom-fields-dialog[data-field-state="import-error"] .native-dialog-footer>button:only-child{min-width:64px}
-.custom-fields-dialog[data-field-state="import-error"] .native-empty-state{height:200px;min-height:200px;justify-items:stretch;text-align:start;background:var(--semantic-canvas-raised)}
+.custom-fields-dialog[data-field-state="import-error"] .native-empty-state{justify-items:stretch;text-align:start;background:var(--semantic-canvas-raised)}
 .custom-fields-dialog[data-field-state="import-error"] .native-empty-state-icon{justify-self:center}
 .custom-fields-dialog[data-field-state="import-error"] .native-empty-state p{max-width:none}
 .custom-fields-dialog[data-field-state="import-error"] .native-empty-state-action{margin:0}

@@ -105,3 +105,43 @@ test('graph workbench contains header footer and filters while retaining refresh
   await expect(dialog).toBeHidden()
   await expect(opener).toBeFocused()
 })
+
+test('relationship suggestions keep long previews keyboard accessible and confirmation usable', async ({ context, page }, info) => {
+  await page.setViewportSize({ width: 320, height: 844 })
+  const detail = await openRelations(context, page)
+  const candidate = { ...nodes[1], title: '推荐资料' + 'ReferenceMaterial'.repeat(10), valuePreview: '阅读预览正文并核对关联的依据。'.repeat(35) }
+  await context.route('**/api/load_material_relation_suggestions', route => route.fulfill({ json: { itemId: 1, suggestions: [{ item: candidate, score: 10, reasons: ['共享主题：' + 'KnowledgeGraph'.repeat(12)] }], candidateCount: 1, limited: false, sourceIsolated: true, terms: ['知识图谱'] } }))
+  let saved: Record<string, unknown> | null = null
+  await context.route('**/api/save_material_relation', route => {
+    saved = route.request().postDataJSON()
+    return route.fulfill({ json: { id: 1, revision: 1, message: '关系已保存' } })
+  })
+  await detail.getByRole('radio', { name: '关联建议', exact: true }).click()
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  const preview = detail.locator('.material-relation-suggestion-preview')
+  await expect(preview).toHaveText(candidate.valuePreview)
+  const suggestions = detail.getByRole('region', { name: '素材关联建议', exact: true })
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(value => { document.documentElement.dataset.theme = value }, theme)
+    await preview.evaluate(root => { root.scrollTop = 0 })
+    await preview.focus()
+    await expect(preview).toBeFocused()
+    await preview.press('ArrowDown')
+    await expect.poll(() => preview.evaluate(root => root.scrollTop)).toBeGreaterThan(0)
+    await expect.poll(() => suggestions.evaluate(root => root.scrollWidth - root.clientWidth)).toBeLessThanOrEqual(1)
+    // 标题与预览共用主文字令牌；等待 WebKit 的继承色刷新后再取深色截图。
+    const textColor = await detail.locator('.material-detail-header-copy>strong').evaluate(root => getComputedStyle(root).color)
+    await expect(preview).toHaveCSS('color', textColor)
+    await page.screenshot({ path: info.outputPath(`suggestions-${theme}.png`) })
+  }
+  const opener = detail.getByRole('button', { name: '选择关系', exact: true })
+  await opener.click()
+  const dialog = page.getByRole('dialog', { name: '确认素材关系', exact: true })
+  await dialog.getByRole('combobox', { name: '关系类型', exact: true }).selectOption('references')
+  await dialog.getByRole('combobox', { name: '关系方向', exact: true }).selectOption('incoming')
+  await dialog.getByRole('textbox', { name: '关系说明', exact: true }).fill('已核对正文末尾的关联依据。')
+  expect(await dialog.evaluate(root => root.scrollWidth - root.clientWidth)).toBeLessThanOrEqual(1)
+  await dialog.getByRole('button', { name: '确认建立关系', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  expect(saved).toMatchObject({ sourceItemId: 2, targetItemId: 1, typeKey: 'references', context: '已核对正文末尾的关联依据。' })
+})

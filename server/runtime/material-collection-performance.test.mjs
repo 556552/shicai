@@ -57,11 +57,14 @@ test('custom field hydration excludes bodies and releases leases between byte-bo
     const fields = JSON.stringify({ difficulty: 'x'.repeat(12_000) })
     await db.query('INSERT INTO material_items (group_id, item_type, value, custom_fields_json) VALUES ?', [Array.from({ length: 350 }, () => [1, 'text', '正文'.repeat(256), fields])])
     let leases = 0, active = false, checked = false
-    const batches = []
+    const batches = [], insertBytes = []
     const conn = {
       driver: db.driver,
       execute: db.execute.bind(db), beginTransaction: db.beginTransaction.bind(db), commit: db.commit.bind(db), rollback: db.rollback.bind(db),
       query: async (sql, params) => {
+        if (sql.startsWith('INSERT INTO material_custom_field_index\n')) {
+          insertBytes.push(params[0].reduce((sum, row) => sum + 256 + row.reduce((bytes, value) => bytes + Buffer.byteLength(`${value ?? ''}`) * 2, 0), 0))
+        }
         if (sql.startsWith('SELECT i.id')) {
           assert.doesNotMatch(sql, /i\.(value|title|source_meta_json)/)
           const result = await db.query(sql, params)
@@ -82,12 +85,15 @@ test('custom field hydration excludes bodies and releases leases between byte-bo
     assert.ok(leases >= 3)
     assert.ok(checked)
     assert.ok(batches.every((count) => count < 500))
+    assert.ok(insertBytes.length > 1)
+    assert.ok(insertBytes.every((bytes) => bytes <= 4 * 1024 * 1024))
     const [[state]] = await db.query('SELECT COUNT(*) AS count, SUM(OCTET_LENGTH(search_text)) AS bytes FROM material_custom_field_index_state')
     assert.equal(state.count, 350)
     assert.equal(state.bytes, 0)
-    const [[entry]] = await db.query('SELECT COUNT(*) AS count, MAX(LENGTH(normalized_text)) AS size FROM material_custom_field_index')
+    const [[entry]] = await db.query('SELECT COUNT(*) AS count, MAX(LENGTH(normalized_text)) AS size, MAX(LENGTH(normalized_value)) AS full_size FROM material_custom_field_index')
     assert.equal(entry.count, 350)
     assert.equal(entry.size, 1000)
+    assert.equal(entry.full_size, 12_000)
   } finally { await db.end() }
 })
 

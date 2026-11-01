@@ -89,6 +89,8 @@ describe('schema migration order', () => {
       { version: 81, name: 'indexed_competition_trend_projections', fingerprint: 'schema-v81-20261024-r1' },
       { version: 82, name: 'named_action_counters', fingerprint: 'schema-v82-20261026-r1' },
       { version: 83, name: 'material_group_descriptions', fingerprint: 'schema-v83-20261026-r1' },
+      { version: 84, name: 'history_sequence_projection', fingerprint: 'schema-v84-20261028-r1' },
+      { version: 85, name: 'custom_field_full_text_and_schema_revision', fingerprint: 'schema-v85-20261101-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -174,6 +176,8 @@ describe('schema migration order', () => {
       'e10f68a3855e25f4ef645880504f895dd096a3a8ace4cf6a6f15a0248bec60d7',
       'fd7313ed6ca96d45f3f6879ab6cc44e8ef4dd51925577e41d28dbb2e0f969541',
       'dba408a955f4f8800a1786c0e4686b8c4d573ff97236e164573e4448284cf32b',
+      '610b022f81ff762892c4e37eada237ed41b2f56dc66a23f62830be13ced32511',
+      '3ac0c7c77735cb33c17d4c982d3a98244e2f4906fa5ad3f2b999cf9c1d8371ff',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

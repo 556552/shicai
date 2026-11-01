@@ -1,3 +1,11 @@
+/** 独立于媒体来源的台词；中文意译、原文与出处由主题包共同提供。 */
+export type ShotQuote = {
+  text: string
+  original: string
+  speaker: string
+  source: string
+}
+
 export const SHOT_ARCHETYPES: Readonly<Record<string, {
   id: string
   family: string
@@ -29,7 +37,7 @@ export const SHOT_PACKS: Readonly<Record<string, {
   label: string
   defaultSequence: readonly string[]
   showcaseSequence: readonly string[]
-  overlays: Readonly<Record<string, { hud?: Record<string, string | number>; durationMs?: number }>>
+  overlays: Readonly<Record<string, { archetypeId?: string; hud?: Record<string, string | number>; durationMs?: number; quote?: ShotQuote }>>
 }>>
 export function listedShotPacks(): Array<{ id: string; label: string }>
 export function resolveShotPack(value: unknown): (typeof SHOT_PACKS)[string]
@@ -44,6 +52,7 @@ export function resolveShotEntry(value: unknown, packId?: unknown): {
   grammar: (typeof SHOT_ARCHETYPES)[string]['grammar']
   hud: (typeof SHOT_ARCHETYPES)[string]['hud']
   durationMs: number
+  quote?: ShotQuote
 } | null
 export function resolveShowcaseReelIds(packId?: unknown, sequence?: unknown): string[]
 export function toCinematicReel(packId?: unknown, sequence?: unknown): {

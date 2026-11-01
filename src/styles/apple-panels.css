@@ -152,12 +152,23 @@
   font-size: var(--apple-type-subheadline);
 }
 
-.connection-banner span,
+.connection-banner > span,
 .upload-progress span,
 .notice span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 连接与队列状态可同时出现；保留处理按钮，长说明独立滚动。 */
+.connection-banner > span { max-height: 16dvh; overflow: auto; overflow-wrap: anywhere; overscroll-behavior: contain; }
+.connection-banner .native-action-button { flex-shrink: 0; }
+.connection-banner-actions { display: flex; min-width: 0; gap: var(--apple-space-2-5); }
+.connection-banner-actions > button:focus-visible { outline-offset: -3px; }
+@media (max-width: 760px) {
+  .connection-banner:has(.connection-banner-actions > button:nth-child(2)) { flex-wrap: wrap; }
+  .connection-banner:has(.connection-banner-actions > button:nth-child(2)) > span { flex-basis: 100%; max-height: 8dvh; }
+  .connection-banner-actions:has(> button:nth-child(2)) { flex-basis: 100%; overflow: auto; }
 }
 
 .upload-progress progress {

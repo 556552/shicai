@@ -40,8 +40,13 @@ describe('browser recovery without optional storage', () => {
     const update = vi.fn(async () => undefined)
     const register = vi.fn(async () => ({ update }))
     const listeners: Array<() => void> = []
+    const runtimeValues: Record<string, string> = {
+      VITE_OFFLINE_SNAPSHOT_MAX_BYTES: '1024',
+      VITE_OFFLINE_SNAPSHOT_TOTAL_BYTES: '8192',
+    }
     runInNewContext(source.slice(source.indexOf("if ('serviceWorker' in navigator")), {
       ...runtime, URL, appBuildId: 'test', basePath: '/', offlineSnapshotLimit: '120',
+      runtimeString: (name: string, fallback = '') => runtimeValues[name] ?? fallback,
       reportRuntimeError: vi.fn(),
       navigator: { serviceWorker: { getRegistrations: async () => [{ unregister }], register } },
       window: { isSecureContext: true, location: { href: 'https://example.com/' }, addEventListener: (_: string, listener: () => void) => listeners.push(listener) },
@@ -55,6 +60,10 @@ describe('browser recovery without optional storage', () => {
     } else {
       expect(unregister).not.toHaveBeenCalled()
       expect(register).toHaveBeenCalledOnce()
+      expect(register).toHaveBeenCalledWith(
+        'https://example.com/sw.js?build=test&snapshots=120&snapshotBytes=1024&snapshotTotalBytes=8192',
+        { scope: '/', updateViaCache: 'none' },
+      )
       expect(update).toHaveBeenCalledOnce()
     }
   })

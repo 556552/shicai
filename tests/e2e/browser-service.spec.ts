@@ -29,7 +29,7 @@ test('password login survives a page reload through the HttpOnly session cookie'
   await page.goto('/?workspace=exam', { waitUntil: 'domcontentloaded' })
   const password = page.getByLabel('配对码或访问密码')
   await password.fill('e2e-test')
-  await page.getByRole('button', { name: '进入', exact: true }).click()
+  await page.getByRole('button', { name: '进入工作台', exact: true }).click()
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
 
   await page.reload({ waitUntil: 'domcontentloaded' })

@@ -1,6 +1,7 @@
 import atlasImage from '../assets/effects/spider-verse-cinematic.webp'
 import { shotIdEquivalents } from '../../shared/shotGrammar.mjs'
 import { spiderVerseSceneMedia, type SpiderVerseRenderConfig, type SpiderVerseSceneMedia } from './spiderVerseRenderConfig'
+import { spiderVerseQuoteMedia } from './spiderVerseQuoteMedia'
 
 function frame(index: number): SpiderVerseSceneMedia {
   return { atlas: { columns: 3, rows: 3, index }, fit: 'cover', image: atlasImage, opacity: 1, poster: '', video: '' }
@@ -17,7 +18,9 @@ const variants: Record<string, SpiderVerseSceneMedia> = { 'spider-3': scenes.bre
 export function spiderVerseCinematicMedia(config: SpiderVerseRenderConfig, sceneId: string, variant?: string) {
   if (config.mode === 'vector') return null
   const configured = spiderVerseSceneMedia(config, sceneId)
-  if (configured || config.pack !== 'spider-verse') return configured
+  if (configured) return configured
+  if (config.pack === 'spider-quotes') return spiderVerseQuoteMedia(sceneId)
+  if (config.pack !== 'spider-verse') return null
   const ids = shotIdEquivalents(sceneId)
   for (const id of ids) {
     if (Object.hasOwn(scenes, id)) return variant && Object.hasOwn(variants, variant) ? variants[variant] : scenes[id]

@@ -4,6 +4,7 @@ import { IMPORT_PREVIEW_FIXTURES } from './importFixtures'
 import { createImportsRepository } from '../server/domain/imports.repository.mjs'
 import browserImportsRepository from '../server/domain/imports.repository.mjs?raw'
 import materialHelpersSource from '../server/runtime/material-helpers.mjs?raw'
+import importPreparedAssetsSource from '../server/runtime/import-prepared-assets.mjs?raw'
 import { strictDependencyContext } from '../server/runtime/dependency-context.mjs'
 
 function materialRetryPayload(preview: ImportPreviewState) {
@@ -39,14 +40,21 @@ describe('failed import recovery regression', () => {
     expect(materialRetryPayload(retryPreview)).toEqual(['恢复项 #失败', '恢复项 #失败', '新恢复项'])
   })
 
-  it('marks import content as seen only after the item is saved', () => {
+  it('marks saved content as seen and reverses deduplication when a batched artifact save is retried', () => {
     const duplicateCheckIndex = browserImportsRepository.indexOf('payload.autoDeduplicate !== false && seen.has(contentHash)')
-    const savedUpdateIndex = browserImportsRepository.indexOf("UPDATE import_items SET status = 'saved'")
+    const assetSaveIndex = browserImportsRepository.indexOf('INSERT INTO material_assets', duplicateCheckIndex)
+    const savedItemIndex = browserImportsRepository.indexOf('savedItemUpdates.push({ id: item.id, itemId, targetGroupId })')
     const seenAddIndex = browserImportsRepository.indexOf('seen.add(contentHash)')
-
     expect(duplicateCheckIndex).toBeGreaterThan(-1)
-    expect(savedUpdateIndex).toBeGreaterThan(duplicateCheckIndex)
-    expect(seenAddIndex).toBeGreaterThan(savedUpdateIndex)
+    expect(assetSaveIndex).toBeGreaterThan(duplicateCheckIndex)
+    expect(savedItemIndex).toBeGreaterThan(assetSaveIndex)
+    expect(seenAddIndex).toBeGreaterThan(savedItemIndex)
+    // 状态现按批次更新；工件失败重试必须撤销本轮去重，不能把失败内容当作重复项。
+    const rollbackIndex = browserImportsRepository.indexOf('ROLLBACK TO SAVEPOINT import_artifact_batch')
+    const clearSeenIndex = browserImportsRepository.indexOf('for (const [id, hash] of addedHashes) seenByGroup.get(id)?.delete(hash)')
+    expect(rollbackIndex).toBeGreaterThan(seenAddIndex)
+    expect(clearSeenIndex).toBeGreaterThan(rollbackIndex)
+    expect(browserImportsRepository.indexOf("UPDATE import_items SET status = 'saved'")).toBeGreaterThan(clearSeenIndex)
   })
 
   it('uses the shared idempotency helper directly for commit request ids', () => {
@@ -61,7 +69,13 @@ describe('failed import recovery regression', () => {
 
   it('streams imported material images instead of retaining every image buffer', () => {
     expect(browserImportsRepository).not.toContain('images.push(await stagedAssetToMaterialImage(asset))')
-    expect(browserImportsRepository).toContain('insertMaterialAssetsFromImageIterable')
+    // 预写阶段逐张读取并保存，跨条目只保留已保存路径，不保留整批原图 Buffer。
+    expect(browserImportsRepository).toContain('await prepareBatch(sessionId, jobId, staged, resolveImportStagingPath)')
+    expect(importPreparedAssetsSource).toContain('for (const [index, entry] of entries.entries())')
+    expect(importPreparedAssetsSource).toContain('await readSnapshot(resolvePath(entry.stagingFilePath), MAX_IMAGE_BYTES, entry.fileName)')
+    expect(importPreparedAssetsSource).toContain('const saved = await saveMaterialAsset(0, image, index, { relativeDirectory })')
+    expect(importPreparedAssetsSource).toContain('assets.push({ key: importPreparedAssetKey(entry), asset: saved,')
+    expect(importPreparedAssetsSource).not.toContain('assets.push(image)')
     expect(materialHelpersSource).toContain('for await (const image of images)')
     expect(materialHelpersSource).toContain('assets.slice(start, start + 100)')
   })
@@ -209,7 +223,8 @@ describe('failed import recovery regression', () => {
       commit: () => Promise.resolve(),
       rollback: () => Promise.resolve(),
       execute(sql: string) {
-        if (sql.includes('FOR UPDATE')) return Promise.resolve([[{ status: 'preparing' }]])
+        // 就绪检查先在读租约查状态和文件，再由入队事务加锁复核。
+        if (sql.includes('FROM import_sessions')) return Promise.resolve([[{ status: 'preparing', deleted_at: null }]])
         if (sql.includes('SELECT ii.id')) {
           return Promise.resolve([[{ client_item_id: 'image-1', item_type: 'image', asset_count: 1 }]])
         }
@@ -243,8 +258,13 @@ describe('failed import recovery regression', () => {
   })
 
   it('stages browser assets atomically and only cleans files created by the failed retry', () => {
-    expect(browserImportsRepository).toContain('writeImportStagingFile(absolutePath, image.buffer)')
-    expect(browserImportsRepository).toContain('!oldPaths.has(filePath)')
+    expect(browserImportsRepository).toContain('.stage-pending-${randomUUID()}')
+    expect(browserImportsRepository).toContain('writeImportStagingFile(file.pending, file.image.buffer)')
+    expect(browserImportsRepository).toContain('await publishLink(file.pending, file.target); linked.push(file.target)')
+    expect(browserImportsRepository).toContain("error?.code !== 'EEXIST'")
+    expect(browserImportsRepository).toContain('if (transaction && !commitAttempted)')
+    expect(browserImportsRepository).toContain('linked.map((file) => unlink(file))')
+    expect(browserImportsRepository).toContain('files.map((file) => unlink(file.pending))')
     expect(browserImportsRepository).not.toContain('const writtenPaths = [relativePath, thumbnailRelativePath].filter(Boolean)')
   })
 })

@@ -7,6 +7,7 @@ import moment from 'moment-timezone'
 import webPush from 'web-push'
 import { ensurePrivateFileMode, writePrivateTextFileAtomic } from '../utils/private-files.mjs'
 import { dataDir, WEB_PUSH_TIMEOUT_MS } from './config.mjs'
+import { createPinnedWebPushAgent, resolveWebPushEndpoint } from './web-push-transport.mjs'
 
 const WEB_PUSH_CONFIG_PATH = path.join(dataDir, 'web-push.json')
 const DEFAULT_VAPID_SUBJECT = 'mailto:notifications@shicai.local'
@@ -69,9 +70,17 @@ async function configuredWebPush() {
 }
 
 /** 中文注释：不同提醒域复用同一 VAPID 配置，但各自维护幂等送达账本与节奏策略。 */
-export async function sendWebPushNotification(subscription, payload, options) {
-  await configuredWebPush()
-  return webPush.sendNotification(subscription, payload, { timeout: WEB_PUSH_TIMEOUT_MS, ...options })
+export async function sendWebPushNotification(subscription, payload, options = {}) {
+  // web-push 的 proxy 会覆盖 agent；投递入口不能允许选项绕过已经验证并固定的 DNS。
+  if (options.proxy !== undefined || options.agent !== undefined) throw new Error('Web Push 不支持覆盖安全投递代理')
+  const endpoint = await resolveWebPushEndpoint(subscription?.endpoint)
+  const agent = createPinnedWebPushAgent(endpoint)
+  try {
+    await configuredWebPush()
+    return await webPush.sendNotification({ ...subscription, endpoint: endpoint.url.href }, payload, {
+      timeout: WEB_PUSH_TIMEOUT_MS, ...options, agent,
+    })
+  } finally { agent.destroy() }
 }
 
 export async function getWebPushPublicConfig() {
@@ -88,23 +97,19 @@ export function normalizeMemoryNotificationTimeZone(value) {
   return timeZone.length <= 100 && moment.tz.zone(timeZone) ? timeZone : ''
 }
 
-export async function registerWebPushSubscription(conn, subscription, userAgent = '', timeZone = '') {
+export async function registerWebPushSubscription(connection, subscription, userAgent = '', timeZone = '') {
   await configuredWebPush()
   const endpoint = `${subscription.endpoint ?? ''}`.trim()
   const p256dh = `${subscription.keys?.p256dh ?? ''}`.trim()
   const auth = `${subscription.keys?.auth ?? ''}`.trim()
   if (!endpoint || !p256dh || !auth) throw new Error('Web Push 订阅内容不完整')
-  let endpointUrl
-  try {
-    endpointUrl = new URL(endpoint)
-  } catch {
-    throw new Error('Web Push 订阅地址格式不正确')
-  }
-  if (endpointUrl.protocol !== 'https:' || endpoint.length > 4096 || p256dh.length > 512 || auth.length > 512) {
+  if (endpoint.length > 4096 || p256dh.length > 512 || auth.length > 512) {
     throw new Error('Web Push 订阅地址或密钥不正确')
   }
+  await resolveWebPushEndpoint(endpoint)
   const endpointHash = webPushEndpointHash(endpoint)
-  await conn.execute(
+  // HTTP 仓库传入连接回调，地址解析和密钥准备完成后才申请数据库租约。
+  const save = (conn) => conn.execute(
     `INSERT INTO memory_push_subscriptions
       (endpoint_hash, endpoint, p256dh, auth_secret, expiration_time, user_agent, time_zone, enabled)
      VALUES (?, ?, ?, ?, ?, ?, ?, 1)
@@ -128,6 +133,8 @@ export async function registerWebPushSubscription(conn, subscription, userAgent 
       normalizeMemoryNotificationTimeZone(timeZone),
     ],
   )
+  if (typeof connection === 'function') await connection(save)
+  else await save(connection)
   return endpointHash
 }
 

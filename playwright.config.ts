@@ -31,7 +31,7 @@ function canListen(port: number) {
     const server = net.createServer()
     server.unref()
     server.once('error', () => resolve(false))
-    server.listen({ host: '0.0.0.0', port }, () => {
+    server.listen({ host: '127.0.0.1', port }, () => {
       server.close(() => resolve(true))
     })
   })
@@ -64,10 +64,12 @@ export default defineConfig({
   snapshotPathTemplate: '{testDir}/{testFilePath}-snapshots/{arg}-{platform}{ext}',
   webServer: {
     command: useViteDevServer
-      ? `npx vite --host 127.0.0.1 --port ${port}`
+      ? `npx vite --host 127.0.0.1 --port ${port} --strictPort`
       : `node scripts/run-e2e-server.mjs ${port}`,
     url: useViteDevServer ? `http://127.0.0.1:${port}` : `http://127.0.0.1:${port}/api/health`,
-    reuseExistingServer: !process.env.CI,
+    // 禁止把测试请求发送给已有用户服务；先温和停服，让隔离目录得到回收。
+    reuseExistingServer: false,
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
     timeout: serverTimeout,
   },
 })

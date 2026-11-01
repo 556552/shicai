@@ -183,3 +183,121 @@ test('sync touch selection and long operation names remain usable at large text 
   await dialog.getByRole('button', { name: '关闭', exact: true }).click()
   await expect(trigger).toBeFocused()
 })
+
+test('sync select-all and version cells preserve visible state and alignment at large type', async ({ context, page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await prepareSyncCenter(context, page)
+  await appendConflict(page, 1, '选择状态检查')
+  await appendConflict(page, 2, '保留的操作')
+  for (const close of await page.locator('.native-toast').getByRole('button', { name: '关闭', exact: true }).all()) await close.click()
+  await page.getByRole('button', { name: '处理冲突', exact: true }).click()
+  const dialog = page.locator('.sync-conflict-dialog')
+  const selectAll = dialog.getByRole('checkbox', { name: /^全选 / })
+  const weight = dialog.locator('.sync-conflict-field').filter({ has: page.getByText('权重', { exact: true }) })
+  const local = weight.locator('button').first()
+  const server = weight.locator('button').nth(1)
+  await expect(weight).toBeVisible()
+  for (const [width, size, theme] of [[1440, 16, 'light'], [1440, 32, 'dark'], [390, 32, 'light'], [320, 32, 'dark']] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.evaluate(async ({ size, theme }) => { document.documentElement.style.fontSize = `${size}px`; document.documentElement.dataset.theme = theme; await document.fonts.ready }, { size, theme })
+    await dialog.getByRole('button', { name: '关闭', exact: true }).focus()
+    await expect(selectAll).toHaveCSS('opacity', '1')
+    await expect.poll(() => dialog.locator('.sync-conflict-select-all').evaluate((node) => {
+      const input = node.querySelector('input')!.getBoundingClientRect(), text = node.querySelector('span')!, bounds = text.getBoundingClientRect()
+      return bounds.left >= input.right && bounds.height <= parseFloat(getComputedStyle(text).lineHeight) + 1 && bounds.right <= node.getBoundingClientRect().right
+    })).toBe(true)
+    const controlHeight = await dialog.locator('.sync-conflict-select-all').evaluate((node) => parseFloat(getComputedStyle(node).minHeight))
+    await expect.poll(() => local.evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(Math.max(46, controlHeight))
+    if (size === 16) {
+      await expect.poll(() => dialog.locator('.sync-conflict-select-all').evaluate((node) => node.getBoundingClientRect().width)).toBe(108)
+      await expect.poll(() => local.evaluate((node) => node.getBoundingClientRect().height)).toBe(46)
+    }
+    await server.click()
+    // 测量真实文字起点，防止选中状态移除基础类后从居中跳回左对齐。
+    const textInset = () => local.evaluate((node) => { const range = document.createRange(); range.selectNodeContents(node.firstChild!); return range.getBoundingClientRect().left - node.getBoundingClientRect().left })
+    const before = await textInset()
+    await local.click()
+    await expect(local).toHaveAttribute('aria-pressed', 'true')
+    expect(Math.abs(await textInset() - before)).toBeLessThanOrEqual(0.5)
+    if (width === 320) {
+      await weight.scrollIntoViewIfNeeded()
+      await dialog.screenshot({ path: info.outputPath('sync-selection-320-dark-large.png') })
+    }
+  }
+  await selectAll.uncheck()
+  await dialog.getByRole('button', { name: '关闭', exact: true }).focus()
+  await expect(selectAll).toHaveCSS('opacity', '1')
+  await expect(dialog.getByRole('checkbox', { name: '选择选择状态检查', exact: true })).not.toBeChecked()
+  await selectAll.check()
+  await expect(dialog.getByRole('checkbox', { name: '选择保留的操作', exact: true })).toBeChecked()
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')))
+  await expect(dialog.locator('.sync-conflict-offline')).toContainText('当前离线')
+  await expect(dialog.getByRole('button', { name: '预览字段合并', exact: true })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: '重试所选', exact: true })).toBeDisabled()
+  await dialog.getByRole('button', { name: '放弃所选', exact: true }).click()
+  await expect(dialog.locator('.sync-resolution-preview li')).toHaveCount(2)
+  await dialog.getByRole('button', { name: '返回检查', exact: true }).click()
+  await expect(selectAll).toBeChecked()
+})
+
+test('mixed sync queue and offline messages keep every action reachable at large type', async ({ context, page, browserName }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await prepareSyncCenter(context, page)
+  await appendConflict(page, 1, '连接提示检查')
+  const failed = await appendConflict(page, 2, '失败操作')
+  const pending = await appendConflict(page, 3, '待同步操作')
+  await page.evaluate(async ({ failed, pending }) => {
+    const queue = await import('../../src/modules/offlineEditQueue.ts')
+    await queue.updateOfflineEditQueueEntry(failed, { status: 'failed' })
+    await queue.updateOfflineEditQueueEntry(pending, { status: 'pending' })
+    window.dispatchEvent(new Event('online'))
+  }, { failed, pending })
+  for (const close of await page.locator('.native-toast').getByRole('button', { name: '关闭', exact: true }).all()) await close.click()
+  const queueBanner = page.locator('.connection-banner:not(.offline)')
+  const summary = queueBanner.locator(':scope > span')
+  const actions = queueBanner.getByRole('group', { name: '同步队列操作' })
+  // macOS Safari 默认只用 Tab 遍历文本框，Option+Tab 才遍历全部操作控件。
+  const tabKey = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
+  for (const [width, size, theme] of [[1440, 16, 'light'], [390, 32, 'light'], [320, 32, 'dark']] as const) {
+    await page.setViewportSize({ width, height: 844 })
+    await page.evaluate(async ({ size, theme }) => { document.documentElement.style.fontSize = `${size}px`; document.documentElement.dataset.theme = theme; await document.fonts.ready }, { size, theme })
+    await expect(summary).toContainText('待同步 1 项，冲突 1 项，失败 1 项')
+    await expect(summary).toHaveCSS('font-size', `${size * 13 / 16}px`)
+    await summary.focus()
+    if (width < 400) {
+      await summary.press('ArrowDown')
+      await expect.poll(() => summary.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
+    }
+    await summary.press(tabKey)
+    for (const name of ['同步', '重试失败', '处理冲突']) {
+      const button = actions.getByRole('button', { name, exact: true })
+      await expect(button).toBeFocused()
+      await expect.poll(() => button.evaluate((node) => {
+        const rect = node.getBoundingClientRect(), parent = node.parentElement!.getBoundingClientRect(), text = node.querySelector('span')!
+        return rect.left >= parent.left - 1 && rect.right <= parent.right + 1 && text.getBoundingClientRect().height <= parseFloat(getComputedStyle(text).lineHeight) + 1
+      })).toBe(true)
+      if (name !== '处理冲突') await button.press(tabKey)
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    if (size === 16) await expect.poll(() => queueBanner.evaluate((node) => node.getBoundingClientRect().height)).toBe(info.project.use.hasTouch ? 64 : 48)
+  }
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')))
+  await expect(page.locator('.native-toast')).toBeVisible()
+  await page.locator('.native-toast').getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(page.locator('.connection-banner')).toHaveCount(2)
+  const offline = page.locator('.connection-banner.offline > span')
+  await offline.focus()
+  await offline.press('ArrowDown')
+  await expect.poll(() => offline.evaluate((node) => node.scrollTop)).toBeGreaterThan(0)
+  await expect(actions.getByRole('button', { name: '同步', exact: true })).toBeDisabled()
+  await expect(actions.getByRole('button', { name: '重试失败', exact: true })).toBeDisabled()
+  await expect.poll(() => page.locator('.workspace').evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(140)
+  await summary.focus()
+  await summary.press(tabKey)
+  const resolve = actions.getByRole('button', { name: '处理冲突', exact: true })
+  await expect(resolve).toBeFocused()
+  await page.screenshot({ path: info.outputPath('sync-connection-320-dark-large.png') })
+  await resolve.click()
+  await expect(page.locator('.sync-conflict-list article')).toHaveCount(3)
+  await expect(page.locator('.sync-conflict-dialog .native-dialog-title')).toContainText('离线快照')
+})

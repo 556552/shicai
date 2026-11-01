@@ -24,7 +24,7 @@ export const SHOT_MOVEMENTS = Object.freeze([
 ])
 export const SHOT_LIGHTINGS = Object.freeze(['high-key', 'low-key', 'hard', 'soft', 'rim', 'side', 'top'])
 export const SHOT_GRADES = Object.freeze(['soft', 'standard', 'strong'])
-export const SHOT_PACK_IDS = Object.freeze(['spider-verse', 'noir'])
+export const SHOT_PACK_IDS = Object.freeze(['spider-verse', 'noir', 'spider-quotes'])
 export const DEFAULT_SHOT_PACK = 'spider-verse'
 
 /**

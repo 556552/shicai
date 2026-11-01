@@ -9,10 +9,9 @@
 .sync-conflict-footer,.sync-conflict-toolbar,.sync-conflict-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--apple-space-2)}
 .sync-conflict-toolbar{min-height:var(--apple-control-height);margin:var(--apple-space-4) var(--apple-space-4) var(--apple-space-3)}
 .sync-conflict-toolbar>span{margin-left:auto;color:var(--apple-text-secondary);font-size: var(--apple-type-caption)}
-/* 按钮外观仍保留原生复选框语义与键盘焦点反馈。 */
-.sync-conflict-toolbar .sync-conflict-select-all{position:relative;display:inline-flex;align-items:center;justify-content:center;width:108px;height:var(--apple-control-height);min-height:var(--apple-control-height);padding:0 var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text);font:var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font);cursor:pointer}
-.sync-conflict-select-all>input{position:absolute;left:var(--apple-space-2);opacity:0}
-.sync-conflict-select-all:focus-within>input{opacity:1}
+/* 全选状态始终可见，文字放大时与勾选框一同扩展。 */
+.sync-conflict-toolbar .sync-conflict-select-all{justify-content:center;min-width:108px;min-height:var(--apple-control-height);padding:0 var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text);font:var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font);cursor:pointer}
+.sync-conflict-select-all>input{margin:0}
 .sync-conflict-layout{min-height:0;display:grid;grid-template-columns:minmax(230px,280px) minmax(0,1fr);flex:1;gap:var(--apple-space-4);margin:0 var(--apple-space-4) var(--apple-space-4)}
 .sync-conflict-list{min-height:0;overflow:auto}
 .sync-conflict-list h3{margin:0 0 var(--apple-space-3);font-size:var(--apple-type-section,var(--apple-type-form-mobile));font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-form)}
@@ -43,9 +42,9 @@
 .sync-conflict-field>span strong{font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form)}
 .sync-conflict-field>span small{margin-top:var(--apple-space-1);color:var(--apple-text-secondary);font-size: var(--apple-type-micro)}
 .sync-conflict-field.conflict>span small{color:var(--semantic-status-warning)}
-.sync-conflict-field>button{min-height:46px;padding:var(--apple-space-3);overflow:hidden;border:0;border-radius:0;font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form);color:var(--apple-text);background:var(--apple-surface);text-align:left;text-overflow:ellipsis;cursor:pointer}
+/* 选中前后使用同一文字布局，避免原生按钮基础类切换造成横向跳动。 */
+.sync-conflict-field>button{display:block;min-height:max(46px,var(--apple-control-height));padding:var(--apple-space-3);overflow:hidden;border:0;border-radius:0;font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form);color:var(--apple-text);background:var(--apple-surface);text-align:left;text-overflow:ellipsis;cursor:pointer}
 .sync-conflict-field>button:hover{background:var(--apple-fill-tertiary)}
-.sync-conflict-field>button.selected{box-shadow:none;background:var(--apple-surface)}
 .sync-choice-check{margin-left:var(--apple-space-2)}
 .sync-conflict-dialog .native-action-button{border-color:transparent;box-shadow:none;font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
 .sync-asset-warning{margin-top:var(--apple-space-3);padding:var(--apple-space-2-5);border-radius:var(--apple-radius-control);background:var(--semantic-canvas-raised)}

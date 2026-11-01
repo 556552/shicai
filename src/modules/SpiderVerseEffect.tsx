@@ -3,6 +3,7 @@ import { resolveShotEntry, shotPackDefaultSequence } from '../../shared/shotArch
 import { CinematicShotStage } from './CinematicShotStage'
 import { SpiderVerseCinematicLayer } from './SpiderVerseCinematicLayer'
 import { SpiderVerseMediaScene } from './SpiderVerseMediaScene'
+import { SpiderVerseQuote } from './SpiderVerseQuote'
 import { spiderVerseCinematicMedia } from './spiderVerseCinematicMedia'
 import {
   createSpiderVerseVenomArcs,
@@ -11,6 +12,7 @@ import {
 } from './spiderVerseGeometry'
 import {
   DEFAULT_SPIDER_VERSE_RENDER_CONFIG,
+  spiderVerseSceneQuote,
   type SpiderVerseRenderConfig,
 } from './spiderVerseRenderConfig'
 import { registerSpiderVerseScene, spiderVerseSceneDefinition } from './spiderVerseSceneRegistry'
@@ -631,6 +633,7 @@ export function SpiderVerseEffect({ combo, geometry, id, renderConfig, sequence 
   const shot = resolveShotEntry(scene, config.pack)
   const definition = spiderVerseSceneDefinition(scene, config.pack)
   const sceneContext = { sequenceStep }
+  const quote = spiderVerseSceneQuote(config, scene, shot?.quote)
   const sceneArt = definition?.art(sceneContext) ?? (shot ? <CinematicShotStage grammar={shot.grammar} shotId={scene} /> : null)
   const sceneMedia = spiderVerseCinematicMedia(config, scene, definition?.variant?.(sceneContext))
   const showWebField = Boolean(definition?.art) && definition?.webField !== false
@@ -644,6 +647,7 @@ export function SpiderVerseEffect({ combo, geometry, id, renderConfig, sequence 
   const originX = `${geometry.pointerX}px`
   const originY = `${geometry.pointerY}px`
   const style = {
+    '--spider-media-duration': `${config.durationMs ?? 2_400}ms`,
     '--cine-origin-x': originX,
     '--cine-origin-y': originY,
     '--spider-origin-x': originX,
@@ -659,7 +663,7 @@ export function SpiderVerseEffect({ combo, geometry, id, renderConfig, sequence 
   } as CSSProperties
 
   return (
-    <span className={`spider-verse-viewport spider-verse-variant-${variant} spider-verse-combo-${combo} spider-verse-step-${sequenceStep} spider-verse-scene-${scene}`} data-scene={scene} data-archetype={shot?.archetypeId} data-pack={config.pack} data-shot-scale={shot?.grammar.scale} data-shot-angle={shot?.grammar.angle} data-shot-framing={shot?.grammar.framing} data-shot-lighting={shot?.grammar.lighting} data-scene-variant={definition?.variant?.(sceneContext)} data-render-mode={config.mode} data-media={Boolean(sceneMedia)} data-sequence-step={sequenceStep} style={style}>
+    <span className={`spider-verse-viewport spider-verse-variant-${variant} spider-verse-combo-${combo} spider-verse-step-${sequenceStep} spider-verse-scene-${scene}`} data-scene={scene} data-archetype={shot?.archetypeId} data-pack={config.pack} data-shot-scale={shot?.grammar.scale} data-shot-angle={shot?.grammar.angle} data-shot-framing={shot?.grammar.framing} data-shot-lighting={shot?.grammar.lighting} data-scene-variant={definition?.variant?.(sceneContext)} data-render-mode={config.mode} data-media={Boolean(sceneMedia)} data-quote={Boolean(quote)} data-sequence-step={sequenceStep} style={style}>
       <span className="spider-verse-halftone-field" />
       {showWebField ? (
         <>
@@ -757,6 +761,7 @@ export function SpiderVerseEffect({ combo, geometry, id, renderConfig, sequence 
         : sceneArt}
       {config.mode === 'vector' ? null : <SpiderVerseCinematicLayer grade={config.grade} grammar={shot?.grammar} seed={id} />}
       <span className="spider-verse-vignette" />
+      {quote ? <SpiderVerseQuote quote={quote} /> : null}
     </span>
   )
 }

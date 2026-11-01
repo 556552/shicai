@@ -1,2 +1,4 @@
 .material-relation-suggestion{min-width:0;overflow-wrap:anywhere}
 .material-relation-suggestion-preview{white-space:pre-wrap;max-height:8em;overflow:auto}
+/* 操作行随可用宽度换行，避免大字号把卡片内容撑出网格。 */
+.material-relation-suggestion>.button-row{flex-wrap:wrap}

@@ -253,12 +253,23 @@ export function importSessionWithFallbackItems(
 ) {
   const maybeItems = (session as ImportTaskSession & { items?: ImportTaskItem[] }).items
   const fallbackItems = fallback?.id === session.id ? fallback.items : []
-  const shouldKeepFallback = Boolean(session.itemsPartial && fallbackItems.length > (maybeItems?.length ?? 0))
+  // 秒级摘要时间可能相同；摘要和已知预览都一致时才能复用完整明细。
+  const shouldKeepFallback = Boolean(session.itemsPartial && fallback
+    && sameImportSessionSummaries([session], [fallback])
+    && fallbackItems.length > (maybeItems?.length ?? 0)
+    && importItemPreviewMatches(maybeItems ?? [], fallbackItems))
   return {
     ...session,
     items: shouldKeepFallback ? fallbackItems : Array.isArray(maybeItems) ? maybeItems : fallbackItems,
-    itemsPartial: shouldKeepFallback ? false : session.itemsPartial,
+    itemsPartial: shouldKeepFallback ? fallback?.itemsPartial : session.itemsPartial,
   }
+}
+
+function importItemPreviewMatches(preview: ImportTaskItem[], items: ImportTaskItem[]) {
+  const byId = new Map(items.map((item) => [item.id, item]))
+  // 只序列化列表返回的有限预览，不重复序列化完整报告。
+  return preview.every((item) => byId.has(item.id)
+    && safeJsonStringify(item) === safeJsonStringify(byId.get(item.id)))
 }
 
 export function mergeImportReportSessionFromList(
@@ -271,7 +282,10 @@ export function mergeImportReportSessionFromList(
 }
 
 // 中文注释：轮询列表刷新时用于判断会话摘要是否变化的字段集合，可按需扩展。
-const IMPORT_SESSION_SUMMARY_KEYS = ['id', 'status', 'savedCount', 'failedCount', 'updatedAt'] as const
+const IMPORT_SESSION_SUMMARY_KEYS = [
+  'id', 'status', 'totalCount', 'preparedCount', 'uploadedCount', 'savedCount', 'skippedCount',
+  'failedCount', 'retryCount', 'priority', 'updatedAt',
+] as const
 
 // 中文注释：逐会话浅比较摘要字段；全部一致时返回 true，让 setState 复用旧数组引用避免无谓重渲染。
 export function sameImportSessionSummaries(current: ImportTaskSession[], next: ImportTaskSession[]) {

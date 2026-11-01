@@ -16,7 +16,6 @@ import {
   resolveSpiderVerseRenderConfig,
   type SpiderVerseRenderConfigInput,
 } from './spiderVerseRenderConfig'
-import { spiderVerseSequenceStep } from './spiderVerseSequence'
 
 // The full SVG reel is deliberately kept out of the authenticated shell until an action is used.
 // eslint-disable-next-line react-refresh/only-export-components -- This lazy boundary keeps the cinematic chunk out of the authenticated shell.
@@ -35,7 +34,6 @@ type ActionBurst = {
   originDistance: number
   originX: number
   originY: number
-  sequenceStep: number
   exitX: number
   exitY: number
   tilt: number
@@ -217,7 +215,6 @@ export function useActionClickEffect(
       combo,
       id,
       lengthClass,
-      sequenceStep: spiderVerseSequenceStep(id, renderConfig.sequence),
       variant: selectActionBurstVariant(id, word, combo),
       webGeometry: createSpiderVerseGeometry(pointerLeft, pointerTop, window.innerWidth, window.innerHeight, id, {
         height: targetRect.height,
@@ -233,9 +230,10 @@ export function useActionClickEffect(
       ? [...current.slice(0, -1), nextBurst]
       : [...current.slice(-2), nextBurst])
     window.clearTimeout(cleanupTimerRef.current)
-    cleanupTimerRef.current = window.setTimeout(() => setBursts([]), ACTION_EFFECT_CLEANUP_MS)
+    cleanupTimerRef.current = window.setTimeout(() => setBursts([]), renderConfig.durationMs ? renderConfig.durationMs + 450 : ACTION_EFFECT_CLEANUP_MS)
   }, [enabled, loadSpiderVerseStyles, renderConfig, words])
 
+  // 原始点击序号交给懒加载镜头包取模，避免四拍主题被旧九拍循环截断。
   const cinematicBurstId = latestCinematicBurstId(bursts)
   const actionEffectLayer = bursts.length > 0 && typeof document !== 'undefined' ? createPortal(
     <span className="action-click-effect-layer" aria-hidden="true">
@@ -244,7 +242,7 @@ export function useActionClickEffect(
           {spiderVerseStylesReady && burst.id === cinematicBurstId
             ? (
               <Suspense fallback={null}>
-                <SpiderVerseEffect combo={burst.combo} geometry={burst.webGeometry} id={burst.id} renderConfig={renderConfig} sequence={burst.sequenceStep} variant={burst.variant} />
+                <SpiderVerseEffect combo={burst.combo} geometry={burst.webGeometry} id={burst.id} renderConfig={renderConfig} sequence={burst.id} variant={burst.variant} />
               </Suspense>
             )
             : null}

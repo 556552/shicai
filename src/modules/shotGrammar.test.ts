@@ -65,13 +65,51 @@ describe('shot grammar schema', () => {
     expect(shotIdEquivalents('iris-ecu')).toEqual(expect.arrayContaining(['iris-ecu', 'sense', 'portrait']))
   })
 
-  it('ships twenty-four technique archetypes and two theme packs', () => {
+  it('keeps twenty-four technique archetypes and the existing theme sequences', () => {
     expect(Object.keys(SHOT_ARCHETYPES)).toHaveLength(24)
     expect(shotPackDefaultSequence('')).toEqual(['sense', 'swing', 'threat', 'clash', 'kiss', 'boss', 'rest', 'boss', 'girlfriend'])
     expect(shotPackDefaultSequence('noir')).toEqual(['noir-slat', 'profile-two', 'high-hold', 'silhouette-coda'])
     expect(shotPackShowcaseSequence(DEFAULT_SHOT_PACK)).toHaveLength(9)
     expect(knownShotId('tatami-low')).toBe(true)
     expect(knownShotId('venom-kiss')).toBe(false)
+  })
+
+  it('provides a four-scene quote pack with correctly attributed dialogue', () => {
+    const ids = ['quote-responsibility', 'quote-mask', 'quote-faith', 'quote-together']
+    expect(normalizeShotPackId('SPIDER-QUOTES')).toBe('spider-quotes')
+    expect(shotPackDefaultSequence('spider-quotes')).toEqual(ids)
+    expect(shotPackShowcaseSequence('spider-quotes')).toEqual(ids)
+    const entries = ids.map((id) => resolveShotEntry(id, 'spider-quotes'))
+    expect(entries.map((entry) => entry?.quote?.text)).toEqual([
+      '能力越大，责任越大。', '任何人都可以戴上面具。', '这就是信仰的一跃。', '我爱你们，伙计们。',
+    ])
+    expect(entries.map((entry) => entry?.durationMs)).toEqual([5_200, 5_200, 5_200, 5_200])
+    expect(entries[2]?.quote).toEqual({
+      text: '这就是信仰的一跃。', original: "It's a leap of faith.", speaker: '彼得·B·帕克', source: '蜘蛛侠：平行宇宙',
+    })
+    expect(shotEffectSceneOptions('spider-quotes').slice(0, 4).map((option) => option.label)).toEqual(['责任', '面具', '信仰之跃', '三代同框'])
+  })
+
+  it('keeps quote scenes local to their pack instead of adding global aliases', () => {
+    expect(knownShotId('quote-faith')).toBe(true)
+    expect(knownShotId('constructor')).toBe(false)
+    expect(resolveShotId('quote-faith')).toBe('quote-faith')
+    expect(shotIdEquivalents('quote-faith')).toEqual(['quote-faith'])
+    expect(resolveShotEntry('quote-faith', 'spider-quotes')?.archetypeId).toBe('low-wide-launch')
+    expect(resolveShotEntry('quote-faith', 'spider-verse')).toBeNull()
+    expect(resolveShotEntry('quote-faith', 'noir')).toBeNull()
+    expect(resolveShotEntry('swing', 'spider-verse')).not.toHaveProperty('quote')
+    expect(resolveShotEntry('high-hold', 'noir')).not.toHaveProperty('quote')
+    expect(shotEffectSceneOptions('noir').some((option) => option.id.startsWith('quote-'))).toBe(false)
+  })
+
+  it('includes dialogue in exported quote reels without changing older metadata', () => {
+    const reel = toCinematicReel('spider-quotes')
+    const clips = reel.tracks[0].children
+    expect(sequenceFromCinematicReel(reel)).toEqual(shotPackDefaultSequence('spider-quotes'))
+    expect(clips[0].metadata.cinematic.quote).toEqual(resolveShotEntry('quote-responsibility', 'spider-quotes')?.quote)
+    expect(clips[2].metadata.cinematic.archetypeId).toBe('low-wide-launch')
+    expect(toCinematicReel('spider-verse').tracks[0].children[0].metadata.cinematic).not.toHaveProperty('quote')
   })
 
   it('lets a pack overlay HUD copy without rewriting the grammar', () => {

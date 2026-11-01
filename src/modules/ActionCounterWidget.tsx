@@ -52,7 +52,7 @@ type ActionCounterWidgetProps = {
   enabled: boolean
   scopeKey: string
   scopeType: string
-  /** Spider-Verse 特效的渲染方式与素材源；留空使用内置写实分镜与镜头动画。 */
+  /** Spider-Verse 特效的渲染方式与素材源；留空使用经典台词短片，调用方可切换主题或覆盖素材。 */
   spiderVerse?: SpiderVerseRenderConfigInput
 }
 
@@ -162,7 +162,8 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
     [backgroundBindings],
   )
   const spiderVerseConfig = useMemo((): SpiderVerseRenderConfigInput => {
-    if (!spiderVerse && !bindingConfig) return undefined
+    // 无外部配置时展示经典台词；已有主题与背景绑定仍由调用方决定。
+    if (!spiderVerse && !bindingConfig) return { pack: 'spider-quotes', durationMs: 4_800 }
     const override = spiderVerse && typeof spiderVerse === 'object' ? spiderVerse : {}
     return {
       ...bindingConfig,

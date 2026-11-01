@@ -59,6 +59,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/behaviorMechanismExplorer.tsx', new Set(["../styles/apple-behavior-mechanisms.css"])],
   ['src/modules/feedbackPanelStyleLoader.ts', new Set(["../styles/apple-feedback-base.css"])],
   ['src/modules/customFieldsDialog.tsx', new Set(["../styles/apple-custom-fields.css"])],
+  ['src/modules/customFieldValuesEditor.tsx', new Set(["../styles/apple-custom-fields.css"])],
   ['src/modules/materialDetailDialog.tsx', new Set(["../styles/apple-material-detail.css"])],
   ['src/modules/iconSettingsPanel.tsx', new Set(["../styles/apple-icon-settings.css"])],
   ['src/modules/memoryPanels.tsx', new Set(["../styles/apple-memory-dialogs.css"])],

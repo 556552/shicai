@@ -42,6 +42,7 @@ import type {
   ImportTaskSession,
 } from './importTypes'
 import { IMPORT_CHANGE_RESOURCES, useServerChangeRefresh } from './useServerChangeRefresh'
+import { useImportSessionRequests } from './useImportSessionRequests'
 
 type ImportSessionBackend = Pick<ReturnType<typeof useImportBackend>,
   | 'cancelImportSession'
@@ -104,6 +105,12 @@ export function useImportSessionController({
     setSessions,
   } = state
   const failureRef = useRef({ count: 0, lastAt: 0 })
+  const { beginListRequest, readReportSession, invalidateReportDetail, loadReportDetail } = useImportSessionRequests({
+    loadDetail: backend.loadImportSessionDetail, reportSession, setReportSession, setNotice, statusOk, taskSearch,
+  })
+  useEffect(() => {
+    failureRef.current = { count: 0, lastAt: 0 }
+  }, [statusOk, taskSearch])
   const filteredSessions = sessions.filter((session) => importTaskSearchMatches(session, taskSearch))
   const runningSessions = filteredSessions.filter((session) => ACTIVE_IMPORT_STATUSES.includes(session.status))
   const recentSessions = filteredSessions.filter((session) => !ACTIVE_IMPORT_STATUSES.includes(session.status))
@@ -140,24 +147,33 @@ export function useImportSessionController({
     ) {
       return
     }
+    const isCurrent = beginListRequest()
+    if (!isCurrent) return
     try {
       const nextSessions = await backend.listImportSessions(
         taskSearch.trim() ? 100 : 30,
         taskSearch,
         options.includeItems ?? itemsNeeded,
       )
+      if (!isCurrent()) return
       failureRef.current = { count: 0, lastAt: 0 }
       // 中文注释：轮询结果与现有列表摘要一致时复用旧引用，触发 React bailout 避免整树重渲染。
       setSessions((current) => sameImportSessionSummaries(current, nextSessions) ? current : nextSessions)
       setReportSession((current) => mergeImportReportSessionFromList(current, nextSessions))
+      const nextReport = mergeImportReportSessionFromList(readReportSession(), nextSessions)
+      if (nextReport && nextSessions.some((session) => session.id === nextReport.id)) {
+        invalidateReportDetail()
+        if (nextReport.itemsPartial) await loadReportDetail(nextReport, isCurrent)
+      }
     } catch (error) {
+      if (!isCurrent()) return
       failureRef.current = {
         count: failures.count + 1,
         lastAt: Date.now(),
       }
       if (!options.silent || failures.count === 0) setNotice(errorMessage(error))
     }
-  }, [backend, itemsNeeded, setNotice, setReportSession, setSessions, statusOk, taskSearch])
+  }, [backend, beginListRequest, invalidateReportDetail, itemsNeeded, loadReportDetail, readReportSession, setNotice, setReportSession, setSessions, statusOk, taskSearch])
 
   async function rollbackSession(session: ImportTaskSession) {
     // 撤回会删除本次创建的素材，复用公共确认流程并默认停留在取消操作。
@@ -244,20 +260,12 @@ export function useImportSessionController({
   }
 
   async function openSessionReport(session: ImportTaskSession) {
+    invalidateReportDetail()
+    setReportSession(session)
     if (!session.itemsPartial && session.items.length >= session.totalCount) {
-      setReportSession(session)
       return
     }
-    setReportSession(session)
-    try {
-      const detail = await backend.loadImportSessionDetail(session.id)
-      setReportSession((current) =>
-        current?.id === session.id ? importSessionWithFallbackItems(detail, current) : current,
-      )
-      setSessions((current) => upsertImportSession(current, detail))
-    } catch (error) {
-      setNotice(`导入报告完整明细加载失败，当前仅显示预览数据：${errorMessage(error)}`)
-    }
+    await loadReportDetail(session)
   }
 
   function cleanupSessions() {
@@ -286,6 +294,10 @@ export function useImportSessionController({
     format: 'json' | 'csv' = 'json',
     items = session.items,
   ) {
+    if (session.itemsPartial || session.items.length < session.totalCount) {
+      setNotice('导入报告完整明细尚未加载，请刷新任务后再导出')
+      return
+    }
     const fileName = `import-report-${session.id}-${dateStamp()}.${format}`
     const content = format === 'csv'
       ? importSessionReportCsv(session, items)

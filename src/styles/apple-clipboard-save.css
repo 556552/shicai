@@ -9,9 +9,9 @@
 .clipboard-save-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--apple-space-4); flex: 1; min-height: 0; }
 .clipboard-save-main, .clipboard-save-options, .clipboard-library-heading { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: var(--apple-space-3); }
 .clipboard-capture-actions, .clipboard-button-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--apple-space-2); }
-/* 沿用公共分段控件样式，保留 tablist 的键盘与关联面板语义。 */
-.clipboard-view-tabs { flex: 0 0 38px; }
-.clipboard-view-tabs .native-segmented-option { min-height: 32px; padding: 0 var(--apple-space-3); }
+/* 分段随字号与换行增高，保留默认轨道高度及公共触控尺寸。 */
+.clipboard-view-tabs { flex: 0 0 auto; min-height: 38px; }
+.clipboard-view-tabs .native-segmented-option { padding: 0 var(--apple-space-3); }
 .clipboard-help, .clipboard-warning { margin: 0; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); overflow-wrap: anywhere; }
 .clipboard-help { color: var(--apple-text-secondary); }
 .clipboard-notice, .clipboard-save-summary { margin: 0; padding: var(--apple-space-2-5); background: var(--semantic-canvas-raised); border-radius: var(--apple-radius-control); font: var(--apple-weight-regular) var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); overflow-wrap: anywhere; color: var(--apple-text-secondary); }
@@ -20,8 +20,8 @@
 .clipboard-content-block { margin-bottom: var(--apple-space-3); position: relative; }
 .clipboard-content-block:last-child { margin-bottom: 0; }
 /* 删除入口参与标题行布局，触屏无需悬停即可发现，且不遮住可编辑标题。 */
-.clipboard-block-header > input { flex: 1; height: 22px; border-color: transparent; background: transparent; border-radius: 0; padding: 0; }
-/* 编号、可编辑标题和目标库标题共享设计行高，避免逐块累积垂直偏差。 */
+.clipboard-block-header > input { flex: 1; height: calc(var(--apple-leading-form) + 2px); border-color: transparent; background: transparent; border-radius: 0; padding: 0; }
+/* 输入框容纳共享行高与边框，编号及库标题沿用同一字号，避免大字裁切。 */
 .clipboard-block-header > input, .clipboard-block-number, .clipboard-library-heading > strong { font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
 .clipboard-block-number { white-space: nowrap; }
 .clipboard-block-meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--apple-space-1-5); margin: var(--apple-space-1) 0 var(--apple-space-3); color: var(--apple-text-secondary); }
@@ -40,7 +40,8 @@
 .clipboard-helper-active > :not(.clipboard-collector-options) { display: none; }
 .clipboard-helper-active .clipboard-collector-options > summary { min-height: 22px; padding: 0; color: var(--apple-text); font: var(--apple-weight-medium) var(--apple-type-section)/var(--apple-leading-form) var(--apple-font); }
 .clipboard-helper-active .clipboard-collector-options > .clipboard-collector-panel { margin-top: var(--apple-space-1); }
-.clipboard-library-heading { align-items: flex-start; }
+/* 侧栏滚动时保留标题与新建操作的完整高度，不能被 flex 压到下一字段上。 */
+.clipboard-library-heading { align-items: flex-start; flex-shrink: 0; }
 .clipboard-option-field { display: grid; gap: var(--apple-space-1); color: var(--apple-text-secondary); min-width: 0; font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .clipboard-warning { color: var(--apple-danger); }
 .clipboard-preferences summary { display: flex; align-items: center; min-height: 36px; padding: 0 var(--apple-space-3); color: var(--apple-link); cursor: pointer; font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }

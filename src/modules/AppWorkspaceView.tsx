@@ -1,4 +1,5 @@
 import { ArrowRight, RefreshCw, X } from 'lucide-react'
+import { scrollableKeyDown } from '../ui/scrollableKeyboard'
 import { lazy, Suspense, type ComponentProps, type Ref, useEffect, useRef, useState } from 'react'
 import {
   AppShell,
@@ -179,7 +180,7 @@ export function AppWorkspaceView({
 
       {!connection.isOnline ? (
         <div className="connection-banner offline" role="alert" aria-live="polite">
-          <span>
+          <span tabIndex={0} onKeyDown={scrollableKeyDown}>
             网络已断开，当前使用 IndexedDB 快照；素材、语录、标签、收藏和权重修改会先暂存到本机。
             {stats.total ? ` 待同步 ${stats.total} 项。` : ''}
           </span>
@@ -192,35 +193,38 @@ export function AppWorkspaceView({
 
       {connection.browserMode && (stats.total || stats.isolated) ? (
         <div className="connection-banner" role="status" aria-live="polite">
-          <span>
+          <span tabIndex={0} onKeyDown={scrollableKeyDown}>
             {offlineEdits.syncing
               ? `正在同步离线队列：待处理 ${stats.pending} 项`
               : `${offlineEdits.paused ? '离线队列已暂停' : '离线队列'}：待同步 ${stats.pending} 项，冲突 ${stats.conflict} 项，失败 ${stats.failed} 项（素材 ${stats.material}，语录 ${stats.quote}，历史 ${stats.history}）${stats.isolated ? `；另有 ${stats.isolated} 项属于其他登录或数据集，已隔离且不会自动同步` : ''}`}
           </span>
-          {stats.pending ? (
-            <NativeButton className="native-action-button" onClick={() => void offlineEdits.sync()} disabled={connection.busy || !connection.isOnline || offlineEdits.syncing}>
-              <RefreshCw size={17} />
-              <span>{offlineEdits.syncing ? '同步中' : '同步'}</span>
-            </NativeButton>
-          ) : null}
-          {stats.failed ? (
-            <NativeButton className="native-action-button" onClick={() => void offlineEdits.sync(true)} disabled={connection.busy || !connection.isOnline || offlineEdits.syncing}>
-              <RefreshCw size={17} />
-              <span>重试失败</span>
-            </NativeButton>
-          ) : null}
-          {stats.conflict ? (
-            <NativeButton className="native-action-button" onClick={connection.onOpenConflictCenter} disabled={connection.busy || offlineEdits.syncing}>
-              <ArrowRight size={17} />
-              <span>处理冲突</span>
-            </NativeButton>
-          ) : null}
-          {!stats.conflict ? (
-            <NativeButton className="native-action-button" onClick={connection.onOpenConflictCenter} disabled={connection.busy || offlineEdits.syncing}>
-              <ArrowRight size={17} />
-              <span>队列管理</span>
-            </NativeButton>
-          ) : null}
+          {/* 键盘聚焦时完整露出横向操作，避免浏览器保留只显示一部分的按钮。 */}
+          <div className="connection-banner-actions" role="group" aria-label="同步队列操作" onFocus={(event) => event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })}>
+            {stats.pending ? (
+              <NativeButton className="native-action-button" onClick={() => void offlineEdits.sync()} disabled={connection.busy || !connection.isOnline || offlineEdits.syncing}>
+                <RefreshCw size={17} />
+                <span>{offlineEdits.syncing ? '同步中' : '同步'}</span>
+              </NativeButton>
+            ) : null}
+            {stats.failed ? (
+              <NativeButton className="native-action-button" onClick={() => void offlineEdits.sync(true)} disabled={connection.busy || !connection.isOnline || offlineEdits.syncing}>
+                <RefreshCw size={17} />
+                <span>重试失败</span>
+              </NativeButton>
+            ) : null}
+            {stats.conflict ? (
+              <NativeButton className="native-action-button" onClick={connection.onOpenConflictCenter} disabled={connection.busy || offlineEdits.syncing}>
+                <ArrowRight size={17} />
+                <span>处理冲突</span>
+              </NativeButton>
+            ) : null}
+            {!stats.conflict ? (
+              <NativeButton className="native-action-button" onClick={connection.onOpenConflictCenter} disabled={connection.busy || offlineEdits.syncing}>
+                <ArrowRight size={17} />
+                <span>队列管理</span>
+              </NativeButton>
+            ) : null}
+          </div>
         </div>
       ) : null}
 

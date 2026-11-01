@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import type { CustomFieldValue, MaterialFieldSchema } from '../customFields'
 import { displayCustomFieldValue, materialCustomFieldValue, normalizeCustomFieldValues, normalizeMaterialFieldSchema } from '../customFields'
 import { NativeCheckbox, NativeMenu, NativeTextArea, NativeTextField } from '../ui/native'
@@ -19,6 +19,10 @@ export function CustomFieldValuesEditor({ schema: schemaValue, item, values, onC
 }) {
   const schema = normalizeMaterialFieldSchema(schemaValue)
   const normalized = normalizeCustomFieldValues(schema, values)
+  // 直接编辑素材也要加载字段布局；没有字段时仍保留业务首屏的按需样式边界。
+  useEffect(() => {
+    if (schema.fields.length) void import('../styles/apple-custom-fields.css')
+  }, [schema.fields.length])
   return <div className="custom-field-values-editor">{schema.fields.map((field) => {
     const value = field.type === 'formula' ? materialCustomFieldValue({ ...item, customFields: normalized }, field, schema) : normalized[field.id] ?? ''
     const update = (next: CustomFieldValue) => onChange(normalizeCustomFieldValues(schema, { ...normalized, [field.id]: next }))

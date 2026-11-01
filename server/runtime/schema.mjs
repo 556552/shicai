@@ -3673,6 +3673,19 @@ async function optOutFeedbackPromptAfterGeneration(conn) {
   await conn.query('UPDATE feedback_preferences SET prompt_after_generation = 0 WHERE prompt_after_generation <> 0')
 }
 
+async function addCompleteCustomFieldIndexValues(conn) {
+  // 追加完整筛选值，保留既有短列的排序与前缀索引；空hash让历史截断索引按批重建。
+  for (const sql of [
+    'ALTER TABLE material_custom_field_index ADD COLUMN normalized_value LONGTEXT NULL',
+    "ALTER TABLE material_custom_field_index_state ADD COLUMN schema_hash CHAR(64) NOT NULL DEFAULT ''",
+  ]) {
+    await conn.query(sql).catch((error) => {
+      // MySQL DDL会隐式提交，允许进程中断后重试已经完成的单列升级。
+      if (error?.code !== 'ER_DUP_FIELDNAME' && !/duplicate column/i.test(`${error?.message ?? ''}`)) throw error
+    })
+  }
+}
+
 export const SCHEMA_MIGRATIONS = Object.freeze([
   {
     version: 1,
@@ -4271,6 +4284,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v84-20261028-r1',
     implementationHash: '610b022f81ff762892c4e37eada237ed41b2f56dc66a23f62830be13ced32511',
     up: addHistorySequenceProjection,
+  },
+  {
+    version: 85,
+    name: 'custom_field_full_text_and_schema_revision',
+    fingerprint: 'schema-v85-20261101-r1',
+    implementationHash: '3ac0c7c77735cb33c17d4c982d3a98244e2f4906fa5ad3f2b999cf9c1d8371ff',
+    up: addCompleteCustomFieldIndexValues,
   },
   {
     version: 86,

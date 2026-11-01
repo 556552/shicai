@@ -2,6 +2,7 @@ import './materialRelationsStyleLoader'
 import '../styles/apple-material-relation-suggestions.css'
 import { useEffect, useRef, useState } from 'react'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeSelectField, NativeTextArea } from '../ui/native'
+import { scrollableKeyDown } from '../ui/scrollableKeyboard'
 import type { MaterialGroup } from './appSupport'
 import { useMaterialRelationBackend } from './backendHooks'
 import { materialRelationErrorText, nodeLabel, relationRequestId } from './materialRelationErrors'
@@ -132,7 +133,8 @@ function SuggestionsContent({ itemId, groups, types, onOpen, onSaved, onManageTy
           {suggestions.map(({ item, reasons }) => <article className="material-relation-suggestion material-relation-filters" key={item.id}>
             <strong>{nodeLabel(item)}</strong>
             <small>{item.groupName} · #{item.id}</small>
-            {item.valuePreview ? <p className="material-relation-suggestion-preview">{item.valuePreview}</p> : null}
+            {/* 限高预览也要支持键盘阅读，嵌套操作继续沿用原生按键行为。 */}
+            {item.valuePreview ? <p className="material-relation-suggestion-preview" tabIndex={0} onKeyDown={scrollableKeyDown}>{item.valuePreview}</p> : null}
             <ul aria-label="推荐理由">{reasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}</ul>
             <div className="button-row">
               <NativeButton className="native-action-button primary" disabled={saving || !enabledTypes.length} onClick={() => selectCandidate(item)}>选择关系</NativeButton>

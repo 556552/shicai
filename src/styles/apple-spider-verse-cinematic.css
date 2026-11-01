@@ -77,9 +77,9 @@
 
 /* 素材就绪后才开始淡入；镜头只改变 transform/opacity，图集复用同一次下载。 */
 .spider-verse-media-scene{position:absolute;inset:0;z-index:3;overflow:hidden;pointer-events:none;container-type:size;visibility:hidden}
-.spider-verse-media-scene[data-ready=true]{visibility:visible;animation:spider-verse-media-reveal 2.4s ease-out both}
+.spider-verse-media-scene[data-ready=true]{visibility:visible;animation:spider-verse-media-reveal var(--spider-media-duration,2.4s) ease-out both}
 .spider-verse-media-camera,.spider-verse-media-content{position:absolute;inset:0;display:block}
-.spider-verse-media-scene[data-ready=true] .spider-verse-media-camera{animation:spider-verse-media-camera 2.4s cubic-bezier(.16,.76,.2,1) both}
+.spider-verse-media-scene[data-ready=true] .spider-verse-media-camera{animation:spider-verse-media-camera var(--spider-media-duration,2.4s) cubic-bezier(.16,.76,.2,1) both}
 .spider-verse-media-frame{display:block;width:100%;height:100%;max-width:none;opacity:var(--spider-media-opacity,1)}
 .spider-verse-media-frame[data-object-fit=cover]{object-fit:cover}
 .spider-verse-media-frame[data-object-fit=contain]{object-fit:contain}
@@ -89,6 +89,8 @@
 .spider-verse-media-crop .spider-verse-media-frame{position:absolute;object-fit:fill}
 .spider-verse-media-scene.is-sustained[data-ready=true]{animation:none}
 .spider-verse-media-scene.is-sustained[data-ready=true] .spider-verse-media-camera{animation:spider-verse-media-camera 6s ease-in-out infinite alternate}
+/* 原片保留自身镜头运动，避免二次缩放裁掉人物或字幕。 */
+.spider-verse-media-scene[data-video=true][data-ready=true] .spider-verse-media-camera{animation:none;transform:none}
 .spider-verse-showcase[data-playing=false] .spider-verse-media-camera{animation-play-state:paused!important}
 /* 全幅画面不继承矢量人物的逐幕缩放；少量出血空间承接鼠标视差。 */
 .spider-verse-showcase-stage[data-media=true] .spider-verse-showcase-art{inset:-8px;transform:translate3d(calc(var(--showcase-parallax-x,0px) * .28),calc(var(--showcase-parallax-y,0px) * .28),0)}

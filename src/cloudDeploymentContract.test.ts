@@ -11,6 +11,7 @@ import hardenHostScript from '../scripts/cloud-harden-host.sh?raw'
 import probeScript from '../scripts/cloud-probe-health.sh?raw'
 import probeCronScript from '../scripts/cloud-install-probe-cron.sh?raw'
 import scheduledBackupScript from '../scripts/cloud-scheduled-backup.sh?raw'
+import backupPolicyScript from '../scripts/cloud-backup-policy.sh?raw'
 import rollbackScript from '../scripts/cloud-rollback.sh?raw'
 import dockerfile from '../Dockerfile?raw'
 import preflightScript from '../scripts/cloud-deploy-preflight.sh?raw'
@@ -61,7 +62,12 @@ describe('cloud deployment contract', () => {
     expect(backupScript).toContain('run_remote_rsync -rcni')
     expect(backupScript).toContain('chmod 600 "${ARCHIVE_PATH}.sha256" "${ARCHIVE_PATH}"')
     expect(backupScript).toContain('cleanup_old_backups')
-    expect(scheduledBackupScript).toContain('BACKUP_INTERVAL_DAYS="${BACKUP_INTERVAL_DAYS:-14}"')
+    // 周期策略由 cron 安装与执行共用，锁住默认值和实际委托链。
+    expect(scheduledBackupScript).toContain('. "${SCRIPT_DIR}/cloud-backup-policy.sh"')
+    expect(scheduledBackupScript).toContain('BACKUP_INTERVAL_DAYS="$(backup_interval_days)"')
+    expect(backupCronScript).toContain('. "${SCRIPT_DIR}/cloud-backup-policy.sh"')
+    expect(backupPolicyScript).toContain('interval="${interval:-14}"')
+    expect(backupPolicyScript).toContain('BACKUP_INTERVAL_DAYS 必须是正整数')
     expect(scheduledBackupScript).toContain('elapsed_days < BACKUP_INTERVAL_DAYS')
     expect(scheduledBackupScript).toContain('remote-backup-status.json')
     expect(scheduledBackupScript).toContain('successfulAt')
@@ -79,9 +85,10 @@ describe('cloud deployment contract', () => {
     expect(lanServerSource).toContain('restoreStagingDir')
     expect(lanServerSource).toContain('zipRestoreInFlight')
     expect(lanServerSource).not.toContain("os.tmpdir(), 'random-token-restore-'")
-    expect(deployScript.indexOf('SWITCHED=1')).toBeLessThan(
-      deployScript.indexOf("rsync -a --delete --exclude '.env' --exclude 'server-data/' '${STAGING_DIR}/' '${APP_DIR}/'"),
-    )
+    const switchIndex = deployScript.indexOf('SWITCHED=1')
+    const publishIndex = deployScript.indexOf("rsync -a --delete --exclude '.ops.lock' --exclude '.ops.lock.holding/' --exclude '.env' --exclude 'server-data/' '${STAGING_DIR}/' '${APP_DIR}/'")
+    expect(switchIndex).toBeGreaterThan(-1)
+    expect(publishIndex).toBeGreaterThan(switchIndex)
     expect(backupCronScript).toContain('BACKUP_KEEP_COUNT=$(quote "${BACKUP_KEEP_COUNT}")')
     expect(backupCronScript).toContain('BACKUP_INTERVAL_DAYS=$(quote "${BACKUP_INTERVAL_DAYS}")')
     expect(backupCronScript).toContain('BACKUP_RSYNC_RSH=$(quote "${BACKUP_RSYNC_RSH}")')
@@ -168,7 +175,11 @@ describe('cloud deployment contract', () => {
     expect(composeFile).toContain('NODE_BUILD_MAX_OLD_SPACE_SIZE: ${NODE_BUILD_MAX_OLD_SPACE_SIZE:-}')
     expect(dockerfile).toContain('FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build')
     expect(dockerfile).toContain('NODE_OPTIONS="--max-old-space-size=$NODE_BUILD_MAX_OLD_SPACE_SIZE" npm run build')
-    expect(dockerfile).toContain('npm ci $npm_registry_arg --omit=dev --no-audit --no-fund')
+    const runtimeInstall = dockerfile.split('\n').find((line) => line.includes('npm ci') && line.includes('--omit=dev'))
+    expect(runtimeInstall).toContain('npm ci $npm_registry_arg')
+    expect(runtimeInstall).toContain('--no-audit --no-fund')
+    expect(runtimeInstall).toContain('--cache "$npm_runtime_cache"')
+    expect(dockerfile).toContain('rm -rf "$npm_runtime_cache"')
   })
 
   it('publishes an exact commit as an immutable and observable release', () => {

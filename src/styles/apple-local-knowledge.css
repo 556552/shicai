@@ -1,5 +1,7 @@
 .local-knowledge-transfer {
   min-width: 0;
+  /* 服务端诊断可能包含连续标识符，完整换行，不把备份操作挤出卡片。 */
+  overflow-wrap: anywhere;
   display: grid;
   gap: var(--apple-space-3);
   margin-bottom: var(--apple-space-4);

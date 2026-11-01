@@ -70,6 +70,24 @@ const NOIR_OVERLAYS = Object.freeze({
   'silhouette-coda': { hud: hud('WS / SIL', '35mm', '门口剪影', 'CODA', 'NOIR / SIL', '门口剪影', '雨中停步 · 轮廓收场', 70) },
 })
 
+function quoteOverlay(archetypeId, label, quote) {
+  return Object.freeze({
+    archetypeId,
+    durationMs: 5_200,
+    hud: { ...SHOT_ARCHETYPES[archetypeId].hud, label, title: label, detail: quote.text },
+    quote: Object.freeze(quote),
+  })
+}
+
+// 台词属于主题内的独立场景，不注册全局别名，避免复用镜头语法时串用人物素材。
+const QUOTE_OVERLAYS = Object.freeze({
+  'quote-responsibility': quoteOverlay('face-cu', '责任', { text: '能力越大，责任越大。', original: 'With great power comes great responsibility.', speaker: '本叔叔', source: '蜘蛛侠' }),
+  'quote-mask': quoteOverlay('reaction-cu', '面具', { text: '任何人都可以戴上面具。', original: 'Anyone can wear the mask.', speaker: '迈尔斯', source: '蜘蛛侠：平行宇宙' }),
+  'quote-faith': quoteOverlay('low-wide-launch', '信仰之跃', { text: '这就是信仰的一跃。', original: "It's a leap of faith.", speaker: '彼得·B·帕克', source: '蜘蛛侠：平行宇宙' }),
+  'quote-together': quoteOverlay('tableau-group', '三代同框', { text: '我爱你们，伙计们。', original: 'I love you guys.', speaker: '彼得三号', source: '蜘蛛侠：英雄无归' }),
+})
+const QUOTE_SEQUENCE = Object.freeze(Object.keys(QUOTE_OVERLAYS))
+
 export const SHOT_PACKS = Object.freeze({
   'spider-verse': Object.freeze({
     id: 'spider-verse',
@@ -84,6 +102,13 @@ export const SHOT_PACKS = Object.freeze({
     defaultSequence: Object.freeze(['noir-slat', 'profile-two', 'high-hold', 'silhouette-coda']),
     showcaseSequence: Object.freeze(['noir-slat', 'profile-two', 'high-hold', 'silhouette-coda']),
     overlays: NOIR_OVERLAYS,
+  }),
+  'spider-quotes': Object.freeze({
+    id: 'spider-quotes',
+    label: '经典台词',
+    defaultSequence: QUOTE_SEQUENCE,
+    showcaseSequence: QUOTE_SEQUENCE,
+    overlays: QUOTE_OVERLAYS,
   }),
 })
 
@@ -106,7 +131,8 @@ export function shotPackShowcaseSequence(value) {
 export function knownShotId(value) {
   const id = normalizeShotId(value)
   if (!id) return false
-  return Boolean(SHOT_ARCHETYPES[id] || SHOT_SCENE_ALIASES[id])
+  return Object.hasOwn(SHOT_ARCHETYPES, id) || Object.hasOwn(SHOT_SCENE_ALIASES, id)
+    || Object.values(SHOT_PACKS).some((pack) => Object.hasOwn(pack.overlays, id))
 }
 
 function mergeHud(base, overlay) {
@@ -118,11 +144,12 @@ function mergeHud(base, overlay) {
 export function resolveShotEntry(value, packId) {
   const raw = normalizeShotId(value)
   if (!raw) return null
-  const archetypeId = resolveShotId(raw)
-  const archetype = SHOT_ARCHETYPES[archetypeId]
-  if (!archetype) return null
   const pack = resolveShotPack(packId)
-  const overlay = pack.overlays[raw] || pack.overlays[archetypeId] || null
+  const sceneOverlay = Object.hasOwn(pack.overlays, raw) ? pack.overlays[raw] : null
+  const archetypeId = sceneOverlay?.archetypeId || resolveShotId(raw)
+  const archetype = Object.hasOwn(SHOT_ARCHETYPES, archetypeId) ? SHOT_ARCHETYPES[archetypeId] : null
+  if (!archetype) return null
+  const overlay = sceneOverlay ?? (Object.hasOwn(pack.overlays, archetypeId) ? pack.overlays[archetypeId] : null)
   return {
     id: raw,
     archetypeId,
@@ -131,6 +158,7 @@ export function resolveShotEntry(value, packId) {
     grammar: archetype.grammar,
     hud: mergeHud(archetype.hud, overlay?.hud),
     durationMs: overlay?.durationMs ?? archetype.durationMs,
+    ...(overlay?.quote ? { quote: overlay.quote } : {}),
   }
 }
 
@@ -165,6 +193,7 @@ export function toCinematicReel(packId, sequence) {
                   durationMs: entry.durationMs,
                   grammar: entry.grammar,
                   hud: entry.hud,
+                  ...(entry.quote ? { quote: entry.quote } : {}),
                 }
               : { archetypeId: id },
           },

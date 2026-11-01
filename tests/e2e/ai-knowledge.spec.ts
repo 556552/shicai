@@ -160,3 +160,37 @@ for (const width of [1440, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
   })
 }
+
+test('knowledge sync errors preserve readable details and reachable actions at large type', async ({ context, page }, info) => {
+  const message = '同步失败：' + 'KnowledgeRevisionConflict'.repeat(8)
+  let connected = false
+  await context.route('**/api/load_personal_knowledge', route => route.fulfill(connected
+    ? { json: { kind: route.request().postDataJSON().kind, entries: [], revision: '1' } }
+    : { status: 400, json: { error: message } }))
+  await page.setViewportSize({ width: 320, height: 844 })
+  await openKnowledgeWorkspace(page)
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  const transfer = page.getByRole('region', { name: 'AI 知识保存与备份', exact: true })
+  const connect = transfer.getByRole('button', { name: '连接服务端（不上传本机）', exact: true })
+  await connect.click()
+  await expect(transfer.getByRole('alert')).toContainText(message)
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate(value => { document.documentElement.dataset.theme = value }, theme)
+    await expect.poll(() => transfer.evaluate(root => root.scrollWidth - root.clientWidth)).toBeLessThanOrEqual(1)
+    await expect.poll(() => transfer.evaluate(root => {
+      const area = root.getBoundingClientRect()
+      return [...root.querySelectorAll('p, button')].filter(element => {
+        const box = element.getBoundingClientRect()
+        return box.left < area.left - 1 || box.right > area.right + 1 || element.scrollWidth > element.clientWidth + 1
+      }).map(element => element.textContent)
+    })).toEqual([])
+    await transfer.getByRole('alert').scrollIntoViewIfNeeded()
+    await page.screenshot({ path: info.outputPath(`knowledge-error-${theme}.png`) })
+  }
+  connected = true
+  await connect.click()
+  await expect(transfer).toContainText('保存方式：服务端同步')
+  await expect(transfer.getByRole('alert')).toBeHidden()
+  await transfer.getByRole('button', { name: '切回原有本机知识', exact: true }).click()
+  await expect(transfer).toContainText('保存方式：仅本机保存')
+})

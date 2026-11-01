@@ -34,25 +34,27 @@ export function MaterialRelationFieldEditor({ field, itemId, value, onChange }: 
     }
   }, [backend, field.relationGroupId, itemId, term])
 
+  // 多选保留原生按钮的键盘操作，通过按下状态向辅助技术说明是否已关联。
   return (
     <div className="material-relation-field">
       <div className="material-relation-field-chips">
         {value.map((id) => {
           const target = targets.find((entry) => entry.id === id)
           return (
-            <NativeButton key={id} type="button" onClick={() => onChange(value.filter((entry) => entry !== id))}>
+            <NativeButton key={id} type="button" aria-label={`移除关联：${target ? nodeLabel(target) : `#${id}`}`} onClick={() => onChange(value.filter((entry) => entry !== id))}>
               {target ? nodeLabel(target) : `#${id}`} ×
             </NativeButton>
           )
         })}
       </div>
-      <NativeTextField value={term} placeholder="搜索要关联的素材" onChange={(event) => setTerm(event.target.value)} />
-      <div className="material-relation-targets" role="listbox" aria-label={field.name}>
+      <NativeTextField value={term} aria-label={`${field.name}：搜索要关联的素材`} placeholder="搜索要关联的素材" onChange={(event) => setTerm(event.target.value)} />
+      <div className="material-relation-targets" role="group" aria-label={field.name}>
         {!targets.length ? <NativeEmptyState title="未找到素材" /> : targets.map((target) => (
           <NativeButton
             className={selected.has(target.id) ? 'material-relation-target selected' : 'material-relation-target'}
             key={target.id}
             type="button"
+            aria-pressed={selected.has(target.id)}
             onClick={() => onChange(selected.has(target.id) ? value.filter((id) => id !== target.id) : [...value, target.id])}
           >
             <strong>{nodeLabel(target)}</strong>

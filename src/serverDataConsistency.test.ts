@@ -4,6 +4,7 @@ import materialsRepositorySource from '../server/domain/materials.repository.mjs
 import historyRepositorySource from '../server/domain/history.repository.mjs?raw'
 import accessRepositorySource from '../server/domain/access.repository.mjs?raw'
 import backupCreateSource from '../server/runtime/backup-create.mjs?raw'
+import backupPopulateSource from '../server/runtime/backup-populate.mjs?raw'
 import backupCreateHistorySource from '../server/runtime/backup-create-history.mjs?raw'
 import backupCreateLearningFeedbackSource from '../server/runtime/backup-create-learning-feedback.mjs?raw'
 import backupCreateMaterialsSource from '../server/runtime/backup-create-materials.mjs?raw'
@@ -14,6 +15,19 @@ import randomCommandRuntimeSource from '../server/runtime/random-command-runtime
 import requestAuditContextSource from '../server/runtime/request-audit-context.mjs?raw'
 import migrationsSource from '../server/db/migrations.mjs?raw'
 import composeSource from '../docker-compose.yml?raw'
+
+// 只声明本用例使用的连接和快照接口，不向 Web 类型环境暴露 Node 依赖。
+const backupSnapshotSpecifier = '../server/runtime/backup-snapshot.mjs'
+const { withConsistentBackupSnapshot } = await import(/* @vite-ignore */ backupSnapshotSpecifier) as unknown as {
+  withConsistentBackupSnapshot: <Snapshot>(
+    conn: {
+      query: (sql: string) => Promise<void>
+      commit: () => Promise<void>
+      rollback: () => Promise<void>
+    },
+    collect: () => Promise<Snapshot>,
+  ) => Promise<Snapshot>
+}
 
 describe('browser data consistency guards', () => {
   it('inserts complex materials in one VALUES batch instead of per-row SQL', () => {
@@ -45,8 +59,18 @@ describe('browser data consistency guards', () => {
     expect(materialsRepositorySource).toContain('deleted_at IS NULL FOR UPDATE')
   })
 
-  it('creates backups inside a consistent snapshot', () => {
-    expect(backupCreateSource).toContain('START TRANSACTION WITH CONSISTENT SNAPSHOT')
+  it('creates backups inside a consistent snapshot and releases it before media assembly', async () => {
+    const calls: string[] = []
+    const snapshot = { collected: true }
+    const result = await withConsistentBackupSnapshot({
+      query: (sql: string) => { calls.push(sql); return Promise.resolve() },
+      commit: () => { calls.push('commit'); return Promise.resolve() },
+      rollback: () => { calls.push('rollback'); return Promise.resolve() },
+    }, () => { calls.push('collect'); return Promise.resolve(snapshot) })
+    expect(result).toBe(snapshot)
+    expect(calls).toEqual(['SET TRANSACTION ISOLATION LEVEL REPEATABLE READ', 'START TRANSACTION WITH CONSISTENT SNAPSHOT', 'collect', 'commit'])
+    expect(backupCreateSource).toContain('withConsistentBackupSnapshot(conn, () => collectBackupSnapshot(conn, options))')
+    expect(backupCreateSource).toMatch(/const snapshot = await[\s\S]*return populateBackupData\(snapshot, options\)/)
     const materialIndex = backupCreateSource.indexOf('await loadBackupMaterialRows')
     const historyIndex = backupCreateSource.indexOf('await loadBackupHistoryRows')
     const backgroundIndex = backupCreateSource.indexOf('await loadBackupBackgroundRows')
@@ -54,10 +78,9 @@ describe('browser data consistency guards', () => {
     const learningIndex = backupCreateSource.indexOf('await loadBackupLearningFeedbackRows')
     const settingsIndex = backupCreateSource.indexOf('await loadBackupSettingsRows')
     const prepareIndex = backupCreateSource.indexOf('await prepareBackupMaterials')
-    const releaseIndex = backupCreateSource.indexOf('await options.releaseSnapshot?.')
-    const backgroundAssetIndex = backupCreateSource.indexOf('await createBackupBackgroundAssets')
-    const populateMaterialIndex = backupCreateSource.indexOf('await populateBackupMaterials')
-    const historyMemoryIndex = backupCreateSource.indexOf('await createBackupHistoryQuoteMemory')
+    const backgroundAssetIndex = backupPopulateSource.indexOf('await createBackupBackgroundAssets')
+    const populateMaterialIndex = backupPopulateSource.indexOf('await populateBackupMaterials')
+    const historyMemoryIndex = backupPopulateSource.indexOf('await createBackupHistoryQuoteMemory')
     expect(materialIndex).toBeGreaterThan(-1)
     expect(historyIndex).toBeGreaterThan(materialIndex)
     expect(backgroundIndex).toBeGreaterThan(historyIndex)
@@ -65,8 +88,7 @@ describe('browser data consistency guards', () => {
     expect(learningIndex).toBeGreaterThan(quoteMemoryIndex)
     expect(settingsIndex).toBeGreaterThan(learningIndex)
     expect(prepareIndex).toBeGreaterThan(settingsIndex)
-    expect(releaseIndex).toBeGreaterThan(prepareIndex)
-    expect(backgroundAssetIndex).toBeGreaterThan(releaseIndex)
+    expect(backgroundAssetIndex).toBeGreaterThan(-1)
     expect(populateMaterialIndex).toBeGreaterThan(backgroundAssetIndex)
     expect(historyMemoryIndex).toBeGreaterThan(populateMaterialIndex)
     expect(backupCreateSource).not.toContain('FROM material_categories')

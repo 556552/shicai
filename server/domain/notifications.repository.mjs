@@ -14,12 +14,12 @@ export function createNotificationsRepository(ctx) {
     },
 
     async register_web_push_subscription(payload, req) {
-      await withConfiguredConn((conn) => registerWebPushSubscription(
-        conn,
+      await registerWebPushSubscription(
+        withConfiguredConn,
         payload.subscription,
         req?.headers?.['user-agent'],
         payload.timeZone,
-      ))
+      )
       // 中文注释：同一 Push 订阅可服务多个提醒域，但每个域保持独立任务、节奏和送达账本。
       await updateAutomationTask(payload.purpose === 'feedback' ? 'feedback_reminder' : 'memory_reminder', { enabled: true })
       return { enabled: true }

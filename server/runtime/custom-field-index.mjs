@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readNumberEnv } from '../utils/numbers.mjs'
 import {
   findCustomField,
@@ -11,7 +12,7 @@ const customFieldIndexSyncs = new Map()
 const CUSTOM_FIELD_INDEX_BATCH_BYTES = readNumberEnv('CUSTOM_FIELD_INDEX_BATCH_BYTES', 4 * 1024 * 1024, { integer: true, min: 1024, max: 128 * 1024 * 1024 })
 
 function normalizedIndexText(value) {
-  return `${value ?? ''}`.trim().toLocaleLowerCase().slice(0, 1000)
+  return `${value ?? ''}`.trim().toLocaleLowerCase()
 }
 
 
@@ -23,38 +24,53 @@ function numericIndexValue(value) {
   return Number.isFinite(timestamp) ? timestamp : null
 }
 
-function customFieldIndexRows(item, schemaValue) {
-  const schema = normalizeMaterialFieldSchema(schemaValue)
+function* customFieldIndexRows(item, schema) {
   const material = { customFields: parseJsonObject(item.custom_fields_json) }
-  const rows = []
   for (const field of schema.fields) {
     const value = materialCustomFieldValue(material, field, schema)
     const values = Array.isArray(value) ? value : [value]
     for (const [ordinal, entry] of values.entries()) {
       const normalizedText = normalizedIndexText(entry)
       if (!normalizedText) continue
-      rows.push([
+      yield [
         Number(item.id),
         Number(item.group_id),
         field.id,
         ordinal,
+        normalizedText.slice(0, 1000),
         normalizedText,
         numericIndexValue(entry),
-      ])
+      ]
     }
   }
-  return rows
 }
 
-async function insertIndexRows(conn, rows) {
-  for (let offset = 0; offset < rows.length; offset += CUSTOM_FIELD_INDEX_BATCH_SIZE) {
+function indexSchema(value) {
+  const schema = normalizeMaterialFieldSchema(parseJsonObject(value))
+  return { schema, hash: createHash('sha256').update(JSON.stringify(schema)).digest('hex') }
+}
+
+async function insertIndexRows(conn, items, schema) {
+  let rows = [], bytes = 0
+  const flush = async () => {
+    if (!rows.length) return
     await conn.query(
       `INSERT INTO material_custom_field_index
-        (material_id, group_id, field_id, ordinal, normalized_text, value_number)
-       VALUES ?`,
-      [rows.slice(offset, offset + CUSTOM_FIELD_INDEX_BATCH_SIZE)],
+        (material_id, group_id, field_id, ordinal, normalized_text, normalized_value, value_number)
+       VALUES ?`, [rows],
     )
+    rows = []; bytes = 0
   }
+  // 完整值只用于筛选；排序仍用既有短列。按条数与最坏SQL转义字节分批，避免长字段放大单次写入。
+  for (const item of items) {
+    for (const row of customFieldIndexRows(item, schema)) {
+      const size = 256 + row.reduce((sum, value) => sum + Buffer.byteLength(`${value ?? ''}`) * 2, 0)
+      if (size > CUSTOM_FIELD_INDEX_BATCH_BYTES) throw new Error('单条自定义字段超过索引批次预算，请调整 CUSTOM_FIELD_INDEX_BATCH_BYTES')
+      if (rows.length && (rows.length >= CUSTOM_FIELD_INDEX_BATCH_SIZE || bytes + size > CUSTOM_FIELD_INDEX_BATCH_BYTES)) await flush()
+      rows.push(row); bytes += size
+    }
+  }
+  await flush()
 }
 
 async function syncMaterialCustomFieldIndexLocked(conn, safeGroupId, singleBatch = false) {
@@ -65,15 +81,18 @@ async function syncMaterialCustomFieldIndexLocked(conn, safeGroupId, singleBatch
     lockAcquired = Number(rows[0]?.acquired ?? 0) === 1
     if (!lockAcquired) throw new Error('自定义字段索引正在更新，请稍后重试')
   }
-  let synchronized = 0
+  let synchronized = 0, retries = 0
   try {
     while (true) {
+      const [groups] = await conn.execute('SELECT field_schema_json FROM material_groups WHERE id = ?', [safeGroupId])
+      if (!groups.length) break
+      const currentSchema = indexSchema(groups[0].field_schema_json)
       const [candidates] = await conn.execute(
         `SELECT i.id, COALESCE(OCTET_LENGTH(i.custom_fields_json), 0) + COALESCE(OCTET_LENGTH(g.field_schema_json), 0) + 128 AS row_bytes
          FROM material_items i INNER JOIN material_groups g ON g.id = i.group_id
          LEFT JOIN material_custom_field_index_state s ON s.material_id = i.id
-         WHERE i.group_id = ? AND i.deleted_at IS NULL AND (s.material_id IS NULL OR s.material_revision <> i.revision)
-         ORDER BY i.id ASC LIMIT ${CUSTOM_FIELD_INDEX_BATCH_SIZE}`, [safeGroupId],
+         WHERE i.group_id = ? AND i.deleted_at IS NULL AND (s.material_id IS NULL OR s.material_revision <> i.revision OR s.schema_hash <> ?)
+         ORDER BY i.id ASC LIMIT ${CUSTOM_FIELD_INDEX_BATCH_SIZE}`, [safeGroupId, currentSchema.hash],
       )
       if (!candidates.length) break
       const selected = []
@@ -91,32 +110,45 @@ async function syncMaterialCustomFieldIndexLocked(conn, safeGroupId, singleBatch
         [...selected, safeGroupId],
       )
       if (!items.length) { if (singleBatch) return selected.length; continue }
+      const hydratedSchema = indexSchema(items[0].field_schema_json)
       const ids = items.map((item) => Number(item.id))
       const placeholders = ids.map(() => '?').join(',')
       await conn.beginTransaction()
       try {
+        // 组定义写入同样先锁该行；复核之后保持锁直到索引提交，不能把旧定义重新标为有效。
+        const [lockedGroups] = await conn.execute('SELECT field_schema_json FROM material_groups WHERE id = ? FOR UPDATE', [safeGroupId])
+        if (!lockedGroups.length || indexSchema(lockedGroups[0].field_schema_json).hash !== hydratedSchema.hash) {
+          throw Object.assign(new Error('自定义字段定义已变化，请重试'), { code: 'CUSTOM_FIELD_SCHEMA_CHANGED' })
+        }
         await conn.query(`DELETE FROM material_custom_field_index WHERE material_id IN (${placeholders})`, ids)
-        await insertIndexRows(conn, items.flatMap((item) =>
-          customFieldIndexRows(item, parseJsonObject(item.field_schema_json))))
+        await insertIndexRows(conn, items, hydratedSchema.schema)
         await conn.query(
-          `INSERT INTO material_custom_field_index_state (material_id, group_id, material_revision, search_text)
+          `INSERT INTO material_custom_field_index_state (material_id, group_id, material_revision, search_text, schema_hash)
            VALUES ?
            ON DUPLICATE KEY UPDATE
              group_id = VALUES(group_id),
              material_revision = VALUES(material_revision),
-             search_text = VALUES(search_text)`,
+             search_text = VALUES(search_text),
+             schema_hash = VALUES(schema_hash)`,
           [items.map((item) => [
             Number(item.id),
             Number(item.group_id),
             Math.max(1, Number(item.revision) || 1),
             '',
+            hydratedSchema.hash,
           ])],
         )
         await conn.commit()
       } catch (error) {
         await conn.rollback().catch(() => undefined)
+        // 恢复任务可能反向取得素材/组锁；仅对可重试的死锁或定义变化做有界重试。
+        if (['ER_LOCK_DEADLOCK', 'CUSTOM_FIELD_SCHEMA_CHANGED'].includes(error.code) && retries++ < 2) {
+          await new Promise(setImmediate)
+          continue
+        }
         throw error
       }
+      retries = 0
       synchronized += items.length
       if (singleBatch) break
     }
@@ -182,12 +214,12 @@ function matchingValueSql(filter, alias, params) {
   const expectedValues = filterExpectedValues(filter.value)
   if (!expectedValues.length) return '1 = 0'
   if (filter.operator === 'eq' || filter.operator === 'neq') {
-    params.push(...expectedValues)
-    return `${alias}.normalized_text IN (${expectedValues.map(() => '?').join(',')})`
+    params.push(...expectedValues.flatMap((value) => [value.slice(0, 1000), value]))
+    return `(${expectedValues.map(() => `(${alias}.normalized_text = ? AND ${alias}.normalized_value = ?)`).join(' OR ')})`
   }
   if (filter.operator === 'contains' || filter.operator === 'not_contains') {
     params.push(...expectedValues.map((value) => `%${value.replace(/[\\%_]/g, (part) => `\\${part}`)}%`))
-    return `(${expectedValues.map(() => `${alias}.normalized_text LIKE ? ESCAPE '\\\\'`).join(' OR ')})`
+    return `(${expectedValues.map(() => `${alias}.normalized_value LIKE ? ESCAPE '\\\\'`).join(' OR ')})`
   }
   const numeric = numericIndexValue(Array.isArray(filter.value) ? filter.value[0] : filter.value)
   if (numeric === null) return '1 = 0'

@@ -11,6 +11,19 @@ import {
 import browserMaterialHelpers from '../server/runtime/material-helpers.mjs?raw'
 import randomStatsSource from '../server/runtime/random-stats.mjs?raw'
 
+// 测试以明确接口加载 Node 实现，避免为浏览器工程引入服务端全局类型。
+const materialCollectionSpecifier = '../server/runtime/material-collection.mjs'
+const { loadBoundedRandomCandidates } = await import(/* @vite-ignore */ materialCollectionSpecifier) as unknown as {
+  loadBoundedRandomCandidates: <Row>(
+    conn: { query: (sql: string, params: number[]) => Promise<unknown[][]> },
+    where: string,
+    params: number[],
+    select: string,
+    mapRow: (row: Row) => Row,
+    maxItems: number,
+  ) => Promise<Row[]>
+}
+
 describe('random core', () => {
   it('aggregates duplicate unique keys by weight', () => {
     const items = aggregateWeightedItems([
@@ -199,14 +212,35 @@ describe('result formatting', () => {
 })
 
 describe('browser random candidate SQL', () => {
-  it('avoids full-table random sorting for large material pools', () => {
+  it('avoids full-table random sorting and advances the candidate cursor in bounded batches', async () => {
     expect(browserMaterialHelpers).toContain('async function loadRandomCandidateItems')
-    expect(browserMaterialHelpers).toContain('MATERIAL_RANDOM_CANDIDATE_SELECT_SQL')
-    expect(browserMaterialHelpers).toContain('AND id > ?')
-    expect(browserMaterialHelpers).toContain('LIMIT ${currentBatchSize}')
-    expect(browserMaterialHelpers).toContain('MAX_RANDOM_CANDIDATE_ITEMS - items.length + 1')
+    expect(browserMaterialHelpers).toContain('loadBoundedRandomCandidates(conn, activeClause, params, MATERIAL_RANDOM_CANDIDATE_SELECT_SQL, mapMaterialItem, MAX_RANDOM_CANDIDATE_ITEMS)')
     expect(browserMaterialHelpers).not.toContain('function randomCandidateOffset')
     expect(browserMaterialHelpers).not.toContain('ORDER BY RAND')
+    const rows = Array.from({ length: 201 }, (_, index) => ({ id: index + 1, value: `item-${index + 1}` }))
+    const queries: string[] = []
+    const cursors: number[] = []
+    const connection = {
+      query(sql: string, params: number[]) {
+        queries.push(sql)
+        if (sql.includes('AS row_bytes')) {
+          const afterId = params.at(-1) ?? 0
+          cursors.push(afterId)
+          const limit = Number(sql.match(/LIMIT (\d+)/)?.[1])
+          expect(limit).toBeLessThanOrEqual(200)
+          return Promise.resolve([rows.filter((row) => row.id > afterId).slice(0, limit).map((row) => ({ id: row.id, row_bytes: 1024 }))])
+        }
+        const count = sql.match(/AND id IN \(([^)]+)\)/)?.[1].split(',').length ?? 0
+        const ids = params.slice(1, count + 1)
+        return Promise.resolve([rows.filter((row) => ids.includes(row.id))])
+      },
+    }
+    const result = await loadBoundedRandomCandidates(connection, 'group_id = ?', [7], 'id, value', (row: typeof rows[number]) => row, 500)
+    expect(result).toEqual(rows)
+    expect(cursors).toEqual([0, 200])
+    expect(queries.every((sql) => !/ORDER BY RAND/i.test(sql))).toBe(true)
+    await expect(loadBoundedRandomCandidates(connection, 'group_id = ?', [7], 'id, value', (row: typeof rows[number]) => row, 200))
+      .rejects.toThrow('随机候选超过 200 条')
   })
 
   it('loads random fairness statistics in bounded database batches', () => {

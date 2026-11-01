@@ -4,11 +4,12 @@
  * - vector：只跑内置手绘矢量分镜，等同历史行为；
  * - cinematic：使用主题包内置的写实分镜与镜头运动，未提供素材的场景沿用矢量后期；
  * - media：改用调用方自备的实拍或预渲染素材，缺素材的场景自动回退到 cinematic。
- * 内置画面为生成素材；调用方仍可用自己的图片或视频覆盖，不依赖第三方影视资源。
+ * 内置写实图与台词短片按需加载；调用方仍可用自己的图片、视频和字幕覆盖。
  */
 import { normalizeSpiderVerseEffectBeat } from '../../shared/spiderVerseEffectBinding.mjs'
 import { DEFAULT_SHOT_PACK, normalizeShotPackId, shotIdEquivalents } from '../../shared/shotGrammar.mjs'
 import { SPIDER_VERSE_BUILTIN_SEQUENCE } from './spiderVerseSequence'
+import type { ShotQuote } from '../../shared/shotArchetypeCatalog.mjs'
 
 export type SpiderVerseRenderMode = 'cinematic' | 'media' | 'vector'
 
@@ -31,12 +32,16 @@ export type SpiderVerseSceneMedia = {
 }
 
 export type SpiderVerseRenderConfig = {
+  /** 点击镜头停留时间；留空沿用原有短促反馈。 */
+  durationMs?: number
   grade: SpiderVerseGrade
   /** 场景 id 到素材的映射，仅在 media 模式下生效。 */
   media: Record<string, SpiderVerseSceneMedia>
   mode: SpiderVerseRenderMode
   /** 主题包；只决定默认 reel 与文案覆盖，不改变镜头语法。 */
   pack: string
+  /** false 关闭所有台词；单场景 null 只隐藏该幕，其余沿用主题默认值。 */
+  quotes?: false | Record<string, ShotQuote | null>
   /** 自定义分镜编排；为空表示沿用当前包的默认 reel。 */
   sequence: string[]
 }
@@ -51,10 +56,12 @@ export type SpiderVerseSceneMediaInput = {
 }
 
 export type SpiderVerseRenderConfigInput = {
+  durationMs?: unknown
   grade?: unknown
   media?: unknown
   mode?: unknown
   pack?: unknown
+  quotes?: unknown
   sequence?: unknown
 } | null | undefined
 
@@ -145,12 +152,32 @@ function normalizeSequence(value: unknown): string[] {
     .slice(0, MAX_SEQUENCE_LENGTH)
 }
 
+function normalizeQuotes(value: unknown): SpiderVerseRenderConfig['quotes'] {
+  if (value === false) return false
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const quotes: Record<string, ShotQuote | null> = {}
+  for (const [key, entry] of Object.entries(value).slice(0, MAX_MEDIA_SCENES)) {
+    const id = normalizeSpiderVerseSceneId(key)
+    if (!id) continue
+    if (entry === null || entry === false) { quotes[id] = null; continue }
+    const quote = typeof entry === 'string' ? { text: entry } : entry as Partial<ShotQuote> | null
+    if (!quote || typeof quote !== 'object' || !text(quote.text)) continue
+    // 字幕按纯文本渲染，并限制长度以保证小屏可读，不接受富文本内容。
+    quotes[id] = { text: text(quote.text).slice(0, 160), original: text(quote.original).slice(0, 200), speaker: text(quote.speaker).slice(0, 80), source: text(quote.source).slice(0, 120) }
+  }
+  return quotes
+}
+
 /** 把任意来源（服务端配置、本地设置、构建期默认值）的输入收敛成一份可直接消费的配置。 */
 export function resolveSpiderVerseRenderConfig(input: SpiderVerseRenderConfigInput): SpiderVerseRenderConfig {
   const source = input && typeof input === 'object' ? input : {}
   const mode = SPIDER_VERSE_RENDER_MODES.find((item) => item === source.mode)
   const grade = SPIDER_VERSE_GRADES.find((item) => item === source.grade)
+  const duration = Number(source.durationMs)
+  const quotes = normalizeQuotes(source.quotes)
   return {
+    ...(Number.isFinite(duration) && duration > 0 ? { durationMs: Math.min(10_000, Math.max(1_200, duration)) } : {}),
+    ...(quotes !== undefined ? { quotes } : {}),
     grade: grade ?? DEFAULT_SPIDER_VERSE_GRADE,
     media: normalizeMedia(source.media),
     mode: mode ?? DEFAULT_SPIDER_VERSE_RENDER_MODE,
@@ -171,6 +198,15 @@ export function spiderVerseSceneMedia(config: SpiderVerseRenderConfig, sceneId: 
     if (media) return media
   }
   return null
+}
+
+/** 台词与媒体独立，原片加载失败、纯矢量模式也能保留文字与出处。 */
+export function spiderVerseSceneQuote(config: SpiderVerseRenderConfig, scene: string, fallback?: ShotQuote) {
+  if (config.quotes === false) return null
+  for (const id of [scene, ...shotIdEquivalents(scene)]) {
+    if (config.quotes && Object.hasOwn(config.quotes, id)) return config.quotes[id]
+  }
+  return fallback ?? null
 }
 
 export type SpiderVerseBackgroundBinding = {

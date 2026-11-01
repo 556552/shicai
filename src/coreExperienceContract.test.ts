@@ -33,6 +33,7 @@ import mobileWorkspaceNavigationSource from './modules/MobileWorkspaceNavigation
 import workspaceTopbarSource from './modules/workspaceTopbar.tsx?raw'
 import bufferedSearchSource from './ui/BufferedSearchField.tsx?raw'
 import bufferedInputSource from './ui/useBufferedInputValue.ts?raw'
+import nativeDialogSource from './ui/NativeDialog.tsx?raw'
 import resultViewSource from './resultView.tsx?raw'
 import {
   DEFAULT_WORKSPACE_MODULE_ORDER,
@@ -86,10 +87,12 @@ describe('core experience contract', () => {
     expect(workspaceNavigationActionsSource).toContain('dismissTransientOverlays,')
     expect(quoteManagerDialogSource).toContain('data-leave-workspace-chrome')
     expect(systemSettingsSource).toContain('data-leave-workspace-chrome')
-    expect(systemSettingsLoadingSource).toContain('data-leave-workspace-chrome')
+    expect(systemSettingsLoadingSource).toContain('leaveWorkspaceChrome={leaveWorkspaceChrome}')
     expect(materialPanelsSource).toContain('data-leave-workspace-chrome')
     expect(memoryDialogsSource).toContain('data-leave-workspace-chrome')
-    expect(deferredDialogLoadingSource).toContain('data-leave-workspace-chrome')
+    expect(deferredDialogLoadingSource).toContain('leaveWorkspaceChrome={leaveWorkspaceChrome}')
+    expect(nativeDialogSource).toContain("leaveWorkspaceChrome ? { 'data-leave-workspace-chrome': '' } : {}")
+    expect(nativeDialogSource).toContain('aria-modal={!leaveWorkspaceChrome}')
     expect(workspaceNavigationActionsSource).toContain('overlays.closeMemoryStudy()')
     expect(workspaceNavigationActionsSource).toContain('syncGenerationSource: false')
     expect(commandPaletteDialogSource).toContain('leaveWorkspaceChrome={leaveWorkspaceChrome}')
@@ -202,16 +205,19 @@ describe('core experience contract', () => {
   })
 
   it('keeps first-run actions singular, actionable, and truthful', () => {
-    // 中文注释：首启空态已抽离到 generatorEmptyGuide——素材库整体为空时只保留「载入示例素材」一个主操作，
-    // 文案如实描述两条路径（示例试用 / 自己添加），生成器路由负责渲染该引导组件。
+    // 首启主操作进入场景选择；示例试用和自己添加保持次要入口，已有素材时说明生成与恢复行为。
     expect(appGeneratorRouteSource).toContain('<GeneratorEmptyGuide')
     expect(generatorEmptyGuideSource).toContain('还没有素材。可以先载入一组示例素材立即试用，或自己添加内容。')
-    expect(generatorEmptyGuideSource).toContain('<span>载入示例素材</span>')
+    const guideActions = generatorEmptyGuideSource.slice(generatorEmptyGuideSource.indexOf('export function GeneratorEmptyGuide('), generatorEmptyGuideSource.indexOf('export type MaterialListEmptyStateProps'))
+    expect(guideActions).toMatch(/className="native-action-button primary"[\s\S]*?onClick=\{\(\) => openWorkflowLauncher\(\)\}[\s\S]*?<span>选择使用场景<\/span>/)
+    expect(guideActions).toMatch(/className="native-action-button quiet"[\s\S]*?onClick=\{\(\) => void onLoadSampleMaterials\(\)\}[\s\S]*?<span>快速体验示例<\/span>/)
+    expect(guideActions).toContain("libraryEmpty ? 'native-action-button quiet' : 'native-action-button primary'")
     expect(generatorEmptyGuideSource).toContain('添加第一批素材')
-    expect(generatorEmptyGuideSource).toContain('准备好后使用工作台的“生成”。切到其他模块再回来时会保留当次结果')
+    expect(generatorEmptyGuideSource).toContain('选择生成范围，点击右上方“生成”。')
+    expect(generatorEmptyGuideSource).toContain('切换模块会保留本次结果；重新打开应用会显示上次历史。')
     expect(generatorEmptyGuideSource).not.toContain('页面顶部')
     // 中文注释：导入任务 Sheet 首启只有一个明确主操作（新建导入），空态文案如实描述后续会发生什么。
-    expect(importTasksSheetSource).toContain('<span>新建导入</span>')
+    expect(importTasksSheetSource).toMatch(/<NativeButton\s+className="native-action-button primary"[\s\S]*?onClick=\{onOpenDocumentImport\}[\s\S]*?>\s*新建导入\s*<\/NativeButton>/)
     expect(importTasksSheetSource).toContain('还没有导入任务')
     expect(importTasksSheetSource).toContain('进度、报告、失败重试和回滚入口会显示在这里')
     expect(systemSettingsSource).toContain("dbConfig.driver === 'sqlite'")

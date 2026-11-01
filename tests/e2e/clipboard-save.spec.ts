@@ -1788,3 +1788,59 @@ test('剪贴板删除入口在窄屏与大字号下可发现且不遮挡标题',
   await dialog.getByRole('button', { name: '移除第 1 条内容', exact: true }).click()
   await expect(dialog.locator('.clipboard-content-block')).toHaveCount(0)
 })
+
+for (const width of [1440, 320]) {
+  test(`剪贴板标题与分段在 ${width}px 和200%字号完整显示并可保存`, async ({ page, context }, info) => {
+    const fixture = await clipboardFixture(context)
+    await page.setViewportSize({ width, height: 1000 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/?workspace=materials')
+    await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '保存剪贴板内容', exact: true })
+    await expect(dialog.locator('.clipboard-content-block')).toHaveCount(1)
+    if (width === 1440 && !info.project.use.isMobile) await expect(dialog.locator('.clipboard-view-tabs')).toHaveCSS('height', '38px')
+    await page.evaluate(() => document.documentElement.style.fontSize = '32px')
+    // 同时核对父级裁切与真实文字边界，避免只看到按钮矩形就漏掉被截断的标签。
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(value => document.documentElement.dataset.theme = value, theme)
+      await expect.poll(() => dialog.evaluate(element => {
+        const issues: string[] = []
+        const title = element.querySelector('.native-dialog-title')!
+        const tabColor = getComputedStyle(element.querySelector('[role="tab"]')!).color
+        if (getComputedStyle(title).color !== tabColor) issues.push(`标题未跟随主题：${getComputedStyle(title).color} / ${tabColor}`)
+        const libraryHeading = element.querySelector('.clipboard-library-heading')!
+        const headingArea = libraryHeading.getBoundingClientRect()
+        for (const child of libraryHeading.children) {
+          const rect = child.getBoundingClientRect()
+          if (rect.top < headingArea.top || rect.bottom > headingArea.bottom + 1) issues.push('素材库标题或新建操作超出侧栏标题区')
+        }
+        const header = element.querySelector('.native-dialog-header')!.getBoundingClientRect()
+        const heading = element.querySelector('.native-dialog-header > div')!.getBoundingClientRect()
+        if (heading.top < header.top || heading.bottom > header.bottom) issues.push('标题超出标题栏')
+        const input = element.querySelector<HTMLInputElement>('.clipboard-block-header > input')!
+        if (input.clientHeight < parseFloat(getComputedStyle(input).lineHeight)) issues.push('标题输入行高被裁切')
+        const tabs = element.querySelector('.clipboard-view-tabs')!.getBoundingClientRect()
+        for (const tab of element.querySelectorAll('[role="tab"]')) {
+          const range = document.createRange(); range.selectNodeContents(tab)
+          const label = range.getBoundingClientRect(), button = tab.getBoundingClientRect()
+          if (button.top < tabs.top || button.bottom > tabs.bottom || label.left < button.left || label.right > button.right || label.top < button.top || label.bottom > button.bottom) issues.push('分段标签被裁切')
+        }
+        if (element.scrollWidth > element.clientWidth + 1) issues.push('弹窗横向溢出')
+        return issues
+      })).toEqual([])
+      await page.screenshot({ path: info.outputPath(`clipboard-${width}-${theme}.png`) })
+    }
+    await dialog.getByLabel('第 1 条素材标题', { exact: true }).fill('大字号下编辑标题')
+    await dialog.getByRole('tab', { name: '保存效果', exact: true }).focus()
+    await page.keyboard.press('End')
+    await expect(dialog.getByRole('tab', { name: '编辑正文', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await dialog.getByLabel('第 1 条素材正文', { exact: true }).fill('大字号编辑后保存的正文')
+    await dialog.getByLabel('保存到素材库', { exact: true }).selectOption('1')
+    const save = dialog.getByRole('button', { name: '保存 1 条素材', exact: true })
+    await save.scrollIntoViewIfNeeded()
+    await expect(save).toBeInViewport()
+    await save.click()
+    await expect.poll(() => fixture.saves.length).toBe(1)
+    expect(fixture.saves[0].entries[0]).toMatchObject({ title: '大字号下编辑标题', text: '大字号编辑后保存的正文' })
+  })
+}
