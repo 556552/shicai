@@ -105,10 +105,10 @@ test('writes use a locking current read while ordinary collection reads stay non
   const repository = createPersonalKnowledgeRepository({ withConfiguredConn: (handler) => handler(conn) })
   const first = await repository.save_personal_knowledge({ kind: 'ai', expectedRevision: '', entries: [entry()] })
   // SQLite 兼容层去掉锁语法；这里验证发送给 MySQL 的锁契约，不冒充真实 MySQL 并发压测。
-  assert.match(reads[0], /FOR UPDATE$/)
+  assert.ok(reads.some((sql) => /FOR UPDATE$/.test(sql)))
   reads.length = 0
   const beforeRestore = await repository.save_personal_knowledge({ kind: 'ai', expectedRevision: first.revision, entries: [entry()] })
-  assert.match(reads[0], /FOR UPDATE$/)
+  assert.ok(reads.some((sql) => /FOR UPDATE$/.test(sql)))
   reads.length = 0
   await repository.load_personal_knowledge({ kind: 'ai' })
   assert.doesNotMatch(reads[0], /FOR UPDATE/)

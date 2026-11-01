@@ -780,7 +780,7 @@ export function shouldRenderMarkdownDisplay(
   text: string,
   kind: DisplayKind,
   config?: DisplayMarkdownConfig | null,
-  options?: { allowComplex?: boolean; force?: boolean },
+  options?: { allowComplex?: boolean; force?: boolean; maxMathExpressions?: number },
 ) {
   return markdownRenderDecision(text, kind, config, options).render
 }
@@ -789,9 +789,14 @@ export function markdownRenderDecision(
   text: string,
   kind: DisplayKind,
   config?: DisplayMarkdownConfig | null,
-  options?: { allowComplex?: boolean; force?: boolean },
+  options?: { allowComplex?: boolean; force?: boolean; maxMathExpressions?: number },
 ): MarkdownRenderDecision {
   const markdown = normalizeMarkdownConfig(config)
+  const configuredMathLimit = options?.maxMathExpressions
+  // 列表可收紧公式预算；默认详情沿用原上限，调用方不能放宽硬限制。
+  const maxMathExpressions = typeof configuredMathLimit === 'number' && Number.isFinite(configuredMathLimit)
+    ? Math.max(1, Math.min(MARKDOWN_MATH_EXPRESSION_MAX_COUNT, Math.floor(configuredMathLimit)))
+    : MARKDOWN_MATH_EXPRESSION_MAX_COUNT
   if (!markdown.enabled) return { render: false, reason: 'disabled', canForce: false }
   // 超长正文只采样首尾识别能力，避免自动模式在主线程反复扫描整段原文。
   if (text.length > markdown.maxRenderChars) return { render: false, reason: 'max_chars', canForce: false }
@@ -814,11 +819,11 @@ export function markdownRenderDecision(
     return { render: false, reason: 'unsupported', canForce: canForceUnsupportedMarkdown(signalText) }
   }
   if (!options?.allowComplex && text.length > DEFAULT_MARKDOWN_AUTO_RENDER_CHARS) {
-    if (exceedsMarkdownMathHardBudget(signalText)) return { render: false, reason: 'complexity', canForce: false }
+    if (exceedsMarkdownMathHardBudget(signalText, maxMathExpressions)) return { render: false, reason: 'complexity', canForce: false }
     return { render: false, reason: 'complexity', canForce: true }
   }
   // 单个超大公式会让 KaTeX 成倍扩增 DOM；这是不可通过“尝试排版”绕过的硬限制。
-  if (exceedsMarkdownMathHardBudget(text)) return { render: false, reason: 'complexity', canForce: false }
+  if (exceedsMarkdownMathHardBudget(text, maxMathExpressions)) return { render: false, reason: 'complexity', canForce: false }
   if (exceedsMarkdownAbsoluteNodeBudget(text)) return { render: false, reason: 'complexity', canForce: false }
   const normalized = normalizeLineBreaks(text).trim()
   if (normalized.length > markdown.maxRenderChars) return { render: false, reason: 'max_chars', canForce: false }
@@ -1967,14 +1972,14 @@ function markdownSignalSample(text: string) {
   return `${text.slice(0, MARKDOWN_SIGNAL_SAMPLE_CHARS)}\n${text.slice(-MARKDOWN_SIGNAL_SAMPLE_CHARS)}`
 }
 
-function exceedsMarkdownMathHardBudget(text: string) {
+function exceedsMarkdownMathHardBudget(text: string, maxExpressions = MARKDOWN_MATH_EXPRESSION_MAX_COUNT) {
   let delimiterLength = 0
   let expressionStart = 0
   let expressionCount = 0
   let totalExpressionChars = 0
   const exceedsExpressionBudget = (expressionChars: number) => {
     expressionCount += 1
-    if (expressionCount > MARKDOWN_MATH_EXPRESSION_MAX_COUNT) return true
+    if (expressionCount > maxExpressions) return true
     if (expressionChars > MARKDOWN_MATH_EXPRESSION_MAX_CHARS) return true
     totalExpressionChars += Math.max(0, expressionChars)
     return totalExpressionChars > MARKDOWN_MATH_TOTAL_MAX_CHARS

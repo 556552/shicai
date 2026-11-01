@@ -1,3 +1,4 @@
+import { exportMemoryReviews } from '../runtime/memory-review-export.mjs'
 export function createMemoryRepository(ctx) {
   const {
     MAX_MYSQL_UNSIGNED_INT,
@@ -45,13 +46,13 @@ export function createMemoryRepository(ctx) {
       }
     }
     const [rows] = await conn.execute(
-      'SELECT result_payload FROM generation_history WHERE id = ? AND deleted_at IS NULL',
+      'SELECT result_sequence_json FROM generation_history WHERE id = ? AND deleted_at IS NULL',
       [historyId],
     )
     const itemIds = new Set()
     try {
-      const payloadJson = JSON.parse(rows[0]?.result_payload ?? '')
-      for (const id of Array.isArray(payloadJson?.sequence) ? payloadJson.sequence : []) {
+      const sequence = JSON.parse(rows[0]?.result_sequence_json ?? '')
+      for (const id of Array.isArray(sequence) ? sequence : []) {
         const itemId = Number(id)
         if (Number.isFinite(itemId) && itemId > 0) itemIds.add(itemId)
       }
@@ -659,8 +660,10 @@ export function createMemoryRepository(ctx) {
               WHERE h.id = memory_plans.history_id AND h.deleted_at IS NULL
             )
         `)
+        // 历史命中投影与正文同事务维护；有来源卡片时连序列也不需要读取。
         const [leechRows] = await conn.query(`
-          SELECT c.source_item_id, h.result_payload
+          SELECT c.source_item_id,
+            CASE WHEN c.source_item_id IS NULL OR c.source_item_id = 0 THEN h.result_sequence_json ELSE NULL END AS result_sequence_json
           FROM memory_plans p
           INNER JOIN generation_history h ON h.id = p.history_id
           LEFT JOIN memory_cards c ON c.id = p.card_id
@@ -679,8 +682,8 @@ export function createMemoryRepository(ctx) {
             continue
           }
           try {
-            const payloadJson = JSON.parse(row.result_payload)
-            for (const id of Array.isArray(payloadJson?.sequence) ? payloadJson.sequence : []) {
+            const sequence = JSON.parse(row.result_sequence_json)
+            for (const id of Array.isArray(sequence) ? sequence : []) {
               const itemId = Number(id)
               if (Number.isFinite(itemId) && itemId > 0) itemIds.add(itemId)
             }
@@ -711,59 +714,9 @@ export function createMemoryRepository(ctx) {
       })
     },
 
-    async export_memory_reviews() {
-      return withConfiguredConn(async (conn) => {
-        const [rows] = await conn.query(`
-          SELECT
-            DATE_FORMAT(l.reviewed_at, '%Y-%m-%d %H:%i:%s') AS reviewed_at,
-            COALESCE(g.name, h.source_label, '未分组') AS group_name,
-            COALESCE(h.result_name, h.source_label, '生成历史') AS source_name,
-            l.rating,
-            l.previous_state,
-            l.next_state,
-            l.previous_lapse_count,
-            p.lapse_count,
-            DATE_FORMAT(l.next_due_at, '%Y-%m-%d %H:%i:%s') AS next_due_at,
-            l.next_difficulty,
-            l.next_stability_days,
-            COALESCE(p.note, '') AS note,
-            COALESCE(c.front, '') AS front,
-            COALESCE(c.answer, h.result) AS answer,
-            COALESCE(c.hint, '') AS hint,
-            COALESCE(c.explanation, '') AS explanation
-          FROM memory_review_logs l
-          INNER JOIN memory_plans p ON p.id = l.plan_id
-          INNER JOIN generation_history h ON h.id = l.history_id
-          LEFT JOIN memory_cards c ON c.id = p.card_id
-          LEFT JOIN material_groups g ON g.id = h.group_id
-          WHERE l.undone = 0 AND h.deleted_at IS NULL
-          ORDER BY l.reviewed_at DESC, l.id DESC
-        `)
-        const header = ['复习时间', '素材库', '来源', '评分', '上次阶段', '下次阶段', '之前忘记次数', '当前忘记次数', '下次复习', '难度', '稳定性天数', '备注', '正面', '答案', '提示', '解析']
-        const body = rows.map((row) => [
-          row.reviewed_at,
-          row.group_name,
-          row.source_name,
-          memoryRatingLabel(row.rating),
-          row.previous_state,
-          row.next_state,
-          row.previous_lapse_count,
-          row.lapse_count,
-          row.next_due_at,
-          Number(row.next_difficulty ?? 0).toFixed(2),
-          Number(row.next_stability_days ?? 0).toFixed(2),
-          row.note,
-          row.front,
-          row.answer,
-          row.hint,
-          row.explanation,
-        ])
-        const stamp = new Date().toISOString().slice(0, 10).replaceAll('-', '')
-        return {
-          fileName: `memory-reviews-${stamp}.csv`,
-          mimeType: 'text/csv;charset=utf-8',
-          content: `\uFEFF${[header, ...body].map((line) => line.map(csvCell).join(',')).join('\n')}`,
-        }
+    async export_memory_reviews(_payload, req) {
+      return exportMemoryReviews(ctx.withConfiguredReadConn ?? withConfiguredConn, {
+        ratingLabel: memoryRatingLabel, runTask: ctx.runDocumentTask, limits: ctx.memoryReviewExportLimits, signal: req?.operationSignal,
       })
     },
 
@@ -786,13 +739,4 @@ export function createMemoryRepository(ctx) {
   return {
     ...memoryCommands,
   }
-}
-
-function csvCell(value) {
-  const text = spreadsheetSafeCell(`${value ?? ''}`.replace(/\r?\n/g, ' '))
-  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
-}
-
-function spreadsheetSafeCell(value) {
-  return /^[\t ]*[=+\-@]/.test(value) ? `'${value}` : value
 }

@@ -22,7 +22,7 @@ function validateList(value, field, maxCount, maxLength) {
   for (const item of value) validateText(item, field, maxLength, true)
 }
 
-export function validatePersonalKnowledgeEntries(kind, entries) {
+export function validatePersonalKnowledgeEntryFields(kind, entries) {
   validatePersonalKnowledgeKind(kind)
   const maximum = kind === 'ai' ? 2_000 : 500
   if (!Array.isArray(entries) || entries.length > maximum) throw new Error(`个人知识最多保存 ${maximum} 条`)
@@ -47,6 +47,11 @@ export function validatePersonalKnowledgeEntries(kind, entries) {
     }
     if (kind === 'exam' && (!EXAM_CATEGORIES.has(entry.categoryId) || !entry.steps.length || !entry.formats.length || entry.formats.some((format) => !EXAM_FORMATS.has(format)) || entry.classic !== false || entry.origin !== 'custom' || entry.evidenceLevel !== 'limited')) throw new Error('应试个人扩展的内容或证据状态不正确')
   }
+  return entries
+}
+
+export function validatePersonalKnowledgeEntries(kind, entries) {
+  validatePersonalKnowledgeEntryFields(kind, entries)
   // 字节上限包含现有 JSON 导出封套，保证同步成功的集合仍可独立导出、导入。
   const transfer = { format: 'shicai-local-knowledge', version: 1, kind, entries }
   if (new TextEncoder().encode(JSON.stringify(transfer)).byteLength > PERSONAL_KNOWLEDGE_MAX_BYTES) throw new Error('个人知识集合超过 24 MiB 上限，未保存任何内容')

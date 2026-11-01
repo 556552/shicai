@@ -250,6 +250,9 @@ async function readJsonBody(req, limitBytes = MAX_JSON_BODY_BYTES, response) {
   const chunks = []
   let bytesSinceYield = 0
   let size = 0
+  let owned = null
+  let used = 0
+  let capacity = Math.max(1, Math.floor(Math.min(256 * 1024, limitBytes, contentLength > 0 ? contentLength : 8192)))
   try {
     // 独占缓冲块可转移给Worker；大请求的UTF-8解码、合并和JSON解析均离开请求线程。
     for await (const chunk of req) {
@@ -258,13 +261,24 @@ async function readJsonBody(req, limitBytes = MAX_JSON_BODY_BYTES, response) {
       if (size > limitBytes) throw httpError('请求内容过大', 413)
       admission.grow(size)
       controller.signal.throwIfAborted()
-      for (let offset = 0; offset < buffer.length; offset += 256 * 1024) {
-        const owned = Uint8Array.from(buffer.subarray(offset, offset + 256 * 1024))
-        chunks.push(owned)
-        bytesSinceYield += owned.length
+      // 合并网络小分片，避免每个字节都分配一个可转移对象，放大堆和postMessage开销。
+      for (let offset = 0; offset < buffer.length;) {
+        if (!owned) {
+          owned = new Uint8Array(capacity)
+          chunks.push(owned)
+          used = 0
+          capacity = Math.min(256 * 1024, capacity * 2)
+        }
+        const length = Math.min(buffer.length - offset, owned.length - used)
+        owned.set(buffer.subarray(offset, offset + length), used)
+        used += length
+        offset += length
+        bytesSinceYield += length
+        if (used === owned.length) owned = null
         if (bytesSinceYield >= 1024 * 1024) { bytesSinceYield = 0; await yieldTurn(undefined, { signal: controller.signal }) }
       }
     }
+    if (owned) chunks[chunks.length - 1] = owned.subarray(0, used)
     const parsed = await parseJsonBody(chunks, size, controller.signal)
     completed = true
     return parsed

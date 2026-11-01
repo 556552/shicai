@@ -4,6 +4,13 @@ export const IMPORT_REPORT_OVERSCAN = 8
 export const RANDOM_SIMULATION_MAX_ITERATIONS = 5000
 export const RANDOM_SIMULATION_BATCH_SIZE = 100
 export const MATERIAL_VIRTUAL_THRESHOLD = 60
+const previewLimit = (value: unknown, fallback: number, max: number) => {
+  const number = Number(value)
+  return Number.isFinite(number) && number > 0 ? Math.min(max, Math.max(1, Math.floor(number))) : fallback
+}
+// 多行预览同时挂载：单行公式/正文预算收紧，超限保留原文并继续提供完整详情入口。
+export const MATERIAL_PREVIEW_RICH_MAX_CHARS = previewLimit(import.meta.env.VITE_MATERIAL_PREVIEW_RICH_MAX_CHARS, 2400, 12000)
+export const MATERIAL_PREVIEW_MAX_MATH_EXPRESSIONS = previewLimit(import.meta.env.VITE_MATERIAL_PREVIEW_MAX_MATH_EXPRESSIONS, 24, 2000)
 // 历史行预览走 Markdown，比纯 <pre> 贵；阈值低于分页 80 条，避免首屏一次挂满渲染器。
 export const HISTORY_VIRTUAL_THRESHOLD = 16
 // 语录管理器 / 记忆到期列表超过阈值才虚拟化；行高包含语录行尾部的 8px 间距。

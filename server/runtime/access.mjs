@@ -2,6 +2,7 @@ import { appendFile, mkdir, open as openFile, readFile, readdir, rename, stat, u
 import { createHash, createHmac, pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
 import path from 'node:path'
 import { createAccessFailureStore } from './access-failure-store.mjs'
+import { readLogTail } from './log-tail.mjs'
 import { errorMessage } from '../utils/errors.mjs'
 import { currentDatabaseRequestMetrics, finishDatabaseRequestMetrics, snapshotDatabaseRequestMetrics } from '../db/request-metrics.mjs'
 import { ensurePrivateFileMode, writePrivateTextFileAtomic } from '../utils/private-files.mjs'
@@ -892,16 +893,8 @@ async function readJsonLogLines(filePath, options = {}) {
     let handle
     try {
       handle = await openFile(target, 'r')
-      const position = Math.max(0, size - readSize)
-      const buffer = Buffer.allocUnsafe(readSize)
-      const { bytesRead } = await handle.read(buffer, 0, readSize, position)
+      const { lines, bytesRead } = await readLogTail(handle, size, readSize, remainingLines)
       remainingBytes -= bytesRead
-      let text = buffer.subarray(0, bytesRead).toString('utf8')
-      if (position > 0) {
-        const boundary = text.indexOf('\n')
-        text = boundary >= 0 ? text.slice(boundary + 1) : ''
-      }
-      const lines = text.split(/\r?\n/).filter(Boolean).slice(-remainingLines)
       if (lines.length) groups.unshift(lines)
       remainingLines -= lines.length
     } catch {

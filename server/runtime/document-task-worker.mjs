@@ -1,3 +1,5 @@
+import { memoryReviewCsv } from './memory-review-csv.mjs'
+import { encodePersonalKnowledge, decodePersonalKnowledge } from './personal-knowledge-codec.mjs'
 import { rankSearchTexts } from '../search/lexical-ranking.mjs'
 import { generateReadingInsights } from './reading-insights.mjs'
 import { parentPort } from 'node:worker_threads'
@@ -10,7 +12,13 @@ parentPort.on('message', ({ id, payload }) => {
   try {
     const { operation, source, html } = payload
     let result
-    if (operation === 'chunks') result = chunkSearchDocument(payload.document, payload.config)
+    if (operation === 'memory-review-csv') result = memoryReviewCsv(payload.rows, payload.maxBytes)
+    else if (operation === 'knowledge-encode') result = encodePersonalKnowledge(payload.payload, payload.maxBytes).serialized
+    else if (operation === 'knowledge-decode') {
+      const entries = decodePersonalKnowledge(payload.kind, payload.serialized)
+      result = payload.validateOnly ? true : entries
+    }
+    else if (operation === 'chunks') result = chunkSearchDocument(payload.document, payload.config)
     else if (operation === 'lexical-ranking') result = rankSearchTexts(payload.texts, payload.terms, payload.matched, payload.limit)
     else if (operation === 'reading-insights') result = generateReadingInsights(source, payload.title)
     else if (operation === 'outline') result = html ? htmlFileOutline(source) : markdownFileOutline(source)

@@ -1,3 +1,4 @@
+import { parseJsonBuffer } from './json-parse.mjs'
 import { withBackupCapacity } from './backup-lease.mjs'
 import { prepareBackupPersonalKnowledge } from './backup-personal-knowledge.mjs'
 import { serializeJsonBuffer } from './json-stream.mjs'
@@ -625,16 +626,21 @@ async function buildBackupZipFile(conn, filePath, options = {}) {
   }
 }
 
+async function parseBackupManifest(manifest, signal) {
+  try {
+    // 保留旧ZIP的UTF-8替换语义；HTTP请求仍使用严格解码，共用现有有界解析队列。
+    return await parseJsonBuffer(manifest, { signal, fatal: false })
+  } catch (error) {
+    if (error?.statusCode || signal?.aborted) throw error
+    throw new Error('备份 ZIP manifest.json 格式不正确', { cause: error })
+  }
+}
+
 async function inspectBackupZip(buffer) {
   const archive = openZipArchive(buffer)
   const manifest = await archive.readFile('manifest.json', { maxBytes: MAX_ZIP_MANIFEST_BYTES })
   if (!manifest) throw new Error('备份 ZIP 缺少 manifest.json')
-  let backup
-  try {
-    backup = JSON.parse(manifest.toString('utf8'))
-  } catch {
-    throw new Error('备份 ZIP manifest.json 格式不正确')
-  }
+  const backup = await parseBackupManifest(manifest)
   if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !Array.isArray(backup.groups)) {
     throw new Error('备份 ZIP manifest.json 内容不正确')
   }
@@ -653,8 +659,7 @@ async function inspectBackupZipFile(filePath) {
   try {
     const manifest = await archive.readFile('manifest.json', { maxBytes: MAX_ZIP_MANIFEST_BYTES })
     if (!manifest) throw new Error('备份 ZIP 缺少 manifest.json')
-    let backup
-    try { backup = JSON.parse(manifest.toString('utf8')) } catch { throw new Error('备份 ZIP manifest.json 格式不正确') }
+    const backup = await parseBackupManifest(manifest)
     if (!backup || typeof backup !== 'object' || Array.isArray(backup) || !Array.isArray(backup.groups)) {
       throw new Error('备份 ZIP manifest.json 内容不正确')
     }
@@ -671,12 +676,7 @@ async function restoreBackupZip(conn, buffer, options = {}) {
   const archive = openZipArchive(buffer)
   const manifest = await archive.readFileAsync('manifest.json', { maxBytes: MAX_ZIP_MANIFEST_BYTES })
   if (!manifest) throw new Error('备份 ZIP 缺少 manifest.json')
-  let backup
-  try {
-    backup = JSON.parse(manifest.toString('utf8'))
-  } catch {
-    throw new Error('备份 ZIP manifest.json 格式不正确')
-  }
+  const backup = await parseBackupManifest(manifest, options.signal)
   if (!backup || typeof backup !== 'object' || Array.isArray(backup)) {
     throw new Error('备份 ZIP manifest.json 内容不正确')
   }
@@ -707,8 +707,7 @@ async function restoreBackupZipFile(conn, filePath, options = {}) {
   try {
     const manifest = await archive.readFile('manifest.json', { maxBytes: MAX_ZIP_MANIFEST_BYTES })
     if (!manifest) throw new Error('备份 ZIP 缺少 manifest.json')
-    let backup
-    try { backup = JSON.parse(manifest.toString('utf8')) } catch { throw new Error('备份 ZIP manifest.json 格式不正确') }
+    const backup = await parseBackupManifest(manifest, options.signal)
     if (!backup || typeof backup !== 'object' || Array.isArray(backup)) throw new Error('备份 ZIP manifest.json 内容不正确')
     const readAssetBuffer = async (asset) => {
       const assetPath = safeZipPath(asset.assetPath)

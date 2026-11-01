@@ -7,6 +7,7 @@ import { inspectBackupZipFile } from './backup-zip.mjs'
 import { loadBackupPersonalKnowledge } from './backup-personal-knowledge.mjs'
 
 const MANAGED_BACKUP_NAME = /^random-token-automation-[A-Za-z0-9._-]+\.zip$/
+const verificationUnavailable = (error) => error?.statusCode === 503 || error?.name === 'AbortError'
 const COUNT_FIELDS = [
   ['materialGroups', '素材库'],
   ['materialItems', '素材'],
@@ -137,6 +138,8 @@ async function verifyManagedBackupInternal(backupId, expectedChecksum = '') {
     await writeMetadata(backupId, metadata)
     return { filePath, backup: inspected.backup, checksum: fileChecksum, metadata }
   } catch (error) {
+    // 队列繁忙/取消不代表归档损坏，保留既有校验结果并让调用方稍后重试。
+    if (verificationUnavailable(error)) throw error
     const currentMetadata = await readMetadata(backupId)
     await writeMetadata(backupId, {
       ...currentMetadata,
@@ -155,7 +158,8 @@ async function verifyManagedBackupInternal(backupId, expectedChecksum = '') {
 export async function verifyManagedBackup(backupId) {
   try {
     await verifyManagedBackupInternal(backupId)
-  } catch {
+  } catch (error) {
+    if (verificationUnavailable(error)) throw error
     // 校验失败已写入元数据，列表会返回明确的 invalid 状态。
   }
   const fileStat = await stat(managedBackupPath(backupId))
@@ -184,6 +188,7 @@ export async function createManagedBackup(services, policy) {
   const temporary = `${target}.${process.pid}.tmp`
   let promoted = false
   let verified = false
+  let keepUnverified = false
   try {
     const created = await services.createBackupZipFile(services.withConfiguredConn, temporary, {
       includeMedia: policy.backupIncludeMedia !== false,
@@ -207,14 +212,18 @@ export async function createManagedBackup(services, policy) {
         includesMedia: policy.backupIncludeMedia !== false,
       },
     }
+  } catch (error) {
+    // 已完成的文件在临时容量故障后留作未校验恢复点，不标成功、不提前清理旧备份。
+    keepUnverified = verificationUnavailable(error)
+    throw error
   } finally {
     if (!promoted) await unlink(temporary).catch((error) => {
       if (error?.code !== 'ENOENT') console.warn(`[backup] 无法清理临时备份：${error.message}`)
     })
-    if (promoted && !verified) await unlink(target).catch((error) => {
+    if (promoted && !verified && !keepUnverified) await unlink(target).catch((error) => {
       if (error?.code !== 'ENOENT') console.warn(`[backup] 无法清理校验失败的备份：${error.message}`)
     })
-    if (promoted && !verified) await unlink(metadataPath(fileName)).catch((error) => {
+    if (promoted && !verified && !keepUnverified) await unlink(metadataPath(fileName)).catch((error) => {
       if (error?.code !== 'ENOENT') console.warn(`[backup] 无法清理校验失败的备份元数据：${error.message}`)
     })
   }

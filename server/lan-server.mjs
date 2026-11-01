@@ -11,7 +11,7 @@ import { LIBRARY_FILE_MAX_BYTES, LIBRARY_FILE_STAGING_ROOT } from './runtime/lib
 import { libraryDirectories } from './runtime/library-file-directories.mjs'
 import { libraryReadSessionAllows } from './runtime/library-file-read-sessions.mjs'
 import { setLibraryFilePreviewChangeListener } from './runtime/library-file-jobs.mjs'
-import { validateCommandPayload } from '../shared/commandSchemas.mjs'
+import { validateServerCommandPayload } from './runtime/command-payload-validation.mjs'
 import { createAccessCommands } from './domain/access.mjs'
 import { createClipboardCommands } from './domain/clipboard.mjs'
 import { createClipboardCollectorCommands } from './domain/clipboardcollector.mjs'
@@ -673,14 +673,15 @@ async function handleRequest(req, res, requestIdValue) {
       }
       assertCommandWritable(command, req, accessToken)
 
-      const payload = validateCommandPayload(command, await readJsonBody(req, undefined, res))
+      const payload = await validateServerCommandPayload(command, await readJsonBody(req, undefined, res))
       const executeCommand = async () => {
-        const controller = ['global_search', 'create_backup'].includes(command) ? new AbortController() : null
+        const controller = ['global_search', 'create_backup', 'export_memory_reviews'].includes(command) ? new AbortController() : null
         const cancelSearch = () => { if (!res.writableEnded) controller?.abort(new Error('请求已取消')) }
         if (controller) {
           req.searchSignal = controller.signal
           req.operationSignal = controller.signal
           res.once('close', cancelSearch)
+          if (res.destroyed && !res.writableEnded) cancelSearch()
         }
         let result
         try {

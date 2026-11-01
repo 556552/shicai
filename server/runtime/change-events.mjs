@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { readNumberEnv } from '../utils/numbers.mjs'
 import { READ_COMMAND_NAMES } from '../../shared/commandMetadata.mjs'
 
 const READ_COMMANDS = new Set(READ_COMMAND_NAMES)
@@ -299,9 +300,11 @@ function normalizedResourceChanges(resources) {
       : []
     const current = changes.get(name)
     const patch = normalizedResourcePatch(name, resource?.patch)
+    // 无 scope 表示整个资源失效；任何一个全量通知都不能被另一个局部范围收窄。
+    const scoped = groupIds.length > 0 && (!current || current.scope?.groupIds?.length > 0)
     changes.set(name, {
       name,
-      ...((current?.scope?.groupIds?.length || groupIds.length)
+      ...(scoped
         ? { scope: { groupIds: [...new Set([...(current?.scope?.groupIds ?? []), ...groupIds])] } }
         : {}),
       ...(patch ? { patch } : current?.patch ? { patch: current.patch } : {}),
@@ -332,6 +335,11 @@ export function createChangeEventBroker(options = {}) {
   const heartbeatMs = Math.max(1000, Number(options.heartbeatMs) || 20_000)
   const replayLimit = Math.max(1, Number(options.replayLimit) || 200)
   const maxClients = Math.max(1, Number(options.maxClients) || 200)
+  // 同时低于客户端 64KiB 单行限制与 HTTP 写入高水位；历史另按字节淘汰，版本快照负责补偿。
+  const maxFrameBytes = Math.max(1024, Math.min(60 * 1024, Number(options.maxFrameBytes)
+    || readNumberEnv('RTS_CHANGE_EVENTS_MAX_FRAME_BYTES', 8192, { integer: true, min: 1024, max: 60 * 1024 })))
+  const maxReplayBytes = Math.max(maxFrameBytes, Math.min(64 * 1024 * 1024, Number(options.maxReplayBytes)
+    || readNumberEnv('RTS_CHANGE_EVENTS_MAX_REPLAY_BYTES', 1024 * 1024, { integer: true, min: 1024, max: 64 * 1024 * 1024 })))
   const onPublish = typeof options.onPublish === 'function' ? options.onPublish : null
   const onPersist = typeof options.onPersist === 'function' ? options.onPersist : null
   const instanceId = randomUUID()
@@ -339,6 +347,7 @@ export function createChangeEventBroker(options = {}) {
   const clients = new Set()
   const history = []
   let eventId = 0
+  let historyBytes = 0
 
   const write = (client, frame) => {
     if (client.res.destroyed || client.res.writableEnded) {
@@ -366,27 +375,47 @@ export function createChangeEventBroker(options = {}) {
   }, heartbeatMs)
   heartbeatTimer.unref?.()
 
+  function snapshotFrame(id, resourceVersions) {
+    return eventFrame('snapshot', { type: 'snapshot', instanceId, eventId: id,
+      versions: Object.fromEntries(resourceVersions), heartbeatMs })
+  }
+
   function publish({ command = '', resources = [], sourceClientId = '' } = {}, persist = true) {
-    const normalized = normalizedResourceChanges(resources)
+    let normalized = normalizedResourceChanges(resources)
     if (!normalized.length) return null
-    eventId += 1
-    const changedResources = normalized.map((resource) => {
+    const nextVersions = new Map(versions)
+    let changedResources = normalized.map((resource) => {
       const version = (versions.get(resource.name) ?? 0) + 1
-      versions.set(resource.name, version)
+      nextVersions.set(resource.name, version)
       return { ...resource, version }
     })
-    onPublish?.(changedResources)
+    // 扩展资源名也不能无限累积；无法用完整快照恢复时明确失败，不裁剪业务失效范围。
+    const snapshot = snapshotFrame(eventId + 1, nextVersions)
+    if (Buffer.byteLength(snapshot) > maxFrameBytes) throw new Error('变更事件资源名称超过快照容量')
     const event = {
       type: 'invalidate',
-      eventId,
+      eventId: eventId + 1,
       occurredAt: new Date().toISOString(),
       command: `${command}`.slice(0, 100),
       sourceClientId: `${sourceClientId}`.slice(0, 80),
       resources: changedResources,
     }
-    const frame = eventFrame('invalidate', event, eventId)
-    history.push({ id: eventId, frame })
-    if (history.length > replayLimit) history.splice(0, history.length - replayLimit)
+    let frame = eventFrame('invalidate', event, event.eventId)
+    if (Buffer.byteLength(frame) > maxFrameBytes) {
+      // 过大的范围/补丁退化为同名资源完整刷新；不能截断 ID 或留下不完整补丁。
+      normalized = normalized.map(({ name }) => ({ name }))
+      changedResources = changedResources.map(({ name, version }) => ({ name, version }))
+      event.resources = changedResources
+      frame = eventFrame('invalidate', event, event.eventId)
+    }
+    if (Buffer.byteLength(frame) > maxFrameBytes) throw new Error('变更事件超过传输容量')
+    eventId = event.eventId
+    for (const [name, version] of nextVersions) versions.set(name, version)
+    onPublish?.(changedResources)
+    const bytes = Buffer.byteLength(frame)
+    history.push({ id: eventId, frame, bytes })
+    historyBytes += bytes
+    while (history.length > replayLimit || historyBytes > maxReplayBytes) historyBytes -= history.shift().bytes
     for (const client of clients) write(client, frame)
     if (persist && onPersist) {
       void Promise.resolve(onPersist({
@@ -424,18 +453,16 @@ export function createChangeEventBroker(options = {}) {
     const close = () => clients.delete(client)
     req.once('close', close)
     res.once('close', close)
-    write(client, eventFrame('snapshot', {
-      type: 'snapshot',
-      instanceId,
-      eventId,
-      versions: Object.fromEntries(versions),
-      heartbeatMs,
-    }))
+    const snapshot = snapshotFrame(eventId, versions)
+    write(client, snapshot)
 
-    // 能覆盖的断线窗口直接按 Last-Event-ID 重放；超出窗口时快照版本会触发客户端兜底失效。
+    // 快照已带当前完整版本；大窗口改用快照补偿，避免同步重放把健康读者也推过高水位。
     const oldestId = history[0]?.id ?? eventId + 1
     if (lastEventId > 0 && lastEventId >= oldestId - 1 && lastEventId <= eventId) {
-      history.filter((event) => event.id > lastEventId).forEach((event) => write(client, event.frame))
+      const replay = history.filter((event) => event.id > lastEventId)
+      const bytes = replay.reduce((total, event) => total + event.bytes, Buffer.byteLength(snapshot))
+      const availableBytes = Number(res.writableHighWaterMark) > 0 ? Math.max(0, res.writableHighWaterMark - 1) : maxFrameBytes
+      if (bytes <= Math.min(maxFrameBytes, availableBytes)) for (const event of replay) write(client, event.frame)
     }
     return true
   }
@@ -459,6 +486,8 @@ export function createChangeEventBroker(options = {}) {
       eventId,
       versions: Object.fromEntries(versions),
       clientCount: clients.size,
+      replayBytes: historyBytes,
+      replayCount: history.length,
     }),
     subscribe,
   }

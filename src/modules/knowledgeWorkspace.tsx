@@ -46,7 +46,7 @@ import {
   importCustomKnowledge,
   knowledgeEntries,
   knowledgeEntryById,
-  searchKnowledgeEntries,
+  createKnowledgeSearch,
   selectKnowledgeEntry,
   updateCustomKnowledgeEntry,
   useKnowledgeWorkspaceState,
@@ -347,6 +347,7 @@ export function KnowledgeWorkspace() {
   const scrollFrameRef = useRef(0)
   const state = useKnowledgeWorkspaceState()
   const entries = useMemo(() => knowledgeEntries({ customEntries: state.customEntries }), [state.customEntries])
+  const searchEntries = useMemo(() => createKnowledgeSearch(entries), [entries])
   const [view, setView] = useState<KnowledgeView>('all')
   const [lastMainView, setLastMainView] = useState<KnowledgeMainView>('all')
   const [query, setQuery] = useState('')
@@ -359,10 +360,10 @@ export function KnowledgeWorkspace() {
   const [deleting, setDeleting] = useState(false)
   const deletingRef = useRef(false)
   const selectedEntry = knowledgeEntryById(state, state.selectedEntryId) ?? entries[0]
-  const visibleEntries = useMemo(() => searchKnowledgeEntries(entries.filter((entry) => {
+  const visibleEntries = useMemo(() => searchEntries(query, (entry) => {
     if (categoryFilter && entry.category !== categoryFilter) return false
     return sourceFilter === 'all' || entry.kind === sourceFilter
-  }), query), [categoryFilter, entries, query, sourceFilter])
+  }), [categoryFilter, searchEntries, query, sourceFilter])
   useEffect(() => () => window.cancelAnimationFrame(scrollFrameRef.current), [])
   function scrollContainer() {
     const page = pageRef.current

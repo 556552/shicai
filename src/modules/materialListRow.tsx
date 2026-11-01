@@ -1,8 +1,9 @@
 import { Check, X } from 'lucide-react'
 import { lazy, memo, Suspense, useMemo, useState, type KeyboardEvent } from 'react'
 import { materialCustomFieldEntries, renderMaterialFieldTemplate, type MaterialFieldSchema } from '../customFields'
-import type { DisplayMarkdownConfig } from '../displayEngine'
-import { displayMaterialHeading, readableMarkdownTitle } from '../markdownUtils'
+import { markdownRenderDecision, type DisplayMarkdownConfig } from '../displayEngine'
+import { displayMaterialHeading, prepareMarkdownDisplaySource, readableMarkdownTitle } from '../markdownUtils'
+import { MATERIAL_PREVIEW_MAX_MATH_EXPRESSIONS, MATERIAL_PREVIEW_RICH_MAX_CHARS } from './appRuntimeConstants'
 import { NativeButton, NativeCheckbox, NativeSwitch, NativeTextField } from '../ui/native'
 import { runUiAction } from '../ui/asyncAction'
 import {
@@ -70,12 +71,22 @@ export const MaterialListRow = memo(function MaterialListRow({
     showCodeHeader: false,
     showLineNumbers: false,
   }), [markdownConfig])
-  const sourceTitle = item.title?.trim()
-    || readableMarkdownTitle(item.value).split('\n')[0]?.trim()
-    || materialTypeLabel(item)
-  // 展示标题去掉 Markdown 标记，不改保存的原文。导入多行文本时 title 常带 **加粗**。
-  const displayTitle = displayMaterialHeading(sourceTitle)
-  const title = displayTitle.slice(0, 80)
+  const richPreview = useMemo(() => {
+    if (!previewNeedsRichMarkdown(previewSource) || previewSource.length > MATERIAL_PREVIEW_RICH_MAX_CHARS) return false
+    // 与渲染器使用同一公式规范化，避免隐式公式绕过计数；这里只限制预览排版。
+    const prepared = prepareMarkdownDisplaySource(previewSource)
+    return markdownRenderDecision(prepared, 'mixed', { maxRenderChars: MATERIAL_PREVIEW_RICH_MAX_CHARS }, {
+      force: true, maxMathExpressions: MATERIAL_PREVIEW_MAX_MATH_EXPRESSIONS,
+    }).render
+  }, [previewSource])
+  // 选择与编辑状态不改变正文；长文标题只随素材快照更新，避免每次行重绘全篇转换。
+  const { displayTitle, title, showTitle } = useMemo(() => {
+    const bodyTitle = readableMarkdownTitle(item.value).split('\n')[0]?.trim()
+    const sourceTitle = item.title?.trim() || bodyTitle || materialTypeLabel(item)
+    // 展示标题去掉 Markdown 标记，不改保存的原文。
+    const displayTitle = displayMaterialHeading(sourceTitle)
+    return { displayTitle, title: displayTitle.slice(0, 80), showTitle: Boolean(item.title && displayTitle !== bodyTitle) }
+  }, [item])
   const sequenceNumber = Number(item.sequenceNumber)
   const hasSequence = Number.isFinite(sequenceNumber) && sequenceNumber > 0
 
@@ -130,11 +141,11 @@ export const MaterialListRow = memo(function MaterialListRow({
           onClick={(event) => runUiAction(() => onOpen(item, event.currentTarget))}
           onKeyDown={openFromKeyboard}
         >
-          {item.title && displayTitle !== readableMarkdownTitle(item.value).split('\n')[0]?.trim() ? (
+          {showTitle ? (
             <strong className="material-title">{displayTitle}</strong>
           ) : null}
           <div className="material-formatted-preview" aria-hidden="true" inert>
-            {previewNeedsRichMarkdown(previewSource) ? (
+            {richPreview ? (
               <Suspense fallback={<div className="material-formatted-preview-loading">正在整理预览…</div>}>
                 <LazyMarkdownDisplay source={previewSource} config={previewConfig} />
               </Suspense>

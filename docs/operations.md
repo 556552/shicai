@@ -112,11 +112,13 @@ npm run check:structure
 | `HTTP_JSON_MAX_INFLIGHT_BYTES` | `MAX_JSON_BODY_BYTES × 4` | 在途正文共享字节预算；不是解析后对象RSS上限，需为对象与Worker传输留内存余量 |
 | `HTTP_JSON_PARSE_WORKER_BYTES` | 1 MiB | 达到该大小后由有界Worker解析；小正文保留直接解析 |
 | `HTTP_JSON_PARSE_MAX_PENDING` / `HTTP_JSON_PARSE_TIMEOUT_MS` | 4 / 30000 | JSON解析在途数和单任务时间上限；过载返回503 |
+| `MEMORY_REVIEW_EXPORT_MAX_ITEMS` / `MEMORY_REVIEW_EXPORT_MAX_BYTES` | 50000 / 24 MiB | 复习 CSV 导出条数、输入快照估算及最终 UTF-8 文件预算；范围为 1–1000000 / 1024–1073741824，超限明确失败，不返回截断文件 |
 | `MATERIAL_COLLECTION_MAX_ITEMS` / `MATERIAL_COLLECTION_MAX_BYTES` | 50000 / 64 MiB | 完整素材集合的条数与累计读取预算 |
 | `RANDOM_CANDIDATE_MAX_BYTES` | 64 MiB | 正式随机候选累计字节预算，不截断候选或改变种子算法 |
 | `MATERIAL_COLLECTION_PAGE_BYTES` | 4 MiB | 分页读取目标字节预算；单条大素材仍受集合预算约束 |
 | `CUSTOM_FIELD_INDEX_BATCH_BYTES` | 4 MiB | 自定义字段索引每批读取预算 |
 | `VITE_HISTORY_EXPORT_CONCURRENCY` / `VITE_HISTORY_EXPORT_MAX_BYTES` | 4 / 24 MiB | 历史导出并发和整份UTF-8结果预算，取消后停止派发 |
+| `VITE_MATERIAL_PREVIEW_RICH_MAX_CHARS` / `VITE_MATERIAL_PREVIEW_MAX_MATH_EXPRESSIONS` | 2400 / 24 | 素材列表富文本预览的字符数/公式数预算；超限使用现有纯文本预览，保留预览文字，保存正文及详情不变 |
 | `VITE_OFFLINE_SNAPSHOT_MAX_BYTES` / `VITE_OFFLINE_SNAPSHOT_TOTAL_BYTES` | 5 MiB / 64 MiB | 离线API快照单份/总载荷预算，页面与Service Worker一致；不删除业务离线队列 |
 
 `VITE_` 选项在构建 Web 时生效，其余为服务启动配置。Compose与Docker构建参数已接通上述选项。离线快照预算计量序列化载荷与元数据，不等同于浏览器数据库的实际磁盘空间。
@@ -162,6 +164,7 @@ npm run check:structure
 - `RTS_IMPORT_QUEUE_HEARTBEAT_MS` / `RTS_IMPORT_QUEUE_MAX_RETRIES` / `RTS_IMPORT_QUEUE_RETRY_BASE_MS` / `RTS_IMPORT_QUEUE_RETRY_MAX_MS`：导入任务心跳与瞬时故障指数退避参数，默认 10 秒、5 次、5 秒、10 分钟；心跳超时或执行进程中断时会计入同一重试预算，达到上限后明确转为失败，避免无限重新排队。
 - `RTS_CHANGE_EVENTS_ENABLED`：是否启用 `/api/events` SSE 资源变更通知，默认开启。
 - `RTS_CHANGE_EVENTS_HEARTBEAT_MS` / `RTS_CHANGE_EVENTS_REPLAY_LIMIT` / `RTS_CHANGE_EVENTS_MAX_CLIENTS`：SSE 心跳、内存重放事件数和单进程连接上限，默认 20 秒、200 条、200 个连接。
+- `RTS_CHANGE_EVENTS_MAX_FRAME_BYTES` / `RTS_CHANGE_EVENTS_MAX_REPLAY_BYTES`：单帧和内存历史总字节预算，默认 8192 / 1048576，范围分别为 1024–61440 / 1024–67108864（历史预算至少容纳一帧）。超大范围或补丁改为同资源完整刷新；过大的重放窗口用版本快照补偿，不截断业务 ID。小事件和短窗口仍保留局部刷新与重放。
 - `RTS_CHANGE_EVENTS_SHARED_ENABLED` / `RTS_CHANGE_EVENTS_SHARED_POLL_MS` / `RTS_CHANGE_EVENTS_SHARED_IDLE_MAX_POLL_MS` / `RTS_CHANGE_EVENTS_SHARED_RETENTION_DAYS`：多实例共享变更表开关、活跃/空闲轮询和保留期，服务部署默认开启、750 毫秒 / 5 秒 / 7 天；本实例写入会恢复活跃轮询，短暂数据库写入失败会保留队首并自动重试，积压达到上限时合并失效范围以保持内存有界。
 - `VITE_CHANGE_EVENTS_ENABLED` / `VITE_CHANGE_EVENTS_FALLBACK_POLL_MS`：构建期前端 SSE 开关和全局一致性兜底刷新间隔，默认开启、5 分钟。修改后需重新构建前端。
 - `VITE_BACKGROUND_REMOTE_IMAGE_MAX_BYTES` / `VITE_BACKGROUND_REMOTE_IMAGE_TIMEOUT_MS`：远程动态背景的构建期单图流式读取预算与总请求时限，默认 16 MiB / 15 秒；超限或超时会取消读取并降级背景。修改后需重新构建前端。
