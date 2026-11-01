@@ -4,7 +4,7 @@
 .sync-conflict-dialog .native-dialog-header>div{display:grid;gap:var(--apple-space-1)}
 .sync-conflict-dialog .eyebrow{letter-spacing:0;font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-caption);margin:0}
 .sync-conflict-dialog .native-dialog-body{display:flex;flex-direction:column;padding:0}
-.sync-conflict-dialog .native-dialog-header{min-height:83px;padding:var(--apple-space-4);border-bottom:1px solid var(--apple-separator)}
+.sync-conflict-dialog .native-dialog-header{min-height:83px;padding:var(--apple-space-4)}
 .sync-conflict-dialog .native-dialog-footer{min-height:68px;border-top:0;padding:var(--apple-space-4);justify-content:flex-end}
 .sync-conflict-footer,.sync-conflict-toolbar,.sync-conflict-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--apple-space-2)}
 .sync-conflict-toolbar{min-height:var(--apple-control-height);margin:var(--apple-space-4) var(--apple-space-4) var(--apple-space-3)}
@@ -29,7 +29,6 @@
 .sync-conflict-detail>header{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--apple-space-3-5);margin-bottom:var(--apple-space-3)}
 .sync-conflict-detail>header strong{display:block;font-size:var(--apple-type-section);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-form)}
 .sync-conflict-detail>header p{margin:var(--apple-space-1) 0 0;color:var(--apple-text-secondary);font-size:var(--apple-type-body);line-height:var(--apple-leading-form)}
-.sync-conflict-detail>header>span{color:var(--apple-text-secondary);font-size: var(--apple-type-caption)}
 .sync-conflict-warning{margin:var(--apple-space-2-5) 0;padding:var(--apple-space-2-5);border:0;border-radius:var(--apple-radius-control);color:var(--semantic-status-warning);background:var(--semantic-canvas-raised);font-size: var(--apple-type-caption);line-height:var(--apple-leading-caption)}
 
 .sync-conflict-comparison{overflow:hidden}
@@ -38,10 +37,8 @@
 .sync-conflict-columns>*{display:flex;align-items:center;gap:var(--apple-space-1-5);padding:var(--apple-space-2) var(--apple-space-3);color:var(--apple-text-secondary);font-size:var(--apple-type-caption);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-caption)}
 .sync-conflict-field{border-top:1px solid var(--semantic-divider)}
 .sync-conflict-field>span{padding:var(--apple-space-3);background:var(--apple-surface)}
-.sync-conflict-field>span strong,.sync-conflict-field>span small{display:block}
+.sync-conflict-field>span strong{display:block}
 .sync-conflict-field>span strong{font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form)}
-.sync-conflict-field>span small{margin-top:var(--apple-space-1);color:var(--apple-text-secondary);font-size: var(--apple-type-micro)}
-.sync-conflict-field.conflict>span small{color:var(--semantic-status-warning)}
 /* 选中前后使用同一文字布局，避免原生按钮基础类切换造成横向跳动。 */
 .sync-conflict-field>button{display:block;min-height:max(46px,var(--apple-control-height));padding:var(--apple-space-3);overflow:hidden;border:0;border-radius:0;font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form);color:var(--apple-text);background:var(--apple-surface);text-align:left;text-overflow:ellipsis;cursor:pointer}
 .sync-conflict-field>button:hover{background:var(--apple-fill-tertiary)}
@@ -49,10 +46,7 @@
 .sync-conflict-dialog .native-action-button{border-color:transparent;box-shadow:none;font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
 .sync-asset-warning{margin-top:var(--apple-space-3);padding:var(--apple-space-2-5);border-radius:var(--apple-radius-control);background:var(--semantic-canvas-raised)}
 .sync-asset-warning.changed{color:var(--semantic-status-warning)}
-.sync-asset-warning svg{flex:0 0 auto;color:var(--semantic-status-warning)}
-.sync-asset-warning strong,.sync-asset-warning small{display:block}
 .sync-asset-warning p{margin:0;color:inherit;font-size:var(--apple-type-caption);line-height:var(--apple-leading-caption)}
-.sync-asset-warning small{color:var(--apple-text-secondary);font-size: var(--apple-type-caption-2)}
 .sync-conflict-actions{justify-content:flex-start;margin-top:var(--apple-space-3)}
 .sync-queued-detail p{color:var(--apple-text-secondary);margin:var(--apple-space-1) 0 0;font-size:var(--apple-type-body);line-height:var(--apple-leading-form)}
 .sync-queued-detail dl{margin:var(--apple-space-3) 0 0;display:grid;gap:var(--apple-space-3)}

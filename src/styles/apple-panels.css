@@ -1046,8 +1046,7 @@
   font-size: var(--apple-type-caption);
 }
 
-.memory-review-preview,
-.memory-review-main pre {
+.memory-review-preview {
   margin: var(--apple-space-2) 0 0;
   color: var(--apple-text);
   line-height: var(--apple-leading-compact);
@@ -1064,17 +1063,6 @@
   white-space: pre-wrap;
 }
 
-.memory-review-main pre {
-  max-height: 92px;
-  padding: var(--apple-space-2);
-  overflow: auto;
-  border-radius: var(--apple-radius-panel);
-  background: var(--apple-control);
-  font-family: var(--apple-mono);
-  font-size: var(--apple-type-caption);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 
 .memory-review-metrics {
   display: flex;
