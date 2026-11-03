@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { hydrateResultDraftMedia, normalizedFilterText, type ResultDraftRow } from './modules/appStateHelpers'
+import { DEFAULT_QUOTE_WORKSPACE_STATE, hydrateResultDraftMedia, normalizedFilterText, type ResultDraftRow } from './modules/appStateHelpers'
+
+it('opens the quote manager with recently added ordering by default', () => {
+  expect(DEFAULT_QUOTE_WORKSPACE_STATE.quoteSortMode).toBe('created_desc')
+})
 
 function mediaRow() {
   return {

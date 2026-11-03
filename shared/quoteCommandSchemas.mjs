@@ -136,7 +136,7 @@ function validateQuotePage(payload) {
     searchTerm: limitedSearchText(source.searchTerm),
     statusFilter: allowedValue(source.statusFilter, QUOTE_STATUS_FILTERS, '语录状态', 'all'),
     tagFilter: optionalString(source.tagFilter, '语录标签', MAX_TAG_NAME_LENGTH) ?? '',
-    sortMode: allowedValue(source.sortMode, QUOTE_SORT_MODES, '语录排序', 'updated_desc'),
+    sortMode: allowedValue(source.sortMode, QUOTE_SORT_MODES, '语录排序', 'created_desc'),
     ...validateLimitOffset(source, { defaultLimit: 120, maxLimit: 2_000 }),
   }
 }

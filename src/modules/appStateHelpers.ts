@@ -230,7 +230,7 @@ export const DEFAULT_QUOTE_WORKSPACE_STATE: QuoteWorkspaceState = {
   quoteSearchTerm: '',
   quoteStatusFilter: 'all',
   quoteTagFilter: '',
-  quoteSortMode: 'updated_desc',
+  quoteSortMode: 'created_desc',
   currentQuoteId: null,
   editingQuoteId: null,
   editingQuoteValue: '',

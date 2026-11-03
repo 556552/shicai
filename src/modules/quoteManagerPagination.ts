@@ -1,4 +1,4 @@
-import type { QuotePage } from './appSupport'
+import { normalizedWeight, timeValue, type QuoteItem, type QuotePage, type QuoteSortMode } from './appSupport'
 import type { OfflineEditQueueEntry } from './offlineEditQueue'
 
 export type OfflineQuotePatch = Partial<Pick<QuotePage['items'][number],
@@ -25,15 +25,28 @@ export function offlineQuotePatches(entries: readonly OfflineEditQueueEntry[]) {
   return patches
 }
 
+/** 与服务端分页顺序一致：先置顶，再按所选字段，最后以 ID 保证同秒新增也稳定。 */
+export function compareQuoteItems(left: QuoteItem, right: QuoteItem, sortMode: QuoteSortMode) {
+  const pinnedOrder = Number(right.pinned) - Number(left.pinned)
+  if (pinnedOrder) return pinnedOrder
+  if (sortMode === 'created_desc') return timeValue(right.createdAt) - timeValue(left.createdAt) || right.id - left.id
+  if (sortMode === 'weight_desc' || sortMode === 'weight_asc') {
+    const weightOrder = normalizedWeight(left.weight) - normalizedWeight(right.weight)
+    if (weightOrder) return sortMode === 'weight_asc' ? weightOrder : -weightOrder
+  }
+  return timeValue(right.updatedAt) - timeValue(left.updatedAt) || right.id - left.id
+}
+
 export function applyOfflineQuotePatches(
   items: readonly QuotePage['items'][number][],
   patches: ReadonlyMap<number, OfflineQuotePatch>,
+  sortMode: QuoteSortMode,
 ) {
   if (!patches.size) return items
   return items.map((item) => {
     const patch = patches.get(item.id)
     return patch ? { ...item, ...patch } : item
-  })
+  }).sort((left, right) => compareQuoteItems(left, right, sortMode))
 }
 
 export function validQuotePage(page: QuotePage, groupId: number) {

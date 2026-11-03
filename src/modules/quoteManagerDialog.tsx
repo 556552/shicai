@@ -10,7 +10,6 @@ import {
   errorMessage,
   normalizedWeight,
   quoteTags,
-  timeValue,
   uniqueTags,
   type QuoteGroup,
   type QuoteExportFormat,
@@ -25,6 +24,7 @@ import { VirtualFixedList } from './VirtualFixedList'
 import { useMobileTabBarLayout } from './useAppEnvironment'
 import {
   applyOfflineQuotePatches,
+  compareQuoteItems,
   offlineQuotePatches,
   quotePageProgresses,
   validQuotePage,
@@ -123,9 +123,11 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
     sortMode: quoteSortMode,
   } : null, [quoteSearchTerm, quoteSortMode, quoteStatusFilter, quoteTagFilter, selectedGroupId])
   const queryKey = query ? JSON.stringify(query) : ''
+  const pendingQuotePatches = useMemo(() => offlineQuotePatches(offlineQuoteEdits), [offlineQuoteEdits])
   const localItems = useMemo(() => {
     const keyword = quoteSearchTerm.trim().toLowerCase()
-    return quoteItemsForGroup
+    // 本地回退先覆盖待同步编辑，再筛选和分页，保证离线置顶立即生效。
+    return applyOfflineQuotePatches(quoteItemsForGroup, pendingQuotePatches, quoteSortMode)
       .filter((item) => {
         if (quoteStatusFilter === 'enabled' && !item.enabled) return false
         if (quoteStatusFilter === 'disabled' && item.enabled) return false
@@ -134,14 +136,8 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
         if (quoteTagFilter && !tags.includes(quoteTagFilter)) return false
         return !keyword || item.value.toLowerCase().includes(keyword) || tags.some((tag) => tag.includes(keyword.replace(/^#/, '')))
       })
-      .sort((left, right) => {
-        if (quoteSortMode === 'created_desc') return timeValue(right.createdAt) - timeValue(left.createdAt)
-        if (quoteSortMode === 'weight_desc') return normalizedWeight(right.weight) - normalizedWeight(left.weight)
-        if (quoteSortMode === 'weight_asc') return normalizedWeight(left.weight) - normalizedWeight(right.weight)
-        if (quoteSortMode === 'pinned_first') return Number(right.pinned) - Number(left.pinned)
-        return timeValue(right.updatedAt) - timeValue(left.updatedAt)
-      })
-  }, [quoteItemsForGroup, quoteSearchTerm, quoteSortMode, quoteStatusFilter, quoteTagFilter])
+      .sort((left, right) => compareQuoteItems(left, right, quoteSortMode))
+  }, [pendingQuotePatches, quoteItemsForGroup, quoteSearchTerm, quoteSortMode, quoteStatusFilter, quoteTagFilter])
   const localSummary = useMemo(() => {
     const enabled = quoteItemsForGroup.filter((item) => item.enabled)
     return {
@@ -249,11 +245,12 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
 
   const fallbackLimit = fallbackPage.key === queryKey ? fallbackPage.limit : QUOTE_MANAGER_PAGE_SIZE
   const pageError = pageErrorState?.key === queryKey ? pageErrorState.message : ''
-  const pendingQuotePatches = useMemo(() => offlineQuotePatches(offlineQuoteEdits), [offlineQuoteEdits])
-  const visibleItems = page?.items ?? localItems.slice(0, fallbackLimit)
+  const filteredItems = useMemo(() => page
+    ? applyOfflineQuotePatches(page.items, pendingQuotePatches, quoteSortMode)
+    : localItems.slice(0, fallbackLimit), [fallbackLimit, localItems, page, pendingQuotePatches, quoteSortMode])
   return {
     enabledCount: page?.enabledCount ?? localSummary.enabledCount,
-    filteredItems: applyOfflineQuotePatches(visibleItems, pendingQuotePatches),
+    filteredItems,
     filteredTotal: page?.total ?? localItems.length,
     loadMore,
     loading,
@@ -585,7 +582,7 @@ export function QuoteManagerDialog({
                   onChange={(event) => onSortModeChange(event.target.value as QuoteSortMode)}
                   title="语录排序"
                 >
-                  <option value="updated_desc">最近更新</option><option value="created_desc">最近添加</option><option value="weight_desc">权重高到低</option><option value="weight_asc">权重低到高</option><option value="pinned_first">固定优先</option>
+                  <option value="created_desc">最近添加</option><option value="updated_desc">最近更新</option><option value="weight_desc">权重高到低</option><option value="weight_asc">权重低到高</option><option value="pinned_first">固定优先</option>
                 </NativeMenu>
                 <NativeButton className="native-action-button" onClick={onRefreshQuote} disabled={!enabledQuoteCount}>
                   <span>随机</span>

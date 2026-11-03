@@ -10,6 +10,14 @@ const validateExportQuoteGroup = QUOTE_COMMAND_PAYLOAD_SCHEMAS.export_quote_grou
 const validateUpdateQuote = QUOTE_COMMAND_PAYLOAD_SCHEMAS.update_quote
 const validateAppSettings = SYSTEM_COMMAND_PAYLOAD_SCHEMAS.save_app_settings
 
+test('load_quote_page defaults to recently added while retaining explicit sort choices', () => {
+  const validate = QUOTE_COMMAND_PAYLOAD_SCHEMAS.load_quote_page
+  assert.equal(validate({ groupId: 3 }).sortMode, 'created_desc')
+  for (const sortMode of ['created_desc', 'updated_desc', 'weight_desc', 'weight_asc', 'pinned_first']) {
+    assert.equal(validate({ groupId: 3, sortMode }).sortMode, sortMode)
+  }
+})
+
 test('add_quotes keeps rawText compatibility and validates structured items', () => {
   const raw = validateAddQuotes({ groupId: 3, rawText: '旧调用', autoDeduplicate: true })
   assert.equal(raw.rawText, '旧调用')

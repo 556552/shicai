@@ -8,21 +8,19 @@ import { decodePageCursor, encodePageCursor, pageCursorSeek } from '../runtime/p
 import { SQL_BATCH_SIZE, chunk, loadAutoIncrementStep } from '../utils/sql-batch.mjs'
 import { assertQuoteValueFits, quoteValueHex } from '../utils/quote-values.mjs'
 
+// 置顶独立于用户选择的排序方式；游标元组也必须以 pinned 开头。
 const QUOTE_ORDER_BY = {
-  created_desc: 'q.created_at DESC, q.id DESC',
+  created_desc: 'q.pinned DESC, q.created_at DESC, q.id DESC',
   pinned_first: 'q.pinned DESC, q.updated_at DESC, q.id DESC',
-  updated_desc: 'q.updated_at DESC, q.id DESC',
-  weight_asc: 'q.weight ASC, q.updated_at DESC, q.id DESC',
-  weight_desc: 'q.weight DESC, q.updated_at DESC, q.id DESC',
+  updated_desc: 'q.pinned DESC, q.updated_at DESC, q.id DESC',
+  weight_asc: 'q.pinned DESC, q.weight ASC, q.updated_at DESC, q.id DESC',
+  weight_desc: 'q.pinned DESC, q.weight DESC, q.updated_at DESC, q.id DESC',
 }
 
 function quoteCursorColumns(sortMode, row = {}) {
-  const columns = []
+  const columns = [{ expression: 'q.pinned', direction: 'desc', value: Number(row.pinned ?? 0) }]
   if (sortMode === 'created_desc') columns.push({ expression: 'q.created_at', direction: 'desc', value: row.created_at })
-  else if (sortMode === 'pinned_first') {
-    columns.push({ expression: 'q.pinned', direction: 'desc', value: Number(row.pinned ?? 0) })
-    columns.push({ expression: 'q.updated_at', direction: 'desc', value: row.updated_at })
-  } else if (sortMode === 'weight_desc' || sortMode === 'weight_asc') {
+  else if (sortMode === 'weight_desc' || sortMode === 'weight_asc') {
     columns.push({ expression: 'q.weight', direction: sortMode === 'weight_asc' ? 'asc' : 'desc', value: Number(row.weight ?? 0) })
     columns.push({ expression: 'q.updated_at', direction: 'desc', value: row.updated_at })
   } else columns.push({ expression: 'q.updated_at', direction: 'desc', value: row.updated_at })
@@ -269,7 +267,7 @@ export function createQuotesRepository(ctx) {
       const offset = Number(payload.offset)
       return withReadConn(async (conn) => {
         if (!(await quoteGroupExists(conn, groupId))) throw new Error('语录库不存在')
-        const sortMode = payload.sortMode in QUOTE_ORDER_BY ? payload.sortMode : 'updated_desc'
+        const sortMode = payload.sortMode in QUOTE_ORDER_BY ? payload.sortMode : 'created_desc'
         const cursorColumns = quoteCursorColumns(sortMode)
         const cursor = decodePageCursor(payload.cursor, { kind: 'quotes', sortMode, valueCount: cursorColumns.length })
         const total = cursor

@@ -54,6 +54,71 @@ async function insertQuote(connection, groupId, value, { enabled = 1, weight = 1
   return Number(result.insertId)
 }
 
+// 让置顶组跨越页边界，并用相同时间和权重覆盖最终 ID 降序兜底。
+for (const [sortMode, order] of [
+  [undefined, [2, 1, 0, 5, 3, 4]],
+  ['created_desc', [2, 1, 0, 5, 3, 4]],
+  ['updated_desc', [0, 1, 2, 4, 5, 3]],
+  ['weight_desc', [1, 2, 0, 4, 5, 3]],
+  ['weight_asc', [0, 1, 2, 5, 3, 4]],
+  ['pinned_first', [0, 1, 2, 4, 5, 3]],
+]) {
+  test(`quote pages keep pins first and stable cursor order for ${sortMode ?? 'default'}`, async () => {
+    const { connection, groupId } = await openDatabase()
+    try {
+      const ids = []
+      for (const [pinned, createdDay, updatedDay, weight] of [
+        [1, 1, 3, 1], [1, 2, 2, 3], [1, 2, 1, 3],
+        [0, 3, 1, 1], [0, 2, 3, 3], [0, 3, 1, 1],
+      ]) {
+        const id = await insertQuote(connection, groupId, `排序语录 ${ids.length}`, { weight })
+        await connection.execute(
+          'UPDATE quote_items SET pinned = ?, created_at = ?, updated_at = ? WHERE id = ?',
+          [pinned, `2026-10-0${createdDay} 10:00:00`, `2026-10-0${updatedDay} 10:00:00`, id],
+        )
+        ids.push(id)
+      }
+      const repository = createRepository(connection)
+      const query = { groupId, limit: 2, offset: 0, ...(sortMode ? { sortMode } : {}) }
+      const loaded = []
+      let cursor
+      for (let pageIndex = 0; pageIndex < 3; pageIndex += 1) {
+        const page = await repository.load_quote_page({ ...query, ...(cursor ? { cursor } : {}) })
+        assert.equal(page.offset, pageIndex * 2)
+        assert.equal(page.total, ids.length)
+        assert.equal(page.hasMore, pageIndex < 2)
+        loaded.push(...page.items.map((item) => item.id))
+        cursor = page.nextCursor
+        if (page.hasMore) assert.ok(cursor)
+      }
+      assert.deepEqual(loaded, order.map((index) => ids[index]))
+    } finally {
+      await connection.end()
+    }
+  })
+}
+
+test('pinning and unpinning a quote restores its place in the default newest-first order', async () => {
+  const { connection, groupId } = await openDatabase()
+  try {
+    const olderId = await insertQuote(connection, groupId, '较早添加')
+    const newerId = await insertQuote(connection, groupId, '最近添加')
+    await connection.execute('UPDATE quote_items SET created_at = ?, updated_at = ? WHERE id = ?',
+      ['2026-10-01 10:00:00', '2026-10-03 10:00:00', olderId])
+    await connection.execute('UPDATE quote_items SET created_at = ?, updated_at = ? WHERE id = ?',
+      ['2026-10-02 10:00:00', '2026-10-02 10:00:00', newerId])
+    const repository = createRepository(connection)
+    const loadIds = async () => (await repository.load_quote_page({ groupId, limit: 20, offset: 0 })).items.map((item) => item.id)
+    assert.deepEqual(await loadIds(), [newerId, olderId])
+    for (const pinned of [true, false]) {
+      await repository.update_quote({ id: olderId, value: '较早添加', enabled: true, weight: 1, pinned }, {})
+      assert.deepEqual(await loadIds(), pinned ? [olderId, newerId] : [newerId, olderId])
+    }
+  } finally {
+    await connection.end()
+  }
+})
+
 test('fixed spotlight accepts zero-weight quotes and reports a missing fixed target as null', async () => {
   const { connection, groupId } = await openDatabase()
   try {
