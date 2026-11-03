@@ -5,7 +5,18 @@ import './styles/apple-fonts.css'
 import { NativeBoundaryButton } from './ui/NativeBoundaryControls'
 
 const isDesktopRuntime = '__TAURI_INTERNALS__' in window
-const runtimeEnvironment = import.meta.env as unknown as Record<string, unknown>
+// 保留通用读取与默认值，但只内联入口实际使用的配置，不携带整个生产环境对象。
+const runtimeEnvironment: Record<string, unknown> = {
+  BASE_URL: import.meta.env.BASE_URL,
+  DEV: import.meta.env.DEV,
+  VITE_APP_BUILD_ID: import.meta.env.VITE_APP_BUILD_ID,
+  VITE_APP_RELEASE: import.meta.env.VITE_APP_RELEASE,
+  VITE_OFFLINE_SNAPSHOT_LIMIT: import.meta.env.VITE_OFFLINE_SNAPSHOT_LIMIT,
+  VITE_OFFLINE_SNAPSHOT_MAX_BYTES: import.meta.env.VITE_OFFLINE_SNAPSHOT_MAX_BYTES,
+  VITE_OFFLINE_SNAPSHOT_TOTAL_BYTES: import.meta.env.VITE_OFFLINE_SNAPSHOT_TOTAL_BYTES,
+  VITE_PERFORMANCE_REPORT_URL: import.meta.env.VITE_PERFORMANCE_REPORT_URL,
+  VITE_PERFORMANCE_SAMPLE_RATE: import.meta.env.VITE_PERFORMANCE_SAMPLE_RATE,
+}
 
 function runtimeString(name: string, fallback = '') {
   const value = runtimeEnvironment[name]

@@ -145,8 +145,8 @@ export default defineConfig({
         // HTTP/2 下并行请求无额外 RTT，首屏请求数预算同步 3→5（performance-budget.json）。
         codeSplitting: {
           groups: [
-            // Vite 预加载助手也归入已必需的 React 运行时，避免共享业务块反向成为登录壳依赖。
-            { name: 'react-vendor', test: /(?:node_modules\/(?:react|react-dom|scheduler)\/|vite\/preload-helper)/, tags: ['$initial'] },
+            // 登录凭据读取器与预加载助手归入已必需的运行时，避免共享业务块反向成为登录壳依赖。
+            { name: 'react-vendor', test: /(?:node_modules\/(?:react|react-dom|scheduler)\/|vite\/preload-helper|src\/accessTokenStorage\.ts$)/, tags: ['$initial'] },
             // 中文注释：跨首屏和懒加载模块统一聚合 Lucide，避免共享图标被拆成数十个微型请求。
             { name: 'icon-vendor', test: /node_modules\/lucide-react\// },
             // 中文注释：Markdown 与语法高亮仅在结果渲染时加载，独立缓存可避免编辑器升级扩大通用业务 chunk。
@@ -158,7 +158,7 @@ export default defineConfig({
             {
               name: 'app-shared',
               // 中文注释：已在首屏加载的后端调用、反馈及导入工具复用共享包；实际写入、序列组件和背景引擎仍按需加载。
-              test: /src\/(?:ui\/DeferredComponent|modules\/(?:a11yStatus|appRuntimeConstants|appearanceRuntime|backendHooks|clipboardReadRequest|backgroundColorPipeline|backgrounds|codeBlockUtils|customFieldImport|desktopNotifications|feedbackDecisionPolicy|feedbackSystem|feedbackTraining|fullscreenBackgroundDefaults|generationSource|iconPreferences|materialRichPaste|materialSaveResult|materialSectionRandomPreferences|materialTextWriterLoader|moduleInspectors|offlineEditQueue|quoteSpotlightPreferences|sceneTemplatePackages|sensoryFeedback|siteCompliance|textHighlightSupport|useDisplayAreaTools|useDocumentImportFocus|userExperience|useServerChangeRefresh|VirtualFixedList|workspaceIdentity|workspaceRegistry)|(?:VirtualFixedList|colorScheme|clipboardMarkdownImages|clipboardTextNormalize|customFieldImport|customFields|documentImportPresets|imageViewerNavigation|pdfRuntimeCompat|resultTypes|serverEvents|sourceArtifact|userExperience))\.(?:ts|tsx)$/,
+              test: /src\/(?:ui\/DeferredComponent|modules\/(?:a11yStatus|appRuntimeConstants|appearanceRuntime|backendHooks|clipboardReadRequest|backgroundColorPipeline|backgrounds|codeBlockUtils|customFieldImport|desktopNotifications|feedbackDecisionPolicy|feedbackSystem|feedbackTraining|fullscreenBackgroundDefaults|generationSource|iconPreferences|materialGroupOrdering|materialRichPaste|materialSaveResult|materialSectionRandomPreferences|materialTextWriterLoader|moduleInspectors|offlineEditQueue|quoteSpotlightPreferences|sceneTemplatePackages|sensoryFeedback|siteCompliance|textHighlightSupport|useDisplayAreaTools|useDocumentImportFocus|userExperience|useServerChangeRefresh|VirtualFixedList|workspaceIdentity|workspaceRegistry)|(?:VirtualFixedList|colorScheme|clipboardMarkdownImages|clipboardTextNormalize|customFieldImport|customFields|documentImportPresets|imageViewerNavigation|pdfRuntimeCompat|resultTypes|serverEvents|sourceArtifact|userExperience))\.(?:ts|tsx)$/,
             },
             { name: 'schemas', test: /shared\/commandSchemas/, tags: ['$initial'] },
             { name: 'initial-deps', tags: ['$initial'] },

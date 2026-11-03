@@ -139,13 +139,18 @@ function useQuoteManagerPage(options: QuoteManagerPageOptions) {
       .sort((left, right) => compareQuoteItems(left, right, quoteSortMode))
   }, [pendingQuotePatches, quoteItemsForGroup, quoteSearchTerm, quoteSortMode, quoteStatusFilter, quoteTagFilter])
   const localSummary = useMemo(() => {
-    const enabled = quoteItemsForGroup.filter((item) => item.enabled)
-    return {
-      enabledCount: enabled.length,
-      pinnedCount: quoteItemsForGroup.filter((item) => item.pinned).length,
-      tags: uniqueTags(quoteItemsForGroup.flatMap(quoteTags)),
-      totalWeight: enabled.reduce((sum, item) => sum + normalizedWeight(item.weight), 0),
+    // 一次遍历汇总离线数据，避免为启用、置顶和标签分别创建中间数组。
+    let enabledCount = 0, pinnedCount = 0, totalWeight = 0
+    const tags: string[] = []
+    for (const item of quoteItemsForGroup) {
+      if (item.enabled) {
+        enabledCount += 1
+        totalWeight += normalizedWeight(item.weight)
+      }
+      if (item.pinned) pinnedCount += 1
+      tags.push(...quoteTags(item))
     }
+    return { enabledCount, pinnedCount, tags: uniqueTags(tags), totalWeight }
   }, [quoteItemsForGroup])
 
   useEffect(() => {
@@ -675,7 +680,7 @@ export function QuoteManagerDialog({
                         </>
                       ) : (
                         <>
-                          <NativeButton className={quote.pinned ? 'native-action-button compact primary' : 'native-action-button compact'} title={quote.pinned ? '取消置顶' : '置顶标记'} onClick={() => void onUpdateQuote(quote, { pinned: !quote.pinned })} disabled={busy}><span>{quote.pinned ? '已置顶' : '置顶'}</span></NativeButton>
+                          <NativeButton className={`native-action-button compact${quote.pinned ? ' primary' : ''}`} title={quote.pinned ? '取消置顶' : '置顶标记'} onClick={() => void onUpdateQuote(quote, { pinned: !quote.pinned })} disabled={busy}><span>{quote.pinned ? '已置顶' : '置顶'}</span></NativeButton>
                           <NativeButton className="native-icon-action compact" title="更多语录操作" onClick={(event) => {
                             const bounds = event.currentTarget.getBoundingClientRect()
                             openContextMenu(quote, bounds.right - 8, bounds.bottom + 4, event.currentTarget)
