@@ -647,6 +647,8 @@ export function SpiderVerseEffect({ combo, geometry, id, renderConfig, sequence 
   const originX = `${geometry.pointerX}px`
   const originY = `${geometry.pointerY}px`
   const style = {
+    // 无媒体的主题也按配置停留，避免外层先于清理计时器淡出。
+    animationDuration: config.durationMs ? `${config.durationMs}ms` : undefined,
     '--spider-media-duration': `${config.durationMs ?? 2_400}ms`,
     '--cine-origin-x': originX,
     '--cine-origin-y': originY,

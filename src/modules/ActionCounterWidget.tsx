@@ -22,6 +22,13 @@ import type { BackgroundAsset } from './backgrounds'
 import { mergeActionCounterState } from './actionCounterUtils'
 import { performSensoryFeedback } from './sensoryFeedback'
 import {
+  actionCounterEffectPreferencesKey,
+  actionCounterEffectRenderConfig,
+  readActionCounterEffectPreferences,
+  writeActionCounterEffectPreferences,
+  type ActionCounterEffectPreferences,
+} from './actionCounterEffectPreferences'
+import {
   spiderVerseConfigFromBackgroundBindings,
   type SpiderVerseRenderConfigInput,
 } from './spiderVerseRenderConfig'
@@ -113,6 +120,11 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
   const backgroundBackend = useBackgroundBackend()
   const mobile = useMobileLayout()
   const [backgroundBindings, setBackgroundBindings] = useState<BackgroundAsset[]>([])
+  const effectPreferenceKey = actionCounterEffectPreferencesKey(scopeType, scopeKey)
+  const [effectPreference, setEffectPreference] = useState(() => ({ key: effectPreferenceKey, value: readActionCounterEffectPreferences(effectPreferenceKey) }))
+  // 作用域切换时同步重置快照，避免返回旧作用域后命中过期的浏览器偏好。
+  if (effectPreference.key !== effectPreferenceKey) setEffectPreference({ key: effectPreferenceKey, value: readActionCounterEffectPreferences(effectPreferenceKey) })
+  const savedEffectPreference = effectPreference.value
   const [restoredPending] = useState(() => readStoredPending(scopeType, scopeKey))
   const [initialFlushDeadline] = useState(() => restoredPending.pendingDelta ? Date.now() + 180 : 0)
   const rootRef = useRef<HTMLSpanElement | null>(null)
@@ -162,8 +174,8 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
     [backgroundBindings],
   )
   const spiderVerseConfig = useMemo((): SpiderVerseRenderConfigInput => {
-    // 无外部配置时展示经典台词；已有主题与背景绑定仍由调用方决定。
-    if (!spiderVerse && !bindingConfig) return { pack: 'spider-quotes', durationMs: 4_800 }
+    // 本地偏好只管理未绑定素材的默认主题；已有主题与背景绑定仍由调用方决定。
+    if (!spiderVerse && !bindingConfig) return actionCounterEffectRenderConfig(savedEffectPreference)
     const override = spiderVerse && typeof spiderVerse === 'object' ? spiderVerse : {}
     return {
       ...bindingConfig,
@@ -174,7 +186,22 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
       },
       sequence: Array.isArray(override.sequence) && override.sequence.length ? override.sequence : bindingConfig?.sequence,
     }
-  }, [bindingConfig, spiderVerse])
+  }, [bindingConfig, savedEffectPreference, spiderVerse])
+  const applyEffectPreferences = useCallback((preference: ActionCounterEffectPreferences) => {
+    if (!writeActionCounterEffectPreferences(effectPreferenceKey, preference)) return false
+    setEffectPreference({ key: effectPreferenceKey, value: preference })
+    setShowcaseOpen(false)
+    setOpen(false)
+    setAnnouncement('点击动画设置已应用并保存在此浏览器')
+    return true
+  }, [effectPreferenceKey])
+  useEffect(() => {
+    const syncPreference = (event: StorageEvent) => {
+      if (event.key === effectPreferenceKey || event.key === null) setEffectPreference({ key: effectPreferenceKey, value: readActionCounterEffectPreferences(effectPreferenceKey) })
+    }
+    window.addEventListener('storage', syncPreference)
+    return () => window.removeEventListener('storage', syncPreference)
+  }, [effectPreferenceKey])
   const { actionEffectLayer, triggerActionEffect } = useActionClickEffect(
     state?.actionWords ?? DEFAULT_ACTION_WORDS,
     state?.animationEnabled ?? true,
@@ -570,7 +597,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
             <NativeButton busy={loading} disabled={!enabled || busy || syncing} onClick={() => void load()}>重新加载</NativeButton>
           </> : null}
           <footer className="action-counter-panel-actions">
-            <NativeButton variant="secondary" title="打开 Spider-Verse 展台" onClick={openShowcase}>展台</NativeButton>
+            <NativeButton variant="secondary" title="预览并设置点击动画" onClick={openShowcase}>动画主题与展台</NativeButton>
             <NativeButton variant="primary" busy={busy} disabled={loading} onClick={() => void saveSettings()}>保存</NativeButton>
             {/* 零次时没有可清除内容；已有计数仍保留原来的清零和并发保护。 */}
             {displayCount > 0 ? <NativeButton className="native-button native-button-danger action-counter-reset" disabled={busy || syncing || loading} onClick={() => void resetCounter()}><RotateCcw size={15} />清零</NativeButton> : null}
@@ -600,7 +627,7 @@ export function ActionCounterWidget({ enabled, scopeKey, scopeType, spiderVerse 
         <DialogPortal><NativeSheet className="action-counter-sheet" label="动作计数器设置" title={panelTitle} onClose={() => setOpen(false)}>{content}</NativeSheet></DialogPortal>
       ) : null}
       <Suspense fallback={null}>
-        {showcaseOpen ? <SpiderVerseShowcase open onClose={() => setShowcaseOpen(false)} renderConfig={spiderVerseConfig} /> : null}
+        {showcaseOpen ? <SpiderVerseShowcase key={effectPreferenceKey} open onClose={() => setShowcaseOpen(false)} onApplyPreferences={!spiderVerse && !bindingConfig ? applyEffectPreferences : undefined} renderConfig={spiderVerseConfig} /> : null}
       </Suspense>
       <span className="visually-hidden" aria-live="polite">{announcement}</span>
     </span>

@@ -27,6 +27,8 @@ import './SpiderVerseEffect'
 import { createSpiderVerseGeometry } from './spiderVerseGeometry'
 import { SpiderVerseMediaScene } from './SpiderVerseMediaScene'
 import { SpiderVerseQuote } from './SpiderVerseQuote'
+import { SpiderVerseShowcasePreferences } from './SpiderVerseShowcasePreferences'
+import { DEFAULT_ACTION_COUNTER_EFFECT_PREFERENCES, type ActionCounterEffectPreferences } from './actionCounterEffectPreferences'
 import { spiderVerseCinematicMedia } from './spiderVerseCinematicMedia'
 import {
   resolveSpiderVerseRenderConfig,
@@ -38,6 +40,8 @@ import {
 
 export type SpiderVerseShowcaseProps = {
   onClose: () => void
+  /** 可选应用入口；受控主题或背景绑定只预览，不覆盖调用方配置。 */
+  onApplyPreferences?: (preferences: ActionCounterEffectPreferences) => boolean
   open: boolean
   /** 与点击特效共用一份渲染配置，展台与实际特效的观感保持一致。 */
   renderConfig?: SpiderVerseRenderConfigInput
@@ -296,15 +300,18 @@ function ShowcaseArt({
   )
 }
 
-export function SpiderVerseShowcase({ onClose, open, renderConfig }: SpiderVerseShowcaseProps) {
+export function SpiderVerseShowcase({ onClose, onApplyPreferences, open, renderConfig }: SpiderVerseShowcaseProps) {
   const config = useMemo(() => resolveSpiderVerseRenderConfig(renderConfig), [renderConfig])
   // 镜头包或外部序列变化时重建局部播放状态，避免先提交上一套分镜再由 effect 二次纠正。
-  const stateKey = `${config.pack}\u0000${config.sequence.join('\u0000')}`
-  return <SpiderVerseShowcaseContent config={config} key={stateKey} onClose={onClose} open={open} />
+  const stateKey = `${config.pack}\u0000${config.sequence.join('\u0000')}\u0000${config.durationMs ?? ''}\u0000${config.quotes === false}`
+  return <SpiderVerseShowcaseContent config={config} key={stateKey} onClose={onClose} onApplyPreferences={onApplyPreferences} open={open} />
 }
 
-function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderVerseRenderConfig; onClose: () => void; open: boolean }) {
+function SpiderVerseShowcaseContent({ config, onClose, onApplyPreferences, open }: { config: SpiderVerseRenderConfig; onClose: () => void; onApplyPreferences?: SpiderVerseShowcaseProps['onApplyPreferences']; open: boolean }) {
   const [pack, setPack] = useState(config.pack)
+  const [durationMs, setDurationMs] = useState(config.durationMs ?? DEFAULT_ACTION_COUNTER_EFFECT_PREFERENCES.durationMs)
+  const [showQuotes, setShowQuotes] = useState(config.quotes !== false)
+  const previewConfig = useMemo(() => ({ ...config, pack, quotes: showQuotes ? config.quotes === false ? undefined : config.quotes : false as const }), [config, pack, showQuotes])
   const reel = useMemo(() => {
     const sequence = pack === config.pack && config.sequence.length ? config.sequence : undefined
     return buildShowcaseReel(pack, sequence)
@@ -441,8 +448,9 @@ function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderV
   const scene = activeScene.id
   const reelCount = shotNumber(reel.length)
   // 设计提供的首帧矢量原样复用；自定义媒体与其余分镜仍由原渲染器处理。
-  const sceneMedia = spiderVerseCinematicMedia({ ...config, pack }, scene)
-  const quote = spiderVerseSceneQuote({ ...config, pack }, scene, resolveShotEntry(scene, pack)?.quote)
+  const sceneMedia = spiderVerseCinematicMedia(previewConfig, scene)
+  const sceneQuote = resolveShotEntry(scene, pack)?.quote
+  const quote = spiderVerseSceneQuote(previewConfig, scene, sceneQuote)
   const designKeyframe = !sceneMedia
     ? pack === 'spider-verse' && sceneHasAlias(scene, 'portrait') ? spiderKeyframe : pack === 'noir' && scene === 'noir-slat' ? noirKeyframe : null
     : null
@@ -501,7 +509,7 @@ function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderV
                 <span className="spider-verse-showcase-stage-glow" />
                 <span className="spider-verse-showcase-stage-grid" />
                 {pack === 'spider-verse' ? <ShowcaseWebField /> : null}
-                <ShowcaseArt config={config} cycle={cycle} grammar={activeScene.grammar} pack={pack} playing={playing && documentVisible} reducedMotion={reducedMotion} scene={scene} sequenceStep={activeScene.shot} />
+                <ShowcaseArt config={previewConfig} cycle={cycle} grammar={activeScene.grammar} pack={pack} playing={playing && documentVisible} reducedMotion={reducedMotion} scene={scene} sequenceStep={activeScene.shot} />
                 {config.mode === 'vector' ? null : <SpiderVerseCinematicLayer grade={activeScene.grade} grammar={activeScene.grammar} key={`${pack}-${scene}-${cycle}`} seed={cycle} sustained />}
               </>
             )}
@@ -509,7 +517,8 @@ function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderV
               <span>{packInfo.label.toUpperCase()} / {reelCount}</span>
               <span className="spider-verse-showcase-signal-label">{activeScene.signal}</span>
               <strong>{activeScene.title}</strong>
-              <p>{activeScene.detail}</p>
+              {/* 台词主题的 detail 也是台词，关闭字幕时不能从普通 HUD 再显示一次。 */}
+              {sceneQuote ? null : <p>{activeScene.detail}</p>}
               <span>SHOT {shotNumber(activeScene.shot)} · {activeScene.camera} · {activeScene.lens}</span>
               <span className="spider-verse-showcase-signal-label">ENERGY  {activeScene.energy}%</span>
             </div>}
@@ -530,6 +539,13 @@ function SpiderVerseShowcaseContent({ config, onClose, open }: { config: SpiderV
               <NativeButton className="native-button native-button-secondary spider-verse-showcase-replay" onClick={() => setCycle((value) => value + 1)}>重新播放当前分镜</NativeButton>
             </div>
             <p className="spider-verse-showcase-caption">{quote ? '经典台词 · 中文为常见意译；可暂停或逐幕查看。' : sceneMedia ? '写实分镜 · 镜头运动与鼠标视差；可暂停或逐幕查看。' : '自动播放或逐幕查看，拖动舞台可切换分镜。'}</p>
+            {onApplyPreferences ? <SpiderVerseShowcasePreferences durationMs={durationMs} showQuotes={showQuotes} onDurationChange={setDurationMs} onQuotesChange={setShowQuotes} onApply={() => onApplyPreferences({ pack, durationMs, showQuotes })} onReset={() => {
+              setPack(DEFAULT_ACTION_COUNTER_EFFECT_PREFERENCES.pack)
+              setDurationMs(DEFAULT_ACTION_COUNTER_EFFECT_PREFERENCES.durationMs)
+              setShowQuotes(DEFAULT_ACTION_COUNTER_EFFECT_PREFERENCES.showQuotes)
+              setShotIndex(0)
+              setCycle((value) => value + 1)
+            }} /> : null}
           </footer>
           </div>
         </section>
