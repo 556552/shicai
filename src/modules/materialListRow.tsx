@@ -146,7 +146,7 @@ export const MaterialListRow = memo(function MaterialListRow({
           ) : null}
           <div className="material-formatted-preview" aria-hidden="true" inert>
             {richPreview ? (
-              <Suspense fallback={<div className="material-formatted-preview-loading">正在整理预览…</div>}>
+              <Suspense fallback={<div className="material-formatted-preview-plain">{previewSource}</div>}>
                 <LazyMarkdownDisplay source={previewSource} config={previewConfig} />
               </Suspense>
             ) : (

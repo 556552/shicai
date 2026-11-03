@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { ACCESS_TOKEN_STORAGE_KEY as ACCESS_TOKEN_KEY, readAccessToken } from './accessTokenStorage'
 import {
   INVALIDATION_RESPONSE_BACKEND_COMMAND_NAMES,
   RETRYABLE_BACKEND_COMMAND_NAMES,
@@ -120,14 +121,12 @@ export const BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES =
 declare global {
   interface Window {
     __TAURI_INTERNALS__?: unknown
-    __RTS_ACCESS_TOKEN__?: string
   }
 }
 
 // 按字段读取让 Vite 只内联所需配置，避免整个生产环境对象进入首屏。
 const configuredApiBase: unknown = import.meta.env.VITE_API_BASE
 const API_BASE = typeof configuredApiBase === 'string' ? configuredApiBase.replace(/\/$/, '') : ''
-const ACCESS_TOKEN_KEY = 'random-token-studio-access-token'
 const ANALYTICS_ID_KEY = 'random-token-studio-analytics-id'
 const CLIENT_ID_KEY = 'random-token-studio-client-id'
 const RETRYABLE_REQUEST_TIMEOUT_MS = 45_000
@@ -312,14 +311,6 @@ function removeLocalStorageItem(key: string) {
   }
 }
 
-function readSessionStorageItem(key: string) {
-  try {
-    return window.sessionStorage.getItem(key) ?? ''
-  } catch {
-    return ''
-  }
-}
-
 function writeSessionStorageItem(key: string, value: string) {
   try {
     if (value) window.sessionStorage.setItem(key, value)
@@ -469,8 +460,7 @@ export async function libraryFileRequestContext(signal?: AbortSignal) {
 }
 
 export function savedAccessToken() {
-  accessToken ||= window.__RTS_ACCESS_TOKEN__ ?? ''
-  if (!accessToken && isBrowserRuntime()) accessToken = readSessionStorageItem(ACCESS_TOKEN_KEY)
+  accessToken ||= isBrowserRuntime() ? readAccessToken() : window.__RTS_ACCESS_TOKEN__ ?? ''
   configureOfflineQueueIdentity(runtimeApiBase(), accessToken)
   return accessToken
 }

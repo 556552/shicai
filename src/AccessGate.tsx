@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { readAccessToken } from './accessTokenStorage'
 import { AccessGateCompliance } from './ui/AccessGateCompliance'
 import { EntryBrand } from './ui/EntryBrand'
 import { NativeBoundaryButton, NativeBoundaryInput } from './ui/NativeBoundaryControls'
@@ -6,10 +7,10 @@ import './styles/apple-access-gate.css'
 
 const AuthenticatedApp = lazy(() => import('./AuthenticatedApp'))
 const ACCESS_REJECTED_EVENT = 'random-token-studio:access-rejected'
-const runtimeEnvironment = import.meta.env as unknown as Record<string, unknown>
-const configuredApiBase = runtimeEnvironment.VITE_API_BASE
+// 只内联登录壳使用的公开配置，避免整个构建环境对象进入入口。
+const configuredApiBase: unknown = import.meta.env.VITE_API_BASE
 const API_BASE = typeof configuredApiBase === 'string' ? configuredApiBase.replace(/\/$/, '') : ''
-const configuredAccessTimeoutMs = Number(runtimeEnvironment.VITE_ACCESS_REQUEST_TIMEOUT_MS)
+const configuredAccessTimeoutMs = Number(import.meta.env.VITE_ACCESS_REQUEST_TIMEOUT_MS)
 const ACCESS_REQUEST_TIMEOUT_MS = Number.isFinite(configuredAccessTimeoutMs)
   ? Math.max(3000, Math.min(60000, configuredAccessTimeoutMs))
   : 12000
@@ -28,7 +29,7 @@ async function accessRequest<T>(command: 'access_status' | 'verify_access', payl
   else externalSignal?.addEventListener('abort', abortFromExternal, { once: true })
   try {
     const token = command === 'access_status'
-      ? (await import('./backend')).savedAccessToken()
+      ? readAccessToken()
       : ''
     const response = await fetch(`${API_BASE}/api/${command}`, {
       method: 'POST',

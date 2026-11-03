@@ -1,11 +1,10 @@
 import { lazy, Suspense, type ComponentProps } from 'react'
-import { loadFullscreenPresentation, loadSystemSettingsDialog } from './appLazyLoaders'
+import { loadFullscreenPresentation, loadResultView, loadSystemSettingsDialog } from './appLazyLoaders'
 import { preloadWorkspaceModule } from './workspaceRegistry'
 
 export const DocumentImportDialog = lazy(() =>
   import('../DocumentImportDialog').then((module) => ({ default: module.DocumentImportDialog })),
 )
-const loadResultView = () => import('../resultView')
 const LazyImagePreviewViewer = lazy(() =>
   import('./resultViewImageViewer').then((module) => ({ default: module.ImagePreviewViewer })),
 )

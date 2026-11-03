@@ -44,6 +44,7 @@ import {
 import type { PoolRiskState } from './appRuntimeConstants'
 import { generationHistoryGroupId, type GenerationSourceScope } from './generationSource'
 import { performSensoryFeedback } from './sensoryFeedback'
+import { preloadResultPresentation } from './appLazyLoaders'
 import type { SmartView } from './smartViews'
 import type { useFeedbackSystem } from './useFeedbackSystem'
 
@@ -528,6 +529,8 @@ export function useRandomGenerationExecution({
         }
       }
 
+      // 模块失败仍交给原展示入口处理；预取不能延迟抽取、阻止取消或改变结果。
+      void preloadResultPresentation().catch(() => undefined)
       const currentFeedbackLoopId = feedback.beginGeneration({
         goal: generationGoal,
         intent: generationIntent,

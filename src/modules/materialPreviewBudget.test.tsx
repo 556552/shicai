@@ -1,6 +1,6 @@
 import { createElement } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { renderToStaticMarkup, renderToString } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
 import { MarkdownDisplay } from '../MarkdownDisplay'
 import { markdownRenderDecision } from '../displayEngine'
 import { prepareMarkdownDisplaySource } from '../markdownUtils'
@@ -8,9 +8,9 @@ import { materialListFormattedPreview, type MaterialItem } from './appSupport'
 import { MaterialListRow } from './materialListRow'
 
 const noop = () => undefined
-function row(value: string) {
+function row(value: string, component = MaterialListRow) {
   const item = { id: 1, title: '数学资料', value, itemType: 'text', enabled: true, weight: 1 } as MaterialItem
-  return { item, html: renderToStaticMarkup(createElement(MaterialListRow, { item, selected: false, editing: false, onOpen: noop, onCancelEdit: noop, onDelete: noop, onEdit: noop, onFavorite: noop, onPin: noop, onSave: noop, onSelect: noop, onToggle: noop })) }
+  return { item, html: renderToString(createElement(component, { item, selected: false, editing: false, onOpen: noop, onCancelEdit: noop, onDelete: noop, onEdit: noop, onFavorite: noop, onPin: noop, onSave: noop, onSelect: noop, onToggle: noop })) }
 }
 
 describe('列表富预览预算', () => {
@@ -39,9 +39,18 @@ describe('列表富预览预算', () => {
     expect(markdownRenderDecision('$x$ '.repeat(24), 'mixed', undefined, { force: true, maxMathExpressions: 24 }).render).toBe(true)
     expect(markdownRenderDecision('$x$ '.repeat(25), 'mixed', undefined, { force: true, maxMathExpressions: 24 }).render).toBe(false)
   })
+  it('轻量预览首次挂载等待模块时保留可读正文', async () => {
+    // 新 lazy 实例确保验证冷加载，不依赖前序用例是否已经解析模块。
+    vi.resetModules()
+    const { MaterialListRow: ColdMaterialListRow } = await import('./materialListRow')
+    const value = '**完整正文** [来源](https://example.test)'
+    const { item, html } = row(value, ColdMaterialListRow)
+    expect(html).toContain(renderToStaticMarkup(createElement('div', { className: 'material-formatted-preview-plain' }, materialListFormattedPreview(item))))
+    expect(html).not.toContain('正在整理预览')
+  })
   it('轻量预览照常进入原Markdown路径', () => {
     for (const source of ['**加粗**', '# 标题\n\n正文', '[参考](https://example.test)', '**公式** $x_1^2$']) {
-      expect(row(source).html).not.toContain('class="material-formatted-preview-plain"')
+      expect(row(source).html).toMatch(/<!--\$!-->|class="display-markdown"/)
     }
   })
 })
