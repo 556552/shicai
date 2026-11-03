@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Layers, Settings } from 'lucide-react'
+import { Check, ChevronRight, Layers, Pin, Settings } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import '../styles/apple-category-outline.css'
 import '../styles/apple-generator-source.css'
@@ -18,6 +18,7 @@ import { type GenerationSourceScope } from './generationSource'
 import { createMaterialCategoryIndex, type MaterialCategoryIndex } from '../materialLibraryCategories'
 import { performSensoryFeedback } from './sensoryFeedback'
 import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
+import { orderMaterialGroups } from './materialGroupOrdering'
 import { SmartViewSourcePanel } from './smartViewEditor'
 import type { SmartView, SmartViewDraft, SmartViewPreview } from './smartViews'
 import {
@@ -50,6 +51,9 @@ export type GeneratorWorkspaceOverviewProps = {
   description: string
   disabled: boolean
   groups: MaterialGroup[]
+  pinnedCategoryIds: number[]
+  pinnedGroupIds: number[]
+  groupOrderIds: number[]
   options: GenerationOptionsPanelProps
   scope: GenerationSourceScope | null
   selectedGroupId?: number | null
@@ -75,6 +79,9 @@ export function GeneratorWorkspaceOverview({
   description,
   disabled,
   groups,
+  pinnedCategoryIds,
+  pinnedGroupIds,
+  groupOrderIds,
   options,
   scope,
   selectedGroupId = null,
@@ -112,6 +119,9 @@ export function GeneratorWorkspaceOverview({
             dbConfig={dbConfig}
             disabled={!statusOk || busy || !groups.length}
             groups={groups}
+            pinnedCategoryIds={pinnedCategoryIds}
+            pinnedGroupIds={pinnedGroupIds}
+            groupOrderIds={groupOrderIds}
             scope={scope}
             selectedGroupId={selectedGroupId}
             smartViews={smartViews}
@@ -152,7 +162,10 @@ function GeneratorSourcePicker({
   categories,
   dbConfig,
   disabled,
-  groups,
+  groups: sourceGroups,
+  pinnedCategoryIds,
+  pinnedGroupIds,
+  groupOrderIds,
   scope,
   selectedGroupId,
   smartViews,
@@ -165,6 +178,9 @@ function GeneratorSourcePicker({
   dbConfig: DbConfig
   disabled: boolean
   groups: MaterialGroup[]
+  pinnedCategoryIds: number[]
+  pinnedGroupIds: number[]
+  groupOrderIds: number[]
   scope: GenerationSourceScope | null
   selectedGroupId?: number | null
   smartViews: SmartView[]
@@ -173,13 +189,17 @@ function GeneratorSourcePicker({
   onSaveSmartView: (draft: SmartViewDraft) => Promise<SmartView>
   onChange: (scope: GenerationSourceScope) => boolean | void | Promise<boolean | void>
 }) {
+  // 与素材库工作台共用置顶及手动排序，切换生成入口时不改变用户整理后的顺序。
+  const groups = useMemo(() => orderMaterialGroups(sourceGroups, pinnedGroupIds, groupOrderIds), [sourceGroups, pinnedGroupIds, groupOrderIds])
+  const pinnedCategorySet = useMemo(() => new Set(pinnedCategoryIds), [pinnedCategoryIds])
+  const pinnedGroupSet = useMemo(() => new Set(pinnedGroupIds), [pinnedGroupIds])
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [advanced, setAdvanced] = useState(false)
   const [draft, setDraft] = useState<GenerationSourceScope | null>(scope)
   const [categoryKey, setCategoryKey] = useState<CategoryKey>(() => categoryKeyForScope(scope, groups))
-  const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories), [categories])
+  const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories, pinnedCategorySet), [categories, pinnedCategorySet])
   const outlinePreference = useMaterialCategoryOutlinePreference(dbConfig, 'generator', categories, categoryIndex)
   const normalizedQuery = query.trim().toLocaleLowerCase()
   const allCategoryRows = useMemo(
@@ -385,6 +405,7 @@ function GeneratorSourcePicker({
                       expanded: !outlinePreference.collapsedCategoryIds.has(category.id),
                       hasChildren,
                       label: category.name,
+                      meta: pinnedCategorySet.has(category.id) ? <Pin size={12} aria-label="已置顶" /> : undefined,
                       path: categoryIndex.path(category.id),
                       description: `${category.groupCount} 个库 · ${category.itemCount} 条`,
                     }))}
@@ -426,7 +447,7 @@ function GeneratorSourcePicker({
                           else setDraft({ kind: 'group', categoryId: group.categoryId ?? null, groupId: group.id })
                         }}
                       >
-                        <span><strong>{group.name}</strong><small>{advanced ? `${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材 · ${materialGroupCategoryPath(group, categoryIndex)}` : `${group.enabledCount ?? 0} 条可用${scope?.kind === 'group' && scope.groupId === group.id ? ' · 当前范围' : ''}`}</small></span>
+                        <span><strong>{group.name}{pinnedGroupSet.has(group.id) ? <> <Pin size={12} aria-label="已置顶" /></> : null}</strong><small>{advanced ? `${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材 · ${materialGroupCategoryPath(group, categoryIndex)}` : `${group.enabledCount ?? 0} 条可用${scope?.kind === 'group' && scope.groupId === group.id ? ' · 当前范围' : ''}`}</small></span>
                         {advanced && selected ? <Check size={17} /> : null}
                       </NativeButton>
                     )

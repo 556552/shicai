@@ -186,6 +186,9 @@ export function createGeneratorRouteViewModel(
             : !route.canGenerateFromCurrentGroup
       ),
       groups: data?.groups ?? [],
+      pinnedCategoryIds: data?.settings.pinnedMaterialCategoryIds ?? [],
+      pinnedGroupIds: data?.settings.pinnedMaterialGroupIds ?? [],
+      groupOrderIds: data?.settings.materialGroupOrderIds ?? [],
       scope,
       selectedGroupId: route.selectedGroupId,
       smartViews: source.smartViews,

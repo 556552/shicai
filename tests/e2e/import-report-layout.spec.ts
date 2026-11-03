@@ -11,6 +11,7 @@ test.beforeAll(async () => {
     stdin: { contents: `
       import React from 'react'
       import { createRoot } from 'react-dom/client'
+      import { ImportTasksSheet } from './src/modules/importTasksSheet'
       import { ImportReportDialog } from './src/modules/importReportDialog'
       const root = createRoot(document.getElementById('root'))
       window.renderReport = (count) => {
@@ -20,6 +21,11 @@ test.beforeAll(async () => {
         }))
         const session = { id: 1, sourceFileName: 'archive_' + 'abcdefghijklmnop'.repeat(12) + '.pdf', status: 'failed', savedCount: 0, skippedCount: 0, failedCount: count, totalCount: count, uploadedCount: count, priority: 0, retryCount: 1, estimatedBytes: 2048, targetGroupName: '默认素材库', items }
         root.render(<ImportReportDialog busy={false} session={session} filter="all" search="" items={items} counts={{ failed: count, pending: 0, saved: 0, skipped: 0, rolled_back: 0 }} ocrQualityText="" onSearchChange={() => {}} onFilterChange={() => {}} onClose={() => {}} onRetryFailed={() => {}} onRetryItem={() => {}} onExportJson={() => {}} onExportCsv={() => {}} />)
+      }
+      window.renderTasks = () => {
+        const session = { id: 1, sourceFileName: '导入任务_' + 'ArchiveSource'.repeat(12) + '.pdf', status: 'failed', savedCount: 2, skippedCount: 1, failedCount: 4, totalCount: 7, uploadedCount: 7, priority: 0, retryCount: 1, estimatedBytes: 2048, targetGroupId: 1, targetGroupName: '资料素材库', updatedAt: '2026-11-03T10:00:00Z', errorMessage: 'Error: ' + 'ArchivePayload'.repeat(20), items: [] }
+        const noop = () => {}
+        root.render(<ImportTasksSheet statusOk groupName="资料素材库" onClose={noop} onOpenDocumentImport={() => window.taskAction = 'new'} tasks={{ sessions: [session], runningCount: 0, recentCount: 1, searchTerm: '', cleanupScope: 'finished', busy: false, onSearchTermChange: noop, onCleanupScopeChange: noop, onCleanup: () => window.taskAction = 'cleanup', onRefresh: () => window.taskAction = 'refresh', onPriorityChange: noop, onResume: noop, onPause: noop, onCancel: noop, onRetryFailed: noop, onOpenReport: () => window.taskAction = 'report', onOpenTargetGroup: noop, onRollback: noop }} />)
       }
       window.renderReport(400)
     `, resolveDir: process.cwd(), loader: 'tsx' },
@@ -34,7 +40,7 @@ for (const [width, rootFontSize] of [[1280, 16], [390, 16], [320, 32], [390, 32]
   test(`import report keeps long content readable and virtual rows stable at ${width}px in ${theme} with ${rootFontSize}px root type`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
-    await page.route('**/__import_report__', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"><body><div id="root"></div></body></html>' }))
+    await page.route('**/__import_report__', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div></body></html>' }))
     await page.goto('/__import_report__')
     await page.addStyleTag({ content: fixtureStyles })
     await page.addScriptTag({ type: 'module', content: fixtureScript })
@@ -42,13 +48,22 @@ for (const [width, rootFontSize] of [[1280, 16], [390, 16], [320, 32], [390, 32]
     await expect(page.locator('html')).toHaveCSS('font-size', `${rootFontSize}px`)
     const report = page.getByRole('dialog', { name: '导入报告', exact: true })
     await expect(report.locator('.import-report-identity > strong')).toHaveCSS('font-size', `${rootFontSize}px`)
+    expect(await report.locator('.native-search-input').evaluate(node => {
+      const input = node.getBoundingClientRect(), shell = node.parentElement!.getBoundingClientRect()
+      return input.top >= shell.top && input.bottom <= shell.bottom
+    })).toBe(true)
     const list = report.locator('.import-report-list')
     await expect(list).toHaveClass(/virtualized/)
     const rows = list.locator('.import-report-item')
     expect(await rows.count()).toBeLessThan(400)
     expect(await list.evaluate(element => element.clientHeight)).toBeGreaterThanOrEqual(184)
-    const positions = await rows.evaluateAll(elements => elements.slice(0, 2).map(element => element.getBoundingClientRect().top))
-    expect(positions[1] - positions[0]).toBe(92)
+    // 大字号摘要和按钮必须留在各自虚拟行内，滚动步长同时匹配实际行高。
+    const expectedStep = rootFontSize === 32 ? 145 : 92
+    await expect.poll(() => rows.evaluateAll(elements => elements[1].getBoundingClientRect().top - elements[0].getBoundingClientRect().top)).toBe(expectedStep)
+    expect(await rows.evaluateAll(elements => elements.slice(0, 2).every(element => {
+      const row = element.getBoundingClientRect(), text = element.firstElementChild!.getBoundingClientRect()
+      return text.top >= row.top && text.bottom <= row.bottom
+    }))).toBe(true)
     const controls = await rows.evaluateAll(elements => elements.slice(0, 2).flatMap(element => Array.from(element.querySelectorAll('button'), button => {
       const rect = button.getBoundingClientRect()
       return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }
@@ -59,17 +74,19 @@ for (const [width, rootFontSize] of [[1280, 16], [390, 16], [320, 32], [390, 32]
     await expect(report.locator('.native-dialog-body')).toBeVisible()
     expect(await report.locator('.native-dialog-body').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
     expect(await list.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
-    await testInfo.attach('report-long-content', { body: await report.screenshot(), contentType: 'image/png' })
+    await report.screenshot({ path: testInfo.outputPath('report-long-content.png') })
 
     await list.evaluate(element => { element.scrollTop = element.scrollHeight })
     await expect(rows.last().locator('strong')).toHaveText(/-400$/)
+    await list.scrollIntoViewIfNeeded()
+    await report.screenshot({ path: testInfo.outputPath('report-scrolled.png') })
     const details = rows.last().getByRole('button', { name: /查看导入明细/ })
     await details.click()
     const detail = page.getByRole('dialog', { name: '导入明细', exact: true })
     await expect(detail.getByRole('alert')).toHaveText('Error: ' + 'ArchivePayload'.repeat(28))
     await expect(detail.locator('dd').first()).toHaveText('long_reference_' + 'a'.repeat(160) + '-400')
     expect(await detail.locator('.native-dialog-body').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
-    await testInfo.attach('report-item-detail', { body: await detail.screenshot(), contentType: 'image/png' })
+    await detail.screenshot({ path: testInfo.outputPath('report-item-detail.png') })
     await page.keyboard.press('Escape')
     await expect(detail).toHaveCount(0)
     await expect(details).toBeFocused()
@@ -89,3 +106,42 @@ for (const [width, rootFontSize] of [[1280, 16], [390, 16], [320, 32], [390, 32]
     await page.mouse.up()
   })
 }
+
+test('import task controls remain separate and reachable with large type and long diagnostics', async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/__import_report__', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="root"></div></body></html>' }))
+  await page.goto('/__import_report__')
+  await page.addStyleTag({ content: fixtureStyles })
+  await page.addScriptTag({ type: 'module', content: fixtureScript })
+  await page.evaluate(() => (window as unknown as { renderTasks: () => void }).renderTasks())
+  const dialog = page.getByRole('dialog', { name: '导入任务', exact: true })
+  for (const [width, size, theme] of [[1280, 16, 'light'], [390, 16, 'dark'], [320, 32, 'dark'], [390, 32, 'light']] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.evaluate(({ size, theme }) => { document.documentElement.style.fontSize = `${size}px`; document.documentElement.dataset.theme = theme }, { size, theme })
+    await expect(dialog.locator('.native-dialog-title')).toHaveCSS('font-size', `${size * 20 / 16}px`)
+    const header = dialog.locator('.native-dialog-header')
+    expect(await header.evaluate(node => node.firstElementChild!.getBoundingClientRect().bottom <= node.getBoundingClientRect().bottom)).toBe(true)
+    if (width === 1280) {
+      await expect.poll(() => header.evaluate(node => node.getBoundingClientRect().height)).toBe(99)
+      await expect.poll(() => dialog.evaluate(node => node.getBoundingClientRect().width)).toBe(1120)
+    }
+    const tools = dialog.locator('.import-task-panel-head')
+    const controls = await tools.locator('input,select,button').evaluateAll(nodes => nodes.map(node => {
+      const rect = node.getBoundingClientRect()
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, height: rect.height }
+    }))
+    for (const [index, first] of controls.entries()) for (const second of controls.slice(index + 1)) {
+      expect(first.right <= second.left + 1 || second.right <= first.left + 1 || first.bottom <= second.top + 1 || second.bottom <= first.top + 1).toBe(true)
+    }
+    if (width < 400 || info.project.use.hasTouch) for (const control of controls) expect(control.height).toBeGreaterThanOrEqual(size / 16 * 44)
+    expect(await dialog.locator('.native-dialog-body').evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+    await dialog.screenshot({ path: info.outputPath(`tasks-${width}-${size}-${theme}.png`) })
+  }
+  for (const [name, action] of [['批量清理任务', 'cleanup'], ['刷新任务', 'refresh'], ['报告', 'report']] as const) {
+    await dialog.getByRole('button', { name, exact: true }).click()
+    await expect.poll(() => page.evaluate(() => (window as unknown as { taskAction: string }).taskAction)).toBe(action)
+  }
+  // 粘性工具栏应遮住滚过的长诊断，不能把正文透印在搜索/清理控件间。
+  await expect(dialog.locator('.import-task-panel-head')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await dialog.screenshot({ path: info.outputPath('tasks-scrolled-long-diagnostics.png') })
+})

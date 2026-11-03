@@ -165,6 +165,20 @@ export function moveWorkspaceModuleInOrder(
   return next
 }
 
+/** 一次插入即可完成任意距离拖动，避免连续上/下移触发多次本机保存。 */
+export function reorderWorkspaceModuleInOrder(
+  order: WorkspaceModule[],
+  source: WorkspaceModule,
+  target: WorkspaceModule,
+  position: 'before' | 'after',
+) {
+  const next = normalizeWorkspaceModuleOrder(order)
+  if (source === target || !next.includes(source) || !next.includes(target)) return next
+  next.splice(next.indexOf(source), 1)
+  next.splice(next.indexOf(target) + (position === 'after' ? 1 : 0), 0, source)
+  return next
+}
+
 function normalizeRecentOpenEntry(value: unknown): RecentOpenEntry | null {
   if (!value || typeof value !== 'object') return null
   const title = safeText(safeGet(value, 'title')).trim()

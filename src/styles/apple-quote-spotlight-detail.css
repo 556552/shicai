@@ -1,19 +1,19 @@
 .quote-detail-content {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: var(--apple-space-3-5);
   padding: var(--apple-space-4);
 }
 
 .quote-detail-header,
 .quote-detail-header > span,
-.quote-detail-actions,
-.quote-detail-mode-row {
+.quote-detail-actions {
   display: flex;
   align-items: center;
 }
 
-.quote-detail-header,
-.quote-detail-mode-row {
+.quote-detail-header {
   justify-content: space-between;
   gap: var(--apple-space-3);
 }
@@ -45,7 +45,6 @@
   font-size: var(--apple-type-title-2);
   font-weight: var(--apple-weight-medium);
   line-height: var(--apple-leading-reading);
-  overflow-wrap: anywhere;
 }
 
 .quote-detail-tags,
@@ -55,6 +54,7 @@
 }
 
 .quote-detail-tags span {
+  min-width: 0;
   padding: var(--apple-space-1) var(--apple-space-2);
   border-radius: var(--apple-radius-control);
   color: var(--apple-link);
@@ -89,6 +89,7 @@
 .quote-detail-settings :is(.native-menu, .native-segmented) {
   width: 100%;
   min-width: 0;
+  overflow: hidden;
 }
 
 .quote-detail-manage {
@@ -130,7 +131,6 @@
 
   .quote-detail-content blockquote {
     max-height: none;
-    font-size: var(--apple-type-title-2);
   }
 }
 

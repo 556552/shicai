@@ -340,13 +340,12 @@
   font-size: var(--apple-type-caption-2);
 }
 
+/* 成功摘要保留完整库名与自动化说明，长文本随正文滚动。 */
 .workflow-success dd {
-  overflow: hidden;
+  overflow-wrap: anywhere;
   margin: 0;
   font-size: var(--apple-type-subheadline);
   font-weight: var(--apple-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .workflow-success > p {

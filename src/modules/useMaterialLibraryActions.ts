@@ -13,12 +13,7 @@ import {
   type MaterialGroup,
   type MobileView,
 } from './appSupport'
-import {
-  PINNED_MATERIAL_GROUP_LIMIT_NOTICE,
-  normalizePinnedMaterialGroupIds,
-  prunePinnedMaterialGroupIds,
-  togglePinnedMaterialGroupId,
-} from './materialGroupPinPreference'
+import { useMaterialGroupOrderActions } from './useMaterialGroupOrderActions'
 import type { useMaterialBackend, useQuoteBackend } from './backendHooks'
 import { loadMaterialLibraryStarterExample } from './createMaterialLibraryStarterExample'
 import type { GenerationSourceScope } from './generationSource'
@@ -118,6 +113,11 @@ export function useMaterialLibraryActions({
   } = state
   const categoryPins = createMaterialCategoryPinActions({
     categories: data?.categories ?? [], ids: data?.settings.pinnedMaterialCategoryIds,
+    saveSettingsInOrder, runAction, setNotice, statusOk,
+  })
+
+  const groupOrder = useMaterialGroupOrderActions({
+    groups: materialLibraryGroups, settings: data?.settings,
     saveSettingsInOrder, runAction, setNotice, statusOk,
   })
 
@@ -288,28 +288,9 @@ export function useMaterialLibraryActions({
       const result = await backend.deleteGroup(deletedGroupId)
       setPendingDeleteGroup(null)
       applyData(result.data)
-      const currentIds = normalizePinnedMaterialGroupIds(data?.settings.pinnedMaterialGroupIds)
-      const nextIds = currentIds.filter((id) => id !== deletedGroupId)
-      if (nextIds.length !== currentIds.length) {
-        await persistSettings({ pinnedMaterialGroupIds: nextIds })
-      }
+      await groupOrder.remove(deletedGroupId)
       setNotice(result.message)
     })
-  }
-
-  async function togglePinnedMaterialGroup(groupId: number) {
-    if (!statusOk) return false
-    const liveIds = prunePinnedMaterialGroupIds(
-      data?.settings.pinnedMaterialGroupIds,
-      materialLibraryGroups,
-    )
-    const result = togglePinnedMaterialGroupId(liveIds, groupId)
-    if (!result.ok) {
-      if (result.reason === 'limit') setNotice(PINNED_MATERIAL_GROUP_LIMIT_NOTICE)
-      return false
-    }
-    await persistSettings({ pinnedMaterialGroupIds: result.ids })
-    return true
   }
 
   async function copyMaterialGroup(group = selectedGroup) {
@@ -381,7 +362,9 @@ export function useMaterialLibraryActions({
     requestMergeSelectedGroup,
     saveGroupDisplayConfig,
     saveGroupFieldSchema,
-    togglePinnedMaterialGroup,
+    togglePinnedMaterialGroup: groupOrder.toggle,
+    reorderMaterialGroup: groupOrder.reorder,
+    reorderPinnedMaterialGroup: groupOrder.reorderPinned,
     togglePinnedMaterialCategory: categoryPins.toggle,
   }
 }

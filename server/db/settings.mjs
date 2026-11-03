@@ -1,4 +1,5 @@
 import { safeNumber } from '../utils/numbers.mjs'
+import { normalizeMaterialGroupOrderIds } from '../../shared/materialGroupOrdering.mjs'
 import { normalizePinnedMaterialCategoryIds } from '../../shared/materialCategoryPins.mjs'
 
 export const DEFAULT_SETTINGS = {
@@ -31,6 +32,7 @@ export const DEFAULT_SETTINGS = {
   memoryPausedStates: [],
   memoryPausedGroupIds: [],
   pinnedMaterialGroupIds: [],
+  materialGroupOrderIds: [],
   pinnedMaterialCategoryIds: [],
   quoteSpotlightMode: 'daily',
   quoteSpotlightVisibility: 'auto',
@@ -324,6 +326,7 @@ export async function loadSettings(conn, options = {}) {
   settings.memoryPausedGroupIds = normalizeMemoryPlanGroupIds(
     values.get('memory_paused_group_ids') ?? settings.memoryPausedGroupIds,
   )
+  settings.materialGroupOrderIds = normalizeMaterialGroupOrderIds(values.get('material_group_order_ids'))
   settings.pinnedMaterialGroupIds = normalizePinnedMaterialGroupIds(
     values.get('material_pinned_group_ids') ?? settings.pinnedMaterialGroupIds,
   )
@@ -386,6 +389,7 @@ function settingsPairs(settings) {
     ['memory_paused_states', JSON.stringify(normalizeMemoryPausedStates(settings.memoryPausedStates))],
     ['memory_paused_group_ids', JSON.stringify(normalizeMemoryPlanGroupIds(settings.memoryPausedGroupIds))],
     ['material_pinned_group_ids', JSON.stringify(normalizePinnedMaterialGroupIds(settings.pinnedMaterialGroupIds))],
+    ['material_group_order_ids', JSON.stringify(normalizeMaterialGroupOrderIds(settings.materialGroupOrderIds))],
     ['material_pinned_category_ids', JSON.stringify(normalizePinnedMaterialCategoryIds(settings.pinnedMaterialCategoryIds))],
     ['quote_spotlight_mode', quoteSpotlight.mode],
     ['quote_spotlight_visibility', quoteSpotlight.visibility],

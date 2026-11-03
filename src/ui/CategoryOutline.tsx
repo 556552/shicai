@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight, GripVertical } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { categoryOutlineSiblingMetadata, visibleCategoryOutlineNodes, type CategoryOutlineNode } from './categoryOutlineModel'
 import { NativeButton } from './NativeButton'
+import { ReorderHandle } from './ReorderHandle'
 import { nativeClassNames } from './nativeClassNames'
 import { useCategoryOutlineReorder, type CategoryOutlineReorder } from './useCategoryOutlineReorder'
 
@@ -114,17 +115,7 @@ export function CategoryOutline({
   }
 
   const renderDragHandle = (node: CategoryOutlineNode) => onReorder ? (
-    <NativeButton
-      className="category-outline-drag-handle native-icon-action compact quiet"
-      type="button"
-      aria-label={`拖动排序 ${node.label}`}
-      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-      title="拖动调整同级顺序，或按 Alt+↑/↓"
-      onClick={(event) => event.stopPropagation()}
-      {...handleProps(node)}
-    >
-      <GripVertical size={14} aria-hidden="true" />
-    </NativeButton>
+    <ReorderHandle label={node.label} className="category-outline-drag-handle quiet" {...handleProps(node)} />
   ) : null
 
   const renderDesktopNode = (node: CategoryOutlineNode) => {

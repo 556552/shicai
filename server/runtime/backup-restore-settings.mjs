@@ -1,6 +1,7 @@
 import { restoreBackupUserConfig } from './backup-user-config.mjs'
 import { normalizePinnedMaterialCategoryIds } from '../../shared/materialCategoryPins.mjs'
-import { DEFAULT_SETTINGS, saveSettingsToDb } from '../db/settings.mjs'
+import { DEFAULT_SETTINGS, normalizePinnedMaterialGroupIds, saveSettingsToDb } from '../db/settings.mjs'
+import { normalizeMaterialGroupOrderIds } from '../../shared/materialGroupOrdering.mjs'
 import { jsonText } from '../utils/json.mjs'
 import { uniqueGroupName } from '../utils/names.mjs'
 import { normalizedBackupDateTime } from '../utils/validation.mjs'
@@ -53,6 +54,10 @@ export async function restoreBackupSettings(conn, backup, {
   const restoredSettings = {
     ...DEFAULT_SETTINGS,
     ...backup.settings,
+    materialGroupOrderIds: normalizeMaterialGroupOrderIds(backup.settings?.materialGroupOrderIds)
+      .map((id) => groupNameToId.get(`group-${id}`)).filter((id) => id !== undefined),
+    pinnedMaterialGroupIds: normalizePinnedMaterialGroupIds(backup.settings?.pinnedMaterialGroupIds)
+      .map((id) => groupNameToId.get(`group-${id}`)).filter((id) => id !== undefined),
     // 分类重建会改变数据库 ID；仅恢复本次备份中仍存在的置顶引用。
     pinnedMaterialCategoryIds: normalizePinnedMaterialCategoryIds(backup.settings?.pinnedMaterialCategoryIds)
       .map((id) => categoryKeyToId.get(`category-${id}`)).filter((id) => id !== undefined),

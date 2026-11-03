@@ -203,7 +203,8 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
         <div className="result-fullscreen-panel">
           <header className="result-fullscreen-header">
             <div><span className="eyebrow">结果预览</span><strong>{props.resultCount} 条</strong></div>
-            <div ref={toolbarRef} className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏">
+            {/* 横向滚动时将键盘焦点完整带入视野，保留控件的自然触控宽度。 */}
+            <div ref={toolbarRef} className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏" onFocus={(event) => event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })}>
               <NativeSelectField
                 className="result-display-mode"
                 label={null}
@@ -217,7 +218,14 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                 <Copy size={16} aria-hidden="true" />
                 <span>复制</span>
               </NativeButton>
-              <span className="result-fullscreen-more-anchor" onBlur={(event) => {
+              <span className="result-fullscreen-more-anchor" data-dialog-escape={moreOpen ? 'local' : undefined} onKeyDown={(event) => {
+                // 第一次 Escape 只退出展示选项，再次按键才由全屏处理。
+                if (event.key !== 'Escape' || !moreOpen) return
+                event.preventDefault()
+                event.stopPropagation()
+                setMoreOpen(false)
+                event.currentTarget.querySelector<HTMLButtonElement>('button[aria-expanded]')?.focus()
+              }} onBlur={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget)) setMoreOpen(false)
               }}>
                 <NativePopover

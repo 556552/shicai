@@ -209,6 +209,7 @@ function App() {
     },
     experience: {
       moveWorkspaceModulePreference,
+      reorderWorkspaceModulePreference,
       recentOpenEntries,
       resetWorkspaceModulePreference,
       resolvedThemeMode,
@@ -701,6 +702,7 @@ function App() {
     preferences: {
       actions: {
         moveWorkspaceModule: moveWorkspaceModulePreference,
+        reorderWorkspaceModule: reorderWorkspaceModulePreference,
         resetWorkspaceModuleOrder: resetWorkspaceModulePreference,
         themeModeChange: updateThemeMode,
       },
@@ -866,6 +868,7 @@ function App() {
       persistSettings,
       refreshData,
       togglePinnedMaterialGroup: materialLibraryActions.togglePinnedMaterialGroup,
+      reorderPinnedMaterialGroup: materialLibraryActions.reorderPinnedMaterialGroup,
       setNotice,
       toggleThemeMode,
     },

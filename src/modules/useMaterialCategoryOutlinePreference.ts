@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { createMaterialCategoryIndex, type MaterialCategoryIndex } from '../materialLibraryCategories'
 import type { DbConfig, MaterialCategory } from './appSupport'
 import {
@@ -25,20 +25,23 @@ export function useMaterialCategoryOutlinePreference(
     preference: readMaterialCategoryOutlinePreference(storageKey),
     storageKey,
   }))
+  const storedStateRef = useRef(storedState)
   const preference = storedState.storageKey === storageKey
     ? storedState.preference
     : readMaterialCategoryOutlinePreference(storageKey)
 
   const commit = useCallback((update: (current: MaterialCategoryOutlinePreference) => MaterialCategoryOutlinePreference) => {
-    setStoredState((current) => {
-      const currentPreference = current.storageKey === storageKey
-        ? current.preference
-        : readMaterialCategoryOutlinePreference(storageKey)
-      return {
-        preference: writeMaterialCategoryOutlinePreference(storageKey, update(currentPreference)),
-        storageKey,
-      }
-    })
+    // 事件内单次计算并落盘，避免 StrictMode 重放 updater 时把新数据源的展开状态反向切回。
+    const current = storedStateRef.current
+    const currentPreference = current.storageKey === storageKey
+      ? current.preference
+      : readMaterialCategoryOutlinePreference(storageKey)
+    const next = {
+      preference: writeMaterialCategoryOutlinePreference(storageKey, update(currentPreference)),
+      storageKey,
+    }
+    storedStateRef.current = next
+    setStoredState(next)
   }, [storageKey])
 
   const collapsedCategoryIds = useMemo(

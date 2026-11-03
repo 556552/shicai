@@ -187,6 +187,8 @@ export function createAppMaterialsRoutePresenter({
       onRenameGroup: libraryActions.renameMaterialGroup,
       onTogglePinGroup: libraryActions.togglePinnedMaterialGroup,
       pinnedGroupIds: data?.settings.pinnedMaterialGroupIds ?? [],
+      onReorderGroup: libraryActions.reorderMaterialGroup,
+      groupOrderIds: data?.settings.materialGroupOrderIds ?? [],
       onTogglePinCategory: libraryActions.togglePinnedMaterialCategory,
       pinnedCategoryIds: data?.settings.pinnedMaterialCategoryIds ?? [],
     },

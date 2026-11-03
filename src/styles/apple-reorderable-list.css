@@ -1,0 +1,6 @@
+/* 只标识插入位置，顺序以调用方保存成功后的数据为准。 */
+:root [data-reorder-key][data-reorder-edge="top"] { box-shadow: inset 0 2px var(--apple-accent); }
+:root [data-reorder-key][data-reorder-edge="bottom"] { box-shadow: inset 0 -2px var(--apple-accent); }
+:root [data-reorder-key][data-reorder-edge="left"] { box-shadow: inset 2px 0 var(--apple-accent); }
+:root [data-reorder-key][data-reorder-edge="right"] { box-shadow: inset -2px 0 var(--apple-accent); }
+.reorder-handle { touch-action: none; cursor: grab; }

@@ -43,6 +43,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/AccessGate.tsx', new Set(["./styles/apple-access-gate.css"])],
   ['src/AuthenticatedApp.tsx', new Set(["./index.css"])],
   ['src/App.tsx', new Set(["./styles/apple-system.css"])],
+  ['src/ui/useReorderableList.ts', new Set(["../styles/apple-reorderable-list.css"])],
   // Registered lazy workspaces may load only their matching design-system stylesheet.
   ['src/modules/historyPanel.tsx', new Set(["../styles/apple-generator-actions.css"])],
   ['src/modules/resultActions.tsx', new Set(["../styles/apple-generator-actions.css"])],

@@ -30,6 +30,8 @@ import type { OpenCapabilitySettings, OpenExportFormat, OpenImportKind } from '.
 import { AnalyticsReportPanel } from './analyticsReportPanel'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeMenu, NativeSegmentedControl, NativeSelectField, NativeSidebarRow, NativeTextField } from '../ui/native'
 import { useDismissTransition } from '../ui/useDismissTransition'
+import { useReorderableList } from '../ui/useReorderableList'
+import { ReorderHandle } from '../ui/ReorderHandle'
 import { NativeCloseIcon } from '../ui/NativeAssetIcon'
 import { runUiAction } from '../ui/asyncAction'
 import type { OperationJournalQuery } from './backendHooks'
@@ -204,6 +206,7 @@ export type SystemSettingsDialogProps = {
   onSettingsLevelChange?: (level: SystemSettingsLevel) => void
   onThemeModeChange: (mode: UserThemeMode) => void | Promise<void>
   onMoveWorkspaceModule: (module: WorkspaceModule, direction: -1 | 1) => void
+  onReorderWorkspaceModule: (source: WorkspaceModule, target: WorkspaceModule, position: 'before' | 'after') => void
   onResetWorkspaceModuleOrder: () => void
   onDbConfigChange: (patch: Partial<DbConfig>) => void
   onTestDb: () => void | ConnectionStatus | null | Promise<void | ConnectionStatus | null>
@@ -282,6 +285,7 @@ export function SystemSettingsDialog({
   onSettingsLevelChange,
   onThemeModeChange,
   onMoveWorkspaceModule,
+  onReorderWorkspaceModule,
   onResetWorkspaceModuleOrder,
   onDbConfigChange,
   onTestDb,
@@ -329,6 +333,13 @@ export function SystemSettingsDialog({
   onRevokeAccessSessions,
   onSaveAccessMode,
 }: SystemSettingsDialogProps) {
+  const moduleNodes = useMemo(() => workspaceModuleOrder.map((key) => ({ key })), [workspaceModuleOrder])
+  const { rootRef: moduleOrderRef, rowProps: moduleRowProps, handleProps: moduleHandleProps, clearTarget: clearModuleTarget } = useReorderableList(
+    moduleNodes,
+    (source, target, position) => onReorderWorkspaceModule(source as WorkspaceModule, target as WorkspaceModule, position),
+    undefined,
+    busy,
+  )
   const [settingsLevel, setSettingsLevel] = useState<SystemSettingsLevel>(initialSettingsLevel)
   // 中文注释：把当前页签同步给 App——背景数据加载与弹层守卫依赖「个性化页签是否可见」。
   useEffect(() => {
@@ -663,11 +674,14 @@ export function SystemSettingsDialog({
                 <section className="experience-setting-block">
                   <div>
                     <strong>首页模块顺序</strong>
-                    <small>影响侧栏模块顺序和 Command + 数字快捷键。</small>
+                    <small>拖动调整侧栏和 Command + 数字快捷键顺序，也可使用上移、下移。</small>
                   </div>
-                  <div className="workspace-order-list">
+                  <div className="workspace-order-list" ref={moduleOrderRef} role="list" aria-label="首页模块顺序" onDragLeave={(event) => {
+                    if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) clearModuleTarget()
+                  }}>
                     {workspaceModuleOrder.map((module, index) => (
-                      <div className="workspace-order-row" key={module}>
+                      <div className="workspace-order-row" role="listitem" key={module} {...moduleRowProps({ key: module })}>
+                        <ReorderHandle label={workspaceModuleLabel(module)} {...moduleHandleProps({ key: module })} />
                         {workspaceOrderIcon(module)}
                         <div className="settings-order-copy">
                           <strong>{workspaceModuleLabel(module)}</strong>

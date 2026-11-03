@@ -147,8 +147,8 @@
   .result-fullscreen-toolbar .result-display-mode,
   .result-fullscreen-toolbar .result-display-mode.native-select-field {
     width: auto;
-    min-width: 0;
-    flex: 1 1 150px;
+    min-width: max-content;
+    flex: 0 0 auto;
   }
 
   .result-fullscreen-toolbar .result-density-toggle {
@@ -1822,8 +1822,8 @@
 
   .result-fullscreen .result-fullscreen-toolbar {
     justify-content: flex-start;
-    flex-wrap: wrap;
-    overflow: visible;
+    flex-wrap: nowrap;
+    overflow-x: auto;
   }
 }
 
@@ -1917,23 +1917,7 @@
   background: var(--apple-immersive-surface-solid);
 }
 
-.result-fullscreen-menu,
-.result-fullscreen-menu > section {
-  display: grid;
-  gap: var(--apple-space-1-5);
-}
-
-.result-fullscreen-menu > section {
-  padding-top: var(--apple-space-2);
-  border-top: 1px solid var(--apple-immersive-separator);
-}
-
-.result-fullscreen-menu small {
-  color: var(--apple-immersive-text-tertiary);
-  font-size: var(--apple-type-caption-2);
-  letter-spacing: 0;
-}
-
+/* 全屏菜单布局和密度控件由下方同一组后置规则统一设置。 */
 .result-fullscreen-menu > button,
 .result-fullscreen-menu > section > button {
   width: 100%;
@@ -1955,21 +1939,6 @@
   background: var(--apple-immersive-fill);
 }
 
-.result-fullscreen-menu .result-density-toggle {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-.result-fullscreen-menu .result-density-toggle button {
-  min-width: 0;
-  color: var(--apple-immersive-text-secondary);
-}
-
-.result-fullscreen-menu .result-density-toggle button.active {
-  color: var(--apple-immersive-text);
-  background: var(--apple-accent);
-}
-
 .result-fullscreen .display-card-menu-anchor .native-popover {
   color: var(--apple-immersive-text);
   border-color: var(--apple-immersive-separator);
@@ -1985,10 +1954,6 @@
   .result-fullscreen .result-fullscreen-header {
     grid-template-columns: minmax(0, 1fr) auto;
   }
-
-  .result-fullscreen .result-fullscreen-header > div:first-child {
-    display: grid;
-  }
 }
 
 @media (max-width: 520px) {
@@ -1999,10 +1964,6 @@
   .result-fullscreen .result-fullscreen-header > div:first-child {
     min-width: 0;
     padding: var(--apple-space-1-5) var(--apple-space-2-5);
-  }
-
-  .result-fullscreen .result-fullscreen-toolbar {
-    flex-wrap: nowrap;
   }
 
   .result-fullscreen .media-result-grid.fullscreen .media-result-card,
@@ -2076,10 +2037,11 @@
 }
 
 
+/* 工具条按控件高度增长，保留普通桌面最小高度和触控尺寸。 */
 @media (min-width: 1024px) {
-  .result-fullscreen .result-fullscreen-toolbar { width: auto; height: 48px; gap: var(--apple-space-2); padding-block: var(--apple-space-1-5); }
+  .result-fullscreen .result-fullscreen-toolbar { width: auto; gap: var(--apple-space-2); padding-block: var(--apple-space-1-5); }
   .result-fullscreen .result-fullscreen-toolbar > .native-action-button { min-width: 70px; color: var(--apple-immersive-link); }
-  .result-fullscreen .result-fullscreen-toolbar .native-icon-action { width: var(--apple-icon-control-height); min-height: var(--apple-icon-control-height); height: var(--apple-icon-control-height); }
+  .result-fullscreen .result-fullscreen-toolbar .native-icon-action { width: max(var(--apple-icon-control-height), var(--apple-control-height)); min-height: max(var(--apple-icon-control-height), var(--apple-control-height)); height: var(--apple-icon-control-height); }
 }
 
 /* 全屏各模式复用同一结果数据和虚拟窗口，阅读/原文共享连续正文容器。 */

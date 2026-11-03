@@ -25,10 +25,10 @@ describe('material actions contract', () => {
   })
 
   it('persists material library pins through settings instead of a group column', () => {
-    expect(libraryActionsSource).toContain('async function togglePinnedMaterialGroup(')
-    expect(libraryActionsSource).toContain('await persistSettings({ pinnedMaterialGroupIds: result.ids })')
-    expect(libraryActionsSource).toContain('const nextIds = currentIds.filter((id) => id !== deletedGroupId)')
-    expect(libraryActionsSource).toContain('await persistSettings({ pinnedMaterialGroupIds: nextIds })')
+    expect(libraryActionsSource).toContain('useMaterialGroupOrderActions({')
+    expect(libraryActionsSource).toContain('saveSettingsInOrder, runAction, setNotice, statusOk,')
+    expect(libraryActionsSource).toContain('await groupOrder.remove(deletedGroupId)')
+    expect(libraryActionsSource).toContain('reorderPinnedMaterialGroup: groupOrder.reorderPinned,')
   })
 
   it('keeps category deletion behind confirmation', () => {

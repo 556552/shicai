@@ -1,0 +1,41 @@
+import { normalizeMaterialGroupOrderIds } from '../../shared/materialGroupOrdering.mjs'
+import { normalizePinnedMaterialGroupIds } from './materialGroupPinPreference'
+
+export type MaterialGroupOrderPosition = 'before' | 'after'
+type OrderedGroup = { id: number; categoryId?: number | null }
+export type MaterialGroupOrderPatch = { pinnedMaterialGroupIds?: number[]; materialGroupOrderIds?: number[] }
+
+/** 各入口共享置顶顺序；未手工排列的新库保留服务端原顺序。 */
+export function orderMaterialGroups<T extends { id: number }>(
+  groups: readonly T[], pinnedIds: unknown, groupOrderIds: unknown,
+): T[] {
+  const remaining = new Map(groups.map((group) => [group.id, group]))
+  const ordered: T[] = []
+  for (const id of [...normalizePinnedMaterialGroupIds(pinnedIds), ...normalizeMaterialGroupOrderIds(groupOrderIds)]) {
+    const group = remaining.get(id)
+    if (!group) continue
+    ordered.push(group)
+    remaining.delete(id)
+  }
+  return [...ordered, ...remaining.values()]
+}
+
+export function materialGroupReorder(
+  groups: readonly OrderedGroup[], sourceId: number, targetId: number, position: MaterialGroupOrderPosition,
+  pinnedIds: unknown, groupOrderIds: unknown, allowCrossCategory = false,
+): MaterialGroupOrderPatch | null {
+  const byId = new Map(groups.map((group) => [group.id, group]))
+  const source = byId.get(sourceId)
+  const target = byId.get(targetId)
+  if (!source || !target || sourceId === targetId) return null
+  const pins = normalizePinnedMaterialGroupIds(pinnedIds).filter((id) => byId.has(id))
+  const pinned = pins.includes(sourceId)
+  if (pinned !== pins.includes(targetId) || (allowCrossCategory && !pinned)) return null
+  // 只有全局置顶快捷列表允许跨分类排序；拖动卡片不会隐式更换分类。
+  if ((!allowCrossCategory || !pinned) && (source.categoryId ?? null) !== (target.categoryId ?? null)) return null
+  const ids = pinned ? pins : orderMaterialGroups(groups, [], groupOrderIds).map((group) => group.id)
+  const next = ids.filter((id) => id !== sourceId)
+  next.splice(next.indexOf(targetId) + (position === 'after' ? 1 : 0), 0, sourceId)
+  if (next.every((id, index) => id === ids[index])) return null
+  return pinned ? { pinnedMaterialGroupIds: next } : { materialGroupOrderIds: next }
+}

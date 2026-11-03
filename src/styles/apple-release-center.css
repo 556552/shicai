@@ -36,11 +36,11 @@
   font-size: var(--apple-type-caption);
 }
 
+/* 长预发布版本号和检查时间完整换行，不能只在摘要卡里裁掉尾部。 */
 .release-center-summary strong {
-  overflow: hidden;
+  overflow-wrap: anywhere;
   font-size: var(--apple-type-statistic);
   font-weight: var(--apple-weight-medium);
-  text-overflow: ellipsis;
   line-height: var(--apple-leading-score);
 }
 

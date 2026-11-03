@@ -68,6 +68,7 @@ export type AppWorkspacePresenterInput = {
     persistSettings: MemoryWorkspaceProps['onPersistSettings']
     refreshData: MemoryWorkspaceProps['onRefresh']
     togglePinnedMaterialGroup: (groupId: number) => void | Promise<unknown>
+    reorderPinnedMaterialGroup: (sourceId: number, targetId: number, position: 'before' | 'after') => Promise<boolean>
     setNotice: (message: string) => void
     toggleThemeMode: () => void
   }
@@ -260,7 +261,9 @@ export function createAppWorkspaceViewProps({
     onOpenModule: navigation.openWorkspaceModule,
     onOpenPinnedGroup: (groupId) => void navigation.openMaterialLibrary(groupId),
     onOpenRecentEntry: navigation.openRecentEntry,
-    onUnpinPinnedGroup: (groupId) => void actions.togglePinnedMaterialGroup(groupId),
+    onUnpinPinnedGroup: actions.togglePinnedMaterialGroup,
+    onReorderPinnedGroup: actions.reorderPinnedMaterialGroup,
+    pinnedGroupsDisabled: busy || !statusOk,
     onGlobalSearchQueryChange: globalSearch.setQuery,
     onGlobalSearchModeChange: globalSearch.setMode,
     onRebuildGlobalSearchIndex: globalSearch.rebuildIndex,

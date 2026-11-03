@@ -1,6 +1,8 @@
 import { Command, Pin, RotateCcw, Save, X } from 'lucide-react'
 import { useRef, useState, type CSSProperties, type Ref } from 'react'
 import { BufferedSearchField, NativeButton, NativeMenu, NativePopover } from '../ui/native'
+import { useReorderableList } from '../ui/useReorderableList'
+import { ReorderHandle } from '../ui/ReorderHandle'
 import generatorGlyph from '../assets/sidebar/generator.svg'
 import materialsGlyph from '../assets/sidebar/materials.svg'
 import historyGlyph from '../assets/sidebar/history.svg'
@@ -56,7 +58,9 @@ export type WorkspaceNavigationProps = {
   onOpenModule: (module: WorkspaceModule) => void
   onOpenPinnedGroup: (groupId: number) => void
   onOpenRecentEntry: (entry: RecentOpenEntry) => void
-  onUnpinPinnedGroup: (groupId: number) => void
+  onUnpinPinnedGroup: (groupId: number) => void | Promise<unknown>
+  onReorderPinnedGroup?: (sourceId: number, targetId: number, position: 'before' | 'after') => Promise<boolean>
+  pinnedGroupsDisabled?: boolean
   onGlobalSearchQueryChange: (value: string) => void
   onGlobalSearchModeChange: (mode: GlobalSearchMode) => void
   onRebuildGlobalSearchIndex: () => void | Promise<unknown>
@@ -126,6 +130,8 @@ export function WorkspaceNavigation({
   onOpenPinnedGroup,
   onOpenRecentEntry,
   onUnpinPinnedGroup,
+  onReorderPinnedGroup,
+  pinnedGroupsDisabled = false,
   onGlobalSearchQueryChange,
   onGlobalSearchModeChange,
   onRebuildGlobalSearchIndex,
@@ -139,6 +145,10 @@ export function WorkspaceNavigation({
   const retrievalIndex = retrieval?.index ?? globalSearchIndex
   const hasGlobalSearchShortcuts = globalSearchRecent.length > 0 || globalSearchSaved.length > 0
   const [searchToolsOpen, setSearchToolsOpen] = useState(false)
+  const pinnedNodes = pinnedMaterialGroups.map((group) => ({ key: String(group.id), parentKey: null }))
+  const { rootRef: pinnedOrderRef, rowProps: pinnedRowProps, handleProps: pinnedHandleProps } = useReorderableList(pinnedNodes, onReorderPinnedGroup ? (source, target, position) => {
+    void onReorderPinnedGroup(Number(source), Number(target), position)
+  } : undefined, undefined, pinnedGroupsDisabled)
   const searchToolsButtonRef = useRef<HTMLButtonElement>(null)
   const normalizedModuleOrder = normalizeWorkspaceModuleOrder(moduleOrder)
     .filter((module) => workspaceModuleAllowed(module, permissions))
@@ -192,6 +202,11 @@ export function WorkspaceNavigation({
           <div
             className="global-search-tools"
             onBlur={(event) => {
+              // Safari 会让保存中禁用的手柄失焦；回到入口，保留浮层并继续支持向外移焦关闭。
+              if (event.relatedTarget === null && event.target instanceof HTMLButtonElement && event.target.disabled) {
+                searchToolsButtonRef.current?.focus({ preventScroll: true })
+                return
+              }
               if (!event.currentTarget.contains(event.relatedTarget)) setSearchToolsOpen(false)
             }}
             onKeyDown={(event) => {
@@ -268,15 +283,16 @@ export function WorkspaceNavigation({
                 </div>
               ) : <small className="global-search-status">暂无最近搜索</small>}
               {pinnedMaterialGroups.length ? (
-                <section className="recent-open-group" aria-label="置顶">
+                <div className="recent-open-group" role="group" aria-label="置顶" ref={pinnedOrderRef}>
                   <span>置顶</span>
-                  {pinnedMaterialGroups.map((group) => (
-                    <div className="pinned-open-row" key={group.id}>
+                  {pinnedMaterialGroups.map((group, index) => (
+                    <div className="pinned-open-row" key={group.id} {...pinnedRowProps(pinnedNodes[index])}>
                       <NativeButton
                         className="recent-open-row"
                         type="button"
                         aria-label={`置顶：${group.name}`}
                         data-pinned-group-id={group.id}
+                        data-reorder-surface
                         title={`${group.name} · ${group.itemCount} 条素材`}
                         onClick={() => { onOpenPinnedGroup(group.id); setSearchToolsOpen(false) }}
                       >
@@ -286,18 +302,22 @@ export function WorkspaceNavigation({
                           <small>{`${group.itemCount} 条素材`}</small>
                         </span>
                       </NativeButton>
-                      <NativeButton
-                        className="pinned-open-unpin"
-                        type="button"
-                        title="取消置顶"
-                        aria-label={`取消置顶 ${group.name}`}
-                        onClick={() => onUnpinPinnedGroup(group.id)}
-                      >
-                        <X size={12} />
-                      </NativeButton>
+                      <span className="button-row">
+                        {onReorderPinnedGroup ? <ReorderHandle label={`置顶素材库 ${group.name}`} {...pinnedHandleProps(pinnedNodes[index])} /> : null}
+                        <NativeButton
+                          className="pinned-open-unpin native-icon-action compact quiet"
+                          type="button"
+                          title="取消置顶"
+                          aria-label={`取消置顶 ${group.name}`}
+                          onClick={() => onUnpinPinnedGroup(group.id)}
+                          disabled={pinnedGroupsDisabled}
+                        >
+                          <X size={12} />
+                        </NativeButton>
+                      </span>
                     </div>
                   ))}
-                </section>
+                </div>
               ) : null}
               {visibleRecentOpenEntries.length ? (
                 <section className="recent-open-group" aria-label="最近打开">

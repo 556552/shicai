@@ -5,6 +5,8 @@
 .behavior-alignment-directory,
 .behavior-alignment-theory-page {
   min-width: 0;
+  /* 英文术语和来源标识可在窄列内换行，保留完整内容。 */
+  overflow-wrap: anywhere;
   display: grid;
   gap: var(--apple-space-3);
 }
@@ -142,8 +144,9 @@
 
 .behavior-mechanism-view .native-search-input {
   min-width: 0;
-  min-height: 34px;
-  height: 34px;
+  /* 默认保留 34px 槽位，放大字号时与公共控件高度一起增长。 */
+  min-height: max(34px, var(--apple-control-height));
+  height: auto;
   padding: var(--apple-space-1-5) var(--apple-space-2);
   font-size: var(--apple-type-body);
   line-height: var(--apple-leading-form);

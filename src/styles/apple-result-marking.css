@@ -9,15 +9,16 @@
   border-radius: var(--apple-radius-control);
 }
 
-.result-fullscreen .media-result-card[data-result-mark-index] {
-  padding-bottom: var(--apple-space-10);
+/* 标记尺寸与正文预留共用控件令牌，避免触控和大字号下重叠。 */
+.result-fullscreen .media-result-grid.fullscreen .media-result-card[data-result-mark-index]:has(> .result-mark-toggle) {
+  padding-bottom: calc(var(--apple-control-height) + var(--apple-space-3));
   cursor: pointer;
 }
 
 .result-fullscreen .media-result-card > .result-mark-toggle {
   position: absolute;
   inset: auto var(--apple-space-1) var(--apple-space-2);
-  height: var(--apple-space-7);
+  height: var(--apple-control-height);
   padding: 0;
   display: grid;
   place-items: center;

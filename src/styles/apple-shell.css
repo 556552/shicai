@@ -885,7 +885,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .pinned-open-row {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--apple-control-height);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--apple-space-1);
   padding-inline-end: var(--apple-space-1);
@@ -909,28 +909,10 @@ html[data-desktop-platform='macos'] .app-toolbar {
   outline-offset: -3px;
 }
 
+/* 基础尺寸和反馈复用公共图标按钮，只保留快捷入口的显隐。 */
 .pinned-open-unpin {
-  width: var(--apple-control-height);
-  height: var(--apple-control-height);
-  min-height: var(--apple-control-height);
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: var(--apple-radius-control);
-  background: transparent;
-  color: var(--apple-text-secondary);
   opacity: 0;
   pointer-events: none;
-}
-
-.pinned-open-unpin:is(:hover, :focus-visible) {
-  color: var(--apple-text);
-  background: var(--apple-control-hover);
-}
-
-.pinned-open-unpin:active {
-  background: var(--apple-control-active);
 }
 
 .pinned-open-row:is(:hover, :focus-within) .pinned-open-unpin {
@@ -946,13 +928,13 @@ html[data-desktop-platform='macos'] .app-toolbar {
   }
 
   .global-search-control-row,
-  .global-search-saved-chip,
-  .pinned-open-row {
+  .global-search-saved-chip {
     grid-template-columns: minmax(0, 1fr) var(--apple-touch-height);
   }
 
   .global-search-icon-button,
   .global-search-chip-remove,
+  .pinned-open-row .reorder-handle,
   .pinned-open-unpin {
     width: var(--apple-touch-height);
     min-width: var(--apple-touch-height);

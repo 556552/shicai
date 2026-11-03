@@ -64,6 +64,7 @@ type SystemSettingsActionBindings = {
   }
   preferences: {
     moveWorkspaceModule: SystemSettingsProps['onMoveWorkspaceModule']
+    reorderWorkspaceModule: SystemSettingsProps['onReorderWorkspaceModule']
     resetWorkspaceModuleOrder: SystemSettingsProps['onResetWorkspaceModuleOrder']
     themeModeChange: SystemSettingsProps['onThemeModeChange']
   }
@@ -271,6 +272,7 @@ export function createSystemDialogsProps({
       onSettingsLevelChange: systemOverlay.setSettingsPanelLevel,
       onThemeModeChange: actions.preferences.themeModeChange,
       onMoveWorkspaceModule: actions.preferences.moveWorkspaceModule,
+      onReorderWorkspaceModule: actions.preferences.reorderWorkspaceModule,
       onResetWorkspaceModuleOrder: actions.preferences.resetWorkspaceModuleOrder,
       onDbConfigChange: (patch) => actions.database.setConfig((current) => ({ ...current, ...patch })),
       onTestDb: actions.database.test,

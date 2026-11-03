@@ -1,5 +1,5 @@
 import { RefreshCw } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import type { ImportItemStatus, ImportReportFilter, ImportTaskItem, ImportTaskSession } from './appSupport'
 import {
   formatFileSize,
@@ -49,6 +49,21 @@ export function ImportReportDialog({
 }: ImportReportDialogProps) {
   // 明细独立于固定行高列表，长标题和错误在触屏上也能完整阅读。
   const [detailItem, setDetailItem] = useState<ImportTaskItem | null>(null)
+  const [rowHeight, setRowHeight] = useState(IMPORT_REPORT_ROW_HEIGHT)
+  // 摘要随字号增高；按实际行高计算占位，避免固定步长让相邻明细互相覆盖。
+  const measureRow = useCallback((row: HTMLElement | null) => {
+    if (!row) return
+    const measure = () => {
+      if (!row.parentElement?.classList.contains('virtualized')) return
+      const style = getComputedStyle(row)
+      const height = parseFloat(style.height) + parseFloat(style.marginBottom)
+      setRowHeight(current => current === height ? current : height)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [])
   const retryAvailable = ['failed', 'paused', 'cancelled'].includes(session.status)
   const partial = Boolean(session.itemsPartial || session.items.length < session.totalCount)
   return (
@@ -126,14 +141,14 @@ export function ImportReportDialog({
         <VirtualFixedList
           items={items}
           threshold={IMPORT_REPORT_VIRTUAL_THRESHOLD}
-          rowHeight={IMPORT_REPORT_ROW_HEIGHT}
+          rowHeight={rowHeight}
           overscan={IMPORT_REPORT_OVERSCAN}
           className="import-report-list"
-          containerProps={{ style: { minHeight: IMPORT_REPORT_ROW_HEIGHT * 2 } }}
+          containerProps={{ style: { minHeight: rowHeight * 2 } }}
           spacerClassName="import-report-spacer"
           renderRow={
             (item) => (
-            <article className={`import-report-item ${item.status}`} key={item.id}
+            <article className={`import-report-item ${item.status}`} key={item.id} ref={measureRow}
               title={[item.textPreview, item.targetGroupId ? `库 ${item.targetGroupId}` : '', item.materialItemId ? `素材 ${item.materialItemId}` : '', item.sourceMeta?.sourceLabel].filter(Boolean).join(' · ')}>
 
               <div>

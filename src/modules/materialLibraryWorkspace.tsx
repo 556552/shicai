@@ -46,6 +46,9 @@ import {
 } from './materialCategoryOutlinePreference'
 import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
 import { materialCategoryReorder } from './materialCategoryOrdering'
+import { orderMaterialGroups } from './materialGroupOrdering'
+import { useReorderableList } from '../ui/useReorderableList'
+import { ReorderHandle } from '../ui/ReorderHandle'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
 const MaterialGraphWorkbench = lazy(() => import('./materialGraphWorkbench').then((module) => ({ default: module.MaterialGraphWorkbench })))
@@ -78,6 +81,8 @@ export type MaterialLibraryWorkspaceProps = {
   pinnedCategoryIds: number[]
   onTogglePinGroup: (groupId: number) => void | Promise<boolean>
   pinnedGroupIds: number[]
+  groupOrderIds: number[]
+  onReorderGroup: (sourceId: number, targetId: number, position: 'before' | 'after') => Promise<boolean>
 }
 
 /** Owns the transient organizing state so the App shell remains a thin domain orchestrator. */
@@ -109,6 +114,8 @@ export function MaterialLibraryWorkspace({
   onTogglePinCategory,
   pinnedCategoryIds,
   pinnedGroupIds,
+  groupOrderIds,
+  onReorderGroup,
 }: MaterialLibraryWorkspaceProps) {
   const [newGroupName, setNewGroupName] = useState('')
   const [newGroupDescription, setNewGroupDescription] = useState('')
@@ -160,9 +167,11 @@ export function MaterialLibraryWorkspace({
     : categoryFilter
   const paginationKey = `${effectiveCategoryFilter}:${pageSize}`
   const visibleGroupCount = pagination.key === paginationKey ? pagination.count : pageSize
+  const pinnedGroupSet = useMemo(() => new Set(pinnedGroupIds), [pinnedGroupIds])
+  const orderedGroups = useMemo(() => orderMaterialGroups(groups, pinnedGroupIds, groupOrderIds), [groups, pinnedGroupIds, groupOrderIds])
   const filteredGroups = useMemo(
-    () => materialGroupsForCategory(groups, effectiveCategoryFilter, categories, includeDescendants, categoryIndex),
-    [categories, categoryIndex, effectiveCategoryFilter, groups, includeDescendants],
+    () => materialGroupsForCategory(orderedGroups, effectiveCategoryFilter, categories, includeDescendants, categoryIndex),
+    [categories, categoryIndex, effectiveCategoryFilter, orderedGroups, includeDescendants],
   )
   const categoryPaths = useMemo(
     () => new Map(categories.map((category) => [category.id, categoryIndex.path(category.id)])),
@@ -201,6 +210,15 @@ export function MaterialLibraryWorkspace({
   const listedGroups = organizing ? filteredGroups : catalogGroups
   const visibleGroups = listedGroups.slice(0, visibleGroupCount)
   const hasMoreGroups = visibleGroupCount < listedGroups.length
+  const groupNodes = visibleGroups.map((group) => ({
+    key: String(group.id),
+    // 同分类且同置顶状态才能直接换位，不能拖动时隐式变更归属或取消置顶。
+    parentKey: `${group.categoryId ?? 'root'}:${pinnedGroupSet.has(group.id)}`,
+    draggable: renamingGroupId === null && !organizing,
+  }))
+  const { rootRef: groupOrderRef, rowProps: groupRowProps, handleProps: groupHandleProps } = useReorderableList(groupNodes, (source, target, position) => {
+    void onReorderGroup(Number(source), Number(target), position)
+  }, undefined, busy || !statusOk, 'grid')
   const onboardingGroup = selectedGroup ?? groups[0] ?? null
   const showOnboarding = !organizing && onboardingGroup !== null && libraryMaterialTotalCount === 0
 
@@ -795,8 +813,10 @@ export function MaterialLibraryWorkspace({
             </div>
           ) : null}
 
-          <div className="material-library-grid" role="group" aria-label="素材库列表">
-            {listedGroups.length ? visibleGroups.map((group) => {
+          <div className="material-library-grid" role="group" aria-label="素材库列表" ref={groupOrderRef}>
+            {listedGroups.length ? visibleGroups.map((group, index) => {
+              const node = groupNodes[index]
+              const pinned = pinnedGroupSet.has(group.id)
               const active = group.id === selectedGroupId
               const selected = validSelectedGroupIds.has(group.id)
               const categoryName = group.categoryId == null ? '未分类' : categoryPaths.get(group.categoryId) ?? '未分类'
@@ -804,6 +824,8 @@ export function MaterialLibraryWorkspace({
                 <article
                   className={['material-library-card', active ? 'active' : '', selected ? 'selected' : ''].filter(Boolean).join(' ')}
                   data-material-group-id={group.id}
+                  data-pinned={pinned || undefined}
+                  {...groupRowProps(node)}
                   key={group.id}
                   onContextMenu={(event) => {
                     event.preventDefault()
@@ -851,6 +873,7 @@ export function MaterialLibraryWorkspace({
                   ) : (
                     <NativeButton
                       className="material-library-card-main"
+                      data-reorder-surface
                       type="button"
                       aria-current={active ? 'page' : undefined}
                       onClick={(event) => void onOpenGroup(group.id, event)}
@@ -860,6 +883,23 @@ export function MaterialLibraryWorkspace({
                       <MaterialCardCopy active={active} categoryName={categoryName} group={group} />
                     </NativeButton>
                   )}
+                  {renamingGroupId !== group.id && !organizing ? (
+                    <div className="material-library-card-actions">
+                      <ReorderHandle label={`素材库 ${group.name}`} {...groupHandleProps(node)} />
+                      <NativeButton
+                        className="native-action-button compact quiet"
+                        type="button"
+                        aria-label={`${pinned ? '取消置顶' : '置顶'}素材库 ${group.name}`}
+                        aria-pressed={pinned}
+                        title={pinned ? '取消置顶素材库' : '置顶素材库'}
+                        onClick={() => onTogglePinGroup(group.id)}
+                        disabled={busy || !statusOk}
+                      >
+                        <Pin size={14} />
+                        <span>{pinned ? '已置顶' : '置顶'}</span>
+                      </NativeButton>
+                    </div>
+                  ) : null}
                   {organizing || renamingGroupId === group.id ? (
                     <div className="material-library-card-actions">
                       {renamingGroupId === group.id ? (

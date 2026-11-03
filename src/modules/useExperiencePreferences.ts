@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   DEFAULT_WORKSPACE_MODULE_ORDER,
   moveWorkspaceModuleInOrder,
+  reorderWorkspaceModuleInOrder,
   readRecentOpenEntries,
   readStoredInspectorModes,
   readStoredWorkspaceModuleOrder,
@@ -126,6 +127,14 @@ export function useExperiencePreferences({
     })
   }
 
+  function reorderWorkspaceModulePreference(source: WorkspaceModule, target: WorkspaceModule, position: 'before' | 'after') {
+    setWorkspaceModuleOrder((current) => {
+      const next = reorderWorkspaceModuleInOrder(current, source, target, position)
+      writeStoredWorkspaceModuleOrder(next)
+      return next
+    })
+  }
+
   function resetWorkspaceModulePreference() {
     setWorkspaceModuleOrder(DEFAULT_WORKSPACE_MODULE_ORDER)
     writeStoredWorkspaceModuleOrder(DEFAULT_WORKSPACE_MODULE_ORDER)
@@ -146,6 +155,7 @@ export function useExperiencePreferences({
   return {
     inspectorModeFor,
     moveWorkspaceModulePreference,
+    reorderWorkspaceModulePreference,
     recentOpenEntries,
     rememberRecentOpen,
     resolvedThemeMode,
