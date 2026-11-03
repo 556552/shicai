@@ -115,7 +115,8 @@ if (entrySource.includes('随机语录管理') || entrySource.includes('输入�
 for (const [name, maximum] of [
   [commandPaletteChunk, 9_000],
   // 分页防循环、离线覆盖和失败重试都属于语录管理本身；拆成二次请求不会减少总传输量。
-  [quoteManagerChunk, 20_000],
+  // 2026-11-03 经维护者授权保留排序功能的发布余量，实测依据见性能治理文档。
+  [quoteManagerChunk, 20_500],
   [sharedDialogsChunk, 15_000],
   [importReportChunk, 12_000],
   [materialDetailChunk, 45_000],
