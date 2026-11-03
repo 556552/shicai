@@ -1,4 +1,5 @@
 import { safeNumber } from '../utils/numbers.mjs'
+import { normalizePinnedMaterialCategoryIds } from '../../shared/materialCategoryPins.mjs'
 
 export const DEFAULT_SETTINGS = {
   defaultGroupId: null,
@@ -30,6 +31,7 @@ export const DEFAULT_SETTINGS = {
   memoryPausedStates: [],
   memoryPausedGroupIds: [],
   pinnedMaterialGroupIds: [],
+  pinnedMaterialCategoryIds: [],
   quoteSpotlightMode: 'daily',
   quoteSpotlightVisibility: 'auto',
   quoteSpotlightGroupId: null,
@@ -325,6 +327,9 @@ export async function loadSettings(conn, options = {}) {
   settings.pinnedMaterialGroupIds = normalizePinnedMaterialGroupIds(
     values.get('material_pinned_group_ids') ?? settings.pinnedMaterialGroupIds,
   )
+  settings.pinnedMaterialCategoryIds = normalizePinnedMaterialCategoryIds(
+    values.get('material_pinned_category_ids') ?? settings.pinnedMaterialCategoryIds,
+  )
   const quoteSpotlight = normalizeQuoteSpotlightPreference({
     quoteSpotlightMode: values.get('quote_spotlight_mode'),
     quoteSpotlightVisibility: values.get('quote_spotlight_visibility'),
@@ -381,6 +386,7 @@ function settingsPairs(settings) {
     ['memory_paused_states', JSON.stringify(normalizeMemoryPausedStates(settings.memoryPausedStates))],
     ['memory_paused_group_ids', JSON.stringify(normalizeMemoryPlanGroupIds(settings.memoryPausedGroupIds))],
     ['material_pinned_group_ids', JSON.stringify(normalizePinnedMaterialGroupIds(settings.pinnedMaterialGroupIds))],
+    ['material_pinned_category_ids', JSON.stringify(normalizePinnedMaterialCategoryIds(settings.pinnedMaterialCategoryIds))],
     ['quote_spotlight_mode', quoteSpotlight.mode],
     ['quote_spotlight_visibility', quoteSpotlight.visibility],
     ['quote_spotlight_group_id', quoteSpotlight.selectedGroupId?.toString() ?? ''],

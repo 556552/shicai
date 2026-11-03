@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
+import { createMaterialCategoryPinActions } from './materialCategoryPinActions'
 import { exportCustomFieldCsv, type CustomFieldImportEntry } from '../customFieldImport'
 import type { MaterialFieldSchema } from '../customFields'
 import type { MaterialGroupDisplayConfig } from '../displayEngine'
@@ -71,6 +72,7 @@ type UseMaterialLibraryActionsOptions = {
   applyData: (data: AppData | null | undefined) => unknown
   backend: MaterialLibraryBackend
   persistSettings: (partial: Partial<AppSettings>) => Promise<void>
+  saveSettingsInOrder: (partial: Partial<AppSettings>) => Promise<unknown>
   quoteBackend: StarterQuoteBackend
   requestConfirm: (action: ConfirmAction) => Promise<boolean>
   runAction: (action: () => Promise<void>) => Promise<boolean>
@@ -86,6 +88,7 @@ export function useMaterialLibraryActions({
   applyData,
   backend,
   persistSettings,
+  saveSettingsInOrder,
   quoteBackend,
   requestConfirm,
   runAction,
@@ -113,6 +116,10 @@ export function useMaterialLibraryActions({
     pendingDeleteGroup,
     selectedGroup,
   } = state
+  const categoryPins = createMaterialCategoryPinActions({
+    categories: data?.categories ?? [], ids: data?.settings.pinnedMaterialCategoryIds,
+    saveSettingsInOrder, runAction, setNotice, statusOk,
+  })
 
   async function createMaterialGroup(name: string, categoryId: number | null, description = '') {
     return runAction(async () => {
@@ -176,6 +183,7 @@ export function useMaterialLibraryActions({
         await runAction(async () => {
           const result = await backend.deleteMaterialCategory(category.id, 'promote')
           applyData(result.data)
+          await categoryPins.remove(category.id)
           setNotice(result.message)
         })
       },
@@ -374,5 +382,6 @@ export function useMaterialLibraryActions({
     saveGroupDisplayConfig,
     saveGroupFieldSchema,
     togglePinnedMaterialGroup,
+    togglePinnedMaterialCategory: categoryPins.toggle,
   }
 }

@@ -12,6 +12,7 @@ export type CategoryOutlineNode = {
   meta?: ReactNode
   content?: ReactNode
   actions?: ReactNode
+  draggable?: boolean
 }
 
 export function categoryOutlineSiblingMetadata(nodes: readonly CategoryOutlineNode[]) {

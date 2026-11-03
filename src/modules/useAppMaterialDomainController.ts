@@ -202,6 +202,7 @@ export function useAppMaterialDomainController({
     applyData: dataRuntime.applyData,
     backend: backends.material,
     persistSettings: runtime.persistSettings,
+    saveSettingsInOrder: dataRuntime.saveSettingsInOrder,
     quoteBackend: backends.quote,
     requestConfirm: runtime.dialog.actions.requestConfirm,
     runAction: dataRuntime.runAction,

@@ -185,6 +185,7 @@ export type AppSettings = {
   memoryPausedStates: MemoryPauseState[]
   memoryPausedGroupIds: number[]
   pinnedMaterialGroupIds?: number[]
+  pinnedMaterialCategoryIds?: number[]
   quoteSpotlightMode?: 'daily' | 'random' | 'fixed'
   quoteSpotlightVisibility?: 'auto' | 'compact' | 'hidden'
   quoteSpotlightGroupId?: number | null

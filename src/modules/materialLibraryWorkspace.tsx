@@ -1,4 +1,4 @@
-import { Check, ImagePlus, Layers, MoreHorizontal, Network, Pencil, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react'
+import { Check, ImagePlus, Layers, MoreHorizontal, Network, Pencil, Pin, PinOff, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -45,6 +45,7 @@ import {
   clampMaterialCategorySidebarWidth,
 } from './materialCategoryOutlinePreference'
 import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
+import { materialCategoryReorder } from './materialCategoryOrdering'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
 const MaterialGraphWorkbench = lazy(() => import('./materialGraphWorkbench').then((module) => ({ default: module.MaterialGraphWorkbench })))
@@ -73,6 +74,8 @@ export type MaterialLibraryWorkspaceProps = {
   onRenameCategory: (categoryId: number, name: string) => Promise<boolean>
   onMoveCategory: (categoryId: number, parentId: number | null, beforeCategoryId?: number | null) => Promise<boolean>
   onRenameGroup: (groupId: number, name: string, description?: string) => Promise<boolean>
+  onTogglePinCategory: (categoryId: number) => Promise<boolean>
+  pinnedCategoryIds: number[]
   onTogglePinGroup: (groupId: number) => void | Promise<boolean>
   pinnedGroupIds: number[]
 }
@@ -103,6 +106,8 @@ export function MaterialLibraryWorkspace({
   onMoveCategory,
   onRenameGroup,
   onTogglePinGroup,
+  onTogglePinCategory,
+  pinnedCategoryIds,
   pinnedGroupIds,
 }: MaterialLibraryWorkspaceProps) {
   const [newGroupName, setNewGroupName] = useState('')
@@ -131,7 +136,21 @@ export function MaterialLibraryWorkspace({
   const createGroupTriggerRef = useRef<HTMLButtonElement | null>(null)
   const createCategoryTriggerRef = useRef<HTMLButtonElement | null>(null)
   const sidebarResizeRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null)
-  const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories), [categories])
+  const pinnedCategorySet = useMemo(() => new Set(pinnedCategoryIds), [pinnedCategoryIds])
+  const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories, pinnedCategorySet), [categories, pinnedCategorySet])
+  const categoryOrderSiblings = useMemo(() => {
+    // 每组只分区一次，上下移动与菜单边界共用同一份可排序兄弟列表。
+    const byId = new Map<number, MaterialCategory[]>()
+    for (const children of categoryIndex.children.values()) {
+      const pinned = children.filter((category) => pinnedCategorySet.has(category.id))
+      const regular = children.filter((category) => !pinnedCategorySet.has(category.id))
+      for (const category of children) byId.set(category.id, pinnedCategorySet.has(category.id) ? pinned : regular)
+    }
+    return byId
+  }, [categoryIndex, pinnedCategorySet])
+  const categoryWritePending = useRef(false)
+  const [savingCategoryOrder, setSavingCategoryOrder] = useState(false)
+  const categoryOrderDisabled = busy || !statusOk || savingCategoryOrder
   const outlinePreference = useMaterialCategoryOutlinePreference(dbConfig, 'library', categories, categoryIndex)
   const sidebarWidth = outlinePreference.sidebarWidth
   const rememberedCategoryParent = readMaterialCategoryParentPreference(dbConfig)
@@ -309,24 +328,35 @@ export function MaterialLibraryWorkspace({
     previewSidebarWidth(value)
   }
 
-  async function moveCategoryBy(category: MaterialCategory, direction: -1 | 1) {
-    const parentId = category.parentId ?? null
-    const siblings = categories
-      .filter((entry) => (entry.parentId ?? null) === parentId)
-      .sort((left, right) => left.sortOrder - right.sortOrder || left.id - right.id)
+  async function saveCategoryOrder(action: () => Promise<boolean>) {
+    if (categoryOrderDisabled || categoryWritePending.current) return
+    // 在父级 busy 回传前同步锁定，避免连续点击用旧分类快照重复提交。
+    categoryWritePending.current = true
+    setSavingCategoryOrder(true)
+    try {
+      await action()
+    } finally {
+      categoryWritePending.current = false
+      setSavingCategoryOrder(false)
+    }
+  }
+
+  function reorderCategory(sourceId: number, targetId: number, position: 'before' | 'after') {
+    const move = materialCategoryReorder(categories, sourceId, targetId, position, pinnedCategorySet, categoryIndex)
+    if (move) return saveCategoryOrder(() => onMoveCategory(move.id, move.parentId, move.beforeCategoryId))
+  }
+
+  function moveCategoryBy(category: MaterialCategory, direction: -1 | 1) {
+    const siblings = categoryOrderSiblings.get(category.id) ?? []
     const index = siblings.findIndex((entry) => entry.id === category.id)
-    if (index < 0) return
-    const targetIndex = index + direction
-    if (targetIndex < 0 || targetIndex >= siblings.length) return
-    const beforeCategoryId = direction < 0
-      ? siblings[targetIndex].id
-      : siblings[index + 2]?.id ?? null
-    await onMoveCategory(category.id, parentId, beforeCategoryId)
+    const target = siblings[index + direction]
+    if (index >= 0 && target) return reorderCategory(category.id, target.id, direction < 0 ? 'before' : 'after')
   }
 
   async function handleCategoryAction(category: MaterialCategory, action: string) {
-    if (!action) return
+    if (!action || categoryOrderDisabled) return
     setManagingCategoryId(null)
+    if (action === 'pin') return saveCategoryOrder(() => onTogglePinCategory(category.id))
     if (action === 'child') return startCategoryCreation(category.id)
     if (action === 'up' || action === 'down') return moveCategoryBy(category, action === 'up' ? -1 : 1)
     if (action === 'rename') {
@@ -575,10 +605,18 @@ export function MaterialLibraryWorkspace({
               className="material-category-outline"
               mobileRootLabel="自定义分类"
               selectedKey={typeof effectiveCategoryFilter === 'number' ? `category:${effectiveCategoryFilter}` : null}
+              reorderDisabled={categoryOrderDisabled}
+              canReorder={(sourceKey, targetKey) => pinnedCategorySet.has(Number(sourceKey.slice('category:'.length)))
+                === pinnedCategorySet.has(Number(targetKey.slice('category:'.length)))}
+              onReorder={(sourceKey, targetKey, position) => {
+                void reorderCategory(Number(sourceKey.slice('category:'.length)), Number(targetKey.slice('category:'.length)), position)
+              }}
               nodes={allCategoryRows.map(({ category, depth, hasChildren }) => {
                 const managing = managingCategoryId === category.id
                 const moving = movingCategoryId === category.id
                 const renaming = renamingCategoryId === category.id
+                const pinned = pinnedCategorySet.has(category.id)
+                const siblings = categoryOrderSiblings.get(category.id) ?? []
                 return {
                   key: `category:${category.id}`,
                   parentKey: category.parentId == null ? null : `category:${category.parentId}`,
@@ -586,8 +624,9 @@ export function MaterialLibraryWorkspace({
                   expanded: !outlinePreference.collapsedCategoryIds.has(category.id),
                   hasChildren,
                   label: category.name,
+                  draggable: !renaming && !moving && !managing,
                   path: categoryPaths.get(category.id),
-                  meta: category.groupCount,
+                  meta: <>{pinned ? <><Pin size={12} aria-label="已置顶" /> </> : null}{category.groupCount}</>,
                   content: renaming ? (
                     <NativeTextField
                       className="native-inline-input"
@@ -600,18 +639,30 @@ export function MaterialLibraryWorkspace({
                         if (event.key === 'Escape') setRenamingCategoryId(null)
                       }}
                       aria-label={`重命名大类 ${category.name}`}
-                      disabled={!statusOk || busy}
+                      disabled={categoryOrderDisabled}
                       autoFocus
                     />
                   ) : undefined,
-                  actions: organizing ? (
+                  actions: (
                     <span className="material-category-actions">
+                      {!renaming && !moving && !managing ? (
+                        <NativeButton
+                          className="native-icon-action compact"
+                          type="button"
+                          aria-label={`${pinned ? '取消置顶' : '置顶'}分类 ${category.name}`}
+                          title={pinned ? '取消置顶' : '置顶到同级分类前列'}
+                          onClick={() => void handleCategoryAction(category, 'pin')}
+                          disabled={categoryOrderDisabled}
+                        >
+                          {pinned ? <PinOff size={14} /> : <Pin size={14} />}
+                        </NativeButton>
+                      ) : null}
                       {renaming ? (
                         <>
-                          <NativeButton className="native-icon-action compact" type="button" title="保存大类名称" onClick={saveCategoryName} disabled={busy}>
+                          <NativeButton className="native-icon-action compact" type="button" title="保存大类名称" onClick={saveCategoryName} disabled={categoryOrderDisabled}>
                             <Check size={14} />
                           </NativeButton>
-                          <NativeButton className="native-icon-action compact" type="button" title="取消" onClick={() => setRenamingCategoryId(null)} disabled={busy}>
+                          <NativeButton className="native-icon-action compact" type="button" title="取消" onClick={() => setRenamingCategoryId(null)} disabled={categoryOrderDisabled}>
                             <X size={14} />
                           </NativeButton>
                         </>
@@ -623,7 +674,7 @@ export function MaterialLibraryWorkspace({
                             onChange={(event) => void handleCategoryAction(category, event.target.value)}
                             aria-label={`移动分类 ${category.name} 到父分类`}
                             title="选择新的父分类"
-                            disabled={busy}
+                            disabled={categoryOrderDisabled}
                             autoFocus
                           >
                             <option value="">选择父分类</option>
@@ -632,7 +683,7 @@ export function MaterialLibraryWorkspace({
                               <option value={`parent:${entry.id}`} key={entry.id} disabled={category.parentId === entry.id}>{categoryPaths.get(entry.id)}</option>
                             ))}
                           </NativeMenu>
-                          <NativeButton className="native-icon-action compact" type="button" title="取消移动" onClick={() => setMovingCategoryId(null)} disabled={busy}>
+                          <NativeButton className="native-icon-action compact" type="button" title="取消移动" onClick={() => setMovingCategoryId(null)} disabled={categoryOrderDisabled}>
                             <X size={14} />
                           </NativeButton>
                         </>
@@ -643,13 +694,14 @@ export function MaterialLibraryWorkspace({
                           onChange={(event) => void handleCategoryAction(category, event.target.value)}
                           aria-label={`管理分类 ${category.name}`}
                           title="分类操作"
-                          disabled={busy}
+                          disabled={categoryOrderDisabled}
                           autoFocus
                         >
                           <option value="">•••</option>
                           <option value="child">新建子分类</option>
-                          <option value="up">上移</option>
-                          <option value="down">下移</option>
+                          <option value="pin">{pinned ? '取消置顶' : '置顶分类'}</option>
+                          <option value="up" disabled={siblings[0]?.id === category.id}>上移</option>
+                          <option value="down" disabled={siblings.at(-1)?.id === category.id}>下移</option>
                           <option value="rename">重命名</option>
                           <option value="move">移动到父分类…</option>
                           <option value="delete">删除分类</option>
@@ -661,13 +713,13 @@ export function MaterialLibraryWorkspace({
                           aria-label={`管理分类 ${category.name}`}
                           title="分类操作"
                           onClick={() => setManagingCategoryId(category.id)}
-                          disabled={busy}
+                          disabled={categoryOrderDisabled}
                         >
                           <MoreHorizontal size={14} />
                         </NativeButton>
                       )}
                     </span>
-                  ) : undefined,
+                  ),
                 }
               })}
               onSelect={(key) => showCategory(Number(key.slice('category:'.length)))}

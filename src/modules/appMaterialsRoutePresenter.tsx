@@ -187,6 +187,8 @@ export function createAppMaterialsRoutePresenter({
       onRenameGroup: libraryActions.renameMaterialGroup,
       onTogglePinGroup: libraryActions.togglePinnedMaterialGroup,
       pinnedGroupIds: data?.settings.pinnedMaterialGroupIds ?? [],
+      onTogglePinCategory: libraryActions.togglePinnedMaterialCategory,
+      pinnedCategoryIds: data?.settings.pinnedMaterialCategoryIds ?? [],
     },
     libraryDialog: library.dialogOpen ? {
       files: imports.onNotice && imports.openLibraryFileImport ? { onNotice: imports.onNotice, onExtract: (file) => { imports.openLibraryFileImport?.(file); return Promise.resolve() }, maxExtractBytes: data?.importPolicy?.maxFileBytes ?? undefined } : undefined,

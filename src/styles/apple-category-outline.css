@@ -132,6 +132,7 @@
 /* 宽屏触控仍显示树形目录；展开和整理操作使用完整触控区域。 */
 @media (pointer: coarse) {
   .category-outline { --category-disclosure-size: var(--apple-touch-height); }
+  .category-outline-drag-handle { min-width: var(--apple-touch-height); min-height: var(--apple-touch-height); }
   .category-outline-row > .category-outline-actions { grid-column: 2 / -1; }
 }
 
@@ -258,3 +259,9 @@
     color: var(--apple-selected);
   }
 }
+
+/* 拖放只标识插入位置，实际层级和排序在保存成功后由数据源更新。 */
+.category-outline [data-drop-position="before"] { box-shadow: inset 0 2px var(--apple-accent); }
+.category-outline [data-drop-position="after"] { box-shadow: inset 0 -2px var(--apple-accent); }
+/* 尺寸与按压反馈复用公共图标按钮，手柄仅独占拖动手势。 */
+.category-outline-drag-handle { touch-action: none; }

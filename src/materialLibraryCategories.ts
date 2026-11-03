@@ -18,7 +18,10 @@ export type MaterialCategoryIndex = {
 }
 
 /** Shares category maps across one render while keeping descendant sets on demand to bound memory. */
-export function createMaterialCategoryIndex(categories: MaterialCategory[]): MaterialCategoryIndex {
+export function createMaterialCategoryIndex(
+  categories: MaterialCategory[],
+  pinnedCategoryIds: ReadonlySet<number> = new Set(),
+): MaterialCategoryIndex {
   const knownIds = new Set(categories.map((category) => category.id))
   const byId = new Map(categories.map((category) => [category.id, category]))
   const children = new Map<number | null, MaterialCategory[]>()
@@ -33,7 +36,9 @@ export function createMaterialCategoryIndex(categories: MaterialCategory[]): Mat
     children.set(parentId, siblings)
   }
   for (const siblings of children.values()) {
-    siblings.sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0) || left.id - right.id)
+    // 置顶只改变同级展示顺序，保留树结构及取消置顶后的持久化顺序。
+    siblings.sort((left, right) => Number(pinnedCategoryIds.has(right.id)) - Number(pinnedCategoryIds.has(left.id))
+      || (left.sortOrder ?? 0) - (right.sortOrder ?? 0) || left.id - right.id)
   }
   const pathCache = new Map<number, string>()
   const stablePathIds = new Set<number>()

@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Check, ChevronDown, ChevronLeft, ChevronRight, GripVertical } from 'lucide-react'
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -9,6 +9,7 @@ import {
 import { categoryOutlineSiblingMetadata, visibleCategoryOutlineNodes, type CategoryOutlineNode } from './categoryOutlineModel'
 import { NativeButton } from './NativeButton'
 import { nativeClassNames } from './nativeClassNames'
+import { useCategoryOutlineReorder, type CategoryOutlineReorder } from './useCategoryOutlineReorder'
 
 const MAX_VISUAL_DEPTH = 8
 const TYPEAHEAD_RESET_MS = 700
@@ -22,6 +23,9 @@ export type CategoryOutlineProps = {
   selectedKey: string | null
   onSelect: (key: string) => void
   onToggle: (key: string) => void
+  onReorder?: CategoryOutlineReorder
+  canReorder?: (sourceKey: string, targetKey: string) => boolean
+  reorderDisabled?: boolean
 }
 
 export function CategoryOutline({
@@ -33,7 +37,11 @@ export function CategoryOutline({
   selectedKey,
   onSelect,
   onToggle,
+  onReorder,
+  canReorder,
+  reorderDisabled = false,
 }: CategoryOutlineProps) {
+  const { rootRef, rowProps, handleProps, handleKeyDown: handleReorderKeyDown, clearTarget } = useCategoryOutlineReorder(nodes, onReorder, canReorder, reorderDisabled)
   const visibleNodes = useMemo(() => visibleCategoryOutlineNodes(nodes), [nodes])
   const nodeByKey = useMemo(() => new Map(nodes.map((node) => [node.key, node])), [nodes])
   const siblingMetadata = useMemo(() => categoryOutlineSiblingMetadata(nodes), [nodes])
@@ -63,6 +71,7 @@ export function CategoryOutline({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>, node: CategoryOutlineNode) => {
     if (event.target !== event.currentTarget) return
+    if (handleReorderKeyDown(event, node)) return
     const index = visibleNodes.findIndex((candidate) => candidate.key === node.key)
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
@@ -104,6 +113,20 @@ export function CategoryOutline({
     }
   }
 
+  const renderDragHandle = (node: CategoryOutlineNode) => onReorder ? (
+    <NativeButton
+      className="category-outline-drag-handle native-icon-action compact quiet"
+      type="button"
+      aria-label={`拖动排序 ${node.label}`}
+      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+      title="拖动调整同级顺序，或按 Alt+↑/↓"
+      onClick={(event) => event.stopPropagation()}
+      {...handleProps(node)}
+    >
+      <GripVertical size={14} aria-hidden="true" />
+    </NativeButton>
+  ) : null
+
   const renderDesktopNode = (node: CategoryOutlineNode) => {
     const siblings = siblingMetadata.get(node.key)
     const selected = selectedKey === node.key
@@ -118,7 +141,9 @@ export function CategoryOutline({
           if (element) rowRefs.current.set(node.key, element)
           else rowRefs.current.delete(node.key)
         }}
+        {...rowProps(node)}
         role="treeitem"
+        aria-keyshortcuts={onReorder ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
         aria-expanded={node.hasChildren ? node.expanded : undefined}
         aria-level={node.depth + 1}
         aria-posinset={siblings?.position ?? 1}
@@ -153,12 +178,13 @@ export function CategoryOutline({
           {node.description ? <small>{node.description}</small> : null}
         </span>
         {node.meta !== undefined ? <small className="category-outline-meta">{node.meta}</small> : null}
-        {node.actions ? (
+        {node.actions || onReorder ? (
           <span
             className="category-outline-actions"
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
           >
+            {renderDragHandle(node)}
             {node.actions}
           </span>
         ) : null}
@@ -169,7 +195,14 @@ export function CategoryOutline({
   const mobileParent = mobileParentKey ? nodeByKey.get(mobileParentKey) : undefined
   const mobileNodes = nodes.filter((node) => node.parentKey === mobileParentKey)
   return (
-    <div className={nativeClassNames('category-outline', `category-outline-${density}`, className)}>
+    <div
+      className={nativeClassNames('category-outline', `category-outline-${density}`, className)}
+      ref={rootRef}
+      data-reorderable={Boolean(onReorder) || undefined}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) clearTarget()
+      }}
+    >
       {/* 空分类没有 treeitem，使用命名组保留上下文，避免声明一棵无节点的树。 */}
       <div className="category-outline-tree" role={visibleNodes.length ? 'tree' : 'group'} aria-label={ariaLabel}>
         {visibleNodes.map(renderDesktopNode)}
@@ -196,7 +229,7 @@ export function CategoryOutline({
           {mobileNodes.map((node) => {
             const selected = selectedKey === node.key
             return (
-              <div className={nativeClassNames('category-outline-mobile-row', selected && 'selected')} role="listitem" key={node.key}>
+              <div className={nativeClassNames('category-outline-mobile-row', selected && 'selected')} role="listitem" key={node.key} {...rowProps(node)}>
                 {node.content ? (
                   <span
                     className="category-outline-mobile-edit"
@@ -232,7 +265,7 @@ export function CategoryOutline({
                     <ChevronRight size={16} />
                   </NativeButton>
                 ) : null}
-                {node.actions ? <span className="category-outline-actions">{node.actions}</span> : null}
+                {node.actions || onReorder ? <span className="category-outline-actions">{renderDragHandle(node)}{node.actions}</span> : null}
               </div>
             )
           })}

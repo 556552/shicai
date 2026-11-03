@@ -1,0 +1,1 @@
+export function normalizePinnedMaterialCategoryIds(value: unknown): number[]
