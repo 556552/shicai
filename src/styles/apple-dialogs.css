@@ -1164,8 +1164,9 @@
     gap: var(--apple-space-3);
     scrollbar-gutter: auto;
   }
-  .material-library-dialog .material-input-tabs { display: flex; width: 360px; height: calc(var(--apple-control-height) + var(--apple-space-0-5)); gap: var(--apple-space-0-5); padding: var(--apple-segment-padding) var(--apple-space-1); border: 0; border-radius: var(--apple-radius-control); }
-  .material-library-dialog .material-input-tabs > button { flex: 1 1 0; min-width: 0; height: 32px; min-height: 32px; }
+  /* 轨道由按钮与内边距撑高，避免固定总高小于按钮导致选中背景下溢。 */
+  .material-library-dialog .material-input-tabs { padding: var(--apple-segment-padding) var(--apple-space-1); border: 0; border-radius: var(--apple-radius-control); }
+  .material-library-dialog .material-input-tabs > button { height: auto; min-height: max(var(--apple-control-height), calc(var(--apple-segment-height) - var(--apple-segment-padding) * 2)); }
   .material-library-dialog .material-input-tabs > button > svg,
   .material-library-dialog .bulk-area > .toolbar.split .button-row > button > :is(svg, .native-button-icon) { display: none; }
   .material-library-dialog .bulk-area > textarea { height: 100px; min-height: 100px; padding: var(--apple-space-3); border-radius: var(--apple-radius-panel); }
@@ -1290,9 +1291,19 @@
   background: transparent;
 }
 
+/* 各宽度共用等分布局，避免窄屏时行内按钮换行或选中态改变宽度。 */
 .material-library-dialog .material-input-tabs {
-  width: 360px;
-  max-width: 100%;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  max-width: 360px;
+  gap: var(--apple-space-0-5);
+}
+
+.material-library-dialog .material-input-tabs > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 var(--apple-space-1);
 }
 
 .material-library-dialog .complex-material-editor {
