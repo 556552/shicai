@@ -54,6 +54,7 @@ const RESOURCE_COMMANDS = new Map(Object.entries({
   files: [
     'update_library_file_directories', 'upload_library_file', 'delete_library_file', 'restore_library_file', 'move_library_file',
     'clear_library_files', 'retry_library_file_preview', 'archive_library_file_resources',
+    'library_file_preview_ready',
     'copy_group', 'merge_groups', 'archive_group', 'delete_group', 'rename_group',
   ],
   'action-counter': ['increment_action_counter', 'reset_action_counter', 'save_action_counter_config'],
@@ -100,7 +101,11 @@ const RESOURCE_COMMANDS = new Map(Object.entries({
     'delete_material_relation', 'delete_material_relation_type', 'rebuild_graph_projection',
     'save_material_relation', 'save_material_relation_type',
   ],
+  // 目录容量与最近更新时间包含库文件、资源及持久化预览，文件变更须同步失效素材库目录。
   materials: [
+    'update_library_file_directories', 'upload_library_file', 'delete_library_file', 'restore_library_file',
+    'move_library_file', 'clear_library_files', 'retry_library_file_preview', 'archive_library_file_resources',
+    'library_file_preview_ready',
     'add_complex_items', 'add_items', 'add_items_with_fields', 'adjust_memory_weights',
     'apply_auto_tag_rules', 'apply_config_template', 'archive_group', 'assign_groups_to_category',
     'batch_delete_items', 'batch_handle_memory_leeches', 'batch_replace_items',

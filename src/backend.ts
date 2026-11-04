@@ -456,6 +456,10 @@ export async function libraryFileRequestContext(signal?: AbortSignal) {
     apiBase, assertActive, headers: authorizedHeaders(), requestId: requestId(),
     timeoutMs: LARGE_TRANSFER_TIMEOUT_MS, rejectAccess: rejectDirectRequestAccess,
     formatError: friendlyErrorMessage,
+    publishInvalidation(body: unknown) {
+      const invalidation = responseInvalidation(body)
+      if (invalidation) publishBackendInvalidation(invalidation)
+    },
   }
 }
 

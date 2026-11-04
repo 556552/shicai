@@ -170,4 +170,24 @@ describe('HTTP mutation invalidations', () => {
     expect(streamEvents).toEqual([9201])
     expect(httpEvents).toEqual([9202])
   })
+
+  it('refreshes file metadata once whether same-client SSE or the HTTP response arrives first', () => {
+    const events: number[] = []
+    const expected: number[] = []
+    const unsubscribe = subscribeServerChanges(['materials'], (event) => events.push(event.eventId))
+    let version = 12_000
+    try {
+      for (const command of ['upload_library_file', 'delete_library_file', 'restore_library_file', 'move_library_file', 'clear_library_files', 'retry_library_file_preview', 'archive_library_file_resources']) {
+        for (const httpFirst of [false, true]) {
+          version += 1
+          const payload = { command, eventId: version, sourceClientId: backendClientId(), resources: [{ name: 'materials', version }] }
+          if (httpFirst) publishBackendInvalidation(payload)
+          applyServerInvalidation(payload)
+          if (!httpFirst) publishBackendInvalidation(payload)
+          expected.push(version)
+        }
+      }
+    } finally { unsubscribe() }
+    expect(events).toEqual(expected)
+  })
 })

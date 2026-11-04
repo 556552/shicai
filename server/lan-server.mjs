@@ -256,7 +256,7 @@ sharedChangeEvents = CHANGE_EVENTS_SHARED_ENABLED
     })
   : null
 sharedChangeEvents?.start()
-setLibraryFilePreviewChangeListener((id) => changeEvents.publish({ command: 'library_file_preview_ready', resources: ['files'], fileId: id }))
+setLibraryFilePreviewChangeListener(() => changeEvents.publishCommand('library_file_preview_ready'))
 
 // Browser 后端按业务域组合命令，路由层仍只依赖扁平 commands 表。
 const commands = mergeCommandDomains({
@@ -539,9 +539,10 @@ async function handleRequest(req, res, requestIdValue) {
         const temporaryPath = path.join(directory, 'original.bin')
         const actualSize = await readRawBodyToFile(req, declaredSize ?? LIBRARY_FILE_MAX_BYTES, temporaryPath)
         if (declaredSize !== null && actualSize !== declaredSize) throw new Error('上传文件长度不一致')
-        const result = await maintenanceBarrier.runShared(() => notifyingCommands.upload_library_file({
-          ...metadata, [BINARY_LIBRARY_UPLOAD]: temporaryPath,
-        }, req))
+        const result = await maintenanceBarrier.runShared(() => withCommandResponseMode(
+          requestedCommandResponseMode(req),
+          () => notifyingCommands.upload_library_file({ ...metadata, [BINARY_LIBRARY_UPLOAD]: temporaryPath }, req),
+        ))
         logAudit(req, 'upload_library_file', requestIdValue)
         await enqueueCommittedWebhook('upload_library_file', { actor: actorLabel(req), command: 'upload_library_file', requestId: requestIdValue })
         sendJson(res, 200, result)

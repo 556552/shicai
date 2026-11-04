@@ -3,6 +3,8 @@
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  /* 固定高度目录仍按内容撑开每行，说明和编辑控件不能被 auto 轨道压缩裁切。 */
+  grid-auto-rows: max-content;
   align-content: start;
   gap: var(--apple-space-3);
   overflow-x: hidden;
@@ -162,25 +164,25 @@
   }
 }
 
-/* 窄内容区改成名称、操作一行，带标签的时间与容量下一行，避免横向滚动。 */
+/* 窄目录让操作按需换行，时间与容量置于末行，避免把库名挤成零宽。 */
 @container material-library-catalog (max-width: 800px) {
   .material-library-list-heading {
     display: none;
   }
 
   .material-library-grid[data-view="list"] .material-library-card {
-    grid-template-columns: minmax(0, 1fr) auto;
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--apple-space-1-5) var(--apple-space-2);
   }
 
-  .material-library-grid[data-view="list"] .material-library-card-actions {
-    grid-column: 2;
-    grid-row: 1;
+  .material-library-grid[data-view="list"] .material-library-card-main {
+    flex: 1 1 200px;
   }
 
   .material-library-row-metadata {
-    grid-column: 1 / -1;
-    grid-row: 2;
+    order: 1;
+    flex-basis: 100%;
     display: flex;
     flex-wrap: wrap;
     gap: var(--apple-space-1) var(--apple-space-3);

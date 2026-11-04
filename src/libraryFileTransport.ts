@@ -55,7 +55,7 @@ export async function uploadLibraryFile(file: File, options: {
     request.open('POST', `${apiBase}/api/library-files/upload?${query}`)
     request.withCredentials = true
     request.timeout = context.timeoutMs
-    for (const [name, value] of Object.entries({ ...headers, 'content-type': file.type || 'application/octet-stream', 'x-request-id': id })) request.setRequestHeader(name, value)
+    for (const [name, value] of Object.entries({ ...headers, 'content-type': file.type || 'application/octet-stream', 'x-request-id': id, 'x-response-mode': 'invalidation' })) request.setRequestHeader(name, value)
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) options.onProgress?.(Math.round(event.loaded / event.total * 100))
     }
@@ -73,6 +73,8 @@ export async function uploadLibraryFile(file: File, options: {
         }
         const result = body as LibraryFileUploadResult
         if (!result.file || !Number.isSafeInteger(result.file.id)) throw new Error('服务器未返回有效的文件保存结果')
+        // 成功写响应直接刷新目录；与先到的 SSE 共用版本去重，断线时也不会留下旧容量。
+        context.publishInvalidation(body)
         options.onProgress?.(100)
         resolve(result)
       } catch (error) { reject(error instanceof Error ? error : new Error(String(error))) }

@@ -128,6 +128,29 @@ test('changeResourcesForCommand keeps read-only commands silent', () => {
   assert.deepEqual(changeResourcesForCommand('load_app_data', { groupId: 9 }), [])
 })
 
+test('file writes invalidate library metadata and advance materials versions', () => {
+  const broker = createChangeEventBroker()
+  const commands = [
+    'update_library_file_directories', 'upload_library_file', 'delete_library_file', 'restore_library_file',
+    'move_library_file', 'clear_library_files', 'retry_library_file_preview', 'archive_library_file_resources',
+    'library_file_preview_ready',
+  ]
+  try {
+    for (const [index, command] of commands.entries()) {
+      const changes = changeResourcesForCommand(command, { groupId: 8 })
+      assert.deepEqual(changes.map((change) => change.name).sort(), ['analytics', 'files', 'materials'], command)
+      assert.deepEqual(changes.find((change) => change.name === 'materials').scope, { groupIds: [8] })
+      const event = broker.publishCommand(command, { groupId: 8 })
+      assert.equal(event.resources.find((change) => change.name === 'materials').version, index + 1)
+    }
+    // 刷新目录与文件读取不会再产生变更，后台预览完成只通知一次，不形成刷新循环。
+    for (const command of ['load_app_resources', 'list_library_files', 'get_library_file']) {
+      assert.deepEqual(changeResourcesForCommand(command, { groupId: 8 }), [])
+    }
+    assert.equal(broker.snapshot().versions.materials, commands.length)
+  } finally { broker.close() }
+})
+
 test('quote clicks publish an entity patch without reloading quote collections', () => {
   const changes = changeResourcesForCommand('record_quote_click', { id: 5 }, {
     id: 5,

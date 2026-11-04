@@ -1,13 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { downloadLibraryFileResource, fetchBackendResource, fetchLibraryFileResource } from './libraryFileTransport'
+import { downloadLibraryFileResource, fetchBackendResource, fetchLibraryFileResource, uploadLibraryFile } from './libraryFileTransport'
 
-const guard = vi.hoisted(() => ({ assertActive: vi.fn(), rejectAccess: vi.fn() }))
+const guard = vi.hoisted(() => ({ assertActive: vi.fn(), rejectAccess: vi.fn(), publishInvalidation: vi.fn() }))
 vi.mock('./backend', () => ({
   BackendResponseError: class extends Error {}, isTauriRuntime: () => false, openLibraryFileDownload: vi.fn(),
-  libraryFileRequestContext: () => Promise.resolve({ apiBase: 'https://service.example.test/work', assertActive: guard.assertActive, headers: { 'x-access-token': 'fixture-resource-token' }, rejectAccess: guard.rejectAccess }),
+  libraryFileRequestContext: () => Promise.resolve({ apiBase: 'https://service.example.test/work', assertActive: guard.assertActive, headers: { 'x-access-token': 'fixture-resource-token' }, rejectAccess: guard.rejectAccess, publishInvalidation: guard.publishInvalidation }),
 }))
-beforeEach(() => { guard.assertActive.mockReset(); guard.rejectAccess.mockReset(); vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('resource'))) })
+beforeEach(() => { guard.assertActive.mockReset(); guard.rejectAccess.mockReset(); guard.publishInvalidation.mockReset(); vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('resource'))) })
 afterEach(() => vi.unstubAllGlobals())
+
+describe('文件上传资源刷新', () => {
+  it('上传成功保留文件结果并发布写响应，SSE断线时也能刷新目录容量', async () => {
+    const result = { file: { id: 7 }, message: '已保存', response: { mode: 'invalidation', change: { command: 'upload_library_file', eventId: 1, resources: [{ name: 'materials', version: 1 }] } } }
+    const request = {
+      upload: {}, open: vi.fn(), setRequestHeader: vi.fn(), status: 200, responseText: JSON.stringify(result),
+      onload: () => {}, send: () => queueMicrotask(() => request.onload()),
+    }
+    vi.stubGlobal('XMLHttpRequest', function () { return request })
+    await expect(uploadLibraryFile(new File(['abc'], 'sample.txt'), { groupId: 1 })).resolves.toEqual(result)
+    expect(request.setRequestHeader).toHaveBeenCalledWith('x-response-mode', 'invalidation')
+    expect(guard.publishInvalidation).toHaveBeenCalledExactlyOnceWith(result)
+  })
+})
 
 describe('授权资源传输', () => {
   it('助手复用身份头、Cookie和作用域，并禁止凭据重定向', async () => {

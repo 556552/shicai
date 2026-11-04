@@ -184,6 +184,14 @@ export const RETRYABLE_COMMAND_NAMES = [
 // 中文注释：这些写命令的调用方只消费消息和局部结果，完整 AppData 由资源失效后统一按当前视图重载。
 // 新命令必须先确认界面不依赖 data 中的新实体 ID，才能加入此表，避免为省流量破坏交互一致性。
 export const INVALIDATION_RESPONSE_COMMAND_NAMES = [
+  // 文件 ID 留在 file/resource 局部结果中；同源 SSE 与 HTTP 均需刷新库容量，按版本只应用一次。
+  'upload_library_file',
+  'delete_library_file',
+  'restore_library_file',
+  'move_library_file',
+  'clear_library_files',
+  'retry_library_file_preview',
+  'archive_library_file_resources',
   'update_library_file_directories',
   'apply_auto_tag_rules',
   'archive_group',
