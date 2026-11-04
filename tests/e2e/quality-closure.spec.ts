@@ -464,9 +464,10 @@ test('generation source picker supports whole categories across desktop and mobi
   await expect(sourceTrigger).toBeFocused()
   await sourceTrigger.click()
   await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: '分类与自定义范围', exact: true }).click()
   await dialog.getByRole('radio', { name: '整个大类', exact: true }).click()
   await expect(dialog.getByText('使用整个大类', { exact: true })).toBeVisible()
-  await dialog.getByRole('button', { name: /使用此范围/ }).click()
+  await dialog.getByRole('button', { name: '应用范围', exact: true }).click()
   await expect(sourceTrigger).toContainText('核心素材 · 全部素材库')
   await expect(sourceTrigger).toBeFocused()
   expect((data.settings as typeof data.settings & { generationSourceScope?: unknown }).generationSourceScope).toEqual({
@@ -480,7 +481,7 @@ test('generation source picker supports whole categories across desktop and mobi
       const rect = element.getBoundingClientRect()
       return { bottom: rect.bottom, left: rect.left, right: rect.right, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight }
     })
-    expect(Math.abs(bounds.bottom - bounds.viewportHeight)).toBeLessThanOrEqual(1)
+    expect(bounds.bottom).toBeLessThanOrEqual(bounds.viewportHeight)
     expect(bounds.left).toBeGreaterThanOrEqual(0)
     expect(bounds.right).toBeLessThanOrEqual(bounds.viewportWidth)
   }

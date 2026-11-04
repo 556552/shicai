@@ -57,7 +57,6 @@
 .result-export-dialog .button-row > button:first-child { width: 76px; min-width: 76px; }
 .result-export-dialog .button-row > button:nth-child(2) { width: 64px; min-width: 64px; }
 .result-save-failure-content .button-row > button:nth-child(2) { width: 76px; min-width: 76px; }
-.generator-source-apply > .primary { width: 76px; min-width: 76px; padding-inline: var(--apple-space-3); }
 .generator-workspace-page .text-result-empty p:has(> small) { display: grid; gap: var(--apple-space-2); }
 .generator-workspace-page .text-result-empty p > small { display: block; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 .history-page .history-formatted-preview .display-markdown { --apple-reader-font-scale: 1; --apple-reader-leading: var(--apple-leading-caption); }

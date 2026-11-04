@@ -197,6 +197,7 @@ export function useAppGenerationDomainController({
     persistence: {
       activateGroup: dataRuntime.activateGroup,
       persistSettings: display.persistSettings,
+      saveSettingsInOrder: dataRuntime.saveSettingsInOrder,
     },
     setters: {
       setGenerationSourceScope: source.setScope,

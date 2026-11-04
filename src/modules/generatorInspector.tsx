@@ -1,5 +1,5 @@
 import { Check, ChevronRight, Layers, Pin, Settings } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import '../styles/apple-category-outline.css'
 import '../styles/apple-generator-source.css'
 import '../styles/apple-generator-home.css'
@@ -196,6 +196,12 @@ function GeneratorSourcePicker({
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [pinnedOnly, setPinnedOnly] = useState(false)
+  const [hideEmpty, setHideEmpty] = useState(false)
+  const [applying, setApplying] = useState(false)
+  const [applyFailed, setApplyFailed] = useState(false)
+  const applyingRef = useRef(false)
+  const groupListRef = useRef<HTMLDivElement>(null)
   const [advanced, setAdvanced] = useState(false)
   const [draft, setDraft] = useState<GenerationSourceScope | null>(scope)
   const [categoryKey, setCategoryKey] = useState<CategoryKey>(() => categoryKeyForScope(scope, groups))
@@ -213,6 +219,7 @@ function GeneratorSourcePicker({
     [categoryIndex, selectedCategoryId],
   )
   const visibleGroups = groups.filter((group) => {
+    if (pinnedOnly && !pinnedGroupSet.has(group.id) || hideEmpty && !(group.enabledCount ?? 0)) return false
     if (normalizedQuery) {
       const categoryName = group.categoryId == null ? '未分类' : categoryIndex.path(group.categoryId)
       return `${group.name} ${categoryName}`.toLocaleLowerCase().includes(normalizedQuery)
@@ -241,6 +248,21 @@ function GeneratorSourcePicker({
           ? (smartViews.find((view) => view.id === draft.smartViewId)?.itemCount ?? 0) > 0
         : false
 
+  const selectedGroups = draft?.kind === 'group' ? groups.filter((group) => group.id === draft.groupId)
+    : draft?.kind === 'custom' ? groups.filter((group) => draftGroupIds.has(group.id)) : draft?.kind === 'category' ? categoryGroups : []
+  const selectedAvailableCount = draft?.kind === 'smartView' ? smartViews.find((view) => view.id === draft.smartViewId)?.itemCount ?? 0
+    : selectedGroups.reduce((total, group) => total + (group.enabledCount ?? 0), 0)
+  // 只在重新打开时定位已选项；搜索和多选时不抢回用户的滚动位置。
+  useEffect(() => {
+    if (!open) return
+    const frame = window.requestAnimationFrame(() => {
+      const list = groupListRef.current
+      const selected = list?.querySelector<HTMLElement>('[aria-checked="true"]')
+      if (list && selected) list.scrollTop += selected.getBoundingClientRect().top - list.getBoundingClientRect().top
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [open])
+
   const close = () => setOpen(false)
   const openPicker = () => {
     const nextCategoryKey = categoryKeyForScope(scope, groups)
@@ -249,6 +271,9 @@ function GeneratorSourcePicker({
     setCategoryKey(nextCategoryKey)
     outlinePreference.revealCategory(categoryIdFromKey(nextCategoryKey))
     setQuery('')
+    setPinnedOnly(false)
+    setHideEmpty(false)
+    setApplyFailed(false)
     setOpen(true)
   }
   const changeKind = (kind: GenerationSourceScope['kind']) => {
@@ -302,10 +327,18 @@ function GeneratorSourcePicker({
     setDraft({ kind: 'custom', groupIds: [...next] })
   }
   const apply = async () => {
-    if (!draft || !canApply) return
-    if (await onChange(draft) === false) return
-    performSensoryFeedback('selection')
-    close()
+    if (!draft || !canApply || disabled || applyingRef.current) return
+    applyingRef.current = true
+    setApplying(true)
+    setApplyFailed(false)
+    try {
+      if (await onChange(draft) === false) { setApplyFailed(true); return }
+      performSensoryFeedback('selection')
+      close()
+    } finally {
+      applyingRef.current = false
+      setApplying(false)
+    }
   }
 
   const browsingGroup = selectedGroupId != null
@@ -346,8 +379,16 @@ function GeneratorSourcePicker({
       ) : null}
       {open ? (
         <DialogPortal>
-          <NativeDialog className="generator-source-dialog" overlayClassName="generator-source-backdrop" label="选择生成范围" title="选择生成范围" closeIcon={<NativeAssetIcon asset={closeAsset} size={18} />} onClose={close}>
-            <div className="generator-source-content">
+          <NativeDialog className="generator-source-dialog" overlayClassName="generator-source-backdrop" label="选择生成范围" title="选择生成范围" closeIcon={<NativeAssetIcon asset={closeAsset} size={18} />} onClose={close} data-dialog-busy={applying} footer={(
+            <>
+              <span className="generator-source-summary"><small>已选择</small><strong title={generationScopeLabel(draft, groups, categoryIndex, smartViews)}>{generationScopeLabel(draft, groups, categoryIndex, smartViews)}</strong><small role="status">{applyFailed ? '范围未保存，请重试' : `${selectedAvailableCount} 条可用素材`}</small></span>
+              <div className="generator-source-apply">
+                <NativeButton className="native-action-button" disabled={applying} onClick={close}>取消</NativeButton>
+                <NativeButton className="native-action-button primary" type="button" disabled={!canApply || disabled} busy={applying} busyLabel="正在应用范围" onClick={apply}>应用范围</NativeButton>
+              </div>
+            </>
+          )}>
+            <div className="generator-source-content" inert={applying || disabled}>
               <div className="generator-source-mode">
                 <NativeSegmentedControl
                   label="生成范围类型"
@@ -367,8 +408,16 @@ function GeneratorSourcePicker({
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   aria-label="查找生成范围"
+                  placeholder="搜索素材库名称或分类路径"
+                  type="search"
                 />
               </label> : null}
+              {draft?.kind !== 'smartView' ? <div className="generator-source-tools">
+                <NativeButton className="generator-source-advanced-toggle native-action-button compact" aria-expanded={advanced} onClick={() => { if (advanced) changeKind('group'); setAdvanced(!advanced) }}>{advanced ? '返回素材库' : '分类与自定义范围'}</NativeButton>
+                <NativeCheckbox checked={pinnedOnly} onChange={(event) => setPinnedOnly(event.target.checked)} label="仅看置顶" />
+                <NativeCheckbox checked={hideEmpty} onChange={(event) => setHideEmpty(event.target.checked)} label="隐藏空库" />
+                <small role="status">{visibleGroups.length} 个素材库</small>
+              </div> : null}
               {draft?.kind === 'smartView' ? (
                 <SmartViewSourcePanel
                   disabled={disabled}
@@ -416,7 +465,7 @@ function GeneratorSourcePicker({
                     }}
                   />
                 </nav> : null}
-                <div className="generator-source-groups" role={draft?.kind === 'custom' ? 'group' : 'radiogroup'} aria-label="素材库">
+                <div className="generator-source-groups" ref={groupListRef} role={draft?.kind === 'custom' ? 'group' : 'radiogroup'} aria-label="素材库">
                   {draft?.kind === 'category' && !normalizedQuery ? (
                     <NativeButton className={categoryAvailableCount ? 'generator-category-scope selected' : 'generator-category-scope disabled'} type="button" disabled={!categoryAvailableCount} onClick={() => setDraft({ kind: 'category', categoryId: categoryIdFromKey(categoryKey) })}>
                       <span><strong>使用整个大类</strong><small>{categoryGroups.length} 个素材库 · {categoryAvailableCount} 条可用素材</small></span>
@@ -447,20 +496,16 @@ function GeneratorSourcePicker({
                           else setDraft({ kind: 'group', categoryId: group.categoryId ?? null, groupId: group.id })
                         }}
                       >
-                        <span><strong>{group.name}{pinnedGroupSet.has(group.id) ? <> <Pin size={12} aria-label="已置顶" /></> : null}</strong><small>{advanced ? `${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材 · ${materialGroupCategoryPath(group, categoryIndex)}` : `${group.enabledCount ?? 0} 条可用${scope?.kind === 'group' && scope.groupId === group.id ? ' · 当前范围' : ''}`}</small></span>
-                        {advanced && selected ? <Check size={17} /> : null}
+                        <span><strong>{group.name}{pinnedGroupSet.has(group.id) ? <> <Pin size={12} aria-label="已置顶" /></> : null}</strong><small title={materialGroupCategoryPath(group, categoryIndex)}>{materialGroupCategoryPath(group, categoryIndex)}</small><small>{(group.enabledCount ?? 0) ? `${group.enabledCount} 可用 / ${group.itemCount} 条素材` : '0 条可用 · 请先启用或添加素材'}{scope?.kind === 'group' && scope.groupId === group.id ? ' · 当前范围' : ''}</small></span>
+                        {selected ? <Check size={17} aria-label="已选择" /> : null}
                       </NativeButton>
                     )
                   })}
                   {!visibleGroups.length && draft?.kind !== 'category' ? (
-                    <div className="generator-source-empty"><strong>没有匹配的素材库</strong><small>可以切换大类或清除搜索条件。</small></div>
+                    <div className="generator-source-empty"><strong>没有匹配的素材库</strong><small>可以切换大类或清除搜索条件。</small>{normalizedQuery || pinnedOnly || hideEmpty ? <NativeButton className="native-action-button" onClick={() => { setQuery(''); setPinnedOnly(false); setHideEmpty(false) }}>清除搜索与筛选</NativeButton> : null}</div>
                   ) : null}
                 </div>
               </div></>}
-              <div className="generator-source-apply">
-                <NativeButton className="native-action-button primary" type="button" disabled={!canApply} onClick={() => void apply()}>应用范围</NativeButton>
-                {draft?.kind !== 'smartView' ? <NativeButton className="generator-source-advanced-toggle" aria-expanded={advanced} onClick={() => { if (advanced) changeKind('group'); setAdvanced(!advanced) }}>{advanced ? '返回素材库' : '分类与自定义范围'}</NativeButton> : null}
-              </div>
             </div>
           </NativeDialog>
         </DialogPortal>

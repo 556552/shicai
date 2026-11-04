@@ -1,9 +1,10 @@
 import { expect, type Page } from '@playwright/test'
 
 type Category = { id: number; name: string; parentId: number | null; sortOrder: number; groupCount: number; itemCount: number; createdAt: string; updatedAt: string }
+type FixtureGroup = { id: number; name: string; categoryId: number | null; itemCount?: number; enabledCount?: number }
 type Move = { id: number; parentId: number | null; beforeCategoryId: number | null }
 
-export async function openCategories(page: Page, options: { multipleGroups?: boolean; settings?: Record<string, unknown>; categoryNames?: Record<number, string> } = {}) {
+export async function openCategories(page: Page, options: { groups?: FixtureGroup[]; multipleGroups?: boolean; settings?: Record<string, unknown>; categoryNames?: Record<number, string> } = {}) {
   const createdAt = '2026-11-03 10:00:00'
   const category = (id: number, name: string, sortOrder: number, parentId: number | null = null): Category => ({ id, name: options.categoryNames?.[id] ?? name, sortOrder, parentId, groupCount: 1, itemCount: 1, createdAt, updatedAt: createdAt })
   const items = [{ id: 1, groupId: 1, itemType: 'text', title: null, value: '分类排序验收素材', tags: [], enabled: true, weight: 1, revision: 1, assetCount: 0, contentHash: null, createdAt, updatedAt: createdAt }]
@@ -11,7 +12,9 @@ export async function openCategories(page: Page, options: { multipleGroups?: boo
     activeGroupId: 1, dbConfig: { driver: 'sqlite', database: 'category_ordering', path: '/tmp/category-ordering-fixture.sqlite3', host: '', user: '', password: '', port: 0 },
     status: { ok: true, message: '分类排序验收' },
     categories: [category(1, '工作', 0), category(2, '学习', 1), category(3, '生活', 2), category(4, '归档', 3), category(11, '项目甲', 0, 1), category(12, '项目乙', 1, 1)],
-    groups: (options.multipleGroups ? ['甲库', '乙库', '丙库', '跨分类库'] : ['分类测试库']).map((name, index) => ({ id: index + 1, name, categoryId: index === 3 ? 2 : 1, sortOrder: index, itemCount: 1, enabledCount: 1, createdAt, updatedAt: createdAt })), items,
+    groups: (options.groups ?? (options.multipleGroups ? ['甲库', '乙库', '丙库', '跨分类库'] : ['分类测试库'])
+      .map((name, index) => ({ id: index + 1, name, categoryId: index === 3 ? 2 : 1 })))
+      .map((group, index) => ({ sortOrder: index, itemCount: 1, enabledCount: 1, createdAt, updatedAt: createdAt, ...group })), items,
     materialPage: { total: 1, limit: 60, offset: 0, hasMore: false },
     history: [], historyPage: { total: 0, limit: 60, offset: 0, hasMore: false }, presets: [], tagStats: [],
     quoteGroups: [{ id: 1, name: '默认语录库', itemCount: 0, createdAt, updatedAt: createdAt }], quoteItems: [],

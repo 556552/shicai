@@ -13,8 +13,7 @@ export async function commitGenerationSource(
     groups: SourceGroup[]
     categories: SourceCategory[]
     selectedGroupId: number | null
-    selectGroup: (groupId: number) => Promise<boolean>
-    persist: (scope: GenerationSourceScope) => void
+    persist: (scope: GenerationSourceScope) => Promise<unknown>
     update: (scope: GenerationSourceScope) => void
     onInvalid: () => void
   },
@@ -24,9 +23,9 @@ export async function commitGenerationSource(
     options.onInvalid()
     return false
   }
-  if (normalized.kind === 'group' && normalized.groupId !== options.selectedGroupId && !(await options.selectGroup(normalized.groupId))) return false
+  // 先保存范围和默认库，再切换本地选择；失败后用户可在原弹窗重试。
+  await options.persist(normalized)
   options.update(normalized)
-  options.persist(normalized)
   return true
 }
 

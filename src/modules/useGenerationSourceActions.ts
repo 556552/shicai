@@ -8,6 +8,7 @@ import type {
   MaterialTypeFilter,
   MaterialWeightFilter,
 } from './appSupport'
+import { errorMessage } from './appSupport'
 import { loadGenerationSourceActions } from './appLazyLoaders'
 import type { useSmartViewBackend } from './backendHooks'
 import type { GenerationSourceScope } from './generationSource'
@@ -30,6 +31,7 @@ type GenerationSourceState = {
 type GenerationSourcePersistence = {
   activateGroup: (groupId: number) => void
   persistSettings: (partial: Partial<AppSettings>) => Promise<void>
+  saveSettingsInOrder: (partial: Partial<AppSettings>) => Promise<unknown>
 }
 
 type GenerationSourceSetters = {
@@ -79,7 +81,7 @@ export function useGenerationSourceActions({
     setMaterialTypeFilter,
     setMaterialWeightFilter,
   } = importTarget
-  const { activateGroup, persistSettings } = persistence
+  const { activateGroup, persistSettings, saveSettingsInOrder } = persistence
   const { setGenerationSourceScope, setNotice, setSelectedMixedGroupIds } = setters
   const { backend: smartViewBackend, items: smartViewItems, setItems: setSmartViews } = smartViews
   const {
@@ -120,21 +122,28 @@ export function useGenerationSourceActions({
   }
 
   async function changeGenerationSource(nextScope: GenerationSourceScope) {
+    if (!data?.status.ok) return false
     const { commitGenerationSource } = await loadGenerationSourceActions()
     return commitGenerationSource(nextScope, {
       groups: materialLibraryGroups,
       categories: data?.categories ?? [],
       selectedGroupId,
-      selectGroup,
       onInvalid: () => setNotice('当前没有可用的生成范围'),
       update: (scope) => {
+        if (scope.kind === 'group' && scope.groupId !== selectedGroupId) {
+          activateGroup(scope.groupId)
+          setSelectedMixedGroupIds(new Set([scope.groupId]))
+        }
         setGenerationSourceScope(scope)
         if (scope.kind === 'custom') setSelectedMixedGroupIds(new Set(scope.groupIds))
       },
-      persist: (scope) => void persistSettings({
+      persist: (scope) => saveSettingsInOrder({
         generationSourceScope: scope,
         ...(scope.kind === 'group' ? { defaultGroupId: scope.groupId } : {}),
       }),
+    }).catch((error: unknown) => {
+      setNotice(errorMessage(error))
+      return false
     })
   }
 
