@@ -19,21 +19,43 @@ export function createGenerationHierarchyStage(): GenerationHierarchyStage {
   return { options: { selectedIds, count, seed, allowRepeat }, draw: null }
 }
 
+/** UI 与实际请求共用同一份就绪判断，避免空池按钮可点但提交后才报错。 */
+export function generationHierarchyReadiness(
+  target: MaterialNodeDrawRequest['target'], options: GenerationHierarchyOptions, candidates: MaterialGroup[],
+) {
+  const count = Number(options.count)
+  const noun = target === 'library' ? '素材库' : '模块素材库'
+  const selection = resolveMaterialHierarchySelection(candidates, options.selectedIds)
+  let message: string | null = null
+  if (!Number.isSafeInteger(count) || count < 1 || count > MAX_GENERATION_COUNT) message = `抽取数量必须为 1 至 ${MAX_GENERATION_COUNT} 的整数`
+  else if (selection.unavailableIds.length) message = `有 ${selection.unavailableIds.length} 个已选${noun}已失效，请重新确认候选范围`
+  else if (!selection.nodes.length) message = `请至少选择一个可用${noun}`
+  else if (!options.allowRepeat && count > selection.nodes.length) message = `不重复模式最多抽取 ${selection.nodes.length} 个${noun}`
+  return { count, selection, message, canDraw: message === null }
+}
+
 export function generationHierarchyRequest(
   source: MaterialNodeDrawRequest['source'], target: MaterialNodeDrawRequest['target'],
   options: GenerationHierarchyOptions, candidates: MaterialGroup[],
 ): MaterialNodeDrawRequest {
-  const count = Number(options.count)
-  const noun = target === 'library' ? '素材库' : '模块素材库'
-  if (!Number.isSafeInteger(count) || count < 1 || count > MAX_GENERATION_COUNT) throw new Error(`抽取数量必须为 1 至 ${MAX_GENERATION_COUNT} 的整数`)
-  const selection = resolveMaterialHierarchySelection(candidates, options.selectedIds)
-  if (selection.unavailableIds.length) throw new Error(`有 ${selection.unavailableIds.length} 个已选${noun}已失效，请重新确认候选范围`)
-  if (!selection.nodes.length) throw new Error(`请至少选择一个可用${noun}`)
-  if (!options.allowRepeat && count > selection.nodes.length) throw new Error(`不重复模式最多抽取 ${selection.nodes.length} 个${noun}`)
+  const readiness = generationHierarchyReadiness(target, options, candidates)
+  if (readiness.message) throw new Error(readiness.message)
   return {
-    source, target, count, allowRepeat: options.allowRepeat, seed: options.seed.trim() || undefined,
-    ...(options.selectedIds === null ? {} : { candidateIds: selection.nodes.map((group) => group.id) }),
+    source, target, count: readiness.count, allowRepeat: options.allowRepeat, seed: options.seed.trim() || undefined,
+    ...(options.selectedIds === null ? {} : { candidateIds: readiness.selection.nodes.map((group) => group.id) }),
   }
+}
+
+/** 标记同轮重复命中，展示次序不改变抽取结果或路径快照。 */
+export function generationHierarchyOccurrences(nodes: ReadonlyArray<Pick<MaterialGroup, 'id'>>) {
+  const totals = new Map<number, number>()
+  const seen = new Map<number, number>()
+  for (const node of nodes) totals.set(node.id, (totals.get(node.id) ?? 0) + 1)
+  return nodes.map((node, index) => {
+    const occurrence = (seen.get(node.id) ?? 0) + 1
+    seen.set(node.id, occurrence)
+    return { order: index + 1, occurrence, total: totals.get(node.id) ?? 1 }
+  })
 }
 
 export function completeGenerationHierarchyDraw(

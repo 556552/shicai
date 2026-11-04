@@ -5,12 +5,13 @@ import type { GenerationSourceScope } from './generationSource'
 import type { MaterialHierarchyTrace } from './materialHierarchyTypes'
 
 type GroupScope = Extract<GenerationSourceScope, { kind: 'group' }>
-type PendingGeneration = { scope: GroupScope; resolve: (generated: boolean) => void }
+type FailureHandler = (message: string) => void
+type PendingGeneration = { scope: GroupScope; resolve: (generated: boolean) => void; reject: (reason: unknown) => void }
 type Options = {
   groups: MaterialGroup[]
   scope: GenerationSourceScope | null
-  changeSource: (scope: GenerationSourceScope) => Promise<boolean>
-  generate: () => Promise<boolean>
+  changeSource: (scope: GenerationSourceScope, onFailure?: FailureHandler) => Promise<boolean>
+  generate: (onFailure?: FailureHandler) => Promise<boolean>
   openFullscreen: () => Promise<void>
 }
 
@@ -30,11 +31,14 @@ export function useGenerationHierarchyActions({ groups, scope, changeSource, gen
           && scope.categoryId === pending.scope.categoryId && scope.includeModules === pending.scope.includeModules
           && JSON.stringify(scope.itemSelection) === JSON.stringify(pending.scope.itemSelection)
           && JSON.stringify(scope.selectionPath) === JSON.stringify(pending.scope.selectionPath)
-        const generated = applied && await generate()
+        if (!applied) throw new Error('生成范围已变化，请重新选择当前素材库')
+        let failure = ''
+        const generated = await generate((message) => { failure = message })
+        if (!generated && failure) throw new Error(failure)
         if (generated) await openFullscreen()
         pending.resolve(generated)
-      } catch {
-        pending.resolve(false)
+      } catch (reason) {
+        pending.reject(reason)
       } finally {
         locked.current = false
         setPending(null)
@@ -45,7 +49,7 @@ export function useGenerationHierarchyActions({ groups, scope, changeSource, gen
   async function generateFromGroup(id: number, itemIds?: number[], trace?: MaterialHierarchyTrace) {
     if (locked.current) return false
     const group = groups.find((entry) => entry.id === id)
-    if (!group || group.contentMode === 'modules' || !isMaterialGroupUsable(group, new Map(groups.map((entry) => [entry.id, entry])))) return false
+    if (!group || group.contentMode === 'modules' || !isMaterialGroupUsable(group, new Map(groups.map((entry) => [entry.id, entry])))) throw new Error('素材库已移出或不可用，请重新抽取')
     locked.current = true
     const nextScope: GroupScope = {
       kind: 'group', categoryId: group.categoryId ?? null, groupId: id,
@@ -53,11 +57,12 @@ export function useGenerationHierarchyActions({ groups, scope, changeSource, gen
       ...(trace ? { selectionPath: trace } : {}),
     }
     try {
-      if (!await changeSource(nextScope)) { locked.current = false; return false }
-      return await new Promise<boolean>((resolve) => setPending({ scope: nextScope, resolve }))
-    } catch {
+      let failure = ''
+      if (!await changeSource(nextScope, (message) => { failure = message })) throw new Error(failure || '素材范围未保存，请重试')
+      return await new Promise<boolean>((resolve, reject) => setPending({ scope: nextScope, resolve, reject }))
+    } catch (reason) {
       locked.current = false
-      return false
+      throw reason
     }
   }
 

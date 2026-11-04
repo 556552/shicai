@@ -178,6 +178,7 @@ export function createGeneratorRouteViewModel(
       pageSize: MATERIAL_LIBRARY_PAGE_SIZE,
       onDrawNodes: drawMaterialNodesBackend,
       onGenerateGroup: actions.hierarchy,
+      onOpenMaterials: (id) => id == null ? actions.openMaterialsWorkspace() : actions.openMaterialLibrary(id),
     },
     recent: recent ? {
       source: historySourceName(recent),
@@ -240,7 +241,7 @@ export function createGeneratorRouteViewModel(
       onClose: () => generationFeedback.setIntentVisible(false),
     } : null,
     progress: core.progress ? {
-      cancelDisabled: false,
+      cancelDisabled: core.progress.cancelRequested === true,
       current: core.progress.current,
       detail: core.progress.detail,
       label: core.progress.label,

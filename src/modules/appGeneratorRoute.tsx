@@ -1,8 +1,10 @@
 import { ListPlus, Pencil, Save, X } from 'lucide-react'
-import { lazy, Suspense, useState, type ComponentProps } from 'react'
+import { Activity, lazy, Suspense, useState, type ComponentProps } from 'react'
 import type { ResultDisplayMode } from '../displayEngine'
+import type { GenerationProgressView } from './generationProgress'
 import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeTextField } from '../ui/native'
 import { AmbientSurface } from './AmbientSurface'
+import { DeferredComponent } from '../ui/DeferredComponent'
 import {
   GeneratorWorkspaceOverview,
   LoadMoreButton,
@@ -16,19 +18,18 @@ import { useDisplayAreaTools } from './useDisplayAreaTools'
 import { WorkspaceIcon, WorkspacePageHeader } from './workspaceIdentity'
 
 // 分类逐层生成按需加载，普通生成保留原有加载边界。
-const GenerationHierarchyWorkspace = lazy(() => import('./GenerationHierarchyWorkspace').then((module) => ({ default: module.GenerationHierarchyWorkspace })))
+const loadGenerationHierarchy = (retry: boolean) => retry
+  ? import('./GenerationHierarchyWorkspace?retry').then((module) => module.GenerationHierarchyWorkspace)
+  : import('./GenerationHierarchyWorkspace').then((module) => module.GenerationHierarchyWorkspace)
+
+function GenerationHierarchyWorkspace(props: ComponentProps<(typeof import('./GenerationHierarchyWorkspace'))['GenerationHierarchyWorkspace']>) {
+  return <DeferredComponent load={loadGenerationHierarchy} componentProps={props} label="分类逐层生成" errorClassName="native-empty-state" />
+}
 
 // 查找条只在按下 ⌘F 或点开按钮后才需要，整套检索逻辑不该压在生成页首屏。
 const FindInPageBar = lazy(() => import('./FindInPageBar').then((module) => ({ default: module.FindInPageBar })))
 
-export type AppGenerationProgressView = {
-  cancelDisabled: boolean
-  current: number
-  detail: string
-  label: string
-  onCancel: () => void
-  total: number
-}
+export type { GenerationProgressView as AppGenerationProgressView } from './generationProgress'
 
 export type AppGeneratorResultEditorView = {
   createLibraryDisabled: boolean
@@ -71,7 +72,7 @@ export type AppGeneratorRouteProps = {
   hierarchy?: ComponentProps<typeof GenerationHierarchyWorkspace>
   intent: ComponentProps<typeof GenerationIntentPanel> | null
   overview: ComponentProps<typeof GeneratorWorkspaceOverview>
-  progress: AppGenerationProgressView | null
+  progress: GenerationProgressView | null
   result: AppGeneratorResultView
   recent?: { source: string; count: number; format: string } | null
   onOpenHistory?: () => void
@@ -81,6 +82,8 @@ export type AppGeneratorRouteProps = {
 export function AppGeneratorRoute({ active, hierarchy, intent, overview, progress, result, recent, onOpenHistory }: AppGeneratorRouteProps) {
   const [feedbackFocused, setFeedbackFocused] = useState(false)
   const [hierarchyMode, setHierarchyMode] = useState(false)
+  const [visited, setVisited] = useState(active)
+  const [hierarchyVisited, setHierarchyVisited] = useState(false)
   const {
     closeFind,
     copyRich,
@@ -105,16 +108,20 @@ export function AppGeneratorRoute({ active, hierarchy, intent, overview, progres
     setFeedbackFocused(true)
     result.feedback?.onAssess(value, reason)
   }} onRegenerate={() => { setFeedbackFocused(false); return result.feedback?.onRegenerate() }} /> : null
-  if (!active) return null
+  if (active && !visited) setVisited(true)
+  if (!active && !visited) return null
   // 已有素材时使用工作台空态；首次使用仍保留示例、导入和添加素材的真实入口。
   const readyToGenerate = !result.text && result.presentation.kind === 'text'
     && !result.presentation.text.libraryEmpty && !result.presentation.text.currentGroupEmpty
 
   // 意图与反馈使用顺序阅读布局，只有首页设置和结果需要双栏。
   return (
+    <Activity mode={active ? 'visible' : 'hidden'}>
     <section className={`workspace-module-page generator-workspace-page${intentFocused || showFeedback ? ' generator-feedback-focus' : ' generator-home-page'}`}>
-      {hierarchy ? <div style={{ gridColumn: '1 / -1' }}><NativeSegmentedControl label="生成方式" value={hierarchyMode ? 'hierarchy' : 'content'} onChange={(value) => setHierarchyMode(value === 'hierarchy')} options={[{ value: 'content', label: '素材内容' }, { value: 'hierarchy', label: '分类逐层生成' }]} /></div> : null}
-      {hierarchyMode && hierarchy ? <div style={{ gridColumn: '1 / -1' }}><Suspense fallback={<p role="status">正在加载分类逐层生成…</p>}><GenerationHierarchyWorkspace {...hierarchy} contentBasics={overview.basics} contentOptions={overview.options} /></Suspense></div> : <>
+      {hierarchy ? <div className="generator-source-mode" style={{ gridColumn: '1 / -1' }}><NativeSegmentedControl label="生成方式" value={hierarchyMode ? 'hierarchy' : 'content'} onChange={(value) => { setHierarchyMode(value === 'hierarchy'); if (value === 'hierarchy') setHierarchyVisited(true) }} options={[{ value: 'content', label: '素材内容' }, { value: 'hierarchy', label: '分类逐层生成' }]} /></div> : null}
+      {/* 首次使用才载入；切换方式或工作区时暂停 effects，保留各自的选择、草稿和抽取结果。 */}
+      {hierarchyVisited && hierarchy ? <Activity mode={hierarchyMode ? 'visible' : 'hidden'}><div style={{ gridColumn: '1 / -1' }}><GenerationHierarchyWorkspace {...hierarchy} contentBasics={overview.basics} contentOptions={overview.options} progress={progress} /></div></Activity> : null}
+      <Activity mode={hierarchyMode && hierarchy ? 'hidden' : 'visible'}>
       {intentFocused || showFeedback ? <>
         <WorkspacePageHeader className="generation-feedback-title" module="generator" title="随机生成" eyebrow={null} description={null} />
         {intentFocused && intent ? <>
@@ -259,7 +266,8 @@ export function AppGeneratorRoute({ active, hierarchy, intent, overview, progres
         </footer>
       ) : null}
       </>}
-      </>}
+      </Activity>
     </section>
+    </Activity>
   )
 }

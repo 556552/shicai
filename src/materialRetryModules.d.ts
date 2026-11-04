@@ -11,3 +11,9 @@ declare module '*materialComposerPanel?retry' {
 declare module '*materialTextWriter?retry' {
   export const saveMaterialText: typeof import('./modules/materialTextWriter')['saveMaterialText']
 }
+declare module '*GenerationHierarchyWorkspace?retry' {
+  export const GenerationHierarchyWorkspace: typeof import('./modules/GenerationHierarchyWorkspace')['GenerationHierarchyWorkspace']
+}
+declare module '*GenerationItemScopeDialog?retry' {
+  export const GenerationItemScopeDialog: typeof import('./modules/GenerationItemScopeDialog')['GenerationItemScopeDialog']
+}

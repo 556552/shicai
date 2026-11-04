@@ -9,10 +9,10 @@ const groups = [
   { id: 20, name: '课程库乙', categoryId: 1, parentGroupId: null, contentMode: 'modules', itemCount: 0, enabledCount: 0, moduleCount: 1, availableModuleCount: 1, aggregateItemCount: 1, aggregateEnabledCount: 1 },
   { id: 21, name: '课程乙模块一', categoryId: 1, parentGroupId: 20, contentMode: 'direct', itemCount: 1, enabledCount: 1 },
   { id: 30, name: '待录入课程库', categoryId: 1, parentGroupId: null, contentMode: 'modules', itemCount: 0, enabledCount: 0, moduleCount: 0, availableModuleCount: 0, aggregateItemCount: 0, aggregateEnabledCount: 0 },
-]
+] satisfies NonNullable<Parameters<typeof openCategories>[1]>['groups']
 
-async function openManagement(page: Page) {
-  const state = await openCategories(page, { groups })
+async function openManagement(page: Page, fixtureGroups = groups) {
+  const state = await openCategories(page, { groups: fixtureGroups })
   const requests: string[] = []
   let nextId = 100
   page.on('request', (request) => {
@@ -46,6 +46,14 @@ async function openManagement(page: Page) {
       parent.aggregateItemCount = modules.reduce((total, group) => total + group.itemCount, 0)
     }
     await route.fulfill({ json: { message: '管理操作已完成', groupId, data: state.data } })
+  })
+  // 真实设置写入会按默认库返回 AppData；局部夹具也需保持这个导航契约。
+  await page.route('**/api/save_app_settings', async (route) => {
+    const { settings } = route.request().postDataJSON() as { settings: Record<string, unknown> }
+    state.settingsWrites.push(settings)
+    Object.assign(state.data.settings, settings)
+    if (typeof settings.defaultGroupId === 'number') state.data.activeGroupId = settings.defaultGroupId
+    await route.fulfill({ json: { message: '设置已保存', data: state.data } })
   })
   await page.getByRole('button', { name: '素材库与模块管理', exact: true }).click()
   const workspace = page.getByLabel('素材库结构管理', { exact: true })
@@ -91,17 +99,41 @@ test('ordinary libraries keep their direct path and containers open management w
 test('management creates empty module containers and modules that remain editable', async ({ page }) => {
   const { workspace, requests } = await openManagement(page)
   await expectManagementOnly(workspace)
+  const librarySearch = workspace.getByRole('searchbox', { name: '查找素材库', exact: true })
+  await librarySearch.fill('不存在的旧搜索')
+  await expect(workspace.getByText('没有匹配的素材库', { exact: true })).toBeVisible()
+  await workspace.getByRole('button', { name: '清除搜索', exact: true }).click()
+  await expect(librarySearch).toHaveValue('')
+  await librarySearch.fill('另一个旧搜索')
   await workspace.getByRole('button', { name: '新建素材库', exact: true }).click()
   await workspace.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('新建课程')
   await workspace.getByRole('combobox', { name: '新建素材库形式', exact: true }).selectOption('modules')
+  await expect(workspace).toContainText('创建后先添加模块素材库')
   await workspace.getByRole('button', { name: '创建', exact: true }).click()
-  await workspace.getByRole('button', { name: '打开素材库 新建课程', exact: true }).click()
+  await expect(librarySearch).toHaveValue('')
+  await expect(workspace.getByRole('status')).toContainText('已创建「新建课程」')
+  await workspace.getByRole('button', { name: '进入添加模块', exact: true }).click()
   await expect(workspace.getByRole('heading', { name: '新建课程', exact: true })).toBeVisible()
-  await workspace.getByRole('button', { name: '新建模块素材库', exact: true }).click()
+  await expect(workspace).toContainText('先添加模块，再进入模块录入素材')
+  await workspace.getByRole('button', { name: '添加第一个模块', exact: true }).click()
   await workspace.getByRole('textbox', { name: '新模块素材库名称', exact: true }).fill('待整理模块')
+  const moduleSearch = workspace.getByRole('searchbox', { name: '查找模块素材库', exact: true })
+  await moduleSearch.fill('旧模块搜索')
   await workspace.getByRole('button', { name: '创建', exact: true }).click()
+  await expect(moduleSearch).toHaveValue('')
   await expect(workspace.getByRole('button', { name: '打开模块素材库 待整理模块', exact: true })).toBeEnabled()
   await expectManagementOnly(workspace)
+  await workspace.getByRole('button', { name: '进入录入素材', exact: true }).click()
+  await expect(page.locator('.material-library-dialog')).toContainText('待整理模块')
+  await page.getByRole('button', { name: '关闭素材库内容', exact: true }).click()
+  await workspace.getByRole('button', { name: '返回库列表', exact: true }).click()
+  await workspace.getByRole('button', { name: '新建素材库', exact: true }).click()
+  await workspace.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('新建普通库')
+  await workspace.getByRole('combobox', { name: '新建素材库形式', exact: true }).selectOption('direct')
+  await expect(workspace).toContainText('创建后直接进入素材库')
+  await workspace.getByRole('button', { name: '创建', exact: true }).click()
+  await workspace.getByRole('button', { name: '进入录入素材', exact: true }).click()
+  await expect(page.locator('.material-library-dialog')).toContainText('新建普通库')
   expect(requests).toEqual([])
 })
 
@@ -147,4 +179,52 @@ test('pinned and recent parent-library shortcuts open management without changin
   expect(state.settingsWrites.some((settings) => settings.defaultGroupId === 10 || settings.defaultGroupId === 20)).toBe(false)
   await openShortcut('置顶：原有普通素材库')
   await expect(page.locator('.material-library-dialog')).toBeVisible()
+})
+
+test('management preserves each library search and identifies same-name modules by their source path', async ({ page }) => {
+  const { workspace, requests } = await openManagement(page, [...groups,
+    { id: 41, name: '同名模块', categoryId: 1, parentGroupId: 10, contentMode: 'direct', itemCount: 0, enabledCount: 0 },
+    { id: 42, name: '同名模块', categoryId: 1, parentGroupId: 20, contentMode: 'direct', itemCount: 0, enabledCount: 0 },
+  ])
+  const librarySearch = workspace.getByRole('searchbox', { name: '查找素材库', exact: true })
+  const moduleSearch = workspace.getByRole('searchbox', { name: '查找模块素材库', exact: true })
+  await librarySearch.fill('课程库')
+  await workspace.getByRole('button', { name: '打开素材库 课程库甲', exact: true }).click()
+  await moduleSearch.fill('课程甲')
+  await workspace.getByRole('button', { name: '返回库列表', exact: true }).click()
+  await expect(librarySearch).toHaveValue('课程库')
+  await workspace.getByRole('button', { name: '打开素材库 课程库乙', exact: true }).click()
+  await expect(moduleSearch).toHaveValue('')
+  await moduleSearch.fill('课程乙')
+  await workspace.getByRole('button', { name: '返回库列表', exact: true }).click()
+  await workspace.getByRole('button', { name: '打开素材库 课程库甲', exact: true }).click()
+  await expect(moduleSearch).toHaveValue('课程甲')
+  await workspace.getByRole('button', { name: '返回库列表', exact: true }).click()
+  await workspace.getByRole('button', { name: '打开素材库 待录入课程库', exact: true }).click()
+  const source = workspace.getByRole('combobox', { name: '选择迁入的已有素材库', exact: true })
+  await expect(source.locator('option[value="41"]')).toHaveText('工作 › 课程库甲 › 同名模块')
+  await expect(source.locator('option[value="42"]')).toHaveText('工作 › 课程库乙 › 同名模块')
+  await source.selectOption('41')
+  await workspace.getByRole('button', { name: '迁入模块', exact: true }).click()
+  await expect(workspace.getByRole('button', { name: '打开模块素材库 同名模块', exact: true })).toBeVisible()
+  expect(requests).toEqual([])
+})
+
+test('an empty classification offers creation and returns to the new library classification', async ({ page }, testInfo) => {
+  const { workspace } = await openManagement(page)
+  await workspace.getByRole('button', { name: '返回素材库', exact: true }).click()
+  const category = page.locator(`.material-category-outline .category-outline-${testInfo.project.use.isMobile ? 'mobile-list' : 'tree'} [data-category-key="category:3"]`)
+  await category.locator('.category-outline-label').click()
+  await expect(page.getByText('当前大类还没有素材库', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '在当前大类新建素材库', exact: true }).click()
+  await page.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('其他分类的新父库')
+  await page.getByRole('combobox', { name: '新素材库所属分类', exact: true }).selectOption('2')
+  await page.getByRole('combobox', { name: '新素材库形式', exact: true }).selectOption('modules')
+  await page.getByRole('button', { name: '创建并打开', exact: true }).click()
+  await expect(workspace.getByRole('heading', { name: '其他分类的新父库', exact: true })).toBeVisible()
+  await expect(workspace.getByRole('button', { name: '添加第一个模块', exact: true })).toBeVisible()
+  await workspace.getByRole('button', { name: '返回库列表', exact: true }).click()
+  await workspace.getByRole('button', { name: '返回素材库', exact: true }).click()
+  await expect(page.locator('.material-library-card-main').filter({ hasText: '其他分类的新父库' })).toBeVisible()
+  await expect(page.locator('.material-library-card-main').filter({ hasText: '原有普通素材库' })).toHaveCount(0)
 })

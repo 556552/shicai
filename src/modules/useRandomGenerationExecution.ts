@@ -494,17 +494,17 @@ export function useRandomGenerationExecution({
     }).join('\n')
   }
 
-  async function generateWithOutcome() {
+  async function generateWithOutcome(onFailure?: (message: string) => void) {
     setGenerationError(null)
     const count = Math.max(1, Math.floor(Number.isFinite(generationCount) ? generationCount : 1))
-    if (count > MAX_GENERATION_COUNT) {
-      setNotice(`生成数量不能超过 ${MAX_GENERATION_COUNT} 条`)
+    const fail = (message: string) => {
+      setGenerationError(message)
+      setNotice(message)
+      onFailure?.(message)
       return false
     }
-    if (randomPoolRisk.errors.length) {
-      setNotice(randomPoolRisk.errors[0])
-      return false
-    }
+    if (count > MAX_GENERATION_COUNT) return fail(`生成数量不能超过 ${MAX_GENERATION_COUNT} 条`)
+    if (randomPoolRisk.errors.length) return fail(randomPoolRisk.errors[0])
     const dailyReviewLimit = data?.settings.memoryMaxDailyReviews ?? 50
     if (data?.settings.memoryEnabled && data.settings.memoryAutoAddHistory && count >= dailyReviewLimit) {
       const confirmed = await requestConfirm({
@@ -598,7 +598,10 @@ export function useRandomGenerationExecution({
       }
       } catch (error) {
         // 取消不当作失败；原错误仍交给 runAction 回显并维护忙态。
-        if (!generationController.signal.aborted) setGenerationError(errorMessage(error))
+        if (!generationController.signal.aborted) {
+          setGenerationError(errorMessage(error))
+          onFailure?.(errorMessage(error))
+        }
         throw error
       }
       })
@@ -646,7 +649,7 @@ export function useRandomGenerationExecution({
       if (refs.abortController.current === generationController) refs.abortController.current = null
       setGenerationProgress(null)
     }
-    return generated
+    return generated && !refs.cancelRequested.current
   }
 
   async function generate() {

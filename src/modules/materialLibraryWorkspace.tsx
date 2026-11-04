@@ -296,6 +296,7 @@ export function MaterialLibraryWorkspace({
     if (!name || busy || !statusOk) return
     const categoryId = categories.some((category) => category.id === newGroupCategoryId) ? newGroupCategoryId : null
     if (await onCreateGroup(name, categoryId, newGroupDescription.trim(), { contentMode: newGroupContentMode })) {
+      showCategory(categoryId ?? 'unclassified')
       if (newGroupContentMode === 'modules') setHierarchyContext({ categoryId, libraryName: name })
       closeGroupCreation()
     }
@@ -921,7 +922,7 @@ export function MaterialLibraryWorkspace({
                           autoFocus
                         />
                         <NativeTextArea aria-label={`素材库说明 ${group.name}`} value={renameGroupDescription} onChange={(event) => setRenameGroupDescription(event.target.value)} maxLength={2000} rows={2} disabled={busy} />
-                        <small>{group.contentMode === 'modules' ? `${group.moduleCount ?? 0} 个模块 · ${group.aggregateEnabledCount ?? 0} 条可用素材` : `${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材`} · {categoryName}</small>
+                        <small>{group.contentMode === 'modules' ? `模块式素材库 · ${group.moduleCount ?? 0} 个模块 · ${group.aggregateEnabledCount ?? 0} 条可用素材` : `普通素材库 · ${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材`} · {categoryName}</small>
                       </span>
                     </div>
                   ) : organizing ? (
@@ -1001,11 +1002,11 @@ export function MaterialLibraryWorkspace({
                 icon={<WorkspaceIcon module="materials" size="empty" />}
                 title={groups.length ? '当前大类还没有素材库' : statusOk ? '还没有素材库' : '素材库暂时无法载入'}
                 description={groups.length
-                  ? '可以进入整理模式，把已有素材库归入这个大类。'
+                  ? '在当前大类新建素材库，或进入整理模式归入已有素材库。'
                   : statusOk
                     ? '先创建一个素材库，再导入文本、图片或文档素材。'
                     : '连接恢复前仍可尝试创建；如果失败，等就绪后刷新再试。'}
-                action={groups.length ? null : (
+                action={groups.length ? <NativeButton className="native-action-button primary" type="button" onClick={startGroupCreation} disabled={busy || !statusOk}>在当前大类新建素材库</NativeButton> : (
                   <div className="empty-guide-actions">
                     <NativeButton className="native-action-button primary" type="button" onClick={startGroupCreation} disabled={busy}>
                       <Plus size={16} />
@@ -1135,7 +1136,7 @@ function MaterialCardCopy({ active, categoryName, group }: { active: boolean; ca
         <strong>{group.name}</strong>
         {active ? <em>当前</em> : null}
       </span>
-      <small>{group.contentMode === 'modules' ? `${group.moduleCount ?? 0} 个模块 · ${group.aggregateEnabledCount ?? 0} 条可用素材` : `${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材`} · {categoryName}</small>
+      <small>{group.contentMode === 'modules' ? `模块式素材库 · ${group.moduleCount ?? 0} 个模块 · ${group.aggregateEnabledCount ?? 0} 条可用素材` : `普通素材库 · ${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材`} · {categoryName}</small>
       {group.description ? <small className="material-library-description" title={group.description}>{group.description}</small> : null}
     </span>
   )

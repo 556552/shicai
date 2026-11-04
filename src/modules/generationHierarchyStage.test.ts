@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { generateRandomSelection } from '../randomEngine'
 import type { MaterialGroup } from './appSupport'
-import { completeGenerationHierarchyDraw, createGenerationHierarchyStage, generationHierarchyRequest } from './generationHierarchyStage'
+import { completeGenerationHierarchyDraw, createGenerationHierarchyStage, generationHierarchyRequest, generationHierarchyReadiness, generationHierarchyOccurrences } from './generationHierarchyStage'
 import { materialHierarchyTrace } from './materialHierarchy'
 import type { MaterialNodeDrawResult } from './materialHierarchyTypes'
 
@@ -53,4 +53,26 @@ describe('generation hierarchy stage requests and completed results', () => {
     expect(completed.libraryTrace).toEqual(trace)
     expect(completed.request).toMatchObject({ source: { kind: 'library', groupId: 10 }, target: 'module', candidateIds: [1] })
   })
+})
+
+it('exposes the same preflight readiness used by buttons and actual requests', () => {
+  const { options } = createGenerationHierarchyStage()
+  const ready = generationHierarchyReadiness('library', options, candidates)
+  expect(ready.canDraw).toBe(true)
+  expect(ready.selection.nodes).toHaveLength(2)
+  for (const configuration of [{ ...options, selectedIds: [] }, { ...options, selectedIds: [99] }, { ...options, count: '3' }, { ...options, count: '' }]) {
+    const readiness = generationHierarchyReadiness('library', configuration, candidates)
+    expect(readiness.canDraw).toBe(false)
+    expect(() => generationHierarchyRequest(source, 'library', configuration, candidates)).toThrow(readiness.message!)
+  }
+  expect(generationHierarchyReadiness('module', options, []).message).toContain('模块素材库')
+})
+
+it('distinguishes repeated cards by draw order without modifying their IDs or result order', () => {
+  const nodes = [group(2), group(1), group(2), group(2), group(1)]
+  expect(generationHierarchyOccurrences(nodes)).toEqual([
+    { order: 1, occurrence: 1, total: 3 }, { order: 2, occurrence: 1, total: 2 },
+    { order: 3, occurrence: 2, total: 3 }, { order: 4, occurrence: 3, total: 3 }, { order: 5, occurrence: 2, total: 2 },
+  ])
+  expect(nodes.map((node) => node.id)).toEqual([2, 1, 2, 2, 1])
 })

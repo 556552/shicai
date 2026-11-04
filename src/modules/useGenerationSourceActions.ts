@@ -121,14 +121,15 @@ export function useGenerationSourceActions({
     return true
   }
 
-  async function changeGenerationSource(nextScope: GenerationSourceScope) {
-    if (!data?.status.ok) return false
+  async function changeGenerationSource(nextScope: GenerationSourceScope, onFailure?: (message: string) => void) {
+    const fail = (message: string) => { setNotice(message); onFailure?.(message); return false }
+    if (!data?.status.ok) return fail('服务暂不可用，请恢复连接后重试')
     const { commitGenerationSource } = await loadGenerationSourceActions()
     return commitGenerationSource(nextScope, {
       groups: materialLibraryGroups,
       categories: data?.categories ?? [],
       selectedGroupId,
-      onInvalid: () => setNotice('当前没有可用的生成范围'),
+      onInvalid: () => { fail('当前没有可用的生成范围，请重新选择') },
       update: (scope) => {
         if (scope.kind === 'group' && scope.groupId !== selectedGroupId) {
           activateGroup(scope.groupId)
@@ -141,10 +142,7 @@ export function useGenerationSourceActions({
         generationSourceScope: scope,
         ...(scope.kind === 'group' ? { defaultGroupId: scope.groupId } : {}),
       }),
-    }).catch((error: unknown) => {
-      setNotice(errorMessage(error))
-      return false
-    })
+    }).catch((error: unknown) => fail(errorMessage(error)))
   }
 
   async function saveSmartView(draft: SmartViewDraft) {
