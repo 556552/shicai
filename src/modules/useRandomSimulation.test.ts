@@ -53,12 +53,12 @@ describe('random simulation probabilities', () => {
     expect(run.options.backend.loadRandomItemStats).toHaveBeenCalledWith(items.map((entry) => entry.id))
   })
 
-  it('uses the sampling cap after duplicate content weights are combined', async () => {
+  it('preserves combined content weights in simulated expected rates', async () => {
     const items = [item(1, 1_000_000), item(2, 1_000_000), item(3, 1_000_000)]
     items[1].contentHash = items[0].contentHash
     const run = simulation(items, false)
     await run.runRandomSimulation(1)
     const [row] = run.getRows()
-    expect(row.expectedRate).toBe(0.5)
+    expect(row.expectedRate).toBe(row.itemId === 1 ? 2 / 3 : 1 / 3)
   })
 })

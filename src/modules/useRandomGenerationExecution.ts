@@ -165,6 +165,17 @@ function randomQuotaSeedValue(rule: RandomQuotaRule) {
   return rule.scope === 'custom' ? JSON.stringify(rule.value) : String(rule.value)
 }
 
+/** 列表翻页结束也可能只是搜索结果；用库目录启用数和唯一 ID 确认本地候选完整。 */
+function hasCompleteLoadedRandomPool(data: AppData | null, groupId: number | null, items: MaterialItem[]) {
+  const group = data?.groups.find((entry) => entry.id === groupId)
+  const enabledCount = group?.enabledCount
+  return Boolean(group && !group.archived && !data?.materialPage?.hasMore
+    && typeof enabledCount === 'number' && Number.isSafeInteger(enabledCount) && enabledCount > 0
+    && items.length === enabledCount
+    && items.every((item) => item.enabled && item.groupId === groupId && Number.isSafeInteger(item.id) && item.id > 0)
+    && new Set(items.map((item) => item.id)).size === enabledCount)
+}
+
 /** 执行随机抽取、结果构建、历史保存与取消，依赖均由应用壳显式注入。 */
 export function useRandomGenerationExecution({
   applyData,
@@ -380,9 +391,11 @@ export function useRandomGenerationExecution({
       })) }
     }
 
-    const canUseLoadedClientCandidates = !useMixedGroups && enabledItems.length > 0 && !data?.materialPage?.hasMore
-    if (statusOk && !canUseLoadedClientCandidates) {
-      throw randomError instanceof Error ? randomError : new Error(typeof randomError === 'string' && randomError ? randomError : '服务端随机生成失败')
+    // 公平统计和最近历史只在服务端补齐，降级不能悄悄丢失已配置的抽取约束。
+    const canUseLoadedClientCandidates = !useMixedGroups && !randomFairnessRule.enabled && recentHistoryExcludeCount === 0
+      && hasCompleteLoadedRandomPool(data, historyGroupId, enabledItems)
+    if (!canUseLoadedClientCandidates) {
+      throw randomError instanceof Error ? randomError : new Error(typeof randomError === 'string' && randomError ? randomError : '无法确认完整候选池及抽取约束，请恢复服务后重新生成')
     }
     return generateRandomSelection(
       { ...randomRule, engine: 'client' },

@@ -15,21 +15,25 @@ const MAX_WEIGHTED_VALUE = 1_000_000
 const RANDOM_BUFFER_SIZE = 1024
 const randomBuffer = new Uint32Array(RANDOM_BUFFER_SIZE)
 let randomBufferIndex = RANDOM_BUFFER_SIZE
+let randomBufferCrypto: Crypto | undefined
+let randomBufferFill: Crypto['getRandomValues'] | undefined
 
 export function randomFloat() {
-  try {
-    if (globalThis.crypto?.getRandomValues) {
-      if (randomBufferIndex >= randomBuffer.length) {
-        globalThis.crypto.getRandomValues(randomBuffer)
-        randomBufferIndex = 0
-      }
-      return randomBuffer[randomBufferIndex++] / 0x100000000
-    }
-  } catch {
-    return Math.random()
+  const crypto = globalThis.crypto
+  if (typeof crypto?.getRandomValues !== 'function') throw new Error('安全随机源不可用，请使用 HTTPS 或本地安全环境')
+  // 随机源变更后重新取熵，避免旧缓存掩盖失效；失败直接终止抽取，不降级为 Math.random。
+  if (crypto !== randomBufferCrypto || crypto.getRandomValues !== randomBufferFill) randomBufferIndex = randomBuffer.length
+  if (randomBufferIndex >= randomBuffer.length) {
+    crypto.getRandomValues(randomBuffer)
+    randomBufferCrypto = crypto
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- 仅记录方法身份，实际取熵时保留 crypto 接收者。
+    randomBufferFill = crypto.getRandomValues
+    randomBufferIndex = 0
   }
-
-  return Math.random()
+  // 合并 21 + 32 位为精确的 53 位整数，减轻小权重的量化偏差，并保持结果在 [0, 1)。
+  const high = randomBuffer[randomBufferIndex++] >>> 11
+  const low = randomBuffer[randomBufferIndex++]
+  return (high * 0x100000000 + low) / 0x20000000000000
 }
 
 export function createSeededRandom(seed: string) {
@@ -41,6 +45,8 @@ function randomOpenFloat(random: RandomSource) {
 }
 
 export function safeRandomUnit(random: RandomSource) {
+  // 内置安全源的错误必须上抛，不能被自定义 RNG 的兼容逻辑转换为固定的 0。
+  if (random === randomFloat) return random()
   let value: number
   try {
     value = random()
@@ -77,13 +83,16 @@ export function createWeightedSampler<T extends WeightedValue>(
   const sourceItems = Array.isArray(items) ? items : []
   const pool = sourceItems
     .filter(isWeightedItem)
-    .map((item) => ({ item, weight: boundedPositiveWeight(item.weight) }))
+    .map((item) => ({ item, weight: positiveFiniteWeight(item.weight) }))
     .filter((entry) => entry.weight > 0)
   const cumulativeWeights: number[] = []
   let totalWeight = 0
+  const maxWeight = pool.reduce((max, entry) => Math.max(max, entry.weight), 0)
+  // 极端外部权重可能让总和溢出；统一缩放整池，不能单独封顶而改变相对概率。
+  const scale = maxWeight >= Number.MAX_VALUE / pool.length / 2 ? maxWeight : 1
 
   pool.forEach((entry) => {
-    totalWeight += entry.weight
+    totalWeight += entry.weight / scale
     cumulativeWeights.push(totalWeight)
   })
 
@@ -129,7 +138,7 @@ export function weightedSampleWithoutRepeat<T extends WeightedValue>(
   const selected: Array<{ item: T; order: number; score: number }> = []
   sourceItems.forEach((item, order) => {
     if (!isWeightedItem(item)) return
-    const weight = boundedPositiveWeight(item.weight)
+    const weight = positiveFiniteWeight(item.weight)
     if (weight <= 0) return
     const entry = {
       item,
@@ -317,9 +326,12 @@ function stripResultIndex(value: string, includeIndex: boolean) {
 }
 
 export function boundedPositiveWeight(value: unknown) {
-  const weight = safeNumber(value) ?? 0
-  if (!Number.isFinite(weight) || weight <= 0) return 0
-  return Math.min(weight, MAX_WEIGHTED_VALUE)
+  return Math.min(positiveFiniteWeight(value), MAX_WEIGHTED_VALUE)
+}
+
+// 输入权重可设上限，倍增或合并后的有效权重只校验合法性，保留配置的比例。
+export function positiveFiniteWeight(value: unknown) {
+  return Math.max(0, safeNumber(value) ?? 0)
 }
 
 function safeText(value: unknown) {

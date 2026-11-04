@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { downloadTextFileFromBrowser } from '../backend'
-import { boundedPositiveWeight } from '../random'
+import { positiveFiniteWeight } from '../random'
 import {
   prepareRandomSampler,
   type RandomExcludeScope,
@@ -213,7 +213,7 @@ export function useRandomSimulation({
           const id = String(selection.id)
           // 中文注释：历史快照最多保存一万项；模拟概率取实际抽中项，不能把快照之外的候选误记为零。
           const current = hits.get(id) ?? { itemId: selection.id, value: selection.value, hits: 0,
-            expectedRate: totalEffectiveWeight > 0 ? boundedPositiveWeight(selection.weight) / totalEffectiveWeight : 0 }
+            expectedRate: totalEffectiveWeight > 0 ? positiveFiniteWeight(selection.weight) / totalEffectiveWeight : 0 }
           current.hits += 1
           hits.set(id, current)
         })

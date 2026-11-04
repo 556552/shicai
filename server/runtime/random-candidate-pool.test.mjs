@@ -3,6 +3,8 @@ import test from 'node:test'
 import { createRandomRepository } from '../domain/random.repository.mjs'
 import { generateRandomSelection } from '../random-engine.mjs'
 import { generateRandomSelectionAsync } from './random-worker-client.mjs'
+import { clearRandomCandidateCache } from './random-candidate-cache.mjs'
+import { materialRandomCandidates, normalizeRandomPreviousPayload, normalizeRandomRulePayload } from './random-command-runtime.mjs'
 
 test('ephemeral candidate pools use server random without opening the database', async () => {
   const commands = createRandomRepository({
@@ -55,3 +57,37 @@ test('large server random pools run in the bounded worker without changing seede
   assert.deepEqual(actual.itemIds, expected.itemIds)
   assert.equal(actual.meta.poolHash, expected.meta.poolHash)
 })
+
+for (const excludeScope of ['uniqueKey', 'both']) {
+  test(`recent history exclusions include matching content keys in ${excludeScope} mode`, async () => {
+    clearRandomCandidateCache()
+    const items = [
+      { id: 1, groupId: 1, value: '相同内容', contentHash: 'same', weight: 1 },
+      { id: 2, groupId: 1, value: '相同内容', contentHash: 'same', weight: 1 },
+      { id: 3, groupId: 1, value: '其他内容', contentHash: 'other', weight: 1 },
+      { id: 4, groupId: 1, value: '会话已抽取', contentHash: 'session', weight: 1 },
+    ]
+    const conn = {
+      async query(sql) {
+        if (sql.includes('AS dataset_scope')) return [[{ dataset_scope: 'recent-history' }]]
+        if (sql.includes('field_schema_json FROM material_groups')) return [[{ id: 1, field_schema_json: '{}' }]]
+        if (sql.includes('FROM generation_history h')) return [[{ sequence_json: '[1]', legacy_payload: null }]]
+        throw new Error(`Unexpected query: ${sql}`)
+      },
+    }
+    const commands = createRandomRepository({
+      generateRandomSelection, materialRandomCandidates, normalizeRandomPreviousPayload, normalizeRandomRulePayload,
+      loadItems: async () => items,
+      withConfiguredConn: (handler) => handler(conn),
+    })
+    const result = await commands.generate_random_selection({
+      groupId: 1,
+      compact: true,
+      recentHistoryLimit: 1,
+      previous: { selectedUniqueKeys: ['session'] },
+      rule: { count: 1, allowRepeat: false, seed: 'recent-history-key', excludePrevious: true, excludeScope },
+    })
+    assert.deepEqual(result.itemIds, [3])
+    assert.equal(result.diagnostics.previousExcludedCount, 3)
+  })
+}

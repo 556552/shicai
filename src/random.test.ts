@@ -131,6 +131,19 @@ describe('random core', () => {
     ], 3, () => 0.5).map((item) => item.value)).toEqual(['A', 'C'])
   })
 
+  it('scales extreme weights together instead of overflowing their total', () => {
+    const items = [{ value: 'A', weight: Number.MAX_VALUE }, { value: 'B', weight: Number.MAX_VALUE }]
+    expect(createWeightedSampler(items, () => 0.25).pick().value).toBe('A')
+    expect(createWeightedSampler(items, () => 0.75).pick().value).toBe('B')
+  })
+
+  it('keeps rounding at the finite-total boundary from favoring the last item', () => {
+    const items = ['A', 'B', 'C'].map((value) => ({ value, weight: Number.MAX_VALUE / 3 }))
+    expect(createWeightedSampler(items, () => 0.25).pick().value).toBe('A')
+    expect(createWeightedSampler(items, () => 0.5).pick().value).toBe('B')
+    expect(createWeightedSampler(items, () => 0.75).pick().value).toBe('C')
+  })
+
   it('keeps dirty runtime values from crashing reusable random helpers', () => {
     const brokenValue = {
       toString() {

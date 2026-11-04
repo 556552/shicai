@@ -121,6 +121,10 @@ export function createRandomRepository(ctx) {
         })
         if (recentItemIds.length) {
           previous.selectedItemIds = [...new Set([...(previous.selectedItemIds ?? []), ...recentItemIds])]
+          // 历史按 ID 保存；同步内容键，让按内容排除也能覆盖同内容的其他素材。
+          const recentIds = new Set(recentItemIds)
+          const recentUniqueKeys = candidates.filter((item) => recentIds.has(Number(item.id))).map((item) => item.uniqueKey)
+          previous.selectedUniqueKeys = [...new Set([...(previous.selectedUniqueKeys ?? []), ...recentUniqueKeys])]
         }
         // 公平统计每轮读取最新值；素材和字段 schema 仍复用缓存，保存历史不会再让大候选集失效。
         previous.statsByItemId = rule.fairness?.enabled && rule.fairness.mode !== 'off'

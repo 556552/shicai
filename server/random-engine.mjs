@@ -1,10 +1,10 @@
-import { randomBytes, randomFillSync } from 'node:crypto'
+import { randomFillSync } from 'node:crypto'
 import { safeOptionalNumber as safeNumber } from './utils/numbers.mjs'
 import { isPlainObject as isRecord } from './utils/validation.mjs'
 import { customFieldValueMatches, normalizeCustomFieldFilters } from '../shared/customFields.mjs'
 import { createSeededRandom as seededRandom } from '../shared/seededRandom.mjs'
 
-export const RANDOM_ENGINE_VERSION = 'weighted-v4'
+export const RANDOM_ENGINE_VERSION = 'weighted-v5'
 
 const DEFAULT_RANDOM_RULE = { count: 1, allowRepeat: false }
 const MAX_RANDOM_SELECTION_COUNT = 10_000
@@ -63,19 +63,14 @@ export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates =
 }
 
 function randomFloat() {
-  try {
-    if (globalThis.crypto?.getRandomValues) {
-      if (randomBufferIndex >= randomBuffer.length) {
-        randomFillSync(randomBuffer)
-        randomBufferIndex = 0
-      }
-      return randomBuffer[randomBufferIndex++] / 0x100000000
-    }
-  } catch {
-    return randomBytes(4).readUInt32BE(0) / 0x100000000
+  if (randomBufferIndex >= randomBuffer.length) {
+    randomFillSync(randomBuffer)
+    randomBufferIndex = 0
   }
-
-  return randomBytes(4).readUInt32BE(0) / 0x100000000
+  // 与浏览器一致使用 53 位安全随机数；取熵失败直接中止，避免固定结果。
+  const high = randomBuffer[randomBufferIndex++] >>> 11
+  const low = randomBuffer[randomBufferIndex++]
+  return (high * 0x100000000 + low) / 0x20000000000000
 }
 
 function createSeededRandom(seed) {
@@ -83,6 +78,7 @@ function createSeededRandom(seed) {
 }
 
 function safeRandomUnit(random) {
+  if (random === randomFloat) return random()
   let value
   try {
     value = random()
@@ -312,12 +308,15 @@ function aggregateUniqueCandidates(pool) {
 
 function createWeightedSampler(items, random) {
   const pool = items
-    .map((item) => ({ item, weight: boundedPositiveWeight(item.weight) }))
+    .map((item) => ({ item, weight: positiveFiniteWeight(item.weight) }))
     .filter((entry) => entry.weight > 0)
   const cumulativeWeights = []
   let totalWeight = 0
+  const maxWeight = pool.reduce((max, entry) => Math.max(max, entry.weight), 0)
+  // 极端外部权重统一缩放，避免溢出且保持相对概率。
+  const scale = maxWeight >= Number.MAX_VALUE / pool.length / 2 ? maxWeight : 1
   for (const entry of pool) {
-    totalWeight += entry.weight
+    totalWeight += entry.weight / scale
     cumulativeWeights.push(totalWeight)
   }
 
@@ -345,7 +344,7 @@ function weightedSampleWithoutRepeat(items, count, random) {
   if (!count) return []
   const selected = []
   items.forEach((item, order) => {
-    const weight = boundedPositiveWeight(item.weight)
+    const weight = positiveFiniteWeight(item.weight)
     if (weight <= 0) return
     const entry = {
       item,
@@ -446,14 +445,14 @@ function snapshotPool(pool, limit = 200) {
     groupId: item.groupId,
     uniqueKey: item.uniqueKey,
     baseWeight: roundSnapshotNumber(item.baseWeight),
-    // 快照按采样时的上限记录，不提前截断候选或去重合并，保持既有种子结果。
-    effectiveWeight: boundedPositiveWeight(item.weight),
+    // 快照和抽样共用有效权重，不能再次封顶丢失保底或内容合并后的概率。
+    effectiveWeight: positiveFiniteWeight(item.weight),
     fairnessMultiplier: roundSnapshotNumber(item.fairnessMultiplier),
   }))
   return {
     sampleSize: items.length,
     truncatedCount: Math.max(0, pool.length - items.length),
-    totalEffectiveWeight: pool.reduce((sum, item) => sum + boundedPositiveWeight(item.weight), 0),
+    totalEffectiveWeight: pool.reduce((sum, item) => sum + positiveFiniteWeight(item.weight), 0),
     items,
   }
 }
@@ -573,8 +572,6 @@ function roundSnapshotNumber(value) {
   return Math.round(value * 1_000_000) / 1_000_000
 }
 
-function boundedPositiveWeight(value) {
-  const weight = safeNumber(value) ?? 0
-  if (!Number.isFinite(weight) || weight <= 0) return 0
-  return Math.min(weight, MAX_RANDOM_WEIGHT)
+function positiveFiniteWeight(value) {
+  return Math.max(0, safeNumber(value) ?? 0)
 }

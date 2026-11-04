@@ -1,5 +1,5 @@
 import {
-  boundedPositiveWeight,
+  positiveFiniteWeight,
   createSeededRandom,
   createWeightedSampler,
   randomFloat,
@@ -10,7 +10,7 @@ import {
 } from './random'
 import { customFieldValueMatches, normalizeCustomFieldFilters, type CustomFieldFilter, type CustomFieldValue } from './customFields'
 
-export const RANDOM_ENGINE_VERSION = 'weighted-v4'
+export const RANDOM_ENGINE_VERSION = 'weighted-v5'
 const MAX_RANDOM_SELECTION_COUNT = 10_000
 const MAX_RANDOM_WEIGHT = 1_000_000
 const MAX_RANDOM_POOL_SNAPSHOT = 10_000
@@ -594,14 +594,14 @@ function snapshotPool<T>(pool: PreparedCandidate<T>[], limit = 200): RandomPoolS
     groupId: item.groupId,
     uniqueKey: item.uniqueKey,
     baseWeight: roundSnapshotNumber(item.baseWeight),
-    // 快照按采样时的上限记录，不提前截断候选或去重合并，保持既有种子结果。
-    effectiveWeight: boundedPositiveWeight(item.weight),
+    // 快照和抽样共用有效权重，不能再次封顶丢失保底或内容合并后的概率。
+    effectiveWeight: positiveFiniteWeight(item.weight),
     fairnessMultiplier: roundSnapshotNumber(item.fairnessMultiplier),
   }))
   return {
     sampleSize: items.length,
     truncatedCount: Math.max(0, pool.length - items.length),
-    totalEffectiveWeight: pool.reduce((sum, item) => sum + boundedPositiveWeight(item.weight), 0),
+    totalEffectiveWeight: pool.reduce((sum, item) => sum + positiveFiniteWeight(item.weight), 0),
     items,
   }
 }
