@@ -1,5 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from 'react'
-import type { MaterialHierarchyTrace } from './materialHierarchyTypes'
+import type { Dispatch, SetStateAction } from 'react'
 import { createMaterialCategoryPinActions } from './materialCategoryPinActions'
 import { exportCustomFieldCsv, type CustomFieldImportEntry } from '../customFieldImport'
 import type { MaterialFieldSchema } from '../customFields'
@@ -64,7 +63,6 @@ type MaterialLibraryActionState = {
   mergeTargetGroupId: number | null
   pendingDeleteGroup: MaterialGroup | null
   selectedGroup: MaterialGroup | null
-  generationSourceScope?: GenerationSourceScope | null
 }
 
 type UseMaterialLibraryActionsOptions = {
@@ -115,7 +113,6 @@ export function useMaterialLibraryActions({
     pendingDeleteGroup,
     selectedGroup,
   } = state
-  const [hierarchyTrace, setHierarchyTrace] = useState<MaterialHierarchyTrace | null>(null)
   const categoryPins = createMaterialCategoryPinActions({
     categories: data?.categories ?? [], ids: data?.settings.pinnedMaterialCategoryIds,
     saveSettingsInOrder, runAction, setNotice, statusOk,
@@ -360,9 +357,7 @@ export function useMaterialLibraryActions({
     exportCurrentGroupCustomFields,
     importCustomFieldEntries,
     moveMaterialCategory,
-    ...createMaterialHierarchyActions({ applyData, backend, runAction, saveSettingsInOrder, setGenerationSourceScope,
-      setMaterialLibraryDialogOpen, setMobileView, updateActiveWorkspaceModule, setNotice, data, previousScope: state.generationSourceScope, hierarchyTrace }),
-    rememberHierarchyTrace: (trace?: MaterialHierarchyTrace) => { setHierarchyTrace(trace ?? null) },
+    ...createMaterialHierarchyActions({ applyData, backend, runAction, setNotice }),
     renameMaterialCategory,
     renameMaterialGroup,
     requestArchiveGroup,

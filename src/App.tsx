@@ -631,6 +631,7 @@ function App() {
         onUpdateConfig: updateGroupDisplayConfigDraft,
       },
       generate,
+      hierarchy: generationDomain.hierarchy.generateFromGroup,
       openDocumentImport,
       openFeedbackCenter: () => setFeedbackCenterOpen(true),
       openImageViewer,
@@ -723,7 +724,7 @@ function App() {
     },
   })
   const libraryDialogsProps = createLibraryDialogsProps({
-    common: { busy, data, statusOk },
+    common: { busy, data, statusOk, generationEnabled: activeWorkspaceModule === 'generator' },
     controllers: {
       composer: materialComposerState,
       editor: appWorkspaceState.domains.material.editor,
@@ -753,6 +754,10 @@ function App() {
       onOpenTargetGroup: openImportTargetGroup,
     },
     materialDetail: {
+      onOpenRandomGenerator: () => {
+        updateActiveWorkspaceModule('generator')
+        materialDetailActions.actions.changeMaterialDetailMode('random')
+      },
       dialogRef: foundation.refs.materialDetail.detailDialog,
       expandedKeys: materialDetailExpandedKeys,
       onCopyDisplay: copyDisplayItem,

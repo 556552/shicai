@@ -1,132 +1,94 @@
 // 生成来源中的数据库主键不能直接写入备份，统一转换为稳定的 backupId。
 export function backupGenerationSourceScope(scope, categoryBackupIdById, groupBackupIdById, smartViewBackupIdById = new Map(), itemBackupIdById = new Map()) {
-  if (!scope || typeof scope !== 'object' || Array.isArray(scope)) return null
-  const options = backupSourceOptions(scope, categoryBackupIdById, groupBackupIdById, itemBackupIdById)
-  if (scope.kind === 'category') {
-    if (scope.categoryId === null || scope.categoryId === undefined) {
-      return { ...options, kind: 'category', categoryBackupId: null }
-    }
-    const categoryBackupId = categoryBackupIdById.get(Number(scope.categoryId))
-    return categoryBackupId ? { ...options, kind: 'category', categoryBackupId } : null
-  }
-  if (scope.kind === 'group') {
-    const groupBackupId = groupBackupIdById.get(Number(scope.groupId))
-    if (!groupBackupId) return null
-    const categoryBackupId = scope.categoryId === null || scope.categoryId === undefined
-      ? null
-      : categoryBackupIdById.get(Number(scope.categoryId)) ?? null
-    return { ...options, kind: 'group', categoryBackupId, groupBackupId }
-  }
-  if (scope.kind === 'custom') {
-    return {
-      ...options, kind: 'custom',
-      groupBackupIds: [...new Set((Array.isArray(scope.groupIds) ? scope.groupIds : [])
-        .map((groupId) => groupBackupIdById.get(Number(groupId)))
-        .filter(Boolean))],
-    }
-  }
-  if (scope.kind === 'smartView') {
-    const smartViewBackupId = smartViewBackupIdById.get(Number(scope.smartViewId))
-    return smartViewBackupId ? { ...options, kind: 'smartView', smartViewBackupId } : null
-  }
-  return null
+  return mapGenerationSourceScope(scope, { category: categoryBackupIdById, group: groupBackupIdById, smartView: smartViewBackupIdById, item: itemBackupIdById }, true)
 }
 
 export function restoreGenerationSourceScope(scope, categoryKeyToId, groupKeyToId, smartViewKeyToId = new Map(), itemKeyToId = new Map()) {
+  return mapGenerationSourceScope(scope, { category: categoryKeyToId, group: groupKeyToId, smartView: smartViewKeyToId, item: itemKeyToId }, false)
+}
+
+/** 两个方向共用缺失检测；任一显式引用丢失，整份来源保持空选择，不能缩池后继续抽取。 */
+function mapGenerationSourceScope(scope, maps, backup) {
   if (!scope || typeof scope !== 'object' || Array.isArray(scope)) return null
-  const categoryKey = scope.categoryBackupId ?? (
-    scope.categoryId === null || scope.categoryId === undefined ? null : `category-${scope.categoryId}`
-  )
-  const categoryId = categoryKey === null ? null : categoryKeyToId.get(`${categoryKey}`.trim()) ?? null
-  const options = restoreSourceOptions(scope, categoryKeyToId, groupKeyToId, itemKeyToId)
-  if (scope.kind === 'category') {
-    return categoryKey === null || categoryId ? { ...options, kind: 'category', categoryId } : null
-  }
-  if (scope.kind === 'group') {
-    const groupKey = scope.groupBackupId ?? (
-      scope.groupId === null || scope.groupId === undefined ? null : `group-${scope.groupId}`
-    )
-    const groupId = groupKey === null ? null : groupKeyToId.get(`${groupKey}`.trim()) ?? null
-    return groupId ? { ...options, kind: 'group', categoryId, groupId } : null
-  }
-  if (scope.kind === 'custom') {
-    const groupKeys = Array.isArray(scope.groupBackupIds)
-      ? scope.groupBackupIds
-      : (Array.isArray(scope.groupIds) ? scope.groupIds.map((groupId) => `group-${groupId}`) : [])
-    return {
-      ...options, kind: 'custom',
-      groupIds: [...new Set(groupKeys
-        .map((groupKey) => groupKeyToId.get(`${groupKey}`.trim()))
-        .filter(Boolean))],
-    }
-  }
-  if (scope.kind === 'smartView') {
-    const smartViewKey = `${scope.smartViewBackupId ?? ''}`.trim()
-    const smartViewId = smartViewKeyToId.get(smartViewKey)
-    return smartViewId ? { ...options, kind: 'smartView', smartViewId } : null
-  }
-  return null
-}
-
-
-function commonSourceOptions(scope) {
-  return Object.fromEntries(['includeDescendants', 'includeModules']
-    .filter((key) => typeof scope[key] === 'boolean').map((key) => [key, scope[key]]))
-}
-
-function mapSelectionPath(path, mapCategory, mapGroup, backup) {
-  if (!path || typeof path !== 'object' || Array.isArray(path)) return undefined
-  const result = { ...path }
+  let missing = false
   const suffix = backup ? 'BackupId' : 'Id'
-  const otherSuffix = backup ? 'Id' : 'BackupId'
-  for (const key of ['category', 'libraryCategory']) {
-    if (key === 'libraryCategory' && !Object.hasOwn(path, `${key}Id`) && !Object.hasOwn(path, `${key}BackupId`)) continue
-    const category = backup ? mapCategory(path[`${key}Id`])
-      : mapCategory(path[`${key}BackupId`] ?? (path[`${key}Id`] == null ? null : `category-${path[`${key}Id`]}`))
-    result[`${key}${suffix}`] = category ?? null
-    delete result[`${key}${otherSuffix}`]
-  }
-  for (const key of ['library', 'module']) {
-    const value = backup ? path[`${key}Id`] : path[`${key}BackupId`] ?? (path[`${key}Id`] == null ? null : `group-${path[`${key}Id`]}`)
-    if (value != null) result[`${key}${suffix}`] = mapGroup(value) ?? null
-    delete result[`${key}${otherSuffix}`]
-    for (const list of ['Candidate', 'Drawn']) {
-      const from = `${key}${list}${backup ? 'Ids' : 'BackupIds'}`
-      const old = `${key}${list}Ids`
-      const values = Array.isArray(path[from]) ? path[from] : !backup && Array.isArray(path[old]) ? path[old].map((id) => `group-${id}`) : null
-      if (values) {
-        const mapped = values.map(mapGroup).filter(Boolean)
-        result[`${key}${list}${backup ? 'BackupIds' : 'Ids'}`] = list === 'Drawn' ? mapped : [...new Set(mapped)]
-      }
-      delete result[`${key}${list}${backup ? 'Ids' : 'BackupIds'}`]
+  const arraySuffix = backup ? 'BackupIds' : 'Ids'
+  const mapReference = (kind, value, nullable = false) => {
+    if (value == null) {
+      if (!nullable) missing = true
+      return null
     }
+    const mapped = maps[kind]?.get(backup ? Number(value) : `${value}`.trim())
+    if (mapped == null) missing = true
+    return mapped ?? null
   }
-  return result
-}
-
-function backupSourceOptions(scope, categories, groups, items) {
-  const options = commonSourceOptions(scope)
+  const reference = (record, key, kind) => {
+    if (backup) return record[`${key}Id`]
+    if (Object.hasOwn(record, `${key}BackupId`)) return record[`${key}BackupId`]
+    return record[`${key}Id`] == null ? null : `${kind === 'smartView' ? 'smart-view' : kind}-${record[`${key}Id`]}`
+  }
+  const references = (record, key, kind) => {
+    if (backup) return record[`${key}Ids`] ?? []
+    if (Object.hasOwn(record, `${key}BackupIds`)) return record[`${key}BackupIds`]
+    const values = record[`${key}Ids`] ?? []
+    return Array.isArray(values) ? values.map((id) => `${kind}-${id}`) : values
+  }
+  const mapReferences = (kind, values, ordered = false) => {
+    if (!Array.isArray(values)) { missing = true; return [] }
+    const mapped = values.map((value) => mapReference(kind, value)).filter((value) => value != null)
+    return ordered ? mapped : [...new Set(mapped)]
+  }
+  const options = Object.fromEntries(['includeDescendants', 'includeModules']
+    .filter((key) => typeof scope[key] === 'boolean').map((key) => [key, scope[key]]))
   if (scope.itemSelection?.mode === 'selected') options.itemSelection = {
-    mode: 'selected', itemBackupIds: [...new Set((scope.itemSelection.itemIds ?? []).map((id) => items.get(Number(id))).filter(Boolean))],
+    mode: 'selected', [`item${arraySuffix}`]: mapReferences('item', references(scope.itemSelection, 'item', 'item')),
   }
   else if (scope.itemSelection?.mode === 'all') options.itemSelection = { mode: 'all' }
-  const path = mapSelectionPath(scope.selectionPath, (id) => id == null ? null : categories.get(Number(id)), (id) => groups.get(Number(id)), true)
-  if (path) options.selectionPath = path
-  return options
+  if (scope.selectionPath != null) {
+    const path = scope.selectionPath
+    if (!path || typeof path !== 'object' || Array.isArray(path)) missing = true
+    else {
+      const next = { ...path }
+      for (const key of ['category', 'libraryCategory']) {
+        if (key === 'libraryCategory' && !Object.hasOwn(path, `${key}Id`) && !Object.hasOwn(path, `${key}BackupId`)) continue
+        next[`${key}${suffix}`] = mapReference('category', reference(path, key, 'category'), true)
+        delete next[`${key}${backup ? 'Id' : 'BackupId'}`]
+      }
+      for (const key of ['library', 'module']) {
+        if (key === 'library' || Object.hasOwn(path, `${key}Id`) || Object.hasOwn(path, `${key}BackupId`)) {
+          next[`${key}${suffix}`] = mapReference('group', reference(path, key, 'group'))
+        }
+        delete next[`${key}${backup ? 'Id' : 'BackupId'}`]
+        for (const list of ['Candidate', 'Drawn']) {
+          const field = `${key}${list}`
+          if (Object.hasOwn(path, `${field}Ids`) || Object.hasOwn(path, `${field}BackupIds`)) {
+            next[`${field}${arraySuffix}`] = mapReferences('group', references(path, field, 'group'), list === 'Drawn')
+          }
+          delete next[`${field}${backup ? 'Ids' : 'BackupIds'}`]
+        }
+      }
+      options.selectionPath = next
+    }
+  }
+  // 主引用全部失效时仍返回显式空来源；null 会被旧调用方解释成默认库。
+  let mapped = { ...options, kind: 'custom', [`group${arraySuffix}`]: [] }
+  if (scope.kind === 'category') {
+    const original = reference(scope, 'category', 'category')
+    const category = mapReference('category', original, true)
+    if (original == null || category != null) mapped = { ...options, kind: 'category', [`category${suffix}`]: category }
+  } else if (scope.kind === 'group') {
+    const group = mapReference('group', reference(scope, 'group', 'group'))
+    const category = mapReference('category', reference(scope, 'category', 'category'), true)
+    if (group != null) mapped = { ...options, kind: 'group', [`category${suffix}`]: category, [`group${suffix}`]: group }
+  } else if (scope.kind === 'custom') {
+    mapped = { ...options, kind: 'custom', [`group${arraySuffix}`]: mapReferences('group', references(scope, 'group', 'group')) }
+  } else if (scope.kind === 'smartView') {
+    const smartView = mapReference('smartView', reference(scope, 'smartView', 'smartView'))
+    if (smartView != null) mapped = { ...options, kind: 'smartView', [`smartView${suffix}`]: smartView }
+  } else missing = true
+  if (missing) mapped.itemSelection = { mode: 'selected', [`item${arraySuffix}`]: [] }
+  return mapped
 }
-
-function restoreSourceOptions(scope, categories, groups, items) {
-  const options = commonSourceOptions(scope)
-  if (scope.itemSelection?.mode === 'selected') {
-    const values = Array.isArray(scope.itemSelection.itemBackupIds) ? scope.itemSelection.itemBackupIds
-      : (scope.itemSelection.itemIds ?? []).map((id) => `item-${id}`)
-    options.itemSelection = { mode: 'selected', itemIds: [...new Set(values.map((key) => items.get(`${key}`)).filter(Boolean))] }
-  } else if (scope.itemSelection?.mode === 'all') options.itemSelection = { mode: 'all' }
-  const path = mapSelectionPath(scope.selectionPath, (key) => key == null ? null : categories.get(`${key}`), (key) => groups.get(`${key}`), false)
-  if (path) options.selectionPath = path
-  return options
-}
-
 
 export function backupGenerationRuleSnapshot(snapshot, { categoryBackupIdById, groupBackupIdById, smartViewBackupIdById, itemIdToBackupId }) {
   if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return snapshot

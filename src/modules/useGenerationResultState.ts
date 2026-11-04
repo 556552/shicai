@@ -13,7 +13,7 @@ import {
   useAdvancedRandomState,
   useResultDraftState,
 } from './appStateHelpers'
-import type { GenerationSourceScope } from './generationSource'
+import { isMixedGenerationSource, type GenerationSourceScope } from './generationSource'
 import type { SmartView } from './smartViews'
 
 export type GenerationProgress = {
@@ -73,7 +73,7 @@ export function useGenerationResultState() {
   const [presetName, setPresetName] = useState('')
 
   const isSmartViewSource = sourceScope?.kind === 'smartView'
-  const useMixedGroups = sourceScope !== null && (sourceScope.kind !== 'group' || sourceScope.includeModules === true)
+  const useMixedGroups = isMixedGenerationSource(sourceScope)
 
   return {
     generation: {

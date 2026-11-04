@@ -23,7 +23,7 @@ import {
   positiveQuotaEntries,
   type RandomQuotaRule,
 } from './appStateHelpers'
-import { generationSourceGroupIds, type GenerationSourceScope } from './generationSource'
+import { generationSourceGroupIds, isMixedGenerationSource, type GenerationSourceScope } from './generationSource'
 import type { SmartView } from './smartViews'
 
 type UseRandomGenerationRulesOptions = {
@@ -90,7 +90,7 @@ export function useRandomGenerationRules({
 }: UseRandomGenerationRulesOptions) {
   const isSmartViewSource = generationSourceScope?.kind === 'smartView'
   const smartViewSourceId = isSmartViewSource ? generationSourceScope.smartViewId : null
-  const useMixedGroups = generationSourceScope !== null && (generationSourceScope.kind !== 'group' || generationSourceScope.includeModules === true)
+  const useMixedGroups = isMixedGenerationSource(generationSourceScope)
   const randomFairnessRule = useMemo<RandomFairnessRule>(() => (
     randomFairnessMode === 'off'
       ? { enabled: false, mode: 'off' }
@@ -231,6 +231,14 @@ export function useRandomGenerationRules({
       )
       if (randomQuotaRules.some((rule) => rule.scope !== 'group')) warnings.push('标签/类型配额会在服务端素材池中校验')
       if (!allowRepeat && requestedCount > availableCount && !randomQuotaRules.length) warnings.push('不重复数量可能超过混合素材库可用池')
+      return { availableCount, uniqueCount: availableCount, warnings, errors }
+    }
+
+    // 逐层来源切换后管理分页可能尚未载入；完整池与去重仍由服务端校验。
+    if (generationSourceScope?.kind === 'group' && generationSourceScope.selectionPath) {
+      const availableCount = data?.groups.find((group) => group.id === generationSourceScope.groupId)?.enabledCount ?? 0
+      if (!availableCount) errors.push('当前素材库没有可用素材')
+      warnings.push('逐层生成使用完整素材池，过滤和去重数量将在服务端校验')
       return { availableCount, uniqueCount: availableCount, warnings, errors }
     }
 

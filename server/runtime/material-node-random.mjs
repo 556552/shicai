@@ -1,3 +1,4 @@
+import { isMaterialGroupContainer, isMaterialGroupUsable, materialHierarchyLibraries, materialHierarchyModules, resolveMaterialHierarchySelection } from '../../shared/materialHierarchy.mjs'
 import { createHash } from 'node:crypto'
 import { normalizeGroupDisplayConfig } from './app-data.mjs'
 import { projectMaterialGroupHierarchy, usableMaterialGroupSql } from './material-hierarchy.mjs'
@@ -43,25 +44,20 @@ async function loadNodeCandidates(conn, payload) {
   let candidates
   if (payload.target === 'module') {
     if (payload.source?.kind !== 'library') throw new Error('模块随机必须指定父素材库')
-    const parent = groups.find((group) => group.id === Number(payload.source.groupId) && group.parentGroupId === null && group.contentMode === 'modules')
-    if (!parent) throw new Error('父素材库不可用或不是模块式素材库')
-    candidates = groups.filter((group) => group.parentGroupId === parent.id && group.contentMode === 'direct' && group.enabledCount > 0)
+    const byId = new Map(groups.map((group) => [group.id, group]))
+    const parent = byId.get(Number(payload.source.groupId))
+    if (!isMaterialGroupContainer(parent) || !isMaterialGroupUsable(parent, byId)) throw new Error('父素材库不可用或不是模块式素材库')
+    candidates = materialHierarchyModules(groups, parent.id)
   } else {
     if (payload.source?.kind !== 'category') throw new Error('素材库随机必须指定分类')
     const categories = await resolveGenerationCategoryIds(conn, payload.source.categoryId, payload.source.includeDescendants !== false)
     const categoryIds = categories === null ? null : new Set(categories)
     const mode = payload.source.contentMode ?? 'modules'
-    candidates = groups.filter((group) => group.parentGroupId === null
-      && (mode === 'all' || group.contentMode === mode)
-      && (categoryIds === null ? group.categoryId === null : categoryIds.has(group.categoryId))
-      && group.aggregateEnabledCount > 0)
+    candidates = materialHierarchyLibraries(groups, categoryIds, mode)
   }
-  if (payload.candidateIds !== undefined) {
-    const ids = new Set(payload.candidateIds.map(Number))
-    const valid = new Set(candidates.map((group) => group.id))
-    if ([...ids].some((id) => !valid.has(id))) throw new Error('指定节点中包含不属于当前范围或没有可用素材的素材库，请重新选择')
-    candidates = candidates.filter((group) => ids.has(group.id))
-  }
+  const selection = resolveMaterialHierarchySelection(candidates, payload.candidateIds)
+  if (selection.unavailableIds.length) throw new Error('指定节点中包含不属于当前范围或没有可用素材的素材库，请重新选择')
+  candidates = selection.nodes
   if (!candidates.length) throw new Error(payload.target === 'module' ? '当前素材库没有可用模块，请先添加模块和素材' : '当前分类没有可用素材库')
   const signature = createHash('sha256').update(JSON.stringify(candidates.map((group) => [
     group.id, group.parentGroupId, group.categoryId, group.contentMode, group.aggregateEnabledCount, group.updatedAt,

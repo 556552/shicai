@@ -33,7 +33,7 @@ import {
 } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import type { DbConfig, MaterialCategory, MaterialGroup } from './appSupport'
-import type { MaterialGroupCreationOptions, MaterialHierarchyLibraryRequest, MaterialHierarchyTrace, MaterialNodeDrawRequest, MaterialNodeDrawResult } from './materialHierarchyTypes'
+import type { MaterialGroupCreationOptions, MaterialHierarchyLibraryRequest } from './materialHierarchyTypes'
 import {
   readMaterialCategoryParentPreference,
   removeMaterialCategoryParentPreference,
@@ -81,9 +81,7 @@ export type MaterialLibraryWorkspaceProps = {
   onCopyGroup?: (group: MaterialGroup) => unknown
   onArchiveGroup?: (group: MaterialGroup) => unknown
   onOpenBackgrounds: () => void
-  onOpenGroup: (groupId: number, event?: MouseEvent<HTMLButtonElement>, trace?: MaterialHierarchyTrace) => void | Promise<void>
-  onGenerateGroup: (groupId: number, itemIds?: number[], trace?: MaterialHierarchyTrace) => void | Promise<boolean>
-  onDrawNodes: (request: MaterialNodeDrawRequest) => Promise<MaterialNodeDrawResult>
+  onOpenGroup: (groupId: number, event?: MouseEvent<HTMLButtonElement>) => void | Promise<void>
   onMoveGroup: (id: number, parentGroupId: number | null, categoryId?: number | null) => Promise<boolean>
   onOpenImportTasks: () => void
   onRenameCategory: (categoryId: number, name: string) => Promise<boolean>
@@ -121,8 +119,6 @@ export function MaterialLibraryWorkspace({
   onArchiveGroup,
   onOpenBackgrounds,
   onOpenGroup,
-  onGenerateGroup,
-  onDrawNodes,
   onMoveGroup,
   onOpenImportTasks,
   onRenameCategory,
@@ -483,8 +479,8 @@ export function MaterialLibraryWorkspace({
     if (requestedGroup) setHierarchyContext({ categoryId: requestedGroup.categoryId ?? null, libraryId: requestedGroup.id, requestVersion: requestedLibrary.version })
   }
 
-  if (hierarchyContext) return <section className="workspace-module-page material-hierarchy-page"><Suspense fallback={<div role="status">正在加载逐层随机工作区…</div>}>
-    <MaterialHierarchyWorkspace key={hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} initialCategoryId={hierarchyContext.categoryId} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} busy={busy} statusOk={statusOk} pageSize={pageSize} onClose={() => setHierarchyContext(null)} onCreateGroup={onCreateGroup} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onGenerateGroup={onGenerateGroup} onDrawNodes={onDrawNodes} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
+  if (hierarchyContext) return <section className="workspace-module-page material-hierarchy-page"><Suspense fallback={<div role="status">正在加载素材库结构…</div>}>
+    <MaterialHierarchyWorkspace key={hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} initialCategoryId={hierarchyContext.categoryId} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} busy={busy} statusOk={statusOk} pageSize={pageSize} onClose={() => setHierarchyContext(null)} onCreateGroup={onCreateGroup} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
   </Suspense></section>
 
   return (
@@ -497,7 +493,7 @@ export function MaterialLibraryWorkspace({
         actions={(
           <div className="material-library-header-actions">
             <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => setHierarchyContext({ categoryId: typeof effectiveCategoryFilter === 'number' ? effectiveCategoryFilter : effectiveCategoryFilter === 'unclassified' ? null : selectedGroup?.categoryId ?? categories[0]?.id ?? null })}>
-              <Layers size={16} /><span>分类抽库 / 逐层随机</span>
+              <Layers size={16} /><span>素材库与模块管理</span>
             </NativeButton>
             <NativeButton className="native-action-button" type="button" onClick={() => setGraphWorkbenchOpen(true)}>
               <Network size={16} />

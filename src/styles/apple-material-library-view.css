@@ -195,3 +195,4 @@
   }
 
 }
+.material-library-layer { padding: 0; z-index: var(--apple-z-scrim); min-height: 100dvh; }

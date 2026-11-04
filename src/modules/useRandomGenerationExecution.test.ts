@@ -51,6 +51,20 @@ describe('random generation fallback pool', () => {
     expect(options.backend.saveGenerationHistory).not.toHaveBeenCalled()
   })
 
+  it('reports an unsuccessful draw without presenting the previous result as new', async () => {
+    const { options, setResultRows } = generationOptions()
+    expect(await useRandomGenerationExecution(options).generateWithOutcome()).toBe(false)
+    expect(setResultRows).not.toHaveBeenCalled()
+  })
+
+  it('reports generated content even when the subsequent history save fails', async () => {
+    const { options, setResultRows } = generationOptions()
+    options.state.data!.groups[0].enabledCount = 1
+    options.backend.saveGenerationHistory = vi.fn(() => Promise.reject(new Error('历史保存失败')))
+    expect(await useRandomGenerationExecution(options).generateWithOutcome()).toBe(true)
+    expect(setResultRows).toHaveBeenCalledOnce()
+  })
+
   it('allows fallback when every enabled item in the source group is loaded', async () => {
     const { options, setResultRows, setGenerationError } = generationOptions()
     options.state.data!.groups[0].enabledCount = 1
@@ -58,6 +72,17 @@ describe('random generation fallback pool', () => {
     expect(setGenerationError).toHaveBeenCalledExactlyOnceWith(null)
     expect(setResultRows).toHaveBeenCalledOnce()
     expect(options.backend.saveGenerationHistory).toHaveBeenCalledOnce()
+  })
+
+  it.each(['path', 'selection'])('keeps rejected explicit sources from falling back to a stale local pool: %s', async (kind) => {
+    const { options, setResultRows } = generationOptions()
+    options.state.data!.groups[0].enabledCount = 1
+    options.backend.generateServerRandomSelection = vi.fn(() => Promise.reject(new Error('生成来源已变化')))
+    options.state.generationSourceScope = { kind: 'group', categoryId: 1, groupId: 1,
+      ...(kind === 'path' ? { selectionPath: { categoryId: 1, libraryId: 1 } } : { itemSelection: { mode: 'selected', itemIds: [1] } }),
+    }
+    expect(await useRandomGenerationExecution(options).generateWithOutcome()).toBe(false)
+    expect(setResultRows).not.toHaveBeenCalled()
   })
 
   it.each(['fairness', 'history'])('keeps server-only constraints when fallback would lose %s', async (kind) => {

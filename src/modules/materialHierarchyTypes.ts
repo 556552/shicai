@@ -30,25 +30,4 @@ export type MaterialNodeDrawResult = {
 }
 
 /** 路径使用稳定实体 ID；查看素材与复用生成规则共用，不复制素材内容。 */
-export type MaterialHierarchyTrace = {
-  categoryId: number | null
-  libraryId: number
-  moduleId?: number
-  librarySeed?: string
-  moduleSeed?: string
-  libraryPoolHash?: string
-  modulePoolHash?: string
-  librarySelection?: 'random' | 'manual'
-  moduleSelection?: 'random' | 'manual'
-  libraryDrawnIds?: number[]
-  moduleDrawnIds?: number[]
-  libraryCount?: number
-  moduleCount?: number
-  libraryAllowRepeat?: boolean
-  moduleAllowRepeat?: boolean
-  libraryCandidateIds?: number[]
-  moduleCandidateIds?: number[]
-  libraryCategoryId?: number | null
-  libraryIncludeDescendants?: boolean
-  libraryContentMode?: MaterialNodeContentMode
-}
+export type { GenerationSelectionPath as MaterialHierarchyTrace } from './generationSelectionPath'

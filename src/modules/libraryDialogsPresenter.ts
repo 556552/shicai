@@ -39,6 +39,7 @@ export type LibraryDialogsPresenterOptions = {
     busy: boolean
     data: AppData | null
     statusOk: boolean
+    generationEnabled?: boolean
   }
   controllers: {
     composer: MaterialComposerController
@@ -74,6 +75,7 @@ export type LibraryDialogsPresenterOptions = {
     onCopyDisplay: AsyncCapable<NonNullable<MaterialDetailProps['onCopyDisplay']>>
     onCopyText: (text: string) => Promise<unknown>
     onOpenImage: MaterialDetailProps['onOpenImage']
+    onOpenRandomGenerator?: MaterialDetailProps['onOpenRandomGenerator']
     onUpdateDiagnosticsVisible: (visible: boolean) => void
     onUpdateMeta: (
       item: MaterialItem,
@@ -161,6 +163,7 @@ export function createLibraryDialogsProps({
       payload: materialDetail.payload,
       dialogRef: materialDetail.dialogRef,
       mode: materialDetail.version.mode,
+      generationEnabled: common.generationEnabled ?? true,
       versions: materialDetail.version.versions,
       selectedVersionId: materialDetail.version.selectedVersionId,
       versionsLoading: materialDetail.version.loading,
@@ -176,6 +179,7 @@ export function createLibraryDialogsProps({
       onEdit: detailActions.editMaterialFromDetail,
       onStartLearning: detailActions.startLearningFromMaterial,
       onOpenLearningWorkspace: detailActions.openLearningWorkspace,
+      onOpenRandomGenerator: materialDetail.onOpenRandomGenerator,
       onOpenRelatedMaterial: (item) => void detailActions.openMaterialDetailViewer(item, null, { preserveMode: true }),
       onUpdateMeta: (patch) => materialDetail.onUpdateMeta(detailViewer.item, patch),
       onRetry: detailActions.retryMaterialDetailViewer,

@@ -9,7 +9,7 @@ import {
   type MaterialItem,
   type MemoryReview,
 } from './appSupport'
-import { generationSourceName, type GenerationSourceScope } from './generationSource'
+import { generationSourceName, isMixedGenerationSource, type GenerationSourceScope } from './generationSource'
 import type { SmartView } from './smartViews'
 import { resolvePinnedMaterialGroups } from './materialGroupPinPreference'
 import { resolveRecentOpenEntries, type RecentOpenEntry } from './userExperience'
@@ -87,7 +87,7 @@ export function useWorkspaceDerivedView({
   const smartViewId = generation.scope?.kind === 'smartView' ? generation.scope.smartViewId : null
   const randomCandidateSummary = smartViewId !== null
     ? `${generationSourceLabel} · ${generation.smartViews.find((view) => view.id === smartViewId)?.itemCount ?? 0} 条动态素材`
-    : generation.scope !== null && (generation.scope.kind !== 'group' || generation.scope.includeModules === true)
+    : isMixedGenerationSource(generation.scope)
       ? `${generationSourceLabel} · ${mixedEnabledCount} 条可用素材`
       : data?.materialPage
         ? `可用素材 ${selectedGroupEnabledCount} 条，已载入 ${materialLoadedCount} 条`

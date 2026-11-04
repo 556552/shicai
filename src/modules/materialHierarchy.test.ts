@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MaterialCategory, MaterialGroup } from './appSupport'
 import {
-  createMaterialHierarchyStage, materialHierarchyAvailable, materialHierarchyCandidateIds,
+  createMaterialHierarchyStage, materialHierarchyAvailable, resolveMaterialHierarchySelection,
   materialHierarchyLibraries, materialHierarchyModules, materialHierarchyTrace, toggleMaterialHierarchyCandidate,
 } from './materialHierarchy'
 import type { MaterialNodeDrawResult } from './materialHierarchyTypes'
@@ -31,23 +31,26 @@ describe('material hierarchy candidate scopes', () => {
     expect(materialHierarchyAvailable(group(2, { enabledCount: 0 }))).toBe(false)
   })
 
-  it('distinguishes dynamic all from explicit empty and intersects selected IDs after moves or disabling', () => {
-    const all = createMaterialHierarchyStage()
+  it('retains explicit invalid IDs for confirmation instead of silently narrowing the pool', () => {
     const groups = [group(1), group(2), group(3, { enabledCount: 0 })]
-    expect(materialHierarchyCandidateIds(all, groups)).toBeUndefined()
+    const all = createMaterialHierarchyStage()
+    expect(ids(resolveMaterialHierarchySelection(groups, all.selectedIds).nodes)).toEqual([1, 2])
     const selected = toggleMaterialHierarchyCandidate(all, groups, 1)
-    expect(materialHierarchyCandidateIds(selected, groups)).toEqual([2])
-    expect(materialHierarchyCandidateIds({ ...selected, selectedIds: [] }, groups)).toEqual([])
-    expect(materialHierarchyCandidateIds(selected, [group(1), group(2, { enabledCount: 0 })])).toEqual([])
-    expect(materialHierarchyCandidateIds(selected, [group(1)])).toEqual([])
-    expect(materialHierarchyCandidateIds(all, [...groups, group(4)])).toBeUndefined()
+    expect(selected.selectedIds).toEqual([2])
+    expect(resolveMaterialHierarchySelection(groups, []).nodes).toEqual([])
+    const stale = resolveMaterialHierarchySelection([group(1), group(2, { enabledCount: 0 })], [1, 2, 2, 99])
+    expect(ids(stale.nodes)).toEqual([1])
+    expect(stale.unavailableIds).toEqual([2, 99])
+    expect(resolveMaterialHierarchySelection([group(1)], [2]).unavailableIds).toEqual([2])
   })
 
   it('includes candidates beyond the displayed page when selecting from the full catalog', () => {
     const groups = Array.from({ length: 150 }, (_, index) => group(index + 1))
     const selected = toggleMaterialHierarchyCandidate(createMaterialHierarchyStage(), groups, 1)
-    expect(materialHierarchyCandidateIds(selected, groups)).toHaveLength(149)
-    expect(materialHierarchyCandidateIds(selected, groups)).toContain(150)
+    const resolved = resolveMaterialHierarchySelection(groups, selected.selectedIds)
+    expect(resolved.nodes).toHaveLength(149)
+    expect(ids(resolved.nodes)).toContain(150)
+    expect(resolved.unavailableIds).toEqual([])
   })
 
   it('records manual paths separately from random draw evidence without mixing entity identities', () => {

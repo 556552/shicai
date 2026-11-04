@@ -69,6 +69,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/knowledgeWorkspace.tsx', new Set(["../styles/apple-knowledge.css"])],
   ['src/modules/LocalKnowledgeTransfer.tsx', new Set(["../styles/apple-local-knowledge.css"])],
   ['src/modules/learningWorkspace.tsx', new Set(["../styles/apple-learning-source.css", "../styles/apple-learning-workspace.css"])],
+  ['src/modules/GenerationHierarchyWorkspace.tsx', new Set(["../styles/apple-material-library-view.css"])],
   ['src/modules/materialLibraryWorkspace.tsx', new Set(["../styles/apple-category-outline.css", "../styles/apple-material-category-tree.css", "../styles/apple-material-library-view.css"])],
   ['src/modules/libraryFilesPanel.tsx', new Set(["../styles/apple-library-files.css"])],
   ['src/modules/ClipboardSaveDialog.tsx', new Set(["../styles/apple-clipboard-save.css"])],

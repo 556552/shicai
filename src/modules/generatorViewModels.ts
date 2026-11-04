@@ -1,3 +1,6 @@
+import { drawMaterialNodesBackend } from './backendHooks'
+import { MATERIAL_LIBRARY_PAGE_SIZE } from './appStateHelpers'
+import { isMixedGenerationSource } from './generationSource'
 import type { ComponentProps } from 'react'
 import { displayModeLabel, type MaterialGroupDisplayConfig } from '../displayEngine'
 import { parseResultForFullscreen } from '../random'
@@ -68,6 +71,7 @@ export type GeneratorViewModelActions = {
   display: DisplayActions
   displayConfig: DisplayConfigActions
   generate: () => void | Promise<void>
+  hierarchy: NonNullable<AppGeneratorRouteProps['hierarchy']>['onGenerateGroup']
   openDocumentImport: () => void
   openFeedbackCenter: () => void
   openImageViewer: (images: PreviewImage[], index: number) => void
@@ -137,7 +141,7 @@ export function createGeneratorRouteViewModel(
   const draft = result.draft
   const scope = source.scope
   const isSmartViewSource = scope?.kind === 'smartView'
-  const useMixedGroups = scope !== null && (scope.kind !== 'group' || scope.includeModules === true)
+  const useMixedGroups = isMixedGenerationSource(scope)
   const smartViewItemCount = isSmartViewSource
     ? source.smartViews.find((view) => view.id === scope.smartViewId)?.itemCount ?? 0
     : 0
@@ -168,6 +172,13 @@ export function createGeneratorRouteViewModel(
 
   return {
     active: route.active,
+    hierarchy: {
+      busy, statusOk, groups: data?.groups ?? [], categories: data?.categories ?? [],
+      initialCategoryId: scope && 'categoryId' in scope ? scope.categoryId : undefined,
+      pageSize: MATERIAL_LIBRARY_PAGE_SIZE,
+      onDrawNodes: drawMaterialNodesBackend,
+      onGenerateGroup: actions.hierarchy,
+    },
     recent: recent ? {
       source: historySourceName(recent),
       count: recent.countRequested,
@@ -348,7 +359,7 @@ export function createGeneratorInspectorViewModel(
   const result = generation.result
   const draft = result.draft
   const scope = source.scope
-  const useMixedGroups = scope !== null && (scope.kind !== 'group' || scope.includeModules === true)
+  const useMixedGroups = isMixedGenerationSource(scope)
   const useCustomGroups = scope?.kind === 'custom'
   const selectedPreset = data?.presets.find((item) => item.id === preset.selectedId) ?? null
 

@@ -137,6 +137,24 @@ test('parent delete and restore preserve the tree and previously deleted modules
   } finally { await conn.end() }
 })
 
+test('restoring a cascaded module reports the parent-tree restoration before the command commits', async () => {
+  const { conn, commands, create } = await harness()
+  try {
+    const parent = await create('从模块恢复课程', { contentMode: 'modules' })
+    const first = await create('从回收站点击的模块', { parentGroupId: parent })
+    const sibling = await create('同时级联删除模块', { parentGroupId: parent })
+    await commands.delete_group({ id: parent }, {})
+    await conn.beginTransaction()
+    try {
+      // restore_recycle_entry 把 0 当作未恢复并回滚；从子模块入口也必须报告实际恢复数。
+      assert.equal(await restoreRecycleEntry(conn, 'material_group', first), 3)
+      await conn.commit()
+    } catch (error) { await conn.rollback(); throw error }
+    assert.equal(await groupExists(conn, first), true)
+    assert.equal(await groupExists(conn, sibling), true)
+  } finally { await conn.end() }
+})
+
 test('copying a container copies its modules, content and archived states with new IDs', async () => {
   const { conn, commands, create } = await harness()
   try {

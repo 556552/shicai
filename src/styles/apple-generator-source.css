@@ -280,13 +280,11 @@
 .generator-page .generation-display-settings { padding: 0; gap: var(--apple-space-3); border: 0; background: transparent; }
 .generator-page .generation-display-settings .result-display-mode label, .generator-page .preset-panel.compact > label, .generator-core-rules > label:not(.native-toggle) { display: grid; gap: var(--apple-space-1); }
 .generator-page .generation-display-settings .result-display-mode .native-select-label, .generator-page .preset-panel.compact > label > span, .generator-core-rules > label:not(.native-toggle) > span { color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
-.generator-page .native-select-field, .generator-page .preset-panel.compact { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.generator-page .preset-panel.compact { padding: 0; border: 0; border-radius: 0; background: transparent; }
 .generator-page .native-select, .generator-page .native-text-field { width: 100%; min-height: 36px; }
 .generator-core-rules { display: grid; gap: var(--apple-space-3); padding-top: var(--apple-space-3); border-top: 1px solid var(--apple-divider); }
-.generator-core-rules > .native-toggle { min-height: 32px; }
 .generator-page .generation-display-settings .native-select-field { width: 100%; }
 .generator-page .generation-display-settings .native-select-field > label { width: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; }
-.generator-page .generation-display-settings .native-select-field select { width: 100%; }
-.generator-core-rules > .native-toggle { display: flex; align-items: center; gap: var(--apple-space-1); font-size: var(--apple-type-body); font-weight: var(--apple-weight-regular); }
+.generator-core-rules > .native-toggle { min-height: 32px; display: flex; gap: var(--apple-space-1); font-size: var(--apple-type-body); font-weight: var(--apple-weight-regular); }
 .generator-page .generation-display-settings .native-select-field select.native-select { height: 36px; min-height: 36px; padding: 0 var(--apple-space-8) 0 var(--apple-space-2); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-input); font-size: var(--apple-type-body); font-weight: var(--apple-weight-regular); line-height: var(--apple-leading-form); }
 .generator-source-apply > .primary { border: 0; white-space: nowrap; }

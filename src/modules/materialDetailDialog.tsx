@@ -297,6 +297,7 @@ export type MaterialDetailDialogProps = {
   payload: MediaHistoryPayload | null
   dialogRef: RefObject<HTMLDivElement | null>
   mode: MaterialDetailMode
+  generationEnabled?: boolean
   versions: MaterialVersionEntry[]
   selectedVersionId: number | null
   versionsLoading: boolean
@@ -312,6 +313,7 @@ export type MaterialDetailDialogProps = {
   onEdit: () => void
   onStartLearning: () => void
   onOpenLearningWorkspace?: () => void
+  onOpenRandomGenerator?: () => unknown
   onOpenRelatedMaterial: (item: MaterialItem) => void
   onUpdateMeta: (patch: MaterialItemMetaPatch) => void | Promise<void>
   onRetry: () => void | Promise<void>
@@ -341,7 +343,8 @@ export function MaterialDetailDialog({
   viewer,
   payload,
   dialogRef,
-  mode,
+  mode: requestedMode,
+  generationEnabled = true,
   versions,
   selectedVersionId,
   versionsLoading,
@@ -357,6 +360,7 @@ export function MaterialDetailDialog({
   onEdit,
   onStartLearning,
   onOpenLearningWorkspace,
+  onOpenRandomGenerator,
   onOpenRelatedMaterial,
   onUpdateMeta,
   onRetry,
@@ -376,6 +380,8 @@ export function MaterialDetailDialog({
   fieldSchema,
   groups,
 }: MaterialDetailDialogProps) {
+  // 管理页面可关闭生成入口；保留的外部随机视图状态也必须安全回到预览。
+  const mode = !generationEnabled && requestedMode === 'random' ? 'preview' : requestedMode
   const tags = useMemo(() => materialTags({
     ...viewer.item,
     value: viewer.item.value.slice(0, MATERIAL_VISIBLE_TEXT_SCAN_MAX_CHARS),
@@ -773,9 +779,12 @@ export function MaterialDetailDialog({
                 { value: 'relations', label: '关系', title: '查看双向链接和局部知识图谱' },
                 { value: 'reading', label: '阅读', title: '恢复进度、高亮、批注、书签与朗读' },
                 { value: 'versions', label: '版本', title: '查看版本历史' },
-                { value: 'random', label: '随机', title: '按正文标题切分并随机生成' },
+                ...(generationEnabled ? [{ value: 'random' as const, label: '随机', title: '按正文标题切分并随机生成' }] : []),
               ]}
             />
+            {!generationEnabled && onOpenRandomGenerator ? (
+              <NativeButton className="native-action-button" type="button" onClick={() => runUiAction(onOpenRandomGenerator)}>前往生成模块</NativeButton>
+            ) : null}
             <div className="material-detail-actions">
             {outlineVisible ? (
               <NativeButton

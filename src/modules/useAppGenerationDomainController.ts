@@ -1,3 +1,5 @@
+import { useGenerationHierarchyActions } from './useGenerationHierarchyActions'
+import { isMixedGenerationSource } from './generationSource'
 import type { Dispatch, SetStateAction } from 'react'
 import type {
   useFileBackend,
@@ -220,6 +222,13 @@ export function useAppGenerationDomainController({
     },
   })
 
+  const hierarchy = useGenerationHierarchyActions({
+    groups: coreState.data?.groups ?? [], scope: source.scope,
+    changeSource: sourceActions.changeGenerationSource,
+    generate: core.execution.generateWithOutcome,
+    openFullscreen: presentation.openResultFullscreen,
+  })
+
   async function copyResult(text = draft.resultText, options?: ResultNotificationOptions) {
     if (!text.trim()) return false
     try {
@@ -233,7 +242,7 @@ export function useAppGenerationDomainController({
     }
   }
 
-  const useMixedGroups = source.scope !== null && (source.scope.kind !== 'group' || source.scope.includeModules === true)
+  const useMixedGroups = isMixedGenerationSource(source.scope)
   const smartViewSourceId = source.scope?.kind === 'smartView' ? source.scope.smartViewId : null
   const smartViewItemCount = smartViewSourceId !== null
     ? source.smartViews.find((view) => view.id === smartViewSourceId)?.itemCount ?? 0
@@ -482,6 +491,7 @@ export function useAppGenerationDomainController({
     copyResult,
     core,
     history,
+    hierarchy,
     latestHistory,
     memory,
     presets,

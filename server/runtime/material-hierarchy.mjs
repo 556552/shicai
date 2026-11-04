@@ -27,39 +27,20 @@ export async function validateMaterialGroupParent(conn, parentGroupId, contentMo
   return rows[0]
 }
 
-/** 目录只传元数据；一次建索引聚合模块统计，不为每个父库追加 SQL。 */
-export function projectMaterialGroupHierarchy(groups) {
-  const byId = new Map(groups.map((group) => [group.id, group]))
-  const modules = new Map()
-  for (const group of groups) {
-    if (group.parentGroupId == null) continue
-    const children = modules.get(group.parentGroupId) ?? []
-    children.push(group)
-    modules.set(group.parentGroupId, children)
-  }
-  return groups.map((group) => {
-    const parent = byId.get(group.parentGroupId)
-    const children = modules.get(group.id) ?? []
-    const modular = group.contentMode === 'modules'
-    return { ...group, categoryId: parent ? parent.categoryId : group.categoryId,
-      moduleCount: children.length,
-      availableModuleCount: children.filter((child) => child.enabledCount > 0).length,
-      aggregateItemCount: modular ? children.reduce((sum, child) => sum + child.itemCount, 0) : group.itemCount,
-      aggregateEnabledCount: modular ? children.reduce((sum, child) => sum + (child.enabledCount ?? 0), 0) : (group.enabledCount ?? 0),
-    }
-  })
-}
+// 目录投影与客户端候选共用纯业务策略，SQL 与事务仍留在服务端。
+export { projectMaterialGroupHierarchy } from '../../shared/materialHierarchy.mjs'
 
 /** 恢复父库只恢复同轮级联删除的模块，既有单独删除的模块继续留在回收站。 */
 export async function restoreMaterialGroupTree(conn, id) {
   const [rows] = await conn.execute('SELECT id, parent_group_id, deleted_at FROM material_groups WHERE id = ?', [id])
   if (!rows.length) throw new Error('素材库不存在')
   const parentId = rows[0].parent_group_id == null ? null : Number(rows[0].parent_group_id)
+  let restoredParents = 0
   if (parentId !== null) {
     const [parents] = await conn.execute('SELECT id, deleted_at FROM material_groups WHERE id = ?', [parentId])
     if (!parents.length) throw new Error('父素材库不存在，无法恢复模块')
-    if (parents[0].deleted_at !== null) await restoreMaterialGroupTree(conn, parentId)
+    if (parents[0].deleted_at !== null) restoredParents = await restoreMaterialGroupTree(conn, parentId)
   }
   const [result] = await conn.execute(`UPDATE material_groups SET deleted_at = NULL, deleted_by = NULL, deleted_with_parent_id = NULL WHERE deleted_at IS NOT NULL AND (id = ? OR (parent_group_id = ? AND deleted_with_parent_id = ?))`, [id, id, id])
-  return Number(result.affectedRows ?? 0)
+  return restoredParents + Number(result.affectedRows ?? 0)
 }

@@ -60,7 +60,7 @@ export function AppMaterialsRoute({ active, libraryDialog, overview }: AppMateri
   if (active && !visited) setVisited(true)
   return (
     <>
-      {/* 首次打开后保留层级结果；隐藏时暂停 effects，生成后返回仍可继续本轮抽取。 */}
+      {/* 首次打开后保留素材库管理位置；隐藏时暂停 effects，返回时继续整理。 */}
       {visited || active ? <Activity mode={active ? 'visible' : 'hidden'}><Suspense fallback={<WorkspaceModuleLoading module="materials" />}>
         <MaterialLibraryWorkspace {...overview} />
       </Suspense></Activity> : null}

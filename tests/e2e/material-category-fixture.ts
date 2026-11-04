@@ -21,7 +21,7 @@ export async function openCategories(page: Page, options: { groups?: FixtureGrou
     memory: { dayCounts: [], dueReviews: [], upcomingReviews: [], summary: { totalPlans: 0, totalReviews: 0, reviewedCount: 0, pendingCount: 0, dueCount: 0, overdueCount: 0, todayDueCount: 0, leechCount: 0, recallRate: 0, completionRate: 0, shouldNotify: false, notificationDate: '', notificationText: '' } },
     settings: { pinnedMaterialCategoryIds: [] as number[], defaultGroupId: 1, defaultAllowRepeat: true, defaultOutputFormat: 'lines', autoDeduplicate: true, includeIndex: true, resultDisplayMode: 'auto', resultDensity: 'standard', theme: 'dark', language: 'zh-CN', memoryEnabled: false, memoryAutoAddHistory: false, memoryNotifyTime: '19:00', memoryMaxDailyReviews: 50, memoryDesiredRetention: 0.9, ...options.settings },
   }
-  const state = { failNextMove: false, failNextPin: false, failNextSettings: false, settingsWrites: [] as Array<Record<string, unknown>>, moves: [] as Move[], pins: [] as number[][] }
+  const state = { data, failNextMove: false, failNextPin: false, failNextSettings: false, settingsWrites: [] as Array<Record<string, unknown>>, moves: [] as Move[], pins: [] as number[][] }
   await page.route('**/api/*', async (route) => {
     const command = new URL(route.request().url()).pathname.split('/').pop()
     const payload = route.request().postDataJSON() as Record<string, unknown>

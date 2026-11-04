@@ -1,4 +1,7 @@
 import { createMaterialCategoryIndex } from '../materialLibraryCategories'
+import { materialHierarchyAvailable, materialHierarchyLibraries as selectLibraries, materialHierarchyModules, resolveMaterialHierarchySelection } from '../../shared/materialHierarchy.mjs'
+
+export { materialHierarchyAvailable, materialHierarchyModules, resolveMaterialHierarchySelection }
 import type { MaterialCategory, MaterialGroup } from './appSupport'
 import type { MaterialHierarchyTrace, MaterialNodeContentMode, MaterialNodeDrawResult } from './materialHierarchyTypes'
 
@@ -22,29 +25,11 @@ export function materialHierarchyLibraries(
   const categoryIds = categoryId === null ? null : includeDescendants
     ? createMaterialCategoryIndex(categories).descendantIds(categoryId)
     : new Set([categoryId])
-  return groups.filter((group) => group.parentGroupId == null && !group.archived
-    && (categoryIds === null ? group.categoryId == null : group.categoryId != null && categoryIds.has(group.categoryId))
-    && (mode === 'all' || (group.contentMode ?? 'direct') === mode))
-}
-
-export function materialHierarchyModules(groups: MaterialGroup[], libraryId: number) {
-  return groups.filter((group) => group.parentGroupId === libraryId && !group.archived && group.contentMode !== 'modules')
-}
-
-export function materialHierarchyAvailable(group: MaterialGroup) {
-  return group.contentMode === 'modules'
-    ? (group.aggregateEnabledCount ?? 0) > 0 && (group.availableModuleCount ?? 0) > 0
-    : (group.enabledCount ?? 0) > 0
-}
-
-export function materialHierarchyCandidateIds(stage: MaterialHierarchyStage, candidates: MaterialGroup[]) {
-  if (stage.selectedIds === null) return undefined
-  const available = new Set(candidates.filter(materialHierarchyAvailable).map((group) => group.id))
-  return stage.selectedIds.filter((id) => available.has(id))
+  return selectLibraries(groups, categoryIds, mode)
 }
 
 export function toggleMaterialHierarchyCandidate(stage: MaterialHierarchyStage, candidates: MaterialGroup[], id: number) {
-  const selected = new Set(stage.selectedIds ?? candidates.filter(materialHierarchyAvailable).map((group) => group.id))
+  const selected = new Set(stage.selectedIds ?? resolveMaterialHierarchySelection(candidates).nodes.map((group) => group.id))
   if (selected.has(id)) selected.delete(id)
   else selected.add(id)
   return { ...stage, selectedIds: [...selected], result: null }

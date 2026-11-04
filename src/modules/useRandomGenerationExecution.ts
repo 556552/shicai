@@ -1,3 +1,4 @@
+import { hasCompleteLoadedRandomPool } from './generationCandidatePool'
 import type { Dispatch, SetStateAction } from 'react'
 import { assertBackendRequestActive } from '../backend'
 import { renderMaterialFieldTemplate } from '../customFields'
@@ -41,7 +42,7 @@ import {
   type useResultDraftState,
 } from './appStateHelpers'
 import type { PoolRiskState } from './appRuntimeConstants'
-import { generationHistoryGroupId, type GenerationSourceScope } from './generationSource'
+import { generationHistoryGroupId, isMixedGenerationSource, type GenerationSourceScope } from './generationSource'
 import { performSensoryFeedback } from './sensoryFeedback'
 import { preloadResultPresentation } from './appLazyLoaders'
 import type { SmartView } from './smartViews'
@@ -165,17 +166,6 @@ function randomQuotaSeedValue(rule: RandomQuotaRule) {
   return rule.scope === 'custom' ? JSON.stringify(rule.value) : String(rule.value)
 }
 
-/** 列表翻页结束也可能只是搜索结果；用库目录启用数和唯一 ID 确认本地候选完整。 */
-function hasCompleteLoadedRandomPool(data: AppData | null, groupId: number | null, items: MaterialItem[]) {
-  const group = data?.groups.find((entry) => entry.id === groupId)
-  const enabledCount = group?.enabledCount
-  return Boolean(group && !group.archived && !data?.materialPage?.hasMore
-    && typeof enabledCount === 'number' && Number.isSafeInteger(enabledCount) && enabledCount > 0
-    && items.length === enabledCount
-    && items.every((item) => item.enabled && item.groupId === groupId && Number.isSafeInteger(item.id) && item.id > 0)
-    && new Set(items.map((item) => item.id)).size === enabledCount)
-}
-
 /** 执行随机抽取、结果构建、历史保存与取消，依赖均由应用壳显式注入。 */
 export function useRandomGenerationExecution({
   applyData,
@@ -251,7 +241,7 @@ export function useRandomGenerationExecution({
     setResultText,
   } = setters
   const isSmartViewSource = generationSourceScope?.kind === 'smartView'
-  const useMixedGroups = generationSourceScope !== null && (generationSourceScope.kind !== 'group' || generationSourceScope.includeModules === true)
+  const useMixedGroups = isMixedGenerationSource(generationSourceScope)
   const historyGroupId = generationHistoryGroupId(generationSourceScope, selectedGroupId, useMixedGroups)
   const statusOk = data?.status.ok ?? false
 
@@ -392,8 +382,9 @@ export function useRandomGenerationExecution({
       })) }
     }
 
-    // 公平统计和最近历史只在服务端补齐，降级不能悄悄丢失已配置的抽取约束。
+    // 公平统计、历史和层级/显式候选有效性由服务端校验，拒绝来源后不能用旧本地快照继续抽取。
     const canUseLoadedClientCandidates = !useMixedGroups && !randomFairnessRule.enabled && recentHistoryExcludeCount === 0
+      && !generationSourceScope?.selectionPath && generationSourceScope?.itemSelection?.mode !== 'selected'
       && hasCompleteLoadedRandomPool(data, historyGroupId, enabledItems)
     if (!canUseLoadedClientCandidates) {
       throw randomError instanceof Error ? randomError : new Error(typeof randomError === 'string' && randomError ? randomError : '无法确认完整候选池及抽取约束，请恢复服务后重新生成')
@@ -503,16 +494,16 @@ export function useRandomGenerationExecution({
     }).join('\n')
   }
 
-  async function generate() {
+  async function generateWithOutcome() {
     setGenerationError(null)
     const count = Math.max(1, Math.floor(Number.isFinite(generationCount) ? generationCount : 1))
     if (count > MAX_GENERATION_COUNT) {
       setNotice(`生成数量不能超过 ${MAX_GENERATION_COUNT} 条`)
-      return
+      return false
     }
     if (randomPoolRisk.errors.length) {
       setNotice(randomPoolRisk.errors[0])
-      return
+      return false
     }
     const dailyReviewLimit = data?.settings.memoryMaxDailyReviews ?? 50
     if (data?.settings.memoryEnabled && data.settings.memoryAutoAddHistory && count >= dailyReviewLimit) {
@@ -523,11 +514,12 @@ export function useRandomGenerationExecution({
         confirmText: '继续生成并加入',
         onConfirm: () => true,
       })
-      if (!confirmed) return
+      if (!confirmed) return false
     }
     refs.cancelRequested.current = false
     const generationController = new AbortController()
     refs.abortController.current = generationController
+    let generated = false
     let feedbackLoopId: string | null = null
     let feedbackOutcomeRecorded = false
     // 中文注释：回调内写入容器，避免异步边界后的控制流把待保存结果错误收窄成 null。
@@ -581,6 +573,7 @@ export function useRandomGenerationExecution({
       const ruleSnapshot = randomRuleSnapshot(count, historyGroupId, seed)
       setGenerationProgress({ current: 3, detail: `正在排版 ${rows.length} 条结果`, label: '正在构建结果', total: 4 })
       const draft = await applyDraftRows(rows, drawn.meta, `本次生成：${sourceName}`, outputFormat, includeIndex, outputTemplate, generationController.signal)
+      generated = true
       feedback.recordGenerationOutcome(currentFeedbackLoopId, 'generated', {
         count: rows.length,
         sourceLabel: sourceName,
@@ -653,6 +646,11 @@ export function useRandomGenerationExecution({
       if (refs.abortController.current === generationController) refs.abortController.current = null
       setGenerationProgress(null)
     }
+    return generated
+  }
+
+  async function generate() {
+    await generateWithOutcome()
   }
 
   function cancelGeneration() {
@@ -673,6 +671,7 @@ export function useRandomGenerationExecution({
     drawRandomSelections,
     formatGeneratedRows,
     generate,
+    generateWithOutcome,
     randomRuleSnapshot,
   }
 }

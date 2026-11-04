@@ -1,31 +1,10 @@
+import { isMaterialGroupUsable } from '../../shared/materialHierarchy.mjs'
 import type { ExtendedOutputFormat } from '../random'
+import type { GenerationSelectionPath } from './generationSelectionPath'
 
 export type GenerationItemSelection = { mode: 'all' } | { mode: 'selected'; itemIds: number[] }
 
-export type GenerationSelectionPath = {
-  categoryId: number | null
-  libraryId: number
-  libraryCategoryId?: number | null
-  libraryIncludeDescendants?: boolean
-  libraryContentMode?: 'direct' | 'modules' | 'all'
-  moduleId?: number
-  librarySeed?: string
-  moduleSeed?: string
-  libraryPoolHash?: string
-  modulePoolHash?: string
-  librarySelection?: 'random' | 'manual'
-  moduleSelection?: 'random' | 'manual'
-  libraryCandidateIds?: number[]
-  moduleCandidateIds?: number[]
-  libraryDrawnIds?: number[]
-  moduleDrawnIds?: number[]
-  libraryCount?: number
-  moduleCount?: number
-  libraryAllowRepeat?: boolean
-  moduleAllowRepeat?: boolean
-  libraryMode?: 'random' | 'manual'
-  moduleMode?: 'random' | 'manual'
-}
+export type { GenerationSelectionPath } from './generationSelectionPath'
 
 type GenerationSourceOptions = {
   includeDescendants?: boolean
@@ -54,7 +33,7 @@ export type GenerationPreset = {
   updatedAt: string
 }
 
-type SourceGroup = { id: number; categoryId?: number | null; enabledCount?: number; parentGroupId?: number | null; contentMode?: 'direct' | 'modules' }
+type SourceGroup = { id: number; categoryId?: number | null; enabledCount?: number; parentGroupId?: number | null; contentMode?: 'direct' | 'modules'; archived?: boolean; deletedAt?: string | null }
 type SourceCategory = { id: number; name?: string; parentId?: number | null }
 
 /** Normalizes persisted and historical source scopes against the current workspace catalog. */
@@ -127,25 +106,32 @@ export function generationSourceGroupIds(
   groupRatios: Record<number, number>,
   legacyGroupIds: ReadonlySet<number>,
 ) {
+  const byId = new Map(groups.map((group) => [group.id, group]))
+  const usableGroups = groups.filter((group) => isMaterialGroupUsable(group, byId))
   const leafGroups = (roots: SourceGroup[]) => {
     const ids = new Set(roots.map((group) => group.id))
-    return groups.filter((group) => (
+    return usableGroups.filter((group) => (
       ids.has(group.id) && group.contentMode !== 'modules'
     ) || (scope?.includeModules === true && group.parentGroupId != null && ids.has(group.parentGroupId)))
   }
   if (scope?.kind === 'category') {
     const categoryIds = scope.categoryId === null ? null : scope.includeDescendants === false
       ? new Set([scope.categoryId]) : sourceCategoryDescendantIds(categories, scope.categoryId)
-    const roots = groups.filter((group) => group.parentGroupId == null && (
+    const roots = usableGroups.filter((group) => group.parentGroupId == null && (
       categoryIds === null ? group.categoryId == null : group.categoryId != null && categoryIds.has(group.categoryId)
     ))
     return leafGroups(roots).filter((group) => (group.enabledCount ?? 0) > 0).map((group) => group.id)
   }
   if (scope?.kind === 'smartView') return []
-  if (scope?.kind === 'group') return leafGroups(groups.filter((group) => group.id === scope.groupId)).map((group) => group.id)
+  if (scope?.kind === 'group') return leafGroups(usableGroups.filter((group) => group.id === scope.groupId)).map((group) => group.id)
   const selectedIds = scope?.kind === 'custom' ? new Set(scope.groupIds) : legacyGroupIds
-  return leafGroups(groups.filter((group) => selectedIds.has(group.id) && normalizedSourceRatio(groupRatios[group.id]) > 0))
+  return leafGroups(usableGroups.filter((group) => selectedIds.has(group.id) && normalizedSourceRatio(groupRatios[group.id]) > 0))
     .filter((group) => normalizedSourceRatio(groupRatios[group.id]) > 0).map((group) => group.id)
+}
+
+/** 父库显式合池与分类/组合共用多库流程，页面、执行器和历史使用同一判定。 */
+export function isMixedGenerationSource(scope: GenerationSourceScope | null) {
+  return scope !== null && (scope.kind !== 'group' || scope.includeModules === true)
 }
 
 /** 单库生成把历史挂到实际来源库；组合/大类/智能集合不绑定单一 groupId。 */
@@ -154,7 +140,7 @@ export function generationHistoryGroupId(
   selectedGroupId: number | null,
   mixed: boolean,
 ) {
-  if (mixed || scope?.includeModules === true) return null
+  if (mixed || isMixedGenerationSource(scope)) return null
   return scope?.kind === 'group' ? scope.groupId : selectedGroupId
 }
 
