@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isBrowserRuntime } from '../backend'
 import { errorMessage } from './appSupport'
 import { loadWithLibraryBootstrap } from './libraryReadiness'
 
@@ -8,21 +9,25 @@ import { loadWithLibraryBootstrap } from './libraryReadiness'
 export type UseLibraryBootstrapOptions<T> = {
   accessUnlocked: boolean
   hasData: boolean
-  load: () => Promise<T>
+  load: (signal: AbortSignal) => Promise<T>
   applyData: (data: T) => void
 }
 
 export function useLibraryBootstrap<T>({ accessUnlocked, hasData, load, applyData }: UseLibraryBootstrapOptions<T>) {
   const [libraryBootstrapError, setLibraryBootstrapError] = useState<string | null>(null)
-  const bootstrapCancelRef = useRef<(() => void) | null>(null)
+  const bootstrapRequest = useRef<AbortController | null>(null)
   const bootstrapLibrary = useCallback(() => {
-    bootstrapCancelRef.current?.()
-    let cancelled = false
-    bootstrapCancelRef.current = () => { cancelled = true }
+    bootstrapRequest.current?.abort()
+    const controller = new AbortController()
+    bootstrapRequest.current = controller
     setLibraryBootstrapError(null)
-    void loadWithLibraryBootstrap(load, { isCancelled: () => cancelled })
+    // Web 请求层已经按错误类型重试，首屏再套一层会把 3 次请求放大成 18 次。
+    void loadWithLibraryBootstrap(() => load(controller.signal), {
+      maxAttempts: isBrowserRuntime() ? 1 : undefined,
+      isCancelled: () => controller.signal.aborted,
+    })
       .then((result) => {
-        if (cancelled) return
+        if (controller.signal.aborted) return
         if (result.ok) applyData(result.data)
         else setLibraryBootstrapError(errorMessage(result.error))
       })
@@ -30,7 +35,7 @@ export function useLibraryBootstrap<T>({ accessUnlocked, hasData, load, applyDat
   useEffect(() => {
     if (!accessUnlocked || hasData) return
     const timer = window.setTimeout(() => bootstrapLibrary(), 0)
-    return () => { window.clearTimeout(timer); bootstrapCancelRef.current?.() }
+    return () => { window.clearTimeout(timer); bootstrapRequest.current?.abort() }
   }, [accessUnlocked, hasData, bootstrapLibrary])
   return { libraryBootstrapError, bootstrapLibrary }
 }

@@ -147,6 +147,12 @@
   padding: 0 var(--apple-space-4) var(--apple-space-4);
 }
 
+.material-detail-loading-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+
 .material-detail-preview-stack.native-dialog-body {
   padding: 0;
 }

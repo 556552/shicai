@@ -718,8 +718,7 @@ export function MaterialDetailDialog({
       role="dialog"
       aria-modal="true"
       aria-label="素材详情"
-      aria-busy={viewer.loading}
-      data-dialog-busy={viewer.loading ? 'true' : undefined}
+      aria-busy={viewer.loading && (mode !== 'preview' || !payloadBodyVisible)}
       onClick={
         (event) => {
         if (event.target === event.currentTarget) requestClose()
@@ -888,7 +887,13 @@ export function MaterialDetailDialog({
             />
           ) : null}
           {viewer.loading ? (
-            <div className="native-empty-state" role="status" aria-live="polite">正在读取素材详情...</div>
+            <>
+              <small role="status">正在读取素材详情…</small>
+              {/* 列表已有的正文先供阅读，附件和来源快照到达后再切换到完整视图。 */}
+              {mode === 'preview' && payloadBodyVisible ? (
+                <pre className="material-detail-loading-preview">{payloadBodyText.slice(0, MATERIAL_VISIBLE_TEXT_SCAN_MAX_CHARS)}</pre>
+              ) : null}
+            </>
           ) : viewer.errorMessage ? null : (
             <Suspense fallback={<div className="native-empty-state" role="status" aria-live="polite">正在加载面板组件...</div>}>
               {mode === 'reading' ? (

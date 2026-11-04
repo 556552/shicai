@@ -20,7 +20,6 @@ import {
   materialRandomCandidates,
   MAX_GENERATION_COUNT,
   MEDIA_RESULT_PAGE_SIZE,
-  resultPayloadFromSelections,
   type AppData,
   type ConfirmAction,
   type GenerationRuleSnapshot,
@@ -60,11 +59,12 @@ type GenerationProgress = {
 type PendingHistorySave = {
   autoName: string
   currentFeedbackLoopId: string
-  drawn: { selections: RandomSelection<MaterialItem>[]; meta: ResultPayloadMeta }
+  resultMeta: ResultPayloadMeta
+  media: Awaited<ReturnType<typeof hydrateResultDraftMedia>>
+  source: { historyId: null; label: string }
   resultItemIds: number[]
   rows: ResultDraftRow[]
   ruleSnapshot: GenerationRuleSnapshot
-  sourceName: string
   text: string
 }
 
@@ -82,6 +82,7 @@ type GenerationExecutionFeedback = Pick<ReturnType<typeof useFeedbackSystem>,
 >
 
 type GenerationExecutionResultSetters = Pick<ReturnType<typeof useResultDraftState>,
+  | 'applySavedResultMedia'
   | 'setResultCount'
   | 'setResultDisplayFormat'
   | 'setResultDisplayIncludeIndex'
@@ -217,6 +218,7 @@ export function useRandomGenerationExecution({
     smartViews,
   } = state
   const {
+    applySavedResultMedia,
     setActiveFeedbackLoopId,
     setExpandedResultKeys,
     setGenerationError,
@@ -350,7 +352,7 @@ export function useRandomGenerationExecution({
       fairness: randomFairnessRule,
     }
 
-    let randomResult: RandomSelectionResult<MaterialItem> | null = null
+    let randomResult: Awaited<ReturnType<typeof backend.generateServerRandomSelection>> | null = null
     let randomError: unknown = null
     if (statusOk) {
       randomResult = await backend.generateServerRandomSelection({
@@ -370,7 +372,13 @@ export function useRandomGenerationExecution({
 
     if (signal?.aborted) throw new DOMException('已取消本次生成', 'AbortError')
 
-    if (randomResult) return randomResult
+    if (randomResult) {
+      const { assetsByItem } = randomResult
+      if (!assetsByItem) return randomResult
+      return { ...randomResult, selections: randomResult.selections.map((selection) => ({
+        ...selection, resultAssets: assetsByItem[selection.item.id],
+      })) }
+    }
 
     const canUseLoadedClientCandidates = !useMixedGroups && enabledItems.length > 0 && !data?.materialPage?.hasMore
     if (statusOk && !canUseLoadedClientCandidates) {
@@ -442,7 +450,7 @@ export function useRandomGenerationExecution({
     displayTemplate = resultRuleSnapshot?.outputTemplate ?? outputTemplate,
     signal?: AbortSignal,
   ) {
-    const values = rows.map((row) => row.value)
+    const text = formatGeneratedRows(rows, displayFormat, displayIncludeIndex, displayTemplate)
     const resultItemIds = rows.map((row) => Number(row.selection.item.id)).filter(Boolean)
     const resultUniqueKeys = rows.map((row) => row.selection.uniqueKey)
     const media = await hydrateResultDraftMedia({
@@ -456,8 +464,8 @@ export function useRandomGenerationExecution({
     setExpandedResultKeys(new Set())
     setResultRows(rows)
     setResultEditMode(false)
-    setResultText(formatGeneratedRows(rows, displayFormat, displayIncludeIndex, displayTemplate))
-    setResultCount(values.length)
+    setResultText(text)
+    setResultCount(rows.length)
     setResultDisplayFormat(displayFormat)
     setResultDisplayIncludeIndex(displayIncludeIndex)
     setResultMediaPayload(media.payload)
@@ -465,8 +473,10 @@ export function useRandomGenerationExecution({
     setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
     setLastGeneratedItemIds(new Set(resultItemIds))
     setLastGeneratedUniqueKeys(new Set(resultUniqueKeys))
-    setResultSource({ historyId: null, label })
+    const source = { historyId: null, label }
+    setResultSource(source)
     updateActiveWorkspaceModule('generator')
+    return { text, resultItemIds, media, source }
   }
 
   function formatGeneratedRows(rows: ResultDraftRow[], format: ExtendedOutputFormat, includeRowIndex: boolean, template: string) {
@@ -556,7 +566,7 @@ export function useRandomGenerationExecution({
       const autoName = generatedResultName(sourceName, rows.length)
       const ruleSnapshot = randomRuleSnapshot(count, historyGroupId, seed)
       setGenerationProgress({ current: 3, detail: `正在排版 ${rows.length} 条结果`, label: '正在构建结果', total: 4 })
-      await applyDraftRows(rows, drawn.meta, `本次生成：${sourceName}`, outputFormat, includeIndex, outputTemplate, generationController.signal)
+      const draft = await applyDraftRows(rows, drawn.meta, `本次生成：${sourceName}`, outputFormat, includeIndex, outputTemplate, generationController.signal)
       feedback.recordGenerationOutcome(currentFeedbackLoopId, 'generated', {
         count: rows.length,
         sourceLabel: sourceName,
@@ -569,27 +579,15 @@ export function useRandomGenerationExecution({
       }
       setResultSetName(autoName)
       setResultRuleSnapshot(ruleSnapshot)
-      const text = formatGeneratedRows(rows, outputFormat, includeIndex, outputTemplate)
-      const resultItemIds = rows.map((row) => Number(row.selection.item.id)).filter(Boolean)
       setNotice(`已生成 ${rows.length} 条`)
       performSensoryFeedback('success')
-      setResultRows(rows)
-      setResultEditMode(false)
-      setResultText(text)
-      setResultCount(rows.length)
-      setResultDisplayFormat(outputFormat)
-      setResultDisplayIncludeIndex(includeIndex)
-      setResultRuleSnapshot(ruleSnapshot)
-      setResultSetName(autoName)
       pendingHistorySave.current = {
+        ...draft,
         autoName,
         currentFeedbackLoopId,
-        drawn,
-        resultItemIds,
+        resultMeta: drawn.meta,
         rows,
         ruleSnapshot,
-        sourceName,
-        text,
       }
       } catch (error) {
         // 取消不当作失败；原错误仍交给 runAction 回显并维护忙态。
@@ -615,24 +613,22 @@ export function useRandomGenerationExecution({
             includeIndex,
             result: pending.text,
             resultItemIds: pending.resultItemIds,
-            resultMeta: pending.drawn.meta,
+            resultMeta: pending.resultMeta,
             ruleSnapshot: pending.ruleSnapshot,
           }, { signal: generationController.signal })
           const savedHistory = saved.data?.history?.find((entry) => entry.id === saved.historyId)
           feedback.linkGenerationHistory(pending.currentFeedbackLoopId, saved.historyId, savedHistory?.createdAt)
           if (saved.data) applyData(saved.data)
-          setResultSource({
-            historyId: saved.historyId,
-            label: `本次生成：${pending.sourceName}`,
-          })
-          const localPayload = resultPayloadFromSelections(pending.drawn.selections, pending.drawn.meta)
-          setResultMediaPayload(localPayload)
-          void backend.loadHistoryDetail(saved.historyId, { signal: generationController.signal }).then((detail) => {
-            if (generationController.signal.aborted) return
-            setResultMediaPayload(detail.payload ?? localPayload)
-            setResultMediaAssets(detail.assets)
-            setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
-          }).catch(() => undefined)
+          setResultSource((current) => current === pending.source ? { ...current, historyId: saved.historyId } : current)
+          // 图片在历史中拥有独立 ID。等待快照时继续显示已有图片，只替换仍在看的这次结果。
+          if (pending.rows.some((row) => row.selection.item.assetCount)) {
+            void backend.loadHistoryDetail(saved.historyId, { signal: generationController.signal }).then((detail) => {
+              if (generationController.signal.aborted || !detail.payload) return
+              applySavedResultMedia({
+                resultRows: pending.rows, resultMediaPayload: pending.media.payload, resultMediaAssets: pending.media.assets,
+              }, { resultMediaPayload: detail.payload, resultMediaAssets: detail.assets })
+            }).catch(() => undefined)
+          }
         } catch (error) {
           setNotice(generationController.signal.aborted
             ? '已停止后续请求，当前结果保留在页面中'

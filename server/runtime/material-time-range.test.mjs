@@ -49,7 +49,7 @@ test('material counts, cursor pages and custom-field pages apply the same creati
 test('production material time predicates remain parameterized MySQL SQL in count and item reads', async () => {
   const calls = []
   const conn = { driver: 'mysql', query: async (sql, params) => { calls.push({ sql, params }); return sql.includes('COUNT(*) AS count') ? [[{ count: 0 }], []] : [[], []] } }
-  await loadMaterialPage(conn, { groupId: 8, createdWithinDays: 30 })
+  await loadMaterialPage(conn, { groupId: 8, createdWithinDays: 30, offset: 200 })
   assert.equal(calls.length, 2)
   for (const { sql, params } of calls) {
     assert.match(sql, /i\.created_at >= DATE_SUB\(CURRENT_TIMESTAMP, INTERVAL \? DAY\)/)

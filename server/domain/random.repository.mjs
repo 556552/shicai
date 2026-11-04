@@ -1,6 +1,33 @@
 import { loadSmartViewItems, loadSmartViewRow, mapSmartView } from '../runtime/smart-views.mjs'
 import { normalizeMaterialFieldSchema } from '../../shared/customFields.mjs'
 import { cachedRandomCandidateBundle, randomCandidateDataVersion } from '../runtime/random-candidate-cache.mjs'
+import { SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
+import { MATERIAL_COLLECTION_LIMITS } from '../runtime/material-collection.mjs'
+
+const RESULT_ASSET_ROW_BYTES = `512 + ${['source_meta_json', 'file_name', 'mime_type', 'content_hash', 'thumbnail_path'].map((column) => `COALESCE(OCTET_LENGTH(${column}), 0)`).join(' + ')}`
+
+// 仅将小批附件描述随抽取结果返回。先读长度再读正文，图集增长时也不能突破回包预算。
+async function selectedAssetGroups(conn, items, mapAsset) {
+  const mediaItems = [...new Map(items.filter((item) => item.assetCount > 0).map((item) => [item.id, item])).values()]
+  if (!mediaItems.length || mediaItems.reduce((sum, item) => sum + item.assetCount, 0) > SQL_BATCH_SIZE) return undefined
+  const ids = mediaItems.map((item) => item.id)
+  const [narrow] = await conn.query(
+    `SELECT id, ${RESULT_ASSET_ROW_BYTES} AS row_bytes FROM material_assets
+     WHERE item_id IN (${ids.map(() => '?').join(',')}) ORDER BY id LIMIT ${SQL_BATCH_SIZE + 1}`, ids,
+  )
+  if (narrow.length > SQL_BATCH_SIZE || narrow.reduce((sum, row) => sum + Number(row.row_bytes), 0) > MATERIAL_COLLECTION_LIMITS.pageBytes) return undefined
+  const [rows] = narrow.length ? await conn.query(
+    `SELECT id, item_id, file_name, mime_type, file_size, content_hash, source_meta_json, thumbnail_path, thumbnail_size, sort_order
+     FROM material_assets WHERE id IN (${narrow.map(() => '?').join(',')})
+       AND item_id IN (${ids.map(() => '?').join(',')})
+       AND ${RESULT_ASSET_ROW_BYTES} <= CASE id ${narrow.map(() => 'WHEN ? THEN ?').join(' ')} ELSE 0 END
+     ORDER BY item_id, sort_order, id`, [...narrow.map((row) => row.id), ...ids, ...narrow.flatMap((row) => [row.id, row.row_bytes])],
+  ) : [[]]
+  if (rows.length !== narrow.length) return undefined
+  const groups = Object.fromEntries(ids.map((id) => [id, []]))
+  for (const row of rows) groups[row.item_id].push(mapAsset(row, 'material'))
+  return groups
+}
 
 export function createRandomRepository(ctx) {
   const {
@@ -55,10 +82,9 @@ export function createRandomRepository(ctx) {
             ? loadItemsForGroups(conn, sourceGroupIds, { randomCandidate: true })
             : []
         } else {
-          const settings = await loadSettings(conn)
           const groupId = Number.isFinite(requestedGroupId) && requestedGroupId > 0
             ? requestedGroupId
-            : settings.defaultGroupId
+            : (await loadSettings(conn)).defaultGroupId
           resolvedGroupId = groupId
           candidateKey = `group:${groupId}`
           loadCandidateItems = () => loadItems(conn, groupId, { randomCandidate: true })
@@ -85,38 +111,41 @@ export function createRandomRepository(ctx) {
           return { candidates }
         }, { estimateBytes: estimateCandidateBundleBytes })
         const { candidates } = bundle
-        const candidateIds = candidates.map((item) => item.id)
         if (requestedSource.smartViewId) requestedGroupIds.push(...new Set(candidates.map((item) => item.groupId)))
         const previous = normalizeRandomPreviousPayload(payload.previous)
         const recentItemIds = await loadRecentHistoryItemIds(conn, {
           groupId: resolvedGroupId,
           groupIds: requestedGroupIds,
           limit: payload.recentHistoryLimit,
-          candidateIds,
+          candidates,
         })
         if (recentItemIds.length) {
           previous.selectedItemIds = [...new Set([...(previous.selectedItemIds ?? []), ...recentItemIds])]
         }
         // 公平统计每轮读取最新值；素材和字段 schema 仍复用缓存，保存历史不会再让大候选集失效。
         previous.statsByItemId = rule.fairness?.enabled && rule.fairness.mode !== 'off'
-          ? await loadRandomItemStats(conn, candidateIds)
+          ? await loadRandomItemStats(conn, candidates.map((item) => item.id))
           : {}
         return { candidates, previous, version }
       })
       // Worker 等待期间不持有数据库租约，尤其不能阻塞 SQLite 的唯一写连接。
       const result = await (generateRandomSelectionAsync ?? generateRandomSelection)(rule, prepared.candidates, prepared.previous)
-      const selectedItems = await withReadConn(async (conn) => {
+      const { items: selectedItems, assetsByItem } = await withReadConn(async (conn) => {
         const items = payload.compact ? [] : await loadItemsByIds(conn, result.itemIds)
+        const assetsByItem = payload.includeResultAssets === true
+          ? await selectedAssetGroups(conn, items, ctx.mediaAssetFromRow)
+          : undefined
         // 读取正文后再校验，释放租约后发生的恢复、切库或编辑不能混入旧候选。
         if (await randomCandidateDataVersion(conn) !== prepared.version) {
           throw Object.assign(new Error('生成期间素材已变化，请重新生成'), { statusCode: 409, code: 'RANDOM_SOURCE_CHANGED' })
         }
-        return items
+        return { items, assetsByItem }
       })
       if (payload.compact) return compactRandomSelectionResult(result)
       const selectedById = new Map(selectedItems.map((item) => [Number(item.id), item]))
       return {
         ...result,
+        ...(assetsByItem ? { assetsByItem } : {}),
         selections: result.selections.map((selection) => ({
           ...selection,
           item: selectedById.get(Number(selection.id)) ?? selection.item,
@@ -234,10 +263,10 @@ function normalizedGroupIds(value) {
     : []
 }
 
-async function loadRecentHistoryItemIds(conn, { groupId, groupIds, limit, candidateIds }) {
+async function loadRecentHistoryItemIds(conn, { groupId, groupIds, limit, candidates }) {
   const recentLimit = Math.min(50, Math.max(0, Math.floor(Number(limit) || 0)))
-  const candidateIdSet = new Set((candidateIds ?? []).map(Number).filter((id) => Number.isFinite(id) && id > 0))
-  if (!recentLimit || !candidateIdSet.size) return []
+  if (!recentLimit || !candidates.length) return []
+  const candidateIdSet = new Set(candidates.map((candidate) => Number(candidate.id)))
 
   const conditions = ['h.deleted_at IS NULL', 'h.result_payload IS NOT NULL']
   const params = []
@@ -250,7 +279,11 @@ async function loadRecentHistoryItemIds(conn, { groupId, groupIds, limit, candid
   }
 
   const [rows] = await conn.query(
-    `SELECT h.result_payload
+    // 正常历史只读序列；旧写入或损坏派生列保留原解析路径，避免数据库解析大段正文。
+    `SELECT h.result_sequence_json AS sequence_json,
+        CASE WHEN JSON_VALID(h.result_sequence_json)
+          THEN CASE WHEN UPPER(JSON_TYPE(h.result_sequence_json)) = 'ARRAY' THEN NULL ELSE h.result_payload END
+          ELSE h.result_payload END AS legacy_payload
      FROM generation_history h
      WHERE ${conditions.join(' AND ')}
      ORDER BY h.created_at DESC, h.id DESC
@@ -259,7 +292,7 @@ async function loadRecentHistoryItemIds(conn, { groupId, groupIds, limit, candid
   )
   const selected = []
   for (const row of rows) {
-    const sequence = parseResultPayloadSequence(row.result_payload)
+    const sequence = parseHistorySequence(row)
     for (const id of sequence) {
       if (candidateIdSet.has(id)) selected.push(id)
     }
@@ -267,11 +300,11 @@ async function loadRecentHistoryItemIds(conn, { groupId, groupIds, limit, candid
   return [...new Set(selected)]
 }
 
-function parseResultPayloadSequence(value) {
+function parseHistorySequence(row) {
   try {
-    const payload = JSON.parse(value)
-    return Array.isArray(payload?.sequence)
-      ? payload.sequence.map(Number).filter((id) => Number.isFinite(id) && id > 0)
+    const sequence = row.legacy_payload == null ? JSON.parse(row.sequence_json) : JSON.parse(row.legacy_payload)?.sequence
+    return Array.isArray(sequence)
+      ? sequence.map(Number).filter((id) => Number.isFinite(id) && id > 0)
       : []
   } catch {
     return []

@@ -68,11 +68,48 @@ describe('browser recovery without optional storage', () => {
     }
   })
 
+  function navigate(events: ReturnType<typeof serviceWorker>['events']) {
+    let response!: Promise<Response>
+    let background: Promise<unknown> = Promise.resolve()
+    events.fetch({
+      request: { url: 'https://example.com/', mode: 'navigate', method: 'GET' },
+      respondWith: (value: Promise<Response>) => { response = value },
+      waitUntil: (value: Promise<unknown>) => { background = value },
+    })
+    return { response, background }
+  }
+
+  it('makes the shell readable while its offline copy is still being saved', async () => {
+    let finishWrite!: () => void
+    const pending = new Promise<void>((resolve) => { finishWrite = resolve })
+    const put = vi.fn(() => pending)
+    const { events } = serviceWorker({ put })
+    const { response, background } = navigate(events)
+    try {
+      // 即使缓存写入被挂起，下一轮事件循环也应该能读到网络页面。
+      const first = await Promise.race([response, new Promise<null>((resolve) => setTimeout(() => resolve(null), 0))])
+      expect(put).toHaveBeenCalledOnce()
+      expect(await first?.text()).toBe('new page')
+      expect(await Promise.race([background.then(() => 'done'), new Promise<string>((resolve) => setTimeout(() => resolve('pending'), 0))])).toBe('pending')
+    } finally {
+      finishWrite()
+      await background
+    }
+  })
+
   it('returns a valid network page even when the shell cache is full', async () => {
-    const { context } = serviceWorker({ put: async () => { throw new Error('QuotaExceededError') } })
-    const response = await runInNewContext('networkFirstShell("https://example.com/")', context) as Response
-    expect(response.status).toBe(200)
-    expect(await response.text()).toBe('new page')
+    const { events } = serviceWorker({ put: () => Promise.reject(new Error('QuotaExceededError')) })
+    const { response, background } = navigate(events)
+    await expect((await response).text()).resolves.toBe('new page')
+    await expect(background).resolves.toBeUndefined()
+  })
+
+  it('falls back to the offline page when navigation cannot reach the server', async () => {
+    const { context, events } = serviceWorker({}, vi.fn(() => Promise.reject(new Error('offline'))))
+    Object.assign(context.caches, { match: () => Promise.resolve(new Response('offline page')) })
+    const { response, background } = navigate(events)
+    await expect((await response).text()).resolves.toBe('offline page')
+    await expect(background).resolves.toBeUndefined()
   })
 
   it('keeps successful revalidation responses when optional cache writes fail', async () => {
@@ -107,6 +144,49 @@ describe('browser recovery without optional storage', () => {
     const response = await strategy.response
     await strategy.background
     expect(response.status).toBe(200)
+  })
+
+  it('preserves a cached asset when updating its recency fails', async () => {
+    const cached = new Response('saved asset')
+    const cache = {
+      match: vi.fn(() => Promise.resolve(cached)),
+      delete: vi.fn(() => Promise.resolve(true)),
+      put: vi.fn(() => Promise.reject(new Error('QuotaExceededError'))),
+    }
+    const { context } = serviceWorker(cache)
+    const { response, background } = runInNewContext('cacheFirst("/assets/a.js", "assets", 8, 1024)', context) as {
+      response: Promise<Response>; background: Promise<void>
+    }
+    await expect((await response).text()).resolves.toBe('saved asset')
+    await background
+    expect(cache.put).toHaveBeenCalledOnce()
+    expect(cache.delete).not.toHaveBeenCalled()
+  })
+
+  it('shares eviction scans across concurrent chunk writes and enforces the final bound', async () => {
+    const entries = new Map<string, Response>()
+    let releaseScan!: () => void
+    const gate = new Promise<void>((resolve) => { releaseScan = resolve })
+    const keys = vi.fn(async () => { const snapshot = [...entries.keys()]; await gate; return snapshot })
+    const cache = {
+      match: (key: string) => Promise.resolve(entries.get(key)),
+      put: (key: string, value: Response) => { entries.set(key, value); return Promise.resolve() },
+      delete: (key: string) => Promise.resolve(entries.delete(key)),
+      keys,
+    }
+    const { context } = serviceWorker(cache)
+    const add = (key: number) => runInNewContext('cacheFirst("/assets/' + key + '.js", "assets", 3, 1024)', context) as {
+      response: Promise<Response>; background: Promise<void>
+    }
+    const first = add(0)
+    await first.response
+    await vi.waitFor(() => expect(keys).toHaveBeenCalledOnce())
+    const rest = Array.from({ length: 12 }, (_, i) => add(i + 1))
+    await Promise.all(rest.map((entry) => entry.response))
+    releaseScan()
+    await Promise.all([first, ...rest].map((entry) => entry.background))
+    expect(keys).toHaveBeenCalledTimes(2)
+    expect([...entries.keys()]).toEqual(['/assets/10.js', '/assets/11.js', '/assets/12.js'])
   })
 
   it('subtracts entry-limit evictions before enforcing the cache byte limit', async () => {

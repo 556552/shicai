@@ -146,6 +146,50 @@ test('copy group bounds body reads and copies all asset/source revisions with ma
   } finally { await conn.end() }
 })
 
+test('generation projects recent IDs and falls back for legacy histories without reading unrelated settings', async (t) => {
+  const conn = await database()
+  try {
+    clearRandomCandidateCache()
+    const [added] = await conn.query("INSERT INTO material_items (group_id, value) VALUES (1, 'first')")
+    const first = Number(added.insertId)
+    const [secondRow] = await conn.query("INSERT INTO material_items (group_id, value) VALUES (1, 'second')")
+    const second = Number(secondRow.insertId)
+    const body = 'x'.repeat(256 * 1024)
+    const payload = (sequence) => JSON.stringify({ sequence, body })
+    const history = [
+      [1, 1, 0, 'lines', 0, 'legacy', payload([second, 'invalid']), null],
+      [1, 1, 0, 'lines', 0, 'projected', payload([first, first]), JSON.stringify([first, first])],
+      [1, 1, 0, 'lines', 0, 'damaged legacy', '{bad', null],
+      [1, 1, 0, 'lines', 0, 'damaged projection', payload([second]), '{bad'],
+      [1, 1, 0, 'lines', 0, 'scalar projection', payload([second]), '42'],
+      [1, 1, 0, 'lines', 0, 'object projection', payload([second]), '{}'],
+    ]
+    await conn.query('INSERT INTO generation_history (group_id, count_requested, allow_repeat, output_format, include_index, result, result_payload, result_sequence_json) VALUES ?', [history])
+    let bytes = 0, settingsReads = 0, selectedIds
+    const tracked = trackedConnection(conn, (sql, rows) => {
+      if (sql.includes('FROM generation_history h')) bytes += Buffer.byteLength(JSON.stringify(rows))
+    })
+    const repo = createRandomRepository(context(tracked, {
+      loadSettings: async () => { settingsReads++; return { defaultGroupId: 1 } },
+      generateRandomSelectionAsync: async (_rule, _candidates, previous) => {
+        selectedIds = previous.selectedItemIds
+        return { itemIds: [], meta: {}, diagnostics: {} }
+      },
+    }))
+    await repo.generate_random_selection({ groupId: 1, recentHistoryLimit: 6, compact: true })
+    assert.deepEqual(selectedIds, [second, first])
+    assert.equal(settingsReads, 0)
+    assert.ok(bytes > 0 && bytes < history.reduce((total, row) => total + Buffer.byteLength(row[6]), 0))
+    t.diagnostic(`排除近期历史：原始快照 ${history.reduce((total, row) => total + Buffer.byteLength(row[6]), 0)} 字节，SQL 返回行 JSON ${bytes} 字节`)
+    await conn.query("UPDATE generation_history SET result_sequence_json = '[]'")
+    bytes = 0
+    await repo.generate_random_selection({ groupId: 1, recentHistoryLimit: 6, compact: true })
+    assert.ok(bytes > 0 && bytes < 512)
+    await repo.generate_random_selection({ compact: true })
+    assert.equal(settingsReads, 1)
+  } finally { clearRandomCandidateCache(); await conn.end() }
+})
+
 test('random computation runs after its preparation lease is released', async () => {
   const conn = await database()
   try {

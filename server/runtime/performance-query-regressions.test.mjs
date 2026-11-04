@@ -95,6 +95,43 @@ test('复制超过一批素材时保留每条正文、标签、图片及来源�
 })
 
 
+test('Web 抽取仅为命中素材附带一份有序媒体描述，紧凑响应和默认调用不增加读取', async (t) => {
+  const { db, repo: materials } = await setup(t)
+  clearRandomCandidateCache()
+  t.after(() => clearRandomCandidateCache())
+  const [group] = await db.execute('INSERT INTO material_groups (name) VALUES (?)', ['抽取图集'])
+  const groupId = Number(group.insertId)
+  const [item] = await db.execute('INSERT INTO material_items (group_id, item_type, value) VALUES (?, ?, ?)', [groupId, 'gallery', '图集'])
+  const id = Number(item.insertId)
+  for (const order of [2, 1]) {
+    await db.execute('INSERT INTO material_assets (item_id, file_name, file_path, mime_type, file_size, sort_order) VALUES (?, ?, ?, ?, ?, ?)',
+      [id, `图${order}.png`, `fixture/${order}.png`, 'image/png', 64, order])
+  }
+  const ctx = createServerCommandContext()
+  let mediaReads = 0
+  const conn = { query: (sql, params) => {
+    if (/FROM material_assets\s+WHERE (id|item_id) IN/.test(sql)) mediaReads++
+    return db.query(sql, params)
+  }, execute: db.execute.bind(db) }
+  const repository = createRandomRepository({ ...ctx, withConfiguredReadConn: (fn) => fn(conn) })
+  const payload = { groupId, rule: { count: 3, allowRepeat: true, seed: 'media' } }
+  const baseline = await repository.generate_random_selection(payload)
+  const compact = await repository.generate_random_selection({ ...payload, includeResultAssets: true, compact: true })
+  assert.equal(mediaReads, 0)
+  assert.equal(compact.assetsByItem, undefined)
+  const result = await repository.generate_random_selection({ ...payload, includeResultAssets: true })
+  assert.deepEqual(result.itemIds, [id, id, id])
+  assert.deepEqual(result.itemIds, baseline.itemIds)
+  assert.deepEqual(result.assetsByItem, { [id]: (await materials.get_material_detail({ id })).assets })
+  assert.equal(mediaReads, 2)
+  // 大于回包预算时仍然返回完整抽取，交给既有详情入口取图。
+  await db.execute('UPDATE material_assets SET source_meta_json = ? WHERE item_id = ?', [JSON.stringify({ text: 'x'.repeat(3 * 1024 * 1024) }), id])
+  const large = await repository.generate_random_selection({ ...payload, includeResultAssets: true })
+  assert.deepEqual(large.itemIds, result.itemIds)
+  assert.equal(large.assetsByItem, undefined)
+  assert.equal(mediaReads, 3)
+})
+
 for (const [compact, mutation] of [false, true].flatMap((compact) => ['edit', 'delete', 'restore'].map((mutation) => [compact, mutation]))) {
   test(`随机计算期间素材变更时拒绝旧候选（compact=${compact}, ${mutation}）`, async (t) => {
     const { db } = await setup(t)

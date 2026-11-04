@@ -3,11 +3,12 @@ export const IMPORT_REPORT_ROW_HEIGHT = 92
 export const IMPORT_REPORT_OVERSCAN = 8
 export const RANDOM_SIMULATION_MAX_ITERATIONS = 5000
 export const RANDOM_SIMULATION_BATCH_SIZE = 100
-export const MATERIAL_VIRTUAL_THRESHOLD = 60
 const previewLimit = (value: unknown, fallback: number, max: number) => {
   const number = Number(value)
   return Number.isFinite(number) && number > 0 ? Math.min(max, Math.max(1, Math.floor(number))) : fallback
 }
+// 中型素材库也只挂载可见预览，避免一次性解析几十条 Markdown。
+export const MATERIAL_VIRTUAL_THRESHOLD = previewLimit(import.meta.env.VITE_MATERIAL_VIRTUAL_THRESHOLD, 24, Number.MAX_SAFE_INTEGER)
 // 多行预览同时挂载：单行公式/正文预算收紧，超限保留原文并继续提供完整详情入口。
 export const MATERIAL_PREVIEW_RICH_MAX_CHARS = previewLimit(import.meta.env.VITE_MATERIAL_PREVIEW_RICH_MAX_CHARS, 2400, 12000)
 export const MATERIAL_PREVIEW_MAX_MATH_EXPRESSIONS = previewLimit(import.meta.env.VITE_MATERIAL_PREVIEW_MAX_MATH_EXPRESSIONS, 24, 2000)

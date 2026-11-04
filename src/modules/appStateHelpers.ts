@@ -53,7 +53,7 @@ type MaterialDetailVersionAction =
 
 export type ResultDraftRow = {
   key: string
-  selection: RandomSelection<MaterialItem>
+  selection: RandomSelection<MaterialItem> & { resultAssets?: MaterialAsset[] }
   value: string
   locked: boolean
 }
@@ -87,13 +87,14 @@ export async function hydrateResultDraftMedia({
     const payloadItem = payload.items[String(item.id)]
     if (!item.assetCount || loadedItemIds.has(item.id)) continue
     loadedItemIds.add(item.id)
-    const detail = await loadMaterialDetail(item.id, { signal }).catch(() => {
-      assertBackendRequestActive(signal)
-      return null
-    })
-    if (!detail) continue
-    if (payloadItem) payloadItem.assetIds = detail.assets.map((asset) => asset.id)
-    assets.push(...detail.assets)
+    // 旧服务或超预算的图集仍支持按素材补齐，重复命中仅处理一次。
+    const itemAssets = row.selection.resultAssets ?? await loadMaterialDetail(item.id, { signal })
+      .then((detail) => detail.assets).catch(() => {
+        assertBackendRequestActive(signal)
+        return []
+      })
+    if (payloadItem) payloadItem.assetIds = itemAssets.map((asset) => asset.id)
+    assets.push(...itemAssets)
   }
   return { payload, assets }
 }
@@ -512,11 +513,30 @@ export function useMaterialComposerState() {
   }
 }
 
+type ResultMediaState = Pick<ResultDraftState, 'resultMediaPayload' | 'resultMediaAssets'>
+type ResultMediaSnapshot = ResultMediaState & Pick<ResultDraftState, 'resultRows'>
+type ResultDraftAction = ObjectStateAction<ResultDraftState> | {
+  type: 'savedMedia'
+  expected: ResultMediaSnapshot
+  media: ResultMediaState
+}
+
+export function resultDraftStateReducer(state: ResultDraftState, action: ResultDraftAction): ResultDraftState {
+  if (!('type' in action)) return objectStateReducer(state, action)
+  const { expected, media } = action
+  // 图片和引用必须一起替换；用户编辑、重抽或打开其他结果后，丢弃迟到的历史快照。
+  if (state.resultEditMode || state.resultRows !== expected.resultRows
+    || state.resultMediaPayload !== expected.resultMediaPayload || state.resultMediaAssets !== expected.resultMediaAssets) return state
+  return { ...state, ...media }
+}
+
 export function useResultDraftState() {
   const [resultDraftState, dispatchResultDraftState] = useReducer(
-    objectStateReducer<ResultDraftState>,
+    resultDraftStateReducer,
     DEFAULT_RESULT_DRAFT_STATE,
   )
+  const applySavedResultMedia = useCallback((expected: ResultMediaSnapshot, media: ResultMediaState) =>
+    dispatchResultDraftState({ type: 'savedMedia', expected, media }), [])
   const setResultRows = useCallback((value: StateUpdate<ResultDraftState['resultRows']>) =>
     updateObjectState(dispatchResultDraftState, 'resultRows', value), [])
   const setResultEditMode = useCallback((value: StateUpdate<ResultDraftState['resultEditMode']>) =>
@@ -548,6 +568,7 @@ export function useResultDraftState() {
   return {
     resultDraftState,
     ...resultDraftState,
+    applySavedResultMedia,
     setResultRows,
     setResultEditMode,
     setResultSetName,

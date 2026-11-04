@@ -288,7 +288,7 @@ function appData(itemCount = 4, showOutline = false, outlineMode?: 'auto' | 'alw
   }
 }
 
-async function mockApp(page: Page, options: { imageDataUrl?: string; delayFirstDetail?: boolean; delayFirstVersions?: boolean; failFirstDetail?: boolean; invalidSourceArtifact?: boolean; itemCount?: number; outlineMode?: 'auto' | 'always' | 'off'; showOutline?: boolean; theme?: 'light' | 'dark' | 'system' } = {}) {
+async function mockApp(page: Page, options: { imageDataUrl?: string; delayFirstDetail?: Promise<void>; delayFirstVersions?: boolean; failFirstDetail?: boolean; invalidSourceArtifact?: boolean; itemCount?: number; outlineMode?: 'auto' | 'always' | 'off'; showOutline?: boolean; theme?: 'light' | 'dark' | 'system' } = {}) {
   const data = appData(options.itemCount, options.showOutline, options.outlineMode)
   if (options.theme) data.settings.theme = options.theme
   let detailRequests = 0
@@ -460,7 +460,7 @@ async function mockApp(page: Page, options: { imageDataUrl?: string; delayFirstD
     const payload = route.request().postDataJSON() as { id?: number }
     if (options.delayFirstDetail && payload.id === 1 && !delayedFirstDetail) {
       delayedFirstDetail = true
-      setTimeout(() => { void fulfillDetail().catch(() => undefined) }, 500)
+      void options.delayFirstDetail.then(fulfillDetail).catch(() => undefined)
       return
     }
     void fulfillDetail()
@@ -535,7 +535,9 @@ test('material list shows bounded visual Markdown and Mermaid previews', async (
 
 test('virtualized material previews keep desktop and mobile rows aligned', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 720 })
-  await mockApp(page, { itemCount: 65 })
+  await page.addInitScript(() => localStorage.setItem('random-token-studio-workspace-module', 'materials'))
+  // 48 条低于旧阈值 60，覆盖中型库开始虚拟化后的桌面/移动滚动与行高。
+  await mockApp(page, { itemCount: 48 })
   await page.goto('/')
   await openFixtureLibrary(page)
 
@@ -859,19 +861,24 @@ test('material detail retries failed asset loading and reopens from cache', asyn
 })
 
 test('material detail ignores a delayed response after closing and switching materials', async ({ page }) => {
-  await mockApp(page, { delayFirstDetail: true })
+  await page.addInitScript(() => localStorage.setItem('random-token-studio-workspace-module', 'materials'))
+  let finishFirstDetail!: () => void
+  const delayFirstDetail = new Promise<void>((resolve) => { finishFirstDetail = resolve })
+  await mockApp(page, { delayFirstDetail })
   await page.goto('/')
   await openFixtureLibrary(page)
 
   await page.locator('.material-display-button').first().click()
   let dialog = page.locator('.material-detail-dialog')
   await expect(dialog.getByRole('status').filter({ hasText: '正在读取素材详情' })).toBeVisible()
-  await dialog.getByTitle('关闭').click()
+  await expect(dialog.locator('.material-detail-loading-preview')).toContainText('这是用于验证正文大标题切分的总体说明。')
+  await page.keyboard.press('Escape')
   await page.locator('.material-display-button').nth(1).click()
 
   dialog = page.locator('.material-detail-dialog')
   await expect(dialog.locator('.material-detail-header strong').first()).toHaveText('图文素材')
   await expect(dialog.locator('.media-result-images')).toBeVisible()
+  finishFirstDetail()
   await page.waitForTimeout(650)
   await expect(dialog.locator('.material-detail-header strong').first()).toHaveText('图文素材')
   await expect(dialog.locator('.media-result-images')).toBeVisible()

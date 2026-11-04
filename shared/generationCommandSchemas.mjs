@@ -83,6 +83,7 @@ function validateGenerateRandomSelection(payload) {
       ? undefined
       : boundedInteger(source.recentHistoryLimit, '近期排除数量', 0, 50, 0),
     candidates: validateEphemeralRandomCandidates(source.candidates),
+    includeResultAssets: optionalBoolean(source.includeResultAssets, '包含结果附件'),
     compact: booleanValue(source.compact, '紧凑随机响应', false),
     rule: validateRandomRulePayload(source.rule),
     previous: {

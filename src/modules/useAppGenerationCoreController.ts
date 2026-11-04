@@ -135,6 +135,7 @@ export function useAppGenerationCoreController({
     requestConfirm: runtime.requestConfirm,
     runAction: runtime.data.runAction,
     setters: {
+      applySavedResultMedia: draft.applySavedResultMedia,
       setActiveFeedbackLoopId: generation.feedback.setActiveFeedbackLoopId,
       setExpandedResultKeys: result.setExpandedKeys,
       setGenerationError: generation.core.setError,

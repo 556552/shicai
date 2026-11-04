@@ -68,9 +68,10 @@ test('custom field pages use the normalized index and only hydrate the requested
   assert.equal(page.total, 1)
   assert.deepEqual(page.items.map((item) => item.id), [2])
   assert.match(queries[0], /material_custom_field_index/)
-  assert.match(queries[1], /SELECT i\.id/)
+  assert.match(queries[0], /SELECT i\.id/)
+  assert.equal(queries.length, 2)
   assert.doesNotMatch(queries.join('\n'), /SELECT i\.id, i\.custom_fields_json/)
-  assert.match(queries[2], /WHERE id IN/)
+  assert.match(queries[1], /WHERE id IN/)
 })
 
 test('material search projection preserves exact field boundaries and follows revisions', async () => {

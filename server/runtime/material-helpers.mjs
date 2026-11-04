@@ -367,6 +367,16 @@ async function loadMaterialPage(conn, filters = {}, options = {}) {
   const where = materialWhereClause(filters, { indexedSearch })
   const limit = where.limit
   const offset = where.offset
+  // 已读到末尾的非空页（或空首页）本身就给出了总数；越界空页仍需查询。
+  async function pageTotal(cursor, rows, filterSuffix = '', extraParams = []) {
+    if (cursor) return cursor.total
+    if (rows.length <= limit && (offset === 0 || rows.length > 0)) return offset + rows.length
+    const [counts] = await conn.query(
+      `SELECT COUNT(*) AS count FROM material_items i ${where.sql}${filterSuffix}`,
+      [...where.params, ...extraParams],
+    )
+    return Number(counts[0]?.count ?? 0)
+  }
   const hasCustomQuery = Boolean(
     where.customFieldFilters.length ||
     where.customFieldSort?.fieldId ||
@@ -397,12 +407,6 @@ async function loadMaterialPage(conn, filters = {}, options = {}) {
       sortMode: cursorSortMode,
       valueCount: cursorColumns.length,
     })
-    const matchedCount = cursor
-      ? cursor.total
-      : Number((await conn.query(
-          `SELECT COUNT(*) AS count FROM material_items i ${where.sql}${filterSuffix}`,
-          [...where.params, ...indexedQuery.params],
-        ))[0][0]?.count ?? 0)
     const seek = cursor ? pageCursorSeek(cursorColumns, cursor.values) : { sql: '', params: [] }
     const currentOffset = cursor?.offset ?? offset
     const [idRows] = await conn.query(
@@ -414,6 +418,7 @@ async function loadMaterialPage(conn, filters = {}, options = {}) {
        LIMIT ${limit + 1}${cursor ? '' : ` OFFSET ${offset}`}`,
       [...indexedQuery.sortParams, ...where.params, ...indexedQuery.params, ...seek.params],
     )
+    const matchedCount = await pageTotal(cursor, idRows, filterSuffix, indexedQuery.params)
     const hasMore = idRows.length > limit
     const pageIdRows = idRows.slice(0, limit)
     const orderedIds = pageIdRows.map((row) => Number(row.id))
@@ -449,12 +454,6 @@ async function loadMaterialPage(conn, filters = {}, options = {}) {
     sortMode: where.sortMode,
     valueCount: cursorColumns.length,
   })
-  const total = cursor
-    ? cursor.total
-    : Number((await conn.query(
-        `SELECT COUNT(*) AS count FROM material_items i ${where.sql}`,
-        where.params,
-      ))[0][0]?.count ?? 0)
   const seek = cursor ? pageCursorSeek(cursorColumns, cursor.values) : { sql: '', params: [] }
   const pageOffset = cursor?.offset ?? offset
   const [rows] = await conn.query(
@@ -486,6 +485,7 @@ async function loadMaterialPage(conn, filters = {}, options = {}) {
     `, materialOrderBy(where.sortMode)),
     [...where.params, ...seek.params],
   )
+  const total = await pageTotal(cursor, rows)
   const hasMore = rows.length > limit
   const pageRows = rows.slice(0, limit)
   const lastRow = pageRows.at(-1)

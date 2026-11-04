@@ -12,7 +12,7 @@ import { loadRandomItemStats } from './randomStatsBackend'
 import type { ExtendedOutputFormat } from '../random'
 import type { RandomCandidate, RandomItemStats, RandomPreviousState, RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
 import type { MaterialGroupDisplayConfig } from '../displayEngine'
-import type { ResultPayloadMeta } from '../resultTypes'
+import type { MaterialAsset, ResultPayloadMeta } from '../resultTypes'
 import type { BackgroundAsset, BackgroundAssetPage, BackgroundAssetPatch, BackgroundQueryPayload } from './backgrounds'
 import type {
   AccessStatus,
@@ -413,8 +413,8 @@ export function useAppBackend() {
   return useMemo(() => ({
     initializeDatabase: (config: DbConfig) =>
       callBackend<AppData>('initialize_database', { config }),
-    loadAppData: (groupId: number | null, deferResources = false) =>
-      callBackend<AppData>('load_app_data', { groupId, memorySummary: true, ...(deferResources ? { deferResources: true } : {}) }),
+    loadAppData: (groupId: number | null, deferResources = false, options?: BackendRequestOptions) =>
+      callBackend<AppData>('load_app_data', { groupId, memorySummary: true, ...(deferResources ? { deferResources: true } : {}) }, options),
     loadAppResources: (request: AppDataResourceRequest, options?: BackendRequestOptions) =>
       callBackend<AppDataResourceResponse>('load_app_resources', { ...request, memorySummary: true }, options),
     globalSearch: (query: string, limit = 8, mode: GlobalSearchMode = 'auto', options?: { signal?: AbortSignal }) =>
@@ -1160,7 +1160,9 @@ export function useRandomSelectionBackend() {
       rule: RandomSelectionRule
       previous: RandomPreviousState
       recentHistoryLimit?: number
-    }, options?: BackendRequestOptions) => requestServerRandomSelection<RandomSelectionResult<MaterialItem>>(payload, options),
+    }, options?: BackendRequestOptions) => requestServerRandomSelection<RandomSelectionResult<MaterialItem> & { assetsByItem?: Record<string, MaterialAsset[]> }>(
+      { ...payload, includeResultAssets: true }, options,
+    ),
     generateServerCandidateSelection: <T,>(payload: {
       candidates: RandomCandidate<T>[]
       rule: RandomSelectionRule

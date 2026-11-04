@@ -154,7 +154,9 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (request.mode === 'navigate' || url.pathname === SCOPE_URL.pathname || url.pathname.endsWith('.html')) {
-    event.respondWith(networkFirstShell(request))
+    const strategy = networkFirstShell(request)
+    event.respondWith(strategy.response)
+    event.waitUntil(strategy.background)
     return
   }
 
@@ -169,27 +171,56 @@ self.addEventListener('fetch', (event) => {
   event.waitUntil(strategy.background)
 })
 
-async function networkFirstShell(request) {
-  const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 3000)
-  try {
-    const response = await fetch(request, { cache: 'no-store', signal: controller.signal })
-    if (response.ok) {
-      try {
-        await (await caches.open(SHELL_CACHE_NAME)).put(INDEX_CACHE_PATH, response.clone())
-      } catch {
-        // 配额满时仍返回网络页，不能把已经成功的 200 变成 error。
+function networkFirstShell(request) {
+  return backgroundStrategy(async (runInBackground) => {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 3000)
+    try {
+      const response = await fetch(request, { cache: 'no-store', signal: controller.signal })
+      // 浏览器可立即解析首批 HTML，离线副本交给当前导航事件在后台写完。
+      const copy = response.ok ? response.clone() : null
+      if (copy) {
+        runInBackground(caches.open(SHELL_CACHE_NAME)
+          .then((cache) => cache.put(INDEX_CACHE_PATH, copy))
+          .finally(() => clearTimeout(timeout)))
+      } else {
+        clearTimeout(timeout)
+        runInBackground()
       }
+      return response
+    } catch {
+      clearTimeout(timeout)
+      runInBackground()
+      return await caches.match(INDEX_CACHE_PATH) ?? Response.error()
     }
-    return response
-  } catch {
-    return await caches.match(INDEX_CACHE_PATH) ?? Response.error()
-  } finally {
-    clearTimeout(timeout)
-  }
+  })
 }
 
-async function trimCache(cache, maxEntries, maxBytes) {
+const cacheTrims = new Map()
+
+function trimCache(cache, maxEntries, maxBytes, cacheName = cache) {
+  const pending = cacheTrims.get(cacheName)
+  if (pending) {
+    pending.dirty = true
+    return pending.promise
+  }
+  const task = { dirty: false }
+  // 并行分包共用一次扫描；扫描期间有写入，再补扫一次以保持最终容量边界。
+  task.promise = (async () => {
+    try {
+      do {
+        task.dirty = false
+        await trimCacheEntries(cache, maxEntries, maxBytes)
+      } while (task.dirty)
+    } finally {
+      cacheTrims.delete(cacheName)
+    }
+  })()
+  cacheTrims.set(cacheName, task)
+  return task.promise
+}
+
+async function trimCacheEntries(cache, maxEntries, maxBytes) {
   const keys = await cache.keys()
   const sizes = await Promise.all(keys.map(async (key) => {
     const response = await cache.match(key)
@@ -225,14 +256,14 @@ function cacheFirst(request, cacheName, maxEntries, maxBytes) {
     }
     const cached = await cache.match(request).catch(() => null)
     if (cached) {
-      // 命中后重插入到队尾，使清理顺序等价于 LRU，而不是永远 FIFO。
+      // put 覆盖会将条目移至队尾；写入失败时仍保留已有离线副本。
       const lruCopy = cached.clone()
-      runInBackground(cache.delete(request).then(() => cache.put(request, lruCopy)))
+      runInBackground(cache.put(request, lruCopy))
       return cached
     }
     const response = await fetch(request)
     runInBackground(response.ok && response.type !== 'opaque'
-      ? cache.put(request, response.clone()).then(() => trimCache(cache, maxEntries, maxBytes))
+      ? cache.put(request, response.clone()).then(() => trimCache(cache, maxEntries, maxBytes, cacheName))
       : undefined)
     return response
   })
@@ -250,7 +281,7 @@ function staleWhileRevalidate(request, cacheName, maxEntries, maxBytes) {
     runInBackground(update.then(async (response) => {
       if (response?.ok && response.type !== 'opaque') {
         await cache.put(request, response.clone())
-        await trimCache(cache, maxEntries, maxBytes)
+        await trimCache(cache, maxEntries, maxBytes, cacheName)
       }
     }))
     return cached ?? await update ?? Response.error()

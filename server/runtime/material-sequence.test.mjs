@@ -70,6 +70,26 @@ test('pinned and favorite items move to the front without changing sequence numb
   }
 })
 
+test('material pages count only when the total cannot be inferred from the page', async () => {
+  const { connection, groupId } = await createLibrary()
+  try {
+    await connection.query("INSERT INTO material_items (group_id, value) VALUES ?", [[[groupId, 'a'], [groupId, 'b'], [groupId, 'c']]])
+    let counts = 0
+    const query = connection.query.bind(connection)
+    connection.query = async (sql, params) => {
+      if (sql.includes('COUNT(*) AS count FROM material_items i')) counts++
+      return query(sql, params)
+    }
+    for (const [filters, total, expectedCounts] of [
+      [{ limit: 3 }, 3, 0], [{ limit: 2 }, 3, 1], [{ limit: 2, offset: 2 }, 3, 1],
+      [{ offset: 20 }, 3, 2], [{ searchTerm: 'absent' }, 0, 2],
+    ]) {
+      assert.equal((await loadMaterialPage(connection, { groupId, ...filters })).total, total)
+      assert.equal(counts, expectedCounts)
+    }
+  } finally { await connection.end() }
+})
+
 test('material pages do not count the full ID prefix separately for each row', async () => {
   const { connection, groupId } = await createLibrary()
   try {
