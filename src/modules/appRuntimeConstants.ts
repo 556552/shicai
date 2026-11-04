@@ -7,6 +7,8 @@ const previewLimit = (value: unknown, fallback: number, max: number) => {
   const number = Number(value)
   return Number.isFinite(number) && number > 0 ? Math.min(max, Math.max(1, Math.floor(number))) : fallback
 }
+// 详情回退只保留少量在途请求，避免大批结果挤占连接池。
+export const RESULT_MEDIA_LOAD_CONCURRENCY = previewLimit(import.meta.env.VITE_RESULT_MEDIA_LOAD_CONCURRENCY, 3, 6)
 // 中型素材库也只挂载可见预览，避免一次性解析几十条 Markdown。
 export const MATERIAL_VIRTUAL_THRESHOLD = previewLimit(import.meta.env.VITE_MATERIAL_VIRTUAL_THRESHOLD, 24, Number.MAX_SAFE_INTEGER)
 // 多行预览同时挂载：单行公式/正文预算收紧，超限保留原文并继续提供完整详情入口。

@@ -26,6 +26,8 @@ import {
   type SmartSeparatorSettings,
   resultPayloadFromSelections,
 } from './appSupport'
+import { runBoundedTasks } from './runBoundedTasks'
+import { RESULT_MEDIA_LOAD_CONCURRENCY } from './appRuntimeConstants'
 import { DEFAULT_MATERIAL_SORT_MODE } from './materialSequence'
 import type { BackgroundQueryPayload } from './backgrounds'
 import type { MaterialDetailMode } from './materialDetailDialog'
@@ -60,12 +62,14 @@ export type ResultDraftRow = {
 
 export async function hydrateResultDraftMedia({
   loadMaterialDetail,
+  concurrency = RESULT_MEDIA_LOAD_CONCURRENCY,
   meta,
   rows,
   signal,
   statusOk,
 }: {
   loadMaterialDetail: (id: number, options?: BackendRequestOptions) => Promise<MaterialDetail>
+  concurrency?: number
   meta: ResultPayloadMeta
   rows: ResultDraftRow[]
   signal?: AbortSignal
@@ -80,22 +84,29 @@ export async function hydrateResultDraftMedia({
   })
   if (!statusOk) return { payload, assets }
 
-  const loadedItemIds = new Set<number>()
+  assertBackendRequestActive(signal)
+  const uniqueRows = new Map<number, ResultDraftRow>()
   for (const row of rows) {
-    assertBackendRequestActive(signal)
     const item = row.selection.item
-    const payloadItem = payload.items[String(item.id)]
-    if (!item.assetCount || loadedItemIds.has(item.id)) continue
-    loadedItemIds.add(item.id)
-    // 旧服务或超预算的图集仍支持按素材补齐，重复命中仅处理一次。
-    const itemAssets = row.selection.resultAssets ?? await loadMaterialDetail(item.id, { signal })
+    if (item.assetCount && !uniqueRows.has(item.id)) uniqueRows.set(item.id, row)
+  }
+  const mediaRows = [...uniqueRows.values()]
+  // 大型图集或旧服务仍需详情回退，复用有界队列并按输入顺序合并，避免串行叠加网络等待。
+  const assetGroups = await runBoundedTasks(mediaRows, Math.min(6, Math.max(1, Math.trunc(concurrency) || 1)), async (row) => {
+    assertBackendRequestActive(signal)
+    return row.selection.resultAssets ?? await loadMaterialDetail(row.selection.item.id, { signal })
       .then((detail) => detail.assets).catch(() => {
         assertBackendRequestActive(signal)
         return []
       })
+  })
+  assertBackendRequestActive(signal)
+  mediaRows.forEach((row, index) => {
+    const itemAssets = assetGroups[index]
+    const payloadItem = payload.items[String(row.selection.item.id)]
     if (payloadItem) payloadItem.assetIds = itemAssets.map((asset) => asset.id)
     assets.push(...itemAssets)
-  }
+  })
   return { payload, assets }
 }
 

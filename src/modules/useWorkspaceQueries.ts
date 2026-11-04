@@ -303,21 +303,24 @@ export function useWorkspaceQueries({ data, selectedGroupId }: WorkspaceQueryDep
     return materialPage ? items : attachMaterialSequenceNumbers(items)
   }, [materialItems, materialPage, selectedGroupId])
 
+  // 服务端分页已完成正文筛选；仅本地降级需要构建完整搜索索引。
   const materialQueryIndex = useMemo(
-    () => createMaterialQueryIndex(currentItems),
-    [currentItems],
+    () => materialPage ? [] : createMaterialQueryIndex(currentItems),
+    [currentItems, materialPage],
   )
 
   const materialTagOptions = useMemo(
     () => tagStats?.length
       ? uniqueTags(tagStats.filter((tag) => tag.materialCount > 0).map((tag) => tag.name))
-      : uniqueTags(materialQueryIndex.flatMap((entry) => entry.tags)),
-    [materialQueryIndex, tagStats],
+      : uniqueTags(materialPage
+        ? currentItems.flatMap(materialTags)
+        : materialQueryIndex.flatMap((entry) => entry.tags)),
+    [currentItems, materialPage, materialQueryIndex, tagStats],
   )
 
   const materialSourceOptions = useMemo(
-    () => uniqueTags(materialQueryIndex.map((entry) => materialSourceLabel(entry.item)).filter(Boolean)),
-    [materialQueryIndex],
+    () => uniqueTags(currentItems.map(materialSourceLabel).filter(Boolean)),
+    [currentItems],
   )
 
   const filteredItems = useMemo(() => {

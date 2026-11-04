@@ -240,6 +240,7 @@ describe('cloud deployment contract', () => {
     const buildSettings = [
       'VITE_OFFLINE_SNAPSHOT_LIMIT',
       'VITE_MATERIAL_VIRTUAL_THRESHOLD',
+      'VITE_RESULT_MEDIA_LOAD_CONCURRENCY',
       'VITE_PERFORMANCE_REPORT_URL',
       'VITE_PERFORMANCE_SAMPLE_RATE',
       'VITE_CHANGE_EVENTS_ENABLED',

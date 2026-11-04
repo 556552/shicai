@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import type { MaterialItem } from './appSupport'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it, vi } from 'vitest'
+import type { AppData, MaterialItem } from './appSupport'
 import { DEFAULT_MATERIAL_SORT_MODE } from './materialSequence'
 import querySource from './useWorkspaceQueries.ts?raw'
 import {
   createMaterialQueryIndex,
   queryLocalMaterials,
+  useWorkspaceQueries,
   type LocalMaterialQuery,
 } from './useWorkspaceQueries'
 
@@ -35,6 +38,21 @@ const baseQuery: LocalMaterialQuery = {
   tagFilter: '',
   typeFilter: 'all',
   weightFilter: 'all',
+}
+
+function workspaceView(items: MaterialItem[], options: { paged?: boolean; tagStats?: AppData['tagStats'] } = {}) {
+  let view!: ReturnType<typeof useWorkspaceQueries>['material']['view']
+  const data = {
+    items, groups: [{ id: 1 }], history: [], historyPage: {},
+    materialPage: options.paged === false ? undefined : {},
+    tagStats: options.tagStats ?? [],
+  } as unknown as AppData
+  function Probe() {
+    view = useWorkspaceQueries({ data, selectedGroupId: 1 }).material.view
+    return null
+  }
+  renderToStaticMarkup(createElement(Probe))
+  return view
 }
 
 describe('workspace local query performance', () => {
@@ -85,11 +103,39 @@ describe('workspace local query performance', () => {
     expect(result.map((item) => item.sequenceNumber)).toEqual([3, 1])
   })
 
+  it('does not scan paged material bodies when aggregate tag statistics are ready', () => {
+    const item = material({ sourceMeta: { sourceFileName: 'Alpha.md' } })
+    const readBody = vi.fn(() => '很长的正文 #正文标签')
+    Object.defineProperty(item, 'value', { get: readBody })
+    const view = workspaceView([item], { tagStats: [{ name: '聚合标签', materialCount: 1 }] as AppData['tagStats'] })
+    expect(readBody).not.toHaveBeenCalled()
+    expect(view.currentItems[0]).toBe(item)
+    expect(view.filteredItems[0]).toBe(item)
+    expect(view.enabledItems[0]).toBe(item)
+    expect(view.tagOptions).toEqual(['聚合标签'])
+    expect(view.sourceOptions).toEqual(['Alpha.md'])
+  })
+
+  it('keeps body tags and source options before aggregate tags arrive and in local fallback', () => {
+    const serializeSource = vi.fn(() => ({ sourceFileName: 'Alpha.md' }))
+    const sourceMeta = { sourceFileName: 'Alpha.md', toJSON: serializeSource }
+    const items = [material({ value: '正文 #正文标签', tags: ['显式标签'], sourceMeta })]
+    const paged = workspaceView(items)
+    expect(new Set(paged.tagOptions)).toEqual(new Set(['正文标签', '显式标签']))
+    expect(paged.sourceOptions).toEqual(['Alpha.md'])
+    expect(serializeSource).not.toHaveBeenCalled()
+    const local = workspaceView(items, { paged: false })
+    expect(local.tagOptions).toEqual(paged.tagOptions)
+    expect(local.sourceOptions).toEqual(paged.sourceOptions)
+    expect(local.filteredItems.map((item) => item.id)).toEqual(paged.filteredItems.map((item) => item.id))
+    expect(serializeSource).toHaveBeenCalledOnce()
+  })
+
   it('uses debounced query values and narrow data dependencies in the hook', () => {
     expect(querySource).toContain('keyword: materialSearch.query')
     expect(querySource).not.toContain('keyword: materialSearch.value')
     expect(querySource).toContain('[materialItems, materialPage, selectedGroupId]')
-    expect(querySource).toContain('[materialQueryIndex, tagStats]')
+    expect(querySource).toContain('[currentItems, materialPage, materialQueryIndex, tagStats]')
   })
 
   it('normalizes the tag keyword once before scanning indexed items', () => {
