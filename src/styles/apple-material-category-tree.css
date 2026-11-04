@@ -17,13 +17,6 @@
   line-height: var(--apple-leading-title);
 }
 
-.material-category-action-menu {
-  width: max(34px, var(--category-disclosure-size, var(--apple-icon-control-height)));
-  min-width: max(34px, var(--category-disclosure-size, var(--apple-icon-control-height)));
-  padding-inline: var(--apple-space-1-5);
-  color: var(--apple-text-secondary);
-}
-
 .material-category-parent-action-menu {
   width: 132px;
   min-width: 0;

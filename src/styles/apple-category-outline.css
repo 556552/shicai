@@ -8,7 +8,6 @@
 }
 
 .category-outline-row {
-  width: 100%;
   min-width: 0;
   min-height: var(--apple-control-height);
   display: grid;
@@ -21,7 +20,6 @@
   color: var(--apple-text);
   background: transparent;
   cursor: pointer;
-  outline: 0;
   text-align: start;
   user-select: none;
   transition:
@@ -29,16 +27,14 @@
     background var(--apple-motion-fast) var(--apple-ease);
 }
 
-.category-outline-row:hover {
+.category-outline-row:hover,
+.category-outline-mobile-row:hover {
   background: var(--apple-control);
 }
 
-.category-outline-row.selected {
+.category-outline-row.selected,
+.category-outline-mobile-row.selected {
   color: var(--apple-selected);
-  background: var(--apple-selection-soft);
-}
-
-.category-outline-row.selected:hover {
   background: var(--apple-selection-soft);
 }
 
@@ -68,10 +64,6 @@
   background: var(--apple-control-hover);
 }
 
-.category-outline-disclosure svg {
-  transition: transform var(--apple-motion-fast) var(--apple-ease);
-}
-
 .category-outline-copy {
   min-width: 0;
   display: grid;
@@ -80,8 +72,8 @@
 }
 
 .category-outline-label,
-.category-outline-copy > small {
-  min-width: 0;
+.category-outline-copy > small,
+.category-outline-mobile-level strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -103,10 +95,14 @@
 
 .category-outline-meta {
   min-width: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: end;
+  gap: var(--apple-space-1);
+  white-space: nowrap;
   color: var(--apple-text-tertiary);
   font-size: var(--apple-type-caption);
   font-variant-numeric: tabular-nums;
-  text-align: end;
 }
 
 .category-outline-row.selected .category-outline-meta {
@@ -119,6 +115,11 @@
   align-items: center;
   gap: var(--apple-space-1);
 }
+
+/* 独立按钮各用自己的区域，避免公共扩展热区互相覆盖而误点相邻操作。 */
+.category-outline-actions .native-icon-action::before { inset: 0; }
+.category-outline-actions [aria-pressed="true"] { color: var(--apple-selected); }
+.category-outline-row:has(select) > .category-outline-actions { grid-column: 2 / -1; }
 
 .category-outline-comfortable .category-outline-row {
   min-height: 48px;
@@ -137,13 +138,14 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  /* 隐藏工具不占名称宽度，也不留下透明点击区；键盘进入行后照常逐项访问。 */
   .category-outline-actions {
-    opacity: 0;
-    transition: opacity var(--apple-motion-fast) var(--apple-ease);
+    display: none;
   }
 
-  :is(.category-outline-row:hover, .category-outline-row:focus-within, .category-outline-mobile-row:hover, .category-outline-mobile-row:focus-within) .category-outline-actions {
-    opacity: 1;
+  :is(.category-outline-row:hover, .category-outline-row:focus-within, .category-outline-mobile-row:hover, .category-outline-mobile-row:focus-within) .category-outline-actions,
+  .category-outline-actions:has([aria-expanded="true"], select) {
+    display: inline-flex;
   }
 }
 
@@ -179,14 +181,12 @@
   }
 
   .category-outline-mobile-level strong {
-    overflow: hidden;
     font-size: var(--apple-type-subheadline);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .category-outline-mobile-back,
-  .category-outline-mobile-back-placeholder {
+  .category-outline-mobile-back-placeholder,
+  .category-outline-mobile-enter {
     width: var(--apple-touch-height);
     min-width: var(--apple-touch-height);
     min-height: var(--apple-touch-height);
@@ -210,13 +210,10 @@
     background: transparent;
   }
 
-  .category-outline-mobile-row:hover {
-    background: var(--apple-control);
-  }
-
-  .category-outline-mobile-row.selected {
-    color: var(--apple-selected);
-    background: var(--apple-selection-soft);
+  /* 触摸操作独立一行，保留名称/数量的宽度与完整点击区域。 */
+  .category-outline-mobile-row > .category-outline-actions {
+    grid-column: 1 / -1;
+    justify-self: end;
   }
 
   .category-outline-mobile-select {
@@ -245,12 +242,6 @@
   }
 
   .category-outline-mobile-enter {
-    width: var(--apple-touch-height);
-    min-width: var(--apple-touch-height);
-    min-height: var(--apple-touch-height);
-    display: grid;
-    place-items: center;
-    padding: 0;
     color: var(--apple-text-secondary);
     background: transparent;
   }

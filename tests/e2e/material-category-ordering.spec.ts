@@ -44,6 +44,7 @@ test('category drag reorders both directions and survives reload without changin
 test('pins persist, preserve sibling boundaries and can be removed without losing the saved order', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   const state = await openCategories(page)
+  await row(page, 3).hover()
   await row(page, 3).getByRole('button', { name: '置顶分类 生活', exact: true }).click()
   await expectRoots(page, ['生活', '工作', '学习', '归档'])
   expect(state.pins.at(-1)).toEqual([3])
@@ -55,6 +56,7 @@ test('pins persist, preserve sibling boundaries and can be removed without losin
     await row(page, 3).hover()
     await page.locator('.material-library-browser').screenshot({ path: `${process.env.CATEGORY_ORDERING_ARTIFACTS}/category-ordering-desktop.png` })
   }
+  await row(page, 3).hover()
   await row(page, 3).getByRole('button', { name: '取消置顶分类 生活', exact: true }).click()
   await expectRoots(page, ['工作', '学习', '生活', '归档'])
   expect(state.pins.at(-1)).toEqual([])
@@ -74,6 +76,7 @@ test('failed category writes leave the visible order and pin state unchanged and
   await drag(row(page, 4), row(page, 1))
   await expectRoots(page, ['归档', '工作', '学习', '生活'])
   state.failNextPin = true
+  await row(page, 3).hover()
   await row(page, 3).getByRole('button', { name: '置顶分类 生活', exact: true }).click()
   await expect(page.getByText('分类置顶保存失败，请重试', { exact: true }).first()).toBeVisible()
   await expectRoots(page, ['归档', '工作', '学习', '生活'])
@@ -92,7 +95,7 @@ test.describe('touch category ordering', () => {
     // 同时露出起点与目标，落点避开列表边缘的自动滚动区。
     await row(page, 1, true).evaluate(element => {
       const list = element.closest('.material-category-list')!
-      list.scrollTop += element.getBoundingClientRect().top - list.getBoundingClientRect().top - 48
+      list.scrollTop += element.getBoundingClientRect().top - list.getBoundingClientRect().top + 4
     })
     await expect(handle).toBeInViewport({ ratio: 1 })
     const from = await handle.boundingBox()

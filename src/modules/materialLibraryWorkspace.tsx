@@ -1,4 +1,4 @@
-import { Check, ImagePlus, Layers, MoreHorizontal, Network, Pencil, Pin, PinOff, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, FolderInput, ImagePlus, Layers, MoreHorizontal, Network, Pencil, Pin, PinOff, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -130,7 +130,7 @@ export function MaterialLibraryWorkspace({
   const [organizing, setOrganizing] = useState(false)
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<number>>(() => new Set())
   const [categoryAssignment, setCategoryAssignment] = useState('')
-  const [managingCategoryId, setManagingCategoryId] = useState<number | null>(null)
+  const [categoryMenu, setCategoryMenu] = useState<{ categoryId: number; x: number; y: number; trigger: HTMLButtonElement } | null>(null)
   const [movingCategoryId, setMovingCategoryId] = useState<number | null>(null)
   const [renamingCategoryId, setRenamingCategoryId] = useState<number | null>(null)
   const [renameCategoryValue, setRenameCategoryValue] = useState('')
@@ -155,6 +155,8 @@ export function MaterialLibraryWorkspace({
     }
     return byId
   }, [categoryIndex, pinnedCategorySet])
+  const menuCategory = categories.find((category) => category.id === categoryMenu?.categoryId)
+  const menuCategorySiblings = menuCategory ? categoryOrderSiblings.get(menuCategory.id) ?? [] : []
   const categoryWritePending = useRef(false)
   const [savingCategoryOrder, setSavingCategoryOrder] = useState(false)
   const categoryOrderDisabled = busy || !statusOk || savingCategoryOrder
@@ -250,7 +252,7 @@ export function MaterialLibraryWorkspace({
   function toggleOrganizing() {
     setRenamingGroupId(null)
     setRenamingCategoryId(null)
-    setManagingCategoryId(null)
+    setCategoryMenu(null)
     setMovingCategoryId(null)
     if (organizing) {
       setSelectedGroupIds(new Set())
@@ -373,7 +375,7 @@ export function MaterialLibraryWorkspace({
 
   async function handleCategoryAction(category: MaterialCategory, action: string) {
     if (!action || categoryOrderDisabled) return
-    setManagingCategoryId(null)
+    setCategoryMenu(null)
     if (action === 'pin') return saveCategoryOrder(() => onTogglePinCategory(category.id))
     if (action === 'child') return startCategoryCreation(category.id)
     if (action === 'up' || action === 'down') return moveCategoryBy(category, action === 'up' ? -1 : 1)
@@ -393,6 +395,19 @@ export function MaterialLibraryWorkspace({
       const value = action.slice('parent:'.length)
       if (await onMoveCategory(category.id, value === 'root' ? null : Number(value), null)) setMovingCategoryId(null)
     }
+  }
+
+  async function runCategoryMenuAction(action: string) {
+    if (!categoryMenu || !menuCategory || categoryOrderDisabled) return
+    const trigger = categoryMenu.trigger
+    const preservesRowFocus = ['pin', 'up', 'down'].includes(action)
+    const focusTarget = preservesRowFocus ? trigger.closest<HTMLElement>('[role="treeitem"]') ?? trigger : trigger
+    // 排序保存时让行持有焦点，避免按钮禁用后失焦；其它操作由 autoFocus 接管。
+    focusTarget.focus({ preventScroll: true })
+    await handleCategoryAction(menuCategory, action)
+    if (preservesRowFocus) window.requestAnimationFrame(() => {
+      if (trigger.isConnected && !trigger.disabled && [document.body, focusTarget].includes(document.activeElement as HTMLElement)) trigger.focus({ preventScroll: true })
+    })
   }
 
   async function saveCategoryName() {
@@ -630,11 +645,10 @@ export function MaterialLibraryWorkspace({
                 void reorderCategory(Number(sourceKey.slice('category:'.length)), Number(targetKey.slice('category:'.length)), position)
               }}
               nodes={allCategoryRows.map(({ category, depth, hasChildren }) => {
-                const managing = managingCategoryId === category.id
+                const managing = categoryMenu?.categoryId === category.id
                 const moving = movingCategoryId === category.id
                 const renaming = renamingCategoryId === category.id
                 const pinned = pinnedCategorySet.has(category.id)
-                const siblings = categoryOrderSiblings.get(category.id) ?? []
                 return {
                   key: `category:${category.id}`,
                   parentKey: category.parentId == null ? null : `category:${category.parentId}`,
@@ -644,7 +658,7 @@ export function MaterialLibraryWorkspace({
                   label: category.name,
                   draggable: !renaming && !moving && !managing,
                   path: categoryPaths.get(category.id),
-                  meta: <>{pinned ? <><Pin size={12} aria-label="已置顶" /> </> : null}{category.groupCount}</>,
+                  meta: <>{pinned ? <Pin size={12} aria-label="已置顶" /> : null}<span title={`${category.groupCount} 个素材库（包含子分类）`}>{category.groupCount}</span></>,
                   content: renaming ? (
                     <NativeTextField
                       className="native-inline-input"
@@ -663,10 +677,11 @@ export function MaterialLibraryWorkspace({
                   ) : undefined,
                   actions: (
                     <span className="material-category-actions">
-                      {!renaming && !moving && !managing ? (
+                      {!renaming && !moving ? (
                         <NativeButton
-                          className="native-icon-action compact"
+                          className={`native-icon-action compact quiet${pinned ? ' active' : ''}`}
                           type="button"
+                          aria-pressed={pinned}
                           aria-label={`${pinned ? '取消置顶' : '置顶'}分类 ${category.name}`}
                           title={pinned ? '取消置顶' : '置顶到同级分类前列'}
                           onClick={() => void handleCategoryAction(category, 'pin')}
@@ -705,32 +720,21 @@ export function MaterialLibraryWorkspace({
                             <X size={14} />
                           </NativeButton>
                         </>
-                      ) : managing ? (
-                        <NativeMenu
-                          className="material-category-action-menu"
-                          value=""
-                          onChange={(event) => void handleCategoryAction(category, event.target.value)}
-                          aria-label={`管理分类 ${category.name}`}
-                          title="分类操作"
-                          disabled={categoryOrderDisabled}
-                          autoFocus
-                        >
-                          <option value="">•••</option>
-                          <option value="child">新建子分类</option>
-                          <option value="pin">{pinned ? '取消置顶' : '置顶分类'}</option>
-                          <option value="up" disabled={siblings[0]?.id === category.id}>上移</option>
-                          <option value="down" disabled={siblings.at(-1)?.id === category.id}>下移</option>
-                          <option value="rename">重命名</option>
-                          <option value="move">移动到父分类…</option>
-                          <option value="delete">删除分类</option>
-                        </NativeMenu>
                       ) : (
                         <NativeButton
                           className="native-icon-action compact"
                           type="button"
                           aria-label={`管理分类 ${category.name}`}
                           title="分类操作"
-                          onClick={() => setManagingCategoryId(category.id)}
+                          aria-haspopup="menu"
+                          aria-expanded={managing}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onDragStart={(event) => { event.preventDefault(); event.stopPropagation() }}
+                          onClick={(event) => {
+                            const trigger = event.currentTarget
+                            const bounds = trigger.getBoundingClientRect()
+                            setCategoryMenu(managing ? null : { categoryId: category.id, x: bounds.left, y: bounds.bottom, trigger })
+                          }}
                           disabled={categoryOrderDisabled}
                         >
                           <MoreHorizontal size={14} />
@@ -954,6 +958,23 @@ export function MaterialLibraryWorkspace({
               />
             )}
           </div>
+          <NativeContextMenu
+            label={menuCategory ? `${menuCategory.name} 分类操作` : '分类操作'}
+            open={Boolean(categoryMenu && menuCategory)}
+            x={categoryMenu?.x ?? 0} y={categoryMenu?.y ?? 0}
+            onClose={() => {
+              categoryMenu?.trigger.focus({ preventScroll: true })
+              setCategoryMenu(null)
+            }}
+          >
+            <NativeButton role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('child')}><Plus size={16} /><span>新建子分类</span></NativeButton>
+            <NativeButton role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('pin')}><Pin size={16} /><span>{menuCategory && pinnedCategorySet.has(menuCategory.id) ? '取消置顶' : '置顶分类'}</span></NativeButton>
+            <NativeButton role="menuitem" disabled={categoryOrderDisabled || menuCategorySiblings[0]?.id === menuCategory?.id} onClick={() => runCategoryMenuAction('up')}><ArrowUp size={16} /><span>上移</span></NativeButton>
+            <NativeButton role="menuitem" disabled={categoryOrderDisabled || menuCategorySiblings.at(-1)?.id === menuCategory?.id} onClick={() => runCategoryMenuAction('down')}><ArrowDown size={16} /><span>下移</span></NativeButton>
+            <NativeButton role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('rename')}><Pencil size={16} /><span>重命名</span></NativeButton>
+            <NativeButton role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('move')}><FolderInput size={16} /><span>移动到父分类…</span></NativeButton>
+            <NativeButton variant="danger" role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('delete')}><Trash2 size={16} /><span>删除分类</span></NativeButton>
+          </NativeContextMenu>
           <NativeContextMenu
             label={contextMenu ? `${contextMenu.group.name} 操作` : '素材库操作'}
             open={contextMenu !== null}

@@ -3,9 +3,9 @@ import { expect, type Page } from '@playwright/test'
 type Category = { id: number; name: string; parentId: number | null; sortOrder: number; groupCount: number; itemCount: number; createdAt: string; updatedAt: string }
 type Move = { id: number; parentId: number | null; beforeCategoryId: number | null }
 
-export async function openCategories(page: Page, options: { multipleGroups?: boolean; settings?: Record<string, unknown> } = {}) {
+export async function openCategories(page: Page, options: { multipleGroups?: boolean; settings?: Record<string, unknown>; categoryNames?: Record<number, string> } = {}) {
   const createdAt = '2026-11-03 10:00:00'
-  const category = (id: number, name: string, sortOrder: number, parentId: number | null = null): Category => ({ id, name, sortOrder, parentId, groupCount: 1, itemCount: 1, createdAt, updatedAt: createdAt })
+  const category = (id: number, name: string, sortOrder: number, parentId: number | null = null): Category => ({ id, name: options.categoryNames?.[id] ?? name, sortOrder, parentId, groupCount: 1, itemCount: 1, createdAt, updatedAt: createdAt })
   const items = [{ id: 1, groupId: 1, itemType: 'text', title: null, value: '分类排序验收素材', tags: [], enabled: true, weight: 1, revision: 1, assetCount: 0, contentHash: null, createdAt, updatedAt: createdAt }]
   const data = {
     activeGroupId: 1, dbConfig: { driver: 'sqlite', database: 'category_ordering', path: '/tmp/category-ordering-fixture.sqlite3', host: '', user: '', password: '', port: 0 },

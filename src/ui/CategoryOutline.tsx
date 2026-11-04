@@ -114,7 +114,8 @@ export function CategoryOutline({
     }
   }
 
-  const renderDragHandle = (node: CategoryOutlineNode) => onReorder ? (
+  // 编辑时不留下禁用的拖动按钮，名称输入和父分类选择可以使用这部分空间。
+  const renderDragHandle = (node: CategoryOutlineNode) => onReorder && node.draggable !== false ? (
     <ReorderHandle label={node.label} className="category-outline-drag-handle quiet" {...handleProps(node)} />
   ) : null
 

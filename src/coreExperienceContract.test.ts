@@ -42,12 +42,10 @@ import {
 
 describe('core experience contract', () => {
   it('builds the large parent-category selector only for the category being moved', () => {
-    expect(materialWorkspaceSource).toContain('const [managingCategoryId, setManagingCategoryId]')
     expect(materialWorkspaceSource).toContain('const [movingCategoryId, setMovingCategoryId]')
     expect(materialWorkspaceSource).toContain('const movingCategoryParentCandidates = useMemo(')
     expect(materialWorkspaceSource).toContain('const moving = movingCategoryId === category.id')
-    expect(materialWorkspaceSource).toContain('const managing = managingCategoryId === category.id')
-    expect(materialWorkspaceSource).toContain('<option value="move">移动到父分类…</option>')
+    expect(materialWorkspaceSource).toContain("runCategoryMenuAction('move')")
     expect(materialWorkspaceSource).not.toContain('{categories.filter((entry) => !categoryIndex.hasDescendant(category.id, entry.id)).map((entry) => (')
   })
 
@@ -120,7 +118,7 @@ describe('core experience contract', () => {
     expect(workspaceShellSource).toContain('aria-label="置顶"')
     expect(workspaceShellSource).toContain('className="pinned-open-row"')
     expect(workspaceShellSource).toContain('<Pin size={15} />')
-    expect(workspaceShellSource).toContain('className="pinned-open-unpin"')
+    expect(workspaceShellSource).toMatch(/className="pinned-open-unpin(?:\s|")/)
     expect(workspaceShellSource).toContain('onOpenPinnedGroup(group.id)')
     expect(workspaceShellSource).toContain('onUnpinPinnedGroup(group.id)')
     expect(workspaceShellSource).toContain('onOpenGlobalSearchResult(item)')

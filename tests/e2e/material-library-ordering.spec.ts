@@ -24,6 +24,7 @@ test('generation source uses the same pinned categories and library order as the
   await openCategories(page, { multipleGroups: true, settings: { pinnedMaterialGroupIds: [2], materialGroupOrderIds: [3, 1] } })
   await expect(cardNames(page)).toHaveText(['乙库', '丙库', '甲库', '跨分类库'])
   const category = page.locator('.material-category-outline .category-outline-tree [data-category-key="category:3"]')
+  await category.hover()
   await category.getByRole('button', { name: '置顶分类 生活', exact: true }).click()
   await page.locator('.module-nav-generator').click()
   await page.getByRole('button', { name: '选择生成范围', exact: true }).click()

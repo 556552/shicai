@@ -981,10 +981,11 @@ test('宽屏触控分类树的展开与整理操作跟随文字大小', async ({
   const manage = tree.getByRole('button', { name: '管理分类 核心素材', exact: true })
   await expect.poll(() => manage.evaluate((node) => Math.min(node.getBoundingClientRect().width, node.getBoundingClientRect().height))).toBeGreaterThanOrEqual(44)
   await manage.click()
-  const menu = tree.getByRole('combobox', { name: '管理分类 核心素材', exact: true })
-  await expect.poll(() => menu.evaluate((node) => Math.min(node.getBoundingClientRect().width, node.getBoundingClientRect().height))).toBeGreaterThanOrEqual(44)
+  const menu = page.getByRole('menu', { name: '核心素材 分类操作', exact: true })
+  const rename = menu.getByRole('menuitem', { name: '重命名', exact: true })
+  await expect.poll(() => rename.evaluate((node) => Math.min(node.getBoundingClientRect().width, node.getBoundingClientRect().height))).toBeGreaterThanOrEqual(44)
   await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
-  await expect.poll(() => menu.evaluate((node) => Math.min(node.getBoundingClientRect().width, node.getBoundingClientRect().height))).toBeGreaterThanOrEqual(88)
+  await expect.poll(() => rename.evaluate((node) => Math.min(node.getBoundingClientRect().width, node.getBoundingClientRect().height))).toBeGreaterThanOrEqual(88)
   const category = tree.getByRole('treeitem').first()
   await expect.poll(() => category.evaluate((node) => {
     const copy = node.querySelector('.category-outline-copy')!.getBoundingClientRect()
@@ -992,7 +993,7 @@ test('宽屏触控分类树的展开与整理操作跟随文字大小', async ({
     return copy.width >= 26 && actions.top >= copy.bottom
   })).toBe(true)
   await tree.screenshot({ path: info.outputPath('category-touch-large.png') })
-  await menu.selectOption('rename')
+  await rename.click()
   await expect(category.getByRole('textbox', { name: '重命名大类 核心素材', exact: true })).toBeFocused()
   const cancel = category.getByRole('button', { name: '取消', exact: true })
   await expect.poll(() => cancel.evaluate((node) => Math.min(node.getBoundingClientRect().width, node.getBoundingClientRect().height))).toBeGreaterThanOrEqual(88)
