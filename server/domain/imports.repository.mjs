@@ -1,3 +1,4 @@
+import { materialLeafGroupSql } from '../runtime/material-hierarchy.mjs'
 import { loadImportAssetPage, readImportAssetPage } from '../runtime/import-asset-page.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { link, unlink } from 'node:fs/promises'
@@ -980,8 +981,8 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
         ]
         if (targetGroupIds.length) {
           const [groupRows] = await conn.query(
-            `SELECT id FROM material_groups
-             WHERE id IN (${targetGroupIds.map(() => '?').join(',')}) AND deleted_at IS NULL AND archived = 0`,
+            `SELECT g.id FROM material_groups g
+             WHERE g.id IN (${targetGroupIds.map(() => '?').join(',')}) AND ${materialLeafGroupSql()}`,
             targetGroupIds,
           )
           const existingGroupIds = new Set(groupRows.map((row) => Number(row.id)))

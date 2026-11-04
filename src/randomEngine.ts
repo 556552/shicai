@@ -48,6 +48,8 @@ export type RandomCandidateFilters = {
   tags?: string[]
   itemTypes?: string[]
   groupIds?: number[]
+  /** undefined/null uses the full pool; an explicit empty array selects no materials. */
+  itemIds?: number[] | null
   tagMatch?: RandomFilterMatchMode
   customFields?: CustomFieldFilter[]
 }
@@ -635,6 +637,7 @@ function normalizeCandidateFilters(value: unknown): Required<RandomCandidateFilt
     tags: normalizeFilterTexts(source.tags),
     itemTypes: normalizeFilterTexts(source.itemTypes),
     groupIds: normalizeFilterGroupIds(source.groupIds),
+    itemIds: source.itemIds == null ? null : normalizeFilterGroupIds(source.itemIds),
     tagMatch: source.tagMatch === 'all' ? 'all' : 'any',
     customFields: normalizeCustomFieldFilters(source.customFields),
   }
@@ -668,6 +671,7 @@ function compactCandidateFilters(filters: Required<RandomCandidateFilters>): Ran
   if (filters.tags.length) compact.tags = filters.tags
   if (filters.itemTypes.length) compact.itemTypes = filters.itemTypes
   if (filters.groupIds.length) compact.groupIds = filters.groupIds
+  if (filters.itemIds !== null) compact.itemIds = filters.itemIds
   if (filters.tags.length && filters.tagMatch === 'all') compact.tagMatch = 'all'
   if (filters.customFields.length) compact.customFields = filters.customFields
   return Object.keys(compact).length ? compact : undefined
@@ -678,6 +682,7 @@ function compactCandidateFilters(filters: Required<RandomCandidateFilters>): Ran
 // 构建的 Set：调用方无需改动，同一轮抽取里 prepareRandomPool 与 groupWeightTotals 两处也能共用。
 const preparedFilterLookups = new WeakMap<Required<RandomCandidateFilters>, {
   groupIds: Set<number>
+  itemIds: Set<number> | null
   itemTypes: Set<string>
 }>()
 
@@ -686,6 +691,7 @@ function filterLookups(filters: Required<RandomCandidateFilters>) {
   if (cached) return cached
   const prepared = {
     groupIds: new Set(filters.groupIds),
+    itemIds: filters.itemIds === null ? null : new Set(filters.itemIds),
     itemTypes: new Set(filters.itemTypes),
   }
   preparedFilterLookups.set(filters, prepared)
@@ -694,6 +700,7 @@ function filterLookups(filters: Required<RandomCandidateFilters>) {
 
 function candidateMatchesFilters<T>(candidate: RandomCandidate<T>, filters: Required<RandomCandidateFilters>) {
   const lookups = filterLookups(filters)
+  if (lookups.itemIds !== null && !lookups.itemIds.has(Number(candidate.id))) return false
   if (filters.groupIds.length && !lookups.groupIds.has(normalizedGroupId(candidate.groupId) ?? 0)) return false
   const itemType = candidateText(candidate.itemType || recordValue(candidate.item, 'itemType')).trim().toLowerCase()
   if (filters.itemTypes.length && !lookups.itemTypes.has(itemType)) return false

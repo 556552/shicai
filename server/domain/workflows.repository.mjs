@@ -1,3 +1,4 @@
+import { materialLeafGroupSql } from '../runtime/material-hierarchy.mjs'
 import { insertInitialMaterialSourceArtifacts } from '../runtime/source-artifacts.mjs'
 
 const WORKFLOW_SETTING_KEYS = [
@@ -76,6 +77,8 @@ function groupInstallFingerprint(sha256, row) {
     displayConfigJson: row.display_config_json ?? null,
     fieldSchemaJson: row.field_schema_json ?? null,
     archived: Number(row.archived ?? 0),
+    parentGroupId: row.parent_group_id == null ? null : Number(row.parent_group_id),
+    contentMode: row.content_mode === 'modules' ? 'modules' : 'direct',
   }))
 }
 
@@ -135,7 +138,7 @@ async function restoreWorkflowSettings(conn, installationSnapshot, removedGroupI
   }
 
   const [activeGroupRows] = await conn.query(
-    'SELECT id FROM material_groups WHERE deleted_at IS NULL AND archived = 0 ORDER BY id',
+    `SELECT g.id FROM material_groups g WHERE ${materialLeafGroupSql()} ORDER BY g.id`,
   )
   const activeGroupIds = new Set(activeGroupRows.map((row) => Number(row.id)))
   const firstActiveGroupId = activeGroupRows[0] ? Number(activeGroupRows[0].id) : null
@@ -204,13 +207,13 @@ export function createWorkflowsRepository(ctx) {
               (SELECT EXISTS(SELECT 1
                FROM workflow_instances w
                INNER JOIN material_groups g ON g.id = w.group_id
-               WHERE w.status = 'ready' AND g.deleted_at IS NULL AND g.archived = 0)) AS workflow_count
+               WHERE w.status = 'ready' AND ${materialLeafGroupSql()})) AS workflow_count
           `),
           conn.query(`
             SELECT w.*, g.name AS group_name
             FROM workflow_instances w
             INNER JOIN material_groups g ON g.id = w.group_id
-            WHERE w.status = 'ready' AND g.deleted_at IS NULL AND g.archived = 0
+            WHERE w.status = 'ready' AND ${materialLeafGroupSql()}
             ORDER BY w.updated_at DESC, w.id DESC
             LIMIT 12
           `),
@@ -271,7 +274,7 @@ export function createWorkflowsRepository(ctx) {
           )
           const groupId = Number(groupResult.insertId)
           const [groupSnapshotRows] = await conn.execute(
-            `SELECT name, category_id, sort_order, display_config_json, field_schema_json, archived
+            `SELECT name, category_id, sort_order, display_config_json, field_schema_json, archived, parent_group_id, content_mode
              FROM material_groups WHERE id = ? LIMIT 1`,
             [groupId],
           )
@@ -456,7 +459,7 @@ export function createWorkflowsRepository(ctx) {
             : [[]]
           const [groupRows] = groupId
             ? await conn.execute(
-                `SELECT name, category_id, sort_order, display_config_json, field_schema_json, archived
+                `SELECT name, category_id, sort_order, display_config_json, field_schema_json, archived, parent_group_id, content_mode
                  FROM material_groups WHERE id = ? AND deleted_at IS NULL FOR UPDATE`,
                 [groupId],
               )

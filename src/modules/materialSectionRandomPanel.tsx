@@ -1,11 +1,12 @@
 import { Shuffle } from 'lucide-react'
 import type { ComponentProps } from 'react'
 import { DesignStateIcon } from '../ui/DesignStateIcon'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { readableMarkdownPreview, readableMarkdownTitle, visibleMarkdownCopyText } from '../markdownUtils'
 import type { RandomCandidate, RandomSelectionMeta, RandomSelectionResult, RandomSelectionRule } from '../randomEngine'
 import { LoadMoreButton, TextResultPreview } from '../resultView'
 import {
+  BufferedSearchField,
   NativeButton,
   NativeCheckbox,
   NativeEmptyState,
@@ -30,6 +31,10 @@ import {
   type MaterialSectionExport,
 } from './materialSectionRandom'
 import {
+  materialSectionContentSignature,
+  materialSectionSplitSignature,
+  readMaterialSectionRandomRestore,
+  writeMaterialSectionRandomRestore,
   normalizeMaterialSectionRandomPreferences,
   readMaterialSectionRandomPreferences,
   writeMaterialSectionRandomPreferences,
@@ -55,6 +60,9 @@ export type MaterialSectionHistorySaveRequest = {
   preferences: MaterialSectionRandomPreferences
   seed: string
   meta: RandomSelectionMeta
+  includedSectionIds: string[]
+  contentSignature: string
+  splitSignature: string
 }
 
 export type MaterialSectionRandomPanelProps = {
@@ -83,7 +91,10 @@ export function MaterialSectionRandomPanel({
   onSaveHistory,
 }: MaterialSectionRandomPanelProps) {
   const [preferences, setPreferences] = useState(readMaterialSectionRandomPreferences)
-  const [seed, setSeed] = useState('')
+  const [restoredSelection, setRestoredSelection] = useState(() => readMaterialSectionRandomRestore(item.id))
+  const [seed, setSeed] = useState(restoredSelection?.seed ?? '')
+  const [candidateSearch, setCandidateSearch] = useState('')
+  const [candidatePage, setCandidatePage] = useState({ key: '', count: MATERIAL_SECTION_PREVIEW_LIMIT })
   // 切分配置变化后自动回到全选，避免旧段落 ID 污染新候选。
   const [includedState, setIncludedState] = useState<{ signature: string; ids: Set<string> }>({
     signature: '',
@@ -96,6 +107,7 @@ export function MaterialSectionRandomPanel({
   const [resultStatusError, setResultStatusError] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
   const [generating, setGenerating] = useState(false)
+  const generatingRef = useRef(false)
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set())
   const [visibleResultCount, setVisibleResultCount] = useState(MEDIA_RESULT_PAGE_SIZE)
   const [fullResultsOpen, setFullResultsOpen] = useState(false)
@@ -147,14 +159,27 @@ export function MaterialSectionRandomPanel({
     () => new Set(analysis.sections.map((section) => section.id)),
     [analysis.sections],
   )
-  const includedIds = includedState.signature === analysisSignature ? includedState.ids : defaultIncludedIds
+  const contentSignature = useMemo(() => materialSectionContentSignature({ contentHash: item.contentHash, value: item.value }), [item.contentHash, item.value])
+  const splitSignature = materialSectionSplitSignature(preferences)
+  const restoredIncludedIds = useMemo(() => restoredSelection?.includedSectionIds !== undefined
+    && restoredSelection.contentSignature === contentSignature && restoredSelection.splitSignature === splitSignature
+    ? new Set(restoredSelection.includedSectionIds.filter((id) => defaultIncludedIds.has(id))) : null,
+  [restoredSelection, contentSignature, splitSignature, defaultIncludedIds])
+  const selectionRestoreInvalid = restoredSelection?.includedSectionIds !== undefined && restoredIncludedIds === null
+  const includedIds = includedState.signature === analysisSignature ? includedState.ids : restoredIncludedIds ?? defaultIncludedIds
   const includedSections = analysis.sections.filter((section) => includedIds.has(section.id))
   const maximumCount = allowRepeat ? MAX_GENERATION_COUNT : includedSections.length
   const effectiveCount = Math.min(
     Math.max(1, maximumCount),
     Math.max(1, Math.floor(Number(generationCount) || 1)),
   )
-  const previewSections = analysis.sections.slice(0, MATERIAL_SECTION_PREVIEW_LIMIT)
+  const filteredSections = useMemo(() => {
+    const query = candidateSearch.trim().toLocaleLowerCase()
+    return query ? analysis.sections.filter((section) => section.text.toLocaleLowerCase().includes(query)) : analysis.sections
+  }, [analysis.sections, candidateSearch])
+  const candidatePageKey = `${analysisSignature}:${candidateSearch}`
+  const candidateCount = candidatePage.key === candidatePageKey ? candidatePage.count : MATERIAL_SECTION_PREVIEW_LIMIT
+  const previewSections = filteredSections.slice(0, candidateCount)
   const resultTexts = useMemo(() => results.map((section) => section.text), [results])
   const hasResults = results.length > 0
 
@@ -179,12 +204,18 @@ export function MaterialSectionRandomPanel({
   }
 
   function updateSplitPreference(patch: Partial<MaterialSectionRandomPreferences>) {
+    if (patch.splitMode !== undefined || patch.smartMode !== undefined || patch.separator !== undefined || patch.customHeadingRuleText !== undefined) {
+      setRestoredSelection(null)
+      writeMaterialSectionRandomRestore({ materialId: item.id, seed })
+    }
     updatePreferences(patch)
     resetResults()
   }
 
   function updateIncludedIds(next: Set<string>) {
     setIncludedState({ signature: analysisSignature, ids: next })
+    setRestoredSelection(null)
+    writeMaterialSectionRandomRestore({ materialId: item.id, seed, includedSectionIds: [...next], contentSignature, splitSignature })
     resetResults()
   }
 
@@ -200,6 +231,9 @@ export function MaterialSectionRandomPanel({
       setErrorMessage('请至少选择一个候选段落')
       return
     }
+    if (generatingRef.current) return
+    generatingRef.current = true
+    writeMaterialSectionRandomRestore({ materialId: item.id, seed: seed.trim(), includedSectionIds: includedSections.map((section) => section.id), contentSignature, splitSignature })
     setGenerating(true)
     setErrorMessage('')
     setResultStatus('')
@@ -262,6 +296,9 @@ export function MaterialSectionRandomPanel({
             preferences: { ...preferences, generationCount: effectiveCount },
             seed: seed.trim(),
             meta,
+            includedSectionIds: includedSections.map((section) => section.id),
+            contentSignature,
+            splitSignature,
           })
           setResultStatus(`${fallbackMessage ? `${fallbackMessage}；` : ''}已保存到生成历史 #${historyId}`)
         } catch (error) {
@@ -272,6 +309,7 @@ export function MaterialSectionRandomPanel({
     } catch (error) {
       setErrorMessage(errorText(error) || '随机生成失败')
     } finally {
+      generatingRef.current = false
       setGenerating(false)
     }
   }
@@ -353,6 +391,8 @@ export function MaterialSectionRandomPanel({
           </NativeButton>
         </div>
       </div>
+
+      {selectionRestoreInvalid ? <p className="helper-text" role="status">来源正文或切分规则已变化，未套用历史段落选择；请重新选择候选段落。</p> : null}
 
       <div className="material-section-random-controls">
         <label>
@@ -559,6 +599,8 @@ export function MaterialSectionRandomPanel({
           action={<NativeButton className="native-action-button" type="button" onClick={() => setErrorMessage('')}>返回候选</NativeButton>}
         />
       ) : <div className="material-section-random-list" aria-label="正文切分候选">
+        <BufferedSearchField aria-label="搜索正文候选段落" placeholder="搜索全部候选段落" value={candidateSearch} onValueChange={setCandidateSearch} disabled={generating} />
+        <small>搜索仅改变显示，已选段落仍参与随机。共 {filteredSections.length} 段匹配。</small>
         {previewSections.map((section) => (
           <article className={includedIds.has(section.id) ? 'selected' : ''} key={section.id}>
             <NativeCheckbox
@@ -576,8 +618,9 @@ export function MaterialSectionRandomPanel({
             </details>
           </article>
         ))}
-        {analysis.sections.length > previewSections.length ? (
-          <div className="material-section-random-more">仅展示前 {previewSections.length} 段，其余 {analysis.sections.length - previewSections.length} 段仍会按当前选择参与随机。</div>
+        {!filteredSections.length ? <p className="helper-text">没有匹配的候选段落，可清空搜索查看全部。</p> : null}
+        {filteredSections.length > previewSections.length ? (
+          <NativeButton className="native-action-button" type="button" disabled={generating} onClick={() => setCandidatePage({ key: candidatePageKey, count: Math.min(filteredSections.length, candidateCount + MATERIAL_SECTION_PREVIEW_LIMIT) })}>继续显示 {Math.min(MATERIAL_SECTION_PREVIEW_LIMIT, filteredSections.length - previewSections.length)} 段候选</NativeButton>
         ) : null}
       </div> : null}
       {!hasResults && analysis.warning ? (

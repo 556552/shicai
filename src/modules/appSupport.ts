@@ -212,6 +212,13 @@ export type MaterialGroup = {
   name: string
   description?: string
   categoryId?: number | null
+  /** 模块仅承载素材；父库承载模块，旧库缺省为 direct。 */
+  parentGroupId?: number | null
+  contentMode?: 'direct' | 'modules'
+  moduleCount?: number
+  availableModuleCount?: number
+  aggregateItemCount?: number
+  aggregateEnabledCount?: number
   sortOrder?: number
   displayConfig: MaterialGroupDisplayConfig
   fieldSchema?: MaterialFieldSchema
@@ -877,6 +884,7 @@ export const DEFAULT_DOCUMENT_IMPORT_POLICY: DocumentImportPolicy = Object.freez
 })
 
 export type MutationResult = {
+  groupId?: number
   outcomes?: Array<{ clientId: string; status: 'saved' | 'duplicate'; itemId: number }>
   message: string
   createdCategoryId?: number

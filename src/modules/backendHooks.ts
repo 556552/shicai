@@ -68,6 +68,7 @@ import type {
 import { randomId } from './appSupport'
 import type { SourceArtifactDraft } from '../sourceArtifact'
 import type { GenerationSourceScope } from './generationSource'
+import type { MaterialNodeDrawRequest, MaterialNodeDrawResult } from './materialHierarchyTypes'
 import type { QuoteSpotlightMode, QuoteSpotlightPreference } from './quoteSpotlightPreferences'
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
 import type {
@@ -635,8 +636,10 @@ export function useMaterialBackend() {
       callBackend<InvalidationMutationResult>('batch_update_item_weights', { ids, groupId, weight }),
     clearGroupItems: (groupId: number) =>
       callBackend<InvalidationMutationResult>('clear_group_items', { groupId }),
-    createGroup: (name: string, categoryId?: number | null, description?: string) =>
-      callBackend<MutationResult>('create_group', { name, categoryId: categoryId ?? null, ...(description === undefined ? {} : { description }) }),
+    createGroup: (name: string, categoryId?: number | null, description?: string, options?: { contentMode?: 'direct' | 'modules'; parentGroupId?: number | null }) =>
+      callBackend<MutationResult>('create_group', { name, categoryId: categoryId ?? null, ...(description === undefined ? {} : { description }), ...options }),
+    moveMaterialGroup: (id: number, parentGroupId: number | null, categoryId?: number | null) =>
+      callBackend<MutationResult>('move_material_group', { id, parentGroupId, ...(categoryId === undefined ? {} : { categoryId }) }),
     createMaterialCategory: (name: string, parentId: number | null = null) =>
       callBackend<MutationResult>('create_material_category', { name, parentId }),
     renameMaterialCategory: (id: number, name: string) =>
@@ -1151,8 +1154,14 @@ function requestServerRandomSelection<T>(
   return callBackend<T>('generate_random_selection', { ...payload }, options)
 }
 
+export function drawMaterialNodesBackend(payload: MaterialNodeDrawRequest, options?: BackendRequestOptions) {
+  return callBackend<MaterialNodeDrawResult>('generate_material_node_selection', payload, options)
+}
+
 export function useRandomSelectionBackend() {
   return useMemo(() => ({
+    drawMaterialNodes: (payload: MaterialNodeDrawRequest, options?: BackendRequestOptions) =>
+      drawMaterialNodesBackend(payload, options),
     generateServerRandomSelection: (payload: {
       groupId: number | null
       groupIds?: number[]

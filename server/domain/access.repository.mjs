@@ -1,3 +1,4 @@
+import { materialLeafGroupSql } from '../runtime/material-hierarchy.mjs'
 import { rankSearchTexts } from '../search/lexical-ranking.mjs'
 import { runDocumentTask } from '../runtime/document-task-client.mjs'
 import { syncItemTags } from '../runtime/tags.mjs'
@@ -245,8 +246,8 @@ export function createAccessRepository(ctx) {
       const tags = Array.isArray(source.tags) && source.tags.length ? source.tags : ['web']
       return withConfiguredConn(async (conn) => {
         const [groups] = source.groupId
-          ? await conn.execute('SELECT id FROM material_groups WHERE id = ? AND deleted_at IS NULL LIMIT 1', [source.groupId])
-          : await conn.execute('SELECT id FROM material_groups WHERE archived = 0 AND deleted_at IS NULL ORDER BY id ASC LIMIT 1')
+          ? await conn.execute(`SELECT g.id FROM material_groups g WHERE g.id = ? AND ${materialLeafGroupSql()} LIMIT 1`, [source.groupId])
+          : await conn.execute(`SELECT g.id FROM material_groups g WHERE ${materialLeafGroupSql()} ORDER BY g.id ASC LIMIT 1`)
         const groupId = Number(groups[0]?.id)
         if (!groupId) throw new Error('请先创建可用素材库')
         const contentHash = sha256(JSON.stringify({ source: 'bookmarklet', url, value }))
@@ -690,7 +691,7 @@ async function loadSearchRowsWithFallback(loader, sufficientCount) {
 
 async function loadMaterialSearchRows(conn, parsed, limit, withText, historyLikePattern) {
   if (!globalSearchKindAllowed(parsed, 'material')) return []
-  const conditions = ['mi.deleted_at IS NULL', 'mg.deleted_at IS NULL']
+  const conditions = ['mi.deleted_at IS NULL', materialLeafGroupSql('mg')]
   const params = []
   const typeFilter = globalSearchMaterialTypeFilter(parsed)
   if (typeFilter) {

@@ -1,3 +1,4 @@
+import { backupGenerationSourceScope } from './generation-source-backup.mjs'
 import { parseJsonArray, parseJsonObject } from '../utils/json.mjs'
 
 function remapGroupRef(value, groupIdToBackupId) {
@@ -5,21 +6,20 @@ function remapGroupRef(value, groupIdToBackupId) {
   return mapped === undefined ? value : mapped
 }
 
-function remapSettingsSnapshot(snapshot, groupIdToBackupId) {
+function remapSettingsSnapshot(snapshot, maps) {
+  const { groupIdToBackupId, itemIdToBackupId, categoryIdToBackupId = new Map(), smartViewIdToBackupId = new Map() } = maps
   if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return snapshot
   const next = { ...snapshot }
   if (next.defaultGroupId !== undefined) next.defaultGroupId = remapGroupRef(next.defaultGroupId, groupIdToBackupId)
   const scope = next.generationSourceScope
   if (scope && typeof scope === 'object') {
-    next.generationSourceScope = {
-      ...scope,
-      groupId: scope.groupId === undefined ? scope.groupId : remapGroupRef(scope.groupId, groupIdToBackupId),
-    }
+    next.generationSourceScope = backupGenerationSourceScope(scope, categoryIdToBackupId, groupIdToBackupId, smartViewIdToBackupId, itemIdToBackupId)
   }
   return next
 }
 
-function remapWorkflowSetup(setup, { groupIdToBackupId, itemIdToBackupId }) {
+function remapWorkflowSetup(setup, maps) {
+  const { itemIdToBackupId } = maps
   const next = setup && typeof setup === 'object' ? { ...setup } : {}
   const installation = next._installation && typeof next._installation === 'object'
     ? { ...next._installation }
@@ -29,8 +29,8 @@ function remapWorkflowSetup(setup, { groupIdToBackupId, itemIdToBackupId }) {
       ? { ...installation.settings }
       : null
     if (settings) {
-      settings.before = remapSettingsSnapshot(settings.before, groupIdToBackupId)
-      settings.after = remapSettingsSnapshot(settings.after, groupIdToBackupId)
+      settings.before = remapSettingsSnapshot(settings.before, maps)
+      settings.after = remapSettingsSnapshot(settings.after, maps)
       installation.settings = settings
     }
     if (Array.isArray(installation.items)) {
@@ -60,7 +60,8 @@ export async function loadBackupWorkflowRows(conn) {
   return { workflowInstanceRows }
 }
 
-export function createBackupWorkflowInstances(rows, { groupIdToBackupId, itemIdToBackupId }) {
+export function createBackupWorkflowInstances(rows, maps) {
+  const { groupIdToBackupId, itemIdToBackupId } = maps
   return (rows.workflowInstanceRows ?? []).map((row) => {
     const ids = parseJsonArray(row.installed_item_ids_json)
     return {
@@ -75,7 +76,7 @@ export function createBackupWorkflowInstances(rows, { groupIdToBackupId, itemIdT
       installedItemBackupIds: ids
         .map((id) => itemIdToBackupId.get(Number(id)))
         .filter(Boolean),
-      setup: remapWorkflowSetup(parseJsonObject(row.setup_json), { groupIdToBackupId, itemIdToBackupId }),
+      setup: remapWorkflowSetup(parseJsonObject(row.setup_json), maps),
       effectiveConfig: parseJsonObject(row.effective_config_json),
       definitionSnapshot: parseJsonObject(row.definition_snapshot_json),
       installRequestId: row.install_request_id,

@@ -1,4 +1,5 @@
-import { copyMaterialGroupItems } from '../runtime/material-group-copy.mjs'
+import { createMaterialGroupHierarchyCommands } from '../runtime/material-group-hierarchy-commands.mjs'
+import { usableMaterialGroupSql, materialLeafGroupSql } from '../runtime/material-hierarchy.mjs'
 import {
   mutationRequestAlreadyApplied,
   mutationRequestHash,
@@ -20,9 +21,8 @@ import {
   hydrateRelationCustomFields,
   loadRelationSummary,
 } from '../runtime/relation-helpers.mjs'
-import { cancelImportSessionsForUnavailableGroup } from '../runtime/import-group-lifecycle.mjs'
 import { withNamedLock } from '../utils/named-lock.mjs'
-import { copyLibraryFilesForGroup, moveLibraryFilesForGroups } from '../runtime/library-file-backup.mjs'
+import { moveLibraryFilesForGroups } from '../runtime/library-file-backup.mjs'
 import { loadMaterialBatchReceipt, materialBatchOutcomes, saveMaterialBatchReceipt } from '../runtime/material-batch-receipts.mjs'
 import { normalizeMaterialGroupDescription } from '../../shared/materialGroupDescription.mjs'
 
@@ -57,7 +57,6 @@ let displayObservationWriteTick = 0
 
 export function createMaterialsRepository(ctx) {
   const {
-    DEFAULT_SETTINGS,
     MAX_COMPLEX_MATERIAL_ITEMS,
     MAX_IMAGES_PER_MATERIAL,
     MAX_IMAGE_UPLOADS_PER_REQUEST,
@@ -79,7 +78,6 @@ export function createMaterialsRepository(ctx) {
     loadMaterialSnapshots,
     loadOperationJournal,
     loadRecycleBin,
-    loadSettings,
     materialAssetInsertValues,
     materialItemType,
     materialTitle,
@@ -99,7 +97,6 @@ export function createMaterialsRepository(ctx) {
     restoreRecycleEntry,
     runMediaConsistencyCheck,
     saveMaterialAsset,
-    saveSettingsToDb,
     sha256,
     softDeleteRows,
     sourceDeviceLabel,
@@ -125,12 +122,8 @@ export function createMaterialsRepository(ctx) {
     })
     immediate.unref?.()
   }
+  const hierarchyCommands = createMaterialGroupHierarchyCommands(ctx)
   const withReadConn = withConfiguredReadConn ?? withConfiguredConn
-
-  const copyNameCandidate = (baseName, index) => {
-    const suffix = index <= 1 ? ' 副本' : ` 副本 ${index}`
-    return `${baseName}`.slice(0, Math.max(1, 120 - suffix.length)) + suffix
-  }
 
   const updatedContentTags = (snapshot, nextTitle, nextValue) => {
     const oldExtracted = new Set(extractTags(snapshot?.title ?? '', snapshot?.value ?? ''))
@@ -138,18 +131,6 @@ export function createMaterialsRepository(ctx) {
       ...(snapshot?.tags ?? []).filter((tag) => !oldExtracted.has(tag)),
       ...extractTags(nextTitle ?? '', nextValue ?? ''),
     ])
-  }
-
-  const nextMaterialGroupCopyName = async (conn, baseName) => {
-    const [rows] = await conn.query('SELECT name FROM material_groups WHERE deleted_at IS NULL')
-    const used = new Set(rows.map((row) => `${row.name}`))
-    let index = 1
-    let name = copyNameCandidate(baseName, index)
-    while (used.has(name)) {
-      index += 1
-      name = copyNameCandidate(baseName, index)
-    }
-    return name
   }
 
   const materialCategoryExists = async (conn, categoryId) => {
@@ -259,7 +240,7 @@ export function createMaterialsRepository(ctx) {
   const loadGroupFieldSchema = async (conn, groupId, options = {}) => {
     const suffix = options.forUpdate ? ' FOR UPDATE' : ''
     const [rows] = await conn.execute(
-      `SELECT field_schema_json FROM material_groups WHERE id = ? AND deleted_at IS NULL${suffix}`,
+      `SELECT field_schema_json FROM material_groups g WHERE g.id = ? AND ${materialLeafGroupSql()}${suffix}`,
       [Number(groupId)],
     )
     if (!rows.length) throw new Error('素材库不存在')
@@ -535,6 +516,11 @@ export function createMaterialsRepository(ctx) {
   }
 
   const materialGroupCommands = {
+    async create_group(payload, req) { return hierarchyCommands.create_group(payload, req) },
+    async copy_group(payload, req) { return hierarchyCommands.copy_group(payload, req) },
+    async archive_group(payload, req) { return hierarchyCommands.archive_group(payload, req) },
+    async delete_group(payload, req) { return hierarchyCommands.delete_group(payload, req) },
+    async move_material_group(payload, req) { return hierarchyCommands.move_material_group(payload, req) },
     async create_material_category(payload, req) {
       const name = nonEmptyName(payload.name, '大类名称')
       const parentId = payload.parentId === null || payload.parentId === undefined ? null : Number(payload.parentId)
@@ -726,7 +712,7 @@ export function createMaterialsRepository(ctx) {
         if (categoryId !== null && !(await materialCategoryExists(conn, categoryId))) throw new Error('目标大类不存在')
         const placeholders = groupIds.map(() => '?').join(',')
         const [groups] = await conn.query(
-          `SELECT id, category_id FROM material_groups WHERE id IN (${placeholders}) AND deleted_at IS NULL AND archived = 0`,
+          `SELECT id, category_id FROM material_groups WHERE id IN (${placeholders}) AND deleted_at IS NULL AND archived = 0 AND parent_group_id IS NULL`,
           groupIds,
         )
         if (groups.length !== groupIds.length) throw new Error('部分素材库不存在或已归档')
@@ -768,146 +754,6 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    async create_group(payload, req) {
-      const name = nonEmptyName(payload.name, '素材库名称')
-      const description = normalizeMaterialGroupDescription(payload.description)
-      const groupId = await withConfiguredConn(async (conn) => {
-        const categoryId = payload.categoryId === null || payload.categoryId === undefined ? null : Number(payload.categoryId)
-        if (categoryId !== null && !(await materialCategoryExists(conn, categoryId))) throw new Error('目标大类不存在')
-        const [result] = await conn.execute(
-          'INSERT INTO material_groups (name, description, category_id) VALUES (?, ?, ?)',
-          [name, description || null, categoryId],
-        ).catch((error) => {
-          throw duplicateGroupNameError(error)
-        })
-        const groupId = Number(result.insertId)
-        const after = await loadObjectVersionSnapshot(conn, 'material_group', groupId)
-        await writeDataVersion(conn, 'material_group', groupId, 'create_group', null, after, null, actorLabel(req, payload), {
-          sourceDevice: sourceDeviceLabel(req, payload),
-          targetKey: groupId,
-          targetLabel: name,
-        })
-        return groupId
-      })
-      return {
-        message: `已创建素材库：${name}`,
-        data: await appData(groupId),
-      }
-    },
-
-    async copy_group(payload, req) {
-      const id = Number(payload.id)
-      return withConfiguredConn(async (conn) => {
-        const actor = actorLabel(req, payload)
-        const [groupRows] = await conn.execute(
-          'SELECT id, name, description, category_id, sort_order, display_config_json, field_schema_json FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0',
-          [id],
-        )
-        if (!groupRows.length) throw new Error('素材库不存在')
-        const name = `${payload.name ?? ''}`.trim()
-          ? nonEmptyName(payload.name, '素材库名称')
-          : await nextMaterialGroupCopyName(conn, groupRows[0].name)
-        await conn.beginTransaction()
-        try {
-          const [groupResult] = await conn.execute(
-            'INSERT INTO material_groups (name, description, category_id, sort_order, display_config_json, field_schema_json) VALUES (?, ?, ?, ?, ?, ?)',
-            [name, groupRows[0].description ?? null, groupRows[0].category_id ?? null, Number(groupRows[0].sort_order ?? 0), groupRows[0].display_config_json ?? null, groupRows[0].field_schema_json ?? null],
-          ).catch((error) => {
-            throw duplicateGroupNameError(error)
-          })
-          const targetGroupId = Number(groupResult.insertId)
-          const copiedIds = await copyMaterialGroupItems(conn, id, targetGroupId, syncItemTagsBatch)
-          const copiedFileCount = await copyLibraryFilesForGroup(conn, id, targetGroupId)
-          const copiedGroup = await loadObjectVersionSnapshot(conn, 'material_group', targetGroupId)
-          await writeDataVersion(conn, 'material_group', targetGroupId, 'copy_group', null, copiedGroup, null, actor, {
-            sourceDevice: sourceDeviceLabel(req, payload),
-            targetKey: targetGroupId,
-            targetLabel: name,
-          })
-          await writeOperationJournal(conn, {
-            action: 'copy_group',
-            targetType: 'material_group',
-            actorLabel: actor,
-            summary: `复制素材库：${groupRows[0].name} -> ${name}`,
-            before: { groupId: id },
-            after: { groupId: targetGroupId, itemIds: copiedIds, fileCount: copiedFileCount },
-          })
-          await conn.commit()
-          return {
-            message: `已复制素材库：${name}`,
-            data: await appData(targetGroupId),
-          }
-        } catch (error) {
-          await conn.rollback()
-          throw error
-        }
-      })
-    },
-
-    async archive_group(payload, req) {
-      const id = Number(payload.id)
-      const archived = payload.archived !== false
-      return withConfiguredConn(async (conn) => {
-        const actor = actorLabel(req, payload)
-        const before = await loadObjectVersionSnapshot(conn, 'material_group', id)
-        await conn.beginTransaction()
-        let fallbackGroupId
-        let groupName
-        try {
-          const [activeRows] = archived
-            ? await conn.query(
-                'SELECT id FROM material_groups WHERE deleted_at IS NULL AND archived = 0 ORDER BY id FOR UPDATE',
-              )
-            : [[]]
-          const [groupRows] = await conn.execute(
-            'SELECT id, name, archived FROM material_groups WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
-            [id],
-          )
-          if (!groupRows.length) throw new Error('素材库不存在')
-          groupName = groupRows[0].name
-          if (archived) {
-            if (activeRows.length <= 1 && Number(groupRows[0].archived ?? 0) === 0) {
-              throw new Error('至少需要保留一个未归档素材库')
-            }
-            fallbackGroupId = Number(activeRows.find((row) => Number(row.id) !== id)?.id) || null
-          }
-          await conn.execute(
-            'UPDATE material_groups SET archived = ?, archived_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id = ? AND deleted_at IS NULL',
-            [archived ? 1 : 0, archived ? 1 : 0, id],
-          )
-          const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
-          if (archived && Number(settings.defaultGroupId) === id) {
-            await saveSettingsToDb(conn, { ...settings, defaultGroupId: fallbackGroupId })
-          }
-          if (archived) {
-            await cancelImportSessionsForUnavailableGroup(conn, id, '目标素材库已归档')
-          }
-          const after = await loadObjectVersionSnapshot(conn, 'material_group', id)
-          await writeDataVersion(conn, 'material_group', id, archived ? 'archive_group' : 'unarchive_group', before, after, null, actor, {
-            sourceDevice: sourceDeviceLabel(req, payload),
-            targetKey: id,
-            targetLabel: groupName,
-          })
-          await writeOperationJournal(conn, {
-            action: archived ? 'archive_group' : 'unarchive_group',
-            targetType: 'material_group',
-            actorLabel: actor,
-            reversible: false,
-            summary: `${archived ? '归档' : '取消归档'}素材库：${groupName}`,
-            payload: { groupId: id, archived },
-          })
-          await conn.commit()
-        } catch (error) {
-          await conn.rollback()
-          throw error
-        }
-        return {
-          message: archived ? '素材库已归档' : '素材库已取消归档',
-          data: await appData(archived ? fallbackGroupId : id),
-        }
-      })
-    },
-
     async merge_groups(payload, req) {
       const sourceGroupIds = uniquePositiveIds(payload.sourceGroupIds).filter((id) => id !== Number(payload.targetGroupId))
       const targetGroupId = Number(payload.targetGroupId)
@@ -917,7 +763,7 @@ export function createMaterialsRepository(ctx) {
         if (!(await groupExists(conn, targetGroupId))) throw new Error('目标素材库不存在')
         const placeholders = sourceGroupIds.map(() => '?').join(',')
         const [sourceRows] = await conn.query(
-          `SELECT id, name FROM material_groups WHERE id IN (${placeholders}) AND deleted_at IS NULL AND archived = 0`,
+          `SELECT g.id, g.name FROM material_groups g WHERE g.id IN (${placeholders}) AND ${materialLeafGroupSql()}`,
           sourceGroupIds,
         )
         if (sourceRows.length !== sourceGroupIds.length) throw new Error('源素材库不存在')
@@ -964,7 +810,8 @@ export function createMaterialsRepository(ctx) {
       const name = nonEmptyName(payload.name, '素材库名称')
       const description = normalizeMaterialGroupDescription(payload.description)
       return withConfiguredConn(async (conn) => {
-        if (!(await groupExists(conn, id))) throw new Error('素材库不存在')
+        const [available] = await conn.execute(`SELECT g.id FROM material_groups g WHERE g.id = ? AND ${usableMaterialGroupSql()}`, [id])
+        if (!available.length) throw new Error('素材库不存在')
         const before = await loadObjectVersionSnapshot(conn, 'material_group', id)
         // 兼容旧客户端只改名称；说明只有显式提交时才替换，空文本用于清空。
         await conn.execute('UPDATE material_groups SET name = ?, description = CASE WHEN ? THEN ? ELSE description END WHERE id = ?', [name, description !== undefined ? 1 : 0, description || null, id]).catch((error) => {
@@ -1080,58 +927,6 @@ export function createMaterialsRepository(ctx) {
       })
     },
 
-    async delete_group(payload, req) {
-      const id = Number(payload.id)
-      return withConfiguredConn(async (conn) => {
-        const actor = actorLabel(req, payload)
-        const beforeVersion = await loadObjectVersionSnapshot(conn, 'material_group', id)
-        await conn.beginTransaction()
-        let fallbackGroupId
-        try {
-          const [activeRows] = await conn.query(
-            'SELECT id, name FROM material_groups WHERE deleted_at IS NULL AND archived = 0 ORDER BY id FOR UPDATE',
-          )
-          if (activeRows.length <= 1) throw new Error('至少需要保留一个素材库')
-          const group = activeRows.find((row) => Number(row.id) === id)
-          if (!group) throw new Error('素材库不存在')
-          fallbackGroupId = Number(activeRows.find((row) => Number(row.id) !== id)?.id) || null
-          const [result] = await conn.execute(
-            'UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ? WHERE id = ? AND deleted_at IS NULL',
-            [actor, id],
-          )
-          if (result.affectedRows === 0) throw new Error('素材库不存在')
-          const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
-          if (Number(settings.defaultGroupId) === id) {
-            await saveSettingsToDb(conn, {
-              ...settings,
-              defaultGroupId: fallbackGroupId,
-            })
-          }
-          await cancelImportSessionsForUnavailableGroup(conn, id, '目标素材库已删除')
-          await writeDataVersion(conn, 'material_group', id, 'delete_group', beforeVersion, { deleted: true }, null, actor, {
-            sourceDevice: sourceDeviceLabel(req, payload),
-            targetKey: id,
-            targetLabel: group.name,
-          })
-          await writeOperationJournal(conn, {
-            action: 'delete_group',
-            targetType: 'material_group',
-            actorLabel: actor,
-            summary: `删除素材库：${group.name}`,
-            before: { groupIds: [id], groups: [group] },
-            after: { deletedAt: new Date().toISOString() },
-          })
-          await conn.commit()
-        } catch (error) {
-          await conn.rollback()
-          throw error
-        }
-        return {
-          message: '素材库已移入回收站',
-          data: await appData(fallbackGroupId),
-        }
-      })
-    },
   }
 
   const materialCommands = {
@@ -1152,7 +947,7 @@ export function createMaterialsRepository(ctx) {
         await conn.beginTransaction()
         try {
           const [groupRows] = await conn.execute(
-            'SELECT id FROM material_groups WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
+            `SELECT g.id FROM material_groups g WHERE g.id = ? AND g.content_mode = 'direct' AND ${usableMaterialGroupSql('g', true)} FOR UPDATE`,
             [groupId],
           )
           if (!groupRows.length) throw new Error('素材库不存在')
@@ -1371,7 +1166,7 @@ export function createMaterialsRepository(ctx) {
             }
           }
           const [groupRows] = await conn.execute(
-            'SELECT id, field_schema_json, archived FROM material_groups WHERE id = ? AND deleted_at IS NULL FOR UPDATE',
+            `SELECT g.id, g.field_schema_json, g.archived FROM material_groups g WHERE g.id = ? AND g.content_mode = 'direct' AND ${usableMaterialGroupSql('g', true)} FOR UPDATE`,
             [groupId],
           )
           if (!groupRows.length) throw new Error('素材库不存在')

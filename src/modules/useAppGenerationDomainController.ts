@@ -233,7 +233,7 @@ export function useAppGenerationDomainController({
     }
   }
 
-  const useMixedGroups = source.scope !== null && source.scope.kind !== 'group'
+  const useMixedGroups = source.scope !== null && (source.scope.kind !== 'group' || source.scope.includeModules === true)
   const smartViewSourceId = source.scope?.kind === 'smartView' ? source.scope.smartViewId : null
   const smartViewItemCount = smartViewSourceId !== null
     ? source.smartViews.find((view) => view.id === smartViewSourceId)?.itemCount ?? 0

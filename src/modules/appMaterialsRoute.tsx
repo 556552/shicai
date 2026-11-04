@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { Activity, lazy, Suspense, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { NativeButton } from '../ui/native'
 import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
 import { NativePopover } from '../ui/NativePopover'
@@ -56,14 +56,16 @@ export type AppMaterialsRouteProps = {
 
 /** Materials workspace route; behavior stays in controllers while list composition stays local. */
 export function AppMaterialsRoute({ active, libraryDialog, overview }: AppMaterialsRouteProps) {
-  if (!active) return null
+  const [visited, setVisited] = useState(active)
+  if (active && !visited) setVisited(true)
   return (
     <>
-      <Suspense fallback={<WorkspaceModuleLoading module="materials" />}>
+      {/* 首次打开后保留层级结果；隐藏时暂停 effects，生成后返回仍可继续本轮抽取。 */}
+      {visited || active ? <Activity mode={active ? 'visible' : 'hidden'}><Suspense fallback={<WorkspaceModuleLoading module="materials" />}>
         <MaterialLibraryWorkspace {...overview} />
-      </Suspense>
+      </Suspense></Activity> : null}
 
-      {libraryDialog ? (
+      {active && libraryDialog ? (
         <MaterialLibrarySurface key={libraryDialog.composer.selectedGroupId} view={libraryDialog} groups={overview.groups} />
       ) : null}
     </>

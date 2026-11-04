@@ -92,7 +92,7 @@ test('executes the same dynamic collection query on SQLite with live activity da
   const directory = await mkdtemp(path.join(tmpdir(), 'smart-views-'))
   const conn = await createSqliteConnection({ path: path.join(directory, 'test.sqlite3') })
   try {
-    await conn.query('CREATE TABLE material_groups (id INTEGER PRIMARY KEY, name TEXT, archived INTEGER, deleted_at TEXT)')
+    await conn.query('CREATE TABLE material_groups (id INTEGER PRIMARY KEY, name TEXT, archived INTEGER, deleted_at TEXT, parent_group_id INTEGER, content_mode TEXT DEFAULT \'direct\')')
     await conn.query(`CREATE TABLE material_items (
       id INTEGER PRIMARY KEY, revision INTEGER, group_id INTEGER, item_type TEXT, title TEXT, value TEXT,
       tags_json TEXT, enabled INTEGER, weight REAL, content_hash TEXT, note TEXT, favorite INTEGER,

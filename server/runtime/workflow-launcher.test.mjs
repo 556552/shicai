@@ -253,3 +253,24 @@ test('workflow launcher excludes instances whose material group is archived or d
     await connection.end()
   }
 })
+
+
+test('workflow undo preserves an installed library after it is moved into a module container', async () => {
+  const connection = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(connection, SCHEMA_MIGRATIONS)
+    const workflows = repository(connection)
+    const installed = await workflows.install_workflow(installPayload('workflow-test-module-move-0001'))
+    const [parent] = await connection.execute("INSERT INTO material_groups (name, content_mode) VALUES ('用户整理的课程', 'modules')")
+    await connection.execute('UPDATE material_groups SET parent_group_id = ? WHERE id = ?', [parent.insertId, installed.instance.groupId])
+    const undone = await workflows.undo_workflow_install({ instanceId: installed.instance.id, reason: 'test' })
+    assert.equal(undone.groupRemoved, false)
+    const [[instance]] = await connection.execute('SELECT status FROM workflow_instances WHERE id = ?', [installed.instance.id])
+    assert.equal(instance.status, 'archived')
+    const [[group]] = await connection.execute('SELECT parent_group_id, deleted_at FROM material_groups WHERE id = ?', [installed.instance.groupId])
+    assert.equal(group.parent_group_id, Number(parent.insertId))
+    assert.equal(group.deleted_at, null)
+    const [[items]] = await connection.execute('SELECT COUNT(*) AS total FROM material_items WHERE group_id = ? AND deleted_at IS NULL', [installed.instance.groupId])
+    assert.equal(Number(items.total), 2)
+  } finally { await connection.end() }
+})

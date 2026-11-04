@@ -1,3 +1,4 @@
+import { materialLeafGroupSql } from '../runtime/material-hierarchy.mjs'
 import { SEARCH_CONFIG, effectiveExactVectorLimit, searchModelKey } from './config.mjs'
 import { endianness } from 'node:os'
 
@@ -103,7 +104,9 @@ async function loadVectorSnapshot(withReadConn, config) {
        FROM search_chunk_embeddings e
        INNER JOIN search_chunks c ON c.id = e.chunk_id
        INNER JOIN search_documents d ON d.id = c.document_id
-       WHERE e.model_key = ?
+       WHERE e.model_key = ? AND (d.source_type <> 'material' OR EXISTS (
+         SELECT 1 FROM material_items i INNER JOIN material_groups g ON g.id = i.group_id
+         WHERE i.id = d.source_id AND i.deleted_at IS NULL AND ${materialLeafGroupSql()}))
        ORDER BY d.id ASC, c.ordinal ASC
        LIMIT ${snapshotLimit}`,
       [modelKey],
@@ -133,12 +136,16 @@ async function hydrateVectorResults(conn, results) {
   if (!results.length) return results
   const ids = results.map((row) => Number(row.chunk_id))
   const [chunks] = await conn.query(
-    `SELECT id AS chunk_id, chunk_text, heading, start_offset, end_offset
-     FROM search_chunks WHERE id IN (${ids.map(() => '?').join(',')})`,
+    `SELECT c.id AS chunk_id, c.chunk_text, c.heading, c.start_offset, c.end_offset
+     FROM search_chunks c INNER JOIN search_documents d ON d.id = c.document_id
+     WHERE c.id IN (${ids.map(() => '?').join(',')}) AND (d.source_type <> 'material' OR EXISTS (
+       SELECT 1 FROM material_items i INNER JOIN material_groups g ON g.id = i.group_id
+       WHERE i.id = d.source_id AND i.deleted_at IS NULL AND ${materialLeafGroupSql()}))`,
     ids,
   )
   const chunksById = new Map(chunks.map((chunk) => [Number(chunk.chunk_id), chunk]))
-  return results.map((row) => ({ ...row, ...chunksById.get(Number(row.chunk_id)) }))
+  // 缓存向量可能早于父库归档；最终水合再次验证祖先，已失效分块不能沿用缓存正文。
+  return results.filter((row) => chunksById.has(Number(row.chunk_id))).map((row) => ({ ...row, ...chunksById.get(Number(row.chunk_id)) }))
 }
 
 export function invalidateSearchVectorSnapshot() {

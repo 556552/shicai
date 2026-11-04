@@ -40,30 +40,71 @@ function validateRandomRulePayload(payload) {
       tags: stringArray(filters.tags, '标签过滤', 100),
       itemTypes: stringArray(filters.itemTypes, '类型过滤', 20),
       groupIds: stringArray(filters.groupIds, '素材库过滤', 5000).map((item) => positiveInteger(item, '素材库 ID')).filter(Boolean),
+      ...(filters.itemIds == null ? {} : { itemIds: [...new Set(positiveIntegerArray(filters.itemIds, '指定素材', 50_000))] }),
       customFields: normalizeCustomFieldFilters(filters.customFields),
     },
     fairness,
   }
 }
 
+export function validateGenerationSourceOptions(source) {
+  const options = {}
+  for (const key of ['includeDescendants', 'includeModules']) {
+    if (source[key] !== undefined) options[key] = optionalBoolean(source[key], key)
+  }
+  if (source.itemSelection != null) {
+    const selection = plainObject(source.itemSelection, '素材选择')
+    const mode = allowedValue(selection.mode, new Set(['all', 'selected']), '素材选择模式', 'all')
+    options.itemSelection = mode === 'selected'
+      ? { mode, itemIds: [...new Set(positiveIntegerArray(selection.itemIds ?? [], '指定素材', 50_000))] } : { mode }
+  }
+  if (source.selectionPath != null) {
+    const path = plainObject(source.selectionPath, '层级生成路径')
+    const next = { categoryId: nullablePositiveInteger(path.categoryId, '分类 ID'), libraryId: positiveInteger(path.libraryId, '来源素材库 ID') }
+    if (Object.hasOwn(path, 'libraryCategoryId')) next.libraryCategoryId = nullablePositiveInteger(path.libraryCategoryId, '抽库来源分类 ID')
+    if (path.libraryIncludeDescendants !== undefined) next.libraryIncludeDescendants = optionalBoolean(path.libraryIncludeDescendants, '抽库包含子分类')
+    if (path.libraryContentMode !== undefined) next.libraryContentMode = allowedValue(path.libraryContentMode, new Set(['direct', 'modules', 'all']), '抽库内容模式', 'modules')
+    if (path.moduleId != null) next.moduleId = positiveInteger(path.moduleId, '来源模块 ID')
+    for (const key of ['libraryCandidateIds', 'moduleCandidateIds', 'libraryDrawnIds', 'moduleDrawnIds']) {
+      if (path[key] !== undefined) {
+        const ids = positiveIntegerArray(path[key], key, key.includes('Drawn') ? MAX_GENERATION_COUNT : 5000)
+        next[key] = key.includes('Drawn') ? ids : [...new Set(ids)]
+      }
+    }
+    for (const prefix of ['library', 'module']) {
+      if (path[`${prefix}AllowRepeat`] !== undefined) next[`${prefix}AllowRepeat`] = optionalBoolean(path[`${prefix}AllowRepeat`], '阶段允许重复')
+      if (path[`${prefix}PoolHash`] !== undefined) next[`${prefix}PoolHash`] = optionalString(path[`${prefix}PoolHash`], '阶段候选摘要', 200)
+      if (path[`${prefix}Selection`] !== undefined) next[`${prefix}Selection`] = allowedValue(path[`${prefix}Selection`], new Set(['random', 'manual']), '阶段选择方式', 'random')
+      if (path[`${prefix}Seed`] !== undefined) next[`${prefix}Seed`] = optionalString(path[`${prefix}Seed`], '阶段种子', 200)
+      if (path[`${prefix}Count`] !== undefined) next[`${prefix}Count`] = boundedInteger(path[`${prefix}Count`], '阶段抽取数量', 1, MAX_GENERATION_COUNT, 1)
+      if (path[`${prefix}Mode`] !== undefined) next[`${prefix}Mode`] = allowedValue(path[`${prefix}Mode`], new Set(['random', 'manual']), '阶段模式', 'random')
+    }
+    options.selectionPath = next
+  }
+  return options
+}
+
 function validateGenerationSourceScope(value) {
   if (value === undefined || value === null) return null
   const source = objectOrEmpty(value, '生成范围')
   const kind = allowedValue(source.kind, GENERATION_SOURCE_KINDS, '生成范围类型', 'group')
+  const options = validateGenerationSourceOptions(source)
   if (kind === 'group') {
     return {
+      ...options,
       kind,
       categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID'),
       groupId: positiveInteger(source.groupId, '素材库 ID'),
     }
   }
   if (kind === 'category') {
-    return { kind, categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID') }
+    return { ...options, kind, categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID') }
   }
   if (kind === 'smartView') {
-    return { kind, smartViewId: positiveInteger(source.smartViewId, '智能集合 ID') }
+    return { ...options, kind, smartViewId: positiveInteger(source.smartViewId, '智能集合 ID') }
   }
   return {
+    ...options,
     kind,
     groupIds: [...new Set(positiveIntegerArray(source.groupIds ?? [], '自定义素材库列表', 5000))],
   }
@@ -91,6 +132,25 @@ function validateGenerateRandomSelection(payload) {
       selectedItemIds: stringArray(previous.selectedItemIds, '历史素材', MAX_ARRAY_LENGTH),
       selectedUniqueKeys: stringArray(previous.selectedUniqueKeys, '历史唯一键', MAX_ARRAY_LENGTH),
     },
+  }
+}
+
+function validateGenerateMaterialNodeSelection(payload) {
+  const source = plainObject(payload)
+  const scope = plainObject(source.source, '节点生成范围')
+  const target = allowedValue(source.target, new Set(['library', 'module']), '节点类型', 'library')
+  if ((target === 'library' && scope.kind !== 'category') || (target === 'module' && scope.kind !== 'library')) throw new Error('节点类型与生成范围不匹配')
+  const normalizedSource = scope.kind === 'category' ? {
+    kind: 'category', categoryId: nullablePositiveInteger(scope.categoryId, '分类 ID'),
+    includeDescendants: booleanValue(scope.includeDescendants, '包含子分类', true),
+    contentMode: allowedValue(scope.contentMode, new Set(['direct', 'modules', 'all']), '素材库内容模式', 'modules'),
+  } : { kind: 'library', groupId: positiveInteger(scope.groupId, '父素材库 ID') }
+  return {
+    source: normalizedSource, target,
+    ...(source.candidateIds === undefined ? {} : { candidateIds: [...new Set(positiveIntegerArray(source.candidateIds, '指定节点', 5000))] }),
+    count: boundedInteger(source.count, '抽取数量', 1, MAX_GENERATION_COUNT, 1),
+    seed: optionalString(source.seed, '随机种子', 200) ?? '',
+    allowRepeat: booleanValue(source.allowRepeat, '允许重复', false),
   }
 }
 
@@ -170,6 +230,7 @@ export const GENERATION_COMMAND_PAYLOAD_SCHEMAS = {
   delete_history: validateHistoryMutation,
   delete_preset: validatePresetMutation,
   generate_random_selection: validateGenerateRandomSelection,
+  generate_material_node_selection: validateGenerateMaterialNodeSelection,
   load_random_stats: validateRandomStatsPayload,
   save_generation_history: validateSaveGenerationHistory,
   save_preset: validateSavePreset,

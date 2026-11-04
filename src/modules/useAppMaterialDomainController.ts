@@ -221,6 +221,7 @@ export function useAppMaterialDomainController({
       autoDeduplicate: generation.generation.core.autoDeduplicate,
       data: core.data,
       materialLibraryGroups: core.data?.groups ?? [],
+      generationSourceScope: generation.generation.source.scope,
       mergeTargetGroupId: materialState.batch.mergeTargetGroupId,
       pendingDeleteGroup: confirmation.pendingDeleteGroup,
       selectedGroup: materialView.selectedGroup,

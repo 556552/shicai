@@ -1,3 +1,4 @@
+import { materialFileGroupSql } from './material-hierarchy.mjs'
 import { randomUUID } from 'node:crypto'
 import { unlink } from 'node:fs/promises'
 import { assertLibraryQuota, resolveLibraryFilePath } from '../media/library-files.mjs'
@@ -44,7 +45,7 @@ export function createLibraryFilePreviewQueue(withConnection) {
       // 状态在数据库中持久化：进程中断留下的 processing 租约到期后也会重新领取。
       const rows = await withConnection(async (conn) => (await conn.query(`SELECT f.id FROM library_files f
         INNER JOIN material_groups g ON g.id = f.group_id
-        WHERE f.deleted_at IS NULL AND g.deleted_at IS NULL AND (f.preview_status = 'pending'
+        WHERE f.deleted_at IS NULL AND ${materialFileGroupSql()} AND (f.preview_status = 'pending'
           OR (f.preview_status = 'processing' AND (f.preview_lease_until IS NULL OR f.preview_lease_until < CURRENT_TIMESTAMP)))
         ORDER BY f.id ASC LIMIT ?`, [LIBRARY_FILE_PREVIEW_QUEUE_LIMIT]))[0])
       for (const row of rows) enqueue(Number(row.id))
@@ -71,7 +72,7 @@ export function createLibraryFilePreviewQueue(withConnection) {
           AND (preview_lease_until IS NULL OR preview_lease_until < CURRENT_TIMESTAMP)))`, [lease, expires, id])
       if (!claimed.affectedRows) return null
       const [[file]] = await conn.execute(`SELECT f.* FROM library_files f INNER JOIN material_groups g ON g.id = f.group_id
-        WHERE f.id = ? AND g.deleted_at IS NULL AND f.deleted_at IS NULL LIMIT 1`, [id])
+        WHERE f.id = ? AND ${materialFileGroupSql()} AND f.deleted_at IS NULL LIMIT 1`, [id])
       if (!file) return null
       const [resources] = await conn.query('SELECT * FROM library_file_resources WHERE file_id = ? ORDER BY id ASC LIMIT ?', [id, LIBRARY_FILE_MAX_RESOURCES])
       return { file, resources }
@@ -88,7 +89,7 @@ export function createLibraryFilePreviewQueue(withConnection) {
         await conn.beginTransaction()
         try {
           const [[current]] = await conn.execute(`SELECT f.id, f.metadata_json FROM library_files f INNER JOIN material_groups g ON g.id = f.group_id
-            WHERE f.id = ? AND f.revision = ? AND f.preview_lease_token = ? AND f.deleted_at IS NULL AND g.deleted_at IS NULL FOR UPDATE`,
+            WHERE f.id = ? AND f.revision = ? AND f.preview_lease_token = ? AND f.deleted_at IS NULL AND ${materialFileGroupSql()} FOR UPDATE`,
           [id, snapshot.file.revision, lease])
           if (!current) { await conn.rollback(); return false }
           const resourceKeys = new Set(snapshot.resources.map((resource) => `${resource.role}:${resource.path_hash}`))

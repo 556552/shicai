@@ -1,5 +1,5 @@
 import type { SmartSeparatorMode } from '../documentImport'
-import { MAX_GENERATION_COUNT } from './appSupport'
+import { MAX_GENERATION_COUNT, type MaterialItem } from './appSupport'
 import type { MaterialSectionExportFormat, MaterialSectionSplitMode } from './materialSectionRandom'
 
 export const MATERIAL_SECTION_RANDOM_PREFERENCES_KEY = 'random-token-studio-material-section-random-preferences'
@@ -74,4 +74,53 @@ export function writeMaterialSectionRandomPreferences(preferences: MaterialSecti
   } catch {
     // 浏览器禁止本地存储时仅影响下次打开，不中断当前随机流程。
   }
+}
+
+
+const MATERIAL_SECTION_RANDOM_RESTORE_KEY = `${MATERIAL_SECTION_RANDOM_PREFERENCES_KEY}-restore`
+
+export type MaterialSectionRandomRestore = {
+  materialId: number
+  seed: string
+  includedSectionIds?: string[]
+  contentSignature?: string
+  splitSignature?: string
+}
+
+/** 优先复用服务端内容哈希；旧素材没有哈希时，用正文指纹检测内容变化。 */
+export function materialSectionContentSignature(item: Pick<MaterialItem, 'contentHash' | 'value'>) {
+  return item.contentHash ? `content:${item.contentHash}` : `text:${item.value.length}:${sectionSignatureHash(item.value)}`
+}
+
+export function materialSectionSplitSignature(preferences: MaterialSectionRandomPreferences) {
+  return sectionSignatureHash(JSON.stringify([preferences.splitMode, preferences.smartMode, preferences.separator, preferences.customHeadingRuleText]))
+}
+
+function sectionSignatureHash(text: string) {
+  let value = 2166136261
+  for (let index = 0; index < text.length; index += 1) value = Math.imul(value ^ text.charCodeAt(index), 16777619)
+  return (value >>> 0).toString(36)
+}
+
+export function readMaterialSectionRandomRestore(materialId: number): MaterialSectionRandomRestore | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const value = JSON.parse(window.localStorage.getItem(MATERIAL_SECTION_RANDOM_RESTORE_KEY) ?? 'null') as MaterialSectionRandomRestore | null
+    if (!value || value.materialId !== materialId) return null
+    const ids = value.includedSectionIds
+    return {
+      materialId, seed: typeof value.seed === 'string' ? value.seed.slice(0, 200) : '',
+      ...(Array.isArray(ids) && ids.length <= 50_000 && ids.every((id) => typeof id === 'string' && id.length <= 100)
+        ? { includedSectionIds: [...new Set(ids)] } : {}),
+      ...(typeof value.contentSignature === 'string' ? { contentSignature: value.contentSignature.slice(0, 200) } : {}),
+      ...(typeof value.splitSignature === 'string' ? { splitSignature: value.splitSignature.slice(0, 200) } : {}),
+    }
+  } catch { return null }
+}
+
+/** 只保存最近一次历史复用的上下文，按素材和正文指纹隔离，不把候选列表扩大成全局设置。 */
+export function writeMaterialSectionRandomRestore(value: MaterialSectionRandomRestore) {
+  if (typeof window === 'undefined') return
+  try { window.localStorage.setItem(MATERIAL_SECTION_RANDOM_RESTORE_KEY, JSON.stringify(value)) }
+  catch { /* 禁止存储或容量不足时，规则恢复仍可继续，段落选择保持默认。 */ }
 }

@@ -1,10 +1,11 @@
+import { backupGenerationRuleSnapshot } from './generation-source-backup.mjs'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 
 export async function loadBackupHistoryRows(conn) {
   const [historyRows] = await conn.query(`
     SELECT
       h.id,
-      g.name AS group_name,
+      h.group_id, g.name AS group_name,
       h.source_label,
       h.result_name,
       h.result_set,
@@ -109,6 +110,9 @@ export async function createBackupHistoryQuoteMemory(historyRows, quoteMemoryRow
   assetMode,
   backupAsset,
   itemIdToBackupId,
+  categoryBackupIdById,
+  groupBackupIdById,
+  smartViewBackupIdById,
   warnings,
 }) {
   const quoteGroupIdToBackupId = new Map(
@@ -196,7 +200,7 @@ export async function createBackupHistoryQuoteMemory(historyRows, quoteMemoryRow
     }
     history.push({
       backupId,
-      groupName: row.group_name,
+      groupName: row.group_name, groupBackupId: groupBackupIdById?.get(Number(row.group_id)) ?? null,
       sourceLabel: row.source_label,
       resultName: row.result_name,
       resultSet: Number(row.result_set ?? 0) !== 0,
@@ -208,7 +212,9 @@ export async function createBackupHistoryQuoteMemory(historyRows, quoteMemoryRow
       resultItemKeys,
       media,
       favorite: Number(row.favorite ?? 0) !== 0,
-      ruleSnapshot: parseJsonObject(row.rule_snapshot),
+      ruleSnapshot: backupGenerationRuleSnapshot(parseJsonObject(row.rule_snapshot), {
+        categoryBackupIdById, groupBackupIdById, smartViewBackupIdById, itemIdToBackupId,
+      }),
       createdAt: row.created_at,
     })
   }

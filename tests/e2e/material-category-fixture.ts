@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 
 type Category = { id: number; name: string; parentId: number | null; sortOrder: number; groupCount: number; itemCount: number; createdAt: string; updatedAt: string }
-type FixtureGroup = { id: number; name: string; categoryId: number | null; itemCount?: number; enabledCount?: number; sizeBytes?: number; lastUpdatedAt?: string; createdAt?: string; updatedAt?: string; description?: string }
+type FixtureGroup = { id: number; name: string; categoryId: number | null; parentGroupId?: number | null; contentMode?: 'direct' | 'modules'; moduleCount?: number; availableModuleCount?: number; aggregateItemCount?: number; aggregateEnabledCount?: number; itemCount?: number; enabledCount?: number; sizeBytes?: number; lastUpdatedAt?: string; createdAt?: string; updatedAt?: string; description?: string }
 type Move = { id: number; parentId: number | null; beforeCategoryId: number | null }
 
 export async function openCategories(page: Page, options: { groups?: FixtureGroup[]; multipleGroups?: boolean; settings?: Record<string, unknown>; categoryNames?: Record<number, string> } = {}) {

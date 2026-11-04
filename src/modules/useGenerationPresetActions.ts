@@ -79,6 +79,16 @@ export function useGenerationPresetActions({
   } = state
 
   function applyPreset(preset: GenerationPreset) {
+    const presetScope = normalizeGenerationSourceScope(
+      preset.sourceScope,
+      materialLibraryGroups,
+      data?.categories ?? [],
+      selectedGroupId,
+    )
+    if (!presetScope && (preset.sourceScope?.itemSelection || preset.sourceScope?.selectionPath)) {
+      setNotice('预设的来源素材库已失效，请重新选择来源后保存预设')
+      return
+    }
     setSelectedPresetId(preset.id)
     setPresetName(preset.name)
     setGenerationCount(preset.countRequested)
@@ -86,12 +96,6 @@ export function useGenerationPresetActions({
     setOutputFormat(preset.outputFormat)
     setOutputTemplate(preset.outputTemplate || DEFAULT_TEMPLATE)
     setIncludeIndex(preset.includeIndex)
-    const presetScope = normalizeGenerationSourceScope(
-      preset.sourceScope,
-      materialLibraryGroups,
-      data?.categories ?? [],
-      selectedGroupId,
-    )
     if (presetScope) void changeGenerationSource(presetScope)
     void persistSettings({
       defaultAllowRepeat: preset.allowRepeat,

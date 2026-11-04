@@ -2,7 +2,8 @@
 
 ## 素材库
 
-- 每个素材库可以保存文本、图片、多图和图文素材。
+- 普通素材库可以保存文本、图片、多图和图文素材，原有使用方式不变。
+- 可选择新建模块式素材库，按“分类 → 素材库 → 模块素材库 → 素材”逐层抽取，也可把已有普通库迁入作为模块；操作与备份说明见[模块式素材库与逐层随机](material-module-libraries.md)。
 - 文本批量导入支持 TXT、CSV、TSV、常见 JSON 结构和 Excel `.xlsx`。
 - 统一文档导入中心支持 TXT、Markdown、CSV、TSV、JSON、XLSX、DOCX、EPUB、HTML、URL、PDF、图片和 Netscape HTML 书签文件。DOCX、EPUB、HTML、URL 默认使用阅读模式保留长文结构；PDF 优先提取文本层，扫描 PDF 和图片当前按原图预览保存，不执行 OCR。
 - 聊天导出 JSON 可在统一文档导入中心按会话预览，默认使用阅读模式保留消息上下文；使用步骤和支持范围见[聊天记录导入](chat-export-import.md)。

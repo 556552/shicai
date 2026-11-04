@@ -288,9 +288,10 @@ function appData(itemCount = 4, showOutline = false, outlineMode?: 'auto' | 'alw
   }
 }
 
-async function mockApp(page: Page, options: { imageDataUrl?: string; delayFirstDetail?: Promise<void>; delayFirstVersions?: boolean; failFirstDetail?: boolean; invalidSourceArtifact?: boolean; itemCount?: number; outlineMode?: 'auto' | 'always' | 'off'; showOutline?: boolean; theme?: 'light' | 'dark' | 'system' } = {}) {
+async function mockApp(page: Page, options: { imageDataUrl?: string; delayFirstDetail?: Promise<void>; delayFirstVersions?: boolean; failFirstDetail?: boolean; invalidSourceArtifact?: boolean; itemCount?: number; sectionText?: string; outlineMode?: 'auto' | 'always' | 'off'; showOutline?: boolean; theme?: 'light' | 'dark' | 'system' } = {}) {
   const data = appData(options.itemCount, options.showOutline, options.outlineMode)
   if (options.theme) data.settings.theme = options.theme
+  if (options.sectionText) { data.items[0].value = options.sectionText; data.items[0].contentHash = 'section-paging' }
   let detailRequests = 0
   let versionRequests = 0
   let delayedFirstDetail = false
@@ -757,8 +758,8 @@ test('material detail splits major headings and generates selected sections inli
 
   const results = panel.getByRole('region', { name: '正文随机结果' })
   await expect(results).toBeVisible()
-  await expect(results.locator('.text-result-preview article')).toHaveCount(2)
-  await expect(results).toContainText('2 条')
+  await expect(results.locator('.material-section-random-result-list article')).toHaveCount(2)
+  await expect(results).toContainText('本次随机 2 段')
   await expect.poll(api.historyRequestCount).toBe(1)
   expect(api.lastHistoryRequest()).toMatchObject({
     groupId: 1,
@@ -796,7 +797,6 @@ test('material detail splits major headings and generates selected sections inli
   await panel.getByLabel('正文切分方式').selectOption('major')
   await panel.getByLabel('标题识别强度').selectOption('balanced')
   await panel.getByLabel('正文随机生成条数').fill('3')
-  await panel.locator('.material-section-random-rule-editor').getByText('额外标题规则').click()
   await panel.getByLabel('额外标题规则').fill('1|模块标题|^\\[模块(?:A|B)\\]$')
   await dialog.getByRole('radio', { name: '预览' }).click()
   await dialog.getByRole('radio', { name: '随机' }).click()
@@ -805,11 +805,11 @@ test('material detail splits major headings and generates selected sections inli
   await expect(panel.getByLabel('正文随机生成条数')).toHaveValue('3')
   await expect(panel.getByLabel('额外标题规则')).toHaveValue('1|模块标题|^\\[模块(?:A|B)\\]$')
 
-  await panel.getByRole('switch', { name: '允许重复' }).check()
+  await panel.getByRole('checkbox', { name: '允许重复' }).check()
   await panel.getByLabel('正文随机生成条数').fill('200')
   await panel.getByRole('button', { name: '随机生成', exact: true }).click()
   await expect.poll(api.serverRandomRequestCount).toBe(1)
-  await expect(panel.getByRole('region', { name: '正文随机结果' })).toContainText('200 条 · 服务端随机')
+  await expect(panel.getByRole('region', { name: '正文随机结果' })).toContainText('本次随机 200 段')
   await expect.poll(api.historyRequestCount).toBe(2)
   expect(api.lastHistoryRequest()).toMatchObject({
     countRequested: 200,
@@ -1739,3 +1739,44 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(actions.getByRole('button', { name: '置顶素材', exact: true })).toBeVisible()
   })
 }
+
+test('正文随机 can search and select beyond eighty candidates and preserves the exact selected pool', async ({ page }) => {
+  const sectionText = Array.from({ length: 96 }, (_, index) => `## 候选${String(index + 1).padStart(3, '0')}\n这是正文候选段落的完整内容。`).join('\n\n')
+  const api = await mockApp(page, { sectionText })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').first().click()
+  const dialog = page.locator('.material-detail-dialog')
+  await dialog.getByRole('radio', { name: '随机', exact: true }).click()
+  const panel = dialog.getByRole('region', { name: '素材正文随机生成', exact: true })
+  const list = panel.getByLabel('正文切分候选', { exact: true })
+  await expect(panel).toContainText('已识别 96 段')
+  await expect(list.locator('article')).toHaveCount(80)
+  await list.getByRole('button', { name: '继续显示 16 段候选', exact: true }).click()
+  await expect(list.locator('article')).toHaveCount(96)
+  await panel.getByRole('button', { name: '清空', exact: true }).click()
+  await list.getByRole('searchbox', { name: '搜索正文候选段落', exact: true }).fill('候选095')
+  await expect(list.locator('article')).toHaveCount(1)
+  await list.getByRole('checkbox').check()
+  await panel.getByLabel('正文随机固定种子').fill('selected-paragraph-seed')
+  await panel.getByRole('button', { name: '随机生成', exact: true }).click()
+  await expect.poll(api.historyRequestCount).toBe(1)
+  const source = (api.lastHistoryRequest()?.ruleSnapshot as { sourceMeta: Record<string, unknown> }).sourceMeta
+  expect(source.includedSectionIds).toHaveLength(1)
+  expect(source.contentSignature).toBe('content:section-paging')
+  expect(source.splitSignature).toEqual(expect.any(String))
+  await expect(panel.getByRole('region', { name: '正文随机结果', exact: true })).toContainText('候选095')
+  await dialog.getByRole('radio', { name: '预览', exact: true }).click()
+  await dialog.getByRole('radio', { name: '随机', exact: true }).click()
+  await expect(panel).toContainText('已选择 1 段')
+  await expect(panel.getByLabel('正文随机固定种子')).toHaveValue('selected-paragraph-seed')
+  await page.evaluate(() => {
+    const key = 'random-token-studio-material-section-random-preferences-restore'
+    const value = JSON.parse(localStorage.getItem(key)!)
+    localStorage.setItem(key, JSON.stringify({ ...value, contentSignature: 'content:changed' }))
+  })
+  await dialog.getByRole('radio', { name: '预览', exact: true }).click()
+  await dialog.getByRole('radio', { name: '随机', exact: true }).click()
+  await expect(panel).toContainText('来源正文或切分规则已变化')
+  await expect(panel).toContainText('已选择 96 段')
+})

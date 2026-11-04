@@ -34,6 +34,7 @@ type OverlayDependencies = {
   closeMemoryStudy: () => void
   closeResultFullscreen: () => void
   setMaterialLibraryOpen: (open: boolean) => void
+  requestHierarchyLibrary: (id: number) => void
 }
 
 type GlobalSearchDependencies = {
@@ -307,6 +308,17 @@ export function useWorkspaceNavigationActions({
 
   async function openMaterialLibrary(groupId: number, event?: ReactMouseEvent<HTMLElement>) {
     if (!materials.statusOk) return false
+    const group = materials.groups.find((item) => item.id === groupId)
+    if (group?.contentMode === 'modules') {
+      // 父容器只发布浏览请求，不切换可写素材库或持久化默认库。
+      dismissTransientOverlays()
+      void preloadWorkspaceModule('materials')
+      workspace.updateActiveModule('materials')
+      workspace.setMobileView('materials')
+      overlays.requestHierarchyLibrary(groupId)
+      workspace.rememberRecentOpen({ id: `material-group:${groupId}`, kind: 'material_group', title: group.name, subtitle: `${group.moduleCount ?? 0} 个模块`, module: 'materials', groupId })
+      return true
+    }
     materials.setLibraryTrigger(event?.currentTarget ?? (document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null))
@@ -321,7 +333,6 @@ export function useWorkspaceNavigationActions({
     materials.setTagFilter('')
     materials.setSourceFilter('')
     materials.setCreatedWithinDays(null)
-    const group = materials.groups.find((item) => item.id === groupId)
     const switchingGroup = groupId !== materials.selectedGroupId
     const missingCurrentPage = !switchingGroup && (group?.itemCount ?? 0) > 0 && materials.currentItemCount === 0
     if (switchingGroup || missingCurrentPage) materials.setPageLoading(true)

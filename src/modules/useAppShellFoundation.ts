@@ -513,6 +513,7 @@ export function useAppFoundationNavigation({
       },
       closeResultFullscreen: () => state.generation.result.setFullscreen(false),
       setMaterialLibraryOpen: overlays.material.setLibraryDialogOpen,
+      requestHierarchyLibrary: (id) => overlays.material.setHierarchyLibraryRequest((current) => ({ id, version: (current?.version ?? 0) + 1 })),
     },
     quotes: {
       selectGroup: events.selectQuoteGroup,

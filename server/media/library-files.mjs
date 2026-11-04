@@ -1,3 +1,4 @@
+import { materialFileGroupSql } from '../runtime/material-hierarchy.mjs'
 import { createReadStream } from 'node:fs'
 import { copyFile, mkdir, readFile, rename, stat, statfs, unlink, writeFile, link } from 'node:fs/promises'
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
@@ -180,7 +181,7 @@ export async function serveLibraryFile(req, res, url, { withConfiguredConn, send
   const lookup = await withConfiguredConn(async (conn) => {
     const [[file]] = await conn.execute(`SELECT f.id, f.file_name, f.relative_path, f.mime_type, f.file_size,
       f.content_hash, f.file_path, f.preview_path FROM library_files f INNER JOIN material_groups g ON g.id = f.group_id
-      WHERE f.id = ? AND f.deleted_at IS NULL AND g.deleted_at IS NULL LIMIT 1`, [id])
+      WHERE f.id = ? AND f.deleted_at IS NULL AND ${materialFileGroupSql()} LIMIT 1`, [id])
     if (!file) return null
     let metadata = {}
     let metadataLoaded = false

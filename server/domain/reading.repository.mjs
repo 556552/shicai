@@ -1,3 +1,4 @@
+import { materialLeafGroupSql } from '../runtime/material-hierarchy.mjs'
 import { runDocumentTask } from '../runtime/document-task-client.mjs'
 import { insertMaterialSourceArtifact } from '../runtime/source-artifacts.mjs'
 import { ensureDerivedFromRelation } from '../runtime/relation-helpers.mjs'
@@ -123,7 +124,7 @@ export function createReadingRepository(ctx) {
       return withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
-          const [current] = await conn.execute('SELECT i.revision FROM material_items i INNER JOIN material_groups g ON g.id = i.group_id WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL AND g.archived = 0 FOR UPDATE', [itemId])
+          const [current] = await conn.execute(`SELECT i.revision FROM material_items i INNER JOIN material_groups g ON g.id = i.group_id WHERE i.id = ? AND i.deleted_at IS NULL AND ${materialLeafGroupSql()} FOR UPDATE`, [itemId])
           if (!current.length || Number(current[0].revision) !== item.revision) throw new Error('阅读素材已变化，请重新生成摘要')
           await conn.execute(
             `INSERT INTO material_reading_states (item_id, summary, review_questions_json, insights_hash)
@@ -260,7 +261,7 @@ async function assertReadableItem(conn, itemId, includeContent = true) {
     `SELECT ${includeContent ? 'i.id, i.revision, i.group_id, i.title, i.value' : 'i.id'}
      FROM material_items i
      INNER JOIN material_groups g ON g.id = i.group_id
-     WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL AND g.archived = 0`,
+     WHERE i.id = ? AND i.deleted_at IS NULL AND ${materialLeafGroupSql()}`,
     [itemId],
   )
   if (!rows[0]) throw new Error('阅读素材不存在')
@@ -372,7 +373,7 @@ async function loadReadingAnnotationSource(conn, annotationId, options = {}) {
        i.group_id, i.title
      FROM material_reading_annotations a
      INNER JOIN material_items i ON i.id = a.item_id AND i.deleted_at IS NULL
-     INNER JOIN material_groups g ON g.id = i.group_id AND g.deleted_at IS NULL AND g.archived = 0
+     INNER JOIN material_groups g ON g.id = i.group_id AND ${materialLeafGroupSql()}
      WHERE a.id = ?${options.forUpdate ? ' FOR UPDATE' : ''}`,
     [annotationId],
   )
@@ -399,7 +400,7 @@ function annotationValue(annotation) {
 
 async function activeGroupId(conn, groupId) {
   const [rows] = await conn.execute(
-    'SELECT id FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0',
+    `SELECT g.id FROM material_groups g WHERE g.id = ? AND ${materialLeafGroupSql()}`,
     [groupId],
   )
   return rows[0] ? Number(rows[0].id) : null

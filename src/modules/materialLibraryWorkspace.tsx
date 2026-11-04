@@ -33,6 +33,7 @@ import {
 } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import type { DbConfig, MaterialCategory, MaterialGroup } from './appSupport'
+import type { MaterialGroupCreationOptions, MaterialHierarchyLibraryRequest, MaterialHierarchyTrace, MaterialNodeDrawRequest, MaterialNodeDrawResult } from './materialHierarchyTypes'
 import {
   readMaterialCategoryParentPreference,
   removeMaterialCategoryParentPreference,
@@ -55,6 +56,7 @@ import { useReorderableList } from '../ui/useReorderableList'
 import { ReorderHandle } from '../ui/ReorderHandle'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
+const MaterialHierarchyWorkspace = lazy(() => import('./MaterialHierarchyWorkspace').then((module) => ({ default: module.MaterialHierarchyWorkspace })))
 const MaterialGraphWorkbench = lazy(() => import('./materialGraphWorkbench').then((module) => ({ default: module.MaterialGraphWorkbench })))
 
 export type MaterialLibraryWorkspaceProps = {
@@ -68,15 +70,21 @@ export type MaterialLibraryWorkspaceProps = {
   runningImportCount: number
   selectedGroup: MaterialGroup | null
   selectedGroupId: number | null
+  requestedLibrary?: MaterialHierarchyLibraryRequest | null
   statusOk: boolean
   onAssignGroups: (groupIds: number[], categoryId: number | null) => Promise<boolean>
   onCreateCategory: (name: string, parentId: number | null) => Promise<number | null>
-  onCreateGroup: (name: string, categoryId: number | null, description?: string) => Promise<boolean>
+  onCreateGroup: (name: string, categoryId: number | null, description?: string, options?: MaterialGroupCreationOptions) => Promise<boolean>
   onCreateStarterData: () => void | Promise<void>
   onDeleteCategory: (category: MaterialCategory) => void
   onDeleteGroup: (group: MaterialGroup) => void
+  onCopyGroup?: (group: MaterialGroup) => unknown
+  onArchiveGroup?: (group: MaterialGroup) => unknown
   onOpenBackgrounds: () => void
-  onOpenGroup: (groupId: number, event?: MouseEvent<HTMLButtonElement>) => void | Promise<void>
+  onOpenGroup: (groupId: number, event?: MouseEvent<HTMLButtonElement>, trace?: MaterialHierarchyTrace) => void | Promise<void>
+  onGenerateGroup: (groupId: number, itemIds?: number[], trace?: MaterialHierarchyTrace) => void | Promise<boolean>
+  onDrawNodes: (request: MaterialNodeDrawRequest) => Promise<MaterialNodeDrawResult>
+  onMoveGroup: (id: number, parentGroupId: number | null, categoryId?: number | null) => Promise<boolean>
   onOpenImportTasks: () => void
   onRenameCategory: (categoryId: number, name: string) => Promise<boolean>
   onMoveCategory: (categoryId: number, parentId: number | null, beforeCategoryId?: number | null) => Promise<boolean>
@@ -101,6 +109,7 @@ export function MaterialLibraryWorkspace({
   runningImportCount,
   selectedGroup,
   selectedGroupId,
+  requestedLibrary,
   statusOk,
   onAssignGroups,
   onCreateCategory,
@@ -108,8 +117,13 @@ export function MaterialLibraryWorkspace({
   onCreateStarterData,
   onDeleteCategory,
   onDeleteGroup,
+  onCopyGroup,
+  onArchiveGroup,
   onOpenBackgrounds,
   onOpenGroup,
+  onGenerateGroup,
+  onDrawNodes,
+  onMoveGroup,
   onOpenImportTasks,
   onRenameCategory,
   onMoveCategory,
@@ -123,6 +137,9 @@ export function MaterialLibraryWorkspace({
 }: MaterialLibraryWorkspaceProps) {
   const [newGroupName, setNewGroupName] = useState('')
   const [newGroupDescription, setNewGroupDescription] = useState('')
+  const [newGroupContentMode, setNewGroupContentMode] = useState<'direct' | 'modules'>('direct')
+  const [hierarchyContext, setHierarchyContext] = useState<{ categoryId: number | null; libraryId?: number; libraryName?: string; requestVersion?: number } | null>(null)
+  const [handledLibraryRequest, setHandledLibraryRequest] = useState<number | null>(null)
   const newGroupNameHelpId = useId()
   const [newGroupCategoryId, setNewGroupCategoryId] = useState<number | null>(null)
   const [newCategoryName, setNewCategoryName] = useState('')
@@ -176,7 +193,7 @@ export function MaterialLibraryWorkspace({
   const visibleGroupCount = pagination.key === paginationKey ? pagination.count : pageSize
   const pinnedGroupSet = useMemo(() => new Set(pinnedGroupIds), [pinnedGroupIds])
   const orderedGroups = useMemo(
-    () => sortMaterialLibraryGroups(orderMaterialGroups(groups, pinnedGroupIds, groupOrderIds), viewPreference.sort, pinnedGroupSet),
+    () => sortMaterialLibraryGroups(orderMaterialGroups(groups.filter((group) => group.parentGroupId == null), pinnedGroupIds, groupOrderIds), viewPreference.sort, pinnedGroupSet),
     [groups, pinnedGroupIds, groupOrderIds, viewPreference.sort, pinnedGroupSet],
   )
   const filteredGroups = useMemo(
@@ -204,10 +221,10 @@ export function MaterialLibraryWorkspace({
     [categories, categoryIndex, movingCategoryId],
   )
   const unclassifiedCount = useMemo(
-    () => groups.filter((group) => group.categoryId == null).length,
+    () => groups.filter((group) => group.parentGroupId == null && group.categoryId == null).length,
     [groups],
   )
-  const availableGroupIds = useMemo(() => new Set(groups.map((group) => group.id)), [groups])
+  const availableGroupIds = useMemo(() => new Set(orderedGroups.map((group) => group.id)), [orderedGroups])
   const validSelectedGroupIds = useMemo(
     () => new Set([...selectedGroupIds].filter((id) => availableGroupIds.has(id))),
     [availableGroupIds, selectedGroupIds],
@@ -229,7 +246,7 @@ export function MaterialLibraryWorkspace({
   const { rootRef: groupOrderRef, rowProps: groupRowProps, handleProps: groupHandleProps } = useReorderableList(groupNodes, (source, target, position) => {
     void onReorderGroup(Number(source), Number(target), position)
   }, undefined, busy || !statusOk || viewPreference.sort !== 'manual', viewPreference.view === 'list' ? 'vertical' : 'grid')
-  const onboardingGroup = selectedGroup ?? groups[0] ?? null
+  const onboardingGroup = (selectedGroup?.contentMode !== 'modules' ? selectedGroup : null) ?? groups.find((group) => group.parentGroupId == null && group.contentMode !== 'modules') ?? null
   const showOnboarding = !organizing && onboardingGroup !== null && libraryMaterialTotalCount === 0
 
   function closeGroupCreation() {
@@ -241,6 +258,7 @@ export function MaterialLibraryWorkspace({
 
   function startGroupCreation() {
     setNewGroupCategoryId(categoryIdForNewGroup(effectiveCategoryFilter))
+    setNewGroupContentMode('direct')
     setCreatingGroup(true)
   }
 
@@ -281,7 +299,8 @@ export function MaterialLibraryWorkspace({
     const name = newGroupName.trim()
     if (!name || busy || !statusOk) return
     const categoryId = categories.some((category) => category.id === newGroupCategoryId) ? newGroupCategoryId : null
-    if (await onCreateGroup(name, categoryId, newGroupDescription.trim())) {
+    if (await onCreateGroup(name, categoryId, newGroupDescription.trim(), { contentMode: newGroupContentMode })) {
+      if (newGroupContentMode === 'modules') setHierarchyContext({ categoryId, libraryName: name })
       closeGroupCreation()
     }
   }
@@ -453,15 +472,33 @@ export function MaterialLibraryWorkspace({
     setOrganizing(false)
   }
 
+  function openLibrary(group: MaterialGroup, event?: MouseEvent<HTMLButtonElement>) {
+    if (group.contentMode === 'modules') setHierarchyContext({ categoryId: group.categoryId ?? null, libraryId: group.id })
+    else void onOpenGroup(group.id, event)
+  }
+
+  if (requestedLibrary && requestedLibrary.version !== handledLibraryRequest) {
+    const requestedGroup = groups.find((group) => group.id === requestedLibrary.id && group.contentMode === 'modules' && !group.archived)
+    setHandledLibraryRequest(requestedLibrary.version)
+    if (requestedGroup) setHierarchyContext({ categoryId: requestedGroup.categoryId ?? null, libraryId: requestedGroup.id, requestVersion: requestedLibrary.version })
+  }
+
+  if (hierarchyContext) return <section className="workspace-module-page material-hierarchy-page"><Suspense fallback={<div role="status">正在加载逐层随机工作区…</div>}>
+    <MaterialHierarchyWorkspace key={hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} initialCategoryId={hierarchyContext.categoryId} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} busy={busy} statusOk={statusOk} pageSize={pageSize} onClose={() => setHierarchyContext(null)} onCreateGroup={onCreateGroup} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onGenerateGroup={onGenerateGroup} onDrawNodes={onDrawNodes} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
+  </Suspense></section>
+
   return (
     <section className="workspace-module-page material-library-page">
       <WorkspacePageOverview
         module="materials"
         eyebrow="内容资产"
         title="素材库"
-        description={`${categories.length} 个大类 · ${groups.length} 个素材库 · ${libraryMaterialTotalCount} 条素材`}
+        description={`${categories.length} 个大类 · ${orderedGroups.length} 个素材库 · ${libraryMaterialTotalCount} 条素材`}
         actions={(
           <div className="material-library-header-actions">
+            <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => setHierarchyContext({ categoryId: typeof effectiveCategoryFilter === 'number' ? effectiveCategoryFilter : effectiveCategoryFilter === 'unclassified' ? null : selectedGroup?.categoryId ?? categories[0]?.id ?? null })}>
+              <Layers size={16} /><span>分类抽库 / 逐层随机</span>
+            </NativeButton>
             <NativeButton className="native-action-button" type="button" onClick={() => setGraphWorkbenchOpen(true)}>
               <Network size={16} />
               <span>关系图谱</span>
@@ -521,6 +558,13 @@ export function MaterialLibraryWorkspace({
             </>}
           >
             <div className="dialog-form-fields">
+              <label>
+                <span>素材库形式</span>
+                <NativeMenu aria-label="新素材库形式" value={newGroupContentMode} onChange={(event) => setNewGroupContentMode(event.target.value as 'direct' | 'modules')} disabled={!statusOk || busy}>
+                  <option value="direct">普通素材库（直接存放素材）</option>
+                  <option value="modules">模块式素材库（先管理模块，再存放素材）</option>
+                </NativeMenu>
+              </label>
               <label className="workspace-field-with-hint">
                 <span>素材库名称</span>
                 <NativeTextField
@@ -637,7 +681,7 @@ export function MaterialLibraryWorkspace({
             <nav className="material-category-scope-list" aria-label="素材范围">
               <CategoryButton
                 active={effectiveCategoryFilter === 'all'}
-                count={groups.length}
+                count={orderedGroups.length}
                 label="全部素材库"
                 onClick={() => showCategory('all')}
               />
@@ -881,7 +925,7 @@ export function MaterialLibraryWorkspace({
                           autoFocus
                         />
                         <NativeTextArea aria-label={`素材库说明 ${group.name}`} value={renameGroupDescription} onChange={(event) => setRenameGroupDescription(event.target.value)} maxLength={2000} rows={2} disabled={busy} />
-                        <small>{group.enabledCount ?? 0} 可用 / {group.itemCount} 条素材 · {categoryName}</small>
+                        <small>{group.contentMode === 'modules' ? `${group.moduleCount ?? 0} 个模块 · ${group.aggregateEnabledCount ?? 0} 条可用素材` : `${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材`} · {categoryName}</small>
                       </span>
                     </div>
                   ) : organizing ? (
@@ -901,7 +945,7 @@ export function MaterialLibraryWorkspace({
                       data-reorder-surface
                       type="button"
                       aria-current={active ? 'page' : undefined}
-                      onClick={(event) => void onOpenGroup(group.id, event)}
+                      onClick={(event) => openLibrary(group, event)}
                       disabled={!statusOk || busy}
                     >
                       <WorkspaceIcon module="materials" size="card" />
@@ -1007,7 +1051,7 @@ export function MaterialLibraryWorkspace({
             <NativeButton role="menuitem" type="button" disabled={!statusOk || busy} onClick={() => {
               const group = contextMenu?.group
               setContextMenu(null)
-              if (group) void onOpenGroup(group.id)
+              if (group) openLibrary(group)
             }}>打开素材库</NativeButton>
             <NativeButton role="menuitem" type="button" disabled={busy} onClick={() => {
               const group = contextMenu?.group
@@ -1095,7 +1139,7 @@ function MaterialCardCopy({ active, categoryName, group }: { active: boolean; ca
         <strong>{group.name}</strong>
         {active ? <em>当前</em> : null}
       </span>
-      <small>{group.enabledCount ?? 0} 可用 / {group.itemCount} 条素材 · {categoryName}</small>
+      <small>{group.contentMode === 'modules' ? `${group.moduleCount ?? 0} 个模块 · ${group.aggregateEnabledCount ?? 0} 条可用素材` : `${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材`} · {categoryName}</small>
       {group.description ? <small className="material-library-description" title={group.description}>{group.description}</small> : null}
     </span>
   )

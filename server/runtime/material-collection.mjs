@@ -1,3 +1,4 @@
+import { materialLeafGroupSql } from './material-hierarchy.mjs'
 import { readNumberEnv } from '../utils/numbers.mjs'
 import { decodePageCursor, encodePageCursor } from './page-cursor.mjs'
 
@@ -12,7 +13,7 @@ export const MATERIAL_COLLECTION_ROW_BYTES = `512 + ${['value', 'title', 'tags_j
 /** 在读正文前限制集合；分页保持既有 group ASC / id DESC 顺序，不改变随机种子输入。 */
 export async function loadMaterialGroupCollection(conn, ids, options, select, mapRow) {
   const where = `group_id IN (${ids.map(() => '?').join(',')})${options.includeDisabled === true ? '' : ' AND enabled = 1'} AND deleted_at IS NULL
-    AND EXISTS (SELECT 1 FROM material_groups g WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0)`
+    AND EXISTS (SELECT 1 FROM material_groups g WHERE g.id = material_items.group_id AND ${materialLeafGroupSql()})`
   const limits = MATERIAL_COLLECTION_LIMITS
   if (!options.paged) {
     const [[budget]] = await conn.query(`SELECT COUNT(*) AS item_count, COALESCE(SUM(${MATERIAL_COLLECTION_ROW_BYTES}), 0) AS total_bytes FROM material_items WHERE ${where}`, ids)

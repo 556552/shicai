@@ -571,6 +571,7 @@ function App() {
       actions: materialLibraryActions,
       closeDialog: closeMaterialLibraryDialog,
       dialogOpen: materialLibraryDialogOpen,
+      requestedLibrary: appWorkspaceState.domains.overlays.material.hierarchyLibraryRequest,
       openBackgrounds: openSystemSettingsPersonalization,
       openGroup: openMaterialLibrary,
       rowHeight: materialVirtualRowHeight,

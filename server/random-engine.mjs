@@ -489,6 +489,7 @@ function normalizeCandidateFilters(value) {
     tags: normalizeFilterTexts(source.tags),
     itemTypes: normalizeFilterTexts(source.itemTypes),
     groupIds: normalizeFilterGroupIds(source.groupIds),
+    itemIds: source.itemIds == null ? null : normalizeFilterGroupIds(source.itemIds),
     tagMatch: source.tagMatch === 'all' ? 'all' : 'any',
     customFields: normalizeCustomFieldFilters(source.customFields),
   }
@@ -509,12 +510,20 @@ function compactCandidateFilters(filters) {
   if (filters.tags.length) compact.tags = filters.tags
   if (filters.itemTypes.length) compact.itemTypes = filters.itemTypes
   if (filters.groupIds.length) compact.groupIds = filters.groupIds
+  if (filters.itemIds !== null) compact.itemIds = filters.itemIds
   if (filters.tags.length && filters.tagMatch === 'all') compact.tagMatch = 'all'
   if (filters.customFields.length) compact.customFields = filters.customFields
   return Object.keys(compact).length ? compact : undefined
 }
 
+const selectedItemLookups = new WeakMap()
+
 function candidateMatchesFilters(candidate, filters) {
+  if (filters.itemIds !== null) {
+    let ids = selectedItemLookups.get(filters)
+    if (!ids) { ids = new Set(filters.itemIds); selectedItemLookups.set(filters, ids) }
+    if (!ids.has(Number(candidate.id))) return false
+  }
   if (filters.groupIds.length && !filters.groupIds.includes(normalizedGroupId(candidate.groupId) ?? 0)) return false
   const itemType = candidateText(candidate.itemType || recordValue(candidate.item, 'itemType')).trim().toLowerCase()
   if (filters.itemTypes.length && !filters.itemTypes.includes(itemType)) return false

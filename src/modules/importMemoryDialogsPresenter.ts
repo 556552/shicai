@@ -101,7 +101,7 @@ export function createImportMemoryDialogsProps({
     return `“${name.length > 24 ? `${name.slice(0, 24)}…` : name}”`
   }).join('和')
   const deleteScope = `${deleteNames}${deleteCount > 3 ? `等 ${deleteCount} 条素材` : ''}`
-  const groupSummary = (group: MaterialGroup) => `当前 ${group.itemCount} 条素材${group.description?.trim() ? ` · ${group.description.trim()}` : ''}`
+  const groupSummary = (group: MaterialGroup) => `当前 ${group.contentMode === 'modules' ? `${group.moduleCount ?? 0} 个模块 · ${group.aggregateItemCount ?? 0}` : group.itemCount} 条素材${group.description?.trim() ? ` · ${group.description.trim()}` : ''}`
   const resultState = state.generation.result
 
   const importDialogsProps: AppImportDialogsProps = {
@@ -131,7 +131,9 @@ export function createImportMemoryDialogsProps({
         eyebrow: '删除素材库',
         title: confirmationState.pendingDeleteGroup.name,
         details: [{ label: confirmationState.pendingDeleteGroup.name, value: groupSummary(confirmationState.pendingDeleteGroup) }],
-        description: '确认删除这个素材库？请核对名称与素材范围后继续。',
+        description: confirmationState.pendingDeleteGroup.contentMode === 'modules'
+          ? '该素材库及其下属模块将整体移入回收站，请核对模块与素材范围。'
+          : '确认删除这个素材库？请核对名称与素材范围后继续。',
         confirmText: '删除',
         danger: true,
         busy: common.busy,

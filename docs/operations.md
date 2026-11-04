@@ -415,6 +415,8 @@ docker image prune -f
 - `85 custom_field_full_text_and_schema_revision`：为自定义字段索引追加完整筛选值和字段定义哈希，保留原短列的排序与前缀索引。升级后旧索引按既有条数及字节预算重建；写入前锁定并复核字段定义，防止并发修改后旧索引重新生效。两项追加列均允许部分 DDL 完成后安全重试，不改写已发布迁移。
 - `86 personal_knowledge_collections`：为 AI／应试个人扩展保存独立集合和 UUID 修订号；服务端同步采用乐观锁，支持完整备份，恢复时更新修订号以隔离旧编辑。`PERSONAL_KNOWLEDGE_MAX_BYTES` 可下调单集合字节预算（默认 24 MiB，同时受 HTTP 正文预算约束）。
 
+- `87 optional_material_module_libraries`：为素材库追加可选父库与内容形式，旧库保持普通素材库；模块只允许一层，同父库内名称唯一，父库归档继承屏蔽模块，级联删除保留本轮标记以精确恢复。目录和生成仅使用有效父子关系，完整备份按稳定标识重建层级；SQLite 兼容迁移无损重建旧的表级全局名称约束。操作说明见[模块式素材库与逐层随机](material-module-libraries.md)。
+
 剪贴板入口适用于 Windows、macOS 与 iPhone 浏览器，要求 HTTPS（localhost 除外）。点击右上角铃铛读取当前内容，受限浏览器可在窗口内主动粘贴；历史仅包含本软件收录的记录，Web 无法枚举操作系统历史或保证跨应用后台监听。前台自动检查默认关闭，仅在支持 `clipboardchange` 且读取权限已授权时启用。
 
 当前访问门禁对应单数据库共享工作区，记录、草稿和库偏好沿用该隔离边界；不同设备连接同一工作区即可同步。IndexedDB 暂存网络失败的草稿，冲突时保留本机与服务端版本，不静默覆盖。`CLIPBOARD_MAX_RECORDS`、`CLIPBOARD_RETENTION_DAYS`、`CLIPBOARD_MAX_BYTES`、`CLIPBOARD_MAX_RECORD_BYTES` 设置服务端上限，窗口内可设置更小的保留范围；待保存、失败及选中记录受保护，超过容量会提示清理。完整数据库恢复会轮换剪贴板 UUID 并清空旧待保存队列和批次回执，防止旧设备自动写入恢复后的数据集。

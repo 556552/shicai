@@ -1,3 +1,4 @@
+import { addMaterialGroupHierarchy, repairSqliteMaterialGroupNames } from './material-hierarchy-schema.mjs'
 import { createPersonalKnowledgeSchema } from './personal-knowledge-schema.mjs'
 import { addHistorySequenceProjection } from './history-sequence.mjs'
 import { ensureDatabase as ensureDbSchema, withMigratedConnection, withMigratedReadConnection } from '../db/migrations.mjs'
@@ -2047,6 +2048,7 @@ const SCHEMA_MIGRATION_IMPLEMENTATION_DEPENDENCIES = Object.freeze({
   29: Object.freeze([REPAIR_DUPLICATE_MEMORY_REVIEWS_SQL]),
   59: Object.freeze([insertMaterialSourceArtifact]),
   81: Object.freeze([prepareCompetitionTrend, rebuildCompetitionTrends]),
+  87: Object.freeze([repairSqliteMaterialGroupNames]),
 })
 
 // 中文注释：SQLite 方言翻译此前把建表内联 KEY 全部剥除，桌面默认形态长期缺失这批索引
@@ -4298,6 +4300,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v86-20261101-r1',
     implementationHash: '5f9f9a0985b81a74adeabd9d70fe77aebc68b5921e8375d79051d52d5b938472',
     up: createPersonalKnowledgeSchema,
+  },
+  {
+    version: 87,
+    name: 'optional_material_module_libraries',
+    fingerprint: 'schema-v87-20261104-r1',
+    implementationHash: '9c50db69a4c134e12fe3890cad08705e51012fa7dc45e6ed256bdf7fd782b212',
+    up: addMaterialGroupHierarchy,
   },
 ].map((migration) => Object.freeze({
   ...migration,

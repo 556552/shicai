@@ -1,5 +1,5 @@
 import { Check, ChevronRight, Layers, Pin, Settings } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import '../styles/apple-category-outline.css'
 import '../styles/apple-generator-source.css'
 import '../styles/apple-generator-home.css'
@@ -42,6 +42,7 @@ import {
   type RandomSimulationPanelProps,
   type RandomStatsPanelProps,
 } from './randomPanels'
+const GenerationItemScopeDialog = lazy(() => import('./GenerationItemScopeDialog').then((module) => ({ default: module.GenerationItemScopeDialog })))
 type CategoryKey = `category:${number}` | 'unclassified'
 
 export type GeneratorWorkspaceOverviewProps = {
@@ -95,6 +96,7 @@ export function GeneratorWorkspaceOverview({
   onSaveSmartView,
   onScopeChange,
 }: GeneratorWorkspaceOverviewProps) {
+  const [itemScopeOpen, setItemScopeOpen] = useState(false)
   return (
     <>
       <header className="module-page-header generator-home-heading" data-workspace-page-title tabIndex={-1}>
@@ -130,6 +132,11 @@ export function GeneratorWorkspaceOverview({
             onSaveSmartView={onSaveSmartView}
             onChange={onScopeChange}
           />
+          <NativeButton disabled={!statusOk || busy || !scope} onClick={() => setItemScopeOpen(true)}>
+            {scope?.itemSelection?.mode === 'selected' ? `仅指定 ${scope.itemSelection.itemIds.length} 条素材` : '素材范围：全部可用素材'}
+          </NativeButton>
+          {scope?.kind === 'category' ? <NativeCheckbox label="包含模块内素材" checked={scope.includeModules === true} disabled={!statusOk || busy} onChange={() => { void onScopeChange({ ...scope, includeModules: !scope.includeModules, itemSelection: { mode: 'all' } }) }} /> : null}
+          {itemScopeOpen && scope ? <Suspense fallback={<span role="status">正在打开素材选择…</span>}><GenerationItemScopeDialog scope={scope} groups={groups} categories={categories} onApply={onScopeChange} onClose={() => setItemScopeOpen(false)} /></Suspense> : null}
           <small>{description}</small>
         </div>
         <div className="generator-quick-controls">
@@ -219,10 +226,11 @@ function GeneratorSourcePicker({
     [categoryIndex, selectedCategoryId],
   )
   const visibleGroups = groups.filter((group) => {
+    if (group.contentMode === 'modules') return false
     if (pinnedOnly && !pinnedGroupSet.has(group.id) || hideEmpty && !(group.enabledCount ?? 0)) return false
     if (normalizedQuery) {
       const categoryName = group.categoryId == null ? '未分类' : categoryIndex.path(group.categoryId)
-      return `${group.name} ${categoryName}`.toLocaleLowerCase().includes(normalizedQuery)
+      return `${group.name} ${groups.find((entry) => entry.id === group.parentGroupId)?.name ?? ''} ${categoryName}`.toLocaleLowerCase().includes(normalizedQuery)
     }
     return !advanced || groupMatchesCategory(group, categoryKey, selectedCategoryIds)
   })
@@ -231,12 +239,12 @@ function GeneratorSourcePicker({
     ? draft.categoryId
     : categoryIdFromKey(categoryKey)
   const categoryIds = useMemo(
-    () => draftCategoryId === null ? null : categoryIndex.descendantIds(draftCategoryId),
-    [categoryIndex, draftCategoryId],
+    () => draftCategoryId === null ? null : draft?.includeDescendants === false ? new Set([draftCategoryId]) : categoryIndex.descendantIds(draftCategoryId),
+    [categoryIndex, draftCategoryId, draft?.includeDescendants],
   )
-  const categoryGroups = groups.filter((group) => categoryIds === null
+  const categoryGroups = groups.filter((group) => (draft?.includeModules || group.parentGroupId == null) && group.contentMode !== 'modules' && (categoryIds === null
     ? group.categoryId == null
-    : group.categoryId != null && categoryIds.has(group.categoryId))
+    : group.categoryId != null && categoryIds.has(group.categoryId)))
   const categoryAvailableCount = categoryGroups.reduce((total, group) => total + (group.enabledCount ?? 0), 0)
   const canApply = draft?.kind === 'group'
     ? groups.some((group) => group.id === draft.groupId && (group.enabledCount ?? 0) > 0)
@@ -302,7 +310,7 @@ function GeneratorSourcePicker({
   }
   const selectCategory = (nextKey: CategoryKey) => {
     setCategoryKey(nextKey)
-    if (draft?.kind === 'category') setDraft({ kind: 'category', categoryId: categoryIdFromKey(nextKey) })
+    if (draft?.kind === 'category') setDraft({ ...draft, categoryId: categoryIdFromKey(nextKey), itemSelection: { mode: 'all' } })
   }
   const toggleCategory = (category: MaterialCategory) => {
     const selectedCategoryId = categoryIdFromKey(categoryKey)
@@ -431,6 +439,10 @@ function GeneratorSourcePicker({
                 />
               ) : <>
                 {advanced ? <NativeSegmentedControl label="高级范围类型" value={draft?.kind ?? 'group'} onChange={changeKind} options={[{ value: 'group', label: '单个素材库' }, { value: 'category', label: '整个大类' }, { value: 'custom', label: '自定义组合' }]} /> : null}
+                {draft?.kind === 'category' ? <div className="generator-source-tools">
+                  <NativeCheckbox label="包含模块内素材" checked={draft.includeModules === true} onChange={(event) => setDraft({ ...draft, includeModules: event.target.checked, itemSelection: { mode: 'all' } })} />
+                  <NativeCheckbox label="包含子分类" checked={draft.includeDescendants !== false} onChange={(event) => setDraft({ ...draft, includeDescendants: event.target.checked, itemSelection: { mode: 'all' } })} />
+                </div> : null}
                 <div className={advanced ? 'generator-source-browser advanced' : 'generator-source-browser'}>
                 {advanced ? <nav aria-label="素材库大类">
                   <NativeButton
@@ -467,7 +479,7 @@ function GeneratorSourcePicker({
                 </nav> : null}
                 <div className="generator-source-groups" ref={groupListRef} role={draft?.kind === 'custom' ? 'group' : 'radiogroup'} aria-label="素材库">
                   {draft?.kind === 'category' && !normalizedQuery ? (
-                    <NativeButton className={categoryAvailableCount ? 'generator-category-scope selected' : 'generator-category-scope disabled'} type="button" disabled={!categoryAvailableCount} onClick={() => setDraft({ kind: 'category', categoryId: categoryIdFromKey(categoryKey) })}>
+                    <NativeButton className={categoryAvailableCount ? 'generator-category-scope selected' : 'generator-category-scope disabled'} type="button" disabled={!categoryAvailableCount} onClick={() => setDraft({ ...draft, kind: 'category', categoryId: categoryIdFromKey(categoryKey) })}>
                       <span><strong>使用整个大类</strong><small>{categoryGroups.length} 个素材库 · {categoryAvailableCount} 条可用素材</small></span>
                       {categoryAvailableCount ? <Check size={18} /> : null}
                     </NativeButton>
@@ -496,7 +508,7 @@ function GeneratorSourcePicker({
                           else setDraft({ kind: 'group', categoryId: group.categoryId ?? null, groupId: group.id })
                         }}
                       >
-                        <span><strong>{group.name}{pinnedGroupSet.has(group.id) ? <> <Pin size={12} aria-label="已置顶" /></> : null}</strong><small title={materialGroupCategoryPath(group, categoryIndex)}>{materialGroupCategoryPath(group, categoryIndex)}</small><small>{(group.enabledCount ?? 0) ? `${group.enabledCount} 可用 / ${group.itemCount} 条素材` : '0 条可用 · 请先启用或添加素材'}{scope?.kind === 'group' && scope.groupId === group.id ? ' · 当前范围' : ''}</small></span>
+                        <span><strong>{group.name}{pinnedGroupSet.has(group.id) ? <> <Pin size={12} aria-label="已置顶" /></> : null}</strong><small title={materialGroupCategoryPath(group, categoryIndex, groups)}>{materialGroupCategoryPath(group, categoryIndex, groups)}</small><small>{(group.enabledCount ?? 0) ? `${group.enabledCount} 可用 / ${group.itemCount} 条素材` : '0 条可用 · 请先启用或添加素材'}{scope?.kind === 'group' && scope.groupId === group.id ? ' · 当前范围' : ''}</small></span>
                         {selected ? <Check size={17} aria-label="已选择" /> : null}
                       </NativeButton>
                     )
@@ -542,8 +554,10 @@ function groupMatchesCategory(group: MaterialGroup, key: CategoryKey, categoryId
   return group.categoryId != null && categoryIds?.has(group.categoryId) === true
 }
 
-function materialGroupCategoryPath(group: MaterialGroup, categoryIndex: MaterialCategoryIndex) {
-  return group.categoryId == null ? '未分类' : categoryIndex.path(group.categoryId)
+function materialGroupCategoryPath(group: MaterialGroup, categoryIndex: MaterialCategoryIndex, groups: MaterialGroup[]) {
+  const category = group.categoryId == null ? '未分类' : categoryIndex.path(group.categoryId)
+  const parent = groups.find((entry) => entry.id === group.parentGroupId)
+  return parent ? `${category} › ${parent.name}` : category
 }
 
 function generationScopeLabel(
@@ -561,9 +575,10 @@ function generationScopeLabel(
   const categoryName = scope.categoryId == null
     ? '未分类'
     : categoryIndex.path(scope.categoryId)
-  if (scope.kind === 'category') return `${categoryName} · 全部素材库`
-  const groupName = groups.find((group) => group.id === scope.groupId)?.name ?? '素材库已失效'
-  return `${categoryName} › ${groupName}`
+  if (scope.kind === 'category') return `${categoryName} · ${scope.includeModules ? '全部素材（含模块）' : '普通素材库'}`
+  const group = groups.find((entry) => entry.id === scope.groupId)
+  const parent = groups.find((entry) => entry.id === group?.parentGroupId)
+  return `${categoryName} › ${parent ? `${parent.name} › ` : ''}${group?.name ?? '素材库已失效'}${scope.includeModules ? ' · 全部模块素材' : ''}`
 }
 
 type ResultSummary = {

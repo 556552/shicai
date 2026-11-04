@@ -17,15 +17,17 @@ export function resolveHistoryRuleRestore(
     : groupId
       ? { kind: 'group', categoryId: groups.find((group) => group.id === groupId)?.categoryId ?? null, groupId }
       : null
+  const sourceScope = normalizeGenerationSourceScope(
+    snapshot?.sourceScope ?? legacySourceScope,
+    groups,
+    data?.categories ?? [],
+    groupId ?? selectedGroupId,
+  )
+  if (!sourceScope && (snapshot?.sourceScope?.itemSelection || snapshot?.sourceScope?.selectionPath)) return null
   return {
     groupId,
     knownGroupIds: new Set(groups.map((group) => group.id)),
-    sourceScope: normalizeGenerationSourceScope(
-      snapshot?.sourceScope ?? legacySourceScope,
-      groups,
-      data?.categories ?? [],
-      groupId ?? selectedGroupId,
-    ),
+    sourceScope,
     typeFilter,
     defaults: {
       defaultAllowRepeat: snapshot?.allowRepeat ?? entry.allowRepeat,

@@ -17,6 +17,7 @@ import { normalizeTags } from './tags.mjs'
 export async function restoreBackupSettings(conn, backup, {
   categoryKeyToId,
   groupNameToId,
+  itemKeyToId,
   requireBackupAssetBuffer,
   writtenPaths,
 }) {
@@ -48,7 +49,7 @@ export async function restoreBackupSettings(conn, backup, {
     smartViewKeyToId.set(`${view.backupId ?? `smart-view-${index + 1}`}`.trim(), smartViewId)
   }
 
-  await restoreBackupUserConfig(conn, backup, { categoryKeyToId, groupNameToId, smartViewKeyToId })
+  await restoreBackupUserConfig(conn, backup, { categoryKeyToId, groupNameToId, smartViewKeyToId, itemKeyToId })
 
   const firstGroupId = [...groupNameToId.values()][0] ?? null
   const restoredSettings = {
@@ -61,12 +62,13 @@ export async function restoreBackupSettings(conn, backup, {
     // 分类重建会改变数据库 ID；仅恢复本次备份中仍存在的置顶引用。
     pinnedMaterialCategoryIds: normalizePinnedMaterialCategoryIds(backup.settings?.pinnedMaterialCategoryIds)
       .map((id) => categoryKeyToId.get(`category-${id}`)).filter((id) => id !== undefined),
-    defaultGroupId: groupNameToId.get(backup.defaultGroupName) ?? firstGroupId,
+    defaultGroupId: groupNameToId.get(backup.defaultGroupBackupId ?? backup.defaultGroupName) ?? firstGroupId,
     generationSourceScope: restoreGenerationSourceScope(
       backup.settings?.generationSourceScope,
       categoryKeyToId,
       groupNameToId,
       smartViewKeyToId,
+      itemKeyToId,
     ),
   }
   await saveSettingsToDb(conn, restoredSettings)
@@ -101,7 +103,7 @@ export async function restoreBackupSettings(conn, backup, {
         preset.outputTemplate || '',
         preset.includeIndex ? 1 : 0,
         preset.sourceScope
-          ? JSON.stringify(restoreGenerationSourceScope(preset.sourceScope, categoryKeyToId, groupNameToId, smartViewKeyToId))
+          ? JSON.stringify(restoreGenerationSourceScope(preset.sourceScope, categoryKeyToId, groupNameToId, smartViewKeyToId, itemKeyToId))
           : null,
       ],
     )

@@ -36,6 +36,7 @@ export type AppMaterialsRoutePresenterOptions = {
     actions: MaterialLibraryActions
     closeDialog: () => void
     dialogOpen: boolean
+    requestedLibrary?: MaterialsOverview['requestedLibrary']
     openBackgrounds: MaterialsOverview['onOpenBackgrounds']
     openGroup: (groupId: number, event?: MouseEvent<HTMLElement>) => unknown
     rowHeight: number
@@ -172,16 +173,22 @@ export function createAppMaterialsRoutePresenter({
       runningImportCount: metrics.runningImportCount,
       selectedGroup,
       selectedGroupId: runtime.selectedGroupId,
+      requestedLibrary: library.requestedLibrary,
       statusOk,
       onAssignGroups: libraryActions.assignMaterialGroups,
       onCreateCategory: libraryActions.createMaterialCategory,
       onCreateGroup: libraryActions.createMaterialGroup,
+      onMoveGroup: libraryActions.moveMaterialGroup,
+      onDrawNodes: libraryActions.drawMaterialNodes,
+      onGenerateGroup: libraryActions.generateFromMaterialGroup,
+      onCopyGroup: libraryActions.copyMaterialGroup,
+      onArchiveGroup: libraryActions.requestArchiveGroup,
       onCreateStarterData: libraryActions.createStarterExampleData,
       onDeleteCategory: libraryActions.requestDeleteMaterialCategory,
       onDeleteGroup: library.setPendingDeleteGroup,
       onMoveCategory: libraryActions.moveMaterialCategory,
       onOpenBackgrounds: library.openBackgrounds,
-      onOpenGroup: async (groupId, event) => { await library.openGroup(groupId, event) },
+      onOpenGroup: async (groupId, event, trace) => { libraryActions.rememberHierarchyTrace(trace); await library.openGroup(groupId, event) },
       onOpenImportTasks: () => library.setImportTasksSheetOpen(true),
       onRenameCategory: libraryActions.renameMaterialCategory,
       onRenameGroup: libraryActions.renameMaterialGroup,
@@ -239,7 +246,7 @@ export function createAppMaterialsRoutePresenter({
         onUpdateComplexDraftTitle: composerActions.updateComplexDraftTitle,
       },
       tools: selectedGroup ? {
-        groups: materialGroups,
+        groups: materialGroups.filter((group) => group.contentMode !== 'modules'),
         selectedGroupId: runtime.selectedGroupId,
         selectedCount: batch.selectedItemIds.size,
         currentItemCount: currentItems.length,
@@ -281,6 +288,8 @@ export function createAppMaterialsRoutePresenter({
         onManageCustomFields: () => material.customFieldsDialog.setOpen(true),
         onExportCustomFields: libraryActions.exportCurrentGroupCustomFields,
         onSelectAllFiltered: itemActions.selectAllFilteredItems,
+        onGenerateSelectedItems: () => libraryActions.generateFromMaterialGroup(selectedGroup.id, [...batch.selectedItemIds]),
+        onGenerateAllItems: () => libraryActions.generateFromMaterialGroup(selectedGroup.id),
         onCopyGroup: () => void libraryActions.copyMaterialGroup(),
         onArchiveGroup: () => void libraryActions.requestArchiveGroup(),
         onMergeTargetGroupChange: batch.setMergeTargetGroupId,

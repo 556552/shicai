@@ -1,22 +1,24 @@
+import { materialLeafGroupSql } from './material-hierarchy.mjs'
 const ACTIVE_IMPORT_SESSION_STATUSES = "('pending', 'preparing', 'queued', 'running', 'paused', 'failed')"
 
 /** 目标库删除或归档后，未完成导入不能继续停在「等待中」。 */
 export async function cancelImportSessionsForUnavailableGroup(conn, groupId, reason) {
-  const id = Number(groupId)
-  if (!Number.isInteger(id) || id <= 0) return 0
+  const ids = [...new Set((Array.isArray(groupId) ? groupId : [groupId]).map(Number).filter((id) => Number.isInteger(id) && id > 0))]
+  if (!ids.length) return 0
+  const targets = ids.map(() => '?').join(',')
   const message = `${reason}`.trim().slice(0, 500) || '目标素材库已不可用'
   const [sessionRows] = await conn.query(
     `SELECT id FROM import_sessions
      WHERE deleted_at IS NULL
        AND status IN ${ACTIVE_IMPORT_SESSION_STATUSES}
        AND (
-         target_group_id = ?
+         target_group_id IN (${targets})
          OR id IN (
            SELECT session_id FROM import_items
-           WHERE target_group_id = ? AND status NOT IN ('saved', 'skipped')
+           WHERE target_group_id IN (${targets}) AND status NOT IN ('saved', 'skipped')
          )
        )`,
-    [id, id],
+    [...ids, ...ids],
   )
   const sessionIds = [...new Set(sessionRows.map((row) => Number(row.id)).filter((value) => value > 0))]
   if (sessionIds.length) {
@@ -38,16 +40,16 @@ export async function cancelImportSessionsForUnavailableGroup(conn, groupId, rea
       `UPDATE import_items
        SET status = 'failed', error_message = ?
        WHERE status NOT IN ('saved', 'skipped')
-         AND (target_group_id = ? OR session_id IN (${placeholders}))`,
-      [message, id, ...sessionIds],
+         AND (target_group_id IN (${targets}) OR session_id IN (${placeholders}))`,
+      [message, ...ids, ...sessionIds],
     )
     return sessionIds.length
   }
   const [itemResult] = await conn.execute(
     `UPDATE import_items
      SET status = 'failed', error_message = ?
-     WHERE target_group_id = ? AND status NOT IN ('saved', 'skipped')`,
-    [message, id],
+     WHERE target_group_id IN (${targets}) AND status NOT IN ('saved', 'skipped')`,
+    [message, ...ids],
   )
   return Number(itemResult?.affectedRows ?? 0) > 0 ? 1 : 0
 }
@@ -69,7 +71,7 @@ export async function reconcileImportSessionsForUnavailableGroups(conn) {
          s.target_group_id IS NULL
          OR g.id IS NULL
          OR g.deleted_at IS NOT NULL
-         OR g.archived = 1
+         OR NOT (${materialLeafGroupSql()})
        )`,
   )
   if (!rows.length) return 0

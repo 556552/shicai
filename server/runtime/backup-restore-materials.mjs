@@ -1,3 +1,4 @@
+import { validateMaterialGroupBackupHierarchy, restoreMaterialGroupBackupParents } from './material-hierarchy-backup.mjs'
 import { jsonText } from '../utils/json.mjs'
 import { uniqueGroupName } from '../utils/names.mjs'
 import { normalizedBackupDateTime } from '../utils/validation.mjs'
@@ -19,17 +20,20 @@ export async function restoreBackupMaterials(conn, backup, {
   writtenPaths,
 }) {
   const fallback = new Date().toISOString().slice(0, 19).replace('T', ' ')
-  const usedNames = new Set()
+  const usedNamesByParent = new Map()
   const categoryKeyToId = new Map()
   const groupNameToId = new Map()
   const itemKeyToId = new Map()
   const pendingGroupFieldSchemas = []
+  const restoredGroups = []
   const pendingItemCustomFields = []
   const pendingSourceArtifacts = []
   const annotations = createBatchInserter(conn, `INSERT INTO material_reading_annotations
     (item_id, annotation_type, start_offset, end_offset, excerpt, note, color, created_at, updated_at)
    VALUES ?`)
   const groups = backup.groups.length ? backup.groups : [{ name: '默认素材库', items: [] }]
+
+  validateMaterialGroupBackupHierarchy(groups)
 
   const categories = Array.isArray(backup.categories) ? backup.categories : []
   const restoredCategories = []
@@ -67,17 +71,21 @@ export async function restoreBackupMaterials(conn, backup, {
     }
   }
 
-  for (const group of groups) {
+  for (const group of [...groups].sort((left, right) => Number(left.parentGroupBackupId != null) - Number(right.parentGroupBackupId != null))) {
+    const parentKey = `${group.parentGroupBackupId ?? ''}`
+    const usedNames = usedNamesByParent.get(parentKey) ?? new Set(); usedNamesByParent.set(parentKey, usedNames)
+    const parentGroupId = group.parentGroupBackupId == null ? null : groupNameToId.get(`${group.parentGroupBackupId}`)
     const groupName = uniqueGroupName(group.name, usedNames)
     const displayConfig = normalizeGroupDisplayConfig(group.displayConfig)
     const fieldSchema = normalizeMaterialFieldSchema(group.fieldSchema)
     const categoryId = categoryKeyToId.get(`${group.categoryBackupId ?? group.categoryName ?? ''}`.trim()) ?? null
     const [result] = await conn.execute(
-      'INSERT INTO material_groups (name, description, category_id, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO material_groups (name, description, category_id, content_mode, parent_group_id, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         groupName,
         normalizeMaterialGroupDescription(group.description) || null,
         categoryId,
+        group.contentMode ?? 'direct', parentGroupId,
         Math.max(0, Math.floor(Number(group.sortOrder ?? 0))),
         JSON.stringify(displayConfig),
         JSON.stringify(fieldSchema),
@@ -89,8 +97,9 @@ export async function restoreBackupMaterials(conn, backup, {
     )
     const groupId = Number(result.insertId)
     pendingGroupFieldSchemas.push({ groupId, fieldSchema: group.fieldSchema })
-    groupNameToId.set(group.name, groupId)
-    groupNameToId.set(groupName, groupId)
+    restoredGroups.push({ group, groupId, categoryId })
+    if (!groupNameToId.has(group.name)) groupNameToId.set(group.name, groupId)
+    if (!groupNameToId.has(groupName)) groupNameToId.set(groupName, groupId)
     if (group.backupId) groupNameToId.set(`${group.backupId}`.trim(), groupId)
 
     const items = Array.isArray(group.items) ? group.items : []
@@ -194,6 +203,8 @@ export async function restoreBackupMaterials(conn, backup, {
       pendingSourceArtifacts.push({ itemId, sourceArtifacts: item.sourceArtifacts, canonicalText: value })
     }
   }
+
+  await restoreMaterialGroupBackupParents(conn, restoredGroups, groupNameToId)
 
   await annotations.flush()
   await restoreMaterialSourceArtifactBackups(conn, pendingSourceArtifacts, { readArtifactJson: readSourceArtifactJson })

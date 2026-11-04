@@ -1,3 +1,4 @@
+import { materialFileGroupSql } from '../runtime/material-hierarchy.mjs'
 import { createHash } from 'node:crypto'
 import { unlink } from 'node:fs/promises'
 import {
@@ -30,12 +31,12 @@ export function createLibraryFilesRepository(ctx) {
   const queue = createLibraryFilePreviewQueue(withConfiguredConn)
   startLibraryFileGc(withConfiguredConn)
   const ensureGroup = async (conn, groupId) => {
-    const [[group]] = await conn.execute('SELECT id FROM material_groups WHERE id = ? AND deleted_at IS NULL LIMIT 1', [groupId])
+    const [[group]] = await conn.execute(`SELECT g.id FROM material_groups g WHERE g.id = ? AND ${materialFileGroupSql()} LIMIT 1`, [groupId])
     if (!group) throw httpError('素材库不存在或已删除', 404)
   }
   const activeFile = async (conn, id, includeDeleted = false, forUpdate = false) => {
     const [[file]] = await conn.execute(`SELECT f.* FROM library_files f INNER JOIN material_groups g ON g.id = f.group_id
-      WHERE f.id = ? AND g.deleted_at IS NULL${includeDeleted ? '' : ' AND f.deleted_at IS NULL'} LIMIT 1${forUpdate ? ' FOR UPDATE' : ''}`, [id])
+      WHERE f.id = ? AND ${materialFileGroupSql()}${includeDeleted ? '' : ' AND f.deleted_at IS NULL'} LIMIT 1${forUpdate ? ' FOR UPDATE' : ''}`, [id])
     if (!file) throw httpError('文件不存在或已删除', 404)
     return file
   }

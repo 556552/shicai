@@ -10,7 +10,7 @@ export function normalizedWeight(value) {
 }
 
 export function remapRuleSnapshotGroupIds(ruleSnapshot, groupIdByBackupKey, {
-  categoryKeyToId = new Map(), smartViewKeyToId = new Map(),
+  categoryKeyToId = new Map(), smartViewKeyToId = new Map(), itemKeyToId = new Map(),
 } = {}) {
   if (!ruleSnapshot || typeof ruleSnapshot !== 'object' || Array.isArray(ruleSnapshot)) return null
   const remapGroupId = (id) => groupIdByBackupKey.get(`group-${Number(id)}`) ?? null
@@ -37,7 +37,13 @@ export function remapRuleSnapshotGroupIds(ruleSnapshot, groupIdByBackupKey, {
     const source = scope?.kind === 'smartView' && !scope.smartViewBackupId
       ? { ...scope, smartViewBackupId: `smart-view-${scope.smartViewId}` }
       : scope
-    next.sourceScope = restoreGenerationSourceScope(source, categoryKeyToId, groupIdByBackupKey, smartViewKeyToId)
+    next.sourceScope = restoreGenerationSourceScope(source, categoryKeyToId, groupIdByBackupKey, smartViewKeyToId, itemKeyToId)
+  }
+  if (next.sourceMeta?.source === 'material-detail-sections') {
+    const source = next.sourceMeta
+    const key = source.materialBackupId ?? (source.materialId == null ? null : `item-${source.materialId}`)
+    next.sourceMeta = { ...source, materialId: itemKeyToId.get(`${key}`) ?? null }
+    delete next.sourceMeta.materialBackupId
   }
   return next
 }

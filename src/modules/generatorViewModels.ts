@@ -137,7 +137,7 @@ export function createGeneratorRouteViewModel(
   const draft = result.draft
   const scope = source.scope
   const isSmartViewSource = scope?.kind === 'smartView'
-  const useMixedGroups = scope !== null && scope.kind !== 'group'
+  const useMixedGroups = scope !== null && (scope.kind !== 'group' || scope.includeModules === true)
   const smartViewItemCount = isSmartViewSource
     ? source.smartViews.find((view) => view.id === scope.smartViewId)?.itemCount ?? 0
     : 0
@@ -348,7 +348,7 @@ export function createGeneratorInspectorViewModel(
   const result = generation.result
   const draft = result.draft
   const scope = source.scope
-  const useMixedGroups = scope !== null && scope.kind !== 'group'
+  const useMixedGroups = scope !== null && (scope.kind !== 'group' || scope.includeModules === true)
   const useCustomGroups = scope?.kind === 'custom'
   const selectedPreset = data?.presets.find((item) => item.id === preset.selectedId) ?? null
 

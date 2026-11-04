@@ -90,7 +90,7 @@ export function useRandomGenerationRules({
 }: UseRandomGenerationRulesOptions) {
   const isSmartViewSource = generationSourceScope?.kind === 'smartView'
   const smartViewSourceId = isSmartViewSource ? generationSourceScope.smartViewId : null
-  const useMixedGroups = generationSourceScope !== null && generationSourceScope.kind !== 'group'
+  const useMixedGroups = generationSourceScope !== null && (generationSourceScope.kind !== 'group' || generationSourceScope.includeModules === true)
   const randomFairnessRule = useMemo<RandomFairnessRule>(() => (
     randomFairnessMode === 'off'
       ? { enabled: false, mode: 'off' }
@@ -116,11 +116,12 @@ export function useRandomGenerationRules({
     const itemTypes = randomTypeFilter ? [randomTypeFilter] : []
     const customFields = parseCustomFieldFilterText(randomCustomFieldFilterText, selectedGroupFieldSchema)
     return {
+      ...(generationSourceScope?.itemSelection?.mode === 'selected' ? { itemIds: generationSourceScope.itemSelection.itemIds } : {}),
       ...(tags.length ? { tags } : {}),
       ...(itemTypes.length ? { itemTypes } : {}),
       ...(customFields.length ? { customFields } : {}),
     }
-  }, [randomCustomFieldFilterText, randomTagFilter, randomTypeFilter, selectedGroupFieldSchema])
+  }, [generationSourceScope, randomCustomFieldFilterText, randomTagFilter, randomTypeFilter, selectedGroupFieldSchema])
   const effectiveSelectedMixedGroupIds = useMemo(
     () => generationSourceScope?.kind === 'custom' ? new Set(generationSourceScope.groupIds) : selectedMixedGroupIds,
     [generationSourceScope, selectedMixedGroupIds],
@@ -197,6 +198,18 @@ export function useRandomGenerationRules({
     if (randomQuotaTotal > requestedCount) errors.push(`配额合计 ${randomQuotaTotal} 条，超过生成数量 ${requestedCount} 条`)
     if (recentHistoryExcludeCount > 0 && !serverReady) warnings.push('最近 N 次排除需要服务端历史，离线时只会排除本次会话结果')
 
+    const path = generationSourceScope?.selectionPath
+    if (path && (!(data?.groups.some((group) => group.id === path.libraryId)) || path.moduleId != null && !data?.groups.some((group) => group.id === path.moduleId && group.parentGroupId === path.libraryId))) errors.push('生成路径已变化，请重新选择素材库和模块')
+    if (generationSourceScope?.kind === 'group' && !data?.groups.some((group) => group.id === generationSourceScope.groupId)) errors.push('生成来源素材库已失效，请重新选择范围')
+
+    if (generationSourceScope?.itemSelection?.mode === 'selected') {
+      const selectedCount = generationSourceScope.itemSelection.itemIds.length
+      if (!selectedCount) errors.push('请先选择参与随机的素材，或切换为全部素材')
+      if (!allowRepeat && requestedCount > selectedCount) errors.push(`不重复模式最多从已选素材中生成 ${selectedCount} 条`)
+      warnings.push('指定素材的归属、状态和去重数量将在服务端重新校验')
+      return { availableCount: selectedCount, uniqueCount: selectedCount, warnings, errors }
+    }
+
     if (isSmartViewSource) {
       const view = smartViews.find((entry) => entry.id === smartViewSourceId)
       const availableCount = view?.itemCount ?? 0
@@ -261,7 +274,7 @@ export function useRandomGenerationRules({
     randomQuotaTotal,
     randomRuleForInspection,
     recentHistoryExcludeCount,
-    generationSourceScope?.kind,
+    generationSourceScope,
     isSmartViewSource,
     smartViewSourceId,
     smartViews,

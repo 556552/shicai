@@ -1,3 +1,4 @@
+import { restoreMaterialGroupTree, validateMaterialGroupParent } from './material-hierarchy.mjs'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { assertQuoteValueFits } from '../utils/quote-values.mjs'
 import { insertMaterialSourceArtifact } from './source-artifacts.mjs'
@@ -23,6 +24,8 @@ const FIELD_LABELS = {
   backupPreviewBeforeRestore: '恢复前预览',
   backupRetentionCount: '备份保留数',
   categoryId: '所属分类',
+  parentGroupId: '所属素材库',
+  contentMode: '素材库形式',
   config: '配置',
   defaultMode: '默认展示模式',
   description: '说明',
@@ -102,6 +105,8 @@ function materialGroupVersionSnapshot(row) {
     name: row.name,
     description: row.description ?? '',
     categoryId: row.category_id === null ? null : Number(row.category_id),
+    parentGroupId: row.parent_group_id == null ? null : Number(row.parent_group_id),
+    contentMode: row.content_mode === 'modules' ? 'modules' : 'direct',
     sortOrder: Number(row.sort_order ?? 0),
     archived: Number(row.archived ?? 0) !== 0,
     archivedAt: dateValue(row, 'archived_at'),
@@ -117,7 +122,7 @@ export async function loadMaterialGroupVersionSnapshots(conn, ids) {
   for (let offset = 0; offset < ids.length; offset += SQL_BATCH_SIZE) {
     const batch = ids.slice(offset, offset + SQL_BATCH_SIZE)
     const [rows] = await conn.query(
-      `SELECT id, name, description, category_id, sort_order, archived,
+      `SELECT id, name, description, category_id, parent_group_id, content_mode, sort_order, archived,
         DATE_FORMAT(archived_at, '%Y-%m-%d %H:%i:%s') AS archived_at,
         DATE_FORMAT(deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at,
         DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
@@ -192,7 +197,7 @@ export async function loadObjectVersionSnapshot(conn, targetType, targetId, targ
   }
   if (targetType === 'material_group' || targetType === 'display_config') {
     const [rows] = await conn.execute(
-      `SELECT g.id, g.name, g.description, g.category_id, g.sort_order, g.display_config_json, g.archived,
+      `SELECT g.id, g.name, g.description, g.category_id, g.parent_group_id, g.content_mode, g.sort_order, g.display_config_json, g.archived,
          DATE_FORMAT(g.archived_at, '%Y-%m-%d %H:%i:%s') AS archived_at,
          DATE_FORMAT(g.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at,
          DATE_FORMAT(g.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
@@ -483,18 +488,26 @@ export async function restoreObjectVersionSnapshot(conn, version, snapshot, serv
     await insertMaterialSourceArtifact(conn, targetId, null, `${snapshot.value ?? ''}`, restoredAssets)
   } else if (targetType === 'material_group') {
     if (Number(snapshot.id) !== targetId) throw new Error('版本快照和当前素材库不一致')
+    const [groups] = await conn.execute('SELECT parent_group_id, content_mode, deleted_at FROM material_groups WHERE id = ? FOR UPDATE', [targetId])
+    const current = groups[0]
+    if (!current) throw new Error('素材库不存在')
+    const parentId = Object.hasOwn(snapshot, 'parentGroupId') ? snapshot.parentGroupId : current.parent_group_id
+    if (snapshot.contentMode && snapshot.contentMode !== current.content_mode) throw new Error('版本恢复不能隐式更改素材库形式')
+    await validateMaterialGroupParent(conn, parentId, current.content_mode, targetId)
+    if (current.deleted_at && !snapshot.deletedAt) await restoreMaterialGroupTree(conn, targetId)
     // 旧版本没有说明字段，不让旧快照意外抹掉后来补充的说明。
     await conn.execute(
       `UPDATE material_groups
        SET name = ?, description = CASE WHEN ? THEN ? ELSE description END,
-           category_id = ?, sort_order = ?, archived = ?, archived_at = ?,
+           category_id = ?, parent_group_id = ?, sort_order = ?, archived = ?, archived_at = ?,
            deleted_at = ?, deleted_by = NULL
        WHERE id = ?`,
       [
         `${snapshot.name ?? ''}`.trim().slice(0, 120),
         snapshot.description !== undefined && snapshot.description !== null ? 1 : 0,
         normalizeMaterialGroupDescription(snapshot.description) || null,
-        snapshot.categoryId ?? null,
+        parentId == null ? (snapshot.categoryId ?? null) : null,
+        parentId ?? null,
         Number(snapshot.sortOrder ?? 0),
         snapshot.archived ? 1 : 0,
         snapshot.archivedAt ?? null,

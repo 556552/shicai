@@ -1,3 +1,4 @@
+import { materialLeafGroupSql } from './material-hierarchy.mjs'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { MAX_RANDOM_CANDIDATE_ITEMS } from './config.mjs'
 
@@ -266,7 +267,7 @@ export function smartViewWhereClause(ruleValue) {
   const baseConditions = [
     'i.deleted_at IS NULL',
     'i.enabled = 1',
-    'EXISTS (SELECT 1 FROM material_groups g WHERE g.id = i.group_id AND g.deleted_at IS NULL AND g.archived = 0)',
+    `EXISTS (SELECT 1 FROM material_groups g WHERE g.id = i.group_id AND ${materialLeafGroupSql()})`,
   ]
   const params = []
   if (rule.groupIds.length) {

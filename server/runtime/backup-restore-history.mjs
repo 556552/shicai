@@ -38,7 +38,7 @@ export async function restoreBackupHistory(conn, backup, {
         (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
       [
-        groupNameToId.get(entry.groupName) ?? null,
+        groupNameToId.get(entry.groupBackupId ?? entry.groupName) ?? null,
         optionalLabel(entry.sourceLabel),
         optionalLabel(entry.resultName),
         entry.resultSet ? 1 : 0,
@@ -48,7 +48,7 @@ export async function restoreBackupHistory(conn, backup, {
         entry.includeIndex ? 1 : 0,
         entry.result,
         entry.ruleSnapshot
-          ? JSON.stringify(remapRuleSnapshotGroupIds(entry.ruleSnapshot, groupNameToId, { categoryKeyToId, smartViewKeyToId }))
+          ? JSON.stringify(remapRuleSnapshotGroupIds(entry.ruleSnapshot, groupNameToId, { categoryKeyToId, smartViewKeyToId, itemKeyToId }))
           : null,
         entry.favorite ? 1 : 0,
         normalizedBackupDateTime(entry.createdAt)

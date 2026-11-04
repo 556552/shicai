@@ -53,7 +53,7 @@ test('cold vector requests share one bounded snapshot and return equivalent rank
   let release
   const gate = new Promise((resolve) => { release = resolve })
   let loads = 0
-  const conn = { driver: 'mysql', query: async (sql) => sql.includes('index_uid') ? [[{ index_uid: 'singleflight', generation: 1 }]] : [[]],
+  const conn = { driver: 'mysql', query: async (sql) => sql.includes('index_uid') ? [[{ index_uid: 'singleflight', generation: 1 }]] : [[{ chunk_id: 1 }, { chunk_id: 2 }]],
     execute: async (sql) => {
       loads++
       assert.match(sql, /LIMIT 3$/)

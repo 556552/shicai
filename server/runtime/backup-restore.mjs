@@ -1,3 +1,4 @@
+import { validateMaterialGroupBackupHierarchy } from './material-hierarchy-backup.mjs'
 import { restoreBackupMaterialTimestamps } from './backup-material-timestamps.mjs'
 import { resetClipboardDataset } from './clipboard-schema.mjs'
 import { errorMessage } from '../utils/errors.mjs'
@@ -39,11 +40,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
       throw new Error(`备份字段 ${field} 格式不正确`)
     }
   }
-  for (const group of backup.groups) {
-    if (!group || typeof group !== 'object' || Array.isArray(group) || (group.items !== undefined && !Array.isArray(group.items))) {
-      throw new Error('备份素材库结构不正确')
-    }
-  }
+  validateMaterialGroupBackupHierarchy(backup.groups)
   for (const group of Array.isArray(backup.quoteGroups) ? backup.quoteGroups : []) {
     if (!group || typeof group !== 'object' || Array.isArray(group) || (group.items !== undefined && !Array.isArray(group.items))) {
       throw new Error('备份语录库结构不正确')
@@ -119,6 +116,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
     const { restoredSettings, smartViewKeyToId } = await restoreBackupSettings(conn, backup, {
       categoryKeyToId,
       groupNameToId,
+      itemKeyToId,
       requireBackupAssetBuffer,
       writtenPaths,
     })
@@ -141,7 +139,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
     })
     await restoreBackupWorkflowInstances(conn, backup, {
       groupKeyToId: groupNameToId,
-      itemKeyToId,
+      itemKeyToId, categoryKeyToId, smartViewKeyToId,
     })
     await restoreBackupTimers(conn, backup)
     await restoreBackupActionCounters(conn, backup)

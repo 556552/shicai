@@ -251,7 +251,7 @@ export function useRandomGenerationExecution({
     setResultText,
   } = setters
   const isSmartViewSource = generationSourceScope?.kind === 'smartView'
-  const useMixedGroups = generationSourceScope !== null && generationSourceScope.kind !== 'group'
+  const useMixedGroups = generationSourceScope !== null && (generationSourceScope.kind !== 'group' || generationSourceScope.includeModules === true)
   const historyGroupId = generationHistoryGroupId(generationSourceScope, selectedGroupId, useMixedGroups)
   const statusOk = data?.status.ok ?? false
 
@@ -280,7 +280,7 @@ export function useRandomGenerationExecution({
       randomExcludeScope,
       activeMixedGroupIds: isSmartViewSource ? [] : activeMixedGroupIds,
       groupId: historyGroupId,
-      sourceLabel: useMixedGroups ? generationSourceLabel : null,
+      sourceLabel: useMixedGroups || data?.groups.some((group) => group.id === historyGroupId && group.parentGroupId != null) ? generationSourceLabel : null,
       sourceScope: generationSourceScope,
     }
   }
@@ -304,6 +304,7 @@ export function useRandomGenerationExecution({
       return { groupIds: [Number.MAX_SAFE_INTEGER] }
     }
     return {
+      ...(randomBaseFilters.itemIds === undefined ? {} : { itemIds: randomBaseFilters.itemIds }),
       ...(tags.length ? { tags } : {}),
       ...(itemTypes.length ? { itemTypes } : {}),
       ...(groupIds.length ? { groupIds } : {}),
@@ -370,7 +371,7 @@ export function useRandomGenerationExecution({
         groupId: historyGroupId,
         groupIds: useMixedGroups ? activeMixedGroupIds : undefined,
         source: generationSourceScope?.kind === 'custom'
-          ? { kind: 'custom', groupIds: activeMixedGroupIds }
+          ? { ...generationSourceScope, groupIds: activeMixedGroupIds }
           : generationSourceScope,
         rule: { ...randomRule, engine: 'server' },
         previous,

@@ -1,3 +1,4 @@
+import { materialLeafGroupSql } from './material-hierarchy.mjs'
 import { loadMaterialGroupCollection, loadBoundedRandomCandidates, MATERIAL_COLLECTION_LIMITS } from './material-collection.mjs'
 import { jsonText, parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { pageLimit, pageOffset, safeNumber } from '../utils/numbers.mjs'
@@ -32,7 +33,7 @@ function materialFtsQuery(value) {
   return [...text].length >= 3 ? `"${text.replaceAll('"', '""')}"` : ''
 }
 async function groupExists(conn, groupId) {
-  const [rows] = await conn.execute('SELECT COUNT(*) AS count FROM material_groups WHERE id = ? AND deleted_at IS NULL AND archived = 0', [
+  const [rows] = await conn.execute(`SELECT COUNT(*) AS count FROM material_groups g WHERE g.id = ? AND ${materialLeafGroupSql()}`, [
     groupId,
   ])
   return Number(rows[0]?.count ?? 0) > 0
@@ -43,7 +44,7 @@ async function itemGroupId(conn, itemId) {
     `SELECT i.group_id
      FROM material_items i
      INNER JOIN material_groups g ON g.id = i.group_id
-     WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL AND g.archived = 0`,
+     WHERE i.id = ? AND i.deleted_at IS NULL AND ${materialLeafGroupSql()}`,
     [itemId],
   )
   if (!rows.length) throw new Error('素材不存在')
@@ -56,7 +57,7 @@ async function resolveActiveGroupId(conn, requestedGroupId, settings) {
     return settings.defaultGroupId
   }
 
-  const [rows] = await conn.query('SELECT id FROM material_groups WHERE deleted_at IS NULL AND archived = 0 ORDER BY id LIMIT 1')
+  const [rows] = await conn.query(`SELECT g.id FROM material_groups g WHERE ${materialLeafGroupSql()} ORDER BY g.id LIMIT 1`)
   return rows[0]?.id ? Number(rows[0].id) : null
 }
 
@@ -135,7 +136,7 @@ const MATERIAL_RANDOM_CANDIDATE_SELECT_SQL = `
 `
 
 const ACTIVE_MATERIAL_GROUP_EXISTS_SQL = `
-      EXISTS (SELECT 1 FROM material_groups g WHERE g.id = material_items.group_id AND g.deleted_at IS NULL AND g.archived = 0)
+      EXISTS (SELECT 1 FROM material_groups g WHERE g.id = material_items.group_id AND ${materialLeafGroupSql()})
 `
 
 async function loadItems(conn, groupId, options = {}) {
@@ -251,7 +252,7 @@ function materialWhereClause(filters = {}, options = {}) {
   const query = normalizeMaterialQuery(filters)
   const conditions = [
     'i.deleted_at IS NULL',
-    'EXISTS (SELECT 1 FROM material_groups g WHERE g.id = i.group_id AND g.deleted_at IS NULL AND g.archived = 0)',
+    `EXISTS (SELECT 1 FROM material_groups g WHERE g.id = i.group_id AND ${materialLeafGroupSql()})`,
   ]
   const params = []
 
@@ -526,7 +527,7 @@ async function loadMaterialItem(conn, id) {
       DATE_FORMAT(i.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at
     FROM material_items i
     INNER JOIN material_groups g ON g.id = i.group_id
-    WHERE i.id = ? AND i.deleted_at IS NULL AND g.deleted_at IS NULL AND g.archived = 0
+    WHERE i.id = ? AND i.deleted_at IS NULL AND ${materialLeafGroupSql()}
     LIMIT 1
     `,
     [id],
@@ -788,6 +789,7 @@ export {
   loadMaterialPage,
   loadMaterialSnapshots,
   loadQuoteSnapshots,
+  mapMaterialItem,
   materialAssetInsertValues,
   materialItemType,
   materialTitle,

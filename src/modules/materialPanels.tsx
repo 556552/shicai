@@ -255,6 +255,8 @@ export type MaterialToolsPanelProps = {
   onArchiveGroup: () => void | Promise<void>
   onMergeTargetGroupChange: (groupId: number | null) => void
   onMergeGroup: () => void | Promise<void>
+  onGenerateSelectedItems?: () => unknown
+  onGenerateAllItems?: () => unknown
   onSelectAllFiltered: () => void
   onRequestClearGroupItems: () => void
   onBatchUpdateItems: (enabled: boolean) => void | Promise<void>
@@ -389,6 +391,8 @@ export function MaterialToolsPanel({
   onArchiveGroup,
   onMergeTargetGroupChange,
   onMergeGroup,
+  onGenerateSelectedItems,
+  onGenerateAllItems,
   onSelectAllFiltered,
   onRequestClearGroupItems,
   onBatchUpdateItems,
@@ -624,6 +628,7 @@ export function MaterialToolsPanel({
         <small>{completed.updatedCount === undefined ? `已处理 ${completed.checkedCount} 条所选素材。` : `已检查 ${completed.checkedCount} 条，更新 ${completed.updatedCount} 条。`}</small>
       </div> : null}
       <div className="list-tools">
+        {onGenerateAllItems ? <NativeButton disabled={busy} onClick={() => { void onGenerateAllItems() }}>从此库生成</NativeButton> : null}
         <BufferedSearchField
           fieldClassName="search-box"
           value={searchTerm}
@@ -664,6 +669,7 @@ export function MaterialToolsPanel({
 
       {selectedCount ? (
         <div className="material-batch-workspace">
+          {onGenerateSelectedItems ? <NativeButton disabled={busy} onClick={() => { void onGenerateSelectedItems() }}>仅从已选 {selectedCount} 条素材生成</NativeButton> : null}
           {panel ? <section className="material-batch-panel" aria-label={panel === 'replace' ? '批量替换文本' : panel === 'weight' ? '批量设置权重' : '移动到新素材库'}>
             <strong>已选 {selectedCount} 条素材</strong>
             <small>{panel === 'replace' ? '替换仅作用于已选文本素材。' : panel === 'weight' ? '权重用于参与随机时的选择比例。' : '把已选素材移动到新素材库。'}</small>

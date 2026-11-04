@@ -1,4 +1,5 @@
-import type { Dispatch, SetStateAction } from 'react'
+import { useState, type Dispatch, type SetStateAction } from 'react'
+import type { MaterialHierarchyTrace } from './materialHierarchyTypes'
 import { createMaterialCategoryPinActions } from './materialCategoryPinActions'
 import { exportCustomFieldCsv, type CustomFieldImportEntry } from '../customFieldImport'
 import type { MaterialFieldSchema } from '../customFields'
@@ -15,6 +16,7 @@ import {
 } from './appSupport'
 import { useMaterialGroupOrderActions } from './useMaterialGroupOrderActions'
 import type { useMaterialBackend, useQuoteBackend } from './backendHooks'
+import { createMaterialHierarchyActions } from './createMaterialHierarchyActions'
 import { loadMaterialLibraryStarterExample } from './createMaterialLibraryStarterExample'
 import type { GenerationSourceScope } from './generationSource'
 import type { WorkspaceModule } from './workspaceRegistry'
@@ -32,6 +34,7 @@ type MaterialLibraryBackend = Pick<ReturnType<typeof useMaterialBackend>,
   | 'loadItemsForGroupsPage'
   | 'mergeGroups'
   | 'moveMaterialCategory'
+  | 'moveMaterialGroup'
   | 'renameGroup'
   | 'renameMaterialCategory'
   | 'saveGroupDisplayConfig'
@@ -61,6 +64,7 @@ type MaterialLibraryActionState = {
   mergeTargetGroupId: number | null
   pendingDeleteGroup: MaterialGroup | null
   selectedGroup: MaterialGroup | null
+  generationSourceScope?: GenerationSourceScope | null
 }
 
 type UseMaterialLibraryActionsOptions = {
@@ -111,6 +115,7 @@ export function useMaterialLibraryActions({
     pendingDeleteGroup,
     selectedGroup,
   } = state
+  const [hierarchyTrace, setHierarchyTrace] = useState<MaterialHierarchyTrace | null>(null)
   const categoryPins = createMaterialCategoryPinActions({
     categories: data?.categories ?? [], ids: data?.settings.pinnedMaterialCategoryIds,
     saveSettingsInOrder, runAction, setNotice, statusOk,
@@ -121,13 +126,13 @@ export function useMaterialLibraryActions({
     saveSettingsInOrder, runAction, setNotice, statusOk,
   })
 
-  async function createMaterialGroup(name: string, categoryId: number | null, description = '') {
+  async function createMaterialGroup(name: string, categoryId: number | null, description = '', options?: { contentMode?: 'direct' | 'modules'; parentGroupId?: number | null; openAfterCreate?: boolean }) {
     return runAction(async () => {
-      const result = await backend.createGroup(name, categoryId, description)
+      const result = await backend.createGroup(name, categoryId, description, options)
       applyData(result.data)
-      const createdId = result.data.activeGroupId
+      const createdId = result.groupId ?? result.data.activeGroupId
       const created = result.data.groups.find((group) => group.id === createdId)
-      if (created) {
+      if (created && options?.openAfterCreate !== false && created.contentMode !== 'modules') {
         const scope: GenerationSourceScope = {
           kind: 'group',
           categoryId: created.categoryId ?? categoryId,
@@ -316,7 +321,7 @@ export function useMaterialLibraryActions({
     void requestConfirm({
       eyebrow: '归档素材库',
       title: group.name,
-      description: '归档后素材库会从当前列表隐藏，素材和历史记录不会被删除。',
+      description: group.contentMode === 'modules' ? '归档后父库及其模块暂停生成和导入，保留模块各自的归档状态。' : '归档后素材库会从当前列表隐藏，素材和历史记录不会被删除。',
       confirmText: '确认归档',
       danger: true,
       onConfirm: () => archiveMaterialGroup(group),
@@ -355,6 +360,9 @@ export function useMaterialLibraryActions({
     exportCurrentGroupCustomFields,
     importCustomFieldEntries,
     moveMaterialCategory,
+    ...createMaterialHierarchyActions({ applyData, backend, runAction, saveSettingsInOrder, setGenerationSourceScope,
+      setMaterialLibraryDialogOpen, setMobileView, updateActiveWorkspaceModule, setNotice, data, previousScope: state.generationSourceScope, hierarchyTrace }),
+    rememberHierarchyTrace: (trace?: MaterialHierarchyTrace) => { setHierarchyTrace(trace ?? null) },
     renameMaterialCategory,
     renameMaterialGroup,
     requestArchiveGroup,

@@ -10,6 +10,7 @@ import {
 } from './appSupport'
 import { mobileViewForWorkspace } from './appRuntime'
 import type { LearningStartSource } from './learningTypes'
+import type { MaterialHierarchyLibraryRequest } from './materialHierarchyTypes'
 import { defaultOpenCapabilitySettings } from './openCapabilities'
 import type { OpenCapabilitySettings } from './openCapabilitiesTypes'
 import type { SystemSettingsLevel } from './systemSettingsDialog'
@@ -52,6 +53,7 @@ export function useAppOverlayState({ initialWorkspaceModule }: AppOverlayStateOp
     defaultOpenCapabilitySettings,
   )
   const [materialLibraryDialogOpen, setMaterialLibraryDialogOpen] = useState(false)
+  const [hierarchyLibraryRequest, setHierarchyLibraryRequest] = useState<MaterialHierarchyLibraryRequest | null>(null)
   const [mobileView, setMobileView] = useState<MobileView>(() =>
     mobileViewForWorkspace(initialWorkspaceModule),
   )
@@ -72,6 +74,8 @@ export function useAppOverlayState({ initialWorkspaceModule }: AppOverlayStateOp
       displayConfigDraft: groupDisplayConfigDraft,
       imageViewer,
       libraryDialogOpen: materialLibraryDialogOpen,
+      hierarchyLibraryRequest,
+      setHierarchyLibraryRequest,
       pendingLearningSource,
       setDetailViewer: setMaterialDetailViewer,
       setDisplayConfigDraft: setGroupDisplayConfigDraft,

@@ -64,6 +64,7 @@ function normalizeRandomFiltersPayload(filters = {}) {
     tags: textList(source.tags),
     itemTypes: textList(source.itemTypes),
     groupIds,
+    itemIds: source.itemIds == null ? null : [...new Set((Array.isArray(source.itemIds) ? source.itemIds : []).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))],
     tagMatch: source.tagMatch === 'all' ? 'all' : 'any',
     customFields: normalizeCustomFieldFilters(source.customFields),
   }

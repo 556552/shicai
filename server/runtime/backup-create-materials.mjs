@@ -56,7 +56,7 @@ export async function loadBackupMaterialRows(conn, assetMode) {
     throw new Error(`图片数据超过 ${formatBytes(assetByteLimit)}，请分批导出素材或先清理不需要的图片`)
   }
   const [categoryRows] = await conn.query('SELECT id, name, parent_id, sort_order, created_at, updated_at FROM material_categories ORDER BY sort_order ASC, id ASC')
-  const [groupRows] = await conn.query('SELECT id, name, description, category_id, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC')
+  const [groupRows] = await conn.query('SELECT id, name, description, category_id, parent_group_id, content_mode, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at FROM material_groups WHERE deleted_at IS NULL ORDER BY id ASC')
   const [itemRows] = await conn.query(
     `SELECT i.id, i.group_id, i.item_type, i.title, i.value, i.tags_json, i.enabled, i.weight, i.content_hash,
        i.note, i.favorite, i.pinned, i.source_meta_json, i.custom_fields_json, i.created_at, i.updated_at
@@ -122,7 +122,7 @@ export async function prepareBackupMaterials(conn, rows, { assetMode, settings, 
     return [Number(group.id), {
         backupId: groupBackupIdById.get(Number(group.id)),
         name: group.name,
-        description: group.description ?? '',
+        description: group.description ?? '', contentMode: group.content_mode ?? 'direct', parentGroupBackupId: group.parent_group_id == null ? null : groupBackupIdById.get(Number(group.parent_group_id)) ?? null,
         categoryBackupId: group.category_id === null
           ? null
           : categoryBackupIdById.get(Number(group.category_id)) ?? null,
@@ -168,7 +168,7 @@ export async function prepareBackupMaterials(conn, rows, { assetMode, settings, 
     readingAnnotationsByItemId,
     readingStateByItemId,
     sourceArtifactBackup,
-    defaultGroupName: rows.groupRows.find((group) => Number(group.id) === Number(settings.defaultGroupId))?.name ?? null,
+    defaultGroupBackupId: groupBackupIdById.get(Number(settings.defaultGroupId)) ?? null, defaultGroupName: rows.groupRows.find((group) => Number(group.id) === Number(settings.defaultGroupId))?.name ?? null,
   }
 }
 
@@ -291,7 +291,7 @@ export async function populateBackupMaterials(prepared, backupAsset) {
   return {
     categories: prepared.categories,
     groups: [...prepared.groupsById.values()],
-    defaultGroupName: prepared.defaultGroupName,
+    defaultGroupName: prepared.defaultGroupName, defaultGroupBackupId: prepared.defaultGroupBackupId,
     categoryBackupIdById: prepared.categoryBackupIdById,
     groupBackupIdById: prepared.groupBackupIdById,
     itemIdToBackupId: prepared.itemIdToBackupId,

@@ -17,6 +17,7 @@ import type {
 } from './materialSectionRandomPanel'
 import {
   normalizeMaterialSectionRandomPreferences,
+  writeMaterialSectionRandomRestore,
   writeMaterialSectionRandomPreferences,
 } from './materialSectionRandomPreferences'
 
@@ -80,6 +81,10 @@ export function createMaterialSectionRandomActions(dependencies: MaterialSection
           separator: source.separator,
           customHeadingRuleText: source.customHeadingRuleText,
         }))
+        writeMaterialSectionRandomRestore({
+          materialId, seed: snapshot?.randomSeed ?? '',
+          ...(Array.isArray(source.includedSectionIds) ? { includedSectionIds: source.includedSectionIds as string[], contentSignature: typeof source.contentSignature === 'string' ? source.contentSignature : undefined, splitSignature: typeof source.splitSignature === 'string' ? source.splitSignature : undefined } : {}),
+        })
         await dependencies.openMaterialDetail(item)
         dependencies.openRandomMode()
         dependencies.setNotice('已恢复正文随机规则和来源素材')
@@ -117,6 +122,9 @@ function materialSectionHistoryPayload(request: MaterialSectionHistorySaveReques
       separator: request.preferences.separator,
       customHeadingRuleText: request.preferences.customHeadingRuleText,
       engine: request.meta.engine,
+      includedSectionIds: request.includedSectionIds,
+      contentSignature: request.contentSignature,
+      splitSignature: request.splitSignature,
     },
   }
   return {

@@ -73,7 +73,7 @@ export function useGenerationResultState() {
   const [presetName, setPresetName] = useState('')
 
   const isSmartViewSource = sourceScope?.kind === 'smartView'
-  const useMixedGroups = sourceScope !== null && sourceScope.kind !== 'group'
+  const useMixedGroups = sourceScope !== null && (sourceScope.kind !== 'group' || sourceScope.includeModules === true)
 
   return {
     generation: {

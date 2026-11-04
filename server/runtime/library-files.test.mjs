@@ -118,7 +118,7 @@ test('short preview tickets are file scoped; HTML and nested CSS preserve inheri
 
 test('original uploads, resources, stream Range/HEAD, soft deletion and recovery preserve exact binary bytes', async () => {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
-  await conn.query('CREATE TABLE material_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, deleted_at TEXT)')
+  await conn.query('CREATE TABLE material_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, deleted_at TEXT, archived INTEGER DEFAULT 0, parent_group_id INTEGER, content_mode TEXT DEFAULT \'direct\')')
   await conn.execute('INSERT INTO material_groups (name) VALUES (?)', ['测试库'])
   await createLibraryFilesSchema(conn)
   await createLibraryFileReadSessionsSchema(conn)
@@ -150,6 +150,25 @@ test('original uploads, resources, stream Range/HEAD, soft deletion and recovery
     assert.equal(head.headers.get('content-length'), '8')
     const invalid = await fetch(`${origin}${detail.originalUrl}`, { headers: { range: 'bytes=90-' } })
     assert.equal(invalid.status, 416)
+    // 普通库的历史归档可读行为不变，模块的旧票据则立即服从父子可用状态。
+    await withConnection((connection) => connection.execute('UPDATE material_groups SET archived = 1 WHERE id = 1'))
+    assert.equal((await commands.get_library_file({ id: uploaded.file.id })).file.id, uploaded.file.id)
+    assert.equal((await fetch(`${origin}${detail.originalUrl}`)).status, 200)
+    await withConnection((connection) => connection.execute('UPDATE material_groups SET archived = 0 WHERE id = 1'))
+    await withConnection((connection) => connection.query("INSERT INTO material_groups (id, name, content_mode, parent_group_id) VALUES (2, '模块父库', 'modules', NULL), (3, '叶子模块', 'direct', 2)"))
+    await withConnection((connection) => connection.execute('UPDATE library_files SET group_id = 3 WHERE id = ?', [uploaded.file.id]))
+    assert.equal((await fetch(`${origin}${detail.originalUrl}`)).status, 200)
+    await withConnection((connection) => connection.execute('UPDATE material_groups SET archived = 1 WHERE id = 2'))
+    await assert.rejects(commands.get_library_file({ id: uploaded.file.id }), /文件不存在/)
+    await assert.rejects(commands.list_library_files({ groupId: 3 }), /素材库不存在/)
+    assert.equal((await fetch(`${origin}${detail.originalUrl}`)).status, 404)
+    assert.equal((await fetch(`${origin}${detail.originalUrl}`, { method: 'HEAD' })).status, 404)
+    await withConnection((connection) => connection.execute('UPDATE material_groups SET archived = 0 WHERE id = 2'))
+    await withConnection((connection) => connection.execute('UPDATE material_groups SET archived = 1 WHERE id = 3'))
+    assert.equal((await fetch(`${origin}${detail.originalUrl}`)).status, 404)
+    await withConnection((connection) => connection.execute('UPDATE material_groups SET archived = 0 WHERE id = 3'))
+    assert.equal((await fetch(`${origin}${detail.originalUrl}`)).status, 200)
+    await withConnection((connection) => connection.execute('UPDATE library_files SET group_id = 1 WHERE id = ?', [uploaded.file.id]))
     await commands.delete_library_file({ id: uploaded.file.id }, {})
     assert.equal((await fetch(`${origin}${detail.originalUrl}`)).status, 404)
     await commands.restore_library_file({ id: uploaded.file.id }, {})
@@ -164,7 +183,7 @@ test('original uploads, resources, stream Range/HEAD, soft deletion and recovery
 
 test('concurrent original retries and resource request replays preserve revisions and safely reclaim replaced storage', async () => {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
-  await conn.query('CREATE TABLE material_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, deleted_at TEXT)')
+  await conn.query('CREATE TABLE material_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, deleted_at TEXT, archived INTEGER DEFAULT 0, parent_group_id INTEGER, content_mode TEXT DEFAULT \'direct\')')
   await conn.execute('INSERT INTO material_groups (name) VALUES (?)', ['幂等测试库'])
   await createLibraryFilesSchema(conn)
   await createLibraryFileReadSessionsSchema(conn)
@@ -234,7 +253,7 @@ test('concurrent original retries and resource request replays preserve revision
 
 test('post-commit preview notification failure keeps published resources and exact snapshot-role downloads', async () => {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
-  await conn.query('CREATE TABLE material_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, deleted_at TEXT)')
+  await conn.query('CREATE TABLE material_groups (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, deleted_at TEXT, archived INTEGER DEFAULT 0, parent_group_id INTEGER, content_mode TEXT DEFAULT \'direct\')')
   await conn.execute('INSERT INTO material_groups (name) VALUES (?)', ['发布保护测试库'])
   await createLibraryFilesSchema(conn)
   await createLibraryFileReadSessionsSchema(conn)

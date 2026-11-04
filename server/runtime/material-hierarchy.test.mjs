@@ -1,0 +1,193 @@
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import test from 'node:test'
+import { createMysqlConnection } from '../db/connection.mjs'
+import { SqliteConnection } from '../db/sqlite.mjs'
+import { runSchemaMigrations, validateSchemaMigrationImplementations } from '../db/migrations.mjs'
+import { SCHEMA_MIGRATIONS } from './schema.mjs'
+import { createMaterialGroupHierarchyCommands } from './material-group-hierarchy-commands.mjs'
+import { assertMaterialLeafGroup, projectMaterialGroupHierarchy } from './material-hierarchy.mjs'
+import { groupExists, loadItemsForGroups, loadMaterialPage } from './material-helpers.mjs'
+import { loadGroups, loadMaterialCategories } from './app-data.mjs'
+import { restoreRecycleEntry } from './recycle-bin.mjs'
+import { smartViewWhereClause } from './smart-views.mjs'
+
+async function harness(connection = null) {
+  const conn = connection ?? new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
+  let settings = { defaultGroupId: 1 }
+  const versions = []
+  const commands = createMaterialGroupHierarchyCommands({
+    actorLabel: () => 'test', sourceDeviceLabel: () => 'test',
+    appData: async () => ({ groups: await loadGroups(conn, { includeDisplayFeedback: false }) }),
+    loadSettings: async () => settings, saveSettingsToDb: async (_conn, next) => { settings = next }, DEFAULT_SETTINGS: settings,
+    nonEmptyName: (value) => { if (!value.trim()) throw new Error('名称不能为空'); return value.trim() },
+    syncItemTagsBatch: async () => undefined,
+    withConfiguredConn: (handler) => handler(conn),
+    writeDataVersion: async (...args) => { versions.push(args) }, writeOperationJournal: async () => undefined,
+  })
+  const create = async (name, options = {}) => (await commands.create_group({ name, ...options }, {})).groupId
+  return { conn, commands, create, versions }
+}
+
+test('hierarchy migration preserves existing library IDs, content and direct mode', async () => {
+  validateSchemaMigrationImplementations(SCHEMA_MIGRATIONS)
+  const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS.filter((migration) => migration.version < 87))
+    const [created] = await conn.execute("INSERT INTO material_groups (name) VALUES ('原有素材库')")
+    await conn.execute("INSERT INTO material_items (group_id, value) VALUES (?, '原有正文')", [created.insertId])
+    await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
+    const [[group]] = await conn.execute('SELECT * FROM material_groups WHERE id = ?', [created.insertId])
+    assert.equal(group.parent_group_id, null)
+    assert.equal(group.content_mode, 'direct')
+    assert.equal(await groupExists(conn, created.insertId), true)
+    assert.equal((await loadItemsForGroups(conn, [created.insertId]))[0].value, '原有正文')
+  } finally { await conn.end() }
+})
+
+test('module names are scoped to their parent and containers cannot accept nested modules or material writes', async () => {
+  const { conn, commands, create } = await harness()
+  try {
+    const parent = await create('课程甲', { contentMode: 'modules' })
+    const other = await create('课程乙', { contentMode: 'modules' })
+    const module = await create('定义', { parentGroupId: parent })
+    await create('定义', { parentGroupId: other })
+    await assert.rejects(create('定义', { parentGroupId: parent }), /名称已存在/)
+    await assert.rejects(create('嵌套', { parentGroupId: module }), /父库/)
+    await assert.rejects(create('容器嵌套', { parentGroupId: parent, contentMode: 'modules' }), /不能作为子模块/)
+    await assert.rejects(commands.move_material_group({ id: parent, parentGroupId: other }, {}), /不能作为子模块/)
+    await assert.rejects(commands.move_material_group({ id: module, parentGroupId: module }, {}), /自身/)
+    assert.equal(await groupExists(conn, parent), false)
+    assert.equal(await groupExists(conn, module), true)
+    await assert.rejects(assertMaterialLeafGroup(conn, parent), /先选择具体模块/)
+  } finally { await conn.end() }
+})
+
+test('parent archive hides descendants from catalog, pages, collections and smart views without unarchiving modules', async () => {
+  const { conn, commands, create } = await harness()
+  try {
+    const parent = await create('归档课程', { contentMode: 'modules' })
+    const active = await create('当前模块', { parentGroupId: parent })
+    const archived = await create('原已归档模块', { parentGroupId: parent })
+    await conn.query('INSERT INTO material_items (group_id, value) VALUES ?', [[[active, '正文甲'], [archived, '正文乙']]])
+    await commands.archive_group({ id: archived }, {})
+    assert.equal((await loadItemsForGroups(conn, [active])).length, 1)
+    await commands.archive_group({ id: parent }, {})
+    assert.equal(await groupExists(conn, active), false)
+    assert.equal((await loadMaterialPage(conn, { groupId: active })).total, 0)
+    assert.deepEqual(await loadItemsForGroups(conn, [active]), [])
+    assert.equal((await loadGroups(conn, { includeDisplayFeedback: false })).some((group) => group.id === active), false)
+    const where = smartViewWhereClause({ groupIds: [active] })
+    const [[count]] = await conn.query(`SELECT COUNT(*) AS total FROM material_items i WHERE ${where.sql}`, where.params)
+    assert.equal(count.total, 0)
+    await commands.archive_group({ id: parent, archived: false }, {})
+    assert.equal(await groupExists(conn, active), true)
+    assert.equal(await groupExists(conn, archived), false)
+  } finally { await conn.end() }
+})
+
+test('moving existing libraries retains material IDs and category aggregation counts roots once', async () => {
+  const { conn, commands, create, versions } = await harness()
+  try {
+    const [category] = await conn.execute("INSERT INTO material_categories (name) VALUES ('课程分类')")
+    const categoryId = Number(category.insertId)
+    const parent = await create('模块课程', { categoryId, contentMode: 'modules' })
+    const plain = await create('原有普通库')
+    const [inserted] = await conn.execute("INSERT INTO material_items (group_id, value) VALUES (?, '保留正文')", [plain])
+    await commands.move_material_group({ id: plain, parentGroupId: parent }, {})
+    const [[item]] = await conn.execute('SELECT id, group_id FROM material_items WHERE id = ?', [inserted.insertId])
+    assert.equal(item.group_id, plain)
+    let groups = await loadGroups(conn, { includeDisplayFeedback: false })
+    assert.equal(groups.find((group) => group.id === plain).categoryId, categoryId)
+    assert.equal(groups.find((group) => group.id === parent).aggregateItemCount, 1)
+    assert.equal(groups.find((group) => group.id === parent).moduleCount, 1)
+    const categories = await loadMaterialCategories(conn, groups)
+    assert.equal(categories.find((entry) => entry.id === categoryId).directGroupCount, 1)
+    assert.equal(categories.find((entry) => entry.id === categoryId).directItemCount, 1)
+    assert.equal(versions.findLast((entry) => entry[3] === 'move_material_group')[5].parentGroupId, parent)
+    await commands.move_material_group({ id: plain, parentGroupId: null, categoryId }, {})
+    groups = await loadGroups(conn, { includeDisplayFeedback: false })
+    assert.equal(groups.find((group) => group.id === plain).parentGroupId, null)
+    assert.equal(groups.find((group) => group.id === plain).itemCount, 1)
+    await commands.move_material_group({ id: plain, parentGroupId: null, categoryId: null }, {})
+    const [[unclassified]] = await conn.execute('SELECT category_id FROM material_groups WHERE id = ?', [plain])
+    assert.equal(unclassified.category_id, null)
+    const projected = projectMaterialGroupHierarchy([{ id: 1, categoryId: null, contentMode: 'modules', itemCount: 0 }, { id: 2, parentGroupId: 1, categoryId: 99, itemCount: 1 }])
+    assert.equal(projected[1].categoryId, null)
+  } finally { await conn.end() }
+})
+
+test('parent delete and restore preserve the tree and previously deleted modules stay deleted', async () => {
+  const { conn, commands, create } = await harness()
+  try {
+    const parent = await create('回收课程', { contentMode: 'modules' })
+    const current = await create('同时删除模块', { parentGroupId: parent })
+    const previous = await create('先前删除模块', { parentGroupId: parent })
+    await commands.delete_group({ id: previous }, {})
+    await commands.delete_group({ id: parent }, {})
+    assert.equal(await groupExists(conn, current), false)
+    const [[deleted]] = await conn.execute('SELECT deleted_with_parent_id FROM material_groups WHERE id = ?', [current])
+    assert.equal(deleted.deleted_with_parent_id, parent)
+    assert.equal(await restoreRecycleEntry(conn, 'material_group', parent), 2)
+    assert.equal(await groupExists(conn, current), true)
+    assert.equal(await groupExists(conn, previous), false)
+    await restoreRecycleEntry(conn, 'material_group', previous)
+    assert.equal(await groupExists(conn, previous), true)
+  } finally { await conn.end() }
+})
+
+test('copying a container copies its modules, content and archived states with new IDs', async () => {
+  const { conn, commands, create } = await harness()
+  try {
+    const parent = await create('复制课程', { contentMode: 'modules' })
+    const first = await create('复制模块', { parentGroupId: parent })
+    const archived = await create('已归档复制模块', { parentGroupId: parent })
+    await conn.execute("INSERT INTO material_items (group_id, value, weight) VALUES (?, '复制正文', 3)", [first])
+    await commands.archive_group({ id: archived }, {})
+    const result = await commands.copy_group({ id: parent }, {})
+    assert.notEqual(result.groupId, parent)
+    const [modules] = await conn.execute('SELECT id, name, archived FROM material_groups WHERE parent_group_id = ? ORDER BY id', [result.groupId])
+    assert.equal(modules.length, 2)
+    assert.notEqual(modules[0].id, first)
+    assert.equal(modules[1].archived, 1)
+    const [[item]] = await conn.execute('SELECT value, weight FROM material_items WHERE group_id = ?', [modules[0].id])
+    assert.equal(item.value, '复制正文')
+    assert.equal(item.weight, 3)
+  } finally { await conn.end() }
+})
+
+test('MySQL hierarchy migration, scoped uniqueness, moves, copies and ancestor guards execute on the real driver', { skip: !process.env.MYSQL_TEST_PORT }, async () => {
+  const config = { driver: 'mysql', host: process.env.MYSQL_TEST_HOST || '127.0.0.1', port: Number(process.env.MYSQL_TEST_PORT), user: process.env.MYSQL_TEST_USER || 'root', password: process.env.MYSQL_TEST_PASSWORD || '', database: `shicai_hierarchy_${process.pid}_${Date.now()}` }
+  const admin = await createMysqlConnection(config, false)
+  let conn
+  try {
+    await admin.query(`CREATE DATABASE \`${config.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`)
+    conn = await createMysqlConnection(config)
+    const { commands, create } = await harness(conn)
+    const parent = await create('MySQL课程', { contentMode: 'modules' })
+    const other = await create('MySQL另一课程', { contentMode: 'modules' })
+    const module = await create('共同模块名', { parentGroupId: parent })
+    await create('共同模块名', { parentGroupId: other })
+    await assert.rejects(create('共同模块名', { parentGroupId: parent }), /名称已存在/)
+    await conn.execute("INSERT INTO material_items (group_id, value, weight) VALUES (?, 'MySQL正文', 2)", [module])
+    const ordinary = await create('移入普通库')
+    await commands.move_material_group({ id: ordinary, parentGroupId: parent }, {})
+    await commands.archive_group({ id: parent }, {})
+    assert.equal(await groupExists(conn, module), false)
+    assert.deepEqual(await loadItemsForGroups(conn, [module]), [])
+    await commands.archive_group({ id: parent, archived: false }, {})
+    assert.equal(await groupExists(conn, module), true)
+    const copied = await commands.copy_group({ id: parent }, {})
+    const groups = await loadGroups(conn, { includeDisplayFeedback: false })
+    assert.equal(groups.find((group) => group.id === copied.groupId).moduleCount, 2)
+    assert.equal(groups.find((group) => group.id === copied.groupId).aggregateItemCount, 1)
+    await commands.delete_group({ id: parent }, {})
+    await restoreRecycleEntry(conn, 'material_group', parent)
+    assert.equal(await groupExists(conn, module), true)
+  } finally {
+    await conn?.end()
+    await admin.query(`DROP DATABASE IF EXISTS \`${config.database}\``)
+    await admin.end()
+  }
+})

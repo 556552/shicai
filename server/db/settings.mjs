@@ -1,3 +1,4 @@
+import { validateGenerationSourceOptions } from '../../shared/generationCommandSchemas.mjs'
 import { safeNumber } from '../utils/numbers.mjs'
 import { normalizeMaterialGroupOrderIds } from '../../shared/materialGroupOrdering.mjs'
 import { normalizePinnedMaterialCategoryIds } from '../../shared/materialCategoryPins.mjs'
@@ -55,23 +56,28 @@ export function normalizeGenerationSourceScope(value) {
     try { source = JSON.parse(source) } catch { source = null }
   }
   if (!source || typeof source !== 'object' || Array.isArray(source)) return null
+  let options
+  try { options = validateGenerationSourceOptions(source) } catch {
+    // 损坏的指定候选不得退回全库；保留空选择，后续生成明确提示重新选择。
+    options = source.itemSelection?.mode === 'selected' ? { itemSelection: { mode: 'selected', itemIds: [] } } : {}
+  }
   if (source.kind === 'group') {
     const groupId = positiveSettingsId(source.groupId)
     if (!groupId) return null
-    return { kind: 'group', categoryId: positiveSettingsId(source.categoryId), groupId }
+    return { ...options, kind: 'group', categoryId: positiveSettingsId(source.categoryId), groupId }
   }
   if (source.kind === 'category') {
-    return { kind: 'category', categoryId: positiveSettingsId(source.categoryId) }
+    return { ...options, kind: 'category', categoryId: positiveSettingsId(source.categoryId) }
   }
   if (source.kind === 'custom') {
     const groupIds = Array.isArray(source.groupIds)
       ? [...new Set(source.groupIds.map(positiveSettingsId).filter(Boolean))].slice(0, 5000)
       : []
-    return { kind: 'custom', groupIds }
+    return { ...options, kind: 'custom', groupIds }
   }
   if (source.kind === 'smartView') {
     const smartViewId = positiveSettingsId(source.smartViewId)
-    return smartViewId ? { kind: 'smartView', smartViewId } : null
+    return smartViewId ? { ...options, kind: 'smartView', smartViewId } : null
   }
   return null
 }

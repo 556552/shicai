@@ -1,10 +1,45 @@
 import type { ExtendedOutputFormat } from '../random'
 
-export type GenerationSourceScope =
+export type GenerationItemSelection = { mode: 'all' } | { mode: 'selected'; itemIds: number[] }
+
+export type GenerationSelectionPath = {
+  categoryId: number | null
+  libraryId: number
+  libraryCategoryId?: number | null
+  libraryIncludeDescendants?: boolean
+  libraryContentMode?: 'direct' | 'modules' | 'all'
+  moduleId?: number
+  librarySeed?: string
+  moduleSeed?: string
+  libraryPoolHash?: string
+  modulePoolHash?: string
+  librarySelection?: 'random' | 'manual'
+  moduleSelection?: 'random' | 'manual'
+  libraryCandidateIds?: number[]
+  moduleCandidateIds?: number[]
+  libraryDrawnIds?: number[]
+  moduleDrawnIds?: number[]
+  libraryCount?: number
+  moduleCount?: number
+  libraryAllowRepeat?: boolean
+  moduleAllowRepeat?: boolean
+  libraryMode?: 'random' | 'manual'
+  moduleMode?: 'random' | 'manual'
+}
+
+type GenerationSourceOptions = {
+  includeDescendants?: boolean
+  includeModules?: boolean
+  itemSelection?: GenerationItemSelection
+  selectionPath?: GenerationSelectionPath
+}
+
+export type GenerationSourceScope = (
   | { kind: 'group'; categoryId: number | null; groupId: number }
   | { kind: 'category'; categoryId: number | null }
   | { kind: 'custom'; groupIds: number[] }
   | { kind: 'smartView'; smartViewId: number }
+) & GenerationSourceOptions
 
 export type GenerationPreset = {
   id: number
@@ -19,7 +54,7 @@ export type GenerationPreset = {
   updatedAt: string
 }
 
-type SourceGroup = { id: number; categoryId?: number | null; enabledCount?: number }
+type SourceGroup = { id: number; categoryId?: number | null; enabledCount?: number; parentGroupId?: number | null; contentMode?: 'direct' | 'modules' }
 type SourceCategory = { id: number; name?: string; parentId?: number | null }
 
 /** Normalizes persisted and historical source scopes against the current workspace catalog. */
@@ -32,29 +67,32 @@ export function normalizeGenerationSourceScope(
   const source = value && typeof value === 'object' && !Array.isArray(value)
     ? value as Record<string, unknown>
     : null
+  const options = normalizeSourceOptions(source)
   const knownGroupIds = new Set(groups.map((group) => group.id))
   const fallbackGroup = groups.find((group) => group.id === fallbackGroupId) ?? groups[0] ?? null
   if (source?.kind === 'group') {
     const groupId = Number(source.groupId)
     const group = groups.find((entry) => entry.id === groupId)
-    if (group) return { kind: 'group', categoryId: group.categoryId ?? null, groupId: group.id }
+    if (group) return { ...options, kind: 'group', categoryId: group.categoryId ?? null, groupId: group.id }
   }
   if (source?.kind === 'category') {
     const categoryId = source.categoryId === null ? null : Number(source.categoryId)
     if (categoryId === null || (Number.isSafeInteger(categoryId) && categoryId > 0 && categories.some((category) => category.id === categoryId))) {
-      return { kind: 'category', categoryId }
+      return { ...options, kind: 'category', categoryId }
     }
   }
   if (source?.kind === 'custom') {
     const groupIds = Array.isArray(source.groupIds)
       ? [...new Set(source.groupIds.map(Number).filter((id) => knownGroupIds.has(id)))]
       : []
-    return { kind: 'custom', groupIds }
+    return { ...options, kind: 'custom', groupIds }
   }
   if (source?.kind === 'smartView') {
     const smartViewId = Number(source.smartViewId)
-    if (Number.isSafeInteger(smartViewId) && smartViewId > 0) return { kind: 'smartView', smartViewId }
+    if (Number.isSafeInteger(smartViewId) && smartViewId > 0) return { ...options, kind: 'smartView', smartViewId }
   }
+  // 显式候选和层级路径失效时不能悄悄改抽默认库。
+  if (options.itemSelection?.mode === 'selected' || options.selectionPath) return null
   return fallbackGroup
     ? { kind: 'group', categoryId: fallbackGroup.categoryId ?? null, groupId: fallbackGroup.id }
     : null
@@ -68,6 +106,12 @@ export function resolveGenerationSourceScopeOnApply(
   categories: SourceCategory[],
   activeGroupId: number | null,
 ) {
+  const explicit = current ?? (settingsScope && typeof settingsScope === 'object' && !Array.isArray(settingsScope)
+    ? settingsScope as GenerationSourceScope : null)
+  // 已选条目或完整层级路径失效时保留原范围，交由可用池校验提示；不能变回默认全库。
+  if (explicit && (explicit.itemSelection?.mode === 'selected' || explicit.selectionPath)) {
+    return normalizeGenerationSourceScope(explicit, groups, categories, activeGroupId) ?? explicit
+  }
   if (current && current.kind !== 'group') {
     return normalizeGenerationSourceScope(current, groups, categories, activeGroupId)
   }
@@ -83,26 +127,25 @@ export function generationSourceGroupIds(
   groupRatios: Record<number, number>,
   legacyGroupIds: ReadonlySet<number>,
 ) {
+  const leafGroups = (roots: SourceGroup[]) => {
+    const ids = new Set(roots.map((group) => group.id))
+    return groups.filter((group) => (
+      ids.has(group.id) && group.contentMode !== 'modules'
+    ) || (scope?.includeModules === true && group.parentGroupId != null && ids.has(group.parentGroupId)))
+  }
   if (scope?.kind === 'category') {
-    const categoryIds = scope.categoryId === null
-      ? null
-      : sourceCategoryDescendantIds(categories, scope.categoryId)
-    return groups
-      .filter((group) => (
-        categoryIds === null
-          ? group.categoryId == null
-          : group.categoryId != null && categoryIds.has(group.categoryId)
-      ) && (group.enabledCount ?? 0) > 0)
-      .map((group) => group.id)
+    const categoryIds = scope.categoryId === null ? null : scope.includeDescendants === false
+      ? new Set([scope.categoryId]) : sourceCategoryDescendantIds(categories, scope.categoryId)
+    const roots = groups.filter((group) => group.parentGroupId == null && (
+      categoryIds === null ? group.categoryId == null : group.categoryId != null && categoryIds.has(group.categoryId)
+    ))
+    return leafGroups(roots).filter((group) => (group.enabledCount ?? 0) > 0).map((group) => group.id)
   }
   if (scope?.kind === 'smartView') return []
-  if (scope?.kind === 'group') {
-    return groups.some((group) => group.id === scope.groupId) ? [scope.groupId] : []
-  }
+  if (scope?.kind === 'group') return leafGroups(groups.filter((group) => group.id === scope.groupId)).map((group) => group.id)
   const selectedIds = scope?.kind === 'custom' ? new Set(scope.groupIds) : legacyGroupIds
-  return groups
-    .filter((group) => selectedIds.has(group.id) && normalizedSourceRatio(groupRatios[group.id]) > 0)
-    .map((group) => group.id)
+  return leafGroups(groups.filter((group) => selectedIds.has(group.id) && normalizedSourceRatio(groupRatios[group.id]) > 0))
+    .filter((group) => normalizedSourceRatio(groupRatios[group.id]) > 0).map((group) => group.id)
 }
 
 /** 单库生成把历史挂到实际来源库；组合/大类/智能集合不绑定单一 groupId。 */
@@ -111,7 +154,7 @@ export function generationHistoryGroupId(
   selectedGroupId: number | null,
   mixed: boolean,
 ) {
-  if (mixed) return null
+  if (mixed || scope?.includeModules === true) return null
   return scope?.kind === 'group' ? scope.groupId : selectedGroupId
 }
 
@@ -126,13 +169,17 @@ export function generationSourceName(
     const categoryName = scope.categoryId === null
       ? '未分类'
       : sourceCategoryPath(categories, scope.categoryId)
-    return `${categoryName} · 整个大类`
+    return `${categoryName} · 整个大类${scope.includeModules ? '（含模块）' : ''}`
   }
   if (scope?.kind === 'custom') return `自定义组合 · ${activeGroupCount} 个素材库`
   if (scope?.kind === 'smartView') {
     return smartViews.find((view) => view.id === scope.smartViewId)?.name ?? '智能集合已失效'
   }
-  return groups.find((group) => group.id === scope?.groupId)?.name ?? '当前素材库'
+  const group = groups.find((entry) => entry.id === scope?.groupId)
+  const parent = groups.find((entry) => entry.id === group?.parentGroupId)
+  if (parent) return `${parent.name ?? '素材库'} › ${group?.name ?? '模块'}`
+  if (scope?.includeModules && group?.contentMode === 'modules') return `${group.name ?? '素材库'} · 全部模块素材`
+  return group?.name ?? '当前素材库'
 }
 
 export function sourceCategoryDescendantIds(categories: SourceCategory[], categoryId: number) {
@@ -170,4 +217,28 @@ export function sourceCategoryPath(categories: SourceCategory[], categoryId: num
 function normalizedSourceRatio(value: unknown) {
   const number = Number(value ?? 1)
   return Number.isFinite(number) && number > 0 ? number : 0
+}
+
+
+function normalizeSourceOptions(source: Record<string, unknown> | null): GenerationSourceOptions {
+  if (!source) return {}
+  const selection = source.itemSelection as Record<string, unknown> | undefined
+  const selectedIds = (value: unknown) => Array.isArray(value)
+    ? [...new Set(value.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))] : []
+  const path = source.selectionPath as GenerationSelectionPath | undefined
+  return {
+    ...(typeof source.includeDescendants === 'boolean' ? { includeDescendants: source.includeDescendants } : {}),
+    ...(typeof source.includeModules === 'boolean' ? { includeModules: source.includeModules } : {}),
+    ...(selection?.mode === 'selected' ? { itemSelection: { mode: 'selected' as const, itemIds: selectedIds(selection.itemIds) } }
+      : selection?.mode === 'all' ? { itemSelection: { mode: 'all' as const } } : {}),
+    ...(path && Number.isSafeInteger(path.libraryId) && path.libraryId > 0 ? { selectionPath: {
+      ...path,
+      categoryId: path.categoryId == null ? null : Number(path.categoryId),
+      ...Object.fromEntries(['libraryCandidateIds', 'moduleCandidateIds', 'libraryDrawnIds', 'moduleDrawnIds']
+        .filter((key) => Array.isArray(path[key as keyof GenerationSelectionPath]))
+        .map((key) => [key, key.includes('Drawn')
+          ? (path[key as keyof GenerationSelectionPath] as number[]).map(Number).filter((id) => Number.isSafeInteger(id) && id > 0)
+          : selectedIds(path[key as keyof GenerationSelectionPath])])),
+    } } : {}),
+  }
 }

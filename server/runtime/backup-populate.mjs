@@ -29,6 +29,9 @@ export async function populateBackupData(snapshot, options) {
     assetMode,
     backupAsset: assetWriter.backupAsset,
     itemIdToBackupId: materials.itemIdToBackupId,
+    categoryBackupIdById: materials.categoryBackupIdById,
+    groupBackupIdById: materials.groupBackupIdById,
+    smartViewBackupIdById: new Map(settingsRows.smartViewRows.map((view) => [Number(view.id), `smart-view-${view.id}`])),
     warnings,
   })
   const backupSettings = createBackupSettings(settings, settingsRows, {
@@ -47,7 +50,7 @@ export async function populateBackupData(snapshot, options) {
   const backup = {
     version: assetMode === 'path' ? 14 : 12,
     exportedAt: new Date().toISOString(), includesMedia: assetMode !== 'omit',
-    assetBytes: assetWriter.getAssetBytes() + (libraryFiles.assetBytes ?? 0), libraryFiles, warnings, defaultGroupName: materials.defaultGroupName,
+    assetBytes: assetWriter.getAssetBytes() + (libraryFiles.assetBytes ?? 0), libraryFiles, warnings, defaultGroupName: materials.defaultGroupName, defaultGroupBackupId: materials.defaultGroupBackupId,
     settings: backupSettings.settings, categories: materials.categories, groups: materials.groups,
     quoteGroups: historyMemory.quoteGroups, backgroundAssets, presets: backupSettings.presets,
     smartViews: backupSettings.smartViews, history: historyMemory.history,
@@ -56,6 +59,8 @@ export async function populateBackupData(snapshot, options) {
     workflowInstances: createBackupWorkflowInstances(workflowRows, {
       groupIdToBackupId: materials.groupBackupIdById,
       itemIdToBackupId: materials.itemIdToBackupId,
+      categoryIdToBackupId: materials.categoryBackupIdById,
+      smartViewIdToBackupId: new Map(settingsRows.smartViewRows.map((view) => [Number(view.id), `smart-view-${view.id}`])),
     }),
     ...learningFeedback, materialRelationTypes: materials.materialRelationTypes,
     materialRelations: materials.materialRelations, actionCounters, personalKnowledge, ...userConfig,

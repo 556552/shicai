@@ -27,13 +27,13 @@ function mapTemplateConfig(config, mapGroup, mapScope) {
   return mapped
 }
 
-export async function loadBackupUserConfig(conn, { categoryBackupIdById, groupBackupIdById }, smartViews) {
+export async function loadBackupUserConfig(conn, { categoryBackupIdById, groupBackupIdById, itemIdToBackupId }, smartViews) {
   const [templates] = await conn.query('SELECT template_type, name, description, config_json, source_group_id, created_at, updated_at FROM config_templates ORDER BY id')
   const [rules] = await conn.query('SELECT name, source_type, match_mode, pattern, target_tags_json, enabled, priority, created_at, updated_at FROM auto_tag_rules ORDER BY id')
   const [tags] = await conn.query('SELECT name, color, group_name, created_at, updated_at FROM tags ORDER BY id')
   const views = new Map(smartViews.map((view) => [Number(view.id), `smart-view-${view.id}`]))
   const mapGroup = (id) => groupBackupIdById.get(Number(id)) ?? null
-  const mapScope = (scope) => backupGenerationSourceScope(scope, categoryBackupIdById, groupBackupIdById, views)
+  const mapScope = (scope) => backupGenerationSourceScope(scope, categoryBackupIdById, groupBackupIdById, views, itemIdToBackupId)
   const dates = (row) => ({ createdAt: row.created_at, updatedAt: row.updated_at })
   return {
     configTemplates: templates.map((row) => ({
@@ -50,11 +50,11 @@ export async function loadBackupUserConfig(conn, { categoryBackupIdById, groupBa
   }
 }
 
-export async function restoreBackupUserConfig(conn, backup, { categoryKeyToId, groupNameToId, smartViewKeyToId }) {
+export async function restoreBackupUserConfig(conn, backup, { categoryKeyToId, groupNameToId, smartViewKeyToId, itemKeyToId }) {
   const fallback = new Date().toISOString().slice(0, 19).replace('T', ' ')
   const dates = (row) => [normalizedBackupDateTime(row.createdAt) ?? fallback, normalizedBackupDateTime(row.updatedAt) ?? fallback]
   const mapGroup = (key) => groupNameToId.get(`${key}`) ?? groupNameToId.get(`group-${key}`) ?? null
-  const mapScope = (scope) => restoreGenerationSourceScope(scope, categoryKeyToId, groupNameToId, smartViewKeyToId)
+  const mapScope = (scope) => restoreGenerationSourceScope(scope, categoryKeyToId, groupNameToId, smartViewKeyToId, itemKeyToId)
   const definitions = [
     {
       table: 'config_templates',

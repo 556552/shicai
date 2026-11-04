@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { mkdtemp, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import test, { after } from 'node:test'
+
+const directory = await mkdtemp(path.join(os.tmpdir(), 'shicai-hierarchy-generation-'))
+process.env.APP_DATA_DIR = directory
+after(() => rm(directory, { recursive: true, force: true }))
+const { SqliteConnection } = await import('../db/sqlite.mjs')
+const { runSchemaMigrations } = await import('../db/migrations.mjs')
+const { SCHEMA_MIGRATIONS } = await import('./schema.mjs')
+const { createServerCommandContext } = await import('./core.mjs')
+const { createRandomRepository } = await import('../domain/random.repository.mjs')
+const { createBackupData } = await import('./backup-create.mjs')
+const { restoreBackupData } = await import('./backup-restore.mjs')
+const { saveSettingsToDb, loadSettings } = await import('../db/settings.mjs')
+const { GENERATION_COMMAND_PAYLOAD_SCHEMAS: schemas } = await import('../../shared/generationCommandSchemas.mjs')
+
+async function fixture(t) {
+  const db = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  t.after(() => db.end())
+  await runSchemaMigrations(db, SCHEMA_MIGRATIONS)
+  const insert = async (sql, params) => Number((await db.execute(sql, params))[0].insertId)
+  const categoryId = await insert('INSERT INTO material_categories (name) VALUES (?)', ['分类'])
+  const childCategoryId = await insert('INSERT INTO material_categories (name, parent_id) VALUES (?, ?)', ['子分类', categoryId])
+  const direct = await insert('INSERT INTO material_groups (name, category_id) VALUES (?, ?)', ['普通库', categoryId])
+  const library = await insert('INSERT INTO material_groups (name, category_id, content_mode) VALUES (?, ?, ?)', ['模块库', childCategoryId, 'modules'])
+  const module = await insert('INSERT INTO material_groups (name, category_id, parent_group_id) VALUES (?, ?, ?)', ['第一模块', childCategoryId, library])
+  const otherModule = await insert('INSERT INTO material_groups (name, category_id, parent_group_id) VALUES (?, ?, ?)', ['第二模块', childCategoryId, library])
+  const unrelated = await insert('INSERT INTO material_groups (name) VALUES (?)', ['其他库'])
+  const directItem = await insert('INSERT INTO material_items (group_id, value) VALUES (?, ?)', [direct, '普通素材'])
+  const item = await insert('INSERT INTO material_items (group_id, value) VALUES (?, ?)', [module, '模块素材'])
+  const secondItem = await insert('INSERT INTO material_items (group_id, value) VALUES (?, ?)', [otherModule, '第二模块素材'])
+  const unrelatedItem = await insert('INSERT INTO material_items (group_id, value) VALUES (?, ?)', [unrelated, '无关素材'])
+  const context = { ...createServerCommandContext(), withConfiguredConn: (run) => run(db), withConfiguredReadConn: (run) => run(db) }
+  const commands = createRandomRepository(context)
+  const draw = (payload) => commands.generate_material_node_selection(schemas.generate_material_node_selection(payload))
+  const generate = (source, filters) => commands.generate_random_selection({ source, rule: { count: 1, allowRepeat: false, seed: 'hierarchy', filters } })
+  return { db, context, categoryId, childCategoryId, direct, library, module, otherModule, unrelated, directItem, item, secondItem, unrelatedItem, draw, generate }
+}
+
+test('category/library/module stages stay inside their parent and never turn an empty selection into all', async (t) => {
+  const f = await fixture(t)
+  const beforeStats = (await f.db.query('SELECT * FROM random_item_stats ORDER BY item_id'))[0]
+  const libraries = await f.draw({ target: 'library', source: { kind: 'category', categoryId: f.categoryId }, count: 1, seed: 'library' })
+  assert.deepEqual(libraries.nodes.map((node) => node.id), [f.library])
+  assert.equal(libraries.meta.target, 'library')
+  const all = await f.draw({ target: 'library', source: { kind: 'category', categoryId: f.categoryId, contentMode: 'all' }, count: 2, seed: 'all' })
+  assert.deepEqual(new Set(all.nodes.map((node) => node.id)), new Set([f.direct, f.library]))
+  const request = { target: 'module', source: { kind: 'library', groupId: f.library }, count: 2, seed: 'module' }
+  assert.deepEqual((await f.draw(request)).nodes.map((node) => node.id), (await f.draw(request)).nodes.map((node) => node.id))
+  await assert.rejects(f.draw({ ...request, candidateIds: [] }), /没有可用模块/)
+  await assert.rejects(f.draw({ ...request, candidateIds: [f.direct] }), /不属于当前范围/)
+  await assert.rejects(f.draw({ target: 'library', source: { kind: 'category', categoryId: f.categoryId, includeDescendants: false }, count: 1 }), /没有可用素材库/)
+  assert.equal((await f.db.query('SELECT COUNT(*) AS n FROM generation_history'))[0][0].n, 0)
+  assert.deepEqual((await f.db.query('SELECT * FROM random_item_stats ORDER BY item_id'))[0], beforeStats)
+})
+
+test('legacy category pools stay direct, explicit expansion and selected items preserve scope checks', async (t) => {
+  const f = await fixture(t)
+  assert.deepEqual((await f.generate({ kind: 'category', categoryId: f.categoryId })).itemIds, [f.directItem])
+  const expanded = await f.generate({ kind: 'category', categoryId: f.categoryId, includeModules: true }, { itemIds: [f.item] })
+  assert.deepEqual(expanded.itemIds, [f.item])
+  const selected = { kind: 'group', groupId: f.module, categoryId: f.childCategoryId, itemSelection: { mode: 'selected', itemIds: [f.item] },
+    selectionPath: { categoryId: f.categoryId, libraryId: f.library, moduleId: f.module } }
+  assert.deepEqual((await f.generate(selected)).itemIds, [f.item])
+  await assert.rejects(f.generate({ ...selected, itemSelection: { mode: 'selected', itemIds: [] } }), /至少选择一条/)
+  await assert.rejects(f.generate({ ...selected, itemSelection: { mode: 'selected', itemIds: [f.unrelatedItem] } }), /不属于当前范围/)
+  await f.db.execute("UPDATE material_groups SET archived = 1, updated_at = '2030-01-01 00:00:00' WHERE id = ?", [f.library])
+  await assert.rejects(f.generate(selected), /来源素材库/)
+  await assert.rejects(f.generate({ kind: 'group', groupId: f.module }, { itemIds: [f.item] }), /不属于当前范围/)
+  await assert.rejects(f.draw({ target: 'module', source: { kind: 'library', groupId: f.library }, count: 1 }), /父素材库不可用/)
+})
+
+test('hierarchy, selected candidates and stage traces survive backup with new database IDs', async (t) => {
+  const f = await fixture(t)
+  const [secondLibrary] = await f.db.execute('INSERT INTO material_groups (name, content_mode) VALUES (?, ?)', ['同名模块的另一父库', 'modules'])
+  await f.db.execute('INSERT INTO material_groups (name, parent_group_id) VALUES (?, ?)', ['第一模块', secondLibrary.insertId])
+  const source = { kind: 'group', groupId: f.module, categoryId: f.childCategoryId,
+    itemSelection: { mode: 'selected', itemIds: [f.item] }, selectionPath: {
+      categoryId: f.childCategoryId, libraryCategoryId: f.categoryId, libraryIncludeDescendants: true, libraryContentMode: 'modules', libraryId: f.library, moduleId: f.module, librarySeed: 'a', moduleSeed: 'b',
+      libraryDrawnIds: [f.library, f.library], libraryCount: 2, libraryAllowRepeat: true, moduleDrawnIds: [f.module], librarySelection: 'random', moduleSelection: 'manual',
+    } }
+  await saveSettingsToDb(f.db, { ...(await loadSettings(f.db)), generationSourceScope: source })
+  assert.deepEqual((await loadSettings(f.db)).generationSourceScope, source)
+  await f.db.execute(`INSERT INTO generation_presets (name, count_requested, allow_repeat, output_format, output_template, include_index, source_scope_json) VALUES (?, 1, 0, ?, '', 0, ?)`, ['模块规则', 'lines', JSON.stringify(source)])
+  await f.db.execute('INSERT INTO generation_history (group_id, count_requested, allow_repeat, output_format, include_index, result, rule_snapshot) VALUES (?, 1, 0, ?, 0, ?, ?)', [f.module, 'lines', '模块素材', JSON.stringify({ groupId: f.module, sourceScope: source })])
+  await f.db.execute('INSERT INTO generation_history (group_id, source_label, count_requested, allow_repeat, output_format, include_index, result, rule_snapshot) VALUES (?, ?, 1, 0, ?, 0, ?, ?)', [
+    f.module, '正文随机', 'lines', '段落', JSON.stringify({ groupId: f.module, sourceMeta: { source: 'material-detail-sections', materialId: f.item, contentFingerprint: 'kept' } }),
+  ])
+  const backup = await createBackupData(f.db, { assetMode: 'omit' })
+  const backedModule = backup.groups.find((group) => group.name === '第一模块')
+  assert.equal(backedModule.parentGroupBackupId, `group-${f.library}`)
+  assert.deepEqual(backup.settings.generationSourceScope.itemSelection.itemBackupIds, [`item-${f.item}`])
+  await restoreBackupData(f.db, backup)
+  const [[library]] = await f.db.query('SELECT id FROM material_groups WHERE name = ?', ['模块库'])
+  const [modules] = await f.db.query('SELECT id, parent_group_id FROM material_groups WHERE name = ?', ['第一模块'])
+  assert.equal(modules.length, 2)
+  const module = modules.find((entry) => Number(entry.parent_group_id) === Number(library.id))
+  const [[item]] = await f.db.query('SELECT id FROM material_items WHERE group_id = ?', [module.id])
+  assert.equal(Number(module.parent_group_id), Number(library.id))
+  assert.notEqual(Number(module.id), f.module)
+  const restored = (await loadSettings(f.db)).generationSourceScope
+  assert.equal(restored.groupId, Number(module.id))
+  assert.deepEqual(restored.itemSelection.itemIds, [Number(item.id)])
+  assert.equal(restored.selectionPath.libraryId, Number(library.id))
+  const [[category]] = await f.db.query('SELECT parent_id FROM material_categories WHERE id = ?', [restored.categoryId])
+  assert.equal(restored.selectionPath.libraryCategoryId, Number(category.parent_id))
+  assert.deepEqual(restored.selectionPath.moduleDrawnIds, [Number(module.id)])
+  assert.deepEqual(restored.selectionPath.libraryDrawnIds, [Number(library.id), Number(library.id)])
+  const [[preset]] = await f.db.query('SELECT source_scope_json FROM generation_presets WHERE name = ?', ['模块规则'])
+  const [[history]] = await f.db.query('SELECT rule_snapshot FROM generation_history')
+  assert.deepEqual(JSON.parse(preset.source_scope_json), restored)
+  assert.deepEqual(JSON.parse(history.rule_snapshot).sourceScope, restored)
+  const [[sections]] = await f.db.query('SELECT group_id, rule_snapshot FROM generation_history WHERE source_label = ?', ['正文随机'])
+  assert.equal(Number(sections.group_id), Number(module.id))
+  assert.deepEqual(JSON.parse(sections.rule_snapshot).sourceMeta, { source: 'material-detail-sections', materialId: Number(item.id), contentFingerprint: 'kept' })
+})
+
+test('invalid module parent chains fail before a destructive restore', async (t) => {
+  const f = await fixture(t)
+  await assert.rejects(restoreBackupData(f.db, { groups: [{ backupId: 'module', name: '坏模块', parentGroupBackupId: 'missing', items: [] }] }), /父链不正确/)
+  assert.equal((await f.db.query('SELECT COUNT(*) AS n FROM material_items'))[0][0].n, 4)
+})
+
+test('cached semantic search and index reconciliation exclude descendants of unavailable libraries', async (t) => {
+  const f = await fixture(t)
+  const { SEARCH_CONFIG } = await import('../search/config.mjs')
+  const { syncSearchIndexConnection } = await import('../search/indexer.mjs')
+  const { searchExactVectors, invalidateSearchVectorSnapshot } = await import('../search/vector-store.mjs')
+  t.after(invalidateSearchVectorSnapshot)
+  const config = { ...SEARCH_CONFIG, embeddingProvider: 'http-json', embeddingModel: 'hierarchy-search', embeddingDimensions: 2 }
+  const provider = { embedding: { embed: async (texts) => texts.map(() => [1, 0]) } }
+  await syncSearchIndexConnection(f.db, config, provider)
+  const before = await searchExactVectors(f.db, [1, 0], {}, config)
+  assert.ok(before.results.some((row) => Number(row.source_id) === f.item))
+  await f.db.execute('UPDATE material_groups SET archived = 1 WHERE id = ?', [f.library])
+  const cached = await searchExactVectors(f.db, [1, 0], {}, config)
+  assert.ok(!cached.results.some((row) => [f.item, f.secondItem].includes(Number(row.source_id))))
+  assert.ok(cached.results.some((row) => Number(row.source_id) === f.directItem))
+  await syncSearchIndexConnection(f.db, config, provider)
+  const [[remaining]] = await f.db.query("SELECT COUNT(*) AS n FROM search_documents WHERE source_type = 'material' AND source_id IN (?, ?)", [f.item, f.secondItem])
+  assert.equal(Number(remaining.n), 0)
+})
+
+test('material generation revalidates the original category ancestry after asynchronous sampling', async (t) => {
+  const f = await fixture(t)
+  const commands = createRandomRepository({ ...f.context, generateRandomSelectionAsync: async (...args) => {
+    const result = f.context.generateRandomSelection(...args)
+    await f.db.execute('UPDATE material_categories SET parent_id = NULL WHERE id = ?', [f.childCategoryId])
+    return result
+  } })
+  await assert.rejects(commands.generate_random_selection({
+    source: { kind: 'group', groupId: f.module, selectionPath: { categoryId: f.childCategoryId, libraryCategoryId: f.categoryId,
+      libraryIncludeDescendants: true, libraryId: f.library, moduleId: f.module } },
+    rule: { count: 1, allowRepeat: false },
+  }), /抽库来源分类已变化/)
+})

@@ -1,3 +1,4 @@
+import { projectMaterialGroupHierarchy, usableMaterialGroupSql } from './material-hierarchy.mjs'
 import { requiresMaterialCustomFieldIndex, syncMaterialCustomFieldIndexInBatches } from './custom-field-index.mjs'
 import { readPublicDbConfig } from '../db/config.mjs'
 import { DEFAULT_SETTINGS, loadSettings, normalizeResultDisplayMode } from '../db/settings.mjs'
@@ -390,6 +391,8 @@ async function loadGroups(conn, options = {}) {
       g.name,
       g.description,
       g.category_id,
+      g.parent_group_id,
+      g.content_mode,
       g.sort_order,
       g.display_config_json,
       g.field_schema_json,
@@ -438,14 +441,14 @@ async function loadGroups(conn, options = {}) {
       ) unique_files
       GROUP BY group_id
     ) f ON f.group_id = g.id
-    WHERE g.deleted_at IS NULL AND g.archived = 0
+    WHERE ${usableMaterialGroupSql()}
     ORDER BY g.sort_order ASC, g.id ASC
   `)
   const displayFeedbackStats = options.includeDisplayFeedback === false
     ? new Map()
     : await loadDisplayFeedbackStats(conn)
 
-  return rows.map((row) => {
+  return projectMaterialGroupHierarchy(rows.map((row) => {
     const id = Number(row.id)
     const displayConfig = normalizeGroupDisplayConfig(parseJsonObject(row.display_config_json))
     return {
@@ -453,6 +456,8 @@ async function loadGroups(conn, options = {}) {
       name: row.name,
       description: row.description ?? '',
       categoryId: row.category_id === null ? null : Number(row.category_id),
+      parentGroupId: row.parent_group_id == null ? null : Number(row.parent_group_id),
+      contentMode: row.content_mode === 'modules' ? 'modules' : 'direct',
       sortOrder: Number(row.sort_order ?? 0),
       displayConfig,
       fieldSchema: normalizeMaterialFieldSchema(parseJsonObject(row.field_schema_json)),
@@ -466,7 +471,7 @@ async function loadGroups(conn, options = {}) {
       sizeBytes: Number(row.size_bytes ?? 0),
       lastUpdatedAt: [row.updated_at, row.item_updated_at, row.file_updated_at].filter(Boolean).sort().at(-1) ?? row.updated_at,
     }
-  })
+  }))
 }
 
 async function loadMaterialCategories(conn, groups = null) {
@@ -484,10 +489,10 @@ async function loadMaterialCategories(conn, groups = null) {
     `)
     const counts = new Map()
     for (const group of groups) {
-      if (group.categoryId === null) continue
+      if (group.categoryId === null || group.parentGroupId != null) continue
       const current = counts.get(group.categoryId) ?? { groups: 0, items: 0 }
       current.groups += 1
-      current.items += Number(group.itemCount ?? 0)
+      current.items += Number(group.aggregateItemCount ?? group.itemCount ?? 0)
       counts.set(group.categoryId, current)
     }
     return projectMaterialCategoryHierarchy(rows.map((row) => ({
@@ -515,8 +520,9 @@ async function loadMaterialCategories(conn, groups = null) {
     LEFT JOIN (
       SELECT g.id, g.category_id, COUNT(i.id) AS item_count
       FROM material_groups g
-      LEFT JOIN material_items i ON i.group_id = g.id AND i.deleted_at IS NULL
-      WHERE g.deleted_at IS NULL AND g.archived = 0
+      LEFT JOIN material_groups module_group ON module_group.parent_group_id = g.id AND module_group.deleted_at IS NULL AND module_group.archived = 0
+      LEFT JOIN material_items i ON i.group_id = CASE WHEN g.content_mode = 'modules' THEN module_group.id ELSE g.id END AND i.deleted_at IS NULL
+      WHERE g.deleted_at IS NULL AND g.archived = 0 AND g.parent_group_id IS NULL
       GROUP BY g.id, g.category_id
     ) g ON g.category_id = c.id
     GROUP BY c.id, c.name, c.parent_id, c.sort_order, c.created_at, c.updated_at

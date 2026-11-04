@@ -1,8 +1,12 @@
 import { loadSmartViewItems, loadSmartViewRow, mapSmartView } from '../runtime/smart-views.mjs'
 import { normalizeMaterialFieldSchema } from '../../shared/customFields.mjs'
 import { cachedRandomCandidateBundle, randomCandidateDataVersion } from '../runtime/random-candidate-cache.mjs'
-import { SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
-import { MATERIAL_COLLECTION_LIMITS } from '../runtime/material-collection.mjs'
+import { createMaterialNodeSelection, resolveGenerationCategoryIds } from '../runtime/material-node-random.mjs'
+import { materialLeafGroupSql, usableMaterialGroupSql } from '../runtime/material-hierarchy.mjs'
+import { SQL_BATCH_SIZE, chunk } from '../utils/sql-batch.mjs'
+import { MATERIAL_COLLECTION_LIMITS, RANDOM_CANDIDATE_MAX_BYTES, materialCollectionRowBytes, loadBoundedRandomCandidates } from '../runtime/material-collection.mjs'
+import { MAX_RANDOM_CANDIDATE_ITEMS } from '../runtime/config.mjs'
+import { mapMaterialItem } from '../runtime/material-helpers.mjs'
 
 const RESULT_ASSET_ROW_BYTES = `512 + ${['source_meta_json', 'file_name', 'mime_type', 'content_hash', 'thumbnail_path'].map((column) => `COALESCE(OCTET_LENGTH(${column}), 0)`).join(' + ')}`
 
@@ -49,10 +53,20 @@ export function createRandomRepository(ctx) {
 
   const withReadConn = withConfiguredReadConn ?? withConfiguredConn
 
+  const selectNodes = createMaterialNodeSelection({ withReadConn, generate: generateRandomSelectionAsync ?? generateRandomSelection })
   const randomCommands = {
+    async generate_material_node_selection(payload) {
+      return selectNodes(payload)
+    },
     async generate_random_selection(payload = {}) {
       if (!payload || typeof payload !== 'object') payload = {}
       const rule = normalizeRandomRulePayload(payload.rule)
+      const selection = payload.source?.itemSelection
+      if (selection?.mode === 'selected') {
+        const selected = normalizedGroupIds(selection.itemIds)
+        const existing = rule.filters?.itemIds
+        rule.filters = { ...rule.filters, itemIds: existing == null ? selected : selected.filter((id) => existing.includes(id)) }
+      }
       if (Array.isArray(payload.candidates) && payload.candidates.length) {
         const result = await (generateRandomSelectionAsync ?? generateRandomSelection)(
           rule,
@@ -64,6 +78,7 @@ export function createRandomRepository(ctx) {
 
       const prepared = await withReadConn(async (conn) => {
         const requestedSource = await resolveRequestedSource(conn, payload)
+        await validateSelectionPath(conn, payload.source?.selectionPath, requestedSource)
         const requestedGroupIds = requestedSource.groupIds
         const requestedGroupId = requestedSource.groupId
         let candidateKey
@@ -88,6 +103,25 @@ export function createRandomRepository(ctx) {
           resolvedGroupId = groupId
           candidateKey = `group:${groupId}`
           loadCandidateItems = () => loadItems(conn, groupId, { randomCandidate: true })
+        }
+        // 指定素材先按 ID 收窄数据库读取，不能先扫完整大库再在引擎中过滤。
+        const selectedIds = rule.filters?.itemIds
+        if (Array.isArray(selectedIds)) {
+          const ids = normalizedGroupIds(selectedIds)
+          if (!ids.length) throw new Error('请至少选择一条可用素材')
+          candidateKey += `:items:${ids.slice().sort((a, b) => a - b).join(',')}`
+          if (requestedSource.smartViewId) {
+            const original = loadCandidateItems
+            const selected = new Set(ids)
+            loadCandidateItems = async () => {
+              const items = (await original()).filter((item) => selected.has(Number(item.id)))
+              if (items.length !== ids.length) throw new Error('已选素材不再全部属于当前智能集合，请重新选择')
+              return items
+            }
+          } else {
+            const sourceIds = requestedSource.multi ? requestedGroupIds : [resolvedGroupId]
+            loadCandidateItems = () => loadSelectedCandidateItems(conn, ids, sourceIds)
+          }
         }
         // 数据库指纹使每个服务实例共享同一失效边界，不依赖本进程 SSE。
         const version = await randomCandidateDataVersion(conn)
@@ -130,7 +164,7 @@ export function createRandomRepository(ctx) {
         previous.statsByItemId = rule.fairness?.enabled && rule.fairness.mode !== 'off'
           ? await loadRandomItemStats(conn, candidates.map((item) => item.id))
           : {}
-        return { candidates, previous, version }
+        return { candidates, previous, version, requestedSource }
       })
       // Worker 等待期间不持有数据库租约，尤其不能阻塞 SQLite 的唯一写连接。
       const result = await (generateRandomSelectionAsync ?? generateRandomSelection)(rule, prepared.candidates, prepared.previous)
@@ -140,7 +174,9 @@ export function createRandomRepository(ctx) {
           ? await selectedAssetGroups(conn, items, ctx.mediaAssetFromRow)
           : undefined
         // 读取正文后再校验，释放租约后发生的恢复、切库或编辑不能混入旧候选。
-        if (await randomCandidateDataVersion(conn) !== prepared.version) {
+        const currentSource = await resolveRequestedSource(conn, payload)
+        await validateSelectionPath(conn, payload.source?.selectionPath, currentSource)
+        if (await randomCandidateDataVersion(conn) !== prepared.version || JSON.stringify(currentSource) !== JSON.stringify(prepared.requestedSource)) {
           throw Object.assign(new Error('生成期间素材已变化，请重新生成'), { statusCode: 409, code: 'RANDOM_SOURCE_CHANGED' })
         }
         return { items, assetsByItem }
@@ -205,50 +241,28 @@ async function resolveRequestedSource(conn, payload) {
     }
   }
   if (source?.kind === 'category') {
-    const categoryId = Number(source.categoryId)
-    const normalizedCategoryId = Number.isFinite(categoryId) && categoryId > 0 ? categoryId : null
-    let rows
-    if (normalizedCategoryId === null) {
-      const [unclassifiedRows] = await conn.query(
-        `SELECT id FROM material_groups
-         WHERE deleted_at IS NULL AND archived = 0 AND category_id IS NULL
-         ORDER BY sort_order ASC, id ASC`,
-      )
-      rows = unclassifiedRows
-    } else {
-      const [categoryRows] = await conn.query('SELECT id, parent_id FROM material_categories')
-      const children = new Map()
-      for (const row of categoryRows) {
-        const parentId = row.parent_id === null ? null : Number(row.parent_id)
-        const siblings = children.get(parentId) ?? []
-        siblings.push(Number(row.id))
-        children.set(parentId, siblings)
-      }
-      const categoryIds = []
-      const stack = [normalizedCategoryId]
-      const seen = new Set()
-      while (stack.length) {
-        const id = stack.pop()
-        if (seen.has(id)) throw new Error('分类层级存在循环，无法安全生成')
-        seen.add(id)
-        categoryIds.push(id)
-        stack.push(...(children.get(id) ?? []))
-      }
-      const knownCategoryIds = new Set(categoryRows.map((row) => Number(row.id)))
-      if (!knownCategoryIds.has(normalizedCategoryId)) return { groupId: null, groupIds: [], multi: true }
-      const placeholders = categoryIds.map(() => '?').join(',')
-      const [categoryGroupRows] = await conn.query(
-        `SELECT id FROM material_groups
-         WHERE deleted_at IS NULL AND archived = 0 AND category_id IN (${placeholders})
-         ORDER BY sort_order ASC, id ASC`,
-        categoryIds,
-      )
-      rows = categoryGroupRows
-    }
+    const categoryIds = await resolveGenerationCategoryIds(conn, source.categoryId, source.includeDescendants !== false)
+    if (categoryIds?.length === 0) return { groupId: null, groupIds: [], multi: true }
+    const categoryClause = categoryIds === null ? 'r.category_id IS NULL' : `r.category_id IN (${categoryIds.map(() => '?').join(',')})`
+    const includeModules = source.includeModules === true
+    const [rows] = await conn.query(`SELECT g.id FROM material_groups g
+      INNER JOIN material_groups r ON r.id = ${includeModules ? 'COALESCE(g.parent_group_id, g.id)' : 'g.id'}
+      WHERE r.parent_group_id IS NULL AND ${categoryClause}
+        AND ${includeModules ? '' : 'g.parent_group_id IS NULL AND '}${materialLeafGroupSql('g')}
+      ORDER BY g.sort_order ASC, g.id ASC`, categoryIds ?? [])
     return { groupId: null, groupIds: rows.map((row) => Number(row.id)), multi: true }
   }
   if (source?.kind === 'custom') {
-    return { groupId: null, groupIds: normalizedGroupIds(source.groupIds), multi: true }
+    const requestedIds = normalizedGroupIds(source.groupIds)
+    if (!source.includeModules || !requestedIds.length) return { groupId: null, groupIds: requestedIds, multi: true }
+    const marks = requestedIds.map(() => '?').join(',')
+    const [rows] = await conn.query(`SELECT g.id FROM material_groups g WHERE ${materialLeafGroupSql('g')} AND (g.id IN (${marks}) OR g.parent_group_id IN (${marks})) ORDER BY g.id`, [...requestedIds, ...requestedIds])
+    return { groupId: null, groupIds: rows.map((row) => Number(row.id)), multi: true }
+  }
+  if (source?.kind === 'group' && source.includeModules === true) {
+    const id = Number(source.groupId)
+    const [rows] = await conn.query(`SELECT g.id FROM material_groups g WHERE ${materialLeafGroupSql('g')} AND (g.id = ? OR g.parent_group_id = ?) ORDER BY g.id`, [id, id])
+    return { groupId: null, groupIds: rows.map((row) => Number(row.id)), multi: true }
   }
   if (source?.kind === 'group') {
     return { groupId: Number(source.groupId), groupIds: [], multi: false }
@@ -312,5 +326,47 @@ function parseHistorySequence(row) {
       : []
   } catch {
     return []
+  }
+}
+
+
+async function loadSelectedCandidateItems(conn, itemIds, groupIds) {
+  const groups = normalizedGroupIds(groupIds)
+  if (!groups.length) return []
+  const items = []
+  let bytes = 0
+  const fields = 'id, revision, group_id, item_type, title, value, tags_json, enabled, weight, content_hash, custom_fields_json'
+  for (const batch of chunk(itemIds, SQL_BATCH_SIZE)) {
+    const where = `id IN (${batch.map(() => '?').join(',')}) AND group_id IN (${groups.map(() => '?').join(',')})
+      AND enabled = 1 AND deleted_at IS NULL
+      AND EXISTS (SELECT 1 FROM material_groups g WHERE g.id = material_items.group_id AND ${materialLeafGroupSql('g')})`
+    items.push(...await loadBoundedRandomCandidates(conn, where, [...batch, ...groups], fields, (row) => {
+      bytes += materialCollectionRowBytes(row)
+      if (bytes > RANDOM_CANDIDATE_MAX_BYTES) throw new Error('指定素材超过随机候选字节预算，请缩小范围')
+      return mapMaterialItem(row)
+    }, MAX_RANDOM_CANDIDATE_ITEMS - items.length))
+  }
+  // 请求中的失效素材必须明示失败，不能悄悄扩大候选范围或替换为其他条目。
+  if (items.length !== itemIds.length) throw new Error('已选素材中包含不属于当前范围、已停用或不可用的素材，请重新选择')
+  return items.sort((left, right) => left.id - right.id)
+}
+
+async function validateSelectionPath(conn, path, source) {
+  if (!path) return
+  const [rows] = await conn.query(`SELECT g.id, g.parent_group_id, g.category_id FROM material_groups g
+    WHERE g.id IN (?, ?) AND ${usableMaterialGroupSql('g')}`, [path.libraryId, path.moduleId ?? path.libraryId])
+  const library = rows.find((row) => Number(row.id) === Number(path.libraryId))
+  const categories = await resolveGenerationCategoryIds(conn, path.categoryId)
+  const categoryMatches = categories === null ? library?.category_id == null : categories.includes(Number(library?.category_id))
+  if (!library || library.parent_group_id != null || !categoryMatches) throw new Error('来源素材库的分类或状态已变化，请重新选择')
+  if (Object.hasOwn(path, 'libraryCategoryId')) {
+    const original = await resolveGenerationCategoryIds(conn, path.libraryCategoryId, path.libraryIncludeDescendants !== false)
+    if (original === null ? library.category_id != null : !original.includes(Number(library.category_id))) throw new Error('抽库来源分类已变化，请重新选择')
+  }
+  if (path.moduleId != null) {
+    const module = rows.find((row) => Number(row.id) === Number(path.moduleId))
+    if (!module || Number(module.parent_group_id) !== Number(path.libraryId)) throw new Error('所选模块不属于来源素材库，请重新选择')
+    const sourceIds = source.multi ? source.groupIds : [source.groupId]
+    if (!source.smartViewId && !sourceIds.includes(Number(path.moduleId))) throw new Error('生成范围与所选模块不一致')
   }
 }

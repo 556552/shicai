@@ -1,3 +1,4 @@
+import { restoreMaterialGroupTree } from './material-hierarchy.mjs'
 import { optionalLabel } from '../utils/names.mjs'
 import { boundedPositiveInteger } from '../utils/numbers.mjs'
 import { uniquePositiveIds } from './material-helpers.mjs'
@@ -123,10 +124,10 @@ export async function loadRecycleBin(conn, limit = 80) {
 export async function restoreRecycleEntry(conn, targetType, targetId) {
   const id = Number(targetId)
   if (!id) throw new Error('回收站条目不存在')
-  if (targetType === 'material_group') return restoreRows(conn, 'material_groups', [id])
+  if (targetType === 'material_group') return restoreMaterialGroupTree(conn, id)
   if (targetType === 'material_item') {
     const [rows] = await conn.execute('SELECT group_id FROM material_items WHERE id = ?', [id])
-    if (rows[0]?.group_id) await restoreRows(conn, 'material_groups', [Number(rows[0].group_id)])
+    if (rows[0]?.group_id) await restoreMaterialGroupTree(conn, Number(rows[0].group_id))
     return restoreRows(conn, 'material_items', [id])
   }
   if (targetType === 'quote_group') {

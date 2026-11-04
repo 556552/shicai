@@ -1,3 +1,4 @@
+import { materialLeafGroupSql } from '../runtime/material-hierarchy.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
@@ -106,7 +107,7 @@ async function changedSourceRows(conn, sourceType, config) {
        FROM material_items i
        INNER JOIN material_groups g ON g.id = i.group_id
        LEFT JOIN search_documents d ON d.source_type = 'material' AND d.source_id = i.id
-       WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
+       WHERE i.deleted_at IS NULL AND ${materialLeafGroupSql()}
          AND (d.id IS NULL OR d.source_revision <> i.revision
            OR d.context_version <> DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') OR d.document_version <> ?)
        ORDER BY i.id ASC
@@ -244,7 +245,7 @@ async function deleteStaleDocuments(conn, sourceType, config) {
   let activeSql
   if (sourceType === 'material') {
     activeSql = `SELECT 1 FROM material_items i INNER JOIN material_groups g ON g.id = i.group_id
-      WHERE i.id = d.source_id AND i.deleted_at IS NULL AND g.deleted_at IS NULL`
+      WHERE i.id = d.source_id AND i.deleted_at IS NULL AND ${materialLeafGroupSql()}`
   } else if (sourceType === 'quote') {
     activeSql = `SELECT 1 FROM quote_items q INNER JOIN quote_groups g ON g.id = q.group_id
       WHERE q.id = d.source_id AND q.deleted_at IS NULL AND g.deleted_at IS NULL`
@@ -599,7 +600,7 @@ export async function runSearchIndexOnce(config = SEARCH_CONFIG, runtime = {}) {
           SELECT 1 FROM material_items i
           INNER JOIN material_groups g ON g.id = i.group_id
           LEFT JOIN search_documents d ON d.source_type = 'material' AND d.source_id = i.id
-          WHERE i.deleted_at IS NULL AND g.deleted_at IS NULL
+          WHERE i.deleted_at IS NULL AND ${materialLeafGroupSql()}
             AND (d.id IS NULL OR d.source_revision <> i.revision
               OR d.context_version <> DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') OR d.document_version <> ?)
           LIMIT 1
@@ -616,7 +617,7 @@ export async function runSearchIndexOnce(config = SEARCH_CONFIG, runtime = {}) {
           SELECT 1 FROM search_documents d
           WHERE (d.source_type = 'material' AND NOT EXISTS (
               SELECT 1 FROM material_items i INNER JOIN material_groups g ON g.id = i.group_id
-              WHERE i.id = d.source_id AND i.deleted_at IS NULL AND g.deleted_at IS NULL
+              WHERE i.id = d.source_id AND i.deleted_at IS NULL AND ${materialLeafGroupSql()}
             )) OR (d.source_type = 'quote' AND NOT EXISTS (
               SELECT 1 FROM quote_items q INNER JOIN quote_groups g ON g.id = q.group_id
               WHERE q.id = d.source_id AND q.deleted_at IS NULL AND g.deleted_at IS NULL

@@ -48,6 +48,7 @@ export async function createBackupBackgroundAssets(backgroundAssetRows, backupAs
 export function createBackupSettings(settings, rows, {
   categoryBackupIdById,
   groupBackupIdById,
+  itemIdToBackupId = new Map(),
   quoteGroupIdToBackupId = new Map(),
   quoteItemIdToBackupId = new Map(),
 }) {
@@ -63,6 +64,7 @@ export function createBackupSettings(settings, rows, {
       categoryBackupIdById,
       groupBackupIdById,
       smartViewBackupIdById,
+      itemIdToBackupId,
     ),
   }
   const presets = rows.presets.map((preset) => ({
@@ -72,6 +74,7 @@ export function createBackupSettings(settings, rows, {
       categoryBackupIdById,
       groupBackupIdById,
       smartViewBackupIdById,
+      itemIdToBackupId,
     ),
   }))
   const smartViews = rows.smartViewRows.map((view) => {

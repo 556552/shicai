@@ -334,7 +334,7 @@ export function useHistoryActions({
     )) return
     const restored = resolveHistoryRuleRestore(entry, data, selectedGroupId)
     if (!restored) {
-      setNotice('这条历史包含当前版本不支持的素材类型筛选，未应用规则')
+      setNotice('历史来源已失效或包含不支持的筛选，未应用规则，请重新选择生成范围')
       return
     }
     const { groupId, knownGroupIds, sourceScope: restoredSourceScope, typeFilter, defaults: restoredDefaults } = restored
