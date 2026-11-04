@@ -11,11 +11,12 @@ import {
 type ViewControlsProps = {
   preference: MaterialLibraryViewPreference
   onChange: (preference: MaterialLibraryViewPreference) => void
+  manualReorderEnabled?: boolean
 }
 
 const sizeDescription = '有效素材正文、附件和库内文件资源的总大小；同库文件去重，不含缩略图及历史修订'
 
-export function MaterialLibraryViewControls({ preference, onChange }: ViewControlsProps) {
+export function MaterialLibraryViewControls({ preference, onChange, manualReorderEnabled = true }: ViewControlsProps) {
   return (
     <div className="material-library-view-toolbar" role="group" aria-label="素材库显示与排序">
       <NativeSegmentedControl
@@ -28,9 +29,9 @@ export function MaterialLibraryViewControls({ preference, onChange }: ViewContro
         ]}
       />
       <NativeMenu aria-label="素材库排序" value={preference.sort} onChange={(event) => onChange(normalizeMaterialLibraryViewPreference({ ...preference, sort: event.target.value }))}>
-        {MATERIAL_LIBRARY_SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        {MATERIAL_LIBRARY_SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{!manualReorderEnabled && option.value === 'manual' ? '默认顺序' : option.label}</option>)}
       </NativeMenu>
-      <small className="material-library-sort-note">置顶优先 · {preference.sort === 'manual' ? '可拖动调整顺序' : '切回默认顺序可拖动'}</small>
+      <small className="material-library-sort-note">置顶优先{manualReorderEnabled ? ` · ${preference.sort === 'manual' ? '可拖动调整顺序' : '切回默认顺序可拖动'}` : ''}</small>
     </div>
   )
 }

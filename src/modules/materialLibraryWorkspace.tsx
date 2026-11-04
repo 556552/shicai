@@ -52,6 +52,7 @@ import { orderMaterialGroups } from './materialGroupOrdering'
 import { sortMaterialLibraryGroups, type MaterialLibraryViewPreference } from './materialLibraryView'
 import { useMaterialLibraryViewPreference } from './useMaterialLibraryViewPreference'
 import { MaterialLibraryListHeading, MaterialLibraryRowMetadata, MaterialLibraryViewControls } from './MaterialLibraryViewControls'
+import { MaterialLibraryCardActions, MaterialLibraryCardButton, MaterialLibraryCardCopy } from './MaterialLibraryCard'
 import { useReorderableList } from '../ui/useReorderableList'
 import { ReorderHandle } from '../ui/ReorderHandle'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
@@ -480,8 +481,8 @@ export function MaterialLibraryWorkspace({
     if (requestedGroup) setHierarchyContext({ categoryId: requestedGroup.categoryId ?? null, libraryId: requestedGroup.id, requestVersion: requestedLibrary.version })
   }
 
-  if (hierarchyContext) return <section className="workspace-module-page material-hierarchy-page"><Suspense fallback={<div role="status">正在加载素材库结构…</div>}>
-    <MaterialHierarchyWorkspace key={hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} initialCategoryId={hierarchyContext.categoryId} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} busy={busy} statusOk={statusOk} pageSize={pageSize} onClose={() => setHierarchyContext(null)} onCreateGroup={onCreateGroup} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
+  if (hierarchyContext) return <section className="workspace-module-page material-library-page material-hierarchy-page"><Suspense fallback={<div role="status">正在加载素材库结构…</div>}>
+    <MaterialHierarchyWorkspace key={hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} initialCategoryId={hierarchyContext.categoryId} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => setHierarchyContext(null)} onCreateGroup={onCreateGroup} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
   </Suspense></section>
 
   return (
@@ -558,8 +559,8 @@ export function MaterialLibraryWorkspace({
               <label>
                 <span>素材库形式</span>
                 <NativeMenu aria-label="新素材库形式" value={newGroupContentMode} onChange={(event) => setNewGroupContentMode(event.target.value as 'direct' | 'modules')} disabled={!statusOk || busy}>
-                  <option value="direct">普通素材库（直接存放素材）</option>
-                  <option value="modules">模块式素材库（先管理模块，再存放素材）</option>
+                  <option value="direct">直接存放素材</option>
+                  <option value="modules">包含素材库</option>
                 </NativeMenu>
               </label>
               <label className="workspace-field-with-hint">
@@ -922,7 +923,7 @@ export function MaterialLibraryWorkspace({
                           autoFocus
                         />
                         <NativeTextArea aria-label={`素材库说明 ${group.name}`} value={renameGroupDescription} onChange={(event) => setRenameGroupDescription(event.target.value)} maxLength={2000} rows={2} disabled={busy} />
-                        <small>{group.contentMode === 'modules' ? `模块式素材库 · ${group.moduleCount ?? 0} 个模块 · ${group.aggregateEnabledCount ?? 0} 条可用素材` : `普通素材库 · ${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材`} · {categoryName}</small>
+                        <small>{group.contentMode === 'modules' ? `${group.moduleCount ?? 0} 个素材库 · ${group.aggregateEnabledCount ?? 0} 条可用素材` : `${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材`} · {categoryName}</small>
                       </span>
                     </div>
                   ) : organizing ? (
@@ -934,38 +935,19 @@ export function MaterialLibraryWorkspace({
                       disabled={!statusOk || busy}
                     >
                       <span className="material-library-selection-indicator">{selected ? <Check size={16} /> : null}</span>
-                      <MaterialCardCopy active={active} categoryName={categoryName} group={group} />
+                      <MaterialLibraryCardCopy active={active} locationLabel={categoryName} group={group} />
                     </NativeButton>
                   ) : (
-                    <NativeButton
-                      className="material-library-card-main"
-                      data-reorder-surface
-                      type="button"
-                      aria-current={active ? 'page' : undefined}
-                      onClick={(event) => openLibrary(group, event)}
-                      disabled={!statusOk || busy}
-                    >
-                      <WorkspaceIcon module="materials" size="card" />
-                      <MaterialCardCopy active={active} categoryName={categoryName} group={group} />
-                    </NativeButton>
+                    <MaterialLibraryCardButton group={group} active={active} locationLabel={categoryName} data-reorder-surface type="button" onClick={(event) => openLibrary(group, event)} disabled={!statusOk || busy} />
                   )}
                   {viewPreference.view === 'list' ? <MaterialLibraryRowMetadata group={group} /> : null}
                   {renamingGroupId !== group.id && !organizing ? (
-                    <div className="material-library-card-actions">
+                    <MaterialLibraryCardActions group={group} pinned={pinned} disabled={busy || !statusOk} onTogglePin={onTogglePinGroup} onOpenMenu={(event) => {
+                      const bounds = event.currentTarget.getBoundingClientRect()
+                      setContextMenu({ group, x: bounds.left, y: bounds.bottom })
+                    }}>
                       {viewPreference.sort === 'manual' ? <ReorderHandle label={`素材库 ${group.name}`} {...groupHandleProps(node)} /> : null}
-                      <NativeButton
-                        className="native-action-button compact quiet"
-                        type="button"
-                        aria-label={`${pinned ? '取消置顶' : '置顶'}素材库 ${group.name}`}
-                        aria-pressed={pinned}
-                        title={pinned ? '取消置顶素材库' : '置顶素材库'}
-                        onClick={() => onTogglePinGroup(group.id)}
-                        disabled={busy || !statusOk}
-                      >
-                        <Pin size={14} />
-                        <span>{pinned ? '已置顶' : '置顶'}</span>
-                      </NativeButton>
-                    </div>
+                    </MaterialLibraryCardActions>
                   ) : null}
                   {organizing || renamingGroupId === group.id ? (
                     <div className="material-library-card-actions">
@@ -1063,6 +1045,8 @@ export function MaterialLibraryWorkspace({
               setContextMenu(null)
               if (group) void onTogglePinGroup(group.id)
             }}>{contextMenu && pinnedGroupIds.includes(contextMenu.group.id) ? '取消置顶' : '置顶素材库'}</NativeButton>
+            {onCopyGroup ? <NativeButton role="menuitem" type="button" disabled={busy} onClick={() => { const group = contextMenu?.group; setContextMenu(null); if (group) void onCopyGroup(group) }}>复制素材库</NativeButton> : null}
+            {onArchiveGroup ? <NativeButton role="menuitem" type="button" disabled={busy} onClick={() => { const group = contextMenu?.group; setContextMenu(null); if (group) void onArchiveGroup(group) }}>归档素材库</NativeButton> : null}
             <NativeButton className="danger" role="menuitem" type="button" disabled={busy} onClick={() => {
               const group = contextMenu?.group
               setContextMenu(null)
@@ -1126,18 +1110,5 @@ function CategoryButton({ active, count, label, onClick }: { active: boolean; co
       <span>{label}</span>
       <small>{count}</small>
     </NativeButton>
-  )
-}
-
-function MaterialCardCopy({ active, categoryName, group }: { active: boolean; categoryName: string; group: MaterialGroup }) {
-  return (
-    <span className="material-library-card-copy">
-      <span className="material-library-card-title-line">
-        <strong>{group.name}</strong>
-        {active ? <em>当前</em> : null}
-      </span>
-      <small>{group.contentMode === 'modules' ? `模块式素材库 · ${group.moduleCount ?? 0} 个模块 · ${group.aggregateEnabledCount ?? 0} 条可用素材` : `普通素材库 · ${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材`} · {categoryName}</small>
-      {group.description ? <small className="material-library-description" title={group.description}>{group.description}</small> : null}
-    </span>
   )
 }
