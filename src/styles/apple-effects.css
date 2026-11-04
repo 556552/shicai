@@ -2089,7 +2089,8 @@
 .result-fullscreen .result-fullscreen-toolbar .result-fullscreen-menu { display: flex; flex-direction: column; gap: var(--apple-space-3); padding: var(--apple-space-4); }
 .result-fullscreen .result-fullscreen-toolbar .result-fullscreen-menu > strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
 .result-fullscreen .result-fullscreen-toolbar .result-fullscreen-menu :is(.result-fullscreen-menu-actions, .result-fullscreen-mode-options, .result-density-toggle) { display: flex; gap: var(--apple-space-2); padding: 0; }
-.result-fullscreen .result-fullscreen-toolbar .result-fullscreen-menu :is(.result-fullscreen-menu-actions, .result-fullscreen-mode-options, .result-density-toggle) > button { flex: 0 0 auto; width: auto; min-width: 64px; height: 36px; min-height: 36px; padding-inline: var(--apple-space-3); border: 1px solid var(--apple-immersive-separator); border-radius: var(--apple-radius-control); background: var(--apple-immersive-fill-strong); color: var(--apple-immersive-text); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
+/* 菜单按钮保留默认高度下限，随触控和文字缩放自然增高。 */
+.result-fullscreen .result-fullscreen-toolbar .result-fullscreen-menu :is(.result-fullscreen-menu-actions, .result-fullscreen-mode-options, .result-density-toggle) > button { flex: 0 0 auto; width: auto; min-width: 64px; height: auto; min-height: max(36px, var(--apple-control-height)); padding-inline: var(--apple-space-3); border: 1px solid var(--apple-immersive-separator); border-radius: var(--apple-radius-control); background: var(--apple-immersive-fill-strong); color: var(--apple-immersive-text); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }
 .result-fullscreen .result-fullscreen-toolbar .result-fullscreen-menu .result-fullscreen-menu-actions:last-child > button { min-width: 66px; }
 .result-fullscreen .result-fullscreen-toolbar .result-fullscreen-menu .result-density-toggle button.active, .result-fullscreen .result-fullscreen-toolbar .result-fullscreen-menu .result-fullscreen-mode-options button[aria-pressed='true'], .result-fullscreen .result-fullscreen-toolbar .result-fullscreen-menu .result-fullscreen-menu-actions > button[aria-pressed='true']:not(:last-child) { border-color: var(--apple-accent); background: var(--apple-immersive-fill-strong); font-weight: var(--apple-weight-bold); }
 .result-fullscreen .result-fullscreen-toolbar .result-fullscreen-menu .result-fullscreen-menu-actions:first-child { justify-content: space-between; }
@@ -2142,6 +2143,8 @@
 }
 
 .result-fullscreen .result-fullscreen-toolbar .result-fullscreen-menu .result-density-toggle { border: 0; background: transparent; box-shadow: none; }
+/* 菜单使用独立按钮和选中边框，不再叠加连续分段控件的滑动底片。 */
+.result-fullscreen-menu .result-density-toggle > .native-segmented-thumb { display: none; }
 .result-fullscreen .result-fullscreen-toolbar .result-fullscreen-menu .result-fullscreen-menu-actions:last-child > button:last-child { min-width: 80px; }
 
 .result-fullscreen.controls-hidden .result-fullscreen-header:not(:focus-within) .result-fullscreen-toolbar > :not([data-result-close]) { display: none; }

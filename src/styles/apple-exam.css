@@ -135,6 +135,8 @@
   color: var(--apple-text);
   background: transparent;
   font-size: var(--apple-type-subheadline);
+  /* 状态类切换不依赖 NativeButton 底座，保持所有分类按钮行高一致。 */
+  line-height: var(--apple-leading-caption);
   white-space: nowrap;
 }
 

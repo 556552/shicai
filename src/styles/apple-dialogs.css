@@ -2197,8 +2197,9 @@
 .apple-widget-preview-dialog .native-dialog-body{padding:0}
 .apple-widget-preview-dialog .apple-widget-preview-body{gap:var(--apple-space-3);padding:var(--apple-space-4)}
 .apple-widget-preview-dialog .apple-widget-preview-toolbar{display:block}
-.apple-widget-preview-toolbar .native-segmented{display:flex;width:100%;height: calc(var(--apple-control-height) + var(--apple-space-0-5));padding:var(--apple-segment-padding) var(--apple-space-1);gap:var(--apple-space-0-5);border-radius:var(--apple-radius-control);background:var(--apple-surface-secondary)}
-.apple-widget-preview-toolbar .native-segmented-option{flex:1;height:32px;min-height:32px;padding:0;border-radius:var(--apple-radius-field);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
+/* 轨道随公共分段按钮撑高，选中底片与按钮在缩放和触控下保持同高。 */
+.apple-widget-preview-toolbar .native-segmented{display:flex;width:100%;padding:var(--apple-segment-padding) var(--apple-space-1);gap:var(--apple-space-0-5);border-radius:var(--apple-radius-control);background:var(--apple-surface-secondary)}
+.apple-widget-preview-toolbar .native-segmented-option{flex:1;padding:0;border-radius:var(--apple-radius-field);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
 .apple-widget-preview-info{display:grid;gap:var(--apple-space-1)}
 .apple-widget-preview-info strong{font-size:var(--apple-type-section);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-form)}
 .apple-widget-preview-info p{margin:0;color:var(--apple-text-secondary);font-size:var(--apple-type-body);line-height:var(--apple-leading-form)}

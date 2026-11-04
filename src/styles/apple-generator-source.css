@@ -274,8 +274,9 @@
 .generator-page .generation-settings-level > div:first-child { gap: var(--apple-space-3); }
 .generator-page .generation-settings-level strong, .generator-core-rules > strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
 .generator-page .generation-settings-level small { font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
-.generator-page .native-segmented { height: 38px; gap: var(--apple-space-0-5); padding: var(--apple-segment-padding) var(--apple-space-1); }
-.generator-page .native-segmented-option { height: 32px; min-height: 32px; }
+/* 保留默认分段尺寸，轨道随文字缩放和触控按钮自然增高，避免裁切。 */
+.generator-page .native-segmented { gap: var(--apple-space-0-5); padding: var(--apple-segment-padding) var(--apple-space-1); }
+.generator-page .native-segmented-option { height: auto; min-height: max(var(--apple-control-height), calc(var(--apple-segment-height) - var(--apple-segment-padding) * 2)); }
 .generator-page .generation-display-settings { padding: 0; gap: var(--apple-space-3); border: 0; background: transparent; }
 .generator-page .generation-display-settings .result-display-mode label, .generator-page .preset-panel.compact > label, .generator-core-rules > label:not(.native-toggle) { display: grid; gap: var(--apple-space-1); }
 .generator-page .generation-display-settings .result-display-mode .native-select-label, .generator-page .preset-panel.compact > label > span, .generator-core-rules > label:not(.native-toggle) > span { color: var(--apple-text-secondary); font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-caption); }

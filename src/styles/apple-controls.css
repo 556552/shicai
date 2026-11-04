@@ -247,9 +247,14 @@ textarea {
   color: var(--apple-text-secondary);
 }
 
+.result-density-toggle button.active {
+  color: var(--apple-text);
+}
+
 /* Selected segment is a raised neutral thumb, never an accent fill — accent stays reserved for primary actions. */
+/* 结果密度已由 NativeSegmentedControl 绘制底片，避免重复选中背景和阴影。 */
 .tab.active,
-:is(.material-input-tabs, .result-density-toggle) button.active {
+.material-input-tabs button.active {
   color: var(--apple-text);
   background: var(--apple-segment-thumb);
   box-shadow: var(--apple-segment-thumb-shadow);
