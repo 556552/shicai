@@ -1,0 +1,195 @@
+.material-library-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  align-content: start;
+  gap: var(--apple-space-3);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.material-library-card {
+  position: relative;
+  min-width: 0;
+  min-height: 110px;
+  display: grid;
+  gap: var(--apple-space-3);
+  overflow: hidden;
+  padding: var(--apple-space-4);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-card);
+  background: var(--apple-surface-solid);
+}
+
+.material-library-card.selected {
+  /* 选中沿用全局身份色与淡底；操作按钮保持独立墨蓝角色。 */
+  border-color: var(--apple-selected);
+  background: var(--apple-selection-soft);
+}
+
+.material-library-card-main {
+  min-width: 0;
+  display: grid;
+  align-items: center;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+}
+
+.material-library-selection-indicator {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--apple-separator-strong);
+  border-radius: var(--apple-radius-control);
+  color: var(--apple-selected);
+  background: var(--apple-surface-secondary);
+}
+
+.material-library-card-copy {
+  min-width: 0;
+  display: grid;
+  gap: var(--apple-space-1);
+}
+
+.material-library-card-copy :is(strong, small),
+.material-library-row-metadata > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-library-card-copy strong {
+  font-size: var(--apple-type-body);
+}
+
+.material-library-card-copy small,
+.material-library-sort-note,
+.material-library-row-metadata,
+.material-library-list-heading {
+  color: var(--apple-text-secondary);
+  font-size: var(--apple-type-caption);
+}
+
+.material-library-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--apple-space-2);
+}
+
+.material-library-card-actions .native-action-button {
+  min-width: 72px;
+}
+
+/* 视图样式随素材库懒加载；按内容区宽度收拢列，分类栏调整后也能及时适配。 */
+.material-library-catalog {
+  container: material-library-catalog / inline-size;
+}
+
+.material-library-view-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--apple-space-2);
+}
+
+.material-library-view-toolbar .native-segmented-option > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--apple-space-1-5);
+}
+
+.material-library-grid[data-view="list"] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+
+/* 列标题与数据行共享列宽，卡片底座负责通用网格属性。 */
+.material-library-grid[data-view="list"] > :is(.material-library-card, .material-library-list-heading) {
+  grid-template-columns: minmax(0, 1fr) 23rem 8rem;
+  align-items: center;
+  gap: var(--apple-space-3);
+  padding: var(--apple-space-2) var(--apple-space-2-5);
+}
+
+.material-library-grid[data-view="list"] .material-library-card {
+  min-height: var(--apple-space-14);
+  border-radius: 0;
+}
+
+.material-library-list-heading {
+  display: grid;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--apple-separator);
+  background: var(--apple-surface-solid);
+}
+
+.material-library-row-metadata {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 5rem;
+  gap: var(--apple-space-3);
+}
+
+.material-library-list-heading .material-library-column-sort {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+}
+
+@media (max-width: 1320px), (max-height: 820px) {
+  .workspace-module-materials .material-library-page {
+    overflow-y: auto;
+  }
+
+  .workspace-module-materials .material-library-grid {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .workspace-module-materials .material-library-browser {
+    flex: 0 0 auto;
+  }
+}
+
+/* 窄内容区改成名称、操作一行，带标签的时间与容量下一行，避免横向滚动。 */
+@container material-library-catalog (max-width: 800px) {
+  .material-library-list-heading {
+    display: none;
+  }
+
+  .material-library-grid[data-view="list"] .material-library-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--apple-space-1-5) var(--apple-space-2);
+  }
+
+  .material-library-grid[data-view="list"] .material-library-card-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .material-library-row-metadata {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--apple-space-1) var(--apple-space-3);
+  }
+
+  .material-library-row-metadata > span::before {
+    margin-right: var(--apple-space-1);
+    color: var(--apple-text-tertiary);
+    content: attr(data-label);
+  }
+
+}

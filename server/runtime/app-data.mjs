@@ -383,6 +383,7 @@ async function loadDisplayFeedbackStats(conn) {
 }
 
 async function loadGroups(conn, options = {}) {
+  // 正文与有效文件分别聚合，避免附件/资源的一对多关联放大素材数量；同库共享文件按存储路径只计一次。
   const [rows] = await conn.query(`
     SELECT
       g.id,
@@ -397,17 +398,46 @@ async function loadGroups(conn, options = {}) {
       DATE_FORMAT(g.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
       DATE_FORMAT(g.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
       COALESCE(c.item_count, 0) AS item_count,
-      COALESCE(c.enabled_item_count, 0) AS enabled_item_count
+      COALESCE(c.enabled_item_count, 0) AS enabled_item_count,
+      COALESCE(c.content_bytes, 0) + COALESCE(f.file_bytes, 0) AS size_bytes,
+      DATE_FORMAT(c.updated_at, '%Y-%m-%d %H:%i:%s') AS item_updated_at,
+      DATE_FORMAT(f.updated_at, '%Y-%m-%d %H:%i:%s') AS file_updated_at
     FROM material_groups g
     LEFT JOIN (
       SELECT
         group_id,
         COUNT(id) AS item_count,
-        SUM(CASE WHEN enabled = 1 THEN 1 ELSE 0 END) AS enabled_item_count
+        SUM(CASE WHEN enabled = 1 THEN 1 ELSE 0 END) AS enabled_item_count,
+        SUM(OCTET_LENGTH(value)) AS content_bytes,
+        MAX(updated_at) AS updated_at
       FROM material_items
       WHERE deleted_at IS NULL
       GROUP BY group_id
     ) c ON c.group_id = g.id
+    LEFT JOIN (
+      SELECT group_id, SUM(file_size) AS file_bytes, MAX(updated_at) AS updated_at
+      FROM (
+        SELECT group_id, MAX(file_size) AS file_size, MAX(updated_at) AS updated_at
+        FROM (
+          SELECT i.group_id, a.file_path, a.file_size,
+            CASE WHEN a.created_at > i.updated_at THEN a.created_at ELSE i.updated_at END AS updated_at
+          FROM material_assets a
+          INNER JOIN material_items i ON i.id = a.item_id
+          WHERE i.deleted_at IS NULL
+          UNION ALL
+          SELECT group_id, file_path, file_size, updated_at
+          FROM library_files WHERE deleted_at IS NULL
+          UNION ALL
+          SELECT lf.group_id, r.file_path, r.file_size,
+            CASE WHEN r.created_at > lf.updated_at THEN r.created_at ELSE lf.updated_at END AS updated_at
+          FROM library_file_resources r
+          INNER JOIN library_files lf ON lf.id = r.file_id
+          WHERE lf.deleted_at IS NULL
+        ) stored_files
+        GROUP BY group_id, HEX(file_path)
+      ) unique_files
+      GROUP BY group_id
+    ) f ON f.group_id = g.id
     WHERE g.deleted_at IS NULL AND g.archived = 0
     ORDER BY g.sort_order ASC, g.id ASC
   `)
@@ -433,6 +463,8 @@ async function loadGroups(conn, options = {}) {
       updatedAt: row.updated_at,
       itemCount: Number(row.item_count),
       enabledCount: Number(row.enabled_item_count ?? 0),
+      sizeBytes: Number(row.size_bytes ?? 0),
+      lastUpdatedAt: [row.updated_at, row.item_updated_at, row.file_updated_at].filter(Boolean).sort().at(-1) ?? row.updated_at,
     }
   })
 }

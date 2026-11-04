@@ -1,0 +1,136 @@
+import { expect, test, type Page } from '@playwright/test'
+import { openCategories } from './material-category-fixture'
+
+const card = (page: Page, id: number) => page.locator(`.material-library-card[data-material-group-id="${id}"]`)
+const names = (page: Page) => page.locator('.material-library-card .material-library-card-title-line > strong')
+const sorter = (page: Page) => page.getByRole('combobox', { name: '素材库排序', exact: true })
+const groups = [
+  { id: 1, name: '素材10', categoryId: 1, itemCount: 8, sizeBytes: 2048, createdAt: '2026-11-01 09:00:00', updatedAt: '2026-11-01 09:00:00', lastUpdatedAt: '2026-11-04 12:00:00' },
+  { id: 2, name: '素材2', categoryId: 1, itemCount: 2, sizeBytes: 10240, createdAt: '2026-11-03 09:00:00', updatedAt: '2026-11-02 09:00:00' },
+  { id: 3, name: '素材1', categoryId: 1, itemCount: 10, sizeBytes: 512, createdAt: '2026-11-02 09:00:00', updatedAt: '2026-11-03 09:00:00' },
+  { id: 4, name: '置顶库', categoryId: 2, itemCount: 0, sizeBytes: 0, createdAt: '2026-10-01 09:00:00', updatedAt: '2026-10-01 09:00:00' },
+]
+
+test.use({ viewport: { width: 1600, height: 1000 } })
+
+test('library sorts use natural names, full timestamps and numeric sizes while keeping pins first', async ({ page }) => {
+  const state = await openCategories(page, { groups, settings: { pinnedMaterialGroupIds: [4] } })
+  const cases: Array<[string, string[]]> = [
+    ['name-asc', ['素材1', '素材2', '素材10']],
+    ['name-desc', ['素材10', '素材2', '素材1']],
+    ['created-asc', ['素材10', '素材1', '素材2']],
+    ['created-desc', ['素材2', '素材1', '素材10']],
+    ['updated-desc', ['素材10', '素材1', '素材2']],
+    ['updated-asc', ['素材2', '素材1', '素材10']],
+    ['size-desc', ['素材2', '素材10', '素材1']],
+    ['size-asc', ['素材1', '素材10', '素材2']],
+    ['count-desc', ['素材1', '素材10', '素材2']],
+    ['count-asc', ['素材2', '素材10', '素材1']],
+  ]
+  for (const [value, expected] of cases) {
+    await sorter(page).selectOption(value)
+    await expect(names(page)).toHaveText(['置顶库', ...expected])
+  }
+  await expect(page.getByRole('button', { name: /^拖动排序 素材库/ })).toHaveCount(0)
+  // 切回手动排序须完整恢复原顺序，展示排序不能改写共享顺序设置。
+  await sorter(page).selectOption('manual')
+  await expect(names(page)).toHaveText(['置顶库', '素材10', '素材2', '素材1'])
+  await expect(card(page, 1).getByRole('button', { name: '拖动排序 素材库 素材10', exact: true })).toBeVisible()
+  expect(state.settingsWrites).toHaveLength(0)
+})
+
+test('list view shows metadata, remembers the chosen view and sort, and still opens a library', async ({ page }) => {
+  await openCategories(page, { groups })
+  if (process.env.LIBRARY_VIEW_ARTIFACTS) await page.locator('.material-library-catalog').screenshot({ path: `${process.env.LIBRARY_VIEW_ARTIFACTS}/library-grid-desktop.png` })
+  await page.getByRole('radio', { name: '列表', exact: true }).click()
+  await sorter(page).selectOption('size-desc')
+  await expect(page.locator('.material-library-grid')).toHaveAttribute('data-view', 'list')
+  const metadata = card(page, 1).locator('.material-library-row-metadata')
+  await expect(metadata).toBeVisible()
+  await expect(metadata).toContainText('2026-11-01')
+  await expect(metadata).toContainText('2026-11-04')
+  await expect(metadata).toContainText('KB')
+  await page.reload()
+  await expect(page.getByRole('radio', { name: '列表', exact: true })).toBeChecked()
+  await expect(sorter(page)).toHaveValue('size-desc')
+  await expect(names(page)).toHaveText(['素材2', '素材10', '素材1', '置顶库'])
+  if (process.env.LIBRARY_VIEW_ARTIFACTS) await page.locator('.material-library-catalog').screenshot({ path: `${process.env.LIBRARY_VIEW_ARTIFACTS}/library-list-desktop.png` })
+  await card(page, 1).locator('.material-library-card-main').click()
+  await expect(page.locator('.material-library-dialog')).toBeVisible()
+})
+
+test('list organizing preserves selection when sort or view changes', async ({ page }) => {
+  await openCategories(page, { groups })
+  await page.getByRole('radio', { name: '列表', exact: true }).click()
+  await page.getByRole('button', { name: '整理素材库', exact: true }).click()
+  await card(page, 2).locator('.material-library-card-main').click()
+  await expect(card(page, 2).locator('.material-library-card-main')).toHaveAttribute('aria-pressed', 'true')
+  await sorter(page).selectOption('name-asc')
+  await expect(page.getByRole('group', { name: '批量整理素材库', exact: true })).toContainText('已选 1 个')
+  await expect(card(page, 2).locator('.material-library-card-main')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('radio', { name: '卡片', exact: true }).click()
+  await expect(page.locator('.material-library-grid')).toHaveAttribute('data-view', 'grid')
+  await expect(card(page, 2).locator('.material-library-card-main')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: '退出整理', exact: true }).click()
+  await expect(page.getByRole('group', { name: '批量整理素材库', exact: true })).toHaveCount(0)
+})
+
+test('list layout remains usable on a narrow screen with long names', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openCategories(page, { groups: [{ ...groups[0], name: '一个很长的素材库名称用于检查移动端横条显示是否发生横向溢出', description: '说明也需要保持在可用宽度内' }] })
+  await page.getByRole('radio', { name: '列表', exact: true }).click()
+  await expect(card(page, 1).locator('.material-library-card-main')).toBeVisible()
+  await expect(card(page, 1).locator('.material-library-row-metadata')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+  expect(await card(page, 1).evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+  if (process.env.LIBRARY_VIEW_ARTIFACTS) await page.screenshot({ path: `${process.env.LIBRARY_VIEW_ARTIFACTS}/library-list-mobile.png` })
+  await page.getByRole('radio', { name: '卡片', exact: true }).click()
+  await expect(page.locator('.material-library-grid')).toHaveAttribute('data-view', 'grid')
+})
+
+test('desktop list column headings toggle sorting in both directions', async ({ page }) => {
+  await openCategories(page, { groups, settings: { pinnedMaterialGroupIds: [4] } })
+  await page.getByRole('radio', { name: '列表', exact: true }).click()
+  const heading = page.getByRole('button', { name: '按名称排序', exact: true })
+  await heading.click()
+  await expect(sorter(page)).toHaveValue('name-asc')
+  await expect(heading).toHaveAttribute('aria-pressed', 'true')
+  await expect(names(page)).toHaveText(['置顶库', '素材1', '素材2', '素材10'])
+  await heading.click()
+  await expect(sorter(page)).toHaveValue('name-desc')
+  await expect(names(page)).toHaveText(['置顶库', '素材10', '素材2', '素材1'])
+})
+
+test('sorting precedes library pagination and category scope changes preserve view preferences', async ({ page }) => {
+  // 素材库每页为80个；让最大的库排在原数组尾部，覆盖先分页再排序的错误实现。
+  const manyGroups = Array.from({ length: 85 }, (_, index) => ({
+    id: index + 1,
+    name: `素材${index + 1}`,
+    categoryId: index === 83 ? 2 : index === 84 || index % 2 === 1 ? 11 : 1,
+    sizeBytes: index === 84 ? 1_000_000 : index + 1,
+  }))
+  await openCategories(page, { groups: manyGroups })
+  await page.getByRole('radio', { name: '列表', exact: true }).click()
+  await sorter(page).selectOption('size-desc')
+  await expect(names(page)).toHaveCount(80)
+  await expect(names(page).first()).toHaveText('素材85')
+  await page.getByRole('button', { name: '继续显示 5 个素材库', exact: true }).click()
+  await expect(names(page)).toHaveCount(85)
+  await sorter(page).selectOption('name-asc')
+  await expect(names(page)).toHaveCount(80)
+  await expect(names(page).first()).toHaveText('素材1')
+  await sorter(page).selectOption('size-desc')
+  await expect(names(page)).toHaveCount(80)
+  await sorter(page).selectOption('name-asc')
+  await page.locator('.material-category-outline .category-outline-tree [data-category-key="category:1"] .category-outline-label').click()
+  await expect(names(page)).toHaveCount(80)
+  await page.getByRole('button', { name: '继续显示 4 个素材库', exact: true }).click()
+  await expect(names(page)).toHaveCount(84)
+  await page.getByRole('button', { name: '包含子分类', exact: true }).click()
+  await expect(names(page)).toHaveCount(42)
+  await page.getByRole('button', { name: '仅当前分类', exact: true }).click()
+  await page.locator('.material-category-outline .category-outline-tree [data-category-key="category:2"] .category-outline-label').click()
+  await expect(names(page)).toHaveText(['素材84'])
+  await expect(page.locator('.material-library-grid')).toHaveAttribute('data-view', 'list')
+  await expect(sorter(page)).toHaveValue('name-asc')
+})

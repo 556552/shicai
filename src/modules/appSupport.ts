@@ -222,6 +222,10 @@ export type MaterialGroup = {
   updatedAt: string
   itemCount: number
   enabledCount?: number
+  /** 有效正文 UTF-8 字节与按路径去重的附件/原文件/资源字节，不含缩略图和历史修订。 */
+  sizeBytes?: number
+  /** 库信息、有效素材与原文件的最近更新时间；保留 updatedAt 原有的库信息语义。 */
+  lastUpdatedAt?: string
 }
 
 export type MaterialCategory = {

@@ -13,6 +13,7 @@ import {
 } from 'react'
 import '../styles/apple-category-outline.css'
 import '../styles/apple-material-category-tree.css'
+import '../styles/apple-material-library-view.css'
 import {
   categoryIdForNewGroup,
   createMaterialCategoryIndex,
@@ -47,6 +48,9 @@ import {
 import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
 import { materialCategoryReorder } from './materialCategoryOrdering'
 import { orderMaterialGroups } from './materialGroupOrdering'
+import { sortMaterialLibraryGroups, type MaterialLibraryViewPreference } from './materialLibraryView'
+import { useMaterialLibraryViewPreference } from './useMaterialLibraryViewPreference'
+import { MaterialLibraryListHeading, MaterialLibraryRowMetadata, MaterialLibraryViewControls } from './MaterialLibraryViewControls'
 import { useReorderableList } from '../ui/useReorderableList'
 import { ReorderHandle } from '../ui/ReorderHandle'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
@@ -161,16 +165,20 @@ export function MaterialLibraryWorkspace({
   const [savingCategoryOrder, setSavingCategoryOrder] = useState(false)
   const categoryOrderDisabled = busy || !statusOk || savingCategoryOrder
   const outlinePreference = useMaterialCategoryOutlinePreference(dbConfig, 'library', categories, categoryIndex)
+  const { preference: viewPreference, setPreference: setViewPreference } = useMaterialLibraryViewPreference(dbConfig)
   const sidebarWidth = outlinePreference.sidebarWidth
   const rememberedCategoryParent = readMaterialCategoryParentPreference(dbConfig)
-  const [pagination, setPagination] = useState({ key: `all:${pageSize}`, count: pageSize })
+  const [pagination, setPagination] = useState({ key: `all:${includeDescendants}:${viewPreference.sort}:${pageSize}`, count: pageSize })
   const effectiveCategoryFilter = typeof categoryFilter === 'number' && !categories.some((category) => category.id === categoryFilter)
     ? 'all'
     : categoryFilter
-  const paginationKey = `${effectiveCategoryFilter}:${pageSize}`
+  const paginationKey = `${effectiveCategoryFilter}:${includeDescendants}:${viewPreference.sort}:${pageSize}`
   const visibleGroupCount = pagination.key === paginationKey ? pagination.count : pageSize
   const pinnedGroupSet = useMemo(() => new Set(pinnedGroupIds), [pinnedGroupIds])
-  const orderedGroups = useMemo(() => orderMaterialGroups(groups, pinnedGroupIds, groupOrderIds), [groups, pinnedGroupIds, groupOrderIds])
+  const orderedGroups = useMemo(
+    () => sortMaterialLibraryGroups(orderMaterialGroups(groups, pinnedGroupIds, groupOrderIds), viewPreference.sort, pinnedGroupSet),
+    [groups, pinnedGroupIds, groupOrderIds, viewPreference.sort, pinnedGroupSet],
+  )
   const filteredGroups = useMemo(
     () => materialGroupsForCategory(orderedGroups, effectiveCategoryFilter, categories, includeDescendants, categoryIndex),
     [categories, categoryIndex, effectiveCategoryFilter, orderedGroups, includeDescendants],
@@ -216,11 +224,11 @@ export function MaterialLibraryWorkspace({
     key: String(group.id),
     // 同分类且同置顶状态才能直接换位，不能拖动时隐式变更归属或取消置顶。
     parentKey: `${group.categoryId ?? 'root'}:${pinnedGroupSet.has(group.id)}`,
-    draggable: renamingGroupId === null && !organizing,
+    draggable: viewPreference.sort === 'manual' && renamingGroupId === null && !organizing,
   }))
   const { rootRef: groupOrderRef, rowProps: groupRowProps, handleProps: groupHandleProps } = useReorderableList(groupNodes, (source, target, position) => {
     void onReorderGroup(Number(source), Number(target), position)
-  }, undefined, busy || !statusOk, 'grid')
+  }, undefined, busy || !statusOk || viewPreference.sort !== 'manual', viewPreference.view === 'list' ? 'vertical' : 'grid')
   const onboardingGroup = selectedGroup ?? groups[0] ?? null
   const showOnboarding = !organizing && onboardingGroup !== null && libraryMaterialTotalCount === 0
 
@@ -244,9 +252,17 @@ export function MaterialLibraryWorkspace({
 
   function showCategory(filter: MaterialCategoryFilter) {
     setCategoryFilter(filter)
-    setPagination({ key: `${filter}:${pageSize}`, count: pageSize })
+    setPagination({ key: `${filter}:${includeDescendants}:${viewPreference.sort}:${pageSize}`, count: pageSize })
     setSelectedGroupIds(new Set())
     setCategoryAssignment('')
+  }
+
+  function changeViewPreference(preference: MaterialLibraryViewPreference) {
+    setViewPreference(preference)
+    // 切回曾加载更多的排序也从第一页开始，避免复用旧 pagination.key 恢复过量卡片。
+    if (preference.sort !== viewPreference.sort) {
+      setPagination({ key: `${effectiveCategoryFilter}:${includeDescendants}:${preference.sort}:${pageSize}`, count: pageSize })
+    }
   }
 
   function toggleOrganizing() {
@@ -774,6 +790,7 @@ export function MaterialLibraryWorkspace({
         </aside>
 
         <div className={showOnboarding ? 'material-library-catalog onboarding-visible' : 'material-library-catalog'}>
+          <MaterialLibraryViewControls preference={viewPreference} onChange={changeViewPreference} />
           {typeof effectiveCategoryFilter === 'number' ? (
             <div className="material-category-scope-bar">
               <span>
@@ -784,7 +801,10 @@ export function MaterialLibraryWorkspace({
                 className={includeDescendants ? 'native-action-button active' : 'native-action-button'}
                 type="button"
                 aria-pressed={includeDescendants}
-                onClick={() => setIncludeDescendants((current) => !current)}
+                onClick={() => {
+                  setIncludeDescendants(!includeDescendants)
+                  setPagination({ key: `${effectiveCategoryFilter}:${!includeDescendants}:${viewPreference.sort}:${pageSize}`, count: pageSize })
+                }}
               >
                 {includeDescendants ? '包含子分类' : '仅当前分类'}
               </NativeButton>
@@ -817,7 +837,8 @@ export function MaterialLibraryWorkspace({
             </div>
           ) : null}
 
-          <div className="material-library-grid" role="group" aria-label="素材库列表" ref={groupOrderRef}>
+          <div className="material-library-grid" data-view={viewPreference.view} role="group" aria-label="素材库列表" ref={groupOrderRef}>
+            {viewPreference.view === 'list' && listedGroups.length ? <MaterialLibraryListHeading preference={viewPreference} onChange={changeViewPreference} /> : null}
             {listedGroups.length ? visibleGroups.map((group, index) => {
               const node = groupNodes[index]
               const pinned = pinnedGroupSet.has(group.id)
@@ -887,9 +908,10 @@ export function MaterialLibraryWorkspace({
                       <MaterialCardCopy active={active} categoryName={categoryName} group={group} />
                     </NativeButton>
                   )}
+                  {viewPreference.view === 'list' ? <MaterialLibraryRowMetadata group={group} /> : null}
                   {renamingGroupId !== group.id && !organizing ? (
                     <div className="material-library-card-actions">
-                      <ReorderHandle label={`素材库 ${group.name}`} {...groupHandleProps(node)} />
+                      {viewPreference.sort === 'manual' ? <ReorderHandle label={`素材库 ${group.name}`} {...groupHandleProps(node)} /> : null}
                       <NativeButton
                         className="native-action-button compact quiet"
                         type="button"
