@@ -35,4 +35,20 @@ describe('material group ordering', () => {
     expect(materialGroupReorder(groups, 1, 3, 'before', [2, 3, 1], [], true)).toEqual({ pinnedMaterialGroupIds: [2, 1, 3] })
     expect(materialGroupReorder(groups, 4, 1, 'before', [], [], true)).toBeNull()
   })
+
+  it('sorts modules only within their parent library while preserving the rest of the saved order', () => {
+    const libraries = [
+      ...groups,
+      { id: 7, categoryId: 10, parentGroupId: 1 },
+      { id: 8, categoryId: 10, parentGroupId: 2 },
+      { id: 9, categoryId: 10, parentGroupId: 1 },
+    ]
+    const order = [1, 7, 8, 9, 2, 3, 4, 5, 6]
+    expect(materialGroupReorder(libraries, 9, 7, 'before', [], order)).toEqual({ materialGroupOrderIds: [1, 9, 7, 8, 2, 3, 4, 5, 6] })
+    expect(materialGroupReorder(libraries, 9, 8, 'before', [], order)).toBeNull()
+    expect(materialGroupReorder(libraries, 9, 1, 'before', [], order)).toBeNull()
+    expect(materialGroupReorder(libraries, 9, 7, 'before', [7, 8, 9], order)).toEqual({ pinnedMaterialGroupIds: [9, 7, 8] })
+    expect(materialGroupReorder(libraries, 9, 8, 'before', [7, 8, 9], order)).toBeNull()
+    expect(materialGroupReorder(libraries, 9, 8, 'before', [7, 8, 9], order, true)).toEqual({ pinnedMaterialGroupIds: [7, 9, 8] })
+  })
 })

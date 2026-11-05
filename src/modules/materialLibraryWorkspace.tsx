@@ -53,7 +53,7 @@ import { filterMaterialLibraryGroups, sortMaterialLibraryGroups, type MaterialLi
 import { useMaterialLibraryViewPreference } from './useMaterialLibraryViewPreference'
 import { MaterialLibraryCatalogScope, MaterialLibraryListHeading, MaterialLibraryRowMetadata, MaterialLibraryViewControls } from './MaterialLibraryViewControls'
 import { MaterialLibraryCardActions, MaterialLibraryCardButton, MaterialLibraryCardCopy } from './MaterialLibraryCard'
-import { useReorderableList } from '../ui/useReorderableList'
+import { useMaterialLibraryReorder, type MaterialLibraryReorderAction } from './useMaterialLibraryReorder'
 import { ReorderHandle } from '../ui/ReorderHandle'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
@@ -93,7 +93,7 @@ export type MaterialLibraryWorkspaceProps = {
   onTogglePinGroup: (groupId: number) => void | Promise<boolean>
   pinnedGroupIds: number[]
   groupOrderIds: number[]
-  onReorderGroup: (sourceId: number, targetId: number, position: 'before' | 'after') => Promise<boolean>
+  onReorderGroup: MaterialLibraryReorderAction
 }
 
 /** Owns the transient organizing state so the App shell remains a thin domain orchestrator. */
@@ -237,15 +237,10 @@ export function MaterialLibraryWorkspace({
   const listedGroups = organizing ? filteredGroups : catalogGroups
   const visibleGroups = listedGroups.slice(0, visibleGroupCount)
   const hasMoreGroups = visibleGroupCount < listedGroups.length
-  const groupNodes = visibleGroups.map((group) => ({
-    key: String(group.id),
-    // 同分类且同置顶状态才能直接换位，不能拖动时隐式变更归属或取消置顶。
-    parentKey: `${group.categoryId ?? 'root'}:${pinnedGroupSet.has(group.id)}`,
-    draggable: viewPreference.sort === 'manual' && renamingGroupId === null && !organizing,
-  }))
-  const { rootRef: groupOrderRef, rowProps: groupRowProps, handleProps: groupHandleProps } = useReorderableList(groupNodes, (source, target, position) => {
-    void onReorderGroup(Number(source), Number(target), position)
-  }, undefined, busy || !statusOk || viewPreference.sort !== 'manual', viewPreference.view === 'list' ? 'vertical' : 'grid')
+  const { nodes: groupNodes, rootRef: groupOrderRef, rowProps: groupRowProps, handleProps: groupHandleProps } = useMaterialLibraryReorder({
+    visibleGroups, pinnedIds: pinnedGroupSet, preference: viewPreference,
+    disabled: busy || !statusOk || renamingGroupId !== null || organizing, onReorder: onReorderGroup,
+  })
   const onboardingGroup = (selectedGroup?.contentMode !== 'modules' ? selectedGroup : null) ?? groups.find((group) => group.parentGroupId == null && group.contentMode !== 'modules') ?? null
   const showOnboarding = !searching && !organizing && onboardingGroup !== null && libraryMaterialTotalCount === 0
 
@@ -495,7 +490,7 @@ export function MaterialLibraryWorkspace({
   }
 
   if (hierarchyContext) return <section className="workspace-module-page material-library-page material-hierarchy-page"><Suspense fallback={<div role="status">正在加载素材库结构…</div>}>
-    <MaterialHierarchyWorkspace key={hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} initialCategoryId={hierarchyContext.categoryId} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => setHierarchyContext(null)} onCreateGroup={onCreateGroup} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
+    <MaterialHierarchyWorkspace key={hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} initialCategoryId={hierarchyContext.categoryId} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} onReorderGroup={onReorderGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => setHierarchyContext(null)} onCreateGroup={onCreateGroup} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
   </Suspense></section>
 
   return (

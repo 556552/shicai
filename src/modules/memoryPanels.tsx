@@ -19,6 +19,7 @@ import '../styles/apple-memory-dialogs.css'
 import {
   errorMessage,
   memorySourceName,
+  moveArrayItem,
   splitDisplayConfigList,
   type AppSettings,
   type MaterialGroup,
@@ -47,6 +48,8 @@ import { NativeAssetIcon } from '../ui/NativeAssetIcon'
 import memoryEmptyBrainAsset from '../assets/memory/brain-empty.svg'
 import memoryCurveAsset from '../assets/memory/curve.svg'
 import { runUiAction } from '../ui/asyncAction'
+import { ReorderHandle } from '../ui/ReorderHandle'
+import { useReorderableList } from '../ui/useReorderableList'
 
 const MemoryConfigurationDialog = lazy(() => import('./memoryDialogs').then(module => ({ default: module.MemoryConfigurationDialog })))
 
@@ -126,27 +129,26 @@ const MEMORY_ALGORITHM_TEMPLATES: Array<{ label: string; daily: number; retentio
   { label: '强化模板', daily: 120, retention: 0.93, mode: 'intensive' },
 ]
 
-type MemoryReviewOrderAction = {
-  type: 'move'
-  id: number
-  direction: -1 | 1
-  reviewIds: number[]
-}
+type MemoryReviewPlacement = 'before' | 'after'
+type MemoryReviewOrderAction = { id: number; reviewIds: number[] } & (
+  | { type: 'move'; direction: -1 | 1 }
+  | { type: 'reorder'; targetId: number; position: MemoryReviewPlacement }
+)
 
 function memoryReviewOrderReducer(order: number[], action: MemoryReviewOrderAction) {
-  const reviewIds = [...new Set(action.reviewIds)]
+  const reviewIds = new Set(action.reviewIds)
+  const orderedIds = new Set(order)
   const merged = [
-    ...order.filter((id) => reviewIds.includes(id)),
-    ...reviewIds.filter((id) => !order.includes(id)),
+    ...order.filter((id) => reviewIds.has(id)),
+    ...[...reviewIds].filter((id) => !orderedIds.has(id)),
   ]
   const index = merged.indexOf(action.id)
-  const nextIndex = index + action.direction
-  if (index < 0 || nextIndex < 0 || nextIndex >= merged.length) return merged
-  const next = [...merged]
-  const moved = next[index]
-  next[index] = next[nextIndex]
-  next[nextIndex] = moved
-  return next
+  if (index < 0) return merged
+  if (action.type === 'move') return moveArrayItem(merged, index, index + action.direction)
+  const targetIndex = merged.indexOf(action.targetId)
+  if (targetIndex < 0 || index === targetIndex) return merged
+  const nextIndex = targetIndex + (action.position === 'after' ? 1 : 0) - (index < targetIndex ? 1 : 0)
+  return moveArrayItem(merged, index, nextIndex)
 }
 
 function applyMemoryReviewOrder(reviews: MemoryReview[], order: number[]) {
@@ -165,6 +167,7 @@ export function useMemoryReviewOrder(reviews: MemoryReview[]) {
   return {
     orderedReviews,
     moveReview: (id: number, direction: -1 | 1) => dispatch({ type: 'move', id, direction, reviewIds }),
+    reorderReview: (id: number, targetId: number, position: MemoryReviewPlacement) => dispatch({ type: 'reorder', id, targetId, position, reviewIds }),
   }
 }
 
@@ -179,6 +182,7 @@ export type MemoryDueReviewPanelProps = {
   onBeginReview: (review: MemoryReview) => void | Promise<void>
   onLoadTimeline: (review: MemoryReview) => void | Promise<void>
   onMoveReview: (id: number, direction: -1 | 1) => void
+  onReorderReview: (id: number, targetId: number, position: MemoryReviewPlacement) => void
   onUpdateReview: (review: MemoryReview, status: Extract<MemoryReview['status'], 'postponed' | 'skipped'>) => void | Promise<void>
 }
 
@@ -193,12 +197,19 @@ export function MemoryDueReviewPanel({
   onBeginReview,
   onLoadTimeline,
   onMoveReview,
+  onReorderReview,
   onUpdateReview,
 }: MemoryDueReviewPanelProps) {
+  // 虚拟列表会卸载滚出窗口的拖动手柄，长队列继续用现有上下移动操作。
+  const reorderable = reviews.length > 1 && reviews.length <= MEMORY_VIRTUAL_THRESHOLD
+  const nodes = useMemo(() => reorderable ? reviews.map((review) => ({ key: String(review.id) })) : [], [reorderable, reviews])
+  const { rootRef, rowProps, handleProps } = useReorderableList(nodes, reorderable ? (source, target, position) => {
+    onReorderReview(Number(source), Number(target), position)
+  } : undefined, undefined, busy)
   const panelClassName = ['memory-section memory-due-panel', !reviews.length && 'memory-due-empty', className].filter(Boolean).join(' ')
 
   return (
-    <section className={panelClassName}>
+    <div className={panelClassName} ref={rootRef}>
       <div className="memory-section-head">
         <div>
           <span className="eyebrow">今日与逾期</span>
@@ -230,9 +241,11 @@ export function MemoryDueReviewPanel({
         rowHeight={MEMORY_VIRTUAL_ROW_HEIGHT}
         overscan={IMPORT_REPORT_OVERSCAN}
         className="memory-review-list"
+        containerProps={{ role: 'group', 'aria-label': '当前复习顺序' }}
         renderRow={(review, index) => (
-          <article className="memory-review-row" key={review.id}>
+          <article className="memory-review-row" key={review.id} {...(reorderable ? rowProps(nodes[index]) : {})}>
             <div className="memory-review-main">
+              {reorderable ? <ReorderHandle label={memorySourceName(review)} style={{ marginInlineEnd: 'var(--apple-space-2)' }} {...handleProps(nodes[index])} /> : null}
               <strong>{memorySourceName(review)}</strong>
               <span>
                 第 {review.reviewCount + 1} 次 · {review.intervalLabel} · 到期 {review.effectiveDueAt}
@@ -328,7 +341,7 @@ export function MemoryDueReviewPanel({
           />
         )}
       />
-    </section>
+    </div>
   )
 }
 

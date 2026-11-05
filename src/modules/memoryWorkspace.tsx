@@ -97,7 +97,7 @@ export function MemoryWorkspace({
     () => Math.max(1, ...(data?.reviewDayCounts?.map((day) => day.count) ?? [0])),
     [data?.reviewDayCounts],
   )
-  const { orderedReviews, moveReview } = useMemoryReviewOrder(data?.dueReviews ?? [])
+  const { orderedReviews, moveReview, reorderReview } = useMemoryReviewOrder(data?.dueReviews ?? [])
 
   return (
     <div className="tab-page memory-page workspace-module-page workspace-module-memory memory-workspace-page">
@@ -128,6 +128,7 @@ export function MemoryWorkspace({
             onBeginReview={onBeginReview}
             onLoadTimeline={onLoadTimeline}
             onMoveReview={moveReview}
+            onReorderReview={reorderReview}
             onUpdateReview={onUpdateReview}
           />
         ) : (

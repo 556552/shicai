@@ -2,8 +2,23 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openCategories } from './material-category-fixture'
 import { selectLibraryGenerationNavigationScope } from './generation-navigation-scope'
 
-const card = (page: Page, id: number) => page.locator(`.material-library-card[data-material-group-id="${id}"]`)
-const cardNames = (page: Page) => page.locator('.material-library-card .material-library-card-title-line > strong')
+const card = (scope: Page | Locator, id: number) => scope.locator(`.material-library-card[data-material-group-id="${id}"]`)
+const cardNames = (scope: Page | Locator) => scope.locator('.material-library-card .material-library-card-title-line > strong')
+const structure = (page: Page) => page.getByLabel('素材库结构管理', { exact: true })
+const reorderHandle = (scope: Page | Locator, name: string) => scope.getByRole('button', { name: `拖动排序 素材库 ${name}`, exact: true })
+const hierarchyGroups = [
+  { id: 1, name: '分类普通库甲', categoryId: 1 },
+  { id: 2, name: '分类普通库乙', categoryId: 1 },
+  { id: 3, name: '子分类普通库', categoryId: 11 },
+  { id: 10, name: '课程父库', categoryId: 1, contentMode: 'modules' as const, itemCount: 0, enabledCount: 0, moduleCount: 4, availableModuleCount: 4, aggregateItemCount: 4, aggregateEnabledCount: 4 },
+  { id: 11, name: '课程模块甲', categoryId: 1, parentGroupId: 10 },
+  { id: 12, name: '课程模块乙', categoryId: 1, parentGroupId: 10 },
+  { id: 13, name: '课程模块丙', categoryId: 1, parentGroupId: 10, description: '顺序演练' },
+  { id: 14, name: '课程模块丁', categoryId: 1, parentGroupId: 10, description: '顺序演练' },
+  { id: 20, name: '另一父库', categoryId: 1, contentMode: 'modules' as const, itemCount: 0, enabledCount: 0, moduleCount: 2, availableModuleCount: 2, aggregateItemCount: 2, aggregateEnabledCount: 2 },
+  { id: 21, name: '另一模块甲', categoryId: 1, parentGroupId: 20 },
+  { id: 22, name: '另一模块乙', categoryId: 1, parentGroupId: 20 },
+]
 
 async function dragHandle(page: Page, handle: Locator, target: Locator, grid = false, accepted = true) {
   await handle.scrollIntoViewIfNeeded()
@@ -16,8 +31,25 @@ async function dragHandle(page: Page, handle: Locator, target: Locator, grid = f
     await expect(target).toHaveAttribute('data-reorder-edge', /top|left/)
     // 实际 hover/selected 样式不能盖住插入线。
     await expect.poll(() => target.evaluate((element) => getComputedStyle(element).boxShadow)).toContain('inset')
-  }
+  } else await expect(target).not.toHaveAttribute('data-reorder-edge', /./)
   await page.mouse.up()
+}
+
+async function touchDragHandle(page: Page, handle: Locator, target: Locator) {
+  await handle.scrollIntoViewIfNeeded()
+  const from = (await handle.boundingBox())!
+  const to = (await target.boundingBox())!
+  const session = await page.context().newCDPSession(page)
+  const x = from.x + from.width / 2
+  const y = from.y + from.height / 2
+  try {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 12 }] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: to.x + to.width / 2, y: to.y + to.height / 4 }] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  } finally {
+    await session.detach()
+  }
 }
 
 test('generation source uses the same pinned categories and library order as the material workspace', async ({ page }) => {
@@ -65,6 +97,53 @@ test('library cards show pins and save same-category dragging while failed write
   await expect(cardNames(page)).toHaveText(['丙库', '甲库', '乙库', '跨分类库'])
 })
 
+test('classification and parent library ordering share manual order while keeping sibling scopes separate', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const state = await openCategories(page, { groups: hierarchyGroups, settings: { pinnedMaterialGroupIds: [11, 12] } })
+  const workspace = structure(page)
+  const names = cardNames(workspace)
+  await page.getByRole('button', { name: '素材库与模块管理', exact: true }).click()
+  await expect(names).toHaveText(['分类普通库甲', '分类普通库乙', '子分类普通库', '课程父库', '另一父库'])
+  await card(workspace, 2).locator('.material-library-card-main').dragTo(card(workspace, 1), { targetPosition: { x: 24, y: 24 } })
+  await expect(names).toHaveText(['分类普通库乙', '分类普通库甲', '子分类普通库', '课程父库', '另一父库'])
+  await expect(page.locator('.material-library-dialog')).toHaveCount(0)
+  expect(state.settingsWrites.at(-1)?.materialGroupOrderIds).toEqual([2, 1, 3, 10, 11, 12, 13, 14, 20, 21, 22])
+  const writesAfterRoot = state.settingsWrites.length
+  await dragHandle(page, reorderHandle(workspace, '子分类普通库'), card(workspace, 1), true, false)
+  expect(state.settingsWrites).toHaveLength(writesAfterRoot)
+
+  const openParent = (name: string) => workspace.getByRole('button', { name: `打开素材库 ${name}`, exact: true }).click()
+  const returnToLibraries = () => workspace.getByRole('button', { name: '返回库列表', exact: true }).click()
+  await openParent('课程父库')
+  await workspace.getByRole('radio', { name: '列表', exact: true }).click()
+  await expect(names).toHaveText(['课程模块甲', '课程模块乙', '课程模块丙', '课程模块丁'])
+  await workspace.getByRole('searchbox', { name: '查找素材库', exact: true }).fill('顺序演练')
+  await expect(names).toHaveText(['课程模块丙', '课程模块丁'])
+  await dragHandle(page, reorderHandle(workspace, '课程模块丁'), card(workspace, 13))
+  await expect(names).toHaveText(['课程模块丁', '课程模块丙'])
+  expect(state.settingsWrites.at(-1)?.materialGroupOrderIds).toEqual([2, 1, 3, 10, 11, 12, 14, 13, 20, 21, 22])
+  await workspace.getByRole('button', { name: '清除搜索', exact: true }).click()
+  await reorderHandle(workspace, '课程模块乙').press('Alt+ArrowUp')
+  const savedModules = ['课程模块乙', '课程模块甲', '课程模块丁', '课程模块丙']
+  await expect(names).toHaveText(savedModules)
+  expect(state.settingsWrites.at(-1)?.pinnedMaterialGroupIds).toEqual([12, 11])
+  const writesAfterModules = state.settingsWrites.length
+  await dragHandle(page, reorderHandle(workspace, '课程模块丙'), card(workspace, 11), false, false)
+  expect(state.settingsWrites).toHaveLength(writesAfterModules)
+
+  const sort = workspace.getByRole('combobox', { name: '素材库排序', exact: true })
+  await sort.selectOption('name-asc')
+  await expect(workspace.getByRole('button', { name: /^拖动排序 素材库 / })).toHaveCount(0)
+  await sort.selectOption('manual')
+  await expect(names).toHaveText(savedModules)
+  await returnToLibraries()
+  await openParent('另一父库')
+  await expect(names).toHaveText(['另一模块甲', '另一模块乙'])
+  await returnToLibraries()
+  await openParent('课程父库')
+  await expect(names).toHaveText(savedModules)
+})
+
 test('global pinned shortcuts can reorder across categories and keep the saved order after reload', async ({ page, browserName }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   const state = await openCategories(page, { multipleGroups: true, settings: { pinnedMaterialGroupIds: [1, 2, 4] } })
@@ -102,8 +181,24 @@ test('global pinned shortcuts can reorder across categories and keep the saved o
   await expect(cardNames(page)).toHaveText(['跨分类库', '甲库', '乙库', '丙库'])
 })
 
-test.describe('touch navigation order', () => {
+test.describe('touch ordering', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test('touch dragging a module handle persists its sibling order after reload', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', '真实触摸拖动通过 Chromium CDP 派发')
+    const state = await openCategories(page, { groups: hierarchyGroups })
+    const workspace = structure(page)
+    const openParent = () => card(page, 10).locator('.material-library-card-main').click()
+    await openParent()
+    await workspace.getByRole('radio', { name: '列表', exact: true }).click()
+    await touchDragHandle(page, reorderHandle(workspace, '课程模块乙'), card(workspace, 11))
+    const savedModules = ['课程模块乙', '课程模块甲', '课程模块丙', '课程模块丁']
+    await expect(cardNames(workspace)).toHaveText(savedModules)
+    expect(state.settingsWrites.at(-1)?.materialGroupOrderIds).toEqual([1, 2, 3, 10, 12, 11, 13, 14, 20, 21, 22])
+    await page.reload()
+    await openParent()
+    await expect(cardNames(workspace)).toHaveText(savedModules)
+  })
 
   test('navigation touch dragging persists and restores the default order', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', '真实触摸拖动通过 Chromium CDP 派发')
@@ -119,17 +214,7 @@ test.describe('touch navigation order', () => {
     const rows = dialog.locator('.workspace-order-row')
     const initial = await rows.locator('strong').allTextContents()
     const handle = rows.nth(1).getByRole('button', { name: /^拖动排序 / })
-    await handle.scrollIntoViewIfNeeded()
-    const from = (await handle.boundingBox())!
-    const to = (await rows.first().boundingBox())!
-    const session = await page.context().newCDPSession(page)
-    const x = from.x + from.width / 2
-    const y = from.y + from.height / 2
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 12 }] })
-    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: to.x + to.width / 2, y: to.y + to.height / 4 }] })
-    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-    await session.detach()
+    await touchDragHandle(page, handle, rows.first())
     await expect(rows.locator('strong')).toHaveText([initial[1], initial[0], ...initial.slice(2)])
     await page.reload()
     await openOrder()

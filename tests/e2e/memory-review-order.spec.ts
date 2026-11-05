@@ -1,0 +1,91 @@
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { mockFeedbackApp } from './feedback-fixture'
+
+async function openReviewQueue(context: BrowserContext, page: Page, count: number) {
+  const reviews = Array.from({ length: count }, (_, index) => ({
+    id: index + 1, planId: index + 1, historyId: index + 1, front: `复习卡片 ${index + 1}`,
+    intervalLabel: '一天', effectiveDueAt: '2026-11-04 10:00:00', reviewCount: 0, status: 'pending',
+    memoryState: 'learning', retrievability: 80, difficulty: 2, stabilityDays: 1, lapseCount: 0,
+    note: '', resultPreview: '先回忆卡片内容', resultLength: 7, countRequested: 1,
+  }))
+  await mockFeedbackApp(context, { data: { memory: {
+    dayCounts: [], dueReviews: reviews, upcomingReviews: [],
+    summary: { completionRate: 0, dueCount: count, leechCount: 0, notificationDate: '', notificationText: '', overdueCount: 0, pendingCount: count, recallRate: 0, reviewedCount: 0, shouldNotify: false, todayDueCount: count, totalPlans: count, totalReviews: count },
+  } } })
+  await context.route('**/api/load_learning_overview', (route) => route.fulfill({ json: {
+    activeSession: null, recentSessions: [], dueReviews: [],
+    stats: { todayMinutes: 0, completedSessions: 0, attemptCount: 0, averageScore: 0, confidenceGap: 0, hintRate: 0, weakErrors: [] },
+  } }))
+  await context.route('**/api/load_memory_card_detail', (route) => route.fulfill({ json: {
+    cardId: route.request().postDataJSON().id, front: '复习卡片 2', answer: '答案', hint: '', explanation: '', assets: [], payload: null,
+  } }))
+  await context.addInitScript(() => localStorage.setItem('random-token-studio-workspace-module', 'memory'))
+  const loaded = page.waitForResponse('**/api/load_app_data')
+  await context.route('**/api/load_app_resources', async (route) => {
+    const data = await (await loaded).json()
+    const slices: Record<string, unknown> = {
+      memory: { memory: data.memory }, settings: { settings: data.settings, presets: data.presets },
+      materials: { activeGroupId: data.activeGroupId, groups: data.groups, items: data.items, materialPage: data.materialPage },
+    }
+    const names = route.request().postDataJSON().resources as string[]
+    await route.fulfill({ json: { resources: Object.fromEntries(names.map((name) => [name, slices[name] ?? {}])), versions: Object.fromEntries(names.map((name) => [name, 1])) } })
+  })
+  await page.goto('/')
+  const queue = page.getByRole('group', { name: '当前复习顺序', exact: true })
+  await expect(queue.locator('.memory-review-row').first()).toBeVisible()
+  return queue
+}
+
+test('dragging changes the current review order and the card started first', async ({ browserName, context, isMobile, page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const queue = await openReviewQueue(context, page, 3)
+  const titles = queue.locator('.memory-review-main > strong')
+  const handle = queue.getByRole('button', { name: '拖动排序 复习卡片 2', exact: true })
+  const target = queue.locator('.memory-review-row').first()
+  await expect(handle).toBeVisible()
+  await handle.scrollIntoViewIfNeeded()
+  const from = (await handle.boundingBox())!
+  const to = (await target.boundingBox())!
+  const start = { x: from.x + from.width / 2, y: from.y + from.height / 2 }
+  const end = { x: to.x + to.width / 2, y: to.y + to.height / 4 }
+  if (isMobile && browserName === 'chromium') {
+    const session = await context.newCDPSession(page)
+    try {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] })
+      await expect(target).toHaveAttribute('data-reorder-edge', 'top')
+      await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } finally { await session.detach() }
+  } else {
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(end.x, end.y, { steps: 8 })
+    await expect(target).toHaveAttribute('data-reorder-edge', 'top')
+    await page.mouse.up()
+  }
+  await expect(titles).toHaveText(['复习卡片 2', '复习卡片 1', '复习卡片 3'])
+  expect(await queue.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+  if (process.env.MEMORY_ORDER_VISUAL_CHECK) await queue.screenshot({ path: `/tmp/shicai-memory-order-${testInfo.project.name}.png` })
+  await target.getByRole('button', { name: '下移复习卡片', exact: true }).click()
+  await expect(titles).toHaveText(['复习卡片 1', '复习卡片 2', '复习卡片 3'])
+  await handle.press('Alt+ArrowUp')
+  await expect(titles).toHaveText(['复习卡片 2', '复习卡片 1', '复习卡片 3'])
+  await page.getByRole('radio', { name: '进展', exact: true }).click()
+  await page.getByRole('radio', { name: '今天', exact: true }).click()
+  await expect(titles).toHaveText(['复习卡片 2', '复习卡片 1', '复习卡片 3'])
+
+  const detail = page.waitForRequest('**/api/load_memory_card_detail')
+  await page.getByRole('button', { name: '开始复习 3 项', exact: true }).click()
+  expect((await detail).postDataJSON()).toEqual({ id: 2 })
+  await expect(page.getByRole('dialog', { name: '主动回忆', exact: true })).toBeVisible()
+})
+
+test('a virtualized review queue retains its existing up and down controls', async ({ context, isMobile, page }) => {
+  test.skip(isMobile, '虚拟化边界只需一条桌面回归')
+  const queue = await openReviewQueue(context, page, 50)
+  await expect(queue).toHaveClass(/virtualized/)
+  await expect(queue.getByRole('button', { name: /^拖动排序/ })).toHaveCount(0)
+  const first = queue.locator('.memory-review-row').first()
+  await first.getByRole('button', { name: '下移复习卡片', exact: true }).click()
+  await expect(first.locator('.memory-review-main > strong')).toHaveText('复习卡片 2')
+})

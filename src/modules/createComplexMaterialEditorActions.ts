@@ -27,6 +27,10 @@ type ComplexMaterialEditorBackend = Pick<ReturnType<typeof useMaterialBackend>,
 
 export type ComplexMaterialEditorSaveOverride = { text?: string; tags?: string[] }
 
+export function complexEditorUploadKey(file: File) {
+  return `upload:${file.name}:${file.size}:${file.lastModified}`
+}
+
 type ComplexEditorSetters = {
   setComplexEditorAssets: Dispatch<SetStateAction<ComplexEditorState['complexEditorAssets']>>
   setComplexEditorEnabled: Dispatch<SetStateAction<ComplexEditorState['complexEditorEnabled']>>
@@ -144,9 +148,9 @@ export function createComplexMaterialEditorActions({
     setters.setComplexEditorNewImages((current) => {
       const available = Math.max(0, maxImagesPerMaterial - state.complexEditorAssets.length)
       const next = [...current]
-      const existing = new Set(current.map((file) => `${file.name}:${file.size}:${file.lastModified}`))
+      const existing = new Set(current.map(complexEditorUploadKey))
       for (const file of accepted) {
-        const key = `${file.name}:${file.size}:${file.lastModified}`
+        const key = complexEditorUploadKey(file)
         if (!existing.has(key) && next.length < available) {
           existing.add(key)
           next.push(file)

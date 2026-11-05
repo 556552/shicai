@@ -5,15 +5,18 @@ import {
   lazy,
   type RefObject,
   Suspense,
+  useMemo,
   useState,
 } from 'react'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeTextArea, NativeCheckbox, NativeTextField, useDismissTransition } from '../ui/native'
+import { ReorderHandle } from '../ui/ReorderHandle'
+import { useReorderableList, type ReorderList } from '../ui/useReorderableList'
 import { mergeTaggedText } from '../importPreview'
 import type { MaterialAsset, PreviewImage } from '../resultTypes'
 import type { StateUpdate } from './appStateHelpers'
 import type { CustomFieldValue, MaterialFieldSchema } from '../customFields'
 import { CustomFieldValuesEditor } from './customFieldValuesEditor'
-import type { ComplexMaterialEditorSaveOverride } from './createComplexMaterialEditorActions'
+import { complexEditorUploadKey, type ComplexMaterialEditorSaveOverride } from './createComplexMaterialEditorActions'
 import {
   type ConfirmAction,
   formatFileSize,
@@ -21,6 +24,7 @@ import {
   type MaterialItem,
   materialTypeLabel,
   materialTags,
+  moveArrayItem,
   normalizeTagInput,
   MAX_IMAGES_PER_MATERIAL,
   previewImagesFromAssets,
@@ -31,6 +35,16 @@ const LazyLocalImagePreview = lazy(async () => ({ default: (await loadResultView
 
 function LocalImagePreview(props: ComponentProps<(typeof import('../resultView'))['LocalImagePreview']>) {
   return <Suspense fallback={null}><LazyLocalImagePreview {...props} /></Suspense>
+}
+
+const savedImageKey = (asset: MaterialAsset) => `asset:${asset.id}`
+
+/** 以当前草稿中的稳定键换位，任一图片已移除时忽略这次拖动。 */
+function moveEditorImage<T>(images: T[], key: (image: T) => string, source: string, target: string, position: Parameters<ReorderList>[2]) {
+  const from = images.findIndex((image) => key(image) === source)
+  const to = images.findIndex((image) => key(image) === target)
+  if (from < 0 || to < 0) return images
+  return moveArrayItem(images, from, to + Number(position === 'after') - Number(from < to))
 }
 
 type TextMaterialEditorProps = {
@@ -154,6 +168,20 @@ export function ComplexMaterialEditorDialog({
   const [explicitTags, setExplicitTags] = useState<string[]>()
   // Hook 必须在早退之前调用，否则素材为空时的那一次渲染会打乱 Hook 顺序。
   const { closing, requestClose } = useDismissTransition(() => { setAdvancedItemId(null); setExplicitTags(undefined); closeComplexMaterialEditor() })
+  const previewImages = useMemo(() => previewImagesFromAssets(complexEditorAssets), [complexEditorAssets])
+  const { savedImageNodes, newImageNodes, imageOrderNodes } = useMemo(() => {
+    const savedImageNodes = complexEditorAssets.map((asset) => ({ key: savedImageKey(asset), parentKey: 'saved', draggable: complexEditorAssets.length > 1 }))
+    const newImageNodes = complexEditorNewImages.map((file) => ({ key: complexEditorUploadKey(file), parentKey: 'new', draggable: complexEditorNewImages.length > 1 }))
+    return { savedImageNodes, newImageNodes, imageOrderNodes: [...savedImageNodes, ...newImageNodes] }
+  }, [complexEditorAssets, complexEditorNewImages])
+  const reorderImage: ReorderList = (source, target, position) => {
+    if (source.startsWith('asset:')) setComplexEditorAssets((current) => moveEditorImage(current, savedImageKey, source, target, position))
+    else setComplexEditorNewImages((current) => moveEditorImage(current, complexEditorUploadKey, source, target, position))
+  }
+  const canReorderImages = savedImageNodes.length > 1 || newImageNodes.length > 1
+  const { rootRef: imageOrderRef, rowProps: imageRowProps, handleProps: imageHandleProps } = useReorderableList(
+    imageOrderNodes, canReorderImages ? reorderImage : undefined, undefined, busy || complexEditorLoading || closing, 'grid',
+  )
   if (!complexEditorItem) return null
   if (complexEditorItem.itemType === 'text' && !complexEditorAssets.length && !complexEditorNewImages.length && advancedItemId !== complexEditorItem.id) {
     return <TextMaterialEditor
@@ -271,14 +299,15 @@ export function ComplexMaterialEditorDialog({
             {complexEditorLoading ? (
               <div className="native-empty-state">正在读取素材详情...</div>
             ) : complexEditorAssets.length || complexEditorNewImages.length ? (
-              <div className="material-image-grid">
+              // 排序由手柄处理，阻止浏览器把预览图拖到下方的图片上传区。
+              <div className="material-image-grid" ref={imageOrderRef} onDragStartCapture={(event) => { event.preventDefault(); event.stopPropagation() }}>
                 {complexEditorAssets.map(
                   (asset, index) => {
                   const imageSrc = materialAssetImageSrc(asset, 'thumbnail')
                   const fullSrc = materialAssetImageSrc(asset, 'full')
-                  const previewImages = previewImagesFromAssets(complexEditorAssets)
+                  const node = savedImageNodes[index]
                   return (
-                  <figure className="material-image-tile" key={asset.id}>
+                  <figure className="material-image-tile" key={node.key} {...imageRowProps(node)} draggable={false}>
                     {imageSrc ? (
                       <img
                         src={imageSrc}
@@ -302,6 +331,7 @@ export function ComplexMaterialEditorDialog({
                       <small>{formatFileSize(asset.fileSize)}</small>
                     </figcaption>
                     <div className="image-order-actions">
+                      {node.draggable ? <ReorderHandle label={asset.fileName} {...imageHandleProps(node)} /> : null}
                       <NativeButton
                         className="native-icon-action compact"
                         title="上移图片"
@@ -347,10 +377,14 @@ export function ComplexMaterialEditorDialog({
                   )
                 })}
                 {complexEditorNewImages.map(
-                  (file, index) => (
+                  (file, index) => {
+                  const node = newImageNodes[index]
+                  return (
                   <figure
                     className="material-image-tile material-image-new"
-                    key={`${file.name}:${file.size}:${file.lastModified}`}
+                    key={node.key}
+                    {...imageRowProps(node)}
+                    draggable={false}
                   >
                     <LocalImagePreview
                       file={file}
@@ -367,6 +401,7 @@ export function ComplexMaterialEditorDialog({
                       <small>新图片 · {formatFileSize(file.size)}</small>
                     </figcaption>
                     <div className="image-order-actions">
+                      {node.draggable ? <ReorderHandle label={file.name} {...imageHandleProps(node)} /> : null}
                       <NativeButton
                         className="native-icon-action compact"
                         title="上移图片"
@@ -401,7 +436,8 @@ export function ComplexMaterialEditorDialog({
                       <Trash2 size={15} />
                     </NativeButton>
                   </figure>
-                ))}
+                  )
+                })}
               </div>
             ) : (
               <NativeEmptyState

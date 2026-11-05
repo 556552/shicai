@@ -1,9 +1,15 @@
 import { normalizeMaterialGroupOrderIds } from '../../shared/materialGroupOrdering.mjs'
 import { normalizePinnedMaterialGroupIds } from './materialGroupPinPreference'
+import type { MaterialGroup } from './appSupport'
 
 export type MaterialGroupOrderPosition = 'before' | 'after'
-type OrderedGroup = { id: number; categoryId?: number | null }
+export type MaterialGroupOrderEntry = Pick<MaterialGroup, 'id' | 'categoryId' | 'parentGroupId'>
 export type MaterialGroupOrderPatch = { pinnedMaterialGroupIds?: number[]; materialGroupOrderIds?: number[] }
+
+/** 模块以父库为同级范围，顶层素材库以直属分类为同级范围。 */
+export function materialGroupOrderScope(group: MaterialGroupOrderEntry) {
+  return group.parentGroupId == null ? `category:${group.categoryId ?? 'unclassified'}` : `library:${group.parentGroupId}`
+}
 
 /** 各入口共享置顶顺序；未手工排列的新库保留服务端原顺序。 */
 export function orderMaterialGroups<T extends { id: number }>(
@@ -42,8 +48,8 @@ export function materialGroupHierarchyRows<T extends { id: number; parentGroupId
 }
 
 export function materialGroupReorder(
-  groups: readonly OrderedGroup[], sourceId: number, targetId: number, position: MaterialGroupOrderPosition,
-  pinnedIds: unknown, groupOrderIds: unknown, allowCrossCategory = false,
+  groups: readonly MaterialGroupOrderEntry[], sourceId: number, targetId: number, position: MaterialGroupOrderPosition,
+  pinnedIds: unknown, groupOrderIds: unknown, globalPinnedOrder = false,
 ): MaterialGroupOrderPatch | null {
   const byId = new Map(groups.map((group) => [group.id, group]))
   const source = byId.get(sourceId)
@@ -51,9 +57,9 @@ export function materialGroupReorder(
   if (!source || !target || sourceId === targetId) return null
   const pins = normalizePinnedMaterialGroupIds(pinnedIds).filter((id) => byId.has(id))
   const pinned = pins.includes(sourceId)
-  if (pinned !== pins.includes(targetId) || (allowCrossCategory && !pinned)) return null
-  // 只有全局置顶快捷列表允许跨分类排序；拖动卡片不会隐式更换分类。
-  if ((!allowCrossCategory || !pinned) && (source.categoryId ?? null) !== (target.categoryId ?? null)) return null
+  if (pinned !== pins.includes(targetId) || (globalPinnedOrder && !pinned)) return null
+  // 只有全局置顶快捷列表允许跨目录排序，库卡片只调整同级顺序。
+  if (!globalPinnedOrder && materialGroupOrderScope(source) !== materialGroupOrderScope(target)) return null
   const ids = pinned ? pins : orderMaterialGroups(groups, [], groupOrderIds).map((group) => group.id)
   const next = ids.filter((id) => id !== sourceId)
   next.splice(next.indexOf(targetId) + (position === 'after' ? 1 : 0), 0, sourceId)
