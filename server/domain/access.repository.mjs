@@ -28,6 +28,7 @@ import {
 } from '../runtime/idempotency.mjs'
 import {
   loadSettings as loadSettingsFromDb,
+  normalizePinnedMaterialGroupIds,
   settingsAffectMemoryData,
   settingsAffectMemoryPlans,
 } from '../db/settings.mjs'
@@ -53,6 +54,31 @@ async function replayMaterialGroupOrder(conn, previous, patch, move) {
   const next = ids.filter((id) => id !== sourceId)
   next.splice(next.indexOf(targetId) + (position === 'after' ? 1 : 0), 0, sourceId)
   return { [key]: next }
+}
+
+async function replayMaterialGroupPin(conn, previous, { groupId, pinned }) {
+  const pins = normalizePinnedMaterialGroupIds(previous.pinnedMaterialGroupIds)
+  if (!pinned) return { pinnedMaterialGroupIds: pins.filter((id) => id !== groupId) }
+  const ids = [groupId, ...pins]
+  const [groups] = await conn.query(`SELECT g.id FROM material_groups g WHERE g.id IN (${ids.map(() => '?').join(',')}) AND ${usableMaterialGroupSql()}`, ids)
+  const usableIds = new Set(groups.map((group) => Number(group.id)))
+  if (!usableIds.has(groupId)) throw httpError('素材库已不可用，请刷新后重试', 409)
+  const current = pins.filter((id) => usableIds.has(id))
+  if (current.includes(groupId)) return { pinnedMaterialGroupIds: current }
+  const next = normalizePinnedMaterialGroupIds([groupId, ...current])
+  if (next.length === current.length) throw httpError(`最多置顶 ${current.length} 个素材库，请先取消一个`, 409)
+  return { pinnedMaterialGroupIds: next }
+}
+
+async function replayMaterialGroupRemoval(conn, previous, { groupId }) {
+  const [groups] = await conn.execute(`SELECT g.id, (${usableMaterialGroupSql()}) AS usable FROM material_groups g WHERE g.id = ? OR g.parent_group_id = ?`, [groupId, groupId])
+  // 删除响应之后也可能已有设备恢复该库；这时保留最新顺序与置顶。
+  if (groups.some((group) => Number(group.id) === groupId && Number(group.usable) === 1)) return {}
+  const removedIds = new Set([groupId, ...groups.filter((group) => Number(group.usable) !== 1).map((group) => Number(group.id))])
+  return {
+    pinnedMaterialGroupIds: normalizePinnedMaterialGroupIds(previous.pinnedMaterialGroupIds).filter((id) => !removedIds.has(id)),
+    materialGroupOrderIds: normalizeMaterialGroupOrderIds(previous.materialGroupOrderIds).filter((id) => !removedIds.has(id)),
+  }
 }
 
 export function createAccessRepository(ctx) {
@@ -515,7 +541,7 @@ export function createAccessRepository(ctx) {
     },
 
     async save_app_settings(payload) {
-      const { materialGroupOrderMove, ...incomingSettings } = payload.settings
+      const { materialGroupOrderMove, materialGroupPinChange, materialGroupOrderRemove, ...incomingSettings } = payload.settings
       const partial = payload.partial === true
       let settings = { ...DEFAULT_SETTINGS, ...incomingSettings }
       // 中文注释：可选 requestId 让超时重试不会把同一份设置写两遍；无编号时保持原写入语义。
@@ -538,9 +564,15 @@ export function createAccessRepository(ctx) {
             await conn.commit()
             return appData(settings.defaultGroupId)
           }
-          settings = partial && materialGroupOrderMove
-            ? { ...nextSettings, ...await replayMaterialGroupOrder(conn, previous, incomingSettings, materialGroupOrderMove) }
-            : nextSettings
+          settings = nextSettings
+          if (partial && (materialGroupOrderMove || materialGroupPinChange || materialGroupOrderRemove)) {
+            // 旧服务器兼容数组可能来自过期快照，只用加锁后读取的顺序重放本次操作。
+            let replayed
+            if (materialGroupOrderMove) replayed = await replayMaterialGroupOrder(conn, previous, incomingSettings, materialGroupOrderMove)
+            else if (materialGroupPinChange) replayed = await replayMaterialGroupPin(conn, previous, materialGroupPinChange)
+            else replayed = await replayMaterialGroupRemoval(conn, previous, materialGroupOrderRemove)
+            settings = { ...nextSettings, pinnedMaterialGroupIds: previous.pinnedMaterialGroupIds, materialGroupOrderIds: previous.materialGroupOrderIds, ...replayed }
+          }
           await saveSettingsToDb(conn, settings)
           // 中文注释：只改默认登录库时不要全表改记忆计划；retention / 算法变了才写。
           if (settingsAffectMemoryPlans(previous, settings)) {

@@ -351,6 +351,13 @@ test('empty generated libraries lead directly to their own material management',
   const management = page.getByLabel('素材库结构管理', { exact: true })
   await expect(management.getByRole('heading', { name: '课程库', exact: true })).toBeVisible()
   await expect(management.getByRole('button', { name: '新建第一个素材库', exact: true })).toBeVisible()
+  if (await page.locator('.module-nav-generator').isVisible()) await page.locator('.module-nav-generator').click()
+  else await page.locator('.mobile-nav').getByRole('button', { name: '生成', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  await picker.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(stage.getByLabel('当前生成路径', { exact: true })).toContainText('课程库')
+  await stage.getByRole('button', { name: '返回上一级', exact: true }).click()
+  await expect(workspace.locator('[data-generation-library-id]')).toHaveCount(2)
 })
 
 test('rerolling uses current settings while repeated library results remain distinct', async ({ page }) => {

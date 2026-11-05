@@ -5,6 +5,8 @@ import { PINNED_MATERIAL_GROUP_LIMIT_NOTICE, normalizePinnedMaterialGroupIds, pr
 
 export type MaterialGroupOrderSavePatch = MaterialGroupOrderPatch & {
   materialGroupOrderMove?: { sourceId: number; targetId: number; position: MaterialGroupOrderPosition; globalPinnedOrder: boolean }
+  materialGroupPinChange?: { groupId: number; pinned: boolean }
+  materialGroupOrderRemove?: { groupId: number }
 }
 
 export type MaterialGroupOrderActionsOptions = {
@@ -65,7 +67,7 @@ export function createMaterialGroupOrderActions(read: () => MaterialGroupOrderAc
         if (result.reason === 'limit') setNotice(PINNED_MATERIAL_GROUP_LIMIT_NOTICE)
         return null
       }
-      return { pinnedMaterialGroupIds: result.ids }
+      return { pinnedMaterialGroupIds: result.ids, materialGroupPinChange: { groupId, pinned: result.pinned } }
     }, '素材库置顶已更新')
   }
   function reorder(sourceId: number, targetId: number, position: MaterialGroupOrderPosition, globalPinnedOrder = false) {
@@ -86,7 +88,7 @@ export function createMaterialGroupOrderActions(read: () => MaterialGroupOrderAc
         const next = ids.filter((id) => liveIds.has(id))
         if (next.length !== ids.length) patch[key] = next
       }
-      if (Object.keys(patch).length) await persist(patch)
+      if (Object.keys(patch).length) await persist({ ...patch, materialGroupOrderRemove: { groupId } })
     })
   }
   return { toggle, reorder, reorderPinned: (sourceId: number, targetId: number, position: MaterialGroupOrderPosition) => reorder(sourceId, targetId, position, true), remove }

@@ -60,14 +60,14 @@ type Props = GenerationHierarchyWorkspaceProps & {
   contentResult: (onRegenerate: () => void) => ReactNode
   contentVersion: object | null
   contentInspector?: GeneratorInspectorProps
-  commandActive: boolean
+  active: boolean
   onGenerationCommandChange?: (command: CurrentGenerationCommand | null) => void
   visual: ComponentProps<typeof AmbientSurface>['visual']
   progress?: GenerationProgressView | null
 }
 
 /** 各层只保存来源和本轮结果；节点与素材继续使用各自已有的抽样执行器。 */
-export function GenerationHierarchyWorkspace({ groups, categories, busy, statusOk, pageSize, source, overview, contentResult, contentVersion, contentInspector, commandActive, onGenerationCommandChange, visual, progress, onOpenMaterials, onPrepareContentScope, onDrawNodes, onGenerateGroup }: Props) {
+export function GenerationHierarchyWorkspace({ groups, categories, busy, statusOk, pageSize, source, overview, contentResult, contentVersion, contentInspector, active, onGenerationCommandChange, visual, progress, onOpenMaterials, onPrepareContentScope, onDrawNodes, onGenerateGroup }: Props) {
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories), [categories])
   const byId = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups])
   const pathAvailable = useMemo(() => createMaterialHierarchyPathValidator(groups, categories), [groups, categories])
@@ -280,13 +280,14 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
   const pickerScope = contentScope(current)
   // 更新闭包与卸载注销分开，避免普通渲染期间短暂回退到旧内容生成入口。
   useEffect(() => {
-    if (commandActive) onGenerationCommandChange?.({ run: () => generate(current), disabledReason: disabledReason(current), summary: path(current), target: current.source.kind === 'category' ? 'library' : current.source.kind === 'library' ? 'module' : 'content' })
+    if (active) onGenerationCommandChange?.({ run: () => generate(current), disabledReason: disabledReason(current), summary: path(current), target: current.source.kind === 'category' ? 'library' : current.source.kind === 'library' ? 'module' : 'content' })
   })
   useEffect(() => () => { onGenerationCommandChange?.(null); setRulesOpen(false) }, [onGenerationCommandChange])
 
   return <section className="generation-hierarchy-workspace generator-workspace-page generator-home-page" style={{ gridColumn: '1 / -1', padding: 0 }} aria-label="分类逐层生成">
     {heading(root)}{settings(root)}{results(root)}
-    {frames.length || current.fullscreen ? <DialogPortal><NativeDialog key={`${current.key}:${current.fullscreen}`} className="material-library-layer result-fullscreen-panel" overlayClassName="material-library-layer" label={current.fullscreen ? current.source.kind === 'category' ? '素材库抽取结果' : '模块素材库抽取结果' : '素材库生成'} title={current.fullscreen ? current.source.kind === 'category' ? '素材库抽取结果' : '模块素材库抽取结果' : '素材库生成'} description={current.fullscreen ? stageCopy[current.source.kind].hint : undefined} onClose={closeFrame} data-dialog-busy={busy || pending} footer={<>
+    {/* Portal 挂在 body，切到素材库时单独卸载弹层，帧状态仍保留在生成工作台。 */}
+    {active && (frames.length > 0 || current.fullscreen) ? <DialogPortal><NativeDialog key={`${current.key}:${current.fullscreen}`} className="material-library-layer result-fullscreen-panel" overlayClassName="material-library-layer" label={current.fullscreen ? current.source.kind === 'category' ? '素材库抽取结果' : '模块素材库抽取结果' : '素材库生成'} title={current.fullscreen ? current.source.kind === 'category' ? '素材库抽取结果' : '模块素材库抽取结果' : '素材库生成'} description={current.fullscreen ? stageCopy[current.source.kind].hint : undefined} onClose={closeFrame} data-dialog-busy={busy || pending} footer={<>
       <NativeButton disabled={busy || pending} onClick={closeFrame}><ArrowLeft size={16} />{current.fullscreen ? '返回当前生成设置' : '返回上一级'}</NativeButton>
       {current.fullscreen ? <NativeButton variant="primary" disabled={disabledReason(current) !== null} onClick={() => generate(current)}>{current.source.kind === 'category' ? '重新抽取素材库' : '重新抽取模块'}</NativeButton> : null}
       {progress ? <><span role="status">{progress.label} · {progress.current}/{progress.total}</span><NativeButton disabled={progress.cancelDisabled} onClick={progress.onCancel}>取消生成</NativeButton></> : pending || busy ? <span role="status">正在生成，请稍候…</span> : null}
@@ -297,7 +298,7 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
         {stageResult(current)}
       </div></div>}
     </NativeDialog></DialogPortal> : null}
-    {itemPicker && pickerScope ? <GenerationHierarchyItemPicker key={current.key} scope={pickerScope} groups={groups} categories={categories} onApply={(selection) => { update(current, (value) => ({ ...value, selection: selection.itemSelection ?? { mode: 'all' } })); clearError(); return true }} onClose={() => setItemPicker(false)} /> : null}
-    {rulesOpen && contentInspector ? <DialogPortal><NativeDialog className="material-library-layer result-fullscreen-panel" overlayClassName="material-library-layer" label="当前素材库生成规则" title="当前素材库生成规则" onClose={() => setRulesOpen(false)} data-dialog-busy={busy || pending} footer={<NativeButton disabled={busy || pending} onClick={() => setRulesOpen(false)}>返回生成设置</NativeButton>}><GeneratorInspector {...contentInspector} nodeGeneration={undefined} /></NativeDialog></DialogPortal> : null}
+    {active && itemPicker && pickerScope ? <GenerationHierarchyItemPicker key={current.key} scope={pickerScope} groups={groups} categories={categories} onApply={(selection) => { update(current, (value) => ({ ...value, selection: selection.itemSelection ?? { mode: 'all' } })); clearError(); return true }} onClose={() => setItemPicker(false)} /> : null}
+    {active && rulesOpen && contentInspector ? <DialogPortal><NativeDialog className="material-library-layer result-fullscreen-panel" overlayClassName="material-library-layer" label="当前素材库生成规则" title="当前素材库生成规则" onClose={() => setRulesOpen(false)} data-dialog-busy={busy || pending} footer={<NativeButton disabled={busy || pending} onClick={() => setRulesOpen(false)}>返回生成设置</NativeButton>}><GeneratorInspector {...contentInspector} nodeGeneration={undefined} /></NativeDialog></DialogPortal> : null}
   </section>
 }

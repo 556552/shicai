@@ -271,7 +271,7 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
     <Activity mode={active ? 'visible' : 'hidden'}>
     <section className={`workspace-module-page generator-workspace-page${intentFocused || showFeedback ? ' generator-feedback-focus' : ' generator-home-page'}`}>
       {/* 节点范围独立于内容来源；生成叶子素材保存来源后，返回仍保留原分类与各层结果。 */}
-      {hierarchySource && hierarchy ? <Activity mode={hierarchyMode ? 'visible' : 'hidden'}><GenerationHierarchyWorkspace key={JSON.stringify(hierarchySource)} {...hierarchy} source={hierarchySource} overview={unifiedOverview} contentResult={contentResult} contentVersion={result.sourceSnapshot ?? null} contentInspector={contentInspector} commandActive={active && hierarchyMode} onGenerationCommandChange={onGenerationCommandChange} visual={result.visual} progress={progress} /></Activity> : null}
+      {hierarchySource && hierarchy ? <Activity mode={hierarchyMode ? 'visible' : 'hidden'}><GenerationHierarchyWorkspace key={JSON.stringify(hierarchySource)} {...hierarchy} source={hierarchySource} overview={unifiedOverview} contentResult={contentResult} contentVersion={result.sourceSnapshot ?? null} contentInspector={contentInspector} active={active && hierarchyMode} onGenerationCommandChange={onGenerationCommandChange} visual={result.visual} progress={progress} /></Activity> : null}
       <Activity mode={hierarchyMode && hierarchy ? 'hidden' : 'visible'}>
       {intentFocused || showFeedback ? <>
         <WorkspacePageHeader className="generation-feedback-title" module="generator" title="随机生成" eyebrow={null} description={null} />

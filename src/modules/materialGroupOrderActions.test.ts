@@ -24,11 +24,11 @@ describe('material group order actions', () => {
     expect(await pin).toBe(true)
     expect(await move).toBe(true)
     expect(context.saveSettingsInOrder.mock.calls.map(([patch]) => patch)).toEqual([
-      { pinnedMaterialGroupIds: [2, 1] },
+      { pinnedMaterialGroupIds: [2, 1], materialGroupPinChange: { groupId: 2, pinned: true } },
       { pinnedMaterialGroupIds: [1, 2], materialGroupOrderMove: { sourceId: 1, targetId: 2, position: 'before', globalPinnedOrder: true } },
     ])
     expect(await context.actions.toggle(1)).toBe(true)
-    expect(context.saveSettingsInOrder).toHaveBeenLastCalledWith({ pinnedMaterialGroupIds: [2] })
+    expect(context.saveSettingsInOrder).toHaveBeenLastCalledWith({ pinnedMaterialGroupIds: [2], materialGroupPinChange: { groupId: 1, pinned: false } })
   })
 
   it('uses both order lists merged by the server for the next queued changes', async () => {
@@ -41,7 +41,7 @@ describe('material group order actions', () => {
     expect(context.saveSettingsInOrder.mock.calls.map(([patch]) => patch)).toEqual([
       { materialGroupOrderIds: [2, 1, 3], materialGroupOrderMove: { sourceId: 2, targetId: 1, position: 'before', globalPinnedOrder: false } },
       { materialGroupOrderIds: [3, 1, 2], materialGroupOrderMove: { sourceId: 1, targetId: 2, position: 'before', globalPinnedOrder: false } },
-      { pinnedMaterialGroupIds: [1, 3] },
+      { pinnedMaterialGroupIds: [1, 3], materialGroupPinChange: { groupId: 1, pinned: true } },
     ])
   })
 
@@ -51,7 +51,7 @@ describe('material group order actions', () => {
     expect(await context.actions.toggle(2)).toBe(false)
     expect(context.setNotice).not.toHaveBeenCalled()
     expect(await context.actions.toggle(3)).toBe(true)
-    expect(context.saveSettingsInOrder).toHaveBeenLastCalledWith({ pinnedMaterialGroupIds: [3, 1] })
+    expect(context.saveSettingsInOrder).toHaveBeenLastCalledWith({ pinnedMaterialGroupIds: [3, 1], materialGroupPinChange: { groupId: 3, pinned: true } })
   })
 
   it('reads updated settings and rejects invalid, disconnected or cross-category operations', async () => {
@@ -80,7 +80,9 @@ describe('material group order actions', () => {
   it('cleans deleted and invalid references from both order lists', async () => {
     const context = fixture([1, 2, 99], [3, 99, 2, 1])
     await context.actions.remove(2)
-    expect(context.saveSettingsInOrder).toHaveBeenCalledWith({ pinnedMaterialGroupIds: [1], materialGroupOrderIds: [3, 1] })
+    expect(context.saveSettingsInOrder).toHaveBeenCalledWith({
+      pinnedMaterialGroupIds: [1], materialGroupOrderIds: [3, 1], materialGroupOrderRemove: { groupId: 2 },
+    })
     context.saveSettingsInOrder.mockClear()
     await context.actions.remove(99)
     expect(context.saveSettingsInOrder).not.toHaveBeenCalled()

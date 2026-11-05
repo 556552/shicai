@@ -124,3 +124,54 @@ test('drag updates from two device snapshots replay against the locked material 
   await assert.rejects(move(11, 20, [10, 11, 21, 20]), /素材库排序范围已变化/)
   assert.deepEqual(stored.materialGroupOrderIds, [11, 10, 21, 20])
 })
+
+test('pin and removal actions preserve the latest order when compatibility arrays are stale', async () => {
+  let stored = { ...DEFAULT_SETTINGS, memoryWebPushEnabled: true,
+    pinnedMaterialGroupIds: [13, 12, 20, 21], materialGroupOrderIds: [11, 10, 13, 12, 20, 21] }
+  let restored = false
+  const connection = {
+    beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {},
+    query: async (_sql, ids) => [ids.map((id) => ({ id }))],
+    execute: async () => [[{ id: 20, usable: Number(restored) }, { id: 21, usable: Number(restored) }]],
+  }
+  const repository = createAccessRepository({
+    DEFAULT_SETTINGS,
+    withConfiguredConn: (handler) => handler(connection),
+    loadSettings: async (_conn, options) => { assert.equal(options.forUpdate, true); return stored },
+    saveSettingsToDb: async (_conn, settings) => { stored = settings },
+    appData: async () => ({ settings: stored }),
+  })
+  const save = (settings) => repository.save_app_settings(SYSTEM_COMMAND_PAYLOAD_SCHEMAS.save_app_settings({ partial: true, settings }))
+  const stale = { pinnedMaterialGroupIds: [12, 13, 20, 21], materialGroupOrderIds: [10, 11, 12, 13, 20, 21] }
+  await save({ ...stale, materialGroupPinChange: { groupId: 11, pinned: true } })
+  assert.deepEqual(stored.pinnedMaterialGroupIds, [11, 13, 12, 20, 21])
+  await save({ ...stale, materialGroupPinChange: { groupId: 12, pinned: true } })
+  assert.deepEqual(stored.pinnedMaterialGroupIds, [11, 13, 12, 20, 21])
+  await save({ ...stale, materialGroupPinChange: { groupId: 12, pinned: false } })
+  assert.deepEqual(stored.pinnedMaterialGroupIds, [11, 13, 20, 21])
+  restored = true
+  await save({ ...stale, materialGroupOrderRemove: { groupId: 20 } })
+  assert.deepEqual(stored.pinnedMaterialGroupIds, [11, 13, 20, 21])
+  assert.deepEqual(stored.materialGroupOrderIds, [11, 10, 13, 12, 20, 21])
+  restored = false
+  await save({ ...stale, materialGroupOrderRemove: { groupId: 20 } })
+  assert.deepEqual(stored.pinnedMaterialGroupIds, [11, 13])
+  assert.deepEqual(stored.materialGroupOrderIds, [11, 10, 13, 12])
+  assert.equal(Object.hasOwn(stored, 'materialGroupPinChange'), false)
+  assert.equal(Object.hasOwn(stored, 'materialGroupOrderRemove'), false)
+
+  stored.pinnedMaterialGroupIds = [1, 2, 3, 4, 5, 6, 7, 8]
+  await assert.rejects(save({ materialGroupPinChange: { groupId: 11, pinned: true } }), { statusCode: 409 })
+  assert.deepEqual(stored.pinnedMaterialGroupIds, [1, 2, 3, 4, 5, 6, 7, 8])
+})
+
+test('settings accept one explicit material order action per partial request', () => {
+  const validate = SYSTEM_COMMAND_PAYLOAD_SCHEMAS.save_app_settings
+  const pin = { materialGroupPinChange: { groupId: 1, pinned: false } }
+  const remove = { materialGroupOrderRemove: { groupId: 1 } }
+  assert.deepEqual(validate({ partial: true, settings: pin }).settings, pin)
+  assert.deepEqual(validate({ partial: true, settings: remove }).settings, remove)
+  assert.throws(() => validate({ settings: pin }), /局部设置更新/)
+  assert.throws(() => validate({ partial: true, settings: { ...pin, ...remove } }), /只能提交一个/)
+  assert.throws(() => validate({ partial: true, settings: { materialGroupPinChange: { groupId: 1 } } }), /布尔值/)
+})

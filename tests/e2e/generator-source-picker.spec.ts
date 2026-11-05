@@ -1,10 +1,62 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import type { SmartView, SmartViewDraft } from '../../src/modules/smartViews'
 import { openCategories } from './material-category-fixture'
 
 const groups = Array.from({ length: 96 }, (_, index) => ({
   id: index + 1, name: `资料库 ${index + 1}`, categoryId: index % 2 === 0 ? 11 : 2,
   itemCount: index === 2 ? 0 : 1, enabledCount: index === 2 ? 0 : 1,
 }))
+
+test('smart collection scope can create the first collection and apply it without changing tabs implicitly', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const state = await openCategories(page)
+  const collections: SmartView[] = []
+  await page.route('**/api/list_smart_views', (route) => route.fulfill({ json: collections }))
+  await page.route('**/api/save_smart_view', (route) => {
+    const draft = route.request().postDataJSON() as SmartViewDraft
+    const timestamp = '2026-11-04 10:00:00'
+    const saved = { ...draft, id: 31, itemCount: 1, createdAt: timestamp, updatedAt: timestamp }
+    collections.push(saved)
+    return route.fulfill({ json: saved })
+  })
+  const item = { ...state.data.items[0], value: '来自智能集合的内容' }
+  await page.route('**/api/generate_random_selection', (route) => route.fulfill({ json: {
+    selections: [{ id: item.id, groupId: item.groupId, uniqueKey: `item:${item.id}`, value: item.value, weight: 1, item, baseWeight: 1, effectiveWeight: 1, fairnessMultiplier: 1 }],
+    meta: { generatedAt: '2026-11-04T10:00:00Z', engine: 'server', candidateCount: 1, uniqueCandidateCount: 1, sourceGroupCount: 1 },
+  } }))
+  await page.route('**/api/save_generation_history', (route) => route.fulfill({ json: { historyId: 1 } }))
+  // 冷启动由范围测试的公共夹具负责，重载后应用收到本用例的真实空集合响应。
+  const listed = page.waitForResponse('**/api/list_smart_views')
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await listed
+  await page.locator('.mobile-nav [data-mobile-tab-value="generator"]').click()
+  const dialog = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  const mode = dialog.getByRole('radiogroup', { name: '生成范围类型', exact: true })
+  const smart = mode.getByRole('radio', { name: '智能集合', exact: true })
+  const apply = dialog.getByRole('button', { name: '应用范围', exact: true })
+  await expect(mode).toBeVisible()
+  await smart.click()
+  await expect(smart).toBeChecked()
+  await expect(apply).toBeDisabled()
+  await dialog.getByRole('button', { name: '创建第一个集合', exact: true }).click()
+  await dialog.getByRole('textbox', { name: '智能集合名称', exact: true }).fill('最近加入的复习素材')
+  await dialog.getByRole('button', { name: '保存集合', exact: true }).click()
+  const saved = dialog.getByRole('radiogroup', { name: '智能集合', exact: true }).getByRole('radio', { name: /最近加入的复习素材/ })
+  await expect(saved).toBeChecked()
+  await mode.getByRole('radio', { name: '素材库', exact: true }).click()
+  await smart.click()
+  await expect(saved).toBeChecked()
+  await expect(apply).toBeEnabled()
+  expect(state.settingsWrites.filter((settings) => Object.hasOwn(settings, 'generationSourceScope'))).toHaveLength(0)
+  await apply.click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('button', { name: '选择生成范围', exact: true })).toContainText('最近加入的复习素材')
+  expect(state.settingsWrites.at(-1)).toMatchObject({ generationSourceScope: { kind: 'smartView', smartViewId: 31 } })
+  const generation = page.waitForRequest('**/api/generate_random_selection')
+  await page.getByTestId('generation-submit').click()
+  expect((await generation).postDataJSON()).toMatchObject({ source: { kind: 'smartView', smartViewId: 31 } })
+  await expect(page.getByTestId('generation-results')).toContainText(item.value)
+})
 
 async function openPicker(page: Page, mobile = false) {
   await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1366, height: 850 })
