@@ -141,6 +141,15 @@ for (const mobile of [false, true]) {
     if (mobile) await parentRow.locator('.category-outline-mobile-enter').click()
     const moduleRow = outlineRow(sidebar, 'library:11', mobile)
     await expectOutlineMarker(moduleRow, '二级库', mobile)
+    if (!mobile && await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)) {
+      // 默认栏宽下子库的单个排序把手和名称共用一行，悬停前后行高稳定。
+      const idleHeight = (await moduleRow.boundingBox())!.height
+      await moduleRow.hover()
+      const tools = (await moduleRow.locator('.category-outline-actions').boundingBox())!
+      const copy = (await moduleRow.locator('.category-outline-copy').boundingBox())!
+      expect(tools.y).toBeLessThan(copy.y + copy.height)
+      expect((await moduleRow.boundingBox())!.height).toBe(idleHeight)
+    }
     if (mobile && process.env.UNIFIED_LIBRARY_VISUAL_CHECK) await sidebar.screenshot({ path: '/tmp/material-library-outline-mobile.png' })
     await moduleRow.locator(mobile ? '.category-outline-mobile-select' : '.category-outline-label').click()
     await expect(page.locator('.material-library-dialog')).toContainText(groups[2].name)

@@ -42,7 +42,7 @@
 }
 
 @container material-category-tree (max-width: 20rem) {
-  .category-outline-row:not([aria-level="1"], [aria-level="2"]) {
+  .category-outline-row[data-category-key^="category:"]:not([aria-level="1"], [aria-level="2"]) {
     --material-category-tools-column: 1 / -1;
     --material-category-idle-tools-display: inline-flex;
   }
