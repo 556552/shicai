@@ -90,34 +90,40 @@ export function GenerationItemScopeDialog({ scope, groups, categories, onApply, 
     } catch (reason) { setApplyError(errorMessage(reason)) }
     finally { submitting.current = false; setSaving(false) }
   }
-  const candidate = (item: MaterialItem) => <span><strong>{item.title || item.value.replace(/\s+/g, ' ').slice(0, 100) || `素材 #${item.id}`}</strong><small>{groupLabel(item.groupId)}</small></span>
+  const candidate = (item: MaterialItem) => <span style={{ display: 'grid', minWidth: 0, gap: 'var(--apple-space-0-5)', overflowWrap: 'anywhere' }}>
+    <strong>{item.title || item.value.replace(/\s+/g, ' ').slice(0, 100) || `素材 #${item.id}`}</strong>
+    <small style={{ color: 'var(--apple-text-secondary)' }}>{groupLabel(item.groupId)}</small>
+  </span>
 
-  return <DialogPortal><NativeDialog className="generator-source-dialog generation-item-scope-dialog" overlayClassName="generator-source-backdrop" label="选择参与随机的素材" title="选择参与随机的素材" onClose={saving ? undefined : onClose} data-dialog-busy={saving} footer={<>
-    <span role="status">{mode === 'all' ? '当前范围全部可用素材参与' : `仅从已选 ${selected.size} 条素材生成`}</span>
-    <NativeButton disabled={saving} onClick={onClose}>取消</NativeButton>
-    <NativeButton variant="primary" busy={saving} disabled={mode === 'selected' && !selected.size} onClick={() => void apply()}>应用素材范围</NativeButton>
+  return <DialogPortal><NativeDialog className="generator-source-dialog generation-item-scope-dialog" overlayClassName="generator-source-backdrop" label="选择参与随机的素材" title="选择参与随机的素材" description="指定素材时，搜索、翻页和切换素材库都会保留已选项。" onClose={saving ? undefined : onClose} data-dialog-busy={saving} footer={<>
+    <span className="generator-source-summary"><small>生成范围</small><strong role="status">{mode === 'all' ? '当前范围全部可用素材参与' : `仅从已选 ${selected.size} 条素材生成`}</strong></span>
+    <div className="generator-source-apply">
+      <NativeButton disabled={saving} onClick={onClose}>取消</NativeButton>
+      <NativeButton variant="primary" busy={saving} disabled={mode === 'selected' && !selected.size} onClick={() => void apply()}>应用素材范围</NativeButton>
+    </div>
   </>}>
     <div className="generator-source-content"><div className="generator-source-tools">
       <NativeButton className={mode === 'all' ? 'native-action-button primary' : 'native-action-button'} aria-pressed={mode === 'all'} onClick={() => setMode('all')}>全部可用素材</NativeButton>
       <NativeButton className={mode === 'selected' ? 'native-action-button primary' : 'native-action-button'} aria-pressed={mode === 'selected'} onClick={() => setMode('selected')}>仅指定素材</NativeButton>
     </div>
-    <p>全部模式覆盖当前来源的完整素材池；指定模式保留跨页和跨库选择。</p>
-    {scope.kind === 'smartView' ? <p>智能集合会在生成时继续校验，指定素材也需符合该集合规则。</p> : null}
+    {scope.kind === 'smartView' ? <small>指定素材须符合当前智能集合的规则。</small> : null}
     <div className="generator-source-tools">
-      <label>浏览素材库<NativeMenu aria-label="浏览候选素材库" value={groupId ?? ''} disabled={saving} onChange={(event) => { setPreferredGroupId(Number(event.target.value) || null); setSelectedOnly(false) }}>
+      <label className="generator-source-search" style={{ flex: '1 1 12rem', minWidth: 0 }}>浏览素材库<NativeMenu aria-label="浏览候选素材库" value={groupId ?? ''} disabled={saving} onChange={(event) => { setPreferredGroupId(Number(event.target.value) || null); setSelectedOnly(false) }}>
         {leaves.map((group) => <option key={group.id} value={group.id}>{groupLabel(group.id)}</option>)}
       </NativeMenu></label>
-      <BufferedSearchField value={query} onValueChange={setQuery} placeholder="搜索当前库全部素材" />
+      <label className="generator-source-search" style={{ flex: '1 1 12rem', minWidth: 0 }}>查找素材<BufferedSearchField value={query} onValueChange={setQuery} placeholder="搜索当前库全部素材" /></label>
+    </div>
+    <div className="generator-source-tools">
       <NativeButton aria-pressed={selectedOnly} onClick={() => setSelectedOnly((value) => !value)}>{selectedOnly ? '返回候选' : `查看已选 ${selected.size} 条`}</NativeButton>
       <NativeButton disabled={!page?.items.length || saving} onClick={() => { setMode('selected'); setSelected((current) => new Set([...current, ...(page?.items.map((item) => item.id) ?? [])])) }}>选中已加载项</NativeButton>
       <NativeButton disabled={!selected.size || saving} onClick={() => { setMode('selected'); setSelected(new Set()) }}>清空选择</NativeButton>
     </div>
     {readError ? <p role="alert">{readError.message}<NativeButton disabled={loading || saving} onClick={() => void load(readError.append)}>重试读取</NativeButton></p> : null}
     {applyError ? <p role="alert">{applyError}<NativeButton disabled={saving} onClick={() => void apply()}>重试保存</NativeButton></p> : null}
-    <div className="generator-source-browser"><div className="generator-source-groups" aria-label={selectedOnly ? '已选素材' : '可选素材'} aria-busy={loading}>
+    <div className="generator-source-browser"><div className="generator-source-groups" role="group" aria-label={selectedOnly ? '已选素材' : '可选素材'} aria-busy={loading}>
       {selectedOnly ? [...selected].map((id) => <NativeCheckbox key={id} checked disabled={saving} onChange={() => toggle(id)} label={known.has(id) ? candidate(known.get(id)!) : `已选素材 #${id}`} />)
         : page?.items.map((item) => <NativeCheckbox key={item.id} checked={selected.has(item.id)} disabled={saving} onChange={() => toggle(item.id)} label={candidate(item)} />)}
-      {!loading && !(selectedOnly ? selected.size : page?.items.length) ? <p>没有可选素材，请调整范围或搜索。</p> : null}
+      {!loading && !(selectedOnly ? selected.size : page?.items.length) ? <p className="generator-source-empty">{selectedOnly ? '还没有选中素材。' : query ? '没有匹配的素材，请调整搜索词。' : '当前素材库没有可用素材。'}</p> : null}
     </div></div>
     {loading ? <p role="status">正在读取候选素材…</p> : null}
     {!selectedOnly && page?.hasMore ? <NativeButton disabled={loading || saving} onClick={() => void load(true)}>继续加载候选（已载入 {page.items.length} / {page.total} 条）</NativeButton> : null}

@@ -30,6 +30,41 @@ async function expectReachable(...controls: Locator[]) {
   for (const control of controls) await expect(control).toBeInViewport({ ratio: 0.99 })
 }
 
+test('the category directory keeps long names and selection controls readable at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  const categoryName = '项目资料整理与归档验收'.repeat(6)
+  const libraryName = 'ReleaseDocumentationAndAcceptanceChecklist'.repeat(2)
+  const moduleName = '按来源整理长期保存的项目资料'.repeat(5)
+  await openCategories(page, { categoryNames: { 11: categoryName }, groups: [
+    { id: 1, name: '初始素材库', categoryId: 1 },
+    { id: 10, name: libraryName, categoryId: 11, contentMode: 'modules' },
+    { id: 12, name: moduleName, categoryId: 11, parentGroupId: 10 },
+  ] })
+  await page.locator('.mobile-nav [data-mobile-tab-value="generator"]').click()
+  const dialog = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  const tree = dialog.getByRole('tree', { name: '生成范围分类', exact: true })
+  const row = (name: string) => tree.getByRole('treeitem').filter({ has: page.getByText(name, { exact: true }) })
+  await row(categoryName).getByText(categoryName, { exact: true }).click()
+  await expect(row(categoryName)).toHaveAttribute('aria-selected', 'true')
+  await expect(row(categoryName).locator('svg.lucide-check')).toBeVisible()
+  await expect(row(libraryName)).toHaveAttribute('aria-level', '3')
+  await expect(row(moduleName)).toHaveAttribute('aria-level', '4')
+  await row(moduleName).getByText(moduleName, { exact: true }).click()
+  await expect(row(categoryName)).toHaveAttribute('aria-selected', 'true')
+  for (const name of [categoryName, libraryName, moduleName]) {
+    const label = row(name).locator('.category-outline-label')
+    expect(await label.evaluate((node) => ({
+      wraps: node.clientHeight > parseFloat(getComputedStyle(node).lineHeight),
+      fits: node.scrollWidth <= node.clientWidth + 1,
+    }))).toEqual({ wraps: true, fits: true })
+  }
+  const summary = dialog.locator('.generator-source-summary strong')
+  await expect(summary).toHaveText(categoryName)
+  await expect(summary).toHaveAttribute('title', `工作 › ${categoryName} · 素材库`)
+  await expect(dialog.getByText('1 个顶层素材库', { exact: true })).toBeVisible()
+  await expectReachable(dialog.getByRole('button', { name: '取消', exact: true }), dialog.getByRole('button', { name: '应用范围', exact: true }))
+})
+
 for (const mobile of [false, true]) {
   test(`generation navigation opens category selection and allows a fresh choice after cancel at ${mobile ? 390 : 1366}px`, async ({ page }) => {
     await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1366, height: 850 })

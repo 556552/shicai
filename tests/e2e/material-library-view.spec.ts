@@ -75,6 +75,39 @@ test('list organizing preserves selection when sort or view changes', async ({ p
   await expect(page.getByRole('group', { name: '批量整理素材库', exact: true })).toHaveCount(0)
 })
 
+test('library search filters the complete current scope in both views and limits batch selection', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 390, height: 844 })
+  await openCategories(page, { groups: [
+    ...Array.from({ length: 80 }, (_, index) => ({ id: index + 1, name: `工作库 ${index + 1}`, categoryId: 1 })),
+    { id: 81, name: '直属命中库', categoryId: 1, description: '阶段归档' },
+    { id: 82, name: '子分类命中库', categoryId: 11, description: '阶段归档' },
+    { id: 83, name: '其他分类命中库', categoryId: 2, description: '阶段归档' },
+  ] })
+  await page.locator('.material-category-outline .category-outline-label').filter({ hasText: /^工作$/ }).filter({ visible: true }).click()
+  await expect(names(page)).toHaveCount(80)
+  const search = page.getByRole('searchbox', { name: '查找素材库', exact: true })
+  await search.fill(' 阶段归档 ')
+  await expect(names(page)).toHaveText(['直属命中库', '子分类命中库'])
+  await page.getByRole('radio', { name: '列表', exact: true }).click()
+  await expect(names(page)).toHaveText(['直属命中库', '子分类命中库'])
+  await page.getByRole('button', { name: '包含子分类', exact: true }).click()
+  await expect(names(page)).toHaveText(['直属命中库'])
+  await page.getByRole('button', { name: '仅当前分类', exact: true }).click()
+  await expect(names(page)).toHaveText(['直属命中库', '子分类命中库'])
+
+  await page.getByRole('button', { name: '整理素材库', exact: true }).click()
+  const batch = page.getByRole('group', { name: '批量整理素材库', exact: true })
+  await batch.getByRole('button', { name: '全选当前', exact: true }).click()
+  await expect(batch).toContainText('已选 2 个')
+  await search.fill('没有结果的关键词')
+  await expect(batch).toContainText('已选 0 个')
+  await expect(page.getByText('没有匹配的素材库', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '清除搜索', exact: true }).click()
+  await expect(search).toHaveValue('')
+  await expect(names(page)).toHaveCount(80)
+  await expect(page.getByRole('radio', { name: '列表', exact: true })).toBeChecked()
+})
+
 test('list layout remains usable on a narrow screen with long names', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openCategories(page, { groups: [{ ...groups[0], name: '一个很长的素材库名称用于检查移动端横条显示是否发生横向溢出', description: '说明也需要保持在可用宽度内' }] })

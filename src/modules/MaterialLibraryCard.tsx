@@ -20,7 +20,7 @@ export function MaterialLibraryCardCopy({ group, active = false, locationLabel }
   return (
     <span className="material-library-card-copy">
       <span className="material-library-card-title-line">
-        <strong>{group.name}</strong>
+        <strong style={counts === null ? { whiteSpace: 'normal', overflowWrap: 'anywhere' } : undefined}>{group.name}</strong>
         {active ? <em>当前</em> : null}
       </span>
       {counts !== null ? <>
@@ -31,11 +31,14 @@ export function MaterialLibraryCardCopy({ group, active = false, locationLabel }
   )
 }
 
-export type MaterialLibraryCardButtonProps = Omit<ComponentProps<typeof NativeButton>, 'children'> & MaterialLibraryCardCopyProps
+export type MaterialLibraryCardButtonProps = Omit<ComponentProps<typeof NativeButton>, 'children'> & MaterialLibraryCardCopyProps & {
+  header?: ReactNode
+}
 
-export function MaterialLibraryCardButton({ group, active = false, locationLabel, className, ...props }: MaterialLibraryCardButtonProps) {
+export function MaterialLibraryCardButton({ group, active = false, locationLabel, header, className, ...props }: MaterialLibraryCardButtonProps) {
   return (
     <NativeButton {...props} className={nativeClassNames('material-library-card-main', className)} aria-current={props['aria-current'] ?? (active ? 'page' : undefined)}>
+      {header}
       <WorkspaceIcon module="materials" size="card" />
       <MaterialLibraryCardCopy group={group} active={active} locationLabel={locationLabel} />
     </NativeButton>

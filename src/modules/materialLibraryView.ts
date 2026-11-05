@@ -28,6 +28,12 @@ export function normalizeMaterialLibraryViewPreference(value: unknown): Material
   }
 }
 
+/** 搜索当前目录的完整结果集，卡片与列表使用相同候选。 */
+export function filterMaterialLibraryGroups<T extends Pick<MaterialGroup, 'name' | 'description'>>(groups: T[], search: string) {
+  const query = search.trim().toLocaleLowerCase()
+  return query ? groups.filter((group) => `${group.name} ${group.description ?? ''}`.toLocaleLowerCase().includes(query)) : groups
+}
+
 function timestamp(value: string | undefined) {
   // 无时区的 MySQL 时间仅比较年月日时分秒，以 UTC 作排序坐标，避免浏览器夏令时归一化改变顺序。
   const normalized = value?.replace(' ', 'T')

@@ -49,9 +49,9 @@ import {
 import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
 import { materialCategoryReorder } from './materialCategoryOrdering'
 import { orderMaterialGroups } from './materialGroupOrdering'
-import { sortMaterialLibraryGroups, type MaterialLibraryViewPreference } from './materialLibraryView'
+import { filterMaterialLibraryGroups, sortMaterialLibraryGroups, type MaterialLibraryViewPreference } from './materialLibraryView'
 import { useMaterialLibraryViewPreference } from './useMaterialLibraryViewPreference'
-import { MaterialLibraryListHeading, MaterialLibraryRowMetadata, MaterialLibraryViewControls } from './MaterialLibraryViewControls'
+import { MaterialLibraryCatalogScope, MaterialLibraryListHeading, MaterialLibraryRowMetadata, MaterialLibraryViewControls } from './MaterialLibraryViewControls'
 import { MaterialLibraryCardActions, MaterialLibraryCardButton, MaterialLibraryCardCopy } from './MaterialLibraryCard'
 import { useReorderableList } from '../ui/useReorderableList'
 import { ReorderHandle } from '../ui/ReorderHandle'
@@ -145,6 +145,7 @@ export function MaterialLibraryWorkspace({
   const [creatingCategory, setCreatingCategory] = useState(false)
   const [categoryFilter, setCategoryFilter] = useState<MaterialCategoryFilter>('all')
   const [includeDescendants, setIncludeDescendants] = useState(true)
+  const [catalogSearch, setCatalogSearch] = useState('')
   const [organizing, setOrganizing] = useState(false)
   const [selectedGroupIds, setSelectedGroupIds] = useState<Set<number>>(() => new Set())
   const [categoryAssignment, setCategoryAssignment] = useState('')
@@ -193,10 +194,12 @@ export function MaterialLibraryWorkspace({
     () => sortMaterialLibraryGroups(orderMaterialGroups(groups.filter((group) => group.parentGroupId == null), pinnedGroupIds, groupOrderIds), viewPreference.sort, pinnedGroupSet),
     [groups, pinnedGroupIds, groupOrderIds, viewPreference.sort, pinnedGroupSet],
   )
-  const filteredGroups = useMemo(
+  const scopedGroups = useMemo(
     () => materialGroupsForCategory(orderedGroups, effectiveCategoryFilter, categories, includeDescendants, categoryIndex),
     [categories, categoryIndex, effectiveCategoryFilter, orderedGroups, includeDescendants],
   )
+  const filteredGroups = useMemo(() => filterMaterialLibraryGroups(scopedGroups, catalogSearch), [scopedGroups, catalogSearch])
+  const searching = Boolean(catalogSearch.trim())
   const categoryPaths = useMemo(
     () => new Map(categories.map((category) => [category.id, categoryIndex.path(category.id)])),
     [categories, categoryIndex],
@@ -244,7 +247,7 @@ export function MaterialLibraryWorkspace({
     void onReorderGroup(Number(source), Number(target), position)
   }, undefined, busy || !statusOk || viewPreference.sort !== 'manual', viewPreference.view === 'list' ? 'vertical' : 'grid')
   const onboardingGroup = (selectedGroup?.contentMode !== 'modules' ? selectedGroup : null) ?? groups.find((group) => group.parentGroupId == null && group.contentMode !== 'modules') ?? null
-  const showOnboarding = !organizing && onboardingGroup !== null && libraryMaterialTotalCount === 0
+  const showOnboarding = !searching && !organizing && onboardingGroup !== null && libraryMaterialTotalCount === 0
 
   function closeGroupCreation() {
     setCreatingGroup(false)
@@ -265,11 +268,15 @@ export function MaterialLibraryWorkspace({
     window.requestAnimationFrame(() => createCategoryTriggerRef.current?.focus())
   }
 
+  function resetBatchSelection() {
+    setSelectedGroupIds(new Set())
+    setCategoryAssignment('')
+  }
+
   function showCategory(filter: MaterialCategoryFilter) {
     setCategoryFilter(filter)
     setPagination({ key: `${filter}:${includeDescendants}:${viewPreference.sort}:${pageSize}`, count: pageSize })
-    setSelectedGroupIds(new Set())
-    setCategoryAssignment('')
+    resetBatchSelection()
   }
 
   function changeViewPreference(preference: MaterialLibraryViewPreference) {
@@ -280,15 +287,19 @@ export function MaterialLibraryWorkspace({
     }
   }
 
+  function changeCatalogSearch(value: string) {
+    setCatalogSearch(value)
+    setPagination({ key: paginationKey, count: pageSize })
+    // 整理操作以当前搜索范围为准，避免提交刚被筛掉的选中素材库。
+    if (organizing) resetBatchSelection()
+  }
+
   function toggleOrganizing() {
     setRenamingGroupId(null)
     setRenamingCategoryId(null)
     setCategoryMenu(null)
     setMovingCategoryId(null)
-    if (organizing) {
-      setSelectedGroupIds(new Set())
-      setCategoryAssignment('')
-    }
+    if (organizing) resetBatchSelection()
     setOrganizing((current) => !current)
   }
 
@@ -297,6 +308,7 @@ export function MaterialLibraryWorkspace({
     if (!name || busy || !statusOk) return
     const categoryId = categories.some((category) => category.id === newGroupCategoryId) ? newGroupCategoryId : null
     if (await onCreateGroup(name, categoryId, newGroupDescription.trim(), { contentMode: newGroupContentMode })) {
+      setCatalogSearch('')
       showCategory(categoryId ?? 'unclassified')
       if (newGroupContentMode === 'modules') setHierarchyContext({ categoryId, libraryName: name })
       closeGroupCreation()
@@ -313,6 +325,7 @@ export function MaterialLibraryWorkspace({
     setNewCategoryName('')
     setNewCategoryParentId(parentId)
     outlinePreference.revealCategory(parentId)
+    setCatalogSearch('')
     showCategory(categoryId)
     window.requestAnimationFrame(() => newCategoryNameRef.current?.focus())
   }
@@ -495,7 +508,7 @@ export function MaterialLibraryWorkspace({
         actions={(
           <div className="material-library-header-actions">
             <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => setHierarchyContext({ categoryId: typeof effectiveCategoryFilter === 'number' ? effectiveCategoryFilter : effectiveCategoryFilter === 'unclassified' ? null : selectedGroup?.categoryId ?? categories[0]?.id ?? null })}>
-              <Layers size={16} /><span>素材库与模块管理</span>
+              <Layers size={16} /><span style={{ whiteSpace: 'normal', lineHeight: 'var(--apple-leading-caption)' }}>素材库与模块管理</span>
             </NativeButton>
             <NativeButton className="native-action-button" type="button" onClick={() => setGraphWorkbenchOpen(true)}>
               <Network size={16} />
@@ -832,13 +845,8 @@ export function MaterialLibraryWorkspace({
         </aside>
 
         <div className={showOnboarding ? 'material-library-catalog onboarding-visible' : 'material-library-catalog'}>
-          <MaterialLibraryViewControls preference={viewPreference} onChange={changeViewPreference} />
           {typeof effectiveCategoryFilter === 'number' ? (
-            <div className="material-category-scope-bar">
-              <span>
-                <small>当前分类</small>
-                <strong>{categoryPaths.get(effectiveCategoryFilter) ?? '未分类'}</strong>
-              </span>
+            <MaterialLibraryCatalogScope label="当前分类" path={categoryPaths.get(effectiveCategoryFilter) ?? '未分类'}>
               <NativeButton
                 className={includeDescendants ? 'native-action-button active' : 'native-action-button'}
                 type="button"
@@ -846,16 +854,18 @@ export function MaterialLibraryWorkspace({
                 onClick={() => {
                   setIncludeDescendants(!includeDescendants)
                   setPagination({ key: `${effectiveCategoryFilter}:${!includeDescendants}:${viewPreference.sort}:${pageSize}`, count: pageSize })
+                  resetBatchSelection()
                 }}
               >
                 {includeDescendants ? '包含子分类' : '仅当前分类'}
               </NativeButton>
-            </div>
-          ) : null}
+            </MaterialLibraryCatalogScope>
+          ) : effectiveCategoryFilter === 'unclassified' ? <MaterialLibraryCatalogScope label="当前分类" path="未分类" /> : null}
+          <MaterialLibraryViewControls preference={viewPreference} onChange={changeViewPreference} search={{ value: catalogSearch, onChange: changeCatalogSearch, resultCount: listedGroups.length }} />
           {organizing ? (
             <div className="material-library-batch-bar" role="group" aria-label="批量整理素材库">
               <strong>已选 {validSelectedGroupIds.size} 个</strong>
-              <NativeButton className="native-action-button" type="button" onClick={() => setSelectedGroupIds(new Set(filteredGroups.map((group) => group.id)))} disabled={!filteredGroups.length || busy}>
+              <NativeButton className="native-action-button" type="button" aria-label="全选当前" title="选择当前筛选中的全部素材库" onClick={() => setSelectedGroupIds(new Set(filteredGroups.map((group) => group.id)))} disabled={!filteredGroups.length || busy}>
                 全选当前
               </NativeButton>
               <NativeButton className="native-action-button" type="button" onClick={() => setSelectedGroupIds(new Set())} disabled={!validSelectedGroupIds.size || busy}>
@@ -981,14 +991,15 @@ export function MaterialLibraryWorkspace({
             }) : (
               <NativeEmptyState
                 className="native-empty-state"
+                style={{ gridColumn: '1 / -1' }}
                 icon={<WorkspaceIcon module="materials" size="empty" />}
-                title={groups.length ? '当前大类还没有素材库' : statusOk ? '还没有素材库' : '素材库暂时无法载入'}
-                description={groups.length
+                title={searching ? '没有匹配的素材库' : groups.length ? '当前大类还没有素材库' : statusOk ? '还没有素材库' : '素材库暂时无法载入'}
+                description={searching ? '试试其他名称或说明，或清除搜索查看完整列表。' : groups.length
                   ? '在当前大类新建素材库，或进入整理模式归入已有素材库。'
                   : statusOk
                     ? '先创建一个素材库，再导入文本、图片或文档素材。'
                     : '连接恢复前仍可尝试创建；如果失败，等就绪后刷新再试。'}
-                action={groups.length ? <NativeButton className="native-action-button primary" type="button" onClick={startGroupCreation} disabled={busy || !statusOk}>在当前大类新建素材库</NativeButton> : (
+                action={searching ? undefined : groups.length ? <NativeButton className="native-action-button primary" type="button" onClick={startGroupCreation} disabled={busy || !statusOk}>在当前大类新建素材库</NativeButton> : (
                   <div className="empty-guide-actions">
                     <NativeButton className="native-action-button primary" type="button" onClick={startGroupCreation} disabled={busy}>
                       <Plus size={16} />

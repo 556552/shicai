@@ -387,6 +387,8 @@ export function GeneratorSourcePicker({
   const browsingDiffersFromScope = Boolean(!hierarchySource && browsingGroup && browsingGroup.id !== scopeGroupId)
   const appliedLabel = hierarchySource ? hierarchyScopeLabel(hierarchySource, groups, categoryIndex) : generationScopeLabel(scope, groups, categoryIndex, smartViews)
   const draftLabel = nodeDraft ? hierarchyScopeLabel(nodeDraft, groups, categoryIndex) : generationScopeLabel(draft, groups, categoryIndex, smartViews)
+  // 底部保留当前名称，完整路径可从树和标题属性查看，深层分类不会挤掉目录。
+  const summaryLabel = nodeCategory ? selectedCategoryId === null ? '未分类' : categories.find((category) => category.id === selectedCategoryId)?.name ?? draftLabel : draftLabel
 
   return (
     <>
@@ -426,7 +428,7 @@ export function GeneratorSourcePicker({
         <DialogPortal>
           <NativeDialog className="generator-source-dialog" overlayClassName="generator-source-backdrop" label="选择生成范围" title="选择生成范围" closeIcon={<NativeAssetIcon asset={closeAsset} size={18} />} onClose={close} data-dialog-busy={applying} footer={(
             <>
-              <span className="generator-source-summary"><small>已选择</small><strong title={draftLabel}>{draftLabel}</strong><small role="status">{applyFailed ? '范围未保存，请重试' : nodeCategory ? `${nodeLibraryCount} 个顶层素材库` : nodeDraft ? `${nodeAvailableCount} 个可用素材库` : `${selectedAvailableCount} 条可用素材`}</small></span>
+              <span className="generator-source-summary"><small>{nodeCategory ? '已选分类' : '已选择'}</small><strong title={draftLabel}>{summaryLabel}</strong><small role="status">{applyFailed ? '范围未保存，请重试' : nodeCategory ? `${nodeLibraryCount} 个顶层素材库` : nodeDraft ? `${nodeAvailableCount} 个可用素材库` : `${selectedAvailableCount} 条可用素材`}</small></span>
               <div className="generator-source-apply">
                 <NativeButton className="native-action-button" disabled={applying} onClick={close}>取消</NativeButton>
                 <NativeButton className="native-action-button primary" type="button" disabled={!canApply || disabled} busy={applying} busyLabel="正在应用范围" onClick={apply}>应用范围</NativeButton>
@@ -477,7 +479,7 @@ export function GeneratorSourcePicker({
                 <NativeCheckbox checked={hideEmpty} onChange={(event) => setHideEmpty(event.target.checked)} label="隐藏空库" />
                 <small role="status">{visibleGroups.length} 个素材库</small>
               </div> : null}
-              {nodeDraft?.kind === 'category' ? <div className="generator-source-tools"><NativeCheckbox label="包含子分类" checked={nodeDraft.includeDescendants !== false} onChange={(event) => setNodeDraft({ ...nodeDraft, includeDescendants: event.target.checked })} /><small>选择分类抽取顶层素材库，展开素材库可查看模块。</small></div> : null}
+              {nodeDraft?.kind === 'category' ? <div className="generator-source-tools"><NativeCheckbox label="包含子分类" checked={nodeDraft.includeDescendants !== false} onChange={(event) => setNodeDraft({ ...nodeDraft, includeDescendants: event.target.checked })} /><small>仅分类可选。展开目录可查看素材库和模块。</small></div> : null}
               {!nodeDraft && draft?.kind === 'smartView' ? (
                 <SmartViewSourcePanel
                   disabled={disabled}
