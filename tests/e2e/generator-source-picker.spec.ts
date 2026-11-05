@@ -167,9 +167,36 @@ for (const mobile of [false, true]) {
     await learningCategory.click()
     await expect(dialog.locator('.material-category-scope-bar')).toContainText('学习')
     await expect.poll(() => catalog.evaluate((list) => list.scrollTop)).toBe(0)
-    await expect(row(4)).toHaveAttribute('aria-checked', 'true')
+    await expect(row(4)).toHaveAttribute('aria-checked', 'false')
+    await expect(footer).toContainText('已选分类')
+    await expect(footer).toContainText('学习')
   })
 }
+
+test('a category selected in the library tab applies even when its libraries are empty', async ({ page }) => {
+  await openCategories(page, { categoryNames: { 2: '222' }, groups: [
+    { id: 1, name: '111', categoryId: null },
+    { id: 2, name: '555', categoryId: 2, itemCount: 0, enabledCount: 0 },
+  ], settings: { generationSourceScope: { kind: 'group', categoryId: null, groupId: 1 } } })
+  await page.locator('.module-nav-generator').click()
+  const dialog = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  const libraryTab = dialog.getByRole('radio', { name: '素材库', exact: true })
+  await libraryTab.click()
+  const summary = dialog.locator('.generator-source-summary')
+  const category = dialog.getByRole('treeitem', { name: /222/ })
+  await category.getByRole('button', { name: '展开 222', exact: true }).click()
+  await expect(summary).toContainText('未分类 › 111')
+  await category.getByText('222', { exact: true }).click()
+  await expect(libraryTab).toBeChecked()
+  await expect(dialog.getByText('当前匹配的素材库均为空库', { exact: true })).toBeVisible()
+  await expect(summary).toContainText('已选分类')
+  await expect(summary.locator('strong')).toHaveText('222')
+  await expect(summary).toContainText('1 个顶层素材库')
+  await dialog.getByRole('button', { name: '应用范围', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('region', { name: '分类逐层生成', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '选择生成范围', exact: true })).toContainText('222')
+})
 
 test('library sources display modules under their parent and keep filtered modules selectable', async ({ page }) => {
   const state = await openCategories(page, { groups: [
