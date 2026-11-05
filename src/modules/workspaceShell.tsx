@@ -464,12 +464,15 @@ export function WorkspaceNavigation({
         type="button"
         aria-label={`打开工作区：${workspaceModuleLabel(module)}`}
         aria-current={effectiveActiveModule === module ? 'page' : undefined}
+        aria-haspopup={module === 'generator' ? 'dialog' : undefined}
         data-workspace-module={module}
         key={module}
         onFocus={() => void preloadWorkspaceModule(module)}
         onMouseEnter={() => void preloadWorkspaceModule(module)}
-        onClick={
-          () => onOpenModule(module)}
+        onClick={(event) => {
+          if (module === 'generator') event.currentTarget.focus({ preventScroll: true })
+          onOpenModule(module)
+        }}
       >
         {workspaceModuleIcon(module)}
         <span className="module-nav-copy">

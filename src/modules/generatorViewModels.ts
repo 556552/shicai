@@ -1,7 +1,6 @@
 import { drawMaterialNodesBackend } from './backendHooks'
 import { MATERIAL_LIBRARY_PAGE_SIZE } from './appStateHelpers'
 import { isMixedGenerationSource } from './generationSource'
-import type { ComponentProps } from 'react'
 import { displayModeLabel, type MaterialGroupDisplayConfig } from '../displayEngine'
 import { parseResultForFullscreen } from '../random'
 import { resultDensityLabel, type PreviewImage } from '../resultTypes'
@@ -25,7 +24,7 @@ import type { ResultPresentationActions } from './useResultPresentationActions'
 import type { ResultWorkflowActions } from './useResultWorkflowActions'
 import type { useRandomGenerationRules } from './useRandomGenerationRules'
 import type { useRandomSimulation } from './useRandomSimulation'
-import type { GeneratorInspector } from './appLazyComponents'
+import type { GeneratorInspectorProps } from './generatorInspector'
 
 type DisplayActions = Pick<ReturnType<typeof useDisplayFeedbackActions>,
   | 'assessCurrentGeneration'
@@ -44,7 +43,7 @@ type OverviewActions = Pick<AppGeneratorRouteProps['overview'],
   | 'onScopeChange'
 >
 
-type DisplayConfigActions = Pick<NonNullable<ComponentProps<typeof GeneratorInspector>['displayConfig']>,
+type DisplayConfigActions = Pick<NonNullable<GeneratorInspectorProps['displayConfig']>,
   | 'onApplyPreset'
   | 'onSave'
   | 'onUpdateConfig'
@@ -363,7 +362,7 @@ export function createGeneratorInspectorViewModel(
   common: GeneratorViewModelCommon,
   inspector: GeneratorInspectorViewModelInput,
   actions: GeneratorViewModelActions,
-): ComponentProps<typeof GeneratorInspector> {
+): GeneratorInspectorProps {
   const { busy, data, generation, rules, statusOk } = common
   const { core, feedback: generationFeedback, output, preset, source } = generation.generation
   const { advanced, diagnostics, exclusion, policy } = generation.random

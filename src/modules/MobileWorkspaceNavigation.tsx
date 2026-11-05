@@ -116,17 +116,16 @@ export function MobileWorkspaceNavigation({
         activeValue={activeValue}
         onChange={(view) => {
           if (view !== 'more') return onOpenWorkspace(view)
-          // Safari 触摸按钮不会自动聚焦，先确定入口再让 Sheet 记录恢复目标。
-          document.querySelector<HTMLButtonElement>('[data-mobile-tab-value="more"]')?.focus({ preventScroll: true })
           setMoreOpen(true)
         }}
         items={[
           ...primaryModules.map((module) => ({
             value: module,
+            hasPopup: module === 'generator' ? 'dialog' as const : undefined,
             label: workspaceRegistration(module).label.replace('库', ''),
             icon: <WorkspaceIcon module={module} />,
           })),
-          { value: 'more' as const, label: '更多', icon: <MoreHorizontal size={19} /> },
+          { value: 'more' as const, hasPopup: 'dialog', label: '更多', icon: <MoreHorizontal size={19} /> },
         ]}
       />
 

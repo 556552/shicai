@@ -1,4 +1,5 @@
 import { BookOpenCheck, BookOpenText, Brain, CalendarRange, History, Layers, Shuffle, Trophy, type LucideIcon } from 'lucide-react'
+import { loadDeferredModule } from '../ui/deferredModule'
 
 export type WorkspaceModule = 'generator' | 'history' | 'memory' | 'materials' | 'exam' | 'knowledge' | 'bazi' | 'competition'
 export type WorkspacePermission = `workspace.${WorkspaceModule}.view`
@@ -63,7 +64,7 @@ const registrations = [
     sidebarPlacement: 'primary',
     icon: Shuffle,
     describe: (metrics) => metricDescription(metrics.random, '', '准备生成'),
-    load: () => import('./generatorInspector'),
+    load: () => loadDeferredModule(() => import('./generatorInspector')),
   },
   {
     id: 'materials',

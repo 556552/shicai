@@ -12,7 +12,8 @@ import { GenerationHierarchyControls } from './GenerationHierarchyControls'
 import { GenerationHierarchyItemPicker } from './GenerationHierarchyItemPicker'
 import { GenerationBasicsPanel, GenerationOptionsPanel } from './randomPanels'
 import { GeneratorSettingsPanel } from './GeneratorSettingsPanel'
-import { GeneratorInspector, GeneratorSourcePicker, type GeneratorInspectorProps, type GeneratorWorkspaceOverviewProps } from './generatorInspector'
+import type { GeneratorInspectorProps, GeneratorWorkspaceOverviewProps } from './generatorInspector'
+import type { GeneratorWorkspaceModule } from './useGeneratorWorkspaceModule'
 import type { CurrentGenerationCommand } from './useCurrentGenerationCommand'
 import { MaterialLibraryCardButton } from './MaterialLibraryCard'
 import { AmbientSurface } from './AmbientSurface'
@@ -56,6 +57,7 @@ const resultCardHeaderStyle: CSSProperties = { gridColumn: '1 / -1', display: 'f
 type Frame = { key: string; source: Source; trace?: MaterialHierarchyTrace; stage: GenerationHierarchyStage; selection: GenerationItemSelection; fullscreen: boolean; generated: boolean; attempted?: boolean; beforeResult?: object | null; visibleCount: number }
 type DialogPosition = { bodyTop: number; resultsTop: number; trigger: string }
 type Props = GenerationHierarchyWorkspaceProps & {
+  generatorWorkspace: GeneratorWorkspaceModule
   source: NodeSource
   overview: GeneratorWorkspaceOverviewProps
   contentResult: (onRegenerate: () => void) => ReactNode
@@ -68,7 +70,8 @@ type Props = GenerationHierarchyWorkspaceProps & {
 }
 
 /** 各层只保存来源和本轮结果；节点与素材继续使用各自已有的抽样执行器。 */
-export function GenerationHierarchyWorkspace({ groups, categories, busy, statusOk, pageSize, source, overview, contentResult, contentVersion, contentInspector, active, onGenerationCommandChange, visual, progress, onOpenMaterials, onPrepareContentScope, onDrawNodes, onGenerateGroup }: Props) {
+export function GenerationHierarchyWorkspace({ groups, categories, busy, statusOk, pageSize, source, overview, contentResult, contentVersion, contentInspector, active, onGenerationCommandChange, visual, progress, onOpenMaterials, onPrepareContentScope, onDrawNodes, onGenerateGroup, generatorWorkspace }: Props) {
+  const { GeneratorInspector, GeneratorSourcePicker } = generatorWorkspace
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories), [categories])
   const byId = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups])
   const pathAvailable = useMemo(() => createMaterialHierarchyPathValidator(groups, categories), [groups, categories])

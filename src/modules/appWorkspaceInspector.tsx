@@ -1,7 +1,7 @@
 import { X } from 'lucide-react'
-import { Suspense, type ComponentProps } from 'react'
+import type { ComponentProps } from 'react'
 import { InspectorPane, NativeButton } from '../ui/native'
-import { GeneratorInspector } from './appLazyComponents'
+import type { GeneratorInspectorProps } from './generatorInspector'
 import { AuxiliaryWorkspaceSurface } from './auxiliaryWorkspaceSurface'
 import {
   HistoryInspector,
@@ -13,7 +13,7 @@ import { workspaceRegistration, type WorkspaceModule } from './workspaceRegistry
 
 export type AppWorkspaceInspectorProps = {
   activeModule: WorkspaceModule
-  generator: ComponentProps<typeof GeneratorInspector>
+  generator: GeneratorInspectorProps
   history: ComponentProps<typeof HistoryInspector>
   materials: ComponentProps<typeof MaterialsInspector>
   memory: ComponentProps<typeof MemoryInspector>
@@ -25,12 +25,14 @@ export type AppWorkspaceInspectorProps = {
 export function AppWorkspaceInspector({
   activeModule,
   generator,
+  GeneratorInspector,
+  generatorFailed,
   history,
   materials,
   memory,
   onClose,
   visible,
-}: AppWorkspaceInspectorProps) {
+}: AppWorkspaceInspectorProps & { GeneratorInspector?: typeof import('./generatorInspector')['GeneratorInspector']; generatorFailed: boolean }) {
   return (
     <InspectorPane
       id="workspace-inspector"
@@ -45,11 +47,9 @@ export function AppWorkspaceInspector({
         </NativeButton>
       </header>
 
-      {activeModule === 'generator' ? (
-        <Suspense fallback={<WorkspaceModuleLoading module="generator" />}>
-          <GeneratorInspector {...generator} />
-        </Suspense>
-      ) : null}
+      {activeModule === 'generator' ? GeneratorInspector ? <GeneratorInspector {...generator} />
+        : generatorFailed ? <span role="status">生成设置暂时无法加载</span>
+          : <WorkspaceModuleLoading module="generator" /> : null}
 
       {activeModule === 'materials' ? <MaterialsInspector {...materials} /> : null}
       {activeModule === 'history' ? <HistoryInspector {...history} /> : null}

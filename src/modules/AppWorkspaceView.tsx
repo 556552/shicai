@@ -7,13 +7,13 @@ import {
   NativeButton,
   Workspace,
 } from '../ui/native'
-import { AppGeneratorRoute } from './appGeneratorRoute'
+import { AppGeneratorRoute, type AppGeneratorRouteProps } from './appGeneratorRoute'
 import { AppImportDialogs } from './appImportDialogs'
 import { AppLibraryDialogs } from './appLibraryDialogs'
 import { AppMaterialsRoute } from './appMaterialsRoute'
 import { AppMemoryDialogs } from './appMemoryDialogs'
 import { AppSystemDialogs } from './appSystemDialogs'
-import { AppWorkspaceInspector } from './appWorkspaceInspector'
+import { AppWorkspaceInspector, type AppWorkspaceInspectorProps } from './appWorkspaceInspector'
 import {
   ExamWorkspace,
   HistoryPanel,
@@ -37,6 +37,7 @@ import type { WorkspaceModule } from './workspaceRegistry'
 import type { ClipboardWorkspaceFeatureProps } from './ClipboardWorkspaceFeature'
 import { primeClipboardRead, type ClipboardReader } from './clipboardReadRequest'
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
+import { useGeneratorWorkspaceModule } from './useGeneratorWorkspaceModule'
 
 const ClipboardWorkspaceFeature = lazy(() => import('./ClipboardWorkspaceFeature').then((module) => ({ default: module.ClipboardWorkspaceFeature })))
 
@@ -72,14 +73,14 @@ type UploadView = {
 
 type WorkspaceRoutes = {
   activeModule: WorkspaceModule
-  generator: ComponentProps<typeof AppGeneratorRoute>
+  generator: AppGeneratorRouteProps
   history: ComponentProps<typeof HistoryPanel>
   materials: ComponentProps<typeof AppMaterialsRoute>
   memory: ComponentProps<typeof MemoryWorkspace>
 }
 
 type WorkspaceView = {
-  inspector: ComponentProps<typeof AppWorkspaceInspector>
+  inspector: AppWorkspaceInspectorProps
   inspectorUsesSheet: boolean
   navigation: ComponentProps<typeof WorkspaceNavigation>
   routes: WorkspaceRoutes
@@ -129,6 +130,7 @@ export function AppWorkspaceView({
   const { offlineEdits, stats } = connection
   const { routes } = workspace
   const [categoryPickerOpen, setCategoryPickerOpen] = useState(false)
+  const generatorLoad = useGeneratorWorkspaceModule(activeModule === 'generator')
   const [clipboardReady, setClipboardReady] = useState(false)
   const [clipboardOpen, setClipboardOpen] = useState(false)
   const [clipboardPendingCount, setClipboardPendingCount] = useState(0)
@@ -155,7 +157,8 @@ export function AppWorkspaceView({
 
   // 只有用户点击导航才请求打开分类，历史复用等程序化跳转沿用自己的入口。
   function openModuleFromNavigation(module: WorkspaceModule, navigate: (module: WorkspaceModule) => void) {
-    navigate(module)
+    // 已在生成工作台时只打开范围，避免重复切页、写入最近记录和重置结果浮层。
+    if (module !== 'generator' || activeModule !== module || mobileView !== module) navigate(module)
     setCategoryPickerOpen(module === 'generator')
   }
 
@@ -273,7 +276,7 @@ export function AppWorkspaceView({
 
           {activeModule === 'bazi' ? <AuxiliaryWorkspaceSurface surface="bazi" /> : null}
 
-          <AppGeneratorRoute {...routes.generator} onCloseScopePicker={categoryPickerOpen ? () => setCategoryPickerOpen(false) : undefined} />
+          <AppGeneratorRoute {...routes.generator} generatorLoad={generatorLoad} onCloseScopePicker={categoryPickerOpen ? () => setCategoryPickerOpen(false) : undefined} />
 
           {activeModule === 'history' ? (
             <Suspense fallback={<WorkspaceModuleLoading module="history" />}>
@@ -291,7 +294,7 @@ export function AppWorkspaceView({
           {activeModule === 'competition' ? <AuxiliaryWorkspaceSurface surface="competition" /> : null}
         </ContentPane>
 
-        <AppWorkspaceInspector {...workspace.inspector} />
+        <AppWorkspaceInspector {...workspace.inspector} GeneratorInspector={generatorLoad.workspace?.GeneratorInspector} generatorFailed={generatorLoad.failed} />
       </Workspace>
 
       <Suspense fallback={<DeferredDialogLoading label="工具" onReady={dialogs.onDeferredReady} />}>

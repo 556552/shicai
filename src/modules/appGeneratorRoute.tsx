@@ -6,13 +6,11 @@ import type { GenerationSourceScope } from './generationSource'
 import type { MaterialNodeDrawRequest } from './materialHierarchyTypes'
 import type { GenerationHierarchyWorkspaceProps } from './GenerationHierarchyWorkspace'
 import type { CurrentGenerationCommand } from './useCurrentGenerationCommand'
-import type { GeneratorInspectorProps } from './generatorInspector'
-import { NativeButton, NativeEmptyState, NativeTextField } from '../ui/native'
+import type { GeneratorInspectorProps, GeneratorWorkspaceOverviewProps } from './generatorInspector'
+import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeTextField } from '../ui/native'
 import { AmbientSurface } from './AmbientSurface'
 import { DeferredComponent } from '../ui/DeferredComponent'
 import {
-  GeneratorSourcePicker,
-  GeneratorWorkspaceOverview,
   LoadMoreButton,
   MediaResultGrid,
   TextResultPreview,
@@ -21,6 +19,7 @@ import { GenerationFeedbackPanel, GenerationIntentPanel } from './feedbackPanels
 import { GeneratorEmptyGuide, generatorEmptyGuideText } from './generatorEmptyGuide'
 import { ResultActions, ResultDraftEditor } from './resultActions'
 import { useDisplayAreaTools } from './useDisplayAreaTools'
+import type { GeneratorWorkspaceLoad } from './useGeneratorWorkspaceModule'
 import { WorkspaceIcon, WorkspacePageHeader } from './workspaceIdentity'
 
 // 分类逐层生成按需加载，普通生成保留原有加载边界。
@@ -81,16 +80,16 @@ export type AppGeneratorRouteProps = {
   onGenerationCommandChange?: (command: CurrentGenerationCommand | null) => void
   contentInspector?: GeneratorInspectorProps
   intent: ComponentProps<typeof GenerationIntentPanel> | null
-  overview: ComponentProps<typeof GeneratorWorkspaceOverview>
+  overview: GeneratorWorkspaceOverviewProps
   progress: GenerationProgressView | null
   result: AppGeneratorResultView
   recent?: { source: string; count: number; format: string } | null
   onOpenHistory?: () => void
-  onCloseScopePicker?: () => void
 }
 
 /** Generator route with presentation-only branching isolated from application orchestration. */
-export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange, contentInspector, intent, overview, progress, result, recent, onOpenHistory, onCloseScopePicker }: AppGeneratorRouteProps) {
+export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange, contentInspector, intent, overview, progress, result, recent, onOpenHistory, generatorLoad, onCloseScopePicker }: AppGeneratorRouteProps & { generatorLoad: GeneratorWorkspaceLoad; onCloseScopePicker?: () => void }) {
+  const { GeneratorWorkspaceOverview, GeneratorSourcePicker } = generatorLoad.workspace ?? {}
   const [feedbackFocused, setFeedbackFocused] = useState(false)
   const hierarchyMode = Boolean(hierarchy?.selectedSource)
   const [visited, setVisited] = useState(active)
@@ -271,7 +270,8 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
     <Activity mode={active ? 'visible' : 'hidden'}>
     <section className={`workspace-module-page generator-workspace-page${intentFocused || showFeedback ? ' generator-feedback-focus' : ' generator-home-page'}`}>
       {/* 节点范围独立于内容来源；生成叶子素材保存来源后，返回仍保留原分类与各层结果。 */}
-      {hierarchySource && hierarchy ? <Activity mode={hierarchyMode ? 'visible' : 'hidden'}><GenerationHierarchyWorkspace key={JSON.stringify(hierarchySource)} {...hierarchy} source={hierarchySource} overview={unifiedOverview} contentResult={contentResult} contentVersion={result.sourceSnapshot ?? null} contentInspector={contentInspector} active={active && hierarchyMode} onGenerationCommandChange={onGenerationCommandChange} visual={result.visual} progress={progress} /></Activity> : null}
+      {hierarchySource && hierarchy && generatorLoad.workspace ? <Activity mode={hierarchyMode ? 'visible' : 'hidden'}><GenerationHierarchyWorkspace key={JSON.stringify(hierarchySource)} {...hierarchy} generatorWorkspace={generatorLoad.workspace} source={hierarchySource} overview={unifiedOverview} contentResult={contentResult} contentVersion={result.sourceSnapshot ?? null} contentInspector={contentInspector} active={active && hierarchyMode} onGenerationCommandChange={onGenerationCommandChange} visual={result.visual} progress={progress} /></Activity> : null}
+      {hierarchyMode && !generatorLoad.workspace && !onCloseScopePicker ? <GeneratorWorkspaceLoadStatus load={generatorLoad} /> : null}
       <Activity mode={hierarchyMode && hierarchy ? 'hidden' : 'visible'}>
       {intentFocused || showFeedback ? <>
         <WorkspacePageHeader className="generation-feedback-title" module="generator" title="随机生成" eyebrow={null} description={null} />
@@ -280,9 +280,9 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
           <div className="generation-feedback-actions"><NativeButton className="native-action-button primary" disabled={overview.disabled} type="button" onClick={() => { intent.onClose?.(); overview.onGenerate() }}>生成</NativeButton><NativeButton className="native-action-button" type="button" onClick={intent.onClose}>返回生成</NativeButton></div>
         </> : <>{feedbackPanel}<NativeButton className="native-action-button generation-feedback-return" type="button" onClick={() => setFeedbackFocused(false)}>返回结果</NativeButton></>}
       </> : <>
-      <Suspense fallback={null}>
+      {GeneratorWorkspaceOverview ? (
         <GeneratorWorkspaceOverview {...unifiedOverview} onGenerate={() => { setFeedbackFocused(false); overview.onGenerate() }} />
-      </Suspense>
+      ) : !onCloseScopePicker ? <GeneratorWorkspaceLoadStatus load={generatorLoad} /> : null}
 
       {!hierarchyMode ? contentResult() : null}
       {recent && onOpenHistory ? (
@@ -297,12 +297,37 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
       ) : null}
       </>}
       </Activity>
-      {active && onCloseScopePicker ? (
-        <Suspense fallback={null}>
-          <GeneratorSourcePicker {...unifiedOverview} disabled={!overview.statusOk || overview.busy} onChange={changeContentSource} onCloseCategoryDialog={onCloseScopePicker} />
-        </Suspense>
+      {active && onCloseScopePicker ? GeneratorSourcePicker ? (
+        <GeneratorSourcePicker {...unifiedOverview} disabled={!overview.statusOk || overview.busy} onChange={changeContentSource} onCloseCategoryDialog={onCloseScopePicker} />
+      ) : (
+        <DialogPortal>
+          <NativeDialog
+            className="generator-core-dialog deferred-dialog-loading"
+            label="选择生成范围"
+            title="选择生成范围"
+            // 加载可以在取消后的同一帧结束，立即撤销打开意图，避免占位弹窗被内容接替。
+            closeBehavior="navigate"
+            onClose={onCloseScopePicker}
+            footer={<NativeButton onClick={onCloseScopePicker}>取消</NativeButton>}
+          >
+            <GeneratorWorkspaceLoadStatus load={generatorLoad} />
+          </NativeDialog>
+        </DialogPortal>
       ) : null}
     </section>
     </Activity>
+  )
+}
+
+function GeneratorWorkspaceLoadStatus({ load }: { load: GeneratorWorkspaceLoad }) {
+  return (
+    <section className="deferred-dialog-loading-card" role="status">
+      <strong>{load.failed ? '暂时无法加载生成范围' : '正在加载生成范围…'}</strong>
+      {load.onRetry ? <NativeButton onClick={(event) => {
+        // 重试按钮即将卸载，先把焦点留在弹层，正式内容仍能找回原入口。
+        event.currentTarget.closest<HTMLElement>('[data-dialog-root]')?.focus({ preventScroll: true })
+        load.onRetry?.()
+      }}>重试</NativeButton> : load.failed ? <small>请刷新页面后再试。</small> : null}
+    </section>
   )
 }

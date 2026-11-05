@@ -13,6 +13,7 @@ type WorkspaceProps = HTMLAttributes<HTMLElement> & {
 type PaneProps = HTMLAttributes<HTMLElement>
 
 type MobileTabItem<T extends string> = {
+  hasPopup?: 'dialog'
   icon?: ReactNode
   label: ReactNode
   value: T
@@ -93,11 +94,15 @@ export function MobileTabBar<T extends string>({
         (item) => (
         <button
           aria-current={activeValue === item.value ? 'page' : undefined}
+          aria-haspopup={item.hasPopup}
           className={activeValue === item.value ? 'mobile-nav-item active' : 'mobile-nav-item'}
           data-mobile-tab-value={item.value}
           key={item.value}
-          onClick={
-            () => onChange(item.value)}
+          onClick={(event) => {
+            // Safari 触摸按钮时不一定聚焦，弹层挂载前先为它保留入口。
+            if (item.hasPopup) event.currentTarget.focus({ preventScroll: true })
+            onChange(item.value)
+          }}
           type="button"
         >
           {item.icon}
