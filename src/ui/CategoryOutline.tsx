@@ -121,6 +121,19 @@ export function CategoryOutline({
     <ReorderHandle label={node.label} className="category-outline-drag-handle quiet" {...handleProps(node)} />
   ) : null
 
+  function renderCopy(node: CategoryOutlineNode, wrapLabel = false) {
+    const marker = node.content ? undefined : node.marker
+    const Icon = marker?.icon
+    return (
+      <span className={nativeClassNames('category-outline-copy', marker && 'has-marker')}>
+        {Icon ? <Icon className="category-outline-marker-icon" size={16} aria-hidden="true" /> : null}
+        {node.content ?? <span className="category-outline-label" style={wrapLabel ? { whiteSpace: 'normal', overflowWrap: 'anywhere' } : undefined}>{node.label}</span>}
+        {marker ? <small className="category-outline-marker-label" aria-hidden="true">{marker.label}</small> : null}
+        {node.description ? <small>{node.description}</small> : null}
+      </span>
+    )
+  }
+
   const renderDesktopNode = (node: CategoryOutlineNode) => {
     const siblings = siblingMetadata.get(node.key)
     const selected = selectedKey === node.key
@@ -138,6 +151,7 @@ export function CategoryOutline({
         }}
         {...rowProps(node)}
         role="treeitem"
+        aria-description={node.marker?.label}
         aria-keyshortcuts={onReorder ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
         aria-expanded={node.hasChildren ? node.expanded : undefined}
         aria-level={node.depth + 1}
@@ -168,10 +182,7 @@ export function CategoryOutline({
             {node.expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           </NativeButton>
         ) : <span className="category-outline-disclosure-placeholder" aria-hidden="true" />}
-        <span className="category-outline-copy">
-          {node.content ?? <span className="category-outline-label" style={treeOnly ? { whiteSpace: 'normal', overflowWrap: 'anywhere' } : undefined}>{node.label}</span>}
-          {node.description ? <small>{node.description}</small> : null}
-        </span>
+        {renderCopy(node, treeOnly)}
         {node.meta !== undefined ? <small className="category-outline-meta">{node.meta}</small> : null}
         {node.actions || onReorder ? (
           <span
@@ -216,7 +227,7 @@ export function CategoryOutline({
             </NativeButton>
           ) : <span className="category-outline-mobile-back-placeholder" aria-hidden="true" />}
           <span>
-            <small>当前位置</small>
+            <small>当前位置{mobileParent?.marker ? ` · ${mobileParent.marker.label}` : ''}</small>
             <strong title={mobileParent?.path ?? mobileRootLabel}>{mobileParent?.label ?? mobileRootLabel}</strong>
           </span>
         </div>
@@ -239,13 +250,11 @@ export function CategoryOutline({
                     type="button"
                     disabled={node.selectable === false}
                     aria-current={selected ? 'page' : undefined}
+                    aria-description={node.marker?.label}
                     title={node.path ?? node.label}
                     onClick={() => onSelect(node.key)}
                   >
-                    <span className="category-outline-copy">
-                      <span className="category-outline-label">{node.label}</span>
-                      {node.description ? <small>{node.description}</small> : null}
-                    </span>
+                    {renderCopy(node)}
                     {node.meta !== undefined ? <small className="category-outline-meta">{node.meta}</small> : null}
                     {selected ? <Check className="category-outline-mobile-check" size={16} aria-hidden="true" /> : null}
                   </NativeButton>

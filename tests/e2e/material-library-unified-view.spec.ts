@@ -17,6 +17,14 @@ const styles = (element: Locator, properties: string[]) => element.evaluate((nod
   return Object.fromEntries(names.map((name) => [name, computed.getPropertyValue(name)]))
 }, properties)
 
+async function expectOutlineMarker(row: Locator, label: string, mobile: boolean) {
+  const caption = row.locator('.category-outline-marker-label')
+  await expect(caption).toBeVisible()
+  await expect(caption).toHaveText(label)
+  await expect(row.locator('.category-outline-marker-icon')).toBeVisible()
+  await expect(mobile ? row.locator('.category-outline-mobile-select') : row).toHaveAccessibleDescription(label)
+}
+
 async function openLibraries(page: Page) {
   const state = await openCategories(page, { groups })
   const mutations: Array<{ command: string; payload: Record<string, unknown> }> = []
@@ -79,7 +87,10 @@ for (const mobile of [false, true]) {
     const iconStyle = await styles(main.locator('.workspace-identity-page'), ['color', 'background-color', 'width', 'height'])
     const headerActionStyle = await styles(main.locator('.workspace-page-header-actions .native-action-button').first(), ['min-height', 'padding', 'font-size', 'border-radius'])
     const browserStyle = await styles(main.locator('.material-library-browser'), ['display', 'grid-template-columns', 'flex-direction'])
-    await expect(categorySidebar(main)).toBeVisible()
+    const rootSidebar = categorySidebar(main)
+    await expect(rootSidebar).toBeVisible()
+    await expectOutlineMarker(outlineRow(rootSidebar, 'unclassified', mobile), '分类', mobile)
+    await expectOutlineMarker(outlineRow(rootSidebar, 'category:1', mobile), '分类', mobile)
     const rootCard = card(page, 10)
     const cardStyle = await styles(rootCard, ['padding', 'border-radius', 'background-color'])
     const entryStyle = await styles(rootCard.locator('.material-library-card-main'), ['display', 'align-items', 'gap', 'padding', 'text-align'])
@@ -88,12 +99,14 @@ for (const mobile of [false, true]) {
     await rootCard.locator('.material-library-card-main').click()
     const workspace = structure(page)
     await expect(workspace).toBeVisible()
-    if (process.env.UNIFIED_LIBRARY_VISUAL_CHECK) await page.screenshot({ path: `/tmp/material-library-modules-${mobile ? 'mobile' : 'desktop'}.png` })
     await expect(workspace.locator('.workspace-page-header h1')).toHaveText('项目素材库')
     const sidebar = categorySidebar(workspace)
     await expect(sidebar).toBeVisible()
     expect(await styles(workspace.locator('.material-library-browser'), ['display', 'grid-template-columns', 'flex-direction'])).toEqual(browserStyle)
     const parentRow = outlineRow(sidebar, 'library:10', mobile)
+    await expectOutlineMarker(parentRow, '一级库', mobile)
+    await expectOutlineMarker(outlineRow(sidebar, 'library:1', mobile), '一级库', mobile)
+    if (process.env.UNIFIED_LIBRARY_VISUAL_CHECK) await page.screenshot({ path: `/tmp/material-library-modules-${mobile ? 'mobile' : 'desktop'}.png` })
     if (mobile) await expect(parentRow.locator('.category-outline-mobile-select')).toHaveAttribute('aria-current', 'page')
     else await expect(parentRow).toHaveAttribute('aria-selected', 'true')
     expect(await styles(workspace.locator('.workspace-page-header h1'), ['font-size', 'font-weight', 'line-height'])).toEqual(headingStyle)
@@ -126,7 +139,10 @@ for (const mobile of [false, true]) {
     await workspace.getByRole('radio', { name: '卡片', exact: true }).click()
     await expect(workspace.locator('.material-library-grid')).toHaveAttribute('data-view', 'grid')
     if (mobile) await parentRow.locator('.category-outline-mobile-enter').click()
-    await outlineRow(sidebar, 'library:11', mobile).locator(mobile ? '.category-outline-mobile-select' : '.category-outline-label').click()
+    const moduleRow = outlineRow(sidebar, 'library:11', mobile)
+    await expectOutlineMarker(moduleRow, '二级库', mobile)
+    if (mobile && process.env.UNIFIED_LIBRARY_VISUAL_CHECK) await sidebar.screenshot({ path: '/tmp/material-library-outline-mobile.png' })
+    await moduleRow.locator(mobile ? '.category-outline-mobile-select' : '.category-outline-label').click()
     await expect(page.locator('.material-library-dialog')).toContainText(groups[2].name)
   })
 

@@ -1,7 +1,12 @@
+import { Files, Folder, Layers } from 'lucide-react'
 import { isMaterialGroupUsable } from '../../shared/materialHierarchy.mjs'
 import type { CategoryOutlineNode } from '../ui/categoryOutlineModel'
 import type { MaterialGroup } from './appSupport'
 import { orderMaterialGroups } from './materialGroupOrdering'
+
+const categoryMarker = { icon: Folder, label: '分类' }
+const libraryMarker = { icon: Layers, label: '一级库' }
+const moduleMarker = { icon: Files, label: '二级库' }
 
 export function materialLibraryOutlineIndex(groups: MaterialGroup[], pinnedIds: number[], orderIds: number[]) {
   const groupById = new Map(groups.map((group) => [group.id, group]))
@@ -27,16 +32,16 @@ export function materialLibraryOutlineNodes(
   // 子树必须连续，折叠时通用目录组件才能按缩进跳过整条分支。
   for (const category of categories) {
     const libraries = children.get(category.key) ?? []
-    nodes.push(libraries.length ? { ...category, hasChildren: true } : category)
+    nodes.push({ ...category, hasChildren: category.hasChildren || libraries.length > 0, marker: categoryMarker })
     for (const library of libraries) {
       const key = `library:${library.id}`
       const modules = children.get(key) ?? []
       const path = `${category.path ?? category.label} › ${library.name}`
-      nodes.push({ key, parentKey: category.key, depth: category.depth + 1, label: library.name, path,
+      nodes.push({ key, parentKey: category.key, depth: category.depth + 1, label: library.name, path, marker: libraryMarker,
         hasChildren: modules.length > 0, expanded: isExpanded(key), draggable: false })
       for (const module of modules) {
         nodes.push({ key: `library:${module.id}`, parentKey: key, depth: category.depth + 2, label: module.name,
-          path: `${path} › ${module.name}`, hasChildren: false, expanded: false, draggable: false })
+          path: `${path} › ${module.name}`, marker: moduleMarker, hasChildren: false, expanded: false, draggable: false })
       }
     }
   }

@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 export type CategoryOutlineNode = {
@@ -8,6 +9,7 @@ export type CategoryOutlineNode = {
   hasChildren: boolean
   selectable?: boolean
   label: string
+  marker?: { icon: LucideIcon; label: string }
   path?: string
   description?: string
   meta?: ReactNode

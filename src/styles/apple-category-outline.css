@@ -71,6 +71,26 @@
   overflow: hidden;
 }
 
+.category-outline-copy.has-marker {
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--apple-space-1-5);
+}
+
+/* 标识另起一行，窄分类栏优先保留名称宽度。 */
+.category-outline-copy.has-marker > :is(.category-outline-label, small) {
+  grid-column: 2;
+}
+
+.category-outline-marker-icon {
+  grid-area: 1 / 1 / span 2 / span 1;
+  align-self: center;
+  color: var(--apple-text-secondary);
+}
+
+:is(.category-outline-row, .category-outline-mobile-row).selected .category-outline-marker-icon {
+  color: inherit;
+}
+
 .category-outline-label,
 .category-outline-copy > small,
 .category-outline-mobile-level strong {
