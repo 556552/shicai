@@ -15,6 +15,7 @@ import {
 } from './appStateHelpers'
 import { isMixedGenerationSource, type GenerationSourceScope } from './generationSource'
 import type { SmartView } from './smartViews'
+import type { MaterialNodeDrawRequest } from './materialHierarchyTypes'
 
 export type GenerationProgress = {
   cancelRequested?: boolean
@@ -39,6 +40,8 @@ export function useGenerationResultState() {
   const [outputFormat, setOutputFormat] = useState<ExtendedOutputFormat>('lines')
   const [outputTemplate, setOutputTemplate] = useState(DEFAULT_TEMPLATE)
   const [sourceScope, setSourceScope] = useState<GenerationSourceScope | null>(null)
+  // 节点范围与最终内容来源独立，应用历史或显式切换来源时可退出层级工作台。
+  const [hierarchySource, setHierarchySource] = useState<MaterialNodeDrawRequest['source'] | null>(null)
   const [smartViews, setSmartViews] = useState<SmartView[]>([])
   const [groupRatios, setGroupRatios] = useState<Record<number, number>>({})
   const [selectedMixedGroupIds, setSelectedMixedGroupIds] = useState<Set<number>>(() => new Set())
@@ -115,10 +118,12 @@ export function useGenerationResultState() {
       },
       source: {
         groupRatios,
+        hierarchySource,
         isSmartView: isSmartViewSource,
         scope: sourceScope,
         selectedMixedGroupIds,
         setGroupRatios,
+        setHierarchySource,
         setScope: setSourceScope,
         setSelectedMixedGroupIds,
         setSmartViews,

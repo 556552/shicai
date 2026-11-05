@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
 import { openCategories } from './material-category-fixture'
+import type { GenerationHistory } from '../../src/modules/appSupport'
 
 const groups = [
   { id: 1, name: '普通库', categoryId: 1, contentMode: 'direct' as const, itemCount: 2, enabledCount: 2 },
@@ -326,4 +327,150 @@ test('cancelling delayed history saving keeps produced content visible without o
     await expect(page.getByRole('dialog', { name: '结果预览', exact: true })).toHaveCount(0)
     await expect(stage.getByRole('alert')).toHaveCount(0)
   } finally { release() }
+})
+
+test('strict keyboard generation follows the active node frame and never widens an empty candidate selection', async ({ page }) => {
+  const { workspace, draws, generations } = await openHierarchy(page)
+  await workspace.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('2')
+  await workspace.getByText('高级随机设置', { exact: true }).click()
+  await workspace.getByRole('textbox', { name: '素材库固定种子', exact: true }).fill('keyboard-category')
+  await workspace.locator('[data-workspace-page-title]').click()
+  await page.keyboard.press('Control+Enter')
+  await expect.poll(() => draws.length).toBe(1)
+  expect(generations).toHaveLength(0)
+  expect(draws[0]).toMatchObject({ source: { kind: 'category', categoryId: 1 }, target: 'library', count: 2, seed: 'keyboard-category' })
+
+  await workspace.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
+  await workspace.getByRole('textbox', { name: '素材库固定种子', exact: true }).fill('keyboard-fullscreen')
+  await workspace.getByRole('button', { name: '展开生成结果', exact: true }).click()
+  const full = page.getByRole('dialog', { name: '素材库抽取结果', exact: true })
+  await full.getByRole('button', { name: '返回当前生成设置', exact: true }).focus()
+  await page.keyboard.press('Meta+Enter')
+  await expect.poll(() => draws.length).toBe(2)
+  expect(draws[1]).toMatchObject({ source: { kind: 'category', categoryId: 1 }, target: 'library', count: 1, seed: 'keyboard-fullscreen' })
+  expect(generations).toHaveLength(0)
+
+  await full.getByRole('button', { name: '打开 课程库 的生成设置', exact: true }).click()
+  const stage = page.getByRole('dialog', { name: '素材库生成', exact: true })
+  await stage.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('2')
+  await stage.getByText('高级随机设置', { exact: true }).click()
+  await stage.getByRole('textbox', { name: '模块素材库固定种子', exact: true }).fill('keyboard-module')
+  await stage.getByRole('button', { name: '返回上一级', exact: true }).focus()
+  await page.keyboard.press('Control+Enter')
+  await expect.poll(() => draws.length).toBe(3)
+  expect(draws[2]).toMatchObject({ source: { kind: 'library', groupId: 10 }, target: 'module', count: 2, seed: 'keyboard-module' })
+  expect(generations).toHaveLength(0)
+
+  await stage.locator('summary').filter({ hasText: /^模块素材库候选范围/ }).click()
+  await stage.getByRole('radio', { name: '指定候选', exact: true }).click()
+  await stage.getByRole('checkbox', { name: '课程模块甲', exact: true }).uncheck()
+  await stage.getByRole('checkbox', { name: '课程模块乙', exact: true }).uncheck()
+  await expect(stage.getByTestId('generation-submit')).toBeDisabled()
+  await stage.getByRole('button', { name: '返回上一级', exact: true }).focus()
+  await page.keyboard.press('Meta+Enter')
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  expect(draws).toHaveLength(3)
+  expect(generations).toHaveLength(0)
+})
+
+test('history content rules replace the node workspace and generate from the restored content scope', async ({ page }) => {
+  const { state, workspace, draws, generations, histories } = await openHierarchy(page)
+  const entry: GenerationHistory = {
+    id: 91, revision: 1, groupId: 1, groupName: '普通库', sourceLabel: '普通库', countRequested: 2,
+    allowRepeat: true, outputFormat: 'template', includeIndex: false, hasMedia: false,
+    resultPreview: '历史规则恢复素材', resultLength: 8, createdAt: '2026-11-05 10:00:00',
+    ruleSnapshot: { countRequested: 2, allowRepeat: true, outputFormat: 'template', outputTemplate: '历史:{内容}', includeIndex: false,
+      useMixedGroups: false, groupRatios: {}, randomSeed: 'history-content-seed', randomWeightMode: 'equal',
+      excludePreviousResult: false, activeMixedGroupIds: [], groupId: 1, sourceLabel: '普通库',
+      sourceScope: { kind: 'group', categoryId: 1, groupId: 1 } },
+  }
+  // 历史初始摘要与分页均返回合法快照；复用规则无需打开历史结果或触发抽样。
+  ;(state.data.history as GenerationHistory[]).push(entry)
+  state.data.historyPage.total = 1
+  await page.route('**/api/load_history_page', (route) => route.fulfill({ json: { items: [entry], total: 1, limit: 60, offset: 0, hasMore: false } }))
+  await page.route('**/api/load_history_detail', (route) => route.fulfill({ json: { text: entry.resultPreview, payload: null, assets: [] } }))
+  await page.reload()
+  await expect(page.locator('.material-library-page')).toBeVisible()
+  if (await page.locator('.module-nav-generator').isVisible()) await page.locator('.module-nav-generator').click()
+  else await page.locator('.mobile-nav').getByRole('button', { name: '生成', exact: true }).click()
+  await chooseCategory(page)
+  await expect(workspace).toBeVisible()
+  if (await page.locator('.mobile-nav').isVisible()) {
+    await page.locator('.mobile-nav').getByRole('button', { name: '更多', exact: true }).click()
+    await page.locator('[data-mobile-more-module="history"]').click()
+  } else {
+    const historyNavigation = page.locator('[data-workspace-module="history"]')
+    if (!(await historyNavigation.count())) await page.locator('.module-nav-more-toggle').click()
+    await historyNavigation.click()
+  }
+  await page.locator('[data-history-id="91"]').getByRole('button', { name: '更多历史操作', exact: true }).click()
+  await page.getByRole('menuitem', { name: '复用规则', exact: true }).click()
+  await expect(workspace).toBeHidden()
+  const settings = page.locator('.generator-home-settings').filter({ visible: true })
+  await expect(settings.getByRole('button', { name: '选择生成范围', exact: true })).toContainText('普通库')
+  await expect(settings.getByRole('spinbutton', { name: '生成数量', exact: true })).toHaveValue('2')
+  await expect(settings.getByRole('textbox', { name: '输出模板', exact: true })).toHaveValue('历史:{内容}')
+  expect(draws).toHaveLength(0)
+  expect(generations).toHaveLength(0)
+  await settings.getByTestId('generation-submit').click()
+  await expect.poll(() => generations.length).toBe(1)
+  expect(draws).toHaveLength(0)
+  expect(generations[0]).toMatchObject({ source: { kind: 'group', groupId: 1 }, rule: { count: 2, seed: 'history-content-seed' } })
+  await expect.poll(() => histories.length).toBe(1)
+  expect(histories[0]).toMatchObject({ groupId: 1, countRequested: 2, outputFormat: 'template', ruleSnapshot: { sourceScope: { kind: 'group', groupId: 1 }, randomSeed: 'history-content-seed' } })
+})
+
+test('leaf advanced rules prepare the current library scope before generation and apply its edited seed', async ({ page }) => {
+  const { workspace, state, generations } = await openHierarchy(page)
+  await workspace.getByTestId('generation-submit').click()
+  await workspace.getByRole('button', { name: '打开 课程库 的生成设置', exact: true }).click()
+  const stage = page.getByRole('dialog', { name: '素材库生成', exact: true })
+  await stage.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
+  await stage.getByTestId('generation-submit').click()
+  await stage.getByRole('button', { name: '打开 课程模块甲 的生成设置', exact: true }).click()
+  await stage.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('0')
+  await stage.getByRole('button', { name: '更多规则', exact: true }).focus()
+  await expect(stage.getByTestId('generation-submit')).toBeDisabled()
+  await page.keyboard.press('Control+Enter')
+  expect(generations).toHaveLength(0)
+  await stage.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
+  await stage.getByRole('button', { name: '更多规则', exact: true }).click()
+  const rules = page.getByRole('dialog', { name: '当前素材库生成规则', exact: true })
+  await expect(rules).toBeVisible()
+  await expect(rules.getByTestId('generation-fixed-seed')).toBeEditable()
+  await expect.poll(() => state.settingsWrites.findLast((settings) => settings.generationSourceScope)?.generationSourceScope).toMatchObject({ kind: 'group', groupId: 11, selectionPath: { libraryId: 10, moduleId: 11 } })
+  expect(generations).toHaveLength(0)
+  await rules.getByTestId('generation-fixed-seed').fill('leaf-local-rules-seed')
+  await rules.getByRole('button', { name: '返回生成设置', exact: true }).click()
+  await expect(rules).toBeHidden()
+  await stage.getByTestId('generation-submit').click()
+  await expect.poll(() => generations.length).toBe(1)
+  expect(generations[0]).toMatchObject({ source: { kind: 'group', groupId: 11 }, rule: { seed: 'leaf-local-rules-seed' } })
+  await expect(stage.getByTestId('generation-results')).toContainText('来自素材库 11 的内容')
+})
+
+test('a sampled ordinary library moved under a parent becomes unavailable to its button and keyboard command', async ({ page }) => {
+  const { workspace, state, draws, generations } = await openHierarchy(page)
+  await workspace.locator('summary').filter({ hasText: /^素材库候选范围/ }).click()
+  await workspace.getByRole('radio', { name: '指定候选', exact: true }).click()
+  await workspace.getByRole('checkbox', { name: '课程库', exact: true }).uncheck()
+  await workspace.getByTestId('generation-submit').click()
+  expect(draws[0]).toMatchObject({ candidateIds: [1] })
+  await workspace.getByRole('button', { name: '打开 普通库 的生成设置', exact: true }).click()
+  const stage = page.getByRole('dialog', { name: '素材库生成', exact: true })
+  await stage.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
+  const ordinary = state.data.groups.find((group) => group.id === 1)!
+  ordinary.parentGroupId = 10
+  // 使用真实设置响应刷新目录，模拟此库在另一入口迁入同分类父库后返回最新 AppData。
+  await stage.getByRole('checkbox', { name: '带序号', exact: true }).uncheck()
+  await expect.poll(() => state.settingsWrites.at(-1)?.includeIndex).toBe(false)
+  const generate = stage.getByTestId('generation-submit')
+  await expect(generate).toBeDisabled()
+  await expect(stage.getByRole('button', { name: '返回上一级', exact: true })).toBeEnabled()
+  await generate.evaluate((button: HTMLButtonElement) => button.click())
+  await stage.getByRole('button', { name: '返回上一级', exact: true }).focus()
+  await page.keyboard.press('Control+Enter')
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  expect(generations).toHaveLength(0)
+  expect(draws).toHaveLength(1)
 })

@@ -203,6 +203,7 @@ export function useAppGenerationDomainController({
     },
     setters: {
       setGenerationSourceScope: source.setScope,
+      setHierarchySource: source.setHierarchySource,
       setNotice: runtime.setNotice,
       setSelectedMixedGroupIds: source.setSelectedMixedGroupIds,
     },
@@ -224,7 +225,7 @@ export function useAppGenerationDomainController({
 
   const hierarchy = useGenerationHierarchyActions({
     groups: coreState.data?.groups ?? [], scope: source.scope,
-    changeSource: sourceActions.changeGenerationSource,
+    changeSource: (scope, onFailure) => sourceActions.changeGenerationSource(scope, onFailure, { preserveHierarchy: true }),
     generate: core.execution.generateWithOutcome,
     openFullscreen: presentation.openResultFullscreen,
   })
@@ -414,7 +415,7 @@ export function useAppGenerationDomainController({
       setFavoriteHistoryIds: historyQuery.favorites.setIds,
       setFeedbackCenterOpen: overlays.system.setFeedbackCenterOpen,
       setGenerationCount: generation.core.setCount,
-      setGenerationSourceScope: source.setScope,
+      setGenerationSourceScope: (scope) => { source.setHierarchySource(null); source.setScope(scope) },
       setGroupRatios: source.setGroupRatios,
       setIncludeIndex: generation.core.setIncludeIndex,
       setOutputFormat: generation.output.setFormat,

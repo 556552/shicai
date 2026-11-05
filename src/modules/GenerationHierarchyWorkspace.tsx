@@ -1,9 +1,10 @@
 import { ArrowLeft, Maximize2 } from 'lucide-react'
-import { useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import { createMaterialCategoryIndex } from '../materialLibraryCategories'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState } from '../ui/native'
 import { isMaterialGroupUsable } from '../../shared/materialHierarchy.mjs'
 import type { MaterialCategory, MaterialGroup } from './appSupport'
+import { MAX_GENERATION_COUNT } from './appSupport'
 import type { GenerationItemSelection, GenerationSourceScope } from './generationSource'
 import type { GenerationProgressView } from './generationProgress'
 import { mergeGenerationSelectionPath } from './generationSelectionPath'
@@ -11,12 +12,13 @@ import { GenerationHierarchyControls } from './GenerationHierarchyControls'
 import { GenerationHierarchyItemPicker } from './GenerationHierarchyItemPicker'
 import { GenerationBasicsPanel, GenerationOptionsPanel } from './randomPanels'
 import { GeneratorSettingsPanel } from './GeneratorSettingsPanel'
-import { GeneratorSourcePicker, type GeneratorWorkspaceOverviewProps } from './generatorInspector'
+import { GeneratorInspector, GeneratorSourcePicker, type GeneratorInspectorProps, type GeneratorWorkspaceOverviewProps } from './generatorInspector'
+import type { CurrentGenerationCommand } from './useCurrentGenerationCommand'
 import { MaterialLibraryCardButton } from './MaterialLibraryCard'
 import { AmbientSurface } from './AmbientSurface'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { completeGenerationHierarchyDraw, createGenerationHierarchyStage, generationHierarchyRequest, generationHierarchyReadiness, generationHierarchyOccurrences, type GenerationHierarchyOptions, type GenerationHierarchyStage } from './generationHierarchyStage'
-import { materialHierarchyAvailable, materialHierarchyLibraries, materialHierarchyModules, materialHierarchyTrace } from './materialHierarchy'
+import { createMaterialHierarchyPathValidator, materialHierarchyAvailable, materialHierarchyLibraries, materialHierarchyModules, materialHierarchyTrace } from './materialHierarchy'
 import type { MaterialHierarchyTrace, MaterialNodeDrawRequest, MaterialNodeDrawResult } from './materialHierarchyTypes'
 import '../styles/apple-material-library-view.css'
 
@@ -26,6 +28,9 @@ export type GenerationHierarchyWorkspaceProps = {
   busy: boolean
   statusOk: boolean
   pageSize: number
+  selectedSource: MaterialNodeDrawRequest['source'] | null
+  onSourceChange: (source: MaterialNodeDrawRequest['source'] | null) => unknown
+  onPrepareContentScope?: (scope: Extract<GenerationSourceScope, { kind: 'group' }>) => Promise<boolean>
   initialCategoryId?: number | null
   onOpenMaterials?: (groupId?: number) => unknown
   onDrawNodes: (request: MaterialNodeDrawRequest) => Promise<MaterialNodeDrawResult>
@@ -41,14 +46,18 @@ type Props = GenerationHierarchyWorkspaceProps & {
   overview: GeneratorWorkspaceOverviewProps
   contentResult: (onRegenerate: () => void) => ReactNode
   contentVersion: object | null
+  contentInspector?: GeneratorInspectorProps
+  commandActive: boolean
+  onGenerationCommandChange?: (command: CurrentGenerationCommand | null) => void
   visual: ComponentProps<typeof AmbientSurface>['visual']
   progress?: GenerationProgressView | null
 }
 
 /** 各层只保存来源和本轮结果；节点与素材继续使用各自已有的抽样执行器。 */
-export function GenerationHierarchyWorkspace({ groups, categories, busy, statusOk, pageSize, source, overview, contentResult, contentVersion, visual, progress, onOpenMaterials, onDrawNodes, onGenerateGroup }: Props) {
+export function GenerationHierarchyWorkspace({ groups, categories, busy, statusOk, pageSize, source, overview, contentResult, contentVersion, contentInspector, commandActive, onGenerationCommandChange, visual, progress, onOpenMaterials, onPrepareContentScope, onDrawNodes, onGenerateGroup }: Props) {
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories), [categories])
   const byId = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups])
+  const pathAvailable = useMemo(() => createMaterialHierarchyPathValidator(groups, categories), [groups, categories])
   function makeFrame(nextSource: Source, trace?: MaterialHierarchyTrace): Frame {
     const stage = createGenerationHierarchyStage()
     stage.options = { ...stage.options, count: String(overview.basics.generationCount), allowRepeat: overview.options.allowRepeat }
@@ -63,6 +72,7 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
   const [cancelled, setCancelled] = useState(false)
   const [retry, setRetry] = useState<(() => Promise<void>) | null>(null)
   const [itemPicker, setItemPicker] = useState(false)
+  const [rulesOpen, setRulesOpen] = useState(false)
   const current = frames.at(-1) ?? root
   const disabled = busy || pending || !statusOk
   const rootNodes = root.stage.draw?.stage.result?.nodes ?? EMPTY_NODES
@@ -87,6 +97,7 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
     if (source.kind === 'category') return source.categoryId === null || categories.some((category) => category.id === source.categoryId)
     const group = byId.get(source.groupId)
     return isMaterialGroupUsable(group, byId) && materialHierarchyAvailable(group)
+      && pathAvailable(frame.trace, source.groupId)
       && (frame.source.kind === 'library' ? group?.contentMode === 'modules' : group?.contentMode !== 'modules')
       && (!frame.trace || (group?.categoryId ?? null) === frame.trace.categoryId)
       && (frame.source.kind !== 'group' || frame.trace?.moduleId == null || group?.parentGroupId === frame.trace.libraryId)
@@ -96,6 +107,20 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
     const group = byId.get(frame.source.groupId)
     const parent = byId.get(group?.parentGroupId ?? 0)
     return [categoryIndex.path(group?.categoryId), parent?.name, group?.name ?? '来源已失效'].filter(Boolean).join(' › ')
+  }
+  function disabledReason(frame: Frame) {
+    if (busy || pending) return '正在生成，请稍候'
+    if (!statusOk) return '服务暂不可用'
+    if (!usable(frame)) return '来源或路径已失效，请返回上一层重新选择'
+    if (frame.source.kind !== 'group') return generationHierarchyReadiness(frame.source.kind === 'category' ? 'library' : 'module', frame.stage.options, candidates(frame)).message
+    const count = overview.basics.generationCount
+    if (!Number.isSafeInteger(count) || count < 1 || count > MAX_GENERATION_COUNT) return `生成数量必须为 1 至 ${MAX_GENERATION_COUNT} 的整数`
+    const available = frame.selection.mode === 'selected' ? frame.selection.itemIds.length : byId.get(frame.source.groupId)?.enabledCount ?? 0
+    if (!available) return '请至少选择一条参与生成的素材'
+    return !overview.options.allowRepeat && count > available ? `不重复模式最多生成 ${available} 条素材` : null
+  }
+  function contentScope(frame: Frame): Extract<GenerationSourceScope, { kind: 'group' }> | null {
+    return frame.source.kind === 'group' ? { kind: 'group', groupId: frame.source.groupId, categoryId: byId.get(frame.source.groupId)?.categoryId ?? null, itemSelection: frame.selection, ...(frame.trace ? { selectionPath: frame.trace } : {}) } : null
   }
   function closeFrame() {
     if (busy || pending) return
@@ -121,9 +146,10 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
     clearError()
   }
   async function generate(frame: Frame) {
-    if (pendingRef.current || disabled) return
+    if (pendingRef.current || busy || pending) return
     clearError()
-    if (!usable(frame)) { setError('来源或路径已失效，请返回上一层重新选择'); return }
+    const issue = disabledReason(frame)
+    if (issue) { setError(issue); return }
     pendingRef.current = true
     setPending(true)
     try {
@@ -143,16 +169,32 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
       setRetry(() => () => generate(frame))
     } finally { pendingRef.current = false; setPending(false) }
   }
+  async function openRules(frame: Frame) {
+    const scope = contentScope(frame)
+    if (!scope || !onPrepareContentScope || pendingRef.current || disabled || !usable(frame)) return
+    clearError()
+    pendingRef.current = true
+    setPending(true)
+    try {
+      // 规则在当前弹层内打开；先提交叶子范围，避免编辑上一库的规则或打开被遮住的检查器。
+      if (!await onPrepareContentScope(scope)) throw new Error('生成范围未保存，请重试')
+      setRulesOpen(true)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '打开生成规则失败，请重试')
+      setRetry(() => () => openRules(frame))
+    } finally { pendingRef.current = false; setPending(false) }
+  }
   function notice() {
     return <>{cancelled ? <p role="status">已取消生成，当前范围与上级结果已保留。</p> : null}{error ? <div role="alert"><p>{error}</p>{retry ? <NativeButton disabled={disabled} onClick={retry}>重试本次操作</NativeButton> : null}</div> : null}</>
   }
   function settings(frame: Frame) {
     const nodes = candidates(frame)
     const nodeMode = frame.source.kind !== 'group'
-    const ready = nodeMode ? generationHierarchyReadiness(frame.source.kind === 'category' ? 'library' : 'module', frame.stage.options, nodes) : null
     const valid = usable(frame)
+    const issue = disabledReason(frame)
+    const showRules = !nodeMode && contentInspector && onPrepareContentScope
     const changeOptions = (options: GenerationHierarchyOptions) => { update(frame, (value) => ({ ...value, stage: { ...value.stage, options } })); clearError() }
-    return <GeneratorSettingsPanel busy={busy || pending} disabled={disabled || !valid || Boolean(ready && !ready.canDraw) || (!nodeMode && frame.selection.mode === 'selected' && !frame.selection.itemIds.length)} onGenerate={() => generate(frame)} onOpenRules={nodeMode ? undefined : overview.onOpenRules} hint="生成后可查看全屏；点击素材库进入下一层，关闭返回上一级。" source={<>
+    return <><GeneratorSettingsPanel busy={busy || pending} disabled={issue !== null} validationHint={!nodeMode && valid && statusOk && !busy && !pending ? issue : null} onGenerate={() => generate(frame)} onOpenRules={showRules ? () => { void openRules(frame) } : undefined} hint="生成后可查看全屏；点击素材库进入下一层，关闭返回上一级。" source={<>
       <span className="generator-home-field-label">生成范围</span>
       {frame.key === root.key ? <GeneratorSourcePicker {...overview} disabled={disabled} onChange={overview.onScopeChange} /> : <strong aria-label="当前生成路径">{path(frame)}</strong>}
       <small>本次生成：{nodeMode ? frame.source.kind === 'category' ? '素材库' : '模块素材库' : '素材内容'}</small>
@@ -163,8 +205,9 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
       {nodeMode ? <GenerationHierarchyControls noun={frame.source.kind === 'category' ? '素材库' : '模块素材库'} candidates={nodes} options={frame.stage.options} onChange={changeOptions} disabled={disabled || !valid} pageSize={pageSize} hideBasics /> : null}
     </>}>
       {frame.key === current.key ? notice() : null}
+      {!valid ? <p role="status">来源或路径已失效，请返回上一层重新选择。</p> : null}
       {(!valid || nodeMode && !nodes.some(materialHierarchyAvailable)) && onOpenMaterials ? <NativeButton disabled={busy || pending} onClick={() => onOpenMaterials()}>前往素材库</NativeButton> : null}
-    </GeneratorSettingsPanel>
+    </GeneratorSettingsPanel>{showRules ? <NativeButton className="native-action-button generator-home-mobile-rules" disabled={disabled || !valid} onClick={() => { void openRules(frame) }}>更多规则</NativeButton> : null}</>
   }
   function results(frame: Frame, fullscreen = false) {
     const draw = frame.stage.draw
@@ -201,13 +244,18 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
     const hasResult = frame.generated || frame.attempted && contentVersion !== frame.beforeResult
     return frame.source.kind === 'group' ? hasResult ? contentResult(() => { void generate(frame) }) : <AmbientSurface className="result-ambient-panel generator-home-results" visual={visual}><div className="result-header"><span className="eyebrow">生成结果</span></div><NativeEmptyState className="generator-home-empty" title="准备好，开始生成" description="设置数量与素材范围后，点击“开始生成”查看内容。" /></AmbientSurface> : results(frame)
   }
-  const pickerScope: GenerationSourceScope | null = current.source.kind === 'group' ? { kind: 'group', groupId: current.source.groupId, categoryId: byId.get(current.source.groupId)?.categoryId ?? null, itemSelection: current.selection, ...(current.trace ? { selectionPath: current.trace } : {}) } : null
+  const pickerScope = contentScope(current)
+  // 更新闭包与卸载注销分开，避免普通渲染期间短暂回退到旧内容生成入口。
+  useEffect(() => {
+    if (commandActive) onGenerationCommandChange?.({ run: () => generate(current), disabledReason: disabledReason(current), summary: path(current), target: current.source.kind === 'category' ? 'library' : current.source.kind === 'library' ? 'module' : 'content' })
+  })
+  useEffect(() => () => { onGenerationCommandChange?.(null); setRulesOpen(false) }, [onGenerationCommandChange])
 
   return <section className="generation-hierarchy-workspace generator-workspace-page generator-home-page" style={{ gridColumn: '1 / -1', padding: 0 }} aria-label="分类逐层生成">
     {heading(root)}{settings(root)}{results(root)}
     {frames.length || current.fullscreen ? <DialogPortal><NativeDialog key={`${current.key}:${current.fullscreen}`} className="material-library-layer result-fullscreen-panel" overlayClassName="material-library-layer" label={current.fullscreen ? current.source.kind === 'category' ? '素材库抽取结果' : '模块素材库抽取结果' : '素材库生成'} title={current.fullscreen ? current.source.kind === 'category' ? '素材库抽取结果' : '模块素材库抽取结果' : '素材库生成'} onClose={closeFrame} data-dialog-busy={busy || pending} footer={<>
       <NativeButton disabled={busy || pending} onClick={closeFrame}><ArrowLeft size={16} />{current.fullscreen ? '返回当前生成设置' : '返回上一级'}</NativeButton>
-      {current.fullscreen ? <NativeButton disabled={disabled} onClick={() => generate(current)}>{current.source.kind === 'category' ? '重新抽取素材库' : '重新抽取模块'}</NativeButton> : null}
+      {current.fullscreen ? <NativeButton disabled={disabledReason(current) !== null} onClick={() => generate(current)}>{current.source.kind === 'category' ? '重新抽取素材库' : '重新抽取模块'}</NativeButton> : null}
       {progress ? <><span role="status">{progress.label} · {progress.current}/{progress.total}</span><NativeButton disabled={progress.cancelDisabled} onClick={progress.onCancel}>取消生成</NativeButton></> : pending || busy ? <span role="status">正在生成，请稍候…</span> : null}
     </>}>
       {current.fullscreen ? <>{notice()}{results(current, true)}</> : <div style={{ container: 'generator-workspace / inline-size' }}><div className="generator-workspace-page generator-home-page">
@@ -217,5 +265,6 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
       </div></div>}
     </NativeDialog></DialogPortal> : null}
     {itemPicker && pickerScope ? <GenerationHierarchyItemPicker key={current.key} scope={pickerScope} groups={groups} categories={categories} onApply={(selection) => { update(current, (value) => ({ ...value, selection: selection.itemSelection ?? { mode: 'all' } })); clearError(); return true }} onClose={() => setItemPicker(false)} /> : null}
+    {rulesOpen && contentInspector ? <DialogPortal><NativeDialog className="material-library-layer result-fullscreen-panel" overlayClassName="material-library-layer" label="当前素材库生成规则" title="当前素材库生成规则" onClose={() => setRulesOpen(false)} data-dialog-busy={busy || pending} footer={<NativeButton disabled={busy || pending} onClick={() => setRulesOpen(false)}>返回生成设置</NativeButton>}><GeneratorInspector {...contentInspector} nodeGeneration={undefined} /></NativeDialog></DialogPortal> : null}
   </section>
 }

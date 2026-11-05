@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { MAX_ARRAY_LENGTH } from '../../shared/commandSchemaUtils.mjs'
+import { validateCommandPayload } from '../../shared/commandSchemas.mjs'
 import { generateRandomSelection } from '../randomEngine'
 import type { MaterialGroup } from './appSupport'
 import { completeGenerationHierarchyDraw, createGenerationHierarchyStage, generationHierarchyRequest, generationHierarchyReadiness, generationHierarchyOccurrences } from './generationHierarchyStage'
@@ -75,4 +77,39 @@ it('distinguishes repeated cards by draw order without modifying their IDs or re
     { order: 3, occurrence: 2, total: 3 }, { order: 4, occurrence: 3, total: 3 }, { order: 5, occurrence: 2, total: 2 },
   ])
   expect(nodes.map((node) => node.id)).toEqual([2, 1, 2, 2, 1])
+})
+
+it.each([MAX_ARRAY_LENGTH, MAX_ARRAY_LENGTH + 1])('matches the actual node and trace schemas for %i explicit candidates', (count) => {
+  const pool = Array.from({ length: count }, (_, index) => group(index + 1))
+  const selectedIds = pool.map((entry) => entry.id)
+  const originalIds = [...selectedIds]
+  const { options } = createGenerationHierarchyStage()
+  const configuration = { ...options, selectedIds }
+  const ready = generationHierarchyReadiness('library', configuration, pool)
+  const request = { source, target: 'library', count: 1, allowRepeat: false, candidateIds: selectedIds }
+  if (count <= MAX_ARRAY_LENGTH) {
+    expect(ready.canDraw).toBe(true)
+    expect(validateCommandPayload('generate_material_node_selection', generationHierarchyRequest(source, 'library', configuration, pool)).candidateIds).toHaveLength(count)
+  } else {
+    expect(ready.canDraw).toBe(false)
+    expect(ready.message).toContain(String(MAX_ARRAY_LENGTH))
+    expect(() => generationHierarchyRequest(source, 'library', configuration, pool)).toThrow(ready.message!)
+    expect(() => validateCommandPayload('generate_material_node_selection', request)).toThrow('数量过多')
+  }
+  for (const field of ['libraryCandidateIds', 'moduleCandidateIds']) {
+    const payload = { source: { kind: 'group', groupId: 1, selectionPath: { categoryId: 1, libraryId: 1, [field]: selectedIds } }, rule: { count: 1 } }
+    if (count <= MAX_ARRAY_LENGTH) expect(() => validateCommandPayload('generate_random_selection', payload)).not.toThrow()
+    else expect(() => validateCommandPayload('generate_random_selection', payload)).toThrow('数量过多')
+  }
+  expect(configuration.selectedIds).toEqual(originalIds)
+})
+
+it('keeps a large dynamic pool and repeated draw evidence distinct from explicit candidate limits', () => {
+  const pool = Array.from({ length: MAX_ARRAY_LENGTH + 1 }, (_, index) => group(index + 1))
+  const { options } = createGenerationHierarchyStage()
+  const request = generationHierarchyRequest(source, 'library', options, pool)
+  expect(validateCommandPayload('generate_material_node_selection', request)).not.toHaveProperty('candidateIds')
+  const libraryDrawnIds = Array.from({ length: MAX_ARRAY_LENGTH + 1 }, () => 1)
+  const payload = { source: { kind: 'group', groupId: 1, selectionPath: { categoryId: 1, libraryId: 1, libraryDrawnIds } }, rule: { count: 1 } }
+  expect(validateCommandPayload('generate_random_selection', payload).source.selectionPath.libraryDrawnIds).toEqual(libraryDrawnIds)
 })

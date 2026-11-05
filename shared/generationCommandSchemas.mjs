@@ -67,7 +67,7 @@ export function validateGenerationSourceOptions(source) {
     if (path.moduleId != null) next.moduleId = positiveInteger(path.moduleId, '来源模块 ID')
     for (const key of ['libraryCandidateIds', 'moduleCandidateIds', 'libraryDrawnIds', 'moduleDrawnIds']) {
       if (path[key] !== undefined) {
-        const ids = positiveIntegerArray(path[key], key, key.includes('Drawn') ? MAX_GENERATION_COUNT : 5000)
+        const ids = positiveIntegerArray(path[key], key, key.includes('Drawn') ? MAX_GENERATION_COUNT : MAX_ARRAY_LENGTH)
         next[key] = key.includes('Drawn') ? ids : [...new Set(ids)]
       }
     }
@@ -147,7 +147,7 @@ function validateGenerateMaterialNodeSelection(payload) {
   } : { kind: 'library', groupId: positiveInteger(scope.groupId, '父素材库 ID') }
   return {
     source: normalizedSource, target,
-    ...(source.candidateIds === undefined ? {} : { candidateIds: [...new Set(positiveIntegerArray(source.candidateIds, '指定节点', 5000))] }),
+    ...(source.candidateIds === undefined ? {} : { candidateIds: [...new Set(positiveIntegerArray(source.candidateIds, '指定节点', MAX_ARRAY_LENGTH))] }),
     count: boundedInteger(source.count, '抽取数量', 1, MAX_GENERATION_COUNT, 1),
     seed: optionalString(source.seed, '随机种子', 200) ?? '',
     allowRepeat: booleanValue(source.allowRepeat, '允许重复', false),

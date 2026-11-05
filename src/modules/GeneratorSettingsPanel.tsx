@@ -11,10 +11,11 @@ export type GeneratorSettingsPanelProps = {
   onGenerate: () => unknown
   onOpenRules?: () => void
   hint?: ReactNode
+  validationHint?: string | null
 }
 
 /** 各层生成共用设置外观，来源、规则与执行状态由当前步骤提供。 */
-export function GeneratorSettingsPanel({ source, controls, children, disabled, busy, onGenerate, onOpenRules, hint }: GeneratorSettingsPanelProps) {
+export function GeneratorSettingsPanel({ source, controls, children, disabled, busy, onGenerate, onOpenRules, hint, validationHint }: GeneratorSettingsPanelProps) {
   return <section className="generator-home-settings" aria-label="生成设置">
     <h2>生成设置</h2>
     <div className="generator-home-source">{source}</div>
@@ -24,6 +25,8 @@ export function GeneratorSettingsPanel({ source, controls, children, disabled, b
     <NativeButton className="generate-button" data-testid="generation-submit" onClick={onGenerate} disabled={disabled || busy}>
       <span>{busy ? '正在生成…' : '开始生成'}</span>
     </NativeButton>
+    {/* 失焦提交可能移除校验提示；放在操作后，避免点击过程中按钮位置改变。 */}
+    {validationHint ? <small role="status">{validationHint}</small> : null}
     {hint ? <p className="generator-home-persistence">{hint}</p> : null}
   </section>
 }

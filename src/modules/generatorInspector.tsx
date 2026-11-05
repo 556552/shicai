@@ -8,7 +8,7 @@ import closeAsset from '../assets/generator/close.svg'
 import type { ResultDisplayMode } from '../displayEngine'
 import type { ResultDensity } from '../resultTypes'
 import { ResultDisplayModeToggle, ResultDensityToggle } from '../resultView'
-import { BufferedTextField, CategoryOutline, DialogPortal, NativeButton, NativeCheckbox, NativeDialog, NativeMenu, NativeSegmentedControl, NativeTextField } from '../ui/native'
+import { BufferedTextField, CategoryOutline, DialogPortal, NativeButton, NativeCheckbox, NativeDialog, NativeEmptyState, NativeMenu, NativeSegmentedControl, NativeTextField } from '../ui/native'
 import {
   DisplayConfigInspectorPanel,
   type DisplayConfigInspectorPanelProps,
@@ -649,6 +649,7 @@ export type GeneratorInspectorProps = {
   fairness: RandomFairnessAnalysisPanelProps
   feedbackIntent?: { visible: boolean; onVisibleChange: (visible: boolean) => void }
   mixedGroups: MixedGroupsPanelProps
+  nodeGeneration?: { summary: string }
   options: GenerationOptionsPanelProps
   pool: RandomPoolStatusPanelProps
   preset: GenerationPresetPanelProps
@@ -665,6 +666,7 @@ export function GeneratorInspector({
   fairness,
   feedbackIntent,
   mixedGroups,
+  nodeGeneration,
   pool,
   preset,
   result,
@@ -672,6 +674,8 @@ export function GeneratorInspector({
   simulation,
   stats,
 }: GeneratorInspectorProps) {
+  // 节点规则属于当前步骤，避免侧栏继续编辑此前素材内容的来源与随机规则。
+  if (nodeGeneration) return <div className="tab-page generator-page module-inspector-page"><NativeEmptyState title="素材库生成设置" description={<>{nodeGeneration.summary}<br />在当前生成设置中调整数量、候选和固定种子。</>} /></div>
   const displayControls = (
     <>
       <ResultDisplayModeToggle mode={display.mode} onChange={display.onModeChange} />

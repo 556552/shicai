@@ -1,3 +1,4 @@
+import { MAX_ARRAY_LENGTH } from '../../shared/commandSchemaUtils.mjs'
 import { MAX_GENERATION_COUNT, type MaterialGroup } from './appSupport'
 import { createMaterialHierarchyStage, resolveMaterialHierarchySelection, type MaterialHierarchyStage } from './materialHierarchy'
 import type { MaterialHierarchyTrace, MaterialNodeDrawRequest, MaterialNodeDrawResult } from './materialHierarchyTypes'
@@ -28,6 +29,7 @@ export function generationHierarchyReadiness(
   const selection = resolveMaterialHierarchySelection(candidates, options.selectedIds)
   let message: string | null = null
   if (!Number.isSafeInteger(count) || count < 1 || count > MAX_GENERATION_COUNT) message = `抽取数量必须为 1 至 ${MAX_GENERATION_COUNT} 的整数`
+  else if (options.selectedIds !== null && options.selectedIds.length > MAX_ARRAY_LENGTH) message = `指定${noun}最多选择 ${MAX_ARRAY_LENGTH} 个，请缩小选择范围`
   else if (selection.unavailableIds.length) message = `有 ${selection.unavailableIds.length} 个已选${noun}已失效，请重新确认候选范围`
   else if (!selection.nodes.length) message = `请至少选择一个可用${noun}`
   else if (!options.allowRepeat && count > selection.nodes.length) message = `不重复模式最多抽取 ${selection.nodes.length} 个${noun}`

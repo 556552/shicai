@@ -7,6 +7,7 @@ import { useAppWorkspaceState } from './modules/useAppWorkspaceState'
 import { useAppSystemFacade } from './modules/useAppSystemFacade'
 import { useAppMaterialDomainController } from './modules/useAppMaterialDomainController'
 import { useAppGenerationDomainController } from './modules/useAppGenerationDomainController'
+import { useCurrentGenerationCommand, type CurrentGenerationCommandContext } from './modules/useCurrentGenerationCommand'
 import {
   useAppFoundationNavigation,
   useAppFoundationResources,
@@ -112,6 +113,11 @@ function App() {
     isResultFullscreen,
     lastSave,
   } = appWorkspaceState.bindings
+  const generationCommandBridge = useCurrentGenerationCommand()
+  const hierarchySource = generationResultState.generation.source.hierarchySource
+  const generationCommandContext: CurrentGenerationCommandContext | null = activeWorkspaceModule === 'generator' && hierarchySource
+    ? generationCommandBridge.status ?? { disabledReason: '正在打开生成设置', summary: '当前选择范围', target: hierarchySource.kind === 'category' ? 'library' : 'module' }
+    : null
   const useMixedGroups = generationSourceScope !== null && generationSourceScope.kind !== 'group'
   const [notice, setNotice] = useState('')
   const feedback = useFeedbackSystem()
@@ -237,7 +243,7 @@ function App() {
     accessUnlocked,
     automation: {
       clearResultMedia: () => resultPresentation.clearResultMedia(),
-      generate: () => generate(),
+      generate: () => generateContent(),
     },
     backends: {
       access: accessBackend,
@@ -463,7 +469,15 @@ function App() {
     randomCandidateSummary,
     statusOk,
   } = workspaceDerivedView
-  const { cancelGeneration, generate, randomRuleSnapshot } = generationExecution
+  const { cancelGeneration, generate: generateContent, randomRuleSnapshot } = generationExecution
+  async function generate() {
+    if (activeWorkspaceModule === 'generator' && hierarchySource) {
+      if (await generationCommandBridge.execute()) return
+      // 节点工作区加载或重新挂载期间，也不能误抽之前的素材内容范围。
+      return
+    }
+    await generateContent()
+  }
   const { hasStructuredResult, hiddenResultCount, resultPageSize } = resultPresentation.view
   const { loadMoreResults, toggleResultExpanded } = resultPresentation
   const {
@@ -556,6 +570,7 @@ function App() {
       busy,
       copyResult: async () => { await copyGeneratedResult() },
       generate: () => generate(),
+      generationContext: generationCommandContext,
     },
     state: appWorkspaceState.domains,
   })
@@ -631,6 +646,9 @@ function App() {
         onUpdateConfig: updateGroupDisplayConfigDraft,
       },
       generate,
+      generationCommandChanged: generationCommandBridge.register,
+      generationCommandContext,
+      prepareHierarchySource: (scope) => generationSourceActions.changeGenerationSource(scope, undefined, { preserveHierarchy: true }),
       hierarchy: generationDomain.hierarchy.generateFromGroup,
       openDocumentImport,
       openFeedbackCenter: () => setFeedbackCenterOpen(true),

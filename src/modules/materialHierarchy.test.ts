@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MaterialCategory, MaterialGroup } from './appSupport'
 import {
-  createMaterialHierarchyStage, materialHierarchyAvailable, resolveMaterialHierarchySelection,
+  createMaterialHierarchyPathValidator, createMaterialHierarchyStage, materialHierarchyAvailable, resolveMaterialHierarchySelection,
   materialHierarchyLibraries, materialHierarchyModules, materialHierarchyTrace, toggleMaterialHierarchyCandidate,
 } from './materialHierarchy'
 import type { MaterialNodeDrawResult } from './materialHierarchyTypes'
@@ -61,5 +61,61 @@ describe('material hierarchy candidate scopes', () => {
       libraryId: 10, moduleId: 11, librarySelection: 'random', moduleSelection: 'random',
       librarySeed: 'library-seed', moduleSeed: 'module-seed', libraryPoolHash: 'pool-1', modulePoolHash: 'pool-2', libraryDrawnIds: [10, 20], moduleDrawnIds: [11],
     })
+  })
+})
+
+describe('material hierarchy path validity against the current catalog', () => {
+  const groups = [group(1, { categoryId: 2 }), group(10, { categoryId: 2, contentMode: 'modules' }), group(11, { categoryId: 2, parentGroupId: 10 }), group(20, { categoryId: null }), group(30, { categoryId: null, contentMode: 'modules' }), group(31, { categoryId: null, parentGroupId: 30 })]
+  const trace = { categoryId: 2, libraryId: 10, moduleId: 11, libraryCategoryId: 1, libraryIncludeDescendants: true }
+
+  it('accepts direct entries and category descendants while binding the actual target group', () => {
+    const valid = createMaterialHierarchyPathValidator(groups, categories)
+    expect(valid()).toBe(true)
+    expect(valid(undefined, 999)).toBe(true)
+    expect(valid({ categoryId: 2, libraryId: 1 }, 1)).toBe(true)
+    expect(valid({ categoryId: 2, libraryId: 10 }, 10)).toBe(true)
+    expect(valid({ ...trace, categoryId: 1 }, 11)).toBe(true)
+    expect(valid(trace)).toBe(true)
+    expect(valid(trace, 1)).toBe(false)
+    expect(valid({ categoryId: 2, libraryId: 1 }, 10)).toBe(false)
+    expect(valid({ ...trace, categoryId: 99 }, 11)).toBe(false)
+    expect(valid({ ...trace, libraryCategoryId: 99 }, 11)).toBe(false)
+  })
+
+  it('rejects an old ordinary root path after migration into a parent in the same category', () => {
+    const direct = { categoryId: 2, libraryId: 1 }
+    expect(createMaterialHierarchyPathValidator(groups, categories)(direct, 1)).toBe(true)
+    const moved = groups.map((entry) => entry.id === 1 ? { ...entry, parentGroupId: 10 } : entry)
+    const valid = createMaterialHierarchyPathValidator(moved, categories)
+    expect(valid(direct, 1)).toBe(false)
+    expect(valid({ categoryId: 2, libraryId: 10, moduleId: 1 }, 1)).toBe(true)
+  })
+
+  it('rejects archived parents and modules moved out of their original parent', () => {
+    expect(createMaterialHierarchyPathValidator(groups, categories)(trace, 11)).toBe(true)
+    const archived = groups.map((entry) => entry.id === 10 ? { ...entry, archived: true } : entry)
+    expect(createMaterialHierarchyPathValidator(archived, categories)(trace, 11)).toBe(false)
+    const moved = groups.map((entry) => entry.id === 11 ? { ...entry, parentGroupId: null } : entry)
+    expect(createMaterialHierarchyPathValidator(moved, categories)(trace, 11)).toBe(false)
+    expect(createMaterialHierarchyPathValidator(groups.filter((entry) => entry.id !== 10), categories)(trace, 11)).toBe(false)
+  })
+
+  it('checks the original draw category when ancestry changes without changing group categories', () => {
+    const valid = createMaterialHierarchyPathValidator(groups, categories)
+    expect(valid(trace, 11)).toBe(true)
+    expect(valid({ ...trace, libraryIncludeDescendants: false }, 11)).toBe(false)
+    expect(valid({ ...trace, libraryCategoryId: 2, libraryIncludeDescendants: false }, 11)).toBe(true)
+    const reparented = categories.map((category) => category.id === 2 ? { ...category, parentId: 3 } : category)
+    expect(createMaterialHierarchyPathValidator(groups, reparented)(trace, 11)).toBe(false)
+    expect(createMaterialHierarchyPathValidator(groups, reparented)({ categoryId: 2, libraryId: 10, moduleId: 11 }, 11)).toBe(true)
+  })
+
+  it('keeps unclassified roots and modules separate from classified trees', () => {
+    const valid = createMaterialHierarchyPathValidator(groups, categories)
+    expect(valid({ categoryId: null, libraryId: 20 }, 20)).toBe(true)
+    expect(valid({ categoryId: null, libraryId: 30, moduleId: 31, libraryCategoryId: null }, 31)).toBe(true)
+    expect(valid({ categoryId: 1, libraryId: 20 }, 20)).toBe(false)
+    expect(valid({ categoryId: null, libraryId: 1 }, 1)).toBe(false)
+    expect(valid({ ...trace, libraryCategoryId: null }, 11)).toBe(false)
   })
 })

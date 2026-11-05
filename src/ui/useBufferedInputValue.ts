@@ -48,11 +48,14 @@ export function useBufferedInputValue({
 
   useEffect(() => {
     if (value === committedRef.current) return
-    committedRef.current = value
-    draftRef.current = value
     if (timerRef.current !== null) window.clearTimeout(timerRef.current)
     timerRef.current = null
-    const syncTimer = window.setTimeout(() => setDraft(value), 0)
+    const syncTimer = window.setTimeout(() => {
+      // Activity 恢复时 effect 可先清理再重启；草稿真正同步后才标记已提交。
+      committedRef.current = value
+      draftRef.current = value
+      setDraft(value)
+    }, 0)
     return () => window.clearTimeout(syncTimer)
   }, [value])
 

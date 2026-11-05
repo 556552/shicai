@@ -1,5 +1,5 @@
 import { createMaterialCategoryIndex } from '../materialLibraryCategories'
-import { materialHierarchyAvailable, materialHierarchyLibraries as selectLibraries, materialHierarchyModules, resolveMaterialHierarchySelection } from '../../shared/materialHierarchy.mjs'
+import { isMaterialGroupUsable, materialHierarchyAvailable, materialHierarchyLibraries as selectLibraries, materialHierarchyModules, resolveMaterialHierarchySelection } from '../../shared/materialHierarchy.mjs'
 
 export { materialHierarchyAvailable, materialHierarchyModules, resolveMaterialHierarchySelection }
 import type { MaterialCategory, MaterialGroup } from './appSupport'
@@ -26,6 +26,30 @@ export function materialHierarchyLibraries(
     ? createMaterialCategoryIndex(categories).descendantIds(categoryId)
     : new Set([categoryId])
   return selectLibraries(groups, categoryIds, mode)
+}
+
+/** 一份目录只建立一次索引，卡片和当前步骤共用与服务端一致的来源关系校验。 */
+export function createMaterialHierarchyPathValidator(groups: MaterialGroup[], categories: MaterialCategory[]) {
+  const byId = new Map(groups.map((group) => [group.id, group]))
+  const categoryIds = new Set(categories.map((category) => category.id))
+  const categoryIndex = createMaterialCategoryIndex(categories)
+  const matchesCategory = (categoryId: number | null | undefined, libraryCategoryId: number | null | undefined, includeDescendants = true) => categoryId == null
+    ? libraryCategoryId == null
+    : categoryIds.has(categoryId) && libraryCategoryId != null && (includeDescendants
+      ? categoryIndex.hasDescendant(categoryId, libraryCategoryId) : categoryId === libraryCategoryId)
+  return (trace?: MaterialHierarchyTrace, groupId?: number) => {
+    if (!trace) return true
+    const library = byId.get(trace.libraryId)
+    if (!library || library.parentGroupId != null || !isMaterialGroupUsable(library, byId)) return false
+    if (!matchesCategory(trace.categoryId, library.categoryId)) return false
+    if (Object.hasOwn(trace, 'libraryCategoryId') && !matchesCategory(trace.libraryCategoryId, library.categoryId, trace.libraryIncludeDescendants !== false)) return false
+    if (trace.moduleId != null) {
+      const module = byId.get(trace.moduleId)
+      if (!module || !isMaterialGroupUsable(module, byId)) return false
+      return module.parentGroupId === library.id && (groupId === undefined || groupId === module.id)
+    }
+    return groupId === undefined || groupId === library.id
+  }
 }
 
 export function toggleMaterialHierarchyCandidate(stage: MaterialHierarchyStage, candidates: MaterialGroup[], id: number) {

@@ -1,10 +1,12 @@
 import { ListPlus, Pencil, Save, X } from 'lucide-react'
-import { Activity, lazy, Suspense, useState, type ComponentProps } from 'react'
+import { Activity, lazy, Suspense, useEffect, useState, type ComponentProps } from 'react'
 import type { ResultDisplayMode } from '../displayEngine'
 import type { GenerationProgressView } from './generationProgress'
 import type { GenerationSourceScope } from './generationSource'
 import type { MaterialNodeDrawRequest } from './materialHierarchyTypes'
 import type { GenerationHierarchyWorkspaceProps } from './GenerationHierarchyWorkspace'
+import type { CurrentGenerationCommand } from './useCurrentGenerationCommand'
+import type { GeneratorInspectorProps } from './generatorInspector'
 import { NativeButton, NativeEmptyState, NativeTextField } from '../ui/native'
 import { AmbientSurface } from './AmbientSurface'
 import { DeferredComponent } from '../ui/DeferredComponent'
@@ -75,6 +77,8 @@ export type AppGeneratorResultView = {
 export type AppGeneratorRouteProps = {
   active: boolean
   hierarchy?: GenerationHierarchyWorkspaceProps
+  onGenerationCommandChange?: (command: CurrentGenerationCommand | null) => void
+  contentInspector?: GeneratorInspectorProps
   intent: ComponentProps<typeof GenerationIntentPanel> | null
   overview: ComponentProps<typeof GeneratorWorkspaceOverview>
   progress: GenerationProgressView | null
@@ -84,11 +88,14 @@ export type AppGeneratorRouteProps = {
 }
 
 /** Generator route with presentation-only branching isolated from application orchestration. */
-export function AppGeneratorRoute({ active, hierarchy, intent, overview, progress, result, recent, onOpenHistory }: AppGeneratorRouteProps) {
+export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange, contentInspector, intent, overview, progress, result, recent, onOpenHistory }: AppGeneratorRouteProps) {
   const [feedbackFocused, setFeedbackFocused] = useState(false)
-  const [hierarchyMode, setHierarchyMode] = useState(false)
+  const hierarchyMode = Boolean(hierarchy?.selectedSource)
   const [visited, setVisited] = useState(active)
   const [hierarchySource, setHierarchySource] = useState<MaterialNodeDrawRequest['source'] | null>(null)
+  useEffect(() => {
+    if (!active || !hierarchyMode) onGenerationCommandChange?.(null)
+  }, [active, hierarchyMode, onGenerationCommandChange])
   const {
     closeFind,
     copyRich,
@@ -121,12 +128,12 @@ export function AppGeneratorRoute({ active, hierarchy, intent, overview, progres
 
   function changeHierarchySource(source: MaterialNodeDrawRequest['source']) {
     setHierarchySource(source)
-    setHierarchyMode(true)
+    hierarchy?.onSourceChange(source)
     setFeedbackFocused(false)
   }
   async function changeContentSource(scope: GenerationSourceScope) {
     const applied = await overview.onScopeChange(scope)
-    if (applied !== false) setHierarchyMode(false)
+    if (applied !== false) hierarchy?.onSourceChange(null)
     return applied
   }
   const unifiedOverview = { ...overview, onScopeChange: changeContentSource,
@@ -262,7 +269,7 @@ export function AppGeneratorRoute({ active, hierarchy, intent, overview, progres
     <Activity mode={active ? 'visible' : 'hidden'}>
     <section className={`workspace-module-page generator-workspace-page${intentFocused || showFeedback ? ' generator-feedback-focus' : ' generator-home-page'}`}>
       {/* 节点范围独立于内容来源；生成叶子素材保存来源后，返回仍保留原分类与各层结果。 */}
-      {hierarchySource && hierarchy ? <Activity mode={hierarchyMode ? 'visible' : 'hidden'}><GenerationHierarchyWorkspace key={JSON.stringify(hierarchySource)} {...hierarchy} source={hierarchySource} overview={unifiedOverview} contentResult={contentResult} contentVersion={result.sourceSnapshot ?? null} visual={result.visual} progress={progress} /></Activity> : null}
+      {hierarchySource && hierarchy ? <Activity mode={hierarchyMode ? 'visible' : 'hidden'}><GenerationHierarchyWorkspace key={JSON.stringify(hierarchySource)} {...hierarchy} source={hierarchySource} overview={unifiedOverview} contentResult={contentResult} contentVersion={result.sourceSnapshot ?? null} contentInspector={contentInspector} commandActive={active && hierarchyMode} onGenerationCommandChange={onGenerationCommandChange} visual={result.visual} progress={progress} /></Activity> : null}
       <Activity mode={hierarchyMode && hierarchy ? 'hidden' : 'visible'}>
       {intentFocused || showFeedback ? <>
         <WorkspacePageHeader className="generation-feedback-title" module="generator" title="随机生成" eyebrow={null} description={null} />

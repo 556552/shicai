@@ -8,6 +8,8 @@ import { resultDensityLabel, type PreviewImage } from '../resultTypes'
 import { uiAction } from '../ui/asyncAction'
 import { historySourceName, OUTPUT_FORMATS } from './appSupport'
 import type { AppGeneratorRouteProps } from './appGeneratorRoute'
+import type { CurrentGenerationCommand, CurrentGenerationCommandContext } from './useCurrentGenerationCommand'
+import type { GenerationSourceScope } from './generationSource'
 import type {
   AppData,
   DbConfig,
@@ -71,6 +73,9 @@ export type GeneratorViewModelActions = {
   display: DisplayActions
   displayConfig: DisplayConfigActions
   generate: () => void | Promise<void>
+  generationCommandChanged?: (command: CurrentGenerationCommand | null) => void
+  generationCommandContext?: CurrentGenerationCommandContext | null
+  prepareHierarchySource?: (scope: Extract<GenerationSourceScope, { kind: 'group' }>) => Promise<boolean>
   hierarchy: NonNullable<AppGeneratorRouteProps['hierarchy']>['onGenerateGroup']
   openDocumentImport: () => void
   openFeedbackCenter: () => void
@@ -124,9 +129,10 @@ export function createGeneratorViewModels({
   inspector,
   route,
 }: CreateGeneratorViewModelsInput) {
+  const generatorInspectorProps = createGeneratorInspectorViewModel(common, inspector, actions)
   return {
-    generatorInspectorProps: createGeneratorInspectorViewModel(common, inspector, actions),
-    generatorRouteProps: createGeneratorRouteViewModel(common, route, actions),
+    generatorInspectorProps,
+    generatorRouteProps: { ...createGeneratorRouteViewModel(common, route, actions), contentInspector: generatorInspectorProps },
   }
 }
 
@@ -172,8 +178,11 @@ export function createGeneratorRouteViewModel(
 
   return {
     active: route.active,
+    onGenerationCommandChange: actions.generationCommandChanged,
     hierarchy: {
       busy, statusOk, groups: data?.groups ?? [], categories: data?.categories ?? [],
+      selectedSource: source.hierarchySource, onSourceChange: source.setHierarchySource,
+      onPrepareContentScope: actions.prepareHierarchySource,
       initialCategoryId: scope && 'categoryId' in scope ? scope.categoryId : undefined,
       pageSize: MATERIAL_LIBRARY_PAGE_SIZE,
       onDrawNodes: drawMaterialNodesBackend,
@@ -366,6 +375,8 @@ export function createGeneratorInspectorViewModel(
   const selectedPreset = data?.presets.find((item) => item.id === preset.selectedId) ?? null
 
   return {
+    nodeGeneration: actions.generationCommandContext && actions.generationCommandContext.target !== 'content'
+      ? { summary: actions.generationCommandContext.summary } : undefined,
     feedbackIntent: {
       visible: generationFeedback.intentVisible,
       onVisibleChange: generationFeedback.setIntentVisible,

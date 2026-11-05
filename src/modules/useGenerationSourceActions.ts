@@ -12,6 +12,7 @@ import { errorMessage } from './appSupport'
 import { loadGenerationSourceActions } from './appLazyLoaders'
 import type { useSmartViewBackend } from './backendHooks'
 import type { GenerationSourceScope } from './generationSource'
+import type { MaterialNodeDrawRequest } from './materialHierarchyTypes'
 import type { SmartView, SmartViewDraft, SmartViewPreview } from './smartViews'
 
 type SmartViewBackend = Pick<ReturnType<typeof useSmartViewBackend>,
@@ -35,6 +36,7 @@ type GenerationSourcePersistence = {
 }
 
 type GenerationSourceSetters = {
+  setHierarchySource: Dispatch<SetStateAction<MaterialNodeDrawRequest['source'] | null>>
   setGenerationSourceScope: Dispatch<SetStateAction<GenerationSourceScope | null>>
   setNotice: (message: string) => void
   setSelectedMixedGroupIds: Dispatch<SetStateAction<Set<number>>>
@@ -82,7 +84,7 @@ export function useGenerationSourceActions({
     setMaterialWeightFilter,
   } = importTarget
   const { activateGroup, persistSettings, saveSettingsInOrder } = persistence
-  const { setGenerationSourceScope, setNotice, setSelectedMixedGroupIds } = setters
+  const { setGenerationSourceScope, setHierarchySource, setNotice, setSelectedMixedGroupIds } = setters
   const { backend: smartViewBackend, items: smartViewItems, setItems: setSmartViews } = smartViews
   const {
     activeMixedGroupIds,
@@ -97,13 +99,15 @@ export function useGenerationSourceActions({
   // eslint-disable-next-line @typescript-eslint/require-await -- 导航契约必须始终返回 Promise，调用方据此串行恢复历史与自动化步骤。
   async function selectGroup(groupId: number, options?: { syncGenerationSource?: boolean }) {
     if (!data?.status.ok) return false
+    const syncGenerationSource = options?.syncGenerationSource !== false
+    // 显式选择当前库也回到内容生成；只浏览素材库时保留节点范围。
+    if (syncGenerationSource) setHierarchySource(null)
     const alreadyCurrent = groupId === selectedGroupId
     const alreadySource = generationSourceScope?.kind === 'group' && generationSourceScope.groupId === groupId
     if (alreadyCurrent && alreadySource) return true
     // 中文注释：打开库先切当前视图，设置后台写；弹层不再等整包 AppData。
     if (!alreadyCurrent) activateGroup(groupId)
     // 中文注释：浏览素材库只切当前视图；生成范围只在显式同步时跟着走，避免手机上点开一个库就把工作台来源改掉。
-    const syncGenerationSource = options?.syncGenerationSource !== false
     const followSingleGroup = syncGenerationSource && (!generationSourceScope || generationSourceScope.kind === 'group')
     if (followSingleGroup && !alreadySource) setSingleGenerationGroup(groupId, false)
     void persistSettings({
@@ -121,7 +125,7 @@ export function useGenerationSourceActions({
     return true
   }
 
-  async function changeGenerationSource(nextScope: GenerationSourceScope, onFailure?: (message: string) => void) {
+  async function changeGenerationSource(nextScope: GenerationSourceScope, onFailure?: (message: string) => void, options?: { preserveHierarchy?: boolean }) {
     const fail = (message: string) => { setNotice(message); onFailure?.(message); return false }
     if (!data?.status.ok) return fail('服务暂不可用，请恢复连接后重试')
     const { commitGenerationSource } = await loadGenerationSourceActions()
@@ -136,6 +140,8 @@ export function useGenerationSourceActions({
           setSelectedMixedGroupIds(new Set([scope.groupId]))
         }
         setGenerationSourceScope(scope)
+        // update 只在范围保存成功后执行；层级内部切换叶子来源不退出当前工作台。
+        if (!options?.preserveHierarchy) setHierarchySource(null)
         if (scope.kind === 'custom') setSelectedMixedGroupIds(new Set(scope.groupIds))
       },
       persist: (scope) => saveSettingsInOrder({
@@ -165,6 +171,7 @@ export function useGenerationSourceActions({
         ? { kind: 'group' as const, categoryId: selectedGroup.categoryId ?? null, groupId: selectedGroup.id }
         : null
       setGenerationSourceScope(fallback)
+      setHierarchySource(null)
       if (fallback) void persistSettings({ generationSourceScope: fallback })
     }
     setNotice(deleted ? `已删除智能集合“${deleted.name}”` : result.message)
@@ -188,6 +195,7 @@ export function useGenerationSourceActions({
     }
     setSelectedMixedGroupIds(new Set([groupId]))
     setGenerationSourceScope(scope)
+    setHierarchySource(null)
     if (shouldPersist) void persistSettings({ generationSourceScope: scope, defaultGroupId: groupId })
   }
 
@@ -208,6 +216,7 @@ export function useGenerationSourceActions({
     }
     setSelectedMixedGroupIds(new Set(scope.groupIds))
     setGenerationSourceScope(scope)
+    setHierarchySource(null)
     if (shouldPersist) void persistSettings({ generationSourceScope: scope })
   }
 
@@ -221,6 +230,7 @@ export function useGenerationSourceActions({
     )
     setSelectedMixedGroupIds(new Set(scope.groupIds))
     setGenerationSourceScope(scope)
+    setHierarchySource(null)
     void persistSettings({ generationSourceScope: scope })
   }
 

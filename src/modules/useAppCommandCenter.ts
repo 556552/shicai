@@ -13,6 +13,7 @@ import { useDesktopMenuCommands } from './useAppEnvironment'
 import { useGlobalSearch, type GlobalSearchBackend } from './useGlobalSearch'
 import type { useRandomGenerationRules } from './useRandomGenerationRules'
 import type { WorkspaceDerivedView } from './useWorkspaceDerivedView'
+import type { CurrentGenerationCommandContext } from './useCurrentGenerationCommand'
 
 type AsyncAction = () => void | Promise<void>
 type FoundationNavigation = ReturnType<typeof useAppFoundationNavigation>
@@ -48,6 +49,7 @@ export type AppCommandCenterOptions = {
     busy: boolean
     copyResult: (text?: string) => void | Promise<void>
     generate: AsyncAction
+    generationContext?: CurrentGenerationCommandContext | null
   }
   state: WorkspaceDomains
 }
@@ -68,7 +70,8 @@ export function useAppCommandCenter({
 }: AppCommandCenterOptions) {
   const { core, generation, overlays, queries, quote } = state
   const resultDraft = generation.result.draft
-  const randomPoolError = generationRules.randomPoolRisk.errors[0]
+  const randomPoolError = runtime.generationContext ? runtime.generationContext.disabledReason ?? undefined : generationRules.randomPoolRisk.errors[0]
+  const randomCandidateSummary = runtime.generationContext?.summary ?? derived.randomCandidateSummary
   const statusOk = Boolean(core.data?.status.ok)
   const commandPaletteItems = !overlays.system.commandPaletteOpen
     ? []
@@ -84,7 +87,7 @@ export function useAppCommandCenter({
         moduleOrder: foundation.experience.workspaceModuleOrder,
         onOpenWidgetPreview: () => overlays.system.setWidgetPreviewOpen(true),
         permissions: foundation.environment.workspacePermissions,
-        randomCandidateSummary: derived.randomCandidateSummary,
+        randomCandidateSummary,
         randomPoolError,
         resultCount: resultDraft.resultCount,
         resultText: resultDraft.resultText,
