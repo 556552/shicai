@@ -159,6 +159,13 @@ for (const mobile of [false, true]) {
     await expect(dialog.getByRole('treeitem', { name: /学习$/ })).toHaveAttribute('aria-selected', 'true')
     await dialog.getByRole('radio', { name: '素材库', exact: true }).click()
     await expect(row(4)).toHaveAttribute('aria-checked', 'true')
+    const catalog = dialog.locator('.generator-source-groups')
+    await catalog.evaluate((list) => { list.scrollTop = list.scrollHeight })
+    await expect.poll(() => catalog.evaluate((list) => list.scrollTop)).toBeGreaterThan(0)
+    await dialog.getByRole('treeitem', { name: /学习/ }).click()
+    await expect(dialog.locator('.material-category-scope-bar')).toContainText('学习')
+    await expect.poll(() => catalog.evaluate((list) => list.scrollTop)).toBe(0)
+    await expect(row(4)).toHaveAttribute('aria-checked', 'true')
   })
 }
 
@@ -168,6 +175,7 @@ test('library sources display modules under their parent and keep filtered modul
     { id: 1, name: '独立素材库', categoryId: 1 },
     { id: 2, name: '父素材库', categoryId: 1, contentMode: 'modules', availableModuleCount: 2, aggregateEnabledCount: 2 },
     { id: 4, name: '置顶模块', categoryId: 1, parentGroupId: 2 },
+    { id: 5, name: '学习空库', categoryId: 2, itemCount: 0, enabledCount: 0 },
   ], settings: { pinnedMaterialGroupIds: [4], materialGroupOrderIds: [3, 1, 2, 4] } })
   await page.locator('.module-nav-generator').click()
   const dialog = page.getByRole('dialog', { name: '选择生成范围', exact: true })
@@ -179,8 +187,17 @@ test('library sources display modules under their parent and keep filtered modul
   const parentName = rows.nth(1).locator('strong')
   const childName = rows.nth(2).locator('strong')
   expect((await childName.boundingBox())!.x).toBeGreaterThan((await parentName.boundingBox())!.x)
+  await dialog.getByRole('treeitem', { name: /工作/ }).getByText('工作', { exact: true }).click()
+  await expect(dialog.locator('.material-category-scope-bar')).toContainText('工作')
+  await expect(rows).toHaveCount(4)
   await dialog.getByRole('treeitem', { name: /学习/ }).click()
+  await expect(dialog.locator('.material-category-scope-bar')).toContainText('学习')
   await expect(rows).toHaveCount(0)
+  await expect(dialog.getByText('当前匹配的素材库均为空库', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '显示空库', exact: true }).click()
+  await expect(rows.locator('strong')).toHaveText(['学习空库'])
+  await expect(rows).toBeDisabled()
+  await dialog.getByRole('checkbox', { name: '隐藏空库', exact: true }).check()
   await dialog.getByRole('button', { name: /^全部素材库/ }).click()
   await expect(rows).toHaveCount(4)
   await dialog.getByRole('radio', { name: '列表', exact: true }).click()

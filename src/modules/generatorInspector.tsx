@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import '../styles/apple-category-outline.css'
 import '../styles/apple-generator-source.css'
 import '../styles/apple-generator-home.css'
+import '../styles/apple-material-category-tree.css'
 import '../styles/apple-material-library-view.css'
 import { NativeAssetIcon } from '../ui/NativeAssetIcon'
 import closeAsset from '../assets/generator/close.svg'
@@ -25,7 +26,7 @@ import { performSensoryFeedback } from './sensoryFeedback'
 import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
 import { materialGroupHierarchyRows, orderMaterialGroups } from './materialGroupOrdering'
 import { MaterialLibraryCardButton } from './MaterialLibraryCard'
-import { MaterialLibraryListHeading, MaterialLibraryRowMetadata, MaterialLibraryViewControls } from './MaterialLibraryViewControls'
+import { MaterialLibraryCatalogScope, MaterialLibraryListHeading, MaterialLibraryRowMetadata, MaterialLibraryViewControls } from './MaterialLibraryViewControls'
 import { sortMaterialLibraryGroups, type MaterialLibraryViewPreference } from './materialLibraryView'
 import { SmartViewSourcePanel } from './smartViewEditor'
 import type { SmartView, SmartViewDraft, SmartViewPreview } from './smartViews'
@@ -242,10 +243,10 @@ export function GeneratorSourcePicker({
   const browseKey = advanced ? categoryKey : catalogCategory
   const browseCategoryId = browseKey === 'all' ? null : categoryIdFromKey(browseKey)
   const browseCategoryIds = useMemo(() => browseCategoryId === null ? null : categoryIndex.descendantIds(browseCategoryId), [browseCategoryId, categoryIndex])
-  const visibleGroups = nodeCategory ? [] : groups.filter((group) => {
+  const matchingGroups = nodeCategory ? [] : groups.filter((group) => {
     if (!isMaterialGroupUsable(group, groupById)) return false
     if (group.contentMode === 'modules' && (!onHierarchySourceChange || advanced && !nodeDraft)) return false
-    if (pinnedOnly && !pinnedGroupSet.has(group.id) || hideEmpty && !groupAvailable(group)) return false
+    if (pinnedOnly && !pinnedGroupSet.has(group.id)) return false
     if (!advanced && browseKey !== 'all' && !groupMatchesCategory(group, browseKey, browseCategoryIds)) return false
     if (normalizedQuery) {
       const categoryName = group.categoryId == null ? '未分类' : categoryIndex.path(group.categoryId)
@@ -253,6 +254,8 @@ export function GeneratorSourcePicker({
     }
     return !advanced || groupMatchesCategory(group, categoryKey, selectedCategoryIds)
   })
+  const visibleGroups = hideEmpty ? matchingGroups.filter(materialHierarchyAvailable) : matchingGroups
+  const emptyGroupsHidden = hideEmpty && matchingGroups.length > 0 && !visibleGroups.length
   const draftGroupIds = draft?.kind === 'custom' ? new Set(draft.groupIds) : new Set<number>()
   const draftCategoryId = draft?.kind === 'category'
     ? draft.categoryId
@@ -404,6 +407,10 @@ export function GeneratorSourcePicker({
     outlinePreference.toggleCategory(category)
   }
   const topLevelGroups = groups.filter((group) => group.parentGroupId == null && isMaterialGroupUsable(group, groupById))
+  // 高级组合允许跨分类搜索；普通目录始终显示当前分类路径，即使结果相同。
+  const browseScope = advanced && normalizedQuery
+    ? { label: '搜索范围', path: '全部素材库' }
+    : browseKey === 'all' ? null : { label: '当前分类', path: categoryIndex.path(browseCategoryId) }
   const catalogSearch = (
     <BufferedSearchField
       autoFocus
@@ -591,13 +598,15 @@ export function GeneratorSourcePicker({
                     </div>
                   </aside>
                   <div className="material-library-catalog">
+                    {browseScope ? <MaterialLibraryCatalogScope {...browseScope} /> : null}
                     <MaterialLibraryViewControls preference={libraryView} onChange={setLibraryView} selection={{ search: catalogSearch, resultCount: visibleGroups.length }} />
                     <div className="generator-source-tools">
                       {!nodeDraft ? <NativeButton className="generator-source-advanced-toggle native-action-button compact" aria-expanded={advanced} onClick={() => { if (advanced) changeKind('group'); setAdvanced(!advanced) }}>{advanced ? '返回素材库' : '分类与自定义范围'}</NativeButton> : null}
                       <NativeCheckbox checked={pinnedOnly} onChange={(event) => setPinnedOnly(event.target.checked)} label="仅看置顶" />
                       <NativeCheckbox checked={hideEmpty} onChange={(event) => setHideEmpty(event.target.checked)} label="隐藏空库" />
                     </div>
-                    <div className="material-library-grid generator-source-groups" data-view={libraryView.view} ref={groupListRef} role={!nodeDraft && draft?.kind === 'custom' ? 'group' : 'radiogroup'} aria-label="素材库">
+                    {/* 切换分类时从目录顶部浏览，已选范围仍由弹窗草稿保存。 */}
+                    <div key={browseKey} className="material-library-grid generator-source-groups" data-view={libraryView.view} ref={groupListRef} role={!nodeDraft && draft?.kind === 'custom' ? 'group' : 'radiogroup'} aria-label="素材库">
                       {libraryView.view === 'list' && visibleGroups.length ? <MaterialLibraryListHeading preference={libraryView} onChange={setLibraryView} /> : null}
                       {!nodeDraft && draft?.kind === 'category' && !normalizedQuery ? (
                         <NativeButton className={categoryAvailableCount ? 'generator-category-scope selected' : 'generator-category-scope disabled'} type="button" disabled={!categoryAvailableCount} onClick={() => setDraft({ ...draft, kind: 'category', categoryId: categoryIdFromKey(categoryKey) })}>
@@ -614,7 +623,13 @@ export function GeneratorSourcePicker({
                       ) : null}
                       {renderLibraryCards()}
                       {!visibleGroups.length && (nodeDraft || draft?.kind !== 'category') ? (
-                        <div className="generator-source-empty"><strong>没有匹配的素材库</strong><small>可以切换大类或清除搜索条件。</small>{normalizedQuery || pinnedOnly || hideEmpty ? <NativeButton className="native-action-button" onClick={() => { setQuery(''); setPinnedOnly(false); setHideEmpty(false) }}>清除搜索与筛选</NativeButton> : null}</div>
+                        <div className="generator-source-empty">
+                          <strong>{emptyGroupsHidden ? '当前匹配的素材库均为空库' : '没有匹配的素材库'}</strong>
+                          {emptyGroupsHidden ? <NativeButton className="native-action-button" onClick={() => setHideEmpty(false)}>显示空库</NativeButton> : <>
+                            <small>可以切换大类或清除搜索条件。</small>
+                            {normalizedQuery || pinnedOnly || hideEmpty ? <NativeButton className="native-action-button" onClick={() => { setQuery(''); setPinnedOnly(false); setHideEmpty(false) }}>清除搜索与筛选</NativeButton> : null}
+                          </>}
+                        </div>
                       ) : null}
                     </div>
                   </div>
