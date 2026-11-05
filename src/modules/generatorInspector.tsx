@@ -204,7 +204,7 @@ export function GeneratorSourcePicker({
   const [open, setOpen] = useState(openedFromNavigation)
   const [query, setQuery] = useState('')
   const [pinnedOnly, setPinnedOnly] = useState(false)
-  const [hideEmpty, setHideEmpty] = useState(false)
+  const [hideEmpty, setHideEmpty] = useState(true)
   const [applying, setApplying] = useState(false)
   const [applyFailed, setApplyFailed] = useState(false)
   const applyingRef = useRef(false)
@@ -306,7 +306,8 @@ export function GeneratorSourcePicker({
     outlinePreference.revealCategory(categoryIdFromKey(nextCategoryKey))
     setQuery('')
     setPinnedOnly(false)
-    setHideEmpty(false)
+    // 每次打开恢复默认筛选，手动取消只影响当前弹窗。
+    setHideEmpty(true)
     setApplyFailed(false)
     setOpen(true)
   }
@@ -445,7 +446,7 @@ export function GeneratorSourcePicker({
                     const editAdvancedScope = kind === 'group' && (draft?.kind === 'category' || draft?.kind === 'custom')
                     setAdvanced(editAdvancedScope)
                     if (kind === 'category') {
-                      setPinnedOnly(false); setHideEmpty(false); setQuery('')
+                      setPinnedOnly(false); setQuery('')
                       setNodeDraft(categoryNodeSource(categoryKey))
                     }
                     else if (editAdvancedScope) {
