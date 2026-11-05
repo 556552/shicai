@@ -157,14 +157,14 @@ const workspacePages = [
   {
     module: 'generator',
     pageClass: 'generator-workspace-page',
-    activationSource: [sources.app, sources.generatorViewModels, sources.appGeneratorRoute].join('\n'),
-    activationTokens: ["active: activeWorkspaceModule === 'generator'", 'active: route.active', 'if (!active) return null'],
+    activationSource: [sources.app, sources.generatorViewModels, sources.appWorkspaceView, sources.appGeneratorRoute].join('\n'),
+    activationTokens: ["active: activeWorkspaceModule === 'generator'", 'active: route.active', '<AppGeneratorRoute {...routes.generator}', 'if (!active && !visited) return null', "<Activity mode={active ? 'visible' : 'hidden'}>"],
   },
   {
     module: 'materials',
     pageClass: 'material-library-page',
-    activationSource: [sources.appMaterialsRoutePresenter, sources.appMaterialsRoute].join('\n'),
-    activationTokens: ["active: runtime.activeWorkspaceModule === 'materials'", 'if (!active) return null'],
+    activationSource: [sources.appMaterialsRoutePresenter, sources.appWorkspaceView, sources.appMaterialsRoute].join('\n'),
+    activationTokens: ["active: runtime.activeWorkspaceModule === 'materials'", '<AppMaterialsRoute {...routes.materials}', "{visited || active ? <Activity mode={active ? 'visible' : 'hidden'}>", '{active && libraryDialog ?'],
   },
   {
     module: 'history',
