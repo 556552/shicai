@@ -281,6 +281,7 @@ export type GenerationBasicsPanelProps = {
   generationCount: number
   outputFormat: ExtendedOutputFormat
   outputTemplate: string
+  showOutputFormat?: boolean
   onGenerationCountChange: (value: number) => void
   onOutputFormatChange: (value: ExtendedOutputFormat) => void
   onOutputTemplateChange: (value: string) => void
@@ -290,6 +291,7 @@ function GenerationBasicsPanelInner({
   generationCount,
   outputFormat,
   outputTemplate,
+  showOutputFormat = true,
   onGenerationCountChange,
   onOutputFormatChange,
   onOutputTemplateChange,
@@ -309,7 +311,7 @@ function GenerationBasicsPanelInner({
             onValueChange={(value) => onGenerationCountChange(Number(value))}
           />
         </label>
-        <label>
+        {showOutputFormat ? <label>
           <span>输出格式</span>
           <NativeMenu
             value={outputFormat}
@@ -323,10 +325,10 @@ function GenerationBasicsPanelInner({
               </option>
             ))}
           </NativeMenu>
-        </label>
+        </label> : null}
       </div>
 
-      {outputFormat === 'template' ? (
+      {showOutputFormat && outputFormat === 'template' ? (
         <label className="template-box">
           <span>输出模板</span>
           <BufferedTextField

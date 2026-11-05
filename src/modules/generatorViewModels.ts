@@ -249,6 +249,7 @@ export function createGeneratorRouteViewModel(
       total: core.progress.total,
     } : null,
     result: {
+      sourceSnapshot: draft.resultSource,
       error: core.error ? { message: core.error, busy: busy || !statusOk, onRetry: uiAction(actions.generate) } : null,
       visual: route.activeAmbientVisual,
       displayMode: draft.resultDisplayMode,

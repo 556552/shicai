@@ -14,67 +14,98 @@ async function navigate(page: Page, module: 'materials' | 'generator', mobile: b
   else await page.locator(`.module-nav-${module}`).click()
 }
 
+async function chooseCategory(page: Page, includeDescendants = false) {
+  await page.getByRole('button', { name: '选择生成范围', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  await picker.getByRole('radio', { name: '分类', exact: true }).click()
+  await picker.locator('.category-outline-label').filter({ hasText: /^工作$/ }).filter({ visible: true }).click()
+  await picker.getByRole('checkbox', { name: '包含子分类', exact: true }).setChecked(includeDescendants)
+  await picker.getByRole('button', { name: '应用范围', exact: true }).click()
+  await expect(picker).toBeHidden()
+}
+
 async function prepareSession(page: Page, mobile: boolean) {
   await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1366, height: 850 })
-  await openCategories(page, { groups })
+  const state = await openCategories(page, { groups })
   const draws: Array<Record<string, unknown>> = []
   await page.route('**/api/generate_material_node_selection', async (route) => {
-    const request = route.request().postDataJSON() as { target: string; count: number; seed?: string }
+    const request = route.request().postDataJSON() as { target: string; source: { categoryId?: number | null; groupId?: number; contentMode?: string }; candidateIds?: number[]; count: number; allowRepeat?: boolean; seed?: string }
     draws.push(request)
-    await route.fulfill({ json: { nodes: [groups[1], groups[3]],
-      meta: { target: request.target, candidateCount: 2, seed: request.seed, poolHash: 'session-pool', rng: 'seeded' } } })
+    const candidates = state.data.groups.filter((group) => request.target === 'module'
+      ? group.parentGroupId === request.source.groupId
+      : group.parentGroupId == null && group.categoryId === request.source.categoryId && (!request.source.contentMode || request.source.contentMode === 'all' || group.contentMode === request.source.contentMode))
+      .filter((group) => request.candidateIds === undefined || request.candidateIds.includes(group.id))
+      .sort((left, right) => Number(right.contentMode === 'modules') - Number(left.contentMode === 'modules') || left.id - right.id)
+    if (!candidates.length || !request.allowRepeat && request.count > candidates.length) return route.fulfill({ status: 422, json: { error: '当前候选不足，请调整生成范围或数量' } })
+    const nodes = Array.from({ length: request.count }, (_, index) => candidates[index % candidates.length])
+    await route.fulfill({ json: { nodes,
+      meta: { target: request.target, candidateCount: candidates.length, seed: request.seed, poolHash: 'session-pool', rng: request.seed ? 'seeded' : 'crypto' } } })
   })
   await navigate(page, 'generator', mobile)
-  // 标签必须能完整读到，不以辅助名称掩盖视觉截断。
-  for (const name of ['素材内容', '分类逐层生成']) {
-    const label = page.getByRole('radio', { name, exact: true }).locator('span')
+  await expect(page.getByRole('radio', { name: '分类逐层生成', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: '选择生成范围', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  // 统一入口的范围标签在窄屏也要能完整读到。
+  for (const name of ['分类', '素材库', '智能集合']) {
+    const label = picker.getByRole('radio', { name, exact: true }).locator('span').last()
     const measure = await label.evaluate((node) => ({ visible: node.clientWidth, content: node.scrollWidth }))
     expect(measure.content).toBeLessThanOrEqual(measure.visible + 1)
-    if (process.env.WORKSPACE_UX_VISUAL_CHECK) console.log(`${mobile ? 'mobile' : 'desktop'} ${name}: ${JSON.stringify(measure)}`)
   }
-  await page.getByRole('radio', { name: '分类逐层生成', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await chooseCategory(page)
   const workspace = page.getByRole('region', { name: '分类逐层生成', exact: true })
-  await workspace.getByRole('combobox', { name: '逐层生成素材库形式', exact: true }).selectOption('modules')
-  await workspace.getByRole('spinbutton', { name: '抽取素材库数量', exact: true }).fill('2')
+  await workspace.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('2')
   await workspace.getByText('高级随机设置', { exact: true }).click()
   await workspace.getByRole('textbox', { name: '素材库固定种子', exact: true }).fill('workspace-session')
-  await workspace.getByRole('checkbox', { name: '包含子分类', exact: true }).uncheck()
   if (process.env.WORKSPACE_UX_VISUAL_CHECK) await page.screenshot({ path: `/tmp/random-studio-workspace-${mobile ? 'mobile' : 'desktop'}.png` })
-  await workspace.getByRole('button', { name: '随机抽取素材库', exact: true }).click()
+  expect(draws).toHaveLength(0)
+  await workspace.getByTestId('generation-submit').click()
+  await expect(workspace.locator('[data-generation-library-id]')).toHaveCount(2)
+  await workspace.getByRole('button', { name: '展开生成结果', exact: true }).click()
   const results = page.getByRole('dialog', { name: '素材库抽取结果', exact: true })
-  await expect(results).toBeVisible()
   await expect(results.locator('[data-generation-library-id]')).toHaveCount(2)
-  await results.getByRole('button', { name: '返回生成设置', exact: true }).click()
+  expect(draws).toHaveLength(1)
+  await results.getByRole('button', { name: '返回当前生成设置', exact: true }).click()
   await expect(results).toBeHidden()
   return { workspace, results, draws }
 }
 
 async function expectSession(page: Page, workspace: ReturnType<Page['getByRole']>, results: ReturnType<Page['getByRole']>, draws: unknown[]) {
-  await expect(workspace.getByRole('spinbutton', { name: '抽取素材库数量', exact: true })).toHaveValue('2')
-  await expect(workspace.getByRole('textbox', { name: '素材库固定种子', exact: true })).toHaveValue('workspace-session')
-  await expect(workspace.getByRole('checkbox', { name: '包含子分类', exact: true })).not.toBeChecked()
-  await workspace.getByRole('button', { name: /查看上次素材库结果/ }).click()
+  await expect(workspace.getByRole('spinbutton', { name: '生成数量', exact: true })).toHaveValue('2')
+  const seed = workspace.getByRole('textbox', { name: '素材库固定种子', exact: true })
+  if (!await seed.isVisible()) await workspace.getByText('高级随机设置', { exact: true }).click()
+  await expect(seed).toHaveValue('workspace-session')
+  await workspace.getByRole('button', { name: '选择生成范围', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  await expect(picker.getByRole('radio', { name: '分类', exact: true })).toBeChecked()
+  await expect(picker.getByRole('checkbox', { name: '包含子分类', exact: true })).not.toBeChecked()
+  await page.keyboard.press('Escape')
+  await workspace.getByRole('button', { name: '展开生成结果', exact: true }).click()
   await expect(results).toContainText('会话课程甲')
   await expect(results).toContainText('会话课程乙')
   expect(draws).toHaveLength(1)
   await page.keyboard.press('Escape')
   await expect(results).toBeHidden()
+  await expect(workspace.locator('[data-generation-library-id]')).toHaveCount(2)
 }
 
 for (const mobile of [false, true]) {
-  test(`switching content and hierarchical modes preserves settings and sampled libraries ${mobile ? 'mobile' : 'desktop'}`, async ({ page }) => {
+  test(`switching content and category ranges preserves settings and sampled libraries ${mobile ? 'mobile' : 'desktop'}`, async ({ page }) => {
     const session = await prepareSession(page, mobile)
-    await page.getByRole('radio', { name: '素材内容', exact: true }).click()
-    await expect(session.workspace).toBeHidden()
-    // 隐藏的层级工作区不得继续锁住焦点或阻止普通生成的弹层。
     const sourceButton = page.getByRole('button', { name: '选择生成范围', exact: true })
     await sourceButton.click()
     const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+    await picker.getByRole('radio', { name: '素材库', exact: true }).click()
+    await picker.getByRole('radio', { name: /^直接保存素材的普通库/ }).click()
+    await picker.getByRole('button', { name: '应用范围', exact: true }).click()
+    await expect(session.workspace).toBeHidden()
+    // 隐藏的节点工作区不得继续锁住焦点或阻止普通生成的弹层。
+    await sourceButton.click()
     await expect(picker).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(picker).toBeHidden()
     await expect(sourceButton).toBeFocused()
-    await page.getByRole('radio', { name: '分类逐层生成', exact: true }).click()
+    await chooseCategory(page)
     await expectSession(page, session.workspace, session.results, session.draws)
   })
 
@@ -98,14 +129,14 @@ test('hierarchy module load failure stays local and retries without resetting th
   })
   await openCategories(page, { groups })
   await navigate(page, 'generator', false)
-  await page.getByRole('radio', { name: '分类逐层生成', exact: true }).click()
+  await chooseCategory(page)
   const retry = page.getByRole('button', { name: '重试加载分类逐层生成', exact: true })
   await expect(retry).toBeVisible()
   expect(failures).toBeGreaterThan(0)
   blocked = false
   await retry.click()
   await expect(page.getByRole('region', { name: '分类逐层生成', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: '随机抽取素材库', exact: true })).toBeEnabled()
+  await expect(page.getByRole('region', { name: '分类逐层生成', exact: true }).getByTestId('generation-submit')).toBeEnabled()
   await expect(page.locator('.app-error-fallback')).toHaveCount(0)
 })
 
@@ -117,21 +148,23 @@ test('material picker module load failure preserves results, closes and retries 
     if (blocked && !new URL(route.request().url()).searchParams.has('retry')) { failures++; await route.abort('failed') }
     else await route.continue()
   })
-  const { workspace, results } = await prepareSession(page, false)
-  await page.route('**/api/generate_material_node_selection', (route) => route.fulfill({ json: {
-    nodes: [groups[0]], meta: { target: 'library', candidateCount: 1, poolHash: 'ordinary-pool', rng: 'crypto' },
-  } }))
-  await workspace.getByRole('combobox', { name: '逐层生成素材库形式', exact: true }).selectOption('direct')
-  await workspace.getByRole('spinbutton', { name: '抽取素材库数量', exact: true }).fill('1')
-  await workspace.getByRole('button', { name: '随机抽取素材库', exact: true }).click()
-  const openPicker = results.getByRole('button', { name: '选择 直接保存素材的普通库 的参与素材', exact: true })
+  const { workspace } = await prepareSession(page, false)
+  await workspace.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
+  await workspace.locator('summary').filter({ hasText: /^素材库候选范围/ }).click()
+  await workspace.getByRole('radio', { name: '指定候选', exact: true }).click()
+  await workspace.getByRole('checkbox', { name: '会话课程甲', exact: true }).uncheck()
+  await workspace.getByRole('checkbox', { name: '会话课程乙', exact: true }).uncheck()
+  await workspace.getByTestId('generation-submit').click()
+  await workspace.getByRole('button', { name: '打开 直接保存素材的普通库 的生成设置', exact: true }).click()
+  const stage = page.getByRole('dialog', { name: '素材库生成', exact: true })
+  const openPicker = stage.getByRole('button', { name: '选择 直接保存素材的普通库 的参与素材', exact: true })
   await openPicker.click()
   const failed = page.getByRole('dialog', { name: '素材选择暂时不可用', exact: true })
   await expect(failed).toContainText('素材选择暂时不可用')
   expect(failures).toBeGreaterThan(0)
   await failed.getByRole('button', { name: '返回抽取结果', exact: true }).click()
   await expect(failed).toBeHidden()
-  await expect(results).toContainText('直接保存素材的普通库')
+  await expect(stage.getByLabel('当前生成路径', { exact: true })).toContainText('直接保存素材的普通库')
   await expect(openPicker).toBeFocused()
   await openPicker.click()
   await expect(failed).toContainText('素材选择暂时不可用')
@@ -140,6 +173,6 @@ test('material picker module load failure preserves results, closes and retries 
   const picker = page.getByRole('dialog', { name: '选择参与随机的素材', exact: true })
   await expect(picker).toBeVisible()
   await picker.getByRole('button', { name: '取消', exact: true }).click()
-  await expect(results).toContainText('直接保存素材的普通库')
+  await expect(stage.getByLabel('当前生成路径', { exact: true })).toContainText('直接保存素材的普通库')
   await expect(page.locator('.app-error-fallback')).toHaveCount(0)
 })

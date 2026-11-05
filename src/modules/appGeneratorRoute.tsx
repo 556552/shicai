@@ -2,7 +2,10 @@ import { ListPlus, Pencil, Save, X } from 'lucide-react'
 import { Activity, lazy, Suspense, useState, type ComponentProps } from 'react'
 import type { ResultDisplayMode } from '../displayEngine'
 import type { GenerationProgressView } from './generationProgress'
-import { NativeButton, NativeEmptyState, NativeSegmentedControl, NativeTextField } from '../ui/native'
+import type { GenerationSourceScope } from './generationSource'
+import type { MaterialNodeDrawRequest } from './materialHierarchyTypes'
+import type { GenerationHierarchyWorkspaceProps } from './GenerationHierarchyWorkspace'
+import { NativeButton, NativeEmptyState, NativeTextField } from '../ui/native'
 import { AmbientSurface } from './AmbientSurface'
 import { DeferredComponent } from '../ui/DeferredComponent'
 import {
@@ -54,6 +57,8 @@ export type AppGeneratorResultPresentation =
   | { kind: 'text'; text: AppGeneratorTextPresentation }
 
 export type AppGeneratorResultView = {
+  /** 保留生成草稿的来源快照身份，用于判断取消前是否已有新结果。 */
+  sourceSnapshot?: object | null
   error: { message: string; busy: boolean; onRetry: () => void } | null
   actions: Omit<ComponentProps<typeof ResultActions>, 'resultCount'> | null
   count: number
@@ -69,7 +74,7 @@ export type AppGeneratorResultView = {
 
 export type AppGeneratorRouteProps = {
   active: boolean
-  hierarchy?: ComponentProps<typeof GenerationHierarchyWorkspace>
+  hierarchy?: GenerationHierarchyWorkspaceProps
   intent: ComponentProps<typeof GenerationIntentPanel> | null
   overview: ComponentProps<typeof GeneratorWorkspaceOverview>
   progress: GenerationProgressView | null
@@ -83,7 +88,7 @@ export function AppGeneratorRoute({ active, hierarchy, intent, overview, progres
   const [feedbackFocused, setFeedbackFocused] = useState(false)
   const [hierarchyMode, setHierarchyMode] = useState(false)
   const [visited, setVisited] = useState(active)
-  const [hierarchyVisited, setHierarchyVisited] = useState(false)
+  const [hierarchySource, setHierarchySource] = useState<MaterialNodeDrawRequest['source'] | null>(null)
   const {
     closeFind,
     copyRich,
@@ -102,8 +107,8 @@ export function AppGeneratorRoute({ active, hierarchy, intent, overview, progres
     exportName: result.editor?.name?.trim() || result.sourceLabel?.trim() || '生成结果',
     plainText: result.text,
   })
-  const intentFocused = Boolean(intent && !progress && !result.error)
-  const showFeedback = Boolean(feedbackFocused && result.feedback?.enabled && result.feedback.assessment && !progress && !result.error)
+  const intentFocused = !hierarchyMode && Boolean(intent && !progress && !result.error)
+  const showFeedback = !hierarchyMode && Boolean(feedbackFocused && result.feedback?.enabled && result.feedback.assessment && !progress && !result.error)
   const feedbackPanel = result.feedback ? <GenerationFeedbackPanel {...result.feedback} onAssess={(value, reason) => {
     setFeedbackFocused(true)
     result.feedback?.onAssess(value, reason)
@@ -114,25 +119,20 @@ export function AppGeneratorRoute({ active, hierarchy, intent, overview, progres
   const readyToGenerate = !result.text && result.presentation.kind === 'text'
     && !result.presentation.text.libraryEmpty && !result.presentation.text.currentGroupEmpty
 
-  // 意图与反馈使用顺序阅读布局，只有首页设置和结果需要双栏。
-  return (
-    <Activity mode={active ? 'visible' : 'hidden'}>
-    <section className={`workspace-module-page generator-workspace-page${intentFocused || showFeedback ? ' generator-feedback-focus' : ' generator-home-page'}`}>
-      {hierarchy ? <div className="generator-source-mode" style={{ gridColumn: '1 / -1' }}><NativeSegmentedControl label="生成方式" value={hierarchyMode ? 'hierarchy' : 'content'} onChange={(value) => { setHierarchyMode(value === 'hierarchy'); if (value === 'hierarchy') setHierarchyVisited(true) }} options={[{ value: 'content', label: '素材内容' }, { value: 'hierarchy', label: '分类逐层生成' }]} /></div> : null}
-      {/* 首次使用才载入；切换方式或工作区时暂停 effects，保留各自的选择、草稿和抽取结果。 */}
-      {hierarchyVisited && hierarchy ? <Activity mode={hierarchyMode ? 'visible' : 'hidden'}><div style={{ gridColumn: '1 / -1' }}><GenerationHierarchyWorkspace {...hierarchy} contentBasics={overview.basics} contentOptions={overview.options} progress={progress} /></div></Activity> : null}
-      <Activity mode={hierarchyMode && hierarchy ? 'hidden' : 'visible'}>
-      {intentFocused || showFeedback ? <>
-        <WorkspacePageHeader className="generation-feedback-title" module="generator" title="随机生成" eyebrow={null} description={null} />
-        {intentFocused && intent ? <>
-          <GenerationIntentPanel {...intent} />
-          <div className="generation-feedback-actions"><NativeButton className="native-action-button primary" disabled={overview.disabled} type="button" onClick={() => { intent.onClose?.(); overview.onGenerate() }}>生成</NativeButton><NativeButton className="native-action-button" type="button" onClick={intent.onClose}>返回生成</NativeButton></div>
-        </> : <>{feedbackPanel}<NativeButton className="native-action-button generation-feedback-return" type="button" onClick={() => setFeedbackFocused(false)}>返回结果</NativeButton></>}
-      </> : <>
-      <Suspense fallback={null}>
-        <GeneratorWorkspaceOverview {...overview} onGenerate={() => { setFeedbackFocused(false); overview.onGenerate() }} />
-      </Suspense>
-
+  function changeHierarchySource(source: MaterialNodeDrawRequest['source']) {
+    setHierarchySource(source)
+    setHierarchyMode(true)
+    setFeedbackFocused(false)
+  }
+  async function changeContentSource(scope: GenerationSourceScope) {
+    const applied = await overview.onScopeChange(scope)
+    if (applied !== false) setHierarchyMode(false)
+    return applied
+  }
+  const unifiedOverview = { ...overview, onScopeChange: changeContentSource,
+    ...(hierarchy ? { hierarchySource: hierarchyMode ? hierarchySource : null, onHierarchySourceChange: changeHierarchySource } : {}),
+  }
+  const contentResult = (onRegenerate?: () => void) => (
       <AmbientSurface
         className={`result-ambient-panel generator-home-results ${readyToGenerate ? 'generator-home-results-empty' : ''} ${result.displayMode === 'document' ? 'result-document-mode' : ''}`}
         data-testid="generation-results"
@@ -181,7 +181,7 @@ export function AppGeneratorRoute({ active, hierarchy, intent, overview, progres
           </Suspense>
         ) : null}
 
-        {feedbackPanel}
+        {hierarchyMode && result.feedback ? <GenerationFeedbackPanel {...result.feedback} onRegenerate={onRegenerate ?? result.feedback.onRegenerate} /> : feedbackPanel}
 
         {result.editor ? (
           <div className="result-draft-panel">
@@ -218,7 +218,7 @@ export function AppGeneratorRoute({ active, hierarchy, intent, overview, progres
           ref={setDisplaySource}
           onKeyDown={(event) => handleFindShortcut(event)}
         >
-          {result.error ? (
+          {result.error && !hierarchyMode ? (
             <section className="generator-result-error" role="alert">
               <strong>暂时无法生成</strong>
               <p>{result.error.message}</p>
@@ -255,6 +255,27 @@ export function AppGeneratorRoute({ active, hierarchy, intent, overview, progres
         </div>
         {readyToGenerate ? <p className="generator-home-result-hint">生成后，可复制、导出或收藏结果。</p> : null}
       </AmbientSurface>
+  )
+
+  // 意图与反馈使用顺序阅读布局，只有首页设置和结果需要双栏。
+  return (
+    <Activity mode={active ? 'visible' : 'hidden'}>
+    <section className={`workspace-module-page generator-workspace-page${intentFocused || showFeedback ? ' generator-feedback-focus' : ' generator-home-page'}`}>
+      {/* 节点范围独立于内容来源；生成叶子素材保存来源后，返回仍保留原分类与各层结果。 */}
+      {hierarchySource && hierarchy ? <Activity mode={hierarchyMode ? 'visible' : 'hidden'}><GenerationHierarchyWorkspace key={JSON.stringify(hierarchySource)} {...hierarchy} source={hierarchySource} overview={unifiedOverview} contentResult={contentResult} contentVersion={result.sourceSnapshot ?? null} visual={result.visual} progress={progress} /></Activity> : null}
+      <Activity mode={hierarchyMode && hierarchy ? 'hidden' : 'visible'}>
+      {intentFocused || showFeedback ? <>
+        <WorkspacePageHeader className="generation-feedback-title" module="generator" title="随机生成" eyebrow={null} description={null} />
+        {intentFocused && intent ? <>
+          <GenerationIntentPanel {...intent} />
+          <div className="generation-feedback-actions"><NativeButton className="native-action-button primary" disabled={overview.disabled} type="button" onClick={() => { intent.onClose?.(); overview.onGenerate() }}>生成</NativeButton><NativeButton className="native-action-button" type="button" onClick={intent.onClose}>返回生成</NativeButton></div>
+        </> : <>{feedbackPanel}<NativeButton className="native-action-button generation-feedback-return" type="button" onClick={() => setFeedbackFocused(false)}>返回结果</NativeButton></>}
+      </> : <>
+      <Suspense fallback={null}>
+        <GeneratorWorkspaceOverview {...unifiedOverview} onGenerate={() => { setFeedbackFocused(false); overview.onGenerate() }} />
+      </Suspense>
+
+      {!hierarchyMode ? contentResult() : null}
       {recent && onOpenHistory ? (
         <footer className="generator-home-recent">
           <WorkspaceIcon module="history" size="card" />

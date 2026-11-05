@@ -10,11 +10,12 @@ type Props = {
   options: GenerationHierarchyOptions
   disabled: boolean
   pageSize: number
+  hideBasics?: boolean
   onChange: (options: GenerationHierarchyOptions) => void
 }
 
 /** 根库与每个父库复用同一组候选配置；搜索只影响可见列表。 */
-export function GenerationHierarchyControls({ noun, candidates, options, disabled, pageSize, onChange }: Props) {
+export function GenerationHierarchyControls({ noun, candidates, options, disabled, pageSize, hideBasics = false, onChange }: Props) {
   const [advancedOpen, setAdvancedOpen] = useState(Boolean(options.seed))
   const [search, setSearch] = useState('')
   const [visibleCount, setVisibleCount] = useState(pageSize)
@@ -34,10 +35,10 @@ export function GenerationHierarchyControls({ noun, candidates, options, disable
     update({ selectedIds: [...ids] })
   }
   return <div className="dialog-form-fields generation-hierarchy-controls">
-    <div className="button-row material-library-view-toolbar">
+    {!hideBasics ? <div className="button-row material-library-view-toolbar">
       <label className="dialog-form-fields native-select-field">抽取{noun}数量<NativeTextField aria-label={`抽取${noun}数量`} type="number" min={1} max={MAX_GENERATION_COUNT} step={1} value={options.count} disabled={disabled} onChange={(event) => update({ count: event.target.value })} /></label>
       <NativeCheckbox label="允许重复" checked={options.allowRepeat} disabled={disabled} onChange={(event) => update({ allowRepeat: event.target.checked })} />
-    </div>
+    </div> : null}
     <details open={advancedOpen} onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}>
       <summary>高级随机设置</summary>
       <div className="dialog-form-fields">

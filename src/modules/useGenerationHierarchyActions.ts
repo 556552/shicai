@@ -6,7 +6,7 @@ import type { MaterialHierarchyTrace } from './materialHierarchyTypes'
 
 type GroupScope = Extract<GenerationSourceScope, { kind: 'group' }>
 type FailureHandler = (message: string) => void
-type PendingGeneration = { scope: GroupScope; resolve: (generated: boolean) => void; reject: (reason: unknown) => void }
+type PendingGeneration = { scope: GroupScope; fullscreen: boolean; resolve: (generated: boolean) => void; reject: (reason: unknown) => void }
 type Options = {
   groups: MaterialGroup[]
   scope: GenerationSourceScope | null
@@ -35,7 +35,7 @@ export function useGenerationHierarchyActions({ groups, scope, changeSource, gen
         let failure = ''
         const generated = await generate((message) => { failure = message })
         if (!generated && failure) throw new Error(failure)
-        if (generated) await openFullscreen()
+        if (generated && pending.fullscreen) await openFullscreen()
         pending.resolve(generated)
       } catch (reason) {
         pending.reject(reason)
@@ -46,8 +46,10 @@ export function useGenerationHierarchyActions({ groups, scope, changeSource, gen
     })()
   }, [pending, scope, generate, openFullscreen])
 
-  async function generateFromGroup(id: number, itemIds?: number[], trace?: MaterialHierarchyTrace) {
+  async function generateFromGroup(id: number, itemIds?: number[], trace?: MaterialHierarchyTrace, options?: { fullscreen?: boolean }) {
     if (locked.current) return false
+    // 当前步骤可先预览结果；未指定时保留原有自动全屏行为。
+    const fullscreen = options?.fullscreen !== false
     const group = groups.find((entry) => entry.id === id)
     if (!group || group.contentMode === 'modules' || !isMaterialGroupUsable(group, new Map(groups.map((entry) => [entry.id, entry])))) throw new Error('素材库已移出或不可用，请重新抽取')
     locked.current = true
@@ -59,7 +61,7 @@ export function useGenerationHierarchyActions({ groups, scope, changeSource, gen
     try {
       let failure = ''
       if (!await changeSource(nextScope, (message) => { failure = message })) throw new Error(failure || '素材范围未保存，请重试')
-      return await new Promise<boolean>((resolve, reject) => setPending({ scope: nextScope, resolve, reject }))
+      return await new Promise<boolean>((resolve, reject) => setPending({ scope: nextScope, fullscreen, resolve, reject }))
     } catch (reason) {
       locked.current = false
       throw reason
