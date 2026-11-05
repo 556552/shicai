@@ -20,7 +20,7 @@ async function chooseCategory(page: Page, name = '工作', checkPicker?: (picker
   await expect(picker).toBeHidden()
 }
 
-async function openHierarchy(page: Page, options: { catalog?: NonNullable<Parameters<typeof openCategories>[1]>['groups']; checkCategoryPicker?: (picker: Locator) => Promise<void> } = {}) {
+async function openHierarchy(page: Page, options: { catalog?: NonNullable<Parameters<typeof openCategories>[1]>['groups']; checkCategoryPicker?: (picker: Locator) => Promise<void>; useDefaultCount?: boolean } = {}) {
   const state = await openCategories(page, { groups: options.catalog ?? groups })
   const categories = createMaterialCategoryIndex(state.data.categories)
   const draws: Array<Record<string, unknown>> = []
@@ -71,7 +71,7 @@ async function openHierarchy(page: Page, options: { catalog?: NonNullable<Parame
   expect(scopeWrites()).toBe(previousScopeWrites)
   const workspace = page.getByRole('region', { name: '分类逐层生成', exact: true })
   await expect(workspace).toBeVisible()
-  await workspace.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
+  if (!options.useDefaultCount) await workspace.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
   expect(draws).toHaveLength(0)
   expect(generations).toHaveLength(0)
   return { workspace, draws, generations, histories, state, failContents: (value: boolean) => { failContent = value }, failModules: (value: boolean) => { failModule = value } }
@@ -184,6 +184,7 @@ test('one generation workspace previews each stage and closing returns one level
   await expect(stage.locator('.generator-home-settings h2')).toHaveText('生成设置')
   await expect(stage.getByTestId('generation-submit')).toBeVisible()
   expect(draws).toHaveLength(1)
+  await expect(stage.getByRole('spinbutton', { name: '生成数量', exact: true })).toHaveValue('100')
   await stage.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('2')
   await stage.getByText('高级随机设置', { exact: true }).click()
   await stage.getByRole('textbox', { name: '模块素材库固定种子', exact: true }).fill('module-seed')
@@ -210,7 +211,7 @@ test('one generation workspace previews each stage and closing returns one level
   await expect(stage.getByTestId('generation-results')).toContainText('来自素材库 11 的内容')
   await expect(page.getByRole('dialog', { name: '结果预览', exact: true })).toHaveCount(0)
   expect(generations).toHaveLength(1)
-  expect(generations[0]).toMatchObject({ source: { kind: 'group', groupId: 11, selectionPath: { libraryId: 10, moduleId: 11, librarySeed: 'library-seed', moduleSeed: 'module-seed', libraryDrawnIds: [10], moduleDrawnIds: [11, 12] } } })
+  expect(generations[0]).toMatchObject({ source: { kind: 'group', groupId: 11, selectionPath: { libraryId: 10, moduleId: 11, librarySeed: 'library-seed', moduleSeed: 'module-seed', libraryDrawnIds: [10], moduleDrawnIds: [11, 12] } }, rule: { count: 1 } })
   await expect.poll(() => histories.length).toBe(1)
   await stage.getByTestId('generation-fullscreen').click()
   const content = page.getByRole('dialog', { name: '结果预览', exact: true })
@@ -240,7 +241,8 @@ test('one generation workspace previews each stage and closing returns one level
 })
 
 test('ordinary sampled libraries use their content settings and explicitly selected material', async ({ page }) => {
-  const { workspace, draws, generations } = await openHierarchy(page)
+  const { workspace, draws, generations } = await openHierarchy(page, { useDefaultCount: true })
+  await expect(workspace.getByRole('spinbutton', { name: '生成数量', exact: true })).toHaveValue('100')
   await workspace.locator('summary').filter({ hasText: /^素材库候选范围/ }).click()
   await workspace.getByRole('radio', { name: '指定候选', exact: true }).click()
   await workspace.getByRole('checkbox', { name: '普通库', exact: true }).uncheck()
@@ -250,11 +252,11 @@ test('ordinary sampled libraries use their content settings and explicitly selec
   await workspace.getByRole('checkbox', { name: '普通库', exact: true }).check()
   await workspace.getByTestId('generation-submit').click()
   await expect.poll(() => draws.length).toBe(1)
-  expect(draws[0]).toMatchObject({ target: 'library', count: 1, candidateIds: [1] })
-  await workspace.getByRole('button', { name: '打开 普通库 的生成设置', exact: true }).click()
+  expect(draws[0]).toMatchObject({ target: 'library', count: 100, candidateIds: [1] })
+  await workspace.getByRole('button', { name: '打开 普通库 的生成设置（结果 1）', exact: true }).click()
   const stage = page.getByRole('dialog', { name: '素材库生成', exact: true })
   expect(generations).toHaveLength(0)
-  await stage.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
+  await expect(stage.getByRole('spinbutton', { name: '生成数量', exact: true })).toHaveValue('100')
   await stage.getByRole('button', { name: '选择 普通库 的参与素材', exact: true }).click()
   const picker = page.getByRole('dialog', { name: '选择参与随机的素材', exact: true })
   await expect(picker).toBeVisible()
@@ -263,14 +265,14 @@ test('ordinary sampled libraries use their content settings and explicitly selec
   await stage.getByTestId('generation-submit').click()
   await expect(stage.getByTestId('generation-results')).toContainText('来自素材库 1 的内容')
   expect(draws).toHaveLength(1)
-  expect(generations[0]).toMatchObject({ source: { kind: 'group', groupId: 1, itemSelection: { mode: 'selected', itemIds: [100] } }, rule: { filters: { itemIds: [100] } } })
+  expect(generations[0]).toMatchObject({ source: { kind: 'group', groupId: 1, itemSelection: { mode: 'selected', itemIds: [100] } }, rule: { count: 100, filters: { itemIds: [100] } } })
   await stage.getByTestId('generation-fullscreen').click()
   await expect(page.getByRole('dialog', { name: '结果预览', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(stage.getByTestId('generation-results')).toContainText('来自素材库 1 的内容')
   await stage.getByRole('button', { name: '返回上一级', exact: true }).click()
   await expect(stage).toHaveCount(0)
-  await expect(workspace.locator('[data-generation-library-id]')).toHaveCount(1)
+  await expect(workspace.getByTestId('generation-node-results').getByText('100 个', { exact: true })).toBeVisible()
 })
 
 test('failed module draws and source saves keep the current settings and allow retry', async ({ page }) => {

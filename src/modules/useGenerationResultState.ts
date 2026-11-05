@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ExtendedOutputFormat } from '../random'
 import type { RandomExcludeScope, RandomFairnessMode, RandomWeightMode } from '../randomEngine'
 import {
+  DEFAULT_GENERATION_COUNT,
   DEFAULT_TEMPLATE,
   DISPLAY_DIAGNOSTICS_KEY,
   readStoredBoolean,
@@ -31,7 +32,8 @@ export type GenerationProgress = {
  */
 export function useGenerationResultState() {
   const [lastSave, setLastSave] = useState<LastSave | null>(null)
-  const [count, setCount] = useState(1)
+  // 内容生成和逐层抽取共用初始数量，用户输入及复用规则仍可覆盖。
+  const [count, setCount] = useState(DEFAULT_GENERATION_COUNT)
   const [progress, setProgress] = useState<GenerationProgress | null>(null)
   const [generationError, setGenerationError] = useState<string | null>(null)
   const [allowRepeat, setAllowRepeat] = useState(true)

@@ -1290,6 +1290,7 @@ export const SAMPLE_TEXT = [
   '随机抽取一条素材，把它改写成可执行任务',
 ].join('\n')
 
+export const DEFAULT_GENERATION_COUNT = 100
 export const MAX_GENERATION_COUNT = 10000
 // Keep user-provided weights bounded before they reach sorting and random selection paths.
 const MAX_RANDOM_WEIGHT = 1_000_000
