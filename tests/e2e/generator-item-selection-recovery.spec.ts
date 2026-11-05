@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openCategories } from './material-category-fixture'
+import { dismissGenerationNavigationScope } from './generation-navigation-scope'
 
 const item = (id: number, groupId: number, value: string) => ({ id, groupId, value, itemType: 'text', enabled: true, weight: 1,
   revision: 1, title: null, tags: [], assetCount: 0, createdAt: '2026-11-04 10:00:00', updatedAt: '2026-11-04 10:00:00' })
 const picker = (page: Page) => page.getByRole('dialog', { name: '选择参与随机的素材', exact: true })
 async function openPicker(page: Page) {
   await page.locator('.module-nav-generator').click()
+  await dismissGenerationNavigationScope(page)
   await page.getByRole('button', { name: '素材范围：全部可用素材', exact: true }).click()
   await expect(picker(page)).toBeVisible()
 }
@@ -67,6 +69,7 @@ test('initial page failure retries the first page without changing an explicit s
     await route.fulfill({ json: { items: [item(101, 1, '初始已选候选')], total: 1, limit: 200, offset: 0, hasMore: false } })
   })
   await page.locator('.module-nav-generator').click()
+  await dismissGenerationNavigationScope(page)
   await page.getByRole('button', { name: '仅指定 1 条素材', exact: true }).click()
   const dialog = picker(page)
   await expect(dialog.getByRole('alert')).toContainText('初次候选读取失败')

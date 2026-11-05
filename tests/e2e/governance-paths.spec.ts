@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { dismissGenerationNavigationScope } from './generation-navigation-scope'
 
 const FIXTURE_DATE = '2026-06-25 00:00:00'
 
@@ -301,6 +302,7 @@ test('mobile viewport can switch to generator and complete generation', async ({
 
   await expect(page.locator('.mobile-nav')).toBeVisible()
   await page.locator('.mobile-nav').getByRole('button', { name: /生成/ }).click()
+  await dismissGenerationNavigationScope(page)
   await expect(page.locator('.generator-workspace-page')).toBeVisible()
   await page.getByTestId('generation-submit').click()
   await expect(page.locator('.generator-workspace-page .result-header strong')).toContainText('1 条')

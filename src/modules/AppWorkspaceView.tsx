@@ -128,11 +128,15 @@ export function AppWorkspaceView({
   const { activeModule, busy, hasData, mobileView } = shell
   const { offlineEdits, stats } = connection
   const { routes } = workspace
+  const [categoryPickerOpen, setCategoryPickerOpen] = useState(false)
   const [clipboardReady, setClipboardReady] = useState(false)
   const [clipboardOpen, setClipboardOpen] = useState(false)
   const [clipboardPendingCount, setClipboardPendingCount] = useState(0)
   const openClipboard = useRef<((reader?: ClipboardReader) => void) | null>(null)
   const pendingClipboardRead = useRef<(ReturnType<typeof primeClipboardRead> & { scope: string }) | null>(null)
+  useEffect(() => {
+    if (activeModule === 'generator') return () => setCategoryPickerOpen(false)
+  }, [activeModule])
   useEffect(() => {
     if (!clipboard.enabled) return
     // 让首屏先完成；后台只读取待处理数，打开窗口后才取正文与图片。
@@ -148,6 +152,12 @@ export function AppWorkspaceView({
       window.removeEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, onScope)
     }
   }, [clipboard.enabled])
+
+  // 只有用户点击导航才请求打开分类，历史复用等程序化跳转沿用自己的入口。
+  function openModuleFromNavigation(module: WorkspaceModule, navigate: (module: WorkspaceModule) => void) {
+    navigate(module)
+    setCategoryPickerOpen(module === 'generator')
+  }
 
   return (
     <AppShell
@@ -246,7 +256,7 @@ export function AppWorkspaceView({
 
       {mobileNavigation ? (
         <Suspense fallback={null}>
-          <MobileWorkspaceNavigation {...mobileNavigation} />
+          <MobileWorkspaceNavigation {...mobileNavigation} onOpenWorkspace={(module) => openModuleFromNavigation(module, mobileNavigation.onOpenWorkspace)} />
         </Suspense>
       ) : null}
 
@@ -255,7 +265,7 @@ export function AppWorkspaceView({
         className={`${workspace.inspector.visible ? 'inspector-visible' : 'inspector-hidden'} ${workspace.inspectorUsesSheet ? 'inspector-sheet' : ''}`}
       >
         <MaterialGroupPanel
-          navigation={<WorkspaceNavigation {...workspace.navigation} />}
+          navigation={<WorkspaceNavigation {...workspace.navigation} onOpenModule={(module) => openModuleFromNavigation(module, workspace.navigation.onOpenModule)} />}
           footer={<WorkspaceSystemButton {...workspace.systemButton} />}
         />
         <ContentPane>
@@ -263,7 +273,7 @@ export function AppWorkspaceView({
 
           {activeModule === 'bazi' ? <AuxiliaryWorkspaceSurface surface="bazi" /> : null}
 
-          <AppGeneratorRoute {...routes.generator} />
+          <AppGeneratorRoute {...routes.generator} onCloseScopePicker={categoryPickerOpen ? () => setCategoryPickerOpen(false) : undefined} />
 
           {activeModule === 'history' ? (
             <Suspense fallback={<WorkspaceModuleLoading module="history" />}>

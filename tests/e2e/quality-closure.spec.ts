@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { dismissGenerationNavigationScope, selectLibraryGenerationNavigationScope } from './generation-navigation-scope'
 
 const FIXTURE_DATE = '2026-07-16 10:00:00'
 
@@ -260,6 +261,7 @@ test('empty generation state keeps the recovery action visually primary', async 
     ? page.locator('.mobile-nav')
     : page.locator('.workspace-module-nav')
   await generatorNavigation.getByRole('button', { name: /生成/ }).click()
+  await dismissGenerationNavigationScope(page)
   await expect(page.locator('.generator-workspace-page')).toBeVisible()
 
   const generationAction = page.locator('.generator-workspace-page').getByRole('button', { name: '生成', exact: true })
@@ -359,6 +361,7 @@ for (const viewport of [
         if (!(await button.count())) await page.locator('.module-nav-more-toggle').click()
         await button.click()
       }
+      if (module === 'generator') await dismissGenerationNavigationScope(page)
     }
     for (const module of ['generator', 'materials', 'memory', 'history', 'exam', 'bazi']) {
       await openModule(module)
@@ -417,6 +420,7 @@ test('generation quick controls keep fields aligned and options separated', asyn
   const mobile = testInfo.project.use.isMobile
   const navigation = page.locator(mobile ? '.mobile-nav' : '.workspace-module-nav')
   await navigation.getByRole('button', { name: /生成/ }).click()
+  await dismissGenerationNavigationScope(page)
   const controls = page.locator('.generator-quick-controls')
   await expect(controls).toBeVisible()
   // 中文注释：检查实际尺寸，防止复用表单移出检查器后失去网格和选项间距。
@@ -450,6 +454,8 @@ test('generation source picker supports whole categories across desktop and mobi
     ? page.locator('.mobile-nav')
     : page.locator('.workspace-module-nav')
   await navigation.getByRole('button', { name: /生成/ }).click()
+  // 保留手动入口的焦点回归，再验证内容范围的应用。
+  await dismissGenerationNavigationScope(page)
 
   const sourceTrigger = page.locator('.generator-source-trigger')
   await expect(sourceTrigger).toContainText('核心素材 › 质量基线素材库')
@@ -538,8 +544,7 @@ test('arbitrary-depth category outlines remain navigable and selectable', async 
 
   await navigation.getByRole('button', { name: /生成/ }).click()
   const sourceTrigger = page.locator('.generator-source-trigger')
-  await sourceTrigger.click()
-  const dialog = page.getByRole('dialog', { name: '选择生成范围' })
+  const dialog = await selectLibraryGenerationNavigationScope(page)
   await dialog.getByRole('button', { name: '分类与自定义范围', exact: true }).click()
   await dialog.getByRole('radio', { name: '整个大类', exact: true }).click()
   await dialog.getByRole('button', { name: '应用范围', exact: true }).click()
@@ -614,6 +619,7 @@ for (const pageCase of pages) {
         ? /素材/
         : pageCase.nav
       await navigation.getByRole('button', { name: navigationName }).click()
+      if (pageCase.id === 'generator') await dismissGenerationNavigationScope(page)
     }
     await expect(page.locator(pageCase.selector)).toBeVisible()
     await expect(page.locator(pageCase.selector).locator('h1')).toHaveCount(1)

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openCategories } from './material-category-fixture'
+import { dismissGenerationNavigationScope } from './generation-navigation-scope'
 
 const groups = [
   { id: 1, name: '原有普通素材库', categoryId: 1, parentGroupId: null, contentMode: 'direct', itemCount: 1, enabledCount: 1 },
@@ -169,6 +170,7 @@ test('pinned and recent parent-library shortcuts open management without changin
     await page.getByRole('button', { name, exact: true }).click()
   }
   await page.locator('.module-nav-generator').click()
+  await dismissGenerationNavigationScope(page)
   await openShortcut('置顶：课程库甲')
   const workspace = page.getByLabel('素材库结构管理', { exact: true })
   await expect(workspace.getByRole('heading', { name: '课程库甲', exact: true })).toBeVisible()

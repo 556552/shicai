@@ -11,9 +11,8 @@ const groups = [
 const item = (groupId: number, id = groupId * 100) => ({ id, groupId, itemType: 'text', title: null, value: `来自素材库 ${groupId} 的内容 ${id}`, tags: [], enabled: true, weight: 1, revision: 1, assetCount: 0, createdAt: '2026-11-04 10:00:00', updatedAt: '2026-11-04 10:00:00' })
 
 async function chooseCategory(page: Page, name = '工作', checkPicker?: (picker: Locator) => Promise<void>) {
-  await page.getByRole('button', { name: '选择生成范围', exact: true }).click()
   const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
-  await picker.getByRole('radio', { name: '分类', exact: true }).click()
+  await expect(picker.getByRole('radio', { name: '分类', exact: true })).toBeChecked()
   await picker.locator('.category-outline-label').filter({ hasText: new RegExp(`^${name}$`) }).filter({ visible: true }).click()
   await checkPicker?.(picker)
   await picker.getByRole('button', { name: '应用范围', exact: true }).click()
@@ -280,6 +279,9 @@ test('an empty category explains the next step and returns from material managem
   await expect(page.locator('.material-library-page')).toBeVisible()
   await expect(workspace).toBeHidden()
   await navigate('generator')
+  const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  await picker.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(picker).toBeHidden()
   await expect(workspace.getByRole('button', { name: '选择生成范围', exact: true })).toContainText('学习')
   await expect(workspace.getByRole('spinbutton', { name: '生成数量', exact: true })).toHaveValue('3')
 })
@@ -453,6 +455,7 @@ test('history content rules replace the node workspace and generate from the res
   await page.locator('[data-history-id="91"]').getByRole('button', { name: '更多历史操作', exact: true }).click()
   await page.getByRole('menuitem', { name: '复用规则', exact: true }).click()
   await expect(workspace).toBeHidden()
+  await expect(page.getByRole('dialog', { name: '选择生成范围', exact: true })).toHaveCount(0)
   const settings = page.locator('.generator-home-settings').filter({ visible: true })
   await expect(settings.getByRole('button', { name: '选择生成范围', exact: true })).toContainText('普通库')
   await expect(settings.getByRole('spinbutton', { name: '生成数量', exact: true })).toHaveValue('2')

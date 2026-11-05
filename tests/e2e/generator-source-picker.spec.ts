@@ -15,8 +15,8 @@ async function openPicker(page: Page, mobile = false) {
   } })
   await (mobile ? page.locator('.mobile-nav').getByRole('button', { name: '生成', exact: true }) : page.locator('.module-nav-generator')).click()
   const trigger = page.getByRole('button', { name: '选择生成范围', exact: true })
-  await trigger.click()
   const dialog = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  await dialog.getByRole('radio', { name: '素材库', exact: true }).click()
   const search = dialog.getByRole('searchbox', { name: '查找生成范围', exact: true })
   const rows = dialog.locator('.generator-source-group')
   const row = (id: number) => rows.filter({ has: page.getByText(`资料库 ${id}`, { exact: true }) })
@@ -31,6 +31,47 @@ async function expectReachable(...controls: Locator[]) {
 }
 
 for (const mobile of [false, true]) {
+  test(`generation navigation opens category selection and allows a fresh choice after cancel at ${mobile ? 390 : 1366}px`, async ({ page }) => {
+    await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1366, height: 850 })
+    const state = await openCategories(page, { groups: [
+      { id: 1, name: '初始素材库', categoryId: 1 },
+      { id: 2, name: '学习素材库', categoryId: 2 },
+    ], settings: { generationSourceScope: { kind: 'group', categoryId: 1, groupId: 1 } } })
+    let generationRequests = 0
+    page.on('request', (request) => {
+      if (/\/api\/generate_(?:material_node|random)_selection$/.test(new URL(request.url()).pathname)) generationRequests += 1
+    })
+    const navigation = page.locator(mobile ? '.mobile-nav [data-mobile-tab-value="generator"]' : '[data-workspace-module="generator"]')
+    const dialog = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+    const category = dialog.getByRole('radio', { name: '分类', exact: true })
+    const learning = dialog.getByText('学习', { exact: true }).filter({ visible: true })
+    const summary = dialog.locator('.generator-source-summary strong')
+    const trigger = page.getByRole('button', { name: '选择生成范围', exact: true })
+
+    await navigation.click()
+    await expect(dialog).toHaveCount(1)
+    await expect(category).toBeChecked()
+    await learning.click()
+    await expect(summary).toContainText('学习')
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(navigation).toHaveAttribute('aria-current', 'page')
+    await expect(trigger).toContainText('初始素材库')
+    expect(state.settingsWrites.filter((settings) => Object.hasOwn(settings, 'generationSourceScope'))).toHaveLength(0)
+    expect(generationRequests).toBe(0)
+
+    await navigation.click()
+    await expect(dialog).toHaveCount(1)
+    await expect(category).toBeChecked()
+    await expect(summary).toContainText('工作')
+    await learning.click()
+    await dialog.getByRole('button', { name: '应用范围', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page.getByRole('region', { name: '分类逐层生成', exact: true })).toBeVisible()
+    await expect(trigger).toContainText('学习')
+    expect(generationRequests).toBe(0)
+  })
+
   test(`long source lists reveal the selection and keep search, cancel and apply reachable at ${mobile ? 390 : 1366}px`, async ({ page }) => {
     const { apply, cancel, dialog, footer, row, rows, search, state, trigger } = await openPicker(page, mobile)
     await expect(rows).toHaveCount(groups.length)

@@ -69,6 +69,10 @@ export const GeneratorWorkspaceOverview = lazy(async () => {
   const module = await loadGeneratorWorkspace()
   return { default: module.GeneratorWorkspaceOverview }
 })
+export const GeneratorSourcePicker = lazy(async () => {
+  const module = await loadGeneratorWorkspace()
+  return { default: module.GeneratorSourcePicker }
+})
 export const MaterialLibraryWorkspace = lazy(async () => {
   const module = await preloadWorkspaceModule('materials') as typeof import('./materialLibraryWorkspace')
   return { default: module.MaterialLibraryWorkspace }

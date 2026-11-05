@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { openCategories } from './material-category-fixture'
+import { dismissGenerationNavigationScope, selectLibraryGenerationNavigationScope } from './generation-navigation-scope'
 
 for (const mobile of [false, true]) {
   test(`指定素材跨页和搜索保留，取消不修改已应用范围 ${mobile ? '手机' : '桌面'}`, async ({ page }) => {
@@ -12,6 +13,7 @@ for (const mobile of [false, true]) {
       await route.fulfill({ json: { items, total: payload.searchTerm ? 0 : 3, limit: 2, offset: payload.offset ?? 0, hasMore: !payload.searchTerm && !payload.offset } })
     })
     await (mobile ? page.locator('.mobile-nav').getByRole('button', { name: '生成', exact: true }) : page.locator('.module-nav-generator')).click()
+    await dismissGenerationNavigationScope(page)
     await page.getByRole('button', { name: '素材范围：全部可用素材', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '选择参与随机的素材', exact: true })
     await dialog.getByRole('checkbox', { name: /第一页候选/ }).check()
@@ -38,8 +40,7 @@ test('a category containing only module libraries can explicitly generate their 
     { id: 11, name: '模块叶子', categoryId: 1, itemCount: 1, enabledCount: 1, contentMode: 'direct', parentGroupId: 10 },
   ], settings: { generationSourceScope: { kind: 'group', groupId: 11, categoryId: 1 } } })
   await page.locator('.module-nav-generator').click()
-  await page.getByRole('button', { name: '选择生成范围', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  const dialog = await selectLibraryGenerationNavigationScope(page)
   await dialog.getByRole('button', { name: '分类与自定义范围', exact: true }).click()
   await dialog.getByRole('radio', { name: '整个大类', exact: true }).click()
   const apply = dialog.getByRole('button', { name: '应用范围', exact: true })

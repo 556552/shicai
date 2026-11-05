@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { dismissGenerationNavigationScope } from './generation-navigation-scope'
 
 const fixtureValues = [
   '33 知识库 管理事故案例、模板、法规、风险源、MSDS 新增知识、分类、查询、引用 形成知识资料库 支撑业务复用和学习',
@@ -210,6 +211,7 @@ async function openGenerator(page: Page, values = fixtureValues) {
   } else {
     await page.locator('.mobile-nav').getByRole('button', { name: '生成' }).click()
   }
+  await dismissGenerationNavigationScope(page)
   const inspector = page.locator('.module-inspector-generator')
   if (!(await inspector.isVisible())) {
     const trigger = page.getByRole('button', { name: '打开检查器', exact: true })

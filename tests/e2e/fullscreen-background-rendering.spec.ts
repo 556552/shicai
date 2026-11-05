@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { dismissGenerationNavigationScope } from './generation-navigation-scope'
 
 const FIXTURE_DATE = '2026-06-27 00:00:00'
 const BACKGROUND_SVG = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`
@@ -485,6 +486,7 @@ async function openGeneratorWorkspace(page: Page) {
     const desktopEntry = page.locator('[data-workspace-module="generator"]')
     if (await desktopEntry.isVisible()) await desktopEntry.click()
     else await page.locator('.mobile-nav').getByRole('button', { name: '生成' }).click()
+    await dismissGenerationNavigationScope(page)
   }
   if (!(await generatorPage.isVisible())) {
     const inspector = page.getByRole('button', { name: '打开检查器', exact: true })
@@ -1272,6 +1274,7 @@ test('fullscreen keeps the selected background until switch background is clicke
   } else {
     await page.locator('[data-workspace-module="generator"]').click()
   }
+  await dismissGenerationNavigationScope(page)
   await generateAndOpenFullscreen(page)
   await expect.poll(() => restoredIds.includes(backgroundAsset.id)).toBe(true)
   await expectFullscreenBackgroundSource(page, backgroundAsset)

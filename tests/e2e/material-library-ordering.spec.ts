@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openCategories } from './material-category-fixture'
+import { selectLibraryGenerationNavigationScope } from './generation-navigation-scope'
 
 const card = (page: Page, id: number) => page.locator(`.material-library-card[data-material-group-id="${id}"]`)
 const cardNames = (page: Page) => page.locator('.material-library-card .material-library-card-title-line > strong')
@@ -27,8 +28,7 @@ test('generation source uses the same pinned categories and library order as the
   await category.hover()
   await category.getByRole('button', { name: '置顶分类 生活', exact: true }).click()
   await page.locator('.module-nav-generator').click()
-  await page.getByRole('button', { name: '选择生成范围', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  const dialog = await selectLibraryGenerationNavigationScope(page)
   await expect(dialog.locator('.generator-source-group strong')).toHaveText(['乙库 ', '丙库', '甲库', '跨分类库'])
   await expect(dialog.locator('.generator-source-group').first().getByLabel('已置顶', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: '分类与自定义范围', exact: true }).click()

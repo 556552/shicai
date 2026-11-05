@@ -11,6 +11,7 @@ import { NativeButton, NativeEmptyState, NativeTextField } from '../ui/native'
 import { AmbientSurface } from './AmbientSurface'
 import { DeferredComponent } from '../ui/DeferredComponent'
 import {
+  GeneratorSourcePicker,
   GeneratorWorkspaceOverview,
   LoadMoreButton,
   MediaResultGrid,
@@ -85,10 +86,11 @@ export type AppGeneratorRouteProps = {
   result: AppGeneratorResultView
   recent?: { source: string; count: number; format: string } | null
   onOpenHistory?: () => void
+  onCloseScopePicker?: () => void
 }
 
 /** Generator route with presentation-only branching isolated from application orchestration. */
-export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange, contentInspector, intent, overview, progress, result, recent, onOpenHistory }: AppGeneratorRouteProps) {
+export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange, contentInspector, intent, overview, progress, result, recent, onOpenHistory, onCloseScopePicker }: AppGeneratorRouteProps) {
   const [feedbackFocused, setFeedbackFocused] = useState(false)
   const hierarchyMode = Boolean(hierarchy?.selectedSource)
   const [visited, setVisited] = useState(active)
@@ -295,6 +297,11 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
       ) : null}
       </>}
       </Activity>
+      {active && onCloseScopePicker ? (
+        <Suspense fallback={null}>
+          <GeneratorSourcePicker {...unifiedOverview} disabled={!overview.statusOk || overview.busy} onChange={changeContentSource} onCloseCategoryDialog={onCloseScopePicker} />
+        </Suspense>
+      ) : null}
     </section>
     </Activity>
   )

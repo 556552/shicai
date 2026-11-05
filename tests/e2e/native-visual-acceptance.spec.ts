@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { resolvedCssLength } from './css-length'
+import { dismissGenerationNavigationScope } from './generation-navigation-scope'
 import { registeredMobileWorkspaceModules, WORKSPACE_MODULE_REGISTRY } from '../../src/modules/workspaceRegistry'
 import { APPEARANCE_PRESETS, createAppearanceTokens } from '../../src/modules/appearancePalette'
 import { DEFAULT_ICON_PREFERENCES, ICON_PREFERENCES_STORAGE_KEY } from '../../src/modules/iconPreferences'
@@ -21,6 +22,7 @@ async function openWorkspaceModule(page: Page, module: WorkspaceModuleId) {
   const button = workspaceModuleButton(page, module)
   if (!(await button.count())) await page.locator('.module-nav-more-toggle').click()
   await button.click()
+  if (module === 'generator') await dismissGenerationNavigationScope(page)
 }
 
 async function openInspector(page: Page) {
@@ -3087,6 +3089,7 @@ test.describe('native visual acceptance', () => {
     expect(report.horizontalOverflow).toBeLessThanOrEqual(1)
     expect(report.clippedPrimaryActions).toBe(0)
     await nav.getByRole('button', { name: '生成' }).click()
+    await dismissGenerationNavigationScope(page)
     await expect(page.locator('.generator-workspace-page h1')).toHaveCount(1)
   })
 })

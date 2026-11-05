@@ -175,6 +175,7 @@ export function GeneratorSourcePicker({
   onPreviewSmartView,
   onSaveSmartView,
   onChange,
+  onCloseCategoryDialog,
 }: {
   categories: MaterialCategory[]
   dbConfig: DbConfig
@@ -192,13 +193,15 @@ export function GeneratorSourcePicker({
   onPreviewSmartView: (draft: SmartViewDraft) => Promise<SmartViewPreview>
   onSaveSmartView: (draft: SmartViewDraft) => Promise<SmartView>
   onChange: (scope: GenerationSourceScope) => boolean | void | Promise<boolean | void>
+  onCloseCategoryDialog?: () => void
 }) {
   // 与素材库工作台共用置顶及手动排序，切换生成入口时不改变用户整理后的顺序。
   const groups = useMemo(() => orderMaterialGroups(sourceGroups, pinnedGroupIds, groupOrderIds), [sourceGroups, pinnedGroupIds, groupOrderIds])
   const pinnedCategorySet = useMemo(() => new Set(pinnedCategoryIds), [pinnedCategoryIds])
   const pinnedGroupSet = useMemo(() => new Set(pinnedGroupIds), [pinnedGroupIds])
   const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const [open, setOpen] = useState(false)
+  const openedFromNavigation = Boolean(onCloseCategoryDialog)
+  const [open, setOpen] = useState(openedFromNavigation)
   const [query, setQuery] = useState('')
   const [pinnedOnly, setPinnedOnly] = useState(false)
   const [hideEmpty, setHideEmpty] = useState(false)
@@ -207,10 +210,13 @@ export function GeneratorSourcePicker({
   const applyingRef = useRef(false)
   const groupListRef = useRef<HTMLDivElement>(null)
   const [advanced, setAdvanced] = useState(false)
-  const [draft, setDraft] = useState<GenerationSourceScope | null>(scope)
+  const [draft, setDraft] = useState<GenerationSourceScope | null>(() => scope ?? fallbackScope(groups))
+  const [categoryKey, setCategoryKey] = useState<CategoryKey>(() => categoryKeyForScope(hierarchySource ?? scope, groups))
   // 节点抽取与整个分类的素材合池是独立语义，不能共用同一份草稿。
-  const [nodeDraft, setNodeDraft] = useState<MaterialNodeDrawRequest['source'] | null>(hierarchySource ?? null)
-  const [categoryKey, setCategoryKey] = useState<CategoryKey>(() => categoryKeyForScope(scope, groups))
+  const [nodeDraft, setNodeDraft] = useState<MaterialNodeDrawRequest['source'] | null>(() => {
+    if (!openedFromNavigation || hierarchySource?.kind === 'category') return hierarchySource ?? null
+    return { kind: 'category', categoryId: categoryIdFromKey(categoryKey), includeDescendants: true, contentMode: 'all' }
+  })
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories, pinnedCategorySet), [categories, pinnedCategorySet])
   const outlinePreference = useMaterialCategoryOutlinePreference(dbConfig, 'generator', categories, categoryIndex)
   const groupById = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups])
@@ -279,12 +285,19 @@ export function GeneratorSourcePicker({
       if (list && selected) list.scrollTop += selected.getBoundingClientRect().top - list.getBoundingClientRect().top
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [open])
+  }, [open, nodeCategory])
 
-  const close = () => setOpen(false)
+  const { revealCategory } = outlinePreference
+  useEffect(() => {
+    if (openedFromNavigation) revealCategory(categoryIdFromKey(categoryKey))
+  }, [categoryKey, openedFromNavigation, revealCategory])
+
+  const close = () => {
+    if (onCloseCategoryDialog) onCloseCategoryDialog()
+    else setOpen(false)
+  }
   const openPicker = () => {
-    const nextCategoryId = hierarchySource?.kind === 'category' ? hierarchySource.categoryId : hierarchySource?.kind === 'library' ? groups.find((group) => group.id === hierarchySource.groupId)?.categoryId ?? null : undefined
-    const nextCategoryKey: CategoryKey = nextCategoryId === undefined ? categoryKeyForScope(scope, groups) : nextCategoryId === null ? 'unclassified' : `category:${nextCategoryId}`
+    const nextCategoryKey = categoryKeyForScope(hierarchySource ?? scope, groups)
     setDraft(scope ?? fallbackScope(groups))
     setNodeDraft(hierarchySource ?? null)
     setAdvanced(!hierarchySource && (scope?.kind === 'category' || scope?.kind === 'custom'))
@@ -375,34 +388,38 @@ export function GeneratorSourcePicker({
   const draftLabel = nodeDraft ? hierarchyScopeLabel(nodeDraft, groups, categoryIndex) : generationScopeLabel(draft, groups, categoryIndex, smartViews)
 
   return (
-    <div className="generator-source-picker">
-      <NativeButton
-        className="generator-source-trigger"
-        type="button"
-        ref={triggerRef}
-        disabled={disabled}
-        aria-haspopup="dialog"
-        aria-label="选择生成范围"
-        aria-expanded={open}
-        onClick={openPicker}
-      >
-        <Layers size={17} />
-        <span><small>生成范围</small><strong>{appliedLabel}</strong></span>
-        <ChevronRight size={16} />
-      </NativeButton>
-      {browsingDiffersFromScope && browsingGroup ? (
-        <NativeButton
-          className="generator-source-follow"
-          type="button"
-          disabled={disabled}
-          onClick={() => void onChange({
-            kind: 'group',
-            groupId: browsingGroup.id,
-            categoryId: browsingGroup.categoryId ?? null,
-          })}
-        >
-          改用当前浏览的「{browsingGroup.name}」
-        </NativeButton>
+    <>
+      {!openedFromNavigation ? (
+        <div className="generator-source-picker">
+          <NativeButton
+            className="generator-source-trigger"
+            type="button"
+            ref={triggerRef}
+            disabled={disabled}
+            aria-haspopup="dialog"
+            aria-label="选择生成范围"
+            aria-expanded={open}
+            onClick={openPicker}
+          >
+            <Layers size={17} />
+            <span><small>生成范围</small><strong>{appliedLabel}</strong></span>
+            <ChevronRight size={16} />
+          </NativeButton>
+          {browsingDiffersFromScope && browsingGroup ? (
+            <NativeButton
+              className="generator-source-follow"
+              type="button"
+              disabled={disabled}
+              onClick={() => void onChange({
+                kind: 'group',
+                groupId: browsingGroup.id,
+                categoryId: browsingGroup.categoryId ?? null,
+              })}
+            >
+              改用当前浏览的「{browsingGroup.name}」
+            </NativeButton>
+          ) : null}
+        </div>
       ) : null}
       {open ? (
         <DialogPortal>
@@ -554,7 +571,7 @@ export function GeneratorSourcePicker({
           </NativeDialog>
         </DialogPortal>
       ) : null}
-    </div>
+    </>
   )
 }
 
@@ -563,8 +580,8 @@ function fallbackScope(groups: MaterialGroup[]): GenerationSourceScope | null {
   return group ? { kind: 'group', categoryId: group.categoryId ?? null, groupId: group.id } : null
 }
 
-function categoryKeyForScope(scope: GenerationSourceScope | null, groups: MaterialGroup[]): CategoryKey {
-  const categoryId = scope?.kind === 'group'
+function categoryKeyForScope(scope: GenerationSourceScope | MaterialNodeDrawRequest['source'] | null, groups: MaterialGroup[]): CategoryKey {
+  const categoryId = scope?.kind === 'group' || scope?.kind === 'library'
     ? groups.find((group) => group.id === scope.groupId)?.categoryId ?? null
     : scope?.kind === 'category'
       ? scope.categoryId

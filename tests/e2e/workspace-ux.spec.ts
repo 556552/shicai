@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { openCategories } from './material-category-fixture'
 
 const groups = [
@@ -14,12 +14,9 @@ async function navigate(page: Page, module: 'materials' | 'generator', mobile: b
   else await page.locator(`.module-nav-${module}`).click()
 }
 
-async function chooseCategory(page: Page, includeDescendants = false) {
-  await page.getByRole('button', { name: '选择生成范围', exact: true }).click()
-  const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
-  await picker.getByRole('radio', { name: '分类', exact: true }).click()
+async function applyCategory(picker: Locator) {
   await picker.locator('.category-outline-label').filter({ hasText: /^工作$/ }).filter({ visible: true }).click()
-  await picker.getByRole('checkbox', { name: '包含子分类', exact: true }).setChecked(includeDescendants)
+  await picker.getByRole('checkbox', { name: '包含子分类', exact: true }).uncheck()
   await picker.getByRole('button', { name: '应用范围', exact: true }).click()
   await expect(picker).toBeHidden()
 }
@@ -43,7 +40,6 @@ async function prepareSession(page: Page, mobile: boolean) {
   })
   await navigate(page, 'generator', mobile)
   await expect(page.getByRole('radio', { name: '分类逐层生成', exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: '选择生成范围', exact: true }).click()
   const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
   // 统一入口的范围标签在窄屏也要能完整读到。
   for (const name of ['分类', '素材库', '智能集合']) {
@@ -51,8 +47,7 @@ async function prepareSession(page: Page, mobile: boolean) {
     const measure = await label.evaluate((node) => ({ visible: node.clientWidth, content: node.scrollWidth }))
     expect(measure.content).toBeLessThanOrEqual(measure.visible + 1)
   }
-  await page.keyboard.press('Escape')
-  await chooseCategory(page)
+  await applyCategory(picker)
   const workspace = page.getByRole('region', { name: '分类逐层生成', exact: true })
   await workspace.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('2')
   await workspace.getByText('高级随机设置', { exact: true }).click()
@@ -105,7 +100,9 @@ for (const mobile of [false, true]) {
     await page.keyboard.press('Escape')
     await expect(picker).toBeHidden()
     await expect(sourceButton).toBeFocused()
-    await chooseCategory(page)
+    await sourceButton.click()
+    await picker.getByRole('radio', { name: '分类', exact: true }).click()
+    await applyCategory(picker)
     await expectSession(page, session.workspace, session.results, session.draws)
   })
 
@@ -115,6 +112,9 @@ for (const mobile of [false, true]) {
     await expect(session.workspace).toBeHidden()
     await expect(page.getByRole('dialog', { name: '素材库抽取结果', exact: true })).toHaveCount(0)
     await navigate(page, 'generator', mobile)
+    const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+    await picker.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(picker).toBeHidden()
     await expectSession(page, session.workspace, session.results, session.draws)
   })
 }
@@ -129,7 +129,7 @@ test('hierarchy module load failure stays local and retries without resetting th
   })
   await openCategories(page, { groups })
   await navigate(page, 'generator', false)
-  await chooseCategory(page)
+  await applyCategory(page.getByRole('dialog', { name: '选择生成范围', exact: true }))
   const retry = page.getByRole('button', { name: '重试加载分类逐层生成', exact: true })
   await expect(retry).toBeVisible()
   expect(failures).toBeGreaterThan(0)
