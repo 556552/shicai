@@ -30,11 +30,6 @@
   background: var(--apple-selection-soft);
 }
 
-.generation-hierarchy-card-labels {
-  display: flex;
-  gap: var(--apple-space-3);
-}
-
 .material-library-card-main {
   min-width: 0;
   display: grid;

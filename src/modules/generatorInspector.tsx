@@ -18,6 +18,7 @@ import { type GenerationSourceScope } from './generationSource'
 import type { MaterialNodeDrawRequest } from './materialHierarchyTypes'
 import { isMaterialGroupUsable, materialHierarchyAvailable, materialHierarchyLibraries, materialHierarchyModules } from '../../shared/materialHierarchy.mjs'
 import { GeneratorSettingsPanel } from './GeneratorSettingsPanel'
+import { GenerationCategoryOutline, type GenerationCategoryKey as CategoryKey } from './GenerationCategoryOutline'
 import { createMaterialCategoryIndex, type MaterialCategoryIndex } from '../materialLibraryCategories'
 import { performSensoryFeedback } from './sensoryFeedback'
 import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
@@ -46,7 +47,6 @@ import {
   type RandomStatsPanelProps,
 } from './randomPanels'
 const GenerationItemScopeDialog = lazy(() => import('./GenerationItemScopeDialog').then((module) => ({ default: module.GenerationItemScopeDialog })))
-type CategoryKey = `category:${number}` | 'unclassified'
 
 export type GeneratorWorkspaceOverviewProps = {
   busy: boolean
@@ -221,7 +221,6 @@ export function GeneratorSourcePicker({
   const outlinePreference = useMaterialCategoryOutlinePreference(dbConfig, 'generator', categories, categoryIndex)
   const groupById = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups])
   const nodeCategory = nodeDraft?.kind === 'category'
-  const showCategories = nodeCategory || advanced
   const groupAvailable = (group: MaterialGroup) => isMaterialGroupUsable(group, groupById) && materialHierarchyAvailable(group)
   const normalizedQuery = query.trim().toLocaleLowerCase()
   const allCategoryRows = useMemo(
@@ -242,7 +241,7 @@ export function GeneratorSourcePicker({
       const categoryName = group.categoryId == null ? '未分类' : categoryIndex.path(group.categoryId)
       return `${group.name} ${groups.find((entry) => entry.id === group.parentGroupId)?.name ?? ''} ${categoryName}`.toLocaleLowerCase().includes(normalizedQuery)
     }
-    return !showCategories || groupMatchesCategory(group, categoryKey, selectedCategoryIds)
+    return !advanced || groupMatchesCategory(group, categoryKey, selectedCategoryIds)
   })
   const draftGroupIds = draft?.kind === 'custom' ? new Set(draft.groupIds) : new Set<number>()
   const draftCategoryId = draft?.kind === 'category'
@@ -289,8 +288,8 @@ export function GeneratorSourcePicker({
 
   const { revealCategory } = outlinePreference
   useEffect(() => {
-    if (openedFromNavigation) revealCategory(categoryIdFromKey(categoryKey))
-  }, [categoryKey, openedFromNavigation, revealCategory])
+    if (openedFromNavigation && advanced) revealCategory(categoryIdFromKey(categoryKey))
+  }, [advanced, categoryKey, openedFromNavigation, revealCategory])
 
   const close = () => {
     if (onCloseCategoryDialog) onCloseCategoryDialog()
@@ -470,7 +469,7 @@ export function GeneratorSourcePicker({
                 <NativeCheckbox checked={hideEmpty} onChange={(event) => setHideEmpty(event.target.checked)} label="隐藏空库" />
                 <small role="status">{visibleGroups.length} 个素材库</small>
               </div> : null}
-              {nodeDraft?.kind === 'category' ? <div className="generator-source-tools"><NativeCheckbox label="包含子分类" checked={nodeDraft.includeDescendants !== false} onChange={(event) => setNodeDraft({ ...nodeDraft, includeDescendants: event.target.checked })} /><small>从所选分类随机抽取素材库</small></div> : null}
+              {nodeDraft?.kind === 'category' ? <div className="generator-source-tools"><NativeCheckbox label="包含子分类" checked={nodeDraft.includeDescendants !== false} onChange={(event) => setNodeDraft({ ...nodeDraft, includeDescendants: event.target.checked })} /><small>选择分类抽取顶层素材库，展开素材库可查看模块。</small></div> : null}
               {!nodeDraft && draft?.kind === 'smartView' ? (
                 <SmartViewSourcePanel
                   disabled={disabled}
@@ -489,14 +488,16 @@ export function GeneratorSourcePicker({
                   <NativeCheckbox label="包含子分类" checked={draft.includeDescendants !== false} onChange={(event) => setDraft({ ...draft, includeDescendants: event.target.checked, itemSelection: { mode: 'all' } })} />
                 </div> : null}
                 <div className={advanced && !nodeCategory ? 'generator-source-browser advanced' : 'generator-source-browser'}>
-                {showCategories ? <nav aria-label="素材库大类">
+                {nodeCategory ? <GenerationCategoryOutline categoryIndex={categoryIndex} categoryRows={allCategoryRows}
+                  groups={groups} groupById={groupById} pinnedCategoryIds={pinnedCategorySet} pinnedGroupIds={pinnedGroupSet}
+                  selectedKey={categoryKey} onSelect={selectCategory} /> : advanced ? <nav aria-label="素材库大类">
                   <NativeButton
                     className={categoryKey === 'unclassified' ? 'generator-source-category-scope active' : 'generator-source-category-scope'}
                     type="button"
                     aria-current={categoryKey === 'unclassified' ? 'page' : undefined}
                     onClick={() => selectCategory('unclassified')}
                   >
-                    <span><strong>未分类</strong>{!nodeCategory ? <small>{groups.filter((group) => group.categoryId == null).length} 个素材库</small> : null}</span>
+                    <span><strong>未分类</strong><small>{groups.filter((group) => group.categoryId == null).length} 个素材库</small></span>
                   </NativeButton>
                   <CategoryOutline
                     ariaLabel="生成范围分类"
@@ -513,7 +514,7 @@ export function GeneratorSourcePicker({
                       label: category.name,
                       meta: pinnedCategorySet.has(category.id) ? <Pin size={12} aria-label="已置顶" /> : undefined,
                       path: categoryIndex.path(category.id),
-                      description: nodeCategory ? undefined : `${category.groupCount} 个库 · ${category.itemCount} 条`,
+                      description: `${category.groupCount} 个库 · ${category.itemCount} 条`,
                     }))}
                     onSelect={(key) => selectCategory(key as CategoryKey)}
                     onToggle={(key) => {

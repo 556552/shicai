@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 import { openCategories } from './material-category-fixture'
 import type { GenerationHistory } from '../../src/modules/appSupport'
+import { createMaterialCategoryIndex } from '../../src/materialLibraryCategories'
 
 const groups = [
   { id: 1, name: '普通库', categoryId: 1, contentMode: 'direct' as const, itemCount: 2, enabledCount: 2 },
@@ -19,8 +20,9 @@ async function chooseCategory(page: Page, name = '工作', checkPicker?: (picker
   await expect(picker).toBeHidden()
 }
 
-async function openHierarchy(page: Page, options: { catalog?: typeof groups; checkCategoryPicker?: (picker: Locator) => Promise<void> } = {}) {
+async function openHierarchy(page: Page, options: { catalog?: NonNullable<Parameters<typeof openCategories>[1]>['groups']; checkCategoryPicker?: (picker: Locator) => Promise<void> } = {}) {
   const state = await openCategories(page, { groups: options.catalog ?? groups })
+  const categories = createMaterialCategoryIndex(state.data.categories)
   const draws: Array<Record<string, unknown>> = []
   const generations: Array<Record<string, unknown>> = []
   const histories: Array<Record<string, unknown>> = []
@@ -30,11 +32,13 @@ async function openHierarchy(page: Page, options: { catalog?: typeof groups; che
     const request = route.request().postDataJSON() as Record<string, unknown>
     draws.push(request)
     if (request.target === 'module' && failModule) return route.fulfill({ status: 422, json: { error: '模块抽取失败，请重试' } })
-    const source = request.source as { categoryId?: number | null; groupId?: number; contentMode?: string }
+    const source = request.source as { categoryId?: number | null; groupId?: number; contentMode?: string; includeDescendants?: boolean }
+    const categoryIds: ReadonlySet<number | null> = source.categoryId != null && source.includeDescendants !== false
+      ? categories.descendantIds(source.categoryId) : new Set([source.categoryId ?? null])
     const candidateIds = request.candidateIds as number[] | undefined
     const candidates = state.data.groups.filter((group) => request.target === 'module'
       ? group.parentGroupId === source.groupId
-      : group.parentGroupId == null && group.categoryId === source.categoryId && (!source.contentMode || source.contentMode === 'all' || group.contentMode === source.contentMode))
+      : group.parentGroupId == null && categoryIds.has(group.categoryId) && (!source.contentMode || source.contentMode === 'all' || group.contentMode === source.contentMode))
       .filter((group) => candidateIds === undefined || candidateIds.includes(group.id))
       .sort((left, right) => Number(right.contentMode === 'modules') - Number(left.contentMode === 'modules') || left.id - right.id)
     const count = Number(request.count)
@@ -73,32 +77,72 @@ async function openHierarchy(page: Page, options: { catalog?: typeof groups; che
   return { workspace, draws, generations, histories, state, failContents: (value: boolean) => { failContent = value }, failModules: (value: boolean) => { failModule = value } }
 }
 
-test('the category tab selects only categories and draws empty top-level libraries', async ({ page }) => {
+test('the category tab shows the complete hierarchy and draws only top-level libraries in scope', async ({ page }) => {
   const { workspace, draws, generations, histories } = await openHierarchy(page, {
     catalog: [...groups,
       { id: 20, name: '空普通库', categoryId: 1, contentMode: 'direct', itemCount: 0, enabledCount: 0 },
       { id: 30, name: '空父库', categoryId: 1, contentMode: 'modules', itemCount: 0, enabledCount: 0, moduleCount: 0, availableModuleCount: 0, aggregateItemCount: 0, aggregateEnabledCount: 0 },
+      { id: 40, name: '项目直属库', categoryId: 11, contentMode: 'direct', itemCount: 2, enabledCount: 2 },
+      { id: 50, name: '未归类课程库', categoryId: null, contentMode: 'modules', itemCount: 0, enabledCount: 0, moduleCount: 1, availableModuleCount: 1, aggregateItemCount: 2, aggregateEnabledCount: 2 },
+      { id: 51, name: '未归类课程模块', categoryId: null, parentGroupId: 50, contentMode: 'direct', itemCount: 2, enabledCount: 2 },
     ],
     checkCategoryPicker: async (picker) => {
-      await expect(picker.locator('.generator-category-outline')).toBeVisible()
+      const tree = picker.getByRole('tree', { name: '生成范围分类', exact: true })
+      const row = (name: string) => tree.getByRole('treeitem').filter({ has: page.getByText(name, { exact: true }) })
+      await expect(tree).toBeVisible()
       await expect(picker.locator('.generator-source-groups').filter({ visible: true })).toHaveCount(0)
+      await expect(row('工作')).toHaveAttribute('aria-selected', 'true')
+      await expect(row('项目甲')).toHaveAttribute('aria-level', '2')
+      await expect(row('项目直属库')).toHaveAttribute('aria-level', '3')
+      await expect(row('课程库')).toHaveAttribute('aria-level', '2')
+      await expect(row('课程模块甲')).toHaveAttribute('aria-level', '3')
+      await expect(row('未分类')).toHaveAttribute('aria-level', '1')
+      await expect(row('未归类课程库')).toHaveAttribute('aria-level', '2')
+      await expect(row('未归类课程模块')).toHaveAttribute('aria-level', '3')
+      await expect(row('课程库')).not.toHaveAttribute('aria-selected', /./)
+      await expect(row('课程模块甲')).not.toHaveAttribute('aria-selected', /./)
+
+      await row('课程库').getByText('课程库', { exact: true }).click()
+      await row('课程模块甲').getByText('课程模块甲', { exact: true }).click()
+      await expect(row('工作')).toHaveAttribute('aria-selected', 'true')
+      await row('课程库').getByRole('button', { name: '折叠 课程库', exact: true }).click()
+      await expect(row('课程模块甲')).toBeHidden()
+      await expect(row('项目直属库')).toBeVisible()
+      await expect(row('未归类课程模块')).toBeVisible()
+      await row('课程库').getByRole('button', { name: '展开 课程库', exact: true }).click()
+      await expect(row('课程模块甲')).toBeVisible()
+      await row('未分类').getByRole('button', { name: '折叠 未分类', exact: true }).click()
+      await expect(row('未归类课程库')).toBeHidden()
+      await expect(row('未归类课程模块')).toBeHidden()
+      await expect(row('课程模块甲')).toBeVisible()
+      await row('未分类').getByRole('button', { name: '展开 未分类', exact: true }).click()
+
+      const descendants = picker.getByRole('checkbox', { name: '包含子分类', exact: true })
+      await expect(descendants).toBeChecked()
+      await expect(picker.getByText('5 个顶层素材库', { exact: true })).toBeVisible()
+      await descendants.uncheck()
       await expect(picker.getByText('4 个顶层素材库', { exact: true })).toBeVisible()
+      await expect(row('项目直属库')).toBeVisible()
+      await expect(row('课程模块甲')).toBeVisible()
+      await expect(row('未归类课程模块')).toBeVisible()
+      await descendants.check()
+      await expect(picker.getByText('5 个顶层素材库', { exact: true })).toBeVisible()
     },
   })
   const generate = workspace.getByTestId('generation-submit')
   const count = workspace.getByRole('spinbutton', { name: '生成数量', exact: true })
   await workspace.getByRole('checkbox', { name: '允许重复', exact: true }).uncheck()
-  await count.fill('5')
+  await count.fill('6')
   await expect(generate).toBeDisabled()
-  await count.fill('4')
+  await count.fill('5')
   await expect(generate).toBeEnabled()
   await generate.click()
 
   const cards = workspace.locator('[data-generation-library-id]')
-  await expect(cards).toHaveCount(4)
+  await expect(cards).toHaveCount(5)
   await expect(cards.filter({ hasText: /条(?:可用)?素材/ })).toHaveCount(0)
-  expect(await cards.evaluateAll((entries) => entries.map((entry) => Number(entry.getAttribute('data-generation-library-id'))).sort((a, b) => a - b))).toEqual([1, 10, 20, 30])
-  expect(draws).toEqual([expect.objectContaining({ source: expect.objectContaining({ kind: 'category', categoryId: 1, contentMode: 'all' }), target: 'library', count: 4, allowRepeat: false })])
+  expect(await cards.evaluateAll((entries) => entries.map((entry) => Number(entry.getAttribute('data-generation-library-id'))).sort((a, b) => a - b))).toEqual([1, 10, 20, 30, 40])
+  expect(draws).toEqual([expect.objectContaining({ source: expect.objectContaining({ kind: 'category', categoryId: 1, includeDescendants: true, contentMode: 'all' }), target: 'library', count: 5, allowRepeat: false })])
   expect(draws[0]).not.toHaveProperty('candidateIds')
 
   const stage = page.getByRole('dialog', { name: '素材库生成', exact: true })

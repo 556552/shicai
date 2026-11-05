@@ -6,6 +6,7 @@ export type CategoryOutlineNode = {
   depth: number
   expanded: boolean
   hasChildren: boolean
+  selectable?: boolean
   label: string
   path?: string
   description?: string

@@ -543,12 +543,17 @@ test('arbitrary-depth category outlines remain navigable and selectable', async 
   await expect(page.locator('.material-category-scope-bar')).toContainText('层级 12')
 
   await navigation.getByRole('button', { name: /生成/ }).click()
+  const generationTree = page.getByRole('tree', { name: '生成范围分类', exact: true })
+  const deepestCategory = generationTree.getByRole('treeitem').filter({ has: page.getByText('层级 12', { exact: true }) })
+  await expect(deepestCategory).toHaveAttribute('aria-level', '12')
+  await expect(deepestCategory).toHaveAttribute('aria-selected', 'true')
+  await expect(generationTree.getByRole('treeitem', { name: /质量基线素材库/ })).toHaveAttribute('aria-level', '13')
   const sourceTrigger = page.locator('.generator-source-trigger')
   const dialog = await selectLibraryGenerationNavigationScope(page)
   await dialog.getByRole('button', { name: '分类与自定义范围', exact: true }).click()
   await dialog.getByRole('radio', { name: '整个大类', exact: true }).click()
   await dialog.getByRole('button', { name: '应用范围', exact: true }).click()
-  await expect(sourceTrigger).toContainText('层级 12 · 全部素材库')
+  await expect(sourceTrigger).toContainText('层级 12 · 普通素材库')
 })
 
 test('material category outline remembers collapsed branches and sidebar width', async ({ page }, testInfo) => {

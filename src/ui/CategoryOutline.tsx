@@ -19,6 +19,7 @@ export type CategoryOutlineProps = {
   ariaLabel: string
   className?: string
   density?: 'compact' | 'comfortable'
+  treeOnly?: boolean
   mobileRootLabel?: string
   nodes: readonly CategoryOutlineNode[]
   selectedKey: string | null
@@ -33,6 +34,7 @@ export function CategoryOutline({
   ariaLabel,
   className,
   density = 'compact',
+  treeOnly = false,
   mobileRootLabel = '自定义分类',
   nodes,
   selectedKey,
@@ -67,7 +69,7 @@ export function CategoryOutline({
   const focusNode = (key: string | undefined) => {
     if (!key) return
     setFocusState({ key, selectedKey })
-    window.requestAnimationFrame(() => rowRefs.current.get(key)?.focus({ preventScroll: true }))
+    window.requestAnimationFrame(() => rowRefs.current.get(key)?.focus({ preventScroll: !treeOnly }))
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>, node: CategoryOutlineNode) => {
@@ -98,7 +100,7 @@ export function CategoryOutline({
     }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      onSelect(node.key)
+      if (node.selectable !== false) onSelect(node.key)
       return
     }
     if (event.key.length !== 1 || event.altKey || event.ctrlKey || event.metaKey) return
@@ -124,6 +126,7 @@ export function CategoryOutline({
     const selected = selectedKey === node.key
     const style = {
       '--category-outline-indent': `${Math.min(Math.max(node.depth, 0), MAX_VISUAL_DEPTH) * 12}px`,
+      cursor: node.selectable === false ? 'default' : undefined,
     } as CSSProperties
     return (
       <div
@@ -139,13 +142,13 @@ export function CategoryOutline({
         aria-expanded={node.hasChildren ? node.expanded : undefined}
         aria-level={node.depth + 1}
         aria-posinset={siblings?.position ?? 1}
-        aria-selected={selected}
+        aria-selected={node.selectable === false ? undefined : selected}
         aria-setsize={siblings?.size ?? 1}
         data-depth-capped={node.depth > MAX_VISUAL_DEPTH || undefined}
         tabIndex={focusedKey === node.key ? 0 : -1}
         title={node.path ?? node.label}
         style={style}
-        onClick={() => onSelect(node.key)}
+        onClick={node.selectable === false ? undefined : () => onSelect(node.key)}
         onFocus={() => setFocusState({ key: node.key, selectedKey })}
         onKeyDown={(event) => handleKeyDown(event, node)}
       >
@@ -166,7 +169,7 @@ export function CategoryOutline({
           </NativeButton>
         ) : <span className="category-outline-disclosure-placeholder" aria-hidden="true" />}
         <span className="category-outline-copy">
-          {node.content ?? <span className="category-outline-label">{node.label}</span>}
+          {node.content ?? <span className="category-outline-label" style={treeOnly ? { whiteSpace: 'normal', overflowWrap: 'anywhere' } : undefined}>{node.label}</span>}
           {node.description ? <small>{node.description}</small> : null}
         </span>
         {node.meta !== undefined ? <small className="category-outline-meta">{node.meta}</small> : null}
@@ -185,7 +188,7 @@ export function CategoryOutline({
   }
 
   const mobileParent = mobileParentKey ? nodeByKey.get(mobileParentKey) : undefined
-  const mobileNodes = nodes.filter((node) => node.parentKey === mobileParentKey)
+  const mobileNodes = treeOnly ? [] : nodes.filter((node) => node.parentKey === mobileParentKey)
   return (
     <div
       className={nativeClassNames('category-outline', `category-outline-${density}`, className)}
@@ -196,10 +199,10 @@ export function CategoryOutline({
       }}
     >
       {/* 空分类没有 treeitem，使用命名组保留上下文，避免声明一棵无节点的树。 */}
-      <div className="category-outline-tree" role={visibleNodes.length ? 'tree' : 'group'} aria-label={ariaLabel}>
+      <div className="category-outline-tree" role={visibleNodes.length ? 'tree' : 'group'} aria-label={ariaLabel} style={treeOnly ? { display: 'grid' } : undefined}>
         {visibleNodes.map(renderDesktopNode)}
       </div>
-      <div className="category-outline-mobile" role="group" aria-label={ariaLabel}>
+      {!treeOnly ? <div className="category-outline-mobile" role="group" aria-label={ariaLabel}>
         <div className="category-outline-mobile-level">
           {mobileParent ? (
             <NativeButton
@@ -234,6 +237,7 @@ export function CategoryOutline({
                   <NativeButton
                     className="category-outline-mobile-select"
                     type="button"
+                    disabled={node.selectable === false}
                     aria-current={selected ? 'page' : undefined}
                     title={node.path ?? node.label}
                     onClick={() => onSelect(node.key)}
@@ -262,7 +266,7 @@ export function CategoryOutline({
             )
           })}
         </div>
-      </div>
+      </div> : null}
     </div>
   )
 }

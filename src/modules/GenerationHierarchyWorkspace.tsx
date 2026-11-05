@@ -237,7 +237,7 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
           const valid = sourceUsable && availableIds.has(group.id)
           const occurrence = occurrences[index]
           return <article className="material-library-card generation-hierarchy-card" data-generation-library-id={frame.source.kind === 'category' ? group.id : undefined} data-generation-module-id={frame.source.kind === 'library' ? group.id : undefined} key={`${group.id}:${index}`}>
-            {overview.options.includeIndex || occurrence.total > 1 ? <small className="generation-hierarchy-card-labels">
+            {overview.options.includeIndex || occurrence.total > 1 ? <small style={{ display: 'flex', gap: 'var(--apple-space-3)' }}>
               {overview.options.includeIndex ? <span>{occurrence.order}</span> : null}
               {occurrence.total > 1 ? <span>{occurrence.occurrence}/{occurrence.total}</span> : null}
             </small> : null}
