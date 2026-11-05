@@ -10,17 +10,18 @@ export type MaterialLibraryCardCopyProps = {
   active?: boolean
   /** 提供位置时展示管理卡片详情，抽取结果只展示库名。 */
   locationLabel?: string
+  nameSuffix?: ReactNode
 }
 
 /** 分类目录与父库内的素材库共用名称、数量和来源路径展示。 */
-export function MaterialLibraryCardCopy({ group, active = false, locationLabel }: MaterialLibraryCardCopyProps) {
+export function MaterialLibraryCardCopy({ group, active = false, locationLabel, nameSuffix }: MaterialLibraryCardCopyProps) {
   const counts = locationLabel === undefined ? null : group.contentMode === 'modules'
     ? `${group.moduleCount ?? 0} 个素材库 · ${group.aggregateEnabledCount ?? 0} 条可用素材`
     : `${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材`
   return (
     <span className="material-library-card-copy">
       <span className="material-library-card-title-line">
-        <strong style={counts === null ? { whiteSpace: 'normal', overflowWrap: 'anywhere' } : undefined}>{group.name}</strong>
+        <strong style={counts === null ? { whiteSpace: 'normal', overflowWrap: 'anywhere' } : undefined}>{group.name}{nameSuffix}</strong>
         {active ? <em>当前</em> : null}
       </span>
       {counts !== null ? <>
@@ -33,14 +34,16 @@ export function MaterialLibraryCardCopy({ group, active = false, locationLabel }
 
 export type MaterialLibraryCardButtonProps = Omit<ComponentProps<typeof NativeButton>, 'children'> & MaterialLibraryCardCopyProps & {
   header?: ReactNode
+  trailing?: ReactNode
 }
 
-export function MaterialLibraryCardButton({ group, active = false, locationLabel, header, className, ...props }: MaterialLibraryCardButtonProps) {
+export function MaterialLibraryCardButton({ group, active = false, locationLabel, header, nameSuffix, trailing, className, ...props }: MaterialLibraryCardButtonProps) {
   return (
     <NativeButton {...props} className={nativeClassNames('material-library-card-main', className)} aria-current={props['aria-current'] ?? (active ? 'page' : undefined)}>
       {header}
       <WorkspaceIcon module="materials" size="card" />
-      <MaterialLibraryCardCopy group={group} active={active} locationLabel={locationLabel} />
+      <MaterialLibraryCardCopy group={group} active={active} locationLabel={locationLabel} nameSuffix={nameSuffix} />
+      {trailing}
     </NativeButton>
   )
 }

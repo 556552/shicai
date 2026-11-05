@@ -16,6 +16,7 @@ type ViewControlsProps = {
 }
 
 type CatalogSearch = { value: string; onChange: (value: string) => void; resultCount: number; disabled?: boolean }
+type CatalogSelection = { search: ReactNode; resultCount: number }
 
 const sizeDescription = '有效素材正文、附件和库内文件资源的总大小；同库文件去重，不含缩略图及历史修订'
 const viewOptionLabelStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 'var(--apple-space-1)', paddingInline: 'var(--apple-space-2)' }
@@ -27,13 +28,19 @@ export function MaterialLibraryCatalogScope({ label, path, children }: { label: 
   </div>
 }
 
-export function MaterialLibraryViewControls({ preference, onChange, manualReorderEnabled = true, search }: ViewControlsProps & { search?: CatalogSearch }) {
+export function MaterialLibraryViewControls({ preference, onChange, manualReorderEnabled = true, search, selection }: ViewControlsProps & {
+  search?: CatalogSearch
+  selection?: CatalogSelection
+}) {
+  // 组合输入结束后及时更新卡片，避免失焦时重排用户正在点击的目标。
+  const searchField = selection ? selection.search : search && (
+    <BufferedSearchField aria-label="查找素材库" placeholder="按名称或说明查找素材库" value={search.value} onValueChange={search.onChange} disabled={search.disabled} commitDelayMs={0} />
+  )
+  const resultCount = selection?.resultCount ?? search?.resultCount
+  const reorderEnabled = manualReorderEnabled && !selection
   return (
     <div className="material-library-view-toolbar" role="group" aria-label="素材库显示与排序">
-      {search ? <div style={{ flex: '1 1 14rem', minWidth: 0 }}>
-        {/* 组合输入结束后及时更新卡片，避免失焦时重排用户正在点击的目标。 */}
-        <BufferedSearchField aria-label="查找素材库" placeholder="按名称或说明查找素材库" value={search.value} onValueChange={search.onChange} disabled={search.disabled} commitDelayMs={0} />
-      </div> : null}
+      {searchField ? <div style={{ flex: '1 1 14rem', minWidth: 0 }}>{searchField}</div> : null}
       <div className="material-library-view-toolbar" style={{ maxWidth: '100%' }}>
         <NativeSegmentedControl
           label="素材库显示方式"
@@ -45,12 +52,14 @@ export function MaterialLibraryViewControls({ preference, onChange, manualReorde
           ]}
         />
         <NativeMenu aria-label="素材库排序" value={preference.sort} onChange={(event) => onChange(normalizeMaterialLibraryViewPreference({ ...preference, sort: event.target.value }))}>
-          {MATERIAL_LIBRARY_SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{!manualReorderEnabled && option.value === 'manual' ? '默认顺序' : option.label}</option>)}
+          {MATERIAL_LIBRARY_SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{!reorderEnabled && option.value === 'manual' ? '默认顺序' : option.label}</option>)}
         </NativeMenu>
       </div>
       <small className="material-library-sort-note">
-        {search ? <><span aria-live="polite">{search.value.trim() ? '找到 ' : ''}{search.resultCount} 个素材库</span> · </> : null}
-        置顶优先{manualReorderEnabled ? ` · ${preference.sort === 'manual' ? '可拖动调整顺序' : '切回默认顺序可拖动'}` : ''}
+        {resultCount === undefined ? null : (
+          <><span aria-live="polite">{!selection && search?.value.trim() ? '找到 ' : ''}{resultCount} 个素材库</span> · </>
+        )}
+        置顶优先{!reorderEnabled ? '' : ` · ${preference.sort === 'manual' ? '可拖动调整顺序' : '切回默认顺序可拖动'}`}
       </small>
     </div>
   )
