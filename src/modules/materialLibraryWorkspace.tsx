@@ -4,6 +4,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   lazy,
   Suspense,
   useId,
@@ -49,6 +50,7 @@ import {
 import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
 import { materialCategoryReorder } from './materialCategoryOrdering'
 import { orderMaterialGroups } from './materialGroupOrdering'
+import { materialLibraryOutlineIndex, materialLibraryOutlineNodes } from './materialLibraryOutline'
 import { filterMaterialLibraryGroups, sortMaterialLibraryGroups, type MaterialLibraryViewPreference } from './materialLibraryView'
 import { useMaterialLibraryViewPreference } from './useMaterialLibraryViewPreference'
 import { MaterialLibraryCatalogScope, MaterialLibraryListHeading, MaterialLibraryRowMetadata, MaterialLibraryViewControls } from './MaterialLibraryViewControls'
@@ -135,7 +137,7 @@ export function MaterialLibraryWorkspace({
   const [newGroupName, setNewGroupName] = useState('')
   const [newGroupDescription, setNewGroupDescription] = useState('')
   const [newGroupContentMode, setNewGroupContentMode] = useState<'direct' | 'modules'>('direct')
-  const [hierarchyContext, setHierarchyContext] = useState<{ categoryId: number | null; libraryId?: number; libraryName?: string; requestVersion?: number } | null>(null)
+  const [hierarchyContext, setHierarchyContext] = useState<{ categoryFilter: MaterialCategoryFilter; libraryId?: number; libraryName?: string; requestVersion?: number } | null>(null)
   const [handledLibraryRequest, setHandledLibraryRequest] = useState<number | null>(null)
   const newGroupNameHelpId = useId()
   const [newGroupCategoryId, setNewGroupCategoryId] = useState<number | null>(null)
@@ -161,6 +163,7 @@ export function MaterialLibraryWorkspace({
   const newCategoryNameRef = useRef<HTMLInputElement | null>(null)
   const createGroupTriggerRef = useRef<HTMLButtonElement | null>(null)
   const createCategoryTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const [outlineBranches, setOutlineBranches] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   const sidebarResizeRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null)
   const pinnedCategorySet = useMemo(() => new Set(pinnedCategoryIds), [pinnedCategoryIds])
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories, pinnedCategorySet), [categories, pinnedCategorySet])
@@ -220,10 +223,7 @@ export function MaterialLibraryWorkspace({
       : categories.filter((category) => !categoryIndex.hasDescendant(movingCategoryId, category.id)),
     [categories, categoryIndex, movingCategoryId],
   )
-  const unclassifiedCount = useMemo(
-    () => groups.filter((group) => group.parentGroupId == null && group.categoryId == null).length,
-    [groups],
-  )
+  const libraryOutline = useMemo(() => materialLibraryOutlineIndex(groups, pinnedGroupIds, groupOrderIds), [groups, pinnedGroupIds, groupOrderIds])
   const availableGroupIds = useMemo(() => new Set(orderedGroups.map((group) => group.id)), [orderedGroups])
   const validSelectedGroupIds = useMemo(
     () => new Set([...selectedGroupIds].filter((id) => availableGroupIds.has(id))),
@@ -305,12 +305,12 @@ export function MaterialLibraryWorkspace({
     if (await onCreateGroup(name, categoryId, newGroupDescription.trim(), { contentMode: newGroupContentMode })) {
       setCatalogSearch('')
       showCategory(categoryId ?? 'unclassified')
-      if (newGroupContentMode === 'modules') setHierarchyContext({ categoryId, libraryName: name })
+      if (newGroupContentMode === 'modules') setHierarchyContext({ categoryFilter: categoryId ?? 'unclassified', libraryName: name })
       closeGroupCreation()
     }
   }
 
-  async function createCategory() {
+  async function createCategory(selectCategory: (filter: MaterialCategoryFilter) => void) {
     const name = newCategoryName.trim()
     if (!name || busy || !statusOk) return
     const parentId = effectiveNewCategoryParentId
@@ -321,13 +321,13 @@ export function MaterialLibraryWorkspace({
     setNewCategoryParentId(parentId)
     outlinePreference.revealCategory(parentId)
     setCatalogSearch('')
-    showCategory(categoryId)
+    selectCategory(categoryId)
     window.requestAnimationFrame(() => newCategoryNameRef.current?.focus())
   }
 
-  function startCategoryCreation(parentId?: number | null) {
-    const selectedCategory = typeof effectiveCategoryFilter === 'number'
-      ? categories.find((category) => category.id === effectiveCategoryFilter)
+  function startCategoryCreation(parentId?: number | null, filter = effectiveCategoryFilter) {
+    const selectedCategory = typeof filter === 'number'
+      ? categories.find((category) => category.id === filter)
       : null
     let defaultParentId = rememberedCategoryParentId
     if (rememberedCategoryParent && defaultParentId === undefined) {
@@ -340,12 +340,10 @@ export function MaterialLibraryWorkspace({
     setCreatingCategory(true)
   }
 
-  function toggleCategory(category: MaterialCategory) {
-    const willCollapse = !outlinePreference.collapsedCategoryIds.has(category.id)
-    if (willCollapse && typeof effectiveCategoryFilter === 'number' && effectiveCategoryFilter !== category.id) {
-      if (categoryIndex.hasDescendant(category.id, effectiveCategoryFilter)) showCategory(category.id)
-    }
-    outlinePreference.toggleCategory(category)
+  function toggleDescendants() {
+    setIncludeDescendants(!includeDescendants)
+    setPagination({ key: `${effectiveCategoryFilter}:${!includeDescendants}:${viewPreference.sort}:${pageSize}`, count: pageSize })
+    resetBatchSelection()
   }
 
   function previewSidebarWidth(value: number) {
@@ -479,22 +477,19 @@ export function MaterialLibraryWorkspace({
   }
 
   function openLibrary(group: MaterialGroup, event?: MouseEvent<HTMLButtonElement>) {
-    if (group.contentMode === 'modules') setHierarchyContext({ categoryId: group.categoryId ?? null, libraryId: group.id })
+    if (busy || !statusOk) return
+    if (group.contentMode === 'modules') setHierarchyContext({ categoryFilter: group.categoryId ?? 'unclassified', libraryId: group.id })
     else void onOpenGroup(group.id, event)
   }
 
   if (requestedLibrary && requestedLibrary.version !== handledLibraryRequest) {
     const requestedGroup = groups.find((group) => group.id === requestedLibrary.id && group.contentMode === 'modules' && !group.archived)
     setHandledLibraryRequest(requestedLibrary.version)
-    if (requestedGroup) setHierarchyContext({ categoryId: requestedGroup.categoryId ?? null, libraryId: requestedGroup.id, requestVersion: requestedLibrary.version })
+    if (requestedGroup) setHierarchyContext({ categoryFilter: requestedGroup.categoryId ?? 'unclassified', libraryId: requestedGroup.id, requestVersion: requestedLibrary.version })
   }
 
-  if (hierarchyContext) return <section className="workspace-module-page material-library-page material-hierarchy-page"><Suspense fallback={<div role="status">正在加载素材库结构…</div>}>
-    <MaterialHierarchyWorkspace key={hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} initialCategoryId={hierarchyContext.categoryId} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} onReorderGroup={onReorderGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => setHierarchyContext(null)} onCreateGroup={onCreateGroup} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
-  </Suspense></section>
-
-  return (
-    <section className="workspace-module-page material-library-page">
+  function renderOverview() {
+    return <>
       <WorkspacePageOverview
         module="materials"
         eyebrow="内容资产"
@@ -502,7 +497,7 @@ export function MaterialLibraryWorkspace({
         description={`${categories.length} 个大类 · ${orderedGroups.length} 个素材库 · ${libraryMaterialTotalCount} 条素材`}
         actions={(
           <div className="material-library-header-actions">
-            <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => setHierarchyContext({ categoryId: typeof effectiveCategoryFilter === 'number' ? effectiveCategoryFilter : effectiveCategoryFilter === 'unclassified' ? null : selectedGroup?.categoryId ?? categories[0]?.id ?? null })}>
+            <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => setHierarchyContext({ categoryFilter: effectiveCategoryFilter })}>
               <Layers size={16} /><span style={{ whiteSpace: 'normal', lineHeight: 'var(--apple-leading-caption)' }}>素材库与模块管理</span>
             </NativeButton>
             <NativeButton className="native-action-button" type="button" onClick={() => setGraphWorkbenchOpen(true)}>
@@ -612,7 +607,24 @@ export function MaterialLibraryWorkspace({
           </NativeDialog>
         </DialogPortal>
       ) : null}
+    </>
+  }
 
+  function renderBrowser(
+    content: ReactNode,
+    filter = effectiveCategoryFilter,
+    selectCategory = showCategory,
+    libraryId: number | null = null,
+    selectLibrary = openLibrary,
+  ) {
+    const selectedKey = libraryId !== null ? `library:${libraryId}` : typeof filter === 'number' ? `category:${filter}` : filter === 'unclassified' ? filter : null
+    // 定位父库时显露所在分类；折叠祖先会回到该分类，保持选中节点可见。
+    const containsSelection = (id: number) => typeof filter === 'number'
+      && (filter !== id || libraryId !== null) && categoryIndex.hasDescendant(id, filter)
+    const isBranchExpanded = (key: string) => outlineBranches.get(key) ?? key === selectedKey
+    const unclassifiedContainsSelection = libraryId !== null && filter === 'unclassified'
+    const unclassifiedExpanded = unclassifiedContainsSelection || isBranchExpanded('unclassified')
+    return (
       <div
         className="material-library-browser"
         style={{ '--material-category-sidebar-width': `${sidebarWidth}px` } as CSSProperties}
@@ -630,7 +642,7 @@ export function MaterialLibraryWorkspace({
                 aria-expanded={creatingCategory}
                 onClick={() => {
                   if (creatingCategory) closeCategoryCreation()
-                  else startCategoryCreation()
+                  else startCategoryCreation(undefined, filter)
                 }}
                 disabled={!statusOk || busy}
               >
@@ -648,7 +660,7 @@ export function MaterialLibraryWorkspace({
                   onKeyDown={(event) => {
                     // 确认中文候选时不提交或取消；229 覆盖 Safari 的组合输入事件。
                     if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
-                    if (event.key === 'Enter') void createCategory()
+                    if (event.key === 'Enter') void createCategory(selectCategory)
                     if (event.key === 'Escape') closeCategoryCreation()
                   }}
                   aria-label="新素材库大类名称"
@@ -676,7 +688,7 @@ export function MaterialLibraryWorkspace({
                 className="native-icon-action primary compact"
                 type="button"
                 title="创建大类"
-                onClick={createCategory}
+                onClick={() => void createCategory(selectCategory)}
                 disabled={!newCategoryName.trim() || !statusOk || busy}
               >
                 <Check size={16} />
@@ -686,40 +698,37 @@ export function MaterialLibraryWorkspace({
           <div className="material-category-list">
             <nav className="material-category-scope-list" aria-label="素材范围">
               <CategoryButton
-                active={effectiveCategoryFilter === 'all'}
+                active={filter === 'all'}
                 count={orderedGroups.length}
                 label="全部素材库"
-                onClick={() => showCategory('all')}
-              />
-              <CategoryButton
-                active={effectiveCategoryFilter === 'unclassified'}
-                count={unclassifiedCount}
-                label="未分类"
-                onClick={() => showCategory('unclassified')}
+                onClick={() => selectCategory('all')}
               />
             </nav>
-            {categories.length ? <small className="material-category-section-label">自定义分类</small> : null}
+            <small className="material-category-section-label">分类与素材库</small>
             <CategoryOutline
-              ariaLabel="自定义素材分类"
+              ariaLabel="分类与素材库"
               className="material-category-outline"
-              mobileRootLabel="自定义分类"
-              selectedKey={typeof effectiveCategoryFilter === 'number' ? `category:${effectiveCategoryFilter}` : null}
+              mobileRootLabel="分类与素材库"
+              selectedKey={selectedKey}
               reorderDisabled={categoryOrderDisabled}
-              canReorder={(sourceKey, targetKey) => pinnedCategorySet.has(Number(sourceKey.slice('category:'.length)))
-                === pinnedCategorySet.has(Number(targetKey.slice('category:'.length)))}
+              canReorder={(sourceKey, targetKey) => sourceKey.startsWith('category:') && targetKey.startsWith('category:')
+                && pinnedCategorySet.has(Number(sourceKey.slice('category:'.length))) === pinnedCategorySet.has(Number(targetKey.slice('category:'.length)))}
               onReorder={(sourceKey, targetKey, position) => {
                 void reorderCategory(Number(sourceKey.slice('category:'.length)), Number(targetKey.slice('category:'.length)), position)
               }}
-              nodes={allCategoryRows.map(({ category, depth, hasChildren }) => {
+              nodes={materialLibraryOutlineNodes([{
+                key: 'unclassified', parentKey: null, depth: 0, label: '未分类', expanded: unclassifiedExpanded,
+                hasChildren: false, draggable: false, meta: libraryOutline.children.get('unclassified')?.length ?? 0,
+              }, ...allCategoryRows.map(({ category, depth, hasChildren }) => {
                 const managing = categoryMenu?.categoryId === category.id
                 const moving = movingCategoryId === category.id
                 const renaming = renamingCategoryId === category.id
                 const pinned = pinnedCategorySet.has(category.id)
                 return {
                   key: `category:${category.id}`,
-                  parentKey: category.parentId == null ? null : `category:${category.parentId}`,
+                  parentKey: depth === 0 ? null : `category:${category.parentId}`,
                   depth,
-                  expanded: !outlinePreference.collapsedCategoryIds.has(category.id),
+                  expanded: !outlinePreference.collapsedCategoryIds.has(category.id) || containsSelection(category.id),
                   hasChildren,
                   label: category.name,
                   draggable: !renaming && !moving && !managing,
@@ -809,11 +818,29 @@ export function MaterialLibraryWorkspace({
                     </span>
                   ),
                 }
-              })}
-              onSelect={(key) => showCategory(Number(key.slice('category:'.length)))}
+              })], libraryOutline.children, isBranchExpanded)}
+              onSelect={(key) => {
+                if (key === 'unclassified') selectCategory(key)
+                else if (key.startsWith('category:')) selectCategory(Number(key.slice('category:'.length)))
+                else {
+                  const group = libraryOutline.groupById.get(Number(key.slice('library:'.length)))
+                  if (group) selectLibrary(group)
+                }
+              }}
               onToggle={(key) => {
+                if (!key.startsWith('category:')) {
+                  if (key === 'unclassified' && unclassifiedContainsSelection) selectCategory('unclassified')
+                  const expanded = key === 'unclassified' ? unclassifiedExpanded : isBranchExpanded(key)
+                  setOutlineBranches((previous) => new Map(previous).set(key, !expanded))
+                  return
+                }
                 const category = categories.find((entry) => entry.id === Number(key.slice('category:'.length)))
-                if (category) toggleCategory(category)
+                if (!category) return
+                if (containsSelection(category.id)) {
+                  selectCategory(category.id)
+                  if (outlinePreference.collapsedCategoryIds.has(category.id)) return
+                }
+                outlinePreference.toggleCategory(category)
               }}
             />
           </div>
@@ -838,6 +865,36 @@ export function MaterialLibraryWorkspace({
             onPointerUp={finishSidebarResize}
           />
         </aside>
+        {content}
+        <NativeContextMenu
+          label={menuCategory ? `${menuCategory.name} 分类操作` : '分类操作'}
+          open={Boolean(categoryMenu && menuCategory)}
+          x={categoryMenu?.x ?? 0} y={categoryMenu?.y ?? 0}
+          onClose={() => {
+            categoryMenu?.trigger.focus({ preventScroll: true })
+            setCategoryMenu(null)
+          }}
+        >
+          <NativeButton role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('child')}><Plus size={16} /><span>新建子分类</span></NativeButton>
+          <NativeButton role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('pin')}><Pin size={16} /><span>{menuCategory && pinnedCategorySet.has(menuCategory.id) ? '取消置顶' : '置顶分类'}</span></NativeButton>
+          <NativeButton role="menuitem" disabled={categoryOrderDisabled || menuCategorySiblings[0]?.id === menuCategory?.id} onClick={() => runCategoryMenuAction('up')}><ArrowUp size={16} /><span>上移</span></NativeButton>
+          <NativeButton role="menuitem" disabled={categoryOrderDisabled || menuCategorySiblings.at(-1)?.id === menuCategory?.id} onClick={() => runCategoryMenuAction('down')}><ArrowDown size={16} /><span>下移</span></NativeButton>
+          <NativeButton role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('rename')}><Pencil size={16} /><span>重命名</span></NativeButton>
+          <NativeButton role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('move')}><FolderInput size={16} /><span>移动到父分类…</span></NativeButton>
+          <NativeButton variant="danger" role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('delete')}><Trash2 size={16} /><span>删除分类</span></NativeButton>
+        </NativeContextMenu>
+      </div>
+    )
+  }
+
+  if (hierarchyContext) return <section className="workspace-module-page material-library-page material-hierarchy-page" aria-label="素材库结构管理"><Suspense fallback={<div role="status">正在加载素材库结构…</div>}>
+    <MaterialHierarchyWorkspace key={hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} categoryIndex={categoryIndex} initialCategoryFilter={hierarchyContext.categoryFilter} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} renderBrowser={renderBrowser} onCategoryChange={showCategory} includeDescendants={includeDescendants} onToggleDescendants={toggleDescendants} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} onReorderGroup={onReorderGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => setHierarchyContext(null)} onCreateGroup={onCreateGroup} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
+  </Suspense></section>
+
+  return (
+    <section className="workspace-module-page material-library-page">
+      {renderOverview()}
+      {renderBrowser(
 
         <div className={showOnboarding ? 'material-library-catalog onboarding-visible' : 'material-library-catalog'}>
           {typeof effectiveCategoryFilter === 'number' ? (
@@ -846,11 +903,7 @@ export function MaterialLibraryWorkspace({
                 className={includeDescendants ? 'native-action-button active' : 'native-action-button'}
                 type="button"
                 aria-pressed={includeDescendants}
-                onClick={() => {
-                  setIncludeDescendants(!includeDescendants)
-                  setPagination({ key: `${effectiveCategoryFilter}:${!includeDescendants}:${viewPreference.sort}:${pageSize}`, count: pageSize })
-                  resetBatchSelection()
-                }}
+                onClick={toggleDescendants}
               >
                 {includeDescendants ? '包含子分类' : '仅当前分类'}
               </NativeButton>
@@ -1010,23 +1063,6 @@ export function MaterialLibraryWorkspace({
             )}
           </div>
           <NativeContextMenu
-            label={menuCategory ? `${menuCategory.name} 分类操作` : '分类操作'}
-            open={Boolean(categoryMenu && menuCategory)}
-            x={categoryMenu?.x ?? 0} y={categoryMenu?.y ?? 0}
-            onClose={() => {
-              categoryMenu?.trigger.focus({ preventScroll: true })
-              setCategoryMenu(null)
-            }}
-          >
-            <NativeButton role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('child')}><Plus size={16} /><span>新建子分类</span></NativeButton>
-            <NativeButton role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('pin')}><Pin size={16} /><span>{menuCategory && pinnedCategorySet.has(menuCategory.id) ? '取消置顶' : '置顶分类'}</span></NativeButton>
-            <NativeButton role="menuitem" disabled={categoryOrderDisabled || menuCategorySiblings[0]?.id === menuCategory?.id} onClick={() => runCategoryMenuAction('up')}><ArrowUp size={16} /><span>上移</span></NativeButton>
-            <NativeButton role="menuitem" disabled={categoryOrderDisabled || menuCategorySiblings.at(-1)?.id === menuCategory?.id} onClick={() => runCategoryMenuAction('down')}><ArrowDown size={16} /><span>下移</span></NativeButton>
-            <NativeButton role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('rename')}><Pencil size={16} /><span>重命名</span></NativeButton>
-            <NativeButton role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('move')}><FolderInput size={16} /><span>移动到父分类…</span></NativeButton>
-            <NativeButton variant="danger" role="menuitem" disabled={categoryOrderDisabled} onClick={() => runCategoryMenuAction('delete')}><Trash2 size={16} /><span>删除分类</span></NativeButton>
-          </NativeContextMenu>
-          <NativeContextMenu
             label={contextMenu ? `${contextMenu.group.name} 操作` : '素材库操作'}
             open={contextMenu !== null}
             x={contextMenu?.x ?? 0}
@@ -1096,7 +1132,7 @@ export function MaterialLibraryWorkspace({
             </NativeButton>
           ) : null}
         </div>
-      </div>
+      )}
       {graphWorkbenchOpen ? (
         <Suspense fallback={null}>
           <MaterialGraphWorkbench

@@ -7,7 +7,9 @@ function row(page: Page, id: number, mobile = false) {
 }
 
 async function expectRoots(page: Page, names: string[], mobile = false) {
-  const rows = page.locator(mobile ? '.material-category-outline .category-outline-mobile-row' : '.material-category-outline [role="treeitem"][aria-level="1"]')
+  const rows = page.locator(mobile
+    ? '.material-category-outline .category-outline-mobile-row[data-category-key^="category:"]'
+    : '.material-category-outline [role="treeitem"][aria-level="1"][data-category-key^="category:"]')
   await expect(rows.locator('.category-outline-label')).toHaveText(names)
 }
 
@@ -33,12 +35,13 @@ test('category drag reorders both directions and survives reload without changin
     .toEqual([expect.objectContaining({ collapsed: [] })])
   await drag(row(page, 12), row(page, 11))
   expect(state.moves.at(-1)).toMatchObject({ id: 12, parentId: 1, beforeCategoryId: 11 })
-  await expect(page.locator('.material-category-outline [role="treeitem"][aria-level="2"] .category-outline-label')).toHaveText(['项目乙', '项目甲'])
+  const subcategoryLabels = page.locator('.material-category-outline [role="treeitem"][aria-level="2"][data-category-key^="category:"] .category-outline-label')
+  await expect(subcategoryLabels).toHaveText(['项目乙', '项目甲'])
   await drag(row(page, 11), row(page, 2))
   expect(state.moves).toHaveLength(3)
   await page.reload()
   await expectRoots(page, ['工作', '学习', '生活', '归档'])
-  await expect(page.locator('.material-category-outline [role="treeitem"][aria-level="2"] .category-outline-label')).toHaveText(['项目乙', '项目甲'])
+  await expect(subcategoryLabels).toHaveText(['项目乙', '项目甲'])
 })
 
 test('pins persist, preserve sibling boundaries and can be removed without losing the saved order', async ({ page }) => {

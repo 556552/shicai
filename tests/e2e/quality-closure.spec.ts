@@ -520,15 +520,16 @@ test('arbitrary-depth category outlines remain navigable and selectable', async 
     const deepest = page.locator('.material-category-outline .category-outline-mobile-select').filter({ hasText: '层级 12' })
     await deepest.click()
   } else {
-    const tree = page.getByRole('tree', { name: '自定义素材分类' })
-    await expect(tree.getByRole('treeitem')).toHaveCount(1)
+    const tree = page.getByRole('tree', { name: '分类与素材库', exact: true })
+    const categoryRows = tree.locator('[data-category-key^="category:"]')
+    await expect(categoryRows).toHaveCount(1)
     await expect(tree.locator('button:disabled')).toHaveCount(0)
-    const first = tree.getByRole('treeitem').first()
+    const first = categoryRows.first()
     await first.focus()
     for (let level = 2; level <= 12; level += 1) {
       // 第一次向右展开当前分支，第二次向右进入第一个子节点。
       await page.keyboard.press('ArrowRight')
-      await expect(tree.getByRole('treeitem')).toHaveCount(level)
+      await expect(categoryRows).toHaveCount(level)
       await page.keyboard.press('ArrowRight')
       await expect(tree.getByRole('treeitem', { name: new RegExp(`层级 ${String(level).padStart(2, '0')}`) })).toBeFocused()
     }
@@ -573,11 +574,12 @@ test('material category outline remembers collapsed branches and sidebar width',
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
   await page.locator('.workspace-module-nav').getByRole('button', { name: /素材/ }).click()
 
-  const tree = page.getByRole('tree', { name: '自定义素材分类' })
+  const tree = page.getByRole('tree', { name: '分类与素材库', exact: true })
+  const categoryRows = tree.locator('[data-category-key^="category:"]')
   await tree.getByRole('button', { name: '展开 核心素材' }).click()
-  await expect(tree.getByRole('treeitem')).toHaveCount(2)
+  await expect(categoryRows).toHaveCount(2)
   await tree.getByRole('button', { name: '折叠 核心素材' }).click()
-  await expect(tree.getByRole('treeitem')).toHaveCount(1)
+  await expect(categoryRows).toHaveCount(1)
   const resizer = page.getByRole('separator', { name: '调整分类栏宽度' })
   // 中文注释：分类栏入场时会重排，此时按键有可能落在旧的焦点目标上。等动画收束再操作。
   await expect.poll(() => resizer.evaluate((element) =>
@@ -591,7 +593,7 @@ test('material category outline remembers collapsed branches and sidebar width',
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
   await page.locator('.workspace-module-nav').getByRole('button', { name: /素材/ }).click()
-  await expect(page.getByRole('tree', { name: '自定义素材分类' }).getByRole('treeitem')).toHaveCount(1)
+  await expect(categoryRows).toHaveCount(1)
   await expect(page.getByRole('separator', { name: '调整分类栏宽度' })).toHaveAttribute('aria-valuenow', '360')
 })
 
@@ -985,11 +987,12 @@ test('宽屏触控分类树的展开与整理操作跟随文字大小', async ({
   await page.setViewportSize({ width: 1200, height: 1000 })
   await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('main.app-ready')).toBeVisible()
-  const tree = page.getByRole('tree', { name: '自定义素材分类' })
+  const tree = page.getByRole('tree', { name: '分类与素材库', exact: true })
+  const categoryRows = tree.locator('[data-category-key^="category:"]')
   const disclosure = tree.getByRole('button', { name: '展开 核心素材', exact: true })
   await expect.poll(() => disclosure.evaluate((node) => Math.min(node.getBoundingClientRect().width, node.getBoundingClientRect().height))).toBeGreaterThanOrEqual(44)
   await disclosure.click()
-  await expect(tree.getByRole('treeitem')).toHaveCount(2)
+  await expect(categoryRows).toHaveCount(2)
   await page.getByRole('button', { name: '整理素材库', exact: true }).click()
   const manage = tree.getByRole('button', { name: '管理分类 核心素材', exact: true })
   await expect.poll(() => manage.evaluate((node) => Math.min(node.getBoundingClientRect().width, node.getBoundingClientRect().height))).toBeGreaterThanOrEqual(44)
@@ -999,7 +1002,7 @@ test('宽屏触控分类树的展开与整理操作跟随文字大小', async ({
   await expect.poll(() => rename.evaluate((node) => Math.min(node.getBoundingClientRect().width, node.getBoundingClientRect().height))).toBeGreaterThanOrEqual(44)
   await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
   await expect.poll(() => rename.evaluate((node) => Math.min(node.getBoundingClientRect().width, node.getBoundingClientRect().height))).toBeGreaterThanOrEqual(88)
-  const category = tree.getByRole('treeitem').first()
+  const category = categoryRows.first()
   await expect.poll(() => category.evaluate((node) => {
     const copy = node.querySelector('.category-outline-copy')!.getBoundingClientRect()
     const actions = node.querySelector('.category-outline-actions')!.getBoundingClientRect()

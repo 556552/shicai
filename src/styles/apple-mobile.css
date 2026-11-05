@@ -985,7 +985,7 @@
     scrollbar-width: thin;
   }
 
-  .material-category-scope-list {
+  .material-category-scope-list:has(> :nth-child(2)) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
