@@ -237,9 +237,9 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
           const valid = sourceUsable && availableIds.has(group.id)
           const occurrence = occurrences[index]
           return <article className="material-library-card generation-hierarchy-card" data-generation-library-id={frame.source.kind === 'category' ? group.id : undefined} data-generation-module-id={frame.source.kind === 'library' ? group.id : undefined} key={`${group.id}:${index}`}>
-            {overview.options.includeIndex || occurrence.total > 1 ? <small>结果 {occurrence.order}{occurrence.total > 1 ? ` · 同一素材库第 ${occurrence.occurrence} / ${occurrence.total} 次抽中` : ''}</small> : null}
-            <MaterialLibraryCardButton group={group} locationLabel={categoryLevel ? categoryIndex.path(group.categoryId) : path(frame)} showCounts={!categoryLevel} disabled={busy || pending || !valid} aria-label={`打开 ${group.name} 的生成设置${occurrence.total > 1 ? `（结果 ${index + 1}）` : ''}`} onClick={() => next(frame, group)} />
-            <small>{valid ? '点击进入生成设置' : '来源或路径已失效，请重新生成'}</small>
+            {overview.options.includeIndex || occurrence.total > 1 ? <small>{occurrence.order}{occurrence.total > 1 ? ` · ${occurrence.occurrence}/${occurrence.total}` : ''}</small> : null}
+            <MaterialLibraryCardButton group={group} locationLabel={categoryLevel ? categoryIndex.path(group.categoryId) : path(frame)} showCounts={false} disabled={busy || pending || !valid} aria-label={`打开 ${group.name} 的生成设置${occurrence.total > 1 ? `（结果 ${index + 1}）` : ''}`} onClick={() => next(frame, group)} />
+            {!valid ? <small>来源或路径已失效，请重新生成</small> : null}
           </article>
         })}
         {!nodes.length ? <NativeEmptyState className="generator-home-empty" icon={<WorkspaceIcon module="generator" size="entry" />} title={emptyPool ? '当前没有可用素材库' : draw ? '本层没有生成结果' : '准备好，开始生成'} description={emptyPool ? categoryLevel ? '请选择其他分类，或前往素材库创建顶层素材库。' : '可前往素材库创建模块或添加素材。' : '选择范围，设置数量，点击“开始生成”查看素材库。'} /> : null}
