@@ -50,16 +50,18 @@ export function useReorderableList(
   useEffect(() => {
     if (!available) return
     const cancel = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && sourceRef.current) {
+      if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229 && sourceRef.current) {
+        // 先取消拖动，避免弹层先处理 Escape 而关闭正在编辑的内容。
         event.preventDefault()
+        event.stopPropagation()
         reset()
       }
     }
     const onBlur = () => reset()
-    window.addEventListener('keydown', cancel)
+    window.addEventListener('keydown', cancel, true)
     window.addEventListener('blur', onBlur)
     return () => {
-      window.removeEventListener('keydown', cancel)
+      window.removeEventListener('keydown', cancel, true)
       window.removeEventListener('blur', onBlur)
       const pointer = pointerRef.current
       if (pointer) window.cancelAnimationFrame(pointer.frame)
@@ -175,9 +177,17 @@ export function useReorderableList(
     pointerRef.current = pointer
     const tick = () => {
       if (pointerRef.current !== pointer) return
-      const row = document.elementFromPoint(pointer.x, pointer.y)?.closest<HTMLElement>('[data-reorder-key]')
-      const inside = row && rootRef.current?.contains(row)
-      setTarget(inside ? targetAt(row, pointer.x, pointer.y) : null)
+      const root = rootRef.current
+      // 列表刷新可能移除手柄，此时浏览器不会把捕获丢失事件交给原手柄。
+      if (!root?.contains(handle)) {
+        reset()
+        return
+      }
+      const hit = document.elementFromPoint(pointer.x, pointer.y)
+      const inside = hit && root.contains(hit)
+      const row = inside ? hit.closest<HTMLElement>('[data-reorder-key]') : null
+      setTarget(row && root.contains(row) ? targetAt(row, pointer.x, pointer.y) : null)
+      // 网格空隙仍能触发边缘滚动，插入位置只取实际命中的同组项目。
       if (inside && pointer.scrollParent) {
         const bounds = pointer.scrollParent.getBoundingClientRect()
         const top = Math.max(0, bounds.top)
@@ -188,6 +198,12 @@ export function useReorderableList(
       pointer.frame = window.requestAnimationFrame(tick)
     }
     pointer.frame = window.requestAnimationFrame(tick)
+  }
+
+  function cancelPointerDrag(event: PointerEvent<HTMLButtonElement>) {
+    const pointer = pointerRef.current
+    // 触屏上的其他手指也可能获得并释放隐式捕获，不能取消正在拖动的指针。
+    if (pointer?.pointerId === event.pointerId && pointer.handle === event.currentTarget) reset()
   }
 
   function handleProps(node: ReorderableNode) {
@@ -207,8 +223,8 @@ export function useReorderableList(
         setTarget(row && rootRef.current?.contains(row) ? targetAt(row, event.clientX, event.clientY) : null)
         finish()
       },
-      onPointerCancel: reset,
-      onLostPointerCapture: () => { if (pointerRef.current) reset() },
+      onPointerCancel: cancelPointerDrag,
+      onLostPointerCapture: cancelPointerDrag,
       onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => handleKeyDown(event, node),
     }
   }

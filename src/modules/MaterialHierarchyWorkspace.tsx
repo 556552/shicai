@@ -27,6 +27,7 @@ type Props = {
     onSelect: (filter: MaterialCategoryFilter) => void,
     libraryId: number | null,
     onOpenLibrary: (group: MaterialGroup) => void,
+    libraryOrderDisabled: boolean,
   ) => ReactNode
   onCategoryChange: (filter: MaterialCategoryFilter) => void
   initialLibraryId?: number | null
@@ -95,10 +96,11 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
   const filtered = useMemo(() => filterMaterialLibraryGroups(orderedLibraries, search), [orderedLibraries, search])
   const searching = Boolean(search.trim())
   const disabled = busy || pending || !statusOk
+  const libraryOrderDisabled = disabled || editingId !== null || creating || movingOpen
   const visibleGroups = filtered.slice(0, visibleCount)
   const { nodes, rootRef, rowProps, handleProps } = useMaterialLibraryReorder({
     visibleGroups, pinnedIds: pinned, preference: viewPreference,
-    disabled: disabled || editingId !== null || creating || movingOpen, onReorder: onReorderGroup,
+    disabled: libraryOrderDisabled, onReorder: onReorderGroup,
   })
   const movableGroups = groups.filter((group) => group.contentMode !== 'modules' && isMaterialGroupUsable(group, byId) && group.parentGroupId !== libraryId)
   const containers = groups.filter((group) => isMaterialGroupContainer(group) && isMaterialGroupUsable(group, byId))
@@ -125,11 +127,12 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
   function returnToLibraries() { changeLibrary(null) }
 
   function selectCategory(next: MaterialCategoryFilter) {
-    if (disabled || (libraryId === null && next === filter)) return
-    // 切换分类时返回库列表，保留刚离开的父库自己的搜索状态。
-    if (libraryId !== null) returnToLibraries()
-    setCategoryFilter(next)
+    if (disabled) return
+    // 显式选择也同步到总览；返回当前分类时保留库列表的搜索与加载范围。
     onCategoryChange(next)
+    if (libraryId !== null) returnToLibraries()
+    if (next === filter) return
+    setCategoryFilter(next)
     setSearch('')
     resetBrowse()
   }
@@ -272,7 +275,7 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
 
   return <>
     {overview}
-    {renderBrowser(catalog, library ? library.categoryId ?? 'unclassified' : filter, selectCategory, library?.id ?? null, enter)}
+    {renderBrowser(catalog, library ? library.categoryId ?? 'unclassified' : filter, selectCategory, library?.id ?? null, enter, libraryOrderDisabled)}
     <NativeContextMenu label={contextMenu ? `${contextMenu.group.name} 操作` : '素材库操作'} open={contextMenu !== null} x={contextMenu?.x ?? 0} y={contextMenu?.y ?? 0} onClose={() => setContextMenu(null)}>
       <NativeButton role="menuitem" disabled={disabled} onClick={() => menuAction('open')}>打开素材库</NativeButton>
       <NativeButton role="menuitem" disabled={disabled} onClick={() => menuAction('rename')}>重命名</NativeButton>

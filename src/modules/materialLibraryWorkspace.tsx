@@ -223,7 +223,7 @@ export function MaterialLibraryWorkspace({
       : categories.filter((category) => !categoryIndex.hasDescendant(movingCategoryId, category.id)),
     [categories, categoryIndex, movingCategoryId],
   )
-  const libraryOutline = useMemo(() => materialLibraryOutlineIndex(groups, pinnedGroupIds, groupOrderIds), [groups, pinnedGroupIds, groupOrderIds])
+  const libraryOutline = useMemo(() => materialLibraryOutlineIndex(groups, pinnedGroupIds, groupOrderIds, viewPreference.sort), [groups, pinnedGroupIds, groupOrderIds, viewPreference.sort])
   const availableGroupIds = useMemo(() => new Set(orderedGroups.map((group) => group.id)), [orderedGroups])
   const validSelectedGroupIds = useMemo(
     () => new Set([...selectedGroupIds].filter((id) => availableGroupIds.has(id))),
@@ -237,9 +237,10 @@ export function MaterialLibraryWorkspace({
   const listedGroups = organizing ? filteredGroups : catalogGroups
   const visibleGroups = listedGroups.slice(0, visibleGroupCount)
   const hasMoreGroups = visibleGroupCount < listedGroups.length
+  const libraryOrderDisabled = busy || !statusOk || renamingGroupId !== null || organizing
   const { nodes: groupNodes, rootRef: groupOrderRef, rowProps: groupRowProps, handleProps: groupHandleProps } = useMaterialLibraryReorder({
     visibleGroups, pinnedIds: pinnedGroupSet, preference: viewPreference,
-    disabled: busy || !statusOk || renamingGroupId !== null || organizing, onReorder: onReorderGroup,
+    disabled: libraryOrderDisabled, onReorder: onReorderGroup,
   })
   const onboardingGroup = (selectedGroup?.contentMode !== 'modules' ? selectedGroup : null) ?? groups.find((group) => group.parentGroupId == null && group.contentMode !== 'modules') ?? null
   const showOnboarding = !searching && !organizing && onboardingGroup !== null && libraryMaterialTotalCount === 0
@@ -616,6 +617,7 @@ export function MaterialLibraryWorkspace({
     selectCategory = showCategory,
     libraryId: number | null = null,
     selectLibrary = openLibrary,
+    disableLibraryOrder = libraryOrderDisabled,
   ) {
     const selectedKey = libraryId !== null ? `library:${libraryId}` : typeof filter === 'number' ? `category:${filter}` : filter === 'unclassified' ? filter : null
     // 定位父库时显露所在分类；折叠祖先会回到该分类，保持选中节点可见。
@@ -711,10 +713,15 @@ export function MaterialLibraryWorkspace({
               mobileRootLabel="分类与素材库"
               selectedKey={selectedKey}
               reorderDisabled={categoryOrderDisabled}
-              canReorder={(sourceKey, targetKey) => sourceKey.startsWith('category:') && targetKey.startsWith('category:')
-                && pinnedCategorySet.has(Number(sourceKey.slice('category:'.length))) === pinnedCategorySet.has(Number(targetKey.slice('category:'.length)))}
+              canReorder={(sourceKey, targetKey) => {
+                if (sourceKey.startsWith('category:')) return targetKey.startsWith('category:')
+                  && pinnedCategorySet.has(Number(sourceKey.slice('category:'.length))) === pinnedCategorySet.has(Number(targetKey.slice('category:'.length)))
+                return sourceKey.startsWith('library:') && targetKey.startsWith('library:')
+                  && pinnedGroupSet.has(Number(sourceKey.slice('library:'.length))) === pinnedGroupSet.has(Number(targetKey.slice('library:'.length)))
+              }}
               onReorder={(sourceKey, targetKey, position) => {
-                void reorderCategory(Number(sourceKey.slice('category:'.length)), Number(targetKey.slice('category:'.length)), position)
+                if (sourceKey.startsWith('library:')) void onReorderGroup(Number(sourceKey.slice('library:'.length)), Number(targetKey.slice('library:'.length)), position)
+                else void reorderCategory(Number(sourceKey.slice('category:'.length)), Number(targetKey.slice('category:'.length)), position)
               }}
               nodes={materialLibraryOutlineNodes([{
                 key: 'unclassified', parentKey: null, depth: 0, label: '未分类', expanded: unclassifiedExpanded,
@@ -818,7 +825,7 @@ export function MaterialLibraryWorkspace({
                     </span>
                   ),
                 }
-              })], libraryOutline.children, isBranchExpanded)}
+              })], libraryOutline.children, isBranchExpanded, viewPreference.sort === 'manual' && !disableLibraryOrder)}
               onSelect={(key) => {
                 if (key === 'unclassified') selectCategory(key)
                 else if (key.startsWith('category:')) selectCategory(Number(key.slice('category:'.length)))

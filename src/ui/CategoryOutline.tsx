@@ -152,7 +152,7 @@ export function CategoryOutline({
         {...rowProps(node)}
         role="treeitem"
         aria-description={node.marker?.label}
-        aria-keyshortcuts={onReorder ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+        aria-keyshortcuts={onReorder && !reorderDisabled && node.draggable !== false ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
         aria-expanded={node.hasChildren ? node.expanded : undefined}
         aria-level={node.depth + 1}
         aria-posinset={siblings?.position ?? 1}
@@ -263,8 +263,8 @@ export function CategoryOutline({
                   <NativeButton
                     className="category-outline-mobile-enter"
                     type="button"
-                    aria-label={`进入 ${node.label} 子分类`}
-                    title={`进入 ${node.label} 子分类`}
+                    aria-label={`进入 ${node.label} ${node.childNavigationLabel ?? '子分类'}`}
+                    title={`进入 ${node.label} ${node.childNavigationLabel ?? '子分类'}`}
                     onClick={() => setMobileNavigation({ parentKey: node.key, selectedKey })}
                   >
                     <ChevronRight size={16} />

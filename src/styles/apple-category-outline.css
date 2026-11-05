@@ -64,31 +64,26 @@
   background: var(--apple-control-hover);
 }
 
-.category-outline-copy {
+.category-outline-copy,
+.category-outline-mobile-level > span:last-child {
   min-width: 0;
   display: grid;
   gap: var(--apple-space-px);
+}
+
+.category-outline-copy {
   overflow: hidden;
 }
 
 .category-outline-copy.has-marker {
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto 1fr;
   column-gap: var(--apple-space-1-5);
 }
 
-/* 标识另起一行，窄分类栏优先保留名称宽度。 */
-.category-outline-copy.has-marker > :is(.category-outline-label, small) {
-  grid-column: 2;
-}
-
+/* 图标占左侧两行，名称和类型自动填入右侧。 */
 .category-outline-marker-icon {
-  grid-area: 1 / 1 / span 2 / span 1;
+  grid-row: span 2;
   align-self: center;
-  color: var(--apple-text-secondary);
-}
-
-:is(.category-outline-row, .category-outline-mobile-row).selected .category-outline-marker-icon {
-  color: inherit;
 }
 
 .category-outline-label,
@@ -99,8 +94,12 @@
   white-space: nowrap;
 }
 
-.category-outline-label {
+.category-outline-label,
+.category-outline-mobile-level strong {
   font-size: var(--apple-type-subheadline);
+}
+
+.category-outline-label {
   line-height: var(--apple-leading-ui);
 }
 
@@ -189,19 +188,9 @@
     border-bottom: 1px solid var(--apple-separator);
   }
 
-  .category-outline-mobile-level > span:last-child {
-    min-width: 0;
-    display: grid;
-    gap: var(--apple-space-px);
-  }
-
   .category-outline-mobile-level small {
     color: var(--apple-text-tertiary);
     font-size: var(--apple-type-caption);
-  }
-
-  .category-outline-mobile-level strong {
-    font-size: var(--apple-type-subheadline);
   }
 
   .category-outline-mobile-back,

@@ -80,6 +80,36 @@ test('dragging changes the current review order and the card started first', asy
   await expect(page.getByRole('dialog', { name: '主动回忆', exact: true })).toBeVisible()
 })
 
+test('lifting a second finger leaves the active review drag intact', async ({ browserName, context, isMobile, page }) => {
+  test.skip(browserName !== 'chromium' || !isMobile, '双指触控使用 Chromium 原生输入')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const queue = await openReviewQueue(context, page, 3)
+  const source = queue.getByRole('button', { name: '拖动排序 复习卡片 2', exact: true })
+  const other = queue.getByRole('button', { name: '拖动排序 复习卡片 1', exact: true })
+  const target = queue.locator('.memory-review-row').first()
+  await source.scrollIntoViewIfNeeded()
+  await expect(other).toBeInViewport()
+  const from = (await source.boundingBox())!
+  const to = (await target.boundingBox())!
+  const second = (await other.boundingBox())!
+  const start = { id: 1, x: from.x + from.width / 2, y: from.y + from.height / 2 }
+  const end = { id: 1, x: to.x + to.width / 2, y: to.y + to.height / 4 }
+  const secondary = { id: 2, x: second.x + second.width / 2, y: second.y + second.height / 2 }
+  const session = await context.newCDPSession(page)
+  try {
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] })
+    await expect(target).toHaveAttribute('data-reorder-edge', 'top')
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [secondary] })
+    // CDP 的 touchEnd 指定要抬起的手指，主指仍保持按下。
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [secondary] })
+    await expect(target).toHaveAttribute('data-reorder-edge', 'top')
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [end] })
+  } finally { await session.detach() }
+  await expect(queue.locator('.memory-review-main > strong')).toHaveText(['复习卡片 2', '复习卡片 1', '复习卡片 3'])
+  await expect(queue.locator('[data-dragging]')).toHaveCount(0)
+})
+
 test('a virtualized review queue retains its existing up and down controls', async ({ context, isMobile, page }) => {
   test.skip(isMobile, '虚拟化边界只需一条桌面回归')
   const queue = await openReviewQueue(context, page, 50)

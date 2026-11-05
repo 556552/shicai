@@ -7,6 +7,7 @@ export type CategoryOutlineNode = {
   depth: number
   expanded: boolean
   hasChildren: boolean
+  childNavigationLabel?: string
   selectable?: boolean
   label: string
   marker?: { icon: LucideIcon; label: string }
