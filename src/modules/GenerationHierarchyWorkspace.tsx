@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronDown, Maximize2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { createMaterialCategoryIndex } from '../materialLibraryCategories'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState } from '../ui/native'
 import { isMaterialGroupUsable, materialHierarchyNodeAvailable } from '../../shared/materialHierarchy.mjs'
@@ -54,6 +54,7 @@ const resultCardStyle: CSSProperties = { minHeight: 'var(--apple-touch-height)',
 const resultCardButtonStyle: CSSProperties = { padding: 'var(--apple-space-3)' }
 const resultCardHeaderStyle: CSSProperties = { gridColumn: '1 / -1', display: 'flex', gap: 'var(--apple-space-3)', color: 'var(--apple-text-secondary)', fontVariantNumeric: 'tabular-nums' }
 type Frame = { key: string; source: Source; trace?: MaterialHierarchyTrace; stage: GenerationHierarchyStage; selection: GenerationItemSelection; fullscreen: boolean; generated: boolean; attempted?: boolean; beforeResult?: object | null; visibleCount: number }
+type DialogPosition = { bodyTop: number; resultsTop: number; trigger: string }
 type Props = GenerationHierarchyWorkspaceProps & {
   source: NodeSource
   overview: GeneratorWorkspaceOverviewProps
@@ -87,6 +88,11 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
   const [itemPicker, setItemPicker] = useState(false)
   const [rulesOpen, setRulesOpen] = useState(false)
   const current = frames.at(-1) ?? root
+  const dialogOpen = active && (frames.length > 0 || current.fullscreen)
+  const hasDialogParent = current.fullscreen ? frames.length > 0 : frames.length > 1 || root.fullscreen
+  const dialogViewKey = `${current.key}:${current.fullscreen}`
+  const dialogPage = useRef<HTMLDivElement>(null)
+  const dialogPositions = useRef(new Map<string, DialogPosition>())
   const disabled = busy || pending || !statusOk
   const rootNodes = root.stage.draw?.stage.result?.nodes ?? EMPTY_NODES
   const currentNodes = current.stage.draw?.stage.result?.nodes ?? EMPTY_NODES
@@ -94,6 +100,30 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
     const root = generationHierarchyOccurrences(rootNodes)
     return { root, current: currentNodes === rootNodes ? root : generationHierarchyOccurrences(currentNodes) }
   }, [rootNodes, currentNodes])
+
+  useLayoutEffect(() => {
+    const page = dialogPage.current
+    if (!dialogOpen || !page) return
+    const position = dialogPositions.current.get(dialogViewKey)
+    dialogPositions.current.delete(dialogViewKey)
+    if (page.parentElement) page.parentElement.scrollTop = position?.bodyTop ?? 0
+    const resultsGrid = page.querySelector<HTMLElement>('.generation-hierarchy-grid')
+    if (resultsGrid) resultsGrid.scrollTop = position?.resultsTop ?? 0
+    const opener = position && page.querySelector<HTMLButtonElement>(`[data-generation-trigger="${position.trigger}"]`)
+    const focusTarget = opener && !opener.disabled ? opener : page.querySelector<HTMLElement>('[data-workspace-page-title]') ?? page
+    focusTarget.focus({ preventScroll: true })
+  }, [dialogOpen, dialogViewKey])
+
+  function rememberDialogPosition(frame: Frame, trigger: string) {
+    const page = dialogPage.current
+    if (!page || frame.key !== current.key) return
+    // 记录本轮结果的位置，重复抽中的同一素材库也能准确回到点击的那张卡片。
+    dialogPositions.current.set(dialogViewKey, {
+      bodyTop: page.parentElement?.scrollTop ?? 0,
+      resultsTop: page.querySelector('.generation-hierarchy-grid')?.scrollTop ?? 0,
+      trigger,
+    })
+  }
 
   function update(frame: Frame, change: (value: Frame) => Frame) {
     if (frame.key === root.key) setRoot(change)
@@ -161,7 +191,8 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
     clearError()
   }
   async function generate(frame: Frame) {
-    if (pendingRef.current || busy || pending) return
+    // 快捷键也走这里，避免最终退场时新生成锁住弹窗。
+    if (pendingRef.current || busy || pending || dialogPage.current?.closest('.native-dialog-overlay.closing')) return
     clearError()
     const issue = disabledReason(frame)
     if (issue) { setError(issue); return }
@@ -242,7 +273,7 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
     const shownCount = Math.min(nodes.length, frame.visibleCount)
     return <AmbientSurface className={`result-ambient-panel${fullscreen ? '' : ' generator-home-results'}`} data-testid="generation-node-results" visual={visual} intensity={nodes.length ? 'focus' : 'quiet'}>
       <div className="result-header"><div style={fullscreen ? resultHeadingStyle : undefined}><span className="eyebrow">生成结果</span>{nodes.length ? <strong role="status">{nodes.length} 个</strong> : null}<span className="result-source" style={resultPathStyle} title={framePath}>{framePath}</span></div>
-        {!fullscreen && nodes.length ? <NativeButton className="native-icon-action" aria-label="展开生成结果" title="全屏查看" onClick={() => update(frame, (value) => ({ ...value, fullscreen: true }))} disabled={busy || pending}><Maximize2 size={18} /></NativeButton> : null}
+        {!fullscreen && nodes.length ? <NativeButton className="native-icon-action" aria-label="展开生成结果" title="全屏查看" data-generation-trigger="expand" onClick={() => { rememberDialogPosition(frame, 'expand'); update(frame, (value) => ({ ...value, fullscreen: true })) }} disabled={busy || pending}><Maximize2 size={18} /></NativeButton> : null}
       </div>
       {draw?.request.seed ? <small style={{ color: 'var(--apple-text-secondary)' }}>本轮已使用固定种子</small> : null}
       {nodes.length ? <div className="generation-hierarchy-grid material-library-grid" style={fullscreen ? resultGridStyle : inlineResultGridStyle} role="group" aria-label={categoryLevel ? '素材库结果卡片' : '模块素材库结果卡片'}>
@@ -251,7 +282,7 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
           const valid = sourceUsable && availableIds.has(group.id)
           const occurrence = occurrences[index]
           return <article className="material-library-card generation-hierarchy-card" style={resultCardStyle} data-generation-library-id={categoryLevel ? group.id : undefined} data-generation-module-id={frame.source.kind === 'library' ? group.id : undefined} key={`${group.id}:${index}`}>
-            <MaterialLibraryCardButton group={group} style={resultCardButtonStyle} disabled={busy || pending || !valid} aria-label={`打开 ${group.name} 的生成设置${occurrence.total > 1 ? `（结果 ${index + 1}）` : ''}`} onClick={() => next(frame, group)} header={overview.options.includeIndex || occurrence.total > 1 ? (
+            <MaterialLibraryCardButton group={group} style={resultCardButtonStyle} disabled={busy || pending || !valid} aria-label={`打开 ${group.name} 的生成设置${occurrence.total > 1 ? `（结果 ${index + 1}）` : ''}`} data-generation-trigger={`result-${index}`} onClick={() => { rememberDialogPosition(frame, `result-${index}`); next(frame, group) }} header={overview.options.includeIndex || occurrence.total > 1 ? (
               <small style={resultCardHeaderStyle}>
                 {overview.options.includeIndex ? <span>{occurrence.order}</span> : null}
                 {occurrence.total > 1 ? <span>{occurrence.occurrence}/{occurrence.total}</span> : null}
@@ -287,16 +318,18 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
   return <section className="generation-hierarchy-workspace generator-workspace-page generator-home-page" style={{ gridColumn: '1 / -1', padding: 0 }} aria-label="分类逐层生成">
     {heading(root)}{settings(root)}{results(root)}
     {/* Portal 挂在 body，切到素材库时单独卸载弹层，帧状态仍保留在生成工作台。 */}
-    {active && (frames.length > 0 || current.fullscreen) ? <DialogPortal><NativeDialog key={`${current.key}:${current.fullscreen}`} className="material-library-layer result-fullscreen-panel" overlayClassName="material-library-layer" label={current.fullscreen ? current.source.kind === 'category' ? '素材库抽取结果' : '模块素材库抽取结果' : '素材库生成'} title={current.fullscreen ? current.source.kind === 'category' ? '素材库抽取结果' : '模块素材库抽取结果' : '素材库生成'} description={current.fullscreen ? stageCopy[current.source.kind].hint : undefined} onClose={closeFrame} data-dialog-busy={busy || pending} footer={<>
-      <NativeButton disabled={busy || pending} onClick={closeFrame}><ArrowLeft size={16} />{current.fullscreen ? '返回当前生成设置' : '返回上一级'}</NativeButton>
+    {dialogOpen ? <DialogPortal><NativeDialog className="material-library-layer result-fullscreen-panel" overlayClassName="material-library-layer generation-hierarchy-layer" label={current.fullscreen ? current.source.kind === 'category' ? '素材库抽取结果' : '模块素材库抽取结果' : '素材库生成'} title={current.fullscreen ? current.source.kind === 'category' ? '素材库抽取结果' : '模块素材库抽取结果' : '素材库生成'} description={current.fullscreen ? stageCopy[current.source.kind].hint : undefined} onClose={closeFrame} closeBehavior={hasDialogParent ? 'navigate' : 'dismiss'} data-dialog-busy={busy || pending} footer={(requestClose) => <>
+      <NativeButton disabled={busy || pending} onClick={requestClose}><ArrowLeft size={16} />{current.fullscreen ? '返回当前生成设置' : '返回上一级'}</NativeButton>
       {current.fullscreen ? <NativeButton variant="primary" disabled={disabledReason(current) !== null} onClick={() => generate(current)}>{current.source.kind === 'category' ? '重新抽取素材库' : '重新抽取模块'}</NativeButton> : null}
       {progress ? <><span role="status">{progress.label} · {progress.current}/{progress.total}</span><NativeButton disabled={progress.cancelDisabled} onClick={progress.onCancel}>取消生成</NativeButton></> : pending || busy ? <span role="status">正在生成，请稍候…</span> : null}
     </>}>
-      {current.fullscreen ? <div style={{ display: 'flex', flexDirection: 'column', height: '100%', gap: 'var(--apple-space-2)' }}>{notice()}{results(current, true)}</div> : <div style={{ container: 'generator-workspace / inline-size' }}><div className="generator-workspace-page generator-home-page">
+      <div key={dialogViewKey} ref={dialogPage} className="generation-hierarchy-view" tabIndex={-1} style={current.fullscreen ? { display: 'flex', flexDirection: 'column', height: '100%', gap: 'var(--apple-space-2)' } : { container: 'generator-workspace / inline-size' }}>
+      {current.fullscreen ? <>{notice()}{results(current, true)}</> : <div className="generator-workspace-page generator-home-page">
         {heading(current)}{settings(current)}
         {/* eslint-disable-next-line react-hooks/refs -- 内容渲染器仅将生成回调绑定到事件，不在渲染时执行它。 */}
         {stageResult(current)}
-      </div></div>}
+      </div>}
+      </div>
     </NativeDialog></DialogPortal> : null}
     {active && itemPicker && pickerScope ? <GenerationHierarchyItemPicker key={current.key} scope={pickerScope} groups={groups} categories={categories} onApply={(selection) => { update(current, (value) => ({ ...value, selection: selection.itemSelection ?? { mode: 'all' } })); clearError(); return true }} onClose={() => setItemPicker(false)} /> : null}
     {active && rulesOpen && contentInspector ? <DialogPortal><NativeDialog className="material-library-layer result-fullscreen-panel" overlayClassName="material-library-layer" label="当前素材库生成规则" title="当前素材库生成规则" onClose={() => setRulesOpen(false)} data-dialog-busy={busy || pending} footer={<NativeButton disabled={busy || pending} onClick={() => setRulesOpen(false)}>返回生成设置</NativeButton>}><GeneratorInspector {...contentInspector} nodeGeneration={undefined} /></NativeDialog></DialogPortal> : null}

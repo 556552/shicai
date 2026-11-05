@@ -196,3 +196,14 @@
 
 }
 .material-library-layer { padding: 0; z-index: var(--apple-z-scrim); min-height: 100dvh; }
+
+/* 逐层返回只淡入内容，最后退出时让全屏面板与遮罩一起淡出。 */
+@media (prefers-reduced-motion: no-preference) {
+  .native-dialog-overlay.generation-hierarchy-layer > .native-dialog { animation: none; }
+  .native-dialog-overlay.generation-hierarchy-layer.closing { animation-duration: var(--apple-motion-standard); }
+  .generation-hierarchy-view { animation: apple-generation-view-enter var(--apple-motion-fast) var(--apple-ease); }
+}
+
+@keyframes apple-generation-view-enter {
+  from { opacity: 0.82; }
+}

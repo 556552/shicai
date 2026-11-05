@@ -11,10 +11,12 @@ export type NativeDialogProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & 
   'data-dialog-busy'?: boolean | 'true' | 'false'
   description?: ReactNode
   eyebrow?: ReactNode
-  footer?: ReactNode
+  footer?: ReactNode | ((requestClose: () => void) => ReactNode)
   label: string
   /** 窄屏让出底栏时不要把 #root 标 inert，否则露出来的 Tab 点不中。 */
   leaveWorkspaceChrome?: boolean
+  /** 同一弹窗内返回上一页时保留遮罩和外壳。 */
+  closeBehavior?: 'dismiss' | 'navigate'
   onClose?: () => void
   overlayClassName?: string
   title?: ReactNode
@@ -31,6 +33,7 @@ export function NativeDialog({
   footer,
   label,
   leaveWorkspaceChrome = false,
+  closeBehavior = 'dismiss',
   onClose,
   overlayClassName,
   title,
@@ -42,7 +45,12 @@ export function NativeDialog({
   const overlayRef = useRef<HTMLElement>(null)
   // 保存锁与可取消的 aria-busy 加载态分开；统一保护 Escape、遮罩与关闭按钮。
   const locked = busy === true || busy === 'true'
-  const { closing, requestClose } = useDismissTransition(locked ? undefined : onClose)
+  const { closing, requestClose: dismiss } = useDismissTransition(!locked && closeBehavior === 'dismiss' ? onClose : undefined)
+  function requestClose() {
+    if (locked || closing) return
+    if (closeBehavior === 'navigate') onClose?.()
+    else dismiss()
+  }
   const headingId = titleId ?? generatedTitleId
   const hasDescription = Boolean(description)
   const hasVisibleTitle = Boolean(title)
@@ -85,7 +93,7 @@ export function NativeDialog({
           </header>
         ) : null}
         <div className="native-dialog-body">{children}</div>
-        {footer ? <footer className="native-dialog-footer">{footer}</footer> : null}
+        {footer ? <footer className="native-dialog-footer">{typeof footer === 'function' ? footer(requestClose) : footer}</footer> : null}
       </div>
     </section>
   )
