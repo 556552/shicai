@@ -221,6 +221,8 @@ export function GeneratorSourcePicker({
   const [applyFailed, setApplyFailed] = useState(false)
   const applyingRef = useRef(false)
   const groupListRef = useRef<HTMLDivElement>(null)
+  const catalogSearchRef = useRef<HTMLInputElement>(null)
+  const hideEmptyRef = useRef<HTMLInputElement>(null)
   const initialAdvanced = hierarchySource?.kind !== 'library' && (scope?.kind === 'category' || scope?.kind === 'custom')
   const [advanced, setAdvanced] = useState(initialAdvanced)
   const [catalogCategory, setCatalogCategory] = useState<CategoryKey | 'all'>('all')
@@ -309,9 +311,10 @@ export function GeneratorSourcePicker({
     const frame = window.requestAnimationFrame(() => {
       const list = groupListRef.current
       const selected = list?.querySelector('[aria-checked="true"]')?.closest('.material-library-card')
-      // 矮屏把工具栏与结果放进同一个滚动区。
-      const scroller = list && list.scrollHeight > list.clientHeight ? list : list?.parentElement
-      if (scroller && selected) scroller.scrollTop += selected.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+      // 只滚动独立列表，矮屏共用滚动区保留当前聚焦的搜索和筛选。
+      if (list && selected && list.scrollHeight > list.clientHeight) {
+        list.scrollTop += selected.getBoundingClientRect().top - list.getBoundingClientRect().top
+      }
     })
     return () => window.cancelAnimationFrame(frame)
   }, [open, catalogVisible, libraryView.view])
@@ -519,6 +522,7 @@ export function GeneratorSourcePicker({
   }
   const catalogSearch = (
     <BufferedSearchField
+      ref={catalogSearchRef}
       autoFocus
       data-dialog-autofocus
       fieldClassName="generator-source-search"
@@ -682,7 +686,7 @@ export function GeneratorSourcePicker({
                     <div className="generator-source-tools">
                       {!nodeDraft ? <NativeButton className="generator-source-advanced-toggle native-action-button compact" aria-expanded={advanced} onClick={toggleAdvancedBrowse}>{advanced ? '返回素材库' : '分类与自定义范围'}</NativeButton> : null}
                       <NativeCheckbox checked={pinnedOnly} onChange={(event) => setPinnedOnly(event.target.checked)} label="仅看置顶" />
-                      <NativeCheckbox checked={hideEmpty} onChange={(event) => setHideEmpty(event.target.checked)} label="隐藏空库" />
+                      <NativeCheckbox ref={hideEmptyRef} checked={hideEmpty} onChange={(event) => setHideEmpty(event.target.checked)} label="隐藏空库" />
                     </div>
                     {/* 切换分类时从目录顶部浏览，已选范围仍由弹窗草稿保存。 */}
                     <div key={browseKey} className="material-library-grid generator-source-groups" style={{ alignItems: 'start' }} data-view={libraryView.view} ref={groupListRef} role={!nodeDraft && draft?.kind === 'custom' ? 'group' : 'radiogroup'} aria-label="素材库">
@@ -704,9 +708,19 @@ export function GeneratorSourcePicker({
                       {!visibleGroups.length && (nodeDraft || draft?.kind !== 'category') ? (
                         <div className="generator-source-empty">
                           <strong>{emptyGroupsHidden ? '当前匹配的素材库均为空库' : '没有匹配的素材库'}</strong>
-                          {emptyGroupsHidden ? <NativeButton className="native-action-button" onClick={() => setHideEmpty(false)}>显示空库</NativeButton> : <>
+                          {emptyGroupsHidden ? <NativeButton className="native-action-button" onClick={() => {
+                            hideEmptyRef.current?.focus()
+                            setHideEmpty(false)
+                          }}>显示空库</NativeButton> : <>
                             <small>可以切换大类或清除搜索条件。</small>
-                            {normalizedQuery || pinnedOnly || hideEmpty ? <NativeButton className="native-action-button" onClick={() => { setQuery(''); setPinnedOnly(false); setHideEmpty(false) }}>清除搜索与筛选</NativeButton> : null}
+                            {normalizedQuery || pinnedOnly || hideEmpty ? <NativeButton className="native-action-button" onClick={(event) => {
+                              // 空态操作完成后按钮会消失，把焦点交给仍可操作的控件。
+                              const nextFocus = event.detail === 0 ? catalogSearchRef.current : hideEmptyRef.current
+                              nextFocus?.focus()
+                              setQuery('')
+                              setPinnedOnly(false)
+                              setHideEmpty(false)
+                            }}>清除搜索与筛选</NativeButton> : null}
                           </>}
                         </div>
                       ) : null}

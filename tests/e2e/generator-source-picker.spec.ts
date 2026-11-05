@@ -438,3 +438,32 @@ test('applying waits for the single save and retains the draft after an error fo
   await expect(trigger).toContainText('资料库 2')
   expect(requests).toBe(2)
 })
+
+test('short catalog keeps search visible and restores focus after empty actions', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await openCategories(page, { groups: [
+    ...Array.from({ length: 24 }, (_, index) => ({ id: index + 1, name: `工作资料 ${index + 1}`, categoryId: 1 })),
+    { id: 25, name: '学习空库', categoryId: 2, itemCount: 0, enabledCount: 0 },
+  ], settings: { generationSourceScope: { kind: 'group', categoryId: 1, groupId: 24 } } })
+  await page.locator('.mobile-nav [data-mobile-tab-value="generator"]').click()
+  const dialog = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  const library = dialog.getByRole('radio', { name: '素材库', exact: true })
+  if (!await library.isChecked()) await library.click()
+  const search = dialog.getByRole('searchbox', { name: '查找生成范围', exact: true })
+  await expect(search).toBeFocused()
+  // 等自动定位执行后，确认短屏上的搜索仍在可视区。
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await expect(search).toBeInViewport({ ratio: 0.99 })
+
+  await search.fill('无匹配资料')
+  await dialog.getByRole('button', { name: '清除搜索与筛选', exact: true }).press('Enter')
+  await expect(search).toHaveValue('')
+  await expect(search).toBeFocused()
+
+  const hideEmpty = dialog.getByRole('checkbox', { name: '隐藏空库', exact: true })
+  await hideEmpty.check()
+  await dialog.getByRole('treeitem', { name: /学习/ }).getByText('学习', { exact: true }).click()
+  await dialog.getByRole('button', { name: '显示空库', exact: true }).press('Enter')
+  await expect(hideEmpty).not.toBeChecked()
+  await expect(hideEmpty).toBeFocused()
+})
