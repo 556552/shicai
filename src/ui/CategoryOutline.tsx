@@ -2,6 +2,7 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   type CSSProperties,
   type KeyboardEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,6 +24,7 @@ export type CategoryOutlineProps = {
   mobileRootLabel?: string
   nodes: readonly CategoryOutlineNode[]
   selectedKey: string | null
+  focusSelectedOnMount?: boolean
   onSelect: (key: string) => void
   onToggle: (key: string) => void
   onReorder?: CategoryOutlineReorder
@@ -38,6 +40,7 @@ export function CategoryOutline({
   mobileRootLabel = '自定义分类',
   nodes,
   selectedKey,
+  focusSelectedOnMount = false,
   onSelect,
   onToggle,
   onReorder,
@@ -49,6 +52,7 @@ export function CategoryOutline({
   const nodeByKey = useMemo(() => new Map(nodes.map((node) => [node.key, node])), [nodes])
   const siblingMetadata = useMemo(() => categoryOutlineSiblingMetadata(nodes), [nodes])
   const rowRefs = useRef(new Map<string, HTMLDivElement>())
+  const [initialFocusKey] = useState(focusSelectedOnMount ? selectedKey : null)
   const typeaheadRef = useRef({ query: '', updatedAt: 0 })
   const [focusState, setFocusState] = useState({ key: selectedKey ?? visibleNodes[0]?.key ?? null, selectedKey })
   const selectedNode = selectedKey ? nodeByKey.get(selectedKey) : undefined
@@ -65,11 +69,24 @@ export function CategoryOutline({
     && (!mobileNavigation.parentKey || nodeByKey.has(mobileNavigation.parentKey))
     ? mobileNavigation.parentKey
     : selectedNode?.parentKey ?? null
+  if (mobileNavigation.selectedKey !== selectedKey) {
+    // 切换选中项后丢弃旧的下钻位置，回到相同范围也不会复用旧分支。
+    setMobileNavigation({ parentKey: mobileParentKey, selectedKey })
+  }
+
+  useLayoutEffect(() => {
+    if (initialFocusKey === null) return
+    const row = rowRefs.current.get(initialFocusKey)
+    const target = row?.getClientRects().length
+      ? row
+      : rootRef.current?.querySelector<HTMLButtonElement>('.category-outline-mobile-select[aria-current="page"]')
+    target?.focus()
+  }, [initialFocusKey, rootRef])
 
   const focusNode = (key: string | undefined) => {
     if (!key) return
     setFocusState({ key, selectedKey })
-    window.requestAnimationFrame(() => rowRefs.current.get(key)?.focus({ preventScroll: !treeOnly }))
+    window.requestAnimationFrame(() => rowRefs.current.get(key)?.focus())
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>, node: CategoryOutlineNode) => {

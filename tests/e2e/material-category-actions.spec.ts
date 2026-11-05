@@ -6,6 +6,7 @@ const row = (page: Page, mobile = false) => page.locator(`.material-category-out
 
 test('category tools reclaim idle space, open on one click and restore focus after dismissal', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
+  test.skip(!await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches), 'hover controls require a fine pointer')
   await openCategories(page, { categoryNames: { 2: longName } })
   const category = row(page)
   await page.mouse.move(1, 1)
@@ -65,6 +66,46 @@ test('category menu actions preserve selection, editing space and pinned state',
   await expect(category.getByRole('button', { name: '拖动排序 学习', exact: true })).toHaveCount(0)
   await category.getByRole('button', { name: '取消移动', exact: true }).click()
   await expect(category).toHaveAttribute('draggable', 'true')
+})
+
+test('deep sidebar markers and controls fit the minimum width at large text sizes', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  const state = await openCategories(page, { groups: [
+    { id: 1, name: '父级素材库', categoryId: 108, contentMode: 'modules' },
+    { id: 2, name: '名称较长的二级素材库', categoryId: 108, parentGroupId: 1 },
+  ] })
+  const categories = Array.from({ length: 9 }, (_, index) => ({
+    ...state.data.categories[0], id: 100 + index, parentId: index === 0 ? 1 : 99 + index, name: `深层分类 ${index + 1}`,
+  }))
+  state.data.categories.push(...categories)
+  const resizer = page.getByRole('separator', { name: '调整分类栏宽度' })
+  await resizer.press('Home')
+  await expect(resizer).toHaveAttribute('aria-valuenow', '220')
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((entry) => entry.startsWith('random-token-studio-material-category-outline-v1:library:'))!
+    const preference = JSON.parse(localStorage.getItem(key)!)
+    localStorage.setItem(key, JSON.stringify({ ...preference, collapsed: [] }))
+  })
+  await page.reload()
+  const tree = page.getByRole('tree', { name: '分类与素材库', exact: true })
+  await tree.locator('[data-category-key="library:1"]').press('ArrowRight')
+
+  const deepestCategory = tree.locator('[data-category-key="category:108"]')
+  const rowHeight = await deepestCategory.evaluate((row) => row.getBoundingClientRect().height)
+  await deepestCategory.focus()
+  expect(await deepestCategory.evaluate((row) => row.getBoundingClientRect().height)).toBe(rowHeight)
+  for (const fontSize of [16, 32]) {
+    await page.evaluate((size) => { document.documentElement.style.fontSize = `${size}px` }, fontSize)
+    for (const row of [deepestCategory, tree.locator('[data-category-key="library:1"]'), tree.locator('[data-category-key="library:2"]')]) {
+      await expect.poll(() => row.evaluate((element) => {
+        const name = element.querySelector('.category-outline-label')!
+        const marker = element.querySelector('.category-outline-marker-label')!
+        const controls = element.querySelector('.category-outline-actions')
+        return name.clientWidth >= 24 && marker.clientWidth >= marker.scrollWidth
+          && (!controls || controls.scrollWidth <= controls.clientWidth + 1)
+      })).toBe(true)
+    }
+  }
 })
 
 test.describe('touch category tools', () => {

@@ -95,26 +95,41 @@ test.describe('touch category ordering', () => {
     test.skip(browserName !== 'chromium', '真实触摸拖动通过 Chromium CDP 派发')
     const state = await openCategories(page)
     const handle = row(page, 2, true).getByRole('button', { name: '拖动排序 学习', exact: true })
-    // 同时露出起点与目标，落点避开列表边缘的自动滚动区。
-    await row(page, 1, true).evaluate(element => {
-      const list = element.closest('.material-category-list')!
-      list.scrollTop += element.getBoundingClientRect().top - list.getBoundingClientRect().top + 4
-    })
-    await expect(handle).toBeInViewport({ ratio: 1 })
-    const from = await handle.boundingBox()
-    const to = await row(page, 1, true).boundingBox()
+    const target = row(page, 1, true)
+    async function positionTouchDrag() {
+      await target.evaluate((element) => {
+        const list = element.closest('.material-category-list')!
+        list.scrollTop += element.getBoundingClientRect().top - list.getBoundingClientRect().top
+      })
+      await handle.evaluate((element) => {
+        const list = element.closest('.material-category-list')!
+        list.scrollTop += Math.max(0, element.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom + 2)
+      })
+      await expect(handle).toBeInViewport({ ratio: 1 })
+      const from = (await handle.boundingBox())!
+      return { x: from.x + from.width / 2, y: from.y + from.height / 2 }
+    }
     const session = await page.context().newCDPSession(page)
     // 使用可信触摸事件，验证 pointer capture 与 touch-action，而非直接调用业务回调。
-    const x = from!.x + from!.width / 2
-    const y = from!.y + from!.height / 2
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 12 }] })
+    const first = await positionTouchDrag()
+    const initialScroll = await target.evaluate(element => element.closest('.material-category-list')!.scrollTop)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [first] })
+    const heldScroll = await target.evaluate(async (element) => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      return element.closest('.material-category-list')!.scrollTop
+    })
+    expect(heldScroll).toBe(initialScroll)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: first.x, y: first.y - 12 }] })
     await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
     await expect(row(page, 2, true)).not.toHaveAttribute('data-dragging', 'true')
     expect(state.moves).toHaveLength(0)
-    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
-    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 12 }] })
-    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: to!.x + 70, y: to!.y + to!.height / 4 }] })
+    const retry = await positionTouchDrag()
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [retry] })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: retry.x, y: retry.y - 12 }] })
+    // 拖动可能滚动列表，移动后按实时位置落在目标行的上半区。
+    const to = (await target.boundingBox())!
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: to.x + 70, y: to.y + to.height / 2 - 2 }] })
+    await expect(target).toHaveAttribute('data-drop-position', 'before')
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await session.detach()
     await expectRoots(page, ['学习', '工作', '生活', '归档'], true)

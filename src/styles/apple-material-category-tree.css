@@ -26,6 +26,64 @@
   min-height: 0;
 }
 
+.material-library-page .material-category-outline {
+  container: material-category-tree / inline-size;
+}
+
+/* 深层缩进随栏宽和字号收敛，避免挤掉库名与类型。 */
+.material-library-page .material-category-outline .category-outline-row {
+  grid-template-columns: min(var(--category-disclosure-size, 20px), max(44px, 25%)) minmax(0, 1fr) auto auto;
+  padding-inline: calc(var(--apple-space-1-5) + min(var(--category-outline-indent), max(0px, 100% - 10rem))) var(--apple-space-2);
+}
+
+.material-library-page .material-category-outline .category-outline-row > :is(.category-outline-disclosure, .category-outline-disclosure-placeholder) {
+  width: 100%;
+  min-width: 0;
+}
+
+@container material-category-tree (max-width: 20rem) {
+  .category-outline-row:not([aria-level="1"], [aria-level="2"]) {
+    --material-category-tools-column: 1 / -1;
+    --material-category-idle-tools-display: inline-flex;
+  }
+}
+
+@container material-category-tree (max-width: 14.5rem) {
+  .category-outline-row {
+    --material-category-tools-column: 1 / -1;
+    --material-category-idle-tools-display: inline-flex;
+  }
+}
+
+.material-library-page .material-category-outline .category-outline-row > .category-outline-actions {
+  grid-column: var(--material-category-tools-column, auto);
+  justify-self: end;
+  max-width: 100%;
+}
+
+.material-library-page .material-category-outline .category-outline-row:has(select) > .category-outline-actions {
+  grid-column: var(--material-category-tools-column, 2 / -1);
+}
+
+.material-library-page .material-category-outline .category-outline-row :is(.category-outline-actions, .material-category-actions) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+@media (pointer: coarse) {
+  .material-library-page .material-category-outline .category-outline-row > .category-outline-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* 另起一行时先留出操作空间，悬停和拖动不会改变落点。 */
+  .material-library-page .material-category-outline .category-outline-row:not(:hover, :focus-within) > .category-outline-actions:not(:has([aria-expanded="true"], select)) {
+    display: var(--material-category-idle-tools-display, none);
+    visibility: hidden;
+  }
+}
+
 .material-category-resizer {
   position: absolute;
   z-index: 2;

@@ -6,7 +6,7 @@ export type ReorderableNode = { key: string; parentKey?: string | null; draggabl
 export type ReorderList = (sourceKey: string, targetKey: string, position: 'before' | 'after') => void
 
 type DropTarget = { key: string; position: 'before' | 'after'; axis: 'x' | 'y'; edge: 'top' | 'bottom' | 'left' | 'right' }
-type PointerDrag = { pointerId: number; handle: HTMLButtonElement; x: number; y: number; frame: number; scrollParent: HTMLElement | null }
+type PointerDrag = { pointerId: number; handle: HTMLButtonElement; x: number; y: number; frame: number; tick: () => void; scrollParent: HTMLElement | null }
 const INTERACTIVE_ELEMENTS = 'button, input, textarea, select, a, [contenteditable="true"]'
 const SCROLL_EDGE = 32
 
@@ -173,8 +173,6 @@ export function useReorderableList(
     while (scrollParent && !(scrollParent.scrollHeight > scrollParent.clientHeight
       && /auto|scroll/.test(window.getComputedStyle(scrollParent).overflowY))) scrollParent = scrollParent.parentElement
     scrollParent ??= document.scrollingElement as HTMLElement | null
-    const pointer: PointerDrag = { pointerId: event.pointerId, handle, x: event.clientX, y: event.clientY, frame: 0, scrollParent }
-    pointerRef.current = pointer
     const tick = () => {
       if (pointerRef.current !== pointer) return
       const root = rootRef.current
@@ -197,7 +195,8 @@ export function useReorderableList(
       }
       pointer.frame = window.requestAnimationFrame(tick)
     }
-    pointer.frame = window.requestAnimationFrame(tick)
+    const pointer: PointerDrag = { pointerId: event.pointerId, handle, x: event.clientX, y: event.clientY, frame: 0, tick, scrollParent }
+    pointerRef.current = pointer
   }
 
   function cancelPointerDrag(event: PointerEvent<HTMLButtonElement>) {
@@ -214,6 +213,10 @@ export function useReorderableList(
       onPointerMove: (event: PointerEvent<HTMLButtonElement>) => {
         const pointer = pointerRef.current
         if (pointer?.pointerId !== event.pointerId) return
+        // 真正移动后才启动边缘滚动，按住列表边缘的手柄时不会先改变落点。
+        if (!pointer.frame && (pointer.x !== event.clientX || pointer.y !== event.clientY)) {
+          pointer.frame = window.requestAnimationFrame(pointer.tick)
+        }
         pointer.x = event.clientX
         pointer.y = event.clientY
       },

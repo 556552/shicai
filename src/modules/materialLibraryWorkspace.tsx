@@ -137,7 +137,7 @@ export function MaterialLibraryWorkspace({
   const [newGroupName, setNewGroupName] = useState('')
   const [newGroupDescription, setNewGroupDescription] = useState('')
   const [newGroupContentMode, setNewGroupContentMode] = useState<'direct' | 'modules'>('direct')
-  const [hierarchyContext, setHierarchyContext] = useState<{ categoryFilter: MaterialCategoryFilter; libraryId?: number; libraryName?: string; requestVersion?: number } | null>(null)
+  const [hierarchyContext, setHierarchyContext] = useState<{ categoryFilter: MaterialCategoryFilter; libraryId?: number; libraryName?: string; requestVersion?: number; focusOutline?: boolean } | null>(null)
   const [handledLibraryRequest, setHandledLibraryRequest] = useState<number | null>(null)
   const newGroupNameHelpId = useId()
   const [newGroupCategoryId, setNewGroupCategoryId] = useState<number | null>(null)
@@ -477,9 +477,9 @@ export function MaterialLibraryWorkspace({
     setOrganizing(false)
   }
 
-  function openLibrary(group: MaterialGroup, event?: MouseEvent<HTMLButtonElement>) {
+  function openLibrary(group: MaterialGroup, event?: MouseEvent<HTMLButtonElement>, focusOutline = false) {
     if (busy || !statusOk) return
-    if (group.contentMode === 'modules') setHierarchyContext({ categoryFilter: group.categoryId ?? 'unclassified', libraryId: group.id })
+    if (group.contentMode === 'modules') setHierarchyContext({ categoryFilter: group.categoryId ?? 'unclassified', libraryId: group.id, focusOutline })
     else void onOpenGroup(group.id, event)
   }
 
@@ -616,7 +616,7 @@ export function MaterialLibraryWorkspace({
     filter = effectiveCategoryFilter,
     selectCategory = showCategory,
     libraryId: number | null = null,
-    selectLibrary = openLibrary,
+    selectLibrary = (group: MaterialGroup) => openLibrary(group, undefined, true),
     disableLibraryOrder = libraryOrderDisabled,
   ) {
     const selectedKey = libraryId !== null ? `library:${libraryId}` : typeof filter === 'number' ? `category:${filter}` : filter === 'unclassified' ? filter : null
@@ -712,6 +712,7 @@ export function MaterialLibraryWorkspace({
               className="material-category-outline"
               mobileRootLabel="分类与素材库"
               selectedKey={selectedKey}
+              focusSelectedOnMount={hierarchyContext?.focusOutline && libraryId === hierarchyContext.libraryId}
               reorderDisabled={categoryOrderDisabled}
               canReorder={(sourceKey, targetKey) => {
                 if (sourceKey.startsWith('category:')) return targetKey.startsWith('category:')
