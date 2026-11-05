@@ -200,7 +200,6 @@ export function GeneratorSourcePicker({
   const pinnedCategorySet = useMemo(() => new Set(pinnedCategoryIds), [pinnedCategoryIds])
   const pinnedGroupSet = useMemo(() => new Set(pinnedGroupIds), [pinnedGroupIds])
   const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const hasOpenedPicker = useRef(false)
   const openedFromNavigation = Boolean(onCloseCategoryDialog)
   const [open, setOpen] = useState(openedFromNavigation)
   const [query, setQuery] = useState('')
@@ -214,10 +213,10 @@ export function GeneratorSourcePicker({
   const [draft, setDraft] = useState<GenerationSourceScope | null>(() => scope ?? fallbackScope(groups))
   const [categoryKey, setCategoryKey] = useState<CategoryKey>(() => categoryKeyForScope(hierarchySource ?? scope, groups))
   // 节点抽取与整个分类的素材合池是独立语义，不能共用同一份草稿。
-  const [nodeDraft, setNodeDraft] = useState<MaterialNodeDrawRequest['source'] | null>(() => {
-    if (!openedFromNavigation || hierarchySource?.kind === 'category') return hierarchySource ?? null
-    return categoryNodeSource(categoryKey)
-  })
+  const defaultNodeDraft = (key: CategoryKey) => onHierarchySourceChange && hierarchySource?.kind !== 'category'
+    ? categoryNodeSource(key)
+    : hierarchySource ?? null
+  const [nodeDraft, setNodeDraft] = useState<MaterialNodeDrawRequest['source'] | null>(() => openedFromNavigation ? defaultNodeDraft(categoryKey) : hierarchySource ?? null)
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories, pinnedCategorySet), [categories, pinnedCategorySet])
   const outlinePreference = useMaterialCategoryOutlinePreference(dbConfig, 'generator', categories, categoryIndex)
   const groupById = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups])
@@ -298,12 +297,11 @@ export function GeneratorSourcePicker({
   }
   const openPicker = () => {
     const nextCategoryKey = categoryKeyForScope(hierarchySource ?? scope, groups)
-    // 首次从生成设置打开时先浏览分类，之后继续定位到已应用的范围。
-    const opensInCategory = !hasOpenedPicker.current && Boolean(onHierarchySourceChange)
-    hasOpenedPicker.current = true
+    // 每次都从当前范围所在的分类开始，应用前只更新弹窗草稿。
+    const nextNodeDraft = defaultNodeDraft(nextCategoryKey)
     setDraft(scope ?? fallbackScope(groups))
-    setNodeDraft(opensInCategory && hierarchySource?.kind !== 'category' ? categoryNodeSource(nextCategoryKey) : hierarchySource ?? null)
-    setAdvanced(!opensInCategory && !hierarchySource && (scope?.kind === 'category' || scope?.kind === 'custom'))
+    setNodeDraft(nextNodeDraft)
+    setAdvanced(!nextNodeDraft && (scope?.kind === 'category' || scope?.kind === 'custom'))
     setCategoryKey(nextCategoryKey)
     outlinePreference.revealCategory(categoryIdFromKey(nextCategoryKey))
     setQuery('')
@@ -441,10 +439,16 @@ export function GeneratorSourcePicker({
                   label="生成范围类型"
                   value={nodeCategory ? 'category' : !nodeDraft && draft?.kind === 'smartView' ? 'smartView' : 'group'}
                   onChange={(kind) => {
-                    setAdvanced(false)
+                    // 素材库页签也承载整个大类和自定义组合，切回时可以继续编辑草稿。
+                    const editAdvancedScope = kind === 'group' && (draft?.kind === 'category' || draft?.kind === 'custom')
+                    setAdvanced(editAdvancedScope)
                     if (kind === 'category') {
                       setPinnedOnly(false); setHideEmpty(false); setQuery('')
                       setNodeDraft(categoryNodeSource(categoryKey))
+                    }
+                    else if (editAdvancedScope) {
+                      setNodeDraft(null)
+                      setCategoryKey(categoryKeyForScope(draft, groups))
                     }
                     else changeKind(kind)
                   }}

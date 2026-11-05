@@ -112,13 +112,15 @@ for (const mobile of [false, true]) {
     await expect(trigger).toContainText('资料库 4')
     await expect.poll(() => state.settingsWrites.at(-1)?.generationSourceScope).toMatchObject({ kind: 'group', groupId: 4 })
     await trigger.click()
-    await expect(dialog.getByRole('radio', { name: '素材库', exact: true })).toBeChecked()
+    await expect(dialog.getByRole('radio', { name: '分类', exact: true })).toBeChecked()
+    await expect(dialog.getByRole('treeitem', { name: /学习$/ })).toHaveAttribute('aria-selected', 'true')
+    await dialog.getByRole('radio', { name: '素材库', exact: true }).click()
     await expect(row(4)).toHaveAttribute('aria-checked', 'true')
   })
 }
 
 test('custom source drafts survive category, pin and empty filters and search across categories in saved order', async ({ page }) => {
-  const { apply, dialog, row, rows, search, state } = await openPicker(page)
+  const { apply, dialog, row, rows, search, state, trigger } = await openPicker(page)
   const pinned = dialog.getByRole('checkbox', { name: '仅看置顶', exact: true })
   const hideEmpty = dialog.getByRole('checkbox', { name: '隐藏空库', exact: true })
   await expect(pinned).not.toBeChecked()
@@ -147,6 +149,11 @@ test('custom source drafts survive category, pin and empty filters and search ac
   await apply.click()
   await expect(dialog).toBeHidden()
   await expect.poll(() => state.settingsWrites.at(-1)?.generationSourceScope).toEqual({ kind: 'custom', groupIds: [1, 4] })
+  await trigger.click()
+  await expect(dialog.getByRole('radio', { name: '分类', exact: true })).toBeChecked()
+  await dialog.getByRole('radio', { name: '素材库', exact: true }).click()
+  await expect(dialog.getByRole('radio', { name: '自定义组合', exact: true })).toBeChecked()
+  await expect(row(4)).toHaveAttribute('aria-checked', 'true')
 })
 
 test('applying waits for the single save and retains the draft after an error for retry', async ({ page }) => {
