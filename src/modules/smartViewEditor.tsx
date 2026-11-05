@@ -1,5 +1,5 @@
 import { Check, Eye, Plus, Save, Trash2, X } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NativeButton, NativeMenu, NativeSegmentedControl, NativeTextField } from '../ui/native'
 import type { MaterialGroup } from './appSupport'
 import {
@@ -22,6 +22,7 @@ export type SmartViewSourcePanelProps = {
   selectedId: number | null
   views: SmartView[]
   onDelete: (id: number) => Promise<void>
+  onEditingChange: (editing: boolean) => void
   onPreview: (draft: SmartViewDraft) => Promise<SmartViewPreview>
   onSave: (draft: SmartViewDraft) => Promise<SmartView>
   onSelect: (id: number) => void
@@ -48,6 +49,7 @@ export function SmartViewSourcePanel({
   selectedId,
   views,
   onDelete,
+  onEditingChange,
   onPreview,
   onSave,
   onSelect,
@@ -57,9 +59,18 @@ export function SmartViewSourcePanel({
   const [working, setWorking] = useState(false)
   const [deletePendingId, setDeletePendingId] = useState<number | null>(null)
   const [error, setError] = useState('')
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
 
+  const openEditor = (draft: SmartViewDraft | null) => {
+    setEditor(draft)
+    onEditingChange(draft !== null)
+  }
   const editView = (view: SmartView) => {
-    setEditor(cloneSmartViewDraft(view))
+    openEditor(cloneSmartViewDraft(view))
     setPreview(null)
     setError('')
   }
@@ -95,8 +106,10 @@ export function SmartViewSourcePanel({
     }
     void runEditorAction(async () => {
       const saved = await onSave(editor)
+      // 集合保存仍生效，已经离开的页签不再改动弹窗草稿。
+      if (!mounted.current) return
       onSelect(saved.id)
-      setEditor(null)
+      openEditor(null)
       setPreview(null)
     })
   }
@@ -112,7 +125,7 @@ export function SmartViewSourcePanel({
     void runEditorAction(async () => {
       await onDelete(id)
       setDeletePendingId(null)
-      if (editor?.id === id) setEditor(null)
+      if (editor?.id === id && mounted.current) openEditor(null)
     })
   }
 
@@ -121,7 +134,7 @@ export function SmartViewSourcePanel({
       <div className="smart-view-editor">
         <div className="smart-view-editor-heading">
           <span><strong>{editor.id ? '编辑智能集合' : '新建智能集合'}</strong><small>条件会实时作用于原素材，不复制内容</small></span>
-          <NativeButton className="native-icon-action" type="button" title="关闭编辑" onClick={() => setEditor(null)}><X size={16} /></NativeButton>
+          <NativeButton className="native-icon-action" type="button" title="关闭编辑" disabled={working} onClick={() => openEditor(null)}><X size={16} /></NativeButton>
         </div>
         <div className="smart-view-editor-basics">
           <NativeTextField
@@ -280,7 +293,7 @@ export function SmartViewSourcePanel({
     <div className="smart-view-source-panel">
       <div className="smart-view-source-toolbar">
         <span><strong>智能集合</strong><small>保存筛选规则，内容随素材与使用记录自动变化</small></span>
-        <NativeButton className="native-action-button" type="button" disabled={disabled} onClick={() => setEditor(emptySmartViewDraft())}><Plus size={15} /><span>新建</span></NativeButton>
+        <NativeButton className="native-action-button" type="button" disabled={disabled} onClick={() => openEditor(emptySmartViewDraft())}><Plus size={15} /><span>新建</span></NativeButton>
       </div>
       <div className="smart-view-list" role="radiogroup" aria-label="智能集合">
         {views.map((view) => (
@@ -299,7 +312,7 @@ export function SmartViewSourcePanel({
           <div className="generator-source-empty">
             <strong>还没有智能集合</strong>
             <small>可以从“最近七天加入”“OCR 待校对”等示例快速创建。</small>
-            <NativeButton className="native-action-button primary" type="button" onClick={() => setEditor(emptySmartViewDraft())}><Plus size={15} /><span>创建第一个集合</span></NativeButton>
+            <NativeButton className="native-action-button primary" type="button" disabled={disabled} onClick={() => openEditor(emptySmartViewDraft())}><Plus size={15} /><span>创建第一个集合</span></NativeButton>
           </div>
         ) : null}
       </div>

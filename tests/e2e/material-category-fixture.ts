@@ -66,7 +66,7 @@ export async function openCategories(page: Page, options: { groups?: FixtureGrou
     }
     if (command === 'load_material_page') response = { items, total: 1, limit: 60, offset: 0, hasMore: false }
     if (command === 'load_items_for_groups') response = items
-    if (['list_import_sessions', 'load_config_templates', 'list_auto_tag_rules'].includes(command ?? '')) response = []
+    if (['list_import_sessions', 'load_config_templates', 'list_auto_tag_rules', 'list_smart_views'].includes(command ?? '')) response = []
     if (command === 'load_workflow_launcher_state') response = { completedAt: null, dismissedAt: null, eligibleForFirstRun: false, instances: [], mode: 'off', onboardingVersion: 1 }
     if (command === 'load_history_page' || command === 'load_tag_center' || command === 'load_quote_page') response = { items: [], tags: [], total: 0, hasMore: false }
     if (command === 'list_background_assets') response = { items: [], total: 0, limit: 60, offset: 0, hasMore: false, summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 } }

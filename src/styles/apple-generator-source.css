@@ -67,8 +67,7 @@
 .generator-source-dialog > .native-dialog-body { padding: var(--apple-space-3); display: flex; overflow: hidden; }
 /* 搜索和确认固定在列表外；分类与素材各自滚动，不把应用按钮推到长列表底部。 */
 .generator-source-content { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: var(--apple-space-2); }
-.generator-source-content > :not(.generator-source-browser, .smart-view-source-panel) { flex-shrink: 0; }
-.generator-source-content > .smart-view-source-panel { overflow: auto; }
+.generator-source-content > :not(.generator-source-browser) { flex-shrink: 0; }
 .generator-source-mode .native-segmented { width: 100%; }
 .generator-source-mode .native-segmented-option { flex: 1; }
 .generator-source-browser { min-height: 0; flex: 1; display: grid; overflow: hidden; }
@@ -90,6 +89,10 @@
   .generator-source-browser.material-library-browser { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, min(180px, 36%)) minmax(0, 1fr); }
   .generator-source-browser .material-category-sidebar { border-right: 0; border-bottom: 1px solid var(--apple-separator); padding-inline-end: 0; }
   .generator-source-search { min-height: var(--apple-touch-height); }
+}
+@media (max-width: 360px), (max-width: 780px) and (max-height: 740px) {
+  .generator-source-browser .material-library-catalog { overflow: auto; }
+  .generator-source-groups { flex: none; overflow: visible; }
 }
 .smart-view-source-panel,
 .smart-view-editor {
