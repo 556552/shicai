@@ -55,12 +55,18 @@ async function loadNodeCandidates(conn, payload) {
     const mode = payload.source.contentMode ?? 'modules'
     candidates = materialHierarchyLibraries(groups, categoryIds, mode)
   }
-  const selection = resolveMaterialHierarchySelection(candidates, payload.candidateIds)
-  if (selection.unavailableIds.length) throw new Error('指定节点中包含不属于当前范围或没有可用素材的素材库，请重新选择')
+  const selection = resolveMaterialHierarchySelection(candidates, payload.candidateIds, payload.target)
+  if (selection.unavailableIds.length) {
+    throw new Error(payload.target === 'library'
+      ? '指定节点中包含不属于当前范围或已不可用的素材库，请重新选择'
+      : '指定节点中包含不属于当前范围或没有可用素材的素材库，请重新选择')
+  }
   candidates = selection.nodes
   if (!candidates.length) throw new Error(payload.target === 'module' ? '当前素材库没有可用模块，请先添加模块和素材' : '当前分类没有可用素材库')
+  // 分类抽库的候选取决于库结构。素材数量变化不影响抽库，结果可使用重读时的数量。
   const signature = createHash('sha256').update(JSON.stringify(candidates.map((group) => [
-    group.id, group.parentGroupId, group.categoryId, group.contentMode, group.aggregateEnabledCount, group.updatedAt,
+    group.id, group.parentGroupId, group.categoryId, group.contentMode,
+    ...(payload.target === 'library' ? [group.name] : [group.aggregateEnabledCount, group.updatedAt]),
   ]))).digest('hex').slice(0, 24)
   return { candidates, signature }
 }
@@ -75,6 +81,8 @@ export function createMaterialNodeSelection({ withReadConn, generate }) {
     }, prepared.candidates.map((node) => ({ id: node.id, value: node.name, weight: 1, uniqueKey: `${payload.target}:${node.id}`, item: node })), {})
     const current = await withReadConn((conn) => loadNodeCandidates(conn, payload))
     if (current.signature !== prepared.signature) throw Object.assign(new Error('生成期间素材库结构已变化，请重新抽取'), { statusCode: 409, code: 'RANDOM_SOURCE_CHANGED' })
-    return { nodes: result.selections.map((selection) => selection.item), meta: { ...result.meta, target: payload.target, sourceSignature: prepared.signature }, diagnostics: result.diagnostics }
+    const currentById = payload.target === 'library' ? new Map(current.candidates.map((group) => [group.id, group])) : null
+    const nodes = result.selections.map((selection) => currentById?.get(selection.id) ?? selection.item)
+    return { nodes, meta: { ...result.meta, target: payload.target, sourceSignature: prepared.signature }, diagnostics: result.diagnostics }
   }
 }

@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Route } from '@playwright/test'
+import { expect, test, type Locator, type Page, type Route } from '@playwright/test'
 import { openCategories } from './material-category-fixture'
 import type { GenerationHistory } from '../../src/modules/appSupport'
 
@@ -10,17 +10,18 @@ const groups = [
 ]
 const item = (groupId: number, id = groupId * 100) => ({ id, groupId, itemType: 'text', title: null, value: `来自素材库 ${groupId} 的内容 ${id}`, tags: [], enabled: true, weight: 1, revision: 1, assetCount: 0, createdAt: '2026-11-04 10:00:00', updatedAt: '2026-11-04 10:00:00' })
 
-async function chooseCategory(page: Page, name = '工作') {
+async function chooseCategory(page: Page, name = '工作', checkPicker?: (picker: Locator) => Promise<void>) {
   await page.getByRole('button', { name: '选择生成范围', exact: true }).click()
   const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
   await picker.getByRole('radio', { name: '分类', exact: true }).click()
   await picker.locator('.category-outline-label').filter({ hasText: new RegExp(`^${name}$`) }).filter({ visible: true }).click()
+  await checkPicker?.(picker)
   await picker.getByRole('button', { name: '应用范围', exact: true }).click()
   await expect(picker).toBeHidden()
 }
 
-async function openHierarchy(page: Page) {
-  const state = await openCategories(page, { groups })
+async function openHierarchy(page: Page, options: { catalog?: typeof groups; checkCategoryPicker?: (picker: Locator) => Promise<void> } = {}) {
+  const state = await openCategories(page, { groups: options.catalog ?? groups })
   const draws: Array<Record<string, unknown>> = []
   const generations: Array<Record<string, unknown>> = []
   const histories: Array<Record<string, unknown>> = []
@@ -63,7 +64,7 @@ async function openHierarchy(page: Page) {
   await expect(page.getByRole('radio', { name: '分类逐层生成', exact: true })).toHaveCount(0)
   const scopeWrites = () => state.settingsWrites.filter((settings) => Object.hasOwn(settings, 'generationSourceScope')).length
   const previousScopeWrites = scopeWrites()
-  await chooseCategory(page)
+  await chooseCategory(page, '工作', options.checkCategoryPicker)
   expect(scopeWrites()).toBe(previousScopeWrites)
   const workspace = page.getByRole('region', { name: '分类逐层生成', exact: true })
   await expect(workspace).toBeVisible()
@@ -72,6 +73,47 @@ async function openHierarchy(page: Page) {
   expect(generations).toHaveLength(0)
   return { workspace, draws, generations, histories, state, failContents: (value: boolean) => { failContent = value }, failModules: (value: boolean) => { failModule = value } }
 }
+
+test('the category tab selects only categories and draws empty top-level libraries', async ({ page }) => {
+  const { workspace, draws, generations, histories } = await openHierarchy(page, {
+    catalog: [...groups,
+      { id: 20, name: '空普通库', categoryId: 1, contentMode: 'direct', itemCount: 0, enabledCount: 0 },
+      { id: 30, name: '空父库', categoryId: 1, contentMode: 'modules', itemCount: 0, enabledCount: 0, moduleCount: 0, availableModuleCount: 0, aggregateItemCount: 0, aggregateEnabledCount: 0 },
+    ],
+    checkCategoryPicker: async (picker) => {
+      await expect(picker.locator('.generator-category-outline')).toBeVisible()
+      await expect(picker.locator('.generator-source-groups').filter({ visible: true })).toHaveCount(0)
+      await expect(picker.getByText('4 个顶层素材库', { exact: true })).toBeVisible()
+    },
+  })
+  const generate = workspace.getByTestId('generation-submit')
+  const count = workspace.getByRole('spinbutton', { name: '生成数量', exact: true })
+  await workspace.getByRole('checkbox', { name: '允许重复', exact: true }).uncheck()
+  await count.fill('5')
+  await expect(generate).toBeDisabled()
+  await count.fill('4')
+  await expect(generate).toBeEnabled()
+  await generate.click()
+
+  const cards = workspace.locator('[data-generation-library-id]')
+  await expect(cards).toHaveCount(4)
+  await expect(cards.filter({ hasText: /条(?:可用)?素材/ })).toHaveCount(0)
+  expect(await cards.evaluateAll((entries) => entries.map((entry) => Number(entry.getAttribute('data-generation-library-id'))).sort((a, b) => a - b))).toEqual([1, 10, 20, 30])
+  expect(draws).toEqual([expect.objectContaining({ source: expect.objectContaining({ kind: 'category', categoryId: 1, contentMode: 'all' }), target: 'library', count: 4, allowRepeat: false })])
+  expect(draws[0]).not.toHaveProperty('candidateIds')
+
+  const stage = page.getByRole('dialog', { name: '素材库生成', exact: true })
+  await workspace.getByRole('button', { name: '打开 空普通库 的生成设置', exact: true }).click()
+  await expect(stage.getByText('当前素材库没有可用素材', { exact: true })).toBeVisible()
+  await expect(stage.getByTestId('generation-submit')).toBeDisabled()
+  await stage.getByRole('button', { name: '返回上一级', exact: true }).click()
+  await workspace.getByRole('button', { name: '打开 空父库 的生成设置', exact: true }).click()
+  await expect(stage.getByText('当前没有可用素材库', { exact: true })).toBeVisible()
+  await expect(stage.getByTestId('generation-submit')).toBeDisabled()
+  expect(draws).toHaveLength(1)
+  expect(generations).toHaveLength(0)
+  expect(histories).toHaveLength(0)
+})
 
 test('one generation workspace previews each stage and closing returns one level with results intact', async ({ page }, testInfo) => {
   const { workspace, draws, generations, histories } = await openHierarchy(page)

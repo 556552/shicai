@@ -38,7 +38,7 @@ async function fixture(t) {
   const commands = createRandomRepository(context)
   const draw = (payload) => commands.generate_material_node_selection(schemas.generate_material_node_selection(payload))
   const generate = (source, filters) => commands.generate_random_selection({ source, rule: { count: 1, allowRepeat: false, seed: 'hierarchy', filters } })
-  return { db, context, categoryId, childCategoryId, direct, library, module, otherModule, unrelated, directItem, item, secondItem, unrelatedItem, draw, generate }
+  return { db, context, categoryId, childCategoryId, direct, library, module, otherModule, unrelated, directItem, item, secondItem, unrelatedItem, draw, generate, insert }
 }
 
 test('category/library/module stages stay inside their parent and never turn an empty selection into all', async (t) => {
@@ -56,6 +56,48 @@ test('category/library/module stages stay inside their parent and never turn an 
   await assert.rejects(f.draw({ target: 'library', source: { kind: 'category', categoryId: f.categoryId, includeDescendants: false }, count: 1 }), /没有可用素材库/)
   assert.equal((await f.db.query('SELECT COUNT(*) AS n FROM generation_history'))[0][0].n, 0)
   assert.deepEqual((await f.db.query('SELECT * FROM random_item_stats ORDER BY item_id'))[0], beforeStats)
+})
+
+test('category draws include empty top-level libraries without expanding module or content pools', async (t) => {
+  const f = await fixture(t)
+  const emptyDirect = await f.insert('INSERT INTO material_groups (name, category_id) VALUES (?, ?)', ['空普通库', f.categoryId])
+  const emptyContainer = await f.insert('INSERT INTO material_groups (name, category_id, content_mode) VALUES (?, ?, ?)', ['空模块式库', f.childCategoryId, 'modules'])
+  const emptyModule = await f.insert('INSERT INTO material_groups (name, category_id, parent_group_id) VALUES (?, ?, ?)', ['空模块', f.childCategoryId, f.library])
+  const archived = await f.insert('INSERT INTO material_groups (name, category_id, archived) VALUES (?, ?, 1)', ['归档库', f.categoryId])
+  const deleted = await f.insert('INSERT INTO material_groups (name, category_id, deleted_at) VALUES (?, ?, ?)', ['已删除库', f.categoryId, '2026-11-04 10:00:00'])
+  const source = { kind: 'category', categoryId: f.categoryId, contentMode: 'all' }
+  const request = { target: 'library', source, count: 4, seed: 'empty-libraries' }
+  const drawn = await f.draw(request)
+  assert.deepEqual(new Set(drawn.nodes.map((node) => node.id)), new Set([f.direct, f.library, emptyDirect, emptyContainer]))
+  assert.deepEqual((await f.draw(request)).nodes.map((node) => node.id), drawn.nodes.map((node) => node.id))
+  assert.deepEqual(new Set((await f.draw({ ...request, source: { ...source, includeDescendants: false }, count: 2 })).nodes.map((node) => node.id)), new Set([f.direct, emptyDirect]))
+  assert.deepEqual(new Set((await f.draw({ ...request, source: { ...source, contentMode: 'modules' }, count: 2 })).nodes.map((node) => node.id)), new Set([f.library, emptyContainer]))
+  const explicit = await f.draw({ ...request, candidateIds: [emptyDirect, emptyContainer], count: 2 })
+  assert.deepEqual(new Set(explicit.nodes.map((node) => node.id)), new Set([emptyDirect, emptyContainer]))
+  for (const id of [f.module, archived, deleted]) {
+    await assert.rejects(f.draw({ ...request, candidateIds: [id], count: 1 }), /不属于当前范围/)
+  }
+  await assert.rejects(f.draw({ ...request, candidateIds: [], count: 1 }), /没有可用素材库/)
+  await assert.rejects(f.draw({ target: 'module', source: { kind: 'library', groupId: emptyContainer }, count: 1 }), /没有可用模块/)
+  await assert.rejects(f.draw({ target: 'module', source: { kind: 'library', groupId: f.library }, candidateIds: [emptyModule], count: 1 }), /没有可用素材/)
+  await assert.rejects(f.generate({ kind: 'group', groupId: emptyDirect,
+    selectionPath: { categoryId: f.categoryId, libraryId: emptyDirect } }), /没有可随机抽取的素材/)
+})
+
+test('adding material during category sampling does not invalidate the library draw', async (t) => {
+  const f = await fixture(t)
+  const commands = createRandomRepository({ ...f.context, generateRandomSelectionAsync: async (...args) => {
+    const result = f.context.generateRandomSelection(...args)
+    await f.db.execute('INSERT INTO material_items (group_id, value) VALUES (?, ?)', [f.direct, '抽库期间新增素材'])
+    return result
+  } })
+  const request = schemas.generate_material_node_selection({ target: 'library',
+    source: { kind: 'category', categoryId: f.categoryId, contentMode: 'direct' }, count: 1, seed: 'unchanged-pool' })
+  const before = await f.draw(request)
+  const after = await commands.generate_material_node_selection(request)
+  assert.deepEqual(after.nodes.map((node) => [node.id, node.itemCount, node.enabledCount]), [[f.direct, 2, 2]])
+  assert.equal(after.meta.sourceSignature, before.meta.sourceSignature)
+  assert.equal(after.meta.poolHash, before.meta.poolHash)
 })
 
 test('legacy category pools stay direct, explicit expansion and selected items preserve scope checks', async (t) => {

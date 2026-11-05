@@ -26,7 +26,7 @@ export function generationHierarchyReadiness(
 ) {
   const count = Number(options.count)
   const noun = target === 'library' ? '素材库' : '模块素材库'
-  const selection = resolveMaterialHierarchySelection(candidates, options.selectedIds)
+  const selection = resolveMaterialHierarchySelection(candidates, options.selectedIds, target)
   let message: string | null = null
   if (!Number.isSafeInteger(count) || count < 1 || count > MAX_GENERATION_COUNT) message = `抽取数量必须为 1 至 ${MAX_GENERATION_COUNT} 的整数`
   else if (options.selectedIds !== null && options.selectedIds.length > MAX_ARRAY_LENGTH) message = `指定${noun}最多选择 ${MAX_ARRAY_LENGTH} 个，请缩小选择范围`

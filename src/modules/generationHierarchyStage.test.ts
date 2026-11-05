@@ -21,14 +21,17 @@ describe('generation hierarchy stage requests and completed results', () => {
     const { options } = createGenerationHierarchyStage()
     expect(generationHierarchyRequest(source, 'library', options, candidates)).not.toHaveProperty('candidateIds')
     expect(() => generationHierarchyRequest(source, 'library', { ...options, selectedIds: [] }, candidates)).toThrow('请至少选择一个')
-    expect(generationHierarchyRequest(source, 'library', { ...options, selectedIds: [2] }, candidates).candidateIds).toEqual([2])
+    // 分类允许指定空顶层库。模块阶段仍要求有可生成的素材。
+    expect(generationHierarchyRequest(source, 'library', { ...options, selectedIds: [3] }, candidates).candidateIds).toEqual([3])
+    expect(generationHierarchyReadiness('module', options, [{ ...candidates[2], parentGroupId: 10 }]).canDraw).toBe(false)
   })
 
   it('rejects partly stale selections instead of silently drawing a smaller pool', () => {
     const { options } = createGenerationHierarchyStage()
-    expect(() => generationHierarchyRequest(source, 'library', { ...options, selectedIds: [1, 3] }, candidates)).toThrow('1 个已选素材库已失效')
+    const archived = [...candidates, { ...group(4), archived: true }]
+    expect(() => generationHierarchyRequest(source, 'library', { ...options, selectedIds: [1, 4] }, archived)).toThrow('1 个已选素材库已失效')
     expect(() => generationHierarchyRequest(source, 'library', { ...options, selectedIds: [1, 99] }, candidates)).toThrow('已失效')
-    expect(() => generationHierarchyRequest(source, 'library', { ...options, count: '3' }, candidates)).toThrow('最多抽取 2 个')
+    expect(() => generationHierarchyRequest(source, 'library', { ...options, count: '4' }, candidates)).toThrow('最多抽取 3 个')
     expect(() => generationHierarchyRequest(source, 'library', { ...options, count: '1.5' }, candidates)).toThrow('整数')
   })
 
@@ -61,8 +64,8 @@ it('exposes the same preflight readiness used by buttons and actual requests', (
   const { options } = createGenerationHierarchyStage()
   const ready = generationHierarchyReadiness('library', options, candidates)
   expect(ready.canDraw).toBe(true)
-  expect(ready.selection.nodes).toHaveLength(2)
-  for (const configuration of [{ ...options, selectedIds: [] }, { ...options, selectedIds: [99] }, { ...options, count: '3' }, { ...options, count: '' }]) {
+  expect(ready.selection.nodes).toHaveLength(3)
+  for (const configuration of [{ ...options, selectedIds: [] }, { ...options, selectedIds: [99] }, { ...options, count: '4' }, { ...options, count: '' }]) {
     const readiness = generationHierarchyReadiness('library', configuration, candidates)
     expect(readiness.canDraw).toBe(false)
     expect(() => generationHierarchyRequest(source, 'library', configuration, candidates)).toThrow(readiness.message!)

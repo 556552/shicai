@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { BufferedSearchField, NativeButton, NativeCheckbox, NativeSegmentedControl, NativeTextField } from '../ui/native'
 import { MAX_GENERATION_COUNT, type MaterialGroup } from './appSupport'
-import { materialHierarchyAvailable, resolveMaterialHierarchySelection } from './materialHierarchy'
+import { materialHierarchyNodeAvailable, resolveMaterialHierarchySelection } from '../../shared/materialHierarchy.mjs'
 import { generationHierarchyReadiness, type GenerationHierarchyOptions } from './generationHierarchyStage'
 
 type Props = {
@@ -19,14 +19,15 @@ export function GenerationHierarchyControls({ noun, candidates, options, disable
   const [advancedOpen, setAdvancedOpen] = useState(Boolean(options.seed))
   const [search, setSearch] = useState('')
   const [visibleCount, setVisibleCount] = useState(pageSize)
-  const selection = resolveMaterialHierarchySelection(candidates, options.selectedIds)
-  const available = resolveMaterialHierarchySelection(candidates).nodes
+  const target = noun === '素材库' ? 'library' : 'module'
+  const readiness = generationHierarchyReadiness(target, options, candidates)
+  const { selection } = readiness
+  const available = resolveMaterialHierarchySelection(candidates, null, target).nodes
   const selectedIds = new Set(selection.nodes.map((group) => group.id))
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
     return query ? candidates.filter((group) => group.name.toLocaleLowerCase().includes(query)) : candidates
   }, [candidates, search])
-  const readiness = generationHierarchyReadiness(noun === '素材库' ? 'library' : 'module', options, candidates)
   const update = (patch: Partial<GenerationHierarchyOptions>) => onChange({ ...options, ...patch })
   function toggle(id: number) {
     const ids = new Set(options.selectedIds ?? available.map((group) => group.id))
@@ -58,8 +59,8 @@ export function GenerationHierarchyControls({ noun, candidates, options, disable
           {selection.unavailableIds.length ? <><span role="status">{selection.unavailableIds.length} 个已选候选已失效</span><NativeButton disabled={disabled} onClick={() => update({ selectedIds: selection.nodes.map((group) => group.id) })}>移除失效候选</NativeButton></> : null}
         </div>
         <div className="generation-hierarchy-candidate-list material-library-card-copy" aria-label={`${noun}可选候选`}>
-          {filtered.slice(0, visibleCount).map((group) => <NativeCheckbox key={group.id} checked={selectedIds.has(group.id)} disabled={disabled || !materialHierarchyAvailable(group)} onChange={() => toggle(group.id)} label={group.name} />)}
-          {!filtered.length ? <p>{search ? `没有匹配的${noun}，可清空搜索查看全部。` : `当前没有${noun}，请选择其他分类或先添加内容。`}</p> : null}
+          {filtered.slice(0, visibleCount).map((group) => <NativeCheckbox key={group.id} checked={selectedIds.has(group.id)} disabled={disabled || !materialHierarchyNodeAvailable(group, target)} onChange={() => toggle(group.id)} label={group.name} />)}
+          {!filtered.length ? <p>{search ? `没有匹配的${noun}，可清空搜索查看全部。` : `当前没有${noun}，可前往素材库创建。`}</p> : null}
         </div>
         {filtered.length > visibleCount ? <NativeButton disabled={disabled} onClick={() => setVisibleCount((count) => count + pageSize)}>继续显示候选</NativeButton> : null}
       </div>

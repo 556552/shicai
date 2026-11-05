@@ -22,7 +22,13 @@ export function materialHierarchyAvailable(group) {
     : groupMode(group) === 'direct' && (group.enabledCount ?? 0) > 0
 }
 
-/** 候选列表保留空库供管理，最终抽取统一由 resolveMaterialHierarchySelection 排除不可生成项。 */
+/** 抽库只看顶层结构与状态。抽模块仍要求能继续生成素材。 */
+export function materialHierarchyNodeAvailable(group, target) {
+  if (target === 'library') return Boolean(group && group.parentGroupId == null && isMaterialGroupUsable(group))
+  return materialHierarchyAvailable(group)
+}
+
+/** 目录筛选负责分类和库形式，抽样资格由对应阶段决定。 */
 export function materialHierarchyLibraries(groups, categoryIds, mode = 'modules') {
   const byId = new Map(groups.map((group) => [group.id, group]))
   return groups.filter((group) => group.parentGroupId == null && isMaterialGroupUsable(group, byId)
@@ -38,8 +44,8 @@ export function materialHierarchyModules(groups, parentId) {
 }
 
 /** null/undefined 是动态全池，[] 是明确空池；失效选择单列返回，调用方不能默默改抽其余候选。 */
-export function resolveMaterialHierarchySelection(candidates, selectedIds) {
-  const available = candidates.filter(materialHierarchyAvailable)
+export function resolveMaterialHierarchySelection(candidates, selectedIds, target) {
+  const available = candidates.filter((group) => materialHierarchyNodeAvailable(group, target))
   if (selectedIds == null) return { nodes: available, unavailableIds: [] }
   const selected = new Set(selectedIds)
   const availableIds = new Set(available.map((group) => group.id))
