@@ -606,3 +606,40 @@ test('a sampled ordinary library moved under a parent becomes unavailable to its
   expect(generations).toHaveLength(0)
   expect(draws).toHaveLength(1)
 })
+
+test('material generation keeps the current path visible and fits the settings and results layout', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 848 })
+  const { workspace } = await openHierarchy(page)
+  await workspace.getByTestId('generation-submit').click()
+  await workspace.getByRole('button', { name: '打开 课程库 的生成设置', exact: true }).click()
+  const stage = page.getByRole('dialog', { name: '素材库生成', exact: true })
+  await stage.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
+  await stage.getByTestId('generation-submit').click()
+  await stage.getByRole('button', { name: '打开 课程模块甲 的生成设置', exact: true }).click()
+
+  const path = stage.locator('.native-dialog-header').getByText('工作 › 课程库 › 课程模块甲', { exact: true })
+  const settings = stage.getByRole('region', { name: '生成设置', exact: true })
+  const results = stage.locator('.generator-home-results')
+  await expect(path).toBeVisible()
+  await expect(stage.getByText('准备好，开始生成', { exact: true })).toBeVisible()
+  await expect.poll(() => stage.locator('.native-dialog-body').evaluate((body) => body.scrollHeight - body.clientHeight)).toBeLessThanOrEqual(1)
+  const settingsBox = (await settings.boundingBox())!
+  const resultBox = (await results.boundingBox())!
+  expect(Math.abs(settingsBox.y - resultBox.y)).toBeLessThanOrEqual(1)
+  expect(resultBox.x).toBeGreaterThanOrEqual(settingsBox.x + settingsBox.width)
+
+  const buttonBox = (await settings.getByTestId('generation-submit').boundingBox())!
+  for (const field of [settings.locator('.form-grid > label').first(), settings.locator('.option-grid .native-toggle').first()]) {
+    expect(Math.abs((await field.boundingBox())!.x - buttonBox.x)).toBeLessThanOrEqual(1)
+  }
+  const hintBox = (await settings.locator('.generator-home-persistence').boundingBox())!
+  expect(settingsBox.y + settingsBox.height - hintBox.y - hintBox.height).toBeLessThan(48)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(path).toBeVisible()
+  await expect.poll(async () => {
+    const [left, right] = await Promise.all([settings.boundingBox(), results.boundingBox()])
+    return right!.y >= left!.y + left!.height && Math.abs(right!.x - left!.x) <= 1
+  }).toBe(true)
+  await expect.poll(() => stage.locator('.native-dialog-body').evaluate((body) => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(1)
+})

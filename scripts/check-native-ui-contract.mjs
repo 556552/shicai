@@ -225,6 +225,7 @@ const LAZY_DOMAIN_DECLARATION_BUDGETS = new Map([
   ['src/styles/apple-competition-evolution.css', 52],
   ['src/styles/apple-competition-trend.css', 51],
   ['src/styles/apple-library-files.css', 331],
+  ['src/styles/apple-generator-home.css', 170],
   ['src/styles/apple-material-category-tree.css', 65],
   ['src/styles/apple-clipboard-save.css', 303],
   ['src/styles/apple-clipboard-helper.css', 60],
@@ -235,6 +236,8 @@ const LAZY_DOMAIN_GZIP_BUDGETS = new Map([
   ['src/styles/apple-competition-evolution.css', 677],
   ['src/styles/apple-competition-trend.css', 745],
   ['src/styles/apple-clipboard-save.css', 2000],
+  // 生成首页及逐层生成弹层样式仅随生成工作区按需加载，单独约束体积。
+  ['src/styles/apple-generator-home.css', 1600],
   // 分类栏样式仅由素材库和生成工作区按需引入，单独约束 gzip 体积。
   ['src/styles/apple-material-category-tree.css', 1000],
   // 可选设备管理与原文下载共用独立懒加载域，当前压缩约 0.5 KiB，详见助手文档。

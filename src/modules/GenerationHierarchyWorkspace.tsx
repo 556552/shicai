@@ -272,7 +272,7 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
     const framePath = path(frame)
     const shownCount = Math.min(nodes.length, frame.visibleCount)
     return <AmbientSurface className={`result-ambient-panel${fullscreen ? '' : ' generator-home-results'}`} data-testid="generation-node-results" visual={visual} intensity={nodes.length ? 'focus' : 'quiet'}>
-      <div className="result-header"><div style={fullscreen ? resultHeadingStyle : undefined}><span className="eyebrow">生成结果</span>{nodes.length ? <strong role="status">{nodes.length} 个</strong> : null}<span className="result-source" style={resultPathStyle} title={framePath}>{framePath}</span></div>
+      <div className="result-header"><div style={fullscreen ? resultHeadingStyle : undefined}><span className="eyebrow">生成结果</span>{nodes.length ? <strong role="status">{nodes.length} 个</strong> : null}{frame.key === root.key || fullscreen ? <span className="result-source" style={resultPathStyle} title={framePath}>{framePath}</span> : null}</div>
         {!fullscreen && nodes.length ? <NativeButton className="native-icon-action" aria-label="展开生成结果" title="全屏查看" data-generation-trigger="expand" onClick={() => { rememberDialogPosition(frame, 'expand'); update(frame, (value) => ({ ...value, fullscreen: true })) }} disabled={busy || pending}><Maximize2 size={18} /></NativeButton> : null}
       </div>
       {draw?.request.seed ? <small style={{ color: 'var(--apple-text-secondary)' }}>本轮已使用固定种子</small> : null}
@@ -299,16 +299,17 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
     </AmbientSurface>
   }
   function heading(frame: Frame) {
-    return <header className="module-page-header generator-home-heading" data-workspace-page-title tabIndex={-1}><div style={{ minWidth: 0, overflowWrap: 'anywhere' }}><span className="eyebrow">生成工作台 · {stageCopy[frame.source.kind].target}</span><h1>{frame.key === root.key ? '随机生成' : byId.get(frame.source.kind === 'category' ? 0 : frame.source.groupId)?.name ?? '随机生成'}</h1><small>{path(frame)}</small></div></header>
+    return <header className="module-page-header generator-home-heading" data-workspace-page-title tabIndex={-1}><div style={{ minWidth: 0, overflowWrap: 'anywhere' }}><span className="eyebrow">生成工作台 · {stageCopy[frame.source.kind].target}</span><h1>随机生成</h1><small>{path(frame)}</small></div></header>
   }
   function stageResult(frame: Frame) {
     if (frame.source.kind !== 'group') return results(frame)
     const hasContent = Boolean(byId.get(frame.source.groupId)?.enabledCount)
     // 停止历史保存不会撤销已构建的结果；仅抽样前取消时保留本层空态。
     const hasResult = frame.generated || frame.attempted && contentVersion !== frame.beforeResult
-    return hasResult ? contentResult(() => { void generate(frame) }) : <AmbientSurface className="result-ambient-panel generator-home-results" visual={visual}><div className="result-header"><div><span className="eyebrow">生成结果</span><span className="result-source" title={path(frame)}>{path(frame)}</span></div></div><NativeEmptyState className="generator-home-empty" icon={<WorkspaceIcon module="generator" size="entry" />} title={hasContent ? '准备好，开始生成' : '当前素材库没有可用素材'} description={hasContent ? '设置数量与素材范围后，点击「开始生成」查看内容。' : '添加或启用素材后即可生成内容。'} /></AmbientSurface>
+    return hasResult ? contentResult(() => { void generate(frame) }) : <AmbientSurface className="result-ambient-panel generator-home-results" visual={visual}><div className="result-header"><div><span className="eyebrow">生成结果</span></div></div><NativeEmptyState className="generator-home-empty" icon={<WorkspaceIcon module="generator" size="entry" />} title={hasContent ? '准备好，开始生成' : '当前素材库没有可用素材'} description={hasContent ? '设置数量与素材范围后，点击「开始生成」查看内容。' : '添加或启用素材后即可生成内容。'} /></AmbientSurface>
   }
   const pickerScope = contentScope(current)
+  const dialogTitle = current.fullscreen ? current.source.kind === 'category' ? '素材库抽取结果' : '模块素材库抽取结果' : '素材库生成'
   // 更新闭包与卸载注销分开，避免普通渲染期间短暂回退到旧内容生成入口。
   useEffect(() => {
     if (active) onGenerationCommandChange?.({ run: () => generate(current), disabledReason: disabledReason(current), summary: path(current), target: current.source.kind === 'category' ? 'library' : current.source.kind === 'library' ? 'module' : 'content' })
@@ -318,14 +319,14 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
   return <section className="generation-hierarchy-workspace generator-workspace-page generator-home-page" style={{ gridColumn: '1 / -1', padding: 0 }} aria-label="分类逐层生成">
     {heading(root)}{settings(root)}{results(root)}
     {/* Portal 挂在 body，切到素材库时单独卸载弹层，帧状态仍保留在生成工作台。 */}
-    {dialogOpen ? <DialogPortal><NativeDialog className="material-library-layer result-fullscreen-panel" overlayClassName="material-library-layer generation-hierarchy-layer" label={current.fullscreen ? current.source.kind === 'category' ? '素材库抽取结果' : '模块素材库抽取结果' : '素材库生成'} title={current.fullscreen ? current.source.kind === 'category' ? '素材库抽取结果' : '模块素材库抽取结果' : '素材库生成'} description={current.fullscreen ? stageCopy[current.source.kind].hint : undefined} onClose={closeFrame} closeBehavior={hasDialogParent ? 'navigate' : 'dismiss'} data-dialog-busy={busy || pending} footer={(requestClose) => <>
+    {dialogOpen ? <DialogPortal><NativeDialog className={`material-library-layer result-fullscreen-panel${current.fullscreen ? '' : ' generation-stage-dialog'}`} overlayClassName="material-library-layer generation-hierarchy-layer" label={dialogTitle} title={dialogTitle} description={current.fullscreen ? stageCopy[current.source.kind].hint : path(current)} onClose={closeFrame} closeBehavior={hasDialogParent ? 'navigate' : 'dismiss'} data-dialog-busy={busy || pending} footer={(requestClose) => <>
       <NativeButton disabled={busy || pending} onClick={requestClose}><ArrowLeft size={16} />{current.fullscreen ? '返回当前生成设置' : '返回上一级'}</NativeButton>
       {current.fullscreen ? <NativeButton variant="primary" disabled={disabledReason(current) !== null} onClick={() => generate(current)}>{current.source.kind === 'category' ? '重新抽取素材库' : '重新抽取模块'}</NativeButton> : null}
       {progress ? <><span role="status">{progress.label} · {progress.current}/{progress.total}</span><NativeButton disabled={progress.cancelDisabled} onClick={progress.onCancel}>取消生成</NativeButton></> : pending || busy ? <span role="status">正在生成，请稍候…</span> : null}
     </>}>
-      <div key={dialogViewKey} ref={dialogPage} className="generation-hierarchy-view" tabIndex={-1} style={current.fullscreen ? { display: 'flex', flexDirection: 'column', height: '100%', gap: 'var(--apple-space-2)' } : { container: 'generator-workspace / inline-size' }}>
-      {current.fullscreen ? <>{notice()}{results(current, true)}</> : <div className="generator-workspace-page generator-home-page">
-        {heading(current)}{settings(current)}
+      <div key={dialogViewKey} ref={dialogPage} className={`generation-hierarchy-view${current.fullscreen ? '' : ' generation-stage-shell'}`} tabIndex={-1} style={current.fullscreen ? { display: 'flex', flexDirection: 'column', height: '100%', gap: 'var(--apple-space-2)' } : undefined}>
+      {current.fullscreen ? <>{notice()}{results(current, true)}</> : <div className="generator-workspace-page generator-home-page generation-stage-page">
+        {settings(current)}
         {/* eslint-disable-next-line react-hooks/refs -- 内容渲染器仅将生成回调绑定到事件，不在渲染时执行它。 */}
         {stageResult(current)}
       </div>}

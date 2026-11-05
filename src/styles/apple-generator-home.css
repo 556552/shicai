@@ -80,10 +80,26 @@
   .generator-home-page .generator-home-results > .ambient-content { padding: var(--apple-space-4); }
 }
 
+/* 弹层已有独立标题与底栏，桌面结果区使用两者之间的可用高度。 */
+.generation-stage-dialog > .native-dialog-body { display: flex; }
+.generation-stage-shell { flex: 1; min-width: 0; display: grid; container: generator-workspace / inline-size; }
+.generator-workspace-page.generator-home-page.generation-stage-page {
+  grid-template-columns: clamp(min(18.75rem, 40%), 23%, 23rem) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-content: stretch;
+  padding: 0;
+}
+.generation-stage-page .generator-home-settings { grid-row: 1; align-self: start; min-height: 0; }
+.generation-stage-page .generator-home-results { grid-row: 1; height: auto; min-height: 0; margin-top: 0; }
+.generation-stage-page :is(.generator-quick-controls, .option-grid) { padding-inline: 0; }
+.generation-stage-page .generator-home-empty { min-height: 0; }
+
 @container generator-workspace (max-width: 840px) {
   .generator-workspace-page.generator-home-page { grid-template-columns: minmax(0, 1fr); }
   .generator-home-page .generator-home-settings { min-height: 0; }
   .generator-home-page .generator-home-results { grid-area: 3 / 1; }
+  .generator-workspace-page.generator-home-page.generation-stage-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content auto; align-content: start; }
+  .generation-stage-page .generator-home-results { grid-area: 2 / 1; min-height: 260px; max-height: 610px; }
 }
 
 @media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
