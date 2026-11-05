@@ -110,7 +110,7 @@ test('file-owned deleted group metadata retains its description through backup l
   assert.ok(restored.deleted_at)
 })
 
-test('backup source budget includes description bytes for live and file-owned deleted groups', async (t) => {
+test('backup source budget includes description bytes for live groups and recycled file ancestors', async (t) => {
   const conn = await database(t)
   const description = '字'.repeat(2000)
   const groupCount = Math.ceil(MAX_BACKUP_SOURCE_BYTES / Buffer.byteLength(description)) + 1
@@ -120,9 +120,12 @@ test('backup source budget includes description bytes for live and file-owned de
     ])
   }
   await assert.rejects(assertBackupSourceBudget(conn, 'omit'), /备份文本与结构数据超过/)
-  await conn.query('UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP')
+  await conn.query("UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP, content_mode = 'modules'")
   await assertBackupSourceBudget(conn, 'omit')
+  await conn.query(`INSERT INTO material_groups (name, parent_group_id, deleted_at)
+    SELECT '子库', id, CURRENT_TIMESTAMP FROM material_groups WHERE parent_group_id IS NULL`)
   await conn.query(`INSERT INTO library_files (group_id, file_name, relative_path, mime_type, content_hash, file_path)
-    SELECT id, 'note.txt', 'note.txt', 'text/plain', ?, 'fixture/note.txt' FROM material_groups`, ['a'.repeat(64)])
-  await assert.rejects(assertBackupSourceBudget(conn, 'omit'), /备份文本与结构数据超过/)
+    SELECT id, 'note.txt', 'note.txt', 'text/plain', ?, 'fixture/note.txt' FROM material_groups WHERE parent_group_id IS NOT NULL`, ['a'.repeat(64)])
+  await assertBackupSourceBudget(conn, 'omit')
+  await assert.rejects(assertBackupSourceBudget(conn, 'base64'), /备份文本与结构数据超过/)
 })

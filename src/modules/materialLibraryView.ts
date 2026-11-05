@@ -45,7 +45,9 @@ function sortValue(group: MaterialGroup, field: string): string | number | null 
   if (field === 'name') return group.name
   if (field === 'created') return timestamp(group.createdAt)
   if (field === 'updated') return timestamp(group.lastUpdatedAt ?? group.updatedAt)
-  const value = field === 'size' ? group.sizeBytes : group.itemCount
+  // 父库的素材存放在子库中，数量排序使用该层级汇总的素材总数。
+  const count = group.contentMode === 'modules' ? group.aggregateItemCount ?? group.itemCount : group.itemCount
+  const value = field === 'size' ? group.sizeBytes : count
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null
 }
 

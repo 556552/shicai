@@ -231,6 +231,38 @@ test('global pinned shortcuts can reorder across categories and keep the saved o
 test.describe('touch ordering', () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
 
+  test('holding a touch reorder handle still at the list edge does not scroll until it moves', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', '真实触摸拖动通过 Chromium CDP 派发')
+    const state = await openCategories(page)
+    const list = page.locator('.material-category-list')
+    const category = list.locator('.category-outline-mobile-row[data-category-key="category:2"]')
+    const handle = category.getByRole('button', { name: '拖动排序 学习', exact: true })
+    const start = await handle.evaluate((element) => {
+      const scrollList = element.closest('.material-category-list')!
+      scrollList.scrollTop += element.getBoundingClientRect().bottom - scrollList.getBoundingClientRect().bottom + 4
+      const bounds = element.getBoundingClientRect()
+      return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2, scrollTop: scrollList.scrollTop }
+    })
+    await expect(handle).toBeInViewport({ ratio: 1 })
+    const { x, y, scrollTop } = start
+    const readScroll = () => list.evaluate((element) => element.scrollTop)
+    const session = await page.context().newCDPSession(page)
+    try {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      await expect(category).toHaveAttribute('data-dragging', 'true')
+      // 两帧足以发现按住手柄时提前触发的自动滚动。
+      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+      expect(await readScroll()).toBe(scrollTop)
+      await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + 6 }] })
+      await expect.poll(readScroll).toBeGreaterThan(scrollTop)
+    } finally {
+      await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+      await session.detach()
+    }
+    await expect(category).not.toHaveAttribute('data-dragging', 'true')
+    expect(state.moves).toHaveLength(0)
+  })
+
   test('touch dragging a module handle persists its sibling order after reload', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', '真实触摸拖动通过 Chromium CDP 派发')
     const state = await openCategories(page, { groups: hierarchyGroups })

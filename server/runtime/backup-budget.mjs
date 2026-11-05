@@ -1,5 +1,6 @@
 import { formatBytes } from '../utils/numbers.mjs'
 import { MAX_BACKUP_ARTIFACT_SNAPSHOT_BYTES, MAX_BACKUP_SOURCE_BYTES } from './config.mjs'
+import { libraryFileOwnerGroupIdsSql } from './library-file-backup.mjs'
 
 export async function assertBackupSourceBudget(conn, assetMode) {
   const sources = [
@@ -18,7 +19,7 @@ export async function assertBackupSourceBudget(conn, assetMode) {
       + OCTET_LENGTH(file_path)), 0) AS bytes FROM library_file_resources`,
     `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(g.name) + OCTET_LENGTH(COALESCE(g.description, '')) + OCTET_LENGTH(COALESCE(g.display_config_json, ''))
       + OCTET_LENGTH(COALESCE(g.field_schema_json, ''))), 0) AS bytes FROM material_groups g
-      WHERE g.deleted_at IS NOT NULL AND EXISTS (SELECT 1 FROM library_files f WHERE f.group_id = g.id)`,
+      WHERE g.id IN (${libraryFileOwnerGroupIdsSql})`,
     ]),
     `SELECT COUNT(*) * 256 + COALESCE(SUM(OCTET_LENGTH(setting_key) + OCTET_LENGTH(COALESCE(setting_value, ''))), 0) AS bytes FROM app_settings`,
     `SELECT COUNT(*) * 1024 + COALESCE(SUM(OCTET_LENGTH(config_json) + OCTET_LENGTH(COALESCE(name, ''))

@@ -1,4 +1,5 @@
-import { materialLeafGroupSql } from '../runtime/material-hierarchy.mjs'
+import { materialLeafGroupSql, usableMaterialGroupSql } from '../runtime/material-hierarchy.mjs'
+import { normalizeMaterialGroupOrderIds } from '../../shared/materialGroupOrdering.mjs'
 import { rankSearchTexts } from '../search/lexical-ranking.mjs'
 import { runDocumentTask } from '../runtime/document-task-client.mjs'
 import { syncItemTags } from '../runtime/tags.mjs'
@@ -32,6 +33,27 @@ import {
 } from '../db/settings.mjs'
 import { isDatabaseConfigLocked } from '../db/config.mjs'
 import { httpError } from '../utils/errors.mjs'
+
+async function replayMaterialGroupOrder(conn, previous, patch, move) {
+  const { sourceId, targetId, position, globalPinnedOrder } = move
+  const [groups] = await conn.query(`SELECT g.id, g.category_id, g.parent_group_id FROM material_groups g WHERE ${usableMaterialGroupSql()} ORDER BY g.sort_order, g.id`)
+  const source = groups.find((group) => Number(group.id) === sourceId)
+  const target = groups.find((group) => Number(group.id) === targetId)
+  const pins = previous.pinnedMaterialGroupIds ?? []
+  const pinned = pins.includes(sourceId)
+  const key = pinned ? 'pinnedMaterialGroupIds' : 'materialGroupOrderIds'
+  const sameScope = source && target && source.parent_group_id === target.parent_group_id
+    && (source.parent_group_id != null || source.category_id === target.category_id)
+  if (!source || !target || sourceId === targetId || pinned !== pins.includes(targetId)
+    || (globalPinnedOrder ? !pinned : !sameScope) || !Array.isArray(patch[key])) {
+    throw httpError('素材库排序范围已变化，请刷新后重试', 409)
+  }
+  // 在已加锁的最新顺序上应用本次拖动，保留其他设备对其余素材库的排序。
+  const ids = pinned ? pins : normalizeMaterialGroupOrderIds([...(previous.materialGroupOrderIds ?? []), ...groups.map((group) => group.id)])
+  const next = ids.filter((id) => id !== sourceId)
+  next.splice(next.indexOf(targetId) + (position === 'after' ? 1 : 0), 0, sourceId)
+  return { [key]: next }
+}
 
 export function createAccessRepository(ctx) {
   const {
@@ -493,12 +515,12 @@ export function createAccessRepository(ctx) {
     },
 
     async save_app_settings(payload) {
-      const incomingSettings = payload.settings
+      const { materialGroupOrderMove, ...incomingSettings } = payload.settings
       const partial = payload.partial === true
       let settings = { ...DEFAULT_SETTINGS, ...incomingSettings }
       // 中文注释：可选 requestId 让超时重试不会把同一份设置写两遍；无编号时保持原写入语义。
       const requestId = normalizeClientRequestId(payload.requestId)
-      const requestHash = requestId ? mutationRequestHash({ partial, settings: incomingSettings }) : ''
+      const requestHash = requestId ? mutationRequestHash({ partial, settings: payload.settings }) : ''
       let memorySettingsChanged = false
       const data = await withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
@@ -516,7 +538,9 @@ export function createAccessRepository(ctx) {
             await conn.commit()
             return appData(settings.defaultGroupId)
           }
-          settings = nextSettings
+          settings = partial && materialGroupOrderMove
+            ? { ...nextSettings, ...await replayMaterialGroupOrder(conn, previous, incomingSettings, materialGroupOrderMove) }
+            : nextSettings
           await saveSettingsToDb(conn, settings)
           // 中文注释：只改默认登录库时不要全表改记忆计划；retention / 算法变了才写。
           if (settingsAffectMemoryPlans(previous, settings)) {

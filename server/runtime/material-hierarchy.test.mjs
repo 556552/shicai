@@ -4,6 +4,7 @@ import test from 'node:test'
 import { createMysqlConnection } from '../db/connection.mjs'
 import { SqliteConnection } from '../db/sqlite.mjs'
 import { runSchemaMigrations, validateSchemaMigrationImplementations } from '../db/migrations.mjs'
+import { DEFAULT_SETTINGS, loadSettings, saveSettingsToDb } from '../db/settings.mjs'
 import { SCHEMA_MIGRATIONS } from './schema.mjs'
 import { createMaterialGroupHierarchyCommands } from './material-group-hierarchy-commands.mjs'
 import { assertMaterialLeafGroup, projectMaterialGroupHierarchy } from './material-hierarchy.mjs'
@@ -15,12 +16,11 @@ import { smartViewWhereClause } from './smart-views.mjs'
 async function harness(connection = null) {
   const conn = connection ?? new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
-  let settings = { defaultGroupId: 1 }
   const versions = []
   const commands = createMaterialGroupHierarchyCommands({
     actorLabel: () => 'test', sourceDeviceLabel: () => 'test',
     appData: async () => ({ groups: await loadGroups(conn, { includeDisplayFeedback: false }) }),
-    loadSettings: async () => settings, saveSettingsToDb: async (_conn, next) => { settings = next }, DEFAULT_SETTINGS: settings,
+    loadSettings, saveSettingsToDb, DEFAULT_SETTINGS,
     nonEmptyName: (value) => { if (!value.trim()) throw new Error('名称不能为空'); return value.trim() },
     syncItemTagsBatch: async () => undefined,
     withConfiguredConn: (handler) => handler(conn),
@@ -84,6 +84,29 @@ test('parent archive hides descendants from catalog, pages, collections and smar
     await commands.archive_group({ id: parent, archived: false }, {})
     assert.equal(await groupExists(conn, active), true)
     assert.equal(await groupExists(conn, archived), false)
+  } finally { await conn.end() }
+})
+
+test('removing the default library only writes the default setting', async () => {
+  const { conn, commands, create } = await harness()
+  try {
+    const parent = await create('默认模块的父库', { contentMode: 'modules' })
+    const module = await create('默认模块', { parentGroupId: parent })
+    const other = await create('待删除的普通库')
+    const order = [other, parent, module]
+    await saveSettingsToDb(conn, { ...DEFAULT_SETTINGS, defaultGroupId: module, materialGroupOrderIds: order })
+    // 捕捉全量设置回写，即使此轮没有另一连接提交不同值。
+    await conn.query(`CREATE TRIGGER protect_other_settings BEFORE UPDATE ON app_settings
+      WHEN OLD.setting_key <> 'default_group_id' BEGIN SELECT RAISE(ABORT, 'unexpected setting update'); END`)
+    await commands.archive_group({ id: parent }, {})
+    const afterArchive = await loadSettings(conn)
+    assert.equal(afterArchive.defaultGroupId, 1)
+    assert.deepEqual(afterArchive.materialGroupOrderIds, order)
+    await conn.execute("UPDATE app_settings SET setting_value = ? WHERE setting_key = 'default_group_id'", [String(other)])
+    await commands.delete_group({ id: other }, {})
+    const afterDelete = await loadSettings(conn)
+    assert.equal(afterDelete.defaultGroupId, 1)
+    assert.deepEqual(afterDelete.materialGroupOrderIds, order)
   } finally { await conn.end() }
 })
 

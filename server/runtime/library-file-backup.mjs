@@ -14,6 +14,7 @@ import { normalizedBackupDateTime } from '../utils/validation.mjs'
 import { uniqueGroupName } from '../utils/names.mjs'
 import { deferLibraryFileGc, drainLibraryFileGc, startLibraryFileGcRetry } from './library-file-gc.mjs'
 import { normalizeMaterialGroupDescription } from '../../shared/materialGroupDescription.mjs'
+import { validateMaterialGroupBackupHierarchy } from './material-hierarchy-backup.mjs'
 
 const FILE_COLUMNS = ['group_id', 'file_name', 'relative_path', 'mime_type', 'file_size', 'content_hash', 'file_path',
   'preview_kind', 'preview_status', 'preview_error', 'preview_path', 'outline_json', 'metadata_json', 'revision',
@@ -59,14 +60,27 @@ async function removeUnreferencedBackupMedia(conn, paths) {
     && await removeUnreferencedMaterialFiles(conn, material, { defer: false })
 }
 
+// 无文件的父库仍属于原件归属清单。备份读取与文本预算共用同一范围。
+export const libraryFileOwnerGroupIdsSql = `SELECT group_id FROM library_files
+  UNION
+  SELECT child.parent_group_id FROM library_files f JOIN material_groups child ON child.id = f.group_id
+  WHERE child.parent_group_id IS NOT NULL`
+
 /** 原件和资源包不属于图片域；数据库快照只采集元数据，二进制随后按独立路径处理。 */
 export async function loadBackupLibraryFileRows(conn) {
   const [files] = await conn.query('SELECT * FROM library_files ORDER BY id ASC')
   const [resources] = await conn.query('SELECT * FROM library_file_resources ORDER BY file_id ASC, id ASC')
-  const [groups] = await conn.query(`SELECT DISTINCT g.id, g.name, g.description, g.sort_order, g.display_config_json,
-    g.field_schema_json, g.archived, g.archived_at, g.created_at, g.updated_at, g.deleted_at, g.deleted_by
-    FROM material_groups g INNER JOIN library_files f ON f.group_id = g.id ORDER BY g.id ASC`)
+  const [groups] = await conn.query(`SELECT g.id, g.name, g.description, g.sort_order, g.display_config_json,
+    g.field_schema_json, g.archived, g.archived_at, g.created_at, g.updated_at, g.deleted_at, g.deleted_by,
+    g.parent_group_id, g.content_mode, g.deleted_with_parent_id
+    FROM material_groups g WHERE g.id IN (${libraryFileOwnerGroupIdsSql}) ORDER BY g.id ASC`)
   return { files, resources, groups }
+}
+
+function libraryFileGroupManifest(group) {
+  const { id, parent_group_id: parentId, deleted_with_parent_id: deletedWithParentId, ...metadata } = group
+  return { ...metadata, backupId: `group-${id}`, parentGroupBackupId: parentId == null ? null : `group-${parentId}`,
+    deletedWithParentBackupId: deletedWithParentId == null ? null : `group-${deletedWithParentId}` }
 }
 
 async function inspectStoredFile(filePath, size, hash, signal) {
@@ -128,7 +142,7 @@ export async function populateBackupLibraryFiles(rows, { assetMode, zipFiles, re
   }
   return {
     version: 1, includesFiles: true, assetBytes: bytes,
-    groups: rows.groups.map((group) => ({ ...group, backupId: `group-${group.id}`, id: undefined })),
+    groups: rows.groups.map(libraryFileGroupManifest),
     files: rows.files.map((file) => ({ ...file, id: undefined, request_id: undefined, group_id: undefined,
       groupBackupId: `group-${file.group_id}`, file_path: undefined, preview_path: undefined,
       binary: byStoredPath.get(file.file_path),
@@ -198,8 +212,10 @@ export async function prepareLibraryFileRestore(backup, options = {}) {
     for (const group of source.groups) {
       const key = `${group?.backupId ?? ''}`
       if (!key || groupKeys.has(key) || typeof group?.name !== 'string' || !group.name.trim() || group.name.length > 120) throw new Error('文件备份素材库清单无效')
+      if (group.deletedWithParentBackupId != null && group.deletedWithParentBackupId !== group.parentGroupBackupId) throw new Error('文件备份素材库回收归属无效')
       groupKeys.add(key)
     }
+    validateMaterialGroupBackupHierarchy(source.groups.map((group) => ({ ...group, contentMode: group.content_mode })))
     for (const file of source.files) {
       if (!file || typeof file !== 'object' || !Array.isArray(file.resources) || !groupKeys.has(file.groupBackupId)
         || typeof file.file_name !== 'string' || !file.file_name || file.file_name.length > 255
@@ -284,28 +300,45 @@ export async function removeUnreferencedLibraryFilePaths(conn, paths, options = 
 
 export async function restoreLibraryFileRows(conn, prepared, groupKeyToId) {
   const fallback = new Date().toISOString().slice(0, 19).replace('T', ' ')
-  const [restoredGroups] = await conn.query('SELECT id, name, deleted_at, archived FROM material_groups')
+  const [restoredGroups] = await conn.query('SELECT id, name, parent_group_id, content_mode, deleted_at, archived FROM material_groups ORDER BY id')
   const groupsById = new Map(restoredGroups.map((group) => [Number(group.id), group]))
-  const groupsByName = new Map(restoredGroups.map((group) => [group.name, group]))
-  const usedNames = new Set(groupsByName.keys())
-  // 保留的目标文件与导入备份属于不同 ID 空间；只在名称及回收/归档状态一致时合并归属。
+  const ownerKey = (group, parentId) => JSON.stringify([parentId, group.name, group.content_mode ?? 'direct', Boolean(group.deleted_at), Boolean(group.archived)])
+  const groupsByPath = new Map(restoredGroups.map((group) => [ownerKey(group, group.parent_group_id == null ? null : Number(group.parent_group_id)), group]))
+  const namesByParent = new Map()
+  for (const group of restoredGroups) {
+    const parentId = group.parent_group_id == null ? null : Number(group.parent_group_id)
+    const names = namesByParent.get(parentId) ?? new Set()
+    names.add(group.name)
+    namesByParent.set(parentId, names)
+  }
+  // 保留原件时旧 ID 属于目标数据集。先匹配父库，再在该父库内匹配名称及回收、归档状态。
   const libraryGroupIds = new Map()
-  for (const group of prepared.groups) {
+  for (const group of [...prepared.groups].sort((left, right) => Number(left.parentGroupBackupId != null) - Number(right.parentGroupBackupId != null))) {
     const key = group.backupId ?? `group-${group.id}`
-    const candidate = prepared.preserveExisting ? groupsByName.get(group.name)
-      : groupsById.get(Number(groupKeyToId.get(key))) || groupsByName.get(group.name)
+    const parentId = group.parentGroupBackupId == null ? null : libraryGroupIds.get(group.parentGroupBackupId)
+    if (parentId === undefined) throw new Error('文件备份素材库父级不存在')
+    const path = ownerKey(group, parentId)
+    const candidate = prepared.preserveExisting ? groupsByPath.get(path)
+      : groupsById.get(Number(groupKeyToId.get(key))) ?? (group.parentGroupBackupId === undefined ? groupsByPath.get(path) : undefined)
     if (candidate && candidate.name === group.name && Boolean(candidate.deleted_at) === Boolean(group.deleted_at)
-      && Boolean(candidate.archived) === Boolean(group.archived)) {
-      libraryGroupIds.set(key, Number(candidate.id)); continue
+      && Boolean(candidate.archived) === Boolean(group.archived)
+      && (group.content_mode === undefined || candidate.content_mode === group.content_mode)
+      && (group.parentGroupBackupId === undefined || (candidate.parent_group_id == null ? null : Number(candidate.parent_group_id)) === parentId)) {
+      libraryGroupIds.set(key, Number(candidate.id))
+      if (prepared.preserveExisting) groupsByPath.delete(path)
+      continue
     }
     if (!prepared.preserveExisting && groupKeyToId.has(key)) throw new Error('文件备份素材库归属与素材清单不一致')
+    const usedNames = namesByParent.get(parentId) ?? new Set()
+    namesByParent.set(parentId, usedNames)
     const name = usedNames.has(group.name) ? uniqueGroupName(group.name.slice(0, 110), usedNames) : uniqueGroupName(group.name, usedNames)
     const [result] = await conn.execute(`INSERT INTO material_groups
-      (name, description, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at, deleted_at, deleted_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [name, normalizeMaterialGroupDescription(group.description) || null, group.sort_order ?? 0, group.display_config_json ?? null,
+      (name, description, sort_order, display_config_json, field_schema_json, archived, archived_at, created_at, updated_at, deleted_at, deleted_by,
+       parent_group_id, content_mode, deleted_with_parent_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [name, normalizeMaterialGroupDescription(group.description) || null, group.sort_order ?? 0, group.display_config_json ?? null,
       group.field_schema_json ?? null, group.archived ? 1 : 0, dateTime(group.archived_at),
       dateTime(group.created_at) ?? fallback, dateTime(group.updated_at) ?? fallback,
-      dateTime(group.deleted_at), group.deleted_by ?? null])
+      dateTime(group.deleted_at), group.deleted_by ?? null, parentId, group.content_mode ?? 'direct', group.deletedWithParentBackupId == null ? null : parentId])
     libraryGroupIds.set(key, Number(result.insertId))
   }
   for (const file of prepared.files) {
@@ -331,7 +364,7 @@ export function preservedLibraryFileRows(rows) {
     list.push(resource)
     resourcesByFile.set(Number(resource.file_id), list)
   }
-  return { preserveExisting: true, groups: rows.groups.map((group) => ({ ...group, backupId: `group-${group.id}` })),
+  return { preserveExisting: true, groups: rows.groups.map(libraryFileGroupManifest),
     files: rows.files.map((file) => ({ ...file, groupBackupId: `group-${file.group_id}`, resources: resourcesByFile.get(Number(file.id)) ?? [] })), writtenPaths: [] }
 }
 

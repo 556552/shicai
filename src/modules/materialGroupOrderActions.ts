@@ -3,10 +3,14 @@ import type { AppSettings } from './appSupport'
 import { materialGroupReorder, type MaterialGroupOrderEntry, type MaterialGroupOrderPatch, type MaterialGroupOrderPosition } from './materialGroupOrdering'
 import { PINNED_MATERIAL_GROUP_LIMIT_NOTICE, normalizePinnedMaterialGroupIds, prunePinnedMaterialGroupIds, togglePinnedMaterialGroupId } from './materialGroupPinPreference'
 
+export type MaterialGroupOrderSavePatch = MaterialGroupOrderPatch & {
+  materialGroupOrderMove?: { sourceId: number; targetId: number; position: MaterialGroupOrderPosition; globalPinnedOrder: boolean }
+}
+
 export type MaterialGroupOrderActionsOptions = {
   groups: MaterialGroupOrderEntry[]
   settings: AppSettings | null | undefined
-  saveSettingsInOrder: (partial: Partial<AppSettings>) => Promise<unknown>
+  saveSettingsInOrder: (partial: MaterialGroupOrderSavePatch) => Promise<unknown>
   runAction: (action: () => Promise<void>) => Promise<boolean>
   setNotice: (message: string) => void
   statusOk: boolean
@@ -30,11 +34,18 @@ export function createMaterialGroupOrderActions(read: () => MaterialGroupOrderAc
     queue = pending.then(() => undefined, () => undefined)
     return pending
   }
-  async function persist(patch: MaterialGroupOrderPatch) {
-    await read().saveSettingsInOrder(patch)
-    saved = { ...current().settings, ...patch }
+  async function persist(patch: MaterialGroupOrderSavePatch) {
+    const response = await read().saveSettingsInOrder(patch)
+    const merged = response && typeof response === 'object' && 'settings' in response
+      ? response.settings as MaterialGroupOrderPatch | undefined : undefined
+    const { settings } = current()
+    // 服务器合并结果优先；只返回失效标记的响应沿用本次排序补丁。
+    saved = {
+      pinnedMaterialGroupIds: merged?.pinnedMaterialGroupIds ?? patch.pinnedMaterialGroupIds ?? settings.pinnedMaterialGroupIds,
+      materialGroupOrderIds: merged?.materialGroupOrderIds ?? patch.materialGroupOrderIds ?? settings.materialGroupOrderIds,
+    }
   }
-  function change(createPatch: (options: ReturnType<typeof current>) => MaterialGroupOrderPatch | null, message: string) {
+  function change(createPatch: (options: ReturnType<typeof current>) => MaterialGroupOrderSavePatch | null, message: string) {
     return enqueue(async () => {
       const options = current()
       if (!options.statusOk) return false
@@ -58,9 +69,12 @@ export function createMaterialGroupOrderActions(read: () => MaterialGroupOrderAc
     }, '素材库置顶已更新')
   }
   function reorder(sourceId: number, targetId: number, position: MaterialGroupOrderPosition, globalPinnedOrder = false) {
-    return change(({ groups, settings }) => materialGroupReorder(
-      groups, sourceId, targetId, position, settings.pinnedMaterialGroupIds, settings.materialGroupOrderIds, globalPinnedOrder,
-    ), '素材库顺序已更新')
+    return change(({ groups, settings }) => {
+      const patch = materialGroupReorder(
+        groups, sourceId, targetId, position, settings.pinnedMaterialGroupIds, settings.materialGroupOrderIds, globalPinnedOrder,
+      )
+      return patch && { ...patch, materialGroupOrderMove: { sourceId, targetId, position, globalPinnedOrder } }
+    }, '素材库顺序已更新')
   }
   function remove(groupId: number) {
     return enqueue(async () => {

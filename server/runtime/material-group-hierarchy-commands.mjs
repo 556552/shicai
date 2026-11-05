@@ -11,7 +11,7 @@ const nameError = (error) => error?.code === 'ER_DUP_ENTRY' ? new Error('同级�
 
 /** 层级写操作串行验证父级与叶子约束；普通库继续复用原素材写入及复制实现。 */
 export function createMaterialGroupHierarchyCommands(ctx) {
-  const { actorLabel, appData, loadSettings, saveSettingsToDb, DEFAULT_SETTINGS, nonEmptyName,
+  const { actorLabel, appData, nonEmptyName,
     sourceDeviceLabel, syncItemTagsBatch, withConfiguredConn, writeDataVersion, writeOperationJournal } = ctx
   const mutate = (handler) => withConfiguredConn((conn) => withNamedLock(conn, 'rts-material-group-hierarchy', 15, async () => {
     await conn.beginTransaction()
@@ -38,6 +38,10 @@ export function createMaterialGroupHierarchyCommands(ctx) {
   const fallbackLeaf = async (conn, excludedIds) => {
     const [rows] = await conn.query(`SELECT g.id FROM material_groups g WHERE ${materialLeafGroupSql()} AND g.id NOT IN (${excludedIds.map(() => '?').join(',')}) ORDER BY g.id LIMIT 1 FOR UPDATE`, excludedIds)
     return rows[0] ? Number(rows[0].id) : null
+  }
+  const replaceRemovedDefault = async (conn, ids, fallbackId) => {
+    // 只更新仍指向本次归档或删除范围的默认库，避免回写其他设备刚保存的偏好。
+    await conn.execute(`UPDATE app_settings SET setting_value = ? WHERE setting_key = 'default_group_id' AND setting_value IN (${ids.map(() => '?').join(',')})`, [String(fallbackId), ...ids.map(String)])
   }
   return {
     async create_group(payload, req) {
@@ -78,9 +82,10 @@ export function createMaterialGroupHierarchyCommands(ctx) {
         const fallbackId = archived ? await fallbackLeaf(conn, ids) : id
         if (archived && !fallbackId) throw new Error('至少需要保留一个未归档的可用素材库')
         await conn.execute('UPDATE material_groups SET archived = ?, archived_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END WHERE id = ?', [archived ? 1 : 0, archived ? 1 : 0, id])
-        const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
-        if (archived && ids.includes(Number(settings.defaultGroupId))) await saveSettingsToDb(conn, { ...settings, defaultGroupId: fallbackId })
-        if (archived) await cancelImportSessionsForUnavailableGroup(conn, ids, '目标素材库或其父库已归档')
+        if (archived) {
+          await replaceRemovedDefault(conn, ids, fallbackId)
+          await cancelImportSessionsForUnavailableGroup(conn, ids, '目标素材库或其父库已归档')
+        }
         await version(conn, id, archived ? 'archive_group' : 'unarchive_group', before, req, payload)
         await writeOperationJournal(conn, { action: archived ? 'archive_group' : 'unarchive_group', targetType: 'material_group', actorLabel: actorLabel(req, payload), reversible: false, summary: `${archived ? '归档' : '取消归档'}素材库：${root.name}`, payload: { groupId: id, archived } })
         return fallbackId
@@ -98,8 +103,7 @@ export function createMaterialGroupHierarchyCommands(ctx) {
         // 仅本轮仍有效的模块被标记，恢复父库不会恢复此前单独删除的模块。
         await conn.execute('UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ?, deleted_with_parent_id = ? WHERE parent_group_id = ? AND deleted_at IS NULL', [actor, id, id])
         await conn.execute('UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ?, deleted_with_parent_id = NULL WHERE id = ?', [actor, id])
-        const settings = await loadSettings(conn).catch(() => DEFAULT_SETTINGS)
-        if (ids.includes(Number(settings.defaultGroupId))) await saveSettingsToDb(conn, { ...settings, defaultGroupId: fallbackId })
+        await replaceRemovedDefault(conn, ids, fallbackId)
         await cancelImportSessionsForUnavailableGroup(conn, ids, '目标素材库或其父库已删除')
         await version(conn, id, 'delete_group', before, req, payload)
         await writeOperationJournal(conn, { action: 'delete_group', targetType: 'material_group', actorLabel: actor, summary: `删除素材库：${root.name}`, before: { groupIds: ids, groups: [root] }, after: { deletedAt: new Date().toISOString() } })

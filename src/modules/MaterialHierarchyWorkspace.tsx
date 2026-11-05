@@ -230,10 +230,10 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
   const overview = <WorkspacePageOverview module="materials" eyebrow="内容资产" title={library?.name ?? '素材库'} description={`${libraries.length} 个素材库 · ${materialTotal} 条素材`} actions={<div className="material-library-header-actions">
       <NativeButton className="native-action-button" onClick={() => { if (libraryId === null) onClose(); else returnToLibraries() }} disabled={disabled}><ArrowLeft size={16} />{libraryId === null ? '返回素材库' : '返回库列表'}</NativeButton>
       {library ? <><NativeButton className="native-action-button" style={{ paddingInline: 'var(--apple-space-2)' }} onClick={(event) => showMenu(library, event)} disabled={disabled}><MoreHorizontal size={16} />管理当前素材库</NativeButton><NativeButton className="native-action-button" aria-expanded={movingOpen} onClick={() => setMovingOpen(!movingOpen)} disabled={disabled}><FolderInput size={16} />迁入素材库</NativeButton></> : null}
-      <NativeButton className="native-action-button primary material-library-create-toggle" onClick={() => { if (creating) setCreating(false); else startCreation() }} disabled={disabled}><Plus size={16} />{creating ? '取消新建' : '新建素材库'}</NativeButton>
+      {!missingLibrary ? <NativeButton className="native-action-button primary material-library-create-toggle" onClick={() => { if (creating) setCreating(false); else startCreation() }} disabled={disabled}><Plus size={16} />{creating ? '取消新建' : '新建素材库'}</NativeButton> : null}
     </div>} />
   const catalog = <div className="material-library-catalog" aria-busy={pending}>
-    {missingLibrary ? <NativeEmptyState title="素材库已移出或不可用" description="返回库列表重新选择。" action={<NativeButton onClick={returnToLibraries}>返回库列表</NativeButton>} /> : <>
+    {missingLibrary ? <NativeEmptyState title="素材库已移出或不可用" description="返回库列表重新选择。" /> : <>
       <MaterialLibraryCatalogScope label={library ? '当前位置' : '当前分类'} path={library ? groupPath(library) : filter === 'all' ? '全部素材库' : categoryIndex.path(categoryId)}>
         {!library && typeof filter === 'number' ? <NativeButton className={includeDescendants ? 'native-action-button active' : 'native-action-button'} type="button" aria-pressed={includeDescendants} disabled={disabled} onClick={() => { onToggleDescendants(); resetBrowse() }}>
           {includeDescendants ? '包含子分类' : '仅当前分类'}

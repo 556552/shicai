@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { DEFAULT_SETTINGS } from '../db/settings.mjs'
+import { SYSTEM_COMMAND_PAYLOAD_SCHEMAS } from '../../shared/systemCommandSchemas.mjs'
 import { mutationRequestHash } from '../runtime/idempotency.mjs'
 import { createAccessRepository } from './access.repository.mjs'
 
@@ -90,4 +91,36 @@ test('save_app_settings merges a partial patch under the settings transaction an
   assert.equal(saveCount, 1)
   assert.equal(retried.data.groupId, 18)
   assert.equal(events.filter((event) => event === 'automation').length, 1)
+})
+
+test('drag updates from two device snapshots replay against the locked material order', async () => {
+  const groups = [
+    { id: 10, category_id: 1, parent_group_id: null }, { id: 11, category_id: 1, parent_group_id: null },
+    { id: 20, category_id: null, parent_group_id: 12 }, { id: 21, category_id: null, parent_group_id: 12 },
+  ]
+  let stored = { ...DEFAULT_SETTINGS, memoryWebPushEnabled: true }
+  const connection = {
+    beginTransaction: async () => {}, commit: async () => {}, rollback: async () => {},
+    query: async () => [groups],
+  }
+  const repository = createAccessRepository({
+    DEFAULT_SETTINGS,
+    withConfiguredConn: (handler) => handler(connection),
+    loadSettings: async (_conn, options) => {
+      assert.equal(options.forUpdate, true)
+      return stored
+    },
+    saveSettingsToDb: async (_conn, settings) => { stored = settings },
+    appData: async () => ({ settings: stored }),
+  })
+  const move = (sourceId, targetId, materialGroupOrderIds) => repository.save_app_settings(SYSTEM_COMMAND_PAYLOAD_SCHEMAS.save_app_settings({
+    partial: true,
+    settings: { materialGroupOrderIds, materialGroupOrderMove: { sourceId, targetId, position: 'before' } },
+  }))
+  await move(11, 10, [11, 10, 20, 21])
+  const result = await move(21, 20, [10, 11, 21, 20])
+  assert.deepEqual(result.data.settings.materialGroupOrderIds, [11, 10, 21, 20])
+  assert.equal(Object.hasOwn(stored, 'materialGroupOrderMove'), false)
+  await assert.rejects(move(11, 20, [10, 11, 21, 20]), /素材库排序范围已变化/)
+  assert.deepEqual(stored.materialGroupOrderIds, [11, 10, 21, 20])
 })

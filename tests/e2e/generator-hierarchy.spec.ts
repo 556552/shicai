@@ -337,6 +337,22 @@ test('an empty category explains the next step and returns from material managem
   await expect(workspace.getByRole('spinbutton', { name: '生成数量', exact: true })).toHaveValue('3')
 })
 
+test('empty generated libraries lead directly to their own material management', async ({ page }) => {
+  const { workspace } = await openHierarchy(page, { catalog: [
+    { ...groups[0], itemCount: 0, enabledCount: 0 },
+    { ...groups[1], moduleCount: 0, availableModuleCount: 0, aggregateItemCount: 0, aggregateEnabledCount: 0 },
+  ] })
+  await workspace.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('2')
+  await workspace.getByTestId('generation-submit').click()
+  await workspace.getByRole('button', { name: '打开 课程库 的生成设置', exact: true }).click()
+  const stage = page.getByRole('dialog', { name: '素材库生成', exact: true })
+  await expect(stage.getByTestId('generation-submit')).toBeDisabled()
+  await stage.getByRole('button', { name: '前往素材库', exact: true }).click()
+  const management = page.getByLabel('素材库结构管理', { exact: true })
+  await expect(management.getByRole('heading', { name: '课程库', exact: true })).toBeVisible()
+  await expect(management.getByRole('button', { name: '新建第一个素材库', exact: true })).toBeVisible()
+})
+
 test('rerolling uses current settings while repeated library results remain distinct', async ({ page }) => {
   const { workspace } = await openHierarchy(page)
   const requests: Array<Record<string, unknown>> = []

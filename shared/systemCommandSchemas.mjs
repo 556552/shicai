@@ -18,6 +18,7 @@ import {
 const CONFIG_TEMPLATE_TYPES = new Set(['scene', 'random', 'display', 'import', 'learning'])
 const ACCESS_SESSION_REVOKE_MODES = new Set(['others', 'session'])
 const DB_DRIVERS = new Set(['sqlite', 'mysql'])
+const MATERIAL_GROUP_MOVE_POSITIONS = new Set(['before', 'after'])
 
 function validateDbConfigPayload(payload) {
   const source = plainObject(payload)
@@ -55,11 +56,18 @@ function validateDbConfigPayload(payload) {
 
 function validateAppSettingsPayload(payload) {
   const source = plainObject(payload)
-  return {
-    ...source,
-    settings: objectOrEmpty(source.settings, '应用设置'),
-    partial: booleanValue(source.partial, '局部设置更新', false),
+  const settings = objectOrEmpty(source.settings, '应用设置')
+  const partial = booleanValue(source.partial, '局部设置更新', false)
+  if (!Object.hasOwn(settings, 'materialGroupOrderMove')) return { ...source, settings, partial }
+  if (!partial) throw new Error('素材库排序只能通过局部设置更新')
+  const move = plainObject(settings.materialGroupOrderMove, '素材库排序')
+  const materialGroupOrderMove = {
+    sourceId: boundedInteger(move.sourceId, '来源素材库', 1, Number.MAX_SAFE_INTEGER, 0),
+    targetId: boundedInteger(move.targetId, '目标素材库', 1, Number.MAX_SAFE_INTEGER, 0),
+    position: allowedValue(move.position, MATERIAL_GROUP_MOVE_POSITIONS, '排序位置'),
+    globalPinnedOrder: booleanValue(move.globalPinnedOrder, '置顶快捷顺序', false),
   }
+  return { ...source, partial, settings: { ...settings, materialGroupOrderMove } }
 }
 
 function validateAccessPassword(payload) {

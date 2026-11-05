@@ -225,7 +225,7 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
       {nodeMode ? <GenerationHierarchyControls noun={categoryLevel ? '素材库' : '模块素材库'} candidates={nodes} options={frame.stage.options} onChange={changeOptions} disabled={disabled || !valid} pageSize={pageSize} /> : null}
     </>}>
       {frame.key === current.key ? notice() : null}
-      {(!valid || empty) && onOpenMaterials ? <NativeButton disabled={busy || pending} onClick={() => onOpenMaterials()}>前往素材库</NativeButton> : null}
+      {(!valid || empty) && onOpenMaterials ? <NativeButton disabled={busy || pending} onClick={() => onOpenMaterials(valid && frame.source.kind !== 'category' ? frame.source.groupId : undefined)}>前往素材库</NativeButton> : null}
     </GeneratorSettingsPanel>
   }
   function results(frame: Frame, fullscreen = false) {

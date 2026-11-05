@@ -168,7 +168,7 @@ function validateSaveGenerationHistory(payload) {
     outputFormat: allowedValue(source.outputFormat, OUTPUT_FORMATS, '输出格式', 'lines'),
     includeIndex: booleanValue(source.includeIndex, '包含序号', false),
     result: requiredText(source.result, '生成结果', MAX_GENERATION_RESULT_LENGTH),
-    resultItemIds: positiveIntegerArray(source.resultItemIds ?? [], '结果素材列表', MAX_ARRAY_LENGTH, 0),
+    resultItemIds: positiveIntegerArray(source.resultItemIds ?? [], '结果素材列表', MAX_GENERATION_COUNT, 0),
     resultMeta: source.resultMeta == null ? source.resultMeta : objectOrEmpty(source.resultMeta, '结果媒体元信息'),
     ruleSnapshot: source.ruleSnapshot == null ? source.ruleSnapshot : objectOrEmpty(source.ruleSnapshot, '随机规则快照'),
   }

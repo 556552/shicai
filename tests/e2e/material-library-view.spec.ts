@@ -39,6 +39,28 @@ test('library sorts use natural names, full timestamps and numeric sizes while k
   expect(state.settingsWrites).toHaveLength(0)
 })
 
+test('material count sorting includes child library totals in both the cards and outline', async ({ page }) => {
+  await openCategories(page, { groups: [
+    { id: 1, name: '直接存放素材的库', categoryId: 1, itemCount: 4, enabledCount: 4 },
+    { id: 10, name: '包含较多素材的父库', categoryId: 1, contentMode: 'modules', itemCount: 0, enabledCount: 0, moduleCount: 1, availableModuleCount: 1, aggregateItemCount: 20, aggregateEnabledCount: 1 },
+    { id: 11, name: '较多素材的子库', categoryId: 1, parentGroupId: 10, itemCount: 20, enabledCount: 1 },
+    { id: 20, name: '包含较少素材的父库', categoryId: 1, contentMode: 'modules', itemCount: 0, enabledCount: 0, moduleCount: 1, availableModuleCount: 1, aggregateItemCount: 2, aggregateEnabledCount: 2 },
+    { id: 21, name: '较少素材的子库', categoryId: 1, parentGroupId: 20, itemCount: 2, enabledCount: 2 },
+  ] })
+  const outline = page.locator('.material-category-outline .category-outline-tree')
+  await outline.locator('[data-category-key="category:1"]').press('ArrowRight')
+  const outlineNames = outline.locator('[data-category-key^="library:"] .category-outline-label')
+  const descending = ['包含较多素材的父库', '直接存放素材的库', '包含较少素材的父库']
+  await sorter(page).selectOption('count-desc')
+  await expect(names(page)).toHaveText(descending)
+  await expect(outlineNames).toHaveText(descending)
+  await page.getByRole('radio', { name: '列表', exact: true }).click()
+  await sorter(page).selectOption('count-asc')
+  const ascending = [...descending].reverse()
+  await expect(names(page)).toHaveText(ascending)
+  await expect(outlineNames).toHaveText(ascending)
+})
+
 test('list view shows metadata, remembers the chosen view and sort, and still opens a library', async ({ page }) => {
   await openCategories(page, { groups })
   if (process.env.LIBRARY_VIEW_ARTIFACTS) await page.locator('.material-library-catalog').screenshot({ path: `${process.env.LIBRARY_VIEW_ARTIFACTS}/library-grid-desktop.png` })

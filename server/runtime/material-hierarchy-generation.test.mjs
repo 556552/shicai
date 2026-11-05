@@ -17,6 +17,7 @@ const { createBackupData } = await import('./backup-create.mjs')
 const { restoreBackupData } = await import('./backup-restore.mjs')
 const { saveSettingsToDb, loadSettings } = await import('../db/settings.mjs')
 const { GENERATION_COMMAND_PAYLOAD_SCHEMAS: schemas } = await import('../../shared/generationCommandSchemas.mjs')
+const { MAX_GENERATION_COUNT } = await import('../../shared/commandSchemaUtils.mjs')
 
 async function fixture(t) {
   const db = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
@@ -40,6 +41,13 @@ async function fixture(t) {
   const generate = (source, filters) => commands.generate_random_selection({ source, rule: { count: 1, allowRepeat: false, seed: 'hierarchy', filters } })
   return { db, context, categoryId, childCategoryId, direct, library, module, otherModule, unrelated, directItem, item, secondItem, unrelatedItem, draw, generate, insert }
 }
+
+test('generation history accepts as many material occurrences as generation can produce', () => {
+  const resultItemIds = Array.from({ length: MAX_GENERATION_COUNT }, () => 1)
+  const payload = { countRequested: MAX_GENERATION_COUNT, result: '重复抽取结果', resultItemIds }
+  assert.deepEqual(schemas.save_generation_history(payload).resultItemIds, resultItemIds)
+  assert.throws(() => schemas.save_generation_history({ ...payload, resultItemIds: [...resultItemIds, 1] }), /结果素材列表/)
+})
 
 test('category/library/module stages stay inside their parent and never turn an empty selection into all', async (t) => {
   const f = await fixture(t)
