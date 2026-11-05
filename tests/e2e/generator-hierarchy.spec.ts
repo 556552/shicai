@@ -13,7 +13,7 @@ const item = (groupId: number, id = groupId * 100) => ({ id, groupId, itemType: 
 
 async function chooseCategory(page: Page, name = '工作', checkPicker?: (picker: Locator) => Promise<void>) {
   const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
-  await expect(picker.getByRole('radio', { name: '分类', exact: true })).toBeChecked()
+  await expect(picker.getByRole('radio', { name: '素材库', exact: true })).toBeChecked()
   await picker.locator('.category-outline-label').filter({ hasText: new RegExp(`^${name}$`) }).filter({ visible: true }).click()
   await checkPicker?.(picker)
   await picker.getByRole('button', { name: '应用范围', exact: true }).click()
@@ -77,7 +77,7 @@ async function openHierarchy(page: Page, options: { catalog?: NonNullable<Parame
   return { workspace, draws, generations, histories, state, failContents: (value: boolean) => { failContent = value }, failModules: (value: boolean) => { failModule = value } }
 }
 
-test('the category tab shows the complete hierarchy and draws only top-level libraries in scope', async ({ page }) => {
+test('the library directory shows the hierarchy and draws only top-level libraries for a category scope', async ({ page }) => {
   const { workspace, draws, generations, histories } = await openHierarchy(page, {
     catalog: [...groups,
       { id: 20, name: '空普通库', categoryId: 1, contentMode: 'direct', itemCount: 0, enabledCount: 0 },
@@ -90,21 +90,24 @@ test('the category tab shows the complete hierarchy and draws only top-level lib
       const tree = picker.getByRole('tree', { name: '生成范围分类', exact: true })
       const row = (name: string) => tree.getByRole('treeitem').filter({ has: page.getByText(name, { exact: true }) })
       await expect(tree).toBeVisible()
-      await expect(picker.locator('.generator-source-groups').filter({ visible: true })).toHaveCount(0)
+      await expect(picker.locator('.generator-source-groups')).toBeVisible()
       await expect(row('工作')).toHaveAttribute('aria-selected', 'true')
       await expect(row('项目甲')).toHaveAttribute('aria-level', '2')
+      await row('项目甲').getByRole('button', { name: '展开 项目甲', exact: true }).click()
       await expect(row('项目直属库')).toHaveAttribute('aria-level', '3')
       await expect(row('课程库')).toHaveAttribute('aria-level', '2')
-      await expect(row('课程模块甲')).toHaveAttribute('aria-level', '3')
       await expect(row('未分类')).toHaveAttribute('aria-level', '1')
+      await row('未分类').getByRole('button', { name: '展开 未分类', exact: true }).click()
       await expect(row('未归类课程库')).toHaveAttribute('aria-level', '2')
+      await row('未归类课程库').getByRole('button', { name: '展开 未归类课程库', exact: true }).click()
       await expect(row('未归类课程模块')).toHaveAttribute('aria-level', '3')
-      await expect(row('课程库')).not.toHaveAttribute('aria-selected', /./)
-      await expect(row('课程模块甲')).not.toHaveAttribute('aria-selected', /./)
+      await expect(row('工作')).toHaveAttribute('aria-selected', 'true')
 
       await row('课程库').getByText('课程库', { exact: true }).click()
+      await expect(row('课程库')).toHaveAttribute('aria-selected', 'true')
+      await expect(row('课程模块甲')).toHaveAttribute('aria-level', '3')
       await row('课程模块甲').getByText('课程模块甲', { exact: true }).click()
-      await expect(row('工作')).toHaveAttribute('aria-selected', 'true')
+      await expect(row('课程模块甲')).toHaveAttribute('aria-selected', 'true')
       await row('课程库').getByRole('button', { name: '折叠 课程库', exact: true }).click()
       await expect(row('课程模块甲')).toBeHidden()
       await expect(row('项目直属库')).toBeVisible()
@@ -117,6 +120,8 @@ test('the category tab shows the complete hierarchy and draws only top-level lib
       await expect(row('课程模块甲')).toBeVisible()
       await row('未分类').getByRole('button', { name: '展开 未分类', exact: true }).click()
 
+      await row('工作').getByText('工作', { exact: true }).click()
+      await expect(row('工作')).toHaveAttribute('aria-selected', 'true')
       const descendants = picker.getByRole('checkbox', { name: '包含子分类', exact: true })
       await expect(descendants).toBeChecked()
       await expect(picker.getByText('5 个顶层素材库', { exact: true })).toBeVisible()

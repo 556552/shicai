@@ -9,9 +9,9 @@ export async function dismissGenerationNavigationScope(page: Page) {
   await expect(dialog).toBeHidden()
 }
 
-/** 在导航自动打开的弹窗中切回原素材库入口。 */
+/** 获取导航自动打开的范围弹窗，并确认默认进入素材库。 */
 export async function selectLibraryGenerationNavigationScope(page: Page) {
   const dialog = automaticScope(page)
-  await dialog.getByRole('radiogroup', { name: '生成范围类型', exact: true }).getByRole('radio', { name: '素材库', exact: true }).click()
+  await expect(dialog.getByRole('radiogroup', { name: '生成范围类型', exact: true }).getByRole('radio', { name: '素材库', exact: true })).toBeChecked()
   return dialog
 }

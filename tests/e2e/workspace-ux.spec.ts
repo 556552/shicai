@@ -42,7 +42,7 @@ async function prepareSession(page: Page, mobile: boolean) {
   await expect(page.getByRole('radio', { name: '分类逐层生成', exact: true })).toHaveCount(0)
   const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
   // 统一入口的范围标签在窄屏也要能完整读到。
-  for (const name of ['分类', '素材库', '智能集合']) {
+  for (const name of ['素材库', '智能集合']) {
     const label = picker.getByRole('radio', { name, exact: true }).locator('span').last()
     const measure = await label.evaluate((node) => ({ visible: node.clientWidth, content: node.scrollWidth }))
     expect(measure.content).toBeLessThanOrEqual(measure.visible + 1)
@@ -72,7 +72,8 @@ async function expectSession(page: Page, workspace: ReturnType<Page['getByRole']
   await expect(seed).toHaveValue('workspace-session')
   await workspace.getByRole('button', { name: '选择生成范围', exact: true }).click()
   const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
-  await expect(picker.getByRole('radio', { name: '分类', exact: true })).toBeChecked()
+  await expect(picker.getByRole('radio', { name: '素材库', exact: true })).toBeChecked()
+  await expect(picker.getByRole('treeitem').filter({ has: page.getByText('工作', { exact: true }) })).toHaveAttribute('aria-selected', 'true')
   await expect(picker.getByRole('checkbox', { name: '包含子分类', exact: true })).not.toBeChecked()
   await page.keyboard.press('Escape')
   await workspace.getByRole('button', { name: '展开生成结果', exact: true }).click()
@@ -90,7 +91,7 @@ for (const mobile of [false, true]) {
     const sourceButton = page.getByRole('button', { name: '选择生成范围', exact: true })
     await sourceButton.click()
     const picker = page.getByRole('dialog', { name: '选择生成范围', exact: true })
-    await picker.getByRole('radio', { name: '素材库', exact: true }).click()
+    await expect(picker.getByRole('radio', { name: '素材库', exact: true })).toBeChecked()
     await picker.getByRole('radio', { name: /^直接保存素材的普通库/ }).click()
     await picker.getByRole('button', { name: '应用范围', exact: true }).click()
     await expect(session.workspace).toBeHidden()
@@ -101,7 +102,6 @@ for (const mobile of [false, true]) {
     await expect(picker).toBeHidden()
     await expect(sourceButton).toBeFocused()
     await sourceButton.click()
-    await picker.getByRole('radio', { name: '分类', exact: true }).click()
     await applyCategory(picker)
     await expectSession(page, session.workspace, session.results, session.draws)
   })

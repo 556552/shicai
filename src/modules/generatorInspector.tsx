@@ -20,7 +20,6 @@ import { generationSourceGroupIds, type GenerationSourceScope } from './generati
 import type { MaterialNodeDrawRequest } from './materialHierarchyTypes'
 import { isMaterialGroupUsable, materialHierarchyAvailable, materialHierarchyLibraries, materialHierarchyModules } from '../../shared/materialHierarchy.mjs'
 import { GeneratorSettingsPanel } from './GeneratorSettingsPanel'
-import { GenerationCategoryOutline, type GenerationCategoryKey as CategoryKey } from './GenerationCategoryOutline'
 import { createMaterialCategoryIndex, type MaterialCategoryIndex } from '../materialLibraryCategories'
 import { performSensoryFeedback } from './sensoryFeedback'
 import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
@@ -164,7 +163,8 @@ export function GeneratorWorkspaceOverview({
   )
 }
 
-type SourceMode = 'category' | 'group' | 'smartView'
+type SourceMode = 'group' | 'smartView'
+type CategoryKey = `category:${number}` | 'unclassified'
 type LibraryScopeDraft = Exclude<GenerationSourceScope, { kind: 'smartView' }>
 type SmartScopeDraft = Extract<GenerationSourceScope, { kind: 'smartView' }>
 type CategoryNodeDraft = Extract<MaterialNodeDrawRequest['source'], { kind: 'category' }>
@@ -223,31 +223,31 @@ export function GeneratorSourcePicker({
   const groupListRef = useRef<HTMLDivElement>(null)
   const catalogSearchRef = useRef<HTMLInputElement>(null)
   const hideEmptyRef = useRef<HTMLInputElement>(null)
-  const initialAdvanced = hierarchySource?.kind !== 'library' && (scope?.kind === 'category' || scope?.kind === 'custom')
+  const initialAdvanced = !hierarchySource && (scope?.kind === 'category' || scope?.kind === 'custom')
+  const initialCategoryDraft = hierarchySource?.kind === 'category' ? hierarchySource : null
+  const initialCatalogCategory = initialCategoryDraft ? categoryKeyForScope(initialCategoryDraft, groups) : 'all'
   const [advanced, setAdvanced] = useState(initialAdvanced)
-  const [catalogCategory, setCatalogCategory] = useState<CategoryKey | 'all'>('all')
-  const [catalogCategoryDraft, setCatalogCategoryDraft] = useState<CategoryKey | null>(null)
+  const [catalogCategory, setCatalogCategory] = useState<CategoryKey | 'all'>(initialCatalogCategory)
+  const [catalogCategoryDraft, setCatalogCategoryDraft] = useState<CategoryNodeDraft | null>(initialCategoryDraft)
   const [catalogGroupId, setCatalogGroupId] = useState<number | null>(null)
   const [catalogBranches, setCatalogBranches] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   const [libraryView, setLibraryView] = useState<MaterialLibraryViewPreference>({ view: 'grid', sort: 'manual' })
-  const [draft, setDraft] = useState<LibraryScopeDraft | null>(() => scope && scope.kind !== 'smartView' ? scope : fallbackScope(groups))
+  const initialLibraryDraft = (): LibraryScopeDraft | null => scope && scope.kind !== 'smartView' && (!hierarchySource || scope.kind === 'group')
+    ? scope : fallbackScope(groups)
+  const [draft, setDraft] = useState(initialLibraryDraft)
   const [categoryKey, setCategoryKey] = useState<CategoryKey>(() => categoryKeyForScope(scope ?? hierarchySource ?? null, groups))
   // 页签可独立浏览，只有当前页签的草稿参与确认。
-  const initialMode: SourceMode = onHierarchySourceChange ? 'category' : scope?.kind === 'smartView' ? 'smartView' : 'group'
-  const initialCategoryDraft = () => hierarchySource?.kind === 'category' ? hierarchySource : categoryNodeSource(categoryKeyForScope(hierarchySource ?? scope, groups))
   const initialSmartDraft = (): SmartScopeDraft | null => scope?.kind === 'smartView' ? scope : smartViews[0] ? { kind: 'smartView', smartViewId: smartViews[0].id } : null
-  const [mode, setMode] = useState<SourceMode>(initialMode)
-  const [categoryDraft, setCategoryDraft] = useState<CategoryNodeDraft>(initialCategoryDraft)
+  const [mode, setMode] = useState<SourceMode>('group')
   const [libraryDraft, setLibraryDraft] = useState<LibraryNodeDraft | null>(() => hierarchySource?.kind === 'library' ? hierarchySource : null)
   const [smartDraft, setSmartDraft] = useState<SmartScopeDraft | null>(initialSmartDraft)
   const [smartEditing, setSmartEditing] = useState(false)
-  const nodeDraft = mode === 'category' ? categoryDraft : mode === 'group' ? libraryDraft : null
+  const nodeDraft = mode === 'group' ? libraryDraft : null
   const smartView = mode === 'smartView' ? smartViews.find((view) => view.id === smartDraft?.smartViewId) : undefined
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories, pinnedCategorySet), [categories, pinnedCategorySet])
   const outlinePreference = useMaterialCategoryOutlinePreference(dbConfig, 'generator', categories, categoryIndex)
   const libraryOutline = useMemo(() => materialLibraryOutlineIndex(sourceGroups, pinnedGroupIds, groupOrderIds, libraryView.sort), [sourceGroups, pinnedGroupIds, groupOrderIds, libraryView.sort])
   const { groupById } = libraryOutline
-  const nodeCategory = nodeDraft?.kind === 'category'
   const catalogVisible = mode === 'group'
   const groupAvailable = (group: MaterialGroup) => isMaterialGroupUsable(group, groupById) && materialHierarchyAvailable(group)
   const normalizedQuery = query.trim().toLocaleLowerCase()
@@ -255,12 +255,6 @@ export function GeneratorSourcePicker({
     // 分类组件自行折叠桌面树；移动端逐层下钻必须保留全部节点。
     () => categoryIndex.visibleRows(new Set(categories.map((category) => category.id))),
     [categories, categoryIndex],
-  )
-  const selectedCategoryKey: CategoryKey = nodeCategory ? categoryDraft.categoryId === null ? 'unclassified' : `category:${categoryDraft.categoryId}` : categoryKey
-  const selectedCategoryId = categoryIdFromKey(selectedCategoryKey)
-  const selectedCategoryIds = useMemo(
-    () => selectedCategoryId === null ? null : nodeDraft?.kind === 'category' && nodeDraft.includeDescendants === false ? new Set([selectedCategoryId]) : categoryIndex.descendantIds(selectedCategoryId),
-    [categoryIndex, selectedCategoryId, nodeDraft],
   )
   const browseCategory = advanced ? categoryKey : catalogCategory
   const browseGroup = catalogVisible && !advanced && catalogGroupId !== null ? groupById.get(catalogGroupId) : undefined
@@ -278,7 +272,7 @@ export function GeneratorSourcePicker({
       const categoryName = group.categoryId == null ? '未分类' : categoryIndex.path(group.categoryId)
       return `${group.name} ${group.description ?? ''} ${groupById.get(group.parentGroupId ?? 0)?.name ?? ''} ${categoryName}`.toLocaleLowerCase().includes(normalizedQuery)
     }
-    return !advanced || groupMatchesCategory(group, categoryKey, selectedCategoryIds)
+    return !advanced || groupMatchesCategory(group, categoryKey, browseCategoryIds)
   })
   const visibleGroups = hideEmpty ? matchingGroups.filter(materialHierarchyAvailable) : matchingGroups
   const emptyGroupsHidden = hideEmpty && matchingGroups.length > 0 && !visibleGroups.length
@@ -289,10 +283,8 @@ export function GeneratorSourcePicker({
   const selectedAvailableCount = selectedGroups.reduce((total, group) => total + (group.enabledCount ?? 0), 0)
   const customCandidates = draft?.kind === 'custom' ? visibleGroups.filter(groupAvailable) : []
   // 目录中的显式分类选择使用分类抽取，展开和折叠只影响浏览位置。
-  const catalogCategorySource = catalogVisible && !advanced && catalogCategoryDraft !== null
-    ? { ...categoryDraft, categoryId: categoryIdFromKey(catalogCategoryDraft) } : null
-  const applyNodeDraft = catalogCategorySource ?? nodeDraft
-  const applyCategory = applyNodeDraft?.kind === 'category' ? applyNodeDraft : null
+  const applyCategory = catalogVisible && !advanced ? catalogCategoryDraft : null
+  const applyNodeDraft = applyCategory ?? nodeDraft
   const applyCategoryIds = applyCategory?.categoryId == null ? null : applyCategory.includeDescendants === false
     ? new Set([applyCategory.categoryId]) : categoryIndex.descendantIds(applyCategory.categoryId)
   // 分类范围按顶层素材库统计，空库也属于该分类。
@@ -311,10 +303,14 @@ export function GeneratorSourcePicker({
     const frame = window.requestAnimationFrame(() => {
       const list = groupListRef.current
       const selected = list?.querySelector('[aria-checked="true"]')?.closest('.material-library-card')
-      // 只滚动独立列表，矮屏共用滚动区保留当前聚焦的搜索和筛选。
-      if (list && selected && list.scrollHeight > list.clientHeight) {
-        list.scrollTop += selected.getBoundingClientRect().top - list.getBoundingClientRect().top
-      }
+      // 仅在卡片超出独立滚动区时补齐可见范围，首屏已可见时保持原位。
+      if (!list || !selected || list.scrollHeight <= list.clientHeight) return
+      const viewport = list.getBoundingClientRect()
+      const card = selected.getBoundingClientRect()
+      const heading = list.querySelector('.material-library-list-heading')
+      const visibleTop = viewport.top + (heading?.getBoundingClientRect().height ?? 0)
+      if (card.top < visibleTop) list.scrollTop += card.top - visibleTop
+      else if (card.bottom > viewport.bottom) list.scrollTop += card.bottom - viewport.bottom
     })
     return () => window.cancelAnimationFrame(frame)
   }, [open, catalogVisible, libraryView.view])
@@ -334,17 +330,16 @@ export function GeneratorSourcePicker({
   }
   const openPicker = () => {
     const nextCategoryKey = categoryKeyForScope(hierarchySource ?? scope, groups)
-    // 每次都从当前范围所在的分类开始，应用前只更新弹窗草稿。
-    setMode(initialMode)
-    setDraft(scope && scope.kind !== 'smartView' ? scope : fallbackScope(groups))
-    setCategoryDraft(initialCategoryDraft())
+    // 每次打开都先浏览素材库，已应用的分类仍作为当前草稿。
+    setMode('group')
+    setDraft(initialLibraryDraft())
     setLibraryDraft(hierarchySource?.kind === 'library' ? hierarchySource : null)
     setSmartDraft(initialSmartDraft())
     setSmartEditing(false)
     setAdvanced(initialAdvanced)
     setCategoryKey(categoryKeyForScope(scope ?? hierarchySource ?? null, groups))
-    setCatalogCategory('all')
-    setCatalogCategoryDraft(null)
+    setCatalogCategory(initialCatalogCategory)
+    setCatalogCategoryDraft(initialCategoryDraft)
     setCatalogGroupId(null)
     setCatalogBranches(new Map())
     outlinePreference.revealCategory(categoryIdFromKey(nextCategoryKey))
@@ -376,10 +371,6 @@ export function GeneratorSourcePicker({
     if (draft?.kind === 'category' && draft.categoryId !== categoryId) {
       setDraft({ ...draft, categoryId, itemSelection: { mode: 'all' }, selectionPath: undefined })
     }
-  }
-  const selectCategoryNode = (key: CategoryKey) => {
-    const categoryId = categoryIdFromKey(key)
-    setCategoryDraft((current) => current.categoryId === categoryId ? current : { ...current, categoryId })
   }
   const updateCustomGroups = (candidates: readonly MaterialGroup[], selected: boolean) => {
     if (draft?.kind !== 'custom') return
@@ -437,7 +428,6 @@ export function GeneratorSourcePicker({
     else if (draft?.kind !== 'group' || draft.groupId !== group.id) setDraft({ kind: 'group', categoryId: group.categoryId ?? null, groupId: group.id })
   }
   const selectBrowseCategory = (key: CategoryKey | 'all') => {
-    if (key !== 'all') selectCategoryNode(key)
     if (advanced && key !== 'all') {
       // 已输入的高级搜索是全局的，主动选择分类时回到该分类的候选。
       setQuery('')
@@ -451,7 +441,11 @@ export function GeneratorSourcePicker({
   const selectBrowseNode = (key: string) => {
     if (!key.startsWith('library:')) {
       const category = key as CategoryKey
-      if (!advanced && onHierarchySourceChange) setCatalogCategoryDraft(category)
+      if (!advanced && onHierarchySourceChange) {
+        setCatalogCategoryDraft((current) => current
+          ? { ...current, categoryId: categoryIdFromKey(category) }
+          : categoryNodeSource(category))
+      }
       selectBrowseCategory(category)
       return
     }
@@ -460,7 +454,6 @@ export function GeneratorSourcePicker({
     setCatalogGroupId(group.id)
     const groupCategory: CategoryKey = group.categoryId == null ? 'unclassified' : `category:${group.categoryId}`
     setCatalogCategory(groupCategory)
-    selectCategoryNode(groupCategory)
     setCatalogBranches((previous) => new Map(previous).set(key, true))
     setQuery('')
     if (pinnedOnly && !pinnedGroupSet.has(group.id)) setPinnedOnly(false)
@@ -536,12 +529,12 @@ export function GeneratorSourcePicker({
   const renderLibraryCards = () => {
     const list = libraryView.view === 'list'
     const rows = materialGroupHierarchyRows(sortMaterialLibraryGroups(visibleGroups, libraryView.sort, pinnedGroupSet))
-    const renderCard = ({ group, nested }: typeof rows[number]) => {
+    return rows.map(({ group, nested }) => {
       const selected = applyNodeDraft ? applyNodeDraft.kind === 'library' && applyNodeDraft.groupId === group.id : draft?.kind === 'group'
         ? draft.groupId === group.id
         : draft?.kind === 'custom' && draftGroupIds.has(group.id)
       return (
-        <article key={group.id} className={selected ? 'material-library-card selected' : 'material-library-card'} style={nested ? { marginInlineStart: 'var(--apple-space-4)' } : undefined}>
+        <article key={group.id} className={selected ? 'material-library-card selected' : 'material-library-card'} style={list && nested ? { marginInlineStart: 'var(--apple-space-4)' } : undefined}>
           <MaterialLibraryCardButton
             className="generator-source-group"
             group={group}
@@ -557,18 +550,7 @@ export function GeneratorSourcePicker({
           {list ? <MaterialLibraryRowMetadata group={group} /> : null}
         </article>
       )
-    }
-    if (list) return rows.map(renderCard)
-
-    // 卡片把父库和子库放在同一列，列表继续按父子顺序铺开。
-    const columns: Array<typeof rows> = []
-    for (const row of rows) {
-      if (!row.nested) columns.push([])
-      columns.at(-1)?.push(row)
-    }
-    return columns.map((column) => column.length === 1 ? renderCard(column[0]) : (
-      <div key={column[0].group.id} style={{ display: 'grid', gap: 'inherit', minWidth: 0 }}>{column.map(renderCard)}</div>
-    ))
+    })
   }
 
   return (
@@ -628,13 +610,11 @@ export function GeneratorSourcePicker({
                     setMode(kind)
                   }}
                   options={[
-                    ...(onHierarchySourceChange ? [{ value: 'category' as const, label: '分类' }] : []),
                     { value: 'group', label: '素材库' },
                     { value: 'smartView', label: '智能集合' },
                   ]}
                 />
               </div>
-              {nodeCategory ? <div className="generator-source-tools"><NativeCheckbox label="包含子分类" checked={categoryDraft.includeDescendants !== false} onChange={(event) => setCategoryDraft({ ...categoryDraft, includeDescendants: event.target.checked })} /><small>仅分类可选。展开目录可查看素材库和模块。</small></div> : null}
               {mode === 'smartView' ? <div className="generator-source-browser" style={{ display: 'block', overflow: 'auto' }}>
                 <SmartViewSourcePanel
                   disabled={disabled}
@@ -653,11 +633,7 @@ export function GeneratorSourcePicker({
                   <NativeCheckbox label="包含模块内素材" checked={draft.includeModules === true} onChange={(event) => setDraft({ ...draft, includeModules: event.target.checked, itemSelection: { mode: 'all' } })} />
                   <NativeCheckbox label="包含子分类" checked={draft.includeDescendants !== false} onChange={(event) => setDraft({ ...draft, includeDescendants: event.target.checked, itemSelection: { mode: 'all' } })} />
                 </div> : null}
-                {nodeCategory ? <div className="generator-source-browser">
-                  <GenerationCategoryOutline categoryIndex={categoryIndex} categoryRows={allCategoryRows}
-                    groups={groups} groupById={groupById} pinnedCategoryIds={pinnedCategorySet} pinnedGroupIds={pinnedGroupSet}
-                    selectedKey={selectedCategoryKey} onSelect={selectCategoryNode} />
-                </div> : <div className="generator-source-browser material-library-browser" style={{ '--material-category-sidebar-width': '220px' } as CSSProperties}>
+                <div className="generator-source-browser material-library-browser" style={{ '--material-category-sidebar-width': '220px' } as CSSProperties}>
                   <aside className="material-category-sidebar" aria-label="素材库大类">
                     <div className="material-category-heading"><strong>大类</strong><small>{categories.length}</small></div>
                     <div className="material-category-list">
@@ -686,10 +662,13 @@ export function GeneratorSourcePicker({
                     <div className="generator-source-tools">
                       {!nodeDraft ? <NativeButton className="generator-source-advanced-toggle native-action-button compact" aria-expanded={advanced} onClick={toggleAdvancedBrowse}>{advanced ? '返回素材库' : '分类与自定义范围'}</NativeButton> : null}
                       <NativeCheckbox checked={pinnedOnly} onChange={(event) => setPinnedOnly(event.target.checked)} label="仅看置顶" />
+                      {applyCategory && applyCategory.categoryId !== null ? (
+                        <NativeCheckbox label="包含子分类" checked={applyCategory.includeDescendants !== false} onChange={(event) => setCatalogCategoryDraft({ ...applyCategory, includeDescendants: event.target.checked })} />
+                      ) : null}
                       <NativeCheckbox ref={hideEmptyRef} checked={hideEmpty} onChange={(event) => setHideEmpty(event.target.checked)} label="隐藏空库" />
                     </div>
                     {/* 切换分类时从目录顶部浏览，已选范围仍由弹窗草稿保存。 */}
-                    <div key={browseKey} className="material-library-grid generator-source-groups" style={{ alignItems: 'start' }} data-view={libraryView.view} ref={groupListRef} role={!nodeDraft && draft?.kind === 'custom' ? 'group' : 'radiogroup'} aria-label="素材库">
+                    <div key={browseKey} className="material-library-grid generator-source-groups" data-view={libraryView.view} ref={groupListRef} role={!nodeDraft && draft?.kind === 'custom' ? 'group' : 'radiogroup'} aria-label="素材库">
                       {libraryView.view === 'list' && visibleGroups.length ? <MaterialLibraryListHeading preference={libraryView} onChange={setLibraryView} /> : null}
                       {!nodeDraft && draft?.kind === 'category' && !normalizedQuery ? (
                         <NativeButton className={selectedAvailableCount ? 'generator-category-scope selected' : 'generator-category-scope disabled'} type="button" disabled={!selectedAvailableCount} onClick={() => selectCategory(categoryKey)}>
@@ -726,7 +705,7 @@ export function GeneratorSourcePicker({
                       ) : null}
                     </div>
                   </div>
-                </div>}
+                </div>
               </>}
             </div>
           </NativeDialog>

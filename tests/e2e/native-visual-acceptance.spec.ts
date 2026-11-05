@@ -247,7 +247,7 @@ async function mockApp(page: Page, data = appData()) {
       return respond({ item, assets: [] })
     }
     if (command === 'load_history_page') return respond(paged(data.history))
-    if (command === 'load_config_templates') return respond([])
+    if (command === 'load_config_templates' || command === 'list_smart_views') return respond([])
     if (command === 'load_learning_overview') {
       return respond({
         activeSession: null,
@@ -1395,9 +1395,12 @@ test.describe('native visual acceptance', () => {
     await expect(source).toHaveCSS('outline-width', '3px')
     await source.press('Enter')
     const dialog = page.getByRole('dialog', { name: '选择生成范围', exact: true })
-    const category = dialog.getByRole('radio', { name: '分类', exact: true })
-    await expect(category).toBeChecked()
-    await category.press('ArrowRight')
+    const library = dialog.getByRole('radio', { name: '素材库', exact: true })
+    const smartView = dialog.getByRole('radio', { name: '智能集合', exact: true })
+    await expect(library).toBeChecked()
+    await library.press('ArrowRight')
+    await expect(smartView).toBeChecked()
+    await smartView.press('ArrowLeft')
     const search = page.locator('.generator-source-search input')
     await search.focus()
     await expect(search).toBeFocused()

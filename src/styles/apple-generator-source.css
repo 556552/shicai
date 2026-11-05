@@ -71,7 +71,16 @@
 .generator-source-mode .native-segmented { width: 100%; }
 .generator-source-mode .native-segmented-option { flex: 1; }
 .generator-source-browser { min-height: 0; flex: 1; display: grid; overflow: hidden; }
-.generator-source-browser > nav { min-height: 0; overflow: auto; }
+/* 范围选择卡只显示名称和统计，按目录可用宽度排列。 */
+.generator-source-groups[data-view="grid"] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr));
+  align-items: start;
+  gap: var(--apple-space-2);
+}
+.generator-source-groups[data-view="grid"] > .material-library-card {
+  min-height: var(--apple-space-14);
+  padding: var(--apple-space-2) var(--apple-space-3);
+}
 .generator-source-search input { min-width: 0; min-height: 0; }
 .generator-custom-category-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--apple-space-2); padding: var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
 .generator-custom-category-actions > span { min-width: 0; display: grid; gap: var(--apple-space-1); }
