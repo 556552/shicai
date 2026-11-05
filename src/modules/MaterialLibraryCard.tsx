@@ -8,13 +8,13 @@ import { WorkspaceIcon } from './workspaceIdentity'
 export type MaterialLibraryCardCopyProps = {
   group: MaterialGroup
   active?: boolean
-  locationLabel: string
-  showCounts?: boolean
+  /** 提供位置时展示管理卡片详情，抽取结果只展示库名。 */
+  locationLabel?: string
 }
 
 /** 分类目录与父库内的素材库共用名称、数量和来源路径展示。 */
-export function MaterialLibraryCardCopy({ group, active = false, locationLabel, showCounts = true }: MaterialLibraryCardCopyProps) {
-  const counts = group.contentMode === 'modules'
+export function MaterialLibraryCardCopy({ group, active = false, locationLabel }: MaterialLibraryCardCopyProps) {
+  const counts = locationLabel === undefined ? null : group.contentMode === 'modules'
     ? `${group.moduleCount ?? 0} 个素材库 · ${group.aggregateEnabledCount ?? 0} 条可用素材`
     : `${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材`
   return (
@@ -23,19 +23,21 @@ export function MaterialLibraryCardCopy({ group, active = false, locationLabel, 
         <strong>{group.name}</strong>
         {active ? <em>当前</em> : null}
       </span>
-      <small>{showCounts ? `${counts} · ` : ''}{locationLabel}</small>
-      {group.description ? <small className="material-library-description" title={group.description}>{group.description}</small> : null}
+      {counts !== null ? <>
+        <small>{counts} · {locationLabel}</small>
+        {group.description ? <small className="material-library-description" title={group.description}>{group.description}</small> : null}
+      </> : null}
     </span>
   )
 }
 
 export type MaterialLibraryCardButtonProps = Omit<ComponentProps<typeof NativeButton>, 'children'> & MaterialLibraryCardCopyProps
 
-export function MaterialLibraryCardButton({ group, active = false, locationLabel, showCounts, className, ...props }: MaterialLibraryCardButtonProps) {
+export function MaterialLibraryCardButton({ group, active = false, locationLabel, className, ...props }: MaterialLibraryCardButtonProps) {
   return (
     <NativeButton {...props} className={nativeClassNames('material-library-card-main', className)} aria-current={props['aria-current'] ?? (active ? 'page' : undefined)}>
       <WorkspaceIcon module="materials" size="card" />
-      <MaterialLibraryCardCopy group={group} active={active} locationLabel={locationLabel} showCounts={showCounts} />
+      <MaterialLibraryCardCopy group={group} active={active} locationLabel={locationLabel} />
     </NativeButton>
   )
 }

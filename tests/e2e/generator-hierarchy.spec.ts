@@ -4,8 +4,8 @@ import type { GenerationHistory } from '../../src/modules/appSupport'
 
 const groups = [
   { id: 1, name: '普通库', categoryId: 1, contentMode: 'direct' as const, itemCount: 2, enabledCount: 2 },
-  { id: 10, name: '课程库', categoryId: 1, contentMode: 'modules' as const, itemCount: 0, enabledCount: 0, moduleCount: 2, availableModuleCount: 2, aggregateItemCount: 4, aggregateEnabledCount: 4 },
-  { id: 11, name: '课程模块甲', categoryId: 1, parentGroupId: 10, contentMode: 'direct' as const, itemCount: 2, enabledCount: 2 },
+  { id: 10, name: '课程库', categoryId: 1, description: '课程库说明', contentMode: 'modules' as const, itemCount: 0, enabledCount: 0, moduleCount: 2, availableModuleCount: 2, aggregateItemCount: 4, aggregateEnabledCount: 4 },
+  { id: 11, name: '课程模块甲', categoryId: 1, parentGroupId: 10, description: '课程模块说明', contentMode: 'direct' as const, itemCount: 2, enabledCount: 2 },
   { id: 12, name: '课程模块乙', categoryId: 1, parentGroupId: 10, contentMode: 'direct' as const, itemCount: 2, enabledCount: 2 },
 ]
 const item = (groupId: number, id = groupId * 100) => ({ id, groupId, itemType: 'text', title: null, value: `来自素材库 ${groupId} 的内容 ${id}`, tags: [], enabled: true, weight: 1, revision: 1, assetCount: 0, createdAt: '2026-11-04 10:00:00', updatedAt: '2026-11-04 10:00:00' })
@@ -146,11 +146,13 @@ test('one generation workspace previews each stage and closing returns one level
   if (process.env.HIERARCHY_VISUAL_CHECK) await page.screenshot({ path: `/tmp/shicai-generation-settings-${testInfo.project.name}.png` })
   await stage.getByTestId('generation-submit').click()
   await expect(stage.locator('[data-generation-module-id]')).toHaveCount(2)
+  await expect(stage.locator('[data-generation-module-id="11"]')).toHaveText(/^1\s*课程模块甲$/)
   expect(draws).toHaveLength(2)
   expect(draws[1]).toMatchObject({ target: 'module', source: { kind: 'library', groupId: 10 }, count: 2, seed: 'module-seed' })
   await stage.getByRole('button', { name: '展开生成结果', exact: true }).click()
   const modules = page.getByRole('dialog', { name: '模块素材库抽取结果', exact: true })
   await expect(modules).toBeVisible()
+  await expect(modules.locator('[data-generation-module-id="11"]')).toHaveText(/^1\s*课程模块甲$/)
   expect(draws).toHaveLength(2)
   if (process.env.HIERARCHY_VISUAL_CHECK) await page.screenshot({ path: `/tmp/shicai-generation-modules-${testInfo.project.name}.png` })
   await modules.getByRole('button', { name: '返回当前生成设置', exact: true }).click()
@@ -300,16 +302,18 @@ test('rerolling uses current settings while repeated library results remain dist
   await workspace.getByRole('textbox', { name: '素材库固定种子', exact: true }).fill('original-seed')
   await workspace.getByTestId('generation-submit').click()
   const cards = workspace.locator('[data-generation-library-id]')
-  await expect(cards).toHaveCount(2)
-  await expect(cards.nth(0).getByText('1 · 1/2', { exact: true })).toBeVisible()
-  await expect(cards.nth(1).getByText('2 · 2/2', { exact: true })).toBeVisible()
+  await expect(cards).toHaveText([/^1\s*1\/2\s*课程库$/, /^2\s*2\/2\s*课程库$/])
+  await expect(cards.nth(1).getByText('2', { exact: true })).toBeVisible()
+  await expect(cards.nth(1).getByText('2/2', { exact: true })).toBeVisible()
   await expect(cards.getByRole('button', { name: /^打开 课程库 的生成设置（结果 [12]）$/ })).toHaveCount(2)
-  await expect(cards.getByText('工作', { exact: true })).toHaveCount(2)
-  await expect(cards.getByText(/\d+\s*条(?:可用)?素材|点击进入生成设置/)).toHaveCount(0)
+  await workspace.getByRole('checkbox', { name: '带序号', exact: true }).uncheck()
+  await expect(cards).toHaveText([/^1\/2\s*课程库$/, /^2\/2\s*课程库$/])
+  await workspace.getByRole('checkbox', { name: '带序号', exact: true }).check()
   await workspace.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
   await workspace.getByRole('textbox', { name: '素材库固定种子', exact: true }).fill('edited-seed')
   await workspace.getByRole('button', { name: '展开生成结果', exact: true }).click()
   const result = page.getByRole('dialog', { name: '素材库抽取结果', exact: true })
+  await expect(result.locator('[data-generation-library-id]')).toHaveText([/^1\s*1\/2\s*课程库$/, /^2\s*2\/2\s*课程库$/])
   await result.getByRole('button', { name: '重新抽取素材库', exact: true }).click()
   await expect.poll(() => requests.length).toBe(2)
   expect(requests[0]).toMatchObject({ count: 2, allowRepeat: true, seed: 'original-seed' })
