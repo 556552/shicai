@@ -200,6 +200,7 @@ export function GeneratorSourcePicker({
   const pinnedCategorySet = useMemo(() => new Set(pinnedCategoryIds), [pinnedCategoryIds])
   const pinnedGroupSet = useMemo(() => new Set(pinnedGroupIds), [pinnedGroupIds])
   const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const hasOpenedPicker = useRef(false)
   const openedFromNavigation = Boolean(onCloseCategoryDialog)
   const [open, setOpen] = useState(openedFromNavigation)
   const [query, setQuery] = useState('')
@@ -215,7 +216,7 @@ export function GeneratorSourcePicker({
   // 节点抽取与整个分类的素材合池是独立语义，不能共用同一份草稿。
   const [nodeDraft, setNodeDraft] = useState<MaterialNodeDrawRequest['source'] | null>(() => {
     if (!openedFromNavigation || hierarchySource?.kind === 'category') return hierarchySource ?? null
-    return { kind: 'category', categoryId: categoryIdFromKey(categoryKey), includeDescendants: true, contentMode: 'all' }
+    return categoryNodeSource(categoryKey)
   })
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories, pinnedCategorySet), [categories, pinnedCategorySet])
   const outlinePreference = useMaterialCategoryOutlinePreference(dbConfig, 'generator', categories, categoryIndex)
@@ -297,9 +298,12 @@ export function GeneratorSourcePicker({
   }
   const openPicker = () => {
     const nextCategoryKey = categoryKeyForScope(hierarchySource ?? scope, groups)
+    // 首次从生成设置打开时先浏览分类，之后继续定位到已应用的范围。
+    const opensInCategory = !hasOpenedPicker.current && Boolean(onHierarchySourceChange)
+    hasOpenedPicker.current = true
     setDraft(scope ?? fallbackScope(groups))
-    setNodeDraft(hierarchySource ?? null)
-    setAdvanced(!hierarchySource && (scope?.kind === 'category' || scope?.kind === 'custom'))
+    setNodeDraft(opensInCategory && hierarchySource?.kind !== 'category' ? categoryNodeSource(nextCategoryKey) : hierarchySource ?? null)
+    setAdvanced(!opensInCategory && !hierarchySource && (scope?.kind === 'category' || scope?.kind === 'custom'))
     setCategoryKey(nextCategoryKey)
     outlinePreference.revealCategory(categoryIdFromKey(nextCategoryKey))
     setQuery('')
@@ -440,7 +444,7 @@ export function GeneratorSourcePicker({
                     setAdvanced(false)
                     if (kind === 'category') {
                       setPinnedOnly(false); setHideEmpty(false); setQuery('')
-                      setNodeDraft({ kind: 'category', categoryId: categoryIdFromKey(categoryKey), includeDescendants: true, contentMode: 'all' })
+                      setNodeDraft(categoryNodeSource(categoryKey))
                     }
                     else changeKind(kind)
                   }}
@@ -596,6 +600,10 @@ function categoryKeyForScope(scope: GenerationSourceScope | MaterialNodeDrawRequ
 
 function categoryIdFromKey(key: CategoryKey) {
   return key === 'unclassified' ? null : Number(key.slice('category:'.length))
+}
+
+function categoryNodeSource(key: CategoryKey): MaterialNodeDrawRequest['source'] {
+  return { kind: 'category', categoryId: categoryIdFromKey(key), includeDescendants: true, contentMode: 'all' }
 }
 
 function groupMatchesCategory(group: MaterialGroup, key: CategoryKey, categoryIds: ReadonlySet<number> | null) {

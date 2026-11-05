@@ -103,11 +103,17 @@ for (const mobile of [false, true]) {
     await expect(trigger).toContainText('资料库 1')
     expect(state.settingsWrites.filter(write => write.generationSourceScope)).toHaveLength(0)
     await trigger.click()
+    await expect(dialog.getByRole('radio', { name: '分类', exact: true })).toBeChecked()
+    await expect(dialog.getByRole('treeitem', { name: /项目甲$/ })).toHaveAttribute('aria-selected', 'true')
+    await dialog.getByRole('radio', { name: '素材库', exact: true }).click()
     await row(4).click()
     await apply.click()
     await expect(dialog).toBeHidden()
     await expect(trigger).toContainText('资料库 4')
     await expect.poll(() => state.settingsWrites.at(-1)?.generationSourceScope).toMatchObject({ kind: 'group', groupId: 4 })
+    await trigger.click()
+    await expect(dialog.getByRole('radio', { name: '素材库', exact: true })).toBeChecked()
+    await expect(row(4)).toHaveAttribute('aria-checked', 'true')
   })
 }
 
