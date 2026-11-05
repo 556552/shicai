@@ -160,6 +160,32 @@ for (const mobile of [false, true]) {
   })
 }
 
+test('library sources display modules under their parent and keep filtered modules selectable', async ({ page }) => {
+  const state = await openCategories(page, { groups: [
+    { id: 3, name: '普通模块', categoryId: 1, parentGroupId: 2 },
+    { id: 1, name: '独立素材库', categoryId: 1 },
+    { id: 2, name: '父素材库', categoryId: 1, contentMode: 'modules', availableModuleCount: 2, aggregateEnabledCount: 2 },
+    { id: 4, name: '置顶模块', categoryId: 1, parentGroupId: 2 },
+  ], settings: { pinnedMaterialGroupIds: [4], materialGroupOrderIds: [3, 1, 2, 4] } })
+  await page.locator('.module-nav-generator').click()
+  const dialog = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  await dialog.getByRole('radio', { name: '素材库', exact: true }).click()
+  const rows = dialog.locator('.generator-source-group')
+  await expect(rows.locator('strong')).toHaveText(['独立素材库', '父素材库', '置顶模块', '普通模块'])
+  const parentName = rows.nth(1).locator('strong')
+  const childName = rows.nth(2).locator('strong')
+  expect((await childName.boundingBox())!.x).toBeGreaterThan((await parentName.boundingBox())!.x)
+
+  await dialog.getByRole('searchbox', { name: '查找生成范围', exact: true }).fill('父素材库')
+  await expect(rows.locator('strong')).toHaveText(['父素材库', '置顶模块', '普通模块'])
+  await dialog.getByRole('checkbox', { name: '仅看置顶', exact: true }).check()
+  await expect(rows.locator('strong')).toHaveText(['置顶模块'])
+  await expect(rows).toContainText('工作 › 父素材库')
+  await rows.click()
+  await dialog.getByRole('button', { name: '应用范围', exact: true }).click()
+  await expect.poll(() => state.settingsWrites.at(-1)?.generationSourceScope).toMatchObject({ kind: 'group', groupId: 4 })
+})
+
 test('custom source drafts survive category, pin and empty filters and search across categories in saved order', async ({ page }) => {
   const { apply, dialog, row, rows, search, state, trigger } = await openPicker(page)
   const pinned = dialog.getByRole('checkbox', { name: '仅看置顶', exact: true })

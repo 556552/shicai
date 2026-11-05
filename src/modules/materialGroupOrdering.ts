@@ -20,6 +20,27 @@ export function orderMaterialGroups<T extends { id: number }>(
   return [...ordered, ...remaining.values()]
 }
 
+/** 父库与同级模块各自沿用输入顺序。父库被筛掉时，匹配的模块仍可独立显示。 */
+export function materialGroupHierarchyRows<T extends { id: number; parentGroupId?: number | null }>(groups: readonly T[]) {
+  const parentIds = new Set(groups.filter((group) => group.parentGroupId == null).map((group) => group.id))
+  const modulesByParent = new Map<number, T[]>()
+  const roots: T[] = []
+  for (const group of groups) {
+    const parentId = group.parentGroupId
+    if (parentId == null || !parentIds.has(parentId)) {
+      roots.push(group)
+      continue
+    }
+    const modules = modulesByParent.get(parentId) ?? []
+    modules.push(group)
+    modulesByParent.set(parentId, modules)
+  }
+  return roots.flatMap((group) => [
+    { group, nested: false },
+    ...(modulesByParent.get(group.id) ?? []).map((module) => ({ group: module, nested: true })),
+  ])
+}
+
 export function materialGroupReorder(
   groups: readonly OrderedGroup[], sourceId: number, targetId: number, position: MaterialGroupOrderPosition,
   pinnedIds: unknown, groupOrderIds: unknown, allowCrossCategory = false,

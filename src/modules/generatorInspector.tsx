@@ -22,7 +22,7 @@ import { GenerationCategoryOutline, type GenerationCategoryKey as CategoryKey } 
 import { createMaterialCategoryIndex, type MaterialCategoryIndex } from '../materialLibraryCategories'
 import { performSensoryFeedback } from './sensoryFeedback'
 import { useMaterialCategoryOutlinePreference } from './useMaterialCategoryOutlinePreference'
-import { orderMaterialGroups } from './materialGroupOrdering'
+import { materialGroupHierarchyRows, orderMaterialGroups } from './materialGroupOrdering'
 import { SmartViewSourcePanel } from './smartViewEditor'
 import type { SmartView, SmartViewDraft, SmartViewPreview } from './smartViews'
 import {
@@ -548,13 +548,14 @@ export function GeneratorSourcePicker({
                       <NativeButton className="native-action-button" type="button" onClick={() => selectCategoryGroups(false)}>清空</NativeButton>
                     </div>
                   ) : null}
-                  {visibleGroups.map((group) => {
+                  {materialGroupHierarchyRows(visibleGroups).map(({ group, nested }) => {
                     const selected = nodeDraft ? nodeDraft.kind === 'library' && nodeDraft.groupId === group.id : draft?.kind === 'group'
                       ? draft.groupId === group.id
                       : draft?.kind === 'custom' && draftGroupIds.has(group.id)
                     return (
                       <NativeButton
                         className={selected ? 'generator-source-group selected' : 'generator-source-group'}
+                        style={nested ? { marginInlineStart: 'var(--apple-space-5)' } : undefined}
                         type="button"
                         key={group.id}
                         role={!nodeDraft && draft?.kind === 'custom' ? 'checkbox' : 'radio'}
