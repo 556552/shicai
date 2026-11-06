@@ -147,3 +147,48 @@ test('an amplified temporary template fails locally before replacing the previou
   expect(await page.evaluate(() => String((window as unknown as Record<string, unknown>).__temporaryBoundedCopy ?? ''))).toBe(`有效:${value}`)
   expect(persistentRequests).toEqual([])
 })
+
+test('excessive empty-title substitutions fail locally and preserve the previous temporary result', async ({ page }) => {
+  const persistentRequests: string[] = []
+  page.on('request', (request) => {
+    if (/\/api\/(?:add_items|add_complex_items|save_generation_history|generate_random_selection|append_feedback_events)$/.test(new URL(request.url()).pathname)) persistentRequests.push(request.url())
+  })
+  await openCategories(page)
+  const mobile = page.locator('.mobile-nav [data-mobile-tab-value="generator"]')
+  await mobile.or(page.locator('[data-workspace-module="generator"]')).filter({ visible: true }).first().click()
+  const dialog = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  await dialog.getByRole('radio', { name: '简单生成', exact: true }).click()
+  const panel = dialog.getByRole('region', { name: '简单生成', exact: true })
+  await panel.getByRole('textbox', { name: '按行添加素材，每行一条', exact: true }).fill(Array.from({ length: 1000 }, (_, index) => `短素材-${index}`).join('\n'))
+  await panel.getByRole('button', { name: '添加到临时素材', exact: true }).click()
+  await expect(panel.getByText('暂存 1000 条素材', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: '使用临时素材', exact: true }).click()
+  const settings = page.getByRole('region', { name: '生成设置', exact: true })
+  await settings.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
+  await settings.getByRole('checkbox', { name: '带序号', exact: true }).uncheck()
+  await page.evaluate(() => Object.defineProperty(navigator.clipboard, 'writeText', {
+    configurable: true,
+    value: async (text: string) => { (window as unknown as Record<string, unknown>).__temporaryOperationCopy = text },
+  }))
+  await page.getByTestId('generation-submit').click()
+  const results = page.getByTestId('generation-results')
+  await expect(results).toContainText('短素材-')
+  async function copyResult() {
+    await results.getByRole('button', { name: /^(?:已)?复制$/, exact: true }).click()
+    const feedback = page.getByRole('dialog', { name: '已复制', exact: true })
+    await expect(feedback).toBeVisible()
+    const value = await page.evaluate(() => String((window as unknown as Record<string, unknown>).__temporaryOperationCopy ?? ''))
+    await feedback.getByRole('button', { name: '关闭', exact: true }).click()
+    await expect(feedback).toHaveCount(0)
+    return value
+  }
+  const previous = await copyResult()
+  await settings.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1000')
+  await settings.getByRole('combobox', { name: '输出格式', exact: true }).selectOption('template')
+  await settings.getByRole('textbox', { name: '输出模板', exact: true }).fill('{标题}'.repeat(1000))
+  await page.getByTestId('generation-submit').click()
+  await expect(results.getByRole('alert')).toContainText('输出模板过于复杂')
+  await expect(page.getByRole('button', { name: '选择生成范围', exact: true })).toContainText('临时素材 · 1000 条')
+  expect(await copyResult()).toBe(previous)
+  expect(persistentRequests).toEqual([])
+})

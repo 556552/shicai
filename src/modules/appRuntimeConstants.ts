@@ -9,6 +9,8 @@ const previewLimit = (value: unknown, fallback: number, max: number) => {
   const number = Number(value)
   return Number.isFinite(number) && number > 0 ? Math.min(max, Math.max(1, Math.floor(number))) : fallback
 }
+// 模板输出很短也可能反复展开空字段；工作量预算支持按部署配置，限制极端主线程占用。
+export const TEMPORARY_TEMPLATE_MAX_OPERATIONS = previewLimit(import.meta.env.VITE_TEMPORARY_TEMPLATE_MAX_OPERATIONS, 100_000, 1_000_000)
 // 详情回退只保留少量在途请求，避免大批结果挤占连接池。
 export const RESULT_MEDIA_LOAD_CONCURRENCY = previewLimit(import.meta.env.VITE_RESULT_MEDIA_LOAD_CONCURRENCY, 3, 6)
 // 中型素材库也只挂载可见预览，避免一次性解析几十条 Markdown。

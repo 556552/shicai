@@ -308,3 +308,67 @@ test('mixed clipboard text replaces the selection while images survive composing
   await expect.poll(() => preview.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true)
   expect(persistentRequests).toEqual([])
 })
+
+test('repeated temporary image sessions release superseded URLs and preserve the current URL on errors', async ({ page }) => {
+  await page.addInitScript(() => {
+    const active = new Set<string>()
+    const created: string[] = []
+    const revoked: string[] = []
+    const create = URL.createObjectURL.bind(URL)
+    const revoke = URL.revokeObjectURL.bind(URL)
+    URL.createObjectURL = (value) => {
+      const url = create(value)
+      // 仅跟踪本用例的真实 File，其他模块或媒体运行时的 URL 不参与断言。
+      if (value instanceof File && value.name.startsWith('session-url-lifecycle-')) {
+        active.add(url)
+        created.push(url)
+      }
+      return url
+    }
+    URL.revokeObjectURL = (url) => {
+      if (active.delete(url)) revoked.push(url)
+      revoke(url)
+    }
+    Object.assign(window, { sessionImageUrlAudit: { active, created, revoked } })
+  })
+  const audit = () => page.evaluate(() => {
+    const state = (window as unknown as { sessionImageUrlAudit: { active: Set<string>; created: string[]; revoked: string[] } }).sessionImageUrlAudit
+    return { active: Array.from(state.active), created: state.created.length, revoked: state.revoked.length }
+  })
+  const { panel: initialPanel, persistentRequests } = await openSimple(page)
+  const buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64')
+  for (let session = 0; session < 3; session += 1) {
+    if (session > 0) await openNavigation(page)
+    const panel = session === 0 ? initialPanel : await selectSimple(page)
+    await panel.getByRole('radio', { name: '复杂素材', exact: true }).click()
+    const name = `session-url-lifecycle-${session}.png`
+    await panel.getByLabel('选择图片', { exact: true }).setInputFiles({ name, mimeType: 'image/png', buffer })
+    await panel.getByRole('button', { name: '添加到临时素材', exact: true }).click()
+    await expectCount(panel, 1)
+    await applyTemporary(page)
+    await settingsFor(page).getByRole('checkbox', { name: '允许重复', exact: true }).uncheck()
+    const preview = resultsFor(page).getByRole('img', { name, exact: true })
+    let previousUrl = ''
+    for (let generation = 0; generation < 4; generation += 1) {
+      await generate(page, 1)
+      // 结果数量相同仍须等待新 URL，避免误把上一次结果当作本次生成成功。
+      await expect.poll(async () => {
+        const url = await preview.getAttribute('src')
+        return url && url !== previousUrl ? url : null
+      }).toMatch(/^blob:/)
+      previousUrl = (await preview.getAttribute('src'))!
+      await expect.poll(() => preview.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true)
+      const created = session * 4 + generation + 1
+      await expect.poll(audit).toEqual({ active: [previousUrl], created, revoked: created - 1 })
+    }
+    await settingsFor(page).getByRole('spinbutton', { name: '生成数量', exact: true }).fill('2')
+    await page.getByTestId('generation-submit').click()
+    await expect(resultsFor(page).getByRole('alert')).toContainText('最多生成 1 条')
+    const created = (session + 1) * 4
+    await expect.poll(audit).toEqual({ active: [previousUrl], created, revoked: created - 1 })
+    if (session === 1) await openNavigation(page, 'materials')
+    else await settingsFor(page).getByRole('button', { name: '清空临时素材', exact: true }).click()
+    await expect.poll(audit).toEqual({ active: [], created, revoked: created })
+  }
+  expect(persistentRequests).toEqual([])
+})

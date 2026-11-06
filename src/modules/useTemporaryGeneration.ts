@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { errorMessage } from './appSupport'
-import { TEMPORARY_TEXT_LIMIT } from './appRuntimeConstants'
+import { TEMPORARY_TEMPLATE_MAX_OPERATIONS, TEMPORARY_TEXT_LIMIT } from './appRuntimeConstants'
 import type { GenerationResultState } from './useGenerationResultState'
 import type { useRandomGenerationExecution } from './useRandomGenerationExecution'
 import { useStableEvent } from './useAppEnvironment'
@@ -13,7 +13,6 @@ export function useTemporaryGeneration({ state, active, execution }: {
 }) {
   const { core, source, output, feedback } = state.generation
   const draft = state.result.draft
-  const pending = useRef(false)
   const revision = useRef(0)
   const controller = useRef<AbortController | null>(null)
   const dispose = useRef<(() => void) | null>(null)
@@ -32,7 +31,7 @@ export function useTemporaryGeneration({ state, active, execution }: {
     clearResult()
     return () => {
       revision.current += 1
-      controller.current?.abort()
+      controller.current?.abort(); controller.current = null
       dispose.current?.(); dispose.current = null
     }
   }, [source.temporaryItems, clearResult])
@@ -40,8 +39,7 @@ export function useTemporaryGeneration({ state, active, execution }: {
   useEffect(() => { if (!active) clearSource() }, [active, clearSource])
 
   async function generateWithOutcome(onFailure?: (message: string) => void) {
-    if (!source.temporaryItems || pending.current) return false
-    pending.current = true
+    if (!source.temporaryItems || controller.current) return false
     const currentRevision = revision.current
     const request = new AbortController()
     controller.current = request
@@ -56,7 +54,7 @@ export function useTemporaryGeneration({ state, active, execution }: {
         outputTemplate: output.template, includeIndex: core.includeIndex, seed: state.random.policy.seed,
       })
       prepared = result
-      await execution.applyDraftRows(result.rows, result.meta, '简单生成 · 临时素材', output.format, core.includeIndex, output.template, request.signal, { temporary: true, maxTextLength: TEMPORARY_TEXT_LIMIT })
+      await execution.applyDraftRows(result.rows, result.meta, '简单生成 · 临时素材', output.format, core.includeIndex, output.template, request.signal, { temporary: true, maxTextLength: TEMPORARY_TEXT_LIMIT, maxTemplateOperations: TEMPORARY_TEMPLATE_MAX_OPERATIONS })
       if (request.signal.aborted || currentRevision !== revision.current) return false
       dispose.current?.()
       dispose.current = result.dispose
@@ -70,7 +68,7 @@ export function useTemporaryGeneration({ state, active, execution }: {
       return false
     } finally {
       prepared?.dispose()
-      pending.current = false
+      // 旧来源的加载完成不能清掉新来源已经登记的在途请求。
       if (controller.current === request) controller.current = null
     }
   }

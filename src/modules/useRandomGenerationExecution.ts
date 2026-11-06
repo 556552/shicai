@@ -453,9 +453,9 @@ export function useRandomGenerationExecution({
     displayFormat = resultDisplayFormat,
     displayIncludeIndex = resultDisplayIncludeIndex,
     displayTemplate = resultRuleSnapshot?.outputTemplate ?? outputTemplate,
-    signal?: AbortSignal, sourceOptions?: { temporary?: boolean; maxTextLength?: number },
+    signal?: AbortSignal, sourceOptions?: { temporary?: boolean; maxTextLength?: number; maxTemplateOperations?: number },
   ) {
-    const text = formatGeneratedRows(rows, displayFormat, displayIncludeIndex, displayTemplate, sourceOptions?.maxTextLength)
+    const text = formatGeneratedRows(rows, displayFormat, displayIncludeIndex, displayTemplate, sourceOptions?.maxTextLength, sourceOptions?.maxTemplateOperations)
     const resultItemIds = rows.map((row) => Number(row.selection.item.id)).filter(Boolean)
     const resultUniqueKeys = rows.map((row) => row.selection.uniqueKey)
     const media = await hydrateResultDraftMedia({
@@ -484,8 +484,8 @@ export function useRandomGenerationExecution({
     return { text, resultItemIds, media, source }
   }
 
-  function formatGeneratedRows(rows: ResultDraftRow[], format: ExtendedOutputFormat, includeRowIndex: boolean, template: string, maxLength?: number) {
-    return formatResultDraftRows(rows, { format, includeIndex: includeRowIndex, template, maxLength }, data?.groups)
+  function formatGeneratedRows(rows: ResultDraftRow[], format: ExtendedOutputFormat, includeRowIndex: boolean, template: string, maxLength?: number, maxTemplateOperations?: number) {
+    return formatResultDraftRows(rows, { format, includeIndex: includeRowIndex, template, maxLength, maxTemplateOperations }, data?.groups)
   }
 
   async function generateWithOutcome(onFailure?: (message: string) => void) {

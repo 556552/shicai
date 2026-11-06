@@ -175,4 +175,25 @@ describe('bounded result formatting', () => {
     await expect(execution.applyDraftRows(rows, { generatedAt: new Date().toISOString() }, '临时', 'template', false, '{内容}{内容}', undefined, { temporary: true, maxTextLength: 5 })).rejects.toThrow('生成结果过长')
     expect(setResultRows).not.toHaveBeenCalled()
   })
+
+  it('enforces exact template operation boundaries including empty, unknown and fallback tokens', () => {
+    const { execution, rows } = useFormattingFixture()
+    const template = '{标题}{未知}{ content }'
+    const expected = execution.formatGeneratedRows(rows, 'template', false, template)
+    expect(execution.formatGeneratedRows(rows, 'template', false, template, undefined, 6)).toBe(expected)
+    expect(() => execution.formatGeneratedRows(rows, 'template', false, template, undefined, 5)).toThrow('输出模板过于复杂')
+    expect(execution.formatGeneratedRows(rows, 'template', false, '', undefined, 2)).toBe(rows.map((row) => row.value).join('\n'))
+    expect(() => execution.formatGeneratedRows(rows, 'template', false, '', undefined, 1)).toThrow('输出模板过于复杂')
+    expect(execution.formatGeneratedRows(rows, 'template', false, 'literal {}', undefined, 0)).toBe('literal {}\nliteral {}')
+    expect(execution.formatGeneratedRows(rows, 'lines', false, template, undefined, 0)).toBe(rows.map((row) => row.value).join('\n'))
+  })
+
+  it('rejects excessive empty-title substitutions before starting row rendering or applying output', async () => {
+    const { execution, rows, setResultRows } = useFormattingFixture()
+    const repeated = Array.from({ length: 1000 }, () => ({ ...rows[0], selection: { ...rows[0].selection, item: { ...rows[0].selection.item, title: null } } }))
+    const template = '{标题}'.repeat(1000)
+    expect(() => execution.formatGeneratedRows(repeated, 'template', false, template, 8 * 1024 * 1024, 100_000)).toThrow('输出模板过于复杂')
+    await expect(execution.applyDraftRows(repeated, { generatedAt: new Date().toISOString() }, '临时', 'template', false, template, undefined, { temporary: true, maxTextLength: 8 * 1024 * 1024, maxTemplateOperations: 100_000 })).rejects.toThrow('输出模板过于复杂')
+    expect(setResultRows).not.toHaveBeenCalled()
+  })
 })

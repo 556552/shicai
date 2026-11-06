@@ -64,8 +64,8 @@ export type ResultDraftRow = {
 
 /** 结果草稿共用格式化；可选预算在拼接前校验，不依赖生成状态或持久化。 */
 export function formatResultDraftRows(rows: ResultDraftRow[], {
-  format, includeIndex: includeRowIndex, template, maxLength,
-}: { format: ExtendedOutputFormat; includeIndex: boolean; template: string; maxLength?: number }, groups: ReadonlyArray<Pick<MaterialGroup, 'id' | 'fieldSchema'>> = []) {
+  format, includeIndex: includeRowIndex, template, maxLength, maxTemplateOperations,
+}: { format: ExtendedOutputFormat; includeIndex: boolean; template: string; maxLength?: number; maxTemplateOperations?: number }, groups: ReadonlyArray<Pick<MaterialGroup, 'id' | 'fieldSchema'>> = []) {
   if (format !== 'template') {
     if (maxLength !== undefined) {
       // 分隔符、序号和表头也属于输出预算，合并前即可确认最终大小。
@@ -78,6 +78,16 @@ export function formatResultDraftRows(rows: ResultDraftRow[], {
       if (length > maxLength) throw new Error('生成结果过长，请减少生成数量或缩短输出模板')
     }
     return formatResult(rows.map((row) => row.value), format, includeRowIndex, template)
+  }
+  if (maxTemplateOperations !== undefined && rows.length) {
+    // 空字段和未知占位符仍消耗解析时间；先扫描一次，限制跨结果的总展开次数。
+    const tokens = /\{[^{}]+\}/g
+    const source = template || '{内容}'
+    let operations = 0
+    while (tokens.test(source)) {
+      operations += rows.length
+      if (operations > maxTemplateOperations) throw new Error('输出模板过于复杂，请减少生成数量或模板占位符')
+    }
   }
   const fieldSchemas = new Map(groups.map((group) => [group.id, group.fieldSchema]))
   let remaining = maxLength ?? Infinity
