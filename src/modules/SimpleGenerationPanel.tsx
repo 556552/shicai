@@ -4,7 +4,7 @@ import { BufferedTextArea, NativeButton, NativeCheckbox, NativeSegmentedControl,
 import { formatResult, type OutputFormat } from '../random'
 import { copyTextWithTemporaryTextarea, MAX_COMPLEX_BATCH_BYTES, MAX_GENERATION_COUNT, MAX_IMAGES_PER_MATERIAL, parseMaterialLines, validateMaterialImages } from './appSupport'
 import { MaterialLinesInput } from './MaterialLinesInput'
-import { drawTemporaryMaterials, TEMPORARY_TEXT_LIMIT, temporaryMaterialText, type TemporaryMaterial } from './simpleGeneration'
+import { drawTemporaryMaterials, TEMPORARY_TEXT_LIMIT, temporaryImageIdentity, temporaryMaterialKey, temporaryMaterialText, type TemporaryMaterial } from './simpleGeneration'
 import '../styles/apple-simple-generation.css'
 
 const PAGE_SIZE = 80
@@ -27,7 +27,8 @@ export function SimpleGenerationPanel() {
   const [title, setTitle] = useState('')
   const [text, setText] = useState('')
   const [images, setImages] = useState<File[]>([])
-  const [autoDeduplicate, setAutoDeduplicate] = useState(true)
+  // 临时添加默认逐条保留，包括相同内容；需要去重时由用户明确开启。
+  const [autoDeduplicate, setAutoDeduplicate] = useState(false)
   const [items, setItems] = useState<TemporaryMaterial[]>([])
   const [selected, setSelected] = useState<TemporaryMaterial[]>([])
   const [count, setCount] = useState('1')
@@ -38,6 +39,11 @@ export function SimpleGenerationPanel() {
   const [error, setError] = useState('')
   const [visibleItems, setVisibleItems] = useState(PAGE_SIZE)
   const [visibleResults, setVisibleResults] = useState(PAGE_SIZE)
+  const [adding, setAdding] = useState(false)
+  const addAttempt = useRef(0)
+  const pendingAdd = useRef(false)
+  // 图片摘要是异步操作，关闭弹窗后不能把旧素材补回新的会话。
+  useEffect(() => () => { addAttempt.current += 1 }, [])
   const nextId = useRef(1)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const complexRef = useRef<HTMLTextAreaElement>(null)
@@ -56,11 +62,11 @@ export function SimpleGenerationPanel() {
   }, [selected, visibleResults])
 
   function add(entries: Array<Omit<TemporaryMaterial, 'id'>>) {
-    const key = (item: Omit<TemporaryMaterial, 'id'>) => JSON.stringify([item.title, item.value, item.images.map((file) => [file.name, file.size, file.lastModified])])
-    const seen = new Set(autoDeduplicate ? items.map(key) : [])
+    const seen = new Set(autoDeduplicate ? items.map(temporaryMaterialKey).filter((key) => key !== null) : [])
     const additions = entries.filter((item) => {
       if (!autoDeduplicate) return true
-      const identity = key(item)
+      const identity = temporaryMaterialKey(item)
+      if (identity === null) return true
       if (seen.has(identity)) return false
       seen.add(identity)
       return true
@@ -71,8 +77,8 @@ export function SimpleGenerationPanel() {
       || next.reduce((sum, item) => sum + item.images.reduce((bytes, file) => bytes + file.size, 0), 0) > MAX_COMPLEX_BATCH_BYTES) {
       setError('临时素材容量已满，请减少文本或图片后重试'); return false
     }
-    setItems(next)
-    setSelected([])
+    // 全部被去重跳过时，候选池未变，保留已生成的结果。
+    if (additions.length) { setItems(next); setSelected([]) }
     setError('')
     setNotice(`已添加 ${additions.length} 条临时素材${additions.length < entries.length ? `，跳过 ${entries.length - additions.length} 条重复素材` : ''}`)
     return true
@@ -85,10 +91,20 @@ export function SimpleGenerationPanel() {
     if (add(values.map((value) => ({ value, title: '', images: [] })))) setDraft('')
   }
 
-  function addComplex() {
+  async function addComplex() {
+    if (pendingAdd.current) return
     const value = (complexRef.current?.value ?? text).trim()
     if (!value && !images.length) { setError('请输入文本或选择图片'); return }
-    if (add([{ title: title.trim(), value, images }])) { setTitle(''); setText(''); setImages([]) }
+    const attempt = ++addAttempt.current
+    pendingAdd.current = true
+    setAdding(true)
+    try {
+      const imageKey = images.length ? await temporaryImageIdentity(images) : null
+      if (attempt !== addAttempt.current) return
+      if (add([{ title: title.trim(), value, images, imageKey }])) { setTitle(''); setText(''); setImages([]) }
+    } finally {
+      if (attempt === addAttempt.current) { pendingAdd.current = false; setAdding(false) }
+    }
   }
 
   function addImages(files: File[]) {
@@ -115,7 +131,7 @@ export function SimpleGenerationPanel() {
     setVisibleItems(PAGE_SIZE); setVisibleResults(PAGE_SIZE); setError(''); setNotice('临时素材与结果已清空')
   }
 
-  return <section className="simple-generation-panel" aria-label="简单生成">
+  return <section className="simple-generation-panel" aria-label="简单生成" aria-busy={adding} inert={adding}>
     <p className="simple-generation-hint">每条素材都可参与随机抽取。仅在当前界面暂存，关闭后自动清空，不保存到素材库或历史。</p>
     <NativeSegmentedControl label="临时素材添加方式" value={mode} onChange={setMode} options={[{ value: 'lines', label: '按行添加' }, { value: 'complex', label: '复杂素材' }]} />
     <div hidden={mode !== 'lines'}>
@@ -148,7 +164,7 @@ export function SimpleGenerationPanel() {
       <NativeCheckbox label="带序号" checked={includeIndex} onChange={(event) => setIncludeIndex(event.target.checked)} />
     </div>
     {error ? <p role="alert">{error}</p> : null}
-    <div className="simple-generation-row"><NativeButton className="native-action-button primary" data-simple-generation-submit disabled={!items.length} onClick={generate}><Shuffle size={16} />开始随机生成</NativeButton><span role="status">{notice}</span></div>
+    <div className="simple-generation-row"><NativeButton className="native-action-button primary" data-simple-generation-submit disabled={!items.length || adding} onClick={generate}><Shuffle size={16} />开始随机生成</NativeButton><span role="status">{adding ? '正在检查图片内容…' : notice}</span></div>
     <section className="simple-generation-results" aria-label="简单生成结果">
       <div className="simple-generation-row"><strong>生成结果 · {selected.length} 条</strong><NativeButton className="native-action-button" disabled={!selected.length} onClick={() => setNotice(copyTextWithTemporaryTextarea(output) ? '已复制结果' : '复制失败，请选择结果后复制')}><Copy size={16} />复制结果</NativeButton></div>
       {selected.length ? <><pre>{output}</pre>{imageResults.entries.map(({ file, label, key }) => <div className="simple-generation-images" key={key}><strong>{label}</strong><TemporaryImage file={file} /></div>)}{imageResults.total > visibleResults ? <NativeButton onClick={() => setVisibleResults((current) => current + PAGE_SIZE)}>显示更多图片结果</NativeButton> : null}</> : <small>添加素材后，点击“开始随机生成”查看结果。</small>}

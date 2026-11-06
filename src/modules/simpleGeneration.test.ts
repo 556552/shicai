@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createSeededRandom } from '../random'
-import { drawTemporaryMaterials, TEMPORARY_TEXT_LIMIT, type TemporaryMaterial } from './simpleGeneration'
+import { drawTemporaryMaterials, TEMPORARY_TEXT_LIMIT, temporaryImageIdentity, temporaryMaterialKey, type TemporaryMaterial } from './simpleGeneration'
 
 const items: TemporaryMaterial[] = [1, 2, 3].map((id) => ({ id, value: `素材 ${id}`, title: '', images: [] }))
 
@@ -26,5 +26,27 @@ describe('temporary generation', () => {
   it('limits repeated long text before creating the formatted output', () => {
     const long = [{ ...items[0], value: '字'.repeat(TEMPORARY_TEXT_LIMIT / 2) }]
     expect(() => drawTemporaryMaterials(long, 3, true)).toThrow('结果过长')
+  })
+
+  it('identifies images by bytes rather than matching names, sizes and modification dates', async () => {
+    const file = (bytes: number[], name = 'same.png') => new File([new Uint8Array(bytes)], name, { type: 'image/png', lastModified: 123 })
+    const first = await temporaryImageIdentity([file([1, 2, 3])])
+    const different = await temporaryImageIdentity([file([3, 2, 1])])
+    const renamed = await temporaryImageIdentity([file([1, 2, 3], 'renamed.png')])
+    expect(first).toMatch(/^[a-f0-9]{64}$/)
+    expect(first).not.toBe(different)
+    expect(first).toBe(renamed)
+  })
+
+  it('retains image candidates when a secure digest is unavailable or rejected', async () => {
+    const images = [new File(['image'], 'same.png', { type: 'image/png' })]
+    try {
+      vi.stubGlobal('crypto', undefined)
+      await expect(temporaryImageIdentity(images)).resolves.toBeNull()
+      expect(temporaryMaterialKey({ title: '', value: '', images, imageKey: null })).toBeNull()
+      vi.stubGlobal('crypto', { subtle: { digest: () => Promise.reject(new Error('unavailable')) } })
+      await expect(temporaryImageIdentity(images)).resolves.toBeNull()
+    } finally { vi.unstubAllGlobals() }
+    expect(temporaryMaterialKey({ title: '', value: '普通文本', images: [] })).not.toBeNull()
   })
 })

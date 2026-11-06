@@ -654,9 +654,9 @@ export function GeneratorSourcePicker({
                     if (kind === 'simple') setSimpleVisited(true)
                   }}
                   options={[
+                    { value: 'simple', label: '简单生成' },
                     { value: 'group', label: '素材库' },
                     { value: 'smartView', label: '智能集合' },
-                    { value: 'simple', label: '简单生成' },
                   ]}
                 />
               </div>

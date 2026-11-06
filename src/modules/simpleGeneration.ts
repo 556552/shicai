@@ -1,8 +1,26 @@
 import { createWeightedSampler, randomFloat, weightedSampleWithoutRepeat, type RandomSource } from '../random'
 import { MAX_GENERATION_COUNT } from './appSupport'
 
-export type TemporaryMaterial = { id: number; value: string; title: string; images: File[] }
+export type TemporaryMaterial = { id: number; value: string; title: string; images: File[]; imageKey?: string | null }
 export const TEMPORARY_TEXT_LIMIT = 8 * 1024 * 1024
+
+/** 文件元数据不代表内容；无法取得摘要时保守保留图片，避免错误丢弃候选。 */
+export async function temporaryImageIdentity(images: File[]) {
+  const hashes: string[] = []
+  try {
+    if (!globalThis.crypto?.subtle) return null
+    for (const file of images) {
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+      hashes.push(Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join(''))
+    }
+  } catch { return null }
+  return hashes.join(':')
+}
+
+export function temporaryMaterialKey(item: Omit<TemporaryMaterial, 'id'>) {
+  if (item.images.length && !item.imageKey) return null
+  return JSON.stringify([item.title, item.value, item.imageKey ?? ''])
+}
 
 /** 临时池只使用本机随机源，不进入素材写入、离线队列或历史保存链路。 */
 export function drawTemporaryMaterials(items: TemporaryMaterial[], count: number, allowRepeat: boolean, random: RandomSource = randomFloat) {
