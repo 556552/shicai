@@ -1,16 +1,22 @@
 import { createWeightedSampler, randomFloat, weightedSampleWithoutRepeat, type RandomSource } from '../random'
 import { MAX_COMPLEX_BATCH_BYTES, MAX_GENERATION_COUNT, MAX_IMAGES_PER_MATERIAL } from './appSupport'
+import { TEMPORARY_TEXT_LIMIT } from './appRuntimeConstants'
 
 export type TemporaryMaterial = { id: number; value: string; title: string; images: File[]; imageKey?: string | null }
-export const TEMPORARY_TEXT_LIMIT = 8 * 1024 * 1024
+export { TEMPORARY_TEXT_LIMIT }
 
 /** 文件元数据不代表内容；无法取得摘要时保守保留图片，避免错误丢弃候选。 */
-export async function temporaryImageIdentity(images: File[]) {
+export async function temporaryImageIdentity(images: File[], shouldContinue: () => boolean = () => true) {
   const hashes: string[] = []
   try {
     if (!globalThis.crypto?.subtle) return null
     for (const file of images) {
-      const digest = await globalThis.crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+      // 页面关闭后停止后续读取；已经进入浏览器摘要的当前文件只能等待其完成。
+      if (!shouldContinue()) return null
+      const bytes = await file.arrayBuffer()
+      if (!shouldContinue()) return null
+      const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes)
+      if (!shouldContinue()) return null
       hashes.push(Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join(''))
     }
   } catch { return null }
@@ -20,6 +26,29 @@ export async function temporaryImageIdentity(images: File[]) {
 export function temporaryMaterialKey(item: Omit<TemporaryMaterial, 'id'>) {
   if (item.images.length && !item.imageKey) return null
   return JSON.stringify([item.title, item.value, item.imageKey ?? ''])
+}
+
+/** 先限制新增条数与文本预算，再构造条目；超量粘贴不能先物化整份行数组。 */
+export function prepareTemporaryMaterialLines(rawText: string, items: TemporaryMaterial[], autoDeduplicate: boolean) {
+  const entries: Array<Omit<TemporaryMaterial, 'id'>> = []
+  // 按行内容只与无标题、无图片的纯文本同身份，直接比较字符串即可避免逐行序列化。
+  const seen = new Set(autoDeduplicate ? items.filter((item) => !item.title && !item.images.length && !item.imageKey).map((item) => item.value) : [])
+  let textLength = items.reduce((sum, item) => sum + item.title.length + item.value.length, 0)
+  let totalCount = 0
+  const lines = /[^\r\n]+/g
+  let match: RegExpExecArray | null
+  while ((match = lines.exec(rawText))) {
+    const value = match[0].trim()
+    if (!value) continue
+    totalCount += 1
+    if (autoDeduplicate && seen.has(value)) continue
+    if (items.length + entries.length >= MAX_GENERATION_COUNT) throw new Error(`临时素材最多 ${MAX_GENERATION_COUNT} 条，请先删除部分素材`)
+    textLength += value.length
+    if (textLength > TEMPORARY_TEXT_LIMIT) throw new Error('临时素材容量已满，请减少文本或图片后重试')
+    if (autoDeduplicate) seen.add(value)
+    entries.push({ value, title: '', images: [] })
+  }
+  return { entries, totalCount }
 }
 
 /** 编辑只替换当前编号，容量与去重在提交前统一检查，失败时完整保留原池。 */

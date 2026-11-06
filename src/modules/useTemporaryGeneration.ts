@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { errorMessage } from './appSupport'
+import { TEMPORARY_TEXT_LIMIT } from './appRuntimeConstants'
 import type { GenerationResultState } from './useGenerationResultState'
 import type { useRandomGenerationExecution } from './useRandomGenerationExecution'
 import { useStableEvent } from './useAppEnvironment'
@@ -55,7 +56,7 @@ export function useTemporaryGeneration({ state, active, execution }: {
         outputTemplate: output.template, includeIndex: core.includeIndex, seed: state.random.policy.seed,
       })
       prepared = result
-      await execution.applyDraftRows(result.rows, result.meta, '简单生成 · 临时素材', output.format, core.includeIndex, output.template, request.signal, { temporary: true })
+      await execution.applyDraftRows(result.rows, result.meta, '简单生成 · 临时素材', output.format, core.includeIndex, output.template, request.signal, { temporary: true, maxTextLength: TEMPORARY_TEXT_LIMIT })
       if (request.signal.aborted || currentRevision !== revision.current) return false
       dispose.current?.()
       dispose.current = result.dispose

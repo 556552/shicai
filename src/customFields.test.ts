@@ -93,3 +93,44 @@ describe('formula evaluation work', () => {
     expect(renderMaterialFieldTemplate('{a} | {b}', {}, schema)).toBe('a(b()) | b(a())')
   })
 })
+
+// 改造前的单次替换语义作为对照：替换值中的花括号不能再被二次展开。
+function legacyBuiltinTemplate(template: string, item: { id: number; value: string; title: string | null; itemType: string }, index: number) {
+  return (template || '{内容}').replace(/\{([^{}]+)\}/g, (token, rawKey: string) => {
+    const key = rawKey.trim().toLocaleLowerCase()
+    if (key === '序号' || key === 'index') return String(index + 1)
+    if (key === '内容' || key === 'content' || key === 'value' || key === '原文') return item.value
+    if (key === '标题' || key === 'title') return item.title ?? ''
+    if (key === '类型' || key === 'type') return item.itemType
+    if (key === 'id') return String(item.id)
+    return token
+  })
+}
+
+describe('bounded material templates', () => {
+  it('keeps default and bounded rendering equivalent to the previous token semantics', () => {
+    const templates = ['', '{序号}. {内容}', '{ content }-{ VALUE }-{原文}', '{标题}/{title}/{类型}/{TYPE}/{id}/{index}', '{未知}/{字段}/{内容}', '{{内容}}', '{内容}{内容}{内容}', ' a\n{ title }-{ content }-{序号}  ']
+    for (let index = 0; index < 120; index += 1) {
+      const item = { id: -index - 1, value: ['普通字', 'abc\nxyz', '{内容}', '🙂文', ''][index % 5], title: index % 3 ? '标题{value}🙂' : null, itemType: ['text', 'image', 'mixed', 'gallery'][index % 4] }
+      for (const template of templates) {
+        const expected = legacyBuiltinTemplate(template, item, index)
+        expect(renderMaterialFieldTemplate(template, item, undefined, index)).toBe(expected)
+        expect(renderMaterialFieldTemplate(template, item, undefined, index, expected.length)).toBe(expected)
+      }
+    }
+  })
+
+  it('rejects amplified content before joining an oversized template result', () => {
+    const item = { value: '字'.repeat(256 * 1024) }
+    expect(() => renderMaterialFieldTemplate('{内容}'.repeat(64), item, undefined, 0, 8 * 1024 * 1024)).toThrow('生成结果过长')
+    expect(() => renderMaterialFieldTemplate('12345', item, undefined, 0, 4)).toThrow('生成结果过长')
+    expect(() => renderMaterialFieldTemplate('{标题}', { title: '标题过长' }, undefined, 0, 2)).toThrow('生成结果过长')
+  })
+
+  it('includes custom field replacements and literal tails in the shared budget', () => {
+    expect(renderMaterialFieldTemplate('{难度}/{小时}h', easy, schema, 0, 7)).toBe('简单/0.3h')
+    expect(() => renderMaterialFieldTemplate('{难度}/{小时}h', easy, schema, 0, 6)).toThrow('生成结果过长')
+    expect(renderMaterialFieldTemplate('{未知}', {}, undefined, 0, 4)).toBe('{未知}')
+    expect(renderMaterialFieldTemplate('{标题}', {}, undefined, 0, 0)).toBe('')
+  })
+})

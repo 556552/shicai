@@ -452,6 +452,7 @@ export function renderMaterialFieldTemplate(
   item: CustomFieldMaterial,
   schemaValue: unknown,
   index = 0,
+  maxLength?: number,
 ) {
   const schema = normalizeMaterialFieldSchema(schemaValue)
   const evaluate = createCustomFieldEvaluator(item, schema)
@@ -461,16 +462,33 @@ export function renderMaterialFieldTemplate(
     fieldValues.set(field.id.toLocaleLowerCase(), value)
     fieldValues.set(field.name.toLocaleLowerCase(), value)
   }
-  return (template || '{内容}')
-    .replace(/\{([^{}]+)\}/g, (token, rawKey: string) => {
-      const key = rawKey.trim().toLocaleLowerCase()
-      if (key === '序号' || key === 'index') return String(index + 1)
-      if (key === '内容' || key === 'content' || key === 'value' || key === '原文') return safeText(item.value)
-      if (key === '标题' || key === 'title') return safeText(item.title)
-      if (key === '类型' || key === 'type') return safeText(item.itemType)
-      if (key === 'id') return safeText(item.id)
-      return fieldValues.get(key) ?? token
-    })
+  const resolve = (token: string, rawKey: string) => {
+    const key = rawKey.trim().toLocaleLowerCase()
+    if (key === '序号' || key === 'index') return String(index + 1)
+    if (key === '内容' || key === 'content' || key === 'value' || key === '原文') return safeText(item.value)
+    if (key === '标题' || key === 'title') return safeText(item.title)
+    if (key === '类型' || key === 'type') return safeText(item.itemType)
+    if (key === 'id') return safeText(item.id)
+    return fieldValues.get(key) ?? token
+  }
+  const source = template || '{内容}'
+  if (maxLength === undefined) return source.replace(/\{([^{}]+)\}/g, resolve)
+  // 按片段计费后才拼接，模板重复占位符不能把有界正文放大成超大字符串。
+  const parts: string[] = []
+  let length = 0
+  let cursor = 0
+  const append = (value: string) => {
+    length += value.length
+    if (length > maxLength) throw new Error('生成结果过长，请减少生成数量或缩短输出模板')
+    if (value) parts.push(value)
+  }
+  for (const match of source.matchAll(/\{([^{}]+)\}/g)) {
+    append(source.slice(cursor, match.index))
+    append(resolve(match[0], match[1]))
+    cursor = match.index + match[0].length
+  }
+  append(source.slice(cursor))
+  return parts.join('')
 }
 
 export function materialFieldSearchText(item: CustomFieldMaterial, schemaValue: unknown) {

@@ -258,3 +258,53 @@ test('leaving the generator and reloading discard applied local images and gener
   await expect(resultsFor(page).getByRole('img')).toHaveCount(0)
   expect(persistentRequests).toEqual([])
 })
+
+test('mixed clipboard text replaces the selection while images survive composing and editing', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'This test writes mixed image and text clipboard items using Chromium permissions')
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const { panel, persistentRequests } = await openSimple(page)
+  await panel.getByRole('radio', { name: '复杂素材', exact: true }).click()
+  const input = panel.getByRole('textbox', { name: '临时复杂素材内容', exact: true })
+  await input.fill('前文待替换后文')
+  const writeMixedClipboard = async (text: string) => page.evaluate(async (value) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1
+    canvas.height = 1
+    const image = await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob!), 'image/png'))
+    await navigator.clipboard.write([new ClipboardItem({
+      'text/plain': new Blob([value], { type: 'text/plain' }),
+      'image/png': image,
+    })])
+  }, text)
+  await writeMixedClipboard('混合粘贴文字')
+  const pasteShortcut = process.platform === 'darwin' ? 'Meta+V' : 'Control+V'
+  await input.focus()
+  await input.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(2, 5))
+  await page.keyboard.press(pasteShortcut)
+  await expect(input).toHaveValue('前文混合粘贴文字后文')
+  await expect(panel.getByRole('button', { name: '移除图片 1', exact: true })).toBeVisible()
+  await panel.getByRole('button', { name: '添加到临时素材', exact: true }).click()
+  await expectCount(panel, 1)
+  await panel.getByRole('button', { name: '编辑临时素材 1', exact: true }).click()
+  const editor = page.getByRole('dialog', { name: '编辑临时素材', exact: true })
+  const editorInput = editor.getByRole('textbox', { name: '素材内容', exact: true })
+  await expect(editorInput).toHaveValue('前文混合粘贴文字后文')
+  await writeMixedClipboard('编辑替换文字')
+  await editorInput.focus()
+  await editorInput.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(2, 8))
+  await page.keyboard.press(pasteShortcut)
+  await expect(editorInput).toHaveValue('前文编辑替换文字后文')
+  await expect(editor.getByRole('button', { name: '移除图片 2', exact: true })).toBeVisible()
+  await editor.getByRole('button', { name: '保存修改', exact: true }).click()
+  await expect(editor).toHaveCount(0)
+  await expectCount(panel, 1)
+  await applyTemporary(page)
+  await generate(page, 1)
+  const result = resultsFor(page)
+  await expect(result).toContainText('前文编辑替换文字后文')
+  await expect(result.locator('[data-result-asset]')).toHaveCount(2)
+  const preview = result.getByRole('img').first()
+  await expect(preview).toHaveAttribute('src', /^blob:/)
+  await expect.poll(() => preview.evaluate((element: HTMLImageElement) => element.complete && element.naturalWidth > 0)).toBe(true)
+  expect(persistentRequests).toEqual([])
+})

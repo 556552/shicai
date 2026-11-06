@@ -3,6 +3,8 @@ export const IMPORT_REPORT_ROW_HEIGHT = 92
 export const IMPORT_REPORT_OVERSCAN = 8
 export const RANDOM_SIMULATION_MAX_ITERATIONS = 5000
 export const RANDOM_SIMULATION_BATCH_SIZE = 100
+// 临时输入与格式化共用容量，轻量常量不依赖按需加载的临时素材模块。
+export const TEMPORARY_TEXT_LIMIT = 8 * 1024 * 1024
 const previewLimit = (value: unknown, fallback: number, max: number) => {
   const number = Number(value)
   return Number.isFinite(number) && number > 0 ? Math.min(max, Math.max(1, Math.floor(number))) : fallback

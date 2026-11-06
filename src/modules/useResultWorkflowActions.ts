@@ -369,7 +369,8 @@ export function useResultWorkflowActions({
 
   function exportCsvResult(options?: ResultNotificationOptions) {
     // 有草稿行时保留值内换行；旧文本历史沿用相同的逻辑条目解析。
-    const draftMatchesText = resultRows.length && formatGeneratedRows(resultRows, resultDisplayFormat, resultDisplayIncludeIndex, resultRuleSnapshot?.outputTemplate ?? generation.outputTemplate) === resultText
+    // 临时结果不可编辑，抽中行就是本次结果；修改下次模板不能改变本次导出内容。
+    const draftMatchesText = resultRows.length && (resultSource?.temporary || formatGeneratedRows(resultRows, resultDisplayFormat, resultDisplayIncludeIndex, resultRuleSnapshot?.outputTemplate ?? generation.outputTemplate) === resultText)
     const values = draftMatchesText
       ? resultRows.map((row) => row.value)
       : parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex, resultCount)

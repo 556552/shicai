@@ -48,7 +48,7 @@ export function TemporaryMaterialEditDialog({ item, onClose, onSave }: Temporary
     try {
       // 只改文本时复用已有摘要；附件变化才重新读取图片内容。
       let imageKey = item.imageKey
-      if (images !== item.images || !imageKey) imageKey = images.length ? await temporaryImageIdentity(images) : null
+      if (images !== item.images || !imageKey) imageKey = images.length ? await temporaryImageIdentity(images, () => current === attempt.current) : null
       if (current !== attempt.current) return
       onSave({ ...item, title: title.trim(), value, images, imageKey })
       onClose()
@@ -65,7 +65,11 @@ export function TemporaryMaterialEditDialog({ item, onClose, onSave }: Temporary
   </>}>
     <div className="simple-generation-edit-form" aria-busy={saving} inert={saving} onPaste={(event) => {
       const files = Array.from(event.clipboardData.files)
-      if (files.length) { event.preventDefault(); addImages(files) }
+      if (files.length) {
+        // 混合粘贴交给原生输入保留纯文字和选区，仅图片粘贴才阻止默认行为。
+        if (!event.clipboardData.getData('text/plain')) event.preventDefault()
+        addImages(files)
+      }
     }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); addImages(Array.from(event.dataTransfer.files)) }}>
       <label><span>素材标题</span><NativeTextField value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} placeholder="选填，方便识别素材" /></label>
       <label><span>素材内容</span><BufferedTextArea ref={textareaRef} value={text} onValueChange={setText} rows={7} spellCheck={false} /></label>

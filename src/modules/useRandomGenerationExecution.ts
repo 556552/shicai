@@ -1,8 +1,7 @@
 import { hasCompleteLoadedRandomPool } from './generationCandidatePool'
 import type { Dispatch, SetStateAction } from 'react'
 import { assertBackendRequestActive } from '../backend'
-import { renderMaterialFieldTemplate } from '../customFields'
-import { formatResult, type ExtendedOutputFormat } from '../random'
+import type { ExtendedOutputFormat } from '../random'
 import {
   generateRandomSelection,
   type RandomCandidateFilters,
@@ -34,6 +33,7 @@ import type {
 } from './backendHooks'
 import {
   generatedResultName,
+  formatResultDraftRows,
   hydrateResultDraftMedia,
   normalizedFilterText,
   resultDraftRowsFromSelections,
@@ -453,9 +453,9 @@ export function useRandomGenerationExecution({
     displayFormat = resultDisplayFormat,
     displayIncludeIndex = resultDisplayIncludeIndex,
     displayTemplate = resultRuleSnapshot?.outputTemplate ?? outputTemplate,
-    signal?: AbortSignal, sourceOptions?: { temporary?: boolean },
+    signal?: AbortSignal, sourceOptions?: { temporary?: boolean; maxTextLength?: number },
   ) {
-    const text = formatGeneratedRows(rows, displayFormat, displayIncludeIndex, displayTemplate)
+    const text = formatGeneratedRows(rows, displayFormat, displayIncludeIndex, displayTemplate, sourceOptions?.maxTextLength)
     const resultItemIds = rows.map((row) => Number(row.selection.item.id)).filter(Boolean)
     const resultUniqueKeys = rows.map((row) => row.selection.uniqueKey)
     const media = await hydrateResultDraftMedia({
@@ -478,20 +478,14 @@ export function useRandomGenerationExecution({
     setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
     setLastGeneratedItemIds(new Set(resultItemIds))
     setLastGeneratedUniqueKeys(new Set(resultUniqueKeys))
-    const source = { historyId: null, label, ...sourceOptions }
+    const source = { historyId: null, label, ...(sourceOptions?.temporary ? { temporary: true } : {}) }
     setResultSource(source)
     updateActiveWorkspaceModule('generator')
     return { text, resultItemIds, media, source }
   }
 
-  function formatGeneratedRows(rows: ResultDraftRow[], format: ExtendedOutputFormat, includeRowIndex: boolean, template: string) {
-    if (format !== 'template') return formatResult(rows.map((row) => row.value), format, includeRowIndex, template)
-    const fieldSchemas = new Map((data?.groups ?? []).map((group) => [group.id, group.fieldSchema]))
-    return rows.map((row, index) => {
-      const item = row.selection.item
-      const fieldSchema = fieldSchemas.get(item.groupId)
-      return renderMaterialFieldTemplate(template, item, fieldSchema, index)
-    }).join('\n')
+  function formatGeneratedRows(rows: ResultDraftRow[], format: ExtendedOutputFormat, includeRowIndex: boolean, template: string, maxLength?: number) {
+    return formatResultDraftRows(rows, { format, includeIndex: includeRowIndex, template, maxLength }, data?.groups)
   }
 
   async function generateWithOutcome(onFailure?: (message: string) => void) {

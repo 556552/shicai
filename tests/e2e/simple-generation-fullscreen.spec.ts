@@ -27,11 +27,19 @@ test('temporary fullscreen actions keep display observations and feedback in the
   await expect(panel.getByText('暂存 1 条素材', { exact: true })).toBeVisible()
   await source.getByRole('button', { name: '使用临时素材', exact: true }).click()
   await expect(source).toHaveCount(0)
-  await page.getByRole('region', { name: '生成设置', exact: true }).getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
+  const settings = page.getByRole('region', { name: '生成设置', exact: true })
+  await settings.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
+  await settings.getByRole('checkbox', { name: '带序号', exact: true }).check()
   stage = 'main-generation'
-  await page.getByTestId('generation-submit').click()
+  await page.getByTestId('generation-submit').focus()
+  await page.keyboard.press('Control+Enter')
   const results = page.getByTestId('generation-results')
   await expect(results).toContainText('临时全屏检验标题')
+  await page.waitForTimeout(250)
+  stage = 'shortcut-copy'
+  // 全局快捷键复用临时复制边界，序号原样保留，也不触发通知同步或产品记录。
+  await page.keyboard.press('Control+Shift+C')
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^1\. 问题：如何处理临时全屏结果？/)
   await page.waitForTimeout(250)
   stage = 'fullscreen-open'
   await results.getByTestId('generation-fullscreen').click()

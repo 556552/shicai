@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createSeededRandom } from '../random'
-import { drawTemporaryMaterials, replaceTemporaryMaterial, TEMPORARY_TEXT_LIMIT, temporaryImageIdentity, temporaryMaterialKey, type TemporaryMaterial } from './simpleGeneration'
+import { drawTemporaryMaterials, prepareTemporaryMaterialLines, replaceTemporaryMaterial, TEMPORARY_TEXT_LIMIT, temporaryImageIdentity, temporaryMaterialKey, type TemporaryMaterial } from './simpleGeneration'
 
-import { MAX_COMPLEX_BATCH_BYTES, MAX_IMAGES_PER_MATERIAL } from './appSupport'
+import { MAX_COMPLEX_BATCH_BYTES, MAX_GENERATION_COUNT, MAX_IMAGES_PER_MATERIAL, parseMaterialLines } from './appSupport'
 
 const items: TemporaryMaterial[] = [1, 2, 3].map((id) => ({ id, value: `素材 ${id}`, title: '', images: [] }))
 
@@ -50,6 +50,90 @@ describe('temporary generation', () => {
       await expect(temporaryImageIdentity(images)).resolves.toBeNull()
     } finally { vi.unstubAllGlobals() }
     expect(temporaryMaterialKey({ title: '', value: '普通文本', images: [] })).not.toBeNull()
+  })
+})
+
+describe('temporary line admission', () => {
+  it('matches the original line parsing and identity rules across mixed whitespace, line endings and duplicates', () => {
+    const random = createSeededRandom('temporary-line-admission')
+    const pool: TemporaryMaterial[] = [
+      { ...items[0], value: '甲' },
+      { ...items[1], value: '乙', title: '标题' },
+      { ...items[2], value: '丙', images: [new File(['image'], 'local.png', { type: 'image/png' })] },
+    ]
+    const choices = ['', ' ', '\t', '甲', '乙', '丙', '  内容  ', '\ufeff字', 'a b']
+    const separators = ['\n', '\r', '\r\n']
+    for (let sample = 0; sample < 200; sample += 1) {
+      const raw = Array.from({ length: 40 }, () => choices[Math.floor(random() * choices.length)] + separators[Math.floor(random() * separators.length)]).join('')
+      const all = parseMaterialLines(raw).map((value) => ({ value, title: '', images: [] as File[] }))
+      for (const deduplicate of [false, true]) {
+        const seen = new Set(deduplicate ? pool.map(temporaryMaterialKey) : [])
+        const expected = all.filter((entry) => {
+          if (!deduplicate) return true
+          const key = temporaryMaterialKey(entry)
+          if (seen.has(key)) return false
+          seen.add(key)
+          return true
+        })
+        expect(prepareTemporaryMaterialLines(raw, pool, deduplicate)).toEqual({ entries: expected, totalCount: all.length })
+      }
+    }
+  })
+
+  it('rejects a million input rows at the candidate boundary while preserving the existing pool', () => {
+    const raw = '素材\n'.repeat(1_000_000)
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- 保留原方法，下面通过 apply 显式传入 this。
+    const originalSplit = String.prototype.split
+    const split = vi.spyOn(String.prototype, 'split').mockImplementation(function (this: string, ...args) {
+      // 入场上限之前不能物化整份百万行数组；有界 split 仍可供其他实现复用。
+      if (String(this) === raw && args[1] === undefined) throw new Error('不能先展开整份输入')
+      return originalSplit.apply(this, args)
+    })
+    let failure: unknown
+    try {
+      // 原解析路径在相同资源保护下确实失败，避免回归测试只锁住最终错误文案。
+      expect(() => parseMaterialLines(raw)).toThrow('不能先展开整份输入')
+      try { prepareTemporaryMaterialLines(raw, items, false) } catch (cause) { failure = cause }
+    } finally { split.mockRestore() }
+    expect(failure).toBeInstanceOf(Error)
+    expect((failure as Error).message).toContain(`最多 ${MAX_GENERATION_COUNT} 条`)
+    expect(items.map((item) => item.value)).toEqual(['素材 1', '素材 2', '素材 3'])
+    expect(prepareTemporaryMaterialLines('新素材', Array<TemporaryMaterial>(MAX_GENERATION_COUNT - 1).fill(items[0]), false).entries).toHaveLength(1)
+  })
+
+  it('folds a million duplicate rows without consuming candidate capacity and retains the original skipped count', () => {
+    const raw = '重复\r\n'.repeat(1_000_000)
+    const fullPool = Array<TemporaryMaterial>(MAX_GENERATION_COUNT).fill({ ...items[0], value: '重复' })
+    expect(prepareTemporaryMaterialLines(raw, fullPool, true)).toEqual({ entries: [], totalCount: 1_000_000 })
+    expect(prepareTemporaryMaterialLines('重复\n重复\n重复', [], true)).toEqual({ entries: [{ value: '重复', title: '', images: [] }], totalCount: 3 })
+  })
+
+  it('checks text capacity before applying any entries and accepts an exact remaining budget', () => {
+    const pool = [{ ...items[0], value: '字'.repeat(TEMPORARY_TEXT_LIMIT - 1) }]
+    expect(prepareTemporaryMaterialLines('甲', pool, false).entries).toHaveLength(1)
+    expect(() => prepareTemporaryMaterialLines('甲\n乙', pool, false)).toThrow('容量已满')
+    expect(pool[0].value.length).toBe(TEMPORARY_TEXT_LIMIT - 1)
+  })
+})
+
+describe('temporary image cancellation', () => {
+  it('stops before hashing a canceled read or reading the remaining image files', async () => {
+    const first = new File(['first'], 'first.png', { type: 'image/png' })
+    const second = new File(['second'], 'second.png', { type: 'image/png' })
+    let complete!: (bytes: ArrayBuffer) => void
+    const read = vi.spyOn(first, 'arrayBuffer').mockImplementation(() => new Promise((resolve) => { complete = resolve }))
+    const nextRead = vi.spyOn(second, 'arrayBuffer')
+    const digest = vi.spyOn(crypto.subtle, 'digest')
+    let active = true
+    try {
+      const identity = temporaryImageIdentity([first, second], () => active)
+      active = false
+      complete(new ArrayBuffer(5))
+      await expect(identity).resolves.toBeNull()
+      expect(read).toHaveBeenCalledOnce()
+      expect(digest).not.toHaveBeenCalled()
+      expect(nextRead).not.toHaveBeenCalled()
+    } finally { read.mockRestore(); nextRead.mockRestore(); digest.mockRestore() }
   })
 })
 

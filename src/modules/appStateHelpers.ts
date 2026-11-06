@@ -1,7 +1,8 @@
 import { useCallback, useReducer } from 'react'
 import { assertBackendRequestActive, BROWSER_JSON_BACKUP_RESTORE_MAX_BYTES, type BackendRequestOptions } from '../backend'
 import type { ResultDisplayMode } from '../displayEngine'
-import type { ExtendedOutputFormat } from '../random'
+import { formatResult, type ExtendedOutputFormat } from '../random'
+import { renderMaterialFieldTemplate } from '../customFields'
 import type { RandomSelection } from '../randomEngine'
 import type { MaterialAsset, MediaHistoryPayload, ResultDensity, ResultPayloadMeta } from '../resultTypes'
 import type { SourceArtifactDraft } from '../sourceArtifact'
@@ -15,6 +16,7 @@ import {
   type HistoryQueryPayload,
   type MaterialInputMode,
   type MaterialItem,
+  type MaterialGroup,
   type MaterialDetail,
   type MaterialQueryPayload,
   type MaterialVersionEntry,
@@ -58,6 +60,35 @@ export type ResultDraftRow = {
   selection: RandomSelection<MaterialItem> & { resultAssets?: MaterialAsset[] }
   value: string
   locked: boolean
+}
+
+/** 结果草稿共用格式化；可选预算在拼接前校验，不依赖生成状态或持久化。 */
+export function formatResultDraftRows(rows: ResultDraftRow[], {
+  format, includeIndex: includeRowIndex, template, maxLength,
+}: { format: ExtendedOutputFormat; includeIndex: boolean; template: string; maxLength?: number }, groups: ReadonlyArray<Pick<MaterialGroup, 'id' | 'fieldSchema'>> = []) {
+  if (format !== 'template') {
+    if (maxLength !== undefined) {
+      // 分隔符、序号和表头也属于输出预算，合并前即可确认最终大小。
+      let length = Math.max(0, rows.length - 1) * (format === 'comma' ? 2 : 1)
+      if (format === 'table' && includeRowIndex) length += '序号\t内容'.length + Number(rows.length > 0)
+      for (const [index, row] of rows.entries()) {
+        length += row.value.length + (includeRowIndex ? String(index + 1).length + (format === 'table' ? 1 : 2) : 0)
+        if (length > maxLength) throw new Error('生成结果过长，请减少生成数量或缩短输出模板')
+      }
+      if (length > maxLength) throw new Error('生成结果过长，请减少生成数量或缩短输出模板')
+    }
+    return formatResult(rows.map((row) => row.value), format, includeRowIndex, template)
+  }
+  const fieldSchemas = new Map(groups.map((group) => [group.id, group.fieldSchema]))
+  let remaining = maxLength ?? Infinity
+  return rows.map((row, index) => {
+    const item = row.selection.item
+    const fieldSchema = fieldSchemas.get(item.groupId)
+    if (index) remaining -= 1
+    const text = renderMaterialFieldTemplate(template, item, fieldSchema, index, maxLength === undefined ? undefined : remaining)
+    remaining -= text.length
+    return text
+  }).join('\n')
 }
 
 export async function hydrateResultDraftMedia({

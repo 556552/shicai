@@ -146,3 +146,33 @@ describe('random generation fallback pool', () => {
     expect(setGenerationError).toHaveBeenLastCalledWith(expect.any(String))
   })
 })
+
+describe('bounded result formatting', () => {
+  function useFormattingFixture() {
+    const { options, setResultRows } = generationOptions()
+    const item = options.state.enabledItems[0]
+    const rows = ['甲\n乙🙂', '第二条'].map((value, index) => ({
+      key: String(index), value, locked: false,
+      selection: { id: index + 1, groupId: item.groupId, uniqueKey: String(index), value, weight: 1, item: { ...item, id: index + 1, value }, baseWeight: 1, effectiveWeight: 1, fairnessMultiplier: 1 },
+    }))
+    return { execution: useRandomGenerationExecution(options), rows, setResultRows }
+  }
+
+  it('counts every separator, index, table heading and template expansion before concatenation', () => {
+    const { execution, rows } = useFormattingFixture()
+    for (const format of ['lines', 'comma', 'space', 'tab', 'table', 'template'] as const) {
+      for (const indexed of [false, true]) {
+        const expected = execution.formatGeneratedRows(rows, format, indexed, '{序号}:{内容}:{标题}')
+        expect(execution.formatGeneratedRows(rows, format, indexed, '{序号}:{内容}:{标题}', expected.length)).toBe(expected)
+        expect(() => execution.formatGeneratedRows(rows, format, indexed, '{序号}:{内容}:{标题}', expected.length - 1)).toThrow('生成结果过长')
+      }
+    }
+    expect(() => execution.formatGeneratedRows([], 'table', true, '', 4)).toThrow('生成结果过长')
+  })
+
+  it('rejects oversized temporary output without applying draft setters', async () => {
+    const { execution, rows, setResultRows } = useFormattingFixture()
+    await expect(execution.applyDraftRows(rows, { generatedAt: new Date().toISOString() }, '临时', 'template', false, '{内容}{内容}', undefined, { temporary: true, maxTextLength: 5 })).rejects.toThrow('生成结果过长')
+    expect(setResultRows).not.toHaveBeenCalled()
+  })
+})

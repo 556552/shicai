@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import { BufferedTextArea, NativeButton, NativeCheckbox, NativeSegmentedControl, NativeTextField } from '../ui/native'
-import { MAX_COMPLEX_BATCH_BYTES, MAX_GENERATION_COUNT, MAX_IMAGES_PER_MATERIAL, parseMaterialLines, validateMaterialImages } from './appSupport'
+import { MAX_COMPLEX_BATCH_BYTES, MAX_GENERATION_COUNT, MAX_IMAGES_PER_MATERIAL, validateMaterialImages } from './appSupport'
 import { MaterialLinesInput } from './MaterialLinesInput'
-import { TEMPORARY_TEXT_LIMIT, replaceTemporaryMaterial, temporaryImageIdentity, temporaryMaterialKey, temporaryMaterialText, type TemporaryMaterial } from './simpleGeneration'
+import { TEMPORARY_TEXT_LIMIT, prepareTemporaryMaterialLines, replaceTemporaryMaterial, temporaryImageIdentity, temporaryMaterialKey, temporaryMaterialText, type TemporaryMaterial } from './simpleGeneration'
 import { TemporaryMaterialEditDialog } from './TemporaryMaterialEditDialog'
 import { TemporaryMaterialImagePicker } from './TemporaryMaterialImagePicker'
 import '../styles/apple-simple-generation.css'
@@ -27,7 +27,7 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
   const [autoDeduplicate, setAutoDeduplicate] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
-  const [visibleItems, setVisibleItems] = useState(PAGE_SIZE)
+  const [page, setPage] = useState(0)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<TemporaryMaterial | null>(null)
   const addAttempt = useRef(0)
@@ -39,11 +39,18 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
   const nextId = useRef(1)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const complexRef = useRef<HTMLTextAreaElement>(null)
+  const listRef = useRef<HTMLOListElement>(null)
+  const lastPage = Math.max(0, Math.ceil(items.length / PAGE_SIZE) - 1)
+  const currentPage = Math.min(page, lastPage)
+  // 删除末页或清空后立即回到有效页，列表始终只挂载一页条目。
+  if (page !== currentPage) setPage(currentPage)
+  const offset = currentPage * PAGE_SIZE
+  useEffect(() => { listRef.current?.scrollTo({ top: 0, behavior: 'instant' }) }, [currentPage])
 
-  function add(entries: Array<Omit<TemporaryMaterial, 'id'>>) {
-    const seen = new Set(autoDeduplicate ? items.map(temporaryMaterialKey).filter((key) => key !== null) : [])
+  function add(entries: Array<Omit<TemporaryMaterial, 'id'>>, { totalCount = entries.length, deduplicated = false } = {}) {
+    const seen = new Set(autoDeduplicate && !deduplicated ? items.map(temporaryMaterialKey).filter((key) => key !== null) : [])
     const additions = entries.filter((item) => {
-      if (!autoDeduplicate) return true
+      if (!autoDeduplicate || deduplicated) return true
       const identity = temporaryMaterialKey(item)
       if (identity === null) return true
       if (seen.has(identity)) return false
@@ -60,15 +67,17 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
     }
     if (additions.length) onChange(next)
     setError('')
-    setNotice(`已添加 ${additions.length} 条临时素材${additions.length < entries.length ? `，跳过 ${entries.length - additions.length} 条重复素材` : ''}`)
+    setNotice(`已添加 ${additions.length} 条临时素材${additions.length < totalCount ? `，跳过 ${totalCount - additions.length} 条重复素材` : ''}`)
     return true
   }
 
   function addLines() {
     // 缓冲输入尚未提交时也读取当前可见文本，快速点击不会丢失末次输入。
-    const values = parseMaterialLines(textareaRef.current?.value ?? draft)
-    if (!values.length) { setError('请每行输入一条素材'); return }
-    if (add(values.map((value) => ({ value, title: '', images: [] })))) setDraft('')
+    try {
+      const { entries, totalCount } = prepareTemporaryMaterialLines(textareaRef.current?.value ?? draft, items, autoDeduplicate)
+      if (!totalCount) { setError('请每行输入一条素材'); return }
+      if (add(entries, { totalCount, deduplicated: true })) setDraft('')
+    } catch (cause) { setError(cause instanceof Error ? cause.message : '临时素材添加失败，请重试') }
   }
 
   async function addComplex() {
@@ -80,7 +89,7 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
     setAdding(true)
     onBusyChangeRef.current?.(true)
     try {
-      const imageKey = images.length ? await temporaryImageIdentity(images) : null
+      const imageKey = images.length ? await temporaryImageIdentity(images, () => attempt === addAttempt.current) : null
       if (attempt !== addAttempt.current) return
       if (add([{ title: title.trim(), value, images, imageKey }])) { setTitle(''); setText(''); setImages([]) }
     } finally {
@@ -100,7 +109,7 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
 
   function clear() {
     setDraft(''); setTitle(''); setText(''); setImages([]); onChange([])
-    setEditing(null); setVisibleItems(PAGE_SIZE); setError(''); setNotice('临时素材已清空')
+    setEditing(null); setPage(0); setError(''); setNotice('临时素材已清空')
   }
 
   return <section className="simple-generation-panel" aria-label="简单生成" aria-busy={adding} inert={adding}>
@@ -118,7 +127,11 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
         </div>
         <div className="simple-generation-complex" hidden={mode !== 'complex'} onPaste={(event) => {
           const files = Array.from(event.clipboardData.files)
-          if (files.length) { event.preventDefault(); addImages(files) }
+          if (files.length) {
+            // 混合粘贴交给原生输入保留纯文字和选区，仅图片粘贴才阻止默认行为。
+            if (!event.clipboardData.getData('text/plain')) event.preventDefault()
+            addImages(files)
+          }
         }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); addImages(Array.from(event.dataTransfer.files)) }}>
           <label>
             <span>素材标题</span>
@@ -140,18 +153,18 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
           <div><strong>暂存 {items.length} 条素材</strong><small>支持逐条编辑与删除</small></div>
           <NativeButton className="native-action-button" onClick={clear}><Trash2 size={16} />清空全部</NativeButton>
         </div>
-        {items.length ? <ol>{items.slice(0, visibleItems).map((item, index) => <li className="simple-generation-item" key={item.id}>
-          <span className="simple-generation-index">{index + 1}. </span>
+        {items.length ? <ol ref={listRef}>{items.slice(offset, offset + PAGE_SIZE).map((item, index) => <li className="simple-generation-item" key={item.id}>
+          <span className="simple-generation-index">{offset + index + 1}. </span>
           <span className="simple-generation-item-copy" title={temporaryMaterialText(item)}>
             {item.title ? <strong>{item.title}</strong> : null}
             <span>{(item.value || item.images.map((file) => file.name).join('、')).slice(0, 160)}</span>
             {item.images.length ? <small>{item.images.length} 张图片</small> : null}
           </span>
           <span className="simple-generation-item-actions">
-            <NativeButton className="native-action-button simple-generation-edit-action" aria-label={`编辑临时素材 ${index + 1}`} onClick={() => setEditing(item)}>
+            <NativeButton className="native-action-button simple-generation-edit-action" aria-label={`编辑临时素材 ${offset + index + 1}`} onClick={() => setEditing(item)}>
               <Pencil size={16} /><span>编辑</span>
             </NativeButton>
-            <NativeButton className="native-icon-action quiet danger" aria-label={`删除临时素材 ${index + 1}`} title="删除这条素材" onClick={() => {
+            <NativeButton className="native-icon-action quiet danger" aria-label={`删除临时素材 ${offset + index + 1}`} title="删除这条素材" onClick={() => {
               onChange(items.filter((entry) => entry.id !== item.id))
               setError('')
               setNotice('已删除临时素材')
@@ -162,7 +175,15 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
           <strong>还没有临时素材</strong>
           <small>在录入区添加内容，素材会显示在这里。</small>
         </div>}
-        {items.length > visibleItems ? <NativeButton onClick={() => setVisibleItems((current) => current + PAGE_SIZE)}>显示更多素材</NativeButton> : null}
+        {items.length > PAGE_SIZE ? <div role="group" aria-label="临时素材分页">
+          <small role="status">第 {offset + 1}–{Math.min(items.length, offset + PAGE_SIZE)} 条，共 {items.length} 条</small>
+          <div className="button-row" style={{ flexWrap: 'wrap' }}>
+            {lastPage > 1 ? <NativeButton className="native-action-button" aria-label="首页临时素材" disabled={currentPage === 0} onClick={() => setPage(0)}>首页</NativeButton> : null}
+            <NativeButton className="native-action-button" aria-label="上一页临时素材" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>上一页</NativeButton>
+            <NativeButton className="native-action-button" aria-label="下一页临时素材" disabled={currentPage === lastPage} onClick={() => setPage(currentPage + 1)}>下一页</NativeButton>
+            {lastPage > 1 ? <NativeButton className="native-action-button" aria-label="末页临时素材" disabled={currentPage === lastPage} onClick={() => setPage(lastPage)}>末页</NativeButton> : null}
+          </div>
+        </div> : null}
       </section>
     </div>
     {error ? <p className="simple-generation-error" role="alert">{error}</p> : null}
