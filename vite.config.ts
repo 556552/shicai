@@ -2,7 +2,7 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFi
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib'
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { transformSync } from 'esbuild'
@@ -135,8 +135,17 @@ function minifyPublicServiceWorker(): Plugin {
 }
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode, isPreview }) => ({
   base: './',
+  server: {
+    proxy: isPreview ? undefined : {
+      // 中文注释：开发接口保持同源，兼容 localhost 与回环地址的登录、媒体和事件流；后端地址可按环境覆盖。
+      '/api/': {
+        target: loadEnv(mode, projectRoot, 'RTS_DEV_API_TARGET').RTS_DEV_API_TARGET || 'http://127.0.0.1:4174',
+        changeOrigin: false,
+      },
+    },
+  },
   build: {
     rolldownOptions: {
       output: {
@@ -177,4 +186,4 @@ export default defineConfig({
     format: 'es',
   },
   plugins: [react(), normalizeFontLoading(), copyPdfJsAssets(), emitBuildIdentity(), minifyPublicServiceWorker(), precompressStaticAssets()],
-})
+}))
