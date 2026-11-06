@@ -6,6 +6,7 @@ import {
   type ImgHTMLAttributes,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -38,7 +39,6 @@ export function ImagePreviewViewer({
   const [offset, setOffset] = useState({ x: 0, y: 0 })
   // 详情工具栏按需展开，基础翻页和缩略图独立保留。
   const [toolbarVisible, setToolbarVisible] = useState(false)
-  const stripRef = useRef<HTMLDivElement>(null)
   const dragStartRef = useRef<{
     x: number
     y: number
@@ -46,11 +46,10 @@ export function ImagePreviewViewer({
     offsetY: number
     pointerType: string
   } | null>(null)
-  const previousResultImageIndex = imageResultJumpIndex(viewer.images, viewer.index, -1)
-  const nextResultImageIndex = imageResultJumpIndex(viewer.images, viewer.index, 1)
-  const thumbIndexes = useMemo(
-    () => previewThumbIndexes(viewer.images.length, viewer.index),
-    [viewer.images.length, viewer.index],
+  // 素材跳转只随图集或索引变化；拖动、缩放时不重复扫描整组图片。
+  const [previousResultImageIndex, nextResultImageIndex] = useMemo(
+    () => [imageResultJumpIndex(viewer.images, viewer.index, -1), imageResultJumpIndex(viewer.images, viewer.index, 1)],
+    [viewer.images, viewer.index],
   )
   // 连续触发统一读取即时索引，避免同一渲染帧重复跳到同一张。
   const currentIndexRef = useRef(viewer.index)
@@ -65,8 +64,6 @@ export function ImagePreviewViewer({
 
   useEffect(() => {
     currentIndexRef.current = viewer.index
-    // 键盘、滑动和按钮共用选中态，长图集横向滚动后仍能看到当前缩略图。
-    stripRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
   }, [viewer.index])
 
   useEffect(() => {
@@ -246,21 +243,31 @@ export function ImagePreviewViewer({
             onPointerCancel={handlePointerCancel}
           />
         </div>
-        {/* 缩略图常驻底部，不随详情工具栏或“更多”折叠；沿用有界窗口避免大图集全量挂载。 */}
-        {viewer.images.length > 1 ? (
-          <div className="image-viewer-strip" ref={stripRef} role="group" aria-label="图片缩略图">
-            {thumbIndexes.map((thumbIndex, itemIndex) => thumbIndex < 0 ? <span className="image-viewer-thumb-gap" key={`gap-${itemIndex}`}>...</span> : (
-              <NativeButton className={imageViewerThumbClass(viewer.images, thumbIndex, viewer.index, thumbIndexes[itemIndex - 1])} type="button" aria-label={`查看第 ${thumbIndex + 1} 张图片`} aria-current={thumbIndex === viewer.index ? 'true' : undefined} title={viewer.images[thumbIndex].caption || viewer.images[thumbIndex].fileName} onClick={() => moveTo(thumbIndex)} key={thumbIndex}>
-                <img src={viewer.images[thumbIndex].thumbnailSrc ?? viewer.images[thumbIndex].src} alt={viewer.images[thumbIndex].fileName} loading="lazy" decoding="async" />
-                <span>{thumbIndex + 1}</span>
-              </NativeButton>
-            ))}
-          </div>
-        ) : null}
+        {/* 基础导航始终可见，平移和缩放不触发缩略图条重建。 */}
+        {viewer.images.length > 1 ? <ImageViewerStrip viewer={viewer} onMove={moveTo} /> : null}
       </section>
     </DialogPortal>
   )
 }
+
+// 图集与当前索引不变时复用缩略图，避免每次平移重渲染整条按钮和图片。
+const ImageViewerStrip = memo(function ImageViewerStrip({ viewer, onMove }: Pick<ImagePreviewViewerProps, 'viewer' | 'onMove'>) {
+  const stripRef = useRef<HTMLDivElement>(null)
+  const thumbIndexes = useMemo(() => previewThumbIndexes(viewer.images.length, viewer.index), [viewer.images.length, viewer.index])
+  useEffect(() => {
+    stripRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [viewer.index])
+  return (
+    <div className="image-viewer-strip" ref={stripRef} role="group" aria-label="图片缩略图">
+      {thumbIndexes.map((thumbIndex, itemIndex) => thumbIndex < 0 ? <span className="image-viewer-thumb-gap" key={`gap-${itemIndex}`}>...</span> : (
+        <NativeButton className={imageViewerThumbClass(viewer.images, thumbIndex, viewer.index, thumbIndexes[itemIndex - 1])} type="button" aria-label={`查看第 ${thumbIndex + 1} 张图片`} aria-current={thumbIndex === viewer.index ? 'true' : undefined} title={viewer.images[thumbIndex].caption || viewer.images[thumbIndex].fileName} onClick={() => onMove(thumbIndex)} key={thumbIndex}>
+          <img src={viewer.images[thumbIndex].thumbnailSrc ?? viewer.images[thumbIndex].src} alt={viewer.images[thumbIndex].fileName} loading="lazy" decoding="async" />
+          <span>{thumbIndex + 1}</span>
+        </NativeButton>
+      ))}
+    </div>
+  )
+})
 
 type ImageViewerMediaProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src' | 'alt' | 'onLoad' | 'onError'> & {
   image: PreviewImage
