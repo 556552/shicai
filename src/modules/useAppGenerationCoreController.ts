@@ -12,6 +12,7 @@ import type { AppWorkspaceState } from './useAppWorkspaceState'
 import type { useBackgroundLibrary } from './useBackgroundLibrary'
 import type { useFeedbackSystem } from './useFeedbackSystem'
 import { useRandomGenerationExecution } from './useRandomGenerationExecution'
+import { useTemporaryGeneration } from './useTemporaryGeneration'
 import { useRandomGenerationRules } from './useRandomGenerationRules'
 import { useWorkspaceDerivedView, type WorkspaceDerivedViewOptions } from './useWorkspaceDerivedView'
 import { buildGroupAmbientVisual } from './visualIdentity'
@@ -122,7 +123,7 @@ export function useAppGenerationCoreController({
     [core.data?.presets, generation.preset.selectedId],
   )
 
-  const execution = useRandomGenerationExecution({
+  const savedExecution = useRandomGenerationExecution({
     applyData: runtime.data.applyData,
     backend: {
       generateServerRandomSelection: backends.random.generateServerRandomSelection,
@@ -199,6 +200,11 @@ export function useAppGenerationCoreController({
     updateActiveWorkspaceModule: runtime.updateActiveWorkspaceModule,
   })
 
+  const temporary = useTemporaryGeneration({ state: generationState, active: core.activeWorkspaceModule === 'generator', execution: savedExecution })
+  const execution = source.temporaryItems === null ? savedExecution : {
+    ...savedExecution, generate: temporary.generate, generateWithOutcome: temporary.generateWithOutcome,
+  }
+
   const smartViewGroupKey = core.data?.groups.map((group) => group.id).join(',') ?? ''
   const setSmartViews = source.setSmartViews
   const setNotice = runtime.setNotice
@@ -229,9 +235,16 @@ export function useAppGenerationCoreController({
   return {
     activeAmbientVisual,
     execution,
-    rules,
+    rules: source.temporaryItems === null ? rules : { ...rules,
+      availableUniqueValueCount: source.temporaryItems.length,
+      randomPoolRisk: { ...rules.randomPoolRisk, availableCount: source.temporaryItems.length, uniqueCount: source.temporaryItems.length, errors: [], warnings: [] },
+    },
     selectedPreset,
-    view,
+    temporary,
+    view: source.temporaryItems === null ? view : { ...view,
+      canGenerateFromCurrentGroup: source.temporaryItems.length > 0,
+      generationSourceLabel: '临时素材', randomCandidateSummary: `${source.temporaryItems.length} 条临时素材 · 不保存历史`,
+    },
   }
 }
 

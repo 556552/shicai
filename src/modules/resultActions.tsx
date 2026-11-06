@@ -13,6 +13,7 @@ type ResultExportAction = () => boolean | void | Promise<boolean | void>
 
 type ResultActionsProps = {
   canPersist: boolean
+  canEdit?: boolean
   resultCount: number
   /** 复制带排版的正文；标签按实际写出的格式回显。浏览器不支持富文本时会退回纯文本。 */
   copyRich?: { label: string; onCopy: () => void | Promise<void> } | null
@@ -32,7 +33,7 @@ type ResultActionsProps = {
 }
 
 /** 次要结果管理按需展开，避免工具长期抢占阅读注意力。 */
-export function ResultActions({ canPersist, resultCount, copyRich, exportAs, find, onCopy, onCreateLibrary, onEdit, onExport, onExportCsv, onFullscreen, onManageMemory, onSave, onShare }: ResultActionsProps) {
+export function ResultActions({ canPersist, canEdit = true, resultCount, copyRich, exportAs, find, onCopy, onCreateLibrary, onEdit, onExport, onExportCsv, onFullscreen, onManageMemory, onSave, onShare }: ResultActionsProps) {
   const moreTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
   const [secondary, setSecondary] = useState(false)
@@ -133,7 +134,7 @@ export function ResultActions({ canPersist, resultCount, copyRich, exportAs, fin
           {secondary ? <>
             <NativeButton onClick={() => setSecondary(false)}>返回结果操作</NativeButton>
             {copyRich ? <NativeButton onClick={() => run(copyRich.onCopy)}>{copyRich.label}</NativeButton> : null}
-            <NativeButton onClick={() => run(onEdit)}>编辑结果</NativeButton>
+            <NativeButton disabled={!canEdit} onClick={() => run(onEdit)}>编辑结果</NativeButton>
             <NativeButton onClick={() => run(onFullscreen)}>查看原文与诊断</NativeButton>
             <NativeButton onClick={() => run(onShare)}>分享</NativeButton>
             <NativeButton onClick={() => run(saveResult)} disabled={!canPersist || saving}>保存结果集</NativeButton>

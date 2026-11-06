@@ -161,15 +161,15 @@ export function createGeneratorRouteViewModel(
     expandedKeys: result.expandedKeys,
     showDiagnostics: result.displayDiagnosticsVisible
       || Boolean(route.activeResultDisplayConfig?.featureFlags?.diagnostics),
-    onFeedback: uiAction(actions.display.reportDisplayProblem),
-    onCopyDisplay: uiAction(actions.display.copyDisplayItem),
-    onToggleExpanded: actions.presentation.toggleResultExpanded,
+    onFeedback: draft.resultSource?.temporary ? undefined : uiAction(actions.display.reportDisplayProblem),
+    onCopyDisplay: draft.resultSource?.temporary ? undefined : uiAction(actions.display.copyDisplayItem),
+    onToggleExpanded: draft.resultSource?.temporary ? (key: string) => result.setExpandedKeys((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next }) : actions.presentation.toggleResultExpanded,
   }
   const libraryMaterialTotalCount = (data?.groups ?? []).reduce(
     (total, group) => total + group.itemCount,
     0,
   )
-  const canPersist = statusOk && !busy && Boolean(draft.resultText.trim())
+  const canPersist = statusOk && !busy && Boolean(draft.resultText.trim()) && !draft.resultSource?.temporary
   // 复用已加载的历史摘要，不为首页增加请求；筛选或页序变化也不会误取较旧记录。
   const recent = data?.history.reduce<GenerationHistory | null>((latest, entry) =>
     !latest || entry.createdAt > latest.createdAt || (entry.createdAt === latest.createdAt && entry.id > latest.id)
@@ -180,7 +180,7 @@ export function createGeneratorRouteViewModel(
     onGenerationCommandChange: actions.generationCommandChanged,
     hierarchy: {
       busy, statusOk, groups: data?.groups ?? [], categories: data?.categories ?? [],
-      selectedSource: source.hierarchySource, onSourceChange: source.setHierarchySource,
+      selectedSource: source.hierarchySource, onSourceChange: (next) => { source.setTemporaryItems(null); source.setHierarchySource(next) },
       onPrepareContentScope: actions.prepareHierarchySource,
       initialCategoryId: scope && 'categoryId' in scope ? scope.categoryId : undefined,
       pageSize: MATERIAL_LIBRARY_PAGE_SIZE,
@@ -198,7 +198,7 @@ export function createGeneratorRouteViewModel(
       categories: data?.categories ?? [],
       dbConfig: data?.dbConfig ?? fallbackDbConfig,
       description: route.description,
-      disabled: !statusOk || busy || rules.randomPoolRisk.errors.length > 0 || (
+      disabled: source.temporaryItems !== null ? busy || !source.temporaryItems.length : !statusOk || busy || rules.randomPoolRisk.errors.length > 0 || (
         isSmartViewSource
           ? smartViewItemCount === 0
           : useMixedGroups
@@ -237,11 +237,17 @@ export function createGeneratorRouteViewModel(
         },
       },
       ...actions.overview,
+      temporary: {
+        items: source.temporaryItems,
+        onApply: (items) => { source.setHierarchySource(null); source.setTemporaryItems(items) },
+        onClear: () => source.setTemporaryItems(null),
+      },
+      onScopeChange: async (next) => { const applied = await actions.overview.onScopeChange(next); if (applied !== false) source.setTemporaryItems(null); return applied },
       onGenerate: uiAction(actions.generate),
       onImportDocument: actions.openDocumentImport,
     },
     // 意图按需展开；收起只改变可见性，保留已填写的目标和意图。
-    intent: route.feedback.settings.enabled && generationFeedback.intentVisible ? {
+    intent: source.temporaryItems === null && route.feedback.settings.enabled && generationFeedback.intentVisible ? {
       goal: generationFeedback.goal,
       intent: generationFeedback.intent,
       onGoalChange: generationFeedback.setGoal,
@@ -258,7 +264,7 @@ export function createGeneratorRouteViewModel(
     } : null,
     result: {
       sourceSnapshot: draft.resultSource,
-      error: core.error ? { message: core.error, busy: busy || !statusOk, onRetry: uiAction(actions.generate) } : null,
+      error: core.error ? { message: core.error, busy: busy || source.temporaryItems === null && !statusOk, onRetry: uiAction(actions.generate) } : null,
       visual: route.activeAmbientVisual,
       displayMode: draft.resultDisplayMode,
       text: draft.resultText,
@@ -266,9 +272,10 @@ export function createGeneratorRouteViewModel(
       sourceLabel: draft.resultSource?.label ?? null,
       actions: draft.resultText ? {
         canPersist,
+        canEdit: !draft.resultSource?.temporary,
         onCopy: () => actions.result.copyGeneratedResult(undefined, undefined, { notify: false }),
         onCreateLibrary: actions.result.createMaterialLibraryFromResult,
-        onEdit: () => draft.setResultEditMode(true),
+        onEdit: () => { if (!draft.resultSource?.temporary) draft.setResultEditMode(true) },
         onExport: () => actions.result.exportResult(undefined, 'text', { notify: false }),
         onExportCsv: () => actions.result.exportCsvResult({ notify: false }),
         onFullscreen: uiAction(actions.presentation.openResultFullscreen),
@@ -276,7 +283,7 @@ export function createGeneratorRouteViewModel(
         onSave: (options) => actions.result.saveCurrentResultSet({ ...options, notify: false }),
         onShare: actions.result.shareGeneratedResult,
       } : null,
-      feedback: draft.resultText && generationFeedback.activeFeedbackLoopId && !core.progress ? {
+      feedback: !draft.resultSource?.temporary && draft.resultText && generationFeedback.activeFeedbackLoopId && !core.progress ? {
         assessment: activeFeedbackLoop?.assessment,
         enabled: route.feedback.settings.enabled && route.feedback.settings.promptAfterGeneration,
         onAssess: actions.display.assessCurrentGeneration,
@@ -285,7 +292,7 @@ export function createGeneratorRouteViewModel(
         onOpenCenter: actions.openFeedbackCenter,
         onRegenerate: actions.generate,
       } : null,
-      editor: draft.resultText && draft.resultEditMode ? {
+      editor: !draft.resultSource?.temporary && draft.resultText && draft.resultEditMode ? {
         name: draft.resultSetName,
         saveDisabled: !canPersist,
         createLibraryDisabled: !canPersist,
@@ -335,14 +342,14 @@ export function createGeneratorRouteViewModel(
       } : {
         kind: 'text',
         text: {
-          libraryEmpty: libraryMaterialTotalCount === 0,
-          currentGroupEmpty: !useMixedGroups && !route.canGenerateFromCurrentGroup,
+          libraryEmpty: source.temporaryItems === null && libraryMaterialTotalCount === 0,
+          currentGroupEmpty: source.temporaryItems === null && !useMixedGroups && !route.canGenerateFromCurrentGroup,
           preview: {
             ...resultDisplayView,
             items: route.fallbackResultItems,
             visibleLimit: draft.resultMediaVisibleLimit,
           },
-          emptyGuide: !useMixedGroups && !route.canGenerateFromCurrentGroup ? {
+          emptyGuide: source.temporaryItems === null && !useMixedGroups && !route.canGenerateFromCurrentGroup ? {
             busy,
             libraryEmpty: libraryMaterialTotalCount === 0,
             selectedGroupId: route.selectedGroupId,
@@ -374,6 +381,7 @@ export function createGeneratorInspectorViewModel(
   const selectedPreset = data?.presets.find((item) => item.id === preset.selectedId) ?? null
 
   return {
+    temporarySource: source.temporaryItems !== null,
     nodeGeneration: actions.generationCommandContext && actions.generationCommandContext.target !== 'content'
       ? { summary: actions.generationCommandContext.summary } : undefined,
     feedbackIntent: {

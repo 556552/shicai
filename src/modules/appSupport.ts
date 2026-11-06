@@ -945,6 +945,8 @@ export type ComplexMaterialPayload = {
 export type ResultSource = {
   historyId: number | null
   label: string
+  /** 临时结果的来源标记随结果保留，切换生成范围后也不能意外写入历史。 */
+  temporary?: boolean
 }
 
 export type MaterialStatusFilter = 'all' | 'enabled' | 'disabled' | 'favorite' | 'pinned'

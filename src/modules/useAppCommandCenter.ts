@@ -70,8 +70,9 @@ export function useAppCommandCenter({
 }: AppCommandCenterOptions) {
   const { core, generation, overlays, queries, quote } = state
   const resultDraft = generation.result.draft
-  const randomPoolError = runtime.generationContext ? runtime.generationContext.disabledReason ?? undefined : generationRules.randomPoolRisk.errors[0]
-  const randomCandidateSummary = runtime.generationContext?.summary ?? derived.randomCandidateSummary
+  const temporaryItems = generation.generation.source.temporaryItems
+  const randomPoolError = temporaryItems !== null ? temporaryItems.length ? undefined : '请添加临时素材' : runtime.generationContext ? runtime.generationContext.disabledReason ?? undefined : generationRules.randomPoolRisk.errors[0]
+  const randomCandidateSummary = temporaryItems !== null ? `${temporaryItems.length} 条临时素材` : runtime.generationContext?.summary ?? derived.randomCandidateSummary
   const statusOk = Boolean(core.data?.status.ok)
   const commandPaletteItems = !overlays.system.commandPaletteOpen
     ? []
@@ -116,7 +117,7 @@ export function useAppCommandCenter({
   useCommandPaletteShortcuts({
     accessUnlocked,
     busy: runtime.busy,
-    canGenerate: statusOk && !randomPoolError,
+    canGenerate: (statusOk || temporaryItems !== null) && !randomPoolError,
     moduleOrder: foundation.experience.workspaceModuleOrder,
     resultText: resultDraft.resultText,
     selectedGroupId: core.selectedGroupId,

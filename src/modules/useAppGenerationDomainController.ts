@@ -168,7 +168,7 @@ export function useAppGenerationDomainController({
     source: {
       activeGroupId: coreState.data?.activeGroupId,
       clockDriver: coreState.data?.dbConfig.driver,
-      hasCurrentResult: draft.resultCount > 0 || Boolean(draft.resultText.trim()),
+      hasCurrentResult: source.temporaryItems !== null || draft.resultCount > 0 || Boolean(draft.resultText.trim()),
       history: coreState.data?.history,
       selectedGroupId: coreState.selectedGroupId,
       statusOk: core.view.statusOk,
@@ -353,7 +353,7 @@ export function useAppGenerationDomainController({
   const presets = useGenerationPresetActions({
     applyData: dataRuntime.applyData,
     backend: backends.generation,
-    changeGenerationSource: sourceActions.changeGenerationSource,
+    changeGenerationSource: async (...args) => { const changed = await sourceActions.changeGenerationSource(...args); if (changed) source.setTemporaryItems(null); return changed },
     persistSettings: display.persistSettings,
     requestConfirm: runtime.requestConfirm,
     runAction: dataRuntime.runAction,
@@ -415,7 +415,7 @@ export function useAppGenerationDomainController({
       setFavoriteHistoryIds: historyQuery.favorites.setIds,
       setFeedbackCenterOpen: overlays.system.setFeedbackCenterOpen,
       setGenerationCount: generation.core.setCount,
-      setGenerationSourceScope: (scope) => { source.setHierarchySource(null); source.setScope(scope) },
+      setGenerationSourceScope: (scope) => { source.setTemporaryItems(null); source.setHierarchySource(null); source.setScope(scope) },
       setGroupRatios: source.setGroupRatios,
       setIncludeIndex: generation.core.setIncludeIndex,
       setOutputFormat: generation.output.setFormat,

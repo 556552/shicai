@@ -17,6 +17,7 @@ import {
 import { isMixedGenerationSource, type GenerationSourceScope } from './generationSource'
 import type { SmartView } from './smartViews'
 import type { MaterialNodeDrawRequest } from './materialHierarchyTypes'
+import type { TemporaryMaterial } from './simpleGeneration'
 
 export type GenerationProgress = {
   cancelRequested?: boolean
@@ -42,6 +43,8 @@ export function useGenerationResultState() {
   const [outputFormat, setOutputFormat] = useState<ExtendedOutputFormat>('lines')
   const [outputTemplate, setOutputTemplate] = useState(DEFAULT_TEMPLATE)
   const [sourceScope, setSourceScope] = useState<GenerationSourceScope | null>(null)
+  // 临时来源仅保存在当前界面内存中，不进入已持久化的素材库范围协议。
+  const [temporaryItems, setTemporaryItems] = useState<TemporaryMaterial[] | null>(null)
   // 节点范围与最终内容来源独立，应用历史或显式切换来源时可退出层级工作台。
   const [hierarchySource, setHierarchySource] = useState<MaterialNodeDrawRequest['source'] | null>(null)
   const [smartViews, setSmartViews] = useState<SmartView[]>([])
@@ -123,10 +126,12 @@ export function useGenerationResultState() {
         hierarchySource,
         isSmartView: isSmartViewSource,
         scope: sourceScope,
+        temporaryItems,
         selectedMixedGroupIds,
         setGroupRatios,
         setHierarchySource,
         setScope: setSourceScope,
+        setTemporaryItems,
         setSelectedMixedGroupIds,
         setSmartViews,
         smartViews,

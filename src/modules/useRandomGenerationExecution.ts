@@ -453,7 +453,7 @@ export function useRandomGenerationExecution({
     displayFormat = resultDisplayFormat,
     displayIncludeIndex = resultDisplayIncludeIndex,
     displayTemplate = resultRuleSnapshot?.outputTemplate ?? outputTemplate,
-    signal?: AbortSignal,
+    signal?: AbortSignal, sourceOptions?: { temporary?: boolean },
   ) {
     const text = formatGeneratedRows(rows, displayFormat, displayIncludeIndex, displayTemplate)
     const resultItemIds = rows.map((row) => Number(row.selection.item.id)).filter(Boolean)
@@ -463,7 +463,7 @@ export function useRandomGenerationExecution({
       meta,
       rows,
       signal,
-      statusOk,
+      statusOk: statusOk || sourceOptions?.temporary === true,
     })
     assertBackendRequestActive(signal)
     setExpandedResultKeys(new Set())
@@ -478,7 +478,7 @@ export function useRandomGenerationExecution({
     setResultMediaVisibleLimit(MEDIA_RESULT_PAGE_SIZE)
     setLastGeneratedItemIds(new Set(resultItemIds))
     setLastGeneratedUniqueKeys(new Set(resultUniqueKeys))
-    const source = { historyId: null, label }
+    const source = { historyId: null, label, ...sourceOptions }
     setResultSource(source)
     updateActiveWorkspaceModule('generator')
     return { text, resultItemIds, media, source }

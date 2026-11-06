@@ -166,6 +166,8 @@ export function useResultWorkflowActions({
   }
 
   async function rerollResultRow(index: number) {
+    // 临时条目不属于素材库；局部重抽不能落入原素材库候选池。
+    if (resultSource?.temporary) { runtime.setNotice('临时结果请在生成设置中重新生成'); return }
     if (!resultRows[index]) return
     await runtime.runAction(async () => {
       const previous = {
@@ -189,6 +191,7 @@ export function useResultWorkflowActions({
   }
 
   async function refillUnlockedResults() {
+    if (resultSource?.temporary) { runtime.setNotice('临时结果请在生成设置中重新生成'); return }
     if (!resultRows.length) return
     const lockedRows = resultRows.filter((row) => row.locked)
     const targetCount = Math.max(
@@ -224,6 +227,7 @@ export function useResultWorkflowActions({
   }
 
   async function saveCurrentResultSet(options?: ResultSaveOptions) {
+    if (resultSource?.temporary) { runtime.setNotice('临时生成结果不保存到历史，请先复制或导出'); return false }
     if (!resultText.trim()) return false
     const name = resultSetName.trim() || generatedResultName(
       resultSource?.label ?? library.selectedGroupName ?? '结果集',
@@ -313,6 +317,8 @@ export function useResultWorkflowActions({
   }
 
   async function copyGeneratedResult(text = resultText, historyId = resultSource?.historyId, options?: ResultNotificationOptions) {
+    // 临时结果按主设置的格式原样复制，不把序号当 Markdown 列表标记删掉。
+    if (resultSource?.temporary) return runtime.copyResult(text, options)
     if (!await runtime.copyResult(visibleMarkdownCopyText(text), options)) return false
     trackProductEvent('generation_copied', { correlationId: historyId })
     return true
