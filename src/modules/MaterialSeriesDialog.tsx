@@ -107,10 +107,13 @@ export function MaterialSeriesDialog({ targetGroupId, targetGroupName, autoDedup
   function generate(offset = '0') {
     if (!plan.series || locked) return
     try {
-      setBatch(plan.series.getBatch({ ...limits, offset }))
+      const nextBatch = plan.series.getBatch({ ...limits, offset })
+      // 临时填入没有保存后的续批步骤，超出本次容量时不接受残缺序列。
+      if (fillOnly && nextBatch.hasMore) throw new Error('临时序列超出本次可填入容量，请减少范围、数量或单条文本后重试')
+      setBatch(nextBatch)
       setResult(null)
       setMessage('')
-    } catch (error) { setMessage(messageFrom(error)) }
+    } catch (error) { if (fillOnly) setBatch(null); setMessage(messageFrom(error)) }
   }
 
   function fill() {

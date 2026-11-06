@@ -191,3 +191,49 @@ test('the 320px editor adds and removes local images while preserving multiline 
   await expect(result.getByRole('img', { name: 'edited-local-pixel.png', exact: true })).toHaveCount(0)
   expect(persistentRequests).toEqual([])
 })
+
+test('canceling or closing an image edit during its digest leaves the original candidate intact and permits another save', async ({ page }) => {
+  const { panel, persistentRequests } = await openSimple(page)
+  await addLines(panel, '原素材保持不变')
+  const buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64')
+  for (const closeAction of ['取消', '关闭']) {
+    const editor = await edit(page, 1)
+    await editor.getByRole('textbox', { name: '素材内容', exact: true }).fill(`异步${closeAction}不应写入`)
+    await editor.getByLabel('选择图片', { exact: true }).setInputFiles({ name: 'pending-edit.png', mimeType: 'image/png', buffer })
+    // 只延迟当前图片的摘要；关闭后再释放，验证旧编辑请求不能回写已恢复的素材池。
+    await page.evaluate((imageLength) => {
+      const original = crypto.subtle.digest.bind(crypto.subtle)
+      const audit = { intercepted: 0, finished: false, release: () => undefined as void }
+      crypto.subtle.digest = (algorithm, bytes) => {
+        if (bytes.byteLength !== imageLength) return original(algorithm, bytes)
+        audit.intercepted += 1
+        return new Promise<ArrayBuffer>((resolve, reject) => {
+          audit.release = () => {
+            crypto.subtle.digest = original
+            void original(algorithm, bytes).then((digest) => { audit.finished = true; resolve(digest) }, reject)
+          }
+        })
+      }
+      Object.assign(window, { temporaryEditDigestAudit: audit })
+    }, buffer.length)
+    await editor.getByRole('button', { name: '保存修改', exact: true }).click()
+    await expect.poll(() => page.evaluate(() => (window as unknown as { temporaryEditDigestAudit: { intercepted: number } }).temporaryEditDigestAudit.intercepted)).toBe(1)
+    await expect(editor.locator('.simple-generation-edit-form')).toHaveAttribute('aria-busy', 'true')
+    await editor.getByRole('button', { name: closeAction, exact: true }).click()
+    await expect(editor).toHaveCount(0)
+    await page.evaluate(() => (window as unknown as { temporaryEditDigestAudit: { release: () => void } }).temporaryEditDigestAudit.release())
+    await expect.poll(() => page.evaluate(() => (window as unknown as { temporaryEditDigestAudit: { finished: boolean } }).temporaryEditDigestAudit.finished)).toBe(true)
+    await expect(rowsFor(panel)).toHaveCount(1)
+    await expect(rowsFor(panel).first()).toContainText('原素材保持不变')
+    await expect(rowsFor(panel).first()).not.toContainText(`异步${closeAction}不应写入`)
+    await expect(rowsFor(panel).first()).not.toContainText('pending-edit.png')
+  }
+  const reopened = await edit(page, 1)
+  await expect(reopened.getByRole('textbox', { name: '素材内容', exact: true })).toHaveValue('原素材保持不变')
+  await expect(reopened.getByRole('button', { name: '移除图片 1', exact: true })).toHaveCount(0)
+  await reopened.getByRole('textbox', { name: '素材内容', exact: true }).fill('重新编辑成功')
+  await saveEdit(page)
+  await expect(rowsFor(panel)).toHaveCount(1)
+  await expect(rowsFor(panel).first()).toContainText('重新编辑成功')
+  expect(persistentRequests).toEqual([])
+})

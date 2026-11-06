@@ -4,11 +4,16 @@ import { NativeButton } from '../ui/native'
 import { DeferredComponent } from '../ui/DeferredComponent'
 import type { MaterialTextSaveResult } from './materialSaveResult'
 import { loadMaterialTextWriter } from './materialTextWriterLoader'
+import { MAX_GENERATION_COUNT } from './appSupport'
+import { TEMPORARY_TEXT_LIMIT } from './simpleGeneration'
 
 // 生成器及整数格式化算法仅在打开时加载，避免占用工作台首屏预算。
 const loadMaterialSeriesDialog = (retry: boolean) => retry
   ? import('./MaterialSeriesDialog?retry').then((module) => module.MaterialSeriesDialog)
   : import('./MaterialSeriesDialog').then((module) => module.MaterialSeriesDialog)
+
+// 临时池按整次录入容量生成；普通素材库仍沿用既有分批保存上限。
+const TEMPORARY_SERIES_LIMITS = { maxItems: MAX_GENERATION_COUNT, maxTextLength: TEMPORARY_TEXT_LIMIT, maxBytes: TEMPORARY_TEXT_LIMIT }
 
 type MaterialSeriesLauncherProps = {
   groupId?: number | null
@@ -41,7 +46,7 @@ export function MaterialSeriesLauncher({ groupId = null, groupName = '', autoDed
     {open && (temporary || groupId !== null) ? <DeferredComponent
       key={temporary ? 'temporary' : groupId} load={loadMaterialSeriesDialog} label="序列生成" onCancel={() => setOpen(false)}
       componentProps={{ targetGroupId: groupId ?? undefined, targetGroupName: groupName, autoDeduplicate, busy,
-        onClose: () => setOpen(false), onFill: fill, onSave, onUndo, canUndo, fillOnly: temporary }}
+        onClose: () => setOpen(false), onFill: fill, onSave, onUndo, canUndo, fillOnly: temporary, limits: temporary ? TEMPORARY_SERIES_LIMITS : undefined }}
     /> : null}
   </>
 }
