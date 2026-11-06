@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
 import { BufferedTextArea, DialogPortal, NativeButton, NativeDialog, NativeTextField } from '../ui/native'
 import { MAX_COMPLEX_BATCH_BYTES, MAX_IMAGES_PER_MATERIAL, validateMaterialImages } from './appSupport'
 import { temporaryImageIdentity, type TemporaryMaterial } from './simpleGeneration'
+import { TemporaryMaterialImagePicker } from './TemporaryMaterialImagePicker'
 
 type TemporaryMaterialEditDialogProps = {
   item: TemporaryMaterial
@@ -59,7 +59,7 @@ export function TemporaryMaterialEditDialog({ item, onClose, onSave }: Temporary
     }
   }
 
-  return <DialogPortal><NativeDialog className="generator-core-dialog simple-generation-edit-dialog" label="编辑临时素材" title="编辑临时素材" closeBehavior="navigate" onClose={cancel} footer={<>
+  return <DialogPortal><NativeDialog className="generator-core-dialog simple-generation-edit-dialog" label="编辑临时素材" title="编辑临时素材" description="修改仅在本次使用，不保存到素材库或历史。" closeBehavior="navigate" onClose={cancel} footer={<>
     <NativeButton className="native-action-button" onClick={cancel}>取消</NativeButton>
     <NativeButton className="native-action-button primary" busy={saving} onClick={() => void save()}>保存修改</NativeButton>
   </>}>
@@ -67,12 +67,10 @@ export function TemporaryMaterialEditDialog({ item, onClose, onSave }: Temporary
       const files = Array.from(event.clipboardData.files)
       if (files.length) { event.preventDefault(); addImages(files) }
     }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); addImages(Array.from(event.dataTransfer.files)) }}>
-      <label><span>素材标题</span><NativeTextField value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} placeholder="可不填" /></label>
-      <label><span>素材内容</span><BufferedTextArea ref={textareaRef} value={text} onValueChange={setText} rows={5} spellCheck={false} /></label>
-      <label><span>选择图片</span><NativeTextField type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={(event) => { addImages(Array.from(event.target.files ?? [])); event.target.value = '' }} /></label>
-      {images.map((file, index) => <div className="simple-generation-row" key={index}><span>{file.name}</span><NativeButton aria-label={`移除图片 ${index + 1}`} onClick={() => setImages((current) => current.filter((_, position) => position !== index))}><X size={16} /></NativeButton></div>)}
-      {error ? <p role="alert">{error}</p> : null}
-      <small>修改仅保留在临时素材中，应用后由生成模块使用，不保存历史。</small>
+      <label><span>素材标题</span><NativeTextField value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} placeholder="选填，方便识别素材" /></label>
+      <label><span>素材内容</span><BufferedTextArea ref={textareaRef} value={text} onValueChange={setText} rows={7} spellCheck={false} /></label>
+      <TemporaryMaterialImagePicker files={images} onAdd={addImages} onRemove={(index) => setImages((current) => current.filter((_, position) => position !== index))} disabled={saving} />
+      {error ? <p className="simple-generation-error" role="alert">{error}</p> : null}
     </div>
   </NativeDialog></DialogPortal>
 }

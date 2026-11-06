@@ -1,17 +1,51 @@
 .simple-generation-panel { display: grid; gap: var(--apple-space-3); min-width: 0; }
 .simple-generation-panel [hidden] { display: none; }
-.simple-generation-panel p { margin: 0; }
-.simple-generation-hint { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); }
-.simple-generation-complex, .simple-generation-materials { display: grid; gap: var(--apple-space-2); min-width: 0; }
-.simple-generation-panel textarea { width: 100%; min-height: 120px; resize: vertical; }
-.simple-generation-row { display: flex; align-items: center; justify-content: space-between; gap: var(--apple-space-2); flex-wrap: wrap; min-width: 0; }
-.simple-generation-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.simple-generation-materials ol { display: grid; gap: var(--apple-space-1); max-height: 200px; overflow: auto; margin: 0; padding: 0; list-style: none; }
-.simple-generation-materials li { padding: var(--apple-space-2); background: var(--apple-surface-secondary); border-radius: var(--apple-radius-control); }
-.simple-generation-panel label:not(.native-checkbox) { display: grid; gap: var(--apple-space-1); min-width: 0; }
-.simple-generation-panel input { max-width: 100%; min-width: 0; }
-.simple-generation-edit-form { display: grid; min-width: 0; gap: var(--apple-space-3); }
-.simple-generation-edit-form label { display: grid; min-width: 0; gap: var(--apple-space-1); }
-.simple-generation-edit-form :is(input, textarea) { width: 100%; min-width: 0; }
-.simple-generation-edit-form textarea { min-height: 120px; resize: vertical; }
-.simple-generation-edit-form p { margin: 0; }
+.simple-generation-panel p, .simple-generation-edit-form p { margin: 0; }
+.simple-generation-intro, .simple-generation-list-heading, .temporary-material-image-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--apple-space-2); flex-wrap: wrap; }
+.simple-generation-intro p { font-size: var(--apple-type-subheadline); }
+.simple-generation-intro small { color: var(--apple-text-secondary); background: var(--apple-surface-secondary); border-radius: var(--apple-radius-chip); padding: var(--apple-space-1) var(--apple-space-2); }
+.simple-generation-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: start; gap: var(--apple-space-3); }
+.simple-generation-composer, .simple-generation-materials { min-width: 0; display: grid; gap: var(--apple-space-3); padding: var(--apple-space-3); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-card); background: var(--apple-surface); }
+.simple-generation-complex, .simple-generation-lines, .simple-generation-edit-form, .temporary-material-image-picker { display: grid; gap: var(--apple-space-3); min-width: 0; }
+.simple-generation-composer .native-segmented { width: 100%; }
+.simple-generation-composer .native-segmented-option { flex: 1; }
+.simple-generation-lines .toolbar { padding: 0; margin: 0; border: 0; gap: var(--apple-space-2); flex-wrap: wrap; }
+.simple-generation-composer .button-row { flex-wrap: wrap; }
+.simple-generation-panel textarea { width: 100%; min-height: 200px; resize: vertical; }
+.simple-generation-panel label:not(.native-checkbox), .simple-generation-edit-form label { display: grid; gap: var(--apple-space-1-5); min-width: 0; }
+.simple-generation-panel input:not([type='checkbox']), .simple-generation-edit-form :is(input, textarea) { width: 100%; min-width: 0; }
+.simple-generation-list-heading > div, .simple-generation-item-copy { min-width: 0; display: grid; gap: var(--apple-space-1); }
+.simple-generation-list-heading small, .simple-generation-item-copy small, .temporary-material-image-picker small, .simple-generation-notice { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); }
+.simple-generation-materials ol { display: grid; gap: var(--apple-space-1); max-height: min(360px, 44dvh); overflow: auto; margin: 0; padding: 0; list-style: none; overscroll-behavior: contain; }
+/* 行号、正文与操作独立占列，长内容不会把编辑和删除挤到下一行。 */
+.simple-generation-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--apple-space-2); padding: var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
+.simple-generation-item:focus-within { background: var(--apple-control-hover); }
+.simple-generation-index { min-width: var(--apple-space-5); color: var(--apple-text-secondary); font-size: var(--apple-type-caption); font-variant-numeric: tabular-nums; }
+.simple-generation-item-copy > :is(strong, span) { overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: pre-wrap; }
+.simple-generation-item-actions { display: flex; align-items: center; gap: var(--apple-space-1); }
+.simple-generation-edit-action { min-width: 0; padding-inline: var(--apple-space-2); background: transparent; border-color: transparent; }
+.simple-generation-item-actions > button { min-height: var(--apple-icon-control-height); }
+.simple-generation-item-actions > .danger:not(:hover):not(:focus-visible) { color: var(--apple-text-secondary); border-color: transparent; background: transparent; }
+.simple-generation-empty { min-height: 200px; display: grid; justify-items: center; align-content: center; gap: var(--apple-space-2); padding: var(--apple-space-4); text-align: center; color: var(--apple-text-secondary); }
+.simple-generation-empty strong { color: var(--apple-text); font-weight: var(--apple-weight-medium); }
+.simple-generation-notice:empty { display: none; }
+.simple-generation-error { color: var(--apple-red); font-size: var(--apple-type-subheadline); overflow-wrap: anywhere; }
+/* 编辑窗随内容收缩；只有正文滚动，保存操作始终留在固定底栏。 */
+.simple-generation-edit-dialog.generator-core-dialog { height: auto; width: min(640px, 100%); max-height: calc(100dvh - 32px); }
+.simple-generation-edit-dialog > .native-dialog-header { height: auto; min-height: var(--apple-space-16); padding: var(--apple-space-4); }
+.simple-generation-edit-dialog > .native-dialog-body { padding: var(--apple-space-4); }
+.simple-generation-edit-dialog > .native-dialog-footer { padding: var(--apple-space-3) var(--apple-space-4); gap: var(--apple-space-2); }
+.simple-generation-edit-dialog > .native-dialog-header p { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); }
+.simple-generation-edit-form textarea { min-height: 168px; resize: vertical; }
+.temporary-material-image-list { display: grid; gap: var(--apple-space-1); max-height: 160px; overflow: auto; list-style: none; margin: 0; padding: 0; }
+.temporary-material-image-file { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--apple-space-2); padding: var(--apple-space-1) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
+.temporary-material-image-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--apple-type-subheadline); }
+@media (max-width: 680px) {
+  .simple-generation-workspace { grid-template-columns: minmax(0, 1fr); }
+  .simple-generation-panel textarea { min-height: 120px; }
+  .simple-generation-empty { min-height: 140px; }
+  .simple-generation-lines .toolbar > .button-row:last-child { width: 100%; }
+  .simple-generation-lines .toolbar > .button-row:last-child > button { width: 100%; justify-content: center; }
+  .simple-generation-item-actions > button { min-height: var(--apple-touch-height); }
+  .simple-generation-edit-dialog > .native-dialog-footer { padding-bottom: max(var(--apple-space-3), env(safe-area-inset-bottom)); }
+}

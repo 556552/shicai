@@ -5,6 +5,7 @@ import { MAX_COMPLEX_BATCH_BYTES, MAX_GENERATION_COUNT, MAX_IMAGES_PER_MATERIAL,
 import { MaterialLinesInput } from './MaterialLinesInput'
 import { TEMPORARY_TEXT_LIMIT, replaceTemporaryMaterial, temporaryImageIdentity, temporaryMaterialKey, temporaryMaterialText, type TemporaryMaterial } from './simpleGeneration'
 import { TemporaryMaterialEditDialog } from './TemporaryMaterialEditDialog'
+import { TemporaryMaterialImagePicker } from './TemporaryMaterialImagePicker'
 import '../styles/apple-simple-generation.css'
 
 const PAGE_SIZE = 80
@@ -103,34 +104,69 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
   }
 
   return <section className="simple-generation-panel" aria-label="简单生成" aria-busy={adding} inert={adding}>
-    <p className="simple-generation-hint">在这里添加临时素材，点击“使用临时素材”后返回生成模块生成。临时素材不写入素材库，生成结果不保存历史。</p>
-    <NativeSegmentedControl label="临时素材添加方式" value={mode} onChange={setMode} options={[{ value: 'lines', label: '按行添加' }, { value: 'complex', label: '复杂素材' }]} />
-    <div hidden={mode !== 'lines'}>
-      <MaterialLinesInput value={draft} onValueChange={setDraft} textareaRef={textareaRef} autoDeduplicate={autoDeduplicate} onAutoDeduplicateChange={setAutoDeduplicate} temporary>
-        <NativeButton className="native-action-button primary" onClick={addLines}><Plus size={16} />添加到临时素材</NativeButton>
-      </MaterialLinesInput>
+    <div className="simple-generation-intro">
+      <p>添加素材，回到生成页统一抽取。</p>
+      <small>临时使用 · 不保存历史</small>
     </div>
-    <div className="simple-generation-complex" hidden={mode !== 'complex'} onPaste={(event) => {
-      const files = Array.from(event.clipboardData.files)
-      if (files.length) { event.preventDefault(); addImages(files) }
-    }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); addImages(Array.from(event.dataTransfer.files)) }}>
-      <NativeTextField aria-label="临时素材标题" placeholder="素材标题，可不填" maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
-      <BufferedTextArea ref={complexRef} aria-label="临时复杂素材内容" placeholder="输入多行文本，作为一条完整素材；也可粘贴或拖入图片" value={text} onValueChange={setText} rows={5} />
-      <label><span>选择图片</span><NativeTextField type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={(event) => { addImages(Array.from(event.target.files ?? [])); event.target.value = '' }} /></label>
-      {images.map((file, index) => <div className="simple-generation-row" key={index}><span>{file.name}</span><NativeButton aria-label={`移除待添加图片 ${index + 1}`} onClick={() => setImages((current) => current.filter((_, position) => position !== index))}><X size={16} /></NativeButton></div>)}
-      <div className="button-row"><NativeCheckbox label="自动去重" checked={autoDeduplicate} onChange={(event) => setAutoDeduplicate(event.target.checked)} /><NativeButton className="native-action-button primary" onClick={addComplex}><Plus size={16} />添加到临时素材</NativeButton></div>
+    <div className="simple-generation-workspace">
+      <section className="simple-generation-composer" aria-label="添加临时素材">
+        <NativeSegmentedControl label="临时素材添加方式" value={mode} onChange={setMode} options={[{ value: 'lines', label: '按行添加' }, { value: 'complex', label: '复杂素材' }]} />
+        <div className="simple-generation-lines" hidden={mode !== 'lines'}>
+          <MaterialLinesInput value={draft} onValueChange={setDraft} textareaRef={textareaRef} autoDeduplicate={autoDeduplicate} onAutoDeduplicateChange={setAutoDeduplicate} temporary>
+            <NativeButton className="native-action-button primary" onClick={addLines}><Plus size={16} />添加到临时素材</NativeButton>
+          </MaterialLinesInput>
+        </div>
+        <div className="simple-generation-complex" hidden={mode !== 'complex'} onPaste={(event) => {
+          const files = Array.from(event.clipboardData.files)
+          if (files.length) { event.preventDefault(); addImages(files) }
+        }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); addImages(Array.from(event.dataTransfer.files)) }}>
+          <label>
+            <span>素材标题</span>
+            <NativeTextField aria-label="临时素材标题" placeholder="选填，方便识别素材" maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} />
+          </label>
+          <label>
+            <span>素材内容</span>
+            <BufferedTextArea ref={complexRef} aria-label="临时复杂素材内容" placeholder="多行文本作为一条完整素材，也可粘贴或拖入图片" value={text} onValueChange={setText} rows={5} />
+          </label>
+          <TemporaryMaterialImagePicker files={images} onAdd={addImages} onRemove={(index) => setImages((current) => current.filter((_, position) => position !== index))} />
+          <div className="button-row">
+            <NativeCheckbox label="自动去重" checked={autoDeduplicate} onChange={(event) => setAutoDeduplicate(event.target.checked)} />
+            <NativeButton className="native-action-button primary" onClick={addComplex}><Plus size={16} />添加到临时素材</NativeButton>
+          </div>
+        </div>
+      </section>
+      <section className="simple-generation-materials" aria-label="临时素材">
+        <div className="simple-generation-list-heading">
+          <div><strong>暂存 {items.length} 条素材</strong><small>支持逐条编辑与删除</small></div>
+          <NativeButton className="native-action-button" onClick={clear}><Trash2 size={16} />清空全部</NativeButton>
+        </div>
+        {items.length ? <ol>{items.slice(0, visibleItems).map((item, index) => <li className="simple-generation-item" key={item.id}>
+          <span className="simple-generation-index">{index + 1}. </span>
+          <span className="simple-generation-item-copy" title={temporaryMaterialText(item)}>
+            {item.title ? <strong>{item.title}</strong> : null}
+            <span>{(item.value || item.images.map((file) => file.name).join('、')).slice(0, 160)}</span>
+            {item.images.length ? <small>{item.images.length} 张图片</small> : null}
+          </span>
+          <span className="simple-generation-item-actions">
+            <NativeButton className="native-action-button simple-generation-edit-action" aria-label={`编辑临时素材 ${index + 1}`} onClick={() => setEditing(item)}>
+              <Pencil size={16} /><span>编辑</span>
+            </NativeButton>
+            <NativeButton className="native-icon-action quiet danger" aria-label={`删除临时素材 ${index + 1}`} title="删除这条素材" onClick={() => {
+              onChange(items.filter((entry) => entry.id !== item.id))
+              setError('')
+              setNotice('已删除临时素材')
+            }}><X size={16} /></NativeButton>
+          </span>
+        </li>)}</ol> : <div className="simple-generation-empty">
+          <Plus size={24} aria-hidden="true" />
+          <strong>还没有临时素材</strong>
+          <small>在录入区添加内容，素材会显示在这里。</small>
+        </div>}
+        {items.length > visibleItems ? <NativeButton onClick={() => setVisibleItems((current) => current + PAGE_SIZE)}>显示更多素材</NativeButton> : null}
+      </section>
     </div>
-    <section className="simple-generation-materials" aria-label="临时素材">
-      <div className="simple-generation-row"><strong>暂存 {items.length} 条素材</strong><NativeButton className="native-action-button" onClick={clear}><Trash2 size={16} />清空全部</NativeButton></div>
-      {items.length ? <ol>{items.slice(0, visibleItems).map((item, index) => <li className="simple-generation-row" key={item.id}>
-        <span title={temporaryMaterialText(item)}>{index + 1}. {temporaryMaterialText(item).slice(0, 160)}{item.images.length ? `（${item.images.length} 张图片）` : ''}</span>
-        <NativeButton className="native-icon-action" aria-label={`编辑临时素材 ${index + 1}`} onClick={() => setEditing(item)}><Pencil size={16} /></NativeButton>
-        <NativeButton className="native-icon-action" aria-label={`删除临时素材 ${index + 1}`} onClick={() => { onChange(items.filter((entry) => entry.id !== item.id)); setError(''); setNotice('已删除临时素材') }}><X size={16} /></NativeButton>
-      </li>)}</ol> : <small>尚未添加临时素材</small>}
-      {items.length > visibleItems ? <NativeButton onClick={() => setVisibleItems((current) => current + PAGE_SIZE)}>显示更多素材</NativeButton> : null}
-    </section>
-    {error ? <p role="alert">{error}</p> : null}
-    <span role="status">{adding ? '正在检查图片内容…' : notice}</span>
+    {error ? <p className="simple-generation-error" role="alert">{error}</p> : null}
+    <span className="simple-generation-notice" role="status">{adding ? '正在检查图片内容…' : notice}</span>
     {editing ? <TemporaryMaterialEditDialog key={editing.id} item={editing} onClose={() => setEditing(null)} onSave={(replacement) => {
       onChange(replaceTemporaryMaterial(items, replacement, autoDeduplicate))
       setError(''); setNotice('已修改临时素材')
