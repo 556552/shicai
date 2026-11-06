@@ -11,23 +11,24 @@ const loadMaterialSeriesDialog = (retry: boolean) => retry
   : import('./MaterialSeriesDialog').then((module) => module.MaterialSeriesDialog)
 
 type MaterialSeriesLauncherProps = {
-  groupId: number | null
-  groupName: string
+  groupId?: number | null
+  groupName?: string
   autoDeduplicate: boolean
   busy: boolean
-  canUndo: boolean
+  canUndo?: boolean
+  temporary?: boolean
   draft: string
   textareaRef: RefObject<HTMLTextAreaElement | null>
   onFill: (value: string) => void
-  onSave: (values: string[], groupId: number) => Promise<MaterialTextSaveResult>
-  onUndo: () => Promise<boolean>
+  onSave?: (values: string[], groupId: number) => Promise<MaterialTextSaveResult>
+  onUndo?: () => Promise<boolean>
 }
 
 /** 素材录入入口独立承接弹窗状态，生成保存不会绕过现有写入控制器。 */
-export function MaterialSeriesLauncher({ groupId, groupName, autoDeduplicate, busy, canUndo, draft, textareaRef, onFill, onSave, onUndo }: MaterialSeriesLauncherProps) {
+export function MaterialSeriesLauncher({ groupId = null, groupName = '', autoDeduplicate, busy, canUndo, temporary = false, draft, textareaRef, onFill, onSave, onUndo }: MaterialSeriesLauncherProps) {
   const [open, setOpen] = useState(false)
   // 录入界面打开后预热写入模块，随后断网也能把手工或生成内容存入离线队列。
-  useEffect(() => { void loadMaterialTextWriter().catch(() => undefined) }, [])
+  useEffect(() => { if (!temporary) void loadMaterialTextWriter().catch(() => undefined) }, [temporary])
 
   function fill(text: string, mode: 'append' | 'replace') {
     // 缓冲输入框可能尚未提交 React 状态，追加以用户眼前的真实文本为准。
@@ -36,11 +37,11 @@ export function MaterialSeriesLauncher({ groupId, groupName, autoDeduplicate, bu
   }
 
   return <>
-    <NativeButton className="native-action-button" leadingIcon={<ListPlus size={17} />} disabled={busy || groupId === null} onClick={() => setOpen(true)}>生成序列…</NativeButton>
-    {open && groupId !== null ? <DeferredComponent
-      key={groupId} load={loadMaterialSeriesDialog} label="序列生成" onCancel={() => setOpen(false)}
-      componentProps={{ targetGroupId: groupId, targetGroupName: groupName, autoDeduplicate, busy,
-        onClose: () => setOpen(false), onFill: fill, onSave, onUndo, canUndo }}
+    <NativeButton className="native-action-button" leadingIcon={<ListPlus size={17} />} disabled={busy || !temporary && groupId === null} onClick={() => setOpen(true)}>生成序列…</NativeButton>
+    {open && (temporary || groupId !== null) ? <DeferredComponent
+      key={temporary ? 'temporary' : groupId} load={loadMaterialSeriesDialog} label="序列生成" onCancel={() => setOpen(false)}
+      componentProps={{ targetGroupId: groupId ?? undefined, targetGroupName: groupName, autoDeduplicate, busy,
+        onClose: () => setOpen(false), onFill: fill, onSave, onUndo, canUndo, fillOnly: temporary }}
     /> : null}
   </>
 }

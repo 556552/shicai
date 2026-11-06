@@ -14,16 +14,18 @@ import type { MaterialTextSaveResult } from './materialSaveResult'
 
 export type MaterialSeriesSaveResult = MaterialTextSaveResult
 export type MaterialSeriesDialogProps = {
-  targetGroupId: number
+  targetGroupId?: number
   targetGroupName: string
   autoDeduplicate: boolean
   busy: boolean
   onClose: () => void
   onFill: (text: string, mode: 'append' | 'replace') => void
-  onSave: (values: string[], groupId: number) => Promise<MaterialTextSaveResult>
+  onSave?: (values: string[], groupId: number) => Promise<MaterialTextSaveResult>
   onUndo?: () => Promise<boolean>
   canUndo?: boolean
   limits?: Omit<MaterialSeriesBatchLimits, 'offset'>
+  /** 临时录入只填入文本，参数与内容均不写入素材库或会话缓存。 */
+  fillOnly?: boolean
 }
 
 const TYPE_OPTIONS: Array<{ value: MaterialSeriesType; label: string }> = [
@@ -61,9 +63,9 @@ function listCount(value: string) {
 }
 
 /** 参数预览只取首尾少量值；完整有界数组仅在用户明确生成时创建。 */
-export function MaterialSeriesDialog({ targetGroupId, targetGroupName, autoDeduplicate, busy, onClose, onFill, onSave, onUndo, canUndo = false, limits }: MaterialSeriesDialogProps) {
+export function MaterialSeriesDialog({ targetGroupId, targetGroupName, autoDeduplicate, busy, onClose, onFill, onSave, onUndo, canUndo = false, limits, fillOnly = false }: MaterialSeriesDialogProps) {
   const [target] = useState(() => ({ id: targetGroupId, name: targetGroupName }))
-  const [options, setOptions] = useState<MaterialSeriesOptions>(() => ({ ...sessionOptions }))
+  const [options, setOptions] = useState<MaterialSeriesOptions>(() => ({ ...(fillOnly ? DEFAULT_MATERIAL_SERIES_OPTIONS : sessionOptions) }))
   const [batch, setBatch] = useState<MaterialSeriesBatch | null>(null)
   const [result, setResult] = useState<MaterialTextSaveResult | null>(null)
   const [fillMode, setFillMode] = useState<'append' | 'replace'>('append')
@@ -79,7 +81,7 @@ export function MaterialSeriesDialog({ targetGroupId, targetGroupName, autoDedup
 
   function edit(patch: Partial<MaterialSeriesOptions>) {
     const next = { ...options, ...patch }
-    sessionOptions = next
+    if (!fillOnly) sessionOptions = next
     setOptions(next)
     setBatch(null)
     setResult(null)
@@ -120,7 +122,7 @@ export function MaterialSeriesDialog({ targetGroupId, targetGroupName, autoDedup
   }
 
   async function save() {
-    if (!batch || consumed || locked || submitting.current) return
+    if (!onSave || target.id == null || fillOnly || !batch || consumed || locked || submitting.current) return
     // 捕获预览与目标，快速重复点击和等待中的外部变化都不能改变本次写入。
     const values = batch.values.slice()
     submitting.current = true
@@ -159,7 +161,7 @@ export function MaterialSeriesDialog({ targetGroupId, targetGroupName, autoDedup
         label="生成序列"
         title="生成序列"
         eyebrow={dialogState === 'form' || dialogState === 'preview' ? '添加素材' : undefined}
-        aria-description={`目标素材库：${target.name}。先查看预览，再填入文本或直接保存。`}
+        aria-description={fillOnly ? '生成临时序列，预览后填入输入框。关闭简单生成界面后清空。' : `目标素材库：${target.name}。先查看预览，再填入文本或直接保存。`}
         data-series-state={dialogState}
         onClose={locked ? undefined : onClose}
         aria-busy={locked}
@@ -168,7 +170,7 @@ export function MaterialSeriesDialog({ targetGroupId, targetGroupName, autoDedup
           <NativeButton className="native-action-button" disabled={locked} onClick={onClose}>取消</NativeButton>
           <div className="button-row">
             {!plan.error ? <NativeButton className="native-action-button" disabled={locked || !batch || consumed} onClick={fill}>{fillMode === 'replace' ? '替换输入框文本' : '追加至输入框'}</NativeButton> : null}
-            <NativeButton className="native-action-button primary" busy={pending} disabled={locked || !batch || consumed} onClick={() => void save()}>{batch ? `保存 ${formatCount(String(batch.batchCount))} 条素材` : '保存素材'}</NativeButton>
+            {!fillOnly ? <NativeButton className="native-action-button primary" busy={pending} disabled={locked || !batch || consumed} onClick={() => void save()}>{batch ? `保存 ${formatCount(String(batch.batchCount))} 条素材` : '保存素材'}</NativeButton> : null}
           </div>
         </>}
       >
@@ -233,16 +235,16 @@ export function MaterialSeriesDialog({ targetGroupId, targetGroupName, autoDedup
           </section>
           <section className="system-settings-card" aria-label="序列预览">
             <div className="system-settings-card-head"><strong>{batch ? '本次预览' : '首尾预览'}</strong><small>{batch && total ? <>整个序列共 {exactCount(total)} 条。本次 {formatCount(String(batch.batchCount))} 条{batch.hasMore ? '，可继续生成下一批。' : '，已覆盖剩余序列。'}</> : '生成预览后确认本次数量。'}</small></div>
-            {preview.length ? <><small>仅展示首尾 {preview.length} 项，保存与填入使用完整的本次内容。</small><NativeTextArea aria-label="序列预览内容" value={preview.join('\n')} readOnly rows={Math.min(6, preview.length)} /></> : null}
+            {preview.length ? <><small>仅展示首尾 {preview.length} 项，{fillOnly ? '填入' : '保存与填入'}使用完整的本次内容。</small><NativeTextArea aria-label="序列预览内容" value={preview.join('\n')} readOnly rows={Math.min(6, preview.length)} /></> : null}
             <div className="button-row">
               <NativeButton className="native-action-button" disabled={locked || !plan.series || Boolean(batch)} onClick={() => generate()}>生成预览</NativeButton>
             </div>
-            <small role="status" aria-live="polite">{pending ? '正在处理，请稍候。' : message || [resultStatus, result?.message].filter(Boolean).join(' ') || (batch ? '预览已生成，尚未保存。' : '')}{result?.status === 'queued' ? ' 联网后会继续同步，可继续生成；本窗口不提供离线队列撤回。' : ''}</small>
+            <small role="status" aria-live="polite">{pending ? '正在处理，请稍候。' : message || [resultStatus, result?.message].filter(Boolean).join(' ') || (batch ? fillOnly ? '预览已生成，可填入临时输入框。' : '预览已生成，尚未保存。' : '')}{result?.status === 'queued' ? ' 联网后会继续同步，可继续生成；本窗口不提供离线队列撤回。' : ''}</small>
             {result && result.status !== 'failed' ? <small>{result.status === 'queued' ? `本次待同步 ${formatCount(String(Math.max(0, (batch?.batchCount ?? 0) - result.skippedCount)))} 条` : `本次已保存 ${formatCount(String(result.savedCount))} 条`}，跳过 {formatCount(String(result.skippedCount))} 条。</small> : null}
           </section>
           <section className="system-settings-card material-series-fill-mode">
             <NativeSelectField label="填入文本方式" value={fillMode} options={[{ value: 'append', label: '追加，保留原有文本' }, { value: 'replace', label: '替换原有文本' }]} disabled={locked} onChange={setFillMode} />
-            <small>仅“填入输入框”会更改手工文本；直接保存不改动输入框。{autoDeduplicate ? '保存时沿用自动去重。' : '保存时保留重复内容。'}</small>
+            <small>{fillOnly ? '序列只填入临时输入框，关闭简单生成界面后清空。' : <>仅“填入输入框”会更改手工文本；直接保存不改动输入框。{autoDeduplicate ? '保存时沿用自动去重。' : '保存时保留重复内容。'}</>}</small>
           </section>
           </>}
         </div>

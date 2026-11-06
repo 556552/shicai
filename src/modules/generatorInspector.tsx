@@ -6,6 +6,7 @@ import '../styles/apple-generator-home.css'
 import '../styles/apple-material-category-tree.css'
 import '../styles/apple-material-library-view.css'
 import { NativeAssetIcon } from '../ui/NativeAssetIcon'
+import { DeferredComponent } from '../ui/DeferredComponent'
 import closeAsset from '../assets/generator/close.svg'
 import type { ResultDisplayMode } from '../displayEngine'
 import type { ResultDensity } from '../resultTypes'
@@ -53,8 +54,12 @@ import {
   type RandomStatsPanelProps,
 } from './randomPanels'
 const GenerationItemScopeDialog = lazy(() => import('./GenerationItemScopeDialog').then((module) => ({ default: module.GenerationItemScopeDialog })))
+const loadSimpleGeneration = (retry: boolean) => retry
+  ? import('./SimpleGenerationPanel?retry').then((module) => module.SimpleGenerationPanel)
+  : import('./SimpleGenerationPanel').then((module) => module.SimpleGenerationPanel)
 
 export type GeneratorWorkspaceOverviewProps = {
+  active?: boolean
   busy: boolean
   categories: MaterialCategory[]
   dbConfig: DbConfig
@@ -84,6 +89,7 @@ export type GeneratorWorkspaceOverviewProps = {
 /** Presents one coherent source model for a library, a whole category, or a custom mix. */
 /* 中文注释：数量/格式/是否重复放在工作台，避免只藏在默认关闭的检查器里。 */
 export function GeneratorWorkspaceOverview({
+  active = true,
   basics,
   busy,
   categories,
@@ -128,9 +134,10 @@ export function GeneratorWorkspaceOverview({
       <GeneratorSettingsPanel disabled={disabled} busy={busy} onGenerate={onGenerate} onOpenRules={onOpenRules} source={<>
           <span className="generator-home-field-label">生成范围</span>
           <GeneratorSourcePicker
+            active={active}
             categories={categories}
             dbConfig={dbConfig}
-            disabled={!statusOk || busy || (!groups.length && !onHierarchySourceChange)}
+            disabled={!statusOk || busy}
             groups={groups}
             pinnedCategoryIds={pinnedCategoryIds}
             pinnedGroupIds={pinnedGroupIds}
@@ -164,7 +171,7 @@ export function GeneratorWorkspaceOverview({
   )
 }
 
-type SourceMode = 'group' | 'smartView'
+type SourceMode = 'group' | 'smartView' | 'simple'
 type CategoryKey = `category:${number}` | 'unclassified'
 type LibraryScopeDraft = Exclude<GenerationSourceScope, { kind: 'smartView' }>
 type SmartScopeDraft = Extract<GenerationSourceScope, { kind: 'smartView' }>
@@ -173,6 +180,7 @@ type LibraryNodeDraft = Extract<MaterialNodeDrawRequest['source'], { kind: 'libr
 const INITIAL_SOURCE_LIBRARY_COUNT = MATERIAL_LIBRARY_PAGE_SIZE * 2
 
 export function GeneratorSourcePicker({
+  active = true,
   categories,
   dbConfig,
   disabled,
@@ -191,6 +199,7 @@ export function GeneratorSourcePicker({
   onChange,
   onCloseCategoryDialog,
 }: {
+  active?: boolean
   categories: MaterialCategory[]
   dbConfig: DbConfig
   disabled: boolean
@@ -216,6 +225,9 @@ export function GeneratorSourcePicker({
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const openedFromNavigation = Boolean(onCloseCategoryDialog)
   const [open, setOpen] = useState(openedFromNavigation)
+  const [simpleVisited, setSimpleVisited] = useState(false)
+  // Activity 隐藏模块会保留状态；离开生成界面应同时关闭弹窗并清除临时池。
+  if (!active && open) { setOpen(false); setSimpleVisited(false) }
   const [query, setQuery] = useState('')
   const [pinnedOnly, setPinnedOnly] = useState(false)
   const [hideEmpty, setHideEmpty] = useState(true)
@@ -344,10 +356,12 @@ export function GeneratorSourcePicker({
   }, [advanced, categoryKey, openedFromNavigation, revealCategory])
 
   const close = () => {
+    setSimpleVisited(false)
     if (onCloseCategoryDialog) onCloseCategoryDialog()
     else setOpen(false)
   }
   const openPicker = () => {
+    setSimpleVisited(false)
     const nextCategoryKey = categoryKeyForScope(hierarchySource ?? scope, groups)
     // 每次打开都先浏览素材库，已应用的分类仍作为当前草稿。
     setMode('group')
@@ -404,6 +418,7 @@ export function GeneratorSourcePicker({
   }
   const activeDraft = mode === 'smartView' ? smartDraft : draft
   const apply = async () => {
+    if (mode === 'simple') return
     if ((!activeDraft && !applyNodeDraft) || !canApply || disabled || applyingRef.current) return
     applyingRef.current = true
     setApplying(true)
@@ -580,7 +595,7 @@ export function GeneratorSourcePicker({
             className="generator-source-trigger"
             type="button"
             ref={triggerRef}
-            disabled={disabled}
+            disabled={!active || applying}
             aria-haspopup="dialog"
             aria-label="选择生成范围"
             aria-expanded={open}
@@ -606,9 +621,18 @@ export function GeneratorSourcePicker({
           ) : null}
         </div>
       ) : null}
-      {open ? (
+      {open && active ? (
         <DialogPortal>
-          <NativeDialog className="generator-source-dialog" overlayClassName="generator-source-backdrop" label="选择生成范围" title="选择生成范围" closeIcon={<NativeAssetIcon asset={closeAsset} size={18} />} onClose={close} data-dialog-busy={applying} footer={(
+          <NativeDialog className="generator-source-dialog" overlayClassName="generator-source-backdrop" label="选择生成范围" title="选择生成范围" closeIcon={<NativeAssetIcon asset={closeAsset} size={18} />} onClose={close} data-dialog-busy={applying} onKeyDown={(event) => {
+            // 临时界面内的生成快捷键只抽取临时池，不能落入全局素材库生成与历史保存。
+            if (mode !== 'simple' || event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey
+              || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+            event.preventDefault()
+            event.stopPropagation()
+            if (event.target instanceof Element && event.target.closest('[role="dialog"]') === event.currentTarget) {
+              event.currentTarget.querySelector<HTMLButtonElement>('[data-simple-generation-submit]')?.click()
+            }
+          }} footer={mode === 'simple' ? <><span className="generator-source-summary"><small>临时素材与结果仅在本界面保留，关闭后清空。</small></span><NativeButton className="native-action-button" onClick={close}>关闭并清空</NativeButton></> : (
             <>
               <span className="generator-source-summary"><small>{applyCategory ? '已选分类' : '已选择'}</small><strong title={draftLabel}>{summaryLabel}</strong><small role="status">{applyFailed ? '范围未保存，请重试' : summaryCount}</small></span>
               <div className="generator-source-apply">
@@ -617,7 +641,7 @@ export function GeneratorSourcePicker({
               </div>
             </>
           )}>
-            <div className="generator-source-content" inert={applying || disabled}>
+            <div className="generator-source-content" inert={applying}>
               <div className="generator-source-mode">
                 <NativeSegmentedControl
                   label="生成范围类型"
@@ -627,14 +651,17 @@ export function GeneratorSourcePicker({
                     setApplyFailed(false)
                     setSmartEditing(false)
                     setMode(kind)
+                    if (kind === 'simple') setSimpleVisited(true)
                   }}
                   options={[
                     { value: 'group', label: '素材库' },
                     { value: 'smartView', label: '智能集合' },
+                    { value: 'simple', label: '简单生成' },
                   ]}
                 />
               </div>
-              {mode === 'smartView' ? <div className="generator-source-browser" style={{ display: 'block', overflow: 'auto' }}>
+              {simpleVisited ? <div className="generator-source-browser" hidden={mode !== 'simple'} style={{ display: mode === 'simple' ? 'block' : 'none', overflow: 'auto' }}><DeferredComponent load={loadSimpleGeneration} componentProps={{}} label="简单生成" /></div> : null}
+              {mode === 'simple' ? null : mode === 'smartView' ? <div className="generator-source-browser" style={{ display: 'block', overflow: 'auto' }}>
                 <SmartViewSourcePanel
                   disabled={disabled}
                   groups={groups}

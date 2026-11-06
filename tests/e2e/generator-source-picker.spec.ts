@@ -165,7 +165,7 @@ for (const mobile of [false, true]) {
     await navigation.click()
     await expect(dialog).toHaveCount(1)
     await expect(libraryTab(dialog)).toBeChecked()
-    await expect(modes.getByRole('radio')).toHaveCount(2)
+    await expect(modes.getByRole('radio')).toHaveCount(3)
     await expect(modes.getByRole('radio', { name: '分类', exact: true })).toHaveCount(0)
     await learning.click()
     await expect(summary).toContainText('学习')

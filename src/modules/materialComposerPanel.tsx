@@ -1,7 +1,7 @@
 import { Brain, ChevronDown, ChevronRight, FileText, FolderOpen, ImagePlus, ListPlus, Plus, Save, Trash2, Undo2, Upload, X } from 'lucide-react'
 import type { ClipboardEvent, KeyboardEvent, MouseEventHandler, RefObject } from 'react'
 import { BufferedTextArea, NativeButton, NativeCheckbox, NativeTextField } from '../ui/native'
-import { DeferredComponent } from '../ui/DeferredComponent'
+import { MaterialLinesInput } from './MaterialLinesInput'
 import {
   complexDraftTitle,
   complexDraftTooltip,
@@ -11,10 +11,6 @@ import {
 } from './appSupport'
 import type { useMaterialComposerState } from './appStateHelpers'
 import type { MaterialTextSaveResult } from './materialSaveResult'
-
-const loadMaterialSeriesLauncher = (retry: boolean) => retry
-  ? import('./MaterialSeriesLauncher?retry').then((module) => module.MaterialSeriesLauncher)
-  : import('./MaterialSeriesLauncher').then((module) => module.MaterialSeriesLauncher)
 
 type ComposerModel = Pick<ReturnType<typeof useMaterialComposerState>,
   | 'bulkInput'
@@ -146,60 +142,45 @@ export function MaterialComposerPanel({
         </div>
 
         {filesOpen ? null : model.materialInputMode === 'lines' ? (
-          <>
-            <BufferedTextArea
-              ref={bulkTextareaRef}
-              value={model.bulkInput}
-              onPaste={(event) => { void onBulkPaste(event) }}
-              onValueChange={model.setBulkInput}
-              aria-label="按行添加素材，每行一条"
-              placeholder="每行输入一条素材"
-              spellCheck={false}
-              disabled={!statusOk || busy}
-            />
-            <div className="toolbar split">
-              <div className="button-row">
-                <NativeCheckbox
-                  rootClassName="native-toggle"
-                  label="自动去重"
-                  checked={autoDeduplicate}
-                  onChange={(event) => { void onAutoDeduplicateChange(event.target.checked) }}
-                />
-                <DeferredComponent
-                  load={loadMaterialSeriesLauncher} label="序列入口"
-                  fallback={<NativeButton className="native-action-button" leadingIcon={<ListPlus size={17} />} disabled>生成序列…</NativeButton>}
-                  componentProps={{ groupId: selectedGroupId, groupName: selectedGroupName, autoDeduplicate, busy,
-                    draft: model.bulkInput, textareaRef: bulkTextareaRef, onFill: model.setBulkInput, onSave: onSaveSeries, onUndo: onUndoLastSave,
-                    canUndo: lastSave?.groupId === selectedGroupId && Boolean(lastSave.itemIds.length) }}
-                />
-              </div>
-              <div className="button-row">
-                <NativeButton className="native-action-button" onClick={onOpenDocumentImport} disabled={!statusOk || busy}>
-                  <Upload size={17} />
-                  <span>导入中心</span>
-                </NativeButton>
-                {lastSave?.groupId === selectedGroupId && lastSave.itemIds.length ? (
-                  <NativeButton
-                    className="native-action-button"
-                    onClick={onUndoLastSave}
-                    disabled={!statusOk || busy}
-                    title={`撤回上次新增的 ${lastSave.itemIds.length} 条素材`}
-                  >
-                    <Undo2 size={17} />
-                    <span>撤回保存</span>
-                  </NativeButton>
-                ) : null}
-                <NativeButton
-                  className="native-action-button primary"
-                  onClick={onAddMaterials}
-                  disabled={!statusOk || busy || !model.bulkInput.trim()}
-                >
-                  <Save size={17} />
-                  <span>保存素材</span>
-                </NativeButton>
-              </div>
-            </div>
-          </>
+          <MaterialLinesInput
+            value={model.bulkInput}
+            onValueChange={model.setBulkInput}
+            textareaRef={bulkTextareaRef}
+            onPaste={onBulkPaste}
+            autoDeduplicate={autoDeduplicate}
+            onAutoDeduplicateChange={onAutoDeduplicateChange}
+            disabled={!statusOk}
+            busy={busy}
+            groupId={selectedGroupId}
+            groupName={selectedGroupName}
+            onSaveSeries={onSaveSeries}
+            onUndoLastSave={onUndoLastSave}
+            canUndo={lastSave?.groupId === selectedGroupId && Boolean(lastSave.itemIds.length)}
+          >
+            <NativeButton className="native-action-button" onClick={onOpenDocumentImport} disabled={!statusOk || busy}>
+              <Upload size={17} />
+              <span>导入中心</span>
+            </NativeButton>
+            {lastSave?.groupId === selectedGroupId && lastSave.itemIds.length ? (
+              <NativeButton
+                className="native-action-button"
+                onClick={onUndoLastSave}
+                disabled={!statusOk || busy}
+                title={`撤回上次新增的 ${lastSave.itemIds.length} 条素材`}
+              >
+                <Undo2 size={17} />
+                <span>撤回保存</span>
+              </NativeButton>
+            ) : null}
+            <NativeButton
+              className="native-action-button primary"
+              onClick={onAddMaterials}
+              disabled={!statusOk || busy || !model.bulkInput.trim()}
+            >
+              <Save size={17} />
+              <span>保存素材</span>
+            </NativeButton>
+          </MaterialLinesInput>
         ) : (
           <div className="complex-material-editor" onPaste={onComplexPaste}>
             <NativeTextField

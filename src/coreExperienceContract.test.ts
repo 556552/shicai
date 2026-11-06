@@ -15,6 +15,7 @@ import importTaskPanelSource from './modules/importTaskPanel.tsx?raw'
 import importTasksSheetSource from './modules/importTasksSheet.tsx?raw'
 import learningWorkspaceSource from './modules/learningWorkspace.tsx?raw'
 import materialComposerSource from './modules/materialComposerPanel.tsx?raw'
+import materialLinesInputSource from './modules/MaterialLinesInput.tsx?raw'
 import materialWorkspaceSource from './modules/materialLibraryWorkspace.tsx?raw'
 import materialListRowSource from './modules/materialListRow.tsx?raw'
 import materialPanelsSource from './modules/materialPanels.tsx?raw'
@@ -136,7 +137,9 @@ describe('core experience contract', () => {
       expect(source).toContain('<BufferedSearchField')
     }
     expect(randomPanelsSource.match(/<BufferedTextField/g)?.length).toBeGreaterThanOrEqual(12)
-    expect(materialComposerSource.match(/<BufferedTextArea/g)).toHaveLength(2)
+    expect(materialComposerSource.match(/<BufferedTextArea/g)).toHaveLength(1)
+    expect(materialLinesInputSource).toContain('<BufferedTextArea')
+    expect(materialComposerSource).toContain('<MaterialLinesInput')
   })
 
   it('keeps generation and system settings progressively disclosed', () => {

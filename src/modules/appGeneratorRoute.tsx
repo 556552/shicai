@@ -137,7 +137,7 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
     if (applied !== false) hierarchy?.onSourceChange(null)
     return applied
   }
-  const unifiedOverview = { ...overview, onScopeChange: changeContentSource,
+  const unifiedOverview = { ...overview, active, onScopeChange: changeContentSource,
     ...(hierarchy ? { hierarchySource: hierarchyMode ? hierarchySource : null, onHierarchySourceChange: changeHierarchySource } : {}),
   }
   const contentResult = (onRegenerate?: () => void) => (

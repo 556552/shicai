@@ -1,0 +1,30 @@
+import { describe, expect, it } from 'vitest'
+import { createSeededRandom } from '../random'
+import { drawTemporaryMaterials, TEMPORARY_TEXT_LIMIT, type TemporaryMaterial } from './simpleGeneration'
+
+const items: TemporaryMaterial[] = [1, 2, 3].map((id) => ({ id, value: `素材 ${id}`, title: '', images: [] }))
+
+describe('temporary generation', () => {
+  it('draws each candidate once without changing the temporary pool', () => {
+    const result = drawTemporaryMaterials(items, 3, false, createSeededRandom('temporary'))
+    expect(new Set(result.map((item) => item.id))).toEqual(new Set([1, 2, 3]))
+    expect(items.map((item) => item.id)).toEqual([1, 2, 3])
+  })
+
+  it('keeps duplicate rows independently eligible when input deduplication is disabled', () => {
+    const duplicates = items.map((item) => ({ ...item, value: '同一内容' }))
+    expect(drawTemporaryMaterials(duplicates, 3, false).map((item) => item.id).sort()).toEqual([1, 2, 3])
+    expect(drawTemporaryMaterials(items.slice(0, 1), 5, true).map((item) => item.id)).toEqual([1, 1, 1, 1, 1])
+  })
+
+  it('rejects empty, fractional, over-limit and unavailable no-repeat draws', () => {
+    for (const count of [NaN, 0, -1, 1.5, 10001, Infinity]) expect(() => drawTemporaryMaterials(items, count, true)).toThrow('整数')
+    expect(() => drawTemporaryMaterials([], 1, true)).toThrow('添加临时素材')
+    expect(() => drawTemporaryMaterials(items, 4, false)).toThrow('最多生成 3 条')
+  })
+
+  it('limits repeated long text before creating the formatted output', () => {
+    const long = [{ ...items[0], value: '字'.repeat(TEMPORARY_TEXT_LIMIT / 2) }]
+    expect(() => drawTemporaryMaterials(long, 3, true)).toThrow('结果过长')
+  })
+})

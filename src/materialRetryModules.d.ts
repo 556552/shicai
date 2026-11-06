@@ -17,6 +17,9 @@ declare module '*GenerationHierarchyWorkspace?retry' {
 declare module '*GenerationItemScopeDialog?retry' {
   export const GenerationItemScopeDialog: typeof import('./modules/GenerationItemScopeDialog')['GenerationItemScopeDialog']
 }
+declare module '*SimpleGenerationPanel?retry' {
+  export const SimpleGenerationPanel: typeof import('./modules/SimpleGenerationPanel')['SimpleGenerationPanel']
+}
 declare module '*generatorInspector?retry' {
   export const GeneratorInspector: typeof import('./modules/generatorInspector')['GeneratorInspector']
   export const GeneratorSourcePicker: typeof import('./modules/generatorInspector')['GeneratorSourcePicker']
