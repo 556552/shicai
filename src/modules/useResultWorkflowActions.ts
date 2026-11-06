@@ -318,7 +318,7 @@ export function useResultWorkflowActions({
 
   async function copyGeneratedResult(text = resultText, historyId = resultSource?.historyId, options?: ResultNotificationOptions) {
     // 临时结果按主设置的格式原样复制，不把序号当 Markdown 列表标记删掉。
-    if (resultSource?.temporary) return runtime.copyResult(text, options)
+    if (resultSource?.temporary) return runtime.copyResult(text, { ...options, notify: false })
     if (!await runtime.copyResult(visibleMarkdownCopyText(text), options)) return false
     trackProductEvent('generation_copied', { correlationId: historyId })
     return true
@@ -329,38 +329,39 @@ export function useResultWorkflowActions({
     if (typeof navigator.share === 'function') {
       try {
         await navigator.share({ text: resultText, title: resultSetName || '生成结果' })
-        trackProductEvent('generation_shared', {
+        if (!resultSource?.temporary) trackProductEvent('generation_shared', {
           correlationId: resultSource?.historyId,
           outcome: 'shared',
         })
-        runtime.setNotice('已分享')
+        if (!resultSource?.temporary) runtime.setNotice('已分享')
         return
       } catch (error) {
         if (error instanceof DOMException && error.name === 'AbortError') return
       }
     }
-    if (await runtime.copyResult(visibleMarkdownCopyText(resultText))) {
-      trackProductEvent('generation_shared', {
+    if (await runtime.copyResult(resultSource?.temporary ? resultText : visibleMarkdownCopyText(resultText), { notify: !resultSource?.temporary })) {
+      if (!resultSource?.temporary) trackProductEvent('generation_shared', {
         correlationId: resultSource?.historyId,
         outcome: 'copied_fallback',
       })
-      runtime.setNotice('当前环境不支持系统分享，已复制结果')
+      if (!resultSource?.temporary) runtime.setNotice('当前环境不支持系统分享，已复制结果')
     }
   }
 
   async function exportResult(text = resultText, format: 'text' | 'csv' = 'text', options?: ResultNotificationOptions) {
     if (!text.trim()) return false
+    const notify = options?.notify !== false && !resultSource?.temporary
     const fileName = `random-results-${dateStamp()}.${format === 'csv' ? 'csv' : 'txt'}`
     if (runtime.browserMode) {
       const exportedName = downloadTextFileFromBrowser(fileName, text, format === 'csv' ? 'text/csv;charset=utf-8' : 'text/plain;charset=utf-8')
-      if (options?.notify !== false) runtime.setNotice(`已下载：${exportedName}`)
+      if (notify) runtime.setNotice(`已下载：${exportedName}`)
       return true
     }
     let exported = false
     const completed = await runtime.runAction(async () => {
       const exportedPath = await backend.file.exportTextFile(fileName, text)
       exported = Boolean(exportedPath)
-      if (exportedPath && options?.notify !== false) runtime.setNotice(`已导出：${exportedPath}`)
+      if (exportedPath && notify) runtime.setNotice(`已导出：${exportedPath}`)
     })
     // 关闭系统保存对话框不等于导出完成。
     return completed && exported

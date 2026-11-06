@@ -473,7 +473,7 @@ export function useAppSystemFacade({
         },
         actions: {
           ...options.result.actions,
-          copyDisplay: displayFeedback.copyDisplayItem,
+          copyDisplay: (display) => displayFeedback.copyDisplayItem(display, { persist: !generation.result.draft.resultSource?.temporary }),
           feedback: displayFeedback.reportDisplayProblem,
           updateDensity: displayFeedback.updateResultDensity,
           updateDiagnosticsVisible: displayFeedback.updateDisplayDiagnosticsVisible,

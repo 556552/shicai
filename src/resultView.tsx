@@ -303,9 +303,9 @@ export function MediaResultGrid({
         safeRenderer={itemDisplayConfig.featureFlags.safeRenderer !== false}
         showDiagnostics={showDiagnostics}
         onFeedback={
-          () => onFeedback?.(model.display)}
+          onFeedback ? () => onFeedback(model.display) : undefined}
         onCopyDisplay={
-          () => onCopyDisplay?.(model.display)}
+          onCopyDisplay ? () => onCopyDisplay(model.display) : undefined}
         assetSlots={model.assetSlots}
         imageIndexes={model.imageIndexes}
         resultImages={resultImages}
@@ -433,9 +433,9 @@ export function TextResultPreview({
         safeRenderer={displayConfig?.featureFlags?.safeRenderer !== false}
         showDiagnostics={showDiagnostics}
         onFeedback={
-          () => onFeedback?.(display)}
+          onFeedback ? () => onFeedback(display) : undefined}
         onCopyDisplay={
-          () => onCopyDisplay?.(display)}
+          onCopyDisplay ? () => onCopyDisplay(display) : undefined}
         key={`${display.index}-${display.id}`}
         onToggleExpanded={
           () => onToggleExpanded?.(cardKey, display)}

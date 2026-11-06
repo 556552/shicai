@@ -30,7 +30,7 @@ import type { WorkspaceModule } from './workspaceRegistry'
 type UseDisplayFeedbackActionsOptions = {
   activeGenerationFeedbackLoopId: string | null
   activeResultDisplayConfig: MaterialGroupDisplayConfig | null
-  copyResult: (text: string) => Promise<boolean>
+  copyResult: (text: string, options?: { notify?: boolean }) => Promise<boolean>
   data: AppData | null
   displayBackend: Pick<ReturnType<typeof useDisplayBackend>, 'recordDisplayObservation'>
   feedback: ReturnType<typeof useFeedbackSystem>
@@ -124,9 +124,11 @@ export function useDisplayFeedbackActions({
     }
   }, [displayBackend])
 
-  const copyDisplayItem = useCallback(async (display: DisplayItem) => {
-    await copyResult(displayVisibleCopyText(display, activeResultDisplayConfig))
-    void recordDisplayObservation('copy', display)
+  const copyDisplayItem = useCallback(async (display: DisplayItem, options?: { persist?: boolean }) => {
+    const text = displayVisibleCopyText(display, activeResultDisplayConfig)
+    // 临时结果可正常复制；通知和观测都不进入会保存记录的反馈通道。
+    if (options?.persist === false) await copyResult(text, { notify: false })
+    else { await copyResult(text); void recordDisplayObservation('copy', display) }
   }, [activeResultDisplayConfig, copyResult, recordDisplayObservation])
 
   const reportDisplayProblem = useCallback(async (display: DisplayItem) => {

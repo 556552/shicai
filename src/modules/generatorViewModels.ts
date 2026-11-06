@@ -162,8 +162,8 @@ export function createGeneratorRouteViewModel(
     showDiagnostics: result.displayDiagnosticsVisible
       || Boolean(route.activeResultDisplayConfig?.featureFlags?.diagnostics),
     onFeedback: draft.resultSource?.temporary ? undefined : uiAction(actions.display.reportDisplayProblem),
-    onCopyDisplay: draft.resultSource?.temporary ? undefined : uiAction(actions.display.copyDisplayItem),
-    onToggleExpanded: draft.resultSource?.temporary ? (key: string) => result.setExpandedKeys((current) => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next }) : actions.presentation.toggleResultExpanded,
+    onCopyDisplay: uiAction((display: Parameters<typeof actions.display.copyDisplayItem>[0]) => actions.display.copyDisplayItem(display, { persist: !draft.resultSource?.temporary })),
+    onToggleExpanded: actions.presentation.toggleResultExpanded,
   }
   const libraryMaterialTotalCount = (data?.groups ?? []).reduce(
     (total, group) => total + group.itemCount,
@@ -239,7 +239,8 @@ export function createGeneratorRouteViewModel(
       ...actions.overview,
       temporary: {
         items: source.temporaryItems,
-        onApply: (items) => { source.setHierarchySource(null); source.setTemporaryItems(items) },
+        // 切换为临时来源前停止旧抽取，迟到的素材库响应不能覆盖本次工作台。
+        onApply: (items) => { actions.cancelGeneration(); source.setHierarchySource(null); source.setTemporaryItems(items) },
         onClear: () => source.setTemporaryItems(null),
       },
       onScopeChange: async (next) => { const applied = await actions.overview.onScopeChange(next); if (applied !== false) source.setTemporaryItems(null); return applied },

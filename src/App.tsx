@@ -506,8 +506,8 @@ function App() {
     undoLastMemoryReview,
   } = memoryActions
 
-  async function copyResult(text = resultText) {
-    return generationDomain.copyResult(text)
+  async function copyResult(text = resultText, options?: { notify?: boolean }) {
+    return generationDomain.copyResult(text, options)
   }
   async function selectGroup(groupId: number, options?: { syncGenerationSource?: boolean }) {
     return generationDomain.source.selectGroup(groupId, options)

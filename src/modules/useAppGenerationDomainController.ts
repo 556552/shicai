@@ -130,6 +130,7 @@ export function useAppGenerationDomainController({
   const presentation = useResultPresentationActions({
     actions: { recordDisplayObservation: display.recordDisplayObservation },
     state: {
+      persistObservations: !draft.resultSource?.temporary,
       expandedResultKeys: result.expandedKeys,
       fallbackResultCount: core.view.fallbackResultItems.length,
       resultDensity: draft.resultDensity,

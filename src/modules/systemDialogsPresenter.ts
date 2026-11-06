@@ -361,7 +361,7 @@ export function createSystemDialogsProps({
       onDiagnosticsToggle: () => result.actions.updateDiagnosticsVisible(!resultState.displayDiagnosticsVisible),
       onDisplayModeChange: result.actions.updateDisplayMode,
       onExport: uiAction(result.actions.export),
-      onFeedback: uiAction(result.actions.feedback),
+      onFeedback: resultState.draft.resultSource?.temporary ? undefined : uiAction(result.actions.feedback),
       onLoadMore: result.actions.loadMore,
       onOpenBackgroundLibrary: background.openLibrary,
       onOpenImage: result.actions.openImage,

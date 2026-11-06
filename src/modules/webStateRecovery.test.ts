@@ -6,6 +6,7 @@ import { createLatestSaveQueue } from './latestSaveQueue'
 import { useAppBackend as createAppBackend } from './backendHooks'
 import { callBackend } from '../backend'
 import type { AppData, AppSettings, GenerationHistory, MaterialDetail, MaterialItem } from './appSupport'
+import { buildDisplayItem } from '../displayEngine'
 
 // 动作层测试使用可控请求，React 状态提交由 setter 记录；不依赖 DOM 或计时器。
 vi.mock('react', async (original) => ({
@@ -47,6 +48,21 @@ function editorFixture() {
 }
 
 describe('Web 状态恢复', () => {
+  it('临时卡片复制保留正文且不记录观测或同步通知，普通卡片保留原有记录行为', async () => {
+    const copyResult = vi.fn(() => Promise.resolve(true))
+    const recordDisplayObservation = vi.fn(() => Promise.resolve())
+    const options = { setters: {}, copyResult, activeResultDisplayConfig: null,
+      displayBackend: { recordDisplayObservation } } as unknown as Parameters<typeof createDisplayActions>[0]
+    const actions = createDisplayActions(options)
+    const display = buildDisplayItem({ id: 'temporary-test', index: 0, text: '临时正文' })
+    await actions.copyDisplayItem(display, { persist: false })
+    expect(copyResult).toHaveBeenLastCalledWith('临时正文', { notify: false })
+    expect(recordDisplayObservation).not.toHaveBeenCalled()
+    await actions.copyDisplayItem(display)
+    expect(copyResult).toHaveBeenLastCalledWith('临时正文')
+    expect(recordDisplayObservation).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ eventType: 'copy', itemKey: display.id }))
+  })
+
   it('局部设置显式使用合并协议，原有全量保存契约保持不变', async () => {
     const backend = createAppBackend()
     await backend.saveAppSettingsPatch({ theme: 'dark' })

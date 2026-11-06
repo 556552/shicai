@@ -38,6 +38,7 @@ export type ResultPresentationActionsOptions = {
     ) => Promise<void>
   }
   state: {
+    persistObservations?: boolean
     expandedResultKeys: Set<string>
     fallbackResultCount: number
     resultDensity: ResultDensity
@@ -109,7 +110,7 @@ export function useResultPresentationActions({ actions, state, setters }: Result
 
   function toggleResultExpanded(key: string, display?: DisplayItem) {
     const expanding = !state.expandedResultKeys.has(key)
-    if (expanding && display) void actions.recordDisplayObservation('expand', display)
+    if (expanding && display && state.persistObservations !== false) void actions.recordDisplayObservation('expand', display)
     setters.setExpandedResultKeys((current) => {
       const next = new Set(current)
       if (next.has(key)) next.delete(key)
