@@ -1,5 +1,5 @@
 import { createWeightedSampler, randomFloat, weightedSampleWithoutRepeat, type RandomSource } from '../random'
-import { MAX_GENERATION_COUNT } from './appSupport'
+import { MAX_COMPLEX_BATCH_BYTES, MAX_GENERATION_COUNT, MAX_IMAGES_PER_MATERIAL } from './appSupport'
 
 export type TemporaryMaterial = { id: number; value: string; title: string; images: File[]; imageKey?: string | null }
 export const TEMPORARY_TEXT_LIMIT = 8 * 1024 * 1024
@@ -20,6 +20,26 @@ export async function temporaryImageIdentity(images: File[]) {
 export function temporaryMaterialKey(item: Omit<TemporaryMaterial, 'id'>) {
   if (item.images.length && !item.imageKey) return null
   return JSON.stringify([item.title, item.value, item.imageKey ?? ''])
+}
+
+/** 编辑只替换当前编号，容量与去重在提交前统一检查，失败时完整保留原池。 */
+export function replaceTemporaryMaterial(items: TemporaryMaterial[], replacement: TemporaryMaterial, autoDeduplicate: boolean): TemporaryMaterial[] {
+  const index = items.findIndex((item) => item.id === replacement.id)
+  if (index < 0) throw new Error('这条临时素材已不存在，请重新打开编辑')
+  const nextItem = { ...replacement, title: replacement.title.trim(), value: replacement.value.trim(), images: [...replacement.images], imageKey: replacement.images.length ? replacement.imageKey : undefined }
+  if (!nextItem.value && !nextItem.images.length) throw new Error('请输入文本或选择图片')
+  if (nextItem.images.length > MAX_IMAGES_PER_MATERIAL) throw new Error(`单条素材最多选择 ${MAX_IMAGES_PER_MATERIAL} 张图片`)
+  const identity = autoDeduplicate ? temporaryMaterialKey(nextItem) : null
+  if (identity !== null && items.some((item, itemIndex) => itemIndex !== index && temporaryMaterialKey(item) === identity)) throw new Error('修改后的内容与其他临时素材重复，请调整内容或关闭自动去重')
+  const next = items.map((item, itemIndex) => itemIndex === index ? nextItem : item)
+  let textLength = 0
+  let imageBytes = 0
+  for (const item of next) {
+    textLength += item.title.length + item.value.length
+    for (const file of item.images) imageBytes += file.size
+  }
+  if (textLength > TEMPORARY_TEXT_LIMIT || imageBytes > MAX_COMPLEX_BATCH_BYTES) throw new Error('临时素材容量已满，请减少文本或图片后重试')
+  return next
 }
 
 /** 临时池只使用本机随机源，不进入素材写入、离线队列或历史保存链路。 */

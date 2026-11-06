@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Plus, Trash2, X } from 'lucide-react'
+import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import { BufferedTextArea, NativeButton, NativeCheckbox, NativeSegmentedControl, NativeTextField } from '../ui/native'
 import { MAX_COMPLEX_BATCH_BYTES, MAX_GENERATION_COUNT, MAX_IMAGES_PER_MATERIAL, parseMaterialLines, validateMaterialImages } from './appSupport'
 import { MaterialLinesInput } from './MaterialLinesInput'
-import { TEMPORARY_TEXT_LIMIT, temporaryImageIdentity, temporaryMaterialKey, temporaryMaterialText, type TemporaryMaterial } from './simpleGeneration'
+import { TEMPORARY_TEXT_LIMIT, replaceTemporaryMaterial, temporaryImageIdentity, temporaryMaterialKey, temporaryMaterialText, type TemporaryMaterial } from './simpleGeneration'
+import { TemporaryMaterialEditDialog } from './TemporaryMaterialEditDialog'
 import '../styles/apple-simple-generation.css'
 
 const PAGE_SIZE = 80
@@ -27,6 +28,7 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
   const [error, setError] = useState('')
   const [visibleItems, setVisibleItems] = useState(PAGE_SIZE)
   const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<TemporaryMaterial | null>(null)
   const addAttempt = useRef(0)
   const pendingAdd = useRef(false)
   const onBusyChangeRef = useRef(onBusyChange)
@@ -97,7 +99,7 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
 
   function clear() {
     setDraft(''); setTitle(''); setText(''); setImages([]); onChange([])
-    setVisibleItems(PAGE_SIZE); setError(''); setNotice('临时素材已清空')
+    setEditing(null); setVisibleItems(PAGE_SIZE); setError(''); setNotice('临时素材已清空')
   }
 
   return <section className="simple-generation-panel" aria-label="简单生成" aria-busy={adding} inert={adding}>
@@ -122,11 +124,16 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
       <div className="simple-generation-row"><strong>暂存 {items.length} 条素材</strong><NativeButton className="native-action-button" onClick={clear}><Trash2 size={16} />清空全部</NativeButton></div>
       {items.length ? <ol>{items.slice(0, visibleItems).map((item, index) => <li className="simple-generation-row" key={item.id}>
         <span title={temporaryMaterialText(item)}>{index + 1}. {temporaryMaterialText(item).slice(0, 160)}{item.images.length ? `（${item.images.length} 张图片）` : ''}</span>
+        <NativeButton className="native-icon-action" aria-label={`编辑临时素材 ${index + 1}`} onClick={() => setEditing(item)}><Pencil size={16} /></NativeButton>
         <NativeButton className="native-icon-action" aria-label={`删除临时素材 ${index + 1}`} onClick={() => { onChange(items.filter((entry) => entry.id !== item.id)); setError(''); setNotice('已删除临时素材') }}><X size={16} /></NativeButton>
       </li>)}</ol> : <small>尚未添加临时素材</small>}
       {items.length > visibleItems ? <NativeButton onClick={() => setVisibleItems((current) => current + PAGE_SIZE)}>显示更多素材</NativeButton> : null}
     </section>
     {error ? <p role="alert">{error}</p> : null}
     <span role="status">{adding ? '正在检查图片内容…' : notice}</span>
+    {editing ? <TemporaryMaterialEditDialog key={editing.id} item={editing} onClose={() => setEditing(null)} onSave={(replacement) => {
+      onChange(replaceTemporaryMaterial(items, replacement, autoDeduplicate))
+      setError(''); setNotice('已修改临时素材')
+    }} /> : null}
   </section>
 }
