@@ -2337,6 +2337,7 @@
 }
 /* 图片按真实比例在剩余空间内居中，缩放与拖动只改变图片，不挤占说明和导航。 */
 .image-viewer-layout .image-viewer-image-wrap {
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -2460,6 +2461,9 @@
 .image-viewer-layout :is(.image-viewer-toolbar, .image-viewer-strip) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 .image-viewer-overlay.image-viewer-layout.toolbar-hidden { --image-stage-top: 80px; }
+/* 单图回收缩略图空位；加载反馈占据固定画布，文件说明始终独立可见。 */
+.image-viewer-layout.single-image { --image-stage-bottom: max(var(--apple-space-4), env(safe-area-inset-bottom, 0px)); }
+.image-viewer-feedback { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: var(--apple-space-3); text-align: center; }
 
 /* 智能分隔沿用公共焦点与关闭行为，标题和页脚按内容增长，正文独立滚动。 */
 .native-dialog.smart-separator-dialog { width: min(960px, calc(100vw - 40px)); height: min(780px, calc(100dvh - 40px)); max-height: calc(100dvh - 40px); padding: 0; gap: 0; }

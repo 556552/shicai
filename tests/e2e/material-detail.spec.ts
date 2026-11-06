@@ -288,8 +288,9 @@ function appData(itemCount = 4, showOutline = false, outlineMode?: 'auto' | 'alw
   }
 }
 
-async function mockApp(page: Page, options: { imageDataUrl?: string; delayFirstDetail?: Promise<void>; delayFirstVersions?: boolean; failFirstDetail?: boolean; invalidSourceArtifact?: boolean; itemCount?: number; sectionText?: string; outlineMode?: 'auto' | 'always' | 'off'; showOutline?: boolean; theme?: 'light' | 'dark' | 'system' } = {}) {
+async function mockApp(page: Page, options: { imageDataUrl?: string; imageThumbnailUrl?: string; imageAssetCount?: number; delayFirstDetail?: Promise<void>; delayFirstVersions?: boolean; failFirstDetail?: boolean; invalidSourceArtifact?: boolean; itemCount?: number; sectionText?: string; outlineMode?: 'auto' | 'always' | 'off'; showOutline?: boolean; theme?: 'light' | 'dark' | 'system' } = {}) {
   const data = appData(options.itemCount, options.showOutline, options.outlineMode)
+  if (options.imageAssetCount !== undefined) data.items[1].assetCount = options.imageAssetCount
   if (options.theme) data.settings.theme = options.theme
   if (options.sectionText) { data.items[0].value = options.sectionText; data.items[0].contentHash = 'section-paging' }
   let detailRequests = 0
@@ -431,6 +432,7 @@ async function mockApp(page: Page, options: { imageDataUrl?: string; delayFirstD
             fileSize: 68,
             sortOrder: 0,
             dataUrl: options.imageDataUrl ?? TINY_PNG,
+            thumbnailUrl: options.imageThumbnailUrl,
           }, {
             id: 2,
             itemId: item.id,
@@ -439,7 +441,8 @@ async function mockApp(page: Page, options: { imageDataUrl?: string; delayFirstD
             fileSize: 68,
             sortOrder: 1,
             dataUrl: options.imageDataUrl ?? TINY_PNG,
-          }]
+            thumbnailUrl: options.imageThumbnailUrl,
+          }].slice(0, options.imageAssetCount ?? 2)
             : [],
           sourceArtifact: options.invalidSourceArtifact ? {
             schemaVersion: 1,
@@ -1569,6 +1572,58 @@ for (const dimensions of [{ width: 1600, height: 900 }, { width: 600, height: 24
     await expect(image).toHaveAttribute('alt', 'detail-2.png')
   })
 }
+
+test('image viewer keeps single-image space and falls back after an original fails', async ({ page }) => {
+  const thumbnail = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="1600"><rect width="100%" height="100%" fill="#c1dae1"/></svg>')}`
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => { release = resolve })
+  await page.route('**/viewer-original.svg', async (route) => {
+    await pending
+    await route.fulfill({ status: 404, body: '', headers: { 'cache-control': 'no-store' } })
+  })
+  await mockApp(page, { imageDataUrl: '/viewer-original.svg', imageThumbnailUrl: thumbnail, imageAssetCount: 1 })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').nth(1).click()
+  await page.locator('.material-detail-dialog .media-result-image-button[title="detail.png"]').click()
+  const viewer = page.getByRole('dialog', { name: '图片预览', exact: true })
+  await expect(viewer.getByRole('status')).toHaveText('正在加载图片…', { timeout: 3000 })
+  release()
+  await expect(viewer.locator('figcaption')).toContainText('原图不可用，已显示预览图')
+  await expect(viewer.locator('.image-viewer-stage img')).toHaveAttribute('src', thumbnail)
+  await expect(viewer.locator('.image-viewer-image-wrap')).toHaveAttribute('aria-busy', 'false')
+  await expect(viewer.getByRole('group', { name: '图片缩略图' })).toHaveCount(0)
+  await page.setViewportSize({ width: 568, height: 320 })
+  const stageBottom = await viewer.locator('.image-viewer-stage').evaluate((element) => element.getBoundingClientRect().bottom)
+  expect(stageBottom).toBeGreaterThanOrEqual(290)
+})
+
+test('image viewer retries failed images without leaving the preview', async ({ page }) => {
+  let release!: () => void
+  const pending = new Promise<void>((resolve) => { release = resolve })
+  let available = false
+  await page.route('**/viewer-retry.svg', async (route) => {
+    await pending
+    await route.fulfill(available ? {
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="100%" height="100%" fill="#c1dae1"/></svg>',
+      headers: { 'cache-control': 'no-store' },
+    } : { status: 503, body: '', headers: { 'cache-control': 'no-store' } })
+  })
+  await mockApp(page, { imageDataUrl: '/viewer-retry.svg' })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').nth(1).click()
+  await page.locator('.material-detail-dialog .media-result-image-button[title="detail.png"]').click()
+  const viewer = page.getByRole('dialog', { name: '图片预览', exact: true })
+  release()
+  await expect(viewer.getByRole('alert')).toContainText('图片加载失败')
+  available = true
+  await viewer.getByRole('button', { name: '重试加载图片' }).click()
+  await expect(viewer.getByRole('alert')).toHaveCount(0)
+  await expect.poll(() => viewer.locator('.image-viewer-stage img').evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1200)
+  await expect(viewer.getByRole('button', { name: '下一张', exact: true })).toBeVisible()
+})
 
 for (const theme of ['light', 'dark'] as const) {
   test(`mobile image viewer keeps images and readable controls in ${theme} theme`, async ({ page, hasTouch }) => {

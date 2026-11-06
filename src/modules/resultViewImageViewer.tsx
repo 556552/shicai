@@ -3,6 +3,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import {
+  type ImgHTMLAttributes,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
   useCallback,
@@ -183,7 +184,7 @@ export function ImagePreviewViewer({
   return (
     <DialogPortal>
       <section
-        className={`image-viewer-overlay image-viewer-layout${toolbarVisible ? '' : ' toolbar-hidden'}${scale > 1 ? ' zoomed' : ''}${closing ? ' closing' : ''}`}
+        className={`image-viewer-overlay image-viewer-layout${toolbarVisible ? '' : ' toolbar-hidden'}${viewer.images.length === 1 ? ' single-image' : ''}${scale > 1 ? ' zoomed' : ''}${closing ? ' closing' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label="图片预览"
@@ -229,25 +230,21 @@ export function ImagePreviewViewer({
           </div>
         ) : null}
         <div className="image-viewer-stage" role="region" aria-label="图片预览内容" aria-description="左右方向键切换图片；放大后在图片区使用方向键平移，也可点击两侧按钮切换图片。" tabIndex={0} onClick={(event) => { if (event.target === event.currentTarget) requestClose() }} onWheel={handleWheel}>
-          <figure className="image-viewer-media">
-            <div className="image-viewer-image-wrap">
-              <img
-                src={image.src}
-                alt={image.fileName}
-                title={scale > 1 ? '拖动或滚轮查看细节；双击还原' : '双击放大；移动端可左右滑动换图'}
-                decoding="async"
-                draggable={false}
-                style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`, cursor: scale > 1 ? 'grab' : 'zoom-in' }}
-                onClick={(event) => event.stopPropagation()}
-                onDoubleClick={(event) => { event.stopPropagation(); updateScale(scale > 1 ? 1 : 2) }}
-                onPointerDown={handlePointerDown}
-                onPointerMove={handlePointerMove}
-                onPointerUp={handlePointerUp}
-                onPointerCancel={handlePointerCancel}
-              />
-            </div>
-            <figcaption>{image.caption || image.fileName} · {Math.round(scale * 100)}%</figcaption>
-          </figure>
+          <ImageViewerMedia
+            key={viewer.index}
+            image={image}
+            scale={scale}
+            title={scale > 1 ? '拖动或滚轮查看细节；双击还原' : '双击放大；移动端可左右滑动换图'}
+            decoding="async"
+            draggable={false}
+            style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`, cursor: scale > 1 ? 'grab' : 'zoom-in' }}
+            onClick={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => { event.stopPropagation(); updateScale(scale > 1 ? 1 : 2) }}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerCancel}
+          />
         </div>
         {/* 缩略图常驻底部，不随详情工具栏或“更多”折叠；沿用有界窗口避免大图集全量挂载。 */}
         {viewer.images.length > 1 ? (
@@ -262,6 +259,45 @@ export function ImagePreviewViewer({
         ) : null}
       </section>
     </DialogPortal>
+  )
+}
+
+type ImageViewerMediaProps = Omit<ImgHTMLAttributes<HTMLImageElement>, 'src' | 'alt' | 'onLoad' | 'onError'> & {
+  image: PreviewImage
+  scale: number
+}
+
+function ImageViewerMedia({ image, scale, ...props }: ImageViewerMediaProps) {
+  const [request, setRequest] = useState({ originalSrc: image.src, source: 'full' as 'full' | 'thumbnail', status: 'loading' as 'loading' | 'ready' | 'error', attempt: 0 })
+  // 同一条目的源地址更新时同步复位，不显示上一地址的成功或失败状态。
+  if (request.originalSrc !== image.src) {
+    setRequest({ originalSrc: image.src, source: 'full', status: 'loading', attempt: request.attempt + 1 })
+    return null
+  }
+  const retry = () => setRequest((current) => ({ ...current, source: 'full', status: 'loading', attempt: current.attempt + 1 }))
+  return (
+    <figure className="image-viewer-media">
+      <div className="image-viewer-image-wrap" aria-busy={request.status === 'loading'}>
+        {request.status !== 'error' ? <img
+          {...props}
+          key={request.attempt}
+          src={request.source === 'thumbnail' ? image.thumbnailSrc : image.src}
+          alt={image.fileName}
+          style={{ ...props.style, visibility: request.status === 'loading' ? 'hidden' : undefined }}
+          onLoad={() => setRequest((current) => ({ ...current, status: 'ready' }))}
+          onError={() => setRequest((current) => {
+            // 原图不可用时只回退一次，缩略图也失败则保留明确的重试入口。
+            const fallback = current.source === 'full' && image.thumbnailSrc && image.thumbnailSrc !== image.src
+            return { ...current, source: fallback ? 'thumbnail' : current.source, status: fallback ? 'loading' : 'error', attempt: current.attempt + 1 }
+          })}
+        /> : null}
+        {request.status !== 'ready' ? <div className="image-viewer-feedback" role={request.status === 'error' ? 'alert' : 'status'}>
+          <span>{request.status === 'error' ? '图片加载失败' : '正在加载图片…'}</span>
+          {request.status === 'error' ? <NativeButton className="native-action-button" aria-label="重试加载图片" onClick={retry}>重试加载</NativeButton> : null}
+        </div> : null}
+      </div>
+      <figcaption title={image.caption || image.fileName}>{request.source === 'thumbnail' && request.status === 'ready' ? '原图不可用，已显示预览图 · ' : ''}{image.caption || image.fileName} · {Math.round(scale * 100)}%</figcaption>
+    </figure>
   )
 }
 
