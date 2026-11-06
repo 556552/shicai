@@ -20,6 +20,9 @@ declare module '*GenerationItemScopeDialog?retry' {
 declare module '*SimpleGenerationPanel?retry' {
   export const SimpleGenerationPanel: typeof import('./modules/SimpleGenerationPanel')['SimpleGenerationPanel']
 }
+declare module '*temporaryGenerationResult?retry' {
+  export const createTemporaryGenerationResult: typeof import('./modules/temporaryGenerationResult')['createTemporaryGenerationResult']
+}
 declare module '*generatorInspector?retry' {
   export const GeneratorInspector: typeof import('./modules/generatorInspector')['GeneratorInspector']
   export const GeneratorSourcePicker: typeof import('./modules/generatorInspector')['GeneratorSourcePicker']

@@ -4,6 +4,28 @@ import { TEMPORARY_TEMPLATE_MAX_OPERATIONS, TEMPORARY_TEXT_LIMIT } from './appRu
 import type { GenerationResultState } from './useGenerationResultState'
 import type { useRandomGenerationExecution } from './useRandomGenerationExecution'
 import { useStableEvent } from './useAppEnvironment'
+import { loadDeferredModule } from '../ui/deferredModule'
+
+let resultModule: Promise<typeof import('./temporaryGenerationResult')> | null = null
+let resultModuleFailed = false
+
+/** 只缓存模块，不保留素材；用户恢复网络后主动重试才使用固定备用身份。 */
+function loadTemporaryResultModule() {
+  if (!resultModule) {
+    const retry = resultModuleFailed
+    resultModule = loadDeferredModule(() => retry
+      ? import('./temporaryGenerationResult?retry')
+      : import('./temporaryGenerationResult'))
+      .catch((cause) => {
+        resultModule = null
+        resultModuleFailed = true
+        throw new Error(retry
+          ? '临时生成模块仍无法加载，素材已保留。刷新前请先复制需要保留的文本。'
+          : '临时生成模块暂时无法加载，素材已保留，请恢复网络后重试。', { cause })
+      })
+  }
+  return resultModule
+}
 
 /** 临时来源复用主生成结果管线，生命周期独立于数据库来源和历史保存。 */
 export function useTemporaryGeneration({ state, active, execution }: {
@@ -47,7 +69,7 @@ export function useTemporaryGeneration({ state, active, execution }: {
     let prepared: { dispose: () => void } | null = null
     try {
       // 图片构建按需加载，录入临时池不触发上传、反馈、统计或历史写入。
-      const { createTemporaryGenerationResult } = await import('./temporaryGenerationResult')
+      const { createTemporaryGenerationResult } = await loadTemporaryResultModule()
       if (request.signal.aborted || currentRevision !== revision.current) return false
       const result = createTemporaryGenerationResult(source.temporaryItems, {
         count: core.count, allowRepeat: core.allowRepeat, outputFormat: output.format,
