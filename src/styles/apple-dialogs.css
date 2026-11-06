@@ -2301,6 +2301,7 @@
   --image-side: clamp(16px, 5.5556vw, 80px);
   --image-toolbar-side: clamp(16px, 4.1667vw, 60px);
   --image-stage-top: 100px;
+  --image-stage-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   --image-content-width: calc(100vw - var(--image-side) * 2);
   --image-base-width: calc(var(--image-content-width) - 24px);
   --image-base-height: calc(var(--image-base-width) * 570 / 1256);
@@ -2316,7 +2317,7 @@
   position: absolute;
   inset: var(--image-stage-top) auto auto var(--image-side);
   width: var(--image-content-width);
-  height: calc(100dvh - var(--image-stage-top) - 80px);
+  height: calc(100dvh - var(--image-stage-top) - var(--image-stage-bottom));
   display: block;
   padding: 0;
   overflow: hidden;
@@ -2372,14 +2373,10 @@
 }
 .image-viewer-layout .image-viewer-primary-tools,
 .image-viewer-layout .image-viewer-context { display: flex; flex: 0 0 auto; align-items: center; gap: var(--apple-space-2); height: 36px; }
-.image-viewer-layout .image-viewer-primary-tools { width: 300px; }
 .image-viewer-layout .image-viewer-context { width: 600px; }
 .image-viewer-layout .image-viewer-context > strong { width: 290px; min-width: 0; color: var(--apple-text); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .image-viewer-layout .native-action-button { min-height: 36px; height: 36px; flex-shrink: 0; justify-content: center; padding: 0 var(--apple-space-3); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); color: var(--apple-text); background: var(--apple-control); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .image-viewer-layout .native-action-button:disabled { opacity: 1; color: var(--apple-text-secondary); background: var(--semantic-canvas-raised); }
-.image-viewer-layout .image-viewer-primary-tools > button { width: 66px; }
-.image-viewer-layout .image-viewer-primary-tools > .image-viewer-reset { width: 80px; }
-.image-viewer-layout .image-viewer-primary-tools > .image-viewer-close { width: 64px; }
 .image-viewer-layout .image-viewer-context > button { width: 72px; }
 .image-viewer-layout .image-viewer-context > .quiet { width: 88px; border-color: transparent; color: var(--apple-link); background: transparent; }
 .image-viewer-layout .image-viewer-collapsed-actions { position: absolute; top: var(--apple-space-5); right: calc(var(--apple-space-14) * 2); width: 148px; height: 48px; padding: var(--apple-space-2); border: 0; border-radius: 0; background: var(--apple-surface); }
@@ -2391,7 +2388,10 @@
 .image-viewer-layout .image-viewer-more-panel { position: absolute; top: var(--apple-space-11); right: 0; width: min(460px, calc(100vw - 32px)); display: grid; gap: var(--apple-space-3); padding: var(--apple-space-4); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-control); background: var(--apple-surface); }
 .image-viewer-layout .image-viewer-more-panel > small { color: var(--apple-text-secondary); }
 .image-viewer-layout .image-viewer-secondary-tools { display: flex; flex-wrap: wrap; overflow: visible; gap: var(--apple-space-2); }
-.image-viewer-layout .image-viewer-strip { position: static; inset: auto; width: 100%; max-width: none; flex-wrap: wrap; transform: none; }
+/* 基础导航独立于工具栏，预留底部安全区，缩略图只做单行原生滚动。 */
+.image-viewer-layout .image-viewer-navigation { position: absolute; inset: var(--image-stage-top) var(--image-side) var(--image-stage-bottom); z-index: 2; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+.image-viewer-layout .image-viewer-navigation > button { flex: 0 0 44px; height: 64px; pointer-events: auto; }
+.image-viewer-layout .image-viewer-strip { position: absolute; inset: auto auto max(var(--apple-space-3), env(safe-area-inset-bottom, 0px)) 50%; width: max-content; max-width: var(--image-content-width); flex-wrap: nowrap; transform: translateX(-50%); }
 @media (max-width: 900px) {
   .image-viewer-overlay.image-viewer-layout { --image-stage-top: 160px; }
   .image-viewer-layout .image-viewer-toolbar { height: auto; flex-wrap: wrap; }
@@ -2454,9 +2454,9 @@
 
 .material-move-receipt .workspace-dialog-note > svg { color: var(--apple-success); }
 
-/* 去掉通用92px最小按钮宽；本查看器有设计指定的66/80/64/72/88槽位。 */
+/* 工具栏按钮沿用各操作尺寸，不受通用92px最小按钮宽限制。 */
 .image-viewer-layout .native-action-button { min-width: 0; }
-.image-viewer-layout .image-viewer-toolbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.image-viewer-layout :is(.image-viewer-toolbar, .image-viewer-strip) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 .image-viewer-layout .image-viewer-stage { place-items: start; }
 

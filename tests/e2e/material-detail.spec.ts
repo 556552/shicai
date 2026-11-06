@@ -1443,6 +1443,55 @@ test('mobile detail keeps reading space and restores Mermaid scroll after fullsc
   await expect.poll(async () => Math.abs(await body.evaluate((element) => element.scrollTop) - before)).toBeLessThanOrEqual(1)
 })
 
+test('image viewer keeps navigation visible when tools are collapsed', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const imageDataUrl = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#c1dae1"/></svg>')}`
+  await mockApp(page, { imageDataUrl })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').nth(1).click()
+  await page.locator('.material-detail-dialog .media-result-image-button[title="detail.png"]').click()
+
+  const viewer = page.getByRole('dialog', { name: '图片预览', exact: true })
+  const previous = viewer.getByRole('button', { name: '上一张', exact: true })
+  const next = viewer.getByRole('button', { name: '下一张', exact: true })
+  const image = viewer.locator('.image-viewer-stage img')
+  const strip = viewer.getByRole('group', { name: '图片缩略图' })
+  // 默认收起工具也必须能用鼠标换图，不能只依赖键盘或“更多”。
+  await expect(previous).toBeVisible({ timeout: 3000 })
+  await expect(previous).toBeDisabled()
+  await expect(strip.locator('button')).toHaveCount(2)
+  await next.click()
+  await expect(image).toHaveAttribute('alt', 'detail-2.png')
+  await expect(next).toBeDisabled()
+  await strip.getByRole('button', { name: '查看第 1 张图片' }).click()
+  await expect(image).toHaveAttribute('alt', 'detail.png')
+  await expect(strip.locator('[aria-current="true"]')).toHaveCount(1)
+  await viewer.getByRole('button', { name: '显示工具栏', exact: true }).click()
+  await expect(strip).toBeVisible()
+  await next.click()
+  await viewer.getByRole('button', { name: '隐藏工具栏', exact: true }).click()
+  await expect(strip).toBeVisible()
+  await previous.click()
+
+  for (const viewport of [{ width: 1280, height: 720 }, { width: 375, height: 667 }, { width: 568, height: 320 }]) {
+    await page.setViewportSize(viewport)
+    await next.click({ trial: true })
+    expect((await next.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+    const layout = await viewer.evaluate((element) => {
+      const stage = element.querySelector('.image-viewer-stage')!.getBoundingClientRect()
+      const strip = element.querySelector('.image-viewer-strip')!.getBoundingClientRect()
+      return { stageBottom: stage.bottom, stripTop: strip.top, stripBottom: strip.bottom, stripLeft: strip.left, stripRight: strip.right }
+    })
+    expect(layout.stageBottom).toBeLessThanOrEqual(layout.stripTop)
+    expect(layout.stripBottom).toBeLessThanOrEqual(viewport.height)
+    expect(layout.stripLeft).toBeGreaterThanOrEqual(0)
+    expect(layout.stripRight).toBeLessThanOrEqual(viewport.width)
+  }
+  await viewer.getByRole('button', { name: '关闭图片预览', exact: true }).click()
+  await expect(viewer).toBeHidden()
+})
+
 for (const theme of ['light', 'dark'] as const) {
   test(`mobile image viewer keeps images and readable controls in ${theme} theme`, async ({ page, hasTouch }) => {
     await page.setViewportSize({ width: 375, height: 667 })
