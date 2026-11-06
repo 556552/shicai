@@ -2303,8 +2303,6 @@
   --image-stage-top: 100px;
   --image-stage-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   --image-content-width: calc(100vw - var(--image-side) * 2);
-  --image-base-width: calc(var(--image-content-width) - 24px);
-  --image-base-height: calc(var(--image-base-width) * 570 / 1256);
   display: block;
   padding: 0;
   color-scheme: dark;
@@ -2323,35 +2321,38 @@
   overflow: hidden;
   scrollbar-gutter: auto;
 }
-.image-viewer-layout.zoomed .image-viewer-stage { overflow: auto; }
 .image-viewer-layout .image-viewer-media {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: var(--apple-space-3);
-  width: calc(var(--image-base-width) * var(--image-scale) + 24px);
-  height: calc(var(--image-base-height) + 50px);
+  width: 100%;
+  height: 100%;
   margin: 0;
   padding: var(--apple-space-3);
   overflow: hidden;
   border-radius: var(--apple-radius-control);
   background: var(--semantic-canvas-raised);
 }
-.image-viewer-layout.zoomed .image-viewer-media { height: auto; justify-content: flex-start; }
+/* 图片按真实比例在剩余空间内居中，缩放与拖动只改变图片，不挤占说明和导航。 */
 .image-viewer-layout .image-viewer-image-wrap {
-  flex: 0 0 auto;
-  width: calc(var(--image-base-width) * var(--image-scale));
-  height: calc(var(--image-base-height) * var(--image-scale));
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
 }
 .image-viewer-layout .image-viewer-image-wrap > img {
   display: block;
-  width: var(--image-base-width);
-  height: var(--image-base-height);
-  max-width: none;
-  max-height: none;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
   object-fit: contain;
-  transform-origin: top left;
+  transform-origin: center;
   touch-action: none;
 }
 .image-viewer-layout figcaption { flex: 0 0 auto; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--apple-text-secondary); font: var(--apple-weight-regular) var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
@@ -2393,7 +2394,7 @@
 .image-viewer-layout .image-viewer-navigation > button { flex: 0 0 44px; height: 64px; pointer-events: auto; }
 .image-viewer-layout .image-viewer-strip { position: absolute; inset: auto auto max(var(--apple-space-3), env(safe-area-inset-bottom, 0px)) 50%; width: max-content; max-width: var(--image-content-width); flex-wrap: nowrap; transform: translateX(-50%); }
 @media (max-width: 900px) {
-  .image-viewer-overlay.image-viewer-layout { --image-stage-top: 160px; }
+  .image-viewer-overlay.image-viewer-layout { --image-stage-top: 128px; }
   .image-viewer-layout .image-viewer-toolbar { height: auto; flex-wrap: wrap; }
   .image-viewer-layout .image-viewer-context { width: calc(100% - 72px); }
   .image-viewer-layout .image-viewer-context > strong { flex: 1; width: auto; }
@@ -2458,7 +2459,7 @@
 .image-viewer-layout .native-action-button { min-width: 0; }
 .image-viewer-layout :is(.image-viewer-toolbar, .image-viewer-strip) { -webkit-backdrop-filter: none; backdrop-filter: none; }
 
-.image-viewer-layout .image-viewer-stage { place-items: start; }
+.image-viewer-overlay.image-viewer-layout.toolbar-hidden { --image-stage-top: 80px; }
 
 /* 智能分隔沿用公共焦点与关闭行为，标题和页脚按内容增长，正文独立滚动。 */
 .native-dialog.smart-separator-dialog { width: min(960px, calc(100vw - 40px)); height: min(780px, calc(100dvh - 40px)); max-height: calc(100dvh - 40px); padding: 0; gap: 0; }

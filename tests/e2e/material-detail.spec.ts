@@ -1492,6 +1492,84 @@ test('image viewer keeps navigation visible when tools are collapsed', async ({ 
   await expect(viewer).toBeHidden()
 })
 
+for (const dimensions of [{ width: 1600, height: 900 }, { width: 600, height: 2400 }, { width: 3200, height: 400 }]) {
+  test(`image viewer fits ${dimensions.width}x${dimensions.height} images inside the available stage`, async ({ page, isMobile }) => {
+    const imageDataUrl = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${dimensions.width}" height="${dimensions.height}"><rect width="100%" height="100%" fill="#c1dae1"/></svg>`)}`
+    await mockApp(page, { imageDataUrl })
+    await page.goto('/')
+    await openFixtureLibrary(page)
+    await page.locator('.material-display-button').nth(1).click()
+    await page.locator('.material-detail-dialog .media-result-image-button[title="detail.png"]').click()
+    const viewer = page.getByRole('dialog', { name: '图片预览', exact: true })
+    const image = viewer.locator('.image-viewer-stage img')
+    await expect(image).toBeVisible()
+    await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(dimensions.width)
+
+    for (const viewport of [{ width: 1280, height: 720 }, { width: 375, height: 667 }, { width: 568, height: 320 }]) {
+      await page.setViewportSize(viewport)
+      const layout = await viewer.evaluate((element) => {
+        const stage = element.querySelector('.image-viewer-stage')!.getBoundingClientRect()
+        const image = element.querySelector('img')!.getBoundingClientRect()
+        const wrap = element.querySelector('.image-viewer-image-wrap')!.getBoundingClientRect()
+        const caption = element.querySelector('figcaption')!.getBoundingClientRect()
+        return {
+          contained: image.left >= stage.left && image.right <= stage.right + 1 && image.top >= stage.top && image.bottom <= stage.bottom + 1,
+          ratio: image.width / image.height,
+          centeredX: Math.abs((image.left + image.right - wrap.left - wrap.right) / 2),
+          centeredY: Math.abs((image.top + image.bottom - wrap.top - wrap.bottom) / 2),
+          captionVisible: caption.bottom <= stage.bottom + 1 && image.bottom <= caption.top,
+          imageHeight: image.height,
+        }
+      })
+      expect(layout.contained).toBe(true)
+      expect(layout.ratio).toBeCloseTo(dimensions.width / dimensions.height, 1)
+      expect(layout.centeredX).toBeLessThanOrEqual(1)
+      expect(layout.centeredY).toBeLessThanOrEqual(1)
+      expect(layout.captionVisible).toBe(true)
+      expect(layout.imageHeight).toBeGreaterThan(10)
+    }
+    await viewer.getByRole('button', { name: '显示工具栏', exact: true }).click()
+    const expanded = await viewer.evaluate((element) => {
+      const toolbar = element.querySelector('.image-viewer-toolbar')!.getBoundingClientRect()
+      const stage = element.querySelector('.image-viewer-stage')!.getBoundingClientRect()
+      const image = element.querySelector('img')!.getBoundingClientRect()
+      return toolbar.bottom <= stage.top && image.top >= stage.top && image.bottom <= stage.bottom + 1
+    })
+    expect(expanded).toBe(true)
+    await viewer.getByRole('button', { name: '隐藏工具栏', exact: true }).click()
+    // 放大以画面中心为基准，鼠标拖动和方向键平移后都能还原。
+    const beforeZoom = (await image.boundingBox())!
+    const center = { x: beforeZoom.x + beforeZoom.width / 2, y: beforeZoom.y + beforeZoom.height / 2 }
+    await image.dblclick()
+    await expect(viewer).toHaveClass(/zoomed/)
+    const afterZoom = (await image.boundingBox())!
+    expect(Math.abs(afterZoom.x + afterZoom.width / 2 - center.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(afterZoom.y + afterZoom.height / 2 - center.y)).toBeLessThanOrEqual(1)
+    const beforeDrag = await image.evaluate((element) => getComputedStyle(element).transform)
+    await page.mouse.move(center.x, center.y)
+    await page.mouse.down()
+    await page.mouse.move(center.x + 30, center.y + 20)
+    await page.mouse.up()
+    await expect.poll(() => image.evaluate((element) => getComputedStyle(element).transform)).not.toBe(beforeDrag)
+    // 移动 WebKit 不提供鼠标滚轮驱动；桌面使用真实滚轮事件验证平移。
+    if (!isMobile) {
+      const beforeWheel = await image.evaluate((element) => getComputedStyle(element).transform)
+      await page.mouse.wheel(0, 30)
+      await expect.poll(() => image.evaluate((element) => getComputedStyle(element).transform)).not.toBe(beforeWheel)
+    }
+    const stage = viewer.getByRole('region', { name: '图片预览内容' })
+    await stage.focus()
+    const beforePan = await image.evaluate((element) => getComputedStyle(element).transform)
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(() => image.evaluate((element) => getComputedStyle(element).transform)).not.toBe(beforePan)
+    await page.keyboard.press('0')
+    await expect(viewer).not.toHaveClass(/zoomed/)
+    await expect(image).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
+    await viewer.getByRole('button', { name: '下一张', exact: true }).click()
+    await expect(image).toHaveAttribute('alt', 'detail-2.png')
+  })
+}
+
 for (const theme of ['light', 'dark'] as const) {
   test(`mobile image viewer keeps images and readable controls in ${theme} theme`, async ({ page, hasTouch }) => {
     await page.setViewportSize({ width: 375, height: 667 })

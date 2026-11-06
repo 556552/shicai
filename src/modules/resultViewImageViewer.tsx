@@ -3,7 +3,6 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import {
-  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
   useCallback,
@@ -75,7 +74,7 @@ export function ImagePreviewViewer({
       setOffset({ x: 0, y: 0 })
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [image?.src])
+  }, [image?.src, viewer.index])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -86,7 +85,7 @@ export function ImagePreviewViewer({
         requestClose()
         return
       }
-      // 放大且焦点在图片区时，四向键平移；工具栏仍保留左右翻页快捷键。
+      // 放大且焦点在图片区时，四向键平移；焦点在导航按钮时仍可左右翻页。
       const stage = event.target instanceof HTMLElement && event.target.classList.contains('image-viewer-stage')
       if (stage && scale > 1 && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
         && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
@@ -135,7 +134,12 @@ export function ImagePreviewViewer({
   }
 
   const handleWheel = (event: ReactWheelEvent) => {
-    if (!event.ctrlKey && !event.metaKey && !event.altKey) return
+    if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+      // 固定画布不再撑出滚动条；放大后仍可用鼠标滚轮或触控板平移。
+      const { deltaX, deltaY } = event
+      if (scale > 1) setOffset((current) => ({ x: current.x - deltaX, y: current.y - deltaY }))
+      return
+    }
     event.preventDefault()
     updateScale(scale + (event.deltaY > 0 ? -0.2 : 0.2))
   }
@@ -180,7 +184,6 @@ export function ImagePreviewViewer({
     <DialogPortal>
       <section
         className={`image-viewer-overlay image-viewer-layout${toolbarVisible ? '' : ' toolbar-hidden'}${scale > 1 ? ' zoomed' : ''}${closing ? ' closing' : ''}`}
-        style={{ '--image-scale': scale } as CSSProperties}
         role="dialog"
         aria-modal="true"
         aria-label="图片预览"
@@ -231,7 +234,7 @@ export function ImagePreviewViewer({
               <img
                 src={image.src}
                 alt={image.fileName}
-                title="双击缩放；移动端可左右滑动换图"
+                title={scale > 1 ? '拖动或滚轮查看细节；双击还原' : '双击放大；移动端可左右滑动换图'}
                 decoding="async"
                 draggable={false}
                 style={{ transform: `translate3d(${offset.x}px, ${offset.y}px, 0) scale(${scale})`, cursor: scale > 1 ? 'grab' : 'zoom-in' }}
