@@ -293,7 +293,7 @@ test('plain text results use reading typography without nested control surfaces'
   await expect(page.locator('.result-source')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
 })
 
-test('fullscreen keeps large result streams virtualized', async ({ page }) => {
+test('fullscreen keeps large result streams virtualized', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await generateLargeResult(page)
   await openFullscreenResults(page)
@@ -307,8 +307,13 @@ test('fullscreen keeps large result streams virtualized', async ({ page }) => {
   expect(await renderedCards.count()).toBeLessThan(60)
   expect(await grid.locator('.result-virtual-spacer').count()).toBeGreaterThan(0)
   await expect(grid.locator('.media-result-card-meta > span').first()).toHaveText('1')
-  const readingText = grid.locator('.media-result-card:not(.kind-code) .display-summary').first()
+  const readingText = grid.locator('.media-result-card:not(.kind-code) .display-raw-text').first()
   await expect(readingText).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(grid.locator('.result-expand-button')).toHaveCount(0)
+  const fullText = await grid.locator('.display-raw-text').allTextContents()
+  expect(fullText.every((text) => fixtureValues.includes(text))).toBe(true)
+  expect((await renderedCards.first().boundingBox())!.width).toBeGreaterThan(300)
+  await page.screenshot({ path: testInfo.outputPath('full-content-mobile.png') })
   const initialGeometry = await stream.evaluate((element) => {
     const rect = element.getBoundingClientRect()
     return { left: rect.left, width: rect.width }
@@ -361,10 +366,11 @@ test('fullscreen marks are immediate, ordered and cleared after closing', async 
   await cards.nth(0).locator('.display-body-clamp-measure').click()
   await expect(marks.nth(0)).toHaveAttribute('aria-pressed', 'false')
   const box = await cards.first().boundingBox()
-  expect(box!.height).toBeGreaterThan(box!.width)
-  await page.screenshot({ path: testInfo.outputPath('portrait-result-marks.png') })
+  expect(box!.height).toBeLessThan(180)
+  await page.screenshot({ path: testInfo.outputPath('compact-result-marks.png') })
   // 虚拟行卸载后标记仍属于本次全屏，回滚时恢复；关闭后才清空。
   await layout.selectOption('compact')
+  await page.setViewportSize({ width: 640, height: 800 })
   const stream = fullscreen.locator('.result-fullscreen-stream')
   await stream.evaluate((element) => { element.scrollTop = element.scrollHeight })
   await expect(fullscreen.locator('[data-result-mark-index="119"]')).toBeVisible()
@@ -393,18 +399,25 @@ for (const count of [24, 120]) {
     const more = fullscreen.getByRole('button', { name: '更多结果操作', exact: true })
     const grid = fullscreen.locator('.media-result-grid')
     const rowLayout = fullscreen.getByRole('combobox', { name: '每行展示数量', exact: true })
-    // 从既有标准密度直接选择固定列数，切回紧凑后保留原有展示偏好。
-    await expect(grid).toHaveClass(/standard/)
+    // 初次打开即为每行 40 个；紧凑选项实际切换密度，不再回退旧标准设置。
+    await expect(rowLayout).toHaveValue('40')
+    await expect(grid).toHaveClass(/compact/)
+    await expect(grid).toHaveClass(/mode-card/)
     await expect(grid.locator('.result-expand-button')).toHaveCount(0)
     await expect(grid.locator('.display-raw-text').first()).toHaveText('7\n8')
+    if (count > 30) {
+      await page.setViewportSize({ width: 1920, height: 980 })
+      await page.screenshot({ path: testInfo.outputPath('default-40-desktop.png') })
+      await more.click()
+      await page.screenshot({ path: testInfo.outputPath('display-settings-menu.png') })
+      await more.click()
+      await page.setViewportSize({ width: 5080, height: 980 })
+    }
     await rowLayout.selectOption('10')
     await expect(grid).toHaveClass(/compact/)
     await expect(grid).toHaveClass(/mode-card/)
     await rowLayout.selectOption('compact')
-    await expect(grid).toHaveClass(/standard/)
-    await more.click()
-    await fullscreen.getByRole('radio', { name: '紧凑', exact: true }).click()
-    await more.click()
+    await expect(grid).toHaveClass(/compact/)
     const stream = fullscreen.locator('.result-fullscreen-stream')
     await expect(grid).toHaveClass(/compact/)
     await expect(grid).toHaveClass(/mode-card/)
@@ -438,7 +451,7 @@ for (const count of [24, 120]) {
     }
     await expectFilledStage()
     await expect(rowLayout).toHaveValue('compact')
-    await expect(rowLayout.locator('option')).toHaveText(['紧凑', '一行 10 个', '一行 20 个', '一行 30 个', '一行 40 个', '一行 50 个'])
+    await expect(rowLayout.locator('option')).toHaveText(['自适应', '紧凑', '一行 10 个', '一行 20 个', '一行 30 个', '一行 40 个', '一行 50 个'])
     // 同时验证普通网格和虚拟行；不足一整行时仍保留所选列数，不拉伸末行。
     for (const columns of [10, 20, 30, 40, 50]) {
       await rowLayout.selectOption(String(columns))
@@ -450,9 +463,12 @@ for (const count of [24, 120]) {
       await expect(grid.locator('.display-raw-text').first()).toHaveText('7\n8')
     }
     await page.screenshot({ path: testInfo.outputPath('fixed-50-columns.png') })
-    // 50 列在常用桌面宽度下仍需完整显示多位序号，并与正文共用中轴。
+    // 所选列数受可读宽度保护，多位序号仍完整展示并与正文共用中轴。
     await page.setViewportSize({ width: 2560, height: 980 })
-    await expect.poll(async () => (await geometry()).columns).toBe(Math.min(count, 50))
+    await expect.poll(async () => {
+      const { columns, availableWidth } = await geometry()
+      return columns - Math.min(count, 50, Math.max(1, Math.floor((availableWidth + 8) / (36 + 8))))
+    }).toBe(0)
     await expect.poll(async () => grid.locator('.media-result-card').evaluateAll((cards) => cards.every((card) => {
       const index = card.querySelector<HTMLElement>('.media-result-card-meta > span:first-child')!
       const body = card.querySelector<HTMLElement>('.display-body-clamp-measure')!
@@ -480,11 +496,11 @@ for (const count of [24, 120]) {
     await expectFilledStage()
     expect((await geometry()).columns).toBeLessThan(wideColumns)
     expect((await geometry()).columns).toBeGreaterThan(3)
-    // 短内容保持小竖卡，避免比例跟随旧宽列放大成整屏高的格子。
+    // 短内容随正文自然增高，不再按卡片宽度撑出整屏留白。
     const compactBox = await grid.locator('.media-result-card').first().boundingBox()
     expect(compactBox!.width).toBeLessThanOrEqual(120)
-    expect(compactBox!.height).toBeLessThanOrEqual(200)
-    expect(compactBox!.height).toBeGreaterThan(compactBox!.width)
+    expect(compactBox!.height).toBeLessThanOrEqual(180)
+    await expect(grid.locator('.media-result-card').first()).toHaveCSS('aspect-ratio', 'auto')
     await page.screenshot({ path: testInfo.outputPath('compact-desktop.png') })
     await page.setViewportSize({ width: 5080, height: 980 })
     await expectFilledStage()
@@ -516,15 +532,26 @@ for (const count of [24, 120]) {
     await expectFilledStage()
     await expect.poll(async () => (await geometry()).columns).toBe(3)
     await page.screenshot({ path: testInfo.outputPath('compact-mobile.png') })
+    await rowLayout.selectOption('40')
+    await expect.poll(async () => {
+      const { columns, availableWidth } = await geometry()
+      return columns - Math.min(count, 40, Math.max(1, Math.floor((availableWidth + 8) / (36 + 8))))
+    }).toBe(0)
+    expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+    await rowLayout.selectOption('compact')
     if (count > 30) {
       await page.mouse.move(100, 100)
       await more.click()
       await fullscreen.getByRole('radio', { name: '标准', exact: true }).click()
       await more.click()
       await expect(grid).toHaveClass(/standard/)
-      await expect(grid).toHaveClass(/mode-list/)
+      await expect(grid).toHaveClass(/mode-card/)
       await page.setViewportSize({ width: 5080, height: 980 })
-      await expect.poll(async () => (await geometry()).width).toBeLessThanOrEqual(1280)
+      await expect.poll(async () => {
+        const { width, availableWidth } = await geometry()
+        return Math.abs(width - availableWidth)
+      }).toBeLessThanOrEqual(1)
+      expect((await grid.locator('.media-result-card').first().boundingBox())!.height).toBeLessThan(240)
     }
     // 四种密度只调整排版，均直接显示完整原文，不恢复展开/收起入口。
     for (const density of ['舒适', '标准', '演示']) {

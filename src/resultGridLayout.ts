@@ -14,10 +14,20 @@ export function resolveResultViewMode(
   return fullscreen && density === 'compact' && requestedMode === 'auto' && mode === 'list' ? 'card' : mode
 }
 
-export function initialResultGridWidth(fullscreen: boolean, density: ResultDensity = 'comfortable') {
+export function initialResultGridWidth(fullscreen: boolean) {
   if (!fullscreen || typeof window === 'undefined') return 0
-  const width = Math.max(0, window.innerWidth - 160)
-  return density === 'compact' ? width : Math.min(1280, width)
+  return Math.max(0, window.innerWidth - 48)
+}
+
+/** 复用既有文本分析，整组采用可容纳最宽内容的列宽，避免长文和图片被挤成细条。 */
+export function resultGridContentMinWidth(items: readonly DisplayItem[], hasMedia = false) {
+  let minimum = hasMedia ? 360 : 36
+  for (const item of items) {
+    const { charCount, lineCount } = item.diagnostics.metrics
+    if (item.kind !== 'plain' || charCount > 180 || lineCount > 4) return 360
+    if (charCount > 12 || lineCount > 3) minimum = Math.max(minimum, 180)
+  }
+  return minimum
 }
 
 export function resultGridColumnCount(
@@ -26,16 +36,17 @@ export function resultGridColumnCount(
   density: ResultDensity,
   width: number,
   columnCount?: number,
+  contentMinWidth = 36,
 ) {
   if (!fullscreen || mode !== 'card') return 1
-  // 手动列数与容器宽度解耦，普通网格和虚拟行始终采用同一配置。
-  if (columnCount !== undefined && Number.isInteger(columnCount) && columnCount > 0) return columnCount
-  if (width <= 0) return 1
-  // 与 Figma 全屏舞台及 CSS 共享 16px 行列间距，避免虚拟列表切换时列数跳变。
-  const minWidth = density === 'compact' ? 96 : density === 'presentation' ? 1280 : 632
-  const gap = 16
+  const requested = columnCount !== undefined && Number.isInteger(columnCount) && columnCount > 0 ? columnCount : undefined
+  if (width <= 0) return requested ?? 1
+  // 列数是上限；窄屏和长内容保留可读宽度，普通网格与虚拟行共用实际列数。
+  const densityMinWidth = requested !== undefined ? 36 : density === 'compact' ? 96 : density === 'presentation' ? 1280 : 632
+  const minWidth = Math.max(densityMinWidth, contentMinWidth)
+  const gap = requested !== undefined ? 8 : 16
   const columns = Math.max(1, Math.floor((width + gap) / (minWidth + gap)))
-  // 紧凑模式铺满可用宽度，不限列数；其他密度保留阅读宽度，不缩小内容字体。
+  if (requested !== undefined) return Math.min(requested, columns)
   return density === 'compact' ? columns : Math.min(density === 'presentation' ? 1 : 2, columns)
 }
 

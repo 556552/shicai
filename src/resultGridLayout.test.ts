@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
-import { initialResultGridWidth, resultGridColumnCount } from './resultGridLayout'
+import { buildDisplayItem } from './displayEngine'
+import { initialResultGridWidth, resultGridColumnCount, resultGridContentMinWidth } from './resultGridLayout'
 
 describe('fullscreen result layout', () => {
-  it('uses the available stage width only for compact fullscreen results', () => {
+  it('uses the available stage width for every fullscreen density', () => {
     vi.stubGlobal('window', { innerWidth: 1920 })
-    expect(initialResultGridWidth(true)).toBe(1280)
-    expect(initialResultGridWidth(true, 'compact')).toBe(1760)
-    expect(initialResultGridWidth(true, 'presentation')).toBe(1280)
+    expect(initialResultGridWidth(true)).toBe(1872)
     expect(initialResultGridWidth(false)).toBe(0)
-    expect(initialResultGridWidth(false, 'compact')).toBe(0)
+    vi.stubGlobal('window', { innerWidth: 390 })
+    expect(initialResultGridWidth(true)).toBe(342)
     vi.unstubAllGlobals()
   })
 
@@ -23,12 +23,29 @@ describe('fullscreen result layout', () => {
     expect(resultGridColumnCount(true, 'card', density, width)).toBe(expected)
   })
 
-  it.each([10, 20, 30, 40, 50])('honors %i fixed columns across viewport widths', (columns) => {
-    for (const width of [0, 390, 1280, 2560, 5080]) {
-      expect(resultGridColumnCount(true, 'card', 'compact', width, columns)).toBe(columns)
+  it.each([10, 20, 30, 40, 50])('keeps narrow screens readable with up to %i requested columns', (columns) => {
+    for (const [width, maximum] of [[390, 9], [1280, 29], [1752, 40], [2192, 50], [2560, 58], [5080, 115]]) {
+      expect(resultGridColumnCount(true, 'card', 'compact', width, columns)).toBe(Math.min(columns, maximum))
     }
+    // 服务端渲染还没有容器宽度，首次客户端测量后再按实际空间收敛。
+    expect(resultGridColumnCount(true, 'card', 'compact', 0, columns)).toBe(columns)
     expect(resultGridColumnCount(true, 'document', 'compact', 1280, columns)).toBe(1)
     expect(resultGridColumnCount(false, 'card', 'compact', 1280, columns)).toBe(1)
+  })
+
+  it.each([
+    ['短数字', ['7', '2'], false, 36, 40],
+    ['普通短句', ['这是一段需要完整展示的普通短句内容'], false, 180, 13],
+    ['长正文', ['完整正文'.repeat(60)], false, 360, 6],
+    ['富文本', ['# 正文标题\n\n- 完整内容'], false, 360, 6],
+    ['混合长短文', ['7', '完整正文'.repeat(60)], false, 360, 6],
+    ['待分析图片', ['7'], true, 360, 6],
+  ] as const)('keeps %s readable with the same columns in normal and virtual grids', (_label, sources, hasMedia, minimum, columns) => {
+    const items = sources.map((text, index) => buildDisplayItem({ id: String(index), index, text, itemType: 'text' }))
+    const contentMinWidth = resultGridContentMinWidth(items, hasMedia)
+    expect(contentMinWidth).toBe(minimum)
+    expect(resultGridColumnCount(true, 'card', 'compact', 2560, 40, contentMinWidth)).toBe(columns)
+    expect(resultGridColumnCount(true, 'card', 'compact', 320, 40, contentMinWidth)).toBe(minimum === 36 ? 7 : 1)
   })
 
   it('falls back to compact automatic columns for invalid overrides', () => {

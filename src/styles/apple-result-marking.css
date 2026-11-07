@@ -1,16 +1,16 @@
-/* 紧凑网格使用小尺寸竖卡，容器查询同步收起放不下的来源；长正文仍可自然撑高。 */
+/* 卡片按正文自然增高，避免宽列按固定比例撑成整屏空白。 */
 .result-fullscreen .collection-card .media-result-card {
   width: 100%;
   min-width: 0;
-  aspect-ratio: 2 / 3;
-  min-height: 120px;
+  aspect-ratio: auto;
+  min-height: 0;
   container: result-card / inline-size;
   align-content: start;
   border-radius: var(--apple-radius-control);
 }
 
 /* 标记尺寸与正文预留共用控件令牌，避免触控和大字号下重叠。 */
-.result-fullscreen .media-result-grid.fullscreen .media-result-card[data-result-mark-index]:has(> .result-mark-toggle) {
+.result-fullscreen :is(.media-result-grid.fullscreen, .text-result-preview.fullscreen) .media-result-card[data-result-mark-index]:has(> .result-mark-toggle) {
   padding-bottom: calc(var(--apple-control-height) + var(--apple-space-3));
   cursor: pointer;
 }
