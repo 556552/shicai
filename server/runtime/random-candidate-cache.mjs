@@ -51,27 +51,27 @@ export async function cachedRandomCandidateBundle(key, loader, options = {}) {
   if (cached) deleteEntry(key, cached)
 
   const loadGeneration = generation
-  const promise = Promise.resolve().then(loader)
-  const entry = { bytes: 0, expiresAt: now + RANDOM_CANDIDATE_CACHE_TTL_MS, promise }
-  entries.set(key, entry)
-  trimEntries()
-  try {
-    const value = await promise
+  // 在途加载不按结果 TTL 过期；所有等待者共享失效复核后的 Promise，不能直接拿到旧结果。
+  const entry = { bytes: 0, expiresAt: Infinity, promise: null }
+  entry.promise = Promise.resolve().then(loader).then((value) => {
     if (generation !== loadGeneration) {
       if (entries.get(key) === entry) deleteEntry(key, entry)
-      // 中文注释：失效期间完成的旧查询不能返回给调用方；复用新代加载或重新读取一次。
       return cachedRandomCandidateBundle(key, loader, options)
     }
     if (entries.get(key) === entry) {
       entry.bytes = Math.max(0, Math.floor(Number(options.estimateBytes?.(value)) || 0))
+      entry.expiresAt = Date.now() + RANDOM_CANDIDATE_CACHE_TTL_MS
       cachedBytes += entry.bytes
       trimEntries()
     }
     return value
-  } catch (error) {
+  }).catch((error) => {
     if (entries.get(key) === entry) deleteEntry(key, entry)
     throw error
-  }
+  })
+  entries.set(key, entry)
+  trimEntries()
+  return entry.promise
 }
 
 function sweepExpiredEntries(now) {

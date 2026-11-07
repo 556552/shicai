@@ -91,3 +91,16 @@ for (const [name, label] of [['直接复制', '复制当前内容'], ['嵌套复
     await expect(button).toHaveAccessibleDescription('原有说明 更新说明')
   })
 }
+
+test('segmented controls leave composition and modified shortcuts to the caller', async ({ page }) => {
+  await mountControls(page)
+  const first = page.getByRole('radiogroup', { name: '显示方式' }).getByRole('radio', { name: '第一项' })
+  await first.focus()
+  for (const modifiers of [{ isComposing: true }, { keyCode: 229 }, { metaKey: true }, { ctrlKey: true }, { altKey: true }]) {
+    await first.dispatchEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', ...modifiers })
+    await expect(first).toBeChecked()
+    await expect(first).toBeFocused()
+  }
+  await first.press('ArrowRight')
+  await expect(page.getByRole('radio', { name: '第二项' })).toBeChecked()
+})

@@ -40,8 +40,9 @@ export function mergeAppResourceRefreshEvent(
       groupIds: mergeGroupIds(current?.groupIds, groupIds),
       name: resource.name,
       version: Math.max(resource.version, current?.version ?? 0),
-      ...((current?.patches?.length || resource.patch)
-        ? { patches: [...(current?.patches ?? []), ...(resource.patch ? [resource.patch] : [])] }
+      // 任一完整失效都优先于局部补丁，避免重连快照被随后单条更新缩窄。
+      ...(resource.patch && (!current || current.patches?.length)
+        ? { patches: [...(current?.patches ?? []), resource.patch] }
         : {}),
     })
   }

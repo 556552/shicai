@@ -382,19 +382,7 @@ export function useOfflineEditQueue({
     if (!browserMode || !datasetReady || !isOnline || !accessUnlocked || syncingRef.current) return
     const processingScope = offlineQueueScope()
     const syncController = new AbortController()
-    const selectedIds = ids?.length ? new Set(ids) : null
-    const candidates = (await readOfflineEditQueue(processingScope)).filter((entry) =>
-      (!selectedIds || selectedIds.has(entry.id))
-      && (
-        entry.status === 'pending'
-        || (includeFailed && entry.status === 'failed')
-        || (rebaseConflicts && entry.status === 'conflict' && entry.serverRevision)
-      ),
-    )
-    if (!candidates.length) {
-      await refresh()
-      return
-    }
+    // 读取 IndexedDB 前占用同步槽，自动同步与手动重试不能同时派发同一队列。
     syncingRef.current = true
     syncAbortControllerRef.current = syncController
     setSyncing(true)
@@ -404,6 +392,16 @@ export function useOfflineEditQueue({
     let conflictEntries = 0
     const entityRevisions = new Map<string, number>()
     try {
+      const selectedIds = ids?.length ? new Set(ids) : null
+      const candidates = (await readOfflineEditQueue(processingScope)).filter((entry) =>
+        (!selectedIds || selectedIds.has(entry.id))
+        && (
+          entry.status === 'pending'
+          || (includeFailed && entry.status === 'failed')
+          || (rebaseConflicts && entry.status === 'conflict' && entry.serverRevision)
+        ),
+      )
+      if (!candidates.length) return
       for (const entry of candidates) {
         if (syncController.signal.aborted || offlineQueueScope() !== processingScope) break
         const claimedEntry = await claimOfflineEditQueueEntry(
@@ -467,6 +465,11 @@ export function useOfflineEditQueue({
         setNotice(`离线队列有 ${conflictEntries} 项发生版本冲突，请确认后按本机版本重试`)
       } else if (failedEntries) {
         setNotice(`离线队列有 ${failedEntries} 项同步失败，请检查后重试`)
+      }
+    } catch (error) {
+      // 本地队列读取/落盘失败同样保留记录并释放槽位，自动同步不能留下未处理拒绝。
+      if (!syncController.signal.aborted && offlineQueueScope() === processingScope) {
+        setNotice(`离线队列同步失败：${errorMessage(error)}`)
       }
     } finally {
       if (syncAbortControllerRef.current === syncController) syncAbortControllerRef.current = null

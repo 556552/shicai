@@ -1,0 +1,133 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { OfflineEditQueueEntry } from './offlineEditQueue'
+
+const harness = vi.hoisted(() => ({
+  cleanups: [] as Array<() => void>,
+  scope: 'dataset-a',
+  readQueue: vi.fn(),
+  readState: vi.fn(),
+  claim: vi.fn(),
+  dispatch: vi.fn<(command: string, payload: Record<string, unknown>, options?: unknown) => Promise<{ revision: number }>>(),
+  remove: vi.fn(),
+  advance: vi.fn(),
+}))
+vi.mock('react', () => ({
+  useCallback: (callback: unknown) => callback,
+  useMemo: (factory: () => unknown) => factory(),
+  useRef: (current: unknown) => ({ current }),
+  useState: <T,>(initial: T | (() => T)) => [typeof initial === 'function' ? (initial as () => T)() : initial, vi.fn()],
+  useEffect: (effect: () => void | (() => void)) => {
+    const cleanup = effect()
+    if (cleanup) harness.cleanups.push(cleanup)
+  },
+}))
+vi.mock('./backendHooks', () => ({ dispatchOfflineMutationCommandBackend: harness.dispatch }))
+vi.mock('./appSupport', () => ({ errorMessage: (error: unknown) => error instanceof Error ? error.message : String(error) }))
+vi.mock('../serverEvents', () => ({ subscribeServerChanges: () => () => undefined }))
+vi.mock('./offlineQueueScope', () => ({
+  OFFLINE_QUEUE_SCOPE_CHANGED_EVENT: 'offline-scope-changed',
+  isOfflineDatasetReplacementCommand: () => false,
+  offlineQueueScope: () => harness.scope,
+  rotateOfflineQueueDatasetScope: vi.fn(),
+}))
+vi.mock('./offlineEditQueue', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./offlineEditQueue')>(),
+  readOfflineEditQueue: harness.readQueue,
+  readOfflineEditQueueState: harness.readState,
+  claimOfflineEditQueueEntry: harness.claim,
+  removeOfflineEditQueueEntry: harness.remove,
+  advanceOfflineEntityRevision: harness.advance,
+}))
+import { useOfflineEditQueue } from './useOfflineEditQueue'
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => { resolve = done })
+  return { promise, resolve }
+}
+const entry = (id: string): OfflineEditQueueEntry => ({
+  id, scope: 'dataset-a', compactKey: null, target: 'material', command: 'update_item',
+  payload: { id: 1, value: id }, description: '素材编辑', entityKey: 'material:1', expectedRevision: 2,
+  status: 'pending', createdAt: '', updatedAt: '', attemptCount: 0,
+  lastAttemptAt: null, errorMessage: null, serverRevision: null,
+})
+function QueueHarness() {
+  const setNotice = vi.fn()
+  const loadDataForGroup = vi.fn().mockResolvedValue(true)
+  const queue = useOfflineEditQueue({
+    browserMode: true, accessUnlocked: true, datasetReady: true, isOnline: true,
+    selectedGroupId: 1, clearUploadProgress: vi.fn(), loadDataForGroup,
+    setBusy: vi.fn(), setIsOnline: vi.fn(), setNotice,
+  })
+  return { ...queue, setNotice, loadDataForGroup }
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.clearAllMocks()
+  harness.scope = 'dataset-a'
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout, clearTimeout, localStorage: { getItem: () => null } }))
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }))
+  harness.readQueue.mockResolvedValue([])
+  harness.readState.mockResolvedValue({ entries: [], isolatedCount: 0 })
+  harness.dispatch.mockResolvedValue({ revision: 3 })
+  harness.remove.mockResolvedValue(undefined)
+  harness.advance.mockResolvedValue(undefined)
+  harness.claim.mockImplementation((id: string, _scope: string, revision: (entry: OfflineEditQueueEntry) => number) => {
+    const value = entry(id)
+    return Promise.resolve({ ...value, expectedRevision: revision(value) })
+  })
+})
+afterEach(() => {
+  harness.cleanups.splice(0).forEach((cleanup) => cleanup())
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+describe('offline queue synchronization admission', () => {
+  it('admits one sync before IndexedDB finishes and keeps entity revisions in order', async () => {
+    const reading = deferred<OfflineEditQueueEntry[]>()
+    harness.readQueue.mockReturnValue(reading.promise)
+    const queue = QueueHarness()
+    const first = queue.sync()
+    const second = queue.retryEntries(['second'])
+    reading.resolve([entry('first'), entry('second')])
+    await Promise.all([first, second])
+    expect(harness.readQueue).toHaveBeenCalledTimes(1)
+    expect(harness.dispatch.mock.calls.map(([, payload]) => [payload.requestId, payload.expectedRevision])).toEqual([
+      ['first', 2], ['second', 3],
+    ])
+    expect(queue.loadDataForGroup).toHaveBeenCalledTimes(1)
+  })
+
+  it('releases admission after an empty queue', async () => {
+    const queue = QueueHarness()
+    await queue.sync()
+    await queue.sync()
+    expect(harness.readQueue).toHaveBeenCalledTimes(2)
+    expect(harness.dispatch).not.toHaveBeenCalled()
+  })
+
+  it('reports an IndexedDB read failure and allows a later retry', async () => {
+    harness.readQueue.mockRejectedValueOnce(new Error('读取离线队列失败'))
+    const queue = QueueHarness()
+    await expect(queue.sync()).resolves.toBeUndefined()
+    expect(queue.setNotice).toHaveBeenCalledWith('离线队列同步失败：读取离线队列失败')
+    await queue.sync()
+    expect(harness.readQueue).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not dispatch entries when the dataset changes during the read', async () => {
+    const reading = deferred<OfflineEditQueueEntry[]>()
+    harness.readQueue.mockReturnValue(reading.promise)
+    const queue = QueueHarness()
+    const pending = queue.sync()
+    harness.scope = 'dataset-b'
+    window.dispatchEvent(new Event('offline-scope-changed'))
+    reading.resolve([entry('first')])
+    await pending
+    expect(harness.dispatch).not.toHaveBeenCalled()
+    expect(queue.loadDataForGroup).not.toHaveBeenCalled()
+    expect(queue.setNotice).not.toHaveBeenCalled()
+  })
+})

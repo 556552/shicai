@@ -75,6 +75,32 @@ describe('application resource refresh coordination', () => {
     expect(pending.get('quote-usage')?.version).toBe(3)
   })
 
+  it.each([false, true])('keeps a full invalidation when mixed with patches (snapshot first: %s)', (snapshotFirst) => {
+    const pending = new Map<string, AppResourceRefreshEntry>()
+    const latestVersions = new Map<string, number>()
+    const patch = invalidation([{
+      name: 'quote-usage', version: snapshotFirst ? 8 : 7,
+      patch: { quoteClick: { id: 7, clickCount: 3, lastClickedAt: null } },
+    }])
+    const snapshot = invalidation([
+      { name: 'quote-usage', version: snapshotFirst ? 7 : 8 },
+      { name: 'materials', version: 2, scope: { groupIds: [3] } },
+    ], 'snapshot')
+    for (const event of snapshotFirst ? [snapshot, patch] : [patch, snapshot]) {
+      mergeAppResourceRefreshEvent(pending, latestVersions, event)
+    }
+    // 重连快照可能还包含其他语录的变化，不能被单条计数补丁缩窄。
+    expect(pending.get('quote-usage')).toEqual({ name: 'quote-usage', version: 8, groupIds: null })
+    expect(pending.get('materials')).toEqual({ name: 'materials', version: 2, groupIds: [3] })
+    expect(latestVersions.get('quote-usage')).toBe(8)
+    mergeAppResourceRefreshEvent(pending, latestVersions, invalidation([{
+      name: 'quote-usage', version: 9,
+      patch: { quoteClick: { id: 8, clickCount: 5, lastClickedAt: null } },
+    }]))
+    expect(pending.get('quote-usage')?.patches).toBeUndefined()
+    expect(pending.get('quote-usage')?.version).toBe(9)
+  })
+
   it('retains a failed full refresh and schedules a bounded retry', () => {
     expect(refreshSource).toContain('fullPending = true\n              break')
     expect(refreshSource).toContain('Math.max(1000, debounceMs)')

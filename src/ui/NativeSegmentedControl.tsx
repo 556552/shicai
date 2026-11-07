@@ -83,7 +83,9 @@ export function NativeSegmentedControl<T extends string>({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    if (!enabledIndexes.length) return
+    // 输入法候选与系统组合键不能切换业务视图；保留普通方向键的原生分段导航。
+    if (!enabledIndexes.length || event.defaultPrevented || event.nativeEvent.isComposing
+      || event.nativeEvent.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey) return
     const position = enabledIndexes.indexOf(index)
     switch (event.key) {
       case 'ArrowRight':

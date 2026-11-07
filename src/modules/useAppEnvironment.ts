@@ -158,6 +158,10 @@ export function useInspectorKeyboardControls({
 }) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // 中文注释：组合输入、局部弹层及已处理的按键保留给当前交互，避免误操作底层检查器。
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.repeat) return
+      if (event.target instanceof Element
+        && event.target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [data-dialog-escape="local"]')) return
       if (isInspectorKeyboardShortcut(event)) {
         event.preventDefault()
         if (inspectorVisible) closeInspector()

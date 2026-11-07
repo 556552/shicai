@@ -356,7 +356,8 @@ describe('offline snapshots', () => {
     expect(serviceWorkerSource).toContain("'load_config_templates'")
     expect(serviceWorkerSource).toContain("request.headers.get('x-offline-scope')")
     expect(serviceWorkerSource).toContain('db.close()')
-    expect(serviceWorkerSource).toContain('cache.delete(request).then(() => cache.put(request, lruCopy))')
+    expect(serviceWorkerSource).toContain('cache.put(request, lruCopy)')
+    expect(serviceWorkerSource).not.toContain('cache.delete(request).then(')
     expect(serviceWorkerSource).not.toContain('response.status < 500')
   })
 

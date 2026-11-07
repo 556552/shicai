@@ -162,6 +162,9 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
       return resource && isCurrent(name, resource.version)
     }
     const fullDataStillCurrent = refs.dataLoadRequest.current === appDataRequestId
+    // 补丁与整份资源快照使用相同的新旧判定，不能把旧数据集的点击计数写进新快照。
+    const currentQuoteUsagePatches = fullDataStillCurrent && quoteUsageResource
+      && isCurrent('quote-usage', quoteUsageResource.version) ? quoteUsagePatches : []
     const latestView = viewRef.current
     const materialResponsePatch = fullDataStillCurrent && currentVersion('materials')
       ? response?.resources.materials
@@ -191,7 +194,7 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
     const tagsPatch = fullDataStillCurrent && currentVersion('tags') ? response?.resources.tags : undefined
     const memoryPatch = fullDataStillCurrent && currentVersion('memory') ? response?.resources.memory : undefined
     const settingsPatch = fullDataStillCurrent && currentVersion('settings') ? response?.resources.settings : undefined
-    if (materialsPatch || historyPatch || quotesPatch || tagsPatch || memoryPatch || settingsPatch || quoteUsagePatches.length) {
+    if (materialsPatch || historyPatch || quotesPatch || tagsPatch || memoryPatch || settingsPatch || currentQuoteUsagePatches.length) {
       setters.setData((current) => {
         if (!current) return current
         let next = current
@@ -214,8 +217,8 @@ export function useAppDataResourceSync(options: ResourceSyncOptions) {
           quotes: Boolean(quotesPatch),
           tags: Boolean(tagsPatch),
         })
-        if (quoteUsagePatches.length) {
-          const usageById = new Map(quoteUsagePatches.map((patch) => [patch.id, patch]))
+        if (currentQuoteUsagePatches.length) {
+          const usageById = new Map(currentQuoteUsagePatches.map((patch) => [patch.id, patch]))
           next = {
             ...next,
             quoteItems: next.quoteItems.map((item) => {

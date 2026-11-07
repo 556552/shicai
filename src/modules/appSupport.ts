@@ -1325,6 +1325,7 @@ export const IMAGE_THUMBNAIL_MAX_DIMENSION = 360
 export const IMAGE_THUMBNAIL_QUALITY = 0.72
 export const FOCUSABLE_SELECTOR = [
   'a[href]',
+  'details > summary:first-of-type',
   'button:not([disabled])',
   'textarea:not([disabled])',
   'input:not([disabled])',
@@ -1745,10 +1746,13 @@ function cachedValueByteSize(value: unknown, seen: WeakSet<object>): number {
 export function focusableElements(root: HTMLElement) {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
     .filter((element) =>
-      !element.hasAttribute('disabled') &&
-      element.getAttribute('aria-hidden') !== 'true' &&
-      element.tabIndex !== -1 &&
-      element.offsetParent !== null,
+      // :disabled 包含 fieldset 继承禁用（保留首个 legend 例外），隐藏子树不参与 Tab 循环。
+      !element.matches(':disabled') &&
+      !element.closest('[hidden], [inert], [aria-hidden="true"], details:not([open]) > :not(summary:first-of-type)') &&
+      element.tabIndex >= 0 &&
+      // fixed 控件的 offsetParent 可为空；实际布局盒与可见性才决定是否可聚焦。
+      element.getClientRects().length > 0 &&
+      getComputedStyle(element).visibility === 'visible',
     )
 }
 
