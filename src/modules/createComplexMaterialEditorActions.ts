@@ -54,7 +54,7 @@ type CreateComplexMaterialEditorActionsOptions = {
     runAction: (action: () => Promise<void>) => Promise<boolean>
   }
   refs: {
-    request: { current: { sequence: number; controller: AbortController | null } }
+    request: { current: { sequence: number; controller: AbortController | null; pendingPaste?: Promise<unknown>; latestState?: CreateComplexMaterialEditorActionsOptions['state'] } }
     imageInput: RefObject<HTMLInputElement | null>
     textarea: RefObject<HTMLTextAreaElement | null>
   }
@@ -82,6 +82,8 @@ export function createComplexMaterialEditorActions({
   state,
 }: CreateComplexMaterialEditorActionsOptions) {
   const maxImagesPerMaterial = positiveLimit(config.maxImagesPerMaterial, MAX_IMAGES_PER_MATERIAL)
+  // 动作工厂每次渲染更新快照；等待粘贴后保存必须读取最新正文和图片。
+  refs.request.current.latestState = state
 
   function invalidateRequest() {
     refs.request.current.controller?.abort()
@@ -180,44 +182,62 @@ export function createComplexMaterialEditorActions({
   }
 
   function handleComplexEditorTextPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
-    void pasteRichTextAtSelection(event, {
-      currentValue: state.complexEditorText,
+    const request = refs.request.current
+    const sequence = request.sequence
+    const isCurrent = () => refs.request.current.sequence === sequence
+    const paste = pasteRichTextAtSelection(event, {
+      currentValue: refs.textarea.current?.value ?? state.complexEditorText,
       imagePrefix: 'pasted-edit-image',
       targetRef: refs.textarea,
       update: setters.setComplexEditorText,
       onImages: addComplexEditorImages,
       onNotice: setters.setNotice,
+      isCurrent,
     })
+    const pending = Promise.all([request.pendingPaste, paste]).catch((error) => {
+      if (isCurrent()) setters.setNotice(`粘贴处理失败：${errorMessage(error)}`)
+    }).finally(() => {
+      if (request.pendingPaste === pending) request.pendingPaste = undefined
+    })
+    request.pendingPaste = pending
+    return pending
   }
 
   async function saveComplexMaterialEditor(override?: ComplexMaterialEditorSaveOverride) {
-    if (!state.complexEditorItem) return
-    const text = override?.text ?? state.complexEditorText
+    const request = refs.request.current
+    const sequence = request.sequence
+    if (request.pendingPaste) {
+      while (request.pendingPaste !== undefined) await request.pendingPaste
+      await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+    }
+    if (refs.request.current.sequence !== sequence) return
+    const current = request.latestState ?? state
+    if (!current.complexEditorItem) return
+    const text = override?.text ?? refs.textarea.current?.value ?? current.complexEditorText
     if (
       !text.trim()
-      && !state.complexEditorAssets.length
-      && !state.complexEditorNewImages.length
+      && !current.complexEditorAssets.length
+      && !current.complexEditorNewImages.length
     ) {
       setters.setNotice('素材必须包含文本或图片')
       return
     }
 
-    const item = state.complexEditorItem
-    const sequence = refs.request.current.sequence
+    const item = current.complexEditorItem
     await persistence.runAction(async () => {
-      const newImages = await materialImagePayloads(state.complexEditorNewImages, (done, total, label) =>
+      const newImages = await materialImagePayloads(current.complexEditorNewImages, (done, total, label) =>
         setters.setUploadProgress({ done, total, label }),
       )
       const result = await backend.updateComplexItem({
         id: item.id,
-        title: state.complexEditorTitle,
+        title: current.complexEditorTitle,
         text,
         ...(override?.tags === undefined ? {} : { tags: override.tags }),
-        enabled: state.complexEditorEnabled,
-        weight: normalizedWeight(state.complexEditorWeight),
-        keepAssetIds: state.complexEditorAssets.map((asset) => asset.id),
+        enabled: current.complexEditorEnabled,
+        weight: normalizedWeight(current.complexEditorWeight),
+        keepAssetIds: current.complexEditorAssets.map((asset) => asset.id),
         newImages,
-        customFields: state.customFields,
+        customFields: current.customFields,
         autoDeduplicate: config.autoDeduplicate,
         expectedRevision: item.revision,
         requestId: randomId(),

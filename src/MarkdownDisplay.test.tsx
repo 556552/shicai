@@ -65,6 +65,22 @@ describe('MarkdownDisplay', () => {
     expect(html).toContain('int main()')
   })
 
+  it('renders nested fence examples and indented LaTeX without rewriting their code', () => {
+    for (const source of [
+      '````example\n```tex\n\\frac{a}{b}\n```\n````',
+      '    \\frac{a}{b}\n    \\sqrt{x}',
+    ]) {
+      const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
+        source,
+        config: { highlightCode: false },
+      }))
+      expect(html).toContain('display-code-block')
+      expect(html).toContain('\\frac{a}{b}')
+      expect(html).not.toContain('$$')
+      expect(html).not.toContain('katex')
+    }
+  })
+
   it('keeps Mermaid fenced blocks on the diagram renderer path', () => {
     const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
       source: '```mermaid\nflowchart TD\n  A --> B\n```',

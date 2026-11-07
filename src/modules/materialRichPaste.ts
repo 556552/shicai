@@ -8,6 +8,7 @@ import { dateStamp, imageFileExtension } from './appSupport'
 
 type TextInputElement = HTMLTextAreaElement | HTMLInputElement
 type TextAreaRef = { current: TextInputElement | null }
+const pendingFieldPastes = new WeakMap<TextInputElement, Promise<void>>()
 
 type BulkMaterialPasteOptions = {
   currentValue: string
@@ -27,6 +28,7 @@ type RichTextPasteOptions = {
   onImages: (files: File[]) => void
   onNotice: (message: string) => void
   onSourceArtifact?: (artifact: SourceArtifactDraft) => void
+  isCurrent?: () => boolean
 }
 
 export function clipboardImageFiles(event: ClipboardEvent, prefix: string) {
@@ -59,43 +61,39 @@ export async function pasteBulkMaterial(
   const plainText = event.clipboardData.getData('text/plain')
   const preservePlainDocument = !html && pastedDocumentNeedsSingleMaterial(plainText)
   const hasText = Boolean(html || plainText)
-  if (files.length && !hasText) {
-    const sourceArtifact = captureClipboardSourceArtifact(event.clipboardData, files)
-    event.preventDefault()
-    event.stopPropagation()
-    options.onImages(files)
-    const artifact = withCanonicalSourceText(await sourceArtifact, '', files)
-    if (artifact) options.onSourceArtifact?.(artifact)
-    options.onSwitchToComplex()
-    options.onNotice(`已粘贴 ${files.length} 张图片并切换为复杂素材`)
-    return true
-  }
   if (!files.length && !html && !preservePlainDocument) return false
+  const turn = queueFieldPaste(textarea)
+  const insertText = captureTextareaInsertion(options.currentValue, textarea)
   const sourceArtifact = captureClipboardSourceArtifact(event.clipboardData, files)
   event.preventDefault()
   event.stopPropagation()
-  const rich = await convertPastedRichText(html, plainText)
-  const persistedImages = rich.inlinedImages ?? 0
-  if (files.length) options.onImages(files)
-  const pastedText = rich.text || plainText
-  const pasted = replaceTextareaSelection(options.currentValue, textarea, pastedText).value
-  options.onRichText(pasted)
-  const artifact = withCanonicalSourceText(await sourceArtifact, pasted, files)
-  if (artifact) options.onSourceArtifact?.(artifact)
-  options.onSwitchToComplex()
-  options.onNotice(files.length
-    ? `已同时粘贴 ${files.length} 张图片和文本，并切换为复杂素材`
-    : persistedImages
-      ? `已把 ${persistedImages} 张图片落到本地并切换为单条复杂素材`
-    : rich.htmlTooLarge
-      ? '富文本内容较大，已尽量转换可识别部分；原文过长处已降级，避免页面长时间无响应'
-    : rich.mathCount
-      ? `已保留 ${rich.mathCount} 处公式并切换为单条复杂素材`
-      : preservePlainDocument
-        ? '检测到整篇讲义或结构化内容，已作为单条复杂素材保留'
-        : '已识别多段富文本并切换为单条复杂素材')
-  options.onFocusComplex()
-  return true
+  try {
+    const rich = hasText ? await convertPastedRichText(html, plainText) : null
+    const original = await sourceArtifact
+    await turn.previous
+    if (files.length) options.onImages(files)
+    const pastedText = rich?.text || plainText
+    // 同一批量框连续粘贴时，原输入只合并一次，其余正文按接受顺序加入复杂素材。
+    const pasted = rich ? turn.previous ? pastedText : insertText(pastedText).value : ''
+    if (rich) options.onRichText(pasted)
+    const artifact = withCanonicalSourceText(original, pasted, files)
+    if (artifact) options.onSourceArtifact?.(artifact)
+    options.onSwitchToComplex()
+    const persistedImages = rich?.inlinedImages ?? 0
+    options.onNotice(files.length
+      ? hasText ? `已同时粘贴 ${files.length} 张图片和文本，并切换为复杂素材` : `已粘贴 ${files.length} 张图片并切换为复杂素材`
+      : persistedImages
+        ? `已把 ${persistedImages} 张图片落到本地并切换为单条复杂素材`
+      : rich?.htmlTooLarge
+        ? '富文本内容较大，已尽量转换可识别部分；原文过长处已降级，避免页面长时间无响应'
+      : rich?.mathCount
+        ? `已保留 ${rich.mathCount} 处公式并切换为单条复杂素材`
+        : preservePlainDocument
+          ? '检测到整篇讲义或结构化内容，已作为单条复杂素材保留'
+          : '已识别多段富文本并切换为单条复杂素材')
+    options.onFocusComplex()
+    return true
+  } finally { turn.release() }
 }
 
 export async function pasteRichTextAtSelection(
@@ -110,6 +108,7 @@ export async function pasteRichTextAtSelection(
     onNotice: options.onNotice,
     onSourceArtifact: options.onSourceArtifact,
     targetRef: options.targetRef,
+    isCurrent: options.isCurrent,
   })
 }
 
@@ -123,9 +122,13 @@ export async function pasteMarkdownIntoField(
     onNotice?: (message: string) => void
     onSourceArtifact?: (artifact: SourceArtifactDraft) => void
     targetRef?: TextAreaRef
+    isCurrent?: () => boolean
   },
 ) {
   const field = event.currentTarget
+  const previousPaste = pendingFieldPastes.get(field)
+  const insertText = captureTextareaInsertion(options.currentValue, field, Boolean(previousPaste))
+  const isCurrent = () => options.isCurrent?.() !== false && (!options.targetRef || options.targetRef.current === field)
   const files = clipboardImageFiles(event, options.imagePrefix ?? 'field-image')
   const html = event.clipboardData.getData('text/html')
   const plainText = event.clipboardData.getData('text/plain')
@@ -134,32 +137,46 @@ export async function pasteMarkdownIntoField(
   const sourceArtifact = captureClipboardSourceArtifact(event.clipboardData, files)
   event.preventDefault()
   event.stopPropagation()
-  if (files.length) options.onImages?.(files)
-  const rich = html || preservePlainDocument
-    ? await convertPastedRichText(html, plainText)
-    : { text: plainText, usedHtml: false, structured: false, mathCount: 0 }
-  const pastedText = rich.text || plainText
-  const insertion = pastedText
-    ? replaceTextareaSelection(options.currentValue, field, pastedText)
-    : null
-  if (insertion) options.update(insertion.value)
-  const artifact = withCanonicalSourceText(await sourceArtifact, insertion?.value ?? options.currentValue, files)
-  if (artifact) options.onSourceArtifact?.(artifact)
-  const target = options.targetRef?.current ?? field
-  window.requestAnimationFrame(() => {
-    target.focus()
-    if (insertion && 'setSelectionRange' in target) target.setSelectionRange(insertion.cursor, insertion.cursor)
-  })
-  options.onNotice?.(files.length && pastedText
-    ? `已同时粘贴 ${files.length} 张图片和文本内容`
-    : files.length
-      ? `已粘贴 ${files.length} 张图片`
-      : rich.htmlTooLarge
-        ? '富文本内容较大，已尽量转换可识别部分，避免页面长时间无响应'
-      : rich.mathCount
-        ? `已从富文本保留 ${rich.mathCount} 处公式和原始结构`
-        : '已按 Markdown 保留粘贴内容的标题、列表、表格、链接和代码结构')
-  return true
+  // 同一文本框的转换可并行，但提交严格按粘贴顺序，避免慢图片让段落倒序。
+  const turn = queueFieldPaste(field)
+  try {
+    const rich = html || preservePlainDocument
+      ? await convertPastedRichText(html, plainText)
+      : { text: plainText, usedHtml: false, structured: false, mathCount: 0 }
+    const original = await sourceArtifact
+    await previousPaste
+    if (!isCurrent()) return false
+    if (files.length) options.onImages?.(files)
+    const pastedText = rich.text || plainText
+    const insertion = pastedText
+      ? insertText(pastedText)
+      : null
+    if (insertion) {
+      // React 状态提交前也同步字段，连续完成的粘贴不会读取同一份旧正文。
+      field.value = insertion.value
+      options.update(insertion.value)
+    }
+    const artifact = withCanonicalSourceText(original, insertion?.value ?? field.value, files)
+    if (artifact) options.onSourceArtifact?.(artifact)
+    const target = options.targetRef?.current ?? field
+    window.requestAnimationFrame(() => {
+      if (!isCurrent()) return
+      target.focus()
+      if (insertion && 'setSelectionRange' in target) target.setSelectionRange(insertion.cursor, insertion.cursor)
+    })
+    options.onNotice?.(files.length && pastedText
+      ? `已同时粘贴 ${files.length} 张图片和文本内容`
+      : files.length
+        ? `已粘贴 ${files.length} 张图片`
+        : rich.htmlTooLarge
+          ? '富文本内容较大，已尽量转换可识别部分，避免页面长时间无响应'
+        : rich.mathCount
+          ? `已从富文本保留 ${rich.mathCount} 处公式和原始结构`
+          : '已按 Markdown 保留粘贴内容的标题、列表、表格、链接和代码结构')
+    return true
+  } finally {
+    turn.release()
+  }
 }
 
 export function pastedDocumentNeedsSingleMaterial(text: string) {
@@ -177,10 +194,43 @@ export function pastedDocumentNeedsSingleMaterial(text: string) {
   return isolatedValues >= 2 && /(?:公式|基期量|增长率|分子|分母|所以|于是|先算)/.test(source)
 }
 
-function replaceTextareaSelection(value: string, textarea: TextInputElement, insertion: string) {
+function queueFieldPaste(field: TextInputElement) {
+  const previous = pendingFieldPastes.get(field)
+  let complete!: () => void
+  const pending = new Promise<void>((resolve) => { complete = resolve })
+  pendingFieldPastes.set(field, pending)
+  return { previous, release: () => {
+    complete()
+    if (pendingFieldPastes.get(field) === pending) pendingFieldPastes.delete(field)
+  } }
+}
+
+/** 转换/下载前固定选区；异步期间的输入通过共同前后缀定位，不能被旧快照覆盖。 */
+function captureTextareaInsertion(value: string, textarea: TextInputElement, afterPendingPaste = false) {
   const start = Number.isFinite(textarea.selectionStart) ? Number(textarea.selectionStart) : value.length
   const end = Number.isFinite(textarea.selectionEnd) ? Number(textarea.selectionEnd) : start
-  return { value: `${value.slice(0, start)}${insertion}${value.slice(end)}`, cursor: start + insertion.length }
+  return (insertion: string) => {
+    const current = textarea.value
+    let from = start
+    let to = end
+    if (current !== value) {
+      let prefix = 0
+      while (prefix < value.length && prefix < current.length && value[prefix] === current[prefix]) prefix += 1
+      let suffix = 0
+      while (suffix < value.length - prefix && suffix < current.length - prefix && value[value.length - suffix - 1] === current[current.length - suffix - 1]) suffix += 1
+      if (end > prefix || (afterPendingPaste && start === end && start === prefix && value.length - suffix === prefix)) {
+        if (start >= value.length - suffix) {
+          from += current.length - value.length
+          to += current.length - value.length
+        } else {
+          // 用户已改写选区时保留新输入，只在原位置插入，避免猜测后删除正文。
+          from = Math.min(start, prefix)
+          to = from
+        }
+      }
+    }
+    return { value: `${current.slice(0, from)}${insertion}${current.slice(to)}`, cursor: from + insertion.length }
+  }
 }
 
 async function convertPastedRichText(html: string, plainText: string): Promise<RichClipboardResult & { inlinedImages?: number }> {

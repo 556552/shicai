@@ -210,6 +210,41 @@ describe('imported display math environments and hard wraps', () => {
 })
 
 describe('prepare markdown display source', () => {
+  it('preserves shorter and non-closing fences inside literal code', () => {
+    for (const marker of ['`', '~']) {
+      const outer = marker.repeat(4)
+      const inner = marker.repeat(3)
+      const source = [
+        `${outer}example`,
+        `${inner}tex`,
+        '\\frac{a}{b}',
+        inner,
+        `${outer}not-a-closer`,
+        '\\begin{aligned}',
+        'x &= 1',
+        '\\end{aligned}',
+        'this line is deliberately long enough to trigger hard wrap joining',
+        'and must remain on its own line inside the code example',
+        outer,
+      ].join('\n')
+      expect(prepareMarkdownDisplaySource(`${source}\n\n\\frac{1}{2}`)).toBe(`${source}\n\n$$\n\\frac{1}{2}\n$$`)
+    }
+  })
+
+  it('keeps indented LaTeX and long code lines intact', () => {
+    for (const indent of ['    ', '\t']) {
+      const source = [
+        `${indent}\\frac{a}{b}`,
+        `${indent}\\begin{aligned}`,
+        `${indent}x &= 1`,
+        `${indent}\\end{aligned}`,
+        `${indent}this line is deliberately long enough to trigger hard wrap joining`,
+        `${indent}and must remain on its own line inside the code example`,
+      ].join('\n')
+      expect(prepareMarkdownDisplaySource(`${source}\n\n\\frac{1}{2}`)).toBe(`${source}\n\n$$\n\\frac{1}{2}\n$$`)
+    }
+  })
+
   it('wraps standalone mermaid and still normalizes math after fence unwrap', () => {
     const prepared = prepareMarkdownDisplaySource('flowchart LR\nA-->B', true)
     expect(prepared).toContain('```mermaid')

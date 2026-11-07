@@ -30,11 +30,13 @@ function pasteErrorMessage(error: unknown) {
 
 export function useComplexMaterialPaste(options: ComplexMaterialPasteOptions) {
   const sourceArtifactRef = useRef(options.sourceArtifact)
+  const complexTextRef = useRef(options.complexText)
   const pendingPasteRef = useRef<Promise<boolean> | null>(null)
 
   useEffect(() => {
     sourceArtifactRef.current = options.sourceArtifact
-  }, [options.sourceArtifact])
+    complexTextRef.current = options.complexText
+  }, [options.sourceArtifact, options.complexText])
 
   async function trackPaste(pastePromise: Promise<boolean>) {
     const previousPaste = pendingPasteRef.current
@@ -59,8 +61,10 @@ export function useComplexMaterialPaste(options: ComplexMaterialPasteOptions) {
       currentValue: options.bulkTextareaRef.current?.value ?? options.bulkInput,
       onImages: options.addImages,
       onRichText: (pasted) => {
-        const current = options.complexTextAreaRef.current?.value ?? options.complexText
+        const current = options.complexTextAreaRef.current?.value ?? complexTextRef.current
         mergedText = current ? `${current}\n\n${pasted}` : pasted
+        complexTextRef.current = mergedText
+        if (options.complexTextAreaRef.current) options.complexTextAreaRef.current.value = mergedText
         options.setBulkInput('')
         options.setComplexText(mergedText)
       },
@@ -93,7 +97,7 @@ export function useComplexMaterialPaste(options: ComplexMaterialPasteOptions) {
 
   async function waitForPendingPaste() {
     if (!pendingPasteRef.current) return
-    await pendingPasteRef.current
+    while (pendingPasteRef.current !== null) await pendingPasteRef.current
     // Let the controlled textarea commit the pasted value before a following save reads it.
     await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
   }

@@ -6,8 +6,7 @@ import {
   printDisplayDocument,
   standaloneHtmlDocument,
 } from '../displayExport'
-import { visibleMarkdownCopyText } from '../markdownUtils'
-import { richHtmlFromElement, richPlainFromElement, writeRichClipboard } from '../richCopy'
+import { copyRenderedElement, richHtmlFromElement } from '../richCopy'
 import { supportsTextHighlight } from './textHighlightSupport'
 
 const RICH_COPY_FEEDBACK_MS = 1600
@@ -84,13 +83,7 @@ export function useDisplayAreaTools({ contentKey, exportName = '导出内容', p
   }, [contentKey, findAvailable])
 
   const copyRich = useCallback(async () => {
-    const source = copySourceRef.current
-    const visibleText = source ? richPlainFromElement(source) : ''
-    const text = visibleText || visibleMarkdownCopyText(plainText)
-    if (!text.trim()) return
-    const wroteRich = source
-      ? await writeRichClipboard(richHtmlFromElement(source), text)
-      : await writeRichClipboard('', text)
+    const wroteRich = await copyRenderedElement(copySourceRef.current, plainText)
     setRichCopyState(wroteRich ? 'rich' : 'plain')
   }, [plainText])
 

@@ -1844,3 +1844,35 @@ for (const width of [1440, 320]) {
     expect(fixture.saves[0].entries[0]).toMatchObject({ title: '大字号下编辑标题', text: '大字号编辑后保存的正文' })
   })
 }
+
+test('AI 富文本保留独立公式、续编号嵌套列表和代码尾部后保存', async ({ page, context }, info) => {
+  const fixture = await clipboardFixture(context)
+  const html = '<h2>AI 内容完整性</h2><p>前文<span class="katex-display" data-tex="\\frac{a}{b}">分式</span>后文</p>'
+    + '<ol start="3"><li><strong>第三步</strong><ul><li><a href="https://example.test/source">来源</a></li></ul></li><li><em>第四步</em></li></ol>'
+    + '<table><tr><th>项目</th><th>说明</th></tr><tr><td>完整表格</td><td>第一行<br>第二行</td></tr></table>'
+    + '<pre><code class="language-js">' + Array.from({ length: 24 }, (_, index) => `const value${index} = ${index};`).join('\n') + '</code></pre><p>必须保留的结尾</p>'
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main.app-ready')).toBeVisible()
+  await page.evaluate((value) => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { read: async () => [{ types: ['text/html'], getType: async () => new Blob([value], { type: 'text/html' }) }] } })
+  }, html)
+  await page.getByRole('button', { name: '读取并保存剪贴板内容', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '保存剪贴板内容' })
+  const preview = dialog.locator('.clipboard-block-preview')
+  await expect(preview.locator('h2')).toHaveText('AI 内容完整性')
+  await expect(preview.locator('.katex-display')).toHaveCount(1)
+  await expect(preview.locator('ol')).toHaveAttribute('start', '3')
+  await expect(preview.locator('ol > li > ul a')).toHaveText('来源')
+  await expect(preview.locator('ol > li > strong')).toHaveText('第三步')
+  await expect(preview.locator('td').last()).toHaveText(/第一行.*第二行/s)
+  await expect(preview).toContainText('必须保留的结尾')
+  await preview.screenshot({ path: info.outputPath('ai-content-preview.png') })
+  await dialog.getByRole('button', { name: '保存 1 条素材', exact: true }).click()
+  await expect.poll(() => fixture.saves.length).toBe(1)
+  const saved = fixture.saves[0].entries[0].text
+  expect(saved).toContain('$$\n\\frac{a}{b}\n$$')
+  expect(saved).toMatch(/3\.\s+\*\*第三步\*\*/)
+  expect(saved).toContain('[来源](https://example.test/source)')
+  expect(saved).toContain('const value23 = 23;')
+  expect(saved).toContain('必须保留的结尾')
+})

@@ -291,20 +291,33 @@ export function visibleMarkdownCopyText(text: string) {
   return output.join('\n')
 }
 
+const INDENTED_CODE_LINE = /^(?: {4}| {0,3}\t)/
+
+/** 展示归一化共用代码保护规则：较短围栏或带正文的围栏行不能关闭外层代码。 */
+function createMarkdownCodeGuard() {
+  let fence = ''
+  return (line: string) => {
+    if (fence) {
+      if (isClosingFence(line, fence)) fence = ''
+      return true
+    }
+    const opening = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/.exec(line)
+    if (opening && !(opening[1][0] === '`' && opening[2].includes('`'))) {
+      fence = opening[1]
+      return true
+    }
+    // 缩进代码的空格和 LaTeX 都属于源码，交给 Markdown 解析器保留原样。
+    return INDENTED_CODE_LINE.test(line)
+  }
+}
+
 export function normalizeMathDelimiters(text: string) {
   const wrappedEnvironments = wrapMultilineMathEnvironments(String(text ?? ''))
   const lines = wrappedEnvironments.split('\n')
-  let fence = ''
+  const isCodeLine = createMarkdownCodeGuard()
   let displayMath = false
   return lines.map((line) => {
-    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
-    if (fenceMatch) {
-      const marker = fenceMatch[1][0]
-      if (!fence) fence = marker
-      else if (fence === marker) fence = ''
-      return line
-    }
-    if (fence) return line
+    if (!displayMath && isCodeLine(line)) return line
     const completeDisplayMath = /^\s*\\\[([\s\S]*)\\\]\s*$/.exec(line)
     if (completeDisplayMath) return `$$\n${completeDisplayMath[1]}\n$$`
     if (/^\s*\\\[\s*$/.test(line)) {
@@ -345,20 +358,11 @@ function wrapMultilineMathEnvironments(text: string) {
   const lines = text.split('\n')
   const output: string[] = []
   const missingClosers = new Set<string>()
-  let fence = ''
+  const isCodeLine = createMarkdownCodeGuard()
   let displayMath = false
   for (let index = 0; index < lines.length;) {
     const line = lines[index] ?? ''
-    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
-    if (fenceMatch) {
-      const marker = fenceMatch[1][0]
-      if (!fence) fence = marker
-      else if (fence === marker) fence = ''
-      output.push(line)
-      index += 1
-      continue
-    }
-    if (fence) {
+    if (!displayMath && isCodeLine(line)) {
       output.push(line)
       index += 1
       continue
@@ -426,19 +430,11 @@ export function prepareMarkdownDisplaySource(source: string, renderMermaid = fal
 export function unwrapHardWrappedMarkdown(text: string) {
   const lines = String(text ?? '').split('\n')
   const output: string[] = []
-  let fence = ''
+  const isCodeLine = createMarkdownCodeGuard()
   let displayMath = false
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? ''
-    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
-    if (fenceMatch) {
-      const marker = fenceMatch[1][0]
-      if (!fence) fence = marker
-      else if (fence === marker) fence = ''
-      output.push(line)
-      continue
-    }
-    if (fence) {
+    if (!displayMath && isCodeLine(line)) {
       output.push(line)
       continue
     }
@@ -496,7 +492,7 @@ function hardWrapOutlinePrefix(line: string) {
 }
 
 function shouldJoinHardWrappedLines(tail: string, next: string, metrics: ReturnType<typeof hardWrapLineMetrics>) {
-  if (!next.trim() || BLOCK_LINE_PATTERN.test(next) || hasChineseOutlineSignal(next)) return false
+  if (!next.trim() || INDENTED_CODE_LINE.test(next) || BLOCK_LINE_PATTERN.test(next) || hasChineseOutlineSignal(next)) return false
   if (SENTENCE_END_PATTERN.test(tail) || / {2}$/.test(tail)) return false
   const cjkHeavy = metrics.cjkCount >= metrics.length / 2
   if (metrics.length < (cjkHeavy ? HARD_WRAP_MIN_CJK : HARD_WRAP_MIN_ASCII)) return false
@@ -1039,7 +1035,7 @@ function findClosingFence(lines: string[], start: number, openingFence: string) 
 
 function isClosingFence(line: string, openingFence: string) {
   const marker = openingFence[0]
-  const candidate = /^[ \t]{0,3}(`+|~+)[ \t]*$/.exec(line)?.[1] ?? ''
+  const candidate = /^ {0,3}(`+|~+)[ \t]*\r?$/.exec(line)?.[1] ?? ''
   return candidate.length >= openingFence.length &&
     candidate.split('').every((character) => character === marker)
 }

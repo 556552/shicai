@@ -122,7 +122,7 @@ describe('rich clipboard conversion', () => {
     `)
     expect(result.text).toContain('> **警告**')
     expect(result.text).toContain('不要把现期当基期')
-    expect(result.text).toContain('<ol start="3">')
+    expect(result.text).toMatch(/3\.\s+第三步\n4\.\s+第四步/)
     expect(result.text).toContain('| 年份 | 数量 |')
   })
 
@@ -272,6 +272,21 @@ const { createDocument } = parserModule as { createDocument: (source: string) =>
 describe('browser clipboard HTML fidelity', () => {
   beforeEach(() => vi.stubGlobal('DOMParser', class { parseFromString(value: string) { return createDocument(value) } }))
 
+  it('preserves display math and keeps inline formulas inline with browser DOM normalization', () => {
+    for (const className of ['katex-display', 'math-display', 'MathJax_Display']) {
+      const result = htmlToMarkdown(`<p>前文</p><span class="${className}"><span class="katex"><math><semantics><annotation encoding="application/x-tex">\\frac{a}{b}</annotation></semantics></math></span></span><p>尾文</p>`)
+      expect(result.text).toBe('前文\n\n$$\n\\frac{a}{b}\n$$\n\n尾文')
+      expect(result.mathCount).toBe(1)
+    }
+    expect(htmlToMarkdown('<p>行内<span class="katex" data-tex="x^2">x²</span>公式</p>').text).toBe('行内$x^2$公式')
+  })
+  it('keeps continued ordered lists nested and preserves formatting instead of escaping Markdown into HTML', () => {
+    const result = htmlToMarkdown('<ol start="3"><li><strong>第三步</strong><ul><li><a href="https://example.test/source">来源</a></li></ul></li><li><em>第四步</em> <code>x &lt; y</code></li></ol>')
+    expect(result.text).toMatch(/^3\.\s+\*\*第三步\*\*/)
+    expect(result.text).toMatch(/\n {4}-\s+\[来源\]\(https:\/\/example\.test\/source\)/)
+    expect(result.text).toMatch(/\n4\.\s+\*第四步\* `x < y`/)
+    expect(result.text).not.toContain('<li>')
+  })
   it('keeps first-row merged cells during browser header normalization', () => {
     const text = htmlToMarkdown('<table><tr><td colspan="2"><img src="https://example.test/a.png" alt="图"></td></tr></table>').text
     expect(text).toContain('<table>')

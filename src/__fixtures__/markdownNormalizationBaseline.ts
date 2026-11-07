@@ -1,4 +1,5 @@
 // 优化前的 Markdown 规范化实现，仅供行为差分测试使用。
+// 2026-11-08：仅同步长围栏、无效闭合行与缩进代码的保真修复；重复扫描和逐行拼接算法继续保留。
 import { hasUnicodeMathSignal, unicodeMathToTex } from '../unicodeMath'
 
 const MERMAID_KEYWORD_PATTERN =
@@ -296,14 +297,13 @@ export function normalizeMathDelimiters(text: string) {
   let fence = ''
   let displayMath = false
   return lines.map((line) => {
-    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
-    if (fenceMatch) {
-      const marker = fenceMatch[1][0]
-      if (!fence) fence = marker
-      else if (fence === marker) fence = ''
+    const fenceMatch = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/.exec(line)
+    if (!displayMath && fenceMatch && (fence || fenceMatch[1][0] === '~' || !fenceMatch[2].includes('`'))) {
+      if (!fence) fence = fenceMatch[1]
+      else if (isClosingFence(line, fence)) fence = ''
       return line
     }
-    if (fence) return line
+    if (fence || (!displayMath && /^(?: {4}| {0,3}\t)/.test(line))) return line
     const completeDisplayMath = /^\s*\\\[([\s\S]*)\\\]\s*$/.exec(line)
     if (completeDisplayMath) return `$$\n${completeDisplayMath[1]}\n$$`
     if (/^\s*\\\[\s*$/.test(line)) {
@@ -347,16 +347,15 @@ function wrapMultilineMathEnvironments(text: string) {
   let displayMath = false
   for (let index = 0; index < lines.length;) {
     const line = lines[index] ?? ''
-    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
-    if (fenceMatch) {
-      const marker = fenceMatch[1][0]
-      if (!fence) fence = marker
-      else if (fence === marker) fence = ''
+    const fenceMatch = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/.exec(line)
+    if (!displayMath && fenceMatch && (fence || fenceMatch[1][0] === '~' || !fenceMatch[2].includes('`'))) {
+      if (!fence) fence = fenceMatch[1]
+      else if (isClosingFence(line, fence)) fence = ''
       output.push(line)
       index += 1
       continue
     }
-    if (fence) {
+    if (fence || (!displayMath && /^(?: {4}| {0,3}\t)/.test(line))) {
       output.push(line)
       index += 1
       continue
@@ -421,15 +420,14 @@ export function unwrapHardWrappedMarkdown(text: string) {
   let displayMath = false
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? ''
-    const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line)
-    if (fenceMatch) {
-      const marker = fenceMatch[1][0]
-      if (!fence) fence = marker
-      else if (fence === marker) fence = ''
+    const fenceMatch = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/.exec(line)
+    if (!displayMath && fenceMatch && (fence || fenceMatch[1][0] === '~' || !fenceMatch[2].includes('`'))) {
+      if (!fence) fence = fenceMatch[1]
+      else if (isClosingFence(line, fence)) fence = ''
       output.push(line)
       continue
     }
-    if (fence) {
+    if (fence || (!displayMath && /^(?: {4}| {0,3}\t)/.test(line))) {
       output.push(line)
       continue
     }
@@ -454,7 +452,7 @@ export function unwrapHardWrappedMarkdown(text: string) {
 }
 
 function shouldJoinHardWrappedLines(current: string, next: string) {
-  if (!current.trim() || !next.trim()) return false
+  if (!current.trim() || !next.trim() || /^(?: {4}| {0,3}\t)/.test(next)) return false
   if (BLOCK_LINE_PATTERN.test(current) || BLOCK_LINE_PATTERN.test(next)) return false
   if (SENTENCE_END_PATTERN.test(current) || / {2}$/.test(current)) return false
   if (hasChineseOutlineSignal(current) || hasChineseOutlineSignal(next)) return false
@@ -979,7 +977,7 @@ function findClosingFence(lines: string[], start: number, openingFence: string) 
 
 function isClosingFence(line: string, openingFence: string) {
   const marker = openingFence[0]
-  const candidate = /^[ \t]{0,3}(`+|~+)[ \t]*$/.exec(line)?.[1] ?? ''
+  const candidate = /^ {0,3}(`+|~+)[ \t]*\r?$/.exec(line)?.[1] ?? ''
   return candidate.length >= openingFence.length &&
     candidate.split('').every((character) => character === marker)
 }

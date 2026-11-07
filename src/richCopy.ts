@@ -28,15 +28,58 @@ const RICH_COPY_EXCLUDED = [
 
 function cloneCopyableElement(element: HTMLElement) {
   const clone = element.cloneNode(true) as HTMLElement
+  // 折叠代码的打印副本才是全文；复制时只保留这一份，且不能把 hidden 一起带出去。
+  clone.querySelectorAll<HTMLElement>('.display-code-print').forEach((full) => {
+    full.removeAttribute('hidden')
+    full.classList.remove('display-code-print')
+    const block = full.closest('.display-code-block')
+    block?.classList.remove('is-collapsed')
+    block?.querySelector('.display-code-body')?.replaceWith(full)
+  })
+  // KaTeX 的视觉层依赖应用 CSS；使用其语义 MathML，离开应用仍能展示且不重复公式。
+  clone.querySelectorAll('.katex').forEach((formula) => {
+    const math = formula.querySelector('math')
+    if (math) formula.replaceWith(math)
+  })
   clone.querySelectorAll(RICH_COPY_EXCLUDED).forEach((node) => node.remove())
+  clone.querySelectorAll('[hidden]').forEach((node) => node.remove())
   return clone
+}
+
+/** 脱离文档的 innerText 等同 textContent；按语义边界提取，不挂载副本或触发布局。 */
+function plainFromClone(clone: HTMLElement) {
+  let text = ''
+  const lineBreak = () => { if (text && !text.endsWith('\n')) text += '\n' }
+  const read = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const value = (node.textContent ?? '').replace(/[\t\n\r ]+/g, ' ')
+      text += !text || text.endsWith('\n') ? value.trimStart() : value
+      return
+    }
+    if (!(node instanceof Element)) return
+    if (node.tagName === 'BR') { text += '\n'; return }
+    const block = /^(?:ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|DIV|DL|DT|DD|FIGURE|FIGCAPTION|H[1-6]|HR|LI|OL|P|PRE|SECTION|TABLE|TR|UL)$/.test(node.tagName)
+    if (block) lineBreak()
+    if (node.tagName === 'PRE') text += node.textContent ?? ''
+    else if (node.localName === 'math') {
+      const display = node.getAttribute('display') === 'block'
+      if (display) lineBreak()
+      text += node.querySelector('annotation[encoding="application/x-tex"]')?.textContent ?? node.textContent ?? ''
+      if (display) lineBreak()
+    } else {
+      if (/^(?:TD|TH)$/.test(node.tagName) && node.previousElementSibling) text += '\t'
+      node.childNodes.forEach(read)
+    }
+    if (block) lineBreak()
+  }
+  clone.childNodes.forEach(read)
+  return text.replace(/\u00a0/g, ' ').replace(/^\n+|\n+$/g, '')
 }
 
 /**
  * 把已渲染的正文取成可粘贴的 HTML。
  *
- * 直接取 innerHTML 就够用且保真：语义标签（标题、列表、表格、强调）会被 Word、Notion 这类目标正确识别，
- * Shiki 的高亮色本来就是内联 style，一并保留。只需要先摘掉工具栏、展开按钮这些界面元素。
+ * 保留语义标签（标题、列表、表格、强调）与 Shiki 的内联高亮；折叠代码和公式共用完整内容转换。
  */
 export function richHtmlFromElement(element: HTMLElement) {
   return cloneCopyableElement(element).innerHTML
@@ -44,7 +87,7 @@ export function richHtmlFromElement(element: HTMLElement) {
 
 /** 与 HTML 同一份 clone：纯文本是看见的字，不是库里存的 Markdown 源。 */
 export function richPlainFromElement(element: HTMLElement) {
-  return (cloneCopyableElement(element).innerText || '').replace(/\u00a0/g, ' ')
+  return plainFromClone(cloneCopyableElement(element))
 }
 
 /**
@@ -60,13 +103,14 @@ export const DISPLAY_CARD_SELECTOR = '.media-result-card, .text-result-card, .re
 /** 复制某个已渲染容器的排版。纯文本取可见文字；没有 DOM 时再退回把 Markdown 源收成可见文本。 */
 export async function copyRenderedElement(element: Element | null | undefined, fallbackPlain = '') {
   const fallback = visibleMarkdownCopyText(fallbackPlain)
-  if (!(element instanceof HTMLElement)) {
+  // 渐进排版尚未挂载全文时，必须以完整源文后备，不能把已渲染片段当成完整内容复制。
+  if (!(element instanceof HTMLElement) || element.querySelector('.display-markdown-pending')) {
     if (!fallback) return false
     await navigator.clipboard.writeText(fallback)
     return false
   }
   const clone = cloneCopyableElement(element)
-  const text = (clone.innerText || '').replace(/\u00a0/g, ' ') || fallback
+  const text = plainFromClone(clone) || fallback
   return writeRichClipboard(clone.innerHTML, text)
 }
 

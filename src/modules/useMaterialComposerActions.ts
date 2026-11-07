@@ -5,7 +5,7 @@ import type {
   RefObject,
   SetStateAction,
 } from 'react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import {
   saveDocumentDraftBatches,
   type DocumentImportDraft,
@@ -133,6 +133,8 @@ export function useMaterialComposerActions({
   ui,
 }: UseMaterialComposerActionsOptions) {
   const maxComplexItems = positiveLimit(limits?.maxComplexItems, MAX_COMPLEX_MATERIAL_ITEMS)
+  const composerStateRef = useRef(state)
+  useLayoutEffect(() => { composerStateRef.current = state }, [state])
   const smartSeparatorPreviewTimerRef = useRef(0)
   const pendingSmartSeparatorPreviewRef = useRef(false)
   const pendingTextSaveRef = useRef(false)
@@ -239,13 +241,15 @@ export function useMaterialComposerActions({
 
   async function addCurrentComplexDraft() {
     await waitForPendingPaste()
-    const text = refs.complexTextarea.current?.value ?? state.complexText
-    if (!text.trim() && !state.complexImages.length) {
+    // 等待粘贴期间图片也会进入状态，不能沿用点击时的空图片列表。
+    const currentState = composerStateRef.current
+    const text = refs.complexTextarea.current?.value ?? currentState.complexText
+    if (!text.trim() && !currentState.complexImages.length) {
       setters.setNotice('请输入文本或选择图片')
       ui.focusAfterStateUpdate(refs.complexTextarea.current)
       return
     }
-    if (state.complexDrafts.length >= maxComplexItems) {
+    if (currentState.complexDrafts.length >= maxComplexItems) {
       setters.setNotice(`一次最多保存 ${maxComplexItems} 条复杂素材`)
       ui.focusAfterStateUpdate(refs.complexTextarea.current)
       return
@@ -254,10 +258,10 @@ export function useMaterialComposerActions({
       ...current,
       {
         id: randomId(),
-        title: state.complexTitle.trim(),
+        title: currentState.complexTitle.trim(),
         text,
-        images: state.complexImages,
-        sourceArtifact: withCanonicalSourceText(sourceArtifactRef.current, text, state.complexImages),
+        images: currentState.complexImages,
+        sourceArtifact: withCanonicalSourceText(sourceArtifactRef.current, text, currentState.complexImages),
       },
     ])
     setters.setComplexTitle('')

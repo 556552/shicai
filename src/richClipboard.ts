@@ -18,7 +18,7 @@ type ClipboardTextSource = Pick<DataTransfer, 'getData'>
 
 const STRUCTURED_HTML_PATTERN = /<(?:article|aside|blockquote|br|details|div|figure|figcaption|h[1-6]|hr|img|li|math|mjx-container|ol|p|pre|section|summary|table|ul)\b/i
 const MATH_CLASS_PATTERN = /\b(?:katex(?:-display|-mathml|-html)?|MathJax(?:_Display|_SVG|_CHTML)?|mathjax|mjx-container|math-inline|math-display)\b/i
-const MATH_ROOT_SELECTOR = '.katex, .katex-display, .MathJax, .mathjax, mjx-container, .math-inline, .math-display'
+const MATH_ROOT_SELECTOR = '.katex, .katex-display, .MathJax, .MathJax_Display, .mathjax, mjx-container, .math-inline, .math-display'
 const CALLOUT_PATTERN = /\b(?:note|warning|tip|caution|important|info|callout|alert|admonition)\b/i
 const KNOWN_CODE_LANGUAGES = /(?:language-|lang-|highlight-source-|highlight-)([A-Za-z0-9_+-]+)/i
 const DEFAULT_MAX_RICH_HTML_BYTES = 8 * 1024 * 1024
@@ -237,10 +237,7 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
     filter: (node) => node.nodeName === 'TABLE' && !node.querySelector('[colspan],[rowspan]') && !isLineNumberedCodeTable(node),
     replacement: (_content, node) => tableToMarkdown(node, tableCells),
   })
-  service.addRule('ordered-list-start', {
-    filter: (node) => node.nodeName === 'OL' && hasExplicitListStart(node),
-    replacement: (content, node) => `\n\n<ol start="${Number(node.getAttribute('start'))}">\n${htmlListItems(content)}\n</ol>\n\n`,
-  })
+  // Turndown 原生列表规则已保留 start 与嵌套缩进，不能逐行转成 HTML 破坏行内格式。
   service.addRule('definition-list', {
     filter: ['dl'],
     replacement: (_content, node) => definitionListMarkdown(node),
@@ -385,7 +382,7 @@ function decodeHtmlAttribute(value: string) {
 function normalizeMathContainers(document: Document, fragment = false) {
   const root = fragment ? document.body : document
   let headMath: HTMLElement | null = null
-  Array.from(root.querySelectorAll('mjx-container, .MathJax, .mathjax, .math-inline, .math-display, .katex, .katex-display, script[type]')).forEach((node) => {
+  Array.from(root.querySelectorAll(`${MATH_ROOT_SELECTOR}, script[type]`)).forEach((node) => {
     const element = node as HTMLElement
     if (element.closest('pre, code')) return
     const script = element.nodeName === 'SCRIPT'
@@ -394,10 +391,8 @@ function normalizeMathContainers(document: Document, fragment = false) {
     const tex = script ? element.textContent?.trim() ?? '' : mathAttributeTex(element) || mathAnnotationFrom(element)
     if (!tex) return
     const span = document.createElement('span')
-    const display = element.getAttribute('display') === 'true' ||
-      element.getAttribute('display') === 'block' ||
-      /math-display|MathJax_Display/i.test(elementClassName(element)) || /mode\s*=\s*display/i.test(scriptType)
-    span.className = display ? 'katex-display' : 'katex'
+    // 归一化前读取块级语义，保留 KaTeX 外层及 MathJax display 容器。
+    span.className = isDisplayMathNode(element) ? 'katex-display' : 'katex'
     span.setAttribute('data-tex', tex)
     span.textContent = tex
     if (element.parentElement?.nodeName === 'HEAD') { document.body.insertBefore(span, headMath ? headMath.nextSibling : document.body.firstChild); headMath = span; element.remove() }
@@ -604,20 +599,6 @@ function calloutTitle(node: HTMLElement) {
     admonition: '说明',
   }
   return labels[matched.toLowerCase()] ?? '说明'
-}
-
-function hasExplicitListStart(node: HTMLElement) {
-  const start = Number(node.getAttribute('start'))
-  return Number.isFinite(start) && start > 1
-}
-
-function htmlListItems(content: string) {
-  return content
-    .split('\n')
-    .map((line) => line.replace(/^\s*(?:\d+[.)]|[-*+])\s+/, '').trim())
-    .filter(Boolean)
-    .map((line) => `<li>${escapeHtml(line)}</li>`)
-    .join('\n')
 }
 
 function definitionListMarkdown(node: HTMLElement) {
