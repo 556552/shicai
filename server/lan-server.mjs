@@ -16,6 +16,7 @@ import { createAccessCommands } from './domain/access.mjs'
 import { createClipboardCommands } from './domain/clipboard.mjs'
 import { createClipboardCollectorCommands } from './domain/clipboardcollector.mjs'
 import { createClipboardHelperReleaseService } from './runtime/clipboard-helper-release.mjs'
+import { createPreviewControlService } from './runtime/preview-control.mjs'
 import { createImportsCommands } from './domain/imports.mjs'
 import { createMaterialsCommands } from './domain/materials.mjs'
 import { createQuotesCommands } from './domain/quotes.mjs'
@@ -71,6 +72,7 @@ import {
   WEBHOOK_DELIVERY_IDLE_MAX_POLL_MS,
   distDir,
   projectRoot,
+  PUBLIC_ORIGIN,
   restoreStagingDir,
 } from './runtime/config.mjs'
 import {
@@ -148,6 +150,12 @@ const apiOnly = process.argv.includes('--api-only')
 let zipRestoreInFlight = false
 const clipboardCollectorRateLimiter = createClipboardCollectorRateLimiter()
 const clipboardHelperRelease = createClipboardHelperReleaseService()
+const keyboardHelperRelease = createClipboardHelperReleaseService({
+  directory: process.env.KEYBOARD_HELPER_RELEASE_DIR || path.join(projectRoot, 'keyboard-helper-release'),
+  serverURL: process.env.KEYBOARD_HELPER_SERVER_URL || PUBLIC_ORIGIN,
+  apiPrefix: '/api/keyboard-helper', accessCommand: 'load_app_data',
+})
+const previewControl = createPreviewControlService({ clientKey: accessClientKey })
 
 function shouldInvalidateMemoryDataCache(name, result) {
   if (name === 'save_app_settings') return result?.memorySettingsChanged === true
@@ -354,6 +362,8 @@ async function handleRequest(req, res, requestIdValue) {
     }
 
     if (await clipboardHelperRelease.serve(req, res, url, requireScopedAccess)) return
+    if (await keyboardHelperRelease.serve(req, res, url, requireScopedAccess)) return
+    if (await previewControl.serve(req, res, url, requireScopedAccess)) return
 
     if ((req.method === 'GET' || req.method === 'HEAD') && url.pathname.startsWith('/api/library-files/')) {
       if (!libraryTicketAllowsRequest(url) && !await libraryReadSessionAllows(url, withConfiguredReadConn) && !requireScopedAccess(req, res, 'get_library_file')) return
@@ -908,6 +918,7 @@ function shutdown(reason, exitCode = 0) {
   clearInterval(stagingCleanupTimer)
   sharedChangeEvents?.close()
   changeEvents.close()
+  previewControl.close()
   void closeGraphDriver().catch((error) => console.warn(`[graph-projection] ${errorMessage(error)}`))
   void closeSearchModels().catch((error) => console.warn(`[hybrid-search] ${errorMessage(error)}`))
   if (parentMonitorTimer) clearInterval(parentMonitorTimer)

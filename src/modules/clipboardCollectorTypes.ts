@@ -9,7 +9,7 @@ export type ClipboardHelperRelease = {
   sha256: string
   serverURL: string
   minimumMacOS: string
-  architectures: ['arm64', 'x86_64']
+  architectures: ('arm64' | 'x86_64')[]
   distribution: 'notarized' | 'development'
 }
 export type ClipboardHelperReleaseStatus = { available: boolean; release?: ClipboardHelperRelease; reason?: string }

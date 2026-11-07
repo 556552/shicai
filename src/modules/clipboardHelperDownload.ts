@@ -42,8 +42,8 @@ export function validateClipboardHelperReleaseStatus(value: unknown): ClipboardH
     || typeof release.byteLength !== 'number' || !Number.isSafeInteger(release.byteLength) || release.byteLength < 1 || release.byteLength > CLIPBOARD_HELPER_MAX_DOWNLOAD_BYTES
     || typeof release.sha256 !== 'string' || !/^[a-f\d]{64}$/i.test(release.sha256)
     || typeof release.serverURL !== 'string' || !normalizedClipboardHelperServer(release.serverURL)
-    || typeof release.minimumMacOS !== 'string' || !/^\d+\.\d+(?:\.\d+)?$/.test(release.minimumMacOS) || !Array.isArray(release.architectures) || release.architectures.length !== 2
-    || !release.architectures.includes('arm64') || !release.architectures.includes('x86_64')
+    || typeof release.minimumMacOS !== 'string' || !/^\d+\.\d+(?:\.\d+)?$/.test(release.minimumMacOS) || !Array.isArray(release.architectures) || !release.architectures.length || release.architectures.length > 2
+    || release.architectures.some((architecture) => architecture !== 'arm64' && architecture !== 'x86_64') || new Set(release.architectures).size !== release.architectures.length
     || typeof release.distribution !== 'string' || !['notarized', 'development'].includes(release.distribution)) throw new Error('助手发布信息无效或版本不支持，请刷新后重试')
   return { available: true, release: release as ClipboardHelperRelease }
 }
@@ -90,9 +90,9 @@ async function boundedResponseBytes(response: Response, limit: number, signal?: 
   }
 }
 
-export async function loadClipboardHelperRelease(signal?: AbortSignal) {
+export async function loadClipboardHelperRelease(signal?: AbortSignal, apiPrefix = '/api/clipboard-helper') {
   return helperRequest(signal, 15000, async (requestSignal) => {
-    const response = await fetchBackendResource(backendResourceUrl('/api/clipboard-helper/release'), requestSignal)
+    const response = await fetchBackendResource(backendResourceUrl(`${apiPrefix}/release`), requestSignal)
     const bytes = await boundedResponseBytes(response, RELEASE_JSON_MAX_BYTES, requestSignal)
     try { return validateClipboardHelperReleaseStatus(JSON.parse(new TextDecoder().decode(bytes))) }
     catch (error) { throw error instanceof SyntaxError ? new Error('助手发布信息不是有效 JSON，请刷新后重试', { cause: error }) : error }
@@ -100,13 +100,13 @@ export async function loadClipboardHelperRelease(signal?: AbortSignal) {
 }
 
 /** 校验通过才交给浏览器保存，旧配对文件和网页功能不受缺包或损坏包影响。 */
-export async function verifiedClipboardHelperDownload(release: ClipboardHelperRelease, configuredServer: string, signal?: AbortSignal) {
+export async function verifiedClipboardHelperDownload(release: ClipboardHelperRelease, configuredServer: string, signal?: AbortSignal, apiPrefix = '/api/clipboard-helper') {
   validateClipboardHelperReleaseStatus({ available: true, release })
   const server = normalizedClipboardHelperServer(configuredServer)
   if (!server || normalizedClipboardHelperServer(release.serverURL) !== server) throw new Error('安装包配置的服务器与当前工作区不一致，请联系管理员重新发布')
   if (!globalThis.crypto?.subtle) throw new Error('当前浏览器无法校验助手安装包，请通过 HTTPS 或本机 localhost 打开网页后下载')
   return helperRequest(signal, 120000, async (requestSignal) => {
-    const response = await fetchBackendResource(backendResourceUrl('/api/clipboard-helper/download'), requestSignal)
+    const response = await fetchBackendResource(backendResourceUrl(`${apiPrefix}/download`), requestSignal)
     const bytes = await boundedResponseBytes(response, CLIPBOARD_HELPER_MAX_DOWNLOAD_BYTES, requestSignal, release.byteLength)
     const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes)
     if (requestSignal.aborted) throw new DOMException('已取消助手下载', 'AbortError')
