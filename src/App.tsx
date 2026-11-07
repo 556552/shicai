@@ -116,7 +116,7 @@ function App() {
   const generationCommandBridge = useCurrentGenerationCommand()
   const hierarchySource = generationResultState.generation.source.hierarchySource
   const generationCommandContext: CurrentGenerationCommandContext | null = activeWorkspaceModule === 'generator' && hierarchySource
-    ? generationCommandBridge.status ?? { disabledReason: '正在打开生成设置', summary: '当前选择范围', target: hierarchySource.kind === 'category' ? 'library' : 'module' }
+    ? generationCommandBridge.status ?? { disabledReason: '正在打开生成设置', summary: '当前选择范围', target: hierarchySource.kind === 'categories' ? 'category' : hierarchySource.kind === 'selection' ? hierarchySource.target : hierarchySource.kind === 'category' ? 'library' : 'module' }
     : null
   const useMixedGroups = generationSourceScope !== null && generationSourceScope.kind !== 'group'
   const [notice, setNotice] = useState('')

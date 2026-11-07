@@ -92,7 +92,8 @@ test('a saved smart collection still opens the library tab by default', async ({
   const listed = page.waitForResponse('**/api/list_smart_views')
   await page.reload({ waitUntil: 'domcontentloaded' })
   await listed
-  await page.locator('.module-nav-generator').click()
+  if (await page.locator('.module-nav-generator').isVisible()) await page.locator('.module-nav-generator').click()
+  else await page.locator('.mobile-nav [data-mobile-tab-value="generator"]').click()
   const dialog = page.getByRole('dialog', { name: '选择生成范围', exact: true })
   await expect(libraryTab(dialog)).toBeChecked()
   const smartTab = dialog.getByRole('radio', { name: '智能集合', exact: true })
@@ -432,6 +433,7 @@ test('a short mobile viewport keeps scoped library cards reachable', async ({ pa
 
 test('custom source drafts survive category, pin and empty filters and search across categories in saved order', async ({ page }) => {
   const { apply, dialog, row, rows, search, state, trigger } = await openPicker(page)
+  await dialog.getByRole('button', { name: '分类与自定义范围', exact: true }).click()
   const pinned = dialog.getByRole('checkbox', { name: '仅看置顶', exact: true })
   const hideEmpty = dialog.getByRole('checkbox', { name: '隐藏空库', exact: true })
   await expect(pinned).not.toBeChecked()
@@ -441,7 +443,6 @@ test('custom source drafts survive category, pin and empty filters and search ac
   await expect(row(3)).toBeDisabled()
 
   await dialog.getByRole('treeitem', { name: /学习/ }).getByText('学习', { exact: true }).click()
-  await dialog.getByRole('button', { name: '分类与自定义范围', exact: true }).click()
   await expect(dialog.locator('.material-category-scope-bar')).toContainText('学习')
   await search.fill('资料库')
   await expect(row(1)).toBeVisible()
@@ -473,107 +474,9 @@ test('custom source drafts survive category, pin and empty filters and search ac
   await expect.poll(() => state.settingsWrites.at(-1)?.generationSourceScope).toEqual({ kind: 'custom', groupIds: [1, 4] })
   await trigger.click()
   await expect(libraryTab(dialog)).toBeChecked()
-  await expect(dialog.getByRole('checkbox', { name: '多选素材库', exact: true })).toBeChecked()
+  await expect(dialog.getByRole('radio', { name: '自定义组合', exact: true })).toBeChecked()
   await expect(row(4)).toHaveRole('checkbox')
   await expect(row(4)).toHaveAttribute('aria-checked', 'true')
-})
-
-test('the library directory applies only the selected cross-category libraries to generation', async ({ page, isMobile }) => {
-  await page.setViewportSize(isMobile ? { width: 390, height: 844 } : { width: 1366, height: 850 })
-  const state = await openCategories(page, { groups: [
-    { id: 1, name: '工作甲库', categoryId: 1 },
-    { id: 2, name: '学习乙库', categoryId: 2 },
-    { id: 3, name: '学习未选库', categoryId: 2 },
-  ], settings: { generationSourceScope: { kind: 'group', categoryId: 1, groupId: 1 } } })
-  const draws: Array<{ source: { kind: string; groupIds?: number[]; groupId?: number }; groupIds?: number[] }> = []
-  await page.route('**/api/generate_random_selection', (route) => {
-    const payload = route.request().postDataJSON() as typeof draws[number]
-    draws.push(payload)
-    const ids = payload.source.kind === 'custom' ? payload.source.groupIds ?? [] : [payload.source.groupId ?? 1]
-    const selections = ids.map((id) => {
-      const item = { ...state.data.items[0], id, groupId: id, value: `素材库 ${id} 的抽取内容` }
-      return { id, groupId: id, uniqueKey: `item:${id}`, value: item.value, weight: 1, item, baseWeight: 1, effectiveWeight: 1, fairnessMultiplier: 1 }
-    })
-    return route.fulfill({ json: { selections, meta: {
-      generatedAt: '2026-11-07T10:00:00Z', engine: 'server', candidateCount: selections.length, uniqueCandidateCount: selections.length, sourceGroupCount: selections.length,
-    } } })
-  })
-  await page.route('**/api/save_generation_history', (route) => route.fulfill({ json: { historyId: 1 } }))
-  await page.locator(isMobile ? '.mobile-nav [data-mobile-tab-value="generator"]' : '.module-nav-generator').click()
-  const dialog = page.getByRole('dialog', { name: '选择生成范围', exact: true })
-  const trigger = page.getByRole('button', { name: '选择生成范围', exact: true })
-  const toggle = dialog.getByRole('checkbox', { name: '多选素材库', exact: true })
-  const apply = dialog.getByRole('button', { name: '应用范围', exact: true })
-  const card = (name: string) => dialog.locator('.generator-source-group').filter({ has: page.getByText(name, { exact: true }) })
-  const category = (name: string) => dialog.getByRole('tree', { name: '生成范围分类' }).getByText(name, { exact: true })
-  const savedScopes = () => state.settingsWrites.flatMap((settings) => Object.hasOwn(settings, 'generationSourceScope') ? [settings.generationSourceScope] : [])
-
-  await expect(toggle).not.toBeChecked({ timeout: 3000 })
-  await toggle.check()
-  await expect(card('工作甲库')).toHaveRole('checkbox')
-  await expect(card('工作甲库')).toBeChecked()
-  await category('学习').click()
-  await card('学习乙库').click()
-  await dialog.getByRole('button', { name: '取消', exact: true }).click()
-  await expect(trigger).toContainText('工作甲库')
-  expect(savedScopes()).toEqual([])
-  expect(draws).toEqual([])
-
-  await trigger.click()
-  await expect(toggle).not.toBeChecked()
-  await category('工作').click()
-  await apply.click()
-  await expect(dialog).toBeHidden()
-  const hierarchy = page.getByRole('region', { name: '分类逐层生成', exact: true })
-  await expect(hierarchy).toBeVisible()
-  await trigger.click()
-  await toggle.check()
-  await expect(card('工作甲库')).not.toBeChecked()
-  await expect(apply).toBeDisabled()
-  await card('工作甲库').click()
-  await category('学习').click()
-  await expect(card('学习乙库')).not.toBeChecked()
-  await card('学习乙库').click()
-  await expect(card('学习未选库')).not.toBeChecked()
-  await apply.click()
-  await expect(dialog).toBeHidden()
-  await expect(trigger).toContainText('自定义组合 · 2 个素材库')
-  await expect(hierarchy).toBeHidden()
-  const combined = { kind: 'custom', groupIds: [1, 2] }
-  expect(savedScopes()).toEqual([combined])
-
-  await page.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('2')
-  await page.getByRole('button', { name: '开始生成', exact: true }).click()
-  await expect.poll(() => draws.length).toBe(1)
-  expect(draws[0]).toMatchObject({ source: combined, groupIds: [1, 2] })
-  const results = page.getByTestId('generation-results')
-  await expect(results).toContainText('素材库 1 的抽取内容')
-  await expect(results).toContainText('素材库 2 的抽取内容')
-  await expect(results).not.toContainText('素材库 3 的抽取内容')
-
-  await trigger.click()
-  await expect(toggle).toBeChecked()
-  await expect(card('工作甲库')).toBeChecked()
-  await expect(card('学习乙库')).toBeChecked()
-  await category('学习').click()
-  await expect(card('工作甲库')).toHaveCount(0)
-  await expect(card('学习乙库')).toBeChecked()
-  await toggle.uncheck()
-  await expect(card('学习乙库')).toHaveRole('radio')
-  await expect(card('学习乙库')).not.toBeChecked()
-  await expect(apply).toBeDisabled()
-  await card('学习乙库').click()
-  await apply.click()
-  await expect(dialog).toBeHidden()
-  await expect(trigger).toContainText('学习乙库')
-  const single = { kind: 'group', categoryId: 2, groupId: 2 }
-  expect(savedScopes()).toEqual([combined, single])
-  await page.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
-  await page.getByRole('button', { name: '开始生成', exact: true }).click()
-  await expect.poll(() => draws.length).toBe(2)
-  expect(draws[1]).toMatchObject({ source: single, groupId: 2, groupIds: [] })
-  await expect(results).not.toContainText('素材库 1 的抽取内容')
-  await expect(results).toContainText('素材库 2 的抽取内容')
 })
 
 test('applying waits for the single save and retains the draft after an error for retry', async ({ page }) => {

@@ -1,7 +1,9 @@
+import { materialHierarchyTrace } from './materialHierarchy'
+import { mergeGenerationSelectionPath } from './generationSelectionPath'
 import { MAX_ARRAY_LENGTH } from '../../shared/commandSchemaUtils.mjs'
 import { MAX_GENERATION_COUNT, type MaterialGroup } from './appSupport'
 import { createMaterialHierarchyStage, resolveMaterialHierarchySelection, type MaterialHierarchyStage } from './materialHierarchy'
-import type { MaterialHierarchyTrace, MaterialNodeDrawRequest, MaterialNodeDrawResult } from './materialHierarchyTypes'
+import type { MaterialHierarchyTrace, MaterialNodeDrawRequest, MaterialNodeDrawResult, MaterialHierarchyNode } from './materialHierarchyTypes'
 
 export type GenerationHierarchyOptions = Omit<MaterialHierarchyStage, 'result'>
 export type GenerationHierarchyDraw = {
@@ -22,10 +24,10 @@ export function createGenerationHierarchyStage(): GenerationHierarchyStage {
 
 /** UI 与实际请求共用同一份就绪判断，避免空池按钮可点但提交后才报错。 */
 export function generationHierarchyReadiness(
-  target: MaterialNodeDrawRequest['target'], options: GenerationHierarchyOptions, candidates: MaterialGroup[],
+  target: MaterialNodeDrawRequest['target'], options: GenerationHierarchyOptions, candidates: MaterialHierarchyNode[],
 ) {
   const count = Number(options.count)
-  const noun = target === 'library' ? '素材库' : '模块素材库'
+  const noun = target === 'category' ? '大类' : target === 'library' ? '素材库' : '模块素材库'
   const selection = resolveMaterialHierarchySelection(candidates, options.selectedIds, target)
   let message: string | null = null
   if (!Number.isSafeInteger(count) || count < 1 || count > MAX_GENERATION_COUNT) message = `抽取数量必须为 1 至 ${MAX_GENERATION_COUNT} 的整数`
@@ -38,7 +40,7 @@ export function generationHierarchyReadiness(
 
 export function generationHierarchyRequest(
   source: MaterialNodeDrawRequest['source'], target: MaterialNodeDrawRequest['target'],
-  options: GenerationHierarchyOptions, candidates: MaterialGroup[],
+  options: GenerationHierarchyOptions, candidates: MaterialHierarchyNode[],
 ): MaterialNodeDrawRequest {
   const readiness = generationHierarchyReadiness(target, options, candidates)
   if (readiness.message) throw new Error(readiness.message)
@@ -64,9 +66,20 @@ export function completeGenerationHierarchyDraw(
   request: MaterialNodeDrawRequest, response: MaterialNodeDrawResult, libraryTrace?: MaterialHierarchyTrace,
 ): GenerationHierarchyDraw {
   return {
-    request: { ...request, source: { ...request.source }, ...(request.candidateIds ? { candidateIds: [...request.candidateIds] } : {}) },
+    request: { ...request, source: request.source.kind === 'categories' ? { ...request.source, categoryIds: [...request.source.categoryIds] } : request.source.kind === 'selection' ? { ...request.source, groupIds: [...request.source.groupIds] } : { ...request.source }, ...(request.candidateIds ? { candidateIds: [...request.candidateIds] } : {}) },
     stage: { count: String(request.count), seed: request.seed ?? '', allowRepeat: request.allowRepeat === true,
       selectedIds: request.candidateIds === undefined ? null : [...request.candidateIds], result: response },
     ...(libraryTrace ? { libraryTrace } : {}),
   }
+}
+/** 跨分类、跨父库的抽中节点按真实归属建立路径，不把范围中的任意库当成父库。 */
+export function generationHierarchyNodeTrace(source: MaterialNodeDrawRequest['source'], group: MaterialGroup, stage: MaterialHierarchyStage | undefined, groups: ReadonlyMap<number, MaterialGroup>, previous?: MaterialHierarchyTrace): MaterialHierarchyTrace {
+  // 显式来源本身也是候选约束；把该范围写入已有阶段证据，便于历史追溯。
+  const drawnStage = stage && source.kind === 'selection' && stage.selectedIds === null ? { ...stage, selectedIds: [...source.groupIds] } : stage
+  if (source.kind === 'category' || source.kind === 'selection' && source.target === 'library') {
+    const trace = materialHierarchyTrace(group.categoryId ?? null, group.id, drawnStage)
+    return source.kind === 'category' ? { ...trace, libraryCategoryId: source.categoryId, libraryIncludeDescendants: source.includeDescendants !== false, libraryContentMode: source.contentMode ?? 'all' } : trace
+  }
+  const parent = groups.get(group.parentGroupId ?? 0)
+  return mergeGenerationSelectionPath(previous, materialHierarchyTrace(parent?.categoryId ?? group.categoryId ?? null, parent?.id ?? group.id, undefined, group.id, drawnStage))
 }

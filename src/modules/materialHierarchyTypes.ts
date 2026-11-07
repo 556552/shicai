@@ -1,9 +1,14 @@
+import type { MaterialHierarchyCategoryNode, MaterialHierarchySource } from '../../shared/materialHierarchy.mjs'
 import type { RandomSelectionDiagnostics, RandomSelectionMeta } from '../randomEngine'
 import type { MaterialGroup } from './appSupport'
 
 export type MaterialHierarchyLibraryRequest = { id: number; version: number }
 
 export type MaterialNodeContentMode = 'direct' | 'modules' | 'all'
+
+export type { MaterialHierarchyCategoryNode } from '../../shared/materialHierarchy.mjs'
+export type MaterialHierarchyNode = MaterialGroup | MaterialHierarchyCategoryNode
+export type MaterialNodeSource = MaterialHierarchySource
 
 export type MaterialGroupCreationOptions = {
   contentMode?: 'direct' | 'modules'
@@ -13,9 +18,8 @@ export type MaterialGroupCreationOptions = {
 }
 
 export type MaterialNodeDrawRequest = {
-  source: { kind: 'category'; categoryId: number | null; includeDescendants?: boolean; contentMode?: MaterialNodeContentMode }
-    | { kind: 'library'; groupId: number }
-  target: 'library' | 'module'
+  source: MaterialNodeSource
+  target: 'category' | 'library' | 'module'
   /** 未指定表示全部候选；空数组表示用户明确没有选择，不能退回全量。 */
   candidateIds?: number[]
   count: number
@@ -24,8 +28,8 @@ export type MaterialNodeDrawRequest = {
 }
 
 export type MaterialNodeDrawResult = {
-  nodes: MaterialGroup[]
-  meta: RandomSelectionMeta & { target: 'library' | 'module'; sourceSignature?: string }
+  nodes: MaterialHierarchyNode[]
+  meta: RandomSelectionMeta & { target: 'category' | 'library' | 'module'; sourceSignature?: string }
   diagnostics?: RandomSelectionDiagnostics
 }
 

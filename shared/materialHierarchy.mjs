@@ -7,7 +7,7 @@ export function isMaterialGroupContainer(group) {
 }
 
 export function isMaterialGroupUsable(group, byId) {
-  if (!activeGroup(group) || !['direct', 'modules'].includes(groupMode(group))) return false
+  if (group?.nodeKind === 'category' || !activeGroup(group) || !['direct', 'modules'].includes(groupMode(group))) return false
   if (group.parentGroupId == null) return true
   if (groupMode(group) !== 'direct') return false
   if (!byId) return true
@@ -24,6 +24,7 @@ export function materialHierarchyAvailable(group) {
 
 /** 抽库只看顶层结构与状态。抽模块仍要求能继续生成素材。 */
 export function materialHierarchyNodeAvailable(group, target) {
+  if (target === 'category') return group?.nodeKind === 'category' && activeGroup(group)
   if (target === 'library') return Boolean(group && group.parentGroupId == null && isMaterialGroupUsable(group))
   return materialHierarchyAvailable(group)
 }
@@ -41,6 +42,63 @@ export function materialHierarchyModules(groups, parentId) {
   const parent = byId.get(parentId)
   if (!isMaterialGroupContainer(parent) || !isMaterialGroupUsable(parent, byId)) return []
   return groups.filter((group) => group.parentGroupId === parentId && isMaterialGroupUsable(group, byId))
+}
+
+/** 节点来源决定本轮抽取层级；旧的单分类和单父库协议继续使用原目标。 */
+export function materialHierarchySourceTarget(source) {
+  if (source?.kind === 'categories') return 'category'
+  if (source?.kind === 'category') return 'library'
+  if (source?.kind === 'library') return 'module'
+  if (source?.kind === 'selection' && ['library', 'module'].includes(source.target)) return source.target
+  throw new Error('节点生成范围不支持')
+}
+
+/** 前后端都从一份目录派生候选，多分类或跨父库选择不增加查询次数。 */
+export function materialHierarchySourceCandidates(groups, categories, source) {
+  const target = materialHierarchySourceTarget(source)
+  if (source.kind === 'categories') {
+    const selected = new Set(source.categoryIds)
+    const byId = new Map(categories.map((category) => [category.id, category]))
+    if ([...selected].some((id) => !Number.isSafeInteger(id) || id <= 0 || !byId.has(id))) throw new Error('已选分类不存在或不可用，请重新选择')
+    return categories.filter((category) => selected.has(category.id)).map((category) => ({ ...category, nodeKind: 'category' }))
+  }
+  const byId = new Map(groups.map((group) => [group.id, group]))
+  if (source.kind === 'selection') {
+    const selected = new Set(source.groupIds)
+    for (const id of selected) {
+      const group = byId.get(id)
+      const correctLevel = target === 'library' ? group?.parentGroupId == null : group?.parentGroupId != null
+      if (!correctLevel || !isMaterialGroupUsable(group, byId) || !materialHierarchyNodeAvailable(group, target)) {
+        throw new Error('已选节点中包含层级不匹配或不可用的素材库，请重新选择')
+      }
+    }
+    return groups.filter((group) => selected.has(group.id))
+  }
+  if (source.kind === 'library') {
+    const parent = byId.get(source.groupId)
+    if (!isMaterialGroupContainer(parent) || !isMaterialGroupUsable(parent, byId)) throw new Error('父素材库不可用或不是模块式素材库')
+    return materialHierarchyModules(groups, parent.id)
+  }
+  if (source.categoryId === null) return materialHierarchyLibraries(groups, null, source.contentMode ?? 'modules')
+  const categoryById = new Map(categories.map((category) => [category.id, category]))
+  if (!categoryById.has(source.categoryId)) throw new Error('已选分类不存在或不可用，请重新选择')
+  const selected = new Set([source.categoryId])
+  if (source.includeDescendants !== false) {
+    const children = new Map()
+    for (const category of categories) {
+      const siblings = children.get(category.parentId) ?? []
+      siblings.push(category.id)
+      children.set(category.parentId, siblings)
+    }
+    const pending = [...(children.get(source.categoryId) ?? [])]
+    while (pending.length) {
+      const id = pending.pop()
+      if (selected.has(id)) throw new Error('分类层级存在循环，无法安全生成')
+      selected.add(id)
+      pending.push(...(children.get(id) ?? []))
+    }
+  }
+  return materialHierarchyLibraries(groups, selected, source.contentMode ?? 'modules')
 }
 
 /** null/undefined 是动态全池，[] 是明确空池；失效选择单列返回，调用方不能默默改抽其余候选。 */

@@ -4,7 +4,7 @@ export type CurrentGenerationCommand = {
   run: () => unknown
   disabledReason: string | null
   summary: string
-  target: 'library' | 'module' | 'content'
+  target: 'category' | 'library' | 'module' | 'content'
 }
 
 export type CurrentGenerationCommandContext = Omit<CurrentGenerationCommand, 'run'>

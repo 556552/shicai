@@ -1,12 +1,12 @@
 import { useMemo, useState, type CSSProperties } from 'react'
 import { BufferedSearchField, NativeButton, NativeCheckbox, NativeSegmentedControl, NativeTextField } from '../ui/native'
-import type { MaterialGroup } from './appSupport'
+import type { MaterialHierarchyNode } from './materialHierarchyTypes'
 import { materialHierarchyNodeAvailable, resolveMaterialHierarchySelection } from '../../shared/materialHierarchy.mjs'
 import type { GenerationHierarchyOptions } from './generationHierarchyStage'
 
 type Props = {
-  noun: '素材库' | '模块素材库'
-  candidates: MaterialGroup[]
+  noun: '大类' | '素材库' | '模块素材库'
+  candidates: MaterialHierarchyNode[]
   options: GenerationHierarchyOptions
   disabled: boolean
   pageSize: number
@@ -21,7 +21,7 @@ export function GenerationHierarchyControls({ noun, candidates, options, disable
   const [advancedOpen, setAdvancedOpen] = useState(Boolean(options.seed))
   const [search, setSearch] = useState('')
   const [visibleCount, setVisibleCount] = useState(pageSize)
-  const target = noun === '素材库' ? 'library' : 'module'
+  const target = noun === '大类' ? 'category' : noun === '素材库' ? 'library' : 'module'
   const selection = resolveMaterialHierarchySelection(candidates, options.selectedIds, target)
   const available = resolveMaterialHierarchySelection(candidates, null, target).nodes
   const selectedIds = new Set(selection.nodes.map((group) => group.id))

@@ -3,7 +3,7 @@ import { MAX_ARRAY_LENGTH } from '../../shared/commandSchemaUtils.mjs'
 import { validateCommandPayload } from '../../shared/commandSchemas.mjs'
 import { generateRandomSelection } from '../randomEngine'
 import type { MaterialGroup } from './appSupport'
-import { completeGenerationHierarchyDraw, createGenerationHierarchyStage, generationHierarchyRequest, generationHierarchyReadiness, generationHierarchyOccurrences } from './generationHierarchyStage'
+import { completeGenerationHierarchyDraw, createGenerationHierarchyStage, generationHierarchyRequest, generationHierarchyReadiness, generationHierarchyOccurrences, generationHierarchyNodeTrace } from './generationHierarchyStage'
 import { materialHierarchyTrace } from './materialHierarchy'
 import type { MaterialNodeDrawResult } from './materialHierarchyTypes'
 
@@ -115,4 +115,23 @@ it('keeps a large dynamic pool and repeated draw evidence distinct from explicit
   const libraryDrawnIds = Array.from({ length: MAX_ARRAY_LENGTH + 1 }, () => 1)
   const payload = { source: { kind: 'group', groupId: 1, selectionPath: { categoryId: 1, libraryId: 1, libraryDrawnIds } }, rule: { count: 1 } }
   expect(validateCommandPayload('generate_random_selection', payload).source.selectionPath.libraryDrawnIds).toEqual(libraryDrawnIds)
+})
+
+it('snapshots explicit node sources and builds real parent traces across libraries', () => {
+  const parent = { ...group(10), contentMode: 'modules' as const }
+  const child = { ...group(11), parentGroupId: 10 }
+  const source = { kind: 'selection' as const, target: 'module' as const, groupIds: [11] }
+  const { options } = createGenerationHierarchyStage()
+  const request = generationHierarchyRequest(source, 'module', options, [child])
+  const completed = completeGenerationHierarchyDraw(request, drawn([child]))
+  source.groupIds.push(12)
+  expect(completed.request.source).toEqual({ kind: 'selection', target: 'module', groupIds: [11] })
+  const trace = generationHierarchyNodeTrace(completed.request.source, child, completed.stage, new Map<number, MaterialGroup>([[10, parent], [11, child]]))
+  expect(trace).toMatchObject({ libraryId: 10, moduleId: 11, categoryId: 1, moduleSelection: 'random', moduleCandidateIds: [11] })
+  expect(trace).not.toHaveProperty('libraryCategoryId')
+  const categories = { kind: 'categories' as const, categoryIds: [1, 2] }
+  const categoryNodes = [1, 2].map((id) => ({ nodeKind: 'category' as const, id, name: String(id) }))
+  const snapshot = completeGenerationHierarchyDraw(generationHierarchyRequest(categories, 'category', options, categoryNodes), { ...drawn([]), nodes: categoryNodes, meta: { ...drawn([]).meta, target: 'category' } })
+  categories.categoryIds.push(3)
+  expect(snapshot.request.source).toEqual({ kind: 'categories', categoryIds: [1, 2] })
 })

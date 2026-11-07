@@ -92,6 +92,49 @@ test('category draws include empty top-level libraries without expanding module 
     selectionPath: { categoryId: f.categoryId, libraryId: emptyDirect } }), /没有可随机抽取的素材/)
 })
 
+test('selected categories are drawn as categories before descending to libraries', async (t) => {
+  const f = await fixture(t)
+  const request = { target: 'category', source: { kind: 'categories', categoryIds: [f.categoryId, f.childCategoryId, f.categoryId] }, count: 2, seed: 'categories' }
+  const result = await f.draw(request)
+  assert.deepEqual(new Set(result.nodes.map((node) => node.id)), new Set([f.categoryId, f.childCategoryId]))
+  assert.ok(result.nodes.every((node) => node.nodeKind === 'category'))
+  assert.equal(result.meta.candidateCount, 2)
+  assert.deepEqual((await f.draw(request)).nodes.map((node) => node.id), result.nodes.map((node) => node.id))
+  await assert.rejects(f.draw({ ...request, source: { kind: 'categories', categoryIds: [] }, count: 1 }), /选择一个可用分类/)
+  await assert.rejects(f.draw({ ...request, source: { kind: 'categories', categoryIds: [f.categoryId, 999999] } }), /分类.*不可用/)
+  assert.throws(() => schemas.generate_material_node_selection({ ...request, target: 'library' }), /不匹配/)
+  assert.throws(() => schemas.generate_material_node_selection({ ...request, source: { kind: 'categories', categoryIds: [null] } }), /分类/)
+})
+
+test('explicit library and cross-parent module sources stay at the selected level', async (t) => {
+  const f = await fixture(t)
+  const anotherLibrary = await f.insert('INSERT INTO material_groups (name, content_mode) VALUES (?, ?)', ['另一父库', 'modules'])
+  const anotherModule = await f.insert('INSERT INTO material_groups (name, parent_group_id) VALUES (?, ?)', ['另一子库', anotherLibrary])
+  await f.insert('INSERT INTO material_items (group_id, value) VALUES (?, ?)', [anotherModule, '另库素材'])
+  const roots = { target: 'library', source: { kind: 'selection', target: 'library', groupIds: [f.library, anotherLibrary] }, count: 2, seed: 'selected' }
+  assert.deepEqual(new Set((await f.draw(roots)).nodes.map((node) => node.id)), new Set([f.library, anotherLibrary]))
+  const modules = { target: 'module', source: { kind: 'selection', target: 'module', groupIds: [f.module, anotherModule] }, count: 2 }
+  assert.deepEqual(new Set((await f.draw(modules)).nodes.map((node) => node.id)), new Set([f.module, anotherModule]))
+  assert.deepEqual((await f.generate({ kind: 'group', groupId: anotherModule, selectionPath: { categoryId: null, libraryId: anotherLibrary, moduleId: anotherModule, moduleCandidateIds: [f.module, anotherModule] } })).itemIds.length, 1)
+  await assert.rejects(f.draw({ ...roots, source: { ...roots.source, groupIds: [f.module] } }), /层级不匹配/)
+  await assert.rejects(f.draw({ ...modules, source: { ...modules.source, groupIds: [f.direct] } }), /层级不匹配/)
+  await assert.rejects(f.draw({ ...roots, source: { ...roots.source, groupIds: [] }, count: 1 }), /没有可用素材库/)
+  await f.db.execute('UPDATE material_groups SET archived = 1 WHERE id = ?', [anotherLibrary])
+  await assert.rejects(f.draw(modules), /不可用/)
+  await assert.rejects(f.draw(roots), /不可用/)
+  assert.throws(() => schemas.generate_material_node_selection({ ...roots, target: 'module' }), /不匹配/)
+})
+
+test('selected node draws reject source changes during asynchronous sampling', async (t) => {
+  const f = await fixture(t)
+  const commands = createRandomRepository({ ...f.context, generateRandomSelectionAsync: async (...args) => {
+    const result = f.context.generateRandomSelection(...args)
+    await f.db.execute('UPDATE material_categories SET name = ? WHERE id = ?', ['已变更', f.categoryId])
+    return result
+  } })
+  await assert.rejects(commands.generate_material_node_selection(schemas.generate_material_node_selection({ target: 'category', source: { kind: 'categories', categoryIds: [f.categoryId] }, count: 1 })), /结构已变化/)
+})
+
 test('adding material during category sampling does not invalidate the library draw', async (t) => {
   const f = await fixture(t)
   const commands = createRandomRepository({ ...f.context, generateRandomSelectionAsync: async (...args) => {

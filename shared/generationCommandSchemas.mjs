@@ -138,13 +138,23 @@ function validateGenerateRandomSelection(payload) {
 function validateGenerateMaterialNodeSelection(payload) {
   const source = plainObject(payload)
   const scope = plainObject(source.source, '节点生成范围')
-  const target = allowedValue(source.target, new Set(['library', 'module']), '节点类型', 'library')
-  if ((target === 'library' && scope.kind !== 'category') || (target === 'module' && scope.kind !== 'library')) throw new Error('节点类型与生成范围不匹配')
-  const normalizedSource = scope.kind === 'category' ? {
-    kind: 'category', categoryId: nullablePositiveInteger(scope.categoryId, '分类 ID'),
-    includeDescendants: booleanValue(scope.includeDescendants, '包含子分类', true),
-    contentMode: allowedValue(scope.contentMode, new Set(['direct', 'modules', 'all']), '素材库内容模式', 'modules'),
-  } : { kind: 'library', groupId: positiveInteger(scope.groupId, '父素材库 ID') }
+  const target = allowedValue(source.target, new Set(['category', 'library', 'module']), '节点类型', 'library')
+  let normalizedSource
+  if (scope.kind === 'categories') {
+    if (target !== 'category') throw new Error('节点类型与生成范围不匹配')
+    normalizedSource = { kind: 'categories', categoryIds: [...new Set(positiveIntegerArray(scope.categoryIds ?? [], '指定分类', MAX_ARRAY_LENGTH).map((id) => { if (id === undefined) throw new Error('分类 ID 不可为空'); return id }))] }
+  } else if (scope.kind === 'selection') {
+    const level = allowedValue(scope.target, new Set(['library', 'module']), '来源层级', 'library')
+    if (target !== level) throw new Error('节点类型与生成范围不匹配')
+    normalizedSource = { kind: 'selection', target: level, groupIds: [...new Set(positiveIntegerArray(scope.groupIds ?? [], '指定素材库', MAX_ARRAY_LENGTH).map((id) => { if (id === undefined) throw new Error('素材库 ID 不可为空'); return id }))] }
+  } else {
+    if ((target === 'library' && scope.kind !== 'category') || (target === 'module' && scope.kind !== 'library') || target === 'category') throw new Error('节点类型与生成范围不匹配')
+    normalizedSource = scope.kind === 'category' ? {
+      kind: 'category', categoryId: nullablePositiveInteger(scope.categoryId, '分类 ID'),
+      includeDescendants: booleanValue(scope.includeDescendants, '包含子分类', true),
+      contentMode: allowedValue(scope.contentMode, new Set(['direct', 'modules', 'all']), '素材库内容模式', 'modules'),
+    } : { kind: 'library', groupId: positiveInteger(scope.groupId, '父素材库 ID') }
+  }
   return {
     source: normalizedSource, target,
     ...(source.candidateIds === undefined ? {} : { candidateIds: [...new Set(positiveIntegerArray(source.candidateIds, '指定节点', MAX_ARRAY_LENGTH))] }),
