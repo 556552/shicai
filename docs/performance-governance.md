@@ -97,6 +97,8 @@ assets 仍超过原有 15,100,000 字节上限；经维护者明确确认，仅�
 
 ## 二、两道门禁的分工
 
+素材库与生成还须遵守 [长期保留与性能稳定性契约](material-module-libraries.md#长期保留与性能稳定性契约)：性能优化必须保留既有能力、完整数据范围和失败保护。日常可运行 `node scripts/check-material-generation.mjs`，界面改动再加 `--browser`；两者不运行完整构建，也不能替代生产发布时的产物预算测量。
+
 | 门禁 | 查什么 | 何时跑 |
 |------|--------|--------|
 | `npm run check:performance` | 构建产物的**结果指标**：体积、gzip、请求数、文件数 | `vite build` 之后 |
