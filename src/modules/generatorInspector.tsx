@@ -484,7 +484,7 @@ export function GeneratorSourcePicker({
       : generationScopeLabel(activeDraft, groupById, categoryIndex, smartViews)
   // 底部保留当前名称，完整路径可从树和标题属性查看，深层分类不会挤掉目录。
   const summaryLabel = nodeBrowse ? draftLabel : applyCategory ? applyCategory.categoryId === null ? '未分类' : categories.find((category) => category.id === applyCategory.categoryId)?.name ?? draftLabel : draftLabel
-  const summaryCount = nodeBrowse ? selectionIds.length && !nodeSelectionReady ? '所选范围已失效，请重新选择或清空范围' : '先抽取当前层级，点击结果继续下一层' : applyCategory ? `${nodeLibraryCount} 个顶层素材库`
+  const summaryCount = nodeBrowse ? selectionIds.length && !nodeSelectionReady ? '所选范围已失效，请重新选择或清空范围' : null : applyCategory ? `${nodeLibraryCount} 个顶层素材库`
     : nodeDraft ? `${nodeAvailableCount} 个可用素材库`
       : `${mode === 'smartView' ? smartView?.itemCount ?? 0 : selectedAvailableCount} 条可用素材`
 
@@ -669,7 +669,7 @@ export function GeneratorSourcePicker({
             event.stopPropagation()
           }} footer={mode === 'simple' ? <><span className="generator-source-summary"><strong>暂存 {temporaryDraft.length} 条素材</strong><small>应用后在生成模块抽取，不保存历史。</small></span><div className="generator-source-apply"><NativeButton className="native-action-button" onClick={close}>取消</NativeButton><NativeButton className="native-action-button primary" disabled={!temporaryDraft.length || temporaryBusy || !temporary} onClick={() => { temporary?.onApply(temporaryDraft); close() }}>使用临时素材</NativeButton></div></> : (
             <>
-              <span className="generator-source-summary"><small>{applyCategory ? '已选分类' : '已选择'}</small><strong title={draftLabel}>{summaryLabel}</strong><small role="status">{applyFailed ? '范围未保存，请重试' : summaryCount}</small></span>
+              <span className="generator-source-summary" aria-live={nodeBrowse ? 'polite' : undefined}>{!nodeBrowse ? <small>{applyCategory ? '已选分类' : '已选择'}</small> : null}<strong title={draftLabel}>{summaryLabel}</strong>{applyFailed || summaryCount ? <small role="status">{applyFailed ? '范围未保存，请重试' : summaryCount}</small> : null}</span>
               <div className="generator-source-apply">
                 <NativeButton className="native-action-button" disabled={applying} onClick={close}>取消</NativeButton>
                 <NativeButton className="native-action-button primary" type="button" disabled={!canApply || disabled} busy={applying} busyLabel="正在应用范围" onClick={apply}>应用范围</NativeButton>

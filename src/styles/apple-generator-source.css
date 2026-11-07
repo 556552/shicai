@@ -50,7 +50,7 @@
 .generator-source-trigger small,
 .generator-source-dialog small {
   color: var(--apple-text-secondary);
-  font-size: var(--apple-type-caption-2);
+  font-size: var(--apple-type-caption);
 }
 
 .generator-source-trigger strong {
@@ -75,11 +75,11 @@
 .generator-source-groups[data-view="grid"] {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr));
   align-items: start;
-  gap: var(--apple-space-2);
+  gap: var(--apple-space-3);
 }
 .generator-source-groups[data-view="grid"] > .material-library-card {
-  min-height: var(--apple-space-14);
-  padding: var(--apple-space-2) var(--apple-space-3);
+  min-height: var(--apple-space-16);
+  padding: var(--apple-space-3);
 }
 .generator-source-search input { min-width: 0; min-height: 0; }
 .generator-custom-category-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--apple-space-2); padding: var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }

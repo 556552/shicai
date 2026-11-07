@@ -36,6 +36,12 @@ export function GenerationNodeSourceBrowser({ groups, categories, source, onChan
   const browsedGroup = browseKey.startsWith('library:') ? byId.get(Number(browseKey.slice('library:'.length))) : undefined
   const descendants = useMemo(() => browseKey.startsWith('category:') ? categoryIndex.descendantIds(Number(browseKey.slice('category:'.length))) : null, [categoryIndex, browseKey])
   const candidates = useMemo(() => groups.filter((group) => isMaterialGroupUsable(group, byId)), [groups, byId])
+  // 仅同名来源补充分类；常规卡片保留名称和一行简要数量。
+  const repeatedNames = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const group of candidates) counts.set(group.name, (counts.get(group.name) ?? 0) + 1)
+    return new Set([...counts].filter(([, count]) => count > 1).map(([name]) => name))
+  }, [candidates])
   const filtered = useMemo(() => {
     const text = query.trim().toLocaleLowerCase()
     return materialGroupHierarchyRows(candidates.filter((group) => {
@@ -75,9 +81,9 @@ export function GenerationNodeSourceBrowser({ groups, categories, source, onChan
   }
   return <>
     <div className="generator-source-tools">
-      <NativeButton className="native-action-button compact" disabled={!ids.length} onClick={() => onChange(source.kind === 'categories' ? { ...source, categoryIds: [] } : { ...source, groupIds: [] })}>清空已选范围</NativeButton>
-      <NativeButton className="native-action-button compact" onClick={onAdvanced}>分类与自定义范围</NativeButton>
-      <small>同层可多选；目录箭头仅浏览，点击其他层级切换范围。</small>
+      <NativeButton className="native-action-button compact quiet" disabled={!ids.length} onClick={() => onChange(source.kind === 'categories' ? { ...source, categoryIds: [] } : { ...source, groupIds: [] })}>清空已选范围</NativeButton>
+      <NativeButton className="native-action-button compact quiet" onClick={onAdvanced}>分类与自定义范围</NativeButton>
+      <span title="同层可多选；目录箭头仅浏览，选择其他层级会替换当前范围。">同层多选</span>
     </div>
     <div className="generator-source-browser material-library-browser">
       <aside className="material-category-sidebar" aria-label="素材库大类">
@@ -98,19 +104,27 @@ export function GenerationNodeSourceBrowser({ groups, categories, source, onChan
       </aside>
       {/* 窄屏仍只滚动卡片，避免点击后搜索和已选数量被一起卷走。 */}
       <div className="material-library-catalog" style={{ overflow: 'hidden' }}>
-        <BufferedSearchField fieldClassName="generator-source-search" aria-label="查找生成范围" data-dialog-autofocus value={query} onValueChange={(value) => { setQuery(value); setVisible(MATERIAL_LIBRARY_PAGE_SIZE * 2) }} placeholder="按名称、说明或分类路径查找素材库" commitDelayMs={0} />
-        <small>已选 {ids.length} 个{labels[level]} · 搜索与展开目录保留选择{ids.length >= MAX_ARRAY_LENGTH ? ` · 最多选择 ${MAX_ARRAY_LENGTH} 个` : ''}</small>
-        <div className="material-library-grid generator-source-groups" data-view="grid" role="group" aria-label="可选生成范围" style={{ flex: '1 1 auto', overflow: 'auto' }}>
+        <BufferedSearchField fieldClassName="generator-source-search" aria-label="查找生成范围" data-dialog-autofocus value={query} onValueChange={(value) => { setQuery(value); setVisible(MATERIAL_LIBRARY_PAGE_SIZE * 2) }} placeholder="搜索素材库" commitDelayMs={0} />
+        {ids.length >= MAX_ARRAY_LENGTH ? <small role="status">最多选择 {MAX_ARRAY_LENGTH} 个</small> : null}
+        <div className="material-library-grid generator-source-groups" data-view="grid" role="group" aria-label="可选生成范围" aria-description="同层可多选；选择其他层级会替换当前范围。" style={{ flex: '1 1 auto', overflow: 'auto' }}>
           {sections.map((section, index) => {
             const rows = section.rows.slice(0, Math.max(0, visible - (index === 0 ? 0 : sections[0].rows.length)))
             return rows.length ? <Fragment key={section.level}>
               <div role="heading" aria-level={3} aria-label={labels[section.level]} style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 'var(--apple-space-2)' }}>
-                <strong>{labels[section.level]}</strong><small>{section.rows.length} 个 · {level === section.level ? '当前选择层级，可继续多选' : `选择后切换到${labels[section.level]}范围`}</small>
+                <strong>{labels[section.level]}</strong><span>{section.rows.length}</span>{level === section.level && ids.length ? <Check size={15} aria-label="当前选择层级" /> : null}
               </div>
               {rows.map(({ group }) => {
                 const key = `library:${group.id}`
+                const parent = byId.get(group.parentGroupId ?? 0)
+                const categoryPath = categoryIndex.path(group.categoryId)
+                const location = [categoryPath, parent?.name, group.name].filter(Boolean).join(' › ')
+                const context = parent ? `${repeatedNames.has(parent.name) ? `${categoryPath} › ` : ''}${parent.name}` : repeatedNames.has(group.name) ? categoryPath : ''
+                const count = group.contentMode === 'modules' ? `${group.moduleCount ?? 0} 个小库` : `${group.enabledCount ?? 0} 条素材`
+                const details = group.contentMode === 'modules' ? `${count} · ${group.aggregateEnabledCount ?? 0} 条可用素材` : `${group.enabledCount ?? 0} 条可用 / ${group.itemCount} 条素材`
+                const available = selectable(key)
+                const summary = available ? [context, count].filter(Boolean).join(' · ') : '暂无可用素材'
                 return <article key={group.id} data-generation-node-level={section.level} className={selectedKeys.has(key) ? 'material-library-card selected' : 'material-library-card'}>
-                  <MaterialLibraryCardButton className="generator-source-group" group={group} locationLabel={`${labels[section.level]} · ${categoryIndex.path(group.categoryId)}${byId.get(group.parentGroupId ?? 0)?.name ? ` › ${byId.get(group.parentGroupId ?? 0)?.name}` : ''}`} role="checkbox" aria-checked={selectedKeys.has(key)} disabled={!selectable(key)} title={!selectable(key) ? '当前小素材库没有可用素材' : undefined} trailing={selectedKeys.has(key) ? <Check size={17} /> : <Square size={17} />} onClick={() => select(key)} />
+                  <MaterialLibraryCardButton className="generator-source-group" group={group} summary={summary} role="checkbox" aria-checked={selectedKeys.has(key)} aria-description={location} disabled={!available} title={[location, !available ? '暂无可用素材' : details, group.description].filter(Boolean).join('\n')} trailing={<span className="material-library-selection-indicator" aria-hidden="true">{selectedKeys.has(key) ? <Check size={16} /> : null}</span>} onClick={() => select(key)} />
                 </article>
               })}
             </Fragment> : null

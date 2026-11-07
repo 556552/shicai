@@ -216,7 +216,8 @@ test('large and small libraries have separate sections and explain unavailable m
   const levels = await picker.locator('[data-generation-node-level]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-generation-node-level')))
   expect(levels.lastIndexOf('library')).toBeLessThan(levels.indexOf('module'))
   await expect(card('空小库')).toBeDisabled()
-  await expect(card('空小库')).toHaveAttribute('title', '当前小素材库没有可用素材')
+  await expect(card('空小库')).toContainText('暂无可用素材')
+  await expect(card('空小库')).toHaveAttribute('title', /学习 › 学习大库 › 空小库/)
   await card('工作大库').click()
   await expect(card('普通资料')).toHaveAttribute('aria-checked', 'true')
   await expect(card('工作大库')).toHaveAttribute('aria-checked', 'true')
@@ -226,3 +227,21 @@ test('large and small libraries have separate sections and explain unavailable m
   await expect(card('工作大库')).toHaveAttribute('aria-checked', 'false')
   await expect(picker.locator('.generator-source-summary')).toContainText('工作小库甲 · 小素材库')
 })
+
+for (const mobile of [false, true]) {
+  test(`source picker keeps concise cards and a single selection summary (${mobile ? 'mobile' : 'desktop'})`, async ({ page }) => {
+    const description = '这个完整说明只在查看来源详情时展示'
+    const { picker, card } = await fixture(page, mobile, groups.map((group) => ({ ...group, description })))
+    await expect(card('工作大库')).toContainText('2 个小库')
+    await expect(card('工作小库甲')).toContainText('工作大库 · 1 条素材')
+    await expect(card('工作小库甲')).not.toContainText(description)
+    await expect(card('工作小库甲')).toHaveAttribute('title', new RegExp(`工作 › 工作大库 › 工作小库甲.*`))
+    await expect(card('普通资料')).toContainText('1 条素材')
+    await expect(picker.getByText('搜索与展开目录保留选择', { exact: false })).toHaveCount(0)
+    await expect(picker.getByText('当前选择层级，可继续多选', { exact: false })).toHaveCount(0)
+    await expect(picker.locator('.generator-source-summary small')).toHaveCount(0)
+    await card('工作大库').click()
+    await expect(picker.locator('.generator-source-summary')).toContainText('已选 2 个大素材库')
+    if (process.env.SOURCE_PICKER_ARTIFACTS) await picker.screenshot({ path: `${process.env.SOURCE_PICKER_ARTIFACTS}/generator-source-refined-${mobile ? 'mobile' : 'desktop'}-${test.info().project.name}.png` })
+  })
+}
