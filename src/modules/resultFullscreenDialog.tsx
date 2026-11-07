@@ -1,9 +1,9 @@
-import { PreviewKeyboardControl } from './PreviewKeyboardControl'
+import { PreviewExtensionControl } from './PreviewExtensionControl'
 import { useResultFullscreenMarking } from './resultFullscreenMarking'
 import moreAsset from '../assets/common/more-horizontal.svg'
 import { BookOpen, Copy, FileText, LayoutGrid, List, Sparkles, Table2 } from 'lucide-react'
 import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
-import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DisplayItem, MaterialGroupDisplayConfig, ResultDisplayMode } from '../displayEngine'
 import {
   LoadMoreButton,
@@ -134,7 +134,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
   const [controlsVisible, setControlsVisible] = useState(true)
   const [mediaDetailsVisible, setMediaDetailsVisible] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
-  const [keyboardOpen, setKeyboardOpen] = useState(false)
+  const [extensionOpen, setExtensionOpen] = useState(false)
   // 每次打开先按 40 列预览；实际列数随屏宽与内容调整，保留本次手动选择。
   const [columnCount, setColumnCount] = useState<number | undefined>(DEFAULT_RESULT_COLUMNS)
   const density = columnCount === undefined ? props.density : 'compact'
@@ -146,8 +146,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
   const toolbarRef = useRef<HTMLDivElement>(null)
   const controlsAutoHideMs = props.controlsAutoHideMs ?? DEFAULT_CONTROLS_AUTO_HIDE_MS
   const chromeInset = useMobileChromeInset()
-  const previewId = useId()
-  // 结果变化时重建标记 store，控制器随之撤销旧配对；无需序列化整份结果。
+  // 结果变化时重建标记 store，控制器随之撤销旧连接；无需序列化整份结果。
   const marking = useResultFullscreenMarking(props.resultCount, props.mediaPayload ?? props.resultText)
 
   // 中文注释：交互后先展示控制条，并重置自动隐藏倒计时。
@@ -187,7 +186,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
   return (
     <DialogPortal>
       <section
-        className={`${props.backgroundClassName} ${density} ${controlsVisible || moreOpen || keyboardOpen ? 'controls-visible' : 'controls-hidden'}${closing ? ' closing' : ''}`}
+        className={`${props.backgroundClassName} ${density} ${controlsVisible || moreOpen || extensionOpen ? 'controls-visible' : 'controls-hidden'}${closing ? ' closing' : ''}`}
         data-result-columns={columnCount}
         style={chromeInset.style ? { ...props.backgroundStyle, ...chromeInset.style } : props.backgroundStyle}
         role="dialog"
@@ -230,7 +229,7 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
                 <Copy size={16} aria-hidden="true" />
                 <span>复制</span>
               </NativeButton>
-              <PreviewKeyboardControl store={marking.store} count={props.resultCount} previewId={previewId} visibleLimit={props.visibleLimit} onLoadMore={props.onLoadMore} open={keyboardOpen} onOpenChange={setKeyboardOpen} alignmentRef={toolbarRef} />
+              <PreviewExtensionControl store={marking.store} count={props.resultCount} visibleLimit={props.visibleLimit} onLoadMore={props.onLoadMore} open={extensionOpen} onOpenChange={setExtensionOpen} alignmentRef={toolbarRef} />
               <span className="result-fullscreen-more-anchor" data-dialog-escape={moreOpen ? 'local' : undefined} onKeyDown={(event) => {
                 // 第一次 Escape 只退出展示选项，再次按键才由全屏处理。
                 if (event.key !== 'Escape' || !moreOpen) return

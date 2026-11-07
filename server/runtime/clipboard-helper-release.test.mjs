@@ -27,8 +27,8 @@ async function fixture(action, content = strToU8('fixture application')) {
   await writeFile(manifest, JSON.stringify(metadata))
   try { await action({ directory, archive, metadata, manifest, archivePath }) } finally { await rm(directory, { recursive: true, force: true }) }
 }
-async function endpoint(directory, action, beforeHeaders, responseFields, options = {}) {
-  const service = createClipboardHelperReleaseService({ directory, serverURL: 'https://example.test', ...options })
+async function endpoint(directory, action, beforeHeaders, responseFields) {
+  const service = createClipboardHelperReleaseService({ directory, serverURL: 'https://example.test' })
   const server = http.createServer((req, res) => {
     Object.assign(res, responseFields)
     if (beforeHeaders) {
@@ -36,7 +36,7 @@ async function endpoint(directory, action, beforeHeaders, responseFields, option
       res.writeHead = (status, headers) => { beforeHeaders(status, headers); return writeHead(status, headers) }
     }
     service.serve(req, res, new URL(req.url, 'http://localhost'), (request, response, scope) => {
-      assert.equal(scope, options.accessCommand || 'list_clipboard_collector_devices')
+      assert.equal(scope, 'list_clipboard_collector_devices')
       if (request.headers['x-test-auth'] === 'read-only') return true
       sendJson(response, 401, { error: 'authentication required' }); return false
     }).then((handled) => { if (!handled) { res.writeHead(404); res.end() } }).catch((error) => res.destroy(error))
@@ -356,14 +356,4 @@ test('an archive growing after response headers cannot send bytes beyond its ver
       appendFileSync(archivePath, 'extra bytes after the verified archive')
     }
   })
-}))
-
-test('keyboard helper downloads use their own configured route and preview access scope', async () => fixture(async ({ directory, metadata, archive }) => {
-  await endpoint(directory, async (base) => {
-    assert.equal((await fetch(`${base}/api/clipboard-helper/release`, authenticated)).status, 404)
-    assert.equal((await fetch(`${base}/api/keyboard-helper/release`)).status, 401)
-    assert.deepEqual(await (await fetch(`${base}/api/keyboard-helper/release`, authenticated)).json(), { available: true, release: metadata })
-    const response = await fetch(`${base}/api/keyboard-helper/download`, authenticated)
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), archive)
-  }, undefined, undefined, { apiPrefix: '/api/keyboard-helper', accessCommand: 'load_app_data' })
 }))

@@ -162,6 +162,7 @@ RUN set -eu; \
 
 COPY --chown=node:node --from=build /app/dist ./dist
 COPY --chown=node:node --from=build /app/server ./server
+COPY --chown=node:node --from=build /app/browser-extension/preview-control ./browser-extension/preview-control
 COPY --chown=node:node --from=build /app/shared ./shared
 # Native downloads are separate from dist and its first-screen/performance budgets.
 COPY --chown=node:node --from=build /app/clipboard-helper-release ./clipboard-helper-release

@@ -33,15 +33,6 @@ describe('已配置助手下载边界', () => {
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes)
     expect(fetchBackendResource).toHaveBeenLastCalledWith('https://materials.example.test/work/api/clipboard-helper/download', expect.any(AbortSignal))
   })
-  it('键盘助手复用安全下载并保持路由、单架构发布信息独立', async () => {
-    const keyboard = { ...release(), fileName: 'ShicaiKeyboardHelper.zip', architectures: ['arm64'] as ('arm64' | 'x86_64')[] }
-    vi.mocked(fetchBackendResource).mockResolvedValueOnce(new Response(JSON.stringify({ available: true, release: keyboard })))
-    await expect(loadClipboardHelperRelease(undefined, '/api/keyboard-helper')).resolves.toMatchObject({ release: { architectures: ['arm64'] } })
-    expect(fetchBackendResource).toHaveBeenLastCalledWith('https://materials.example.test/work/api/keyboard-helper/release', expect.any(AbortSignal))
-    vi.mocked(fetchBackendResource).mockResolvedValueOnce(new Response(bytes))
-    expect((await verifiedClipboardHelperDownload(keyboard, keyboard.serverURL, undefined, '/api/keyboard-helper')).size).toBe(bytes.byteLength)
-    expect(fetchBackendResource).toHaveBeenLastCalledWith('https://materials.example.test/work/api/keyboard-helper/download', expect.any(AbortSignal))
-  })
   it('透明解压的响应按实际 ZIP 字节和 SHA 校验，不误用压缩传输长度', async () => {
     for (const encoding of ['gzip', 'br', 'GZip, br']) {
       vi.mocked(fetchBackendResource).mockResolvedValueOnce(new Response(bytes, { headers: { 'content-encoding': encoding, 'content-length': String(bytes.byteLength - 2) } }))

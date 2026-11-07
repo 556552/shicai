@@ -28,8 +28,8 @@ import type { ResolvedThemeMode } from './userExperience'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { workspaceRegistration, type WorkspaceModule } from './workspaceRegistry'
 
-// 下载界面按点击加载，顶栏不引入全屏控制器或安装包请求。
-const KeyboardHelperDownload = lazy(() => import('./KeyboardHelperDownload').then((module) => ({ default: module.KeyboardHelperDownload })))
+// 下载界面按点击加载，顶栏不引入全屏控制器或扩展下载请求。
+const BrowserExtensionDownload = lazy(() => import('./BrowserExtensionDownload').then((module) => ({ default: module.BrowserExtensionDownload })))
 
 const WorkspaceMoreMenu = lazy(() => import('./workspaceMoreMenu').then((module) => ({ default: module.WorkspaceMoreMenu })))
 
@@ -129,8 +129,8 @@ export function WorkspaceTopbar({
   statusNotice,
   statusOk,
 }: WorkspaceTopbarProps) {
-  const [keyboardDownloadOpen, setKeyboardDownloadOpen] = useState(false)
-  const openKeyboardDownload = () => { setMoreOpen(false); setKeyboardDownloadOpen(true) }
+  const [extensionDownloadOpen, setExtensionDownloadOpen] = useState(false)
+  const openExtensionDownload = () => { setMoreOpen(false); setExtensionDownloadOpen(true) }
   const moreAnchorRef = useRef<HTMLSpanElement | null>(null)
   const mobile = useMobileTopbarLayout()
   // 首页紧凑品牌栏跟随底部导航；平板仍保留双行工具栏与独立语录。
@@ -218,7 +218,7 @@ export function WorkspaceTopbar({
           <Quote size={17} /><span>显示顶栏语录</span>
         </NativeButton>
       ) : null}
-      <NativeButton onClick={openKeyboardDownload}><Download size={17} /><span>下载安装键盘助手</span></NativeButton>
+      <NativeButton onClick={openExtensionDownload}><Download size={17} /><span>下载安装浏览器扩展</span></NativeButton>
       {browserMode ? (
         <NativeButton onClick={() => { setMoreOpen(false); void onInstallPwa() }}>
           <Download size={17} /><span>安装</span>
@@ -230,7 +230,7 @@ export function WorkspaceTopbar({
     </div>
     ) : (
     <Suspense fallback={<p role="status">正在打开更多操作…</p>}>
-      <WorkspaceMoreMenu {...{ clipboard, globalSearchOpen, onOpenGlobalSearch, module, inspectorVisible, onToggleInspector, onOpenCommandPalette, onOpenSystemSettings, busy, resolvedThemeMode, onToggleThemeMode, statusOk, onOpenQuoteManager, feedback, quoteSpotlight, browserMode, onInstallPwa, onRefreshData, setMoreOpen }} onOpenKeyboardHelper={openKeyboardDownload} />
+      <WorkspaceMoreMenu {...{ clipboard, globalSearchOpen, onOpenGlobalSearch, module, inspectorVisible, onToggleInspector, onOpenCommandPalette, onOpenSystemSettings, busy, resolvedThemeMode, onToggleThemeMode, statusOk, onOpenQuoteManager, feedback, quoteSpotlight, browserMode, onInstallPwa, onRefreshData, setMoreOpen }} onOpenBrowserExtension={openExtensionDownload} />
     </Suspense>
     )
   )
@@ -296,7 +296,7 @@ export function WorkspaceTopbar({
             <NativeAssetIcon asset={layersAsset} size={18} />
           </NativeButton>
         ) : null}
-        <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title="下载安装键盘助手" aria-label="下载安装键盘助手" aria-haspopup="dialog" aria-expanded={keyboardDownloadOpen} onClick={openKeyboardDownload}><Download size={18} /></NativeButton>
+        <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title="下载安装浏览器扩展" aria-label="下载安装浏览器扩展" aria-haspopup="dialog" aria-expanded={extensionDownloadOpen} onClick={openExtensionDownload}><Download size={18} /></NativeButton>
         </> : null}
         <span
           className="topbar-more-anchor"
@@ -329,9 +329,9 @@ export function WorkspaceTopbar({
           )}
         </span>
       </div>
-      {keyboardDownloadOpen ? <DialogPortal>
-        <NativeDialog label="下载安装键盘助手" title="下载安装键盘助手" onClose={() => setKeyboardDownloadOpen(false)}>
-          <Suspense fallback={<p role="status">正在读取安装信息…</p>}><KeyboardHelperDownload showInstructions /></Suspense>
+      {extensionDownloadOpen ? <DialogPortal>
+        <NativeDialog label="下载安装浏览器扩展" title="下载安装浏览器扩展" onClose={() => setExtensionDownloadOpen(false)}>
+          <Suspense fallback={<p role="status">正在读取安装信息…</p>}><BrowserExtensionDownload showInstructions /></Suspense>
         </NativeDialog>
       </DialogPortal> : null}
     </AppToolbar>

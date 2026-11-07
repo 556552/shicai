@@ -1,0 +1,7 @@
+/* 安装内容按需加载，顶栏和预览沿用各自配色。 */
+.browser-extension-install { display: grid; gap: var(--apple-space-3); }
+.browser-extension-install :is(p, ol) { margin: 0; line-height: var(--apple-leading-body); }
+.browser-extension-install small { color: var(--apple-text-secondary); line-height: var(--apple-leading-body); }
+.browser-extension-install-steps { display: grid; gap: var(--apple-space-2); padding-inline-start: var(--apple-space-5); }
+.browser-extension-install code { overflow-wrap: anywhere; }
+.browser-extension-install [role='alert'] { color: var(--apple-red); }

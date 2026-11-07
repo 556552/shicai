@@ -1,6 +1,0 @@
-/* 顶栏与全屏共用下载内容，跟随弹层加载，继承所在界面的配色。 */
-.keyboard-helper-install { display: grid; gap: var(--apple-space-3); }
-.keyboard-helper-install :is(p, ol) { margin: 0; line-height: var(--apple-leading-body); }
-.keyboard-helper-install small { color: var(--apple-text-secondary); line-height: var(--apple-leading-body); }
-.keyboard-helper-install-steps { display: grid; gap: var(--apple-space-2); padding-inline-start: var(--apple-space-5); }
-.keyboard-helper-install [role='alert'] { color: var(--apple-red); }

@@ -12,10 +12,10 @@ import downloadAsset from '../assets/generator/download.svg'
 import refreshAsset from '../assets/generator/refresh.svg'
 import type { WorkspaceTopbarProps } from './workspaceTopbar'
 
-type WorkspaceMoreMenuProps = Pick<WorkspaceTopbarProps, 'clipboard' | 'globalSearchOpen' | 'onOpenGlobalSearch' | 'module' | 'inspectorVisible' | 'onToggleInspector' | 'onOpenCommandPalette' | 'onOpenSystemSettings' | 'busy' | 'resolvedThemeMode' | 'onToggleThemeMode' | 'statusOk' | 'onOpenQuoteManager' | 'feedback' | 'quoteSpotlight' | 'browserMode' | 'onInstallPwa' | 'onRefreshData' | 'setMoreOpen'> & { onOpenKeyboardHelper: () => void }
+type WorkspaceMoreMenuProps = Pick<WorkspaceTopbarProps, 'clipboard' | 'globalSearchOpen' | 'onOpenGlobalSearch' | 'module' | 'inspectorVisible' | 'onToggleInspector' | 'onOpenCommandPalette' | 'onOpenSystemSettings' | 'busy' | 'resolvedThemeMode' | 'onToggleThemeMode' | 'statusOk' | 'onOpenQuoteManager' | 'feedback' | 'quoteSpotlight' | 'browserMode' | 'onInstallPwa' | 'onRefreshData' | 'setMoreOpen'> & { onOpenBrowserExtension: () => void }
 
 /** 全局菜单按需加载；继续调用顶栏已有行为，图标资产不进入常驻首屏。 */
-export function WorkspaceMoreMenu({ clipboard, globalSearchOpen, onOpenGlobalSearch, module, inspectorVisible, onToggleInspector, onOpenCommandPalette, onOpenSystemSettings, busy, resolvedThemeMode, onToggleThemeMode, statusOk, onOpenQuoteManager, feedback, quoteSpotlight, browserMode, onInstallPwa, onRefreshData, setMoreOpen, onOpenKeyboardHelper }: WorkspaceMoreMenuProps) {
+export function WorkspaceMoreMenu({ clipboard, globalSearchOpen, onOpenGlobalSearch, module, inspectorVisible, onToggleInspector, onOpenCommandPalette, onOpenSystemSettings, busy, resolvedThemeMode, onToggleThemeMode, statusOk, onOpenQuoteManager, feedback, quoteSpotlight, browserMode, onInstallPwa, onRefreshData, setMoreOpen, onOpenBrowserExtension }: WorkspaceMoreMenuProps) {
   const [secondary, setSecondary] = useState(false)
   const run = (action: () => unknown) => { setMoreOpen(false); return action() }
   const icon = (asset: string) => <NativeAssetIcon asset={asset} size={18} />
@@ -32,7 +32,7 @@ export function WorkspaceMoreMenu({ clipboard, globalSearchOpen, onOpenGlobalSea
       <NativeButton className="topbar-more-action" aria-label={resolvedThemeMode === 'dark' ? '切换到浅色模式' : '切换到深色模式'} onClick={() => run(onToggleThemeMode)} disabled={!statusOk || busy}>{resolvedThemeMode === 'dark' ? <Sun size={18} /> : icon(moonAsset)}<span>{resolvedThemeMode === 'dark' ? '浅色模式' : '深色模式'}</span></NativeButton>
       <NativeButton className="topbar-more-action" onClick={() => run(onOpenQuoteManager)} disabled={!statusOk || busy}>{icon(bookAsset)}<span>语录管理</span></NativeButton>
       <NativeButton className="topbar-more-action" onClick={() => run(feedback.onOpen)} disabled={busy}>{icon(messageAsset)}<span>反馈中心</span>{feedback.pendingCount ? <small className="topbar-menu-badge">{feedback.pendingCount > 99 ? '99+' : feedback.pendingCount}</small> : null}</NativeButton>
-      <NativeButton className="topbar-more-action" onClick={() => run(onOpenKeyboardHelper)}>{icon(downloadAsset)}<span>下载安装键盘助手</span></NativeButton>
+      <NativeButton className="topbar-more-action" onClick={() => run(onOpenBrowserExtension)}>{icon(downloadAsset)}<span>下载安装浏览器扩展</span></NativeButton>
       {browserMode ? <NativeButton className="topbar-more-action" onClick={() => run(onInstallPwa)}>{icon(downloadAsset)}<span>安装</span></NativeButton> : null}
       <NativeButton className="topbar-more-action" onClick={() => run(onRefreshData)} disabled={busy}>{icon(refreshAsset)}<span>刷新</span></NativeButton>
       <NativeButton className="topbar-more-action" onClick={() => setSecondary(true)}>更多操作</NativeButton>

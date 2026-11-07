@@ -1,0 +1,22 @@
+/* 与预览一起懒加载，收起设置不卸载跨屏控制会话。 */
+.preview-extension-anchor { display: inline-flex; }
+.result-fullscreen .preview-extension-anchor .native-popover { width: min(390px, calc(100vw - 32px)); padding: 0; overflow: auto; background: var(--apple-immersive-content-surface); color: var(--apple-immersive-text); border-color: var(--apple-immersive-separator); border-radius: var(--apple-radius-panel); }
+.preview-extension-panel .native-button { color: var(--apple-immersive-text); border-color: var(--apple-immersive-separator); }
+.preview-extension-panel .native-button:not(.native-button-primary) { background: var(--apple-immersive-fill-strong); }
+.preview-extension-panel { display: grid; gap: var(--apple-space-3); width: min(390px, calc(100vw - 32px)); padding: var(--apple-space-4); color: var(--apple-immersive-text); font-size: var(--apple-type-subheadline); white-space: normal; }
+.preview-extension-panel :is(p, dl) { margin: 0; line-height: var(--apple-leading-body); }
+.preview-extension-panel :is(small, dt) { color: var(--apple-immersive-text-secondary); }
+.preview-extension-panel small { display: block; line-height: var(--apple-leading-body); }
+.preview-extension-heading, .preview-extension-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--apple-space-2); }
+.preview-extension-heading { justify-content: space-between; }
+.preview-extension-actions button { display: inline-flex; align-items: center; gap: var(--apple-space-1); }
+.preview-extension-panel :is(strong, .preview-extension-heading strong) { font-size: var(--apple-type-body); }
+.preview-extension-progress { padding: var(--apple-space-3); background: var(--apple-immersive-fill); border-radius: var(--apple-radius-control); }
+.preview-extension-shortcuts { display: grid; grid-template-columns: 1fr auto; gap: var(--apple-space-2); }
+.preview-extension-shortcuts dd { margin: 0; }
+.preview-extension-panel kbd { font-family: inherit; }
+.preview-extension-panel details[open] { display: grid; gap: var(--apple-space-3); }
+.preview-extension-panel summary { cursor: pointer; }
+.preview-extension-panel [role='alert'] { color: var(--apple-immersive-link); }
+/* 运行中的连接状态保留可见，用户无需唤回整条工具栏即可暂停。 */
+.result-fullscreen.controls-hidden .result-fullscreen-header:not(:focus-within) .result-fullscreen-toolbar > .preview-extension-anchor[data-extension-active='true'] { display: inline-flex; opacity: 1; pointer-events: auto; }

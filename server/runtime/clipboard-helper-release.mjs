@@ -132,12 +132,11 @@ const responseHeaders = (res) => ({ ...SECURITY_HEADERS,
   ...(res.requestId ? { 'x-request-id': res.requestId } : {}), ...(res.extraHeaders ?? {}) })
 const requestClosed = (req, res) => req.aborted || res.destroyed || res.writableEnded
 
-export function createClipboardHelperReleaseService({ directory = process.env.CLIPBOARD_HELPER_RELEASE_DIR || path.join(projectRoot, 'clipboard-helper-release'), serverURL = configuredServer(), apiPrefix = '/api/clipboard-helper', accessCommand = 'list_clipboard_collector_devices' } = {}) {
-  // 不同助手共用安装包校验与下载流程，路由、权限及发布目录分别配置。
+export function createClipboardHelperReleaseService({ directory = process.env.CLIPBOARD_HELPER_RELEASE_DIR || path.join(projectRoot, 'clipboard-helper-release'), serverURL = configuredServer() } = {}) {
   return {
     async serve(req, res, url, requireAccess) {
-      if (!['GET', 'HEAD'].includes(req.method) || ![`${apiPrefix}/release`, `${apiPrefix}/download`].includes(url.pathname)) return false
-      if (!requireAccess(req, res, accessCommand)) return true
+      if (!['GET', 'HEAD'].includes(req.method) || !['/api/clipboard-helper/release', '/api/clipboard-helper/download'].includes(url.pathname)) return false
+      if (!requireAccess(req, res, 'list_clipboard_collector_devices')) return true
       if (requestClosed(req, res)) return true
       const controller = new AbortController()
       const abort = () => controller.abort()
