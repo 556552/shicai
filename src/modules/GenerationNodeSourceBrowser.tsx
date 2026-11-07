@@ -1,5 +1,5 @@
 import { Check, Square } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { MAX_ARRAY_LENGTH } from '../../shared/commandSchemaUtils.mjs'
 import { isMaterialGroupUsable, materialHierarchyAvailable } from '../../shared/materialHierarchy.mjs'
 import { createMaterialCategoryIndex } from '../materialLibraryCategories'
@@ -48,6 +48,11 @@ export function GenerationNodeSourceBrowser({ groups, categories, source, onChan
       return !text || `${group.name} ${group.description ?? ''} ${byId.get(group.parentGroupId ?? 0)?.name ?? ''} ${categoryIndex.path(group.categoryId)}`.toLocaleLowerCase().includes(text)
     }))
   }, [candidates, query, browseKey, browsedGroup, descendants, categoryIndex, byId])
+  // 只分开展示层级，不改变已选范围；分页仍使用同一个总量，避免重复铺开长列表。
+  const sections = useMemo(() => [
+    { level: 'library' as const, rows: filtered.filter(({ group }) => group.parentGroupId == null) },
+    { level: 'module' as const, rows: filtered.filter(({ group }) => group.parentGroupId != null) },
+  ], [filtered])
   const nodes = useMemo(() => materialLibraryOutlineNodes([
     { key: 'unclassified', parentKey: null, depth: 0, label: '未分类', hasChildren: false, expanded: expanded.has('unclassified'), selectable: false },
     ...categoryIndex.visibleRows(new Set(categories.map((category) => category.id))).map(({ category, depth, hasChildren }) => ({
@@ -96,11 +101,19 @@ export function GenerationNodeSourceBrowser({ groups, categories, source, onChan
         <BufferedSearchField fieldClassName="generator-source-search" aria-label="查找生成范围" data-dialog-autofocus value={query} onValueChange={(value) => { setQuery(value); setVisible(MATERIAL_LIBRARY_PAGE_SIZE * 2) }} placeholder="按名称、说明或分类路径查找素材库" commitDelayMs={0} />
         <small>已选 {ids.length} 个{labels[level]} · 搜索与展开目录保留选择{ids.length >= MAX_ARRAY_LENGTH ? ` · 最多选择 ${MAX_ARRAY_LENGTH} 个` : ''}</small>
         <div className="material-library-grid generator-source-groups" data-view="grid" role="group" aria-label="可选生成范围" style={{ flex: '1 1 auto', overflow: 'auto' }}>
-          {filtered.slice(0, visible).map(({ group }) => {
-            const key = `library:${group.id}`
-            return <article key={group.id} className={selectedKeys.has(key) ? 'material-library-card selected' : 'material-library-card'}>
-              <MaterialLibraryCardButton className="generator-source-group" group={group} locationLabel={`${labels[group.parentGroupId == null ? 'library' : 'module']} · ${categoryIndex.path(group.categoryId)}${byId.get(group.parentGroupId ?? 0)?.name ? ` › ${byId.get(group.parentGroupId ?? 0)?.name}` : ''}`} role="checkbox" aria-checked={selectedKeys.has(key)} disabled={!selectable(key)} trailing={selectedKeys.has(key) ? <Check size={17} /> : <Square size={17} />} onClick={() => select(key)} />
-            </article>
+          {sections.map((section, index) => {
+            const rows = section.rows.slice(0, Math.max(0, visible - (index === 0 ? 0 : sections[0].rows.length)))
+            return rows.length ? <Fragment key={section.level}>
+              <div role="heading" aria-level={3} aria-label={labels[section.level]} style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 'var(--apple-space-2)' }}>
+                <strong>{labels[section.level]}</strong><small>{section.rows.length} 个 · {level === section.level ? '当前选择层级，可继续多选' : `选择后切换到${labels[section.level]}范围`}</small>
+              </div>
+              {rows.map(({ group }) => {
+                const key = `library:${group.id}`
+                return <article key={group.id} data-generation-node-level={section.level} className={selectedKeys.has(key) ? 'material-library-card selected' : 'material-library-card'}>
+                  <MaterialLibraryCardButton className="generator-source-group" group={group} locationLabel={`${labels[section.level]} · ${categoryIndex.path(group.categoryId)}${byId.get(group.parentGroupId ?? 0)?.name ? ` › ${byId.get(group.parentGroupId ?? 0)?.name}` : ''}`} role="checkbox" aria-checked={selectedKeys.has(key)} disabled={!selectable(key)} title={!selectable(key) ? '当前小素材库没有可用素材' : undefined} trailing={selectedKeys.has(key) ? <Check size={17} /> : <Square size={17} />} onClick={() => select(key)} />
+                </article>
+              })}
+            </Fragment> : null
           })}
           {!filtered.length ? <div className="generator-source-empty">当前目录没有匹配的素材库，可直接勾选左侧大类，或切换目录。</div> : null}
         </div>

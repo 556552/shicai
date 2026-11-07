@@ -14,9 +14,9 @@ const groups = [
   { id: 30, name: '未选大库', categoryId: 2, itemCount: 1, enabledCount: 1 },
 ]
 
-async function fixture(page: Page, mobile: boolean) {
+async function fixture(page: Page, mobile: boolean, fixtureGroups = groups) {
   await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1366, height: 850 })
-  const state = await openCategories(page, { groups, settings: { defaultGenerationCount: 1, generationSourceScope: { kind: 'group', groupId: 1, categoryId: 1 } } })
+  const state = await openCategories(page, { groups: fixtureGroups, settings: { defaultGenerationCount: 1, generationSourceScope: { kind: 'group', groupId: 1, categoryId: 1 } } })
   const catalog = state.data.groups.map((group) => ({ ...group, displayConfig: {} })) as MaterialGroup[]
   const draws: MaterialNodeDrawRequest[] = []
   const contents: Array<{ source: { kind: string; groupId: number; selectionPath?: { libraryId: number; moduleId?: number } } }> = []
@@ -188,4 +188,41 @@ test('a narrow picker keeps multi-selection and apply reachable without a level 
   await apply(picker)
   await generate(root)
   expect(draws[0]).toMatchObject({ source: { kind: 'selection', target: 'library', groupIds: [10, 20] }, count: 2 })
+})
+
+for (const mobile of [false, true]) {
+  test(`six same-level libraries including an empty library can all be selected (${mobile ? 'mobile' : 'desktop'})`, async ({ page }) => {
+    const libraries = Array.from({ length: 6 }, (_, index) => ({ ...groups[0], id: index + 1, name: `验收大库 ${index + 1}`, itemCount: index === 5 ? 0 : 1, enabledCount: index === 5 ? 0 : 1 }))
+    const { picker, card, root, draws } = await fixture(page, mobile, libraries)
+    await picker.getByRole('button', { name: '清空已选范围', exact: true }).click()
+    for (const library of libraries) {
+      await expect(card(library.name)).toBeEnabled()
+      await card(library.name).click()
+    }
+    for (const library of libraries) await expect(card(library.name)).toHaveAttribute('aria-checked', 'true')
+    await expect(picker.locator('.generator-source-summary')).toContainText('已选 6 个大素材库')
+    await apply(picker)
+    await generate(root)
+    await expect(root.locator('[data-generation-library-id]')).toHaveCount(6)
+    expect(draws[0]).toMatchObject({ source: { kind: 'selection', target: 'library', groupIds: [1, 2, 3, 4, 5, 6] }, count: 6 })
+  })
+}
+
+test('large and small libraries have separate sections and explain unavailable modules', async ({ page }) => {
+  const catalog = [...groups, { ...groups[0], id: 22, name: '空小库', categoryId: 2, parentGroupId: 20, itemCount: 0, enabledCount: 0 }]
+  const { picker, card } = await fixture(page, false, catalog)
+  await expect(picker.getByRole('heading', { name: '大素材库', exact: true })).toHaveCount(1)
+  await expect(picker.getByRole('heading', { name: '小素材库', exact: true })).toHaveCount(1)
+  const levels = await picker.locator('[data-generation-node-level]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-generation-node-level')))
+  expect(levels.lastIndexOf('library')).toBeLessThan(levels.indexOf('module'))
+  await expect(card('空小库')).toBeDisabled()
+  await expect(card('空小库')).toHaveAttribute('title', '当前小素材库没有可用素材')
+  await card('工作大库').click()
+  await expect(card('普通资料')).toHaveAttribute('aria-checked', 'true')
+  await expect(card('工作大库')).toHaveAttribute('aria-checked', 'true')
+  await card('工作小库甲').click()
+  await expect(card('工作小库甲')).toHaveAttribute('aria-checked', 'true')
+  await expect(card('普通资料')).toHaveAttribute('aria-checked', 'false')
+  await expect(card('工作大库')).toHaveAttribute('aria-checked', 'false')
+  await expect(picker.locator('.generator-source-summary')).toContainText('工作小库甲 · 小素材库')
 })
