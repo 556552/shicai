@@ -39,7 +39,7 @@
     "check:structure": "node scripts/check-structure-governance.mjs",
     "check:backend-parity": "node scripts/check-backend-parity.mjs",
     "check:brand": "node scripts/check-brand-assets.mjs",
-    "check:ui-system": "node scripts/check-native-ui-contract.mjs",
+    "check:ui-system": "node scripts/check-native-ui-contract.mjs && vitest run src/scrollBehaviorContract.test.ts",
     "check:visual-acceptance": "node scripts/check-visual-acceptance.mjs",
     "check:performance": "node scripts/check-performance-budget.mjs",
     "check:perf-guardrails": "node scripts/check-performance-guardrails.mjs",

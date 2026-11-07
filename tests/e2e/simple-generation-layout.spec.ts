@@ -91,3 +91,34 @@ for (const theme of ['light', 'dark'] as const) {
     })
   }
 }
+
+test('wheel at the end of the temporary material list continues scrolling the source dialog', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 })
+  await openCategories(page)
+  const mobile = page.locator('.mobile-nav [data-mobile-tab-value="generator"]')
+  await mobile.or(page.locator('[data-workspace-module="generator"]')).filter({ visible: true }).first().click()
+  const source = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  await source.getByRole('radio', { name: '简单生成', exact: true }).click()
+  const panel = source.getByRole('region', { name: '简单生成', exact: true })
+  await panel.getByRole('textbox', { name: '按行添加素材，每行一条', exact: true }).fill(Array.from({ length: 100 }, (_, index) => `素材${index + 1}`).join('\n'))
+  await panel.getByRole('button', { name: '添加到临时素材', exact: true }).click()
+  const list = panel.getByRole('region', { name: '临时素材', exact: true }).locator('ol')
+  const browser = source.locator('.generator-source-browser').filter({ visible: true })
+  const pointer = await list.evaluate((element) => {
+    const viewport = element.closest('.generator-source-browser')!
+    // 列表停在底部，外层留有滚动空间。滚轮位置必须位于两层实际交集内。
+    element.scrollTop = element.scrollHeight
+    viewport.scrollTop = (viewport.scrollHeight - viewport.clientHeight) / 3
+    const item = element.getBoundingClientRect()
+    const clip = viewport.getBoundingClientRect()
+    const top = Math.max(item.top, clip.top)
+    const bottom = Math.min(item.bottom, clip.bottom)
+    return { x: item.left + item.width / 2, y: (top + bottom) / 2, visible: bottom - top, outerTop: viewport.scrollTop, innerTop: element.scrollTop }
+  })
+  expect(pointer.visible).toBeGreaterThan(0)
+  expect(pointer.innerTop).toBeGreaterThan(0)
+  await page.mouse.move(pointer.x, pointer.y)
+  await page.mouse.wheel(0, 400)
+  await expect.poll(() => browser.evaluate((element) => element.scrollTop)).toBeGreaterThan(pointer.outerTop)
+  await expect(source.getByRole('button', { name: '使用临时素材', exact: true })).toBeInViewport()
+})

@@ -51,7 +51,7 @@
   gap: var(--apple-space-3);
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  /* 结果到达边界后继续滚动外层工作台，弹窗背景由最外层隔离。 */
   scrollbar-gutter: stable;
   padding: var(--apple-space-2-5);
 }

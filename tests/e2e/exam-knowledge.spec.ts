@@ -249,3 +249,59 @@ test('knowledge editor remains contained and free of serious accessibility viola
   await expect(editor).toBeHidden()
   await expect(addKnowledge).toBeFocused()
 })
+
+test('short desktop exam reading forwards wheel movement at article and evidence boundaries to the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 640 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openExamKnowledge(page)
+  await commitSearch(page, '卡题止损')
+  await page.locator('.exam-strategy-row').filter({ hasText: '卡题止损规则' }).click()
+  const outer = page.locator('.exam-page')
+  const article = page.locator('.exam-article')
+  const evidence = page.locator('.exam-evidence-rail')
+  await expect.poll(() => outer.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(100)
+  await expect.poll(() => article.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(100)
+  await outer.evaluate((element) => { element.scrollTop = 0 })
+  await article.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  const articlePoint = await article.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    return { x: box.left + 60, y: Math.min(box.top + 60, innerHeight - 20) }
+  })
+  await page.mouse.move(articlePoint.x, articlePoint.y)
+  await expect.poll(async () => {
+    await page.mouse.wheel(0, 700)
+    return outer.evaluate((element) => element.scrollTop)
+  }).toBeGreaterThan(100)
+  // 证据内容恰好放得下时，鼠标停在证据区仍应可以向上滚回标题与筛选栏。
+  await outer.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  expect(await evidence.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1)
+  const before = await outer.evaluate((element) => element.scrollTop)
+  const evidencePoint = await evidence.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    return { x: box.left + 60, y: Math.min(box.top + 60, innerHeight - 20) }
+  })
+  await page.mouse.move(evidencePoint.x, evidencePoint.y)
+  await page.mouse.wheel(0, -700)
+  await expect.poll(() => outer.evaluate((element) => element.scrollTop)).toBeLessThan(before - 100)
+})
+
+test('narrow exam reading keeps the workspace wheel-scrollable over evidence content', async ({ page }) => {
+  await page.setViewportSize({ width: 384, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openExamKnowledge(page)
+  await commitSearch(page, '卡题止损')
+  await page.locator('.exam-strategy-row').filter({ hasText: '卡题止损规则' }).click()
+  const workspace = page.locator('.workspace-module-exam .workspace')
+  const evidence = page.locator('.exam-evidence-rail')
+  await expect.poll(() => workspace.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeGreaterThan(100)
+  await evidence.scrollIntoViewIfNeeded()
+  await workspace.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  const before = await workspace.evaluate((element) => element.scrollTop)
+  const point = await evidence.evaluate((element) => {
+    const box = element.getBoundingClientRect()
+    return { x: box.left + 40, y: Math.min(box.top + 40, innerHeight - 100) }
+  })
+  await page.mouse.move(point.x, point.y)
+  await page.mouse.wheel(0, -600)
+  await expect.poll(() => workspace.evaluate((element) => element.scrollTop)).toBeLessThan(before - 100)
+})

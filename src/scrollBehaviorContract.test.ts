@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { parse } from 'postcss'
 
 // 中文注释：滚动契约需要覆盖全部样式文件，新增 contain 规则必须经过顶层滚动主体审查。
 const nodeFsSpecifier = 'node:fs'
@@ -13,31 +14,33 @@ const styleSources: Record<string, string> = Object.fromEntries(
     .map((name) => [name, readFileSync(new URL(name, styleDirectory), 'utf8')]),
 )
 
-function normalizedSelectorsWithContainedOverscroll(fileName: string, source: string) {
-  const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, '')
-  return [...withoutComments.matchAll(/([^{}]+)\{[^{}]*overscroll-behavior:\s*contain\s*;?[^{}]*\}/g)]
-    .map((match) => `${fileName}: ${match[1]?.trim().replace(/\s+/g, ' ')}`)
+function normalizedSelectorsWithBlockedVerticalOverscroll(fileName: string, source: string) {
+  const selectors = new Set<string>()
+  parse(source).walkDecls(/^overscroll-behavior(?:-[xy]|-block|-inline)?$/i, (declaration) => {
+    const property = declaration.prop.toLowerCase()
+    if (property === 'overscroll-behavior-x' || property === 'overscroll-behavior-inline') return
+    const values = declaration.value.toLowerCase().trim().split(/\s+/)
+    const vertical = property === 'overscroll-behavior' ? values[1] ?? values[0] : values[0]
+    const rule = declaration.parent
+    if ((vertical === 'contain' || vertical === 'none') && rule?.type === 'rule') {
+      selectors.add(`${fileName}: ${rule.selector.trim().replace(/\s+/g, ' ')}`)
+    }
+  })
+  return [...selectors]
 }
 
 function selectorBlocks(source: string, selector: string) {
   const blocks: string[] = []
-  let cursor = 0
-  while (cursor < source.length) {
-    const start = source.indexOf(`${selector} {`, cursor)
-    if (start < 0) break
-    const bodyStart = source.indexOf('{', start) + 1
-    const end = source.indexOf('\n}', bodyStart)
-    if (end < 0) break
-    blocks.push(source.slice(bodyStart, end))
-    cursor = end + 2
-  }
+  parse(source).walkRules((rule) => {
+    if (rule.selectors.includes(selector)) blocks.push(rule.nodes.map((node) => node.toString()).join('\n'))
+  })
   return blocks
 }
 
 describe('scroll behavior contract', () => {
   it('limits contained overscroll to reviewed top-level scroll owners', () => {
     const containedOwners = Object.entries(styleSources)
-      .flatMap(([fileName, source]) => normalizedSelectorsWithContainedOverscroll(fileName, source))
+      .flatMap(([fileName, source]) => normalizedSelectorsWithBlockedVerticalOverscroll(fileName, source))
       .sort()
 
     expect(containedOwners).toEqual([
@@ -46,13 +49,28 @@ describe('scroll behavior contract', () => {
       'apple-dialogs.css: .image-viewer-stage',
       'apple-document-import.css: .document-pdf-workbench',
       'apple-effects.css: .background-library-grid',
-      'apple-exam.css: .exam-article, .exam-evidence-rail',
       'apple-mobile.css: .ambient-workbench .workspace',
       'apple-motion.css: .workspace, .native-panel, .document-import-body, .quote-manager-body, .material-detail-body, .memory-study-body, .native-dialog-body, .native-sheet-body',
+      // 通知浮在页面上方，连接横幅位于工作区滚动主体外，各自承接长说明的滚动。
+      'apple-panels.css: .connection-banner > span',
+      'apple-panels.css: .technical-notice-content',
       'apple-primitives.css: .native-context-menu',
       'apple-primitives.css: .native-popover-anchor .native-popover[popover]',
-      'apple-results.css: .result-ambient-panel > .ambient-content',
     ])
+  })
+
+  it('reviews vertical longhands and two-axis values even inside responsive rules', () => {
+    expect(normalizedSelectorsWithBlockedVerticalOverscroll('sample.css', `
+      /* .comment { overscroll-behavior: contain; } */
+      .horizontal { overscroll-behavior: contain auto; }
+      .inline { overscroll-behavior-inline: contain; }
+      @media (max-height: 600px) {
+        .vertical { overscroll-behavior: auto contain; }
+        .blocked { overscroll-behavior-y: none; }
+        .logical { overscroll-behavior-block: contain; }
+        .uppercase { OVERSCROLL-BEHAVIOR-Y: CONTAIN; }
+      }
+    `)).toEqual(['sample.css: .vertical', 'sample.css: .blocked', 'sample.css: .logical', 'sample.css: .uppercase'])
   })
 
   it('keeps display surfaces out of the nested vertical scroll business', () => {

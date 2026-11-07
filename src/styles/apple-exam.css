@@ -226,7 +226,8 @@
 .exam-article,
 .exam-evidence-rail {
   overflow-y: auto;
-  overscroll-behavior: contain;
+  /* 矮窗口的应试页也会纵向滚动，正文或证据区到边界后继续交给外层。 */
+  overscroll-behavior-y: auto;
 }
 
 .exam-index {

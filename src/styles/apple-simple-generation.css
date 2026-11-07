@@ -16,7 +16,7 @@
 .simple-generation-panel input:not([type='checkbox']), .simple-generation-edit-form :is(input, textarea) { width: 100%; min-width: 0; }
 .simple-generation-list-heading > div, .simple-generation-item-copy { min-width: 0; display: grid; gap: var(--apple-space-1); }
 .simple-generation-list-heading small, .simple-generation-item-copy small, .temporary-material-image-picker small, .simple-generation-notice { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); }
-.simple-generation-materials ol { display: grid; gap: var(--apple-space-1); max-height: min(360px, 44dvh); overflow: auto; margin: 0; padding: 0; list-style: none; overscroll-behavior: contain; }
+.simple-generation-materials ol { display: grid; gap: var(--apple-space-1); max-height: min(360px, 44dvh); overflow: auto; margin: 0; padding: 0; list-style: none; }
 /* 行号、正文与操作独立占列，长内容不会把编辑和删除挤到下一行。 */
 .simple-generation-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--apple-space-2); padding: var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
 .simple-generation-item:focus-within { background: var(--apple-control-hover); }
