@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Layers, Pin, Settings } from 'lucide-react'
+import { ChevronRight, Layers, Pin, Settings } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import '../styles/apple-category-outline.css'
 import '../styles/apple-generator-source.css'
@@ -754,7 +754,6 @@ export function GeneratorSourcePicker({
                       {!nodeDraft && draft?.kind === 'category' && !normalizedQuery ? (
                         <NativeButton className={selectedAvailableCount ? 'generator-category-scope selected' : 'generator-category-scope disabled'} type="button" disabled={!selectedAvailableCount} onClick={() => selectCategory(categoryKey)}>
                           <span><strong>使用整个大类</strong><small>{selectedGroups.length} 个素材库 · {selectedAvailableCount} 条可用素材</small></span>
-                          {selectedAvailableCount ? <Check size={18} /> : null}
                         </NativeButton>
                       ) : null}
                       {customCandidates.length > 0 ? (

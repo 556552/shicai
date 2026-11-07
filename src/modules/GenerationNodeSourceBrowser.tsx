@@ -1,4 +1,4 @@
-import { Check, Folder, Layers, Pin, Square } from 'lucide-react'
+import { Folder, Layers, Pin } from 'lucide-react'
 import { Fragment, useMemo, useState } from 'react'
 import { MAX_ARRAY_LENGTH } from '../../shared/commandSchemaUtils.mjs'
 import { isMaterialGroupUsable, materialHierarchyAvailable } from '../../shared/materialHierarchy.mjs'
@@ -103,7 +103,8 @@ export function GenerationNodeSourceBrowser({ groups, categories, pinnedCategory
           <NativeButton className="material-category-button" aria-current={browseKey === 'all' ? 'page' : undefined} onClick={() => browse('all')}>全部分类</NativeButton>
           <CategoryOutline treeOnly ariaLabel="生成范围目录" selectedKey={browseKey === 'all' ? null : browseKey} selectedKeys={selectedKeys} nodes={nodes.map((node) => ({
             ...node, selectable: node.selectable !== false && selectable(node.key),
-            meta: <>{(node.key.startsWith('category:') ? pinnedCategoryIds.has(Number(node.key.slice(9))) : node.key.startsWith('library:') && pinnedGroupIds.has(Number(node.key.slice(8)))) ? <Pin size={12} aria-label="已置顶" /> : null}{node.selectable === false ? null : selectedKeys.has(node.key) ? <Check size={17} /> : <Square size={17} />}</>,
+            // 目录沿用选中高亮和 aria-selected，仅保留置顶信息，不再附加勾选标记。
+            meta: (node.key.startsWith('category:') ? pinnedCategoryIds.has(Number(node.key.slice(9))) : node.key.startsWith('library:') && pinnedGroupIds.has(Number(node.key.slice(8)))) ? <Pin size={12} aria-label="已置顶" /> : null,
           }))} onSelect={(key) => { select(key); const group = key.startsWith('library:') ? byId.get(Number(key.slice('library:'.length))) : undefined; browse(group?.parentGroupId != null ? `library:${group.parentGroupId}` : key) }} onToggle={(key) => {
             const next = new Set(expanded)
             if (next.has(key)) next.delete(key)
@@ -130,7 +131,7 @@ export function GenerationNodeSourceBrowser({ groups, categories, pinnedCategory
             if (initialRow && !rows.includes(initialRow)) rows.unshift(initialRow)
             return rows.length ? <Fragment key={section.level}>
               <div role="heading" aria-level={3} aria-label={labels[section.level]} style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 'var(--apple-space-2)' }}>
-                <strong>{labels[section.level]}</strong><span>{section.rows.length}</span>{level === section.level && ids.length ? <Check size={15} aria-label="当前选择层级" /> : null}
+                <strong>{labels[section.level]}</strong><span>{section.rows.length}</span>
               </div>
               {rows.map(({ group }) => {
                 const key = `library:${group.id}`
