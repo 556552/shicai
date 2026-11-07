@@ -40,17 +40,6 @@
   text-align: left;
 }
 
-.material-library-selection-indicator {
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--apple-separator-strong);
-  border-radius: var(--apple-radius-control);
-  color: var(--apple-selected);
-  background: var(--apple-surface-secondary);
-}
-
 .material-library-card-copy {
   min-width: 0;
   display: grid;

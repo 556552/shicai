@@ -57,7 +57,7 @@ import { materialLibraryOutlineIndex, materialLibraryOutlineNodes } from './mate
 import { filterMaterialLibraryGroups, sortMaterialLibraryGroups, type MaterialLibraryViewPreference } from './materialLibraryView'
 import { useMaterialLibraryViewPreference } from './useMaterialLibraryViewPreference'
 import { MaterialLibraryCatalogScope, MaterialLibraryListHeading, MaterialLibraryRowMetadata, MaterialLibraryViewControls } from './MaterialLibraryViewControls'
-import { MaterialLibraryCardActions, MaterialLibraryCardButton, MaterialLibraryCardCopy } from './MaterialLibraryCard'
+import { MaterialLibraryCardActions, MaterialLibraryCardButton } from './MaterialLibraryCard'
 import { useMaterialLibraryReorder, type MaterialLibraryReorderAction } from './useMaterialLibraryReorder'
 import { ReorderHandle } from '../ui/ReorderHandle'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
@@ -1039,16 +1039,16 @@ export function MaterialLibraryWorkspace({
                       </span>
                     </div>
                   ) : organizing ? (
-                    <NativeButton
-                      className="material-library-card-main selecting"
+                    <MaterialLibraryCardButton
+                      className="selecting"
+                      group={group}
+                      active={active}
+                      locationLabel={categoryName}
                       type="button"
                       aria-pressed={selected}
                       onClick={() => setSelectedGroupIds((current) => toggleMaterialGroupSelection(current, group.id))}
                       disabled={!statusOk || busy}
-                    >
-                      <span className="material-library-selection-indicator">{selected ? <Check size={16} /> : null}</span>
-                      <MaterialLibraryCardCopy active={active} locationLabel={categoryName} group={group} />
-                    </NativeButton>
+                    />
                   ) : (
                     <MaterialLibraryCardButton group={group} active={active} locationLabel={categoryName} data-reorder-surface type="button" onClick={(event) => openLibrary(group, event)} disabled={!statusOk || busy} />
                   )}

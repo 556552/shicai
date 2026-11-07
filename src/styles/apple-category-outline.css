@@ -234,7 +234,7 @@
     min-width: 0;
     min-height: var(--apple-touch-height);
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--apple-space-2);
     padding: var(--apple-space-1-5) var(--apple-space-2);
@@ -258,9 +258,5 @@
   .category-outline-mobile-enter {
     color: var(--apple-text-secondary);
     background: transparent;
-  }
-
-  .category-outline-mobile-check {
-    color: var(--apple-selected);
   }
 }

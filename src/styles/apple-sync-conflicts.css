@@ -42,7 +42,8 @@
 /* 选中前后使用同一文字布局，避免原生按钮基础类切换造成横向跳动。 */
 .sync-conflict-field>button{display:block;min-height:max(46px,var(--apple-control-height));padding:var(--apple-space-3);overflow:hidden;border:0;border-radius:0;font-size:var(--apple-type-body);font-weight:var(--apple-weight-regular);line-height:var(--apple-leading-form);color:var(--apple-text);background:var(--apple-surface);text-align:left;text-overflow:ellipsis;cursor:pointer}
 .sync-conflict-field>button:hover{background:var(--apple-fill-tertiary)}
-.sync-choice-check{margin-left:var(--apple-space-2)}
+/* 版本选择沿用高亮边框，不挤占正文，也不改变表格尺寸。 */
+.sync-conflict-field>button.selected{background:var(--apple-selection-soft);box-shadow:inset 0 0 0 1px var(--apple-selected)}
 .sync-conflict-dialog .native-action-button{border-color:transparent;box-shadow:none;font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
 .sync-asset-warning{margin-top:var(--apple-space-3);padding:var(--apple-space-2-5);border-radius:var(--apple-radius-control);background:var(--semantic-canvas-raised)}
 .sync-asset-warning.changed{color:var(--semantic-status-warning)}

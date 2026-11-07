@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -263,6 +263,7 @@ export function CategoryOutline({
         </div>
         <div className="category-outline-mobile-list" role="list">
           {mobileNodes.map((node) => {
+            // 手机端与桌面统一由行高亮表达选中，不再重复展示尾部对号。
             const selected = selectedKeys?.has(node.key) ?? selectedKey === node.key
             return (
               <div className={nativeClassNames('category-outline-mobile-row', selected && 'selected')} role="listitem" key={node.key} {...rowProps(node)}>
@@ -287,7 +288,6 @@ export function CategoryOutline({
                   >
                     {renderCopy(node)}
                     {node.meta !== undefined ? <small className="category-outline-meta">{node.meta}</small> : null}
-                    {selected ? <Check className="category-outline-mobile-check" size={16} aria-hidden="true" /> : null}
                   </NativeButton>
                 )}
                 {node.hasChildren ? (

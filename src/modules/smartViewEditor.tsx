@@ -1,4 +1,4 @@
-import { Check, Eye, Plus, Save, Trash2, X } from 'lucide-react'
+import { Eye, Plus, Save, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { NativeButton, NativeMenu, NativeSegmentedControl, NativeTextField } from '../ui/native'
 import type { MaterialGroup } from './appSupport'
@@ -162,6 +162,7 @@ export function SmartViewSourcePanel({
             </NativeButton>
           ))}
         </div>
+        {/* 选择状态沿用高亮与 ARIA 语义，不额外显示重复的勾选标记。 */}
         <div className="smart-view-scope">
           <span><strong>素材库范围</strong><small>{editor.rule.groupIds.length ? `已选 ${editor.rule.groupIds.length} 个；留空代表全部素材库` : '全部素材库'}</small></span>
           <div>
@@ -179,7 +180,7 @@ export function SmartViewSourcePanel({
                       : [...editor.rule.groupIds, group.id],
                   })}
                 >
-                  {selected ? <Check size={13} /> : null}{group.name}
+                  {group.name}
                 </NativeButton>
               )
             })}
@@ -300,7 +301,6 @@ export function SmartViewSourcePanel({
           <div className={selectedId === view.id ? 'smart-view-row selected' : 'smart-view-row'} key={view.id}>
             <NativeButton className="smart-view-select" type="button" role="radio" aria-checked={selectedId === view.id} onClick={() => onSelect(view.id)}>
               <span><strong>{view.name}</strong><small>{view.description || '动态筛选集合'} · {view.itemCount} 条可用素材</small></span>
-              {selectedId === view.id ? <Check size={17} /> : null}
             </NativeButton>
             <NativeButton className="native-action-button" type="button" onClick={() => editView(view)}>编辑</NativeButton>
             <NativeButton className={deletePendingId === view.id ? 'native-action-button danger' : 'native-icon-action'} type="button" title={deletePendingId === view.id ? '再次点击确认删除' : '删除智能集合'} onClick={() => deleteView(view.id)}>

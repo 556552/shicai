@@ -402,7 +402,6 @@ function ConflictComparison({
               type="button"
             >
               {syncConflictValueText(field[choice])}
-              {choices[field.key] === choice ? <span className="sync-choice-check" aria-hidden="true">✓</span> : null}
             </NativeButton>
           ))}
         </div>
