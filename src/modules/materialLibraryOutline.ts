@@ -1,13 +1,13 @@
-import { Files, Folder, Layers } from 'lucide-react'
 import { isMaterialGroupUsable } from '../../shared/materialHierarchy.mjs'
 import type { CategoryOutlineNode } from '../ui/categoryOutlineModel'
 import type { MaterialGroup } from './appSupport'
+import { MaterialCategoryIcon, MaterialLibraryIcon, MaterialModuleIcon } from './materialOutlineIcons'
 import { orderMaterialGroups } from './materialGroupOrdering'
 import { sortMaterialLibraryGroups, type MaterialLibrarySort } from './materialLibraryView'
 
-const categoryMarker = { icon: Folder, label: '分类' }
-const libraryMarker = { icon: Layers, label: '一级库' }
-const moduleMarker = { icon: Files, label: '二级库' }
+const categoryMarker = { icon: MaterialCategoryIcon, label: '分类' }
+const libraryMarker = { icon: MaterialLibraryIcon, label: '一级库' }
+const moduleMarker = { icon: MaterialModuleIcon, label: '二级库' }
 
 export function materialLibraryOutlineIndex(groups: MaterialGroup[], pinnedIds: number[], orderIds: number[], sort: MaterialLibrarySort = 'manual') {
   const groupById = new Map(groups.map((group) => [group.id, group]))

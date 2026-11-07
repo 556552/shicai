@@ -11,6 +11,7 @@ import { categoryOutlineSiblingMetadata, visibleCategoryOutlineNodes, type Categ
 import { NativeButton } from './NativeButton'
 import { ReorderHandle } from './ReorderHandle'
 import { nativeClassNames } from './nativeClassNames'
+import { useCategoryOutlineMobile } from './useCategoryOutlineMobile'
 import { useCategoryOutlineReorder, type CategoryOutlineReorder } from './useCategoryOutlineReorder'
 
 const MAX_VISUAL_DEPTH = 8
@@ -21,6 +22,8 @@ export type CategoryOutlineProps = {
   className?: string
   density?: 'compact' | 'comfortable'
   treeOnly?: boolean
+  /** 长名称换行与导航布局独立；默认沿用树形选择器的完整名称展示。 */
+  wrapLabels?: boolean
   mobileRootLabel?: string
   nodes: readonly CategoryOutlineNode[]
   selectedKey: string | null
@@ -39,6 +42,7 @@ export function CategoryOutline({
   className,
   density = 'compact',
   treeOnly = false,
+  wrapLabels = treeOnly,
   mobileRootLabel = '自定义分类',
   nodes,
   selectedKey,
@@ -51,7 +55,9 @@ export function CategoryOutline({
   reorderDisabled = false,
 }: CategoryOutlineProps) {
   const { rootRef, rowProps, handleProps, handleKeyDown: handleReorderKeyDown, clearTarget } = useCategoryOutlineReorder(nodes, onReorder, canReorder, reorderDisabled)
-  const visibleNodes = useMemo(() => visibleCategoryOutlineNodes(nodes), [nodes])
+  const mobileLayout = useCategoryOutlineMobile() && !treeOnly
+  // 两种布局共用导航状态，仅挂载当前视图，避免大目录产生隐藏的重复行。
+  const visibleNodes = useMemo(() => mobileLayout ? [] : visibleCategoryOutlineNodes(nodes), [nodes, mobileLayout])
   const nodeByKey = useMemo(() => new Map(nodes.map((node) => [node.key, node])), [nodes])
   const siblingMetadata = useMemo(() => categoryOutlineSiblingMetadata(nodes), [nodes])
   const rowRefs = useRef(new Map<string, HTMLDivElement>())
@@ -93,7 +99,7 @@ export function CategoryOutline({
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>, node: CategoryOutlineNode) => {
-    if (event.target !== event.currentTarget) return
+    if (event.target !== event.currentTarget || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     if (handleReorderKeyDown(event, node)) return
     const index = visibleNodes.findIndex((candidate) => candidate.key === node.key)
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -144,11 +150,13 @@ export function CategoryOutline({
   function renderCopy(node: CategoryOutlineNode, wrapLabel = false) {
     const marker = node.content ? undefined : node.marker
     const Icon = marker?.icon
+    // 紧凑桌面目录只显示名称；手机与舒适密度保留类型，ARIA 描述始终可用。
+    const showMarkerLabel = marker && (mobileLayout || density === 'comfortable')
     return (
       <span className={nativeClassNames('category-outline-copy', marker && 'has-marker')}>
-        {Icon ? <Icon className="category-outline-marker-icon" size={16} aria-hidden="true" /> : null}
+        {Icon ? <Icon className="category-outline-marker-icon" size={18} strokeWidth={1.7} aria-hidden="true" /> : null}
         {node.content ?? <span className="category-outline-label" style={wrapLabel ? { whiteSpace: 'normal', overflowWrap: 'anywhere' } : undefined}>{node.label}</span>}
-        {marker ? <small className="category-outline-marker-label" aria-hidden="true">{marker.label}</small> : null}
+        {showMarkerLabel ? <small className="category-outline-marker-label" aria-hidden="true">{marker.label}</small> : null}
         {node.description ? <small>{node.description}</small> : null}
       </span>
     )
@@ -202,7 +210,7 @@ export function CategoryOutline({
             {node.expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           </NativeButton>
         ) : <span className="category-outline-disclosure-placeholder" aria-hidden="true" />}
-        {renderCopy(node, treeOnly)}
+        {renderCopy(node, wrapLabels)}
         {node.meta !== undefined ? <small className="category-outline-meta">{node.meta}</small> : null}
         {node.actions || onReorder ? (
           <span
@@ -219,7 +227,7 @@ export function CategoryOutline({
   }
 
   const mobileParent = mobileParentKey ? nodeByKey.get(mobileParentKey) : undefined
-  const mobileNodes = treeOnly ? [] : nodes.filter((node) => node.parentKey === mobileParentKey)
+  const mobileNodes = mobileLayout ? nodes.filter((node) => node.parentKey === mobileParentKey) : []
   return (
     <div
       className={nativeClassNames('category-outline', `category-outline-${density}`, className)}
@@ -230,10 +238,10 @@ export function CategoryOutline({
       }}
     >
       {/* 空分类没有 treeitem，使用命名组保留上下文，避免声明一棵无节点的树。 */}
-      <div className="category-outline-tree" role={visibleNodes.length ? 'tree' : 'group'} aria-label={ariaLabel} aria-multiselectable={visibleNodes.length && selectedKeys ? true : undefined} style={treeOnly ? { display: 'grid' } : undefined}>
+      {!mobileLayout ? <div className="category-outline-tree" role={visibleNodes.length ? 'tree' : 'group'} aria-label={ariaLabel} aria-multiselectable={visibleNodes.length && selectedKeys ? true : undefined} style={treeOnly ? { display: 'grid' } : undefined}>
         {visibleNodes.map(renderDesktopNode)}
-      </div>
-      {!treeOnly ? <div className="category-outline-mobile" role="group" aria-label={ariaLabel}>
+      </div> : null}
+      {mobileLayout ? <div className="category-outline-mobile" role="group" aria-label={ariaLabel}>
         <div className="category-outline-mobile-level">
           {mobileParent ? (
             <NativeButton

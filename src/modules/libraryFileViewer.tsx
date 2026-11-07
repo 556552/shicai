@@ -302,7 +302,7 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
           <div className="library-file-viewer-layout">
             <aside className="library-file-sidebar" aria-label="文档目录与资源">
               <div className="library-file-sidebar-title"><strong>完整目录</strong></div>
-              {outline.length ? <CategoryOutline ariaLabel="完整文档层级目录" mobileRootLabel="文档目录" nodes={outlineNodes} selectedKey={selectedOutline ?? outlineNodes[0]?.key ?? null} onSelect={selectHeading} onToggle={(key) => setCollapsed((current) => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next })} /> : <p className="library-file-empty">{processing || loading ? '目录处理中…' : '文档没有标题目录'}</p>}
+              {outline.length ? <CategoryOutline treeOnly wrapLabels={false} ariaLabel="完整文档层级目录" mobileRootLabel="文档目录" nodes={outlineNodes} selectedKey={selectedOutline ?? outlineNodes[0]?.key ?? null} onSelect={selectHeading} onToggle={(key) => setCollapsed((current) => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next })} /> : <p className="library-file-empty">{processing || loading ? '目录处理中…' : '文档没有标题目录'}</p>}
               <details className="library-file-resource-section" open><summary>原目录资源 · {detail?.resources.length ?? 0} 个</summary>{resourceTree.length ? groupResources ? resourceTree.map(renderResource) : detail?.resources.map(resourceButton) : <p className="library-file-empty">可添加原文引用的图片和配套资源。</p>}</details>
             </aside>
             <div className="library-file-content" ref={content}>

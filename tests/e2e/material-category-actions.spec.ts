@@ -99,9 +99,10 @@ test('deep sidebar markers and controls fit the minimum width at large text size
     for (const row of [deepestCategory, tree.locator('[data-category-key="library:1"]'), tree.locator('[data-category-key="library:2"]')]) {
       await expect.poll(() => row.evaluate((element) => {
         const name = element.querySelector('.category-outline-label')!
-        const marker = element.querySelector('.category-outline-marker-label')!
+        const icon = element.querySelector('.category-outline-marker-icon')!.getBoundingClientRect()
+        const bounds = element.getBoundingClientRect()
         const controls = element.querySelector('.category-outline-actions')
-        return name.clientWidth >= 24 && marker.clientWidth >= marker.scrollWidth
+        return name.clientWidth >= 24 && icon.width > 0 && icon.left >= bounds.left && icon.right <= bounds.right
           && (!controls || controls.scrollWidth <= controls.clientWidth + 1)
       })).toBe(true)
     }

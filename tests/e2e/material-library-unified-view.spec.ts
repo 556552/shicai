@@ -19,8 +19,10 @@ const styles = (element: Locator, properties: string[]) => element.evaluate((nod
 
 async function expectOutlineMarker(row: Locator, label: string, mobile: boolean) {
   const caption = row.locator('.category-outline-marker-label')
-  await expect(caption).toBeVisible()
-  await expect(caption).toHaveText(label)
+  if (mobile) {
+    await expect(caption).toBeVisible()
+    await expect(caption).toHaveText(label)
+  } else await expect(caption).toBeHidden()
   await expect(row.locator('.category-outline-marker-icon')).toBeVisible()
   await expect(mobile ? row.locator('.category-outline-mobile-select') : row).toHaveAccessibleDescription(label)
 }
@@ -307,4 +309,36 @@ test('reopening a library on mobile locates its current branch', async ({ page }
   await card(workspace, 10).locator('.material-library-card-main').click()
   await expect(currentLevel).toHaveText('工作')
   await expect(parent).toHaveAttribute('aria-current', 'page')
+})
+
+test('resizing between tree and drill-down keeps the selected library and expanded branch', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.use.isMobile, 'desktop window resizing')
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await openLibraries(page)
+  await card(page, 10).locator('.material-library-card-main').click()
+  const sidebar = categorySidebar(structure(page))
+  const parent = outlineRow(sidebar, 'library:10')
+  await expect(parent).toHaveAttribute('aria-selected', 'true')
+  await expect(outlineRow(sidebar, 'library:11')).toBeVisible()
+  await expect(sidebar.locator('.category-outline-mobile')).toHaveCount(0)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  // 只挂载当前导航形态，隐藏目录不再重复持有整棵树及交互节点。
+  await expect(sidebar.locator('.category-outline-tree')).toHaveCount(0)
+  const mobileParent = outlineRow(sidebar, 'library:10', true)
+  await expect(mobileParent.locator('.category-outline-mobile-select')).toHaveAttribute('aria-current', 'page')
+  await mobileParent.locator('.category-outline-mobile-enter').click()
+  await expect(outlineRow(sidebar, 'library:11', true)).toBeVisible()
+
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await expect(sidebar.locator('.category-outline-mobile')).toHaveCount(0)
+  await expect(parent).toHaveAttribute('aria-selected', 'true')
+  await expect(parent).toHaveAttribute('aria-expanded', 'true')
+  await expect(outlineRow(sidebar, 'library:11')).toBeVisible()
+  await parent.dispatchEvent('keydown', { key: 'ArrowLeft', isComposing: true })
+  await expect(parent).toHaveAttribute('aria-expanded', 'true')
+  await parent.press('ArrowLeft')
+  await expect(outlineRow(sidebar, 'library:11')).toHaveCount(0)
+  await parent.press('ArrowRight')
+  await expect(outlineRow(sidebar, 'library:11')).toBeVisible()
 })

@@ -9,7 +9,7 @@
 
 .category-outline-row {
   min-width: 0;
-  min-height: var(--apple-control-height);
+  min-height: max(var(--apple-control-height), var(--apple-space-9));
   display: grid;
   grid-template-columns: var(--category-disclosure-size, 20px) minmax(0, 1fr) auto auto;
   align-items: center;
@@ -36,6 +36,7 @@
 .category-outline-mobile-row.selected {
   color: var(--apple-selected);
   background: var(--apple-selection-soft);
+  border-inline-start-color: var(--apple-selected);
 }
 
 .category-outline-row:focus-visible {
@@ -76,15 +77,20 @@
 }
 
 .category-outline-copy.has-marker {
-  grid-template-columns: auto 1fr;
-  column-gap: var(--apple-space-1-5);
+  grid-template-columns: 20px minmax(0, 1fr);
+  column-gap: var(--apple-space-2);
 }
 
-/* 图标占左侧两行，名称和类型自动填入右侧。 */
+/* 图标与名称对齐，类型和说明复用文字列。 */
 .category-outline-marker-icon {
-  grid-row: span 2;
-  align-self: center;
+  grid-column: 1;
+  place-self: center;
+  color: var(--apple-text-secondary);
 }
+
+.category-outline-copy.has-marker > :is(.category-outline-label, small) { grid-column: 2; }
+
+.selected .category-outline-marker-icon { color: inherit; }
 
 .category-outline-label,
 .category-outline-copy > small,
