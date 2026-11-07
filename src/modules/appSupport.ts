@@ -1262,7 +1262,7 @@ export const RANDOM_FAIRNESS_MODES: Array<{ value: RandomFairnessMode; label: st
   { value: 'off', label: '纯随机' },
   { value: 'cooldown', label: '冷却' },
   { value: 'decay', label: '近期降权' },
-  { value: 'pity', label: '长期保底' },
+  { value: 'pity', label: '未中加权' },
   { value: 'balanced', label: '均衡' },
 ]
 

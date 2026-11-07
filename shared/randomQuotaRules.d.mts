@@ -1,0 +1,1 @@
+export function normalizeRandomQuotaRules<F>(value: unknown, count: number, normalizeFilters: (value: unknown) => F): Array<{ count: number; filters: F }>

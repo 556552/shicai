@@ -35,7 +35,6 @@ import {
   generatedResultName,
   formatResultDraftRows,
   hydrateResultDraftMedia,
-  normalizedFilterText,
   resultDraftRowsFromSelections,
   type RandomQuotaRule,
   type ResultDraftRow,
@@ -162,10 +161,6 @@ type UseRandomGenerationExecutionOptions = {
   updateActiveWorkspaceModule: (module: 'generator') => void
 }
 
-function randomQuotaSeedValue(rule: RandomQuotaRule) {
-  return rule.scope === 'custom' ? JSON.stringify(rule.value) : String(rule.value)
-}
-
 /** 执行随机抽取、结果构建、历史保存与取消，依赖均由应用壳显式注入。 */
 export function useRandomGenerationExecution({
   applyData,
@@ -275,34 +270,6 @@ export function useRandomGenerationExecution({
     }
   }
 
-  function mergedRandomFilters(extra?: RandomCandidateFilters): RandomCandidateFilters {
-    const baseTags = randomBaseFilters.tags ?? []
-    const extraTags = extra?.tags ?? []
-    const baseTypes = randomBaseFilters.itemTypes ?? []
-    const extraTypes = extra?.itemTypes ?? []
-    const baseGroupIds = randomBaseFilters.groupIds ?? []
-    const extraGroupIds = extra?.groupIds ?? []
-    const customFields = [...(randomBaseFilters.customFields ?? []), ...(extra?.customFields ?? [])]
-    const tags = [...new Set([...baseTags, ...extraTags].map(normalizedFilterText).filter(Boolean))]
-    const itemTypes = baseTypes.length && extraTypes.length
-      ? baseTypes.filter((type) => extraTypes.includes(type))
-      : [...new Set([...baseTypes, ...extraTypes])]
-    const groupIds = baseGroupIds.length && extraGroupIds.length
-      ? baseGroupIds.filter((groupId) => extraGroupIds.includes(groupId))
-      : [...new Set([...baseGroupIds, ...extraGroupIds])]
-    if ((baseTypes.length && extraTypes.length && !itemTypes.length) || (baseGroupIds.length && extraGroupIds.length && !groupIds.length)) {
-      return { groupIds: [Number.MAX_SAFE_INTEGER] }
-    }
-    return {
-      ...(randomBaseFilters.itemIds === undefined ? {} : { itemIds: randomBaseFilters.itemIds }),
-      ...(tags.length ? { tags } : {}),
-      ...(itemTypes.length ? { itemTypes } : {}),
-      ...(groupIds.length ? { groupIds } : {}),
-      ...(customFields.length ? { customFields } : {}),
-      ...(baseTags.length && extraTags.length ? { tagMatch: 'all' as const } : {}),
-    }
-  }
-
   function quotaFilters(rule: RandomQuotaRule): RandomCandidateFilters {
     if (rule.scope === 'group') return { groupIds: [rule.value] }
     if (rule.scope === 'type') return { itemTypes: [rule.value] }
@@ -310,37 +277,22 @@ export function useRandomGenerationExecution({
     return { tags: [rule.value] }
   }
 
-  function appendPreviousSelections(
-    previous: RandomPreviousState,
-    selections: RandomSelection<MaterialItem>[],
-  ): RandomPreviousState {
-    return {
-      selectedItemIds: [
-        ...Array.from(previous.selectedItemIds ?? []),
-        ...selections.map((selection) => selection.item.id),
-      ],
-      selectedUniqueKeys: [
-        ...Array.from(previous.selectedUniqueKeys ?? []),
-        ...selections.map((selection) => selection.uniqueKey),
-      ],
-    }
-  }
-
   async function drawRandomBatch({
     count,
-    filters,
+    filters = randomBaseFilters,
+    quotas = [],
     seed,
     previous,
     signal,
   }: {
     count: number
     filters?: RandomCandidateFilters
+    quotas?: RandomSelectionRule['quotas']
     seed?: string
     previous: RandomPreviousState
     signal?: AbortSignal
   }): Promise<RandomSelectionResult<MaterialItem>> {
     if (signal?.aborted) throw new DOMException('已取消本次生成', 'AbortError')
-    const mergedFilters = mergedRandomFilters(filters)
     const previousSize = Array.from(previous.selectedItemIds ?? []).length + Array.from(previous.selectedUniqueKeys ?? []).length
     const randomRule: RandomSelectionRule = {
       count,
@@ -348,7 +300,8 @@ export function useRandomGenerationExecution({
       seed: seed || undefined,
       weightMode: generationWeightMode,
       groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
-      filters: mergedFilters,
+      filters,
+      quotas,
       excludePrevious: excludePreviousResult || recentHistoryExcludeCount > 0 || (!allowRepeat && previousSize > 0),
       excludeScope: randomExcludeScope,
       fairness: randomFairnessRule,
@@ -375,6 +328,10 @@ export function useRandomGenerationExecution({
     if (signal?.aborted) throw new DOMException('已取消本次生成', 'AbortError')
 
     if (randomResult) {
+      // 旧服务可能忽略新增配额字段；不能把未执行约束的结果当作成功。
+      if (randomRule.quotas?.length && randomResult.meta.quotas?.length !== randomRule.quotas.length) {
+        throw new Error('服务端尚未应用当前配额规则，请更新服务后重试')
+      }
       const { assetsByItem } = randomResult
       if (!assetsByItem) return randomResult
       return { ...randomResult, selections: randomResult.selections.map((selection) => ({
@@ -402,48 +359,16 @@ export function useRandomGenerationExecution({
     previous: RandomPreviousState,
     signal?: AbortSignal,
   ): Promise<{ selections: RandomSelection<MaterialItem>[]; meta: ResultPayloadMeta }> {
-    const selections: RandomSelection<MaterialItem>[] = []
-    let rollingPrevious = previous
-    let lastMeta: ResultPayloadMeta | null = null
-    const quotaRules = randomQuotaRules.slice(0, count)
-
-    for (const rule of quotaRules) {
-      if (signal?.aborted) throw new DOMException('已取消本次生成', 'AbortError')
-      const quotaCount = Math.min(rule.count, count - selections.length)
-      if (quotaCount <= 0) continue
-      const batch = await drawRandomBatch({
-        count: quotaCount,
-        filters: quotaFilters(rule),
-        seed: seed ? `${seed}:${rule.scope}:${randomQuotaSeedValue(rule)}` : undefined,
-        previous: rollingPrevious,
-        signal,
-      })
-      selections.push(...batch.selections)
-      rollingPrevious = appendPreviousSelections(rollingPrevious, batch.selections)
-      lastMeta = batch.meta
-    }
-
-    const remainingCount = count - selections.length
-    if (remainingCount > 0) {
-      const batch = await drawRandomBatch({
-        count: remainingCount,
-        filters: randomBaseFilters,
-        seed: seed || undefined,
-        previous: rollingPrevious,
-        signal,
-      })
-      selections.push(...batch.selections)
-      lastMeta = batch.meta
-    }
-
-    if (!selections.length) throw new Error('没有可用素材')
-    return {
-      selections: selections.slice(0, count),
-      meta: {
-        ...(lastMeta ?? { generatedAt: new Date().toISOString() }),
-        filters: mergedRandomFilters(),
-      },
-    }
+    // 配额在同一候选快照中统一匹配，避免早期抽取占用后续配额唯一可用的素材。
+    // 局部补抽沿用待补数量分配名额；整批生成已由规则预检禁止配额合计超量。
+    let remaining = count
+    const quotas = randomQuotaRules.flatMap(quota => {
+      const quantity = Math.min(quota.count, remaining)
+      remaining -= quantity
+      return quantity > 0 ? [{ count: quantity, filters: quotaFilters(quota) }] : []
+    })
+    const batch = await drawRandomBatch({ count, quotas, seed, previous, signal })
+    return { selections: batch.selections, meta: batch.meta }
   }
 
   async function applyDraftRows(

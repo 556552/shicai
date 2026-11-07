@@ -164,6 +164,7 @@ describe('random engine parity', () => {
 
 function stableResult(result) {
   return {
+    algorithm: result.meta.algorithm,
     values: result.values,
     itemIds: result.itemIds,
     diagnostics: result.diagnostics,

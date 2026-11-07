@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { generateRandomSelection } from '../randomEngine'
 import { useRandomGenerationExecution } from './useRandomGenerationExecution'
 
 vi.mock('./appLazyLoaders', () => ({ preloadResultPresentation: vi.fn(() => Promise.resolve()) }))
@@ -195,5 +196,44 @@ describe('bounded result formatting', () => {
     expect(() => execution.formatGeneratedRows(repeated, 'template', false, template, 8 * 1024 * 1024, 100_000)).toThrow('输出模板过于复杂')
     await expect(execution.applyDraftRows(repeated, { generatedAt: new Date().toISOString() }, '临时', 'template', false, template, undefined, { temporary: true, maxTextLength: 8 * 1024 * 1024, maxTemplateOperations: 100_000 })).rejects.toThrow('输出模板过于复杂')
     expect(setResultRows).not.toHaveBeenCalled()
+  })
+})
+
+describe('unified quota execution', () => {
+  const candidates = [
+    { id: 1, groupId: 1, value: 'shared', uniqueKey: 'a', weight: 1000, tags: ['x', 'y'], item: { id: 1 } },
+    { id: 2, groupId: 1, value: 'only-x', uniqueKey: 'b', weight: 1, tags: ['x'], item: { id: 2 } },
+  ].map(candidate => ({ ...candidate, item: { id: candidate.id, groupId: 1, revision: 1,
+    value: candidate.value, itemType: 'text' as const, title: null, weight: candidate.weight,
+    enabled: true, contentHash: candidate.uniqueKey, assetCount: 0, createdAt: '', updatedAt: '' } }))
+
+  it('sends all quotas in one request and retains the complete rule metadata', async () => {
+    const { options } = generationOptions()
+    options.state.randomQuotaRules = [{ scope: 'tag', value: 'x', count: 1, label: 'x' }, { scope: 'tag', value: 'y', count: 1, label: 'y' }]
+    options.backend.generateServerRandomSelection = vi.fn<typeof options.backend.generateServerRandomSelection>(({ rule }) => Promise.resolve(generateRandomSelection(rule, candidates)))
+    const result = await useRandomGenerationExecution(options).drawRandomSelections(2, 'overlap', {})
+    expect(result.selections.map(item => item.id)).toEqual([2, 1])
+    expect(options.backend.generateServerRandomSelection).toHaveBeenCalledTimes(1)
+    expect(result.meta.quotas).toEqual([{ count: 1, filters: { tags: ['x'] } }, { count: 1, filters: { tags: ['y'] } }])
+  })
+
+  it('preserves single-row reroll and bounded partial refill with configured quotas', async () => {
+    const { options } = generationOptions()
+    options.state.randomQuotaRules = [{ scope: 'tag', value: 'x', count: 2, label: 'x' }]
+    options.backend.generateServerRandomSelection = vi.fn<typeof options.backend.generateServerRandomSelection>(({ rule }) => Promise.resolve(generateRandomSelection(rule, candidates)))
+    const execution = useRandomGenerationExecution(options)
+    const reroll = await execution.drawRandomBatch({ count: 1, filters: {}, previous: {} })
+    expect(reroll.selections).toHaveLength(1)
+    expect(reroll.meta.quotas).toBeUndefined()
+    const refill = await execution.drawRandomSelections(1, 'partial', {})
+    expect(refill.selections).toHaveLength(1)
+    expect(refill.meta.quotas).toEqual([{ count: 1, filters: { tags: ['x'] } }])
+  })
+
+  it('rejects an older server that silently ignores quotas', async () => {
+    const { options } = generationOptions()
+    options.state.randomQuotaRules = [{ scope: 'tag', value: 'x', count: 1, label: 'x' }]
+    options.backend.generateServerRandomSelection = vi.fn<typeof options.backend.generateServerRandomSelection>(() => Promise.resolve(generateRandomSelection({ count: 1, allowRepeat: false }, candidates)))
+    await expect(useRandomGenerationExecution(options).drawRandomSelections(1, 'old-server', {})).rejects.toThrow('服务端尚未应用当前配额规则')
   })
 })

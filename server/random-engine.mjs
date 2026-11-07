@@ -1,10 +1,12 @@
 import { randomFillSync } from 'node:crypto'
 import { safeOptionalNumber as safeNumber } from './utils/numbers.mjs'
 import { isPlainObject as isRecord } from './utils/validation.mjs'
+import { normalizeRandomQuotaRules } from '../shared/randomQuotaRules.mjs'
+import { selectRandomQuotas, RANDOM_QUOTA_MAX_EDGES } from '../shared/randomQuotaSelection.mjs'
 import { customFieldValueMatches, normalizeCustomFieldFilters } from '../shared/customFields.mjs'
 import { createSeededRandom as seededRandom } from '../shared/seededRandom.mjs'
 
-export const RANDOM_ENGINE_VERSION = 'weighted-v5'
+export const RANDOM_ENGINE_VERSION = 'weighted-v6'
 
 const DEFAULT_RANDOM_RULE = { count: 1, allowRepeat: false }
 const MAX_RANDOM_SELECTION_COUNT = 10_000
@@ -27,9 +29,11 @@ export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates =
   }
 
   const random = normalizedRule.seed ? createSeededRandom(normalizedRule.seed) : randomFloat
-  const selections = normalizedRule.allowRepeat
-    ? pickWithRepeat(pool, count, random)
-    : weightedSampleWithoutRepeat(pool, count, random)
+  const quotaPools = prepareRandomQuotaPools(normalizedRule, candidates, previous)
+  const selections = quotaPools.length
+    ? selectRandomQuotas({ quotas: quotaPools, candidates: pool, count, allowRepeat: normalizedRule.allowRepeat,
+      sample: (items, quantity, repeat) => repeat ? pickWithRepeat(items, quantity, random) : weightedSampleWithoutRepeat(items, quantity, random) }).selections
+    : normalizedRule.allowRepeat ? pickWithRepeat(pool, count, random) : weightedSampleWithoutRepeat(pool, count, random)
   const sourceGroups = new Set(prepared.pool.map((item) => item.groupId).filter((id) => id !== null))
   const meta = {
     algorithm: RANDOM_ENGINE_VERSION,
@@ -41,6 +45,7 @@ export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates =
     fairnessMode: normalizedRule.fairness.enabled ? normalizedRule.fairness.mode : 'off',
     excludeScope: normalizedRule.excludeScope,
     filters: compactCandidateFilters(normalizedRule.filters),
+    ...(normalizedRule.quotas.length ? { quotas: normalizedRule.quotas.map(quota => ({ count: quota.count, filters: compactCandidateFilters(quota.filters) })) } : {}),
     mixedMode: normalizedRule.weightMode === 'groupRatio',
     candidateCount: prepared.pool.length,
     uniqueCandidateCount: prepared.uniquePool.length,
@@ -99,6 +104,18 @@ function normalizeRandomWeight(value) {
   return Math.round(Math.min(weight, MAX_RANDOM_WEIGHT) * 1000) / 1000
 }
 
+function prepareRandomQuotaPools(rule, candidates, previous) {
+  if (!rule.quotas.length) return []
+  const source = Array.isArray(candidates) ? candidates : []
+  // 两层筛选分别检查，保留基础 any/all 语义，配额不能扩大用户指定范围。
+  const eligible = source.filter(candidate => isRecord(candidate) && candidateMatchesFilters(candidate, rule.filters))
+  if (eligible.length * rule.quotas.length > RANDOM_QUOTA_MAX_EDGES) throw new Error('配额组合超过计算预算，请减少配额或缩小候选范围')
+  return rule.quotas.map(quota => {
+    const prepared = prepareRandomPool({ ...rule, filters: quota.filters, quotas: [] }, eligible, previous)
+    return { count: quota.count, candidates: rule.allowRepeat ? prepared.pool : prepared.uniquePool }
+  })
+}
+
 function normalizeRule(rule = DEFAULT_RANDOM_RULE) {
   const safeRule = isRecord(rule) ? rule : DEFAULT_RANDOM_RULE
   const fairness = normalizeFairness(safeRule.fairness)
@@ -109,6 +126,7 @@ function normalizeRule(rule = DEFAULT_RANDOM_RULE) {
     weightMode: ['item', 'groupRatio', 'equal'].includes(safeRule.weightMode) ? safeRule.weightMode : 'item',
     groupRatios: normalizeGroupRatios(safeRule.groupRatios),
     filters: normalizeCandidateFilters(safeRule.filters),
+    quotas: normalizeRandomQuotaRules(safeRule.quotas, normalizeSelectionCount(safeRule.count), normalizeCandidateFilters),
     excludePrevious: Boolean(safeRule.excludePrevious),
     excludeScope: ['itemId', 'uniqueKey', 'both'].includes(safeRule.excludeScope) ? safeRule.excludeScope : 'itemId',
     fairness,
@@ -227,10 +245,28 @@ function prepareRandomPool(rule, candidates, previous) {
       return output
     })
 
+  normalizeGroupRatioWeights(pool, rule)
   const uniquePool = aggregateUniqueCandidates(pool)
+  // 跨库同唯一键沿用代表项所属库；聚合后的实际抽样池也需要保持该库的配置比例。
+  if (!rule.allowRepeat) normalizeGroupRatioWeights(uniquePool, rule)
   diagnostics.effectiveCandidateCount = pool.length
   diagnostics.uniqueCandidateCount = uniquePool.length
   return { pool, uniquePool, diagnostics }
+}
+
+function normalizeGroupRatioWeights(pool, rule) {
+  if (rule.weightMode !== 'groupRatio') return
+  const totals = new Map()
+  for (const candidate of pool) {
+    totals.set(candidate.groupId, (totals.get(candidate.groupId) ?? 0) + candidate.weight)
+  }
+  // 排除和公平策略只调整库内相对概率，最终各可选库的总有效权重仍等于配置比例。
+  for (const candidate of pool) {
+    const scale = groupRatioFor(rule, candidate.groupId) / (totals.get(candidate.groupId) ?? 1)
+    candidate.baseWeight *= scale
+    candidate.weight *= scale
+    candidate.effectiveWeight = candidate.weight
+  }
 }
 
 function groupWeightTotals(candidates, rule) {

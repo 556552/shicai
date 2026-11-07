@@ -1,3 +1,4 @@
+import { normalizeRandomQuotaRules } from '../../shared/randomQuotaRules.mjs'
 import { materialCustomFieldValue, normalizeCustomFieldFilters } from '../../shared/customFields.mjs'
 import { MAX_GENERATION_COUNT } from '../../shared/commandSchemaUtils.mjs'
 import { optionalLabel } from '../utils/names.mjs'
@@ -45,6 +46,7 @@ export function normalizeRandomRulePayload(rule = {}) {
     weightMode: allowedValue(source.weightMode, ['item', 'groupRatio', 'equal'], 'item'),
     groupRatios,
     filters: normalizeRandomFiltersPayload(source.filters),
+    quotas: normalizeRandomQuotaRules(source.quotas, Math.min(MAX_GENERATION_COUNT, Math.max(1, Math.floor(safeNumber(source.count) ?? 1))), normalizeRandomFiltersPayload),
     excludePrevious: Boolean(source.excludePrevious),
     excludeScope: allowedValue(source.excludeScope, ['itemId', 'uniqueKey', 'both'], 'itemId'),
     fairness: normalizeRandomFairnessPayload(source.fairness),

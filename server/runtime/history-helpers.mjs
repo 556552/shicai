@@ -3,10 +3,14 @@ import { optionalLabel } from '../utils/names.mjs'
 import { pageLimit, pageOffset, safeNumber } from '../utils/numbers.mjs'
 import { deletedAtSelect, pagedResult, uniquePositiveIds } from './material-helpers.mjs'
 import { decodePageCursor, encodePageCursor, pageCursorSeek } from './page-cursor.mjs'
+import { normalizeCustomFieldFilters } from '../../shared/customFields.mjs'
 
 const DEFAULT_HISTORY_PAGE_SIZE = 100
 const MAX_HISTORY_PAGE_SIZE = 300
 const HISTORY_ASSET_INSERT_BATCH_SIZE = 500
+const MAX_RANDOM_META_COUNT = 10_000
+// 指定素材范围沿用生成命令协议上限，与实际生成数量分别限额。
+const MAX_RANDOM_META_ITEM_IDS = 50_000
 function normalizeHistoryQuery(payload = {}) {
   const groupFilter = `${payload.groupFilter ?? 'all'}`.trim() || 'all'
   const selectedGroupId = payload.selectedGroupId === null || payload.selectedGroupId === undefined
@@ -315,6 +319,7 @@ function normalizeResultMeta(meta) {
     fairnessMode: optionalLabel(meta.fairnessMode) ?? undefined,
     excludeScope: optionalLabel(meta.excludeScope) ?? undefined,
     filters: normalizeResultFilters(meta.filters),
+    quotas: normalizeResultQuotas(meta.quotas),
     candidateCount: Number.isFinite(Number(meta.candidateCount)) ? Number(meta.candidateCount) : undefined,
     uniqueCandidateCount: Number.isFinite(Number(meta.uniqueCandidateCount)) ? Number(meta.uniqueCandidateCount) : undefined,
     sourceGroupCount: Number.isFinite(Number(meta.sourceGroupCount)) ? Number(meta.sourceGroupCount) : undefined,
@@ -328,21 +333,50 @@ function normalizeResultMeta(meta) {
 }
 
 function normalizeResultFilters(filters) {
-  if (!filters || typeof filters !== 'object') return undefined
+  if (!filters || typeof filters !== 'object' || Array.isArray(filters)) return undefined
   const normalizeTextList = (value) => Array.isArray(value)
-    ? [...new Set(value.map((item) => optionalLabel(item)?.replace(/^#+/, '').toLowerCase()).filter(Boolean))]
+    ? [...new Set(value.slice(0, MAX_RANDOM_META_COUNT).map((item) => optionalLabel(item)?.replace(/^#+/, '').toLowerCase()).filter(Boolean))]
     : []
+  const normalizeIds = (value, limit = MAX_RANDOM_META_COUNT) => [...new Set(value.slice(0, limit).map(safeNumber).filter((id) => id !== null && id > 0))]
   const tags = normalizeTextList(filters.tags)
   const itemTypes = normalizeTextList(filters.itemTypes)
-  const groupIds = Array.isArray(filters.groupIds)
-    ? [...new Set(filters.groupIds.map(Number).filter((id) => Number.isFinite(id) && id > 0))]
-    : []
+  const groupIds = Array.isArray(filters.groupIds) ? normalizeIds(filters.groupIds) : []
+  // 历史仅保存一层字段值；先去掉嵌套值，避免元信息触发共享规范化中的数组递归。
+  const customFields = normalizeCustomFieldFilters(Array.isArray(filters.customFields)
+    ? filters.customFields.slice(0, 100).map((field) => field && typeof field === 'object'
+      ? { ...field, value: normalizeResultFilterValue(field.value) }
+      : field)
+    : [])
   const result = {}
   if (tags.length) result.tags = tags
   if (itemTypes.length) result.itemTypes = itemTypes
   if (groupIds.length) result.groupIds = groupIds
+  // 空数组代表空候选池，不能像未指定 itemIds 一样丢弃。
+  if (Array.isArray(filters.itemIds)) result.itemIds = normalizeIds(filters.itemIds, MAX_RANDOM_META_ITEM_IDS)
+  else if (filters.itemIds === null) result.itemIds = null
+  if (customFields.length) result.customFields = customFields
   if (tags.length && filters.tagMatch === 'all') result.tagMatch = 'all'
   return Object.keys(result).length ? result : undefined
+}
+
+function normalizeResultFilterValue(value) {
+  const scalar = (item) => item === null || typeof item === 'string' || typeof item === 'boolean'
+    || (typeof item === 'number' && Number.isFinite(item))
+  return Array.isArray(value) ? value.slice(0, 100).filter(scalar) : scalar(value) ? value : undefined
+}
+
+function normalizeResultQuotas(quotas) {
+  if (!Array.isArray(quotas) || !quotas.length || quotas.length > MAX_RANDOM_META_COUNT) return undefined
+  const result = []
+  let total = 0
+  for (const quota of quotas) {
+    const count = safeNumber(quota?.count)
+    // 配额必须作为完整计划保存；非法或超量时不保留可能误导复查的部分计划。
+    if (!Number.isInteger(count) || count <= 0 || (total += count) > MAX_RANDOM_META_COUNT) return undefined
+    const filters = normalizeResultFilters(quota.filters)
+    result.push({ count, ...(filters ? { filters } : {}) })
+  }
+  return result
 }
 
 function normalizeRandomPoolSnapshot(snapshot) {

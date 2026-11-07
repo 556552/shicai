@@ -20,6 +20,7 @@ import {
   validateOfflineMutationMetadata,
 } from './commandSchemaUtils.mjs'
 import { validateEphemeralRandomCandidates } from './randomCommandSchemas.mjs'
+import { normalizeRandomQuotaRules } from './randomQuotaRules.mjs'
 import { normalizeCustomFieldFilters } from './customFields.mjs'
 
 const OUTPUT_FORMATS = new Set(['lines', 'comma', 'space', 'tab', 'table', 'template'])
@@ -28,22 +29,28 @@ const GENERATION_SOURCE_KINDS = new Set(['group', 'category', 'custom', 'smartVi
 
 function validateRandomRulePayload(payload) {
   const source = objectOrEmpty(payload, '随机规则')
-  const filters = objectOrEmpty(source.filters, 'filters')
+  const count = boundedInteger(source.count, '生成数量', 1, MAX_GENERATION_COUNT, 1)
   const fairness = objectOrEmpty(source.fairness, 'fairness')
   return {
     ...source,
-    count: boundedInteger(source.count, '生成数量', 1, MAX_GENERATION_COUNT, 1),
+    count,
     allowRepeat: source.allowRepeat !== false,
     seed: optionalString(source.seed, '随机种子', 200) ?? '',
-    filters: {
-      ...filters,
-      tags: stringArray(filters.tags, '标签过滤', 100),
-      itemTypes: stringArray(filters.itemTypes, '类型过滤', 20),
-      groupIds: stringArray(filters.groupIds, '素材库过滤', 5000).map((item) => positiveInteger(item, '素材库 ID')).filter(Boolean),
-      ...(filters.itemIds == null ? {} : { itemIds: [...new Set(positiveIntegerArray(filters.itemIds, '指定素材', 50_000))] }),
-      customFields: normalizeCustomFieldFilters(filters.customFields),
-    },
+    filters: validateRandomFilters(source.filters),
+    quotas: normalizeRandomQuotaRules(source.quotas, count, validateRandomFilters),
     fairness,
+  }
+}
+
+function validateRandomFilters(value) {
+  const filters = objectOrEmpty(value, 'filters')
+  return {
+    ...filters,
+    tags: stringArray(filters.tags, '标签过滤', 100),
+    itemTypes: stringArray(filters.itemTypes, '类型过滤', 20),
+    groupIds: stringArray(filters.groupIds, '素材库过滤', 5000).map((item) => positiveInteger(item, '素材库 ID')).filter(Boolean),
+    ...(filters.itemIds == null ? {} : { itemIds: [...new Set(positiveIntegerArray(filters.itemIds, '指定素材', 50_000))] }),
+    customFields: normalizeCustomFieldFilters(filters.customFields),
   }
 }
 

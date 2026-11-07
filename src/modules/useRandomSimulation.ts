@@ -3,6 +3,7 @@ import { downloadTextFileFromBrowser } from '../backend'
 import { positiveFiniteWeight } from '../random'
 import {
   prepareRandomSampler,
+  type RandomCandidateFilters,
   type RandomExcludeScope,
   type RandomFairnessRule,
   type RandomSelectionRule,
@@ -32,6 +33,8 @@ import {
 import { randomStatsCsv } from './useAppDataResourceSync'
 import { yieldToMainThread } from './appRuntime'
 import type { GenerationSourceScope } from './generationSource'
+import { hasCompleteLoadedRandomPool } from './generationCandidatePool'
+import type { RandomQuotaRule } from './appStateHelpers'
 import { LIBRARY_NOT_READY_NOTICE } from './readinessCopy'
 
 type RandomSimulationBackend = {
@@ -65,6 +68,9 @@ type UseRandomSimulationOptions = {
     groupRatios: Record<number, number>
     lastGeneratedItemIds: Set<number>
     lastGeneratedUniqueKeys: Set<string>
+    randomBaseFilters: RandomCandidateFilters
+    randomQuotaRules: RandomQuotaRule[]
+    recentHistoryExcludeCount: number
     randomExcludeScope: RandomExcludeScope
     randomFairnessRule: RandomFairnessRule
     randomSeed: string
@@ -77,7 +83,7 @@ type UseRandomSimulationOptions = {
   }
 }
 
-/** 导出/清理随机统计，并在分批让出主线程的前提下运行命中率模拟。 */
+/** 固定当前筛选及公平状态做单抽概率检查；不推进历史，不把结果解释为多轮生成。 */
 export function useRandomSimulation({
   applyRandomStats,
   backend,
@@ -100,6 +106,9 @@ export function useRandomSimulation({
     groupRatios,
     lastGeneratedItemIds,
     lastGeneratedUniqueKeys,
+    randomBaseFilters,
+    randomQuotaRules,
+    recentHistoryExcludeCount,
     randomExcludeScope,
     randomFairnessRule,
     randomSeed,
@@ -161,23 +170,38 @@ export function useRandomSimulation({
       if (!activeMixedGroupIds.length) throw new Error('请至少设置一个素材库比例')
       return backend.loadItemsForGroups(activeMixedGroupIds)
     }
-    if (statusOk && selectedGroupId !== null) return backend.loadItemsForGroups([selectedGroupId])
+    const groupId = generationSourceScope?.kind === 'group' ? generationSourceScope.groupId : selectedGroupId
+    if (statusOk && groupId !== null) return backend.loadItemsForGroups([groupId])
+    // 搜索页或未加载完的列表不能冒充完整候选池，否则模拟会给出错误概率。
+    if (!hasCompleteLoadedRandomPool(data, groupId, enabledItems)) throw new Error('无法确认完整模拟候选池，请恢复服务后重试')
     return enabledItems
   }
 
   async function runRandomSimulation(iterations: number) {
     if (randomSimulationRunning) return
     setRandomSimulationRunning(true)
+    setRandomSimulationRows([])
     try {
+      if (randomQuotaRules.length) throw new Error('单抽概率模拟暂不支持配额，请清空配额后重试')
+      if (recentHistoryExcludeCount > 0) throw new Error('单抽概率模拟暂不支持最近 N 次历史排除，请关闭该条件后重试')
       const requestedIterations = Math.max(1, Math.floor(Number(iterations) || 1))
       const effectiveIterations = Math.min(requestedIterations, RANDOM_SIMULATION_MAX_ITERATIONS)
       const sourceItems = await loadRandomSimulationItems()
+      const selection = generationSourceScope?.itemSelection
+      const filters = { ...randomBaseFilters }
+      if (selection?.mode === 'selected') {
+        const availableIds = new Set(sourceItems.filter((item) => item.enabled).map((item) => item.id))
+        if (!selection.itemIds.length || selection.itemIds.some((id) => !availableIds.has(id))) throw new Error('已选素材不再全部属于当前候选池，请重新选择')
+        const selectedIds = new Set(selection.itemIds)
+        filters.itemIds = filters.itemIds == null ? selection.itemIds : filters.itemIds.filter((id) => selectedIds.has(id))
+      }
       const candidates = materialRandomCandidates(sourceItems, data?.groups)
       const seed = randomSeed.trim()
       const unseededRunSeed = `simulation:${Date.now()}`
       const rule: RandomSelectionRule = {
         count: 1,
         allowRepeat,
+        filters,
         seed: seed || undefined,
         weightMode: generationWeightMode,
         groupRatios: generationSourceScope?.kind === 'custom' ? groupRatios : undefined,
@@ -229,7 +253,7 @@ export function useRandomSimulation({
       const cappedText = requestedIterations > effectiveIterations
         ? `（已按性能上限限制为 ${effectiveIterations.toLocaleString()} 次）`
         : ''
-      setNotice(`已完成 ${effectiveIterations.toLocaleString()} 次随机模拟${cappedText}`)
+      setNotice(`已完成 ${effectiveIterations.toLocaleString()} 次单抽概率模拟${cappedText}（保持当前状态，不推进历史）`)
     } catch (error) {
       setNotice(errorMessage(error))
     } finally {

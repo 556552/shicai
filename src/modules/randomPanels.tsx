@@ -1,3 +1,4 @@
+import { RANDOM_SIMULATION_MAX_ITERATIONS } from './appRuntimeConstants'
 import { BarChart3, Download, RotateCcw, Save, Trash2 } from 'lucide-react'
 import { memo, useState, type ReactNode } from 'react'
 import type { ExtendedOutputFormat } from '../random'
@@ -581,7 +582,7 @@ function RandomRulePanelInner({
       {randomFairnessMode === 'pity' || randomFairnessMode === 'balanced' ? (
         <>
           <label>
-            <span>保底轮数</span>
+            <span>未中加权起始轮数</span>
             <BufferedTextField
               type="number"
               min={1}
@@ -754,8 +755,8 @@ function RandomSimulationPanelInner({
     <div className="random-diagnostic-panel">
       <div className="random-diagnostic-head">
         <div>
-          <strong>算法模拟</strong>
-          <small>{rows.length ? `${totalHits} 次命中 · 展示偏差最高项` : '等待模拟'}</small>
+          <strong>单抽概率模拟</strong>
+          <small>{rows.length ? `${totalHits} 次命中 · 固定当前状态` : '按当前筛选与权重模拟，不推进历史'}</small>
         </div>
         <div className="button-row">
           <NativeButton className="native-action-button" type="button" onClick={
@@ -764,9 +765,9 @@ function RandomSimulationPanelInner({
             <span>1,000</span>
           </NativeButton>
           <NativeButton className="native-action-button" type="button" onClick={
-            () => onRun(10000)} disabled={disabled || running}>
+            () => onRun(RANDOM_SIMULATION_MAX_ITERATIONS)} disabled={disabled || running}>
             <BarChart3 size={16} />
-            <span>{running ? '模拟中' : '10,000'}</span>
+            <span>{running ? '模拟中' : RANDOM_SIMULATION_MAX_ITERATIONS.toLocaleString()}</span>
           </NativeButton>
         </div>
       </div>

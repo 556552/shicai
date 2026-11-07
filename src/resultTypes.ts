@@ -1,3 +1,5 @@
+import type { RandomCandidateFilters } from './randomEngine'
+
 export type MaterialItemType = 'text' | 'image' | 'gallery' | 'mixed'
 
 export type MaterialAsset = {
@@ -42,12 +44,8 @@ export type ResultPayloadMeta = {
   weightMode?: string
   fairnessMode?: string
   excludeScope?: string
-  filters?: {
-    tags?: string[]
-    itemTypes?: string[]
-    groupIds?: number[]
-    tagMatch?: 'all' | 'any'
-  }
+  filters?: RandomCandidateFilters
+  quotas?: Array<{ count: number; filters?: RandomCandidateFilters }>
   poolHash?: string
   poolSnapshot?: ResultPoolSnapshotMeta
   selectionPoolSnapshot?: ResultPoolSnapshotMeta

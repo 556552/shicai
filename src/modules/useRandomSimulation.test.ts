@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { MaterialItem, RandomSimulationRow } from './appSupport'
+import type { AppData, MaterialItem, RandomSimulationRow } from './appSupport'
+import type { RandomCandidateFilters } from '../randomEngine'
 import { useRandomSimulation as createSimulationActions } from './useRandomSimulation'
 
 function item(id: number, weight = 1): MaterialItem {
@@ -17,9 +18,11 @@ function simulation(items: MaterialItem[], allowRepeat: boolean) {
     applyRandomStats: vi.fn(), requestConfirm: vi.fn(), runAction: vi.fn(), setNotice: notice,
     backend: { clearRandomStats: vi.fn(), loadItemsForGroups: vi.fn(), loadRandomStats: vi.fn(), loadRandomItemStats: vi.fn(), loadSmartViewItems: vi.fn(), exportTextFile: vi.fn() },
     setters: { setRandomSimulationRows: rows, setRandomSimulationRunning: vi.fn() },
-    state: { activeMixedGroupIds: [], allowRepeat, browserMode: true, data: null, enabledItems: items,
+    state: { activeMixedGroupIds: [], allowRepeat, browserMode: true,
+      data: { groups: [{ id: 1, enabledCount: items.length }], materialPage: { hasMore: false } } as unknown as AppData, enabledItems: items,
       excludePreviousResult: false, generationSourceScope: null, generationWeightMode: 'item', groupRatios: {},
       lastGeneratedItemIds: new Set(), lastGeneratedUniqueKeys: new Set(), randomExcludeScope: 'itemId',
+      randomBaseFilters: {}, randomQuotaRules: [], recentHistoryExcludeCount: 0,
       randomFairnessRule: { enabled: false }, randomSeed: 'simulation-probability', randomSimulationRunning: false,
       randomStatsRows: [], selectedGroup: null, selectedGroupId: 1, statusOk: false, useMixedGroups: false },
   }
@@ -27,11 +30,81 @@ function simulation(items: MaterialItem[], allowRepeat: boolean) {
 }
 
 describe('random simulation probabilities', () => {
+  it.each<RandomCandidateFilters>([
+    { tags: ['keep'] },
+    { itemTypes: ['image'] },
+    { customFields: [{ fieldId: 'difficulty', operator: 'eq', value: 'hard' }] },
+    { itemIds: [1] },
+  ])('uses the current generation filters: %j', async (filters) => {
+    const items = [item(1), item(2)]
+    Object.assign(items[0], { tags: ['keep'], itemType: 'image', customFields: { difficulty: 'hard' } })
+    const run = simulation(items, true)
+    run.options.state.randomBaseFilters = filters
+    await createSimulationActions(run.options).runRandomSimulation(30)
+    expect(run.getRows()).toEqual([{ itemId: 1, value: '素材 1', hits: 30, expectedRate: 1, rate: 1, deviation: 0 }])
+  })
+
+  it('does not broaden an explicitly empty item scope', async () => {
+    const run = simulation([item(1)], true)
+    run.options.state.randomBaseFilters = { itemIds: [] }
+    await createSimulationActions(run.options).runRandomSimulation(1)
+    expect(run.getRows()).toEqual([])
+    expect(run.notice).toHaveBeenCalledWith('没有可随机抽取的素材')
+  })
+
+  it.each(['quota', 'history'] as const)('rejects unsupported %s constraints instead of ignoring them', async (constraint) => {
+    const run = simulation([item(1)], true)
+    if (constraint === 'quota') run.options.state.randomQuotaRules = [{ scope: 'tag', value: 'keep', count: 1, label: 'keep' }]
+    else run.options.state.recentHistoryExcludeCount = 1
+    await createSimulationActions(run.options).runRandomSimulation(1)
+    expect(run.getRows()).toEqual([])
+    expect(run.notice).toHaveBeenCalledWith(expect.stringContaining('单抽概率模拟暂不支持'))
+    expect(run.options.backend.loadRandomItemStats).not.toHaveBeenCalled()
+  })
+
+  it('rejects incomplete offline candidates and clears old simulation results', async () => {
+    const run = simulation([item(1)], true)
+    await run.runRandomSimulation(1)
+    expect(run.getRows()).toHaveLength(1)
+    run.options.state.data!.groups[0].enabledCount = 2
+    await createSimulationActions(run.options).runRandomSimulation(1)
+    expect(run.getRows()).toEqual([])
+    expect(run.notice).toHaveBeenLastCalledWith('无法确认完整模拟候选池，请恢复服务后重试')
+  })
+
+  it('loads the generation source group instead of the selected library', async () => {
+    const run = simulation([item(1)], true)
+    run.options.state.statusOk = true
+    run.options.state.generationSourceScope = { kind: 'group', groupId: 2, categoryId: null }
+    vi.mocked(run.options.backend.loadItemsForGroups).mockResolvedValue([{ ...item(2), groupId: 2 }])
+    await createSimulationActions(run.options).runRandomSimulation(1)
+    expect(run.options.backend.loadItemsForGroups).toHaveBeenCalledWith([2])
+    expect(run.getRows()[0]?.itemId).toBe(2)
+  })
+
+  it('intersects explicit material selection with the current filters', async () => {
+    const run = simulation([item(1), item(2), item(3)], true)
+    run.options.state.generationSourceScope = { kind: 'group', groupId: 1, categoryId: null, itemSelection: { mode: 'selected', itemIds: [1, 2] } }
+    run.options.state.randomBaseFilters = { itemIds: [2, 3] }
+    await createSimulationActions(run.options).runRandomSimulation(30)
+    expect(run.getRows().map((row) => row.itemId)).toEqual([2])
+    expect(run.getRows()[0].hits).toBe(30)
+  })
+
+  it('rejects a selected scope containing a missing material', async () => {
+    const run = simulation([item(1)], true)
+    run.options.state.generationSourceScope = { kind: 'group', groupId: 1, categoryId: null, itemSelection: { mode: 'selected', itemIds: [1, 2] } }
+    run.options.state.randomBaseFilters = { itemIds: [1, 2] }
+    await createSimulationActions(run.options).runRandomSimulation(1)
+    expect(run.getRows()).toEqual([])
+    expect(run.notice).toHaveBeenCalledWith('已选素材不再全部属于当前候选池，请重新选择')
+  })
+
   it.each([true, false])('keeps expected rates for selected items beyond the snapshot limit (repeat=%s)', async (allowRepeat) => {
     const items = Array.from({ length: 10_001 }, (_, index) => item(index + 1, index === 10_000 ? 1_000_000 : 0.001))
     const run = simulation(items, allowRepeat)
     await run.runRandomSimulation(1)
-    expect(run.notice).toHaveBeenLastCalledWith('已完成 1 次随机模拟')
+    expect(run.notice).toHaveBeenLastCalledWith('已完成 1 次单抽概率模拟（保持当前状态，不推进历史）')
     const [row] = run.getRows()
     expect(row.itemId).toBe(10_001)
     expect(row.expectedRate).toBeCloseTo(1_000_000 / 1_000_010, 12)

@@ -49,6 +49,50 @@ describe.each([['browser', generateClient], ['server', generateServer]])('%s sam
     })
   })
 
+  it.each([true, false])('keeps final group ratios after previous exclusions (repeat: %s)', (allowRepeat) => {
+    const result = generate({ count: 1, allowRepeat, seed: 'group-exclusion',
+      weightMode: 'groupRatio', groupRatios: { 1: 1, 2: 1 }, excludePrevious: true,
+    }, [candidate(1, 1), candidate(2, 1), { ...candidate(3, 1), groupId: 2 }], { selectedItemIds: [1] })
+
+    expect(result.meta.selectionPoolSnapshot.items.map((item) => item.effectiveWeight)).toEqual([1, 1])
+    expect(result.diagnostics.previousExcludedCount).toBe(1)
+  })
+
+  it('keeps final group ratios after cooldown and excludes empty groups', () => {
+    const result = generate({ count: 2, allowRepeat: false, seed: 'group-cooldown',
+      weightMode: 'groupRatio', groupRatios: { 1: 2, 2: 1, 3: 4 },
+      fairness: { enabled: true, mode: 'cooldown', cooldownRounds: 1 },
+    }, [candidate(1, 1), candidate(2, 1), { ...candidate(3, 1), groupId: 2 }, { ...candidate(4, 1), groupId: 3 }],
+    { selectedItemIds: [1, 4] })
+
+    expect(result.meta.selectionPoolSnapshot.items.map((item) => [item.groupId, item.effectiveWeight])).toEqual([[1, 2], [2, 1]])
+    expect(result.itemIds.sort()).toEqual([2, 3])
+    expect(result.diagnostics.fairnessExcludedCount).toBe(2)
+  })
+
+  it('preserves within-group fairness while keeping final group ratios', () => {
+    const result = generate({ count: 1, allowRepeat: true, seed: 'group-fairness',
+      weightMode: 'groupRatio', groupRatios: { 1: 2, 2: 1 },
+      fairness: { enabled: true, mode: 'balanced', recentPenalty: 0.5, pityAfterMisses: 1, longMissedBoost: 1, maxBoost: 3 },
+    }, [candidate(1, 1), candidate(2, 1), { ...candidate(3, 1), groupId: 2 }],
+    { selectedItemIds: [2], statsByItemId: { 1: { missRounds: 2 } } })
+    const [boosted, recent, otherGroup] = result.meta.selectionPoolSnapshot.items
+
+    expect(boosted.effectiveWeight + recent.effectiveWeight).toBeCloseTo(2, 12)
+    expect(boosted.effectiveWeight / recent.effectiveWeight).toBeCloseTo(6, 12)
+    expect(otherGroup.effectiveWeight).toBe(1)
+    expect([boosted.fairnessMultiplier, recent.fairnessMultiplier]).toEqual([3, 0.5])
+  })
+
+  it('keeps final group ratios after cross-group unique keys retain their representative group', () => {
+    const result = generate({ count: 2, allowRepeat: false, seed: 'group-unique',
+      weightMode: 'groupRatio', groupRatios: { 1: 1, 2: 1 },
+    }, [candidate(1, 1, 'shared'), { ...candidate(2, 1, 'shared'), groupId: 2 }, { ...candidate(3, 1), groupId: 2 }])
+
+    expect(result.meta.selectionPoolSnapshot.items.map((item) => [item.id, item.groupId, item.effectiveWeight])).toEqual([[1, 1, 1], [3, 2, 1]])
+    expect(result.itemIds.sort()).toEqual([1, 3])
+  })
+
   it('preserves small positive group-ratio weights used by the sampler', () => {
     const result = generate({ count: 1, allowRepeat: true, seed: 'small-weight-regression',
       weightMode: 'groupRatio', groupRatios: { 1: 0.001 },

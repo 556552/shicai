@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import generationControllerSource from './modules/useAppGenerationCoreController.ts?raw'
 import executionSource from './modules/useRandomGenerationExecution.ts?raw'
 import rulesSource from './modules/useRandomGenerationRules.ts?raw'
+import formattingSource from './modules/appStateHelpers.ts?raw'
 
 describe('random generation execution contract', () => {
   it('keeps generation orchestration outside the application shell', () => {
@@ -32,9 +33,10 @@ describe('random generation execution contract', () => {
   })
 
   it('indexes group metadata before formatting rows and matching mixed groups', () => {
-    expect(executionSource).toContain('const fieldSchemas = new Map(')
-    expect(executionSource).toContain('fieldSchemas.get(item.groupId)')
-    expect(executionSource).not.toContain('data?.groups.find((group) => group.id === item.groupId)')
+    expect(executionSource).toContain('return formatResultDraftRows(rows,')
+    expect(formattingSource).toContain('const fieldSchemas = new Map(')
+    expect(formattingSource).toContain('fieldSchemas.get(item.groupId)')
+    expect(formattingSource).not.toContain('groups.find((group) => group.id === item.groupId)')
     expect(rulesSource).toContain('const activeGroupIds = new Set(activeMixedGroupIds)')
     expect(rulesSource).toContain('const groupNames = new Map(')
     expect(rulesSource).not.toContain('activeMixedGroupIds.includes(groupId)')
