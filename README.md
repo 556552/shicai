@@ -93,8 +93,12 @@ schema_migrations
 
 ```bash
 npm install
-npm run mobile
+npm run dev
 ```
+
+打开终端显示的 Vite 地址（默认 `http://localhost:5173/`）。开发命令会先启动本地 API，再启动前端热更新；无需预先构建 `dist`。按 `Ctrl+C` 会一起停止本次启动的服务。首次运行请记录终端显示的配对码，已有密码仍然有效。
+
+API 默认监听 `127.0.0.1:4174`，可通过 `MOBILE_PORT` 修改；已有 API 会自动复用。需要连接独立后端时，设置 `RTS_DEV_API_TARGET`（也支持 `.env.local`），开发命令将只启动前端。Vite 参数可继续透传，例如 `npm run dev -- --host 0.0.0.0 --port 5173`。非交互启动需显式设置 `MOBILE_ACCESS_PASSWORD`。
 
 ## 手机浏览器运行
 

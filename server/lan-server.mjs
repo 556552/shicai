@@ -143,6 +143,8 @@ import { closeSearchModels } from './search/model-providers.mjs'
 import { snapshotDatabaseRequestMetrics, withDatabaseRequestMetrics } from './db/request-metrics.mjs'
 
 const EXCLUSIVE_COMMANDS = new Set(['initialize_database', 'restore_backup', 'restore_managed_backup'])
+// 开发页面由 Vite 提供；API 服务无需 dist，也不能回退到旧版静态页面。
+const apiOnly = process.argv.includes('--api-only')
 let zipRestoreInFlight = false
 const clipboardCollectorRateLimiter = createClipboardCollectorRateLimiter()
 const clipboardHelperRelease = createClipboardHelperReleaseService()
@@ -709,6 +711,10 @@ async function handleRequest(req, res, requestIdValue) {
     }
 
     if (req.method === 'GET' || req.method === 'HEAD') {
+      if (apiOnly) {
+        sendJson(res, 404, { error: '开发页面请访问 Vite 服务地址' })
+        return
+      }
       await serveStatic(req, res)
       return
     }
@@ -790,7 +796,7 @@ server.on('error', (error) => {
 })
 
 const resetGeneratedAccess = process.argv.includes('--reset-access')
-if (!/^(1|true|yes)$/i.test(process.env.LOCAL_DESKTOP ?? '')) {
+if (!LOCAL_DESKTOP && !apiOnly) {
   await assertCurrentFrontendBuild({ projectRoot, distDir })
 }
 await initializeAccessConfig({
@@ -938,7 +944,7 @@ server.listen(PORT, HOST, () => {
     console.log(`蓍蔡桌面本地服务已启动：http://127.0.0.1:${actualPort}`)
     return
   }
-  console.log('蓍蔡手机服务已启动')
+  console.log(apiOnly ? '蓍蔡开发 API 服务已启动' : '蓍蔡手机服务已启动')
   if (accessConfig.required) {
     if (generatedPassword) {
       console.log(`手机首次配对码：${generatedPassword}`)
@@ -949,6 +955,7 @@ server.listen(PORT, HOST, () => {
       console.log('手机访问密码已配置。如需轮换，运行 npm run mobile:reset-access。')
     }
   }
+  if (apiOnly) return
   console.log('请确保手机和电脑连接同一个 Wi-Fi，然后在 iPhone Safari 打开：')
   for (const url of lanUrls(actualPort)) {
     console.log(`  ${url}`)
