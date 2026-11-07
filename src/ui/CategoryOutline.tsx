@@ -149,17 +149,27 @@ export function CategoryOutline({
 
   function renderCopy(node: CategoryOutlineNode, wrapLabel = false) {
     const marker = node.content ? undefined : node.marker
-    const Icon = marker?.icon
+    const Icon = !mobileLayout && node.hasChildren && node.expanded ? marker?.expandedIcon ?? marker?.icon : marker?.icon
     // 紧凑桌面目录只显示名称；手机与舒适密度保留类型，ARIA 描述始终可用。
     const showMarkerLabel = marker && (mobileLayout || density === 'comfortable')
     return (
-      <span className={nativeClassNames('category-outline-copy', marker && 'has-marker')}>
+      <span className={nativeClassNames('category-outline-copy', marker && 'category-outline-marked')}
+        onClick={node.content ? (event) => event.stopPropagation() : undefined}
+        onKeyDown={node.content ? (event) => event.stopPropagation() : undefined}
+      >
         {Icon ? <Icon className="category-outline-marker-icon" size={18} strokeWidth={1.7} aria-hidden="true" /> : null}
         {node.content ?? <span className="category-outline-label" style={wrapLabel ? { whiteSpace: 'normal', overflowWrap: 'anywhere' } : undefined}>{node.label}</span>}
         {showMarkerLabel ? <small className="category-outline-marker-label" aria-hidden="true">{marker.label}</small> : null}
         {node.description ? <small>{node.description}</small> : null}
       </span>
     )
+  }
+
+  function renderActions(node: CategoryOutlineNode) {
+    const handle = renderDragHandle(node)
+    // 编辑或不可排序节点不占空工具位，输入与工具操作也不触发行选择。
+    if (!handle && !node.actions) return null
+    return <span className="category-outline-actions" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>{handle}{node.actions}</span>
   }
 
   const renderDesktopNode = (node: CategoryOutlineNode) => {
@@ -212,16 +222,7 @@ export function CategoryOutline({
         ) : <span className="category-outline-disclosure-placeholder" aria-hidden="true" />}
         {renderCopy(node, wrapLabels)}
         {node.meta !== undefined ? <small className="category-outline-meta">{node.meta}</small> : null}
-        {node.actions || onReorder ? (
-          <span
-            className="category-outline-actions"
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={(event) => event.stopPropagation()}
-          >
-            {renderDragHandle(node)}
-            {node.actions}
-          </span>
-        ) : null}
+        {renderActions(node)}
       </div>
     )
   }
@@ -299,7 +300,7 @@ export function CategoryOutline({
                     <ChevronRight size={16} />
                   </NativeButton>
                 ) : null}
-                {node.actions || onReorder ? <span className="category-outline-actions">{renderDragHandle(node)}{node.actions}</span> : null}
+                {renderActions(node)}
               </div>
             )
           })}

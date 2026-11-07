@@ -49,6 +49,9 @@ test('category menu actions preserve selection, editing space and pinned state',
   await menu.getByRole('menuitem', { name: '重命名', exact: true }).click()
   const input = category.getByRole('textbox', { name: '重命名大类 学习', exact: true })
   await expect(input).toBeFocused()
+  // 重命名点击只编辑文本，不能顺带切换右侧素材范围。
+  await input.click()
+  await expect(category).toHaveAttribute('aria-selected', 'false')
   await expect(category.getByRole('button', { name: '拖动排序 学习', exact: true })).toHaveCount(0)
   await input.press('Escape')
   await expect(input).toHaveCount(0)

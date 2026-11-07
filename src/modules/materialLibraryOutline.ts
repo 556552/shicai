@@ -1,11 +1,11 @@
 import { isMaterialGroupUsable } from '../../shared/materialHierarchy.mjs'
 import type { CategoryOutlineNode } from '../ui/categoryOutlineModel'
 import type { MaterialGroup } from './appSupport'
-import { MaterialCategoryIcon, MaterialLibraryIcon, MaterialModuleIcon } from './materialOutlineIcons'
+import { MaterialCategoryIcon, MaterialCategoryOpenIcon, MaterialLibraryIcon, MaterialModuleIcon } from './materialOutlineIcons'
 import { orderMaterialGroups } from './materialGroupOrdering'
 import { sortMaterialLibraryGroups, type MaterialLibrarySort } from './materialLibraryView'
 
-const categoryMarker = { icon: MaterialCategoryIcon, label: '分类' }
+const categoryMarker = { icon: MaterialCategoryIcon, expandedIcon: MaterialCategoryOpenIcon, label: '分类' }
 const libraryMarker = { icon: MaterialLibraryIcon, label: '一级库' }
 const moduleMarker = { icon: MaterialModuleIcon, label: '二级库' }
 

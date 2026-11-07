@@ -10,7 +10,7 @@ export type CategoryOutlineNode = {
   childNavigationLabel?: string
   selectable?: boolean
   label: string
-  marker?: { icon: LucideIcon; label: string }
+  marker?: { icon: LucideIcon; expandedIcon?: LucideIcon; label: string }
   path?: string
   description?: string
   meta?: ReactNode

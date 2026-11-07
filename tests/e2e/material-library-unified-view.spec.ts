@@ -140,6 +140,8 @@ for (const mobile of [false, true]) {
     await expect(workspace.getByRole('radio', { name: '列表', exact: true })).toBeChecked()
     await workspace.getByRole('radio', { name: '卡片', exact: true }).click()
     await expect(workspace.locator('.material-library-grid')).toHaveAttribute('data-view', 'grid')
+    // 前面已验证排序偏好同步，手柄布局需回到可手动排序状态。
+    await workspace.getByRole('combobox', { name: '素材库排序', exact: true }).selectOption('manual')
     if (mobile) await parentRow.locator('.category-outline-mobile-enter').click()
     const moduleRow = outlineRow(sidebar, 'library:11', mobile)
     await expectOutlineMarker(moduleRow, '二级库', mobile)
@@ -151,6 +153,17 @@ for (const mobile of [false, true]) {
       const copy = (await moduleRow.locator('.category-outline-copy').boundingBox())!
       expect(tools.y).toBeLessThan(copy.y + copy.height)
       expect((await moduleRow.boundingBox())!.height).toBe(idleHeight)
+    }
+    if (mobile) {
+      const select = moduleRow.locator('.category-outline-mobile-select')
+      await select.focus()
+      const handle = moduleRow.getByRole('button', { name: `拖动排序 ${groups[2].name}`, exact: true })
+      const selectBox = (await select.boundingBox())!
+      const handleBox = (await handle.boundingBox())!
+      // 单个排序手柄与库名同行，多按钮分类工具仍保留单独的触控区域。
+      expect(handleBox.y).toBeLessThan(selectBox.y + selectBox.height)
+      expect(handleBox.y + handleBox.height).toBeGreaterThan(selectBox.y)
+      if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) expect(Math.min(handleBox.width, handleBox.height)).toBeGreaterThanOrEqual(44)
     }
     if (mobile && process.env.UNIFIED_LIBRARY_VISUAL_CHECK) await sidebar.screenshot({ path: '/tmp/material-library-outline-mobile.png' })
     await moduleRow.locator(mobile ? '.category-outline-mobile-select' : '.category-outline-label').click()

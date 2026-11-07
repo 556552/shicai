@@ -76,19 +76,18 @@
   overflow: hidden;
 }
 
-.category-outline-copy.has-marker {
+.category-outline-marked {
   grid-template-columns: 20px minmax(0, 1fr);
   column-gap: var(--apple-space-2);
 }
 
 /* 图标与名称对齐，类型和说明复用文字列。 */
 .category-outline-marker-icon {
-  grid-column: 1;
   place-self: center;
   color: var(--apple-text-secondary);
 }
 
-.category-outline-copy.has-marker > :is(.category-outline-label, small) { grid-column: 2; }
+.category-outline-marked > :not(svg) { grid-column: 2; }
 
 .selected .category-outline-marker-icon { color: inherit; }
 
@@ -225,8 +224,8 @@
     background: transparent;
   }
 
-  /* 触摸操作独立一行，保留名称/数量的宽度与完整点击区域。 */
-  .category-outline-mobile-row > .category-outline-actions {
+  /* 多工具另起一行；单个排序手柄与名称同行，保留完整触控区域。 */
+  .category-outline-mobile-row > .category-outline-actions:has(> :not(.reorder-handle)) {
     grid-column: 1 / -1;
     justify-self: end;
   }

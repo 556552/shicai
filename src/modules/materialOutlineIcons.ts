@@ -2,8 +2,13 @@ import { createLucideIcon } from 'lucide-react'
 
 // 统一 24px 画布与圆角轮廓；颜色、字重沿用主题和用户偏好，不引入图片资源。
 export const MaterialCategoryIcon = createLucideIcon('MaterialCategory', [
-  ['path', { d: 'M3 7V5a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z', fill: 'currentColor', fillOpacity: '0.08', key: 'folder' }],
-  ['path', { d: 'M3 9h18', key: 'opening' }],
+  ['path', { d: 'M3 7a2 2 0 0 1 2-2h3.5a2 2 0 0 1 1.4.6L11.3 7H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z', fill: 'currentColor', fillOpacity: '0.08', key: 'folder' }],
+])
+
+// 展开状态保持同一轮廓尺寸，以前侧开口表达状态，不靠放大或跳动提示。
+export const MaterialCategoryOpenIcon = createLucideIcon('MaterialCategoryOpen', [
+  ['path', { d: 'M3 16V7a2 2 0 0 1 2-2h3.5a2 2 0 0 1 1.4.6L11.3 7H18a2 2 0 0 1 2 2v2', key: 'back' }],
+  ['path', { d: 'M5 11h15a1 1 0 0 1 1 1.3l-1.5 5.2A2 2 0 0 1 17.6 19H4.4a1.5 1.5 0 0 1-1.4-2l1.1-5.2A1 1 0 0 1 5 11Z', fill: 'currentColor', fillOpacity: '0.08', key: 'front' }],
 ])
 
 export const MaterialLibraryIcon = createLucideIcon('MaterialLibrary', [

@@ -28,6 +28,15 @@ describe('CategoryOutline', () => {
     expect(html).not.toContain('role="tree"')
   })
 
+  it('omits empty toolbars while preserving actions on non-draggable nodes', () => {
+    const props = { ariaLabel: '目录', nodes: [{ ...nodes[3], draggable: false }], selectedKey: null, onSelect: () => undefined, onToggle: () => undefined, onReorder: () => undefined }
+    expect(renderToStaticMarkup(<CategoryOutline {...props} />)).not.toContain('category-outline-actions')
+    const editing = renderToStaticMarkup(<CategoryOutline {...props} nodes={[{ ...props.nodes[0], actions: <button>保存</button> }]} />)
+    expect(editing).toContain('category-outline-actions')
+    expect(editing).toContain('保存')
+    expect(editing).not.toContain('category-outline-drag-handle')
+  })
+
   it('renders semantic tree items and no disabled leaf disclosure buttons', () => {
     const html = renderToStaticMarkup(
       <CategoryOutline
