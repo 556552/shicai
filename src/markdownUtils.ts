@@ -35,10 +35,13 @@ export function normalizeNestedMarkdownFences(text: string) {
   const newline = value.includes('\r\n') ? '\r\n' : '\n'
   const lines = value.split(/\r?\n/)
   const normalized: string[] = []
+  let codeGuard = createMarkdownCodeGuard()
 
   for (let index = 0; index < lines.length;) {
     const outerOpening = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*(?:text|plain|plaintext|markdown|md)[ \t]*$/i.exec(lines[index] ?? '')
-    if (!outerOpening) {
+    const insideCode = codeGuard.inBlock
+    codeGuard.isCodeLine(lines[index])
+    if (insideCode || !outerOpening) {
       normalized.push(lines[index])
       index += 1
       continue
@@ -62,6 +65,7 @@ export function normalizeNestedMarkdownFences(text: string) {
       // AI 常用等长围栏把 Mermaid/代码再次包进 text；先去掉外壳，避免 CommonMark 提前闭合。
       normalized.push(...lines.slice(index + 1, outerClosingIndex))
       index = outerClosingIndex + 1
+      codeGuard = createMarkdownCodeGuard()
       continue
     }
 
@@ -292,43 +296,95 @@ export function visibleMarkdownCopyText(text: string) {
 }
 
 const INDENTED_CODE_LINE = /^(?: {4}| {0,3}\t)/
+const MATH_BLOCK_PREFIX = /^(?: {0,3}>[ \t]?)*[ \t]*/
+const MARKDOWN_MATH_PROTECTED_PARTS = /<(?:pre|code)\b[^>]*>.*?<\/(?:pre|code)\s*>|`+[^`]*`+|\]\((?:\\.|[^\\()]|\((?:\\.|[^\\()])*\))*\)|\[[^\]]+\]:[ \t]*[^\r\n]*|<\/?[A-Za-z][^>]*>|https?:\/\/[^\s<>]+/gi
 
-/** 展示归一化共用代码保护规则：较短围栏或带正文的围栏行不能关闭外层代码。 */
+/** 展示归一化共用代码保护规则，容器逐层读取，避免嵌套引用正则回溯。 */
 function createMarkdownCodeGuard() {
   let fence = ''
-  return (line: string) => {
-    if (fence) {
-      if (isClosingFence(line, fence)) fence = ''
-      return true
-    }
-    const opening = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/.exec(line)
-    if (opening && !(opening[1][0] === '`' && opening[2].includes('`'))) {
-      fence = opening[1]
-      return true
-    }
-    // 缩进代码的空格和 LaTeX 都属于源码，交给 Markdown 解析器保留原样。
-    return INDENTED_CODE_LINE.test(line)
+  let fenceQuotes = 0
+  let quoteDepth = 0
+  let listIndent = 0
+  let htmlCode: RegExp | null = null
+  return {
+    get inBlock() { return Boolean(fence || htmlCode) },
+    isCodeLine(line: string) {
+      if (htmlCode) {
+        if (htmlCode.test(line)) htmlCode = null
+        return true
+      }
+      if (fence) {
+        const quote = /[ \t]*>[ \t]?/y
+        let offset = 0
+        let depth = 0
+        while (depth < fenceQuotes && quote.exec(line)) { offset = quote.lastIndex; depth += 1 }
+        // 引用容器结束时，其未闭合代码块也结束，不能吞掉引用外的正文。
+        if (depth === fenceQuotes) {
+          const body = line.slice(offset)
+          const indent = /^[ \t]*/.exec(body)?.[0].length ?? 0
+          if (isClosingFence(body.slice(Math.min(indent, listIndent)), fence)) fence = ''
+          return true
+        }
+        fence = ''
+      }
+      // 沿用剪贴板的逐层容器识别；列表续行只扣掉列表自身缩进，余下四空格才是代码。
+      const container = /[ \t]*(?:>[ \t]?|(?:[-+*]|\d+[.)])[ \t]+)/y
+      let offset = 0
+      let depth = 0
+      let currentListIndent = 0
+      let quoteEnd = 0
+      for (let match = container.exec(line); match; match = container.exec(line)) {
+        const leading = /^[ \t]*/.exec(match[0])?.[0].length ?? 0
+        if (INDENTED_CODE_LINE.test(match[0].slice(Math.min(leading, listIndent)))) break
+        offset = container.lastIndex
+        if (match[0].trimStart().startsWith('>')) { depth += 1; quoteEnd = offset }
+        else currentListIndent = offset - quoteEnd
+      }
+      if (depth !== quoteDepth) listIndent = 0
+      quoteDepth = depth
+      let body = line.slice(offset)
+      if (currentListIndent) listIndent = currentListIndent
+      else {
+        const indent = /^[ \t]*/.exec(body)?.[0].length ?? 0
+        if (body.trim() && indent < listIndent) listIndent = 0
+        body = body.slice(Math.min(indent, listIndent))
+      }
+      const opening = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)\r?$/.exec(body)
+      if (opening && !(opening[1][0] === '`' && opening[2].includes('`'))) {
+        fence = opening[1]
+        fenceQuotes = depth
+        return true
+      }
+      const rawCode = /<(pre|code)\b[^>]*>/i.exec(body.replace(/`+[^`]*`+/g, ''))?.[1]
+      if (rawCode) {
+        const closing = new RegExp(`</${rawCode}\\s*>`, 'i')
+        if (!closing.test(body)) { htmlCode = closing; return true }
+      }
+      return INDENTED_CODE_LINE.test(body)
+    },
   }
 }
 
 export function normalizeMathDelimiters(text: string) {
   const wrappedEnvironments = wrapMultilineMathEnvironments(String(text ?? ''))
   const lines = wrappedEnvironments.split('\n')
-  const isCodeLine = createMarkdownCodeGuard()
+  const codeGuard = createMarkdownCodeGuard()
   let displayMath = false
   return lines.map((line) => {
-    if (!displayMath && isCodeLine(line)) return line
-    const completeDisplayMath = /^\s*\\\[([\s\S]*)\\\]\s*$/.exec(line)
-    if (completeDisplayMath) return `$$\n${completeDisplayMath[1]}\n$$`
-    if (/^\s*\\\[\s*$/.test(line)) {
+    if (!displayMath && codeGuard.isCodeLine(line)) return line
+    const prefix = MATH_BLOCK_PREFIX.exec(line)?.[0] ?? ''
+    const content = line.slice(prefix.length)
+    const completeDisplayMath = /^\\\[([\s\S]*)\\\]\s*$/.exec(content)
+    if (completeDisplayMath) return `${prefix}$$\n${prefix}${completeDisplayMath[1]}\n${prefix}$$`
+    if (/^\\\[\s*$/.test(content)) {
       displayMath = true
-      return '$$'
+      return `${prefix}$$`
     }
-    if (/^\s*\\\]\s*$/.test(line)) {
+    if (/^\\\]\s*$/.test(content)) {
       displayMath = false
-      return '$$'
+      return `${prefix}$$`
     }
-    if (/^\s*\$\$\s*$/.test(line)) {
+    if (/^\$\$\s*$/.test(content)) {
       displayMath = !displayMath
       return line
     }
@@ -341,11 +397,10 @@ export function normalizeMathDelimiters(text: string) {
 /** 公式修复只处理可见文字；图片/链接地址、HTML 属性与代码保持原文，避免破坏百分号编码。 */
 function normalizeMarkdownLineMath(line: string) {
   if (/^[ \t]{0,3}\[[^\]]+\]:[ \t]*/.test(line)) return line
-  const protectedParts = /`+[^`]*`+|\]\((?:\\.|[^\\()]|\((?:\\.|[^\\()])*\))*\)|\[[^\]]+\]:[ \t]*[^\r\n]*|<\/?[A-Za-z][^>]*>|https?:\/\/[^\s<>]+/g
   const normalizeText = (text: string) => wrapBareMath(normalizeInlineMathDelimiters(recoverUnicodeMathLine(text)))
   let result = ''
   let offset = 0
-  for (const match of line.matchAll(protectedParts)) {
+  for (const match of line.matchAll(MARKDOWN_MATH_PROTECTED_PARTS)) {
     result += normalizeText(line.slice(offset, match.index)) + match[0]
     offset = match.index + match[0].length
   }
@@ -358,16 +413,18 @@ function wrapMultilineMathEnvironments(text: string) {
   const lines = text.split('\n')
   const output: string[] = []
   const missingClosers = new Set<string>()
-  const isCodeLine = createMarkdownCodeGuard()
+  const codeGuard = createMarkdownCodeGuard()
   let displayMath = false
   for (let index = 0; index < lines.length;) {
     const line = lines[index] ?? ''
-    if (!displayMath && isCodeLine(line)) {
+    if (!displayMath && codeGuard.isCodeLine(line)) {
       output.push(line)
       index += 1
       continue
     }
-    if (/^\s*\$\$\s*$/.test(line) || /^\s*\\\[\s*$/.test(line) || /^\s*\\\]\s*$/.test(line)) {
+    const prefix = MATH_BLOCK_PREFIX.exec(line)?.[0] ?? ''
+    const content = line.slice(prefix.length)
+    if (/^(?:\$\$|\\\[|\\\])\s*$/.test(content)) {
       displayMath = !displayMath
       output.push(line)
       index += 1
@@ -378,7 +435,8 @@ function wrapMultilineMathEnvironments(text: string) {
       index += 1
       continue
     }
-    const envMatch = DISPLAY_MATH_ENV_PATTERN.exec(line)
+    // 合并表格中的 HTML code 也承载公式源码，不能把它所在整行表格再次包成数学块。
+    const envMatch = DISPLAY_MATH_ENV_PATTERN.exec(line.replace(MARKDOWN_MATH_PROTECTED_PARTS, ''))
     if (!envMatch || /\$\$/.test(line)) {
       output.push(line)
       index += 1
@@ -400,7 +458,7 @@ function wrapMultilineMathEnvironments(text: string) {
       continue
     }
     const block = lines.slice(index, end + 1).join('\n')
-    output.push(`$$\n${block}\n$$`)
+    output.push(`${prefix}$$\n${block}\n${prefix}$$`)
     index = end + 1
   }
   return output.join('\n')
@@ -430,15 +488,16 @@ export function prepareMarkdownDisplaySource(source: string, renderMermaid = fal
 export function unwrapHardWrappedMarkdown(text: string) {
   const lines = String(text ?? '').split('\n')
   const output: string[] = []
-  const isCodeLine = createMarkdownCodeGuard()
+  const codeGuard = createMarkdownCodeGuard()
   let displayMath = false
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? ''
-    if (!displayMath && isCodeLine(line)) {
+    if (!displayMath && codeGuard.isCodeLine(line)) {
       output.push(line)
       continue
     }
-    if (/^\s*(?:\$\$|\\\[|\\\])\s*$/.test(line)) {
+    const mathContent = line.slice(MATH_BLOCK_PREFIX.exec(line)?.[0].length ?? 0)
+    if (/^(?:\$\$|\\\[|\\\])\s*$/.test(mathContent)) {
       displayMath = !displayMath
       output.push(line)
       continue
@@ -609,7 +668,7 @@ function promoteStandaloneDisplayMath(line: string) {
   const inner = trimmed.slice(1, -1)
   if (inner.includes('$')) return line
   if (!/\\[A-Za-z]/.test(inner) && !/[+\-=×·]/.test(inner)) return line
-  return `${indent}$$\n${inner}\n$$`
+  return `${indent}$$\n${indent}${inner}\n${indent}$$`
 }
 
 function readWrappableMathSpan(line: string, start: number, scan: MathLineScan) {

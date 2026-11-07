@@ -1,12 +1,12 @@
 import type { ClipboardEvent } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RichClipboardResult } from '../richClipboard'
-import { pasteRichTextAtSelection } from './materialRichPaste'
+import { pasteBulkMaterial, pasteRichTextAtSelection } from './materialRichPaste'
 import { createComplexMaterialEditorActions } from './createComplexMaterialEditorActions'
 import { useComplexMaterialPaste } from './useComplexMaterialPaste'
 
 vi.mock('react', async (original) => ({
-  ...await original<typeof import('react')>(), useRef: (current: unknown) => ({ current }), useEffect: () => undefined,
+  ...await original<typeof import('react')>(), useRef: (current: unknown) => ({ current }), useEffect: () => undefined, useLayoutEffect: () => undefined,
 }))
 
 const convert = vi.hoisted(() => vi.fn())
@@ -37,7 +37,7 @@ function paste(target: HTMLTextAreaElement) {
 function editor() {
   type Options = Parameters<typeof createComplexMaterialEditorActions>[0]
   const textarea = field('旧正文', 3)
-  const updateComplexItem = vi.fn(() => Promise.resolve({ data: null, message: '已保存' }))
+  const updateComplexItem = vi.fn<(payload: Record<string, unknown>) => Promise<{ data: null; message: string }>>(() => Promise.resolve({ data: null, message: '已保存' }))
   const options = {
     backend: { updateComplexItem }, config: { autoDeduplicate: true },
     persistence: { runAction: async (action: () => Promise<void>) => { await action(); return true }, applyData: vi.fn() },
@@ -116,6 +116,30 @@ describe('异步素材粘贴完整性', () => {
     expect(setComplexText).toHaveBeenLastCalledWith('已有第一段\n\n第二段')
   })
 
+  it.each(['纯图片', '已取消'])('前一bulk粘贴%s时，后一贴仍迁移已有输入', async (previous) => {
+    const conversion = deferred(); convert.mockReturnValueOnce(conversion.promise)
+    const target = field('已有输入', 4)
+    const onRichText = vi.fn()
+    const options = { currentValue: target.value, onImages: vi.fn(), onRichText, onSourceArtifact: vi.fn(), onSwitchToComplex: vi.fn(), onNotice: vi.fn(), onFocusComplex: vi.fn() }
+    const firstEvent = event(target)
+    if (previous === '纯图片') Object.assign(firstEvent.clipboardData, { files: [new File(['image'], '图.png', { type: 'image/png' })], getData: () => '' })
+    let active = true
+    const first = pasteBulkMaterial(firstEvent, { ...options, isCurrent: () => active })
+    if (previous === '已取消') {
+      await vi.waitFor(() => expect(convert).toHaveBeenCalledTimes(1))
+      active = false
+      const next = deferred(); convert.mockReturnValueOnce(next.promise)
+      const second = pasteBulkMaterial(event(target), options)
+      conversion.finish('旧粘贴'); next.finish('新增正文')
+      await Promise.all([first, second])
+    } else {
+      const second = pasteBulkMaterial(event(target), options)
+      conversion.finish('新增正文')
+      await Promise.all([first, second])
+    }
+    expect(onRichText).toHaveBeenLastCalledWith('已有输入新增正文')
+  })
+
   it('编辑器立即保存也等待粘贴，并保留用户同时输入的正文', async () => {
     const conversion = deferred(); convert.mockReturnValueOnce(conversion.promise)
     const fixture = editor()
@@ -153,6 +177,28 @@ describe('异步素材粘贴完整性', () => {
     await pending
     expect(update).not.toHaveBeenCalled()
     expect(targetRef.current.value).toBe('新草稿')
+  })
+
+  it('等待粘贴期间连点保存只发出一次更新', async () => {
+    const conversion = deferred(); convert.mockReturnValueOnce(conversion.promise)
+    const fixture = editor()
+    const pasted = fixture.actions.handleComplexEditorTextPaste(event(fixture.textarea))
+    const first = fixture.actions.saveComplexMaterialEditor()
+    const second = fixture.actions.saveComplexMaterialEditor()
+    conversion.finish('**新增**')
+    await Promise.all([pasted, first, second])
+    expect(fixture.updateComplexItem).toHaveBeenCalledTimes(1)
+  })
+
+  it('更新回包丢失后重试相同内容沿用请求标识', async () => {
+    const fixture = editor()
+    fixture.updateComplexItem.mockRejectedValueOnce(new Error('回包丢失'))
+    await fixture.actions.saveComplexMaterialEditor().catch(() => undefined)
+    await fixture.actions.saveComplexMaterialEditor()
+    const first = fixture.updateComplexItem.mock.calls[0]?.[0] as Record<string, unknown> | undefined
+    const second = fixture.updateComplexItem.mock.calls[1]?.[0] as Record<string, unknown> | undefined
+    expect(first?.requestId).toEqual(expect.any(String))
+    expect(second?.requestId).toBe(first?.requestId)
   })
 
   it('关闭编辑器后迟到粘贴及等待中的保存不再写入', async () => {

@@ -97,6 +97,16 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
   await page.route('**/api/load_app_data', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) }),
   )
+  // 治理页面仍会加载公共后台配置；开发服务验收必须隔离这些请求，避免真实连接失败提示遮挡分页。
+  for (const command of ['list_smart_views', 'load_config_templates']) {
+    await page.route(`**/api/${command}`, (route) => route.fulfill({ json: [] }))
+  }
+  await page.route('**/api/load_automation_state', (route) =>
+    route.fulfill({ json: { initialized: true, version: 1, tasks: {} } }),
+  )
+  await page.route('**/api/load_open_capabilities', (route) =>
+    route.fulfill({ json: { settings: { webhook: { enabled: false, url: '', secret: '', events: [] } } } }),
+  )
   await page.route('**/api/list_import_sessions', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) }),
   )

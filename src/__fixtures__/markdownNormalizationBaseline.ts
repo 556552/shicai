@@ -1,5 +1,5 @@
 // 优化前的 Markdown 规范化实现，仅供行为差分测试使用。
-// 2026-11-08：仅同步长围栏、无效闭合行与缩进代码的保真修复；重复扫描和逐行拼接算法继续保留。
+// 2026-11-08：同步长围栏、缩进/行内代码和独立公式缩进的保真修复；重复扫描和逐行拼接算法继续保留。
 import { hasUnicodeMathSignal, unicodeMathToTex } from '../unicodeMath'
 
 const MERMAID_KEYWORD_PATTERN =
@@ -371,7 +371,7 @@ function wrapMultilineMathEnvironments(text: string) {
       index += 1
       continue
     }
-    const envMatch = DISPLAY_MATH_ENV_PATTERN.exec(line)
+    const envMatch = DISPLAY_MATH_ENV_PATTERN.exec(line.replace(/`+[^`]*`+/g, ''))
     if (!envMatch || /\$\$/.test(line)) {
       output.push(line)
       index += 1
@@ -561,7 +561,7 @@ function promoteStandaloneDisplayMath(line: string) {
   const inner = trimmed.slice(1, -1)
   if (inner.includes('$')) return line
   if (!/\\[A-Za-z]/.test(inner) && !/[+\-=×·]/.test(inner)) return line
-  return `${indent}$$\n${inner}\n$$`
+  return `${indent}$$\n${indent}${inner}\n${indent}$$`
 }
 
 function readWrappableMathSpan(line: string, start: number) {

@@ -54,6 +54,7 @@ import {
 import { subscribeDisplayWorker } from './displayWorkerClient'
 import { formatFileSize, materialAssetImageSrc } from './modules/appSupport'
 import { copyRenderedElement, DISPLAY_CARD_SELECTOR } from './richCopy'
+import { runUiAction } from './ui/asyncAction'
 import type { ImagePreviewViewerProps } from './modules/resultViewImageViewer'
 import { ResultDocumentItem } from './resultDocumentView'
 import { splitResultDocument } from './resultDocumentContent'
@@ -1007,7 +1008,7 @@ function ResultDisplayCard({
                     <NativeButton type="button" onClick={(event) => {
                       const card = event.currentTarget.closest(DISPLAY_CARD_SELECTOR)
                       setActionsOpen(false)
-                      void copyRenderedElement(card, rawText)
+                      runUiAction(() => copyRenderedElement(card, rawText))
                     }}>复制排版</NativeButton>
                     {onFeedback ? <NativeButton type="button" onClick={() => { setActionsOpen(false); onFeedback() }}>展示反馈</NativeButton> : null}
                   </div>

@@ -6,6 +6,7 @@ import type {
 } from 'react'
 import type { CustomFieldValue } from '../customFields'
 import { clipboardImageFiles, pasteRichTextAtSelection } from './materialRichPaste'
+import { offlineQueueScope } from './offlineQueueScope'
 import {
   errorMessage,
   materialImagePayloads,
@@ -54,7 +55,7 @@ type CreateComplexMaterialEditorActionsOptions = {
     runAction: (action: () => Promise<void>) => Promise<boolean>
   }
   refs: {
-    request: { current: { sequence: number; controller: AbortController | null; pendingPaste?: Promise<unknown>; latestState?: CreateComplexMaterialEditorActionsOptions['state'] } }
+    request: { current: { sequence: number; controller: AbortController | null; pendingPaste?: Promise<unknown>; saving?: boolean; saveAttempt?: { signature: string; requestId: string }; latestState?: CreateComplexMaterialEditorActionsOptions['state'] } }
     imageInput: RefObject<HTMLInputElement | null>
     textarea: RefObject<HTMLTextAreaElement | null>
   }
@@ -205,49 +206,56 @@ export function createComplexMaterialEditorActions({
 
   async function saveComplexMaterialEditor(override?: ComplexMaterialEditorSaveOverride) {
     const request = refs.request.current
-    const sequence = request.sequence
-    if (request.pendingPaste) {
-      while (request.pendingPaste !== undefined) await request.pendingPaste
-      await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
-    }
-    if (refs.request.current.sequence !== sequence) return
-    const current = request.latestState ?? state
-    if (!current.complexEditorItem) return
-    const text = override?.text ?? refs.textarea.current?.value ?? current.complexEditorText
-    if (
-      !text.trim()
-      && !current.complexEditorAssets.length
-      && !current.complexEditorNewImages.length
-    ) {
-      setters.setNotice('素材必须包含文本或图片')
-      return
-    }
+    if (request.saving) return
+    request.saving = true
+    try {
+      const sequence = request.sequence
+      if (request.pendingPaste) {
+        while (request.pendingPaste !== undefined) await request.pendingPaste
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()))
+      }
+      if (refs.request.current.sequence !== sequence) return
+      const current = request.latestState ?? state
+      if (!current.complexEditorItem) return
+      const text = override?.text ?? refs.textarea.current?.value ?? current.complexEditorText
+      if (
+        !text.trim()
+        && !current.complexEditorAssets.length
+        && !current.complexEditorNewImages.length
+      ) {
+        setters.setNotice('素材必须包含文本或图片')
+        return
+      }
 
-    const item = current.complexEditorItem
-    await persistence.runAction(async () => {
-      const newImages = await materialImagePayloads(current.complexEditorNewImages, (done, total, label) =>
-        setters.setUploadProgress({ done, total, label }),
-      )
-      const result = await backend.updateComplexItem({
-        id: item.id,
-        title: current.complexEditorTitle,
-        text,
-        ...(override?.tags === undefined ? {} : { tags: override.tags }),
-        enabled: current.complexEditorEnabled,
-        weight: normalizedWeight(current.complexEditorWeight),
-        keepAssetIds: current.complexEditorAssets.map((asset) => asset.id),
-        newImages,
-        customFields: current.customFields,
-        autoDeduplicate: config.autoDeduplicate,
-        expectedRevision: item.revision,
-        requestId: randomId(),
+      const item = current.complexEditorItem
+      await persistence.runAction(async () => {
+        const newImages = await materialImagePayloads(current.complexEditorNewImages, (done, total, label) =>
+          setters.setUploadProgress({ done, total, label }),
+        )
+        const payload = {
+          id: item.id,
+          title: current.complexEditorTitle,
+          text,
+          ...(override?.tags === undefined ? {} : { tags: override.tags }),
+          enabled: current.complexEditorEnabled,
+          weight: normalizedWeight(current.complexEditorWeight),
+          keepAssetIds: current.complexEditorAssets.map((asset) => asset.id),
+          newImages,
+          customFields: current.customFields,
+          autoDeduplicate: config.autoDeduplicate,
+          expectedRevision: item.revision,
+        }
+        const signature = JSON.stringify({ scope: offlineQueueScope(), payload })
+        if (request.saveAttempt?.signature !== signature) request.saveAttempt = { signature, requestId: randomId() }
+        const result = await backend.updateComplexItem({ ...payload, requestId: request.saveAttempt.requestId })
+        request.saveAttempt = undefined
+        // 保存可能晚于下一次打开返回，不能关闭或清空新的编辑草稿。
+        if (refs.request.current.sequence === sequence) closeComplexMaterialEditor()
+        persistence.applyData(result.data)
+        setters.setNotice(result.message)
+        setters.setUploadProgress(null)
       })
-      // 保存可能晚于下一次打开返回，不能关闭或清空新的编辑草稿。
-      if (refs.request.current.sequence === sequence) closeComplexMaterialEditor()
-      persistence.applyData(result.data)
-      setters.setNotice(result.message)
-      setters.setUploadProgress(null)
-    })
+    } finally { request.saving = false }
   }
 
   return {

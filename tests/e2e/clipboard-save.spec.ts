@@ -1850,6 +1850,7 @@ test('AI 富文本保留独立公式、续编号嵌套列表和代码尾部后�
   const html = '<h2>AI 内容完整性</h2><p>前文<span class="katex-display" data-tex="\\frac{a}{b}">分式</span>后文</p>'
     + '<ol start="3"><li><strong>第三步</strong><ul><li><a href="https://example.test/source">来源</a></li></ul></li><li><em>第四步</em></li></ol>'
     + '<table><tr><th>项目</th><th>说明</th></tr><tr><td>完整表格</td><td>第一行<br>第二行</td></tr></table>'
+    + '<table><tr><td colspan="2">单元格公式<span class="katex" data-tex="x^2">x²</span></td></tr></table>'
     + '<pre><code class="language-js">' + Array.from({ length: 24 }, (_, index) => `const value${index} = ${index};`).join('\n') + '</code></pre><p>必须保留的结尾</p>'
   await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('main.app-ready')).toBeVisible()
@@ -1864,7 +1865,9 @@ test('AI 富文本保留独立公式、续编号嵌套列表和代码尾部后�
   await expect(preview.locator('ol')).toHaveAttribute('start', '3')
   await expect(preview.locator('ol > li > ul a')).toHaveText('来源')
   await expect(preview.locator('ol > li > strong')).toHaveText('第三步')
-  await expect(preview.locator('td').last()).toHaveText(/第一行.*第二行/s)
+  await expect(preview.locator('table').first().locator('td').last()).toHaveText(/第一行.*第二行/s)
+  await expect(preview.locator('td[colspan="2"] .katex')).toHaveCount(1)
+  await expect(preview.locator('.katex')).toHaveCount(2)
   await expect(preview).toContainText('必须保留的结尾')
   await preview.screenshot({ path: info.outputPath('ai-content-preview.png') })
   await dialog.getByRole('button', { name: '保存 1 条素材', exact: true }).click()
@@ -1873,6 +1876,7 @@ test('AI 富文本保留独立公式、续编号嵌套列表和代码尾部后�
   expect(saved).toContain('$$\n\\frac{a}{b}\n$$')
   expect(saved).toMatch(/3\.\s+\*\*第三步\*\*/)
   expect(saved).toContain('[来源](https://example.test/source)')
+  expect(saved).toContain('<code class="language-math">x^2</code>')
   expect(saved).toContain('const value23 = 23;')
   expect(saved).toContain('必须保留的结尾')
 })

@@ -204,6 +204,7 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
   })
   service.addRule('non-body-elements', { filter: ['script', 'style', 'iframe', 'object', 'embed', 'noscript'], replacement: () => '' })
   const tableCells = new WeakMap<HTMLElement, string>()
+  const preservedTableMath = new Set<string>()
   service.addRule('table-cell-content', {
     filter: ['th', 'td'],
     replacement: (content, node) => { tableCells.set(node, content.trim().replace(/ *\n/g, '<br>').replace(/\|/g, '\\|')); return content },
@@ -231,7 +232,7 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
   })
   service.addRule('spanned-table', {
     filter: (node) => node.nodeName === 'TABLE' && Boolean(node.querySelector('[colspan],[rowspan]')),
-    replacement: (_content, node) => `\n\n${safeTableHtml(node)}\n\n`,
+    replacement: (_content, node) => `\n\n${safeTableHtml(node, preservedTableMath)}\n\n`,
   })
   service.addRule('markdown-table', {
     filter: (node) => node.nodeName === 'TABLE' && !node.querySelector('[colspan],[rowspan]') && !isLineNumberedCodeTable(node),
@@ -272,7 +273,7 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
 
   const prepared = prepareClipboardHtml(html)
   const converted = service.turndown(prepared)
-  const recovered = recoverMissingHtmlMath(prepared, converted)
+  const recovered = recoverMissingHtmlMath(prepared, converted, preservedTableMath)
   mathCount += recovered.added
   const text = finalizePastedMarkdown(recovered.text)
   return {
@@ -282,7 +283,7 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
   }
 }
 
-function recoverMissingHtmlMath(html: string | HTMLElement, markdown: string) {
+function recoverMissingHtmlMath(html: string | HTMLElement, markdown: string, preserved = new Set<string>()) {
   const found = typeof html === 'string'
     ? [...html.replace(/<(pre|code|script|style|iframe|object|embed)\b[^>]*>[\s\S]*?<\/\1>/gi, '').matchAll(/data-(?:tex|latex|formula)\s*=\s*(["'])([\s\S]*?)\1/gi)]
       .map((match) => decodeHtmlAttribute(match[2] ?? ''))
@@ -296,7 +297,7 @@ function recoverMissingHtmlMath(html: string | HTMLElement, markdown: string) {
   const existing = extractMarkdownMathBodies(markdown)
   const missing: string[] = []
   for (const tex of found) {
-    if (existing.has(tex)) continue
+    if (existing.has(tex) || preserved.has(tex)) continue
     existing.add(tex)
     missing.push(tex)
   }
@@ -634,8 +635,22 @@ function isBoldOutlineParagraph(node: HTMLElement) {
   return /^(?:[一二三四五六七八九十百千]+、|（[一二三四五六七八九十]+）|第[一二三四五六七八九十百千\d]+[章节部分讲]|[A-Z][\w\s]{1,32})$/.test(text)
 }
 
-function safeTableHtml(node: HTMLElement) {
+function safeTableHtml(node: HTMLElement, preservedMath: Set<string>) {
   const clone = node.cloneNode(true) as HTMLElement
+  // 原始 HTML 表格不经过 Markdown 数学解析；使用既有 code/math 渲染入口保留公式位置。
+  for (const element of Array.from(clone.querySelectorAll<HTMLElement>('*'))) {
+    const tex = mathTexFromNode(element)
+    if (!tex || !clone.contains(element)) continue
+    const code = clone.ownerDocument.createElement('code')
+    code.className = 'language-math'
+    code.textContent = tex
+    if (isDisplayMathNode(element)) {
+      const pre = clone.ownerDocument.createElement('pre')
+      pre.appendChild(code)
+      element.replaceWith(pre)
+    } else element.replaceWith(code)
+    preservedMath.add(tex)
+  }
   Array.from(clone.querySelectorAll('script, style, iframe, object, embed')).forEach((entry) => entry.remove())
   const entries = [clone, ...clone.querySelectorAll('*')]
   entries.forEach((entry) => {
@@ -647,7 +662,8 @@ function safeTableHtml(node: HTMLElement) {
         const safe = safeMarkdownUrl(attribute.value, name, { tagName })
         if (safe) entry.setAttribute(name, safe)
         else entry.removeAttribute(name)
-      } else if (!/^(?:colspan|rowspan|align|scope)$/i.test(name) && !/^data-/i.test(name)
+      } else if (!(tagName === 'code' && name === 'class' && attribute.value === 'language-math')
+        && !/^(?:colspan|rowspan|align|scope)$/i.test(name) && !/^data-/i.test(name)
         && !(name === 'title' && ['a', 'img'].includes(tagName)) && !(name === 'alt' && tagName === 'img')) entry.removeAttribute(name)
     })
   })

@@ -82,6 +82,7 @@ function plainFromClone(clone: HTMLElement) {
  * 保留语义标签（标题、列表、表格、强调）与 Shiki 的内联高亮；折叠代码和公式共用完整内容转换。
  */
 export function richHtmlFromElement(element: HTMLElement) {
+  if (element.querySelector('.display-markdown-pending')) throw new Error('正文仍在排版，请稍后再导出 HTML，或先导出 Markdown 保留全文。')
   return cloneCopyableElement(element).innerHTML
 }
 
@@ -94,8 +95,8 @@ export function richPlainFromElement(element: HTMLElement) {
  * 同时写入 HTML 与纯文本两种剪贴板格式。
  *
  * 粘贴方向一直做得很完整，复制方向却只有 writeText，粘到 Word 或邮件里格式全丢。双写之后支持富文本的
- * 目标拿到排版、纯文本目标拿到看见的字（不含 ``` 等标记）；写富文本被拒时退回纯文本，复制这个动作本身
- * 不允许失败。返回值表示是否真的写出了富文本，便于调用方给出准确反馈。
+ * 目标拿到排版、纯文本目标拿到看见的字（不含 ``` 等标记）；富文本被拒时尝试纯文本，均无法写入时交由
+ * 调用方反馈失败。布尔返回值表示是否写出富文本，null 表示没有内容、未执行复制。
  */
 /** 承载单条展示内容的容器。菜单项从自身往上找最近的一个，就不必为每张卡片再传一个 ref。 */
 export const DISPLAY_CARD_SELECTOR = '.media-result-card, .text-result-card, .result-document-item'
@@ -105,9 +106,7 @@ export async function copyRenderedElement(element: Element | null | undefined, f
   const fallback = visibleMarkdownCopyText(fallbackPlain)
   // 渐进排版尚未挂载全文时，必须以完整源文后备，不能把已渲染片段当成完整内容复制。
   if (!(element instanceof HTMLElement) || element.querySelector('.display-markdown-pending')) {
-    if (!fallback) return false
-    await navigator.clipboard.writeText(fallback)
-    return false
+    return writeRichClipboard('', fallback)
   }
   const clone = cloneCopyableElement(element)
   const text = plainFromClone(clone) || fallback
@@ -115,12 +114,14 @@ export async function copyRenderedElement(element: Element | null | undefined, f
 }
 
 export async function writeRichClipboard(html: string, text: string) {
+  // 空内容不触碰剪贴板，也不能让调用方把“未执行”当成纯文本复制成功。
+  if (!html.trim() && !text.trim()) return null
+  const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined
   const canWriteRich = typeof ClipboardItem === 'function' &&
-    typeof navigator !== 'undefined' &&
-    typeof navigator.clipboard?.write === 'function'
+    typeof clipboard?.write === 'function'
   if (canWriteRich && html.trim()) {
     try {
-      await navigator.clipboard.write([
+      await clipboard.write([
         new ClipboardItem({
           'text/html': new Blob([html], { type: 'text/html' }),
           'text/plain': new Blob([text], { type: 'text/plain' }),
@@ -131,6 +132,8 @@ export async function writeRichClipboard(html: string, text: string) {
       // 权限不足或格式被拒时继续走纯文本。
     }
   }
-  await navigator.clipboard.writeText(text)
+  if (typeof clipboard?.writeText !== 'function') throw new Error('当前环境无法写入剪贴板，请检查浏览器权限。')
+  if (!text.trim()) throw new Error('当前环境无法复制此富文本内容，请使用支持富文本复制的浏览器。')
+  await clipboard.writeText(text)
   return false
 }

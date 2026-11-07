@@ -20,7 +20,7 @@ export type DisplayAreaToolsOptions = {
   exportName?: string
 }
 
-export type RichCopyState = 'idle' | 'rich' | 'plain'
+export type RichCopyState = 'idle' | 'rich' | 'plain' | 'empty' | 'failed'
 
 /**
  * 一个展示区域的「查找」与「复制排版」。
@@ -35,16 +35,22 @@ export function useDisplayAreaTools({ contentKey, exportName = '导出内容', p
   const findScopeRef = useRef<HTMLDivElement | null>(null)
   const copySourceRef = useRef<HTMLDivElement | null>(null)
   const [findState, setFindState] = useState({ contentKey, open: false })
-  const [richCopyState, setRichCopyState] = useState<RichCopyState>('idle')
+  const [richCopyFeedback, setRichCopyFeedback] = useState<{ contentKey: string; state: RichCopyState }>({ contentKey, state: 'idle' })
+  const richCopyState = richCopyFeedback.contentKey === contentKey ? richCopyFeedback.state : 'idle'
+  const copyAttempt = useRef(0)
+  const [htmlExportFailure, setHtmlExportFailure] = useState<{ contentKey: string; message: string } | null>(null)
   const findOpen = findState.contentKey === contentKey && findState.open
   // 浏览器不支持 CSS Custom Highlight API 时整条查找能力不出现，而不是留一个点了没反应的按钮。
   const findAvailable = supportsTextHighlight()
 
   useEffect(() => {
-    if (richCopyState === 'idle') return
-    const timer = window.setTimeout(() => setRichCopyState('idle'), RICH_COPY_FEEDBACK_MS)
+    if (richCopyFeedback.state === 'idle') return
+    const timer = window.setTimeout(() => setRichCopyFeedback((current) => current === richCopyFeedback ? { ...current, state: 'idle' } : current), RICH_COPY_FEEDBACK_MS)
     return () => window.clearTimeout(timer)
-  }, [richCopyState])
+  }, [richCopyFeedback])
+
+  // 复制许可可能晚到；正文切换、卸载和下一次复制都使旧反馈失效。
+  useEffect(() => () => { copyAttempt.current += 1 }, [contentKey])
 
   // 打印样式不进首屏，在展示区域出现后空闲预热，浏览器原生 ⌘P 也能拿到正确排版。
   useEffect(() => {
@@ -83,9 +89,15 @@ export function useDisplayAreaTools({ contentKey, exportName = '导出内容', p
   }, [contentKey, findAvailable])
 
   const copyRich = useCallback(async () => {
-    const wroteRich = await copyRenderedElement(copySourceRef.current, plainText)
-    setRichCopyState(wroteRich ? 'rich' : 'plain')
-  }, [plainText])
+    const attempt = ++copyAttempt.current
+    setRichCopyFeedback({ contentKey, state: 'idle' })
+    try {
+      const wroteRich = await copyRenderedElement(copySourceRef.current, plainText)
+      if (attempt === copyAttempt.current) setRichCopyFeedback({ contentKey, state: wroteRich === null ? 'empty' : wroteRich ? 'rich' : 'plain' })
+    } catch {
+      if (attempt === copyAttempt.current) setRichCopyFeedback({ contentKey, state: 'failed' })
+    }
+  }, [contentKey, plainText])
 
   // 正文本身就是 Markdown，导出就是换个扩展名与 MIME，不做任何转换。
   const exportMarkdown = useCallback(() => {
@@ -95,16 +107,23 @@ export function useDisplayAreaTools({ contentKey, exportName = '导出内容', p
 
   // HTML 导出以渲染后的 DOM 为源，因此代码高亮、公式、图表都保留在产物里。
   const exportHtml = useCallback(() => {
-    const source = copySourceRef.current
-    if (!source) return
-    const document = standaloneHtmlDocument({ bodyHtml: richHtmlFromElement(source), title: exportName })
-    downloadDisplayFile(displayExportFileName(exportName, 'html'), document, 'html')
-  }, [exportName])
+    setHtmlExportFailure(null)
+    try {
+      const source = copySourceRef.current
+      if (!source) throw new Error('当前没有可导出的正文。')
+      const document = standaloneHtmlDocument({ bodyHtml: richHtmlFromElement(source), title: exportName })
+      downloadDisplayFile(displayExportFileName(exportName, 'html'), document, 'html')
+    } catch (error) {
+      setHtmlExportFailure({ contentKey, message: error instanceof Error ? error.message : 'HTML 导出失败，请重试。' })
+      throw error
+    }
+  }, [contentKey, exportName])
 
   return {
     copyRich,
     copySourceRef,
     exportHtml,
+    htmlExportError: htmlExportFailure?.contentKey === contentKey ? htmlExportFailure.message : '',
     exportMarkdown,
     exportPdf: printDisplayDocument,
     findAvailable,
@@ -112,7 +131,7 @@ export function useDisplayAreaTools({ contentKey, exportName = '导出内容', p
     findScopeRef,
     handleFindShortcut,
     closeFind,
-    richCopyLabel: richCopyState === 'rich' ? '已复制排版' : richCopyState === 'plain' ? '已复制文本' : '复制排版',
+    richCopyLabel: richCopyState === 'rich' ? '已复制排版' : richCopyState === 'plain' ? '已复制文本' : richCopyState === 'empty' ? '没有可复制的内容' : richCopyState === 'failed' ? '复制失败，请重试' : '复制排版',
     setCopySource,
     setDisplaySource,
     setFindScope,

@@ -23,6 +23,19 @@ describe('source artifact', () => {
     expect(artifact?.parts.every((part) => part.byteLength === atob(part.dataBase64).length)).toBe(true)
   })
 
+  it('snapshots every MIME before the paste event expires during asynchronous hashing', async () => {
+    const values: Record<string, string> = { 'text/plain': '完整正文', 'text/html': '<p><strong>完整正文</strong></p>', 'text/rtf': '{\\rtf1 original}' }
+    let active = true
+    const pending = captureClipboardSourceArtifact({
+      types: Object.keys(values),
+      getData: (type) => active ? values[type] : '',
+    })
+    active = false
+    const artifact = await pending
+    for (const [type, value] of Object.entries(values)) expect(sourceArtifactOriginalText(artifact, type)).toBe(value)
+    expect(artifact?.parts.map((part) => part.mimeType)).toEqual(Object.keys(values))
+  })
+
   it('keeps every advertised string MIME representation', async () => {
     const artifact = await captureClipboardSourceArtifact({
       types: ['text/plain', 'text/html', 'text/rtf', 'Files'],

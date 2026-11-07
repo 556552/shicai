@@ -39,6 +39,7 @@ import { useComplexMaterialPaste } from './useComplexMaterialPaste'
 import type { useOfflineEditQueue } from './useOfflineEditQueue'
 import type { MaterialTextWriteAttempt } from './materialTextWriter'
 import { loadMaterialTextWriter } from './materialTextWriterLoader'
+import { offlineQueueScope } from './offlineQueueScope'
 
 type MaterialComposerBackend = Pick<ReturnType<typeof useMaterialBackend>, 'addComplexItems' | 'addItems' | 'batchDeleteItems'>
 type OfflineMaterialSaves = Pick<ReturnType<typeof useOfflineEditQueue>, 'enqueue' | 'runQueueableSave'>
@@ -85,6 +86,7 @@ type UseMaterialComposerActionsOptions = {
     /** 当前列表已覆盖整库且无服务端筛选时，才能用本地值做预去重。 */
     itemInventoryComplete?: boolean
     selectedGroupId: number | null
+    dialogOpen?: boolean
     statusOk: boolean
   }
   limits?: {
@@ -133,8 +135,11 @@ export function useMaterialComposerActions({
   ui,
 }: UseMaterialComposerActionsOptions) {
   const maxComplexItems = positiveLimit(limits?.maxComplexItems, MAX_COMPLEX_MATERIAL_ITEMS)
-  const composerStateRef = useRef(state)
-  useLayoutEffect(() => { composerStateRef.current = state }, [state])
+  const composerStateRef = useRef({ state, library })
+  useLayoutEffect(() => { composerStateRef.current = { state, library } }, [state, library])
+  const addingDraftRef = useRef(false)
+  const savingDraftsRef = useRef(false)
+  const complexSaveAttemptRef = useRef<{ signature: string; requestId: string } | null>(null)
   const smartSeparatorPreviewTimerRef = useRef(0)
   const pendingSmartSeparatorPreviewRef = useRef(false)
   const pendingTextSaveRef = useRef(false)
@@ -168,6 +173,7 @@ export function useMaterialComposerActions({
     sourceArtifactRef,
     waitForPendingPaste,
   } = useComplexMaterialPaste({
+    contextKey: `${library.selectedGroupId ?? 'none'}:${library.dialogOpen ? 'dialog' : 'workspace'}`,
     bulkInput: state.bulkInput,
     complexText: state.complexText,
     bulkTextareaRef: refs.bulkTextarea,
@@ -240,37 +246,44 @@ export function useMaterialComposerActions({
   }
 
   async function addCurrentComplexDraft() {
-    await waitForPendingPaste()
-    // 等待粘贴期间图片也会进入状态，不能沿用点击时的空图片列表。
-    const currentState = composerStateRef.current
-    const text = refs.complexTextarea.current?.value ?? currentState.complexText
-    if (!text.trim() && !currentState.complexImages.length) {
-      setters.setNotice('请输入文本或选择图片')
+    if (addingDraftRef.current) return
+    addingDraftRef.current = true
+    const groupId = composerStateRef.current.library.selectedGroupId
+    const textarea = refs.complexTextarea.current
+    try {
+      await waitForPendingPaste()
+      // 等待粘贴期间图片也会进入状态，不能沿用点击时的空图片列表。
+      if (composerStateRef.current.library.selectedGroupId !== groupId || refs.complexTextarea.current !== textarea) return
+      const currentState = composerStateRef.current.state
+      const text = refs.complexTextarea.current?.value ?? currentState.complexText
+      if (!text.trim() && !currentState.complexImages.length) {
+        setters.setNotice('请输入文本或选择图片')
+        ui.focusAfterStateUpdate(refs.complexTextarea.current)
+        return
+      }
+      if (currentState.complexDrafts.length >= maxComplexItems) {
+        setters.setNotice(`一次最多保存 ${maxComplexItems} 条复杂素材`)
+        ui.focusAfterStateUpdate(refs.complexTextarea.current)
+        return
+      }
+      setters.setComplexDrafts((current) => [
+        ...current,
+        {
+          id: randomId(),
+          title: currentState.complexTitle.trim(),
+          text,
+          images: currentState.complexImages,
+          sourceArtifact: withCanonicalSourceText(sourceArtifactRef.current, text, currentState.complexImages),
+        },
+      ])
+      setters.setComplexTitle('')
+      setters.setComplexText('')
+      sourceArtifactRef.current = null
+      setters.setComplexSourceArtifact(null)
+      setters.setComplexImages([])
+      setters.setNotice('已加入待保存列表')
       ui.focusAfterStateUpdate(refs.complexTextarea.current)
-      return
-    }
-    if (currentState.complexDrafts.length >= maxComplexItems) {
-      setters.setNotice(`一次最多保存 ${maxComplexItems} 条复杂素材`)
-      ui.focusAfterStateUpdate(refs.complexTextarea.current)
-      return
-    }
-    setters.setComplexDrafts((current) => [
-      ...current,
-      {
-        id: randomId(),
-        title: currentState.complexTitle.trim(),
-        text,
-        images: currentState.complexImages,
-        sourceArtifact: withCanonicalSourceText(sourceArtifactRef.current, text, currentState.complexImages),
-      },
-    ])
-    setters.setComplexTitle('')
-    setters.setComplexText('')
-    sourceArtifactRef.current = null
-    setters.setComplexSourceArtifact(null)
-    setters.setComplexImages([])
-    setters.setNotice('已加入待保存列表')
-    ui.focusAfterStateUpdate(refs.complexTextarea.current)
+    } finally { addingDraftRef.current = false }
   }
 
   function smartSeparateComplexText() {
@@ -400,60 +413,54 @@ export function useMaterialComposerActions({
   }
 
   async function saveComplexMaterials() {
-    if (library.selectedGroupId === null) {
+    if (savingDraftsRef.current) return
+    const { state: current, library: currentLibrary } = composerStateRef.current
+    const activeGroupId = currentLibrary.selectedGroupId
+    if (activeGroupId === null) {
       setters.setNotice('请先选择素材库')
       ui.focusAfterStateUpdate(refs.complexTextarea.current)
       return
     }
-    if (!state.complexDrafts.length) {
+    const drafts = current.complexDrafts
+    if (!drafts.length) {
       setters.setNotice('请先把素材加入待保存列表')
       ui.focusAfterStateUpdate(refs.complexTextarea.current)
       return
     }
-
-    const activeGroupId = library.selectedGroupId
-    const imageCount = state.complexDrafts.reduce((sum, draft) => sum + (draft.images?.length ?? 0), 0)
-    // 中文注释：无图草稿走 add_complex_items，才能用服务端 insertedIds 做撤回；带图仍走导入队列。
-    if (imageCount === 0) {
-      const drafts = state.complexDrafts
-      const saved = await persistence.runAction(async () => {
-        const entries = drafts.map((draft) => ({
-          title: draft.title,
-          text: draft.text,
-          tags: draft.tags,
-          sourceMeta: draft.sourceMeta,
-          sourceArtifact: draft.sourceArtifact,
-          images: [],
-        }))
-        const result = await backend.addComplexItems(activeGroupId, entries, autoDeduplicate)
-        const lastSave = resolveInsertedMaterialSave(activeGroupId, entries.map((entry) => entry.text), result)
-        if (lastSave) setters.setLastSave(lastSave)
-        persistence.applyData(result.data)
-        setters.setNotice(result.message || formatSaveNotice(lastSave?.itemIds.length ?? 0, []))
-      })
-      if (!saved) return
-      setters.setComplexDrafts([])
-      setters.setExpandedComplexDraftIds(new Set())
-      setters.setComplexTitle('')
-      setters.setComplexText('')
-      setters.setComplexSourceArtifact(null)
-      setters.setComplexImages([])
+    savingDraftsRef.current = true
+    try {
+      let acceptedCount = 0
+      const imageCount = drafts.reduce((sum, draft) => sum + (draft.images?.length ?? 0), 0)
+      // 无图共用服务端幂等回执；回包丢失后的相同输入重试沿用请求 ID。
+      if (imageCount === 0) {
+        const entries = drafts.map((draft) => ({ title: draft.title, text: draft.text, tags: draft.tags, sourceMeta: draft.sourceMeta, sourceArtifact: draft.sourceArtifact, images: [] }))
+        const signature = JSON.stringify({ scope: offlineQueueScope(), activeGroupId, autoDeduplicate, entries })
+        if (complexSaveAttemptRef.current?.signature !== signature) complexSaveAttemptRef.current = { signature, requestId: randomId() }
+        const requestId = complexSaveAttemptRef.current.requestId
+        let confirmed = false
+        const saved = await persistence.runAction(async () => {
+          const result = await backend.addComplexItems(activeGroupId, entries, autoDeduplicate, requestId)
+          confirmed = true
+          complexSaveAttemptRef.current = null
+          const lastSave = resolveInsertedMaterialSave(activeGroupId, entries.map((entry) => entry.text), result)
+          if (lastSave) setters.setLastSave(lastSave)
+          // 完整回包会更新当前库；用户已切库时仅保留保存回执，避免重置新库草稿。
+          if (composerStateRef.current.library.selectedGroupId === activeGroupId) persistence.applyData(result.data)
+          setters.setNotice(result.message || formatSaveNotice(lastSave?.itemIds.length ?? 0, []))
+        })
+        if (!saved && !confirmed) return
+        acceptedCount = drafts.length
+      } else {
+        const saveResult = await persistence.saveComplexDraftEntries(drafts, activeGroupId)
+        acceptedCount = saveResult.savedCount + (saveResult.queuedCount ?? 0)
+      }
+      if (!acceptedCount) return
+      // 网络期间列表可新增或调整顺序，只移除本次受理的草稿；编辑区从未包含在这次提交中。
+      const accepted = new Map(drafts.slice(0, acceptedCount).map((draft) => [draft.id, draft]))
+      setters.setComplexDrafts((latest) => latest.filter((draft) => accepted.get(draft.id) !== draft))
+      setters.setExpandedComplexDraftIds((latest) => new Set([...latest].filter((id) => !accepted.has(id) || composerStateRef.current.state.complexDrafts.some((draft) => draft.id === id && accepted.get(id) !== draft))))
       ui.focusAfterStateUpdate(refs.complexTextarea.current)
-      return
-    }
-
-    const saveResult = await persistence.saveComplexDraftEntries(state.complexDrafts, library.selectedGroupId)
-    const acceptedCount = saveResult.savedCount + (saveResult.queuedCount ?? 0)
-    if (!acceptedCount) return
-    setters.setComplexDrafts((current) => current.slice(acceptedCount))
-    setters.setExpandedComplexDraftIds(new Set())
-    if (saveResult.ok) {
-      setters.setComplexTitle('')
-      setters.setComplexText('')
-      setters.setComplexSourceArtifact(null)
-      setters.setComplexImages([])
-    }
-    ui.focusAfterStateUpdate(refs.complexTextarea.current)
+    } finally { savingDraftsRef.current = false }
   }
 
   function addDocumentDrafts(drafts: DocumentImportDraft[]) {

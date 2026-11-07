@@ -8,7 +8,7 @@ import { dateStamp, imageFileExtension } from './appSupport'
 
 type TextInputElement = HTMLTextAreaElement | HTMLInputElement
 type TextAreaRef = { current: TextInputElement | null }
-const pendingFieldPastes = new WeakMap<TextInputElement, Promise<void>>()
+const pendingFieldPastes = new WeakMap<TextInputElement, { promise: Promise<boolean>; isCurrent?: () => boolean }>()
 
 type BulkMaterialPasteOptions = {
   currentValue: string
@@ -18,6 +18,7 @@ type BulkMaterialPasteOptions = {
   onSwitchToComplex: () => void
   onNotice: (message: string) => void
   onFocusComplex: () => void
+  isCurrent?: () => boolean
 }
 
 type RichTextPasteOptions = {
@@ -62,20 +63,23 @@ export async function pasteBulkMaterial(
   const preservePlainDocument = !html && pastedDocumentNeedsSingleMaterial(plainText)
   const hasText = Boolean(html || plainText)
   if (!files.length && !html && !preservePlainDocument) return false
-  const turn = queueFieldPaste(textarea)
+  const turn = queueFieldPaste(textarea, options.isCurrent)
   const insertText = captureTextareaInsertion(options.currentValue, textarea)
   const sourceArtifact = captureClipboardSourceArtifact(event.clipboardData, files)
   event.preventDefault()
   event.stopPropagation()
+  let transferred = false
   try {
     const rich = hasText ? await convertPastedRichText(html, plainText) : null
     const original = await sourceArtifact
-    await turn.previous
+    const previousTransferred = await turn.previous
+    if (options.isCurrent?.() === false) return false
+    transferred = previousTransferred === true
     if (files.length) options.onImages(files)
     const pastedText = rich?.text || plainText
     // 同一批量框连续粘贴时，原输入只合并一次，其余正文按接受顺序加入复杂素材。
-    const pasted = rich ? turn.previous ? pastedText : insertText(pastedText).value : ''
-    if (rich) options.onRichText(pasted)
+    const pasted = rich ? transferred ? pastedText : insertText(pastedText).value : ''
+    if (rich) { options.onRichText(pasted); transferred = true }
     const artifact = withCanonicalSourceText(original, pasted, files)
     if (artifact) options.onSourceArtifact?.(artifact)
     options.onSwitchToComplex()
@@ -93,7 +97,7 @@ export async function pasteBulkMaterial(
           : '已识别多段富文本并切换为单条复杂素材')
     options.onFocusComplex()
     return true
-  } finally { turn.release() }
+  } finally { turn.release(transferred) }
 }
 
 export async function pasteRichTextAtSelection(
@@ -127,7 +131,7 @@ export async function pasteMarkdownIntoField(
 ) {
   const field = event.currentTarget
   const previousPaste = pendingFieldPastes.get(field)
-  const insertText = captureTextareaInsertion(options.currentValue, field, Boolean(previousPaste))
+  const insertText = captureTextareaInsertion(options.currentValue, field, Boolean(previousPaste && previousPaste.isCurrent?.() !== false))
   const isCurrent = () => options.isCurrent?.() !== false && (!options.targetRef || options.targetRef.current === field)
   const files = clipboardImageFiles(event, options.imagePrefix ?? 'field-image')
   const html = event.clipboardData.getData('text/html')
@@ -138,14 +142,16 @@ export async function pasteMarkdownIntoField(
   event.preventDefault()
   event.stopPropagation()
   // 同一文本框的转换可并行，但提交严格按粘贴顺序，避免慢图片让段落倒序。
-  const turn = queueFieldPaste(field)
+  const turn = queueFieldPaste(field, isCurrent)
+  let transferred = false
   try {
     const rich = html || preservePlainDocument
       ? await convertPastedRichText(html, plainText)
       : { text: plainText, usedHtml: false, structured: false, mathCount: 0 }
     const original = await sourceArtifact
-    await previousPaste
+    const previousTransferred = await turn.previous
     if (!isCurrent()) return false
+    transferred = previousTransferred === true
     if (files.length) options.onImages?.(files)
     const pastedText = rich.text || plainText
     const insertion = pastedText
@@ -155,6 +161,7 @@ export async function pasteMarkdownIntoField(
       // React 状态提交前也同步字段，连续完成的粘贴不会读取同一份旧正文。
       field.value = insertion.value
       options.update(insertion.value)
+      transferred = true
     }
     const artifact = withCanonicalSourceText(original, insertion?.value ?? field.value, files)
     if (artifact) options.onSourceArtifact?.(artifact)
@@ -175,7 +182,7 @@ export async function pasteMarkdownIntoField(
           : '已按 Markdown 保留粘贴内容的标题、列表、表格、链接和代码结构')
     return true
   } finally {
-    turn.release()
+    turn.release(transferred)
   }
 }
 
@@ -194,13 +201,14 @@ export function pastedDocumentNeedsSingleMaterial(text: string) {
   return isolatedValues >= 2 && /(?:公式|基期量|增长率|分子|分母|所以|于是|先算)/.test(source)
 }
 
-function queueFieldPaste(field: TextInputElement) {
+function queueFieldPaste(field: TextInputElement, isCurrent?: () => boolean) {
   const previous = pendingFieldPastes.get(field)
-  let complete!: () => void
-  const pending = new Promise<void>((resolve) => { complete = resolve })
+  let complete!: (transferred: boolean) => void
+  const pending = { promise: new Promise<boolean>((resolve) => { complete = resolve }), isCurrent }
   pendingFieldPastes.set(field, pending)
-  return { previous, release: () => {
-    complete()
+  // 已失效会话不阻塞新库输入；完成标记区分排队与真正迁移过正文。
+  return { previous: previous?.isCurrent?.() === false ? undefined : previous?.promise, release: (transferred: boolean) => {
+    complete(transferred)
     if (pendingFieldPastes.get(field) === pending) pendingFieldPastes.delete(field)
   } }
 }

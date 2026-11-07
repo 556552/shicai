@@ -4,12 +4,14 @@ import {
   type RefObject,
   type SetStateAction,
   useEffect,
+  useLayoutEffect,
   useRef,
 } from 'react'
 import { mergeSourceArtifacts, withCanonicalSourceText, type SourceArtifactDraft } from '../sourceArtifact'
 import { pasteBulkMaterial, pasteRichTextAtSelection } from './materialRichPaste'
 
 type ComplexMaterialPasteOptions = {
+  contextKey?: string
   bulkInput: string
   complexText: string
   bulkTextareaRef: RefObject<HTMLTextAreaElement | null>
@@ -32,19 +34,27 @@ export function useComplexMaterialPaste(options: ComplexMaterialPasteOptions) {
   const sourceArtifactRef = useRef(options.sourceArtifact)
   const complexTextRef = useRef(options.complexText)
   const pendingPasteRef = useRef<Promise<boolean> | null>(null)
+  const contextRef = useRef({ key: options.contextKey })
+  // 切库或关闭/重开素材弹窗使旧操作失效；lines/complex 模式切换仍属于同一会话。
+  useLayoutEffect(() => {
+    const context = { key: options.contextKey }
+    contextRef.current = context
+    pendingPasteRef.current = null
+    return () => { if (contextRef.current === context) contextRef.current = { key: undefined } }
+  }, [options.contextKey])
 
   useEffect(() => {
     sourceArtifactRef.current = options.sourceArtifact
     complexTextRef.current = options.complexText
   }, [options.sourceArtifact, options.complexText])
 
-  async function trackPaste(pastePromise: Promise<boolean>) {
+  async function trackPaste(pastePromise: Promise<boolean>, isCurrent: () => boolean) {
     const previousPaste = pendingPasteRef.current
     const trackedPaste = previousPaste
       ? Promise.all([previousPaste, pastePromise]).then(([, pasted]) => pasted)
       : pastePromise
     const safePaste = trackedPaste.catch((error) => {
-      options.setNotice(`粘贴处理失败：${pasteErrorMessage(error)}`)
+      if (isCurrent()) options.setNotice(`粘贴处理失败：${pasteErrorMessage(error)}`)
       return false
     })
     pendingPasteRef.current = safePaste
@@ -56,6 +66,8 @@ export function useComplexMaterialPaste(options: ComplexMaterialPasteOptions) {
   }
 
   async function handleBulkMaterialPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const context = contextRef.current
+    const isCurrent = () => contextRef.current === context
     let mergedText = ''
     await trackPaste(pasteBulkMaterial(event, {
       currentValue: options.bulkTextareaRef.current?.value ?? options.bulkInput,
@@ -76,10 +88,13 @@ export function useComplexMaterialPaste(options: ComplexMaterialPasteOptions) {
       onSwitchToComplex: options.switchToComplex,
       onNotice: options.setNotice,
       onFocusComplex: options.focusComplex,
-    }))
+      isCurrent,
+    }), isCurrent)
   }
 
   async function handleComplexTextPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const context = contextRef.current
+    const isCurrent = () => contextRef.current === context
     await trackPaste(pasteRichTextAtSelection(event, {
       currentValue: options.complexTextAreaRef.current?.value ?? options.complexText,
       imagePrefix: 'pasted-image',
@@ -87,12 +102,13 @@ export function useComplexMaterialPaste(options: ComplexMaterialPasteOptions) {
       update: options.setComplexText,
       onImages: options.addImages,
       onNotice: options.setNotice,
+      isCurrent,
       onSourceArtifact: (artifact) => {
         const merged = mergeSourceArtifacts(sourceArtifactRef.current, artifact)
         sourceArtifactRef.current = merged
         options.setSourceArtifact(merged)
       },
-    }))
+    }), isCurrent)
   }
 
   async function waitForPendingPaste() {

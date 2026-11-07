@@ -436,6 +436,7 @@ export function MaterialDetailDialog({
     closeFind,
     copyRich,
     exportHtml,
+    htmlExportError,
     exportMarkdown,
     exportPdf,
     findAvailable,
@@ -1019,9 +1020,10 @@ export function MaterialDetailDialog({
                           </header>
                           <div className="material-text-export-options">
                             <NativeButton className="material-text-export-option" type="button" aria-label="Markdown" onClick={() => { setExportOpen(false); exportMarkdown() }}><strong>Markdown</strong></NativeButton>
-                            <NativeButton className="material-text-export-option" type="button" aria-label="HTML" onClick={() => { setExportOpen(false); exportHtml() }}><strong>HTML</strong><small>带排版的独立网页</small></NativeButton>
+                            <NativeButton className="material-text-export-option" type="button" aria-label="HTML" onClick={() => { try { exportHtml(); setExportOpen(false) } catch { /* 保留导出菜单并显示正文完整性提示。 */ } }}><strong>HTML</strong><small>带排版的独立网页</small></NativeButton>
                             <NativeButton className="material-text-export-option" type="button" aria-label="打印 / PDF" onClick={() => { setExportOpen(false); void exportPdf() }}><strong>打印 / PDF</strong><small>使用系统打印对话框的「存为 PDF」</small></NativeButton>
                           </div>
+                          {htmlExportError ? <p role="status">{htmlExportError}</p> : null}
                         </NativePopover>
                       </span>
                     </div>

@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react'
+import { useRef, type Dispatch, type SetStateAction } from 'react'
 import type { DocumentSaveResult } from '../documentImport'
 import { createDocumentOcrJobPlan } from '../documentOcr'
 import {
@@ -19,6 +19,7 @@ import type { useImportBackend } from './backendHooks'
 import { stageImportBatchAssets } from './importAssetStaging'
 import { upsertImportSession } from './importTaskSupport'
 import type { ImportTaskSession } from './importTypes'
+import { offlineQueueScope } from './offlineQueueScope'
 
 const IMPORT_ASSET_STAGE_CONCURRENCY = Math.min(6, Math.max(1, Math.trunc(Number(import.meta.env.VITE_IMPORT_ASSET_STAGE_CONCURRENCY) || 3)))
 
@@ -55,6 +56,19 @@ export function useImportTaskCreation({
   setSessions,
   setUploadProgress,
 }: UseImportTaskCreationOptions) {
+  const pendingEnqueue = useRef<{ scope: string; groupId: number; drafts: ComplexSaveDraft[]; session: ImportTaskSession } | null>(null)
+
+  async function enqueuePreparedImport(session: ImportTaskSession, drafts: ComplexSaveDraft[], groupId: number) {
+    const attempt = { scope: offlineQueueScope(), groupId, drafts: [...drafts], session }
+    // 入队请求可能已成功但回执丢失；重试只确认这个任务，不能另建一次导入。
+    pendingEnqueue.current = attempt
+    const queuedSession = await backend.enqueueImportSession(session.id)
+    if (attempt.scope !== offlineQueueScope()) throw new Error('工作区已更换，请在原工作区检查导入任务')
+    if (pendingEnqueue.current === attempt) pendingEnqueue.current = null
+    currentSessionRef.current = queuedSession
+    setSessions((current) => upsertImportSession(current, queuedSession))
+  }
+
   async function createImportTaskForDrafts(drafts: ComplexSaveDraft[], activeGroupId: number) {
     const sessionKey = `import-${randomId()}`
     const sourceFileName = importSourceName(drafts)
@@ -153,6 +167,17 @@ export function useImportTaskCreation({
       setNotice(`一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材`)
       return { ok: false, savedCount: 0, failedMessage: `一次最多保存 ${MAX_COMPLEX_MATERIAL_ITEMS} 条复杂素材` }
     }
+    const pending = pendingEnqueue.current
+    if (pending && pending.scope === offlineQueueScope() && pending.groupId === activeGroupId
+      && pending.drafts.length === drafts.length && drafts.every((draft, index) => draft === pending.drafts[index])) {
+      const ok = await runAction(async () => {
+        await enqueuePreparedImport(pending.session, drafts, activeGroupId)
+        setNotice(successMessage ?? `已确认 ${drafts.length} 条素材的后台导入任务`)
+        setUploadProgress(null)
+      })
+      void refreshSessions()
+      return { ok, savedCount: 0, ...(ok ? { queuedCount: drafts.length } : { failedMessage: '导入入队尚未确认，草稿已保留，可以重试' }) }
+    }
     const storageWarning = await importStorageWarning(drafts, backend.checkImportCapacity)
     if (storageWarning) {
       setNotice(storageWarning)
@@ -239,9 +264,7 @@ export function useImportTaskCreation({
           return
         }
         if (!importTask) return
-        const queuedSession = await backend.enqueueImportSession(importTask.session.id)
-        currentSessionRef.current = queuedSession
-        setSessions((current) => upsertImportSession(current, queuedSession))
+        await enqueuePreparedImport(importTask.session, drafts, activeGroupId)
         queued = true
         queuedCount = drafts.length
         setNotice(successMessage ?? `已暂存 ${drafts.length} 条素材并提交后台导入队列`)

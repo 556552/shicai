@@ -291,6 +291,7 @@ export function useAppMaterialDomainController({
       currentItems: materialView.currentItems,
       itemInventoryComplete: !core.data?.materialPage,
       selectedGroupId: core.selectedGroupId,
+      dialogOpen: overlays.material.libraryDialogOpen,
       statusOk,
     },
     offline: dataRuntime.offlineEdits,

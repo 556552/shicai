@@ -1695,6 +1695,30 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
+test('material detail keeps its HTML export menu open while the document is incomplete', async ({ page }) => {
+  await mockApp(page)
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').first().click()
+  const source = page.locator('.material-detail-dialog .material-detail-copy-source')
+  await expect(source).toBeVisible()
+  // 固定渐进排版尚未完成的时点，避免依赖设备快慢才能触发截断保护。
+  await source.evaluate((node) => {
+    const pending = document.createElement('p')
+    pending.className = 'display-markdown-pending'
+    pending.textContent = '正在排版后续内容'
+    node.append(pending)
+  })
+  const anchor = page.locator('.material-detail-dialog .material-text-export-anchor')
+  await anchor.getByRole('button', { name: '导出', exact: true }).click()
+  await anchor.getByRole('button', { name: 'HTML', exact: true }).click()
+  await expect(anchor.getByRole('status')).toContainText('正文仍在排版')
+  await expect(anchor.getByRole('button', { name: 'HTML', exact: true })).toBeVisible()
+  const download = page.waitForEvent('download')
+  await anchor.getByRole('button', { name: 'Markdown', exact: true }).click()
+  expect((await download).suggestedFilename()).toMatch(/\.md$/)
+})
+
 test('material detail export menu delivers Markdown on touch', async ({ page, hasTouch }) => {
   test.skip(!hasTouch, '触摸事件顺序由移动浏览器验证。')
   await mockApp(page)

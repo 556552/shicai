@@ -245,6 +245,53 @@ describe('prepare markdown display source', () => {
     }
   })
 
+  it('preserves code in quote and list containers and still renders following prose math', () => {
+    for (const [opening, body, closing] of [
+      ['> ```tex', '> \\frac{a}{b}', '> ```'],
+      ['- ```tex', '  \\frac{a}{b}', '  ```'],
+      ['> - ```tex', '>   \\frac{a}{b}', '>   ```'],
+      ['- > ```tex', '  > \\frac{a}{b}', '  > ```'],
+      ['>     \\frac{a}{b}', '>     \\sqrt{x}', '>'],
+    ]) {
+      const source = [opening, body, closing].join('\n')
+      expect(prepareMarkdownDisplaySource(`${source}\n\n\\sqrt{x}`)).toBe(`${source}\n\n$$\n\\sqrt{x}\n$$`)
+    }
+  })
+
+  it('distinguishes list paragraphs from indented code when normalizing formulas', () => {
+    expect(prepareMarkdownDisplaySource('- 公式\n\n    \\(x^2\\)')).toBe('- 公式\n\n    $x^2$')
+    expect(prepareMarkdownDisplaySource('- 公式\n\n    \\frac{a}{b}')).toBe('- 公式\n\n    $$\n    \\frac{a}{b}\n    $$')
+    expect(prepareMarkdownDisplaySource('- 示例\n\n      \\frac{a}{b}')).toBe('- 示例\n\n      \\frac{a}{b}')
+  })
+
+  it('keeps list and quote containers around display formula delimiters', () => {
+    for (const prefix of ['    ', '> ', '> > ']) {
+      const lead = prefix.startsWith(' ') ? '- 公式\n\n' : ''
+      expect(prepareMarkdownDisplaySource(`${lead}${prefix}\\[\\frac{a}{b}\\]`)).toBe(`${lead}${prefix}$$\n${prefix}\\frac{a}{b}\n${prefix}$$`)
+      expect(prepareMarkdownDisplaySource(`${lead}${prefix}\\[\n${prefix}\\frac{a}{b}\n${prefix}\\]`)).toBe(`${lead}${prefix}$$\n${prefix}\\frac{a}{b}\n${prefix}$$`)
+    }
+  })
+
+  it('does not unwrap text-fence examples inside literal outer code', () => {
+    for (const prefix of ['', '- ']) {
+      const indent = prefix ? '  ' : ''
+      const source = [`${prefix}\`\`\`\`\`example`, `${indent}\`\`\`text`, `${indent}\`\`\`python`, `${indent}a = 1`, `${indent}\`\`\``, `${indent}\`\`\``, `${indent}\`\`\`\`\``].join('\n')
+      expect(prepareMarkdownDisplaySource(source)).toBe(source)
+    }
+  })
+
+  it('keeps raw HTML code literal while formatting adjacent formulas', () => {
+    const source = '<pre>\n\\frac{a}{b}\nthis long code line must not be joined with the following code line\nnext line\n</pre>'
+    expect(prepareMarkdownDisplaySource(source)).toBe(source)
+    expect(prepareMarkdownDisplaySource('<code>\\frac{a}{b}</code> 和 \\sqrt{x}')).toBe('<code>\\frac{a}{b}</code> 和 $\\sqrt{x}$')
+  })
+
+  it('keeps multiline math environments inside HTML table code unchanged', () => {
+    const source = '<table><tr><td><pre><code class="language-math">\\begin{aligned}\na &amp;= b\\\\\nc &amp;= d\n\\end{aligned}</code></pre></td></tr></table>'
+    expect(prepareMarkdownDisplaySource(source)).toBe(source)
+    expect(normalizeMathDelimiters('`\\begin{matrix}a\\end{matrix}`')).toBe('`\\begin{matrix}a\\end{matrix}`')
+  })
+
   it('wraps standalone mermaid and still normalizes math after fence unwrap', () => {
     const prepared = prepareMarkdownDisplaySource('flowchart LR\nA-->B', true)
     expect(prepared).toContain('```mermaid')

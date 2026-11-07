@@ -8,6 +8,7 @@ import {
   type DisplayMarkdownConfig,
 } from './displayEngine'
 import { copyRenderedElement, DISPLAY_CARD_SELECTOR } from './richCopy'
+import { runUiAction } from './ui/asyncAction'
 import { NativeButton, NativePopover } from './ui/native'
 
 const LazyMarkdownDisplay = lazy(() =>
@@ -118,7 +119,7 @@ export function ResultDocumentItem({
               <NativeButton type="button" onClick={(event) => {
                 const article = event.currentTarget.closest(DISPLAY_CARD_SELECTOR)
                 onActionsOpenChange(false)
-                void copyRenderedElement(article, rawText)
+                runUiAction(() => copyRenderedElement(article, rawText))
               }}>复制排版</NativeButton>
               {onFeedback ? <NativeButton type="button" onClick={() => { onActionsOpenChange(false); onFeedback() }}>展示反馈</NativeButton> : null}
             </div>

@@ -74,10 +74,11 @@ export async function captureClipboardSourceArtifact(
     const byteLength = value.length * 2
     if (originalBytes + byteLength > resolved.maxOriginalBytes) continue
     const part = sourceArtifactTextPartSync(mimeType, value, 'original')
-    part.sha256 = await sha256Hex(base64ToBytes(part.dataBase64))
     parts.push(part)
     originalBytes += byteLength
   }
+  // DataTransfer 只在粘贴事件内可读；先同步收全各 MIME，再等待摘要计算。
+  for (const part of parts) part.sha256 = await sha256Hex(base64ToBytes(part.dataBase64))
   const fileParts: SourceArtifactFile[] = []
   let remainingHashBytes = resolved.maxFileHashTotalBytes
   for (const [sortOrder, file] of files.slice(0, resolved.maxFiles).entries()) {

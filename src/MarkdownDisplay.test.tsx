@@ -81,6 +81,34 @@ describe('MarkdownDisplay', () => {
     }
   })
 
+  it('preserves nested container code and HTML code as literal text', () => {
+    for (const source of [
+      '> ```tex\n> \\frac{a}{b}\n> ```',
+      '- ```tex\n  \\frac{a}{b}\n  ```',
+      '>     \\frac{a}{b}',
+      '<pre>\n\\frac{a}{b}\n</pre>',
+      '<code>\\frac{a}{b}</code>',
+    ]) {
+      const html = renderToStaticMarkup(createElement(MarkdownDisplay, { source, config: { highlightCode: false } }))
+      expect(html).toContain('\\frac{a}{b}')
+      expect(html).not.toContain('$')
+      expect(html).not.toContain('class="katex"')
+    }
+  })
+
+  it('keeps display formulas inside their list and quote containers', () => {
+    for (const [source, container] of [
+      ['- 公式\n\n    \\[\\frac{a}{b}\\]', 'li'],
+      ['> \\[\n> \\frac{a}{b}\n> \\]', 'blockquote'],
+    ]) {
+      const html = renderToStaticMarkup(createElement(MarkdownDisplay, { source }))
+      const containerHtml = html.slice(html.indexOf(`<${container}>`), html.indexOf(`</${container}>`))
+      expect(containerHtml).toContain('class="katex-display"')
+      expect(containerHtml).toContain('\\frac{a}{b}')
+      expect(html.match(/class="katex-display"/g)).toHaveLength(1)
+    }
+  })
+
   it('keeps Mermaid fenced blocks on the diagram renderer path', () => {
     const html = renderToStaticMarkup(createElement(MarkdownDisplay, {
       source: '```mermaid\nflowchart TD\n  A --> B\n```',
