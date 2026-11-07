@@ -1626,7 +1626,7 @@ test('image viewer retries failed images without leaving the preview', async ({ 
 })
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`mobile image viewer keeps images and readable controls in ${theme} theme`, async ({ page, hasTouch }) => {
+  test(`mobile image viewer keeps images and readable controls in ${theme} theme`, async ({ page, hasTouch }, testInfo) => {
     await page.setViewportSize({ width: 375, height: 667 })
     // 使用真实尺寸图片，避免 1px fixture 掩盖可用图片区被挤成零的问题。
     const imageDataUrl = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#c1dae1"/></svg>')}`
@@ -1641,7 +1641,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     for (const viewport of [{ width: 375, height: 667 }, { width: 667, height: 375 }, { width: 568, height: 320 }, { width: 844, height: 390 }]) {
       await page.setViewportSize(viewport)
-      await expect.poll(async () => viewer.locator('.image-viewer-stage > img').evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThan(100)
+      await expect.poll(async () => viewer.getByRole('region', { name: '图片预览内容', exact: true }).getByRole('img').evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThan(100)
       const layout = await viewer.evaluate((element) => {
         const toolbar = element.querySelector<HTMLElement>('.image-viewer-toolbar')!
         const stage = element.querySelector('.image-viewer-stage')!.getBoundingClientRect()
@@ -1652,20 +1652,21 @@ for (const theme of ['light', 'dark'] as const) {
           stageEnd: stage.bottom,
           stripStart: strip.top,
           labelWrap: Array.from(toolbar.querySelectorAll('button')).some((button) => getComputedStyle(button).whiteSpace !== 'nowrap'),
+          controlsFit: Array.from(toolbar.querySelectorAll('.image-viewer-primary-tools button, .image-viewer-context button, .image-viewer-more > summary')).every((control) => {
+            const bounds = control.getBoundingClientRect()
+            return bounds.left >= 0 && bounds.right <= window.innerWidth && bounds.top >= 0 && bounds.bottom <= stage.top
+          }),
         }
       })
       expect(layout.toolbarEnd).toBeLessThanOrEqual(layout.stageStart)
       expect(layout.stageEnd).toBeLessThanOrEqual(layout.stripStart)
       expect(layout.labelWrap).toBe(false)
-    }
-
-    const nativeScroll = await viewer.locator('.image-viewer-toolbar .button-row').evaluate((row) => {
-      for (let element: Element | null = row; element; element = element.parentElement) {
-        if (getComputedStyle(element).touchAction === 'none') return false
+      expect(layout.controlsFit).toBe(true)
+      if (viewport.width === 375 && process.env.E2E_SCREENSHOTS === '1') {
+        await expect(viewer).toHaveCSS('opacity', '1')
+        await page.screenshot({ path: testInfo.outputPath('image-viewer-portrait.png') })
       }
-      return row.scrollWidth > row.clientWidth
-    })
-    expect(nativeScroll).toBe(true)
+    }
 
     const contrasts = await viewer.locator('.image-viewer-toolbar').evaluate((toolbar) => {
       const rgb = (color: string) => color.match(/[\d.]+/g)!.map(Number)
@@ -1685,7 +1686,7 @@ for (const theme of ['light', 'dark'] as const) {
       })
     })
     expect(Math.min(...contrasts)).toBeGreaterThanOrEqual(4.5)
-    // 最右侧按钮通过工具行自身滚动可触达，避免窄屏有图片却无法退出。
+    // 点击或触摸关闭均应回到素材详情。
     const close = viewer.getByRole('button', { name: '关闭图片预览', exact: true })
     await close.scrollIntoViewIfNeeded()
     if (hasTouch) await close.tap()

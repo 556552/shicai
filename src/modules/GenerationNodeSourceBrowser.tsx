@@ -1,4 +1,4 @@
-import { Check, Square } from 'lucide-react'
+import { Check, Folder, Layers, Square } from 'lucide-react'
 import { Fragment, useMemo, useState } from 'react'
 import { MAX_ARRAY_LENGTH } from '../../shared/commandSchemaUtils.mjs'
 import { isMaterialGroupUsable, materialHierarchyAvailable } from '../../shared/materialHierarchy.mjs'
@@ -23,6 +23,8 @@ export function GenerationNodeSourceBrowser({ groups, categories, source, onChan
   const ids = source.kind === 'categories' ? source.categoryIds : source.groupIds
   const selectedKeys = useMemo(() => new Set(ids.map((id) => `${level === 'category' ? 'category' : 'library'}:${id}`)), [ids, level])
   const [query, setQuery] = useState('')
+  const [reviewing, setReviewing] = useState(false)
+  const [initialSelectedId] = useState(ids.length === 1 && level !== 'category' ? ids[0] : null)
   const [browseKey, setBrowseKey] = useState('all')
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => {
     const modules = new Set(source.kind === 'selection' && source.target === 'module' ? source.groupIds : [])
@@ -33,6 +35,13 @@ export function GenerationNodeSourceBrowser({ groups, categories, source, onChan
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories), [categories])
   const outline = useMemo(() => materialLibraryOutlineIndex(groups, [], []), [groups])
   const byId = outline.groupById
+  const categoryById = useMemo(() => new Map(categories.map((category) => [category.id, category])), [categories])
+  const selectedEntries = useMemo(() => !reviewing ? [] : ids.map((id) => {
+    const entry = level === 'category' ? categoryById.get(id) : byId.get(id)
+    const group = level === 'category' ? undefined : byId.get(id)
+    return { id, name: entry?.name ?? '来源已失效', path: entry ? level === 'category' ? categoryIndex.path(id)
+      : [categoryIndex.path(group?.categoryId), byId.get(group?.parentGroupId ?? 0)?.name].filter(Boolean).join(' › ') : `编号 ${id}` }
+  }), [reviewing, ids, level, byId, categoryById, categoryIndex])
   const browsedGroup = browseKey.startsWith('library:') ? byId.get(Number(browseKey.slice('library:'.length))) : undefined
   const descendants = useMemo(() => browseKey.startsWith('category:') ? categoryIndex.descendantIds(Number(browseKey.slice('category:'.length))) : null, [categoryIndex, browseKey])
   const candidates = useMemo(() => groups.filter((group) => isMaterialGroupUsable(group, byId)), [groups, byId])
@@ -71,7 +80,7 @@ export function GenerationNodeSourceBrowser({ groups, categories, source, onChan
     const group = byId.get(Number(key.slice('library:'.length)))
     return Boolean(group && (group.parentGroupId == null || materialHierarchyAvailable(group)))
   }
-  const browse = (key: string) => { setBrowseKey(key); setVisible(MATERIAL_LIBRARY_PAGE_SIZE * 2) }
+  const browse = (key: string) => { setReviewing(false); setBrowseKey(key); setVisible(MATERIAL_LIBRARY_PAGE_SIZE * 2) }
   const select = (key: string) => {
     if (key.startsWith('category:')) onChange(toggleGenerationNodeSelection(source, 'category', Number(key.slice('category:'.length))))
     else {
@@ -82,8 +91,8 @@ export function GenerationNodeSourceBrowser({ groups, categories, source, onChan
   return <>
     <div className="generator-source-tools">
       <NativeButton className="native-action-button compact quiet" disabled={!ids.length} onClick={() => onChange(source.kind === 'categories' ? { ...source, categoryIds: [] } : { ...source, groupIds: [] })}>清空已选范围</NativeButton>
-      <NativeButton className="native-action-button compact quiet" onClick={onAdvanced}>分类与自定义范围</NativeButton>
-      <span title="同层可多选；目录箭头仅浏览，选择其他层级会替换当前范围。">同层多选</span>
+      <NativeButton className="native-action-button compact quiet" aria-label="分类与自定义范围" onClick={onAdvanced}>自定义范围</NativeButton>
+      <NativeButton className="native-action-button compact quiet" disabled={!ids.length && !reviewing} aria-pressed={reviewing} onClick={() => { setReviewing(!reviewing); setVisible(MATERIAL_LIBRARY_PAGE_SIZE * 2) }}>{reviewing ? '返回目录' : `查看已选 ${ids.length} 项`}</NativeButton>
     </div>
     <div className="generator-source-browser material-library-browser">
       <aside className="material-category-sidebar" aria-label="素材库大类">
@@ -104,11 +113,19 @@ export function GenerationNodeSourceBrowser({ groups, categories, source, onChan
       </aside>
       {/* 窄屏仍只滚动卡片，避免点击后搜索和已选数量被一起卷走。 */}
       <div className="material-library-catalog" style={{ overflow: 'hidden' }}>
-        <BufferedSearchField fieldClassName="generator-source-search" aria-label="查找生成范围" data-dialog-autofocus value={query} onValueChange={(value) => { setQuery(value); setVisible(MATERIAL_LIBRARY_PAGE_SIZE * 2) }} placeholder="搜索素材库" commitDelayMs={0} />
+        {!reviewing ? <BufferedSearchField fieldClassName="generator-source-search" aria-label="查找生成范围" data-dialog-autofocus value={query} onValueChange={(value) => { setQuery(value); setVisible(MATERIAL_LIBRARY_PAGE_SIZE * 2) }} placeholder="搜索素材库" commitDelayMs={0} /> : <strong>已选范围 · {labels[level]}</strong>}
         {ids.length >= MAX_ARRAY_LENGTH ? <small role="status">最多选择 {MAX_ARRAY_LENGTH} 个</small> : null}
-        <div className="material-library-grid generator-source-groups" data-view="grid" role="group" aria-label="可选生成范围" aria-description="同层可多选；选择其他层级会替换当前范围。" style={{ flex: '1 1 auto', overflow: 'auto' }}>
-          {sections.map((section, index) => {
-            const rows = section.rows.slice(0, Math.max(0, visible - (index === 0 ? 0 : sections[0].rows.length)))
+        <div className="material-library-grid generator-source-groups" data-view="grid" role="group" aria-label={reviewing ? '已选生成范围' : '可选生成范围'} aria-description="同层可多选；选择其他层级会替换当前范围。" style={{ flex: '1 1 auto', overflow: 'auto' }}>
+          {reviewing ? selectedEntries.slice(0, visible).map((entry) => <article key={entry.id} className="material-library-card selected">
+            <NativeButton className="material-library-card-main generator-source-group" role="checkbox" aria-label={entry.name} aria-checked="true" title={entry.path} onClick={() => onChange(toggleGenerationNodeSelection(source, level, entry.id))}>
+              {level === 'category' ? <Folder size={22} /> : <Layers size={22} />}<span className="material-library-card-copy"><strong>{entry.name}</strong><small>{entry.path}</small></span><Check size={17} />
+            </NativeButton>
+          </article>) : sections.map((section, index) => {
+            // 两层共用首批上限，同时给小库留出可见名额；打开时补齐首批外的单个已选库。
+            const libraryCount = Math.min(sections[0].rows.length, Math.max(Math.ceil(visible / 2), visible - sections[1].rows.length))
+            const rows = section.rows.slice(0, index === 0 ? libraryCount : visible - libraryCount)
+            const initialRow = section.rows.find(({ group }) => group.id === initialSelectedId)
+            if (initialRow && !rows.includes(initialRow)) rows.unshift(initialRow)
             return rows.length ? <Fragment key={section.level}>
               <div role="heading" aria-level={3} aria-label={labels[section.level]} style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 'var(--apple-space-2)' }}>
                 <strong>{labels[section.level]}</strong><span>{section.rows.length}</span>{level === section.level && ids.length ? <Check size={15} aria-label="当前选择层级" /> : null}
@@ -129,9 +146,9 @@ export function GenerationNodeSourceBrowser({ groups, categories, source, onChan
               })}
             </Fragment> : null
           })}
-          {!filtered.length ? <div className="generator-source-empty">当前目录没有匹配的素材库，可直接勾选左侧大类，或切换目录。</div> : null}
+          {reviewing && !ids.length ? <div className="generator-source-empty">尚未选择范围</div> : !reviewing && !filtered.length ? <div className="generator-source-empty">{query ? '没有匹配的素材库' : '当前目录没有素材库'}<NativeButton onClick={() => { setQuery(''); browse('all') }}>查看全部素材库</NativeButton></div> : null}
         </div>
-        {filtered.length > visible ? <NativeButton className="load-more-button" onClick={() => setVisible((value) => value + MATERIAL_LIBRARY_PAGE_SIZE)}>继续显示候选</NativeButton> : null}
+        {(reviewing ? ids.length : filtered.length) > visible ? <NativeButton className="load-more-button" onClick={() => setVisible((value) => value + MATERIAL_LIBRARY_PAGE_SIZE)}>继续显示候选</NativeButton> : null}
       </div>
     </div>
   </>

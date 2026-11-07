@@ -115,7 +115,7 @@ test('large scope catalogs retain the selected library and search beyond the ren
   await expect(card(260)).toBeInViewport()
   await expect(card(161)).toHaveCount(0)
 
-  await dialog.getByRole('button', { name: '继续显示 80 个素材库', exact: true }).click()
+  await dialog.getByRole('button', { name: '继续显示候选', exact: true }).click()
   await expect(cards).toHaveCount(241)
   await expect(card(161)).toHaveCount(1)
   await expect(card(260)).toHaveCount(1)
