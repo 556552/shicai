@@ -120,7 +120,7 @@ export function GenerationNodeSourceBrowser({ groups, categories, pinnedCategory
         <div className="material-library-grid generator-source-groups" data-view="grid" role="group" aria-label={reviewing ? '已选生成范围' : '可选生成范围'} aria-description="同层可多选；选择其他层级会替换当前范围。" style={{ flex: '1 1 auto', overflow: 'auto' }}>
           {reviewing ? selectedEntries.slice(0, visible).map((entry) => <article key={entry.id} className="material-library-card selected">
             <NativeButton className="material-library-card-main generator-source-group" role="checkbox" aria-label={entry.name} aria-checked="true" title={entry.path} onClick={() => onChange(toggleGenerationNodeSelection(source, level, entry.id))}>
-              {level === 'category' ? <Folder size={22} /> : <Layers size={22} />}<span className="material-library-card-copy"><strong>{entry.name}</strong><small>{entry.path}</small></span><Check size={17} />
+              {level === 'category' ? <Folder size={22} /> : <Layers size={22} />}<span className="material-library-card-copy"><strong>{entry.name}</strong><small>{entry.path}</small></span>
             </NativeButton>
           </article>) : sections.map((section, index) => {
             // 两层共用首批上限，同时给小库留出可见名额；打开时补齐首批外的单个已选库。
@@ -142,8 +142,9 @@ export function GenerationNodeSourceBrowser({ groups, categories, pinnedCategory
                 const details = group.contentMode === 'modules' ? `${count} · ${group.aggregateEnabledCount ?? 0} 条可用素材` : `${group.enabledCount ?? 0} 条可用 / ${group.itemCount} 条素材`
                 const available = selectable(key)
                 const summary = available ? [context, count].filter(Boolean).join(' · ') : '暂无可用素材'
+                // 整卡仍可多选；选择状态只通过红色边框表达，不再附加方框和对号。
                 return <article key={group.id} data-generation-node-level={section.level} className={selectedKeys.has(key) ? 'material-library-card selected' : 'material-library-card'}>
-                  <MaterialLibraryCardButton className="generator-source-group" group={group} summary={summary} nameSuffix={pinnedGroupIds.has(group.id) ? <> <Pin size={12} aria-label="已置顶" /></> : undefined} role="checkbox" aria-checked={selectedKeys.has(key)} aria-description={location} disabled={!available} title={[location, !available ? '暂无可用素材' : details, group.description].filter(Boolean).join('\n')} trailing={<span className="material-library-selection-indicator" aria-hidden="true">{selectedKeys.has(key) ? <Check size={16} /> : null}</span>} onClick={() => select(key)} />
+                  <MaterialLibraryCardButton className="generator-source-group" group={group} summary={summary} nameSuffix={pinnedGroupIds.has(group.id) ? <> <Pin size={12} aria-label="已置顶" /></> : undefined} role="checkbox" aria-checked={selectedKeys.has(key)} aria-description={location} disabled={!available} title={[location, !available ? '暂无可用素材' : details, group.description].filter(Boolean).join('\n')} onClick={() => select(key)} />
                 </article>
               })}
             </Fragment> : null

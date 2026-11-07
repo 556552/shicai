@@ -613,7 +613,6 @@ export function GeneratorSourcePicker({
             locationLabel={materialGroupCategoryPath(group, categoryIndex, groupById)}
             active={scope?.kind === 'group' && scope.groupId === group.id}
             nameSuffix={pinnedGroupSet.has(group.id) ? <> <Pin size={12} aria-label="已置顶" /></> : undefined}
-            trailing={selected ? <Check size={17} aria-label="已选择" /> : undefined}
             role={multiSelect ? 'checkbox' : 'radio'}
             aria-checked={selected}
             disabled={!nodeDraft && draft?.kind === 'category' || !groupAvailable(group)}

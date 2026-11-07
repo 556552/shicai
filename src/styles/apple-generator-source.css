@@ -85,7 +85,7 @@
 .generator-custom-category-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--apple-space-2); padding: var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
 .generator-custom-category-actions > span { min-width: 0; display: grid; gap: var(--apple-space-1); }
 .generator-category-scope { min-height: var(--apple-touch-height); display: flex; align-items: center; justify-content: space-between; gap: var(--apple-space-2); padding: var(--apple-space-2); border: 0; border-radius: var(--apple-radius-control); color: var(--apple-text); background: transparent; text-align: start; }
-.generator-source-group.material-library-card-main { grid-template-columns: auto minmax(0, 1fr) auto; }
+.generator-source-group.material-library-card-main { grid-template-columns: auto minmax(0, 1fr); }
 .generator-category-scope:hover:not(:disabled) { background: var(--apple-control-hover); }
 .generator-category-scope.selected { color: var(--apple-selected); background: var(--apple-selection-soft); }
 :is(.generator-source-group, .generator-category-scope):disabled { opacity: .5; cursor: not-allowed; }
