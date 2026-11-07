@@ -196,6 +196,7 @@ function validateSavePreset(payload) {
     includeIndex: booleanValue(source.includeIndex, '包含序号', false),
     groupId: nullablePositiveInteger(source.groupId, '素材库 ID'),
     sourceScope: validateGenerationSourceScope(source.sourceScope),
+    ruleSnapshot: source.ruleSnapshot == null ? source.ruleSnapshot : objectOrEmpty(source.ruleSnapshot, '随机规则快照'),
   }
 }
 

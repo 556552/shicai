@@ -1,11 +1,12 @@
 import type { AppData, GenerationHistory } from './appSupport'
-import { normalizeGenerationSourceScope, type GenerationSourceScope } from './generationSource'
+import { restoreGenerationSourceScope, type GenerationSourceScope } from './generationSource'
+
+export type SavedGenerationRule = Pick<GenerationHistory, 'groupId' | 'ruleSnapshot' | 'countRequested' | 'allowRepeat' | 'outputFormat' | 'includeIndex'>
 
 /** 先校验快照并解析兼容范围、设置补丁，调用方确认成功后再修改界面状态。 */
 export function resolveHistoryRuleRestore(
-  entry: GenerationHistory,
+  entry: SavedGenerationRule,
   data: Pick<AppData, 'groups' | 'categories'> | null,
-  selectedGroupId: number | null,
 ) {
   const snapshot = entry.ruleSnapshot
   const typeFilter = snapshot?.randomTypeFilter ?? ''
@@ -17,15 +18,14 @@ export function resolveHistoryRuleRestore(
     : groupId
       ? { kind: 'group', categoryId: groups.find((group) => group.id === groupId)?.categoryId ?? null, groupId }
       : null
-  const sourceScope = normalizeGenerationSourceScope(
+  const sourceScope = restoreGenerationSourceScope(
     snapshot?.sourceScope ?? legacySourceScope,
     groups,
     data?.categories ?? [],
-    groupId ?? selectedGroupId,
   )
-  if (!sourceScope && (snapshot?.sourceScope?.itemSelection || snapshot?.sourceScope?.selectionPath)) return null
+  if (!sourceScope) return null
   return {
-    groupId,
+    groupId: sourceScope.kind === 'group' ? sourceScope.groupId : groupId,
     knownGroupIds: new Set(groups.map((group) => group.id)),
     sourceScope,
     typeFilter,

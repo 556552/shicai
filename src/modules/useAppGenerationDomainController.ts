@@ -351,38 +351,6 @@ export function useAppGenerationDomainController({
     },
   })
 
-  const presets = useGenerationPresetActions({
-    applyData: dataRuntime.applyData,
-    backend: backends.generation,
-    changeGenerationSource: async (...args) => { const changed = await sourceActions.changeGenerationSource(...args); if (changed) source.setTemporaryItems(null); return changed },
-    persistSettings: display.persistSettings,
-    requestConfirm: runtime.requestConfirm,
-    runAction: dataRuntime.runAction,
-    setNotice: runtime.setNotice,
-    setters: {
-      setAllowRepeat: generation.core.setAllowRepeat,
-      setGenerationCount: generation.core.setCount,
-      setIncludeIndex: generation.core.setIncludeIndex,
-      setOutputFormat: generation.output.setFormat,
-      setOutputTemplate: generation.output.setTemplate,
-      setPresetName: generation.preset.setName,
-      setSelectedPresetId: generation.preset.setSelectedId,
-    },
-    state: {
-      allowRepeat: generation.core.allowRepeat,
-      data: coreState.data,
-      generationCount: generation.core.count,
-      generationSourceScope: source.scope,
-      includeIndex: generation.core.includeIndex,
-      materialLibraryGroups: core.view.materialLibraryGroups,
-      outputFormat: generation.output.format,
-      outputTemplate: generation.output.template,
-      presetName: generation.preset.name,
-      selectedGroupId: coreState.selectedGroupId,
-      selectedPreset: core.selectedPreset,
-    },
-  })
-
   const history = useHistoryActions({
     applyData: dataRuntime.applyData,
     applyHistoryDetail: presentation.applyHistoryDetail,
@@ -450,6 +418,40 @@ export function useAppGenerationDomainController({
       selectedHistory: historyQuery.view.items,
     },
     updateActiveWorkspaceModule: runtime.updateActiveWorkspaceModule,
+  })
+
+  const presets = useGenerationPresetActions({
+    applyData: dataRuntime.applyData,
+    applySavedGenerationRule: history.applySavedGenerationRule,
+    createRuleSnapshot: () => core.execution.randomRuleSnapshot(generation.core.count, useMixedGroups ? null : coreState.selectedGroupId, policy.seed),
+    backend: backends.generation,
+    changeGenerationSource: async (...args) => { const changed = await sourceActions.changeGenerationSource(...args); if (changed) source.setTemporaryItems(null); return changed },
+    persistSettings: display.persistSettings,
+    requestConfirm: runtime.requestConfirm,
+    runAction: dataRuntime.runAction,
+    setNotice: runtime.setNotice,
+    setters: {
+      setAllowRepeat: generation.core.setAllowRepeat,
+      setGenerationCount: generation.core.setCount,
+      setIncludeIndex: generation.core.setIncludeIndex,
+      setOutputFormat: generation.output.setFormat,
+      setOutputTemplate: generation.output.setTemplate,
+      setPresetName: generation.preset.setName,
+      setSelectedPresetId: generation.preset.setSelectedId,
+    },
+    state: {
+      allowRepeat: generation.core.allowRepeat,
+      data: coreState.data,
+      generationCount: generation.core.count,
+      generationSourceScope: source.scope,
+      includeIndex: generation.core.includeIndex,
+      materialLibraryGroups: core.view.materialLibraryGroups,
+      outputFormat: generation.output.format,
+      outputTemplate: generation.output.template,
+      presetName: generation.preset.name,
+      selectedGroupId: coreState.selectedGroupId,
+      selectedPreset: core.selectedPreset,
+    },
   })
 
   const memoryState = importsMemory.memory

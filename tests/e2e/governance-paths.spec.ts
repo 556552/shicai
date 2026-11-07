@@ -1,4 +1,9 @@
 import { expect, test, type Page } from '@playwright/test'
+import { DatabaseSync } from 'node:sqlite'
+import { SqliteConnection } from '../../server/db/sqlite.mjs'
+import { runSchemaMigrations } from '../../server/db/migrations.mjs'
+import { SCHEMA_MIGRATIONS } from '../../server/runtime/schema.mjs'
+import { loadRecycleBin, restoreRecycleEntry } from '../../server/runtime/recycle-bin.mjs'
 import { dismissGenerationNavigationScope } from './generation-navigation-scope'
 
 const FIXTURE_DATE = '2026-06-25 00:00:00'
@@ -374,3 +379,109 @@ function opsStatus() {
     logs: { accessLogPath: '', errorLogPath: '' },
   }
 }
+
+
+async function mockPagedRecycleBin(page: Page) {
+  await mockApp(page)
+  const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
+  const [group] = await conn.execute('INSERT INTO material_groups (name) VALUES (?)', ['回收测试库'])
+  await conn.query('INSERT INTO material_items (group_id, value, deleted_at) VALUES ?', [Array.from({ length: 215 }, (_, index) => [
+    group.insertId, index === 0 ? '最早的待恢复素材' : `分页记录 ${index + 1}`, '2026-11-01 12:00:00',
+  ])])
+  await conn.execute("INSERT INTO quote_groups (name, deleted_at) VALUES ('独立语录库', '2026-11-01 12:00:00')")
+  const searches: string[] = []
+  let releaseSlowSearch: (() => void) | undefined
+  let failSearch = false
+  let slowFinished = false
+  await page.route('**/api/load_recycle_bin', async (route) => {
+    const payload = route.request().postDataJSON()
+    if (payload.paged) searches.push(payload.searchTerm ?? '')
+    if (payload.searchTerm === '慢搜索') {
+      await new Promise<void>((resolve) => { releaseSlowSearch = resolve })
+      await route.fulfill({ json: { items: [{ targetType: 'material_item', targetId: 999, label: '过时响应', summary: '', deletedAt: FIXTURE_DATE, deletedBy: null }], nextCursor: null, hasMore: false } })
+      slowFinished = true
+      return
+    }
+    if (failSearch && payload.paged) {
+      await route.fulfill({ status: 400, json: { error: '回收站查询临时失败' } })
+      return
+    }
+    await route.fulfill({ json: await loadRecycleBin(conn, payload.paged ? payload : payload.limit) })
+  })
+  await page.route('**/api/restore_recycle_entry', async (route) => {
+    const payload = route.request().postDataJSON()
+    await restoreRecycleEntry(conn, payload.targetType, payload.targetId)
+    await route.fulfill({ json: { message: '恢复成功', data: baseAppData() } })
+  })
+  return { conn, searches, slowFinished: () => slowFinished, release: () => releaseSlowSearch?.(), fail: (value: boolean) => { failSearch = value } }
+}
+
+async function openRecycleBin(page: Page) {
+  await openGovernanceApp(page)
+  if (await page.locator('.mobile-nav').isVisible()) {
+    await page.locator('.mobile-nav').getByRole('button', { name: '更多', exact: true }).click()
+    await page.getByRole('dialog', { name: '更多', exact: true }).getByRole('button', { name: /设置/ }).click()
+  } else {
+    await page.getByLabel('打开设置').click()
+  }
+  const settings = page.getByRole('dialog', { name: '系统设置' })
+  await settings.getByRole('radio', { name: '高级', exact: true }).click()
+  await settings.getByRole('radio', { name: '回收站', exact: true }).click()
+  return settings.locator('.governance-center')
+}
+
+test('recycle bin pages beyond 200 records, filters on the server and refreshes after restoring an old record', async ({ page }) => {
+  const api = await mockPagedRecycleBin(page)
+  try {
+    const governance = await openRecycleBin(page)
+    await expect(governance.getByRole('button', { name: '下一页', exact: true })).toBeVisible({ timeout: 2500 })
+    await expect(governance.locator('.governance-row')).toHaveCount(80)
+    await governance.getByRole('button', { name: '下一页', exact: true }).click()
+    await expect(governance.getByText('第 2 页 · 本页 80 条')).toBeVisible()
+    await governance.getByRole('button', { name: '下一页', exact: true }).click()
+    await expect(governance.locator('.governance-row')).toHaveCount(56)
+    await expect(governance.getByText('最早的待恢复素材', { exact: true })).toBeVisible()
+    await expect(governance.getByRole('button', { name: '下一页', exact: true })).toBeDisabled()
+    await governance.getByRole('button', { name: '上一页', exact: true }).click()
+    await expect(governance.locator('.governance-row')).toHaveCount(80)
+    await governance.getByRole('checkbox').nth(0).check()
+    await governance.getByRole('checkbox').nth(1).check()
+    await governance.getByRole('button', { name: '批量恢复 2', exact: true }).click()
+    await expect(governance.getByText('第 2 页 · 本页 80 条')).toBeVisible()
+    await expect(governance.getByRole('button', { name: '批量恢复', exact: true })).toBeDisabled()
+    const search = governance.getByRole('searchbox', { name: '搜索治理记录' })
+    await search.fill('最早的待恢复素材')
+    await expect(governance.locator('.governance-row')).toHaveCount(1)
+    await governance.getByRole('button', { name: '恢复', exact: true }).click()
+    await expect(governance.getByText('没有匹配的回收站记录')).toBeVisible()
+    await search.fill('')
+    await expect(governance.getByText('第 1 页 · 本页 80 条')).toBeVisible()
+    await governance.getByRole('combobox', { name: '类型' }).selectOption('quote_group')
+    await expect(governance.locator('.governance-row')).toHaveCount(1)
+    await expect(governance.getByText('独立语录库', { exact: true })).toBeVisible()
+  } finally { api.release(); await api.conn.end() }
+})
+
+test('recycle search cancels outdated results and supports retry after errors', async ({ page }) => {
+  const api = await mockPagedRecycleBin(page)
+  try {
+    const governance = await openRecycleBin(page)
+    const search = governance.getByRole('searchbox', { name: '搜索治理记录' })
+    await search.fill('慢搜索')
+    await expect.poll(() => api.searches.includes('慢搜索')).toBe(true)
+    await search.fill('最早的待恢复素材')
+    await expect(governance.locator('.governance-row')).toHaveCount(1)
+    api.release()
+    await expect.poll(api.slowFinished).toBe(true)
+    await expect(governance.getByText('最早的待恢复素材', { exact: true })).toBeVisible()
+    await expect(governance.getByText('过时响应')).toHaveCount(0)
+    api.fail(true)
+    await search.fill('失败查询')
+    await expect(governance.getByText('回收站读取失败')).toBeVisible()
+    api.fail(false)
+    await governance.getByRole('button', { name: '重试', exact: true }).click()
+    await expect(governance.getByText('没有匹配的回收站记录')).toBeVisible()
+    await expect(governance.getByText('回收站读取失败')).toHaveCount(0)
+  } finally { api.release(); await api.conn.end() }
+})

@@ -8,7 +8,7 @@ import { normalizedBackupDateTime } from '../utils/validation.mjs'
 import { MAX_GENERATION_COUNT } from '../../shared/commandSchemaUtils.mjs'
 import { assetStoredPaths, saveBackgroundAsset } from '../media/assets.mjs'
 import { normalizeBackgroundMotionPreset, normalizeBackgroundPalette } from '../media/backgrounds.mjs'
-import { normalizedWeight } from './backup-data-helpers.mjs'
+import { normalizedWeight, remapRuleSnapshotGroupIds } from './backup-data-helpers.mjs'
 import { optionalTitle } from './material-helpers.mjs'
 import { restoreGenerationSourceScope } from './generation-source-backup.mjs'
 import { normalizeSmartViewRule } from './smart-views.mjs'
@@ -84,16 +84,17 @@ export async function restoreBackupSettings(conn, backup, {
     await conn.execute(
       `
       INSERT INTO generation_presets
-        (name, count_requested, allow_repeat, output_format, output_template, include_index, source_scope_json)
+        (name, count_requested, allow_repeat, output_format, output_template, include_index, source_scope_json, rule_snapshot_json)
       VALUES
-        (?, ?, ?, ?, ?, ?, ?)
+        (?, ?, ?, ?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE
         count_requested = VALUES(count_requested),
         allow_repeat = VALUES(allow_repeat),
         output_format = VALUES(output_format),
         output_template = VALUES(output_template),
         include_index = VALUES(include_index),
-        source_scope_json = VALUES(source_scope_json)
+        source_scope_json = VALUES(source_scope_json),
+        rule_snapshot_json = VALUES(rule_snapshot_json)
       `,
       [
         name,
@@ -105,6 +106,7 @@ export async function restoreBackupSettings(conn, backup, {
         preset.sourceScope
           ? JSON.stringify(restoreGenerationSourceScope(preset.sourceScope, categoryKeyToId, groupNameToId, smartViewKeyToId, itemKeyToId))
           : null,
+        preset.ruleSnapshot ? JSON.stringify(remapRuleSnapshotGroupIds(preset.ruleSnapshot, groupNameToId, { categoryKeyToId, smartViewKeyToId, itemKeyToId })) : null,
       ],
     )
   }

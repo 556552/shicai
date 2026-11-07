@@ -443,7 +443,7 @@ export function SystemSettingsDialog({
       </span>
       <span>
         <small>回收站</small>
-        <strong>{recycleBin.length} 条</strong>
+        <strong>按页查看</strong>
       </span>
     </div>
   )

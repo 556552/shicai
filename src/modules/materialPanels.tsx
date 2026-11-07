@@ -99,6 +99,7 @@ export type MaterialLibraryDialogProps = {
   header?: ReactNode
   label?: string
   manageFocus?: boolean
+  onEscape?: (root: HTMLElement) => void
   onClose: () => void
   title: ReactNode
 }
@@ -111,13 +112,14 @@ export function MaterialLibraryDialog({
   header,
   label = '素材库内容',
   manageFocus = false,
+  onEscape,
   onClose,
   title,
 }: MaterialLibraryDialogProps) {
   const leaveWorkspaceChrome = useMobileTabBarLayout()
   const overlayRef = useRef<HTMLElement>(null)
   const dialogId = useId()
-  useDialogA11y({ active: manageFocus, activeKey: dialogId, constrainToRef: overlayRef, onEscape: busy ? undefined : onClose })
+  useDialogA11y({ active: manageFocus, activeKey: dialogId, constrainToRef: overlayRef, onEscape: busy ? undefined : onEscape ?? onClose })
   return (
     <DialogPortal>
       <section

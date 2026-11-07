@@ -13,6 +13,8 @@ import {
   type RecycleEntry,
   type ServerOpsStatus,
 } from './appSupport'
+import { useRecycleBinPage } from './useRecycleBinPage'
+import type { RecycleTargetFilter } from './recycleBinTypes'
 import type { AccessAuditState, AccessSessionRevokeMode } from './accessAuditTypes'
 import { ObjectVersionDetails } from './objectVersionDetails'
 import { DOCUMENT_PREVIEW_SEARCH_DEBOUNCE_MS, MANAGED_BACKUP_POLL_MS } from './appRuntimeConstants'
@@ -34,7 +36,6 @@ import {
 
 type GovernanceView = 'quality' | 'recycle' | 'versions' | 'journal' | 'media' | 'access'
 type ObjectVersionTargetFilter = 'all' | 'material_item' | 'material_group' | 'quote_item' | 'auto_tag_rule' | 'display_config' | 'config_template' | 'automation_task'
-type RecycleTargetFilter = 'all' | 'material_group' | 'material_item' | 'quote_group' | 'quote_item' | 'history'
 type OperationStatusFilter = 'all' | 'reversible' | 'active' | 'undone' | 'blocked'
 type OperationTimeFilter = 'all' | 'today' | '24h' | '7d' | '30d'
 type MediaIssueFilter = 'all' | 'hash' | 'missing' | 'orphan' | 'size'
@@ -83,6 +84,7 @@ function recycleTypeLabel(targetType: string) {
   if (targetType === 'quote_group') return '语录库'
   if (targetType === 'quote_item') return '语录'
   if (targetType === 'history') return '历史'
+  if (targetType === 'background_asset') return '背景图片'
   return targetType
 }
 
@@ -117,18 +119,6 @@ function operationKey(entry: OperationJournalEntry) {
 function includesQuery(value: string, query: string) {
   if (!query) return true
   return value.toLowerCase().includes(query)
-}
-
-function recycleSearchText(entry: RecycleEntry) {
-  return [
-    recycleTypeLabel(entry.targetType),
-    entry.targetType,
-    entry.targetId,
-    entry.label,
-    entry.summary,
-    entry.deletedBy,
-    entry.deletedAt,
-  ].filter(Boolean).join(' ')
 }
 
 function operationSearchText(entry: OperationJournalEntry) {
@@ -416,10 +406,8 @@ export function OpsGovernancePanel({
     () => [...new Set(operationJournal.map((entry) => entry.targetType).filter(Boolean))].sort(),
     [operationJournal],
   )
-  const filteredRecycleEntries = useMemo(() => recycleBin.filter((entry) => {
-    if (recycleFilter !== 'all' && entry.targetType !== recycleFilter) return false
-    return includesQuery(recycleSearchText(entry), normalizedQuery)
-  }), [normalizedQuery, recycleBin, recycleFilter])
+  const recyclePage = useRecycleBinPage(opsBackend.loadRecycleBinPage, activeView === 'recycle' && statusOk, query, recycleFilter, recycleBin)
+  const filteredRecycleEntries = recyclePage.items
   const filteredOperationEntries = useMemo(() => operationJournal.filter((entry) => {
     if (operationFilter === 'reversible' && !canUndoOperation(entry)) return false
     if (operationFilter === 'active' && entry.status !== 'active') return false
@@ -465,7 +453,7 @@ export function OpsGovernancePanel({
     if (activeView !== 'journal') return
     void onFilterOperationJournal?.(operationJournalQuery)
   }, [activeView, onFilterOperationJournal, operationJournalQuery])
-  const selectedRecycleEntries = recycleBin.filter((entry) => selectedRecycleKeys.has(recycleKey(entry)))
+  const selectedRecycleEntries = filteredRecycleEntries.filter((entry) => selectedRecycleKeys.has(recycleKey(entry)))
   const selectedOperationEntries = operationJournal.filter((entry) =>
     selectedOperationKeys.has(operationKey(entry)) && canUndoOperation(entry),
   )
@@ -922,7 +910,7 @@ export function OpsGovernancePanel({
                 <div>
                   <span className="eyebrow">治理中心</span>
                   <strong>数据治理</strong>
-                  <small>体检 {dataDiagnostics ? `${dataDiagnostics.quality.score} 分` : '未执行'} · 回收站 {recycleBin.length} 条 · 对象版本 {objectVersions.length} 条 · 操作日志 {operationJournal.length} 条 · 媒体异常 {issues.length} 条</small>
+                  <small>体检 {dataDiagnostics ? `${dataDiagnostics.quality.score} 分` : '未执行'} · 回收站按页查看 · 对象版本 {objectVersions.length} 条 · 操作日志 {operationJournal.length} 条 · 媒体异常 {issues.length} 条</small>
                 </div>
                 <NativeSegmentedControl<GovernanceView>
                   className="governance-tabs"
@@ -942,14 +930,14 @@ export function OpsGovernancePanel({
               <div className="governance-toolbar">
                 <NativeSearchField
                   aria-label="搜索治理记录"
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => { setQuery(event.target.value); recyclePage.reset(); setSelectedRecycleKeys(new Set()) }}
                   placeholder="搜索名称、类型、操作者、时间"
                   value={query}
                 />
                 {activeView === 'recycle' ? (
                   <NativeSelectField<RecycleTargetFilter>
                     label="类型"
-                    onChange={setRecycleFilter}
+                    onChange={(value) => { setRecycleFilter(value); recyclePage.reset(); setSelectedRecycleKeys(new Set()) }}
                     options={[
                       { label: '全部', value: 'all' },
                       { label: '素材库', value: 'material_group' },
@@ -957,6 +945,7 @@ export function OpsGovernancePanel({
                       { label: '语录库', value: 'quote_group' },
                       { label: '语录', value: 'quote_item' },
                       { label: '历史', value: 'history' },
+                      { label: '背景图片', value: 'background_asset' },
                     ]}
                     value={recycleFilter}
                   />
@@ -1132,16 +1121,20 @@ export function OpsGovernancePanel({
                 <div className="governance-pane">
                   <div className="governance-actions">
                     <NativeButton className="native-action-button" type="button" onClick={toggleVisibleRecycleSelection} disabled={!filteredRecycleEntries.length || busy}>
-                      <span>{allVisibleRecycleSelected ? '取消当前选择' : '选择当前结果'}</span>
+                      <span>{allVisibleRecycleSelected ? '取消本页选择' : '选择本页'}</span>
                     </NativeButton>
-                    <NativeButton className="native-action-button" type="button" onClick={() => setSelectedRecycleKeys(new Set())} disabled={!selectedRecycleKeys.size || busy}>
+                    <NativeButton className="native-action-button" type="button" onClick={() => setSelectedRecycleKeys(new Set())} disabled={!selectedRecycleEntries.length || busy}>
                       <span>清空选择</span>
                     </NativeButton>
                     <NativeButton className="native-action-button primary" type="button" onClick={() => void restoreSelectedRecycleEntries()} disabled={!selectedRecycleEntries.length || busy || !browserMode}>
                       <span>批量恢复 {selectedRecycleEntries.length || ''}</span>
                     </NativeButton>
                   </div>
-                  {filteredRecycleEntries.length ? (
+                  {recyclePage.error ? (
+                    <NativeEmptyState title="回收站读取失败" description={recyclePage.error} action={<NativeButton type="button" onClick={recyclePage.retry}>重试</NativeButton>} />
+                  ) : recyclePage.loading ? (
+                    <div role="status">正在读取回收站…</div>
+                  ) : filteredRecycleEntries.length ? (
                     <div className="governance-list">
                       {filteredRecycleEntries.map((entry) => {
                         const key = recycleKey(entry)
@@ -1160,8 +1153,13 @@ export function OpsGovernancePanel({
                       })}
                     </div>
                   ) : (
-                    <NativeEmptyState title="没有匹配的回收站记录" description="调整搜索或类型筛选后再查看。" />
+                    <NativeEmptyState title={recyclePage.pageNumber > 1 ? '本页已无记录' : '没有匹配的回收站记录'} description={recyclePage.pageNumber > 1 ? '返回上一页继续查看。' : '调整搜索或类型筛选后再查看。'} />
                   )}
+                  <div className="governance-actions" aria-label="回收站分页">
+                    <NativeButton type="button" disabled={recyclePage.pageNumber === 1 || recyclePage.loading || busy} onClick={() => { setSelectedRecycleKeys(new Set()); recyclePage.previous() }}>上一页</NativeButton>
+                    <span>第 {recyclePage.pageNumber} 页 · 本页 {filteredRecycleEntries.length} 条</span>
+                    <NativeButton type="button" disabled={!recyclePage.hasMore || recyclePage.loading || busy} onClick={() => { setSelectedRecycleKeys(new Set()); recyclePage.next() }}>下一页</NativeButton>
+                  </div>
                 </div>
               ) : null}
 

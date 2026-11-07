@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { restoreMaterialGroupTree } from './material-hierarchy.mjs'
 import { optionalLabel } from '../utils/names.mjs'
 import { boundedPositiveInteger } from '../utils/numbers.mjs'
@@ -30,88 +31,69 @@ export async function restoreRows(conn, table, ids, options = {}) {
   return Number(result.affectedRows ?? 0)
 }
 
-export async function loadRecycleBin(conn, limit = 80) {
-  const safeLimit = boundedPositiveInteger(limit, 80, 200)
-  const [rows] = await conn.query(
-    `
-    SELECT * FROM (
-      SELECT * FROM (
-        SELECT 'material_group' AS target_type, g.id AS target_id, g.name AS label,
-          CONCAT(COUNT(i.id), ' 条素材') AS summary, g.deleted_by,
-          DATE_FORMAT(g.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
-        FROM material_groups g
-        LEFT JOIN material_items i ON i.group_id = g.id
-        WHERE g.deleted_at IS NOT NULL
-        GROUP BY g.id, g.name, g.deleted_by, g.deleted_at
-        ORDER BY g.deleted_at DESC
-        LIMIT ${safeLimit}
-      ) material_group_entries
-      UNION ALL
-      SELECT * FROM (
-        SELECT 'material_item' AS target_type, i.id AS target_id,
-          COALESCE(i.title, SUBSTRING(i.value, 1, 80), '素材') AS label,
-          g.name AS summary, i.deleted_by,
-          DATE_FORMAT(i.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
-        FROM material_items i
-        LEFT JOIN material_groups g ON g.id = i.group_id
-        WHERE i.deleted_at IS NOT NULL
-        ORDER BY i.deleted_at DESC
-        LIMIT ${safeLimit}
-      ) material_item_entries
-      UNION ALL
-      SELECT * FROM (
-        SELECT 'quote_group' AS target_type, g.id AS target_id, g.name AS label,
-          CONCAT(COUNT(i.id), ' 条语录') AS summary, g.deleted_by,
-          DATE_FORMAT(g.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
-        FROM quote_groups g
-        LEFT JOIN quote_items i ON i.group_id = g.id
-        WHERE g.deleted_at IS NOT NULL
-        GROUP BY g.id, g.name, g.deleted_by, g.deleted_at
-        ORDER BY g.deleted_at DESC
-        LIMIT ${safeLimit}
-      ) quote_group_entries
-      UNION ALL
-      SELECT * FROM (
-        SELECT 'quote_item' AS target_type, q.id AS target_id, SUBSTRING(q.value, 1, 80) AS label,
-          g.name AS summary, q.deleted_by,
-          DATE_FORMAT(q.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
-        FROM quote_items q
-        LEFT JOIN quote_groups g ON g.id = q.group_id
-        WHERE q.deleted_at IS NOT NULL
-        ORDER BY q.deleted_at DESC
-        LIMIT ${safeLimit}
-      ) quote_item_entries
-      UNION ALL
-      SELECT * FROM (
-        SELECT 'history' AS target_type, h.id AS target_id,
-          COALESCE(h.source_label, g.name, '历史记录') AS label,
-          CONCAT(h.count_requested, ' 条 · ', DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s')) AS summary,
-          h.deleted_by,
-          DATE_FORMAT(h.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
-        FROM generation_history h
-        LEFT JOIN material_groups g ON g.id = h.group_id
-        WHERE h.deleted_at IS NOT NULL
-        ORDER BY h.deleted_at DESC
-        LIMIT ${safeLimit}
-      ) history_entries
-      UNION ALL
-      SELECT * FROM (
-        SELECT 'background_asset' AS target_type, b.id AS target_id,
-          COALESCE(b.title, b.file_name, '背景图片') AS label,
-          CONCAT('背景图库 · ', COALESCE(b.motion_preset, 'soft')) AS summary,
-          b.deleted_by,
-          DATE_FORMAT(b.deleted_at, '%Y-%m-%d %H:%i:%s') AS deleted_at
-        FROM background_assets b
-        WHERE b.deleted_at IS NOT NULL
-        ORDER BY b.deleted_at DESC
-        LIMIT ${safeLimit}
-      ) background_entries
-    ) recycle_entries
-    ORDER BY deleted_at DESC
-    LIMIT ${safeLimit}
-    `,
-  )
-  return rows.map((row) => ({
+const RECYCLE_SOURCES = [
+  { type: 'material_group', typeLabel: '素材库', alias: 'g', from: 'material_groups g', label: 'g.name', summary: "CONCAT((SELECT COUNT(*) FROM material_items i WHERE i.group_id = g.id), ' 条素材')" },
+  { type: 'material_item', typeLabel: '素材', alias: 'i', from: 'material_items i LEFT JOIN material_groups g ON g.id = i.group_id', label: "COALESCE(i.title, SUBSTRING(i.value, 1, 80), '素材')", summary: 'g.name' },
+  { type: 'quote_group', typeLabel: '语录库', alias: 'g', from: 'quote_groups g', label: 'g.name', summary: "CONCAT((SELECT COUNT(*) FROM quote_items i WHERE i.group_id = g.id), ' 条语录')" },
+  { type: 'quote_item', typeLabel: '语录', alias: 'q', from: 'quote_items q LEFT JOIN quote_groups g ON g.id = q.group_id', label: 'SUBSTRING(q.value, 1, 80)', summary: 'g.name' },
+  { type: 'history', typeLabel: '历史', alias: 'h', from: 'generation_history h LEFT JOIN material_groups g ON g.id = h.group_id', label: "COALESCE(h.source_label, g.name, '历史记录')", summary: "CONCAT(h.count_requested, ' 条 · ', DATE_FORMAT(h.created_at, '%Y-%m-%d %H:%i:%s'))" },
+  { type: 'background_asset', typeLabel: '背景图片', alias: 'b', from: 'background_assets b', label: "COALESCE(b.title, b.file_name, '背景图片')", summary: "CONCAT('背景图库 · ', COALESCE(b.motion_preset, 'soft'))" },
+]
+
+function recycleCursor(value, filterKey) {
+  if (!value) return null
+  try {
+    const cursor = JSON.parse(Buffer.from(value, 'base64url').toString())
+    if (cursor.filterKey !== filterKey || !RECYCLE_SOURCES.some((source) => source.type === cursor.targetType)
+      || !Number.isSafeInteger(cursor.targetId) || cursor.targetId < 1
+      || typeof cursor.deletedAt !== 'string' || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(cursor.deletedAt)) throw new Error()
+    return cursor
+  } catch { throw new Error('回收站分页位置已失效，请重新加载') }
+}
+
+export async function loadRecycleBin(conn, limitOrQuery = 80) {
+  const query = typeof limitOrQuery === 'object' && limitOrQuery ? limitOrQuery : { limit: limitOrQuery }
+  const paged = query.paged === true
+  const limit = boundedPositiveInteger(query.limit, 80, 200)
+  const searchTerm = String(query.searchTerm ?? '').trim().toLowerCase()
+  const targetType = query.targetType || 'all'
+  const filterKey = createHash('sha256').update(JSON.stringify([targetType, searchTerm])).digest('hex')
+  const cursor = recycleCursor(query.cursor, filterKey)
+  const sources = RECYCLE_SOURCES.filter((source) => targetType === 'all' || source.type === targetType)
+  if (!sources.length) throw new Error('回收站目标类型不正确')
+  const params = []
+  // 每类只读取一页候选，再统一排序；稳定游标避免同秒批量删除及恢复造成翻页遗漏。
+  const candidateLimit = limit + (paged ? 1 : 0)
+  const branches = sources.map(({ type, typeLabel, alias, from, label, summary }) => {
+    const deletedAt = `${alias}.deleted_at`
+    const dateLabel = `DATE_FORMAT(${deletedAt}, '%Y-%m-%d %H:%i:%s')`
+    const where = [`${deletedAt} IS NOT NULL`]
+    if (cursor) {
+      if (type < cursor.targetType) {
+        where.push(`${deletedAt} < ?`)
+        params.push(cursor.deletedAt)
+      } else {
+        where.push(`(${deletedAt} < ? OR (${deletedAt} = ?${type === cursor.targetType ? ` AND ${alias}.id < ?` : ''}))`)
+        params.push(cursor.deletedAt, cursor.deletedAt)
+        if (type === cursor.targetType) params.push(cursor.targetId)
+      }
+    }
+    const typeSearchText = `${typeLabel} ${type}`
+    if (searchTerm && !typeSearchText.includes(searchTerm)) {
+      where.push(`LOWER(CONCAT('${typeSearchText} ', ${alias}.id, ' ', COALESCE(${label}, ''), ' ', COALESCE(${summary}, ''), ' ', COALESCE(${alias}.deleted_by, ''), ' ', ${dateLabel})) LIKE ? ESCAPE '='`)
+      params.push(`%${searchTerm.replace(/[=%_]/g, (character) => `=${character}`)}%`)
+    }
+    return `SELECT * FROM (
+      SELECT '${type}' AS target_type, ${alias}.id AS target_id, ${label} AS label,
+        ${summary} AS summary, ${alias}.deleted_by, ${dateLabel} AS deleted_at
+      FROM ${from} WHERE ${where.join(' AND ')}
+      ORDER BY ${deletedAt} DESC, ${alias}.id DESC LIMIT ${candidateLimit}
+    ) ${type}_entries`
+  })
+  const [rows] = await conn.query(`SELECT * FROM (${branches.join(' UNION ALL ')}) recycle_entries
+    ORDER BY deleted_at DESC, target_type ASC, target_id DESC LIMIT ${candidateLimit}`, params)
+  const hasMore = paged && rows.length > limit
+  const items = rows.slice(0, limit).map((row) => ({
     targetType: row.target_type,
     targetId: Number(row.target_id),
     label: row.label ?? '',
@@ -119,6 +101,12 @@ export async function loadRecycleBin(conn, limit = 80) {
     deletedBy: row.deleted_by ?? null,
     deletedAt: row.deleted_at,
   }))
+  if (!paged) return items
+  const last = items.at(-1)
+  const nextCursor = hasMore && last ? Buffer.from(JSON.stringify({
+    filterKey, deletedAt: last.deletedAt, targetType: last.targetType, targetId: last.targetId,
+  })).toString('base64url') : null
+  return { items, hasMore, nextCursor }
 }
 
 export async function restoreRecycleEntry(conn, targetType, targetId) {

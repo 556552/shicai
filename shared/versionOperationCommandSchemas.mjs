@@ -96,6 +96,10 @@ function validateRecycleList(payload) {
   return {
     ...source,
     limit: boundedInteger(source.limit, '回收站数量', 1, 500, 80),
+    paged: booleanValue(source.paged, '分页读取', false),
+    targetType: allowedValue(source.targetType, new Set(['all', 'material_group', 'material_item', 'quote_group', 'quote_item', 'history', 'background_asset']), '回收站类型', 'all'),
+    searchTerm: limitedSearchText(source.searchTerm, '回收站搜索'),
+    cursor: optionalString(source.cursor, '回收站分页位置', 2000),
   }
 }
 

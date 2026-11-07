@@ -91,6 +91,9 @@ describe('schema migration order', () => {
       { version: 83, name: 'material_group_descriptions', fingerprint: 'schema-v83-20261026-r1' },
       { version: 84, name: 'history_sequence_projection', fingerprint: 'schema-v84-20261028-r1' },
       { version: 85, name: 'custom_field_full_text_and_schema_revision', fingerprint: 'schema-v85-20261101-r1' },
+      { version: 86, name: 'personal_knowledge_collections', fingerprint: 'schema-v86-20261101-r1' },
+      { version: 87, name: 'optional_material_module_libraries', fingerprint: 'schema-v87-20261104-r1' },
+      { version: 88, name: 'complete_generation_preset_rule_snapshot', fingerprint: 'schema-v88-20261107-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -178,6 +181,9 @@ describe('schema migration order', () => {
       'dba408a955f4f8800a1786c0e4686b8c4d573ff97236e164573e4448284cf32b',
       '610b022f81ff762892c4e37eada237ed41b2f56dc66a23f62830be13ced32511',
       '3ac0c7c77735cb33c17d4c982d3a98244e2f4906fa5ad3f2b999cf9c1d8371ff',
+      '5f9f9a0985b81a74adeabd9d70fe77aebc68b5921e8375d79051d52d5b938472',
+      '9c50db69a4c134e12fe3890cad08705e51012fa7dc45e6ed256bdf7fd782b212',
+      '642b5785feac51ce4e9afa72ac2c27fca4de6a86096c8594ee31941746732115',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

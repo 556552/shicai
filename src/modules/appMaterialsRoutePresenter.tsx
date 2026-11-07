@@ -181,6 +181,7 @@ export function createAppMaterialsRoutePresenter({
       onMoveGroup: libraryActions.moveMaterialGroup,
       onCopyGroup: libraryActions.copyMaterialGroup,
       onArchiveGroup: libraryActions.requestArchiveGroup,
+      onRestoreArchivedGroup: libraryActions.restoreArchivedMaterialGroup,
       onCreateStarterData: libraryActions.createStarterExampleData,
       onDeleteCategory: libraryActions.requestDeleteMaterialCategory,
       onDeleteGroup: library.setPendingDeleteGroup,

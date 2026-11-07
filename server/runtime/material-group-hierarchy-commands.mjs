@@ -78,6 +78,8 @@ export function createMaterialGroupHierarchyCommands(ctx) {
       const id = Number(payload.id), archived = payload.archived !== false
       const fallback = await mutate(async (conn) => {
         const { root, ids } = await tree(conn, id)
+        // 先恢复父库，避免子库取消归档后仍不可用却显示成功。
+        if (!archived && root.parent_group_id != null) await validateMaterialGroupParent(conn, Number(root.parent_group_id), root.content_mode, id)
         const before = await loadObjectVersionSnapshot(conn, 'material_group', id)
         const fallbackId = archived ? await fallbackLeaf(conn, ids) : id
         if (archived && !fallbackId) throw new Error('至少需要保留一个未归档的可用素材库')

@@ -23,13 +23,14 @@ describe('history and preset actions contract', () => {
     expect(offlinePatchIndex).toBeGreaterThan(onlineStateIndex)
   })
 
-  it('persists preset source settings after applying the visible controls', () => {
+  it('resolves a preset source before changing controls and persists the resulting settings', () => {
     const countIndex = presetSource.indexOf('setGenerationCount(preset.countRequested)')
-    const sourceIndex = presetSource.indexOf('if (presetScope) void changeGenerationSource(presetScope)')
+    const sourceIndex = presetSource.indexOf('await changeGenerationSource(presetScope)')
     const persistIndex = presetSource.indexOf('void persistSettings({', sourceIndex)
 
     expect(countIndex).toBeGreaterThan(-1)
-    expect(sourceIndex).toBeGreaterThan(countIndex)
-    expect(persistIndex).toBeGreaterThan(sourceIndex)
+    expect(sourceIndex).toBeGreaterThan(-1)
+    expect(countIndex).toBeGreaterThan(sourceIndex)
+    expect(persistIndex).toBeGreaterThan(countIndex)
   })
 })

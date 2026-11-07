@@ -280,6 +280,8 @@ test('文件搜索 Escape 依次清空、返回素材与关闭素材库，并逐
   const state = await mockUploads(context)
   await openFiles(page)
   const library = page.locator('.material-library-dialog-overlay')
+  await page.getByRole('button', { name: '更多文件工具', exact: true }).click()
+  await page.getByRole('menuitem', { name: '显示搜索与文件工具', exact: true }).click()
   const search = page.getByRole('searchbox', { name: '搜索文件', exact: true })
   await search.fill('不存在的文件')
   await expect(page.locator('.library-file-empty')).toContainText('没有匹配的文件')

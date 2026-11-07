@@ -73,6 +73,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/GenerationHierarchyWorkspace.tsx', new Set(["../styles/apple-material-library-view.css"])],
   ['src/modules/materialLibraryWorkspace.tsx', new Set(["../styles/apple-category-outline.css", "../styles/apple-material-category-tree.css", "../styles/apple-material-library-view.css"])],
   ['src/modules/libraryFilesPanel.tsx', new Set(["../styles/apple-library-files.css"])],
+  ['src/modules/MaterialArchiveDialog.tsx', new Set(["../styles/apple-material-archive.css"])],
   ['src/modules/ClipboardSaveDialog.tsx', new Set(["../styles/apple-clipboard-save.css"])],
   ['src/modules/ClipboardCollectorPanel.tsx', new Set(["../styles/apple-clipboard-helper.css"])],
   ['src/modules/SourceArtifactDownloads.tsx', new Set(["../styles/apple-clipboard-helper.css"])],

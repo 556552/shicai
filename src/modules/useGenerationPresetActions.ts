@@ -5,15 +5,19 @@ import {
   type AppData,
   type AppSettings,
   type ConfirmAction,
+  type GenerationRuleSnapshot,
 } from './appSupport'
 import type { useGenerationBackend } from './backendHooks'
-import { normalizeGenerationSourceScope, type GenerationPreset, type GenerationSourceScope } from './generationSource'
+import { restoreGenerationSourceScope, type GenerationPreset, type GenerationSourceScope } from './generationSource'
+import type { SavedGenerationRule } from './historyRuleRestore'
 
 type PresetBackend = Pick<ReturnType<typeof useGenerationBackend>, 'deletePreset' | 'savePreset'>
 
 type UseGenerationPresetActionsOptions = {
   applyData: (data: AppData | null | undefined) => unknown
   backend: PresetBackend
+  applySavedGenerationRule: (entry: SavedGenerationRule) => Promise<boolean>
+  createRuleSnapshot: () => GenerationRuleSnapshot
   changeGenerationSource: (scope: GenerationSourceScope) => Promise<unknown>
   persistSettings: (settings: Partial<AppSettings>) => Promise<void>
   requestConfirm: (action: ConfirmAction) => Promise<boolean>
@@ -47,6 +51,8 @@ type UseGenerationPresetActionsOptions = {
 export function useGenerationPresetActions({
   applyData,
   backend,
+  applySavedGenerationRule,
+  createRuleSnapshot,
   changeGenerationSource,
   persistSettings,
   requestConfirm,
@@ -78,31 +84,35 @@ export function useGenerationPresetActions({
     selectedPreset,
   } = state
 
-  function applyPreset(preset: GenerationPreset) {
-    const presetScope = normalizeGenerationSourceScope(
+  async function applyPreset(preset: GenerationPreset) {
+    const presetScope = restoreGenerationSourceScope(
       preset.sourceScope,
       materialLibraryGroups,
       data?.categories ?? [],
-      selectedGroupId,
     )
-    if (!presetScope && (preset.sourceScope?.itemSelection || preset.sourceScope?.selectionPath)) {
+    if (preset.sourceScope && !presetScope) {
       setNotice('预设的来源素材库已失效，请重新选择来源后保存预设')
       return
     }
+    if (preset.ruleSnapshot) {
+      // 历史和预设共用完整恢复链路，新增随机参数只需维护一处。
+      if (!(await applySavedGenerationRule({ ...preset, groupId: preset.ruleSnapshot.groupId }))) return
+    } else {
+      if (presetScope && await changeGenerationSource(presetScope) === false) return
+      setGenerationCount(preset.countRequested)
+      setAllowRepeat(preset.allowRepeat)
+      setOutputFormat(preset.outputFormat)
+      setOutputTemplate(preset.outputTemplate || DEFAULT_TEMPLATE)
+      setIncludeIndex(preset.includeIndex)
+      void persistSettings({
+        defaultAllowRepeat: preset.allowRepeat,
+        defaultOutputFormat: preset.outputFormat,
+        includeIndex: preset.includeIndex,
+        generationSourceScope: presetScope ?? generationSourceScope,
+      })
+    }
     setSelectedPresetId(preset.id)
     setPresetName(preset.name)
-    setGenerationCount(preset.countRequested)
-    setAllowRepeat(preset.allowRepeat)
-    setOutputFormat(preset.outputFormat)
-    setOutputTemplate(preset.outputTemplate || DEFAULT_TEMPLATE)
-    setIncludeIndex(preset.includeIndex)
-    if (presetScope) void changeGenerationSource(presetScope)
-    void persistSettings({
-      defaultAllowRepeat: preset.allowRepeat,
-      defaultOutputFormat: preset.outputFormat,
-      includeIndex: preset.includeIndex,
-      generationSourceScope: presetScope ?? generationSourceScope,
-    })
     setNotice(`已应用规则预设：${preset.name}`)
   }
 
@@ -110,6 +120,13 @@ export function useGenerationPresetActions({
     const name = presetName.trim()
     if (!name) {
       setNotice('请输入预设名称')
+      return
+    }
+    const ruleSnapshot = createRuleSnapshot()
+    const sourceScope = restoreGenerationSourceScope(ruleSnapshot.sourceScope ?? generationSourceScope,
+      materialLibraryGroups, data?.categories ?? [])
+    if (!sourceScope) {
+      setNotice('当前生成来源已失效，请重新选择范围后保存预设')
       return
     }
     await runAction(async () => {
@@ -121,7 +138,8 @@ export function useGenerationPresetActions({
         outputTemplate,
         includeIndex,
         groupId: selectedGroupId,
-        sourceScope: generationSourceScope,
+        sourceScope,
+        ruleSnapshot: { ...ruleSnapshot, sourceScope },
       })
       applyData(result.data)
       setSelectedPresetId(result.presetId ?? result.data?.presets.find((preset) => preset.name === name)?.id ?? null)

@@ -97,7 +97,7 @@ export async function assertBackupSourceBudget(conn, assetMode) {
     `SELECT COUNT(*) * 384 + COALESCE(SUM(OCTET_LENGTH(COALESCE(name, '')) + OCTET_LENGTH(COALESCE(description, ''))
       + OCTET_LENGTH(COALESCE(rule_json, ''))), 0) AS bytes FROM smart_views`,
     `SELECT COUNT(*) * 384 + COALESCE(SUM(OCTET_LENGTH(COALESCE(name, '')) + OCTET_LENGTH(COALESCE(output_template, ''))
-      + OCTET_LENGTH(COALESCE(source_scope_json, ''))), 0) AS bytes FROM generation_presets`,
+      + OCTET_LENGTH(COALESCE(source_scope_json, '')) + OCTET_LENGTH(COALESCE(rule_snapshot_json, ''))), 0) AS bytes FROM generation_presets`,
     `SELECT COUNT(*) * 384 + COALESCE(SUM(OCTET_LENGTH(COALESCE(name, '')) + OCTET_LENGTH(COALESCE(note, ''))
       + OCTET_LENGTH(COALESCE(context_label, ''))), 0) AS bytes FROM timer_sessions`,
     `SELECT COUNT(*) * 384 + COALESCE(SUM(OCTET_LENGTH(COALESCE(name, '')) + OCTET_LENGTH(COALESCE(note, ''))

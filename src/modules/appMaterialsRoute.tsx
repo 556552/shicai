@@ -2,6 +2,7 @@ import { Activity, lazy, Suspense, useRef, useState, type ComponentProps, type R
 import { NativeButton } from '../ui/native'
 import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
 import { NativePopover } from '../ui/NativePopover'
+import { dismissOverlayElement } from '../ui/useDismissTransition'
 import moreAsset from '../assets/common/more-horizontal.svg'
 import { NativeIconButton } from '../ui/NativeIconButton'
 import { MaterialLibraryWorkspace } from './appLazyComponents'
@@ -79,7 +80,8 @@ function MaterialLibrarySurface({ view, groups }: { view: AppMaterialLibraryDial
   const [fileMenu, setFileMenu] = useState(false)
   const filesOpener = useRef<HTMLElement | null>(null)
   const closeFiles = () => { setFilesOpen(false); if (filesOpen) window.requestAnimationFrame(() => filesOpener.current?.focus({ preventScroll: true })) }
-  return <MaterialLibraryDialog {...view.dialog} manageFocus={filesOpen} className={filesOpen ? 'library-files-dialog' : undefined} label={filesOpen ? '文件保存中转' : undefined} onClose={filesOpen ? closeFiles : view.dialog.onClose} header={filesOpen ? <><div><strong>文件保存中转</strong></div><span className="library-file-button-row" onKeyDownCapture={(event) => { if (event.key === 'Escape' && fileMenu) { event.preventDefault(); event.stopPropagation(); setFileMenu(false); event.currentTarget.querySelector<HTMLButtonElement>('[aria-label="更多文件工具"]')?.focus({ preventScroll: true }) } }}>
+  // 同一弹层始终自管焦点，文件与素材切换时不交接 Escape 监听。
+  return <MaterialLibraryDialog {...view.dialog} manageFocus onEscape={filesOpen ? closeFiles : (root) => dismissOverlayElement(root, view.dialog.onClose)} className={filesOpen ? 'library-files-dialog' : undefined} label={filesOpen ? '文件保存中转' : undefined} onClose={filesOpen ? closeFiles : view.dialog.onClose} header={filesOpen ? <><div><strong>文件保存中转</strong></div><span className="library-file-button-row" onKeyDownCapture={(event) => { if (event.key === 'Escape' && fileMenu) { event.preventDefault(); event.stopPropagation(); setFileMenu(false); event.currentTarget.querySelector<HTMLButtonElement>('[aria-label="更多文件工具"]')?.focus({ preventScroll: true }) } }}>
     <NativePopover data-dialog-escape="local" open={fileMenu} placement="bottom-end" role="menu" aria-label="文件工具" onBlur={(event) => { if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) setFileMenu(false) }} anchor={<NativeIconButton icon={<NativeAssetIcon asset={moreAsset} size={18} />} label="更多文件工具" data-dialog-escape={fileMenu ? 'local' : undefined} aria-expanded={fileMenu} onClick={() => setFileMenu((value) => !value)} />}><NativeButton role="menuitem" data-dialog-autofocus onClick={() => { setFileTools((value) => !value); setFileMenu(false) }}>{fileTools ? '隐藏搜索与文件工具' : '显示搜索与文件工具'}</NativeButton></NativePopover><NativeIconButton icon={<NativeCloseIcon />} label="关闭文件保存中转" onClick={closeFiles} />
   </span></> : undefined}>
     <MaterialLibraryContents view={view} groups={groups} filesOpen={filesOpen} showFileTools={fileTools} onOpenFiles={() => { filesOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; setFilesOpen(true) }} onOpenMaterials={closeFiles} />

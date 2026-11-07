@@ -1,4 +1,5 @@
 import { isMaterialGroupUsable } from '../../shared/materialHierarchy.mjs'
+import type { GenerationRuleSnapshot } from './appSupport'
 import type { ExtendedOutputFormat } from '../random'
 import type { GenerationSelectionPath } from './generationSelectionPath'
 
@@ -29,6 +30,7 @@ export type GenerationPreset = {
   outputTemplate: string
   includeIndex: boolean
   sourceScope?: GenerationSourceScope | null
+  ruleSnapshot?: GenerationRuleSnapshot | null
   createdAt: string
   updatedAt: string
 }
@@ -75,6 +77,23 @@ export function normalizeGenerationSourceScope(
   return fallbackGroup
     ? { kind: 'group', categoryId: fallbackGroup.categoryId ?? null, groupId: fallbackGroup.id }
     : null
+}
+
+/** 复用已保存的规则必须保留完整来源，不能回退默认库或静默缩小自定义范围。 */
+export function restoreGenerationSourceScope(value: unknown, groups: SourceGroup[], categories: SourceCategory[] = []) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const source = value as GenerationSourceScope
+  const byId = new Map(groups.map((group) => [group.id, group]))
+  const usable = (id: number) => isMaterialGroupUsable(byId.get(id), byId)
+  if (source.kind === 'group' && !usable(source.groupId)) return null
+  if (source.kind === 'custom' && (!Array.isArray(source.groupIds) || !source.groupIds.length || source.groupIds.some((id) => !usable(id)))) return null
+  if (source.kind === 'category' && source.categoryId !== null && !categories.some((category) => category.id === source.categoryId)) return null
+  if (!['group', 'custom', 'category', 'smartView'].includes(source.kind)) return null
+  const path = source.selectionPath
+  if (path && (!usable(path.libraryId) || (path.moduleId != null && !usable(path.moduleId))
+    || [path.libraryCandidateIds, path.moduleCandidateIds].some((ids) => ids !== undefined && (!Array.isArray(ids) || ids.some((id) => !usable(id)))))) return null
+  const normalized = normalizeGenerationSourceScope(source, groups, categories)
+  return normalized?.kind === source.kind ? normalized : null
 }
 
 /** applyData 时组合/大类/智能集合保持用户选择；单库范围跟当前库和已持久化设置对齐。 */

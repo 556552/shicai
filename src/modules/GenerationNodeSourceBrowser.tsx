@@ -1,4 +1,4 @@
-import { Check, Folder, Layers, Square } from 'lucide-react'
+import { Check, Folder, Layers, Pin, Square } from 'lucide-react'
 import { Fragment, useMemo, useState } from 'react'
 import { MAX_ARRAY_LENGTH } from '../../shared/commandSchemaUtils.mjs'
 import { isMaterialGroupUsable, materialHierarchyAvailable } from '../../shared/materialHierarchy.mjs'
@@ -12,9 +12,11 @@ import { materialLibraryOutlineIndex, materialLibraryOutlineNodes } from './mate
 import { type GenerationNodeSelection, generationNodeLevelLabels as labels, toggleGenerationNodeSelection } from './generationNodeSelection'
 
 /** 目录和卡片直接选择真实节点；展开、搜索与续显只改变浏览位置。 */
-export function GenerationNodeSourceBrowser({ groups, categories, source, onChange, onAdvanced }: {
+export function GenerationNodeSourceBrowser({ groups, categories, pinnedCategoryIds, pinnedGroupIds, source, onChange, onAdvanced }: {
   groups: MaterialGroup[]
   categories: MaterialCategory[]
+  pinnedCategoryIds: ReadonlySet<number>
+  pinnedGroupIds: ReadonlySet<number>
   source: GenerationNodeSelection
   onChange: (source: GenerationNodeSelection) => void
   onAdvanced: () => void
@@ -32,7 +34,7 @@ export function GenerationNodeSourceBrowser({ groups, categories, source, onChan
       ...groups.filter((group) => modules.has(group.id)).map((group) => `library:${group.parentGroupId}`)])
   })
   const [visible, setVisible] = useState(MATERIAL_LIBRARY_PAGE_SIZE * 2)
-  const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories), [categories])
+  const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories, pinnedCategoryIds), [categories, pinnedCategoryIds])
   const outline = useMemo(() => materialLibraryOutlineIndex(groups, [], []), [groups])
   const byId = outline.groupById
   const categoryById = useMemo(() => new Map(categories.map((category) => [category.id, category])), [categories])
@@ -101,7 +103,7 @@ export function GenerationNodeSourceBrowser({ groups, categories, source, onChan
           <NativeButton className="material-category-button" aria-current={browseKey === 'all' ? 'page' : undefined} onClick={() => browse('all')}>全部分类</NativeButton>
           <CategoryOutline treeOnly ariaLabel="生成范围目录" selectedKey={browseKey === 'all' ? null : browseKey} selectedKeys={selectedKeys} nodes={nodes.map((node) => ({
             ...node, selectable: node.selectable !== false && selectable(node.key),
-            meta: node.selectable === false ? undefined : selectedKeys.has(node.key) ? <Check size={17} /> : <Square size={17} />,
+            meta: <>{(node.key.startsWith('category:') ? pinnedCategoryIds.has(Number(node.key.slice(9))) : node.key.startsWith('library:') && pinnedGroupIds.has(Number(node.key.slice(8)))) ? <Pin size={12} aria-label="已置顶" /> : null}{node.selectable === false ? null : selectedKeys.has(node.key) ? <Check size={17} /> : <Square size={17} />}</>,
           }))} onSelect={(key) => { select(key); const group = key.startsWith('library:') ? byId.get(Number(key.slice('library:'.length))) : undefined; browse(group?.parentGroupId != null ? `library:${group.parentGroupId}` : key) }} onToggle={(key) => {
             const next = new Set(expanded)
             if (next.has(key)) next.delete(key)
@@ -141,7 +143,7 @@ export function GenerationNodeSourceBrowser({ groups, categories, source, onChan
                 const available = selectable(key)
                 const summary = available ? [context, count].filter(Boolean).join(' · ') : '暂无可用素材'
                 return <article key={group.id} data-generation-node-level={section.level} className={selectedKeys.has(key) ? 'material-library-card selected' : 'material-library-card'}>
-                  <MaterialLibraryCardButton className="generator-source-group" group={group} summary={summary} role="checkbox" aria-checked={selectedKeys.has(key)} aria-description={location} disabled={!available} title={[location, !available ? '暂无可用素材' : details, group.description].filter(Boolean).join('\n')} trailing={<span className="material-library-selection-indicator" aria-hidden="true">{selectedKeys.has(key) ? <Check size={16} /> : null}</span>} onClick={() => select(key)} />
+                  <MaterialLibraryCardButton className="generator-source-group" group={group} summary={summary} nameSuffix={pinnedGroupIds.has(group.id) ? <> <Pin size={12} aria-label="已置顶" /></> : undefined} role="checkbox" aria-checked={selectedKeys.has(key)} aria-description={location} disabled={!available} title={[location, !available ? '暂无可用素材' : details, group.description].filter(Boolean).join('\n')} trailing={<span className="material-library-selection-indicator" aria-hidden="true">{selectedKeys.has(key) ? <Check size={16} /> : null}</span>} onClick={() => select(key)} />
                 </article>
               })}
             </Fragment> : null

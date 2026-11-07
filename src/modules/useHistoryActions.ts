@@ -28,7 +28,7 @@ import type { useFileBackend, useHistoryBackend } from './backendHooks'
 import type { FeedbackLoop } from './feedbackSystem'
 import { formatDisplayDateTime } from './displayDateTime'
 import type { GenerationSourceScope } from './generationSource'
-import { resolveHistoryRuleRestore } from './historyRuleRestore'
+import { resolveHistoryRuleRestore, type SavedGenerationRule } from './historyRuleRestore'
 import type { useOfflineEditQueue } from './useOfflineEditQueue'
 import type { AdvancedRandomState } from './appStateHelpers'
 
@@ -327,28 +327,30 @@ export function useHistoryActions({
   }
 
   async function applyHistoryRule(entry: GenerationHistory) {
-    const snapshot = entry.ruleSnapshot
     if (await restoreMaterialSectionHistoryRule(
       entry,
       [...currentItems, ...(data?.items ?? [])],
     )) return
-    const restored = resolveHistoryRuleRestore(entry, data, selectedGroupId)
+    if (await applySavedGenerationRule(entry)) setNotice('已应用历史规则，可直接重新生成')
+  }
+
+  async function applySavedGenerationRule(entry: SavedGenerationRule) {
+    const snapshot = entry.ruleSnapshot
+    const restored = resolveHistoryRuleRestore(entry, data)
     if (!restored) {
-      setNotice('历史来源已失效或包含不支持的筛选，未应用规则，请重新选择生成范围')
-      return
+      setNotice('来源已失效或包含不支持的筛选，未应用规则，请重新选择生成范围')
+      return false
     }
     const { groupId, knownGroupIds, sourceScope: restoredSourceScope, typeFilter, defaults: restoredDefaults } = restored
     if (groupId && data?.groups.some((group) => group.id === groupId)) {
-      if (groupId !== selectedGroupId && !(await selectGroup(groupId))) return
+      if (groupId !== selectedGroupId && !(await selectGroup(groupId))) return false
     }
     setGenerationCount(snapshot?.countRequested ?? entry.countRequested)
     setAllowRepeat(restoredDefaults.defaultAllowRepeat)
     setOutputFormat(restoredDefaults.defaultOutputFormat)
     setIncludeIndex(restoredDefaults.includeIndex)
     setOutputTemplate(snapshot?.outputTemplate ?? outputTemplate)
-    if (restoredSourceScope) {
-      setGenerationSourceScope(restoredSourceScope)
-    }
+    setGenerationSourceScope(restoredSourceScope)
     // 恢复完整筛选与配额；旧历史缺少这些字段时清空当前约束，不能混入另一套规则。
     setRandomTagFilter(snapshot?.randomTagFilter ?? '')
     setRandomTypeFilter(typeFilter)
@@ -368,7 +370,7 @@ export function useHistoryActions({
     setRandomMaxBoost(snapshot?.randomFairnessConfig?.maxBoost ?? 3)
     setExcludePreviousResult(snapshot?.excludePreviousResult ?? false)
     setRandomExcludeScope(snapshot?.randomExcludeScope ?? 'itemId')
-    if (snapshot?.groupRatios) setGroupRatios(snapshot.groupRatios)
+    setGroupRatios(snapshot?.groupRatios ?? {})
     if (restoredSourceScope?.kind === 'custom') {
       setSelectedMixedGroupIds(new Set(restoredSourceScope.groupIds))
     } else if (snapshot?.activeMixedGroupIds?.length) {
@@ -384,7 +386,7 @@ export function useHistoryActions({
             .filter((id) => knownGroupIds.has(id)),
         ),
       )
-    }
+    } else setSelectedMixedGroupIds(new Set())
     // 与恢复后的控件一起提交，避免设置响应把重复/输出/序号重新覆盖成服务器旧值。
     void persistSettings({
       ...restoredDefaults,
@@ -392,7 +394,7 @@ export function useHistoryActions({
       ...(restoredSourceScope ? { generationSourceScope: restoredSourceScope } : {}),
     })
     updateActiveWorkspaceModule('generator')
-    setNotice('已应用历史规则，可直接重新生成')
+    return true
   }
 
   async function exportFilteredHistory() {
@@ -464,6 +466,7 @@ export function useHistoryActions({
 
   return {
     applyHistoryRule,
+    applySavedGenerationRule,
     copyHistory,
     exportFilteredHistory,
     exportHistory,

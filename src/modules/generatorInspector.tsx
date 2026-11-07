@@ -708,7 +708,7 @@ export function GeneratorSourcePicker({
                   onSave={onSaveSmartView}
                   onSelect={(smartViewId) => setSmartDraft((current) => current?.smartViewId === smartViewId ? current : { kind: 'smartView', smartViewId })}
                 />
-              </div> : nodeBrowse ? <GenerationNodeSourceBrowser key={open ? 'open' : 'closed'} groups={groups} categories={categories} source={nodeSelection} onChange={setNodeSelection} onAdvanced={() => { setLibraryDraft(null); setCatalogCategoryDraft(null); setAdvanced(true) }} /> : <>
+              </div> : nodeBrowse ? <GenerationNodeSourceBrowser key={open ? 'open' : 'closed'} groups={groups} categories={categories} pinnedCategoryIds={pinnedCategorySet} pinnedGroupIds={pinnedGroupSet} source={nodeSelection} onChange={setNodeSelection} onAdvanced={() => { setLibraryDraft(null); setCatalogCategoryDraft(null); setAdvanced(true) }} /> : <>
                 {advanced && !nodeDraft ? <NativeSegmentedControl label="高级范围类型" value={draft?.kind ?? 'group'} onChange={changeKind} options={[{ value: 'group', label: '单个素材库' }, { value: 'category', label: '整个大类' }, { value: 'custom', label: '自定义组合' }]} /> : null}
                 {!nodeDraft && draft?.kind === 'category' ? <div className="generator-source-tools">
                   <NativeCheckbox label="包含模块内素材" checked={draft.includeModules === true} onChange={(event) => setDraft({ ...draft, includeModules: event.target.checked, itemSelection: { mode: 'all' } })} />

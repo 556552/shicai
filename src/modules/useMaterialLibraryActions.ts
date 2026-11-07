@@ -313,12 +313,20 @@ export function useMaterialLibraryActions({
     })
   }
 
+  async function restoreArchivedMaterialGroup(id: number) {
+    return runAction(async () => {
+      const result = await backend.archiveGroup(id, false)
+      applyData(result.data)
+      setNotice(result.message)
+    })
+  }
+
   function requestArchiveGroup(group = selectedGroup) {
     if (!group) return
     void requestConfirm({
       eyebrow: '归档素材库',
       title: group.name,
-      description: group.contentMode === 'modules' ? '归档后父库及其模块暂停生成和导入，保留模块各自的归档状态。' : '归档后素材库会从当前列表隐藏，素材和历史记录不会被删除。',
+      description: group.contentMode === 'modules' ? '归档后父库及其模块暂停生成和导入，保留模块各自的归档状态。' : '归档后从当前列表隐藏，素材和历史记录保留，可在“已归档”中恢复。',
       confirmText: '确认归档',
       danger: true,
       onConfirm: () => archiveMaterialGroup(group),
@@ -361,6 +369,7 @@ export function useMaterialLibraryActions({
     renameMaterialCategory,
     renameMaterialGroup,
     requestArchiveGroup,
+    restoreArchivedMaterialGroup,
     requestDeleteMaterialCategory,
     requestMergeSelectedGroup,
     saveGroupDisplayConfig,

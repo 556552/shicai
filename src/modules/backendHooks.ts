@@ -69,6 +69,8 @@ import { randomId } from './appSupport'
 import type { SourceArtifactDraft } from '../sourceArtifact'
 import type { GenerationSourceScope } from './generationSource'
 import type { MaterialNodeDrawRequest, MaterialNodeDrawResult } from './materialHierarchyTypes'
+import type { ArchivedMaterialGroupsPage, ArchivedMaterialGroupsQuery } from './materialArchiveTypes'
+import type { RecycleBinPage, RecycleBinQuery } from './recycleBinTypes'
 import type { QuoteSpotlightMode, QuoteSpotlightPreference } from './quoteSpotlightPreferences'
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
 import type {
@@ -474,6 +476,13 @@ export function useDisplayBackend() {
   }), [])
 }
 
+// 兼容概览的最近记录与回收站分页，统一走同一个读取命令。
+function loadRecycleBin(query: number): Promise<RecycleEntry[]>
+function loadRecycleBin(query: RecycleBinQuery, signal?: AbortSignal): Promise<RecycleBinPage>
+function loadRecycleBin(query: number | RecycleBinQuery, signal?: AbortSignal) {
+  return callBackend<RecycleEntry[] | RecycleBinPage>('load_recycle_bin', typeof query === 'number' ? { limit: query } : { ...query, paged: true }, { signal })
+}
+
 export function useOpsBackend() {
   return useMemo(() => ({
     createBackup: () =>
@@ -490,7 +499,9 @@ export function useOpsBackend() {
     exportDiagnosticBundle: () =>
       callBackend<DiagnosticBundleExport>('export_diagnostic_bundle'),
     loadRecycleBin: (limit = 160) =>
-      callBackend<RecycleEntry[]>('load_recycle_bin', { limit }),
+      loadRecycleBin(limit),
+    loadRecycleBinPage: (query: RecycleBinQuery = {}, signal?: AbortSignal) =>
+      loadRecycleBin(query, signal),
     listManagedBackups: () =>
       callBackend<ManagedBackupSummary[]>('list_managed_backups'),
     previewManagedBackup: (backupId: string) =>
@@ -656,6 +667,8 @@ export function useMaterialBackend() {
       callBackend<InvalidationMutationResult>('delete_group', { id }),
     archiveGroup: (id: number, archived = true) =>
       callBackend<InvalidationMutationResult>('archive_group', { id, archived }),
+    loadArchivedMaterialGroups: (query: ArchivedMaterialGroupsQuery = {}) =>
+      callBackend<ArchivedMaterialGroupsPage>('load_archived_material_groups', query),
     deleteItem: (id: number) =>
       callBackend<InvalidationMutationResult>('delete_item', { id }),
     getMaterialDetail: (id: number, options?: BackendRequestOptions) =>
@@ -990,6 +1003,7 @@ export function useGenerationBackend() {
       includeIndex: boolean
       groupId: number | null
       sourceScope?: GenerationSourceScope | null
+      ruleSnapshot?: GenerationRuleSnapshot | null
     }) => callBackend<InvalidationMutationResult & { presetId?: number }>('save_preset', payload),
   }), [])
 }

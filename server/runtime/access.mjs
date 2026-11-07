@@ -76,6 +76,7 @@ const READ_COMMANDS = new Set([
   'load_history_detail',
   'load_history_result',
   'load_material_page',
+  'load_archived_material_groups',
   'load_quote_page',
   // 文件详情续签短期阅读票据，仍属于读取能力，不修改业务内容。
   'list_library_files',

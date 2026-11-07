@@ -1,3 +1,4 @@
+import { loadArchivedMaterialGroups } from '../runtime/material-archive-query.mjs'
 import { createMaterialGroupHierarchyCommands } from '../runtime/material-group-hierarchy-commands.mjs'
 import { usableMaterialGroupSql, materialLeafGroupSql } from '../runtime/material-hierarchy.mjs'
 import {
@@ -298,7 +299,7 @@ export function createMaterialsRepository(ctx) {
 
   const opsCommands = {
     async load_recycle_bin(payload) {
-      return withConfiguredConn((conn) => loadRecycleBin(conn, payload.limit))
+      return withConfiguredConn((conn) => loadRecycleBin(conn, payload.paged ? payload : payload.limit))
     },
 
     async restore_recycle_entry(payload, req) {
@@ -518,6 +519,7 @@ export function createMaterialsRepository(ctx) {
   const materialGroupCommands = {
     async create_group(payload, req) { return hierarchyCommands.create_group(payload, req) },
     async copy_group(payload, req) { return hierarchyCommands.copy_group(payload, req) },
+    async load_archived_material_groups(payload) { return withReadConn((conn) => loadArchivedMaterialGroups(conn, payload)) },
     async archive_group(payload, req) { return hierarchyCommands.archive_group(payload, req) },
     async delete_group(payload, req) { return hierarchyCommands.delete_group(payload, req) },
     async move_material_group(payload, req) { return hierarchyCommands.move_material_group(payload, req) },

@@ -2,6 +2,7 @@ import {
   MAX_ARRAY_LENGTH,
   allowedValue,
   booleanValue,
+  boundedInteger,
   normalizedWeightValue,
   nullablePositiveInteger,
   objectOrEmpty,
@@ -47,6 +48,11 @@ function validateRenameGroup(payload) {
 function validateArchiveGroup(payload) {
   const source = validateIdPayload(payload, 'id', '素材库 ID')
   return { ...source, archived: booleanValue(source.archived, '归档状态', true) }
+}
+
+function validateArchivedMaterialGroups(payload) {
+  const source = objectOrEmpty(payload, '归档查询')
+  return { search: optionalString(source.search, '搜索内容', 200) ?? '', beforeId: nullablePositiveInteger(source.beforeId, '分页位置'), limit: boundedInteger(source.limit, '每页数量', 1, 100, 30) }
 }
 
 function validateAddItems(payload) {
@@ -144,6 +150,7 @@ export const MATERIAL_COMMAND_PAYLOAD_SCHEMAS = {
   delete_item: (payload) => validateIdPayload(payload, 'id', '素材 ID'),
   get_material_detail: (payload) => validateIdPayload(payload, 'id', '素材 ID'),
   load_items_for_groups: validateGroupIdsPayload,
+  load_archived_material_groups: validateArchivedMaterialGroups,
   merge_groups: validateMergeGroups,
   move_items: validateMoveItems,
   move_material_group: validateMoveMaterialGroup,

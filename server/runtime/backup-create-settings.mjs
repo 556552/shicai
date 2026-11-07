@@ -1,7 +1,7 @@
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { normalizeBackgroundMotionPreset, normalizeBackgroundPalette } from '../media/backgrounds.mjs'
 import { loadPresets } from './app-data.mjs'
-import { backupGenerationSourceScope } from './generation-source-backup.mjs'
+import { backupGenerationRuleSnapshot, backupGenerationSourceScope } from './generation-source-backup.mjs'
 import { normalizeSmartViewRule } from './smart-views.mjs'
 
 export async function loadBackupBackgroundRows(conn) {
@@ -69,6 +69,7 @@ export function createBackupSettings(settings, rows, {
   }
   const presets = rows.presets.map((preset) => ({
     ...preset,
+    ruleSnapshot: backupGenerationRuleSnapshot(preset.ruleSnapshot, { categoryBackupIdById, groupBackupIdById, smartViewBackupIdById, itemIdToBackupId }),
     sourceScope: backupGenerationSourceScope(
       preset.sourceScope,
       categoryBackupIdById,

@@ -65,6 +65,8 @@ test('generation source uses the same pinned categories and library order as the
   const dialog = await selectLibraryGenerationNavigationScope(page)
   await expect(dialog.locator('.generator-source-group strong')).toHaveText(['乙库 ', '丙库', '甲库', '跨分类库'])
   await expect(dialog.locator('.generator-source-group').first().getByLabel('已置顶', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('tree', { name: '生成范围目录', exact: true }).locator('[role="treeitem"][aria-level="1"] .category-outline-label')).toHaveText(['未分类', '生活', '工作', '学习', '归档'])
+  await expect(dialog.locator('[data-category-key="category:3"]').getByLabel('已置顶', { exact: true })).toBeVisible()
   await dialog.getByRole('button', { name: '分类与自定义范围', exact: true }).click()
   await expect(dialog.locator('[role="treeitem"][aria-level="1"] .category-outline-label')).toHaveText(['生活', '工作', '学习', '归档'])
   await expect(dialog.locator('.category-outline-tree [data-category-key="category:3"]').getByLabel('已置顶', { exact: true })).toBeVisible()

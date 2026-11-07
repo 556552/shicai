@@ -81,6 +81,7 @@ test('parent archive hides descendants from catalog, pages, collections and smar
     const where = smartViewWhereClause({ groupIds: [active] })
     const [[count]] = await conn.query(`SELECT COUNT(*) AS total FROM material_items i WHERE ${where.sql}`, where.params)
     assert.equal(count.total, 0)
+    await assert.rejects(commands.archive_group({ id: archived, archived: false }, {}), /父库/)
     await commands.archive_group({ id: parent, archived: false }, {})
     assert.equal(await groupExists(conn, active), true)
     assert.equal(await groupExists(conn, archived), false)

@@ -12,6 +12,7 @@ import { createCompetitionSchema } from './competition-schema.mjs'
 import { createCompetitionCohortSchema } from './competition-cohort-schema.mjs'
 import { createCompetitionTrendSchema } from './competition-trend-schema.mjs'
 import { prepareCompetitionTrend, rebuildCompetitionTrends } from './competition-trend-storage.mjs'
+import { addGenerationPresetRuleSnapshot } from './generation-preset-schema.mjs'
 import { addActionCounterName, addMaterialGroupDescription } from './workspace-metadata-schema.mjs'
 
 export const MEMORY_ALGORITHM_VERSION = 'personal-dsr-v1'
@@ -4307,6 +4308,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v87-20261104-r1',
     implementationHash: '9c50db69a4c134e12fe3890cad08705e51012fa7dc45e6ed256bdf7fd782b212',
     up: addMaterialGroupHierarchy,
+  },
+  {
+    version: 88,
+    name: 'complete_generation_preset_rule_snapshot',
+    fingerprint: 'schema-v88-20261107-r1',
+    implementationHash: '642b5785feac51ce4e9afa72ac2c27fca4de6a86096c8594ee31941746732115',
+    up: addGenerationPresetRuleSnapshot,
   },
 ].map((migration) => Object.freeze({
   ...migration,

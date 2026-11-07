@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, FolderInput, ImagePlus, Layers, MoreHorizontal, Network, Pencil, Pin, PinOff, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react'
+import { Archive, ArrowDown, ArrowUp, Check, FolderInput, ImagePlus, Layers, MoreHorizontal, Network, Pencil, Pin, PinOff, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -59,6 +59,7 @@ import { useMaterialLibraryReorder, type MaterialLibraryReorderAction } from './
 import { ReorderHandle } from '../ui/ReorderHandle'
 import { WorkspaceIcon, WorkspacePageOverview } from './workspaceIdentity'
 
+const MaterialArchiveDialog = lazy(() => import('./MaterialArchiveDialog').then((module) => ({ default: module.MaterialArchiveDialog })))
 const MaterialHierarchyWorkspace = lazy(() => import('./MaterialHierarchyWorkspace').then((module) => ({ default: module.MaterialHierarchyWorkspace })))
 const MaterialGraphWorkbench = lazy(() => import('./materialGraphWorkbench').then((module) => ({ default: module.MaterialGraphWorkbench })))
 
@@ -83,6 +84,7 @@ export type MaterialLibraryWorkspaceProps = {
   onDeleteGroup: (group: MaterialGroup) => void
   onCopyGroup?: (group: MaterialGroup) => unknown
   onArchiveGroup?: (group: MaterialGroup) => unknown
+  onRestoreArchivedGroup?: (id: number) => Promise<boolean>
   onOpenBackgrounds: () => void
   onOpenGroup: (groupId: number, event?: MouseEvent<HTMLButtonElement>) => void | Promise<void>
   onMoveGroup: (id: number, parentGroupId: number | null, categoryId?: number | null) => Promise<boolean>
@@ -120,6 +122,7 @@ export function MaterialLibraryWorkspace({
   onDeleteGroup,
   onCopyGroup,
   onArchiveGroup,
+  onRestoreArchivedGroup,
   onOpenBackgrounds,
   onOpenGroup,
   onMoveGroup,
@@ -159,6 +162,7 @@ export function MaterialLibraryWorkspace({
   const [renameGroupValue, setRenameGroupValue] = useState('')
   const [renameGroupDescription, setRenameGroupDescription] = useState('')
   const [contextMenu, setContextMenu] = useState<{ group: MaterialGroup; x: number; y: number } | null>(null)
+  const [archiveOpen, setArchiveOpen] = useState(false)
   const [graphWorkbenchOpen, setGraphWorkbenchOpen] = useState(false)
   const newCategoryNameRef = useRef<HTMLInputElement | null>(null)
   const createGroupTriggerRef = useRef<HTMLButtonElement | null>(null)
@@ -501,6 +505,7 @@ export function MaterialLibraryWorkspace({
             <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => setHierarchyContext({ categoryFilter: effectiveCategoryFilter })}>
               <Layers size={16} /><span style={{ whiteSpace: 'normal', lineHeight: 'var(--apple-leading-caption)' }}>素材库与模块管理</span>
             </NativeButton>
+            {onRestoreArchivedGroup ? <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => setArchiveOpen(true)}><Archive size={16} /><span>已归档</span></NativeButton> : null}
             <NativeButton className="native-action-button" type="button" onClick={() => setGraphWorkbenchOpen(true)}>
               <Network size={16} />
               <span>关系图谱</span>
@@ -1141,6 +1146,7 @@ export function MaterialLibraryWorkspace({
           ) : null}
         </div>
       )}
+      {archiveOpen && onRestoreArchivedGroup ? <Suspense fallback={null}><MaterialArchiveDialog busy={busy} onClose={() => setArchiveOpen(false)} onRestore={onRestoreArchivedGroup} /></Suspense> : null}
       {graphWorkbenchOpen ? (
         <Suspense fallback={null}>
           <MaterialGraphWorkbench
