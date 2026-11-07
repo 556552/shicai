@@ -24,6 +24,8 @@ export type CategoryOutlineProps = {
   mobileRootLabel?: string
   nodes: readonly CategoryOutlineNode[]
   selectedKey: string | null
+  /** 多选时由集合决定选中态，selectedKey 仍负责当前焦点和移动端位置。 */
+  selectedKeys?: ReadonlySet<string>
   focusSelectedOnMount?: boolean
   onSelect: (key: string) => void
   onToggle: (key: string) => void
@@ -40,6 +42,7 @@ export function CategoryOutline({
   mobileRootLabel = '自定义分类',
   nodes,
   selectedKey,
+  selectedKeys,
   focusSelectedOnMount = false,
   onSelect,
   onToggle,
@@ -79,7 +82,7 @@ export function CategoryOutline({
     const row = rowRefs.current.get(initialFocusKey)
     const target = row?.getClientRects().length
       ? row
-      : rootRef.current?.querySelector<HTMLButtonElement>('.category-outline-mobile-select[aria-current="page"]')
+      : rootRef.current?.querySelector<HTMLButtonElement>('.category-outline-mobile-select[aria-current="page"], .category-outline-mobile-select[aria-pressed="true"]')
     target?.focus()
   }, [initialFocusKey, rootRef])
 
@@ -153,7 +156,7 @@ export function CategoryOutline({
 
   const renderDesktopNode = (node: CategoryOutlineNode) => {
     const siblings = siblingMetadata.get(node.key)
-    const selected = selectedKey === node.key
+    const selected = selectedKeys?.has(node.key) ?? selectedKey === node.key
     const style = {
       '--category-outline-indent': `${Math.min(Math.max(node.depth, 0), MAX_VISUAL_DEPTH) * 12}px`,
       cursor: node.selectable === false ? 'default' : undefined,
@@ -227,7 +230,7 @@ export function CategoryOutline({
       }}
     >
       {/* 空分类没有 treeitem，使用命名组保留上下文，避免声明一棵无节点的树。 */}
-      <div className="category-outline-tree" role={visibleNodes.length ? 'tree' : 'group'} aria-label={ariaLabel} style={treeOnly ? { display: 'grid' } : undefined}>
+      <div className="category-outline-tree" role={visibleNodes.length ? 'tree' : 'group'} aria-label={ariaLabel} aria-multiselectable={visibleNodes.length && selectedKeys ? true : undefined} style={treeOnly ? { display: 'grid' } : undefined}>
         {visibleNodes.map(renderDesktopNode)}
       </div>
       {!treeOnly ? <div className="category-outline-mobile" role="group" aria-label={ariaLabel}>
@@ -250,7 +253,7 @@ export function CategoryOutline({
         </div>
         <div className="category-outline-mobile-list" role="list">
           {mobileNodes.map((node) => {
-            const selected = selectedKey === node.key
+            const selected = selectedKeys?.has(node.key) ?? selectedKey === node.key
             return (
               <div className={nativeClassNames('category-outline-mobile-row', selected && 'selected')} role="listitem" key={node.key} {...rowProps(node)}>
                 {node.content ? (
@@ -266,7 +269,8 @@ export function CategoryOutline({
                     className="category-outline-mobile-select"
                     type="button"
                     disabled={node.selectable === false}
-                    aria-current={selected ? 'page' : undefined}
+                    aria-current={!selectedKeys && selected ? 'page' : undefined}
+                    aria-pressed={selectedKeys && node.selectable !== false ? selected : undefined}
                     aria-description={node.marker?.label}
                     title={node.path ?? node.label}
                     onClick={() => onSelect(node.key)}

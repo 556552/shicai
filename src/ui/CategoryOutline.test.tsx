@@ -45,4 +45,17 @@ describe('CategoryOutline', () => {
     expect(html).toContain('category-outline-disclosure-placeholder')
     expect(html).not.toContain('没有子分类')
   })
+
+  it('shows multiple selected nodes on desktop and mobile without changing the single-select default', () => {
+    const props = { ariaLabel: '范围', nodes, selectedKey: null, onSelect: () => undefined, onToggle: () => undefined }
+    const html = renderToStaticMarkup(<CategoryOutline {...props} selectedKeys={new Set(['1', '4'])} />)
+    expect(html).toContain('aria-multiselectable="true"')
+    expect(html.match(/role="treeitem"[^>]*aria-selected="true"/g)).toHaveLength(2)
+    expect(html.match(/<button[^>]*aria-pressed="true"/g)).toHaveLength(2)
+    const single = renderToStaticMarkup(<CategoryOutline {...props} selectedKey="4" />)
+    expect(single).not.toContain('aria-multiselectable')
+    expect(single).not.toContain('aria-pressed')
+    expect(single.match(/role="treeitem"[^>]*aria-selected="true"/g)).toHaveLength(1)
+    expect(single).toContain('aria-current="page"')
+  })
 })
