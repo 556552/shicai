@@ -245,7 +245,7 @@ export function GeneratorSourcePicker({
   const groupListRef = useRef<HTMLDivElement>(null)
   const catalogSearchRef = useRef<HTMLInputElement>(null)
   const hideEmptyRef = useRef<HTMLInputElement>(null)
-  const initialAdvanced = !hierarchySource && (scope?.kind === 'category' || scope?.kind === 'custom')
+  const initialAdvanced = !hierarchySource && scope?.kind === 'category'
   const initialCategoryDraft = hierarchySource?.kind === 'category' ? hierarchySource : null
   const initialCatalogCategory = initialCategoryDraft ? categoryKeyForScope(initialCategoryDraft, groups) : 'all'
   const [advanced, setAdvanced] = useState(initialAdvanced)
@@ -266,6 +266,7 @@ export function GeneratorSourcePicker({
   const [smartDraft, setSmartDraft] = useState<SmartScopeDraft | null>(initialSmartDraft)
   const [smartEditing, setSmartEditing] = useState(false)
   const nodeDraft = mode === 'group' ? libraryDraft : null
+  const multiSelect = !nodeDraft && draft?.kind === 'custom'
   const smartView = mode === 'smartView' ? smartViews.find((view) => view.id === smartDraft?.smartViewId) : undefined
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories, pinnedCategorySet), [categories, pinnedCategorySet])
   const outlinePreference = useMaterialCategoryOutlinePreference(dbConfig, 'generator', categories, categoryIndex)
@@ -285,7 +286,8 @@ export function GeneratorSourcePicker({
   const browseKey = browseGroup ? `library:${browseGroup.id}` : browseCategory
   const browseCategoryId = browseCategory === 'all' ? null : categoryIdFromKey(browseCategory)
   const browseCategoryIds = useMemo(() => !catalogOpen || browseCategoryId === null ? null : categoryIndex.descendantIds(browseCategoryId), [catalogOpen, browseCategoryId, categoryIndex])
-  const showContainers = Boolean(onHierarchySourceChange) && (!advanced || nodeDraft !== null)
+  // 组合抽取的是库内素材；模块式父库保留在目录树供浏览，卡片只显示可选的内容库。
+  const showContainers = Boolean(onHierarchySourceChange) && !multiSelect && (!advanced || nodeDraft !== null)
   const matchingGroups = useMemo(() => !catalogOpen ? [] : groups.filter((group) => {
     if (!isMaterialGroupUsable(group, groupById)) return false
     if (group.contentMode === 'modules' && !showContainers) return false
@@ -309,9 +311,9 @@ export function GeneratorSourcePicker({
     return groups.filter((group) => ids.has(group.id) && groupAvailable(group))
   }, [catalogOpen, draft, groups, categories, groupAvailable])
   const selectedAvailableCount = selectedGroups.reduce((total, group) => total + (group.enabledCount ?? 0), 0)
-  const customCandidates = draft?.kind === 'custom' ? visibleGroups.filter(groupAvailable) : []
+  const customCandidates = advanced && multiSelect ? visibleGroups.filter(groupAvailable) : []
   // 目录中的显式分类选择使用分类抽取，展开和折叠只影响浏览位置。
-  const applyCategory = catalogOpen && !advanced ? catalogCategoryDraft : null
+  const applyCategory = catalogOpen && !advanced && !multiSelect ? catalogCategoryDraft : null
   const applyNodeDraft = applyCategory ?? nodeDraft
   const applyCategoryIds = applyCategory?.categoryId == null ? null : applyCategory.includeDescendants === false
     ? new Set([applyCategory.categoryId]) : categoryIndex.descendantIds(applyCategory.categoryId)
@@ -320,7 +322,7 @@ export function GeneratorSourcePicker({
   const nodeAvailableCount = catalogOpen && nodeDraft?.kind === 'library' ? materialHierarchyModules(groups, nodeDraft.groupId).filter(groupAvailable).length : 0
   const selectedLibraryId = nodeDraft?.kind === 'library' ? nodeDraft.groupId : draft?.kind === 'group' ? draft.groupId : null
   const selectedLibrary = selectedLibraryId === null ? null : groupById.get(selectedLibraryId)
-  const canApplyBrowse = !browseGroup || selectedLibrary?.id === browseGroup.id || selectedLibrary?.parentGroupId === browseGroup.id
+  const canApplyBrowse = multiSelect || !browseGroup || selectedLibrary?.id === browseGroup.id || selectedLibrary?.parentGroupId === browseGroup.id
   // 空分类也可进入工作台；能否抽取由当前步骤的就绪检查与空态引导负责。
   const canApply = mode === 'smartView' ? !smartEditing && (smartView?.itemCount ?? 0) > 0 : canApplyBrowse && (applyNodeDraft ? Boolean(onHierarchySourceChange && (applyCategory
     ? applyCategory.categoryId === null || categories.some((category) => category.id === applyCategory.categoryId)
@@ -410,6 +412,20 @@ export function GeneratorSourcePicker({
     const currentGroup = visibleGroups.find((group) => group.contentMode !== 'modules' && groupAvailable(group))
     setDraft(currentGroup ? { kind, categoryId: currentGroup.categoryId ?? null, groupId: currentGroup.id } : fallbackScope(groups))
   }
+  const toggleMultiSelect = (enabled: boolean) => {
+    setCatalogCategoryDraft(null)
+    setLibraryDraft(null)
+    if (enabled) {
+      // 延续明确选中的单库；从逐层分类或父库切换时，不带入隐藏的内容草稿。
+      const group = !applyNodeDraft && draft?.kind === 'group' ? selectedGroups.find((group) => group.id === draft.groupId) : undefined
+      setDraft({ kind: 'custom', groupIds: group ? [group.id] : [] })
+      return
+    }
+    setCatalogGroupId(null)
+    // 多个候选或当前筛选下不可见时，回到单选须明确点选，避免应用隐藏的库。
+    const group = selectedGroups.length === 1 && visibleGroups.some((group) => group.id === selectedGroups[0].id) ? selectedGroups[0] : null
+    setDraft(!group ? null : scope?.kind === 'group' && scope.groupId === group.id ? scope : { kind: 'group', categoryId: group.categoryId ?? null, groupId: group.id })
+  }
   const selectCategory = (nextKey: CategoryKey) => {
     setCategoryKey(nextKey)
     const categoryId = categoryIdFromKey(nextKey)
@@ -470,7 +486,7 @@ export function GeneratorSourcePicker({
       return
     }
     setLibraryDraft(null)
-    if (!nodeDraft && draft?.kind === 'custom') updateCustomGroups([group], !draftGroupIds.has(group.id))
+    if (multiSelect) updateCustomGroups([group], !draftGroupIds.has(group.id))
     else if (draft?.kind !== 'group' || draft.groupId !== group.id) setDraft({ kind: 'group', categoryId: group.categoryId ?? null, groupId: group.id })
   }
   const selectBrowseCategory = (key: CategoryKey | 'all') => {
@@ -487,7 +503,8 @@ export function GeneratorSourcePicker({
   const selectBrowseNode = (key: string) => {
     if (!key.startsWith('library:')) {
       const category = key as CategoryKey
-      if (!advanced && onHierarchySourceChange) {
+      // 多选时目录只改变浏览位置，不能用分类范围覆盖已勾选的组合。
+      if (!advanced && !multiSelect && onHierarchySourceChange) {
         setCatalogCategoryDraft((current) => current
           ? { ...current, categoryId: categoryIdFromKey(category) }
           : categoryNodeSource(category))
@@ -503,12 +520,12 @@ export function GeneratorSourcePicker({
     setCatalogBranches((previous) => new Map(previous).set(key, true))
     setQuery('')
     if (pinnedOnly && !pinnedGroupSet.has(group.id)) setPinnedOnly(false)
-    selectLibraryGroup(group)
+    if (!multiSelect) selectLibraryGroup(group)
   }
   const toggleAdvancedBrowse = () => {
     setCatalogCategoryDraft(null)
     if (advanced) {
-      changeKind('group')
+      if (!multiSelect) changeKind('group')
       setCatalogCategory(categoryKey)
       setCatalogGroupId(null)
     } else if (catalogCategory !== 'all') selectCategory(catalogCategory)
@@ -587,7 +604,7 @@ export function GeneratorSourcePicker({
             active={scope?.kind === 'group' && scope.groupId === group.id}
             nameSuffix={pinnedGroupSet.has(group.id) ? <> <Pin size={12} aria-label="已置顶" /></> : undefined}
             trailing={selected ? <Check size={17} aria-label="已选择" /> : undefined}
-            role={!nodeDraft && draft?.kind === 'custom' ? 'checkbox' : 'radio'}
+            role={multiSelect ? 'checkbox' : 'radio'}
             aria-checked={selected}
             disabled={!nodeDraft && draft?.kind === 'category' || !groupAvailable(group)}
             onClick={() => selectLibraryGroup(group)}
@@ -714,6 +731,7 @@ export function GeneratorSourcePicker({
                     {browseScope ? <MaterialLibraryCatalogScope {...browseScope} /> : null}
                     <MaterialLibraryViewControls preference={libraryView} onChange={setLibraryView} selection={{ search: catalogSearch, resultCount: visibleGroups.length }} />
                     <div className="generator-source-tools">
+                      {!advanced ? <NativeCheckbox checked={multiSelect} onChange={(event) => toggleMultiSelect(event.target.checked)} label="多选素材库" /> : null}
                       {!nodeDraft ? <NativeButton className="generator-source-advanced-toggle native-action-button compact" aria-expanded={advanced} onClick={toggleAdvancedBrowse}>{advanced ? '返回素材库' : '分类与自定义范围'}</NativeButton> : null}
                       <NativeCheckbox checked={pinnedOnly} onChange={(event) => setPinnedOnly(event.target.checked)} label="仅看置顶" />
                       {applyCategory && applyCategory.categoryId !== null ? (
@@ -722,7 +740,7 @@ export function GeneratorSourcePicker({
                       <NativeCheckbox ref={hideEmptyRef} checked={hideEmpty} onChange={(event) => setHideEmpty(event.target.checked)} label="隐藏空库" />
                     </div>
                     {/* 切换分类时从目录顶部浏览，已选范围仍由弹窗草稿保存。 */}
-                    <div key={browseKey} className="material-library-grid generator-source-groups" data-view={libraryView.view} ref={groupListRef} role={!nodeDraft && draft?.kind === 'custom' ? 'group' : 'radiogroup'} aria-label="素材库">
+                    <div key={browseKey} className="material-library-grid generator-source-groups" data-view={libraryView.view} ref={groupListRef} role={multiSelect ? 'group' : 'radiogroup'} aria-label="素材库">
                       {libraryView.view === 'list' && visibleGroups.length ? <MaterialLibraryListHeading preference={libraryView} onChange={setLibraryView} /> : null}
                       {!nodeDraft && draft?.kind === 'category' && !normalizedQuery ? (
                         <NativeButton className={selectedAvailableCount ? 'generator-category-scope selected' : 'generator-category-scope disabled'} type="button" disabled={!selectedAvailableCount} onClick={() => selectCategory(categoryKey)}>
@@ -730,7 +748,7 @@ export function GeneratorSourcePicker({
                           {selectedAvailableCount ? <Check size={18} /> : null}
                         </NativeButton>
                       ) : null}
-                      {!nodeDraft && customCandidates.length > 0 ? (
+                      {customCandidates.length > 0 ? (
                         <div className="generator-custom-category-actions" role="group" aria-label="当前结果批量选择">
                           <span><strong>当前可选素材库</strong><small>{customCandidates.filter((group) => draftGroupIds.has(group.id)).length} / {customCandidates.length} 个素材库已选</small></span>
                           <NativeButton className="native-action-button" type="button" onClick={() => updateCustomGroups(customCandidates, true)}>全选</NativeButton>
