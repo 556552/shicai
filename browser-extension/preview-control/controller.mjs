@@ -43,7 +43,7 @@ export class PreviewController {
     this.now = now
     this.uuid = uuid
     this.target = null
-    this.message = '请在全屏预览所在标签页点击“连接当前预览”。'
+    this.message = '请在全屏预览所在标签页点击“一键连接并启用”。'
     this.queue = []
     this.running = false
     this.connecting = false
@@ -52,6 +52,8 @@ export class PreviewController {
     this.stateRevision = 0
     this.inFlight = null
     this.writes = Promise.resolve()
+    this.badgeText = null
+    this.badgeColor = null
     this.ready = this.restore()
   }
 
@@ -77,16 +79,25 @@ export class PreviewController {
 
   updateBadge() {
     const text = this.target ? (this.target.state.paused ? '暂停' : 'ON') : ''
-    this.browser.action.setBadgeText({ text }).catch(() => {})
-    this.browser.action.setBadgeBackgroundColor({ color: this.target?.state.paused ? '#666a76' : '#e75d83' }).catch(() => {})
+    const color = this.target?.state.paused ? '#666a76' : '#e75d83'
+    // 进度变化不改变徽标；只提交实际变化，失败时允许后续状态更新重试。
+    if (text !== this.badgeText) {
+      this.badgeText = text
+      this.browser.action.setBadgeText({ text }).catch(() => { if (this.badgeText === text) this.badgeText = null })
+    }
+    if (color !== this.badgeColor) {
+      this.badgeColor = color
+      this.browser.action.setBadgeBackgroundColor({ color }).catch(() => { if (this.badgeColor === color) this.badgeColor = null })
+    }
   }
 
-  async snapshot(ok = true, error) {
-    const shortcuts = (await this.browser.commands.getAll()).filter((item) => ['next', 'undo', 'toggle-pause'].includes(item.name))
-    return { ok, error, target: this.target, message: this.message, shortcuts }
+  async snapshot(ok = true, error, includeShortcuts = true) {
+    const state = { ok, error, target: this.target, message: this.message }
+    if (includeShortcuts) state.shortcuts = (await this.browser.commands.getAll()).filter((item) => ['next', 'undo', 'toggle-pause'].includes(item.name))
+    return state
   }
 
-  async handle(action) {
+  async handle(action, { includeShortcuts = true } = {}) {
     await this.ready
     try {
       if (action === 'connect-current') await this.connectCurrent()
@@ -94,22 +105,26 @@ export class PreviewController {
       else if (action === 'get-state') { if (this.target) await this.enqueue('status') }
       else if (['next', 'undo', 'pause', 'resume', 'toggle-pause'].includes(action)) await this.enqueue(action)
       else throw failure('invalid_response')
-      return this.snapshot()
+      return this.snapshot(true, undefined, includeShortcuts)
     } catch (error) {
       this.message = error.message
       await this.save()
-      return this.snapshot(false, error.code || 'unavailable')
+      return this.snapshot(false, error.code || 'unavailable', includeShortcuts)
     }
   }
 
   async connectCurrent() {
     if (this.connecting || this.running) throw failure('busy')
     this.connecting = true
+    let pendingTarget
     try {
       await this.disconnect('正在连接当前预览…')
       const generation = this.generation
-      const [tab] = await this.browser.tabs.query({ active: true, currentWindow: true })
-      if (!Number.isInteger(tab?.id) || !/^https?:\/\//.test(tab.url || '')) throw failure('no_preview')
+      // worker 在扩展弹窗打开时可能没有 currentWindow；明确锁定最近操作的正常浏览器窗口。
+      const browserWindow = await this.browser.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => null)
+      if (!Number.isInteger(browserWindow?.id) || browserWindow.id < 0 || browserWindow.type !== 'normal') throw failure('no_preview')
+      const [tab] = await this.browser.tabs.query({ active: true, windowId: browserWindow.id })
+      if (!Number.isInteger(tab?.id) || tab.windowId !== browserWindow.id || !/^https?:\/\//.test(tab.url || '')) throw failure('no_preview')
       this.connectingTarget = { tabId: tab.id }
       const [injection] = await this.browser.scripting.executeScript({ target: { tabId: tab.id, frameIds: [0] }, files: ['content-script.js'] })
       if (generation !== this.generation) throw failure('closed')
@@ -119,6 +134,7 @@ export class PreviewController {
       if (!preview.ok || !validState(preview.state)) throw failure(preview.error || 'no_preview')
       if (generation !== this.generation) throw failure('closed')
       target.previewId = preview.state.previewId
+      pendingTarget = target
       this.connectingTarget = target
       const connected = await this.request(target, 'connect')
       if (generation !== this.generation) {
@@ -128,8 +144,17 @@ export class PreviewController {
       if (!connected.ok) throw failure(connected.error || 'invalid_response')
       if (!validState(connected.state) || !connected.state.connected || !connected.state.paused) throw failure('invalid_response')
       this.target = { ...target, state: connected.state }
-      this.message = '已连接，当前暂停。准备好后点击“启用快捷键”。'
+      this.message = '正在启用当前预览…'
       await this.save()
+      if (generation !== this.generation) throw failure('closed')
+      // 一次明确点击完成绑定与启用；复用串行队列，收到启用回执后才报告成功。
+      await this.enqueue('resume')
+      if (generation !== this.generation || !this.target) throw failure('closed')
+      if (this.target.state.paused) throw failure('paused')
+    } catch (error) {
+      if (this.target && pendingTarget?.bridgeId === this.target.bridgeId) await this.disconnect(error.message)
+      else if (pendingTarget) await this.request(pendingTarget, 'disconnect').catch(() => {})
+      throw error
     } finally { this.connecting = false; this.connectingTarget = null }
   }
 
@@ -192,7 +217,7 @@ export class PreviewController {
           if (response.state && stateRevision === this.stateRevision) this.target = { ...target, state: response.state }
           if (!response.ok) throw failure(response.error || 'invalid_response')
           if (!response.state.connected) throw failure('closed')
-          this.message = this.target.state.paused ? '已暂停。数字键与其他应用正常使用。' : '快捷键已启用，右屏操作时可推进此预览。'
+          this.message = this.target.state.paused ? '已暂停预览控制；浏览器仍可能占用已设置的全局快捷键。' : '快捷键已启用，右屏操作时可推进此预览。'
           this.inFlight = null
           await this.save()
           item.resolve()
@@ -235,6 +260,8 @@ export class PreviewController {
     } else if (message.kind === 'state' && validState(message.state) && message.state.previewId === target.previewId) {
       if (!message.state.connected) await this.disconnect(MESSAGES.closed)
       else if (this.target) {
+        // 启用期间的广播不能替代 ACK；页面主动暂停仍立即生效，避免旧回执覆盖它。
+        if (this.connecting && this.inFlight?.action === 'resume' && !message.state.paused) return
         this.stateRevision += 1
         this.target = { ...target, state: message.state }
         if (message.state.paused) this.cancelQueue('paused')

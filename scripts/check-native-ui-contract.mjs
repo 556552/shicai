@@ -77,6 +77,8 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/ClipboardSaveDialog.tsx', new Set(["../styles/apple-clipboard-save.css"])],
   ['src/modules/ClipboardCollectorPanel.tsx', new Set(["../styles/apple-clipboard-helper.css"])],
   ['src/modules/SourceArtifactDownloads.tsx', new Set(["../styles/apple-clipboard-helper.css"])],
+  ['src/modules/BrowserExtensionDownload.tsx', new Set(["../styles/apple-browser-extension-install.css"])],
+  ['src/modules/PreviewExtensionControl.tsx', new Set(["../styles/apple-preview-extension.css"])],
   ['src/modules/libraryFileViewer.tsx', new Set(["../styles/apple-library-files.css", "../styles/apple-category-outline.css"])],
   ['src/modules/readingWorkspace.tsx', new Set(["../styles/apple-reading-workspace.css"])],
   ['src/modules/releaseCenterPanel.tsx', new Set(["../styles/apple-release-center.css"])],
@@ -84,7 +86,7 @@ const ALLOWED_CSS_IMPORTS = new Map([
   ['src/modules/TimerWidget.tsx', new Set(["../styles/apple-timer.css"])],
   ['src/modules/backgroundsWorkspacePage.tsx', new Set(["../styles/apple-effects.css"])],
   ['src/modules/FullscreenDynamicBackground.tsx', new Set(["../styles/apple-effects.css"])],
-  ['src/modules/resultFullscreenMarking.tsx', new Set(["../styles/apple-result-marking.css"])],
+  ['src/modules/resultFullscreenDialog.tsx', new Set(["../styles/apple-effects.css"])],
   ['src/modules/QuoteSpotlightDetail.tsx', new Set(["../styles/apple-quote-spotlight-detail.css"])],
   ['src/modules/quoteManagerDialog.tsx', new Set(["../styles/apple-quote-manager-enhancements.css"])],
   ['src/modules/spiderVerseStyleLoader.ts', new Set(["../styles/apple-spider-verse.css", "../styles/apple-spider-verse-scenes.css", "../styles/apple-spider-verse-showcase.css", "../styles/apple-spider-verse-showcase-enhanced.css", "../styles/apple-spider-verse-kiss.css", "../styles/apple-spider-verse-finale.css", "../styles/apple-spider-verse-cinematic.css", "../styles/apple-spider-verse-quotes.css", "../styles/apple-cinematic-shot.css"])],
@@ -231,6 +233,9 @@ const LAZY_DOMAIN_DECLARATION_BUDGETS = new Map([
   ['src/styles/apple-material-category-tree.css', 65],
   ['src/styles/apple-clipboard-save.css', 303],
   ['src/styles/apple-clipboard-helper.css', 60],
+  // 扩展安装仅随安装弹窗/全屏模块加载；控制面板与标记共用全屏样式，不属于首屏域。
+  ['src/styles/apple-browser-extension-install.css', 11],
+  ['src/styles/apple-preview-extension.css', 65],
 ])
 // 剪贴板是独立按需窗口，体积单独锁定；旧设计系统与首屏预算保持原值，依据见 docs/clipboard-save.md。
 const LAZY_DOMAIN_GZIP_BUDGETS = new Map([
@@ -244,6 +249,9 @@ const LAZY_DOMAIN_GZIP_BUDGETS = new Map([
   ['src/styles/apple-material-category-tree.css', 1000],
   // 可选设备管理与原文下载共用独立懒加载域，当前压缩约 0.5 KiB，详见助手文档。
   ['src/styles/apple-clipboard-helper.css', 800],
+  // 按既有按需导入拓扑登记并锁定实测值，不提高全局预算；依据见浏览器扩展文档。
+  ['src/styles/apple-browser-extension-install.css', 210],
+  ['src/styles/apple-preview-extension.css', 892],
 ])
 
 const STYLE_SYSTEM_BUDGET = {

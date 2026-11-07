@@ -3,7 +3,7 @@ import { useResultFullscreenMarking } from './resultFullscreenMarking'
 import moreAsset from '../assets/common/more-horizontal.svg'
 import { BookOpen, Copy, FileText, LayoutGrid, List, Sparkles, Table2 } from 'lucide-react'
 import { NativeAssetIcon, NativeCloseIcon } from '../ui/NativeAssetIcon'
-import { type CSSProperties, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DisplayItem, MaterialGroupDisplayConfig, ResultDisplayMode } from '../displayEngine'
 import {
   LoadMoreButton,
@@ -16,9 +16,18 @@ import type { MaterialAsset, MediaHistoryPayload, PreviewImage, ResultDensity } 
 import { DialogPortal, NativeButton, NativePopover, NativeSelectField, useDismissTransition } from '../ui/native'
 import type { BackgroundAsset } from './backgrounds'
 import type { BackgroundRenderProfile, BackgroundRenderQuality } from './backgroundColorPipeline'
-import { FullscreenDynamicBackground } from './FullscreenDynamicBackground'
 import type { BackgroundEngineState } from './backgroundEngine'
 import { MOBILE_CHROME_QUERY, MOBILE_TAB_BAR_QUERY } from './useAppEnvironment'
+import '../styles/apple-effects.css'
+
+function FullscreenBackgroundFallback({ fallbackGradient }: { fallbackGradient?: string }) {
+  return <div className="fullscreen-background" style={{ backgroundImage: fallbackGradient }} aria-hidden="true" />
+}
+
+// 背景独立加载；请求失败也保留静态背景及预览操作，刷新页面后可重新加载。
+const FullscreenDynamicBackground = lazy(() => import('./FullscreenDynamicBackground')
+  .then((module) => ({ default: module.FullscreenDynamicBackground }))
+  .catch(() => ({ default: FullscreenBackgroundFallback })))
 
 export type ResultFullscreenDialogProps = {
   activeDisplayConfig: MaterialGroupDisplayConfig | null
@@ -199,14 +208,16 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
           if (event.key === 'Tab') revealControls()
         }}
       >
-        <FullscreenDynamicBackground
-          asset={props.background}
-          fallbackGradient={props.backgroundFallbackGradient}
-          motionEnabled={props.backgroundMotionActive}
-          profile={props.backgroundProfile}
-          quality={props.backgroundQuality}
-          onStateChange={setBackgroundState}
-        />
+        <Suspense fallback={<FullscreenBackgroundFallback fallbackGradient={props.backgroundFallbackGradient} />}>
+          <FullscreenDynamicBackground
+            asset={props.background}
+            fallbackGradient={props.backgroundFallbackGradient}
+            motionEnabled={props.backgroundMotionActive}
+            profile={props.backgroundProfile}
+            quality={props.backgroundQuality}
+            onStateChange={setBackgroundState}
+          />
+        </Suspense>
         <div className="result-fullscreen-panel">
           <header className="result-fullscreen-header">
             <div><span className="eyebrow">结果预览</span><strong>{props.resultCount} 条</strong></div>

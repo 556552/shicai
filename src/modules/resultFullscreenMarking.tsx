@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, type MouseEvent } from 'react'
 import { ResultMarkToggle } from './ResultMarkToggle'
-import '../styles/apple-result-marking.css'
 
 /** 每次进入全屏创建独立实例；只通知对应序号，不复制集合或重渲染结果列表。 */
 export function createResultMarkStore() {

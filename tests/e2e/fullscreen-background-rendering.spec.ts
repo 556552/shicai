@@ -464,7 +464,7 @@ async function mockApp(
   )
 }
 
-async function generateAndOpenFullscreen(page: Page) {
+async function generateAndOpenFullscreen(page: Page, waitForBackground = true) {
   await openGeneratorWorkspace(page)
   const generatorInspector = page.locator('.module-inspector-generator')
   await page.getByTestId('generation-count').fill('12')
@@ -475,7 +475,7 @@ async function generateAndOpenFullscreen(page: Page) {
   await expect(page.locator('.media-result-card').first()).toBeVisible()
   await page.getByTitle('全屏预览').first().click()
   await expect(page.locator('.result-fullscreen')).toBeVisible()
-  await expect(page.locator('.fullscreen-dynamic-background')).toBeVisible()
+  if (waitForBackground) await expect(page.locator('.fullscreen-dynamic-background')).toBeVisible()
 }
 
 async function openGeneratorWorkspace(page: Page) {
@@ -681,6 +681,79 @@ async function readScreenshotMotionReport(page: Page, firstScreenshot: Buffer, s
     },
   )
 }
+
+test('fullscreen results stay usable while the background module is loading', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  let releaseBackground!: () => void
+  const backgroundReady = new Promise<void>((resolve) => { releaseBackground = resolve })
+  let backgroundRequested = false
+  // 同时覆盖开发模块与正式分包；阻塞真实网络请求，不替换实际对话框或背景组件。
+  await page.route(/\/FullscreenDynamicBackground(?:-[\w-]+\.js|\.tsx)(?:\?|$)/, async (route) => {
+    backgroundRequested = true
+    await backgroundReady
+    await route.continue()
+  })
+  try {
+    await mockApp(page, { backgroundAssets: [], pickAsset: null })
+    await page.addInitScript(() => window.localStorage.setItem('random-token-studio-workspace-module', 'generator'))
+    await page.goto('/')
+    await generateAndOpenFullscreen(page, false)
+    await expect.poll(() => backgroundRequested).toBe(true)
+    const fullscreen = page.getByRole('dialog', { name: '结果预览', exact: true })
+    await expect(fullscreen.getByRole('toolbar', { name: '结果预览工具栏' })).toBeVisible()
+    await expect(fullscreen.locator('.media-result-card').first()).toBeVisible()
+    const fallback = fullscreen.locator('.fullscreen-background')
+    await expect(fallback).toBeVisible()
+    const gradient = await fallback.evaluate(element => getComputedStyle(element).backgroundImage)
+    expect(gradient).toContain('gradient(')
+    await expect(fullscreen).toHaveCSS('position', 'fixed')
+    await expect(fullscreen.locator('.fullscreen-dynamic-background')).toHaveCount(0)
+    const marker = fullscreen.getByRole('button', { name: '标记第 1 条结果', exact: true })
+    await marker.click()
+    await expect(fullscreen.getByRole('button', { name: '取消第 1 条结果标记', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await fullscreen.getByRole('button', { name: '关闭全屏预览', exact: true }).click()
+    await expect(fullscreen).toHaveCount(0)
+    await page.getByTitle('全屏预览').first().click()
+    await expect(fullscreen).toBeVisible()
+    await expect(fullscreen.locator('.fullscreen-dynamic-background')).toHaveCount(0)
+    releaseBackground()
+    const background = fullscreen.locator('.fullscreen-dynamic-background')
+    await expect(background).toBeVisible()
+    await expect(background).toHaveAttribute('data-background-renderer', 'css-gradient')
+    await expect(background).toHaveCSS('background-image', gradient)
+    await expect(fullscreen.locator('.fullscreen-background')).toHaveCount(1)
+  } finally { releaseBackground() }
+})
+
+test('fullscreen retains its static background and controls if the background module fails', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  let backgroundRequested = false
+  await page.route(/\/FullscreenDynamicBackground(?:-[\w-]+\.js|\.tsx)(?:\?|$)/, async (route) => {
+    backgroundRequested = true
+    await route.abort('failed')
+  })
+  await mockApp(page, { backgroundAssets: [], pickAsset: null })
+  await page.addInitScript(() => window.localStorage.setItem('random-token-studio-workspace-module', 'generator'))
+  await page.goto('/')
+  await generateAndOpenFullscreen(page, false)
+  await expect.poll(() => backgroundRequested).toBe(true)
+  const fullscreen = page.getByRole('dialog', { name: '结果预览', exact: true })
+  await expect(fullscreen.getByRole('toolbar', { name: '结果预览工具栏' })).toBeVisible()
+  await expect(fullscreen.locator('.media-result-card').first()).toBeVisible()
+  const fallback = fullscreen.locator('.fullscreen-background')
+  await expect(fallback).toBeVisible()
+  expect(await fallback.evaluate(element => getComputedStyle(element).backgroundImage)).toContain('gradient(')
+  await fullscreen.getByRole('button', { name: '标记第 1 条结果', exact: true }).click()
+  await expect(fullscreen.getByRole('button', { name: '取消第 1 条结果标记', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await fullscreen.getByRole('button', { name: '关闭全屏预览', exact: true }).click()
+  await expect(fullscreen).toHaveCount(0)
+  await page.getByTitle('全屏预览').first().click()
+  await expect(fullscreen).toBeVisible()
+  await expect(fullscreen.locator('.fullscreen-background')).toBeVisible()
+  expect(errors).toEqual([])
+})
 
 test('fullscreen dynamic background renders nonblank WebGL canvas and material profile', async ({ page }, testInfo) => {
   test.skip(testInfo.project.use.isMobile, 'touch devices use the separately verified static background fallback')

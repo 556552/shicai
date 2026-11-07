@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { chromium, expect, test, type Worker } from '@playwright/test'
+import { chromium, expect, test, type CDPSession, type Worker } from '@playwright/test'
 import { packagePreviewExtension } from '../../server/runtime/preview-extension-package.mjs'
 
 type Reply = { ok: boolean; error?: string; target: null | { tabId: number; state: { paused: boolean; markedCount: number } } }
@@ -69,6 +69,30 @@ async function command(worker: Worker, action: string): Promise<Reply> {
   return worker.evaluate(`globalThis.__previewTestController.handle(${JSON.stringify(action)})`)
 }
 
+type PopupResult = { result?: { value?: unknown }; data?: string; exceptionDetails?: { text: string } }
+let popupRequestId = 0
+
+/** 真实扩展弹窗不出现在 Playwright pages 中，通过其 CDP target 验证按钮和运行时消息。 */
+async function popupRequest(session: CDPSession, sessionId: string, method: string, params: Record<string, unknown>): Promise<PopupResult> {
+  const id = ++popupRequestId
+  let receive!: (event: { sessionId: string; message: string }) => void
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const reply = new Promise<PopupResult>((resolve, reject) => {
+    receive = (event) => {
+      if (event.sessionId !== sessionId) return
+      const packet = JSON.parse(event.message)
+      if (packet.id !== id) return
+      if (packet.error || packet.result?.exceptionDetails) reject(new Error(packet.error?.message || packet.result.exceptionDetails.text))
+      else resolve(packet.result)
+    }
+    session.on('Target.receivedMessageFromTarget', receive)
+    timer = setTimeout(() => reject(new Error(`Extension popup ${method} timed out`)), 5000)
+    void session.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id, method, params }) }).catch(reject)
+  })
+  try { return await reply }
+  finally { clearTimeout(timer); session.off('Target.receivedMessageFromTarget', receive) }
+}
+
 test('real MV3 extension controls the selected preview across tabs and revokes closed targets', async () => {
   const context = await chromium.launchPersistentContext('', { channel: 'chromium', headless: true,
     args: [`--disable-extensions-except=${extensionDirectory}`, `--load-extension=${extensionDirectory}`, '--enable-unsafe-extension-debugging'] })
@@ -82,30 +106,36 @@ test('real MV3 extension controls the selected preview across tabs and revokes c
     const { targetInfos } = await browserSession.send('Target.getTargets', { filter: [{ type: 'tab', exclude: false }] })
     const tabTarget = targetInfos.find(target => target.url === page.url())!
     await browserSession.send('Extensions.triggerAction', { id: extensionId, targetId: tabTarget.targetId })
-    const connected = await command(worker, 'connect-current')
-    expect(connected.ok).toBe(true)
-    expect(connected.target?.state.paused).toBe(true)
-    if (process.env.PREVIEW_EXTENSION_SCREENSHOT) {
+    let popupTargetId = ''
+    await expect.poll(async () => {
       const { targetInfos: popupTargets } = await browserSession.send('Target.getTargets')
-      const popup = popupTargets.find(target => target.url === `chrome-extension://${extensionId}/popup.html`)!
-      const { sessionId } = await browserSession.send('Target.attachToTarget', { targetId: popup.targetId, flatten: false })
-      const captured = new Promise<string>((resolve, reject) => {
-        const receive = (event: { sessionId: string; message: string }) => {
-          if (event.sessionId !== sessionId) return
-          const result = JSON.parse(event.message)
-          if (result.id !== 1) return
-          browserSession.off('Target.receivedMessageFromTarget', receive)
-          if (result.error) reject(new Error(result.error.message))
-          else resolve(result.result.data)
-        }
-        browserSession.on('Target.receivedMessageFromTarget', receive)
+      popupTargetId = popupTargets.find(target => target.url === `chrome-extension://${extensionId}/popup.html`)?.targetId || ''
+      return popupTargetId
+    }).not.toBe('')
+    const { sessionId } = await browserSession.send('Target.attachToTarget', { targetId: popupTargetId, flatten: false })
+    try {
+      await expect.poll(async () => (await popupRequest(browserSession, sessionId, 'Runtime.evaluate', {
+        expression: 'document.querySelectorAll("#shortcut-list .shortcut-row").length === 3 && document.getElementById("connect").disabled === false', returnByValue: true,
+      })).result?.value).toBe(true)
+      const label = await popupRequest(browserSession, sessionId, 'Runtime.evaluate', {
+        expression: 'document.getElementById("connect").textContent', returnByValue: true,
       })
-      await browserSession.send('Target.sendMessageToTarget', { sessionId, message: JSON.stringify({ id: 1, method: 'Page.captureScreenshot', params: { format: 'png' } }) })
-      await writeFile(process.env.PREVIEW_EXTENSION_SCREENSHOT, Buffer.from(await captured, 'base64'))
-      await browserSession.send('Target.detachFromTarget', { sessionId })
-    }
-    expect((await command(worker, 'next')).error).toBe('paused')
-    expect((await command(worker, 'resume')).ok).toBe(true)
+      expect(label.result?.value).toBe('一键连接并启用')
+      await popupRequest(browserSession, sessionId, 'Runtime.evaluate', { expression: 'document.getElementById("connect").click()' })
+      // 只点击一次；必须等网页启用的回执再显示成功，不通过控制器补发 resume。
+      await expect.poll(() => command(worker, 'get-state')).toMatchObject({ target: { state: { paused: false } } })
+      await expect(page.getByTestId('preview-status')).toContainText('"connected":true,"paused":false')
+      await expect.poll(async () => (await popupRequest(browserSession, sessionId, 'Runtime.evaluate', {
+        expression: 'document.getElementById("status").textContent', returnByValue: true,
+      })).result?.value).toBe('快捷键已启用')
+      if (process.env.PREVIEW_EXTENSION_SCREENSHOT) {
+        const screenshot = await popupRequest(browserSession, sessionId, 'Page.captureScreenshot', { format: 'png' })
+        await writeFile(process.env.PREVIEW_EXTENSION_SCREENSHOT, Buffer.from(screenshot.data!, 'base64'))
+      }
+    } finally { await browserSession.send('Target.detachFromTarget', { sessionId }) }
+    const connected = await command(worker, 'get-state')
+    expect(connected.ok).toBe(true)
+    expect(connected.target?.state.paused).toBe(false)
     expect((await command(worker, 'next')).target?.state.markedCount).toBe(1)
     await expect(page.locator('.result-mark-toggle').first()).toHaveAttribute('aria-pressed', 'true')
     expect((await command(worker, 'undo')).target?.state.markedCount).toBe(0)
@@ -146,7 +176,9 @@ test('real MV3 extension controls the selected preview across tabs and revokes c
     await expect.poll(async () => (await command(worker, 'get-state')).target).toBeNull()
     expect((await command(worker, 'next')).error).toBe('not_connected')
     await page.getByRole('button', { name: '打开预览', exact: true }).click()
-    expect((await command(worker, 'connect-current')).ok).toBe(true)
+    const reconnected = await command(worker, 'connect-current')
+    expect(reconnected.ok).toBe(true)
+    expect(reconnected.target?.state.paused).toBe(false)
     await expect(page.locator('.result-mark-toggle').first()).toHaveAttribute('aria-pressed', 'false')
     await page.goto(`${origin}/other`)
     await expect.poll(async () => (await command(worker, 'get-state')).target).toBeNull()

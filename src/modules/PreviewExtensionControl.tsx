@@ -16,7 +16,7 @@ type Props = {
   alignmentRef: RefObject<HTMLElement | null>
 }
 
-/** 收起面板继续保持当前预览绑定；扩展连接后默认暂停，由用户明确启用。 */
+/** 收起面板继续保持当前预览绑定；用户在扩展中一次确认即可连接并启用。 */
 export function PreviewExtensionControl({ store, count, visibleLimit, onLoadMore, open, onOpenChange, alignmentRef }: Props) {
   const { state, pause, resume, disconnect } = usePreviewExtensionControl({ store, count })
   const anchorRef = useRef<HTMLSpanElement>(null)
@@ -24,8 +24,11 @@ export function PreviewExtensionControl({ store, count, visibleLimit, onLoadMore
   useEffect(() => {
     if (lastChangedIndex < 0) return
     if (lastChangedIndex >= visibleLimit) { onLoadMore(); return }
-    // 后台推进同样带出当前项，不切换窗口焦点，并沿用已有分页加载。
-    anchorRef.current?.closest('.result-fullscreen')?.querySelector(`[data-result-mark-index="${lastChangedIndex}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    // 连续推进只在下一帧带出最新项；取消过期滚动，不切换焦点或丢弃标记。
+    const frame = requestAnimationFrame(() => {
+      anchorRef.current?.closest('.result-fullscreen')?.querySelector(`[data-result-mark-index="${lastChangedIndex}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    })
+    return () => cancelAnimationFrame(frame)
   }, [lastChangedIndex, visibleLimit, onLoadMore])
   const label = state.connected ? state.paused ? '已暂停' : '已连接' : '未连接'
   return <span ref={anchorRef} className="preview-extension-anchor" data-extension-active={state.connected} data-dialog-escape={open ? 'local' : undefined} onKeyDown={(event) => {
@@ -49,9 +52,10 @@ export function PreviewExtensionControl({ store, count, visibleLimit, onLoadMore
             <NativeButton onClick={disconnect}><Unplug size={14} aria-hidden="true" />断开连接</NativeButton>
           </div>
           <p role="status">{state.paused ? '扩展已绑定本次预览，点击“启用控制”后使用快捷键。' : '关闭预览或生成新结果后，本次连接立即结束。'}</p>
-        </> : <p>安装扩展后，在浏览器工具栏点击扩展，再选择“连接当前预览”。连接后默认暂停。</p>}
-        <dl className="preview-extension-shortcuts"><dt>推进下一条</dt><dd><kbd>Ctrl ⇧ 1</kbd></dd><dt>撤销上次标记</dt><dd><kbd>Ctrl ⇧ 2</kbd></dd><dt>暂停 / 继续</dt><dd><kbd>Ctrl ⇧ 0</kbd></dd></dl>
+        </> : <p>安装扩展后，在浏览器工具栏点击扩展，再选择“一键连接并启用”。</p>}
+        <dl className="preview-extension-shortcuts"><dt>推进下一条</dt><dd>以扩展中的实际绑定为准</dd><dt>初始撤销键</dt><dd><kbd>Ctrl ⇧ 2</kbd></dd><dt>初始暂停 / 继续键</dt><dd><kbd>Ctrl ⇧ 0</kbd></dd></dl>
         <small>Mac 使用 ⌘ 替代 Ctrl。扩展不接管普通数字键；本页处于前台时仍可按 1 标记。跨应用使用需浏览器保持运行，并在浏览器扩展快捷键设置中启用“全局”（若支持）。</small>
+        <small>暂停或断开只停止预览控制；如需释放组合键给其他应用，请在浏览器扩展设置中取消绑定或停用扩展。</small>
         <details><summary>下载与安装浏览器扩展</summary><BrowserExtensionDownload showInstructions /></details>
       </section>
     </NativePopover>

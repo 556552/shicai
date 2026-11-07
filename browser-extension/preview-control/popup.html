@@ -18,7 +18,7 @@
         <p id="target" class="target" hidden></p>
         <div id="progress" class="progress" hidden></div>
         <p id="message" class="message" role="status" aria-live="polite">正在读取扩展状态…</p>
-        <button id="connect" class="primary" type="button">连接当前预览</button>
+        <button id="connect" class="primary" type="button">一键连接并启用</button>
         <button id="toggle" class="primary" type="button" hidden>启用快捷键</button>
         <div id="actions" class="actions" hidden>
           <button id="next" type="button">推进</button>
@@ -30,9 +30,9 @@
         <div class="section-heading"><h2>当前快捷键</h2><button id="shortcuts" class="link" type="button">修改</button></div>
         <dl id="shortcut-list"></dl>
         <p id="shortcut-warning" class="warning" hidden></p>
-        <p class="hint">跨应用使用时，需在快捷键设置中将作用范围设为“全局”。浏览器必须保持运行。</p>
+        <p class="hint">首次使用请确认快捷键范围为“全局”。之后打开预览，一键连接即可使用。浏览器需保持运行。</p>
       </section>
-      <footer>只控制你明确连接的预览。不会读取预览正文，也不会切换窗口焦点。普通数字键不参与全局控制。</footer>
+      <footer>只控制你明确连接的预览。不会读取预览正文，也不会切换窗口焦点。暂停或断开只停止预览控制；释放组合键请在扩展设置中取消绑定或停用扩展。</footer>
     </main>
     <script type="module" src="popup.js"></script>
   </body>

@@ -4,7 +4,8 @@ export const controller = new PreviewController(chrome)
 
 // Register listeners synchronously so events can wake a suspended MV3 worker.
 chrome.commands.onCommand.addListener((command) => {
-  if (['next', 'undo', 'toggle-pause'].includes(command)) controller.handle(command).catch(() => {})
+  // 全局按键没有弹窗快照消费者，避免每次推进都跨进程查询快捷键配置。
+  if (['next', 'undo', 'toggle-pause'].includes(command)) controller.handle(command, { includeShortcuts: false }).catch(() => {})
 })
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

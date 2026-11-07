@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "本系统预览控制",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "用全局组合快捷键控制当前明确连接的全屏预览，不切换窗口焦点。",
   "minimum_chrome_version": "110",
   "permissions": ["activeTab", "scripting", "storage"],

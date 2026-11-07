@@ -6,15 +6,19 @@ Chrome / Edge 桌面版的 Manifest V3 扩展。连接一个明确选定的全�
 
 1. 从本系统右上角「下载安装浏览器扩展」入口下载 ZIP（全屏预览内的「浏览器扩展」也可下载），解压到一个固定文件夹。
 2. Chrome 打开 `chrome://extensions`，Edge 打开 `edge://extensions`；开启「开发者模式」，选择「加载已解压的扩展程序」，选中包含 `manifest.json` 的目录。
-3. 保持本系统全屏预览打开，在这个标签页点击工具栏扩展图标，再点击「连接当前预览」。连接默认暂停。
-4. 点击「启用快捷键」，之后可继续操作右屏其他应用。扩展图标显示 `ON` 表示预览控制已启用。
-5. 若跨应用时快捷键不生效，在扩展面板点击「修改」，检查真实按键绑定，并将快捷键作用范围设为「全局」。浏览器必须保持运行。
+3. 保持本系统全屏预览打开，在这个标签页点击工具栏扩展图标，再点击「一键连接并启用」，无需第二次确认。出现 `ON` 后即可继续操作右屏其他应用。
+4. 首次使用在扩展面板点击「修改」，确认真实按键绑定，并将作用范围设为「全局」。浏览器必须保持运行。
+5. 更新已有解压扩展时，将新版文件替换到原安装目录，再在扩展管理页点击「重新加载」，刷新网站页面后重新打开预览并连接，清除旧版注入脚本。使用相同目录以保留扩展身份及用户的快捷键配置；网站升级不会自动更新本机解压扩展。
 
 | 操作 | Windows / Linux 默认 | macOS 默认 |
 | --- | --- | --- |
 | 推进一条 | `Ctrl+Shift+1` | `Command+Shift+1` |
 | 撤销上一操作 | `Ctrl+Shift+2` | `Command+Shift+2` |
 | 暂停 / 继续 | `Ctrl+Shift+0` | `Command+Shift+0` |
+
+需要两键推进时，可在浏览器快捷键设置中将「推进已连接的预览」改成 `Control+Z`，macOS 显示为 `⌃Z`（不是 `⌘Z`），范围仍选「全局」。该组合会占用其他应用相同的快捷键；暂停或断开只停止业务操作，释放组合键需取消绑定或停用扩展。只按 `Command+Shift` 等修饰键不构成有效命令。
+
+Chrome 限制扩展预设的全局快捷键为 `Ctrl+Shift+数字`，也不提供修改绑定的扩展 API，所以安装包保留上表的合法初始值，用户首次在浏览器设置中自选按键，升级不强改已有绑定。
 
 扩展面板使用 `chrome.commands.getAll()` 显示浏览器实际绑定；空绑定会提示「未绑定」，系统保留键与其他扩展冲突需要用户在快捷键管理页更换。API 不报告当前是否被用户设为「全局」，因此面板不会把已绑定等同于已经获得跨应用控制能力。
 
@@ -51,7 +55,7 @@ Chrome / Edge 桌面版的 Manifest V3 扩展。连接一个明确选定的全�
 
 回执使用相同 channel / requestId / bridgeId，`source:'page'`、`kind:'response'`，附 `ok`、可选 `error` 和 `state:{previewId,connected,paused,markedCount,totalCount}`。网页主动发送 `kind:'state'` 或 `kind:'closed'`，均附 bridgeId / previewId / state。扩展再通过 Chrome 内部消息校验发送者 tab / document / frame 身份。
 
-连接不自动启用；只有明确连接并恢复后才接受推进 / 撤销。`complete` 和 `nothing_to_undo` 是正常语义提示；身份错误、关闭、超时等会断开并清空队列。
+协议的 connect 仍先建立暂停会话，兼容旧网页和旧扩展；新版扩展在用户点击「一键连接并启用」后自动发送 resume，只有收到有效回执才显示启用成功。打开扩展面板本身不会自动连接或启用。`complete` 和 `nothing_to_undo` 是正常语义提示；身份错误、关闭、超时等会断开并清空队列。
 
 ## 维护与验证
 
@@ -63,7 +67,7 @@ node --check browser-extension/preview-control/popup.js
 npm run build:preview-extension
 ```
 
-测试覆盖权限清单、默认暂停、单目标绑定、worker 会话恢复、在途失效、串行操作、暂停清队列、超时不重试、页面状态更新、导航、来源隔离、过期请求和 BFCache 重新连接。打包只包含 manifest、service worker、controller、content script 与 popup 三个文件，不包含测试、文档或敏感配置。
+测试覆盖权限清单、一键连接及启用失败保护、单目标绑定、worker 会话恢复、在途失效、串行操作、暂停清队列、超时不重试、页面状态更新、导航、来源隔离、过期请求和 BFCache 重新连接。打包只包含 manifest、service worker、controller、content script 与 popup 三个文件，不包含测试、文档或敏感配置。
 
 真实系统全局快捷键是否被操作系统 / 浏览器占用，仍需用户在本机双屏环境确认；模拟命令或页面集成测试不能代替这一点。测试和打包不自动安装扩展、不改用户的快捷键范围。
 
