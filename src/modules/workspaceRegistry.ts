@@ -64,7 +64,7 @@ const registrations = [
     sidebarPlacement: 'primary',
     icon: Shuffle,
     describe: (metrics) => metricDescription(metrics.random, '', '准备生成'),
-    load: () => loadDeferredModule(() => import('./generatorInspector')),
+    load: () => import('./generatorInspector'),
   },
   {
     id: 'materials',
@@ -242,7 +242,8 @@ export function workspaceModuleAllowed(module: WorkspaceModule, permissions?: Re
 export function preloadWorkspaceModule(module: WorkspaceModule) {
   const existing = LOAD_PROMISES.get(module)
   if (existing) return existing
-  const pending = workspaceRegistration(module).load()
+  // 预取和点击共用局部错误保护，分包失败不自动刷新仍在使用的页面。
+  const pending = loadDeferredModule(() => workspaceRegistration(module).load())
   LOAD_PROMISES.set(module, pending)
   pending.catch(() => LOAD_PROMISES.delete(module))
   return pending

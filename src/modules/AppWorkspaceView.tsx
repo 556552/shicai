@@ -33,11 +33,12 @@ import {
   AppInitialLoading,
   WorkspaceModuleLoading,
 } from './workspaceIdentity'
-import type { WorkspaceModule } from './workspaceRegistry'
+import { preloadWorkspaceModule, workspaceModuleLabel, type WorkspaceModule } from './workspaceRegistry'
 import type { ClipboardWorkspaceFeatureProps } from './ClipboardWorkspaceFeature'
 import { primeClipboardRead, type ClipboardReader } from './clipboardReadRequest'
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
 import { useGeneratorWorkspaceModule } from './useGeneratorWorkspaceModule'
+import { useDeferredNavigation } from '../ui/useDeferredNavigation'
 
 const ClipboardWorkspaceFeature = lazy(() => import('./ClipboardWorkspaceFeature').then((module) => ({ default: module.ClipboardWorkspaceFeature })))
 
@@ -129,6 +130,7 @@ export function AppWorkspaceView({
   const { activeModule, busy, hasData, mobileView } = shell
   const { offlineEdits, stats } = connection
   const { routes } = workspace
+  const navigation = useDeferredNavigation(activeModule, preloadWorkspaceModule)
   const [categoryPickerOpen, setCategoryPickerOpen] = useState(false)
   const generatorLoad = useGeneratorWorkspaceModule(activeModule === 'generator')
   const [clipboardReady, setClipboardReady] = useState(false)
@@ -157,9 +159,11 @@ export function AppWorkspaceView({
 
   // 只有用户点击导航才请求打开分类，历史复用等程序化跳转沿用自己的入口。
   function openModuleFromNavigation(module: WorkspaceModule, navigate: (module: WorkspaceModule) => void) {
-    // 已在生成工作台时只打开范围，避免重复切页、写入最近记录和重置结果浮层。
-    if (module !== 'generator' || activeModule !== module || mobileView !== module) navigate(module)
-    setCategoryPickerOpen(module === 'generator')
+    navigation.navigate(module, () => {
+      // 已在生成工作台时只打开范围，避免重复切页、写入最近记录和重置结果浮层。
+      if (module !== 'generator' || activeModule !== module || mobileView !== module) navigate(module)
+      setCategoryPickerOpen(module === 'generator')
+    })
   }
 
   return (
@@ -271,7 +275,11 @@ export function AppWorkspaceView({
           navigation={<WorkspaceNavigation {...workspace.navigation} onOpenModule={(module) => openModuleFromNavigation(module, workspace.navigation.onOpenModule)} />}
           footer={<WorkspaceSystemButton {...workspace.systemButton} />}
         />
-        <ContentPane>
+        <ContentPane aria-busy={navigation.pendingKey !== null}>
+          {navigation.pendingKey || navigation.failedKey ? <div className="workspace-navigation-status" role={navigation.failedKey ? 'alert' : 'status'}>
+            <span>{navigation.failedKey ? `打开${workspaceModuleLabel(navigation.failedKey)}失败，请刷新后重试` : `正在打开${workspaceModuleLabel(navigation.pendingKey!)}…`}</span>
+            <NativeButton className="native-action-button quiet compact" aria-label={navigation.failedKey ? '关闭切换提示' : '取消页面切换'} onClick={navigation.cancel}>{navigation.failedKey ? '关闭' : '取消'}</NativeButton>
+          </div> : null}
           <AppMaterialsRoute {...routes.materials} />
 
           {activeModule === 'bazi' ? <AuxiliaryWorkspaceSurface surface="bazi" /> : null}

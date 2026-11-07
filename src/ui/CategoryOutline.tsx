@@ -89,7 +89,8 @@ export function CategoryOutline({
     const target = row?.getClientRects().length
       ? row
       : rootRef.current?.querySelector<HTMLButtonElement>('.category-outline-mobile-select[aria-current="page"], .category-outline-mobile-select[aria-pressed="true"]')
-    target?.focus()
+    // 重挂载只恢复键盘焦点，不驱动页面或目录再次滚动；方向键仍按需显露目标行。
+    target?.focus({ preventScroll: true })
   }, [initialFocusKey, rootRef])
 
   const focusNode = (key: string | undefined) => {

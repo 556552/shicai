@@ -72,6 +72,11 @@ select,
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* 页面仅淡入，不平移整块内容；系统减少动态效果时直接呈现。 */
+  .content-pane > .workspace-module-page {
+    animation: apple-backdrop-enter var(--apple-motion-fast) var(--apple-ease);
+  }
+
   .document-import-dialog,
   .import-report-dialog,
   .material-detail-dialog,

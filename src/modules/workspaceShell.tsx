@@ -214,7 +214,7 @@ export function WorkspaceNavigation({
               event.preventDefault()
               event.stopPropagation()
               setSearchToolsOpen(false)
-              searchToolsButtonRef.current?.focus()
+              searchToolsButtonRef.current?.focus({ preventScroll: true })
             }}
           >
             <NativePopover

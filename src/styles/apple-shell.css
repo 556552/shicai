@@ -356,6 +356,24 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 .content-pane {
   grid-area: content;
+  position: relative;
+}
+
+/* 加载提示浮在当前内容之上，慢网络也不改变页面尺寸和阅读位置。 */
+.workspace-navigation-status {
+  position: absolute;
+  inset-block-start: var(--apple-space-3);
+  inset-inline-end: var(--apple-space-3);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--apple-space-2);
+  max-width: calc(100% - var(--apple-space-3) * 2);
+  padding: var(--apple-space-1) var(--apple-space-3);
+  border: 1px solid var(--apple-separator);
+  border-radius: var(--apple-radius-control);
+  background: var(--apple-surface);
+  color: var(--apple-text);
 }
 
 .inspector-pane {

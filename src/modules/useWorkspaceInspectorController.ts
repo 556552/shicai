@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { MobileView } from './appSupport'
 import { useInspectorKeyboardControls } from './useAppEnvironment'
 import type { InspectorMode } from './userExperience'
@@ -25,26 +25,26 @@ export function useWorkspaceInspectorController({
 }: WorkspaceInspectorControllerOptions) {
   const inspectorTriggerRef = useRef<HTMLButtonElement | null>(null)
   const workspaceScrollRef = useRef<HTMLElement | null>(null)
+  const previousMobileView = useRef(layout.mobileView)
   const mode = preferences.modeFor(layout.activeModule)
   const visible = mode === 'open' || (mode === 'auto' && layout.viewportWidthBucket >= 1680)
   const usesSheet = visible && layout.viewportWidthBucket < 1440
 
   const close = useCallback(() => {
     preferences.updateMode(layout.activeModule, 'closed')
-    window.requestAnimationFrame(() => inspectorTriggerRef.current?.focus())
+    window.requestAnimationFrame(() => inspectorTriggerRef.current?.focus({ preventScroll: true }))
   }, [layout.activeModule, preferences])
 
   const toggle = useCallback(() => {
     preferences.updateMode(layout.activeModule, visible ? 'closed' : 'open')
   }, [layout.activeModule, preferences, visible])
 
-  useEffect(() => {
-    if (layout.viewportWidthBucket >= MOBILE_WORKSPACE_BREAKPOINT) return
-    // 中文注释：移动端工作区共用滚动容器，切页后回到首屏入口。
-    const frame = window.requestAnimationFrame(() =>
-      workspaceScrollRef.current?.scrollTo({ left: 0, top: 0 }),
-    )
-    return () => window.cancelAnimationFrame(frame)
+  useLayoutEffect(() => {
+    const changed = previousMobileView.current !== layout.mobileView
+    previousMobileView.current = layout.mobileView
+    if (!changed || layout.viewportWidthBucket >= MOBILE_WORKSPACE_BREAKPOINT) return
+    // 仅切页时在绘制前回顶；视口跨断点保留阅读位置，也不沿用平滑滚动造成二次跳动。
+    workspaceScrollRef.current?.scrollTo({ left: 0, top: 0, behavior: 'instant' })
   }, [layout.mobileView, layout.viewportWidthBucket])
 
   useInspectorKeyboardControls({

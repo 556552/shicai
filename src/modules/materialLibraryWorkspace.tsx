@@ -5,9 +5,12 @@ import {
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type UIEvent,
   lazy,
   Suspense,
+  startTransition,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -141,6 +144,9 @@ export function MaterialLibraryWorkspace({
   const [newGroupDescription, setNewGroupDescription] = useState('')
   const [newGroupContentMode, setNewGroupContentMode] = useState<'direct' | 'modules'>('direct')
   const [hierarchyContext, setHierarchyContext] = useState<{ categoryFilter: MaterialCategoryFilter; libraryId?: number; libraryName?: string; requestVersion?: number; focusOutline?: boolean } | null>(null)
+  const pageRef = useRef<HTMLElement | null>(null)
+  const navigationLayout = useRef({ width: 0, headerHeight: 0, pageScroll: 0, outlineScroll: 0 })
+  const showHierarchy = (context: typeof hierarchyContext) => startTransition(() => setHierarchyContext(context))
   const [handledLibraryRequest, setHandledLibraryRequest] = useState<number | null>(null)
   const newGroupNameHelpId = useId()
   const [newGroupCategoryId, setNewGroupCategoryId] = useState<number | null>(null)
@@ -249,6 +255,29 @@ export function MaterialLibraryWorkspace({
   const onboardingGroup = (selectedGroup?.contentMode !== 'modules' ? selectedGroup : null) ?? groups.find((group) => group.parentGroupId == null && group.contentMode !== 'modules') ?? null
   const showOnboarding = !searching && !organizing && onboardingGroup !== null && libraryMaterialTotalCount === 0
 
+  useLayoutEffect(() => {
+    const page = pageRef.current
+    const header = page?.querySelector<HTMLElement>('.workspace-page-header')
+    if (!page || !header) return
+    const layout = navigationLayout.current
+    // 同宽度下保留总览头部的空间，按钮换行数变化不会推挤目录；尺寸改变后重新适配。
+    const updateHeader = () => {
+      const width = page.clientWidth
+      if (!hierarchyContext) {
+        layout.width = width
+        layout.headerHeight = header.getBoundingClientRect().height
+      } else header.style.minHeight = width === layout.width ? `${layout.headerHeight}px` : ''
+    }
+    updateHeader()
+    // 层级界面按需加载会重挂载目录，提交前恢复浏览位置，避免先归零再由焦点滚回。
+    const outline = page.querySelector<HTMLElement>('.material-category-list')
+    if (outline) outline.scrollTop = layout.outlineScroll
+    page.scrollTop = layout.pageScroll
+    const resize = new ResizeObserver(updateHeader)
+    resize.observe(page)
+    return () => resize.disconnect()
+  }, [hierarchyContext])
+
   function closeGroupCreation() {
     setCreatingGroup(false)
     setNewGroupName('')
@@ -274,6 +303,8 @@ export function MaterialLibraryWorkspace({
   }
 
   function showCategory(filter: MaterialCategoryFilter) {
+    // 总览仍可操作时，新选择覆盖尚未提交的父库跳转；层级内选分类则继续留在管理页。
+    if (!hierarchyContext) setHierarchyContext(null)
     setCategoryFilter(filter)
     setPagination({ key: `${filter}:${includeDescendants}:${viewPreference.sort}:${pageSize}`, count: pageSize })
     resetBatchSelection()
@@ -310,7 +341,7 @@ export function MaterialLibraryWorkspace({
     if (await onCreateGroup(name, categoryId, newGroupDescription.trim(), { contentMode: newGroupContentMode })) {
       setCatalogSearch('')
       showCategory(categoryId ?? 'unclassified')
-      if (newGroupContentMode === 'modules') setHierarchyContext({ categoryFilter: categoryId ?? 'unclassified', libraryName: name })
+      if (newGroupContentMode === 'modules') showHierarchy({ categoryFilter: categoryId ?? 'unclassified', libraryName: name })
       closeGroupCreation()
     }
   }
@@ -483,8 +514,11 @@ export function MaterialLibraryWorkspace({
 
   function openLibrary(group: MaterialGroup, event?: MouseEvent<HTMLButtonElement>, focusOutline = false) {
     if (busy || !statusOk) return
-    if (group.contentMode === 'modules') setHierarchyContext({ categoryFilter: group.categoryId ?? 'unclassified', libraryId: group.id, focusOutline })
-    else void onOpenGroup(group.id, event)
+    if (group.contentMode === 'modules') showHierarchy({ categoryFilter: group.categoryId ?? 'unclassified', libraryId: group.id, focusOutline })
+    else {
+      if (!hierarchyContext) setHierarchyContext(null)
+      void onOpenGroup(group.id, event)
+    }
   }
 
   if (requestedLibrary && requestedLibrary.version !== handledLibraryRequest) {
@@ -502,7 +536,7 @@ export function MaterialLibraryWorkspace({
         description={`${categories.length} 个大类 · ${orderedGroups.length} 个素材库 · ${libraryMaterialTotalCount} 条素材`}
         actions={(
           <div className="material-library-header-actions">
-            <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => setHierarchyContext({ categoryFilter: effectiveCategoryFilter })}>
+            <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => showHierarchy({ categoryFilter: effectiveCategoryFilter })}>
               <Layers size={16} /><span style={{ whiteSpace: 'normal', lineHeight: 'var(--apple-leading-caption)' }}>素材库与模块管理</span>
             </NativeButton>
             {onRestoreArchivedGroup ? <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => setArchiveOpen(true)}><Archive size={16} /><span>已归档</span></NativeButton> : null}
@@ -702,7 +736,7 @@ export function MaterialLibraryWorkspace({
               </NativeButton>
             </div>
           ) : null}
-          <div className="material-category-list">
+          <div className="material-category-list" onScroll={(event) => { navigationLayout.current.outlineScroll = event.currentTarget.scrollTop }}>
             <nav className="material-category-scope-list" aria-label="素材范围">
               <CategoryButton
                 active={filter === 'all'}
@@ -900,12 +934,19 @@ export function MaterialLibraryWorkspace({
     )
   }
 
-  if (hierarchyContext) return <section className="workspace-module-page material-library-page material-hierarchy-page" aria-label="素材库结构管理"><Suspense fallback={<div role="status">正在加载素材库结构…</div>}>
-    <MaterialHierarchyWorkspace key={hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} categoryIndex={categoryIndex} initialCategoryFilter={hierarchyContext.categoryFilter} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} renderBrowser={renderBrowser} onCategoryChange={showCategory} includeDescendants={includeDescendants} onToggleDescendants={toggleDescendants} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} onReorderGroup={onReorderGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => setHierarchyContext(null)} onCreateGroup={onCreateGroup} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
-  </Suspense></section>
+  const pageScrollProps = {
+    ref: pageRef,
+    onScroll: (event: UIEvent<HTMLElement>) => {
+      if (event.target === event.currentTarget) navigationLayout.current.pageScroll = event.currentTarget.scrollTop
+    },
+  }
+  // 复用路由已显示的 Suspense 边界，首次进入层级时保留完整总览，等待内容就绪再切换。
+  if (hierarchyContext) return <section {...pageScrollProps} className="workspace-module-page material-library-page material-hierarchy-page" aria-label="素材库结构管理">
+    <MaterialHierarchyWorkspace key={hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} categoryIndex={categoryIndex} initialCategoryFilter={hierarchyContext.categoryFilter} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} renderBrowser={renderBrowser} onCategoryChange={showCategory} includeDescendants={includeDescendants} onToggleDescendants={toggleDescendants} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} onReorderGroup={onReorderGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => showHierarchy(null)} onCreateGroup={onCreateGroup} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
+  </section>
 
   return (
-    <section className="workspace-module-page material-library-page">
+    <section {...pageScrollProps} className="workspace-module-page material-library-page">
       {renderOverview()}
       {renderBrowser(
 
@@ -921,7 +962,7 @@ export function MaterialLibraryWorkspace({
                 {includeDescendants ? '包含子分类' : '仅当前分类'}
               </NativeButton>
             </MaterialLibraryCatalogScope>
-          ) : effectiveCategoryFilter === 'unclassified' ? <MaterialLibraryCatalogScope label="当前分类" path="未分类" /> : null}
+          ) : <MaterialLibraryCatalogScope label="当前分类" path={effectiveCategoryFilter === 'unclassified' ? '未分类' : '全部素材库'} />}
           <MaterialLibraryViewControls preference={viewPreference} onChange={changeViewPreference} search={{ value: catalogSearch, onChange: changeCatalogSearch, resultCount: listedGroups.length }} />
           {organizing ? (
             <div className="material-library-batch-bar" role="group" aria-label="批量整理素材库">
