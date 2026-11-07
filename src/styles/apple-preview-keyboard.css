@@ -12,7 +12,7 @@
 .preview-keyboard-actions button { display: inline-flex; align-items: center; gap: var(--apple-space-1); }
 .preview-keyboard-panel :is(strong, .preview-keyboard-heading strong) { font-size: var(--apple-type-body); }
 .preview-keyboard-progress, .preview-keyboard-pairing { padding: var(--apple-space-3); background: var(--apple-immersive-fill); border-radius: var(--apple-radius-control); }
-.preview-keyboard-pairing, .preview-keyboard-install { display: grid; gap: var(--apple-space-2); }
+.preview-keyboard-pairing { display: grid; gap: var(--apple-space-2); }
 .preview-keyboard-shortcuts { display: grid; grid-template-columns: 1fr auto; gap: var(--apple-space-2); }
 .preview-keyboard-shortcuts dd { margin: 0; }
 .preview-keyboard-panel kbd { font-family: inherit; }

@@ -1,57 +1,11 @@
 import { Keyboard, Pause, Unplug } from 'lucide-react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
-import { backendResourceUrl } from '../backend'
 import { NativeButton, NativePopover } from '../ui/native'
-import type { ClipboardHelperReleaseStatus } from './clipboardCollectorTypes'
-import { loadClipboardHelperRelease, verifiedClipboardHelperDownload } from './clipboardHelperDownload'
+import { KeyboardHelperDownload } from './KeyboardHelperDownload'
 import type { createResultMarkStore } from './resultFullscreenMarking'
 import { downloadClipboardBlob } from './sourceArtifactDownload'
 import { usePreviewKeyboardControl } from './usePreviewKeyboardControl'
 import '../styles/apple-preview-keyboard.css'
-
-const API_PREFIX = '/api/keyboard-helper'
-
-/** 安装包仅在展开控制面板时读取；复用已有摘要校验和授权下载。 */
-function KeyboardHelperDownload() {
-  const [release, setRelease] = useState<ClipboardHelperReleaseStatus | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const request = useRef<AbortController | null>(null)
-  useEffect(() => {
-    const controller = new AbortController()
-    request.current = controller
-    void loadClipboardHelperRelease(controller.signal, API_PREFIX).then((value) => {
-      if (!controller.signal.aborted) setRelease(value)
-    }).catch((failure: unknown) => {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : '暂时无法读取安装包')
-    })
-    return () => { request.current?.abort(); controller.abort() }
-  }, [])
-  const download = async () => {
-    request.current?.abort()
-    const controller = new AbortController()
-    request.current = controller
-    setBusy(true); setError('')
-    try {
-      const latest = await loadClipboardHelperRelease(controller.signal, API_PREFIX)
-      if (controller.signal.aborted) return
-      setRelease(latest)
-      if (!latest.available || !latest.release) throw new Error(latest.reason || '本站尚未发布键盘助手安装包')
-      const server = new URL(backendResourceUrl('/'), window.location.href).href
-      const blob = await verifiedClipboardHelperDownload(latest.release, server, controller.signal, API_PREFIX)
-      if (!controller.signal.aborted) downloadClipboardBlob(blob, latest.release.fileName)
-    } catch (failure) {
-      if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : '下载失败，请重试')
-    } finally { if (!controller.signal.aborted) setBusy(false) }
-  }
-  return <div className="preview-keyboard-install">
-    <NativeButton busy={busy} onClick={download}>下载 macOS 键盘助手</NativeButton>
-    <small>{release?.available && release.release
-      ? `macOS ${release.release.minimumMacOS}+ · ${release.release.architectures.join(' / ')}${release.release.distribution === 'development' ? ' · 开发测试版，未公证' : ''}`
-      : release?.reason || '首次使用需安装助手，并在系统设置中允许辅助功能与输入监控。'}</small>
-    {error ? <p role="alert">{error}</p> : null}
-  </div>
-}
 
 type Props = {
   store: ReturnType<typeof createResultMarkStore>
