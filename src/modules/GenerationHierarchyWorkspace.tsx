@@ -78,8 +78,8 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
   const pathAvailable = useMemo(() => createMaterialHierarchyPathValidator(groups, categories), [groups, categories])
   function makeFrame(nextSource: Source, trace?: MaterialHierarchyTrace): Frame {
     const stage = createGenerationHierarchyStage()
-    const selectedCount = nextSource.kind === 'categories' ? nextSource.categoryIds.length : nextSource.kind === 'selection' ? nextSource.groupIds.length : null
-    stage.options = { ...stage.options, count: String(selectedCount ?? overview.basics.generationCount), allowRepeat: selectedCount === null ? overview.options.allowRepeat : false }
+    // 所有来源沿用当前生成设置，候选范围只限制抽取对象，不覆盖数量和重复策略。
+    stage.options = { ...stage.options, count: String(overview.basics.generationCount), allowRepeat: overview.options.allowRepeat }
     return { key: JSON.stringify(nextSource), source: nextSource, trace, stage, selection: { mode: 'all' }, fullscreen: false, generated: false, visibleCount: pageSize }
   }
   const [root, setRoot] = useState(() => makeFrame(source, source.kind === 'library' ? materialHierarchyTrace(byId.get(source.groupId)?.categoryId ?? null, source.groupId) : undefined))

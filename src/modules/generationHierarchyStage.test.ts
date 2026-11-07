@@ -31,7 +31,7 @@ describe('generation hierarchy stage requests and completed results', () => {
     const archived = [...candidates, { ...group(4), archived: true }]
     expect(() => generationHierarchyRequest(source, 'library', { ...options, selectedIds: [1, 4] }, archived)).toThrow('1 个已选素材库已失效')
     expect(() => generationHierarchyRequest(source, 'library', { ...options, selectedIds: [1, 99] }, candidates)).toThrow('已失效')
-    expect(() => generationHierarchyRequest(source, 'library', { ...options, count: '4' }, candidates)).toThrow('最多抽取 3 个')
+    expect(() => generationHierarchyRequest(source, 'library', { ...options, count: '4', allowRepeat: false }, candidates)).toThrow('最多抽取 3 个')
     expect(() => generationHierarchyRequest(source, 'library', { ...options, count: '1.5' }, candidates)).toThrow('整数')
   })
 
@@ -65,7 +65,7 @@ it('exposes the same preflight readiness used by buttons and actual requests', (
   const ready = generationHierarchyReadiness('library', options, candidates)
   expect(ready.canDraw).toBe(true)
   expect(ready.selection.nodes).toHaveLength(3)
-  for (const configuration of [{ ...options, selectedIds: [] }, { ...options, selectedIds: [99] }, { ...options, count: '4' }, { ...options, count: '' }]) {
+  for (const configuration of [{ ...options, selectedIds: [] }, { ...options, selectedIds: [99] }, { ...options, count: '4', allowRepeat: false }, { ...options, count: '' }]) {
     const readiness = generationHierarchyReadiness('library', configuration, candidates)
     expect(readiness.canDraw).toBe(false)
     expect(() => generationHierarchyRequest(source, 'library', configuration, candidates)).toThrow(readiness.message!)

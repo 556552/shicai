@@ -2,7 +2,7 @@ import { createMaterialCategoryIndex } from '../materialLibraryCategories'
 import { isMaterialGroupUsable, materialHierarchyAvailable, materialHierarchyLibraries as selectLibraries, materialHierarchyModules, resolveMaterialHierarchySelection } from '../../shared/materialHierarchy.mjs'
 
 export { materialHierarchyAvailable, materialHierarchyModules, resolveMaterialHierarchySelection }
-import type { MaterialCategory, MaterialGroup } from './appSupport'
+import { DEFAULT_GENERATION_COUNT, type MaterialCategory, type MaterialGroup } from './appSupport'
 import type { MaterialHierarchyTrace, MaterialNodeContentMode, MaterialNodeDrawResult } from './materialHierarchyTypes'
 
 export type MaterialHierarchyStage = {
@@ -15,7 +15,7 @@ export type MaterialHierarchyStage = {
 }
 
 export function createMaterialHierarchyStage(): MaterialHierarchyStage {
-  return { selectedIds: null, count: '1', seed: '', allowRepeat: false, result: null }
+  return { selectedIds: null, count: String(DEFAULT_GENERATION_COUNT), seed: '', allowRepeat: true, result: null }
 }
 
 export function materialHierarchyLibraries(

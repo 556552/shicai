@@ -1,5 +1,5 @@
 import type { SmartSeparatorMode } from '../documentImport'
-import { MAX_GENERATION_COUNT, type MaterialItem } from './appSupport'
+import { DEFAULT_GENERATION_COUNT, MAX_GENERATION_COUNT, type MaterialItem } from './appSupport'
 import type { MaterialSectionExportFormat, MaterialSectionSplitMode } from './materialSectionRandom'
 
 export const MATERIAL_SECTION_RANDOM_PREFERENCES_KEY = 'random-token-studio-material-section-random-preferences'
@@ -19,8 +19,8 @@ export const DEFAULT_MATERIAL_SECTION_RANDOM_PREFERENCES: MaterialSectionRandomP
   version: 1,
   splitMode: 'major',
   smartMode: 'conservative',
-  generationCount: 1,
-  allowRepeat: false,
+  generationCount: DEFAULT_GENERATION_COUNT,
+  allowRepeat: true,
   separator: '---',
   customHeadingRuleText: '',
   exportFormat: 'txt',
@@ -42,7 +42,8 @@ export function normalizeMaterialSectionRandomPreferences(
     generationCount: Number.isFinite(count)
       ? Math.min(MAX_GENERATION_COUNT, Math.max(1, count))
       : DEFAULT_MATERIAL_SECTION_RANDOM_PREFERENCES.generationCount,
-    allowRepeat: Boolean(value.allowRepeat),
+    // 未保存的偏好使用统一默认；显式关闭重复的设置仍然保留。
+    allowRepeat: typeof value.allowRepeat === 'boolean' ? value.allowRepeat : DEFAULT_MATERIAL_SECTION_RANDOM_PREFERENCES.allowRepeat,
     separator: typeof value.separator === 'string' && value.separator.trim()
       ? value.separator.slice(0, 80)
       : DEFAULT_MATERIAL_SECTION_RANDOM_PREFERENCES.separator,
