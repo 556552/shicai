@@ -197,6 +197,11 @@
 }
 .material-library-layer { padding: 0; z-index: var(--apple-z-scrim); min-height: 100dvh; }
 
+/* 全屏结果由弹窗正文滚动，卡片容器随内容撑开，让滚轮和续显按钮共用同一滚动区。 */
+.generation-hierarchy-fullscreen { display: flex; flex-direction: column; min-height: 100%; gap: var(--apple-space-2); }
+.generation-hierarchy-fullscreen > .result-ambient-panel > .ambient-content,
+.generation-hierarchy-fullscreen .generation-hierarchy-grid { overflow: visible; }
+
 /* 逐层返回只淡入内容，最后退出时让全屏面板与遮罩一起淡出。 */
 @media (prefers-reduced-motion: no-preference) {
   .native-dialog-overlay.generation-hierarchy-layer > .native-dialog { animation: none; }

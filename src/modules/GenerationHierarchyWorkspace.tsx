@@ -327,7 +327,7 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
       {current.fullscreen ? <NativeButton variant="primary" disabled={disabledReason(current) !== null} onClick={() => generate(current)}>{current.source.kind === 'category' ? '重新抽取素材库' : '重新抽取模块'}</NativeButton> : null}
       {progress ? <><span role="status">{progress.label} · {progress.current}/{progress.total}</span><NativeButton disabled={progress.cancelDisabled} onClick={progress.onCancel}>取消生成</NativeButton></> : pending || busy ? <span role="status">正在生成，请稍候…</span> : null}
     </>}>
-      <div key={dialogViewKey} ref={dialogPage} className={`generation-hierarchy-view${current.fullscreen ? '' : ' generation-stage-shell'}`} tabIndex={-1} style={current.fullscreen ? { display: 'flex', flexDirection: 'column', height: '100%', gap: 'var(--apple-space-2)' } : undefined}>
+      <div key={dialogViewKey} ref={dialogPage} className={`generation-hierarchy-view ${current.fullscreen ? 'generation-hierarchy-fullscreen' : 'generation-stage-shell'}`} tabIndex={-1}>
       {current.fullscreen ? <>{notice()}{results(current, true)}</> : <div className="generator-workspace-page generator-home-page generation-stage-page">
         {settings(current)}
         {/* eslint-disable-next-line react-hooks/refs -- 内容渲染器仅将生成回调绑定到事件，不在渲染时执行它。 */}
