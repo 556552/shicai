@@ -37,6 +37,7 @@ import {
 } from '../ui/native'
 import { NativeContextMenu } from '../ui/NativeContextMenu'
 import type { DbConfig, MaterialCategory, MaterialGroup } from './appSupport'
+import { isMaterialGroupContainer, isMaterialGroupUsable } from '../../shared/materialHierarchy.mjs'
 import type { MaterialGroupCreationOptions, MaterialHierarchyLibraryRequest } from './materialHierarchyTypes'
 import {
   readMaterialCategoryParentPreference,
@@ -150,6 +151,10 @@ export function MaterialLibraryWorkspace({
   const [handledLibraryRequest, setHandledLibraryRequest] = useState<number | null>(null)
   const newGroupNameHelpId = useId()
   const [newGroupCategoryId, setNewGroupCategoryId] = useState<number | null>(null)
+  const [newGroupParentId, setNewGroupParentId] = useState<number | null>(null)
+  const [creatingGroupPending, setCreatingGroupPending] = useState(false)
+  const [createGroupError, setCreateGroupError] = useState('')
+  const groupCreationPending = useRef(false)
   const [newCategoryName, setNewCategoryName] = useState('')
   const [newCategoryParentId, setNewCategoryParentId] = useState<number | null>(null)
   const [creatingGroup, setCreatingGroup] = useState(false)
@@ -171,7 +176,6 @@ export function MaterialLibraryWorkspace({
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [graphWorkbenchOpen, setGraphWorkbenchOpen] = useState(false)
   const newCategoryNameRef = useRef<HTMLInputElement | null>(null)
-  const createGroupTriggerRef = useRef<HTMLButtonElement | null>(null)
   const createCategoryTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [outlineBranches, setOutlineBranches] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   const sidebarResizeRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(null)
@@ -217,6 +221,11 @@ export function MaterialLibraryWorkspace({
     () => new Map(categories.map((category) => [category.id, categoryIndex.path(category.id)])),
     [categories, categoryIndex],
   )
+  const newGroupParent = groups.find((group) => group.id === newGroupParentId)
+  const missingGroupParent = newGroupParentId !== null && (!isMaterialGroupContainer(newGroupParent) || !isMaterialGroupUsable(newGroupParent))
+  const groupCreationBusy = busy || creatingGroupPending
+  const groupCreationDisabled = groupCreationBusy || !statusOk || missingGroupParent
+  const groupCreationCategoryId = newGroupParent ? newGroupParent.categoryId ?? null : newGroupCategoryId
   const rememberedCategoryParentId = resolveMaterialCategoryParentPreference(rememberedCategoryParent, categories, categoryIndex)
   const effectiveNewCategoryParentId = newCategoryParentId !== null
     && categories.some((category) => category.id === newCategoryParentId)
@@ -278,16 +287,22 @@ export function MaterialLibraryWorkspace({
     return () => resize.disconnect()
   }, [hierarchyContext])
 
+  // 焦点由 NativeDialog 恢复到实际入口，兼容总览、父库和空态按钮。
   function closeGroupCreation() {
     setCreatingGroup(false)
     setNewGroupName('')
     setNewGroupDescription('')
-    window.requestAnimationFrame(() => createGroupTriggerRef.current?.focus())
+    setCreateGroupError('')
   }
 
-  function startGroupCreation() {
-    setNewGroupCategoryId(categoryIdForNewGroup(effectiveCategoryFilter))
-    setNewGroupContentMode('direct')
+  function startGroupCreation(categoryId = categoryIdForNewGroup(effectiveCategoryFilter), options?: MaterialGroupCreationOptions) {
+    if (groupCreationBusy || !statusOk) return
+    setNewGroupCategoryId(categoryId)
+    setNewGroupParentId(options?.parentGroupId ?? null)
+    setNewGroupContentMode(options?.parentGroupId != null ? 'direct' : options?.contentMode ?? 'direct')
+    setNewGroupName('')
+    setNewGroupDescription('')
+    setCreateGroupError('')
     setCreatingGroup(true)
   }
 
@@ -336,13 +351,33 @@ export function MaterialLibraryWorkspace({
 
   async function createGroup() {
     const name = newGroupName.trim()
-    if (!name || busy || !statusOk) return
-    const categoryId = categories.some((category) => category.id === newGroupCategoryId) ? newGroupCategoryId : null
-    if (await onCreateGroup(name, categoryId, newGroupDescription.trim(), { contentMode: newGroupContentMode })) {
+    if (!name || groupCreationDisabled || groupCreationPending.current) return
+    const categoryId = categories.some((category) => category.id === groupCreationCategoryId) ? groupCreationCategoryId : null
+    const contentMode = newGroupParentId !== null ? 'direct' : newGroupContentMode
+    // 同步锁覆盖连续点击和 Enter；失败保留草稿，所有入口共用创建与导航流程。
+    groupCreationPending.current = true
+    setCreatingGroupPending(true)
+    setCreateGroupError('')
+    try {
+      if (!await onCreateGroup(name, categoryId, newGroupDescription.trim(), { contentMode, parentGroupId: newGroupParentId })) {
+        setCreateGroupError('创建失败，请检查提示后重试，已填写的内容会保留。')
+        return
+      }
       setCatalogSearch('')
       showCategory(categoryId ?? 'unclassified')
-      if (newGroupContentMode === 'modules') showHierarchy({ categoryFilter: categoryId ?? 'unclassified', libraryName: name })
+      if (contentMode === 'modules' || hierarchyContext) {
+        // 成功后定位新库或其父库，清除旧搜索；普通库和小库由创建动作打开内容弹窗。
+        showHierarchy({ categoryFilter: categoryId ?? 'unclassified',
+          ...(contentMode === 'modules' ? { libraryName: name } : newGroupParentId !== null ? { libraryId: newGroupParentId } : {}),
+          requestVersion: (hierarchyContext?.requestVersion ?? 0) + 1,
+        })
+      }
       closeGroupCreation()
+    } catch (reason) {
+      setCreateGroupError(reason instanceof Error ? reason.message : '创建失败，请重试')
+    } finally {
+      groupCreationPending.current = false
+      setCreatingGroupPending(false)
     }
   }
 
@@ -569,11 +604,10 @@ export function MaterialLibraryWorkspace({
             </NativeButton>
             <NativeButton
               className="native-action-button primary material-library-create-toggle"
-              ref={createGroupTriggerRef}
               type="button"
               title="新建素材库"
               aria-expanded={creatingGroup}
-              onClick={startGroupCreation}
+              onClick={() => startGroupCreation()}
               disabled={!statusOk || busy}
             >
               <Plus size={16} />
@@ -582,72 +616,82 @@ export function MaterialLibraryWorkspace({
           </div>
         )}
       />
-
-      {creatingGroup ? (
-        <DialogPortal>
-          <NativeDialog
-            className="material-library-create-dialog workspace-form-dialog"
-            overlayClassName="workspace-form-dialog-overlay"
-            label="创建素材库"
-            title="创建素材库"
-            aria-busy={busy}
-            data-dialog-busy={busy}
-            onClose={busy ? undefined : closeGroupCreation}
-            footer={<>
-              <NativeButton variant="primary" onClick={createGroup} busy={busy} disabled={!newGroupName.trim() || !statusOk}>创建并打开</NativeButton>
-              <NativeButton onClick={closeGroupCreation} disabled={busy}>取消</NativeButton>
-            </>}
-          >
-            <div className="dialog-form-fields">
-              <label>
-                <span>素材库形式</span>
-                <NativeMenu aria-label="新素材库形式" value={newGroupContentMode} onChange={(event) => setNewGroupContentMode(event.target.value as 'direct' | 'modules')} disabled={!statusOk || busy}>
-                  <option value="direct">直接存放素材</option>
-                  <option value="modules">包含素材库</option>
-                </NativeMenu>
-              </label>
-              <label className="workspace-field-with-hint">
-                <span>素材库名称</span>
-                <NativeTextField
-                  value={newGroupName}
-                  onChange={(event) => setNewGroupName(event.target.value)}
-                  onKeyDown={(event) => {
-                    // Safari 的候选词确认可能只有 229，不能提前创建素材库。
-                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.repeat) return
-                    if (event.key === 'Enter') {
-                      event.preventDefault()
-                      void createGroup()
-                    }
-                  }}
-                  aria-label="新素材库名称"
-                  aria-describedby={newGroupNameHelpId}
-                  placeholder="新素材库"
-                  disabled={!statusOk || busy}
-                  autoFocus
-                />
-                <small className="helper-text" id={newGroupNameHelpId}>名称和分类都可以稍后修改</small>
-              </label>
-              <label>
-                <span>所属分类</span>
-                <NativeMenu
-                  aria-label="新素材库所属分类"
-                  value={categories.some((category) => category.id === newGroupCategoryId) ? newGroupCategoryId ?? '' : ''}
-                  onChange={(event) => setNewGroupCategoryId(event.target.value ? Number(event.target.value) : null)}
-                  disabled={!statusOk || busy}
-                >
-                  <option value="">未分类</option>
-                  {allCategoryRows.map(({ category }) => <option value={category.id} key={category.id}>{categoryPaths.get(category.id) ?? category.name}</option>)}
-                </NativeMenu>
-              </label>
-              <label className="workspace-description-field">
-                <span>说明（可选）</span>
-                <NativeTextArea className="native-text-area material-library-description-editor" value={newGroupDescription} onChange={(event) => setNewGroupDescription(event.target.value)} maxLength={2000} rows={3} disabled={!statusOk || busy} />
-              </label>
-            </div>
-          </NativeDialog>
-        </DialogPortal>
-      ) : null}
     </>
+  }
+
+  // 总览、大库和小库复用同一创建弹窗，避免页面内展开表单造成布局跳动。
+  function renderGroupCreation() {
+    return creatingGroup ? (
+      <DialogPortal>
+        <NativeDialog
+          className="material-library-create-dialog workspace-form-dialog"
+          overlayClassName="workspace-form-dialog-overlay"
+          label="创建素材库"
+          title="创建素材库"
+          aria-busy={groupCreationBusy}
+          data-dialog-busy={groupCreationBusy}
+          onClose={closeGroupCreation}
+          footer={(requestClose) => <>
+            <NativeButton variant="primary" onClick={createGroup} busy={groupCreationBusy} disabled={!newGroupName.trim() || groupCreationDisabled}>创建并打开</NativeButton>
+            <NativeButton onClick={requestClose} disabled={groupCreationBusy}>取消</NativeButton>
+          </>}
+        >
+          <div className="dialog-form-fields">
+            {newGroupParentId === null ? <label>
+              <span>素材库形式</span>
+              <NativeMenu aria-label="新素材库形式" value={newGroupContentMode} onChange={(event) => setNewGroupContentMode(event.target.value as 'direct' | 'modules')} disabled={groupCreationDisabled}>
+                <option value="direct">直接存放素材</option>
+                <option value="modules">包含素材库</option>
+              </NativeMenu>
+            </label> : null}
+            <label className="workspace-field-with-hint">
+              <span>素材库名称</span>
+              <NativeTextField
+                value={newGroupName}
+                onChange={(event) => setNewGroupName(event.target.value)}
+                onKeyDown={(event) => {
+                  // Safari 的候选词确认可能只有 229，不能提前创建素材库。
+                  if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.repeat) return
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    void createGroup()
+                  }
+                }}
+                aria-label="新素材库名称"
+                aria-describedby={newGroupNameHelpId}
+                placeholder="新素材库"
+                maxLength={80}
+                disabled={groupCreationDisabled}
+                autoFocus
+              />
+              <small className="helper-text" id={newGroupNameHelpId}>{newGroupParentId !== null ? '小素材库归入当前大素材库，分类随大素材库保持一致' : '名称和分类都可以稍后修改'}</small>
+            </label>
+            {newGroupParentId !== null ? <label>
+              <span>所属大素材库</span>
+              <NativeTextField aria-label="所属大素材库" value={newGroupParent?.name ?? '素材库已不可用'} readOnly />
+            </label> : null}
+            {newGroupParentId === null ? <label>
+              <span>所属分类</span>
+              <NativeMenu
+                aria-label="新素材库所属分类"
+                value={categories.some((category) => category.id === groupCreationCategoryId) ? groupCreationCategoryId ?? '' : ''}
+                onChange={(event) => setNewGroupCategoryId(event.target.value ? Number(event.target.value) : null)}
+                disabled={groupCreationDisabled}
+              >
+                <option value="">未分类</option>
+                {allCategoryRows.map(({ category }) => <option value={category.id} key={category.id}>{categoryPaths.get(category.id) ?? category.name}</option>)}
+              </NativeMenu>
+            </label> : null}
+            <label className="workspace-description-field">
+              <span>说明（可选）</span>
+              <NativeTextArea className="native-text-area material-library-description-editor" value={newGroupDescription} onChange={(event) => setNewGroupDescription(event.target.value)} maxLength={2000} rows={3} disabled={groupCreationDisabled} />
+            </label>
+            {missingGroupParent ? <p className="helper-text" role="alert">所属大素材库已不可用，请关闭后重新选择。</p> : null}
+            {createGroupError ? <p className="helper-text" role="alert">{createGroupError}</p> : null}
+          </div>
+        </NativeDialog>
+      </DialogPortal>
+    ) : null
   }
 
   function renderBrowser(
@@ -942,12 +986,14 @@ export function MaterialLibraryWorkspace({
   }
   // 复用路由已显示的 Suspense 边界，首次进入层级时保留完整总览，等待内容就绪再切换。
   if (hierarchyContext) return <section {...pageScrollProps} className="workspace-module-page material-library-page material-hierarchy-page" aria-label="素材库结构管理">
-    <MaterialHierarchyWorkspace key={hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} categoryIndex={categoryIndex} initialCategoryFilter={hierarchyContext.categoryFilter} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} renderBrowser={renderBrowser} onCategoryChange={showCategory} includeDescendants={includeDescendants} onToggleDescendants={toggleDescendants} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} onReorderGroup={onReorderGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => showHierarchy(null)} onCreateGroup={onCreateGroup} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
+    <MaterialHierarchyWorkspace key={hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} categoryIndex={categoryIndex} initialCategoryFilter={hierarchyContext.categoryFilter} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} renderBrowser={renderBrowser} onCategoryChange={showCategory} includeDescendants={includeDescendants} onToggleDescendants={toggleDescendants} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} onReorderGroup={onReorderGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => showHierarchy(null)} onRequestCreateGroup={startGroupCreation} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
+    {renderGroupCreation()}
   </section>
 
   return (
     <section {...pageScrollProps} className="workspace-module-page material-library-page">
       {renderOverview()}
+      {renderGroupCreation()}
       {renderBrowser(
 
         <div className={showOnboarding ? 'material-library-catalog onboarding-visible' : 'material-library-catalog'}>
@@ -1100,10 +1146,10 @@ export function MaterialLibraryWorkspace({
                   ? '在当前大类新建素材库，或进入整理模式归入已有素材库。'
                   : statusOk
                     ? '先创建一个素材库，再导入文本、图片或文档素材。'
-                    : '连接恢复前仍可尝试创建；如果失败，等就绪后刷新再试。'}
-                action={searching ? undefined : groups.length ? <NativeButton className="native-action-button primary" type="button" onClick={startGroupCreation} disabled={busy || !statusOk}>在当前大类新建素材库</NativeButton> : (
+                    : '连接恢复后可新建素材库，或尝试载入示例数据。'}
+                action={searching ? undefined : groups.length ? <NativeButton className="native-action-button primary" type="button" onClick={() => startGroupCreation()} disabled={busy || !statusOk}>在当前大类新建素材库</NativeButton> : (
                   <div className="empty-guide-actions">
-                    <NativeButton className="native-action-button primary" type="button" onClick={startGroupCreation} disabled={busy}>
+                    <NativeButton className="native-action-button primary" type="button" onClick={() => startGroupCreation()} disabled={busy || !statusOk}>
                       <Plus size={16} />
                       <span>创建第一个素材库</span>
                     </NativeButton>

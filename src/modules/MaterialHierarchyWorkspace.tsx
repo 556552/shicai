@@ -43,7 +43,7 @@ type Props = {
   onTogglePinGroup: (id: number) => unknown
   onReorderGroup: MaterialLibraryReorderAction
   onClose: () => void
-  onCreateGroup: (name: string, categoryId: number | null, description?: string, options?: MaterialGroupCreationOptions) => Promise<boolean>
+  onRequestCreateGroup: (categoryId: number | null, options: MaterialGroupCreationOptions) => void
   onMoveGroup: (id: number, parentGroupId: number | null, categoryId?: number | null) => Promise<boolean>
   onOpenGroup: (id: number, event?: MouseEvent<HTMLButtonElement>) => void | Promise<void>
   onRenameGroup: (id: number, name: string, description?: string) => Promise<boolean>
@@ -56,7 +56,7 @@ const categoryFilterField: CSSProperties = { display: 'grid', minWidth: 0, gap: 
 const boundedMenu: CSSProperties = { width: '100%', minWidth: 0 }
 
 /** 素材库仅管理分类、父库、模块和素材；抽取配置与生成结果由生成模块管理。 */
-export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, initialCategoryFilter, initialLibraryId, initialLibraryName, includeDescendants, onToggleDescendants, renderBrowser, onCategoryChange, busy, statusOk, pageSize, selectedGroupId, pinnedGroupIds, groupOrderIds, viewPreference, onViewPreferenceChange, onTogglePinGroup, onReorderGroup, onClose, onCreateGroup, onMoveGroup, onOpenGroup, onRenameGroup, onDeleteGroup, onCopyGroup, onArchiveGroup }: Props) {
+export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, initialCategoryFilter, initialLibraryId, initialLibraryName, includeDescendants, onToggleDescendants, renderBrowser, onCategoryChange, busy, statusOk, pageSize, selectedGroupId, pinnedGroupIds, groupOrderIds, viewPreference, onViewPreferenceChange, onTogglePinGroup, onReorderGroup, onClose, onRequestCreateGroup, onMoveGroup, onOpenGroup, onRenameGroup, onDeleteGroup, onCopyGroup, onArchiveGroup }: Props) {
   const [categoryFilter, setCategoryFilter] = useState(initialCategoryFilter)
   const filter = typeof categoryFilter === 'number' && !categories.some((category) => category.id === categoryFilter) ? 'all' : categoryFilter
   const categoryId = categoryIdForNewGroup(filter)
@@ -68,15 +68,11 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
   const [visibleCount, setVisibleCount] = useState(pageSize)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const [creating, setCreating] = useState(false)
-  const [newName, setNewName] = useState('')
-  const [newMode, setNewMode] = useState<'direct' | 'modules'>('modules')
   const [movingId, setMovingId] = useState('')
   const [movingOpen, setMovingOpen] = useState(false)
   const [contextMenu, setContextMenu] = useState<{ group: MaterialGroup; x: number; y: number } | null>(null)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editName, setEditName] = useState('')
-  const [createdGroupKey, setCreatedGroupKey] = useState<{ name: string; parentId: number | null } | null>(null)
   const [browseContexts, setBrowseContexts] = useState(() => new Map<number | null, { search: string; visibleCount: number }>())
   const actionPending = useRef(false)
   const byId = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups])
@@ -84,8 +80,6 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
   const library = isMaterialGroupContainer(selectedLibrary) && isMaterialGroupUsable(selectedLibrary, byId) ? selectedLibrary : undefined
   const missingLibrary = libraryId !== null && !library
   const targetCategoryId = library ? library.categoryId ?? null : categoryId
-  const createdGroup = createdGroupKey ? groups.find((group) => group.name === createdGroupKey.name
-    && (group.parentGroupId ?? null) === createdGroupKey.parentId && (group.categoryId ?? null) === targetCategoryId) : undefined
   const libraries = useMemo(() => libraryId !== null ? materialHierarchyModules(groups, libraryId)
     : materialGroupsForCategory(groups, filter, categories, includeDescendants, categoryIndex)
       .filter((group) => group.parentGroupId == null && isMaterialGroupUsable(group)
@@ -96,7 +90,7 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
   const filtered = useMemo(() => filterMaterialLibraryGroups(orderedLibraries, search), [orderedLibraries, search])
   const searching = Boolean(search.trim())
   const disabled = busy || pending || !statusOk
-  const libraryOrderDisabled = disabled || editingId !== null || creating || movingOpen
+  const libraryOrderDisabled = disabled || editingId !== null || movingOpen
   const visibleGroups = filtered.slice(0, visibleCount)
   const { nodes, rootRef, rowProps, handleProps } = useMaterialLibraryReorder({
     visibleGroups, pinnedIds: pinned, preference: viewPreference,
@@ -106,7 +100,7 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
   const containers = groups.filter((group) => isMaterialGroupContainer(group) && isMaterialGroupUsable(group, byId))
 
   function resetEditing() {
-    setCreating(false); setEditingId(null); setMovingId(''); setMovingOpen(false); setContextMenu(null); setError(''); setCreatedGroupKey(null)
+    setEditingId(null); setMovingId(''); setMovingOpen(false); setContextMenu(null); setError('')
   }
 
   function resetBrowse() {
@@ -138,7 +132,9 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
   }
 
   function startCreation() {
-    setCreating(true); setNewName(''); setCreatedGroupKey(null)
+    if (disabled || missingLibrary) return
+    // 所有层级交给总览的同一弹窗，父库内只创建直接存放素材的小库。
+    onRequestCreateGroup(targetCategoryId, { contentMode: library || mode === 'direct' ? 'direct' : 'modules', parentGroupId: library?.id ?? null })
   }
 
   function groupPath(group: MaterialGroup) {
@@ -164,20 +160,6 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
   function moveGroup(id: number, parentGroupId: number | null) {
     void manage(async () => {
       if (await onMoveGroup(id, parentGroupId, parentGroupId === null ? targetCategoryId : undefined)) setMovingId('')
-    })
-  }
-
-  function createGroup() {
-    if (!newName.trim()) return
-    void manage(async () => {
-      if (await onCreateGroup(newName.trim(), targetCategoryId, undefined, {
-        contentMode: library ? 'direct' : newMode, parentGroupId: library?.id ?? null, openAfterCreate: false,
-      })) {
-        // 新建结果不受此前的搜索遮挡；下一步入口不依赖列表是否已翻到该条。
-        setCreatedGroupKey({ name: newName.trim(), parentId: library?.id ?? null })
-        setNewName(''); setCreating(false); setSearch(''); setVisibleCount(pageSize)
-        if (!library) setMode(newMode)
-      }
     })
   }
 
@@ -230,7 +212,7 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
   const overview = <WorkspacePageOverview module="materials" eyebrow="内容资产" title={library?.name ?? '素材库'} description={`${libraries.length} 个素材库 · ${materialTotal} 条素材`} actions={<div className="material-library-header-actions">
       <NativeButton className="native-action-button" onClick={() => { if (libraryId === null) onClose(); else returnToLibraries() }} disabled={disabled}><ArrowLeft size={16} />{libraryId === null ? '返回素材库' : '返回库列表'}</NativeButton>
       {library ? <><NativeButton className="native-action-button" style={{ paddingInline: 'var(--apple-space-2)' }} onClick={(event) => showMenu(library, event)} disabled={disabled}><MoreHorizontal size={16} />管理当前素材库</NativeButton><NativeButton className="native-action-button" aria-expanded={movingOpen} onClick={() => setMovingOpen(!movingOpen)} disabled={disabled}><FolderInput size={16} />迁入素材库</NativeButton></> : null}
-      {!missingLibrary ? <NativeButton className="native-action-button primary material-library-create-toggle" onClick={() => { if (creating) setCreating(false); else startCreation() }} disabled={disabled}><Plus size={16} />{creating ? '取消新建' : '新建素材库'}</NativeButton> : null}
+      {!missingLibrary ? <NativeButton className="native-action-button primary material-library-create-toggle" onClick={startCreation} aria-haspopup="dialog" disabled={disabled}><Plus size={16} />新建素材库</NativeButton> : null}
     </div>} />
   const catalog = <div className="material-library-catalog" aria-busy={pending}>
     {missingLibrary ? <NativeEmptyState title="素材库已移出或不可用" description="返回库列表重新选择。" /> : <>
@@ -247,12 +229,6 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
         <div style={categoryFilterField}><NativeMenu aria-label="选择迁入的已有素材库" style={boundedMenu} value={movingId} onChange={(event) => setMovingId(event.target.value)} disabled={disabled}><option value="">选择要迁入的素材库</option>{movableGroups.map((group) => <option value={group.id} key={group.id}>{groupPath(group)}</option>)}</NativeMenu></div>
         <NativeButton onClick={() => moveGroup(Number(movingId), library.id)} disabled={disabled || !movingId}>确认迁入</NativeButton><NativeButton onClick={() => setMovingOpen(false)} disabled={disabled}>取消</NativeButton>
       </div> : null}
-      {creating ? <div className="dialog-form-fields" role="group" aria-label="新建素材库"><div className="material-library-view-toolbar">
-        <NativeTextField aria-label="新素材库名称" placeholder="名称" value={newName} maxLength={80} onChange={(event) => setNewName(event.target.value)} disabled={disabled} autoFocus onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && !event.repeat) createGroup() }} />
-        {!library ? <NativeMenu aria-label="新建素材库形式" value={newMode} onChange={(event) => setNewMode(event.target.value as 'direct' | 'modules')} disabled={disabled}><option value="modules">包含素材库</option><option value="direct">直接存放素材</option></NativeMenu> : null}
-        <NativeButton variant="primary" onClick={createGroup} disabled={disabled || !newName.trim()}>创建</NativeButton>
-      </div><p className="helper-text">{library || newMode === 'direct' ? '创建后进入素材库，录入或导入素材。' : '创建后可在其中新建或迁入素材库，再整理素材。'}</p></div> : null}
-      {createdGroup ? <div className="material-library-view-toolbar" role="status"><span>已创建「{createdGroup.name}」</span><NativeButton onClick={(event) => enter(createdGroup, event)} disabled={disabled}>{isMaterialGroupContainer(createdGroup) ? '进入管理素材库' : '进入录入素材'}</NativeButton></div> : null}
       {library && editingId === library.id ? <div className="material-library-card">{nameEditor(library)}{nameEditorActions()}</div> : null}
       {error ? <p className="helper-text" role="alert">{error}</p> : null}
       <div className="material-library-grid" data-view={viewPreference.view} role="group" aria-label="素材库列表" ref={rootRef}>
