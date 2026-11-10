@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 import { transform } from 'lightningcss'
-import { extname, join, relative } from 'node:path'
+import { dirname, extname, join, relative } from 'node:path'
 import ts from 'typescript'
 import { extractInlineScriptHashes } from '../server/runtime/inline-script-csp.mjs'
 
@@ -1089,9 +1089,48 @@ function scanDismissContract() {
   )
   if (!animated.size) return
   const wired = new Set()
+  const nativeDialogSource = readFileSync(join(SRC_ROOT, 'ui/NativeDialog.tsx'), 'utf8')
+  const nativeDialogWired = /\buseDismissTransition\s*\(/.test(nativeDialogSource)
+    && ['className', 'overlayClassName'].every((prop) =>
+      new RegExp(`nativeClassNames\\([^)]*\\b${prop}\\b[^)]*\\bclosing\\s*&&\\s*['"]closing['"]`).test(nativeDialogSource))
   for (const absolute of listFiles(SRC_ROOT)) {
     if (extname(absolute) !== '.tsx') continue
     const source = readFileSync(absolute, 'utf8')
+    // 公共组件负责退场；只接受真实导入及可关闭的调用，普通节点和同名组件不能冒充驱动。
+    if (nativeDialogWired && source.includes('NativeDialog')) {
+      const sourceFile = ts.createSourceFile(absolute, source, ts.ScriptTarget.Latest, true)
+      const dialogBindings = new Set()
+      for (const statement of sourceFile.statements) {
+        if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier) || statement.importClause?.isTypeOnly) continue
+        const target = join(dirname(absolute), statement.moduleSpecifier.text).replace(/\.[jt]sx?$/, '')
+        if (![join(SRC_ROOT, 'ui/native'), join(SRC_ROOT, 'ui/NativeDialog')].includes(target)) continue
+        const bindings = statement.importClause?.namedBindings
+        if (!bindings || !ts.isNamedImports(bindings)) continue
+        for (const binding of bindings.elements) {
+          if (!binding.isTypeOnly && (binding.propertyName ?? binding.name).text === 'NativeDialog') dialogBindings.add(binding.name.text)
+        }
+      }
+      const visit = (node) => {
+        if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && dialogBindings.has(node.tagName.getText(sourceFile))) {
+          const attributes = node.attributes.properties.filter(ts.isJsxAttribute)
+          const valueOf = (name) => {
+            const init = attributes.find((attribute) => attribute.name.getText(sourceFile) === name)?.initializer
+            return init && ts.isJsxExpression(init) ? init.expression : init
+          }
+          const onClose = valueOf('onClose')
+          const behavior = valueOf('closeBehavior')
+          if (onClose && !['undefined', 'null', 'false'].includes(onClose.getText(sourceFile))
+            && !(behavior && ts.isStringLiteral(behavior) && behavior.text === 'navigate')) {
+            for (const attribute of attributes) {
+              if (!['className', 'overlayClassName'].includes(attribute.name.getText(sourceFile))) continue
+              for (const token of collectJsxTagClassTokens(attribute)) if (animated.has(token)) wired.add(token)
+            }
+          }
+        }
+        ts.forEachChild(node, visit)
+      }
+      visit(sourceFile)
+    }
     if (!/useDismissTransition|useOverlayPresence|dismissOverlayElement/.test(source)) continue
     // 类名常由模板串拼出（`quote-manager${closing ? ' closing' : ''}`），按类名允许的字符切词才能取到。
     for (const literal of extractStringLiterals(source)) {

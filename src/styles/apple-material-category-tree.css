@@ -44,14 +44,14 @@
 @container material-category-tree (max-width: 20rem) {
   .category-outline-row[data-category-key^="category:"]:not([aria-level="1"], [aria-level="2"]) {
     --material-category-tools-column: 1 / -1;
-    --material-category-idle-tools-display: inline-flex;
+    --material-category-tools-display: inline-flex;
   }
 }
 
 @container material-category-tree (max-width: 14.5rem) {
   .category-outline-row {
     --material-category-tools-column: 1 / -1;
-    --material-category-idle-tools-display: inline-flex;
+    --material-category-tools-display: inline-flex;
   }
 }
 
@@ -79,7 +79,7 @@
 @media (hover: hover) and (pointer: fine) {
   /* 另起一行时先留出操作空间，悬停和拖动不会改变落点。 */
   .material-library-page .material-category-outline .category-outline-row:not(:hover, :focus-within) > .category-outline-actions:not(:has([aria-expanded="true"], select)) {
-    display: var(--material-category-idle-tools-display, none);
+    display: var(--material-category-tools-display, none);
     visibility: hidden;
   }
 }

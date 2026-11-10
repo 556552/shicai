@@ -3,7 +3,8 @@
 .result-fullscreen .preview-extension-anchor .native-popover { width: min(390px, calc(100vw - 32px)); padding: 0; overflow: auto; background: var(--apple-immersive-content-surface); color: var(--apple-immersive-text); border-color: var(--apple-immersive-separator); border-radius: var(--apple-radius-panel); }
 .preview-extension-panel .native-button { color: var(--apple-immersive-text); border-color: var(--apple-immersive-separator); }
 .preview-extension-panel .native-button:not(.native-button-primary) { background: var(--apple-immersive-fill-strong); }
-.preview-extension-panel { display: grid; gap: var(--apple-space-3); width: min(390px, calc(100vw - 32px)); padding: var(--apple-space-4); color: var(--apple-immersive-text); font-size: var(--apple-type-subheadline); white-space: normal; }
+/* 内容沿用浮层实际宽度，包含原生 max-width 与边框，避免桌面和窄屏横向滚动。 */
+.preview-extension-panel { display: grid; gap: var(--apple-space-3); padding: var(--apple-space-4); color: var(--apple-immersive-text); font-size: var(--apple-type-subheadline); white-space: normal; }
 .preview-extension-panel :is(p, dl) { margin: 0; line-height: var(--apple-leading-body); }
 .preview-extension-panel :is(small, dt) { color: var(--apple-immersive-text-secondary); }
 .preview-extension-panel small { display: block; line-height: var(--apple-leading-body); }
