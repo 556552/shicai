@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createMaterialCategoryIndex } from '../materialLibraryCategories'
 import type { DbConfig, MaterialCategory } from './appSupport'
 import {
   MATERIAL_CATEGORY_SIDEBAR_DEFAULT_WIDTH,
@@ -67,5 +68,28 @@ describe('material category outline preference', () => {
     }, storage)
     expect([...resolveCollapsedMaterialCategoryIds(preference, categories)]).toEqual([2])
     expect(readMaterialCategoryOutlinePreference('outline', storage)).toEqual(preference)
+  })
+
+  it.each([false, true])('preserves large-directory collapse state (storage unavailable: %s)', (storageFails) => {
+    const directory = Array.from({ length: 2500 }, (_, index) => [
+      { id: index * 2 + 1, name: `分类 ${index}`, parentId: null, sortOrder: index },
+      { id: index * 2 + 2, name: '子分类', parentId: index * 2 + 1, sortOrder: 0 },
+    ]).flat() as MaterialCategory[]
+    const index = createMaterialCategoryIndex(directory)
+    const initial = { collapsed: null, sidebarWidth: 260 }
+    const collapsed = [...resolveCollapsedMaterialCategoryIds(initial, directory, index)]
+      .map((id) => ({ id, path: index.path(id) }))
+    const storage = storageFails ? { getItem: () => null, setItem: () => { throw new Error('storage unavailable') } } : new MemoryStorage()
+    // 打开第一项只能改变该项；超过旧截断位置的分支也必须继续支持折叠和恢复。
+    const expected = collapsed.slice(1)
+    let preference = writeMaterialCategoryOutlinePreference('large-outline', { ...initial, collapsed: expected }, storage)
+    expect(preference.collapsed).toHaveLength(expected.length)
+    expect([...resolveCollapsedMaterialCategoryIds(preference, directory, index)]).toEqual(expected.map((entry) => entry.id))
+    const last = expected.at(-1)!
+    preference = writeMaterialCategoryOutlinePreference('large-outline', { ...preference, collapsed: expected.filter((entry) => entry.id !== last.id) }, storage)
+    expect(resolveCollapsedMaterialCategoryIds(preference, directory, index).has(last.id)).toBe(false)
+    preference = writeMaterialCategoryOutlinePreference('large-outline', { ...preference, collapsed: [...preference.collapsed!, last] }, storage)
+    expect([...resolveCollapsedMaterialCategoryIds(preference, directory, index)]).toEqual(expected.map((entry) => entry.id))
+    if (!storageFails) expect(readMaterialCategoryOutlinePreference('large-outline', storage)).toEqual(preference)
   })
 })

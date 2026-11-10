@@ -12,6 +12,7 @@ import { NativeButton } from './NativeButton'
 import { ReorderHandle } from './ReorderHandle'
 import { nativeClassNames } from './nativeClassNames'
 import { useCategoryOutlineMobile } from './useCategoryOutlineMobile'
+import { WindowedOutlineRows } from './WindowedOutlineRows'
 import { useCategoryOutlineReorder, type CategoryOutlineReorder } from './useCategoryOutlineReorder'
 
 const MAX_VISUAL_DEPTH = 8
@@ -54,7 +55,7 @@ export function CategoryOutline({
   canReorder,
   reorderDisabled = false,
 }: CategoryOutlineProps) {
-  const { rootRef, rowProps, handleProps, handleKeyDown: handleReorderKeyDown, clearTarget } = useCategoryOutlineReorder(nodes, onReorder, canReorder, reorderDisabled)
+  const { rootRef, rowProps, handleProps, draggingKey, handleKeyDown: handleReorderKeyDown, clearTarget } = useCategoryOutlineReorder(nodes, onReorder, canReorder, reorderDisabled)
   const mobileLayout = useCategoryOutlineMobile() && !treeOnly
   // 两种布局共用导航状态，仅挂载当前视图，避免大目录产生隐藏的重复行。
   const visibleNodes = useMemo(() => mobileLayout ? [] : visibleCategoryOutlineNodes(nodes), [nodes, mobileLayout])
@@ -230,6 +231,8 @@ export function CategoryOutline({
 
   const mobileParent = mobileParentKey ? nodeByKey.get(mobileParentKey) : undefined
   const mobileNodes = mobileLayout ? nodes.filter((node) => node.parentKey === mobileParentKey) : []
+  // 程序定位、内联编辑与拖动源必须保留挂载，离屏窗口不抢走焦点或指针捕获。
+  const activeKeys = [focusedKey, selectedKey, draggingKey, ...nodes.filter((node) => Boolean(node.content)).map((node) => node.key)]
   return (
     <div
       className={nativeClassNames('category-outline', `category-outline-${density}`, className)}
@@ -240,9 +243,10 @@ export function CategoryOutline({
       }}
     >
       {/* 空分类没有 treeitem，使用命名组保留上下文，避免声明一棵无节点的树。 */}
-      {!mobileLayout ? <div className="category-outline-tree" role={visibleNodes.length ? 'tree' : 'group'} aria-label={ariaLabel} aria-multiselectable={visibleNodes.length && selectedKeys ? true : undefined} style={treeOnly ? { display: 'grid' } : undefined}>
-        {visibleNodes.map(renderDesktopNode)}
-      </div> : null}
+      {!mobileLayout ? <WindowedOutlineRows className="category-outline-tree" items={visibleNodes} renderRow={renderDesktopNode}
+        activeKeys={activeKeys} layoutKey={`desktop:${density}:${wrapLabels}`}
+        containerProps={{ role: visibleNodes.length ? 'tree' : 'group', 'aria-label': ariaLabel, 'aria-multiselectable': visibleNodes.length && selectedKeys ? true : undefined, style: treeOnly ? { display: 'grid' } : undefined }}
+      /> : null}
       {mobileLayout ? <div className="category-outline-mobile" role="group" aria-label={ariaLabel}>
         <div className="category-outline-mobile-level">
           {mobileParent ? (
@@ -261,8 +265,8 @@ export function CategoryOutline({
             <strong title={mobileParent?.path ?? mobileRootLabel}>{mobileParent?.label ?? mobileRootLabel}</strong>
           </span>
         </div>
-        <div className="category-outline-mobile-list" role="list">
-          {mobileNodes.map((node) => {
+        <WindowedOutlineRows className="category-outline-mobile-list" items={mobileNodes} activeKeys={activeKeys}
+          layoutKey={`mobile:${mobileParentKey}:${density}`} containerProps={{ role: 'list' }} renderRow={(node) => {
             // 手机端与桌面统一由行高亮表达选中，不再重复展示尾部对号。
             const selected = selectedKeys?.has(node.key) ?? selectedKey === node.key
             return (
@@ -304,8 +308,7 @@ export function CategoryOutline({
                 {renderActions(node)}
               </div>
             )
-          })}
-        </div>
+          }} />
       </div> : null}
     </div>
   )

@@ -50,13 +50,14 @@ function normalizePreference(value: unknown): MaterialCategoryOutlinePreference 
     ? value as Record<string, unknown>
     : {}
   const collapsedSource = Array.isArray(source.collapsed) ? source.collapsed : []
+  // 折叠项对应完整目录，截断会让一次操作意外展开其余分支。
   const collapsed = collapsedSource.flatMap((entry) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return []
     const candidate = entry as Record<string, unknown>
     if (typeof candidate.id !== 'number' || !Number.isInteger(candidate.id) || candidate.id <= 0) return []
     if (typeof candidate.path !== 'string' || !candidate.path.trim()) return []
     return [{ id: candidate.id, path: candidate.path.trim().slice(0, 4000) }]
-  }).slice(0, 2000)
+  })
   return {
     collapsed: Array.isArray(source.collapsed) ? collapsed : null,
     sidebarWidth: clampMaterialCategorySidebarWidth(Number(source.sidebarWidth)),

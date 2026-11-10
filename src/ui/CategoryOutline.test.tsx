@@ -11,6 +11,20 @@ const nodes: CategoryOutlineNode[] = [
 ]
 
 describe('CategoryOutline', () => {
+  it('bounds large initial trees while retaining an offscreen selection and complete sibling metadata', () => {
+    const large = Array.from({ length: 12000 }, (_, index) => ({
+      key: `large-${index}`, parentKey: null, depth: 0, expanded: false, hasChildren: false, label: `分类 ${index}`,
+    }))
+    const html = renderToStaticMarkup(<CategoryOutline ariaLabel="大目录" nodes={large} selectedKey="large-11999"
+      onSelect={() => undefined} onToggle={() => undefined} />)
+    expect((html.match(/role="treeitem"/g) ?? []).length).toBeLessThanOrEqual(120)
+    expect(html).toContain('分类 0')
+    expect(html).toContain('分类 11999')
+    expect(html).toContain('aria-setsize="12000"')
+    expect(html).toContain('aria-posinset="12000"')
+    expect(html).toContain('aria-selected="true"')
+  })
+
   it('hides every descendant of a collapsed branch without limiting data depth', () => {
     expect(visibleCategoryOutlineNodes(nodes).map((node) => node.key)).toEqual(['1', '4'])
   })

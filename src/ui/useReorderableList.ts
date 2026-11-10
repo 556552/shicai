@@ -232,5 +232,5 @@ export function useReorderableList(
     }
   }
 
-  return { rootRef, rowProps, handleProps, handleKeyDown, clearTarget: () => setTarget(null) }
+  return { rootRef, rowProps, handleProps, draggingKey, handleKeyDown, clearTarget: () => setTarget(null) }
 }
