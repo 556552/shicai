@@ -37,6 +37,7 @@ import { createReadingCommands } from './domain/reading.mjs'
 import { createPersonalKnowledgeCommands } from './domain/personal-knowledge.mjs'
 import { createSourcesCommands } from './domain/sources.mjs'
 import { createLearningCommands } from './domain/learning.mjs'
+import { createReliableRandomCommands } from './domain/reliable-random.mjs'
 import { createCompetitionCommands } from './domain/competition.mjs'
 import { createFeedbackCommands } from './domain/feedback.mjs'
 import { createRelationsCommands } from './domain/relations.mjs'
@@ -290,6 +291,7 @@ const commands = mergeCommandDomains({
   personalKnowledge: createPersonalKnowledgeCommands(commandContext),
   learning: createLearningCommands(commandContext),
   competition: createCompetitionCommands(commandContext),
+  reliableRandom: createReliableRandomCommands(commandContext),
   feedback: createFeedbackCommands(commandContext),
   relations: createRelationsCommands(commandContext),
   workflows: createWorkflowsCommands(commandContext),

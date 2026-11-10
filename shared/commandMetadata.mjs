@@ -1,5 +1,9 @@
 // 中文注释：读写分类是审计、失效通知和客户端缓存的共同事实来源，禁止在各运行时重复维护。
 export const READ_COMMAND_NAMES = [
+  'list_reliable_random_sessions',
+  'get_reliable_random_session',
+  'list_reliable_random_draws',
+  'replay_reliable_random_draw',
   'load_personal_knowledge',
   'load_competition_trend',
   'load_competition_cohort',
@@ -89,6 +93,13 @@ export const READ_COMMAND_NAMES = [
 ]
 
 export const RETRYABLE_COMMAND_NAMES = [
+  'list_reliable_random_sessions',
+  'get_reliable_random_session',
+  'list_reliable_random_draws',
+  'replay_reliable_random_draw',
+  'create_reliable_random_session',
+  'draw_reliable_random',
+  'close_reliable_random_session',
   'load_personal_knowledge',
   'load_competition_trend',
   'advance_competition_round',

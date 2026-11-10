@@ -4,6 +4,8 @@ import { libraryFileOwnerGroupIdsSql } from './library-file-backup.mjs'
 
 export async function assertBackupSourceBudget(conn, assetMode) {
   const sources = [
+    `SELECT COUNT(*) * 768 + COALESCE(SUM(OCTET_LENGTH(name) + OCTET_LENGTH(config_json) + OCTET_LENGTH(state_json)), 0) AS bytes FROM reliable_random_sessions`,
+    `SELECT COUNT(*) * 768 + COALESCE(SUM(OCTET_LENGTH(snapshot_json) + OCTET_LENGTH(result_json)), 0) AS bytes FROM reliable_random_draws`,
     `SELECT COUNT(*) * 256 + COALESCE(SUM(OCTET_LENGTH(entries_json)), 0) AS bytes FROM personal_knowledge_collections`,
     `SELECT COUNT(*) * 512 + COALESCE(SUM(OCTET_LENGTH(cohort_uid) + OCTET_LENGTH(config_json)), 0) AS bytes FROM competition_cohorts`,
     // 预算覆盖装配时读取的每个集合，媒体二进制另由 MAX_BACKUP_ASSET_BYTES 限制。

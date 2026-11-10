@@ -8,6 +8,7 @@ import { insertMaterialSourceArtifact } from './source-artifacts.mjs'
 import { createLibraryFilesSchema } from './library-file-schema.mjs'
 import { createLibraryFileReadSessionsSchema } from './library-file-read-sessions.mjs'
 import { createClipboardSchema, createClipboardCollectorSchema } from './clipboard-schema.mjs'
+import { createReliableRandomSchema } from './reliable-random-schema.mjs'
 import { createCompetitionSchema } from './competition-schema.mjs'
 import { createCompetitionCohortSchema } from './competition-cohort-schema.mjs'
 import { createCompetitionTrendSchema } from './competition-trend-schema.mjs'
@@ -4315,6 +4316,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v88-20261107-r1',
     implementationHash: '642b5785feac51ce4e9afa72ac2c27fca4de6a86096c8594ee31941746732115',
     up: addGenerationPresetRuleSnapshot,
+  },
+  {
+    version: 89,
+    name: 'transactional_reliable_random_sessions',
+    fingerprint: 'schema-v89-20261110-r1',
+    implementationHash: 'c64d2dea7852f2632cfc59e70cd154848dab5d5d358559d22a3bcdf321f43eac',
+    up: createReliableRandomSchema,
   },
 ].map((migration) => Object.freeze({
   ...migration,

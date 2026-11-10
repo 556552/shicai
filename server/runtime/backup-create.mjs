@@ -23,6 +23,7 @@ import {
 import { loadBackupTimers } from './backup-timers.mjs'
 import { loadBackupActionCounters } from './backup-action-counters.mjs'
 import { loadBackupPersonalKnowledge } from './backup-personal-knowledge.mjs'
+import { loadBackupReliableRandom } from './reliable-random-backup.mjs'
 import { loadBackupCompetitionData } from './competition-cohort-backup.mjs'
 import { loadBackupLocalAutomationRecipes } from './backup-local-automation.mjs'
 import { assertBackupSourceBudget } from './backup-budget.mjs'
@@ -55,6 +56,7 @@ async function collectBackupSnapshot(conn, options = {}) {
   const actionCounters = await loadBackupActionCounters(conn)
   const personalKnowledge = await loadBackupPersonalKnowledge(conn)
   const competition = await loadBackupCompetitionData(conn)
+  const reliableRandom = await loadBackupReliableRandom(conn)
   // 只备份启用中的配方定义；设备、配对、计划与任务属于本机运行态，其中还含代理令牌与配对码摘要，不出库。
   const localAutomationRecipes = await loadBackupLocalAutomationRecipes(conn)
   // 历史来源工件受独立快照预算约束；此处只收集字节，连接释放后才实际压缩写盘。
@@ -65,5 +67,5 @@ async function collectBackupSnapshot(conn, options = {}) {
   const userConfig = await loadBackupUserConfig(conn, preparedMaterials, settingsRows.smartViewRows)
 
   return { settings, libraryFileRows, historyRows, backgroundRows, quoteMemoryRows, learningFeedbackRows,
-    workflowRows, settingsRows, timerRows, actionCounters, personalKnowledge, competition, localAutomationRecipes, preparedMaterials, userConfig, archiveEntries }
+    workflowRows, settingsRows, timerRows, actionCounters, personalKnowledge, competition, reliableRandom, localAutomationRecipes, preparedMaterials, userConfig, archiveEntries }
 }

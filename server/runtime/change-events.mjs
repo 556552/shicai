@@ -16,6 +16,7 @@ const FULL_INVALIDATION_COMMANDS = new Set([
 const FULL_INVALIDATION_RESOURCES = [
   'personal-knowledge',
   'competition',
+  'reliable-random',
   'clipboard',
   'access',
   'action-counter',
@@ -49,6 +50,7 @@ const FULL_INVALIDATION_RESOURCES = [
 // 中包含 item，模糊匹配会把一次暂存误判为标签和素材变化，触发整套首屏数据重算。
 const RESOURCE_COMMANDS = new Map(Object.entries({
   'personal-knowledge': ['save_personal_knowledge'],
+  'reliable-random': ['create_reliable_random_session', 'draw_reliable_random', 'close_reliable_random_session'],
   competition: ['create_competition_run', 'advance_competition_round', 'compare_competition_run', 'delete_competition_run'],
   clipboard: ['save_clipboard_state', 'append_clipboard_captures', 'create_clipboard_collector_pairing', 'claim_clipboard_collector_pairing', 'revoke_clipboard_collector_device'],
   files: [

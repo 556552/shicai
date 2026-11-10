@@ -18,6 +18,7 @@ import { restoreBackupWorkflowInstances } from './backup-restore-workflows.mjs'
 import { restoreBackupTimers } from './backup-timers.mjs'
 import { restoreBackupActionCounters } from './backup-action-counters.mjs'
 import { prepareBackupPersonalKnowledge, restoreBackupPersonalKnowledge } from './backup-personal-knowledge.mjs'
+import { prepareReliableRandomRestore, restoreBackupReliableRandom } from './reliable-random-backup.mjs'
 import { prepareCompetitionRestore, restoreBackupCompetitionRuns } from './competition-backup.mjs'
 import { prepareCompetitionCohorts, restoreBackupCompetitionCohorts } from './competition-cohort-backup.mjs'
 import { restoreBackupLocalAutomation } from './backup-local-automation.mjs'
@@ -46,11 +47,11 @@ export async function restoreBackupData(conn, backup, options = {}) {
       throw new Error('备份语录库结构不正确')
     }
   }
+  const preparedReliableRandom = prepareReliableRandomRestore(backup)
   const preparedPersonalKnowledge = prepareBackupPersonalKnowledge(backup)
   const preparedCompetitionRuns = prepareCompetitionRestore(backup)
   const preparedCompetitionCohorts = prepareCompetitionCohorts(backup, preparedCompetitionRuns)
   const restoreFallbackDateTime = new Date().toISOString().slice(0, 19).replace('T', ' ')
-
   const writtenPaths = []
   const requireBackupAssetBuffer = await prepareBackupRestoreAssets(backup, options)
   const oldLibraryRows = await loadBackupLibraryFileRows(conn)
@@ -147,6 +148,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
     await conn.query('DELETE FROM competition_cohorts')
     await restoreBackupCompetitionRuns(conn, preparedCompetitionRuns)
     await restoreBackupCompetitionCohorts(conn, preparedCompetitionCohorts)
+    await restoreBackupReliableRandom(conn, preparedReliableRandom)
     // 恢复会连同设备与配对一起清空：旧库遗留的代理令牌不得在换库后继续可用。
     await restoreBackupLocalAutomation(conn, backup)
 

@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { ReliableInput, ReliableSession, ReliableSessionSummary, ReliableDraw, ReliableDrawSummary, ReliablePage, ReliablePageQuery } from './reliableRandomClient'
 import type { PersonalKnowledgeKind, PersonalKnowledgeResponse } from './personalKnowledgeTypes'
 import type { CompetitionInput } from '../../shared/competition.mjs'
 import type { CompetitionTrendPage, CompetitionTrendQuery } from '../../shared/competitionTrend.mjs'
@@ -1349,5 +1350,17 @@ export function useClipboardCollectorBackend() {
     list: (options?: BackendRequestOptions) => callBackend<{ devices: ClipboardCollectorDevice[] }>('list_clipboard_collector_devices', {}, options),
     createPairing: (deviceLabel: string, options?: BackendRequestOptions) => callBackend<ClipboardCollectorPairing>('create_clipboard_collector_pairing', { deviceLabel, platform: 'macos', expiresInMinutes: 5 }, options),
     revoke: (deviceId: string, options?: BackendRequestOptions) => callBackend('revoke_clipboard_collector_device', { deviceId }, options),
+  }), [])
+}
+
+export function useReliableRandomBackend() {
+  return useMemo(() => ({
+    create: (payload: { requestId: string; input: ReliableInput }) => callBackend<ReliableSession>('create_reliable_random_session', payload, { maxAttempts: 1 }),
+    list: (query: ReliablePageQuery = {}) => callBackend<ReliablePage<ReliableSessionSummary>>('list_reliable_random_sessions', query),
+    get: (id: number) => callBackend<ReliableSession>('get_reliable_random_session', { id }),
+    draw: (sessionId: number, requestId: string) => callBackend<ReliableDraw>('draw_reliable_random', { sessionId, requestId }, { maxAttempts: 1 }),
+    history: (sessionId: number, query: ReliablePageQuery = {}) => callBackend<ReliablePage<ReliableDrawSummary>>('list_reliable_random_draws', { sessionId, ...query }),
+    replay: (id: number) => callBackend<{ verified: boolean; draw: ReliableDraw }>('replay_reliable_random_draw', { id }),
+    close: (id: number) => callBackend<{ closed: boolean }>('close_reliable_random_session', { id }),
   }), [])
 }

@@ -10,7 +10,7 @@ import { populateBackupLibraryFiles } from './library-file-backup.mjs'
 
 export async function populateBackupData(snapshot, options) {
   const { settings, libraryFileRows, historyRows, backgroundRows, quoteMemoryRows, learningFeedbackRows,
-    workflowRows, settingsRows, timerRows, actionCounters, personalKnowledge, competition, localAutomationRecipes, preparedMaterials, userConfig, archiveEntries } = snapshot
+    workflowRows, settingsRows, timerRows, actionCounters, personalKnowledge, competition, reliableRandom, localAutomationRecipes, preparedMaterials, userConfig, archiveEntries } = snapshot
   const { assetMode = 'base64', zipFiles } = options
   for (const entry of archiveEntries) {
     options.signal?.throwIfAborted()
@@ -64,7 +64,7 @@ export async function populateBackupData(snapshot, options) {
     }),
     ...learningFeedback, materialRelationTypes: materials.materialRelationTypes,
     materialRelations: materials.materialRelations, actionCounters, personalKnowledge, ...userConfig,
-    localAutomationRecipes, ...competition, ...timerRows,
+    localAutomationRecipes, reliableRandom, ...competition, ...timerRows,
     ...(options.label ? { label: options.label } : {}),
   }
   // 保留恢复端完整载荷上界；流式计量包含标签与转义，不在主线程整份stringify。

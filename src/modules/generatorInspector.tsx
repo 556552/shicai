@@ -58,6 +58,9 @@ import {
   type RandomStatsPanelProps,
 } from './randomPanels'
 const GenerationItemScopeDialog = lazy(() => import('./GenerationItemScopeDialog').then((module) => ({ default: module.GenerationItemScopeDialog })))
+const loadReliableRandom = (retry: boolean) => retry
+  ? import('./ReliableRandomPanel?retry').then((module) => module.ReliableRandomPanel)
+  : import('./ReliableRandomPanel').then((module) => module.ReliableRandomPanel)
 const loadSimpleGeneration = (retry: boolean) => retry
   ? import('./SimpleGenerationPanel?retry').then((module) => module.SimpleGenerationPanel)
   : import('./SimpleGenerationPanel').then((module) => module.SimpleGenerationPanel)
@@ -924,8 +927,14 @@ export function GeneratorInspector({
   simulation,
   stats,
 }: GeneratorInspectorProps) {
+  const [reliableOpen, setReliableOpen] = useState(false)
+  // 严格会话独立于当前素材来源，临时素材和逐层生成也可进入。
+  const reliableTools = <>
+    <NativeButton aria-expanded={reliableOpen} onClick={() => setReliableOpen(value => !value)}>严格抽奖与历史重演</NativeButton>
+    {reliableOpen ? <DeferredComponent load={loadReliableRandom} componentProps={{}} label="严格抽奖" /> : null}
+  </>
   // 节点规则属于当前步骤，避免侧栏继续编辑此前素材内容的来源与随机规则。
-  if (nodeGeneration) return <div className="tab-page generator-page module-inspector-page"><NativeEmptyState title="素材库生成设置" description={<>{nodeGeneration.summary}<br />在当前生成设置中调整数量、候选和固定种子。</>} /></div>
+  if (nodeGeneration) return <div className="tab-page generator-page module-inspector-page"><NativeEmptyState title="素材库生成设置" description={<>{nodeGeneration.summary}<br />在当前生成设置中调整数量、候选和固定种子。</>} />{reliableTools}</div>
   const displayControls = (
     <>
       <ResultDisplayModeToggle mode={display.mode} onChange={display.onModeChange} />
@@ -939,6 +948,7 @@ export function GeneratorInspector({
     <GenerationBasicsPanel {...basics} /><GenerationOptionsPanel {...options} />
     <label><span>固定随机种子</span><BufferedTextField value={rule.randomSeed} onValueChange={rule.onRandomSeedChange} placeholder="留空则每次随机" /></label>
     <div className="generation-display-settings">{displayControls}</div>
+    {reliableTools}
   </div>
 
   return (
@@ -995,6 +1005,7 @@ export function GeneratorInspector({
             <RandomStatsPanel {...stats} />
             <RandomSimulationPanel {...simulation} />
             <RandomFairnessAnalysisPanel {...fairness} />
+            {reliableTools}
           </>
         )}
       />

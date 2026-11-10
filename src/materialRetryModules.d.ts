@@ -28,3 +28,7 @@ declare module '*generatorInspector?retry' {
   export const GeneratorSourcePicker: typeof import('./modules/generatorInspector')['GeneratorSourcePicker']
   export const GeneratorWorkspaceOverview: typeof import('./modules/generatorInspector')['GeneratorWorkspaceOverview']
 }
+
+declare module '*ReliableRandomPanel?retry' {
+  export const ReliableRandomPanel: typeof import('./modules/ReliableRandomPanel').ReliableRandomPanel
+}
