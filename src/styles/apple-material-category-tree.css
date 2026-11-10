@@ -126,7 +126,10 @@
 
 .material-category-scope-bar > span {
   min-width: 0;
+  /* 分类操作出现前就保留触控按钮高度，避免下面的工具栏随选择上下跳动。 */
+  min-height: var(--apple-touch-height);
   display: grid;
+  align-content: center;
   gap: var(--apple-space-0-5);
 }
 

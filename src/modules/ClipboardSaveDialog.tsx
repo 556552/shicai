@@ -232,11 +232,11 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
 
   return (
     <DialogPortal>
-      <NativeDialog className="clipboard-save-dialog" overlayClassName="clipboard-save-overlay" label="保存剪贴板内容" aria-label="保存剪贴板内容" aria-labelledby={undefined} title={currentDialogTitle()} eyebrow={`已选 ${selectedCount} 条复制内容 · 每块保存为一条素材`} onClose={busy || creatingGroup ? undefined : props.onClose} data-dialog-busy={busy || creatingGroup ? 'true' : undefined} footer={(
+      <NativeDialog className="clipboard-save-dialog" overlayClassName="clipboard-save-overlay" label="保存剪贴板内容" aria-label="保存剪贴板内容" aria-labelledby={undefined} title={currentDialogTitle()} eyebrow={`已选 ${selectedCount} 条复制内容 · 每块保存为一条素材`} onClose={busy || creatingGroup ? undefined : props.onClose} data-dialog-busy={busy || creatingGroup ? 'true' : undefined} footer={(requestClose) => (
         <div className="clipboard-save-footer clipboard-button-row">
           {!conflict && !saveSummary ? <NativeButton className="native-action-button quiet" disabled={blocked || !selectedCount} title="取消这些内容的提醒，保留剪贴板历史和编辑草稿" onClick={props.onIgnoreSelected}><span>忽略本次所选 {selectedCount} 条</span></NativeButton> : null}
           <div className="clipboard-footer-actions clipboard-button-row">
-            <NativeButton className="native-action-button" disabled={busy || creatingGroup} onClick={props.onClose}>稍后处理</NativeButton>
+            <NativeButton className="native-action-button" disabled={busy || creatingGroup} onClick={requestClose}>稍后处理</NativeButton>
             <NativeButton className="native-action-button primary" busy={busy} disabled={blocked || reading || conflict || !selectedCount || !selectedGroup || Boolean(emptyCount || missingCount)} onClick={props.onSave}><span>{selectedRecords.some((record) => drafts[record.id]?.saveStatus === 'failed') ? '重试保存' : '保存'} {selectedCount} 条素材</span></NativeButton>
           </div>
         </div>

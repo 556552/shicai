@@ -95,10 +95,10 @@ export function GenerationItemScopeDialog({ scope, groups, categories, onApply, 
     <small style={{ color: 'var(--apple-text-secondary)' }}>{groupLabel(item.groupId)}</small>
   </span>
 
-  return <DialogPortal><NativeDialog className="generator-source-dialog generation-item-scope-dialog" overlayClassName="generator-source-backdrop" label="选择参与随机的素材" title="选择参与随机的素材" description="指定素材时，搜索、翻页和切换素材库都会保留已选项。" onClose={saving ? undefined : onClose} data-dialog-busy={saving} footer={<>
+  return <DialogPortal><NativeDialog className="generator-source-dialog generation-item-scope-dialog" overlayClassName="generator-source-backdrop" label="选择参与随机的素材" title="选择参与随机的素材" description="指定素材时，搜索、翻页和切换素材库都会保留已选项。" onClose={saving ? undefined : onClose} data-dialog-busy={saving} footer={(requestClose) => <>
     <span className="generator-source-summary"><small>生成范围</small><strong role="status">{mode === 'all' ? '当前范围全部可用素材参与' : `仅从已选 ${selected.size} 条素材生成`}</strong></span>
     <div className="generator-source-apply">
-      <NativeButton disabled={saving} onClick={onClose}>取消</NativeButton>
+      <NativeButton disabled={saving} onClick={requestClose}>取消</NativeButton>
       <NativeButton variant="primary" busy={saving} disabled={mode === 'selected' && !selected.size} onClick={() => void apply()}>应用素材范围</NativeButton>
     </div>
   </>}>

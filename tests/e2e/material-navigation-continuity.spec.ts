@@ -85,3 +85,42 @@ test('a newer catalog selection cancels a parent-library transition that is stil
     await expect(page.locator('.material-category-scope-bar strong')).toHaveText(selection)
   }
 })
+
+test('parent-library roundtrips restore the catalog reading position before paint on desktop and mobile', async ({ page, isMobile }) => {
+  await page.setViewportSize({ width: isMobile ? 390 : 1440, height: isMobile ? 844 : 1000 })
+  await openCategories(page, { groups })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const parent = page.locator('.material-library-grid [data-material-group-id="10"] .material-library-card-main')
+  await parent.scrollIntoViewIfNeeded()
+  const scroller = page.locator(isMobile ? '.workspace' : '.material-library-grid')
+  const before = await scroller.evaluate((node) => node.scrollTop)
+  expect(before).toBeGreaterThan(0)
+  await parent.click()
+  await expect(page.getByRole('heading', { name: '连续浏览父库', exact: true })).toBeVisible()
+  if (isMobile) {
+    // 手机由外层工作区滚动，父库不继承桌面为多排按钮保留的空白。
+    expect.soft(await page.locator('.workspace-page-header').evaluate((node) => (node as HTMLElement).style.minHeight)).toBe('')
+    expect.soft(await scroller.evaluate((node) => node.scrollTop)).toBe(0)
+  }
+  await page.evaluate((mobile) => {
+    const samples: Array<{ top: number; maximum: number }> = []
+    ;(window as unknown as { navigationScrollSamples: Array<{ top: number; maximum: number }> }).navigationScrollSamples = samples
+    let frames = 0
+    const sample = () => {
+      const returned = document.querySelector('.workspace-page-header h1')?.textContent === '素材库'
+      const node = document.querySelector(mobile ? '.workspace' : '.material-library-grid')
+      if (returned && node) samples.push({ top: node.scrollTop, maximum: node.scrollHeight - node.clientHeight })
+      if (++frames < 90) requestAnimationFrame(sample)
+    }
+    requestAnimationFrame(sample)
+  }, isMobile)
+  await page.getByRole('button', { name: '返回库列表', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '素材库', exact: true })).toBeVisible()
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  const samples = await page.evaluate(() => (window as unknown as { navigationScrollSamples: Array<{ top: number; maximum: number }> }).navigationScrollSamples)
+  expect(samples.length).toBeGreaterThan(0)
+  // 上层工具行更紧凑时允许浏览器钳制到新底部，第一帧就应到达可恢复的位置。
+  expect(samples.every(({ top, maximum }) => Math.abs(top - Math.min(before, maximum)) <= 1), JSON.stringify({ before, samples })).toBe(true)
+  const after = await scroller.evaluate((node) => ({ top: node.scrollTop, maximum: node.scrollHeight - node.clientHeight }))
+  expect(Math.abs(after.top - Math.min(before, after.maximum))).toBeLessThanOrEqual(1)
+})

@@ -5,7 +5,6 @@ import {
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
-  type UIEvent,
   lazy,
   Suspense,
   startTransition,
@@ -36,6 +35,7 @@ import { NativeContextMenu } from '../ui/NativeContextMenu'
 import type { DbConfig, MaterialCategory, MaterialGroup } from './appSupport'
 import { isMaterialGroupContainer, isMaterialGroupUsable } from '../../shared/materialHierarchy.mjs'
 import type { MaterialGroupCreationOptions, MaterialHierarchyLibraryRequest } from './materialHierarchyTypes'
+import { materialLibraryScrollContainer, readMaterialLibraryScroll, restoreMaterialLibraryScroll, type MaterialLibraryScrollPosition } from './materialLibraryNavigationScroll'
 import {
   readMaterialCategoryParentPreference,
   removeMaterialCategoryParentPreference,
@@ -142,10 +142,14 @@ export function MaterialLibraryWorkspace({
   const [newGroupName, setNewGroupName] = useState('')
   const [newGroupDescription, setNewGroupDescription] = useState('')
   const [newGroupContentMode, setNewGroupContentMode] = useState<'direct' | 'modules'>('direct')
-  const [hierarchyContext, setHierarchyContext] = useState<{ categoryFilter: MaterialCategoryFilter; libraryId?: number; libraryName?: string; requestVersion?: number; creationVersion?: number; focusOutline?: boolean } | null>(null)
+  const [hierarchyContext, setHierarchyContext] = useState<{ categoryFilter: MaterialCategoryFilter; libraryId?: number; libraryName?: string; requestVersion?: number; creationVersion?: number; focusOutline?: boolean; initialBrowseScroll?: MaterialLibraryScrollPosition } | null>(null)
   const pageRef = useRef<HTMLElement | null>(null)
   const navigationLayout = useRef({ width: 0, headerHeight: 0, pageScroll: 0, outlineScroll: 0 })
-  const showHierarchy = (context: typeof hierarchyContext) => startTransition(() => setHierarchyContext(context))
+  const overviewScroll = useRef({ page: 0, list: 0 })
+  const showHierarchy = (context: typeof hierarchyContext) => {
+    if (!hierarchyContext && context) Object.assign(overviewScroll.current, readMaterialLibraryScroll(pageRef.current))
+    startTransition(() => setHierarchyContext(context && !hierarchyContext ? { ...context, initialBrowseScroll: { ...overviewScroll.current } } : context))
+  }
   const [handledLibraryRequest, setHandledLibraryRequest] = useState<number | null>(null)
   const [newGroupCategoryId, setNewGroupCategoryId] = useState<number | null>(null)
   const [newGroupParentId, setNewGroupParentId] = useState<number | null>(null)
@@ -265,6 +269,10 @@ export function MaterialLibraryWorkspace({
     // 同宽度下保留总览头部的空间，按钮换行数变化不会推挤目录；尺寸改变后重新适配。
     const updateHeader = () => {
       const width = page.clientWidth
+      if (materialLibraryScrollContainer(page) !== page) {
+        header.style.minHeight = ''
+        return
+      }
       if (!hierarchyContext) {
         layout.width = width
         layout.headerHeight = header.getBoundingClientRect().height
@@ -274,10 +282,23 @@ export function MaterialLibraryWorkspace({
     // 层级界面按需加载会重挂载目录，提交前恢复浏览位置，避免先归零再由焦点滚回。
     const outline = page.querySelector<HTMLElement>('.material-category-list')
     if (outline) outline.scrollTop = layout.outlineScroll
-    page.scrollTop = layout.pageScroll
+    const container = materialLibraryScrollContainer(page)
+    restoreMaterialLibraryScroll(page, hierarchyContext
+      ? { page: container === page ? layout.pageScroll : 0, list: 0 }
+      : overviewScroll.current)
+    const list = page.querySelector('.material-library-grid')
+    const rememberScroll = (event: Event) => {
+      if (event.target === container) layout.pageScroll = container.scrollTop
+      // 总览等待懒模块时仍可滚动，保留最后阅读位置而不是点击瞬间的旧快照。
+      if (!hierarchyContext && (event.target === container || event.target === list)) {
+        overviewScroll.current.page = container.scrollTop
+        overviewScroll.current.list = list?.scrollTop ?? 0
+      }
+    }
+    container.addEventListener('scroll', rememberScroll, true)
     const resize = new ResizeObserver(updateHeader)
     resize.observe(page)
-    return () => resize.disconnect()
+    return () => { resize.disconnect(); container.removeEventListener('scroll', rememberScroll, true) }
   }, [hierarchyContext])
 
   // 焦点由 NativeDialog 恢复到实际入口，兼容总览、父库和空态按钮。
@@ -924,20 +945,14 @@ export function MaterialLibraryWorkspace({
     )
   }
 
-  const pageScrollProps = {
-    ref: pageRef,
-    onScroll: (event: UIEvent<HTMLElement>) => {
-      if (event.target === event.currentTarget) navigationLayout.current.pageScroll = event.currentTarget.scrollTop
-    },
-  }
   // 复用路由已显示的 Suspense 边界，首次进入层级时保留完整总览，等待内容就绪再切换。
-  if (hierarchyContext) return <section {...pageScrollProps} className="workspace-module-page material-library-page material-hierarchy-page" aria-label="素材库结构管理">
-    <MaterialHierarchyWorkspace key={hierarchyContext.creationVersion !== undefined ? `created:${hierarchyContext.creationVersion}` : hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} categoryIndex={categoryIndex} initialCategoryFilter={hierarchyContext.categoryFilter} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} renderBrowser={renderBrowser} onCategoryChange={showCategory} includeDescendants={includeDescendants} onToggleDescendants={toggleDescendants} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} onReorderGroup={onReorderGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => showHierarchy(null)} onRequestCreateGroup={startGroupCreation} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
+  if (hierarchyContext) return <section ref={pageRef} className="workspace-module-page material-library-page material-hierarchy-page" aria-label="素材库结构管理">
+    <MaterialHierarchyWorkspace key={hierarchyContext.creationVersion !== undefined ? `created:${hierarchyContext.creationVersion}` : hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} categoryIndex={categoryIndex} initialCategoryFilter={hierarchyContext.categoryFilter} initialLibraryId={hierarchyContext.libraryId} initialLibraryName={hierarchyContext.libraryName} initialBrowseScroll={hierarchyContext.initialBrowseScroll} renderBrowser={renderBrowser} onCategoryChange={showCategory} includeDescendants={includeDescendants} onToggleDescendants={toggleDescendants} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} onReorderGroup={onReorderGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => showHierarchy(null)} onRequestCreateGroup={startGroupCreation} onMoveGroup={onMoveGroup} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
     {renderGroupCreation()}
   </section>
 
   return (
-    <section {...pageScrollProps} className="workspace-module-page material-library-page">
+    <section ref={pageRef} className="workspace-module-page material-library-page">
       {renderOverview()}
       {renderGroupCreation()}
       {renderBrowser(

@@ -97,4 +97,16 @@ test('clipboard library creation preserves drafts on cancel and failure and only
   await expect(page.locator('.material-library-dialog')).toHaveCount(0)
   expect(creates.map((payload) => payload.name)).toEqual(['剪贴板新库', '剪贴板新库'])
   expect(saves).toBe(0)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  // 底部关闭与标题关闭共用退场，不能在动效开始前瞬间卸载。
+  const dismissal = await clipboard.evaluateHandle((element) => {
+    const root = element.closest('.native-dialog-overlay')!
+    let closing = false
+    const observer = new MutationObserver(() => { closing ||= root.classList.contains('closing') })
+    observer.observe(root, { attributes: true, attributeFilter: ['class'] })
+    return { finish() { observer.disconnect(); return closing } }
+  })
+  await clipboard.getByRole('button', { name: '稍后处理', exact: true }).click()
+  await expect(clipboard).toHaveCount(0)
+  expect(await dismissal.evaluate((observer) => observer.finish())).toBe(true)
 })

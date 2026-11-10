@@ -45,9 +45,9 @@ export function SmartSeparatorPreviewDialog({
         label="智能分隔预览"
         title="智能分隔预览"
         onClose={onCancel}
-        footer={(
+        footer={(requestClose) => (
           <>
-            <NativeButton variant="secondary" onClick={onCancel}>取消</NativeButton>
+            <NativeButton variant="secondary" onClick={requestClose}>取消</NativeButton>
             <NativeButton variant="secondary" onClick={() => onSaveSettings(settings)}>保存配置</NativeButton>
             <NativeButton variant="primary" disabled={!result.blockCount} onClick={onApply}>应用分隔</NativeButton>
           </>
@@ -185,9 +185,9 @@ export function ImportPreviewDialog({
         label={title}
         onClose={() => { if (!busy) onCancel() }}
         title={preview.fileName}
-        footer={(
+        footer={(requestClose) => (
           <>
-            <NativeButton disabled={busy} onClick={onCancel} variant="secondary">取消</NativeButton>
+            <NativeButton disabled={busy} onClick={requestClose} variant="secondary">取消</NativeButton>
             <NativeButton disabled={busy || acceptedCount === 0} onClick={() => void onConfirm()} variant="primary">
               确认导入
             </NativeButton>

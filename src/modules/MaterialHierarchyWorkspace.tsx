@@ -1,5 +1,5 @@
 import { ArrowLeft, FolderInput, MoreHorizontal, Plus } from 'lucide-react'
-import { useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { categoryIdForNewGroup, materialGroupsForCategory, type MaterialCategoryFilter, type MaterialCategoryIndex } from '../materialLibraryCategories'
 import { NativeButton, NativeEmptyState, NativeMenu, NativeTextField } from '../ui/native'
 import { isMaterialGroupContainer, isMaterialGroupUsable, materialHierarchyModules } from '../../shared/materialHierarchy.mjs'
@@ -12,7 +12,9 @@ import { MaterialLibraryCatalogScope, MaterialLibraryListHeading, MaterialLibrar
 import { orderMaterialGroups } from './materialGroupOrdering'
 import { filterMaterialLibraryGroups, sortMaterialLibraryGroups, type MaterialLibraryViewPreference } from './materialLibraryView'
 import type { MaterialGroupCreationOptions, MaterialNodeContentMode } from './materialHierarchyTypes'
+import { readMaterialLibraryScroll, restoreMaterialLibraryScroll, type MaterialLibraryScrollPosition } from './materialLibraryNavigationScroll'
 import { useMaterialLibraryReorder, type MaterialLibraryReorderAction } from './useMaterialLibraryReorder'
+import { useStableEvent } from './useAppEnvironment'
 
 type Props = {
   groups: MaterialGroup[]
@@ -32,6 +34,7 @@ type Props = {
   onCategoryChange: (filter: MaterialCategoryFilter) => void
   initialLibraryId?: number | null
   initialLibraryName?: string
+  initialBrowseScroll?: MaterialLibraryScrollPosition
   busy: boolean
   statusOk: boolean
   pageSize: number
@@ -56,7 +59,7 @@ const categoryFilterField: CSSProperties = { display: 'grid', minWidth: 0, gap: 
 const boundedMenu: CSSProperties = { width: '100%', minWidth: 0 }
 
 /** 素材库仅管理分类、父库、模块和素材；抽取配置与生成结果由生成模块管理。 */
-export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, initialCategoryFilter, initialLibraryId, initialLibraryName, includeDescendants, onToggleDescendants, renderBrowser, onCategoryChange, busy, statusOk, pageSize, selectedGroupId, pinnedGroupIds, groupOrderIds, viewPreference, onViewPreferenceChange, onTogglePinGroup, onReorderGroup, onClose, onRequestCreateGroup, onMoveGroup, onOpenGroup, onRenameGroup, onDeleteGroup, onCopyGroup, onArchiveGroup }: Props) {
+export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, initialCategoryFilter, initialLibraryId, initialLibraryName, initialBrowseScroll, includeDescendants, onToggleDescendants, renderBrowser, onCategoryChange, busy, statusOk, pageSize, selectedGroupId, pinnedGroupIds, groupOrderIds, viewPreference, onViewPreferenceChange, onTogglePinGroup, onReorderGroup, onClose, onRequestCreateGroup, onMoveGroup, onOpenGroup, onRenameGroup, onDeleteGroup, onCopyGroup, onArchiveGroup }: Props) {
   const [categoryFilter, setCategoryFilter] = useState(initialCategoryFilter)
   const filter = typeof categoryFilter === 'number' && !categories.some((category) => category.id === categoryFilter) ? 'all' : categoryFilter
   const categoryId = categoryIdForNewGroup(filter)
@@ -73,7 +76,8 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
   const [contextMenu, setContextMenu] = useState<{ group: MaterialGroup; x: number; y: number } | null>(null)
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editName, setEditName] = useState('')
-  const [browseContexts, setBrowseContexts] = useState(() => new Map<number | null, { search: string; visibleCount: number }>())
+  const [browseContexts, setBrowseContexts] = useState(() => new Map<number | null, { search: string; visibleCount: number; scroll: MaterialLibraryScrollPosition }>([[null, { search: '', visibleCount: pageSize, scroll: initialBrowseScroll ?? { page: 0, list: 0 } }]]))
+  const pendingScroll = useRef<MaterialLibraryScrollPosition | null>(null)
   const actionPending = useRef(false)
   const byId = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups])
   const selectedLibrary = byId.get(libraryId ?? 0)
@@ -96,6 +100,11 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
     visibleGroups, pinnedIds: pinned, preference: viewPreference,
     disabled: libraryOrderDisabled, onReorder: onReorderGroup,
   })
+  useLayoutEffect(() => {
+    if (!pendingScroll.current) return
+    restoreMaterialLibraryScroll(rootRef.current?.closest<HTMLElement>('.material-library-page') ?? null, pendingScroll.current)
+    pendingScroll.current = null
+  }, [libraryId, filter, rootRef])
   const movableGroups = groups.filter((group) => group.contentMode !== 'modules' && isMaterialGroupUsable(group, byId) && group.parentGroupId !== libraryId)
   const containers = groups.filter((group) => isMaterialGroupContainer(group) && isMaterialGroupUsable(group, byId))
 
@@ -112,9 +121,11 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
   }
 
   function changeLibrary(nextId: number | null) {
-    // 各层独立保留搜索与加载范围，返回时不混用其他父库的浏览条件。
+    // 各层独立保留搜索、加载范围与阅读位置，返回时不混用其他父库的浏览条件。
     const context = browseContexts.get(nextId)
-    setBrowseContexts((previous) => new Map(previous).set(libraryId, { search, visibleCount }))
+    const scroll = readMaterialLibraryScroll(rootRef.current?.closest<HTMLElement>('.material-library-page') ?? null)
+    setBrowseContexts((previous) => new Map(previous).set(libraryId, { search, visibleCount, scroll }))
+    pendingScroll.current = context?.scroll ?? { page: 0, list: 0 }
     setLibraryId(nextId); setSearch(context?.search ?? ''); setVisibleCount(context?.visibleCount ?? pageSize); resetEditing()
   }
 
@@ -123,21 +134,23 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
     const outsideScope = library && !materialGroupsForCategory([library], filter, categories, includeDescendants, categoryIndex).length
     changeLibrary(null)
     if (outsideScope) {
+      pendingScroll.current = { page: 0, list: 0 }
       const next = library.categoryId ?? 'unclassified'
       setCategoryFilter(next); onCategoryChange(next); setSearch(''); setVisibleCount(pageSize)
     }
   }
 
-  function selectCategory(next: MaterialCategoryFilter) {
+  const selectCategory = useStableEvent((next: MaterialCategoryFilter) => {
     if (disabled) return
     // 显式选择也同步到总览；返回当前分类时保留库列表的搜索与加载范围。
     onCategoryChange(next)
     if (libraryId !== null) changeLibrary(null)
     if (next === filter) return
+    pendingScroll.current = { page: 0, list: 0 }
     setCategoryFilter(next)
     setSearch('')
     resetBrowse()
-  }
+  })
 
   function startCreation() {
     if (disabled || missingLibrary) return
@@ -159,11 +172,11 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
     finally { actionPending.current = false; setPending(false) }
   }
 
-  function enter(group: MaterialGroup, event?: MouseEvent<HTMLButtonElement>) {
+  const enter = useStableEvent((group: MaterialGroup, event?: MouseEvent<HTMLButtonElement>) => {
     if (disabled) return
     if (!isMaterialGroupContainer(group)) { void onOpenGroup(group.id, event); return }
     if (group.id !== libraryId) changeLibrary(group.id)
-  }
+  })
 
   function moveGroup(id: number, parentGroupId: number | null) {
     void manage(async () => {

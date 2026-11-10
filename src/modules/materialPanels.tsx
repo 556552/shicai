@@ -25,8 +25,9 @@ import {
   type NativeSelectOption
 } from '../ui/native'
 import type { MaterialFieldSchema } from '../customFields'
-import { MOBILE_CHROME_QUERY, useMobileTabBarLayout } from './useAppEnvironment'
+import { MOBILE_CHROME_QUERY, useMobileTabBarLayout, useStableEvent } from './useAppEnvironment'
 import { useDialogA11y } from './dialogA11y'
+import { useDismissTransition } from '../ui/useDismissTransition'
 import { MaterialLibraryCreateDialog } from './MaterialLibraryCreateDialog'
 import type { MaterialMoveReceipt } from './useMaterialItemActions'
 
@@ -100,7 +101,8 @@ export type MaterialLibraryDialogProps = {
   header?: ReactNode
   label?: string
   manageFocus?: boolean
-  onEscape?: (root: HTMLElement) => void
+  closeBehavior?: 'dismiss' | 'navigate'
+  contentKey?: number | string
   onClose: () => void
   title: ReactNode
 }
@@ -113,18 +115,30 @@ export function MaterialLibraryDialog({
   header,
   label = '素材库内容',
   manageFocus = false,
-  onEscape,
+  closeBehavior = 'dismiss',
+  contentKey,
   onClose,
   title,
 }: MaterialLibraryDialogProps) {
   const leaveWorkspaceChrome = useMobileTabBarLayout()
   const overlayRef = useRef<HTMLElement>(null)
   const dialogId = useId()
-  useDialogA11y({ active: manageFocus, activeKey: dialogId, constrainToRef: overlayRef, onEscape: busy ? undefined : onEscape ?? onClose })
+  const { closing, requestClose: dismiss } = useDismissTransition(!busy && closeBehavior === 'dismiss' ? onClose : undefined)
+  const requestClose = useStableEvent(() => {
+    if (busy || closing) return
+    if (closeBehavior === 'navigate') onClose()
+    else {
+      // 关闭按钮、遮罩和 Escape 共用退场；同层文件返回只换内容，不卸载或重新入场。
+      if (overlayRef.current) overlayRef.current.inert = true
+      dismiss()
+    }
+  })
+  useDialogA11y({ active: manageFocus, activeKey: `${dialogId}:${contentKey ?? ''}`, constrainToRef: overlayRef, onEscape: requestClose })
   return (
     <DialogPortal>
       <section
-        className="material-library-dialog-overlay"
+        className={`material-library-dialog-overlay${closing ? ' closing' : ''}`}
+        inert={closing || undefined}
         ref={overlayRef}
         data-managed-native={manageFocus ? 'true' : undefined}
         role="dialog"
@@ -135,10 +149,10 @@ export function MaterialLibraryDialog({
         data-dialog-busy={busy ? 'true' : undefined}
         onMouseDown={
           (event) => {
-          if (!busy && event.target === event.currentTarget) onClose()
+          if (event.target === event.currentTarget) requestClose()
         }}
       >
-        <div className={`material-library-dialog${className ? ` ${className}` : ''}`}>
+        <div className={`material-library-dialog${className ? ` ${className}` : ''}${closing ? ' closing' : ''}`}>
           <header className="material-library-dialog-header">
             {header ?? <>
             <div>
@@ -151,8 +165,8 @@ export function MaterialLibraryDialog({
               type="button"
               title="关闭"
               aria-label="关闭素材库内容"
-              onClick={onClose}
-              disabled={busy}
+              onClick={requestClose}
+              disabled={busy || closing}
             >
               <NativeCloseIcon />
             </NativeButton>
@@ -319,9 +333,9 @@ function MaterialBatchActions({
       aria-busy={pending}
       data-dialog-busy={pending}
       onClose={pending ? undefined : () => setDialog(null)}
-      footer={<>
+      footer={(requestClose) => <>
         <NativeButton variant="primary" busy={saving} disabled={busy || invalid} aria-label={dialog === 'move' ? '确认移动' : undefined} onClick={submit}>{dialog === 'tag' ? '保存标签' : `移动${selectedCount}条素材`}</NativeButton>
-        <NativeButton disabled={pending} onClick={() => setDialog(null)}>取消</NativeButton>
+        <NativeButton disabled={pending} onClick={requestClose}>取消</NativeButton>
       </>}
     >
       <div className="dialog-form-fields">

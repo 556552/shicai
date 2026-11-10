@@ -77,30 +77,34 @@ select,
     animation: apple-backdrop-enter var(--apple-motion-fast) var(--apple-ease);
   }
 
+  /* 内容弹窗只改变透明度，避免桌面居中面板和移动全屏面板在开关时缩放、位移。 */
   .document-import-dialog,
   .import-report-dialog,
   .material-detail-dialog,
   .material-editor-dialog,
   .quote-manager,
   .memory-study-panel,
-  .native-sheet {
-    animation: apple-sheet-enter var(--apple-motion-standard) var(--apple-spring-real) both;
-  }
-
+  .material-library-dialog,
+  .system-settings-drawer,
   .confirm-dialog,
   .memory-timeline-dialog,
   .custom-fields-dialog,
-  .native-dialog,
+  .native-dialog {
+    animation: apple-backdrop-enter var(--apple-motion-standard) var(--apple-ease) both;
+  }
+
   .native-popover,
   .native-context-menu {
     animation: apple-pop-enter var(--apple-motion-standard) var(--apple-spring-real) both;
   }
 
-  .system-settings-drawer {
+  .native-sheet {
     animation: apple-sheet-enter var(--apple-motion-standard) var(--apple-spring-real) both;
   }
 
   .document-import-overlay,
+  .import-report-overlay,
+  .material-library-dialog-overlay,
   .confirm-overlay,
   .material-editor-overlay,
   .material-detail-overlay,
@@ -221,35 +225,43 @@ select,
 
 /* Apply to dialogs/sheets via JS-toggled .closing class before removal from DOM. */
 @media (prefers-reduced-motion: no-preference) {
-  .native-dialog.closing,
-  .confirm-dialog.closing,
-  .memory-timeline-dialog.closing,
-  .custom-fields-dialog.closing,
   .native-popover.closing,
   .native-context-menu.closing {
     animation: apple-pop-exit var(--apple-motion-standard) var(--apple-ease) both;
   }
 
-  .native-sheet.closing,
-  .document-import-dialog.closing,
-  .material-detail-dialog.closing,
-  .material-editor-dialog.closing,
-  .quote-manager.closing,
-  .memory-study-panel.closing,
-  .system-settings-drawer.closing {
+  .native-sheet.closing {
     animation: apple-sheet-exit var(--apple-motion-standard) var(--apple-ease) both;
   }
 
+  /* 遮罩与内容同时结束，避免弹窗已透明却仍等待卸载、锁住页面。 */
+  .native-dialog.closing,
+  .confirm-dialog.closing,
+  .memory-timeline-dialog.closing,
+  .custom-fields-dialog.closing,
+  .document-import-dialog.closing,
+  .import-report-dialog.closing,
+  .material-detail-dialog.closing,
+  .material-editor-dialog.closing,
+  .material-library-dialog.closing,
+  .quote-manager.closing,
+  .memory-study-panel.closing,
+  .system-settings-drawer.closing,
   .native-dialog-overlay.closing,
-  .native-sheet-overlay.closing,
   .document-import-overlay.closing,
+  .import-report-overlay.closing,
   .confirm-overlay.closing,
   .material-editor-overlay.closing,
   .material-detail-overlay.closing,
+  .material-library-dialog-overlay.closing,
   .quote-manager-overlay.closing,
   .memory-study-overlay.closing,
+  .system-settings-overlay.closing {
+    animation: apple-backdrop-exit var(--apple-motion-standard) var(--apple-ease) both;
+  }
+
+  .native-sheet-overlay.closing,
   .result-fullscreen.closing,
-  .system-settings-overlay.closing,
   .image-viewer-overlay.closing {
     animation: apple-backdrop-exit var(--apple-motion-fast) var(--apple-ease) both;
   }
@@ -260,6 +272,8 @@ select,
 .native-dialog-overlay.closing,
 .native-sheet-overlay.closing,
 .document-import-overlay.closing,
+.import-report-overlay.closing,
+.material-library-dialog-overlay.closing,
 .confirm-overlay.closing,
 .material-editor-overlay.closing,
 .material-detail-overlay.closing,
