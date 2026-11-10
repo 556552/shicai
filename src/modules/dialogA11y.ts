@@ -100,6 +100,12 @@ export function useDialogA11y({
       if (findTopDialogRoot(rootSelectors, skipManagedNative) !== root) return
       // A nested menu is a temporary focus scope and handles Escape/Tab itself.
       if (document.querySelector('.native-context-menu:not(.closing)')) return
+      // inert 不保证立即移走已有焦点；退场时拦住紧接 Escape 的 Enter，避免误提交。
+      if (root.inert || root.classList.contains('closing')) {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
 
       // WebKit 确认或取消输入法候选时可能只设置 229，不能将其作为弹窗快捷键。
       if (event.isComposing || event.keyCode === 229) return

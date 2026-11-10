@@ -1,6 +1,7 @@
 import { NativeCloseIcon } from './NativeAssetIcon'
 import { type HTMLAttributes, type ReactNode, useId, useRef } from 'react'
 import { useDialogA11y } from '../modules/dialogA11y'
+import { useStableEvent } from '../modules/useAppEnvironment'
 import { useOverlayPresence } from '../modules/overlayPresence'
 import { nativeClassNames } from './nativeClassNames'
 import { NativeIconButton } from './NativeIconButton'
@@ -46,11 +47,15 @@ export function NativeDialog({
   // 保存锁与可取消的 aria-busy 加载态分开；统一保护 Escape、遮罩与关闭按钮。
   const locked = busy === true || busy === 'true'
   const { closing, requestClose: dismiss } = useDismissTransition(!locked && closeBehavior === 'dismiss' ? onClose : undefined)
-  function requestClose() {
-    if (locked || closing) return
-    if (closeBehavior === 'navigate') onClose?.()
-    else dismiss()
-  }
+  const requestClose = useStableEvent(() => {
+    if (!onClose || locked || closing) return
+    if (closeBehavior === 'navigate') onClose()
+    else {
+      // Escape 来自原生监听，立即屏蔽输入，覆盖 React 提交 closing 前紧接的 Enter。
+      if (overlayRef.current) overlayRef.current.inert = true
+      dismiss()
+    }
+  })
   const headingId = titleId ?? generatedTitleId
   const hasDescription = Boolean(description)
   const hasVisibleTitle = Boolean(title)

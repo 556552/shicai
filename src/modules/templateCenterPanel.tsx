@@ -21,12 +21,15 @@ import rollCallIcon from '../assets/settings/scene-roll-call.svg'
 import questionPracticeIcon from '../assets/settings/scene-question-practice.svg'
 import dailyReadingIcon from '../assets/settings/scene-daily-reading.svg'
 import type { MaterialGroup } from './appSupport'
-import type { ConfigTemplate, ConfigTemplateType } from './configTemplateTypes'
+import type { ConfigTemplate, ConfigTemplateType, SceneTemplateCreation } from './configTemplateTypes'
 import {
   BUILT_IN_SCENE_TEMPLATE_PACKAGES,
+  nextSceneGroupName,
+  normalizeSceneTemplatePackage,
   scenePackageFeatureSummary,
   type BuiltInSceneTemplatePackage,
 } from './sceneTemplatePackages'
+import { MaterialLibraryCreateDialog } from './MaterialLibraryCreateDialog'
 import {
   NativeButton,
   NativeEmptyState,
@@ -83,14 +86,21 @@ export type TemplateCenterPanelProps = {
   selectedGroupId: number | null
   statusOk: boolean
   templates: ConfigTemplate[]
-  onApplyScenePackage: (scene: BuiltInSceneTemplatePackage, targetGroupId: number | null) => Promise<boolean>
-  onApplyTemplate: (template: ConfigTemplate, targetGroupId: number | null) => Promise<boolean>
+  onApplyScenePackage: (scene: BuiltInSceneTemplatePackage, targetGroupId: number | null, creation?: SceneTemplateCreation) => Promise<boolean>
+  onApplyTemplate: (template: ConfigTemplate, targetGroupId: number | null, creation?: SceneTemplateCreation) => Promise<boolean>
   onCopyTemplate: (template: ConfigTemplate) => Promise<boolean>
   onDeleteTemplate: (template: ConfigTemplate) => Promise<boolean>
   onRefreshTemplates: () => void | Promise<void>
   onSaveCurrentTemplate: (templateType: ConfigTemplateType, name: string) => Promise<boolean>
   onSaveScenePackage: (name: string, description: string | null, config: Record<string, unknown>) => Promise<boolean>
   onTypeChange: (templateType: ConfigTemplateType) => void
+}
+
+type PendingSceneCreation = {
+  name: string
+  groupId: number | null
+  apply: (targetGroupId: number | null, creation?: SceneTemplateCreation) => Promise<boolean>
+  successMessage: string
 }
 
 // 中文注释：模板中心只负责通用交互；场景目录和配置应用仍由独立数据层编排，避免为每个场景增加页面。
@@ -117,6 +127,7 @@ export function TemplateCenterPanel({
   const [editingTemplateId, setEditingTemplateId] = useState<number | null>(null)
   const [sceneDescription, setSceneDescription] = useState('')
   const [sceneConfigText, setSceneConfigText] = useState('')
+  const [sceneCreation, setSceneCreation] = useState<PendingSceneCreation | null>(null)
   const filteredTemplates = useMemo(
     () => templates.filter((template) => template.templateType === activeType),
     [activeType, templates],
@@ -152,6 +163,44 @@ export function TemplateCenterPanel({
     } finally {
       setPanelBusy(false)
     }
+  }
+
+  function applyScene(
+    config: Record<string, unknown>,
+    apply: PendingSceneCreation['apply'],
+    successMessage = '场景已创建，可在生成器继续调整',
+  ) {
+    if (targetGroupId !== null) {
+      void runTemplateAction(() => apply(targetGroupId), successMessage)
+      return
+    }
+    const normalized = normalizeSceneTemplatePackage(config)
+    if (!normalized) {
+      setMessage('场景模板包格式无效')
+      return
+    }
+    // 内置与自定义场景共用命名弹窗；已有库的应用和自动安装流程保持直接执行。
+    setSceneCreation({
+      name: nextSceneGroupName(normalized.material.groupName, groups),
+      groupId: null,
+      apply,
+      successMessage,
+    })
+  }
+
+  async function createScene(name: string) {
+    if (!sceneCreation) return false
+    let createdGroupId = sceneCreation.groupId
+    const ok = await runTemplateAction(() => sceneCreation.apply(createdGroupId, {
+      name,
+      onCreated: (groupId) => {
+        createdGroupId = groupId
+        setSceneCreation((current) => current ? { ...current, groupId } : current)
+      },
+    }), sceneCreation.successMessage)
+    // 已建库但应用失败时，取消后再次操作也默认继续该库，避免重复创建。
+    if (!ok && createdGroupId !== null) setTargetGroupValue(`${createdGroupId}`)
+    return ok
   }
 
   async function saveCurrentTemplate() {
@@ -257,8 +306,9 @@ export function TemplateCenterPanel({
                       className="native-action-button primary"
                       type="button"
                       disabled={disabled}
-                      onClick={() => void runTemplateAction(
-                        () => onApplyScenePackage(scene, targetGroupId),
+                      onClick={() => applyScene(
+                        scene.config,
+                        (groupId, creation) => onApplyScenePackage(scene, groupId, creation),
                         `“${scene.name}”已创建，可在生成器继续调整`,
                       )}
                     >
@@ -342,7 +392,11 @@ export function TemplateCenterPanel({
                       className="native-icon-action"
                       type="button"
                       title={template.templateType === 'scene' ? '创建场景' : '应用模板'}
-                      onClick={() => void runTemplateAction(() => onApplyTemplate(template, activeType === 'import' ? null : targetGroupId))}
+                      onClick={() => {
+                        if (template.templateType === 'scene') {
+                          applyScene(template.config, (groupId, creation) => onApplyTemplate(template, groupId, creation))
+                        } else void runTemplateAction(() => onApplyTemplate(template, activeType === 'import' ? null : targetGroupId))
+                      }}
                       disabled={disabled || ((activeType === 'random' || activeType === 'display') && !targetGroupId)}
                     >
                       <Upload size={15} />
@@ -397,6 +451,20 @@ export function TemplateCenterPanel({
           icon={<Database size={22} />}
         />
       )}
+      {sceneCreation ? (
+        <MaterialLibraryCreateDialog
+          busy={busy || panelBusy}
+          description="创建素材库后应用所选场景的素材、随机规则和展示配置。"
+          disabled={!statusOk}
+          name={sceneCreation.name}
+          nameHint={sceneCreation.groupId !== null ? '素材库已创建，重试会继续应用场景配置。' : undefined}
+          nameReadOnly={sceneCreation.groupId !== null}
+          onClose={() => setSceneCreation(null)}
+          onCreate={createScene}
+          onNameChange={(name) => setSceneCreation((current) => current ? { ...current, name } : current)}
+          submitLabel={sceneCreation.groupId !== null ? '继续应用场景' : '创建并应用场景'}
+        />
+      ) : null}
     </section>
   )
 }

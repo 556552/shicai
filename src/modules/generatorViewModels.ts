@@ -264,6 +264,7 @@ export function createGeneratorRouteViewModel(
       total: core.progress.total,
     } : null,
     result: {
+      createLibraryDialog: actions.result.createLibraryDialog ? { ...actions.result.createLibraryDialog, busy, disabled: !statusOk } : null,
       sourceSnapshot: draft.resultSource,
       error: core.error ? { message: core.error, busy: busy || source.temporaryItems === null && !statusOk, onRetry: uiAction(actions.generate) } : null,
       visual: route.activeAmbientVisual,

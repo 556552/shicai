@@ -18,10 +18,9 @@ import type {
 import { opsStatusSummaryLabel } from './opsStatusLabel'
 import { OpsGovernancePanel } from './opsPanel'
 import { TagCenterPanel } from './tagCenterPanel'
-import { TemplateCenterPanel } from './templateCenterPanel'
+import { TemplateCenterPanel, type TemplateCenterPanelProps } from './templateCenterPanel'
 import type { AutoTagRule, AutoTagRuleDraft, TagCenterEntry, TagCenterQuery, TagCenterResult } from './tagCenterTypes'
 import type { ConfigTemplate, ConfigTemplateType } from './configTemplateTypes'
-import type { BuiltInSceneTemplatePackage } from './sceneTemplatePackages'
 import type { AccessAuditState, AccessSessionRevokeMode } from './accessAuditTypes'
 import { AutomationPanel } from './automationPanel'
 import type { AutomationTaskConfig, AutomationTaskKind, AutomationTaskPatch } from './automationTypes'
@@ -222,8 +221,8 @@ export type SystemSettingsDialogProps = {
   onDeleteTag: (name: string) => Promise<boolean>
   onSaveAutoTagRule: (rule: AutoTagRuleDraft) => Promise<boolean>
   onUpdateTagMeta: (name: string, color: string | null, groupName: string | null) => Promise<boolean>
-  onApplyConfigTemplate: (template: ConfigTemplate, targetGroupId: number | null) => Promise<boolean>
-  onApplyScenePackage: (scene: BuiltInSceneTemplatePackage, targetGroupId: number | null) => Promise<boolean>
+  onApplyConfigTemplate: TemplateCenterPanelProps['onApplyTemplate']
+  onApplyScenePackage: TemplateCenterPanelProps['onApplyScenePackage']
   onCopyConfigTemplate: (template: ConfigTemplate) => Promise<boolean>
   onDeleteConfigTemplate: (template: ConfigTemplate) => Promise<boolean>
   onRefreshConfigTemplates: () => void | Promise<void>

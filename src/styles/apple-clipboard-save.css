@@ -93,4 +93,3 @@
 .clipboard-save-options > .quiet { align-self: flex-start; }
 .clipboard-empty .native-empty-state-icon { justify-self: center; }
 .clipboard-empty p { max-width: none; }
-.clipboard-new-library { gap: var(--apple-space-3); }

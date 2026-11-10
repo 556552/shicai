@@ -18,6 +18,7 @@ import {
 import { GenerationFeedbackPanel, GenerationIntentPanel } from './feedbackPanels'
 import { GeneratorEmptyGuide, generatorEmptyGuideText } from './generatorEmptyGuide'
 import { ResultActions, ResultDraftEditor } from './resultActions'
+import { MaterialLibraryCreateDialog } from './MaterialLibraryCreateDialog'
 import { useDisplayAreaTools } from './useDisplayAreaTools'
 import type { GeneratorWorkspaceLoad } from './useGeneratorWorkspaceModule'
 import { WorkspaceIcon, WorkspacePageHeader } from './workspaceIdentity'
@@ -59,6 +60,7 @@ export type AppGeneratorResultPresentation =
   | { kind: 'text'; text: AppGeneratorTextPresentation }
 
 export type AppGeneratorResultView = {
+  createLibraryDialog?: ComponentProps<typeof MaterialLibraryCreateDialog> | null
   /** 保留生成草稿的来源快照身份，用于判断取消前是否已有新结果。 */
   sourceSnapshot?: object | null
   error: { message: string; busy: boolean; onRetry: () => void } | null
@@ -297,6 +299,7 @@ export function AppGeneratorRoute({ active, hierarchy, onGenerationCommandChange
       ) : null}
       </>}
       </Activity>
+      {active && result.createLibraryDialog ? <MaterialLibraryCreateDialog {...result.createLibraryDialog} /> : null}
       {active && onCloseScopePicker ? GeneratorSourcePicker ? (
         <GeneratorSourcePicker {...unifiedOverview} disabled={!overview.statusOk || overview.busy} onChange={changeContentSource} onCloseCategoryDialog={onCloseScopePicker} />
       ) : (

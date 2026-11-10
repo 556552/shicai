@@ -8,6 +8,7 @@ import { DialogPortal, NativeButton, NativeCheckbox, NativeDialog, NativeEmptySt
 import { NativeAssetIcon } from '../ui/NativeAssetIcon'
 import fileGlyph from '../assets/states/file-text.svg'
 import { CustomFieldValuesEditor } from './customFieldValuesEditor'
+import { MaterialLibraryCreateDialog } from './MaterialLibraryCreateDialog'
 import type { ClipboardDraft, ClipboardRecord, ClipboardSaveDialogProps, ClipboardTab } from './clipboardTypes'
 import type { ClipboardCollectorView } from './ClipboardCollectorPanel'
 import { clipboardMissingFields, clipboardPreferenceNumber, clipboardProcessedRecordIds } from './clipboardState'
@@ -131,7 +132,6 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
   const [newGroupOpen, setNewGroupOpen] = useState(false)
   const [newGroupName, setNewGroupName] = useState('')
   const [creatingGroup, setCreatingGroup] = useState(false)
-  const groupCreationPending = useRef(false)
   const [pasteOpen, setPasteOpen] = useState(false)
   const [collectorOpen, setCollectorOpen] = useState(false)
   const [collectorView, setCollectorView] = useState<ClipboardCollectorView>('empty')
@@ -201,20 +201,11 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
     setPickingIds((current) => current.includes(id) ? current.filter((value) => value !== id) : [...current, id])
   }
 
-  async function createGroup() {
-    if (!newGroupName.trim() || groupCreationPending.current) return
-    // Guard synchronously so repeated taps or Enter presses cannot create multiple libraries.
-    groupCreationPending.current = true
+  async function createGroup(name: string) {
+    // 新建只切换保存位置；外层保留正文，并在创建完成前锁住关闭入口。
     setCreatingGroup(true)
-    try {
-      const result = await props.onCreateGroup(newGroupName.trim())
-      if (result === false) return
-      setNewGroupOpen(false)
-      setNewGroupName('')
-    } finally {
-      groupCreationPending.current = false
-      setCreatingGroup(false)
-    }
+    try { return await props.onCreateGroup(name) !== false }
+    finally { setCreatingGroup(false) }
   }
 
   // 标题反映当前可操作状态，可访问名称保持稳定，便于辅助技术识别同一保存流程。
@@ -241,11 +232,11 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
 
   return (
     <DialogPortal>
-      <NativeDialog className="clipboard-save-dialog" overlayClassName="clipboard-save-overlay" label="保存剪贴板内容" aria-label="保存剪贴板内容" aria-labelledby={undefined} title={currentDialogTitle()} eyebrow={`已选 ${selectedCount} 条复制内容 · 每块保存为一条素材`} onClose={busy ? undefined : props.onClose} data-dialog-busy={busy ? 'true' : undefined} footer={(
+      <NativeDialog className="clipboard-save-dialog" overlayClassName="clipboard-save-overlay" label="保存剪贴板内容" aria-label="保存剪贴板内容" aria-labelledby={undefined} title={currentDialogTitle()} eyebrow={`已选 ${selectedCount} 条复制内容 · 每块保存为一条素材`} onClose={busy || creatingGroup ? undefined : props.onClose} data-dialog-busy={busy || creatingGroup ? 'true' : undefined} footer={(
         <div className="clipboard-save-footer clipboard-button-row">
           {!conflict && !saveSummary ? <NativeButton className="native-action-button quiet" disabled={blocked || !selectedCount} title="取消这些内容的提醒，保留剪贴板历史和编辑草稿" onClick={props.onIgnoreSelected}><span>忽略本次所选 {selectedCount} 条</span></NativeButton> : null}
           <div className="clipboard-footer-actions clipboard-button-row">
-            <NativeButton className="native-action-button" disabled={busy} onClick={props.onClose}>稍后处理</NativeButton>
+            <NativeButton className="native-action-button" disabled={busy || creatingGroup} onClick={props.onClose}>稍后处理</NativeButton>
             <NativeButton className="native-action-button primary" busy={busy} disabled={blocked || reading || conflict || !selectedCount || !selectedGroup || Boolean(emptyCount || missingCount)} onClick={props.onSave}><span>{selectedRecords.some((record) => drafts[record.id]?.saveStatus === 'failed') ? '重试保存' : '保存'} {selectedCount} 条素材</span></NativeButton>
           </div>
         </div>
@@ -304,7 +295,7 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
             </div>
           </div>
           <aside className={`clipboard-save-options${collectorOpen ? ' clipboard-helper-active' : ''}`} aria-label="保存选项">
-            <div className="clipboard-library-heading"><strong>保存到素材库</strong><NativeButton className="native-action-button quiet" disabled={blocked} aria-expanded={newGroupOpen} onClick={() => setNewGroupOpen((open) => !open)}>新建素材库</NativeButton></div>
+            <div className="clipboard-library-heading"><strong>保存到素材库</strong><NativeButton className="native-action-button quiet" disabled={blocked} aria-haspopup="dialog" aria-expanded={newGroupOpen} onClick={() => setNewGroupOpen(true)}>新建素材库</NativeButton></div>
             <label className="clipboard-option-field"><span>筛选素材库</span><NativeSearchField value={libraryQuery} aria-label="筛选素材库" placeholder="输入素材库名称筛选" maxLength={200} disabled={blocked} onValueChange={setLibraryQuery} /></label>
             {libraryFilter ? <p className="clipboard-help" role="status">{matchingGroups.length ? `匹配 ${matchingGroups.length} 个素材库` : '没有匹配的素材库，请调整或清除筛选。'}{keepSelectedGroup ? ' 当前保存位置保持不变。' : ''}</p> : null}
             <label className="clipboard-option-field"><span>保存到素材库</span>
@@ -319,8 +310,7 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
             {!loading && !selectedGroup ? <p className="clipboard-warning">{session.targetGroupId === null ? '请先选择素材库。' : '目标素材库不可用，请重新选择。内容仍保留。'}</p> : null}
 
             <label className="clipboard-common-tags clipboard-option-field"><span>统一添加标签（可选）</span><NativeTextField value={tagsInput} placeholder="多个标签用逗号分隔" aria-label="统一添加标签" disabled={blocked} onFocus={() => { tagsFocused.current = true }} onBlur={() => { tagsFocused.current = false; setTagsInput(session.commonTags.join(', ')) }} onChange={(event) => { setTagsInput(event.target.value); props.onCommonTagsChange(event.target.value) }} /></label>
-            {newGroupOpen ? <form className="clipboard-new-library clipboard-option-field" onSubmit={(event) => { event.preventDefault(); void createGroup() }}><label className="clipboard-option-field"><span>素材库名称</span><NativeTextField value={newGroupName} placeholder="素材库名称" aria-label="新素材库名称" disabled={blocked || creatingGroup} onChange={(event) => setNewGroupName(event.target.value)} /></label><div className="clipboard-button-row"><NativeButton type="submit" className="native-action-button" busy={creatingGroup} disabled={blocked || creatingGroup || !newGroupName.trim()}>创建并选择</NativeButton></div></form> : null}
-            {!newGroupOpen ? <p className="clipboard-help">素材库与统一标签应用于全部所选内容。每块保存为一条素材，标题、正文与素材字段分别编辑。标签最多 {CLIPBOARD_TAG_LIMITS.count} 个，每个保留前 {CLIPBOARD_TAG_LIMITS.length} 字。</p> : null}
+            <p className="clipboard-help">素材库与统一标签应用于全部所选内容。每块保存为一条素材，标题、正文与素材字段分别编辑。标签最多 {CLIPBOARD_TAG_LIMITS.count} 个，每个保留前 {CLIPBOARD_TAG_LIMITS.length} 字。</p>
 
             <details className="clipboard-preferences" onToggle={(event) => setSettingsOpen(event.currentTarget.open)}>
               <summary>剪贴板设置</summary>
@@ -338,6 +328,15 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
           </aside>
         </div>
       </NativeDialog>
+      {newGroupOpen ? <MaterialLibraryCreateDialog
+        name={newGroupName}
+        onNameChange={setNewGroupName}
+        onCreate={createGroup}
+        onClose={() => { setNewGroupOpen(false); setNewGroupName('') }}
+        busy={busy || loading}
+        submitLabel="创建并选择"
+        description="创建后选为保存位置，剪贴板内容会保留，确认后再保存。"
+      /> : null}
     </DialogPortal>
   )
 }

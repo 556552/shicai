@@ -11,6 +11,12 @@ export type ConfigTemplate = {
   updatedAt: string | null
 }
 
+// 场景新建由调用方确认名称，并记录已经创建的库供失败重试继续使用。
+export type SceneTemplateCreation = {
+  name: string
+  onCreated: (groupId: number) => void
+}
+
 export type ConfigTemplateMutationResult = {
   message: string
   templates: ConfigTemplate[]

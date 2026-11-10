@@ -20,7 +20,7 @@ import {
   type MobileView,
   type MutationResult,
 } from './appSupport'
-import type { ConfigTemplate, ConfigTemplateMutationResult, ConfigTemplateType } from './configTemplateTypes'
+import type { ConfigTemplate, ConfigTemplateMutationResult, ConfigTemplateType, SceneTemplateCreation } from './configTemplateTypes'
 import { subscribeServerChanges } from '../serverEvents'
 import type { AutomationTaskKind, AutomationTaskPatch } from './automationTypes'
 import { trackProductEvent } from './backendHooks'
@@ -324,15 +324,22 @@ export function useConfigTemplateCenter({
   async function applyScenePackage(
     scene: Pick<BuiltInSceneTemplatePackage, 'name' | 'description' | 'config'>,
     targetGroupId: number | null,
+    creation?: SceneTemplateCreation,
   ) {
     return runAction(async () => {
       const config = normalizeSceneTemplatePackage(scene.config)
       if (!config) throw new Error('场景模板包格式无效')
       let groupId = targetGroupId
       if (groupId === null) {
-        const groupName = nextSceneGroupName(config.material.groupName, groups)
+        const groupName = creation ? creation.name.trim() : nextSceneGroupName(config.material.groupName, groups)
+        if (!groupName) throw new Error('请填写素材库名称')
         const created = await sceneBackend.createGroup(groupName)
         groupId = created.data.activeGroupId
+        // 建库与应用配置分开记录；后续失败时保留库 ID，重试不会再建一个同名库。
+        if (groupId) {
+          creation?.onCreated(groupId)
+          applyData(created.data)
+        }
       }
       if (!groupId) throw new Error('场景素材库创建失败')
 
@@ -408,7 +415,7 @@ export function useConfigTemplateCenter({
     })
   }
 
-  async function apply(template: ConfigTemplate, targetGroupId: number | null) {
+  async function apply(template: ConfigTemplate, targetGroupId: number | null, creation?: SceneTemplateCreation) {
     if (template.templateType === 'scene') {
       const config = normalizeSceneTemplatePackage(template.config)
       if (!config) {
@@ -419,7 +426,7 @@ export function useConfigTemplateCenter({
         name: template.name,
         description: template.description ?? '',
         config,
-      }, targetGroupId)
+      }, targetGroupId, creation)
     }
     if (template.templateType === 'display') {
       return runAction(async () => {

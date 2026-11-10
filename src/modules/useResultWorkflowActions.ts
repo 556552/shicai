@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import { BackendResponseError, downloadTextFileFromBrowser } from '../backend'
 import { visibleMarkdownCopyText } from '../markdownUtils'
 import { parseResultForFullscreen } from '../random'
@@ -62,6 +63,8 @@ export type ResultNotificationOptions = { notify?: boolean }
 export type ResultSaveFailure = { message: string; network: boolean }
 export type ResultSaveOptions = ResultNotificationOptions & { onFailure?: (failure: ResultSaveFailure) => void }
 
+type ResultLibraryCreation = { name: string; values: string[]; groupId: number | null }
+
 export type ResultWorkflowActionsOptions = {
   backend: {
     file: Pick<ReturnType<typeof useFileBackend>, 'exportTextFile'>
@@ -111,6 +114,8 @@ export function useResultWorkflowActions({
   sample,
 }: ResultWorkflowActionsOptions) {
   const sampleAutoGenerate = useSampleAutoGenerate(sample)
+  const [libraryCreation, setLibraryCreation] = useState<ResultLibraryCreation | null>(null)
+  const pendingLibraryCreation = useRef<ResultLibraryCreation | null>(null)
   const {
     setResultCount,
     setResultMediaAssets,
@@ -297,7 +302,7 @@ export function useResultWorkflowActions({
     })
   }
 
-  async function createMaterialLibraryFromResult() {
+  function createMaterialLibraryFromResult() {
     const values = parseResultForFullscreen(resultText, resultDisplayFormat, resultDisplayIncludeIndex)
       .map((value) => value.trim())
       .filter(Boolean)
@@ -305,12 +310,29 @@ export function useResultWorkflowActions({
       runtime.setNotice('当前结果没有可写入素材库的文本内容')
       return
     }
-    const name = `${resultSetName.trim() || generatedResultName('结果素材库', values.length)} 素材库`
-    await runtime.runAction(async () => {
-      const created = await backend.material.createGroup(name)
-      const groupId = created.data.activeGroupId
-      if (!groupId) throw new Error('素材库创建失败')
-      const saved = await backend.material.addItems(groupId, values.join('\n'), true)
+    const name = `${resultSetName.trim() || generatedResultName('结果素材库', values.length)} 素材库`.slice(0, 80)
+    // 三个结果入口先固定本次内容，用户确认名称后才写入素材库。
+    // 取消或切换模块后仍可继续上次失败的导入；结果改变时另起草稿。
+    const pending = pendingLibraryCreation.current
+    setLibraryCreation(pending && pending.values.length === values.length && pending.values.every((value, index) => value === values[index])
+      ? pending : { name, values, groupId: null })
+  }
+
+  async function confirmResultLibraryCreation(name: string) {
+    if (!libraryCreation) return false
+    return runtime.runAction(async () => {
+      let groupId = libraryCreation.groupId
+      if (groupId === null) {
+        const created = await backend.material.createGroup(name)
+        groupId = created.groupId ?? created.data.activeGroupId
+        if (!groupId) throw new Error('素材库创建失败')
+        // 建库与导入是两次写入；后一步失败时保留已建库，重试只继续导入。
+        pendingLibraryCreation.current = { ...libraryCreation, name, groupId }
+        setLibraryCreation(pendingLibraryCreation.current)
+        runtime.applyData(created.data)
+      }
+      const saved = await backend.material.addItems(groupId, libraryCreation.values.join('\n'), true)
+      pendingLibraryCreation.current = null
       runtime.applyData(saved.data)
       runtime.setNotice(`已从结果创建素材库：${name}`)
     })
@@ -382,6 +404,16 @@ export function useResultWorkflowActions({
   return {
     copyGeneratedResult,
     createMaterialLibraryFromResult,
+    createLibraryDialog: libraryCreation ? {
+      name: libraryCreation.name,
+      onNameChange: (name: string) => setLibraryCreation((current) => current && current.groupId === null ? { ...current, name } : current),
+      onCreate: confirmResultLibraryCreation,
+      onClose: () => setLibraryCreation(null),
+      nameReadOnly: libraryCreation.groupId !== null,
+      submitLabel: libraryCreation.groupId === null ? '创建并保存结果' : '继续保存结果',
+      description: `将本次 ${libraryCreation.values.length} 条结果保存为素材。`,
+      nameHint: libraryCreation.groupId === null ? '确认名称后创建素材库，当前生成结果会保留' : '素材库已创建，重试会继续保存到该库，不会重复创建',
+    } : null,
     editResultRowValue,
     exportCsvResult,
     exportResult,

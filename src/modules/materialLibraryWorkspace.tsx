@@ -9,7 +9,6 @@ import {
   lazy,
   Suspense,
   startTransition,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -27,9 +26,7 @@ import {
 } from '../materialLibraryCategories'
 import {
   CategoryOutline,
-  DialogPortal,
   NativeButton,
-  NativeDialog,
   NativeEmptyState,
   NativeMenu,
   NativeTextArea,
@@ -58,6 +55,7 @@ import { materialLibraryOutlineIndex, materialLibraryOutlineNodes } from './mate
 import { filterMaterialLibraryGroups, sortMaterialLibraryGroups, type MaterialLibraryViewPreference } from './materialLibraryView'
 import { useMaterialLibraryViewPreference } from './useMaterialLibraryViewPreference'
 import { MaterialLibraryCatalogScope, MaterialLibraryListHeading, MaterialLibraryRowMetadata, MaterialLibraryViewControls } from './MaterialLibraryViewControls'
+import { MaterialLibraryCreateDialog } from './MaterialLibraryCreateDialog'
 import { MaterialLibraryCardActions, MaterialLibraryCardButton } from './MaterialLibraryCard'
 import { useMaterialLibraryReorder, type MaterialLibraryReorderAction } from './useMaterialLibraryReorder'
 import { ReorderHandle } from '../ui/ReorderHandle'
@@ -149,12 +147,8 @@ export function MaterialLibraryWorkspace({
   const navigationLayout = useRef({ width: 0, headerHeight: 0, pageScroll: 0, outlineScroll: 0 })
   const showHierarchy = (context: typeof hierarchyContext) => startTransition(() => setHierarchyContext(context))
   const [handledLibraryRequest, setHandledLibraryRequest] = useState<number | null>(null)
-  const newGroupNameHelpId = useId()
   const [newGroupCategoryId, setNewGroupCategoryId] = useState<number | null>(null)
   const [newGroupParentId, setNewGroupParentId] = useState<number | null>(null)
-  const [creatingGroupPending, setCreatingGroupPending] = useState(false)
-  const [createGroupError, setCreateGroupError] = useState('')
-  const groupCreationPending = useRef(false)
   const [newCategoryName, setNewCategoryName] = useState('')
   const [newCategoryParentId, setNewCategoryParentId] = useState<number | null>(null)
   const [creatingGroup, setCreatingGroup] = useState(false)
@@ -223,8 +217,7 @@ export function MaterialLibraryWorkspace({
   )
   const newGroupParent = groups.find((group) => group.id === newGroupParentId)
   const missingGroupParent = newGroupParentId !== null && (!isMaterialGroupContainer(newGroupParent) || !isMaterialGroupUsable(newGroupParent))
-  const groupCreationBusy = busy || creatingGroupPending
-  const groupCreationDisabled = groupCreationBusy || !statusOk || missingGroupParent
+  const groupCreationDisabled = busy || !statusOk || missingGroupParent
   const groupCreationCategoryId = newGroupParent ? newGroupParent.categoryId ?? null : newGroupCategoryId
   const rememberedCategoryParentId = resolveMaterialCategoryParentPreference(rememberedCategoryParent, categories, categoryIndex)
   const effectiveNewCategoryParentId = newCategoryParentId !== null
@@ -292,17 +285,15 @@ export function MaterialLibraryWorkspace({
     setCreatingGroup(false)
     setNewGroupName('')
     setNewGroupDescription('')
-    setCreateGroupError('')
   }
 
   function startGroupCreation(categoryId = categoryIdForNewGroup(effectiveCategoryFilter), options?: MaterialGroupCreationOptions) {
-    if (groupCreationBusy || !statusOk) return
+    if (busy || !statusOk) return
     setNewGroupCategoryId(categoryId)
     setNewGroupParentId(options?.parentGroupId ?? null)
     setNewGroupContentMode(options?.parentGroupId != null ? 'direct' : options?.contentMode ?? 'direct')
     setNewGroupName('')
     setNewGroupDescription('')
-    setCreateGroupError('')
     setCreatingGroup(true)
   }
 
@@ -349,37 +340,22 @@ export function MaterialLibraryWorkspace({
     setOrganizing((current) => !current)
   }
 
-  async function createGroup() {
-    const name = newGroupName.trim()
-    if (!name || groupCreationDisabled || groupCreationPending.current) return
+  async function createGroup(name: string) {
+    if (!name || groupCreationDisabled) return false
     const categoryId = categories.some((category) => category.id === groupCreationCategoryId) ? groupCreationCategoryId : null
     const contentMode = newGroupParentId !== null ? 'direct' : newGroupContentMode
-    // 同步锁覆盖连续点击和 Enter；失败保留草稿，所有入口共用创建与导航流程。
-    groupCreationPending.current = true
-    setCreatingGroupPending(true)
-    setCreateGroupError('')
-    try {
-      if (!await onCreateGroup(name, categoryId, newGroupDescription.trim(), { contentMode, parentGroupId: newGroupParentId })) {
-        setCreateGroupError('创建失败，请检查提示后重试，已填写的内容会保留。')
-        return
-      }
-      setCatalogSearch('')
-      showCategory(categoryId ?? 'unclassified')
-      if (contentMode === 'modules' || hierarchyContext) {
-        // 成功后定位新库或其父库，清除旧搜索；普通库和小库由创建动作打开内容弹窗。
-        showHierarchy({ categoryFilter: categoryId ?? 'unclassified',
-          ...(contentMode === 'modules' ? { libraryName: name } : newGroupParentId !== null ? { libraryId: newGroupParentId } : {}),
-          // 创建与外部快捷入口各自计数，避免版本号相同导致旧父库状态被复用。
-          creationVersion: (hierarchyContext?.creationVersion ?? 0) + 1,
-        })
-      }
-      closeGroupCreation()
-    } catch (reason) {
-      setCreateGroupError(reason instanceof Error ? reason.message : '创建失败，请重试')
-    } finally {
-      groupCreationPending.current = false
-      setCreatingGroupPending(false)
+    if (!await onCreateGroup(name, categoryId, newGroupDescription.trim(), { contentMode, parentGroupId: newGroupParentId })) return false
+    setCatalogSearch('')
+    showCategory(categoryId ?? 'unclassified')
+    if (contentMode === 'modules' || hierarchyContext) {
+      // 成功后定位新库或其父库，清除旧搜索；普通库和小库由创建动作打开内容弹窗。
+      showHierarchy({ categoryFilter: categoryId ?? 'unclassified',
+        ...(contentMode === 'modules' ? { libraryName: name } : newGroupParentId !== null ? { libraryId: newGroupParentId } : {}),
+        // 创建与外部快捷入口各自计数，避免版本号相同导致旧父库状态被复用。
+        creationVersion: (hierarchyContext?.creationVersion ?? 0) + 1,
+      })
     }
+    return true
   }
 
   async function createCategory(selectCategory: (filter: MaterialCategoryFilter) => void) {
@@ -622,77 +598,46 @@ export function MaterialLibraryWorkspace({
 
   // 总览、大库和小库复用同一创建弹窗，避免页面内展开表单造成布局跳动。
   function renderGroupCreation() {
-    return creatingGroup ? (
-      <DialogPortal>
-        <NativeDialog
-          className="material-library-create-dialog workspace-form-dialog"
-          overlayClassName="workspace-form-dialog-overlay"
-          label="创建素材库"
-          title="创建素材库"
-          aria-busy={groupCreationBusy}
-          data-dialog-busy={groupCreationBusy}
-          onClose={closeGroupCreation}
-          footer={(requestClose) => <>
-            <NativeButton variant="primary" onClick={createGroup} busy={groupCreationBusy} disabled={!newGroupName.trim() || groupCreationDisabled}>创建并打开</NativeButton>
-            <NativeButton onClick={requestClose} disabled={groupCreationBusy}>取消</NativeButton>
-          </>}
-        >
-          <div className="dialog-form-fields">
-            {newGroupParentId === null ? <label>
-              <span>素材库形式</span>
-              <NativeMenu aria-label="新素材库形式" value={newGroupContentMode} onChange={(event) => setNewGroupContentMode(event.target.value as 'direct' | 'modules')} disabled={groupCreationDisabled}>
-                <option value="direct">直接存放素材</option>
-                <option value="modules">包含素材库</option>
-              </NativeMenu>
-            </label> : null}
-            <label className="workspace-field-with-hint">
-              <span>素材库名称</span>
-              <NativeTextField
-                value={newGroupName}
-                onChange={(event) => setNewGroupName(event.target.value)}
-                onKeyDown={(event) => {
-                  // Safari 的候选词确认可能只有 229，不能提前创建素材库。
-                  if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.repeat) return
-                  if (event.key === 'Enter') {
-                    event.preventDefault()
-                    void createGroup()
-                  }
-                }}
-                aria-label="新素材库名称"
-                aria-describedby={newGroupNameHelpId}
-                placeholder="新素材库"
-                maxLength={80}
-                disabled={groupCreationDisabled}
-                autoFocus
-              />
-              <small className="helper-text" id={newGroupNameHelpId}>{newGroupParentId !== null ? '小素材库归入当前大素材库，分类随大素材库保持一致' : '名称和分类都可以稍后修改'}</small>
-            </label>
-            {newGroupParentId !== null ? <label>
-              <span>所属大素材库</span>
-              <NativeTextField aria-label="所属大素材库" value={newGroupParent?.name ?? '素材库已不可用'} readOnly />
-            </label> : null}
-            {newGroupParentId === null ? <label>
-              <span>所属分类</span>
-              <NativeMenu
-                aria-label="新素材库所属分类"
-                value={categories.some((category) => category.id === groupCreationCategoryId) ? groupCreationCategoryId ?? '' : ''}
-                onChange={(event) => setNewGroupCategoryId(event.target.value ? Number(event.target.value) : null)}
-                disabled={groupCreationDisabled}
-              >
-                <option value="">未分类</option>
-                {allCategoryRows.map(({ category }) => <option value={category.id} key={category.id}>{categoryPaths.get(category.id) ?? category.name}</option>)}
-              </NativeMenu>
-            </label> : null}
-            <label className="workspace-description-field">
-              <span>说明（可选）</span>
-              <NativeTextArea className="native-text-area material-library-description-editor" value={newGroupDescription} onChange={(event) => setNewGroupDescription(event.target.value)} maxLength={2000} rows={3} disabled={groupCreationDisabled} />
-            </label>
-            {missingGroupParent ? <p className="helper-text" role="alert">所属大素材库已不可用，请关闭后重新选择。</p> : null}
-            {createGroupError ? <p className="helper-text" role="alert">{createGroupError}</p> : null}
-          </div>
-        </NativeDialog>
-      </DialogPortal>
-    ) : null
+    return creatingGroup ? <MaterialLibraryCreateDialog
+      name={newGroupName}
+      onNameChange={setNewGroupName}
+      onCreate={createGroup}
+      onClose={closeGroupCreation}
+      busy={busy}
+      disabled={groupCreationDisabled}
+      nameHint={newGroupParentId !== null ? '小素材库归入当前大素材库，分类随大素材库保持一致' : '名称和分类都可以稍后修改'}
+      beforeName={(disabled) => newGroupParentId === null ? <label>
+        <span>素材库形式</span>
+        <NativeMenu aria-label="新素材库形式" value={newGroupContentMode} onChange={(event) => setNewGroupContentMode(event.target.value as 'direct' | 'modules')} disabled={disabled}>
+          <option value="direct">直接存放素材</option>
+          <option value="modules">包含素材库</option>
+        </NativeMenu>
+      </label> : null}
+    >
+      {(disabled) => <>
+        {newGroupParentId !== null ? <label>
+          <span>所属大素材库</span>
+          <NativeTextField aria-label="所属大素材库" value={newGroupParent?.name ?? '素材库已不可用'} readOnly />
+        </label> : null}
+        {newGroupParentId === null ? <label>
+          <span>所属分类</span>
+          <NativeMenu
+            aria-label="新素材库所属分类"
+            value={categories.some((category) => category.id === groupCreationCategoryId) ? groupCreationCategoryId ?? '' : ''}
+            onChange={(event) => setNewGroupCategoryId(event.target.value ? Number(event.target.value) : null)}
+            disabled={disabled}
+          >
+            <option value="">未分类</option>
+            {allCategoryRows.map(({ category }) => <option value={category.id} key={category.id}>{categoryPaths.get(category.id) ?? category.name}</option>)}
+          </NativeMenu>
+        </label> : null}
+        <label className="workspace-description-field">
+          <span>说明（可选）</span>
+          <NativeTextArea className="native-text-area material-library-description-editor" value={newGroupDescription} onChange={(event) => setNewGroupDescription(event.target.value)} maxLength={2000} rows={3} disabled={disabled} />
+        </label>
+        {missingGroupParent ? <p className="helper-text" role="alert">所属大素材库已不可用，请关闭后重新选择。</p> : null}
+      </>}
+    </MaterialLibraryCreateDialog> : null
   }
 
   function renderBrowser(
