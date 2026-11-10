@@ -61,6 +61,7 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
   const backend = useWorkflowBackend()
   const autoPromptChecked = useRef(false)
   const installRequestId = useRef('')
+  const operationPending = useRef(false)
   const [launcherState, setLauncherState] = useState<WorkflowLauncherState | null>(null)
   const [open, setOpen] = useState(false)
   const [autoPrompt, setAutoPrompt] = useState(false)
@@ -80,6 +81,7 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
   }, [backend])
 
   const choose = useCallback((definition: WorkflowDefinition) => {
+    if (operationPending.current) return
     setSelected(definition)
     setContentMode('sample')
     setGroupName(definition.config.material.groupName)
@@ -91,6 +93,8 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
   }, [])
 
   const show = useCallback((sceneId = '', automatic = false, refreshState = true) => {
+    // 外部快捷入口也遵守保存锁，不能在请求进行中重置场景和幂等编号。
+    if (operationPending.current) return
     const definition = sceneId ? workflowDefinition(sceneId) : null
     if (definition) choose(definition)
     else {
@@ -174,19 +178,22 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
   }, [show])
 
   const close = () => {
+    if (operationPending.current) return
     setOpen(false)
     if (autoPrompt && !installed) void backend.dismiss('dismiss').catch(() => undefined)
     setAutoPrompt(false)
   }
 
   const install = async () => {
-    if (!selected || installing) return
+    if (!selected || installing || operationPending.current) return
     const customItems = parseWorkflowContent(selected, rawText)
     if (contentMode === 'custom' && selected.customContentRequired && !customItems.length) {
       setNotice(`请先填写${selected.inputLabel}`)
       return
     }
     installRequestId.current ||= requestId()
+    // 同步锁覆盖 React busy 提交前的连点；失败保留 requestId，重试仍对应同一安装。
+    operationPending.current = true
     setInstalling(true)
     setNotice('')
     try {
@@ -229,12 +236,14 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '工作流创建失败，请重试')
     } finally {
+      operationPending.current = false
       setInstalling(false)
     }
   }
 
   const undo = async () => {
-    if (!installed || installing) return
+    if (!installed || installing || operationPending.current) return
+    operationPending.current = true
     setInstalling(true)
     try {
       const result = await backend.undo(installed.instance.id, 'launcher_success_screen')
@@ -247,6 +256,7 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
     } catch (error) {
       setNotice(error instanceof Error ? error.message : '撤销失败，请稍后重试')
     } finally {
+      operationPending.current = false
       setInstalling(false)
     }
   }
@@ -274,6 +284,8 @@ export function WorkflowLauncherProvider({ children }: { children: ReactNode }) 
               ? '素材库已创建，场景设置已应用。'
               : selected?.promise ?? '选择一个真实场景，只设置眼前需要的内容。高级能力会保留在工作流里，随时可以继续调整。'}
             onClose={close}
+            aria-busy={installing}
+            data-dialog-busy={installing}
           >
             {installed ? (
               <WorkflowSuccess
@@ -377,10 +389,10 @@ function WorkflowSetup(props: {
   return (
     <div className="workflow-setup">
       <div className="workflow-mode-picker" role="group" aria-label="内容来源">
-        <NativeButton type="button" className={`workflow-mode-option${props.contentMode === 'custom' ? ' selected' : ''}`} onClick={() => props.onContentModeChange('custom')}>
+        <NativeButton type="button" className={`workflow-mode-option${props.contentMode === 'custom' ? ' selected' : ''}`} onClick={() => props.onContentModeChange('custom')} disabled={props.busy}>
           <FileText size={18} /><span><strong>使用我的内容</strong><small>现在粘贴，或创建后导入</small></span>
         </NativeButton>
-        <NativeButton type="button" className={`workflow-mode-option${props.contentMode === 'sample' ? ' selected' : ''}`} onClick={() => props.onContentModeChange('sample')}>
+        <NativeButton type="button" className={`workflow-mode-option${props.contentMode === 'sample' ? ' selected' : ''}`} onClick={() => props.onContentModeChange('sample')} disabled={props.busy}>
           <Sparkles size={18} /><span><strong>用示例快速体验</strong><small>{definition.config.material.seedItems.length} 条内置示例</small></span>
         </NativeButton>
       </div>
