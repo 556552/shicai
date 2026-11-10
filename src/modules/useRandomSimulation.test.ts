@@ -108,6 +108,8 @@ describe('random simulation probabilities', () => {
     const [row] = run.getRows()
     expect(row.itemId).toBe(10_001)
     expect(row.expectedRate).toBeCloseTo(1_000_000 / 1_000_010, 12)
+    expect(run.getRows()).toHaveLength(10_001)
+    expect(run.getRows().reduce((sum, entry) => sum + entry.expectedRate, 0)).toBeCloseTo(1, 10)
     expect(row.deviation).toBeCloseTo(1 - row.expectedRate, 12)
   })
 
@@ -124,6 +126,52 @@ describe('random simulation probabilities', () => {
     const heavy = run.getRows().find((row) => row.itemId === 1001)
     expect(heavy?.expectedRate).toBe(0.75)
     expect(run.options.backend.loadRandomItemStats).toHaveBeenCalledWith(items.map((entry) => entry.id))
+  })
+
+  it('reports an automatic seed that reproduces the exact experiment when copied into the seed field', async () => {
+    const run = simulation([item(1), item(2, 3)], true)
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(12345)
+    try {
+      run.options.state.randomSeed = ''
+      await createSimulationActions(run.options).runRandomSimulation(20)
+      const original = structuredClone(run.getRows())
+      expect(run.notice).toHaveBeenLastCalledWith(expect.stringContaining('复现种子：simulation:12345'))
+      run.options.state.randomSeed = 'simulation:12345'
+      await createSimulationActions(run.options).runRandomSimulation(20)
+      expect(run.getRows()).toEqual(original)
+    } finally { clock.mockRestore() }
+  })
+
+  it('retains unhit candidates and a complete probability distribution', async () => {
+    const run = simulation([item(1), item(2), item(3)], true)
+    await run.runRandomSimulation(1)
+    expect(run.getRows()).toHaveLength(3)
+    expect(run.getRows().filter(row => row.hits === 0)).toHaveLength(2)
+    expect(run.getRows().reduce((sum, row) => sum + row.expectedRate, 0)).toBeCloseTo(1, 12)
+    expect(run.getRows().reduce((sum, row) => sum + row.hits, 0)).toBe(1)
+  })
+
+  it('rejects offline fairness state rather than treating a display page as complete', async () => {
+    const run = simulation([item(1)], true)
+    run.options.state.randomFairnessRule = { enabled: true, mode: 'pity' }
+    await createSimulationActions(run.options).runRandomSimulation(1)
+    expect(run.getRows()).toEqual([])
+    expect(run.notice).toHaveBeenCalledWith('无法确认完整公平状态，请恢复服务后重试模拟')
+  })
+
+  it('admits only one run before React can update the running state', async () => {
+    const run = simulation([item(1)], true)
+    run.options.state.statusOk = true
+    let resolveItems: (items: MaterialItem[]) => void = () => undefined
+    vi.mocked(run.options.backend.loadItemsForGroups).mockReturnValue(new Promise(resolve => { resolveItems = resolve }))
+    const actions = createSimulationActions(run.options)
+    const first = actions.runRandomSimulation(2)
+    const duplicate = actions.runRandomSimulation(2)
+    expect(run.options.backend.loadItemsForGroups).toHaveBeenCalledTimes(1)
+    resolveItems([item(1)])
+    await Promise.all([first, duplicate])
+    expect(run.getRows()[0].hits).toBe(2)
+    expect(run.options.applyRandomStats).not.toHaveBeenCalled()
   })
 
   it('preserves combined content weights in simulated expected rates', async () => {

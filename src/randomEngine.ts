@@ -3,7 +3,7 @@ import {
   createSeededRandom,
   createWeightedSampler,
   randomFloat,
-  safeRandomUnit,
+  randomIntegerBelow,
   type RandomSource,
   type WeightedValue,
   weightedSampleWithoutRepeat,
@@ -12,7 +12,7 @@ import { normalizeRandomQuotaRules } from '../shared/randomQuotaRules.mjs'
 import { selectRandomQuotas, RANDOM_QUOTA_MAX_EDGES } from '../shared/randomQuotaSelection.mjs'
 import { customFieldValueMatches, normalizeCustomFieldFilters, type CustomFieldFilter, type CustomFieldValue } from './customFields'
 
-export const RANDOM_ENGINE_VERSION = 'weighted-v6'
+export const RANDOM_ENGINE_VERSION = 'weighted-v7'
 const MAX_RANDOM_SELECTION_COUNT = 10_000
 const MAX_RANDOM_WEIGHT = 1_000_000
 const MAX_RANDOM_POOL_SNAPSHOT = 10_000
@@ -160,6 +160,8 @@ export type PreparedRandomSampler<T> = {
   poolSnapshot: RandomPoolSnapshot
   selectionPoolSnapshot: RandomPoolSnapshot
   sample: (seed?: string) => RandomSelection<T>[]
+  /** 固定池的单抽概率，完整窄行仅在诊断调用时展开，不受历史快照截断影响。 */
+  inspectDistribution: () => Array<{ id: number | string; value: string; expectedRate: number }>
 }
 
 const RANDOM_WEIGHT_MODES = new Set<RandomWeightMode>(['item', 'groupRatio', 'equal'])
@@ -198,7 +200,7 @@ export function seededShuffle<T>(items: T[], seed: string) {
 export function shuffleWithRandom<T>(items: T[], random: RandomSource = randomFloat) {
   const next = Array.isArray(items) ? [...items] : []
   for (let index = next.length - 1; index > 0; index -= 1) {
-    const target = Math.floor(safeRandomUnit(random) * (index + 1))
+    const target = randomIntegerBelow(index + 1, random)
     const item = next[index]
     next[index] = next[target]
     next[target] = item
@@ -240,13 +242,23 @@ export function prepareRandomSampler<T>(
     throw new Error(`不重复模式最多生成 ${pool.length} 条`)
   }
   const quotaPools = prepareRandomQuotaPools(normalizedRule, candidates, previous)
+  // 固定池重复抽取与单抽复用权重树，模拟万轮也无需反复解析全部 IEEE 权重。
+  const reusableSampler = !quotaPools.length && (normalizedRule.allowRepeat || normalizedRule.count === 1)
+    ? createWeightedSampler(pool) : null
   // 模拟和批量评估复用规范化、过滤、排序后的池，每轮只创建 RNG 并执行采样。
   return {
     diagnostics: prepared.diagnostics,
     poolSnapshot: snapshotPool(prepared.pool, snapshotLimit),
     selectionPoolSnapshot: snapshotPool(pool, snapshotLimit),
+    inspectDistribution() {
+      if (normalizedRule.count !== 1 || quotaPools.length) throw new Error('概率诊断仅适用于无配额的固定池单抽')
+      const totalWeight = pool.reduce((sum, item) => sum + positiveFiniteWeight(item.weight), 0)
+      return pool.map(item => ({ id: item.id, value: item.value,
+        expectedRate: totalWeight > 0 ? positiveFiniteWeight(item.weight) / totalWeight : 0 }))
+    },
     sample(seed = normalizedRule.seed) {
       const random = seed ? createSeededRandom(seed) : randomFloat
+      if (reusableSampler) return Array.from({ length: normalizedRule.count }, () => reusableSampler.pick(random))
       return quotaPools.length
         ? selectRandomQuotas({ quotas: quotaPools, candidates: pool, count: normalizedRule.count, allowRepeat: normalizedRule.allowRepeat,
           sample: (items, quantity, repeat) => repeat ? pickWithRepeat(items, quantity, random) : weightedSampleWithoutRepeat(items, quantity, random) }).selections

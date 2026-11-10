@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { generateRandomSelection as generateClientRandomSelection } from './randomEngine'
+import { generateRandomSelection as generateClientRandomSelection, prepareRandomSampler } from './randomEngine'
 import { generateRandomSelection as generateServerRandomSelection } from '../server/random-engine.mjs'
 
 const candidates = [
@@ -15,6 +15,13 @@ const candidates = [
 ]
 
 describe('random engine parity', () => {
+  it.each([[1, false], [1, true], [4, true]])('keeps cached prepared draws aligned for count %s and repeat %s', (count, allowRepeat) => {
+    const sampler = prepareRandomSampler({ count, allowRepeat }, candidates)
+    for (const seed of ['first-stream', 'second-stream', 'first-stream']) {
+      expect(sampler.sample(seed).map(item => item.id)).toEqual(generateServerRandomSelection({ count, allowRepeat, seed }, candidates).itemIds)
+    }
+  })
+
   it('keeps browser and service engines aligned for weighted seeded selection', () => {
     const rule = {
       count: 2,

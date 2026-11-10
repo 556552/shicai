@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { readNumberEnv } from '../utils/numbers.mjs'
-import { executeReliableDraw, initialReliableState, normalizeReliableConfig } from '../runtime/reliable-random-engine.mjs'
+import { executeReliableDraw, initialReliableState, normalizeReliableConfig, supportsReliableAlgorithm } from '../runtime/reliable-random-algorithms.mjs'
 
 export const RELIABLE_RANDOM_LIMITS = Object.freeze({
   candidates: readNumberEnv('RELIABLE_RANDOM_MAX_CANDIDATES', 5000, { integer: true, min: 1, max: 50_000 }),
@@ -66,8 +66,8 @@ export function reliableRandomDrawFromRow(row) {
 export function verifyReliableRandomSnapshot(snapshotJson, snapshotHash, resultJson) {
   if (reliableRandomHash(snapshotJson) !== snapshotHash) throw new Error('抽取快照摘要不匹配，不能重演')
   const snapshot = JSON.parse(snapshotJson)
-  if (snapshot.version !== 1 || snapshot.algorithm !== 'reliable-v1') throw new Error('不支持该历史抽取算法版本')
-  const replayed = executeReliableDraw(snapshot.config, snapshot.beforeState, snapshot.seed)
+  if (snapshot.version !== 1 || !supportsReliableAlgorithm(snapshot.algorithm)) throw new Error('不支持该历史抽取算法版本')
+  const replayed = executeReliableDraw(snapshot.config, snapshot.beforeState, snapshot.seed, snapshot.algorithm)
   if (!isDeepStrictEqual(replayed, snapshot.expectedResult)
     || (resultJson !== undefined && !isDeepStrictEqual(replayed, JSON.parse(resultJson)))) throw new Error('历史重演结果不一致')
   return replayed

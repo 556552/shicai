@@ -2,7 +2,7 @@ import { RANDOM_SIMULATION_MAX_ITERATIONS } from './appRuntimeConstants'
 import { BarChart3, Download, RotateCcw, Save, Trash2 } from 'lucide-react'
 import { memo, useState, type ReactNode } from 'react'
 import type { ExtendedOutputFormat } from '../random'
-import { normalizeRandomWeight, type RandomExcludeScope, type RandomFairnessMode, type RandomWeightMode } from '../randomEngine'
+import type { RandomExcludeScope, RandomFairnessMode, RandomWeightMode } from '../randomEngine'
 import {
   MAX_GENERATION_COUNT,
   OUTPUT_FORMATS,
@@ -59,10 +59,8 @@ type FairnessRateRow = {
   deviation: number
   expectedRate: number
   hitCount: number
-  itemId: number
+  itemId: number | string
   label: string
-  missRounds: number
-  weight: number
 }
 
 type FairnessIssueRow = {
@@ -87,115 +85,24 @@ function randomStatsLabel(row: Pick<RandomStatsRow, 'title' | 'value'>) {
   return row.title?.trim() || row.value
 }
 
-function randomStatsWeight(row: RandomStatsRow, weightMode: RandomWeightMode) {
-  if (!row.enabled) return 0
-  if (weightMode === 'equal') return 1
-  return normalizeRandomWeight(row.weight)
-}
-
-function createExpectedRateLookup(rows: RandomStatsRow[], weightMode: RandomWeightMode, groupRatios: Record<number, number>) {
-  if (weightMode === 'groupRatio') {
-    const groupTotals = new Map<number, number>()
-    for (const item of rows) {
-      const weight = normalizeRandomWeight(item.weight)
-      if (!item.enabled || weight <= 0) continue
-      groupTotals.set(item.groupId, (groupTotals.get(item.groupId) ?? 0) + weight)
-    }
-    const weightedRows = rows.map((item) => {
-      const weight = normalizeRandomWeight(item.weight)
-      const groupTotal = groupTotals.get(item.groupId) ?? 0
-      const ratio = normalizeRandomWeight(groupRatios[item.groupId] ?? 1)
-      return item.enabled && weight > 0 && groupTotal > 0 ? (weight / groupTotal) * ratio : 0
-    })
-    const total = weightedRows.reduce((sum, value) => sum + value, 0)
-    const rates = new Map<number, number>()
-    rows.forEach((item, index) => {
-      if (!rates.has(item.itemId)) rates.set(item.itemId, total > 0 ? weightedRows[index] / total : 0)
-    })
-    return (row: RandomStatsRow) => !Number.isNaN(row.itemId) ? rates.get(row.itemId) ?? 0 : 0
-  }
-  const total = rows.reduce((sum, item) => sum + randomStatsWeight(item, weightMode), 0)
-  return (row: RandomStatsRow) => total > 0 ? randomStatsWeight(row, weightMode) / total : 0
-}
-
 // eslint-disable-next-line react-refresh/only-export-components
-export function buildFairnessRateRows(
-  rows: RandomStatsRow[],
-  simulationRows: RandomSimulationRow[],
-  weightMode: RandomWeightMode,
-  groupRatios: Record<number, number>,
-) {
-  const totalHits = rows.reduce((sum, row) => sum + row.hitCount, 0)
-  const expectedByItemId = new Map(simulationRows.map((row) => [String(row.itemId), row.expectedRate]))
-  // 缺少模拟概率时才汇总一次权重，避免对每条统计重复扫描整个候选集。
-  let expectedRateForRow: ReturnType<typeof createExpectedRateLookup> | undefined
-  return rows
-    .map((row) => {
-      const actualRate = totalHits > 0 ? row.hitCount / totalHits : 0
-      const expectedRate = expectedByItemId.get(String(row.itemId)) ?? (row.enabled ? (expectedRateForRow ??= createExpectedRateLookup(rows, weightMode, groupRatios))(row) : 0)
-      return {
-        actualRate,
-        deviation: Math.abs(actualRate - expectedRate),
-        expectedRate,
-        hitCount: row.hitCount,
-        itemId: row.itemId,
-        label: randomStatsLabel(row),
-        missRounds: row.missRounds,
-        weight: row.weight,
-      }
-    })
-    .sort((left, right) => right.deviation - left.deviation || right.hitCount - left.hitCount)
+export function buildFairnessRateRows(simulationRows: RandomSimulationRow[]): FairnessRateRow[] {
+  // 观测值与期望值只能来自同一次固定池实验；累计历史可能包含不同规则、批量与状态。
+  const totalHits = simulationRows.reduce((sum, row) => sum + row.hits, 0)
+  return simulationRows.map(row => {
+    const actualRate = totalHits > 0 ? row.hits / totalHits : 0
+    return { itemId: row.itemId, label: row.value, hitCount: row.hits, actualRate,
+      expectedRate: row.expectedRate, deviation: Math.abs(actualRate - row.expectedRate) }
+  }).sort((left, right) => right.deviation - left.deviation || right.hitCount - left.hitCount)
 }
 
-function buildWeightIssues(rows: RandomStatsRow[], rateRows: FairnessRateRow[]) {
-  const activeRows = rows.filter((row) => row.enabled && normalizeRandomWeight(row.weight) > 0)
-  const weights = activeRows.map((row) => normalizeRandomWeight(row.weight)).sort((left, right) => left - right)
-  const medianWeight = weights.length ? weights[Math.floor(weights.length / 2)] : 1
-  const rateById = new Map(rateRows.map((row) => [row.itemId, row]))
-  return rows
-    .map((row): FairnessIssueRow | null => {
-      const rate = rateById.get(row.itemId)
-      if (!row.enabled && row.hitCount > 0) {
-        return {
-          detail: '已停用但保留历史命中',
-          itemId: row.itemId,
-          label: randomStatsLabel(row),
-          level: 'medium',
-          value: `${row.hitCount} 次`,
-        }
-      }
-      const normalizedWeight = normalizeRandomWeight(row.weight)
-      if (row.enabled && normalizedWeight <= 0 && row.hitCount > 0) {
-        return {
-          detail: '权重为 0 但存在命中记录',
-          itemId: row.itemId,
-          label: randomStatsLabel(row),
-          level: 'high',
-          value: `命中 ${row.hitCount}`,
-        }
-      }
-      if (row.enabled && medianWeight > 0 && normalizedWeight >= medianWeight * 5 && (!rate || rate.actualRate < rate.expectedRate * 0.5)) {
-        return {
-          detail: '高权重但实际命中偏低',
-          itemId: row.itemId,
-          label: randomStatsLabel(row),
-          level: 'medium',
-          value: `权重 ${normalizedWeight}`,
-        }
-      }
-      if (row.enabled && medianWeight > 0 && normalizedWeight <= medianWeight * 0.2 && rate && rate.actualRate > Math.max(0.05, rate.expectedRate * 2)) {
-        return {
-          detail: '低权重但实际命中偏高',
-          itemId: row.itemId,
-          label: randomStatsLabel(row),
-          level: 'medium',
-          value: formatPercent(rate.actualRate),
-        }
-      }
-      return null
-    })
-    .filter((row): row is FairnessIssueRow => Boolean(row))
-    .sort((left, right) => (left.level === right.level ? 0 : left.level === 'high' ? -1 : 1))
+function buildHistoryNotes(rows: RandomStatsRow[], weightMode: RandomWeightMode): FairnessIssueRow[] {
+  return rows.flatMap(row => {
+    if (row.hitCount <= 0) return []
+    const detail = !row.enabled ? '当前已停用，保留此前命中记录'
+      : weightMode !== 'equal' && row.weight === 0 ? '当前权重为 0，保留此前命中记录' : null
+    return detail ? [{ detail, itemId: row.itemId, label: randomStatsLabel(row), level: 'medium' as const, value: `${row.hitCount} 次` }] : []
+  })
 }
 
 export type GenerationPresetPanelProps = {
@@ -756,7 +663,7 @@ function RandomSimulationPanelInner({
       <div className="random-diagnostic-head">
         <div>
           <strong>单抽概率模拟</strong>
-          <small>{rows.length ? `${totalHits} 次命中 · 固定当前状态` : '按当前筛选与权重模拟，不推进历史'}</small>
+          <small>{rows.length ? `${totalHits} 次单抽 · 保留运行时状态` : '按当前筛选与权重模拟，不推进历史'}</small>
         </div>
         <div className="button-row">
           <NativeButton className="native-action-button" type="button" onClick={
@@ -771,6 +678,7 @@ function RandomSimulationPanelInner({
           </NativeButton>
         </div>
       </div>
+      <small>显示上次运行时的固定候选池和随机流，更改配置后请重新模拟；这不是生产随机源、多轮不放回或强制必中检验。</small>
       {visibleRows.length ? (
         <div className="random-table simulation">
           <div className="random-table-head">
@@ -805,60 +713,58 @@ export type RandomFairnessAnalysisPanelProps = {
 }
 
 function RandomFairnessAnalysisPanelInner({
-  groupRatios,
   pityAfterMisses,
   rows,
   simulationRows,
   weightMode,
 }: RandomFairnessAnalysisPanelProps) {
-  const rateRows = buildFairnessRateRows(rows, simulationRows, weightMode, groupRatios)
+  const rateRows = buildFairnessRateRows(simulationRows)
   const longMissThreshold = Math.max(3, Math.floor(Number(pityAfterMisses) || 8))
   const allLongMissRows = rows
     .filter((row) => row.enabled && row.missRounds >= longMissThreshold)
     .sort((left, right) => right.missRounds - left.missRounds || left.hitCount - right.hitCount)
   const longMissRows = allLongMissRows.slice(0, 6)
-  const allWeightIssues = buildWeightIssues(rows, rateRows)
+  const allWeightIssues = buildHistoryNotes(rows, weightMode)
   const weightIssues = allWeightIssues.slice(0, 6)
   const deviationRows = rateRows.filter((row) => row.hitCount > 0 || row.expectedRate > 0).slice(0, 6)
   const simulationDeviationRows = simulationRows.slice(0, 6)
-  const averageDeviation = rateRows.length
-    ? rateRows.reduce((sum, row) => sum + row.deviation, 0) / rateRows.length
-    : 0
-  const maxSimulationDeviation = simulationRows[0]?.deviation ?? 0
+  const historicalHits = rows.reduce((sum, row) => sum + row.hitCount, 0)
+  const maxSimulationDeviation = rateRows[0]?.deviation ?? 0
 
   return (
     <div className="random-diagnostic-panel fairness-analysis-panel">
       <div className="random-diagnostic-head">
         <div>
-          <strong>随机公平性分析</strong>
-          <small>{rows.length ? `${rows.length} 条统计 · 平均偏差 ${formatPercent(averageDeviation)}` : '暂无随机统计'}</small>
+          <strong>随机分布诊断</strong>
+          <small>{rows.length ? `展示 ${rows.length} 条累计统计` : '暂无随机统计'}</small>
         </div>
       </div>
 
+      <small>历史累计可能来自不同规则和候选范围，仅描述使用情况。下方概率对比只属于同次单抽模拟，不能证明实际抽奖公平。</small>
       <div className="fairness-summary-grid">
         <span>
-          <small>期望偏差</small>
-          <strong>{formatPercent(averageDeviation)}</strong>
+          <small>所示记录累计命中</small>
+          <strong>{historicalHits.toLocaleString()}</strong>
         </span>
         <span>
-          <small>长期未中</small>
+          <small>所示累计未中</small>
           <strong>{allLongMissRows.length}</strong>
         </span>
         <span>
-          <small>权重异常</small>
+          <small>历史状态说明</small>
           <strong>{allWeightIssues.length}</strong>
         </span>
         <span>
           <small>模拟最大偏差</small>
-          <strong>{formatPercent(maxSimulationDeviation)}</strong>
+          <strong>{simulationRows.length ? formatPercent(maxSimulationDeviation) : '尚未模拟'}</strong>
         </span>
       </div>
 
       {deviationRows.length ? (
         <section className="fairness-section">
           <div className="fairness-section-head">
-            <strong>期望 vs 实际命中率</strong>
-            <small>{simulationRows.length ? '按模拟有效权重计算' : '按当前权重估算'}</small>
+            <strong>同次模拟：期望 vs 实测频率</strong>
+            <small>完整有效候选池，包含零命中项</small>
           </div>
           <div className="random-table fairness">
             <div className="random-table-head">
@@ -878,14 +784,14 @@ function RandomFairnessAnalysisPanelInner({
           </div>
         </section>
       ) : (
-        <small className="fairness-empty">生成后刷新随机统计即可查看命中率偏差。</small>
+        <small className="fairness-empty">运行单抽模拟后查看同次实验的频率偏差；累计历史不用于推断期望概率。</small>
       )}
 
       {longMissRows.length ? (
         <section className="fairness-section">
           <div className="fairness-section-head">
-            <strong>长期未中素材</strong>
-            <small>阈值 {longMissThreshold} 轮</small>
+            <strong>累计未中轮次</strong>
+            <small>阈值 {longMissThreshold} 轮；素材库轮次可能包含未进入候选池的轮次</small>
           </div>
           <div className="fairness-list">
             {longMissRows.map((row) => (
@@ -901,7 +807,7 @@ function RandomFairnessAnalysisPanelInner({
       {weightIssues.length ? (
         <section className="fairness-section">
           <div className="fairness-section-head">
-            <strong>权重异常素材</strong>
+            <strong>历史状态说明</strong>
             <small>{weightIssues.length} 项</small>
           </div>
           <div className="fairness-list">

@@ -4,9 +4,10 @@ import { isPlainObject as isRecord } from './utils/validation.mjs'
 import { normalizeRandomQuotaRules } from '../shared/randomQuotaRules.mjs'
 import { selectRandomQuotas, RANDOM_QUOTA_MAX_EDGES } from '../shared/randomQuotaSelection.mjs'
 import { customFieldValueMatches, normalizeCustomFieldFilters } from '../shared/customFields.mjs'
-import { createSeededRandom as seededRandom } from '../shared/seededRandom.mjs'
+import { createSeededRandomV2 as seededRandom } from '../shared/seededRandomV2.mjs'
+import { createExactWeightedPool, randomBigIntBelow } from '../shared/exactWeightedV1.mjs'
 
-export const RANDOM_ENGINE_VERSION = 'weighted-v6'
+export const RANDOM_ENGINE_VERSION = 'weighted-v7'
 
 const DEFAULT_RANDOM_RULE = { count: 1, allowRepeat: false }
 const MAX_RANDOM_SELECTION_COUNT = 10_000
@@ -67,35 +68,30 @@ export function generateRandomSelection(rule = DEFAULT_RANDOM_RULE, candidates =
   }
 }
 
-function randomFloat() {
+function secureRandomWord() {
   if (randomBufferIndex >= randomBuffer.length) {
     randomFillSync(randomBuffer)
     randomBufferIndex = 0
   }
-  // 与浏览器一致使用 53 位安全随机数；取熵失败直接中止，避免固定结果。
-  const high = randomBuffer[randomBufferIndex++] >>> 11
-  const low = randomBuffer[randomBufferIndex++]
-  return (high * 0x100000000 + low) / 0x20000000000000
+  return randomBuffer[randomBufferIndex++]
 }
+
+function secureRandomBytes(length) {
+  const bytes = new Uint8Array(length)
+  for (let offset = 0; offset < length; offset += 4) {
+    const word = secureRandomWord()
+    for (let index = 0; index < Math.min(4, length - offset); index += 1) bytes[offset + index] = word >>> (24 - index * 8)
+  }
+  return bytes
+}
+
+const randomFloat = Object.assign(() => {
+  const high = secureRandomWord() >>> 11
+  return (high * 0x100000000 + secureRandomWord()) / 0x20000000000000
+}, { bytes: secureRandomBytes })
 
 function createSeededRandom(seed) {
   return seededRandom(candidateText(seed))
-}
-
-function safeRandomUnit(random) {
-  if (random === randomFloat) return random()
-  let value
-  try {
-    value = random()
-  } catch {
-    return 0
-  }
-  if (Number.isNaN(value)) return 0
-  if (value === Number.POSITIVE_INFINITY) return 1 - Number.EPSILON
-  if (!Number.isFinite(value)) return 0
-  if (value <= 0) return 0
-  if (value >= 1) return 1 - Number.EPSILON
-  return value
 }
 
 function normalizeRandomWeight(value) {
@@ -343,96 +339,31 @@ function aggregateUniqueCandidates(pool) {
 }
 
 function createWeightedSampler(items, random) {
-  const pool = items
-    .map((item) => ({ item, weight: positiveFiniteWeight(item.weight) }))
-    .filter((entry) => entry.weight > 0)
-  const cumulativeWeights = []
-  let totalWeight = 0
-  const maxWeight = pool.reduce((max, entry) => Math.max(max, entry.weight), 0)
-  // 极端外部权重统一缩放，避免溢出且保持相对概率。
-  const scale = maxWeight >= Number.MAX_VALUE / pool.length / 2 ? maxWeight : 1
-  for (const entry of pool) {
-    totalWeight += entry.weight / scale
-    cumulativeWeights.push(totalWeight)
-  }
-
+  const pool = items.filter(item => positiveFiniteWeight(item.weight) > 0)
+  const weights = createExactWeightedPool(pool.map(item => positiveFiniteWeight(item.weight)))
   return {
     pick() {
       if (!items.length) throw new Error('没有可随机抽取的素材')
-      if (!pool.length || totalWeight <= 0) throw new Error('当前随机策略没有可用素材')
-
-      const cursor = safeRandomUnit(random) * totalWeight
-      let left = 0
-      let right = cumulativeWeights.length - 1
-      while (left < right) {
-        const middle = Math.floor((left + right) / 2)
-        if (cursor < cumulativeWeights[middle]) right = middle
-        else left = middle + 1
-      }
-      const selected = pool[left] ?? pool[pool.length - 1]
-      if (!selected) throw new Error('当前随机策略没有可用素材')
-      return selected.item
+      if (!pool.length) throw new Error('当前随机策略没有可用素材')
+      if (weights.total() === 1n) randomBigIntBelow(256n, random.bytes)
+      return pool[weights.pick(random.bytes)]
     },
   }
 }
 
 function weightedSampleWithoutRepeat(items, count, random) {
   if (!count) return []
+  const pool = items.filter(item => positiveFiniteWeight(item.weight) > 0)
+  const weights = createExactWeightedPool(pool.map(item => positiveFiniteWeight(item.weight)))
   const selected = []
-  items.forEach((item, order) => {
-    const weight = positiveFiniteWeight(item.weight)
-    if (weight <= 0) return
-    const entry = {
-      item,
-      order,
-      score: -Math.log(Math.max(Number.MIN_VALUE, safeRandomUnit(random))) / weight,
-    }
-
-    if (selected.length < count) {
-      selected.push(entry)
-      siftWeightedSampleUp(selected, selected.length - 1)
-      return
-    }
-    if (compareWeightedSampleEntries(entry, selected[0]) >= 0) return
-    selected[0] = entry
-    siftWeightedSampleDown(selected, 0)
-  })
-
-  return selected.sort(compareWeightedSampleEntries).map((entry) => entry.item)
-}
-
-function compareWeightedSampleEntries(left, right) {
-  return left.score - right.score || left.order - right.order
-}
-
-// 只保留分数最小的 count 项，避免小批量抽取时对整个候选池再次排序。
-function siftWeightedSampleUp(heap, start) {
-  let index = start
-  while (index > 0) {
-    const parent = Math.floor((index - 1) / 2)
-    if (compareWeightedSampleEntries(heap[parent], heap[index]) >= 0) return
-    const current = heap[index]
-    heap[index] = heap[parent]
-    heap[parent] = current
-    index = parent
+  // 与浏览器共用精确整数权重树，按剩余容量逐次抽取，不依赖浮点指数排名。
+  for (let index = 0; index < Math.min(count, pool.length); index += 1) {
+    if (weights.total() === 1n) randomBigIntBelow(256n, random.bytes)
+    const selectedIndex = weights.pick(random.bytes)
+    selected.push(pool[selectedIndex])
+    weights.remove(selectedIndex)
   }
-}
-
-function siftWeightedSampleDown(heap, start) {
-  let index = start
-  while (true) {
-    const left = index * 2 + 1
-    if (left >= heap.length) return
-    const right = left + 1
-    const largest = right < heap.length && compareWeightedSampleEntries(heap[right], heap[left]) > 0
-      ? right
-      : left
-    if (compareWeightedSampleEntries(heap[index], heap[largest]) >= 0) return
-    const current = heap[index]
-    heap[index] = heap[largest]
-    heap[largest] = current
-    index = largest
-  }
+  return selected
 }
 
 function pickWithRepeat(pool, count, random) {

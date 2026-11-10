@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   generateRandomSelection,
   inspectRandomSelectionPool,
+  prepareRandomSampler,
   normalizeRandomWeight,
   seededShuffle,
   shuffleWithRandom,
@@ -34,6 +35,24 @@ describe('random engine', () => {
     if (fixture.expectedDiagnostics) {
       expect(result.diagnostics).toMatchObject(fixture.expectedDiagnostics)
     }
+  })
+
+  it('inspects the complete effective single-draw distribution without snapshot truncation', () => {
+    const source = [material(1, 1, 'A', 1), material(2, 1, 'B', 3), material(3, 1, 'C', 0)]
+    const sampler = prepareRandomSampler({ count: 1, allowRepeat: true }, source, {}, 1)
+    expect(sampler.poolSnapshot.items).toHaveLength(1)
+    expect(sampler.inspectDistribution()).toEqual([{ id: 1, value: 'A', expectedRate: 0.25 }, { id: 2, value: 'B', expectedRate: 0.75 }])
+    expect(() => prepareRandomSampler({ count: 2, allowRepeat: false }, source).inspectDistribution()).toThrow('固定池单抽')
+    expect(() => prepareRandomSampler({ count: 1, allowRepeat: false, quotas: [{ count: 1, filters: { itemIds: [1] } }] }, source).inspectDistribution()).toThrow('固定池单抽')
+  })
+
+  it.each([[1, false], [1, true], [3, true]])('reuses the prepared exact tree for count %s and repeat %s', (count, allowRepeat) => {
+    const sampler = prepareRandomSampler({ count, allowRepeat }, [material(1, 1, 'A', 1)])
+    const selection = sampler.sample('first')[0]
+    let weightReads = 0
+    Object.defineProperty(selection, 'weight', { get() { weightReads += 1; return 1 } })
+    for (let index = 0; index < 20; index += 1) expect(sampler.sample(`next:${index}`)).toHaveLength(count)
+    expect(weightReads).toBe(0)
   })
 
   it('generates repeatable selections with a fixed seed', () => {
@@ -372,7 +391,7 @@ describe('random engine', () => {
     expect(result.meta.fairnessMode).toBe('balanced')
   })
 
-  it('normalizes runtime seed and invalid shuffle random values', () => {
+  it('normalizes runtime seeds and rejects invalid shuffle random values', () => {
     const result = generateRandomSelection(
       { count: 1, allowRepeat: false, seed: 123 } as never,
       candidates,
@@ -381,11 +400,21 @@ describe('random engine', () => {
     expect(result.meta.seed).toBe('123')
     expect(shuffleWithRandom(null as never, () => 0)).toEqual([])
     expect(seededShuffle(null as never, 'shuffle')).toEqual([])
-    expect(shuffleWithRandom([1, 2, 3], () => {
+    expect(() => shuffleWithRandom([1, 2, 3], () => {
       throw new Error('rng failed')
-    })).toEqual([2, 3, 1])
-    expect(shuffleWithRandom([1, 2, 3], () => 1)).toEqual([1, 2, 3])
-    expect(shuffleWithRandom([1, 2, 3], () => Number.NaN)).toEqual([2, 3, 1])
+    })).toThrow('rng failed')
+    expect(() => shuffleWithRandom([1, 2, 3], () => 1)).toThrow('随机源')
+    expect(() => shuffleWithRandom([1, 2, 3], () => Number.NaN)).toThrow('随机源')
+  })
+
+  it('maps the six equally likely shuffle index paths to six different permutations', () => {
+    const permutations = new Set<string>()
+    for (let third = 0; third < 3; third += 1) for (let second = 0; second < 2; second += 1) {
+      const tickets = [third, second]
+      const random = Object.assign(() => { throw new Error('应使用随机字节') }, { bytes: () => Uint8Array.of(tickets.shift()!) })
+      permutations.add(shuffleWithRandom([1, 2, 3], random).join(','))
+    }
+    expect(permutations.size).toBe(6)
   })
 
   it('uses seeded Fisher-Yates shuffle for deterministic document reorder', () => {

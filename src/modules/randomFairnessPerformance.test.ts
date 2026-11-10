@@ -1,123 +1,60 @@
 import { describe, expect, test } from 'vitest'
-import { normalizeRandomWeight, type RandomWeightMode } from '../randomEngine'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import type { RandomSimulationRow, RandomStatsRow } from './appSupport'
-import { buildFairnessRateRows } from './randomPanels'
+import { buildFairnessRateRows, RandomFairnessAnalysisPanel } from './randomPanels'
 
-// 保留改造前的计算作为差分参照，覆盖概率回退、分组配比及稳定排序。
-function randomStatsLabel(row: Pick<RandomStatsRow, 'title' | 'value'>) {
-  return row.title?.trim() || row.value
-}
+const sample = (itemId: number, expectedRate: number, hits: number): RandomSimulationRow => ({ itemId, value: `候选 ${itemId}`, expectedRate, hits, rate: 0, deviation: 0 })
 
-function randomStatsWeight(row: RandomStatsRow, weightMode: RandomWeightMode) {
-  if (!row.enabled) return 0
-  if (weightMode === 'equal') return 1
-  return normalizeRandomWeight(row.weight)
-}
-
-function expectedRateFromStats(row: RandomStatsRow, rows: RandomStatsRow[], weightMode: RandomWeightMode, groupRatios: Record<number, number>) {
-  if (!row.enabled) return 0
-  if (weightMode === 'groupRatio') {
-    const groupTotals = new Map<number, number>()
-    for (const item of rows) {
-      const weight = normalizeRandomWeight(item.weight)
-      if (!item.enabled || weight <= 0) continue
-      groupTotals.set(item.groupId, (groupTotals.get(item.groupId) ?? 0) + weight)
-    }
-    const weightedRows = rows.map((item) => {
-      const weight = normalizeRandomWeight(item.weight)
-      const groupTotal = groupTotals.get(item.groupId) ?? 0
-      const ratio = normalizeRandomWeight(groupRatios[item.groupId] ?? 1)
-      return item.enabled && weight > 0 && groupTotal > 0 ? (weight / groupTotal) * ratio : 0
-    })
-    const total = weightedRows.reduce((sum, value) => sum + value, 0)
-    const index = rows.findIndex((item) => item.itemId === row.itemId)
-    return total > 0 && index >= 0 ? weightedRows[index] / total : 0
-  }
-  const total = rows.reduce((sum, item) => sum + randomStatsWeight(item, weightMode), 0)
-  return total > 0 ? randomStatsWeight(row, weightMode) / total : 0
-}
-
-function referenceFairnessRateRows(
-  rows: RandomStatsRow[],
-  simulationRows: RandomSimulationRow[],
-  weightMode: RandomWeightMode,
-  groupRatios: Record<number, number>,
-) {
-  const totalHits = rows.reduce((sum, row) => sum + row.hitCount, 0)
-  const expectedByItemId = new Map(simulationRows.map((row) => [String(row.itemId), row.expectedRate]))
-  return rows
-    .map((row) => {
-      const actualRate = totalHits > 0 ? row.hitCount / totalHits : 0
-      const expectedRate = expectedByItemId.get(String(row.itemId)) ?? expectedRateFromStats(row, rows, weightMode, groupRatios)
-      return {
-        actualRate,
-        deviation: Math.abs(actualRate - expectedRate),
-        expectedRate,
-        hitCount: row.hitCount,
-        itemId: row.itemId,
-        label: randomStatsLabel(row),
-        missRounds: row.missRounds,
-        weight: row.weight,
-      }
-    })
-    .sort((left, right) => right.deviation - left.deviation || right.hitCount - left.hitCount)
-}
-
-function statsRow(index: number, changes: Partial<RandomStatsRow> = {}): RandomStatsRow {
-  return {
-    itemId: index + 1, groupId: index % 13, itemType: 'text', title: index % 3 ? null : ` 标题 ${index} `,
-    value: `素材 ${index}`, enabled: index % 7 !== 0, weight: (index % 11 + 1) / 3,
-    uniqueKey: `text:${index}`, hitCount: index % 17, missRounds: index % 9,
-    lastHitHistoryId: null, lastHitAt: null, updatedAt: null, ...changes,
-  }
-}
-
-const modes: RandomWeightMode[] = ['equal', 'item', 'groupRatio']
-
-describe('随机公平性计算', () => {
-  test.each(modes)('%s 与原实现逐项一致', (mode) => {
-    let seed = 20261028
-    const next = (max: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed % max }
-    const weights = [0, -1, 0.0001, 0.3333333, 1, 5, 1000001, Number.NaN, Number.POSITIVE_INFINITY]
-    for (let sample = 0; sample < 120; sample += 1) {
-      const rows = Array.from({ length: next(60) }, (_, index) => statsRow(index, {
-        weight: weights[next(weights.length)], enabled: next(4) !== 0, hitCount: sample % 3 ? next(30) : 0,
-        // 重复 ID 沿用分组配比模式中的首项规则；无效 ID 不应意外取得 Map 的 NaN 项。
-        itemId: sample % 5 ? index + 1 : index % 7 === 0 ? Number.NaN : index % 10,
-      }))
-      const simulationRows = rows.filter(() => next(3) === 0).map((row) => ({
-        itemId: row.itemId, expectedRate: next(3) ? next(100) / 100 : 0,
-      })) as RandomSimulationRow[]
-      const ratios = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [index, weights[next(weights.length)]]))
-      expect(buildFairnessRateRows(rows, simulationRows, mode, ratios)).toEqual(referenceFairnessRateRows(rows, simulationRows, mode, ratios))
-      expect(buildFairnessRateRows(rows, [], mode, ratios)).toEqual(referenceFairnessRateRows(rows, [], mode, ratios))
-    }
+// 原有差分参照把累计历史当同一实验；此处直接约束样本单位及完整概率质量，避免保留错误口径。
+describe('随机诊断的实验边界', () => {
+  test('compares observations and expectations from the same simulation, including zero hits', () => {
+    const rows = buildFairnessRateRows([sample(1, 0.4, 0), ...Array.from({ length: 10 }, (_, index) => sample(index + 2, 0.06, 10))])
+    expect(rows[0]).toMatchObject({ itemId: 1, expectedRate: 0.4, actualRate: 0, deviation: 0.4 })
+    expect(rows.reduce((sum, row) => sum + row.expectedRate, 0)).toBeCloseTo(1, 12)
+    expect(rows.reduce((sum, row) => sum + row.actualRate, 0)).toBeCloseTo(1, 12)
   })
 
-  test.each(modes)('%s 只聚合一次统计权重，不随每条概率重复扫描', (mode) => {
-    let reads = 0
-    let enabledReads = 0
-    const rows = Array.from({ length: 1000 }, (_, index) => {
-      const row = statsRow(index, { enabled: true })
-      const weight = row.weight
-      Object.defineProperty(row, 'enabled', { get: () => { enabledReads += 1; return true } })
-      Object.defineProperty(row, 'weight', { get: () => { reads += 1; return weight } })
-      return row
-    })
-    expect(buildFairnessRateRows(rows, [], mode, {})).toHaveLength(rows.length)
-    expect(reads).toBeLessThanOrEqual(rows.length * 4)
-    expect(enabledReads).toBeLessThanOrEqual(rows.length * 4)
+  test('uses observed counts rather than stale rates or deviation fields', () => {
+    const source = [sample(1, 0.75, 3), sample(2, 0.25, 1)]
+    const before = structuredClone(source)
+    expect(buildFairnessRateRows(source).map(row => [row.actualRate, row.expectedRate, row.deviation]))
+      .toEqual([[0.75, 0.75, 0], [0.25, 0.25, 0]])
+    expect(source).toEqual(before)
+    expect(buildFairnessRateRows([])).toEqual([])
   })
 
-  test.each([true, false])('模拟已覆盖或只缺少停用条目时，不额外计算回退概率（全覆盖：%s）', (fullyCovered) => {
+  test('does not derive probabilities from differently weighted cumulative history', () => {
+    // 每轮不放回抽两项时，9:1 权重也必然各中一次，不能以单抽90:10误报40%偏差。
+    const rows = [9, 1].map((weight, index) => ({ itemId: index + 1, groupId: 1, title: null, value: `历史 ${index}`,
+      enabled: true, weight, hitCount: 100, missRounds: 0 })) as RandomStatsRow[]
+    const html = renderToStaticMarkup(createElement(RandomFairnessAnalysisPanel, { rows, simulationRows: [], weightMode: 'item', groupRatios: {}, pityAfterMisses: 8 }))
+    expect(html).toContain('历史累计可能来自不同规则和候选范围')
+    expect(html).toContain('尚未模拟')
+    expect(html).not.toContain('高权重但实际命中偏低')
+    expect(html).not.toContain('40.00%')
+    expect(html).not.toContain('同次模拟：期望 vs 实测频率')
+  })
+
+  test('never fills filtered-out simulation identities with historical weights', () => {
+    const rows = [1, 2, 3].map(itemId => ({ itemId, groupId: 1, title: null, value: `历史 ${itemId}`,
+      enabled: true, weight: 1, hitCount: 50, missRounds: 0 })) as RandomStatsRow[]
+    const simulationRows = [sample(1, 1, 20)]
+    const html = renderToStaticMarkup(createElement(RandomFairnessAnalysisPanel, { rows, simulationRows, weightMode: 'item', groupRatios: {}, pityAfterMisses: 8 }))
+    expect(html).toContain('候选 1')
+    expect(html).not.toContain('历史 2')
+    expect(html).not.toContain('33.33%')
+    expect(buildFairnessRateRows(simulationRows).reduce((sum, row) => sum + row.expectedRate, 0)).toBe(1)
+  })
+
+  test('aggregates counts once and sorts existing narrow rows without repeated pool scans', () => {
     let reads = 0
-    const rows = Array.from({ length: 100 }, (_, index) => {
-      const row = statsRow(index, { enabled: fullyCovered })
-      Object.defineProperty(row, 'weight', { get: () => { reads += 1; return 1 } })
+    const samples = Array.from({ length: 10_001 }, (_, index) => {
+      const row = sample(index + 1, 1 / 10_001, index % 5)
+      Object.defineProperty(row, 'hits', { get: () => { reads += 1; return index % 5 } })
       return row
     })
-    const simulationRows = (fullyCovered ? rows : rows.slice(0, 50)).map((row) => ({ itemId: row.itemId, expectedRate: 0 })) as RandomSimulationRow[]
-    expect(buildFairnessRateRows(rows, simulationRows, 'groupRatio', {})).toHaveLength(rows.length)
-    expect(reads).toBe(rows.length)
+    expect(buildFairnessRateRows(samples)).toHaveLength(samples.length)
+    expect(reads).toBeLessThanOrEqual(samples.length * 3)
   })
 })

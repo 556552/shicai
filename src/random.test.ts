@@ -7,6 +7,7 @@ import {
   parseResultForFullscreen,
   safeRandomUnit,
   weightedSampleWithoutRepeat,
+  randomIntegerBelow,
 } from './random'
 import browserMaterialHelpers from '../server/runtime/material-helpers.mjs?raw'
 import randomStatsSource from '../server/runtime/random-stats.mjs?raw'
@@ -22,6 +23,17 @@ const { loadBoundedRandomCandidates } = await import(/* @vite-ignore */ material
     mapRow: (row: Row) => Row,
     maxItems: number,
   ) => Promise<Row[]>
+}
+
+// 用精确票号检查区间边界，不依赖浮点随机数到字节的实现细节。
+function ticketRandom(...tickets: bigint[]) {
+  let cursor = 0
+  return Object.assign(() => { throw new Error('应使用随机字节') }, { bytes(length: number) {
+    let ticket = tickets[Math.min(cursor++, tickets.length - 1)]
+    const bytes = new Uint8Array(length)
+    for (let index = length - 1; index >= 0; index -= 1) { bytes[index] = Number(ticket & 255n); ticket >>= 8n }
+    return bytes
+  } })
 }
 
 describe('random core', () => {
@@ -81,39 +93,44 @@ describe('random core', () => {
     expect(selected.map((item) => item.value).sort()).toEqual(['A', 'B'])
   })
 
-  it('keeps bounded sampling identical to a full deterministic ranking', () => {
-    const items = Array.from({ length: 10_000 }, (_, index) => ({
-      value: `item-${index}`,
-      weight: (index % 13) + 1,
-    }))
-    const expectedRandom = createSeededRandom('bounded-sample')
-    const expected = items
-      .map((item, order) => ({
-        item,
-        order,
-        score: -Math.log(Math.max(Number.MIN_VALUE, safeRandomUnit(expectedRandom))) / item.weight,
-      }))
-      .sort((left, right) => left.score - right.score || left.order - right.order)
-      .slice(0, 7)
-      .map((entry) => entry.item)
-
-    expect(weightedSampleWithoutRepeat(items, 7, createSeededRandom('bounded-sample'))).toEqual(expected)
+  it('draws from remaining weights in order and never repeats a removed item', () => {
+    const items = [{ value: 'A', weight: 1 }, { value: 'B', weight: 2 }, { value: 'C', weight: 1 }]
+    expect(weightedSampleWithoutRepeat(items, 3, ticketRandom(1n, 1n, 0n)).map(item => item.value)).toEqual(['B', 'C', 'A'])
+    const large = Array.from({ length: 10_000 }, (_, index) => ({ value: String(index), weight: (index % 13) + 1 }))
+    const first = weightedSampleWithoutRepeat(large, 7, createSeededRandom('bounded-sample'))
+    expect(first).toEqual(weightedSampleWithoutRepeat(large, 7, createSeededRandom('bounded-sample')))
+    expect(new Set(first).size).toBe(7)
   })
 
-  it('normalizes invalid custom random source values', () => {
-    expect(safeRandomUnit(() => {
-      throw new Error('rng failed')
-    })).toBe(0)
-    expect(safeRandomUnit(() => Number.NaN)).toBe(0)
-    expect(safeRandomUnit(() => -1)).toBe(0)
-    expect(safeRandomUnit(() => 1)).toBeLessThan(1)
+  it('rejects broken custom random sources without silently selecting a fixed item', () => {
+    expect(() => safeRandomUnit(() => { throw new Error('rng failed') })).toThrow('rng failed')
+    for (const value of [Number.NaN, -1, 1, Number.POSITIVE_INFINITY]) {
+      expect(() => safeRandomUnit(() => value)).toThrow('随机源')
+      expect(() => createWeightedSampler([{ value: 'A', weight: 1 }], () => value).pick()).toThrow('随机源')
+    }
+  })
 
-    const sampler = createWeightedSampler([
-      { value: 'A', weight: 1 },
-      { value: 'B', weight: 1 },
-    ], () => Number.POSITIVE_INFINITY)
+  it('retains equal chances for subnormal and maximum weights at exact interval boundaries', () => {
+    for (const weight of [Number.MIN_VALUE, 1e-320, Number.MAX_VALUE]) {
+      const items = [{ value: 'A', weight }, { value: 'B', weight }]
+      const middle = weight === Number.MIN_VALUE ? 1n : weight === 1e-320 ? 253n : (1n << 53n) - 1n
+      expect(createWeightedSampler(items, ticketRandom(0n)).pick().value).toBe('A')
+      expect(createWeightedSampler(items, ticketRandom(middle)).pick().value).toBe('B')
+      expect(weightedSampleWithoutRepeat(items, 2, ticketRandom(middle, 0n)).map(item => item.value)).toEqual(['B', 'A'])
+    }
+  })
 
-    expect(sampler.pick().value).toBe('B')
+  it('keeps tiny positive mass addressable after a much larger weight', () => {
+    const items = [{ value: 'large', weight: 2 ** 53 }, { value: 'tiny', weight: 1 }]
+    expect(createWeightedSampler(items, ticketRandom(1n << 53n)).pick().value).toBe('tiny')
+  })
+
+  it('rejects out-of-range integer tickets instead of applying biased modulo', () => {
+    expect(randomIntegerBelow(3, ticketRandom(3n, 2n))).toBe(2)
+    expect(() => randomIntegerBelow(3, ticketRandom(3n))).toThrow('随机源')
+    expect(() => randomIntegerBelow(0)).toThrow('上界')
+    const invalid = Object.assign(() => 0, { bytes: () => new Uint8Array(0) })
+    expect(() => createWeightedSampler([{ value: 'only', weight: 1 }], invalid).pick()).toThrow('随机字节源')
   })
 
   it('keeps extreme weights finite during sampling', () => {
@@ -133,15 +150,15 @@ describe('random core', () => {
 
   it('scales extreme weights together instead of overflowing their total', () => {
     const items = [{ value: 'A', weight: Number.MAX_VALUE }, { value: 'B', weight: Number.MAX_VALUE }]
-    expect(createWeightedSampler(items, () => 0.25).pick().value).toBe('A')
-    expect(createWeightedSampler(items, () => 0.75).pick().value).toBe('B')
+    expect(createWeightedSampler(items, ticketRandom(0n)).pick().value).toBe('A')
+    expect(createWeightedSampler(items, ticketRandom(1n << 53n)).pick().value).toBe('B')
   })
 
   it('keeps rounding at the finite-total boundary from favoring the last item', () => {
     const items = ['A', 'B', 'C'].map((value) => ({ value, weight: Number.MAX_VALUE / 3 }))
-    expect(createWeightedSampler(items, () => 0.25).pick().value).toBe('A')
-    expect(createWeightedSampler(items, () => 0.5).pick().value).toBe('B')
-    expect(createWeightedSampler(items, () => 0.75).pick().value).toBe('C')
+    expect(createWeightedSampler(items, ticketRandom(0n)).pick().value).toBe('A')
+    expect(createWeightedSampler(items, ticketRandom(1n << 53n)).pick().value).toBe('B')
+    expect(createWeightedSampler(items, ticketRandom(3n << 52n)).pick().value).toBe('C')
   })
 
   it('keeps dirty runtime values from crashing reusable random helpers', () => {

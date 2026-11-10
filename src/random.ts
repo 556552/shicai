@@ -1,4 +1,5 @@
-import { createSeededRandom as seededRandom } from '../shared/seededRandom.mjs'
+import { createSeededRandomV2 as seededRandom } from '../shared/seededRandomV2.mjs'
+import { createExactWeightedPool, randomBigIntBelow } from '../shared/exactWeightedV1.mjs'
 
 export type OutputFormat = 'lines' | 'comma' | 'space' | 'tab' | 'table'
 export type ExtendedOutputFormat = OutputFormat | 'template'
@@ -8,7 +9,7 @@ export type WeightedValue = {
   weight: number
 }
 
-export type RandomSource = () => number
+export type RandomSource = (() => number) & { bytes?: (length: number) => Uint8Array }
 
 const DEFAULT_TEMPLATE = '{序号}. {内容}'
 const MAX_WEIGHTED_VALUE = 1_000_000
@@ -18,10 +19,10 @@ let randomBufferIndex = RANDOM_BUFFER_SIZE
 let randomBufferCrypto: Crypto | undefined
 let randomBufferFill: Crypto['getRandomValues'] | undefined
 
-export function randomFloat() {
+function secureRandomWord() {
   const crypto = globalThis.crypto
   if (typeof crypto?.getRandomValues !== 'function') throw new Error('安全随机源不可用，请使用 HTTPS 或本地安全环境')
-  // 随机源变更后重新取熵，避免旧缓存掩盖失效；失败直接终止抽取，不降级为 Math.random。
+  // 随机源失效必须停止；更换源也会丢弃旧缓存，避免掩盖取熵故障。
   if (crypto !== randomBufferCrypto || crypto.getRandomValues !== randomBufferFill) randomBufferIndex = randomBuffer.length
   if (randomBufferIndex >= randomBuffer.length) {
     crypto.getRandomValues(randomBuffer)
@@ -30,35 +31,46 @@ export function randomFloat() {
     randomBufferFill = crypto.getRandomValues
     randomBufferIndex = 0
   }
-  // 合并 21 + 32 位为精确的 53 位整数，减轻小权重的量化偏差，并保持结果在 [0, 1)。
-  const high = randomBuffer[randomBufferIndex++] >>> 11
-  const low = randomBuffer[randomBufferIndex++]
-  return (high * 0x100000000 + low) / 0x20000000000000
+  return randomBuffer[randomBufferIndex++]
 }
 
-export function createSeededRandom(seed: string) {
+function secureRandomBytes(length: number) {
+  return bytesFromWords(length, secureRandomWord)
+}
+
+export const randomFloat: RandomSource = Object.assign(() => {
+  const high = secureRandomWord() >>> 11
+  return (high * 0x100000000 + secureRandomWord()) / 0x20000000000000
+}, { bytes: secureRandomBytes })
+
+export function createSeededRandom(seed: string): RandomSource {
   return seededRandom(safeText(seed))
 }
 
-function randomOpenFloat(random: RandomSource) {
-  return Math.max(Number.MIN_VALUE, safeRandomUnit(random))
+export function safeRandomUnit(random: RandomSource) {
+  const value = random()
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value >= 1) throw new Error('随机源必须返回 [0, 1) 内的有限数值')
+  return value
 }
 
-export function safeRandomUnit(random: RandomSource) {
-  // 内置安全源的错误必须上抛，不能被自定义 RNG 的兼容逻辑转换为固定的 0。
-  if (random === randomFloat) return random()
-  let value: number
-  try {
-    value = random()
-  } catch {
-    return 0
+function bytesFromWords(length: number, word: () => number) {
+  const bytes = new Uint8Array(length)
+  for (let offset = 0; offset < length; offset += 4) {
+    const value = word()
+    for (let index = 0; index < Math.min(4, length - offset); index += 1) bytes[offset + index] = value >>> (24 - index * 8)
   }
-  if (Number.isNaN(value)) return 0
-  if (value === Number.POSITIVE_INFINITY) return 1 - Number.EPSILON
-  if (!Number.isFinite(value)) return 0
-  if (value <= 0) return 0
-  if (value >= 1) return 1 - Number.EPSILON
-  return value
+  return bytes
+}
+
+/** 内置源直接使用真实随机字节；外部浮点源显式校验，不再夹逼或吞掉异常。 */
+function randomBytesSource(random: RandomSource) {
+  return random.bytes ? (length: number) => random.bytes!(length)
+    : (length: number) => bytesFromWords(length, () => Math.floor(safeRandomUnit(random) * 0x100000000))
+}
+
+export function randomIntegerBelow(limit: number, random: RandomSource = randomFloat) {
+  if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('随机整数上界必须是正安全整数')
+  return Number(randomBigIntBelow(BigInt(limit), randomBytesSource(random)))
 }
 
 export function aggregateWeightedItems<T extends WeightedValue & { uniqueKey: string }>(items: T[]) {
@@ -81,40 +93,15 @@ export function createWeightedSampler<T extends WeightedValue>(
   random: RandomSource = randomFloat,
 ) {
   const sourceItems = Array.isArray(items) ? items : []
-  const pool = sourceItems
-    .filter(isWeightedItem)
-    .map((item) => ({ item, weight: positiveFiniteWeight(item.weight) }))
-    .filter((entry) => entry.weight > 0)
-  const cumulativeWeights: number[] = []
-  let totalWeight = 0
-  const maxWeight = pool.reduce((max, entry) => Math.max(max, entry.weight), 0)
-  // 极端外部权重可能让总和溢出；统一缩放整池，不能单独封顶而改变相对概率。
-  const scale = maxWeight >= Number.MAX_VALUE / pool.length / 2 ? maxWeight : 1
-
-  pool.forEach((entry) => {
-    totalWeight += entry.weight / scale
-    cumulativeWeights.push(totalWeight)
-  })
-
+  const pool = sourceItems.filter(isWeightedItem).filter(item => positiveFiniteWeight(item.weight) > 0)
+  const weights = createExactWeightedPool(pool.map(item => positiveFiniteWeight(item.weight)))
   return {
-    pick() {
+    pick(source: RandomSource = random) {
+      const bytes = randomBytesSource(source)
       if (!sourceItems.length) throw new Error('没有可随机抽取的素材')
-      if (!pool.length || totalWeight <= 0) throw new Error('当前随机策略没有可用素材')
-
-      const cursor = safeRandomUnit(random) * totalWeight
-      let left = 0
-      let right = cumulativeWeights.length - 1
-      while (left < right) {
-        const middle = Math.floor((left + right) / 2)
-        if (cursor < cumulativeWeights[middle]) {
-          right = middle
-        } else {
-          left = middle + 1
-        }
-      }
-      const selected = pool[left] ?? pool[pool.length - 1]
-      if (!selected) throw new Error('当前随机策略没有可用素材')
-      return selected.item
+      if (!pool.length) throw new Error('当前随机策略没有可用素材')
+      if (weights.total() === 1n) randomBigIntBelow(256n, bytes) // 单项确定结果也需确认随机源可用。
+      return pool[weights.pick(bytes)]
     },
   }
 }
@@ -134,66 +121,18 @@ export function weightedSampleWithoutRepeat<T extends WeightedValue>(
   const sourceItems = Array.isArray(items) ? items : []
   const sampleCount = Math.max(0, Math.floor(safeNumber(count) ?? 0))
   if (!sampleCount) return []
-
-  const selected: Array<{ item: T; order: number; score: number }> = []
-  sourceItems.forEach((item, order) => {
-    if (!isWeightedItem(item)) return
-    const weight = positiveFiniteWeight(item.weight)
-    if (weight <= 0) return
-    const entry = {
-      item,
-      order,
-      score: -Math.log(randomOpenFloat(random)) / weight,
-    }
-
-    if (selected.length < sampleCount) {
-      selected.push(entry)
-      siftWeightedSampleUp(selected, selected.length - 1)
-      return
-    }
-    if (compareWeightedSampleEntries(entry, selected[0]) >= 0) return
-    selected[0] = entry
-    siftWeightedSampleDown(selected, 0)
-  })
-
-  return selected.sort(compareWeightedSampleEntries).map((entry) => entry.item)
-}
-
-function compareWeightedSampleEntries<T>(
-  left: { item: T; order: number; score: number },
-  right: { item: T; order: number; score: number },
-) {
-  return left.score - right.score || left.order - right.order
-}
-
-// 只保留分数最小的 count 项，避免小批量抽取时对整个候选池再次排序。
-function siftWeightedSampleUp<T>(heap: Array<{ item: T; order: number; score: number }>, start: number) {
-  let index = start
-  while (index > 0) {
-    const parent = Math.floor((index - 1) / 2)
-    if (compareWeightedSampleEntries(heap[parent], heap[index]) >= 0) return
-    const current = heap[index]
-    heap[index] = heap[parent]
-    heap[parent] = current
-    index = parent
+  const pool = sourceItems.filter(isWeightedItem).filter(item => positiveFiniteWeight(item.weight) > 0)
+  const weights = createExactWeightedPool(pool.map(item => positiveFiniteWeight(item.weight)))
+  const bytes = randomBytesSource(random)
+  const selected: T[] = []
+  // 每次精确按剩余权重抽取并移除，避免指数分数在极端权重下溢出、形成固定顺序。
+  for (let index = 0; index < Math.min(sampleCount, pool.length); index += 1) {
+    if (weights.total() === 1n) randomBigIntBelow(256n, bytes)
+    const selectedIndex = weights.pick(bytes)
+    selected.push(pool[selectedIndex])
+    weights.remove(selectedIndex)
   }
-}
-
-function siftWeightedSampleDown<T>(heap: Array<{ item: T; order: number; score: number }>, start: number) {
-  let index = start
-  while (true) {
-    const left = index * 2 + 1
-    if (left >= heap.length) return
-    const right = left + 1
-    const largest = right < heap.length && compareWeightedSampleEntries(heap[right], heap[left]) > 0
-      ? right
-      : left
-    if (compareWeightedSampleEntries(heap[index], heap[largest]) >= 0) return
-    const current = heap[index]
-    heap[index] = heap[largest]
-    heap[largest] = current
-    index = largest
-  }
+  return selected
 }
 
 export function formatResult(

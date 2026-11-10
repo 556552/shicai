@@ -44,6 +44,7 @@
     "check:performance": "node scripts/check-performance-budget.mjs",
     "check:perf-guardrails": "node scripts/check-performance-guardrails.mjs",
     "check:mysql-sql": "node scripts/check-mysql-sql-dialect.mjs",
+    "check:random-fairness": "node --test shared/exactWeightedV1.test.mjs shared/seededRandomV2.test.mjs && node scripts/check-random-fairness.mjs",
     "check:release": "node scripts/check-release-contract.mjs && npm run check:calendar-release",
     "check:sqlite": "node scripts/check-sqlite-local.mjs",
     "check:version": "node scripts/check-version-sync.mjs",
@@ -95,6 +96,7 @@
   },
   "dependencies": {
     "@huggingface/transformers": "^3.8.1",
+    "@noble/hashes": "2.4.0",
     "fflate": "^0.8.3",
     "hast-util-to-html": "^9.0.5",
     "iconv-lite": "^0.7.3",

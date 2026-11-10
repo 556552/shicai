@@ -1,6 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { downloadTextFileFromBrowser } from '../backend'
-import { positiveFiniteWeight } from '../random'
 import {
   prepareRandomSampler,
   type RandomCandidateFilters,
@@ -82,6 +81,9 @@ type UseRandomSimulationOptions = {
     useMixedGroups: boolean
   }
 }
+
+// 同一工作区的 React setter 身份稳定，阻止状态尚未重绘时重复启动模拟。
+const runningSimulations = new WeakSet<UseRandomSimulationOptions['setters']['setRandomSimulationRunning']>()
 
 /** 固定当前筛选及公平状态做单抽概率检查；不推进历史，不把结果解释为多轮生成。 */
 export function useRandomSimulation({
@@ -178,12 +180,14 @@ export function useRandomSimulation({
   }
 
   async function runRandomSimulation(iterations: number) {
-    if (randomSimulationRunning) return
+    if (randomSimulationRunning || runningSimulations.has(setRandomSimulationRunning)) return
+    runningSimulations.add(setRandomSimulationRunning)
     setRandomSimulationRunning(true)
     setRandomSimulationRows([])
     try {
       if (randomQuotaRules.length) throw new Error('单抽概率模拟暂不支持配额，请清空配额后重试')
       if (recentHistoryExcludeCount > 0) throw new Error('单抽概率模拟暂不支持最近 N 次历史排除，请关闭该条件后重试')
+      if (randomFairnessRule.enabled && !statusOk) throw new Error('无法确认完整公平状态，请恢复服务后重试模拟')
       const requestedIterations = Math.max(1, Math.floor(Number(iterations) || 1))
       const effectiveIterations = Math.min(requestedIterations, RANDOM_SIMULATION_MAX_ITERATIONS)
       const sourceItems = await loadRandomSimulationItems()
@@ -197,7 +201,7 @@ export function useRandomSimulation({
       }
       const candidates = materialRandomCandidates(sourceItems, data?.groups)
       const seed = randomSeed.trim()
-      const unseededRunSeed = `simulation:${Date.now()}`
+      const runSeed = seed || `simulation:${Date.now()}`
       const rule: RandomSelectionRule = {
         count: 1,
         allowRepeat,
@@ -227,19 +231,22 @@ export function useRandomSimulation({
         statsByItemId,
       }
       const sampler = prepareRandomSampler(rule, candidates, previousRandomState, candidates.length)
-      const expectedSnapshot = rule.allowRepeat ? sampler.poolSnapshot : sampler.selectionPoolSnapshot
-      const totalEffectiveWeight = expectedSnapshot.totalEffectiveWeight || 0
       const hits = new Map<string, { itemId: number | string; value: string; hits: number; expectedRate: number }>()
+      // 先纳入完整有效池，零命中项也属于本次实验，不能从偏差统计中消失。
+      for (const entry of sampler.inspectDistribution()) {
+        const id = String(entry.id)
+        const current = hits.get(id)
+        if (current) current.expectedRate += entry.expectedRate
+        else hits.set(id, { itemId: entry.id, value: entry.value, hits: 0, expectedRate: entry.expectedRate })
+      }
       for (let index = 0; index < effectiveIterations; index += 1) {
         if (index > 0 && index % RANDOM_SIMULATION_BATCH_SIZE === 0) await yieldToMainThread()
-        const selections = sampler.sample(seed ? `${seed}:simulation:${index}` : `${unseededRunSeed}:${index}`)
+        const selections = sampler.sample(`${runSeed}:simulation:${index}`)
         selections.forEach((selection) => {
           const id = String(selection.id)
-          // 中文注释：历史快照最多保存一万项；模拟概率取实际抽中项，不能把快照之外的候选误记为零。
-          const current = hits.get(id) ?? { itemId: selection.id, value: selection.value, hits: 0,
-            expectedRate: totalEffectiveWeight > 0 ? positiveFiniteWeight(selection.weight) / totalEffectiveWeight : 0 }
+          const current = hits.get(id)
+          if (!current) throw new Error('模拟结果不属于固定候选池，请重新运行')
           current.hits += 1
-          hits.set(id, current)
         })
       }
       const totalHits = [...hits.values()].reduce((sum, row) => sum + row.hits, 0) || 1
@@ -253,10 +260,11 @@ export function useRandomSimulation({
       const cappedText = requestedIterations > effectiveIterations
         ? `（已按性能上限限制为 ${effectiveIterations.toLocaleString()} 次）`
         : ''
-      setNotice(`已完成 ${effectiveIterations.toLocaleString()} 次单抽概率模拟${cappedText}（保持当前状态，不推进历史）`)
+      setNotice(`已完成 ${effectiveIterations.toLocaleString()} 次单抽概率模拟${cappedText}（保持当前状态，不推进历史）${seed ? '' : `（复现种子：${runSeed}）`}`)
     } catch (error) {
       setNotice(errorMessage(error))
     } finally {
+      runningSimulations.delete(setRandomSimulationRunning)
       setRandomSimulationRunning(false)
     }
   }
