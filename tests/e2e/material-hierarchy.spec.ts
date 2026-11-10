@@ -318,3 +318,59 @@ test('an empty classification offers creation and returns to the new library cla
   await expect(page.locator('.material-library-card-main').filter({ hasText: '其他分类的新父库' })).toBeVisible()
   await expect(page.locator('.material-library-card-main').filter({ hasText: '原有普通素材库' })).toHaveCount(0)
 })
+
+test('creation keeps later shortcut requests focused on their requested parent libraries', async ({ page }) => {
+  const { workspace, requests } = await openManagement(page)
+  const dialog = page.getByRole('dialog', { name: '创建素材库', exact: true })
+  const openShortcut = async (name: string) => {
+    await page.keyboard.press('ControlOrMeta+k')
+    const palette = page.getByRole('dialog', { name: /^命令面板/ })
+    await palette.getByRole('searchbox', { name: '搜索命令', exact: true }).fill(name)
+    await palette.getByRole('option', { name: `打开素材库：${name}`, exact: true }).click()
+    await expect(palette).toHaveCount(0)
+    await expect(workspace.getByRole('heading', { name, exact: true })).toBeVisible()
+  }
+
+  await workspace.getByRole('button', { name: '新建素材库', exact: true }).click()
+  await dialog.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('快捷跳转前的新大库')
+  await dialog.getByRole('button', { name: '创建并打开', exact: true }).click()
+  await expect(workspace.getByRole('heading', { name: '快捷跳转前的新大库', exact: true })).toBeVisible()
+  // 本地创建与外部快捷请求各自递增，不能碰巧同号就沿用上一个父库的状态。
+  await openShortcut('课程库甲')
+  await workspace.getByRole('button', { name: '新建素材库', exact: true }).click()
+  await dialog.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('快捷跳转前的新小库')
+  await dialog.getByRole('button', { name: '创建并打开', exact: true }).click()
+  await expect(page.locator('.material-library-dialog')).toContainText('快捷跳转前的新小库')
+  await page.getByRole('button', { name: '关闭素材库内容', exact: true }).click()
+  await openShortcut('课程库乙')
+  expect(requests).toEqual([])
+})
+
+test('creating a child while its parent changes classification returns to the current classification', async ({ page }) => {
+  const { workspace, state } = await openManagement(page)
+  await workspace.getByRole('button', { name: '打开素材库 课程库甲', exact: true }).click()
+  let submittedCategoryId: unknown
+  await page.route('**/api/create_group', async (route) => {
+    const payload = route.request().postDataJSON() as Record<string, unknown>
+    submittedCategoryId = payload.categoryId
+    const parent = state.data.groups.find((group) => group.id === Number(payload.parentGroupId))!
+    // 模拟另一设备在请求返回前移动父库；真实后端按父库当前分类投影子库。
+    parent.categoryId = 2
+    const children = state.data.groups.filter((group) => group.parentGroupId === parent.id)
+    for (const child of children) child.categoryId = parent.categoryId
+    const groupId = 100
+    state.data.groups.push({ ...state.data.groups[0], id: groupId, name: String(payload.name),
+      categoryId: parent.categoryId, parentGroupId: parent.id, contentMode: 'direct', itemCount: 0, enabledCount: 0 })
+    parent.moduleCount = children.length + 1
+    await route.fulfill({ json: { message: '已创建素材库', groupId, data: state.data } })
+  })
+  await workspace.getByRole('button', { name: '新建素材库', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '创建素材库', exact: true })
+  await dialog.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('迁移分类中的新小库')
+  await dialog.getByRole('button', { name: '创建并打开', exact: true }).click()
+  await expect(page.locator('.material-library-dialog')).toContainText('迁移分类中的新小库')
+  expect(submittedCategoryId).toBe(1)
+  await page.getByRole('button', { name: '关闭素材库内容', exact: true }).click()
+  await workspace.getByRole('button', { name: '返回库列表', exact: true }).click()
+  await expect(workspace.getByRole('button', { name: '打开素材库 课程库甲', exact: true })).toBeVisible()
+})

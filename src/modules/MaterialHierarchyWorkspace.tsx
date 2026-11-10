@@ -118,13 +118,21 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
     setLibraryId(nextId); setSearch(context?.search ?? ''); setVisibleCount(context?.visibleCount ?? pageSize); resetEditing()
   }
 
-  function returnToLibraries() { changeLibrary(null) }
+  function returnToLibraries() {
+    // 父库可能在创建或同步期间迁移分类；返回时确保它仍在当前列表范围内。
+    const outsideScope = library && !materialGroupsForCategory([library], filter, categories, includeDescendants, categoryIndex).length
+    changeLibrary(null)
+    if (outsideScope) {
+      const next = library.categoryId ?? 'unclassified'
+      setCategoryFilter(next); onCategoryChange(next); setSearch(''); setVisibleCount(pageSize)
+    }
+  }
 
   function selectCategory(next: MaterialCategoryFilter) {
     if (disabled) return
     // 显式选择也同步到总览；返回当前分类时保留库列表的搜索与加载范围。
     onCategoryChange(next)
-    if (libraryId !== null) returnToLibraries()
+    if (libraryId !== null) changeLibrary(null)
     if (next === filter) return
     setCategoryFilter(next)
     setSearch('')

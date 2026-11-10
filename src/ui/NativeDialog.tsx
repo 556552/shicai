@@ -65,6 +65,8 @@ export function NativeDialog({
   return (
     <section
       className={nativeClassNames('native-dialog-overlay', overlayClassName, closing && 'closing')}
+      // 退场时同时停用键盘与焦点，避免取消后回车提交并让 busy 锁住关闭回调。
+      inert={closing || undefined}
       data-dialog-root
       data-managed-native="true"
       data-dialog-busy={locked ? 'true' : undefined}
