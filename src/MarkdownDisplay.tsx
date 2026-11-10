@@ -566,7 +566,7 @@ function MarkdownKatex({ tex, display }: { tex: string; display: boolean }) {
     return display ? <div className="katex-display">{source}</div> : <span>{source}</span>
   }
   // KaTeX displayMode 的 HTML 自带 katex-display，外层再套一层会让选择器和测试重复计数。
-  return <span dangerouslySetInnerHTML={{ __html: html }} />
+  return <span className={display ? undefined : 'display-inline-math'} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 function mermaidDiagramMeta(source: string): MermaidDiagramMeta {

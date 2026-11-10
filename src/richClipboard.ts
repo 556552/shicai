@@ -18,7 +18,7 @@ type ClipboardTextSource = Pick<DataTransfer, 'getData'>
 
 const STRUCTURED_HTML_PATTERN = /<(?:article|aside|blockquote|br|details|div|figure|figcaption|h[1-6]|hr|img|li|math|mjx-container|ol|p|pre|section|summary|table|ul)\b/i
 const MATH_CLASS_PATTERN = /\b(?:katex(?:-display|-mathml|-html)?|MathJax(?:_Display|_SVG|_CHTML)?|mathjax|mjx-container|math-inline|math-display)\b/i
-const MATH_ROOT_SELECTOR = '.katex, .katex-display, .MathJax, .MathJax_Display, .mathjax, mjx-container, .math-inline, .math-display'
+const MATH_ROOT_SELECTOR = '.katex, .katex-display, .MathJax, .MathJax_Display, .mathjax, mjx-container, .math-inline, .math-display, math'
 const CALLOUT_PATTERN = /\b(?:note|warning|tip|caution|important|info|callout|alert|admonition)\b/i
 const KNOWN_CODE_LANGUAGES = /(?:language-|lang-|highlight-source-|highlight-)([A-Za-z0-9_+-]+)/i
 const DEFAULT_MAX_RICH_HTML_BYTES = 8 * 1024 * 1024
@@ -205,6 +205,12 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
   service.addRule('non-body-elements', { filter: ['script', 'style', 'iframe', 'object', 'embed', 'noscript'], replacement: () => '' })
   const tableCells = new WeakMap<HTMLElement, string>()
   const preservedTableMath = new Set<string>()
+  const preservedTables: string[] = []
+  let tableMarker = ''
+  service.addRule('paragraph-task-checkbox', {
+    filter: (node) => node.nodeName === 'INPUT' && node.getAttribute('type') === 'checkbox' && Boolean(node.closest('li')),
+    replacement: (_content, node) => `${(node as HTMLInputElement).checked ? '[x]' : '[ ]'} `,
+  })
   service.addRule('table-cell-content', {
     filter: ['th', 'td'],
     replacement: (content, node) => { tableCells.set(node, content.trim().replace(/ *\n/g, '<br>').replace(/\|/g, '\\|')); return content },
@@ -231,11 +237,19 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
     },
   })
   service.addRule('spanned-table', {
-    filter: (node) => node.nodeName === 'TABLE' && Boolean(node.querySelector('[colspan],[rowspan]')),
-    replacement: (_content, node) => `\n\n${safeTableHtml(node, preservedTableMath)}\n\n`,
+    filter: (node) => node.nodeName === 'TABLE' && !isLineNumberedCodeTable(node) && tableNeedsHtml(node),
+    replacement: (_content, node) => {
+      // 安全 HTML 已保留排版；正文规范化不能再折叠其中代码空行或移除字面 Unicode。
+      if (!tableMarker) {
+        tableMarker = '\uE000clipboard-table-'
+        const source = typeof prepared === 'string' ? prepared : prepared.outerHTML
+        while (source.includes(tableMarker)) tableMarker += '-'
+      }
+      return `\n\n${tableMarker}${preservedTables.push(safeTableHtml(node, preservedTableMath)) - 1}\uE001\n\n`
+    },
   })
   service.addRule('markdown-table', {
-    filter: (node) => node.nodeName === 'TABLE' && !node.querySelector('[colspan],[rowspan]') && !isLineNumberedCodeTable(node),
+    filter: (node) => node.nodeName === 'TABLE' && !isLineNumberedCodeTable(node) && !tableNeedsHtml(node),
     replacement: (_content, node) => tableToMarkdown(node, tableCells),
   })
   // Turndown 原生列表规则已保留 start 与嵌套缩进，不能逐行转成 HTML 破坏行内格式。
@@ -248,7 +262,9 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
     replacement: (_content, node) => `[^${footnoteLabel(node)}]`,
   })
   service.addRule('tight-list-paragraph', {
-    filter: (node) => node.nodeName === 'P' && node.parentElement?.nodeName === 'LI',
+    // 单段列表保持紧凑；同一列表项的复段必须保留段落边界，不能直接拼接文字。
+    filter: (node) => node.nodeName === 'P' && node.parentElement?.nodeName === 'LI'
+      && Array.from(node.parentElement.children).filter((child) => child.nodeName === 'P').length === 1,
     replacement: (content) => content,
   })
   service.addRule('bold-outline-heading', {
@@ -275,7 +291,8 @@ export function htmlToMarkdown(html: string): Omit<RichClipboardResult, 'usedHtm
   const converted = service.turndown(prepared)
   const recovered = recoverMissingHtmlMath(prepared, converted, preservedTableMath)
   mathCount += recovered.added
-  const text = finalizePastedMarkdown(recovered.text)
+  const normalized = finalizePastedMarkdown(recovered.text)
+  const text = preservedTables.length ? normalized.replace(new RegExp(`${tableMarker}(\\d+)\uE001`, 'g'), (_match, index: string) => preservedTables[Number(index)]) : normalized
   return {
     text,
     structured: STRUCTURED_HTML_PATTERN.test(html) || MATH_CLASS_PATTERN.test(html),
@@ -466,12 +483,12 @@ function mathTexFromNode(node: HTMLElement) {
   const ancestorRoot = node.parentElement?.closest(MATH_ROOT_SELECTOR) as HTMLElement | null
   if (ancestorRoot && (mathAnnotationFrom(ancestorRoot) || mathAttributeTex(ancestorRoot))) return ''
   const isSelfRoot = mathRoot === node || MATH_CLASS_PATTERN.test(className) ||
-    node.nodeName === 'MATH' ||
+    node.localName === 'math' ||
     node.nodeName === 'MJX-CONTAINER' ||
     node.hasAttribute('data-latex') ||
     node.hasAttribute('data-tex') ||
     node.hasAttribute('data-formula')
-  if (!isSelfRoot && node.nodeName !== 'MATH' && node.nodeName !== 'MJX-CONTAINER') return ''
+  if (!isSelfRoot && node.localName !== 'math' && node.nodeName !== 'MJX-CONTAINER') return ''
   return mathAnnotationFrom(node) ||
     mathAttributeTex(node) ||
     isolatedVisualMathFallback(node)
@@ -635,8 +652,15 @@ function isBoldOutlineParagraph(node: HTMLElement) {
   return /^(?:[一二三四五六七八九十百千]+、|（[一二三四五六七八九十]+）|第[一二三四五六七八九十百千\d]+[章节部分讲]|[A-Z][\w\s]{1,32})$/.test(text)
 }
 
+function tableNeedsHtml(node: HTMLElement) {
+  // GFM 单元格只支持行内内容；嵌套表格、复段、列表与代码块沿用安全 HTML 保留结构。
+  return Boolean(node.querySelector('[colspan],[rowspan], ul, ol, pre, blockquote, dl, table, td > p ~ p, th > p ~ p'))
+}
+
 function safeTableHtml(node: HTMLElement, preservedMath: Set<string>) {
   const clone = node.cloneNode(true) as HTMLElement
+  // 重新保存时只保留代码文字；高亮 span 不是源码，不能让渲染器只读到顶层换行。
+  Array.from(clone.querySelectorAll('pre code')).forEach((code) => { code.textContent = code.textContent ?? '' })
   // 原始 HTML 表格不经过 Markdown 数学解析；使用既有 code/math 渲染入口保留公式位置。
   for (const element of Array.from(clone.querySelectorAll<HTMLElement>('*'))) {
     const tex = mathTexFromNode(element)
@@ -662,12 +686,17 @@ function safeTableHtml(node: HTMLElement, preservedMath: Set<string>) {
         const safe = safeMarkdownUrl(attribute.value, name, { tagName })
         if (safe) entry.setAttribute(name, safe)
         else entry.removeAttribute(name)
-      } else if (!(tagName === 'code' && name === 'class' && attribute.value === 'language-math')
+      } else if (!(tagName === 'code' && name === 'class' && /^language-[a-z0-9_+-]+$/i.test(attribute.value))
+        && !(tagName === 'ol' && /^(?:start|type|reversed)$/.test(name))
+        && !(tagName === 'li' && name === 'value')
+        && !(tagName === 'input' && entry.getAttribute('type') === 'checkbox' && /^(?:type|checked|disabled)$/.test(name))
         && !/^(?:colspan|rowspan|align|scope)$/i.test(name) && !/^data-/i.test(name)
         && !(name === 'title' && ['a', 'img'].includes(tagName)) && !(name === 'alt' && tagName === 'img')) entry.removeAttribute(name)
     })
+    if (entry.tagName.toLowerCase() === 'input' && entry.getAttribute('type') === 'checkbox') entry.setAttribute('disabled', '')
   })
-  return clone.outerHTML
+  // CommonMark 遇空行会结束原始 HTML 块；实体换行保留 DOM 文本，又避免表内代码被拆块。
+  return clone.outerHTML.replace(/\n/g, '&#10;')
 }
 
 function escapeHtml(value: string) {

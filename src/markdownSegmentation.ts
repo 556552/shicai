@@ -16,7 +16,7 @@ type HtmlBlockState =
  *
  * 分片的代价是跨片段的结构会断开，所以只在能确保安全时才切：
  * - 源码里出现脚注引用或链接引用定义时整篇返回——定义常在文末、引用在文中，切开就变成死链；
- * - 只在代码围栏之外切，否则围栏不配对，后面的正文会整段被当成代码；
+ * - 只在代码围栏和块公式之外切，否则闭合边界与正文结构会被破坏；
  * - 切点必须是真正的段落边界：空行之后紧跟的那一行不能是列表项、引用、表格行、缩进代码或 HTML 块的
  *   延续，否则一个列表会被切成两个、有序列表还会从 1 重新数。
  */
@@ -26,6 +26,7 @@ export function segmentMarkdownSource(source: string, targetChars = MARKDOWN_SEG
   let start = 0
   let cursor = 0
   let fence: { marker: string; length: number } | null = null
+  let mathClosing: RegExp | null = null
   let htmlBlock: HtmlBlockState | null = null
   let htmlBlockStartedAt = 0
   let nextBoundary = { offset: -1, safe: true }
@@ -33,6 +34,23 @@ export function segmentMarkdownSource(source: string, targetChars = MARKDOWN_SEG
     const lineEnd = source.indexOf('\n', cursor)
     const end = lineEnd < 0 ? source.length : lineEnd + 1
     const line = source.slice(cursor, lineEnd < 0 ? source.length : lineEnd)
+    if (!fence && !htmlBlock) {
+      if (mathClosing) {
+        if (mathClosing.test(line)) mathClosing = null
+        cursor = end
+        continue
+      }
+      // 公式中的空行仍属于同一数学块；逐段渲染时拆开会丢失闭合符及后半段结构。
+      const dollars = /^ {0,3}(\${2,})[^$]*$/.exec(line)?.[1]
+      const environment = /^ {0,3}\\begin\{([A-Za-z]+\*?)\}/.exec(line)?.[1]
+      if (dollars) mathClosing = new RegExp(`^ {0,3}[$]{${dollars.length},}[ \\t]*\\r?$`)
+      else if (/^ {0,3}\\\[[ \t]*\r?$/.test(line)) mathClosing = /^ {0,3}\\\][ \t]*\r?$/
+      else if (environment) {
+        const closing = new RegExp(`\\\\end\\{${environment.replace('*', '\\*')}\\}`)
+        if (!closing.test(line)) mathClosing = closing
+      }
+      if (mathClosing) { cursor = end; continue }
+    }
     const fenceLine = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
     if (!htmlBlock && fenceLine) {
       const marker = fenceLine[1]

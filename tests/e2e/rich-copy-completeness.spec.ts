@@ -64,3 +64,40 @@ test('copy while long Markdown is still rendering retains the complete source as
   expect(copied.rich).toBe(false)
   expect(copied.richWrites).toBe(0)
 })
+
+test('highlighted table code retains its source, language and export styling through copy and paste', async ({ page }) => {
+  const copied = await page.evaluate(async () => {
+    const path = '/src/richCopy.ts'
+    const { richHtmlFromElement } = await import(/* @vite-ignore */ path) as typeof import('../../src/richCopy')
+    const clipboardPath = '/src/richClipboard.ts'
+    const { htmlToMarkdown } = await import(/* @vite-ignore */ clipboardPath) as typeof import('../../src/richClipboard')
+    const source = document.getElementById('source')!
+    source.innerHTML = '<div class="media-result-card-meta">1 · 文本</div><table><tr><th>代码</th></tr><tr><td><figure class="display-code-block"><figcaption class="display-code-header"><span class="display-code-language">js</span></figcaption><div class="display-code-body"><pre class="shiki"><code><span class="line"><span style="color:red">alpha</span></span>\n<span class="line"></span>\n<span class="line"></span>\n<span class="line"><span>omega\u200d</span></span></code></pre></div></figure></td></tr></table><div class="display-quality-note">显示评分</div>'
+    const html = richHtmlFromElement(source)
+    const restored = new DOMParser().parseFromString(htmlToMarkdown(html).text, 'text/html')
+    const code = restored.querySelector('td pre code')!
+    return { html, text: code.textContent, language: code.className, nested: code.children.length }
+  })
+  expect(copied.text).toBe('alpha\n\n\nomega\u200d')
+  expect(copied.language).toBe('language-js')
+  expect(copied.nested).toBe(0)
+  expect(copied.html).toContain('<span style="color:red">alpha</span>')
+  expect(copied.html).not.toMatch(/media-result-card-meta|display-quality-note|1 · 文本|显示评分/)
+})
+
+test('inline MathML copy and paste uses its TeX annotation once', async ({ page }) => {
+  const copied = await page.evaluate(async () => {
+    const path = '/src/richCopy.ts'
+    const { richHtmlFromElement } = await import(/* @vite-ignore */ path) as typeof import('../../src/richCopy')
+    const clipboardPath = '/src/richClipboard.ts'
+    const { htmlToMarkdown } = await import(/* @vite-ignore */ clipboardPath) as typeof import('../../src/richClipboard')
+    const source = document.getElementById('source')!
+    source.innerHTML = '<p>前文 <span class="display-inline-math"><span class="katex"><span class="katex-mathml"><math><semantics><mfrac><mi>a</mi><mi>b</mi></mfrac><annotation encoding="application/x-tex">\\frac{a}{b}</annotation></semantics></math></span><span class="katex-html">重复视觉公式</span></span></span> 后文</p>'
+    const html = richHtmlFromElement(source)
+    return { html, nodeName: source.querySelector('math')?.nodeName, ...htmlToMarkdown(html) }
+  })
+  expect(copied.nodeName).toBe('math')
+  expect(copied.mathCount).toBe(1)
+  expect(copied.text).toBe('前文 $\\frac{a}{b}$ 后文')
+  expect(copied.html).not.toContain('重复视觉公式')
+})

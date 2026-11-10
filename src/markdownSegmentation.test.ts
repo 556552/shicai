@@ -49,6 +49,19 @@ describe('markdown segmentation boundaries', () => {
     expect(segments.some((segment) => segment.startsWith('raw content'))).toBe(false)
   })
 
+  it.each([
+    ['dollar', '$$\n\\begin{aligned}\na &= b\\\\\n\nc &= d\n\\end{aligned}\n$$'],
+    ['bracket', '\\[\na = b\n\nc = d\n\\]'],
+    ['environment', '\\begin{aligned}\na &= b\\\\\n\nc &= d\n\\end{aligned}'],
+  ])('keeps blank lines inside %s formulas in one complete segment', (_label, block) => {
+    const source = `${'前文'.repeat(30)}\n\n${block}\n\n${'尾文'.repeat(30)}`
+    const segments = segmentMarkdownSource(source, 8)
+    expect(segments.join('')).toBe(source)
+    expect(segments.some((segment) => segment.includes(block))).toBe(true)
+    expect(segments.at(-1)).toContain('尾文')
+    expect(segments.at(-1)).not.toContain(block)
+  })
+
   it('recovers segmentation after an unclosed HTML block exceeds its budget', () => {
     const source = `<div>\n${'x'.repeat(MARKDOWN_HTML_BLOCK_MAX_CHARS + 1)}\n\n${'尾文'.repeat(30)}`
     const segments = segmentMarkdownSource(source, 40)

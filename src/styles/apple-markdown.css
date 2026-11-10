@@ -438,6 +438,13 @@
   font-size: 1.05em;
 }
 
+/* 行内长分式在窄屏局部横滚；inline-grid 保留首个公式的文字基线，短公式不挪位。 */
+.display-inline-math {
+  display: inline-grid;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
 .display-markdown .katex-error {
   color: var(--apple-destructive);
   white-space: pre-wrap;

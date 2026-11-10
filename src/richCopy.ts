@@ -24,10 +24,20 @@ const RICH_COPY_EXCLUDED = [
   '.material-text-export-anchor',
   '.material-relation-summary',
   '.material-source-panel',
+  '.media-result-card-meta',
+  '.display-quality-note',
 ].join(',')
 
 function cloneCopyableElement(element: HTMLElement) {
   const clone = element.cloneNode(true) as HTMLElement
+  // 标题/工具栏即将移除，先把语言写回语义 code；保留高亮 span，供外部文档与 HTML 导出展示。
+  clone.querySelectorAll<HTMLElement>('.display-code-block').forEach((block) => {
+    const language = block.querySelector('.display-code-language')?.textContent?.trim()
+      || block.querySelector('.display-code-body')?.getAttribute('aria-label')?.replace(/ 代码内容$/, '')
+    if (language && /^[a-z0-9_+-]+$/i.test(language)) {
+      block.querySelectorAll('pre code').forEach((code) => code.classList.add(`language-${language}`))
+    }
+  })
   // 折叠代码的打印副本才是全文；复制时只保留这一份，且不能把 hidden 一起带出去。
   clone.querySelectorAll<HTMLElement>('.display-code-print').forEach((full) => {
     full.removeAttribute('hidden')

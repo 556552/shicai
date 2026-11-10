@@ -11,6 +11,7 @@ import {
   saveSettingsToDb,
 } from '../db/settings.mjs'
 import { generateRandomSelection } from '../random-engine.mjs'
+import { RELIABLE_RANDOM_LIMITS } from '../domain/reliablerandom.repository.mjs'
 import { generateRandomSelectionAsync } from './random-worker-client.mjs'
 import { runDocumentTask } from './document-task-client.mjs'
 import { errorMessage } from '../utils/errors.mjs'
@@ -231,6 +232,7 @@ export function createServerCommandContext() {
   MAX_IMAGES_PER_MATERIAL,
   MAX_IMAGE_UPLOADS_PER_REQUEST,
   importCleanupBatchSize: IMPORT_CLEANUP_BATCH_SIZE,
+  reliableRandomLimits: RELIABLE_RANDOM_LIMITS,
   MAX_MYSQL_UNSIGNED_INT,
   MEMORY_ALGORITHM_VERSION,
   get accessConfig() {

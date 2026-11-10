@@ -5,6 +5,7 @@ import type {
   SetStateAction,
 } from 'react'
 import type { CustomFieldValue } from '../customFields'
+import { mergeSourceArtifacts, withCanonicalSourceText, type SourceArtifactDraft } from '../sourceArtifact'
 import { clipboardImageFiles, pasteRichTextAtSelection } from './materialRichPaste'
 import { offlineQueueScope } from './offlineQueueScope'
 import {
@@ -55,7 +56,7 @@ type CreateComplexMaterialEditorActionsOptions = {
     runAction: (action: () => Promise<void>) => Promise<boolean>
   }
   refs: {
-    request: { current: { sequence: number; controller: AbortController | null; pendingPaste?: Promise<unknown>; saving?: boolean; saveAttempt?: { signature: string; requestId: string }; latestState?: CreateComplexMaterialEditorActionsOptions['state'] } }
+    request: { current: { sequence: number; controller: AbortController | null; pendingPaste?: Promise<unknown>; sourceArtifact?: SourceArtifactDraft | null; saving?: boolean; saveAttempt?: { signature: string; requestId: string }; latestState?: CreateComplexMaterialEditorActionsOptions['state'] } }
     imageInput: RefObject<HTMLInputElement | null>
     textarea: RefObject<HTMLTextAreaElement | null>
   }
@@ -124,6 +125,8 @@ export function createComplexMaterialEditorActions({
     try {
       const detail = await backend.getMaterialDetail(item.id, { signal: controller.signal })
       if (!isCurrent()) return
+      // 最新快照需随编辑保留；仅继承已经验证的原件，正文保存时另行更新。
+      refs.request.current.sourceArtifact = detail.sourceArtifact?.integrityVerified ? detail.sourceArtifact : null
       setters.setComplexEditorItem(detail.item)
       setters.setComplexEditorAssets(detail.assets)
       setters.setComplexEditorTitle(detail.item.title ?? '')
@@ -139,7 +142,7 @@ export function createComplexMaterialEditorActions({
       setters.setNotice(errorMessage(error))
     } finally {
       if (isCurrent()) {
-        refs.request.current = { sequence, controller: null }
+        refs.request.current = { ...refs.request.current, controller: null }
         setters.setComplexEditorLoading(false)
       }
     }
@@ -193,6 +196,7 @@ export function createComplexMaterialEditorActions({
       update: setters.setComplexEditorText,
       onImages: addComplexEditorImages,
       onNotice: setters.setNotice,
+      onSourceArtifact: (artifact) => { request.sourceArtifact = mergeSourceArtifacts(request.sourceArtifact, artifact) },
       isCurrent,
     })
     const pending = Promise.all([request.pendingPaste, paste]).catch((error) => {
@@ -236,6 +240,8 @@ export function createComplexMaterialEditorActions({
           id: item.id,
           title: current.complexEditorTitle,
           text,
+          // 原始 MIME 不随编辑消失；图片顺序可能已调整，由服务端按当前资产重建文件元数据。
+          ...(request.sourceArtifact ? { sourceArtifact: withCanonicalSourceText(request.sourceArtifact, text, []) } : {}),
           ...(override?.tags === undefined ? {} : { tags: override.tags }),
           enabled: current.complexEditorEnabled,
           weight: normalizedWeight(current.complexEditorWeight),
