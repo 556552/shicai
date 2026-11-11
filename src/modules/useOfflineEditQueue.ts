@@ -372,12 +372,14 @@ export function useOfflineEditQueue({
     payloads = {},
     rebaseConflicts = false,
     revisions = {},
+    throwOnError = false,
   }: {
     ids?: string[]
     includeFailed?: boolean
     payloads?: Record<string, Record<string, unknown>>
     rebaseConflicts?: boolean
     revisions?: Record<string, number>
+    throwOnError?: boolean
   } = {}) => {
     if (!browserMode || !datasetReady || !isOnline || !accessUnlocked || syncingRef.current) return
     const processingScope = offlineQueueScope()
@@ -470,6 +472,8 @@ export function useOfflineEditQueue({
       // 本地队列读取/落盘失败同样保留记录并释放槽位，自动同步不能留下未处理拒绝。
       if (!syncController.signal.aborted && offlineQueueScope() === processingScope) {
         setNotice(`离线队列同步失败：${errorMessage(error)}`)
+        // 手动处理冲突需由弹窗保留错误与重试入口；后台自动同步仍消化异常。
+        if (throwOnError) throw error
       }
     } finally {
       if (syncAbortControllerRef.current === syncController) syncAbortControllerRef.current = null
@@ -504,6 +508,7 @@ export function useOfflineEditQueue({
     payloads,
     rebaseConflicts: true,
     revisions,
+    throwOnError: true,
   }), [processEntries])
 
   const discardEntries = useCallback(async (ids: string[]) => {

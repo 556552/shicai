@@ -25,6 +25,48 @@ describe('result view fallback', () => {
   })
 })
 
+describe('material detail text', () => {
+  it.each([
+    ['单行正文', null],
+    ['单行正文', '单行正文'],
+    ['7', null],
+    ['单行正文\n\n  ', null],
+    ['标题开头仍是正文', '标题'],
+  ] as const)('keeps the complete body when a title cannot be safely removed: %s', (text, title) => {
+    // 详情使用富文本全屏卡片，和生成全屏的 showFullSource 路径不同。
+    const html = renderMaterialDetail(text, title)
+    expect(html).toContain('display-body-clamp-measure')
+    expect(html.match(/<pre[^>]*>([\s\S]*?)<\/pre>/)?.[1]).toBe(text)
+  })
+
+  it.each([
+    ['素材标题', '\n\n'], ['素材标题', '\r\n\r\n'],
+  ])('removes only a complete duplicate title line before a nonempty body (%s, %j)', (title, newline) => {
+    const html = renderMaterialDetail(`${title}${newline}正文仍可搜索`, title)
+    expect(html).toContain(`<strong title="${title}">${title}</strong>`)
+    expect(html.match(/<pre[^>]*>([\s\S]*?)<\/pre>/)?.[1]).toBe('正文仍可搜索')
+  })
+
+  it('preserves Markdown heading syntax in the formatted source', () => {
+    const text = '# 素材标题\n正文仍可搜索'
+    expect(renderMaterialDetail(text, null).match(/<pre[^>]*>([\s\S]*?)<\/pre>/)?.[1]).toBe(text)
+  })
+
+  it('keeps the single line visible in raw mode', () => {
+    const html = renderMaterialDetail('单行正文', null, 'raw')
+    expect(html).toContain('>单行正文</h3>')
+  })
+})
+
+function renderMaterialDetail(text: string, title: string | null, textViewMode: 'auto' | 'raw' = 'auto') {
+  const payload = {
+    version: 1,
+    sequence: [1],
+    items: { '1': { itemId: 1, itemType: 'text' as const, title, text, assetIds: [] } },
+  }
+  return renderToStaticMarkup(<MediaResultGrid payload={payload} assets={[]} visibleLimit={1} fullscreen density="standard" displayMode="card" richTextPreview textViewMode={textViewMode} />)
+}
+
 describe('compact fullscreen text fallback', () => {
   it.each([
     [120, true, 'compact', 'auto', 'card'],

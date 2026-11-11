@@ -47,3 +47,26 @@ test('生产运行时拒绝 release SHA 不匹配的构建', async () => {
     await rm(projectRoot, { force: true, recursive: true })
   }
 })
+
+test('构建身份包含 Service Worker 清单生成器的变化', async () => {
+  const projectRoot = await mkdtemp(path.join(os.tmpdir(), 'random-token-shell-build-'))
+  const distDir = path.join(projectRoot, 'dist')
+  try {
+    await mkdir(path.join(projectRoot, 'scripts'), { recursive: true })
+    await mkdir(path.join(projectRoot, 'src'), { recursive: true })
+    await mkdir(distDir, { recursive: true })
+    await writeFile(path.join(projectRoot, 'vite.config.ts'), 'export default {}')
+    const helperPath = path.join(projectRoot, 'scripts', 'serviceWorkerShell.ts')
+    await writeFile(helperPath, 'export const files = []')
+    const env = { APP_RELEASE_SHA: 'release-a' }
+    const identity = await createFrontendBuildIdentity(projectRoot, env)
+    await writeFile(path.join(distDir, 'build-info.json'), JSON.stringify(identity))
+    await assertCurrentFrontendBuild({ projectRoot, distDir, env })
+    await writeFile(helperPath, 'export const files = ["entry.js"]')
+    const changed = await createFrontendBuildIdentity(projectRoot, env)
+    assert.notEqual(changed.sourceFingerprint, identity.sourceFingerprint)
+    await assert.rejects(assertCurrentFrontendBuild({ projectRoot, distDir, env }), /dist 仍是旧版/)
+  } finally {
+    await rm(projectRoot, { force: true, recursive: true })
+  }
+})

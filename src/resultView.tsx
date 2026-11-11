@@ -13,7 +13,6 @@ import {
   Suspense,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -58,7 +57,8 @@ import { runUiAction } from './ui/asyncAction'
 import type { ImagePreviewViewerProps } from './modules/resultViewImageViewer'
 import { ResultDocumentItem } from './resultDocumentView'
 import { splitResultDocument } from './resultDocumentContent'
-import { initialResultGridWidth, resolveResultViewMode, resolveItemDisplayMode, resultGridColumnCount, resultGridContentMinWidth, virtualRowHeight } from './resultGridLayout'
+import { resolveResultViewMode, resolveItemDisplayMode, resultGridContentMinWidth, virtualRowHeight } from './resultGridLayout'
+import { useResultGridColumns } from './useResultGridColumns'
 import {
   type MaterialAsset,
   type MediaHistoryPayload,
@@ -730,47 +730,6 @@ function useVirtualResultWindow(total: number, estimatedRowHeight: number, enabl
   ] as const
 }
 
-function useResultGridColumns(
-  fullscreen: boolean,
-  mode: Exclude<ResultDisplayMode, 'auto'>,
-  density: ResultDensity,
-  columnCount?: number,
-  contentMinWidth = 36,
-) {
-  const [container, setContainer] = useState<HTMLDivElement | null>(null)
-  const [columns, setColumns] = useState(() => resultGridColumnCount(
-    fullscreen,
-    mode,
-    density,
-    initialResultGridWidth(fullscreen),
-    columnCount,
-    contentMinWidth,
-  ))
-
-  useLayoutEffect(() => {
-    if (!container) return
-    const update = () => {
-      const next = resultGridColumnCount(fullscreen, mode, density, container.clientWidth, columnCount, contentMinWidth)
-      setColumns((current) => current === next ? current : next)
-    }
-    update()
-    if (typeof ResizeObserver === 'undefined') return
-    let frame = 0
-    // 宽度观察回调只安排下一帧计算，避免 WebKit 在响应式布局切换时报告 ResizeObserver 循环。
-    const observer = new ResizeObserver(() => {
-      window.cancelAnimationFrame(frame)
-      frame = window.requestAnimationFrame(update)
-    })
-    observer.observe(container)
-    return () => {
-      window.cancelAnimationFrame(frame)
-      observer.disconnect()
-    }
-  }, [columnCount, container, contentMinWidth, density, fullscreen, mode])
-
-  return [setContainer, columns] as const
-}
-
 function chunkResultRows<T>(items: T[], columns: number) {
   const rows: T[][] = []
   for (let index = 0; index < items.length; index += columns) rows.push(items.slice(index, index + columns))
@@ -876,9 +835,10 @@ function ResultDisplayCard({
         : (mode === 'list' && !fullscreen) || showFields
           ? ''
           : display.body
-  const bodyText = fullscreen && !showRaw && initialBodyText.startsWith(display.title)
-    ? initialBodyText.slice(display.title.length).replace(/^\s+/, '')
-    : initialBodyText
+  const bodyDocument = fullscreen && !showRaw ? splitResultDocument(initialBodyText, display.title, true) : undefined
+  const bodyWithoutTitle = bodyDocument?.heading === display.title ? bodyDocument.body : initialBodyText
+  // 只去重完整标题行，且必须留下有效正文，避免单行素材的正文和标题同时隐藏。
+  const bodyText = /\S/.test(bodyWithoutTitle) ? bodyWithoutTitle : initialBodyText
   const titleRepeatedByBody = display.kind === 'code'
     || equivalentDisplayText(display.title, bodyText)
     || equivalentDisplayText(display.title, rawText)

@@ -4,7 +4,8 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 
 const SOURCE_DIRECTORIES = ['src', 'public', 'shared']
-const SOURCE_FILES = ['index.html', 'package.json', 'package-lock.json', 'vite.config.ts']
+// Vite 引用的构建辅助文件也影响产物，不能只比较浏览器源码。
+const SOURCE_FILES = ['index.html', 'package.json', 'package-lock.json', 'vite.config.ts', 'scripts/serviceWorkerShell.ts']
 const NON_BUILD_SOURCE_PATTERN = /(?:^|\/)(?:__tests__|tests?|snapshots)(?:\/|$)|\.(?:test|spec)\.[^/]+$/
 
 async function existingFilePaths(projectRoot) {

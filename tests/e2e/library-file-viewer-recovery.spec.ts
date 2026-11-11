@@ -53,7 +53,7 @@ async function mockViewer(context: BrowserContext, options: { mainMarkdown?: boo
     if (command === 'load_library_file_capabilities') body = { maxFileBytes: 128 * 1024 * 1024, maxTextBytes: 8 * 1024 * 1024 }
     if (command === 'list_library_files') body = { items: [file], total: 1, offset: 0, limit: 40, hasMore: false }
     if (command === 'get_library_file') {
-      const detail: LibraryFileDetail = { file, resources: [resource], outline: [], originalUrl: '/api/library-files/1/original?ticket=fixture', content: options.mainFailure ? null : ROOT_MARKDOWN, preview: { kind: file.previewKind, status: file.previewStatus, url: '/api/library-files/1/original?ticket=fixture', resourcePath: file.relativePath } }
+      const detail: LibraryFileDetail = { file, resources: [resource], outline: file.previewKind === 'markdown' ? [{ id: 'root', title: '主文档', level: 1, target: 'line:1', parentId: null }] : [], originalUrl: '/api/library-files/1/original?ticket=fixture', content: options.mainFailure ? null : ROOT_MARKDOWN, preview: { kind: file.previewKind, status: file.previewStatus, url: '/api/library-files/1/original?ticket=fixture', resourcePath: file.relativePath } }
       body = detail
     }
     await route.fulfill({ json: body })

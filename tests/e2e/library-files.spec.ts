@@ -10,6 +10,9 @@ const WORD_SOURCE = Array.from({ length: 9 }, (_, index) => `${'#'.repeat(Math.m
 const WORD_OUTLINE = Array.from({ length: 9 }, (_, index) => ({ id: `word-${index + 1}`, title: `Word 标题 ${index + 1}`, level: index + 1, target: `line:${index * 2 + 1}`, parentId: index ? `word-${index}` : null }))
 const MARKDOWN = '# 文档主标题\n\n![原目录图片](assets/一级/二级/pixel.png)\n\n## 第二级\n\n### 第三级\n\n#### 第四级\n\n##### 第五级\n\n###### 第六级\n\n完整结尾内容。\n'
 
+// 主文件目录由服务端提供，夹具保留与正文一致的完整层级。
+const MARKDOWN_OUTLINE = ['文档主标题', '第二级', '第三级', '第四级', '第五级', '第六级'].map((title, index) => ({ id: `markdown-${index + 1}`, title, level: index + 1, target: `line:${index ? index * 2 + 3 : 1}`, parentId: index ? `markdown-${index}` : null }))
+
 function appData() {
   const item = { id: 1, revision: 1, groupId: 1, itemType: 'text', title: null, value: '原有随机素材功能保留', tags: [], enabled: true, weight: 1, assetCount: 0, contentHash: 'existing', createdAt: DATE, updatedAt: DATE }
   return {
@@ -57,7 +60,7 @@ async function mockLibrary(context: BrowserContext) {
   const uploads: Array<{ name: string; parent: string | null; role: string | null; bytes: Buffer }> = []
   const details = new Map<number, LibraryFileDetail>()
   function detailFor(file: LibraryFile): LibraryFileDetail {
-    return details.get(file.id) ?? { file, resources: resources.filter((resource) => resource.fileId === file.id), outline: [], metadata: file.id === 4 ? { documentOutline: WORD_OUTLINE } : undefined, originalUrl: `/api/library-files/${file.id}/original?ticket=fixture`, content: file.id === 1 ? MARKDOWN : null, preview: { kind: file.previewKind, status: file.previewStatus, url: `/api/library-files/${file.id}/original?ticket=fixture`, resourcePath: file.relativePath } }
+    return details.get(file.id) ?? { file, resources: resources.filter((resource) => resource.fileId === file.id), outline: file.id === 1 ? MARKDOWN_OUTLINE : [], metadata: file.id === 4 ? { documentOutline: WORD_OUTLINE } : undefined, originalUrl: `/api/library-files/${file.id}/original?ticket=fixture`, content: file.id === 1 ? MARKDOWN : null, preview: { kind: file.previewKind, status: file.previewStatus, url: `/api/library-files/${file.id}/original?ticket=fixture`, resourcePath: file.relativePath } }
   }
   function saveUpload(url: URL, contentType: string, bytes: Buffer) {
     const name = url.searchParams.get('name')!

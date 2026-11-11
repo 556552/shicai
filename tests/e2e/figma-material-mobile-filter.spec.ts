@@ -78,7 +78,7 @@ test('Figma material categories wait for Chinese composition before creating or 
   await expect.poll(() => categoryWrites).toHaveLength(1)
   await page.getByRole('button', { name: '取消新建大类', exact: true }).click()
   await page.getByRole('button', { name: '整理素材库', exact: true }).click()
-  await page.getByRole('treeitem').hover()
+  await page.getByRole('treeitem').filter({ has: page.getByRole('button', { name: '管理分类 学习', exact: true }) }).hover()
   await page.getByRole('button', { name: '管理分类 学习', exact: true }).click()
   await page.getByRole('menu', { name: '学习 分类操作', exact: true }).getByRole('menuitem', { name: '重命名', exact: true }).click()
   const rename = page.getByRole('textbox', { name: '重命名大类 学习', exact: true })

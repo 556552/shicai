@@ -208,8 +208,22 @@ async function readBackgroundRenderProbe(page: Page) {
 
 async function expectStaticBackgroundField(page: Page, hasArtwork = true) {
   const background = page.locator('.fullscreen-dynamic-background')
-  await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
   await expect(background).toHaveAttribute('data-background-state', 'static')
+  if (!hasArtwork) {
+    // 无图来源使用 CSS 渐变；静止时仍须可见，且不能创建 WebGL 或持续动画。
+    await expect(background).toHaveAttribute('data-background-renderer', 'css-gradient')
+    await expect(background.locator('canvas')).toHaveCount(0)
+    const field = background.locator('.fullscreen-gradient-field')
+    await expect(field).toBeVisible()
+    await expect(field).toHaveCSS('background-image', /gradient\(/)
+    await expect(field).toHaveCSS('animation-name', 'none')
+    await expect(field).toHaveCSS('transform', 'none')
+    const probe = await readBackgroundRenderProbe(page)
+    expect(probe.contextCount).toBe(0)
+    expect(probe.draws).toHaveLength(0)
+    return
+  }
+  await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
   if (hasArtwork) await expect.poll(async () => (await readBackgroundRenderProbe(page)).draws.at(-1)?.artworkCoverage).toBe(1)
   await expect.poll(() => background.locator('canvas').evaluate(node => Number(getComputedStyle(node).opacity))).toBe(1)
   await expect.poll(() => background.locator('.fullscreen-background-color').evaluate(node => Number(getComputedStyle(node).opacity))).toBe(0)
@@ -830,7 +844,10 @@ test('fullscreen background flows without an image and responds to the motion to
   const background = page.locator('.fullscreen-dynamic-background')
   await expect(background).toHaveClass(/fallback/)
   await expect(background.locator('img')).toHaveCount(0)
-  await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
+  await expect(background).toHaveAttribute('data-background-renderer', 'css-gradient')
+  await expect(background).toHaveAttribute('data-background-state', 'running')
+  await expect(background.locator('canvas')).toHaveCount(0)
+  await expect(background.locator('.fullscreen-gradient-field')).toHaveCSS('animation-name', 'fullscreen-gradient-drift')
   const firstFrame = await background.screenshot({ animations: 'allow' })
   await page.waitForTimeout(1800)
   const secondFrame = await background.screenshot({ animations: 'allow' })
@@ -851,7 +868,9 @@ test('fullscreen background flows without an image and responds to the motion to
   await motionToggle.click()
   await expect(motionToggle).toHaveAttribute('aria-pressed', 'true')
   await expect(background).toHaveClass(/motion-dynamic/)
-  await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
+  await expect(background).toHaveAttribute('data-background-state', 'running')
+  await expect(background.locator('.fullscreen-gradient-field')).toHaveCSS('animation-name', 'fullscreen-gradient-drift')
+  expect((await readBackgroundRenderProbe(page)).contextCount).toBe(0)
 })
 
 test('background engine bounds a 5K drawing buffer and caps rendering at 30 frames', async ({ page }, testInfo) => {

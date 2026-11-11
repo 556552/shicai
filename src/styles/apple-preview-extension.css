@@ -34,7 +34,8 @@
 }
 
 /* 标记尺寸与正文预留共用控件令牌，避免触控和大字号下重叠。 */
-.result-fullscreen :is(.media-result-grid.fullscreen, .text-result-preview.fullscreen) .media-result-card[data-result-mark-index]:has(> .result-mark-toggle) {
+.result-fullscreen .result-collection.fullscreen .media-result-card:has(> .result-mark-toggle) {
+  min-width: calc(var(--apple-touch-height) + var(--apple-space-1) * 2 + 2px);
   padding-bottom: calc(var(--apple-control-height) + var(--apple-space-3));
   cursor: pointer;
 }

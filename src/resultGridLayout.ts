@@ -37,14 +37,15 @@ export function resultGridColumnCount(
   width: number,
   columnCount?: number,
   contentMinWidth = 36,
+  measured?: { minWidth: number; gap: number },
 ) {
   if (!fullscreen || mode !== 'card') return 1
   const requested = columnCount !== undefined && Number.isInteger(columnCount) && columnCount > 0 ? columnCount : undefined
   if (width <= 0) return requested ?? 1
   // 列数是上限；窄屏和长内容保留可读宽度，普通网格与虚拟行共用实际列数。
   const densityMinWidth = requested !== undefined ? 36 : density === 'compact' ? 96 : density === 'presentation' ? 1280 : 632
-  const minWidth = Math.max(densityMinWidth, contentMinWidth)
-  const gap = requested !== undefined ? 8 : 16
+  const minWidth = Math.max(densityMinWidth, contentMinWidth, measured && Number.isFinite(measured.minWidth) ? measured.minWidth : 0)
+  const gap = measured && Number.isFinite(measured.gap) && measured.gap >= 0 ? measured.gap : requested !== undefined ? 8 : 16
   const columns = Math.max(1, Math.floor((width + gap) / (minWidth + gap)))
   if (requested !== undefined) return Math.min(requested, columns)
   return density === 'compact' ? columns : Math.min(density === 'presentation' ? 1 : 2, columns)

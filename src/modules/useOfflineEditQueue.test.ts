@@ -117,6 +117,33 @@ describe('offline queue synchronization admission', () => {
     expect(harness.readQueue).toHaveBeenCalledTimes(2)
   })
 
+  it.each(['read', 'claim'])('returns a manual retry %s failure to the conflict dialog and releases admission', async (failure) => {
+    const error = new Error('本地离线队列暂时不可读')
+    harness.readQueue.mockResolvedValue([entry('first')])
+    if (failure === 'read') harness.readQueue.mockRejectedValueOnce(error)
+    else harness.claim.mockRejectedValueOnce(error)
+    const queue = QueueHarness()
+    await expect(queue.retryEntries(['first'])).rejects.toBe(error)
+    expect(queue.setNotice).toHaveBeenCalledWith('离线队列同步失败：本地离线队列暂时不可读')
+    expect(harness.dispatch).not.toHaveBeenCalled()
+    await expect(queue.retryEntries(['first'])).resolves.toBeUndefined()
+    expect(harness.dispatch).toHaveBeenCalledOnce()
+    expect(harness.remove).toHaveBeenCalledWith('first', 'dataset-a')
+  })
+
+  it('does not report a cancelled old-scope retry error to the new dataset', async () => {
+    let reject!: (error: Error) => void
+    harness.readQueue.mockReturnValue(new Promise((_, fail) => { reject = fail }))
+    const queue = QueueHarness()
+    const pending = queue.retryEntries(['first'])
+    harness.scope = 'dataset-b'
+    window.dispatchEvent(new Event('offline-scope-changed'))
+    reject(new Error('旧队列读取失败'))
+    await expect(pending).resolves.toBeUndefined()
+    expect(queue.setNotice).not.toHaveBeenCalled()
+    expect(harness.dispatch).not.toHaveBeenCalled()
+  })
+
   it('does not dispatch entries when the dataset changes during the read', async () => {
     const reading = deferred<OfflineEditQueueEntry[]>()
     harness.readQueue.mockReturnValue(reading.promise)

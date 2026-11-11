@@ -48,6 +48,30 @@ describe('fullscreen result layout', () => {
     expect(resultGridColumnCount(true, 'card', 'compact', 320, 40, contentMinWidth)).toBe(minimum === 36 ? 7 : 1)
   })
 
+  it.each(['standard', 'comfortable', 'compact', 'presentation'] as const)('preserves marker hit areas in %s normal and virtual grids', (density) => {
+    for (const scale of [1, 2]) {
+      const target = 44 * scale
+      const insetAndBorder = 8 * scale + 2
+      const gap = 8 * scale
+      for (const width of [180, 272, 320, 390, 1280, 2560]) {
+        for (const requested of [10, 20, 30, 40, 50]) {
+          const columns = resultGridColumnCount(true, 'card', density, width, requested, 36, { minWidth: target + insetAndBorder, gap })
+          const cardWidth = (width - (columns - 1) * gap) / columns
+          expect(cardWidth - insetAndBorder).toBeGreaterThanOrEqual(target)
+          expect(columns).toBeLessThanOrEqual(requested)
+        }
+      }
+    }
+  })
+
+  it.each(['standard', 'comfortable', 'compact', 'presentation'] as const)('uses actual CSS gaps without imposing marker width on unmarked %s cards', (density) => {
+    expect(resultGridColumnCount(true, 'card', density, 390, 40, 36, { minWidth: 0, gap: 8 })).toBe(9)
+    expect(resultGridColumnCount(true, 'card', density, 390, 40, 36, { minWidth: 0, gap: 16 })).toBe(7)
+    expect(resultGridColumnCount(true, 'card', density, 390, 40, 36, { minWidth: 0, gap: 0 })).toBe(10)
+    expect(resultGridColumnCount(true, 'card', density, 1280, undefined, 36, { minWidth: 0, gap: 16 })).toBe(resultGridColumnCount(true, 'card', density, 1280))
+    expect(resultGridColumnCount(true, 'card', density, 390, 40, 36, { minWidth: NaN, gap: NaN })).toBe(9)
+  })
+
   it('falls back to compact automatic columns for invalid overrides', () => {
     for (const columns of [0, -1, 1.5, NaN, Infinity, undefined]) {
       expect(resultGridColumnCount(true, 'card', 'compact', 2560, columns)).toBe(23)
