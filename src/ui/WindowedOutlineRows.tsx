@@ -9,6 +9,7 @@ type Props<Item extends KeyedRow> = {
   renderRow: (item: Item, index: number) => ReactNode
   className: string
   containerProps?: Omit<HTMLAttributes<HTMLDivElement>, 'className'>
+  // 按焦点优先排列，数据重排时保留首个仍存在的活动行所在块。
   activeKeys?: readonly (string | null | undefined)[]
   layoutKey?: string
   threshold?: number
@@ -16,12 +17,12 @@ type Props<Item extends KeyedRow> = {
   estimatedRowHeight?: number
 }
 
-function chunksFor(items: readonly KeyedRow[], size: number): Chunk[] {
+function chunksFor(items: readonly KeyedRow[], size: number, nextId = 0) {
   const chunks: Chunk[] = []
   for (let start = 0; start < items.length; start += size) {
-    chunks.push({ key: items[start].key, start, keys: items.slice(start, start + size).map(item => item.key) })
+    chunks.push({ key: String(nextId++), start, keys: items.slice(start, start + size).map(item => item.key) })
   }
-  return chunks
+  return { chunks, nextId }
 }
 
 function scrollRoot(element: HTMLElement) {
@@ -38,7 +39,7 @@ export function WindowedOutlineRows<Item extends KeyedRow>({
 }: Props<Item>) {
   const size = Math.max(1, Math.floor(chunkSize))
   const enabled = items.length > threshold && (typeof window === 'undefined' || typeof IntersectionObserver !== 'undefined')
-  const [structure, setStructure] = useState(() => ({ chunks: chunksFor(items, size), size, layoutKey }))
+  const [structure, setStructure] = useState(() => ({ ...chunksFor(items, size), size, layoutKey }))
   const [viewport, setViewport] = useState<Viewport>(() => ({ visible: new Set(), heights: new Map(), estimate: estimatedRowHeight }))
   const [focusedChunk, setFocusedChunk] = useState<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -48,14 +49,36 @@ export function WindowedOutlineRows<Item extends KeyedRow>({
     || chunks.reduce((count, chunk) => count + chunk.keys.length, 0) !== items.length
     || chunks.some(chunk => chunk.keys.some((key, offset) => items[chunk.start + offset]?.key !== key))
   if (changed) {
-    const next = chunksFor(items, size)
+    const next = chunksFor(items, size, structure.nextId)
+    const previousByRow = new Map<string, number>()
+    chunks.forEach((chunk, index) => { for (const key of chunk.keys) previousByRow.set(key, index) })
+    const nextByRow = new Map(items.map((item, index) => [item.key, Math.floor(index / size)]))
+    const active = activeKeys.find(key => key != null && previousByRow.has(key) && nextByRow.has(key))
+    const before = active == null ? -1 : previousByRow.get(active)!
+    const after = active == null ? -1 : nextByRow.get(active)!
+    const reused = new Set<string>()
+    if (before >= 0) {
+      next.chunks[after].key = chunks[before].key
+      reused.add(chunks[before].key)
+    }
+    next.chunks.forEach((chunk, index) => {
+      if (index === after) return
+      const oldIndex = previousByRow.get(chunk.keys[0])
+      if (oldIndex === undefined) return
+      const old = chunks[oldIndex]
+      // 活动块之前不能复用排在它后面的旧块，避免 React 移动活动父节点而丢失焦点/光标。
+      if (!reused.has(old.key) && (after < 0 || index > after || oldIndex < before)) {
+        chunk.key = old.key
+        reused.add(old.key)
+      }
+    })
     const previous = new Map(chunks.map(chunk => [chunk.key, chunk]))
-    const retained = new Set(next.filter(chunk => {
+    const retained = new Set(next.chunks.filter(chunk => {
       const old = previous.get(chunk.key)
       return structure.layoutKey === layoutKey && old?.keys.length === chunk.keys.length
         && old.keys.every((key, index) => key === chunk.keys[index])
     }).map(chunk => chunk.key))
-    setStructure({ chunks: next, size, layoutKey })
+    setStructure({ ...next, size, layoutKey })
     setViewport(current => ({
       visible: new Set([...current.visible].filter(key => retained.has(key))),
       heights: new Map([...current.heights].filter(([key]) => retained.has(key))),
@@ -86,11 +109,20 @@ export function WindowedOutlineRows<Item extends KeyedRow>({
     }
     let font = typography()
     let observer: IntersectionObserver | undefined
+    let resize: ResizeObserver | null = null
+    let parent: HTMLElement | null = null
+    let parentHeight = 0
     const observeViewport = () => {
       frame = 0
       observer?.disconnect()
-      const parent = scrollRoot(root)
-      const margin = Math.max(1, parent?.clientHeight ?? window.innerHeight)
+      const nextParent = scrollRoot(root)
+      if (nextParent !== parent) {
+        if (parent) resize?.unobserve(parent)
+        parent = nextParent
+        if (parent) resize?.observe(parent)
+      }
+      parentHeight = parent?.clientHeight ?? window.innerHeight
+      const margin = Math.max(1, parentHeight)
       observer = new IntersectionObserver(entries => {
         if (disposed) return
         setViewport(current => {
@@ -119,9 +151,11 @@ export function WindowedOutlineRows<Item extends KeyedRow>({
       }, { root: parent, rootMargin: `${margin}px 0px` })
       for (const element of elements.current.values()) observer.observe(element)
     }
-    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(entries => {
+    resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(entries => {
       if (disposed) return
       const rootEntry = entries.find(entry => entry.target === root)
+      // 目录自身高度可能不变；滚动祖先扩高或交出滚动权时也要更新预取边界。
+      const parentResized = parent && entries.some(entry => entry.target === parent) && parent.clientHeight !== parentHeight
       const nextFont = typography()
       // 同宽字号/密度变化也使离屏测量失效；单个编辑行变高不影响其他块。
       const resized = nextFont !== font || Boolean(rootEntry && Math.abs(rootEntry.contentRect.width - width) > 0.5)
@@ -143,7 +177,7 @@ export function WindowedOutlineRows<Item extends KeyedRow>({
         }
         return changed ? { ...current, heights, estimate } : current
       })
-      if (resized && !frame) frame = requestAnimationFrame(observeViewport)
+      if ((resized || parentResized) && !frame) frame = requestAnimationFrame(observeViewport)
     })
     resize?.observe(root)
     for (const element of elements.current.values()) resize?.observe(element)
@@ -153,7 +187,14 @@ export function WindowedOutlineRows<Item extends KeyedRow>({
       setViewport(current => ({ ...current, heights: new Map() }))
       schedule()
     }
+    const ancestorScroll = (event: Event) => {
+      // 正常滚动无需重新读取样式；只在别的祖先开始滚动时确认容器是否已换人。
+      if (event.target === parent || (!parent && event.target === document)) return
+      if ((event.target === document || (event.target instanceof Element && event.target.contains(root)))
+        && scrollRoot(root) !== parent) schedule()
+    }
     window.addEventListener('resize', schedule)
+    window.addEventListener('scroll', ancestorScroll, { capture: true, passive: true })
     document.fonts?.addEventListener('loadingdone', fontsChanged)
     return () => {
       disposed = true
@@ -161,6 +202,7 @@ export function WindowedOutlineRows<Item extends KeyedRow>({
       observer?.disconnect()
       resize?.disconnect()
       window.removeEventListener('resize', schedule)
+      window.removeEventListener('scroll', ancestorScroll, true)
       document.fonts?.removeEventListener('loadingdone', fontsChanged)
     }
   }, [chunks, enabled])
