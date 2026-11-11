@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { mockFeedbackApp } from './feedback-fixture'
 
 const fixtureValues = [
   '33 知识库 管理事故案例、模板、法规、风险源、MSDS 新增知识、分类、查询、引用 形成知识资料库 支撑业务复用和学习',
@@ -94,6 +95,8 @@ function appData() {
 
 async function mockApp(page: Page) {
   const data = appData()
+  // 共用应用壳接口桩，避免新增后台请求落入真实服务并使模拟会话失效。
+  await mockFeedbackApp(page.context(), { data })
   const backgroundPage = {
     items: [],
     total: 0,

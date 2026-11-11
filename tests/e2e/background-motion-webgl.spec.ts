@@ -405,7 +405,7 @@ test('image background keeps its compositing opacity when callers stop motion an
       window.disposeImageBackground = () => root.unmount()
     `, resolveDir: process.cwd(), loader: 'tsx' },
     bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2023', jsx: 'automatic',
-    loader: { '.css': 'empty', '.tsv': 'text' }, define: { 'import.meta.env': '{}' },
+    loader: { '.css': 'empty', '.tsv': 'text', '.svg': 'dataurl' }, define: { 'import.meta.env': '{}' },
   })
   await openHarness(page)
   await page.setContent('<!doctype html><body style="margin:0"><div id="mount" style="position:fixed;inset:0"></div></body>')

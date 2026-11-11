@@ -1,5 +1,7 @@
 const BUILD_ID = new URL(self.location.href).searchParams.get('build') || 'runtime'
-const SHELL_CACHE_NAME = `random-token-studio-shell-${BUILD_ID}`
+// 构建时注入入口依赖及 HTML 摘要；开发模式不注册此 worker。
+const SHELL_BUILD = { assets: [], indexSha256: '' }
+const SHELL_CACHE_NAME = `random-token-studio-shell-${SHELL_BUILD.indexSha256 || BUILD_ID}`
 const ASSET_CACHE_NAME = 'random-token-studio-assets-immutable-v1'
 const RUNTIME_CACHE_NAME = `random-token-studio-runtime-${BUILD_ID}`
 const MAX_ASSET_ENTRIES = 240
@@ -21,6 +23,7 @@ const CORE_ASSETS = [
   'pwa-256.png',
 ].map(scopePath)
 const INDEX_CACHE_PATH = scopePath('index.html')
+const SHELL_ASSET_PATHS = new Set(SHELL_BUILD.assets.map(scopePath))
 const API_PATHS = ['/api/', scopePath('api/')]
 const OFFLINE_DATABASE_NAME = 'random-token-studio-offline-v2'
 const OFFLINE_DATABASE_VERSION = 6
@@ -46,8 +49,12 @@ const API_SNAPSHOT_COMMANDS = new Set([
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(SHELL_CACHE_NAME).then(async (cache) => {
-      // 离线壳入口必须成功；图标等可选资源失败不能挡住安装。
-      await cache.add(INDEX_CACHE_PATH)
+      // 安装发生在首屏资源加载之后，必须主动保存同一构建的登录壳静态依赖。
+      const entry = await fetch(INDEX_CACHE_PATH, { cache: 'no-store' })
+      await validateShellEntry(entry)
+      await Promise.all([...SHELL_ASSET_PATHS].map((asset) => cache.add(asset)))
+      await cache.put(INDEX_CACHE_PATH, entry)
+      // 图标等可选资源失败不能挡住安装；业务懒分包仍仅在访问时缓存。
       await Promise.all(
         CORE_ASSETS.map((asset) => cache.add(asset).catch(() => undefined)),
       )
@@ -160,6 +167,14 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
+  if (SHELL_ASSET_PATHS.has(url.pathname)) {
+    // 启动依赖与 HTML 同库保留，不参与可选资源的 LRU 淘汰。
+    event.respondWith(caches.open(SHELL_CACHE_NAME)
+      .then((cache) => cache.match(request)).catch(() => null)
+      .then((cached) => cached ?? fetch(request)))
+    return
+  }
+
   if (url.pathname.includes('/assets/')) {
     const strategy = cacheFirst(request, ASSET_CACHE_NAME, MAX_ASSET_ENTRIES, MAX_ASSET_CACHE_BYTES)
     event.respondWith(strategy.response)
@@ -171,6 +186,14 @@ self.addEventListener('fetch', (event) => {
   event.waitUntil(strategy.background)
 })
 
+async function validateShellEntry(entry) {
+  if (!entry.ok) throw new Error('离线入口下载失败')
+  if (!SHELL_BUILD.indexSha256) return
+  const digest = await crypto.subtle.digest('SHA-256', await entry.clone().arrayBuffer())
+  const hex = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
+  if (hex !== SHELL_BUILD.indexSha256) throw new Error('离线入口与当前构建不匹配')
+}
+
 function networkFirstShell(request) {
   return backgroundStrategy(async (runInBackground) => {
     const controller = new AbortController()
@@ -181,7 +204,11 @@ function networkFirstShell(request) {
       const copy = response.ok ? response.clone() : null
       if (copy) {
         runInBackground(caches.open(SHELL_CACHE_NAME)
-          .then((cache) => cache.put(INDEX_CACHE_PATH, copy))
+          .then(async (cache) => {
+            // 发布切换期间的在线新入口照常返回，但不能覆盖旧 worker 的完整离线壳。
+            await validateShellEntry(copy)
+            await cache.put(INDEX_CACHE_PATH, copy)
+          })
           .finally(() => clearTimeout(timeout)))
       } else {
         clearTimeout(timeout)
@@ -191,7 +218,7 @@ function networkFirstShell(request) {
     } catch {
       clearTimeout(timeout)
       runInBackground()
-      return await caches.match(INDEX_CACHE_PATH) ?? Response.error()
+      return await caches.open(SHELL_CACHE_NAME).then((cache) => cache.match(INDEX_CACHE_PATH)).catch(() => null) ?? Response.error()
     }
   })
 }

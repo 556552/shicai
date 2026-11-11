@@ -166,7 +166,8 @@ test('fullscreen toolbar keeps controls separate and keyboard reachable while sc
   }
   expect(await toolbar.evaluate(root => root.scrollWidth > root.clientWidth)).toBe(true)
   await layout.focus()
-  for (const name of ['复制结果', '更多结果操作', '关闭全屏预览']) {
+  const toolbarActions = ['复制结果', '浏览器扩展：未连接', '更多结果操作', '关闭全屏预览']
+  for (const name of toolbarActions) {
     await page.keyboard.press('Tab')
     const button = toolbar.getByRole('button', { name, exact: true })
     await expect(button).toBeFocused()
@@ -179,9 +180,7 @@ test('fullscreen toolbar keeps controls separate and keyboard reachable while sc
   }
   expect(await toolbar.evaluate(root => root.scrollLeft)).toBeGreaterThan(0)
   await page.screenshot({ path: info.outputPath('fullscreen-toolbar-large.png') })
-  await page.keyboard.press('Shift+Tab')
-  await page.keyboard.press('Shift+Tab')
-  await page.keyboard.press('Shift+Tab')
+  for (let index = 0; index < toolbarActions.length; index++) await page.keyboard.press('Shift+Tab')
   await expect(layout).toBeFocused()
   await layout.selectOption('compact')
   await expect(layout).toHaveValue('compact')

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { mockFeedbackApp } from './feedback-fixture'
 import { dismissGenerationNavigationScope } from './generation-navigation-scope'
 
 const fixtureValues = [
@@ -97,6 +98,8 @@ function appData(values = fixtureValues) {
 
 async function mockApp(page: Page, values = fixtureValues) {
   const data = appData(values)
+  // 共用应用壳接口桩，避免新增后台请求落入真实服务并使模拟会话失效。
+  await mockFeedbackApp(page.context(), { data })
   const diagnostics = {
     inputCount: data.items.length,
     disabledCount: 0,

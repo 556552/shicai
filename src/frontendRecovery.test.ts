@@ -105,8 +105,9 @@ describe('browser recovery without optional storage', () => {
   })
 
   it('falls back to the offline page when navigation cannot reach the server', async () => {
-    const { context, events } = serviceWorker({}, vi.fn(() => Promise.reject(new Error('offline'))))
-    Object.assign(context.caches, { match: () => Promise.resolve(new Response('offline page')) })
+    const { events } = serviceWorker({
+      match: () => Promise.resolve(new Response('offline page')),
+    }, vi.fn(() => Promise.reject(new Error('offline'))))
     const { response, background } = navigate(events)
     await expect((await response).text()).resolves.toBe('offline page')
     await expect(background).resolves.toBeUndefined()
@@ -202,7 +203,7 @@ describe('browser recovery without optional storage', () => {
   })
 
   it('does not activate a new worker without the required offline entry', async () => {
-    const { events, skipWaiting } = serviceWorker({ add: async () => { throw new Error('network unavailable') } })
+    const { events, skipWaiting } = serviceWorker({}, vi.fn(() => Promise.reject(new Error('network unavailable'))))
     let installation: Promise<unknown> | undefined
     events.install({ waitUntil: (promise: Promise<unknown>) => { installation = promise } })
     await expect(installation).rejects.toThrow('network unavailable')
@@ -210,9 +211,10 @@ describe('browser recovery without optional storage', () => {
   })
 
   it('allows optional icon failures after the offline entry is cached', async () => {
-    const { events, skipWaiting } = serviceWorker({ add: async (asset: string) => {
-      if (asset !== '/index.html') throw new Error('icon unavailable')
-    } })
+    const { events, skipWaiting } = serviceWorker({
+      put: () => Promise.resolve(),
+      add: () => Promise.reject(new Error('icon unavailable')),
+    })
     let installation: Promise<unknown> | undefined
     events.install({ waitUntil: (promise: Promise<unknown>) => { installation = promise } })
     await expect(installation).resolves.toBeUndefined()

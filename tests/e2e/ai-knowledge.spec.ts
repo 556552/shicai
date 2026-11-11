@@ -34,7 +34,10 @@ test('search, directory switching and detail navigation keep one coherent view',
   await expect.poll(() => workspace.evaluate((element) => element.scrollTop)).toBeLessThan(2)
 
   await commitSearch(page, 'A2A')
-  await expect(page.getByRole('heading', { name: '2 条结果' })).toBeVisible()
+  const results = page.locator('.knowledge-results')
+  await expect(results.getByRole('heading', { name: '知识条目', exact: true })).toBeVisible()
+  await expect(results.locator('.knowledge-entry-row')).toHaveCount(2)
+  await expect(results.locator('header')).toContainText('2 条结果')
   await expect(page.getByRole('radio', { name: '全部知识' })).toBeChecked()
   await expect(page.locator('.knowledge-reader')).toHaveCount(0)
 

@@ -218,7 +218,8 @@
 .reading-tts-settings {
   align-items: stretch;
   gap: 0;
-  height: max(36px, calc(var(--apple-control-height) + 2px));
+  /* 原生菜单在窄屏可高于桌面令牌，设置栏随子控件增高，避免点击区溢出边框。 */
+  min-height: max(36px, calc(var(--apple-control-height) + 2px));
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-field);
   background: var(--apple-surface);

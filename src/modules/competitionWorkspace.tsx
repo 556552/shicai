@@ -1,3 +1,4 @@
+import { formatDisplayDateTime } from './displayDateTime'
 import { formatCompetitionNumber as number } from './competitionDisplay'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Play, RefreshCw } from 'lucide-react'
@@ -238,7 +239,7 @@ export function CompetitionWorkspace() {
       {historyError ? <div role="alert" className="competition-error"><span>{historyError}</span><NativeButton busy={historyLoading} disabled={busy} onClick={() => { setHistoryLoading(true); return loadHistory() }}>重试读取模拟记录</NativeButton></div> : null}
       {!history.items.length && !historyLoading && !historyError ? <NativeEmptyState icon={<DesignStateIcon name="file" />} title={<span role="heading" aria-level={2}>还没有模拟记录</span>} description="录入成绩并生成排行榜后，会自动保存到这里。" action={<NativeButton variant="primary" onClick={() => setTab('input')}>录入成绩</NativeButton>} /> : null}
       {history.items.length ? <ul className="competition-history-list">{history.items.map((item) => <li key={item.id}>
-        <NativeButton className="competition-history-open" disabled={busy} onClick={() => openRun(item.id)}><strong>{item.title}</strong><span>{number(item.userTotal)} / {number(item.maxTotal)} 分 · {number(item.populationSize)} 人 · {item.exact ? '' : '估算约'}第 {number(item.userRank)} 名<time dateTime={item.createdAt}>{item.createdAt}</time></span></NativeButton>
+        <NativeButton className="competition-history-open" disabled={busy} onClick={() => openRun(item.id)}><strong>{item.title}</strong><span>{number(item.userTotal)} / {number(item.maxTotal)} 分 · {number(item.populationSize)} 人 · {item.exact ? '' : '估算约'}第 {number(item.userRank)} 名<time dateTime={item.createdAt}>{formatDisplayDateTime(item.createdAt)}</time></span></NativeButton>
         {deleteId === item.id ? <div className="competition-actions"><span>删除此记录？</span><NativeButton variant="danger-filled" disabled={busy} onClick={() => removeRun(item.id)}>确认删除</NativeButton><NativeButton disabled={busy} onClick={() => setDeleteId(null)}>取消</NativeButton></div> : <NativeButton className="native-action-button danger-text competition-history-delete" aria-label={`删除模拟记录：${item.title}`} disabled={busy} onClick={() => setDeleteId(item.id)}>删除</NativeButton>}
       </li>)}</ul> : null}
       {historyLoading ? <p role="status">正在载入模拟记录…</p> : null}

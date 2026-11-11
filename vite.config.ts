@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -7,6 +8,7 @@ import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { transformSync } from 'esbuild'
 import { createFrontendBuildIdentity } from './server/runtime/build-identity.mjs'
+import { injectServiceWorkerShell, serviceWorkerShellAssets } from './scripts/serviceWorkerShell'
 
 const PDFJS_ASSET_DIRS = ['cmaps', 'iccs', 'standard_fonts', 'wasm']
 const UNUSED_PDFJS_WASM_ASSETS = ['quickjs-eval.js', 'quickjs-eval.wasm']
@@ -118,15 +120,20 @@ function normalizeFontLoading(): Plugin {
 
 function minifyPublicServiceWorker(): Plugin {
   let outDir = ''
+  let shellAssets: string[] = []
   return {
     name: 'minify-public-service-worker',
     apply: 'build',
+    generateBundle(_options, bundle) {
+      shellAssets = serviceWorkerShellAssets(bundle)
+    },
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir)
     },
     closeBundle() {
       const filePath = join(outDir, 'sw.js')
-      const source = readFileSync(filePath, 'utf8')
+      const indexSha256 = createHash('sha256').update(readFileSync(join(outDir, 'index.html'))).digest('hex')
+      const source = injectServiceWorkerShell(readFileSync(filePath, 'utf8'), shellAssets, indexSha256)
       // public 目录会原样复制，单独压缩 Service Worker 以保持源码可维护性。
       const result = transformSync(source, { legalComments: 'none', minify: true, target: 'es2020' })
       writeFileSync(filePath, result.code)

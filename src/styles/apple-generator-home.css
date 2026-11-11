@@ -112,6 +112,8 @@
   .generator-home-page .generator-home-settings > :is(h2, .generator-home-rules, .generator-home-persistence),
   .generator-home-page .generator-home-recent { display: none; }
   .generator-home-page .generator-home-settings { gap: var(--apple-space-4); padding: 0; border: 0; background: transparent; }
+  /* 窄屏表单不等待导航移动样式加载。 */
+  .generator-home-page .generator-quick-controls .form-grid :is(input, select, .native-menu-field) { min-height: var(--apple-touch-height); font-size: var(--apple-type-form-mobile); }
   .generator-home-page .generator-home-results { height: auto; min-height: 260px; border-radius: var(--apple-radius-panel); }
   .generator-home-page .generator-home-results > .ambient-content { padding: var(--apple-space-4); }
   .generator-home-page .generator-home-results .result-header { padding-bottom: 0; border: 0; }

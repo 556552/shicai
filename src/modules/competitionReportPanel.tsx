@@ -1,3 +1,4 @@
+import { formatDisplayDateTime } from './displayDateTime'
 import { formatCompetitionNumber as format, formatCompetitionDetail } from './competitionDisplay'
 import { useMemo, useState } from 'react'
 import reportNoteAsset from '../assets/system/file-text.svg'
@@ -72,7 +73,7 @@ export function CompetitionReportPanel({ run, onTrackOpponent }: { run: Competit
 
   return <div className="competition-report">
     <section className="competition-card competition-report-summary">
-      <header><div><h2>{report.input.title}</h2><p title={run.createdAt}>{report.exact ? '完整模拟' : '估算排名'} · {format(report.populationSize)} 人 · 已保存<time className="visually-hidden" dateTime={run.createdAt}> · {run.createdAt}</time></p></div><div className="competition-actions">
+      <header><div><h2>{report.input.title}</h2><p title={formatDisplayDateTime(run.createdAt)}>{report.exact ? '完整模拟' : '估算排名'} · {format(report.populationSize)} 人 · 已保存<time className="visually-hidden" dateTime={run.createdAt}> · {formatDisplayDateTime(run.createdAt)}</time></p></div><div className="competition-actions">
         <NativeButton onClick={() => exportCsv(run)}>CSV</NativeButton>
         <NativeButton onClick={() => downloadTextFileFromBrowser(`模拟竞争-${run.id}.json`, JSON.stringify(run, null, 2), 'application/json;charset=utf-8')}>完整报告 JSON</NativeButton>
         {report.evolution?.eventCatalogVersion === COMPETITION_REASON_CATALOG_VERSION ? <NativeButton onClick={exportReasonCatalog}>原因词库（{format(COMPETITION_REASON_COUNT)} 组）</NativeButton> : null}

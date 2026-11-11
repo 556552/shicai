@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { mockFeedbackApp } from './feedback-fixture'
 
 const fixtureValues = [
   '33 知识库 管理事故案例、模板、法规、风险源、MSDS 新增知识、分类、查询、引用 形成知识资料库 支撑业务复用和学习',
@@ -82,6 +83,8 @@ function appData(values = fixtureValues) {
 
 async function mockApp(page: Page, values = fixtureValues) {
   const data = appData(values)
+  // 共用应用壳接口桩，避免新增后台请求落入真实服务并使模拟会话失效。
+  await mockFeedbackApp(page.context(), { data })
   const diagnostics = {
     inputCount: data.items.length,
     disabledCount: 0,
@@ -188,7 +191,7 @@ async function mockApp(page: Page, values = fixtureValues) {
 
 const designValues = ["先尝试独立复述，再核对遗漏。\n\n围绕一个明确目标练习，记录真实反馈，下一次只调整一件事。","把复习分散到多天，依据回忆情况调整。\n\n围绕一个明确目标练习，记录真实反馈，下一次只调整一件事。","混合相关题型，练习识别与选择方法。\n\n围绕一个明确目标练习，记录真实反馈，下一次只调整一件事。","用自己的话解释概念，找到理解断点。\n\n围绕一个明确目标练习，记录真实反馈，下一次只调整一件事。","记录错误原因、正确思路与下一步练习。\n\n围绕一个明确目标练习，记录真实反馈，下一次只调整一件事。"]
 
-const evidenceRoot = process.env.FIGMA433_FULLSCREEN_OUT!
+let evidenceRoot = ''
 import fs from 'node:fs'
 const outcomes: Record<string, Record<string, unknown>> = {}
 const imageData = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#213043"/><stop offset="1" stop-color="#62556c"/></linearGradient></defs><rect width="1200" height="800" fill="url(#a)"/><text x="420" y="400" fill="white" font-size="32">图片内容（演示）</text></svg>')
@@ -254,7 +257,10 @@ async function check(page:Page,key:string,run:()=>Promise<void>){try{await run()
 test.setTimeout(180000)
 test.beforeEach(()=>{for(const key of Object.keys(outcomes))delete outcomes[key]})
 test.afterEach(()=>{expect(Object.values(outcomes).filter((value)=>value.runtimeStatus==='fail')).toEqual([])})
-test('433 fullscreen media and image viewer',async({page})=>{
+test('433 fullscreen media and image viewer',async({page},info)=>{
+  // 常规回归使用当前测试输出目录，专项采集仍可显式指定归档位置。
+  evidenceRoot = process.env.FIGMA433_FULLSCREEN_OUT || info.outputPath('media-audit')
+  fs.mkdirSync(evidenceRoot+'/runtime',{recursive:true})
   await setup(page,true);await fullscreen(page)
   await check(page,'FMedia',async()=>{await mode(page,'card');await expect(page.locator('.result-fullscreen .media-result-image-button').first()).toBeVisible();await capture(page,'FMedia',['通过真实混合素材生成图文结果','图片入口可见并可点击'])})
   await check(page,'FMediaInfo',async()=>{await more(page);await page.getByRole('button',{name:'高级展示选项',exact:true}).click();await page.locator('.result-fullscreen').getByRole('button',{name:'图片信息',exact:true}).click();await more(page,false);await expect(page.locator('.result-fullscreen').getByText('示例图片.svg').first()).toBeVisible();await capture(page,'FMediaInfo',['更多 → 图片信息后读取文件名','图片信息按需展开'])})
