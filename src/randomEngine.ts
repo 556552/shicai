@@ -634,7 +634,8 @@ function compareCodePoints(left: string, right: string) {
 function fingerprintPool<T>(pool: PreparedCandidate<T>[]) {
   let hash = 0x811c9dc5
   for (const item of pool) {
-    const token = `${candidateText(item.id)}|${candidateText(item.groupId)}|${item.uniqueKey}|${item.weight.toFixed(8)};`
+    // 数组编码保留字段边界和权重精度，避免分隔符或微小配比改变被指纹抹平。
+    const token = JSON.stringify([item.id, item.groupId, item.uniqueKey, item.weight])
     for (let index = 0; index < token.length; index += 1) {
       hash ^= token.charCodeAt(index)
       hash = Math.imul(hash, 0x01000193)

@@ -88,6 +88,23 @@ test('draw failure rolls back both history insertion and reserved capacity', asy
   } finally { await conn.end() }
 })
 
+test('a lost commit acknowledgement returns the original receipt on retry', async () => {
+  const { conn, commands } = await fixture()
+  try {
+    const session = await commands.create_reliable_random_session({ requestId: 'create-lost-commit', input: input() })
+    const commit = conn.commit.bind(conn)
+    conn.commit = async () => { await commit(); throw new Error('commit acknowledgement lost') }
+    const request = { sessionId: session.id, requestId: 'draw-lost-commit' }
+    await assert.rejects(commands.draw_reliable_random(request))
+    conn.commit = commit
+    const receipt = await commands.draw_reliable_random(request)
+    assert.equal(receipt.round, 1)
+    assert.equal((await commands.get_reliable_random_session({ id: session.id })).round, 1)
+    assert.equal((await commands.list_reliable_random_draws({ sessionId: session.id })).items.length, 1)
+    assert.deepEqual((await commands.replay_reliable_random_draw({ id: receipt.id })).draw, receipt)
+  } finally { await conn.end() }
+})
+
 test('guaranteed draws honor target capacity and replay unchanged after session advances or closes', async () => {
   const { conn, commands } = await fixture()
   try {
@@ -150,6 +167,41 @@ test('explicit result budgets fail without consuming rounds and history pages st
   } finally { await conn.end() }
 })
 
+test('lower write budgets preserve existing create retries, receipts and historical replay', async () => {
+  const { conn, commands } = await fixture()
+  try {
+    const payload = { requestId: 'create-old-budget', input: input({ candidates: [
+      { id: 'one', value: 'original'.repeat(300), weight: 1 }, { id: 'two', value: 'two', weight: 0 },
+    ] }) }
+    const session = await commands.create_reliable_random_session(payload)
+    const request = { sessionId: session.id, requestId: 'draw-old-budget' }
+    const first = await commands.draw_reliable_random(request)
+    const reduced = createReliableRandomRepository({ withConfiguredConn: handler => handler(conn),
+      reliableRandomLimits: { candidates: 1, snapshotBytes: 1024, resultBytes: 1024 } })
+    // 部署缩小新写入限额不能把已提交请求误判为未执行，也不能让旧历史失去重演能力。
+    assert.equal((await reduced.create_reliable_random_session(payload)).id, session.id)
+    assert.deepEqual(await reduced.get_reliable_random_session({ id: session.id }), await commands.get_reliable_random_session({ id: session.id }))
+    assert.deepEqual(await reduced.draw_reliable_random(request), first)
+    assert.deepEqual((await reduced.replay_reliable_random_draw({ id: first.id })).draw, first)
+    await reduced.close_reliable_random_session({ id: session.id })
+    assert.deepEqual(await reduced.draw_reliable_random(request), first)
+    await assert.rejects(reduced.create_reliable_random_session({ ...payload, requestId: 'create-new-budget' }), { code: 'RELIABLE_RANDOM_REJECTED' })
+    await assert.rejects(reduced.create_reliable_random_session({ requestId: 'create-byte-budget', input: { ...payload.input, candidates: payload.input.candidates.slice(0, 1) } }), /预算/)
+    await assert.rejects(reduced.create_reliable_random_session({ ...payload, input: { ...payload.input, name: 'changed' } }), { code: 'RELIABLE_RANDOM_CONFLICT' })
+    assert.equal((await commands.list_reliable_random_draws({ sessionId: session.id })).items.length, 1)
+  } finally { await conn.end() }
+})
+
+test('replay rejects receipt metadata that disagrees with its frozen result', async () => {
+  const { conn, commands } = await fixture()
+  try {
+    const session = await commands.create_reliable_random_session({ requestId: 'create-metadata', input: input() })
+    const draw = await commands.draw_reliable_random({ sessionId: session.id, requestId: 'draw-metadata' })
+    await conn.execute('UPDATE reliable_random_draws SET guaranteed = 1 WHERE id = ?', [draw.id])
+    await assert.rejects(commands.replay_reliable_random_draw({ id: draw.id }), /不一致/)
+  } finally { await conn.end() }
+})
+
 test('MySQL independent connections serialize stock, same-request retries and closure', { skip: !process.env.MYSQL_TEST_PORT }, async () => {
   const config = { driver: 'mysql', host: process.env.MYSQL_TEST_HOST || '127.0.0.1', port: Number(process.env.MYSQL_TEST_PORT),
     user: process.env.MYSQL_TEST_USER || 'root', password: process.env.MYSQL_TEST_PASSWORD || '', database: `shicai_reliable_${process.pid}_${Date.now()}` }
@@ -162,6 +214,42 @@ test('MySQL independent connections serialize stock, same-request retries and cl
     await createReliableRandomSchema(first)
     const left = createReliableRandomRepository({ withConfiguredConn: handler => handler(first) })
     const right = createReliableRandomRepository({ withConfiguredConn: handler => handler(second) })
+    const createRequest = { requestId: 'mysql-create-race', input: input() }
+    const [created, createdRetry] = await Promise.all([
+      left.create_reliable_random_session(createRequest), right.create_reliable_random_session(createRequest),
+    ])
+    assert.deepEqual(created, createdRetry)
+    const creationConflict = await Promise.allSettled([
+      left.create_reliable_random_session({ requestId: 'mysql-create-conflict', input: input({ name: 'left' }) }),
+      right.create_reliable_random_session({ requestId: 'mysql-create-conflict', input: input({ name: 'right' }) }),
+    ])
+    assert.equal(creationConflict.filter(result => result.status === 'fulfilled').length, 1)
+    assert.equal(creationConflict.find(result => result.status === 'rejected').reason.code, 'RELIABLE_RANDOM_CONFLICT')
+    const independent = await right.create_reliable_random_session({ requestId: 'mysql-other-session', input: input() })
+    const key = 'mysql-cross-session-key'
+    const originalLeft = first.execute.bind(first), originalRight = second.execute.bind(second)
+    let arrived = 0, releaseBoth
+    const barrier = new Promise(resolve => { releaseBoth = resolve })
+    const synchronizeMissingReceipt = (execute) => async (sql, params) => {
+      const response = await execute(sql, params)
+      if (sql.includes('FROM reliable_random_draws') && sql.includes('WHERE request_id') && params[0] === key && !response[0].length) {
+        if (++arrived === 2) releaseBoth()
+        await barrier
+      }
+      return response
+    }
+    // 两个会话各自持锁且均未见幂等键时竞争全局唯一键，失败方必须回滚全部占额。
+    first.execute = synchronizeMissingReceipt(originalLeft)
+    second.execute = synchronizeMissingReceipt(originalRight)
+    const competing = await Promise.allSettled([
+      left.draw_reliable_random({ sessionId: created.id, requestId: key }),
+      right.draw_reliable_random({ sessionId: independent.id, requestId: key }),
+    ])
+    first.execute = originalLeft; second.execute = originalRight
+    assert.equal(competing.filter(result => result.status === 'fulfilled').length, 1)
+    assert.equal(competing.find(result => result.status === 'rejected').reason.code, 'RELIABLE_RANDOM_CONFLICT')
+    assert.equal((await left.get_reliable_random_session({ id: created.id })).round
+      + (await right.get_reliable_random_session({ id: independent.id })).round, 1)
     const session = await left.create_reliable_random_session({ requestId: 'mysql-session', input: input({ candidates: input().candidates.slice(0, 1) }) })
     const request = { sessionId: session.id, requestId: 'mysql-same-request' }
     const [one, retry] = await Promise.all([left.draw_reliable_random(request), right.draw_reliable_random(request)])

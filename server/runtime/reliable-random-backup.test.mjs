@@ -7,6 +7,7 @@ import { createBackupZip, inspectBackupZip, restoreBackupZip } from './backup-zi
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { SqliteConnection } from '../db/sqlite.mjs'
+import { createMysqlConnection } from '../db/connection.mjs'
 import { createReliableRandomSchema } from './reliable-random-schema.mjs'
 import { createReliableRandomRepository, reliableRandomHash } from '../domain/reliablerandom.repository.mjs'
 import { loadBackupReliableRandom, prepareReliableRandomRestore, restoreBackupReliableRandom } from './reliable-random-backup.mjs'
@@ -99,4 +100,49 @@ test('full JSON and ZIP backups include reliable history and validate it before 
     await assert.rejects(restoreBackupData(conn, malformed), /最终名额/)
     assert.equal((await commands.get_reliable_random_session({ id: session.id })).round, 1)
   } finally { await conn.end() }
+})
+
+test('reliable backups reject timestamps that cannot be returned by session and replay APIs', async () => {
+  const { conn, commands } = await fixture()
+  try {
+    const session = await commands.create_reliable_random_session({ requestId: 'backup-date-session', input })
+    await commands.draw_reliable_random({ sessionId: session.id, requestId: 'backup-date-draw' })
+    const backup = { reliableRandom: await loadBackupReliableRandom(conn) }
+    for (const table of ['sessions', 'draws']) {
+      const invalid = structuredClone(backup)
+      invalid.reliableRandom[table][0].created_at_ms = Number.MAX_SAFE_INTEGER
+      assert.throws(() => prepareReliableRandomRestore(invalid), /时间/)
+    }
+  } finally { await conn.end() }
+})
+
+test('MySQL backup merge keeps newer draws after the restore transaction established an older snapshot', { skip: !process.env.MYSQL_TEST_PORT }, async () => {
+  const config = { driver: 'mysql', host: process.env.MYSQL_TEST_HOST || '127.0.0.1', port: Number(process.env.MYSQL_TEST_PORT),
+    user: process.env.MYSQL_TEST_USER || 'root', password: process.env.MYSQL_TEST_PASSWORD || '', database: `shicai_replay_${process.pid}_${Date.now()}` }
+  const admin = await createMysqlConnection(config, false)
+  let writer, restoring
+  try {
+    await admin.query(`CREATE DATABASE \`${config.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`)
+    writer = await createMysqlConnection(config)
+    restoring = await createMysqlConnection(config)
+    await createReliableRandomSchema(writer)
+    const commands = createReliableRandomRepository({ withConfiguredConn: handler => handler(writer) })
+    const session = await commands.create_reliable_random_session({ requestId: 'mysql-backup-session', input })
+    const prepared = prepareReliableRandomRestore({ reliableRandom: await loadBackupReliableRandom(writer) })
+    await restoring.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+    await restoring.beginTransaction()
+    // 完整恢复先读取其他领域，已建立的旧快照不得用于核对随后锁定的最新抽奖会话。
+    await restoring.query('SELECT COUNT(*) FROM reliable_random_draws')
+    const confirmed = await commands.draw_reliable_random({ sessionId: session.id, requestId: 'mysql-draw-during-restore' })
+    await restoreBackupReliableRandom(restoring, prepared)
+    await restoring.commit()
+    assert.equal((await commands.get_reliable_random_session({ id: session.id })).round, 1)
+    assert.equal((await commands.replay_reliable_random_draw({ id: confirmed.id })).verified, true)
+    assert.deepEqual(await commands.draw_reliable_random({ sessionId: session.id, requestId: 'mysql-draw-during-restore' }), confirmed)
+  } finally {
+    await restoring?.rollback()
+    await writer?.end(); await restoring?.end()
+    await admin.query(`DROP DATABASE IF EXISTS \`${config.database}\``)
+    await admin.end()
+  }
 })

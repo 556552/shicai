@@ -93,6 +93,25 @@ describe.each([['browser', generateClient], ['server', generateServer]])('%s sam
     expect(result.itemIds.sort()).toEqual([1, 3])
   })
 
+  it('distinguishes changed tiny effective weights in the recorded pool fingerprint', () => {
+    const rule = { count: 1, allowRepeat: true, seed: 'tiny-weight-fingerprint',
+      weightMode: 'groupRatio', groupRatios: { 1: 0.001 } }
+    const first = generate(rule, [candidate(1, 1_000_000), candidate(2, 0.001)])
+    const changed = generate(rule, [candidate(1, 1_000_000), candidate(2, 0.002)])
+    expect(first.meta.poolSnapshot.items[1].effectiveWeight).not.toBe(changed.meta.poolSnapshot.items[1].effectiveWeight)
+    expect(first.meta.poolHash).not.toBe(changed.meta.poolHash)
+    expect(generate(rule, [candidate(1, 1_000_000), candidate(2, 0.001)]).meta.poolHash).toBe(first.meta.poolHash)
+    expect(generateClient(rule, [candidate(1, 1_000_000), candidate(2, 0.001)]).meta.poolHash)
+      .toBe(generateServer(rule, [candidate(1, 1_000_000), candidate(2, 0.001)]).meta.poolHash)
+  })
+
+  it('keeps candidate field boundaries distinct in the pool fingerprint', () => {
+    const rule = { count: 1, allowRepeat: true, seed: 'pool-fingerprint-fields' }
+    const first = generate(rule, [{ ...candidate('a|2', 1, 'c'), groupId: 3 }])
+    const changed = generate(rule, [{ ...candidate('a', 1, '3|c'), groupId: 2 }])
+    expect(first.meta.poolHash).not.toBe(changed.meta.poolHash)
+  })
+
   it('preserves small positive group-ratio weights used by the sampler', () => {
     const result = generate({ count: 1, allowRepeat: true, seed: 'small-weight-regression',
       weightMode: 'groupRatio', groupRatios: { 1: 0.001 },

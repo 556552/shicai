@@ -18,6 +18,10 @@ function integer(value, min = 0) {
   return number
 }
 
+function timestamp(value) {
+  if (!Number.isFinite(new Date(integer(value)).getTime())) throw new Error('严格抽奖备份时间无效')
+}
+
 function requestId(value) {
   if (typeof value !== 'string' || !/^[a-z0-9._:-]{8,120}$/.test(value)) throw new Error('严格抽奖备份请求编号无效')
 }
@@ -42,7 +46,7 @@ export function prepareReliableRandomRestore(backup) {
     const config = json(row.config_json), state = json(row.state_json)
     normalizeReliableConfig(config, { maxCandidates: 1_000_000 })
     if (reliableRandomHash(row.config_json) !== row.config_hash || reliableRandomHash({ name: row.name, config }) !== row.request_hash) throw new Error('严格抽奖备份配置摘要不一致')
-    integer(row.round_number); integer(row.created_at_ms)
+    integer(row.round_number); timestamp(row.created_at_ms)
     if (![0, 1].includes(Number(row.closed))) throw new Error('严格抽奖备份关闭状态无效')
     sessions.set(id, { row, config, state, draws: [], cursor: initialReliableState() })
     requests.add(row.request_id)
@@ -52,7 +56,7 @@ export function prepareReliableRandomRestore(backup) {
     const session = sessions.get(integer(row.session_id, 1))
     requestId(row.request_id)
     if (!session || drawRequests.has(row.request_id)) throw new Error('严格抽奖备份历史来源缺失或请求重复')
-    integer(row.created_at_ms)
+    timestamp(row.created_at_ms)
     const snapshot = json(row.snapshot_json)
     json(row.result_json)
     const result = verifyReliableRandomSnapshot(row.snapshot_json, row.snapshot_hash, row.result_json)
@@ -83,7 +87,8 @@ export async function restoreBackupReliableRandom(conn, sessions) {
       const [inserted] = await conn.execute(`INSERT INTO reliable_random_sessions (${SESSION_COLUMNS.join(', ')}) VALUES (${SESSION_COLUMNS.map(() => '?').join(', ')})`, SESSION_COLUMNS.map((column) => source[column]))
       current = { id: inserted.insertId, round_number: 0, closed: Number(source.closed) }
     } else if (current.request_hash !== source.request_hash) throw new Error('现有抽奖会话与备份配置冲突，恢复已取消')
-    const [existing] = await conn.execute('SELECT request_id, round_number, snapshot_hash FROM reliable_random_draws WHERE session_id = ? ORDER BY round_number', [current.id])
+    // 与会话保持同一次当前读，避免恢复事务此前建立的旧快照遗漏刚提交的中奖。
+    const [existing] = await conn.execute(`SELECT request_id, round_number, snapshot_hash FROM reliable_random_draws WHERE session_id = ? ORDER BY round_number${lock}`, [current.id])
     if (existing.length !== Number(current.round_number)) throw new Error('现有抽奖会话历史不完整，恢复已取消')
     for (let index = 0; index < Math.min(existing.length, session.draws.length); index += 1) {
       const saved = existing[index], restored = session.draws[index].row

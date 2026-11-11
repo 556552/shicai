@@ -3,9 +3,13 @@ import { isDeepStrictEqual } from 'node:util'
 import { readNumberEnv } from '../utils/numbers.mjs'
 import { executeReliableDraw, initialReliableState, normalizeReliableConfig, supportsReliableAlgorithm } from '../runtime/reliable-random-algorithms.mjs'
 
+// 已落盘 JSON 按 MEDIUMTEXT 硬上限读取，部署缩小写入预算不能改变历史请求的含义。
+const HISTORY_JSON_MAX_BYTES = 16 * 1024 * 1024 - 1
+const HISTORY_MAX_CANDIDATES = 1_000_000
+
 export const RELIABLE_RANDOM_LIMITS = Object.freeze({
   candidates: readNumberEnv('RELIABLE_RANDOM_MAX_CANDIDATES', 5000, { integer: true, min: 1, max: 50_000 }),
-  snapshotBytes: readNumberEnv('RELIABLE_RANDOM_SNAPSHOT_MAX_BYTES', 8 * 1024 * 1024, { integer: true, min: 1024, max: 16 * 1024 * 1024 - 1 }),
+  snapshotBytes: readNumberEnv('RELIABLE_RANDOM_SNAPSHOT_MAX_BYTES', 8 * 1024 * 1024, { integer: true, min: 1024, max: HISTORY_JSON_MAX_BYTES }),
   resultBytes: readNumberEnv('RELIABLE_RANDOM_RESULT_MAX_BYTES', 2 * 1024 * 1024, { integer: true, min: 1024, max: 8 * 1024 * 1024 }),
 })
 const SESSION_COLUMNS = 'id, request_id, request_hash, name, config_json, config_hash, state_json, round_number, closed, created_at_ms'
@@ -73,17 +77,17 @@ export function verifyReliableRandomSnapshot(snapshotJson, snapshotHash, resultJ
   return replayed
 }
 
-async function loadSession(conn, id, limits, lock = false) {
+async function loadSession(conn, id, lock = false) {
   const [rows] = await conn.execute(`SELECT ${SESSION_COLUMNS} FROM reliable_random_sessions
     WHERE id = ? AND OCTET_LENGTH(config_json) <= ? AND OCTET_LENGTH(state_json) <= ? LIMIT 1${lock && conn.driver !== 'sqlite' ? ' FOR UPDATE' : ''}`,
-  [id, limits.snapshotBytes, limits.snapshotBytes])
+  [id, HISTORY_JSON_MAX_BYTES, HISTORY_JSON_MAX_BYTES])
   if (!rows[0]) throw new Error('抽取会话不存在或超过读取预算')
   return rows[0]
 }
 
-async function previousDraw(conn, key, sessionId, limits) {
+async function previousDraw(conn, key, sessionId) {
   const [rows] = await conn.execute(`SELECT ${DRAW_COLUMNS} FROM reliable_random_draws
-    WHERE request_id = ? AND OCTET_LENGTH(result_json) <= ? LIMIT 1`, [key, limits.resultBytes])
+    WHERE request_id = ? AND OCTET_LENGTH(result_json) <= ? LIMIT 1`, [key, HISTORY_JSON_MAX_BYTES])
   if (!rows[0]) return null
   if (Number(rows[0].session_id) !== sessionId) throw conflict('同一请求标识不能用于不同的抽取会话')
   return reliableRandomDrawFromRow(rows[0])
@@ -94,7 +98,7 @@ export function createReliableRandomRepository(ctx) {
   const limits = { ...RELIABLE_RANDOM_LIMITS, ...ctx.reliableRandomLimits }
   async function createdRequest(conn, key, hash) {
     const [rows] = await conn.execute(`SELECT ${SESSION_COLUMNS} FROM reliable_random_sessions
-      WHERE request_id = ? AND OCTET_LENGTH(config_json) <= ? AND OCTET_LENGTH(state_json) <= ? LIMIT 1`, [key, limits.snapshotBytes, limits.snapshotBytes])
+      WHERE request_id = ? AND OCTET_LENGTH(config_json) <= ? AND OCTET_LENGTH(state_json) <= ? LIMIT 1`, [key, HISTORY_JSON_MAX_BYTES, HISTORY_JSON_MAX_BYTES])
     if (!rows[0]) return null
     if (rows[0].request_hash !== hash) throw conflict('同一请求标识不能用于不同的名称或抽取配置')
     return reliableRandomSessionFromRow(rows[0])
@@ -107,13 +111,15 @@ export function createReliableRandomRepository(ctx) {
       if (!name || name.length > 240) throw rejected('抽取会话名称必须为 1-240 个字符')
       if (payload.input?.seed !== undefined || payload.seed !== undefined) throw rejected('严格抽取的随机种子由服务端生成')
       let config
-      try { config = normalizeReliableConfig(payload.input, { maxCandidates: limits.candidates }) } catch (error) { throw rejected(error) }
-      const configJson = jsonWithinBudget(config, limits.snapshotBytes, '候选配置')
-      const configHash = reliableRandomHash(configJson)
+      try { config = normalizeReliableConfig(payload.input, { maxCandidates: HISTORY_MAX_CANDIDATES }) } catch (error) { throw rejected(error) }
       const hash = reliableRandomHash({ name, config })
       return ctx.withConfiguredConn(async (conn) => {
         const existing = await createdRequest(conn, key, hash)
         if (existing) return existing
+        // 仅新会话应用当前预算；旧请求仍须先核对完整规范化配置的摘要。
+        if (config.candidates.length > limits.candidates) throw rejected(`候选数量必须为 1 至 ${limits.candidates}`)
+        const configJson = jsonWithinBudget(config, limits.snapshotBytes, '候选配置')
+        const configHash = reliableRandomHash(configJson)
         const createdAt = Date.now(), stateJson = JSON.stringify(initialReliableState())
         try {
           const [inserted] = await conn.execute(`INSERT INTO reliable_random_sessions
@@ -140,7 +146,7 @@ export function createReliableRandomRepository(ctx) {
     },
 
     async get_reliable_random_session(payload) {
-      return withReadConn(async (conn) => reliableRandomSessionFromRow(await loadSession(conn, positiveId(payload.id), limits)))
+      return withReadConn(async (conn) => reliableRandomSessionFromRow(await loadSession(conn, positiveId(payload.id))))
     },
 
     async draw_reliable_random(payload) {
@@ -150,8 +156,8 @@ export function createReliableRandomRepository(ctx) {
         await conn.beginTransaction()
         try {
           // MySQL 行锁跨进程共享，SQLite 既有 BEGIN IMMEDIATE 串行写入；历史与占额一次提交。
-          const row = await loadSession(conn, sessionId, limits, true)
-          const existing = await previousDraw(conn, key, sessionId, limits)
+          const row = await loadSession(conn, sessionId, true)
+          const existing = await previousDraw(conn, key, sessionId)
           if (existing) { await conn.commit(); return existing }
           if (Number(row.closed)) throw conflict('该抽取会话已关闭，历史仍可重演')
           const session = reliableRandomSessionFromRow(row)
@@ -176,7 +182,7 @@ export function createReliableRandomRepository(ctx) {
         } catch (error) {
           await conn.rollback()
           if (error?.code !== 'ER_DUP_ENTRY') throw error
-          const existing = await previousDraw(conn, key, sessionId, limits)
+          const existing = await previousDraw(conn, key, sessionId)
           if (!existing) throw error
           return existing
         }
@@ -197,11 +203,12 @@ export function createReliableRandomRepository(ctx) {
       const id = positiveId(payload.id)
       return withReadConn(async (conn) => {
         const [rows] = await conn.execute(`SELECT ${DRAW_COLUMNS}, snapshot_json FROM reliable_random_draws
-          WHERE id = ? AND OCTET_LENGTH(snapshot_json) <= ? AND OCTET_LENGTH(result_json) <= ? LIMIT 1`, [id, limits.snapshotBytes, limits.resultBytes])
+          WHERE id = ? AND OCTET_LENGTH(snapshot_json) <= ? AND OCTET_LENGTH(result_json) <= ? LIMIT 1`, [id, HISTORY_JSON_MAX_BYTES, HISTORY_JSON_MAX_BYTES])
         const row = rows[0]
         if (!row) throw new Error('抽取历史不存在或超过重演读取预算')
         const result = verifyReliableRandomSnapshot(row.snapshot_json, row.snapshot_hash, row.result_json)
-        if (result.algorithm !== row.algorithm || result.nextState.round !== Number(row.round_number)) throw new Error('抽取历史版本或轮次不一致')
+        if (result.algorithm !== row.algorithm || result.nextState.round !== Number(row.round_number)
+          || Number(row.guaranteed) !== Number(result.guaranteed)) throw new Error('抽取历史版本、轮次或必中标记不一致')
         return { verified: true, draw: reliableRandomDrawFromRow(row), result }
       })
     },
@@ -211,7 +218,7 @@ export function createReliableRandomRepository(ctx) {
       return ctx.withConfiguredConn(async (conn) => {
         await conn.beginTransaction()
         try {
-          const row = await loadSession(conn, id, limits, true)
+          const row = await loadSession(conn, id, true)
           await conn.execute('UPDATE reliable_random_sessions SET closed = 1 WHERE id = ?', [id])
           await conn.commit()
           return reliableRandomSessionFromRow({ ...row, closed: 1 })
