@@ -1,3 +1,4 @@
+import { groupInstallFingerprint } from './workflow-install-fingerprint.mjs'
 import { restoreGenerationSourceScope } from './generation-source-backup.mjs'
 import { jsonText, parseJsonObject } from '../utils/json.mjs'
 import { normalizedBackupDateTime } from '../utils/validation.mjs'
@@ -64,21 +65,16 @@ export async function restoreBackupWorkflowInstances(conn, backup, maps) {
       .map((backupId) => itemKeyToId.get(`${backupId}`.trim()))
       .filter((id) => Number.isFinite(id))
     const setup = remapWorkflowSetup(instance.setup ?? parseJsonObject(instance.setupJson), maps)
-    if (groupId && setup._installation) {
+    // 旧备份保留原指纹；已修改的库撤销删除资格，避免外键重映射后偶然撞回安装指纹。
+    if (setup._installation?.groupUnchangedAtBackup === false) setup._installation.groupFingerprint = null
+    if (groupId && setup._installation?.groupUnchangedAtBackup === true) {
       const [groupRows] = await conn.execute(
-        `SELECT name, category_id, sort_order, display_config_json, field_schema_json, archived
+        `SELECT name, description, category_id, sort_order, display_config_json, field_schema_json, archived, parent_group_id, content_mode
          FROM material_groups WHERE id = ? LIMIT 1`,
         [groupId],
       )
       if (groupRows[0]) {
-        setup._installation.groupFingerprint = sha256(JSON.stringify({
-          name: groupRows[0].name,
-          categoryId: groupRows[0].category_id === null ? null : Number(groupRows[0].category_id),
-          sortOrder: Number(groupRows[0].sort_order ?? 0),
-          displayConfigJson: groupRows[0].display_config_json ?? null,
-          fieldSchemaJson: groupRows[0].field_schema_json ?? null,
-          archived: Number(groupRows[0].archived ?? 0),
-        }))
+        setup._installation.groupFingerprint = groupInstallFingerprint(sha256, groupRows[0])
       }
     }
     await conn.execute(

@@ -422,11 +422,12 @@ export function createGeneratorInspectorViewModel(
       presetName: preset.name,
       statusOk,
       busy,
-      onPresetSelect: (presetId) => {
+      // 来源模块可能加载失败；让 UI 动作层接住完整预设恢复链路的拒绝。
+      onPresetSelect: uiAction((presetId) => {
         const nextPreset = data?.presets.find((item) => item.id === presetId)
-        if (nextPreset) actions.presets.applyPreset(nextPreset)
-        else preset.setSelectedId(null)
-      },
+        if (nextPreset) return actions.presets.applyPreset(nextPreset)
+        preset.setSelectedId(null)
+      }),
       onPresetNameChange: preset.setName,
       onSavePreset: actions.presets.savePreset,
       onDeletePreset: actions.presets.requestDeletePreset,

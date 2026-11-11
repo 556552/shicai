@@ -24,7 +24,7 @@ async function fixture(t, count = 100, textSize = 128, customFields = false) {
   const db = new DatabaseSync(':memory:')
   const conn = new SqliteConnection(db, ':memory:')
   t.after(() => conn.end())
-  db.exec(`CREATE TABLE material_groups (id INTEGER PRIMARY KEY, field_schema_json TEXT, deleted_at TEXT);
+  db.exec(`CREATE TABLE material_groups (id INTEGER PRIMARY KEY, field_schema_json TEXT, deleted_at TEXT, archived INTEGER DEFAULT 0, parent_group_id INTEGER, content_mode TEXT DEFAULT 'direct');
     CREATE TABLE material_items (id INTEGER PRIMARY KEY, group_id INTEGER, revision INTEGER, title TEXT,
       value TEXT, tags_json TEXT, custom_fields_json TEXT, deleted_at TEXT);
     CREATE INDEX material_group ON material_items (group_id);
@@ -33,7 +33,7 @@ async function fixture(t, count = 100, textSize = 128, customFields = false) {
     CREATE TABLE item_tags (target_type TEXT, item_id INTEGER, tag_id INTEGER, PRIMARY KEY (target_type, item_id, tag_id));`)
   for (const groupId of [1, 2, 3]) {
     const schema = customFields ? { fields: [{ id: 'field', name: `字段${groupId}`, type: groupId === 3 ? 'number' : 'text' }] } : {}
-    await conn.execute('INSERT INTO material_groups VALUES (?, ?, NULL)', [groupId, JSON.stringify(schema)])
+    await conn.execute('INSERT INTO material_groups (id, field_schema_json, deleted_at) VALUES (?, ?, NULL)', [groupId, JSON.stringify(schema)])
   }
   const insert = db.prepare('INSERT INTO material_items VALUES (?, ?, 1, ?, ?, ?, ?, ?)')
   for (let id = 1; id <= count; id += 1) {

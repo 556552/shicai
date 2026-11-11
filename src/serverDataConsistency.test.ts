@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mutationRequestAlreadyApplied, normalizeClientRequestId } from '../server/runtime/idempotency.mjs'
+import materialHierarchyCommandsSource from '../server/runtime/material-group-hierarchy-commands.mjs?raw'
 import materialsRepositorySource from '../server/domain/materials.repository.mjs?raw'
 import historyRepositorySource from '../server/domain/history.repository.mjs?raw'
 import accessRepositorySource from '../server/domain/access.repository.mjs?raw'
@@ -55,8 +56,10 @@ describe('browser data consistency guards', () => {
   })
 
   it('keeps group invariants and deduplication checks behind row locks', () => {
-    expect(materialsRepositorySource).toContain('ORDER BY id FOR UPDATE')
-    expect(materialsRepositorySource).toContain('deleted_at IS NULL FOR UPDATE')
+    expect(materialHierarchyCommandsSource).toContain('ORDER BY id FOR UPDATE')
+    expect(materialsRepositorySource).toContain("usableMaterialGroupSql('g', true)} FOR UPDATE")
+    expect(materialsRepositorySource).toContain('const hierarchyCommands = createMaterialGroupHierarchyCommands(ctx)')
+    expect(materialsRepositorySource).toContain('hierarchyCommands.delete_group(payload, req)')
   })
 
   it('creates backups inside a consistent snapshot and releases it before media assembly', async () => {

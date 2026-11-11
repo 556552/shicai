@@ -590,6 +590,7 @@ export function LearningWorkspace({
   }
   const activeSession = overview?.activeSession ?? null
   const dueLearningReviews = overview?.dueReviews ?? []
+  const totalUpcomingReviews = upcomingCount + (overview?.upcomingReviewCount ?? 0)
   const stats = overview?.stats
   const totalTodayItems = dueCount + dueLearningReviews.length + (activeSession ? 1 : 0)
   const loadError = Object.values(loadFailures).filter(Boolean).join('；')
@@ -635,8 +636,8 @@ export function LearningWorkspace({
               <p>
                 {!overview ? overviewStatusDescription : activeSession
                   ? `${activeSession.sourceTitle} · ${activeSession.currentStep + 1}/${activeSession.steps.length}`
-                  : totalTodayItems || upcomingCount || stats?.completedSessions
-                    ? `到期 ${dueLearningReviews.length + dueCount} 项 · 未来复习 ${upcomingCount} 项 · 本周完成 ${stats?.completedSessions ?? 0} 次`
+                  : totalTodayItems || totalUpcomingReviews || stats?.completedSessions
+                    ? `到期 ${dueLearningReviews.length + dueCount} 项 · 未来复习 ${totalUpcomingReviews} 项 · 本周完成 ${stats?.completedSessions ?? 0} 次`
                     : '还没有学习记录。从一次练习开始，或从素材详情选择开始学习。'}
               </p>
             </div>

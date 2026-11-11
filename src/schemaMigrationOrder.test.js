@@ -94,6 +94,7 @@ describe('schema migration order', () => {
       { version: 86, name: 'personal_knowledge_collections', fingerprint: 'schema-v86-20261101-r1' },
       { version: 87, name: 'optional_material_module_libraries', fingerprint: 'schema-v87-20261104-r1' },
       { version: 88, name: 'complete_generation_preset_rule_snapshot', fingerprint: 'schema-v88-20261107-r1' },
+      { version: 89, name: 'transactional_reliable_random_sessions', fingerprint: 'schema-v89-20261110-r1' },
     ])
     expect(SCHEMA_MIGRATIONS.map((migration) => migration.implementationHash)).toEqual([
       '32545fd010964b7c240260f0d955896c74386decc1b3cb20fc65dd0c1ffced83',
@@ -184,6 +185,7 @@ describe('schema migration order', () => {
       '5f9f9a0985b81a74adeabd9d70fe77aebc68b5921e8375d79051d52d5b938472',
       '9c50db69a4c134e12fe3890cad08705e51012fa7dc45e6ed256bdf7fd782b212',
       '642b5785feac51ce4e9afa72ac2c27fca4de6a86096c8594ee31941746732115',
+      'c64d2dea7852f2632cfc59e70cd154848dab5d5d358559d22a3bcdf321f43eac',
     ])
     expect(Object.isFrozen(SCHEMA_MIGRATIONS)).toBe(true)
     expect(SCHEMA_MIGRATIONS.every(Object.isFrozen)).toBe(true)

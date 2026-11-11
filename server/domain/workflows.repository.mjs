@@ -1,3 +1,4 @@
+import { groupInstallFingerprint } from '../runtime/workflow-install-fingerprint.mjs'
 import { materialLeafGroupSql } from '../runtime/material-hierarchy.mjs'
 import { insertInitialMaterialSourceArtifacts } from '../runtime/source-artifacts.mjs'
 
@@ -67,19 +68,6 @@ async function nextGroupName(conn, requestedName) {
     if (!names.has(candidate)) return candidate
   }
   return `${base.slice(0, 100)} ${Date.now()}`
-}
-
-function groupInstallFingerprint(sha256, row) {
-  return sha256(JSON.stringify({
-    name: row.name,
-    categoryId: row.category_id === null ? null : Number(row.category_id),
-    sortOrder: Number(row.sort_order ?? 0),
-    displayConfigJson: row.display_config_json ?? null,
-    fieldSchemaJson: row.field_schema_json ?? null,
-    archived: Number(row.archived ?? 0),
-    parentGroupId: row.parent_group_id == null ? null : Number(row.parent_group_id),
-    contentMode: row.content_mode === 'modules' ? 'modules' : 'direct',
-  }))
 }
 
 function itemInstallFingerprint(sha256, row) {
@@ -274,7 +262,7 @@ export function createWorkflowsRepository(ctx) {
           )
           const groupId = Number(groupResult.insertId)
           const [groupSnapshotRows] = await conn.execute(
-            `SELECT name, category_id, sort_order, display_config_json, field_schema_json, archived, parent_group_id, content_mode
+            `SELECT name, description, category_id, sort_order, display_config_json, field_schema_json, archived, parent_group_id, content_mode
              FROM material_groups WHERE id = ? LIMIT 1`,
             [groupId],
           )
@@ -459,7 +447,7 @@ export function createWorkflowsRepository(ctx) {
             : [[]]
           const [groupRows] = groupId
             ? await conn.execute(
-                `SELECT name, category_id, sort_order, display_config_json, field_schema_json, archived, parent_group_id, content_mode
+                `SELECT name, description, category_id, sort_order, display_config_json, field_schema_json, archived, parent_group_id, content_mode
                  FROM material_groups WHERE id = ? AND deleted_at IS NULL FOR UPDATE`,
                 [groupId],
               )

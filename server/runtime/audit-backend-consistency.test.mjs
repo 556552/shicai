@@ -10,6 +10,7 @@ import { createBackupData } from './backup-create.mjs'
 import { restoreBackupData } from './backup-restore.mjs'
 import { createServerCommandContext } from './core.mjs'
 import { SCHEMA_MIGRATIONS } from './schema.mjs'
+import { groupInstallFingerprint } from './workflow-install-fingerprint.mjs'
 
 async function openDatabase() {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
@@ -80,7 +81,7 @@ test('backup memory learning sessions and attempts use card IDs, including IDs o
 })
 
 test('backup restores workflow state and references while preserving safe undo checks', async () => {
-  for (const edited of [false, true]) {
+  for (const edit of ['none', 'item', 'group', 'description', 'legacy', 'legacy-description']) {
     const conn = await openDatabase()
     try {
       const context = { ...createServerCommandContext(), withConfiguredConn: (handler) => handler(conn), actorLabel: () => 'test' }
@@ -89,12 +90,18 @@ test('backup restores workflow state and references while preserving safe undo c
       const [before] = await conn.query('SELECT * FROM workflow_instances')
       assert.equal(before.length, 1)
       const groupId = Number(before[0].group_id)
-      if (edited) {
+      if (edit === 'item') {
         // 主正文备份会优先采用来源工件，改标题才能让 fingerprint 在恢复后仍判定为已改。
         await conn.execute("UPDATE material_items SET title = '用户改标题', value = '用户修改' WHERE group_id = ?", [groupId])
       }
+      if (edit === 'group') await conn.execute("UPDATE material_groups SET name = '用户重命名' WHERE id = ?", [groupId])
+      const descriptionEdited = edit === 'description' || edit === 'legacy-description'
+      if (descriptionEdited) await conn.execute("UPDATE material_groups SET description = '用户填写的使用说明' WHERE id = ?", [groupId])
       const backup = await createBackupData(conn, { assetMode: 'omit' })
       assert.equal(backup.workflowInstances.length, 1)
+      assert.equal(backup.workflowInstances[0].setup._installation.groupUnchangedAtBackup, edit !== 'group' && !descriptionEdited)
+      // 旧格式缺少一致性标记时不能靠恢复后的新 ID 重建删除资格。
+      if (edit.startsWith('legacy')) delete backup.workflowInstances[0].setup._installation.groupUnchangedAtBackup
       await restoreBackupData(conn, backup)
       const [[restored]] = await conn.query('SELECT * FROM workflow_instances')
       assert.notEqual(Number(restored.group_id), groupId)
@@ -102,11 +109,26 @@ test('backup restores workflow state and references while preserving safe undo c
       assert.deepEqual(JSON.parse(restored.installed_item_ids_json), [Number(item.id)])
       assert.equal(JSON.parse(restored.setup_json)._installation.settings.after.defaultGroupId, Number(restored.group_id))
       const undone = await workflows.undo_workflow_install({ instanceId: restored.id }, {})
-      assert.equal(undone.groupRemoved, !edited, JSON.stringify(installed))
+      assert.equal(undone.groupRemoved, edit === 'none', `${edit}: ${JSON.stringify(installed)}`)
+      const [[remaining]] = await conn.query('SELECT description, deleted_at FROM material_groups WHERE id = ?', [restored.group_id])
+      assert.equal(remaining.deleted_at === null, edit !== 'none')
+      if (descriptionEdited) assert.equal(remaining.description, '用户填写的使用说明')
       const legacy = { ...backup }
       delete legacy.workflowInstances
       await restoreBackupData(conn, legacy)
       assert.equal((await conn.query('SELECT id FROM workflow_instances'))[0].length, 0)
     } finally { await conn.end() }
   }
+})
+
+test('workflow group fingerprints preserve legacy empty descriptions and detect user descriptions', () => {
+  const row = { name: '工作流素材', category_id: null, sort_order: 0, display_config_json: '{}', field_schema_json: null,
+    archived: 0, parent_group_id: null, content_mode: 'direct' }
+  // 空说明保留既有序列化字节，旧安装快照无需迁移；用户填写的说明必须影响撤销判定。
+  const legacy = JSON.stringify({ name: row.name, categoryId: null, sortOrder: 0, displayConfigJson: '{}',
+    fieldSchemaJson: null, archived: 0, parentGroupId: null, contentMode: 'direct' })
+  for (const description of [undefined, null, '']) {
+    assert.equal(groupInstallFingerprint((value) => value, { ...row, description }), legacy)
+  }
+  assert.notEqual(groupInstallFingerprint((value) => value, { ...row, description: '用户填写的使用说明' }), legacy)
 })

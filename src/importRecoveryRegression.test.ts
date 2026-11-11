@@ -214,7 +214,10 @@ describe('failed import recovery regression', () => {
     })
     await repository.list_import_sessions({ limit: 30, searchTerm: '', includeItems: false })
     expect(captured[0]).toMatch(/LEFT JOIN material_groups/)
-    expect(captured[0]).toMatch(/g\.archived = 1/)
+    // 不可用范围包含归档父库、模块容器与已删除库，保持和写入口的同一判定。
+    expect(captured[0]).toMatch(/OR NOT \(g\.deleted_at IS NULL AND g\.archived = 0 AND /)
+    expect(captured[0]).toContain("hierarchy_parent.archived = 0")
+    expect(captured[0]).toContain("g.content_mode = 'direct'")
   })
 
   it('refuses to enqueue image imports whose staging file disappeared', async () => {

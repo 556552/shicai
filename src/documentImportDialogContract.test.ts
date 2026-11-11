@@ -46,7 +46,8 @@ describe('document import dialog contract', () => {
     expect(importTaskCreationSource).toContain('complexDraftBatches(drafts)')
     const stageIndex = importTaskCreationSource.indexOf('await stageImportBatchAssets({')
     expect(stageIndex).toBeGreaterThan(-1)
-    expect(importTaskCreationSource.indexOf('await backend.enqueueImportSession(', stageIndex)).toBeGreaterThan(stageIndex)
+    expect(importTaskCreationSource.indexOf('await enqueuePreparedImport(importTask.session, drafts, activeGroupId)', stageIndex)).toBeGreaterThan(stageIndex)
+    expect(importTaskCreationSource).toContain('const queuedSession = await backend.enqueueImportSession(session.id)')
   })
 
   it('renders the complete requested PDF page range in bounded batches', () => {

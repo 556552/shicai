@@ -218,6 +218,13 @@ async function loadLearningOverview(conn) {
      ORDER BY next_review_at, id
      LIMIT 20`,
   )
+  // 未来计划独立于到期列表和最近会话窗口，避免完成学习后显示为零或最多 30 项。
+  const [[upcomingReviews]] = await conn.query(
+    `SELECT COUNT(*) AS review_count FROM learning_sessions
+     WHERE status = 'completed'
+       AND next_review_at > CURRENT_TIMESTAMP
+       AND reviewed_by_session_id IS NULL`,
+  )
   const [attemptRows] = await conn.query(
     `SELECT a.score, a.confidence, a.used_hint, a.error_type, a.duration_ms, a.created_at,
        s.source_type, s.source_id, s.source_title
@@ -249,6 +256,7 @@ async function loadLearningOverview(conn) {
   return {
     activeSession: sessions.find((session) => session.status === 'active') ?? null,
     dueReviews: dueRows.map(learningSessionFromRow),
+    upcomingReviewCount: Number(upcomingReviews?.review_count ?? 0),
     skillStates: buildLearnerSkillStates(attemptRows),
     recentSessions: sessions.filter((session) => session.status !== 'active').slice(0, 8),
     stats: {

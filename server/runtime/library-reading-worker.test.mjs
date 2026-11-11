@@ -1,3 +1,4 @@
+import { materialFileGroupSql } from './material-hierarchy.mjs'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { Writable } from 'node:stream'
@@ -56,7 +57,7 @@ test('library reading route preserves metadata outline and local HTML through th
     execute: async (sql) => [[sql.includes('SELECT metadata_json') ? { metadata_json: JSON.stringify(metadata) } : file]],
     query: async () => [context.resources],
   }
-  const deps = { resolveLibraryFilePath: (value) => value, stat: async () => ({ size: source.length, mtime: new Date(0), isFile: () => true }),
+  const deps = { materialFileGroupSql, resolveLibraryFilePath: (value) => value, stat: async () => ({ size: source.length, mtime: new Date(0), isFile: () => true }),
     readLibraryText: async () => source, renderLibraryReading, libraryPreviewTicket: () => context.ticket,
     LIBRARY_FILE_TEXT_ENCODING: 'utf-8', LIBRARY_FILE_TEXT_MAX_BYTES: 8 * 1024 * 1024 }
   const serve = new Function(...Object.keys(deps), `${body}; return serveLibraryFile`)(...Object.values(deps))

@@ -1,3 +1,4 @@
+import { materialFileGroupSql } from './material-hierarchy.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { once } from 'node:events'
@@ -69,8 +70,8 @@ test('binary library resources do not query or parse unrelated upload metadata',
     assert.ok(!sql.includes('metadata_json'))
     return [[{ id: 2, file_id: 1, file_path: '/fake', mime_type: 'image/png', content_hash: 'abc' }]]
   } }
-  const serve = new Function('resolveLibraryFilePath', 'stat', `${range}; ${body}; return serveLibraryFile`)(
-    (value) => value, async () => ({ size: 1024, mtime: new Date(0), mtimeMs: 0, isFile: () => true }),
+  const serve = new Function('materialFileGroupSql', 'resolveLibraryFilePath', 'stat', `${range}; ${body}; return serveLibraryFile`)(
+    materialFileGroupSql, (value) => value, async () => ({ size: 1024, mtime: new Date(0), mtimeMs: 0, isFile: () => true }),
   )
   for (let index = 0; index < 100; index++) await serve({ method: 'HEAD', headers: {} }, response(),
     new URL('http://local/api/library-files/1/resources/2'), { withConfiguredConn: (handler) => handler(conn), sendJson() {} })

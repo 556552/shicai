@@ -63,7 +63,7 @@ test('a real upload interrupted after disk persistence is reclaimed after restar
     const { createLibraryFilesSchema } = await import(${JSON.stringify(new URL('./library-file-schema.mjs', import.meta.url).href)})
     const { createLibraryFilesRepository, BINARY_LIBRARY_UPLOAD } = await import(${JSON.stringify(new URL('../domain/libraryfiles.repository.mjs', import.meta.url).href)})
     const conn = new SqliteConnection(new DatabaseSync(process.env.TEST_DATABASE), process.env.TEST_DATABASE)
-    await conn.query('CREATE TABLE material_groups (id INTEGER PRIMARY KEY, name TEXT, deleted_at TEXT)')
+    await conn.query("CREATE TABLE material_groups (id INTEGER PRIMARY KEY, name TEXT, deleted_at TEXT, archived INTEGER DEFAULT 0, parent_group_id INTEGER, content_mode TEXT DEFAULT 'direct')")
     await conn.query("INSERT INTO material_groups (id, name) VALUES (1, 'crash')")
     await createLibraryFilesSchema(conn)
     const execute = conn.execute.bind(conn)

@@ -192,8 +192,10 @@ test('concurrent original retries and resource request replays preserve revision
   const withConnection = (handler) => { const job = sequence.then(() => handler(conn)); sequence = job.catch(() => undefined); return job }
   const commands = createLibraryFilesRepository({ withConfiguredConn: withConnection, actorLabel: () => 'test', writeOperationJournal: async () => { journalCount += 1 } })
   const waitReady = async (id) => {
+    let readSession
     for (let attempt = 0; attempt < 100; attempt += 1) {
-      const detail = await commands.get_library_file({ id })
+      const detail = await commands.get_library_file({ id, readSession })
+      readSession = detail.readSession
       if (!['pending', 'processing'].includes(detail.file.previewStatus)) return detail
       await new Promise((resolve) => setTimeout(resolve, 5))
     }
@@ -270,7 +272,8 @@ test('post-commit preview notification failure keeps published resources and exa
     const saved = await commands.upload_library_file({ groupId: 1, name: '通知测试.zip', relativePath: '通知测试.zip', [BINARY_LIBRARY_UPLOAD]: archive }, {})
     let detail
     for (let attempt = 0; attempt < 100; attempt += 1) {
-      detail = await commands.get_library_file({ id: saved.file.id })
+      // 和真实阅读器一样续期同一会话，轮询不能每次占一个新阅读槽位。
+      detail = await commands.get_library_file({ id: saved.file.id, readSession: detail?.readSession })
       if (notified && detail.file.previewStatus === 'ready') break
       await new Promise((resolve) => setTimeout(resolve, 5))
     }
@@ -285,7 +288,7 @@ test('post-commit preview notification failure keeps published resources and exa
     await writeFile(resourceHtml, '<h1>资源版</h1>')
     await commands.upload_library_file({ groupId: 1, parentFileId: saved.file.id, role: 'snapshot', name: '相同.html', relativePath: '相同.html', [BINARY_LIBRARY_UPLOAD]: snapshot }, {})
     await commands.upload_library_file({ groupId: 1, parentFileId: saved.file.id, role: 'resource', name: '相同.html', relativePath: '相同.html', [BINARY_LIBRARY_UPLOAD]: resourceHtml }, {})
-    detail = await commands.get_library_file({ id: saved.file.id })
+    detail = await commands.get_library_file({ id: saved.file.id, readSession: detail?.readSession })
     server = createServer((req, res) => void serveLibraryFile(req, res, new URL(req.url, 'http://localhost'), {
       withConfiguredConn: withConnection, sendJson: (response, status, body) => { response.writeHead(status); response.end(JSON.stringify(body)) },
     }).catch((error) => { res.writeHead(500); res.end(error.message) }))
@@ -296,7 +299,7 @@ test('post-commit preview notification failure keeps published resources and exa
       assert.equal(await response.text(), item.role === 'snapshot' ? '<h1>快照版</h1>' : '<h1>资源版</h1>')
     }
     for (let attempt = 0; attempt < 100; attempt += 1) {
-      detail = await commands.get_library_file({ id: saved.file.id })
+      detail = await commands.get_library_file({ id: saved.file.id, readSession: detail?.readSession })
       if (!['pending', 'processing'].includes(detail.file.previewStatus)) break
       await new Promise((resolve) => setTimeout(resolve, 5))
     }

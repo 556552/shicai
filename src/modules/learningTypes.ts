@@ -104,6 +104,7 @@ export type LearnerSkillState = LearningStartSource & {
 export type LearningOverview = {
   activeSession: LearningSession | null
   dueReviews: LearningSession[]
+  upcomingReviewCount?: number
   recentSessions: LearningSession[]
   skillStates: LearnerSkillState[]
   stats: LearningStats
