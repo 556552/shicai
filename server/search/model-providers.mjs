@@ -25,6 +25,12 @@ function localModel(payload, signal) {
 let activeHttpModels = 0
 async function fetchJson(url, init, timeoutMs, responseMaxBytes = SEARCH_CONFIG.modelMaxResponseBytes, signal, maxPending = SEARCH_CONFIG.modelMaxPending) {
   signal?.throwIfAborted()
+  let parsedEndpoint
+  try { parsedEndpoint = new URL(url) } catch { throw new Error('模型服务地址无效') }
+  const endpointHost = parsedEndpoint.hostname.replace(/^\[|\]$/g, '').toLowerCase()
+  if (endpointHost === '169.254.169.254' || endpointHost === 'metadata.google.internal' || endpointHost === 'metadata.internal') {
+    throw new Error('模型服务地址不能指向云元数据')
+  }
   if (activeHttpModels >= maxPending) throw new Error('搜索模型队列已满，请稍后重试')
   activeHttpModels += 1
   const controller = new AbortController()

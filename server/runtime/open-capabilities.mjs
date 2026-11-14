@@ -128,13 +128,19 @@ function ipv4IsPrivate(value) {
 }
 
 async function assertWebhookTargetAllowed(url) {
-  if (OPEN_WEBHOOK_ALLOWED_HOSTS.length) return null
   const parsed = new URL(url)
   const hostname = normalizedWebhookHostname(parsed.hostname)
-  if (webhookHostIsPrivate(hostname)) {
-    throw new Error('Webhook 地址默认不允许指向本机或内网主机，请配置 OPEN_WEBHOOK_ALLOWED_HOSTS 后再使用')
+  const allowlisted = OPEN_WEBHOOK_ALLOWED_HOSTS.includes(hostname)
+  if (OPEN_WEBHOOK_ALLOWED_HOSTS.length && !allowlisted) {
+    throw new Error('Webhook 主机不在允许列表')
   }
   const literalFamily = isIP(hostname)
+  if (webhookHostIsPrivate(hostname)) {
+    if (!allowlisted || !literalFamily) {
+      throw new Error('Webhook 地址默认不允许指向本机或内网主机。内网目标请把字面量 IP 写入 OPEN_WEBHOOK_ALLOWED_HOSTS')
+    }
+    return [{ address: hostname, family: literalFamily }]
+  }
   if (literalFamily) return [{ address: hostname, family: literalFamily }]
   let addresses
   try {
@@ -144,7 +150,9 @@ async function assertWebhookTargetAllowed(url) {
   }
   if (!addresses.length) throw new Error('Webhook 主机无法解析')
   if (addresses.some((entry) => webhookHostIsPrivate(entry.address))) {
-    throw new Error('Webhook 主机解析到本机或内网地址，请配置 OPEN_WEBHOOK_ALLOWED_HOSTS 后再使用')
+    // 允许列表里的域名仍要钉住本次解析；解析到内网默认拒绝，避免保存后 DNS 改指向元数据地址。
+    if (allowlisted && /^(1|true|yes)$/i.test(process.env.OPEN_WEBHOOK_ALLOW_PRIVATE_DNS ?? '')) return addresses
+    throw new Error('Webhook 主机解析到本机或内网地址')
   }
   return addresses
 }

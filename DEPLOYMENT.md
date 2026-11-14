@@ -9,8 +9,8 @@
 | Git 仓库 | `https://github.com/556552/shicai.git` |
 | 发布分支 | `main` |
 | 公网域名 | `https://shicai.tech` |
-| 服务器 | `60.205.177.93` |
-| SSH 用户 | `root` |
+| 服务器 | 私有运行手册中的 `CLOUD_HOST`，不要把公网地址写入仓库 |
+| SSH 用户 | 私有运行手册中的 `CLOUD_USER`，使用独立部署账号 |
 | 服务器架构 | `linux/amd64`（`x86_64`） |
 | 应用目录 | `/opt/random-token-studio/app` |
 | 备份目录 | `/opt/random-token-studio/backups` |
@@ -21,7 +21,7 @@
 生产入口配置保存在服务器的 `/opt/random-token-studio/app/.env`。当前域名与备案相关配置为：
 
 ```dotenv
-SITE_ADDRESS='shicai.tech, www.shicai.tech, http://60.205.177.93'
+SITE_ADDRESS='shicai.tech, www.shicai.tech'
 VITE_ICP_RECORD_NUMBER='京ICP备2026040832号-1'
 VITE_ICP_RECORD_URL='https://beian.miit.gov.cn/'
 VITE_POLICE_RECORD_NUMBER='京公网安备11011402056521号'
@@ -70,7 +70,7 @@ chmod 600 "$CLOUD_SSH_KEY"
 确认 known_hosts 中已有经过可信渠道核对的服务器公钥：
 
 ```bash
-ssh-keygen -F 60.205.177.93
+ssh-keygen -F "$CLOUD_HOST"
 ```
 
 没有匹配项时，可用 `ssh-keyscan` 获取候选公钥，但必须先通过阿里云控制台或现任管理员核对指纹，再追加到 `~/.ssh/known_hosts`。不能把未经核对的扫描结果直接视为可信。
@@ -81,7 +81,7 @@ ssh-keygen -F 60.205.177.93
 ssh -i "$CLOUD_SSH_KEY" \
   -o IdentitiesOnly=yes \
   -o BatchMode=yes \
-  root@60.205.177.93 \
+  "$CLOUD_USER@$CLOUD_HOST" \
   'test -s /opt/random-token-studio/app/.env && stat -c "%a %U:%G %n" /opt/random-token-studio/app/.env && docker version --format "{{.Server.Version}}" && docker compose version'
 ```
 
@@ -162,8 +162,8 @@ npm run deploy:preflight
 以下命令必须从仓库根目录执行。`CLOUD_SSH_KEY` 必须是当前维护机上的绝对路径。
 
 ```bash
-export CLOUD_HOST=60.205.177.93
-export CLOUD_USER=root
+export CLOUD_HOST=<服务器地址>
+export CLOUD_USER=<部署用户>
 export CLOUD_SSH_KEY="$HOME/.ssh/random-token-studio-cloud"
 export CLOUD_STRICT_HOST_KEY_CHECKING=yes
 export BACKUP_BEFORE_DEPLOY=0
@@ -237,7 +237,7 @@ curl -sSI --max-time 20 http://shicai.tech/ | sed -n '1,8p'
 再检查服务器容器和启动日志：
 
 ```bash
-ssh -i "$CLOUD_SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes root@60.205.177.93 '
+ssh -i "$CLOUD_SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes "$CLOUD_USER@$CLOUD_HOST" '
   cd /opt/random-token-studio/app
   cat .release.env
   docker compose -p app ps
@@ -252,8 +252,8 @@ ssh -i "$CLOUD_SSH_KEY" -o IdentitiesOnly=yes -o BatchMode=yes root@60.205.177.9
 标准部署切换失败时会自动恢复切换前代码。部署已经成功但业务验收失败时，从仓库根目录执行最近版本回滚：
 
 ```bash
-export CLOUD_HOST=60.205.177.93
-export CLOUD_USER=root
+export CLOUD_HOST=<服务器地址>
+export CLOUD_USER=<部署用户>
 export CLOUD_SSH_KEY="$HOME/.ssh/random-token-studio-cloud"
 export CLOUD_STRICT_HOST_KEY_CHECKING=yes
 
@@ -263,7 +263,7 @@ npm run rollback:cloud
 指定回滚点前先列出目录并检查其 `.release.env`：
 
 ```bash
-ssh -i "$CLOUD_SSH_KEY" root@60.205.177.93 \
+ssh -i "$CLOUD_SSH_KEY" "$CLOUD_USER@$CLOUD_HOST" \
   'find /opt/random-token-studio -maxdepth 1 -type d -name "app.prev-*" -printf "%f\n" | sort -r'
 ```
 
@@ -295,7 +295,7 @@ RECYCLE_BIN_RETENTION_DAYS=14
 检查定时任务、最近备份和校验状态：
 
 ```bash
-ssh -i "$CLOUD_SSH_KEY" root@60.205.177.93 '
+ssh -i "$CLOUD_SSH_KEY" "$CLOUD_USER@$CLOUD_HOST" '
   crontab -l | grep random-token-studio-backup
   ls -lh /opt/random-token-studio/backups/random_token_studio_full-*.tar.gz
   tail -100 /opt/random-token-studio/backups/backup.log
@@ -309,7 +309,7 @@ ssh -i "$CLOUD_SSH_KEY" root@60.205.177.93 '
 发布后先盘点，不能直接执行带 volume 的全局清理：
 
 ```bash
-ssh -i "$CLOUD_SSH_KEY" root@60.205.177.93 '
+ssh -i "$CLOUD_SSH_KEY" "$CLOUD_USER@$CLOUD_HOST" '
   df -h /
   docker system df
   docker image ls app_app --format "{{.Repository}}:{{.Tag}} {{.ID}} {{.CreatedAt}}"

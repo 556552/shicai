@@ -262,6 +262,16 @@ if [[ ! "${BACKUP_APP_STOP_TIMEOUT_SECONDS}" =~ ^[1-9][0-9]*$ ]] \
   echo "BACKUP_APP_STOP_TIMEOUT_SECONDS 必须是 5–1800 秒的整数" >&2
   exit 1
 fi
+if [[ "${RECYCLE_BIN_RETENTION_DAYS}" != "disabled" ]]; then
+  if [[ ! "${RECYCLE_BIN_RETENTION_DAYS}" =~ ^[0-9]+$ ]]; then
+    echo "RECYCLE_BIN_RETENTION_DAYS 必须是非负整数或 disabled" >&2
+    exit 1
+  fi
+  if [[ "${RECYCLE_BIN_RETENTION_DAYS}" == "0" && "${RECYCLE_BIN_PURGE_ALL:-}" != "1" ]]; then
+    echo "RECYCLE_BIN_RETENTION_DAYS=0 会清空全部回收站。确认后请同时设置 RECYCLE_BIN_PURGE_ALL=1，或改为正整数 / disabled。" >&2
+    exit 1
+  fi
+fi
 
 purge_recycle_bin() {
   if [[ "${RECYCLE_BIN_RETENTION_DAYS}" == "disabled" ]]; then

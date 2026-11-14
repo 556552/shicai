@@ -3,7 +3,6 @@ services:
     image: ${MYSQL_IMAGE:-mysql:8.0}
     restart: unless-stopped
     command:
-      - --default-authentication-plugin=mysql_native_password
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
       - --innodb-buffer-pool-size=${MYSQL_INNODB_BUFFER_POOL_SIZE:-256M}
@@ -23,7 +22,7 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请设置 MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: ${DB_NAME:-random_token_studio}
-      TZ: Asia/Shanghai
+      TZ: ${TZ:-Asia/Shanghai}
     volumes:
       - mysql-data:/var/lib/mysql
     ports:
@@ -141,7 +140,8 @@ services:
       DB_PASSWORD_FILE: ${DB_PASSWORD_FILE:-/app/server-data/mysql-app-password}
       DB_NAME: ${DB_NAME:-random_token_studio}
       DB_POOL_CONNECTION_LIMIT: ${DB_POOL_CONNECTION_LIMIT:-30}
-      DB_SERVER_MAX_CONNECTIONS: ${DB_SERVER_MAX_CONNECTIONS:-151}
+      DB_SERVER_MAX_CONNECTIONS: ${DB_SERVER_MAX_CONNECTIONS:-80}
+      TZ: ${TZ:-Asia/Shanghai}
       DB_DEPLOYMENT_INSTANCE_COUNT: ${DB_DEPLOYMENT_INSTANCE_COUNT:-1}
       DB_POOL_RESERVED_CONNECTIONS: ${DB_POOL_RESERVED_CONNECTIONS:-20}
       DB_POOL_MAX_IDLE: ${DB_POOL_MAX_IDLE:-10}

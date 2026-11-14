@@ -19,6 +19,7 @@ import {
   createMarkdownSegmentProgress,
   markdownSegmentProgressForRevision,
 } from './markdownSegmentProgress'
+import DOMPurify from 'dompurify'
 import { canUseKatexWorker, KATEX_SYNC_MAX_CHARS, renderKatexOnMainThread, renderKatexSource } from './katexRenderClient'
 import { hasFencedMermaidSignal, isStandaloneMermaidSource, prepareMarkdownDisplaySource } from './markdownUtils'
 import { safeMarkdownUrl } from './markdownSecurity'
@@ -566,7 +567,16 @@ function MarkdownKatex({ tex, display }: { tex: string; display: boolean }) {
     return display ? <div className="katex-display">{source}</div> : <span>{source}</span>
   }
   // KaTeX displayMode 的 HTML 自带 katex-display，外层再套一层会让选择器和测试重复计数。
-  return <span className={display ? undefined : 'display-inline-math'} dangerouslySetInnerHTML={{ __html: html }} />
+  return <span className={display ? undefined : 'display-inline-math'} dangerouslySetInnerHTML={{ __html: sanitizeKatexHtml(html) }} />
+}
+
+function sanitizeKatexHtml(html: string) {
+  if (typeof window === 'undefined') return html
+  return DOMPurify.sanitize(html, {
+    USE_PROFILES: { html: true, mathMl: true },
+    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'foreignObject'],
+    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover'],
+  })
 }
 
 function mermaidDiagramMeta(source: string): MermaidDiagramMeta {

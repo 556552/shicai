@@ -24,7 +24,7 @@ import { highlightTextTone } from './highlightContrast'
 import { useMaterialRelationBackend, useReadingBackend } from './backendHooks'
 import { nodeLabel } from './materialRelationErrors'
 import type { MaterialRelation } from './materialRelations'
-import type { ReadingAnnotation, ReadingAnnotationType, ReadingStatus, ReadingWorkspace } from './reading'
+import { readingWorkspaceMatches, withReadingInsights, type ReadingAnnotation, type ReadingAnnotationType, type ReadingStatus, type ReadingWorkspace } from './reading'
 import { annotatedTextSegments } from './readingSegments'
 import {
   configureReadingVoice,
@@ -72,7 +72,6 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   const restoredItemRef = useRef<number | null>(null)
   const generatedItemRef = useRef<number | null>(null)
   const [workspace, setWorkspace] = useState<ReadingWorkspace | null>(null)
-  const [loading, setLoading] = useState(true)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -118,18 +117,18 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
-    } finally {
-      setLoading(false)
     }
   }, [backend, item.groupId, item.id])
 
   useEffect(() => {
     let cancelled = false
+    const itemId = item.id
     restoredItemRef.current = null
     generatedItemRef.current = null
-    backend.getWorkspace(item.id)
+    stopReadingText()
+    backend.getWorkspace(itemId)
       .then((loaded) => {
-        if (cancelled) return
+        if (cancelled || loaded.itemId !== itemId) return
         setError('')
         setSelection(null)
         setEditingAnnotation(null)
@@ -140,12 +139,10 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
           positionOffset: loaded.state.positionOffset,
           positionLabel: loaded.state.positionLabel,
         }
-        setLoading(false)
       })
       .catch((reason) => {
         if (cancelled) return
         setError(reason instanceof Error ? reason.message : String(reason))
-        setLoading(false)
       })
     void relationBackend.loadRelations(item.id, 20).then((rows) => {
       if (!cancelled) setRelated(rows)
@@ -168,33 +165,34 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   }, [])
 
   useEffect(() => {
-    if (!workspace || restoredItemRef.current === item.id) return
+    if (!workspace || !readingWorkspaceMatches(workspace, item.id) || restoredItemRef.current === item.id) return
+    const positionOffset = workspace.state.positionOffset
     restoredItemRef.current = item.id
     window.requestAnimationFrame(() => {
       const reader = readerRef.current
       if (!reader) return
       const ratio = item.value.length
-        ? Math.max(0, Math.min(1, workspace.state.positionOffset / item.value.length))
+        ? Math.max(0, Math.min(1, positionOffset / item.value.length))
         : 0
       reader.scrollTop = ratio * Math.max(0, reader.scrollHeight - reader.clientHeight)
     })
   }, [item.id, item.value.length, workspace])
 
   useEffect(() => {
-    if (!workspace || generatedItemRef.current === item.id) return
-    if (!workspace.insightsStale || item.value.trim().length < 80) return
-    generatedItemRef.current = item.id
-    void backend.generateInsights(item.id, false)
-      .then((insights) => setWorkspace((current) => current ? {
-        ...current,
-        insightsStale: false,
-        state: {
-          ...current.state,
-          summary: insights.summary,
-          reviewQuestions: insights.reviewQuestions,
-        },
-      } : current))
-      .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
+    if (!readingWorkspaceMatches(workspace, item.id) || generatedItemRef.current === item.id) return
+    if (!workspace?.insightsStale || item.value.trim().length < 80) return
+    const itemId = item.id
+    generatedItemRef.current = itemId
+    let cancelled = false
+    void backend.generateInsights(itemId, false)
+      .then((insights) => {
+        if (cancelled) return
+        setWorkspace((current) => withReadingInsights(current, itemId, insights))
+      })
+      .catch((reason) => {
+        if (!cancelled) setError(reason instanceof Error ? reason.message : String(reason))
+      })
+    return () => { cancelled = true }
   }, [backend, item.id, item.value, workspace])
 
   useEffect(() => {
@@ -222,6 +220,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   }, [backend, item.id, item.value.length, tts.currentOffset, tts.itemId, tts.status])
 
   useEffect(() => () => {
+    stopReadingText()
     if (progressFrameRef.current) {
       window.cancelAnimationFrame(progressFrameRef.current)
       progressFrameRef.current = 0
@@ -234,9 +233,10 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     }
   }, [backend, item.id])
 
+  const activeWorkspace = readingWorkspaceMatches(workspace, item.id) ? workspace : null
   const textSegments = useMemo(
-    () => annotatedTextSegments(item.value, workspace?.annotations ?? []),
-    [item.value, workspace?.annotations],
+    () => annotatedTextSegments(item.value, activeWorkspace?.annotations ?? []),
+    [activeWorkspace?.annotations, item.value],
   )
   // 进度滚动不改变正文或颜色，复用已构造的节点，避免逐帧协调全部文本片段。
   const readingText = useMemo(() => {
@@ -482,16 +482,9 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
 
   async function generateInsights(force: boolean) {
     try {
-      const insights = await backend.generateInsights(item.id, force)
-      setWorkspace((current) => current ? {
-        ...current,
-        insightsStale: false,
-        state: {
-          ...current.state,
-          summary: insights.summary,
-          reviewQuestions: insights.reviewQuestions,
-        },
-      } : current)
+      const itemId = item.id
+      const insights = await backend.generateInsights(itemId, force)
+      setWorkspace((current) => withReadingInsights(current, itemId, insights))
       if (force) setNotice('摘要与复习问题已重新生成')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
@@ -530,8 +523,10 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   const annotationPages = Math.max(1, Math.ceil(annotationCount / ANNOTATION_PAGE_SIZE))
   const visibleAnnotationPage = Math.min(annotationPage.itemId === item.id ? annotationPage.page : 0, annotationPages - 1)
 
-  if (loading && !workspace) {
-    return <div className="reading-workspace-loading" role="status"><LoaderCircle className="spin" size={18} />正在载入阅读进度…</div>
+  if (!activeWorkspace) {
+    return <div className="reading-workspace-loading" role="status">{error
+      ? <><span role="alert">{error}</span><NativeButton className="native-action-button" type="button" onClick={() => void loadWorkspace()}>重试</NativeButton></>
+      : <><LoaderCircle className="spin" size={18} />正在载入阅读进度…</>}</div>
   }
 
   return (

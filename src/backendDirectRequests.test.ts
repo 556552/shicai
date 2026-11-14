@@ -182,6 +182,7 @@ describe('desktop ZIP backup download', () => {
       await expect(backend.downloadBackupZipFromBrowser()).resolves.toEqual({ fileName: 'full.zip', assetBytes: 11, warningCount: 0 })
       const [url, request] = fetchMock.mock.calls[0] as [string, RequestInit]
       expect(url).toBe('http://127.0.0.1:42002/api/download_backup_zip')
+      expect(request.method).toBe('POST')
       expect(new Headers(request.headers).get('x-access-token')).toBe('audit-current-placeholder')
       expect(await (createObjectURL.mock.calls[0][0] as Blob).text()).toBe('zip-fixture')
       expect(link.download).toBe('full.zip')

@@ -638,7 +638,7 @@ tail -f "$HOST_BACKUP_DIR/backup-cron.log"
 tail -f "$HOST_BACKUP_DIR/restore-drill-cron.log"
 ~~~
 
-RECYCLE_BIN_RETENTION_DAYS=0 会在成功备份后清理所有已进入回收站的数据。设为 disabled 才会关闭该清理；不要把它误解为仅清理备份文件。
+RECYCLE_BIN_RETENTION_DAYS=0 会在成功备份后清理所有已进入回收站的数据，脚本会拒绝执行，除非同时设置 RECYCLE_BIN_PURGE_ALL=1。设为 disabled 才会关闭该清理；不要把它误解为仅清理备份文件。
 
 ## 9. 生产数据恢复
 

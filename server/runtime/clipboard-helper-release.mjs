@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { constants } from 'node:fs'
+import { closeSync, constants, openSync, readSync } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { pipeline } from 'node:stream/promises'
@@ -11,6 +11,18 @@ const ARCHIVE_MAX_BYTES = 128 * 1024 * 1024
 // O_NOFOLLOW 拒绝符号链接；O_NONBLOCK 防止 stat/open 竞态中替换出的 FIFO 阻塞 FS worker。
 const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
 const verifiedArchives = new Map()
+function fileTail(filePath, size) {
+  const length = Math.min(16, Math.max(0, size))
+  if (!length) return ''
+  const fd = openSync(filePath, constants.O_RDONLY | constants.O_NOFOLLOW)
+  try {
+    const buffer = Buffer.alloc(length)
+    readSync(fd, buffer, 0, length, Math.max(0, size - length))
+    return buffer.toString('hex')
+  } finally {
+    closeSync(fd)
+  }
+}
 const fileStamp = (stat) => `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`
 const failure = (reason) => Object.assign(new Error(reason), { releaseReason: reason })
 const configuredServer = () => process.env.CLIPBOARD_HELPER_SERVER_URL || PUBLIC_ORIGIN
@@ -80,9 +92,15 @@ async function verifyArchive(filePath, release, signal) {
   if (!stat.isFile() || stat.size !== release.byteLength || stat.size > ARCHIVE_MAX_BYTES) throw failure('安装包文件或长度校验未通过，请重新发布')
   const stamp = fileStamp(stat)
   const key = `${filePath}:${stamp}:${release.sha256}`
-  let verificationPromise = verifiedArchives.get(key)
-  if (!verificationPromise) {
-    verificationPromise = (async () => {
+  let entry = verifiedArchives.get(key)
+  if (entry?.ready && fileTail(filePath, stat.size) !== entry.tail) {
+    // 同一秒内原地改写时 mtime 可能不变，末尾字节不同就丢掉缓存并重新哈希。
+    verifiedArchives.delete(key)
+    entry = undefined
+  }
+  if (!entry) {
+    entry = { ready: false, tail: '', promise: null }
+    entry.promise = (async () => {
       const handle = await open(filePath, READ_FLAGS)
       try {
         const opened = await handle.stat()
@@ -90,21 +108,25 @@ async function verifyArchive(filePath, release, signal) {
         const digest = createHash('sha256')
         let bytes = 0
         let prefix = Buffer.alloc(0)
+        let tail = Buffer.alloc(0)
         for await (const chunk of handle.createReadStream({ autoClose: false })) {
           bytes += chunk.length
           if (bytes > ARCHIVE_MAX_BYTES || bytes > release.byteLength) throw failure('安装包文件超过容量上限')
           if (prefix.length < 4) prefix = Buffer.concat([prefix, chunk.subarray(0, 4 - prefix.length)])
+          tail = Buffer.concat([tail, chunk]).subarray(-16)
           digest.update(chunk)
         }
         if (bytes !== release.byteLength || digest.digest('hex') !== release.sha256 || !prefix.equals(Buffer.from([0x50, 0x4b, 3, 4]))) throw failure('安装包完整性校验未通过，请重新发布')
         if (fileStamp(await handle.stat()) !== stamp || fileStamp(await lstat(filePath)) !== stamp) throw failure('安装包正在更新，请稍后重试')
+        entry.tail = tail.toString('hex')
+        entry.ready = true
       } finally { await handle.close() }
     })().catch((error) => { verifiedArchives.delete(key); throw error })
-    verifiedArchives.set(key, verificationPromise)
+    verifiedArchives.set(key, entry)
     // HTTP 重复状态查询复用流式校验；目录变更由 stat 指纹失效，不累计无限缓存。
     while (verifiedArchives.size > 16) verifiedArchives.delete(verifiedArchives.keys().next().value)
   }
-  await waitForVerification(verificationPromise, signal)
+  await waitForVerification(entry.promise, signal)
   return stamp
 }
 

@@ -286,10 +286,12 @@ function shiftedDateKey(key, days) {
   return dateKey(date)
 }
 
-function memoryStreaks(dayRows) {
+export function memoryStreaks(dayRows, todayKey = '') {
   const dates = new Set(dayRows.map((row) => row.date).filter(Boolean))
   let currentStreak = 0
-  let cursor = dateKey(new Date())
+  // 连续天数跟数据库的 CURDATE() 走，避免进程时区与 MySQL 时区不一致时把「今天」算错。
+  const cursorStart = /^\d{4}-\d{2}-\d{2}$/.test(`${todayKey ?? ''}`) ? `${todayKey}` : dateKey(new Date())
+  let cursor = cursorStart
   while (dates.has(cursor)) {
     currentStreak += 1
     cursor = shiftedDateKey(cursor, -1)
@@ -1066,7 +1068,7 @@ async function loadMemoryDataUncached(conn, settings, summary = false) {
   const dueCount = Number(totals.due_count ?? 0)
   const overdueCount = Number(totals.overdue_count ?? 0)
   const shouldNotify = Boolean(Number(totals.after_notify_time)) && dueCount > 0
-  const streaks = memoryStreaks(streakRows)
+  const streaks = memoryStreaks(streakRows, totals.notification_date)
   const notificationText = shouldNotify
     ? `记忆提醒：今天有 ${dueCount} 张卡片需要复习，其中 ${overdueCount} 张已逾期`
     : ''

@@ -60,8 +60,14 @@ describe('import queue state machine', () => {
       { client_item_id: 'second', payload_bytes: 10, compressed_size: 30, asset_bytes: 90 },
       { client_item_id: 'third', payload_bytes: 10, compressed_size: 10, asset_bytes: 10 },
     ]
-    expect(importBatchClientIds(rows, 100)).toEqual(['first'])
+    expect(importBatchClientIds(rows, 150)).toEqual(['first'])
     expect(() => importBatchClientIds([rows[1]], 99)).toThrow('超过单批字节预算')
+    expect(() => importBatchClientIds([
+      { client_item_id: 'both', payload_bytes: 10, compressed_size: 40, asset_bytes: 40 },
+    ], 89)).toThrow('超过单批字节预算')
+    expect(importBatchClientIds([
+      { client_item_id: 'both', payload_bytes: 10, compressed_size: 40, asset_bytes: 40 },
+    ], 90)).toEqual(['both'])
   })
 
   it('automatically requeues the known old dependency failure only through an audited repair', async () => {

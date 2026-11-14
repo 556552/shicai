@@ -1,4 +1,5 @@
 import { appendFile, mkdir, open as openFile, readFile, readdir, rename, stat, unlink } from 'node:fs/promises'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createHash, createHmac, pbkdf2, randomBytes, timingSafeEqual } from 'node:crypto'
 import path from 'node:path'
 import { createAccessFailureStore } from './access-failure-store.mjs'
@@ -27,6 +28,7 @@ import {
   MAX_LOG_BYTES,
   PUBLIC_ORIGIN,
   TRUST_PROXY_HEADERS,
+  dataDir,
   accessLogPath,
   accessPath,
   auditLogPath,
@@ -206,6 +208,8 @@ function normalizeStoredAccessConfig(value) {
   if (!value || typeof value !== 'object') return null
   const readOnly = typeof value.readOnly === 'boolean' ? value.readOnly : ACCESS_READ_ONLY_DEFAULT
   if (value.required === false) {
+    // 免密文件会打开全部 API。只有显式打开时才接受，避免手工改 access.json 关掉登录。
+    if (!/^(1|true|yes)$/i.test(process.env.ALLOW_OPEN_ACCESS ?? '')) return null
     return {
       required: false,
       source: `${value.source ?? 'file'}`.slice(0, 40),
@@ -374,9 +378,35 @@ function issueAccessToken(req, options = {}) {
   return token
 }
 
+function readOrCreateWatchSecret() {
+  const secretPath = path.join(dataDir, 'feedback-watch-secret')
+  try {
+    const existing = readFileSync(secretPath, 'utf8').trim()
+    if (/^[a-f0-9]{64}$/i.test(existing)) return Buffer.from(existing, 'hex')
+  } catch (error) {
+    if (error?.code !== 'ENOENT') return null
+  }
+  try {
+    mkdirSync(dataDir, { recursive: true })
+    const secret = randomBytes(32).toString('hex')
+    writeFileSync(secretPath, `${secret}\n`, { flag: 'wx', mode: 0o600 })
+    return Buffer.from(secret, 'hex')
+  } catch (error) {
+    if (error?.code !== 'EEXIST') return null
+    try {
+      const existing = readFileSync(secretPath, 'utf8').trim()
+      return /^[a-f0-9]{64}$/i.test(existing) ? Buffer.from(existing, 'hex') : null
+    } catch {
+      return null
+    }
+  }
+}
+
 function feedbackWatchTokenSecret() {
   const explicit = `${process.env.FEEDBACK_WATCH_TOKEN_SECRET ?? ''}`
   if (explicit) return explicit.length >= 32 ? createHash('sha256').update(explicit).digest() : null
+  const persisted = readOrCreateWatchSecret()
+  if (persisted) return persisted
   const configured = `${process.env.MOBILE_ACCESS_PASSWORD ?? ''}`
   if (configured.length >= 16) return createHash('sha256').update(configured).digest()
   const fallback = `${accessConfig?.passwordHash ?? ''}:${accessConfig?.salt ?? ''}`
@@ -518,7 +548,10 @@ function summarizeAccessSessions(req, limit = 50) {
 function trustedForwardedHeader(req, name, trustProxyHeaders = TRUST_PROXY_HEADERS) {
   if (!trustProxyHeaders) return ''
   const header = req.headers[name]
-  return `${Array.isArray(header) ? header[0] : header ?? ''}`.split(',')[0].trim()
+  const parts = `${Array.isArray(header) ? header[0] : header ?? ''}`.split(',').map((part) => part.trim()).filter(Boolean)
+  // 代理通常把真实客户端追加在末尾；取第一段会信任调用方自己写的地址。
+  if (name === 'x-forwarded-for') return parts.at(-1) ?? ''
+  return parts[0] ?? ''
 }
 
 function accessClientKey(req) {
@@ -647,7 +680,7 @@ function accessTokenAllowsCommand(token, command, req) {
   const signed = signedFeedbackWatchSession(token)
   if (signed) return signed.allowedCommands.includes(`${command ?? ''}`)
   const session = sessionTokens.get(token)
-  if (!session || typeof session !== 'object') return true
+  if (!session || typeof session !== 'object') return false
   return !Array.isArray(session.allowedCommands) || session.allowedCommands.includes(`${command ?? ''}`)
 }
 

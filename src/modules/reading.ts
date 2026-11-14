@@ -47,3 +47,24 @@ export type ReadingInsightsResult = {
   reviewQuestions: string[]
   generated: boolean
 }
+
+export function readingWorkspaceMatches(workspace: { itemId: number } | null | undefined, itemId: number) {
+  return workspace?.itemId === itemId
+}
+
+export function withReadingInsights<T extends { itemId: number; insightsStale: boolean; state: { summary: string; reviewQuestions: string[] } }>(
+  workspace: T | null,
+  itemId: number,
+  insights: { summary: string; reviewQuestions: string[] },
+): T | null {
+  if (!workspace || !readingWorkspaceMatches(workspace, itemId)) return workspace
+  return {
+    ...workspace,
+    insightsStale: false,
+    state: {
+      ...workspace.state,
+      summary: insights.summary,
+      reviewQuestions: insights.reviewQuestions,
+    },
+  }
+}

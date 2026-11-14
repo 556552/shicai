@@ -59,6 +59,7 @@ function environmentHarness(legacy: boolean) {
   })
   vi.stubGlobal('window', browser)
   vi.stubGlobal('CSS', { supports: () => true })
+  vi.stubGlobal('navigator', { hardwareConcurrency: 8 })
   return {
     browser, queries,
     resolutions: () => queries.filter(query => query.media.startsWith('(resolution:') && query.listeners.size > 0),

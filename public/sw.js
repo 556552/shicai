@@ -252,7 +252,14 @@ async function trimCacheEntries(cache, maxEntries, maxBytes) {
   const keys = await cache.keys()
   const sizes = await Promise.all(keys.map(async (key) => {
     const response = await cache.match(key)
-    return Math.max(0, Number(response?.headers.get('content-length') ?? 0))
+    const headerLength = Number(response?.headers.get('content-length') ?? 0)
+    if (Number.isFinite(headerLength) && headerLength > 0) return headerLength
+    // 分块响应没有 Content-Length，按实际缓存体计算，否则字节上限不会生效。
+    try {
+      return (await response?.blob())?.size ?? 0
+    } catch {
+      return 0
+    }
   }))
   let totalBytes = sizes.reduce((total, size) => total + size, 0)
   let removeCount = Math.max(0, keys.length - maxEntries)

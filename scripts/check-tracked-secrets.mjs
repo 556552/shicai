@@ -42,6 +42,8 @@ const patterns = [
   /\bAKIA[A-Z0-9]{16}\b/g,
   /\bxox[baprs]-[A-Za-z0-9-]{20,}\b/g,
   /-----BEGIN (?:EC |RSA |OPENSSH )?PRIVATE KEY-----/g,
+  /\bmysql:\/\/[^:\s/'"]+:[^@\s'"]+@/g,
+  /\b(?:WEB_PUSH_VAPID_PRIVATE_KEY|FEEDBACK_WATCH_TOKEN_SECRET)\s*[:=]\s*['"]?[A-Za-z0-9+/=_-]{40,}/g,
 ]
 const findings = []
 

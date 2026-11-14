@@ -215,7 +215,7 @@ npm run check:structure
 - `OPS_DISK_MIN_FREE_BYTES` / `OPS_DISK_MAX_USED_PERCENT`：磁盘告警的最小剩余空间和最大使用率，默认分别为 1GB、90%；告警会显示在运维状态中，但不会让存活检查摘除仍可服务的应用。
 - `OPS_MEMORY_MIN_FREE_BYTES` / `OPS_MEMORY_MAX_USED_PERCENT`：内存告警的最小剩余空间和最大使用率，默认分别为 256MB、90%；同样只告警，不让公开 `/api/health` 的 `ok` 变 false。
 - `BACKUP_DIR`：运维面板读取服务器完整备份和恢复演练记录的目录，默认项目根目录下 `backups`；云服务器脚本默认使用 `/opt/random-token-studio/backups`。
-- `RECYCLE_BIN_RETENTION_DAYS`：完整备份成功后清理超过多少天的回收站内容，默认跟随 `RETENTION_DAYS`；设置为 `disabled` 可关闭清理。
+- `RECYCLE_BIN_RETENTION_DAYS`：完整备份成功后清理超过多少天的回收站内容，默认跟随 `RETENTION_DAYS`；设置为 `disabled` 可关闭清理。`0` 会清空全部回收站，必须同时设置 `RECYCLE_BIN_PURGE_ALL=1`。
 - `MYSQL_INNODB_BUFFER_POOL_SIZE` / `MYSQL_MAX_CONNECTIONS`：MySQL 缓冲池和最大连接数，Compose 默认 256M / 80。发布时 host-guard 会先用 `MYSQL_NON_BUFFER_MEMORY_RESERVE_MIB`（默认 384MiB）给性能统计、连接、临时表和日志缓冲留空间，再按 `MYSQL_INNODB_BUFFER_POOL_ALIGNMENT_MIB`（默认 128MiB）向下对齐，避免 MySQL 向上取整或非缓冲池开销挤满容器。小规格主机默认按 DB/App/Caddy=53%/37%/10% 分配容器上限，可通过同名份额变量覆盖。
 - `HOST_GUARD_CONTAINER_MEMORY_MAX_USED_PERCENT`：容器达到自身内存上限的告警阈值，默认 90%；只告警，不重启仍健康的容器。
 - `MYSQL_PERFORMANCE_SCHEMA_DIGESTS_SIZE` / `MYSQL_PERFORMANCE_SCHEMA_ERROR_SIZE` / `MYSQL_PERFORMANCE_SCHEMA_HISTORY_LONG_SIZE` / `MYSQL_PERFORMANCE_SCHEMA_MAX_DIGEST_LENGTH` / `MYSQL_PERFORMANCE_SCHEMA_MAX_SQL_TEXT_LENGTH`：Performance Schema 的有界内存参数，默认分别为 1024、0、1024、256、512；默认关闭错误摘要但保留 MySQL 错误日志，长历史与语句文本仍可按部署需要放大。
