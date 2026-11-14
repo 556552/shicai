@@ -25,5 +25,6 @@ export const LIBRARY_FILE_MAX_DIRECTORIES = readNumberEnv('LIBRARY_FILE_MAX_DIRE
 export const LIBRARY_FILE_TEXT_ENCODING = process.env.LIBRARY_FILE_TEXT_ENCODING || 'utf-8'
 export const LIBRARY_FILE_ZIP_ENCODING = process.env.LIBRARY_FILE_ZIP_ENCODING || 'gbk'
 export const LIBRARY_FILE_READ_SESSION_TTL_MS = readNumberEnv('LIBRARY_FILE_READ_SESSION_TTL_MS', 15 * 60 * 1000, { integer: true, min: 60_000, max: 24 * 60 * 60 * 1000 })
+export const LIBRARY_FILE_PREVIEW_TICKET_TTL_MS = readNumberEnv('LIBRARY_FILE_PREVIEW_TICKET_TTL_MS', 5 * 60 * 1000, { integer: true, min: 30_000, max: 60 * 60 * 1000 })
 export const LIBRARY_FILE_READ_SESSION_LIMIT = readNumberEnv('LIBRARY_FILE_READ_SESSION_LIMIT', 10_000, { integer: true, min: 1, max: 100_000 })
 export const LIBRARY_FILE_READ_SESSIONS_PER_FILE = readNumberEnv('LIBRARY_FILE_READ_SESSIONS_PER_FILE', 64, { integer: true, min: 1, max: 1000 })

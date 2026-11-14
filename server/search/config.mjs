@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { createHash } from 'node:crypto'
+import { isIP } from 'node:net'
 import { dataDir } from '../runtime/config.mjs'
 import { normalizedSearchChunkConfig } from './chunking.mjs'
 
@@ -24,6 +25,37 @@ function enumEnv(name, values, fallback) {
   return values.includes(value) ? value : fallback
 }
 
+function hostIsPrivateAddress(hostname) {
+  const host = `${hostname ?? ''}`.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase()
+  if (!host || host === 'localhost' || host.endsWith('.localhost')) return true
+  const version = isIP(host)
+  if (version === 4) {
+    const [a, b] = host.split('.').map(Number)
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224
+  }
+  if (version === 6) {
+    return host === '::' || host === '::1' || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80')
+  }
+  return false
+}
+
+function publicModelMirror(value) {
+  const text = `${value ?? ''}`.trim()
+  if (!text) return ''
+  let url
+  try {
+    url = new URL(text.includes('://') ? text : `https://${text}`)
+  } catch {
+    console.warn('[search] 模型镜像地址无效，已忽略')
+    return ''
+  }
+  if (url.protocol !== 'https:' || url.username || url.password || hostIsPrivateAddress(url.hostname)) {
+    console.warn('[search] 模型镜像必须是公网 HTTPS 地址，已忽略')
+    return ''
+  }
+  return `${url.origin}/`
+}
+
 // 分块偏移与 token 上限修正后，通过现有有界后台队列逐批替换旧投影。
 export const SEARCH_DOCUMENT_VERSION = 'search-document-v2'
 
@@ -43,8 +75,8 @@ export const SEARCH_CONFIG = Object.freeze({
   rerankApiKey: `${process.env.SEARCH_RERANK_API_KEY ?? ''}`.trim(),
   modelDtype: enumEnv('SEARCH_MODEL_DTYPE', ['fp32', 'fp16', 'q8', 'q4'], 'q8'),
   modelCacheDir: path.resolve(`${process.env.SEARCH_MODEL_CACHE_DIR ?? path.join(dataDir, 'search-models')}`),
-  allowModelDownload: booleanEnv('SEARCH_ALLOW_MODEL_DOWNLOAD', true),
-  modelRemoteHost: `${process.env.SEARCH_MODEL_REMOTE_HOST || process.env.HF_ENDPOINT || ''}`.trim(),
+  allowModelDownload: booleanEnv('SEARCH_ALLOW_MODEL_DOWNLOAD', process.env.NODE_ENV !== 'production'),
+  modelRemoteHost: publicModelMirror(`${process.env.SEARCH_MODEL_REMOTE_HOST || process.env.HF_ENDPOINT || ''}`),
   indexHistory: booleanEnv('SEARCH_INDEX_HISTORY', false),
   indexBatchSize: integerEnv('SEARCH_INDEX_BATCH_SIZE', 8, 1, 100),
   indexWriteBatchMaxBytes: integerEnv('SEARCH_INDEX_WRITE_BATCH_MAX_BYTES', 4 * 1024 * 1024, 64 * 1024, 16 * 1024 * 1024),

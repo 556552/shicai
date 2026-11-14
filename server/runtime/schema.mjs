@@ -2016,6 +2016,50 @@ async function addMaterialCategorySiblingUniqueAndGraphLease(conn) {
   })
 }
 
+async function repairCategorySiblingUnique(conn) {
+  const [rows] = await conn.query('SELECT id, name, parent_id FROM material_categories ORDER BY id ASC')
+  const seen = new Set()
+  for (const row of rows) {
+    const parentKey = Number(row.parent_id) || 0
+    const original = `${row.name ?? ''}`
+    let name = original
+    let key = `${parentKey}\0${name}`
+    if (!seen.has(key)) {
+      seen.add(key)
+      continue
+    }
+    let suffix = 2
+    while (seen.has(key)) {
+      const marker = ` (${suffix})`
+      name = `${original.slice(0, Math.max(0, 120 - marker.length))}${marker}`
+      key = `${parentKey}\0${name}`
+      suffix += 1
+      if (suffix > 10000) throw new Error(`同级分类「${original}」无法自动改名`)
+    }
+    await conn.execute('UPDATE material_categories SET name = ? WHERE id = ?', [name, row.id])
+    seen.add(key)
+  }
+  if (conn.driver === 'mysql') {
+    await conn.query(`
+      ALTER TABLE material_categories
+      ADD COLUMN parent_key BIGINT UNSIGNED GENERATED ALWAYS AS (IFNULL(parent_id, 0)) STORED
+    `).catch((error) => {
+      if (error?.code !== 'ER_DUP_FIELDNAME' && !/duplicate column/i.test(`${error?.message ?? ''}`)) throw error
+    })
+    await conn.query(`
+      ALTER TABLE material_categories
+      ADD UNIQUE KEY uniq_material_category_sibling (parent_key, name)
+    `).catch((error) => {
+      if (error?.code !== 'ER_DUP_KEYNAME') throw error
+    })
+    return
+  }
+  await conn.query(`
+    CREATE UNIQUE INDEX IF NOT EXISTS uniq_material_category_sibling
+    ON material_categories (IFNULL(parent_id, 0), name)
+  `)
+}
+
 // 每个已发布版本独立冻结依赖；追加新迁移不得改变旧版本的依赖集合与实现哈希。
 const EMPTY_MIGRATION_DEPENDENCIES = Object.freeze([])
 const BASELINE_MIGRATION_DEPENDENCIES = Object.freeze([
@@ -4323,6 +4367,13 @@ export const SCHEMA_MIGRATIONS = Object.freeze([
     fingerprint: 'schema-v89-20261110-r1',
     implementationHash: 'c64d2dea7852f2632cfc59e70cd154848dab5d5d358559d22a3bcdf321f43eac',
     up: createReliableRandomSchema,
+  },
+  {
+    version: 90,
+    name: 'repair_category_sibling_unique',
+    fingerprint: 'schema-v90-20261114-r1',
+    implementationHash: 'a5ef12764aee406bf700bb1577c78b345c298137989c60fcd59c05e5fee43834',
+    up: repairCategorySiblingUnique,
   },
 ].map((migration) => Object.freeze({
   ...migration,

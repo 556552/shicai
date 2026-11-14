@@ -67,6 +67,7 @@ import {
   MAX_PERFORMANCE_METRICS_BODY_BYTES,
   MAX_ZIP_RESTORE_BYTES,
   PORT,
+  PUBLIC_ORIGIN,
   RELEASE_UPDATE_POLL_MS,
   SECURITY_HEADERS,
   WEBHOOK_DELIVERY_POLL_MS,
@@ -328,6 +329,10 @@ async function handleRequest(req, res, requestIdValue) {
   })
 
   if (req.method === 'OPTIONS') {
+    if (!requestIpAllowed(req)) {
+      sendJson(res, 403, { error: '访问 IP 不允许' })
+      return
+    }
     if (isBookmarkSave && req.headers.origin) {
       res.corsOrigin = req.headers.origin
     }
@@ -374,6 +379,8 @@ async function handleRequest(req, res, requestIdValue) {
       if (await maintenanceBarrier.runShared(
         () => serveMediaAsset(req, res, url, { withConfiguredConn: withConfiguredReadConn, sendJson, securityHeaders: SECURITY_HEADERS }),
       )) return
+      sendJson(res, 404, { error: '媒体资源地址不存在' })
+      return
     }
 
     if (url.pathname === '/api/events' && req.method === 'GET') {
@@ -393,8 +400,12 @@ async function handleRequest(req, res, requestIdValue) {
 
     if (url.pathname === '/api/health' && req.method === 'GET') {
       const proof = desktopServiceProof(url.searchParams.get('challenge'))
+      const status = await publicHealthStatus()
+      // 未登录探活只暴露是否可用。磁盘、迁移和备份细节留在已登录的 ops_status。
       sendJson(res, 200, {
-        ...await publicHealthStatus(),
+        ok: status.ok,
+        service: status.service,
+        time: status.time,
         ...(proof ? { desktopProof: proof } : {}),
       })
       return
@@ -410,7 +421,6 @@ async function handleRequest(req, res, requestIdValue) {
     if (url.pathname === '/api/ops_status' && req.method === 'GET') {
       if (!requireScopedAccess(req, res, 'ops_status')) return
       const status = await maintenanceBarrier.runShared(opsStatus)
-      runBackgroundTask('ops-alert', () => notifyOpsAlerts(status))
       sendJson(res, 200, status)
       return
     }
@@ -426,7 +436,12 @@ async function handleRequest(req, res, requestIdValue) {
       return
     }
 
-    if (url.pathname === '/api/download_backup_zip' && req.method === 'GET') {
+    if (url.pathname === '/api/download_backup_zip' && (req.method === 'POST' || req.method === 'GET')) {
+      // GET 会在跨站导航时带上 SameSite=Lax Cookie。只接受 POST，避免被链接触发整库备份。
+      if (req.method !== 'POST') {
+        sendJson(res, 405, { error: '备份下载需要 POST' })
+        return
+      }
       if (!requireScopedAccess(req, res, 'download_backup_zip')) return
       auditedCommand = 'download_backup_zip'
       const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'random-token-download-'))
@@ -890,6 +905,9 @@ webhookDeliveryTimer = createAdaptiveBackgroundTask(
   'webhook-delivery', runWebhookDeliveryOnce, WEBHOOK_DELIVERY_POLL_MS, WEBHOOK_DELIVERY_IDLE_MAX_POLL_MS,
 )
 const releaseUpdateTimer = setInterval(() => runBackgroundTask('release-update-check', refreshReleaseCenterIfDue), RELEASE_UPDATE_POLL_MS)
+const opsAlertTimer = setInterval(() => runBackgroundTask('ops-alert', async () => {
+  await notifyOpsAlerts(await opsStatus())
+}), 5 * 60 * 1000)
 searchIndexTimer = SEARCH_CONFIG.enabled
   ? createAdaptiveBackgroundTask('hybrid-search-index', () => runSearchIndexOnce(SEARCH_CONFIG, { skipUnchanged: true }), SEARCH_CONFIG.pollMs, SEARCH_CONFIG.idleMaxPollMs)
   : null
@@ -908,6 +926,7 @@ function shutdown(reason, exitCode = 0) {
   automationTimer.close()
   webhookDeliveryTimer.close()
   clearInterval(releaseUpdateTimer)
+  clearInterval(opsAlertTimer)
   searchIndexTimer?.close()
   graphProjectionTimer?.close()
   clearInterval(stagingCleanupTimer)
@@ -948,6 +967,9 @@ server.listen(PORT, HOST, () => {
     console.log(`SHICAI_DESKTOP_READY ${JSON.stringify({ port: actualPort, protocolVersion: 1 })}`)
     console.log(`蓍蔡桌面本地服务已启动：http://127.0.0.1:${actualPort}`)
     return
+  }
+  if (process.env.NODE_ENV === 'production' && !`${PUBLIC_ORIGIN ?? ''}`.startsWith('https:')) {
+    console.warn('[server] 生产环境未设置 https 的 PUBLIC_ORIGIN。请为公网入口配置 HTTPS 域名，不要只靠明文端口提供登录。')
   }
   console.log(apiOnly ? '蓍蔡开发 API 服务已启动' : '蓍蔡手机服务已启动')
   if (accessConfig.required) {

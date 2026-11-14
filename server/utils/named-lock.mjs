@@ -11,7 +11,13 @@ export async function withNamedLock(conn, name, timeoutSec, handler) {
     return await handler()
   } finally {
     if (conn.driver === 'mysql' && lockAcquired) {
-      await conn.query('SELECT RELEASE_LOCK(?) AS released', [lockName]).catch(() => undefined)
+      try {
+        await conn.query('SELECT RELEASE_LOCK(?) AS released', [lockName])
+      } catch (error) {
+        // 释放失败时锁仍绑在这条连接上；销毁后池不会再把它发给别的请求。
+        console.error(`[named-lock] 释放 ${lockName} 失败，已销毁连接：${error?.message ?? error}`)
+        try { conn.destroy?.() } catch { /* 销毁失败不能掩盖原来的业务结果。 */ }
+      }
     }
   }
 }

@@ -728,4 +728,10 @@ describe('cloud backup shell scripts', () => {
     assert.ok(operations.slice(purges[0] + 1).some((line) => line.startsWith('compose\tup -d ')))
     assert.equal((await readFile(runtime.appStatePath, 'utf8')).trim(), 'running')
   })
+
+  it('refuses to purge the entire recycle bin when retention is zero without an explicit confirmation', async () => {
+    await assert.rejects(execFileAsync('bash', [fullBackupScript], {
+      env: { ...process.env, RECYCLE_BIN_RETENTION_DAYS: '0', RECYCLE_BIN_PURGE_ALL: '' },
+    }), (error) => /RECYCLE_BIN_PURGE_ALL/.test(`${error.stderr ?? error.message}`))
+  })
 })

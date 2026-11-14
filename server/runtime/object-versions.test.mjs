@@ -125,6 +125,84 @@ test('restoring a quote version increments its optimistic revision', async () =>
   }
 })
 
+test('restoring a material version locks the row and increments its optimistic revision', async () => {
+  const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
+  try {
+    await conn.query(`CREATE TABLE material_groups (id INTEGER PRIMARY KEY, name TEXT)`)
+    await conn.query(`CREATE TABLE material_items (
+      id INTEGER PRIMARY KEY,
+      revision INTEGER NOT NULL DEFAULT 1,
+      group_id INTEGER,
+      item_type TEXT,
+      title TEXT,
+      value TEXT,
+      tags_json TEXT,
+      enabled INTEGER,
+      weight REAL,
+      content_hash TEXT,
+      note TEXT,
+      favorite INTEGER,
+      pinned INTEGER,
+      source_meta_json TEXT,
+      deleted_at TEXT,
+      deleted_by TEXT,
+      created_at TEXT,
+      updated_at TEXT
+    )`)
+    await conn.query(`CREATE TABLE material_assets (
+      id INTEGER PRIMARY KEY, item_id INTEGER, asset_type TEXT, file_name TEXT, file_path TEXT,
+      mime_type TEXT, file_size INTEGER, content_hash TEXT, source_meta_json TEXT,
+      thumbnail_path TEXT, thumbnail_mime_type TEXT, thumbnail_size INTEGER, sort_order INTEGER,
+      created_at TEXT
+    )`)
+    await conn.query(`CREATE TABLE material_source_artifacts (
+      item_id INTEGER, revision INTEGER, schema_version INTEGER, source_kind TEXT, primary_mime_type TEXT,
+      manifest_sha256 TEXT, byte_length INTEGER, captured_at TEXT, artifact_json TEXT
+    )`)
+    await conn.execute('INSERT INTO material_groups (id, name) VALUES (1, ?)', ['库'])
+    await conn.execute(
+      `INSERT INTO material_items
+        (id, revision, group_id, item_type, title, value, tags_json, enabled, weight, favorite, pinned)
+       VALUES (4, 3, 1, 'text', '现在', '当前正文', '[]', 1, 1, 0, 0)`,
+    )
+    const calls = []
+    const originalExecute = conn.execute.bind(conn)
+    conn.execute = async (sql, params) => {
+      calls.push(`${sql}`)
+      return originalExecute(sql, params)
+    }
+    const restored = await restoreObjectVersionSnapshot(conn, {
+      target_type: 'material_item',
+      target_id: 4,
+      target_key: '4',
+    }, {
+      id: 4,
+      groupId: 1,
+      itemType: 'text',
+      title: '过去',
+      value: '历史正文',
+      tags: [],
+      enabled: true,
+      weight: 1,
+      favorite: false,
+      pinned: false,
+      deletedAt: null,
+    }, {
+      normalizeTags: (value) => value,
+      normalizedWeight: (value) => value,
+      syncItemTags: async () => undefined,
+    })
+    assert.equal(restored.after.value, '历史正文')
+    assert.match(calls.join('\n'), /FOR UPDATE/)
+    assert.match(calls.join('\n'), /revision = revision \+ 1/)
+    const [[row]] = await originalExecute('SELECT revision, value FROM material_items WHERE id = 4')
+    assert.equal(row.revision, 4)
+    assert.equal(row.value, '历史正文')
+  } finally {
+    await conn.end()
+  }
+})
+
 
 test('version summaries keep legacy labels and restore eligibility without transferring snapshots', async (t) => {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')

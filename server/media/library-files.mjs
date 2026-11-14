@@ -10,6 +10,7 @@ import { dataDir } from '../runtime/config.mjs'
 import {
   LIBRARY_FILE_ROOT, LIBRARY_FILE_MAX_BYTES, LIBRARY_FILE_QUOTA_BYTES,
   LIBRARY_FILE_DISK_WATERMARK_BYTES, LIBRARY_FILE_TEXT_MAX_BYTES, LIBRARY_FILE_TEXT_ENCODING,
+  LIBRARY_FILE_PREVIEW_TICKET_TTL_MS,
 } from '../runtime/library-file-config.mjs'
 import { readLibraryText } from '../runtime/library-file-text.mjs'
 import { transformLibraryHtml, transformLibraryCss } from '../runtime/library-file-html.mjs'
@@ -35,7 +36,7 @@ async function persistentPreviewSecret() {
   return Buffer.from(secret, 'hex')
 }
 const previewSecret = await persistentPreviewSecret()
-const previewTicketTtlMs = 15 * 60 * 1000
+const previewTicketTtlMs = LIBRARY_FILE_PREVIEW_TICKET_TTL_MS
 let reservedUploadBytes = 0
 const FILE_MIME_TYPES = new Map(Object.entries({
   '.md': 'text/markdown', '.markdown': 'text/markdown', '.txt': 'text/plain', '.csv': 'text/csv',

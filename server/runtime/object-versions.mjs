@@ -434,11 +434,12 @@ async function restoreMaterialSnapshot(conn, targetId, snapshot, services) {
   const tags = services.normalizeTags(snapshot.tags ?? [])
   const value = `${snapshot.value ?? ''}`
   if (!value.trim() && !restoreAssetIds.length) throw new Error('旧版本没有可恢复内容')
+  await conn.execute('SELECT id FROM material_items WHERE id = ? FOR UPDATE', [targetId])
   await conn.execute(
     `UPDATE material_items
      SET group_id = ?, item_type = ?, title = ?, value = ?, tags_json = ?, enabled = ?, weight = ?,
          content_hash = ?, note = ?, favorite = ?, pinned = ?, source_meta_json = ?,
-         deleted_at = ?, deleted_by = NULL
+         deleted_at = ?, deleted_by = NULL, revision = revision + 1
      WHERE id = ?`,
     [
       Number(snapshot.groupId),
@@ -516,6 +517,7 @@ export async function restoreObjectVersionSnapshot(conn, version, snapshot, serv
       ],
     )
   } else if (targetType === 'display_config') {
+    await conn.execute('SELECT id FROM material_groups WHERE id = ? FOR UPDATE', [targetId])
     await conn.execute(
       'UPDATE material_groups SET display_config_json = ? WHERE id = ?',
       [JSON.stringify(services.normalizeGroupDisplayConfig(snapshot.displayConfig)), targetId],

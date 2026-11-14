@@ -404,8 +404,10 @@ function importBatchClientIds(rows, maxBytes = IMPORT_QUEUE_BATCH_MAX_BYTES) {
   const clientItemIds = []
   let batchBytes = 0
   for (const row of rows) {
+    // 压缩正文和附件会同时留在内存里，预算必须相加，不能只取较大的一个。
     const itemBytes = Math.max(0, Number(row.payload_bytes ?? 0))
-      + Math.max(0, Number(row.compressed_size ?? 0), Number(row.asset_bytes ?? 0))
+      + Math.max(0, Number(row.compressed_size ?? 0))
+      + Math.max(0, Number(row.asset_bytes ?? 0))
     if (!Number.isSafeInteger(itemBytes) || itemBytes > maxBytes) {
       const error = new Error(`导入条目 ${row.client_item_id ?? ''} 超过单批字节预算，请缩小正文、源工件或图片后重试`)
       error.code = 'IMPORT_ITEM_BATCH_TOO_LARGE'

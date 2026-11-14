@@ -182,6 +182,7 @@ test('access mode changes publish only after durable save and queued changes ret
       import assert from 'node:assert/strict'
       import { mkdir, readFile, rename, rm } from 'node:fs/promises'
       process.env.APP_DATA_DIR = ${JSON.stringify(directory)}
+      process.env.ALLOW_OPEN_ACCESS = '1'
       const access = await import(${JSON.stringify(new URL('./access.mjs', import.meta.url).href)})
       const target = ${JSON.stringify(accessPath)}
       await access.initializeAccessConfig()

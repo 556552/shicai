@@ -758,7 +758,7 @@ export async function downloadBackupZipFromBrowser() {
     const apiBase = await awaitWithRequestSignal(resolveApiBase(), timeout.signal)
     assertActive()
     response = await fetch(`${apiBase}/api/download_backup_zip`, {
-      method: 'GET',
+      method: 'POST',
       headers: authorizedHeaders({ 'x-request-id': id }),
       credentials: 'include',
       signal: timeout.signal,

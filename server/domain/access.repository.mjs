@@ -299,19 +299,21 @@ export function createAccessRepository(ctx) {
         const groupId = Number(groups[0]?.id)
         if (!groupId) throw new Error('请先创建可用素材库')
         const contentHash = sha256(JSON.stringify({ source: 'bookmarklet', url, value }))
-        const [existing] = await conn.execute(
-          'SELECT id FROM material_items WHERE group_id = ? AND content_hash = ? AND deleted_at IS NULL LIMIT 1',
-          [groupId, contentHash],
-        )
-        if (existing.length) {
-          return {
-            itemId: Number(existing[0].id),
-            message: '网页文本已存在',
-            data: await appData(groupId),
-          }
-        }
         await conn.beginTransaction()
         try {
+          await conn.execute('SELECT id FROM material_groups WHERE id = ? FOR UPDATE', [groupId])
+          const [existing] = await conn.execute(
+            'SELECT id FROM material_items WHERE group_id = ? AND content_hash = ? AND deleted_at IS NULL LIMIT 1',
+            [groupId, contentHash],
+          )
+          if (existing.length) {
+            await conn.commit()
+            return {
+              itemId: Number(existing[0].id),
+              message: '网页文本已存在',
+              data: await appData(groupId),
+            }
+          }
           const [result] = await conn.execute(
             `INSERT INTO material_items
               (group_id, item_type, title, value, tags_json, enabled, weight, content_hash, source_meta_json)
