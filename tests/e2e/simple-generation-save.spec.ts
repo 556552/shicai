@@ -34,6 +34,10 @@ async function expand(dialog: Locator, name: string) {
   if (await toggle.count()) await toggle.click()
 }
 
+async function useExistingLibrary(page: Page) {
+  await saveDialog(page).getByRole('combobox', { name: '保存方式', exact: true }).selectOption('existing')
+}
+
 async function choosePosition(page: Page, name: string) {
   await saveDialog(page).getByRole('tree', { name: '保存位置', exact: true }).getByRole('treeitem').filter({ has: page.getByText(name, { exact: true }) }).click()
 }
@@ -62,6 +66,7 @@ for (const target of [{ name: '直接大库', id: 1 }, { name: '目标小库', i
     await addLines(panel, '相同素材\n相同素材\n另一条素材')
     expect(writes).toEqual([])
     await panel.getByRole('button', { name: '保存到素材库', exact: true }).click()
+    await useExistingLibrary(page)
     await expand(saveDialog(page), '工作')
     if (target.id === 3) await expand(saveDialog(page), '分层大库')
     await choosePosition(page, target.name)
@@ -100,25 +105,144 @@ for (const parent of [{ name: '项目甲', categoryId: 11, parentGroupId: null }
     await page.route('**/api/add_complex_items', async (route) => {
       const payload = route.request().postDataJSON() as SavePayload
       writes.push(payload)
+      if (parent.parentGroupId !== null && writes.length === 1) return route.fulfill({ status: 503, json: { error: '保存回执暂时不可用' } })
       await route.fulfill({ json: receipt(payload, state.data) })
     })
     await addLines(panel, '目录中的素材')
     await panel.getByRole('button', { name: '保存到素材库', exact: true }).click()
     await expand(saveDialog(page), '工作')
     await choosePosition(page, parent.name)
-    await expect(saveDialog(page).getByRole('button', { name: '永久保存', exact: true })).toBeDisabled()
+    await expect(saveDialog(page).getByRole('combobox', { name: '保存方式', exact: true })).toHaveValue('new')
+    await expect(saveDialog(page).getByRole('button', { name: '创建并保存', exact: true })).toBeDisabled()
     await saveDialog(page).getByRole('textbox', { name: '新素材库名称', exact: true }).fill('临时收藏')
-    await saveDialog(page).getByRole('button', { name: '新建素材库', exact: true }).click()
-    await expect(saveDialog(page).getByRole('button', { name: '永久保存', exact: true })).toBeEnabled()
-    await saveDialog(page).getByRole('button', { name: '永久保存', exact: true }).click()
+    await saveDialog(page).getByRole('button', { name: '创建并保存', exact: true }).click()
+    if (parent.parentGroupId !== null) {
+      // 新库已经创建，写入回执丢失时只重试原批次，不能再次建库。
+      await expect(saveDialog(page).getByRole('alert')).toContainText('保存回执暂时不可用')
+      await saveDialog(page).getByRole('button', { name: '重试保存', exact: true }).click()
+    }
     await expect(saveDialog(page)).toHaveCount(0)
     expect(creates).toHaveLength(1)
     expect(creates[0]).toMatchObject({ name: '临时收藏', categoryId: parent.categoryId, contentMode: 'direct' })
     expect(creates[0].parentGroupId ?? null).toBe(parent.parentGroupId)
-    expect(writes).toHaveLength(1)
+    expect(writes).toHaveLength(parent.parentGroupId === null ? 1 : 2)
     expect(writes[0].groupId).toBe(99)
+    if (parent.parentGroupId !== null) {
+      expect(writes[0].requestId).toBeTruthy()
+      expect(writes[1]).toEqual(writes[0])
+    }
   })
 }
+
+for (const nested of [false, true]) {
+  test(`temporary materials create a ${nested ? 'nested directory and parent library' : 'root directory'} before saving a new library`, async ({ page }) => {
+    const { panel, state } = await openSimple(page)
+    const categories = [...state.data.categories]
+    const groups = [...state.data.groups]
+    const categoryCreates: Array<{ name: string; parentId: number | null }> = []
+    const groupCreates: Array<{ name: string; categoryId: number | null; parentGroupId: number | null; contentMode: 'direct' | 'modules' }> = []
+    const writes: SavePayload[] = []
+    await page.route('**/api/create_material_category', async (route) => {
+      const payload = route.request().postDataJSON() as typeof categoryCreates[number]
+      categoryCreates.push(payload)
+      if (!nested && categoryCreates.length === 1) return route.fulfill({ status: 503, json: { error: '目录创建暂时不可用' } })
+      categories.push({ ...categories[0], id: 90, name: payload.name, parentId: payload.parentId, groupCount: 0, itemCount: 0 })
+      await route.fulfill({ json: { message: '目录已创建', createdCategoryId: 90, data: { ...state.data, categories, groups } } })
+    })
+    await page.route('**/api/create_group', async (route) => {
+      const payload = route.request().postDataJSON() as typeof groupCreates[number]
+      groupCreates.push(payload)
+      const id = 98 + groupCreates.length
+      groups.push({ ...groups[0], id, name: payload.name, categoryId: payload.parentGroupId === null ? payload.categoryId : null,
+        parentGroupId: payload.parentGroupId, contentMode: payload.contentMode, itemCount: 0, enabledCount: 0, moduleCount: 0, availableModuleCount: 0 })
+      await route.fulfill({ json: { message: '素材库已创建', groupId: id, data: { ...state.data, categories, groups } } })
+    })
+    await page.route('**/api/add_complex_items', async (route) => {
+      const payload = route.request().postDataJSON() as SavePayload
+      writes.push(payload)
+      await route.fulfill({ json: receipt(payload, { ...state.data, categories, groups }) })
+    })
+    await addLines(panel, '新库里的第一条\n新库里的第二条')
+    await panel.getByRole('button', { name: '保存到素材库', exact: true }).click()
+    // 创建回执已经包含节点；刷新失败时仍可接着创建下一级并保存。
+    await page.route('**/api/load_app_data', async (route) => {
+      if (nested) return route.fulfill({ status: 503, json: { error: '目录刷新暂时不可用' } })
+      await route.fulfill({ json: { ...state.data, categories, groups } })
+    })
+    const dialog = saveDialog(page)
+    const libraryName = dialog.getByRole('textbox', { name: '新素材库名称', exact: true })
+    await libraryName.fill('临时收藏内容库')
+    if (nested) await choosePosition(page, '项目甲')
+    else await dialog.getByRole('button', { name: '根目录', exact: true }).click()
+    await expect(libraryName).toHaveValue('临时收藏内容库')
+    await dialog.getByRole('combobox', { name: '新建类型', exact: true }).selectOption('category')
+    const categoryName = dialog.getByRole('textbox', { name: '新目录名称', exact: true })
+    await categoryName.fill('临时收藏目录')
+    await dialog.getByRole('button', { name: '保存创建', exact: true }).click()
+    if (!nested) {
+      await expect(dialog.getByRole('alert')).toContainText('目录创建暂时不可用')
+      await expect(categoryName).toHaveValue('临时收藏目录')
+      await dialog.getByRole('button', { name: '保存创建', exact: true }).click()
+    }
+    await expect(dialog.getByText(/^保存位置：/)).toContainText(nested ? '工作 › 项目甲 › 临时收藏目录' : '临时收藏目录')
+    await expect(libraryName).toHaveValue('临时收藏内容库')
+    if (nested) {
+      await dialog.getByRole('combobox', { name: '新建类型', exact: true }).selectOption('parent')
+      await dialog.getByRole('textbox', { name: '新一级素材库名称', exact: true }).fill('临时收藏一级库')
+      await dialog.getByRole('button', { name: '保存创建', exact: true }).click()
+      await expect(dialog.getByText(/^保存位置：/)).toContainText('临时收藏目录 › 临时收藏一级库')
+      await expect(libraryName).toHaveValue('临时收藏内容库')
+    }
+    await expect(dialog.getByRole('button', { name: '创建并保存', exact: true })).toBeEnabled()
+    expect(writes).toHaveLength(0)
+    await dialog.getByRole('button', { name: '创建并保存', exact: true }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(categoryCreates.at(-1)).toEqual({ name: '临时收藏目录', parentId: nested ? 11 : null })
+    expect(groupCreates).toHaveLength(nested ? 2 : 1)
+    if (nested) expect(groupCreates[0]).toMatchObject({ name: '临时收藏一级库', categoryId: 90, parentGroupId: null, contentMode: 'modules' })
+    expect(groupCreates.at(-1)).toMatchObject({ name: '临时收藏内容库', categoryId: 90, parentGroupId: nested ? 99 : null, contentMode: 'direct' })
+    expect(writes).toHaveLength(1)
+    expect(writes[0].groupId).toBe(nested ? 100 : 99)
+    expect(writes[0].entries.map((entry) => entry.text)).toEqual(['新库里的第一条', '新库里的第二条'])
+    await expect(panel.getByText('暂存 2 条素材', { exact: true })).toBeVisible()
+  })
+}
+
+test('a delayed directory creation cannot add its destination after a dataset change', async ({ page }) => {
+  const { panel, state } = await openSimple(page)
+  let releaseCreation!: () => void
+  const creationGate = new Promise<void>((resolve) => { releaseCreation = resolve })
+  let creationStarted = false
+  await page.route('**/api/create_material_category', async (route) => {
+    creationStarted = true
+    await creationGate
+    const created = { ...state.data.categories[0], id: 90, name: '旧工作区目录', parentId: null }
+    await route.fulfill({ json: { message: '目录已创建', createdCategoryId: 90, data: { ...state.data, categories: [...state.data.categories, created] } } })
+  })
+  await addLines(panel, '当前临时素材')
+  await panel.getByRole('button', { name: '保存到素材库', exact: true }).click()
+  const dialog = saveDialog(page)
+  await dialog.getByRole('button', { name: '根目录', exact: true }).click()
+  await dialog.getByRole('combobox', { name: '新建类型', exact: true }).selectOption('category')
+  await dialog.getByRole('textbox', { name: '新目录名称', exact: true }).fill('旧工作区目录')
+  try {
+    await dialog.getByRole('button', { name: '保存创建', exact: true }).click()
+    await expect.poll(() => creationStarted).toBe(true)
+    await page.evaluate(() => {
+      localStorage.setItem('random-token-studio:offline-queue-dataset-generation-v1', 'temporary-create-new-dataset')
+      window.dispatchEvent(new Event('random-token-studio:offline-queue-scope-changed'))
+    })
+    const created = page.waitForResponse((response) => response.url().endsWith('/api/create_material_category'))
+    releaseCreation()
+    await (await created).finished()
+    await expect(dialog.getByRole('button', { name: '取消', exact: true })).toBeEnabled()
+    await expect(dialog.getByRole('treeitem').filter({ has: page.getByText('旧工作区目录', { exact: true }) })).toHaveCount(0)
+    await useExistingLibrary(page)
+    await expect(dialog.getByRole('button', { name: '永久保存', exact: true })).toBeDisabled()
+    await choosePosition(page, '直接大库')
+    await expect(dialog.getByRole('button', { name: '永久保存', exact: true })).toBeEnabled()
+  } finally { releaseCreation() }
+})
 
 test('image and title saving retries the same request after a failed receipt', async ({ page }) => {
   const { panel, state } = await openSimple(page)
@@ -138,6 +262,7 @@ test('image and title saving retries the same request after a failed receipt', a
   await panel.getByRole('button', { name: '添加到临时素材', exact: true }).click()
   await expect(panel.getByText('暂存 1 条素材', { exact: true })).toBeVisible()
   await panel.getByRole('button', { name: '保存到素材库', exact: true }).click()
+  await useExistingLibrary(page)
   await expand(saveDialog(page), '工作')
   await choosePosition(page, '直接大库')
   await saveDialog(page).getByRole('button', { name: '永久保存', exact: true }).click()
@@ -165,6 +290,7 @@ test('pending saves stay reachable after clearing the pool and retry only the or
   })
   await addLines(panel, '上次提交的素材')
   await panel.getByRole('button', { name: '保存到素材库', exact: true }).click()
+  await useExistingLibrary(page)
   await expand(saveDialog(page), '工作')
   await choosePosition(page, '直接大库')
   await saveDialog(page).getByRole('button', { name: '永久保存', exact: true }).click()
@@ -213,6 +339,7 @@ test('pending saves survive closing the source picker and resume with the origin
   await source.click()
   await expect(panel).toBeVisible()
   await panel.getByRole('button', { name: '保存到素材库', exact: true }).click()
+  await useExistingLibrary(page)
   await expand(saveDialog(page), '工作')
   await choosePosition(page, '直接大库')
   await saveDialog(page).getByRole('button', { name: '永久保存', exact: true }).click()
@@ -248,6 +375,7 @@ test('a changed dataset releases the pending save and starts a new request for t
   })
   await addLines(panel, '当前临时素材')
   await panel.getByRole('button', { name: '保存到素材库', exact: true }).click()
+  await useExistingLibrary(page)
   await expand(saveDialog(page), '工作')
   await choosePosition(page, '直接大库')
   await saveDialog(page).getByRole('button', { name: '永久保存', exact: true }).click()
@@ -264,8 +392,9 @@ test('a changed dataset releases the pending save and starts a new request for t
   const save = panel.getByRole('button', { name: '保存到素材库', exact: true })
   await expect(save).toBeEnabled()
   await save.click()
+  await useExistingLibrary(page)
   await expect(saveDialog(page).getByRole('button', { name: '永久保存', exact: true })).toBeDisabled()
-  await expect(saveDialog(page)).toContainText('请选择目录、大素材库或小素材库。')
+  await expect(saveDialog(page).getByText('保存位置：根目录', { exact: true })).toBeVisible()
   await expand(saveDialog(page), '工作')
   await expand(saveDialog(page), '分层大库')
   await choosePosition(page, '目标小库')
@@ -297,6 +426,7 @@ test('a save completed before a dataset change cannot close the new dialog after
   })
   await addLines(panel, '旧数据集的保存')
   await panel.getByRole('button', { name: '保存到素材库', exact: true }).click()
+  await useExistingLibrary(page)
   await expand(saveDialog(page), '工作')
   await choosePosition(page, '直接大库')
   try {
@@ -311,6 +441,7 @@ test('a save completed before a dataset change cannot close the new dialog after
     releaseRefresh()
     await (await refreshed).finished()
     await expect(saveDialog(page).getByRole('button', { name: '取消', exact: true })).toBeEnabled()
+    await useExistingLibrary(page)
     await expand(saveDialog(page), '工作')
     await expand(saveDialog(page), '分层大库')
     await choosePosition(page, '目标小库')
