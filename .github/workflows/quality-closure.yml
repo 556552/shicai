@@ -53,7 +53,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mysql:
-        image: mysql:8.4
+        # Match the deployment baseline; alternate validated images remain configurable.
+        image: ${{ vars.MYSQL_TEST_IMAGE || 'mysql:8.0' }}
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
         ports:
@@ -111,6 +112,7 @@ jobs:
       - run: npm run build
       - run: npm run test:e2e:ci
       - run: npm run test:quality
+      - run: npm run test:pwa
       - run: npm run test:devices
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

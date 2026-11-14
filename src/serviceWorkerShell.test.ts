@@ -11,7 +11,7 @@ const files = ['assets/entry.js', 'assets/vendor.js', 'assets/entry.css']
 const hexDigest = async (value: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value))), (byte) => byte.toString(16).padStart(2, '0')).join('')
 
 type EventHandler = (event: Record<string, unknown>) => void
-type WorkerOptions = { scope?: string; unavailable?: string; changedHtml?: boolean }
+type WorkerOptions = { scope?: string; unavailable?: string; changedHtml?: boolean; vary?: string }
 
 async function firstVisit(options: WorkerOptions = {}) {
   const scope = `https://example.test${options.scope ?? '/'}`
@@ -23,9 +23,13 @@ async function firstVisit(options: WorkerOptions = {}) {
     if (!online) return Promise.reject(new TypeError('offline'))
     const url = resolve(input)
     if (url.endsWith(options.unavailable ?? '\0')) return Promise.resolve(new Response('missing', { status: 404 }))
-    return Promise.resolve(new Response(url.endsWith('index.html') ? currentHtml : `resource:${url}`))
+    return Promise.resolve(new Response(url.endsWith('index.html') ? currentHtml : `resource:${url}`, {
+      headers: options.vary ? { vary: options.vary } : undefined,
+    }))
   })
   const entries = new Map<string, Map<string, Response>>()
+  const storedHeaders = new Map<string, Headers>()
+  const headersFor = (input: string | Request) => new Headers(typeof input === 'string' ? undefined : input.headers)
   const open = (name: string) => {
     let data = entries.get(name)
     if (!data) { data = new Map(); entries.set(name, data) }
@@ -35,9 +39,22 @@ async function firstVisit(options: WorkerOptions = {}) {
         const response = await network(input)
         if (!response.ok) throw new Error(`Cannot cache ${resolve(input)}`)
         cache.set(resolve(input), response)
+        storedHeaders.set(`${name}\n${resolve(input)}`, headersFor(input))
       },
-      match(input: string | Request) { return Promise.resolve(cache.get(resolve(input))?.clone()) },
-      put(input: string | Request, response: Response) { cache.set(resolve(input), response.clone()); return Promise.resolve() },
+      match(input: string | Request) {
+        const response = cache.get(resolve(input))
+        const vary = response?.headers.get('vary')?.split(',').map((header) => header.trim()).filter(Boolean) ?? []
+        const stored = storedHeaders.get(`${name}\n${resolve(input)}`)
+        const incoming = headersFor(input)
+        // 按真实 Cache API 比较 Vary，覆盖 precache fetch 与 crossorigin 子资源的请求差异。
+        const matches = vary.every((header) => header !== '*' && (stored?.get(header) ?? null) === incoming.get(header))
+        return Promise.resolve(matches ? response?.clone() : undefined)
+      },
+      put(input: string | Request, response: Response) {
+        cache.set(resolve(input), response.clone())
+        storedHeaders.set(`${name}\n${resolve(input)}`, headersFor(input))
+        return Promise.resolve()
+      },
       keys() { return Promise.resolve([...cache.keys()].map((url) => new Request(url))) },
       delete(input: string | Request) { return Promise.resolve(cache.delete(resolve(input))) },
     })
@@ -76,11 +93,11 @@ async function firstVisit(options: WorkerOptions = {}) {
     events[name]({ waitUntil: (task: Promise<unknown>) => { pending.push(task) } })
     await Promise.all(pending)
   }
-  const request = async (path: string, navigate = false) => {
+  const request = async (path: string, navigate = false, headers?: Record<string, string>) => {
     const pending: Promise<unknown>[] = []
     let response: Promise<Response> | undefined
     events.fetch({
-      request: navigate ? { url: new URL(path, scope).href, mode: 'navigate', method: 'GET' } : new Request(new URL(path, scope)),
+      request: navigate ? { url: new URL(path, scope).href, mode: 'navigate', method: 'GET' } : new Request(new URL(path, scope), { headers }),
       waitUntil: (task: Promise<unknown>) => { pending.push(task) },
       respondWith: (value: Promise<Response>) => { response = value },
     })
@@ -100,6 +117,17 @@ describe('Service Worker first-install startup resources', () => {
     worker.offline()
     expect(await (await worker.request('./', true)).text()).toBe(html)
     for (const file of files) expect(await (await worker.request(file)).text()).toBe(`resource:${worker.scope}${file}`)
+  })
+
+  it.each(['/', '/nested/app/'])('reads precached crossorigin startup files despite Vary: Origin under %s', async (scope) => {
+    const worker = await firstVisit({ scope, vary: 'Origin' })
+    await worker.lifecycle('install')
+    await worker.lifecycle('activate')
+    worker.offline()
+    for (const file of files) {
+      const response = await worker.request(file, false, { origin: new URL(worker.scope).origin })
+      expect(await response.text()).toBe(`resource:${worker.scope}${file}`)
+    }
   })
 
   it('does not activate an entry whose required dependency could not be cached', async () => {

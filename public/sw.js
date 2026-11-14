@@ -169,8 +169,9 @@ self.addEventListener('fetch', (event) => {
 
   if (SHELL_ASSET_PATHS.has(url.pathname)) {
     // 启动依赖与 HTML 同库保留，不参与可选资源的 LRU 淘汰。
+    // 安装与读取使用同一清单键，避免 crossorigin 请求的 Origin 被静态服务 Vary 拒绝匹配。
     event.respondWith(caches.open(SHELL_CACHE_NAME)
-      .then((cache) => cache.match(request)).catch(() => null)
+      .then((cache) => cache.match(url.pathname)).catch(() => null)
       .then((cached) => cached ?? fetch(request)))
     return
   }

@@ -57,20 +57,22 @@ export function useServerChangeRefresh({
       if (disposed) return
       pending = true
       if (refreshTimer || running) return
-      refreshTimer = window.setTimeout(async () => {
-        refreshTimer = 0
-        pending = false
-        running = true
-        try {
-          await refreshRef.current()
-        } catch {
-          // 调用方负责展示错误；失败也释放槽位，让后续事件或兜底轮询继续恢复。
-        } finally {
-          running = false
-          // 慢请求期间只记录一次待刷新，避免持续事件把网络与数据库队列塞满。
-          if (pending && !disposed) refresh()
-        }
-      }, debounceMs)
+      // 定时器只调度；刷新统一在异步函数内处理异常与排队状态。
+      refreshTimer = window.setTimeout(() => { void runRefresh() }, debounceMs)
+    }
+    const runRefresh = async () => {
+      refreshTimer = 0
+      pending = false
+      running = true
+      try {
+        await refreshRef.current()
+      } catch {
+        // 调用方负责展示错误；失败也释放槽位，让后续事件或兜底轮询继续恢复。
+      } finally {
+        running = false
+        // 慢请求期间只记录一次待刷新，避免持续事件把网络与数据库队列塞满。
+        if (pending && !disposed) refresh()
+      }
     }
     const unsubscribe = subscribeServerChanges(resources, refresh)
     const fallbackTimer = fallbackMs > 0 ? window.setInterval(refresh, fallbackMs) : 0

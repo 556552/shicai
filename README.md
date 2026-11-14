@@ -162,9 +162,12 @@ npm run check:structure
 npm test
 npm run build
 npm run test:e2e
+npm run test:pwa
 npm run validate:ops
 npm run deploy:cloud
 ```
+
+`npm run test:pwa` 使用独立配置允许 Service Worker，验收生产壳安装、离线新页面启动和 Worker 更新接管；不自动构建，先准备与源码一致的生产 `dist`。可用 `E2E_DIST_DIR` 指向另一检出目录的 `dist`（仍校验构建身份）。浏览器安装 UI、真机及完全退出浏览器后的离线重启仍需人工验收。
 
 更多说明：
 

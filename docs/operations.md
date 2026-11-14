@@ -222,7 +222,7 @@ npm run check:structure
 - `BACKUP_QUIESCE_SERVICE` / `BACKUP_APP_STOP_TIMEOUT_SECONDS`：完整备份建立一致时间点时停止的 Compose 写服务及等待秒数，默认 `app` / 135 秒；等待时间应大于 `RTS_MAINTENANCE_DRAIN_TIMEOUT_MS`。脚本只会恢复备份前确实在运行的服务。
 - `BACKUP_ARCHIVE_MAX_ENTRIES` / `BACKUP_ARCHIVE_MAX_ENTRY_BYTES` / `BACKUP_ARCHIVE_MAX_EXPANDED_BYTES`：服务器完整备份校验、预检查与演练共用的成员数、单项和恢复后总字节预算，默认 200000 项 / 8 GiB / 32 GiB；调整后须重新安装定时任务，旧 cron 才会继承新值。
 - `DB_HOST` / `DB_PORT` / `DB_USER` / `DB_PASSWORD` / `DB_PASSWORD_FILE` / `DB_NAME`：应用容器默认 MySQL 连接配置；Docker 默认使用仅有当前业务库权限的 `random_token_studio_app`。`DB_PASSWORD` 留空时初始化容器会生成独立密码文件，业务容器不会获得 root 凭据。
-- `NODE_IMAGE` / `MYSQL_IMAGE` / `CADDY_IMAGE`：可选 Docker 镜像覆盖项，默认使用官方镜像；私有镜像源或加速源建议通过这些变量配置。
+- `NODE_IMAGE` / `MYSQL_IMAGE` / `CADDY_IMAGE`：可选 Docker 镜像覆盖项，默认使用官方镜像；私有镜像源或加速源建议通过这些变量配置。MySQL 默认基线为 8.0，CI 默认与之对齐；测试其他已验证版本可设置 GitHub 仓库变量 `MYSQL_TEST_IMAGE`，此变量不会升级生产数据库。
 - `RESTORE_DRILL_MYSQL_IMAGE`：恢复演练的隔离 MySQL 镜像；未设置时依次使用 `MYSQL_IMAGE` 和 `mysql:8.0`。定时演练应使用已验证的 MySQL 8 镜像。
 - `SITE_ADDRESS`：Caddy 服务入口，默认 `:80` 时提供 HTTP/IP 访问；设置为已验证的真实域名时，Caddy 自动申请证书并将 HTTP 重定向到 HTTPS。该变量由 Compose 注入 Caddy，不会传入 app。
 Caddyfile 必须受版本控制。不要在服务器上留下仅本机存在的域名 TLS 配置，否则下次标准发布会覆盖它。
@@ -429,7 +429,7 @@ docker image prune -f
 
 日常桌面和中小规模部署不需要安装 Neo4j。关系写入、入链/出链、局部图和最短路径都有 SQL 实现；Neo4j 只在关系规模很大、需要更深图遍历时作为查询加速层。
 
-启用前在 `.env` 设置强密码：
+启用前在 `.env` 设置强密码；Compose 不提供默认密码，未配置时新图数据库将拒绝启动。已有 `neo4j-data` 卷的认证信息不随此环境变量改变，如曾使用旧默认值，须登录 Neo4j 修改密码并同步 `.env`：
 
 ```bash
 RTS_GRAPH_ENGINE=neo4j

@@ -3,7 +3,8 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFi
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib'
-import { defineConfig, loadEnv } from 'vite'
+import { loadEnv } from 'vite'
+import { configDefaults, defineConfig } from 'vitest/config'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { transformSync } from 'esbuild'
@@ -144,6 +145,10 @@ function minifyPublicServiceWorker(): Plugin {
 // https://vite.dev/config/
 export default defineConfig(({ mode, isPreview }) => ({
   base: './',
+  test: {
+    // 保留 Vitest 默认排除规则，避免工具工作树中的旧副本参与当前仓库验收。
+    exclude: [...configDefaults.exclude, '**/{.claude,.codex,.worktrees,worktrees}/**'],
+  },
   server: {
     proxy: isPreview ? undefined : {
       // 中文注释：开发接口保持同源，兼容 localhost 与回环地址的登录、媒体和事件流；后端地址可按环境覆盖。

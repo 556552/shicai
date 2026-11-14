@@ -31,6 +31,7 @@
     "test:e2e:ci": "node scripts/run-playwright.mjs -- --project=chromium",
     "test:exam:e2e": "node scripts/run-playwright.mjs E2E_DEV_SERVER=1 -- --project=chromium tests/e2e/exam-knowledge.spec.ts",
     "test:quality": "playwright test tests/e2e/quality-closure.spec.ts",
+    "test:pwa": "playwright test --config=playwright.pwa.config.ts",
     "test:devices": "node scripts/run-playwright.mjs E2E_EXTENDED_DEVICES=1 -- tests/e2e/quality-closure.spec.ts --project=webkit-mobile-small --project=webkit-mobile-landscape --project=webkit-tablet --project=webkit-tablet-landscape",
     "test:visual": "npm run build && playwright test --project=chromium tests/e2e/display-visual-quality.spec.ts tests/e2e/native-visual-acceptance.spec.ts",
     "test:native-visual": "npm run build && playwright test --project=chromium tests/e2e/native-visual-acceptance.spec.ts",

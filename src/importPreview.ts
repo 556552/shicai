@@ -55,12 +55,13 @@ export type QuoteImportLimits = {
   maxValueBytes: number
 }
 
+// 具名读取让构建器只替换使用的配置，避免完整环境对象进入产物。
 export const DEFAULT_QUOTE_IMPORT_LIMITS: Readonly<QuoteImportLimits> = Object.freeze({
-  maxEntries: configuredQuoteImportLimit('VITE_QUOTE_IMPORT_MAX_ENTRIES', 100_000, 1, 500_000),
-  maxTextBytes: configuredQuoteImportLimit('VITE_QUOTE_IMPORT_MAX_TEXT_BYTES', 32 * MEBIBYTE, 64 * 1024, 128 * MEBIBYTE),
-  maxTagsPerItem: configuredQuoteImportLimit('VITE_QUOTE_IMPORT_MAX_TAGS_PER_ITEM', 100, 1, 100),
-  maxTotalTags: configuredQuoteImportLimit('VITE_QUOTE_IMPORT_MAX_TOTAL_TAGS', 500_000, 1, 2_000_000),
-  maxValueBytes: configuredQuoteImportLimit('VITE_QUOTE_IMPORT_MAX_VALUE_BYTES', MAX_QUOTE_VALUE_BYTES, 1, MAX_QUOTE_VALUE_BYTES),
+  maxEntries: configuredQuoteImportLimit(import.meta.env.VITE_QUOTE_IMPORT_MAX_ENTRIES, 100_000, 1, 500_000),
+  maxTextBytes: configuredQuoteImportLimit(import.meta.env.VITE_QUOTE_IMPORT_MAX_TEXT_BYTES, 32 * MEBIBYTE, 64 * 1024, 128 * MEBIBYTE),
+  maxTagsPerItem: configuredQuoteImportLimit(import.meta.env.VITE_QUOTE_IMPORT_MAX_TAGS_PER_ITEM, 100, 1, 100),
+  maxTotalTags: configuredQuoteImportLimit(import.meta.env.VITE_QUOTE_IMPORT_MAX_TOTAL_TAGS, 500_000, 1, 2_000_000),
+  maxValueBytes: configuredQuoteImportLimit(import.meta.env.VITE_QUOTE_IMPORT_MAX_VALUE_BYTES, MAX_QUOTE_VALUE_BYTES, 1, MAX_QUOTE_VALUE_BYTES),
 })
 
 export function resolveQuoteImportLimits(overrides: Partial<QuoteImportLimits> = {}): QuoteImportLimits {
@@ -392,8 +393,8 @@ export function quoteImportTextByteLength(value: string) {
   return bytes
 }
 
-function configuredQuoteImportLimit(name: string, fallback: number, minimum: number, maximum: number) {
-  const value = Number(import.meta.env[name])
+function configuredQuoteImportLimit(configuredValue: unknown, fallback: number, minimum: number, maximum: number) {
+  const value = Number(configuredValue)
   if (!Number.isFinite(value) || value <= 0) return fallback
   return Math.min(maximum, Math.max(minimum, Math.trunc(value)))
 }

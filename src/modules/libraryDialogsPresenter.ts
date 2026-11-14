@@ -221,7 +221,7 @@ export function createLibraryDialogsProps({
         (group) => group.id === editor.complexEditorItem?.groupId,
       )?.fieldSchema ?? { version: 1, fields: [] },
       handleComplexEditorPaste: editorActions.handleComplexEditorPaste,
-      handleComplexEditorTextPaste: editorActions.handleComplexEditorTextPaste,
+      handleComplexEditorTextPaste: uiAction(editorActions.handleComplexEditorTextPaste),
       isDraggingEditorImages: editor.isDraggingEditorImages,
       moveComplexEditorAsset: editorActions.moveComplexEditorAsset,
       moveComplexEditorNewImage: editorActions.moveComplexEditorNewImage,
