@@ -32,20 +32,25 @@ export type TemporaryMaterialSaveAttempt = {
   maxRequestBytes: number
 }
 
-export type TemporaryMaterialSaveSession = { attempt: TemporaryMaterialSaveAttempt; targetPath: string }
+export type TemporaryMaterialSaveSession = { attempt: TemporaryMaterialSaveAttempt; targetPath: string; targetName?: string }
 export type TemporaryMaterialSaveState = {
   session: TemporaryMaterialSaveSession | null
   onChange: Dispatch<SetStateAction<TemporaryMaterialSaveSession | null>>
 }
 
-/** 输入快照与请求编号一起保留；即使响应丢失，重试仍是同一次保存。 */
-export function createTemporaryMaterialSaveAttempt(items: TemporaryMaterial[], groupId: number, autoDeduplicate = false, options: { maxRequestBytes?: number } = {}): TemporaryMaterialSaveAttempt {
-  if (!Number.isSafeInteger(groupId) || groupId <= 0) throw new Error('请选择有效的素材库')
+/** 新建目标前先检查输入，避免同步校验失败后留下无法恢复的空库。 */
+export function validateTemporaryMaterialSaveItems(items: TemporaryMaterial[]) {
   if (!items.length) throw new Error('没有可保存的临时素材')
   for (const item of items) {
     if (!item.value.trim() && !item.images.length) throw new Error('素材内容不能为空')
     if (item.images.length > MAX_IMAGE_UPLOADS_PER_REQUEST) throw new Error(`单条素材直接保存最多支持 ${MAX_IMAGE_UPLOADS_PER_REQUEST} 张图片，请减少图片后重试`)
   }
+}
+
+/** 输入快照与请求编号一起保留；即使响应丢失，重试仍是同一次保存。 */
+export function createTemporaryMaterialSaveAttempt(items: TemporaryMaterial[], groupId: number, autoDeduplicate = false, options: { maxRequestBytes?: number } = {}): TemporaryMaterialSaveAttempt {
+  if (!Number.isSafeInteger(groupId) || groupId <= 0) throw new Error('请选择有效的素材库')
+  validateTemporaryMaterialSaveItems(items)
   // 默认预留服务端 JSON 请求余量；调用方可按部署容量覆盖预算。
   const maxRequestBytes = options.maxRequestBytes ?? 24 * 1024 * 1024
   if (!Number.isSafeInteger(maxRequestBytes) || maxRequestBytes <= 1024) throw new Error('保存请求容量配置无效')
