@@ -119,7 +119,8 @@ for (const [name, maximum] of [
   [quoteManagerChunk, 20_500],
   [sharedDialogsChunk, 15_000],
   [importReportChunk, 12_000],
-  [materialDetailChunk, 45_000],
+  // 2026-11-15 经维护者授权保留正文目录与焦点修复，实测依据见性能治理文档。
+  [materialDetailChunk, 46_000],
   [memoryDialogsChunk, 15_000],
 ]) {
   if (readFileSync(join(assetDirectory, name)).byteLength > maximum) {
