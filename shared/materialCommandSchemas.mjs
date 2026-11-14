@@ -21,7 +21,7 @@ import { normalizeMaterialGroupDescription } from './materialGroupDescription.mj
 
 function validateCreateGroup(payload) {
   const source = plainObject(payload)
-  return { ...source, name: requiredString(source.name, '素材库名称', 80), description: normalizeMaterialGroupDescription(source.description), categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID'), parentGroupId: nullablePositiveInteger(source.parentGroupId, '父素材库 ID'), contentMode: allowedValue(source.contentMode, new Set(['direct', 'modules']), '素材库形式', 'direct') }
+  return { ...source, requestId: optionalClientRequestId(source.requestId), name: requiredString(source.name, '素材库名称', 80), description: normalizeMaterialGroupDescription(source.description), categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID'), parentGroupId: nullablePositiveInteger(source.parentGroupId, '父素材库 ID'), contentMode: allowedValue(source.contentMode, new Set(['direct', 'modules']), '素材库形式', 'direct') }
 }
 
 function validateMoveMaterialGroup(payload) {

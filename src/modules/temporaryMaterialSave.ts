@@ -32,10 +32,29 @@ export type TemporaryMaterialSaveAttempt = {
   maxRequestBytes: number
 }
 
-export type TemporaryMaterialSaveSession = { attempt: TemporaryMaterialSaveAttempt; targetPath: string; targetName?: string }
+export type TemporaryMaterialLibraryCreation = {
+  requestId: string
+  scope: string
+  name: string
+  categoryId: number | null
+  parentGroupId: number | null
+  items: TemporaryMaterial[]
+  autoDeduplicate: boolean
+  hasRequested: boolean
+  canReset: boolean
+}
+export type TemporaryMaterialSaveSession = { targetPath: string; targetName?: string } & (
+  | { attempt: TemporaryMaterialSaveAttempt; creation?: never }
+  | { attempt: null; creation: TemporaryMaterialLibraryCreation }
+)
 export type TemporaryMaterialSaveState = {
   session: TemporaryMaterialSaveSession | null
   onChange: Dispatch<SetStateAction<TemporaryMaterialSaveSession | null>>
+}
+
+/** 只有服务端明确拒绝首次写入，才能释放原请求并重新选择位置。 */
+export function temporaryMaterialRequestRejected(error: unknown) {
+  return error instanceof BackendResponseError && [400, 403, 404, 413, 422].includes(error.status)
 }
 
 /** 新建目标前先检查输入，避免同步校验失败后留下无法恢复的空库。 */
@@ -152,7 +171,7 @@ export async function saveTemporaryMaterialAttempt(attempt: TemporaryMaterialSav
       } catch (error) {
         // 只有首次请求明确未受理才能更换目标；丢失响应后再收到 4xx 仍可能已经写入。
         attempt.canReset = firstRequest && attempt.completedBatches === 0
-          && error instanceof BackendResponseError && [400, 403, 404, 413, 422].includes(error.status)
+          && temporaryMaterialRequestRejected(error)
         throw error
       }
       const counts = confirmedCounts(result, entries, attempt.autoDeduplicate)

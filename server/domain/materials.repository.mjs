@@ -26,6 +26,7 @@ import { withNamedLock } from '../utils/named-lock.mjs'
 import { moveLibraryFilesForGroups } from '../runtime/library-file-backup.mjs'
 import { loadMaterialBatchReceipt, loadMaterialBatchReceiptByFingerprint, materialBatchOutcomes, saveMaterialBatchReceipt } from '../runtime/material-batch-receipts.mjs'
 import { normalizeMaterialGroupDescription } from '../../shared/materialGroupDescription.mjs'
+import { loadCreatedMaterialAppData, withMaterialCreationReceipt } from '../runtime/material-creation-receipts.mjs'
 
 // 中文注释：素材库名唯一键冲突转成用户可读提示（sqlite 驱动已把唯一冲突规范为 ER_DUP_ENTRY），与桌面端 MySQL 1062 口径一致。
 function duplicateGroupNameError(error) {
@@ -527,7 +528,7 @@ export function createMaterialsRepository(ctx) {
       const name = nonEmptyName(payload.name, '大类名称')
       const parentId = payload.parentId === null || payload.parentId === undefined ? null : Number(payload.parentId)
       return withConfiguredConn(async (conn) => {
-        const created = await withMaterialCategoryMutation(conn, async () => {
+        const created = await withMaterialCategoryMutation(conn, () => withMaterialCreationReceipt(conn, 'create_material_category', payload.requestId, { name, parentId }, async () => {
           await assertMaterialCategoryParent(conn, null, parentId)
           await assertUniqueMaterialCategoryName(conn, name, parentId)
           const actor = actorLabel(req, payload)
@@ -550,11 +551,11 @@ export function createMaterialsRepository(ctx) {
             after: { categoryId, name, parentId },
           })
           return categoryId
-        })
+        }))
         return {
           message: `已创建大类：${name}`,
           createdCategoryId: created,
-          data: await appData(),
+          data: await loadCreatedMaterialAppData(appData),
         }
       })
     },

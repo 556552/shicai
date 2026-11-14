@@ -1,6 +1,7 @@
 import {
   allowedValue,
   nullablePositiveInteger,
+  optionalClientRequestId,
   plainObject,
   positiveInteger,
   requiredString,
@@ -16,6 +17,7 @@ export function validateCreateMaterialCategory(payload) {
   const source = plainObject(payload)
   return {
     ...source,
+    requestId: optionalClientRequestId(source.requestId),
     name: requiredString(source.name, '大类名称', 80),
     parentId: nullablePositiveInteger(source.parentId, '父分类 ID'),
   }

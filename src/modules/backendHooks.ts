@@ -648,12 +648,12 @@ export function useMaterialBackend() {
       callBackend<InvalidationMutationResult>('batch_update_item_weights', { ids, groupId, weight }),
     clearGroupItems: (groupId: number) =>
       callBackend<InvalidationMutationResult>('clear_group_items', { groupId }),
-    createGroup: (name: string, categoryId?: number | null, description?: string, options?: { contentMode?: 'direct' | 'modules'; parentGroupId?: number | null }) =>
+    createGroup: (name: string, categoryId?: number | null, description?: string, options?: { contentMode?: 'direct' | 'modules'; parentGroupId?: number | null; requestId?: string }) =>
       callBackend<MutationResult>('create_group', { name, categoryId: categoryId ?? null, ...(description === undefined ? {} : { description }), ...options }),
     moveMaterialGroup: (id: number, parentGroupId: number | null, categoryId?: number | null) =>
       callBackend<MutationResult>('move_material_group', { id, parentGroupId, ...(categoryId === undefined ? {} : { categoryId }) }),
-    createMaterialCategory: (name: string, parentId: number | null = null) =>
-      callBackend<MutationResult>('create_material_category', { name, parentId }),
+    createMaterialCategory: (name: string, parentId: number | null = null, requestId?: string) =>
+      callBackend<MutationResult>('create_material_category', { name, parentId, ...(requestId ? { requestId } : {}) }),
     renameMaterialCategory: (id: number, name: string) =>
       callBackend<InvalidationMutationResult>('rename_material_category', { id, name }),
     moveMaterialCategory: (id: number, parentId: number | null, beforeCategoryId: number | null = null) =>

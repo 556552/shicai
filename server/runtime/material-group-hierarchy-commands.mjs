@@ -5,6 +5,7 @@ import { copyMaterialGroupItems } from './material-group-copy.mjs'
 import { copyLibraryFilesForGroup } from './library-file-backup.mjs'
 import { cancelImportSessionsForUnavailableGroup } from './import-group-lifecycle.mjs'
 import { withNamedLock } from '../utils/named-lock.mjs'
+import { loadCreatedMaterialAppData, withMaterialCreationReceipt } from './material-creation-receipts.mjs'
 import { chunk, loadAutoIncrementStep, SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
 
 const nameError = (error) => error?.code === 'ER_DUP_ENTRY' ? new Error('同级素材库名称已存在') : error
@@ -46,18 +47,19 @@ export function createMaterialGroupHierarchyCommands(ctx) {
   return {
     async create_group(payload, req) {
       const name = nonEmptyName(payload.name, '素材库名称')
-      const id = await mutate(async (conn) => {
-        const contentMode = payload.contentMode ?? 'direct'
-        const parentGroupId = payload.parentGroupId == null ? null : Number(payload.parentGroupId)
+      const contentMode = payload.contentMode ?? 'direct'
+      const parentGroupId = payload.parentGroupId == null ? null : Number(payload.parentGroupId)
+      const categoryId = parentGroupId === null ? (payload.categoryId ?? null) : null
+      const description = normalizeMaterialGroupDescription(payload.description) || null
+      const id = await mutate((conn) => withMaterialCreationReceipt(conn, 'create_group', payload.requestId, { name, description, categoryId, parentGroupId, contentMode }, async () => {
         await validateMaterialGroupParent(conn, parentGroupId, contentMode)
-        const categoryId = parentGroupId === null ? (payload.categoryId ?? null) : null
         await assertCategory(conn, categoryId)
-        const [result] = await conn.execute('INSERT INTO material_groups (name, description, category_id, parent_group_id, content_mode) VALUES (?, ?, ?, ?, ?)', [name, normalizeMaterialGroupDescription(payload.description) || null, categoryId, parentGroupId, contentMode])
+        const [result] = await conn.execute('INSERT INTO material_groups (name, description, category_id, parent_group_id, content_mode) VALUES (?, ?, ?, ?, ?)', [name, description, categoryId, parentGroupId, contentMode])
         const groupId = Number(result.insertId)
         await version(conn, groupId, 'create_group', null, req, payload)
         return groupId
-      })
-      return { message: `已创建素材库：${name}`, groupId: id, data: await appData(id) }
+      }))
+      return { message: `已创建素材库：${name}`, groupId: id, data: await loadCreatedMaterialAppData(() => appData(id)) }
     },
     async move_material_group(payload, req) {
       const id = Number(payload.id)
