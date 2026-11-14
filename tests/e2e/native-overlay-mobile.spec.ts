@@ -142,7 +142,7 @@ test('mobile workspace dialogs fit above the keyboard and restore their tab bar 
     await expect(commands).toBeVisible()
     if (surface === 'settings') {
       await commands.getByRole('searchbox', { name: '搜索命令', exact: true }).fill('打开设置')
-      await commands.getByRole('option', { name: /打开设置/ }).click()
+      await commands.getByRole('option', { name: '打开设置', exact: true }).click()
     }
     const root = page.locator(surface === 'commands' ? '.command-palette-overlay' : '.system-settings-overlay')
     const panel = root.locator(surface === 'commands' ? '.command-palette-dialog' : '.system-settings-drawer')
@@ -162,8 +162,19 @@ test('mobile workspace dialogs fit above the keyboard and restore their tab bar 
     await expectReachableBounds(panel)
     await expectReachableBounds(panel.getByRole('button', { name: surface === 'commands' ? '关闭' : '关闭系统设置', exact: true }))
     if (surface === 'commands') {
-      await commands.getByRole('searchbox', { name: '搜索命令', exact: true }).press('End')
-      await expectReachableBounds(commands.getByRole('option', { selected: true }))
+      const search = commands.getByRole('searchbox', { name: '搜索命令', exact: true })
+      const list = commands.getByRole('listbox', { name: '可执行命令', exact: true })
+      // 首尾命令须完整进入内部滚动区，不能仅落在软键盘上方但仍被列表裁剪。
+      for (const key of ['End', 'Home', 'End']) {
+        await search.press(key)
+        await expect(search).toBeFocused()
+        await expectReachableBounds(commands.getByRole('option', { selected: true }))
+        await expect.poll(() => list.evaluate((element) => {
+          const active = element.querySelector('[aria-selected="true"]')!.getBoundingClientRect()
+          const bounds = element.getBoundingClientRect()
+          return active.top >= bounds.top - 1 && active.bottom <= bounds.bottom + 1
+        })).toBe(true)
+      }
     }
     await page.evaluate(() => {
       const viewport = window.visualViewport as unknown as Record<string, unknown>

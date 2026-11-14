@@ -217,8 +217,9 @@ async function processRssBytes(pid) {
 
 async function openFileCount(pid) {
   try {
-    const output = await commandOutput('lsof', ['-p', String(pid)])
-    return Math.max(0, output.trim().split('\n').length - 1)
+    const output = await commandOutput('lsof', ['-nP', '-p', String(pid), '-F', 'f'])
+    // lsof 的 cwd/txt/mem 是映射而非文件描述符，懒加载原生库不应被计为句柄泄漏。
+    return output.split('\n').filter((field) => /^f\d+$/.test(field)).length
   } catch {
     return null
   }

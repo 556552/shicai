@@ -43,6 +43,7 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, show
   const [capabilities, setCapabilities] = useState<LibraryFileCapabilities>({})
   const [uploads, setUploads] = useState<UploadEntry[]>([])
   const [uploading, setUploading] = useState(false)
+  const [uploadResult, setUploadResult] = useState<{ message: string; failed: boolean } | null>(null)
   const [bundle, setBundle] = useState<BundleDraft | null>(null)
   const [bundleRetry, setBundleRetry] = useState<{ entries: UploadEntry[]; directories: string[] } | null>(null)
   const [viewerId, setViewerId] = useState<number | null>(null)
@@ -123,6 +124,7 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, show
     const controller = new AbortController()
     uploadRequest.current = controller
     setUploading(true)
+    setUploadResult(null)
     const queued = entries.map((entry, index) => ({ ...entry, ...(index === 0 && directories.length ? { directories } : {}), ...(bundleMode && index > 0 ? { role: 'resource' as const } : {}) }))
     setUploads((current) => [...current.filter((entry) => !entries.some((next) => next.id === entry.id)), ...queued])
     if (bundleMode) setBundleRetry(null)
@@ -161,7 +163,8 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, show
     // 直接上传只返回失败结果；查看器附件入口可据此在当前对话框显示错误，队列继续保留重试信息。
     const failed = entries.length - saved
     const message = failed ? `已保存 ${saved} 个文件，${failed} 个未完成：${failureMessage || '上传已取消'}。未完成文件已保留在上传记录，可重试。` : `已保存 ${saved} 个文件`
-    notice.current?.(message)
+    // 上传结果留在队列内，避免全局浮层遮挡连续重试；查看器仍接收失败结果。
+    setUploadResult({ message, failed: failed > 0 })
     return failed ? message : undefined
   }
 
@@ -208,6 +211,7 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, show
       {bundleRetry ? <div className="library-file-preview-warning">主文档尚未完成保存，关联资源保留在上传队列中。<NativeButton disabled={uploading} onClick={() => { void transfer(bundleRetry.entries, true, bundleRetry.directories) }}>重试完整文件包</NativeButton></div> : null}
       {uploads.length ? <div className="library-file-uploads" aria-live="polite">
         <div><strong>上传记录</strong></div><div className="library-file-button-row">{uploading ? <NativeButton data-file-action="cancel-upload" onClick={() => uploadRequest.current?.abort()}>取消上传</NativeButton> : <NativeButton onClick={() => setUploads((current) => current.filter((entry) => entry.status !== 'done'))}>清除完成记录</NativeButton>}</div>
+        {uploadResult ? <p className={uploadResult.failed ? 'library-file-error' : 'library-file-summary'} role={uploadResult.failed ? 'alert' : 'status'}>{uploadResult.message}</p> : null}
         <div className="library-file-upload-table"><div className="library-file-upload-row library-file-upload-head"><span>文件</span><span>进度</span><span>状态</span></div>
         {uploads.map((entry) => <div className="library-file-upload-row" key={entry.id}><span title={entry.relativePath}>{entry.relativePath}</span><span>{Math.round(entry.progress)}%<progress className="visually-hidden" value={entry.progress} max={100} aria-label={`${entry.file.name} 上传进度`} /></span><small>{entry.status === 'done' ? '已保存' : entry.status === 'uploading' ? '上传中' : entry.status === 'waiting' ? '等待上传' : entry.error}</small>{entry.status === 'failed' && !(entry.role === 'resource' && !entry.parentFileId) ? <NativeButton disabled={uploading} onClick={() => { void transfer([{ ...entry, progress: 0, status: 'waiting' }]) }}>重试</NativeButton> : null}{!uploading ? <NativeButton title="移除上传记录" className="native-icon-action compact" onClick={() => setUploads((current) => current.filter((item) => item.id !== entry.id))}><X size={14} /></NativeButton> : null}</div>)}
       </div></div> : null}

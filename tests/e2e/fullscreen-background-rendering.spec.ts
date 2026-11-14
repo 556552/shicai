@@ -399,6 +399,10 @@ async function mockApp(
   const backgroundAssets = options.backgroundAssets ?? [backgroundAsset]
   let pickIndex = 0
   const data = appData(backgroundAssets)
+  // 详情与背景回归使用已有素材夹具，首启引导也应来自同一状态，不能透传空白后端。
+  await page.route('**/api/load_workflow_launcher_state', (route) => route.fulfill({
+    json: { completedAt: null, dismissedAt: null, eligibleForFirstRun: false, instances: [], mode: 'off', onboardingVersion: 1 },
+  }))
   await page.route('**/api/access_status', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) }),
   )
@@ -1469,8 +1473,8 @@ test('mobile background library and detail keep scrollable, contained layout', a
     fileName: `mobile-background-${index + 1}.svg`,
     contentHash: `mobile-background-library-${index + 1}`,
   }))
-  const firstAsset = backgroundAssets[0]
-  if (!firstAsset) throw new Error('missing mobile background fixture')
+  const lastAsset = backgroundAssets.at(-1)
+  if (!lastAsset) throw new Error('missing mobile background fixture')
   await page.setViewportSize({ width: 390, height: 844 })
   await mockApp(page, { backgroundAssets })
   await page.addInitScript(() => {
@@ -1486,28 +1490,31 @@ test('mobile background library and detail keep scrollable, contained layout', a
 
   const libraryReport = await page.evaluate(() => {
     const panel = document.querySelector<HTMLElement>('.background-library-panel')
-    const grid = document.querySelector<HTMLElement>('.background-library-grid')
     const nav = document.querySelector<HTMLElement>('.mobile-nav')
     const panelRect = panel?.getBoundingClientRect()
-    const gridBefore = grid?.scrollTop ?? 0
-    if (grid) grid.scrollTop = grid.scrollHeight
+    // 手机布局由整个面板承载滚动，验证最后一张卡片能被真实滚动到。
+    const panelBefore = panel?.scrollTop ?? 0
+    if (panel) panel.scrollTop = panel.scrollHeight
     return {
       pageOverflowsX: document.documentElement.scrollWidth - window.innerWidth,
       panelWithinViewport: Boolean(panelRect && panelRect.left >= 0 && panelRect.right <= window.innerWidth + 1 && panelRect.height <= window.innerHeight),
-      gridScrollable: Boolean(grid && grid.scrollHeight > grid.clientHeight && grid.scrollTop > gridBefore),
-      gridOverflowY: grid ? getComputedStyle(grid).overflowY : '',
+      panelScrollable: Boolean(panel && panel.scrollHeight > panel.clientHeight && panel.scrollTop > panelBefore),
+      panelOverflowY: panel ? getComputedStyle(panel).overflowY : '',
       dialogAboveNav: Boolean(nav && panel && Number(getComputedStyle(panel.closest('.background-library-backdrop') ?? panel).zIndex) > Number(getComputedStyle(nav).zIndex)),
     }
   })
   expect(libraryReport.pageOverflowsX).toBeLessThanOrEqual(1)
   expect(libraryReport.panelWithinViewport).toBe(true)
-  expect(libraryReport.gridScrollable).toBe(true)
-  expect(['auto', 'scroll']).toContain(libraryReport.gridOverflowY)
+  expect(libraryReport.panelScrollable).toBe(true)
+  expect(['auto', 'scroll']).toContain(libraryReport.panelOverflowY)
   expect(libraryReport.dialogAboveNav).toBe(true)
 
-  await dialog.getByRole('button', { name: `查看背景详情：${firstAsset.title}`, exact: true }).click()
+  const lastThumbnail = dialog.getByRole('button', { name: `查看背景详情：${lastAsset.title}`, exact: true })
+  await expect(lastThumbnail).toBeInViewport()
+  await lastThumbnail.click()
   const detail = page.locator('.background-detail-overlay')
   await expect(detail).toBeVisible()
+  await expect(detail).toContainText(lastAsset.title)
   const detailReport = await detail.evaluate((root) => {
     const preview = root.querySelector<HTMLElement>('.background-detail-preview')
     const image = root.querySelector<HTMLImageElement>('.background-detail-preview img')

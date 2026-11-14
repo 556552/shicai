@@ -1240,6 +1240,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 .command-palette-dialog .command-palette-row {
+  /* 列表已在弹层内避让键盘，不继承页面按钮的顶栏/底栏滚动留白。 */
+  scroll-margin-block: 0;
   position: relative;
   flex: 0 0 auto;
   min-height: 60px;

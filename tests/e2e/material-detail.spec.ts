@@ -308,6 +308,10 @@ async function mockApp(page: Page, options: { imageDataUrl?: string; imageThumbn
     summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 },
   }
 
+  // 详情与背景回归使用已有素材夹具，首启引导也应来自同一状态，不能透传空白后端。
+  await page.route('**/api/load_workflow_launcher_state', (route) => route.fulfill({
+    json: { completedAt: null, dismissedAt: null, eligibleForFirstRun: false, instances: [], mode: 'off', onboardingVersion: 1 },
+  }))
   await page.route('**/api/access_status', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) }),
   )
@@ -1269,12 +1273,15 @@ test('material detail renders major Mermaid types and keeps large diagrams reada
   expect(actorAlignment.every(({ centered, contained }) => centered && contained)).toBe(true)
 
   await sequenceDiagram.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+  const fullscreenTrigger = sequenceDiagram.getByRole('button', { name: '全屏查看时序图' })
+  // 先让按钮进入可点击区域，避免把 Playwright 点击前的自动滚动算成全屏恢复偏移。
+  await fullscreenTrigger.scrollIntoViewIfNeeded()
   const detailBody = dialog.locator('.material-detail-body')
   const inlineLayout = await sequenceDiagram.evaluate((element) => ({
     height: element.getBoundingClientRect().height,
     scrollTop: element.closest('.material-detail-body')?.scrollTop ?? 0,
   }))
-  await sequenceDiagram.getByRole('button', { name: '全屏查看时序图' }).click()
+  await fullscreenTrigger.click()
   const fullscreenDiagram = page.locator('[data-mermaid-fullscreen]')
   await expect(fullscreenDiagram).toBeVisible()
   const placeholder = dialog.locator('.display-mermaid-placeholder')
@@ -1300,6 +1307,8 @@ test('material detail renders major Mermaid types and keeps large diagrams reada
 
   await sequenceDiagram.getByRole('button', { name: '全屏查看时序图' }).click()
   await expect(page.locator('[data-mermaid-fullscreen]')).toBeVisible()
+  // 工具提示的 Escape 只收起提示；将键盘焦点移到画布，再验证全屏的关闭行为。
+  await page.locator('[data-mermaid-fullscreen] .display-mermaid-viewport').focus()
   await page.keyboard.press('Escape')
   await expect(page.locator('[data-mermaid-fullscreen]')).toHaveCount(0)
   await expect(dialog).toBeVisible()
@@ -1853,17 +1862,19 @@ test('mobile focus reading keeps long selections and the final text inside the v
 })
 
 test('reading annotation pages preserve navigation, editing and deletion', async ({ page }) => {
-  await mockApp(page)
+  // 正文必须实际溢出阅读区域，末页书签才能验证滚动定位，而不只是分页切换。
+  const readingText = Array.from({ length: 8 }, () => SECTIONED_DETAIL).join('\n\n')
+  await mockApp(page, { sectionText: readingText })
   const state = { status: 'unread', progress: 0, positionOffset: 0, positionLabel: '', summary: '', reviewQuestions: [], insightsHash: null, lastReadAt: null, completedAt: null, updatedAt: null }
   const annotations = Array.from({ length: 101 }, (_, index) => ({
     id: index + 1, itemId: 1, annotationType: 'bookmark',
-    startOffset: Math.floor((index + 1) * SECTIONED_DETAIL.length / 102),
-    endOffset: Math.floor((index + 1) * SECTIONED_DETAIL.length / 102),
+    startOffset: Math.floor((index + 1) * readingText.length / 102),
+    endOffset: Math.floor((index + 1) * readingText.length / 102),
     excerpt: '', note: `书签备注 ${index + 1}`, color: '', createdMaterialItemId: null,
     createdHistoryId: null, createdAt: FIXTURE_DATE, updatedAt: FIXTURE_DATE,
   }))
   await page.route('**/api/get_reading_workspace', (route) => route.fulfill({
-    json: { itemId: 1, textLength: SECTIONED_DETAIL.length, insightsStale: false, state, annotations },
+    json: { itemId: 1, textLength: readingText.length, insightsStale: false, state, annotations },
   }))
   await page.route('**/api/load_material_relations', (route) => route.fulfill({ json: [] }))
   await page.route('**/api/save_reading_progress', (route) => route.fulfill({ json: { state } }))
@@ -1884,6 +1895,7 @@ test('reading annotation pages preserve navigation, editing and deletion', async
   const dialog = page.locator('.material-detail-dialog')
   await dialog.getByRole('radio', { name: '阅读', exact: true }).click()
   const reader = dialog.locator('.reading-document')
+  await expect.poll(() => reader.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
   const list = dialog.locator('.reading-annotation-list').first()
   const pagination = dialog.getByLabel('标注分页')
   await expect(list.locator('.reading-annotation-row')).toHaveCount(50)

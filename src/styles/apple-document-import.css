@@ -1441,6 +1441,16 @@
 .document-import-dialog:not(.pdf-fullscreen-dialog) .pdf-range-row .pdf-zoom-controls > :is(.native-action-button, .native-icon-action, span),
 .document-import-dialog:not(.pdf-fullscreen-dialog) .pdf-range-row .pdf-zoom-presets > .native-action-button { flex: 0 0 auto; width: auto; min-width: max(var(--apple-control-height), calc((100% - 48px) / 9)); height: max(36px, var(--apple-control-height)); padding: 0; }
 
+/* 按钮本身保留完整触控尺寸，避免额外命中区在窄屏和大字号下撑出滚动宽度。 */
+.document-preview-seed-row > .native-icon-action,
+.document-import-dialog:not(.pdf-fullscreen-dialog) .pdf-range-row .pdf-zoom-controls > .native-icon-action {
+  width: var(--apple-touch-height);
+  min-width: var(--apple-touch-height);
+  min-height: var(--apple-touch-height);
+}
+.document-preview-seed-row > .native-icon-action::before,
+.document-import-dialog:not(.pdf-fullscreen-dialog) .pdf-range-row .pdf-zoom-controls > .native-icon-action::before { inset: 0; }
+
 .document-pdf-workbench > .pdf-slice-actions {
   max-height: 172px;
   display: grid;

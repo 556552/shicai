@@ -664,12 +664,15 @@ function MermaidDiagramReader({
   const fullscreenButtonRef = useRef<HTMLButtonElement | null>(null)
   const [fullscreenPlaceholderHeight, setFullscreenPlaceholderHeight] = useState(0)
   const restoreFullscreenFocusRef = useRef(false)
+  const fullscreenScrollRef = useRef<{ element: HTMLElement; top: number; left: number } | null>(null)
   const activeState = state
   const closeFullscreen = useCallback(() => {
     restoreFullscreenFocusRef.current = true
     setFullscreen(false)
   }, [])
   const openFullscreen = useCallback(() => {
+    const scrollRoot = figureRef.current ? nearestMarkdownScrollRoot(figureRef.current) : null
+    fullscreenScrollRef.current = scrollRoot ? { element: scrollRoot, top: scrollRoot.scrollTop, left: scrollRoot.scrollLeft } : null
     setFullscreenPlaceholderHeight(Math.ceil(figureRef.current?.getBoundingClientRect().height ?? 0))
     setFullscreen(true)
   }, [])
@@ -770,6 +773,13 @@ function MermaidDiagramReader({
     if (fullscreen || !restoreFullscreenFocusRef.current) return
     const frame = window.requestAnimationFrame(() => {
       fullscreenButtonRef.current?.focus({ preventScroll: true })
+      // WebKit 在占位与图表换回时仍可能调整滚动锚点，随焦点一起恢复原阅读位置。
+      const scroll = fullscreenScrollRef.current
+      if (scroll?.element.isConnected) {
+        scroll.element.scrollTop = scroll.top
+        scroll.element.scrollLeft = scroll.left
+      }
+      fullscreenScrollRef.current = null
       restoreFullscreenFocusRef.current = false
     })
     return () => window.cancelAnimationFrame(frame)

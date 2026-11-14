@@ -204,7 +204,8 @@ export function LibraryFileViewer({ fileId, onClose, onNotice, onChanged, onExtr
     setBusy(true)
     setAttachmentError('')
     try { await onAttach(files, fileId, role, directories); setAttachmentError('') }
-    catch (reason) { const message = errorMessage(reason); setAttachmentError(message); notice.current?.(message) }
+    // 查看器内已保留错误；不重复弹出会遮挡上传队列重试的全局通知。
+    catch (reason) { setAttachmentError(errorMessage(reason)) }
     // 部分成功也刷新资源；上传操作错误独立保留，不被详情续期或正文重试清掉。
     finally { await reload(); setBusy(false); onChanged?.() }
   }

@@ -91,6 +91,10 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
   let data = baseAppData()
   let addItemsAttempts = 0
 
+  // 回收站验证已有工作区，不让隔离后端的首次引导异步遮挡治理操作。
+  await page.route('**/api/load_workflow_launcher_state', (route) => route.fulfill({
+    json: { completedAt: null, dismissedAt: null, eligibleForFirstRun: false, instances: [], mode: 'off', onboardingVersion: 1 },
+  }))
   await page.route('**/api/access_status', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ required: false, authenticated: true }) }),
   )

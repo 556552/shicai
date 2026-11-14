@@ -374,6 +374,8 @@
   }
 
   .reading-document {
+    /* 纵向工作区高度自适应时保留正文视口，书签定位和阅读进度依赖其内部滚动。 */
+    flex: none;
     height: min(68vh, 720px);
   }
 

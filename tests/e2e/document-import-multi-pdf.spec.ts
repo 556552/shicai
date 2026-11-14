@@ -952,6 +952,12 @@ test('document import keeps long sources readable and scaled tools reachable', a
     await source.press('Home')
     const seed = dialog.locator('.document-preview-seed-row')
     await expect.poll(() => seed.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+    // 消除溢出时仍保留随字号缩放的完整触控目标。
+    expect(await seed.locator('.native-icon-action').evaluate(button => {
+      const bounds = button.getBoundingClientRect()
+      const touchHeight = parseFloat(getComputedStyle(document.documentElement).fontSize) * 2.75
+      return bounds.width >= touchHeight && bounds.height >= touchHeight
+    })).toBe(true)
     const zoom = dialog.locator('.pdf-range-row .pdf-zoom-controls')
     await zoom.scrollIntoViewIfNeeded()
     expect(await zoom.locator('button').evaluateAll(buttons => buttons.filter(button => button.scrollWidth > button.clientWidth + 1).map(button => button.textContent))).toEqual([])
