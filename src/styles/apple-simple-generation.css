@@ -41,6 +41,35 @@
 .temporary-material-image-file { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--apple-space-2); padding: var(--apple-space-1) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
 .temporary-material-image-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--apple-type-subheadline); }
 .temporary-material-save-tree { max-height: min(360px, 42dvh); overflow: auto; }
+/* 新建位置使用紧凑子窗；原生单选保留键盘操作，卡片只负责视觉反馈。 */
+/* 子窗在窄屏也按内容居中，覆盖通用全屏弹层规则并保留安全区。 */
+body .native-dialog-overlay:has(> .native-dialog.generator-core-dialog.temporary-material-create-dialog) { align-items: center; padding: calc(var(--apple-space-4) + var(--apple-safe-area-top)) calc(var(--apple-space-4) + var(--apple-safe-area-right)) calc(var(--apple-space-4) + var(--apple-safe-area-bottom)) calc(var(--apple-space-4) + var(--apple-safe-area-left)); background: var(--apple-overlay); }
+body .native-dialog.generator-core-dialog.temporary-material-create-dialog { width: min(480px, 100%); height: auto; min-height: 0; max-height: calc(100dvh - 32px - var(--apple-safe-area-top) - var(--apple-safe-area-bottom)); border-radius: var(--apple-radius-dialog); }
+.temporary-material-create-dialog > :is(.native-dialog-header, .native-dialog-body) { padding: var(--apple-space-5); }
+.temporary-material-create-dialog .native-dialog-title { font-size: var(--apple-type-title-2); }
+.temporary-material-create-dialog > .native-dialog-footer { justify-content: flex-end; padding-inline: var(--apple-space-5); }
+.temporary-material-create-dialog > .native-dialog-footer > button { min-width: 88px; }
+.temporary-material-create-path { display: flex; align-items: flex-start; gap: var(--apple-space-1-5); margin-top: var(--apple-space-1); overflow-wrap: anywhere; }
+.temporary-material-create-path > svg { flex: 0 0 auto; margin-top: var(--apple-space-0-5); }
+.temporary-material-create-form { display: grid; gap: var(--apple-space-5); min-width: 0; }
+.temporary-material-kind-picker { margin: 0; padding: 0; border: 0; min-width: 0; }
+.temporary-material-kind-picker legend, .temporary-material-create-name { font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-medium); }
+.temporary-material-kind-picker legend { margin-bottom: var(--apple-space-2); padding: 0; }
+.temporary-material-kind-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--apple-space-3); }
+.temporary-material-kind-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: var(--apple-space-1); min-width: 0; padding: var(--apple-space-3-5); border: 1px solid var(--apple-separator); border-radius: var(--apple-radius-card); background: var(--apple-surface); cursor: pointer; }
+.temporary-material-kind-option > svg { color: var(--apple-text-secondary); margin-bottom: var(--apple-space-2); }
+.temporary-material-kind-option > input[type='radio'] { appearance: auto; align-self: start; width: 20px; height: 20px; min-height: 0; margin: var(--apple-space-1) 0 0; padding: 0; border: 0; box-shadow: none; accent-color: var(--apple-accent); cursor: inherit; }
+.temporary-material-kind-option > :is(strong, small) { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.temporary-material-kind-option > strong { font-size: var(--apple-type-subheadline); font-weight: var(--apple-weight-semibold); }
+.temporary-material-kind-option > small { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); line-height: var(--apple-leading-compact); }
+.temporary-material-kind-option:has(input:checked) { border-color: var(--apple-selected); background: var(--apple-selected-soft); }
+.temporary-material-kind-option:has(input:checked) > svg { color: var(--apple-accent); }
+.temporary-material-kind-option:has(input:focus-visible) { box-shadow: var(--apple-focus-ring); }
+.temporary-material-kind-option:has(input:disabled) { cursor: default; opacity: var(--apple-disabled-opacity, .5); }
+.temporary-material-kind-option:not(:has(input:disabled, input:checked)):hover { background: var(--apple-control-hover); }
+.temporary-material-create-name { display: grid; gap: var(--apple-space-2); min-width: 0; }
+.temporary-material-create-name > input { width: 100%; min-width: 0; }
+.temporary-material-create-form > .simple-generation-error { margin: 0; }
 @media (max-width: 680px) {
   .simple-generation-workspace { grid-template-columns: minmax(0, 1fr); }
   .simple-generation-panel textarea { min-height: 120px; }

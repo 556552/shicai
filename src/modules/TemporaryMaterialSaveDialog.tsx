@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { CategoryOutline, DialogPortal, NativeButton, NativeCheckbox, NativeDialog, NativeSelectField, NativeTextField } from '../ui/native'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { CategoryOutline, DialogPortal, NativeButton, NativeCheckbox, NativeDialog, NativeTextField } from '../ui/native'
+import { NativeRadio } from '../ui/NativeRadio'
 import { createMaterialCategoryIndex } from '../materialLibraryCategories'
 import { errorMessage, randomId, type MaterialCategory, type MaterialGroup } from './appSupport'
 import { useMaterialBackend } from './backendHooks'
 import { materialLibraryOutlineIndex, materialLibraryOutlineNodes } from './materialLibraryOutline'
 import type { TemporaryMaterial } from './simpleGeneration'
+import { MaterialCategoryIcon, MaterialLibraryIcon } from './materialOutlineIcons'
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
 import { createTemporaryMaterialSaveAttempt, saveTemporaryMaterialAttempt, temporaryMaterialRequestRejected, validateTemporaryMaterialSaveItems, type TemporaryMaterialSaveState } from './temporaryMaterialSave'
 
@@ -25,9 +27,15 @@ type PositionCreation = {
   categoryId: number | null; path: string; hasRequested: boolean; canReset: boolean
 }
 
+const POSITION_CREATION_TYPES = [
+  { value: 'category', label: '目录', description: '整理目录与素材库', icon: MaterialCategoryIcon },
+  { value: 'parent', label: '一级素材库', description: '集中管理多个子素材库', icon: MaterialLibraryIcon },
+] as const
+
 /** 沿用素材库的分类/父子库树；关闭后保留未确认批次，重开仍可安全重试。 */
 export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, categories, disabled, onClose, onComplete, onLibrarySaved }: TemporaryMaterialSaveDialogProps) {
   const backend = useMaterialBackend()
+  const creationTypeId = useId()
   const { session, onChange: setSession } = saveState
   const [selectedKey, setSelectedKey] = useState<string | null>(() => session?.attempt ? `library:${session.attempt.groupId}` : null)
   const [branches, setBranches] = useState<ReadonlyMap<string, boolean>>(() => new Map())
@@ -213,13 +221,22 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
       }}>重新选择位置</NativeButton> : null}
     </div>
   </NativeDialog>
-    {createOpen ? <NativeDialog className="generator-core-dialog simple-generation-edit-dialog" label="新建保存位置" title="新建保存位置" description={`所属目录：${positionCreation?.path ?? categoryIndex.path(categoryId)}`} closeBehavior="navigate" data-dialog-busy={busy} onClose={closeCreation} footer={<>
+    {createOpen ? <NativeDialog className="generator-core-dialog simple-generation-edit-dialog temporary-material-create-dialog" label="新建保存位置" title="新建保存位置" description={<span className="temporary-material-create-path"><MaterialCategoryIcon size={16} aria-hidden="true" /><span>所属目录：{positionCreation?.path ?? categoryIndex.path(categoryId)}</span></span>} closeBehavior="navigate" data-dialog-busy={busy} onClose={closeCreation} footer={<>
       <NativeButton className="native-action-button" disabled={busy} onClick={closeCreation}>取消</NativeButton>
       <NativeButton className="native-action-button primary" busy={busy} disabled={disabled || !name.trim() || (!positionCreation && !positionAvailable)} onClick={() => void createDestination()}>创建</NativeButton>
     </>}>
-      <div className="simple-generation-edit-form">
-        <NativeSelectField label="新建类型" value={createKind} disabled={positionLocked} onChange={(value) => { setCreateKind(value); setPositionCreation(null) }} options={[{ value: 'category', label: '目录' }, { value: 'parent', label: '一级素材库' }]} />
-        <label>新{creationLabel}名称<NativeTextField aria-label={`新${creationLabel}名称`} value={name} maxLength={80} disabled={positionLocked} onChange={(event) => { setName(event.target.value); setPositionCreation(null) }} /></label>
+      <div className="temporary-material-create-form">
+        <fieldset className="temporary-material-kind-picker">
+          <legend>新建类型</legend>
+          <div className="temporary-material-kind-options">
+            {POSITION_CREATION_TYPES.map(({ value, label, description, icon: Icon }) => <label className="temporary-material-kind-option" key={value}>
+              <Icon size={24} aria-hidden="true" />
+              <NativeRadio name={creationTypeId} value={value} aria-label={label} aria-describedby={`${creationTypeId}-${value}`} checked={createKind === value} tabIndex={createKind === value ? 0 : -1} disabled={positionLocked} onChange={() => { setCreateKind(value); setPositionCreation(null) }} />
+              <strong>{label}</strong><small id={`${creationTypeId}-${value}`}>{description}</small>
+            </label>)}
+          </div>
+        </fieldset>
+        <label className="temporary-material-create-name">新{creationLabel}名称<NativeTextField aria-label={`新${creationLabel}名称`} placeholder={`输入${creationLabel}名称`} data-dialog-autofocus value={name} maxLength={80} disabled={positionLocked} onChange={(event) => { setName(event.target.value); setPositionCreation(null) }} /></label>
         {!positionCreation && !positionAvailable ? <p className="simple-generation-error" role="alert">原保存位置已失效，请取消后重新选择</p> : null}
         {creationError ? <p className="simple-generation-error" role="alert">{creationError}</p> : null}
       </div>
