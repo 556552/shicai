@@ -24,7 +24,7 @@ import {
 } from '../runtime/relation-helpers.mjs'
 import { withNamedLock } from '../utils/named-lock.mjs'
 import { moveLibraryFilesForGroups } from '../runtime/library-file-backup.mjs'
-import { loadMaterialBatchReceipt, materialBatchOutcomes, saveMaterialBatchReceipt } from '../runtime/material-batch-receipts.mjs'
+import { loadMaterialBatchReceipt, loadMaterialBatchReceiptByFingerprint, materialBatchOutcomes, saveMaterialBatchReceipt } from '../runtime/material-batch-receipts.mjs'
 import { normalizeMaterialGroupDescription } from '../../shared/materialGroupDescription.mjs'
 
 // 中文注释：素材库名唯一键冲突转成用户可读提示（sqlite 驱动已把唯一冲突规范为 ER_DUP_ENTRY），与桌面端 MySQL 1062 口径一致。
@@ -1132,10 +1132,12 @@ export function createMaterialsRepository(ctx) {
       const groupId = Number(payload.groupId)
       const entries = Array.isArray(payload.entries) ? payload.entries : []
       const requestId = normalizeClientRequestId(payload.requestId)
-      // 剪贴板重试摘要只依赖原请求，避免素材库字段变更改变摘要；原文和图片元数据也参与校验。
-      const clipboardRequestHash = requestId && payload.clipboardScope
+      // 原请求摘要不依赖当前库规则；普通请求保留既有归一化哈希以兼容旧收据。
+      const rawRequestHash = requestId
         ? sha256(JSON.stringify({ groupId, autoDeduplicate: Boolean(payload.autoDeduplicate), entries }))
         : ''
+      const clipboardRequestHash = payload.clipboardScope ? rawRequestHash : ''
+      const requestFingerprint = payload.clipboardScope ? '' : rawRequestHash
       const clientIds = entries.map((entry) => `${entry?.clientId ?? ''}`.trim()).filter(Boolean)
       if (new Set(clientIds).size !== clientIds.length) throw new Error('客户端条目编号重复')
       if (!entries.length) throw new Error('没有可保存的复杂素材')
@@ -1151,6 +1153,9 @@ export function createMaterialsRepository(ctx) {
       }
 
       const mutation = await withConfiguredConn(async (conn) => {
+        // 事务前只读已提交回执，避免在等待库锁前建立 MySQL RR 快照或改变锁顺序。
+        const confirmed = await loadMaterialBatchReceiptByFingerprint(conn, requestId, requestFingerprint)
+        if (confirmed) return { ...confirmed, mediaChanged: false }
         const actor = actorLabel(req, payload)
         await conn.beginTransaction()
         const writtenPaths = []
@@ -1171,6 +1176,13 @@ export function createMaterialsRepository(ctx) {
             `SELECT g.id, g.field_schema_json, g.archived FROM material_groups g WHERE g.id = ? AND g.content_mode = 'direct' AND ${usableMaterialGroupSql('g', true)} FOR UPDATE`,
             [groupId],
           )
+          // 早读未命中时首个请求可能仍持有库锁；取得锁后先确认它刚提交的回执。
+          const receipt = await loadMaterialBatchReceiptByFingerprint(conn, requestId, requestFingerprint)
+          if (receipt) {
+            await conn.commit()
+            committed = true
+            return { ...receipt, mediaChanged: false }
+          }
           if (!groupRows.length) throw new Error('素材库不存在')
           if (payload.clipboardScope && groupRows[0].archived) throw new Error('素材库已归档，请选择其他素材库；草稿仍保留')
           const fieldSchema = normalizeMaterialFieldSchema(parseJsonObject(groupRows[0].field_schema_json))
@@ -1289,7 +1301,7 @@ export function createMaterialsRepository(ctx) {
               insertedIds: [], insertedValues: [], outcomes: materialBatchOutcomes(requestEntries, new Map(), existingIdsByHash),
             }
             await retainDuplicateSources(result)
-            await saveMaterialBatchReceipt(conn, requestId, requestHash, result)
+            await saveMaterialBatchReceipt(conn, requestId, requestHash, result, requestFingerprint)
             await conn.commit()
             committed = true
             return { ...result, mediaChanged: false }
@@ -1372,7 +1384,7 @@ export function createMaterialsRepository(ctx) {
             outcomes: materialBatchOutcomes(requestEntries, new Map(normalizedEntries.map((entry, index) => [entry.requestIndex, insertedIds[index]])), existingIdsByHash),
           }
           await retainDuplicateSources(result)
-          await saveMaterialBatchReceipt(conn, requestId, requestHash, result)
+          await saveMaterialBatchReceipt(conn, requestId, requestHash, result, requestFingerprint)
           await conn.commit()
           committed = true
           return { ...result, mediaChanged: true }

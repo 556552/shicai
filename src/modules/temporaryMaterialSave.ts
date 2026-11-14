@@ -1,5 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { MAX_IMAGE_UPLOADS_PER_REQUEST } from '../../shared/commandSchemaUtils.mjs'
+import { validateCommandPayload } from '../../shared/commandSchemas.mjs'
+import { sniffImageMimeType } from '../../shared/imageMime.mjs'
 import { BackendResponseError } from '../backend'
 import { complexDraftBatches, materialImagePayloads, randomId, type ComplexMaterialPayload, type MutationResult } from './appSupport'
 import type { useMaterialBackend } from './backendHooks'
@@ -64,17 +66,26 @@ export function createTemporaryMaterialSaveAttempt(items: TemporaryMaterial[], g
     processedCount: 0, savedCount: 0, skippedCount: 0, refreshFailed: false, busy: false, hasRequested: false, canReset: true, maxRequestBytes }
 }
 
-async function prepareBatch(attempt: TemporaryMaterialSaveAttempt, batch: SaveBatch) {
+async function prepareBatch(attempt: TemporaryMaterialSaveAttempt, batch: SaveBatch, batchIndex: number) {
   const entries: ComplexMaterialPayload[] = []
   for (const [index, item] of batch.items.entries()) {
+    // 文件选择器的 MIME 不代表真实内容；共享服务端签名检查，坏图片也必须在落库前发现。
+    for (const file of item.images) {
+      const header = new Uint8Array(await file.slice(0, 12).arrayBuffer())
+      if (sniffImageMimeType(header) !== file.type) throw new Error(`图片内容与格式不一致：${file.name}`)
+    }
     entries.push({ clientId: `${batch.requestId}:${index}`, title: item.title, text: item.value, images: await materialImagePayloads(item.images) })
   }
+  // 与真实传输共用 schema，长文件名等错误在任何写入前暴露，保留草稿可修改。
+  const normalized = validateCommandPayload('add_complex_items', {
+    groupId: attempt.groupId, entries, autoDeduplicate: attempt.autoDeduplicate, requestId: batch.requestId,
+  }).entries
   // 缩略图和 JSON 转义也占请求容量，按实际编码字节拆分，绝不拆散单条素材。
   const encoder = new TextEncoder()
   const prepared: SaveBatch[] = []
   let current: SaveBatch = { items: [], entries: [], requestId: batch.requestId }
   let bytes = 1024
-  for (const [index, entry] of entries.entries()) {
+  for (const [index, entry] of normalized.entries()) {
     const entryBytes = encoder.encode(JSON.stringify(entry)).byteLength + 1
     if (entryBytes + 1024 > attempt.maxRequestBytes) throw new Error('单条素材超过直接保存的请求容量，请减少图片或文本后重试')
     if (bytes + entryBytes > attempt.maxRequestBytes) {
@@ -83,8 +94,7 @@ async function prepareBatch(attempt: TemporaryMaterialSaveAttempt, batch: SaveBa
     current.items.push(batch.items[index]); current.entries!.push(entry); bytes += entryBytes
   }
   prepared.push(current)
-  attempt.batches.splice(attempt.completedBatches, 1, ...prepared)
-  return prepared[0]
+  attempt.batches.splice(batchIndex, 1, ...prepared)
 }
 
 function confirmedCounts(result: MutationResult, entries: ComplexMaterialPayload[], autoDeduplicate: boolean) {
@@ -119,11 +129,15 @@ export async function saveTemporaryMaterialAttempt(attempt: TemporaryMaterialSav
   attempt.busy = true
   try {
     progress()
+    // 临时池已有总容量上限；仅编码一次并预检全部批次，避免后段坏数据把已落库会话锁死。
+    for (let index = attempt.completedBatches; index < attempt.batches.length; index += 1) {
+      checkScope()
+      const batch = attempt.batches[index]
+      if (!batch.entries) await prepareBatch(attempt, batch, index)
+    }
     while (attempt.completedBatches < attempt.batches.length) {
       checkScope()
-      let batch = attempt.batches[attempt.completedBatches]
-      if (!batch.entries) batch = await prepareBatch(attempt, batch)
-      checkScope()
+      const batch = attempt.batches[attempt.completedBatches]
       const entries = batch.entries!
       const firstRequest = !attempt.hasRequested
       attempt.hasRequested = true; attempt.canReset = false

@@ -264,6 +264,8 @@ test('a changed dataset releases the pending save and starts a new request for t
   const save = panel.getByRole('button', { name: '保存到素材库', exact: true })
   await expect(save).toBeEnabled()
   await save.click()
+  await expect(saveDialog(page).getByRole('button', { name: '永久保存', exact: true })).toBeDisabled()
+  await expect(saveDialog(page)).toContainText('请选择目录、大素材库或小素材库。')
   await expand(saveDialog(page), '工作')
   await expand(saveDialog(page), '分层大库')
   await choosePosition(page, '目标小库')
@@ -277,4 +279,44 @@ test('a changed dataset releases the pending save and starts a new request for t
   expect(writes[1].entries.map((entry) => entry.text)).toEqual(['当前临时素材'])
   await expect(panel).toContainText('已永久保存 1 条素材')
   await expect(panel.getByText('暂存 1 条素材', { exact: true })).toBeVisible()
+})
+
+test('a save completed before a dataset change cannot close the new dialog after its refresh returns', async ({ page }) => {
+  const { panel, state } = await openSimple(page)
+  await page.route('**/api/add_complex_items', async (route) => {
+    const payload = route.request().postDataJSON() as SavePayload
+    await route.fulfill({ json: receipt(payload, state.data) })
+  })
+  let releaseRefresh!: () => void
+  const refreshGate = new Promise<void>((resolve) => { releaseRefresh = resolve })
+  let refreshStarted = false
+  await page.route('**/api/load_app_data', async (route) => {
+    refreshStarted = true
+    await refreshGate
+    await route.fulfill({ json: state.data })
+  })
+  await addLines(panel, '旧数据集的保存')
+  await panel.getByRole('button', { name: '保存到素材库', exact: true }).click()
+  await expand(saveDialog(page), '工作')
+  await choosePosition(page, '直接大库')
+  try {
+    await saveDialog(page).getByRole('button', { name: '永久保存', exact: true }).click()
+    await expect.poll(() => refreshStarted).toBe(true)
+    // 写入已确认，但刷新仍在等待；此时切换工作区，旧完成通知必须失效。
+    await page.evaluate(() => {
+      localStorage.setItem('random-token-studio:offline-queue-dataset-generation-v1', 'temporary-save-refresh-new-dataset')
+      window.dispatchEvent(new Event('random-token-studio:offline-queue-scope-changed'))
+    })
+    const refreshed = page.waitForResponse((response) => response.url().endsWith('/api/load_app_data'))
+    releaseRefresh()
+    await (await refreshed).finished()
+    await expect(saveDialog(page).getByRole('button', { name: '取消', exact: true })).toBeEnabled()
+    await expand(saveDialog(page), '工作')
+    await expand(saveDialog(page), '分层大库')
+    await choosePosition(page, '目标小库')
+    await expect(saveDialog(page).getByRole('button', { name: '永久保存', exact: true })).toBeEnabled()
+    await expect(saveDialog(page).getByText('保存位置：工作 › 分层大库 › 目标小库', { exact: true })).toBeVisible()
+    await saveDialog(page).getByRole('button', { name: '取消', exact: true }).click()
+    await expect(panel).not.toContainText('已永久保存')
+  } finally { releaseRefresh() }
 })

@@ -1,0 +1,1 @@
+export function sniffImageMimeType(buffer: Uint8Array): 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' | null

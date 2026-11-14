@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MAX_IMAGE_UPLOADS_PER_REQUEST } from '../../shared/commandSchemaUtils.mjs'
+import { validateCommandPayload } from '../../shared/commandSchemas.mjs'
 import { BackendResponseError } from '../backend'
 import type { ComplexMaterialPayload, MutationResult } from './appSupport'
 import type { TemporaryMaterial } from './simpleGeneration'
@@ -9,6 +10,7 @@ const fixture = vi.hoisted(() => ({ scope: 'temporary-save-workspace', imagePayl
 vi.mock('./offlineQueueScope', () => ({ offlineQueueScope: () => fixture.scope }))
 vi.mock('./appSupport', async (original) => ({ ...await original<typeof import('./appSupport')>(), materialImagePayloads: fixture.imagePayloads }))
 
+const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const item = (id: number, value = `素材 ${id}`, images: File[] = []): TemporaryMaterial => ({ id, value, title: '', images })
 function receipt(entries: ComplexMaterialPayload[], duplicate = false): MutationResult {
   const outcomes = entries.map((entry, index) => ({ clientId: entry.clientId!, status: duplicate ? 'duplicate' as const : 'saved' as const, itemId: index + 1 }))
@@ -18,7 +20,7 @@ const backend = () => ({ addComplexItems: vi.fn<(groupId: number, entries: Compl
 
 beforeEach(() => {
   fixture.scope = 'temporary-save-workspace'
-  fixture.imagePayloads.mockReset().mockImplementation((files: File[]) => Promise.resolve(files.map((file) => ({ fileName: file.name, mimeType: file.type, dataBase64: 'data:image/png;base64,YQ==' }))))
+  fixture.imagePayloads.mockReset().mockImplementation((files: File[]) => Promise.all(files.map(async (file) => ({ fileName: file.name, mimeType: file.type, dataBase64: `data:${file.type};base64,${Buffer.from(await file.arrayBuffer()).toString('base64')}` }))))
 })
 
 describe('temporary material permanent save', () => {
@@ -39,7 +41,7 @@ describe('temporary material permanent save', () => {
   })
 
   it('resumes after a lost response with frozen image payload and the same request ID', async () => {
-    const image = new File(['picture'], 'source.png', { type: 'image/png' })
+    const image = new File([pngHeader], 'source.png', { type: 'image/png' })
     const materials = Array.from({ length: 2501 }, (_, index) => item(index, `内容 ${index}`))
     materials[2500] = item(2500, '图片内容', [image])
     const attempt = createTemporaryMaterialSaveAttempt(materials, 7)
@@ -63,7 +65,7 @@ describe('temporary material permanent save', () => {
   })
 
   it('bounds cumulative images and refuses one oversized item before saving any batch', async () => {
-    const image = new File(['a'], 'a.png', { type: 'image/png' })
+    const image = new File([pngHeader], 'a.png', { type: 'image/png' })
     const service = backend()
     const materials = [item(1, '', Array.from({ length: 80 }, () => image)), item(2, '', Array.from({ length: 80 }, () => image))]
     await saveTemporaryMaterialAttempt(createTemporaryMaterialSaveAttempt(materials, 1), service)
@@ -78,6 +80,61 @@ describe('temporary material permanent save', () => {
     expect(service.addComplexItems).toHaveBeenCalledTimes(2)
     await expect(saveTemporaryMaterialAttempt(createTemporaryMaterialSaveAttempt([item(1, '字'.repeat(2000))], 1, false, { maxRequestBytes: 4096 }), service)).rejects.toThrow('单条素材超过')
     expect(service.addComplexItems).toHaveBeenCalledTimes(2)
+  })
+
+  it('checks every batch before writing so a late oversized item remains editable', async () => {
+    const service = backend()
+    const materials = Array.from({ length: 2501 }, (_, index) => item(index))
+    materials[2500] = item(2500, '字'.repeat(2000))
+    const attempt = createTemporaryMaterialSaveAttempt(materials, 1, false, { maxRequestBytes: 4096 })
+    await expect(saveTemporaryMaterialAttempt(attempt, service)).rejects.toThrow('单条素材超过')
+    expect(service.addComplexItems.mock.calls.length).toBe(0)
+    expect(attempt.canReset).toBe(true)
+    expect(attempt.hasRequested).toBe(false)
+    materials[2500] = item(2500, '已缩短')
+    await expect(saveTemporaryMaterialAttempt(createTemporaryMaterialSaveAttempt(materials, 1), service)).resolves.toMatchObject({ savedCount: 2501 })
+  })
+
+  it('validates late image metadata before any backend request and allows a corrected attempt', async () => {
+    const service = backend()
+    service.addComplexItems.mockImplementation((groupId, entries, autoDeduplicate, requestId) => {
+      // 真实传输层也会执行此校验；这里验证 helper 在标记发送之前已覆盖整批数据。
+      validateCommandPayload('add_complex_items', { groupId, entries, autoDeduplicate, requestId })
+      return Promise.resolve(receipt(entries))
+    })
+    const materials = Array.from({ length: 2501 }, (_, index) => item(index))
+    materials[2500] = item(2500, '', [new File([pngHeader], `${'a'.repeat(241)}.png`, { type: 'image/png' })])
+    const attempt = createTemporaryMaterialSaveAttempt(materials, 1)
+    await expect(saveTemporaryMaterialAttempt(attempt, service)).rejects.toThrow('文件名 过长')
+    expect(service.addComplexItems.mock.calls.length).toBe(0)
+    expect(attempt.canReset).toBe(true)
+    expect(attempt.hasRequested).toBe(false)
+    materials[2500] = item(2500, '', [new File([pngHeader], 'picture.png', { type: 'image/png' })])
+    await expect(saveTemporaryMaterialAttempt(createTemporaryMaterialSaveAttempt(materials, 1), service)).resolves.toMatchObject({ savedCount: 2501 })
+  })
+
+  it('rejects a disguised image in a later batch before saving any items', async () => {
+    const service = backend()
+    const materials = Array.from({ length: 2501 }, (_, index) => item(index))
+    materials[2500] = item(2500, '', [new File(['not a PNG'], 'disguised.png', { type: 'image/png' })])
+    const attempt = createTemporaryMaterialSaveAttempt(materials, 1)
+    await expect(saveTemporaryMaterialAttempt(attempt, service)).rejects.toThrow('图片内容与格式不一致：disguised.png')
+    expect(service.addComplexItems.mock.calls.length).toBe(0)
+    expect(attempt.canReset).toBe(true)
+    materials[2500] = item(2500, '', [new File([pngHeader], 'picture.png', { type: 'image/png' })])
+    await expect(saveTemporaryMaterialAttempt(createTemporaryMaterialSaveAttempt(materials, 1), service)).resolves.toMatchObject({ savedCount: 2501 })
+  })
+
+  it.each([
+    ['image/png', pngHeader],
+    ['image/jpeg', new Uint8Array([0xff, 0xd8, 0xff])],
+    ['image/webp', new TextEncoder().encode('RIFF0000WEBP')],
+    ['image/gif', new TextEncoder().encode('GIF87a')],
+    ['image/gif', new TextEncoder().encode('GIF89a')],
+  ])('accepts the shared server signature for %s', async (mimeType, header) => {
+    const service = backend()
+    const image = new File([header], 'image', { type: mimeType })
+    await expect(saveTemporaryMaterialAttempt(createTemporaryMaterialSaveAttempt([item(1, '', [image])], 1), service)).resolves.toMatchObject({ savedCount: 1 })
   })
 
   it('counts explicit duplicates only when deduplication is enabled', async () => {

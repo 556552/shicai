@@ -1,10 +1,11 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CategoryOutline, DialogPortal, NativeButton, NativeCheckbox, NativeDialog, NativeTextField } from '../ui/native'
 import { createMaterialCategoryIndex } from '../materialLibraryCategories'
 import { errorMessage, type MaterialCategory, type MaterialGroup } from './appSupport'
 import { useMaterialBackend } from './backendHooks'
 import { materialLibraryOutlineIndex, materialLibraryOutlineNodes } from './materialLibraryOutline'
 import type { TemporaryMaterial } from './simpleGeneration'
+import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
 import { createTemporaryMaterialSaveAttempt, saveTemporaryMaterialAttempt, type TemporaryMaterialSaveState } from './temporaryMaterialSave'
 
 type TemporaryMaterialSaveDialogProps = {
@@ -32,6 +33,15 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
   const [error, setError] = useState('')
   const [processed, setProcessed] = useState(session?.attempt.processedCount ?? 0)
   const pending = useRef(false)
+  useEffect(() => {
+    const resetTarget = () => {
+      // 不同数据集可能复用同一个库 ID；切换后必须重新明确选择保存位置。
+      setSelectedKey(null); setCreatedGroups([]); setBranches(new Map()); setName('')
+      setError(''); setProcessed(0); setAutoDeduplicate(false)
+    }
+    window.addEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, resetTarget)
+    return () => window.removeEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, resetTarget)
+  }, [])
   const allGroups = useMemo(() => {
     const known = new Set(groups.map((group) => group.id))
     return [...groups, ...createdGroups.filter((group) => !known.has(group.id))]
@@ -90,7 +100,8 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
       // 旧请求迟到时只清理自己的会话，不能覆盖新工作区已经开始的保存。
       setSession((latest) => latest === current ? null : latest); setProcessed(0)
       await refreshLibrary()
-      onComplete(result)
+      // 写入已确认后刷新仍可能跨越工作区切换，旧结果不能关闭新工作区弹窗。
+      if (current.attempt.scope === offlineQueueScope()) onComplete(result)
     } catch (cause) {
       // 未发出写请求的准备错误可返回修改；响应不明时必须沿用原批次确认。
       if (!current || current.attempt.canReset) { setSession((latest) => latest === current ? null : latest); setProcessed(0) }

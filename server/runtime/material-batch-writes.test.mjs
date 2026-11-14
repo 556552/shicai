@@ -73,6 +73,72 @@ function materialsRepositoryHarness(connection, tagAssignments, overrides = {}) 
   })
 }
 
+test('ordinary complex receipts survive required-field changes and library deletion without rewriting', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['临时素材回执'])
+    const groupId = Number(group.insertId)
+    const repository = materialsRepositoryHarness(connection, [], { materialTitle: (title, text) => title || text, materialValue: (text) => text, jsonText: JSON.stringify, mergedTagsJson: () => '[]' })
+    const payload = { groupId, autoDeduplicate: false, requestId: 'temporary-schema-receipt', entries: [{ clientId: 'temporary-1', title: '临时标题', text: '临时正文', images: [] }] }
+    const saved = await repository.add_complex_items(payload, {})
+    await connection.execute('UPDATE material_groups SET field_schema_json = ? WHERE id = ?', [JSON.stringify({ fields: [{ id: 'new', name: '新增必填', type: 'text', required: true }] }), groupId])
+    assert.deepEqual(await repository.add_complex_items(payload, {}), saved)
+    await connection.execute('UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?', [groupId])
+    assert.deepEqual(await repository.add_complex_items(payload, {}), saved)
+    await assert.rejects(repository.add_complex_items({ ...payload, entries: [{ ...payload.entries[0], title: '更改标题' }] }, {}), /不同内容使用/)
+    await assert.rejects(repository.add_complex_items({ ...payload, autoDeduplicate: true }, {}), /不同内容使用/)
+    await assert.rejects(repository.add_complex_items({ ...payload, groupId: groupId + 1 }, {}), /不同内容使用/)
+    const [[count]] = await connection.query('SELECT COUNT(*) AS total FROM material_items WHERE group_id = ?', [groupId])
+    assert.equal(Number(count.total), 1)
+  } finally { await connection.end() }
+})
+
+test('ordinary complex retry rechecks a receipt after acquiring the library lock', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['并发回执确认'])
+    const groupId = Number(group.insertId)
+    const repository = materialsRepositoryHarness(connection, [], { materialTitle: (title, text) => title || text, materialValue: (text) => text, jsonText: JSON.stringify, mergedTagsJson: () => '[]' })
+    const payload = { groupId, autoDeduplicate: false, requestId: 'concurrent-complex-receipt', entries: [{ clientId: 'one', text: '原批次', images: [] }] }
+    const saved = await repository.add_complex_items(payload, {})
+    await connection.execute('UPDATE material_groups SET field_schema_json = ? WHERE id = ?', [JSON.stringify({ fields: [{ id: 'new', name: '新增必填', type: 'text', required: true }] }), groupId])
+    const execute = connection.execute.bind(connection)
+    const begin = connection.beginTransaction.bind(connection)
+    let began = false
+    let receiptReads = 0
+    connection.beginTransaction = async () => { began = true; return begin() }
+    connection.execute = async (sql, values) => {
+      if (sql.startsWith('SELECT result_json FROM material_batch_receipts')) {
+        receiptReads += 1
+        // 模拟首次请求尚未提交：早读必须在事务外，库锁之后的复查才能见到回执。
+        if (receiptReads === 1) { assert.equal(began, false); return [[]] }
+        assert.equal(began, true)
+      }
+      return execute(sql, values)
+    }
+    assert.deepEqual(await repository.add_complex_items(payload, {}), saved)
+    assert.equal(receiptReads, 2)
+  } finally { await connection.end() }
+})
+
+test('ordinary complex retries retain legacy unwrapped receipts and reject changed requests', async () => {
+  const connection = await openMigratedConnection()
+  try {
+    const [group] = await connection.execute('INSERT INTO material_groups (name) VALUES (?)', ['旧格式回执'])
+    const groupId = Number(group.insertId)
+    const repository = materialsRepositoryHarness(connection, [], { materialTitle: (title, text) => title || text, materialValue: (text) => text, jsonText: JSON.stringify, mergedTagsJson: () => '[]' })
+    const payload = { groupId, autoDeduplicate: false, requestId: 'legacy-complex-receipt', entries: [{ clientId: 'legacy-1', title: '旧标题', text: '旧正文', images: [] }] }
+    const saved = await repository.add_complex_items(payload, {})
+    // 旧版仅存归一化摘要与原结果；仍按旧摘要校验，不能把同编号不同内容当成成功。
+    const legacyResult = { ...saved }; delete legacyResult.data
+    await connection.execute('UPDATE material_batch_receipts SET result_json = ? WHERE request_id = ?', [JSON.stringify(legacyResult), payload.requestId])
+    assert.deepEqual(await repository.add_complex_items(payload, {}), saved)
+    await assert.rejects(repository.add_complex_items({ ...payload, entries: [{ ...payload.entries[0], text: '不同正文' }] }, {}), /不同内容使用/)
+    const [[count]] = await connection.query('SELECT COUNT(*) AS total FROM material_items WHERE group_id = ?', [groupId])
+    assert.equal(Number(count.total), 1)
+  } finally { await connection.end() }
+})
+
 test('clipboard client outcomes map same-batch and existing duplicates, and replay survives later changes', async () => {
   const connection = await openMigratedConnection()
   try {
