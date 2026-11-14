@@ -6,7 +6,8 @@ on:
       - 'src/App.tsx'
       - 'src/ui/**'
       - 'src/styles/apple-*.css'
-      - 'src/modules/dialogA11y.ts'
+      # 业务界面主体在 src/modules：只列 dialogA11y.ts 会让模块级 UI 改动绕开像素门禁。
+      - 'src/modules/**'
       - 'scripts/check-native-ui-contract.mjs'
       - 'scripts/check-visual-acceptance.mjs'
       - 'tests/e2e/native-visual-acceptance.spec.ts'
@@ -22,7 +23,8 @@ on:
       - 'src/App.tsx'
       - 'src/ui/**'
       - 'src/styles/apple-*.css'
-      - 'src/modules/dialogA11y.ts'
+      # 业务界面主体在 src/modules：只列 dialogA11y.ts 会让模块级 UI 改动绕开像素门禁。
+      - 'src/modules/**'
       - 'scripts/check-native-ui-contract.mjs'
       - 'scripts/check-visual-acceptance.mjs'
       - 'tests/e2e/native-visual-acceptance.spec.ts'
@@ -63,6 +65,28 @@ jobs:
         if: always()
         with:
           name: native-visual-results
+          path: |
+            test-results
+            playwright-report
+          if-no-files-found: ignore
+
+  # 像素基线必须在与基线生成一致的平台上比对：{platform} 来自宿主 OS，
+  # Linux 与 macOS 的字体栅格化不同，同一份基线跨平台比对必然误报。
+  native-pixel-baseline:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: DISPLAY_SCREENSHOT=1 E2E_SERVER_TIMEOUT=90000 npx playwright test --project=chromium tests/e2e/native-visual-acceptance.spec.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: native-pixel-baseline-results
           path: |
             test-results
             playwright-report

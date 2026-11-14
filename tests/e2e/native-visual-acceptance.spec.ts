@@ -2191,14 +2191,24 @@ test.describe('native visual acceptance', () => {
           await page.addStyleTag({
             content: `
               *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
-              ${process.env.PIXEL_PROBE_REGRESSION === '1' ? '.native-segmented.has-thumb .native-segmented-thumb { width: 1px !important; }' : ''}
             `,
           })
           await page.waitForTimeout(400)
+          // 结果图是异步加载的：不等它解码完，基线会在"有图/无图"之间来回摇摆。
+          // 中文注释：只等本页可见的图片，已解码的才参与比对；加载失败的占位图不阻塞。
+          await page.waitForFunction(() => {
+            const root = document.querySelector('.generator-workspace-page, .material-library-page, .history-page')
+            if (!root) return true
+            const images = Array.from(root.querySelectorAll('img'))
+            return images.every((image) => image.complete)
+          }, undefined, { timeout: 10_000 }).catch(() => undefined)
+          await page.waitForTimeout(200)
           const engineSuffix = browserName === 'webkit' ? '-webkit' : ''
           await expect(page.locator(target.selector)).toHaveScreenshot(
             `page-${target.id}-${theme}${engineSuffix}.png`,
-            { animations: 'disabled', maxDiffPixelRatio: 0.02 },
+            // 整幅画面比对：容差只吸收字体渲染抖动。局部控件几何由同文件的几何断言守住，
+            // 这里负责拦住整体布局漂移（间距、换行、层级错位）。
+            { animations: 'disabled', maxDiffPixelRatio: 0.005 },
           )
         })
       }
@@ -2308,6 +2318,41 @@ test.describe('native visual acceptance', () => {
     expect(personalizationIssues).toEqual([])
     await page.keyboard.press('Escape')
     await expect(page.locator('.system-settings-overlay')).toBeHidden()
+  })
+
+  // 中文注释：运维面板把标题与一组操作按钮放在同一行；可用宽度不足时按钮会压住标题。
+  // 这里按实际几何断言重叠，而不是只看样式里有没有 flex-wrap。
+  test('ops panel keeps its title readable beside the action row', async ({ page }) => {
+    for (const width of [1440, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      await openApp(page)
+      await page.getByLabel('打开设置').click()
+      const dialog = page.getByRole('dialog', { name: '系统设置', exact: true })
+      await expect(dialog).toBeVisible()
+      const level = page.getByRole('combobox', { name: '设置层级', exact: true })
+      if (await level.isVisible()) await level.selectOption('advanced')
+      else await page.getByRole('radio', { name: '高级', exact: true }).click()
+      const ops = page.locator('.ops-panel .memory-section-head')
+      await expect(ops).toBeVisible()
+      const overlap = await ops.evaluate((head) => {
+        const title = head.querySelector('strong')
+        const actions = head.querySelector('.button-row')
+        if (!title || !actions) return { measured: false, overlapPx: 0, overlapY: 0 }
+        const t = title.getBoundingClientRect()
+        const a = actions.getBoundingClientRect()
+        return {
+          measured: true,
+          overlapPx: Math.round(Math.min(t.right, a.right) - Math.max(t.left, a.left)),
+          overlapY: Math.round(Math.min(t.bottom, a.bottom) - Math.max(t.top, a.top)),
+        }
+      })
+      expect(overlap.measured, '运维标题结构缺失').toBe(true)
+      // 中文注释：两个矩形只有横向与纵向同时相交才算真正压住；换行后横向仍会重合（同一左边界）。
+      const reallyOverlaps = overlap.overlapPx > 1 && overlap.overlapY > 1
+      expect(reallyOverlaps, `${width}px 下运维标题被操作条覆盖`).toBe(false)
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+    }
   })
 
   test('history and memory pages keep structured native card layouts', async ({ page }) => {
