@@ -88,6 +88,7 @@ export type GeneratorWorkspaceOverviewProps = {
   onDeleteSmartView: (id: number) => Promise<void>
   onGenerate: () => void
   onImportDocument?: () => void
+  onLibrarySaved?: () => void | Promise<unknown>
   onOpenRules?: () => void
   onPreviewSmartView: (draft: SmartViewDraft) => Promise<SmartViewPreview>
   onSaveSmartView: (draft: SmartViewDraft) => Promise<SmartView>
@@ -119,6 +120,7 @@ export function GeneratorWorkspaceOverview({
   onDeleteSmartView,
   onGenerate,
   onImportDocument,
+  onLibrarySaved,
   onOpenRules,
   onPreviewSmartView,
   onSaveSmartView,
@@ -145,6 +147,7 @@ export function GeneratorWorkspaceOverview({
           <GeneratorSourcePicker
             active={active}
             temporary={temporary}
+            onLibrarySaved={onLibrarySaved}
             categories={categories}
             dbConfig={dbConfig}
             disabled={!statusOk || busy}
@@ -209,6 +212,7 @@ export function GeneratorSourcePicker({
   onSaveSmartView,
   onChange,
   onCloseCategoryDialog,
+  onLibrarySaved,
 }: {
   active?: boolean
   temporary?: GeneratorWorkspaceOverviewProps['temporary']
@@ -229,6 +233,7 @@ export function GeneratorSourcePicker({
   onSaveSmartView: (draft: SmartViewDraft) => Promise<SmartView>
   onChange: (scope: GenerationSourceScope) => boolean | void | Promise<boolean | void>
   onCloseCategoryDialog?: () => void
+  onLibrarySaved?: () => void | Promise<unknown>
 }) {
   // 与素材库工作台共用置顶及手动排序，切换生成入口时不改变用户整理后的顺序。
   const groups = useMemo(() => orderMaterialGroups(sourceGroups, pinnedGroupIds, groupOrderIds), [sourceGroups, pinnedGroupIds, groupOrderIds])
@@ -697,7 +702,7 @@ export function GeneratorSourcePicker({
                   ]}
                 />
               </div>
-              {simpleVisited ? <div className="generator-source-browser" hidden={mode !== 'simple'} style={{ display: mode === 'simple' ? 'block' : 'none', overflow: 'auto' }}><DeferredComponent load={loadSimpleGeneration} componentProps={{ items: temporaryDraft, onChange: setTemporaryDraft, onBusyChange: setTemporaryBusy }} label="简单生成" /></div> : null}
+              {simpleVisited ? <div className="generator-source-browser" hidden={mode !== 'simple'} style={{ display: mode === 'simple' ? 'block' : 'none', overflow: 'auto' }}><DeferredComponent load={loadSimpleGeneration} componentProps={{ items: temporaryDraft, onChange: setTemporaryDraft, onBusyChange: setTemporaryBusy, groups, categories, saveDisabled: disabled, onLibrarySaved }} label="简单生成" /></div> : null}
               {mode === 'simple' ? null : mode === 'smartView' ? <div className="generator-source-browser" style={{ display: 'block', overflow: 'auto' }}>
                 <SmartViewSourcePanel
                   disabled={disabled}

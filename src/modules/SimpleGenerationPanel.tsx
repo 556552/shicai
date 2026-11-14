@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Pencil, Plus, Trash2, X } from 'lucide-react'
+import { Library, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { BufferedTextArea, NativeButton, NativeCheckbox, NativeSegmentedControl, NativeTextField } from '../ui/native'
-import { MAX_COMPLEX_BATCH_BYTES, MAX_GENERATION_COUNT, MAX_IMAGES_PER_MATERIAL, validateMaterialImages } from './appSupport'
+import { MAX_COMPLEX_BATCH_BYTES, MAX_GENERATION_COUNT, MAX_IMAGES_PER_MATERIAL, validateMaterialImages, type MaterialCategory, type MaterialGroup } from './appSupport'
 import { MaterialLinesInput } from './MaterialLinesInput'
 import { TEMPORARY_TEXT_LIMIT, prepareTemporaryMaterialLines, replaceTemporaryMaterial, temporaryImageIdentity, temporaryMaterialKey, temporaryMaterialText, type TemporaryMaterial } from './simpleGeneration'
 import { TemporaryMaterialEditDialog } from './TemporaryMaterialEditDialog'
 import { TemporaryMaterialImagePicker } from './TemporaryMaterialImagePicker'
+import { TemporaryMaterialSaveDialog } from './TemporaryMaterialSaveDialog'
 import '../styles/apple-simple-generation.css'
 
 const PAGE_SIZE = 80
@@ -14,10 +15,14 @@ type SimpleGenerationPanelProps = {
   items: TemporaryMaterial[]
   onChange: (items: TemporaryMaterial[]) => void
   onBusyChange?: (busy: boolean) => void
+  groups?: MaterialGroup[]
+  categories?: MaterialCategory[]
+  saveDisabled?: boolean
+  onLibrarySaved?: () => void | Promise<unknown>
 }
 
-/** 只编辑临时素材草稿，应用后由主生成模块使用统一规则与结果展示。 */
-export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleGenerationPanelProps) {
+/** 编辑临时素材草稿，显式选择保存位置后可永久入库；应用后由主生成模块抽取。 */
+export function SimpleGenerationPanel({ items, onChange, onBusyChange, groups = [], categories = [], saveDisabled = false, onLibrarySaved }: SimpleGenerationPanelProps) {
   const [mode, setMode] = useState<'lines' | 'complex'>('lines')
   const [draft, setDraft] = useState('')
   const [title, setTitle] = useState('')
@@ -30,6 +35,8 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
   const [page, setPage] = useState(0)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<TemporaryMaterial | null>(null)
+  const [saveOpen, setSaveOpen] = useState(false)
+  const [saveVisited, setSaveVisited] = useState(false)
   const addAttempt = useRef(0)
   const pendingAdd = useRef(false)
   const onBusyChangeRef = useRef(onBusyChange)
@@ -114,7 +121,7 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
 
   return <section className="simple-generation-panel" aria-label="简单生成" aria-busy={adding} inert={adding}>
     <div className="simple-generation-intro">
-      <p>添加素材，回到生成页统一抽取。</p>
+      <p>添加素材，回到生成页统一抽取；也可永久保存到素材库。</p>
       <small>临时使用 · 不保存历史</small>
     </div>
     <div className="simple-generation-workspace">
@@ -151,7 +158,10 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
       <section className="simple-generation-materials" aria-label="临时素材">
         <div className="simple-generation-list-heading">
           <div><strong>暂存 {items.length} 条素材</strong><small>支持逐条编辑与删除</small></div>
-          <NativeButton className="native-action-button" onClick={clear}><Trash2 size={16} />清空全部</NativeButton>
+          <span className="button-row" style={{ flexWrap: 'wrap' }}>
+            <NativeButton className="native-action-button" disabled={!items.length || saveDisabled} onClick={() => { setSaveVisited(true); setSaveOpen(true) }}><Library size={16} />保存到素材库</NativeButton>
+            <NativeButton className="native-action-button" onClick={clear}><Trash2 size={16} />清空全部</NativeButton>
+          </span>
         </div>
         {items.length ? <ol ref={listRef}>{items.slice(offset, offset + PAGE_SIZE).map((item, index) => <li className="simple-generation-item" key={item.id}>
           <span className="simple-generation-index">{offset + index + 1}. </span>
@@ -188,6 +198,9 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange }: SimpleG
     </div>
     {error ? <p className="simple-generation-error" role="alert">{error}</p> : null}
     <span className="simple-generation-notice" role="status">{adding ? '正在检查图片内容…' : notice}</span>
+    {saveVisited ? <TemporaryMaterialSaveDialog open={saveOpen} items={items} groups={groups} categories={categories} disabled={saveDisabled} onLibrarySaved={onLibrarySaved} onClose={() => setSaveOpen(false)} onComplete={({ savedCount, skippedCount }) => {
+      setSaveOpen(false); setError(''); setNotice(`已永久保存 ${savedCount} 条素材${skippedCount ? `，跳过 ${skippedCount} 条重复素材` : ''}`)
+    }} /> : null}
     {editing ? <TemporaryMaterialEditDialog key={editing.id} item={editing} onClose={() => setEditing(null)} onSave={(replacement) => {
       onChange(replaceTemporaryMaterial(items, replacement, autoDeduplicate))
       setError(''); setNotice('已修改临时素材')

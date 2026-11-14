@@ -322,6 +322,7 @@ export function createAppWorkspaceViewProps({
           onOpenHistory: () => navigation.openWorkspaceModule('history'),
           overview: {
             ...views.generatorRoute.overview,
+            onLibrarySaved: actions.refreshData,
             onOpenRules: () => {
               navigation.dismissTransientOverlays()
               if (!inspector.view.visible) inspector.actions.toggle()

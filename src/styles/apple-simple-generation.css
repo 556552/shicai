@@ -12,8 +12,8 @@
 .simple-generation-lines .toolbar { padding: 0; margin: 0; border: 0; gap: var(--apple-space-2); flex-wrap: wrap; }
 .simple-generation-composer .button-row { flex-wrap: wrap; }
 .simple-generation-panel textarea { width: 100%; min-height: 200px; resize: vertical; }
-.simple-generation-panel label:not(.native-checkbox), .simple-generation-edit-form label { display: grid; gap: var(--apple-space-1-5); min-width: 0; }
-.simple-generation-panel input:not([type='checkbox']), .simple-generation-edit-form :is(input, textarea) { width: 100%; min-width: 0; }
+.simple-generation-panel label:not(.native-checkbox), .simple-generation-edit-form label:not(.native-checkbox) { display: grid; gap: var(--apple-space-1-5); min-width: 0; }
+.simple-generation-panel input:not([type='checkbox']), .simple-generation-edit-form :is(input:not([type='checkbox']), textarea) { width: 100%; min-width: 0; }
 .simple-generation-list-heading > div, .simple-generation-item-copy { min-width: 0; display: grid; gap: var(--apple-space-1); }
 .simple-generation-list-heading small, .simple-generation-item-copy small, .temporary-material-image-picker small, .simple-generation-notice { color: var(--apple-text-secondary); font-size: var(--apple-type-caption); }
 .simple-generation-materials ol { display: grid; gap: var(--apple-space-1); max-height: min(360px, 44dvh); overflow: auto; margin: 0; padding: 0; list-style: none; }
@@ -40,6 +40,7 @@
 .temporary-material-image-list { display: grid; gap: var(--apple-space-1); max-height: 160px; overflow: auto; list-style: none; margin: 0; padding: 0; }
 .temporary-material-image-file { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--apple-space-2); padding: var(--apple-space-1) var(--apple-space-2); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
 .temporary-material-image-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--apple-type-subheadline); }
+.temporary-material-save-tree { max-height: min(360px, 42dvh); overflow: auto; }
 @media (max-width: 680px) {
   .simple-generation-workspace { grid-template-columns: minmax(0, 1fr); }
   .simple-generation-panel textarea { min-height: 120px; }
