@@ -1,7 +1,8 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { gunzipSync, gzipSync, strFromU8, strToU8, unzipSync } from 'fflate'
+import { gzipSync } from 'node:zlib'
+import { gunzipSync, strFromU8, unzipSync } from 'fflate'
 
 const SOURCE_COMMIT = '4b7fec9777e91e5a42ba8068356284006d48e282'
 const SNAPSHOT_DATE = '2026-08-06'
@@ -259,7 +260,8 @@ if (process.argv.includes('--check')) {
   console.log('Behavior alignment catalog is current: 952 records')
 } else {
   const output = JSON.stringify(await generateCatalog())
-  const compressedOutput = `export default '${Buffer.from(gzipSync(strToU8(output), { level: 9 })).toString('base64')}'`
+  // Node 的压缩器生成更小的标准 gzip；前端仍用原解码器读取同一份权威快照。
+  const compressedOutput = `export default '${gzipSync(output, { level: 9 }).toString('base64')}'`
   await Promise.all([
     writeFile(OUTPUT_PATH, output),
     writeFile(COMPRESSED_OUTPUT_PATH, compressedOutput),

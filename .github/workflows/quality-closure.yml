@@ -7,6 +7,10 @@ on:
       - 'server/**'
       - 'shared/**'
       - 'tests/e2e/**'
+      - 'tests/pwa/**'
+      - 'public/**'
+      - 'scripts/serviceWorkerShell.ts'
+      - 'scripts/run-mysql-tests.mjs'
       - 'scripts/check-performance-budget.mjs'
       - 'scripts/check-performance-guardrails.mjs'
       - 'scripts/check-lazy-chunks.mjs'
@@ -16,6 +20,7 @@ on:
       - 'docs/operations.md'
       - 'performance-budget.json'
       - 'playwright.config.ts'
+      - 'playwright.pwa.config.ts'
       - 'vite.config.ts'
       - 'tsconfig*.json'
       - 'package*.json'
@@ -30,6 +35,10 @@ on:
       - 'server/**'
       - 'shared/**'
       - 'tests/e2e/**'
+      - 'tests/pwa/**'
+      - 'public/**'
+      - 'scripts/serviceWorkerShell.ts'
+      - 'scripts/run-mysql-tests.mjs'
       - 'scripts/check-performance-budget.mjs'
       - 'scripts/check-performance-guardrails.mjs'
       - 'scripts/check-lazy-chunks.mjs'
@@ -39,6 +48,7 @@ on:
       - 'docs/operations.md'
       - 'performance-budget.json'
       - 'playwright.config.ts'
+      - 'playwright.pwa.config.ts'
       - 'vite.config.ts'
       - 'tsconfig*.json'
       - 'package*.json'
@@ -57,10 +67,11 @@ jobs:
         image: ${{ vars.MYSQL_TEST_IMAGE || 'mysql:8.0' }}
         env:
           MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_ROOT_HOST: '%'
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping --silent"
+          --health-cmd="mysqladmin ping --host=127.0.0.1 --protocol=tcp --silent"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=20
@@ -72,6 +83,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm audit --include=dev --audit-level=high
+      - run: node scripts/run-mysql-tests.mjs
+        env:
+          MYSQL_TEST_PORT: 3306
       - run: npm run check:version
       - run: npm run check:sqlite
       - run: npm run check:release

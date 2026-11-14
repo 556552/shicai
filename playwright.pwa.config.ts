@@ -5,7 +5,8 @@ import config from './playwright.config'
 
 if (process.env.E2E_DEV_SERVER === '1') throw new Error('PWA 验收需要生产 dist，不能使用 Vite 开发服务器')
 
-const distDir = process.env.E2E_DIST_DIR ? path.resolve(process.env.E2E_DIST_DIR) : ''
+const workerOnly = process.env.E2E_PWA_WORKER_ONLY === '1'
+const distDir = !workerOnly && process.env.E2E_DIST_DIR ? path.resolve(process.env.E2E_DIST_DIR) : ''
 if (distDir) {
   // 复用正式产物前仍校验它与所属源码的身份，不复制产物或跳过发布校验。
   execFileSync(process.execPath, ['--input-type=module', '-e', `
@@ -26,9 +27,11 @@ const staticServer = distDir ? {
 export default defineConfig({
   ...config,
   testDir: './tests/pwa',
+  // 轻量生命周期夹具直接运行当前 worker；生产壳验收仍要求有效 dist。
+  testMatch: workerOnly ? '**/worker-lifecycle.spec.ts' : undefined,
   workers: 1,
   timeout: 45_000,
   use: { ...config.use, serviceWorkers: 'allow' },
   projects: [{ name: 'chromium-pwa', use: { ...devices['Desktop Chrome'] } }],
-  webServer: staticServer,
+  webServer: workerOnly ? undefined : staticServer,
 })

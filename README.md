@@ -167,7 +167,11 @@ npm run validate:ops
 npm run deploy:cloud
 ```
 
-`npm run test:pwa` 使用独立配置允许 Service Worker，验收生产壳安装、离线新页面启动和 Worker 更新接管；不自动构建，先准备与源码一致的生产 `dist`。可用 `E2E_DIST_DIR` 指向另一检出目录的 `dist`（仍校验构建身份）。浏览器安装 UI、真机及完全退出浏览器后的离线重启仍需人工验收。
+`npm run test:pwa` 使用独立配置允许 Service Worker，验收生产壳安装、离线新页面启动和 Worker 更新接管；不自动构建，先准备与源码一致的生产 `dist`。可用 `E2E_DIST_DIR` 指向另一检出目录的 `dist`（仍校验构建身份）。
+
+测试还包含使用当前 Worker 的两版最小 HTML/JS/CSS 壳：验证持久浏览器完全退出后的离线重启、升级缺少依赖时保留旧版离线壳，以及完整新版接管后的离线启动。只运行这两项可用 `node scripts/run-playwright.mjs E2E_PWA_WORKER_ONLY=1 -- --config=playwright.pwa.config.ts`，不依赖 `dist`。最小壳不能替代完整产品的跨版本发布验收；浏览器安装 UI 和真机仍需人工验收。
+
+`MYSQL_TEST_PORT=测试端口 node scripts/run-mysql-tests.mjs` 会运行所有显式声明 MySQL 测试开关的后端文件；测试连接应指向独立 MySQL 实例，夹具会创建并删除临时数据库。未提供端口时命令直接失败，避免把跳过误当通过。主 CI 已接入此入口。
 
 更多说明：
 
