@@ -64,6 +64,8 @@ test('generator fields retain aligned desktop sizing and tablet touch targets', 
     await mockFeedbackApp(context)
     const page = await context.newPage()
     await page.goto(test.info().project.use.baseURL + '/?workspace=generator', { waitUntil: 'domcontentloaded' })
+    // 先确认应用壳已完成启动，再以原可见性预算检查生成控件几何，避免依赖后台网络空闲。
+    await expect(page.locator('main.app-ready')).toBeVisible()
     await expect(page.locator('.generator-quick-controls')).toBeVisible()
     for (const width of [390, 820, 1024]) {
       await page.setViewportSize({ width, height: 900 })

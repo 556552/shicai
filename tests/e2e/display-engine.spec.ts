@@ -216,14 +216,27 @@ async function mockApp(page: Page) {
   })
 }
 
-test('display engine renders robust result modes', async ({ page }) => {
+async function openGeneratorInspector(page: Page) {
+  const inspector = page.locator('.module-inspector-generator')
+  if (await inspector.isVisible()) return
+  const trigger = page.getByRole('button', { name: '打开检查器', exact: true })
+  if (await trigger.isVisible()) await trigger.click()
+  else {
+    await page.getByRole('button', { name: '更多操作', exact: true }).click()
+    await page.locator('.topbar-more-menu').getByRole('button', { name: '检查器', exact: true }).click()
+  }
+  await expect(inspector).toBeVisible()
+}
+
+test('display engine renders robust result modes', async ({ page }, testInfo) => {
   await mockApp(page)
   await page.addInitScript(() => {
     window.localStorage.setItem('random-token-studio-workspace-module', 'generator')
   })
   await page.goto('/')
+  await expect(page.locator('.app-shell.app-ready')).toBeVisible()
 
-  await page.getByRole('button', { name: '打开检查器' }).click()
+  await openGeneratorInspector(page)
   const inspector = page.locator('#workspace-inspector')
   const generatorPage = inspector.locator('.generator-page')
   const closeInspector = inspector.getByRole('button', { name: '关闭检查器' })
@@ -238,7 +251,7 @@ test('display engine renders robust result modes', async ({ page }) => {
   await expect(resultBox.locator('.media-result-card').first()).toBeVisible()
   await expect(resultBox.locator('.display-field-list, .display-field-table').first()).toBeVisible()
 
-  await page.getByRole('button', { name: '打开检查器' }).click()
+  await openGeneratorInspector(page)
   await modeSelect.selectOption('document')
   await closeInspector.click()
   const documentItem = resultBox.locator('.result-document-item').filter({ has: page.locator('.display-markdown') }).first()
@@ -260,16 +273,26 @@ test('display engine renders robust result modes', async ({ page }) => {
   expect(documentLayout.background).toBe('rgba(0, 0, 0, 0)')
   expect(documentLayout.markdownOverflowY).toBe('visible')
 
-  await page.getByRole('button', { name: '打开检查器' }).click()
+  await openGeneratorInspector(page)
   await modeSelect.selectOption('raw')
   await closeInspector.click()
+  await expect(inspector).toBeHidden()
   await expect(resultBox.locator('.display-raw-text').first()).toBeVisible()
 
   const resultCardSize = await resultBox.locator('.media-result-card').first().evaluate((node) => {
     const rect = node.getBoundingClientRect()
-    return { width: rect.width, height: rect.height }
+    const grid = node.parentElement!
+    const style = getComputedStyle(grid)
+    const box = node.closest('.media-result-box')!
+    return { width: rect.width, height: rect.height, availableWidth: grid.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), gridOverflow: grid.scrollWidth - grid.clientWidth, boxOverflow: box.scrollWidth - box.clientWidth }
   })
-  expect(resultCardSize.width).toBeGreaterThan(300)
+  await testInfo.attach('raw-card-geometry.json', { body: JSON.stringify(resultCardSize), contentType: 'application/json' })
+  // 窄屏扣除容器内边距后可能不足300px，仍须铺满实际内容区并保持无水平溢出。
+  if (testInfo.project.use.isMobile) {
+    expect(Math.abs(resultCardSize.width - resultCardSize.availableWidth)).toBeLessThanOrEqual(1)
+    expect(resultCardSize.gridOverflow).toBeLessThanOrEqual(1)
+    expect(resultCardSize.boxOverflow).toBeLessThanOrEqual(1)
+  } else expect(resultCardSize.width).toBeGreaterThan(300)
   expect(resultCardSize.height).toBeGreaterThan(120)
 
   await page.getByTitle('全屏预览').first().click()

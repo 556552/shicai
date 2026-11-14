@@ -615,13 +615,13 @@ test('material detail closes from keyboard and overlay, then jumps to edit', asy
   await expect(previousImage).toHaveAttribute('aria-keyshortcuts', 'ArrowLeft')
   await expect(nextImage).toHaveAttribute('aria-keyshortcuts', 'ArrowRight')
   const nextImageBox = await nextImage.boundingBox()
-  const compactNavigation = (page.viewportSize()?.width ?? 0) <= 720
-  expect(nextImageBox?.width).toBeGreaterThanOrEqual(compactNavigation ? 44 : 60)
-  expect(nextImageBox?.height).toBeGreaterThanOrEqual(compactNavigation ? 44 : 92)
+  // 当前图片导航独立于工具栏，使用公共44px触控宽度和64px高的纵向目标。
+  expect(nextImageBox?.width).toBeGreaterThanOrEqual(44)
+  expect(nextImageBox?.height).toBeGreaterThanOrEqual(64)
   await page.keyboard.press('ArrowRight')
-  await expect(imageViewer.locator('.image-viewer-stage > img')).toHaveAttribute('alt', 'detail-2.png')
+  await expect(imageViewer.locator('.image-viewer-stage img')).toHaveAttribute('alt', 'detail-2.png')
   await page.keyboard.press('ArrowLeft')
-  await expect(imageViewer.locator('.image-viewer-stage > img')).toHaveAttribute('alt', 'detail.png')
+  await expect(imageViewer.locator('.image-viewer-stage img')).toHaveAttribute('alt', 'detail.png')
   await imageViewer.getByRole('button', { name: '显示工具栏', exact: true }).click()
   await imageViewer.getByRole('button', { name: '放大', exact: true }).click()
   const stage = imageViewer.getByRole('region', { name: '图片预览内容', exact: true })
@@ -637,7 +637,7 @@ test('material detail closes from keyboard and overlay, then jumps to edit', asy
   await nextImage.focus()
   await page.keyboard.press('ArrowRight')
   await expect(image).toHaveAttribute('alt', 'detail-2.png')
-  await imageViewer.getByTitle('关闭').click()
+  await imageViewer.getByRole('button', { name: '关闭图片预览', exact: true }).click()
 
   await page.locator('.material-detail-dialog').getByRole('button', { name: '编辑' }).click()
   await expect(page.locator('.material-editor-dialog')).toBeVisible()
@@ -645,8 +645,19 @@ test('material detail closes from keyboard and overlay, then jumps to edit', asy
   await expectOverlayOnTop(page, '.material-editor-overlay')
 })
 
+async function openDetailOutline(page: Page) {
+  const outline = page.getByRole('navigation', { name: '正文目录', exact: true })
+  if (await outline.isVisible()) return outline
+  await page.locator('.material-detail-dialog').getByRole('button', { name: /^目录 \d+ 项/ }).click()
+  await expect(outline).toBeVisible()
+  return outline
+}
+
 test('material detail shows the complete outline and jumps within the existing scroll body', async ({ page }) => {
-  await mockApp(page, { outlineMode: 'always' })
+  // 紧凑正文在新版宽面板可完整容纳；加长段落保证真正覆盖滚动，标题数量仍为四项。
+  const sectionText = SECTIONED_DETAIL.split('\n').map(line => line.length > 60 ? line.repeat(4) : line).join('\n')
+    .replace('二、保障措施\n', '二、保障措施\n这里引用“一、总体要求”，但它只是正文，不是标题。\n')
+  await mockApp(page, { outlineMode: 'always', sectionText })
   await page.goto('/')
   await openFixtureLibrary(page)
   await page.setViewportSize({ width: 1280, height: 720 })
@@ -655,27 +666,40 @@ test('material detail shows the complete outline and jumps within the existing s
 
   const dialog = page.locator('.material-detail-dialog')
   const body = dialog.locator('.material-detail-body')
-  const outline = dialog.getByRole('navigation', { name: '正文目录' })
+  const outline = await openDetailOutline(page)
   await expect(outline).toBeVisible()
   await expect(outline.locator('li')).toHaveCount(4)
   await expect(outline.getByRole('button', { name: '（一）执行原则' })).toBeVisible()
   await expect(outline.getByRole('heading', { name: '（一）执行原则', level: 2 })).toBeVisible()
   await outline.getByRole('button', { name: '三、验收要求' }).click()
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
-  await expect(outline.getByRole('button', { name: '三、验收要求' })).toHaveAttribute('aria-current', 'location')
   await expect.poll(() => body.evaluate((element) => {
     const active = document.activeElement
     return Boolean(active && element.contains(active))
   })).toBe(true)
+  // 触屏目录选择后关闭Sheet；重新打开以验证相同当前位置，不依赖桌面侧栏常驻。
+  await openDetailOutline(page)
+  await expect(outline.getByRole('button', { name: '三、验收要求' })).toHaveAttribute('aria-current', 'location')
+  await outline.getByRole('button', { name: '一、总体要求', exact: true }).click()
+  await expect.poll(() => body.evaluate(element => {
+    const top = element.querySelector('.media-result-content')!.getBoundingClientRect().top - element.getBoundingClientRect().top
+    const padding = Number.parseFloat(getComputedStyle(element).scrollPaddingTop) || 0
+    return top >= -1 && top <= padding + 1
+  })).toBe(true)
+  await openDetailOutline(page)
   await body.evaluate((element) => { element.scrollTop = 0 })
   await expect(outline.getByRole('button', { name: '一、总体要求' })).toHaveAttribute('aria-current', 'location')
   await body.evaluate((element) => { element.scrollTop = element.scrollHeight })
   await expect(outline.getByRole('button', { name: '三、验收要求' })).toHaveAttribute('aria-current', 'location')
   await body.evaluate((element) => { element.scrollTop = 0 })
+  // 桌面目录展开会收起原工具栏；两种形态均通过既有Escape关闭。
+  await page.keyboard.press('Escape')
+  await expect(outline).toBeHidden()
+  await expect(dialog).toBeVisible()
   const textViewToggle = dialog.getByRole('radiogroup', { name: '正文展示方式' })
   await expect(textViewToggle.getByRole('radio', { name: '自动' })).toHaveAttribute('aria-checked', 'true')
   await textViewToggle.getByRole('radio', { name: '原文' }).click()
-  await expect(dialog.locator('pre.display-raw-text')).toBeVisible()
+  await expect(dialog.locator('.material-detail-copy-source pre')).toBeVisible()
   await textViewToggle.getByRole('radio', { name: 'Markdown' }).click()
   await expect(dialog.locator('.display-markdown')).toBeVisible()
   await textViewToggle.getByRole('radio', { name: '自动' }).click()
@@ -693,6 +717,17 @@ test('material detail shows the complete outline and jumps within the existing s
   expect(overflow).toBeLessThanOrEqual(2)
 })
 
+test('material detail lists a rendered Markdown title only once in the outline', async ({ page }) => {
+  await mockApp(page, { outlineMode: 'always', sectionText: '# 唯一首标题\n\n这是第一段普通正文。\n\n## 第二节\n\n这是后续普通正文。' })
+  await page.goto('/')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').first().click()
+  const outline = await openDetailOutline(page)
+  await expect(outline.locator('li')).toHaveCount(2)
+  await expect(outline.getByRole('button', { name: '唯一首标题', exact: true })).toHaveCount(1)
+  await expect(outline.getByRole('button', { name: '第二节', exact: true })).toHaveCount(1)
+})
+
 test('material detail outline list follows the body scroll position', async ({ page }) => {
   await mockApp(page, { outlineMode: 'always', itemCount: 6 })
   await page.goto('/')
@@ -703,7 +738,7 @@ test('material detail outline list follows the body scroll position', async ({ p
 
   const dialog = page.locator('.material-detail-dialog')
   const body = dialog.locator('.material-detail-body')
-  const outline = dialog.getByRole('navigation', { name: '正文目录' })
+  const outline = await openDetailOutline(page)
   const outlineList = outline.locator('.material-text-outline-list')
   const lastHeading = `长目录第 ${String(LONG_OUTLINE_COUNT).padStart(2, '0')} 节`
   await expect(outline).toBeVisible()
@@ -728,14 +763,12 @@ test('material detail outline list follows the body scroll position', async ({ p
   await expect.poll(activeOutlineVisible).toBe(true)
 })
 
-test('material detail automatically shows a useful outline and honors the off mode', async ({ page }, testInfo) => {
+test('material detail automatically shows a useful outline and honors the off mode', async ({ page }) => {
   await mockApp(page, { outlineMode: 'auto' })
   await page.goto('/')
   await openFixtureLibrary(page)
   await page.locator('.material-display-button').first().click()
-  const outlineTrigger = page.locator('.material-detail-dialog').getByRole('button', { name: /^目录 \d+/ })
-  if (testInfo.project.use.isMobile) await outlineTrigger.click()
-  await expect(page.getByRole('navigation', { name: '正文目录' })).toBeVisible()
+  await openDetailOutline(page)
 
   await page.unrouteAll({ behavior: 'wait' })
   await mockApp(page, { outlineMode: 'off' })
@@ -766,6 +799,7 @@ test('material detail splits major headings and generates selected sections inli
 
   await panel.getByLabel('正文随机生成条数').fill('2')
   await panel.getByLabel('正文随机固定种子').fill('detail-section-seed')
+  await panel.getByRole('checkbox', { name: '允许重复', exact: true }).uncheck()
   await panel.getByRole('button', { name: '随机生成', exact: true }).click()
 
   const results = panel.getByRole('region', { name: '正文随机结果' })
@@ -847,10 +881,11 @@ test('material detail retries failed asset loading and reopens from cache', asyn
   const mixedMaterial = page.locator('.material-display-button').nth(1)
   await expect(mixedMaterial).toBeVisible()
   await mixedMaterial.click()
-  await expect(page.locator('.material-detail-error')).toContainText('附件读取失败')
+  const failure = page.locator('.material-detail-dialog').getByRole('alert').filter({ hasText: '附件读取失败' })
+  await expect(failure).toBeVisible()
   expect(api.detailRequestCount()).toBe(3)
 
-  await page.locator('.material-detail-error').getByRole('button', { name: '重试' }).click()
+  await failure.getByRole('button', { name: '重试', exact: true }).click()
   await expect(page.locator('.material-detail-dialog .media-result-images')).toBeVisible()
   expect(api.detailRequestCount()).toBe(4)
 
@@ -931,6 +966,7 @@ test('material detail explains empty text and protects invalid source snapshots'
   await page.locator('.material-display-button').filter({ hasText: '空正文素材' }).click()
   const dialog = page.locator('.material-detail-dialog')
   await expect(dialog.getByRole('status').filter({ hasText: '暂无正文' })).toBeVisible()
+  await dialog.getByRole('button', { name: '素材信息', exact: true }).click()
   await dialog.getByText('来源快照校验异常').click()
   await expect(dialog.getByText('完整性校验未通过，复制时将使用当前素材正文，原始 HTML 已停用。')).toBeVisible()
   await expect(dialog.getByRole('button', { name: '复制当前正文' })).toBeVisible()
@@ -938,6 +974,7 @@ test('material detail explains empty text and protects invalid source snapshots'
 
   await dialog.getByTitle('关闭').click()
   await page.locator('.material-display-button').first().click()
+  await dialog.getByRole('button', { name: '素材信息', exact: true }).click()
   await dialog.getByText('来源快照校验异常').click()
   await dialog.getByRole('button', { name: '复制当前正文' }).click()
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('e2e-copied-text'))).toBe(SECTIONED_DETAIL)
@@ -1098,6 +1135,7 @@ test('material detail renders indented Mermaid without header overlap on desktop
   await page.locator('.material-display-button').nth(2).click()
 
   const dialog = page.locator('.material-detail-dialog')
+  await dialog.getByRole('button', { name: '素材信息', exact: true }).click()
   const sourcePanel = dialog.getByRole('region', { name: '素材来源详情' })
   await expect(sourcePanel).toBeVisible()
   await expect(sourcePanel.getByRole('rowheader', { name: '文件名', exact: true })).toBeVisible()
@@ -1134,7 +1172,7 @@ test('material detail renders indented Mermaid without header overlap on desktop
       verticalScrollChaining: viewportStyle?.overscrollBehaviorY,
     }
   })
-  const expectedControlHeight = await page.evaluate(() => matchMedia('(max-width: 600px), (pointer: coarse)').matches ? 44 : 34)
+  const expectedControlHeight = await page.evaluate(() => matchMedia('(max-width: 600px), (pointer: coarse)').matches ? 44 : 28)
   expect(appleAppearance).toEqual({
     actionHeight: expectedControlHeight,
     canvasHasGrid: true,
@@ -1200,7 +1238,7 @@ test('material detail renders indented Mermaid without header overlap on desktop
   expect(desktopLayout.titleFitsTwoLines).toBe(true)
 
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect.poll(() => dialog.locator('.material-detail-header').evaluate((element) => getComputedStyle(element).flexDirection)).toBe('column')
+  await expect.poll(() => dialog.locator('.material-detail-header').evaluate((element) => getComputedStyle(element).flexDirection)).toBe('row')
   const mobileLayout = await dialog.evaluate((element) => {
     const header = element.querySelector('.material-detail-header') as HTMLElement
     const body = element.querySelector('.material-detail-body') as HTMLElement
@@ -1216,7 +1254,7 @@ test('material detail renders indented Mermaid without header overlap on desktop
   expect(mobileLayout.bodyStartsAfterHeader).toBe(true)
   expect(mobileLayout.bodyOverflow).toBeLessThanOrEqual(2)
   expect(mobileLayout.dialogOverflow).toBeLessThanOrEqual(2)
-  expect(mobileLayout.headerDirection).toBe('column')
+  expect(mobileLayout.headerDirection).toBe('row')
 })
 
 test('material detail renders major Mermaid types and keeps large diagrams readable', async ({ page }) => {

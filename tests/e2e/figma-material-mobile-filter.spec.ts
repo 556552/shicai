@@ -5,7 +5,7 @@ async function openMaterialFilters(page: Page, theme: 'light' | 'dark') {
   const items = [{ id: 1, groupId: 1, itemType: 'text', title: null, value: '筛选回归素材', tags: [], enabled: true, weight: 1, revision: 1, assetCount: 0, contentHash: null, createdAt, updatedAt: createdAt }]
   const data = {
     activeGroupId: 1, dbConfig: { driver: 'sqlite', database: 'filter_fixture', path: '/tmp/filter-fixture.sqlite3', host: '', user: '', password: '', port: 0 },
-    status: { ok: true, message: '筛选交互验收' }, categories: [] as Array<{ id: number; name: string; parentId: number | null; sortOrder: number; createdAt: string; updatedAt: string }>,
+    status: { ok: true, message: '筛选交互验收' }, categories: [] as Array<{ id: number; name: string; parentId: number | null; sortOrder: number; groupCount: number; createdAt: string; updatedAt: string }>,
     groups: [{ id: 1, name: '筛选测试库', categoryId: null, itemCount: 1, enabledCount: 1, createdAt, updatedAt: createdAt }], items,
     materialPage: { total: 1, limit: 60, offset: 0, hasMore: false },
     history: [], historyPage: { total: 0, limit: 60, offset: 0, hasMore: false }, presets: [], tagStats: [],
@@ -33,7 +33,7 @@ async function openMaterialFilters(page: Page, theme: 'light' | 'dark') {
     if (command === 'create_material_category') {
       categoryWrites.push({ command, payload })
       const id = data.categories.length + 1
-      data.categories.push({ id, name: String(payload.name), parentId: null, sortOrder: 0, createdAt, updatedAt: createdAt })
+      data.categories.push({ id, name: String(payload.name), parentId: null, sortOrder: 0, groupCount: 0, createdAt, updatedAt: createdAt })
       response = { message: '大类已创建', createdCategoryId: id, data }
     }
     if (command === 'rename_material_category') {
@@ -78,7 +78,8 @@ test('Figma material categories wait for Chinese composition before creating or 
   await expect.poll(() => categoryWrites).toHaveLength(1)
   await page.getByRole('button', { name: '取消新建大类', exact: true }).click()
   await page.getByRole('button', { name: '整理素材库', exact: true }).click()
-  await page.getByRole('treeitem').filter({ has: page.getByRole('button', { name: '管理分类 学习', exact: true }) }).hover()
+  // 操作工具在树行激活后显示；使用夹具中新建分类的唯一key，避免祖先行或仍隐藏的按钮。
+  await page.locator('.material-category-outline [data-category-key="category:1"]').focus()
   await page.getByRole('button', { name: '管理分类 学习', exact: true }).click()
   await page.getByRole('menu', { name: '学习 分类操作', exact: true }).getByRole('menuitem', { name: '重命名', exact: true }).click()
   const rename = page.getByRole('textbox', { name: '重命名大类 学习', exact: true })

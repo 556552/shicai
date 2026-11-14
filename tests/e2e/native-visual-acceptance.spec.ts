@@ -22,12 +22,21 @@ async function openWorkspaceModule(page: Page, module: WorkspaceModuleId) {
   const button = workspaceModuleButton(page, module)
   if (!(await button.count())) await page.locator('.module-nav-more-toggle').click()
   await button.click()
+  // 懒加载导航完成后再操作检查器，避免把旧页面的开关状态当成新页面。
+  await expect(page.locator('main.app-ready')).toHaveAttribute('data-active-workspace', module)
   if (module === 'generator') await dismissGenerationNavigationScope(page)
 }
 
 async function openInspector(page: Page) {
   const inspector = page.locator('#workspace-inspector')
-  if (!(await inspector.isVisible())) await page.getByRole('button', { name: '打开检查器', exact: true }).click()
+  if (!(await inspector.isVisible())) {
+    const trigger = page.getByRole('button', { name: '打开检查器', exact: true })
+    if (await trigger.isVisible()) await trigger.click()
+    else {
+      await page.locator('.topbar-more-anchor').getByRole('button', { name: /^更多(?:操作)?$/, exact: true }).click()
+      await page.getByRole('button', { name: '检查器', exact: true }).click()
+    }
+  }
   await expect(inspector).toBeVisible()
 }
 
@@ -1203,7 +1212,8 @@ test.describe('native visual acceptance', () => {
           return { color: style.color, background: style.backgroundColor, opacity: style.opacity }
         })
         await input.fill('incorrect-password')
-        await input.focus()
+        // 真实移开指针，避免触屏模拟残留的 :hover 在样式重算时才生效。
+        await input.click()
         await expect(input).toHaveCSS('outline-style', 'solid')
         await expect(input).toHaveCSS('box-shadow', 'none')
         const before = await colors()
@@ -1774,8 +1784,8 @@ test.describe('native visual acceptance', () => {
     const actionCounter = page.locator('.action-counter-widget')
     await expect(actionCounter.getByRole('button', { name: /增加点击计数，当前 12 次/ })).toBeVisible()
     await actionCounter.getByRole('button', { name: '动作计数器设置', exact: true }).click()
-    await page.getByRole('group', { name: '动作计数器设置', exact: true }).getByRole('button', { name: '打开 Spider-Verse 展台', exact: true }).click()
-    const showcase = page.getByRole('dialog', { name: 'Spider-Verse 展台' })
+    await page.getByRole('group', { name: '动作计数器设置', exact: true }).getByRole('button', { name: '预览并设置点击动画', exact: true }).click()
+    const showcase = page.getByRole('dialog', { name: / 展台$/ })
     await expect(showcase).toBeVisible()
     await expect(showcase.getByRole('tablist', { name: '分镜选择' })).toBeVisible()
     await showcase.getByRole('button', { name: '关闭展台' }).click()
@@ -2035,7 +2045,8 @@ test.describe('native visual acceptance', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await openApp(page)
 
-    const report = await page.evaluate(() => {
+    const controlHeight = await resolvedCssLength(page, '--apple-control-height')
+    const report = await page.evaluate((minimumControlHeight) => {
       const issues: string[] = []
       const style = (selector: string) => {
         const element = document.querySelector<HTMLElement>(selector)
@@ -2055,7 +2066,7 @@ test.describe('native visual acceptance', () => {
       if (topbarActionsMaterial?.backdropFilter !== 'none') issues.push('opaque topbar actions should not pay for backdrop blur')
       if (quoteWidgetMaterial?.backdropFilter !== 'none') issues.push('opaque quote display should not pay for backdrop blur')
       if (!body.fontFamily.includes('Apple') && !body.fontFamily.includes('PingFang')) issues.push(`unexpected font: ${body.fontFamily}`)
-      if (button && Number.parseFloat(button.minHeight) < 34) issues.push(`native button too small: ${button.minHeight}`)
+      if (!Number.isFinite(minimumControlHeight) || (button && Number.parseFloat(button.minHeight) < minimumControlHeight)) issues.push(`native button too small: ${button?.minHeight}`)
       if (document.querySelector('.group-panel .group-list')) issues.push('legacy material group list is visible in sidebar')
       for (const selector of panes) {
         const element = document.querySelector<HTMLElement>(selector)
@@ -2088,7 +2099,7 @@ test.describe('native visual acceptance', () => {
       const brand = style('.brand-title span')
       if (brand && brand.textShadow !== 'none') issues.push('brand title has a highlight')
       return issues
-    })
+    }, controlHeight)
 
     expect(report).toEqual([])
 
@@ -2144,7 +2155,8 @@ test.describe('native visual acceptance', () => {
         action,
         selected,
         destructive,
-        distinct: brand === selected && new Set([action, selected, destructive]).size === 3,
+        // 当前主题允许身份、主操作、当前位置共用色相，危险语义仍必须独立。
+        distinct: [brand, action, selected, destructive].every(Boolean) && destructive !== action && destructive !== selected,
         focus: value('--semantic-focus-ring'),
       }
     })
@@ -2154,6 +2166,43 @@ test.describe('native visual acceptance', () => {
     expect(report.action).not.toBe('')
     expect(report.destructive).not.toBe('')
     expect(report.focus).toBe(report.brand)
+  })
+
+  // 中文注释：DOM/样式契约无法发现"令牌合法但实际渲染错误"（选中底板塌成 1px、深色对比度不足、
+  // 操作按钮覆盖正文）。这里补真实像素基线，把这些回归从人工发现变成自动拦截。
+  test.describe('page pixel baselines', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      for (const target of [
+        { id: 'generator' as WorkspaceModuleId, selector: '.generator-workspace-page' },
+        { id: 'materials' as WorkspaceModuleId, selector: '.material-library-page' },
+        { id: 'history' as WorkspaceModuleId, selector: '.history-page' },
+      ]) {
+        test(`${target.id} page matches pixel baseline in ${theme}`, async ({ page, browserName }, testInfo) => {
+          // 像素基线只在显式开启时生成与比对；默认跳过以免拖慢常规验收。
+          test.skip(process.env.DISPLAY_SCREENSHOT !== '1' || testInfo.project.use.isMobile,
+            'set DISPLAY_SCREENSHOT=1 to compare page pixel baselines')
+          await page.setViewportSize({ width: 1440, height: 900 })
+          await openApp(page)
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
+          await page.evaluate((value) => document.documentElement.setAttribute('data-theme', value), theme)
+          await openWorkspaceModule(page, target.id)
+          await expect(page.locator(target.selector)).toBeVisible()
+          // 冻结动画与光标，避免加载态与呼吸效果让像素逐帧漂移。
+          await page.addStyleTag({
+            content: `
+              *, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }
+              ${process.env.PIXEL_PROBE_REGRESSION === '1' ? '.native-segmented.has-thumb .native-segmented-thumb { width: 1px !important; }' : ''}
+            `,
+          })
+          await page.waitForTimeout(400)
+          const engineSuffix = browserName === 'webkit' ? '-webkit' : ''
+          await expect(page.locator(target.selector)).toHaveScreenshot(
+            `page-${target.id}-${theme}${engineSuffix}.png`,
+            { animations: 'disabled', maxDiffPixelRatio: 0.02 },
+          )
+        })
+      }
+    }
   })
 
   test('workspace modules meet page-level native visual budgets', async ({ page }) => {
@@ -2931,7 +2980,7 @@ test.describe('native visual acceptance', () => {
     await expect(moreTrigger).toBeFocused()
 
     await page.locator('.mobile-nav').getByRole('button', { name: '学习' }).click()
-    await expect(page.locator('.workspace-module-memory')).toBeVisible()
+    await expect(page.locator('.memory-workspace-page')).toBeVisible()
 
     const report = await page.evaluate(() => {
       const issues: string[] = []
@@ -3552,6 +3601,10 @@ test('Figma desktop import keeps its three columns reachable at narrow widths', 
 })
 
 
+test.describe('desktop Figma theme geometry', () => {
+  // 此场景验收鼠标桌面；触屏布局由模块热区与多尺寸用例覆盖。
+  test.use({ hasTouch: false, isMobile: false })
+
 test('Figma Web theme keeps desktop hierarchy and shared controls usable in both themes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
@@ -3591,6 +3644,7 @@ test('Figma Web theme keeps desktop hierarchy and shared controls usable in both
   await expect(connection.getByRole('textbox').first()).toHaveValue(/MySQL|SQLite/)
   await connection.getByRole('button', { name: '完成', exact: true }).click()
   await expect(connection).toHaveCount(0)
+})
 })
 
 test('Figma new library dialog preserves failed input and opens the created library', async ({ page }, testInfo) => {

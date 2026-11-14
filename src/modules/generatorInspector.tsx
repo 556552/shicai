@@ -355,23 +355,33 @@ export function GeneratorSourcePicker({
   if (selectedIndex >= visibleCount) renderedRows.unshift(catalogRows[selectedIndex])
   const nextCount = Math.min(catalogRows.length, visibleCount + MATERIAL_LIBRARY_PAGE_SIZE)
   const moreCount = nextCount - visibleCount - Number(selectedIndex >= visibleCount && selectedIndex < nextCount)
-  // 只在重新打开时定位已选项；搜索和多选时不抢回用户的滚动位置。
+  // 打开目录和切换视图时定位选择；跟随尺寸变化，不监听用户滚动本身。
   useEffect(() => {
-    if (!open) return
-    const frame = window.requestAnimationFrame(() => {
-      const list = groupListRef.current
-      const selected = list?.querySelector('[aria-checked="true"]')?.closest('.material-library-card')
+    if (!catalogOpen) return
+    const list = groupListRef.current
+    if (!list) return
+    const revealSelection = () => {
+      const control = list.querySelector('[aria-checked="true"]')
+      const selected = control?.closest('.material-library-card')
       // 仅在卡片超出独立滚动区时补齐可见范围，首屏已可见时保持原位。
-      if (!list || !selected || list.scrollHeight <= list.clientHeight) return
+      if (!selected || list.scrollHeight <= list.clientHeight) return
       const viewport = list.getBoundingClientRect()
       const card = selected.getBoundingClientRect()
       const heading = list.querySelector('.material-library-list-heading')
       const visibleTop = viewport.top + (heading?.getBoundingClientRect().height ?? 0)
-      if (card.top < visibleTop) list.scrollTop += card.top - visibleTop
-      else if (card.bottom > viewport.bottom) list.scrollTop += card.bottom - viewport.bottom
-    })
-    return () => window.cancelAnimationFrame(frame)
-  }, [open, catalogVisible, libraryView.view])
+      // 窄屏可能放不下整卡及元数据，优先露出可操作的名称按钮，不能只露卡片尾部。
+      const target = card.height > viewport.bottom - visibleTop ? control!.getBoundingClientRect() : card
+      if (target.top < visibleTop) list.scrollTop += target.top - visibleTop
+      else if (target.bottom > viewport.bottom) list.scrollTop += target.bottom - viewport.bottom
+    }
+    const frame = window.requestAnimationFrame(revealSelection)
+    // 容器查询会在切换视图后重新排版卡片；跟随真实尺寸，不能沿用上一轮高度定位。
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(revealSelection)
+    observer?.observe(list)
+    const selected = list.querySelector('[aria-checked="true"]')?.closest('.material-library-card')
+    if (selected) observer?.observe(selected)
+    return () => { window.cancelAnimationFrame(frame); observer?.disconnect() }
+  }, [catalogOpen, libraryView.view])
   useEffect(() => {
     const list = groupListRef.current
     list?.scrollTo({ top: 0, behavior: 'instant' })

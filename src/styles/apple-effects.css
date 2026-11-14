@@ -2017,7 +2017,7 @@
 @media (min-width: 1024px) {
   .result-fullscreen .result-fullscreen-toolbar { width: auto; gap: var(--apple-space-2); padding-block: var(--apple-space-1-5); }
   .result-fullscreen .result-fullscreen-toolbar > .native-action-button { min-width: 70px; color: var(--apple-immersive-link); }
-  .result-fullscreen .result-fullscreen-toolbar .native-icon-action { width: max(var(--apple-icon-control-height), var(--apple-control-height)); min-height: max(var(--apple-icon-control-height), var(--apple-control-height)); height: var(--apple-icon-control-height); }
+  .result-fullscreen .result-fullscreen-toolbar .native-icon-action { width: var(--apple-icon-control-height); min-height: var(--apple-icon-control-height); height: var(--apple-icon-control-height); }
 }
 
 /* 全屏各模式复用同一结果数据和虚拟窗口，阅读/原文共享连续正文容器。 */
@@ -2044,7 +2044,7 @@
 .result-table-header > span { padding-block: var(--apple-space-2); }
 .result-table-title { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font: inherit; cursor: pointer; }
 .result-table-detail { grid-column: 1 / -1; }
-.result-fullscreen .media-result-card-meta { color: var(--apple-immersive-text-tertiary); margin-bottom: 0; gap: var(--apple-space-2); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
+.result-fullscreen .media-result-card-meta { color: var(--apple-immersive-text-tertiary); margin-bottom: 0; gap: var(--apple-space-2); font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); min-height: var(--apple-icon-control-height); padding-right: calc(var(--apple-icon-control-height) + var(--apple-space-2)); }
 /* 序号与来源分层，便于批量浏览；不改变原有序号文本和虚拟行测量。 */
 .result-fullscreen .media-result-card-meta > span:first-child {
   min-width: var(--apple-space-6);
@@ -2076,7 +2076,7 @@
 .result-fullscreen .result-fullscreen-toolbar .result-fullscreen-menu .result-fullscreen-menu-actions > .result-fullscreen-advanced-trigger { flex: 0 0 auto; min-width: 32px; width: 32px; padding: 0; }
 
 .result-fullscreen .media-result-card .media-result-content, .result-fullscreen .media-result-card .media-result-card-head > div { display: grid; gap: var(--apple-space-4); }
-.result-fullscreen .media-result-grid.media-details-hidden .media-result-card.has-media .media-result-card-head { display: flex; }
+.result-fullscreen .media-result-grid.media-details-hidden .media-result-card.has-media .media-result-card-head { display: block; }
 .result-fullscreen .media-result-card.has-media .media-result-image-frame { height: 210px; min-height: 0; max-height: none; aspect-ratio: auto; padding: var(--apple-space-3); border: 0; border-radius: var(--apple-radius-control); background: var(--semantic-canvas-raised); }
 .result-fullscreen .media-result-card.has-media .media-result-image-button { gap: var(--apple-space-3); grid-template-rows: minmax(0, 160px) 18px; }
 .result-fullscreen .media-result-grid.media-details-hidden .media-result-image-button > span, .result-fullscreen .media-result-card.has-media .media-result-image-button > span { display: block; padding: 0; border: 0; background: transparent; text-align: center; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
@@ -2127,9 +2127,9 @@
 
 .result-fullscreen.controls-hidden .result-fullscreen-header:not(:focus-within) .result-fullscreen-toolbar > :not([data-result-close]) { display: none; }
 
-/* 图片内容占满卡片可用宽度，操作菜单不参与正文测量。 */
-.result-fullscreen .media-result-card-head > div { width: 100%; min-width: 0; }
-.result-fullscreen .media-result-card .display-card-menu-anchor { position: absolute; top: var(--apple-space-3); right: var(--apple-space-3); }
+/* 操作按钮留在表头内；只给元信息预留控件空间，图片和正文仍占满卡片宽度。 */
+.result-fullscreen .media-result-card-head { position: relative; display: block; padding-right: 0; }
+.result-fullscreen .media-result-card .display-card-menu-anchor { position: absolute; top: 0; right: 0; }
 .result-fullscreen .media-result-grid.fullscreen .media-result-card.has-media { padding-inline: calc(var(--apple-space-5) - var(--apple-space-px)); }
 .result-fullscreen .media-result-card.has-media .media-result-image-button { width: 100%; line-height: var(--apple-leading-caption); }
 .result-fullscreen-notice, .result-fullscreen-diagnostics { width: 100%; padding: var(--apple-space-2) var(--apple-space-3); border: 1px solid var(--apple-immersive-hairline); border-radius: var(--apple-radius-control); background: var(--apple-immersive-fill); color: var(--apple-immersive-text-secondary); font-size: var(--apple-type-subheadline); line-height: var(--apple-leading-body); }
@@ -2154,7 +2154,7 @@
 /* 窄卡片只保留序号，序号和正文共用中轴，避免多位序号被来源信息挤掉。 */
 @container result-card (max-width: 120px) {
   /* 给窄卡操作按钮预留独立表头高度，正文点击与触屏阅读不被覆盖。 */
-  .result-fullscreen .media-result-card-meta { min-height: max(var(--apple-control-height), var(--apple-touch-height)); }
+  .result-fullscreen .media-result-card-meta { min-height: max(var(--apple-control-height), var(--apple-touch-height)); padding-right: 0; }
   .result-fullscreen .media-result-card .display-card-menu-anchor { top: var(--apple-space-1); right: var(--apple-space-1); }
   .media-result-card-meta > :not(:first-child) { display: none; }
   .result-fullscreen .media-result-card-meta > span:first-child { min-width: 0; width: 100%; padding-inline: 0; }

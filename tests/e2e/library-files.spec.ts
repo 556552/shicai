@@ -371,7 +371,7 @@ test('同路径资源和快照按资源身份查看，正文 Markdown 链接在�
   await page.locator('.library-file-open').filter({ hasText: '完整文档.md' }).click()
   const viewer = page.getByRole('dialog', { name: '查看文件：完整文档.md' })
   await viewer.getByRole('link', { name: '下一章' }).click()
-  await expect(viewer.locator('.library-selected-resource > h3')).toHaveText('chapter.md')
+  await expect(viewer.locator('.library-selected-resource .library-resource-heading > h3')).toHaveText('文档/chapter.md')
   await expect(viewer.locator('.library-file-content')).toContainText('子文档完整结尾')
   await viewer.getByRole('button', { name: '返回文档' }).click()
   await viewer.getByRole('button', { name: /page.html.*查看快照/ }).click()

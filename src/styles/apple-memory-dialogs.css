@@ -12,7 +12,7 @@
 .memory-dialog-header > div { flex: 1; }
 .memory-dialog-header :is(h2, strong) { margin: 0; font: var(--apple-weight-medium) var(--apple-type-title-2)/var(--apple-leading-section) var(--apple-font); }
 .memory-dialog-header :is(p, .eyebrow) { margin: 0; color: var(--apple-text-secondary); font: var(--apple-type-caption)/var(--apple-leading-caption) var(--apple-font); }
-.memory-dialog-header > .native-icon-action { flex: 0 0 auto; width: 32px; height: 32px; min-height: 32px; padding: 0; color: var(--apple-text-secondary); background: transparent; }
+.memory-dialog-header > .native-icon-action { flex: none; width: var(--apple-icon-control-height); height: var(--apple-icon-control-height); color: var(--apple-text-secondary); background: transparent; }
 .memory-dialog-body { flex: 1; min-height: 0; overflow: auto; padding: var(--apple-space-4); }
 .memory-dialog-footer { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--apple-space-2); min-height: 68px; padding: var(--apple-space-4); }
 .memory-dialog-footer .native-button, .memory-card-manager-actions .native-action-button { min-width: 64px; }

@@ -71,10 +71,12 @@ test('Figma material detail uses the design default geometry and separated heade
   await page.screenshot({ path: info.outputPath('detail-find.png') })
   // 顶栏82px及其1px分隔线后，滚动正文以16px内边距和12px行距展开。
   expect(geometry.header).toMatchObject({ x: 160, y: 70, width: 1120, height: 83 })
-  expect(geometry.modes).toEqual({ x: 176, y: 169, width: 1088, height: 38 })
-  expect(geometry.actions).toMatchObject({ x: 176, y: 219, height: 36 })
-  expect(geometry.close).toMatchObject({ width: 32, height: 32 })
-  expect(findGeometry.find).toEqual({ x: 176, y: 267, width: 1088, height: 44 })
+  // 生成入口独占一行；宽屏触控设备也遵守44px公共目标，不套用鼠标密度。
+  const touch = Boolean(info.project.use.hasTouch)
+  expect(geometry.modes).toEqual({ x: 176, y: 169, width: 1088, height: touch ? 50 : 38 })
+  expect(geometry.actions).toMatchObject({ x: 176, y: touch ? 287 : 259, height: touch ? 44 : 36 })
+  expect(geometry.close).toMatchObject({ width: touch ? 44 : 32, height: touch ? 44 : 32 })
+  expect(findGeometry.find).toEqual({ x: 176, y: touch ? 343 : 307, width: 1088, height: touch ? 52 : 44 })
   const title = dialog.locator('.material-detail-header-copy > strong')
   await expect(title).toHaveCSS('font-size', '20px')
   await expect(title).toHaveCSS('line-height', '28px')
@@ -95,7 +97,7 @@ test('Figma material detail uses the design default geometry and separated heade
   }
 })
 
-test('Figma material detail keeps tabs, local find and customized dimensions functional', async ({ context, page }) => {
+test('Figma material detail keeps tabs, local find and customized dimensions functional', async ({ context, page }, info) => {
   const { dialog, reopen } = await openDetail(context, page)
   await dialog.getByRole('radio', { name: '版本', exact: true }).click()
   await expect(dialog.getByText('暂无版本记录', { exact: true })).toBeVisible()
@@ -117,6 +119,16 @@ test('Figma material detail keeps tabs, local find and customized dimensions fun
   })
   const original = await size()
   const handle = dialog.locator('.resizable-overlay-handle[data-edge="se"]')
+  if (info.project.use.hasTouch) {
+    // 触屏由视口控制尺寸，明确验证不暴露鼠标缩放手柄且重开保持完整默认面板。
+    await expect(handle).toHaveCount(0)
+    await expect(dialog.getByRole('button', { name: '最大化弹层', exact: true })).toHaveCount(0)
+    await dialog.locator('.material-detail-header').getByRole('button', { name: '关闭', exact: true }).click()
+    await expect(dialog).toBeHidden()
+    await reopen()
+    await expect.poll(size).toEqual(original)
+    return
+  }
   await handle.focus()
   await handle.press('ArrowRight')
   const customized = { ...original, width: original.width + 12 }

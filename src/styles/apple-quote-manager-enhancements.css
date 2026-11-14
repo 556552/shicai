@@ -409,7 +409,7 @@
 /* 文案按钮不套用图标固定宽度，保留完整编辑和删除标签。 */
 .quote-group-row .row-actions > button:has(span) {
   width: auto;
-  min-width: max(var(--apple-icon-control-height), var(--apple-control-height));
+  min-width: var(--apple-icon-control-height);
   flex-basis: auto;
   padding-inline: var(--apple-space-1-5);
 }

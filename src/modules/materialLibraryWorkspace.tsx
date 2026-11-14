@@ -298,6 +298,8 @@ export function MaterialLibraryWorkspace({
     container.addEventListener('scroll', rememberScroll, true)
     const resize = new ResizeObserver(updateHeader)
     resize.observe(page)
+    // 分类操作增减会让页头换行；页面高度不变时也要记录最新目录起点。
+    resize.observe(header)
     return () => { resize.disconnect(); container.removeEventListener('scroll', rememberScroll, true) }
   }, [hierarchyContext])
 

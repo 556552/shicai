@@ -271,7 +271,8 @@
   /* 0.45 叠到浅色画布只有约 2.7:1，禁用态虽豁免对比度，仍应能辨认控件本身。 */
   --apple-disabled-opacity: 0.55;
   --apple-checkbox-size: 16px;
-  --apple-icon-control-height: 2rem;
+  /* 图标按钮共享控件下限，内部矢量保留自身尺寸。 */
+  --apple-icon-control-height: max(2rem, var(--apple-control-height));
   --apple-segment-height: 2.375rem;
   --apple-shortcut-width: 50px;
   --apple-segment-padding: 3px;

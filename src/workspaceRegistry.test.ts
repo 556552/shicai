@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_WORKSPACE_MODULE_ORDER,
   WORKSPACE_MODULE_REGISTRY,
@@ -6,6 +6,7 @@ import {
   registeredWorkspaceModules,
   navigationHistoryCount,
   navigationMemoryDueCount,
+  preloadWorkspaceModule,
   workspaceModuleAllowed,
   workspaceModuleDescription,
   workspaceRegistration,
@@ -21,6 +22,20 @@ describe('workspace module registry', () => {
       expect(module.load).toBeTypeOf('function')
       expect(workspaceRegistration(module.id)).toBe(module)
     }
+  })
+
+  it('deduplicates pending imports and retries a failed module through its alternate identity', async () => {
+    const restored = { ready: true }
+    const loader = vi.spyOn(workspaceRegistration('generator'), 'load')
+      .mockImplementation((retry = false) => retry ? Promise.resolve(restored) : Promise.reject(new Error('offline chunk')))
+    try {
+      const first = preloadWorkspaceModule('generator')
+      expect(preloadWorkspaceModule('generator')).toBe(first)
+      await expect(first).rejects.toThrow('offline chunk')
+      await expect(preloadWorkspaceModule('generator')).resolves.toBe(restored)
+      await expect(preloadWorkspaceModule('generator')).resolves.toBe(restored)
+      expect(loader.mock.calls).toEqual([[false], [true]])
+    } finally { loader.mockRestore() }
   })
 
   it('normalizes configurable navigation without duplicates or missing primary modules', () => {

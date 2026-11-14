@@ -2,6 +2,9 @@ import { readFileSync } from 'node:fs'
 import { build } from 'esbuild'
 import { expect, test, type Page } from '@playwright/test'
 
+// 紧凑密度用例明确使用鼠标；下方独立触摸上下文继续验证完整触控目标。
+test.use({ hasTouch: false, isMobile: false })
+
 let fixture = ''
 const styles = ['apple-tokens.css', 'apple-controls.css', 'apple-primitives.css']
   .map((file) => readFileSync(`src/styles/${file}`, 'utf8')).join('\n')

@@ -404,6 +404,7 @@ export function MaterialDetailDialog({
   const bodyRef = useRef<HTMLDivElement>(null)
   const previewRef = useRef<HTMLDivElement>(null)
   const outlineTargetsRef = useRef(new Map<string, MaterialOutlineTarget>())
+  const outlineRestoreFocusRef = useRef<HTMLElement | null>(null)
   const outlinePositionsRef = useRef<MaterialOutlinePosition[]>([])
   const outlineSignatureRef = useRef('')
   const committedOutlineKeyRef = useRef('')
@@ -517,8 +518,8 @@ export function MaterialDetailDialog({
 
     const refresh = async () => {
       const serial = ++refreshSerial
-      const contentRoot = previewRoot.querySelector<HTMLElement>('.display-markdown')
-        ?? previewRoot.querySelector<HTMLElement>('.media-result-content > pre')
+      // 标题可能从正文首行提取到卡片头或连续阅读标题；扫描完整内容以保留这些目录目标。
+      const contentRoot = previewRoot.querySelector<HTMLElement>('.media-result-content, .result-document-item')
       if (!contentRoot) return
       removeControlledIds()
 
@@ -545,17 +546,26 @@ export function MaterialDetailDialog({
           outlineSource,
           MATERIAL_OUTLINE_MAX_ENTRIES + 1,
         )
-        const ranges = materialOutlineTextRanges(contentRoot, outlineSource, sourceHeadings)
+        // Range只匹配正文，避免隐藏卡片标题与已经渲染的Markdown标题重复计入目录。
+        const bodyRoot = contentRoot.querySelector<HTMLElement>('.display-body-clamp-measure, .display-markdown, .result-document-raw') ?? contentRoot
+        const cardTitle = contentRoot.querySelector('.media-result-card-head strong[title]')?.textContent?.trim()
+        const firstLine = outlineSource.split(/\r?\n/, 1)[0].trim()
+        const firstHeading = sourceHeadings[0]
+        const titleAtTop = firstHeading?.lineNumber === 1 && cardTitle === firstHeading.text && firstLine === firstHeading.text
+        // 已移出正文的首标题不能匹配后文引用，否则会把Range游标推进到中间并漏掉前面的标题。
+        const ranges = materialOutlineTextRanges(bodyRoot, outlineSource, titleAtTop ? sourceHeadings.slice(1) : sourceHeadings)
+        if (titleAtTop) ranges.unshift(null)
         sourceHeadings.some((heading, index) => {
           const range = ranges[index]
           const rangeElement = range ? materialOutlineFocusTarget(range) : null
-          if (rangeElement?.closest('h1, h2, h3, h4, h5, h6')) return false
-          if (!range) return false
+          // 普通首行被提升到详情标题时仍定位正文起点；Markdown自带标题继续使用已渲染的目标。
+          const target = index === 0 && titleAtTop ? contentRoot : range
+          if (!target || (target === range && rangeElement?.closest('h1, h2, h3, h4, h5, h6'))) return false
           if (candidates.length >= MATERIAL_OUTLINE_MAX_ENTRIES) {
             truncated = true
             return true
           }
-          candidates.push({ level: heading.level, target: range, text: heading.text })
+          candidates.push({ level: heading.level, target, text: heading.text })
           return false
         })
       } catch {
@@ -697,6 +707,9 @@ export function MaterialDetailDialog({
       scrollToOutlineEntry(entry)
       return
     }
+    const target = outlineTargetsRef.current.get(entry.id)
+    // Sheet卸载会还焦点；选择目录时还给正文目标，避免默认触发器覆盖跳转焦点。
+    outlineRestoreFocusRef.current = target ? materialOutlineFocusTarget(target) ?? null : null
     setOpenOutlineSheetKey(null)
     window.requestAnimationFrame(() => scrollToOutlineEntry(entry))
   }
@@ -735,6 +748,7 @@ export function MaterialDetailDialog({
         className={`material-detail-dialog${mode === 'reading' ? ' is-reading' : ''}${mode !== 'preview' || sourceViewOpen || viewer.errorMessage ? ' has-workspace-panel' : ''}${findOpen ? ' has-find' : ''}${textViewMode === 'raw' ? ' is-raw' : ''}${outlineSheetOpen && canResize ? ' has-outline' : ''}${closing ? ' closing' : ''}`}
         ref={dialogRef}
         tabIndex={-1}
+        data-dialog-escape={outlineSheetOpen && canResize ? 'local' : undefined}
         onKeyDown={(event) => {
           if (event.key === 'Escape' && outlineSheetOpen && canResize) {
             event.preventDefault()
@@ -793,7 +807,10 @@ export function MaterialDetailDialog({
                 type="button"
                 aria-haspopup={canResize ? undefined : 'dialog'}
                 aria-expanded={outlineSheetOpen}
-                onClick={() => setOpenOutlineSheetKey((current) => current === outlineSourceKey ? null : outlineSourceKey)}
+                onClick={(event) => {
+                  outlineRestoreFocusRef.current = event.currentTarget
+                  setOpenOutlineSheetKey((current) => current === outlineSourceKey ? null : outlineSourceKey)
+                }}
               >
                 <span>目录 {outlineEntries.length} 项</span>
               </NativeButton>
@@ -1121,6 +1138,7 @@ export function MaterialDetailDialog({
         label="正文目录"
         onClose={() => setOpenOutlineSheetKey(null)}
         placement="center"
+        resolveRestoreFocusTarget={() => outlineRestoreFocusRef.current}
         title={`目录 · ${outlineEntries.length} 项`}
       >
         <MaterialTextOutline

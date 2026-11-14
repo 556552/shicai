@@ -46,7 +46,8 @@ test.beforeAll(async () => {
 
 async function mountWorkspace(page: Page) {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.setContent('<main id="root"></main>')
+  // 与真实页面一致的布局视口，移动浏览器不能沿用默认 980px 宽度。
+  await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><main id="root"></main>')
   await page.addScriptTag({ content: fixture })
   await expect(page.getByTestId('viewport-bucket')).toHaveText('0')
   // 等待初始化 effect 与浏览器帧结束，再建立用户已阅读的位置。

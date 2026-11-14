@@ -98,7 +98,7 @@ test('CMemoryCards blocks incomplete selected cards and resets removal confirmat
   await expect(dialog).toBeHidden()
 })
 
-test('CMemoryCards follows desktop geometry and keeps narrow-screen actions outside body scrolling', async ({ context, page }, testInfo) => {
+test('CMemoryCards follows desktop geometry and keeps narrow-screen actions outside body scrolling', async ({ context, page, hasTouch }, testInfo) => {
   const { dialog } = await openMemoryManager(context, page)
   const geometry = () => dialog.evaluate((root) => {
     const panel = root.querySelector<HTMLElement>('.memory-card-manager-dialog')!
@@ -111,7 +111,8 @@ test('CMemoryCards follows desktop geometry and keeps narrow-screen actions outs
       columns: getComputedStyle(fields).gridTemplateColumns.split(' ').length,
       rows: [...root.querySelectorAll('.memory-card-editor')].map((row) => row.getBoundingClientRect().height) }
   })
-  expect(await geometry()).toEqual({ width: 920, height: 860, header: 82, footer: 68, columns: 2, rows: [61, 61, 61] })
+  // 触屏行保留 44px 控件、上下 10px 留白和 1px 分隔，不套用鼠标密度。
+  expect(await geometry()).toEqual({ width: 920, height: 860, header: 82, footer: hasTouch ? 76 : 68, columns: 2, rows: Array(3).fill(hasTouch ? 65 : 61) })
   await page.screenshot({ path: testInfo.outputPath('CMemoryCards-desktop-1440.png') })
   await page.setViewportSize({ width: 390, height: 844 })
   expect((await geometry()).columns).toBe(1)

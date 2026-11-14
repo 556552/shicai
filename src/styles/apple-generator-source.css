@@ -93,15 +93,20 @@
 .generator-source-empty { display: grid; place-content: center; gap: var(--apple-space-1-5); color: var(--apple-text-secondary); text-align: center; }
 .generator-source-apply, .generator-source-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--apple-space-2); }
 .generator-source-summary { flex: 1 1 180px; overflow-wrap: anywhere; }
+/* 深层分类保留完整 title，摘要最多两行，避免挤掉可点击的目录。 */
+.generator-source-summary strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 @media (max-width: 780px) {
   .generator-source-picker, .generator-source-trigger { width: 100%; max-width: none; }
-  .generator-source-browser.material-library-browser { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, min(180px, 36%)) minmax(0, 1fr); }
+  .generator-source-browser.material-library-browser { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, min(180px, 36%)) minmax(var(--source-list-min, min-content), 1fr); }
   .generator-source-browser .material-category-sidebar { border-right: 0; border-bottom: 1px solid var(--apple-separator); padding-inline-end: 0; }
   .generator-source-search { min-height: var(--apple-touch-height); }
+  /* 先为目录保留可操作的一行及卡片留白，再让分类栏使用剩余高度。 */
+  .generator-source-groups { height: 0; min-height: calc(2 * var(--apple-touch-height)); }
 }
 @media (max-width: 360px), (max-width: 780px) and (max-height: 740px) {
+  .generator-source-browser { --source-list-min: 0; }
   .generator-source-browser .material-library-catalog { overflow: auto; }
-  .generator-source-groups { flex: none; overflow: visible; }
+  .generator-source-groups { height: auto; flex: none; overflow: visible; }
 }
 .smart-view-source-panel,
 .smart-view-editor {

@@ -25,7 +25,15 @@ async function openFixture(context: BrowserContext, page: Page, withQuote = true
     values: items.map(item => item.value), itemIds: items.map(item => item.id),
     meta: { engine: 'server', algorithm: 'fixture', generatedAt: createdAt, rng: 'seeded', allowRepeat: true, weightMode: 'itemWeight', fairnessMode: 'off', excludeScope: 'material', mixedMode: false, candidateCount: 3, uniqueCandidateCount: 3, sourceGroupCount: 1, seed: 'result-quote-ui', excludePreviousResult: false, poolHash: 'fixture', poolSnapshot: { sampleSize: 3, truncatedCount: 0, totalEffectiveWeight: 3, items: [] } },
   }) }))
+  const appLoaded = page.waitForResponse('**/api/load_app_data')
   await page.goto('/', { waitUntil: 'domcontentloaded' })
+  let persistedData = await (await appLoaded).json()
+  // 本用例会修改展示设置，保存和随后刷新都返回已保存值，避免夹具把新值回滚。
+  await page.route('**/api/save_app_settings', route => {
+    persistedData = { ...persistedData, settings: { ...persistedData.settings, ...route.request().postDataJSON().settings } }
+    return route.fulfill({ json: persistedData })
+  })
+  await page.route('**/api/load_app_data', route => route.fulfill({ json: persistedData }))
   await expect(page.getByTestId('generation-submit')).toBeVisible({ timeout: 20_000 })
   await page.waitForLoadState('networkidle')
 }
@@ -189,7 +197,12 @@ test('fullscreen toolbar keeps controls separate and keyboard reachable while sc
   await page.keyboard.press('Enter')
   const menu = page.getByRole('group', { name: '更多结果操作', exact: true })
   await expect(menu).toBeVisible()
-  await page.keyboard.press('Tab')
+  // 展示设置与背景工具同样在菜单中，Tab逐项经过当前可用操作后仍可到达导出。
+  const menuActions = menu.locator('button:not(:disabled):not([tabindex="-1"])')
+  for (let index = 0; index < await menuActions.count(); index++) {
+    await page.keyboard.press('Tab')
+    await expect(menuActions.nth(index)).toBeFocused()
+  }
   await expect(menu.getByRole('button', { name: '导出', exact: true })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(menu).toBeHidden()

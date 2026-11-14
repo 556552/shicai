@@ -68,6 +68,9 @@ export async function mockFeedbackApp(context: BrowserContext, options: { workfl
     if (command === 'access_status') body = { authenticated: true, required: false }
     if (command === 'load_app_data' || command === 'save_app_settings') body = data
     if (command === 'list_import_sessions') body = []
+    // 应用壳常驻读取计时器与计数器，返回完整空闲状态，避免无效响应触发后台重试。
+    if (command === 'load_timer_state') body = { activeSession: null, recentRecords: [], preferences: { hapticsEnabled: false, notificationsEnabled: false, soundEnabled: false }, serverNowMs: Date.now() }
+    if (command === 'load_action_counter') body = { actionWords: ['继续'], animationEnabled: true, clickCount: 0, configRevision: 1, counterEpoch: 1, createdAtMs: 1, effectPreset: 'float', hapticEnabled: false, lastClickedAtMs: null, name: '点击计数', note: '', scopeKey: 'topbar', scopeType: 'global', updatedAtMs: 1 }
     if (command === 'list_background_assets') body = { hasMore: false, items: [], limit: 80, offset: 0, summary: { disabledCount: 0, enabledCount: 0, total: 0, totalWeight: 0 }, total: 0 }
     if (command === 'load_workflow_launcher_state') body = { completedAt: null, dismissedAt: null, eligibleForFirstRun: Boolean(options.workflowFirstRun), instances: [], mode: options.workflowFirstRun ? 'first-run' : 'off', onboardingVersion: 0 }
     if (command === 'dismiss_workflow_launcher') body = { message: 'workflow launcher dismissed' }

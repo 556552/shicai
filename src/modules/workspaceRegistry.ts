@@ -16,7 +16,7 @@ export type WorkspaceModuleRegistration = {
   id: WorkspaceModule
   keywords: readonly string[]
   label: string
-  load: () => Promise<unknown>
+  load: (retry?: boolean) => Promise<unknown>
   mobile: boolean
   mobilePlacement: 'primary' | 'more' | null
   permission: WorkspacePermission
@@ -64,7 +64,7 @@ const registrations = [
     sidebarPlacement: 'primary',
     icon: Shuffle,
     describe: (metrics) => metricDescription(metrics.random, '', '准备生成'),
-    load: () => import('./generatorInspector'),
+    load: (retry = false) => retry ? import('./generatorInspector?retry') : import('./generatorInspector'),
   },
   {
     id: 'materials',
@@ -79,7 +79,7 @@ const registrations = [
     sidebarPlacement: 'primary',
     icon: Layers,
     describe: (metrics) => metricDescription(metrics.materials, ' 条素材'),
-    load: () => import('./materialLibraryWorkspace'),
+    load: (retry = false) => retry ? import('./materialLibraryWorkspace?retry') : import('./materialLibraryWorkspace'),
   },
   {
     id: 'history',
@@ -96,7 +96,7 @@ const registrations = [
     describe: (metrics) => typeof metrics.history === 'number' || typeof metrics.history === 'string'
       ? metricDescription(metrics.history, ' 条历史')
       : '生成记录',
-    load: () => import('./historyPanel'),
+    load: (retry = false) => retry ? import('./historyPanel?retry') : import('./historyPanel'),
   },
   {
     id: 'memory',
@@ -114,7 +114,7 @@ const registrations = [
     describe: (metrics) => typeof metrics.memory === 'number'
       ? (metrics.memory > 500 ? '500+ 项待学习' : metricDescription(metrics.memory, ' 项待学习'))
       : '待学习项',
-    load: () => import('./memoryWorkspace'),
+    load: (retry = false) => retry ? import('./memoryWorkspace?retry') : import('./memoryWorkspace'),
   },
   {
     id: 'exam',
@@ -129,7 +129,7 @@ const registrations = [
     sidebarPlacement: 'primary',
     icon: BookOpenText,
     describe: () => '应试知识与论文证据',
-    load: () => import('./examWorkspace'),
+    load: (retry = false) => retry ? import('./examWorkspace?retry') : import('./examWorkspace'),
   },
   {
     id: 'competition',
@@ -144,7 +144,7 @@ const registrations = [
     sidebarPlacement: 'more',
     icon: Trophy,
     describe: () => '虚拟对手与分部差距',
-    load: () => import('./competitionWorkspace'),
+    load: (retry = false) => retry ? import('./competitionWorkspace?retry') : import('./competitionWorkspace'),
   },
   {
     id: 'knowledge',
@@ -159,7 +159,7 @@ const registrations = [
     sidebarPlacement: 'more',
     icon: BookOpenCheck,
     describe: () => '可添加与扩展的知识空间',
-    load: () => import('./knowledgeWorkspace'),
+    load: (retry = false) => retry ? import('./knowledgeWorkspace?retry') : import('./knowledgeWorkspace'),
   },
   // 中文注释：导入任务已按 IA 减法降级为素材库工具栏动词（进度 pill + Sheet 面板）——导入不是目的地。
   // 中文注释：核心叙事（生成 → 素材库 → 历史）优先，工具类模块排在其后，避免小众入口打断主线。
@@ -176,7 +176,7 @@ const registrations = [
     sidebarPlacement: 'more',
     icon: CalendarRange,
     describe: () => '未知时辰候选排盘',
-    load: () => import('./baziWorkspace'),
+    load: (retry = false) => retry ? import('./baziWorkspace?retry') : import('./baziWorkspace'),
   },
   // 中文注释：背景库已按 IA 减法并入系统设置「个性化」页签——背景是环境偏好，不是工作对象。
 ] as const satisfies readonly WorkspaceModuleRegistration[]
@@ -184,6 +184,7 @@ const registrations = [
 export const WORKSPACE_MODULE_REGISTRY: readonly WorkspaceModuleRegistration[] = Object.freeze(registrations)
 const REGISTRATION_BY_ID = new Map(WORKSPACE_MODULE_REGISTRY.map((registration) => [registration.id, registration]))
 const LOAD_PROMISES = new Map<WorkspaceModule, Promise<unknown>>()
+const FAILED_LOADS = new Set<WorkspaceModule>()
 
 export const DEFAULT_WORKSPACE_MODULE_ORDER = WORKSPACE_MODULE_REGISTRY
   .filter((registration) => registration.primary)
@@ -243,8 +244,9 @@ export function preloadWorkspaceModule(module: WorkspaceModule) {
   const existing = LOAD_PROMISES.get(module)
   if (existing) return existing
   // 预取和点击共用局部错误保护，分包失败不自动刷新仍在使用的页面。
-  const pending = loadDeferredModule(() => workspaceRegistration(module).load())
+  // 浏览器会缓存失败的模块身份，备用入口沿用 DeferredComponent 的固定 ?retry 契约。
+  const pending = loadDeferredModule(() => workspaceRegistration(module).load(FAILED_LOADS.has(module)))
   LOAD_PROMISES.set(module, pending)
-  pending.catch(() => LOAD_PROMISES.delete(module))
+  pending.catch(() => { FAILED_LOADS.add(module); LOAD_PROMISES.delete(module) })
   return pending
 }

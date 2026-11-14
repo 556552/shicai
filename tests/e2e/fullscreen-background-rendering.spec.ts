@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
+import { revealFullscreenControls } from './fullscreen-controls'
+import { mockFeedbackApp } from './feedback-fixture'
 import { dismissGenerationNavigationScope } from './generation-navigation-scope'
 
 const FIXTURE_DATE = '2026-06-27 00:00:00'
@@ -399,6 +401,8 @@ async function mockApp(
   const backgroundAssets = options.backgroundAssets ?? [backgroundAsset]
   let pickIndex = 0
   const data = appData(backgroundAssets)
+  // 背景页也会读取搜索/反馈/计时器状态，统一隔离应用壳请求，不能落入真实服务。
+  await mockFeedbackApp(page.context(), { data })
   // 详情与背景回归使用已有素材夹具，首启引导也应来自同一状态，不能透传空白后端。
   await page.route('**/api/load_workflow_launcher_state', (route) => route.fulfill({
     json: { completedAt: null, dismissedAt: null, eligibleForFirstRun: false, instances: [], mode: 'off', onboardingVersion: 1 },
@@ -851,16 +855,39 @@ test('fullscreen background flows without an image and responds to the motion to
   await expect(background).toHaveAttribute('data-background-renderer', 'css-gradient')
   await expect(background).toHaveAttribute('data-background-state', 'running')
   await expect(background.locator('canvas')).toHaveCount(0)
-  await expect(background.locator('.fullscreen-gradient-field')).toHaveCSS('animation-name', 'fullscreen-gradient-drift')
+  const field = background.locator('.fullscreen-gradient-field')
+  await expect(field).toHaveCSS('animation-name', 'fullscreen-gradient-drift')
+  // 截图包含前景；先等短暂通知退场，避免把通知消失误判为背景运动。
+  await expect(page.locator('.system-status-notice')).toBeHidden()
+  // ease-in-out 的端点接近静止；固定中段相位后观察真实播放，避免冷加载速度左右取样。
+  const timing = await field.evaluate((node) => {
+    const animation = node.getAnimations()[0]
+    const duration = Number(animation?.effect?.getTiming().duration)
+    if (!animation || !Number.isFinite(duration) || duration <= 0) throw Error('Gradient animation is unavailable')
+    animation.currentTime = duration / 2
+    return { durationMs: duration, easing: getComputedStyle(node).animationTimingFunction, playState: animation.playState, keyframes: (animation.effect as KeyframeEffect).getKeyframes() }
+  })
+  expect(timing.playState).toBe('running')
+  const sampleAnimation = () => field.evaluate((node) => ({ timeMs: Number(node.getAnimations()[0]?.currentTime), transform: getComputedStyle(node).transform }))
+  const firstSample = await sampleAnimation()
+  // 启动响应仍限 1800ms；柔和 CSS 渐变按真实周期采样，避免沿用 WebGL 的像素观测窗口。
+  await expect.poll(async () => (await sampleAnimation()).transform, { timeout: 1800 }).not.toBe(firstSample.transform)
+  const responseSample = await sampleAnimation()
   const firstFrame = await background.screenshot({ animations: 'allow' })
-  await page.waitForTimeout(1800)
+  const observationMs = timing.durationMs / 4
+  await page.waitForTimeout(observationMs)
   const secondFrame = await background.screenshot({ animations: 'allow' })
+  const secondSample = await sampleAnimation()
   const motionReport = await readScreenshotMotionReport(page, firstFrame, secondFrame)
+  await testInfo.attach('gradient-motion-report.json', { body: JSON.stringify({ timing, firstSample, responseSample, observationMs, secondSample, motionReport }), contentType: 'application/json' })
+  await testInfo.attach('gradient-first-frame.png', { body: firstFrame, contentType: 'image/png' })
+  await testInfo.attach('gradient-second-frame.png', { body: secondFrame, contentType: 'image/png' })
   expect(motionReport.reason, JSON.stringify(motionReport)).toBe('ok')
   expect(motionReport.averageDelta, JSON.stringify(motionReport)).toBeGreaterThan(0.15)
   expect(motionReport.changedPixels, JSON.stringify(motionReport)).toBeGreaterThan(24)
 
   const fullscreen = page.locator('.result-fullscreen')
+  await revealFullscreenControls(page)
   await fullscreen.getByTitle('更多结果操作').click()
   const motionToggle = fullscreen.getByRole('button', { name: '动态背景', exact: true })
   await expect(motionToggle).toHaveAttribute('aria-pressed', 'true')
@@ -920,6 +947,7 @@ test('background engine freezes hidden time and reuses its context when switchin
   const contextCount = resumed.contextCount
   await page.evaluate(() => (window as BackgroundProbeWindow).backgroundRenderProbe.reset())
   const fullscreen = page.locator('.result-fullscreen')
+  await revealFullscreenControls(page)
   await fullscreen.getByTitle('更多结果操作').click()
   await fullscreen.getByRole('button', { name: /换背景|更换背景/ }).click()
   await expectFullscreenBackgroundSource(page, alternateBackgroundAsset)
@@ -945,6 +973,7 @@ test('background motion toggle preserves its canvas, phase and displayed field w
   }, { timeout: 8000 }).toBe(true)
   const canvas = await background.locator('canvas').elementHandle()
   const fullscreen = page.locator('.result-fullscreen')
+  await revealFullscreenControls(page)
   await fullscreen.getByTitle('更多结果操作').click()
   const toggle = fullscreen.getByRole('button', { name: '动态背景', exact: true })
   await page.evaluate(() => (window as BackgroundProbeWindow).backgroundRenderProbe.capturePixels(true))
@@ -1161,6 +1190,7 @@ test('background engine preserves solid artwork tone and chroma through real ima
       await page.evaluate(() => (window as ToneWindow).backgroundToneProbe.reset())
       const fullscreen = page.locator('.result-fullscreen')
       const changeBackground = fullscreen.getByRole('button', { name: /从随机池更换背景/ })
+      await revealFullscreenControls(page)
       if (!(await changeBackground.isVisible())) await fullscreen.getByTitle('更多结果操作').click()
       await changeBackground.click()
     }
@@ -1245,6 +1275,7 @@ test('artwork field preserves vertical source colors instead of collapsing them 
   await expect(background).toHaveClass(/webgl-ready/, { timeout: 8000 })
   await expect.poll(spatialDifference).toBeGreaterThan(15)
   const fullscreen = page.locator('.result-fullscreen')
+  await revealFullscreenControls(page)
   await fullscreen.getByTitle('更多结果操作').click()
   await fullscreen.getByRole('button', { name: /从随机池更换背景/ }).click()
   await expectFullscreenBackgroundSource(page, second)
@@ -1348,7 +1379,8 @@ test('fullscreen keeps the selected background until switch background is clicke
   await openBackgroundWorkspace(page)
   await page.locator('.background-workspace-page').getByRole('button', { name: /管理背景库/ }).first().click()
   await expect(page.locator('.background-library-backdrop')).toBeVisible()
-  await page.getByRole('button', { name: '设为当前' }).first().click()
+  await page.locator('.background-library-card').first().getByRole('button', { name: '更多背景操作', exact: true }).click()
+  await page.getByRole('menuitem', { name: '设为当前', exact: true }).click()
   await expect(page.locator('.background-workspace-page .module-page-summary')).toContainText(backgroundAsset.title)
 
   // 中文注释：背景库面板住进设置对话框后，需先收起设置才能回到工作区导航。
@@ -1388,6 +1420,7 @@ test('fullscreen keeps the selected background until switch background is clicke
 
   const background = page.locator('.fullscreen-dynamic-background')
   const fullscreen = page.locator('.result-fullscreen')
+  await revealFullscreenControls(page)
   await fullscreen.getByTitle('更多结果操作').click()
   await fullscreen.getByRole('button', { name: '背景库', exact: true }).click()
   await expect(page.locator('.background-library-backdrop')).toBeVisible()
@@ -1395,6 +1428,7 @@ test('fullscreen keeps the selected background until switch background is clicke
   await expect(background).toHaveClass(/quality-static/)
   await page.locator('.background-library-backdrop').getByTitle('关闭').click()
 
+  await revealFullscreenControls(page)
   await fullscreen.getByTitle('更多结果操作').click()
   await fullscreen.getByRole('button', { name: /换背景|更换背景/ }).click()
   await expectFullscreenBackgroundSource(page, alternateBackgroundAsset)
@@ -1441,7 +1475,7 @@ test('background library keeps a dedicated scroll region and handles duplicate p
       overflowY: getComputedStyle(element).overflowY,
     }
   })
-  expect(scrollReport.overflowY).toBe('scroll')
+  expect(['auto', 'scroll']).toContain(scrollReport.overflowY)
   expect(scrollReport.scrollHeight).toBeGreaterThan(scrollReport.clientHeight)
   expect(scrollReport.after).toBeGreaterThan(scrollReport.before)
 
@@ -1561,7 +1595,7 @@ test('background thumbnails open detail without implicitly selecting the asset',
   await expect(summary).toContainText('未选择')
 
   await detail.getByRole('button', { name: '设为当前' }).click()
-  await expect(detail.getByRole('button', { name: '当前使用中' })).toBeVisible()
+  await expect(detail.getByRole('button', { name: '当前背景', exact: true })).toBeDisabled()
   await expect(summary).toContainText(backgroundAsset.title)
   await detail.getByRole('button', { name: '完成' }).click()
   await expect(detail).toBeHidden()

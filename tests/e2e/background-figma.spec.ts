@@ -27,7 +27,7 @@ async function mockBackgrounds(context: BrowserContext, count = 3) {
 
 async function openBackgrounds(page: Page) {
   await page.goto('/')
-  await expect(page.locator('main.app-ready')).toBeVisible()
+  await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
   if (page.viewportSize()!.width < 1024) {
     await page.locator('.topbar-more-anchor > button').click()
     await page.locator('.topbar-more-menu').getByRole('button', { name: '设置', exact: true }).click()
@@ -53,7 +53,9 @@ test('background library and detail retain their Figma geometry and reachable ac
   expect(geometry).toMatchObject({ x: 40, y: 40, width: 1360, height: 920, glyph: [18, 18] })
   expect(geometry.filters).toHaveLength(4)
   expect(Math.max(...geometry.filters) - Math.min(...geometry.filters)).toBeLessThan(1)
-  expect(geometry.card).toEqual([432, 516])
+  // 桌面宽度下的触屏项目仍使用 44px 控件，卡片随按钮自然增加 4px。
+  const coarsePointer = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+  expect(geometry.card).toEqual([432, coarsePointer ? 520 : 516])
   expect(geometry.image).toEqual([408, 140])
   await panel.screenshot({ path: testInfo.outputPath('background-library.png') })
   const card = panel.locator('.background-library-card').first()

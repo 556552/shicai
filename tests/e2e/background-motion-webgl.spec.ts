@@ -26,9 +26,10 @@ type BrowserModules = {
 }
 
 async function openHarness(page: Page) {
+  // 与应用使用相同 viewport，避免移动 WebKit 默认 980px 布局视口把画布尺寸缩出浮点误差。
   // 禁止浏览器读取开发源路由；全部被测代码必须来自上面的实际源码 bundle。
   await page.route('**/*', route => route.request().resourceType() === 'document'
-    ? route.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="margin:0"><canvas id="background" style="width:640px;height:360px"></canvas></body>' })
+    ? route.fulfill({ contentType: 'text/html', body: '<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0"><canvas id="background" style="width:640px;height:360px"></canvas></body>' })
     : route.abort())
   await page.goto('/')
 }
@@ -176,9 +177,10 @@ async function readEngine(page: Page) {
 // 虚拟时钟只控制调度；编译、纹理上传、绘制和 readPixels 都由真实 WebGL 执行。
 test('background engine freezes and resumes its real motion phase through hidden time and rapid scene changes', async ({ page }, testInfo) => {
   const clockStart = new Date('2026-10-18T00:00:00Z')
-  await page.clock.install({ time: clockStart })
+  // 冷导航不能越过暂停点；引擎在暂停后才创建，被测动效时间仍由 runFor 精确推进。
+  await page.clock.install({ time: new Date(clockStart.getTime() - testInfo.timeout) })
   await openHarness(page)
-  await page.clock.pauseAt(new Date(clockStart.getTime() + 1000))
+  await page.clock.pauseAt(clockStart)
   await page.evaluate(async moduleUrl => {
     const load = new Function('url', 'return import(url)') as (url: string) => Promise<unknown>
     const modules = await load(moduleUrl) as BrowserModules

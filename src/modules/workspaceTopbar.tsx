@@ -296,7 +296,7 @@ export function WorkspaceTopbar({
             <NativeAssetIcon asset={layersAsset} size={18} />
           </NativeButton>
         ) : null}
-        <NativeButton className="native-icon-action" data-topbar-primary-action data-mobile-secondary-action title="下载安装浏览器扩展" aria-label="下载安装浏览器扩展" aria-haspopup="dialog" aria-expanded={extensionDownloadOpen} onClick={openExtensionDownload}><Download size={18} /></NativeButton>
+        {/* 扩展安装保留在更多菜单，避免重复常驻入口挤占五项主操作预算。 */}
         </> : null}
         <span
           className="topbar-more-anchor"

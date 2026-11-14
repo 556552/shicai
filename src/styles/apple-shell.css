@@ -516,8 +516,8 @@ html[data-desktop-platform='macos'] .app-toolbar {
   background: var(--apple-control);
 }
 
-/* 桌面工具栏采用紧凑的统一高度，活动控件留出上下呼吸空间；触控布局继续复用 44px 底座。 */
-@media (min-width: 1024px) {
+/* 鼠标工具栏采用紧凑的统一高度；宽屏触控设备也继续复用 44px 底座。 */
+@media (min-width: 1024px) and (pointer: fine) {
   .topbar { padding-block: 0; border-bottom: 0; box-shadow: inset 0 -1px var(--apple-separator); }
   .topbar-context { flex: 0 1 calc(var(--apple-sidebar-width) - var(--apple-space-5) - var(--apple-space-4)); }
   .topbar-context .workspace-identity-icon { width: var(--apple-space-8); height: var(--apple-space-8); flex-basis: var(--apple-space-8); border-radius: var(--apple-radius-control); background: var(--apple-surface-secondary); }
@@ -4315,7 +4315,6 @@ html[data-desktop-platform='macos'] .app-toolbar {
 
 @media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
   .system-settings-header {
-    min-height: 0;
     padding: var(--apple-space-2-5) var(--apple-space-3);
   }
 }
@@ -4477,10 +4476,11 @@ html[data-desktop-platform='macos'] .app-toolbar {
 /* 只有窄屏显示标题菜单，桌面标题由当前分区派生；两者共用同一份状态。 */
 .system-settings-title .native-menu-field { display: none; max-width: 100%; }
 .system-settings-title .system-settings-section-menu { width: auto; max-width: 100%; height: var(--apple-touch-height); min-height: var(--apple-touch-height); padding: 0 var(--apple-space-8) 0 0; border: 0; background: transparent; }
+/* 关闭入口沿用桌面密度；触屏与放大字号使用公共控件下限，避免透明热区相互覆盖。 */
 .system-settings-drawer .system-settings-header > .native-icon-action,
-.system-settings-loading-drawer .native-dialog-header > .native-icon-button { flex: 0 0 32px; width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.system-settings-loading-drawer .native-dialog-header > .native-icon-button { flex: 0 0 var(--apple-icon-control-height); height: var(--apple-icon-control-height); border: 0; background: transparent; box-shadow: none; }
 .system-settings-drawer .system-settings-header > .native-icon-action::before,
-.system-settings-loading-drawer .native-dialog-header > .native-icon-button::before { inset: calc((var(--apple-touch-height) - var(--apple-space-8)) / -2); }
+.system-settings-loading-drawer .native-dialog-header > .native-icon-button::before { inset: 0; }
 .system-settings-drawer:is([data-settings-level='basic'], [data-settings-level='personalization']) > .system-settings-body { padding: 0; }
 .system-settings-drawer:is([data-settings-level='basic'], [data-settings-level='personalization']) > .system-settings-body > .system-settings-primary { gap: var(--apple-space-3); padding: var(--apple-space-4); }
 .system-settings-personalization-content { display: flex; flex: 0 0 auto; flex-direction: column; gap: var(--apple-space-3); }
@@ -4777,7 +4777,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .open-capability-token { align-self: end; gap: var(--apple-space-1-5); padding-inline-end: var(--apple-space-1-5); }
 .open-capability-token .native-text-field { flex: 1 1 0; }
 .open-capability-token .native-action-button.compact { min-width: 44px; padding-inline: var(--apple-space-2); }
-.open-capability-token > .native-action-button { min-height: 36px; height: 36px; }
+.open-capability-token > .native-action-button { height: 36px; }
 .open-capability-code .native-text-area { height: 108px; min-height: 108px; line-height: var(--apple-leading-form); }
 .open-capability-code .open-capability-title > button { min-width: 88px; }
 .open-capability-form-grid + .button-row > button:first-child { min-width: 110px; }
@@ -4796,7 +4796,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-governance .backup-point-head > strong { font-size: var(--apple-type-section); font-weight: var(--apple-weight-medium); line-height: var(--apple-leading-form); }
 .system-settings-governance .backup-panel > div:first-child > span { font-size: var(--apple-type-body); line-height: var(--apple-leading-form); }
 .system-settings-governance .backup-panel > .button-row { gap: var(--apple-space-2); }
-.system-settings-governance .backup-panel > .button-row > button { flex: 1 1 0; min-width: 0;  height: 36px; min-height: 36px; white-space: nowrap; padding-inline: var(--apple-space-2); }
+.system-settings-governance .backup-panel > .button-row > button { flex: 1 1 0; min-width: 0;  height: 36px; white-space: nowrap; padding-inline: var(--apple-space-2); }
 .system-settings-governance .backup-policy-note { display: flex; align-items: center; gap: var(--apple-space-2); padding: 0; border: 0; border-radius: 0; background: transparent; font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 .system-settings-governance .backup-point-head > button { min-width: 88px; }
 .analytics-privacy-copy > span { min-width: 0; display: grid; gap: var(--apple-space-2-5); }

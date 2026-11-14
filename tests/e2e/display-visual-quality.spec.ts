@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { revealFullscreenControls } from './fullscreen-controls'
 import { mockFeedbackApp } from './feedback-fixture'
 import { dismissGenerationNavigationScope } from './generation-navigation-scope'
 
@@ -207,7 +208,7 @@ async function mockApp(page: Page, values = fixtureValues) {
 async function openGenerator(page: Page, values = fixtureValues) {
   await mockApp(page, values)
   await page.goto('/')
-  await expect(page.locator('.app-shell.app-ready')).toBeVisible()
+  await expect(page.locator('.app-shell.app-ready')).toBeVisible({ timeout: 15_000 })
   const generatorNavButton = page.locator('[data-workspace-module="generator"]')
   if (await generatorNavButton.isVisible({ timeout: 5000 }).catch(() => false)) {
     await generatorNavButton.click()
@@ -253,7 +254,11 @@ async function waitForGeneratedResults(page: Page) {
 
 async function openFullscreenResults(page: Page) {
   const noticeClose = page.locator('.system-status-notice').getByTitle('关闭')
-  if (await noticeClose.isVisible().catch(() => false)) await noticeClose.click()
+  if (await noticeClose.isVisible().catch(() => false)) {
+    // 通知可能在检查后自动消失；只容忍这一次关闭与定时消失的竞争。
+    await noticeClose.click({ timeout: 1000 }).catch(() => undefined)
+    await expect(noticeClose).toBeHidden()
+  }
   await page.getByTestId('generation-fullscreen').click()
   await expect(page.locator('.result-fullscreen-panel')).toBeVisible()
 }
@@ -270,7 +275,9 @@ test('result row editor opens only on demand', async ({ page }) => {
   await generateLargeResult(page)
   const results = page.getByTestId('generation-results')
   await results.getByRole('button', { name: '更多结果操作' }).click()
-  await results.getByRole('button', { name: '编辑结果' }).click()
+  const actions = page.getByRole('dialog', { name: '结果操作', exact: true })
+  await actions.getByRole('button', { name: /^查看原文与诊断/ }).click()
+  await page.getByRole('dialog', { name: '查看原文与诊断', exact: true }).getByRole('button', { name: '编辑结果', exact: true }).click()
   await expect(page.locator('.result-row-editor')).toBeVisible()
 })
 
@@ -347,6 +354,7 @@ test('fullscreen marks are immediate, ordered and cleared after closing', async 
   await openFullscreenResults(page)
   const fullscreen = page.locator('.result-fullscreen')
   const layout = fullscreen.getByRole('combobox', { name: '每行展示数量', exact: true })
+  await revealFullscreenControls(page)
   await layout.selectOption('50')
   const cards = fullscreen.locator('.media-result-card')
   const marks = fullscreen.locator('.result-mark-toggle')
@@ -371,10 +379,17 @@ test('fullscreen marks are immediate, ordered and cleared after closing', async 
   const box = await cards.first().boundingBox()
   expect(box!.height).toBeLessThan(180)
   await page.screenshot({ path: testInfo.outputPath('compact-result-marks.png') })
+  // 截图可能跨过工具栏自动隐藏时间；用真实交互唤醒后再切换布局。
+  await revealFullscreenControls(page)
   // 虚拟行卸载后标记仍属于本次全屏，回滚时恢复；关闭后才清空。
   await layout.selectOption('compact')
   await page.setViewportSize({ width: 640, height: 800 })
   const stream = fullscreen.locator('.result-fullscreen-stream')
+  // 缩窗后的列数由 ResizeObserver 重算；先等窄屏虚拟行和滚动范围就绪再滚到底。
+  await expect.poll(() => stream.evaluate((element) => {
+    const rendered = element.querySelectorAll('.media-result-card').length
+    return rendered > 0 && rendered < 120 && element.scrollHeight > element.clientHeight
+  })).toBe(true)
   await stream.evaluate((element) => { element.scrollTop = element.scrollHeight })
   await expect(fullscreen.locator('[data-result-mark-index="119"]')).toBeVisible()
   await expect(fullscreen.locator('[data-result-mark-index="1"]')).toHaveCount(0)
@@ -411,11 +426,14 @@ for (const count of [24, 120]) {
     if (count > 30) {
       await page.setViewportSize({ width: 1920, height: 980 })
       await page.screenshot({ path: testInfo.outputPath('default-40-desktop.png') })
+      await revealFullscreenControls(page)
       await more.click()
       await page.screenshot({ path: testInfo.outputPath('display-settings-menu.png') })
+      await revealFullscreenControls(page)
       await more.click()
       await page.setViewportSize({ width: 5080, height: 980 })
     }
+    await revealFullscreenControls(page)
     await rowLayout.selectOption('10')
     await expect(grid).toHaveClass(/compact/)
     await expect(grid).toHaveClass(/mode-card/)
@@ -439,6 +457,8 @@ for (const count of [24, 120]) {
         availableWidth: body.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
         columns: cards.filter((card) => Math.abs(card.getBoundingClientRect().top - (first?.top ?? 0)) < 1).length,
         overflow: element.scrollWidth - element.clientWidth,
+        cardMinWidth: cards[0] ? parseFloat(getComputedStyle(cards[0]).minWidth) || 0 : 0,
+        gap: cards[0]?.parentElement ? parseFloat(getComputedStyle(cards[0].parentElement).columnGap) || 0 : 0,
       }
     })
     const expectFilledStage = async () => {
@@ -447,10 +467,10 @@ for (const count of [24, 120]) {
         return Math.abs(width - availableWidth)
       }).toBeLessThanOrEqual(1)
       await expect.poll(async () => {
-        const { columns, availableWidth } = await geometry()
-        return columns - Math.min(count, Math.max(1, Math.floor((availableWidth + 16) / (96 + 16))))
+        const { columns, availableWidth, cardMinWidth, gap } = await geometry()
+        return columns - Math.min(count, Math.max(1, Math.floor((availableWidth + gap) / (Math.max(96, cardMinWidth) + gap))))
       }).toBe(0)
-      expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+      await expect.poll(async () => (await geometry()).overflow).toBeLessThanOrEqual(1)
     }
     await expectFilledStage()
     await expect(rowLayout).toHaveValue('compact')
@@ -461,16 +481,16 @@ for (const count of [24, 120]) {
       await expect.poll(async () => (await geometry()).columns).toBe(Math.min(count, columns))
       const row = count > 30 ? grid.locator('.result-virtual-row').first() : grid
       await expect.poll(async () => row.evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length)).toBe(columns)
-      expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+      await expect.poll(async () => (await geometry()).overflow).toBeLessThanOrEqual(1)
       await expect(grid.locator('.result-expand-button')).toHaveCount(0)
       await expect(grid.locator('.display-raw-text').first()).toHaveText('7\n8')
     }
     await page.screenshot({ path: testInfo.outputPath('fixed-50-columns.png') })
-    // 所选列数受可读宽度保护，多位序号仍完整展示并与正文共用中轴。
+    // 列数同时受正文与标记按钮触控宽度保护，不能沿用未加标记前的 36px 最小卡宽。
     await page.setViewportSize({ width: 2560, height: 980 })
     await expect.poll(async () => {
-      const { columns, availableWidth } = await geometry()
-      return columns - Math.min(count, 50, Math.max(1, Math.floor((availableWidth + 8) / (36 + 8))))
+      const { columns, availableWidth, cardMinWidth, gap } = await geometry()
+      return columns - Math.min(count, 50, Math.max(1, Math.floor((availableWidth + gap) / (Math.max(36, cardMinWidth) + gap))))
     }).toBe(0)
     await expect.poll(async () => grid.locator('.media-result-card').evaluateAll((cards) => cards.every((card) => {
       const index = card.querySelector<HTMLElement>('.media-result-card-meta > span:first-child')!
@@ -484,7 +504,7 @@ for (const count of [24, 120]) {
         && Math.abs((indexBox.left + indexBox.right - bodyBox.left - bodyBox.right) / 2) <= 1
         && getComputedStyle(body).textAlign === 'center'
     }))).toBe(true)
-    expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+    await expect.poll(async () => (await geometry()).overflow).toBeLessThanOrEqual(1)
     await page.screenshot({ path: testInfo.outputPath('fixed-50-aligned.png') })
     await page.setViewportSize({ width: 5080, height: 980 })
     await rowLayout.selectOption('compact')
@@ -530,22 +550,23 @@ for (const count of [24, 120]) {
     expect(seen).toEqual(Array.from({ length: count }, (_, index) => index + 1))
     await stream.evaluate((element) => { element.scrollTop = element.scrollHeight })
     await expect(grid.locator('.media-result-card-meta > span:first-child').last()).toHaveText(String(count))
-    expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+    await expect.poll(async () => (await geometry()).overflow).toBeLessThanOrEqual(1)
     await page.setViewportSize({ width: 390, height: 844 })
     await expectFilledStage()
     await expect.poll(async () => (await geometry()).columns).toBe(3)
     await page.screenshot({ path: testInfo.outputPath('compact-mobile.png') })
     await rowLayout.selectOption('40')
     await expect.poll(async () => {
-      const { columns, availableWidth } = await geometry()
-      return columns - Math.min(count, 40, Math.max(1, Math.floor((availableWidth + 8) / (36 + 8))))
+      const { columns, availableWidth, cardMinWidth, gap } = await geometry()
+      return columns - Math.min(count, 40, Math.max(1, Math.floor((availableWidth + gap) / (Math.max(36, cardMinWidth) + gap))))
     }).toBe(0)
-    expect((await geometry()).overflow).toBeLessThanOrEqual(1)
+    await expect.poll(async () => (await geometry()).overflow).toBeLessThanOrEqual(1)
     await rowLayout.selectOption('compact')
     if (count > 30) {
-      await page.mouse.move(100, 100)
+      await revealFullscreenControls(page)
       await more.click()
       await fullscreen.getByRole('radio', { name: '标准', exact: true }).click()
+      await revealFullscreenControls(page)
       await more.click()
       await expect(grid).toHaveClass(/standard/)
       await expect(grid).toHaveClass(/mode-card/)
@@ -558,9 +579,10 @@ for (const count of [24, 120]) {
     }
     // 四种密度只调整排版，均直接显示完整原文，不恢复展开/收起入口。
     for (const density of ['舒适', '标准', '演示']) {
-      await page.mouse.move(100, 100)
+      await revealFullscreenControls(page)
       await more.click()
       await fullscreen.getByRole('radio', { name: density, exact: true }).click()
+      await revealFullscreenControls(page)
       await more.click()
       await expect(grid.locator('.result-expand-button')).toHaveCount(0)
       await expect(grid.locator('.display-raw-text').first()).toHaveText('7\n8')
@@ -707,6 +729,12 @@ test.describe('display visual quality gate', () => {
           const card = panel?.querySelector<HTMLElement>('.media-result-card')
           const content = card?.querySelector<HTMLElement>('.media-result-content')
           if (card && content && content.getBoundingClientRect().width < card.getBoundingClientRect().width * 0.65) issues.push('fullscreen result content width collapsed')
+          // 触屏常显的操作按钮不能覆盖正文首行，图片和长文本卡片共用这一边界。
+          for (const [index, result] of [...panel!.querySelectorAll<HTMLElement>('.media-result-card')].entries()) {
+            const action = result.querySelector<HTMLElement>('.display-card-menu-anchor button')?.getBoundingClientRect()
+            const body = result.querySelector<HTMLElement>('.display-body-clamp-measure')?.getBoundingClientRect()
+            if (action && body && action.bottom > body.top + 1 && action.top < body.bottom && action.left < body.right && action.right > body.left) issues.push(`fullscreen card ${index} action covers body: ${action.bottom} > ${body.top}`)
+          }
           return issues
         })
         expect(toolbarIssues).toEqual([])
@@ -767,7 +795,9 @@ test.describe('mobile result interaction regression', () => {
   test('touch result menu opens the editor before focus dismissal', async ({ page }) => {
     const results = page.getByTestId('generation-results')
     await results.getByRole('button', { name: '更多结果操作', exact: true }).tap()
-    await results.getByRole('button', { name: '编辑结果', exact: true }).tap()
+    const actions = page.getByRole('dialog', { name: '结果操作', exact: true })
+    await actions.getByRole('button', { name: /^查看原文与诊断/ }).tap()
+    await page.getByRole('dialog', { name: '查看原文与诊断', exact: true }).getByRole('button', { name: '编辑结果', exact: true }).tap()
     await expect(page.locator('.result-row-editor')).toBeVisible()
   })
 
@@ -779,6 +809,7 @@ test.describe('mobile result interaction regression', () => {
     }))
     await openFullscreenResults(page)
     const preview = page.getByRole('dialog', { name: '结果预览', exact: true })
+    await revealFullscreenControls(page)
     await preview.getByRole('button', { name: '更多结果操作', exact: true }).tap()
     await preview.getByRole('button', { name: '背景库', exact: true }).tap()
     await expect(page.locator('.background-library-backdrop')).toBeVisible()
@@ -800,21 +831,23 @@ test.describe('mobile result interaction regression', () => {
     await results.getByRole('button', { name: '复制', exact: true }).tap()
     await expect(page.getByText('剪贴板拒绝了复制请求', { exact: true })).toBeVisible()
     // 立即检查，不能等待旧版 1.2 秒成功计时器消退后才通过。
-    expect(await results.getByRole('button', { name: '已复制', exact: true }).count()).toBe(0)
+    expect(await results.locator('button[aria-label="已复制"]').count()).toBe(0)
   })
 
   test('copy success is cleared immediately when a new attempt fails and fallback success is preserved', async ({ page }) => {
     const results = page.getByTestId('generation-results')
     await configureClipboard(page, true)
     await results.getByRole('button', { name: '复制', exact: true }).tap()
-    await expect(results.getByRole('button', { name: '已复制', exact: true })).toBeVisible()
+    await expect(results.locator('button[aria-label="已复制"]')).toHaveCount(1)
+    // 成功反馈是独立对话框，先关闭它再继续下一次真实复制。
+    await page.getByRole('dialog', { name: '已复制', exact: true }).getByRole('button', { name: '关闭', exact: true }).tap()
     await configureClipboard(page, false)
     await results.getByRole('button', { name: '已复制', exact: true }).tap()
     await expect(page.getByText('剪贴板拒绝了复制请求', { exact: true })).toBeVisible()
-    expect(await results.getByRole('button', { name: '已复制', exact: true }).count()).toBe(0)
+    expect(await results.locator('button[aria-label="已复制"]').count()).toBe(0)
     await configureClipboard(page, false, true)
     await results.getByRole('button', { name: '复制', exact: true }).tap()
-    await expect(results.getByRole('button', { name: '已复制', exact: true })).toBeVisible()
+    await expect(results.locator('button[aria-label="已复制"]')).toHaveCount(1)
   })
 })
 
@@ -825,16 +858,16 @@ test('Figma result export uses the actual result range and selected format', asy
   const results = page.getByTestId('generation-results')
   const count = await results.locator('.result-header strong').first().textContent()
   await results.getByRole('button', { name: '更多结果操作', exact: true }).click()
-  await results.getByRole('button', { name: '导出', exact: true }).click()
+  await page.getByRole('dialog', { name: '结果操作', exact: true }).getByRole('button', { name: /^导出结果/ }).click()
   const dialog = page.getByRole('dialog', { name: '导出', exact: true })
-  await expect(dialog.getByRole('textbox')).toHaveValue(`当前结果 · ${count?.trim()}`)
+  await expect(dialog.getByRole('textbox')).toHaveValue(`当前结果 · ${count?.replace(/\s/g, '')}`)
   await dialog.getByRole('combobox', { name: '导出格式' }).selectOption('markdown')
   const download = page.waitForEvent('download')
   await dialog.getByRole('button', { name: '导出文件', exact: true }).click()
   expect((await download).suggestedFilename()).toMatch(/\.md$/)
   await expect(dialog).toHaveCount(0)
 })
-// Figma 工具层与结果舞台独立定位，验证真实交互后的尺寸而非静态源码。
+// 工具层与结果舞台保留 24px 公共留白；列数和扩展入口让工具条按内容、触控尺寸增长。
 test('fullscreen shared chrome matches Figma desktop geometry', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await openGenerator(page, ['先尝试独立复述，再核对遗漏。', '把复习分散到多天，依据回忆情况调整。'])
@@ -853,15 +886,21 @@ test('fullscreen shared chrome matches Figma desktop geometry', async ({ page },
     }
     return { summary: rect('.result-fullscreen-header > div:first-child'), toolbar: rect('.result-fullscreen-toolbar'), stream: rect('.result-fullscreen-stream'), count: rect('.result-fullscreen-header strong'), icons: [...element.querySelectorAll<HTMLElement>('.result-fullscreen-toolbar .native-asset-icon')].map((n) => ({ width: n.getBoundingClientRect().width, height: n.getBoundingClientRect().height, mask: getComputedStyle(n).maskImage })) }
   })
-  expect(metrics.summary).toMatchObject({ x: 40, y: 28, width: 110, height: 56 })
-  expect(metrics.toolbar).toMatchObject({ x: 1180, y: 28, width: 220, height: 48 })
-  expect(metrics.stream).toMatchObject({ x: 80, y: 120, width: 1280 })
+  const coarsePointer = await page.evaluate(() => matchMedia('(pointer: coarse)').matches)
+  await testInfo.attach('fullscreen-chrome-geometry.json', { body: JSON.stringify(metrics), contentType: 'application/json' })
+  expect(metrics.summary).toMatchObject({ x: 24, y: 24, width: 110, height: 56 })
+  expect(metrics.toolbar).toMatchObject({ y: 24, height: coarsePointer ? 58 : 48 })
+  expect(metrics.toolbar.x + metrics.toolbar.width).toBe(1416)
+  expect(metrics.toolbar.x).toBeGreaterThan(metrics.summary.x + metrics.summary.width)
+  expect(metrics.stream).toMatchObject({ x: 24, y: 24 + Math.max(56, metrics.toolbar.height) + 16, width: 1392 })
   expect(metrics.count).toMatchObject({ font: '16px', line: '22px' })
   expect(metrics.icons).toHaveLength(2)
   expect(metrics.icons.every((icon) => icon.width === 18 && icon.height === 18 && icon.mask.startsWith('url('))).toBe(true)
   await page.screenshot({ path: testInfo.outputPath('fullscreen-desktop.png') })
+  await revealFullscreenControls(page)
   await root.getByRole('button', { name: '更多结果操作', exact: true }).click()
   await expect(root.getByRole('button', { name: '背景库', exact: true })).toBeVisible()
+  await revealFullscreenControls(page)
   await root.getByRole('button', { name: '更多结果操作', exact: true }).click()
   await root.getByRole('button', { name: '关闭全屏预览', exact: true }).click()
   await expect(root).toBeHidden()

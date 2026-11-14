@@ -92,6 +92,10 @@ for (const theme of ['light', 'dark'] as const) {
   }
 }
 
+// 滚轮属于鼠标输入；WebKit 的触屏 context 不提供 mouse.wheel，窄屏布局仍保持原尺寸。
+test.describe('mouse wheel scroll chaining', () => {
+  test.use({ isMobile: false, hasTouch: false })
+
 test('wheel at the end of the temporary material list continues scrolling the source dialog', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 600 })
   await openCategories(page)
@@ -121,4 +125,5 @@ test('wheel at the end of the temporary material list continues scrolling the so
   await page.mouse.wheel(0, 400)
   await expect.poll(() => browser.evaluate((element) => element.scrollTop)).toBeGreaterThan(pointer.outerTop)
   await expect(source.getByRole('button', { name: '使用临时素材', exact: true })).toBeInViewport()
+})
 })

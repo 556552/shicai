@@ -43,11 +43,16 @@ test('dragging changes the current review order and the card started first', asy
   const handle = queue.getByRole('button', { name: '拖动排序 复习卡片 2', exact: true })
   const target = queue.locator('.memory-review-row').first()
   await expect(handle).toBeVisible()
-  await handle.scrollIntoViewIfNeeded()
+  // 居中目标行，避免只居中手柄时，上方行虽部分可见但拖动落点被固定顶栏遮住。
+  await target.evaluate(element => element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }))
+  await expect(handle).toBeInViewport()
+  await expect(target).toBeInViewport()
   const from = (await handle.boundingBox())!
   const to = (await target.boundingBox())!
   const start = { x: from.x + from.width / 2, y: from.y + from.height / 2 }
   const end = { x: to.x + to.width / 2, y: to.y + to.height / 4 }
+  expect(await handle.evaluate((element, point) => element.contains(document.elementFromPoint(point.x, point.y)), start)).toBe(true)
+  expect(await target.evaluate((element, point) => element.contains(document.elementFromPoint(point.x, point.y)), end)).toBe(true)
   if (isMobile && browserName === 'chromium') {
     const session = await context.newCDPSession(page)
     try {

@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import { revealFullscreenControls } from './fullscreen-controls'
 import { mockFeedbackApp } from './feedback-fixture'
+import { dismissGenerationNavigationScope } from './generation-navigation-scope'
 
 const fixtureValues = [
   '33 知识库 管理事故案例、模板、法规、风险源、MSDS 新增知识、分类、查询、引用 形成知识资料库 支撑业务复用和学习',
@@ -223,17 +225,22 @@ async function setup(page: Page, media=false, count=5, values=designValues) {
     await page.route('**/api/generate_random_selection',r=>{const selections=Array.from({length:count},(_,index)=>{const item=data.items[index%data.items.length];return{id:item.id,groupId:1,uniqueKey:item.contentHash,value:item.value,weight:1,item,baseWeight:1,effectiveWeight:1,fairnessMultiplier:1}});return r.fulfill({json:{selections,values:selections.map(x=>x.value),itemIds:selections.map(x=>x.id),meta:{algorithm:'fixture',generatedAt:'2026-10-28',engine:'server',rng:'seeded',candidateCount:1200,uniqueCandidateCount:1200,sourceGroupCount:1}}})})
   }
   await page.goto('/')
-  await expect(page.locator('.app-shell.app-ready')).toBeVisible()
+  // 功能验证等待开发模块加载完成；性能门槛由专门的计时用例验证。
+  await expect(page.locator('.app-shell.app-ready')).toBeVisible({ timeout: 15000 })
   const nav=page.locator('[data-workspace-module="generator"]')
-  if(await nav.isVisible())await nav.click()
-  if(!(await page.locator('.module-inspector-generator').isVisible()))await page.getByRole('button',{name:'打开检查器',exact:true}).click()
+  if(await nav.isVisible()){await nav.click();await dismissGenerationNavigationScope(page)}
+  if(!(await page.locator('.module-inspector-generator').isVisible())){
+    const trigger=page.getByRole('button',{name:'打开检查器',exact:true})
+    if(await trigger.isVisible())await trigger.click()
+    else {await page.getByRole('button',{name:'更多操作',exact:true}).click();await page.locator('.topbar-more-menu').getByRole('button',{name:'检查器',exact:true}).click()}
+  }
   await page.getByTestId('generation-count').fill(String(count))
   await page.locator('.module-inspector-generator').getByRole('button',{name:'关闭检查器',exact:true}).click()
   await page.getByTestId('generation-submit').click()
   await expect(page.getByTestId('generation-results').locator('article').first()).toBeVisible({timeout:15000})
 }
-async function fullscreen(page:Page){const close=page.locator('.system-status-notice').getByTitle('关闭');if(await close.isVisible().catch(()=>false))await close.click();await page.getByTestId('generation-fullscreen').click();await expect(page.locator('.result-fullscreen')).toBeVisible()}
-async function more(page:Page,open=true){await page.mouse.move(401,89);await page.mouse.move(402,90);const b=page.locator('.result-fullscreen').getByRole('button',{name:'更多结果操作',exact:true});if((await b.getAttribute('aria-expanded'))!==String(open))await b.click();if(open)await expect(page.locator('.result-fullscreen-menu')).toBeVisible();else await expect(page.locator('.result-fullscreen-menu')).toBeHidden()}
+async function fullscreen(page:Page){const close=page.locator('.system-status-notice').getByTitle('关闭');if(await close.isVisible().catch(()=>false)){await close.click({timeout:1000}).catch(()=>undefined);await expect(close).toBeHidden()};await page.getByTestId('generation-fullscreen').click();await expect(page.locator('.result-fullscreen')).toBeVisible()}
+async function more(page:Page,open=true){await revealFullscreenControls(page);const b=page.locator('.result-fullscreen').getByRole('button',{name:'更多结果操作',exact:true});if((await b.getAttribute('aria-expanded'))!==String(open))await b.click();if(open)await expect(page.locator('.result-fullscreen-menu')).toBeVisible();else await expect(page.locator('.result-fullscreen-menu')).toBeHidden()}
 async function mode(page:Page,value:string,density='standard'){await more(page);const root=page.locator('.result-fullscreen');await root.locator('.result-fullscreen-menu').getByRole('button',{name:({card:'卡片',list:'清单',table:'表格',document:'阅读',raw:'原文'} as Record<string, string>)[value],exact:true}).click();await root.getByRole('radio',{name:({standard:'标准',comfortable:'舒适',compact:'紧凑',presentation:'演示'} as Record<string, string>)[density],exact:true}).click();await more(page,false);await expect(root).toHaveClass(new RegExp(density))}
 
 async function capture(page:Page,key:string,interaction:string[],extra:Record<string,unknown>={}){

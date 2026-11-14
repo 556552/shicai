@@ -1,6 +1,6 @@
 import { ArrowRight, RefreshCw, X } from 'lucide-react'
 import { scrollableKeyDown } from '../ui/scrollableKeyboard'
-import { lazy, Suspense, type ComponentProps, type Ref, useEffect, useRef, useState } from 'react'
+import { Suspense, type ComponentProps, type Ref, useEffect, useRef, useState } from 'react'
 import {
   AppShell,
   ContentPane,
@@ -39,8 +39,16 @@ import { primeClipboardRead, type ClipboardReader } from './clipboardReadRequest
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
 import { useGeneratorWorkspaceModule } from './useGeneratorWorkspaceModule'
 import { useDeferredNavigation } from '../ui/useDeferredNavigation'
+import { DeferredComponent } from '../ui/DeferredComponent'
 
-const ClipboardWorkspaceFeature = lazy(() => import('./ClipboardWorkspaceFeature').then((module) => ({ default: module.ClipboardWorkspaceFeature })))
+const loadClipboardWorkspaceFeature = (retry: boolean) => retry
+  ? import('./ClipboardWorkspaceFeature?retry').then((module) => module.ClipboardWorkspaceFeature)
+  : import('./ClipboardWorkspaceFeature').then((module) => module.ClipboardWorkspaceFeature)
+
+// 闲时分包断网只影响剪贴板入口，不能卸载正在编辑的工作区与离线队列。
+function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps) {
+  return <DeferredComponent load={loadClipboardWorkspaceFeature} componentProps={props} label="剪贴板" fallback={<></>} errorClassName="connection-banner" />
+}
 
 type OfflineEditStats = {
   conflict: number
@@ -277,7 +285,8 @@ export function AppWorkspaceView({
         />
         <ContentPane aria-busy={navigation.pendingKey !== null}>
           {navigation.pendingKey || navigation.failedKey ? <div className="workspace-navigation-status" role={navigation.failedKey ? 'alert' : 'status'}>
-            <span>{navigation.failedKey ? `打开${workspaceModuleLabel(navigation.failedKey)}失败，请刷新后重试` : `正在打开${workspaceModuleLabel(navigation.pendingKey!)}…`}</span>
+            <span>{navigation.failedKey ? `打开${workspaceModuleLabel(navigation.failedKey)}失败，当前页面已保留` : `正在打开${workspaceModuleLabel(navigation.pendingKey!)}…`}</span>
+            {navigation.failedKey ? <NativeButton className="native-action-button compact" onClick={navigation.retry}>重试打开{workspaceModuleLabel(navigation.failedKey)}</NativeButton> : null}
             <NativeButton className="native-action-button quiet compact" aria-label={navigation.failedKey ? '关闭切换提示' : '取消页面切换'} onClick={navigation.cancel}>{navigation.failedKey ? '关闭' : '取消'}</NativeButton>
           </div> : null}
           <AppMaterialsRoute {...routes.materials} />

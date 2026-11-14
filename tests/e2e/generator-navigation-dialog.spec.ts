@@ -38,7 +38,7 @@ test('the primary generation entry opens one scope dialog and reopens it on the 
   await expect(dialog).toHaveCount(1)
 })
 
-test('the cold scope dialog is visible and cancelable while its module is still downloading', async ({ page, isMobile }) => {
+test('cold generation navigation preserves the current page and can cancel its pending download', async ({ page, isMobile }) => {
   let releaseChunk = () => {}
   const pending = new Promise<void>((resolve) => { releaseChunk = resolve })
   let waiting = false
@@ -52,18 +52,20 @@ test('the cold scope dialog is visible and cancelable while its module is still 
     const navigation = generationNavigation(page, isMobile)
     const dialog = scopeDialog(page)
     await openGenerationScope(page, isMobile)
-    await expect(dialog).toBeVisible()
-    await expect(dialog.getByText('正在加载生成范围…', { exact: true })).toBeVisible()
+    const loading = page.getByRole('status').filter({ hasText: '正在打开生成' })
+    await expect(loading).toBeVisible()
+    await expect(navigation).not.toHaveAttribute('aria-current', 'page')
     await expect.poll(() => waiting).toBe(true)
-    await expect(dialog.getByRole('radiogroup', { name: '生成范围类型', exact: true })).toHaveCount(0)
-    await dialog.getByRole('button', { name: '取消', exact: true }).click()
     await expect(dialog).toHaveCount(0)
-    await expect(navigation).toBeFocused()
+    await loading.getByRole('button', { name: '取消页面切换', exact: true }).click()
+    await expect(loading).toHaveCount(0)
+    await expect(navigation).not.toHaveAttribute('aria-current', 'page')
 
     const loaded = page.waitForResponse((response) => inspectorChunk(new URL(response.url())) && response.ok())
     releaseChunk()
     await loaded
-    await expect(page.getByRole('button', { name: '选择生成范围', exact: true })).toBeVisible()
+    // 下载完成不能提交已取消的导航；当前素材页及其入口仍可继续使用。
+    await expect(navigation).not.toHaveAttribute('aria-current', 'page')
     await expect(dialog).toHaveCount(0)
     await openGenerationScope(page, isMobile)
     await selectLibraryGenerationNavigationScope(page)
@@ -73,32 +75,43 @@ test('the cold scope dialog is visible and cancelable while its module is still 
   }
 })
 
-test('a failed scope download can retry inside the same dialog', async ({ page, isMobile }) => {
+test('a failed generation download retries locally without reloading the current page', async ({ page, isMobile }) => {
   test.skip(process.env.E2E_DEV_SERVER !== '1', '使用 Vite 源码 URL 定向验证备用模块')
   let failures = 0
   let retries = 0
-  await page.route(inspectorChunk, (route) => {
+  let releaseFailure = () => {}
+  const pendingFailure = new Promise<void>((resolve) => { releaseFailure = resolve })
+  await page.route(inspectorChunk, async (route) => {
     if (new URL(route.request().url()).searchParams.has('retry')) {
       retries += 1
       return route.continue()
     }
+    // 预取与导航共享请求；故障在用户激活后才落地，避免闲时失败提前消耗本次注入。
+    await pendingFailure
     failures += 1
     return route.abort('failed')
   })
-  await openCategories(page)
-  await openGenerationScope(page, isMobile)
-  const dialog = scopeDialog(page)
-  const retry = dialog.getByRole('button', { name: '重试', exact: true })
-  await expect(retry).toBeVisible()
-  expect(failures).toBeGreaterThan(0)
-  await retry.click()
-  await selectLibraryGenerationNavigationScope(page)
-  expect(retries).toBeGreaterThan(0)
-  await expect(dialog).toHaveCount(1)
-  await expect(retry).toHaveCount(0)
-  await expect(page.locator('.app-error-fallback')).toHaveCount(0)
-  await dialog.getByRole('button', { name: '取消', exact: true }).click()
-  await expect(generationNavigation(page, isMobile)).toBeFocused()
+  try {
+    await openCategories(page)
+    const documentToken = await page.evaluate(() => { const token = crypto.randomUUID(); document.documentElement.dataset.navigationToken = token; return token })
+    await openGenerationScope(page, isMobile)
+    releaseFailure()
+    const dialog = scopeDialog(page)
+    const retry = page.getByRole('button', { name: '重试打开生成', exact: true })
+    await expect(retry).toBeVisible()
+    expect(failures).toBeGreaterThan(0)
+    await expect(generationNavigation(page, isMobile)).not.toHaveAttribute('aria-current', 'page')
+    await expect(dialog).toHaveCount(0)
+    await retry.click()
+    await selectLibraryGenerationNavigationScope(page)
+    expect(retries).toBeGreaterThan(0)
+    expect(await page.evaluate(() => document.documentElement.dataset.navigationToken)).toBe(documentToken)
+    await expect(dialog).toHaveCount(1)
+    await expect(retry).toHaveCount(0)
+    await expect(page.locator('.app-error-fallback')).toHaveCount(0)
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await expect(generationNavigation(page, isMobile)).toBeFocused()
+  } finally { releaseFailure() }
 })
 
 test('large scope catalogs retain the selected library and search beyond the rendered batch', async ({ page, isMobile }) => {

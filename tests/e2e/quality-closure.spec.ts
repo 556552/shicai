@@ -1,3 +1,4 @@
+import { mockFeedbackApp } from './feedback-fixture'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page, type TestInfo } from '@playwright/test'
 import { dismissGenerationNavigationScope, selectLibraryGenerationNavigationScope } from './generation-navigation-scope'
@@ -100,10 +101,11 @@ async function mockApp(
     onAdvance?: (payload: Record<string, unknown>) => void
   } = {},
 ) {
+  await mockFeedbackApp(page.context(), { data })
   let templates: Array<Record<string, unknown>> = []
   await page.route('**/api/*', (route) => {
     const command = new URL(route.request().url()).pathname.split('/').pop()
-    let body: unknown = {}
+    let body: unknown
     if (command === 'access_status') body = { required: false, authenticated: true }
     if (command === 'load_app_data') body = data
     if (command === 'load_config_templates') body = templates
@@ -155,7 +157,7 @@ async function mockApp(
     if (command === 'list_background_assets') {
       body = { items: [], total: 0, limit: 80, offset: 0, hasMore: false, summary: { total: 0, enabledCount: 0, disabledCount: 0, totalWeight: 0 } }
     }
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
+    return body === undefined ? route.fallback() : route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
   })
 }
 
@@ -264,7 +266,7 @@ test('empty generation state keeps the recovery action visually primary', async 
   await dismissGenerationNavigationScope(page)
   await expect(page.locator('.generator-workspace-page')).toBeVisible()
 
-  const generationAction = page.locator('.generator-workspace-page').getByRole('button', { name: '生成', exact: true })
+  const generationAction = page.locator('.generator-workspace-page').getByRole('button', { name: '开始生成', exact: true })
   await expect(generationAction).toBeDisabled()
   // 中文注释：chrome 减负后页头不再有统计条，空库引导由页面空状态与禁用态承载。
   await expect(page.locator('.generator-workspace-page .workspace-metric-strip')).toHaveCount(0)
@@ -288,8 +290,8 @@ const pages = [
 ] as const
 
 // 中文注释：历史/历法收进「更多」——学习作为每日目标常驻主导航。
-async function openMoreWorkspaceModule(page: Page, testInfo: TestInfo, module: 'history' | 'bazi') {
-  if (testInfo.project.use.isMobile) {
+async function openMoreWorkspaceModule(page: Page, _testInfo: TestInfo, module: 'history' | 'bazi') {
+  if (await page.locator('.mobile-nav').isVisible()) {
     await page.locator('.mobile-nav').getByRole('button', { name: '更多' }).click()
     await page.locator(`[data-mobile-more-module="${module}"]`).click()
   } else {
@@ -365,7 +367,7 @@ for (const viewport of [
     }
     for (const module of ['generator', 'materials', 'memory', 'history', 'exam', 'bazi']) {
       await openModule(module)
-      await expect(page.locator('.workspace h1')).toHaveCount(1)
+      await expect(page.locator('.workspace h1:visible')).toHaveCount(1)
       if (module === 'generator') await expect(page.locator('.generator-quick-controls')).toBeVisible()
       await expectMobileContentFits(page, '.app-shell')
       await page.screenshot({ path: testInfo.outputPath(`${module}.png`), animations: 'disabled' })
@@ -405,13 +407,18 @@ test('mobile more navigation advances focus once and search tools retain touch t
   await page.getByRole('button', { name: '全局搜索', exact: true }).click()
   await page.getByRole('searchbox', { name: '全局搜索', exact: true }).fill('触摸查询')
   const search = page.locator('.global-search-panel')
-  for (const selector of ['.global-search-rebuild-button', '.native-search-clear']) {
+  // 索引维护收在搜索工具菜单，先验证常驻触控入口，再验证展开后的操作。
+  for (const selector of ['.global-search-history-button', '.native-search-clear']) {
     const control = search.locator(selector)
     await expect(control).toBeVisible()
-    const rect = await control.boundingBox()
-    expect(rect!.width).toBeGreaterThanOrEqual(44)
-    expect(rect!.height).toBeGreaterThanOrEqual(44)
+    // 弹层入场会缩放热区，等待最终几何后仍严格检查 44px。
+    await expect.poll(async () => { const rect = await control.boundingBox(); return Math.min(rect?.width ?? 0, rect?.height ?? 0) }).toBeGreaterThanOrEqual(44)
   }
+  await search.getByRole('button', { name: '最近搜索与索引', exact: true }).click()
+  const rebuild = search.locator('.global-search-rebuild-button')
+  await expect(rebuild).toBeVisible()
+  await expect.poll(async () => { const rect = await rebuild.boundingBox(); return Math.min(rect?.width ?? 0, rect?.height ?? 0) }).toBeGreaterThanOrEqual(44)
+  await page.keyboard.press('Escape')
   await search.locator('.native-search-clear').click()
   await expect(page.getByRole('searchbox', { name: '全局搜索', exact: true })).toHaveValue('')
 })
@@ -662,21 +669,30 @@ for (const pageCase of pages) {
       await newCategoryName.press('Escape')
       await expect(page.locator('.material-category-create')).toHaveCount(0)
       await expect(page.getByRole('button', { name: '新建大类', exact: true })).toBeFocused()
-      await expect(page.locator('.material-library-card-actions')).toHaveCount(0)
+      await expect(page.locator('.material-library-card-actions').getByRole('button', { name: '删除', exact: true })).toHaveCount(0)
+      await expect(page.locator('.material-library-card-actions').getByRole('button', { name: '管理素材库 质量基线素材库', exact: true })).toHaveCount(1)
       if (testInfo.project.use.isMobile) {
-        const categorySidebarHeight = await page.locator('.material-category-sidebar').evaluate((element) => element.getBoundingClientRect().height)
-        expect(categorySidebarHeight).toBeLessThan(240)
+        // 高度限制属于可滚动的分类列表；标题和独立触控操作不挤占列表的点击区域。
+        const categoryList = page.locator('.material-category-list')
+        const listGeometry = await categoryList.evaluate((element) => ({ height: element.getBoundingClientRect().height, limit: Number.parseFloat(getComputedStyle(element).maxHeight) }))
+        expect(listGeometry.limit).toBe(176)
+        expect(listGeometry.height).toBeLessThanOrEqual(listGeometry.limit)
+        // 窄屏卡片随页面滚动；验证可滚动到真实操作面，而不强求卡片留在第一屏。
+        const visibleCard = page.locator('[data-material-group-id="1"] .material-library-card-main')
+        await visibleCard.scrollIntoViewIfNeeded()
+        await expect(visibleCard).toBeInViewport({ ratio: 0.5 })
       }
       await page.getByRole('button', { name: '整理素材库' }).click()
       await expect(page.getByRole('group', { name: '批量整理素材库' })).toBeVisible()
       await expect(page.locator('.material-library-card-actions')).toHaveCount(1)
       await expect(page.locator('.material-library-card-actions').getByRole('button', { name: '删除', exact: true })).toBeVisible()
-      const groupCard = page.getByRole('button', { name: /质量基线素材库/ })
+      const groupCard = page.locator('[data-material-group-id="1"] .material-library-card-main')
       await groupCard.click()
       await expect(groupCard).toHaveAttribute('aria-pressed', 'true')
       await page.getByRole('button', { name: '退出整理' }).click()
       await expect(page.getByRole('group', { name: '批量整理素材库' })).toBeHidden()
-      await expect(page.locator('.material-library-card-actions')).toHaveCount(0)
+      await expect(page.locator('.material-library-card-actions').getByRole('button', { name: '删除', exact: true })).toHaveCount(0)
+      await expect(page.locator('.material-library-card-actions').getByRole('button', { name: '管理素材库 质量基线素材库', exact: true })).toHaveCount(1)
     }
 
     const results = await new AxeBuilder({ page })
@@ -685,6 +701,7 @@ for (const pageCase of pages) {
     expect(results.violations, JSON.stringify(results.violations, null, 2)).toEqual([])
 
     if (testInfo.project.name === 'chromium') {
+      await expect(page.locator('.action-counter-widget').getByRole('button', { name: '增加点击计数，当前 0 次', exact: true })).toBeVisible()
       await expect(page).toHaveScreenshot(`core-${pageCase.id}.png`, {
         animations: 'disabled',
         fullPage: true,
@@ -833,7 +850,7 @@ test('learning method catalog makes specialized methods searchable', async ({ pa
   await page.getByRole('textbox', { name: '搜索学习方法' }).fill('橡皮鸭调试')
   await expect(page.getByText('橡皮鸭调试', { exact: true })).toBeVisible()
   await expect(page.getByText('向对象逐步解释代码逻辑', { exact: true })).toBeVisible()
-  await expect(page.getByText('条件方法', { exact: true })).toBeVisible()
+  await expect(page.getByText('练习解题 · 条件方法', { exact: true })).toBeVisible()
 })
 
 test('learning session reveals its source on demand and records hint usage', async ({ page }, testInfo) => {
@@ -895,6 +912,8 @@ test('learning session reveals its source on demand and records hint usage', asy
   await expect(completion.getByRole('button', { pressed: true })).toHaveCount(1)
   await page.getByRole('button', { name: '查看原始素材' }).click()
   await expect(page.getByText('主动回忆要求先尝试提取，再查看答案并修正。')).toBeVisible()
+  await page.getByRole('dialog', { name: '参考内容', exact: true }).getByRole('button', { name: '回到当前步骤', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: '参考内容', exact: true })).toBeHidden()
   await page.locator('.learning-session').screenshot({ path: testInfo.outputPath('figma-learning-session.png') })
   await page.getByRole('button', { name: '完成学习' }).click()
   await expect.poll(() => advancePayload?.usedHint).toBe(true)
@@ -921,9 +940,9 @@ test('import tasks sheet presents one clear primary action', async ({ page }) =>
   const sheet = page.locator('.import-tasks-sheet')
   await expect(sheet).toBeVisible()
   await expect(sheet.getByRole('button', { name: '新建导入', exact: true })).toHaveCount(1)
-  await expect(sheet.locator('.native-sheet-header')).toContainText('导入任务')
-  await expect(sheet.locator('.native-sheet-header').getByRole('button', { name: '新建导入', exact: true })).toBeVisible()
-  const header = await sheet.locator('.native-sheet-header').boundingBox()
+  await expect(sheet.locator('.import-task-actions')).toContainText('导入任务')
+  await expect(sheet.locator('.import-task-actions').getByRole('button', { name: '新建导入', exact: true })).toBeVisible()
+  const header = await sheet.locator('.import-task-actions').boundingBox()
   const action = await sheet.getByRole('button', { name: '新建导入', exact: true }).boundingBox()
   expect(action && header && action.y >= header.y && action.y + action.height <= header.y + header.height + 1).toBeTruthy()
   await expect(sheet.getByText('还没有导入任务', { exact: true })).toBeVisible()
@@ -937,8 +956,15 @@ test('system settings reports the active database driver truthfully', async ({ p
   await settingsButton.click()
   const dialog = page.getByRole('dialog', { name: '系统设置', exact: true })
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByText('SQLite 已连接', { exact: true })).toBeVisible()
-  await expect(dialog.getByText('MySQL 已连接', { exact: true })).toHaveCount(0)
+  // 数据状态位于独立连接弹窗，按当前宽度使用侧栏或分区菜单进入。
+  const sectionMenu = dialog.getByRole('combobox', { name: '基础设置分区', exact: true })
+  if (await sectionMenu.isVisible()) await sectionMenu.selectOption('connection')
+  else await dialog.getByRole('button', { name: '数据连接', exact: true }).click()
+  const connection = page.getByRole('dialog', { name: '数据连接', exact: true })
+  const storage = connection.getByRole('textbox', { name: '数据存储', exact: true })
+  await expect(storage).toHaveValue('本地SQLite')
+  await expect(storage).toHaveAttribute('aria-description', '已连接')
+  await expect(storage).not.toHaveValue(/MySQL/)
 })
 
 test('performance telemetry stays opt-in and module CSS loads on demand', async ({ page }, testInfo) => {

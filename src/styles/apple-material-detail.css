@@ -16,7 +16,6 @@
 }
 
 .material-detail-header > .native-icon-action {
-  width: var(--apple-icon-control-height);
   flex-basis: var(--apple-icon-control-height);
   height: var(--apple-icon-control-height);
   background: transparent;

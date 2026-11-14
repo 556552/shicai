@@ -250,6 +250,10 @@ test('knowledge editor remains contained and free of serious accessibility viola
   await expect(addKnowledge).toBeFocused()
 })
 
+// 滚轮行为使用真实鼠标上下文；窄屏仍按原尺寸验证，不跳过任何浏览器引擎。
+test.describe('mouse wheel propagation', () => {
+  test.use({ hasTouch: false, isMobile: false })
+
 test('short desktop exam reading forwards wheel movement at article and evidence boundaries to the page', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 640 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -304,4 +308,6 @@ test('narrow exam reading keeps the workspace wheel-scrollable over evidence con
   await page.mouse.move(point.x, point.y)
   await page.mouse.wheel(0, -600)
   await expect.poll(() => workspace.evaluate((element) => element.scrollTop)).toBeLessThan(before - 100)
+})
+
 })

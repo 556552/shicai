@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { mockFeedbackApp } from './feedback-fixture'
 
 for (const width of [1440, 390]) {
-  test(`Figma sync states protect unread versions and keep resolution actions in the footer at ${width}px`, async ({ context, page }, testInfo) => {
+  test(`Figma sync states protect unread versions and keep resolution actions in the footer at ${width}px`, async ({ context, page, hasTouch }, testInfo) => {
     await page.setViewportSize({ width, height: 1000 })
     await mockFeedbackApp(context)
     await context.addInitScript(() => localStorage.setItem('random-token-studio-offline-sync-paused-v1', 'true'))
@@ -86,7 +86,8 @@ for (const width of [1440, 390]) {
         header: element.querySelector('.native-dialog-header')!.getBoundingClientRect().height,
         footer: element.querySelector('.native-dialog-footer')!.getBoundingClientRect().height,
       }))
-      expect(size).toEqual({ width: 1180, height: 820, header: 83, footer: 68 })
+      // 触控操作保留 44px 高度，底栏按 16px 上下留白随之增长。
+      expect(size).toEqual({ width: 1180, height: 820, header: 83, footer: hasTouch ? 76 : 68 })
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false)
     const artifactRoot = process.env.FIGMA_SYSTEM_ARTIFACTS

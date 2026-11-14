@@ -1,5 +1,5 @@
 import { isClipboardImageWarning } from '../clipboardImageWarnings'
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useClipboardBackend, useMaterialBackend } from './backendHooks'
 import { withCanonicalSourceText } from '../sourceArtifact'
 import { validateCommandPayload } from '../../shared/commandSchemas.mjs'
@@ -13,10 +13,13 @@ import { mergeNativeClipboardDuplicates } from './clipboardRecordMerge'
 import { createClipboardDraftPatch } from './clipboardDraftPatch'
 import { subscribeServerChanges } from '../serverEvents'
 import type { ClipboardSaveDialogProps, ClipboardSaveSummary, ClipboardState, ClipboardStateResponse } from './clipboardTypes'
+import { DeferredComponent } from '../ui/DeferredComponent'
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
 import { withClipboardReadBudget, type ClipboardReader } from './clipboardReadRequest'
 
-const ClipboardSaveDialog = lazy(() => import('./ClipboardSaveDialog').then((module) => ({ default: module.ClipboardSaveDialog })))
+const loadClipboardSaveDialog = (retry: boolean) => retry
+  ? import('./ClipboardSaveDialog?retry').then((module) => module.ClipboardSaveDialog)
+  : import('./ClipboardSaveDialog').then((module) => module.ClipboardSaveDialog)
 const CLIPBOARD_RESUME_DELAY_MS = 100
 
 export type ClipboardWorkspaceFeatureProps = {
@@ -755,7 +758,8 @@ export function ClipboardWorkspaceFeature(props: ClipboardWorkspaceFeatureProps)
     },
     onRestoreConflict: () => resolveConflict(false), onKeepCurrentDraft: () => resolveConflict(true),
   }
-  return props.open ? <Suspense fallback={<div role="status">正在打开剪贴板整理窗口…</div>}><ClipboardSaveDialog {...dialogProps} /></Suspense> : null
+  // 整理窗口可局部重试，已读取内容和未同步草稿继续保存在当前领域实例。
+  return props.open ? <DeferredComponent load={loadClipboardSaveDialog} restoreFocusOnRetry componentProps={dialogProps} label="剪贴板整理窗口" errorClassName="connection-banner" fallback={<div role="status">正在打开剪贴板整理窗口…</div>} onCancel={dialogProps.onClose} /> : null
 }
 
 function errorMessage(error: unknown) { return error instanceof Error || error instanceof DOMException ? error.message : '请检查网络连接后重试' }

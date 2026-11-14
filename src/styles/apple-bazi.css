@@ -708,7 +708,7 @@
 
 .bazi-archive-list article {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(2, max(34px, var(--apple-icon-control-height), var(--apple-control-height)));
+  grid-template-columns: minmax(0, 1fr) repeat(2, max(34px, var(--apple-icon-control-height)));
   align-items: center;
   gap: var(--apple-space-1-5);
   padding: var(--apple-space-1-5);
@@ -746,8 +746,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: max(var(--apple-icon-control-height), var(--apple-control-height));
-  height: max(var(--apple-icon-control-height), var(--apple-control-height));
+  width: var(--apple-icon-control-height);
+  height: var(--apple-icon-control-height);
   padding: 0;
   border: 1px solid var(--apple-separator);
   border-radius: var(--apple-radius-control);

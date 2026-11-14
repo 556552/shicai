@@ -222,7 +222,10 @@ export function ResultFullscreenDialog(props: ResultFullscreenDialogProps) {
           <header className="result-fullscreen-header">
             <div><span className="eyebrow">结果预览</span><strong>{props.resultCount} 条</strong></div>
             {/* 横向滚动时将键盘焦点完整带入视野，保留控件的自然触控宽度。 */}
-            <div ref={toolbarRef} className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏" onFocus={(event) => event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })}>
+            <div ref={toolbarRef} className="button-row result-fullscreen-toolbar" role="toolbar" aria-label="结果预览工具栏" onFocus={(event) => {
+              // 浮层管理自己的滚动，避免按下按钮时焦点冒泡把按钮移出原点击位置。
+              if (!event.target.closest('[popover]')) event.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+            }}>
               <NativeSelectField
                 className="result-display-mode"
                 label={null}

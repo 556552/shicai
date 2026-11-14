@@ -70,7 +70,7 @@ async function openApp(page: Page, theme: 'light' | 'dark', fieldSchema?: Materi
 
 
 for (const { width, theme } of [{ width: 1440, theme: 'light' }, { width: 390, theme: 'dark' }] as const) {
-  test(`Figma custom fields ${theme} ${width} preserve editable drafts and save all fields`, async ({ page }) => {
+  test(`Figma custom fields ${theme} ${width} preserve editable drafts and save all fields`, async ({ page, hasTouch }) => {
     await page.setViewportSize({ width, height: 1000 })
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' })
     const { writes } = await openApp(page, theme)
@@ -87,7 +87,8 @@ for (const { width, theme } of [{ width: 1440, theme: 'light' }, { width: 390, t
         header: element.querySelector('.native-dialog-header')!.getBoundingClientRect().height,
         footer: element.querySelector('.native-dialog-footer')!.getBoundingClientRect().height }
     })
-    expect(geometry).toMatchObject(width === 1440 ? { width: 960, height: 820, header: 83, footer: 68 } : { width, height: 1000 })
+    // 触屏即使采用桌面宽度，44px 操作加两侧 16px 留白仍须保留。
+    expect(geometry).toMatchObject(width === 1440 ? { width: 960, height: 820, header: 83, footer: hasTouch ? 76 : 68 } : { width, height: 1000 })
     expect(geometry.left).toBeGreaterThanOrEqual(0)
     expect(geometry.right).toBeLessThanOrEqual(width)
     const emptyIcon = dialog.locator('.custom-field-empty-icon')

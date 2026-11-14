@@ -118,7 +118,8 @@ export function GenerationNodeSourceBrowser({ groups, categories, pinnedCategory
       <div className="material-library-catalog" style={{ overflow: 'hidden' }}>
         {!reviewing ? <BufferedSearchField fieldClassName="generator-source-search" aria-label="查找生成范围" data-dialog-autofocus value={query} onValueChange={(value) => { setQuery(value); setVisible(MATERIAL_LIBRARY_PAGE_SIZE * 2) }} placeholder="搜索素材库" commitDelayMs={0} /> : <strong>已选范围 · {labels[level]}</strong>}
         {ids.length >= MAX_ARRAY_LENGTH ? <small role="status">最多选择 {MAX_ARRAY_LENGTH} 个</small> : null}
-        <div className="material-library-grid generator-source-groups" data-view="grid" role="group" aria-label={reviewing ? '已选生成范围' : '可选生成范围'} aria-description="同层可多选；选择其他层级会替换当前范围。" style={{ flex: '1 1 auto', overflow: 'auto' }}>
+        {/* 浏览目标改变时回到列表顶部，选择状态仍由上层草稿保存。 */}
+        <div key={JSON.stringify([browseKey, query, reviewing])} className="material-library-grid generator-source-groups" data-view="grid" role="group" aria-label={reviewing ? '已选生成范围' : '可选生成范围'} aria-description="同层可多选；选择其他层级会替换当前范围。" style={{ flex: '1 1 auto', overflow: 'auto' }}>
           {reviewing ? selectedEntries.slice(0, visible).map((entry) => <article key={entry.id} className="material-library-card selected">
             <NativeButton className="material-library-card-main generator-source-group" role="checkbox" aria-label={entry.name} aria-checked="true" title={entry.path} onClick={() => onChange(toggleGenerationNodeSelection(source, level, entry.id))}>
               {level === 'category' ? <Folder size={22} /> : <Layers size={22} />}<span className="material-library-card-copy"><strong>{entry.name}</strong><small>{entry.path}</small></span>

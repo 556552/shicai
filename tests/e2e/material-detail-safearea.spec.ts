@@ -30,7 +30,10 @@ for (const width of [390, 820, 1023]) {
       }
       for (const top of [0, 59]) {
         // 真实 env 值在桌面引擎为零，通过同一公共变量验证安全区与无安全区两种几何。
-        await page.evaluate((value) => document.documentElement.style.setProperty('--apple-safe-area-top', `${value}px`), top)
+        await page.evaluate(async (value) => {
+          document.documentElement.style.setProperty('--apple-safe-area-top', `${value}px`)
+          await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+        }, top)
         const geometry = await dialog.evaluate((element) => {
           const header = element.querySelector<HTMLElement>('.material-detail-header')!
           const content = header.firstElementChild as HTMLElement

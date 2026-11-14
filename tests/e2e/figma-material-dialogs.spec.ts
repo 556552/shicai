@@ -185,7 +185,8 @@ test('Figma time range sends a real query and clear restores all time', async ({
   await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
   await page.waitForLoadState('networkidle')
   await page.locator('.material-library-dialog').getByRole('button', { name: /^筛选与库操作/ }).click()
-  const filter = page.locator('.history-filter-dialog')
+  // 手机使用Sheet、桌面使用Dialog，两种容器共享同一筛选内容与查询契约。
+  const filter = page.locator('.material-filter-content')
   await expect(filter.getByRole('combobox', { name: '时间范围' })).toHaveValue('all')
   await filter.getByRole('combobox', { name: '时间范围' }).selectOption('30')
   await expect.poll(() => queries.at(-1)?.createdWithinDays).toBe(30)

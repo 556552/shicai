@@ -151,7 +151,12 @@ test('drag sources and inline edits survive scrolling across windows and sidebar
   await page.mouse.down()
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + 12)
   await expect(source).toHaveAttribute('data-dragging', 'true')
+  // 手动跨窗口滚动时把指针留在列表中部，避免同时触发边缘自动滚动令目标移出指针。
+  const viewport = (await scroller(page).boundingBox())!
+  await page.mouse.move(viewport.x + viewport.width / 2, viewport.y + viewport.height / 2)
   await scrollToEnd(page, target)
+  await target.evaluate(element => element.scrollIntoView({ block: 'center' }))
+  await expect(source).toHaveAttribute('data-dragging', 'true')
   await expect(source).toBeAttached()
   await expect(handle).toBeFocused()
   const to = (await target.boundingBox())!

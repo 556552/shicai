@@ -1,3 +1,4 @@
+import { mockFeedbackApp } from './feedback-fixture'
 import { expect, test, type Page } from '@playwright/test'
 import { DatabaseSync } from 'node:sqlite'
 import { SqliteConnection } from '../../server/db/sqlite.mjs'
@@ -90,6 +91,8 @@ function baseAppData() {
 async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) {
   let data = baseAppData()
   let addItemsAttempts = 0
+  // 公共后台接口也走隔离桩，避免真实服务 401 把已登录的测试工作区踢回验证页。
+  await mockFeedbackApp(page.context(), { data })
 
   // 回收站验证已有工作区，不让隔离后端的首次引导异步遮挡治理操作。
   await page.route('**/api/load_workflow_launcher_state', (route) => route.fulfill({
@@ -213,6 +216,13 @@ async function mockApp(page: Page, options: { failFirstImport?: boolean } = {}) 
       body: JSON.stringify({ message: '备份已恢复', data }),
     })
   })
+  // 高级设置同时挂载报表，空结果也必须遵守数组/汇总协议。
+  await page.route('**/api/load_analytics_report', (route) => route.fulfill({ json: {
+    generatedAt: FIXTURE_DATE, rangeDays: 90, materialGrowth: [], randomHits: [], tagUsage: [], quoteClicks: [], libraryPerformance: [],
+    importSuccess: { totals: { status: null, sessions: 0, totalCount: 0, savedCount: 0, skippedCount: 0, failedCount: 0, attemptedCount: 0, successRate: 0 }, byStatus: [], trend: [] },
+    memoryAccuracy: { trend: [], overall: { total: 0, correct: 0, again: 0, accuracy: 0 } },
+    historyFrequency: { trend: [], byHour: [], byGroup: [] },
+  } }))
   await page.route('**/api/ops_status', (route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(opsStatus()) }),
   )
@@ -323,6 +333,7 @@ test('mobile viewport can switch to generator and complete generation', async ({
   await page.locator('.mobile-nav').getByRole('button', { name: /生成/ }).click()
   await dismissGenerationNavigationScope(page)
   await expect(page.locator('.generator-workspace-page')).toBeVisible()
+  await page.getByRole('spinbutton', { name: '生成数量', exact: true }).fill('1')
   await page.getByTestId('generation-submit').click()
   await expect(page.locator('.generator-workspace-page .result-header strong')).toContainText('1 条')
   await expect(page.locator('.generator-workspace-page .media-result-card').first()).toContainText(/既有素材|移动端关键路径素材/)
