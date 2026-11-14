@@ -34,15 +34,15 @@ for (const mobile of [false, true]) {
   })
 }
 
-test('a category containing only module libraries can explicitly generate their complete material pool', async ({ page }) => {
+test('a category containing only module libraries can explicitly generate their complete material pool', async ({ page }, testInfo) => {
   const state = await openCategories(page, { groups: [
     { id: 10, name: '模块式父库', categoryId: 1, itemCount: 0, enabledCount: 0, contentMode: 'modules', parentGroupId: null },
     { id: 11, name: '模块叶子', categoryId: 1, itemCount: 1, enabledCount: 1, contentMode: 'direct', parentGroupId: 10 },
   ], settings: { generationSourceScope: { kind: 'group', groupId: 11, categoryId: 1 } } })
-  await page.locator('.module-nav-generator').click()
+  await (testInfo.project.use.isMobile ? page.locator('.mobile-nav').getByRole('button', { name: '生成', exact: true }) : page.locator('.module-nav-generator')).click()
   const dialog = await selectLibraryGenerationNavigationScope(page)
   await dialog.getByRole('button', { name: '分类与自定义范围', exact: true }).click()
-  await dialog.getByRole('radio', { name: '整个大类', exact: true }).click()
+  await dialog.getByRole('button', { name: /使用整个大类/ }).click()
   const apply = dialog.getByRole('button', { name: '应用范围', exact: true })
   await expect(apply).toBeDisabled()
   await dialog.getByRole('checkbox', { name: '包含模块内素材', exact: true }).check()

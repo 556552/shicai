@@ -416,16 +416,11 @@ export function GeneratorSourcePicker({
     setApplyFailed(false)
     setOpen(true)
   }
-  const changeKind = (kind: LibraryScopeDraft['kind']) => {
+  const changeKind = (kind: 'group' | 'category') => {
     setLibraryDraft(null)
     if (kind === draft?.kind) return
     if (kind === 'category') {
       setDraft({ kind, categoryId: categoryIdFromKey(categoryKey) })
-      return
-    }
-    if (kind === 'custom') {
-      const currentIds = selectedGroups.map((group) => group.id)
-      setDraft({ kind, groupIds: currentIds })
       return
     }
     const currentGroup = visibleGroups.find((group) => group.contentMode !== 'modules' && groupAvailable(group))
@@ -624,7 +619,7 @@ export function GeneratorSourcePicker({
             nameSuffix={pinnedGroupSet.has(group.id) ? <> <Pin size={12} aria-label="已置顶" /></> : undefined}
             role={multiSelect ? 'checkbox' : 'radio'}
             aria-checked={selected}
-            disabled={!nodeDraft && draft?.kind === 'category' || !groupAvailable(group)}
+            disabled={!groupAvailable(group)}
             onClick={() => selectLibraryGroup(group)}
           />
           {list ? <MaterialLibraryRowMetadata group={group} /> : null}
@@ -717,7 +712,6 @@ export function GeneratorSourcePicker({
                   onSelect={(smartViewId) => setSmartDraft((current) => current?.smartViewId === smartViewId ? current : { kind: 'smartView', smartViewId })}
                 />
               </div> : nodeBrowse ? <GenerationNodeSourceBrowser key={open ? 'open' : 'closed'} groups={groups} categories={categories} pinnedCategoryIds={pinnedCategorySet} pinnedGroupIds={pinnedGroupSet} source={nodeSelection} onChange={setNodeSelection} onAdvanced={() => { setLibraryDraft(null); setCatalogCategoryDraft(null); setAdvanced(true) }} /> : <>
-                {advanced && !nodeDraft ? <NativeSegmentedControl label="高级范围类型" value={draft?.kind ?? 'group'} onChange={changeKind} options={[{ value: 'group', label: '单个素材库' }, { value: 'category', label: '整个大类' }, { value: 'custom', label: '自定义组合' }]} /> : null}
                 {!nodeDraft && draft?.kind === 'category' ? <div className="generator-source-tools">
                   <NativeCheckbox label="包含模块内素材" checked={draft.includeModules === true} onChange={(event) => setDraft({ ...draft, includeModules: event.target.checked, itemSelection: { mode: 'all' } })} />
                   <NativeCheckbox label="包含子分类" checked={draft.includeDescendants !== false} onChange={(event) => setDraft({ ...draft, includeDescendants: event.target.checked, itemSelection: { mode: 'all' } })} />
@@ -749,7 +743,7 @@ export function GeneratorSourcePicker({
                     {browseScope ? <MaterialLibraryCatalogScope {...browseScope} /> : null}
                     <MaterialLibraryViewControls preference={libraryView} onChange={setLibraryView} selection={{ search: catalogSearch, resultCount: visibleGroups.length }} />
                     <div className="generator-source-tools">
-                      {!advanced ? <NativeCheckbox checked={multiSelect} onChange={(event) => toggleMultiSelect(event.target.checked)} label="多选素材库" /> : null}
+                      <NativeCheckbox checked={multiSelect} onChange={(event) => toggleMultiSelect(event.target.checked)} label="多选素材库" />
                       {!nodeDraft ? <NativeButton className="generator-source-advanced-toggle native-action-button compact" aria-expanded={advanced} onClick={toggleAdvancedBrowse}>{advanced ? '返回素材库' : '分类与自定义范围'}</NativeButton> : null}
                       <NativeCheckbox checked={pinnedOnly} onChange={(event) => setPinnedOnly(event.target.checked)} label="仅看置顶" />
                       {applyCategory && applyCategory.categoryId !== null ? (
@@ -760,9 +754,10 @@ export function GeneratorSourcePicker({
                     {/* 切换分类时从目录顶部浏览，已选范围仍由弹窗草稿保存。 */}
                     <div key={browseKey} className="material-library-grid generator-source-groups" data-view={libraryView.view} ref={groupListRef} role={multiSelect ? 'group' : 'radiogroup'} aria-label="素材库">
                       {libraryView.view === 'list' && visibleGroups.length ? <MaterialLibraryListHeading preference={libraryView} onChange={setLibraryView} /> : null}
-                      {!nodeDraft && draft?.kind === 'category' && !normalizedQuery ? (
-                        <NativeButton className={selectedAvailableCount ? 'generator-category-scope selected' : 'generator-category-scope disabled'} type="button" disabled={!selectedAvailableCount} onClick={() => selectCategory(categoryKey)}>
-                          <span><strong>使用整个大类</strong><small>{selectedGroups.length} 个素材库 · {selectedAvailableCount} 条可用素材</small></span>
+                      {/* 范围直接由分类操作、库卡片及多选确定，不再增加一排类型切换。 */}
+                      {advanced && !nodeDraft && !multiSelect && !normalizedQuery ? (
+                        <NativeButton className={draft?.kind === 'category' ? 'generator-category-scope selected' : 'generator-category-scope'} type="button" onClick={() => changeKind('category')}>
+                          <span><strong>使用整个大类</strong>{draft?.kind === 'category' ? <small>{selectedGroups.length} 个素材库 · {selectedAvailableCount} 条可用素材</small> : null}</span>
                         </NativeButton>
                       ) : null}
                       {customCandidates.length > 0 ? (
