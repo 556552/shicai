@@ -36,6 +36,7 @@ import { sortMaterialLibraryGroups, type MaterialLibraryViewPreference } from '.
 import { SmartViewSourcePanel } from './smartViewEditor'
 import type { SmartView, SmartViewDraft, SmartViewPreview } from './smartViews'
 import type { TemporaryMaterial } from './simpleGeneration'
+import type { TemporaryMaterialSaveState } from './temporaryMaterialSave'
 import {
   GenerationBasicsPanel,
   GenerationOptionsPanel,
@@ -67,7 +68,7 @@ const loadSimpleGeneration = (retry: boolean) => retry
 
 export type GeneratorWorkspaceOverviewProps = {
   active?: boolean
-  temporary?: { items: TemporaryMaterial[] | null; onApply: (items: TemporaryMaterial[]) => void; onClear: () => void }
+  temporary?: { save?: TemporaryMaterialSaveState; items: TemporaryMaterial[] | null; onApply: (items: TemporaryMaterial[]) => void; onClear: () => void }
   busy: boolean
   categories: MaterialCategory[]
   dbConfig: DbConfig
@@ -242,7 +243,7 @@ export function GeneratorSourcePicker({
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const openedFromNavigation = Boolean(onCloseCategoryDialog)
   const [open, setOpen] = useState(openedFromNavigation)
-  const [simpleVisited, setSimpleVisited] = useState(Boolean(openedFromNavigation && temporary?.items))
+  const [simpleVisited, setSimpleVisited] = useState(Boolean(openedFromNavigation && (temporary?.items || temporary?.save?.session)))
   const [temporaryDraft, setTemporaryDraft] = useState<TemporaryMaterial[]>(() => temporary?.items ?? [])
   const [temporaryBusy, setTemporaryBusy] = useState(false)
   // Activity 隐藏模块会保留状态；离开生成界面应同时关闭弹窗并清除临时池。
@@ -273,7 +274,7 @@ export function GeneratorSourcePicker({
   const [categoryKey, setCategoryKey] = useState<CategoryKey>(() => categoryKeyForScope(scope ?? hierarchySource ?? null, groups))
   // 页签可独立浏览，只有当前页签的草稿参与确认。
   const initialSmartDraft = (): SmartScopeDraft | null => scope?.kind === 'smartView' ? scope : smartViews[0] ? { kind: 'smartView', smartViewId: smartViews[0].id } : null
-  const [mode, setMode] = useState<SourceMode>(temporary?.items ? 'simple' : 'group')
+  const [mode, setMode] = useState<SourceMode>(temporary?.items || temporary?.save?.session ? 'simple' : 'group')
   const [libraryDraft, setLibraryDraft] = useState<LibraryNodeDraft | null>(() => hierarchySource?.kind === 'library' ? hierarchySource : null)
   const [smartDraft, setSmartDraft] = useState<SmartScopeDraft | null>(initialSmartDraft)
   const [smartEditing, setSmartEditing] = useState(false)
@@ -389,12 +390,12 @@ export function GeneratorSourcePicker({
     else setOpen(false)
   }
   const openPicker = () => {
-    setSimpleVisited(Boolean(temporary?.items))
+    setSimpleVisited(Boolean(temporary?.items || temporary?.save?.session))
     setTemporaryDraft(temporary?.items ?? [])
     setTemporaryBusy(false)
     const nextCategoryKey = categoryKeyForScope(hierarchySource ?? scope, groups)
     // 已应用临时池时返回临时录入，其他来源仍先浏览素材库并保留分类草稿。
-    setMode(temporary?.items ? 'simple' : 'group')
+    setMode(temporary?.items || temporary?.save?.session ? 'simple' : 'group')
     setDraft(initialLibraryDraft())
     setNodeSelection(initialGenerationNodeSelection(hierarchySource, scope, groups))
     setLibraryDraft(hierarchySource?.kind === 'library' ? hierarchySource : null)
@@ -702,7 +703,7 @@ export function GeneratorSourcePicker({
                   ]}
                 />
               </div>
-              {simpleVisited ? <div className="generator-source-browser" hidden={mode !== 'simple'} style={{ display: mode === 'simple' ? 'block' : 'none', overflow: 'auto' }}><DeferredComponent load={loadSimpleGeneration} componentProps={{ items: temporaryDraft, onChange: setTemporaryDraft, onBusyChange: setTemporaryBusy, groups, categories, saveDisabled: disabled, onLibrarySaved }} label="简单生成" /></div> : null}
+              {simpleVisited ? <div className="generator-source-browser" hidden={mode !== 'simple'} style={{ display: mode === 'simple' ? 'block' : 'none', overflow: 'auto' }}><DeferredComponent load={loadSimpleGeneration} componentProps={{ items: temporaryDraft, onChange: setTemporaryDraft, onBusyChange: setTemporaryBusy, groups, categories, saveDisabled: disabled, onLibrarySaved, save: temporary?.save }} label="简单生成" /></div> : null}
               {mode === 'simple' ? null : mode === 'smartView' ? <div className="generator-source-browser" style={{ display: 'block', overflow: 'auto' }}>
                 <SmartViewSourcePanel
                   disabled={disabled}

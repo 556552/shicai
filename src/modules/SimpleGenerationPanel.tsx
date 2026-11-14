@@ -7,6 +7,7 @@ import { TEMPORARY_TEXT_LIMIT, prepareTemporaryMaterialLines, replaceTemporaryMa
 import { TemporaryMaterialEditDialog } from './TemporaryMaterialEditDialog'
 import { TemporaryMaterialImagePicker } from './TemporaryMaterialImagePicker'
 import { TemporaryMaterialSaveDialog } from './TemporaryMaterialSaveDialog'
+import type { TemporaryMaterialSaveSession, TemporaryMaterialSaveState } from './temporaryMaterialSave'
 import '../styles/apple-simple-generation.css'
 
 const PAGE_SIZE = 80
@@ -18,11 +19,12 @@ type SimpleGenerationPanelProps = {
   groups?: MaterialGroup[]
   categories?: MaterialCategory[]
   saveDisabled?: boolean
+  save?: TemporaryMaterialSaveState
   onLibrarySaved?: () => void | Promise<unknown>
 }
 
 /** 编辑临时素材草稿，显式选择保存位置后可永久入库；应用后由主生成模块抽取。 */
-export function SimpleGenerationPanel({ items, onChange, onBusyChange, groups = [], categories = [], saveDisabled = false, onLibrarySaved }: SimpleGenerationPanelProps) {
+export function SimpleGenerationPanel({ items, onChange, onBusyChange, groups = [], categories = [], saveDisabled = false, onLibrarySaved, save }: SimpleGenerationPanelProps) {
   const [mode, setMode] = useState<'lines' | 'complex'>('lines')
   const [draft, setDraft] = useState('')
   const [title, setTitle] = useState('')
@@ -35,6 +37,8 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange, groups = 
   const [page, setPage] = useState(0)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<TemporaryMaterial | null>(null)
+  const [localSaveSession, setLocalSaveSession] = useState<TemporaryMaterialSaveSession | null>(null)
+  const saveState = save ?? { session: localSaveSession, onChange: setLocalSaveSession }
   const [saveOpen, setSaveOpen] = useState(false)
   const [saveVisited, setSaveVisited] = useState(false)
   const addAttempt = useRef(0)
@@ -159,7 +163,7 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange, groups = 
         <div className="simple-generation-list-heading">
           <div><strong>暂存 {items.length} 条素材</strong><small>支持逐条编辑与删除</small></div>
           <span className="button-row" style={{ flexWrap: 'wrap' }}>
-            <NativeButton className="native-action-button" disabled={!items.length || saveDisabled} onClick={() => { setSaveVisited(true); setSaveOpen(true) }}><Library size={16} />保存到素材库</NativeButton>
+            <NativeButton className="native-action-button" disabled={(!items.length && !saveState.session) || saveDisabled} onClick={() => { setSaveVisited(true); setSaveOpen(true) }}><Library size={16} />{saveState.session ? '继续确认保存' : '保存到素材库'}</NativeButton>
             <NativeButton className="native-action-button" onClick={clear}><Trash2 size={16} />清空全部</NativeButton>
           </span>
         </div>
@@ -198,7 +202,7 @@ export function SimpleGenerationPanel({ items, onChange, onBusyChange, groups = 
     </div>
     {error ? <p className="simple-generation-error" role="alert">{error}</p> : null}
     <span className="simple-generation-notice" role="status">{adding ? '正在检查图片内容…' : notice}</span>
-    {saveVisited ? <TemporaryMaterialSaveDialog open={saveOpen} items={items} groups={groups} categories={categories} disabled={saveDisabled} onLibrarySaved={onLibrarySaved} onClose={() => setSaveOpen(false)} onComplete={({ savedCount, skippedCount }) => {
+    {saveVisited ? <TemporaryMaterialSaveDialog saveState={saveState} open={saveOpen} items={items} groups={groups} categories={categories} disabled={saveDisabled} onLibrarySaved={onLibrarySaved} onClose={() => setSaveOpen(false)} onComplete={({ savedCount, skippedCount }) => {
       setSaveOpen(false); setError(''); setNotice(`已永久保存 ${savedCount} 条素材${skippedCount ? `，跳过 ${skippedCount} 条重复素材` : ''}`)
     }} /> : null}
     {editing ? <TemporaryMaterialEditDialog key={editing.id} item={editing} onClose={() => setEditing(null)} onSave={(replacement) => {

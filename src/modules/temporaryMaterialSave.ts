@@ -1,3 +1,4 @@
+import type { Dispatch, SetStateAction } from 'react'
 import { MAX_IMAGE_UPLOADS_PER_REQUEST } from '../../shared/commandSchemaUtils.mjs'
 import { BackendResponseError } from '../backend'
 import { complexDraftBatches, materialImagePayloads, randomId, type ComplexMaterialPayload, type MutationResult } from './appSupport'
@@ -27,6 +28,12 @@ export type TemporaryMaterialSaveAttempt = {
   hasRequested: boolean
   canReset: boolean
   maxRequestBytes: number
+}
+
+export type TemporaryMaterialSaveSession = { attempt: TemporaryMaterialSaveAttempt; targetPath: string }
+export type TemporaryMaterialSaveState = {
+  session: TemporaryMaterialSaveSession | null
+  onChange: Dispatch<SetStateAction<TemporaryMaterialSaveSession | null>>
 }
 
 /** 输入快照与请求编号一起保留；即使响应丢失，重试仍是同一次保存。 */
