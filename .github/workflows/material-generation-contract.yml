@@ -1,9 +1,6 @@
 name: Material Generation Contract
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:

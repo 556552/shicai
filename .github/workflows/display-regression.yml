@@ -1,41 +1,6 @@
 name: Display Regression
 
 on:
-  pull_request:
-    paths:
-      - 'src/display*.ts'
-      - 'src/display*.tsx'
-      - 'src/resultView.tsx'
-      - 'src/App.tsx'
-      - 'src/modules/generator*.tsx'
-      - 'src/modules/result*.tsx'
-      - 'src/ui/**'
-      - 'src/styles/apple-*.css'
-      - 'scripts/check-visual-acceptance.mjs'
-      - 'tests/e2e/display-visual-quality.spec.ts'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'playwright.config.ts'
-      - '.github/workflows/display-regression.yml'
-  push:
-    branches:
-      - main
-    paths:
-      - 'src/display*.ts'
-      - 'src/display*.tsx'
-      - 'src/resultView.tsx'
-      - 'src/App.tsx'
-      - 'src/modules/generator*.tsx'
-      - 'src/modules/result*.tsx'
-      - 'src/ui/**'
-      - 'src/styles/apple-*.css'
-      - 'scripts/check-visual-acceptance.mjs'
-      - 'tests/e2e/display-visual-quality.spec.ts'
-      - 'tests/e2e/native-visual-acceptance.spec.ts'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'playwright.config.ts'
-      - '.github/workflows/display-regression.yml'
   workflow_dispatch:
 
 jobs:

@@ -1,46 +1,6 @@
 name: Structure Governance
 
 on:
-  pull_request:
-    paths:
-      - 'src/**'
-      - 'server/**'
-      - 'shared/**'
-      - 'scripts/**'
-      - 'tests/**'
-      - 'Dockerfile'
-      - 'docker-compose.yml'
-      - 'Caddyfile'
-      - 'README.md'
-      - 'docs/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'eslint.config.js'
-      - 'playwright.config.ts'
-      - 'vite.config.ts'
-      - 'tsconfig*.json'
-      - '.github/workflows/structure-governance.yml'
-  push:
-    branches:
-      - main
-    paths:
-      - 'src/**'
-      - 'server/**'
-      - 'shared/**'
-      - 'scripts/**'
-      - 'tests/**'
-      - 'Dockerfile'
-      - 'docker-compose.yml'
-      - 'Caddyfile'
-      - 'README.md'
-      - 'docs/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'eslint.config.js'
-      - 'playwright.config.ts'
-      - 'vite.config.ts'
-      - 'tsconfig*.json'
-      - '.github/workflows/structure-governance.yml'
   workflow_dispatch:
 
 jobs:

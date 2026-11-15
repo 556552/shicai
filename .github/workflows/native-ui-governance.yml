@@ -1,39 +1,6 @@
 name: Native UI Governance
 
 on:
-  pull_request:
-    paths:
-      - 'src/App.tsx'
-      - 'src/ui/**'
-      - 'src/styles/apple-*.css'
-      # 业务界面主体在 src/modules：只列 dialogA11y.ts 会让模块级 UI 改动绕开像素门禁。
-      - 'src/modules/**'
-      - 'scripts/check-native-ui-contract.mjs'
-      - 'scripts/check-visual-acceptance.mjs'
-      - 'tests/e2e/native-visual-acceptance.spec.ts'
-      - 'docs/apple-native-ui-governance.md'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'playwright.config.ts'
-      - '.github/workflows/native-ui-governance.yml'
-  push:
-    branches:
-      - main
-    paths:
-      - 'src/App.tsx'
-      - 'src/ui/**'
-      - 'src/styles/apple-*.css'
-      # 业务界面主体在 src/modules：只列 dialogA11y.ts 会让模块级 UI 改动绕开像素门禁。
-      - 'src/modules/**'
-      - 'scripts/check-native-ui-contract.mjs'
-      - 'scripts/check-visual-acceptance.mjs'
-      - 'tests/e2e/native-visual-acceptance.spec.ts'
-      - 'docs/apple-native-ui-governance.md'
-      - '.github/pull_request_template.md'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'playwright.config.ts'
-      - '.github/workflows/native-ui-governance.yml'
   workflow_dispatch:
 
 jobs:

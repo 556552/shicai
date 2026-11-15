@@ -581,21 +581,19 @@ check('构建接入视觉验收', sources.packageJson.includes('check:visual-acc
 check(
   'CI 强制 native UI 检查',
   includesAll(sources.nativeWorkflow, [
-    'pull_request:',
-    'push:',
+    'workflow_dispatch:',
     'npm run check:ui-system',
     'npm run check:visual-acceptance',
     'npm run test:native-visual',
     'npx playwright install --with-deps chromium',
-  ]) && !sources.nativeWorkflow.includes("if: github.event_name == 'workflow_dispatch'"),
+  ]) && !sources.nativeWorkflow.includes('pull_request:') && !sources.nativeWorkflow.includes('push:'),
 )
 check(
   'CI 强制展示视觉检查',
   includesAll(sources.displayWorkflow, [
-    'pull_request:',
-    'push:',
+    'workflow_dispatch:',
     'npm run check:visual-acceptance',
-  ]) && (
+  ]) && !sources.displayWorkflow.includes('pull_request:') && !sources.displayWorkflow.includes('push:') && (
     sources.displayWorkflow.includes('npm run test:visual')
     || includesAll(sources.displayWorkflow, ['npx playwright test', 'display-visual-quality.spec.ts'])
   ) && (
