@@ -3,6 +3,66 @@ import { openCategories } from './material-category-fixture'
 
 const confirmation = (page: Page) => page.getByRole('dialog', { name: '放弃未保存的修改？', exact: true })
 
+async function openMaterialEditor(page: Page) {
+  await page.locator('.material-display-button').first().click()
+  await page.locator('.material-detail-dialog').getByRole('button', { name: '编辑', exact: true }).click()
+  return page.getByRole('dialog', { name: '编辑素材', exact: true })
+}
+
+async function openTemporaryEditor(page: Page) {
+  await page.locator('[data-workspace-module="generator"]').filter({ visible: true }).first().click()
+  const source = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  await source.getByRole('radio', { name: '简单生成', exact: true }).click()
+  const panel = source.getByRole('region', { name: '简单生成', exact: true })
+  await panel.getByRole('textbox', { name: '按行添加素材，每行一条', exact: true }).fill('原始临时素材')
+  await panel.getByRole('button', { name: '添加到临时素材', exact: true }).click()
+  await panel.getByRole('button', { name: '编辑临时素材 1', exact: true }).click()
+  return { panel, editor: page.getByRole('dialog', { name: '编辑临时素材', exact: true }) }
+}
+
+test('removing stored tags without inline tags is an unsaved edit', async ({ page }) => {
+  const { data } = await openCategories(page)
+  await page.route('**/api/get_material_detail', (route) => route.fulfill({ json: { item: { ...data.items[0], tags: ['原标签'] }, assets: [] } }))
+  await page.route('**/api/load_material_versions', (route) => route.fulfill({ json: [] }))
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  const editor = await openMaterialEditor(page)
+  await expect(editor.getByRole('textbox', { name: '标签', exact: true })).toHaveValue('原标签')
+  await editor.getByRole('textbox', { name: '标签', exact: true }).fill('')
+  await page.keyboard.press('Escape')
+  await expect(confirmation(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(confirmation(page)).toHaveCount(0)
+  await expect(editor.getByRole('textbox', { name: '标签', exact: true })).toHaveValue('')
+})
+
+test('material editor sessions reset animated dismissal and saved tag overrides', async ({ page }) => {
+  const { data } = await openCategories(page)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.route('**/api/get_material_detail', (route) => route.fulfill({ json: { item: data.items[0], assets: [] } }))
+  await page.route('**/api/load_material_versions', (route) => route.fulfill({ json: [] }))
+  const saves: Array<{ tags?: string[] }> = []
+  await page.route('**/api/update_complex_item', async (route) => {
+    saves.push(route.request().postDataJSON() as { tags?: string[] })
+    await route.fulfill({ json: { data, message: '已保存' } })
+  })
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  let editor = await openMaterialEditor(page)
+  await editor.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(editor).toHaveCount(0)
+  editor = await openMaterialEditor(page)
+  await expect(editor).not.toHaveAttribute('inert')
+  await editor.getByRole('textbox', { name: '标签', exact: true }).fill('本轮标签')
+  await editor.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(editor).toHaveCount(0)
+  expect(saves[0].tags).toEqual(['本轮标签'])
+  editor = await openMaterialEditor(page)
+  await editor.getByRole('button', { name: '更多编辑选项', exact: true }).click()
+  const advanced = page.getByRole('dialog', { name: '编辑复杂素材', exact: true })
+  await advanced.getByRole('button', { name: '保存修改', exact: true }).click()
+  await expect(advanced).toHaveCount(0)
+  expect(saves[1].tags).toBeUndefined()
+})
+
 test('material edits survive backdrop and Escape until explicitly discarded, while saved edits close directly', async ({ page }) => {
   const { data } = await openCategories(page)
   await page.route('**/api/get_material_detail', (route) => route.fulfill({ json: { item: data.items[0], assets: [] } }))
@@ -36,14 +96,7 @@ test('material edits survive backdrop and Escape until explicitly discarded, whi
 
 test('temporary edits protect buffered keystrokes and allow unchanged drafts to close', async ({ page }) => {
   await openCategories(page)
-  await page.locator('[data-workspace-module="generator"]').filter({ visible: true }).first().click()
-  const source = page.getByRole('dialog', { name: '选择生成范围', exact: true })
-  await source.getByRole('radio', { name: '简单生成', exact: true }).click()
-  const panel = source.getByRole('region', { name: '简单生成', exact: true })
-  await panel.getByRole('textbox', { name: '按行添加素材，每行一条', exact: true }).fill('原始临时素材')
-  await panel.getByRole('button', { name: '添加到临时素材', exact: true }).click()
-  await panel.getByRole('button', { name: '编辑临时素材 1', exact: true }).click()
-  const editor = page.getByRole('dialog', { name: '编辑临时素材', exact: true })
+  const { panel, editor } = await openTemporaryEditor(page)
   await editor.getByRole('textbox', { name: '素材内容', exact: true }).fill('刚输入的未提交缓冲正文')
   await page.keyboard.press('Escape')
   await expect(confirmation(page)).toBeVisible()
@@ -58,6 +111,28 @@ test('temporary edits protect buffered keystrokes and allow unchanged drafts to 
   await page.keyboard.press('Escape')
   await expect(editor).toHaveCount(0)
   await expect(confirmation(page)).toHaveCount(0)
+})
+
+test('browser back protects temporary edits before leaving the generator workspace', async ({ page }) => {
+  await openCategories(page)
+  const { editor } = await openTemporaryEditor(page)
+  await editor.getByRole('textbox', { name: '素材内容', exact: true }).fill('回退前尚未保存的正文')
+  await page.goBack()
+  await expect(confirmation(page)).toBeVisible()
+  await expect(page).toHaveURL(/workspace=generator/)
+  await page.goBack()
+  await expect(confirmation(page)).toBeVisible()
+  await expect(page).toHaveURL(/workspace=generator/)
+  await confirmation(page).getByRole('button', { name: '继续编辑', exact: true }).click()
+  await expect(editor.getByRole('textbox', { name: '素材内容', exact: true })).toHaveValue('回退前尚未保存的正文')
+  await expect(page).toHaveURL(/workspace=generator/)
+  await page.goBack()
+  await confirmation(page).getByRole('button', { name: '放弃修改', exact: true }).click()
+  await expect(editor).toHaveCount(0)
+  await expect(page).toHaveURL(/workspace=materials/)
+  await page.locator('[data-workspace-module="generator"]').filter({ visible: true }).first().click()
+  await expect(page.getByRole('dialog', { name: '选择生成范围', exact: true })).toBeVisible()
+  await expect(editor).toHaveCount(0)
 })
 
 test('document import retains its preview on cancelled close and finishes adding drafts without discard confirmation', async ({ page }) => {

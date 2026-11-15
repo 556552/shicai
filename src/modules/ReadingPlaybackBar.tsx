@@ -20,7 +20,7 @@ export function ReadingPlaybackBar() {
     <section className="reading-playback-bar" aria-label="持续朗读">
       <Volume2 size={17} aria-hidden="true" />
       <span className="reading-playback-copy"><strong title={playback.title}>{playback.title}</strong><small>{playback.progressError ? '朗读进度未保存' : `${playback.status === 'paused' ? '已暂停' : '正在朗读'} · ${percent}%`}</small></span>
-      {playback.progressError ? <NativeButton className="native-action-button compact" onClick={retryReadingProgress} title={playback.progressError}>重试保存进度</NativeButton> : null}
+      {playback.progressError ? <NativeButton className="native-action-button compact" onClick={retryReadingProgress} aria-label="重试保存进度" title={playback.progressError}>重试保存进度</NativeButton> : null}
       {playback.status !== 'idle' ? <>
         <NativeButton className="native-icon-action" aria-label={playback.status === 'paused' ? '继续朗读' : '暂停朗读'} onClick={playback.status === 'paused' ? resumeReadingText : pauseReadingText}>{playback.status === 'paused' ? <Play size={17} /> : <Pause size={17} />}</NativeButton>
         <NativeButton className="native-icon-action" aria-label="停止朗读" onClick={stopReadingText}><Square size={16} /></NativeButton>

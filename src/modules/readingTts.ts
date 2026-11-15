@@ -36,6 +36,7 @@ let activeTitle = ''
 let activeToken = 0
 let segmentStart = 0
 let activeScope = ''
+let lastPosition: { itemId: number; offset: number } | null = null
 let progressSession: ReturnType<typeof createReadingPlaybackProgress> | null = null
 
 export function useReadingTts() {
@@ -44,6 +45,20 @@ export function useReadingTts() {
 
 export function readingTtsSnapshot() {
   return snapshot
+}
+
+// 停止会清理播放快照，但最后一笔位置要覆盖自然结束的批处理与迟到的阅读面板加载。
+export function readingPlaybackPosition(itemId: number) {
+  return activeScope === offlineQueueScope() && lastPosition?.itemId === itemId ? lastPosition.offset : null
+}
+
+export function releaseStoppedReadingProgress(itemId: number) {
+  if (snapshot.status !== 'idle' || lastPosition?.itemId !== itemId) return
+  // 手动阅读已接管进度，旧失败不能再重试覆盖新位置；已发出的写入仍按共享队列完成。
+  progressSession?.release(true)
+  progressSession = null
+  lastPosition = null
+  updateSnapshot({ progressError: '' })
 }
 
 export function readingSpeechVoices() {
@@ -220,7 +235,10 @@ function boundedRate(value: number) {
 
 function updateSnapshot(patch: Partial<ReadingTtsSnapshot>) {
   snapshot = { ...snapshot, ...patch }
-  if (patch.currentOffset !== undefined && activeText) progressSession?.update(snapshot.currentOffset)
+  if (patch.currentOffset !== undefined && activeText) {
+    if (snapshot.itemId !== null) lastPosition = { itemId: snapshot.itemId, offset: snapshot.currentOffset }
+    progressSession?.update(snapshot.currentOffset)
+  }
   listeners.forEach((listener) => listener())
 }
 
@@ -259,6 +277,7 @@ function validReadingScope() {
 function clearReadingSession() {
   progressSession?.cancel()
   progressSession = null
+  lastPosition = null
   stopReadingText()
   updateSnapshot({ title: '', textLength: 0, progressError: '' })
 }

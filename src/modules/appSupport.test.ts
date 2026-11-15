@@ -27,6 +27,7 @@ import {
   materialListPreview,
   materialListTooltip,
   materialDetailCacheByteSize,
+  materialDetailCacheKey,
   type MaterialDetail,
   materialPayloadFromItem,
   materialRandomCandidates,
@@ -396,6 +397,11 @@ describe('app support random helpers', () => {
       text: source,
       assetIds: [8],
     })
+  })
+
+  it('invalidates cached detail when a metadata receipt advances revision without changing timestamps', () => {
+    const item = { id: 1, revision: 1, updatedAt: '2026-11-16 12:00:00', assetCount: 0, contentHash: 'same' }
+    expect(materialDetailCacheKey({ ...item, revision: 2 })).not.toBe(materialDetailCacheKey(item))
   })
 
   it('bounds material detail cache by entry count and estimated bytes', () => {

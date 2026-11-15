@@ -100,6 +100,70 @@ describe('reading playback session', () => {
     expect(runtime.callBackend.mock.calls.filter((call) => call[1].itemId === 11).map((call) => call[1].positionOffset)).toEqual([240])
   })
 
+  it('retains the natural ending position until a new reader or identity takes over', async () => {
+    const tts = await import('./readingTts')
+    tts.playReadingText({ itemId: 7, text: '短文正文', startOffset: 2 })
+    spoken[0].onend?.()
+    expect(tts.readingTtsSnapshot().status).toBe('idle')
+    expect(tts.readingPlaybackPosition(7)).toBe(4)
+    tts.releaseStoppedReadingProgress(7)
+    expect(tts.readingPlaybackPosition(7)).toBeNull()
+    tts.playReadingText({ itemId: 7, text: '另一短文', startOffset: 2 })
+    runtime.scope = 'dataset-b'
+    window.dispatchEvent(new Event('scope-changed'))
+    expect(tts.readingPlaybackPosition(7)).toBeNull()
+  })
+
+  it('retries the exact stopped position and discards obsolete retries after manual reading takes over', async () => {
+    runtime.callBackend.mockRejectedValueOnce(new Error('offline'))
+    const tts = await import('./readingTts')
+    tts.playReadingText({ itemId: 7, text: '阅读正文。'.repeat(300) })
+    spoken[0].onboundary?.({ charIndex: 240 })
+    tts.stopReadingText()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(tts.readingTtsSnapshot().progressError).toBe('offline')
+    tts.retryReadingProgress()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(runtime.callBackend.mock.calls.map((call) => call[1].positionOffset)).toEqual([240, 240])
+    expect(tts.readingTtsSnapshot().progressError).toBe('')
+    tts.releaseStoppedReadingProgress(7)
+    tts.retryReadingProgress()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(runtime.callBackend).toHaveBeenCalledTimes(2)
+  })
+
+  it('still flushes the previous final position when playback moves to a different item', async () => {
+    let resolveFirst!: (value: unknown) => void
+    runtime.callBackend.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+    const tts = await import('./readingTts')
+    tts.playReadingText({ itemId: 7, text: '阅读正文。'.repeat(300) })
+    spoken[0].onboundary?.({ charIndex: 100 })
+    await vi.advanceTimersByTimeAsync(5000)
+    spoken[0].onboundary?.({ charIndex: 140 })
+    tts.playReadingText({ itemId: 8, text: '另一篇正文。'.repeat(300) })
+    resolveFirst({ state: {} })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(runtime.callBackend.mock.calls.map((call) => [call[1].itemId, call[1].positionOffset])).toEqual([[7, 100], [7, 140]])
+  })
+
+  it('drops unsent speech positions when manual reading takes over an in-flight save', async () => {
+    let resolveFirst!: (value: unknown) => void
+    runtime.callBackend.mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve }))
+    const tts = await import('./readingTts')
+    const { saveReadingProgress } = await import('./readingProgressWrites')
+    tts.playReadingText({ itemId: 7, text: '阅读正文。'.repeat(300) })
+    spoken[0].onboundary?.({ charIndex: 100 })
+    await vi.advanceTimersByTimeAsync(5000)
+    spoken[0].onboundary?.({ charIndex: 140 })
+    tts.stopReadingText()
+    tts.releaseStoppedReadingProgress(7)
+    const manual = saveReadingProgress(7, { progress: 0.2, positionOffset: 300, positionLabel: '正文 20%' }, { scope: 'dataset-a' })
+    resolveFirst({ state: {} })
+    await vi.advanceTimersByTimeAsync(0)
+    await manual
+    expect(runtime.callBackend.mock.calls.map((call) => call[1].positionOffset)).toEqual([100, 300])
+  })
+
   it('keeps the active session when the reading view is switched or dismissed', () => {
     const source = readFileSync(new URL('./readingWorkspace.tsx', import.meta.url), 'utf8')
     const cleanup = source.slice(source.indexOf('  useEffect(() => () => {'), source.indexOf('  const activeWorkspace ='))

@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { mergeTaggedText } from '../importPreview'
 import { offlineQueueScope } from './offlineQueueScope'
-import { confirmedMaterialPatch } from './materialMutationPatch'
+import { confirmedMaterialPatch, normalizeMaterialMetaPatch } from './materialMutationPatch'
 import {
   materialTypeLabel,
   normalizeTagInput,
@@ -177,7 +177,8 @@ export function useMaterialItemActions({
     }, { blocking: false })
   }
 
-  async function updateMaterialMeta(item: MaterialItem, patch: MaterialItemMetaPatch) {
+  async function updateMaterialMeta(item: MaterialItem, inputPatch: MaterialItemMetaPatch) {
+    const patch = normalizeMaterialMetaPatch(inputPatch)
     const scope = offlineQueueScope()
     await offlineEdits.runMutation({
       target: 'material',

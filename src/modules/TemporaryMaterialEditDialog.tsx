@@ -30,6 +30,7 @@ export function TemporaryMaterialEditDialog({ item, onClose, onSave }: Temporary
 
   const closeGuard = useUnsavedChangesGuard({
     blocked: saving,
+    guardWorkspaceLeave: true,
     isDirty: () => title !== item.title || (textareaRef.current?.value ?? text) !== item.value
       || images.length !== item.images.length || images.some((image, index) => image !== item.images[index]),
     onClose: cancel,

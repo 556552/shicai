@@ -11,6 +11,7 @@ import type {
 import type { GlobalSearchResponse, GlobalSearchResult } from './globalSearchTypes'
 import { mobileViewForWorkspace } from './appRuntime'
 import { useWorkspaceBrowserHistory } from './useWorkspaceBrowserHistory'
+import { requestWorkspaceLeave } from './workspaceLeaveGuard'
 import type { QuoteSpotlightPreference } from './quoteSpotlightPreferences'
 import type { SystemSettingsLevel } from './systemSettingsDialog'
 import { workspaceModuleLabel, type RecentOpenEntry } from './userExperience'
@@ -165,7 +166,13 @@ export function useWorkspaceNavigationActions({
     settings.setOpen(false)
   }
 
-  function openWorkspaceModule(module: WorkspaceModule) {
+  function openWorkspaceModule(module: WorkspaceModule, afterOpen?: () => void) {
+    const open = () => { commitWorkspaceModule(module); afterOpen?.() }
+    if (module !== workspace.activeModule && requestWorkspaceLeave(open)) return
+    open()
+  }
+
+  function commitWorkspaceModule(module: WorkspaceModule) {
     void preloadWorkspaceModule(module)
     workspace.updateActiveModule(module)
     dismissTransientOverlays()
@@ -222,8 +229,7 @@ export function useWorkspaceNavigationActions({
   }
 
   function openDocumentImportCommand() {
-    openWorkspaceModule('materials')
-    imports.openDocumentImport()
+    openWorkspaceModule('materials', imports.openDocumentImport)
   }
 
   function globalSearchNavigationQuery(result: GlobalSearchResult) {
@@ -370,6 +376,12 @@ export function useWorkspaceNavigationActions({
   }
 
   function showMobileView(view: MobileView) {
+    const module = view === 'groups' ? 'materials' : view
+    if (module !== 'mysql' && module !== workspace.activeModule && requestWorkspaceLeave(() => commitMobileView(view))) return
+    commitMobileView(view)
+  }
+
+  function commitMobileView(view: MobileView) {
     if (view === 'mysql') {
       dismissTransientOverlays()
       settings.setTagSearchTerm('')

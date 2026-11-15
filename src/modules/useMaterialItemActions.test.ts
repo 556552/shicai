@@ -107,6 +107,22 @@ describe('batch material tags', () => {
 })
 
 describe('nonblocking material controls', () => {
+  it.each(['  备注正文  ', '   '])('uses the same normalized note in queued, confirmed and offline patches: %s', async (note) => {
+    const value = item(1)
+    const { actions, options, runMutation } = fixture([value])
+    options.backend.updateItemMeta = vi.fn().mockResolvedValue({ message: '已保存', revision: 2 })
+    runMutation.mockImplementation(async (mutation, action, optimistic) => {
+      expect(mutation.payload.note).toBe(note.trim() || null)
+      optimistic()
+      await action('request-1')
+      return true
+    })
+    await actions.updateMaterialMeta(value, { note })
+    expect(options.backend.updateItemMeta).toHaveBeenCalledWith(1, { note: note.trim() || null }, 1, 'request-1')
+    expect(options.patchOfflineMaterialItem).toHaveBeenNthCalledWith(1, 1, { note: note.trim() || null })
+    expect(options.patchOfflineMaterialItem).toHaveBeenNthCalledWith(2, 1, { note: note.trim() || null, revision: 2 })
+  })
+
   it.each(['toggle', 'favorite'] as const)('keeps navigation and selection while applying a confirmed %s change', async (kind) => {
     const value = item(1)
     const { actions, options, runMutation } = fixture([value])

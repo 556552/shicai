@@ -39,7 +39,7 @@ async function mockReadingApp(page: Page, theme: 'light' | 'dark' = 'light') {
     if (command === 'load_feedback_state') response = { clearedAt: null, cursor: 0, events: [], hasMore: false, reset: false, settings: {}, settingsConfigured: false, version: 1 }
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(response) })
   })
-  return { item, progressSaves }
+  return { item, progressSaves, readingState }
 }
 
 test('reading remains usable when speech synthesis is unavailable', async ({ page }) => {
@@ -201,9 +201,149 @@ test('reading continues across panel changes and closes through the global playb
   await player.getByRole('button', { name: '暂停朗读', exact: true }).click()
   await expect(player).toContainText('已暂停')
   await expect.poll(() => progressSaves.some((save) => save.positionOffset === 12)).toBe(true)
+  await page.locator('.material-display-button').first().click()
+  await dialog.getByRole('radio', { name: '阅读', exact: true }).click()
+  await expect(dialog.locator('.reading-progress-copy strong')).toHaveText(`${Math.round(Number(progressSaves.at(-1)?.progress) * 100)}%`)
+  await expect(dialog.getByRole('region', { name: '持续朗读', exact: true })).toContainText('已暂停')
+  await dialog.locator('.material-detail-header').getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
   await player.getByRole('button', { name: '继续朗读', exact: true }).click()
   await expect(player).toContainText('正在朗读')
   await player.getByRole('button', { name: '停止朗读', exact: true }).click()
   await expect(player).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+async function mockSpeechSession(page: Page) {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => {
+    const state = { utterance: null as SpeechSynthesisUtterance | null }
+    Object.assign(window, { __readingSpeech: state })
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
+      speak: (utterance: SpeechSynthesisUtterance) => { state.utterance = utterance },
+      cancel: () => undefined, pause: () => undefined, resume: () => undefined,
+      getVoices: () => [], addEventListener: () => undefined, removeEventListener: () => undefined,
+    } })
+  })
+}
+
+async function openReadingPanel(page: Page) {
+  await page.goto('/?workspace=materials', { waitUntil: 'domcontentloaded' })
+  await page.locator('[data-material-group-id="1"] .material-library-card-main').click()
+  await page.locator('.material-display-button').first().click()
+  const dialog = page.locator('.material-detail-dialog')
+  await dialog.getByRole('radio', { name: '阅读', exact: true }).click()
+  await expect(dialog.getByRole('button', { name: '朗读', exact: true })).toBeVisible()
+  return dialog
+}
+
+async function advanceSpeech(page: Page, offset: number) {
+  await page.evaluate((charIndex) => {
+    const utterance = (window as typeof window & { __readingSpeech: { utterance: SpeechSynthesisUtterance } }).__readingSpeech.utterance
+    utterance.onboundary?.call(utterance, { charIndex } as SpeechSynthesisEvent)
+  }, offset)
+}
+
+test('reading resumes from the exact stopped position even in a short document', async ({ page }) => {
+  await mockSpeechSession(page)
+  const { item, progressSaves } = await mockReadingApp(page)
+  const dialog = await openReadingPanel(page)
+  await dialog.getByRole('button', { name: '朗读', exact: true }).click()
+  await advanceSpeech(page, 12)
+  await dialog.locator('.reading-tts-actions').getByRole('button', { name: '停止朗读', exact: true }).click()
+  await expect.poll(() => progressSaves.at(-1)?.positionOffset).toBe(12)
+  await dialog.getByRole('button', { name: '朗读', exact: true }).click()
+  expect(await page.evaluate(() => (window as typeof window & { __readingSpeech: { utterance: SpeechSynthesisUtterance } }).__readingSpeech.utterance.text)).toBe(item.value.slice(12))
+  await page.evaluate(() => {
+    const utterance = (window as typeof window & { __readingSpeech: { utterance: SpeechSynthesisUtterance } }).__readingSpeech.utterance
+    utterance.onend?.call(utterance, {} as SpeechSynthesisEvent)
+  })
+  await expect(dialog.locator('.reading-progress-copy strong')).toHaveText('100%')
+  await dialog.getByRole('button', { name: '朗读', exact: true }).click()
+  expect(await page.evaluate(() => (window as typeof window & { __readingSpeech: { utterance: SpeechSynthesisUtterance } }).__readingSpeech.utterance.text)).toBe(item.value)
+  await expect(dialog.locator('.reading-progress-copy strong')).toHaveText('0%')
+})
+
+test('reading serializes pending manual progress before speech and ignores its stale response', async ({ page }) => {
+  await mockSpeechSession(page)
+  const { item } = await mockReadingApp(page)
+  item.value = '这是一段用于验证手动滚动与朗读并发保存的长正文。\n\n'.repeat(200)
+  let release!: () => void
+  const firstSave = new Promise<void>((resolve) => { release = resolve })
+  const requests: Record<string, unknown>[] = []
+  await page.route('**/api/save_reading_progress', async (route) => {
+    requests.push(route.request().postDataJSON() as Record<string, unknown>)
+    if (requests.length === 1) await firstSave
+    await route.fallback()
+  })
+  const dialog = await openReadingPanel(page)
+  await dialog.locator('.reading-document').evaluate((reader) => { reader.scrollTop = reader.scrollHeight * 0.25 })
+  await expect.poll(() => requests.length).toBe(1)
+  await dialog.getByRole('button', { name: '朗读', exact: true }).click()
+  await advanceSpeech(page, 240)
+  await dialog.locator('.reading-tts-actions').getByRole('button', { name: '暂停朗读', exact: true }).click()
+  // 等待一个完整的保存周期；新写入必须等待先前已发送的滚动进度。
+  await page.waitForTimeout(700)
+  expect(requests).toHaveLength(1)
+  release()
+  await expect.poll(() => requests.length).toBe(2)
+  expect(Number(requests[1].positionOffset)).toBe(Number(requests[0].positionOffset) + 240)
+  await expect(dialog.locator('.reading-progress-copy strong')).toHaveText(`${Math.round(Number(requests[1].progress) * 100)}%`)
+})
+
+test('search learning replaces the detail history layer instead of adding an empty return step', async ({ page, isMobile }) => {
+  await page.addInitScript(() => Object.defineProperty(window.crypto, 'randomUUID', { configurable: true, value: undefined }))
+  await mockReadingApp(page)
+  await page.goto('/?workspace=generator', { waitUntil: 'domcontentloaded' })
+  await page.locator('[data-workspace-module="materials"], .mobile-nav [data-mobile-tab-value="materials"]').filter({ visible: true }).first().click()
+  if (isMobile) await page.locator('.topbar-search-action').click()
+  await page.getByRole('searchbox', { name: '全局搜索', exact: true }).fill('阅读')
+  await page.locator('.global-search-row').first().click()
+  await page.locator('.material-detail-dialog').getByRole('button', { name: '开始学习', exact: true }).click()
+  await expect(page).toHaveURL(/workspace=memory/)
+  await page.goBack()
+  await expect(page.locator('.app-shell')).toHaveAttribute('data-active-workspace', 'materials')
+  await page.goBack()
+  await expect(page.locator('.app-shell')).toHaveAttribute('data-active-workspace', 'generator')
+})
+
+test('new manual reading progress supersedes an unsaved stopped speech position', async ({ page }) => {
+  await mockSpeechSession(page)
+  const { item, progressSaves } = await mockReadingApp(page)
+  item.value = '停止朗读失败之后，手动阅读的新位置应替换待重试旧进度。\n\n'.repeat(100)
+  let fail = true
+  await page.route('**/api/save_reading_progress', async (route) => {
+    if (fail) { await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'save failed' }) }); return }
+    await route.fallback()
+  })
+  const dialog = await openReadingPanel(page)
+  await dialog.getByRole('button', { name: '朗读', exact: true }).click()
+  await advanceSpeech(page, 240)
+  await dialog.locator('.reading-tts-actions').getByRole('button', { name: '停止朗读', exact: true }).click()
+  const player = page.getByRole('region', { name: '持续朗读', exact: true })
+  await expect(player.getByRole('button').filter({ hasText: '重试保存进度' })).toBeVisible()
+  fail = false
+  await dialog.locator('.reading-document').evaluate((reader) => { reader.scrollTop = reader.scrollHeight * 0.5 })
+  await expect.poll(() => Number(progressSaves.at(-1)?.positionOffset)).toBeGreaterThan(240)
+  await expect(player).toHaveCount(0)
+})
+
+test('search detail consumes its return layer when the dataset changes', async ({ page, isMobile }) => {
+  await mockReadingApp(page)
+  await page.goto('/?workspace=generator', { waitUntil: 'domcontentloaded' })
+  await page.locator('[data-workspace-module="materials"], .mobile-nav [data-mobile-tab-value="materials"]').filter({ visible: true }).first().click()
+  if (isMobile) await page.locator('.topbar-search-action').click()
+  await page.getByRole('searchbox', { name: '全局搜索', exact: true }).fill('阅读')
+  const result = page.locator('.global-search-row').first()
+  await result.click()
+  await expect(page.locator('.material-detail-dialog')).toBeVisible()
+  await page.evaluate(() => {
+    const key = 'random-token-studio:offline-queue-dataset-generation-v1'
+    localStorage.setItem(key, 'review-dataset-b')
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'review-dataset-b' }))
+  })
+  await expect(page.locator('.material-detail-dialog')).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => history.state.rtsSearchDetail)).toBeUndefined()
+  await page.goBack()
+  await expect(page.locator('.app-shell')).toHaveAttribute('data-active-workspace', 'generator')
 })

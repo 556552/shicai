@@ -1680,8 +1680,9 @@ export function materialPayloadFromItem(item: MaterialItem, assets: MaterialAsse
   }
 }
 
-export function materialDetailCacheKey(item: Pick<MaterialItem, 'id' | 'updatedAt' | 'assetCount' | 'contentHash'>) {
-  return [item.id, item.updatedAt, item.assetCount, item.contentHash ?? ''].join(':')
+export function materialDetailCacheKey(item: Pick<MaterialItem, 'id' | 'revision' | 'updatedAt' | 'assetCount' | 'contentHash'>) {
+  // 轻量写入只回传修订号；同秒保存也不能复用写入前的收藏、备注或启停状态。
+  return [item.id, item.revision ?? '', item.updatedAt, item.assetCount, item.contentHash ?? ''].join(':')
 }
 
 export type MaterialDetailCacheLimits = {

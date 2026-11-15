@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ConfirmDialog } from './dialogs'
 import { useStableEvent } from './useAppEnvironment'
+import { registerWorkspaceLeaveGuard } from './workspaceLeaveGuard'
 
 type UnsavedChangesGuardOptions = {
   blocked?: boolean
   description?: string
+  guardWorkspaceLeave?: boolean
   isDirty: () => boolean
   onClose: () => void
 }
@@ -13,10 +15,20 @@ type UnsavedChangesGuardOptions = {
 export function useUnsavedChangesGuard({
   blocked = false,
   description = '尚未保存的修改会丢失。可以继续编辑，或放弃修改并关闭。',
+  guardWorkspaceLeave = false,
   isDirty,
   onClose,
 }: UnsavedChangesGuardOptions) {
   const [confirming, setConfirming] = useState(false)
+  const pendingLeave = useRef<(() => void) | null>(null)
+  const guardLeave = useStableEvent((proceed: () => void) => {
+    if (blocked || confirming) return true
+    if (!isDirty()) return false
+    pendingLeave.current = proceed
+    setConfirming(true)
+    return true
+  })
+  useEffect(() => guardWorkspaceLeave ? registerWorkspaceLeaveGuard(guardLeave) : undefined, [guardWorkspaceLeave, guardLeave])
   const requestClose = useStableEvent(() => {
     if (blocked || confirming) return
     if (isDirty()) setConfirming(true)
@@ -24,8 +36,11 @@ export function useUnsavedChangesGuard({
   })
   const discard = useStableEvent(() => {
     if (blocked) return
+    const leave = pendingLeave.current
+    pendingLeave.current = null
     setConfirming(false)
-    onClose()
+    if (leave) leave()
+    else onClose()
   })
   const confirmation = confirming ? <ConfirmDialog
     eyebrow="放弃未保存的修改？"
@@ -35,7 +50,7 @@ export function useUnsavedChangesGuard({
     confirmText="放弃修改"
     danger
     busy={blocked}
-    onCancel={() => setConfirming(false)}
+    onCancel={() => { pendingLeave.current = null; setConfirming(false) }}
     onConfirm={discard}
   /> : null
   return { requestClose, confirmation }

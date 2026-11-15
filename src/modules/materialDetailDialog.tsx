@@ -385,6 +385,8 @@ export function MaterialDetailDialog({
   groups,
 }: MaterialDetailDialogProps) {
   const mutationPending = useResourceActionPending(`material:${viewer.item.id}`)
+  // 搜索摘要不含可靠版本与元信息，详情读取完成后才允许写入。
+  const metadataPending = mutationPending || Boolean(viewer.loading || viewer.errorMessage)
   // 管理页面可关闭生成入口；保留的外部随机视图状态也必须安全回到预览。
   const mode = !generationEnabled && requestedMode === 'random' ? 'preview' : requestedMode
   const tags = useMemo(() => materialTags({
@@ -418,6 +420,8 @@ export function MaterialDetailDialog({
   const [outlineState, setOutlineState] = useState<{ entries: MaterialOutlineEntry[]; key: string; scanLimited: boolean; truncated: boolean }>({ entries: [], key: '', scanLimited: false, truncated: false })
   const [activeOutlineId, setActiveOutlineId] = useState('')
   const [sourceViewKey, setSourceViewKey] = useState<string | null>(null)
+  // 仅更换素材才收起信息区；收藏或备注回执不应折叠正在编辑的面板。
+  const metadataSourceKey = `${viewer.item.groupId}:${viewer.item.id}`
   const [metadataKey, setMetadataKey] = useState<string | null>(null)
   const sourceViewOpen = mode === 'preview' && sourceViewKey === outlineSourceKey
   const [openOutlineSheetKey, setOpenOutlineSheetKey] = useState<string | null>(null)
@@ -836,7 +840,7 @@ export function MaterialDetailDialog({
             <NativeButton className="native-action-button primary" type="button" onClick={onStartLearning}>
               <span>开始学习</span>
             </NativeButton>
-            <NativeButton className="native-action-button" type="button" disabled={mutationPending} onClick={onEdit}>
+            <NativeButton className="native-action-button" type="button" disabled={metadataPending} onClick={onEdit}>
               <span>编辑</span>
             </NativeButton>
             <NativeButton
@@ -848,12 +852,12 @@ export function MaterialDetailDialog({
             </NativeButton>
             {mutationPending ? <small role="status">正在保存素材设置…</small> : null}
             <span className="material-detail-extra-actions">
-            <NativeButton className="native-action-button" type="button" aria-expanded={metadataKey === outlineSourceKey} onClick={() => setMetadataKey((current) => current === outlineSourceKey ? null : outlineSourceKey)}>素材信息</NativeButton>
+            <NativeButton className="native-action-button" type="button" aria-expanded={metadataKey === metadataSourceKey} onClick={() => setMetadataKey((current) => current === metadataSourceKey ? null : metadataSourceKey)}>素材信息</NativeButton>
             <NativeButton
               className={viewer.item.favorite ? 'native-icon-action active' : 'native-icon-action'}
               type="button"
               title={mutationPending ? '正在保存素材设置' : viewer.item.favorite ? '取消收藏' : '收藏素材'}
-              disabled={mutationPending}
+              disabled={metadataPending}
               aria-busy={mutationPending}
               aria-pressed={Boolean(viewer.item.favorite)}
               onClick={() => void onUpdateMeta({ favorite: !viewer.item.favorite })}
@@ -864,7 +868,7 @@ export function MaterialDetailDialog({
               className={viewer.item.pinned ? 'native-icon-action active' : 'native-icon-action'}
               type="button"
               title={mutationPending ? '正在保存素材设置' : viewer.item.pinned ? '取消置顶' : '置顶素材'}
-              disabled={mutationPending}
+              disabled={metadataPending}
               aria-busy={mutationPending}
               aria-pressed={Boolean(viewer.item.pinned)}
               onClick={() => void onUpdateMeta({ pinned: !viewer.item.pinned })}
@@ -1089,7 +1093,7 @@ export function MaterialDetailDialog({
                     />
                     </div>
                   ) : null}
-                  {!findOpen && metadataKey === outlineSourceKey ? <>
+                  {!findOpen && metadataKey === metadataSourceKey ? <>
                   <small className="material-detail-metadata">
                     {materialTypeLabel(viewer.item)} · 权重 {normalizedWeight(viewer.item.weight)}
                     {tags.map((tag) => <span key={tag}> #{tag}</span>)}
@@ -1098,7 +1102,7 @@ export function MaterialDetailDialog({
                     viewer={viewer}
                     fieldSchema={fieldSchema}
                     noteDraft={noteDraft}
-                    mutationPending={mutationPending}
+                    mutationPending={metadataPending}
                     onInspect={() => setSourceViewKey(outlineSourceKey)}
                     onNoteDraftChange={setNoteDraft}
                     onSaveNote={() => void onUpdateMeta({ note: noteDraft })}

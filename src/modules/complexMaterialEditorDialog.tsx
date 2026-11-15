@@ -139,7 +139,12 @@ export type ComplexMaterialEditorDialogProps = {
  * 中文注释：复杂素材编辑对话框，自 App.tsx 纯结构迁移（DOM、类名、aria 逐一对齐，行为不变）。
  * props 与 App 内的状态簇/处理器同名，便于对照与回溯；LocalImagePreview 懒加载包装随块迁入（App 内已无其他消费点）。
  */
-export function ComplexMaterialEditorDialog({
+export function ComplexMaterialEditorDialog(props: ComplexMaterialEditorDialogProps) {
+  // 每次打开独立挂载：成功保存和动画关闭都释放标签草稿、确认态与退场锁。
+  return props.complexEditorItem ? <ComplexMaterialEditorSession key={props.complexEditorItem.id} {...props} /> : null
+}
+
+function ComplexMaterialEditorSession({
   addComplexEditorImages,
   busy,
   closeComplexMaterialEditor,
@@ -190,6 +195,7 @@ export function ComplexMaterialEditorDialog({
       item: original.current.item, title: complexEditorTitle, text: complexEditorTextAreaRef.current?.value ?? complexEditorText,
       enabled: complexEditorEnabled, weight: complexEditorWeight, assets: complexEditorAssets,
       originalAssets: original.current.assets, newImages: complexEditorNewImages, customFields: complexEditorCustomFields,
+      tags: explicitTags,
     })),
     onClose: dismiss,
   })

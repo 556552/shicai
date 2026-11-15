@@ -1,4 +1,4 @@
-import { callBackend } from '../backend'
+import { saveReadingProgress } from './readingProgressWrites'
 import { READING_TTS_PROGRESS_SAVE_INTERVAL_MS } from './appRuntimeConstants'
 import { OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, offlineQueueScope } from './offlineQueueScope'
 
@@ -20,8 +20,9 @@ export function createReadingPlaybackProgress(itemId: number, textLength: number
   let finished = false
   let failed = false
   let released = false
+  let superseded = false
   const clearTimer = () => { if (timer !== null) clearTimeout(timer); timer = null }
-  const valid = () => !controller.signal.aborted && scope === offlineQueueScope() && generation === channel.generation && channels.get(key) === channel
+  const valid = () => !superseded && !controller.signal.aborted && scope === offlineQueueScope() && generation === channel.generation && channels.get(key) === channel
   const detach = () => {
     window.removeEventListener(OFFLINE_QUEUE_SCOPE_CHANGED_EVENT, cancel)
     if (!saving && (!failed || released) && generation === channel.generation && channels.get(key) === channel) channels.delete(key)
@@ -40,11 +41,11 @@ export function createReadingPlaybackProgress(itemId: number, textLength: number
       // 同素材重启也等待上一会话已发出的写入；旧会话尚未发出的进度由 generation 作废。
       const write = channel.tail.catch(() => undefined).then(async () => {
         if (!valid()) return
-        await callBackend('save_reading_progress', {
-          itemId, progress, positionOffset: offset,
+        await saveReadingProgress(itemId, {
+          progress, positionOffset: offset,
           positionLabel: `朗读至 ${Math.round(progress * 100)}%`,
           status: progress >= 0.98 ? 'read' : 'reading',
-        }, { signal: controller.signal, offlineQueueScope: scope })
+        }, { signal: controller.signal, scope, isCurrent: valid })
       })
       channel.tail = write
       await write
@@ -70,7 +71,12 @@ export function createReadingPlaybackProgress(itemId: number, textLength: number
   return {
     update,
     // 新朗读接管后不再保留旧错误提示，但允许它已发送的最后进度正常完成。
-    release() { released = true; if (finished && !saving) detach() },
+    release(discardPending = false) {
+      released = true
+      // 手动阅读接管后，旧 pending 不能在新位置之后补写；在途请求不取消，继续保持写入顺序。
+      if (discardPending) { superseded = true; clearTimer(); pending = null }
+      if (finished && !saving) detach()
+    },
     retry: () => update(lastOffset, true),
     finish(offset: number) { finished = true; update(offset, true); if (!saving) detach() },
     cancel,

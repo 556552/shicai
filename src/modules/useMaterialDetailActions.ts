@@ -199,7 +199,7 @@ export function useMaterialDetailActions({
     try {
       const detail = await backend.material.getMaterialDetail(item.id, { signal: controller.signal })
       if (controller.signal.aborted || refs.detailRequest.current.sequence !== requestSequence) return
-      rememberMaterialDetail(refs.cache.current, cacheKey, detail)
+      rememberMaterialDetail(refs.cache.current, materialDetailCacheKey(detail.item), detail)
       setters.setViewer({ ...detail, loading: false, errorMessage: undefined })
     } catch (error) {
       if (

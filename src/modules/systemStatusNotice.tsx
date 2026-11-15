@@ -10,6 +10,7 @@ type SystemStatusNoticeProps = {
   autoDismissMs?: number
   notice: string
   noticeTone?: NoticeTone
+  noticeId?: number
   onClose: () => void
   statusMessage: string
   statusOk: boolean
@@ -52,6 +53,7 @@ export function SystemStatusNotice({
   autoDismissMs = 3000,
   notice,
   noticeTone,
+  noticeId,
   onClose,
   statusMessage,
   statusOk,
@@ -67,7 +69,7 @@ export function SystemStatusNotice({
     if (!shouldAutoDismissNotice(notice, noticeTone) || !Number.isFinite(autoDismissMs) || autoDismissMs <= 0) return
     const timer = window.setTimeout(() => onCloseRef.current(), autoDismissMs)
     return () => window.clearTimeout(timer)
-  }, [autoDismissMs, notice, noticeTone])
+  }, [autoDismissMs, notice, noticeTone, noticeId])
 
   return (
     <div className="system-status-slot">
@@ -88,6 +90,7 @@ export function SystemStatusNotice({
         <DialogPortal>
           <div className="native-toast-host">
             <NativeToast
+              key={noticeId}
               className="notice system-status-notice"
               onClose={onClose}
               tone={noticeRole === 'alert' ? 'alert' : 'status'}

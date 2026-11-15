@@ -500,6 +500,7 @@ async function mockApp(page: Page, options: { imageDataUrl?: string; imageThumbn
   })
 
   return {
+    data,
     detailRequestCount: () => detailRequests,
     historyRequestCount: () => historyRequests.length,
     lastHistoryRequest: () => historyRequests.at(-1),
@@ -884,10 +885,16 @@ test('material detail retries failed asset loading and reopens from cache', asyn
   const failure = page.locator('.material-detail-dialog').getByRole('alert').filter({ hasText: '附件读取失败' })
   await expect(failure).toBeVisible()
   expect(api.detailRequestCount()).toBe(3)
+  const dialog = page.locator('.material-detail-dialog')
+  await expect(dialog.getByTitle('收藏素材', { exact: true })).toBeDisabled()
+  await expect(dialog.getByTitle('置顶素材', { exact: true })).toBeDisabled()
+  await expect(dialog.locator('button').filter({ hasText: /^编辑$/ })).toBeDisabled()
 
   await failure.getByRole('button', { name: '重试', exact: true }).click()
   await expect(page.locator('.material-detail-dialog .media-result-images')).toBeVisible()
   expect(api.detailRequestCount()).toBe(4)
+  await expect(dialog.getByTitle('收藏素材', { exact: true })).toBeEnabled()
+  await expect(dialog.locator('button').filter({ hasText: /^编辑$/ })).toBeEnabled()
 
   await page.locator('.material-detail-dialog').getByTitle('关闭').click()
   await expect(page.locator('.material-detail-dialog')).toBeHidden()
@@ -929,6 +936,55 @@ test('material detail ignores a delayed response after closing and switching mat
   await page.waitForTimeout(650)
   await expect(dialog.locator('.material-detail-header strong').first()).toHaveText('图文素材')
   await expect(dialog.locator('.media-result-images')).toBeVisible()
+})
+
+test('material metadata controls wait for the authoritative detail', async ({ page }) => {
+  let finish!: () => void
+  const delayFirstDetail = new Promise<void>((resolve) => { finish = resolve })
+  await mockApp(page, { delayFirstDetail })
+  await page.goto('/?workspace=materials')
+  await openFixtureLibrary(page)
+  await page.locator('.material-display-button').first().click()
+  const dialog = page.locator('.material-detail-dialog')
+  await expect(dialog.getByTitle('收藏素材', { exact: true })).toBeDisabled()
+  await expect(dialog.getByTitle('置顶素材', { exact: true })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: '编辑', exact: true })).toBeDisabled()
+  finish()
+  await expect(dialog.getByTitle('收藏素材', { exact: true })).toBeEnabled()
+  await expect(dialog.getByRole('button', { name: '编辑', exact: true })).toBeEnabled()
+})
+
+test('material metadata keeps its draft panel and reopens the confirmed revision', async ({ page }) => {
+  const api = await mockApp(page)
+  const item = Object.assign(api.data.items[0], { revision: 1, favorite: false, note: null as string | null })
+  await page.route('**/api/update_item_meta', async (route) => {
+    const patch = route.request().postDataJSON() as { favorite?: boolean; note?: string | null }
+    if (patch.favorite !== undefined) item.favorite = patch.favorite
+    if (Object.hasOwn(patch, 'note')) item.note = patch.note?.trim() || null
+    item.revision += 1
+    await route.fulfill({ json: { message: '素材信息已更新', revision: item.revision } })
+  })
+  await page.goto('/?workspace=materials')
+  await openFixtureLibrary(page)
+  const row = page.locator('.material-display-button').first()
+  await row.click()
+  const dialog = page.locator('.material-detail-dialog')
+  await dialog.getByRole('button', { name: '素材信息', exact: true }).click()
+  const note = dialog.getByPlaceholder('添加素材备注...')
+  await note.fill('  草稿备注  ')
+  await dialog.getByTitle('收藏素材', { exact: true }).click()
+  await expect(dialog.getByTitle('取消收藏', { exact: true })).toBeEnabled()
+  await expect(note).toHaveValue('  草稿备注  ')
+  await dialog.getByRole('button', { name: '保存备注', exact: true }).click()
+  await expect(note).toHaveValue('草稿备注')
+  await expect(dialog.getByRole('button', { name: '保存备注', exact: true })).toBeDisabled()
+  await dialog.getByTitle('关闭', { exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await row.click()
+  await expect(dialog.getByTitle('取消收藏', { exact: true })).toBeEnabled()
+  await dialog.getByRole('button', { name: '素材信息', exact: true }).click()
+  await expect(note).toHaveValue('草稿备注')
+  expect(api.detailRequestCount()).toBe(2)
 })
 
 test('material detail ignores a delayed version list after switching materials', async ({ page }) => {

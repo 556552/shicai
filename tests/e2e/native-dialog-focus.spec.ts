@@ -1,7 +1,9 @@
+import { readFile } from 'node:fs/promises'
 import { build } from 'esbuild'
 import { expect, test } from '@playwright/test'
 
 let fixture = ''
+let mobileStyles = ''
 
 test.beforeAll(async () => {
   // 直接挂载真实弹窗，验证禁用分组、局部保存锁和固定操作的共同焦点规则。
@@ -53,6 +55,7 @@ test.beforeAll(async () => {
     logLevel: 'silent',
   })
   fixture = result.outputFiles[0].text
+  mobileStyles = (await Promise.all(['tokens', 'controls', 'primitives', 'shell', 'mobile'].map(name => readFile(`src/styles/apple-${name}.css`, 'utf8')))).join('\n')
 })
 
 test('dialog tab order skips unavailable subtrees and includes visible fixed controls', async ({ page }) => {
@@ -150,4 +153,29 @@ test('touch navigation stays available while the nonmodal preview is open', asyn
     await expect(preview).toHaveCount(0)
     await expect(materials).toBeFocused()
   } finally { await context.close() }
+})
+
+test('mobile keyboard order skips the covered topbar but reaches the exposed bottom navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setContent('<main id="root"></main>')
+  await page.addStyleTag({ content: mobileStyles })
+  await page.addScriptTag({ content: fixture })
+  await page.getByRole('button', { name: '打开非模态预览', exact: true }).click()
+  const preview = page.getByRole('dialog', { name: '非模态预览', exact: true })
+  const topbar = page.getByRole('button', { name: '顶栏操作', exact: true })
+  // 使用产品真实层叠样式确认顶栏确实被覆盖，而非凭 CSS 可见属性推断。
+  expect(await topbar.evaluate(element => {
+    const rect = element.getBoundingClientRect()
+    return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+  })).toBe(false)
+  await preview.getByRole('button', { name: '预览末项', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: '切换到素材', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: '切换到学习', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(preview.getByRole('button', { name: '关闭', exact: true })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('button', { name: '切换到学习', exact: true })).toBeFocused()
 })

@@ -194,14 +194,27 @@ function dialogFocusables(root: HTMLElement) {
   const topbar = appRoot?.querySelector<HTMLElement>('.topbar')
   const navigation = appRoot?.querySelector<HTMLElement>('.mobile-nav')
   return [...new Set([
-    ...(topbar ? focusableElements(topbar) : []),
+    ...exposedChromeFocusables(topbar),
     ...content,
-    ...(navigation ? focusableElements(navigation) : []),
+    ...exposedChromeFocusables(navigation),
   ])]
 }
 
+function exposedChromeFocusables(root: HTMLElement | null | undefined) {
+  // 只在 Tab 时批量读取少量导航控件；CSS 可见不代表手机弹层下方的顶栏实际可操作。
+  const controls = root ? focusableElements(root).map((element) => ({ element, rect: element.getBoundingClientRect() })) : []
+  return controls.filter(({ element, rect }) => isExposedControl(element, rect)).map(({ element }) => element)
+}
+
+function isExposedControl(element: HTMLElement, rect: DOMRect) {
+  const left = Math.max(0, rect.left), right = Math.min(window.innerWidth, rect.right)
+  const top = Math.max(0, rect.top), bottom = Math.min(window.innerHeight, rect.bottom)
+  return right > left && bottom > top && element.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2))
+}
+
 function isWorkspaceChromeTarget(element: HTMLElement) {
-  return Boolean(document.getElementById('root')?.contains(element) && element.closest('.topbar, .mobile-nav'))
+  return Boolean(document.getElementById('root')?.contains(element) && element.closest('.topbar, .mobile-nav')
+    && isExposedControl(element, element.getBoundingClientRect()))
 }
 
 function canRestoreFocus(element: HTMLElement | null): element is HTMLElement {

@@ -1,6 +1,6 @@
 import './materialRelationsStyleLoader'
 import { Network } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState, NativeSelectField, NativeTextField } from '../ui/native'
 import type { MaterialGroup } from './appSupport'
 import { useMaterialRelationBackend } from './backendHooks'
@@ -36,12 +36,16 @@ export function MaterialGraphWorkbench({
   const [graph, setGraph] = useState<MaterialGraph | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const loadSequence = useRef(0)
 
   async function reload() {
+    // 筛选刷新可与初次加载交错，沿用关系面板的代次守卫，只接收最后一次请求。
+    const sequence = ++loadSequence.current
     setLoading(true)
     setError('')
     try {
       const nextTypes = types.length ? types : await backend.listTypes()
+      if (sequence !== loadSequence.current) return
       setTypes(nextTypes)
       const next = await backend.loadGroupGraph({
         rootItemId: rootId ? Number(rootId) : null,
@@ -49,17 +53,17 @@ export function MaterialGraphWorkbench({
         depth: Number(depth) || 2,
         typeKeys: typeKey ? [typeKey] : [],
       })
-      setGraph(next)
+      if (sequence === loadSequence.current) setGraph(next)
     } catch (reason) {
-      setError(materialRelationErrorText(reason))
+      if (sequence === loadSequence.current) setError(materialRelationErrorText(reason))
     } finally {
-      setLoading(false)
+      if (sequence === loadSequence.current) setLoading(false)
     }
   }
 
   useEffect(() => {
     const timer = window.setTimeout(() => void reload(), 0)
-    return () => window.clearTimeout(timer)
+    return () => { loadSequence.current += 1; window.clearTimeout(timer) }
     // 工作台只在打开时拉一次；筛选变化由按钮显式刷新。
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

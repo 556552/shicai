@@ -1,6 +1,6 @@
 import type { MaterialAsset } from '../resultTypes'
 import type { CustomFieldValue } from '../customFields'
-import { normalizedWeight, type MaterialItem } from './appSupport'
+import { materialTags, normalizedWeight, type MaterialItem } from './appSupport'
 
 type MaterialEditorDraft = {
   item: MaterialItem
@@ -12,11 +12,18 @@ type MaterialEditorDraft = {
   originalAssets: readonly MaterialAsset[]
   newImages: readonly File[]
   customFields: Record<string, CustomFieldValue>
+  tags?: readonly string[]
 }
 
 /** 按实际可编辑字段比较；附件只比顺序与身份，不读取文件内容或序列化长正文。 */
 export function materialEditorHasChanges(draft: MaterialEditorDraft) {
   const { item } = draft
+  if (draft.tags) {
+    // 标签可独立于正文存储；只改标签也不能被当作未修改直接关闭。
+    const tags = new Set(draft.tags)
+    const originalTags = materialTags(item)
+    if (tags.size !== originalTags.length || originalTags.some((tag) => !tags.has(tag))) return true
+  }
   const originalText = item.itemType === 'image' || item.itemType === 'gallery' ? '' : item.value
   if (draft.title !== (item.title ?? '') || draft.text !== originalText
     || draft.enabled !== item.enabled || draft.weight !== normalizedWeight(item.weight)

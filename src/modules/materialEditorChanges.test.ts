@@ -29,4 +29,12 @@ describe('素材编辑关闭保护', () => {
     expect(materialEditorHasChanges({ ...original, item: { ...original.item, itemType: 'image', title: null, weight: 1.23456 },
       title: '', text: '', weight: 1.235 })).toBe(false)
   })
+
+  it('独立存储的标签删除也需要确认，原标签集合不因顺序或重复项误报', () => {
+    const original = draft()
+    const edited = { ...original, item: { ...original.item, tags: ['甲', '乙'] }, tags: [] as string[] }
+    expect(materialEditorHasChanges(edited)).toBe(true)
+    edited.tags = ['乙', '甲', '甲']
+    expect(materialEditorHasChanges(edited)).toBe(false)
+  })
 })

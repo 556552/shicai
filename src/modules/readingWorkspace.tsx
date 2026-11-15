@@ -28,11 +28,14 @@ import { readingWorkspaceMatches, withReadingInsights, type ReadingAnnotation, t
 import { annotatedTextSegments } from './readingSegments'
 import { READING_PROGRESS_SAVE_DELAY_MS } from './appRuntimeConstants'
 import { offlineQueueScope } from './offlineQueueScope'
+import { saveReadingProgress } from './readingProgressWrites'
 import {
   configureReadingVoice,
   pauseReadingText,
   playReadingText,
   readingSpeechVoices,
+  readingPlaybackPosition,
+  releaseStoppedReadingProgress,
   readingTtsSnapshot,
   recommendedReadingSpeechVoices,
   resumeReadingText,
@@ -56,6 +59,14 @@ type SelectedTextRange = {
 
 const ANNOTATION_PAGE_SIZE = 50
 
+function withPlaybackPosition(workspace: ReadingWorkspace): ReadingWorkspace {
+  const offset = readingPlaybackPosition(workspace.itemId)
+  if (offset === null) return workspace
+  const positionOffset = Math.min(workspace.textLength, offset)
+  const progress = workspace.textLength ? positionOffset / workspace.textLength : 0
+  return { ...workspace, state: { ...workspace.state, progress, positionOffset, positionLabel: `朗读至 ${Math.round(progress * 100)}%`, status: progress >= 0.98 ? 'read' : 'reading' } }
+}
+
 function defaultHighlightColor() {
   // 原生颜色输入和保存接口都需要实际颜色值，不能传 CSS var() 表达式。
   return getComputedStyle(document.documentElement).getPropertyValue('--apple-highlight-color').trim()
@@ -71,8 +82,10 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   const progressTimerRef = useRef<number | null>(null)
   const readingScopeRef = useRef(offlineQueueScope())
   const progressFrameRef = useRef(0)
+  const progressRevisionRef = useRef(0)
   const latestProgressRef = useRef({ progress: 0, positionOffset: 0, positionLabel: '' })
   const restoredItemRef = useRef<number | null>(null)
+  const restoredScrollTopRef = useRef<number | null>(null)
   const generatedItemRef = useRef<number | null>(null)
   const [workspace, setWorkspace] = useState<ReadingWorkspace | null>(null)
   const [working, setWorking] = useState(false)
@@ -107,7 +120,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
 
   const loadWorkspace = useCallback(async () => {
     try {
-      const loaded = await backend.getWorkspace(item.id)
+      const loaded = withPlaybackPosition(await backend.getWorkspace(item.id))
       setError('')
       setSelection(null)
       setEditingAnnotation(null)
@@ -127,10 +140,12 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     let cancelled = false
     const itemId = item.id
     restoredItemRef.current = null
+    restoredScrollTopRef.current = null
     generatedItemRef.current = null
     backend.getWorkspace(itemId)
-      .then((loaded) => {
-        if (cancelled || loaded.itemId !== itemId) return
+      .then((response) => {
+        if (cancelled || response.itemId !== itemId) return
+        const loaded = withPlaybackPosition(response)
         setError('')
         setSelection(null)
         setEditingAnnotation(null)
@@ -177,6 +192,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
         ? Math.max(0, Math.min(1, positionOffset / item.value.length))
         : 0
       reader.scrollTop = ratio * Math.max(0, reader.scrollHeight - reader.clientHeight)
+      restoredScrollTopRef.current = reader.scrollTop
     })
   }, [item.id, item.value.length, workspace])
 
@@ -198,23 +214,19 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   }, [backend, item.id, item.value, workspace])
 
   useEffect(() => {
-    if (tts.itemId !== item.id || tts.status === 'idle') return
-    const previousOffset = latestProgressRef.current.positionOffset
-    if (Math.abs(tts.currentOffset - previousOffset) < 180) return
-    const progress = item.value.length ? tts.currentOffset / item.value.length : 0
+    const positionOffset = readingPlaybackPosition(item.id)
+    if (positionOffset === null) return
+    // 精确位置始终保留；显示仍按段更新，短文停止后也能从最后一个字继续。
+    progressRevisionRef.current += 1
+    const progress = item.value.length ? positionOffset / item.value.length : 0
     const positionLabel = `朗读至 ${Math.round(progress * 100)}%`
-    latestProgressRef.current = { progress, positionOffset: tts.currentOffset, positionLabel }
-    window.requestAnimationFrame(() => setWorkspace((current) => current ? {
-        ...current,
-        state: {
-          ...current.state,
-          progress,
-          positionOffset: tts.currentOffset,
-          positionLabel,
-          status: progress >= 0.98 ? 'read' : 'reading',
-        },
-      } : current))
-  }, [backend, item.id, item.value.length, tts.currentOffset, tts.itemId, tts.status])
+    latestProgressRef.current = { progress, positionOffset, positionLabel }
+    const frame = window.requestAnimationFrame(() => setWorkspace((current) => {
+      if (!current || current.itemId !== item.id || (tts.status === 'playing' && positionOffset !== 0 && Math.abs(current.state.positionOffset - positionOffset) < 180)) return current
+      return { ...current, state: { ...current.state, ...latestProgressRef.current, status: progress >= 0.98 ? 'read' : 'reading' } }
+    }))
+    return () => window.cancelAnimationFrame(frame)
+  }, [item.id, item.value.length, tts])
 
   useEffect(() => () => {
     if (progressFrameRef.current) {
@@ -227,7 +239,7 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
       const latest = latestProgressRef.current
       // 活跃朗读由会话层保存；面板卸载不能用旧滚动位置覆盖最新朗读进度。
       if (readingTtsSnapshot().itemId !== item.id && readingScopeRef.current === offlineQueueScope()) {
-        void backend.saveProgress(item.id, latest.progress, latest.positionOffset, latest.positionLabel).catch(() => undefined)
+        void saveReadingProgress(item.id, latest, { scope: readingScopeRef.current }).catch(() => undefined)
       }
     }
   }, [backend, item.id])
@@ -298,7 +310,9 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     if (latest.progress === progress && latest.positionOffset === positionOffset && latest.positionLabel === positionLabel) {
       return
     }
+    releaseStoppedReadingProgress(item.id)
     latestProgressRef.current = { progress, positionOffset, positionLabel }
+    const revision = ++progressRevisionRef.current
     setWorkspace((current) => {
       if (!current) return current
       if (
@@ -321,9 +335,10 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     progressTimerRef.current = window.setTimeout(() => {
       progressTimerRef.current = null
       if (readingScopeRef.current !== offlineQueueScope() || readingTtsSnapshot().itemId === item.id) return
-      void backend.saveProgress(item.id, progress, positionOffset, positionLabel)
-        .then(({ state }) => setWorkspace((current) => current ? { ...current, state } : current))
-        .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
+      const isCurrent = () => revision === progressRevisionRef.current && readingScopeRef.current === offlineQueueScope()
+      void saveReadingProgress(item.id, { progress, positionOffset, positionLabel }, { scope: readingScopeRef.current, isCurrent })
+        .then(({ state }) => { if (isCurrent()) setWorkspace((current) => current?.itemId === item.id ? { ...current, state } : current) })
+        .catch((reason) => { if (isCurrent()) setError(reason instanceof Error ? reason.message : String(reason)) })
     }, READING_PROGRESS_SAVE_DELAY_MS)
   }
 
@@ -332,7 +347,10 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
     progressFrameRef.current = window.requestAnimationFrame(() => {
       progressFrameRef.current = 0
       const reader = readerRef.current
-      if (!reader || restoredItemRef.current !== item.id) return
+      if (!reader || restoredItemRef.current !== item.id || readingTtsSnapshot().itemId === item.id) return
+      // 恢复位置产生的 scroll 不是用户的新阅读位置，不能覆盖未保存的朗读终点。
+      if (restoredScrollTopRef.current !== null && Math.abs(reader.scrollTop - restoredScrollTopRef.current) < 1) return
+      restoredScrollTopRef.current = null
       const maximum = Math.max(1, reader.scrollHeight - reader.clientHeight)
       const progress = Math.max(0, Math.min(1, reader.scrollTop / maximum))
       const positionOffset = Math.round(progress * item.value.length)
@@ -465,10 +483,15 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
   }
 
   function changeStatus(status: ReadingStatus) {
+    if (readingTtsSnapshot().itemId === item.id) stopReadingText()
+    releaseStoppedReadingProgress(item.id)
+    if (progressTimerRef.current !== null) window.clearTimeout(progressTimerRef.current)
+    progressTimerRef.current = null
+    progressRevisionRef.current += 1
     const progress = status === 'unread' ? 0 : status === 'read' ? 1 : Math.max(0.001, latestProgressRef.current.progress)
     const positionOffset = status === 'unread' ? 0 : status === 'read' ? item.value.length : latestProgressRef.current.positionOffset
     runAction(async () => {
-      const { state } = await backend.saveProgress(item.id, progress, positionOffset, `正文 ${Math.round(progress * 100)}%`, status)
+      const { state } = await saveReadingProgress(item.id, { progress, positionOffset, positionLabel: `正文 ${Math.round(progress * 100)}%`, status }, { scope: readingScopeRef.current })
       setWorkspace((current) => current ? { ...current, state } : current)
       latestProgressRef.current = {
         progress: state.progress,
@@ -496,11 +519,15 @@ export function ReadingWorkspacePanel({ item, groups, linkify = true, reader, on
       if (tts.status === 'paused') resumeReadingText()
       return
     }
+    if (progressTimerRef.current !== null) window.clearTimeout(progressTimerRef.current)
+    progressTimerRef.current = null
+    progressRevisionRef.current += 1
+    const offset = readingPlaybackPosition(item.id) ?? latestProgressRef.current.positionOffset
     playReadingText({
       itemId: item.id,
       text: item.value,
       title: item.title,
-      startOffset: workspace?.state.positionOffset ?? 0,
+      startOffset: offset >= item.value.length ? 0 : offset,
       rate: speechRate,
       voiceUri,
     })

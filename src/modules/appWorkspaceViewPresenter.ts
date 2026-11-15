@@ -33,6 +33,7 @@ export type AppWorkspacePresenterInput = {
     }
     notice: string
     noticeTone?: AppWorkspaceViewProps['topbar']['statusNotice']['noticeTone']
+    noticeId?: AppWorkspaceViewProps['topbar']['statusNotice']['noticeId']
     refs: {
       globalSearchInput: AppWorkspaceViewProps['workspace']['navigation']['globalSearchInputRef']
       systemSettingsTrigger: AppWorkspaceViewProps['workspace']['systemButton']['triggerRef']
@@ -83,7 +84,7 @@ export function createAppWorkspaceViewProps({
   controllers,
   state,
 }: AppWorkspacePresenterInput): AppWorkspaceViewProps {
-  const { busy, derived, experience, notice, noticeTone, refs, viewportWidthBucket, views } = common
+  const { busy, derived, experience, notice, noticeTone, noticeId, refs, viewportWidthBucket, views } = common
   const { data: dataController, feedback, globalSearch, inspector, navigation, quotes } = controllers
   const { core, importsMemory, overlays, queries } = state
   const { data, activeWorkspaceModule } = core
@@ -123,6 +124,7 @@ export function createAppWorkspaceViewProps({
     statusNotice: {
       notice,
       noticeTone,
+      noticeId,
       onClose: () => actions.setNotice(''),
       statusMessage: derived.statusMessage,
       statusOk,

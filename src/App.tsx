@@ -120,7 +120,7 @@ function App() {
     ? generationCommandBridge.status ?? { disabledReason: '正在打开生成设置', summary: '当前选择范围', target: hierarchySource.kind === 'categories' ? 'category' : hierarchySource.kind === 'selection' ? hierarchySource.target : hierarchySource.kind === 'category' ? 'library' : 'module' }
     : null
   const useMixedGroups = generationSourceScope !== null && generationSourceScope.kind !== 'group'
-  const { notice, noticeTone, setNotice } = useNoticeState()
+  const { notice, noticeTone, noticeId, setNotice } = useNoticeState()
   const feedback = useFeedbackSystem()
   const background = useBackgroundLibrary({
     personalizationActive: mysqlSettingsOpen && settingsPanelLevel === 'personalization',
@@ -859,6 +859,7 @@ function App() {
       experience: { resolvedThemeMode, workspaceModuleOrder, workspacePermissions },
       notice,
       noticeTone,
+      noticeId,
       refs: {
         globalSearchInput: foundation.refs.globalSearchInput,
         systemSettingsTrigger: foundation.refs.systemSettingsTrigger,
