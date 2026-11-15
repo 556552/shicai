@@ -94,7 +94,7 @@
 .competition-what-if .competition-assumption { line-height: var(--apple-leading-caption); }
 .competition-what-if [data-invalid] { color: var(--semantic-status-warning); }
 @media (min-width: 1400px) { .competition-section-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); } .competition-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+@media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
   .workspace-module-competition .workspace { grid-template-areas: "content"; grid-template-columns: minmax(0, 1fr); }
   .workspace-module-competition .content-pane { display: block; min-width: 0; }
   .competition-page, .competition-card { padding: var(--apple-space-3); }

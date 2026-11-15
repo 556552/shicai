@@ -12,7 +12,7 @@
 .icon-settings-preview-row strong { font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 /* 只调整预览槽位，颜色、底形和线宽继续由可配置偏好统一决定。 */
 .icon-settings-panel .workspace-identity-preview { width: var(--apple-space-4-5); height: var(--apple-space-4-5); }
-@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+@media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
   .icon-settings-panel .form-grid.icon-settings-fields { grid-template-columns: minmax(0, 1fr); }
   .icon-settings-fields { --icon-settings-control-height: var(--apple-touch-height); }
   .icon-settings-fields .native-select { font-size: var(--apple-type-form-mobile); }

@@ -10,6 +10,8 @@ import { useDismissTransition } from './useDismissTransition'
 export type NativeDialogProps = Omit<HTMLAttributes<HTMLDivElement>, 'title'> & {
   closeIcon?: ReactNode
   'data-dialog-busy'?: boolean | 'true' | 'false'
+  /** 紧凑弹窗由外层承担安全区，避免移动端全屏规则重复增加头尾留白。 */
+  'data-dialog-layout'?: 'compact'
   description?: ReactNode
   eyebrow?: ReactNode
   footer?: ReactNode | ((requestClose: () => void) => ReactNode)

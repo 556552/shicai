@@ -13,13 +13,14 @@ import type { DesktopMenuHandlers } from './desktopMenuBridge'
 
 // 中文注释：桶边界必须覆盖所有参与 JS 布局判断的断点，避免 CSS 已进入桌面布局而状态仍停在移动端。
 const DEFAULT_VIEWPORT_WIDTH_BREAKPOINTS: readonly number[] = [781, 1024, 1440, 1680]
-const LANDSCAPE_MOBILE_MAX_WIDTH = 920
+// 横屏手机沿用 1024px 桌面边界，避免大屏手机旋转后误入平板双栏。
+const LANDSCAPE_MOBILE_MAX_WIDTH = 1023
 const LANDSCAPE_MOBILE_MAX_HEIGHT = 520
 
-/** 顶栏窄屏 Sheet 与 781–1023 两行 Grid 共用。对应 viewportWidthBucket < 1024，不要写成 1024。底栏显示仍只在 780。 */
+/** 顶栏窄屏 Sheet 与 781–1023 两行 Grid 共用。对应 viewportWidthBucket < 1024，不要写成 1024。底栏由下方手机竖屏/横屏查询决定。 */
 export const MOBILE_CHROME_QUERY = '(max-width: 1023px)'
 /** 与底栏同一档。结果预览在这一档让出 Tab，避免盖住导航。 */
-export const MOBILE_TAB_BAR_QUERY = '(max-width: 780px), (max-width: 920px) and (max-height: 520px)'
+export const MOBILE_TAB_BAR_QUERY = '(max-width: 780px), (max-width: 1023px) and (max-height: 520px)'
 
 export type ViewportWidthBucketOptions = {
   compactLandscape?: boolean

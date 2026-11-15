@@ -1504,7 +1504,7 @@
   justify-content: flex-end;
 }
 
-@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+@media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
   .document-import-dialog:not(.pdf-fullscreen-dialog) .document-import-body {
     height: auto;
     grid-template:
@@ -1545,7 +1545,7 @@
 }
 
 /* 懒加载样式位于移动端基础样式之后，需在此重申窄屏页脚布局，避免操作区挤掉工作台。 */
-@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+@media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
   .document-import-dialog:not(.pdf-fullscreen-dialog) .document-import-content {
     display: block;
   }
@@ -1645,7 +1645,7 @@
 }
 
 /* 横屏把四组工具排成两行，保留退出、来源和所有命令，同时让画布占据主要高度。 */
-@media (max-width: 920px) and (max-height: 520px) {
+@media (max-width: 1023px) and (max-height: 520px) {
   .pdf-fullscreen-dialog .document-pdf-workbench {
     grid-template-areas: "heading sources" "range gallery" "editor editor";
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1679,7 +1679,7 @@
   }
 }
 
-@media (min-width: 781px) and (max-width: 920px) and (max-height: 520px) {
+@media (min-width: 781px) and (max-width: 1023px) and (max-height: 520px) {
   .document-import-header {
     padding: var(--apple-space-2) calc(var(--apple-space-3) + var(--apple-touch-height)) var(--apple-space-2) var(--apple-space-3);
   }

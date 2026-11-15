@@ -39,7 +39,8 @@ function selectorBlock(source: string, selector: string) {
 }
 
 function mediaBlock(source: string, query: string, last = false) {
-  const start = last ? source.lastIndexOf(`@media ${query}`) : source.indexOf(`@media ${query}`)
+  // 精确匹配查询，避免同宽度的横屏复合条件抢先命中平板规则。
+  const start = last ? source.lastIndexOf(`@media ${query} {`) : source.indexOf(`@media ${query} {`)
   if (start < 0) return ''
   const bodyStart = source.indexOf('{', start) + 1
   let depth = 1
@@ -132,13 +133,14 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     // 外壳裁横向溢出，次要按钮和 30px 图标保证 320px 也不撑开。
     const topbarStart = mobileStyles.indexOf('\n  .topbar {')
     const topbarBlock = topbarStart < 0 ? '' : mobileStyles.slice(topbarStart, mobileStyles.indexOf('\n  }', topbarStart + 1))
-    expect(topbarBlock).toContain('padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), env(safe-area-inset-top, 0px)))')
     expect(topbarBlock).not.toMatch(/margin-top:\s*-/)
     expect(topbarBlock).not.toContain('position: absolute')
     expect(topbarBlock).not.toContain('transform:')
 
     const bodyTopbarStart = mobileStyles.indexOf('body .topbar {')
     const bodyTopbarBlock = bodyTopbarStart < 0 ? '' : mobileStyles.slice(bodyTopbarStart, mobileStyles.indexOf('\n  }', bodyTopbarStart))
+    // 顶部安全区统一由覆盖手机/平板的 body 规则承担，不再要求早期规则重复声明。
+    expect(bodyTopbarBlock).toContain('padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), env(safe-area-inset-top, 0px)))')
     expect(bodyTopbarBlock).toContain('var(--apple-safe-area-top)')
     expect(bodyTopbarBlock).toContain('env(safe-area-inset-top')
 
@@ -166,7 +168,7 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     expect(mobileStyles).toContain(':not(.mobile-more-sheet-overlay):not(.topbar-more-sheet-overlay)')
 
     expect(mobileStyles).toMatch(
-      /@media \(max-width: 780px\), \(max-width: 920px\) and \(max-height: 520px\)[\s\S]*\.mobile-nav \{[\s\S]*display:\s*flex/,
+      /@media \(max-width: 780px\), \(max-width: 1023px\) and \(max-height: 520px\)[\s\S]*\.mobile-nav \{[\s\S]*display:\s*flex/,
     )
 
     const tabletTopbar = mediaBlock(mobileStyles, '(max-width: 1023px)')
@@ -187,8 +189,8 @@ describe('mobile topbar keeps chrome out of the status bar and first row', () =>
     const chromeSheet = mediaBlock(mobileStyles, '(max-width: 1023px)', true)
     expect(chromeSheet).toContain('.topbar-more-sheet')
     expect(chromeSheet).not.toContain('.mobile-nav')
-    // 桌面桥接与搜索分属同一查询的不同段；桥接仍必须限定桌面，搜索读取已有末段。
-    const desktopBridge = mediaBlock(shellStyles, '(min-width: 1024px)')
+    // 桌面桥接限定精细指针；搜索使用桌面宽度查询的末段。
+    const desktopBridge = mediaBlock(shellStyles, '(min-width: 1024px) and (pointer: fine)')
     expect(desktopBridge).toContain('.topbar-activity-rail .action-counter-widget')
     expect(desktopBridge).toContain('.topbar-activity-rail .action-counter-trigger')
     expect(topbarSource).toContain('topbar-search-action')

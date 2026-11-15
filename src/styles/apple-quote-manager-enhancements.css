@@ -282,7 +282,7 @@
   overflow: auto;
 }
 
-@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+@media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
   .quote-add-disclosure > summary {
     grid-template-columns: auto minmax(0, 1fr);
   }
@@ -347,7 +347,7 @@
 }
 
 /* 筛选和编辑的窄屏规则随语录懒加载，避免被后载入的桌面规则覆盖。 */
-@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+@media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
   .quote-list-tools { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
   .quote-edit-form { grid-template-columns: minmax(0, 1fr); }
   .quote-item-list.virtualized .quote-item-row.editing { --quote-row-content: max(calc(3 * var(--apple-leading-caption) + var(--apple-space-1)), calc(2 * var(--apple-touch-height) + var(--apple-space-2))); }

@@ -4313,7 +4313,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
   background: var(--semantic-status-success-visual);
 }
 
-@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+@media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
   .system-settings-header {
     padding: var(--apple-space-2-5) var(--apple-space-3);
   }
@@ -4577,7 +4577,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 }
 
 
-@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+@media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
   .system-settings-drawer { --settings-control-height: var(--apple-touch-height); }
   .system-settings-header { min-height: 0; }
   .system-settings-nav, .system-settings-title > .system-settings-desktop-title { display: none; }
@@ -4694,7 +4694,7 @@ html[data-desktop-platform='macos'] .app-toolbar {
 .system-settings-drawer[data-basic-section='access'] .workspace-order-row { border-radius: 0; }
 .system-settings-drawer[data-settings-level='basic'] .db-mode-field .native-select:disabled { opacity: 1; color: var(--apple-text); -webkit-text-fill-color: var(--apple-text); }
 .system-settings-drawer[data-basic-section='access'] .mobile-access-help { font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
-@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+@media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
   .native-dialog.system-settings-loading-drawer { max-height: 100dvh; }
 }
 

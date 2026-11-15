@@ -244,7 +244,7 @@ export function TemporaryMaterialSaveDialog({ open, saveState, items, groups, ca
       }}>重新选择位置</NativeButton> : null}
     </div>
   </NativeDialog>
-    {createOpen ? <NativeDialog className="generator-core-dialog simple-generation-edit-dialog temporary-material-create-dialog" label="新建保存位置" title="新建保存位置" description={<span className="temporary-material-create-path"><MaterialCategoryIcon size={16} aria-hidden="true" /><span>所属位置：{positionCreation?.path ?? selectedNode?.path ?? categoryIndex.path(categoryId)}</span></span>} closeBehavior="navigate" data-dialog-busy={busy} onClose={closeCreation} footer={<>
+    {createOpen ? <NativeDialog className="generator-core-dialog simple-generation-edit-dialog temporary-material-create-dialog" data-dialog-layout="compact" label="新建保存位置" title="新建保存位置" description={<span className="temporary-material-create-path"><MaterialCategoryIcon size={16} aria-hidden="true" /><span>所属位置：{positionCreation?.path ?? selectedNode?.path ?? categoryIndex.path(categoryId)}</span></span>} closeBehavior="navigate" data-dialog-busy={busy} onClose={closeCreation} footer={<>
       <NativeButton className="native-action-button" disabled={busy} onClick={closeCreation}>取消</NativeButton>
       <NativeButton className="native-action-button primary" busy={busy} disabled={disabled || !name.trim() || (!positionCreation && (!positionAvailable || needsChildren || createKind === 'category' && Boolean(selectedGroup)))} onClick={() => void createDestination()}>创建</NativeButton>
     </>}>

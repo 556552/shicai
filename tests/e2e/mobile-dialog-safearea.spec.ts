@@ -1,0 +1,85 @@
+import { expect, test } from '@playwright/test'
+import { mockFeedbackApp } from './feedback-fixture'
+
+test.beforeEach(async ({ context, page }) => {
+  await page.setViewportSize({ width: 393, height: 852 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await mockFeedbackApp(context)
+  await context.addInitScript(() => localStorage.setItem('random-token-studio-workspace-module', 'generator'))
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.app-shell.app-ready')).toBeVisible()
+  await expect(page.locator('.mobile-nav')).toBeVisible()
+})
+
+test('mobile lazy dialog fits above navigation while its tool is loading', async ({ page }) => {
+  // 暂挂懒模块请求，直接观察用户实际看到的 Suspense 占位；开发与生产分包均适用。
+  let release = () => {}
+  const pending = new Promise<void>((resolve) => { release = resolve })
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() === 'script') await pending
+    await route.continue()
+  })
+  try {
+    await page.keyboard.press('ControlOrMeta+k')
+    const loading = page.locator('.deferred-dialog-loading')
+    await expect(loading).toBeVisible()
+    await expect.poll(() => loading.evaluate((element) => {
+      const panel = element.getBoundingClientRect()
+      const overlay = element.parentElement!.getBoundingClientRect()
+      const navigation = document.querySelector('.mobile-nav')!.getBoundingClientRect()
+      return panel.bottom <= overlay.bottom + 1 && panel.bottom <= navigation.top + 1
+    })).toBe(true)
+  } finally {
+    release()
+    await page.unrouteAll({ behavior: 'wait' })
+  }
+})
+
+test('mobile confirmation keeps close and footer controls outside safe areas', async ({ page }) => {
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--apple-safe-area-top', '59px')
+    document.documentElement.style.setProperty('--apple-safe-area-bottom', '34px')
+  })
+  await page.locator('.mobile-nav').getByRole('button', { name: '素材', exact: true }).click()
+  await page.locator('[data-material-group-id] .material-library-card-main').first().click()
+  const library = page.locator('.material-library-dialog-overlay')
+  await library.getByRole('button', { name: '更多素材操作', exact: true }).first().click()
+  await library.getByRole('group', { name: '素材操作', exact: true }).getByRole('button', { name: '删除', exact: true }).click()
+  const confirmation = page.getByRole('dialog', { name: '删除素材', exact: true })
+  await expect(confirmation).toBeVisible()
+  await expect.poll(() => confirmation.evaluate((element) => {
+    const header = element.querySelector('.native-dialog-header')!.getBoundingClientRect()
+    const close = element.querySelector('.native-dialog-header button')!.getBoundingClientRect()
+    const footerButtons = Array.from(element.querySelectorAll('.native-dialog-footer button'))
+    return close.top >= 59 && close.bottom <= header.bottom
+      && footerButtons.length > 0 && footerButtons.every((button) => button.getBoundingClientRect().bottom <= innerHeight - 34)
+  })).toBe(true)
+  await confirmation.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(confirmation).toBeHidden()
+})
+
+test('mobile nested creation keeps its compact layout and consumes safe areas once', async ({ page }) => {
+  await page.locator('.mobile-nav').getByRole('button', { name: '生成', exact: true }).click()
+  const source = page.getByRole('dialog', { name: '选择生成范围', exact: true })
+  await source.getByRole('radio', { name: '简单生成', exact: true }).click()
+  const panel = source.getByRole('region', { name: '简单生成', exact: true })
+  await panel.getByRole('textbox', { name: '按行添加素材，每行一条', exact: true }).fill('安全区布局测试素材')
+  await panel.getByRole('button', { name: '添加到临时素材', exact: true }).click()
+  await panel.getByRole('button', { name: '保存到素材库', exact: true }).click()
+  const save = page.getByRole('dialog', { name: '保存临时素材到素材库', exact: true })
+  await save.getByRole('button', { name: '新建', exact: true }).click()
+  const creation = page.getByRole('dialog', { name: '新建保存位置', exact: true })
+  await expect(creation).toBeVisible()
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--apple-safe-area-top', '59px')
+    document.documentElement.style.setProperty('--apple-safe-area-bottom', '34px')
+  })
+  await expect.poll(() => creation.evaluate((element) => {
+    const bounds = element.getBoundingClientRect()
+    const header = getComputedStyle(element.querySelector('.native-dialog-header')!)
+    return bounds.top >= 59 && bounds.bottom <= innerHeight - 34 && bounds.height < innerHeight
+      && header.paddingTop === '20px'
+  })).toBe(true)
+  await creation.getByRole('button', { name: '取消', exact: true }).click()
+  await expect(creation).toBeHidden()
+})

@@ -77,5 +77,5 @@ body .native-dialog.generator-core-dialog.temporary-material-create-dialog { wid
   .simple-generation-lines .toolbar > .button-row:last-child { width: 100%; }
   .simple-generation-lines .toolbar > .button-row:last-child > button { width: 100%; justify-content: center; }
   .simple-generation-item-actions > button { min-height: var(--apple-touch-height); }
-  .simple-generation-edit-dialog > .native-dialog-footer { padding-bottom: max(var(--apple-space-3), env(safe-area-inset-bottom)); }
+  .simple-generation-edit-dialog:where(:not([data-dialog-layout='compact'])) > .native-dialog-footer { padding-bottom: max(var(--apple-space-3), env(safe-area-inset-bottom)); }
 }

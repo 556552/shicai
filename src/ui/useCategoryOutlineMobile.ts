@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 // 与 apple-category-outline.css 一致：窄屏和横屏手机使用逐层目录，宽屏触控保留树形目录。
-export const CATEGORY_OUTLINE_MOBILE_QUERY = '(max-width: 780px), (max-width: 920px) and (max-height: 520px)'
+export const CATEGORY_OUTLINE_MOBILE_QUERY = '(max-width: 780px), (max-width: 1023px) and (max-height: 520px)'
 let media: MediaQueryList | undefined
 
 function getMedia() {

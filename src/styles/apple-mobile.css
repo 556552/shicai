@@ -36,7 +36,7 @@
   }
 }
 
-@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+@media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
   .topbar-context-copy strong {
     font-size: var(--apple-type-subheadline);
   }
@@ -78,7 +78,7 @@
   }
 }
 
-@media (max-width: 780px), (max-width: 920px) and (max-height: 520px) {
+@media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
   /* 键盘压缩可视区域时回退到 tokens 的 0px 占位与 shell 的隐藏底栏。 */
   :root:not([data-mobile-editing-viewport]) {
     --mobile-nav-height: calc(var(--apple-touch-height) + 24px);
@@ -1036,7 +1036,6 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: flex-start;
-    padding-top: calc(var(--apple-space-2) + env(safe-area-inset-top, 0px));
   }
 
   .material-library-dialog-header > .button-row {
@@ -1149,12 +1148,6 @@
     background: var(--apple-selection-soft);
   }
 
-  .mobile-more-sheet,
-  .topbar-more-sheet {
-    width: 100%;
-    border-radius: var(--apple-radius-panel) var(--apple-radius-panel) 0 0;
-  }
-
   .mobile-more-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1189,12 +1182,6 @@
     white-space: normal;
   }
 
-  .document-import-dialog,
-  .quote-manager,
-  .material-editor-dialog,
-  .material-detail-dialog,
-  .import-report-dialog,
-  .memory-study-panel,
   .result-fullscreen-panel {
     border-radius: var(--apple-radius-panel);
   }
@@ -1204,10 +1191,6 @@
     width: 100%;
     max-height: calc(100dvh - 16px);
     min-height: 0;
-  }
-
-  .command-palette-dialog {
-    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   }
 
   .command-palette-list {
@@ -1269,30 +1252,18 @@
   }
 
   .document-import-overlay {
-    align-items: stretch;
     overflow: hidden;
   }
 
-  .document-import-dialog {
-    width: 100vw;
-    max-width: 100vw;
-    height: 100dvh;
-    max-height: 100dvh;
-    min-height: 0;
-    border-radius: 0;
-    border: 0;
-  }
-
+  /* 全屏尺寸与安全区间距统一由后部公共规则处理，此处仅保留导入专属布局。 */
   .document-import-header {
     position: relative;
     min-height: 0;
-    padding: var(--apple-space-3) calc(var(--apple-space-3) + var(--apple-touch-height)) var(--apple-space-3) var(--apple-space-3);
+    padding-bottom: var(--apple-space-3);
   }
 
   .document-import-header > .native-icon-action {
     position: absolute;
-    top: var(--apple-space-3);
-    right: var(--apple-space-3);
   }
 
   .document-import-header strong {
@@ -1579,7 +1550,7 @@
   }
 }
 
-@media (min-width: 781px) and (max-width: 920px) and (max-height: 520px) {
+@media (min-width: 781px) and (max-width: 1023px) and (max-height: 520px) {
   .material-library-dialog .material-row {
     grid-template-columns: auto auto auto minmax(0, 1fr) auto;
   }
@@ -1622,22 +1593,6 @@
   }
 }
 
-@media (max-width: 920px) and (max-height: 520px) {
-  .quote-manager,
-  .material-editor-dialog,
-  .material-detail-dialog,
-  .import-report-dialog,
-  .memory-study-overlay:not([data-leave-workspace-chrome]) .memory-study-panel {
-    min-height: 0;
-    width: 100vw;
-    max-width: 100vw;
-    height: 100dvh;
-    max-height: 100dvh;
-    border-radius: 0;
-    border: 0;
-  }
-}
-
 /* 窄屏工具随文字缩放自然换行；底栏和工作区仍遵守各自的 780 / 横屏断点。 */
 @media (max-width: 1023px) {
   .topbar-context .system-status,
@@ -1654,7 +1609,6 @@
     /* 独立触控按钮居中对齐带内边距的工具组，避免轨道拉伸计数器、计时器仍留在顶边。 */
     align-items: center;
     gap: var(--apple-space-1-5);
-    padding-top: calc(var(--apple-space-2) + max(var(--apple-safe-area-top), env(safe-area-inset-top, 0px)));
     padding-right: calc(var(--apple-space-2-5) + max(var(--apple-safe-area-right), env(safe-area-inset-right, 0px)));
     padding-bottom: var(--apple-space-2);
     padding-left: calc(var(--apple-space-2-5) + max(var(--apple-safe-area-left), env(safe-area-inset-left, 0px)));
@@ -1750,7 +1704,7 @@
 }
 
 /* 横屏的主操作区域需要优先保留高度，语录仍可从更多菜单管理。 */
-@media (max-width: 920px) and (max-height: 520px) {
+@media (max-width: 1023px) and (max-height: 520px) {
   .topbar .quote-widget {
     display: none;
   }
@@ -1801,7 +1755,8 @@
     max-height: 60dvh;
   }
 
-  html, body, #root {
+  /* 懒加载样式在登录失效后仍常驻；仅业务壳挂载时锁住根滚动，登录页恢复自然滚动。 */
+  :is(html, body, #root):has(.app-shell) {
     width: 100vw;
     height: 100dvh;
     overflow: hidden;
@@ -1839,7 +1794,7 @@
 
   body :is(.material-detail-dialog, .document-import-dialog, .import-report-dialog, .material-editor-dialog),
   body .memory-study-overlay:not([data-leave-workspace-chrome]) .memory-study-panel,
-  body .native-dialog:not(.command-palette-dialog),
+  body :where(.native-dialog-overlay:not([data-leave-workspace-chrome])) > .native-dialog:not(.command-palette-dialog):where(:not([data-dialog-layout='compact'])),
   body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) {
     width: 100vw;
     max-width: 100vw;
@@ -1853,8 +1808,17 @@
     background: var(--apple-surface);
   }
 
-  /* 全屏弹层的背景延伸到屏幕边缘，重要内容只在头部消费一次系统安全区。 */
-  body :is(.material-detail-header, .native-dialog-header, .document-import-header, .import-report-header, .material-editor-header, .quote-manager-header, .memory-study-header, .material-library-dialog-header),
+  /* 全屏头部按内容伸展，避免具体弹窗的固定高度把安全区内边距挤进正文。 */
+  body .native-dialog-overlay > .native-dialog:where(:not([data-dialog-layout='compact'])) > .native-dialog-header {
+    height: auto;
+    flex: 0 0 auto;
+  }
+
+  /* 全屏弹层的背景延伸到屏幕边缘，重要内容只在头部消费一次系统安全区。
+     NativeDialog 的完整结构选择器保证具体业务 padding 简写不会盖掉安全区。 */
+  body :where(:not([data-dialog-layout='compact'])) > .native-dialog-header,
+  body :is(.material-detail-header, .document-import-header, .import-report-header, .material-editor-header, .quote-manager-header, .memory-study-header, .material-library-dialog-header),
+  body .native-dialog-overlay > .native-dialog:where(:not([data-dialog-layout='compact'])) > .native-dialog-header,
   body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) > .native-sheet-header {
     padding-top: calc(var(--apple-space-2) + var(--apple-safe-area-top));
     padding-right: calc(var(--apple-space-3) + var(--apple-safe-area-right));
@@ -1871,7 +1835,10 @@
     padding-right: calc(var(--apple-space-3) + var(--apple-touch-height) + var(--apple-safe-area-right));
   }
 
-  body :is(.document-import-footer, .material-editor-footer, .memory-rating-bar, .native-dialog-footer),
+  /* 全屏确认框的业务 padding 简写也须保留底部手势区；留底栏弹窗沿用自身占位。 */
+  body :where(:not([data-dialog-layout='compact'])) > .native-dialog-footer,
+  body :is(.document-import-footer, .material-editor-footer, .memory-rating-bar),
+  body .native-dialog-overlay:not([data-leave-workspace-chrome]) > .native-dialog:where(:not([data-dialog-layout='compact'])) > .native-dialog-footer,
   body .native-sheet:not(.mobile-more-sheet):not(.topbar-more-sheet) > .native-sheet-footer {
     padding-right: calc(var(--apple-space-3) + var(--apple-safe-area-right));
     padding-bottom: calc(var(--apple-space-3) + var(--apple-safe-area-bottom));

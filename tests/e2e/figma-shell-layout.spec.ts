@@ -71,7 +71,7 @@ test('shared shell controls remain reachable across phone, tablet and desktop wi
   await mockShell(context)
   await page.goto('/?workspace=materials')
   await expect(page.locator('main.app-ready')).toBeVisible()
-  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [768, 1024], [820, 1180], [1024, 768], [1280, 800], [1440, 1000]]) {
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [932, 430], [956, 440], [1023, 520], [1024, 520], [1023, 521], [768, 1024], [820, 1180], [1024, 768], [1280, 800], [1440, 1000]]) {
     await page.setViewportSize({ width, height })
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     const mobile = width < 1024
@@ -87,7 +87,7 @@ test('shared shell controls remain reachable across phone, tablet and desktop wi
     await dialog.getByRole('button', { name: /关闭/, exact: false }).first().click()
     await expect(dialog).toBeHidden()
     await expect(trigger).toBeFocused()
-    if (width <= 780 || (width <= 920 && height <= 520)) {
+    if (width <= 780 || (width <= 1023 && height <= 520)) {
       const nav = page.locator('.mobile-nav')
       await expect(nav).toBeVisible()
       expect(await nav.getByRole('button').count()).toBeLessThanOrEqual(5)
@@ -97,6 +97,8 @@ test('shared shell controls remain reachable across phone, tablet and desktop wi
         expect(bounds!.height).toBeGreaterThanOrEqual(44)
         expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(height)
       }
+    } else {
+      await expect(page.locator('.mobile-nav')).toBeHidden()
     }
   }
 })
