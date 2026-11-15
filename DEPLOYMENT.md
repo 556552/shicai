@@ -222,6 +222,7 @@ bash scripts/build-clipboard-helper.sh --server-url '<完整 HTTPS 服务地址>
 ```bash
 curl -fsSI --max-time 20 https://shicai.tech/ | sed -n '1,12p'
 curl -fsS --max-time 20 https://shicai.tech/api/health
+curl -fsS --max-time 20 https://shicai.tech/build-info.json
 curl -sSI --max-time 20 http://shicai.tech/ | sed -n '1,8p'
 ```
 
@@ -230,9 +231,11 @@ curl -sSI --max-time 20 http://shicai.tech/ | sed -n '1,8p'
 - HTTPS 首页为 `HTTP 200`。
 - HTTP 返回 `308` 并跳转到 `https://shicai.tech/`。
 - 健康 JSON 的 `ok` 为 `true`。
-- `release.sha` 与本地 `git rev-parse HEAD` 完全一致。
-- `checks.database.ok`、`checks.migration.ok`、`checks.disk.ok` 为 `true`。
-- `currentVersion` 与 `latestVersion` 相同。
+- `build-info.json` 的 `revision` 与本地 `git rev-parse HEAD` 完全一致。
+- 登录后读取 `/api/ops_status`：`version.release.sha` 与目标 SHA 相同，`database.ok`、`migration.ok`、`disk.ok` 为 `true`。
+- 登录后的 `migration.currentVersion` 与 `migration.latestVersion` 相同。
+
+匿名 `/api/health` 只公开 `ok`、服务名和时间，不再公开 SHA、数据库或备份详情。部署与回滚脚本兼容旧响应；新响应通过容器的 `APP_RELEASE_SHA` 与 `dist/build-info.json` 双重核对版本，不能仅凭 `ok=true` 放行，也不要为兼容旧脚本重新公开运维详情。
 
 再检查服务器容器和启动日志：
 
