@@ -42,7 +42,7 @@ export function MaterialLibraryModeDialog({ group, onChange, onClose, initialMod
     <MaterialLibraryModeField value={mode} onChange={setMode} disabled={disabled || busy || request !== null} />
     {/* 长名称随正文滚动，固定头尾为操作保留空间。 */}
     <p className="helper-text" id={descriptionId} style={{ overflowWrap: 'anywhere' }}>{group.name}</p>
-    <p className="helper-text">启用更多能力会保留原有内容。关闭素材或子库能力前，需要先处理对应内容；系统不会自动删除或搬移。</p>
+    <p className="helper-text">切换形式不会搬移内容；关闭某项能力前，请先移出对应内容。</p>
     {error ? <p role="alert">{error}</p> : null}
   </div></NativeDialog></DialogPortal>
 }

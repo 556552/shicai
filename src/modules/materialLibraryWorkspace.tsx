@@ -575,9 +575,7 @@ export function MaterialLibraryWorkspace({
     return <>
       <WorkspacePageOverview
         module="materials"
-        eyebrow="内容资产"
         title="素材库"
-        description={`${categories.length} 个大类 · ${orderedGroups.length} 个素材库 · ${libraryMaterialTotalCount} 条素材`}
         actions={(
           <div className="material-library-header-actions" role="group" aria-label="素材库管理操作">
             <NativeButton
@@ -591,8 +589,8 @@ export function MaterialLibraryWorkspace({
               <Plus size={16} />
               <span>新建素材库</span>
             </NativeButton>
-            <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => showHierarchy({ categoryFilter: effectiveCategoryFilter })}>
-              <Layers size={16} /><span>素材库与模块管理</span>
+            <NativeButton className="native-action-button" type="button" aria-label="素材库与模块管理" disabled={!statusOk || busy} onClick={() => showHierarchy({ categoryFilter: effectiveCategoryFilter })}>
+              <Layers size={16} /><span>管理层级</span>
             </NativeButton>
             {onRestoreArchivedGroup ? <NativeButton className="native-action-button" type="button" disabled={!statusOk || busy} onClick={() => setArchiveOpen(true)}><Archive size={16} /><span>已归档</span></NativeButton> : null}
             <NativeButton className="native-action-button" type="button" onClick={() => setGraphWorkbenchOpen(true)}>
@@ -601,7 +599,7 @@ export function MaterialLibraryWorkspace({
             </NativeButton>
             <NativeButton className="native-action-button" type="button" onClick={onOpenBackgrounds}>
               <ImagePlus size={16} />
-              <span>背景库 · {backgroundAssetTotalCount}</span>
+              <span title={`${backgroundAssetTotalCount} 个背景`}>背景库</span>
             </NativeButton>
             <NativeButton
               className={runningImportCount ? 'native-action-button import-tasks-pill active' : 'native-action-button import-tasks-pill'}
@@ -762,7 +760,6 @@ export function MaterialLibraryWorkspace({
                 onClick={() => selectCategory('all')}
               />
             </nav>
-            <small className="material-category-section-label">分类与素材库</small>
             <CategoryOutline
               ariaLabel="分类与素材库"
               className="material-category-outline"
@@ -975,7 +972,7 @@ export function MaterialLibraryWorkspace({
                 {includeDescendants ? '包含子分类' : '仅当前分类'}
               </NativeButton>
             </MaterialLibraryCatalogScope>
-          ) : <MaterialLibraryCatalogScope label="当前分类" path={effectiveCategoryFilter === 'unclassified' ? '未分类' : '全部素材库'} />}
+          ) : effectiveCategoryFilter === 'unclassified' ? <MaterialLibraryCatalogScope label="当前分类" path="未分类" /> : null}
           <MaterialLibraryViewControls preference={viewPreference} onChange={changeViewPreference} search={{ value: catalogSearch, onChange: changeCatalogSearch, resultCount: listedGroups.length }} />
           {organizing ? (
             <div className="material-library-batch-bar" role="group" aria-label="批量整理素材库">
@@ -1048,7 +1045,7 @@ export function MaterialLibraryWorkspace({
                           autoFocus
                         />
                         <NativeTextArea aria-label={`素材库说明 ${group.name}`} value={renameGroupDescription} onChange={(event) => setRenameGroupDescription(event.target.value)} maxLength={2000} rows={2} disabled={busy} />
-                        <small>{materialLibraryCountLabel(group)} · {categoryName}</small>
+                        <small title={categoryName}>{materialLibraryCountLabel(group, true)}</small>
                       </span>
                     </div>
                   ) : organizing ? (

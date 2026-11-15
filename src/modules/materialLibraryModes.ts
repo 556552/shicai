@@ -25,7 +25,15 @@ export function rememberMaterialLibraryMode(mode: MaterialLibraryMode) {
   try { window.localStorage.setItem(`material-library-create-mode:${offlineQueueScope()}`, mode) } catch { /* 默认偏好保存失败不阻止新建。 */ }
 }
 
-export function materialLibraryCountLabel(group: MaterialGroup) {
+export function materialLibraryCountLabel(group: MaterialGroup, compact = false) {
+  // 浏览时只显示总量和差异，完整统计仍供详情提示使用。
+  if (compact) {
+    const nested = canContainMaterialGroups(group)
+    const total = nested ? group.aggregateItemCount ?? group.itemCount : group.itemCount
+    const children = group.moduleCount ?? 0
+    const unavailable = !nested && group.enabledCount != null && group.enabledCount < total
+    return `${total} 条素材${children ? ` · ${children} 个子库` : ''}${unavailable ? ` · ${group.enabledCount} 可用` : ''}`
+  }
   if (!canContainMaterialGroups(group)) return `${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材`
   return `${group.moduleCount ?? 0} 个子库 · ${canStoreMaterialItems(group) ? `本库 ${group.itemCount} 条 · ` : ''}共 ${group.aggregateItemCount ?? 0} 条素材`
 }

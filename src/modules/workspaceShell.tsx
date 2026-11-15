@@ -181,10 +181,11 @@ export function WorkspaceNavigation({
         <div className="global-search-field-row">
           <BufferedSearchField
             aria-label="全局搜索"
+            aria-description="搜索素材、历史、标签"
             ref={globalSearchInputRef}
             value={globalSearchQuery}
             onValueChange={onGlobalSearchQueryChange}
-            placeholder="搜索素材、历史、标签"
+            placeholder="搜索"
           />
         </div>
         <div className="global-search-control-row">
@@ -463,6 +464,7 @@ export function WorkspaceNavigation({
         className={`${moduleRowClass(effectiveActiveModule, module)} module-nav-${module}`}
         type="button"
         aria-label={`打开工作区：${workspaceModuleLabel(module)}`}
+        title={workspaceModuleDescription(module, moduleMetrics)}
         aria-current={effectiveActiveModule === module ? 'page' : undefined}
         aria-haspopup={module === 'generator' ? 'dialog' : undefined}
         data-workspace-module={module}
@@ -477,8 +479,6 @@ export function WorkspaceNavigation({
         {workspaceModuleIcon(module)}
         <span className="module-nav-copy">
           <strong>{workspaceModuleLabel(module)}</strong>
-          {/* 更多入口保留名称与完整可访问标签，只有主模块显示动态概览。 */}
-          {workspaceSidebarPlacement(module) === 'primary' ? <small>{workspaceModuleDescription(module, moduleMetrics)}</small> : null}
         </span>
       </NativeButton>
     )

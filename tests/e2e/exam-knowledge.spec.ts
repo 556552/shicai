@@ -102,9 +102,11 @@ test('built-in knowledge, evidence map and paper library are independently brows
   await page.waitForTimeout(600)
   await expect(page.getByRole('dialog', { name: '开始工作流' })).toHaveCount(0)
 
-  await expect(page.getByText(/\d+ 个知识域 · \d+ 项内置知识/)).toBeVisible()
-  const summary = await page.getByText(/\d+ 个知识域 · \d+ 项内置知识/).textContent()
-  expect(Number(summary?.match(/(\d+) 项内置知识/)?.[1])).toBeGreaterThanOrEqual(107)
+  // 页头不重复总数；使用目录统计验证完整知识集，保留下方虚拟列表数量检查。
+  const knowledgeCount = page.locator('.exam-index > header > span')
+  await expect(knowledgeCount).toHaveText(/\d+ 项知识/)
+  await expect(knowledgeCount).toBeVisible()
+  expect(Number((await knowledgeCount.textContent())?.match(/(\d+) 项知识/)?.[1])).toBeGreaterThanOrEqual(107)
   await expect(page.locator('.exam-strategy-row').first()).toBeVisible()
   expect(await page.locator('.exam-strategy-row').count()).toBeLessThan(107)
   await commitSearch(page, '卡题止损')

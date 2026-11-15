@@ -636,9 +636,7 @@ export function BaziWorkspace() {
     <section className="workspace-module-page bazi-page">
       <WorkspacePageOverview
         module="bazi"
-        eyebrow="历法工具"
         title="生辰候选排盘"
-        description="支持农历、出生地点与真太阳时；命盘档案独立于素材和生成主线。"
         actions={result ? (
           <div className="bazi-header-actions">
             <NativeButton disabled={isResultStale} variant="secondary" leadingIcon={<Copy size={15} />} onClick={() => void copyResult()}>复制</NativeButton>
@@ -664,7 +662,6 @@ export function BaziWorkspace() {
         >
           <div className="bazi-section-heading">
             <h2>出生信息</h2>
-            <small>农历会先转换为公历日期，再进入同一套可复核计算</small>
           </div>
           <div className="bazi-field-group">
             <NativeSegmentedControl label="输入历法" options={DATE_SYSTEM_OPTIONS} value={dateSystem} onChange={setDateSystem} />

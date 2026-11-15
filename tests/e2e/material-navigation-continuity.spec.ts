@@ -82,7 +82,8 @@ test('a newer catalog selection cancels a parent-library transition that is stil
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
     }, moduleUrl)
     await expect(page.getByLabel('素材库结构管理', { exact: true })).toHaveCount(0)
-    await expect(page.locator('.material-category-scope-bar strong')).toHaveText(selection)
+    if (selection === '全部素材库') await expect(page.getByRole('button', { name: /^全部素材库/ })).toHaveAttribute('aria-current', 'page')
+    else await expect(page.locator('.material-category-scope-bar strong')).toHaveText(selection)
   }
 })
 

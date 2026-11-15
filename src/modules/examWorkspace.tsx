@@ -395,7 +395,6 @@ function EvidenceMap({ items: strategies, onOpenCategory }: { items: readonly Ex
   return (
     <section className="exam-overview-page" aria-labelledby="exam-evidence-map-title">
       <header>
-        <span>Evidence Atlas</span>
         <h2 id="exam-evidence-map-title">证据图谱</h2>
         <p>按知识域查看内置知识数量、证据结构和争议区域。点击任一知识域进入对应知识库。</p>
       </header>
@@ -446,7 +445,6 @@ function PaperLibrary({ publications, query }: { publications: readonly ExamPubl
   return (
     <section className="exam-overview-page exam-papers-page" aria-labelledby="exam-paper-library-title">
       <header>
-        <span>Literature Library</span>
         <h2 id="exam-paper-library-title">论文库</h2>
         <p>当前为经典核心证据种子；所有论文均关联到具体技巧，并保留结果边界与原始链接。</p>
       </header>
@@ -462,9 +460,7 @@ function ProtocolPage() {
   return (
     <section className="exam-overview-page exam-protocol-page" aria-labelledby="exam-protocol-title">
       <header>
-        <span>Living Review Protocol</span>
         <h2 id="exam-protocol-title">收录协议与覆盖声明</h2>
-        <p>“完整”由可审计范围定义，而不是不可验证的宣传语。</p>
       </header>
       <div className="exam-coverage-statement">
         <ShieldCheck size={14} />
@@ -480,7 +476,7 @@ function ProtocolPage() {
         <section><b>07</b><strong>版权边界</strong><p>默认保存书目、允许使用的摘要和原始链接；全文仅保存开放许可或用户合法导入内容。</p></section>
         <section><b>08</b><strong>人工复核</strong><p>自动系统可以协助发现与分类，但任何面向用户的效果结论必须经过人工核验后发布。</p></section>
       </div>
-      <aside className="exam-protocol-caveat"><strong>本版本的诚实边界</strong><p>当前内置的是可离线使用的经典应试知识与核心论文种子，并允许用户持续添加个人扩展；不宣称穷尽全球持续新增、未数字化或未获授权的全文。后续采集器应公开每个数据库的检索式、命中数、去重数、排除理由和失败状态。</p></aside>
+      <aside className="exam-protocol-caveat"><strong>收录范围</strong><p>当前内置的是可离线使用的经典应试知识与核心论文种子，并允许用户持续添加个人扩展；不宣称穷尽全球持续新增、未数字化或未获授权的全文。</p></aside>
     </section>
   )
 }
@@ -609,7 +605,6 @@ export function ExamWorkspace() {
         module="exam"
         eyebrow={null}
         title="应试知识库"
-        description={`${EXAM_CATEGORIES.length} 个知识域 · ${EXAM_STRATEGIES.length} 项内置知识${customKnowledge.length ? ` · ${customKnowledge.length} 项个人扩展` : ''} · ${EXAM_PUBLICATIONS.length} 篇核心论文`}
         actions={(
           <div className="exam-header-actions">
             <NativeButton aria-label="添加知识" className="native-button native-button-primary exam-add-knowledge" title="添加知识" type="button" onClick={openNewKnowledge}><Plus size={16} aria-hidden="true" /><span>添加知识</span></NativeButton>

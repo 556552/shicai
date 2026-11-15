@@ -8,7 +8,6 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { NativeButton, NativePopover } from '../ui/native'
 import type { QuoteGroup, QuoteItem } from './appSupport'
 import {
-  quoteSpotlightModeLabel,
   type QuoteSpotlightMode,
   type QuoteSpotlightVisibility,
 } from './quoteSpotlightPreferences'
@@ -47,7 +46,6 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
     mode,
     quotesPending,
     selectedGroupId,
-    selectedGroupName,
     visibility,
     onCopy,
     onNext,
@@ -57,7 +55,6 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
   const [detailOpen, setDetailOpen] = useState(false)
   const detailRootRef = useRef<HTMLSpanElement | null>(null)
   const copyResetTimerRef = useRef<number | null>(null)
-  const groupLabel = selectedGroupName || '语录库'
   const selectedGroupHasItems = Boolean(groups.find((group) => group.id === selectedGroupId)?.itemCount)
   const quoteEmpty = !currentQuote && !quotesPending && !enabledQuoteCount && !selectedGroupHasItems
 
@@ -141,9 +138,6 @@ export function QuoteSpotlight(props: QuoteSpotlightProps) {
             >
               <NativeAssetIcon className="quote-widget-icon" asset={bookAsset} size={22} />
               <span className="quote-widget-content">
-                <span className="quote-widget-meta">
-                  <small>{groupLabel}</small><em>{quoteSpotlightModeLabel(mode)}</em>
-                </span>
                 <strong>{currentQuote ? `${currentQuote.value}${currentQuote.tags?.length ? ` ${currentQuote.tags.map((tag) => `#${tag}`).join(' ')}` : ''}` : (quotesPending || enabledQuoteCount ? '正在选取语录…' : '当前还没有可用语录')}</strong>
               </span>
             </NativeButton>

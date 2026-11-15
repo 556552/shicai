@@ -21,8 +21,8 @@ const sizeDescription = '有效素材正文、附件和库内文件资源的总�
 const viewOptionLabelStyle: CSSProperties = { display: 'inline-flex', alignItems: 'center', gap: 'var(--apple-space-1)', paddingInline: 'var(--apple-space-2)' }
 
 export function MaterialLibraryCatalogScope({ label, path, children }: { label: string; path: string; children?: ReactNode }) {
-  return <div className="material-category-scope-bar">
-    <span><small>{label}</small><strong title={path}>{path}</strong></span>
+  return <div className="material-category-scope-bar" aria-label={label}>
+    <span><strong title={path}>{path}</strong></span>
     {children}
   </div>
 }
@@ -33,7 +33,7 @@ export function MaterialLibraryViewControls({ preference, onChange, search, sele
 }) {
   // 组合输入结束后及时更新卡片，避免失焦时重排用户正在点击的目标。
   const searchField = selection ? selection.search : search && (
-    <BufferedSearchField aria-label="查找素材库" placeholder="按名称或说明查找素材库" value={search.value} onValueChange={search.onChange} disabled={search.disabled} commitDelayMs={0} />
+    <BufferedSearchField aria-label="查找素材库" placeholder="搜索素材库" value={search.value} onValueChange={search.onChange} disabled={search.disabled} commitDelayMs={0} />
   )
   const resultCount = selection?.resultCount ?? search?.resultCount
   return (
@@ -49,16 +49,13 @@ export function MaterialLibraryViewControls({ preference, onChange, search, sele
             { value: 'list', label: <span style={viewOptionLabelStyle}><List size={15} aria-hidden="true" />列表</span> },
           ]}
         />
-        <NativeMenu aria-label="素材库排序" value={preference.sort} onChange={(event) => onChange(normalizeMaterialLibraryViewPreference({ ...preference, sort: event.target.value }))}>
+        <NativeMenu aria-label="素材库排序" title="置顶优先；默认顺序支持拖动" value={preference.sort} onChange={(event) => onChange(normalizeMaterialLibraryViewPreference({ ...preference, sort: event.target.value }))}>
           {MATERIAL_LIBRARY_SORT_OPTIONS.map((option) => <option key={option.value} value={option.value}>{selection && option.value === 'manual' ? '默认顺序' : option.label}</option>)}
         </NativeMenu>
       </div>
-      <small className="material-library-sort-note">
-        {resultCount === undefined ? null : (
-          <><span aria-live="polite">{!selection && search?.value.trim() ? '找到 ' : ''}{resultCount} 个素材库</span> · </>
-        )}
-        置顶优先{selection ? '' : ` · ${preference.sort === 'manual' ? '可拖动调整顺序' : '切回默认顺序可拖动'}`}
-      </small>
+      {resultCount !== undefined && (selection || search?.value.trim()) ? <small className="material-library-sort-note" aria-live="polite">
+        {resultCount} 个结果
+      </small> : null}
     </div>
   )
 }

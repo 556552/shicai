@@ -8,6 +8,14 @@ async function openKnowledgeWorkspace(page: Page) {
   await expect(page.getByRole('heading', { name: 'AI 知识库', level: 1 })).toBeVisible()
 }
 
+// 页头不重复总数；仍从概览核验新增和删除后的知识、分类统计。
+async function expectKnowledgeCounts(page: Page, total: number) {
+  const overview = page.getByRole('region', { name: '知识库概览' })
+  await expect(overview).toBeVisible()
+  await expect(overview.locator('span').filter({ hasText: '全部知识' })).toHaveText(`全部知识${total}`)
+  await expect(overview.locator('span').filter({ hasText: '知识分类' })).toHaveText('知识分类34')
+}
+
 async function commitSearch(page: Page, value: string) {
   const search = page.getByRole('searchbox', { name: '搜索 AI 知识' })
   await search.fill(value)
@@ -21,7 +29,7 @@ test.beforeEach(async ({ context, page }) => {
 
 test('search, directory switching and detail navigation keep one coherent view', async ({ page }) => {
   await openKnowledgeWorkspace(page)
-  await expect(page.getByText('170 条知识 · 34 个分类 · 支持自定义扩展')).toBeVisible()
+  await expectKnowledgeCounts(page, 170)
 
   await commitSearch(page, 'MCP')
   await page.getByRole('button', { name: /^MCP：模型与工具的开放连接协议/ }).click()
@@ -43,10 +51,10 @@ test('search, directory switching and detail navigation keep one coherent view',
 
   await page.getByRole('radio', { name: '分类', exact: true }).click()
   await expect(page.getByRole('searchbox', { name: '搜索 AI 知识' })).toHaveValue('')
-  await expect(page.getByRole('heading', { name: '按主题组织知识' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '知识分类' })).toBeVisible()
 
   await page.getByRole('radio', { name: '来源', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '通用底座与自定义扩展' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '知识来源' })).toBeVisible()
   await expect(page.getByRole('button', { name: /内置 AI 知识包 170 条/ })).toBeVisible()
 })
 
@@ -71,7 +79,7 @@ test('custom knowledge remains accessible, editable and safely removable', async
   // 个人阅读页隐藏概览；刷新回知识库验证持久化数量，再搜索并打开已保存内容。
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.locator('main.app-ready')).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText('171 条知识 · 34 个分类 · 支持自定义扩展')).toBeVisible()
+  await expectKnowledgeCounts(page, 171)
   await commitSearch(page, '知识库端到端验收条目')
   await page.locator('.knowledge-entry-row').filter({ hasText: '知识库端到端验收条目' }).click()
   await expect(page.getByRole('heading', { name: '知识库端到端验收条目' })).toBeVisible()
@@ -88,7 +96,7 @@ test('custom knowledge remains accessible, editable and safely removable', async
   await deleteDialog.getByRole('button', { name: '删除知识' }).click()
   await expect(deleteDialog).toBeHidden()
   await commitSearch(page, '')
-  await expect(page.getByText('170 条知识 · 34 个分类 · 支持自定义扩展')).toBeVisible()
+  await expectKnowledgeCounts(page, 170)
   await expect(page.getByRole('heading', { name: '知识库端到端验收条目（已编辑）' })).toHaveCount(0)
 })
 

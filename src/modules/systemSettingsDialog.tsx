@@ -519,7 +519,6 @@ export function SystemSettingsDialog({
               <div className="system-settings-card-head">
                 <span className="eyebrow">体验</span>
                 <strong>主题模式</strong>
-                <small>手动切换深色、浅色，或继续跟随系统。</small>
               </div>
               <NativeSegmentedControl<UserThemeMode>
                 label="主题模式"
@@ -544,7 +543,7 @@ export function SystemSettingsDialog({
 
               {databaseConfigLocked ? <>
                 <div className="settings-inline-status" role="status">数据库 {dbConfig.driver === 'sqlite' ? 'SQLite' : 'MySQL'} {statusOk ? '已连接' : '未就绪'} · {browserMode ? '浏览器模式' : '桌面模式'}</div>
-                <div className="system-settings-card-head"><strong>界面与访问</strong><small>管理主题、手机扫码入口和首页模块顺序，这些设置保持为通用本机偏好。</small></div>
+                <div className="system-settings-card-head"><strong>界面与访问</strong></div>
               </> : null}
               {databaseConfigLocked ? null : (
               <NativeSelectField<'sqlite' | 'mysql'>
@@ -666,7 +665,6 @@ export function SystemSettingsDialog({
               <div className="system-settings-card-head">
                 <span className="eyebrow">体验</span>
                 <strong>界面与访问</strong>
-                <small>管理主题、手机扫码入口和首页模块顺序，这些设置保持为通用本机偏好。</small>
               </div>
 
               <div className="experience-settings-grid">

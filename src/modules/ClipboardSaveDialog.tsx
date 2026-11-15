@@ -266,7 +266,7 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
               )}>
                 <div className="clipboard-history-picker" ref={historyPicker}>
                   <div className="clipboard-history-heading clipboard-button-row"><strong>已记录 {records.length} 条 · 可多选</strong><NativeButton className="native-icon-action" title="取消本次选择" onClick={() => closeHistory()}><X size={16} /></NativeButton></div>
-                  <p className="clipboard-help">这里显示本软件已收录的复制内容。浏览器无法读取系统完整的剪贴板历史。</p>
+                  <p className="clipboard-help">仅显示本软件记录的内容，不包含系统完整剪贴板历史。</p>
                   <div className="clipboard-history-list" role="region" aria-label="剪贴板历史记录" tabIndex={0}>
                     {records.length ? records.map((record) => <div className={`clipboard-history-row clipboard-button-row${pickingIds.includes(record.id) ? ' selected' : ''}`} key={record.id}>
                       <label className="clipboard-history-select">
@@ -287,11 +287,10 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
             </div>
             <p className="clipboard-help visually-hidden" role="status" aria-label="本浏览器当前识别内容">{reading ? '正在识别当前剪贴板，完成后再保存。' : currentRecord ? `本次识别：${currentRecord.title || '未命名内容'}（${hasCurrent ? '尚未加入本次保存' : '已在下方'}）` : '本次暂无可加入的识别内容；下方保留已选历史和编辑草稿。'}</p>
 
-            {!loading && records.length ? <p className="clipboard-help">按保存后的阅读效果预览。内容块列表整体滚动，每块正文也可单独滚动。</p> : null}
             {pasteOpen ? <label className="clipboard-paste-entry clipboard-option-field"><span>在此粘贴内容，加入剪贴板记录</span><NativeTextArea className="clipboard-block-editor" rows={1} value="" placeholder="点击这里，然后按 ⌘V / Ctrl+V" aria-label="主动粘贴剪贴板内容" disabled={blocked} onChange={() => undefined} onPaste={(event) => { event.preventDefault(); if (!blocked) void props.onPaste(event.clipboardData) }} /></label> : null}
             <div className="clipboard-block-list" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${session.activeTab}`} tabIndex={0} aria-label="所选内容块列表，整体滚动">
-              {loading ? <NativeEmptyState className="clipboard-empty" role="status" icon={<NativeAssetIcon asset={fileGlyph} size={24} />} title="正在读取剪贴板记录…" /> : selectedRecords.length ? selectedRecords.map((record, index) => <ClipboardContentBlock key={record.id} record={record} draft={drafts[record.id]} index={index} tab={session.activeTab} previewConfig={previewConfig} schema={schema} busy={blocked} onDraftChange={props.onDraftChange} onRemove={props.onRemove} />) : <NativeEmptyState className="clipboard-empty" icon={<NativeAssetIcon asset={fileGlyph} size={24} />} title={records.length ? '请选择要保存的剪贴板内容，或读取当前剪贴板。' : '暂无剪贴板记录'} description={records.length ? '本次暂无可加入的识别内容；下方保留已选历史和编辑草稿。' : '读取当前剪贴板，或主动粘贴一段内容。'} action={<NativeButton className="native-action-button" aria-label="在空结果中读取当前剪贴板" disabled={blocked || reading} onClick={props.onReadCurrent}>读取当前剪贴板</NativeButton>} />}
-              {selectedRecords.length && session.activeTab !== 'preview' ? <p className="clipboard-notice">{session.activeTab === 'original' ? '保留复制时的原文，编辑正文不会改动原文。' : '各块标题和正文分别编辑，可切回“保存效果”检查。'}</p> : null}
+              {loading ? <NativeEmptyState className="clipboard-empty" role="status" icon={<NativeAssetIcon asset={fileGlyph} size={24} />} title="正在读取剪贴板记录…" /> : selectedRecords.length ? selectedRecords.map((record, index) => <ClipboardContentBlock key={record.id} record={record} draft={drafts[record.id]} index={index} tab={session.activeTab} previewConfig={previewConfig} schema={schema} busy={blocked} onDraftChange={props.onDraftChange} onRemove={props.onRemove} />) : <NativeEmptyState className="clipboard-empty" icon={<NativeAssetIcon asset={fileGlyph} size={24} />} title={records.length ? '尚未选择内容' : '暂无剪贴板记录'} description={records.length ? '选择历史记录，或读取当前剪贴板。' : '读取剪贴板，或主动粘贴。'} action={<NativeButton className="native-action-button" aria-label="在空结果中读取当前剪贴板" disabled={blocked || reading} onClick={props.onReadCurrent}>读取当前剪贴板</NativeButton>} />}
+              {selectedRecords.length && session.activeTab === 'original' ? <p className="clipboard-notice">编辑正文不会改动复制原文。</p> : null}
             </div>
           </div>
           <aside className={`clipboard-save-options${collectorOpen ? ' clipboard-helper-active' : ''}`} aria-label="保存选项">
@@ -310,7 +309,7 @@ export function ClipboardSaveDialog(props: ClipboardSaveDialogProps) {
             {!loading && !selectedGroup ? <p className="clipboard-warning">{session.targetGroupId === null ? '请先选择素材库。' : '目标素材库不可用，请重新选择。内容仍保留。'}</p> : null}
 
             <label className="clipboard-common-tags clipboard-option-field"><span>统一添加标签（可选）</span><NativeTextField value={tagsInput} placeholder="多个标签用逗号分隔" aria-label="统一添加标签" disabled={blocked} onFocus={() => { tagsFocused.current = true }} onBlur={() => { tagsFocused.current = false; setTagsInput(session.commonTags.join(', ')) }} onChange={(event) => { setTagsInput(event.target.value); props.onCommonTagsChange(event.target.value) }} /></label>
-            <p className="clipboard-help">素材库与统一标签应用于全部所选内容。每块保存为一条素材，标题、正文与素材字段分别编辑。标签最多 {CLIPBOARD_TAG_LIMITS.count} 个，每个保留前 {CLIPBOARD_TAG_LIMITS.length} 字。</p>
+            <p className="clipboard-help">所选内容共用素材库和标签。标签最多 {CLIPBOARD_TAG_LIMITS.count} 个，每个保留前 {CLIPBOARD_TAG_LIMITS.length} 字。</p>
 
             <details className="clipboard-preferences" onToggle={(event) => setSettingsOpen(event.currentTarget.open)}>
               <summary>剪贴板设置</summary>

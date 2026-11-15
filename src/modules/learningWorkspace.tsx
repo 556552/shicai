@@ -714,9 +714,7 @@ export function LearningWorkspace({
             <section className="learning-practice-builder">
               <header>
                 <div>
-                  <span className="eyebrow">开始学习</span>
-                  <h2>选择内容，系统负责安排步骤</h2>
-                  <p>默认配置已经根据方法优化，需要时再调整。</p>
+                  <h2>设置练习</h2>
                 </div>
               </header>
               <label className="learning-source-field">
@@ -885,9 +883,7 @@ export function LearningWorkspace({
         <div className="learning-method-library">
           <header>
             <div>
-              <span className="eyebrow">方法库</span>
-              <h2>方法不是目的，解决学习问题才是</h2>
-              <p>按学习目标选择方法，查看适用内容与练习步骤。</p>
+              <h2>学习方法</h2>
             </div>
             <NativeButton className="native-action-button primary" type="button" onClick={() => setMethodEditor({ template: null })}>
               <span>创建方法</span>

@@ -2522,7 +2522,6 @@ export function DocumentImportDialog({
         {/* 复用公共弹层标题栏，长标题换行时关闭入口仍位于右侧。 */}
         <header className="document-import-header native-dialog-header">
           <div role="region" aria-label="导入来源信息" tabIndex={0}>
-            <span className="eyebrow">统一文档导入中心</span>
             <strong>{importDisplayName}</strong>
             <p>
               {groupName ? `当前素材库：${groupName}` : '请先选择素材库'}
@@ -3230,7 +3229,7 @@ export function DocumentImportDialog({
                 className="document-inspector-empty-state"
                 icon={<span className="document-import-upload-symbol" aria-hidden="true" />}
                 title="先选择导入来源"
-                description="读取文档、网页或仓库后，再显示与当前内容匹配的拆分、分发和输出设置。"
+                description="选择文件、粘贴文本，或输入网页、仓库地址。"
               />
             ) : null}
 

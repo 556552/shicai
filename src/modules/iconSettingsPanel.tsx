@@ -85,7 +85,7 @@ export function IconSettingsPanel({ disabled = false }: { disabled?: boolean }) 
         ))}
       </div>
       <div className="experience-setting-block" aria-label="图标预览">
-        <div className="system-settings-card-head"><strong>图标预览</strong><small>先查看各模块的符号与风格，再应用到界面。</small></div>
+        <div className="system-settings-card-head"><strong>图标预览</strong></div>
         <div className="icon-settings-preview-list">
           {WORKSPACE_MODULE_REGISTRY.map((registration) => (
             <div className="workspace-order-row icon-settings-preview-row" key={registration.id}><span><WorkspaceIcon module={registration.id} size="preview" preferences={draft} glyphs={SETTINGS_DESIGN_GLYPHS} /><strong>{registration.label}</strong></span></div>

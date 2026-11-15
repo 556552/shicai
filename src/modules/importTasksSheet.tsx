@@ -21,13 +21,11 @@ export function ImportTasksSheet({ statusOk, groupName, tasks, onClose, onOpenDo
         className="import-tasks-sheet"
         overlayClassName="import-tasks-sheet-overlay"
         label="导入任务"
-        eyebrow="统一文档导入中心"
         title="导入任务"
         description={groupName ? `当前素材库：${groupName}` : undefined}
         onClose={onClose}
       >
         <div className="import-task-actions">
-          <strong>导入任务</strong>
           <NativeButton
             className="native-action-button primary"
             data-document-import-trigger
@@ -43,7 +41,7 @@ export function ImportTasksSheet({ statusOk, groupName, tasks, onClose, onOpenDo
             className="native-empty-state"
             icon={<span className="import-empty-file-icon" aria-hidden="true" />}
             title="还没有导入任务"
-            description="文件、网页 URL、图片和书签工具导入后，进度、报告、失败重试和回滚入口会显示在这里；目录监听在自动化中心配置。"
+            description="点击“新建导入”添加文件或网页。"
           />
         ) : (
           <ImportTaskPanel {...tasks} />

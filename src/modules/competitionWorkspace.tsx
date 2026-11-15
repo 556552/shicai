@@ -210,7 +210,7 @@ export function CompetitionWorkspace() {
   }
 
   return <section className="competition-page" ref={pageRef} aria-busy={busy}>
-    <WorkspacePageOverview module="competition" eyebrow="模拟竞争器" title="模拟排行榜" description="用独立人群分布模拟竞争，比较总分、各部分表现与下一步目标。" />
+    <WorkspacePageOverview module="competition" title="模拟排行榜" />
     <div className="competition-toolbar"><NativeSegmentedControl label="模拟竞争视图" value={tab} options={TABS} onChange={setTab} />{tab === 'report' && run ? <NativeButton disabled={busy} onClick={() => { setInput(normalizeCompetitionInput(run.report.input)); pendingRequest.current = null; setRoundAction(null); setTab('input') }}>创建新的模拟</NativeButton> : null}</div>
     {error ? <div className="competition-error" role="alert">{error}</div> : null}
 
@@ -235,7 +235,7 @@ export function CompetitionWorkspace() {
 
     {tab === 'trend' ? run ? <CompetitionTrendPanel key={`${run.id}:${trackedOpponentId ?? ''}`} run={run} initialOpponentId={trackedOpponentId ?? undefined} onOpenRun={(id) => { void openRun(id) }} /> : <NativeEmptyState icon={<DesignStateIcon name="file" />} title={<span role="heading" aria-level={2}>先选择一份报告查看趋势</span>} description="从模拟历史打开同一群体的报告，或先录入首轮成绩。" action={<><NativeButton variant="primary" onClick={() => setTab('history')}>查看历史</NativeButton><NativeButton onClick={() => setTab('input')}>录入成绩</NativeButton></>} /> : null}
 
-    {tab === 'history' ? <section className="competition-card"><header><div><h2>已保存的模拟</h2><p>历史保留当时的成绩、人群配置、种子和结果。</p></div><NativeButton busy={historyLoading} disabled={busy} onClick={() => { setHistoryLoading(true); return loadHistory() }}>刷新</NativeButton></header>
+    {tab === 'history' ? <section className="competition-card"><header><div><h2>已保存的模拟</h2></div><NativeButton busy={historyLoading} disabled={busy} onClick={() => { setHistoryLoading(true); return loadHistory() }}>刷新</NativeButton></header>
       {historyError ? <div role="alert" className="competition-error"><span>{historyError}</span><NativeButton busy={historyLoading} disabled={busy} onClick={() => { setHistoryLoading(true); return loadHistory() }}>重试读取模拟记录</NativeButton></div> : null}
       {!history.items.length && !historyLoading && !historyError ? <NativeEmptyState icon={<DesignStateIcon name="file" />} title={<span role="heading" aria-level={2}>还没有模拟记录</span>} description="录入成绩并生成排行榜后，会自动保存到这里。" action={<NativeButton variant="primary" onClick={() => setTab('input')}>录入成绩</NativeButton>} /> : null}
       {history.items.length ? <ul className="competition-history-list">{history.items.map((item) => <li key={item.id}>

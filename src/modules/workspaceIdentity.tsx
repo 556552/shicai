@@ -57,8 +57,8 @@ export function WorkspaceIcon({ className = '', module, glyphs, preferences, siz
 export type WorkspacePageHeaderProps = {
   actions?: ReactNode
   className?: string
-  description: ReactNode
-  eyebrow: ReactNode
+  description?: ReactNode
+  eyebrow?: ReactNode
   heading?: ReactNode
   module: WorkspaceModule
   title: ReactNode
@@ -82,11 +82,12 @@ export function WorkspacePageHeader({
       <div className="workspace-page-identity">
         <WorkspaceIcon module={module} size="page" />
         <div className="workspace-page-header-copy">
-          <span className="eyebrow">{eyebrow}</span>
+          {/* 缺省文案不留空节点，页头随实际内容收合。 */}
+          {eyebrow ? <span className="eyebrow">{eyebrow}</span> : null}
           {typeof title === 'string' || typeof title === 'number'
             ? <h1>{title}</h1>
             : <><h1>{heading ?? workspaceRegistration(module).label}</h1><div className="workspace-page-header-title">{title}</div></>}
-          <small>{description}</small>
+          {description ? <small>{description}</small> : null}
         </div>
       </div>
       {actions ? <div className="workspace-page-header-actions">{actions}</div> : null}

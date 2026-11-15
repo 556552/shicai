@@ -239,19 +239,18 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
     return <div className="material-library-card-actions"><NativeButton onClick={saveName} disabled={disabled || !editName.trim()}>保存</NativeButton><NativeButton onClick={() => setEditingId(null)} disabled={disabled}>取消</NativeButton></div>
   }
 
-  const materialTotal = libraries.reduce((sum, group) => sum + (isMaterialGroupContainer(group) ? group.aggregateItemCount ?? 0 : group.itemCount), 0)
-  const overview = <WorkspacePageOverview module="materials" eyebrow="内容资产" title={library?.name ?? '素材库'} description={`${library && canStoreMaterialItems(library) ? `本库 ${library.itemCount} 条素材 · ` : ''}${libraries.length} 个子素材库 · 子库共 ${materialTotal} 条素材`} actions={<div className="material-library-header-actions">
+  const overview = <WorkspacePageOverview module="materials" title={library?.name ?? '素材库'} actions={<div className="material-library-header-actions">
       <NativeButton className="native-action-button" onClick={() => { if (libraryId === null) onClose(); else returnToLibraries() }} disabled={disabled}><ArrowLeft size={16} />{libraryId === null ? '返回素材库' : '返回库列表'}</NativeButton>
       {library ? <>{canStoreMaterialItems(library) ? <NativeButton className="native-action-button" disabled={disabled} onClick={() => void onOpenGroup(library.id)}>查看本库素材与子库</NativeButton> : null}<NativeButton className="native-action-button" style={{ paddingInline: 'var(--apple-space-2)' }} onClick={(event) => showMenu(library, event)} disabled={disabled}><MoreHorizontal size={16} />管理当前素材库</NativeButton><NativeButton className="native-action-button" aria-expanded={movingOpen} onClick={() => setMovingOpen(!movingOpen)} disabled={disabled}><FolderInput size={16} />迁入素材库</NativeButton></> : null}
       {!missingLibrary ? <NativeButton className="native-action-button primary material-library-create-toggle" onClick={startCreation} aria-haspopup="dialog" disabled={disabled}><Plus size={16} />新建素材库</NativeButton> : null}
     </div>} />
   const catalog = <div className="material-library-catalog" aria-busy={pending}>
     {missingLibrary ? <NativeEmptyState title="素材库已移出或不可用" description="返回库列表重新选择。" /> : <>
-      <MaterialLibraryCatalogScope label={library ? '当前位置' : '当前分类'} path={library ? groupPath(library) : filter === 'all' ? '全部素材库' : categoryIndex.path(categoryId)}>
+      {library || filter !== 'all' ? <MaterialLibraryCatalogScope label={library ? '当前位置' : '当前分类'} path={library ? groupPath(library) : filter === 'all' ? '全部素材库' : categoryIndex.path(categoryId)}>
         {!library && typeof filter === 'number' ? <NativeButton className={includeDescendants ? 'native-action-button active' : 'native-action-button'} type="button" aria-pressed={includeDescendants} disabled={disabled} onClick={() => { onToggleDescendants(); resetBrowse() }}>
           {includeDescendants ? '包含子分类' : '仅当前分类'}
         </NativeButton> : null}
-      </MaterialLibraryCatalogScope>
+      </MaterialLibraryCatalogScope> : null}
       {!library ? <div className="material-library-view-toolbar" role="group" aria-label="筛选素材库">
         <label style={categoryFilterField}><small className="material-library-sort-note">内容类型</small><NativeMenu aria-label="素材库管理形式" style={boundedMenu} value={mode} disabled={disabled} onChange={(event) => { setMode(event.target.value as MaterialNodeContentMode); resetBrowse() }}><option value="all">全部形式</option><option value="modules">仅包含子库</option><option value="direct">仅保存素材</option><option value="mixed">素材与子库</option></NativeMenu></label>
       </div> : null}

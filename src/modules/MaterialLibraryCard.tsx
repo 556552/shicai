@@ -27,7 +27,7 @@ export function MaterialLibraryCardCopy({ group, active = false, locationLabel, 
       </span>
       {summary != null ? <small>{summary}</small> : null}
       {summary === undefined && counts !== null ? <>
-        <small>{counts} · {locationLabel}</small>
+        <small title={`${counts} · ${locationLabel}`}>{materialLibraryCountLabel(group, true)}</small>
         {group.description ? <small className="material-library-description" title={group.description}>{group.description}</small> : null}
       </> : null}
     </span>

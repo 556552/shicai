@@ -54,7 +54,7 @@ export function MaterialLibraryChildren({ groupId, workspace, browseCache, onRet
     <header className="material-library-view-toolbar">
       <div className="material-library-card-copy" style={{ flex: '1 1 14rem' }}>
         <strong title={path}>{group.parentGroupId == null && containsChildren ? '子素材库' : path}</strong>
-        <small>{materialLibraryCountLabel(group)}</small>
+        <small title={materialLibraryCountLabel(group)}>{materialLibraryCountLabel(group, true)}</small>
       </div>
       <div className="material-library-view-toolbar" style={{ maxWidth: '100%' }}>
         {group.parentGroupId != null ? <NativeButton className="native-action-button" leadingIcon={<ArrowLeft size={16} aria-hidden="true" />} disabled={disabled} onClick={() => onReturnToParent(group.parentGroupId!)}>返回父库</NativeButton> : null}

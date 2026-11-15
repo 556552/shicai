@@ -115,7 +115,7 @@ export function AppearanceSettingsPanel({ disabled = false, onValidityChange }: 
         </div>
       ) : null}
       <div className="experience-setting-block" style={previewStyle} aria-label="配色预览">
-        <div><strong>效果预览</strong><small>{!valid ? '保留上一次有效预览。' : draft ? '先在这里预览，点击应用后更新整个界面。界面色调会柔和融入背景。' : '使用产品默认配色。'}</small></div>
+        <div><strong>效果预览</strong><small>{!valid ? '保留上一次有效预览。' : draft ? '点击应用后生效。' : '使用产品默认配色。'}</small></div>
         <div className="button-row appearance-preview-actions">
           <span className="native-action-button primary">主操作</span>
           <span className="native-action-button">当前选中</span>

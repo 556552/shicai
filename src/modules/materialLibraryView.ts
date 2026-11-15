@@ -2,7 +2,7 @@ import { canContainMaterialGroups } from '../../shared/materialHierarchy.mjs'
 import type { MaterialGroup } from './appSupport'
 
 export const MATERIAL_LIBRARY_SORT_OPTIONS = [
-  { value: 'manual', label: '默认顺序（可拖动）' },
+  { value: 'manual', label: '默认顺序' },
   { value: 'name-asc', label: '名称：升序' },
   { value: 'name-desc', label: '名称：降序' },
   { value: 'created-asc', label: '创建时间：最早优先' },

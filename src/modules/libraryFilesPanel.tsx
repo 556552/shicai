@@ -199,7 +199,7 @@ export function LibraryFilesPanel({ groupId, groups = [], disabled = false, show
   return (
     <section ref={panelRoot} className="library-files-panel" aria-label="文件保存中转" title={capabilities.maxFileBytes ? `单文件上限 ${formatFileSize(capabilities.maxFileBytes)}` : undefined} onKeyDownCapture={(event) => { if (event.key === 'Escape' && menuId !== null) { event.preventDefault(); event.stopPropagation(); const anchor = panelRoot.current?.querySelector(`[data-library-file-id="${menuId}"]`)?.parentElement?.querySelector<HTMLButtonElement>('.native-icon-button'); setMenuId(null); anchor?.focus({ preventScroll: true }) } }}>
       <div hidden={status === 'deleted'} className={dragging ? 'library-file-drop-zone dragging' : 'library-file-drop-zone'} onDragOver={(event) => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={(event) => { void handleDrop(event) }}>
-        <div hidden={Boolean(bundle || uploads.length)}><strong>保存原文件，随时查看与下载</strong><p>支持所有文件类型。Markdown 与图片资源可按原目录一起保存，ZIP 文件包保留原件与完整资源。</p></div>
+        <div hidden={Boolean(bundle || uploads.length)}><p>支持任意文件；目录和 ZIP 文件包保留原有结构与资源。</p></div>
         <div className="library-file-button-row">
           <NativeButton data-file-action="choose-file" onClick={() => fileInput.current?.click()} disabled={disabled || uploading}>选择文件</NativeButton>
           <NativeButton data-file-action="choose-directory" onClick={() => { void selectDirectory() }} disabled={disabled || uploading}>文档与资源目录</NativeButton>

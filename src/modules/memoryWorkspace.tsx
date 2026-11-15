@@ -104,9 +104,7 @@ export function MemoryWorkspace({
       <WorkspacePageOverview
         module="memory"
         className="memory-module-header"
-        eyebrow="学习中心"
         title="学习"
-        description="从内容出发，用合适的方法练习、反馈并持续复习"
       />
       {resourcePending && !hasPlans ? <WorkspaceModuleLoading module="memory" /> : <LearningWorkspace
         dueCount={summary?.dueCount ?? data?.dueReviews?.length ?? 0}

@@ -138,12 +138,6 @@ function KnowledgeOverview({ entries, onOpen, onOpenCategory }: {
   const featured = featuredIds.map((id) => entries.find((entry) => entry.id === id)).filter((entry): entry is KnowledgeEntry => Boolean(entry))
   return (
     <div className="knowledge-overview">
-      <section className="knowledge-welcome" aria-labelledby="knowledge-welcome-title">
-        <span className="eyebrow">知识资产</span>
-        <h2 id="knowledge-welcome-title">可检索、可维护的 AI 知识库</h2>
-        <p>统一收录 AI 原理、工程方法与生产实践。内置知识作为通用底座，自定义条目、分类、标签和来源可随业务持续扩展。</p>
-      </section>
-
       <section className="knowledge-stat-grid" aria-label="知识库概览">
         <span><small>全部知识</small><strong>{entries.length}</strong></span>
         <span><small>知识分类</small><strong>{categories.length}</strong></span>
@@ -159,7 +153,7 @@ function KnowledgeOverview({ entries, onOpen, onOpenCategory }: {
       ) : null}
 
       <section className="knowledge-section">
-        <header><div><span className="eyebrow">核心条目</span><h2>现代 AI 必备知识</h2></div></header>
+        <header><div><h2>核心知识</h2></div></header>
         <div className="knowledge-feature-grid">
           {featured.map((entry) => (
             <NativeButton className="knowledge-feature-card" key={entry.id} onClick={() => onOpen(entry)}>
@@ -191,7 +185,7 @@ function KnowledgeCategories({ entries, onAdd, onOpen }: {
   const categories = knowledgeCategoryCounts(entries)
   return (
     <section className="knowledge-directory">
-      <header><div><h2>按主题组织知识</h2><p>分类由现有条目自动汇总，添加知识时输入新分类即可扩展目录。</p></div></header>
+      <header><div><h2>知识分类</h2><p>添加知识时可创建分类。</p></div></header>
       <div className="knowledge-directory-grid">
         {categories.map(([category, count]) => (
           <article key={category}>
@@ -215,7 +209,7 @@ function KnowledgeSources({ entries, onAdd, onOpenSource }: {
   const custom = entries.length - builtIn
   return (
     <section className="knowledge-directory">
-      <header><div><h2>通用底座与自定义扩展</h2><p>内置知识包保持通用且只读，自定义知识由当前工作区维护。</p></div></header>
+      <header><div><h2>知识来源</h2><p>内置知识只读，自定义知识可编辑。</p></div></header>
       <div className="knowledge-source-grid">
         <NativeButton onClick={() => onOpenSource('built-in')}>
           <strong>内置 AI 知识包</strong><small title={`知识版本 ${AI_KNOWLEDGE_PACK.version}`}>{builtIn} 条 · 通用知识底座</small><span className="knowledge-source-description">覆盖LLM、RAG、Function Calling、Skill、Harness、Agent、记忆、护栏与推理系统。</span><i>查看全部</i>
@@ -438,7 +432,7 @@ export function KnowledgeWorkspace() {
       data-entry-kind={view === 'entry' ? selectedEntry?.kind : undefined}
       data-empty={isEmptyResult || undefined}>
       {view === 'entry' && selectedEntry?.kind === 'custom' ? <h1 className="knowledge-personal-title">我的知识条目</h1> : null}
-      <WorkspacePageHeader module="knowledge" eyebrow="知识空间" title="AI 知识库" description={`${entries.length} 条知识 · ${knowledgeCategoryCounts(entries).length} 个分类 · 支持自定义扩展`} actions={!isEmptyResult ? <NativeButton variant="primary" onClick={() => beginAdd()}>添加知识</NativeButton> : undefined} />
+      <WorkspacePageHeader module="knowledge" title="AI 知识库" actions={!isEmptyResult ? <NativeButton variant="primary" onClick={() => beginAdd()}>添加知识</NativeButton> : undefined} />
       <LocalKnowledgeTransfer storage={aiKnowledgeStorage} name="AI 知识" fileName="ai-knowledge.json" exportData={exportCustomKnowledge} importData={importCustomKnowledge} />
       <div className="knowledge-toolbar">
         <div className="knowledge-search-field"><span>搜索 AI 知识</span><BufferedSearchField aria-label="搜索 AI 知识" placeholder="搜索标题、正文、分类或标签…" value={query} onValueChange={updateQuery} /></div>
