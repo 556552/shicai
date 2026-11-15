@@ -64,7 +64,7 @@ export function NativeDialog({
   useOverlayPresence(`dialog:${headingId}`, true)
   useDialogA11y({
     active: true,
-    activeKey: `dialog:${headingId}`,
+    activeKey: `dialog:${headingId}:${leaveWorkspaceChrome}`,
     constrainToRef: overlayRef,
     onEscape: onClose ? requestClose : undefined,
   })

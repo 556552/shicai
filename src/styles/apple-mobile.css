@@ -230,8 +230,9 @@
     min-height: var(--apple-touch-height);
   }
 
+  /* 横向触控下限不随字号翻倍，标签可换行；纵向仍沿用放大后的触控高度。 */
   .ambient-workbench .native-segmented-option {
-    min-width: var(--apple-touch-height);
+    min-width: 44px;
   }
 
   .ambient-workbench .native-text-field,

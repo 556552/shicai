@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { mockFeedbackApp } from './feedback-fixture'
 
-for (const [width, height, fontSize] of [[900, 700, 16], [320, 844, 32], [844, 390, 16]]) {
+for (const [width, height, fontSize] of [[900, 700, 16], [320, 844, 32], [768, 1024, 32], [844, 390, 16], [667, 375, 32]]) {
   test(`settings controls reflow within their panel at ${width}×${height} and ${fontSize}px type`, async ({ browser, baseURL }, info) => {
     const context = await browser.newContext({ baseURL, viewport: { width, height }, hasTouch: width < 900, reducedMotion: 'reduce', serviceWorkers: 'block' })
     try {
@@ -25,6 +25,18 @@ for (const [width, height, fontSize] of [[900, 700, 16], [320, 844, 32], [844, 3
       const dialog = page.getByRole('dialog', { name: '系统设置', exact: true })
       await expect(dialog.locator('.system-settings-level-switch')).toBeVisible()
       await page.evaluate(async size => { document.documentElement.style.fontSize = `${size}px`; await document.fonts.ready }, fontSize)
+      if (width <= 780 || height <= 520) {
+        // 标题可收缩，关闭按钮应留在同一行，分区切换独占下一行。
+        const header = await dialog.locator('.system-settings-header').evaluate(element => {
+          const title = element.querySelector('.system-settings-title')!.getBoundingClientRect()
+          const close = element.querySelector(':scope > .native-icon-action')!.getBoundingClientRect()
+          const levels = element.querySelector('.system-settings-level-switch')!.getBoundingClientRect()
+          return { overlap: Math.min(title.bottom, close.bottom) - Math.max(title.top, close.top), closeLeft: close.left, titleRight: title.right, levelsTop: levels.top, rowBottom: Math.max(title.bottom, close.bottom) }
+        })
+        expect(header.overlap, 'close action remains beside the title').toBeGreaterThan(0)
+        expect(header.closeLeft).toBeGreaterThanOrEqual(header.titleRight)
+        expect(header.levelsTop).toBeGreaterThanOrEqual(header.rowBottom)
+      }
       const menu = dialog.getByRole('combobox', { name: '基础设置分区', exact: true })
       if (await menu.isVisible()) await menu.selectOption('theme')
       else await dialog.getByRole('navigation', { name: '基础设置分区' }).getByRole('button', { name: '主题模式', exact: true }).click()

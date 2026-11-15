@@ -4,15 +4,15 @@ import { mockFeedbackApp } from './feedback-fixture'
 // 几何验收读取静态设计尺寸，避免采到弹簧入场的中间缩放值。
 test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: 'reduce' }) })
 
-function backgroundAsset(id: number) {
+function backgroundAsset(id: number, bound = false) {
   const title = `背景 ${id}`
   const image = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="864" height="230"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#141d32"/><stop offset=".5" stop-color="#23425b"/><stop offset="1" stop-color="#523346"/></linearGradient></defs><path fill="url(#a)" d="M0 0h864v230H0z"/></svg>')}`
-  return { id, title, fileName: `${title}.svg`, mimeType: 'image/svg+xml', fileSize: 2048, contentHash: `background-figma-${id}`, palette: { primary: '#d60017', secondary: '#6e6e73', accent: '#f1f1f3', surface: '#ffffff' }, tags: [], enabled: true, weight: 1, motionPreset: 'soft', effectBeat: null, effectScene: '', url: image, thumbnailUrl: image, createdAt: null, updatedAt: null }
+  return { id, title, fileName: `${title}.svg`, mimeType: 'image/svg+xml', fileSize: 2048, contentHash: `background-figma-${id}`, palette: { primary: '#d60017', secondary: '#6e6e73', accent: '#f1f1f3', surface: '#ffffff' }, tags: [], enabled: true, weight: 1, motionPreset: 'soft', effectBeat: bound ? 12 : null, effectScene: bound ? 'boss' : '', url: image, thumbnailUrl: image, createdAt: null, updatedAt: null }
 }
 
 async function mockBackgrounds(context: BrowserContext, count = 3) {
   await mockFeedbackApp(context)
-  const assets = Array.from({ length: count }, (_, index) => backgroundAsset(index + 1))
+  const assets = Array.from({ length: count }, (_, index) => backgroundAsset(index + 1, count > 60 && index === 1))
   const state = { failed: false, assets }
   await context.route('**/api/list_background_assets', async (route) => {
     if (state.failed) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: '背景服务暂时无法连接' }) })
@@ -155,4 +155,27 @@ test('mobile background controls and virtualized rows stay reachable after resiz
   await last.getByRole('button', { name: '查看详情', exact: true }).click()
   await expect(page.locator('.background-detail-dialog')).toBeVisible()
   expect(await page.locator('.background-detail-dialog').evaluate((element) => element.getBoundingClientRect().width)).toBeLessThanOrEqual(390)
+})
+
+
+test('background cards and filters remain inside a narrow large-text panel', async ({ context, page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await mockBackgrounds(context, 80)
+  await openBackgrounds(page)
+  await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
+  const panel = page.locator('.background-library-panel')
+  await expect.poll(() => panel.evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+  const cards = panel.locator('.background-library-card')
+  const sizes = await cards.evaluateAll((elements) => elements.map((element) => ({ height: element.getBoundingClientRect().height, overflow: element.scrollWidth - element.clientWidth })))
+  for (const size of sizes) expect(size.overflow).toBeLessThanOrEqual(1)
+  expect(Math.max(...sizes.map((size) => size.height)) - Math.min(...sizes.map((size) => size.height))).toBeLessThan(1)
+  const action = cards.first().getByRole('button', { name: '更多背景操作', exact: true })
+  await action.scrollIntoViewIfNeeded()
+  const box = await action.boundingBox()
+  expect(box!.x).toBeGreaterThanOrEqual(8)
+  expect(box!.x + box!.width).toBeLessThanOrEqual(312)
+  await action.click()
+  await expect(page.getByRole('menuitem', { name: '删除背景', exact: true })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.screenshot({ path: testInfo.outputPath('background-actions-320-large-text.png') })
 })

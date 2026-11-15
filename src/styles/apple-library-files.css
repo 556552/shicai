@@ -119,8 +119,9 @@ body:has(.library-file-viewer-overlay) .library-files-dialog { opacity: 0; }
 .library-pdf-text-layer > :not(.markedContent), .library-pdf-text-layer .markedContent span:not(.markedContent) { --font-height: 0; --scale-x: 1; --rotate: 0deg; font-size: calc(var(--text-scale-factor) * var(--font-height)); transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--pdf-minimum-text-scale-inv)); }
 .library-pdf-text-layer .markedContent { display: contents; }
 .library-pdf-text-layer ::selection { background: var(--apple-text-selection); }
-@media (max-width: 760px), (max-width: 1023px) and (max-height: 520px) {
-  .material-library-dialog.library-files-dialog { width: 100vw; height: 100dvh; max-height: 100dvh; }
+@media (max-width: 780px), (max-width: 1023px) and (max-height: 520px) {
+  /* 中转窗口沿用父层留出的底栏空间，独立查看器继续全屏阅读。 */
+  .material-library-dialog.library-files-dialog { height: 100%; max-height: 100%; border-radius: 0; }
   .library-file-viewer-overlay { padding: 0; }
   .library-file-viewer { width: 100vw; height: 100dvh; border-radius: 0; }
   .library-file-viewer-header { padding: var(--apple-space-3); }

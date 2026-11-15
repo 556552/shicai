@@ -975,6 +975,8 @@
 .bazi-results .bazi-interval-list>p>span{color:inherit}
 .bazi-results .bazi-interval-list>p>i{display:none}
 .bazi-results .bazi-interval-list>small{grid-column:1 / -1;display:block;color:inherit;font-size:inherit;font-weight:var(--apple-weight-regular);line-height:inherit;letter-spacing:0}
+/* 更窄的字号容器逐行展示干支与时段，时间数字不在短列内裁切。 */
+@container(width < 10em){.bazi-pillars,.bazi-results .bazi-interval-list{grid-template-columns:minmax(0,1fr)}.bazi-results .bazi-interval-list>p~p{grid-column:auto}}
 .bazi-results :is(.bazi-explanation,.bazi-trace){margin:0;padding-top:var(--apple-space-3);border-color:var(--apple-divider)}
 .bazi-results :is(.bazi-explanation,.bazi-trace)>summary{min-height:max(36px,var(--apple-control-height));justify-content:center;gap:0;padding:0 var(--apple-space-3);border:1px solid var(--apple-separator);border-radius:var(--apple-radius-control);background:var(--apple-control);color:var(--apple-text);font-size:var(--apple-type-subheadline);font-weight:var(--apple-weight-medium);line-height:var(--apple-leading-caption)}
 .bazi-results :is(.bazi-explanation,.bazi-trace)>summary:before{content:'▸ ';white-space:pre}

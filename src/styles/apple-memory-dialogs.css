@@ -5,8 +5,9 @@
 .memory-card-manager-dialog.memory-dialog-panel { width: min(920px, 100%); max-height: min(860px, calc(100dvh - 32px)); }
 .memory-card-manager-dialog.memory-card-manager-invalid { max-height: min(600px, calc(100dvh - 32px)); }
 .memory-timeline-dialog.memory-dialog-panel { width: min(720px, 100%); max-height: min(640px, calc(100dvh - 32px)); }
-.memory-dialog-header { display: flex; flex: 0 0 auto; justify-content: space-between; align-items: center; gap: var(--apple-space-3); height: 82px; min-height: 82px; padding: var(--apple-space-4); border-bottom: 1px solid var(--apple-separator); }
-.memory-study-panel:not(.memory-snapshot-panel) > .memory-dialog-header { height: 98px; min-height: 98px; border-bottom: 0; }
+/* 标题和关闭触控区随字号增长，保留常规高度下限。 */
+.memory-dialog-header { display: flex; flex: 0 0 auto; justify-content: space-between; align-items: center; gap: var(--apple-space-3); min-height: 82px; padding: var(--apple-space-4); border-bottom: 1px solid var(--apple-separator); }
+.memory-study-panel:not(.memory-snapshot-panel) > .memory-dialog-header { min-height: 98px; border-bottom: 0; }
 .memory-study-panel:not(.memory-snapshot-panel) > .memory-dialog-body { border-top: 1px solid var(--apple-divider); }
 .memory-dialog-header > div, .memory-card-manager-dialog .memory-card-fields label { display: grid; gap: var(--apple-space-1); min-width: 0; }
 .memory-dialog-header > div { flex: 1; }
@@ -123,6 +124,7 @@
 .memory-time-field[aria-disabled='true'] > .memory-time-value { opacity: var(--apple-disabled-opacity); }
 .memory-configuration-dialog .native-checkbox { align-items: center; min-height: max(32px, var(--apple-control-height)); gap: var(--apple-space-1); padding: 0; color: var(--apple-text); font: var(--apple-type-body)/var(--apple-leading-form) var(--apple-font); }
 .memory-configuration-dialog .native-checkbox-input { flex: 0 0 16px; width: 16px; height: 16px; margin: var(--apple-space-2); }
+.memory-configuration-dialog .button-row { flex-wrap: wrap; }
 .memory-config-actions { gap: var(--apple-space-2); }
 .memory-config-actions > .native-action-button { width: 80px; min-width: 80px; min-height: max(36px, var(--apple-control-height)); justify-content: center; padding-inline: var(--apple-space-3); font: var(--apple-weight-medium) var(--apple-type-subheadline)/var(--apple-leading-caption) var(--apple-font); }
 .memory-configuration-dialog .memory-rule-panel { display: flex; flex-direction: column; gap: var(--apple-space-3); }
@@ -139,10 +141,15 @@
 @media (max-width: 600px) {
   .memory-config-pair { grid-template-columns: minmax(0, 1fr); }
   .memory-card-manager-dialog .memory-card-fields { grid-template-columns: minmax(0, 1fr); }
-  .memory-dialog-header { height: auto; min-height: 72px; }
+  .memory-dialog-header { min-height: 72px; }
   .memory-dialog-header :is(h2, strong) { font-size: var(--apple-type-section); line-height: var(--apple-leading-form); }
   .memory-dialog-header > .native-icon-action { width: 44px; height: 44px; min-height: 44px; }
   .memory-recall-prompt .memory-confidence-panel { width: 100%; }
   .memory-study-panel .memory-rating { min-height: 44px; }
   .memory-dialog-footer { gap: var(--apple-space-1); }
+}
+/* 矮屏由整窗滚动，放大后的标题不挤掉正文和末项操作。 */
+@media (max-height: 520px) {
+  .memory-dialog-panel.memory-dialog-panel { overflow: auto; }
+  .memory-dialog-panel > .memory-dialog-body { flex: none; overflow: visible; }
 }

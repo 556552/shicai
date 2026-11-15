@@ -298,6 +298,40 @@ test('窄屏文件查看器保留目录和资源且没有横向溢出', async ({
   await viewer.screenshot({ path: testInfo.outputPath('library-files-mobile.png') })
 })
 
+test('移动文件中转保留底部导航并可滚动到最后文件', async ({ context, page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await mockLibrary(context)
+  await openFiles(page)
+  const dialog = page.locator('.library-files-dialog')
+  const lastFile = dialog.locator('.library-file-open').last()
+  await expect(page.locator('#root')).toHaveAttribute('inert', '')
+  for (const viewport of [{ width: 320, height: 700 }, { width: 390, height: 844 }, { width: 768, height: 1024 }, { width: 667, height: 375 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize(viewport)
+    for (const fontSize of [16, 32]) {
+      await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px` }, fontSize)
+      // 中转属于留底栏页面；窗口必须服从父层边界，而不是再次占满 100dvh。
+      await expect.poll(() => dialog.evaluate(element => element.getBoundingClientRect().bottom - element.parentElement!.getBoundingClientRect().bottom)).toBeLessThanOrEqual(1)
+      await expect(page.locator('.mobile-nav')).toBeVisible()
+      await page.locator('.mobile-nav-item').first().click({ trial: true })
+      await lastFile.scrollIntoViewIfNeeded()
+      const bounds = await lastFile.evaluate(element => {
+        const row = element.getBoundingClientRect()
+        const body = element.closest('.material-library-dialog-body')!.getBoundingClientRect()
+        return { top: row.top - body.top, bottom: row.bottom - body.bottom }
+      })
+      expect(bounds.top).toBeGreaterThanOrEqual(-1)
+      expect(bounds.bottom).toBeLessThanOrEqual(1)
+      await page.screenshot({ path: info.outputPath(`files-nav-${viewport.width}-${fontSize}.png`) })
+    }
+  }
+  // 回到桌面后恢复模态隔离，不能把移动模式的工作区穿透一并保留下来。
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.evaluate(() => { document.documentElement.style.fontSize = '16px' })
+  await expect(page.locator('#root')).toHaveAttribute('inert', '')
+  await lastFile.click()
+  await expect(page.getByRole('dialog', { name: '查看文件：完整Word.docx' })).toBeVisible()
+})
+
 test('少量文件按内容收紧中转窗口', async ({ context, page }, info) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   const fixture = await mockLibrary(context)
@@ -319,7 +353,7 @@ test('短横屏和大字号下完整文件工具栏仍为正文保留阅读空�
   await page.locator('.library-file-open').filter({ hasText: '完整文档.md' }).click()
   const viewer = page.getByRole('dialog', { name: '查看文件：完整文档.md' })
   await expect(viewer.locator('.library-file-content .display-markdown')).toBeVisible()
-  for (const viewport of [{ width: 667, height: 375 }, { width: 844, height: 390 }, { width: 320, height: 700 }]) {
+  for (const viewport of [{ width: 667, height: 375 }, { width: 844, height: 390 }, { width: 320, height: 700 }, { width: 768, height: 1024 }]) {
     await page.setViewportSize(viewport)
     await page.evaluate(() => { document.documentElement.style.fontSize = '32px' })
     const reading = await viewer.locator('.library-file-content').evaluate(element => {

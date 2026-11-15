@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { mockFeedbackApp } from './feedback-fixture'
 
-test('memory settings retain export recovery and rule-template save protection', async ({ context, page }) => {
+test('memory settings retain export recovery and rule-template save protection', async ({ context, page }, info) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await mockFeedbackApp(context, { data: { memory: {
@@ -32,6 +32,21 @@ test('memory settings retain export recovery and rule-template save protection',
   await expect(settings).toBeVisible()
   const unusedSpace = await settings.locator('.native-dialog-body').evaluate(body => body.getBoundingClientRect().bottom - body.lastElementChild!.getBoundingClientRect().bottom)
   expect(unusedSpace, 'review settings end with their actions instead of a fixed-height blank').toBeLessThanOrEqual(20)
+  // 维护动作随容器换行；窄屏和大字仍能纵向滚到最后一项。
+  for (const [width, height, size] of [[390, 844, 16], [320, 844, 32], [667, 375, 32]]) {
+    await page.setViewportSize({ width, height })
+    await page.evaluate(size => { document.documentElement.style.fontSize = `${size}px` }, size)
+    const body = settings.locator('.native-dialog-body')
+    await body.evaluate(element => { element.scrollTop = element.scrollHeight; element.scrollLeft = 0 })
+    await page.screenshot({ path: info.outputPath(`memory-settings-actions-${width}-${size}.png`) })
+    expect.soft(await body.evaluate(element => element.scrollWidth - element.clientWidth), 'maintenance actions stay within the dialog').toBeLessThanOrEqual(1)
+    const exportAction = settings.getByRole('button', { name: '导出复习结果', exact: true })
+    await exportAction.scrollIntoViewIfNeeded()
+    await expect(exportAction).toBeInViewport({ ratio: 1 })
+    await exportAction.click({ trial: true })
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.evaluate(() => { document.documentElement.style.fontSize = '16px' })
 
   let exportAttempts = 0
   let releaseExport: () => void = () => undefined

@@ -138,7 +138,7 @@ export function MaterialLibraryDialog({
       dismiss()
     }
   })
-  useDialogA11y({ active: manageFocus, activeKey: `${dialogId}:${contentKey ?? ''}`, constrainToRef: overlayRef, onEscape: requestClose })
+  useDialogA11y({ active: manageFocus, activeKey: `${dialogId}:${contentKey ?? ''}:${leaveWorkspaceChrome}`, constrainToRef: overlayRef, onEscape: requestClose })
   return (
     <DialogPortal>
       <section

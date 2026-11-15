@@ -158,3 +158,43 @@ for (const fontSize of [16, 32]) test(`long review queues append variable-height
   await rows.first().getByRole('button', { name: '下移复习卡片', exact: true }).click()
   await expect(rows.first().locator('.memory-review-main > strong')).toHaveText('复习卡片 2')
 })
+
+test('review dialog headers and final actions remain readable with large text in narrow and short viewports', async ({ browser, baseURL }, info) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 1440, height: 1000 }, hasTouch: true, reducedMotion: 'reduce', serviceWorkers: 'block' })
+  try {
+    const page = await context.newPage()
+    await page.route('**/api/load_config_templates', route => route.fulfill({ json: [] }))
+    await openReviewQueue(context, page, 1)
+    await context.route('**/api/load_memory_timeline', route => route.fulfill({ json: [{ id: 1, planId: 1, stage: 1, status: 'pending', intervalLabel: '一天', effectiveDueAt: '2026-11-16 19:00', rating: null, sourceLabel: '团队学习资料 · 核心知识复习' }] }))
+    for (const timeline of [true, false]) {
+      await page.getByRole('button', { name: timeline ? '查看完整复习时间轴' : '开始主动回忆', exact: true }).first().click()
+      const dialog = page.getByRole('dialog', { name: timeline ? '完整复习时间轴' : '主动回忆', exact: true })
+      const panel = dialog.locator('.memory-dialog-panel')
+      for (const [width, height] of [[320, 844], [768, 1024], [667, 375]]) {
+        await page.setViewportSize({ width, height })
+        await page.evaluate(async () => { document.documentElement.style.fontSize = '32px'; await document.fonts.ready })
+        await panel.evaluate(element => { element.scrollTop = 0; element.querySelector('.memory-dialog-body')!.scrollTop = 0 })
+        const clipped = await dialog.locator('.memory-dialog-header').evaluate(header => {
+          const bounds = header.getBoundingClientRect()
+          return [...header.querySelectorAll('strong,p,.eyebrow,button')].filter(element => {
+            const box = element.getBoundingClientRect()
+            return box.top < bounds.top - 1 || box.bottom > bounds.bottom + 1
+          }).map(element => element.textContent || element.getAttribute('aria-label'))
+        })
+        await page.screenshot({ path: info.outputPath(`${timeline ? 'timeline' : 'study'}-${width}-header.png`) })
+        expect.soft(clipped, 'header text and close target stay inside their own row').toEqual([])
+        const finalAction = dialog.getByRole('button', { name: timeline ? '关闭' : '显示内容', exact: true })
+        const readableContent = timeline ? dialog.locator('.memory-timeline-node').last() : finalAction
+        await readableContent.scrollIntoViewIfNeeded()
+        await expect(readableContent).toBeInViewport({ ratio: 1 })
+        await finalAction.scrollIntoViewIfNeeded()
+        await expect(finalAction).toBeInViewport({ ratio: 1 })
+        await finalAction.click({ trial: true })
+      }
+      await dialog.getByRole('button', { name: timeline ? '关闭时间轴' : '关闭复习', exact: true }).click()
+      await expect(dialog).toBeHidden()
+      await page.setViewportSize({ width: 1440, height: 1000 })
+      await page.evaluate(() => { document.documentElement.style.fontSize = '16px' })
+    }
+  } finally { await context.close() }
+})

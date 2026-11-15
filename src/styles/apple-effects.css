@@ -647,8 +647,9 @@
   margin-top: var(--apple-space-3);
 }
 
+/* 统计与操作按文字所需宽度换行，放大字号不裁掉数字或按钮。 */
 .background-library-summary {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.5em), 1fr));
   background: var(--apple-surface);
 }
 
@@ -928,14 +929,15 @@
 
 .background-library-card-actions {
   display: grid;
-  grid-template-columns: repeat(3, max-content);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7em), 1fr));
   align-items: start;
   gap: var(--apple-space-2);
 }
 
+/* 绑定名称最多占两行；同一网格所有卡片保留等高操作槽。 */
 .background-library-card-actions .native-action-button {
   min-width: 80px;
-  min-height: var(--apple-control-height);
+  min-height: max(var(--apple-control-height), calc(var(--apple-leading-caption) * 2 + 2px));
   padding: 0 var(--apple-space-3);
 }
 
@@ -1428,7 +1430,7 @@
   }
 
   .background-library-toolbar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
   }
 
   .background-library-filter :is(input, select),

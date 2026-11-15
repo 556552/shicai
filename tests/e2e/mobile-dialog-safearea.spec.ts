@@ -83,3 +83,25 @@ test('mobile nested creation keeps its compact layout and consumes safe areas on
   await creation.getByRole('button', { name: '取消', exact: true }).click()
   await expect(creation).toBeHidden()
 })
+
+test('open dialogs update background isolation when the mobile navigation appears', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.keyboard.press('ControlOrMeta+k')
+  const dialog = page.getByRole('dialog', { name: '命令面板', exact: true })
+  const app = page.locator('#root')
+  await expect(dialog).toHaveAttribute('aria-modal', 'true')
+  await expect(app).toHaveAttribute('inert', '')
+  // 改变宽度时已开的弹窗保持挂载，但隔离范围必须跟随实际露出的底栏。
+  for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize(viewport)
+    await expect(dialog).toHaveAttribute('aria-modal', 'false')
+    await expect(app).not.toHaveAttribute('inert')
+    await page.locator('.mobile-nav').getByRole('button', { name: '更多', exact: true }).click({ trial: true })
+    await page.setViewportSize({ width: 1440, height: 1000 })
+    await expect(dialog).toHaveAttribute('aria-modal', 'true')
+    await expect(app).toHaveAttribute('inert', '')
+  }
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await expect(dialog).toBeHidden()
+  await expect(app).not.toHaveAttribute('inert')
+})

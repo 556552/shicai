@@ -358,6 +358,9 @@
   gap: var(--apple-space-4-5);
 }
 
+/* 窄屏大字号允许时长单位换行，保留四个完整选项。 */
+.learning-duration .native-segmented-option span { white-space: normal; }
+
 .learning-duration > small { font-size: var(--apple-type-caption); line-height: var(--apple-leading-caption); }
 
 .learning-method-preview {
