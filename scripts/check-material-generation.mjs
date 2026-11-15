@@ -37,6 +37,7 @@ const serverTests = [
 const browserCases = {
   'tests/e2e/temporary-material-continuous-create.spec.ts': ['continuously create three directories', 'creating a third directory reveals', 'new positions remain visible'],
   'tests/e2e/simple-generation-save.spec.ts': ['nested directory and parent library', 'a committed', 'a lost library creation receipt', 'position receipt survives closing'],
+  'tests/e2e/material-mobile-save-navigation.spec.ts': ['creation saves to a reselected parent', 'a container parent retains search'],
   'tests/e2e/material-library-long-path.spec.ts': ['long library paths keep temporary-save', 'long library paths keep child-library'],
   'tests/e2e/material-library-unified-view.spec.ts': ['module creation, rename'],
   'tests/e2e/material-multilevel-management.spec.ts': ['mixed libraries retain own materials', 'switching an empty mixed library', 'creating a nested container', 'a mixed library keeps its material reachable', 'narrow mixed-library navigation', 'returning to a mixed parent preserves'],

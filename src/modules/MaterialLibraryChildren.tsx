@@ -16,7 +16,7 @@ import { orderMaterialGroups } from './materialGroupOrdering'
 export type MaterialLibraryChildrenBrowseCache = Map<number, { visibleCount: number; scrollTop: number }>
 
 /** 混合库直接组合子库和本库素材，子库只加载目录数据，素材仍由现有分页列表管理。 */
-export function MaterialLibraryChildren({ groupId, workspace, browseCache, onCloseContent }: { groupId: number; workspace: MaterialLibraryWorkspaceProps; browseCache: MaterialLibraryChildrenBrowseCache; onCloseContent: () => void }) {
+export function MaterialLibraryChildren({ groupId, workspace, browseCache, onReturnToParent, onCloseContent }: { groupId: number; workspace: MaterialLibraryWorkspaceProps; browseCache: MaterialLibraryChildrenBrowseCache; onReturnToParent: (id: number) => void; onCloseContent: () => void }) {
   const hierarchy = useMemo(() => createMaterialGroupIndex(workspace.groups), [workspace.groups])
   const group = hierarchy.byId.get(groupId)
   const createdContainerId = useRef<number | null>(null)
@@ -57,7 +57,7 @@ export function MaterialLibraryChildren({ groupId, workspace, browseCache, onClo
         <small>{materialLibraryCountLabel(group)}</small>
       </div>
       <div className="material-library-view-toolbar" style={{ maxWidth: '100%' }}>
-        {group.parentGroupId != null ? <NativeButton className="native-action-button" leadingIcon={<ArrowLeft size={16} aria-hidden="true" />} disabled={disabled} onClick={() => void workspace.onOpenGroup(group.parentGroupId!)}>返回父库</NativeButton> : null}
+        {group.parentGroupId != null ? <NativeButton className="native-action-button" leadingIcon={<ArrowLeft size={16} aria-hidden="true" />} disabled={disabled} onClick={() => onReturnToParent(group.parentGroupId!)}>返回父库</NativeButton> : null}
         <NativeButton className="native-action-button" disabled={disabled} onClick={() => setModeGroup(group)}>{containsChildren ? '素材库形式' : '启用子库'}</NativeButton>
         {containsChildren ? <NativeButton className="native-action-button primary" leadingIcon={<Plus size={16} aria-hidden="true" />} disabled={disabled} onClick={() => { setMode(newMaterialLibraryMode()); setName(''); setCreating(true) }}>新建子素材库</NativeButton> : null}
       </div>

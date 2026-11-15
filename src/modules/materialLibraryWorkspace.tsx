@@ -80,6 +80,7 @@ export type MaterialLibraryWorkspaceProps = {
   selectedGroup: MaterialGroup | null
   selectedGroupId: number | null
   requestedLibrary?: MaterialHierarchyLibraryRequest | null
+  onCurrentLibraryChange?: (id: number | null) => void
   statusOk: boolean
   onAssignGroups: (groupIds: number[], categoryId: number | null) => Promise<boolean>
   onCreateCategory: (name: string, parentId: number | null) => Promise<number | null>
@@ -119,6 +120,7 @@ export function MaterialLibraryWorkspace({
   selectedGroup,
   selectedGroupId,
   requestedLibrary,
+  onCurrentLibraryChange,
   statusOk,
   onAssignGroups,
   onCreateCategory,
@@ -951,7 +953,7 @@ export function MaterialLibraryWorkspace({
 
   // 复用路由已显示的 Suspense 边界，首次进入层级时保留完整总览，等待内容就绪再切换。
   if (hierarchyContext) return <section ref={pageRef} className="workspace-module-page material-library-page material-hierarchy-page" aria-label="素材库结构管理">
-    <MaterialHierarchyWorkspace key={hierarchyContext.creationVersion !== undefined ? `created:${hierarchyContext.creationVersion}` : hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} categoryIndex={categoryIndex} initialCategoryFilter={hierarchyContext.categoryFilter} initialLibraryId={hierarchyContext.libraryId} initialBrowseScroll={hierarchyContext.initialBrowseScroll} renderBrowser={renderBrowser} onCategoryChange={showCategory} includeDescendants={includeDescendants} onToggleDescendants={toggleDescendants} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} onReorderGroup={onReorderGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => showHierarchy(null)} onRequestCreateGroup={startGroupCreation} onMoveGroup={onMoveGroup} onChangeGroupMode={onChangeGroupMode} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
+    <MaterialHierarchyWorkspace key={hierarchyContext.creationVersion !== undefined ? `created:${hierarchyContext.creationVersion}` : hierarchyContext.requestVersion ?? 'local'} groups={groups} categories={categories} categoryIndex={categoryIndex} initialCategoryFilter={hierarchyContext.categoryFilter} initialLibraryId={hierarchyContext.libraryId} onCurrentLibraryChange={onCurrentLibraryChange} initialBrowseScroll={hierarchyContext.initialBrowseScroll} renderBrowser={renderBrowser} onCategoryChange={showCategory} includeDescendants={includeDescendants} onToggleDescendants={toggleDescendants} busy={busy} statusOk={statusOk} pageSize={pageSize} selectedGroupId={selectedGroupId} pinnedGroupIds={pinnedGroupIds} groupOrderIds={groupOrderIds} onTogglePinGroup={onTogglePinGroup} onReorderGroup={onReorderGroup} viewPreference={viewPreference} onViewPreferenceChange={changeViewPreference} onClose={() => showHierarchy(null)} onRequestCreateGroup={startGroupCreation} onMoveGroup={onMoveGroup} onChangeGroupMode={onChangeGroupMode} onOpenGroup={onOpenGroup} onRenameGroup={onRenameGroup} onDeleteGroup={onDeleteGroup} onCopyGroup={onCopyGroup} onArchiveGroup={onArchiveGroup} />
     {renderGroupCreation()}
   </section>
 

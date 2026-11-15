@@ -35,6 +35,7 @@ type Props = {
   ) => ReactNode
   onCategoryChange: (filter: MaterialCategoryFilter) => void
   initialLibraryId?: number | null
+  onCurrentLibraryChange?: (id: number | null) => void
   initialBrowseScroll?: MaterialLibraryScrollPosition
   busy: boolean
   statusOk: boolean
@@ -61,7 +62,7 @@ const categoryFilterField: CSSProperties = { display: 'grid', minWidth: 0, gap: 
 const boundedMenu: CSSProperties = { width: '100%', minWidth: 0 }
 
 /** 素材库仅管理分类、父库、模块和素材；抽取配置与生成结果由生成模块管理。 */
-export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, initialCategoryFilter, initialLibraryId, initialBrowseScroll, includeDescendants, onToggleDescendants, renderBrowser, onCategoryChange, busy, statusOk, pageSize, selectedGroupId, pinnedGroupIds, groupOrderIds, viewPreference, onViewPreferenceChange, onTogglePinGroup, onReorderGroup, onClose, onRequestCreateGroup, onMoveGroup, onChangeGroupMode, onOpenGroup, onRenameGroup, onDeleteGroup, onCopyGroup, onArchiveGroup }: Props) {
+export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, initialCategoryFilter, initialLibraryId, onCurrentLibraryChange, initialBrowseScroll, includeDescendants, onToggleDescendants, renderBrowser, onCategoryChange, busy, statusOk, pageSize, selectedGroupId, pinnedGroupIds, groupOrderIds, viewPreference, onViewPreferenceChange, onTogglePinGroup, onReorderGroup, onClose, onRequestCreateGroup, onMoveGroup, onChangeGroupMode, onOpenGroup, onRenameGroup, onDeleteGroup, onCopyGroup, onArchiveGroup }: Props) {
   const [categoryFilter, setCategoryFilter] = useState(initialCategoryFilter)
   const filter = typeof categoryFilter === 'number' && !categories.some((category) => category.id === categoryFilter) ? 'all' : categoryFilter
   const categoryId = categoryIdForNewGroup(filter)
@@ -85,6 +86,12 @@ export function MaterialHierarchyWorkspace({ groups, categories, categoryIndex, 
   const byId = hierarchy.byId
   const selectedLibrary = byId.get(libraryId ?? 0)
   const library = isMaterialGroupContainer(selectedLibrary) && Boolean(selectedLibrary && hierarchy.isUsable(selectedLibrary.id)) ? selectedLibrary : undefined
+  const currentLibraryId = library?.id ?? null
+  useLayoutEffect(() => {
+    // 只发布实际挂载且可用的当前位置，切页或隐藏后不能让内容弹窗误返回旧库。
+    onCurrentLibraryChange?.(currentLibraryId)
+    return () => onCurrentLibraryChange?.(null)
+  }, [currentLibraryId, onCurrentLibraryChange])
   const missingLibrary = libraryId !== null && !library
   const targetCategoryId = library ? hierarchy.categoryIdOf(library.id) ?? null : categoryId
   const libraries = useMemo(() => libraryId !== null ? hierarchy.childrenOf(libraryId, true)
