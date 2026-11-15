@@ -4,7 +4,9 @@ export type ArchivedMaterialGroup = {
   parentGroupId: number | null
   parentName: string | null
   parentArchived: boolean
-  contentMode: 'direct' | 'modules'
+  restoreAncestorId?: number | null
+  restoreAncestorName?: string | null
+  contentMode: 'direct' | 'modules' | 'mixed'
   archivedAt: string | null
 }
 

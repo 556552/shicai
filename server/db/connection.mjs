@@ -23,6 +23,18 @@ import {
 } from './config.mjs'
 import { createSqliteConnection, createSqlitePool, createSqliteWorkerConnection } from './sqlite.mjs'
 
+const MYSQL_HIERARCHY_READY = Symbol('mysql-hierarchy-ready')
+
+/** 会话级设置不修改数据库全局配置；有限 ID 去重终止树遍历，查询仍受现有超时保护。 */
+async function prepareMysqlHierarchy(conn) {
+  const physical = conn.connection ?? conn
+  if (!physical[MYSQL_HIERARCHY_READY]) {
+    await conn.query('SET SESSION cte_max_recursion_depth = 4294967295')
+    physical[MYSQL_HIERARCHY_READY] = true
+  }
+  return conn
+}
+
 const MYSQL_TIMEOUT_WRAPPED = Symbol('mysql-timeout-wrapped')
 
 function mysqlStatementWithTimeout(statement) {
@@ -86,7 +98,11 @@ function mysqlConnectionOptions(config, includeDatabase = true) {
 export async function createMysqlConnection(config, includeDatabase = true) {
   const options = mysqlConnectionOptions(config, includeDatabase)
   const connection = await measureDatabaseOperation('acquire', () => mysql.createConnection(options))
-  return instrumentDatabaseConnection(withMysqlCommandTimeouts(connection))
+  try { return instrumentDatabaseConnection(await prepareMysqlHierarchy(withMysqlCommandTimeouts(connection))) }
+  catch (error) {
+    try { connection.destroy() } catch { /* 清理失败不能覆盖初始化错误。 */ }
+    throw error
+  }
 }
 
 export function createMysqlPool(config) {
@@ -106,7 +122,14 @@ export function createMysqlPool(config) {
     enableKeepAlive: true,
   }), { connectionLimit: DB_POOL_EFFECTIVE_CONNECTION_LIMIT, queueLimit: DB_POOL_QUEUE_LIMIT, acquireTimeoutMs: DB_ACQUIRE_TIMEOUT_MS })
   const originalGetConnection = pool.getConnection.bind(pool)
-  pool.getConnection = async () => withMysqlCommandTimeouts(await originalGetConnection())
+  pool.getConnection = async () => {
+    const conn = withMysqlCommandTimeouts(await originalGetConnection())
+    try { return await prepareMysqlHierarchy(conn) }
+    catch (error) {
+      try { conn.destroy() } catch { /* 清理失败不能覆盖初始化错误。 */ }
+      throw error
+    }
+  }
   pool.getReadConnection = pool.getConnection
   return instrumentDatabasePool(pool)
 }

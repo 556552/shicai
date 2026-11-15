@@ -212,9 +212,9 @@ export type MaterialGroup = {
   name: string
   description?: string
   categoryId?: number | null
-  /** 模块仅承载素材；父库承载模块，旧库缺省为 direct。 */
+  /** 内容能力独立于层级；旧库缺省为 direct，mixed 同时保存素材和子库。 */
   parentGroupId?: number | null
-  contentMode?: 'direct' | 'modules'
+  contentMode?: 'direct' | 'modules' | 'mixed'
   moduleCount?: number
   availableModuleCount?: number
   aggregateItemCount?: number

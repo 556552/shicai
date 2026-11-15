@@ -37,7 +37,7 @@ async function openManagement(page: Page, fixtureGroups = groups) {
       groupId = nextId++
       state.data.groups.push({ ...state.data.groups[0], id: groupId, name: String(payload.name), description: String(payload.description ?? ''),
         categoryId: payload.categoryId == null ? null : Number(payload.categoryId),
-        contentMode: payload.contentMode === 'modules' ? 'modules' : 'direct',
+        contentMode: payload.contentMode === 'modules' ? 'modules' : payload.contentMode === 'mixed' ? 'mixed' : 'direct',
         parentGroupId: payload.parentGroupId == null ? null : Number(payload.parentGroupId),
         itemCount: 0, enabledCount: 0, moduleCount: 0, aggregateItemCount: 0,
       })
@@ -118,7 +118,8 @@ test('management creates empty module containers and modules that remain editabl
   await workspace.getByRole('button', { name: '新建素材库', exact: true }).click()
   // 创建表单通过 Portal 展示，根库与子库都从同一个对话框完成。
   const dialog = page.getByRole('dialog', { name: '创建素材库', exact: true })
-  await expect(dialog.getByRole('combobox', { name: '新素材库形式', exact: true })).toHaveValue('modules')
+  await expect(dialog.getByRole('combobox', { name: '素材库形式', exact: true })).toHaveValue('mixed')
+  await dialog.getByRole('combobox', { name: '素材库形式', exact: true }).selectOption('modules')
   await dialog.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('新建课程')
   await dialog.getByRole('combobox', { name: '新素材库所属分类', exact: true }).selectOption('2')
   await dialog.getByRole('button', { name: '创建并打开', exact: true }).click()
@@ -127,9 +128,10 @@ test('management creates empty module containers and modules that remain editabl
   await expect(librarySearch).toHaveValue('')
   await expect(workspace).toContainText('可新建素材库后录入素材，也可迁入已有素材库')
   await workspace.getByRole('button', { name: '新建第一个素材库', exact: true }).click()
-  await expect(dialog.getByRole('textbox', { name: '所属大素材库', exact: true })).toHaveValue('新建课程')
-  await expect(dialog.getByRole('textbox', { name: '所属大素材库', exact: true })).toHaveAttribute('readonly', '')
-  await expect(dialog.getByRole('combobox', { name: '新素材库形式', exact: true })).toHaveCount(0)
+  await expect(dialog.getByRole('textbox', { name: '所属素材库', exact: true })).toHaveValue('新建课程')
+  await expect(dialog.getByRole('textbox', { name: '所属素材库', exact: true })).toHaveAttribute('readonly', '')
+  await expect(dialog.getByRole('combobox', { name: '素材库形式', exact: true })).toHaveValue('mixed')
+  await dialog.getByRole('combobox', { name: '素材库形式', exact: true }).selectOption('direct')
   await expect(dialog.getByRole('combobox', { name: '新素材库所属分类', exact: true })).toHaveCount(0)
   await dialog.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('待整理模块')
   await dialog.getByRole('button', { name: '创建并打开', exact: true }).click()
@@ -142,7 +144,7 @@ test('management creates empty module containers and modules that remain editabl
   await workspace.getByRole('button', { name: '返回库列表', exact: true }).click()
   await workspace.getByRole('button', { name: '新建素材库', exact: true }).click()
   await dialog.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('新建普通库')
-  await dialog.getByRole('combobox', { name: '新素材库形式', exact: true }).selectOption('direct')
+  await dialog.getByRole('combobox', { name: '素材库形式', exact: true }).selectOption('direct')
   await dialog.getByRole('button', { name: '创建并打开', exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.locator('.material-library-dialog')).toContainText('新建普通库')
@@ -169,6 +171,7 @@ test('management creation dialogs cancel without writes and preserve failed inpu
     const open = async () => {
       await trigger.click()
       await expect(name).toBeFocused()
+      await dialog.getByRole('combobox', { name: '素材库形式', exact: true }).selectOption(child ? 'direct' : 'modules')
       await name.fill(libraryName)
       await description.fill(note)
       if (!child) await dialog.getByRole('combobox', { name: '新素材库所属分类', exact: true }).selectOption('2')
@@ -309,7 +312,7 @@ test('an empty classification offers creation and returns to the new library cla
   await page.getByRole('button', { name: '在当前大类新建素材库', exact: true }).click()
   await page.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('其他分类的新父库')
   await page.getByRole('combobox', { name: '新素材库所属分类', exact: true }).selectOption('2')
-  await page.getByRole('combobox', { name: '新素材库形式', exact: true }).selectOption('modules')
+  await page.getByRole('combobox', { name: '素材库形式', exact: true }).selectOption('modules')
   await page.getByRole('button', { name: '创建并打开', exact: true }).click()
   await expect(workspace.getByRole('heading', { name: '其他分类的新父库', exact: true })).toBeVisible()
   await expect(workspace.getByRole('button', { name: '新建第一个素材库', exact: true })).toBeVisible()
@@ -332,6 +335,7 @@ test('creation keeps later shortcut requests focused on their requested parent l
   }
 
   await workspace.getByRole('button', { name: '新建素材库', exact: true }).click()
+  await dialog.getByRole('combobox', { name: '素材库形式', exact: true }).selectOption('modules')
   await dialog.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('快捷跳转前的新大库')
   await dialog.getByRole('button', { name: '创建并打开', exact: true }).click()
   await expect(workspace.getByRole('heading', { name: '快捷跳转前的新大库', exact: true })).toBeVisible()

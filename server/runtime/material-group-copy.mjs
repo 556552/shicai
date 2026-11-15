@@ -5,6 +5,10 @@ import { parseJsonStringArray } from '../utils/json.mjs'
 
 // 每批只保留当前正文；附件与来源历史在数据库内复制，不把全库工件展开到 Node。
 export async function copyMaterialGroupItems(conn, sourceGroupId, targetGroupId, syncItemTagsBatch, maxBytes = MAX_JSON_BODY_BYTES) {
+  const targets = sourceGroupId instanceof Map ? sourceGroupId : new Map([[Number(sourceGroupId), targetGroupId]])
+  const sourceIds = [...targets.keys()]
+  if (!sourceIds.length) return []
+  const groupMarks = sourceIds.map(() => '?').join(',')
   const copiedIds = []
   const step = await loadAutoIncrementStep(conn)
   let lastId = 0
@@ -13,8 +17,8 @@ export async function copyMaterialGroupItems(conn, sourceGroupId, targetGroupId,
       `SELECT id, OCTET_LENGTH(value) + OCTET_LENGTH(COALESCE(title, ''))
          + OCTET_LENGTH(COALESCE(tags_json, '')) + OCTET_LENGTH(COALESCE(source_meta_json, ''))
          + OCTET_LENGTH(COALESCE(custom_fields_json, '')) + OCTET_LENGTH(COALESCE(note, '')) + 256 AS body_bytes
-       FROM material_items WHERE group_id = ? AND deleted_at IS NULL AND id > ?
-       ORDER BY id ASC LIMIT ${SQL_BATCH_SIZE}`, [sourceGroupId, lastId],
+       FROM material_items WHERE group_id IN (${groupMarks}) AND deleted_at IS NULL AND id > ?
+       ORDER BY id ASC LIMIT ${SQL_BATCH_SIZE}`, [...sourceIds, lastId],
     )
     if (!sizes.length) break
     let endId = lastId
@@ -27,11 +31,11 @@ export async function copyMaterialGroupItems(conn, sourceGroupId, targetGroupId,
       endId = Number(row.id)
     }
     const [items] = await conn.query(
-      `SELECT id, item_type, title, value, tags_json, enabled, weight, content_hash,
+      `SELECT id, group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
               source_meta_json, custom_fields_json, import_session_id, note, favorite, pinned
-       FROM material_items WHERE group_id = ? AND deleted_at IS NULL AND id > ? AND id <= ?
+       FROM material_items WHERE group_id IN (${groupMarks}) AND deleted_at IS NULL AND id > ? AND id <= ?
        ORDER BY id ASC LIMIT ${SQL_BATCH_SIZE}`,
-      [sourceGroupId, lastId, endId],
+      [...sourceIds, lastId, endId],
     )
     if (!items.length) break
     const [result] = await conn.query(
@@ -39,7 +43,7 @@ export async function copyMaterialGroupItems(conn, sourceGroupId, targetGroupId,
         (group_id, item_type, title, value, tags_json, enabled, weight, content_hash,
          source_meta_json, custom_fields_json, import_session_id, note, favorite, pinned)
        VALUES ?`,
-      [items.map((item) => [targetGroupId, item.item_type, item.title, item.value, item.tags_json,
+      [items.map((item) => [targets.get(Number(item.group_id)), item.item_type, item.title, item.value, item.tags_json,
         Number(item.enabled) !== 0 ? 1 : 0, Number(item.weight ?? 1), item.content_hash,
         item.source_meta_json, item.custom_fields_json, item.import_session_id, item.note,
         Number(item.favorite ?? 0) !== 0 ? 1 : 0, Number(item.pinned ?? 0) !== 0 ? 1 : 0])],

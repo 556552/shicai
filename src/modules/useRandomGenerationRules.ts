@@ -1,3 +1,4 @@
+import { isMaterialGenerationPathUsable } from '../../shared/materialGenerationPath.mjs'
 import { useMemo } from 'react'
 import { parseCustomFieldFilterText, parseCustomFieldQuotaText } from '../customFields'
 import {
@@ -199,7 +200,7 @@ export function useRandomGenerationRules({
     if (recentHistoryExcludeCount > 0 && !serverReady) warnings.push('最近 N 次排除需要服务端历史，离线时只会排除本次会话结果')
 
     const path = generationSourceScope?.selectionPath
-    if (path && (!(data?.groups.some((group) => group.id === path.libraryId)) || path.moduleId != null && !data?.groups.some((group) => group.id === path.moduleId && group.parentGroupId === path.libraryId))) errors.push('生成路径已变化，请重新选择素材库和模块')
+    if (path && !isMaterialGenerationPathUsable(path, data?.groups ?? [])) errors.push('生成路径已变化，请重新选择素材库和模块')
     if (generationSourceScope?.kind === 'group' && !data?.groups.some((group) => group.id === generationSourceScope.groupId)) errors.push('生成来源素材库已失效，请重新选择范围')
 
     if (generationSourceScope?.itemSelection?.mode === 'selected') {

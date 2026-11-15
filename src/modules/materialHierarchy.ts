@@ -1,3 +1,4 @@
+import { isMaterialGenerationPathUsable } from '../../shared/materialGenerationPath.mjs'
 import { createMaterialCategoryIndex } from '../materialLibraryCategories'
 import { isMaterialGroupUsable, materialHierarchyAvailable, materialHierarchyLibraries as selectLibraries, materialHierarchyModules, resolveMaterialHierarchySelection } from '../../shared/materialHierarchy.mjs'
 
@@ -43,6 +44,7 @@ export function createMaterialHierarchyPathValidator(groups: MaterialGroup[], ca
     if (!library || library.parentGroupId != null || !isMaterialGroupUsable(library, byId)) return false
     if (!matchesCategory(trace.categoryId, library.categoryId)) return false
     if (Object.hasOwn(trace, 'libraryCategoryId') && !matchesCategory(trace.libraryCategoryId, library.categoryId, trace.libraryIncludeDescendants !== false)) return false
+    if (trace.version === 2) return isMaterialGenerationPathUsable(trace, groups, groupId)
     if (trace.moduleId != null) {
       const module = byId.get(trace.moduleId)
       if (!module || !isMaterialGroupUsable(module, byId)) return false

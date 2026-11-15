@@ -648,8 +648,10 @@ export function useMaterialBackend() {
       callBackend<InvalidationMutationResult>('batch_update_item_weights', { ids, groupId, weight }),
     clearGroupItems: (groupId: number) =>
       callBackend<InvalidationMutationResult>('clear_group_items', { groupId }),
-    createGroup: (name: string, categoryId?: number | null, description?: string, options?: { contentMode?: 'direct' | 'modules'; parentGroupId?: number | null; requestId?: string }) =>
+    createGroup: (name: string, categoryId?: number | null, description?: string, options?: { contentMode?: 'direct' | 'modules' | 'mixed'; parentGroupId?: number | null; requestId?: string }) =>
       callBackend<MutationResult>('create_group', { name, categoryId: categoryId ?? null, ...(description === undefined ? {} : { description }), ...options }),
+    setGroupContentMode: (id: number, contentMode: 'direct' | 'modules' | 'mixed', requestId: string, expectedContentMode?: 'direct' | 'modules' | 'mixed') =>
+      callBackend<MutationResult>('set_group_content_mode', { id, contentMode, requestId, ...(expectedContentMode ? { expectedContentMode } : {}) }),
     moveMaterialGroup: (id: number, parentGroupId: number | null, categoryId?: number | null) =>
       callBackend<MutationResult>('move_material_group', { id, parentGroupId, ...(categoryId === undefined ? {} : { categoryId }) }),
     createMaterialCategory: (name: string, parentId: number | null = null, requestId?: string) =>

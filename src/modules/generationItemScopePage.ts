@@ -1,4 +1,5 @@
-import { isMaterialGroupUsable } from '../../shared/materialHierarchy.mjs'
+import { isMaterialGenerationPathUsable } from '../../shared/materialGenerationPath.mjs'
+import { canStoreMaterialItems, isMaterialGroupUsable } from '../../shared/materialHierarchy.mjs'
 import type { MaterialCategory, MaterialGroup, MaterialItem, MaterialQueryPayload, PagedResult } from './appSupport'
 import { generationSourceGroupIds, type GenerationSourceScope } from './generationSource'
 
@@ -8,14 +9,13 @@ export function generationItemScopeBrowse(scope: GenerationSourceScope, groups: 
   const ids = new Set(scope.kind === 'smartView' ? groups.map((group) => group.id)
     : generationSourceGroupIds(scope, groups, categories, {}, new Set()))
   const path = scope.selectionPath
-  const pathUsable = !path || isMaterialGroupUsable(byId.get(path.libraryId), byId)
-    && (path.moduleId == null || byId.get(path.moduleId)?.parentGroupId === path.libraryId)
-  const leaves = pathUsable ? groups.filter((group) => ids.has(group.id) && group.contentMode !== 'modules' && isMaterialGroupUsable(group, byId)) : []
+  const pathUsable = isMaterialGenerationPathUsable(path, groups)
+  const leaves = pathUsable ? groups.filter((group) => ids.has(group.id) && canStoreMaterialItems(group) && isMaterialGroupUsable(group, byId)) : []
   const groupId = leaves.some((group) => group.id === preferredGroupId) ? preferredGroupId : leaves[0]?.id ?? null
   const source = scope.kind === 'group' ? scope.groupId : scope.kind === 'category' ? scope.categoryId
     : scope.kind === 'smartView' ? scope.smartViewId : scope.groupIds
   const group = groupId === null ? null : byId.get(groupId)
-  const key = JSON.stringify([scope.kind, source, path?.libraryId, path?.moduleId, scope.includeModules === true, scope.includeDescendants !== false,
+  const key = JSON.stringify([scope.kind, source, path, scope.version, scope.contentScope, scope.includeModules === true, scope.includeDescendants !== false,
     leaves.map((group) => group.id).sort((left, right) => left - right), groupId, query,
     group?.parentGroupId, group?.updatedAt, group?.lastUpdatedAt, group?.itemCount, group?.enabledCount])
   return { leaves, groupId, key }

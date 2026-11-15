@@ -93,6 +93,7 @@ export const READ_COMMAND_NAMES = [
 ]
 
 export const RETRYABLE_COMMAND_NAMES = [
+  'set_group_content_mode',
   'list_reliable_random_sessions',
   'get_reliable_random_session',
   'list_reliable_random_draws',

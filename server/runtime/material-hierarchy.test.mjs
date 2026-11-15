@@ -6,6 +6,9 @@ import { SqliteConnection } from '../db/sqlite.mjs'
 import { runSchemaMigrations, validateSchemaMigrationImplementations } from '../db/migrations.mjs'
 import { DEFAULT_SETTINGS, loadSettings, saveSettingsToDb } from '../db/settings.mjs'
 import { SCHEMA_MIGRATIONS } from './schema.mjs'
+import { createMaterialsRepository } from '../domain/materials.repository.mjs'
+import { parseJsonObject } from '../utils/json.mjs'
+import { lockMaterialContentGroups } from './material-hierarchy.mjs'
 import { createMaterialGroupHierarchyCommands } from './material-group-hierarchy-commands.mjs'
 import { assertMaterialLeafGroup, projectMaterialGroupHierarchy } from './material-hierarchy.mjs'
 import { groupExists, loadItemsForGroups, loadMaterialPage } from './material-helpers.mjs'
@@ -46,7 +49,7 @@ test('hierarchy migration preserves existing library IDs, content and direct mod
   } finally { await conn.end() }
 })
 
-test('module names are scoped to their parent and containers cannot accept nested modules or material writes', async () => {
+test('library names are sibling scoped and nested containers reject cycles and direct content writes', async () => {
   const { conn, commands, create } = await harness()
   try {
     const parent = await create('课程甲', { contentMode: 'modules' })
@@ -55,8 +58,9 @@ test('module names are scoped to their parent and containers cannot accept neste
     await create('定义', { parentGroupId: other })
     await assert.rejects(create('定义', { parentGroupId: parent }), /名称已存在/)
     await assert.rejects(create('嵌套', { parentGroupId: module }), /父库/)
-    await assert.rejects(create('容器嵌套', { parentGroupId: parent, contentMode: 'modules' }), /不能作为子模块/)
-    await assert.rejects(commands.move_material_group({ id: parent, parentGroupId: other }, {}), /不能作为子模块/)
+    const nested = await create('容器嵌套', { parentGroupId: parent, contentMode: 'modules' })
+    await commands.move_material_group({ id: parent, parentGroupId: other }, {})
+    await assert.rejects(commands.move_material_group({ id: other, parentGroupId: nested }, {}), /自身的子素材库/)
     await assert.rejects(commands.move_material_group({ id: module, parentGroupId: module }, {}), /自身/)
     assert.equal(await groupExists(conn, parent), false)
     assert.equal(await groupExists(conn, module), true)
@@ -227,9 +231,97 @@ test('MySQL hierarchy migration, scoped uniqueness, moves, copies and ancestor g
     await commands.delete_group({ id: parent }, {})
     await restoreRecycleEntry(conn, 'material_group', parent)
     assert.equal(await groupExists(conn, module), true)
+    const [[maxGroup]] = await conn.query('SELECT MAX(id) AS last_id FROM material_groups')
+    const chainStart = Number(maxGroup.last_id) + 1
+    const deepRows = Array.from({ length: 1105 }, (_, index) => [chainStart + index, `深库${index}`, index ? chainStart + index - 1 : null, index === 1104 ? 'direct' : 'mixed'])
+    await conn.query('INSERT INTO material_groups (id, name, parent_group_id, content_mode) VALUES ?', [deepRows])
+    assert.equal(await groupExists(conn, chainStart + 1104), true, 'session supports a tree deeper than the MySQL default recursion budget')
+    await assert.rejects(commands.move_material_group({ id: chainStart, parentGroupId: chainStart + 1103 }, {}), /自身的子素材库/)
+    await commands.archive_group({ id: chainStart }, {})
+    assert.equal(await groupExists(conn, chainStart + 1104), false)
+    await commands.archive_group({ id: chainStart, archived: false }, {})
+    await conn.beginTransaction()
+    await lockMaterialContentGroups(conn, [chainStart + 1104])
+    await conn.commit()
   } finally {
     await conn?.end()
     await admin.query(`DROP DATABASE IF EXISTS \`${config.database}\``)
     await admin.end()
   }
+})
+
+test('mixed libraries keep own content and deep child content through copy, archive and recovery', async () => {
+  const { conn, commands, create } = await harness()
+  try {
+    const root = await create('混合课程', { contentMode: 'mixed' })
+    const branch = await create('层级', { parentGroupId: root, contentMode: 'modules' })
+    const mixed = await create('层级', { parentGroupId: branch, contentMode: 'mixed' })
+    const leaf = await create('内容', { parentGroupId: mixed })
+    await conn.query('INSERT INTO material_items (group_id, value) VALUES ?', [[[root, '根素材'], [mixed, '中层素材'], [leaf, '末层素材']]])
+    const removed = await create('独立删除', { parentGroupId: mixed })
+    await commands.delete_group({ id: removed }, {})
+    const copied = await commands.copy_group({ id: root, requestId: 'mixed-copy-replay' }, {})
+    assert.equal((await commands.copy_group({ id: root, requestId: 'mixed-copy-replay' }, {})).groupId, copied.groupId)
+    let groups = await loadGroups(conn, { includeDisplayFeedback: false })
+    assert.equal(groups.find((group) => group.id === root).aggregateItemCount, 3)
+    assert.equal(groups.find((group) => group.id === copied.groupId).aggregateItemCount, 3)
+    assert.equal(groups.find((group) => group.id === copied.groupId).contentMode, 'mixed')
+    await commands.archive_group({ id: leaf }, {})
+    await commands.archive_group({ id: root }, {})
+    assert.equal(await groupExists(conn, mixed), false)
+    await commands.archive_group({ id: root, archived: false }, {})
+    assert.equal(await groupExists(conn, mixed), true)
+    assert.equal(await groupExists(conn, leaf), false)
+    await commands.delete_group({ id: root }, {})
+    const [[deleted]] = await conn.execute('SELECT deleted_with_parent_id FROM material_groups WHERE id = ?', [leaf])
+    assert.equal(Number(deleted.deleted_with_parent_id), root)
+    assert.equal(await restoreRecycleEntry(conn, 'material_group', mixed), 4)
+    assert.equal(await groupExists(conn, mixed), true)
+    assert.equal(await groupExists(conn, leaf), false, 'independent archive remains')
+    assert.equal(await groupExists(conn, removed), false, 'independent deletion remains')
+    groups = await loadGroups(conn, { includeDisplayFeedback: false })
+    assert.equal(groups.find((group) => group.id === root).aggregateItemCount, 2)
+  } finally { await conn.end() }
+})
+
+test('mode changes preserve recoverable content and replay without overriding subsequent changes', async () => {
+  const { conn, commands, create } = await harness()
+  try {
+    const id = await create('模式切换')
+    const first = { id, contentMode: 'mixed', expectedContentMode: 'direct', requestId: 'mode-first-request' }
+    await commands.set_group_content_mode(first, {})
+    await commands.set_group_content_mode({ id, contentMode: 'direct', expectedContentMode: 'mixed', requestId: 'mode-second-request' }, {})
+    await commands.set_group_content_mode(first, {})
+    assert.equal((await conn.execute('SELECT content_mode FROM material_groups WHERE id = ?', [id]))[0][0].content_mode, 'direct')
+    await assert.rejects(commands.set_group_content_mode({ ...first, contentMode: 'modules' }, {}), /不同内容/)
+    await commands.set_group_content_mode({ id, contentMode: 'mixed' }, {})
+    const child = await create('回收子库', { parentGroupId: id })
+    await commands.delete_group({ id: child }, {})
+    await assert.rejects(commands.set_group_content_mode({ id, contentMode: 'direct' }, {}), /子素材库/)
+    await conn.execute("INSERT INTO material_items (group_id, value, deleted_at) VALUES (?, '回收素材', CURRENT_TIMESTAMP)", [id])
+    await assert.rejects(commands.set_group_content_mode({ id, contentMode: 'modules' }, {}), /素材或原文件/)
+    await assert.rejects(commands.set_group_content_mode({ id, contentMode: 'modules', expectedContentMode: 'direct' }, {}), /形式已变化/)
+  } finally { await conn.end() }
+})
+
+test('merging mixed own content preserves child libraries and their original material IDs', async () => {
+  const { conn, create } = await harness()
+  try {
+    const source = await create('合并混合来源', { contentMode: 'mixed' })
+    const target = await create('合并目标子库', { parentGroupId: source })
+    const ordinary = await create('普通来源')
+    const [first] = await conn.execute("INSERT INTO material_items (group_id, value) VALUES (?, '来源本层')", [source])
+    const [second] = await conn.execute("INSERT INTO material_items (group_id, value) VALUES (?, '目标原内容')", [target])
+    await conn.execute("INSERT INTO material_items (group_id, value) VALUES (?, '普通内容')", [ordinary])
+    const repository = createMaterialsRepository({ actorLabel: () => 'test', appData: async () => ({}), parseJsonObject,
+      uniquePositiveIds: (values) => [...new Set(values.map(Number))], groupExists,
+      withConfiguredConn: (run) => run(conn), syncMaterialGroupTags: async () => {}, writeOperationJournal: async () => {} })
+    await repository.merge_groups({ sourceGroupIds: [source, ordinary], targetGroupId: target, archiveSources: true }, {})
+    assert.equal(await groupExists(conn, source), true)
+    assert.equal(await groupExists(conn, target), true)
+    assert.equal(await groupExists(conn, ordinary), false)
+    const [items] = await conn.execute('SELECT id, group_id FROM material_items WHERE group_id = ? ORDER BY id', [target])
+    assert.equal(items.length, 3)
+    assert.deepEqual(items.slice(0, 2).map((item) => Number(item.id)), [Number(first.insertId), Number(second.insertId)])
+  } finally { await conn.end() }
 })

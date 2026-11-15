@@ -1,7 +1,8 @@
+import type { GenerationSourceScope } from './generationSource'
 import { Folder, Layers, Pin } from 'lucide-react'
 import { Fragment, useMemo, useState } from 'react'
 import { MAX_ARRAY_LENGTH } from '../../shared/commandSchemaUtils.mjs'
-import { isMaterialGroupUsable, materialHierarchyAvailable } from '../../shared/materialHierarchy.mjs'
+import { canContainMaterialGroups, canStoreMaterialItems, createMaterialGroupIndex, isMaterialGroupUsable, materialHierarchyAvailable } from '../../shared/materialHierarchy.mjs'
 import { createMaterialCategoryIndex } from '../materialLibraryCategories'
 import { BufferedSearchField, CategoryOutline, NativeButton } from '../ui/native'
 import type { MaterialCategory, MaterialGroup } from './appSupport'
@@ -12,7 +13,7 @@ import { materialLibraryOutlineIndex, materialLibraryOutlineNodes } from './mate
 import { type GenerationNodeSelection, generationNodeLevelLabels as labels, toggleGenerationNodeSelection } from './generationNodeSelection'
 
 /** 目录和卡片直接选择真实节点；展开、搜索与续显只改变浏览位置。 */
-export function GenerationNodeSourceBrowser({ groups, categories, pinnedCategoryIds, pinnedGroupIds, source, onChange, onAdvanced }: {
+export function GenerationNodeSourceBrowser({ groups, categories, pinnedCategoryIds, pinnedGroupIds, source, onChange, onAdvanced, onContentSource }: {
   groups: MaterialGroup[]
   categories: MaterialCategory[]
   pinnedCategoryIds: ReadonlySet<number>
@@ -20,6 +21,7 @@ export function GenerationNodeSourceBrowser({ groups, categories, pinnedCategory
   source: GenerationNodeSelection
   onChange: (source: GenerationNodeSelection) => void
   onAdvanced: () => void
+  onContentSource?: (scope: Extract<GenerationSourceScope, { kind: 'group' }>) => void
 }) {
   const level = source.kind === 'categories' ? 'category' : source.target
   const ids = source.kind === 'categories' ? source.categoryIds : source.groupIds
@@ -29,24 +31,26 @@ export function GenerationNodeSourceBrowser({ groups, categories, pinnedCategory
   const [initialSelectedId] = useState(ids.length === 1 && level !== 'category' ? ids[0] : null)
   const [browseKey, setBrowseKey] = useState('all')
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => {
+    const index = createMaterialGroupIndex(groups)
     const modules = new Set(source.kind === 'selection' && source.target === 'module' ? source.groupIds : [])
     return new Set(['unclassified', ...categories.map((category) => `category:${category.id}`),
-      ...groups.filter((group) => modules.has(group.id)).map((group) => `library:${group.parentGroupId}`)])
+      ...groups.filter((group) => modules.has(group.id)).flatMap((group) => index.ancestorIds(group.id).map((id) => `library:${id}`))])
   })
   const [visible, setVisible] = useState(MATERIAL_LIBRARY_PAGE_SIZE * 2)
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories, pinnedCategoryIds), [categories, pinnedCategoryIds])
   const outline = useMemo(() => materialLibraryOutlineIndex(groups, [], []), [groups])
   const byId = outline.groupById
+  const tree = useMemo(() => createMaterialGroupIndex(groups), [groups])
   const categoryById = useMemo(() => new Map(categories.map((category) => [category.id, category])), [categories])
   const selectedEntries = useMemo(() => !reviewing ? [] : ids.map((id) => {
     const entry = level === 'category' ? categoryById.get(id) : byId.get(id)
     const group = level === 'category' ? undefined : byId.get(id)
     return { id, name: entry?.name ?? '来源已失效', path: entry ? level === 'category' ? categoryIndex.path(id)
-      : [categoryIndex.path(group?.categoryId), byId.get(group?.parentGroupId ?? 0)?.name].filter(Boolean).join(' › ') : `编号 ${id}` }
-  }), [reviewing, ids, level, byId, categoryById, categoryIndex])
+      : [categoryIndex.path(group?.categoryId), ...(group ? tree.ancestorIds(group.id).map((id) => byId.get(id)?.name) : [])].filter(Boolean).join(' › ') : `编号 ${id}` }
+  }), [reviewing, ids, level, byId, categoryById, categoryIndex, tree])
   const browsedGroup = browseKey.startsWith('library:') ? byId.get(Number(browseKey.slice('library:'.length))) : undefined
   const descendants = useMemo(() => browseKey.startsWith('category:') ? categoryIndex.descendantIds(Number(browseKey.slice('category:'.length))) : null, [categoryIndex, browseKey])
-  const candidates = useMemo(() => groups.filter((group) => isMaterialGroupUsable(group, byId)), [groups, byId])
+  const candidates = useMemo(() => groups.filter((group) => tree.isUsable(group.id)), [groups, tree])
   // 仅同名来源补充分类；常规卡片保留名称和一行简要数量。
   const repeatedNames = useMemo(() => {
     const counts = new Map<string, number>()
@@ -62,9 +66,9 @@ export function GenerationNodeSourceBrowser({ groups, categories, pinnedCategory
         if (browseKey === 'unclassified' && group.categoryId != null) return false
         if (descendants && (group.categoryId == null || !descendants.has(group.categoryId))) return false
       }
-      return !text || `${group.name} ${group.description ?? ''} ${byId.get(group.parentGroupId ?? 0)?.name ?? ''} ${categoryIndex.path(group.categoryId)}`.toLocaleLowerCase().includes(text)
+      return !text || `${group.name} ${group.description ?? ''} ${tree.ancestorIds(group.id).map((id) => byId.get(id)?.name).join(' ')} ${categoryIndex.path(group.categoryId)}`.toLocaleLowerCase().includes(text)
     }))
-  }, [candidates, query, browseKey, browsedGroup, descendants, categoryIndex, byId])
+  }, [candidates, query, browseKey, browsedGroup, descendants, categoryIndex, byId, tree])
   // 只分开展示层级，不改变已选范围；分页仍使用同一个总量，避免重复铺开长列表。
   const sections = useMemo(() => [
     { level: 'library' as const, rows: filtered.filter(({ group }) => group.parentGroupId == null) },
@@ -138,16 +142,20 @@ export function GenerationNodeSourceBrowser({ groups, categories, pinnedCategory
                 const key = `library:${group.id}`
                 const parent = byId.get(group.parentGroupId ?? 0)
                 const categoryPath = categoryIndex.path(group.categoryId)
-                const location = [categoryPath, parent?.name, group.name].filter(Boolean).join(' › ')
+                const location = [categoryPath, ...tree.pathIds(group.id).map((id) => byId.get(id)?.name)].filter(Boolean).join(' › ')
                 const context = parent ? `${repeatedNames.has(parent.name) ? `${categoryPath} › ` : ''}${parent.name}` : repeatedNames.has(group.name) ? categoryPath : ''
-                const count = group.contentMode === 'modules' ? `${group.moduleCount ?? 0} 个小库` : `${group.enabledCount ?? 0} 条素材`
-                const details = group.contentMode === 'modules' ? `${count} · ${group.aggregateEnabledCount ?? 0} 条可用素材` : `${group.enabledCount ?? 0} 条可用 / ${group.itemCount} 条素材`
+                const count = canContainMaterialGroups(group) ? `${group.moduleCount ?? 0} 个小库` : `${group.enabledCount ?? 0} 条素材`
+                const details = canContainMaterialGroups(group) ? `${count} · ${group.aggregateEnabledCount ?? 0} 条可用素材` : `${group.enabledCount ?? 0} 条可用 / ${group.itemCount} 条素材`
                 const available = selectable(key)
                 const summary = available ? [context, count].filter(Boolean).join(' · ') : '暂无可用素材'
                 // 整卡仍可多选；选择状态只通过红色边框表达，不再附加方框和对号。
                 return <article key={group.id} data-generation-node-level={section.level} className={selectedKeys.has(key) ? 'material-library-card selected' : 'material-library-card'}>
                   <MaterialLibraryCardButton className="generator-source-group" group={group} summary={summary} nameSuffix={pinnedGroupIds.has(group.id) ? <> <Pin size={12} aria-label="已置顶" /></> : undefined} role="checkbox" aria-checked={selectedKeys.has(key)} aria-description={location} disabled={!available} title={[location, !available ? '暂无可用素材' : details, group.description].filter(Boolean).join('\n')} onClick={() => select(key)} />
-                </article>
+                  {onContentSource && canContainMaterialGroups(group) ? <div className="button-row">
+                  {canStoreMaterialItems(group) ? <NativeButton disabled={!isMaterialGroupUsable(group, byId)} onClick={() => onContentSource({ kind: 'group', groupId: group.id, categoryId: group.categoryId ?? null, version: 2, contentScope: 'self' })}>本库素材</NativeButton> : null}
+                  <NativeButton disabled={!isMaterialGroupUsable(group, byId)} onClick={() => onContentSource({ kind: 'group', groupId: group.id, categoryId: group.categoryId ?? null, version: 2, contentScope: 'subtree' })}>本库及全部子库</NativeButton>
+                </div> : null}
+              </article>
               })}
             </Fragment> : null
           })}

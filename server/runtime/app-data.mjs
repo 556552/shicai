@@ -1,3 +1,4 @@
+import { normalizeMaterialGroupMode } from '../../shared/materialHierarchy.mjs'
 import { projectMaterialGroupHierarchy, usableMaterialGroupSql } from './material-hierarchy.mjs'
 import { requiresMaterialCustomFieldIndex, syncMaterialCustomFieldIndexInBatches } from './custom-field-index.mjs'
 import { readPublicDbConfig } from '../db/config.mjs'
@@ -457,7 +458,7 @@ async function loadGroups(conn, options = {}) {
       description: row.description ?? '',
       categoryId: row.category_id === null ? null : Number(row.category_id),
       parentGroupId: row.parent_group_id == null ? null : Number(row.parent_group_id),
-      contentMode: row.content_mode === 'modules' ? 'modules' : 'direct',
+      contentMode: normalizeMaterialGroupMode(row.content_mode),
       sortOrder: Number(row.sort_order ?? 0),
       displayConfig,
       fieldSchema: normalizeMaterialFieldSchema(parseJsonObject(row.field_schema_json)),
@@ -506,38 +507,15 @@ async function loadMaterialCategories(conn, groups = null) {
       updatedAt: row.updated_at,
     })))
   }
-  const [rows] = await conn.query(`
-    SELECT
-      c.id,
-      c.name,
-      c.parent_id,
-      c.sort_order,
-      DATE_FORMAT(c.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
-      DATE_FORMAT(c.updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at,
-      COUNT(g.id) AS group_count,
-      COALESCE(SUM(g.item_count), 0) AS item_count
-    FROM material_categories c
-    LEFT JOIN (
-      SELECT g.id, g.category_id, COUNT(i.id) AS item_count
-      FROM material_groups g
-      LEFT JOIN material_groups module_group ON module_group.parent_group_id = g.id AND module_group.deleted_at IS NULL AND module_group.archived = 0
-      LEFT JOIN material_items i ON i.group_id = CASE WHEN g.content_mode = 'modules' THEN module_group.id ELSE g.id END AND i.deleted_at IS NULL
-      WHERE g.deleted_at IS NULL AND g.archived = 0 AND g.parent_group_id IS NULL
-      GROUP BY g.id, g.category_id
-    ) g ON g.category_id = c.id
-    GROUP BY c.id, c.name, c.parent_id, c.sort_order, c.created_at, c.updated_at
-    ORDER BY c.sort_order ASC, c.id ASC
-  `)
-  return projectMaterialCategoryHierarchy(rows.map((row) => ({
-    id: Number(row.id),
-    name: row.name,
-    parentId: row.parent_id === null ? null : Number(row.parent_id),
-    sortOrder: Number(row.sort_order ?? 0),
-    directGroupCount: Number(row.group_count ?? 0),
-    directItemCount: Number(row.item_count ?? 0),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  })))
+  // 独立分类读取只取节点与本库数量，仍复用同一多层汇总策略。
+  const [rows] = await conn.query(`SELECT g.id, g.parent_group_id, g.category_id, g.content_mode, COUNT(i.id) AS item_count
+    FROM material_groups g LEFT JOIN material_items i ON i.group_id = g.id AND i.deleted_at IS NULL
+    WHERE ${usableMaterialGroupSql()} GROUP BY g.id, g.parent_group_id, g.category_id, g.content_mode`)
+  const projected = projectMaterialGroupHierarchy(rows.map((row) => ({ id: Number(row.id),
+    parentGroupId: row.parent_group_id == null ? null : Number(row.parent_group_id),
+    categoryId: row.category_id == null ? null : Number(row.category_id), contentMode: row.content_mode,
+    itemCount: Number(row.item_count), enabledCount: 0 })))
+  return loadMaterialCategories(conn, projected)
 }
 
 async function loadMaterialCatalog(conn, options = {}) {

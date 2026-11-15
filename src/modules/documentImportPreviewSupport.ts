@@ -5,6 +5,10 @@ import type { DocumentImportPreset } from '../documentImportPresets'
 export type DocumentTargetGroup = {
   id: number
   name: string
+  path?: string
+  parentGroupId?: number | null
+  contentMode?: 'direct' | 'modules' | 'mixed'
+  archived?: boolean
 }
 
 export type PreviewItemKind = 'text' | 'image' | 'gallery'
@@ -63,7 +67,7 @@ export function visiblePreviewTargetGroups(
 ) {
   const keyword = query.trim().toLowerCase()
   const matched = keyword
-    ? groups.filter((group) => group.name.toLowerCase().includes(keyword) || String(group.id) === keyword)
+    ? groups.filter((group) => (group.path ?? group.name).toLowerCase().includes(keyword) || String(group.id) === keyword)
     : groups
   const page = matched.slice(0, Math.max(1, limit))
   if (typeof selectedId === 'number') {

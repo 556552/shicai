@@ -115,7 +115,7 @@ const RESOURCE_COMMANDS = new Map(Object.entries({
     'commit_import_session', 'copy_group', 'create_group', 'create_material_category',
     'create_material_from_reading_annotation', 'delete_group', 'delete_item', 'delete_material_category',
     'delete_tag', 'merge_groups', 'merge_tags', 'move_items', 'move_items_to_new_group',
-    'move_material_category', 'move_material_group', 'rename_group', 'rename_material_category', 'rename_tag',
+    'move_material_category', 'move_material_group', 'set_group_content_mode', 'rename_group', 'rename_material_category', 'rename_tag',
     'restore_material_version', 'rollback_import_session', 'save_group_display_config', 'install_workflow',
     'save_group_field_schema', 'update_complex_item', 'update_item', 'update_item_custom_fields',
     'update_item_meta', 'update_tag_meta', 'undo_workflow_install',

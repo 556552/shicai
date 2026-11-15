@@ -54,7 +54,7 @@ export function PreviewTargetGroupMenu({
       >
         <option value="">默认：{defaultLabel}</option>
         {visibleGroups.map((group) => (
-          <option key={group.id} value={group.id}>{group.name}</option>
+          <option key={group.id} value={group.id}>{group.path ?? group.name}</option>
         ))}
       </NativeMenu>
     </div>

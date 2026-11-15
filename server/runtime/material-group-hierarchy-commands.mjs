@@ -1,16 +1,19 @@
-import { materialLeafGroupSql, usableMaterialGroupSql, validateMaterialGroupParent } from './material-hierarchy.mjs'
+import { loadMaterialGroupSubtree, materialLeafGroupSql, usableMaterialGroupSql, validateMaterialGroupParent } from './material-hierarchy.mjs'
 import { loadObjectVersionSnapshot } from './object-versions.mjs'
 import { normalizeMaterialGroupDescription } from '../../shared/materialGroupDescription.mjs'
 import { copyMaterialGroupItems } from './material-group-copy.mjs'
 import { copyLibraryFilesForGroup } from './library-file-backup.mjs'
 import { cancelImportSessionsForUnavailableGroup } from './import-group-lifecycle.mjs'
 import { withNamedLock } from '../utils/named-lock.mjs'
-import { loadCreatedMaterialAppData, withMaterialCreationReceipt } from './material-creation-receipts.mjs'
-import { chunk, loadAutoIncrementStep, SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
+import { loadCreatedMaterialAppData, withMaterialCreationReceipt, withMaterialCommandReceipt } from './material-creation-receipts.mjs'
+import { chunk, loadAutoIncrementStep, SQL_BATCH_SIZE, updateColumnById } from '../utils/sql-batch.mjs'
+
+import { randomUUID } from 'node:crypto'
+import { assertMaterialGroupModeChange } from './material-group-mode.mjs'
 
 const nameError = (error) => error?.code === 'ER_DUP_ENTRY' ? new Error('同级素材库名称已存在') : error
 
-/** 层级写操作串行验证父级与叶子约束；普通库继续复用原素材写入及复制实现。 */
+/** 层级写操作串行验证父级与内容能力，普通库继续复用原素材写入及复制实现。 */
 export function createMaterialGroupHierarchyCommands(ctx) {
   const { actorLabel, appData, nonEmptyName,
     sourceDeviceLabel, syncItemTagsBatch, withConfiguredConn, writeDataVersion, writeOperationJournal } = ctx
@@ -31,7 +34,7 @@ export function createMaterialGroupHierarchyCommands(ctx) {
     if (!rows.length) throw new Error('目标分类不存在')
   }
   const tree = async (conn, id) => {
-    const [rows] = await conn.execute('SELECT id, parent_group_id, name, content_mode, category_id, archived FROM material_groups WHERE deleted_at IS NULL AND (id = ? OR parent_group_id = ?) ORDER BY id FOR UPDATE', [id, id])
+    const rows = await loadMaterialGroupSubtree(conn, id, { forUpdate: true, columns: 'g.id, g.parent_group_id, g.name, g.content_mode, g.category_id, g.archived' })
     const root = rows.find((row) => Number(row.id) === id)
     if (!root) throw new Error('素材库不存在')
     return { root, ids: rows.map((row) => Number(row.id)) }
@@ -61,9 +64,23 @@ export function createMaterialGroupHierarchyCommands(ctx) {
       }))
       return { message: `已创建素材库：${name}`, groupId: id, data: await loadCreatedMaterialAppData(() => appData(id)) }
     },
+    async set_group_content_mode(payload, req) {
+      const id = Number(payload.id)
+      const result = await mutate((conn) => withMaterialCommandReceipt(conn, 'set_group_content_mode', payload.requestId,
+        { id, contentMode: payload.contentMode, expectedContentMode: payload.expectedContentMode }, async () => {
+          const { root } = await tree(conn, id)
+          if (payload.expectedContentMode && payload.expectedContentMode !== root.content_mode) throw new Error('素材库形式已变化，请刷新后重试')
+          const before = await loadObjectVersionSnapshot(conn, 'material_group', id)
+          await assertMaterialGroupModeChange(conn, root, payload.contentMode)
+          await conn.execute('UPDATE material_groups SET content_mode = ? WHERE id = ?', [payload.contentMode, id])
+          await version(conn, id, 'set_group_content_mode', before, req, payload)
+          return { groupId: id, message: '素材库形式已更新' }
+        }))
+      return { ...result, data: await loadCreatedMaterialAppData(() => appData(id)) }
+    },
     async move_material_group(payload, req) {
       const id = Number(payload.id)
-      await mutate(async (conn) => {
+      await mutate((conn) => withMaterialCommandReceipt(conn, 'move_material_group', payload.requestId, { id, parentGroupId: payload.parentGroupId, categoryId: payload.categoryId }, async () => {
         const { root } = await tree(conn, id)
         const parentGroupId = payload.parentGroupId == null ? null : Number(payload.parentGroupId)
         await validateMaterialGroupParent(conn, parentGroupId, root.content_mode, id)
@@ -73,7 +90,8 @@ export function createMaterialGroupHierarchyCommands(ctx) {
         await conn.execute('UPDATE material_groups SET parent_group_id = ?, category_id = ?, sort_order = 0 WHERE id = ?', [parentGroupId, categoryId, id])
         await version(conn, id, 'move_material_group', before, req, payload)
         await writeOperationJournal(conn, { action: 'move_material_group', targetType: 'material_group', actorLabel: actorLabel(req, payload), reversible: false, summary: `移动素材库：${root.name}`, payload: { id, parentGroupId, categoryId } })
-      })
+        return { groupId: id }
+      }))
       return { message: '素材库位置已更新', data: await appData(id) }
     },
     async archive_group(payload, req) {
@@ -105,7 +123,9 @@ export function createMaterialGroupHierarchyCommands(ctx) {
         const before = await loadObjectVersionSnapshot(conn, 'material_group', id)
         const actor = actorLabel(req, payload)
         // 仅本轮仍有效的模块被标记，恢复父库不会恢复此前单独删除的模块。
-        await conn.execute('UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ?, deleted_with_parent_id = ? WHERE parent_group_id = ? AND deleted_at IS NULL', [actor, id, id])
+        for (const batch of chunk(ids.filter((childId) => childId !== id), SQL_BATCH_SIZE)) {
+          await conn.query(`UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ?, deleted_with_parent_id = ? WHERE id IN (${batch.map(() => '?').join(',')}) AND deleted_at IS NULL`, [actor, id, ...batch])
+        }
         await conn.execute('UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP, deleted_by = ?, deleted_with_parent_id = NULL WHERE id = ?', [actor, id])
         await replaceRemovedDefault(conn, ids, fallbackId)
         await cancelImportSessionsForUnavailableGroup(conn, ids, '目标素材库或其父库已删除')
@@ -117,7 +137,7 @@ export function createMaterialGroupHierarchyCommands(ctx) {
     },
     async copy_group(payload, req) {
       const id = Number(payload.id)
-      const copied = await mutate(async (conn) => {
+      const copied = await mutate((conn) => withMaterialCommandReceipt(conn, 'copy_group', payload.requestId, { id, name: payload.name }, async () => {
         const [rows] = await conn.execute(`SELECT g.* FROM material_groups g WHERE g.id = ? AND ${usableMaterialGroupSql()} FOR UPDATE`, [id])
         if (!rows.length) throw new Error('素材库不存在')
         const source = rows[0]
@@ -133,25 +153,32 @@ export function createMaterialGroupHierarchyCommands(ctx) {
         const [inserted] = await conn.execute(`INSERT INTO material_groups (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, values(source, parentId, name))
         const groupId = Number(inserted.insertId)
         const mapping = [[id, groupId]]
-        if (source.content_mode === 'modules') {
-          const [modules] = await conn.execute('SELECT * FROM material_groups WHERE parent_group_id = ? AND deleted_at IS NULL ORDER BY id', [id])
-          const step = await loadAutoIncrementStep(conn)
-          for (const batch of chunk(modules, SQL_BATCH_SIZE)) {
-            const [result] = await conn.query(`INSERT INTO material_groups (${columns}) VALUES ?`, [batch.map((module) => values(module, groupId, module.name))])
-            if (Number(result.affectedRows) !== batch.length) throw new Error('复制模块后无法确定新编号')
-            mapping.push(...batch.map((module, offset) => [Number(module.id), Number(result.insertId) + offset * step]))
-          }
+        // 全树元数据分批插入临时唯一名，再批量回填父 ID/原名；SQL 次数不随树深度增长。
+        const descendants = (await loadMaterialGroupSubtree(conn, id, { forUpdate: true, columns: 'g.id, g.parent_group_id, g.name' })).filter((group) => Number(group.id) !== id)
+        const step = await loadAutoIncrementStep(conn)
+        const copyKey = randomUUID()
+        for (const batch of chunk(descendants, SQL_BATCH_SIZE)) {
+          const [records] = await conn.query(`SELECT * FROM material_groups WHERE id IN (${batch.map(() => '?').join(',')}) ORDER BY id FOR UPDATE`, batch.map((group) => Number(group.id)))
+          const [result] = await conn.query(`INSERT INTO material_groups (${columns}) VALUES ?`, [records.map((group) => values(group, groupId, `${copyKey}-${group.id}`))])
+          if (Number(result.affectedRows) !== batch.length) throw new Error('复制素材库后无法确定新编号')
+          mapping.push(...batch.map((group, offset) => [Number(group.id), Number(result.insertId) + offset * step]))
         }
+        const byId = new Map(mapping)
+        await updateColumnById(conn, { table: 'material_groups', column: 'parent_group_id',
+          entries: descendants.map((group) => [byId.get(Number(group.id)), byId.get(Number(group.parent_group_id))]) })
+        await updateColumnById(conn, { table: 'material_groups', column: 'name',
+          entries: descendants.map((group) => [byId.get(Number(group.id)), group.name]) })
         let itemCount = 0, fileCount = 0
-        // 各模块内容复制沿用按主键/字节预算分批实现，避免整棵树正文同时驻留。
-        for (const [from, to] of mapping) {
-          itemCount += (await copyMaterialGroupItems(conn, from, to, syncItemTagsBatch)).length
-          fileCount += await copyLibraryFilesForGroup(conn, from, to)
+        // 正文与原文件按映射批次/主键/字节预算复制，空节点不会各发一组 SQL。
+        for (const batch of chunk(mapping, SQL_BATCH_SIZE)) {
+          const targets = new Map(batch)
+          itemCount += (await copyMaterialGroupItems(conn, targets, null, syncItemTagsBatch)).length
+          fileCount += await copyLibraryFilesForGroup(conn, targets)
         }
         await version(conn, groupId, 'copy_group', null, req, payload)
         await writeOperationJournal(conn, { action: 'copy_group', targetType: 'material_group', actorLabel: actorLabel(req, payload), summary: `复制素材库：${source.name} -> ${name}`, before: { groupId: id }, after: { groupId, itemCount, fileCount, moduleCount: mapping.length - 1 } })
         return { groupId, name }
-      })
+      }))
       return { message: `已复制素材库：${copied.name}`, groupId: copied.groupId, data: await appData(copied.groupId) }
     },
   }

@@ -1,9 +1,13 @@
+import type { MaterialGenerationStep } from '../../shared/materialGenerationPath.mjs'
+
 export type GenerationSelectionPath = {
+  version?: 2
+  steps?: MaterialGenerationStep[]
   categoryId: number | null
   libraryId: number
   libraryCategoryId?: number | null
   libraryIncludeDescendants?: boolean
-  libraryContentMode?: 'direct' | 'modules' | 'all'
+  libraryContentMode?: 'direct' | 'modules' | 'mixed' | 'all'
   moduleId?: number
   librarySeed?: string
   moduleSeed?: string

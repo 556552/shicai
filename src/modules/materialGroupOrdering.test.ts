@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { materialGroupReorder, orderMaterialGroups } from './materialGroupOrdering'
+import { materialGroupHierarchyRows, materialGroupReorder, orderMaterialGroups } from './materialGroupOrdering'
 
 const groups = [
   { id: 1, categoryId: 10 }, { id: 2, categoryId: 10 }, { id: 3, categoryId: 20 },
@@ -8,6 +8,12 @@ const groups = [
 const ids = (entries: Array<{ id: number }>) => entries.map((entry) => entry.id)
 
 describe('material group ordering', () => {
+  it('keeps arbitrary-depth subtrees together while filtered parents do not hide matching children', () => {
+    const rows = [{ id: 4, parentGroupId: 3 }, { id: 1 }, { id: 2, parentGroupId: 1 }, { id: 3, parentGroupId: 2 }, { id: 5 }]
+    expect(materialGroupHierarchyRows(rows).map(({ group, nested }) => [group.id, nested])).toEqual([[1, false], [2, true], [3, true], [4, true], [5, false]])
+    expect(materialGroupHierarchyRows(rows.filter((group) => group.id !== 2)).map(({ group }) => group.id)).toEqual([1, 3, 4, 5])
+  })
+
   it('uses pinned order, then manual order, then the existing order for new libraries', () => {
     expect(ids(orderMaterialGroups(groups, [4, 2], [6, 4, 3, 99, 6]))).toEqual([4, 2, 6, 3, 1, 5])
     expect(ids(orderMaterialGroups(groups, [], []))).toEqual([1, 2, 3, 4, 5, 6])

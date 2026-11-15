@@ -49,6 +49,7 @@ export async function populateBackupData(snapshot, options) {
   if (assetMode === 'base64' && assetWriter.getAssetBytes() + (libraryFiles.assetBytes ?? 0) > Math.floor(MAX_JSON_BODY_BYTES / 2)) throw Object.assign(new Error('JSON 备份原件与媒体超过容量，请使用 ZIP 备份'), { code: 'BACKUP_JSON_ASSET_BUDGET_EXCEEDED' })
   const backup = {
     version: assetMode === 'path' ? 14 : 12,
+    materialHierarchyVersion: 2,
     exportedAt: new Date().toISOString(), includesMedia: assetMode !== 'omit',
     assetBytes: assetWriter.getAssetBytes() + (libraryFiles.assetBytes ?? 0), libraryFiles, warnings, defaultGroupName: materials.defaultGroupName, defaultGroupBackupId: materials.defaultGroupBackupId,
     settings: backupSettings.settings, categories: materials.categories, groups: materials.groups,

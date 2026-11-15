@@ -1,3 +1,4 @@
+import { writableMaterialLibraryTargets } from './modules/materialLibraryModes'
 import { PreviewTargetGroupMenu } from './DocumentPreviewTargetGroupMenu'
 import { DocumentImportEmptyState } from './DocumentImportEmptyState'
 import { scrollableKeyDown } from './ui/scrollableKeyboard'
@@ -289,11 +290,11 @@ export function DocumentImportDialog({
     [items],
   )
   const targetGroups = useMemo(() => {
-    if (groups.length) return groups
-    return selectedGroupId ? [{ id: selectedGroupId, name: groupName ?? `素材库 ${selectedGroupId}` }] : []
+    if (groups.length) return writableMaterialLibraryTargets(groups)
+    return selectedGroupId ? [{ id: selectedGroupId, name: groupName ?? `素材库 ${selectedGroupId}`, path: groupName ?? `素材库 ${selectedGroupId}` }] : []
   }, [groupName, groups, selectedGroupId])
   const targetGroupNames = useMemo(
-    () => new Map(targetGroups.map((group) => [group.id, group.name])),
+    () => new Map(targetGroups.map((group) => [group.id, group.path ?? group.name])),
     [targetGroups],
   )
   const resolvedDefaultTargetGroupId = resolveTargetGroupId(defaultTargetGroupId, selectedGroupId, targetGroups)
@@ -452,7 +453,7 @@ export function DocumentImportDialog({
   )
 
   useEffect(() => {
-    const fallback = selectedGroupId ?? targetGroups[0]?.id ?? ''
+    const fallback = targetGroups.find((group) => group.id === selectedGroupId)?.id ?? targetGroups[0]?.id ?? ''
     if (!fallback) return
     const timer = window.setTimeout(() => {
       setDefaultTargetGroupId((current) => current || fallback)
@@ -3334,7 +3335,7 @@ export function DocumentImportDialog({
                   >
                     {targetGroups.map(
                       (group) => (
-                      <option key={group.id} value={group.id}>{group.name}</option>
+                      <option key={group.id} value={group.id}>{group.path ?? group.name}</option>
                     ))}
                   </NativeMenu>
                 </label>
@@ -3370,7 +3371,7 @@ export function DocumentImportDialog({
                   >
                     {targetGroups.map(
                       (group) => (
-                      <option key={group.id} value={group.id}>{group.name}</option>
+                      <option key={group.id} value={group.id}>{group.path ?? group.name}</option>
                     ))}
                   </NativeMenu>
                 </label>
@@ -3399,7 +3400,7 @@ export function DocumentImportDialog({
                       >
                         {targetGroups.map(
                           (group) => (
-                          <option key={group.id} value={group.id}>{group.name}</option>
+                          <option key={group.id} value={group.id}>{group.path ?? group.name}</option>
                         ))}
                       </NativeMenu>
                     </label>
@@ -3418,7 +3419,7 @@ export function DocumentImportDialog({
                   >
                     {targetGroups.map(
                       (group) => (
-                      <option key={group.id} value={group.id}>{group.name}</option>
+                      <option key={group.id} value={group.id}>{group.path ?? group.name}</option>
                     ))}
                   </NativeMenu>
                 </label>

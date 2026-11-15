@@ -1,3 +1,4 @@
+import { materialLibraryCountLabel } from './materialLibraryModes'
 import { MoreHorizontal, Pin } from 'lucide-react'
 import type { ComponentProps, MouseEvent, ReactNode } from 'react'
 import { NativeButton } from '../ui/native'
@@ -17,9 +18,7 @@ export type MaterialLibraryCardCopyProps = {
 
 /** 分类目录与父库内的素材库共用名称、数量和来源路径展示。 */
 export function MaterialLibraryCardCopy({ group, active = false, locationLabel, summary, nameSuffix }: MaterialLibraryCardCopyProps) {
-  const counts = locationLabel === undefined ? null : group.contentMode === 'modules'
-    ? `${group.moduleCount ?? 0} 个素材库 · ${group.aggregateEnabledCount ?? 0} 条可用素材`
-    : `${group.enabledCount ?? 0} 可用 / ${group.itemCount} 条素材`
+  const counts = locationLabel === undefined ? null : materialLibraryCountLabel(group)
   return (
     <span className="material-library-card-copy">
       <span className="material-library-card-title-line">

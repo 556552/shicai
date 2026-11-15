@@ -1,3 +1,4 @@
+import { canStoreMaterialItems } from '../../shared/materialHierarchy.mjs'
 import type { ComponentProps, MouseEvent, RefObject } from 'react'
 import { formatTextStats, type AppData, type AppSettings, type DbConfig, type LastSave, type MaterialGroup, type MaterialItem } from './appSupport'
 import type { useMaterialBatchState, useMaterialComposerState } from './appStateHelpers'
@@ -179,6 +180,7 @@ export function createAppMaterialsRoutePresenter({
       onCreateCategory: libraryActions.createMaterialCategory,
       onCreateGroup: libraryActions.createMaterialGroup,
       onMoveGroup: libraryActions.moveMaterialGroup,
+      onChangeGroupMode: libraryActions.changeMaterialGroupMode,
       onCopyGroup: libraryActions.copyMaterialGroup,
       onArchiveGroup: libraryActions.requestArchiveGroup,
       onRestoreArchivedGroup: libraryActions.restoreArchivedMaterialGroup,
@@ -245,7 +247,7 @@ export function createAppMaterialsRoutePresenter({
         onUpdateComplexDraftTitle: composerActions.updateComplexDraftTitle,
       },
       tools: selectedGroup ? {
-        groups: materialGroups.filter((group) => group.contentMode !== 'modules'),
+        groups: materialGroups.filter(canStoreMaterialItems),
         selectedGroupId: runtime.selectedGroupId,
         selectedCount: batch.selectedItemIds.size,
         currentItemCount: currentItems.length,

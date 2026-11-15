@@ -40,6 +40,7 @@ function mapGenerationSourceScope(scope, maps, backup) {
   }
   const options = Object.fromEntries(['includeDescendants', 'includeModules']
     .filter((key) => typeof scope[key] === 'boolean').map((key) => [key, scope[key]]))
+  if (scope.version === 2) { options.version = 2; options.contentScope = scope.contentScope === 'subtree' ? 'subtree' : 'self' }
   if (scope.itemSelection?.mode === 'selected') options.itemSelection = {
     mode: 'selected', [`item${arraySuffix}`]: mapReferences('item', references(scope.itemSelection, 'item', 'item')),
   }
@@ -66,6 +67,21 @@ function mapGenerationSourceScope(scope, maps, backup) {
           }
           delete next[`${field}${backup ? 'Ids' : 'BackupIds'}`]
         }
+      }
+      if (path.version === 2) {
+        if (!Array.isArray(path.steps) || !path.steps.length) missing = true
+        else next.steps = path.steps.map((step) => {
+          const mapped = { ...step }
+          for (const key of ['group', 'parentGroup']) {
+            mapped[`${key}${suffix}`] = mapReference('group', reference(step, key, 'group'), key === 'parentGroup')
+            delete mapped[`${key}${backup ? 'Id' : 'BackupId'}`]
+          }
+          for (const key of ['candidate', 'drawn']) {
+            if (Object.hasOwn(step, `${key}Ids`) || Object.hasOwn(step, `${key}BackupIds`)) mapped[`${key}${arraySuffix}`] = mapReferences('group', references(step, key, 'group'), key === 'drawn')
+            delete mapped[`${key}${backup ? 'Ids' : 'BackupIds'}`]
+          }
+          return mapped
+        })
       }
       options.selectionPath = next
     }

@@ -1,13 +1,17 @@
-import { isMaterialGroupUsable } from '../../shared/materialHierarchy.mjs'
+import { canStoreMaterialItems, createMaterialGroupIndex, materialContentGroupIds } from '../../shared/materialHierarchy.mjs'
 import type { GenerationRuleSnapshot } from './appSupport'
 import type { ExtendedOutputFormat } from '../random'
 import type { GenerationSelectionPath } from './generationSelectionPath'
+import { isMaterialGenerationPathUsable } from '../../shared/materialGenerationPath.mjs'
 
 export type GenerationItemSelection = { mode: 'all' } | { mode: 'selected'; itemIds: number[] }
 
 export type { GenerationSelectionPath } from './generationSelectionPath'
 
 type GenerationSourceOptions = {
+  version?: 2
+  /** V2 显式区分自身与子树；缺省保留旧 includeModules 的一层含义。 */
+  contentScope?: 'self' | 'subtree'
   includeDescendants?: boolean
   includeModules?: boolean
   itemSelection?: GenerationItemSelection
@@ -35,7 +39,7 @@ export type GenerationPreset = {
   updatedAt: string
 }
 
-type SourceGroup = { id: number; categoryId?: number | null; enabledCount?: number; parentGroupId?: number | null; contentMode?: 'direct' | 'modules'; archived?: boolean; deletedAt?: string | null }
+type SourceGroup = { id: number; categoryId?: number | null; enabledCount?: number; parentGroupId?: number | null; contentMode?: 'direct' | 'modules' | 'mixed'; archived?: boolean; deletedAt?: string | null }
 type SourceCategory = { id: number; name?: string; parentId?: number | null }
 
 /** Normalizes persisted and historical source scopes against the current workspace catalog. */
@@ -83,13 +87,16 @@ export function normalizeGenerationSourceScope(
 export function restoreGenerationSourceScope(value: unknown, groups: SourceGroup[], categories: SourceCategory[] = []) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null
   const source = value as GenerationSourceScope
-  const byId = new Map(groups.map((group) => [group.id, group]))
-  const usable = (id: number) => isMaterialGroupUsable(byId.get(id), byId)
+  if (source.version !== undefined && (source.version !== 2 || source.contentScope !== undefined && !['self', 'subtree'].includes(source.contentScope))) return null
+  const index = createMaterialGroupIndex(groups)
+  const usable = (id: number) => index.isUsable(id)
   if (source.kind === 'group' && !usable(source.groupId)) return null
   if (source.kind === 'custom' && (!Array.isArray(source.groupIds) || !source.groupIds.length || source.groupIds.some((id) => !usable(id)))) return null
   if (source.kind === 'category' && source.categoryId !== null && !categories.some((category) => category.id === source.categoryId)) return null
   if (!['group', 'custom', 'category', 'smartView'].includes(source.kind)) return null
   const path = source.selectionPath
+  if (path?.version === 2 && (!isMaterialGenerationPathUsable(path, groups, source.kind === 'group' ? source.groupId : undefined)
+    || path.steps?.some((step) => step.candidateIds !== undefined && (!Array.isArray(step.candidateIds) || step.candidateIds.some((id) => !usable(id)))))) return null
   if (path && (!usable(path.libraryId) || (path.moduleId != null && !usable(path.moduleId))
     || [path.libraryCandidateIds, path.moduleCandidateIds].some((ids) => ids !== undefined && (!Array.isArray(ids) || ids.some((id) => !usable(id)))))) return null
   const normalized = normalizeGenerationSourceScope(source, groups, categories)
@@ -125,13 +132,13 @@ export function generationSourceGroupIds(
   groupRatios: Record<number, number>,
   legacyGroupIds: ReadonlySet<number>,
 ) {
-  const byId = new Map(groups.map((group) => [group.id, group]))
-  const usableGroups = groups.filter((group) => isMaterialGroupUsable(group, byId))
+  const index = createMaterialGroupIndex(groups)
+  const usableGroups = groups.filter((group) => index.isUsable(group.id))
   const leafGroups = (roots: SourceGroup[]) => {
-    const ids = new Set(roots.map((group) => group.id))
-    return usableGroups.filter((group) => (
-      ids.has(group.id) && group.contentMode !== 'modules'
-    ) || (scope?.includeModules === true && group.parentGroupId != null && ids.has(group.parentGroupId)))
+    const ids = new Set(materialContentGroupIds(groups, roots.map((group) => group.id), {
+      scope: scope?.version === 2 ? scope.contentScope ?? 'self' : scope?.includeModules === true ? 'children' : 'self', includeSelf: true,
+    }))
+    return usableGroups.filter((group) => ids.has(group.id) && canStoreMaterialItems(group))
   }
   if (scope?.kind === 'category') {
     const categoryIds = scope.categoryId === null ? null : scope.includeDescendants === false
@@ -150,7 +157,7 @@ export function generationSourceGroupIds(
 
 /** 父库显式合池与分类/组合共用多库流程，页面、执行器和历史使用同一判定。 */
 export function isMixedGenerationSource(scope: GenerationSourceScope | null) {
-  return scope !== null && (scope.kind !== 'group' || scope.includeModules === true)
+  return scope !== null && (scope.kind !== 'group' || (scope.version === 2 ? scope.contentScope === 'subtree' : scope.includeModules === true))
 }
 
 /** 单库生成把历史挂到实际来源库；组合/大类/智能集合不绑定单一 groupId。 */
@@ -181,8 +188,10 @@ export function generationSourceName(
     return smartViews.find((view) => view.id === scope.smartViewId)?.name ?? '智能集合已失效'
   }
   const group = groups.find((entry) => entry.id === scope?.groupId)
-  const parent = groups.find((entry) => entry.id === group?.parentGroupId)
-  if (parent) return `${parent.name ?? '素材库'} › ${group?.name ?? '模块'}`
+  const index = createMaterialGroupIndex(groups)
+  const path = group ? index.pathIds(group.id).map((id) => index.byId.get(id)?.name ?? '素材库').join(' › ') : ''
+  if (scope?.version === 2 && scope.contentScope === 'subtree') return `${path || '素材库'} · 本库及全部子库`
+  if (group?.parentGroupId != null) return path
   if (scope?.includeModules && group?.contentMode === 'modules') return `${group.name ?? '素材库'} · 全部模块素材`
   return group?.name ?? '当前素材库'
 }
@@ -232,6 +241,7 @@ function normalizeSourceOptions(source: Record<string, unknown> | null): Generat
     ? [...new Set(value.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))] : []
   const path = source.selectionPath as GenerationSelectionPath | undefined
   return {
+    ...(source.version === 2 ? { version: 2 as const, contentScope: source.contentScope === 'subtree' ? 'subtree' as const : 'self' as const } : {}),
     ...(typeof source.includeDescendants === 'boolean' ? { includeDescendants: source.includeDescendants } : {}),
     ...(typeof source.includeModules === 'boolean' ? { includeModules: source.includeModules } : {}),
     ...(selection?.mode === 'selected' ? { itemSelection: { mode: 'selected' as const, itemIds: selectedIds(selection.itemIds) } }

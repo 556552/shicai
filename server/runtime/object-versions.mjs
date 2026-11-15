@@ -1,3 +1,4 @@
+import { normalizeMaterialGroupMode } from '../../shared/materialHierarchy.mjs'
 import { restoreMaterialGroupTree, validateMaterialGroupParent } from './material-hierarchy.mjs'
 import { parseJsonObject, parseJsonStringArray } from '../utils/json.mjs'
 import { assertQuoteValueFits } from '../utils/quote-values.mjs'
@@ -106,7 +107,7 @@ function materialGroupVersionSnapshot(row) {
     description: row.description ?? '',
     categoryId: row.category_id === null ? null : Number(row.category_id),
     parentGroupId: row.parent_group_id == null ? null : Number(row.parent_group_id),
-    contentMode: row.content_mode === 'modules' ? 'modules' : 'direct',
+    contentMode: normalizeMaterialGroupMode(row.content_mode),
     sortOrder: Number(row.sort_order ?? 0),
     archived: Number(row.archived ?? 0) !== 0,
     archivedAt: dateValue(row, 'archived_at'),

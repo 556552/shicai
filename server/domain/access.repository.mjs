@@ -1,4 +1,4 @@
-import { materialLeafGroupSql, usableMaterialGroupSql } from '../runtime/material-hierarchy.mjs'
+import { materialGroupDescendantIdsSql, materialLeafGroupSql, usableMaterialGroupSql } from '../runtime/material-hierarchy.mjs'
 import { normalizeMaterialGroupOrderIds } from '../../shared/materialGroupOrdering.mjs'
 import { rankSearchTexts } from '../search/lexical-ranking.mjs'
 import { runDocumentTask } from '../runtime/document-task-client.mjs'
@@ -71,7 +71,7 @@ async function replayMaterialGroupPin(conn, previous, { groupId, pinned }) {
 }
 
 async function replayMaterialGroupRemoval(conn, previous, { groupId }) {
-  const [groups] = await conn.execute(`SELECT g.id, (${usableMaterialGroupSql()}) AS usable FROM material_groups g WHERE g.id = ? OR g.parent_group_id = ?`, [groupId, groupId])
+  const [groups] = await conn.execute(`SELECT g.id, (${usableMaterialGroupSql()}) AS usable FROM material_groups g WHERE g.id IN (${materialGroupDescendantIdsSql()})`, [groupId])
   // 删除响应之后也可能已有设备恢复该库；这时保留最新顺序与置顶。
   if (groups.some((group) => Number(group.id) === groupId && Number(group.usable) === 1)) return {}
   const removedIds = new Set([groupId, ...groups.filter((group) => Number(group.usable) !== 1).map((group) => Number(group.id))])

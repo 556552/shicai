@@ -1,6 +1,6 @@
 import { loadArchivedMaterialGroups } from '../runtime/material-archive-query.mjs'
 import { createMaterialGroupHierarchyCommands } from '../runtime/material-group-hierarchy-commands.mjs'
-import { usableMaterialGroupSql, materialLeafGroupSql } from '../runtime/material-hierarchy.mjs'
+import { lockMaterialContentGroups, usableMaterialGroupSql, materialLeafGroupSql } from '../runtime/material-hierarchy.mjs'
 import {
   mutationRequestAlreadyApplied,
   mutationRequestHash,
@@ -306,7 +306,7 @@ export function createMaterialsRepository(ctx) {
     async restore_recycle_entry(payload, req) {
       const targetType = `${payload.targetType ?? ''}`.trim()
       const targetId = Number(payload.targetId)
-      return withConfiguredConn(async (conn) => {
+      return withConfiguredConn((conn) => withNamedLock(conn, 'rts-material-group-hierarchy', 15, async () => {
         const actor = actorLabel(req, payload)
         await conn.beginTransaction()
         try {
@@ -329,7 +329,7 @@ export function createMaterialsRepository(ctx) {
           message: '已从回收站恢复',
           data: await appData(payload.groupId ?? null),
         }
-      })
+      }))
     },
 
     async load_operation_journal(payload) {
@@ -524,6 +524,7 @@ export function createMaterialsRepository(ctx) {
     async archive_group(payload, req) { return hierarchyCommands.archive_group(payload, req) },
     async delete_group(payload, req) { return hierarchyCommands.delete_group(payload, req) },
     async move_material_group(payload, req) { return hierarchyCommands.move_material_group(payload, req) },
+    async set_group_content_mode(payload, req) { return hierarchyCommands.set_group_content_mode(payload, req) },
     async create_material_category(payload, req) {
       const name = nonEmptyName(payload.name, '大类名称')
       const parentId = payload.parentId === null || payload.parentId === undefined ? null : Number(payload.parentId)
@@ -772,6 +773,9 @@ export function createMaterialsRepository(ctx) {
         if (sourceRows.length !== sourceGroupIds.length) throw new Error('源素材库不存在')
         await conn.beginTransaction()
         try {
+          await lockMaterialContentGroups(conn, [targetGroupId, ...sourceGroupIds])
+          const [lockedGroups] = await conn.query(`SELECT g.id FROM material_groups g WHERE g.id IN (${[targetGroupId, ...sourceGroupIds].map(() => '?').join(',')}) AND ${materialLeafGroupSql()} ORDER BY g.id FOR UPDATE`, [targetGroupId, ...sourceGroupIds])
+          if (lockedGroups.length !== sourceGroupIds.length + 1) throw new Error('素材库已变化，请刷新后重试')
           await mergeGroupFieldSchema(conn, targetGroupId, sourceGroupIds)
           const [result] = await conn.query(
             `UPDATE material_items
@@ -780,10 +784,13 @@ export function createMaterialsRepository(ctx) {
             [targetGroupId, ...sourceGroupIds],
           )
           const movedFileCount = await moveLibraryFilesForGroups(conn, sourceGroupIds, targetGroupId)
-          if (payload.archiveSources !== false) {
+          const [parentRows] = await conn.query(`SELECT DISTINCT parent_group_id FROM material_groups WHERE parent_group_id IN (${placeholders})`, sourceGroupIds)
+          const parents = new Set(parentRows.map((group) => Number(group.parent_group_id)))
+          const archiveIds = sourceGroupIds.filter((groupId) => !parents.has(groupId))
+          if (payload.archiveSources !== false && archiveIds.length) {
             await conn.query(
-              `UPDATE material_groups SET archived = 1, archived_at = CURRENT_TIMESTAMP WHERE id IN (${placeholders}) AND deleted_at IS NULL`,
-              sourceGroupIds,
+              `UPDATE material_groups SET archived = 1, archived_at = CURRENT_TIMESTAMP WHERE id IN (${archiveIds.map(() => '?').join(',')}) AND deleted_at IS NULL`,
+              archiveIds,
             )
           }
           await syncMaterialGroupTags(conn, targetGroupId)
@@ -950,10 +957,9 @@ export function createMaterialsRepository(ctx) {
         await conn.beginTransaction()
         try {
           const [groupRows] = await conn.execute(
-            `SELECT g.id FROM material_groups g WHERE g.id = ? AND g.content_mode = 'direct' AND ${usableMaterialGroupSql('g', true)} FOR UPDATE`,
+            `SELECT g.id FROM material_groups g WHERE g.id = ? AND g.content_mode IN ('direct', 'mixed') AND ${usableMaterialGroupSql('g', true)} FOR UPDATE`,
             [groupId],
           )
-          if (!groupRows.length) throw new Error('素材库不存在')
           const alreadyApplied = await mutationRequestAlreadyApplied(conn, { requestId, commandName: 'add_items', requestHash })
           const receipt = await loadMaterialBatchReceipt(conn, requestId, requestHash)
           if (receipt || alreadyApplied) {
@@ -962,6 +968,8 @@ export function createMaterialsRepository(ctx) {
             return receipt ?? { message: '保存请求已处理', insertedIds, insertedValues }
           }
 
+          await lockMaterialContentGroups(conn, [groupId], { allowArchivedRoot: true })
+          if (!groupRows.length) throw new Error('素材库不存在')
           let values = lines
           if (payload.autoDeduplicate) {
             // 按行与导入/复杂纯文本沿用两种哈希，兼容已有记录且查询始终有界。
@@ -1174,7 +1182,7 @@ export function createMaterialsRepository(ctx) {
             }
           }
           const [groupRows] = await conn.execute(
-            `SELECT g.id, g.field_schema_json, g.archived FROM material_groups g WHERE g.id = ? AND g.content_mode = 'direct' AND ${usableMaterialGroupSql('g', true)} FOR UPDATE`,
+            `SELECT g.id, g.field_schema_json, g.archived FROM material_groups g WHERE g.id = ? AND g.content_mode IN ('direct', 'mixed') AND ${usableMaterialGroupSql('g', true)} FOR UPDATE`,
             [groupId],
           )
           // 早读未命中时首个请求可能仍持有库锁；取得锁后先确认它刚提交的回执。
@@ -1186,6 +1194,7 @@ export function createMaterialsRepository(ctx) {
           }
           if (!groupRows.length) throw new Error('素材库不存在')
           if (payload.clipboardScope && groupRows[0].archived) throw new Error('素材库已归档，请选择其他素材库；草稿仍保留')
+          await lockMaterialContentGroups(conn, [groupId], { allowArchivedRoot: !payload.clipboardScope })
           const fieldSchema = normalizeMaterialFieldSchema(parseJsonObject(groupRows[0].field_schema_json))
           const seen = new Set()
           const candidateEntries = []
@@ -2019,6 +2028,7 @@ export function createMaterialsRepository(ctx) {
         const hasGroupId = Number.isFinite(groupId) && groupId > 0
         await conn.beginTransaction()
         try {
+          await lockMaterialContentGroups(conn, [targetGroupId])
           const [sourceItemRows] = await conn.query(
             `SELECT id, group_id
              FROM material_items

@@ -13,6 +13,9 @@ const unitTests = [
   'src/modules/generationNodeSelection.test.ts',
   'src/modules/generationHierarchyStage.test.ts',
   'src/modules/generationSelectionPath.test.ts',
+  'src/modules/generationMultilevel.test.ts',
+  'src/modules/materialLibraryOutline.test.ts',
+  'src/modules/temporaryMaterialModeReceipts.test.ts',
   'src/modules/historyRuleRestore.test.ts',
   'src/modules/useGenerationPresetActions.test.ts',
   'src/imageViewerNavigation.test.ts',
@@ -20,11 +23,17 @@ const unitTests = [
 const serverTests = [
   'server/runtime/material-hierarchy-generation.test.mjs',
   'server/runtime/material-hierarchy.test.mjs',
+  'server/runtime/material-hierarchy-concurrency.test.mjs',
+  'shared/materialGroupTree.test.mjs',
+  'server/runtime/library-file-hierarchy-backup.test.mjs',
   'server/runtime/generation-preset.integration.test.mjs',
   'server/runtime/recycle-bin.test.mjs',
   'server/runtime/material-archive-query.test.mjs',
 ]
 const browserCases = {
+  'tests/e2e/material-multilevel-management.spec.ts': ['mixed libraries retain own materials', 'switching an empty mixed library'],
+  'tests/e2e/generator-multilevel.spec.ts': ['mixed libraries retain own content'],
+  'tests/e2e/material-multilevel.spec.ts': ['temporary saving traverses twelve', 'an existing content-only library gains child capability'],
   'tests/e2e/generator-node-sources.spec.ts': [
     'selected categories produce categories', 'explicit large and small libraries',
     'six same-level libraries', 'a narrow picker',

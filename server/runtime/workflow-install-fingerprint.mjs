@@ -8,7 +8,7 @@ export function groupInstallFingerprint(sha256, row) {
     fieldSchemaJson: row.field_schema_json ?? null,
     archived: Number(row.archived ?? 0),
     parentGroupId: row.parent_group_id == null ? null : Number(row.parent_group_id),
-    contentMode: row.content_mode === 'modules' ? 'modules' : 'direct',
+    contentMode: row.content_mode ?? 'direct',
     // 空说明沿用旧指纹；新增说明也属于用户修改，撤销时必须保留素材库。
     ...(row.description ? { description: row.description } : {}),
   }))

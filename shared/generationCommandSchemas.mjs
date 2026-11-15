@@ -56,6 +56,11 @@ function validateRandomFilters(value) {
 
 export function validateGenerationSourceOptions(source) {
   const options = {}
+  if (source.version !== undefined) {
+    if (source.version !== 2) throw new Error('生成范围版本不支持')
+    options.version = 2
+    options.contentScope = allowedValue(source.contentScope, new Set(['self', 'subtree']), '素材范围', 'self')
+  }
   for (const key of ['includeDescendants', 'includeModules']) {
     if (source[key] !== undefined) options[key] = optionalBoolean(source[key], key)
   }
@@ -70,8 +75,28 @@ export function validateGenerationSourceOptions(source) {
     const next = { categoryId: nullablePositiveInteger(path.categoryId, '分类 ID'), libraryId: positiveInteger(path.libraryId, '来源素材库 ID') }
     if (Object.hasOwn(path, 'libraryCategoryId')) next.libraryCategoryId = nullablePositiveInteger(path.libraryCategoryId, '抽库来源分类 ID')
     if (path.libraryIncludeDescendants !== undefined) next.libraryIncludeDescendants = optionalBoolean(path.libraryIncludeDescendants, '抽库包含子分类')
-    if (path.libraryContentMode !== undefined) next.libraryContentMode = allowedValue(path.libraryContentMode, new Set(['direct', 'modules', 'all']), '抽库内容模式', 'modules')
+    if (path.libraryContentMode !== undefined) next.libraryContentMode = allowedValue(path.libraryContentMode, new Set(['direct', 'modules', 'mixed', 'all']), '抽库内容模式', 'modules')
     if (path.moduleId != null) next.moduleId = positiveInteger(path.moduleId, '来源模块 ID')
+    if (path.version !== undefined) {
+      if (path.version !== 2 || !Array.isArray(path.steps) || !path.steps.length) throw new Error('层级生成路径版本或步骤不正确')
+      next.version = 2
+      next.steps = path.steps.map((value) => {
+        const step = plainObject(value, '生成路径步骤')
+        const normalized = { groupId: positiveInteger(step.groupId, '步骤素材库 ID'), parentGroupId: nullablePositiveInteger(step.parentGroupId, '步骤父素材库 ID'),
+          selection: allowedValue(step.selection, new Set(['manual', 'random']), '步骤选择方式', 'manual') }
+        for (const key of ['candidateIds', 'drawnIds']) if (step[key] !== undefined) {
+          const ids = positiveIntegerArray(step[key], key, key === 'drawnIds' ? MAX_GENERATION_COUNT : MAX_ARRAY_LENGTH)
+          normalized[key] = key === 'drawnIds' ? ids : [...new Set(ids)]
+        }
+        for (const key of ['seed', 'poolHash', 'sourceSignature']) if (step[key] !== undefined) normalized[key] = optionalString(step[key], key, 200)
+        if (step.count !== undefined) normalized.count = boundedInteger(step.count, '步骤抽取数量', 1, MAX_GENERATION_COUNT, 1)
+        if (step.allowRepeat !== undefined) normalized.allowRepeat = optionalBoolean(step.allowRepeat, '步骤允许重复')
+        return normalized
+      })
+      const seen = new Set()
+      if (next.steps.some((step, position) => { const duplicate = seen.has(step.groupId); seen.add(step.groupId); return duplicate || step.parentGroupId !== (position ? next.steps[position - 1].groupId : null) })
+        || next.steps[0].groupId !== next.libraryId || next.moduleId != null && next.steps.at(-1).groupId !== next.moduleId) throw new Error('生成路径步骤必须是连续且无循环的父子链')
+    }
     for (const key of ['libraryCandidateIds', 'moduleCandidateIds', 'libraryDrawnIds', 'moduleDrawnIds']) {
       if (path[key] !== undefined) {
         const ids = positiveIntegerArray(path[key], key, key.includes('Drawn') ? MAX_GENERATION_COUNT : MAX_ARRAY_LENGTH)
@@ -159,7 +184,7 @@ function validateGenerateMaterialNodeSelection(payload) {
     normalizedSource = scope.kind === 'category' ? {
       kind: 'category', categoryId: nullablePositiveInteger(scope.categoryId, '分类 ID'),
       includeDescendants: booleanValue(scope.includeDescendants, '包含子分类', true),
-      contentMode: allowedValue(scope.contentMode, new Set(['direct', 'modules', 'all']), '素材库内容模式', 'modules'),
+      contentMode: allowedValue(scope.contentMode, new Set(['direct', 'modules', 'mixed', 'all']), '素材库内容模式', 'modules'),
     } : { kind: 'library', groupId: positiveInteger(scope.groupId, '父素材库 ID') }
   }
   return {

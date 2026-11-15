@@ -26,25 +26,29 @@ export function orderMaterialGroups<T extends { id: number }>(
   return [...ordered, ...remaining.values()]
 }
 
-/** 父库与同级模块各自沿用输入顺序。父库被筛掉时，匹配的模块仍可独立显示。 */
+/** 同级沿用输入顺序；父库被筛掉时仍展示匹配项，迭代遍历支持任意深度并防止循环。 */
 export function materialGroupHierarchyRows<T extends { id: number; parentGroupId?: number | null }>(groups: readonly T[]) {
-  const parentIds = new Set(groups.filter((group) => group.parentGroupId == null).map((group) => group.id))
-  const modulesByParent = new Map<number, T[]>()
+  const ids = new Set(groups.map((group) => group.id))
+  const children = new Map<number, T[]>()
   const roots: T[] = []
   for (const group of groups) {
-    const parentId = group.parentGroupId
-    if (parentId == null || !parentIds.has(parentId)) {
-      roots.push(group)
-      continue
+    if (group.parentGroupId == null || !ids.has(group.parentGroupId)) roots.push(group)
+    else {
+      const siblings = children.get(group.parentGroupId) ?? []
+      siblings.push(group); children.set(group.parentGroupId, siblings)
     }
-    const modules = modulesByParent.get(parentId) ?? []
-    modules.push(group)
-    modulesByParent.set(parentId, modules)
   }
-  return roots.flatMap((group) => [
-    { group, nested: false },
-    ...(modulesByParent.get(group.id) ?? []).map((module) => ({ group: module, nested: true })),
-  ])
+  const rows: Array<{ group: T; nested: boolean }> = []
+  const visited = new Set<number>()
+  const pending = roots.map((group) => ({ group, nested: false })).reverse()
+  while (pending.length) {
+    const current = pending.pop()!
+    if (visited.has(current.group.id)) continue
+    visited.add(current.group.id); rows.push(current)
+    const descendants = children.get(current.group.id) ?? []
+    for (let index = descendants.length - 1; index >= 0; index -= 1) pending.push({ group: descendants[index], nested: true })
+  }
+  return rows
 }
 
 export function materialGroupReorder(

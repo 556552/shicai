@@ -1,4 +1,4 @@
-import { materialLeafGroupSql } from '../runtime/material-hierarchy.mjs'
+import { lockMaterialContentGroups, materialLeafGroupSql } from '../runtime/material-hierarchy.mjs'
 import { loadImportAssetPage, readImportAssetPage } from '../runtime/import-asset-page.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { link, unlink } from 'node:fs/promises'
@@ -304,6 +304,13 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
       const sourceFileSize = numberOrZero(payload.sourceFileSize)
       const sourceFileHash = `${payload.sourceFileHash ?? ''}`.trim().slice(0, 64)
       return withConfiguredConn(async (conn) => {
+        await conn.beginTransaction()
+        try {
+        if (targetGroupId) {
+          await lockMaterialContentGroups(conn, [targetGroupId])
+          const [targets] = await conn.execute(`SELECT g.id FROM material_groups g WHERE g.id = ? AND ${materialLeafGroupSql()} FOR UPDATE`, [targetGroupId])
+          if (!targets.length) throw new Error('目标素材库不存在')
+        }
         if (targetGroupId && !(await groupExists(conn, targetGroupId))) throw new Error('目标素材库不存在')
         const expectedTotalCount = numberOrZero(payload.totalCount)
         const [existingRows] = await conn.execute('SELECT id FROM import_sessions WHERE session_key = ? LIMIT 1', [sessionKey])
@@ -319,6 +326,7 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
           ) {
             throw new Error('导入任务编号已被不同内容使用')
           }
+          await conn.commit()
           return existing
         }
         const [insertResult] = await conn.execute(
@@ -355,10 +363,13 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
           ) {
             throw new Error('导入任务编号已被不同内容使用')
           }
+          await conn.commit()
           return existing
         }
         await writeImportAudit(conn, sessionId, 'create', null, rows[0].status, payload)
+        await conn.commit()
         return loadImportSession(conn, sessionId)
+        } catch (error) { await conn.rollback(); throw error }
       })
     },
 
@@ -980,9 +991,10 @@ export function createImportsRepository(ctx, { prepareBatch = prepareImportAsset
           ...new Set(items.map((item) => item.targetGroupId || defaultGroupId).filter(Boolean)),
         ]
         if (targetGroupIds.length) {
+          await lockMaterialContentGroups(conn, targetGroupIds)
           const [groupRows] = await conn.query(
             `SELECT g.id FROM material_groups g
-             WHERE g.id IN (${targetGroupIds.map(() => '?').join(',')}) AND ${materialLeafGroupSql()}`,
+             WHERE g.id IN (${targetGroupIds.map(() => '?').join(',')}) AND ${materialLeafGroupSql()} ORDER BY g.id FOR UPDATE`,
             targetGroupIds,
           )
           const existingGroupIds = new Set(groupRows.map((row) => Number(row.id)))

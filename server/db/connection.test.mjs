@@ -13,12 +13,21 @@ const deferred = () => {
   return { promise, resolve, reject }
 }
 
-function runtime({ connect, query, execute, destroy } = {}) {
-  const stats = { connects: 0, releases: 0, destroys: 0, ends: 0, driverQueued: 0, options: null }
+function runtime({ connect, query, execute, destroy, initialize } = {}) {
+  const stats = { connects: 0, initializations: 0, releases: 0, destroys: 0, ends: 0, driverQueued: 0, options: null }
   let busy = false
   const driverQueue = []
   const raw = {
-    query: query || (async () => [[{ ok: 1 }]]),
+    connection: {},
+    query(statement, values) {
+      const sql = typeof statement === 'string' ? statement : statement.sql
+      // 真实工厂先设置会话；初始化不能进入测试刻意挂起的业务 SQL 驱动。
+      if (sql === 'SET SESSION cte_max_recursion_depth = 4294967295') {
+        stats.initializations += 1
+        return initialize ? initialize.call(this, statement, values) : Promise.resolve([{}])
+      }
+      return query ? query.call(this, statement, values) : Promise.resolve([[{ ok: 1 }]])
+    },
     execute: execute || (async () => [[{ ok: 1 }]]),
     async beginTransaction() {}, async commit() {}, async rollback() {},
     release() {
@@ -26,7 +35,7 @@ function runtime({ connect, query, execute, destroy } = {}) {
       if (driverQueue.length) { stats.driverQueued -= 1; driverQueue.shift().resolve(raw) }
       else busy = false
     },
-    destroy() { stats.destroys += 1; busy = false; destroy?.() },
+    destroy() { stats.destroys += 1; busy = false; raw.connection = {}; destroy?.() },
   }
   const driver = {
     getConnection() {
@@ -269,5 +278,49 @@ test('acquisition and command timeouts from the MySQL factories are attributed e
     assert.equal(metrics.queryTimeoutCount, 1)
   }, { sampleRate: 1 })
   held.release()
+  await pool.end()
+})
+
+test('hierarchy session initialization runs once per physical connection and ordinary failure frees admission', async () => {
+  const failure = Object.assign(new Error('session setup failed'), { code: 'ER_UNKNOWN_SYSTEM_VARIABLE' })
+  let calls = 0
+  const { pool, stats } = runtime({ initialize: async (statement) => {
+    assert.equal(statement.timeout, 100, 'session setup keeps the query timeout')
+    if (++calls === 1) throw failure
+    return [{}]
+  } })
+  const failed = assert.rejects(pool.getConnection(), (error) => error === failure)
+  const pending = pool.getConnection()
+  await failed
+  const connection = await pending
+  assert.equal(stats.destroys, 1)
+  assert.equal(stats.initializations, 2)
+  connection.release()
+  const reused = await pool.getConnection()
+  assert.equal(stats.initializations, 2, 'a reused physical connection keeps its established session setting')
+  reused.release()
+  await pool.end()
+})
+
+test('initialization timeout is attributed to acquisition once and keeps its original error', async () => {
+  const failure = Object.assign(new Error('session setup timeout'), { code: 'PROTOCOL_SEQUENCE_TIMEOUT' })
+  const { pool, stats } = runtime({ initialize: async () => { throw failure } })
+  await withDatabaseRequestMetrics('session-timeout', async () => {
+    await assert.rejects(pool.getConnection(), (error) => error === failure)
+    const metrics = snapshotDatabaseRequestMetrics()
+    assert.equal(metrics.acquireCount, 1)
+    assert.equal(metrics.acquireErrorCount, 1)
+    assert.equal(metrics.acquireTimeoutCount, 1)
+    assert.equal(metrics.queryCount, 0, 'initialization is part of acquisition, not a second business query')
+  }, { sampleRate: 1 })
+  assert.equal(stats.destroys, 1)
+  await pool.end()
+})
+
+test('failed initialization cleanup cannot replace the session error', async () => {
+  const failure = new Error('session setup failed')
+  const { pool, stats } = runtime({ initialize: async () => { throw failure }, destroy: () => { throw new Error('cleanup failed') } })
+  await assert.rejects(pool.getConnection(), (error) => error === failure)
+  assert.equal(stats.destroys, 1)
   await pool.end()
 })

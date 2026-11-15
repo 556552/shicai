@@ -2,6 +2,7 @@ import { type ReactNode, useId, useRef, useState } from 'react'
 import { DialogPortal, NativeButton, NativeDialog, NativeTextField } from '../ui/native'
 
 export type MaterialLibraryCreateDialogProps = {
+  title?: string
   name: string
   onNameChange: (name: string) => void
   onCreate: (name: string) => Promise<boolean>
@@ -18,7 +19,7 @@ export type MaterialLibraryCreateDialogProps = {
 
 /** 各入口只提供创建后的业务操作，桌面与手机共用表单、关闭保护和失败重试。 */
 export function MaterialLibraryCreateDialog({
-  name, onNameChange, onCreate, onClose, busy = false, disabled = false, nameReadOnly = false,
+  title = '创建素材库', name, onNameChange, onCreate, onClose, busy = false, disabled = false, nameReadOnly = false,
   submitLabel = '创建并打开', description, nameHint = '名称可以稍后修改', beforeName, children,
 }: MaterialLibraryCreateDialogProps) {
   const nameHelpId = useId()
@@ -49,8 +50,8 @@ export function MaterialLibraryCreateDialog({
   return <DialogPortal><NativeDialog
     className="material-library-create-dialog workspace-form-dialog"
     overlayClassName="workspace-form-dialog-overlay"
-    label="创建素材库"
-    title="创建素材库"
+    label={title}
+    title={title}
     description={description}
     aria-busy={pending}
     data-dialog-busy={pending}

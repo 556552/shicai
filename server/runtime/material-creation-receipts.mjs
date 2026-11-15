@@ -26,3 +26,17 @@ export async function loadCreatedMaterialAppData(load) {
     throw error
   }
 }
+
+/** 修改也重放首次结果，避免超时重试覆盖另一设备随后完成的修改。 */
+export async function withMaterialCommandReceipt(conn, commandName, clientRequestId, payload, mutate) {
+  const requestId = normalizeClientRequestId(clientRequestId)
+  if (!requestId) return mutate()
+  const requestHash = mutationRequestHash({ commandName, ...payload })
+  const applied = await mutationRequestAlreadyApplied(conn, { requestId, commandName, requestHash })
+  const receipt = await loadMaterialBatchReceipt(conn, requestId, requestHash)
+  if (receipt) return receipt
+  if (applied) throw httpError('操作回执已不可用，请刷新后确认结果', 503)
+  const result = await mutate()
+  await saveMaterialBatchReceipt(conn, requestId, requestHash, result)
+  return result
+}

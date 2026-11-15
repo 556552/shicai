@@ -1,15 +1,44 @@
-/** 模块只允许一层；所有读写入口共用父库可用性，避免归档父库后模块仍能被抽取。 */
+import { chunk, SQL_BATCH_SIZE } from '../utils/sql-batch.mjs'
+import { createMaterialGroupIndex, normalizeMaterialGroupMode } from '../../shared/materialHierarchy.mjs'
+
+/** 从有效根库向下展开，孤立节点与循环不会进入候选；同一查询共享窄字段集合。 */
 export function usableMaterialGroupSql(alias = 'g', allowArchivedRoot = false) {
-  return `${alias}.deleted_at IS NULL AND ${allowArchivedRoot ? `(${alias}.archived = 0 OR ${alias}.parent_group_id IS NULL)` : `${alias}.archived = 0`} AND (${alias}.parent_group_id IS NULL OR EXISTS (SELECT 1 FROM material_groups hierarchy_parent WHERE hierarchy_parent.id = ${alias}.parent_group_id AND hierarchy_parent.parent_group_id IS NULL AND hierarchy_parent.content_mode = 'modules' AND hierarchy_parent.deleted_at IS NULL AND hierarchy_parent.archived = 0))`
+  return `${alias}.deleted_at IS NULL AND ${allowArchivedRoot ? `(${alias}.archived = 0 OR ${alias}.parent_group_id IS NULL)` : `${alias}.archived = 0`} AND ${alias}.id IN (WITH RECURSIVE material_hierarchy_available (id, content_mode, archived) AS (
+    SELECT id, content_mode, archived FROM material_groups
+    WHERE parent_group_id IS NULL AND deleted_at IS NULL ${allowArchivedRoot ? '' : 'AND archived = 0'}
+      AND content_mode IN ('direct', 'modules', 'mixed')
+    UNION
+    SELECT child.id, child.content_mode, child.archived FROM material_groups child
+    INNER JOIN material_hierarchy_available parent ON child.parent_group_id = parent.id
+    WHERE child.deleted_at IS NULL AND child.archived = 0 AND parent.archived = 0
+      AND parent.content_mode IN ('modules', 'mixed') AND child.content_mode IN ('direct', 'modules', 'mixed')
+  ) SELECT id FROM material_hierarchy_available)`
 }
 
+/** 保留历史函数名供内容读取入口复用；混合库也能直接承载素材。 */
 export function materialLeafGroupSql(alias = 'g') {
-  return `${usableMaterialGroupSql(alias)} AND ${alias}.content_mode = 'direct'`
+  return `${usableMaterialGroupSql(alias)} AND ${alias}.content_mode IN ('direct', 'mixed')`
 }
 
-/** 原文件功能继续允许读取归档的普通根库；模块必须自身与父库均可用。 */
+/** 原文件沿用归档根库可读的既有规则，后代仍须全部祖先可用。 */
 export function materialFileGroupSql(alias = 'g') {
-  return `${usableMaterialGroupSql(alias, true)} AND ${alias}.content_mode = 'direct'`
+  return `${usableMaterialGroupSql(alias, true)} AND ${alias}.content_mode IN ('direct', 'mixed')`
+}
+
+/** UNION 以 ID 去重，也使损坏数据中的环终止；不拼接整条路径或固定业务层数。 */
+export function materialGroupDescendantIdsSql(rootSql = '?') {
+  return `WITH RECURSIVE material_hierarchy_descendants (id) AS (
+    SELECT id FROM material_groups WHERE id = ${rootSql}
+    UNION SELECT child.id FROM material_groups child
+    INNER JOIN material_hierarchy_descendants parent ON child.parent_group_id = parent.id
+  ) SELECT id FROM material_hierarchy_descendants`
+}
+
+export async function loadMaterialGroupSubtree(conn, id, { includeDeleted = false, forUpdate = false, columns = 'g.*' } = {}) {
+  const [rows] = await conn.execute(`SELECT ${columns} FROM material_groups g
+    WHERE g.id IN (${materialGroupDescendantIdsSql()}) ${includeDeleted ? '' : 'AND g.deleted_at IS NULL'}
+    ORDER BY g.id${forUpdate ? ' FOR UPDATE' : ''}`, [id])
+  return rows
 }
 
 export async function assertMaterialLeafGroup(conn, id) {
@@ -18,29 +47,73 @@ export async function assertMaterialLeafGroup(conn, id) {
 }
 
 export async function validateMaterialGroupParent(conn, parentGroupId, contentMode = 'direct', groupId = null) {
+  if (!normalizeMaterialGroupMode(contentMode)) throw new Error('素材库形式不正确')
   if (parentGroupId === null || parentGroupId === undefined) return null
   const id = Number(parentGroupId)
   if (id === Number(groupId)) throw new Error('素材库不能移动到自身')
-  if (contentMode !== 'direct') throw new Error('模块式素材库不能作为子模块')
-  const [rows] = await conn.execute(`SELECT g.id, g.category_id FROM material_groups g WHERE g.id = ? AND g.parent_group_id IS NULL AND g.content_mode = 'modules' AND ${usableMaterialGroupSql()}`, [id])
-  if (!rows.length) throw new Error('目标父库不存在、不可用或不是模块式素材库')
+  const [rows] = await conn.execute(`SELECT g.id, g.category_id FROM material_groups g
+    WHERE g.id = ? AND g.content_mode IN ('modules', 'mixed') AND ${usableMaterialGroupSql()} FOR UPDATE`, [id])
+  if (!rows.length) throw new Error('目标父库不存在、不可用或不能包含子素材库')
+  if (groupId != null) {
+    const [cycle] = await conn.execute(`SELECT id FROM material_groups WHERE id = ? AND id IN (${materialGroupDescendantIdsSql()})`, [id, groupId])
+    if (cycle.length) throw new Error('素材库不能移动到自身的子素材库中')
+  }
   return rows[0]
 }
 
-// 目录投影与客户端候选共用纯业务策略，SQL 与事务仍留在服务端。
 export { projectMaterialGroupHierarchy } from '../../shared/materialHierarchy.mjs'
 
-/** 恢复父库只恢复同轮级联删除的模块，既有单独删除的模块继续留在回收站。 */
+/** 一次读取祖先及关联删除记录；只恢复此次需要的祖先和同轮删除，保留独立归档/删除。 */
 export async function restoreMaterialGroupTree(conn, id) {
-  const [rows] = await conn.execute('SELECT id, parent_group_id, deleted_at FROM material_groups WHERE id = ?', [id])
-  if (!rows.length) throw new Error('素材库不存在')
-  const parentId = rows[0].parent_group_id == null ? null : Number(rows[0].parent_group_id)
-  let restoredParents = 0
-  if (parentId !== null) {
-    const [parents] = await conn.execute('SELECT id, deleted_at FROM material_groups WHERE id = ?', [parentId])
-    if (!parents.length) throw new Error('父素材库不存在，无法恢复模块')
-    if (parents[0].deleted_at !== null) restoredParents = await restoreMaterialGroupTree(conn, parentId)
+  const [ancestors] = await conn.execute(`WITH RECURSIVE material_hierarchy_ancestors (id, parent_group_id) AS (
+    SELECT id, parent_group_id FROM material_groups WHERE id = ?
+    UNION SELECT parent.id, parent.parent_group_id FROM material_groups parent
+    INNER JOIN material_hierarchy_ancestors child ON parent.id = child.parent_group_id
+  ) SELECT g.id, g.parent_group_id, g.content_mode, g.deleted_at FROM material_groups g
+    WHERE g.id IN (SELECT id FROM material_hierarchy_ancestors) ORDER BY g.id FOR UPDATE`, [id])
+  const byId = new Map(ancestors.map((group) => [Number(group.id), group]))
+  if (!byId.has(Number(id))) throw new Error('素材库不存在')
+  const visited = new Set()
+  let current = byId.get(Number(id))
+  while (current) {
+    if (visited.has(Number(current.id))) throw new Error('素材库父链存在循环，无法恢复')
+    visited.add(Number(current.id))
+    if (current.parent_group_id == null) break
+    current = byId.get(Number(current.parent_group_id))
+    if (!current || !['modules', 'mixed'].includes(current.content_mode)) throw new Error('父素材库不存在或不能包含子素材库，无法恢复')
   }
-  const [result] = await conn.execute(`UPDATE material_groups SET deleted_at = NULL, deleted_by = NULL, deleted_with_parent_id = NULL WHERE deleted_at IS NOT NULL AND (id = ? OR (parent_group_id = ? AND deleted_with_parent_id = ?))`, [id, id, id])
-  return restoredParents + Number(result.affectedRows ?? 0)
+  const seeds = ancestors.filter((group) => group.deleted_at != null).map((group) => Number(group.id))
+  if (!seeds.length) return 0
+  const restored = new Set(seeds)
+  for (const batch of chunk(seeds, SQL_BATCH_SIZE)) {
+    const [rows] = await conn.query(`SELECT id FROM material_groups WHERE deleted_at IS NOT NULL AND deleted_with_parent_id IN (${batch.map(() => '?').join(',')}) FOR UPDATE`, batch)
+    rows.forEach((row) => restored.add(Number(row.id)))
+  }
+  let count = 0
+  for (const batch of chunk([...restored], SQL_BATCH_SIZE)) {
+    const [result] = await conn.query(`UPDATE material_groups SET deleted_at = NULL, deleted_by = NULL, deleted_with_parent_id = NULL
+      WHERE deleted_at IS NOT NULL AND id IN (${batch.map(() => '?').join(',')})`, batch)
+    count += Number(result.affectedRows ?? 0)
+  }
+  return count
+}
+
+/** 内容写入与模式/层级修改共享库行锁；祖先使用当前读，不能依赖事务较早的快照。 */
+export async function lockMaterialContentGroups(conn, ids, { allowArchivedRoot = false } = {}) {
+  const targets = [...new Set(ids.map(Number))].sort((left, right) => left - right)
+  if (!targets.length) return
+  const [rows] = await conn.query(`WITH RECURSIVE material_hierarchy_write_ancestors (id, parent_group_id) AS (
+    SELECT id, parent_group_id FROM material_groups WHERE id IN (${targets.map(() => '?').join(',')})
+    UNION SELECT parent.id, parent.parent_group_id FROM material_groups parent
+    INNER JOIN material_hierarchy_write_ancestors child ON parent.id = child.parent_group_id
+  ) SELECT g.id, g.parent_group_id, g.content_mode, g.archived, g.deleted_at FROM material_groups g
+    WHERE g.id IN (SELECT id FROM material_hierarchy_write_ancestors) ORDER BY g.id FOR UPDATE`, targets)
+  const groups = rows.map((row) => ({ id: Number(row.id), parentGroupId: row.parent_group_id == null ? null : Number(row.parent_group_id),
+    contentMode: row.content_mode, archived: Boolean(Number(row.archived)), deletedAt: row.deleted_at }))
+  const index = createMaterialGroupIndex(groups)
+  for (const id of targets) {
+    const group = index.byId.get(id)
+    const available = index.isUsable(id) || (allowArchivedRoot && group?.parentGroupId == null && !group?.deletedAt)
+    if (!group || !['direct', 'mixed'].includes(group.contentMode) || !available) throw new Error('目标素材库不可用或不能保存素材，请刷新后重试')
+  }
 }

@@ -1,3 +1,5 @@
+import { newMaterialLibraryMode } from './materialLibraryModes'
+import { canContainMaterialGroups, canStoreMaterialItems } from '../../shared/materialHierarchy.mjs'
 import type { Dispatch, SetStateAction } from 'react'
 import { createMaterialCategoryPinActions } from './materialCategoryPinActions'
 import { exportCustomFieldCsv, type CustomFieldImportEntry } from '../customFieldImport'
@@ -27,6 +29,7 @@ type MaterialLibraryBackend = Pick<ReturnType<typeof useMaterialBackend>,
   | 'assignGroupsToCategory'
   | 'copyGroup'
   | 'createGroup'
+  | 'setGroupContentMode'
   | 'createMaterialCategory'
   | 'deleteGroup'
   | 'deleteMaterialCategory'
@@ -123,13 +126,14 @@ export function useMaterialLibraryActions({
     saveSettingsInOrder, runAction, setNotice, statusOk,
   })
 
-  async function createMaterialGroup(name: string, categoryId: number | null, description = '', options?: { contentMode?: 'direct' | 'modules'; parentGroupId?: number | null; openAfterCreate?: boolean }) {
+  async function createMaterialGroup(name: string, categoryId: number | null, description = '', options?: { contentMode?: 'direct' | 'modules' | 'mixed'; parentGroupId?: number | null; openAfterCreate?: boolean }) {
     return runAction(async () => {
-      const result = await backend.createGroup(name, categoryId, description, options)
+      const { openAfterCreate, ...creationOptions } = options ?? {}
+      const result = await backend.createGroup(name, categoryId, description, { ...creationOptions, contentMode: creationOptions.contentMode ?? newMaterialLibraryMode() })
       applyData(result.data)
       const createdId = result.groupId ?? result.data.activeGroupId
       const created = result.data.groups.find((group) => group.id === createdId)
-      if (created && options?.openAfterCreate !== false && created.contentMode !== 'modules') {
+      if (created && openAfterCreate !== false && canStoreMaterialItems(created)) {
         const scope: GenerationSourceScope = {
           kind: 'group',
           categoryId: created.categoryId ?? categoryId,
@@ -326,7 +330,7 @@ export function useMaterialLibraryActions({
     void requestConfirm({
       eyebrow: '归档素材库',
       title: group.name,
-      description: group.contentMode === 'modules' ? '归档后父库及其模块暂停生成和导入，保留模块各自的归档状态。' : '归档后从当前列表隐藏，素材和历史记录保留，可在“已归档”中恢复。',
+      description: canContainMaterialGroups(group) ? '归档后本库及全部下级暂停生成和导入，保留各子库原有的归档状态。' : '归档后从当前列表隐藏，素材和历史记录保留，可在“已归档”中恢复。',
       confirmText: '确认归档',
       danger: true,
       onConfirm: () => archiveMaterialGroup(group),

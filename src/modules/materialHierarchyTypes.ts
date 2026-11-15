@@ -4,14 +4,14 @@ import type { MaterialGroup } from './appSupport'
 
 export type MaterialHierarchyLibraryRequest = { id: number; version: number }
 
-export type MaterialNodeContentMode = 'direct' | 'modules' | 'all'
+export type MaterialNodeContentMode = 'direct' | 'modules' | 'mixed' | 'all'
 
 export type { MaterialHierarchyCategoryNode } from '../../shared/materialHierarchy.mjs'
 export type MaterialHierarchyNode = MaterialGroup | MaterialHierarchyCategoryNode
 export type MaterialNodeSource = MaterialHierarchySource
 
 export type MaterialGroupCreationOptions = {
-  contentMode?: 'direct' | 'modules'
+  contentMode?: 'direct' | 'modules' | 'mixed'
   parentGroupId?: number | null
   /** 仅控制前端创建后导航，不发送给数据库命令。 */
   openAfterCreate?: boolean

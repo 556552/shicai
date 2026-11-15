@@ -38,6 +38,7 @@ export type TemporaryMaterialLibraryCreation = {
   name: string
   categoryId: number | null
   parentGroupId: number | null
+  contentMode?: 'direct' | 'modules' | 'mixed'
   items: TemporaryMaterial[]
   autoDeduplicate: boolean
   hasRequested: boolean

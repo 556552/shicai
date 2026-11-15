@@ -2,7 +2,7 @@ import { ArrowLeft, ChevronDown, Folder, Maximize2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { createMaterialCategoryIndex } from '../materialLibraryCategories'
 import { DialogPortal, NativeButton, NativeDialog, NativeEmptyState } from '../ui/native'
-import { isMaterialGroupUsable, materialHierarchyNodeAvailable, materialHierarchySourceCandidates, materialHierarchySourceTarget } from '../../shared/materialHierarchy.mjs'
+import { canContainMaterialGroups, canStoreMaterialItems, createMaterialGroupIndex, isMaterialGroupUsable, materialHierarchyNodeAvailable, materialHierarchySourceCandidates, materialHierarchySourceTarget } from '../../shared/materialHierarchy.mjs'
 import type { MaterialCategory, MaterialGroup } from './appSupport'
 import { MAX_GENERATION_COUNT } from './appSupport'
 import type { GenerationItemSelection, GenerationSourceScope } from './generationSource'
@@ -18,7 +18,7 @@ import { MaterialLibraryCardButton } from './MaterialLibraryCard'
 import { AmbientSurface } from './AmbientSurface'
 import { WorkspaceIcon } from './workspaceIdentity'
 import { completeGenerationHierarchyDraw, createGenerationHierarchyStage, generationHierarchyRequest, generationHierarchyReadiness, generationHierarchyOccurrences, generationHierarchyNodeTrace, type GenerationHierarchyOptions, type GenerationHierarchyStage } from './generationHierarchyStage'
-import { createMaterialHierarchyPathValidator, materialHierarchyTrace } from './materialHierarchy'
+import { createMaterialHierarchyPathValidator } from './materialHierarchy'
 import type { MaterialHierarchyTrace, MaterialNodeDrawRequest, MaterialNodeDrawResult, MaterialHierarchyNode } from './materialHierarchyTypes'
 import '../styles/apple-material-library-view.css'
 
@@ -34,16 +34,16 @@ export type GenerationHierarchyWorkspaceProps = {
   initialCategoryId?: number | null
   onOpenMaterials?: (groupId?: number) => unknown
   onDrawNodes: (request: MaterialNodeDrawRequest) => Promise<MaterialNodeDrawResult>
-  onGenerateGroup: (groupId: number, itemIds?: number[], trace?: MaterialHierarchyTrace, options?: { fullscreen?: boolean }) => Promise<boolean>
+  onGenerateGroup: (groupId: number, itemIds?: number[], trace?: MaterialHierarchyTrace, options?: { fullscreen?: boolean; contentScope?: 'self' | 'subtree' }) => Promise<boolean>
 }
 
 type NodeSource = MaterialNodeDrawRequest['source']
-type Source = NodeSource | { kind: 'group'; groupId: number }
+type Source = NodeSource | { kind: 'group'; groupId: number; contentScope?: 'self' | 'subtree' }
 const EMPTY_NODES: MaterialHierarchyNode[] = []
 const stageCopy = {
   category: { target: '大类', hint: '点击抽中的大类，继续随机生成大素材库。' },
   library: { target: '顶层素材库', hint: '点击抽中的素材库，继续生成下一层。' },
-  module: { target: '模块素材库', hint: '点击抽中的模块，进入该模块生成素材。' },
+  module: { target: '子素材库', hint: '只抽取当前层的直属子库；进入后可继续逐层抽取或生成素材。' },
   content: { target: '素材内容', hint: '可指定参与生成的素材，也可从当前库的全部可用素材中抽取。' },
 } as const
 const sourceTarget = (source: Source) => source.kind === 'group' ? 'content' : materialHierarchySourceTarget(source)
@@ -74,7 +74,8 @@ type Props = GenerationHierarchyWorkspaceProps & {
 export function GenerationHierarchyWorkspace({ groups, categories, busy, statusOk, pageSize, source, overview, contentResult, contentVersion, contentInspector, active, onGenerationCommandChange, visual, progress, onOpenMaterials, onPrepareContentScope, onDrawNodes, onGenerateGroup, generatorWorkspace }: Props) {
   const { GeneratorInspector, GeneratorSourcePicker } = generatorWorkspace
   const categoryIndex = useMemo(() => createMaterialCategoryIndex(categories), [categories])
-  const byId = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups])
+  const tree = useMemo(() => createMaterialGroupIndex(groups), [groups])
+  const byId = tree.byId
   const pathAvailable = useMemo(() => createMaterialHierarchyPathValidator(groups, categories), [groups, categories])
   function makeFrame(nextSource: Source, trace?: MaterialHierarchyTrace): Frame {
     const stage = createGenerationHierarchyStage()
@@ -82,7 +83,7 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
     stage.options = { ...stage.options, count: String(overview.basics.generationCount), allowRepeat: overview.options.allowRepeat }
     return { key: JSON.stringify(nextSource), source: nextSource, trace, stage, selection: { mode: 'all' }, fullscreen: false, generated: false, visibleCount: pageSize }
   }
-  const [root, setRoot] = useState(() => makeFrame(source, source.kind === 'library' ? materialHierarchyTrace(byId.get(source.groupId)?.categoryId ?? null, source.groupId) : undefined))
+  const [root, setRoot] = useState(() => makeFrame(source, source.kind === 'library' && byId.has(source.groupId) ? generationHierarchyNodeTrace({ kind: 'selection', target: byId.get(source.groupId)?.parentGroupId == null ? 'library' : 'module', groupIds: [source.groupId] }, byId.get(source.groupId)!, undefined, byId) : undefined))
   const [frames, setFrames] = useState<Frame[]>([])
   const [savedFrames, setSavedFrames] = useState<Record<string, Frame>>({})
   const [pending, setPending] = useState(false)
@@ -160,17 +161,17 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
     const group = byId.get(source.groupId)
     return isMaterialGroupUsable(group, byId)
       && pathAvailable(frame.trace, source.groupId)
-      && (frame.source.kind === 'library' ? group?.contentMode === 'modules' : group?.contentMode !== 'modules')
+      && (frame.source.kind === 'library' ? canContainMaterialGroups(group) : source.kind === 'group' && source.contentScope === 'subtree' || canStoreMaterialItems(group))
       && (!frame.trace || (group?.categoryId ?? null) === frame.trace.categoryId)
-      && (frame.source.kind !== 'group' || frame.trace?.moduleId == null || group?.parentGroupId === frame.trace.libraryId)
+      && (frame.trace?.version === 2 || frame.source.kind !== 'group' || frame.trace?.moduleId == null || group?.parentGroupId === frame.trace.libraryId)
   }
   function path(frame: Frame) {
     if (frame.source.kind === 'category') return `${categoryIndex.path(frame.source.categoryId)} › 素材库`
     if (frame.source.kind === 'categories') return frame.source.categoryIds.length === 1 ? `${categoryIndex.path(frame.source.categoryIds[0])} › 大类` : `大类范围 · 已选 ${frame.source.categoryIds.length} 个`
     if (frame.source.kind === 'selection') return `${frame.source.target === 'library' ? '素材库' : '模块素材库'}组合 · ${frame.source.groupIds.length} 个`
     const group = byId.get(frame.source.groupId)
-    const parent = byId.get(group?.parentGroupId ?? 0)
-    return [categoryIndex.path(group?.categoryId), parent?.name, group?.name ?? '来源已失效'].filter(Boolean).join(' › ')
+    return [categoryIndex.path(group?.categoryId), ...(group ? tree.pathIds(group.id).map((id) => byId.get(id)?.name) : ['来源已失效'])].filter(Boolean).join(' › ')
+      + (frame.source.kind === 'group' ? frame.source.contentScope === 'subtree' ? ' · 本库及全部子库' : ' · 本库素材' : '')
   }
   function disabledReason(frame: Frame) {
     if (busy || pending) return '正在生成，请稍候'
@@ -179,7 +180,7 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
     if (sourceIssue) return sourceIssue
     if (!usable(frame)) return '来源或路径已失效，请返回上一层重新选择'
     if (frame.source.kind !== 'group') return generationHierarchyReadiness(materialHierarchySourceTarget(frame.source), frame.stage.options, candidates(frame)).message
-    const enabledCount = byId.get(frame.source.groupId)?.enabledCount ?? 0
+    const enabledCount = contentCount(frame)
     if (!enabledCount) return '请先在当前素材库添加或启用素材'
     const count = overview.basics.generationCount
     if (!Number.isSafeInteger(count) || count < 1 || count > MAX_GENERATION_COUNT) return `生成数量必须为 1 至 ${MAX_GENERATION_COUNT} 的整数`
@@ -188,7 +189,19 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
     return !overview.options.allowRepeat && count > available ? `不重复模式最多生成 ${available} 条素材` : null
   }
   function contentScope(frame: Frame): Extract<GenerationSourceScope, { kind: 'group' }> | null {
-    return frame.source.kind === 'group' ? { kind: 'group', groupId: frame.source.groupId, categoryId: byId.get(frame.source.groupId)?.categoryId ?? null, itemSelection: frame.selection, ...(frame.trace ? { selectionPath: frame.trace } : {}) } : null
+    return frame.source.kind === 'group' ? { kind: 'group', version: 2, contentScope: frame.source.contentScope ?? 'self', groupId: frame.source.groupId, categoryId: byId.get(frame.source.groupId)?.categoryId ?? null, itemSelection: frame.selection, ...(frame.trace ? { selectionPath: frame.trace } : {}) } : null
+  }
+  function contentCount(frame: Frame) {
+    if (frame.source.kind !== 'group') return 0
+    const group = byId.get(frame.source.groupId)
+    return (frame.source.contentScope === 'subtree' ? group?.aggregateEnabledCount : group?.enabledCount) ?? 0
+  }
+  function openContent(frame: Frame, contentScope: 'self' | 'subtree') {
+    if (disabled || frame.source.kind !== 'library') return
+    const fresh = makeFrame({ kind: 'group', groupId: frame.source.groupId, contentScope }, frame.trace)
+    // 内容结果由执行器共享；再次进入时沿用配置和当前路径，等待显式生成。
+    setFrames((previous) => [...previous, { ...(savedFrames[fresh.key] ?? fresh), trace: frame.trace, fullscreen: false, generated: false, attempted: false }])
+    clearError()
   }
   function closeFrame() {
     if (busy || pending) return
@@ -207,7 +220,7 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
       return
     }
     const trace = generationHierarchyNodeTrace(frame.source, group as MaterialGroup, frame.stage.draw?.stage, byId, frame.stage.draw?.libraryTrace ?? frame.trace)
-    const nextSource: Source = (group as MaterialGroup).contentMode === 'modules' ? { kind: 'library', groupId: group.id } : { kind: 'group', groupId: group.id }
+    const nextSource: Source = canContainMaterialGroups(group as MaterialGroup) ? { kind: 'library', groupId: group.id } : { kind: 'group', groupId: group.id }
     const fresh = makeFrame(nextSource, trace)
     const saved = savedFrames[fresh.key]
     // 父层结果和配置保留；内容层每次进入等待显式生成，避免展示其他库的旧内容。
@@ -226,7 +239,7 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
       if (frame.source.kind === 'group') {
         if (frame.selection.mode === 'selected' && !frame.selection.itemIds.length) throw new Error('请至少选择一条参与生成的素材')
         update(frame, (value) => ({ ...value, attempted: true, beforeResult: contentVersion }))
-        const succeeded = await onGenerateGroup(frame.source.groupId, frame.selection.mode === 'selected' ? frame.selection.itemIds : undefined, frame.trace, { fullscreen: false })
+        const succeeded = await onGenerateGroup(frame.source.groupId, frame.selection.mode === 'selected' ? frame.selection.itemIds : undefined, frame.trace, { fullscreen: false, contentScope: frame.source.contentScope ?? 'self' })
         if (succeeded) update(frame, (value) => ({ ...value, generated: true }))
         else setCancelled(true)
       } else {
@@ -261,10 +274,10 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
     const nodes = candidates(frame)
     const nodeMode = frame.source.kind !== 'group'
     const categoryLevel = sourceTarget(frame.source) === 'library'
-    const group = frame.source.kind === 'group' ? byId.get(frame.source.groupId) : undefined
+    const group = frame.source.kind === 'group' || frame.source.kind === 'library' ? byId.get(frame.source.groupId) : undefined
     const empty = nodeMode
       ? !nodes.some((node) => materialHierarchyNodeAvailable(node, sourceTarget(frame.source) === 'category' ? 'category' : categoryLevel ? 'library' : 'module'))
-      : !group?.enabledCount
+      : !contentCount(frame)
     const valid = usable(frame)
     const issue = disabledReason(frame)
     const showRules = !nodeMode && !empty && valid && statusOk && contentInspector && onPrepareContentScope
@@ -273,6 +286,10 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
       <span className="generator-home-field-label">生成范围</span>
       {frame.key === root.key ? <GeneratorSourcePicker {...overview} disabled={disabled} onChange={overview.onScopeChange} /> : <strong aria-label="当前生成路径" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{path(frame)}</strong>}
       <small>本次生成：{stageCopy[sourceTarget(frame.source)].target}</small>
+      {frame.source.kind === 'library' ? <div className="button-row">
+        {canStoreMaterialItems(group) ? <NativeButton disabled={disabled || !valid} onClick={() => openContent(frame, 'self')}>本库素材 · {group?.enabledCount ?? 0} 条</NativeButton> : null}
+        <NativeButton disabled={disabled || !valid} onClick={() => openContent(frame, 'subtree')}>本库及全部子库 · {group?.aggregateEnabledCount ?? 0} 条</NativeButton>
+      </div> : null}
       {!nodeMode ? <NativeButton disabled={disabled || !valid || empty} aria-label={`选择 ${group?.name} 的参与素材`} onClick={() => setItemPicker(true)}>{frame.selection.mode === 'selected' ? `仅指定 ${frame.selection.itemIds.length} 条素材` : '素材范围：全部可用素材'}</NativeButton> : null}
     </>} controls={<>
       <GenerationBasicsPanel {...overview.basics} showOutputFormat={!nodeMode} {...(nodeMode ? { generationCount: Number(frame.stage.options.count), onGenerationCountChange: (value: number) => changeOptions({ ...frame.stage.options, count: String(value) }) } : {})} />
@@ -324,7 +341,7 @@ export function GenerationHierarchyWorkspace({ groups, categories, busy, statusO
   }
   function stageResult(frame: Frame) {
     if (frame.source.kind !== 'group') return results(frame)
-    const hasContent = Boolean(byId.get(frame.source.groupId)?.enabledCount)
+    const hasContent = contentCount(frame) > 0
     // 停止历史保存不会撤销已构建的结果；仅抽样前取消时保留本层空态。
     const hasResult = frame.generated || frame.attempted && contentVersion !== frame.beforeResult
     return hasResult ? contentResult(() => { void generate(frame) }) : <AmbientSurface className="result-ambient-panel generator-home-results" visual={visual}><div className="result-header"><div><span className="eyebrow">生成结果</span></div></div><NativeEmptyState className="generator-home-empty" icon={<WorkspaceIcon module="generator" size="entry" />} title={hasContent ? '准备好，开始生成' : '当前素材库没有可用素材'} description={hasContent ? '设置数量与素材范围后，点击「开始生成」查看内容。' : '添加或启用素材后即可生成内容。'} /></AmbientSurface>

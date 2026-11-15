@@ -71,7 +71,7 @@ export async function restoreBackupMaterials(conn, backup, {
     }
   }
 
-  for (const group of [...groups].sort((left, right) => Number(left.parentGroupBackupId != null) - Number(right.parentGroupBackupId != null))) {
+  for (const group of validateMaterialGroupBackupHierarchy(groups)) {
     const parentKey = `${group.parentGroupBackupId ?? ''}`
     const usedNames = usedNamesByParent.get(parentKey) ?? new Set(); usedNamesByParent.set(parentKey, usedNames)
     const parentGroupId = group.parentGroupBackupId == null ? null : groupNameToId.get(`${group.parentGroupBackupId}`)

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { isMaterialGroupUsable } from '../../shared/materialHierarchy.mjs'
+import { canStoreMaterialItems, isMaterialGroupUsable } from '../../shared/materialHierarchy.mjs'
 import type { MaterialGroup } from './appSupport'
 import type { GenerationSourceScope } from './generationSource'
 import type { MaterialHierarchyTrace } from './materialHierarchyTypes'
@@ -28,7 +28,7 @@ export function useGenerationHierarchyActions({ groups, scope, changeSource, gen
       try {
         // 来源提交是原子操作；只有当前已生效的来源才能执行本轮内容生成。
         const applied = scope?.kind === 'group' && scope.groupId === pending.scope.groupId
-          && scope.categoryId === pending.scope.categoryId && scope.includeModules === pending.scope.includeModules
+          && scope.categoryId === pending.scope.categoryId && scope.version === pending.scope.version && scope.contentScope === pending.scope.contentScope && scope.includeModules === pending.scope.includeModules
           && JSON.stringify(scope.itemSelection) === JSON.stringify(pending.scope.itemSelection)
           && JSON.stringify(scope.selectionPath) === JSON.stringify(pending.scope.selectionPath)
         if (!applied) throw new Error('生成范围已变化，请重新选择当前素材库')
@@ -46,15 +46,15 @@ export function useGenerationHierarchyActions({ groups, scope, changeSource, gen
     })()
   }, [pending, scope, generate, openFullscreen])
 
-  async function generateFromGroup(id: number, itemIds?: number[], trace?: MaterialHierarchyTrace, options?: { fullscreen?: boolean }) {
+  async function generateFromGroup(id: number, itemIds?: number[], trace?: MaterialHierarchyTrace, options?: { fullscreen?: boolean; contentScope?: 'self' | 'subtree' }) {
     if (locked.current) return false
     // 当前步骤可先预览结果；未指定时保留原有自动全屏行为。
     const fullscreen = options?.fullscreen !== false
     const group = groups.find((entry) => entry.id === id)
-    if (!group || group.contentMode === 'modules' || !isMaterialGroupUsable(group, new Map(groups.map((entry) => [entry.id, entry])))) throw new Error('素材库已移出或不可用，请重新抽取')
+    if (!group || options?.contentScope !== 'subtree' && !canStoreMaterialItems(group) || !isMaterialGroupUsable(group, new Map(groups.map((entry) => [entry.id, entry])))) throw new Error('素材库已移出或不可用，请重新抽取')
     locked.current = true
     const nextScope: GroupScope = {
-      kind: 'group', categoryId: group.categoryId ?? null, groupId: id,
+      kind: 'group', categoryId: group.categoryId ?? null, groupId: id, version: 2, contentScope: options?.contentScope ?? 'self',
       itemSelection: itemIds === undefined ? { mode: 'all' } : { mode: 'selected', itemIds },
       ...(trace ? { selectionPath: trace } : {}),
     }

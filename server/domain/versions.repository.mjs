@@ -1,3 +1,4 @@
+import { withNamedLock } from '../utils/named-lock.mjs'
 import {
   loadObjectVersionSnapshot,
   loadObjectVersions,
@@ -58,7 +59,7 @@ export function createVersionsRepository(ctx) {
 
     async restore_object_version(payload, req) {
       const versionId = Number(payload.versionId)
-      return withConfiguredConn(async (conn) => {
+      return withConfiguredConn((conn) => withNamedLock(conn, 'rts-material-group-hierarchy', 15, async () => {
         const [rows] = await conn.execute(
           `SELECT id, target_type, target_id, target_key, target_label, before_json
            FROM data_versions WHERE id = ? LIMIT 1`,
@@ -125,7 +126,7 @@ export function createVersionsRepository(ctx) {
           message: '对象版本已恢复',
           data: await appData(payload.groupId ?? restored.after.groupId ?? null),
         }
-      })
+      }))
     },
   }
 }

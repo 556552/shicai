@@ -41,6 +41,7 @@ export async function restoreBackupData(conn, backup, options = {}) {
       throw new Error(`备份字段 ${field} 格式不正确`)
     }
   }
+  if (backup.materialHierarchyVersion != null && ![1, 2].includes(backup.materialHierarchyVersion)) throw new Error('备份素材库层级版本不受支持，请更新应用')
   validateMaterialGroupBackupHierarchy(backup.groups)
   for (const group of Array.isArray(backup.quoteGroups) ? backup.quoteGroups : []) {
     if (!group || typeof group !== 'object' || Array.isArray(group) || (group.items !== undefined && !Array.isArray(group.items))) {
@@ -76,7 +77,6 @@ export async function restoreBackupData(conn, backup, options = {}) {
   const oldFilePaths = oldAssetRows.map((row) => row.file_path)
   const preparedLibraryFiles = await prepareLibraryFileRestore(backup, options)
   const libraryFilesToRestore = preparedLibraryFiles ?? preservedLibraryFileRows(oldLibraryRows)
-
   let committed = false
   try { await conn.beginTransaction() } catch (error) {
     await removeLibraryFilePaths(preparedLibraryFiles?.writtenPaths ?? [])

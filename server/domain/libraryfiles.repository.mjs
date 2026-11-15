@@ -1,4 +1,4 @@
-import { materialFileGroupSql } from '../runtime/material-hierarchy.mjs'
+import { lockMaterialContentGroups, materialFileGroupSql } from '../runtime/material-hierarchy.mjs'
 import { createHash } from 'node:crypto'
 import { unlink } from 'node:fs/promises'
 import {
@@ -30,8 +30,9 @@ export function createLibraryFilesRepository(ctx) {
   const { withConfiguredConn, actorLabel, writeOperationJournal } = ctx
   const queue = createLibraryFilePreviewQueue(withConfiguredConn)
   startLibraryFileGc(withConfiguredConn)
-  const ensureGroup = async (conn, groupId) => {
-    const [[group]] = await conn.execute(`SELECT g.id FROM material_groups g WHERE g.id = ? AND ${materialFileGroupSql()} LIMIT 1`, [groupId])
+  const ensureGroup = async (conn, groupId, forUpdate = false) => {
+    if (forUpdate) await lockMaterialContentGroups(conn, [groupId], { allowArchivedRoot: true })
+    const [[group]] = await conn.execute(`SELECT g.id FROM material_groups g WHERE g.id = ? AND ${materialFileGroupSql()} LIMIT 1${forUpdate ? ' FOR UPDATE' : ''}`, [groupId])
     if (!group) throw httpError('素材库不存在或已删除', 404)
   }
   const activeFile = async (conn, id, includeDeleted = false, forUpdate = false) => {
@@ -141,7 +142,7 @@ export function createLibraryFilesRepository(ctx) {
         saved = await withConfiguredConn((conn) => withNamedLock(conn, 'library-file-quota', 5, async () => {
           await conn.beginTransaction()
           try {
-            await ensureGroup(conn, payload.groupId)
+            await ensureGroup(conn, payload.groupId, true)
             let id
             if (payload.parentFileId) {
               const parent = await activeFile(conn, payload.parentFileId, false, true)
@@ -248,11 +249,15 @@ export function createLibraryFilesRepository(ctx) {
 
     async move_library_file(payload, req) {
       await withConfiguredConn(async (conn) => {
+        await conn.beginTransaction()
+        try {
         const file = await activeFile(conn, payload.id)
-        await ensureGroup(conn, payload.groupId)
+        await ensureGroup(conn, payload.groupId, true)
         await conn.execute(`UPDATE library_files SET group_id = ?, revision = revision + 1,
           preview_status = CASE WHEN preview_status = 'processing' THEN 'pending' ELSE preview_status END WHERE id = ?`, [payload.groupId, payload.id])
         await journal(conn, 'move_library_file', file, req, { targetGroupId: payload.groupId })
+        await conn.commit()
+        } catch (error) { await conn.rollback(); throw error }
       })
       return { message: '文件已移动', file: (await detail(payload.id)).file }
     },

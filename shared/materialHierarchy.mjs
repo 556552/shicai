@@ -1,47 +1,52 @@
-const groupMode = (group) => group?.contentMode ?? 'direct'
-const activeGroup = (group) => Boolean(group && Number.isSafeInteger(group.id) && group.id > 0 && !group.archived && !group.deletedAt)
+import { activeMaterialGroup, canContainMaterialGroups, canStoreMaterialItems, createMaterialGroupIndex, normalizeMaterialGroupMode } from './materialGroupTree.mjs'
+export { canContainMaterialGroups, canStoreMaterialItems, createMaterialGroupIndex, materialContentGroupIds, normalizeMaterialGroupMode } from './materialGroupTree.mjs'
 
-/** 形式只描述固定两级：根容器下可放直接承载素材的模块，不扩展为任意深树。 */
+const groupMode = (group) => normalizeMaterialGroupMode(group?.contentMode)
+
+/** 是否能包含子库与所在层级无关；混合库同时保留本库内容。 */
 export function isMaterialGroupContainer(group) {
-  return Boolean(group && group.parentGroupId == null && groupMode(group) === 'modules')
+  return canContainMaterialGroups(group)
 }
 
 export function isMaterialGroupUsable(group, byId) {
-  if (group?.nodeKind === 'category' || !activeGroup(group) || !['direct', 'modules'].includes(groupMode(group))) return false
-  if (group.parentGroupId == null) return true
-  if (groupMode(group) !== 'direct') return false
+  if (!activeMaterialGroup(group)) return false
   if (!byId) return true
-  const parent = byId.get(group.parentGroupId)
-  return activeGroup(parent) && isMaterialGroupContainer(parent)
+  const visited = new Set([group.id])
+  let current = group
+  while (current.parentGroupId != null) {
+    const parent = byId.get(current.parentGroupId)
+    if (!activeMaterialGroup(parent) || !canContainMaterialGroups(parent) || visited.has(parent.id)) return false
+    visited.add(parent.id)
+    current = parent
+  }
+  return true
 }
 
 export function materialHierarchyAvailable(group) {
   if (!isMaterialGroupUsable(group)) return false
-  return isMaterialGroupContainer(group)
-    ? (group.aggregateEnabledCount ?? 0) > 0 && (group.availableModuleCount ?? 0) > 0
-    : groupMode(group) === 'direct' && (group.enabledCount ?? 0) > 0
+  if (canStoreMaterialItems(group) && (group.enabledCount ?? 0) > 0) return true
+  return canContainMaterialGroups(group) && (group.aggregateEnabledCount ?? 0) > 0 && (group.availableModuleCount ?? 0) > 0
 }
 
-/** 抽库只看顶层结构与状态。抽模块仍要求能继续生成素材。 */
+/** 顶层抽库保留旧约定；下级容器可继续逐层抽取，末端库仍需有可用素材。 */
 export function materialHierarchyNodeAvailable(group, target) {
-  if (target === 'category') return group?.nodeKind === 'category' && activeGroup(group)
+  if (target === 'category') return group?.nodeKind === 'category' && activeMaterialGroup({ ...group, nodeKind: undefined })
   if (target === 'library') return Boolean(group && group.parentGroupId == null && isMaterialGroupUsable(group))
   return materialHierarchyAvailable(group)
 }
 
 /** 目录筛选负责分类和库形式，抽样资格由对应阶段决定。 */
 export function materialHierarchyLibraries(groups, categoryIds, mode = 'modules') {
-  const byId = new Map(groups.map((group) => [group.id, group]))
-  return groups.filter((group) => group.parentGroupId == null && isMaterialGroupUsable(group, byId)
+  const index = createMaterialGroupIndex(groups)
+  return groups.filter((group) => group.parentGroupId == null && index.isUsable(group.id)
     && (mode === 'all' || groupMode(group) === mode)
     && (categoryIds === null ? group.categoryId == null : group.categoryId != null && categoryIds.has(group.categoryId)))
 }
 
 export function materialHierarchyModules(groups, parentId) {
-  const byId = new Map(groups.map((group) => [group.id, group]))
-  const parent = byId.get(parentId)
-  if (!isMaterialGroupContainer(parent) || !isMaterialGroupUsable(parent, byId)) return []
-  return groups.filter((group) => group.parentGroupId === parentId && isMaterialGroupUsable(group, byId))
+  const index = createMaterialGroupIndex(groups)
+  if (!canContainMaterialGroups(index.byId.get(parentId)) || !index.isUsable(parentId)) return []
+  return index.childrenOf(parentId, true)
 }
 
 /** 节点来源决定本轮抽取层级；旧的单分类和单父库协议继续使用原目标。 */
@@ -62,13 +67,14 @@ export function materialHierarchySourceCandidates(groups, categories, source) {
     if ([...selected].some((id) => !Number.isSafeInteger(id) || id <= 0 || !byId.has(id))) throw new Error('已选分类不存在或不可用，请重新选择')
     return categories.filter((category) => selected.has(category.id)).map((category) => ({ ...category, nodeKind: 'category' }))
   }
-  const byId = new Map(groups.map((group) => [group.id, group]))
+  const index = createMaterialGroupIndex(groups)
+  const byId = index.byId
   if (source.kind === 'selection') {
     const selected = new Set(source.groupIds)
     for (const id of selected) {
       const group = byId.get(id)
       const correctLevel = target === 'library' ? group?.parentGroupId == null : group?.parentGroupId != null
-      if (!correctLevel || !isMaterialGroupUsable(group, byId) || !materialHierarchyNodeAvailable(group, target)) {
+      if (!correctLevel || !index.isUsable(group?.id) || !materialHierarchyNodeAvailable(group, target)) {
         throw new Error('已选节点中包含层级不匹配或不可用的素材库，请重新选择')
       }
     }
@@ -76,7 +82,7 @@ export function materialHierarchySourceCandidates(groups, categories, source) {
   }
   if (source.kind === 'library') {
     const parent = byId.get(source.groupId)
-    if (!isMaterialGroupContainer(parent) || !isMaterialGroupUsable(parent, byId)) throw new Error('父素材库不可用或不是模块式素材库')
+    if (!isMaterialGroupContainer(parent) || !index.isUsable(parent?.id)) throw new Error('父素材库不可用或不是模块式素材库')
     return materialHierarchyModules(groups, parent.id)
   }
   if (source.categoryId === null) return materialHierarchyLibraries(groups, null, source.contentMode ?? 'modules')
@@ -111,24 +117,29 @@ export function resolveMaterialHierarchySelection(candidates, selectedIds, targe
     unavailableIds: [...selected].filter((id) => !availableIds.has(id)) }
 }
 
-/** 只聚合有效的一层模块；根库仍保留直接素材数，聚合数使用独立字段避免分类统计重复。 */
+/** 自底向上各聚合一次；本库数量不改写，分类和子树汇总支持任意深度。 */
 export function projectMaterialGroupHierarchy(groups) {
-  const byId = new Map(groups.map((group) => [group.id, group]))
-  const modules = new Map()
-  for (const group of groups) {
-    if (group.parentGroupId == null || !isMaterialGroupUsable(group, byId)) continue
-    const children = modules.get(group.parentGroupId) ?? []
-    children.push(group); modules.set(group.parentGroupId, children)
-  }
-  return groups.map((group) => {
-    const parent = byId.get(group.parentGroupId)
-    const children = modules.get(group.id) ?? []
-    const modular = isMaterialGroupContainer(group)
-    return { ...group, categoryId: parent ? parent.categoryId : group.categoryId,
-      moduleCount: children.length,
-      availableModuleCount: children.filter(materialHierarchyAvailable).length,
-      aggregateItemCount: modular ? children.reduce((sum, child) => sum + (child.itemCount ?? 0), 0) : (group.itemCount ?? 0),
-      aggregateEnabledCount: modular ? children.reduce((sum, child) => sum + (child.enabledCount ?? 0), 0) : (group.enabledCount ?? 0),
+  const index = createMaterialGroupIndex(groups)
+  const totals = new Map()
+  for (let position = index.order.length - 1; position >= 0; position--) {
+    const group = index.order[position]
+    const children = index.childrenOf(group.id, true)
+    let itemCount = canStoreMaterialItems(group) ? group.itemCount ?? 0 : 0
+    let enabledCount = canStoreMaterialItems(group) ? group.enabledCount ?? 0 : 0
+    let availableModuleCount = 0
+    for (const child of children) {
+      const childTotals = totals.get(child.id)
+      itemCount += childTotals?.aggregateItemCount ?? 0
+      enabledCount += childTotals?.aggregateEnabledCount ?? 0
+      if ((childTotals?.aggregateEnabledCount ?? 0) > 0) availableModuleCount++
     }
-  })
+    totals.set(group.id, { moduleCount: children.length, availableModuleCount,
+      aggregateItemCount: itemCount, aggregateEnabledCount: enabledCount })
+  }
+  return groups.map((group) => ({ ...group,
+    categoryId: index.depthOf(group.id) == null ? group.categoryId : index.categoryIdOf(group.id),
+    ...(totals.get(group.id) ?? { moduleCount: 0, availableModuleCount: 0,
+      aggregateItemCount: canStoreMaterialItems(group) ? group.itemCount ?? 0 : 0,
+      aggregateEnabledCount: canStoreMaterialItems(group) ? group.enabledCount ?? 0 : 0 }),
+  }))
 }

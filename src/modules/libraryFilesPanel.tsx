@@ -25,7 +25,7 @@ const messageOf = (error: unknown) => error instanceof Error ? error.message : S
 
 export type LibraryFilesPanelProps = {
   groupId: number
-  groups?: Array<{ id: number; name: string }>
+  groups?: Array<{ id: number; name: string; path?: string }>
   disabled?: boolean
   showFileTools?: boolean
   onNotice?: (message: string) => void

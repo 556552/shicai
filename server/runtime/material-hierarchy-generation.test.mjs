@@ -251,3 +251,33 @@ test('material generation revalidates the original category ancestry after async
     rule: { count: 1, allowRepeat: false },
   }), /抽库来源分类已变化/)
 })
+
+test('mixed trees keep self, legacy children and recursive content pools distinct and deduplicated', async (t) => {
+  const f = await fixture(t)
+  const root = await f.insert('INSERT INTO material_groups (name, content_mode) VALUES (?, ?)', ['混合根', 'mixed'])
+  const branch = await f.insert('INSERT INTO material_groups (name, content_mode, parent_group_id) VALUES (?, ?, ?)', ['中间容器', 'modules', root])
+  const mixed = await f.insert('INSERT INTO material_groups (name, content_mode, parent_group_id) VALUES (?, ?, ?)', ['深层混合库', 'mixed', branch])
+  const leaf = await f.insert('INSERT INTO material_groups (name, parent_group_id) VALUES (?, ?)', ['末端库', mixed])
+  const values = []
+  for (const id of [root, mixed, leaf]) values.push(await f.insert('INSERT INTO material_items (group_id, value) VALUES (?, ?)', [id, `自身素材 ${id}`]))
+  const commands = createRandomRepository(f.context)
+  const generate = (source, count = 1) => commands.generate_random_selection(schemas.generate_random_selection({ source, rule: { count, allowRepeat: false, seed: 'deep-tree' } }))
+  assert.deepEqual((await generate({ kind: 'group', groupId: root, version: 2, contentScope: 'self' })).itemIds, [values[0]])
+  assert.deepEqual((await generate({ kind: 'group', groupId: root, includeModules: true })).itemIds, [values[0]])
+  assert.deepEqual(new Set((await generate({ kind: 'group', groupId: root, version: 2, contentScope: 'subtree' }, 3)).itemIds), new Set(values))
+  const overlap = await generate({ kind: 'custom', groupIds: [root, mixed, leaf], version: 2, contentScope: 'subtree' }, 3)
+  assert.equal(overlap.meta.candidateCount, 3)
+  assert.deepEqual(new Set(overlap.itemIds), new Set(values))
+  const node = await f.draw({ target: 'module', source: { kind: 'library', groupId: branch }, count: 1 })
+  assert.deepEqual(node.nodes.map((entry) => entry.id), [mixed])
+  assert.equal(node.nodes[0].aggregateEnabledCount, 2)
+  const trace = { version: 2, categoryId: null, libraryId: root, moduleId: mixed, steps: [
+    { groupId: root, parentGroupId: null, selection: 'manual' }, { groupId: branch, parentGroupId: root, selection: 'manual' },
+    { groupId: mixed, parentGroupId: branch, selection: 'random', candidateIds: [mixed], drawnIds: [mixed], seed: 'step' },
+  ] }
+  assert.deepEqual((await generate({ kind: 'group', groupId: mixed, version: 2, contentScope: 'self', selectionPath: trace })).itemIds, [values[1]])
+  await f.db.execute('UPDATE material_groups SET parent_group_id = ? WHERE id = ?', [root, mixed])
+  await assert.rejects(generate({ kind: 'group', groupId: mixed, version: 2, contentScope: 'self', selectionPath: trace }), /路径已变化/)
+  await f.db.execute('UPDATE material_groups SET archived = 1 WHERE id = ?', [root])
+  await assert.rejects(generate({ kind: 'group', groupId: leaf, version: 2, contentScope: 'self' }), /父级已失效/)
+})

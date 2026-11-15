@@ -1,3 +1,4 @@
+import { createMaterialGroupIndex } from '../../shared/materialHierarchy.mjs'
 import { materialHierarchyTrace } from './materialHierarchy'
 import { mergeGenerationSelectionPath } from './generationSelectionPath'
 import { MAX_ARRAY_LENGTH } from '../../shared/commandSchemaUtils.mjs'
@@ -76,6 +77,32 @@ export function completeGenerationHierarchyDraw(
 export function generationHierarchyNodeTrace(source: MaterialNodeDrawRequest['source'], group: MaterialGroup, stage: MaterialHierarchyStage | undefined, groups: ReadonlyMap<number, MaterialGroup>, previous?: MaterialHierarchyTrace): MaterialHierarchyTrace {
   // 显式来源本身也是候选约束；把该范围写入已有阶段证据，便于历史追溯。
   const drawnStage = stage && source.kind === 'selection' && stage.selectedIds === null ? { ...stage, selectedIds: [...source.groupIds] } : stage
+  const index = createMaterialGroupIndex([...groups.values()])
+  const ids = index.pathIds(group.id)
+  // 深层和混合库使用完整路径；既有两级规则继续输出原证据，保持历史恢复语义。
+  if (ids.length > 2 || ids.some((id) => groups.get(id)?.contentMode === 'mixed') || previous?.version === 2) {
+    const meta = drawnStage?.result?.meta
+    const steps = ids.map((id, position) => {
+      const old = previous?.version === 2 ? previous.steps?.[position] : undefined
+      const prefix = previous?.libraryId === id ? 'library' : previous?.moduleId === id ? 'module' : null
+      const legacy = prefix && previous ? { selection: previous[`${prefix}Selection`] ?? 'manual' as const,
+        seed: previous[`${prefix}Seed`], poolHash: previous[`${prefix}PoolHash`], candidateIds: previous[`${prefix}CandidateIds`],
+        drawnIds: previous[`${prefix}DrawnIds`], count: previous[`${prefix}Count`], allowRepeat: previous[`${prefix}AllowRepeat`] } : {}
+      const base = old?.groupId === id ? old : { groupId: id, parentGroupId: position ? ids[position - 1] : null, selection: 'manual' as const, ...legacy }
+      return id !== group.id ? base : { groupId: id, parentGroupId: position ? ids[position - 1] : null,
+        selection: meta ? 'random' as const : 'manual' as const,
+        ...(meta ? { seed: meta.seed, poolHash: meta.poolHash, sourceSignature: meta.sourceSignature,
+          drawnIds: drawnStage.result?.nodes.map((node) => node.id), count: Number(drawnStage.count), allowRepeat: drawnStage.allowRepeat,
+          ...(drawnStage.selectedIds === null ? {} : { candidateIds: [...drawnStage.selectedIds] }) } : {}),
+      }
+    })
+    return { categoryId: index.categoryIdOf(group.id) ?? null, libraryId: ids[0],
+      ...(ids.length > 1 ? { moduleId: group.id } : {}), version: 2, steps,
+      // 继续下钻仍受最初分类约束，不能因切换到子库来源丢失历史证据。
+      ...(previous?.libraryId === ids[0] && Object.hasOwn(previous, 'libraryCategoryId') ? { libraryCategoryId: previous.libraryCategoryId, libraryIncludeDescendants: previous.libraryIncludeDescendants, libraryContentMode: previous.libraryContentMode } : {}),
+      ...(source.kind === 'category' ? { libraryCategoryId: source.categoryId, libraryIncludeDescendants: source.includeDescendants !== false, libraryContentMode: source.contentMode ?? 'all' } : {}),
+    }
+  }
   if (source.kind === 'category' || source.kind === 'selection' && source.target === 'library') {
     const trace = materialHierarchyTrace(group.categoryId ?? null, group.id, drawnStage)
     return source.kind === 'category' ? { ...trace, libraryCategoryId: source.categoryId, libraryIncludeDescendants: source.includeDescendants !== false, libraryContentMode: source.contentMode ?? 'all' } : trace

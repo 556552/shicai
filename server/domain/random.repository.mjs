@@ -1,3 +1,5 @@
+import { createMaterialGroupIndex, materialContentGroupIds } from '../../shared/materialHierarchy.mjs'
+import { isMaterialGenerationPathUsable } from '../../shared/materialGenerationPath.mjs'
 import { loadSmartViewItems, loadSmartViewRow, mapSmartView } from '../runtime/smart-views.mjs'
 import { normalizeMaterialFieldSchema } from '../../shared/customFields.mjs'
 import { cachedRandomCandidateBundle, randomCandidateDataVersion } from '../runtime/random-candidate-cache.mjs'
@@ -78,7 +80,7 @@ export function createRandomRepository(ctx) {
 
       const prepared = await withReadConn(async (conn) => {
         const requestedSource = await resolveRequestedSource(conn, payload)
-        await validateSelectionPath(conn, payload.source?.selectionPath, requestedSource)
+        await validateSelectionPath(conn, payload.source?.selectionPath, requestedSource, payload.source)
         const requestedGroupIds = requestedSource.groupIds
         const requestedGroupId = requestedSource.groupId
         let candidateKey
@@ -175,7 +177,7 @@ export function createRandomRepository(ctx) {
           : undefined
         // 读取正文后再校验，释放租约后发生的恢复、切库或编辑不能混入旧候选。
         const currentSource = await resolveRequestedSource(conn, payload)
-        await validateSelectionPath(conn, payload.source?.selectionPath, currentSource)
+        await validateSelectionPath(conn, payload.source?.selectionPath, currentSource, payload.source)
         if (await randomCandidateDataVersion(conn) !== prepared.version || JSON.stringify(currentSource) !== JSON.stringify(prepared.requestedSource)) {
           throw Object.assign(new Error('生成期间素材已变化，请重新生成'), { statusCode: 409, code: 'RANDOM_SOURCE_CHANGED' })
         }
@@ -229,8 +231,30 @@ function compactRandomSelectionResult(result) {
   }
 }
 
+// 只读有界窄字段目录；一次树解析覆盖所有入口，不为每个后代发查询。
+async function loadGenerationGroupDirectory(conn) {
+  const [rows] = await conn.query(`SELECT id, parent_group_id, category_id, content_mode, archived, deleted_at FROM material_groups ORDER BY id LIMIT ${MAX_RANDOM_CANDIDATE_ITEMS + 1}`)
+  if (rows.length > MAX_RANDOM_CANDIDATE_ITEMS) throw new Error('素材库目录超过随机候选预算，请缩小目录规模')
+  return rows.map((row) => ({ id: Number(row.id), parentGroupId: row.parent_group_id == null ? null : Number(row.parent_group_id),
+    categoryId: row.category_id == null ? null : Number(row.category_id), contentMode: row.content_mode ?? 'direct', archived: Boolean(row.archived), deletedAt: row.deleted_at }))
+}
+
 async function resolveRequestedSource(conn, payload) {
   const source = payload.source && typeof payload.source === 'object' ? payload.source : null
+  if (source?.version === 2 && source.kind !== 'smartView') {
+    const groups = await loadGenerationGroupDirectory(conn)
+    const index = createMaterialGroupIndex(groups)
+    let roots
+    if (source.kind === 'category') {
+      const categoryIds = await resolveGenerationCategoryIds(conn, source.categoryId, source.includeDescendants !== false)
+      const ids = categoryIds === null ? null : new Set(categoryIds)
+      roots = index.roots.filter((group) => ids === null ? group.categoryId == null : ids.has(group.categoryId)).map((group) => group.id)
+    } else roots = source.kind === 'custom' ? normalizedGroupIds(source.groupIds) : [Number(source.groupId)]
+    if (source.kind !== 'category' && roots.some((id) => !index.isUsable(id))) throw new Error('已选素材库或其父级已失效，请重新选择生成范围')
+    const groupIds = materialContentGroupIds(groups, roots, { scope: source.contentScope === 'subtree' ? 'subtree' : 'self', includeSelf: true }).sort((left, right) => left - right)
+    const multi = source.kind !== 'group' || source.contentScope === 'subtree'
+    return { groupId: multi ? null : Number(source.groupId), groupIds, multi }
+  }
   if (source?.kind === 'smartView') {
     const smartViewId = Number(source.smartViewId)
     return {
@@ -351,8 +375,26 @@ async function loadSelectedCandidateItems(conn, itemIds, groupIds) {
   return items.sort((left, right) => left.id - right.id)
 }
 
-async function validateSelectionPath(conn, path, source) {
+async function validateSelectionPath(conn, path, source, scope) {
   if (!path) return
+  if (path.version === 2) {
+    const groups = await loadGenerationGroupDirectory(conn)
+    if (!isMaterialGenerationPathUsable(path, groups)) throw new Error('生成路径已变化，请重新选择素材库')
+    const index = createMaterialGroupIndex(groups)
+    const leaf = path.steps.at(-1).groupId
+    if (scope?.kind === 'group' && Number(scope.groupId) !== leaf) throw new Error('生成范围与所选路径终点不一致')
+    const categories = await resolveGenerationCategoryIds(conn, path.categoryId)
+    const categoryId = index.categoryIdOf(leaf)
+    if (categories === null ? categoryId != null : !categories.includes(categoryId)) throw new Error('来源素材库的分类已变化，请重新选择')
+    if (Object.hasOwn(path, 'libraryCategoryId')) {
+      const original = await resolveGenerationCategoryIds(conn, path.libraryCategoryId, path.libraryIncludeDescendants !== false)
+      if (original === null ? categoryId != null : !original.includes(categoryId)) throw new Error('抽库来源分类已变化，请重新选择')
+    }
+    const descendants = index.descendantIds(leaf, { includeSelf: true, usableOnly: true })
+    const sourceIds = source.multi ? source.groupIds : [source.groupId]
+    if (!source.smartViewId && sourceIds.some((id) => !descendants.has(id))) throw new Error('生成范围与所选路径不一致')
+    return
+  }
   const [rows] = await conn.query(`SELECT g.id, g.parent_group_id, g.category_id FROM material_groups g
     WHERE g.id IN (?, ?) AND ${usableMaterialGroupSql('g')}`, [path.libraryId, path.moduleId ?? path.libraryId])
   const library = rows.find((row) => Number(row.id) === Number(path.libraryId))

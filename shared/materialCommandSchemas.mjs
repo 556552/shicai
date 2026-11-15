@@ -21,13 +21,20 @@ import { normalizeMaterialGroupDescription } from './materialGroupDescription.mj
 
 function validateCreateGroup(payload) {
   const source = plainObject(payload)
-  return { ...source, requestId: optionalClientRequestId(source.requestId), name: requiredString(source.name, '素材库名称', 80), description: normalizeMaterialGroupDescription(source.description), categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID'), parentGroupId: nullablePositiveInteger(source.parentGroupId, '父素材库 ID'), contentMode: allowedValue(source.contentMode, new Set(['direct', 'modules']), '素材库形式', 'direct') }
+  return { ...source, requestId: optionalClientRequestId(source.requestId), name: requiredString(source.name, '素材库名称', 80), description: normalizeMaterialGroupDescription(source.description), categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID'), parentGroupId: nullablePositiveInteger(source.parentGroupId, '父素材库 ID'), contentMode: allowedValue(source.contentMode, new Set(['direct', 'modules', 'mixed']), '素材库形式', 'direct') }
+}
+
+function validateSetGroupContentMode(payload) {
+  const source = validateIdPayload(payload, 'id', '素材库 ID')
+  return { ...source, requestId: optionalClientRequestId(source.requestId),
+    contentMode: allowedValue(source.contentMode, new Set(['direct', 'modules', 'mixed']), '素材库形式'),
+    ...(source.expectedContentMode === undefined ? {} : { expectedContentMode: allowedValue(source.expectedContentMode, new Set(['direct', 'modules', 'mixed']), '原素材库形式') }) }
 }
 
 function validateMoveMaterialGroup(payload) {
   const source = validateIdPayload(payload, 'id', '素材库 ID')
   if (!Object.hasOwn(source, 'parentGroupId')) throw new Error('请明确选择目标父库，移出模块时使用空父库')
-  return { ...source, parentGroupId: nullablePositiveInteger(source.parentGroupId, '父素材库 ID'), ...(Object.hasOwn(source, 'categoryId') ? { categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID') } : {}) }
+  return { ...source, requestId: optionalClientRequestId(source.requestId), parentGroupId: nullablePositiveInteger(source.parentGroupId, '父素材库 ID'), ...(Object.hasOwn(source, 'categoryId') ? { categoryId: nullablePositiveInteger(source.categoryId, '素材库大类 ID') } : {}) }
 }
 
 function validateAssignGroupsToCategory(payload) {
@@ -37,7 +44,7 @@ function validateAssignGroupsToCategory(payload) {
 
 function validateCopyGroup(payload) {
   const source = validateIdPayload(payload, 'id', '素材库 ID')
-  return { ...source, name: optionalString(source.name, '素材库名称', 80) }
+  return { ...source, requestId: optionalClientRequestId(source.requestId), name: optionalString(source.name, '素材库名称', 80) }
 }
 
 function validateRenameGroup(payload) {
@@ -156,6 +163,7 @@ export const MATERIAL_COMMAND_PAYLOAD_SCHEMAS = {
   move_material_group: validateMoveMaterialGroup,
   move_items_to_new_group: validateMoveItemsToNewGroup,
   rename_group: validateRenameGroup,
+  set_group_content_mode: validateSetGroupContentMode,
   save_group_display_config: validateSaveGroupDisplayConfig,
   update_item_meta: validateUpdateItemMeta,
 }

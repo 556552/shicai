@@ -20,9 +20,9 @@ async function setup(t) {
   const conn = new SqliteConnection(new DatabaseSync(':memory:'), ':memory:')
   t.after(() => conn.end())
   await runSchemaMigrations(conn, SCHEMA_MIGRATIONS)
-  const insertGroup = async (name, parentId = null) => Number((await conn.execute(
+  const insertGroup = async (name, parentId = null, mode = parentId == null ? 'modules' : 'direct') => Number((await conn.execute(
     'INSERT INTO material_groups (name, parent_group_id, content_mode) VALUES (?, ?, ?)',
-    [name, parentId, parentId == null ? 'modules' : 'direct'],
+    [name, parentId, mode],
   ))[0].insertId)
   const addFile = async (groupId, name) => {
     const storedPath = `uploads/library-files/${randomUUID()}/original.txt`
@@ -89,4 +89,51 @@ test('legacy complete backups still resolve a child file owner by backup ID', as
     JOIN material_groups g ON g.id = f.group_id JOIN material_groups p ON p.id = g.parent_group_id`)
   assert.equal(file.parent_name, '旧备份课程')
   assert.equal(await readFile(path.join(directory, file.file_path), 'utf8'), '旧备份原件.txt')
+})
+
+test('deep mixed backup restores own content and file ownership from shuffled manifests', async (t) => {
+  const { conn, insertGroup, addFile } = await setup(t)
+  const root = await insertGroup('多层根库', null, 'mixed')
+  const branch = await insertGroup('多层目录库', root, 'modules')
+  const middle = await insertGroup('多层混合库', branch, 'mixed')
+  const leaf = await insertGroup('多层末端库', middle)
+  await addFile(root, '根原件.txt')
+  await addFile(leaf, '末端原件.txt')
+  await conn.query('INSERT INTO material_items (group_id, value) VALUES ?', [[[root, '根素材'], [middle, '中层素材'], [leaf, '末层素材']]])
+  const backup = await createBackupData(conn, { assetMode: 'base64' })
+  assert.equal(backup.materialHierarchyVersion, 2)
+  assert.equal(backup.libraryFiles.groups.filter((group) => group.name.startsWith('多层')).length, 4)
+  backup.groups.reverse(); backup.libraryFiles.groups.reverse()
+  await restoreBackupData(conn, backup)
+  const [groups] = await conn.query("SELECT id, parent_group_id, content_mode, name FROM material_groups WHERE name LIKE '多层%' ORDER BY id")
+  assert.deepEqual(groups.map((group) => group.content_mode), ['mixed', 'modules', 'mixed', 'direct'])
+  assert.deepEqual(groups.slice(1).map((group) => Number(group.parent_group_id)), groups.slice(0, 3).map((group) => Number(group.id)))
+  const [items] = await conn.query("SELECT g.name, i.value FROM material_items i JOIN material_groups g ON g.id = i.group_id ORDER BY i.id")
+  assert.deepEqual(items.map((item) => [item.name, item.value]), [['多层根库', '根素材'], ['多层混合库', '中层素材'], ['多层末端库', '末层素材']])
+  const [files] = await conn.query('SELECT g.name, f.file_path, f.file_name FROM library_files f JOIN material_groups g ON g.id = f.group_id ORDER BY f.id')
+  assert.deepEqual(files.map((file) => file.name), ['多层根库', '多层末端库'])
+  for (const file of files) assert.equal(await readFile(path.join(directory, file.file_path), 'utf8'), file.file_name)
+})
+
+test('deep recycled file owner retains the actual ancestor deletion origin across backup', async (t) => {
+  const { conn, insertGroup, addFile } = await setup(t)
+  const root = await insertGroup('删除来源根库', null, 'mixed')
+  const middle = await insertGroup('删除来源中层', root, 'modules')
+  const leaf = await insertGroup('删除来源末层', middle)
+  const independent = await insertGroup('之前独立删除', middle)
+  await addFile(leaf, '级联原件.txt')
+  await addFile(independent, '独立原件.txt')
+  await conn.execute('UPDATE material_groups SET deleted_at = CURRENT_TIMESTAMP WHERE id IN (?, ?, ?, ?)', [root, middle, leaf, independent])
+  await conn.execute('UPDATE material_groups SET deleted_with_parent_id = ? WHERE id IN (?, ?)', [root, middle, leaf])
+  const backup = await createBackupData(conn, { assetMode: 'base64' })
+  backup.libraryFiles.groups.reverse()
+  await restoreBackupData(conn, backup)
+  const [groups] = await conn.query("SELECT id, name, parent_group_id, deleted_with_parent_id FROM material_groups WHERE name IN ('删除来源根库', '删除来源中层', '删除来源末层', '之前独立删除')")
+  const byName = new Map(groups.map((group) => [group.name, group]))
+  const restoredRoot = Number(byName.get('删除来源根库').id)
+  assert.equal(Number(byName.get('删除来源末层').deleted_with_parent_id), restoredRoot)
+  assert.notEqual(Number(byName.get('删除来源末层').parent_group_id), restoredRoot)
+  assert.equal(await restoreRecycleEntry(conn, 'material_group', restoredRoot), 3)
+  const [[prior]] = await conn.execute('SELECT deleted_at FROM material_groups WHERE id = ?', [byName.get('之前独立删除').id])
+  assert.ok(prior.deleted_at)
 })

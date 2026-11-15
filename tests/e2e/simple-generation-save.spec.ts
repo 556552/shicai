@@ -19,7 +19,7 @@ async function openSimple(page: Page) {
     { id: 2, name: '分层大库', categoryId: 1, contentMode: 'modules', moduleCount: 1, availableModuleCount: 1 },
     { id: 3, name: '目标小库', categoryId: 1, parentGroupId: 2, contentMode: 'direct' },
   ] })
-  const creates: Array<{ name: string; categoryId: number | null; parentGroupId: number | null; contentMode: 'direct' | 'modules' }> = []
+  const creates: Array<{ name: string; categoryId: number | null; parentGroupId: number | null; contentMode: 'direct' | 'modules' | 'mixed' }> = []
   await page.route('**/api/create_group', async (route) => {
     const payload = route.request().postDataJSON() as typeof creates[number]
     creates.push(payload)
@@ -88,11 +88,14 @@ for (const target of [{ name: '未分类', categoryId: null, parentGroupId: null
     const save = dialog.getByRole('button', { name: '保存', exact: true })
     await expect(save).toBeDisabled()
     await expand(dialog, '工作')
-    await expect(positionRow(page, '直接大库')).toHaveCount(0)
+    await expect(positionRow(page, '直接大库')).toBeVisible()
+    await choosePosition(page, '直接大库')
+    await expect(save).toBeDisabled()
+    await expect(dialog.getByRole('button', { name: '启用子库', exact: true })).toBeVisible()
     await expect(positionRow(page, '目标小库')).toHaveCount(0)
     await dialog.getByRole('button', { name: '折叠 工作', exact: true }).click()
     await expand(dialog, '工作')
-    await expect(dialog.locator('[aria-selected="true"]')).toHaveCount(0)
+    await expect(positionRow(page, '直接大库')).toHaveAttribute('aria-selected', 'true')
     await expect(save).toBeDisabled()
     await choosePosition(page, target.name)
     if (target.parentGroupId === null) {
@@ -109,7 +112,7 @@ for (const target of [{ name: '未分类', categoryId: null, parentGroupId: null
     await expect(panel).toContainText('已永久保存 3 条素材')
     await expect(panel.getByText('暂存 3 条素材', { exact: true })).toBeVisible()
     expect(creates).toHaveLength(1)
-    expect(creates[0]).toMatchObject({ name: '临时收藏', categoryId: target.categoryId, parentGroupId: target.parentGroupId, contentMode: 'direct' })
+    expect(creates[0]).toMatchObject({ name: '临时收藏', categoryId: target.categoryId, parentGroupId: target.parentGroupId, contentMode: 'mixed' })
     expect(writes).toHaveLength(1)
     expect(writes[0]).toMatchObject({ groupId: 101, autoDeduplicate: false })
     expect(writes[0].entries.map((entry) => entry.text)).toEqual(['相同素材', '相同素材', '另一条素材'])
@@ -149,7 +152,7 @@ for (const parent of [{ name: '项目甲', categoryId: 11, parentGroupId: null }
     }
     await expect(saveDialog(page)).toHaveCount(0)
     expect(creates).toHaveLength(1)
-    expect(creates[0]).toMatchObject({ name: '临时收藏', categoryId: parent.categoryId, contentMode: 'direct' })
+    expect(creates[0]).toMatchObject({ name: '临时收藏', categoryId: parent.categoryId, contentMode: 'mixed' })
     expect(creates[0].parentGroupId ?? null).toBe(parent.parentGroupId)
     expect(writes).toHaveLength(parent.parentGroupId === null ? 1 : 2)
     expect(writes[0].groupId).toBe(99)
@@ -166,7 +169,7 @@ for (const nested of [false, true]) {
     const categories = [...state.data.categories]
     const groups = [...state.data.groups]
     const categoryCreates: Array<{ name: string; parentId: number | null; requestId: string }> = []
-    const groupCreates: Array<{ name: string; categoryId: number | null; parentGroupId: number | null; contentMode: 'direct' | 'modules' }> = []
+    const groupCreates: Array<{ name: string; categoryId: number | null; parentGroupId: number | null; contentMode: 'direct' | 'modules' | 'mixed' }> = []
     const writes: SavePayload[] = []
     await page.route('**/api/create_material_category', async (route) => {
       const payload = route.request().postDataJSON() as typeof categoryCreates[number]
@@ -230,8 +233,8 @@ for (const nested of [false, true]) {
     await choosePosition(page, '临时收藏目录')
     if (nested) {
       await dialog.getByRole('button', { name: '新建', exact: true }).click()
-      await create.getByRole('radio', { name: '一级素材库', exact: true }).check()
-      await create.getByRole('textbox', { name: '新一级素材库名称', exact: true }).fill('临时收藏一级库')
+      await create.getByRole('radio', { name: '素材库', exact: true }).check()
+      await create.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('临时收藏一级库')
       await create.getByRole('button', { name: '创建', exact: true }).click()
       await expect(create).toHaveCount(0)
       await expect(libraryName).toHaveValue('临时收藏内容库')
@@ -245,8 +248,8 @@ for (const nested of [false, true]) {
     expect(categoryCreates.at(-1)).toMatchObject({ name: '临时收藏目录', parentId: nested ? 11 : null })
     expect(categoryCreates.at(-1)?.requestId).toBeTruthy()
     expect(groupCreates).toHaveLength(nested ? 2 : 1)
-    if (nested) expect(groupCreates[0]).toMatchObject({ name: '临时收藏一级库', categoryId: 90, parentGroupId: null, contentMode: 'modules' })
-    expect(groupCreates.at(-1)).toMatchObject({ name: '临时收藏内容库', categoryId: 90, parentGroupId: nested ? 99 : null, contentMode: 'direct' })
+    if (nested) expect(groupCreates[0]).toMatchObject({ name: '临时收藏一级库', categoryId: 90, parentGroupId: null, contentMode: 'mixed' })
+    expect(groupCreates.at(-1)).toMatchObject({ name: '临时收藏内容库', categoryId: 90, parentGroupId: nested ? 99 : null, contentMode: 'mixed' })
     expect(writes).toHaveLength(1)
     expect(writes[0].groupId).toBe(nested ? 100 : 99)
     expect(writes[0].entries.map((entry) => entry.text)).toEqual(['新库里的第一条', '新库里的第二条'])
@@ -565,8 +568,8 @@ for (const kind of ['category', 'parent'] as const) {
     await choosePosition(page, '工作')
     await saveDialog(page).getByRole('button', { name: '新建', exact: true }).click()
     const dialog = positionDialog(page)
-    await dialog.getByRole('radio', { name: kind === 'category' ? '目录' : '一级素材库', exact: true }).check()
-    const name = dialog.getByRole('textbox', { name: kind === 'category' ? '新目录名称' : '新一级素材库名称', exact: true })
+    await dialog.getByRole('radio', { name: kind === 'category' ? '目录' : '素材库', exact: true }).check()
+    const name = dialog.getByRole('textbox', { name: kind === 'category' ? '新目录名称' : '新素材库名称', exact: true })
     if (rejected) {
       await name.fill('待修正名称')
       for (let index = 0; index < rejected; index += 1) {
@@ -580,12 +583,12 @@ for (const kind of ['category', 'parent'] as const) {
     await expect(dialog.getByRole('alert')).toContainText('创建回执丢失')
     await expect(name).toBeDisabled()
     await expect(dialog.getByRole('radio', { name: '目录', exact: true })).toBeDisabled()
-    await expect(dialog.getByRole('radio', { name: '一级素材库', exact: true })).toBeDisabled()
+    await expect(dialog.getByRole('radio', { name: '素材库', exact: true })).toBeDisabled()
     await dialog.getByRole('button', { name: '创建', exact: true }).click()
     await expect(dialog.getByRole('alert')).toContainText('创建回执不完整，请重试确认')
     await expect(name).toBeDisabled()
     await expect(dialog.getByRole('radio', { name: '目录', exact: true })).toBeDisabled()
-    await expect(dialog.getByRole('radio', { name: '一级素材库', exact: true })).toBeDisabled()
+    await expect(dialog.getByRole('radio', { name: '素材库', exact: true })).toBeDisabled()
     await dialog.getByRole('button', { name: '创建', exact: true }).click()
     await expect(dialog).toHaveCount(0)
     expect(creates).toHaveLength(rejected + 3)
@@ -701,7 +704,7 @@ for (const status of [400, 404]) {
 test('a destination removed while creating cannot silently fall back to unclassified', async ({ page }) => {
   const { panel, state } = await openSimple(page)
   const creates: Array<Record<string, unknown>> = []
-  await page.route('**/api/create_material_category', async (route) => {
+  await page.route('**/api/create_group', async (route) => {
     creates.push(route.request().postDataJSON() as Record<string, unknown>)
     await route.fulfill({ status: 400, json: { error: '不应发出创建请求' } })
   })
@@ -711,7 +714,7 @@ test('a destination removed while creating cannot silently fall back to unclassi
   await choosePosition(page, '分层大库')
   await saveDialog(page).getByRole('button', { name: '新建', exact: true }).click()
   const create = positionDialog(page)
-  await create.getByRole('textbox', { name: '新目录名称', exact: true }).fill('不能落错位置的目录')
+  await create.getByRole('textbox', { name: '新素材库名称', exact: true }).fill('不能落错位置的素材库')
   state.data.groups = state.data.groups.filter((group) => group.id !== 2 && group.parentGroupId !== 2)
   await page.evaluate(async () => {
     const events = await import('../../src/serverEvents.ts')

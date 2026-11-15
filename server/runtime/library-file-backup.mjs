@@ -61,10 +61,11 @@ async function removeUnreferencedBackupMedia(conn, paths) {
 }
 
 // 无文件的父库仍属于原件归属清单。备份读取与文本预算共用同一范围。
-export const libraryFileOwnerGroupIdsSql = `SELECT group_id FROM library_files
-  UNION
-  SELECT child.parent_group_id FROM library_files f JOIN material_groups child ON child.id = f.group_id
-  WHERE child.parent_group_id IS NOT NULL`
+export const libraryFileOwnerGroupIdsSql = `WITH RECURSIVE material_hierarchy_file_owners (id) AS (
+  SELECT group_id FROM library_files
+  UNION SELECT g.parent_group_id FROM material_groups g
+  INNER JOIN material_hierarchy_file_owners owner ON owner.id = g.id WHERE g.parent_group_id IS NOT NULL
+) SELECT id FROM material_hierarchy_file_owners`
 
 /** 原件和资源包不属于图片域；数据库快照只采集元数据，二进制随后按独立路径处理。 */
 export async function loadBackupLibraryFileRows(conn) {
@@ -212,14 +213,21 @@ export async function prepareLibraryFileRestore(backup, options = {}) {
     for (const group of source.groups) {
       const key = `${group?.backupId ?? ''}`
       if (!key || groupKeys.has(key) || typeof group?.name !== 'string' || !group.name.trim() || group.name.length > 120) throw new Error('文件备份素材库清单无效')
-      if (group.deletedWithParentBackupId != null && group.deletedWithParentBackupId !== group.parentGroupBackupId) throw new Error('文件备份素材库回收归属无效')
       groupKeys.add(key)
     }
     validateMaterialGroupBackupHierarchy(source.groups.map((group) => ({ ...group, contentMode: group.content_mode })))
+    const groupByKey = new Map(source.groups.map((group) => [group.backupId, group]))
+    for (const group of source.groups) {
+      if (group.deletedWithParentBackupId == null) continue
+      let parent = groupByKey.get(group.parentGroupBackupId)
+      while (parent && parent.backupId !== group.deletedWithParentBackupId) parent = groupByKey.get(parent.parentGroupBackupId)
+      if (!parent || !group.deleted_at || !parent.deleted_at) throw new Error('文件备份素材库回收归属无效')
+    }
     for (const file of source.files) {
       if (!file || typeof file !== 'object' || !Array.isArray(file.resources) || !groupKeys.has(file.groupBackupId)
         || typeof file.file_name !== 'string' || !file.file_name || file.file_name.length > 255
         || typeof file.mime_type !== 'string' || !file.mime_type || file.mime_type.length > 120) throw new Error('文件备份归属或元数据无效')
+      if (groupByKey.get(file.groupBackupId)?.content_mode === 'modules') throw new Error('模块式素材库不能直接保存原文件')
       if (file.resources.length > LIBRARY_FILE_MAX_RESOURCES) throw new Error('文件备份超过目标资源数量限制')
       // 读取既有目录不截断；恢复/写入仍须符合目标部署的完整目录及资源预算。
       let metadata
@@ -313,7 +321,7 @@ export async function restoreLibraryFileRows(conn, prepared, groupKeyToId) {
   }
   // 保留原件时旧 ID 属于目标数据集。先匹配父库，再在该父库内匹配名称及回收、归档状态。
   const libraryGroupIds = new Map()
-  for (const group of [...prepared.groups].sort((left, right) => Number(left.parentGroupBackupId != null) - Number(right.parentGroupBackupId != null))) {
+  for (const group of validateMaterialGroupBackupHierarchy(prepared.groups.map((group) => ({ ...group, contentMode: group.content_mode })))) {
     const key = group.backupId ?? `group-${group.id}`
     const parentId = group.parentGroupBackupId == null ? null : libraryGroupIds.get(group.parentGroupBackupId)
     if (parentId === undefined) throw new Error('文件备份素材库父级不存在')
@@ -338,7 +346,7 @@ export async function restoreLibraryFileRows(conn, prepared, groupKeyToId) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [name, normalizeMaterialGroupDescription(group.description) || null, group.sort_order ?? 0, group.display_config_json ?? null,
       group.field_schema_json ?? null, group.archived ? 1 : 0, dateTime(group.archived_at),
       dateTime(group.created_at) ?? fallback, dateTime(group.updated_at) ?? fallback,
-      dateTime(group.deleted_at), group.deleted_by ?? null, parentId, group.content_mode ?? 'direct', group.deletedWithParentBackupId == null ? null : parentId])
+      dateTime(group.deleted_at), group.deleted_by ?? null, parentId, group.content_mode ?? 'direct', group.deletedWithParentBackupId == null ? null : libraryGroupIds.get(group.deletedWithParentBackupId)])
     libraryGroupIds.set(key, Number(result.insertId))
   }
   for (const file of prepared.files) {
@@ -370,18 +378,22 @@ export function preservedLibraryFileRows(rows) {
 
 /** 复制逻辑条目与资源引用，共享只读物理文件；目标库文件以后可独立移动/删除。 */
 export async function copyLibraryFilesForGroup(conn, sourceGroupId, targetGroupId) {
+  const targets = sourceGroupId instanceof Map ? sourceGroupId : new Map([[Number(sourceGroupId), targetGroupId]])
+  const sourceIds = [...targets.keys()]
+  if (!sourceIds.length) return 0
+  const groupMarks = sourceIds.map(() => '?').join(',')
   let lastId = 0
   let count = 0
   const step = conn.driver === 'mysql' ? Number((await conn.query('SELECT @@auto_increment_increment AS value'))[0][0]?.value ?? 1) || 1 : 1
   // 源当前读与预览/资源替换的父文件锁对齐，复制提交后 GC 才能看到新增共享引用。
   const lock = conn.driver === 'mysql' ? ' FOR UPDATE' : ''
   while (true) {
-    const [files] = await conn.execute(`SELECT * FROM library_files WHERE group_id = ? AND deleted_at IS NULL AND id > ? ORDER BY id ASC LIMIT 200${lock}`, [sourceGroupId, lastId])
+    const [files] = await conn.execute(`SELECT * FROM library_files WHERE group_id IN (${groupMarks}) AND deleted_at IS NULL AND id > ? ORDER BY id ASC LIMIT 200${lock}`, [...sourceIds, lastId])
     if (!files.length) break
     const ids = files.map((file) => Number(file.id))
     const [resources] = await conn.query(`SELECT * FROM library_file_resources WHERE file_id IN (${ids.map(() => '?').join(',')}) ORDER BY id ASC${lock}`, ids)
     const [inserted] = await conn.query(`INSERT INTO library_files (${FILE_COLUMNS.join(', ')}) VALUES ?`,
-      [files.map((file) => FILE_COLUMNS.map((column) => column === 'group_id' ? targetGroupId : file[column] ?? null))])
+      [files.map((file) => FILE_COLUMNS.map((column) => column === 'group_id' ? targets.get(Number(file.group_id)) : file[column] ?? null))])
     const mapping = new Map(ids.map((id, index) => [id, Number(inserted.insertId) + index * step]))
     for (let offset = 0; offset < resources.length; offset += 200) {
       await conn.query(`INSERT INTO library_file_resources (${RESOURCE_COLUMNS.join(', ')}) VALUES ?`, [resources.slice(offset, offset + 200)

@@ -23,7 +23,7 @@ import { initialGenerationNodeSelection, generationNodeSelectionLabel } from './
 import { MATERIAL_LIBRARY_PAGE_SIZE } from './appStateHelpers'
 import { generationSourceGroupIds, type GenerationSourceScope } from './generationSource'
 import type { MaterialNodeDrawRequest } from './materialHierarchyTypes'
-import { isMaterialGroupUsable, materialHierarchyAvailable, materialHierarchyLibraries, materialHierarchyModules, materialHierarchySourceCandidates } from '../../shared/materialHierarchy.mjs'
+import { canContainMaterialGroups, canStoreMaterialItems, createMaterialGroupIndex, isMaterialGroupUsable, materialHierarchyAvailable, materialHierarchyLibraries, materialHierarchyModules, materialHierarchySourceCandidates } from '../../shared/materialHierarchy.mjs'
 import { GeneratorSettingsPanel } from './GeneratorSettingsPanel'
 import { createMaterialCategoryIndex, type MaterialCategoryIndex } from '../materialLibraryCategories'
 import { performSensoryFeedback } from './sensoryFeedback'
@@ -170,6 +170,13 @@ export function GeneratorWorkspaceOverview({
             <NativeButton disabled={!statusOk || busy || !scope} onClick={() => setItemScopeOpen(true)}>
               {scope?.itemSelection?.mode === 'selected' ? `仅指定 ${scope.itemSelection.itemIds.length} 条素材` : '素材范围：全部可用素材'}
             </NativeButton>
+            {scope?.kind === 'group' && canContainMaterialGroups(groups.find((group) => group.id === scope.groupId)) ? <NativeSegmentedControl label="素材生成方式"
+              value={scope.version === 2 ? scope.contentScope ?? 'self' : scope.includeModules ? 'children' : 'self'}
+              options={[{ value: 'self', label: '本库素材', disabled: !canStoreMaterialItems(groups.find((group) => group.id === scope.groupId)) }, { value: 'subtree', label: '本库及全部子库' },
+                ...(scope.version !== 2 && scope.includeModules ? [{ value: 'children', label: '本库及直属子库（原范围）' }] : []),
+                ...(onHierarchySourceChange ? [{ value: 'hierarchical', label: '逐层生成' }] : [])].map((option) => ({ ...option, disabled: !statusOk || busy || 'disabled' in option && option.disabled }))}
+              onChange={(value) => { if (value === 'hierarchical') void onHierarchySourceChange?.({ kind: 'library', groupId: scope.groupId });
+                else if (value !== 'children') void onScopeChange({ ...scope, version: 2, contentScope: value === 'subtree' ? 'subtree' : 'self', itemSelection: { mode: 'all' } }) }} /> : null}
             {scope?.kind === 'category' ? <NativeCheckbox label="包含模块内素材" checked={scope.includeModules === true} disabled={!statusOk || busy} onChange={() => { void onScopeChange({ ...scope, includeModules: !scope.includeModules, itemSelection: { mode: 'all' } }) }} /> : null}
             {itemScopeOpen && scope ? <Suspense fallback={<span role="status">正在打开素材选择…</span>}><GenerationItemScopeDialog scope={scope} groups={groups} categories={categories} onApply={onScopeChange} onClose={() => setItemScopeOpen(false)} /></Suspense> : null}
           </> : null}
@@ -287,8 +294,9 @@ export function GeneratorSourcePicker({
   const catalogVisible = mode === 'group'
   const catalogOpen = open && catalogVisible && !nodeBrowse
   const outlineChildren = useMemo(() => catalogOpen && !advanced ? materialLibraryOutlineIndex(sourceGroups, pinnedGroupIds, groupOrderIds, libraryView.sort).children : null, [catalogOpen, advanced, sourceGroups, pinnedGroupIds, groupOrderIds, libraryView.sort])
-  const groupById = useMemo(() => new Map(sourceGroups.map((group) => [group.id, group])), [sourceGroups])
-  const groupAvailable = useCallback((group: MaterialGroup) => isMaterialGroupUsable(group, groupById) && materialHierarchyAvailable(group), [groupById])
+  const groupTree = useMemo(() => createMaterialGroupIndex(sourceGroups), [sourceGroups])
+  const groupById = groupTree.byId
+  const groupAvailable = useCallback((group: MaterialGroup) => groupTree.isUsable(group.id) && materialHierarchyAvailable(group), [groupTree])
   const normalizedQuery = query.trim().toLocaleLowerCase()
   const allCategoryRows = useMemo(
     // 分类组件自行折叠桌面树；移动端逐层下钻必须保留全部节点。
@@ -301,9 +309,9 @@ export function GeneratorSourcePicker({
   const browseCategoryId = browseCategory === 'all' ? null : categoryIdFromKey(browseCategory)
   const browseCategoryIds = useMemo(() => !catalogOpen || browseCategoryId === null ? null : categoryIndex.descendantIds(browseCategoryId), [catalogOpen, browseCategoryId, categoryIndex])
   // 组合抽取的是库内素材；模块式父库保留在目录树供浏览，卡片只显示可选的内容库。
-  const showContainers = Boolean(onHierarchySourceChange) && !multiSelect && (!advanced || nodeDraft !== null)
+  const showContainers = !multiSelect && (Boolean(onHierarchySourceChange) && (!advanced || nodeDraft !== null) || draft?.kind === 'group' && draft.version === 2 && draft.contentScope === 'subtree')
   const matchingGroups = useMemo(() => !catalogOpen ? [] : groups.filter((group) => {
-    if (!isMaterialGroupUsable(group, groupById)) return false
+    if (!groupTree.isUsable(group.id)) return false
     if (group.contentMode === 'modules' && !showContainers) return false
     if (pinnedOnly && !pinnedGroupSet.has(group.id)) return false
     if (browseGroup) {
@@ -311,10 +319,10 @@ export function GeneratorSourcePicker({
     } else if (!advanced && browseCategory !== 'all' && !groupMatchesCategory(group, browseCategory, browseCategoryIds)) return false
     if (normalizedQuery) {
       const categoryName = group.categoryId == null ? '未分类' : categoryIndex.path(group.categoryId)
-      return `${group.name} ${group.description ?? ''} ${groupById.get(group.parentGroupId ?? 0)?.name ?? ''} ${categoryName}`.toLocaleLowerCase().includes(normalizedQuery)
+      return `${group.name} ${group.description ?? ''} ${groupTree.ancestorIds(group.id).map((id) => groupById.get(id)?.name).join(' ')} ${categoryName}`.toLocaleLowerCase().includes(normalizedQuery)
     }
     return !advanced || groupMatchesCategory(group, categoryKey, browseCategoryIds)
-  }), [catalogOpen, groups, groupById, showContainers, pinnedOnly, pinnedGroupSet, browseGroup, advanced, browseCategory, browseCategoryIds, normalizedQuery, categoryIndex, categoryKey])
+  }), [catalogOpen, groups, groupById, showContainers, pinnedOnly, pinnedGroupSet, browseGroup, advanced, browseCategory, browseCategoryIds, normalizedQuery, categoryIndex, categoryKey, groupTree])
   const visibleGroups = useMemo(() => hideEmpty ? matchingGroups.filter(materialHierarchyAvailable) : matchingGroups, [hideEmpty, matchingGroups])
   const emptyGroupsHidden = hideEmpty && matchingGroups.length > 0 && !visibleGroups.length
   const draftGroupIds = useMemo(() => new Set(catalogOpen && draft?.kind === 'custom' ? draft.groupIds : []), [catalogOpen, draft])
@@ -433,7 +441,7 @@ export function GeneratorSourcePicker({
       setDraft({ kind, categoryId: categoryIdFromKey(categoryKey) })
       return
     }
-    const currentGroup = visibleGroups.find((group) => group.contentMode !== 'modules' && groupAvailable(group))
+    const currentGroup = visibleGroups.find((group) => canStoreMaterialItems(group) && groupAvailable(group))
     setDraft(currentGroup ? { kind, categoryId: currentGroup.categoryId ?? null, groupId: currentGroup.id } : fallbackScope(groups))
   }
   const toggleMultiSelect = (enabled: boolean) => {
@@ -491,7 +499,7 @@ export function GeneratorSourcePicker({
     ? groupById.get(selectedGroupId) ?? null
     : null
   const scopeGroupId = scope?.kind === 'group' ? scope.groupId : null
-  const browsingDiffersFromScope = Boolean(!hierarchySource && browsingGroup && browsingGroup.contentMode !== 'modules' && groupAvailable(browsingGroup) && browsingGroup.id !== scopeGroupId)
+  const browsingDiffersFromScope = Boolean(!hierarchySource && browsingGroup && canStoreMaterialItems(browsingGroup) && groupAvailable(browsingGroup) && browsingGroup.id !== scopeGroupId)
   const appliedLabel = temporary?.items ? `临时素材 · ${temporary.items.length} 条` : hierarchySource ? hierarchyScopeLabel(hierarchySource, groupById, categoryIndex) : generationScopeLabel(scope, groupById, categoryIndex, smartViews)
   const draftLabel = nodeBrowse ? generationNodeSelectionLabel(nodeSelection, groups, categories) : applyNodeDraft ? hierarchyScopeLabel(applyNodeDraft, groupById, categoryIndex)
     : mode === 'smartView' && !smartView ? '请选择智能集合'
@@ -505,7 +513,7 @@ export function GeneratorSourcePicker({
   const selectLibraryGroup = (group: MaterialGroup) => {
     setCatalogCategoryDraft(null)
     if (!groupAvailable(group)) return
-    if (group.contentMode === 'modules') {
+    if (!canStoreMaterialItems(group)) {
       if (onHierarchySourceChange) setLibraryDraft({ kind: 'library', groupId: group.id })
       return
     }
@@ -721,7 +729,7 @@ export function GeneratorSourcePicker({
                   onSave={onSaveSmartView}
                   onSelect={(smartViewId) => setSmartDraft((current) => current?.smartViewId === smartViewId ? current : { kind: 'smartView', smartViewId })}
                 />
-              </div> : nodeBrowse ? <GenerationNodeSourceBrowser key={open ? 'open' : 'closed'} groups={groups} categories={categories} pinnedCategoryIds={pinnedCategorySet} pinnedGroupIds={pinnedGroupSet} source={nodeSelection} onChange={setNodeSelection} onAdvanced={() => { setLibraryDraft(null); setCatalogCategoryDraft(null); setAdvanced(true) }} /> : <>
+              </div> : nodeBrowse ? <GenerationNodeSourceBrowser key={open ? 'open' : 'closed'} groups={groups} categories={categories} pinnedCategoryIds={pinnedCategorySet} pinnedGroupIds={pinnedGroupSet} source={nodeSelection} onChange={setNodeSelection} onContentSource={(source) => { setDraft(source); setLibraryDraft(null); setCatalogCategoryDraft(null); setAdvanced(true) }} onAdvanced={() => { setLibraryDraft(null); setCatalogCategoryDraft(null); setAdvanced(true) }} /> : <>
                 {!nodeDraft && draft?.kind === 'category' ? <div className="generator-source-tools">
                   <NativeCheckbox label="包含模块内素材" checked={draft.includeModules === true} onChange={(event) => setDraft({ ...draft, includeModules: event.target.checked, itemSelection: { mode: 'all' } })} />
                   <NativeCheckbox label="包含子分类" checked={draft.includeDescendants !== false} onChange={(event) => setDraft({ ...draft, includeDescendants: event.target.checked, itemSelection: { mode: 'all' } })} />
@@ -849,8 +857,11 @@ function groupMatchesCategory(group: MaterialGroup, key: CategoryKey, categoryId
 
 function materialGroupCategoryPath(group: MaterialGroup, categoryIndex: MaterialCategoryIndex, groups: ReadonlyMap<number, MaterialGroup>) {
   const category = group.categoryId == null ? '未分类' : categoryIndex.path(group.categoryId)
-  const parent = group.parentGroupId == null ? undefined : groups.get(group.parentGroupId)
-  return parent ? `${category} › ${parent.name}` : category
+  const parents: string[] = []
+  const seen = new Set([group.id])
+  let parent = groups.get(group.parentGroupId ?? 0)
+  while (parent && !seen.has(parent.id)) { seen.add(parent.id); parents.unshift(parent.name); parent = groups.get(parent.parentGroupId ?? 0) }
+  return [category, ...parents].join(' › ')
 }
 
 function hierarchyScopeLabel(source: MaterialNodeDrawRequest['source'], groups: ReadonlyMap<number, MaterialGroup>, categoryIndex: MaterialCategoryIndex) {
@@ -878,8 +889,8 @@ function generationScopeLabel(
     : categoryIndex.path(scope.categoryId)
   if (scope.kind === 'category') return `${categoryName} · ${scope.includeModules ? '全部素材（含模块）' : '普通素材库'}`
   const group = groups.get(scope.groupId)
-  const parent = group?.parentGroupId == null ? undefined : groups.get(group.parentGroupId)
-  return `${categoryName} › ${parent ? `${parent.name} › ` : ''}${group?.name ?? '素材库已失效'}${scope.includeModules ? ' · 全部模块素材' : ''}`
+  const path = group ? `${materialGroupCategoryPath(group, categoryIndex, groups)} › ${group.name}` : `${categoryName} › 素材库已失效`
+  return `${path}${scope.version === 2 ? scope.contentScope === 'subtree' ? ' · 本库及全部子库' : ' · 本库素材' : scope.includeModules ? ' · 全部模块素材' : ''}`
 }
 
 type ResultSummary = {

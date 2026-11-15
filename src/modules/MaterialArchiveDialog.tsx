@@ -58,9 +58,9 @@ export function MaterialArchiveDialog({ busy, onClose, onRestore }: Props) {
       {!loading && error ? <div role="alert" className="button-row"><span>{error}</span><NativeButton type="button" disabled={pending} onClick={() => setRevision((value) => value + 1)}>重试</NativeButton></div> : null}
       <div className="dialog-form-fields" aria-busy={loading}>
         {loading ? <p role="status">正在加载…</p> : page?.items.length ? page.items.map((group) => <article className="material-library-card button-row material-archive-row" key={group.id} aria-label={group.name}>
-          <div className="material-library-card-copy material-archive-name"><strong title={group.name}>{group.name}</strong><span>{group.parentName ? `父库：${group.parentName}` : group.contentMode === 'modules' ? '大素材库' : '素材库'}</span></div>
+          <div className="material-library-card-copy material-archive-name"><strong title={group.name}>{group.name}</strong><span>{group.restoreAncestorName ? `需先恢复：${group.restoreAncestorName}` : group.parentName ? `父库：${group.parentName}` : group.contentMode === 'modules' ? '仅包含子库' : group.contentMode === 'mixed' ? '素材与子库' : '仅保存素材'}</span></div>
           <NativeButton type="button" className="native-action-button" disabled={busy || pending}
-            onClick={() => void restore(group.parentArchived ? group.parentGroupId! : group.id)}>
+            onClick={() => void restore(group.restoreAncestorId ?? (group.parentArchived ? group.parentGroupId! : group.id))}>
             <ArchiveRestore size={16} aria-hidden="true" /><span>{group.parentArchived ? '先恢复父库' : '恢复'}</span>
           </NativeButton>
         </article>) : !error ? <NativeEmptyState title={search ? '没有匹配的归档素材库' : '暂无已归档素材库'} /> : null}

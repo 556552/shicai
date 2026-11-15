@@ -107,3 +107,20 @@ test('complete sources retain ordered evidence, explicit-empty semantics, and nu
   assert.equal(backup(null), null)
   assert.equal(restore(null), null)
 })
+
+
+test('V2 deep paths map every ancestor and ordered random evidence without losing scope', () => {
+  const original = { kind: 'group', categoryId: null, groupId: 11, version: 2, contentScope: 'subtree', selectionPath: {
+    version: 2, categoryId: null, libraryId: 10, moduleId: 11,
+    steps: [{ groupId: 10, parentGroupId: null, selection: 'random', candidateIds: [10], drawnIds: [10, 10], seed: 'root' },
+      { groupId: 11, parentGroupId: 10, selection: 'manual' }],
+  } }
+  const encoded = backup(original)
+  assert.equal(encoded.selectionPath.steps[1].parentGroupBackupId, 'group-10')
+  assert.equal('groupId' in encoded.selectionPath.steps[0], false)
+  const restored = restore(encoded)
+  assert.equal(restored.version, 2)
+  assert.equal(restored.contentScope, 'subtree')
+  assert.deepEqual(restored.selectionPath.steps, [{ groupId: 210, parentGroupId: null, selection: 'random', candidateIds: [210], drawnIds: [210, 210], seed: 'root' }, { groupId: 211, parentGroupId: 210, selection: 'manual' }])
+  assertClosed(restore({ ...encoded, selectionPath: { ...encoded.selectionPath, steps: [{ ...encoded.selectionPath.steps[0], candidateBackupIds: ['missing'] }] } }))
+})

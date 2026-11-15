@@ -1,4 +1,4 @@
-import { materialHierarchySourceCandidates, materialHierarchySourceTarget, resolveMaterialHierarchySelection } from '../../shared/materialHierarchy.mjs'
+import { createMaterialGroupIndex, materialHierarchySourceCandidates, materialHierarchySourceTarget, resolveMaterialHierarchySelection } from '../../shared/materialHierarchy.mjs'
 import { createHash } from 'node:crypto'
 import { normalizeGroupDisplayConfig } from './app-data.mjs'
 import { projectMaterialGroupHierarchy, usableMaterialGroupSql } from './material-hierarchy.mjs'
@@ -57,10 +57,12 @@ async function loadNodeCandidates(conn, payload) {
   candidates = selection.nodes
   if (!candidates.length) throw new Error(payload.target === 'category' ? '请至少选择一个可用分类' : payload.target === 'module' ? '当前素材库没有可用模块，请先添加模块和素材' : '当前分类没有可用素材库')
   // 分类抽库的候选取决于库结构。素材数量变化不影响抽库，结果可使用重读时的数量。
-  const signature = createHash('sha256').update(JSON.stringify(candidates.map((group) => [
+  const tree = createMaterialGroupIndex(groups)
+  const originPath = payload.source.kind === 'library' ? tree.pathIds(payload.source.groupId) : []
+  const signature = createHash('sha256').update(JSON.stringify([originPath, candidates.map((group) => [
     group.nodeKind, group.id, group.parentId, group.parentGroupId, group.categoryId, group.contentMode,
     ...(payload.target !== 'module' ? [group.name] : [group.aggregateEnabledCount, group.updatedAt]),
-  ]))).digest('hex').slice(0, 24)
+  ])])).digest('hex').slice(0, 24)
   return { candidates, signature }
 }
 
